@@ -6,10 +6,18 @@ import { Aviso } from "@/app/_ui/Aviso";
 import { Boton } from "@/app/_ui/Boton";
 import { Campo } from "@/app/_ui/Campo";
 
-export function DecisionForm({ id }: { id: number }) {
+export function DecisionForm({
+  id,
+  dniInicial = "",
+  nombreInicial = "",
+}: {
+  id: number;
+  dniInicial?: string;
+  nombreInicial?: string;
+}) {
   const router = useRouter();
-  const [documentNumber, setDocumentNumber] = useState("");
-  const [legalName, setLegalName] = useState("");
+  const [documentNumber, setDocumentNumber] = useState(dniInicial);
+  const [legalName, setLegalName] = useState(nombreInicial);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

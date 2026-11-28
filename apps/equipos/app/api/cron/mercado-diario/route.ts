@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { runPurchaseRequests } from "@/lib/busco/cruce";
 import { runSearchAlerts } from "@/lib/catalogo/alertas";
+import { purgarRevisionesViejas } from "@/lib/identidad/propio/revision";
 import { expirePendingSales } from "@/lib/ventas/ventas";
 
 export const runtime = "nodejs";
@@ -31,6 +32,12 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     fallo = true;
     console.error("[mercado-diario] falló el vencimiento de ventas", err);
+  }
+  try {
+    conteos.fotosIdentidadBorradas = await purgarRevisionesViejas();
+  } catch (err) {
+    fallo = true;
+    console.error("[mercado-diario] falló el borrado de fotos de identidad viejas", err);
   }
   try {
     conteos.emails = (await runSearchAlerts()).emails;

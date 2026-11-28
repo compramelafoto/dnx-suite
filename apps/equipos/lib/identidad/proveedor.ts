@@ -1,5 +1,6 @@
 import type { ProviderResult } from "./resultado";
 import { DiditProvider } from "./proveedor-didit";
+import { PropioProvider } from "./proveedor-propio";
 import { SimulatedProvider, simuladorPermitido } from "./proveedor-simulado";
 
 /** Un aviso con firma válida que no cambia nada (p. ej. «en curso»): se responde 200 y se descarta. */
@@ -23,6 +24,7 @@ export function getIdentityProvider(): IdentityProvider {
     }
     return new SimulatedProvider();
   }
+  if (name === "propio") return new PropioProvider();
   if (name === "didit") return new DiditProvider();
   throw new Error(`Proveedor de identidad no configurado: ${name ?? "(vacío)"}`);
 }
