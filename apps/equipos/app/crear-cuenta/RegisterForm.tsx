@@ -15,6 +15,7 @@ export function RegisterForm({ returnTo }: { returnTo?: string }) {
       brand={equiposAuthBrand}
       formAction={formAction}
       error={state.error}
+      nextPath={returnTo}
       loading={pending ? "submitting" : "idle"}
       loginHref={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"}
       termsAcceptedName="acceptedTerms"

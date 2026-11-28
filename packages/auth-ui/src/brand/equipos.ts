@@ -3,7 +3,7 @@ import type { DnxAuthBrandConfig } from "../types";
 /**
  * Portal de equipos fotográficos usados y verificados.
  * La plataforma se llama MercadoFotoRaw (ver `MARCA` en apps/equipos/app/_ui/marca.ts).
- * Misma Cuenta DNX que el resto de la suite: ingreso con correo y contraseña. Todavía sin Google.
+ * Misma Cuenta DNX que el resto de la suite: ingreso con correo y contraseña, o con Google.
  */
 export const equiposAuthBrand: DnxAuthBrandConfig = {
   applicationId: "equipos",
@@ -14,7 +14,7 @@ export const equiposAuthBrand: DnxAuthBrandConfig = {
   termsUrl: "/terminos",
   allowEmailLogin: true,
   allowEmailRegistration: true,
-  allowGoogle: false,
+  allowGoogle: true,
   allowPasswordReset: true,
   contextualCopy: {
     loginTitle: "Iniciar sesión",
