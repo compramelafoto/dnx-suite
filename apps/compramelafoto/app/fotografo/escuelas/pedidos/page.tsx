@@ -1038,6 +1038,14 @@ export default function FotografoEscuelasPedidosPage() {
                     >
                       Marcar lote impreso
                     </button>
+                    <button
+                      type="button"
+                      className={btnSecundario}
+                      onClick={() => descargar("etiquetas", { lote: l.nombre })}
+                      title="Las etiquetas de los sobres de este lote (A4, 24 por hoja). También van dentro del ZIP."
+                    >
+                      Etiquetas
+                    </button>
                   </div>
                 </div>
               ))}
