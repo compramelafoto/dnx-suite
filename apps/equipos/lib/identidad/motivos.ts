@@ -2,6 +2,7 @@
 export const MOTIVOS: Record<string, string> = {
   DNI_YA_USADO: "Ese DNI ya está verificado en otra cuenta",
   DNI_DISTINTO: "El DNI no coincide con el que ya tenía verificado esta cuenta",
+  VERIFICACION_INCOMPLETA: "La verificación quedó sin terminar o se venció. Podés empezarla de nuevo",
 };
 
 export const MOTIVO_GENERICO = "No pudimos confirmar tu identidad con las imágenes enviadas.";

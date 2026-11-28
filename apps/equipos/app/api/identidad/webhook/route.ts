@@ -11,6 +11,9 @@ export async function POST(req: Request) {
   if (!result) {
     return NextResponse.json({ error: "Firma inválida" }, { status: 401 });
   }
+  if ("ignorado" in result) {
+    return NextResponse.json({ result: "ignored" });
+  }
   const outcome = await applyProviderResult(result);
   return NextResponse.json({ result: outcome });
 }
