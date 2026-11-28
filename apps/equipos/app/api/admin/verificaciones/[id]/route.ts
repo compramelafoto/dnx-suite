@@ -1,6 +1,7 @@
 import { getCurrentUser, isSuperAdmin } from "@repo/auth-guards";
 import { prisma } from "@repo/db";
 import { NextResponse } from "next/server";
+import { borrarRevision } from "@/lib/identidad/propio/revision";
 import { sendPortalEmail } from "@/lib/correo";
 import { hashDni, normalizeDni } from "@/lib/identidad/dni";
 import { MOTIVOS } from "@/lib/identidad/motivos";
@@ -105,6 +106,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   });
   if (count === 0) {
     return NextResponse.json({ error: "Esta verificación ya fue decidida" }, { status: 409 });
+  }
+
+  // Decidido: las fotos de la revisión ya no hacen falta.
+  try {
+    await borrarRevision(id);
+  } catch (e) {
+    console.error("[identidad] no se pudieron borrar las fotos de la revisión", e instanceof Error ? e.message : e);
   }
 
   const cuenta = await prisma.user.findUnique({

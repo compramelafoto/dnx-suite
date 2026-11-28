@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ expire: vi.fn(), alerts: vi.fn(), requests: vi.fn() }));
+const m = vi.hoisted(() => ({ expire: vi.fn(), alerts: vi.fn(), requests: vi.fn(), purgar: vi.fn() }));
 vi.mock("@/lib/ventas/ventas", () => ({ expirePendingSales: m.expire }));
 vi.mock("@/lib/catalogo/alertas", () => ({ runSearchAlerts: m.alerts }));
 vi.mock("@/lib/busco/cruce", () => ({ runPurchaseRequests: m.requests }));
+vi.mock("@/lib/identidad/propio/revision", () => ({ purgarRevisionesViejas: m.purgar }));
 
 import { GET } from "./route";
 
@@ -18,6 +19,7 @@ beforeEach(() => {
   m.expire.mockResolvedValue({ expired: 2 });
   m.alerts.mockResolvedValue({ emails: 5 });
   m.requests.mockResolvedValue({ notices: 3, expired: 1 });
+  m.purgar.mockResolvedValue(4);
 });
 
 describe("cron mercado-diario", () => {
@@ -41,6 +43,7 @@ describe("cron mercado-diario", () => {
     expect(await res.json()).toEqual({
       ok: true,
       expired: 2,
+      fotosIdentidadBorradas: 4,
       emails: 5,
       requestNotices: 3,
       requestsExpired: 1,
@@ -56,6 +59,7 @@ describe("cron mercado-diario", () => {
     expect(await res.json()).toEqual({
       ok: false,
       error: "mercado_failed",
+      fotosIdentidadBorradas: 4,
       emails: 5,
       requestNotices: 3,
       requestsExpired: 1,
@@ -72,6 +76,7 @@ describe("cron mercado-diario", () => {
     expect(await res.json()).toEqual({
       ok: false,
       error: "mercado_failed",
+      fotosIdentidadBorradas: 4,
       expired: 2,
       requestNotices: 3,
       requestsExpired: 1,
@@ -83,6 +88,6 @@ describe("cron mercado-diario", () => {
     m.requests.mockRejectedValue(new Error("caído"));
     const res = await GET(pedido("s"));
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ ok: false, error: "mercado_failed", expired: 2, emails: 5 });
+    expect(await res.json()).toEqual({ ok: false, error: "mercado_failed", expired: 2, fotosIdentidadBorradas: 4, emails: 5 });
   });
 });

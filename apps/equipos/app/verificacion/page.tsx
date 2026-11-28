@@ -6,7 +6,7 @@ export default function VerificacionPage() {
   return (
     <Pagina
       titulo="Verificá tu identidad"
-      bajada="Paso 3 de 3. Para dar este paso vamos a pedirte una foto de tu DNI y una imagen de tu rostro. Las procesa un proveedor externo de verificación de identidad."
+      bajada="Paso 3 de 3. Vamos a pedirte una foto del frente de tu DNI y una prueba de vida con la cámara del celular."
       volver={{ href: "/cuenta/verificacion", texto: "Mi verificación" }}
     >
       <form method="post" action="/api/identidad/iniciar" className="superficie formulario">
@@ -14,8 +14,12 @@ export default function VerificacionPage() {
           <h2 id="consentimiento">Consentimiento para el tratamiento de datos biométricos</h2>
           <ul className="lista-texto">
             <li>
-              Las imágenes de tu DNI y de tu rostro las procesa el proveedor para comprobar que sos
-              vos. DNX no las guarda.
+              Las imágenes de tu DNI y de tu rostro se procesan con Amazon Rekognition, por cuenta de
+              DNX, sólo para comprobar que sos la persona del documento.
+            </li>
+            <li>
+              No las guardamos. Sólo si la verificación queda en revisión, una persona de DNX las mira
+              y se borran al decidir, o como máximo a los 30 días.
             </li>
             <li>
               Sólo conservamos el resultado de la verificación, tu nombre según el DNI, una huella

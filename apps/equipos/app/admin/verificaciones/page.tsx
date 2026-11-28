@@ -2,6 +2,7 @@ import { isSuperAdmin } from "@repo/auth-guards";
 import { prisma } from "@repo/db";
 import { getPortalUser } from "@/lib/guards";
 import { Pagina } from "@/app/_ui";
+import { verRevision } from "@/lib/identidad/propio/revision";
 import { DecisionForm } from "./DecisionForm";
 
 export const dynamic = "force-dynamic";
@@ -25,12 +26,29 @@ export default async function VerificacionesEnRevisionPage() {
     orderBy: { updatedAt: "asc" },
     select: {
       id: true,
+      provider: true,
       providerRef: true,
       rejectionReason: true,
       updatedAt: true,
       user: { select: { email: true, name: true } },
     },
   });
+
+  // Verificación propia: fotos guardadas sólo mientras está en revisión (enlaces de 10 minutos).
+  const revisiones = new Map(
+    await Promise.all(
+      filas
+        .filter((f) => f.provider === "propio")
+        .map(async (f) => {
+          try {
+            return [f.id, await verRevision(f.id)] as const;
+          } catch {
+            return [f.id, null] as const;
+          }
+        }),
+    ),
+  );
+  const texto = (v: unknown) => (typeof v === "string" ? v : "");
 
   const clfUrl = process.env.CLF_URL?.replace(/\/+$/, "");
   const fecha = new Intl.DateTimeFormat("es-AR", {
@@ -69,7 +87,39 @@ export default async function VerificacionesEnRevisionPage() {
               <dt>Sesión del proveedor</dt>
               <dd>{f.providerRef ?? "sin referencia"}</dd>
             </dl>
-            <DecisionForm id={f.id} />
+            {(() => {
+              const r = revisiones.get(f.id);
+              if (!r) return null;
+              const dudas = Array.isArray(r.resumen?.dudas) ? (r.resumen.dudas as string[]) : [];
+              return (
+                <div className="pila">
+                  {dudas.length > 0 && (
+                    <ul className="lista-texto">
+                      {dudas.map((d) => (
+                        <li key={d}>{d}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(160px, 1fr))", gap: 8 }}>
+                    {r.imagenes.map((img) => (
+                      <a key={img.nombre} href={img.url} target="_blank" rel="noreferrer">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={img.url} alt={img.nombre} style={{ width: "100%", borderRadius: 8 }} />
+                        <span className="texto-chico">{img.nombre.replace(/^\d-|\.jpg$/g, "")}</span>
+                      </a>
+                    ))}
+                  </div>
+                  <p className="texto-chico texto-secundario">
+                    Las fotos se borran al decidir, o solas a los 30 días.
+                  </p>
+                </div>
+              );
+            })()}
+            <DecisionForm
+              id={f.id}
+              dniInicial={texto(revisiones.get(f.id)?.resumen?.numero)}
+              nombreInicial={texto(revisiones.get(f.id)?.resumen?.legalName)}
+            />
           </section>
         ))}
       </div>
