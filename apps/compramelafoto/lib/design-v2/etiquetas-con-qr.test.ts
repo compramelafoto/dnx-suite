@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { baseAppUrl, urlDeEntregaEscolar } from "../school-fulfillment/entrega-url";
-import { geometriaDeEtiqueta, LADO_QR_ETIQUETA } from "./produccion-reglas";
+import { compradorParaEtiqueta, geometriaDeEtiqueta, LADO_QR_ETIQUETA } from "./produccion-reglas";
 
 // Las medidas reales de una etiqueta del sobre: A4 en 3 × 8 con 20 pt de margen.
 const ANCHO = (595 - 40) / 3;
@@ -49,4 +49,14 @@ test("la URL del QR apunta a la ficha de entrega, sin barra doble y con el códi
   assert.equal(baseAppUrl({ NEXT_PUBLIC_APP_URL: "https://a.com/", APP_URL: "https://b.com" }), "https://a.com");
   assert.equal(baseAppUrl({ APP_URL: "https://b.com" }), "https://b.com");
   assert.equal(baseAppUrl({}), "http://localhost:3000");
+});
+
+test("la etiqueta lleva sólo el nombre de quien compró: nunca correo ni teléfono", () => {
+  assert.equal(compradorParaEtiqueta("Ana Pérez"), "Ana Pérez");
+  assert.equal(compradorParaEtiqueta("  Ana Pérez  "), "Ana Pérez");
+  assert.equal(compradorParaEtiqueta("ana@correo.com"), "");
+  assert.equal(compradorParaEtiqueta("+54 9 341 555-1234"), "");
+  assert.equal(compradorParaEtiqueta(""), "");
+  assert.equal(compradorParaEtiqueta(null), "");
+  assert.equal(compradorParaEtiqueta(undefined), "");
 });

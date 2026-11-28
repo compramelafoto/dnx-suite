@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireDesignActor } from "@/lib/design-v2/http";
-import { cargarLibritos, conCodigoDeEntrega, etiquetas } from "@/lib/design-v2/produccion";
+import { cargarLibritos } from "@/lib/design-v2/produccion";
 import { cargarPedidosDeCopias } from "@/lib/design-v2/copias-en-produccion";
-import { ordenDeImpresion } from "@/lib/design-v2/produccion-reglas";
+import { etiquetasDelLoteEscolar } from "@/lib/design-v2/etiquetas-del-lote";
 import { filtroDeLibritos, respuestaDeError } from "@/lib/design-v2/produccion-http";
 import { safeFilename } from "@/lib/safe-filename";
-import { codigoDeCanje, secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,16 +23,11 @@ export async function GET(req: NextRequest) {
       lote: sp.get("lote") ?? undefined,
       copias: sp.get("copias") ?? undefined,
     });
-    const libros = filtro.ids || filtro.lote ? await conCodigoDeEntrega(await cargarLibritos(actor, filtro)) : [];
+    const libros = filtro.ids || filtro.lote ? await cargarLibritos(actor, filtro) : [];
     // Los pedidos de sólo copias también se embolsan: su QR es el número del pedido de canje firmado.
     const copias = filtro.copias || filtro.lote ? await cargarPedidosDeCopias(actor, filtro) : [];
-    const secreto = secretoDeEntrega();
-    const todos = ordenDeImpresion([
-      ...libros,
-      ...copias.map((c) => ({ ...c, qrToken: secreto ? codigoDeCanje(c.orderId, secreto) : null })),
-    ]);
-    if (todos.length === 0) return NextResponse.json({ error: "No hay pedidos para etiquetar." }, { status: 400 });
-    const bytes = await etiquetas(todos);
+    const bytes = await etiquetasDelLoteEscolar(libros, copias);
+    if (!bytes) return NextResponse.json({ error: "No hay pedidos para etiquetar." }, { status: 400 });
     const nombre = safeFilename(`Etiquetas ${filtro.lote ?? ""}`.trim(), "etiquetas");
     return new Response(Buffer.from(bytes), {
       headers: {

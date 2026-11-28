@@ -55,6 +55,8 @@ export default async function PedidoEntregaPage({ params }: { params: Promise<{ 
       textoDelEstado={sobre.textoDelEstado}
       retiraCliente={sobre.retiraCliente}
       dondeRetirar={sobre.dondeRetirar}
+      contenido={sobre.contenido}
+      fotos={sobre.fotos}
     />
   );
 }

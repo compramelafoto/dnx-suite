@@ -97,3 +97,19 @@ export function notaDelHistorial(actor: ActorDelSobre, accion: AccionDelSobre): 
   if (accion === "LISTO") return "Listo para retirar (QR del sobre, fotógrafo)";
   return actor === "FOTOGRAFO" ? "Entregado por el fotógrafo (QR del sobre)" : "Entregado por el laboratorio (QR del sobre)";
 }
+
+/** Una entrada por foto, en el orden del pedido, con sus tipos («13x18 ×2», «Impresa»). */
+export function agruparFotos(
+  items: ReadonlyArray<{ photoId: number | null; size: string | null; quantity: number }>,
+): Array<{ photoId: number; tipos: string[] }> {
+  const porFoto = new Map<number, string[]>();
+  for (const it of items) {
+    if (it.photoId == null) continue;
+    const base = it.size?.trim() || "Impresa";
+    const tipo = it.quantity > 1 ? `${base} ×${it.quantity}` : base;
+    const lista = porFoto.get(it.photoId) ?? [];
+    lista.push(tipo);
+    porFoto.set(it.photoId, lista);
+  }
+  return [...porFoto.entries()].map(([photoId, tipos]) => ({ photoId, tipos }));
+}
