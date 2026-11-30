@@ -34,7 +34,16 @@ beforeEach(() => {
   registrar.mockImplementation(async () => "CREADA");
 });
 afterEach(() => {
-  for (const v of ["WHATSAPP_APP_SECRET", "WHATSAPP_WEBHOOK_VERIFY_TOKEN", "META_FORMULARIOS_TOKEN", "META_FORMULARIOS_WORKSPACE_ID"]) delete process.env[v];
+  for (const v of ["WHATSAPP_APP_SECRET", "WHATSAPP_WEBHOOK_VERIFY_TOKEN", "META_FORMULARIOS_TOKEN", "META_FORMULARIOS_WORKSPACE_ID", "META_FORMULARIOS_VERIFY_TOKEN"]) delete process.env[v];
+});
+
+describe("GET con token de verificación propio", () => {
+  it("si está META_FORMULARIOS_VERIFY_TOKEN, se usa ése y no el de WhatsApp", async () => {
+    process.env.META_FORMULARIOS_VERIFY_TOKEN = "propio";
+    const q = (t: string) => GET(new Request(`http://x/a?${new URLSearchParams({ "hub.mode": "subscribe", "hub.verify_token": t, "hub.challenge": "7" })}`));
+    expect(await (await q("propio")).text()).toBe("7");
+    expect((await q(TOKEN)).status).toBe(403);
+  });
 });
 
 describe("GET /api/webhooks/meta-formularios", () => {

@@ -13,13 +13,16 @@ export const maxDuration = 60;
  * Se configura en la misma app de Meta que WhatsApp → Webhooks → objeto «Page», campo `leadgen`,
  * apuntando a `https://fotoffice.com/api/webhooks/meta-formularios`, y la página que corre los
  * anuncios se suscribe a la app (`POST /{page-id}/subscribed_apps?subscribed_fields=leadgen`).
- * - `GET`: verificación; compara `hub.verify_token` con `WHATSAPP_WEBHOOK_VERIFY_TOKEN` (la misma app).
+ * - `GET`: verificación; compara `hub.verify_token` con `META_FORMULARIOS_VERIFY_TOKEN` (o, si no
+ *   está, con `WHATSAPP_WEBHOOK_VERIFY_TOKEN`, la misma app).
  * - `POST`: firmado con `x-hub-signature-256` (HMAC-SHA256 con `WHATSAPP_APP_SECRET`). Cada aviso
  *   trae sólo el id: las respuestas se piden a Meta con `META_FORMULARIOS_TOKEN` y la consulta entra
  *   en `META_FORMULARIOS_WORKSPACE_ID`. Sin esas variables la ruta no existe (404).
  */
 export async function GET(request: Request) {
-  const token = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN?.trim();
+  // Un token propio para esta suscripción (lo crea scripts/conectar-formularios-meta.sh); si no
+  // está, el de WhatsApp (la misma app).
+  const token = (process.env.META_FORMULARIOS_VERIFY_TOKEN || process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN)?.trim();
   if (!token) return NextResponse.json({ error: "no disponible" }, { status: 404 });
 
   const q = new URL(request.url).searchParams;
