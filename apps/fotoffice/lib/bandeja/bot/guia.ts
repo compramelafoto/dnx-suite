@@ -192,6 +192,8 @@ export function situacionDeAtencion(p: {
   presupuestoEnPreparacion?: boolean;
   /** Por omisión, WHATSAPP (la situación queda como siempre). */
   canal?: Canal;
+  /** Lo que contestó en el formulario de un anuncio de Meta (`bloqueParaElBot`), si lo completó. */
+  formularioDeMeta?: string | null;
 }): string {
   return [
     `Estudio: ${p.estudio}.`,
@@ -200,6 +202,7 @@ export function situacionDeAtencion(p: {
     p.presupuestoEnPreparacion
       ? "Ya hay una cotización en preparación para este cliente: no vuelvas a usar preparar_presupuesto ni des precios del evento."
       : "No hay ninguna cotización en preparación para este cliente: si pide una, armala aunque antes en el chat se haya hablado de otra.",
+    ...(p.formularioDeMeta ? [p.formularioDeMeta] : []),
     ...(p.canal === "INSTAGRAM" ? [BLOQUE_INSTAGRAM] : []),
   ].join("\n");
 }

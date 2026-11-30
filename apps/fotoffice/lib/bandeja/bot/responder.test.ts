@@ -314,3 +314,25 @@ describe("responderConBot en un chat de Instagram", () => {
   });
 });
 
+describe("responderConBot con un formulario de Meta", () => {
+  it("le pasa al bot lo que contestó en el formulario del anuncio", async () => {
+    const chatId = await chatCon(["Hola! Completé el formulario de XV"]);
+    const t = turnoQue("¡Hola Sofi! Ya tengo tus datos 😊 ¿Qué día es la fiesta?");
+    const formularioDelChat = async () => ({
+      leadId: "9", formId: null, adId: null, anuncio: null, campana: null, waId: null, recibido: "",
+      renglones: ["Qué necesita: Fotos y video", "Fecha o mes de la fiesta: Marzo"],
+    });
+    await responderConBot(chatId, { ...deps(t.fn), formularioDelChat });
+    expect(t.vistos[0]!.situation).toContain("completó el formulario de un anuncio de Meta");
+    expect(t.vistos[0]!.situation).toContain("- Qué necesita: Fotos y video");
+  });
+
+  it("si la búsqueda del formulario falla, el bot contesta igual", async () => {
+    const chatId = await chatCon(["hola"]);
+    const t = turnoQue("¡Hola! ¿En qué te puedo ayudar? 😊");
+    const formularioDelChat = async () => { throw new Error("base caída"); };
+    expect(await responderConBot(chatId, { ...deps(t.fn), formularioDelChat })).toBe("respondio");
+    expect(t.vistos[0]!.situation).not.toContain("formulario");
+  });
+});
+

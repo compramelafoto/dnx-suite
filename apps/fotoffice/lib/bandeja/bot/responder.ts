@@ -21,6 +21,7 @@ import { registrarUsoWa, usoWa } from "./uso";
 import { archivosParaComprobante } from "../comprobante/auto-decision";
 import type { atenderComprobanteDelBot, SalidaAutoComprobante } from "../comprobante/auto-servidor";
 import { DIRECCIONES_NO_REALES } from "../constantes";
+import { bloqueParaElBot, type MetaFormulario } from "@/lib/meta-formularios/formulario";
 
 /**
  * Un turno del bot en un chat de la Bandeja (etapa 3a). Lo dispara `after()` cuando entra un
@@ -45,6 +46,8 @@ export type DepsResponder = {
   esperar?: (ms: number) => Promise<void>;
   config?: () => BotConfigFotoffice;
   turno?: (i: BotTurnInput) => Promise<BotTurnResult>;
+  /** El formulario de Meta que completó ese número (por omisión, el de la base). */
+  formularioDelChat?: (workspaceId: string, waId: string | null, ahora: Date) => Promise<MetaFormulario | null>;
   enviar?: typeof enviarTexto;
   herramientas?: Partial<DepsAtencion>;
   avisarNoCliente?: (workspaceId: string, p: NoCliente) => Promise<void>;
@@ -200,6 +203,17 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   const enPreparacion = await import("@/lib/presupuesto-automatico/flujo")
     .then((m) => (canal === "INSTAGRAM" ? m.enPreparacionParaInstagram(workspaceId, chat.id, ahora()) : m.enPreparacionParaWhatsapp(workspaceId, chat.waId)))
     .catch(() => false);
+  // Si completó el formulario de un anuncio de Meta, el bot ya sabe lo que contestó.
+  let formularioDeMeta: string | null = null;
+  if (canal !== "INSTAGRAM") {
+    try {
+      const buscar = deps.formularioDelChat ?? (await import("@/lib/meta-formularios/servidor")).formularioDelChat;
+      const m = await buscar(workspaceId, chat.waId, ahora());
+      formularioDeMeta = m ? bloqueParaElBot(m, enPreparacion) : null;
+    } catch {
+      formularioDeMeta = null;
+    }
+  }
 
   let result: BotTurnResult;
   try {
@@ -208,7 +222,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
       model: cfg.model,
       effort: cfg.effort,
       systemGuide: guiaDeAtencion(),
-      situation: situacionDeAtencion({ estudio, cliente: chat.nombre, ahora: ahora(), presupuestoEnPreparacion: enPreparacion, ...(canal === "INSTAGRAM" ? { canal } : {}) }),
+      situation: situacionDeAtencion({ estudio, cliente: chat.nombre, ahora: ahora(), presupuestoEnPreparacion: enPreparacion, formularioDeMeta, ...(canal === "INSTAGRAM" ? { canal } : {}) }),
       tools,
       actor: { userId: 0, role: "CLIENTE_WHATSAPP", email: "", name: chat.nombre },
       history: h.history,
