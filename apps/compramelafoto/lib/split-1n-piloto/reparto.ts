@@ -6,6 +6,13 @@ export type RepartoPiloto = {
   organizador: number;
   referidorOrganizador: number;
   plataforma: number;
+  /**
+   * Parte del recargo de la plataforma que se le paga al organizador para achicar lo que la
+   * plataforma le debe de comisiones viejas (ver `deuda-organizador.ts`). Ya está descontada de
+   * `plataforma` y va al mismo receptor que `organizador`, pero NO es comisión de la venta:
+   * `organizador` sigue siendo exactamente la comisión que registra la contabilidad.
+   */
+  deudaOrganizador?: number;
 };
 
 /**
@@ -47,4 +54,30 @@ export function calcularRepartoPiloto(params: {
     referidorOrganizador,
     plataforma: fee - referidor - referidorOrganizador,
   };
+}
+
+/**
+ * Lo que la plataforma se guarda siempre, como fracción del total pagado: en el cobro dividido
+ * la comisión de Mercado Pago la absorbe el dueño de la orden (la plataforma), así que su parte
+ * nunca puede quedar en cero. 8 % cubre la tarifa de acreditación al instante con IVA (≈ 7,6 %).
+ */
+export const RESERVA_COSTO_MP_SOBRE_TOTAL = 0.08;
+
+/**
+ * Pasa al organizador lo que le queda a la plataforma en esta venta después de reservar el costo
+ * de Mercado Pago, sin superar el saldo que se le debe. Sólo aplica si el organizador cobra en
+ * esta venta (`organizador > 0`): si no tiene receptor en la orden, no hay a dónde mandárselo.
+ */
+export function aplicarDeudaOrganizador(
+  reparto: RepartoPiloto,
+  saldoPesos: number,
+  totalPesos: number,
+): RepartoPiloto {
+  const saldo = Number.isFinite(saldoPesos) ? Math.max(0, Math.floor(saldoPesos)) : 0;
+  if (saldo <= 0 || reparto.organizador <= 0) return reparto;
+  const reserva = Math.ceil(Math.max(0, totalPesos) * RESERVA_COSTO_MP_SOBRE_TOTAL);
+  const disponible = reparto.plataforma - reserva;
+  if (!(disponible > 0)) return reparto;
+  const deuda = Math.min(disponible, saldo);
+  return { ...reparto, plataforma: reparto.plataforma - deuda, deudaOrganizador: deuda };
 }
