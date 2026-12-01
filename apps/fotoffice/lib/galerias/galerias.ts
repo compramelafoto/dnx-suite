@@ -371,14 +371,14 @@ export async function fotosPorIds(ctx: CtxGalerias, galeriaId: unknown, ids: unk
   const { workspaceId } = ctx;
   const filas = await prisma.fotofficeGaleriaFoto.findMany({
     where: { galeriaId, workspaceId, id: { in: ids as string[] } },
-    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true },
+    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true, seccionId: true },
   });
   const urls = await urlsDeLecturaPorLote(filas.map((f) => ({ id: f.id, viewKey: null, thumbKey: f.thumbKey })));
   return filas.map((f) => ({
     id: f.id, fileName: f.fileName, status: f.status as FotoVisible["status"], errorReason: f.errorReason, width: f.width, height: f.height,
     sizeBytes: f.sizeBytes === null ? null : Number(f.sizeBytes), order: f.order,
     mediaType: f.mediaType === "VIDEO" ? "VIDEO" : "FOTO", contentType: f.contentType,
-    thumbUrl: urls.get(f.id)?.thumbUrl ?? null, viewUrl: null,
+    thumbUrl: urls.get(f.id)?.thumbUrl ?? null, viewUrl: null, seccionId: f.seccionId ?? null,
   }));
 }
 

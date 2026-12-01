@@ -42,6 +42,8 @@ export type FotoVisible = {
   contentType: string | null;
   thumbUrl: string | null;
   viewUrl: string | null;
+  /** La sección de la galería donde está la foto (null = sin sección). Opcional: no todas las lecturas lo traen. */
+  seccionId?: string | null;
 };
 
 const MS_HORA = 60 * 60 * 1000;
@@ -400,7 +402,7 @@ export async function listarFotos(
   const filas = await prisma.fotofficeGaleriaFoto.findMany({
     where: { galeriaId, workspaceId: ctx.workspaceId, ...(rondaId ? { rondaId } : {}), ...(opciones.estado ? { status: opciones.estado } : {}) },
     take: MAX_FOTOS_POR_GALERIA,
-    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true },
+    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true, seccionId: true },
   });
   const ordenadas = ordenarFotosDeGaleria(filas as { id: string; fileName: string; order: number }[], galeria.orderMode === "MANUAL" ? "MANUAL" : "NOMBRE") as unknown as typeof filas;
   const urls = await urlsDeLecturaPorLote(
@@ -420,6 +422,7 @@ export async function listarFotos(
     contentType: (f.contentType as string | null) ?? null,
     thumbUrl: urls.get(f.id as string)?.thumbUrl ?? null,
     viewUrl: null,
+    seccionId: (f.seccionId as string | null) ?? null,
   }));
 }
 
