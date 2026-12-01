@@ -17,7 +17,9 @@ const firmarLote = vi.fn(async (fotos: { id: string; viewKey: string | null; thu
 const firmarUna = vi.fn(async (clave: string) => `https://r2.test/${clave}?firma`);
 const firmarOriginal = vi.fn(async (clave: string, nombre: { ascii: string }) => `https://r2.test/${clave}?original=${nombre.ascii}`);
 const firmarDescarga = vi.fn(async (clave: string, nombre: { ascii: string }) => `https://r2.test/${clave}?descarga=${nombre.ascii}`);
+const firmarMusica = vi.fn(async (clave: string) => `https://r2.test/${clave}?musica`);
 vi.mock("./almacen", () => ({
+  urlDeLecturaMusica: firmarMusica,
   urlsDeLecturaPorLote: firmarLote,
   urlDeLecturaFoto: firmarUna,
   urlDeDescargaFoto: firmarDescarga,
@@ -142,7 +144,9 @@ describe("la vista", () => {
     expect(v.comentarios.map((c) => [c.autor, c.texto])).toEqual([["CLIENTE", "Más clara"], ["ESTUDIO", "Listo"]]);
     expect(v.galeria).toMatchObject({ nombre: "Boda", mensaje: "Elegí tus fotos", permiteComentarios: true, permiteDescarga: true });
     expect(v.cliente).toMatchObject({ nombre: "Ana Gómez", estado: "EN_PROGRESO", enviadaEn: null });
-    const json = JSON.stringify(v);
+    // La portada (sin elegir: la primera foto) va como URL firmada, que en el doble de prueba lleva la clave adentro.
+    expect(v.portadaUrl).toBe("https://r2.test/v/f1?firma");
+    const json = JSON.stringify({ ...v, portadaUrl: null });
     for (const prohibido of ["originalKey", "o/f1", "v/f1", "tokenHash", "ana@x.com", "f-otra-galeria", "f-ajena", "f-pendiente"]) expect(json).not.toContain(prohibido);
     // Las miniaturas se firman en lote; las vistas no (van a pedido).
     expect(firmarLote.mock.calls[0]![0].every((f) => f.viewKey === null)).toBe(true);
@@ -152,6 +156,57 @@ describe("la vista", () => {
     const r = await P.resolverTokenGaleria("ws-1", TOKEN1);
     if (!r.ok) throw new Error();
     expect((await P.armarVistaGaleria(r)).portadaUrl).toBe("https://r2.test/v/f3?firma");
+  });
+  it("sin portada elegida usa la primera foto lista; la subida aparte gana sobre la elegida", async () => {
+    const g = B.datos.fotofficeGaleria.find((x) => x.id === "g1")!;
+    const r = await P.resolverTokenGaleria("ws-1", TOKEN1);
+    if (!r.ok) throw new Error();
+    expect((await P.armarVistaGaleria(r)).portadaUrl).toBe("https://r2.test/v/f1?firma");
+    g.coverFotoId = "f3";
+    g.coverUploadKey = "galerias/ws-1/g1/portada/p1.jpg";
+    const r2 = await P.resolverTokenGaleria("ws-1", TOKEN1);
+    if (!r2.ok) throw new Error();
+    expect((await P.armarVistaGaleria(r2)).portadaUrl).toBe("https://r2.test/galerias/ws-1/g1/portada/p1.jpg?firma");
+  });
+  it("sin fotos la portada es sólo de texto (sin imagen) y la vista se arma igual", async () => {
+    B.datos.fotofficeGaleriaFoto = B.datos.fotofficeGaleriaFoto.filter((f) => f.galeriaId !== "g1");
+    const r = await P.resolverTokenGaleria("ws-1", TOKEN1);
+    if (!r.ok) throw new Error();
+    const v = await P.armarVistaGaleria(r);
+    expect(v.portadaUrl).toBeNull();
+    expect(v.presentacion).toMatchObject({ portada: "TAPA", grilla: "JUSTIFICADA", tema: "claro", foco: "50% 50%", cantidadFotos: 0, musicaUrl: null });
+  });
+  it("la presentación trae estilo, tema, foco, música firmada, fecha del evento y secciones en orden", async () => {
+    Object.assign(B.datos.fotofficeGaleria.find((x) => x.id === "g1")!, {
+      coverStyle: "NOCHE", gridStyle: "RELATO", coverFocusX: 0.2, coverFocusY: 0.75, musicKey: "galerias/ws-1/g1/musica/m1.mp3",
+      publishedAt: new Date("2026-10-01T12:00:00.000Z"),
+    });
+    B.agregar("fotofficeProyecto", { id: "pr1", workspaceId: "ws-1", number: "P-1", name: "Boda", clientId: "c1", circuitId: "ci1", baseDate: new Date("2026-01-01T00:00:00.000Z"), eventDate: new Date("2026-03-14T00:00:00.000Z") });
+    B.agregar("fotofficeGaleriaSeccion", { id: "s-b", workspaceId: "ws-1", galeriaId: "g1", name: "Fiesta", order: 1, createdAt: new Date("2026-09-01T00:00:00Z") });
+    B.agregar("fotofficeGaleriaSeccion", { id: "s-a", workspaceId: "ws-1", galeriaId: "g1", name: "Ceremonia", text: "En la capilla", order: 0, createdAt: new Date("2026-09-02T00:00:00Z") });
+    B.agregar("fotofficeGaleriaSeccion", { id: "s-c", workspaceId: "ws-1", galeriaId: "g1", name: "Baile", order: 1, createdAt: new Date("2026-09-03T00:00:00Z") });
+    B.agregar("fotofficeGaleriaSeccion", { id: "s-otra", workspaceId: "ws-1", galeriaId: "g2", name: "De otra galería", order: 0 });
+    B.datos.fotofficeGaleriaFoto.find((f) => f.id === "f2")!.seccionId = "s-a";
+    const r = await P.resolverTokenGaleria("ws-1", TOKEN1);
+    if (!r.ok) throw new Error();
+    const v = await P.armarVistaGaleria(r);
+    expect(v.presentacion).toEqual({
+      portada: "NOCHE", grilla: "RELATO", tema: "oscuro", foco: "20% 75%", musicaUrl: "https://r2.test/galerias/ws-1/g1/musica/m1.mp3?musica",
+      fecha: "14 de marzo de 2026", cantidadFotos: 4,
+      secciones: [{ id: "s-a", nombre: "Ceremonia", texto: "En la capilla" }, { id: "s-b", nombre: "Fiesta", texto: null }, { id: "s-c", nombre: "Baile", texto: null }],
+    });
+    expect(v.fotos.find((f) => f.id === "f2")!.seccionId).toBe("s-a");
+    expect(v.fotos.find((f) => f.id === "f1")!.seccionId).toBeNull();
+    expect(JSON.stringify(v)).not.toContain('"galerias/ws-1/g1/musica/m1.mp3"');
+  });
+  it("sin fecha de evento muestra la de publicación; si no se puede firmar la música, va sin música", async () => {
+    Object.assign(B.datos.fotofficeGaleria.find((x) => x.id === "g1")!, { publishedAt: new Date("2026-10-02T01:30:00.000Z"), musicKey: "galerias/ws-1/g1/musica/m1.mp3" });
+    firmarMusica.mockRejectedValueOnce(new Error("R2 caído"));
+    const r = await P.resolverTokenGaleria("ws-1", TOKEN1);
+    if (!r.ok) throw new Error();
+    const v = await P.armarVistaGaleria(r);
+    expect(v.presentacion.fecha).toBe("1 de octubre de 2026");
+    expect(v.presentacion.musicaUrl).toBeNull();
   });
   it("en selección por cantidad informa mínimo y máximo; en libre, ninguno", async () => {
     const g = B.datos.fotofficeGaleria.find((x) => x.id === "g1")!;

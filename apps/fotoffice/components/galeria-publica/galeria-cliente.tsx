@@ -31,6 +31,7 @@ import { DescargarTodas } from "./descargar-todas";
 import { Grilla } from "./grilla";
 import { Repaso } from "./repaso";
 import { Visor } from "./visor";
+import { Portada, irSuaveA } from "./portada";
 import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
@@ -79,6 +80,8 @@ export function GaleriaCliente({
   const pendientes = useRef(new Set<string>());
   const pedidas = useRef(new Set<string>());
   const reintentadas = useRef(new Set<string>());
+  // «Ver galería» en la portada baja hasta acá.
+  const fotosRef = useRef<HTMLElement>(null);
   const elegidasRef = useRef(elegidas);
   useEffect(() => {
     elegidasRef.current = elegidas;
@@ -297,30 +300,22 @@ export function GaleriaCliente({
       : `Tu selección fue enviada${enviadaEn ? ` el ${enviadaEn}` : ""}.`;
 
   return (
-    <div className={`${clasesTema("claro")} min-h-dvh select-none pb-40`} onContextMenu={sinMenu}>
-      {vista.portadaUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={vista.portadaUrl}
-          alt=""
-          draggable={false}
-          onContextMenu={sinMenu}
-          onDragStart={sinMenu}
-          referrerPolicy="no-referrer"
-          className="max-h-[55vh] w-full object-cover [-webkit-touch-callout:none]"
-        />
-      ) : null}
+    <div className={`${clasesTema(vista.presentacion.tema)} min-h-dvh select-none pb-40`} onContextMenu={sinMenu}>
+      <Portada
+        estilo={vista.presentacion.portada}
+        imagenUrl={vista.portadaUrl}
+        foco={vista.presentacion.foco}
+        nombreEstudio={vista.organizacion.nombre}
+        logoUrl={vista.organizacion.logoUrl}
+        titulo={vista.galeria.nombre}
+        fecha={vista.presentacion.fecha}
+        cantidadFotos={vista.presentacion.cantidadFotos}
+        cantidadSecciones={vista.presentacion.secciones.length}
+        onEntrar={() => irSuaveA(fotosRef.current)}
+      />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-3 py-6 md:px-6">
+      <main ref={fotosRef} className="mx-auto max-w-6xl scroll-mt-4 space-y-5 px-3 py-6 md:px-6">
         <header className="space-y-2">
-          <div className="flex items-center gap-3">
-            {vista.organizacion.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={vista.organizacion.logoUrl} alt="" className="h-10 w-auto" referrerPolicy="no-referrer" />
-            ) : null}
-            {vista.organizacion.nombre ? <p className="text-sm opacity-70">{vista.organizacion.nombre}</p> : null}
-          </div>
-          <h1 className="fo-gal-titulo text-3xl md:text-4xl">{vista.galeria.nombre}</h1>
           <p className="text-sm opacity-70">Hola, {vista.cliente.nombre}.</p>
           {vista.galeria.mensaje ? <p className="max-w-3xl whitespace-pre-line text-base">{vista.galeria.mensaje}</p> : null}
           {editable ? (

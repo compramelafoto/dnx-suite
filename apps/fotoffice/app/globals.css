@@ -763,3 +763,55 @@ select.fo-input {
 .fo-gal-error-texto {
   color: var(--gal-error);
 }
+
+/* Portada de la galería (components/galeria-publica/portada.tsx). */
+.fo-gal-portada-titulo {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+/* Texto sobre la foto (TAPA y NOCHE): blanco, y los botones con borde blanco. */
+.fo-gal-portada-sobre {
+  --gal-text: #ffffff;
+  --gal-relleno: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.fo-gal-portada-degrade {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.25) 45%, rgba(0, 0, 0, 0) 70%);
+}
+
+.fo-gal-portada-noche {
+  background: #0d0d0f;
+  color: #ffffff;
+}
+
+.fo-gal-portada-linea {
+  display: block;
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+}
+
+/* Entrada sutil: el texto y el botón suben un poco. */
+@keyframes fo-gal-portada-sube {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fo-gal-portada-entra {
+  animation: fo-gal-portada-sube 0.7s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fo-gal-portada-entra {
+    animation: none;
+  }
+}

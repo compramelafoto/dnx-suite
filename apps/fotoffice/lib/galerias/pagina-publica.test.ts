@@ -113,11 +113,15 @@ describe("componentes del cliente (fuente)", () => {
   const grilla = leer("../../components/galeria-publica/grilla.tsx");
   const visor = leer("../../components/galeria-publica/visor.tsx");
   const cliente = leer("../../components/galeria-publica/galeria-cliente.tsx");
+  // La imagen de portada vive en su propio componente (las cuatro portadas).
+  const portada = leer("../../components/galeria-publica/portada.tsx");
   it("las imágenes no se arrastran, no abren el menú del clic derecho y la grilla carga perezosa", () => {
-    for (const f of [grilla, visor, cliente]) {
+    for (const f of [grilla, visor, portada]) {
       expect(f).toContain("onContextMenu");
       expect(f).toContain("draggable={false}");
     }
+    expect(cliente).toContain("onContextMenu={sinMenu}");
+    expect(cliente).toContain("<Portada");
     expect(grilla).toContain('loading="lazy"');
     expect(cliente).toContain("select-none");
   });
@@ -132,6 +136,8 @@ describe("componentes del cliente (fuente)", () => {
     expect(cliente).toMatch(/setElegidas\(\(s\) => conCambio\(s, id, !marcar\)\)/);
   });
   it("las imágenes nunca llevan el referer", () => {
-    for (const f of [grilla, visor, cliente]) expect(f).toContain('referrerPolicy="no-referrer"');
+    for (const f of [grilla, visor, portada]) expect(f).toContain('referrerPolicy="no-referrer"');
+    // Ninguna <img> de la portada sin la política (la foto y el logo).
+    expect(portada.match(/<img\b/g)?.length).toBe(portada.match(/referrerPolicy="no-referrer"/g)?.length);
   });
 });
