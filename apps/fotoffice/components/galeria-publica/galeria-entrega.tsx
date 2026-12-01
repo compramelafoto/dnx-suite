@@ -325,7 +325,7 @@ export function GaleriaEntrega({
         titulo={vista.galeria.nombre}
         fecha={vista.presentacion.fecha}
         cantidadFotos={vista.presentacion.cantidadFotos}
-        cantidadSecciones={vista.presentacion.secciones.length}
+        cantidadSecciones={secciones.length}
         onEntrar={() => irSuaveA(fotosRef.current)}
         onPresentacion={hayFotos && vista.presentacion.tema === "oscuro" ? () => setPresentacion(true) : undefined}
       />

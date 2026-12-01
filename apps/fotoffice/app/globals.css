@@ -571,9 +571,10 @@ select.fo-input {
 .fo-gal-oscuro {
   --gal-bg: #1a1a1a;
   --gal-text: #ffffff;
-  --gal-muted: #888888;
+  /* Sobre --gal-superficie (#222): el gris de texto llega a 4,5:1 y el borde de los campos a 3:1. */
+  --gal-muted: #8c8c8c;
   --gal-line: #333333;
-  --gal-line-fuerte: #666666;
+  --gal-line-fuerte: #777777;
   --gal-superficie: #222222;
   --gal-relleno: #2c2c2c;
   --gal-lleno-bg: #ffffff;
@@ -742,6 +743,11 @@ select.fo-input {
   border-radius: 0;
   background: var(--gal-superficie);
   color: var(--gal-text);
+}
+
+.fo-gal-campo:focus-visible {
+  outline: 1px solid var(--gal-text);
+  outline-offset: 2px;
 }
 
 .fo-gal-campo::placeholder {

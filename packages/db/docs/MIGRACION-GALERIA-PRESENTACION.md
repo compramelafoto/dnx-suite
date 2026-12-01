@@ -9,13 +9,13 @@ galería, subir o mirar fotos, la página pública del cliente, los ajustes). Si
 
 | | |
 |---|---|
-| Migración | `20261201120000_fotoffice_galeria_presentacion` |
-| Archivo | `packages/db/prisma/migrations/20261201120000_fotoffice_galeria_presentacion/migration.sql` |
+| Migración | `20270311090000_fotoffice_galeria_presentacion` |
+| Archivo | `packages/db/prisma/migrations/20270311090000_fotoffice_galeria_presentacion/migration.sql` |
 | Checksum (sha256) | `06d5afd8047d27de48d738ee9b2e46f0ba01be4212a3d535c4355ed1d95b6f32` |
 | Qué hace | Suma a `FotofficeGaleria` las columnas `coverStyle` (`TAPA`/`PARTIDA`/`MARCO`/`NOCHE`, por omisión `TAPA`), `gridStyle` (`CUADRADA`/`JUSTIFICADA`/`RELATO`, por omisión `JUSTIFICADA`), `coverFocusX` y `coverFocusY` (punto focal de 0 a 1, los dos nulos o los dos con valor), `coverUploadKey` y `musicKey` (nulas). Suma `defaultCoverStyle` y `defaultGridStyle` a `FotofficeGaleriaAjustes`. Suma `seccionId` (nula) a `FotofficeGaleriaFoto`. Crea `FotofficeGaleriaSeccion` (nombre de 1 a 60 caracteres, texto de hasta 400) con sus índices, claves foráneas y CHECK. No borra ni actualiza filas: las galerías y ajustes existentes quedan con los valores por omisión y la tabla nueva nace vacía. |
 
 Si la copia que vas a correr tiene otro checksum que el de arriba, **no la corras**: el archivo cambió. Se
-comprueba con `shasum -a 256 packages/db/prisma/migrations/20261201120000_fotoffice_galeria_presentacion/migration.sql`.
+comprueba con `shasum -a 256 packages/db/prisma/migrations/20270311090000_fotoffice_galeria_presentacion/migration.sql`.
 
 ## Aplicar
 
@@ -66,7 +66,8 @@ SELECT conname FROM pg_constraint
 - **Música:** `musicKey` es la clave del audio de fondo en R2; nula, la galería no tiene música.
 - **Ajustes:** `defaultCoverStyle` y `defaultGridStyle` son los estilos con que nacen las galerías nuevas.
 - Lo que el SQL no puede chequear lo valida el código: que la foto y su sección sean de la misma galería, el tope
-  de secciones por galería y que las claves de portada y música apunten a objetos de esa galería.
+  de secciones por galería (30, `MAX_SECCIONES_POR_GALERIA` en `apps/fotoffice/lib/galerias/secciones.ts`) y que las
+  claves de portada y música apunten a objetos de esa galería.
 
 ## Prueba en producción
 

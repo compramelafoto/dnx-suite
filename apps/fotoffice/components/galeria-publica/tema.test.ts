@@ -50,6 +50,28 @@ describe("tema de la galería", () => {
     expect(css).toMatch(/\.fo-gal-titulo\s*\{[^}]*var\(--font-cormorant\)/);
   });
 
+  it("tema oscuro: el gris de texto llega a 4,5:1 y el borde de los campos a 3:1 sobre la superficie; los campos marcan el foco", () => {
+    const css = readFileSync(join(RAIZ, "app", "globals.css"), "utf8");
+    const bloque = css.match(/\.fo-gal-oscuro\s*\{[^}]*\}/)?.[0] ?? "";
+    const valor = (v: string) => bloque.match(new RegExp(`${v}:\\s*(#[0-9a-f]{6})`, "i"))?.[1] ?? "";
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => {
+        const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const contraste = (a: string, b: string) => {
+      const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m);
+      return (x! + 0.05) / (y! + 0.05);
+    };
+    const superficie = valor("--gal-superficie");
+    expect(superficie).toBe("#222222");
+    expect(contraste(valor("--gal-muted"), superficie)).toBeGreaterThanOrEqual(4.5);
+    expect(contraste(valor("--gal-line-fuerte"), superficie)).toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/\.fo-gal-campo:focus-visible\s*\{[^}]*outline:\s*1px solid var\(--gal-text\);[^}]*outline-offset:\s*2px/);
+  });
+
   it("el marco de la galería carga Cormorant local como --font-cormorant", () => {
     const layout = readFileSync(join(RAIZ, "app", "galeria-cliente", "[workspaceSlug]", "layout.tsx"), "utf8");
     expect(layout).toContain("next/font/local");

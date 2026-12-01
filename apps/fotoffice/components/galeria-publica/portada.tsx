@@ -11,6 +11,8 @@ import type { EstiloPortada } from "@/lib/galerias/presentacion";
  *   MARCO   fondo del tema con la foto enmarcada al centro, como en un libro de arte.
  *   NOCHE   fondo casi negro con la foto atenuada; título abajo a la izquierda.
  * Sin imagen (galería sin fotos, o no se pudo firmar) va una portada sólo de texto, en los colores del tema.
+ * TAPA y NOCHE ocupan la pantalla entera y llevan el botón abajo: suman `--gal-barra-alto` (la barra fija de la
+ * galería de selección, que la pantalla define; sin barra vale 0) para que el botón no quede debajo de la barra.
  * El título se parte donde haga falta (`overflow-wrap: anywhere`) y se achica con `clamp`.
  */
 
@@ -119,7 +121,7 @@ function Tapa(p: PropsPortada & { imagenUrl: string }) {
     <section aria-label="Portada" className="relative h-[100svh] min-h-[26rem] w-full overflow-hidden bg-[#1a1a1a]">
       <Imagen url={p.imagenUrl} foco={p.foco} className="absolute inset-0" />
       <div className="fo-gal-portada-degrade absolute inset-0" aria-hidden="true" />
-      <div className="fo-gal-portada-sobre absolute inset-x-0 bottom-0 flex flex-col items-center px-4 pb-14 text-center sm:pb-20">
+      <div className="fo-gal-portada-sobre absolute inset-x-0 bottom-0 flex flex-col items-center px-4 pb-[calc(3.5rem_+_var(--gal-barra-alto,0px))] text-center sm:pb-[calc(5rem_+_var(--gal-barra-alto,0px))]">
         <div className="fo-gal-portada-entra flex w-full max-w-4xl flex-col items-center gap-4">
           {unir(p.nombreEstudio, p.fecha) ? <p className="fo-gal-cap opacity-90">{unir(p.nombreEstudio, p.fecha)}</p> : null}
           <Titulo texto={p.titulo} estilo={TITULO_GRANDE} className="w-full" />
@@ -174,7 +176,7 @@ function Noche(p: PropsPortada & { imagenUrl: string }) {
   return (
     <section aria-label="Portada" className="fo-gal-portada-noche relative h-[100svh] min-h-[26rem] w-full overflow-hidden">
       <Imagen url={p.imagenUrl} foco={p.foco} className="absolute inset-0 opacity-[0.55]" />
-      <div className="fo-gal-portada-sobre absolute inset-0 flex flex-col justify-between px-5 py-6 sm:px-10 sm:py-10">
+      <div className="fo-gal-portada-sobre absolute inset-0 flex flex-col justify-between px-5 pt-6 pb-[calc(1.5rem_+_var(--gal-barra-alto,0px))] sm:px-10 sm:pt-10 sm:pb-[calc(2.5rem_+_var(--gal-barra-alto,0px))]">
         {p.nombreEstudio ? <p className="fo-gal-cap opacity-90">{p.nombreEstudio}</p> : <span />}
         <div className="fo-gal-portada-entra flex max-w-4xl flex-col items-start gap-4">
           {p.fecha ? <p className="fo-gal-cap opacity-80">{p.fecha}</p> : null}

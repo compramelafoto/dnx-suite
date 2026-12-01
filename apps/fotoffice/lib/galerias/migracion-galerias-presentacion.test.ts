@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const RAIZ = join(__dirname, "..", "..", "..", "..");
-const sql = readFileSync(join(RAIZ, "packages/db/prisma/migrations/20261201120000_fotoffice_galeria_presentacion/migration.sql"), "utf8");
+const sql = readFileSync(join(RAIZ, "packages/db/prisma/migrations/20270311090000_fotoffice_galeria_presentacion/migration.sql"), "utf8");
 const schema = readFileSync(join(RAIZ, "packages/db/prisma/schema.prisma"), "utf8");
 
 function modelo(nombre: string): string {

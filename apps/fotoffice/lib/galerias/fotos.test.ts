@@ -375,6 +375,16 @@ describe("reordenarFotos y portada", () => {
     expect(H.galerias[0].coverFotoId).toBeNull();
   });
 
+  it("cambiar la portada (o quitarla) borra el punto de foco de la anterior", async () => {
+    H.fotos.push(foto("a", { status: "LISTA" }));
+    Object.assign(H.galerias[0], { coverFotoId: "b", coverFocusX: 20, coverFocusY: 80 });
+    expect(await F.establecerPortada(ctx(), "g1", "a")).toEqual({ ok: true });
+    expect(H.galerias[0]).toMatchObject({ coverFotoId: "a", coverFocusX: null, coverFocusY: null });
+    Object.assign(H.galerias[0], { coverFocusX: 30, coverFocusY: 40 });
+    expect(await F.establecerPortada(ctx(), "g1", null)).toEqual({ ok: true });
+    expect(H.galerias[0]).toMatchObject({ coverFotoId: null, coverFocusX: null, coverFocusY: null });
+  });
+
   it("elegir una foto como portada deja sin efecto la portada subida aparte", async () => {
     H.fotos.push(foto("a", { status: "LISTA" }));
     H.galerias[0].coverUploadKey = "galerias/ws1/g1/portada/p.jpg";

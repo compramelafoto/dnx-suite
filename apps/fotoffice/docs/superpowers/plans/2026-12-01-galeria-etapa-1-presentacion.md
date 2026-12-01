@@ -56,7 +56,7 @@
 ### Task 1: Migración y schema de presentación
 
 **Files:**
-- Create: `packages/db/prisma/migrations/20261201120000_fotoffice_galeria_presentacion/migration.sql`
+- Create: `packages/db/prisma/migrations/20270311090000_fotoffice_galeria_presentacion/migration.sql`
 - Create: `packages/db/docs/MIGRACION-GALERIA-PRESENTACION.md`
 - Modify: `packages/db/prisma/schema.prisma` (modelos `FotofficeGaleria`, `FotofficeGaleriaFoto`, `FotofficeGaleriaAjustes` y modelo nuevo)
 - Modify: `apps/fotoffice/lib/circuitos/base-en-memoria.ts` (valores por omisión de las columnas nuevas)

@@ -107,7 +107,8 @@ export async function confirmarPortada(ctx: CtxGalerias, galeriaId: unknown, cla
   }
   const r = await prisma.fotofficeGaleria.updateMany({
     where: { id: galeriaId, workspaceId: ctx.workspaceId },
-    data: { coverUploadKey: destino, coverFotoId: null },
+    // El punto de foco era de la imagen anterior: vuelve al centro.
+    data: { coverUploadKey: destino, coverFotoId: null, coverFocusX: null, coverFocusY: null },
   });
   if (r.count !== 1) return no(M.guardar);
   await borrarSinFallar(temporal, ctx, galeriaId);

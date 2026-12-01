@@ -369,7 +369,11 @@ export async function establecerPortada(ctx: CtxGalerias, galeriaId: unknown, fo
   }
   const anterior = galeria.coverUploadKey as string | null | undefined;
   // Una sola portada a la vez: elegir una foto (o quitarla) deja sin efecto la portada subida aparte.
-  const r = await prisma.fotofficeGaleria.updateMany({ where: { id: galeriaId, workspaceId: ctx.workspaceId }, data: { coverFotoId: fotoId, coverUploadKey: null } });
+  // El punto de foco era de la imagen anterior: vuelve al centro.
+  const r = await prisma.fotofficeGaleria.updateMany({
+    where: { id: galeriaId, workspaceId: ctx.workspaceId },
+    data: { coverFotoId: fotoId, coverUploadKey: null, coverFocusX: null, coverFocusY: null },
+  });
   if (r.count !== 1) return { ok: false, error: MENSAJES_GALERIA.guardar };
   if (anterior && claveEsDe(anterior, ctx.workspaceId, galeriaId)) {
     try {

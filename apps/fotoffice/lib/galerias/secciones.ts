@@ -12,6 +12,8 @@ export type ResultadoSimpleSeccion = { ok: true } | { ok: false; error: string }
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_FOTOS_A_ASIGNAR = 3000;
+/** Tope de secciones por galería (lo valida el código, no la base). */
+export const MAX_SECCIONES_POR_GALERIA = 30;
 const no = (error: string) => ({ ok: false as const, error });
 const idValido = (v: unknown): v is string => typeof v === "string" && ID_VALIDO.test(v);
 
@@ -21,6 +23,7 @@ export const MENSAJES_SECCION = {
   noExiste: "No encontramos esa sección.",
   orden: "El orden indicado no es válido.",
   fotos: "Alguna de las fotos no es de esta galería.",
+  tope: `Una galería puede tener hasta ${MAX_SECCIONES_POR_GALERIA} secciones.`,
 } as const;
 
 type Fila = { id: string; name: string; text: string | null; order: number };
@@ -49,7 +52,7 @@ export async function listarSecciones(ctx: CtxGalerias, galeriaId: string): Prom
   return (filas as Fila[]).map(aSeccion);
 }
 
-/** Crea una sección al final de la lista (orden = cantidad máxima + 1). */
+/** Crea una sección al final de la lista (orden = cantidad máxima + 1), hasta `MAX_SECCIONES_POR_GALERIA`. */
 export async function crearSeccion(ctx: CtxGalerias, galeriaId: unknown, datos: unknown): Promise<ResultadoSeccion> {
   if (!puedeGestionarGalerias(ctx)) return no(M.sinPermiso);
   if (!idValido(galeriaId)) return no(M.datosInvalidos);
@@ -60,6 +63,8 @@ export async function crearSeccion(ctx: CtxGalerias, galeriaId: unknown, datos: 
     return await prisma.$transaction(async (tx) => {
       const galeria = await tx.fotofficeGaleria.findFirst({ where: { id: galeriaId, workspaceId }, select: { id: true } });
       if (!galeria) return no(M.noExiste);
+      const cantidad = await tx.fotofficeGaleriaSeccion.count({ where: { galeriaId, workspaceId } });
+      if (cantidad >= MAX_SECCIONES_POR_GALERIA) return no(MENSAJES_SECCION.tope);
       const max = await tx.fotofficeGaleriaSeccion.aggregate({ where: { galeriaId, workspaceId }, _max: { order: true } });
       const orden = ((max._max.order as number | null) ?? -1) + 1;
       const fila = await tx.fotofficeGaleriaSeccion.create({

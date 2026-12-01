@@ -25,7 +25,7 @@ import {
   type FiltroGaleria,
   type VistaGaleria,
 } from "@/lib/galerias/publico-tipos";
-import { BarraFija } from "./barra-fija";
+import { BarraFija, estiloPantallaConBarra } from "./barra-fija";
 import { CarritoExtras } from "./carrito";
 import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
 import { DescargarTodas } from "./descargar-todas";
@@ -76,6 +76,8 @@ export function GaleriaCliente({
   const [pagando, setPagando] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // El aviso de la vuelta de Mercado Pago va fijo arriba (la portada ocupa la pantalla entera) hasta que se cierra.
+  const [verAvisoPago, setVerAvisoPago] = useState(true);
   const [vistas, setVistas] = useState<Record<string, string>>({});
   const [originales, setOriginales] = useState<ReadonlySet<string>>(() => new Set(vista.originales));
 
@@ -302,7 +304,7 @@ export function GaleriaCliente({
       : `Tu selección fue enviada${enviadaEn ? ` el ${enviadaEn}` : ""}.`;
 
   return (
-    <div className={`${clasesTema(vista.presentacion.tema)} min-h-dvh select-none pb-40`} onContextMenu={sinMenu}>
+    <div className={`${clasesTema(vista.presentacion.tema)} min-h-dvh select-none pb-40`} style={estiloPantallaConBarra} onContextMenu={sinMenu}>
       <Portada
         estilo={vista.presentacion.portada}
         imagenUrl={vista.portadaUrl}
@@ -312,7 +314,7 @@ export function GaleriaCliente({
         titulo={vista.galeria.nombre}
         fecha={vista.presentacion.fecha}
         cantidadFotos={vista.presentacion.cantidadFotos}
-        cantidadSecciones={vista.presentacion.secciones.length}
+        cantidadSecciones={secciones.length}
         onEntrar={() => irSuaveA(fotosRef.current)}
         onPresentacion={hayFotos && vista.presentacion.tema === "oscuro" ? () => setPresentacion(true) : undefined}
       />
@@ -329,14 +331,6 @@ export function GaleriaCliente({
               {venta && venta.config.saleMode === "SELECCION_Y_VENTA" && venta.config.includedCount > 0
                 ? ` Tu galería incluye ${venta.config.includedCount === 1 ? "1 foto" : `${venta.config.includedCount} fotos`}; las demás que elijas se pagan.`
                 : ""}
-            </p>
-          ) : null}
-          {avisoPago ? (
-            <p
-              role="status"
-              className={`fo-gal-aviso ${avisoPago.tono === "ok" ? "fo-gal-aviso-hecho" : avisoPago.tono === "error" ? "fo-gal-aviso-error" : ""}`}
-            >
-              {avisoPago.texto}
             </p>
           ) : null}
           {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
@@ -451,9 +445,25 @@ export function GaleriaCliente({
         />
       ) : null}
 
-      {aviso ? (
-        <div role="alert" className="fo-gal-aviso fo-gal-aviso-error fixed inset-x-3 top-3 z-[60] mx-auto max-w-md shadow-lg" onClick={() => setAviso(null)}>
-          {aviso}
+      {(avisoPago && verAvisoPago) || aviso ? (
+        <div className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-md space-y-2">
+          {avisoPago && verAvisoPago ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`fo-gal-aviso flex items-start justify-between gap-3 shadow-lg ${avisoPago.tono === "ok" ? "fo-gal-aviso-hecho" : avisoPago.tono === "error" ? "fo-gal-aviso-error" : ""}`}
+            >
+              <p className="min-w-0">{avisoPago.texto}</p>
+              <button type="button" onClick={() => setVerAvisoPago(false)} className="fo-gal-btn fo-gal-btn-chico shrink-0" aria-label="Cerrar el aviso del pago">
+                Cerrar
+              </button>
+            </div>
+          ) : null}
+          {aviso ? (
+            <div role="alert" className="fo-gal-aviso fo-gal-aviso-error shadow-lg" onClick={() => setAviso(null)}>
+              {aviso}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

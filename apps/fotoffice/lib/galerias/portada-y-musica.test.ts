@@ -106,14 +106,16 @@ describe("portada subida aparte", () => {
     expect(H.subidaPortada).toHaveBeenCalledWith(r.clave, "image/jpeg", 50 * MB);
   });
 
-  it("confirma: guarda la vista en .jpg, borra la temporal, fija coverUploadKey, suelta coverFotoId y borra la anterior", async () => {
-    H.galerias[0].coverUploadKey = "galerias/ws1/g1/portada/vieja.jpg";
+  it("confirma: guarda la vista en .jpg, borra la temporal, fija coverUploadKey, suelta coverFotoId y el foco, y borra la anterior", async () => {
+    Object.assign(H.galerias[0], { coverUploadKey: "galerias/ws1/g1/portada/vieja.jpg", coverFocusX: 20, coverFocusY: 80 });
     H.tamano.mockResolvedValue(1000);
     expect(await P.confirmarPortada(ctx(), "g1", "galerias/ws1/g1/portada/nueva-original")).toEqual({ ok: true });
     expect(H.guardar).toHaveBeenCalledWith("galerias/ws1/g1/portada/nueva.jpg", Buffer.from("v"), "image/jpeg");
     expect(H.borrar).toHaveBeenCalledWith("galerias/ws1/g1/portada/nueva-original");
     expect(H.borrar).toHaveBeenCalledWith("galerias/ws1/g1/portada/vieja.jpg");
     expect(H.galerias[0]).toMatchObject({ coverUploadKey: "galerias/ws1/g1/portada/nueva.jpg", coverFotoId: null });
+    // El punto de foco era de la imagen anterior.
+    expect(H.galerias[0]).toMatchObject({ coverFocusX: null, coverFocusY: null });
   });
 
   it("no confirma claves ajenas, ni la ya procesada, ni una imagen que no se puede procesar", async () => {

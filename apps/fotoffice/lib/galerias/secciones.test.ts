@@ -55,6 +55,13 @@ describe("crear y listar secciones", () => {
   it("un texto de más de 400 letras se rechaza", async () => {
     expect((await S.crearSeccion(GESTIONA, "g1", { nombre: "X", texto: "a".repeat(401) })).ok).toBe(false);
   });
+  it("hasta 30 secciones por galería: la 31 se rechaza con el mensaje y no se crea; otra galería no cuenta", async () => {
+    for (let i = 1; i <= 30; i++) await crear(`Sección ${i}`);
+    expect(S.MAX_SECCIONES_POR_GALERIA).toBe(30);
+    expect(await S.crearSeccion(GESTIONA, "g1", { nombre: "Una más" })).toEqual({ ok: false, error: "Una galería puede tener hasta 30 secciones." });
+    expect(B.datos.fotofficeGaleriaSeccion.filter((s) => s.galeriaId === "g1")).toHaveLength(30);
+    expect((await S.crearSeccion(GESTIONA, "g2", { nombre: "Otra" })).ok).toBe(true);
+  });
   it("exige Gestionar y no toca galerías de otro workspace", async () => {
     expect(await S.crearSeccion(ctx("VIEW"), "g1", { nombre: "X" })).toEqual({ ok: false, error: M.sinPermiso });
     expect(await S.crearSeccion(GESTIONA, "g-ajena", { nombre: "X" })).toEqual({ ok: false, error: M.noExiste });
