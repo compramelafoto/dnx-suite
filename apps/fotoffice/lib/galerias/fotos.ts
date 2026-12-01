@@ -42,6 +42,8 @@ export type FotoVisible = {
   contentType: string | null;
   thumbUrl: string | null;
   viewUrl: string | null;
+  /** La sección de la galería donde está la foto (null = sin sección). Opcional: no todas las lecturas lo traen. */
+  seccionId?: string | null;
 };
 
 const MS_HORA = 60 * 60 * 1000;
@@ -57,7 +59,7 @@ function idValido(v: unknown): v is string {
 async function galeriaDelWorkspace(ctx: { workspaceId: string }, galeriaId: string) {
   return prisma.fotofficeGaleria.findFirst({
     where: { id: galeriaId, workspaceId: ctx.workspaceId },
-    select: { id: true, status: true, orderMode: true, coverFotoId: true, kind: true },
+    select: { id: true, status: true, orderMode: true, coverFotoId: true, coverUploadKey: true, kind: true },
   });
 }
 
@@ -365,8 +367,22 @@ export async function establecerPortada(ctx: CtxGalerias, galeriaId: unknown, fo
     });
     if (!foto) return { ok: false, error: MENSAJES_GALERIA.portada };
   }
-  const r = await prisma.fotofficeGaleria.updateMany({ where: { id: galeriaId, workspaceId: ctx.workspaceId }, data: { coverFotoId: fotoId } });
-  return r.count === 1 ? { ok: true } : { ok: false, error: MENSAJES_GALERIA.guardar };
+  const anterior = galeria.coverUploadKey as string | null | undefined;
+  // Una sola portada a la vez: elegir una foto (o quitarla) deja sin efecto la portada subida aparte.
+  // El punto de foco era de la imagen anterior: vuelve al centro.
+  const r = await prisma.fotofficeGaleria.updateMany({
+    where: { id: galeriaId, workspaceId: ctx.workspaceId },
+    data: { coverFotoId: fotoId, coverUploadKey: null, coverFocusX: null, coverFocusY: null },
+  });
+  if (r.count !== 1) return { ok: false, error: MENSAJES_GALERIA.guardar };
+  if (anterior && claveEsDe(anterior, ctx.workspaceId, galeriaId)) {
+    try {
+      await borrarObjetoFoto(anterior);
+    } catch {
+      // Un objeto huérfano no rompe nada: la portada ya cambió.
+    }
+  }
+  return { ok: true };
 }
 
 /**
@@ -390,7 +406,7 @@ export async function listarFotos(
   const filas = await prisma.fotofficeGaleriaFoto.findMany({
     where: { galeriaId, workspaceId: ctx.workspaceId, ...(rondaId ? { rondaId } : {}), ...(opciones.estado ? { status: opciones.estado } : {}) },
     take: MAX_FOTOS_POR_GALERIA,
-    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true },
+    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true, seccionId: true },
   });
   const ordenadas = ordenarFotosDeGaleria(filas as { id: string; fileName: string; order: number }[], galeria.orderMode === "MANUAL" ? "MANUAL" : "NOMBRE") as unknown as typeof filas;
   const urls = await urlsDeLecturaPorLote(
@@ -410,6 +426,7 @@ export async function listarFotos(
     contentType: (f.contentType as string | null) ?? null,
     thumbUrl: urls.get(f.id as string)?.thumbUrl ?? null,
     viewUrl: null,
+    seccionId: (f.seccionId as string | null) ?? null,
   }));
 }
 

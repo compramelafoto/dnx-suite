@@ -7852,6 +7852,7 @@ model Workspace {
   fotofficeGaleriaDescargas      FotofficeGaleriaDescarga[]
   fotofficeGaleriaRondas         FotofficeGaleriaRonda[]
   fotofficeGaleriaDecisiones     FotofficeGaleriaDecision[]
+  fotofficeGaleriaSecciones      FotofficeGaleriaSeccion[]
   fotofficeDispositivos          FotofficeDispositivo[]
   fotofficeClfVinculos           FotofficeClfVinculo[]
   fotofficeRecuperaciones        FotofficeRecuperacion[]
@@ -25561,6 +25562,17 @@ model FotofficeGaleria {
   discountRules   Json?
   incomeCategoryId String?
   orderMode       String    @default("NOMBRE")
+  /// Presentación de la galería del cliente. TAPA|PARTIDA|MARCO|NOCHE (CHECK).
+  coverStyle      String    @default("TAPA")
+  /// CUADRADA|JUSTIFICADA|RELATO (CHECK).
+  gridStyle       String    @default("JUSTIFICADA")
+  /// Punto focal de la portada, de 0 a 1; los dos nulos o los dos con valor (CHECK).
+  coverFocusX     Float?
+  coverFocusY     Float?
+  /// Vista JPEG de una portada subida aparte (no es una foto de la galería).
+  coverUploadKey  String?
+  /// Música de fondo (clave del objeto en R2).
+  musicKey        String?
   publishedAt     DateTime?
   archivedAt      DateTime?
   ownerUserId     Int?
@@ -25577,6 +25589,7 @@ model FotofficeGaleria {
   compras   FotofficeGaleriaCompra[]
   descargas FotofficeGaleriaDescarga[]
   rondas    FotofficeGaleriaRonda[]
+  secciones FotofficeGaleriaSeccion[]
   incomeCategory CashCategory?        @relation("FotofficeGaleriaRubroIngreso", fields: [incomeCategoryId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, number])
@@ -25609,12 +25622,15 @@ model FotofficeGaleriaFoto {
   uploadedByUserId Int?
   /// Ronda de una galería de ÁLBUM (Entrega C). Nulo en las galerías de selección y de entrega.
   rondaId          String?
+  /// Sección de la galería (presentación). Nulo: la foto no está en ninguna sección.
+  seccionId        String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   workspace   Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   galeria     FotofficeGaleria             @relation("GaleriaFotos", fields: [galeriaId], references: [id], onDelete: Cascade)
   ronda       FotofficeGaleriaRonda?       @relation(fields: [rondaId], references: [id], onDelete: Cascade)
+  seccion     FotofficeGaleriaSeccion?     @relation(fields: [seccionId], references: [id], onDelete: SetNull)
   portadaDe   FotofficeGaleria?            @relation("GaleriaPortada")
   selecciones FotofficeGaleriaSeleccion[]
   comentarios FotofficeGaleriaComentario[]
@@ -25623,6 +25639,27 @@ model FotofficeGaleriaFoto {
   @@index([galeriaId, status])
   @@index([galeriaId, order])
   @@index([rondaId, order])
+  @@index([seccionId])
+  @@index([workspaceId])
+}
+
+/// Sección de una galería: título y texto corto que agrupan fotos en la presentación al cliente.
+/// `name` de 1 a 60 caracteres y `text` de hasta 400 (CHECK en el SQL).
+model FotofficeGaleriaSeccion {
+  id          String   @id @default(cuid())
+  workspaceId String
+  galeriaId   String
+  name        String
+  text        String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria       @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+  fotos     FotofficeGaleriaFoto[]
+
+  @@index([galeriaId, order])
   @@index([workspaceId])
 }
 
@@ -25786,6 +25823,9 @@ model FotofficeGaleriaAjustes {
   defaultDownloadMode  String   @default("VISTA")
   /// Rubro de ingreso por omisión de las ventas de fotos extra (Entrega A2).
   defaultIncomeCategoryId String?
+  /// Estilos de portada y de grilla con que nacen las galerías nuevas (mismos valores que en `FotofficeGaleria`).
+  defaultCoverStyle    String   @default("TAPA")
+  defaultGridStyle     String   @default("JUSTIFICADA")
   updatedAt            DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

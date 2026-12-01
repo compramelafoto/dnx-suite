@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), "utf8");
-const BASE = "../../app/w/[workspaceSlug]/galeria/[token]";
+const BASE = "../../app/galeria-cliente/[workspaceSlug]/[token]";
 const page = leer(`${BASE}/page.tsx`);
 const acciones = leer(`${BASE}/acciones.ts`);
 const album = leer("../../components/galeria-publica/galeria-album.tsx");

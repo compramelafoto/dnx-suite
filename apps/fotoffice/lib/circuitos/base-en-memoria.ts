@@ -64,7 +64,7 @@ const TABLAS = [
   // Galería (etapa 7).
   "fotofficeGaleria", "fotofficeGaleriaFoto", "fotofficeGaleriaCliente", "fotofficeGaleriaSeleccion", "fotofficeGaleriaComentario", "fotofficeGaleriaEvento",
   "fotofficeGaleriaAjustes", "fotofficeGaleriaCompra", "fotofficeGaleriaCompraFoto", "fotofficeGaleriaDescarga",
-  "fotofficeGaleriaRonda", "fotofficeGaleriaDecision",
+  "fotofficeGaleriaRonda", "fotofficeGaleriaDecision", "fotofficeGaleriaSeccion",
   // Conexión con CLF (etapa 1): el álbum vinculado a un pedido o proyecto.
   "fotofficeClfVinculo",
   // Caja (los cobros de pedidos depositan y se anulan con contramovimiento), módulos encendidos y adjuntos.
@@ -346,10 +346,11 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     archivedAt: null, ownerUserId: null, createdByUserId: null, createdAt: new Date(), updatedAt: new Date(),
     includedCount: 0, pricingMode: null, unitPriceArs: null, packageSize: null, packagePriceArs: null, discountMode: "NINGUNO",
     discountPct: null, discountRules: null, incomeCategoryId: null,
+    coverStyle: "TAPA", gridStyle: "JUSTIFICADA", coverFocusX: null, coverFocusY: null, coverUploadKey: null, musicKey: null,
   }),
   fotofficeGaleriaFoto: () => ({
     viewKey: null, thumbKey: null, status: "PENDIENTE", errorReason: null, sizeBytes: null, width: null, height: null, order: 0,
-    attempts: 0, uploadedByUserId: null, rondaId: null, createdAt: new Date(), updatedAt: new Date(),
+    attempts: 0, uploadedByUserId: null, rondaId: null, seccionId: null, createdAt: new Date(), updatedAt: new Date(),
   }),
   fotofficeGaleriaCliente: () => ({
     clientId: null, email: null, phone: null, revokedAt: null, status: "EN_PROGRESO", firstSeenAt: null, lastSeenAt: null,
@@ -359,10 +360,11 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeGaleriaComentario: () => ({ authorUserId: null, rondaId: null, pinX: null, pinY: null, pinNumber: null, createdAt: new Date() }),
   fotofficeGaleriaRonda: () => ({ status: "ABIERTA", note: null, createdByUserId: null, createdAt: new Date(), closedAt: null }),
   fotofficeGaleriaDecision: () => ({ message: null, createdAt: new Date() }),
+  fotofficeGaleriaSeccion: () => ({ text: null, order: 0, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeGaleriaEvento: () => ({ galeriaClienteId: null, actorUserId: null, data: null, createdAt: new Date() }),
   fotofficeGaleriaAjustes: () => ({
     defaultMessage: null, defaultSelectionMode: "LIBRE", defaultAllowComments: true, defaultDownloadMode: "VISTA", defaultIncomeCategoryId: null,
-    updatedAt: new Date(),
+    defaultCoverStyle: "TAPA", defaultGridStyle: "JUSTIFICADA", updatedAt: new Date(),
   }),
   fotofficeGaleriaCompra: () => ({
     status: "PENDIENTE", discountArs: "0.00", mpPreferenceId: null, providerPaymentRef: null, paidAt: null, feeArs: null, netArs: null,

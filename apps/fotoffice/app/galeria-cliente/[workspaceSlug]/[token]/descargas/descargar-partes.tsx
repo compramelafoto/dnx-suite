@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { descargarParteAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { descargarParteAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import type { ParteVista } from "@/lib/galerias/descargas";
 
 /** Una lista de botones «Descargar parte N»: al hacer clic se firma un enlace de 5 minutos y empieza la descarga. */

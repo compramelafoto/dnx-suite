@@ -4,6 +4,7 @@
  * Vive separada para poder probar la decisión entera sin levantar Next.
  */
 
+import { rutaInternaGaleria } from "@/lib/galerias/ruta-interna";
 import { rutaInternaInsertada } from "@/lib/service-leads/insertar";
 import { resolverRedireccion, type TablaRedirecciones } from "@/lib/website/redirecciones-reglas";
 
@@ -115,7 +116,8 @@ export function decideCustomDomainRoute(args: {
 
   const sitio = pathname === "/" ? ownPrefix : `${ownPrefix}${pathname}`;
   // `/insertar[/<formulario>]`: el formulario solo, para insertar en otra web (sin el armazón).
-  return { kind: "rewrite", pathname: rutaInternaInsertada(sitio) ?? sitio };
+  // `/galeria/<token>[/...]`: la galería del cliente, también sin el armazón del sitio.
+  return { kind: "rewrite", pathname: rutaInternaInsertada(sitio) ?? rutaInternaGaleria(sitio) ?? sitio };
 }
 
 /**

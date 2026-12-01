@@ -4,6 +4,7 @@ import { hostWithoutPort } from "@/lib/website/domain/normalize";
 import { decideCustomDomainRoute, isFotofficeHost } from "@/lib/website/domain/routing";
 import { lookupCustomDomain, lookupCustomDomainSlug } from "@/lib/website/domain/proxy-lookup";
 import { rutaInternaInsertada } from "@/lib/service-leads/insertar";
+import { rutaInternaGaleria } from "@/lib/galerias/ruta-interna";
 import {
   SUITE_REFERRAL_COOKIE,
   buildSuiteReferralSetCookie,
@@ -63,6 +64,11 @@ async function routeRequest(req: NextRequest): Promise<NextResponse> {
   // se dibuja en una ruta sin el encabezado ni el pie del sitio. Ver lib/service-leads/insertar.ts.
   const insertado = rutaInternaInsertada(req.nextUrl.pathname);
   if (insertado) return NextResponse.rewrite(new URL(`${insertado}${req.nextUrl.search}`, req.url));
+
+  // El enlace de una galería (`/w/<slug>/galeria/<token>[/...]`): la página del cliente, también sin
+  // el encabezado ni el pie del sitio. Ver lib/galerias/ruta-interna.ts.
+  const galeria = rutaInternaGaleria(req.nextUrl.pathname);
+  if (galeria) return NextResponse.rewrite(new URL(`${galeria}${req.nextUrl.search}`, req.url));
 
   return protectPanel(req);
 }

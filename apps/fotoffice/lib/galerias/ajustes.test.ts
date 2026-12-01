@@ -28,7 +28,7 @@ describe("ajustes de galería", () => {
   });
   it("guarda con `configurar` (dueño o administrador), y la lectura devuelve lo guardado", async () => {
     expect(await A.guardarAjustesGaleria(DUENO, BUENOS)).toEqual({ ok: true });
-    expect(await A.leerAjustesGaleria("ws-1")).toEqual({ defaultMessage: "Hola, elegí tus fotos", defaultSelectionMode: "LIBRE", defaultAllowComments: false, defaultDownloadMode: "NINGUNA", defaultIncomeCategoryId: null });
+    expect(await A.leerAjustesGaleria("ws-1")).toEqual({ defaultMessage: "Hola, elegí tus fotos", defaultSelectionMode: "LIBRE", defaultAllowComments: false, defaultDownloadMode: "NINGUNA", defaultIncomeCategoryId: null, defaultCoverStyle: "TAPA", defaultGridStyle: "JUSTIFICADA" });
     expect(await A.guardarAjustesGaleria(ADMIN, { ...BUENOS, defaultAllowComments: true })).toEqual({ ok: true });
     expect(B.datos.fotofficeGaleriaAjustes).toHaveLength(1);
   });
@@ -48,6 +48,15 @@ describe("ajustes de galería", () => {
     await A.guardarAjustesGaleria(ctx("WORKSPACE_OWNER", "ws-2"), { ...BUENOS, defaultMessage: "otro" });
     expect((await A.leerAjustesGaleria("ws-1")).defaultMessage).toBe("Hola, elegí tus fotos");
     expect((await A.leerAjustesGaleria("ws-2")).defaultMessage).toBe("otro");
+  });
+  it("guarda la portada y la grilla por omisión y rechaza valores desconocidos", async () => {
+    expect(await A.guardarAjustesGaleria(DUENO, { ...BUENOS, defaultCoverStyle: "NOCHE", defaultGridStyle: "RELATO" })).toEqual({ ok: true });
+    expect(await A.leerAjustesGaleria("ws-1")).toMatchObject({ defaultCoverStyle: "NOCHE", defaultGridStyle: "RELATO" });
+    // Sin las claves se conservan.
+    await A.guardarAjustesGaleria(DUENO, BUENOS);
+    expect(await A.leerAjustesGaleria("ws-1")).toMatchObject({ defaultCoverStyle: "NOCHE", defaultGridStyle: "RELATO" });
+    expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, defaultGridStyle: "X" })).ok).toBe(false);
+    expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, defaultCoverStyle: 5 })).ok).toBe(false);
   });
   it("valida la forma de los datos", async () => {
     expect((await A.guardarAjustesGaleria(DUENO, null)).ok).toBe(false);

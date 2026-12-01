@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   comentarAction,
   descargarAction,
@@ -9,7 +9,8 @@ import {
   enviarSeleccionAction,
   pagarFotosExtraAction,
   vistasAction,
-} from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+} from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
+import { seccionesConFotos } from "@/lib/galerias/filtro-secciones";
 import { calcularCarrito } from "@/lib/galerias/precios";
 import { MENSAJES_PAGO_GALERIA, mensajeExtrasSinPagar, textoBarraExtras, type AvisoDePagoGaleria } from "@/lib/galerias/venta-publica";
 import { puedeAgregar, progresoSeleccion, puedeEditarElCliente, type ConfigSeleccion } from "@/lib/galerias/seleccion";
@@ -24,13 +25,16 @@ import {
   type FiltroGaleria,
   type VistaGaleria,
 } from "@/lib/galerias/publico-tipos";
-import { BarraFija } from "./barra-fija";
+import { BarraFija, estiloPantallaConBarra } from "./barra-fija";
 import { CarritoExtras } from "./carrito";
 import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
 import { DescargarTodas } from "./descargar-todas";
-import { Grilla } from "./grilla";
+import { FotosGaleria } from "./fotos-galeria";
 import { Repaso } from "./repaso";
 import { Visor } from "./visor";
+import { Portada, irSuaveA } from "./portada";
+import { Presentacion } from "./presentacion";
+import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
 
@@ -72,12 +76,18 @@ export function GaleriaCliente({
   const [pagando, setPagando] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  // El aviso de la vuelta de Mercado Pago va fijo arriba (la portada ocupa la pantalla entera) hasta que se cierra.
+  const [verAvisoPago, setVerAvisoPago] = useState(true);
   const [vistas, setVistas] = useState<Record<string, string>>({});
   const [originales, setOriginales] = useState<ReadonlySet<string>>(() => new Set(vista.originales));
 
   const pendientes = useRef(new Set<string>());
   const pedidas = useRef(new Set<string>());
   const reintentadas = useRef(new Set<string>());
+  // «Ver galería» en la portada baja hasta acá.
+  const fotosRef = useRef<HTMLElement>(null);
+  const [presentacion, setPresentacion] = useState(false);
+  const hayFotos = useMemo(() => vista.fotos.some((f) => f.tipo === "FOTO"), [vista.fotos]);
   const elegidasRef = useRef(elegidas);
   useEffect(() => {
     elegidasRef.current = elegidas;
@@ -95,6 +105,7 @@ export function GaleriaCliente({
   const conteoPorFoto = useMemo(() => new Map([...porFoto].map(([id, l]) => [id, l.length])), [porFoto]);
   const conComentarios = useMemo(() => idsConComentarios(comentarios), [comentarios]);
   const visibles = useMemo(() => filtrarFotos(vista.fotos, filtro, elegidas, conComentarios), [vista.fotos, filtro, elegidas, conComentarios]);
+  const secciones = useMemo(() => seccionesConFotos(vista.presentacion.secciones, vista.fotos), [vista.presentacion.secciones, vista.fotos]);
 
   const avisar = useCallback((texto: string) => {
     setAviso(texto);
@@ -172,14 +183,11 @@ export function GaleriaCliente({
     if (visor) void pedirVistas(idsParaPrecargar(visor.ids, visor.indice));
   }, [visor, pedirVistas]);
 
-  const abrir = useCallback(
-    (id: string) => {
-      const ids = visibles.map((f) => f.id);
-      const indice = ids.indexOf(id);
-      if (indice >= 0) setVisor({ ids, indice });
-    },
-    [visibles],
-  );
+  // El visor recorre lo que se ve (filtro de la barra + sección), en el orden en que se ve.
+  const abrir = useCallback((id: string, ids: string[]) => {
+    const indice = ids.indexOf(id);
+    if (indice >= 0) setVisor({ ids, indice });
+  }, []);
   const irA = useCallback((indice: number) => setVisor((v) => (v ? { ...v, indice } : v)), []);
   const cerrarVisor = useCallback(() => setVisor(null), []);
 
@@ -295,33 +303,24 @@ export function GaleriaCliente({
       ? `Tu selección quedó cerrada${enviadaEn ? ` (la enviaste el ${enviadaEn})` : ""}.`
       : `Tu selección fue enviada${enviadaEn ? ` el ${enviadaEn}` : ""}.`;
 
-  const estilo = { "--fo-accent": "var(--wsite-primary, #0ea5e9)", "--fo-accent-hover": "var(--wsite-primary, #0284c7)" } as CSSProperties;
-
   return (
-    <div className="select-none pb-40" style={estilo} onContextMenu={sinMenu}>
-      {vista.portadaUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={vista.portadaUrl}
-          alt=""
-          draggable={false}
-          onContextMenu={sinMenu}
-          onDragStart={sinMenu}
-          referrerPolicy="no-referrer"
-          className="max-h-[55vh] w-full object-cover [-webkit-touch-callout:none]"
-        />
-      ) : null}
+    <div className={`${clasesTema(vista.presentacion.tema)} min-h-dvh select-none pb-40`} style={estiloPantallaConBarra} onContextMenu={sinMenu}>
+      <Portada
+        estilo={vista.presentacion.portada}
+        imagenUrl={vista.portadaUrl}
+        foco={vista.presentacion.foco}
+        nombreEstudio={vista.organizacion.nombre}
+        logoUrl={vista.organizacion.logoUrl}
+        titulo={vista.galeria.nombre}
+        fecha={vista.presentacion.fecha}
+        cantidadFotos={vista.presentacion.cantidadFotos}
+        cantidadSecciones={secciones.length}
+        onEntrar={() => irSuaveA(fotosRef.current)}
+        onPresentacion={hayFotos && vista.presentacion.tema === "oscuro" ? () => setPresentacion(true) : undefined}
+      />
 
-      <main className="mx-auto max-w-6xl space-y-5 px-3 py-6 md:px-6">
+      <main ref={fotosRef} className="mx-auto max-w-6xl scroll-mt-4 space-y-5 px-3 py-6 md:px-6">
         <header className="space-y-2">
-          <div className="flex items-center gap-3">
-            {vista.organizacion.logoUrl ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={vista.organizacion.logoUrl} alt="" className="h-10 w-auto" referrerPolicy="no-referrer" />
-            ) : null}
-            {vista.organizacion.nombre ? <p className="text-sm opacity-70">{vista.organizacion.nombre}</p> : null}
-          </div>
-          <h1 className="text-2xl font-semibold md:text-3xl">{vista.galeria.nombre}</h1>
           <p className="text-sm opacity-70">Hola, {vista.cliente.nombre}.</p>
           {vista.galeria.mensaje ? <p className="max-w-3xl whitespace-pre-line text-base">{vista.galeria.mensaje}</p> : null}
           {editable ? (
@@ -334,20 +333,17 @@ export function GaleriaCliente({
                 : ""}
             </p>
           ) : null}
-          {avisoPago ? (
-            <p
-              role="status"
-              className={`rounded-lg p-3 text-sm ${avisoPago.tono === "ok" ? "bg-green-50 text-green-900" : avisoPago.tono === "error" ? "bg-red-50 text-red-900" : "bg-sky-50 text-sky-900"}`}
-            >
-              {avisoPago.texto}
-            </p>
-          ) : null}
           {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
+          {hayFotos ? (
+            <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
+              ▶ Presentación
+            </button>
+          ) : null}
         </header>
 
         {!editable ? (
           <section className="fo-card space-y-1 p-4 text-sm" aria-live="polite">
-            <h2 className="text-base font-semibold">{estado === "FINALIZADO" ? "Selección cerrada" : "¡Gracias! Recibimos tu selección"}</h2>
+            <h2 className="fo-gal-titulo text-xl">{estado === "FINALIZADO" ? "Selección cerrada" : "¡Gracias! Recibimos tu selección"}</h2>
             <p>{textoLectura}</p>
             <p className="opacity-70">Elegiste {elegidas.size === 1 ? "1 foto" : `${elegidas.size} fotos`}. Si querés cambiar algo, escribinos.</p>
             {vista.cliente.mensajeEnviado ? <p className="whitespace-pre-line border-l-2 pl-3 opacity-80">Tu mensaje: {vista.cliente.mensajeEnviado}</p> : null}
@@ -356,24 +352,26 @@ export function GaleriaCliente({
 
         {originales.size > 0 ? <DescargarTodas slug={slug} token={token} ids={vista.fotos.map((f) => f.id).filter((id) => originales.has(id))} /> : null}
 
-        {visibles.length === 0 ? (
-          <p className="py-10 text-center opacity-70">
-            {filtro === "SELECCIONADAS" ? "Todavía no elegiste ninguna foto." : filtro === "CON_COMENTARIOS" ? "Todavía no hay fotos con comentarios." : "Esta galería todavía no tiene fotos."}
-          </p>
-        ) : (
-          <Grilla
-            fotos={visibles}
-            indices={numeros}
-            seleccionadas={elegidas}
-            comentariosPorFoto={conteoPorFoto}
-            pagadas={pagadasSet}
-            descargables={originales}
-            editable={editable}
-            onAbrir={abrir}
-            onAlternar={alternar}
-            onDescargar={descargar}
-          />
-        )}
+        <FotosGaleria
+          fotos={visibles}
+          secciones={secciones}
+          estiloInicial={vista.presentacion.grilla}
+          textoRelato={editable ? "Elegir fotos" : "Ver todas"}
+          vacio={
+            <p className="py-10 text-center opacity-70">
+              {filtro === "SELECCIONADAS" ? "Todavía no elegiste ninguna foto." : filtro === "CON_COMENTARIOS" ? "Todavía no hay fotos con comentarios." : "Esta galería todavía no tiene fotos."}
+            </p>
+          }
+          indices={numeros}
+          seleccionadas={elegidas}
+          comentariosPorFoto={conteoPorFoto}
+          pagadas={pagadasSet}
+          descargables={originales}
+          editable={editable}
+          onAbrir={abrir}
+          onAlternar={alternar}
+          onDescargar={descargar}
+        />
       </main>
 
       <BarraFija
@@ -431,6 +429,10 @@ export function GaleriaCliente({
         />
       ) : null}
 
+      {presentacion ? (
+        <Presentacion fotos={vista.fotos} slug={slug} token={token} musicaUrl={vista.presentacion.musicaUrl} onCerrar={() => setPresentacion(false)} />
+      ) : null}
+
       {repaso ? (
         <Repaso
           config={config}
@@ -443,9 +445,25 @@ export function GaleriaCliente({
         />
       ) : null}
 
-      {aviso ? (
-        <div role="alert" className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-md rounded-lg bg-red-700 px-4 py-3 text-sm text-white shadow-lg" onClick={() => setAviso(null)}>
-          {aviso}
+      {(avisoPago && verAvisoPago) || aviso ? (
+        <div className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-md space-y-2">
+          {avisoPago && verAvisoPago ? (
+            <div
+              role="status"
+              aria-live="polite"
+              className={`fo-gal-aviso flex items-start justify-between gap-3 shadow-lg ${avisoPago.tono === "ok" ? "fo-gal-aviso-hecho" : avisoPago.tono === "error" ? "fo-gal-aviso-error" : ""}`}
+            >
+              <p className="min-w-0">{avisoPago.texto}</p>
+              <button type="button" onClick={() => setVerAvisoPago(false)} className="fo-gal-btn fo-gal-btn-chico shrink-0" aria-label="Cerrar el aviso del pago">
+                Cerrar
+              </button>
+            </div>
+          ) : null}
+          {aviso ? (
+            <div role="alert" className="fo-gal-aviso fo-gal-aviso-error shadow-lg" onClick={() => setAviso(null)}>
+              {aviso}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </div>

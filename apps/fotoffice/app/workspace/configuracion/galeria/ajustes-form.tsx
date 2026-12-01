@@ -3,10 +3,21 @@
 import { useState, useTransition } from "react";
 import { guardarAjustesGaleriaAction } from "@/app/actions/galerias";
 import { ETIQUETA_MODO_DESCARGA, MAX_MENSAJE_GALERIA, type ModoDescarga } from "@/lib/galerias/constantes";
+import { ESTILOS_GRILLA, ESTILOS_PORTADA, ETIQUETA_GRILLA, ETIQUETA_PORTADA, type EstiloGrilla, type EstiloPortada } from "@/lib/galerias/presentacion";
 
-type Inicial = { defaultMessage: string; defaultAllowComments: boolean; defaultDownloadMode: ModoDescarga; defaultIncomeCategoryId: string };
+type Inicial = {
+  defaultMessage: string;
+  defaultAllowComments: boolean;
+  defaultDownloadMode: ModoDescarga;
+  defaultIncomeCategoryId: string;
+  defaultCoverStyle: EstiloPortada;
+  defaultGridStyle: EstiloGrilla;
+};
 
-/** Mensaje de bienvenida, comentarios y descarga por omisión de las galerías nuevas, y el rubro de ingreso de las ventas de fotos extra. */
+/**
+ * Mensaje de bienvenida, comentarios y descarga por omisión de las galerías nuevas, la portada y la grilla con las que
+ * nacen, y el rubro de ingreso de las ventas de fotos extra.
+ */
 export function AjustesForm({ inicial, rubros }: { inicial: Inicial; rubros: { id: string; nombre: string }[] }) {
   const [pendiente, iniciar] = useTransition();
   const [v, setV] = useState(inicial);
@@ -24,6 +35,8 @@ export function AjustesForm({ inicial, rubros }: { inicial: Inicial; rubros: { i
           defaultAllowComments: v.defaultAllowComments,
           defaultDownloadMode: v.defaultDownloadMode,
           defaultIncomeCategoryId: v.defaultIncomeCategoryId,
+          defaultCoverStyle: v.defaultCoverStyle,
+          defaultGridStyle: v.defaultGridStyle,
         });
         if (!r.ok) return setError(r.error);
         setOk("Guardado. Vale para las galerías que crees de ahora en adelante.");
@@ -69,6 +82,35 @@ export function AjustesForm({ inicial, rubros }: { inicial: Inicial; rubros: { i
             <option value="SELECCIONADAS">{ETIQUETA_MODO_DESCARGA.SELECCIONADAS}</option>
           </select>
           <p className="text-xs text-[var(--fo-muted)]">“Vista de galería” deja bajar cada foto en tamaño liviano (2048 px), no el original. “Sólo las fotos elegidas o compradas, en alta” entrega el original de las que el cliente pagó y, una vez enviada la selección, de las que elegió dentro de lo incluido.</p>
+        </div>
+      </section>
+
+      <section className="fo-card space-y-4 p-5" aria-labelledby="gal-ajustes-diseno">
+        <div className="space-y-1">
+          <h2 id="gal-ajustes-diseno" className="text-base font-semibold">
+            Diseño de la galería
+          </h2>
+          <p className="text-sm leading-relaxed text-[var(--fo-muted)]">
+            Cómo se ve la galería cuando el cliente abre su enlace: la portada es lo primero que aparece y la grilla es cómo se acomodan las fotos. Cada galería puede cambiarlo en su pestaña «Diseño».
+          </p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="fo-field-stack">
+            <label className="fo-label" htmlFor="gal-ajustes-portada">Portada predeterminada</label>
+            <select id="gal-ajustes-portada" className="fo-input" value={v.defaultCoverStyle} onChange={(e) => setV({ ...v, defaultCoverStyle: e.target.value as EstiloPortada })}>
+              {ESTILOS_PORTADA.map((e) => (
+                <option key={e} value={e}>{ETIQUETA_PORTADA[e]}</option>
+              ))}
+            </select>
+          </div>
+          <div className="fo-field-stack">
+            <label className="fo-label" htmlFor="gal-ajustes-grilla">Grilla predeterminada</label>
+            <select id="gal-ajustes-grilla" className="fo-input" value={v.defaultGridStyle} onChange={(e) => setV({ ...v, defaultGridStyle: e.target.value as EstiloGrilla })}>
+              {ESTILOS_GRILLA.map((e) => (
+                <option key={e} value={e}>{ETIQUETA_GRILLA[e]}</option>
+              ))}
+            </select>
+          </div>
         </div>
       </section>
 
