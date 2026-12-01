@@ -24,6 +24,10 @@ import {
 import { marcarCompraPagadaAMano, type ResultadoPagoAMano } from "@/lib/galerias/compras";
 import { guardarVentaGaleria, type ResultadoVenta } from "@/lib/galerias/venta";
 import { guardarPresentacionGaleria } from "@/lib/galerias/presentacion-servidor";
+import {
+  asignarFotosASeccion, borrarSeccion, crearSeccion, editarSeccion, listarSecciones, ordenarSecciones,
+  type ResultadoSeccion, type ResultadoSimpleSeccion, type SeccionGaleria,
+} from "@/lib/galerias/secciones";
 import { establecerPortada, pedirSubidaFoto, reordenarFotos, type FotoVisible } from "@/lib/galerias/fotos";
 
 // Archivo "use server": sólo exporta funciones async. Cada acción revisa la forma de lo que llega, arma
@@ -351,6 +355,60 @@ export async function guardarPresentacionGaleriaAction(galeriaId: string, datos:
   const ctx = await contextoDeGalerias("operar");
   if (!ctx) return SIN_PERMISO;
   const r = await guardarPresentacionGaleria(ctx, galeriaId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+// --- Secciones de la galería -----------------------------------------------------------------------------
+
+export async function listarSeccionesAction(galeriaId: string): Promise<SeccionGaleria[]> {
+  if (!esId(galeriaId)) return [];
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return [];
+  return listarSecciones(ctx, galeriaId);
+}
+
+export async function crearSeccionAction(galeriaId: string, datos: unknown): Promise<ResultadoSeccion> {
+  if (!esId(galeriaId) || !esObjeto(datos)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await crearSeccion(ctx, galeriaId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function editarSeccionAction(galeriaId: string, seccionId: string, datos: unknown): Promise<ResultadoSeccion> {
+  if (!esId(galeriaId) || !esId(seccionId) || !esObjeto(datos)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await editarSeccion(ctx, seccionId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function borrarSeccionAction(galeriaId: string, seccionId: string): Promise<ResultadoSimpleSeccion> {
+  if (!esId(galeriaId) || !esId(seccionId)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await borrarSeccion(ctx, seccionId);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function ordenarSeccionesAction(galeriaId: string, ids: unknown): Promise<ResultadoSimpleSeccion> {
+  if (!esId(galeriaId) || !Array.isArray(ids)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await ordenarSecciones(ctx, galeriaId, ids);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function asignarFotosASeccionAction(galeriaId: string, fotoIds: unknown, seccionId: string | null): Promise<ResultadoSimpleSeccion> {
+  if (!esId(galeriaId) || !Array.isArray(fotoIds) || (seccionId !== null && !esId(seccionId))) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await asignarFotosASeccion(ctx, galeriaId, fotoIds, seccionId);
   if (r.ok) refrescar(galeriaId);
   return r;
 }
