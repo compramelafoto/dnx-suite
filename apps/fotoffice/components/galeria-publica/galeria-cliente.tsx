@@ -10,6 +10,7 @@ import {
   pagarFotosExtraAction,
   vistasAction,
 } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
+import { seccionesConFotos } from "@/lib/galerias/filtro-secciones";
 import { calcularCarrito } from "@/lib/galerias/precios";
 import { MENSAJES_PAGO_GALERIA, mensajeExtrasSinPagar, textoBarraExtras, type AvisoDePagoGaleria } from "@/lib/galerias/venta-publica";
 import { puedeAgregar, progresoSeleccion, puedeEditarElCliente, type ConfigSeleccion } from "@/lib/galerias/seleccion";
@@ -28,7 +29,7 @@ import { BarraFija } from "./barra-fija";
 import { CarritoExtras } from "./carrito";
 import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
 import { DescargarTodas } from "./descargar-todas";
-import { Grilla } from "./grilla";
+import { FotosGaleria } from "./fotos-galeria";
 import { Repaso } from "./repaso";
 import { Visor } from "./visor";
 import { Portada, irSuaveA } from "./portada";
@@ -99,6 +100,7 @@ export function GaleriaCliente({
   const conteoPorFoto = useMemo(() => new Map([...porFoto].map(([id, l]) => [id, l.length])), [porFoto]);
   const conComentarios = useMemo(() => idsConComentarios(comentarios), [comentarios]);
   const visibles = useMemo(() => filtrarFotos(vista.fotos, filtro, elegidas, conComentarios), [vista.fotos, filtro, elegidas, conComentarios]);
+  const secciones = useMemo(() => seccionesConFotos(vista.presentacion.secciones, vista.fotos), [vista.presentacion.secciones, vista.fotos]);
 
   const avisar = useCallback((texto: string) => {
     setAviso(texto);
@@ -176,14 +178,11 @@ export function GaleriaCliente({
     if (visor) void pedirVistas(idsParaPrecargar(visor.ids, visor.indice));
   }, [visor, pedirVistas]);
 
-  const abrir = useCallback(
-    (id: string) => {
-      const ids = visibles.map((f) => f.id);
-      const indice = ids.indexOf(id);
-      if (indice >= 0) setVisor({ ids, indice });
-    },
-    [visibles],
-  );
+  // El visor recorre lo que se ve (filtro de la barra + sección), en el orden en que se ve.
+  const abrir = useCallback((id: string, ids: string[]) => {
+    const indice = ids.indexOf(id);
+    if (indice >= 0) setVisor({ ids, indice });
+  }, []);
   const irA = useCallback((indice: number) => setVisor((v) => (v ? { ...v, indice } : v)), []);
   const cerrarVisor = useCallback(() => setVisor(null), []);
 
@@ -350,24 +349,26 @@ export function GaleriaCliente({
 
         {originales.size > 0 ? <DescargarTodas slug={slug} token={token} ids={vista.fotos.map((f) => f.id).filter((id) => originales.has(id))} /> : null}
 
-        {visibles.length === 0 ? (
-          <p className="py-10 text-center opacity-70">
-            {filtro === "SELECCIONADAS" ? "Todavía no elegiste ninguna foto." : filtro === "CON_COMENTARIOS" ? "Todavía no hay fotos con comentarios." : "Esta galería todavía no tiene fotos."}
-          </p>
-        ) : (
-          <Grilla
-            fotos={visibles}
-            indices={numeros}
-            seleccionadas={elegidas}
-            comentariosPorFoto={conteoPorFoto}
-            pagadas={pagadasSet}
-            descargables={originales}
-            editable={editable}
-            onAbrir={abrir}
-            onAlternar={alternar}
-            onDescargar={descargar}
-          />
-        )}
+        <FotosGaleria
+          fotos={visibles}
+          secciones={secciones}
+          estiloInicial={vista.presentacion.grilla}
+          textoRelato={editable ? "Elegir fotos" : "Ver todas"}
+          vacio={
+            <p className="py-10 text-center opacity-70">
+              {filtro === "SELECCIONADAS" ? "Todavía no elegiste ninguna foto." : filtro === "CON_COMENTARIOS" ? "Todavía no hay fotos con comentarios." : "Esta galería todavía no tiene fotos."}
+            </p>
+          }
+          indices={numeros}
+          seleccionadas={elegidas}
+          comentariosPorFoto={conteoPorFoto}
+          pagadas={pagadasSet}
+          descargables={originales}
+          editable={editable}
+          onAbrir={abrir}
+          onAlternar={alternar}
+          onDescargar={descargar}
+        />
       </main>
 
       <BarraFija
