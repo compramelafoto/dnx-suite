@@ -2,6 +2,7 @@
 export const ETIQUETA_EVENTO_GALERIA: Record<string, string> = {
   GALERIA_CREADA: "Galería creada",
   GALERIA_EDITADA: "Configuración cambiada",
+  GALERIA_DISENO_EDITADO: "Presentación cambiada",
   PUBLICADA: "Galería publicada",
   ARCHIVADA: "Galería archivada",
   REACTIVADA: "Galería reactivada",

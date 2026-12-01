@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { MENSAJES_GALERIA as M, puedeConfigurarGalerias, type CtxGalerias } from "./acceso";
+import { esEstiloGrilla, esEstiloPortada, type EstiloGrilla, type EstiloPortada } from "./presentacion";
 import { MAX_MENSAJE_GALERIA, MODOS_DESCARGA, type ModoDescarga, type ModoSeleccion } from "./constantes";
 
 /**
@@ -20,6 +21,9 @@ export type AjustesGaleria = {
   defaultDownloadMode: ModoDescarga;
   /** Rubro de ingreso de Caja para las ventas de fotos extra; null = sin rubro. */
   defaultIncomeCategoryId: string | null;
+  /** Portada y grilla con las que nace cada galería nueva. */
+  defaultCoverStyle: EstiloPortada;
+  defaultGridStyle: EstiloGrilla;
 };
 
 export const AJUSTES_GALERIA_DE_FABRICA: AjustesGaleria = {
@@ -28,12 +32,14 @@ export const AJUSTES_GALERIA_DE_FABRICA: AjustesGaleria = {
   defaultAllowComments: true,
   defaultDownloadMode: "VISTA",
   defaultIncomeCategoryId: null,
+  defaultCoverStyle: "TAPA",
+  defaultGridStyle: "JUSTIFICADA",
 };
 
 export async function leerAjustesGaleria(workspaceId: string): Promise<AjustesGaleria> {
   const f = await prisma.fotofficeGaleriaAjustes.findUnique({
     where: { workspaceId },
-    select: { defaultMessage: true, defaultSelectionMode: true, defaultAllowComments: true, defaultDownloadMode: true, defaultIncomeCategoryId: true },
+    select: { defaultMessage: true, defaultSelectionMode: true, defaultAllowComments: true, defaultDownloadMode: true, defaultIncomeCategoryId: true, defaultCoverStyle: true, defaultGridStyle: true },
   });
   if (!f) return { ...AJUSTES_GALERIA_DE_FABRICA };
   return {
@@ -42,6 +48,8 @@ export async function leerAjustesGaleria(workspaceId: string): Promise<AjustesGa
     defaultAllowComments: f.defaultAllowComments,
     defaultDownloadMode: (MODOS_DESCARGA as readonly string[]).includes(f.defaultDownloadMode) ? (f.defaultDownloadMode as ModoDescarga) : "VISTA",
     defaultIncomeCategoryId: f.defaultIncomeCategoryId ?? null,
+    defaultCoverStyle: esEstiloPortada(f.defaultCoverStyle) ? f.defaultCoverStyle : "TAPA",
+    defaultGridStyle: esEstiloGrilla(f.defaultGridStyle) ? f.defaultGridStyle : "JUSTIFICADA",
   };
 }
 
@@ -62,12 +70,21 @@ export async function guardarAjustesGaleria(ctx: CtxGalerias, datos: unknown): P
     mensaje = t === "" ? null : t;
   }
   // El rubro de ingreso es opcional: si la clave no viene, se conserva el que había; "" o null lo quitan.
-  const valores: { defaultMessage: string | null; defaultSelectionMode: string; defaultAllowComments: boolean; defaultDownloadMode: string; defaultIncomeCategoryId?: string | null } = {
+  const valores: { defaultMessage: string | null; defaultSelectionMode: string; defaultAllowComments: boolean; defaultDownloadMode: string; defaultIncomeCategoryId?: string | null; defaultCoverStyle?: string; defaultGridStyle?: string } = {
     defaultMessage: mensaje,
     defaultSelectionMode: "LIBRE",
     defaultAllowComments: d.defaultAllowComments,
     defaultDownloadMode: d.defaultDownloadMode,
   };
+  // Portada y grilla por omisión: opcionales (si no vienen se conservan), pero si vienen tienen que ser conocidas.
+  if (d.defaultCoverStyle !== undefined) {
+    if (!esEstiloPortada(d.defaultCoverStyle)) return { ok: false, error: "Elegí una portada válida." };
+    valores.defaultCoverStyle = d.defaultCoverStyle;
+  }
+  if (d.defaultGridStyle !== undefined) {
+    if (!esEstiloGrilla(d.defaultGridStyle)) return { ok: false, error: "Elegí una grilla válida." };
+    valores.defaultGridStyle = d.defaultGridStyle;
+  }
   if ("defaultIncomeCategoryId" in d) {
     const r = d.defaultIncomeCategoryId;
     if (r === null || r === undefined || r === "") {

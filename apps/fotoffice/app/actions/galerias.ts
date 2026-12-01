@@ -23,6 +23,7 @@ import {
 } from "@/lib/galerias/galerias";
 import { marcarCompraPagadaAMano, type ResultadoPagoAMano } from "@/lib/galerias/compras";
 import { guardarVentaGaleria, type ResultadoVenta } from "@/lib/galerias/venta";
+import { guardarPresentacionGaleria } from "@/lib/galerias/presentacion-servidor";
 import { establecerPortada, pedirSubidaFoto, reordenarFotos, type FotoVisible } from "@/lib/galerias/fotos";
 
 // Archivo "use server": sólo exporta funciones async. Cada acción revisa la forma de lo que llega, arma
@@ -340,6 +341,16 @@ export async function guardarVentaGaleriaAction(galeriaId: string, datos: unknow
   const ctx = await contextoDeGalerias("operar");
   if (!ctx) return SIN_PERMISO;
   const r = await guardarVentaGaleria(ctx, galeriaId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+/** Pestaña Presentación: estilo de portada, de grilla y punto de foco de la galería. */
+export async function guardarPresentacionGaleriaAction(galeriaId: string, datos: unknown): Promise<ResultadoSimpleGaleria> {
+  if (!esId(galeriaId) || !esObjeto(datos)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await guardarPresentacionGaleria(ctx, galeriaId, datos);
   if (r.ok) refrescar(galeriaId);
   return r;
 }
