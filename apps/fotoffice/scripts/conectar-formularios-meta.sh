@@ -3,8 +3,8 @@
 #
 # Antes de correrlo: copiá al portapapeles el token del Explorador de la API Graph
 # (app «FOTOFFICE DNX Estudio», página DNX Fotografía). Durante el script te va a pedir la
-# «Clave secreta de la app» (panel de la app → Configuración de la app → Básica → Mostrar);
-# se pega sin que se vea.
+# «Clave secreta de la app» (panel de la app → Configuración de la app → Básica → Mostrar):
+# se copia y se aprieta Enter; el script la lee del portapapeles sin mostrarla.
 #
 # El script:
 #   1. canjea el token por el de la página DNX Fotografía, que no vence;
@@ -48,10 +48,13 @@ ok "Token leído (no se muestra)"
 
 paso "2/6 Clave secreta de la app"
 echo "  Abrí https://developers.facebook.com/apps/$APP_ID/settings/basic/ → «Clave secreta de la app» → Mostrar → copiala."
-printf '  Pegala acá (no se ve mientras pegás) y apretá Enter: '
-read -rs APP_SECRET; echo
-APP_SECRET="$(printf '%s' "$APP_SECRET" | tr -d '[:space:]')"
-[ -n "$APP_SECRET" ] || mal "No pegaste la clave."
+while true; do
+  printf '  Cuando la tengas copiada, apretá Enter acá (no hace falta pegarla): '
+  read -r _; echo
+  APP_SECRET="$(pbpaste | tr -d '[:space:]')"
+  [[ "$APP_SECRET" =~ ^[0-9a-f]{32}$ ]] && break
+  echo "  ✗ Lo copiado no parece la clave secreta (son 32 letras y números). Tocá «Mostrar», copiala y volvé a apretar Enter."
+done
 R="$(curl -s -G "$GRAPH/$APP_ID" --data-urlencode fields=name --data-urlencode access_token="$APP_ID|$APP_SECRET")"
 [ -n "$(echo "$R" | campo name)" ] || mal "Meta no aceptó la clave secreta: $(echo "$R" | error_meta)"
 ok "Clave de la app correcta (no se muestra)"
