@@ -49,6 +49,11 @@ export function prepararCobroGrupo(params: {
   payerEmail: string;
   correosReceptores: string[];
   maxReceptores: number;
+  /**
+   * Lo que la plataforma le debe al organizador del evento. Es uno solo para todo el carrito:
+   * se va gastando pedido por pedido, para no pagarle dos veces la misma deuda.
+   */
+  saldoDeudaOrganizador?: number;
 }): CobroGrupoPreparado {
   if (params.pedidos.length === 0) return { ok: false, codigo: "GRUPO_VACIO" };
   if (params.pedidos.some((p) => p.estadoPedido !== "PENDING" && p.estadoPedido !== "FAILED")) {
@@ -65,8 +70,10 @@ export function prepararCobroGrupo(params: {
   const partes: ReturnType<typeof partesDelPedido> = [];
   let totalPesos = 0;
   let plataformaPesos = 0;
+  let saldoDeuda = params.saldoDeudaOrganizador ?? 0;
   for (const pedido of params.pedidos) {
-    const reparto = repartoDelPedido(pedido);
+    const reparto = repartoDelPedido({ ...pedido, saldoDeudaOrganizador: saldoDeuda });
+    saldoDeuda -= reparto.deudaOrganizador ?? 0;
     repartos.set(pedido.pedidoId, reparto);
     partes.push(...partesDelPedido(reparto, pedido.receivers));
     totalPesos += Math.round(pedido.totalPesos);

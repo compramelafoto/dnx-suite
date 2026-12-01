@@ -1,7 +1,7 @@
 import { money } from "@repo/payments/money";
 import { calculateDistribution } from "@repo/payments/distribution";
 import { pagadorTambienRecibe } from "@/lib/cierre-split-1n/config";
-import { calcularRepartoPiloto, type RepartoPiloto } from "./reparto";
+import { aplicarDeudaOrganizador, calcularRepartoPiloto, type RepartoPiloto } from "./reparto";
 import type { MarcaPiloto } from "./snapshot";
 
 export type CobroPreparado =
@@ -44,6 +44,8 @@ export function prepararCobro(params: {
   /** Precio de la foto según CLF (`baseFromTotal`); ver `calcularRepartoPiloto`. */
   basePesos?: number;
   porcentajeOrganizador?: number;
+  /** Lo que la plataforma le debe al organizador; se le paga con el recargo (ver `repartoDelPedido`). */
+  saldoDeudaOrganizador?: number;
   receivers: ReceptoresCobro;
   payerEmail: string;
   /** Correos de los receptores según Mercado Pago, incluido el de la cuenta cobradora. */
@@ -80,11 +82,16 @@ export function repartoDelPedido(params: {
   feePesos: number;
   basePesos?: number;
   porcentajeOrganizador?: number;
+  /**
+   * Lo que la plataforma le debe al organizador de comisiones viejas. Si el organizador cobra
+   * en esta venta, se le pasa el resto de la plataforma, menos el costo de Mercado Pago (`aplicarDeudaOrganizador`).
+   */
+  saldoDeudaOrganizador?: number;
   receivers: ReceptoresCobro;
 }): RepartoPiloto {
   const r = params.receivers;
   const organizador = r.organizador ?? null;
-  return calcularRepartoPiloto({
+  const reparto = calcularRepartoPiloto({
     totalPesos: params.totalPesos,
     feePesos: params.feePesos,
     basePesos: params.basePesos,
@@ -92,6 +99,7 @@ export function repartoDelPedido(params: {
     porcentajeOrganizador: organizador != null ? params.porcentajeOrganizador ?? 0 : 0,
     hayReferidorOrganizador: (r.referidorOrganizador ?? null) != null,
   });
+  return organizador != null ? aplicarDeudaOrganizador(reparto, params.saldoDeudaOrganizador ?? 0, Math.round(params.totalPesos)) : reparto;
 }
 
 /** Lo que cobra una cuenta de Mercado Pago por un rol en un pedido. */
@@ -108,7 +116,8 @@ export function partesDelPedido(reparto: RepartoPiloto, r: ReceptoresCobro): Par
   }
   const organizador = r.organizador ?? null;
   if (organizador != null && reparto.organizador > 0) {
-    partes.push({ rol: "organizador", receptor: organizador, pesos: reparto.organizador });
+    // La deuda va a la misma cuenta, sumada: en la orden es una sola regla del organizador.
+    partes.push({ rol: "organizador", receptor: organizador, pesos: reparto.organizador + (reparto.deudaOrganizador ?? 0) });
   }
   const referidorOrganizador = r.referidorOrganizador ?? null;
   if (referidorOrganizador != null && reparto.referidorOrganizador > 0) {

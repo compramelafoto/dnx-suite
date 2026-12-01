@@ -5,6 +5,7 @@ import { prepararCobro } from "./cobro";
 import type { PilotoConfig } from "./config";
 import { evaluarElegibilidadPiloto } from "./elegibilidad";
 import { crearClientesPiloto } from "./mp";
+import { saldoDeudaOrganizador } from "./deuda-organizador";
 import { buscarOrganizador } from "./organizador";
 import type { PedidoPiloto } from "./pedido";
 import { buscarReferidorActivo } from "./referidor";
@@ -122,6 +123,8 @@ export async function prepararCobroPedidoPiloto(params: {
       feePesos,
       basePesos,
       porcentajeOrganizador: organizador?.porcentaje ?? 0,
+      saldoDeudaOrganizador:
+        rcv.organizador != null ? await saldoDeudaOrganizador(organizador?.userId) : 0,
       receivers: elegibilidad.receivers,
       payerEmail: order.buyerEmail,
       correosReceptores,
