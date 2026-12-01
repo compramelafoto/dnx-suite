@@ -33,6 +33,7 @@ import { FotosGaleria } from "./fotos-galeria";
 import { Repaso } from "./repaso";
 import { Visor } from "./visor";
 import { Portada, irSuaveA } from "./portada";
+import { Presentacion } from "./presentacion";
 import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
@@ -83,6 +84,8 @@ export function GaleriaCliente({
   const reintentadas = useRef(new Set<string>());
   // «Ver galería» en la portada baja hasta acá.
   const fotosRef = useRef<HTMLElement>(null);
+  const [presentacion, setPresentacion] = useState(false);
+  const hayFotos = useMemo(() => vista.fotos.some((f) => f.tipo === "FOTO"), [vista.fotos]);
   const elegidasRef = useRef(elegidas);
   useEffect(() => {
     elegidasRef.current = elegidas;
@@ -311,6 +314,7 @@ export function GaleriaCliente({
         cantidadFotos={vista.presentacion.cantidadFotos}
         cantidadSecciones={vista.presentacion.secciones.length}
         onEntrar={() => irSuaveA(fotosRef.current)}
+        onPresentacion={hayFotos && vista.presentacion.tema === "oscuro" ? () => setPresentacion(true) : undefined}
       />
 
       <main ref={fotosRef} className="mx-auto max-w-6xl scroll-mt-4 space-y-5 px-3 py-6 md:px-6">
@@ -336,6 +340,11 @@ export function GaleriaCliente({
             </p>
           ) : null}
           {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
+          {hayFotos ? (
+            <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
+              ▶ Presentación
+            </button>
+          ) : null}
         </header>
 
         {!editable ? (
@@ -424,6 +433,10 @@ export function GaleriaCliente({
           onDescargar={descargar}
           onVistaFallida={vistaFallida}
         />
+      ) : null}
+
+      {presentacion ? (
+        <Presentacion fotos={vista.fotos} slug={slug} token={token} musicaUrl={vista.presentacion.musicaUrl} onCerrar={() => setPresentacion(false)} />
       ) : null}
 
       {repaso ? (

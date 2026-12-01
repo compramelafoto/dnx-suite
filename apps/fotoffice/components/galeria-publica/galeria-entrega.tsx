@@ -8,6 +8,7 @@ import { seccionesConFotos } from "@/lib/galerias/filtro-secciones";
 import { FotosGaleria } from "./fotos-galeria";
 import { IconoCerrar, IconoDescarga, IconoFlechaDer, IconoFlechaIzq } from "./iconos";
 import { Portada, irSuaveA } from "./portada";
+import { Presentacion } from "./presentacion";
 import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
@@ -188,6 +189,8 @@ export function GaleriaEntrega({
   const videosPedidos = useRef(new Set<string>());
   // «Ver galería» en la portada baja hasta acá.
   const fotosRef = useRef<HTMLElement>(null);
+  const [presentacion, setPresentacion] = useState(false);
+  const hayFotos = useMemo(() => vista.fotos.some((f) => f.tipo === "FOTO"), [vista.fotos]);
 
   const porId = useMemo(() => new Map(vista.fotos.map((f) => [f.id, f])), [vista.fotos]);
   const numeros = useMemo(() => new Map(vista.fotos.map((f, i) => [f.id, i])), [vista.fotos]);
@@ -324,6 +327,7 @@ export function GaleriaEntrega({
         cantidadFotos={vista.presentacion.cantidadFotos}
         cantidadSecciones={vista.presentacion.secciones.length}
         onEntrar={() => irSuaveA(fotosRef.current)}
+        onPresentacion={hayFotos && vista.presentacion.tema === "oscuro" ? () => setPresentacion(true) : undefined}
       />
 
       <main ref={fotosRef} className="mx-auto max-w-6xl scroll-mt-4 space-y-5 px-3 py-6 md:px-6">
@@ -334,6 +338,11 @@ export function GaleriaEntrega({
             {resumen ? `Tu entrega tiene ${resumen}. ` : ""}Tocá un archivo para verlo en grande y «Descargar» para bajarlo tal como lo subió el estudio, en alta calidad.
           </p>
           {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
+          {hayFotos ? (
+            <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
+              ▶ Presentación
+            </button>
+          ) : null}
         </header>
 
         {/* Lugar de «Recibir todo por correo» (lo conecta la descarga por correo). */}
@@ -372,6 +381,10 @@ export function GaleriaEntrega({
           onVistaFallida={vistaFallida}
           onVideoFallido={videoFallido}
         />
+      ) : null}
+
+      {presentacion ? (
+        <Presentacion fotos={vista.fotos} slug={slug} token={token} musicaUrl={vista.presentacion.musicaUrl} onCerrar={() => setPresentacion(false)} />
       ) : null}
 
       {aviso ? (
