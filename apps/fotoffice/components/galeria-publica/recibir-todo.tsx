@@ -55,7 +55,7 @@ export function RecibirTodoPorCorreo({ slug, token, tieneCorreo, activa, lista, 
             : "Armamos un ZIP con todos tus archivos en alta calidad (en partes de hasta 1 GB) y te mandamos el enlace por correo."}
       </p>
       {mensaje ? (
-        <p role={mensaje.tipo === "error" ? "alert" : "status"} className={`text-sm ${mensaje.tipo === "error" ? "fo-gal-error-texto" : "text-[var(--gal-hecho)]"}`}>
+        <p role={mensaje.tipo === "error" ? "alert" : "status"} className={`text-sm ${mensaje.tipo === "error" ? "fo-gal-error-texto" : "text-[var(--gal-hecho-texto)]"}`}>
           {mensaje.texto}
         </p>
       ) : null}

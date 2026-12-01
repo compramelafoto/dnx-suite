@@ -25,6 +25,8 @@ describe("tema de la galería", () => {
     expect(fuente).not.toMatch(/fo-btn[^"]*rounded-full/);
     expect(fuente).not.toContain("--wsite-primary");
     expect(fuente).not.toMatch(/orange|amber/);
+    // El verde de «hecho» como texto no llega al contraste AA sobre el fondo oscuro: el texto usa --gal-hecho-texto.
+    expect(fuente).not.toContain("text-[var(--gal-hecho)]");
   });
 
   it("clasesTema arma las clases de cada tema", () => {
@@ -41,6 +43,10 @@ describe("tema de la galería", () => {
     expect(btn).toMatch(/border:\s*1px solid/);
     expect(btn).toContain("letter-spacing: 0.18em");
     expect(btn).toContain("text-transform: uppercase");
+    for (const tema of ["claro", "oscuro"]) {
+      const bloque = css.match(new RegExp(`\\.fo-gal-${tema}\\s*\\{[^}]*\\}`))?.[0] ?? "";
+      expect(bloque).toMatch(/--gal-hecho-texto:\s*#[0-9a-f]{6}/i);
+    }
     expect(css).toMatch(/\.fo-gal-titulo\s*\{[^}]*var\(--font-cormorant\)/);
   });
 

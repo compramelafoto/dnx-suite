@@ -54,7 +54,7 @@ export function CarritoExtras({
             <dl className="space-y-1 border-y border-[var(--gal-line)] py-3 text-base">
               <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatearCentavos(carrito.subtotalCents)}</dd></div>
               {carrito.descuentoCents > 0 ? (
-                <div className="flex justify-between text-[var(--gal-hecho)]">
+                <div className="flex justify-between text-[var(--gal-hecho-texto)]">
                   <dt>Descuento{regla ? ` (${regla.pct}%)` : ""}</dt>
                   <dd>- {formatearCentavos(carrito.descuentoCents)}</dd>
                 </div>

@@ -563,6 +563,8 @@ select.fo-input {
   --gal-lleno-bg: #1a1a1a;
   --gal-lleno-text: #ffffff;
   --gal-error: #b42318;
+  /* Verde de «hecho» para TEXTO; --gal-hecho queda para fondos y bordes. */
+  --gal-hecho-texto: #2e7d4f;
   color-scheme: light;
 }
 
@@ -577,6 +579,8 @@ select.fo-input {
   --gal-lleno-bg: #ffffff;
   --gal-lleno-text: #1a1a1a;
   --gal-error: #f97066;
+  /* Más claro que --gal-hecho: el #2e7d4f sobre #1a1a1a no llega al contraste AA (4,5:1). */
+  --gal-hecho-texto: #5fbf8a;
   color-scheme: dark;
 }
 

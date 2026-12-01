@@ -108,7 +108,7 @@ export function DescargarTodas({ slug, token, ids }: { slug: string; token: stri
           </button>
         ) : null}
         {hechas > 0 ? (
-          <span className={terminada ? "text-[var(--gal-hecho)]" : undefined}>
+          <span className={terminada ? "text-[var(--gal-hecho-texto)]" : undefined}>
             {terminada ? `Se bajaron las ${total} fotos.` : `Descargando ${Math.min(hechas + (bajando && !ios ? 1 : 0), total)} de ${total}…`}
           </span>
         ) : null}

@@ -226,7 +226,7 @@ export function GaleriaAlbum({ slug, token, vista }: { slug: string; token: stri
           </p>
         ) : decision ? (
           <p className="fo-gal-aviso fo-gal-aviso-hecho flex items-start gap-2">
-            <IconoCheck className="mt-0.5 shrink-0 text-[var(--gal-hecho)]" width={18} height={18} />
+            <IconoCheck className="mt-0.5 shrink-0 text-[var(--gal-hecho-texto)]" width={18} height={18} />
             <span>
               Enviaste tu decisión el {decision.fecha}: {decision.decision === "APROBADO" ? "aprobaste el álbum" : "pediste cambios"}. El estudio ya la recibió.
               {decision.mensaje ? <span className="mt-1 block whitespace-pre-line opacity-80">Tu mensaje: {decision.mensaje}</span> : null}
