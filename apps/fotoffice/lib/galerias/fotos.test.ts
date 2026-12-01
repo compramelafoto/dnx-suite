@@ -6,7 +6,7 @@ type Foto = {
   sizeBytes: bigint | null; width: number | null; height: number | null; order: number; attempts: number;
   uploadedByUserId: number | null; createdAt: Date; mediaType?: string; contentType?: string | null;
 };
-type Galeria = { id: string; workspaceId: string; status: string; orderMode: string; coverFotoId: string | null; kind?: string };
+type Galeria = { id: string; workspaceId: string; status: string; orderMode: string; coverFotoId: string | null; coverUploadKey?: string | null; kind?: string };
 
 const H = vi.hoisted(() => ({
   fotos: [] as Foto[],
@@ -373,6 +373,15 @@ describe("reordenarFotos y portada", () => {
     expect((await F.establecerPortada(ctx(), "g1", "p")).ok).toBe(false);
     expect(await F.establecerPortada(ctx(), "g1", null)).toEqual({ ok: true });
     expect(H.galerias[0].coverFotoId).toBeNull();
+  });
+
+  it("elegir una foto como portada deja sin efecto la portada subida aparte", async () => {
+    H.fotos.push(foto("a", { status: "LISTA" }));
+    H.galerias[0].coverUploadKey = "galerias/ws1/g1/portada/p.jpg";
+    expect(await F.establecerPortada(ctx(), "g1", "a")).toEqual({ ok: true });
+    expect(H.galerias[0].coverUploadKey).toBeNull();
+    expect(H.galerias[0].coverFotoId).toBe("a");
+    expect(H.borrar).toHaveBeenCalledWith("galerias/ws1/g1/portada/p.jpg");
   });
 });
 

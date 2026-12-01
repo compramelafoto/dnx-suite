@@ -28,6 +28,9 @@ import {
   asignarFotosASeccion, borrarSeccion, crearSeccion, editarSeccion, listarSecciones, ordenarSecciones,
   type ResultadoSeccion, type ResultadoSimpleSeccion, type SeccionGaleria,
 } from "@/lib/galerias/secciones";
+import {
+  confirmarMusica, pedirSubidaMusica, pedirSubidaPortada, quitarMusica, quitarPortadaSubida, type ResultadoSubida,
+} from "@/lib/galerias/portada-y-musica";
 import { establecerPortada, pedirSubidaFoto, reordenarFotos, type FotoVisible } from "@/lib/galerias/fotos";
 
 // Archivo "use server": sólo exporta funciones async. Cada acción revisa la forma de lo que llega, arma
@@ -183,6 +186,50 @@ export async function establecerPortadaAction(galeriaId: string, fotoId: string 
   if (!ctx) return SIN_PERMISO;
   const r = await establecerPortada(ctx, galeriaId, fotoId);
   if (r.ok) revalidatePath("/galerias");
+  return r;
+}
+
+// --- Portada subida aparte y música (Gestionar) -----------------------------------------------------------
+// La portada se confirma por `/api/galerias/[id]/portada/confirmar` (la procesa sharp); la música se confirma acá.
+
+export async function pedirSubidaPortadaAction(galeriaId: string, archivo: { tipo: string; tamano: number }): Promise<ResultadoSubida> {
+  if (!esId(galeriaId) || !esObjeto(archivo)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  return pedirSubidaPortada(ctx, galeriaId, { tipo: archivo.tipo, tamano: archivo.tamano });
+}
+
+export async function quitarPortadaSubidaAction(galeriaId: string): Promise<ResultadoSimpleGaleria> {
+  if (!esId(galeriaId)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await quitarPortadaSubida(ctx, galeriaId);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function pedirSubidaMusicaAction(galeriaId: string, archivo: { tipo: string; tamano: number }): Promise<ResultadoSubida> {
+  if (!esId(galeriaId) || !esObjeto(archivo)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  return pedirSubidaMusica(ctx, galeriaId, { tipo: archivo.tipo, tamano: archivo.tamano });
+}
+
+export async function confirmarMusicaAction(galeriaId: string, clave: string): Promise<ResultadoSimpleGaleria> {
+  if (!esId(galeriaId) || typeof clave !== "string" || clave.length > 300) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await confirmarMusica(ctx, galeriaId, clave);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function quitarMusicaAction(galeriaId: string): Promise<ResultadoSimpleGaleria> {
+  if (!esId(galeriaId)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await quitarMusica(ctx, galeriaId);
+  if (r.ok) refrescar(galeriaId);
   return r;
 }
 

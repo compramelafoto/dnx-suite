@@ -57,7 +57,7 @@ function idValido(v: unknown): v is string {
 async function galeriaDelWorkspace(ctx: { workspaceId: string }, galeriaId: string) {
   return prisma.fotofficeGaleria.findFirst({
     where: { id: galeriaId, workspaceId: ctx.workspaceId },
-    select: { id: true, status: true, orderMode: true, coverFotoId: true, kind: true },
+    select: { id: true, status: true, orderMode: true, coverFotoId: true, coverUploadKey: true, kind: true },
   });
 }
 
@@ -365,8 +365,18 @@ export async function establecerPortada(ctx: CtxGalerias, galeriaId: unknown, fo
     });
     if (!foto) return { ok: false, error: MENSAJES_GALERIA.portada };
   }
-  const r = await prisma.fotofficeGaleria.updateMany({ where: { id: galeriaId, workspaceId: ctx.workspaceId }, data: { coverFotoId: fotoId } });
-  return r.count === 1 ? { ok: true } : { ok: false, error: MENSAJES_GALERIA.guardar };
+  const anterior = galeria.coverUploadKey as string | null | undefined;
+  // Una sola portada a la vez: elegir una foto (o quitarla) deja sin efecto la portada subida aparte.
+  const r = await prisma.fotofficeGaleria.updateMany({ where: { id: galeriaId, workspaceId: ctx.workspaceId }, data: { coverFotoId: fotoId, coverUploadKey: null } });
+  if (r.count !== 1) return { ok: false, error: MENSAJES_GALERIA.guardar };
+  if (anterior && claveEsDe(anterior, ctx.workspaceId, galeriaId)) {
+    try {
+      await borrarObjetoFoto(anterior);
+    } catch {
+      // Un objeto huérfano no rompe nada: la portada ya cambió.
+    }
+  }
+  return { ok: true };
 }
 
 /**
