@@ -25,7 +25,9 @@ export type PropsPresentacion = {
  */
 export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }: PropsPresentacion) {
   const fotos = useMemo(() => todas.filter((f) => f.tipo === "FOTO"), [todas]);
-  const ids = useMemo(() => fotos.map((f) => f.id), [fotos]);
+  // Fotos que el servidor no devolvió (borradas, ocultas, sin firma): se saltean y no se vuelven a pedir.
+  const [noDisponibles, setNoDisponibles] = useState<ReadonlySet<string>>(() => new Set());
+  const ids = useMemo(() => fotos.filter((f) => !noDisponibles.has(f.id)).map((f) => f.id), [fotos, noDisponibles]);
   const [indice, setIndice] = useState(0);
   const [pausada, setPausada] = useState(false);
   const [vistas, setVistas] = useState<Record<string, string>>({});
@@ -39,6 +41,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
   /** Momento en que llegó la URL de cada foto (las firmas duran 1 h: se renuevan antes de que venzan). */
   const llegadas = useRef<Record<string, number>>({});
   const enCamino = useRef(new Set<string>());
+  const noDispRef = useRef(new Set<string>());
   /** URL con la que ya se reintentó cada foto: una URL nueva que falla vuelve a tener su reintento. */
   const reintentadas = useRef(new Map<string, string>());
   const fallosSeguidos = useRef(0);
@@ -58,8 +61,15 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
         const r = await vistasAction(slug, token, faltan);
         if (r.ok) {
           const ahora = Date.now();
-          for (const id of Object.keys(r.urls)) llegadas.current[id] = ahora;
-          setVistas((v) => ({ ...v, ...r.urls }));
+          const nuevas = Object.keys(r.urls);
+          for (const id of nuevas) llegadas.current[id] = ahora;
+          // Sólo se toca el estado si llegó algo: si no, el efecto de pedidos volvería a correr en bucle.
+          if (nuevas.length > 0) setVistas((v) => ({ ...v, ...r.urls }));
+          const faltantes = faltan.filter((id) => !(id in r.urls));
+          if (faltantes.length > 0) {
+            faltantes.forEach((id) => noDispRef.current.add(id));
+            setNoDisponibles(new Set(noDispRef.current));
+          }
         }
       } catch {
         // Se vuelve a intentar en la próxima diapositiva.
@@ -72,7 +82,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
   // Pide por lotes (hasta 12) cuando quedan pocas por delante y renueva las que están por vencer.
   useEffect(() => {
     if (actual === null) return;
-    const lista = idsAPedir({ actual: indice, ids, llegadas: llegadas.current, enCamino: enCamino.current, ahora: Date.now() });
+    const lista = idsAPedir({ actual: indice, ids, llegadas: llegadas.current, enCamino: enCamino.current, noDisponibles: noDispRef.current, ahora: Date.now() });
     if (lista.length > 0) void pedirVistas(lista);
   }, [actual, indice, ids, vistas, pedirVistas]);
 
@@ -101,10 +111,38 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
       }
       reintentadas.current.set(id, url);
       delete llegadas.current[id];
+      // Se saca la vista para que, aunque la URL nueva sea igual, la imagen se vuelva a cargar.
+      setVistas((v) => {
+        const n = { ...v };
+        delete n[id];
+        return n;
+      });
       void pedirVistas([id]);
     },
     [actual, ids.length, avanzar, pedirVistas],
   );
+
+  /** Pausa/reanuda. Si estaba frenada por errores, al reanudar se descarta lo fallido y se sigue (o se vuelve a pedir si es la única). */
+  const alternarPausa = useCallback(() => {
+    if (pausada && aviso) {
+      setAviso(null);
+      setPausada(false);
+      fallosSeguidos.current = 0;
+      if (actual !== null) {
+        delete llegadas.current[actual];
+        reintentadas.current.delete(actual);
+        if (ids.length > 1) avanzar();
+        else
+          setVistas((v) => {
+            const n = { ...v };
+            delete n[actual];
+            return n;
+          });
+      }
+      return;
+    }
+    setPausada((p) => !p);
+  }, [pausada, aviso, actual, ids.length, avanzar]);
 
   // Respeta «reducir movimiento»: sin fundido, pero igual avanza.
   useEffect(() => {
@@ -172,8 +210,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
         // Espacio pausa o reanuda en todos lados, salvo sobre el botón de música (que es suyo).
         if ((e.target as HTMLElement | null)?.dataset?.musica === "1") return;
         e.preventDefault();
-        setAviso(null);
-        setPausada((p) => !p);
+        alternarPausa();
       } else if (e.key === "Tab") {
         const botones = Array.from(raiz.current?.querySelectorAll<HTMLElement>("button") ?? []);
         if (botones.length === 0) return;
@@ -194,7 +231,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
     }
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [onCerrar]);
+  }, [onCerrar, alternarPausa]);
 
   const foto = actual ? fotos.find((f) => f.id === actual) : null;
   const vista = actual ? vistas[actual] : undefined;
@@ -214,8 +251,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
         role="button"
         className="relative min-h-0 flex-1 cursor-pointer"
         onClick={() => {
-          setAviso(null);
-          setPausada((p) => !p);
+          alternarPausa();
         }}
         aria-label={pausada ? "Reanudar la presentación" : "Pausar la presentación"}
       >

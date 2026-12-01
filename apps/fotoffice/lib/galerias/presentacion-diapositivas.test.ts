@@ -63,4 +63,11 @@ describe("vigencia de las vistas y pedido por lotes", () => {
     expect(idsAPedir({ actual: 1, ids: ["a", "b"], llegadas: {}, enCamino: new Set(), ahora: T })).toEqual(["b", "a"]);
     expect(idsAPedir({ actual: 0, ids: [], llegadas: {}, enCamino: new Set(), ahora: T })).toEqual([]);
   });
+
+  it("una foto que el servidor no devolvió no se vuelve a pedir (ni frena el pedido de las demás)", () => {
+    const llegadas = Object.fromEntries(ids.slice(0, 12).filter((id) => id !== "f2").map((id) => [id, T]));
+    const sin = new Set(["f2"]);
+    expect(idsAPedir({ actual: 0, ids, llegadas, enCamino: new Set(), noDisponibles: sin, ahora: T })).toEqual([]);
+    expect(idsAPedir({ actual: 0, ids, llegadas: {}, enCamino: new Set(), noDisponibles: sin, ahora: T })).not.toContain("f2");
+  });
 });

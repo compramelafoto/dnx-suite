@@ -37,11 +37,14 @@ export function idsAPedir(p: {
   /** Momento en que llegó la URL de cada foto. */
   llegadas: Readonly<Record<string, number>>;
   enCamino: ReadonlySet<string>;
+  /** Fotos que el servidor no devolvió (borradas, ocultas o sin firma): no se vuelven a pedir. */
+  noDisponibles?: ReadonlySet<string>;
   ahora: number;
   adelante?: number;
   lote?: number;
 }): string[] {
-  const { ids, actual, llegadas, enCamino, ahora } = p;
+  const { actual, llegadas, enCamino, ahora } = p;
+  const ids = p.noDisponibles ? p.ids.filter((id) => !p.noDisponibles!.has(id)) : p.ids;
   const adelante = p.adelante ?? 3;
   const lote = p.lote ?? 12;
   const total = ids.length;
