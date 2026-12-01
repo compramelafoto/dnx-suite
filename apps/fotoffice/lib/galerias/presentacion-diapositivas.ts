@@ -17,3 +17,42 @@ export function idsAPrecargar(actual: number, ids: string[], cuantas = 3): strin
   }
   return salida;
 }
+
+/** Las vistas firmadas duran 1 h; se renuevan a los 50 minutos para no mostrar una vencida. */
+export const VIDA_VISTA_MS = 50 * 60 * 1000;
+
+/** ¿Hay que (volver a) pedir la vista? `pedidaEn` es el momento en que llegó la URL; sin dato, falta. */
+export function vistaVencida(pedidaEn: number | undefined, ahora: number): boolean {
+  return pedidaEn === undefined || ahora - pedidaEn >= VIDA_VISTA_MS;
+}
+
+/**
+ * Qué ids pedir al servidor ahora. Si la actual y las próximas `adelante` están vigentes no se pide nada;
+ * si no, se pide de una sola vez un lote (hasta `lote`) desde la actual hacia adelante, en forma circular,
+ * salteando las vigentes y las que ya están en camino.
+ */
+export function idsAPedir(p: {
+  actual: number;
+  ids: string[];
+  /** Momento en que llegó la URL de cada foto. */
+  llegadas: Readonly<Record<string, number>>;
+  enCamino: ReadonlySet<string>;
+  ahora: number;
+  adelante?: number;
+  lote?: number;
+}): string[] {
+  const { ids, actual, llegadas, enCamino, ahora } = p;
+  const adelante = p.adelante ?? 3;
+  const lote = p.lote ?? 12;
+  const total = ids.length;
+  if (total === 0) return [];
+  const vigente = (id: string) => !vistaVencida(llegadas[id], ahora);
+  const enVentana = [0, ...Array.from({ length: Math.min(adelante, total - 1) }, (_, i) => i + 1)].map((d) => ids[(actual + d) % total]);
+  if (enVentana.every(vigente)) return [];
+  const salida: string[] = [];
+  for (let paso = 0; paso < total && salida.length < lote; paso++) {
+    const id = ids[(actual + paso) % total];
+    if (!vigente(id) && !enCamino.has(id)) salida.push(id);
+  }
+  return salida;
+}

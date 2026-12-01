@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type SyntheticEvent } from "react";
 import { vistasAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
-import { SEGUNDOS_POR_DIAPOSITIVA, idsAPrecargar, siguienteIndice } from "@/lib/galerias/presentacion-diapositivas";
+import { SEGUNDOS_POR_DIAPOSITIVA, idsAPedir, siguienteIndice } from "@/lib/galerias/presentacion-diapositivas";
 import { MAX_VISTAS_POR_LOTE, type FotoPublica } from "@/lib/galerias/publico-tipos";
 import { IconoCerrar } from "./iconos";
 
@@ -34,8 +34,14 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
   const [silenciada, setSilenciada] = useState(false);
   const [musicaSuena, setMusicaSuena] = useState(false);
 
-  const pedidas = useRef(new Set<string>());
-  const reintentadas = useRef(new Set<string>());
+  const [aviso, setAviso] = useState<string | null>(null);
+
+  /** Momento en que llegó la URL de cada foto (las firmas duran 1 h: se renuevan antes de que venzan). */
+  const llegadas = useRef<Record<string, number>>({});
+  const enCamino = useRef(new Set<string>());
+  /** URL con la que ya se reintentó cada foto: una URL nueva que falla vuelve a tener su reintento. */
+  const reintentadas = useRef(new Map<string, string>());
+  const fallosSeguidos = useRef(0);
   const audio = useRef<HTMLAudioElement | null>(null);
   const cierre = useRef<HTMLButtonElement>(null);
   const raiz = useRef<HTMLDivElement>(null);
@@ -45,25 +51,30 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
 
   const pedirVistas = useCallback(
     async (lista: string[]) => {
-      const faltan = lista.filter((id) => !pedidas.current.has(id)).slice(0, MAX_VISTAS_POR_LOTE);
+      const faltan = lista.filter((id) => !enCamino.current.has(id)).slice(0, MAX_VISTAS_POR_LOTE);
       if (faltan.length === 0) return;
-      faltan.forEach((id) => pedidas.current.add(id));
+      faltan.forEach((id) => enCamino.current.add(id));
       try {
         const r = await vistasAction(slug, token, faltan);
-        if (r.ok) setVistas((v) => ({ ...v, ...r.urls }));
-        else faltan.forEach((id) => pedidas.current.delete(id));
+        if (r.ok) {
+          const ahora = Date.now();
+          for (const id of Object.keys(r.urls)) llegadas.current[id] = ahora;
+          setVistas((v) => ({ ...v, ...r.urls }));
+        }
       } catch {
-        faltan.forEach((id) => pedidas.current.delete(id));
+        // Se vuelve a intentar en la próxima diapositiva.
       }
+      faltan.forEach((id) => enCamino.current.delete(id));
     },
     [slug, token],
   );
 
-  // La actual y las próximas, por lote.
+  // Pide por lotes (hasta 12) cuando quedan pocas por delante y renueva las que están por vencer.
   useEffect(() => {
     if (actual === null) return;
-    void pedirVistas([actual, ...idsAPrecargar(indice, ids)]);
-  }, [actual, indice, ids, pedirVistas]);
+    const lista = idsAPedir({ actual: indice, ids, llegadas: llegadas.current, enCamino: enCamino.current, ahora: Date.now() });
+    if (lista.length > 0) void pedirVistas(lista);
+  }, [actual, indice, ids, vistas, pedirVistas]);
 
   const avanzar = useCallback(() => setIndice((i) => siguienteIndice(i, ids.length)), [ids.length]);
 
@@ -74,20 +85,22 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
     return () => clearTimeout(t);
   }, [pausada, actual, cargada, ids.length, avanzar]);
 
-  /** La vista firmada falló: se pide otra una sola vez; si vuelve a fallar, se salta esa foto. */
+  /** La vista falló: se pide otra una sola vez por URL; si vuelve a fallar se salta la foto, y si fallan todas se frena. */
   const vistaFallida = useCallback(
-    (id: string) => {
-      if (reintentadas.current.has(id)) {
+    (id: string, url: string) => {
+      if (reintentadas.current.get(id) === url) {
+        fallosSeguidos.current += 1;
+        if (fallosSeguidos.current >= Math.min(ids.length, 5)) {
+          setPausada(true);
+          setAviso("No pudimos cargar las fotos. Revisá tu conexión y tocá para reanudar.");
+          fallosSeguidos.current = 0;
+          return;
+        }
         if (id === actual && ids.length > 1) avanzar();
         return;
       }
-      reintentadas.current.add(id);
-      pedidas.current.delete(id);
-      setVistas((v) => {
-        const n = { ...v };
-        delete n[id];
-        return n;
-      });
+      reintentadas.current.set(id, url);
+      delete llegadas.current[id];
       void pedirVistas([id]);
     },
     [actual, ids.length, avanzar, pedirVistas],
@@ -140,7 +153,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
   // Foco adentro al abrir y de vuelta al botón que la abrió al cerrar; sin scroll de fondo.
   useEffect(() => {
     previo.current = document.activeElement;
-    cierre.current?.focus();
+    raiz.current?.focus();
     const antes = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -156,9 +169,10 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
         e.preventDefault();
         onCerrar();
       } else if (e.key === " " || e.key === "Spacebar") {
-        // Con un botón enfocado, el espacio es del botón.
-        if ((e.target as HTMLElement | null)?.tagName === "BUTTON") return;
+        // Espacio pausa o reanuda en todos lados, salvo sobre el botón de música (que es suyo).
+        if ((e.target as HTMLElement | null)?.dataset?.musica === "1") return;
         e.preventDefault();
+        setAviso(null);
         setPausada((p) => !p);
       } else if (e.key === "Tab") {
         const botones = Array.from(raiz.current?.querySelectorAll<HTMLElement>("button") ?? []);
@@ -192,13 +206,17 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
       role="dialog"
       aria-modal="true"
       aria-label="Presentación de diapositivas"
-      className="fo-gal fo-gal-oscuro fixed inset-0 z-50 flex select-none flex-col bg-black text-white"
+      tabIndex={-1}
+      className="fo-gal fo-gal-oscuro fixed inset-0 z-50 flex select-none flex-col bg-black text-white outline-none"
       onContextMenu={sinMenu}
     >
       <div
         role="button"
         className="relative min-h-0 flex-1 cursor-pointer"
-        onClick={() => setPausada((p) => !p)}
+        onClick={() => {
+          setAviso(null);
+          setPausada((p) => !p);
+        }}
         aria-label={pausada ? "Reanudar la presentación" : "Pausar la presentación"}
       >
         {foto ? (
@@ -212,8 +230,11 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
                 referrerPolicy="no-referrer"
                 onContextMenu={sinMenu}
                 onDragStart={sinMenu}
-                onLoad={() => setCargada(foto.id)}
-                onError={() => vistaFallida(foto.id)}
+                onLoad={() => {
+                  fallosSeguidos.current = 0;
+                  setCargada(foto.id);
+                }}
+                onError={() => vistaFallida(foto.id, vista)}
                 style={{ transitionDuration: sinMovimiento ? "0ms" : "600ms" }}
                 className={`absolute inset-0 h-full w-full object-contain transition-opacity [-webkit-touch-callout:none] ${lista ? "opacity-100" : "opacity-0"}`}
               />
@@ -224,8 +245,8 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
           <p className="fo-gal-cap absolute inset-0 flex items-center justify-center opacity-70">No hay fotos para mostrar.</p>
         )}
         {pausada ? (
-          <p role="status" className="fo-gal-cap pointer-events-none absolute left-1/2 top-4 -translate-x-1/2 border border-white/40 bg-black/60 px-3 py-1">
-            En pausa
+          <p role="status" className="fo-gal-cap pointer-events-none absolute left-1/2 top-14 max-w-[90%] -translate-x-1/2 text-center border border-white/40 bg-black/60 px-3 py-1">
+            {aviso ?? "En pausa"}
           </p>
         ) : null}
       </div>
@@ -236,7 +257,7 @@ export function Presentacion({ fotos: todas, slug, token, musicaUrl, onCerrar }:
         </p>
         <div className="pointer-events-auto flex items-center gap-2">
           {musicaUrl ? (
-            <button type="button" onClick={alternarMusica} aria-pressed={musicaSuena && !silenciada} className="fo-gal-btn fo-gal-btn-chico">
+            <button type="button" data-musica="1" onClick={alternarMusica} aria-pressed={musicaSuena && !silenciada} className="fo-gal-btn fo-gal-btn-chico">
               {!musicaSuena ? "♪ Activar música" : silenciada ? "♪ Con sonido" : "♪ Silenciar"}
             </button>
           ) : null}
