@@ -60,12 +60,12 @@ export function ConfirmarDecision({
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="album-decision-titulo" className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4">
-      <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto rounded-t-2xl bg-white p-5 text-neutral-900 shadow-2xl sm:rounded-2xl">
-        <h2 id="album-decision-titulo" className="text-xl font-semibold">
+      <div className="max-h-[92dvh] w-full max-w-lg space-y-4 overflow-y-auto fo-gal-panel p-5 shadow-2xl">
+        <h2 id="album-decision-titulo" className="fo-gal-titulo text-2xl">
           {aprueba ? "¿Aprobás el álbum?" : "¿Pedís cambios?"}
         </h2>
-        <p className="text-sm text-neutral-700">{resumen}</p>
-        <p className="text-sm text-neutral-700">
+        <p className="text-sm opacity-80">{resumen}</p>
+        <p className="text-sm opacity-80">
           {aprueba
             ? "Al aprobar, el estudio sabe que está todo bien y avanza con la producción. Después no vas a poder cambiar tu decisión desde acá."
             : "El estudio recibe tus comentarios, hace las correcciones y te manda una ronda nueva para revisar. Después no vas a poder cambiar tu decisión desde acá."}
@@ -82,15 +82,15 @@ export function ConfirmarDecision({
             maxLength={MAX_NOTA_RONDA}
             rows={4}
             placeholder={aprueba ? "Si querés, dejale unas palabras." : "Contale qué querés cambiar."}
-            className="w-full resize-y rounded-md border border-neutral-300 p-2 text-base text-neutral-900"
+            className="fo-gal-campo w-full resize-y p-2 text-base"
           />
         </div>
-        {error ? <p role="alert" className="text-sm text-red-700">{error}</p> : null}
+        {error ? <p role="alert" className="fo-gal-error-texto text-sm">{error}</p> : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onVolver} disabled={enviando} className="fo-btn fo-btn-secondary">
+          <button type="button" onClick={onVolver} disabled={enviando} className="fo-gal-btn">
             Volver a revisar
           </button>
-          <button type="button" onClick={confirmar} disabled={enviando} className="fo-btn fo-btn-primary">
+          <button type="button" onClick={confirmar} disabled={enviando} className="fo-gal-btn fo-gal-btn-lleno">
             {enviando ? "Enviando…" : aprueba ? "Sí, aprobar el álbum" : "Sí, pedir cambios"}
           </button>
         </div>

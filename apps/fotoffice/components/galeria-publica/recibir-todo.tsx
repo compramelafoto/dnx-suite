@@ -36,9 +36,9 @@ export function RecibirTodoPorCorreo({ slug, token, tieneCorreo, activa, lista, 
   }
 
   return (
-    <section aria-label="Recibir todo por correo" className="space-y-2 rounded-lg border border-black/10 p-4">
+    <section aria-label="Recibir todo por correo" className="space-y-2 border border-[var(--gal-line)] p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={pedir} disabled={pendiente || enCurso || !tieneCorreo || topeAlcanzado} className="fo-btn fo-btn-secondary">
+        <button type="button" onClick={pedir} disabled={pendiente || enCurso || !tieneCorreo || topeAlcanzado} className="fo-gal-btn">
           {pendiente ? "Pidiendo…" : enCurso ? "Armando tu descarga…" : "Recibir todo por correo"}
         </button>
         {lista ? (
@@ -55,7 +55,7 @@ export function RecibirTodoPorCorreo({ slug, token, tieneCorreo, activa, lista, 
             : "Armamos un ZIP con todos tus archivos en alta calidad (en partes de hasta 1 GB) y te mandamos el enlace por correo."}
       </p>
       {mensaje ? (
-        <p role={mensaje.tipo === "error" ? "alert" : "status"} className={`text-sm ${mensaje.tipo === "error" ? "text-red-700" : "text-green-800"}`}>
+        <p role={mensaje.tipo === "error" ? "alert" : "status"} className={`text-sm ${mensaje.tipo === "error" ? "fo-gal-error-texto" : "text-[var(--gal-hecho)]"}`}>
           {mensaje.texto}
         </p>
       ) : null}

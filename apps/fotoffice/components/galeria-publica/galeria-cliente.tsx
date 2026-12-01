@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   comentarAction,
   descargarAction,
@@ -31,6 +31,7 @@ import { DescargarTodas } from "./descargar-todas";
 import { Grilla } from "./grilla";
 import { Repaso } from "./repaso";
 import { Visor } from "./visor";
+import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
 
@@ -295,10 +296,8 @@ export function GaleriaCliente({
       ? `Tu selección quedó cerrada${enviadaEn ? ` (la enviaste el ${enviadaEn})` : ""}.`
       : `Tu selección fue enviada${enviadaEn ? ` el ${enviadaEn}` : ""}.`;
 
-  const estilo = { "--fo-accent": "var(--wsite-primary, #0ea5e9)", "--fo-accent-hover": "var(--wsite-primary, #0284c7)" } as CSSProperties;
-
   return (
-    <div className="select-none pb-40" style={estilo} onContextMenu={sinMenu}>
+    <div className={`${clasesTema("claro")} min-h-dvh select-none pb-40`} onContextMenu={sinMenu}>
       {vista.portadaUrl ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -321,7 +320,7 @@ export function GaleriaCliente({
             ) : null}
             {vista.organizacion.nombre ? <p className="text-sm opacity-70">{vista.organizacion.nombre}</p> : null}
           </div>
-          <h1 className="text-2xl font-semibold md:text-3xl">{vista.galeria.nombre}</h1>
+          <h1 className="fo-gal-titulo text-3xl md:text-4xl">{vista.galeria.nombre}</h1>
           <p className="text-sm opacity-70">Hola, {vista.cliente.nombre}.</p>
           {vista.galeria.mensaje ? <p className="max-w-3xl whitespace-pre-line text-base">{vista.galeria.mensaje}</p> : null}
           {editable ? (
@@ -337,7 +336,7 @@ export function GaleriaCliente({
           {avisoPago ? (
             <p
               role="status"
-              className={`rounded-lg p-3 text-sm ${avisoPago.tono === "ok" ? "bg-green-50 text-green-900" : avisoPago.tono === "error" ? "bg-red-50 text-red-900" : "bg-sky-50 text-sky-900"}`}
+              className={`fo-gal-aviso ${avisoPago.tono === "ok" ? "fo-gal-aviso-hecho" : avisoPago.tono === "error" ? "fo-gal-aviso-error" : ""}`}
             >
               {avisoPago.texto}
             </p>
@@ -347,7 +346,7 @@ export function GaleriaCliente({
 
         {!editable ? (
           <section className="fo-card space-y-1 p-4 text-sm" aria-live="polite">
-            <h2 className="text-base font-semibold">{estado === "FINALIZADO" ? "Selección cerrada" : "¡Gracias! Recibimos tu selección"}</h2>
+            <h2 className="fo-gal-titulo text-xl">{estado === "FINALIZADO" ? "Selección cerrada" : "¡Gracias! Recibimos tu selección"}</h2>
             <p>{textoLectura}</p>
             <p className="opacity-70">Elegiste {elegidas.size === 1 ? "1 foto" : `${elegidas.size} fotos`}. Si querés cambiar algo, escribinos.</p>
             {vista.cliente.mensajeEnviado ? <p className="whitespace-pre-line border-l-2 pl-3 opacity-80">Tu mensaje: {vista.cliente.mensajeEnviado}</p> : null}
@@ -444,7 +443,7 @@ export function GaleriaCliente({
       ) : null}
 
       {aviso ? (
-        <div role="alert" className="fixed inset-x-3 top-3 z-[60] mx-auto max-w-md rounded-lg bg-red-700 px-4 py-3 text-sm text-white shadow-lg" onClick={() => setAviso(null)}>
+        <div role="alert" className="fo-gal-aviso fo-gal-aviso-error fixed inset-x-3 top-3 z-[60] mx-auto max-w-md shadow-lg" onClick={() => setAviso(null)}>
           {aviso}
         </div>
       ) : null}

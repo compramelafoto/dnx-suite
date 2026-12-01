@@ -36,9 +36,9 @@ export function CarritoExtras({
   const faltan = textoFaltanParaPaquete(carrito.fotosQueFaltanParaPaquete);
   const regla = carrito.reglaAplicada;
   return (
-    <div role="dialog" aria-modal="true" aria-label="Fotos extra" className="fixed inset-0 z-50 overflow-y-auto bg-white text-[var(--fo-text)]">
+    <div role="dialog" aria-modal="true" aria-label="Fotos extra" className="fixed inset-0 z-50 overflow-y-auto bg-[var(--gal-bg)] text-[var(--gal-text)]">
       <div className="mx-auto max-w-lg space-y-5 px-4 py-6 pb-12 md:py-10">
-        <h2 className="text-2xl font-semibold">Tus fotos extra</h2>
+        <h2 className="fo-gal-titulo text-3xl">Tus fotos extra</h2>
         {extras === 0 ? (
           <p>No tenés fotos extra para pagar.</p>
         ) : (
@@ -50,11 +50,11 @@ export function CarritoExtras({
             {carrito.paquetes !== null ? (
               <p className="text-sm opacity-80">{carrito.paquetes === 1 ? "1 paquete" : `${carrito.paquetes} paquetes`}.</p>
             ) : null}
-            {faltan ? <p className="rounded bg-amber-50 p-3 text-sm text-amber-900">{faltan}</p> : null}
-            <dl className="space-y-1 border-y py-3 text-base">
+            {faltan ? <p className="fo-gal-aviso">{faltan}</p> : null}
+            <dl className="space-y-1 border-y border-[var(--gal-line)] py-3 text-base">
               <div className="flex justify-between"><dt>Subtotal</dt><dd>{formatearCentavos(carrito.subtotalCents)}</dd></div>
               {carrito.descuentoCents > 0 ? (
-                <div className="flex justify-between text-green-800">
+                <div className="flex justify-between text-[var(--gal-hecho)]">
                   <dt>Descuento{regla ? ` (${regla.pct}%)` : ""}</dt>
                   <dd>- {formatearCentavos(carrito.descuentoCents)}</dd>
                 </div>
@@ -64,11 +64,11 @@ export function CarritoExtras({
             <p className="text-sm opacity-70">Pagás con Mercado Pago. Cuando se acredita, las fotos quedan como compradas.</p>
           </>
         )}
-        {error ? <p role="alert" className="fo-alert-error">{error}</p> : null}
+        {error ? <p role="alert" className="fo-gal-aviso fo-gal-aviso-error">{error}</p> : null}
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onCerrar} disabled={pagando} className="fo-btn fo-btn-secondary">Volver a la galería</button>
+          <button type="button" onClick={onCerrar} disabled={pagando} className="fo-gal-btn">Volver a la galería</button>
           {extras > 0 ? (
-            <button ref={principal} type="button" onClick={onPagar} disabled={pagando} className="fo-btn fo-btn-primary">
+            <button ref={principal} type="button" onClick={onPagar} disabled={pagando} className="fo-gal-btn fo-gal-btn-lleno">
               {pagando ? "Abriendo el pago…" : `Pagar ${formatearCentavos(carrito.totalCents)}`}
             </button>
           ) : null}

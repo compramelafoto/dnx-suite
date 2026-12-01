@@ -97,14 +97,14 @@ export function Visor(p: PropsVisor) {
       role="dialog"
       aria-modal="true"
       aria-label={`Foto ${(p.numeros.get(foto.id) ?? 0) + 1} de ${p.total}`}
-      className="fixed inset-0 z-50 flex select-none flex-col bg-black/95 text-white"
+      className="fo-gal-oscuro fixed inset-0 z-50 flex select-none flex-col bg-black/95 text-white"
       onContextMenu={sinMenu}
     >
       <header className="flex items-center justify-between gap-2 px-3 py-2">
         <p className="text-sm tabular-nums" aria-live="polite">
           Foto {(p.numeros.get(foto.id) ?? 0) + 1} de {p.total}
         </p>
-        <button ref={cierre} type="button" onClick={p.onCerrar} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10">
+        <button ref={cierre} type="button" onClick={p.onCerrar} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--gal-relleno)]">
           <IconoCerrar />
         </button>
       </header>
@@ -161,22 +161,22 @@ export function Visor(p: PropsVisor) {
               type="button"
               onClick={() => p.onAlternar(foto.id)}
               aria-pressed={elegida}
-              className={`fo-btn ${elegida ? "fo-btn-primary" : "fo-btn-secondary"} min-w-44`}
+              className={`fo-gal-btn ${elegida ? "fo-gal-btn-hecho" : ""} min-w-44`}
             >
               <IconoCheck />
               {elegida ? "Elegida · tocá para quitar" : "Elegir esta foto"}
             </button>
           ) : (
-            <span className="rounded-full bg-white/10 px-3 py-2 text-sm">{elegida ? "Está en tu selección" : "No está en tu selección"}</span>
+            <span className={`fo-gal-cap border px-3 py-2 ${elegida ? "border-[var(--gal-hecho)]" : "border-[var(--gal-line-fuerte)]"}`}>{elegida ? "Está en tu selección" : "No está en tu selección"}</span>
           )}
           {hayPanel ? (
-            <button type="button" onClick={() => setVerComentarios((v) => !v)} aria-expanded={verComentarios} className="fo-btn fo-btn-secondary">
+            <button type="button" onClick={() => setVerComentarios((v) => !v)} aria-expanded={verComentarios} className="fo-gal-btn">
               <IconoComentario />
               Comentarios{lista.length > 0 ? ` (${lista.length})` : ""}
             </button>
           ) : null}
           {p.permiteDescarga || p.descargables.has(foto.id) ? (
-            <button type="button" onClick={() => p.onDescargar(foto.id)} className="fo-btn fo-btn-secondary">
+            <button type="button" onClick={() => p.onDescargar(foto.id)} className="fo-gal-btn">
               <IconoDescarga />
               Descargar
             </button>

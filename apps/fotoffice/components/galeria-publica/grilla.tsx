@@ -23,8 +23,8 @@ type CeldaProps = {
 const Celda = memo(function Celda({ foto, numero, seleccionada, comentarios, comprada, descargable, editable, onAbrir, onAlternar, onDescargar }: CeldaProps) {
   return (
     <li
-      className={`relative aspect-square overflow-hidden rounded-md bg-neutral-200 [contain-intrinsic-size:160px] [content-visibility:auto] ${
-        seleccionada ? "ring-4 ring-inset ring-[var(--fo-accent)]" : ""
+      className={`fo-gal-hueco relative aspect-square overflow-hidden [contain-intrinsic-size:160px] [content-visibility:auto] ${
+        seleccionada ? "ring-4 ring-inset ring-[var(--gal-hecho)]" : ""
       }`}
       data-seleccionada={seleccionada ? "true" : undefined}
     >
@@ -62,7 +62,7 @@ const Celda = memo(function Celda({ foto, numero, seleccionada, comentarios, com
           aria-pressed={seleccionada}
           aria-label={seleccionada ? `Quitar la foto ${numero} de mi selección` : `Elegir la foto ${numero}`}
           className={`absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full border-2 shadow ${
-            seleccionada ? "border-white bg-[var(--fo-accent)] text-[var(--fo-on-accent,#fff)]" : "border-white/90 bg-black/35 text-transparent hover:text-white/80"
+            seleccionada ? "border-white bg-[var(--gal-hecho)] text-white" : "border-white/90 bg-black/35 text-transparent hover:text-white/80"
           } disabled:cursor-default`}
         >
           <IconoCheck />
@@ -73,17 +73,17 @@ const Celda = memo(function Celda({ foto, numero, seleccionada, comentarios, com
           type="button"
           onClick={() => onDescargar(foto.id)}
           aria-label={`Descargar la foto ${numero} en alta`}
-          className="absolute left-1 top-1 flex h-9 items-center gap-1 rounded-full bg-black/60 px-3 text-xs font-medium text-white shadow"
+          className="fo-gal-cap absolute left-1 top-1 flex h-9 items-center gap-1 bg-black/60 px-3 text-white"
         >
           <IconoDescarga width={14} height={14} />
           Descargar
         </button>
       ) : null}
       {comprada ? (
-        <span className="pointer-events-none absolute bottom-1 right-1 rounded-full bg-green-700 px-2 py-0.5 text-xs font-medium text-white">Comprada</span>
+        <span className="fo-gal-cap pointer-events-none absolute bottom-1 right-1 bg-[var(--gal-hecho)] px-2 py-0.5 text-white">Comprada</span>
       ) : null}
       {comentarios > 0 ? (
-        <span className="pointer-events-none absolute bottom-1 left-1 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-xs text-white">
+        <span className="pointer-events-none absolute bottom-1 left-1 inline-flex items-center gap-1 bg-black/60 px-2 py-0.5 text-xs text-white">
           <IconoComentario width={12} height={12} />
           {comentarios}
         </span>
