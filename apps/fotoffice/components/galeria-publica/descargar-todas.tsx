@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { descargarOriginalAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { descargarOriginalAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import { MENSAJES_PUBLICO, esDispositivoIOS } from "@/lib/galerias/publico-tipos";
 import { IconoDescarga } from "./iconos";
 

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, useTransition } from "react";
-import { pedirDescargaAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { pedirDescargaAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 
 type Props = {
   slug: string;

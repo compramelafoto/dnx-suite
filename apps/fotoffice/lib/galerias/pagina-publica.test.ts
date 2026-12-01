@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const leer = (ruta: string) => readFileSync(new URL(ruta, import.meta.url), "utf8");
-const BASE = "../../app/w/[workspaceSlug]/galeria/[token]";
+const BASE = "../../app/galeria-cliente/[workspaceSlug]/[token]";
 const page = leer(`${BASE}/page.tsx`);
 const acciones = leer(`${BASE}/acciones.ts`);
 const visitante = leer(`${BASE}/visitante.ts`);
@@ -105,6 +105,7 @@ describe("cabeceras de la galería (next.config.ts)", () => {
   it("la página y el dominio propio van sin referer y sin marco, como el contrato", () => {
     expect(config).toContain('source: "/w/:slug/galeria/:path*", headers: [...noReferrer, ...sinMarco]');
     expect(config).toContain('source: "/galeria/:path*", headers: [...noReferrer, ...sinMarco]');
+    expect(config).toContain('source: "/galeria-cliente/:path*", headers: [...noReferrer, ...sinMarco]');
   });
 });
 

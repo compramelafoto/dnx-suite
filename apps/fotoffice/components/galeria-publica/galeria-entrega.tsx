@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { descargarOriginalAction, reproducirVideoAction, vistasAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { descargarOriginalAction, reproducirVideoAction, vistasAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
 import { MAX_VISTAS_POR_LOTE, MENSAJES_PUBLICO, idsParaPrecargar, type FotoPublica, type VistaGaleria } from "@/lib/galerias/publico-tipos";
 import { IconoCerrar, IconoDescarga, IconoFlechaDer, IconoFlechaIzq, IconoPlay } from "./iconos";

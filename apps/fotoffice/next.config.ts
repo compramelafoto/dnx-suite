@@ -172,6 +172,8 @@ const nextConfig: NextConfig = {
       // selección (clickjacking) y fotos de un evento privado: ni se enmarca ni manda la dirección a otro sitio.
       { source: "/w/:slug/galeria/:path*", headers: [...noReferrer, ...sinMarco] },
       { source: "/galeria/:path*", headers: [...noReferrer, ...sinMarco] },
+      // La ruta interna a la que el proxy reescribe las dos anteriores (lib/galerias/ruta-interna.ts).
+      { source: "/galeria-cliente/:path*", headers: [...noReferrer, ...sinMarco] },
     ];
   },
   images: {

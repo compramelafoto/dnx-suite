@@ -9,7 +9,7 @@ import {
   enviarSeleccionAction,
   pagarFotosExtraAction,
   vistasAction,
-} from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+} from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import { calcularCarrito } from "@/lib/galerias/precios";
 import { MENSAJES_PAGO_GALERIA, mensajeExtrasSinPagar, textoBarraExtras, type AvisoDePagoGaleria } from "@/lib/galerias/venta-publica";
 import { puedeAgregar, progresoSeleccion, puedeEditarElCliente, type ConfigSeleccion } from "@/lib/galerias/seleccion";

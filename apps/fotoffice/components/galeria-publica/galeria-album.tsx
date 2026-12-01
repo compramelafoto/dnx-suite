@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { comentarLaminaAction, decidirAlbumAction, vistasAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { comentarLaminaAction, decidirAlbumAction, vistasAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import type { Pin } from "@/lib/galerias/album-reglas";
 import { MAX_COMENTARIO, type DecisionAlbum } from "@/lib/galerias/constantes";
 import { MAX_VISTAS_POR_LOTE, MENSAJES_PUBLICO, idsParaPrecargar, type ComentarioLamina, type VistaAlbum } from "@/lib/galerias/publico-tipos";

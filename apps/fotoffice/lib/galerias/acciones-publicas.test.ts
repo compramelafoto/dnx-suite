@@ -25,9 +25,9 @@ vi.mock("@/lib/galerias/descargas", () => DL);
 const aviso = vi.hoisted(() => vi.fn(async () => ({ cliente: "ENVIADO", estudio: "ENVIADO" })));
 vi.mock("@/lib/galerias/avisos", () => ({ avisarSeleccionEnviada: aviso }));
 
-const A = await import("../../app/w/[workspaceSlug]/galeria/[token]/acciones");
+const A = await import("../../app/galeria-cliente/[workspaceSlug]/[token]/acciones");
 const { resetRateLimit } = await import("@/lib/geocode/rate-limit");
-const V = await import("../../app/w/[workspaceSlug]/galeria/[token]/visitante");
+const V = await import("../../app/galeria-cliente/[workspaceSlug]/[token]/visitante");
 
 beforeEach(() => {
   vi.clearAllMocks();
