@@ -37,9 +37,10 @@ export function useAtajosGrilla(contenedor: RefObject<HTMLElement | null>, edita
       const actual = activa && raiz.contains(activa) ? (activa as HTMLElement) : null;
 
       if (e.key === " " || e.key === "Spacebar") {
-        if (!actual) return; // Sin foto marcada, la barra baja la página como siempre.
+        // Sin foto marcada, o en una galería donde no se elige (entrega), la barra hace lo de siempre.
+        if (!actual || !editable) return;
         e.preventDefault(); // Que no se active además el botón con foco (abriría el visor o elegiría dos veces).
-        if (editable && !e.repeat && actual.dataset.fotoId) onAlternar(actual.dataset.fotoId);
+        if (!e.repeat && actual.dataset.fotoId) onAlternar(actual.dataset.fotoId);
         return;
       }
       if (!esFlecha(e.key)) return;
