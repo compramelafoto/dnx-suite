@@ -44,6 +44,7 @@ export function Visor(p: PropsVisor) {
   const inicio = useRef<{ x: number; y: number } | null>(null);
   const cierre = useRef<HTMLButtonElement>(null);
   const previo = useRef<Element | null>(null);
+  const espacioTomado = useRef(false);
 
   // Teclado. Si está escribiendo un comentario, las flechas son del cuadro de texto.
   // La barra espaciadora elige o quita la foto que se ve (no activa el botón que tenga el foco).
@@ -57,13 +58,28 @@ export function Visor(p: PropsVisor) {
       else if (escribiendo || e.altKey || e.ctrlKey || e.metaKey) return;
       else if (e.key === "ArrowLeft" && indice > 0) onIr(indice - 1);
       else if (e.key === "ArrowRight" && indice < fotos.length - 1) onIr(indice + 1);
-      else if (e.key === " " || e.key === "Spacebar") {
+      else if ((e.key === " " || e.key === "Spacebar") && editable) {
+        // «Descargar», «Comentarios» y los enlaces hacen lo suyo; en el resto (cerrar, flechas, elegir) la barra elige.
+        const control = destino?.closest("button, a, [role='button']");
+        if (control && !control.hasAttribute("data-espacio-elige")) return;
         e.preventDefault();
-        if (editable && !e.repeat && idActual) onAlternar(idActual);
+        espacioTomado.current = true;
+        if (!e.repeat && idActual) onAlternar(idActual);
+      }
+    }
+    // Firefox activa el botón con foco al soltar la barra aunque se haya cancelado al apretarla.
+    function soltar(e: KeyboardEvent) {
+      if ((e.key === " " || e.key === "Spacebar") && espacioTomado.current) {
+        espacioTomado.current = false;
+        e.preventDefault();
       }
     }
     window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
+    window.addEventListener("keyup", soltar);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("keyup", soltar);
+    };
   }, [onIr, onCerrar, onAlternar, editable, idActual, indice, fotos.length]);
 
   // Foco al abrir y al cerrar; sin scroll de fondo mientras está abierto.
@@ -110,7 +126,7 @@ export function Visor(p: PropsVisor) {
         <p className="text-sm tabular-nums" aria-live="polite">
           Foto {(p.numeros.get(foto.id) ?? 0) + 1} de {p.total}
         </p>
-        <button ref={cierre} type="button" onClick={p.onCerrar} aria-label="Cerrar" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--gal-relleno)]">
+        <button ref={cierre} type="button" onClick={p.onCerrar} aria-label="Cerrar" data-espacio-elige="" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--gal-relleno)]">
           <IconoCerrar />
         </button>
       </header>
@@ -138,12 +154,12 @@ export function Visor(p: PropsVisor) {
           {!vista || cargada !== foto.id ? <p className="absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-3 py-1 text-xs">Cargando la foto…</p> : null}
         </div>
         {p.indice > 0 ? (
-          <button type="button" onClick={() => p.onIr(p.indice - 1)} aria-label="Foto anterior" className="absolute left-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
+          <button type="button" onClick={() => p.onIr(p.indice - 1)} aria-label="Foto anterior" data-espacio-elige="" className="absolute left-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
             <IconoFlechaIzq width={28} height={28} />
           </button>
         ) : null}
         {p.indice < p.fotos.length - 1 ? (
-          <button type="button" onClick={() => p.onIr(p.indice + 1)} aria-label="Foto siguiente" className="absolute right-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
+          <button type="button" onClick={() => p.onIr(p.indice + 1)} aria-label="Foto siguiente" data-espacio-elige="" className="absolute right-1 top-1/2 flex h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full bg-black/40 hover:bg-black/60">
             <IconoFlechaDer width={28} height={28} />
           </button>
         ) : null}
@@ -168,6 +184,7 @@ export function Visor(p: PropsVisor) {
               onClick={() => p.onAlternar(foto.id)}
               aria-pressed={elegida}
               aria-keyshortcuts="Space"
+              data-espacio-elige=""
               className={`fo-gal-btn ${elegida ? "fo-gal-btn-hecho" : ""} min-w-44`}
             >
               <IconoCheck />

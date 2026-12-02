@@ -50,6 +50,25 @@ describe("vecinoEnGrilla", () => {
   });
 });
 
+describe("vecinoEnGrilla en el trío del relato (una grande y dos chicas apiladas al costado)", () => {
+  // Grande: 2 columnas × 2 filas. Chicas: arriba y abajo a la derecha. Debajo, una foto ancha.
+  const trio = [r(0, 0, 400, 300), r(406, 0, 194, 147), r(406, 153, 194, 147), r(0, 306, 600, 300)];
+  it("↓ desde la chica de arriba va a la de abajo, no a la grande", () => {
+    expect(vecinoEnGrilla(trio, 1, "ArrowDown")).toBe(2);
+  });
+  it("↑ desde la chica de abajo va a la de arriba", () => {
+    expect(vecinoEnGrilla(trio, 2, "ArrowUp")).toBe(1);
+  });
+  it("↓ desde la grande y desde la chica de abajo va a la foto siguiente; ↑ desde la grande no tiene a dónde ir", () => {
+    expect(vecinoEnGrilla(trio, 0, "ArrowDown")).toBe(3);
+    expect(vecinoEnGrilla(trio, 2, "ArrowDown")).toBe(3);
+    expect(vecinoEnGrilla(trio, 0, "ArrowUp")).toBeNull();
+  });
+  it("↑ desde la foto de abajo vuelve al trío, a la más cercana en horizontal", () => {
+    expect(vecinoEnGrilla(trio, 3, "ArrowUp")).toBe(0);
+  });
+});
+
 describe("primeraVisible", () => {
   it("la primera que asoma en la pantalla, aunque sea en parte", () => {
     const filas = [r(0, -300), r(0, -50), r(0, 200)];

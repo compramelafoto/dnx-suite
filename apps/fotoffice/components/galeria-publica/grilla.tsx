@@ -142,6 +142,7 @@ export const Celda = memo(function Celda({
           disabled={!editable}
           aria-pressed={seleccionada}
           aria-label={seleccionada ? `Quitar ${que} ${numero} de mi selección` : `Elegir ${que} ${numero}`}
+          data-elegir=""
           className={`absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full border-2 shadow ${
             seleccionada ? "border-white bg-[var(--gal-hecho)] text-white" : "border-white/90 bg-black/35 text-transparent hover:text-white/80"
           } disabled:cursor-default`}
