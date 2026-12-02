@@ -66,7 +66,8 @@ type CeldaProps = {
 };
 
 /**
- * Una miniatura: se abre al tocarla y se elige con el círculo de arriba. Un video muestra la tapa con el
+ * Una miniatura: se abre al tocarla (o con Enter) y se elige con el círculo de arriba (o con la barra espaciadora,
+ * ver `useAtajosGrilla`). Un video muestra la tapa con el
  * ícono de play. Memoizada: elegir una no redibuja las demás.
  */
 export const Celda = memo(function Celda({
@@ -103,12 +104,14 @@ export const Celda = memo(function Celda({
       }`}
       style={style}
       data-seleccionada={seleccionada ? "true" : undefined}
+      data-foto-id={foto.id}
     >
       <button
         type="button"
         onClick={() => onAbrir(foto.id)}
         aria-label={`${esVideo ? "Ver el video" : "Ver la foto"} ${numero}${seleccionada ? " (elegida)" : ""}`}
-        className="absolute inset-0 block h-full w-full"
+        className="fo-gal-ver absolute inset-0 block h-full w-full"
+        data-ver=""
         onContextMenu={sinMenu}
       >
         {esVideo ? (

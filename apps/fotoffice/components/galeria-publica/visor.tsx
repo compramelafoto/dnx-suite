@@ -34,7 +34,7 @@ export type PropsVisor = {
 };
 
 /**
- * La foto en grande: flechas, teclado (← → Esc), deslizar con el dedo, elegir o quitar y comentar sin salir.
+ * La foto en grande: flechas, teclado (← → Esc, y la barra espaciadora para elegir o quitar), deslizar con el dedo, elegir o quitar y comentar sin salir.
  * Mientras llega la vista grande se muestra la miniatura estirada.
  */
 export function Visor(p: PropsVisor) {
@@ -46,19 +46,25 @@ export function Visor(p: PropsVisor) {
   const previo = useRef<Element | null>(null);
 
   // Teclado. Si está escribiendo un comentario, las flechas son del cuadro de texto.
-  const { onIr, onCerrar, indice, fotos } = p;
+  // La barra espaciadora elige o quita la foto que se ve (no activa el botón que tenga el foco).
+  const { onIr, onCerrar, onAlternar, editable, indice, fotos } = p;
+  const idActual = fotos[indice]?.id;
   useEffect(() => {
     function tecla(e: KeyboardEvent) {
       const destino = e.target as HTMLElement | null;
       const escribiendo = destino?.tagName === "TEXTAREA" || destino?.tagName === "INPUT";
       if (e.key === "Escape") onCerrar();
-      else if (escribiendo) return;
+      else if (escribiendo || e.altKey || e.ctrlKey || e.metaKey) return;
       else if (e.key === "ArrowLeft" && indice > 0) onIr(indice - 1);
       else if (e.key === "ArrowRight" && indice < fotos.length - 1) onIr(indice + 1);
+      else if (e.key === " " || e.key === "Spacebar") {
+        e.preventDefault();
+        if (editable && !e.repeat && idActual) onAlternar(idActual);
+      }
     }
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [onIr, onCerrar, indice, fotos.length]);
+  }, [onIr, onCerrar, onAlternar, editable, idActual, indice, fotos.length]);
 
   // Foco al abrir y al cerrar; sin scroll de fondo mientras está abierto.
   useEffect(() => {
@@ -161,6 +167,7 @@ export function Visor(p: PropsVisor) {
               type="button"
               onClick={() => p.onAlternar(foto.id)}
               aria-pressed={elegida}
+              aria-keyshortcuts="Space"
               className={`fo-gal-btn ${elegida ? "fo-gal-btn-hecho" : ""} min-w-44`}
             >
               <IconoCheck />
