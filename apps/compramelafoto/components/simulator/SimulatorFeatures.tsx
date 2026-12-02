@@ -32,6 +32,14 @@ const FEATURES = [
     href: "/camofduty/curso",
   },
   {
+    id: "tools",
+    title: "Herramientas",
+    text: "Calculadoras visuales de profundidad de campo, exposición, focal, movimiento, luz, color y composición: movés un control y ves qué cambia en la foto.",
+    icon: "aperture",
+    soon: false,
+    href: "/camofduty/herramientas",
+  },
+  {
     id: "certificate",
     title: "Medallas y certificado",
     text: "Sumá estrellas en cada tarea, ganá medallas de bronce, plata u oro y descargá tu certificado de cada nivel.",
@@ -95,7 +103,11 @@ export default function SimulatorFeatures() {
               {feature.soon && <span className="cod-feature-card__tag">En desarrollo</span>}
               {"href" in feature ? (
                 <Link href={feature.href} className="cod-btn cod-btn--secondary cod-btn--sm">
-                  {feature.href === "/camofduty/estudio" ? "Abrir el estudio" : "Ir al curso"}
+                  {feature.href === "/camofduty/estudio"
+                    ? "Abrir el estudio"
+                    : feature.href === "/camofduty/herramientas"
+                      ? "Ver las herramientas"
+                      : "Ir al curso"}
                 </Link>
               ) : null}
             </article>
