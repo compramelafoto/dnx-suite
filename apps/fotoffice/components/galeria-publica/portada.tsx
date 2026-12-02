@@ -138,10 +138,10 @@ function Partida(p: PropsPortada & { imagenUrl: string }) {
   const cantidades = textoCantidades(p.cantidadFotos, p.cantidadSecciones);
   return (
     <section aria-label="Portada" className="grid w-full md:min-h-[100svh] md:grid-cols-[1.15fr_1fr]">
-      <div className="relative h-[60svh] overflow-hidden md:h-auto">
+      <div className="relative h-[max(16rem,calc(60svh_-_var(--gal-barra-alto,0px)))] overflow-hidden md:h-auto">
         <Imagen url={p.imagenUrl} foco={p.foco} className="absolute inset-0" />
       </div>
-      <div className="flex min-w-0 flex-col justify-center px-6 py-12 sm:px-10 md:px-14 md:py-16">
+      <div className="flex min-w-0 flex-col justify-center px-6 py-10 sm:px-10 sm:py-12 md:px-14 md:py-16">
         <div className="fo-gal-portada-entra flex flex-col items-start gap-5">
           <p className="fo-gal-cap opacity-70">{unir(p.subtitulo || p.nombreEstudio, p.fecha)}</p>
           <Titulo texto={p.titulo} estilo={TITULO_MEDIO} className="w-full italic" />
