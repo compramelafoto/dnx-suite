@@ -34,6 +34,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "bienvenida",
   "c",
   "caja",
+  // Capacitaciones del equipo (lib/capacitaciones).
+  "capacitaciones",
   // Nombre viejo de Consultas: `next.config.ts` lo redirige a `/consultas` (lib/entrada/redirecciones.ts).
   "captacion",
   "cliente",
