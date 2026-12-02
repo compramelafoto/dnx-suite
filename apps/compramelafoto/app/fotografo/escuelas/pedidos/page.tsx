@@ -17,6 +17,7 @@ import RevisionDeCorrido, {
 import { MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@/lib/design-v2/produccion-reglas";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { COLA_ELEGIR_KEY, armarCola } from "@/lib/schools/cola-de-eleccion";
+import { MISMA_FOTO_KEY } from "@/lib/schools/misma-foto";
 import {
   INFO_FUERA,
   INFO_PASOS,
@@ -309,6 +310,59 @@ export default function FotografoEscuelasPedidosPage() {
       return;
     }
     router.push("/fotografo/escuelas/elegir");
+  }
+
+  /**
+   * Por canjear · «Misma foto para todos»: el curso compró sólo la grupal. Se abre el canje del
+   * primer pack para elegir la foto, y al confirmar esa misma foto se aplica a los demás.
+   */
+  async function mismaFotoParaTodos() {
+    const base = elegidas.length ? elegidas : filas;
+    const packs = armarCola(base.flatMap((o) => o.packOrderIds ?? []));
+    if (packs.length === 0) {
+      setMensaje({ tono: "ok", texto: "No hay packs para elegir en esta lista." });
+      return;
+    }
+    const cursos = [...new Set(base.map((o) => textoCurso(o.schoolCourse) ?? "Sin curso"))];
+    if (
+      cursos.length > 1 &&
+      !window.confirm(
+        `Marcaste pedidos de ${cursos.length} cursos (${cursos.slice(0, 4).join(", ")}${cursos.length > 4 ? "…" : ""}). ` +
+          "Se les va a poner a todos la misma foto. ¿Seguro? Si no, filtrá primero por curso."
+      )
+    ) {
+      return;
+    }
+    try {
+      sessionStorage.setItem(MISMA_FOTO_KEY, JSON.stringify({ packs, cursos }));
+    } catch {
+      setMensaje({ tono: "error", texto: "Tu navegador no deja guardar la lista. Probá en otra ventana." });
+      return;
+    }
+    setOcupado("misma");
+    setMensaje(null);
+    try {
+      // Se abre el canje del primero que todavía se pueda elegir.
+      for (const packOrderId of packs) {
+        const r = await fetch("/api/fotografo/escolar/elegir", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ packOrderId }),
+        });
+        const data = (await r.json().catch(() => ({}))) as { url?: string; error?: string };
+        if (r.ok && data.url) {
+          window.location.assign(`${data.url}&misma=1`);
+          return;
+        }
+        if (r.status !== 409) throw new Error(data.error || "No pudimos abrir el pedido.");
+      }
+      setMensaje({ tono: "ok", texto: "Todos esos pedidos ya estaban elegidos." });
+    } catch (e) {
+      setMensaje({ tono: "error", texto: e instanceof Error ? e.message : "No pudimos abrir el pedido." });
+    } finally {
+      setOcupado(null);
+    }
   }
 
   /** Por canjear · principal: el aviso "ya están las fotos" de cada álbum (el mismo del álbum). */
@@ -841,6 +895,19 @@ export default function FotografoEscuelasPedidosPage() {
     const btnFormato =
       "flex flex-col items-center justify-center rounded-lg bg-white px-2 py-2 text-sm font-semibold text-gray-800 ring-1 ring-gray-200 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50";
 
+    /** «Misma foto para todos» (los dos lados de «Por canjear»): una foto grupal para todo el curso. */
+    const botonMismaFoto = (n: number) => (
+      <button
+        type="button"
+        className={btnSecundario}
+        disabled={!!ocupado || n === 0}
+        onClick={() => void mismaFotoParaTodos()}
+        title="Para el curso que compró sólo la foto grupal: la elegís una vez y se pone en todos los pedidos marcados."
+      >
+        {ocupado === "misma" ? "Abriendo…" : `Misma foto para todos${n ? ` (${n})` : ""}`}
+      </button>
+    );
+
     switch (vistaEfectiva) {
       case "POR_CANJEAR": {
         const pestanas = (
@@ -875,9 +942,10 @@ export default function FotografoEscuelasPedidosPage() {
                 <button type="button" className={btnPrincipal} disabled={!!ocupado || paraElegir === 0} onClick={elegirDeCorrido}>
                   Elegir de corrido{paraElegir ? ` (${paraElegir})` : ""}
                 </button>
+                {botonMismaFoto(paraElegir)}
               </div>
               {nota(
-                "Estas familias pagaron y la preventa dice que elegís vos (o se les venció el plazo). Abrí el canje de cada una y elegí sus fotos: el pedido pasa a «Revisar diseño» como siempre.",
+                "Estas familias pagaron y la preventa dice que elegís vos (o se les venció el plazo). Abrí el canje de cada una y elegí sus fotos: el pedido pasa a «Revisar diseño» como siempre. Si el curso compró sólo la foto grupal, marcá sus pedidos y tocá «Misma foto para todos»: la elegís una vez y se pone en todos.",
               )}
             </>
           );
@@ -898,6 +966,7 @@ export default function FotografoEscuelasPedidosPage() {
               <button type="button" className={btnSecundario} disabled={!!ocupado || reenviables === 0} onClick={() => void reenviarLink()}>
                 {ocupado === "reenviar" ? "Reenviando…" : `Reenviar link${reenviables ? ` (${reenviables})` : ""}`}
               </button>
+              {botonMismaFoto(armarCola((elegidas.length ? elegidas : filas).flatMap((o) => o.packOrderIds ?? [])).length)}
             </div>
             {nota(
               albumes === 0

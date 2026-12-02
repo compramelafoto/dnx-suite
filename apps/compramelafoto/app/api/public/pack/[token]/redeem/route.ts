@@ -17,36 +17,8 @@ import { getAuthUser } from "@/lib/auth";
 import { puedeUsarPackDePrueba } from "@/lib/canje-externo/reiniciar-pack-de-prueba";
 import { familiaBloqueada } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarRegla } from "@/lib/schools/quien-elige-las-fotos-server";
-import { claveDeCurso, grupalParaGuardar } from "@/lib/schools/grupal-del-curso";
-import { parseExternalPreventaRefs } from "@/lib/canje-externo/external-preventa";
-import { parsePreCompraOrderIdFromPaymentRef } from "@/lib/preventa-canjeable/preventa-redeem-url";
-
-/** Guarda la grupal que eligió el fotógrafo para el curso del pack (se propone en el resto). */
-async function recordarGrupalDelCurso(opts: {
-  albumId: number;
-  preCompraPaymentRef: string | null;
-  redemptionPaymentRefsJson: unknown;
-  photoId: number;
-  userId: number;
-}) {
-  const preCompraId = parsePreCompraOrderIdFromPaymentRef(opts.preCompraPaymentRef);
-  const preCompra = preCompraId
-    ? await prisma.preCompraOrder.findUnique({
-        where: { id: preCompraId },
-        select: { schoolCourse: { select: { name: true, division: true } } },
-      })
-    : null;
-  const externo = parseExternalPreventaRefs(opts.redemptionPaymentRefsJson);
-  const courseKey = claveDeCurso(
-    preCompra?.schoolCourse ?? (externo?.courseName ? { name: externo.courseName, division: null } : null)
-  );
-  if (!courseKey) return;
-  await prisma.schoolCourseGroupPhoto.upsert({
-    where: { albumId_courseKey: { albumId: opts.albumId, courseKey } },
-    create: { albumId: opts.albumId, courseKey, photoId: opts.photoId, chosenByUserId: opts.userId },
-    update: { photoId: opts.photoId, chosenByUserId: opts.userId },
-  });
-}
+import { grupalParaGuardar } from "@/lib/schools/grupal-del-curso";
+import { recordarGrupalDelCurso } from "@/lib/schools/grupal-del-curso-server";
 
 /** El pack ya tiene canje: ¿lo hizo el fotógrafo o la familia? */
 async function yaElegido(preventaOrderId: number) {
@@ -86,7 +58,10 @@ const BodySchema = z.object({
     .min(1),
   /** El fotógrafo elige por la familia («Elegir de corrido»): exige su sesión de dueño del álbum. */
   comoFotografo: z.literal(true).optional(),
-  /** Modo fotógrafo: la foto del lugar grupal, para proponerla en el resto del curso. */
+  /**
+   * La foto del lugar grupal, para proponerla ya puesta al resto del curso. La del fotógrafo pisa
+   * la que haya; la de una familia sólo entra si es la primera (ver `debeGuardarGrupal`).
+   */
   grupalElegida: z.number().int().positive().optional(),
   /** Pack cobrado por fuera: la familia carga sus datos al canjear (ver `external-preventa`). */
   contacto: z
@@ -227,20 +202,19 @@ export async function POST(req: Request, { params }: RouteParams) {
       revision,
       fotografo ? { elegidoPorFotografoUserId: fotografo.id } : {}
     );
-    if (fotografo) {
-      const grupal = grupalParaGuardar(
-        parsed.data.grupalElegida,
-        parsed.data.selections.flatMap((s) => s.units.flat())
-      );
-      if (grupal != null && pack.albumId) {
-        await recordarGrupalDelCurso({
-          albumId: pack.albumId,
-          preCompraPaymentRef: pack.preCompraPaymentRef,
-          redemptionPaymentRefsJson: pack.redemptionPaymentRefsJson,
-          photoId: grupal,
-          userId: fotografo.id,
-        }).catch((err) => console.error("[preventa_redeem] group_photo_failed", { err }));
-      }
+    const grupal = grupalParaGuardar(
+      parsed.data.grupalElegida,
+      parsed.data.selections.flatMap((s) => s.units.flat())
+    );
+    if (grupal != null && pack.albumId && pack.album && pack.isTest !== true) {
+      await recordarGrupalDelCurso({
+        albumId: pack.albumId,
+        albumOwnerId: pack.album.userId,
+        preCompraPaymentRef: pack.preCompraPaymentRef,
+        redemptionPaymentRefsJson: pack.redemptionPaymentRefsJson,
+        photoId: grupal,
+        fotografoUserId: fotografo?.id ?? null,
+      }).catch((err) => console.error("[preventa_redeem] group_photo_failed", { err }));
     }
     const baseUrl = (process.env.APP_URL || new URL(req.url).origin).replace(/\/+$/, "");
     const { downloadUrl } = await completePreventaRedemption(

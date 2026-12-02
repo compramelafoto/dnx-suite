@@ -31,7 +31,8 @@ import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-list
 import { textoCurso } from "@/lib/schools/embudo-pedidos-escolares";
 import { familiaPuedeElegir } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarRegla } from "@/lib/schools/quien-elige-las-fotos-server";
-import { claveDeCurso } from "@/lib/schools/grupal-del-curso";
+import { claveDeCurso, lugarGrupalInferido } from "@/lib/schools/grupal-del-curso";
+import { grupalGuardadaDelCurso } from "@/lib/schools/grupal-del-curso-server";
 
 export const dynamic = "force-dynamic";
 
@@ -357,13 +358,16 @@ export default async function PreventaCanjePage({
   const designs: Array<{ benefitKey: string; template: DesignTemplatePayload }> = [];
   const benefits = await Promise.all(
     snapshot.benefits.map(async (b) => {
-      if (!b.templateV2Id) return b;
+      // «1× Copia grupal» sin plantilla con huecos nombrados: su único lugar es la foto grupal.
+      const grupal = lugarGrupalInferido(b);
+      const conRol = grupal ? { ...b, photoInputs: grupal } : b;
+      if (!b.templateV2Id) return conRol;
       const template = await loadDesignTemplateVersion({ templateId: b.templateV2Id }).catch(() => null);
       if (template && b.templatePolicy === "REQUIRED" && template.slots.length > 0) {
         designs.push({ benefitKey: b.stableKey, template: toDesignTemplatePayload(template) });
       }
       const inputs = template ? clientPhotoInputs(template.slots) : [];
-      return inputs.some((i) => i.role) ? { ...b, photoInputs: inputs } : b;
+      return inputs.some((i) => i.role) ? { ...b, photoInputs: inputs } : conRol;
     })
   );
   // Los mismos textos que va a llevar el diseño real: alumno, curso, escuela, listado del curso.
@@ -493,27 +497,32 @@ export default async function PreventaCanjePage({
     if (!extras.digital && !extras.impresa && !extras.librito) extras = null;
   }
 
-  // Modo fotógrafo: la grupal que ya eligió para este curso viene puesta (si sigue en el álbum).
+  /*
+   * La grupal del curso viene puesta: la que eligió el fotógrafo o la primera familia del curso
+   * (ver `recordarGrupalDelCurso`). Sólo si quien elige puede ver esa foto (en un álbum con
+   * selfie, la familia ve sólo las fotos donde aparece su hijo).
+   */
   const claveCurso = claveDeCurso(
     preCompra?.schoolCourse ?? (externo?.courseName ? { name: externo.courseName, division: null } : null)
   );
-  const grupalGuardada =
-    modoFotografo && claveCurso
-      ? await prisma.schoolCourseGroupPhoto
-          .findUnique({
-            where: { albumId_courseKey: { albumId: album.id, courseKey: claveCurso } },
-            select: { photoId: true },
-          })
-          .catch(() => null)
-      : null;
-  const grupalDelCurso = grupalGuardada && allowed.has(grupalGuardada.photoId) ? grupalGuardada.photoId : null;
+  const grupalDelCurso =
+    usaGrupal && !modoPrueba ? await grupalGuardadaDelCurso(album.id, claveCurso, allowed) : null;
 
   return (
     <ProtectedAlbumWrapper albumId={album.id} enableProtection>
       {modoFotografo ? (
         <div className="sticky top-0 z-30 bg-[#1f5b3f] px-4 py-2 text-center text-sm text-white">
-          <strong>Estás eligiendo por la familia{alumno ? ` de ${alumno}` : ""}.</strong> Ves todas las fotos del
-          álbum. Al confirmar, la familia recibe su correo como si hubiera elegido ella, y pasás al próximo pedido.
+          {sp.misma === "1" ? (
+            <>
+              <strong>Misma foto para todos.</strong> Elegí la foto grupal en este pedido. Al confirmar, esa misma
+              foto se pone en los demás pedidos que marcaste y cada familia recibe su correo.
+            </>
+          ) : (
+            <>
+              <strong>Estás eligiendo por la familia{alumno ? ` de ${alumno}` : ""}.</strong> Ves todas las fotos del
+              álbum. Al confirmar, la familia recibe su correo como si hubiera elegido ella, y pasás al próximo pedido.
+            </>
+          )}
         </div>
       ) : modoPrueba ? (
         <div data-demo-ocultar="" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
@@ -547,7 +556,8 @@ export default async function PreventaCanjePage({
         pedirContacto={!modoFotografo && isPlaceholderEmail(order.buyerEmail)}
         extras={extras}
         modoPrueba={modoPrueba}
-        modoFotografo={modoFotografo ? { packOrderId: order.id, grupalDelCurso } : undefined}
+        modoFotografo={modoFotografo ? { packOrderId: order.id, mismaFoto: sp.misma === "1" } : undefined}
+        grupalDelCurso={grupalDelCurso}
         cursosParaSumar={cursosParaSumarAlListado}
         comprador={{
           nombre: familia ?? "",
