@@ -44,10 +44,11 @@ describe("las cuatro portadas", () => {
     expect(h).toContain(">Ver galería</button>");
   });
 
-  it("PARTIDA: dos columnas desde 768px y foto arriba (60svh) en pantallas angostas; cursiva, línea, cantidades y «Entrar»", () => {
+  it("PARTIDA: dos columnas desde 768px y foto arriba (60svh menos la barra) en pantallas angostas; cursiva, línea, cantidades y «Entrar»", () => {
     const h = html({ estilo: "PARTIDA" });
     expect(h).toContain("md:grid-cols-[1.15fr_1fr]");
-    expect(h).toContain("h-[60svh]");
+    // En el celular la foto descuenta la barra fija para que «Entrar» entre en la primera pantalla.
+    expect(h).toContain("h-[max(16rem,calc(60svh_-_var(--gal-barra-alto,0px)))]");
     // La foto va primero en el código: arriba en el celular, a la izquierda desde 768px.
     expect(h.indexOf("<img")).toBeLessThan(h.indexOf("<h1"));
     expect(h).toMatch(/<h1 class="[^"]*italic/);
