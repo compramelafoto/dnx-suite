@@ -45,6 +45,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/coberturas/colaboradores": ["fotografos", "voluntarios", "habilitados"],
 
   // Cursos
+  "/capacitaciones": ["estudiar", "manual", "curso interno", "entrenamiento", "ventas", "escuchar"],
   "/dashboard/courses": ["capacitacion", "talleres", "clases", "ediciones", "workshop"],
   "/dashboard/mercado-de-cursos": ["reventa", "revender", "otros cursos", "acuerdos"],
   "/dashboard/cobros-de-cursos": ["plata", "comision", "liquidacion", "ganancias"],

@@ -80,6 +80,7 @@ describe("MODULE_REGISTRY", () => {
         BANDEJA_MODULE_KEY,
         INVOICING_MODULE_KEY,
         "equipo",
+        "capacitaciones",
         "fotolibros",
         "foto-carnet",
         "polaroid",

@@ -79,6 +79,7 @@ import { EVALUACIONES_MODULE_KEY } from "@/lib/evaluaciones/constants";
 import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { WEBSITE_MODULE_KEY } from "@/lib/website/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { hasLevel, type ModuleLevels } from "@/lib/permissions/levels";
 import { ordenarSecciones } from "@/lib/modules/nav-order";
 import { itemsMenuInformes } from "@/lib/informes/menu";
@@ -386,6 +387,7 @@ export function ShellNav({
   const clientes: Item[] = itemsDeModulo(CLIENTS_MODULE_KEY, access, vocabulary);
   // Equipo: jornadas, fichas y mensajes. Cada pantalla exige dueño o administrador.
   const equipo: Item[] = itemsDeModulo(EQUIPO_MODULE_KEY, access, vocabulary);
+  const capacitaciones: Item[] = itemsDeModulo(CAPACITACIONES_MODULE_KEY, access, vocabulary);
   // Fotolibros y Foto carnet: módulos propios desde el plan Base (antes, pantallas de Ventas).
   const fotolibros: Item[] = itemsDeModulo(FOTOLIBROS_MODULE_KEY, access, vocabulary);
   const fotoCarnet: Item[] = itemsDeModulo(FOTO_CARNET_MODULE_KEY, access, vocabulary);
@@ -813,6 +815,7 @@ export function ShellNav({
     { title: "Eventos", items: eventos, moduleKey: EVENTOS_MODULE_KEY },
     { title: "Caja", items: caja, moduleKey: CASH_MODULE_KEY },
     { title: "Equipo", items: equipo, moduleKey: EQUIPO_MODULE_KEY },
+    { title: "Capacitaciones", items: capacitaciones, moduleKey: CAPACITACIONES_MODULE_KEY },
     { title: "Clientes", items: clientes, moduleKey: CLIENTS_MODULE_KEY },
     { title: "Sorteos", items: sorteos, moduleKey: RAFFLES_MODULE_KEY },
     { title: "Sponsors", items: sponsors, moduleKey: SPONSORS_MODULE_KEY },
