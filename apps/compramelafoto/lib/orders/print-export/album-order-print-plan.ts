@@ -16,6 +16,8 @@ import {
 } from "./export-product-name";
 import { alumnoDesdeRefs, rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
 import { copiasFueraDelDiseno } from "./copias-fuera-del-diseno";
+import { copiasExtraDelCanje } from "./extras-de-la-familia";
+import { unirCopiasIguales } from "./extras-de-la-familia-reglas";
 import { archivosDelPedido } from "./archivos-del-pedido";
 import { loadOrderDesigns } from "./order-designs";
 import { carpetaDePedido } from "./rutas-cortas";
@@ -139,10 +141,23 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
   // Productos con plantilla (carpeta escolar, librito): se imprimen como el PDF del diseño,
   // no como las fotos sueltas que lo forman.
   const designs = await loadOrderDesigns(order.id);
-  const sueltas = copiasFueraDelDiseno(
-    order.items,
-    designs.flatMap((d) => d.photoIds),
-  );
+
+  // Pedido canjeado desde un pack escolar cobrado por fuera: la carpeta va con alumno y curso.
+  const packs = await prisma.order.findMany({
+    where: { redemptionOrderId: order.id },
+    select: { redemptionPaymentRefsJson: true },
+  });
+  const alumno = packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ?? null;
+  // Las copias que la familia compró aparte (pagadas) van con su alumno: antes quedaban olvidadas.
+  const extras = alumno ? await copiasExtraDelCanje(order) : [];
+
+  const sueltas = unirCopiasIguales([
+    ...copiasFueraDelDiseno(
+      order.items,
+      designs.flatMap((d) => d.photoIds),
+    ),
+    ...extras,
+  ]);
   if (sueltas.length === 0 && (!incluirDisenos || designs.length === 0)) {
     return { ok: false, status: 400, error: "Este pedido no tiene ítems de impresión" };
   }
@@ -166,13 +181,6 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
       chosenProductNameFromMetadata(it.metadata),
     ),
   }));
-
-  // Pedido canjeado desde un pack escolar cobrado por fuera: la carpeta va con alumno y curso.
-  const packs = await prisma.order.findMany({
-    where: { redemptionOrderId: order.id },
-    select: { redemptionPaymentRefsJson: true },
-  });
-  const alumno = packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ?? null;
 
   const buyer = formatBuyerContactForPhotographer(order, order.buyerUser);
   if (!buyer.phone) {

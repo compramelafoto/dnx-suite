@@ -3,6 +3,7 @@ import { prisma, type Prisma, type PrintOrderStatus } from "@/lib/prisma";
 import { createAlbumOrderPrintOrderMirror } from "@/lib/orders/create-album-order-print-order-mirror";
 import { copiasFueraDelDiseno } from "@/lib/orders/print-export/copias-fuera-del-diseno";
 import { loadOrderDesigns } from "@/lib/orders/print-export/order-designs";
+import { pedidosQueVanConElCanje } from "@/lib/orders/print-export/extras-de-la-familia";
 import { esPedidoDemo } from "@/lib/canje-externo/pack-de-prueba";
 import { nombreDelProximoLote } from "@/lib/design-v2/produccion-reglas";
 import { fileExistsInR2, urlToR2Key } from "@/lib/r2-client";
@@ -70,7 +71,7 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
     ...(ids ? {} : { take: MAX_PARA_IMPRIMIR }),
     select: {
       id: true, status: true, isTest: true, origin: true, createdAt: true, buyerEmail: true, buyerName: true,
-      buyerPhone: true, redeemsOrderId: true, pickupLabContactId: true,
+      buyerPhone: true, redeemsOrderId: true, pickupLabContactId: true, albumId: true,
       buyerUser: { select: { name: true } },
       album: { select: { title: true, pickupBy: true, deletedAt: true } },
       items: {
@@ -100,7 +101,16 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
   const tienenDiseno = new Set(conDiseno.map((d) => d.albumOrderId));
   const enLineaEscolar = new Set(escolares.map((e) => e.orderId));
 
+  // Copias que una familia escolar compró aparte: salen con el canje de su alumno, en
+  // «Pedidos escolares». Si también se ofrecieran acá se imprimirían dos veces.
+  const extrasEscolares = await pedidosQueVanConElCanje(
+    vivos.map((o) => ({
+      id: o.id, albumId: o.albumId, buyerEmail: o.buyerEmail, createdAt: o.createdAt,
+      origin: o.origin, redeemsOrderId: o.redeemsOrderId, items: o.items,
+    })),
+  );
   const esCanje = (o: (typeof vivos)[number]) =>
+    extrasEscolares.has(o.id) ||
     vaPorPedidosEscolares({
       origin: o.origin, redeemsOrderId: o.redeemsOrderId, enLineaEscolar: enLineaEscolar.has(o.id),
       canjeaComboDeImpresas: o.redeemsOrderId != null && combosDeImpresas.has(o.redeemsOrderId),
