@@ -22,6 +22,9 @@ export default function SimulatorShell({ children, variant = "landing", tourId }
               <Link href="/camofduty/curso" className="cod-btn cod-btn--ghost cod-btn--sm">
                 Curso
               </Link>
+              <Link href="/camofduty/herramientas" className="cod-btn cod-btn--ghost cod-btn--sm">
+                Herramientas
+              </Link>
               <Link href="/camofduty/estudio" className="cod-btn cod-btn--ghost cod-btn--sm">
                 Estudio Fotográfico
               </Link>
@@ -46,6 +49,9 @@ export default function SimulatorShell({ children, variant = "landing", tourId }
               </Link>
               <Link href="/camofduty/curso" className="cod-btn cod-btn--ghost cod-btn--sm">
                 Curso
+              </Link>
+              <Link href="/camofduty/herramientas" className="cod-btn cod-btn--ghost cod-btn--sm">
+                Herramientas
               </Link>
               <Link href="/camofduty" className="cod-btn cod-btn--secondary cod-btn--sm">
                 Inicio
