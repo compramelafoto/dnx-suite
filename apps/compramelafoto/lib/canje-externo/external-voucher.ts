@@ -35,14 +35,18 @@ export function parseExternalVoucherRefs(raw: unknown): ExternalVoucherRefs | nu
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   if (r.kind !== EXTERNAL_VOUCHER_KIND) return null;
-  const printUnits = Number(r.printUnits);
-  if (!Number.isInteger(printUnits) || printUnits <= 0) return null;
-  if (typeof r.size !== "string" || !r.size.trim()) return null;
+  const allDigital = r.allDigital === true;
+  const printUnits = Number(r.printUnits ?? 0);
+  if (!Number.isInteger(printUnits) || printUnits < 0) return null;
+  if (!allDigital && printUnits <= 0) return null;
+  const size = typeof r.size === "string" && r.size.trim() ? r.size : allDigital ? "DIGITAL" : null;
+  if (!size) return null;
   return {
     kind: EXTERNAL_VOUCHER_KIND,
     printUnits,
-    size: r.size,
+    size,
     includesDigital: r.includesDigital === true,
+    allDigital,
     studentName: typeof r.studentName === "string" ? r.studentName : null,
     parentName: typeof r.parentName === "string" ? r.parentName : null,
     label: typeof r.label === "string" ? r.label : null,
