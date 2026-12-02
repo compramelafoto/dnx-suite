@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
+import { fotoParaTodos } from "@/lib/schools/misma-foto";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import type { PreventaPackSnapshotBenefitV1 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
@@ -106,10 +107,15 @@ type Props = {
   modoPrueba?: boolean;
   /**
    * El fotógrafo elige por la familia («Elegir de corrido»). Al confirmar no se ofrecen extras:
-   * se sigue con el próximo pack de la cola. `grupalDelCurso`: la grupal que ya eligió para este
-   * curso, puesta de entrada en el lugar grupal.
+   * se sigue con el próximo pack de la cola. `mismaFoto`: «Misma foto para todos», la foto elegida
+   * acá se aplica después a los demás pedidos marcados.
    */
-  modoFotografo?: { packOrderId: number; grupalDelCurso: number | null };
+  modoFotografo?: { packOrderId: number; mismaFoto?: boolean };
+  /**
+   * La grupal del curso (la que eligió el fotógrafo o la primera familia), puesta de entrada en el
+   * lugar grupal. La familia la puede cambiar.
+   */
+  grupalDelCurso?: number | null;
   /**
    * Los otros cursos del colegio que la familia puede sumar al listado del librito (sólo si la
    * plantilla lo permite). Sin el curso propio.
@@ -152,6 +158,7 @@ export default function PreventaCanjeFlow({
   comprador,
   modoPrueba = false,
   modoFotografo,
+  grupalDelCurso = null,
   cursosParaSumar = [],
 }: Props) {
   /** Varias carpetas (o libritos) en el mismo pedido: se pregunta si van con las mismas fotos. */
@@ -173,14 +180,14 @@ export default function PreventaCanjeFlow({
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
   const [paso, setPaso] = useState<Paso>("intro");
-  /** Modo fotógrafo: la grupal del curso va puesta de entrada en los lugares grupales. */
+  /** La grupal del curso va puesta de entrada en los lugares grupales. */
   const conGrupalDelCurso = useCallback(
     (fill: Array<number | null>, p: typeof plan) => {
-      const g = modoFotografo?.grupalDelCurso;
+      const g = grupalDelCurso;
       if (g == null || !photos.some((x) => x.id === g)) return fill;
       return fill.map((v, i) => (v == null && p.slots[i]?.role === "group" ? g : v));
     },
-    [modoFotografo?.grupalDelCurso, photos]
+    [grupalDelCurso, photos]
   );
   const [filled, setFilled] = useState<Array<number | null>>(() => conGrupalDelCurso(emptyCanjeFill(plan), plan));
   /** Cómo acomodó la familia la foto de cada lugar en la vista del librito. */
@@ -271,7 +278,7 @@ export default function PreventaCanjeFlow({
     const id = i >= 0 ? filled[i] : null;
     return id != null ? (facesById.get(id) ?? null) : null;
   })();
-  /** La foto del primer lugar grupal (la que se recuerda para el curso en modo fotógrafo). */
+  /** La foto del primer lugar grupal (la que se recuerda para el curso). */
   const grupalElegida = (() => {
     const i = plan.slots.findIndex((s, k) => s.role === "group" && filled[k] != null);
     return i >= 0 ? filled[i] : null;
@@ -417,9 +424,9 @@ export default function PreventaCanjeFlow({
           ...(pedirContacto
             ? { contacto: { nombre: nombre.trim(), email: email.trim(), telefono: telefono.trim() } }
             : {}),
-          ...(modoFotografo
-            ? { comoFotografo: true, ...(grupalElegida != null ? { grupalElegida } : {}) }
-            : {}),
+          ...(modoFotografo ? { comoFotografo: true } : {}),
+          // La grupal se recuerda para el curso (la de una familia, sólo si es la primera).
+          ...(grupalElegida != null ? { grupalElegida } : {}),
           ...(hayLibrito
             ? {
                 revision: {
@@ -437,6 +444,14 @@ export default function PreventaCanjeFlow({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "No pudimos confirmar el canje.");
+      if (modoFotografo?.mismaFoto) {
+        // Listo el primero: la misma foto se aplica a los demás pedidos marcados.
+        const foto = fotoParaTodos(grupalElegida, filled);
+        const q = new URLSearchParams({ hecho: String(modoFotografo.packOrderId) });
+        if (foto != null) q.set("foto", String(foto));
+        window.location.assign(`/fotografo/escuelas/misma-foto?${q.toString()}`);
+        return;
+      }
       if (modoFotografo) {
         // Listo este pack: «Elegir de corrido» abre el próximo.
         window.location.assign(`/fotografo/escuelas/elegir?hecho=${modoFotografo.packOrderId}`);
@@ -647,6 +662,13 @@ export default function PreventaCanjeFlow({
                   : `${elegidas.length} de ${total} elegidas · te ${total - elegidas.length === 1 ? "falta" : "faltan"} ${total - elegidas.length}`}
               </p>
               {casilleros("sm", true)}
+              {grupalDelCurso != null && filled.includes(grupalDelCurso) ? (
+                <p className="m-0 mt-3 rounded-lg bg-[#eef6f1] px-3 py-2 text-sm text-[#1f5b3f]">
+                  {modoFotografo
+                    ? "Pusimos la grupal que ya se eligió para este curso. Si querés otra, sacala con la cruz."
+                    : "Ya te dejamos puesta la foto grupal de tu curso. Si preferís otra, sacala con la cruz y elegí la que quieras."}
+                </p>
+              ) : null}
               {lugarActual?.label && !completo ? (
                 <p className="m-0 mt-3 text-center text-sm text-[#1f2328]">
                   Ahora elegí: <strong>{lugarActual.label}</strong>
