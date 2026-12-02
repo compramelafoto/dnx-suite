@@ -6,6 +6,8 @@ import { formatDistance } from "@/lib/camofduty/tools/depth-of-field-tool";
 import { shutterLabel, shutterSeconds } from "@/lib/camofduty/tools/exposure-triangle";
 import { MOVING_SUBJECTS, equivalentFocal, handheldMinSeconds, motionBlur } from "@/lib/camofduty/tools/optics";
 import { ToolChips, ToolSlider, ToolStat, formatNumber, logSteps, nearestIndex } from "./controls";
+import { BACKGROUNDS as PHOTOS, SPRITES, backgroundZoom } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout, PhotoBackground } from "./photo";
 
 const FOCALS = [16, 24, 35, 50, 85, 135, 200, 300, 400];
 const DISTANCES = logSteps(1, 100, 36);
@@ -40,55 +42,55 @@ export default function MotionTool() {
   const frozen = t <= m.freezeSeconds;
   const shakes = t > handheld;
 
-  /* Tira de la foto: el sujeto se dibuja repetido a lo largo de su recorrido. */
-  const W = 600;
-  const H = 220;
-  // En el dibujo el ciclista mide ~110 px para ~1,75 m: el recorrido se dibuja a esa escala.
-  const travelM = (subject.kmh / 3.6) * t;
-  const travel = Math.min(W * 0.9, travelM * (110 / 1.75));
-  const copies = Math.max(1, Math.min(24, Math.round(travel / 3)));
-  const startX = W / 2 - travel / 2;
-  // Detalle al 100 %: una rueda de 66 cm dibujada a la escala real de la foto (6000 px de ancho).
-  const photoPxPerM = 6000 / ((36 * dist) / focal);
-  const wheelR = (0.66 / 2) * photoPxPerM;
-  const detailCopies = Math.max(1, Math.min(30, Math.round(m.blurPx / 3)));
+  /* Vista previa: la foto completa (avenida) y un detalle al 100 %. */
+  const W = 720;
+  const H = 480;
+  const frameWidthM = (36 * dist) / focal;
+  const pxPerM = W / frameWidthM;
+  const sprite = SPRITES[subject.sprite];
+  const heightPx = sprite.heightM * pxPerM;
+  const cameraHeightM = 1.2;
+  const footY = H / 2 + cameraHeightM * pxPerM;
+  const streak = (subject.kmh / 3.6) * t * pxPerM;
+  const hfov = 2 * Math.atan(36 / (2 * focal)) * (180 / Math.PI);
+  // Detalle al 100 %: el recorte a la escala real de una foto de 6000 px de ancho.
+  const photoPxPerM = 6000 / frameWidthM;
+  const detailH = sprite.heightM * photoPxPerM;
+  const detailW = (detailH * sprite.width) / sprite.height;
 
   return (
     <div className="cod-tool">
       <div className="cod-tool__stage">
         <figure className="cod-dof-preview" style={{ margin: 0 }}>
           <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={frozen ? "El sujeto sale congelado" : "El sujeto sale barrido"}>
-            <rect width={W} height={H} fill="#dfe6ea" />
-            <rect y={H * 0.72} width={W} height={H * 0.28} fill="#9a9a9a" />
-            {Array.from({ length: copies }, (_, k) => {
-              const x = copies === 1 ? W / 2 : startX + (travel * k) / (copies - 1);
-              return (
-                <g key={k} transform={`translate(${x} ${H * 0.72})`} opacity={copies === 1 ? 1 : 1.6 / copies + 0.04}>
-                  <circle cx={-26} cy={-18} r={17} fill="none" stroke="#15151b" strokeWidth={4} />
-                  <circle cx={30} cy={-18} r={17} fill="none" stroke="#15151b" strokeWidth={4} />
-                  <path d="M-26 -18 L0 -48 L30 -18 M0 -48 L-6 -18 L-26 -18 M-6 -18 L22 -50" stroke="#15151b" strokeWidth={4} fill="none" />
-                  <circle cx={6} cy={-92} r={9} fill="#15151b" />
-                  <path d="M0 -82 L16 -58 L22 -50 L18 -48 L4 -62 L-6 -48 L-10 -50 L-4 -66 Z" fill="#15151b" />
-                </g>
-              );
-            })}
+            <defs>
+              <clipPath id={`${uid}-clip`}>
+                <rect width={W} height={H} />
+              </clipPath>
+              <filter id={`${uid}-motion`} x="-80%" y="-5%" width="260%" height="110%">
+                <feGaussianBlur stdDeviation={`${Math.min(300, streak) / 3} 0`} />
+              </filter>
+            </defs>
+            <g clipPath={`url(#${uid}-clip)`}>
+              <PhotoBackground photo={PHOTOS.avenida} frameW={W} frameH={H} horizonY={H / 2} zoom={backgroundZoom(PHOTOS.avenida, hfov)} id={`${uid}-bg`} />
+              <Cutout sprite={sprite} x={W / 2} footY={footY} heightPx={heightPx} filter={streak > 0.8 ? `url(#${uid}-motion)` : undefined} shadow={streak <= 0.8} />
+            </g>
           </svg>
-          <svg viewBox="0 0 600 150" role="img" aria-label={`Detalle al 100 %: la rueda se corre ${Math.round(m.blurPx)} píxeles`} style={{ marginTop: 8 }}>
-            <rect width={600} height={150} fill="#dfe6ea" />
-            {Array.from({ length: detailCopies }, (_, k) => (
-              <circle
-                key={k}
-                cx={300 - wheelR * 0.3 - Math.min(m.blurPx, 400) / 2 + (detailCopies === 1 ? Math.min(m.blurPx, 400) / 2 : (Math.min(m.blurPx, 400) * k) / (detailCopies - 1))}
-                cy={75 + wheelR - 60}
-                r={wheelR}
-                fill="none"
-                stroke="#15151b"
-                strokeWidth={Math.max(3, wheelR * 0.06)}
-                opacity={detailCopies === 1 ? 1 : 1.6 / detailCopies + 0.03}
-              />
-            ))}
-            <rect x={6} y={6} width={330} height={24} rx={4} fill="#dfe6ea" opacity={0.92} />
-            <text x={12} y={23} className="cod-diagram-text cod-diagram-text--strong">Detalle al 100 % (borde de la rueda)</text>
+          <svg viewBox="0 0 600 150" role="img" aria-label={`Detalle al 100 %: se corre ${Math.round(m.blurPx)} píxeles`} style={{ marginTop: 8 }}>
+            <defs>
+              <clipPath id={`${uid}-dclip`}>
+                <rect width={600} height={150} />
+              </clipPath>
+              <filter id={`${uid}-dmotion`} x="-50%" y="-5%" width="200%" height="110%">
+                <feGaussianBlur stdDeviation={`${Math.min(400, m.blurPx) / 3} 0`} />
+              </filter>
+            </defs>
+            <g clipPath={`url(#${uid}-dclip)`}>
+              <rect width={600} height={150} fill="#cfd6db" />
+              <image href={sprite.src} x={300 - detailW / 2} y={-detailH * 0.02} width={detailW} height={detailH} filter={m.blurPx > 0.8 ? `url(#${uid}-dmotion)` : undefined} />
+              <rect x={6} y={6} width={250} height={24} rx={4} fill="#dfe6ea" opacity={0.92} />
+              <text x={12} y={23} className="cod-diagram-text cod-diagram-text--strong">Detalle al 100 %</text>
+            </g>
           </svg>
           <figcaption>
             Ilustración: en {shutterLabel(shutterI)} el sujeto avanza {formatDistance((subject.kmh / 3.6) * t)} y en la foto se corre {Math.round(m.blurPx)} px (de 6000).

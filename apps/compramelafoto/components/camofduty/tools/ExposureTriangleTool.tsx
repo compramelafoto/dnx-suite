@@ -20,7 +20,8 @@ import {
   type SceneLightId,
 } from "@/lib/camofduty/tools/exposure-triangle";
 import { ToolChips, ToolSlider, ToolStat, formatNumber } from "./controls";
-import { Figure } from "./figures";
+import { BACKGROUNDS as PHOTOS, SPRITES } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout, PhotoBackground } from "./photo";
 
 const COMPENSATE: readonly { id: ExposureParam | "nada"; label: string }[] = [
   { id: "shutter", label: "El tiempo" },
@@ -70,69 +71,50 @@ export default function ExposureTriangleTool() {
 
   // Vista previa: brillo por la exposición, fondo por el diafragma, barrido por el tiempo y grano por el ISO.
   const brightness = Math.max(0.05, Math.min(3.2, 2 ** offset));
-  const bgBlur = Math.min(7, 14 / n);
-  const streak = Math.min(220, (20 / 3.6) * t * 110); // bici a 20 km/h, ~110 px por metro en el dibujo
+  const bgBlur = Math.min(10, 18 / n);
+  // Bici a 20 km/h; en la vista previa el ciclista mide ~170 px para 1,75 m.
+  const streak = Math.min(260, (20 / 3.6) * t * (170 / 1.75));
   const grain = Math.min(0.55, Math.max(0, Math.log2(iso / 200) * 0.07));
-  const night = sceneEv < 9;
+  const place = sceneEv >= 11 ? "avenida" : sceneEv >= 7 ? "living" : "noche";
+  const photo = PHOTOS[place];
 
   return (
     <div className="cod-tool">
       <div className="cod-tool__stage">
         <figure className="cod-dof-preview" style={{ margin: 0 }}>
-          <svg viewBox="0 0 480 320" role="img" aria-label={`Vista previa: ${offsetText(offset)}`}>
+          <svg viewBox="0 0 720 480" role="img" aria-label={`Vista previa: ${offsetText(offset)}`}>
             <defs>
-              <filter id={`${uid}-bg`} x="-10%" y="-10%" width="120%" height="120%">
-                <feGaussianBlur stdDeviation={bgBlur} />
-              </filter>
-              <filter id={`${uid}-motion`} x="-60%" y="-10%" width="220%" height="120%">
-                <feGaussianBlur stdDeviation={`${streak / 5} 0`} />
+              <clipPath id={`${uid}-clip`}>
+                <rect width={720} height={480} />
+              </clipPath>
+              <filter id={`${uid}-motion`} x="-60%" y="-5%" width="220%" height="110%">
+                <feGaussianBlur stdDeviation={`${streak / 6} 0`} />
               </filter>
               <filter id={`${uid}-grain`}>
                 <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3" />
                 <feColorMatrix type="saturate" values="0" />
               </filter>
-              <linearGradient id={`${uid}-sky`} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor={night ? "#0d1730" : "#7fb2e5"} />
-                <stop offset="1" stopColor={night ? "#2a2a45" : "#e2ecf2"} />
-              </linearGradient>
             </defs>
-            <g style={{ filter: `brightness(${brightness})` }}>
-              <g filter={`url(#${uid}-bg)`}>
-                <rect x={-20} y={-20} width={520} height={360} fill={`url(#${uid}-sky)`} />
-                {[20, 110, 200, 300, 390].map((x, i) => (
-                  <g key={x}>
-                    <rect x={x} y={70 + (i % 3) * 25} width={80} height={200} fill={night ? "#3b3b52" : "#c9b8a0"} />
-                    {Array.from({ length: 12 }, (_, k) => (
-                      <rect
-                        key={k}
-                        x={x + 10 + (k % 3) * 22}
-                        y={85 + (i % 3) * 25 + Math.floor(k / 3) * 34}
-                        width={14}
-                        height={20}
-                        fill={night ? (k % 4 === 1 ? "#3a3a50" : "#f6c76b") : "#7c93a8"}
-                      />
-                    ))}
-                  </g>
-                ))}
-                <rect x={-20} y={262} width={520} height={80} fill={night ? "#222230" : "#8f8f8f"} />
-              </g>
-              {/* Ciclista en movimiento */}
-              <g filter={streak > 1 ? `url(#${uid}-motion)` : undefined}>
-                <g transform="translate(140 262)" className="cod-diagram-ink">
-                  <circle cx={-26} cy={-18} r={17} fill="none" stroke="#15151b" strokeWidth={4} />
-                  <circle cx={30} cy={-18} r={17} fill="none" stroke="#15151b" strokeWidth={4} />
-                  <path d="M-26 -18 L0 -48 L30 -18 M0 -48 L-6 -18 L-26 -18 M-6 -18 L22 -50" stroke="#15151b" strokeWidth={4} fill="none" />
-                  <circle cx={6} cy={-92} r={9} />
-                  <path d="M0 -82 L16 -58 L22 -50 L18 -48 L4 -62 L-6 -48 L-10 -50 L-4 -66 Z" />
+            <g clipPath={`url(#${uid}-clip)`}>
+              <g style={{ filter: `brightness(${brightness})` }}>
+                <PhotoBackground photo={photo} frameW={720} frameH={480} horizonY={photo.horizon * 480} blurPx={bgBlur} id={`${uid}-bg`} />
+                {/* Las personas toman el color de la luz del lugar. */}
+                <g style={{ filter: place === "noche" ? "brightness(0.78) sepia(0.35) saturate(1.1)" : place === "living" ? "brightness(0.85) sepia(0.15)" : undefined }}>
+                {place === "living" ? (
+                  <Cutout sprite={SPRITES.mujer} x={360} footY={455} heightPx={330} />
+                ) : (
+                  <>
+                    <Cutout sprite={SPRITES.ciclista} x={230} footY={430} heightPx={170} filter={streak > 1.5 ? `url(#${uid}-motion)` : undefined} shadow={streak <= 1.5} />
+                    <Cutout sprite={SPRITES.hombre} x={560} footY={460} heightPx={270} />
+                  </>
+                )}
                 </g>
               </g>
-              {/* Persona quieta, en foco */}
-              <Figure kind="persona" x={330} ground={290} pxPerM={110} heightM={1.75} className="cod-dof-preview__subject" />
+              <rect x={0} y={0} width={720} height={480} filter={`url(#${uid}-grain)`} opacity={grain} style={{ mixBlendMode: "overlay" }} />
             </g>
-            <rect x={0} y={0} width={480} height={320} filter={`url(#${uid}-grain)`} opacity={grain} style={{ mixBlendMode: "overlay" }} />
           </svg>
           <figcaption>
-            Vista previa ilustrativa: el brillo sigue a la exposición, el fondo al diafragma, el ciclista al tiempo y el grano al ISO.
+            Vista previa: el brillo sigue a la exposición, el fondo al diafragma, lo que se mueve al tiempo y el grano al ISO.
           </figcaption>
         </figure>
 

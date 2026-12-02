@@ -113,13 +113,12 @@ export function handheldMinSeconds(equivalentMm: number, stabilizerStops: number
   return (1 / Math.max(1, equivalentMm)) * 2 ** stabilizerStops;
 }
 
+/** `sprite`: recorte de photo-assets que lo muestra en la vista previa. */
 export const MOVING_SUBJECTS = [
-  { id: "caminar", label: "Persona caminando", kmh: 5 },
-  { id: "correr", label: "Persona corriendo", kmh: 12 },
-  { id: "bici", label: "Bicicleta", kmh: 20 },
-  { id: "auto-ciudad", label: "Auto en la ciudad", kmh: 40 },
-  { id: "pelota", label: "Pelota de fútbol", kmh: 80 },
-  { id: "auto-ruta", label: "Auto en la ruta", kmh: 110 },
+  { id: "caminar", label: "Persona caminando", kmh: 5, sprite: "caminante" },
+  { id: "bici", label: "Bicicleta", kmh: 20, sprite: "ciclista" },
+  { id: "auto-ciudad", label: "Auto en la ciudad", kmh: 40, sprite: "auto" },
+  { id: "auto-ruta", label: "Auto en la ruta", kmh: 110, sprite: "auto" },
 ] as const;
 
 /* ───────────── Temperatura de color ───────────── */

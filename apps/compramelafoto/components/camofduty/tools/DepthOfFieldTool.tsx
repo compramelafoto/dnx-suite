@@ -7,17 +7,18 @@ import { TOOL_SENSORS, type ToolSensorId } from "@/lib/camofduty/tools/sensors";
 import { focalFamily } from "@/lib/camofduty/tools/optics";
 import { ToolChips, ToolSlider, ToolStat, formatNumber, logSteps, nearestIndex } from "./controls";
 import { Figure, Photographer, type FigureKind } from "./figures";
+import { BACKGROUNDS as PHOTOS, SPRITES, backgroundZoom, type SpriteId } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout, PhotoBackground } from "./photo";
 
 const FOCALS = [14, 16, 18, 20, 24, 28, 35, 40, 50, 60, 70, 85, 100, 105, 135, 150, 200, 300, 400, 600];
 const APERTURES = [1, 1.2, ...APERTURE_PRESETS];
 const DISTANCES = logSteps(0.3, 50, 48);
 const BACKGROUNDS = logSteps(0.5, 200, 48);
 
-const SUBJECTS: readonly { id: FigureKind; label: string; heightM: number }[] = [
-  { id: "persona", label: "Persona", heightM: 1.75 },
-  { id: "nino", label: "Niño", heightM: 1.2 },
-  { id: "perro", label: "Perro", heightM: 0.6 },
-  { id: "flor", label: "Flor", heightM: 0.35 },
+const SUBJECTS: readonly { id: SpriteId; label: string; figure: FigureKind; heightM: number }[] = [
+  { id: "hombre", label: "Hombre", figure: "persona", heightM: SPRITES.hombre.heightM },
+  { id: "mujer", label: "Mujer", figure: "persona", heightM: SPRITES.mujer.heightM },
+  { id: "planta", label: "Planta", figure: "flor", heightM: SPRITES.planta.heightM },
 ];
 
 /* Lienzo del diagrama (unidades del SVG). */
@@ -44,7 +45,7 @@ export default function DepthOfFieldTool() {
   const [apertureI, setApertureI] = useState(APERTURES.indexOf(2));
   const [distI, setDistI] = useState(nearestIndex(DISTANCES, 3));
   const [bgI, setBgI] = useState(nearestIndex(BACKGROUNDS, 8));
-  const [subjectId, setSubjectId] = useState<FigureKind>("persona");
+  const [subjectId, setSubjectId] = useState<SpriteId>("mujer");
 
   const subject = SUBJECTS.find((s) => s.id === subjectId)!;
   const focusM = DISTANCES[distI];
@@ -62,8 +63,12 @@ export default function DepthOfFieldTool() {
   const X = (m: number) => CAM_X + m * sx;
   const Y = (m: number) => GROUND - m * sy;
   const vHalf = Math.atan(r.frameHeightAtFocusM / 2 / focusM);
+  // Hacia dónde apunta la cámara: al centro del sujeto si entra entero; si no,
+  // a la parte de arriba (la cara), como en un retrato.
+  const aimHeightM =
+    r.frameHeightAtFocusM >= subject.heightM * 1.05 ? subject.heightM / 2 : subject.heightM - r.frameHeightAtFocusM * 0.42;
   const coneEnd = rangeM;
-  const aim = Math.atan((LENS_H_M - subject.heightM / 2) / focusM);
+  const aim = Math.atan((LENS_H_M - aimHeightM) / focusM);
   const coneTop = LENS_H_M - Math.tan(aim - vHalf) * coneEnd;
   const coneBottom = LENS_H_M - Math.tan(aim + vHalf) * coneEnd;
   const nearX = X(r.nearLimitM);
@@ -75,16 +80,18 @@ export default function DepthOfFieldTool() {
   const step = tickStep(rangeM);
 
   /* Vista previa 3:2: la cámara apunta al centro del sujeto desde la altura del ojo. */
-  const PW = 360;
-  const PH = 240;
+  const PW = 720;
+  const PH = 480;
   const tanHalf = Math.tan(vHalf);
-  const axis = Math.atan((LENS_H_M - subject.heightM / 2) / focusM);
+  const axis = aim;
   const projY = (d: number, h: number) => PH / 2 + (Math.tan(Math.atan((LENS_H_M - h) / d) - axis) / tanHalf) * (PH / 2);
   const subjectBase = projY(focusM, 0);
   const subjectPx = subjectBase - projY(focusM, subject.heightM);
-  const treeBase = projY(bgM, 0);
-  const treePx = treeBase - projY(bgM, 6);
-  const previewBlur = r.backgroundSharp ? 0 : Math.min(40, (r.backgroundBlurFraction * PH) / 2.4);
+  const horizonY = projY(1e6, LENS_H_M);
+  const toolHfov = 2 * Math.atan(36 / (2 * FOCALS[focalI])) * (180 / Math.PI);
+  const zoom = backgroundZoom(PHOTOS.parque, toolHfov);
+  // El disco de desenfoque (diámetro) pasado a la desviación de un desenfoque gaussiano.
+  const previewBlur = r.backgroundSharp ? 0 : Math.min(60, (r.backgroundBlurFraction * PH) / 2.4);
 
   return (
     <div className="cod-tool">
@@ -122,7 +129,7 @@ export default function DepthOfFieldTool() {
             </g>
           ) : null}
 
-          <Figure kind={subject.id} x={X(focusM)} ground={GROUND} pxPerM={sy} heightM={subject.heightM} className="cod-dof-diagram__subject" />
+          <Figure kind={subject.figure} x={X(focusM)} ground={GROUND} pxPerM={sy} heightM={subject.heightM} className="cod-dof-diagram__subject" />
           <Photographer x={CAM_X} ground={GROUND} pxPerM={Math.min(sy, 120)} />
 
           {/* Piso y regla */}
@@ -155,36 +162,14 @@ export default function DepthOfFieldTool() {
         <figure className="cod-dof-preview">
           <svg viewBox={`0 0 ${PW} ${PH}`} role="img" aria-label="Vista previa aproximada de la foto">
             <defs>
-              <filter id={`${uid}-pv`} x="-10%" y="-10%" width="120%" height="120%">
-                <feGaussianBlur stdDeviation={previewBlur} />
-              </filter>
-              <linearGradient id={`${uid}-sky`} x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0" stopColor="#7fb2e5" />
-                <stop offset="1" stopColor="#d6e6f2" />
-              </linearGradient>
+              <clipPath id={`${uid}-pvclip`}>
+                <rect width={PW} height={PH} />
+              </clipPath>
             </defs>
-            <g filter={`url(#${uid}-pv)`}>
-              <rect x={-40} y={-40} width={PW + 80} height={PH + 80} fill={`url(#${uid}-sky)`} />
-              <rect x={-40} y={Math.min(projY(1000, 0), PH)} width={PW + 80} height={PH + 40} fill="#6f8f4e" />
-              {[-1.2, -0.55, 0.15, 0.8, 1.45].map((k, i) => {
-                const th = treePx;
-                const cx = PW / 2 + k * th * 0.9 + (i % 2) * th * 0.2;
-                return (
-                  <g key={k} transform={`translate(${cx} ${treeBase})`}>
-                    <rect x={-th * 0.04} y={-th * 0.45} width={th * 0.08} height={th * 0.45} fill="#5b4330" />
-                    <ellipse cx={0} cy={-th * 0.62} rx={th * 0.28} ry={th * 0.36} fill={i % 2 ? "#2f6b3a" : "#3e7f45"} />
-                  </g>
-                );
-              })}
+            <g clipPath={`url(#${uid}-pvclip)`}>
+              <PhotoBackground photo={PHOTOS.parque} frameW={PW} frameH={PH} horizonY={horizonY} zoom={zoom} blurPx={previewBlur} id={`${uid}-pv`} sharpGround={{ from: horizonY + (subjectBase - horizonY) * 0.55, peak: subjectBase, to: subjectBase + (PH - subjectBase) * 0.9 + 40 }} />
+              <Cutout sprite={SPRITES[subject.id]} x={PW / 2} footY={subjectBase} heightPx={subjectPx} />
             </g>
-            <Figure
-              kind={subject.id}
-              x={PW / 2}
-              ground={subjectBase}
-              pxPerM={subjectPx / subject.heightM}
-              heightM={subject.heightM}
-              className="cod-dof-preview__subject"
-            />
           </svg>
           <figcaption>
             Vista previa aproximada · el fondo a {formatDistance(bgM)} {r.backgroundSharp ? "sale nítido" : "sale desenfocado"}

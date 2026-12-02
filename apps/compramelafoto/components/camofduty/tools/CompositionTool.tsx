@@ -14,6 +14,7 @@ import {
   type Line,
 } from "@/lib/camofduty/tools/composition";
 import { ToolChips } from "./controls";
+import { BACKGROUNDS } from "@/lib/camofduty/tools/photo-assets";
 
 function linesFor(guide: GuideId, w: number, h: number): Line[] {
   if (guide === "tercios") return thirdsLines(w, h);
@@ -23,33 +24,9 @@ function linesFor(guide: GuideId, w: number, h: number): Line[] {
   return [];
 }
 
-/** Escena de ejemplo: horizonte en el tercio inferior y un árbol en un cruce. */
+/** Foto de ejemplo (paisaje real, CC0) recortada al formato elegido. */
 function SampleScene({ w, h }: { w: number; h: number }) {
-  const horizon = h * (2 / 3);
-  const treeX = w * (2 / 3);
-  const s = Math.min(w, h) / 600;
-  return (
-    <g>
-      <defs>
-        <linearGradient id="cod-compose-sky" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0" stopColor="#f2a65a" />
-          <stop offset="0.7" stopColor="#f7d39a" />
-          <stop offset="1" stopColor="#f9e6c4" />
-        </linearGradient>
-      </defs>
-      <rect width={w} height={horizon} fill="url(#cod-compose-sky)" />
-      <circle cx={w * 0.25} cy={horizon - 40 * s} r={46 * s} fill="#fff1d6" opacity={0.9} />
-      <path d={`M0 ${horizon} Q ${w * 0.3} ${horizon - 30 * s} ${w * 0.55} ${horizon - 8 * s} T ${w} ${horizon - 20 * s} V ${h} H 0 Z`} fill="#55613d" />
-      <rect y={horizon} width={w} height={h - horizon} fill="#3f4a2d" opacity={0.7} />
-      <g transform={`translate(${treeX} ${horizon}) scale(${s * 2.2})`} fill="#1f2416">
-        <path d="M-4 0 L-3 -40 L-12 -52 L-9 -54 L-2 -46 L-2 -58 L2 -58 L2 -46 L10 -55 L12 -52 L3 -40 L4 0 Z" />
-        <circle cx={0} cy={-72} r={22} />
-        <circle cx={-18} cy={-60} r={15} />
-        <circle cx={18} cy={-60} r={15} />
-        <circle cx={0} cy={-88} r={14} />
-      </g>
-    </g>
-  );
+  return <image href={BACKGROUNDS.paisaje.src} width={w} height={h} preserveAspectRatio="xMidYMid slice" />;
 }
 
 export default function CompositionTool() {

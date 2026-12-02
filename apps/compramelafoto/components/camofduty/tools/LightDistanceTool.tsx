@@ -5,6 +5,8 @@ import { formatDistance } from "@/lib/camofduty/tools/depth-of-field-tool";
 import { relativeIntensity, stopsLostByDistance } from "@/lib/camofduty/tools/optics";
 import { ToolSlider, ToolStat, formatNumber, logSteps, nearestIndex } from "./controls";
 import { Figure } from "./figures";
+import { SPRITES } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout } from "./photo";
 
 const LIGHT = logSteps(0.5, 8, 30);
 const BEHIND = logSteps(0.3, 10, 30);
@@ -32,7 +34,7 @@ export default function LightDistanceTool() {
 
   return (
     <div className="cod-tool">
-      <div className="cod-tool__stage cod-tool__stage--single">
+      <div className="cod-tool__stage">
         <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`El fondo queda ${formatNumber(bgStops, 1)} pasos más oscuro que el sujeto`}>
           <defs>
             <radialGradient id={`${uid}-beam`} cx={lightX} cy={GROUND - 1.6 * sy} r={W} gradientUnits="userSpaceOnUse">
@@ -59,6 +61,28 @@ export default function LightDistanceTool() {
             Fondo: −{formatNumber(bgStops, 1)} pasos
           </text>
         </svg>
+        <figure className="cod-dof-preview" style={{ margin: 0 }}>
+          <svg viewBox="0 0 480 640" role="img" aria-label={`Foto: el fondo queda ${formatNumber(bgStops, 1)} pasos más oscuro`}>
+            <defs>
+              <radialGradient id={`${uid}-wall`} cx="0.42" cy="0.4" r="0.85">
+                <stop offset="0" stopColor="#b9b6b0" />
+                <stop offset="1" stopColor="#6f6c68" />
+              </radialGradient>
+              <linearGradient id={`${uid}-key`} x1="0" x2="1" y1="0" y2="0">
+                <stop offset="0" stopColor="#fff" stopOpacity="0.18" />
+                <stop offset="0.55" stopColor="#fff" stopOpacity="0" />
+                <stop offset="1" stopColor="#000" stopOpacity="0.22" />
+              </linearGradient>
+            </defs>
+            {/* Fondo de estudio: se oscurece según los pasos que pierde la luz al llegar hasta él. */}
+            <g style={{ filter: `brightness(${Math.max(0.04, 2 ** -bgStops)})` }}>
+              <rect width={480} height={640} fill={`url(#${uid}-wall)`} />
+            </g>
+            <Cutout sprite={SPRITES.hombre} x={240} footY={620} heightPx={590} shadow={false} />
+            <rect width={480} height={640} fill={`url(#${uid}-key)`} style={{ mixBlendMode: "soft-light" }} />
+          </svg>
+          <figcaption>Así queda la foto con la exposición medida sobre el sujeto: el fondo gris pierde {formatNumber(bgStops, 1)} pasos.</figcaption>
+        </figure>
       </div>
 
       <div className="cod-tool__panel">

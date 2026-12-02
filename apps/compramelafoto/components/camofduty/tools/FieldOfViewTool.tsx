@@ -5,7 +5,8 @@ import { formatDistance } from "@/lib/camofduty/tools/depth-of-field-tool";
 import { equivalentFocal, fieldOfView, focalFamily } from "@/lib/camofduty/tools/optics";
 import { TOOL_SENSORS, cropFactor, getToolSensor, type ToolSensorId } from "@/lib/camofduty/tools/sensors";
 import { ToolChips, ToolSlider, ToolStat, formatNumber, logSteps, nearestIndex } from "./controls";
-import { Figure } from "./figures";
+import { BACKGROUNDS as PHOTOS, SPRITES, backgroundZoom } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout, PhotoBackground } from "./photo";
 
 /** Focales reales del objetivo (mm). */
 const FOCALS = [4, 5, 6, 7, 8, 10, 12, 14, 16, 18, 20, 24, 28, 35, 40, 50, 60, 70, 85, 100, 135, 150, 200, 300, 400, 600];
@@ -36,10 +37,12 @@ export default function FieldOfViewTool() {
   };
 
   /* Encuadre: qué entra a esa distancia, con una persona de 1,75 m como referencia. */
-  const FW = 360;
+  const FW = 720;
   const FH = (FW * sensor.heightMm) / sensor.widthMm;
   const pxPerM = FW / fov.widthAtDistanceM;
   const personPx = 1.75 * pxPerM;
+  // Si la persona no entra entera, la cámara apunta a la cara (como en un retrato).
+  const topY = personPx <= FH * 0.95 ? FH / 2 - personPx / 2 : FH * 0.06;
   const shot =
     personPx > FH * 3 ? "Primerísimo primer plano (detalle de la cara)" :
     personPx > FH * 1.8 ? "Primer plano" :
@@ -70,9 +73,24 @@ export default function FieldOfViewTool() {
 
         <figure className="cod-dof-preview" style={{ margin: 0 }}>
           <svg viewBox={`0 0 ${FW} ${FH}`} role="img" aria-label={`Encuadre a ${formatDistance(dist)}: ${shot}`}>
-            <rect width={FW} height={FH} fill="#d9e4ea" />
-            <rect y={FH * 0.68} width={FW} height={FH * 0.32} fill="#a9b49a" />
-            <Figure kind="persona" x={FW / 2} ground={FH / 2 + personPx * 0.5} pxPerM={pxPerM} heightM={1.75} className="cod-dof-preview__subject" />
+            <defs>
+              <clipPath id={`${uid}-clip`}>
+                <rect width={FW} height={FH} />
+              </clipPath>
+            </defs>
+            <g clipPath={`url(#${uid}-clip)`}>
+              {/* Cámara a 1,5 m de altura: el horizonte queda a la altura del ojo. */}
+              <PhotoBackground
+                photo={PHOTOS.parque}
+                frameW={FW}
+                frameH={FH}
+                horizonY={topY + (1.75 - 1.5) * pxPerM}
+                zoom={backgroundZoom(PHOTOS.parque, fov.horizontalDeg)}
+                blurPx={Math.min(6, 1.2 * (eq / 50))}
+                id={`${uid}-bg`}
+              />
+              <Cutout sprite={SPRITES.hombre} x={FW / 2} footY={topY + personPx} heightPx={personPx} />
+            </g>
           </svg>
           <figcaption>
             A {formatDistance(dist)} entra una franja de {formatDistance(fov.widthAtDistanceM)} × {formatDistance(fov.heightAtDistanceM)} · {shot}

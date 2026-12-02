@@ -3,7 +3,8 @@
 import { useId, useState } from "react";
 import { LIGHT_SOURCES, colorCast, describeCast, kelvinToRgb } from "@/lib/camofduty/tools/optics";
 import { ToolChips, ToolSlider, ToolStat } from "./controls";
-import { Figure } from "./figures";
+import { BACKGROUNDS as PHOTOS, SPRITES } from "@/lib/camofduty/tools/photo-assets";
+import { Cutout, PhotoBackground } from "./photo";
 
 const KELVINS = Array.from({ length: 49 }, (_, i) => 2000 + i * 200); // 2000–11600 K
 const WB_PRESETS = [
@@ -37,14 +38,10 @@ export default function ColorTemperatureTool() {
               </filter>
             </defs>
             <g filter={`url(#${uid}-wb)`}>
-              <rect width={480} height={320} fill="#ece6dc" />
-              <rect y={230} width={480} height={90} fill="#b48a62" />
-              <rect x={40} y={60} width={120} height={150} fill="#3f6fa8" />
-              <rect x={52} y={72} width={96} height={126} fill="#9cc2e6" />
-              <circle cx={400} cy={90} r={36} fill="#d84f3f" />
-              <Figure kind="persona" x={260} ground={300} pxPerM={140} heightM={1.75} className="cod-wb-subject" />
+              <PhotoBackground photo={PHOTOS.living} frameW={480} frameH={320} horizonY={PHOTOS.living.horizon * 320} id={`${uid}-bg`} />
+              <Cutout sprite={SPRITES.mujer} x={205} footY={262} heightPx={172} />
               {/* Tarjeta gris y blanca de referencia */}
-              <rect x={360} y={190} width={80} height={60} fill="#808080" stroke="#fff" strokeWidth={6} />
+              <rect x={372} y={206} width={70} height={52} fill="#808080" stroke="#f2f2f2" strokeWidth={5} />
             </g>
           </svg>
           <figcaption>Así sale la foto con el balance elegido. La tarjeta gris tiene que verse neutra cuando el balance coincide con la luz.</figcaption>

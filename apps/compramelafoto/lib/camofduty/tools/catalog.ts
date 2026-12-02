@@ -75,7 +75,7 @@ export const TOOLS: readonly ToolInfo[] = [
   {
     slug: "movimiento",
     title: "Movimiento y trepidación",
-    summary: "Qué tiempo de exposición congela a una persona, una bici o un auto, y cuál es el más largo que podés usar a pulso.",
+    summary: "Qué tiempo de exposición congela a una persona caminando, una bici o un auto, y cuál es el más largo que podés usar a pulso.",
     icon: "motion",
     explanation: [
       "Mientras el obturador está abierto, lo que se mueve sigue avanzando sobre el sensor. Si recorre más que unos pocos píxeles, se ve barrido. Cuanto más rápido va, más cerca está o más larga es la focal, más corto tiene que ser el tiempo.",
