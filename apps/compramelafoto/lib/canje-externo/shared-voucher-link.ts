@@ -208,7 +208,7 @@ async function claimSharedGiftFromList(
   const phoneDigits = data.phoneWhatsApp.replace(/^549/, "");
 
   const result = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${7_000_000 + link.orderId})`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${7_000_000 + link.orderId})`;
     const combos = await tx.order.findMany({
       where: {
         albumId: link.albumId,
