@@ -14,6 +14,11 @@
  *   sigue el canje por pasos de siempre (`/canje/<token de la familia>`).
  * - Un mismo email o WhatsApp no recibe dos regalos del mismo link: si vuelve, se le da
  *   un link nuevo de SU combo (o se le avisa que ya lo usó).
+ * - Con lista de alumnos (`students`), la familia elige el nombre de la lista en vez de
+ *   escribirlo, y cada nombre se usa una sola vez: si ya lo pidió otra persona, se le
+ *   avisa. Así el fotógrafo reparte un solo link entre las familias que le pagaron.
+ * - Con `allDigital`, el regalo son todas las fotos en digital donde aparece (la selfie
+ *   del álbum oculto dice cuáles son), sin impresas.
  */
 
 import { CheckoutPaymentSource, OrderOrigin, OrderStatus, type Prisma } from "@prisma/client";
@@ -35,6 +40,10 @@ export type SharedGiftLinkRefs = {
   printUnits: number;
   size: string;
   includesDigital: boolean;
+  /** El regalo son todas las fotos digitales de la familia (sin impresas). */
+  allDigital?: boolean;
+  /** Lista cerrada de alumnos: la familia elige de acá y cada nombre se usa una vez. */
+  students?: string[];
   /** Texto corto del regalo, p. ej. "3 fotos impresas 15x20 de regalo". */
   label: string;
 };
@@ -43,19 +52,54 @@ export function parseSharedGiftLinkRefs(raw: unknown): SharedGiftLinkRefs | null
   if (!raw || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
   if (r.kind !== EXTERNAL_SHARED_GIFT_LINK_KIND) return null;
-  const printUnits = Number(r.printUnits);
-  if (!Number.isInteger(printUnits) || printUnits <= 0) return null;
-  if (typeof r.size !== "string" || !r.size.trim()) return null;
+  const allDigital = r.allDigital === true;
+  const printUnits = Number(r.printUnits ?? 0);
+  if (!Number.isInteger(printUnits) || printUnits < 0) return null;
+  if (!allDigital && printUnits <= 0) return null;
+  const size = typeof r.size === "string" && r.size.trim() ? r.size : allDigital ? "DIGITAL" : null;
+  if (!size) return null;
+  const students = Array.isArray(r.students)
+    ? r.students.map((n) => limpiar(n)).filter((n) => n.length > 0)
+    : [];
   return {
     kind: EXTERNAL_SHARED_GIFT_LINK_KIND,
     printUnits,
-    size: r.size,
+    size,
     includesDigital: r.includesDigital === true,
-    label: typeof r.label === "string" && r.label.trim() ? r.label : `${printUnits} fotos impresas de regalo`,
+    ...(allDigital ? { allDigital: true } : {}),
+    ...(students.length ? { students } : {}),
+    label:
+      typeof r.label === "string" && r.label.trim()
+        ? r.label
+        : allDigital
+          ? "todas tus fotos digitales de regalo"
+          : `${printUnits} fotos impresas de regalo`,
   };
 }
 
-export function describeSharedGift(printUnits: number, size: string, includesDigital: boolean): string {
+/** Compara nombres sin mayúsculas, tildes ni espacios de más ("Niza Novara" = "niza  novara"). */
+export function normalizarNombre(nombre: string): string {
+  return nombre
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
+
+/** El nombre de la lista que eligió la familia, tal como está escrito en la lista; null si no está. */
+export function nombreDeLaLista(students: string[], elegido: string): string | null {
+  const buscado = normalizarNombre(elegido);
+  return students.find((n) => normalizarNombre(n) === buscado) ?? null;
+}
+
+export function describeSharedGift(
+  printUnits: number,
+  size: string,
+  includesDigital: boolean,
+  allDigital = false
+): string {
+  if (allDigital) return "todas las fotos digitales donde aparece, de regalo";
   const tamano = size.replace(/\s*cm$/i, "").trim();
   return `${printUnits} ${printUnits === 1 ? "foto impresa" : "fotos impresas"} ${tamano}${
     includesDigital ? " con su digital" : ""
@@ -124,13 +168,120 @@ export function validateFamilyData(input: Partial<Record<keyof FamilyData, unkno
 
 export type ClaimResult =
   | { ok: true; familyToken: string; reused: boolean }
-  | { ok: false; error: "already_redeemed"; albumSlug: string | null };
+  | { ok: false; error: "already_redeemed"; albumSlug: string | null }
+  | { ok: false; error: "student_taken" | "student_not_listed" };
+
+/** Nombres de la lista que ya pidió alguien con este link (para mostrarlos como ya usados). */
+export async function studentsTakenInSharedLink(link: SharedGiftLink): Promise<string[]> {
+  const students = link.refs.students ?? [];
+  if (!students.length) return [];
+  const combos = await prisma.order.findMany({
+    where: {
+      albumId: link.albumId,
+      origin: OrderOrigin.PREVENTA_PACK,
+      status: OrderStatus.PAID,
+      redemptionPaymentRefsJson: { path: ["sharedLinkOrderId"], equals: link.orderId },
+    },
+    select: { redemptionPaymentRefsJson: true },
+  });
+  const usados = new Set(
+    combos
+      .map((c) => (c.redemptionPaymentRefsJson as { studentName?: unknown } | null)?.studentName)
+      .filter((n): n is string => typeof n === "string")
+      .map(normalizarNombre)
+  );
+  return students.filter((n) => usados.has(normalizarNombre(n)));
+}
+
+/**
+ * Con lista de alumnos: cada nombre se pide una sola vez. Si vuelve la misma familia (mismo
+ * email o WhatsApp), recibe un link nuevo de SU combo; si es otra persona, no.
+ * Corre con un candado por link para que dos familias no se lleven el mismo nombre a la vez.
+ */
+async function claimSharedGiftFromList(
+  link: SharedGiftLink,
+  data: FamilyData & { phoneWhatsApp: string }
+): Promise<ClaimResult> {
+  const students = link.refs.students ?? [];
+  const nombre = nombreDeLaLista(students, data.studentName);
+  if (!nombre) return { ok: false, error: "student_not_listed" };
+  const phoneDigits = data.phoneWhatsApp.replace(/^549/, "");
+
+  const result = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(${7_000_000 + link.orderId})`;
+    const combos = await tx.order.findMany({
+      where: {
+        albumId: link.albumId,
+        origin: OrderOrigin.PREVENTA_PACK,
+        status: OrderStatus.PAID,
+        redemptionPaymentRefsJson: { path: ["sharedLinkOrderId"], equals: link.orderId },
+      },
+      select: { id: true, buyerEmail: true, buyerPhone: true, redemptionPaymentRefsJson: true },
+      orderBy: { id: "asc" },
+    });
+    const previo = combos.find((c) => {
+      const n = (c.redemptionPaymentRefsJson as { studentName?: unknown } | null)?.studentName;
+      return typeof n === "string" && normalizarNombre(n) === normalizarNombre(nombre);
+    });
+    if (previo) {
+      const mismaFamilia =
+        previo.buyerEmail?.toLowerCase() === data.email || (previo.buyerPhone ?? "") === phoneDigits;
+      return mismaFamilia ? { reuse: previo.id } : { taken: true as const };
+    }
+    const refs: ExternalVoucherRefs & { sharedLinkOrderId: number; isGift: true } = {
+      kind: EXTERNAL_VOUCHER_KIND,
+      printUnits: link.refs.printUnits,
+      size: link.refs.size,
+      includesDigital: link.refs.includesDigital,
+      ...(link.refs.allDigital ? { allDigital: true } : {}),
+      studentName: nombre,
+      parentName: data.parentName,
+      label: link.refs.label,
+      sharedLinkOrderId: link.orderId,
+      isGift: true,
+    };
+    const combo = await tx.order.create({
+      data: {
+        albumId: link.albumId,
+        buyerEmail: data.email,
+        buyerName: `${data.parentName} (familia de ${nombre})`,
+        buyerPhone: phoneDigits,
+        status: OrderStatus.PAID,
+        totalCents: 0,
+        platformCommissionCents: 0,
+        origin: OrderOrigin.PREVENTA_PACK,
+        checkoutPaymentSource: CheckoutPaymentSource.PREPAID_PACK,
+        redemptionPaymentRefsJson: refs as unknown as Prisma.InputJsonValue,
+      },
+      select: { id: true },
+    });
+    return { created: combo.id };
+  });
+
+  if ("taken" in result) return { ok: false, error: "student_taken" };
+  const reused = "reuse" in result && typeof result.reuse === "number";
+  const comboId = Number("reuse" in result ? result.reuse : result.created);
+  if (reused) {
+    const combo = await prisma.order.findUnique({ where: { id: comboId }, select: { redemptionOrderId: true } });
+    if (combo?.redemptionOrderId != null) {
+      const pedido = await prisma.order.findUnique({ where: { id: combo.redemptionOrderId }, select: { status: true } });
+      if (pedido?.status === OrderStatus.PAID) {
+        const album = await prisma.album.findUnique({ where: { id: link.albumId }, select: { publicSlug: true } });
+        return { ok: false, error: "already_redeemed", albumSlug: album?.publicSlug ?? null };
+      }
+    }
+  }
+  const token = await createPackAccessTokenForOrder(comboId, { ttlDays: 60 });
+  if (!token) throw new Error(`No se pudo crear el link del combo ${comboId}`);
+  return { ok: true, familyToken: token.token, reused };
+}
 
 /**
  * Crea (o recupera) el combo de regalo de una familia a partir del link compartido.
  * El duplicado se busca por email o por WhatsApp entre los combos de ESTE link.
  */
 export async function claimSharedGift(link: SharedGiftLink, data: FamilyData & { phoneWhatsApp: string }): Promise<ClaimResult> {
+  if (link.refs.students?.length) return claimSharedGiftFromList(link, data);
   const phoneDigits = data.phoneWhatsApp.replace(/^549/, "");
   const previos = await prisma.order.findMany({
     where: {
@@ -166,6 +317,7 @@ export async function claimSharedGift(link: SharedGiftLink, data: FamilyData & {
     printUnits: link.refs.printUnits,
     size: link.refs.size,
     includesDigital: link.refs.includesDigital,
+    ...(link.refs.allDigital ? { allDigital: true } : {}),
     studentName: data.studentName,
     parentName: data.parentName,
     label: link.refs.label,
@@ -198,14 +350,19 @@ export async function createSharedGiftLink(params: {
   printUnits: number;
   size: string;
   includesDigital: boolean;
+  allDigital?: boolean;
+  students?: string[];
   ttlDays: number;
 }): Promise<{ orderId: number; token: string; expiresAt: Date }> {
+  const students = (params.students ?? []).map((n) => limpiar(n)).filter(Boolean);
   const refs: SharedGiftLinkRefs = {
     kind: EXTERNAL_SHARED_GIFT_LINK_KIND,
     printUnits: params.printUnits,
     size: params.size,
     includesDigital: params.includesDigital,
-    label: describeSharedGift(params.printUnits, params.size, params.includesDigital),
+    ...(params.allDigital ? { allDigital: true } : {}),
+    ...(students.length ? { students } : {}),
+    label: describeSharedGift(params.printUnits, params.size, params.includesDigital, params.allDigital === true),
   };
   const order = await prisma.order.create({
     data: {

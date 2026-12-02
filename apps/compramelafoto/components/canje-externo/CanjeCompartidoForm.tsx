@@ -7,13 +7,29 @@ type Props = {
   albumTitle: string;
   photographerName: string | null;
   giftLabel: string;
+  /** Lista cerrada de alumnos: la familia elige su nombre en vez de escribirlo. */
+  students?: string[] | null;
+  /** Nombres de la lista que ya se pidieron (se muestran, pero no se pueden elegir). */
+  takenStudents?: string[];
+  /** Galería para comprar, para quien no está en la lista. */
+  galleryHref?: string | null;
 };
 
 /**
  * Formulario del link compartido de regalo: la familia deja sus datos (todos obligatorios)
  * y pasa al canje por pasos de su propio combo. El fotógrafo después revisa los nombres.
  */
-export default function CanjeCompartidoForm({ token, albumTitle, photographerName, giftLabel }: Props) {
+export default function CanjeCompartidoForm({
+  token,
+  albumTitle,
+  photographerName,
+  giftLabel,
+  students,
+  takenStudents = [],
+  galleryHref,
+}: Props) {
+  const conLista = Boolean(students && students.length);
+  const usados = new Set(takenStudents);
   const [parentName, setParentName] = useState("");
   const [studentName, setStudentName] = useState("");
   const [email, setEmail] = useState("");
@@ -59,12 +75,34 @@ export default function CanjeCompartidoForm({ token, albumTitle, photographerNam
           {albumTitle}
           {photographerName ? ` — ${photographerName}` : ""}
         </p>
-        <h1 className="m-0 mt-2 text-2xl font-semibold text-[#1f2328]">Tenés {giftLabel}</h1>
+        <h1 className="m-0 mt-2 text-2xl font-semibold text-[#1f2328]">
+          {conLista ? "Las fotos de tu hija o hijo" : `Tenés ${giftLabel}`}
+        </h1>
         <p className="m-0 mt-2 text-[#4b4f56]">
-          Completá tus datos para elegir tus fotos. Después, si querés, podés sumar más fotos pagas.
+          {conLista
+            ? "Elegí su nombre de la lista y completá tus datos. Después, con una foto de su cara, buscamos todas las fotos donde aparece y te las mandamos en digital."
+            : "Completá tus datos para elegir tus fotos. Después, si querés, podés sumar más fotos pagas."}
         </p>
 
         <form onSubmit={enviar} className="mt-6 space-y-4">
+          {conLista ? (
+            <label className="block text-sm font-medium text-[#1f2328]">
+              Nombre de tu hija o hijo
+              <select
+                className={campo}
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
+                required
+              >
+                <option value="">Elegí de la lista…</option>
+                {(students ?? []).map((n) => (
+                  <option key={n} value={n} disabled={usados.has(n)}>
+                    {usados.has(n) ? `${n} (ya pedidas)` : n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="block text-sm font-medium text-[#1f2328]">
             Tu nombre y apellido
             <input
@@ -75,10 +113,12 @@ export default function CanjeCompartidoForm({ token, albumTitle, photographerNam
               required
             />
           </label>
-          <label className="block text-sm font-medium text-[#1f2328]">
-            Nombre y apellido de quien aparece en las fotos
-            <input className={campo} value={studentName} onChange={(e) => setStudentName(e.target.value)} required />
-          </label>
+          {conLista ? null : (
+            <label className="block text-sm font-medium text-[#1f2328]">
+              Nombre y apellido de quien aparece en las fotos
+              <input className={campo} value={studentName} onChange={(e) => setStudentName(e.target.value)} required />
+            </label>
+          )}
           <label className="block text-sm font-medium text-[#1f2328]">
             Email
             <input
@@ -123,9 +163,26 @@ export default function CanjeCompartidoForm({ token, albumTitle, photographerNam
             {enviando ? "Guardando…" : "Continuar"}
           </button>
           <p className="m-0 text-center text-xs text-[#6b6f76]">
-            El regalo es uno por familia. El fotógrafo revisa los datos antes de entregar las fotos.
+            {conLista
+              ? "Cada nombre se puede pedir una sola vez."
+              : "El regalo es uno por familia. El fotógrafo revisa los datos antes de entregar las fotos."}
           </p>
         </form>
+
+        {conLista && galleryHref ? (
+          <div className="mt-8 border-t border-[#ece6df] pt-6 text-center">
+            <p className="m-0 text-sm text-[#4b4f56]">¿No está el nombre de tu hija o hijo en la lista?</p>
+            <a
+              href={galleryHref}
+              className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-xl border-2 border-[#a8652e] px-4 text-base font-semibold text-[#a8652e]"
+            >
+              No la encuentro: quiero comprar sus fotos
+            </a>
+            <p className="m-0 mt-2 text-xs text-[#6b6f76]">
+              Vas a la galería, donde podés buscar sus fotos con una selfie y comprar las que quieras.
+            </p>
+          </div>
+        ) : null}
       </div>
     </section>
   );
