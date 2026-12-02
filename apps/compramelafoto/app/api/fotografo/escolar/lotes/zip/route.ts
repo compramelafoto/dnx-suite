@@ -26,6 +26,7 @@ import {
 import { cargarPedidosDeCopias, type PedidoDeCopias } from "@/lib/design-v2/copias-en-produccion";
 import type { PrintExportFile } from "@/lib/orders/print-export/stream-print-export-zip";
 import type { DesignActor } from "@/lib/design-v2/projects";
+import { etiquetasDelLoteEscolar } from "@/lib/design-v2/etiquetas-del-lote";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -79,6 +80,20 @@ export async function GET(req: NextRequest) {
   }
 }
 
+/**
+ * Las etiquetas de los sobres van dentro del ZIP (las mismas del botón «Etiquetas»), así la
+ * imprenta las tiene con el lote. Es un archivo de control: si falla, el ZIP sale igual sin él.
+ */
+async function etiquetasDelZip(carpeta: string, libros: LibritoParaProducir[], pedidos: PedidoDeCopias[]) {
+  try {
+    const pdf = await etiquetasDelLoteEscolar(libros, pedidos);
+    return pdf ? [{ name: `${carpeta}/${ARCHIVOS_DE_CONTROL.etiquetas}`, content: pdf }] : [];
+  } catch (e) {
+    console.error("ETIQUETAS DEL ZIP ESCOLAR ERROR >>>", e);
+    return [];
+  }
+}
+
 /** Las copias de los libritos y las de los pedidos sin librito, más la línea del control. */
 async function todasLasCopias(actor: DesignActor, libros: LibritoParaProducir[], pedidos: PedidoDeCopias[], carpeta: string) {
   const deLibritos = await copiasSueltasDelLote(actor, libros, carpeta);
@@ -128,6 +143,7 @@ async function zipDePdf(actor: DesignActor, nombre: string, libros: LibritoParaP
       },
     ],
     nombre,
+    await etiquetasDelZip(carpeta, libros, pedidos),
   );
 }
 
@@ -170,5 +186,6 @@ async function zipDeJpg(actor: DesignActor, nombre: string, libros: LibritoParaP
       },
     ],
     `${nombre} - JPG`,
+    await etiquetasDelZip(plan.carpeta, libros, pedidos),
   );
 }

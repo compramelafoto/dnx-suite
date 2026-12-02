@@ -3,9 +3,10 @@ import { prisma } from "@/lib/prisma";
 import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { hashDeToken, leerCodigoDeEntregaDePedido } from "./codigos";
 import { leerResumen, nombreDeLaCookie, nombreDelFotografo, tokenConFormatoValido } from "./puerta-del-lab";
-import { actorDelSobre, textoDelEstadoDelPedido, type ActorDelSobre } from "./entrega-del-pedido";
+import { actorDelSobre, agruparFotos, textoDelEstadoDelPedido, type ActorDelSobre } from "./entrega-del-pedido";
 import { direccionDelContacto } from "./puntos-de-retiro";
 import { contactoDeRetiroDelPedido } from "./retiro-del-pedido";
+import { textoDeContenido } from "./impresos";
 
 /**
  * Lo que abre el QR del sobre de un pedido común: código → `PrintOrder` espejo → su entrada viva en
@@ -13,7 +14,8 @@ import { contactoDeRetiroDelPedido } from "./retiro-del-pedido";
  * página dice «Este código no es válido.» en todos los casos, sin contar más).
  *
  * Lo que se arma acá puede verlo cualquiera que tenga el sobre: nombre del fotógrafo, el cliente
- * sin correo ni teléfono, número de pedido, estado y dónde se retira. Nunca el total.
+ * sin correo ni teléfono, número de pedido, estado, dónde se retira, qué copias lleva y sus fotos
+ * (siempre con marca de agua, ver `/api/pedido/entrega/[codigo]/foto`). Nunca el total.
  */
 
 export type DondeRetirar = { nombre: string; direccion: string | null; horario: string | null };
@@ -28,8 +30,12 @@ export type SobreDelPedido = {
   album: string;
   retiraCliente: boolean;
   dondeRetirar: DondeRetirar | null;
+  /** Qué lleva el sobre: «3× 13x18 brillo · 2× 10x15». */
+  contenido: string;
+  /** Fotos impresas del pedido, con lo que va de cada una («13x18 ×2»). */
+  fotos: Array<{ photoId: number; tipos: string[] }>;
   /** Sólo para decidir el actor en el servidor; no viajan al navegador. */
-  interno: { batchId: number; photographerId: number; labId: number | null; tokenHash: string | null };
+  interno: { batchId: number; photographerId: number; labId: number | null; tokenHash: string | null; albumId: number | null };
 };
 
 export type ErrorDeSecreto = { sinSecreto: true };
@@ -70,6 +76,7 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
     }
   }
 
+  const { albumId, fotos } = await fotosDelPedido(entry.albumOrderId);
   const status = entry.printOrder.status;
   return {
     printOrderId,
@@ -81,13 +88,34 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
     album: r.album,
     retiraCliente: entry.retiraCliente,
     dondeRetirar,
+    contenido: textoDeContenido(r.copias),
+    fotos,
     interno: {
       batchId: entry.batch.id,
       photographerId: entry.batch.photographerId,
       labId: entry.batch.labId,
       tokenHash: entry.batch.tokenHash,
+      albumId,
     },
   };
+}
+
+/** Las fotos impresas del pedido del álbum (sin las digitales), cada una con lo que lleva. */
+async function fotosDelPedido(albumOrderId: number | null): Promise<{ albumId: number | null; fotos: SobreDelPedido["fotos"] }> {
+  if (albumOrderId == null) return { albumId: null, fotos: [] };
+  const pedido = await prisma.order.findUnique({
+    where: { id: albumOrderId },
+    select: {
+      albumId: true,
+      items: {
+        where: { productType: { not: "DIGITAL" } },
+        select: { photoId: true, size: true, quantity: true },
+        orderBy: { id: "asc" },
+      },
+    },
+  });
+  if (!pedido) return { albumId: null, fotos: [] };
+  return { albumId: pedido.albumId, fotos: agruparFotos(pedido.items) };
 }
 
 export function esErrorDeSecreto(x: unknown): x is ErrorDeSecreto {

@@ -162,9 +162,27 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
                   </a>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-gray-500">Las fotos vienen ordenadas en carpetas por medida y acabado.</p>
+              <p className="mt-2 text-xs text-gray-500">
+                Las fotos vienen ordenadas en carpetas por medida y acabado. Dentro del ZIP también van el remito y
+                las etiquetas de los sobres.
+              </p>
             </>
           )}
+        </section>
+
+        <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <h2 className="text-base font-semibold text-gray-900">Etiquetas de los sobres</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Una por pedido, en hoja A4 (24 por hoja). Pegala en el sobre: el QR sirve para marcar la entrega.
+          </p>
+          <a
+            href={`${base}/sobres`}
+            target="_blank"
+            rel="noreferrer"
+            className="mt-3 min-h-[48px] inline-flex items-center justify-center rounded-lg border border-gray-300 bg-white px-5 py-3 text-base font-medium text-gray-900 hover:bg-gray-50 touch-manipulation"
+          >
+            Imprimir las etiquetas (PDF)
+          </a>
         </section>
 
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">

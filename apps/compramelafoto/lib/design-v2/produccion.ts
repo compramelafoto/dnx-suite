@@ -16,6 +16,7 @@ import {
 } from "./copias-en-produccion";
 import type { DesignActor } from "./projects";
 import {
+  compradorParaEtiqueta,
   datosDelLibrito,
   geometriaDeEtiqueta,
   nombreDeArchivo,
@@ -48,6 +49,8 @@ export type LibritoParaProducir = LibritoEnProduccion & {
   qrToken: string | null;
   /** Pedido de canje del pack cobrado por fuera (si el librito vino de uno). */
   albumOrderId?: number | null;
+  /** Quién compró (sólo el nombre, sin contacto), para la etiqueta del sobre; "" si no hay. */
+  comprador?: string;
 };
 
 export class ProduccionError extends Error {
@@ -85,11 +88,20 @@ export async function cargarLibritos(
       deliveredAt: true,
       orderItemId: true,
       albumOrderId: true,
-      orderItem: { select: { fulfillmentQrToken: true } },
+      orderItem: { select: { fulfillmentQrToken: true, order: { select: { buyerName: true } } } },
       currentRevision: { select: { dataJson: true } },
     },
     take: 2000,
   });
+  // Los libritos de un pack cobrado por fuera: quién compró está en el pedido del pack.
+  const deCanje = rows.flatMap((r) => (r.albumOrderId != null && !r.orderItem ? [r.albumOrderId] : []));
+  const packs = deCanje.length
+    ? await prisma.order.findMany({
+        where: { redemptionOrderId: { in: deCanje } },
+        select: { redemptionOrderId: true, buyerName: true },
+      })
+    : [];
+  const compradorDelCanje = new Map(packs.map((p) => [p.redemptionOrderId, p.buyerName]));
   const libros = rows.map((r) => {
     const data = parseDesignV2Data(r.currentRevision?.dataJson);
     const pdfUrl = data?.export?.pdfUrl ?? null;
@@ -105,6 +117,9 @@ export async function cargarLibritos(
       preCompraItemId: r.orderItemId,
       qrToken: r.orderItem?.fulfillmentQrToken || null,
       albumOrderId: r.albumOrderId,
+      comprador: compradorParaEtiqueta(
+        r.orderItem?.order?.buyerName ?? (r.albumOrderId != null ? compradorDelCanje.get(r.albumOrderId) : null),
+      ),
     };
   });
   return ordenDeImpresion(libros);
@@ -471,7 +486,7 @@ export async function resumenDelLote(
  * librito tiene código de entrega, lleva el QR (~2 cm) a la derecha, que abre la ficha de entrega.
  */
 export async function etiquetas(
-  libros: Array<Pick<LibritoParaProducir, "id" | "alumno" | "curso" | "colegio" | "qrToken">>,
+  libros: Array<Pick<LibritoParaProducir, "id" | "alumno" | "curso" | "colegio" | "qrToken" | "comprador">>,
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -514,6 +529,8 @@ export async function etiquetas(
     if (curso) linea(curso, font, 11, yTop - 48);
     const colegio = limpio(l.colegio);
     if (colegio) linea(colegio, font, 9, yTop - 64, rgb(0.35, 0.35, 0.35));
+    const comprador = limpio(l.comprador ?? "");
+    if (comprador) linea(`Compro: ${comprador}`, font, 8, yTop - 77, rgb(0.35, 0.35, 0.35));
     page.drawText(`#${l.id}`, { x: x + g.id.x, y: yBase + g.id.y, size: 7, font, color: rgb(0.55, 0.55, 0.55) });
     if (g.qr && l.qrToken) {
       const png = await QRCode.toBuffer(urlDeEntregaEscolar(baseUrl, l.qrToken), { type: "png", width: 240, margin: 1 });

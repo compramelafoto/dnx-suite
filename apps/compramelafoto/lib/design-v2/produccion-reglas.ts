@@ -3,6 +3,8 @@
  * Sin base de datos, para poder probarlas.
  */
 
+import { nombreSinContacto } from "@/lib/orders/print-export/datos-del-cliente";
+
 export type LibritoEnProduccion = {
   id: number;
   alumno: string;
@@ -130,6 +132,7 @@ export const ARCHIVOS_DE_CONTROL = {
   resumen: "000 - RESUMEN DEL LOTE.pdf",
   control: "000 - CONTROL DE ARCHIVOS.txt",
   faltantes: "000 - FALTAN.txt",
+  etiquetas: "000 - ETIQUETAS.pdf",
 } as const;
 
 export type LibritoConJpg = LibritoEnProduccion & {
@@ -223,6 +226,15 @@ export function nombreDelProximoLote(existentes: readonly string[], fecha: Date)
     month: "2-digit",
   }).format(fecha);
   return `Lote ${mayor + 1} · ${dia}`;
+}
+
+/**
+ * Quién compró, para la etiqueta del sobre: sólo el nombre. Si lo guardado es un correo o un
+ * teléfono (o no hay nada), no va: la etiqueta la puede leer cualquiera que tenga el sobre.
+ */
+export function compradorParaEtiqueta(buyerName: string | null | undefined): string {
+  const limpio = nombreSinContacto(buyerName ?? "");
+  return limpio === "Cliente" ? "" : limpio;
 }
 
 /** Texto del alumno a partir de los valores del diseño. */
