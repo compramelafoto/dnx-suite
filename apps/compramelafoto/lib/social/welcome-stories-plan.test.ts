@@ -36,21 +36,21 @@ describe("planWelcomeSlots", () => {
   // Martes 24/11/2026, 08:00 ART (la hora del cron).
   const now = new Date("2026-11-24T08:00:00-03:00");
 
-  it("como mucho 3 por día, a las 11, 16 y 20 h", () => {
+  it("como mucho 2 por día, a las 11 y 20 h", () => {
     const s = planWelcomeSlots([], [], now, 11);
     expect(s).toHaveLength(11);
     const porDia = new Map<string, number[]>();
     for (const d of s) porDia.set(artDateKey(d), [...(porDia.get(artDateKey(d)) ?? []), horaArt(d)]);
     for (const horas of porDia.values()) {
       expect(horas.length).toBeLessThanOrEqual(WELCOMES_PER_DAY);
-      for (const h of horas) expect([11, 16, 20]).toContain(h);
+      for (const h of horas) expect([11, 20]).toContain(h);
     }
-    expect(porDia.get("2026-11-24")).toEqual([11, 16, 20]);
-    expect(porDia.size).toBe(4);
+    expect(porDia.get("2026-11-24")).toEqual([11, 20]);
+    expect(porDia.size).toBe(6);
   });
 
   it("cuenta las bienvenidas ya agendadas y no repite horario", () => {
-    const ya = [new Date("2026-11-24T11:00:00-03:00"), new Date("2026-11-24T16:00:00-03:00")];
+    const ya = [new Date("2026-11-24T11:00:00-03:00")];
     const s = planWelcomeSlots(ya, ya, now, 2);
     expect(s.map((d) => [artDateKey(d), horaArt(d)])).toEqual([
       ["2026-11-24", 20],
