@@ -153,6 +153,12 @@ export function resolveModuleLevel(input: {
   if (!input.moduleEnabled) return "NONE";
   if (!input.workspaceRole) return "NONE";
   if (FULL_ACCESS_ROLES.has(input.workspaceRole)) return "MANAGE";
+  // Capacitaciones es para todo el equipo: lo ve cualquiera del espacio, tenga o no roles de la
+  // comisión (un rol propio como «Vendedora» no tiene que acordarse de sumarlo). Administrarlo
+  // sigue siendo del dueño o del administrador. Los colaboradores externos no lo ven.
+  if (MODULOS_DE_TODO_EL_EQUIPO.has(input.moduleKey)) {
+    return hasLegacyStaffFallback(input.workspaceRole) ? "VIEW" : "NONE";
+  }
 
   // Quien tuvo roles alguna vez (vigentes, vencidos, revocados o futuros) ya no usa la
   // compatibilidad de STAFF: si no, un ex tesorero volvería a ver el padrón (diseño §12.3).
@@ -169,6 +175,9 @@ export function resolveModuleLevel(input: {
   if (!hasLegacyStaffFallback(input.workspaceRole)) return "NONE";
   return legacyStaffLevel(input.moduleKey);
 }
+
+/** Módulos que ve todo el equipo del espacio sin depender de los roles (clave literal: ver `levels.test.ts`). */
+const MODULOS_DE_TODO_EL_EQUIPO: ReadonlySet<string> = new Set(["capacitaciones"]);
 
 /** Roles sin compatibilidad de STAFF: sin asignaciones no tienen nivel en ningún módulo. */
 const ROLES_SIN_COMPATIBILIDAD = new Set(["COLLABORATOR"]);

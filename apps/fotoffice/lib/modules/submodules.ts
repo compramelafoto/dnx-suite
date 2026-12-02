@@ -13,6 +13,7 @@ import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
 import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 import { GOVERNANCE_MODULE_KEY } from "@/lib/governance/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { FOTOLIBROS_MODULE_KEY } from "@/lib/fotolibro/constantes";
 import { FOTO_CARNET_MODULE_KEY } from "@/lib/foto-carnet/constantes";
 import { POLAROID_MODULE_KEY } from "@/lib/polaroid/constantes";
@@ -693,6 +694,18 @@ const EQUIPO: SubmoduleItem[] = [
   },
 ];
 
+// Capacitaciones: lo ve todo el equipo (nivel VIEW para cualquiera del espacio).
+const CAPACITACIONES: SubmoduleItem[] = [
+  {
+    href: "/capacitaciones",
+    label: "Capacitaciones",
+    icon: "GraduationCap",
+    description: "Los materiales de estudio del equipo, para leer o escuchar.",
+    requiresManage: false,
+    activeMatch: "under",
+  },
+];
+
 // Fotolibros y Foto carnet eran pantallas de Ventas; desde el plan Base son módulos propios.
 const FOTOLIBROS: SubmoduleItem[] = [
   {
@@ -806,6 +819,7 @@ const POR_MODULO: Record<string, SubmoduleItem[]> = {
   [SALES_MODULE_KEY]: VENTAS,
   [COMMUNICATIONS_MODULE_KEY]: COMUNICACION,
   [EQUIPO_MODULE_KEY]: EQUIPO,
+  [CAPACITACIONES_MODULE_KEY]: CAPACITACIONES,
   [FOTOLIBROS_MODULE_KEY]: FOTOLIBROS,
   [FOTO_CARNET_MODULE_KEY]: FOTO_CARNET,
   [POLAROID_MODULE_KEY]: POLAROID,

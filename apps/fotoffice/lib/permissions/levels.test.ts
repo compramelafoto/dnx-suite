@@ -33,6 +33,7 @@ import { CONTRACTS_MODULE_KEY } from "@/lib/contratos/acceso";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { STORE_MODULE_KEY } from "@/lib/store/constants";
 import { REPORTS_MODULE_KEY } from "@/lib/informes/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 
 const now = new Date("2026-10-03T12:00:00Z");
 const ayer = new Date("2026-10-02T12:00:00Z");
@@ -144,6 +145,24 @@ describe("compatibilidad: STAFF de un estudio, todo menos configuración", () =>
 });
 
 describe("resolveModuleLevel", () => {
+  describe("Capacitaciones: lo ve todo el equipo", () => {
+    it("la clave literal coincide con la constante del módulo", () => {
+      expect(CAPACITACIONES_MODULE_KEY).toBe("capacitaciones");
+    });
+    it("un STAFF sin roles lo ve", () => {
+      expect(nivel({ moduleKey: CAPACITACIONES_MODULE_KEY, workspaceRole: "STAFF" })).toBe("VIEW");
+    });
+    it("un STAFF con un rol propio que no lo nombra (Vendedora) igual lo ve, sin gestionarlo", () => {
+      const vendedora = asignacion([{ moduleKey: QUOTES_MODULE_KEY, level: "MANAGE" }]);
+      expect(nivel({ moduleKey: CAPACITACIONES_MODULE_KEY, workspaceRole: "STAFF", assignments: [vendedora] })).toBe("VIEW");
+    });
+    it("el dueño lo gestiona; un colaborador externo no lo ve; apagado, nadie", () => {
+      expect(nivel({ moduleKey: CAPACITACIONES_MODULE_KEY, workspaceRole: "WORKSPACE_OWNER" })).toBe("MANAGE");
+      expect(nivel({ moduleKey: CAPACITACIONES_MODULE_KEY, workspaceRole: "COLLABORATOR" })).toBe("NONE");
+      expect(nivel({ moduleKey: CAPACITACIONES_MODULE_KEY, workspaceRole: "STAFF", moduleEnabled: false })).toBe("NONE");
+    });
+  });
+
   it("módulo apagado: nadie entra, ni el dueño", () => {
     expect(nivel({ moduleEnabled: false, workspaceRole: "WORKSPACE_OWNER" })).toBe("NONE");
   });

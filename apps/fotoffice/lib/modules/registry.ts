@@ -28,6 +28,7 @@ import { EVENTOS_MODULE_KEY } from "@/lib/eventos/constants";
 import { INVOICING_MODULE_KEY } from "@/lib/invoicing/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
 import { LIVE_MODULE_KEY } from "@/lib/en-vivo/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 
 /**
  * Catálogo central de módulos de FotoOffice.
@@ -555,6 +556,19 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     status: "AVAILABLE",
     family: "negocio",
     dependsOn: [CASH_MODULE_KEY],
+  },
+  {
+    // Capacitaciones del equipo: materiales de estudio (texto, gráficos y audio) que el dueño sube
+    // al R2 privado del espacio. Lo ve todo el equipo, tenga o no roles (lib/permissions/levels.ts).
+    // Apagado por omisión: lo enciende el administrador de la plataforma.
+    key: CAPACITACIONES_MODULE_KEY,
+    label: "Capacitaciones",
+    description: "Materiales de estudio para el equipo: cursos internos con texto, gráficos y audio para leer o escuchar.",
+    category: "GENERAL",
+    order: 39,
+    route: "/capacitaciones",
+    status: "AVAILABLE",
+    family: "formacion",
   },
 ] as const;
 
