@@ -681,6 +681,29 @@ select.fo-input {
   outline-offset: 2px;
 }
 
+/* La miniatura marcada con el teclado (flechas): un marco que se ve sobre cualquier foto. */
+.fo-gal-ver:focus-visible {
+  outline: 3px solid var(--gal-text);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--gal-bg);
+}
+
+/* La ayuda de los atajos sólo tiene sentido con mouse y teclado (no en el celular). */
+.fo-gal-ayuda-teclado {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fo-gal-ayuda-teclado {
+    display: block;
+  }
+}
+
+/* Al moverse con las flechas, la foto marcada no queda debajo de la barra fija. */
+.fo-gal-hueco {
+  scroll-margin-top: 1rem;
+  scroll-margin-bottom: calc(var(--gal-barra-alto, 0px) + 1rem);
+}
+
 /* Botón «lleno»: negro con letra blanca (invertido en el tema oscuro). */
 .fo-gal-btn-lleno {
   background: var(--gal-lleno-bg);

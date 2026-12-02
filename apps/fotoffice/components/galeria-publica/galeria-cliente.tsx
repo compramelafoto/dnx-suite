@@ -333,6 +333,11 @@ export function GaleriaCliente({
                 : ""}
             </p>
           ) : null}
+          {editable ? (
+            <p className="fo-gal-ayuda-teclado text-xs opacity-60">
+              Con el teclado: las flechas pasan de una foto a otra, la barra espaciadora la elige o la quita y Enter la abre en grande.
+            </p>
+          ) : null}
           {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
           {hayFotos ? (
             <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">

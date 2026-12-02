@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { fotosDeSeccion, gruposDeRelato, type SeccionDeRelato } from "@/lib/galerias/filtro-secciones";
 import type { EstiloGrilla } from "@/lib/galerias/presentacion";
 import type { FotoPublica } from "@/lib/galerias/publico-tipos";
+import { useAtajosGrilla } from "./atajos-grilla";
 import { Grilla, type PropsCeldas } from "./grilla";
 import { PestanasSecciones } from "./pestanas-secciones";
 import { Relato } from "./relato";
@@ -47,8 +48,12 @@ export function FotosGaleria({ fotos, secciones, estiloInicial, textoRelato, vac
   const pasarAGrilla = useCallback(() => setEstilo("JUSTIFICADA"), []);
   const props: PropsCeldas = { ...celdas, onAbrir: abrir };
 
+  // Flechas para moverse entre las fotos y barra espaciadora para elegir (en la computadora).
+  const contenedor = useRef<HTMLDivElement>(null);
+  useAtajosGrilla(contenedor, celdas.editable, celdas.onAlternar);
+
   return (
-    <div className="space-y-4">
+    <div ref={contenedor} className="space-y-4">
       {!enRelato && (secciones.length > 0 || estiloInicial === "RELATO") ? (
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
