@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useFullscreenElement } from "@/components/simulator/useFullscreenElement";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
+import { comoTexto, useEstadoGuardado } from "@/hooks/usePanelVivo";
 import {
   INFO_FUERA,
   INFO_PASOS,
@@ -218,8 +219,18 @@ export default function PantallaPedidos() {
   const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
   const [error, setError] = useState(false);
   const [actualizado, setActualizado] = useState<Date | null>(null);
-  const [filtro, setFiltro] = useState<{ schoolId: string; curso: string }>({ schoolId: "", curso: "" });
-  const [busqueda, setBusqueda] = useState("");
+  // Los filtros y la búsqueda se recuerdan en este navegador: al recargar vuelven los últimos.
+  const [filtro, setFiltro, filtrosListos] = useEstadoGuardado<{ schoolId: string; curso: string }>(
+    "pantalla-pedidos:filtro",
+    { schoolId: "", curso: "" },
+    (v) => {
+      const o = v as { schoolId?: unknown; curso?: unknown } | null;
+      return o && typeof o === "object" && typeof o.schoolId === "string" && typeof o.curso === "string"
+        ? { schoolId: o.schoolId, curso: o.curso }
+        : null;
+    },
+  );
+  const [busqueda, setBusqueda] = useEstadoGuardado<string>("pantalla-pedidos:busqueda", "", comoTexto);
   const [visibles, setVisibles] = useState<Partial<Record<PasoEmbudo, number>>>({});
 
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -266,11 +277,11 @@ export default function PantallaPedidos() {
   // Mientras se arrastra o hay una ventana abierta no se recarga: la tarjeta no se mueve sola.
   const quieto = arrastrando !== null || abierta !== null || aConfirmar !== null || moviendo;
   useEffect(() => {
-    if (!listo || quieto) return;
+    if (!listo || !filtrosListos || quieto) return;
     void recargar();
     const id = window.setInterval(() => void recargar(), SEGUNDOS_ENTRE_ACTUALIZACIONES * 1000);
     return () => window.clearInterval(id);
-  }, [listo, quieto, recargar]);
+  }, [listo, filtrosListos, quieto, recargar]);
 
   useEffect(() => {
     if (!aviso) return;
