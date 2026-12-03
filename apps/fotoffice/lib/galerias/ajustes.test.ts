@@ -28,7 +28,7 @@ describe("ajustes de galería", () => {
   });
   it("guarda con `configurar` (dueño o administrador), y la lectura devuelve lo guardado", async () => {
     expect(await A.guardarAjustesGaleria(DUENO, BUENOS)).toEqual({ ok: true });
-    expect(await A.leerAjustesGaleria("ws-1")).toEqual({ defaultMessage: "Hola, elegí tus fotos", defaultSelectionMode: "LIBRE", defaultAllowComments: false, defaultDownloadMode: "NINGUNA", defaultIncomeCategoryId: null, defaultCoverStyle: "TAPA", defaultGridStyle: "JUSTIFICADA" });
+    expect(await A.leerAjustesGaleria("ws-1")).toEqual({ defaultMessage: "Hola, elegí tus fotos", defaultSelectionMode: "LIBRE", defaultAllowComments: false, defaultDownloadMode: "NINGUNA", defaultIncomeCategoryId: null, defaultCoverStyle: "TAPA", defaultGridStyle: "JUSTIFICADA", accessCode: null });
     expect(await A.guardarAjustesGaleria(ADMIN, { ...BUENOS, defaultAllowComments: true })).toEqual({ ok: true });
     expect(B.datos.fotofficeGaleriaAjustes).toHaveLength(1);
   });
@@ -57,6 +57,17 @@ describe("ajustes de galería", () => {
     expect(await A.leerAjustesGaleria("ws-1")).toMatchObject({ defaultCoverStyle: "NOCHE", defaultGridStyle: "RELATO" });
     expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, defaultGridStyle: "X" })).ok).toBe(false);
     expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, defaultCoverStyle: 5 })).ok).toBe(false);
+  });
+  it("guarda la clave de acceso, la conserva si no viene, la quita vacía y rechaza una inválida", async () => {
+    expect(await A.guardarAjustesGaleria(DUENO, { ...BUENOS, accessCode: " 123456 " })).toEqual({ ok: true });
+    expect((await A.leerAjustesGaleria("ws-1")).accessCode).toBe("123456");
+    await A.guardarAjustesGaleria(DUENO, BUENOS);
+    expect((await A.leerAjustesGaleria("ws-1")).accessCode).toBe("123456");
+    expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, accessCode: "12" })).ok).toBe(false);
+    expect((await A.guardarAjustesGaleria(DUENO, { ...BUENOS, accessCode: "12 34" })).ok).toBe(false);
+    expect((await A.leerAjustesGaleria("ws-1")).accessCode).toBe("123456");
+    expect(await A.guardarAjustesGaleria(DUENO, { ...BUENOS, accessCode: "" })).toEqual({ ok: true });
+    expect((await A.leerAjustesGaleria("ws-1")).accessCode).toBeNull();
   });
   it("valida la forma de los datos", async () => {
     expect((await A.guardarAjustesGaleria(DUENO, null)).ok).toBe(false);

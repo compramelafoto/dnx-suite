@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PedirClave } from "@/components/galeria-publica/pedir-clave";
+import { pasaLaClave } from "@/lib/galerias/clave-acceso-servidor";
+import { abreAlguienDelEquipo } from "../visitante";
 import { prisma } from "@repo/db";
 import { PedidoCliente } from "@/components/impresiones/pedido-cliente";
 import { ofertaPublica } from "@/lib/impresiones/configuracion-servidor";
@@ -24,6 +27,7 @@ export default async function ImprimirGaleriaPage({ params }: { params: Promise<
   const { workspaceSlug, token } = await params;
   const workspaceId = await workspaceDelSlug(workspaceSlug);
   if (!workspaceId) notFound();
+  if (!(await pasaLaClave(workspaceId)) && !(await abreAlguienDelEquipo(workspaceId))) return <PedirClave slug={workspaceSlug} />;
   const [fuente, oferta, branding] = await Promise.all([
     resolverFuente(workspaceId, workspaceSlug, "GALERIA", token),
     ofertaPublica(workspaceId),
