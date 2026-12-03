@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { faseDeEtapa } from "./en-curso-puro";
-import { faseDeVista, grupoDe, grupoDeNombreDeFlujo, infoDeFase } from "./grupos-puro";
+import { faseConFechaDeEvento, faseDeVista, grupoDe, grupoDeNombreDeFlujo, infoDeFase } from "./grupos-puro";
 
 const etapa = (name: string, order = 1, extra: { color?: string; fase?: string | null } = {}) => ({ name, order, color: extra.color ?? "gris", fase: extra.fase ?? null });
 
@@ -70,5 +70,14 @@ describe("grupos", () => {
   it("tiene título para cada columna", () => {
     expect(infoDeFase("EVENTOS", "ELECCION").titulo).toBe("Galería y elección");
     expect(infoDeFase("MOSTRADOR", "LISTO").titulo).toBe("Listo para retirar");
+  });
+});
+
+describe("faseConFechaDeEvento", () => {
+  it("un evento futuro en captura está por hacer; el del día o pasado, en captura", () => {
+    expect(faseConFechaDeEvento("EVENTOS", "CAPTURA", "2027-01-09", "2026-12-03")).toBe("POR_HACER");
+    expect(faseConFechaDeEvento("EVENTOS", "CAPTURA", "2026-12-03", "2026-12-03")).toBe("CAPTURA");
+    expect(faseConFechaDeEvento("EVENTOS", "CAPTURA", null, "2026-12-03")).toBe("CAPTURA");
+    expect(faseConFechaDeEvento("EVENTOS", "EDICION", "2027-01-09", "2026-12-03")).toBe("EDICION");
   });
 });

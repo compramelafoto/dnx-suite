@@ -106,6 +106,14 @@ export function faseDeVista(
   return grupo === "EVENTOS" ? adivinarEventos(n, etapa.order) : adivinarDiseno(n, etapa.order);
 }
 
+/**
+ * Un evento contratado cuya fecha todavía no llegó está «Por hacer», aunque su etapa sea la de
+ * captura («Tomar fotografías» es la primera etapa de una cobertura). `evento` y `hoy`: "aaaa-mm-dd".
+ */
+export function faseConFechaDeEvento(grupo: Grupo, fase: string, evento: string | null, hoy: string): string {
+  return grupo === "EVENTOS" && fase === "CAPTURA" && evento !== null && evento > hoy ? "POR_HACER" : fase;
+}
+
 /** Sugerencia de grupo por el nombre del flujo (la usa la siembra; después se corrige a mano). */
 export function grupoDeNombreDeFlujo(nombre: string): Grupo {
   const n = sinTildes(nombre);
