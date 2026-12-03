@@ -278,7 +278,14 @@ export default function PantallaPedidos() {
   }, [filtro.schoolId]);
 
   // Mientras se arrastra o hay una ventana abierta no se recarga: la tarjeta no se mueve sola.
+  // La primera carga va igual: con `?pedido=…` la ficha se abre antes de tener los pedidos y, sin
+  // esto, la pantalla quedaba para siempre en «Cargando pedidos…».
   const quieto = arrastrando !== null || abierta !== null || aConfirmar !== null || moviendo;
+  const sinPedidos = pedidos === null;
+  useEffect(() => {
+    if (!listo || !filtrosListos || !quieto || !sinPedidos) return;
+    void recargar();
+  }, [listo, filtrosListos, quieto, sinPedidos, recargar]);
   useEffect(() => {
     if (!listo || !filtrosListos || quieto) return;
     void recargar();
