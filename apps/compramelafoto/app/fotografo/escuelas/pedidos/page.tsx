@@ -1038,7 +1038,6 @@ export default function FotografoEscuelasPedidosPage() {
         // Pedidos de sólo copias impresas (sin librito): también entran en el lote y en los ZIP.
         const copiasParaLote = copiasDe(base, (c) => !c.sentToPrintAt);
         const trabajos = paraLote.length + copiasParaLote.length;
-        const filtroZip = { ids: paraLote, copias: copiasParaLote };
         return (
           <>
             <div className="flex flex-wrap gap-2">
@@ -1046,29 +1045,9 @@ export default function FotografoEscuelasPedidosPage() {
                 {ocupado === "lote" ? "Mandando el lote…" : `Mandar al laboratorio${trabajos ? ` (${trabajos})` : ""}`}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-gray-600">Descargar sin armar lote:</span>
-              <button
-                type="button"
-                className={btnSecundario}
-                disabled={trabajos === 0}
-                onClick={() => descargar("lotes/zip", filtroZip)}
-              >
-                ZIP de PDF
-              </button>
-              <button
-                type="button"
-                className={btnSecundario}
-                disabled={trabajos === 0 || paraLote.length > MAX_ZIP_JPG}
-                title={paraLote.length > MAX_ZIP_JPG ? `El ZIP de JPG admite hasta ${MAX_ZIP_JPG}: marcá menos o armá lotes por curso.` : undefined}
-                onClick={() => descargar("lotes/zip", filtroZip, "jpg")}
-              >
-                ZIP de JPG
-              </button>
-            </div>
             {nota(
               (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso. ") +
-                `El lote junta los archivos finales en orden de impresión (colegio, curso y alumno). Los ZIP traen también, en la carpeta «Copias sueltas», las copias que esas familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: el PDF único admite hasta 40 librititos, el ZIP de PDF hasta 60 y el ZIP de JPG hasta ${MAX_ZIP_JPG} (un JPG de 300 dpi por cara, con el alumno y la cara en el nombre).`,
+                `Se arma un lote y se le manda al laboratorio desde acá, en JPG o PDF: los archivos finales van en orden de impresión (colegio, curso y alumno) y en la carpeta «Copias sueltas» van las copias que las familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: en JPG entran hasta ${MAX_ZIP_JPG} libritos (un JPG de 300 dpi por cara) y en PDF hasta 60.`,
             )}
           </>
         );
