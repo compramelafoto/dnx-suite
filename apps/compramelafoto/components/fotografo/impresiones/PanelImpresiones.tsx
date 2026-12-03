@@ -7,6 +7,7 @@ import BarraDePasos from "@/components/fotografo/BarraDePasos";
 import TablaParaImprimir from "./TablaParaImprimir";
 import FiltrosParaImprimir from "./FiltrosParaImprimir";
 import { FILTRO_VACIO, filtrarParaImprimir, type FiltroParaImprimir } from "@/lib/print-batches/filtro-para-imprimir";
+import { useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import TarjetaDeLote from "./TarjetaDeLote";
 import DialogoEnviarLote, { type DatosDeEnvio } from "./DialogoEnviarLote";
 import {
@@ -137,6 +138,15 @@ function Mensaje({ tipo, children }: { tipo: "error" | "ok"; children: ReactNode
   );
 }
 
+/** Un filtro guardado sirve si tiene los mismos campos que el actual; si no (versión vieja), se descarta. */
+function filtroGuardado(v: unknown): FiltroParaImprimir | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  const claves = Object.keys(FILTRO_VACIO) as (keyof FiltroParaImprimir)[];
+  if (!claves.every((k) => typeof o[k] === typeof FILTRO_VACIO[k])) return null;
+  return Object.fromEntries(claves.map((k) => [k, o[k]])) as FiltroParaImprimir;
+}
+
 export default function PanelImpresiones() {
   const [datos, setDatos] = useState<DatosDelPanel | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -146,10 +156,13 @@ export default function PanelImpresiones() {
   const [enviarLote, setEnviarLote] = useState<LoteDelPanel | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<number | null>(null);
+  // El paso y los filtros se recuerdan en este navegador: al recargar la página vuelven los últimos.
   // null = todavía no eligió: se abre en el primer paso con pedidos (o en el del lote del QR).
-  const [paso, setPaso] = useState<Columna | null>(null);
+  const [paso, setPaso] = useEstadoGuardado<Columna | null>("impresiones:paso", null, (v) =>
+    typeof v === "string" && PASOS_DEL_PANEL.some((p) => p.clave === v) ? (v as Columna) : null,
+  );
   const [avisarImpresos, setAvisarImpresos] = useState(true);
-  const [filtro, setFiltro] = useState<FiltroParaImprimir>(FILTRO_VACIO);
+  const [filtro, setFiltro] = useEstadoGuardado<FiltroParaImprimir>("impresiones:filtro", FILTRO_VACIO, filtroGuardado);
   const yaDesplazo = useRef(false);
 
   const cargar = useCallback(async () => {
@@ -169,6 +182,10 @@ export default function PanelImpresiones() {
     setResaltado(loteDeLaUrl());
     void cargar();
   }, [cargar]);
+
+  // En vivo: mientras el panel está abierto se actualiza solo (cada 20 s y al volver a la pestaña),
+  // así se ven los cambios de otra persona o del panel de pedidos escolares. No mientras hacés algo.
+  useRefrescoAutomatico(cargar, { pausado: ocupado || enviarLote != null });
 
   // El lote resaltado (el del QR de la etiqueta, o el recién armado): abre su paso y lo muestra.
   useEffect(() => {

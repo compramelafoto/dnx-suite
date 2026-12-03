@@ -16,6 +16,7 @@ import RevisionDeCorrido, {
 } from "@/components/fotografo/escolar/RevisionDeCorrido";
 import { MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@/lib/design-v2/produccion-reglas";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
+import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import { COLA_ELEGIR_KEY, armarCola } from "@/lib/schools/cola-de-eleccion";
 import { MISMA_FOTO_KEY } from "@/lib/schools/misma-foto";
 import {
@@ -155,13 +156,18 @@ export default function FotografoEscuelasPedidosPage() {
   const [loading, setLoading] = useState(true);
   const [cargandoLista, setCargandoLista] = useState(true);
   const [photographer, setPhotographer] = useState<any>(null);
-  const [filterSchool, setFilterSchool] = useState<string>("");
-  const [filterCurso, setFilterCurso] = useState<string>("");
+  // Los filtros se recuerdan en este navegador: al recargar la página vuelven los últimos.
+  const [filterSchool, setFilterSchool, filtrosListos] = useEstadoGuardado<string>("pedidos-escolares:colegio", "", comoTexto);
+  const [filterCurso, setFilterCurso] = useEstadoGuardado<string>("pedidos-escolares:curso", "", comoTexto);
   /** Álbum del colegio elegido (la regla «¿Quién elige las fotos?» es por álbum). */
-  const [filterAlbum, setFilterAlbum] = useState<number | null>(null);
-  const [vista, setVista] = useState<Vista | null>(null);
+  const [filterAlbum, setFilterAlbum] = useEstadoGuardado<number | null>("pedidos-escolares:album", null, comoNumeroONulo);
+  const [vista, setVista] = useEstadoGuardado<Vista | null>("pedidos-escolares:paso", null, (v) =>
+    typeof v === "string" && (esPasoEmbudo(v) || v === "FUERA") ? (v as Vista) : null,
+  );
   /** «Por canjear»: los que esperan a la familia o los que te tocan a vos (null = automático). */
-  const [lado, setLado] = useState<ResponsablePorCanjear | null>(null);
+  const [lado, setLado] = useEstadoGuardado<ResponsablePorCanjear | null>("pedidos-escolares:lado", null, (v) =>
+    v === "FAMILIA" || v === "FOTOGRAFO" ? v : null,
+  );
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set());
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
@@ -200,24 +206,30 @@ export default function FotografoEscuelasPedidosPage() {
     };
   }, [router]);
 
-  const recargar = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (filterSchool) params.set("schoolId", filterSchool);
-    setCargandoLista(true);
-    try {
-      const res = await fetch(`/api/fotografo/school-orders?${params}`, { credentials: "include", cache: "no-store" });
-      const data = res.ok ? await res.json() : [];
-      setOrders(Array.isArray(data) ? data : []);
-    } catch {
-      setOrders([]);
-    } finally {
-      setCargandoLista(false);
-    }
-  }, [filterSchool]);
+  /** `silencioso`: el refresco automático, sin «Cargando…» y sin vaciar la lista si falla la red. */
+  const recargar = useCallback(
+    async (silencioso = false) => {
+      const params = new URLSearchParams();
+      if (filterSchool) params.set("schoolId", filterSchool);
+      if (!silencioso) setCargandoLista(true);
+      try {
+        const res = await fetch(`/api/fotografo/school-orders?${params}`, { credentials: "include", cache: "no-store" });
+        if (!res.ok && silencioso) return;
+        const data = res.ok ? await res.json() : [];
+        setOrders(Array.isArray(data) ? data : []);
+      } catch {
+        if (!silencioso) setOrders([]);
+      } finally {
+        if (!silencioso) setCargandoLista(false);
+      }
+    },
+    [filterSchool],
+  );
 
   useEffect(() => {
-    void recargar();
-  }, [recargar]);
+    // Espera a leer los filtros guardados: si no, pediría primero la lista de otro colegio.
+    if (filtrosListos) void recargar();
+  }, [recargar, filtrosListos]);
 
   const albumes = useMemo(() => albumesDeLosPedidos(orders), [orders]);
   const delAlbum = useMemo(
@@ -556,6 +568,11 @@ export default function FotografoEscuelasPedidosPage() {
   useEffect(() => {
     void cargarLotes();
   }, [cargarLotes]);
+
+  // En vivo: mientras el panel está abierto se actualiza solo (cada 20 s y al volver a la pestaña),
+  // así se ven los cambios que hace otra persona o el otro panel. No mientras hacés algo.
+  const enAccion = ocupado != null || revision != null || Object.values(accionFila).some(Boolean);
+  useRefrescoAutomatico(() => Promise.all([recargar(true), cargarLotes()]), { pausado: !filtrosListos || enAccion });
 
   const descargar = (ruta: string, filtro: { ids?: number[]; lote?: string; copias?: number[] }, formato?: "jpg") => {
     const q = new URLSearchParams();
