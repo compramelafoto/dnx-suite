@@ -171,9 +171,11 @@ export default function PreventaCanjeFlow({
   /** Cuántas carpetas compró y cómo se llaman ("2", "Carpeta escolar"), para hacer la pregunta. */
   const repetidas = useMemo(() => {
     const g = buildCanjeSlotPlan(pack.benefits, { mismasFotos: true }).groups.find((x) => x.copias > 1);
-    return g ? { cantidad: g.copias, nombre: g.label } : null;
+    // `sueltas`: copias de una foto («3 copias»), no carpetas: la pregunta habla de «la misma foto».
+    return g ? { cantidad: g.copias, nombre: g.label, sueltas: g.photosPerUnit === 1 } : null;
   }, [pack.benefits]);
   const copiasIguales = plan.groups.find((g) => g.copias > 1)?.copias ?? 1;
+  const copiasSueltasIguales = plan.groups.some((g) => g.copias > 1 && g.photosPerUnit === 1);
   const beneficio = useMemo(() => new Map(pack.benefits.map((b) => [b.stableKey, b])), [pack.benefits]);
   const [boceto, setBoceto] = useState<{ url: string; titulo: string } | null>(null);
   const [nombre, setNombre] = useState(pack.parentName ?? "");
@@ -612,7 +614,9 @@ export default function PreventaCanjeFlow({
             {permiteMismas && repetidas ? (
               <div className="mt-8 border-t border-[#efeae4] pt-6">
                 <p className="m-0 text-base font-semibold text-[#1f2328]">
-                  Compraste {repetidas.cantidad} unidades de «{repetidas.nombre}». ¿Van todas con las mismas fotos?
+                  {repetidas.sueltas
+                    ? `Compraste ${repetidas.cantidad} copias de «${repetidas.nombre}». ¿Son las ${repetidas.cantidad} de la misma foto?`
+                    : `Compraste ${repetidas.cantidad} unidades de «${repetidas.nombre}». ¿Van todas con las mismas fotos?`}
                 </p>
                 <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
                   <button
@@ -620,14 +624,14 @@ export default function PreventaCanjeFlow({
                     onClick={() => elegirModo(true)}
                     className="min-h-12 rounded-xl bg-[#c27b3d] px-6 text-base font-semibold text-white hover:bg-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
                   >
-                    Sí, todas con las mismas fotos
+                    {repetidas.sueltas ? `Sí, las ${repetidas.cantidad} iguales` : "Sí, todas con las mismas fotos"}
                   </button>
                   <button
                     type="button"
                     onClick={() => elegirModo(false)}
                     className="min-h-12 rounded-xl border-2 border-[#c27b3d] px-6 text-base font-semibold text-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
                   >
-                    No, cada una con otras fotos
+                    {repetidas.sueltas ? "No, fotos distintas" : "No, cada una con otras fotos"}
                   </button>
                 </div>
               </div>
@@ -651,7 +655,9 @@ export default function PreventaCanjeFlow({
               </h1>
               {copiasIguales > 1 ? (
                 <p className="m-0 text-sm text-[#4b4f56]">
-                  Estas fotos van en las {copiasIguales} unidades de tu pack.
+                  {copiasSueltasIguales
+                    ? `La foto que elijas sale en las ${copiasIguales} copias.`
+                    : `Estas fotos van en las ${copiasIguales} unidades de tu pack.`}
                 </p>
               ) : null}
               <p className="m-0 mb-3 text-sm text-[#2f7d5b]">

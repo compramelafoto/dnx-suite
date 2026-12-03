@@ -4,8 +4,8 @@
  * combinaciones (packs mixtos, varias fotos por unidad) sin pantalla ni base.
  *
  * Reglas que salen del canje del servidor (`validateRedeemSelectionsAgainstSnapshot` y
- * `executePreventaPackRedeemV1`): una foto no puede repetirse dentro de un mismo beneficio
- * (pero sí ir a la impresa y a la digital), los beneficios impresos piden fotos que se vendan
+ * `executePreventaPackRedeemV1`): una foto no puede repetirse dentro de una misma unidad
+ * (pero sí entre unidades iguales, y en la impresa y la digital), los beneficios impresos piden fotos que se vendan
  * impresas y los digitales, fotos que se vendan digitales.
  */
 
@@ -108,20 +108,30 @@ export function placesForUnit(
   return map;
 }
 
-/**
- * Un beneficio que se puede repetir igual: más de una unidad y varias fotos por unidad (dos
- * carpetas, dos libritos). Las copias sueltas de una foto no entran: ahí cada lugar es una foto.
- */
-function repetible(b: BenefitInput): boolean {
+/** Dos carpetas o dos libritos: más de una unidad y varias fotos por unidad. */
+function carpetaRepetible(b: BenefitInput): boolean {
   return b.includedQuantity > 1 && b.selectionMode !== "SINGLE_PHOTO" && photosPerUnit(b) > 1;
 }
 
+/** Varias copias impresas de una foto: «3 copias» pueden ser tres iguales. Digitales iguales no sirven. */
+function copiasRepetibles(b: BenefitInput): boolean {
+  return b.includedQuantity > 1 && photosPerUnit(b) === 1 && b.kind === "PHYSICAL";
+}
+
 /**
- * Si la familia compró varias carpetas (o libritos) en el mismo pedido, se le pregunta si van
- * todas con las mismas fotos o cada una con las suyas.
+ * Los beneficios que siguen la respuesta «¿van todas con las mismas fotos?». Si hay carpetas o
+ * libritos repetidos, la pregunta es por ellos (como siempre); si no, por las copias impresas.
+ */
+function repetibles(benefits: BenefitInput[]): (b: BenefitInput) => boolean {
+  return benefits.some(carpetaRepetible) ? carpetaRepetible : copiasRepetibles;
+}
+
+/**
+ * Si la familia compró varias unidades del mismo producto (carpetas, libritos o copias impresas),
+ * se le pregunta si van todas con las mismas fotos o cada una con las suyas.
  */
 export function packPermiteMismasFotos(benefits: BenefitInput[]): boolean {
-  return benefits.some(repetible);
+  return benefits.some(repetibles(benefits));
 }
 
 export function buildCanjeSlotPlan(
@@ -130,6 +140,7 @@ export function buildCanjeSlotPlan(
 ): CanjeSlotPlan {
   const slots: CanjeSlot[] = [];
   const groups: CanjeSlotGroup[] = [];
+  const repetible = repetibles(benefits);
   for (const b of [...benefits].sort((x, y) => x.sortOrder - y.sortOrder)) {
     const copias = opts?.mismasFotos && repetible(b) ? b.includedQuantity : 1;
     const units = Math.max(0, copias > 1 ? 1 : b.includedQuantity);
