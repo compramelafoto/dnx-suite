@@ -49,6 +49,9 @@ describe("esperaDe", () => {
     expect(esperaDe("MOSTRADOR", "LISTO", false)).toBe("RETIRAR");
     expect(esperaDe("MOSTRADOR", "EN_PROCESO", true)).toBe("RETIRAR");
   });
+  it("una etapa que se retira en el local espera al cliente en cualquier grupo", () => {
+    expect(esperaDe("EVENTOS", "PRODUCCION", true)).toBe("RETIRAR");
+  });
   it("Eventos y Diseño en entrega esperan que lo entreguemos", () => {
     expect(esperaDe("EVENTOS", "ENTREGA", false)).toBe("ENTREGAR");
     expect(esperaDe("DISENO", "ENTREGADO", false)).toBe("ENTREGAR");

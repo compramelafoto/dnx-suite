@@ -83,7 +83,8 @@ export const ddmm = (f: string) => `${f.slice(8, 10)}/${f.slice(5, 7)}`;
 
 /** Si el trabajo ya está terminado y espera al cliente (retirarlo) o a nosotros (entregarlo). */
 export function esperaDe(grupo: Grupo, fase: string, retiraEnLocal: boolean): EsperaCliente {
-  if (grupo === "MOSTRADOR") return fase === "LISTO" || retiraEnLocal ? "RETIRAR" : null;
+  if (retiraEnLocal) return "RETIRAR";
+  if (grupo === "MOSTRADOR") return fase === "LISTO" ? "RETIRAR" : null;
   if (grupo === "EVENTOS") return fase === "ENTREGA" || fase === "TERMINADO" ? "ENTREGAR" : null;
   return fase === "ENTREGADO" ? "ENTREGAR" : null;
 }
