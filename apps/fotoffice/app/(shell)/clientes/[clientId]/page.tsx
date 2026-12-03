@@ -56,6 +56,12 @@ import { datosDeCuestionariosDelCliente } from "@/lib/cuestionarios/cuestionario
 import { EnviarCuestionario } from "@/components/cuestionarios/enviar-cuestionario";
 import { InformacionAdicional } from "@/components/cuestionarios/informacion-adicional";
 import { ClientForm } from "../client-form";
+import { FranjaAhora } from "@/components/clientes/franja-ahora";
+import { GaleriasYEnlaces } from "@/components/clientes/galerias-y-enlaces";
+import { DespuesDeLaEntrega } from "@/components/clientes/despues-de-la-entrega";
+import { cargarAhora, cargarEnlaces, cargarGalerias, cargarPosventa, cargarUltimoPago } from "@/lib/clients/ficha-360";
+import type { DatosAhora } from "@/lib/clients/ficha-360-puro";
+import { GALLERY_MODULE_KEY } from "@/lib/galerias/acceso";
 import { linkClientToMemberAction } from "../actions";
 
 /** Cuántos movimientos recientes se muestran en la ficha: es un resumen, no el libro completo. */
@@ -153,6 +159,35 @@ export default async function ClientePage({
   );
   const perfil = perfiles.get(cliente.id);
   if (!perfil) notFound();
+
+  // Ficha 360 (diseño 2026-12-03): la franja «Ahora», «Galerías y enlaces» y «Después de la
+  // entrega». Cada bloque se arma sólo con su permiso; todo es lectura.
+  const ahora = new Date();
+  const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(ahora);
+  const ctxProyectos = { workspaceId: workspace.id, userId: user.id, userLabel: etiquetaDeUsuario(user), role: acceso.role, acceso };
+  const veProyectos = proyectos !== null;
+  const veGalerias = puede(acceso, "ver", GALLERY_MODULE_KEY);
+  const [carga360, ultimoPago, galerias, enlaces, posventa] = await Promise.all([
+    veProyectos ? cargarAhora(ctxProyectos, cliente.id, ahora, hoy) : Promise.resolve(null),
+    vePedidos && puede(acceso, "verDinero", CASH_MODULE_KEY) ? cargarUltimoPago(workspace.id, cliente.id) : Promise.resolve(null),
+    veGalerias ? cargarGalerias(workspace.id, cliente.id) : Promise.resolve([]),
+    veGalerias || veProyectos ? cargarEnlaces(workspace.id, cliente.id, ahora) : Promise.resolve([]),
+    veProyectos ? cargarPosventa(workspace.id, cliente.id, ahora, hoy) : Promise.resolve(null),
+  ]);
+  const pedidosActivos = pedidos?.filter((p) => p.estado !== "CANCELADO") ?? null;
+  const datosAhora: DatosAhora | null = carga360
+    ? {
+        ...carga360,
+        deuda: pedidosActivos
+          ? { aCobrar: pedidosActivos.reduce((s, p) => s + p.aCobrar, 0), vencido: pedidosActivos.reduce((s, p) => s + p.vencido, 0) }
+          : null,
+        ultimoPago,
+        galerias,
+        cuestionariosPendientes: [...new Set(cuestionarios.pendientes.map((q) => q.cuestionarioNombre))],
+      }
+    : null;
+  // Los enlaces de galería piden «Ver» en Galerías; los de carpeta, Proyectos.
+  const enlacesVisibles = enlaces.filter((e) => (e.tipo === "GALERIA" ? veGalerias : veProyectos));
 
   const insignias: InsigniaFicha[] = [
     { texto: ETIQUETA_CATEGORIA_CONTACTO[perfil.category] },
@@ -263,7 +298,9 @@ export default async function ClientePage({
           ) : null
         }
         resumen={
-          cuadros.length > 0 ? (
+          <>
+          {datosAhora ? <FranjaAhora datos={datosAhora} pesos={pesosPedido} clientId={cliente.id} hoy={hoy} /> : null}
+          {cuadros.length > 0 ? (
             <ResumenDesplegable
               cuadros={cuadros}
               inicial={detalle ? PANEL_DE_DETALLE[detalle.tipo] : undefined}
@@ -292,7 +329,8 @@ export default async function ClientePage({
                 contratos: contratos ? <TarjetaContratos contratos={contratos} vacio="Todavía no tiene contratos." enFicha={cliente.id} /> : null,
               }}
             />
-          ) : null
+          ) : null}
+          </>
         }
         datos={
           <>
@@ -361,11 +399,15 @@ export default async function ClientePage({
           </>
         }
         principal={
-          cajaHabilitada ? (
-            <Desplegable titulo="Consumo" detalle={movimientos.length > 0 ? `${movimientos.length} movimientos` : "Sin movimientos"}>
-              <MovementsTable movements={movimientos} showAccount />
-            </Desplegable>
-          ) : undefined
+          <>
+            <GaleriasYEnlaces galerias={galerias} enlaces={enlacesVisibles} puedeCopiar={canEdit} />
+            {posventa ? <DespuesDeLaEntrega datos={posventa} clientId={cliente.id} hoy={hoy} /> : null}
+            {cajaHabilitada ? (
+              <Desplegable titulo="Consumo" detalle={movimientos.length > 0 ? `${movimientos.length} movimientos` : "Sin movimientos"}>
+                <MovementsTable movements={movimientos} showAccount />
+              </Desplegable>
+            ) : null}
+          </>
         }
       />
     </div>
