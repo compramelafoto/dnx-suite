@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { parseExternalPreventaRefs } from "@/lib/canje-externo/external-preventa";
 import type { DesignActor } from "./projects";
 import { ordenDeImpresion, type LibritoEnProduccion } from "./produccion-reglas";
+import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /**
  * Canjes escolares que son SÓLO copias impresas (sin librito): cómo entran en los lotes de
@@ -24,6 +25,7 @@ export type PedidoDeCopias = LibritoEnProduccion & {
 /**
  * Los pedidos de sólo copias del fotógrafo: por id de pedido de canje o por nombre de lote. Deja
  * afuera los ajenos, los que tienen librito (esos viajan con él) y los que son sólo digitales.
+ * Incluye las copias que una familia compró aparte de su pack (el id es el de esa compra).
  */
 export async function cargarPedidosDeCopias(
   actor: DesignActor,
@@ -80,6 +82,28 @@ export async function cargarPedidosDeCopias(
       printedAt: a?.printedAt ?? null,
       deliveredAt: a?.deliveredAt ?? null,
     });
+  }
+  // Copias que una familia compró aparte de su pack: pedido propio, con el alumno de su canje.
+  const sinPack = ids.filter((id) => !salida.some((s) => s.orderId === id));
+  if (sinPack.length) {
+    const compras = await comprasAparteEscolares({
+      orderIds: sinPack,
+      ...(actor.role === "ADMIN" ? {} : { photographerId: actor.id }),
+    });
+    for (const c of compras) {
+      const a = avancePorPedido.get(c.orderId);
+      salida.push({
+        id: c.orderId,
+        orderId: c.orderId,
+        alumno: c.alumno,
+        curso: c.curso ?? "",
+        colegio: c.escuela ?? "",
+        printBatchName: a?.printBatchName ?? null,
+        sentToPrintAt: a?.sentToPrintAt ?? null,
+        printedAt: a?.printedAt ?? null,
+        deliveredAt: a?.deliveredAt ?? null,
+      });
+    }
   }
   return ordenDeImpresion(salida);
 }

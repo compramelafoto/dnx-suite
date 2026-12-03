@@ -104,8 +104,11 @@ const PASO_ANTERIOR: Partial<Record<PasoEmbudo, PasoEmbudo>> = {
 };
 
 type Order = {
-  /** Pedido de la tienda escolar, o pack cobrado por fuera (San Patricio) y sus pruebas DEMO. */
-  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO";
+  /**
+   * Pedido de la tienda escolar, pack cobrado por fuera (San Patricio) y sus pruebas DEMO, o copia que
+   * la familia compró aparte de su pack (pedido propio con el alumno de su canje).
+   */
+  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO" | "COMPRA_APARTE";
   redemptionOrderId?: number | null;
   id: number;
   buyerEmail: string;
@@ -136,6 +139,8 @@ type Vista = PasoEmbudo | "FUERA";
 const PASOS_PROXIMAMENTE: PasoEmbudo[] = [];
 
 const clave = (o: Order) => `${o.kind ?? "TIENDA_ESCOLAR"}-${o.id}`;
+/** Pedidos del álbum (no de la tienda escolar): su avance vive en el diseño o en su fila de copias. */
+const esDelAlbum = (o: Order) => o.kind === "PACK_EXTERNO" || o.kind === "COMPRA_APARTE";
 const alumnoDe = (o: Order) =>
   [o.studentFirstName, o.studentLastName].filter(Boolean).join(" ").trim() || o.buyerName || o.buyerEmail || "Sin nombre";
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
@@ -693,14 +698,14 @@ export default function FotografoEscuelasPedidosPage() {
     }
   }
 
-  const primerItem = (o: Order) => (o.kind === "PACK_EXTERNO" ? undefined : o.items?.[0]);
+  const primerItem = (o: Order) => (esDelAlbum(o) ? undefined : o.items?.[0]);
 
   function accionesDeFila(o: Order) {
     const ocupada = accionFila[clave(o)] === true;
     const link = "text-left text-[#c27b3d] hover:underline text-xs font-medium disabled:opacity-60 disabled:no-underline";
     const item = primerItem(o);
     const verPedido =
-      o.kind === "PACK_EXTERNO" && o.redemptionOrderId ? (
+      esDelAlbum(o) && o.redemptionOrderId ? (
         <Link href="/fotografo/pedidos" className={link}>
           Ver pedido #{o.redemptionOrderId}
         </Link>
@@ -779,8 +784,12 @@ export default function FotografoEscuelasPedidosPage() {
                 </Link>
               </span>
             ))}
-            {o.disenos.length === 0 ? <span className="text-xs text-gray-600">Copias sueltas, sin librito</span> : null}
-            {o.kind === "PACK_EXTERNO" && o.redemptionOrderId ? (
+            {o.disenos.length === 0 ? (
+              <span className="text-xs text-gray-600">
+                {o.kind === "COMPRA_APARTE" ? "Copia comprada aparte del pack" : "Copias sueltas, sin librito"}
+              </span>
+            ) : null}
+            {esDelAlbum(o) && o.redemptionOrderId ? (
               // Descarga suelta de este pedido (fotos por tamaño y, si hay librito, su PDF). Las
               // copias también van en el ZIP del lote.
               <a
@@ -811,7 +820,7 @@ export default function FotografoEscuelasPedidosPage() {
           </div>
         );
       case "EN_IMPRENTA":
-        if (o.kind === "PACK_EXTERNO") {
+        if (esDelAlbum(o)) {
           return (
             <span className="text-xs text-gray-600">
               {o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? "En imprenta"}
@@ -831,7 +840,7 @@ export default function FotografoEscuelasPedidosPage() {
           </button>
         ) : null;
       case "PARA_ENTREGAR":
-        if (o.kind === "PACK_EXTERNO") {
+        if (esDelAlbum(o)) {
           return (
             <span className="text-xs text-gray-600">
               Impreso · {o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? ""}
@@ -1428,7 +1437,11 @@ export default function FotografoEscuelasPedidosPage() {
                           </span>
                         ) : null}
                         <div className="text-xs text-gray-500">
-                          {o.kind === "PACK_EXTERNO" ? "Pack cobrado por fuera" : "Tienda escolar"}
+                          {o.kind === "PACK_EXTERNO"
+                            ? "Pack cobrado por fuera"
+                            : o.kind === "COMPRA_APARTE"
+                              ? "Copia comprada aparte"
+                              : "Tienda escolar"}
                         </div>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">{textoCurso(o.schoolCourse) ?? "—"}</td>
@@ -1458,7 +1471,7 @@ export default function FotografoEscuelasPedidosPage() {
                       </td>
                       <td className="py-3 px-3">{accionesDeFila(o)}</td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        {o.kind === "PACK_EXTERNO" ? (
+                        {esDelAlbum(o) ? (
                           <span className="text-gray-400 text-xs">—</span>
                         ) : (
                           <a
