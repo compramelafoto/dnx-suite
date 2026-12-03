@@ -48,6 +48,7 @@ export async function cargarPedidosDeCopias(
       select: {
         redemptionOrderId: true,
         redemptionPaymentRefsJson: true,
+        preCompraPaymentRef: true,
         album: { select: { userId: true, school: { select: { name: true } } } },
       },
     }),
@@ -63,6 +64,23 @@ export async function cargarPedidosDeCopias(
   const tienenCopias = new Set(conCopias.map((c) => c.orderId));
   const avancePorPedido = new Map(avances.map((a) => [a.orderId, a]));
 
+  // Packs comprados en la tienda escolar: el alumno y el curso están en su pre-compra, no en el Excel.
+  const refsTienda = packs
+    .map((p) => Number(String(p.preCompraPaymentRef ?? "").trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  const preCompras = refsTienda.length
+    ? await prisma.preCompraOrder.findMany({
+        where: { id: { in: refsTienda } },
+        select: {
+          id: true,
+          studentFirstName: true,
+          studentLastName: true,
+          schoolCourse: { select: { name: true, division: true } },
+        },
+      })
+    : [];
+  const preCompraDe = new Map(preCompras.map((pc) => [String(pc.id), pc]));
+
   const salida: PedidoDeCopias[] = [];
   for (const p of packs) {
     const orderId = p.redemptionOrderId;
@@ -70,12 +88,17 @@ export async function cargarPedidosDeCopias(
     if (actor.role !== "ADMIN" && p.album?.userId !== actor.id) continue;
     if (tienenLibrito.has(orderId) || !tienenCopias.has(orderId)) continue;
     const refs = parseExternalPreventaRefs(p.redemptionPaymentRefsJson);
+    const pc = preCompraDe.get(String(p.preCompraPaymentRef ?? "").trim());
+    const alumnoTienda = pc ? [pc.studentFirstName, pc.studentLastName].filter(Boolean).join(" ").trim() : "";
+    const cursoTienda = pc?.schoolCourse
+      ? [pc.schoolCourse.name, pc.schoolCourse.division].filter(Boolean).join(" ").trim()
+      : "";
     const a = avancePorPedido.get(orderId);
     salida.push({
       id: orderId,
       orderId,
-      alumno: refs?.studentName?.trim() ?? "",
-      curso: refs?.courseName?.trim() ?? "",
+      alumno: refs?.studentName?.trim() || alumnoTienda,
+      curso: refs?.courseName?.trim() || cursoTienda,
       colegio: (p.album?.school?.name ?? refs?.schoolName ?? "").trim(),
       printBatchName: a?.printBatchName ?? null,
       sentToPrintAt: a?.sentToPrintAt ?? null,

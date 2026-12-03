@@ -126,6 +126,17 @@ export async function GET(req: NextRequest) {
     );
     const huecosTienda = await huecosVaciosDe(pendientesTienda);
 
+    /** Los ítems de cada pedido de la tienda como los ve el embudo (para reubicarlo si ya se canjeó). */
+    const itemsEmbudo = new Map(
+      orders.map((o) => [
+        o.id,
+        o.items.map((i) => ({
+          status: i.status as string,
+          diseno: i.designProject ? { status: i.designProject.status as string, ...produccion(i.designProject) } : null,
+        })),
+      ]),
+    );
+
     const payload: Array<Record<string, unknown>> = orders.map((o) => {
       const { items: rawItems, ...orderRest } = o;
       const disenos: DisenoFila[] = rawItems
@@ -174,18 +185,83 @@ export async function GET(req: NextRequest) {
     };
     for (const [id, r] of await cargarReglas(orders.map((o) => o.albumId))) reglas.set(id, r);
     const porCanjearTienda = payload.filter((f) => f.paso === "POR_CANJEAR").map((f) => Number(f.id));
-    const packsTienda = porCanjearTienda.length
+    const todosLosPacksTienda = porCanjearTienda.length
       ? await prisma.order.findMany({
           where: {
             origin: OrderOrigin.PREVENTA_PACK,
             status: OrderStatus.PAID,
-            redemptionOrderId: null,
             preCompraPaymentRef: { in: porCanjearTienda.map(String) },
           },
-          select: { id: true, createdAt: true, preCompraPaymentRef: true, redemptionPaymentRefsJson: true },
+          select: {
+            id: true,
+            createdAt: true,
+            preCompraPaymentRef: true,
+            redemptionOrderId: true,
+            redemptionPaymentRefsJson: true,
+          },
           orderBy: { id: "asc" },
         })
       : [];
+    const packsTienda = todosLosPacksTienda.filter((p) => p.redemptionOrderId == null);
+
+    /*
+     * Pedidos de la tienda con el pack YA canjeado cuyo ítem no avanzó: pasa con los canjes sin
+     * librito (sólo copias o digitales, como «Misma foto para todos» con la grupal), que dejan el
+     * ítem en APPROVED_BY_MATCH. Sin esto quedaban en «Por canjear» y, sin pack para elegir, del
+     * lado de la familia. Se ubican como cualquier canje: copias «Para imprimir», digitales
+     * «Entregado».
+     */
+    const canjesTienda = new Map<string, number>();
+    for (const ref of new Set(todosLosPacksTienda.map((p) => String(p.preCompraPaymentRef ?? "").trim()))) {
+      const delPedido = todosLosPacksTienda.filter((p) => String(p.preCompraPaymentRef ?? "").trim() === ref);
+      // Un pedido con algún pack sin canjear todavía tiene algo para elegir.
+      if (delPedido.length && delPedido.every((p) => p.redemptionOrderId != null)) {
+        canjesTienda.set(ref, delPedido[0].redemptionOrderId!);
+      }
+    }
+    if (canjesTienda.size) {
+      const ids = [...canjesTienda.values()];
+      const [disenosCanje, conCopias, avances] = await Promise.all([
+        prisma.designProject.findMany({
+          where: { albumOrderId: { in: ids } },
+          select: { id: true, status: true, albumOrderId: true, reviewNote: true, ...PRODUCCION },
+          orderBy: { id: "asc" },
+        }),
+        prisma.orderItem.findMany({
+          where: { orderId: { in: ids }, productType: { not: "DIGITAL" } },
+          select: { orderId: true },
+          distinct: ["orderId"],
+        }),
+        prisma.schoolCopiesPrintJob.findMany({ where: { orderId: { in: ids } }, select: { orderId: true, ...PRODUCCION } }),
+      ]);
+      const conCopiasSet = new Set(conCopias.map((c) => c.orderId));
+      const avanceDe = new Map(avances.map((a) => [a.orderId, produccion(a)]));
+      for (const fila of payload) {
+        const canjeId = canjesTienda.get(String(fila.id));
+        if (canjeId == null) continue;
+        const delCanje = disenosCanje.filter((d) => d.albumOrderId === canjeId);
+        const tieneCopiasFisicas = conCopiasSet.has(canjeId);
+        const copias =
+          tieneCopiasFisicas && delCanje.length === 0
+            ? (avanceDe.get(canjeId) ?? { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null })
+            : null;
+        fila.paso = ubicarPedido({
+          kind: "TIENDA_ESCOLAR",
+          orderStatus: "PAID_HELD",
+          items: itemsEmbudo.get(Number(fila.id)) ?? [],
+          canje: { disenos: delCanje.map((d) => ({ status: d.status, ...produccion(d) })), tieneCopiasFisicas, copias },
+        });
+        fila.redemptionOrderId = canjeId;
+        fila.copias = copias;
+        if (delCanje.length) {
+          fila.disenos = [
+            ...((fila.disenos as DisenoFila[]) ?? []),
+            ...delCanje.map((d): DisenoFila => ({ id: d.id, status: d.status, reviewNote: d.reviewNote, emptySlots: 0, ...produccion(d) })),
+          ];
+        }
+      }
+    }
+
     for (const fila of payload) {
       const packs = packsTienda.filter((p) => String(p.preCompraPaymentRef ?? "").trim() === String(fila.id));
       fila.packOrderIds = fila.paso === "POR_CANJEAR" ? packs.map((p) => p.id) : [];
