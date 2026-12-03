@@ -105,7 +105,7 @@ describe("frasesFalta", () => {
       ],
       trabajos: [trabajo({ semaforo: "ROJO", diasAtraso: 3 })],
     });
-    const r = frasesFalta(d, pesosPedido);
+    const r = frasesFalta(d, pesosPedido, hoy);
     expect(r.frases).toHaveLength(4);
     expect(r.frases.every((f) => f.quien === "cliente")).toBe(true);
     expect(r.frases[0]!.texto).toBe("elegir fotos de XV Sofía");
@@ -114,7 +114,7 @@ describe("frasesFalta", () => {
     expect(r.frases.map((f) => f.texto)).toContain(`pagar ${pesosPedido(15000)} vencido`);
   });
   it("sin permiso para ver la deuda no hay frase de pago", () => {
-    const r = frasesFalta(datos({ deuda: null }), pesosPedido);
+    const r = frasesFalta(datos({ deuda: null }), pesosPedido, hoy);
     expect(r.frases.some((f) => f.texto.startsWith("pagar"))).toBe(false);
   });
   it("lo nuestro: publicar, entregar y lo atrasado", () => {
@@ -129,6 +129,7 @@ describe("frasesFalta", () => {
         cuestionariosPendientes: ["XV"],
       }),
       pesosPedido,
+      hoy,
     );
     expect(r.frases).toEqual([
       { texto: "retirar Copias", quien: "cliente" },
@@ -138,7 +139,11 @@ describe("frasesFalta", () => {
     ]);
     expect(r.mas).toBe(1);
   });
-  it("cliente sin nada: sin frases", () => expect(frasesFalta(datos({}), pesosPedido)).toEqual({ frases: [], mas: 0 }));
+  it("antes del evento no se pide publicar la galería", () => {
+    const r = frasesFalta(datos({ trabajos: [trabajo({ nombre: "Fotolibro XV", fase: "ELECCION", evento: "2027-01-09" })] }), pesosPedido, hoy);
+    expect(r.frases).toEqual([]);
+  });
+  it("cliente sin nada: sin frases", () => expect(frasesFalta(datos({}), pesosPedido, hoy)).toEqual({ frases: [], mas: 0 }));
 });
 
 describe("resumenDeInvitado", () => {

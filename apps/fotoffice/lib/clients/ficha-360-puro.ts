@@ -117,8 +117,11 @@ export function ordenarTrabajos(ts: TrabajoAhora[]): TrabajoAhora[] {
   );
 }
 
-/** Lo que falta y de quién: primero lo del cliente (Sabi se lo puede decir en el momento). */
-export function frasesFalta(d: DatosAhora, pesos: (n: number) => string): { frases: FaltaFrase[]; mas: number } {
+/**
+ * Lo que falta y de quién: primero lo del cliente (Sabi se lo puede decir en el momento). Antes del
+ * evento no se pide publicar la galería: todavía no hay fotos.
+ */
+export function frasesFalta(d: DatosAhora, pesos: (n: number) => string, hoy: string): { frases: FaltaFrase[]; mas: number } {
   const cliente: FaltaFrase[] = [];
   const nosotros: FaltaFrase[] = [];
   const c = (texto: string) => cliente.push({ texto, quien: "cliente" });
@@ -136,7 +139,7 @@ export function frasesFalta(d: DatosAhora, pesos: (n: number) => string): { fras
   for (const q of d.cuestionariosPendientes) c(`responder el cuestionario ${q}`);
 
   const conGaleria = new Set(d.galerias.filter((g) => g.publicada && g.ajena === null).map((g) => g.proyectoNombre));
-  for (const tr of d.trabajos) if (tr.fase === "ELECCION" && !tr.espera && !conGaleria.has(tr.nombre)) n(`publicar la galería de ${tr.nombre}`);
+  for (const tr of d.trabajos) if (tr.fase === "ELECCION" && !tr.espera && !(tr.evento && tr.evento > hoy) && !conGaleria.has(tr.nombre)) n(`publicar la galería de ${tr.nombre}`);
   for (const tr of d.trabajos) if (tr.espera === "ENTREGAR") n(`entregar ${tr.nombre}`);
   for (const tr of d.trabajos) if (tr.semaforo === "ROJO" && !tr.espera) n(`${tr.faseTitulo} de ${tr.nombre}`);
 
