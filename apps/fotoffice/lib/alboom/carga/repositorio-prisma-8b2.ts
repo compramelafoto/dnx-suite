@@ -4,6 +4,7 @@ import { prisma, Prisma } from "@repo/db";
 import type { ActorCarga, CatalogosHistoricos } from "./repositorio";
 import type { Campos, Decision, FilaMapa } from "./tipos";
 import { ACTOR_ALBOOM } from "./traductores/historia";
+import { vencimientoDesde } from "@/lib/proyectos/revisar-puro";
 
 /**
  * Escritores de la 8B-2 con Prisma (lo histórico de Alboom). Corren DENTRO de la transacción de `repoPrisma.escribir`,
@@ -67,11 +68,11 @@ async function recorrido(tx: Tx, ws: string, v: Campos, kind: "VENTA" | "TRABAJO
   if (!circuitId) return null;
   await delWs(tx.fotofficeCircuit.findFirst({ where: { id: circuitId, workspaceId: ws, kind }, select: { id: true } }));
   const outcome = S(v.outcome);
-  let stage: { id: string; leadStatus: string | null } | null = null;
+  let stage: { id: string; leadStatus: string | null; days: number } | null = null;
   if (!outcome) {
     const pedida = S(v.stageId);
-    stage = pedida ? await tx.fotofficeStage.findFirst({ where: { id: pedida, circuitId, circuit: { workspaceId: ws } }, select: { id: true, leadStatus: true } }) : null;
-    stage ??= await tx.fotofficeStage.findFirst({ where: { circuitId, archivedAt: null, circuit: { workspaceId: ws } }, orderBy: { order: "asc" }, select: { id: true, leadStatus: true } });
+    stage = pedida ? await tx.fotofficeStage.findFirst({ where: { id: pedida, circuitId, circuit: { workspaceId: ws } }, select: { id: true, leadStatus: true, days: true } }) : null;
+    stage ??= await tx.fotofficeStage.findFirst({ where: { circuitId, archivedAt: null, circuit: { workspaceId: ws } }, orderBy: { order: "asc" }, select: { id: true, leadStatus: true, days: true } });
     if (!stage) return null;
   }
   let lossReasonId: string | null = null;
@@ -86,6 +87,7 @@ async function recorrido(tx: Tx, ws: string, v: Campos, kind: "VENTA" | "TRABAJO
     lossReasonId = r.id;
   }
   const creado = instante(v.createdAt);
+  const ahoraCarga = new Date();
   await tx.fotofficeJourney.create({
     data: {
       workspaceId: ws,
@@ -96,8 +98,10 @@ async function recorrido(tx: Tx, ws: string, v: Campos, kind: "VENTA" | "TRABAJO
       stageId: stage?.id ?? null,
       outcome,
       lossReasonId,
-      enteredStageAt: instante(v.enteredStageAt) ?? creado ?? new Date(),
-      stageDueAt: instante(v.stageDueAt),
+      // `plazoDesdeCarga` (proyectos abiertos que quedan en los tableros): la etapa cuenta desde hoy,
+      // para que lo migrado no aparezca vencido de entrada (el historial conserva las fechas viejas).
+      enteredStageAt: v.plazoDesdeCarga === true ? ahoraCarga : (instante(v.enteredStageAt) ?? creado ?? new Date()),
+      stageDueAt: v.plazoDesdeCarga === true ? vencimientoDesde(ahoraCarga, stage?.days ?? 0) : instante(v.stageDueAt),
       ownerUserId: N(v.ownerUserId),
       closedAt: outcome ? (instante(v.closedAt) ?? creado ?? new Date()) : null,
       ...(creado ? { createdAt: creado } : {}),
@@ -461,6 +465,7 @@ export async function escribirHistorico(tx: Tx, ws: string, clave: string, d: De
           description: S(v.description),
           suspendedAt: instante(v.suspendedAt),
           suspendReason: S(v.suspendReason),
+          revisarDesde: instante(v.revisarDesde),
           externalId: S(v.externalId),
           ...conFecha,
         },

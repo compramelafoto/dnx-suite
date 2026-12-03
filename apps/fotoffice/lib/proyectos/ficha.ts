@@ -43,6 +43,8 @@ export type FichaProyecto = {
   responsable: { id: number; nombre: string } | null;
   delegado: { id: number; nombre: string } | null;
   suspension: { desde: string; motivo: string | null } | null;
+  /** Está en la bandeja «Para revisar». */
+  paraRevisar: boolean;
   estado: EstadoDeProyecto;
   /** Días de atraso contra el plan de la etapa actual (0 si no corresponde). */
   atraso: number;
@@ -67,7 +69,7 @@ export async function cargarFichaProyecto(ctx: CtxProyectos, proyectoId: string,
     where: { id: proyectoId, workspaceId },
     select: {
       id: true, number: true, name: true, description: true, clientId: true, pedidoId: true, productId: true, circuitId: true,
-      eventDate: true, baseDate: true, finalDueDate: true, ownerUserId: true, delegateUserId: true, suspendedAt: true, suspendReason: true,
+      eventDate: true, baseDate: true, finalDueDate: true, ownerUserId: true, delegateUserId: true, suspendedAt: true, suspendReason: true, revisarDesde: true,
     },
   });
   if (!p) return null;
@@ -132,6 +134,7 @@ export async function cargarFichaProyecto(ctx: CtxProyectos, proyectoId: string,
     responsable: persona(p.ownerUserId),
     delegado: persona(p.delegateUserId),
     suspension: suspendido ? { desde: p.suspendedAt!.toISOString(), motivo: p.suspendReason } : null,
+    paraRevisar: p.revisarDesde !== null,
     estado,
     atraso: atrasoDelProyecto(estado, plan.find((e) => e.estado === "actual")?.plan ?? null, hoyEnBuenosAires(ahora)),
     etapaActual,

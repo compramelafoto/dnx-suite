@@ -19,7 +19,7 @@ describe("whereProyectos", () => {
     expect(whereProyectos("ws-1", consulta({ estado: "CERRADO" }), cerrados, "2026-10-15")).toEqual({ workspaceId: "ws-1", AND: [{ id: { in: ["a", "b"] } }] });
     expect(whereProyectos("ws-1", consulta({ estado: "EN_CURSO" }), cerrados, "2026-10-15")).toEqual({
       workspaceId: "ws-1",
-      AND: [{ suspendedAt: null }, { NOT: { id: { in: ["a", "b"] } } }],
+      AND: [{ suspendedAt: null, revisarDesde: null }, { NOT: { id: { in: ["a", "b"] } } }],
     });
   });
 
@@ -64,8 +64,8 @@ describe("whereProyectos", () => {
 describe("definición de la lista", () => {
   it("filtros por flujo, etapa, responsable, estado y vencidos; acciones en lote", async () => {
     const { listadoProyectos } = await import("./listado");
-    expect(listadoProyectos.filtros.map((f) => f.clave)).toEqual(["circuito", "etapa", "responsable", "estado", "vencidos"]);
+    expect(listadoProyectos.filtros.map((f) => f.clave)).toEqual(["grupo", "circuito", "etapa", "responsable", "estado", "vencidos"]);
     expect(listadoProyectos.acciones.map((a) => a.clave)).toEqual(["responsable", "suspender", "reanudar"]);
-    expect(listadoProyectos.columnas.map((c) => c.clave)).toEqual(["numero", "nombre", "contacto", "responsable", "etapa", "vence", "atraso", "estado"]);
+    expect(listadoProyectos.columnas.map((c) => c.clave)).toEqual(["numero", "nombre", "contacto", "flujo", "responsable", "etapa", "vence", "atraso", "estado"]);
   });
 });

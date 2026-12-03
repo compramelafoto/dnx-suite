@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import type { CircuitoConfig, EtapaConfig, TareaModeloConfig } from "@/lib/circuitos/configuracion";
 import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS, EVENTOS_CONECTADOS } from "@/lib/circuitos/constantes";
 import { claseDeColorEtiqueta, NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
+import { FASES_DE_GRUPO, GRUPO_INFO, faseDeVista, infoDeFase, type Grupo } from "@/lib/proyectos/grupos-puro";
 import {
   archivarEtapaAction,
   borrarEtapaAction,
@@ -62,7 +63,7 @@ async function despacharEtapa(prev: EstadoCircuitos, fd: FormData): Promise<Esta
   }
 }
 
-function DatosEtapa({ e, venta, unica }: { e: EtapaConfig; venta: boolean; unica: boolean }) {
+function DatosEtapa({ e, venta, unica, grupo, esUltima }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean }) {
   const [estado, enviar, pendiente] = useActionState(despacharEtapa, INICIAL);
   return (
     <form action={enviar} className="space-y-3">
@@ -106,6 +107,30 @@ function DatosEtapa({ e, venta, unica }: { e: EtapaConfig; venta: boolean; unica
         <input type="checkbox" name="exigeTareas" value="1" defaultChecked={e.requireTasks} />
         Exige tareas completas: no se puede pasar de etapa con tareas obligatorias pendientes
       </label>
+      {!venta && grupo !== "MOSTRADOR" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="fo-field-stack">
+            <label className="fo-label" htmlFor={`et-fase-${e.id}`}>
+              Columna en el tablero de {GRUPO_INFO[grupo].titulo}
+            </label>
+            <select id={`et-fase-${e.id}`} name="faseVista" defaultValue={e.fase ?? ""} className="fo-input">
+              <option value="">Automática ({infoDeFase(grupo, faseDeVista(grupo, { ...e, fase: null }, esUltima)).titulo})</option>
+              {FASES_DE_GRUPO[grupo].map((f) => (
+                <option key={f} value={f}>
+                  {infoDeFase(grupo, f).titulo}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" name="retiraEnLocal" value="1" defaultChecked={e.retiraEnLocal} />
+            El cliente lo retira en el local (se ve también en Mostrador)
+          </label>
+        </div>
+      ) : null}
+      {!venta && grupo === "MOSTRADOR" ? (
+        <p className="text-xs text-[var(--fo-muted)]">En el tablero de Mostrador, la columna de cada etapa la decide su color.</p>
+      ) : null}
       {venta ? (
         <div className="fo-field-stack max-w-xs">
           <label className="fo-label" htmlFor={`et-estado-${e.id}`}>
@@ -450,7 +475,7 @@ export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
                   </span>
                 </summary>
                 <div className="space-y-5 border-t border-[var(--fo-border)] p-4">
-                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} />
+                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} />
                   <TareasModelo e={e} />
                   <Reglas e={e} />
                 </div>
