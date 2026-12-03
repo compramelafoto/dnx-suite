@@ -18,6 +18,7 @@ import { MAX_LIBRITOS_POR_ZIP, MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@
 import DialogoEnviarLoteEscolar, { type DatosDeEnvioEscolar } from "@/components/fotografo/escolar/DialogoEnviarLoteEscolar";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
+import { coincideConLaBusqueda, indiceDeBusqueda, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
 import { COLA_ELEGIR_KEY, armarCola } from "@/lib/schools/cola-de-eleccion";
 import { MISMA_FOTO_KEY } from "@/lib/schools/misma-foto";
 import {
@@ -165,6 +166,8 @@ export default function FotografoEscuelasPedidosPage() {
   // Los filtros se recuerdan en este navegador: al recargar la página vuelven los últimos.
   const [filterSchool, setFilterSchool, filtrosListos] = useEstadoGuardado<string>("pedidos-escolares:colegio", "", comoTexto);
   const [filterCurso, setFilterCurso] = useEstadoGuardado<string>("pedidos-escolares:curso", "", comoTexto);
+  /** Palabra clave: busca en todos los datos del pedido (nombre, correo, teléfono, número, lote…). */
+  const [busqueda, setBusqueda] = useEstadoGuardado<string>("pedidos-escolares:busqueda", "", comoTexto);
   /** Álbum del colegio elegido (la regla «¿Quién elige las fotos?» es por álbum). */
   const [filterAlbum, setFilterAlbum] = useEstadoGuardado<number | null>("pedidos-escolares:album", null, comoNumeroONulo);
   const [vista, setVista] = useEstadoGuardado<Vista | null>("pedidos-escolares:paso", null, (v) =>
@@ -259,7 +262,17 @@ export default function FotografoEscuelasPedidosPage() {
     () => (filterCurso ? delAlbum.filter((o) => textoCurso(o.schoolCourse) === filterCurso) : delAlbum),
     [delAlbum, filterCurso],
   );
-  const conteo = useMemo(() => contarPorPaso(delCurso.map((o) => o.paso)), [delCurso]);
+  // Índice de búsqueda de cada pedido: se arma una vez por carga, no en cada letra que se escribe.
+  const indices = useMemo(
+    () => new Map(orders.map((o) => [clave(o), indiceDeBusqueda([o, alumnoDe(o), textoCurso(o.schoolCourse)])])),
+    [orders],
+  );
+  const buscando = palabrasDe(busqueda).length > 0;
+  const buscados = useMemo(
+    () => (buscando ? delCurso.filter((o) => coincideConLaBusqueda(indices.get(clave(o)) ?? { texto: "", digitos: "" }, busqueda)) : delCurso),
+    [delCurso, indices, busqueda, buscando],
+  );
+  const conteo = useMemo(() => contarPorPaso(buscados.map((o) => o.paso)), [buscados]);
   const fuera = conteo.PAGO_PENDIENTE + conteo.CANCELADO;
 
   // Sin paso elegido: el primero con trabajo, empezando por revisar diseños.
@@ -269,7 +282,7 @@ export default function FotografoEscuelasPedidosPage() {
       ? "REVISAR_DISENO"
       : (PASOS_EMBUDO.find((p) => p !== "ENTREGADO" && conteo[p] > 0) ?? "POR_CANJEAR"));
 
-  const porCanjear = useMemo(() => separarPorCanjear(delCurso), [delCurso]);
+  const porCanjear = useMemo(() => separarPorCanjear(buscados), [buscados]);
   // Si hay pedidos que te tocan a vos, se abre ahí: es lo que depende de vos.
   const ladoEfectivo: ResponsablePorCanjear = lado ?? (porCanjear.fotografo.length > 0 ? "FOTOGRAFO" : "FAMILIA");
 
@@ -279,10 +292,10 @@ export default function FotografoEscuelasPedidosPage() {
         ? ladoEfectivo === "FOTOGRAFO"
           ? porCanjear.fotografo
           : porCanjear.familia
-        : delCurso.filter((o) =>
+        : buscados.filter((o) =>
             vistaEfectiva === "FUERA" ? o.paso === "PAGO_PENDIENTE" || o.paso === "CANCELADO" : o.paso === vistaEfectiva,
           ),
-    [delCurso, vistaEfectiva, ladoEfectivo, porCanjear],
+    [buscados, vistaEfectiva, ladoEfectivo, porCanjear],
   );
   const elegidas = filas.filter((o) => seleccion.has(clave(o)));
   const todasElegidas = filas.length > 0 && elegidas.length === filas.length;
@@ -1234,6 +1247,36 @@ export default function FotografoEscuelasPedidosPage() {
                 Impresiones de pedidos comunes →
               </Link>
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs text-gray-600 mb-1" htmlFor="buscar-pedidos">
+              Buscar
+            </label>
+            <div className="relative">
+              <input
+                id="buscar-pedidos"
+                type="search"
+                value={busqueda}
+                onChange={(e) => {
+                  setBusqueda(e.target.value);
+                  setSeleccion(new Set());
+                }}
+                placeholder="Nombre, correo, teléfono, número de pedido, curso, lote…"
+                autoComplete="off"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
+              />
+            </div>
+            {buscando ? (
+              <p className="mt-1 text-xs text-gray-600">
+                {buscados.length === 0
+                  ? "Ningún pedido coincide con la búsqueda."
+                  : `${buscados.length} ${buscados.length === 1 ? "pedido coincide" : "pedidos coinciden"} con la búsqueda (en todos los pasos).`}{" "}
+                <button type="button" className="text-[#c27b3d] hover:underline" onClick={() => setBusqueda("")}>
+                  Borrar búsqueda
+                </button>
+              </p>
+            ) : null}
           </div>
 
           <div className="flex flex-wrap gap-4">
