@@ -14,7 +14,8 @@ import RevisionDeCorrido, {
   type DisenoEnFila,
   type ResumenRevision,
 } from "@/components/fotografo/escolar/RevisionDeCorrido";
-import { MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@/lib/design-v2/produccion-reglas";
+import { MAX_LIBRITOS_POR_ZIP, MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@/lib/design-v2/produccion-reglas";
+import DialogoEnviarLoteEscolar, { type DatosDeEnvioEscolar } from "@/components/fotografo/escolar/DialogoEnviarLoteEscolar";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import { coincideConLaBusqueda, indiceDeBusqueda, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
@@ -181,6 +182,9 @@ export default function FotografoEscuelasPedidosPage() {
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [revision, setRevision] = useState<DisenoEnFila[] | null>(null);
   const [accionFila, setAccionFila] = useState<Record<string, boolean>>({});
+  /** «Mandar a imprimir» abierto: los trabajos que van en el lote. */
+  const [envio, setEnvio] = useState<{ ids: number[]; copias: number[] } | null>(null);
+  const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
   // El paso puede venir en la dirección (?paso=REVISAR_DISENO), p. ej. desde "Revisiones".
   useEffect(() => {
@@ -601,36 +605,40 @@ export default function FotografoEscuelasPedidosPage() {
     window.open(`/api/fotografo/escolar/${ruta}?${q.toString()}`, "_blank");
   };
 
-  /** Para imprimir · principal: junta los aprobados en un lote nuevo y los pasa a «En imprenta». */
-  async function crearLote() {
+  /** Para imprimir · principal: abre el envío al laboratorio (elige laboratorio y formato). */
+  function crearLote() {
     const base = elegidas.length ? elegidas : filas;
     const ids = disenosDe(base, (d) => APROBADO.has(d.status) && !d.sentToPrintAt);
     const copias = copiasDe(base, (c) => !c.sentToPrintAt);
     if (ids.length === 0 && copias.length === 0) return;
-    const ok = window.confirm(
-      `Vas a mandar a imprimir ${textoTrabajos(ids.length, copias.length)}${elegidas.length ? "" : " (todos los de este paso)"}. ` +
-        "Se arma un lote nuevo y pasan a «En imprenta». Después bajás el ZIP o el PDF único para la imprenta.\n\n¿Seguimos?",
-    );
-    if (!ok) return;
+    setErrorEnvio(null);
+    setEnvio({ ids, copias });
+  }
+
+  /** Arma el lote nuevo, lo pasa a «En imprenta» y se lo manda al laboratorio elegido. */
+  async function enviarAlLaboratorio(datos: DatosDeEnvioEscolar) {
+    if (!envio) return;
     setOcupado("lote");
+    setErrorEnvio(null);
     setMensaje(null);
     try {
       const r = await fetch("/api/fotografo/escolar/lotes", {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids, copias }),
+        body: JSON.stringify({ ...envio, ...datos }),
       });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "No se pudo armar el lote.");
+      if (!r.ok) throw new Error(d.error || "No se pudo mandar el lote al laboratorio.");
+      setEnvio(null);
       setMensaje({
         tono: "ok",
-        texto: `Listo: ${d.nombre} con ${plural(d.cantidad, "pedido", "pedidos")}. Lo encontrás en «En imprenta» para descargarlo.`,
+        texto: `Listo: ${d.nombre} con ${plural(d.cantidad, "pedido", "pedidos")}, mandado al laboratorio en ${datos.formato}. Lo encontrás en «En imprenta».`,
       });
       setSeleccion(new Set());
       await Promise.all([recargar(), cargarLotes()]);
     } catch (e) {
-      setMensaje({ tono: "error", texto: e instanceof Error ? e.message : "No se pudo armar el lote." });
+      setErrorEnvio(e instanceof Error ? e.message : "No se pudo mandar el lote al laboratorio.");
     } finally {
       setOcupado(null);
     }
@@ -1047,8 +1055,8 @@ export default function FotografoEscuelasPedidosPage() {
         return (
           <>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={btnPrincipal} disabled={!!ocupado || trabajos === 0} onClick={() => void crearLote()}>
-                {ocupado === "lote" ? "Armando el lote…" : `Crear lote de impresión${trabajos ? ` (${trabajos})` : ""}`}
+              <button type="button" className={btnPrincipal} disabled={!!ocupado || trabajos === 0} onClick={() => crearLote()}>
+                {ocupado === "lote" ? "Mandando el lote…" : `Mandar al laboratorio${trabajos ? ` (${trabajos})` : ""}`}
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1554,6 +1562,18 @@ export default function FotografoEscuelasPedidosPage() {
       </DsPageShell>
 
       {revision ? <RevisionDeCorrido disenos={revision} onClose={alCerrarRevision} /> : null}
+      {envio ? (
+        <DialogoEnviarLoteEscolar
+          trabajos={textoTrabajos(envio.ids.length, envio.copias.length)}
+          libritos={envio.ids.length}
+          topeJpg={MAX_ZIP_JPG}
+          topePdf={MAX_LIBRITOS_POR_ZIP}
+          enviando={ocupado === "lote"}
+          error={errorEnvio}
+          onCancelar={() => setEnvio(null)}
+          onEnviar={(datos) => void enviarAlLaboratorio(datos)}
+        />
+      ) : null}
     </div>
   );
 }

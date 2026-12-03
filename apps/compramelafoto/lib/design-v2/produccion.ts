@@ -153,6 +153,20 @@ export async function crearLote(
       `${sinArchivo.length} librito(s) no tienen su PDF final todavía. Abrilos y tocá «Aprobar de nuevo».`,
     );
   }
+  const ahora = new Date();
+  const nombre = await nombreDelLoteNuevo(actor, ahora);
+  const r = libros.length
+    ? await prisma.designProject.updateMany({
+        where: { id: { in: libros.map((l) => l.id) }, ...propios(actor) },
+        data: { printBatchName: nombre, sentToPrintAt: ahora, printedAt: null, deliveredAt: null },
+      })
+    : { count: 0 };
+  const c = await mandarCopiasAImprimir(actor, pedidosDeCopias, nombre, ahora);
+  return { nombre, cantidad: r.count + c };
+}
+
+/** «Lote N · dd/mm» con el siguiente número libre entre los lotes escolares y los de «Impresiones». */
+export async function nombreDelLoteNuevo(actor: DesignActor, ahora: Date): Promise<string> {
   const [existentes, deCopias, delPanel] = await Promise.all([
     prisma.designProject.findMany({
       where: { ...propios(actor), printBatchName: { not: null } },
@@ -166,8 +180,7 @@ export async function crearLote(
       select: { nombre: true },
     }),
   ]);
-  const ahora = new Date();
-  const nombre = nombreDelProximoLote(
+  return nombreDelProximoLote(
     [
       ...existentes.map((e) => e.printBatchName!),
       ...deCopias.map((c) => c.printBatchName!),
@@ -175,14 +188,6 @@ export async function crearLote(
     ].filter(Boolean),
     ahora,
   );
-  const r = libros.length
-    ? await prisma.designProject.updateMany({
-        where: { id: { in: libros.map((l) => l.id) }, ...propios(actor) },
-        data: { printBatchName: nombre, sentToPrintAt: ahora, printedAt: null, deliveredAt: null },
-      })
-    : { count: 0 };
-  const c = await mandarCopiasAImprimir(actor, pedidosDeCopias, nombre, ahora);
-  return { nombre, cantidad: r.count + c };
 }
 
 export type PasoDeProduccion = "IMPRESO" | "ENTREGADO" | "VOLVER_A_IMPRIMIR";
@@ -221,6 +226,19 @@ export async function marcarPaso(
         data: { printedAt: ahora },
       });
     }
+  }
+  // El lote entero volvió impreso: si se mandó al laboratorio desde el sistema, su lote queda
+  // «Recibido» (el laboratorio deja de ver los botones de estado).
+  if (paso === "IMPRESO" && filtro.lote) {
+    await prisma.printBatch.updateMany({
+      where: {
+        nombre: filtro.lote,
+        tipo: "ESCOLAR",
+        estado: { in: ["ENVIADO", "EN_PRODUCCION", "LISTO", "DESPACHADO"] },
+        ...(actor.role === "ADMIN" ? {} : { photographerId: actor.id }),
+      },
+      data: { estado: "RECIBIDO", recibidoAt: ahora },
+    });
   }
   if (ordenes.length) {
     if (paso === "IMPRESO") total += await actualizarCopias(ordenes, { printedAt: ahora });
