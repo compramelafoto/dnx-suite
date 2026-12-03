@@ -631,6 +631,11 @@ function Tarjeta({
         ) : null}
       </div>
       <div className="flex items-center gap-1">
+        {t.deEvento ? (
+          <span className="shrink-0 rounded-full bg-violet-500/10 px-1.5 text-[10px] font-semibold text-violet-700" title={`Viene de ${t.recorrido.nombre}: el cliente lo retira en el local`}>
+            Evento
+          </span>
+        ) : null}
         <p className="min-w-0 flex-1 truncate text-[11px] text-[var(--fo-muted)]">{detalle}</p>
         {puedeOperar && anterior && !movida ? (
           <button

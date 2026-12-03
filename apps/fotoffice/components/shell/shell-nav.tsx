@@ -517,10 +517,10 @@ export function ShellNav({
     ...(ve(PROJECTS_MODULE_KEY)
       ? [
           {
-            href: "/proyectos/en-curso",
+            href: "/proyectos/inicio",
             label: "Proyectos",
-            // Abre en "En curso": todos los trabajos juntos, para operar el día a día.
-            description: "Los trabajos en curso de todos los recorridos: etapas, entregas, proveedores y saldos.",
+            // Abre en la última pestaña que usó cada persona (Mostrador la primera vez).
+            description: "Los trabajos de Mostrador, Eventos y Diseño: etapas, entregas, proveedores y saldos.",
             icon: FolderKanban,
             isActive: under("/proyectos"),
           },

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { editarProyectoAction, reanudarProyectoAction, suspenderProyectoAction } from "@/app/actions/proyectos";
+import { mandarARevisarAction } from "@/app/actions/proyectos-revisar";
 import { fechaHoraBA } from "@/lib/ficha/formato";
 import { fechaCorta } from "@/lib/pedidos/pantalla";
 import { COLOR_ESTADO, ETIQUETA_ESTADO, type EstadoDeProyecto } from "@/lib/proyectos/ficha-vista";
@@ -25,6 +26,8 @@ export type DatosDelProyecto = {
   responsableId: number | null;
   delegadoId: number | null;
   suspension: { desde: string; motivo: string | null } | null;
+  /** En la bandeja «Para revisar»: fuera de los tableros hasta que alguien decida. */
+  paraRevisar?: boolean;
   estado: EstadoDeProyecto;
   atraso: number;
   etapaActual: string | null;
@@ -237,6 +240,21 @@ export function DatosProyecto({
           ) : datos.estado === "EN_CURSO" && !suspendiendo ? (
             <button type="button" className="fo-btn fo-btn-ghost text-sm" onClick={() => setSuspendiendo(true)} disabled={pendiente}>
               Suspender
+            </button>
+          ) : null}
+          {datos.paraRevisar ? (
+            <a href="/proyectos/revisar" className="fo-btn fo-btn-ghost text-sm">
+              Está en «Para revisar»
+            </a>
+          ) : datos.estado !== "CERRADO" ? (
+            <button
+              type="button"
+              className="fo-btn fo-btn-ghost text-sm"
+              title="Lo saca de los tableros hasta que alguien decida si se entregó, sigue pendiente o se canceló"
+              disabled={pendiente}
+              onClick={() => correr(() => mandarARevisarAction(datos.id), () => undefined)}
+            >
+              Mandar a revisar
             </button>
           ) : null}
         </div>

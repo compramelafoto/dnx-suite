@@ -21377,6 +21377,8 @@ model FotofficeCircuit {
   /// Marca de los flujos que crea el sistema (hoy PARA_RETIRAR); null en los demás. En el SQL:
   /// índice único parcial (workspaceId, systemKey) donde systemKey no es null.
   systemKey   String?
+  /// MOSTRADOR | EVENTOS | DISENO (CHECK): en qué pestaña de Proyectos se ven sus trabajos.
+  grupo       String   @default("MOSTRADOR")
   createdAt   DateTime @default(now())
 
   workspace      Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -21400,6 +21402,10 @@ model FotofficeStage {
   requireTasks Boolean   @default(false)
   /// Sólo circuitos de VENTA de Captación: NEW | CONTACTED | QUOTED | INTERESTED.
   leadStatus   String?
+  /// Columna del tablero de su grupo (sólo de vista; no cambia reglas). null = se deduce del nombre.
+  fase          String?
+  /// Al entrar acá el cliente retira en el local: el trabajo también se ve en «Listo para retirar» de Mostrador.
+  retiraEnLocal Boolean   @default(false)
   archivedAt   DateTime?
   createdAt    DateTime  @default(now())
 
@@ -22788,6 +22794,8 @@ model FotofficeProyecto {
   carpetaLabHash        String?   @unique
   /// Después de esta fecha los archivos se borran solos (cron de adjuntos).
   carpetaVence          DateTime?
+  /// Bandeja «Para revisar»: mientras tenga fecha no se ve en los tableros ni cuenta como vencido.
+  revisarDesde          DateTime?
   externalId      String?
   createdByUserId Int?
   createdAt       DateTime  @default(now())
@@ -22816,6 +22824,7 @@ model FotofficeProyecto {
   @@index([workspaceId, clientId])
   @@index([workspaceId, pedidoId])
   @@index([workspaceId, ownerUserId])
+  @@index([workspaceId, revisarDesde])
   /// Para el chequeo de las FKs al borrar un contacto, un pedido, un producto o un flujo.
   @@index([clientId])
   @@index([pedidoId])

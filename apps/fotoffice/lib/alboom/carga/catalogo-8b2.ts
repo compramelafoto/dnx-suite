@@ -423,6 +423,7 @@ export const PARTES_8B2: readonly ParteCarga[] = [
         etapaDe: await idsDe(repo, ws, pr, "posicion_flujo"),
         numeros: new Set((await repo.catalogosHistoricos(ws)).numerosProyecto),
         ...(await mapaYExistentes(repo, ws, "proyectos", TIPO_PROYECTO)),
+        ahora: new Date(),
       };
     },
     traducir: (c, ctx: CtxProyectos) => traducirProyecto(c, ctx),

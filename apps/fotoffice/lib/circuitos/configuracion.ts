@@ -3,6 +3,7 @@ import { prisma, type Prisma } from "@repo/db";
 import { puede } from "@/lib/access/policy";
 import { NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
 import { CLASES, ESTADOS_CAPTACION, EVENTOS, type Clase, type Evento } from "./constantes";
+import { esFaseDeGrupo, esGrupo, grupoDe, type Grupo } from "@/lib/proyectos/grupos-puro";
 
 /**
  * Configuración → Circuitos: circuitos, etapas, tareas modelo, reglas de avance y motivos de
@@ -86,7 +87,7 @@ async function circuitoDelWorkspace(db: Tx | typeof prisma, ctx: CtxConfiguracio
   if (typeof id !== "string" || id.length === 0) return null;
   return db.fotofficeCircuit.findFirst({
     where: { id, workspaceId: ctx.workspaceId },
-    select: { id: true, name: true, kind: true, isActive: true, isDefault: true },
+    select: { id: true, name: true, kind: true, isActive: true, isDefault: true, grupo: true },
   });
 }
 
@@ -123,6 +124,9 @@ export type EtapaConfig = {
   days: number;
   requireTasks: boolean;
   leadStatus: string | null;
+  /** Columna fijada a mano en el tablero de su grupo (null = automática). */
+  fase: string | null;
+  retiraEnLocal: boolean;
   archivada: boolean;
   tareas: TareaModeloConfig[];
   reglas: Evento[];
@@ -133,6 +137,8 @@ export type CircuitoConfig = {
   kind: Clase;
   isActive: boolean;
   isDefault: boolean;
+  /** Grupo de Proyectos (sólo trabajo): MOSTRADOR | EVENTOS | DISENO. */
+  grupo: Grupo;
   etapas: EtapaConfig[];
 };
 export type MotivoConfig = { id: string; name: string; isActive: boolean };
@@ -144,14 +150,14 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
   const circuitos = await prisma.fotofficeCircuit.findMany({
     where: { workspaceId: ctx.workspaceId },
     orderBy: [{ kind: "desc" }, { isDefault: "desc" }, { name: "asc" }],
-    select: { id: true, name: true, kind: true, isActive: true, isDefault: true },
+    select: { id: true, name: true, kind: true, isActive: true, isDefault: true, grupo: true },
   });
   const ids = circuitos.map((c) => c.id);
   const etapas = ids.length
     ? await prisma.fotofficeStage.findMany({
         where: { circuitId: { in: ids }, circuit: { workspaceId: ctx.workspaceId } },
         orderBy: ORDEN_ETAPAS,
-        select: { id: true, circuitId: true, name: true, color: true, order: true, days: true, requireTasks: true, leadStatus: true, archivedAt: true },
+        select: { id: true, circuitId: true, name: true, color: true, order: true, days: true, requireTasks: true, leadStatus: true, fase: true, retiraEnLocal: true, archivedAt: true },
       })
     : [];
   const idsEtapas = etapas.map((e) => e.id);
@@ -178,6 +184,7 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
       kind: c.kind as Clase,
       isActive: c.isActive,
       isDefault: c.isDefault,
+      grupo: grupoDe(c.grupo),
       etapas: etapas
         .filter((e) => e.circuitId === c.id)
         .map((e) => ({
@@ -188,6 +195,8 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
           days: e.days,
           requireTasks: e.requireTasks,
           leadStatus: e.leadStatus,
+          fase: e.fase,
+          retiraEnLocal: e.retiraEnLocal,
           archivada: e.archivedAt !== null,
           tareas: tareas.filter((t) => t.stageId === e.id).map((t) => ({ title: t.title, days: t.days, required: t.required })),
           reglas: reglas.filter((r) => r.stageId === e.id).map((r) => r.event as Evento),
@@ -343,7 +352,7 @@ export async function crearEtapa(
 export async function editarEtapa(
   ctx: CtxConfiguracion,
   id: string,
-  datos: { name: unknown; days: unknown; color: unknown; requireTasks: unknown; leadStatus: unknown },
+  datos: { name: unknown; days: unknown; color: unknown; requireTasks: unknown; leadStatus: unknown; fase?: unknown; retiraEnLocal?: unknown },
 ): Promise<Resultado> {
   if (!puedeConfigurar(ctx)) return NEGADO;
   const name = limpiarNombre(datos.name, MAX_NOMBRE_ETAPA);
@@ -362,10 +371,33 @@ export async function editarEtapa(
   const c = await circuitoDelWorkspace(prisma, ctx, etapa.circuitId);
   if (!c) return falla(M.etapaNoEncontrada);
   if (leadStatus !== null && c.kind !== "VENTA") return falla(M.estadoSoloVenta);
+  // Columna del tablero y «retira en el local»: sólo si el formulario los trae (flujos de trabajo).
+  const vista: { fase?: string | null; retiraEnLocal?: boolean } = {};
+  if (datos.fase !== undefined) {
+    const fase = datos.fase === null || datos.fase === "" ? null : datos.fase;
+    if (fase !== null && !esFaseDeGrupo(grupoDe(c.grupo), fase)) return falla("Esa columna no es del grupo del flujo.");
+    vista.fase = fase as string | null;
+  }
+  if (datos.retiraEnLocal !== undefined) vista.retiraEnLocal = datos.retiraEnLocal === true;
   await prisma.fotofficeStage.updateMany({
     where: { id: etapa.id, circuit: { workspaceId: ctx.workspaceId } },
-    data: { name, days, color, requireTasks, leadStatus: leadStatus as string | null },
+    data: { name, days, color, requireTasks, leadStatus: leadStatus as string | null, ...vista },
   });
+  return { ok: true };
+}
+
+/** Grupo de Proyectos de un flujo de trabajo (en qué pestaña se ven sus trabajos). */
+export async function cambiarGrupoCircuito(ctx: CtxConfiguracion, id: string, grupo: unknown): Promise<Resultado> {
+  if (!puedeConfigurar(ctx)) return NEGADO;
+  if (!esGrupo(grupo)) return falla("Elegí un grupo.");
+  const c = await circuitoDelWorkspace(prisma, ctx, id);
+  if (!c) return falla(M.circuitoNoEncontrado);
+  if (c.kind !== "TRABAJO") return falla("Sólo los flujos de trabajo tienen grupo.");
+  await prisma.$transaction([
+    prisma.fotofficeCircuit.updateMany({ where: { id: c.id, workspaceId: ctx.workspaceId }, data: { grupo } }),
+    // Las columnas fijadas a mano eran del grupo anterior: vuelven a automáticas.
+    prisma.fotofficeStage.updateMany({ where: { circuitId: c.id, circuit: { workspaceId: ctx.workspaceId } }, data: { fase: null } }),
+  ]);
   return { ok: true };
 }
 

@@ -153,6 +153,7 @@ export default async function FichaProyectoPage({
               responsableId: ficha.responsable?.id ?? null,
               delegadoId: ficha.delegado?.id ?? null,
               suspension: ficha.suspension,
+              paraRevisar: ficha.paraRevisar,
               estado: ficha.estado,
               atraso: ficha.atraso,
               etapaActual: ficha.etapaActual,

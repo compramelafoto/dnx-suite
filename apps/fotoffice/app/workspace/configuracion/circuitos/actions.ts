@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireActiveWorkspaceRole } from "@/lib/access/active-context";
 import { puede } from "@/lib/access/policy";
-import {
+import { cambiarGrupoCircuito,
   activarCircuito,
   activarMotivo,
   archivarEtapa,
@@ -133,8 +133,18 @@ export async function editarEtapaAction(_prev: EstadoCircuitos | undefined, fd: 
     color: texto(fd, "color", 20),
     requireTasks: fd.get("exigeTareas") === "1",
     leadStatus: texto(fd, "estadoCaptacion", 20) || null,
+    // Sólo los flujos de trabajo de Eventos / Diseño mandan la columna y «retira en el local».
+    ...(fd.has("faseVista") ? { fase: texto(fd, "faseVista", 20) || null, retiraEnLocal: fd.get("retiraEnLocal") === "1" } : {}),
   };
   return resultado(await editarEtapa(ctx, id, datos), "Etapa guardada.");
+}
+
+export async function cambiarGrupoCircuitoAction(_prev: EstadoCircuitos | undefined, fd: FormData): Promise<EstadoCircuitos> {
+  const ctx = await contexto();
+  if (!ctx) return SIN_PERMISO;
+  const id = campo(fd, "id", 100);
+  if (id === null) return DATOS_INVALIDOS;
+  return resultado(await cambiarGrupoCircuito(ctx, id, texto(fd, "grupo", 20)), "Grupo guardado.");
 }
 
 export async function reordenarEtapasAction(_prev: EstadoCircuitos | undefined, fd: FormData): Promise<EstadoCircuitos> {
