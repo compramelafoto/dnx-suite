@@ -1,5 +1,6 @@
 import { escaparHtml } from "@/lib/presupuesto-automatico/resumen";
 import { archivoDeMensaje } from "../archivo-de-mensaje";
+import { esSticker } from "../sticker";
 import type { Leido, PagoMp, Veredicto } from "./veredicto";
 
 /**
@@ -138,6 +139,7 @@ export function archivosParaComprobante(mensajes: readonly MensajeLeido[]): stri
     if (m.direccion === "SISTEMA" || m.direccion === "NOTA") continue;
     if (m.direccion !== "ENTRANTE") break;
     if (m.tipo !== "IMAGEN" && m.tipo !== "DOCUMENTO") continue;
+    if (esSticker(m.tipo, m.media)) continue;
     const a = archivoDeMensaje(m.tipo, m.media);
     if (!a || a.estado !== "LISTO" || !a.mime || !(a.mime.startsWith("image/") || a.mime === "application/pdf")) continue;
     ids.push(m.id);

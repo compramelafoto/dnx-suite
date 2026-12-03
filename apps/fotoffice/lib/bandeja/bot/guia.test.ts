@@ -91,9 +91,17 @@ describe("guía del bot de atención", () => {
     });
   });
 
-  it("sabe pedir la foto como Documento cuando no alcanza la calidad", () => {
-    expect(guiaDeAtencion()).toContain("como Documento");
-    expect(guiaDeAtencion()).toMatch(/Si ya la mandó como documento/);
+  it("no advierte sobre la calidad: da una sola vez el consejo de mandar las fotos como archivo", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("no adviertas sobre la calidad");
+    expect(g).toContain("UNA sola vez en la charla");
+    expect(g).toContain("si las manda como archivo (el clip 📎 → Documento) no pierden calidad");
+    expect(g).not.toMatch(/puede salir borrosa, en cualquier medida/);
+    expect(g).toContain("Para copias comunes (hasta 15x21) no digas nada");
+  });
+
+  it("toma los stickers como una reacción y no como fotos", () => {
+    expect(guiaDeAtencion()).toContain("Un sticker es una reacción, como un emoji: no es una foto.");
   });
 
   it("habla desde el estudio: traer y venir, nunca llevar", () => {

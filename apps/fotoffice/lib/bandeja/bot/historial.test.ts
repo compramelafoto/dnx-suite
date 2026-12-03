@@ -52,6 +52,20 @@ describe("historialParaElBot", () => {
     expect(historialParaElBot([doc])?.userText).toMatch(/^\[el cliente mandó la foto original \(como documento\) de 4000×3000 px; alcanza para imprimir hasta: .*30x45\]$/);
   });
 
+  it("un sticker es una reacción: no se numera como foto ni se espera a que se baje", () => {
+    const foto = { id: "f1", direccion: "ENTRANTE", autor: "CLIENTE", tipo: "IMAGEN", texto: null, media: { id: "1", mimeType: "image/jpeg", descarga: "LISTO", ancho: 1600, alto: 1200 } };
+    const marcado = { id: "s1", direccion: "ENTRANTE", autor: "CLIENTE", tipo: "IMAGEN", texto: null, media: { id: "2", mimeType: "image/webp", sticker: true, descarga: "LISTO", ancho: 512, alto: 512 } };
+    const viejo = { id: "s2", direccion: "ENTRANTE", autor: "CLIENTE", tipo: "IMAGEN", texto: null, media: { id: "3", mimeType: "image/webp" } };
+    const r = historialParaElBot([foto, marcado, viejo]);
+    expect(r?.userText).toBe(
+      "[foto 1] [el cliente mandó una foto de 1600×1200 px; alcanza para imprimir hasta: 10x15, 13x18, 15x20, 15x21]\n" +
+        "[el cliente mandó un sticker: es una reacción, como un emoji, no una foto]\n" +
+        "[el cliente mandó un sticker: es una reacción, como un emoji, no una foto]",
+    );
+    expect([...r!.fotos.keys()]).toEqual([1]);
+    expect(r?.fotosBajando).toBe(0);
+  });
+
   it("si no se pudo bajar o es muy grande, lo dice", () => {
     const fallo = { direccion: "ENTRANTE", autor: "CLIENTE", tipo: "IMAGEN", texto: null, media: { id: "1", descarga: "FALLO" } };
     expect(historialParaElBot([fallo])?.userText).toBe("[el cliente mandó una foto pero no se pudo bajar: pedile que la reenvíe]");

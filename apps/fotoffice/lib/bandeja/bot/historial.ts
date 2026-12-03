@@ -9,6 +9,7 @@
 import { anuncioDeMedia, etiquetaDeAnuncio } from "../anuncio";
 import { archivoDeMensaje } from "../archivo-de-mensaje";
 import { medidasQueAlcanzan } from "../calidad";
+import { esSticker } from "../sticker";
 
 export type MensajeChat = { id?: string; direccion: string; autor: string; tipo: string; texto: string | null; media?: unknown; createdAt?: Date };
 export type MensajeModelo = { role: "user" | "assistant"; content: string };
@@ -37,9 +38,13 @@ function etiquetaDeArchivo(m: MensajeChat, ahora: Date | undefined): string | nu
   return `[el cliente mandó ${que} de ${a.ancho}×${a.alto} px; ${alcance}]`;
 }
 
+/** Un sticker es una reacción, como un emoji: no es una foto ni se imprime. */
+const STICKER = "[el cliente mandó un sticker: es una reacción, como un emoji, no una foto]";
+
 function textoDe(m: MensajeChat, ahora?: Date): string {
   const t = m.texto?.trim() ?? "";
   if (m.tipo === "TEXTO") return t;
+  if (esSticker(m.tipo, m.media)) return t ? `${STICKER} ${t}` : STICKER;
   const adjunto = etiquetaDeArchivo(m, ahora) ?? SIN_TEXTO[m.tipo] ?? "[el cliente mandó algo que no es texto]";
   return t ? `${adjunto} ${t}` : adjunto;
 }
@@ -82,7 +87,7 @@ export function historialParaElBot(
     let contenido = role === "user" ? textoDe(m, ahora) : m.texto?.trim();
     const anuncio = role === "user" ? anuncioDeMedia(m.media) : null;
     if (anuncio) contenido = contenido ? `${etiquetaDeAnuncio(anuncio)} ${contenido}` : etiquetaDeAnuncio(anuncio);
-    const a = role === "user" && m.id ? archivoDeMensaje(m.tipo, m.media) : null;
+    const a = role === "user" && m.id && !esSticker(m.tipo, m.media) ? archivoDeMensaje(m.tipo, m.media) : null;
     const esFoto = a !== null && (m.tipo === "IMAGEN" || (a.mime?.startsWith("image/") ?? false));
     if (esFoto && a!.estado === "LISTO") {
       const n = fotos.size + 1;
