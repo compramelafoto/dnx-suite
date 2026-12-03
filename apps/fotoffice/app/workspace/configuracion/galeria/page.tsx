@@ -53,6 +53,7 @@ export default async function ConfiguracionGaleriaPage() {
           defaultIncomeCategoryId: ajustes.defaultIncomeCategoryId ?? "",
           defaultCoverStyle: ajustes.defaultCoverStyle,
           defaultGridStyle: ajustes.defaultGridStyle,
+          accessCode: ajustes.accessCode ?? "",
         }}
         rubros={rubros}
       />

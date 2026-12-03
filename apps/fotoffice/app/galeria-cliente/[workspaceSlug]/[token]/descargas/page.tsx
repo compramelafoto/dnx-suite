@@ -3,7 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { vistaDeDescargas } from "@/lib/galerias/descargas";
 import { workspaceDelSlug } from "@/lib/presupuestos/sitio";
-import { visitanteDelEnlace } from "../visitante";
+import { PedirClave } from "@/components/galeria-publica/pedir-clave";
+import { pasaLaClave } from "@/lib/galerias/clave-acceso-servidor";
+import { abreAlguienDelEquipo, visitanteDelEnlace } from "../visitante";
 import { DescargarPartes } from "./descargar-partes";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +33,7 @@ export default async function DescargasPage({ params }: Props) {
   }
   const workspaceId = await workspaceDelSlug(workspaceSlug);
   if (!workspaceId) notFound();
+  if (!(await pasaLaClave(workspaceId)) && !(await abreAlguienDelEquipo(workspaceId))) return <PedirClave slug={workspaceSlug} />;
   const vista = await vistaDeDescargas(workspaceId, token);
   if (!vista) notFound();
   const rutaGaleria = `/w/${encodeURIComponent(workspaceSlug)}/galeria/${encodeURIComponent(token)}`;

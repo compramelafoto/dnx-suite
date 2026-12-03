@@ -13,6 +13,8 @@ export const MAX_VISTAS_POR_LOTE = 12;
 
 export const MENSAJES_PUBLICO = {
   enlaceInvalido: "Este enlace ya no es válido.",
+  faltaClave: "Volvé a abrir el enlace y escribí la clave de acceso.",
+  claveIncorrecta: "La clave no es correcta. Revisala y probá de nuevo.",
   soloLectura: "Tu selección ya fue enviada, así que no se puede cambiar. Si querés modificar algo, escribinos.",
   yaEnviada: "Tu selección ya fue enviada.",
   fotoInvalida: "No encontramos esa foto.",

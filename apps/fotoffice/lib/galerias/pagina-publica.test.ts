@@ -61,7 +61,15 @@ describe("página pública de la galería (fuente)", () => {
     expect(config).toContain('source: "/galeria/:path*"');
   });
   it("lo que abre el equipo no cuenta como 'entró'", () => {
-    expect(page).toMatch(/!\(await abreAlguienDelEquipo\(workspaceId\)\)\) await registrarEntrada/);
+    expect(page).toMatch(/const delEquipo = await abreAlguienDelEquipo\(workspaceId\)/);
+    expect(page).toMatch(/if \(!delEquipo\) await registrarEntrada/);
+  });
+  it("con clave de acceso, la pide antes de resolver el token (y el equipo entra sin clave)", () => {
+    expect(page).toMatch(/if \(!delEquipo && !\(await pasaLaClave\(workspaceId\)\)\) return <PedirClave/);
+    expect(page.indexOf("pasaLaClave(workspaceId)")).toBeLessThan(page.indexOf("resolverTokenGaleria(workspaceId"));
+    for (const sub of ["descargas/page.tsx", "imprimir/page.tsx"]) {
+      expect(leer(`${BASE}/${sub}`), sub).toMatch(/if \(!\(await pasaLaClave\(workspaceId\)\) && !\(await abreAlguienDelEquipo\(workspaceId\)\)\) return <PedirClave/);
+    }
   });
   it("un enlace que no resuelve da 404 (notFound), con su página 'Este enlace ya no es válido'", () => {
     expect(page).toMatch(/if \(!r\.ok\) notFound\(\)/);
@@ -73,12 +81,21 @@ describe("acciones públicas (fuente)", () => {
   it("es 'use server' y sólo exporta funciones async", () => {
     expect(acciones.startsWith('"use server";')).toBe(true);
     expect(acciones).not.toMatch(/^export (const|let|var|type|interface|class)\b/m);
-    expect(NOMBRES.sort()).toEqual(["comentarAction", "comentarLaminaAction", "decidirAlbumAction", "descargarAction", "descargarOriginalAction", "descargarParteAction", "elegirFotoAction", "enviarSeleccionAction", "pagarFotosExtraAction", "pedirDescargaAction", "reproducirVideoAction", "vistasAction"]);
+    expect(NOMBRES.sort()).toEqual(["comentarAction", "comentarLaminaAction", "decidirAlbumAction", "descargarAction", "descargarOriginalAction", "descargarParteAction", "elegirFotoAction", "entrarConClaveAction", "enviarSeleccionAction", "pagarFotosExtraAction", "pedirDescargaAction", "reproducirVideoAction", "vistasAction"]);
   });
   it("toda acción pasa por el freno por IP y por el workspace del slug antes de tocar nada", () => {
-    for (const n of NOMBRES) expect(cuerpoDe(n), n).toMatch(/await entrar\("/);
+    for (const n of NOMBRES.filter((x) => x !== "entrarConClaveAction")) expect(cuerpoDe(n), n).toMatch(/await entrar\("/);
     const e = acciones.slice(acciones.indexOf("async function entrar"), acciones.indexOf("export async function"));
     expect(e.indexOf("visitanteDeAccion")).toBeLessThan(e.indexOf("workspaceDelSlug"));
+    // Con clave de acceso, ninguna acción corre sin la marca del navegador (salvo el equipo).
+    expect(e.indexOf("workspaceDelSlug")).toBeLessThan(e.indexOf("pasaLaClave(workspaceId)"));
+    expect(e).toMatch(/!\(await pasaLaClave\(workspaceId\)\) && !\(await abreAlguienDelEquipo\(workspaceId\)\)/);
+  });
+  it("la clave de acceso tiene su propio freno corto antes de leer la base", () => {
+    const c = cuerpoDe("entrarConClaveAction");
+    expect(c).toMatch(/visitanteDeAccion\("clave", 10\)/);
+    expect(c.indexOf("visitanteDeAccion")).toBeLessThan(c.indexOf("workspaceDelSlug"));
+    expect(c.indexOf("claveCoincide")).toBeLessThan(c.indexOf("recordarClave"));
   });
   it("ninguna acción confía en un workspace o cliente que mande el navegador: sólo slug y token", () => {
     expect(acciones).not.toMatch(/workspaceId: unknown|galeriaClienteId: unknown|clienteId: unknown/);

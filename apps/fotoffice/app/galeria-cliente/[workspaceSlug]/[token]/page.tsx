@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import { GaleriaAlbum } from "@/components/galeria-publica/galeria-album";
 import { GaleriaCliente } from "@/components/galeria-publica/galeria-cliente";
 import { GaleriaEntrega } from "@/components/galeria-publica/galeria-entrega";
+import { PedirClave } from "@/components/galeria-publica/pedir-clave";
+import { pasaLaClave } from "@/lib/galerias/clave-acceso-servidor";
 import { RecibirTodoPorCorreo } from "@/components/galeria-publica/recibir-todo";
 import { estadoDescargaDeCliente } from "@/lib/galerias/descargas";
 import { avisoDeVueltaGaleria, type ResultadoVueltaGaleria } from "@/lib/galerias/venta-publica";
@@ -48,9 +50,12 @@ export default async function GaleriaPublicaPage({ params, searchParams }: Props
   }
   const workspaceId = await workspaceDelSlug(workspaceSlug);
   if (!workspaceId) notFound();
+  const delEquipo = await abreAlguienDelEquipo(workspaceId);
+  // Con clave de acceso, se pide antes de mirar el token (así un enlace inventado no se distingue de uno real).
+  if (!delEquipo && !(await pasaLaClave(workspaceId))) return <PedirClave slug={workspaceSlug} />;
   const r = await resolverTokenGaleria(workspaceId, token);
   if (!r.ok) notFound();
-  if (!(await abreAlguienDelEquipo(workspaceId))) await registrarEntrada(r);
+  if (!delEquipo) await registrarEntrada(r);
   // Prueba de álbum: láminas por ronda, con pines; la ronda que se mira sale de `?ronda=N` (por omisión, la abierta).
   if (r.galeria.kind === "ALBUM") {
     const pedida = /^[1-9][0-9]{0,5}$/.test(unico(q.ronda) ?? "") ? Number(unico(q.ronda)) : null;

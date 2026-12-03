@@ -25835,6 +25835,8 @@ model FotofficeGaleriaAjustes {
   /// Estilos de portada y de grilla con que nacen las galerías nuevas (mismos valores que en `FotofficeGaleria`).
   defaultCoverStyle    String   @default("TAPA")
   defaultGridStyle     String   @default("JUSTIFICADA")
+  /// Clave de acceso que el cliente escribe una vez al abrir cualquier galería de la organización; null = sin clave.
+  accessCode           String?
   updatedAt            DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

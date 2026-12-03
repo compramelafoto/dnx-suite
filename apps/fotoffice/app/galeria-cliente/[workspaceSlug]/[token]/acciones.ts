@@ -10,7 +10,9 @@ import { comentarLamina, decidirAlbum } from "@/lib/galerias/publico-album";
 import { MENSAJES_PUBLICO } from "@/lib/galerias/publico-tipos";
 import type { ComentarioLamina, ComentarioPublico } from "@/lib/galerias/publico-tipos";
 import { workspaceDelSlug } from "@/lib/presupuestos/sitio";
-import { visitanteDeAccion } from "./visitante";
+import { claveCoincide } from "@/lib/galerias/clave-acceso";
+import { claveDeGalerias, pasaLaClave, recordarClave } from "@/lib/galerias/clave-acceso-servidor";
+import { abreAlguienDelEquipo, visitanteDeAccion } from "./visitante";
 
 /**
  * Acciones del enlace público de la galería, sin sesión: el token es la llave y el workspace sale del slug
@@ -25,7 +27,27 @@ async function entrar(accion: string, tope: number, slug: unknown) {
   if (!v.permitido) return { ok: false, error: MENSAJES_PUBLICO.demasiados, codigo: "TOPE" } as const satisfies Falla;
   const workspaceId = await workspaceDelSlug(slug);
   if (!workspaceId) return { ok: false, error: MENSAJES_PUBLICO.enlaceInvalido, codigo: "INVALIDO" } as const satisfies Falla;
+  // Con clave de acceso: sin la marca de este navegador no se hace nada (el equipo entra sin clave).
+  if (!(await pasaLaClave(workspaceId)) && !(await abreAlguienDelEquipo(workspaceId))) {
+    return { ok: false, error: MENSAJES_PUBLICO.faltaClave, codigo: "INVALIDO" } as const satisfies Falla;
+  }
   return { ok: true, workspaceId } as const;
+}
+
+/**
+ * La clave de acceso de las galerías: si coincide, deja la marca en el navegador. Freno propio y corto para que
+ * no se pueda probar clave tras clave. Una organización sin clave responde que sí (no hay nada que pedir).
+ */
+export async function entrarConClaveAction(slug: unknown, clave: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  const v = await visitanteDeAccion("clave", 10);
+  if (!v.permitido) return { ok: false, error: MENSAJES_PUBLICO.demasiados };
+  const workspaceId = await workspaceDelSlug(slug);
+  if (!workspaceId) return { ok: false, error: MENSAJES_PUBLICO.enlaceInvalido };
+  const vigente = await claveDeGalerias(workspaceId);
+  if (!vigente) return { ok: true };
+  if (!claveCoincide(clave, vigente)) return { ok: false, error: MENSAJES_PUBLICO.claveIncorrecta };
+  await recordarClave(workspaceId, vigente);
+  return { ok: true };
 }
 
 export async function elegirFotoAction(slug: unknown, token: unknown, fotoId: unknown, marcar: unknown): Promise<Salida<{ cantidad: number }>> {
