@@ -178,6 +178,12 @@ export type PedidoParaEmbudo =
       /** `PreCompraOrder.status`: CREATED, PAID_HELD, CANCELED. */
       orderStatus: string;
       items: ItemTiendaEscolar[];
+      /**
+       * El canje del pack, si ya se hizo (lo eligió la familia o el fotógrafo). Un canje sin
+       * librito deja el ítem en `APPROVED_BY_MATCH`, que solo no dice si ya se eligió: con esto
+       * el pedido sale de «Por canjear» y sigue como cualquier canje (copias o librito).
+       */
+      canje?: CanjeParaEmbudo | null;
     }
   | {
       kind: "PACK_EXTERNO";
@@ -193,6 +199,13 @@ export type PedidoParaEmbudo =
        */
       copias?: AvanceDeCopias | null;
     };
+
+/** Lo que importa de un pedido de canje para ubicarlo: sus libritos y sus copias. */
+export type CanjeParaEmbudo = {
+  disenos: DisenoParaEmbudo[];
+  tieneCopiasFisicas: boolean;
+  copias?: AvanceDeCopias | null;
+};
 
 /** Fechas de imprenta y entrega de un canje de sólo copias. */
 export type AvanceDeCopias = {
@@ -228,8 +241,10 @@ export function ubicarPedido(p: PedidoParaEmbudo): UbicacionEnEmbudo {
 
   if (p.orderStatus === "CANCELED") return "CANCELADO";
   if (p.orderStatus !== "PAID_HELD") return "PAGO_PENDIENTE";
-  if (p.items.length === 0) return "POR_CANJEAR";
-  return pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  const porItems = p.items.length === 0 ? "POR_CANJEAR" : pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  // Ya canjeado pero el ítem no avanzó (canje sin librito): sigue como un canje cualquiera.
+  if (porItems === "POR_CANJEAR" && p.canje) return ubicarPedido({ kind: "PACK_EXTERNO", canjeado: true, ...p.canje });
+  return porItems;
 }
 
 /** Cuántos pedidos hay en cada paso (y fuera de la línea). */

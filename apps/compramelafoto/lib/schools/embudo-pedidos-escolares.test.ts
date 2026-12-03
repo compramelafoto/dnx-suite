@@ -130,6 +130,54 @@ describe("ubicar un pedido", () => {
     assert.equal(ubicarPedido({ kind: "TIENDA_ESCOLAR", orderStatus: "PAID_HELD", items: [] }), "POR_CANJEAR");
   });
 
+  it("tienda escolar con el pack ya canjeado: sale de «Por canjear» aunque el ítem no avance", () => {
+    // Canje sin librito (p. ej. «Misma foto para todos» con una copia 15x21): el ítem queda en
+    // APPROVED_BY_MATCH, pero ya no hay nada para elegir.
+    const items = [{ status: "APPROVED_BY_MATCH", diseno: null }];
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: null },
+      }),
+      "PARA_IMPRIMIR",
+    );
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: { sentToPrintAt: "2026-12-03" } },
+      }),
+      "EN_IMPRENTA",
+    );
+    // Sólo digitales: la familia ya lo descargó.
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: false, copias: null },
+      }),
+      "ENTREGADO",
+    );
+    // Sin canje sigue esperando que alguien elija.
+    assert.equal(ubicarPedido({ kind: "TIENDA_ESCOLAR", orderStatus: "PAID_HELD", items }), "POR_CANJEAR");
+  });
+
+  it("tienda escolar canjeada: si el ítem ya avanzó, manda el ítem", () => {
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items: [{ status: "READY_TO_DESIGN", diseno: { status: "PENDING_PHOTOGRAPHER_APPROVAL" } }],
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: null },
+      }),
+      "REVISAR_DISENO",
+    );
+  });
+
   it("pack externo sin canje: por canjear", () => {
     assert.equal(
       ubicarPedido({ kind: "PACK_EXTERNO", canjeado: false, disenos: [], tieneCopiasFisicas: false }),
