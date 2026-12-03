@@ -374,11 +374,39 @@ describe("varias carpetas: mismas fotos o distintas", () => {
       name: `${unidades}× Carpeta escolar · 2 fotos`,
     });
 
-  it("sólo pregunta cuando hay más de una carpeta de varias fotos", () => {
+  it("pregunta cuando hay más de una unidad del mismo producto", () => {
     assert.equal(packPermiteMismasFotos([carpeta(1)]), false);
     assert.equal(packPermiteMismasFotos([carpeta(2)]), true);
-    // Copias sueltas de una foto: no es "la misma carpeta", no se pregunta.
-    assert.equal(packPermiteMismasFotos([ben({ includedQuantity: 3 })]), false);
+    // Copias sueltas: «3 copias» pueden ser tres iguales de la misma foto.
+    assert.equal(packPermiteMismasFotos([ben({ includedQuantity: 3 })]), true);
+    assert.equal(packPermiteMismasFotos([ben({ includedQuantity: 1 })]), false);
+  });
+
+  it("copias sueltas iguales: se elige una foto y sale en las tres copias", () => {
+    const plan = buildCanjeSlotPlan([ben({ includedQuantity: 3 })], { mismasFotos: true });
+    assert.equal(plan.slots.length, 1);
+    assert.equal(plan.groups[0].copias, 3);
+    assert.deepEqual(buildRedeemSelections(plan, [10])[0].units, [[10], [10], [10]]);
+  });
+
+  it("digitales repetidas no se preguntan: dos descargas iguales no sirven", () => {
+    assert.equal(packPermiteMismasFotos([ben({ kind: "DIGITAL", includedQuantity: 3 })]), false);
+  });
+
+  it("con carpetas repetidas la pregunta es por ellas: las copias sueltas siguen distintas", () => {
+    const plan = buildCanjeSlotPlan(
+      [carpeta(2), ben({ stableKey: "88:benefit:300", includedQuantity: 3, sortOrder: 1 })],
+      { mismasFotos: true }
+    );
+    assert.equal(plan.groups[0].copias, 2);
+    assert.equal(plan.groups[1].copias, 1);
+    assert.equal(plan.groups[1].units, 3);
+  });
+
+  it("copias sueltas distintas: un lugar por copia, como siempre", () => {
+    const plan = buildCanjeSlotPlan([ben({ includedQuantity: 3 })]);
+    assert.equal(plan.slots.length, 3);
+    assert.equal(plan.groups[0].copias, 1);
   });
 
   it("con mismas fotos se eligen sólo las de una carpeta", () => {
