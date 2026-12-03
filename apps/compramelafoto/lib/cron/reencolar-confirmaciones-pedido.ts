@@ -77,7 +77,16 @@ export async function runReencolarConfirmacionesPedido(options?: {
     select: { idempotencyKey: true },
   });
   const yaEncoladas = new Set(encolados.map((e) => e.idempotencyKey));
-  result.faltantes = sueltos.filter((id) => !yaEncoladas.has(claveConfirmacion(id)));
+  const sinComprobante = sueltos.filter((id) => !yaEncoladas.has(claveConfirmacion(id)));
+  // Los canjes que eligió el fotógrafo por la familia no llevan comprobante a propósito.
+  const elegidosPorFotografo = sinComprobante.length
+    ? await prisma.schoolPhotoChosenByPhotographer.findMany({
+        where: { redemptionOrderId: { in: sinComprobante } },
+        select: { redemptionOrderId: true },
+      })
+    : [];
+  const sinAviso = new Set(elegidosPorFotografo.map((e) => e.redemptionOrderId));
+  result.faltantes = sinComprobante.filter((id) => !sinAviso.has(id));
   result.gruposFaltantes = grupos.filter((g) => !yaEncoladas.has(claveComprobanteGrupo(g)));
 
   if (dryRun) return result;

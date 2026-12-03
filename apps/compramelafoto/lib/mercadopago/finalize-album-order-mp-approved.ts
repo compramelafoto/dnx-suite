@@ -102,10 +102,15 @@ export async function runAlbumOrderPaidSideEffects(params: {
    * encola aparte. Por defecto false: el resto de los pedidos sigue igual.
    */
   omitirComprobanteComprador?: boolean;
+  /**
+   * Canje que eligió el fotógrafo por la familia: no se avisa a nadie (ni comprobante ni WhatsApp
+   * a la familia, ni «pedido nuevo» al fotógrafo). El resto (espejo de impresión) sigue igual.
+   */
+  sinAvisos?: boolean;
 }): Promise<void> {
   const suppressClientDeliveryForPreventaPackOnly =
     params.origin === OrderOrigin.PREVENTA_PACK && params.items.length === 0;
-  if (!suppressClientDeliveryForPreventaPackOnly) {
+  if (!suppressClientDeliveryForPreventaPackOnly && !params.sinAvisos) {
     // Se espera a que quede en la cola: sin el await, la función podía terminar antes y el
     // comprobante se perdía sin rastro (pedido 3791, 03/10/2026). Si igual falla, el cron
     // horario lo vuelve a encolar (`lib/cron/reencolar-confirmaciones-pedido.ts`).
@@ -135,7 +140,9 @@ export async function runAlbumOrderPaidSideEffects(params: {
       },
     });
 
-    if (!hasFulfillmentPrintItems) {
+    if (params.sinAvisos) {
+      // El fotógrafo eligió él mismo: no hace falta avisarle que tiene un pedido nuevo.
+    } else if (!hasFulfillmentPrintItems) {
       queuePhotographerOrderNotification(params.orderId).catch((err) =>
         console.error("Error encolando email al fotógrafo (nuevo pedido):", err)
       );

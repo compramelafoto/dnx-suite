@@ -152,7 +152,7 @@ export default function MismaFotoPage() {
           <>
             <p role="status" className="m-0 mt-2 text-[#2f7d5b]">
               Listo: {estado.resultados.filter((r) => r.ok).length} pedidos quedaron con la foto
-              {estado.cursos.length === 1 ? ` de ${estado.cursos[0]}` : ""}. Cada familia recibe su correo.
+              {estado.cursos.length === 1 ? ` de ${estado.cursos[0]}` : ""}. No se le mandó correo a ninguna familia.
             </p>
             {estado.resultados.some((r) => !r.ok) ? (
               <div className="mt-4">

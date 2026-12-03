@@ -125,6 +125,27 @@ describe("runAlbumOrderPaidSideEffects — comprobante al comprador", () => {
     expect(queueOrderConfirmationEmail).not.toHaveBeenCalled();
   });
 
+  it("canje elegido por el fotógrafo: no avisa a nadie (ni familia ni fotógrafo)", async () => {
+    const confirmaciones = await import("@/lib/order-confirmation-email");
+    const whatsapp = await import("@/lib/whatsapp/sendOrderDelivery");
+    vi.mocked(confirmaciones.queuePhotographerOrderNotification).mockClear();
+    vi.mocked(confirmaciones.queuePhotographerPrintOrderNotification).mockClear();
+    vi.mocked(whatsapp.deliverOrderByWhatsApp).mockClear();
+
+    await runAlbumOrderPaidSideEffects({
+      orderId: 7562,
+      origin: "PACK_REDEMPTION" as never,
+      items: [{ productType: "PRINT" }],
+      paymentRef: "CANJE-PREVENTA-3589",
+      sinAvisos: true,
+    });
+
+    expect(queueOrderConfirmationEmail).not.toHaveBeenCalled();
+    expect(whatsapp.deliverOrderByWhatsApp).not.toHaveBeenCalled();
+    expect(confirmaciones.queuePhotographerOrderNotification).not.toHaveBeenCalled();
+    expect(confirmaciones.queuePhotographerPrintOrderNotification).not.toHaveBeenCalled();
+  });
+
   it("carrito de evento: no manda el comprobante por pedido (va uno por grupo)", async () => {
     await runAlbumOrderPaidSideEffects({
       orderId: 3,

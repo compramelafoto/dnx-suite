@@ -28,8 +28,8 @@ export type ResultadoMismaFoto = { packOrderId: number; ok: boolean; motivo?: st
 
 /**
  * POST `{ packOrderIds, photoId }`: «Misma foto para todos». El fotógrafo canjea varios packs de
- * un curso con la misma foto (la grupal), como si hubiera elegido uno por uno: cada familia
- * recibe su correo y el canje queda marcado como elegido por el fotógrafo.
+ * un curso con la misma foto (la grupal), como si hubiera elegido uno por uno. El canje queda marcado como elegido por el
+ * fotógrafo y por eso no se le manda correo a nadie (ver `completePreventaRedemption`).
  *
  * Sólo entran los packs en los que cada producto lleva una foto y una unidad (ver
  * `seleccionesConUnaFoto`). En los libritos, la impresión la autoriza el fotógrafo con los textos

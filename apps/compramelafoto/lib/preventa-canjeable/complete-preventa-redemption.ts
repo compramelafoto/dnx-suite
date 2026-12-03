@@ -39,12 +39,18 @@ export async function completePreventaRedemption(
   // Canje de prueba del fotógrafo (pedido DEMO): ni comprobante a la "familia", ni WhatsApp,
   // ni aviso de pedido nuevo. La descarga se prepara igual, para verla en Pedidos.
   if (!order.isTest) {
+    // Si lo eligió el fotógrafo por la familia, no se avisa a nadie: ni a la familia ni a él.
+    const elegidoPorFotografo = await prisma.schoolPhotoChosenByPhotographer.findUnique({
+      where: { redemptionOrderId },
+      select: { id: true },
+    });
     try {
       await runAlbumOrderPaidSideEffects({
         orderId: redemptionOrderId,
         origin: order.origin,
         items: order.items,
         paymentRef: `CANJE-PREVENTA-${packOrderId}`,
+        sinAvisos: elegidoPorFotografo != null,
       });
     } catch (err) {
       console.error("[preventa_redeem] side_effects_failed", { redemptionOrderId, err });
