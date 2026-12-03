@@ -101,10 +101,14 @@ for (const n of [3, 12, 150, 1200]) {
     assert.deepEqual([...enOrden].sort(ordenMac), enOrden);
     assert.deepEqual([...enOrden].sort(ordenOrdinal), enOrden);
     // Los archivos de control quedan primeros.
-    const conControl = [...enOrden, ARCHIVOS_DE_CONTROL.leeme, ARCHIVOS_DE_CONTROL.resumen];
+    const control = Object.values(ARCHIVOS_DE_CONTROL);
+    const conControl = [...enOrden, ...control];
     for (const orden of [ordenMac, ordenOrdinal]) {
       const ordenados = [...conControl].sort(orden);
-      assert.ok(ordenados.slice(0, 2).every((x) => x.startsWith("000 - ")), ordenados.slice(0, 3).join(" | "));
+      assert.ok(
+        ordenados.slice(0, control.length).every((x) => x.startsWith("000 - ")),
+        ordenados.slice(0, control.length + 1).join(" | "),
+      );
     }
     // Siempre el mismo ancho de número.
     const ancho = Math.max(3, String(n).length);
