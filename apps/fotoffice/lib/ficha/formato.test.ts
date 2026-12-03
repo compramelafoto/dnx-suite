@@ -30,6 +30,8 @@ describe("formato de la ficha", () => {
     expect(filtrosVisibles(true).map((f) => f.texto)).toEqual(["Todo", "Notas", "Cambios", "Mensajes", "Plata", "Portal", "Carnets", "Archivos"]);
     expect(filtrosVisibles(false).map((f) => f.texto)).not.toContain("Plata");
     expect(filtrosVisibles(false)[0]).toEqual({ valor: null, texto: "Todo" });
+    expect(filtrosVisibles(true).map((f) => f.texto)).not.toContain("Proyectos");
+    expect(filtrosVisibles(true, true).map((f) => f.texto).slice(-3)).toEqual(["Proyectos", "Galerías", "Testimonios"]);
   });
   it("tipo de archivo: el declarado, o el de la extensión si no hay", () => {
     expect(tipoDeArchivo("dni.pdf", "application/pdf")).toBe("application/pdf");

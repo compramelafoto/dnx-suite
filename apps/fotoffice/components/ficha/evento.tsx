@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { History, IdCard, Mail, MessageCircle, Paperclip, StickyNote, UserRound, Wallet, type LucideIcon } from "lucide-react";
+import { FolderKanban, History, IdCard, Images, Mail, MessageCircle, Paperclip, Quote, StickyNote, UserRound, Wallet, type LucideIcon } from "lucide-react";
 import { MensajeRegistrado } from "@/components/mensajes/mensaje-registrado";
 import type { EventoFichaWire, TipoEvento } from "@/lib/ficha/linea-de-tiempo";
 import { fechaHoraBA } from "@/lib/ficha/formato";
@@ -12,6 +12,9 @@ const ICONOS: Record<TipoEvento, LucideIcon> = {
   portal: UserRound,
   carnets: IdCard,
   adjuntos: Paperclip,
+  proyectos: FolderKanban,
+  galerias: Images,
+  testimonios: Quote,
 };
 
 /** Un hecho de la línea de tiempo que no es una nota: título, quién y cuándo, y el detalle. */
