@@ -229,9 +229,10 @@ const selectForExtensionFallback = (err: any) => {
 
 /**
  * Cuando ya hay galería y el catálogo de preventa sigue activo: no bloqueamos la vista;
- * recordamos canje para quien ya compró. Compras nuevas siguen en la UI de galería (ClientAlbumView).
+ * recordamos canje para quien ya compró y damos acceso a la compra de packs: con fotos subidas,
+ * el catálogo sólo trae packs POST_UPLOAD, que se compran en `/album/[slug]/preventa`.
  */
-function PreventaRedemptionBanner() {
+function PreventaRedemptionBanner({ buyHref }: { buyHref: string | null }) {
   return (
     <section
       className="w-full bg-[#fffbf7] border-b border-[#c27b3d]/20"
@@ -240,14 +241,26 @@ function PreventaRedemptionBanner() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <p className="text-sm sm:text-base font-semibold text-[#1a1a1a] leading-snug">
-          ¿Compraste preventa? Ingresá para canjear tu pack
+          {buyHref
+            ? "Los packs siguen a la venta. ¿Ya compraste? Ingresá para canjear tu pack"
+            : "¿Compraste preventa? Ingresá para canjear tu pack"}
         </p>
+        <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+        {buyHref ? (
+          <Link
+            href={buyHref}
+            className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#1a1a1a] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-black transition-colors"
+          >
+            Comprar pack
+          </Link>
+        ) : null}
         <Link
           href="/cliente/recuperar-pack"
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#c27b3d] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#b26f36] transition-colors"
         >
           Ingresar / recuperar acceso
         </Link>
+        </div>
       </div>
     </section>
   );
@@ -685,7 +698,11 @@ export default async function AlbumPublicPage({
         <PhotographerHeader photographer={photographer} handler={photographer.publicPageHandler} />
       ) : null}
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
-      {hasActivePreventaCatalogPacks ? <PreventaRedemptionBanner /> : null}
+      {hasActivePreventaCatalogPacks ? (
+        <PreventaRedemptionBanner
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
+        />
+      ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>
         {activeFolders.length > 0 && hasPhotos && !isAccessBlocked ? (
           <EventGalleryFolderChips
