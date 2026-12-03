@@ -7,7 +7,8 @@ import BarraDePasos from "@/components/fotografo/BarraDePasos";
 import TablaParaImprimir from "./TablaParaImprimir";
 import FiltrosParaImprimir from "./FiltrosParaImprimir";
 import { FILTRO_VACIO, filtrarParaImprimir, type FiltroParaImprimir } from "@/lib/print-batches/filtro-para-imprimir";
-import { useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
+import { comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
+import { buscarEnTodo, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
 import TarjetaDeLote from "./TarjetaDeLote";
 import DialogoEnviarLote, { type DatosDeEnvio } from "./DialogoEnviarLote";
 import {
@@ -163,6 +164,8 @@ export default function PanelImpresiones() {
   );
   const [avisarImpresos, setAvisarImpresos] = useState(true);
   const [filtro, setFiltro] = useEstadoGuardado<FiltroParaImprimir>("impresiones:filtro", FILTRO_VACIO, filtroGuardado);
+  /** Palabra clave: busca en todos los datos de cada pedido y de cada lote, en todos los pasos. */
+  const [busqueda, setBusqueda] = useEstadoGuardado<string>("impresiones:busqueda", "", comoTexto);
   const yaDesplazo = useRef(false);
 
   const cargar = useCallback(async () => {
@@ -334,7 +337,18 @@ export default function PanelImpresiones() {
     return error ? <Mensaje tipo="error">{error}</Mensaje> : <p className="text-gray-600">Cargando...</p>;
   }
 
-  const porColumna = (c: Columna) => datos.lotes.filter((l) => columnaDelLote(l.estado) === c);
+  // Con una palabra clave, cada paso muestra sólo los pedidos y los lotes que la tienen en algún dato
+  // (un lote entra entero si coincide él o alguno de sus pedidos).
+  const buscando = palabrasDe(busqueda).length > 0;
+  const vistos: DatosDelPanel = buscando
+    ? {
+        ...datos,
+        paraImprimir: datos.paraImprimir.filter((p) => buscarEnTodo(p, busqueda)),
+        lotes: datos.lotes.filter((l) => buscarEnTodo(l, busqueda)),
+      }
+    : datos;
+
+  const porColumna = (c: Columna) => vistos.lotes.filter((l) => columnaDelLote(l.estado) === c);
   const tarjeta = (l: LoteDelPanel) => (
     <TarjetaDeLote
       key={l.id}
@@ -351,18 +365,18 @@ export default function PanelImpresiones() {
       onQuitar={quitar}
     />
   );
-  const conteo = conteoDelPanel(datos);
+  const conteo = conteoDelPanel(vistos);
   const vista: Columna = paso ?? pasoInicialDelPanel(conteo);
   const info = PASOS_DEL_PANEL.find((p) => p.clave === vista)!;
   const armados = porColumna("PARA_IMPRIMIR");
   const enLab = porColumna("EN_LABORATORIO");
   const recibidos = porColumna("LISTOS");
-  const listos = pedidosListosParaEntregar(datos.lotes);
+  const listos = pedidosListosParaEntregar(vistos.lotes);
   const entregados = porColumna("ENTREGADOS");
   // Lo que se ve con el buscador y los filtros; las acciones sólo toman lo marcado que se ve.
-  const visibles = filtrarParaImprimir(datos.paraImprimir, filtro);
+  const visibles = filtrarParaImprimir(vistos.paraImprimir, filtro);
   const elegidos = visibles.filter((p) => seleccion.has(p.albumOrderId));
-  const ocultos = datos.paraImprimir.filter((p) => seleccion.has(p.albumOrderId)).length - elegidos.length;
+  const ocultos = vistos.paraImprimir.filter((p) => seleccion.has(p.albumOrderId)).length - elegidos.length;
   const lab = laboratorioDeLaSeleccion(elegidos);
 
   function elegirPaso(c: Columna) {
@@ -374,6 +388,31 @@ export default function PanelImpresiones() {
 
   return (
     <div className="space-y-6">
+      <div>
+        <label className="mb-1 block text-xs text-gray-600" htmlFor="buscar-impresiones">
+          Buscar
+        </label>
+        <input
+          id="buscar-impresiones"
+          type="search"
+          value={busqueda}
+          onChange={(e) => {
+            setBusqueda(e.target.value);
+            setSeleccion(new Set());
+          }}
+          placeholder="Nombre, correo, teléfono, número de pedido, álbum, lote, laboratorio…"
+          autoComplete="off"
+          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+        />
+        {buscando ? (
+          <p className="mt-1 text-xs text-gray-600">
+            Mostrando sólo lo que coincide con la búsqueda, en todos los pasos.{" "}
+            <button type="button" className="text-[#c27b3d] hover:underline" onClick={() => setBusqueda("")}>
+              Borrar búsqueda
+            </button>
+          </p>
+        ) : null}
+      </div>
       <BarraDePasos
         pasos={PASOS_DEL_PANEL.map((p) => ({ ...p, cantidad: conteo[p.clave] }))}
         activo={vista}
@@ -395,7 +434,7 @@ export default function PanelImpresiones() {
             </span>
           ) : null}
         </div>
-        {vista === "PARA_IMPRIMIR" && datos.paraImprimir.length > 0 ? (
+        {vista === "PARA_IMPRIMIR" && vistos.paraImprimir.length > 0 ? (
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
@@ -444,21 +483,21 @@ export default function PanelImpresiones() {
           ) : null}
           <section className="space-y-3">
             {armados.length ? <Subtitulo>Pedidos para armar un lote</Subtitulo> : null}
-            {datos.paraImprimir.length ? (
+            {vistos.paraImprimir.length ? (
               <FiltrosParaImprimir
-                pedidos={datos.paraImprimir}
-                laboratorios={datos.laboratorios}
+                pedidos={vistos.paraImprimir}
+                laboratorios={vistos.laboratorios}
                 filtro={filtro}
                 onCambiar={setFiltro}
                 mostrados={visibles.length}
               />
             ) : null}
-            {datos.paraImprimir.length && !visibles.length ? (
+            {vistos.paraImprimir.length && !visibles.length ? (
               <Vacio>Ningún pedido coincide con la búsqueda o los filtros.</Vacio>
-            ) : datos.paraImprimir.length ? (
+            ) : vistos.paraImprimir.length ? (
               <TablaParaImprimir
                 pedidos={visibles}
-                laboratorios={datos.laboratorios}
+                laboratorios={vistos.laboratorios}
                 seleccion={seleccion}
                 onCambiarSeleccion={setSeleccion}
                 deshabilitada={ocupado}
@@ -509,7 +548,7 @@ export default function PanelImpresiones() {
       {enviarLote ? (
         <DialogoEnviarLote
           lote={enviarLote}
-          laboratorios={datos.laboratorios}
+          laboratorios={vistos.laboratorios}
           enviando={ocupado}
           error={errorEnvio}
           onCancelar={() => setEnviarLote(null)}
