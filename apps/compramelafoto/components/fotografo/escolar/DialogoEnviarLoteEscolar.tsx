@@ -87,7 +87,7 @@ export default function DialogoEnviarLoteEscolar({ trabajos, libritos, topeJpg, 
             Mandar a imprimir al laboratorio
           </h2>
           <p className="mt-1 text-xs text-gray-600">
-            Se arma un lote nuevo con {trabajos}, pasan a «En imprenta» y al laboratorio le llega un correo con el enlace para
+            Se arma un lote nuevo con {trabajos}, pasan a «En el laboratorio» y al laboratorio le llega un correo con el enlace para
             bajarlo.
           </p>
         </div>

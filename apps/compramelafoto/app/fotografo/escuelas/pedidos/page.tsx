@@ -15,6 +15,9 @@ import RevisionDeCorrido, {
   type ResumenRevision,
 } from "@/components/fotografo/escolar/RevisionDeCorrido";
 import { MAX_LIBRITOS_POR_ZIP, MAX_LIBRITOS_POR_ZIP_JPG as MAX_ZIP_JPG } from "@/lib/design-v2/produccion-reglas";
+import type { EnvioDelLote } from "@/lib/design-v2/produccion";
+import { agruparEnElLaboratorio, faseDelLote, seguimientoDelLote, textoDeLaFase } from "@/lib/print-batches/panel";
+import { COLOR_DE_LA_FASE } from "@/components/fotografo/impresiones/TarjetaDeLote";
 import DialogoEnviarLoteEscolar, { type DatosDeEnvioEscolar } from "@/components/fotografo/escolar/DialogoEnviarLoteEscolar";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
@@ -62,6 +65,8 @@ type Lote = {
   enviadoAt: string | null;
   impresos: number;
   entregados: number;
+  /** Mandado al laboratorio desde el sistema: a cuál, en qué formato y lo que registró el laboratorio. */
+  envio: EnvioDelLote | null;
 };
 
 /** Avance de imprenta de un pedido de sólo copias impresas (sin librito). */
@@ -140,6 +145,24 @@ type Vista = PasoEmbudo | "FUERA";
 
 /** Pasos que para los packs cobrados por fuera todavía no se registran (tanda 2). */
 const PASOS_PROXIMAMENTE: PasoEmbudo[] = [];
+
+/**
+ * Los lotes del paso «En el laboratorio», agrupados como en «Impresiones»: esperando que el
+ * laboratorio los descargue, descargados, en producción, listos. Los lotes viejos (armados antes de
+ * mandarse desde el sistema) van aparte, sin seguimiento.
+ */
+function gruposDeLotes(lotes: Lote[]): Array<{ titulo: string; lotes: Lote[] }> {
+  const conEnvio = lotes.filter((l) => l.envio);
+  const grupos = agruparEnElLaboratorio(
+    conEnvio.map((l) => ({ ...l.envio!, porFuera: false, lote: l })),
+  ).map((g) => ({ titulo: g.titulo, lotes: g.lotes.map((x) => x.lote) }));
+  const agrupados = new Set(grupos.flatMap((g) => g.lotes.map((l) => l.nombre)));
+  const recibidos = conEnvio.filter((l) => !agrupados.has(l.nombre));
+  const viejos = lotes.filter((l) => !l.envio);
+  if (recibidos.length) grupos.push({ titulo: "Recibidos, con trabajos sin marcar impresos", lotes: recibidos });
+  if (viejos.length) grupos.push({ titulo: "Mandados antes, por fuera del sistema", lotes: viejos });
+  return grupos;
+}
 
 const clave = (o: Order) => `${o.kind ?? "TIENDA_ESCOLAR"}-${o.id}`;
 /** Pedidos del álbum (no de la tienda escolar): su avance vive en el diseño o en su fila de copias. */
@@ -615,7 +638,7 @@ export default function FotografoEscuelasPedidosPage() {
     setEnvio({ ids, copias });
   }
 
-  /** Arma el lote nuevo, lo pasa a «En imprenta» y se lo manda al laboratorio elegido. */
+  /** Arma el lote nuevo, lo pasa a «En el laboratorio» y se lo manda al laboratorio elegido. */
   async function enviarAlLaboratorio(datos: DatosDeEnvioEscolar) {
     if (!envio) return;
     setOcupado("lote");
@@ -633,7 +656,7 @@ export default function FotografoEscuelasPedidosPage() {
       setEnvio(null);
       setMensaje({
         tono: "ok",
-        texto: `Listo: ${d.nombre} con ${plural(d.cantidad, "pedido", "pedidos")}, mandado al laboratorio en ${datos.formato}. Lo encontrás en «En imprenta».`,
+        texto: `Listo: ${d.nombre} con ${plural(d.cantidad, "pedido", "pedidos")}, mandado al laboratorio en ${datos.formato}. Lo encontrás en «En el laboratorio».`,
       });
       setSeleccion(new Set());
       await Promise.all([recargar(), cargarLotes()]);
@@ -849,7 +872,7 @@ export default function FotografoEscuelasPedidosPage() {
         if (esDelAlbum(o)) {
           return (
             <span className="text-xs text-gray-600">
-              {o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? "En imprenta"}
+              {o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? "En el laboratorio"}
             </span>
           );
         }
@@ -1060,15 +1083,47 @@ export default function FotografoEscuelasPedidosPage() {
         const enCurso = lotes.filter((l) => l.impresos < l.cantidad);
         return (
           <>
-            {enCurso.length === 0 ? nota("No hay lotes esperando a la imprenta.") : null}
-            <div className="grid gap-2 sm:grid-cols-2">
-              {enCurso.map((l) => (
+            {enCurso.length === 0 ? nota("No hay lotes en el laboratorio.") : null}
+            {gruposDeLotes(enCurso).map((g) => (
+              <div key={g.titulo} className="space-y-1.5">
+                <p className="m-0 text-xs font-semibold uppercase tracking-wide text-gray-500">{g.titulo}</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {g.lotes.map((l) => {
+                    const fase = l.envio ? faseDelLote({ ...l.envio, porFuera: false }) : null;
+                    const seguimiento = l.envio ? seguimientoDelLote({ ...l.envio, porFuera: false }) : [];
+                    return (
                 <div key={l.nombre} className="rounded-lg border border-gray-200 bg-white p-3">
-                  <p className="m-0 text-sm font-semibold text-gray-900">{l.nombre}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="m-0 text-sm font-semibold text-gray-900">
+                      {l.nombre}
+                      {l.envio?.laboratorio ? <span className="font-normal text-gray-600"> · {l.envio.laboratorio}</span> : null}
+                    </p>
+                    {fase ? (
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${COLOR_DE_LA_FASE[fase] ?? "bg-gray-100 text-gray-700"}`}>
+                        {textoDeLaFase(fase)}
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="m-0 text-xs text-gray-600">
                     {textoTrabajos(l.libritos, l.copias)} · {l.impresos} impresos
+                    {l.envio ? ` · en ${l.envio.formato}` : ""}
                   </p>
-                  <p className="m-0 mt-2 text-xs font-medium text-gray-600">Descargar para la imprenta</p>
+                  {seguimiento.length ? (
+                    <ol aria-label="Seguimiento del lote" className="m-0 mt-1 flex list-none flex-wrap gap-x-3 gap-y-0.5 p-0 text-[11px] text-gray-600">
+                      {seguimiento.map((p) => (
+                        <li key={p.texto}>
+                          <span className="text-emerald-700">✓</span> {p.texto} <span className="text-gray-400">{p.cuando}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : null}
+                  {l.envio && l.envio.estado === "ENVIADO" && !l.envio.labDescargoAt ? (
+                    <p className="m-0 mt-1 text-[11px] text-gray-500">Cuando el laboratorio descargue las fotos lo vas a ver acá.</p>
+                  ) : null}
+                  {l.envio?.mensaje ? (
+                    <p className="m-0 mt-1 text-[11px] text-gray-600">Tu mensaje: “{l.envio.mensaje}”</p>
+                  ) : null}
+                  <p className="m-0 mt-2 text-xs font-medium text-gray-600">Bajar el lote (el mismo que baja el laboratorio)</p>
                   <div className="mt-1 grid grid-cols-3 gap-2">
                     <button
                       type="button"
@@ -1116,15 +1171,18 @@ export default function FotografoEscuelasPedidosPage() {
                       className={btnPrincipal}
                       disabled={!!ocupado}
                       onClick={() =>
-                        void marcar("IMPRESO", { lote: l.nombre }, `¿Volvió impreso todo el ${l.nombre}? Pasa a «Para entregar».`)
+                        void marcar("IMPRESO", { lote: l.nombre }, `¿Volvió impreso todo el ${l.nombre}? Pasa a «Listos para entregar».`)
                       }
                     >
                       Marcar lote impreso
                     </button>
                   </div>
                 </div>
-              ))}
-            </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
             {marcadosImpresos ? (
               <div className="flex flex-wrap gap-2">
                 <button
@@ -1144,7 +1202,7 @@ export default function FotografoEscuelasPedidosPage() {
               </div>
             ) : null}
             {nota(
-              "Cuando la imprenta te los devuelva, marcá el lote impreso. Si alguno salió mal, marcalo y tocá «Volver a «Para imprimir»» para sacarlo del lote y reimprimirlo.",
+              "Cuando el laboratorio te los devuelva, marcá el lote impreso: pasa a «Listos para entregar» y el lote queda «Recibido» en el laboratorio. Si alguno salió mal, marcalo y tocá «Volver a «Para imprimir»» para sacarlo del lote y reimprimirlo.",
             )}
           </>
         );
