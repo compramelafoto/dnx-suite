@@ -11,6 +11,9 @@ import { loteDelLab, marcarDescargado } from "@/lib/print-batches/lote-del-lab";
 import { ENLACE_INVALIDO } from "@/lib/print-batches/puerta-del-lab";
 import { remitoDelLote } from "@/lib/print-batches/impresos-del-lote";
 import { nombreDeLaParte, responderZipDeLaParte } from "@/lib/print-batches/zip-del-lote";
+import { cargarLibritos } from "@/lib/design-v2/produccion";
+import { cargarPedidosDeCopias } from "@/lib/design-v2/copias-en-produccion";
+import { responderZipEscolar } from "@/lib/design-v2/zip-del-lote-escolar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,6 +29,21 @@ export async function GET(req: NextRequest, ctx: { params: Promise<{ token: stri
     const encontrado = await loteDelLab(token);
     if (!encontrado) return responder({ error: ENLACE_INVALIDO }, 404);
     const { batchId, lote } = encontrado;
+
+    // Lote escolar: un solo ZIP con los libritos y las copias sueltas, en el formato que eligió el
+    // fotógrafo. Se arma como lo baja él (mismos archivos y orden), con los trabajos de ese lote.
+    if (lote.escolar) {
+      const actor = { id: encontrado.photographerId, role: "PHOTOGRAPHER" };
+      const [libros, pedidos] = await Promise.all([
+        cargarLibritos(actor, { lote: encontrado.nombre }),
+        cargarPedidosDeCopias(actor, { lote: encontrado.nombre }),
+      ]);
+      if (libros.length === 0 && pedidos.length === 0) return responder({ error: "Este lote no tiene trabajos para descargar." }, 404);
+      const res = await responderZipEscolar(actor, encontrado.nombre, lote.formato === "PDF" ? "pdf" : "jpg", libros, pedidos);
+      if (res.ok) await marcarDescargado(batchId);
+      for (const [k, v] of Object.entries(CABECERAS)) res.headers.set(k, v);
+      return res;
+    }
 
     const parte = Number(req.nextUrl.searchParams.get("parte") ?? "1");
     if (!Number.isInteger(parte) || parte < 1 || parte > lote.partes) {

@@ -17,6 +17,8 @@ import {
   type EstadoDelLab,
 } from "./puerta-del-lab";
 import type { EntregaLote, EstadoLote } from "./reglas";
+import type { FormatoEscolar } from "./correos";
+import { formatoDelLote, trabajoDelResumen } from "./lote-escolar-reglas";
 
 /**
  * El lote que ve el laboratorio con el enlace (sin cuenta). Sólo se busca por el hash del token;
@@ -48,14 +50,20 @@ export type LoteParaElLab = {
   pedidos: PedidoParaElLab[];
   partes: number;
   botones: Array<{ hacia: EstadoDelLab; texto: string }>;
+  /** Lote de fotos escolares (libritos y copias sueltas), con el formato que eligió el fotógrafo. */
+  escolar: boolean;
+  formato: FormatoEscolar | null;
 };
 
-export async function loteDelLab(token: string): Promise<{ batchId: number; lote: LoteParaElLab } | null> {
+export async function loteDelLab(
+  token: string,
+): Promise<{ batchId: number; photographerId: number; nombre: string; lote: LoteParaElLab } | null> {
   if (!tokenConFormatoValido(token)) return null;
   const b = await prisma.printBatch.findUnique({
     where: { tokenHash: hashDeToken(token) },
     select: {
       id: true, nombre: true, estado: true, entregaPreferida: true, mensajeAlLab: true, fechaPrometida: true,
+      tipo: true, photographerId: true,
       photographer: { select: { name: true, companyName: true } },
       entries: {
         where: { quitadoAt: null },
@@ -67,6 +75,7 @@ export async function loteDelLab(token: string): Promise<{ batchId: number; lote
   if (!b || b.estado === "ANULADO") return null;
 
   const fotografo = nombreDelFotografo(b.photographer);
+  const escolar = b.tipo === "ESCOLAR";
   const resumenes = b.entries.map((e) => ({ e, r: leerResumen(e.resumen) }));
   const copias = copiasDelLote(resumenes.map((x) => x.r));
   const lote: LoteParaElLab = {
@@ -82,17 +91,23 @@ export async function loteDelLab(token: string): Promise<{ batchId: number; lote
     totalCopias: copias.reduce((s, c) => s + c.cantidad, 0),
     pedidos: resumenes.map(({ e, r }) => ({
       pedido: r.pedido ?? e.albumOrderId,
-      aNombreDe: aNombreDe(fotografo, r.cliente),
+      // Escolar: el alumno (va en el sobre); común: «<Fotógrafo> + <Cliente>».
+      aNombreDe: escolar ? r.cliente : aNombreDe(fotografo, r.cliente),
       album: r.album,
-      copias: textoDeCopias(r.copias),
+      copias: escolar ? trabajoDelResumen(e.resumen) : textoDeCopias(r.copias),
       totalCopias: r.totalCopias,
       retiraCliente: e.retiraCliente ? MARCA_RETIRA_CLIENTE : null,
     })),
-    // Mismo orden y mismos pedidos que `zip-del-lote` (vivos con pedido de álbum, por id).
-    partes: partesDelLote(b.entries.flatMap((e) => (e.albumOrderId != null ? [e.albumOrderId] : []))).length,
+    // Común: mismo orden y mismos pedidos que `zip-del-lote` (vivos con pedido de álbum, por id).
+    // Escolar: un solo ZIP con todo el lote.
+    partes: escolar
+      ? b.entries.length > 0 ? 1 : 0
+      : partesDelLote(b.entries.flatMap((e) => (e.albumOrderId != null ? [e.albumOrderId] : []))).length,
     botones: botonesDelLab(b.estado, b.entregaPreferida),
+    escolar,
+    formato: escolar ? formatoDelLote(b.entries.map((e) => e.resumen)) : null,
   };
-  return { batchId: b.id, lote };
+  return { batchId: b.id, photographerId: b.photographerId, nombre: b.nombre, lote };
 }
 
 /** Primera vez que el laboratorio abre el enlace. */

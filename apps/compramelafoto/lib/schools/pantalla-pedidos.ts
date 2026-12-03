@@ -159,13 +159,12 @@ export function planDeAdelanto(p: PedidoParaAdelantar): PlanDeAdelanto {
     case "PARA_IMPRIMIR": {
       const ids = p.disenos.filter((d) => APROBADO.has(d.status) && !d.sentToPrintAt).map((d) => d.id);
       const copias = copiasSi((c) => !c.sentToPrintAt);
+      // Mandar a imprimir es mandarlo al laboratorio, y para eso hay que elegir el laboratorio y el
+      // formato: se hace desde Pedidos escolares, no arrastrando la tarjeta.
       if (ids.length > 0 || copias.length > 0) {
         return {
-          puede: true,
-          destino: "EN_IMPRENTA",
-          explicacion: `Vas a mandar a imprimir ${trabajos(ids.length, copias.length)} en un lote nuevo. Después bajás el ZIP desde el pedido o desde Pedidos escolares.`,
-          aviso: null,
-          llamadas: [{ url: "/api/fotografo/escolar/lotes", body: { ids, copias } }],
+          puede: false,
+          motivo: `Para mandar a imprimir ${trabajos(ids.length, copias.length)} usá «Mandar al laboratorio» en Pedidos escolares: ahí elegís el laboratorio y si va en JPG o PDF.`,
         };
       }
       const exportados = itemsEn("EXPORTED");
