@@ -24,6 +24,7 @@ import {
   ensurePackAccessTokenForOrder,
 } from "@/lib/preventa-canjeable/pack-access-tokens";
 import { queuePreventaPackAccessEmail } from "@/lib/order-confirmation-email";
+import { familiaRecibeAvisoDelCanje } from "@/lib/preventa-canjeable/avisos-canje-del-fotografo";
 import {
   readPackDefinitionIdFromOrderPricingSnapshot,
   readPackDefinitionIdFromPaymentMetadata,
@@ -102,10 +103,17 @@ export async function runAlbumOrderPaidSideEffects(params: {
    * encola aparte. Por defecto false: el resto de los pedidos sigue igual.
    */
   omitirComprobanteComprador?: boolean;
+  /**
+   * Canje que eligió el fotógrafo por la familia: al fotógrafo no se le avisa «pedido nuevo», y a
+   * la familia sólo si trae digitales (el comprobante lleva el link de descarga). Ver
+   * `familiaRecibeAvisoDelCanje`. El resto (espejo de impresión) sigue igual.
+   */
+  elegidoPorFotografo?: boolean;
 }): Promise<void> {
   const suppressClientDeliveryForPreventaPackOnly =
     params.origin === OrderOrigin.PREVENTA_PACK && params.items.length === 0;
-  if (!suppressClientDeliveryForPreventaPackOnly) {
+  const avisarAFamilia = !params.elegidoPorFotografo || familiaRecibeAvisoDelCanje(params.items);
+  if (!suppressClientDeliveryForPreventaPackOnly && avisarAFamilia) {
     // Se espera a que quede en la cola: sin el await, la función podía terminar antes y el
     // comprobante se perdía sin rastro (pedido 3791, 03/10/2026). Si igual falla, el cron
     // horario lo vuelve a encolar (`lib/cron/reencolar-confirmaciones-pedido.ts`).
@@ -135,7 +143,9 @@ export async function runAlbumOrderPaidSideEffects(params: {
       },
     });
 
-    if (!hasFulfillmentPrintItems) {
+    if (params.elegidoPorFotografo) {
+      // El fotógrafo eligió él mismo: no hace falta avisarle que tiene un pedido nuevo.
+    } else if (!hasFulfillmentPrintItems) {
       queuePhotographerOrderNotification(params.orderId).catch((err) =>
         console.error("Error encolando email al fotógrafo (nuevo pedido):", err)
       );
