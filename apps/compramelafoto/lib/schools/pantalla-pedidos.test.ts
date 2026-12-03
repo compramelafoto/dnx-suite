@@ -82,7 +82,7 @@ describe("adelantar un pedido al paso siguiente", () => {
     assert.equal(planDeAdelanto({ paso: "REVISAR_DISENO", disenos: [], items: [{ id: 1, status: "READY_TO_DESIGN" }] }).puede, false);
   });
 
-  it("para imprimir → un lote con los aprobados que no se mandaron", () => {
+  it("para imprimir → no se arrastra: se manda al laboratorio desde Pedidos escolares", () => {
     const plan = planDeAdelanto({
       paso: "PARA_IMPRIMIR",
       disenos: [
@@ -90,8 +90,11 @@ describe("adelantar un pedido al paso siguiente", () => {
         { id: 4, status: "EXPORTED", sentToPrintAt: "2026-11-01" },
       ],
     });
-    assert.ok(plan.puede);
-    assert.deepEqual(plan.llamadas, [{ url: "/api/fotografo/escolar/lotes", body: { ids: [3], copias: [] } }]);
+    assert.ok(!plan.puede);
+    if (!plan.puede) {
+      assert.match(plan.motivo, /Mandar al laboratorio/);
+      assert.match(plan.motivo, /JPG o PDF/);
+    }
   });
 
   it("para imprimir sin librito, de la tienda → marca los ítems en imprenta", () => {
@@ -103,10 +106,8 @@ describe("adelantar un pedido al paso siguiente", () => {
   it("copias sueltas sin librito: lote, impreso y entregado por su pedido de canje", () => {
     const base = { disenos: [], redemptionOrderId: 4801 };
     const lote = planDeAdelanto({ ...base, paso: "PARA_IMPRIMIR", copias: { sentToPrintAt: null } });
-    assert.ok(lote.puede);
-    assert.equal(lote.destino, "EN_IMPRENTA");
-    assert.deepEqual(lote.llamadas, [{ url: "/api/fotografo/escolar/lotes", body: { ids: [], copias: [4801] } }]);
-    assert.match(lote.explicacion, /copias sueltas/);
+    assert.ok(!lote.puede);
+    if (!lote.puede) assert.match(lote.motivo, /copias sueltas/);
 
     const impreso = planDeAdelanto({ ...base, paso: "EN_IMPRENTA", copias: { sentToPrintAt: "2026-11-01" } });
     assert.ok(impreso.puede);
