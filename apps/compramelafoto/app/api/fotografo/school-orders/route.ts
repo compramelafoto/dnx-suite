@@ -9,6 +9,7 @@ import { ubicarPedido } from "@/lib/schools/embudo-pedidos-escolares";
 import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
 import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
+import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
 function inicioDelPack(p: { redemptionPaymentRefsJson: unknown }): Date | null {
@@ -330,6 +331,79 @@ export async function GET(req: NextRequest) {
           schoolCourse: externo?.courseName ? { id: 0, name: externo.courseName, division: null } : null,
           items: delCanje.map((d) => ({ id: 0, status: "", designProjectId: d.id, designProjectStatus: d.status })),
         });
+      }
+
+      /*
+       * Copias que una familia compró aparte de su pack (la galería o «¿Sumás más fotos?»): pedido
+       * propio, con el alumno de su canje, que avanza solo por los lotes. Antes viajaban pegadas al
+       * canje y, si el canje ya estaba en imprenta, quedaban sin aparecer en ningún lado.
+       */
+      if (status !== "DEMO" && status !== "POR_CANJEAR") {
+        const compras = await comprasAparteEscolares({
+          photographerId: user.id,
+          ...(albumId && Number.isFinite(Number(albumId)) ? { albumId: Number(albumId) } : {}),
+        });
+        const [albumes, avancesCompras] = compras.length
+          ? await Promise.all([
+              prisma.album.findMany({
+                where: { id: { in: [...new Set(compras.map((c) => c.albumId))] } },
+                select: { id: true, title: true, publicSlug: true, schoolId: true, school: { select: { id: true, name: true } } },
+              }),
+              prisma.schoolCopiesPrintJob.findMany({
+                where: { orderId: { in: compras.map((c) => c.orderId) } },
+                select: { orderId: true, ...PRODUCCION },
+              }),
+            ])
+          : [[], []];
+        const albumDe = new Map(albumes.map((a) => [a.id, a]));
+        const avanceDe = new Map(avancesCompras.map((a) => [a.orderId, produccion(a)]));
+        for (const c of compras) {
+          const album = albumDe.get(c.albumId) ?? null;
+          const escuela = album?.school ?? (c.escuela ? { id: 0, name: c.escuela } : null);
+          if (escuelaElegida) {
+            const coincide =
+              album?.schoolId === escuelaElegida.id ||
+              (escuela?.name ?? "").trim().toLowerCase() === escuelaElegida.name.trim().toLowerCase();
+            if (!coincide) continue;
+          }
+          const copias = avanceDe.get(c.orderId) ?? {
+            printBatchName: null,
+            sentToPrintAt: null,
+            printedAt: null,
+            deliveredAt: null,
+          };
+          payload.push({
+            kind: "COMPRA_APARTE",
+            id: c.orderId,
+            createdAt: c.createdAt,
+            buyerEmail: c.buyerEmail ?? "",
+            buyerName: c.buyerName,
+            buyerPhone: c.buyerPhone,
+            studentFirstName: c.alumno,
+            studentLastName: null,
+            // Order.totalCents está en pesos; la pantalla espera centavos como la tienda escolar.
+            totalCents: Math.round(c.totalCents * 100),
+            status: "CANJEADO",
+            // El pedido de la compra hace de «canje»: con él se descarga, se manda al lote y se marca.
+            redemptionOrderId: c.orderId,
+            canjeDelAlumno: c.canjeId,
+            packOrderIds: [],
+            eligeQuien: null,
+            isDemo: false,
+            paso: ubicarPedido({
+              kind: "PACK_EXTERNO",
+              canjeado: true,
+              disenos: [],
+              tieneCopiasFisicas: true,
+              copias,
+            }),
+            copias,
+            disenos: [],
+            album: album ? { ...album, school: escuela } : null,
+            schoolCourse: c.curso ? { id: 0, name: c.curso, division: null } : null,
+            items: [],
+          });
+        }
       }
       payload.sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime());
     }

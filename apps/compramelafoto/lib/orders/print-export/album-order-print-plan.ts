@@ -16,8 +16,7 @@ import {
 } from "./export-product-name";
 import { alumnoDesdeRefs, rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
 import { copiasFueraDelDiseno } from "./copias-fuera-del-diseno";
-import { copiasExtraDelCanje } from "./extras-de-la-familia";
-import { unirCopiasIguales } from "./extras-de-la-familia-reglas";
+import { comprasAparteEscolares } from "./extras-de-la-familia";
 import { archivosDelPedido } from "./archivos-del-pedido";
 import { loadOrderDesigns } from "./order-designs";
 import { carpetaDePedido } from "./rutas-cortas";
@@ -147,17 +146,17 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
     where: { redemptionOrderId: order.id },
     select: { redemptionPaymentRefsJson: true },
   });
-  const alumno = packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ?? null;
-  // Las copias que la familia compró aparte (pagadas) van con su alumno: antes quedaban olvidadas.
-  const extras = alumno ? await copiasExtraDelCanje(order) : [];
-
-  const sueltas = unirCopiasIguales([
-    ...copiasFueraDelDiseno(
-      order.items,
-      designs.flatMap((d) => d.photoIds),
-    ),
-    ...extras,
-  ]);
+  // Una copia que la familia compró aparte lleva el alumno y el curso de su canje.
+  const alumno =
+    packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ??
+    (await comprasAparteEscolares({ orderIds: [order.id] })).map((c) => ({ alumno: c.alumno, curso: c.curso }))[0] ??
+    null;
+  // Las copias que la familia compró aparte no van acá: son su propio pedido en «Pedidos escolares»
+  // (ver `comprasAparteEscolares`), así no se imprimen dos veces.
+  const sueltas = copiasFueraDelDiseno(
+    order.items,
+    designs.flatMap((d) => d.photoIds),
+  );
   if (sueltas.length === 0 && (!incluirDisenos || designs.length === 0)) {
     return { ok: false, status: 400, error: "Este pedido no tiene ítems de impresión" };
   }

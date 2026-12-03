@@ -4,9 +4,14 @@ import { alumnoDesdeRefs } from "./alumno-del-pedido";
 import { asignarExtrasACanjes, esTamanoDeCopia, normalizarEmail } from "./extras-de-la-familia-reglas";
 
 /**
- * Las compras extra de copias de las familias escolares viajan con el canje de su alumno: salen en
- * su carpeta de la descarga (y en «Copias sueltas» del lote), con el nombre y el curso, y dejan de
- * ofrecerse en «Impresiones» para no imprimirlas dos veces. Ver `extras-de-la-familia-reglas`.
+ * Las compras extra de copias de las familias escolares son pedidos propios en «Pedidos escolares»:
+ * una fila con el nombre y el curso del alumno, que avanza sola por los lotes (su avance vive en
+ * `SchoolCopiesPrintJob`, como los canjes de sólo copias). Dejan de ofrecerse en «Impresiones» para
+ * no imprimirlas dos veces. Ver `extras-de-la-familia-reglas`.
+ *
+ * Antes viajaban pegadas al canje del alumno, pero si el canje ya se había mandado a imprimir (o se
+ * imprimió por fuera del sistema) la copia pagada quedaba sin aparecer en ningún lado
+ * (San Patricio, 03/12/2026).
  */
 
 type Compra = { id: number; albumId: number | null; buyerEmail: string | null; createdAt: Date };
@@ -27,23 +32,6 @@ async function canjesEscolares(albumIds: number[]) {
   return canjes.map((c) => ({ id: c.id, albumId: c.albumId, email: c.buyerEmail, createdAt: c.createdAt }));
 }
 
-/** Compras pagadas comunes (no canjes, no de prueba) con al menos una copia, de esos correos y álbumes. */
-async function comprasDeCopias(albumIds: number[], emails: string[]) {
-  if (albumIds.length === 0 || emails.length === 0) return [];
-  return prisma.order.findMany({
-    where: {
-      albumId: { in: albumIds },
-      status: "PAID",
-      isTest: false,
-      redeemsOrderId: null,
-      origin: "STANDARD_CHECKOUT",
-      OR: emails.map((e) => ({ buyerEmail: { equals: e, mode: "insensitive" as const } })),
-      items: { some: { productType: { in: ["PRINT", "FRAME"] } } },
-    },
-    select: { id: true, albumId: true, buyerEmail: true, createdAt: true },
-  });
-}
-
 function asignar(canjes: Awaited<ReturnType<typeof canjesEscolares>>, compras: Compra[]) {
   const salida = new Map<number, number>();
   const albums = new Set(compras.map((c) => c.albumId));
@@ -55,27 +43,6 @@ function asignar(canjes: Awaited<ReturnType<typeof canjesEscolares>>, compras: C
     for (const [k, v] of delAlbum) salida.set(k, v);
   }
   return salida;
-}
-
-/**
- * Los ítems de copia (con medida, sin libritos) que la familia compró aparte y que van con este
- * canje. Vacío si el canje no es escolar o la familia no compró nada más.
- */
-export async function copiasExtraDelCanje(canje: { id: number; albumId: number | null; buyerEmail: string | null }) {
-  if (canje.albumId == null || !normalizarEmail(canje.buyerEmail)) return [];
-  const canjes = await canjesEscolares([canje.albumId]);
-  if (!canjes.some((c) => c.id === canje.id)) return [];
-  const emails = [...new Set(canjes.filter((c) => normalizarEmail(c.email) === normalizarEmail(canje.buyerEmail)).map((c) => c.email!))];
-  const compras = await comprasDeCopias([canje.albumId], emails);
-  const asignadas = asignar(canjes, compras);
-  const mias = compras.filter((c) => asignadas.get(c.id) === canje.id).map((c) => c.id);
-  if (mias.length === 0) return [];
-  const items = await prisma.orderItem.findMany({
-    where: { orderId: { in: mias }, productType: { in: ["PRINT", "FRAME"] } },
-    include: { photo: { select: { originalKey: true } } },
-    orderBy: { id: "asc" },
-  });
-  return items.filter((it) => esTamanoDeCopia(it.size));
 }
 
 /**
@@ -92,4 +59,105 @@ export async function pedidosQueVanConElCanje(
   const canjes = await canjesEscolares(albumIds);
   if (canjes.length === 0) return new Set();
   return new Set(asignar(canjes, candidatas).keys());
+}
+
+export type CompraAparte = {
+  /** El pedido de la compra extra: su avance de imprenta se guarda con este id. */
+  orderId: number;
+  /** El canje del alumno al que corresponde. */
+  canjeId: number;
+  albumId: number;
+  createdAt: Date;
+  buyerEmail: string | null;
+  buyerName: string | null;
+  buyerPhone: string | null;
+  /** En pesos, como todo `Order.totalCents`. */
+  totalCents: number;
+  alumno: string;
+  curso: string | null;
+  escuela: string | null;
+};
+
+/**
+ * Las compras extra de copias de familias escolares, con el alumno y el curso de su canje. Filtra por
+ * fotógrafo y álbum (el listado) o por ids de pedido (armar un lote, marcar un paso). Quedan afuera las
+ * que ya están en un lote de «Impresiones» (ésas siguen por ahí) y las que traen libritos.
+ */
+export async function comprasAparteEscolares(filtro: {
+  photographerId?: number;
+  albumId?: number;
+  orderIds?: number[];
+}): Promise<CompraAparte[]> {
+  if (filtro.orderIds && filtro.orderIds.length === 0) return [];
+  const pedidos = await prisma.order.findMany({
+    where: {
+      status: "PAID",
+      isTest: false,
+      redeemsOrderId: null,
+      origin: "STANDARD_CHECKOUT",
+      items: { some: { productType: { in: ["PRINT", "FRAME"] } } },
+      printBatchEntries: { none: { quitadoAt: null } },
+      ...(filtro.orderIds ? { id: { in: filtro.orderIds } } : {}),
+      ...(filtro.albumId != null ? { albumId: filtro.albumId } : {}),
+      ...(filtro.photographerId != null ? { album: { userId: filtro.photographerId } } : {}),
+    },
+    select: {
+      id: true,
+      albumId: true,
+      buyerEmail: true,
+      buyerName: true,
+      buyerPhone: true,
+      totalCents: true,
+      createdAt: true,
+      origin: true,
+      redeemsOrderId: true,
+      album: { select: { school: { select: { name: true } } } },
+      items: { where: { productType: { in: ["PRINT", "FRAME"] } }, select: { size: true } },
+    },
+    orderBy: { createdAt: "desc" },
+    take: 2000,
+  });
+  const candidatas = pedidos.filter(
+    (p) => p.albumId != null && normalizarEmail(p.buyerEmail) && p.items.length > 0 && p.items.every((it) => esTamanoDeCopia(it.size)),
+  );
+  if (candidatas.length === 0) return [];
+  const albumIds = [...new Set(candidatas.map((p) => p.albumId!))];
+  const canjes = await canjesEscolares(albumIds);
+  if (canjes.length === 0) return [];
+  const asignadas = asignar(
+    canjes,
+    candidatas.map((p) => ({ id: p.id, albumId: p.albumId, buyerEmail: p.buyerEmail, createdAt: p.createdAt })),
+  );
+  const canjeIds = [...new Set(asignadas.values())];
+  const packs = canjeIds.length
+    ? await prisma.order.findMany({
+        where: { redemptionOrderId: { in: canjeIds } },
+        select: { redemptionOrderId: true, redemptionPaymentRefsJson: true },
+      })
+    : [];
+  const refsDe = new Map(packs.map((p) => [p.redemptionOrderId!, p.redemptionPaymentRefsJson]));
+
+  const salida: CompraAparte[] = [];
+  for (const p of candidatas) {
+    const canjeId = asignadas.get(p.id);
+    if (canjeId == null) continue;
+    const refs = refsDe.get(canjeId);
+    const alumno = alumnoDesdeRefs(refs);
+    if (!alumno) continue;
+    const escuelaRefs = refs && typeof refs === "object" ? (refs as Record<string, unknown>).schoolName : null;
+    salida.push({
+      orderId: p.id,
+      canjeId,
+      albumId: p.albumId!,
+      createdAt: p.createdAt,
+      buyerEmail: p.buyerEmail,
+      buyerName: p.buyerName,
+      buyerPhone: p.buyerPhone,
+      totalCents: Number(p.totalCents ?? 0),
+      alumno: alumno.alumno,
+      curso: alumno.curso,
+      escuela: p.album?.school?.name?.trim() || (typeof escuelaRefs === "string" && escuelaRefs.trim()) || null,
+    });
+  }
+  return salida;
 }

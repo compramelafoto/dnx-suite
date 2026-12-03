@@ -44,7 +44,7 @@ type Diseno = {
 };
 
 type Pedido = {
-  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO";
+  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO" | "COMPRA_APARTE";
   redemptionOrderId?: number | null;
   id: number;
   buyerEmail: string;
@@ -156,7 +156,7 @@ function textosParaBuscar(t: Tarjeta): Array<string | null | undefined> {
     String(o.id),
     `#${o.id}`,
     o.redemptionOrderId ? `${o.redemptionOrderId} #${o.redemptionOrderId} canje` : null,
-    o.kind === "PACK_EXTERNO" ? "Pack cobrado por fuera" : "Tienda escolar",
+    tipoDePedido(o),
     t.demo ? "DEMO prueba" : null,
     esPasoEmbudo(t.paso) ? `${INFO_PASOS[t.paso].numero}. ${INFO_PASOS[t.paso].titulo}` : INFO_FUERA[t.paso as keyof typeof INFO_FUERA],
     disenos.length ? "librito" : o.copias ? "copias sueltas" : null,
@@ -166,6 +166,12 @@ function textosParaBuscar(t: Tarjeta): Array<string | null | undefined> {
     ...fechas,
     typeof o.totalCents === "number" && !o.isDemo ? pesos(o.totalCents) : null,
   ];
+}
+
+function tipoDePedido(o: Pedido): string {
+  if (o.kind === "PACK_EXTERNO") return "Pack cobrado por fuera";
+  if (o.kind === "COMPRA_APARTE") return "Copia comprada aparte";
+  return "Tienda escolar";
 }
 
 function paraMover(o: Pedido) {
@@ -601,7 +607,9 @@ function TarjetaPedido({
   const librito =
     disenos.length === 0
       ? o.copias
-        ? "Copias sueltas"
+        ? o.kind === "COMPRA_APARTE"
+          ? "Copia comprada aparte"
+          : "Copias sueltas"
         : o.kind === "PACK_EXTERNO" && t.paso !== "POR_CANJEAR"
           ? "Sólo digital"
           : null
@@ -1000,8 +1008,8 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
           )}
         </Dato>
         <Dato etiqueta="Pedido">
-          {o.kind === "PACK_EXTERNO" ? "Pack cobrado por fuera" : "Tienda escolar"} · #{o.id}
-          {o.redemptionOrderId ? ` (canje #${o.redemptionOrderId})` : ""}
+          {tipoDePedido(o)} · #{o.id}
+          {o.redemptionOrderId && o.kind !== "COMPRA_APARTE" ? ` (canje #${o.redemptionOrderId})` : ""}
         </Dato>
         <Dato etiqueta="Fecha">{fechaArgentina(o.createdAt) ?? "—"}</Dato>
         <Dato etiqueta="Total">{o.isDemo ? "Prueba" : typeof o.totalCents === "number" ? pesos(o.totalCents) : "—"}</Dato>
