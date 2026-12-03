@@ -725,16 +725,24 @@ export default function FotografoEscuelasPedidosPage() {
 
   const primerItem = (o: Order) => (esDelAlbum(o) ? undefined : o.items?.[0]);
 
+  /** La ficha del pedido (en otra pestaña): datos de la familia, las fotos que eligieron, los libritos y su avance. */
+  function verPedidoDe(o: Order) {
+    return (
+      <a
+        href={`/fotografo/escuelas/pedidos/pantalla?pedido=${encodeURIComponent(clave(o))}`}
+        target="_blank"
+        rel="noreferrer"
+        className="text-left text-[#c27b3d] hover:underline text-xs font-medium"
+      >
+        Ver pedido{o.redemptionOrderId ? ` #${o.redemptionOrderId}` : ""}
+      </a>
+    );
+  }
+
   function accionesDeFila(o: Order) {
     const ocupada = accionFila[clave(o)] === true;
     const link = "text-left text-[#c27b3d] hover:underline text-xs font-medium disabled:opacity-60 disabled:no-underline";
     const item = primerItem(o);
-    const verPedido =
-      esDelAlbum(o) && o.redemptionOrderId ? (
-        <Link href="/fotografo/pedidos" className={link}>
-          Ver pedido #{o.redemptionOrderId}
-        </Link>
-      ) : null;
 
     switch (o.paso) {
       case "POR_CANJEAR":
@@ -794,18 +802,10 @@ export default function FotografoEscuelasPedidosPage() {
           <div className="flex flex-col gap-0.5">
             {o.disenos.map((d, i) => (
               <span key={d.id} className="flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
-                <span>{o.disenos.length > 1 ? `Descargar ${i + 1}:` : "Descargar:"}</span>
-                <a href={`/api/fotografo/disenos/${d.id}/pdf`} className={link}>
-                  PDF
-                </a>
-                <span aria-hidden>·</span>
-                <a href={`/api/fotografo/disenos/${d.id}/jpg`} className={link} title="JPG de 300 dpi para imprenta, un archivo por cara">
-                  JPG
-                </a>
-                <span aria-hidden>·</span>
-                {/* Ya aprobado: se abre para corregirlo y «Aprobar de nuevo» (rehace el PDF y el JPG). */}
+                {/* Ya aprobado: se abre para verlo o corregirlo y «Aprobar de nuevo» (rehace el PDF y el JPG).
+                    Sin descargas sueltas: a imprimir se manda con «Mandar al laboratorio». */}
                 <Link href={`/fotografo/disenos/${d.id}`} className={link}>
-                  Abrir diseño
+                  {o.disenos.length > 1 ? `Abrir diseño ${i + 1}` : "Abrir diseño"}
                 </Link>
               </span>
             ))}
@@ -814,18 +814,6 @@ export default function FotografoEscuelasPedidosPage() {
                 {o.kind === "COMPRA_APARTE" ? "Copia comprada aparte del pack" : "Copias sueltas, sin librito"}
               </span>
             ) : null}
-            {esDelAlbum(o) && o.redemptionOrderId ? (
-              // Descarga suelta de este pedido (fotos por tamaño y, si hay librito, su PDF). Las
-              // copias también van en el ZIP del lote.
-              <a
-                href={`/api/fotografo/pedidos/${o.redemptionOrderId}/export-print`}
-                className={link}
-                title="ZIP con las copias de este pedido ordenadas por tamaño (y el PDF del librito, si tiene)"
-              >
-                Descargar impresiones (ZIP)
-              </a>
-            ) : null}
-            {verPedido}
             {item && item.status === "EXPORTED" ? (
               <button
                 type="button"
@@ -1038,7 +1026,6 @@ export default function FotografoEscuelasPedidosPage() {
         // Pedidos de sólo copias impresas (sin librito): también entran en el lote y en los ZIP.
         const copiasParaLote = copiasDe(base, (c) => !c.sentToPrintAt);
         const trabajos = paraLote.length + copiasParaLote.length;
-        const filtroZip = { ids: paraLote, copias: copiasParaLote };
         return (
           <>
             <div className="flex flex-wrap gap-2">
@@ -1046,29 +1033,9 @@ export default function FotografoEscuelasPedidosPage() {
                 {ocupado === "lote" ? "Mandando el lote…" : `Mandar al laboratorio${trabajos ? ` (${trabajos})` : ""}`}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-medium text-gray-600">Descargar sin armar lote:</span>
-              <button
-                type="button"
-                className={btnSecundario}
-                disabled={trabajos === 0}
-                onClick={() => descargar("lotes/zip", filtroZip)}
-              >
-                ZIP de PDF
-              </button>
-              <button
-                type="button"
-                className={btnSecundario}
-                disabled={trabajos === 0 || paraLote.length > MAX_ZIP_JPG}
-                title={paraLote.length > MAX_ZIP_JPG ? `El ZIP de JPG admite hasta ${MAX_ZIP_JPG}: marcá menos o armá lotes por curso.` : undefined}
-                onClick={() => descargar("lotes/zip", filtroZip, "jpg")}
-              >
-                ZIP de JPG
-              </button>
-            </div>
             {nota(
               (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso. ") +
-                `El lote junta los archivos finales en orden de impresión (colegio, curso y alumno). Los ZIP traen también, en la carpeta «Copias sueltas», las copias que esas familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: el PDF único admite hasta 40 librititos, el ZIP de PDF hasta 60 y el ZIP de JPG hasta ${MAX_ZIP_JPG} (un JPG de 300 dpi por cara, con el alumno y la cara en el nombre).`,
+                `Se arma un lote y se le manda al laboratorio desde acá, en JPG o PDF: los archivos finales van en orden de impresión (colegio, curso y alumno) y en la carpeta «Copias sueltas» van las copias que las familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: en JPG entran hasta ${MAX_ZIP_JPG} libritos (un JPG de 300 dpi por cara) y en PDF hasta 60.`,
             )}
           </>
         );
@@ -1494,7 +1461,12 @@ export default function FotografoEscuelasPedidosPage() {
                         </div>
                         <div className="text-xs text-gray-500">{o.isDemo ? "Prueba" : formatARS(o.totalCents)}</div>
                       </td>
-                      <td className="py-3 px-3">{accionesDeFila(o)}</td>
+                      <td className="py-3 px-3">
+                        <div className="flex flex-col gap-0.5">
+                          {accionesDeFila(o)}
+                          {verPedidoDe(o)}
+                        </div>
+                      </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         {esDelAlbum(o) ? (
                           <span className="text-gray-400 text-xs">—</span>

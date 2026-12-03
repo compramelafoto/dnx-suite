@@ -240,10 +240,13 @@ export default function PantallaPedidos() {
   const [moviendo, setMoviendo] = useState(false);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
 
-  // Escuela y curso pueden venir en la dirección (?schoolId=3&curso=5°%20A), desde Pedidos escolares.
+  // Escuela y curso pueden venir en la dirección (?schoolId=3&curso=5°%20A), desde Pedidos escolares;
+  // sin ellos quedan los últimos que se usaron. `?pedido=<clave>` abre la ficha de ese pedido.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    setFiltro({ schoolId: q.get("schoolId") ?? "", curso: q.get("curso") ?? "" });
+    if (q.has("schoolId") || q.has("curso")) setFiltro({ schoolId: q.get("schoolId") ?? "", curso: q.get("curso") ?? "" });
+    const pedido = q.get("pedido");
+    if (pedido) setAbierta(pedido);
   }, []);
 
   useEffect(() => {
@@ -307,7 +310,7 @@ export default function PantallaPedidos() {
     return m;
   }, [tarjetas]);
 
-  const tarjetaAbierta = abierta ? (delCurso.map(aTarjeta).find((t) => t.clave === abierta) ?? null) : null;
+  const tarjetaAbierta = abierta ? ((pedidos ?? []).map(aTarjeta).find((t) => t.clave === abierta) ?? null) : null;
 
   const escuela = filtro.schoolId ? (delCurso.find((o) => o.album?.school)?.album?.school?.name ?? null) : null;
   const subtitulo = [escuela, filtro.curso || null].filter(Boolean).join(" · ") || "Todas las escuelas";
@@ -924,51 +927,6 @@ function Visor({ lista, inicio, onCerrar }: { lista: Imagen[]; inicio: number; o
   );
 }
 
-/**
- * Lo que se puede bajar de un pedido, sea librito, copias sueltas o los dos: las mismas descargas
- * que Pedidos escolares.
- */
-function Descargas({ o }: { o: Pedido }) {
-  const disenos = o.disenos ?? [];
-  const aprobados = disenos.filter((d) => d.status === "APPROVED_FOR_EXPORT" || d.status === "EXPORTED").map((d) => d.id);
-  const copias = o.copias && o.redemptionOrderId ? [o.redemptionOrderId] : [];
-  const q = new URLSearchParams();
-  if (aprobados.length) q.set("ids", aprobados.join(","));
-  if (copias.length) q.set("copias", copias.join(","));
-  const paraImprenta = aprobados.length + copias.length > 0;
-  const boton =
-    "inline-flex items-center rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15";
-  if (!paraImprenta && !o.redemptionOrderId) return null;
-  return (
-    <div>
-      <h3 className="mb-2 text-sm font-semibold text-white/80">Descargas</h3>
-      <div className="flex flex-wrap gap-2">
-        {paraImprenta ? (
-          <>
-            <a href={`/api/fotografo/escolar/lotes/zip?${q}`} target="_blank" rel="noreferrer" className={boton}>
-              Para imprenta (ZIP)
-            </a>
-            <a href={`/api/fotografo/escolar/lotes/zip?${q}&formato=jpg`} target="_blank" rel="noreferrer" className={boton}>
-              Para imprenta en JPG (ZIP)
-            </a>
-          </>
-        ) : null}
-        {o.redemptionOrderId ? (
-          <a
-            href={`/api/fotografo/pedidos/${o.redemptionOrderId}/export-print`}
-            target="_blank"
-            rel="noreferrer"
-            className={boton}
-            title="ZIP con las copias de este pedido ordenadas por tamaño (y el PDF del librito, si tiene)"
-          >
-            Fotos del pedido por tamaño (ZIP)
-          </a>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) => void }) {
   const o = t.pedido;
   const paso = esPasoEmbudo(t.paso) ? t.paso : null;
@@ -1053,18 +1011,6 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
                     <a href={`/fotografo/disenos/${d.id}`} target="_blank" rel="noreferrer" className={link}>
                       Abrir diseño
                     </a>
-                    <a href={`/api/fotografo/disenos/${d.id}/pdf`} target="_blank" rel="noreferrer" className={link}>
-                      PDF
-                    </a>
-                    <a
-                      href={`/api/fotografo/disenos/${d.id}/jpg`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={link}
-                      title="JPG de 300 dpi para imprenta, un archivo por cara"
-                    >
-                      JPG
-                    </a>
                   </span>
                 </div>
                 {d.emptySlots > 0 ? <p className="mt-1 text-xs text-amber-300">{d.emptySlots} lugar(es) sin foto</p> : null}
@@ -1103,7 +1049,6 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
         </p>
       ) : null}
 
-      <Descargas o={o} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
         <Link
