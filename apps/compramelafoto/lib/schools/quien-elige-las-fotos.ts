@@ -72,7 +72,7 @@ export const TEXTOS_MODO: Record<ModoEleccion, { titulo: string; ayuda: string }
   },
   PHOTOGRAPHER: {
     titulo: "Yo (el fotógrafo)",
-    ayuda: "Las familias pagan y vos elegís las fotos de cada pack. No le llega ningún correo a nadie: ni a las familias ni a vos.",
+    ayuda: "Las familias pagan y vos elegís las fotos de cada pack. A vos no te llega aviso, y a las familias sólo si el pack trae fotos digitales (para descargarlas).",
   },
   FAMILY_THEN_PHOTOGRAPHER: {
     titulo: "La familia, y si no elige, yo",

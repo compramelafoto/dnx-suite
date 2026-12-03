@@ -24,6 +24,7 @@ import {
   ensurePackAccessTokenForOrder,
 } from "@/lib/preventa-canjeable/pack-access-tokens";
 import { queuePreventaPackAccessEmail } from "@/lib/order-confirmation-email";
+import { familiaRecibeAvisoDelCanje } from "@/lib/preventa-canjeable/avisos-canje-del-fotografo";
 import {
   readPackDefinitionIdFromOrderPricingSnapshot,
   readPackDefinitionIdFromPaymentMetadata,
@@ -103,14 +104,16 @@ export async function runAlbumOrderPaidSideEffects(params: {
    */
   omitirComprobanteComprador?: boolean;
   /**
-   * Canje que eligió el fotógrafo por la familia: no se avisa a nadie (ni comprobante ni WhatsApp
-   * a la familia, ni «pedido nuevo» al fotógrafo). El resto (espejo de impresión) sigue igual.
+   * Canje que eligió el fotógrafo por la familia: al fotógrafo no se le avisa «pedido nuevo», y a
+   * la familia sólo si trae digitales (el comprobante lleva el link de descarga). Ver
+   * `familiaRecibeAvisoDelCanje`. El resto (espejo de impresión) sigue igual.
    */
-  sinAvisos?: boolean;
+  elegidoPorFotografo?: boolean;
 }): Promise<void> {
   const suppressClientDeliveryForPreventaPackOnly =
     params.origin === OrderOrigin.PREVENTA_PACK && params.items.length === 0;
-  if (!suppressClientDeliveryForPreventaPackOnly && !params.sinAvisos) {
+  const avisarAFamilia = !params.elegidoPorFotografo || familiaRecibeAvisoDelCanje(params.items);
+  if (!suppressClientDeliveryForPreventaPackOnly && avisarAFamilia) {
     // Se espera a que quede en la cola: sin el await, la función podía terminar antes y el
     // comprobante se perdía sin rastro (pedido 3791, 03/10/2026). Si igual falla, el cron
     // horario lo vuelve a encolar (`lib/cron/reencolar-confirmaciones-pedido.ts`).
@@ -140,7 +143,7 @@ export async function runAlbumOrderPaidSideEffects(params: {
       },
     });
 
-    if (params.sinAvisos) {
+    if (params.elegidoPorFotografo) {
       // El fotógrafo eligió él mismo: no hace falta avisarle que tiene un pedido nuevo.
     } else if (!hasFulfillmentPrintItems) {
       queuePhotographerOrderNotification(params.orderId).catch((err) =>

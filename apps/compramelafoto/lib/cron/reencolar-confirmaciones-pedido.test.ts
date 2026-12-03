@@ -5,11 +5,13 @@ const emailQueueFindMany = vi.fn();
 const adminMessageCreate = vi.fn();
 const queueOrderConfirmationEmail = vi.fn();
 const elegidosPorFotografoFindMany = vi.fn();
+const orderItemFindMany = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     order: { findMany: (...a: unknown[]) => orderFindMany(...a) },
     schoolPhotoChosenByPhotographer: { findMany: (...a: unknown[]) => elegidosPorFotografoFindMany(...a) },
+    orderItem: { findMany: (...a: unknown[]) => orderItemFindMany(...a) },
     emailQueue: { findMany: (...a: unknown[]) => emailQueueFindMany(...a) },
     adminSystemMessage: { create: (...a: unknown[]) => adminMessageCreate(...a) },
   },
@@ -30,6 +32,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   queueOrderConfirmationEmail.mockResolvedValue(undefined);
   elegidosPorFotografoFindMany.mockResolvedValue([]);
+  orderItemFindMany.mockResolvedValue([]);
 });
 
 describe("runReencolarConfirmacionesPedido", () => {
@@ -42,6 +45,17 @@ describe("runReencolarConfirmacionesPedido", () => {
 
     expect(result.faltantes).toEqual([7600]);
     expect(queueOrderConfirmationEmail.mock.calls).toEqual([[7600]]);
+  });
+
+  it("sí reenvía el de un canje del fotógrafo con digitales: lleva el link de descarga", async () => {
+    orderFindMany.mockResolvedValue([{ id: 7562 }]);
+    emailQueueFindMany.mockResolvedValue([]);
+    elegidosPorFotografoFindMany.mockResolvedValue([{ redemptionOrderId: 7562 }]);
+    orderItemFindMany.mockResolvedValue([{ orderId: 7562 }]);
+
+    const result = await runReencolarConfirmacionesPedido({ now });
+
+    expect(result.faltantes).toEqual([7562]);
   });
 
   it("busca sólo pagados reales de los últimos 3 días con 15 minutos de margen, salvo preventas sin fotos", async () => {
