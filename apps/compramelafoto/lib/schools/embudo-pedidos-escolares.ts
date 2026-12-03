@@ -53,12 +53,12 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   },
   EN_IMPRENTA: {
     numero: 5,
-    titulo: "En imprenta",
-    ayuda: "Se está imprimiendo.",
+    titulo: "En el laboratorio",
+    ayuda: "Se lo mandaste al laboratorio: se está imprimiendo.",
   },
   PARA_ENTREGAR: {
     numero: 6,
-    titulo: "Para entregar",
+    titulo: "Listos para entregar",
     ayuda: "Impreso y en la escuela, falta dárselo a la familia.",
   },
   ENTREGADO: {

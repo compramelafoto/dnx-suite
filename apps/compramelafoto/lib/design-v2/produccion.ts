@@ -15,6 +15,8 @@ import {
   type PedidoDeCopias,
 } from "./copias-en-produccion";
 import type { DesignActor } from "./projects";
+import { formatoDelLote } from "@/lib/print-batches/lote-escolar-reglas";
+import type { EstadoLote } from "@/lib/print-batches/reglas";
 import {
   datosDelLibrito,
   geometriaDeEtiqueta,
@@ -367,7 +369,64 @@ export type ResumenDeLote = {
   enviadoAt: Date | null;
   impresos: number;
   entregados: number;
+  /**
+   * El lote que se mandó al laboratorio desde el sistema (`PrintBatch` ESCOLAR): a cuál, en qué
+   * formato y lo que registró el laboratorio. null en los lotes viejos, armados antes de mandarse
+   * desde acá. Fechas en ISO, como el panel «Impresiones».
+   */
+  envio: EnvioDelLote | null;
 };
+
+export type EnvioDelLote = {
+  laboratorio: string | null;
+  formato: "JPG" | "PDF";
+  mensaje: string | null;
+  estado: EstadoLote;
+  enviadoAt: string | null;
+  labAbrioAt: string | null;
+  labDescargoAt: string | null;
+  listoAt: string | null;
+  recibidoAt: string | null;
+  cerradoAt: string | null;
+};
+
+/** Lo que registró el laboratorio en los lotes escolares mandados desde el sistema, por nombre. */
+async function enviosDeLotes(actor: DesignActor, nombres: string[]): Promise<Map<string, EnvioDelLote>> {
+  if (nombres.length === 0) return new Map();
+  const lotes = await prisma.printBatch.findMany({
+    where: {
+      tipo: "ESCOLAR",
+      nombre: { in: nombres },
+      estado: { not: "ANULADO" },
+      ...(actor.role === "ADMIN" ? {} : { photographerId: actor.id }),
+    },
+    select: {
+      nombre: true, estado: true, mensajeAlLab: true, enviadoAt: true, labAbrioAt: true, labDescargoAt: true,
+      listoAt: true, recibidoAt: true, cerradoAt: true,
+      labContact: { select: { nombre: true } },
+      entries: { where: { quitadoAt: null }, select: { resumen: true }, take: 1 },
+    },
+    orderBy: { id: "desc" },
+  });
+  const iso = (d: Date | null) => (d ? d.toISOString() : null);
+  const salida = new Map<string, EnvioDelLote>();
+  for (const b of lotes) {
+    if (salida.has(b.nombre)) continue;
+    salida.set(b.nombre, {
+      laboratorio: b.labContact?.nombre ?? null,
+      formato: formatoDelLote(b.entries.map((e) => e.resumen)),
+      mensaje: b.mensajeAlLab?.trim() || null,
+      estado: b.estado,
+      enviadoAt: iso(b.enviadoAt),
+      labAbrioAt: iso(b.labAbrioAt),
+      labDescargoAt: iso(b.labDescargoAt),
+      listoAt: iso(b.listoAt),
+      recibidoAt: iso(b.recibidoAt),
+      cerradoAt: iso(b.cerradoAt),
+    });
+  }
+  return salida;
+}
 
 export async function listarLotes(actor: DesignActor): Promise<ResumenDeLote[]> {
   const [rows, deCopias] = await Promise.all([
@@ -382,7 +441,7 @@ export async function listarLotes(actor: DesignActor): Promise<ResumenDeLote[]> 
     const nombre = r.printBatchName!;
     const l =
       porLote.get(nombre) ??
-      { nombre, cantidad: 0, libritos: 0, copias: 0, enviadoAt: r.sentToPrintAt, impresos: 0, entregados: 0 };
+      { nombre, cantidad: 0, libritos: 0, copias: 0, enviadoAt: r.sentToPrintAt, impresos: 0, entregados: 0, envio: null };
     l.cantidad++;
     l[tipo]++;
     if (r.printedAt) l.impresos++;
@@ -392,6 +451,8 @@ export async function listarLotes(actor: DesignActor): Promise<ResumenDeLote[]> 
   };
   for (const r of rows) sumar(r, "libritos");
   for (const r of deCopias) sumar(r, "copias");
+  const envios = await enviosDeLotes(actor, [...porLote.keys()]);
+  for (const l of porLote.values()) l.envio = envios.get(l.nombre) ?? null;
   return [...porLote.values()].sort((a, b) => (b.enviadoAt?.getTime() ?? 0) - (a.enviadoAt?.getTime() ?? 0));
 }
 

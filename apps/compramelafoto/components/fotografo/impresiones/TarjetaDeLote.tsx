@@ -32,7 +32,7 @@ const SECUNDARIO = cn(BOTON, "border-gray-200 bg-white text-gray-700 hover:bg-gr
 const PRINCIPAL = cn(BOTON, "border-[#c27b3d] bg-[#c27b3d] text-white hover:bg-[#b06a2f]");
 const ENLACE = "text-xs font-medium text-[#c27b3d] hover:underline";
 
-const COLOR_DE_LA_FASE: Partial<Record<FaseDelLote, string>> = {
+export const COLOR_DE_LA_FASE: Partial<Record<FaseDelLote, string>> = {
   ARMADO: "bg-gray-100 text-gray-700",
   SIN_ABRIR: "bg-sky-50 text-sky-800",
   ABIERTO: "bg-sky-50 text-sky-800",
