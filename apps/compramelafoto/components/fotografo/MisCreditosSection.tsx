@@ -129,7 +129,10 @@ export default function MisCreditosSection({
           <input type="checkbox" className="mt-1" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
           <span>
             Entiendo que los créditos sirven sólo para servicios de CompraMeLaFoto y no se cambian por dinero.
-            Si no los uso, puedo pedir la devolución del pago dentro de los 10 días.
+            Si no los uso, puedo pedir la devolución del pago dentro de los 10 días.{" "}
+            <a href="/terminos#creditos" target="_blank" rel="noopener noreferrer" className="underline">
+              Leer las condiciones
+            </a>
           </span>
         </label>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
