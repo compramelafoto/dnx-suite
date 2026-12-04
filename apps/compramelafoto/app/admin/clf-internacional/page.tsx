@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import Card from "@/components/ui/Card";
 import { parsePilotUserIds, PILOT_ENV_VAR } from "@/lib/international/pilot";
 import { getWalletState } from "@/lib/international/wallet-store";
+import { listRecentPurchases } from "@/lib/credits/store";
+import { toPilotMovement } from "@/lib/credits/pilot-compat";
 import { intlMpCurrencies, latestFxRate } from "@/lib/international/fx-store";
 import { isStale } from "@/lib/international/fx";
 import { formatUsdCents, movementLabel } from "@/lib/international/wallet-labels";
@@ -22,11 +24,7 @@ export default async function AdminClfInternacionalPage() {
     : [];
   const wallets = await Promise.all(users.map(async (u) => ({ user: u, wallet: await getWalletState(u.id) })));
   const rates = await Promise.all(intlMpCurrencies().map(async (c) => ({ currency: c, rate: await latestFxRate(c) })));
-  const topups = await prisma.clfIntlWalletMovement.findMany({
-    where: { type: "TOPUP" },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const topups = (await listRecentPurchases("USD", 100)).map(toPilotMovement);
   const now = new Date();
 
   return (

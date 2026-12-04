@@ -28984,6 +28984,67 @@ model ClfIntlWalletMovement {
   @@index([userId, createdAt])
 }
 
+/// CLF créditos: libro de movimientos de la billetera de cada fotógrafo. Una moneda por billetera
+/// (ARS en Argentina, USD en el resto). Montos en centavos con signo. Nada se edita: los errores se
+/// corrigen con un ADJUSTMENT. Los créditos nunca se convierten en dinero (no hay tipo de retiro).
+/// bucket: PURCHASED | EARNED. type: PURCHASE | ADVANCE | ADVANCE_REPAID | COMMISSION | SERVICE |
+/// REFERRAL | BONUS | COMPENSATION | EXPIRATION | REFUND | ADJUSTMENT.
+/// Sin relaciones Prisma: publicar el código antes del SQL no rompe ningún modelo.
+/// Diseño: docs/superpowers/specs/2026-12-04-clf-creditos-etapa-1-billetera-design.md
+model ClfCreditMovement {
+  id              String    @id @default(cuid())
+  userId          Int
+  currency        String
+  amountMinor     Int
+  bucket          String
+  type            String
+  /// Sólo créditos ganados.
+  expiresAt       DateTime?
+  orderId         Int?
+  /// Pago de Mercado Pago o PayPal, u otra referencia externa única (evita duplicados).
+  externalRef     String?
+  /// Servicio pagado (por ejemplo, una campaña de correo).
+  serviceRef      String?
+  localCurrency   String?
+  localAmount     Int?
+  fxUnitsPerUsd   String?
+  fxRateId        String?
+  note            String?
+  createdByUserId Int?
+  createdAt       DateTime  @default(now())
+
+  @@unique([orderId, type])
+  @@unique([externalRef])
+  @@index([userId, createdAt])
+  @@index([type, expiresAt])
+}
+
+/// CLF: permiso de un comprador para recibir novedades y promociones de UN fotógrafo (casilla sin
+/// marcar en la compra). Base de las campañas de correo pagas con créditos. Uno por fotógrafo y correo.
+/// Sin relaciones Prisma: publicar el código antes del SQL no rompe ningún modelo.
+/// Diseño: docs/superpowers/specs/2026-12-04-clf-creditos-etapa-1-billetera-design.md (sección 9).
+model ClfPhotographerNewsConsent {
+  id             String    @id @default(cuid())
+  photographerId Int
+  /// En minúsculas y sin espacios.
+  email          String
+  userId         Int?
+  /// CHECKOUT_ALBUM (por ahora el único).
+  source         String
+  albumId        Int?
+  orderId        Int?
+  /// Versión del texto que vio el comprador al marcar la casilla.
+  textVersion    String
+  consentedAt    DateTime  @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([photographerId, email])
+  @@index([photographerId, revokedAt])
+  @@index([email])
+}
+
 /// CLF internacional (piloto): cotización diaria de cada moneda contra el dólar (unidades locales por 1 USD).
 model ClfFxRate {
   id              String   @id @default(cuid())
