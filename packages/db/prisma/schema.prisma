@@ -29076,7 +29076,7 @@ model ClfPhotographerCampaignSend {
   photographerId    Int
   consentId         String
   email             String
-  /// QUEUED | SENT | FAILED
+  /// QUEUED | SENT | FAILED | BOUNCED | COMPLAINED
   status            String    @default("QUEUED")
   providerMessageId String?
   error             String?

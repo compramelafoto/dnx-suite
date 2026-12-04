@@ -6,11 +6,13 @@ import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import { filtrarDestinatariosDePrueba } from "@/lib/demos/identidad";
 import { canAffordService, computeBalance } from "@/lib/credits/ledger";
-import { listCreditMovements } from "@/lib/credits/store";
+import { addCreditMovement, listCreditMovements } from "@/lib/credits/store";
 import { walletCurrencyOfUser } from "@/lib/credits/view";
 import {
   CAMPAIGN_PRICE_SETTING_KEY,
   campaignFromName,
+  campaignHealthBlock,
+  campaignRefundMinor,
   nextCampaignAllowedAt,
   pricePerRecipient,
   renderCampaignEmail,
@@ -58,10 +60,24 @@ async function lastQueuedAt(photographerId: number): Promise<Date | null> {
   return last?.queuedAt ?? null;
 }
 
+/** Envíos, rebotes y quejas del fotógrafo en los últimos 30 días. */
+async function sendStats(photographerId: number, now: Date) {
+  const since = new Date(now.getTime() - 30 * DAY_MS);
+  const rows = await prisma.clfPhotographerCampaignSend.groupBy({
+    by: ["status"],
+    where: { photographerId, createdAt: { gte: since }, status: { in: ["SENT", "BOUNCED", "COMPLAINED"] } },
+    _count: { _all: true },
+  });
+  const n = (st: string) => rows.find((r) => r.status === st)?._count._all ?? 0;
+  const bounced = n("BOUNCED");
+  const complained = n("COMPLAINED");
+  return { sent: n("SENT") + bounced + complained, bounced, complained };
+}
+
 /** Lo que ve el fotógrafo antes de mandar: a cuántos llega, cuánto cuesta y si le alcanza. */
 export async function campaignOverview(photographerId: number, now = new Date()) {
   const currency = await walletCurrencyOfUser(photographerId);
-  const [consents, recent, setting, movements, last, history] = await Promise.all([
+  const [consents, recent, setting, movements, last, history, stats] = await Promise.all([
     activeConsents(photographerId),
     recentSendEmails(photographerId, now),
     prisma.systemSettings.findUnique({ where: { key: CAMPAIGN_PRICE_SETTING_KEY } }),
@@ -73,6 +89,7 @@ export async function campaignOverview(photographerId: number, now = new Date())
       take: 20,
       select: { id: true, subject: true, status: true, recipientsCount: true, chargedMinor: true, currency: true, queuedAt: true, sentAt: true },
     }),
+    sendStats(photographerId, now),
   ]);
   const { recipients, cappedOut } = selectRecipients(consents, recent);
   const price = pricePerRecipient(setting?.isActive ? setting.value : null, currency);
@@ -89,6 +106,7 @@ export async function campaignOverview(photographerId: number, now = new Date())
     availableMinor: Math.max(0, balance.balanceMinor - balance.advanceDebtMinor),
     canAfford: recipients.length > 0 && canAffordService(balance, totalMinor),
     nextAllowedAt: nextCampaignAllowedAt(last, now)?.toISOString() ?? null,
+    blockedReason: campaignHealthBlock(stats),
     history: history.map((h) => ({
       ...h,
       queuedAt: h.queuedAt?.toISOString() ?? null,
@@ -107,6 +125,7 @@ export async function sendPhotographerCampaign(
   if (!v.ok) return v;
   if (!unsubscribeSecret()) return { ok: false, errors: ["Las campañas todavía no están configuradas."] };
   const ov = await campaignOverview(photographerId, now);
+  if (ov.blockedReason) return { ok: false, errors: [ov.blockedReason] };
   if (ov.nextAllowedAt) {
     const when = new Date(ov.nextAllowedAt).toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires" });
     return { ok: false, errors: [`Podés mandar una campaña por semana. La próxima, desde el ${when}.`] };
@@ -267,7 +286,11 @@ export async function processPhotographerCampaignQueue() {
   for (const id of new Set(pending.map((p) => p.campaignId))) {
     const queued = await prisma.clfPhotographerCampaignSend.count({ where: { campaignId: id, status: "QUEUED" } });
     if (queued === 0) {
-      await prisma.clfPhotographerCampaign.updateMany({ where: { id, status: "SENDING" }, data: { status: "SENT", sentAt: new Date() } });
+      const closed = await prisma.clfPhotographerCampaign.updateMany({
+        where: { id, status: "SENDING" },
+        data: { status: "SENT", sentAt: new Date() },
+      });
+      if (closed.count > 0) await refundFailedSends(id);
     }
   }
   return { processed: pending.length, errors };
@@ -278,4 +301,45 @@ async function loadCampaign(id: string) {
   if (!c) return null;
   const p = await prisma.user.findUnique({ where: { id: c.photographerId }, select: { name: true, companyName: true, email: true } });
   return { ...c, photographerName: p?.companyName || p?.name || "Tu fotógrafo", photographerEmail: p?.email ?? null };
+}
+
+/** Devuelve en créditos los correos de la campaña que no se pudieron mandar (una sola vez). */
+async function refundFailedSends(campaignId: string) {
+  const c = await prisma.clfPhotographerCampaign.findUnique({ where: { id: campaignId } });
+  if (!c) return;
+  const failed = await prisma.clfPhotographerCampaignSend.count({ where: { campaignId, status: "FAILED" } });
+  const amount = campaignRefundMinor(failed, c.pricePerRecipientMinor);
+  if (amount <= 0) return;
+  await addCreditMovement({
+    userId: c.photographerId,
+    currency: c.currency === "USD" ? "USD" : "ARS",
+    type: "REFUND",
+    amountMinor: amount,
+    externalRef: `campaign-refund:${campaignId}`,
+    serviceRef: `campaign:${campaignId}`,
+    note: `Devolución de ${failed} correos de campaña que no se pudieron mandar`,
+  });
+}
+
+/**
+ * Aviso de Resend sobre un correo de campaña: rebote o queja de spam. Una queja da de baja al
+ * cliente de ese fotógrafo en el acto. Devuelve si el correo era de una campaña de fotógrafo.
+ */
+export async function handleCampaignEmailEvent(type: string, emailId: string | null): Promise<boolean> {
+  if (!emailId) return false;
+  const send = await prisma.clfPhotographerCampaignSend.findFirst({
+    where: { providerMessageId: emailId },
+    select: { id: true, consentId: true },
+  });
+  if (!send) return false;
+  if (type === "email.bounced") {
+    await prisma.clfPhotographerCampaignSend.update({ where: { id: send.id }, data: { status: "BOUNCED" } });
+  } else if (type === "email.complained") {
+    await prisma.clfPhotographerCampaignSend.update({ where: { id: send.id }, data: { status: "COMPLAINED" } });
+    await prisma.clfPhotographerNewsConsent.updateMany({
+      where: { id: send.consentId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+  return true;
 }

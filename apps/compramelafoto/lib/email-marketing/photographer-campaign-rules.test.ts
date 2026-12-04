@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   campaignFromName,
+  campaignHealthBlock,
+  campaignRefundMinor,
   nextCampaignAllowedAt,
   pricePerRecipient,
   renderCampaignEmail,
@@ -76,4 +78,14 @@ test("el correo escapa el texto e incluye las dos bajas", () => {
   assert.ok(html.includes("https://c.com/u1") && html.includes("https://c.com/u2"));
   assert.ok(text.includes("https://c.com/u2"));
   assert.equal(campaignFromName('Ana "Foto" <x>'), "Ana Foto x vía CompraMeLaFoto");
+});
+
+test("pausa por quejas (> 0,3 %) o rebotes (> 5 % con 20 envíos o más)", () => {
+  assert.equal(campaignHealthBlock({ sent: 0, bounced: 0, complained: 0 }), null);
+  assert.equal(campaignHealthBlock({ sent: 1000, bounced: 0, complained: 3 }), null);
+  assert.ok(campaignHealthBlock({ sent: 1000, bounced: 0, complained: 4 }));
+  assert.equal(campaignHealthBlock({ sent: 10, bounced: 3, complained: 0 }), null);
+  assert.ok(campaignHealthBlock({ sent: 100, bounced: 6, complained: 0 }));
+  assert.equal(campaignRefundMinor(3, 3000), 9000);
+  assert.equal(campaignRefundMinor(-1, 3000), 0);
 });

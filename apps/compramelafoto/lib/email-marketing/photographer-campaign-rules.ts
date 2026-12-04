@@ -179,3 +179,29 @@ export function campaignFromName(photographerName: string | null | undefined): s
   const clean = (photographerName ?? "").replace(/["<>\r\n,;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
   return clean ? `${clean} vía CompraMeLaFoto` : "CompraMeLaFoto";
 }
+
+/** Umbrales de salud de envío del fotógrafo (últimos 30 días). */
+export const MAX_COMPLAINT_RATE = 0.003;
+export const MAX_BOUNCE_RATE = 0.05;
+export const MIN_SENT_FOR_BOUNCE_RATE = 20;
+
+/**
+ * ¿Hay que frenar las campañas del fotógrafo? Quejas de spam por encima del 0,3 % o rebotes por
+ * encima del 5 % (con al menos 20 envíos, para que un rebote suelto no lo frene).
+ */
+export function campaignHealthBlock(stats: { sent: number; bounced: number; complained: number }): string | null {
+  const { sent, bounced, complained } = stats;
+  if (sent <= 0) return null;
+  if (complained > 0 && complained / sent > MAX_COMPLAINT_RATE) {
+    return "Tus campañas están pausadas: varios clientes marcaron tus correos como spam. Escribinos para revisarlo.";
+  }
+  if (sent >= MIN_SENT_FOR_BOUNCE_RATE && bounced / sent > MAX_BOUNCE_RATE) {
+    return "Tus campañas están pausadas: muchos correos rebotaron. Escribinos para revisarlo.";
+  }
+  return null;
+}
+
+/** Créditos a devolver al cerrar una campaña: los correos que no se pudieron mandar. */
+export function campaignRefundMinor(failed: number, pricePerRecipientMinor: number): number {
+  return Math.max(0, failed) * Math.max(0, pricePerRecipientMinor);
+}
