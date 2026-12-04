@@ -24,6 +24,8 @@ const DL = vi.hoisted(() => ({
 vi.mock("@/lib/galerias/descargas", () => DL);
 const aviso = vi.hoisted(() => vi.fn(async () => ({ cliente: "ENVIADO", estudio: "ENVIADO" })));
 vi.mock("@/lib/galerias/avisos", () => ({ avisarSeleccionEnviada: aviso }));
+const avance = vi.hoisted(() => vi.fn(async () => ({ movidos: [] })));
+vi.mock("@/lib/proyectos/avance-automatico", () => ({ avanzarPorGaleria: avance }));
 // Clave de acceso: por omisión la organización no tiene; cada prueba de la clave la enciende.
 const CL = vi.hoisted(() => ({ clave: null as string | null, marca: false, recordadas: [] as string[] }));
 vi.mock("@/lib/galerias/clave-acceso-servidor", () => ({
@@ -125,9 +127,12 @@ describe("enviar y los correos", () => {
     const r = await A.enviarSeleccionAction("dnxestudio", "t", "hola");
     expect(r).toEqual({ ok: true, cantidad: 3, enviadaEn: "10 de octubre" });
     expect(aviso).not.toHaveBeenCalled();
-    expect(despues).toHaveLength(1);
+    // Los correos y el avance automático del trabajo (etapa 4 de Proyectos), los dos después de responder.
+    expect(despues).toHaveLength(2);
     await despues[0]!();
     expect(aviso).toHaveBeenCalledWith(hecho.aviso);
+    await despues[1]!();
+    expect(avance).toHaveBeenCalledWith("ws-1", "g1", "SELECCION_ENVIADA", expect.stringMatching(/^gc1:/));
 
     despues.length = 0;
     P.enviarSeleccion.mockResolvedValueOnce({ ok: false, error: "ya", codigo: "SOLO_LECTURA" });

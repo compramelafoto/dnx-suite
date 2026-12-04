@@ -1,0 +1,176 @@
+import "server-only";
+import { prisma } from "@repo/db";
+import { notificarEvento } from "@/lib/circuitos/eventos";
+import type { EventoDeTrabajo } from "@/lib/circuitos/constantes";
+import { avisarTrabajoRecibido, type DepsAvisosEquipo } from "./avisos-equipo";
+
+/**
+ * Etapa 4 de Proyectos: los hechos que FOTOFFICE ya conoce mueven los trabajos solos, con las reglas
+ * por etapa del circuito («Avanza sola a esta etapa cuando…», `FotofficeStageRule`). El motor
+ * (`notificarEvento`) mueve sólo hacia adelante y no repite el mismo hecho con la misma referencia.
+ * Acá se decide a QUÉ trabajos les llega cada hecho y se manda el «Te toca» al que lo recibe.
+ *
+ * Nada de esto lanza: se llama con `after()` desde acciones que ya respondieron (o desde el cron).
+ */
+
+/** Los trabajos suspendidos y los «para revisar» (viejos de Alboom) no se mueven solos. */
+async function trabajosQueSeMueven(workspaceId: string, ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const filas = await prisma.fotofficeProyecto.findMany({
+    where: { workspaceId, id: { in: ids }, suspendedAt: null, revisarDesde: null },
+    select: { id: true },
+  });
+  const vivos = new Set(filas.map((f) => f.id));
+  return ids.filter((id) => vivos.has(id));
+}
+
+/**
+ * Le avisa `evento` a cada trabajo y devuelve los que se movieron. Con `avisar`, al nuevo responsable
+ * de cada trabajo movido le llega el «Te toca» (no en el cron, que mueve muchos: lo cubre el resumen).
+ */
+export async function avanzarTrabajos(
+  workspaceId: string,
+  proyectoIds: string[],
+  evento: EventoDeTrabajo,
+  sourceRef: string,
+  opciones: { avisar: boolean; deps?: DepsAvisosEquipo },
+): Promise<{ movidos: string[] }> {
+  const movidos: string[] = [];
+  try {
+    for (const id of await trabajosQueSeMueven(workspaceId, [...new Set(proyectoIds)])) {
+      const antes = await prisma.fotofficeJourney.findFirst({
+        where: { workspaceId, subjectType: "PROYECTO", subjectId: id, closedAt: null },
+        select: { id: true, ownerUserId: true },
+      });
+      if (!antes) continue;
+      const r = await notificarEvento(workspaceId, { tipo: "PROYECTO", id }, evento, sourceRef);
+      if (!r.movido) continue;
+      movidos.push(id);
+      if (opciones.avisar) {
+        await avisarTrabajoRecibido({ workspaceId, journeyId: antes.id, antes: antes.ownerUserId, actorUserId: null }, opciones.deps);
+      }
+    }
+  } catch (e) {
+    console.error("[proyectos] avance automático falló", { evento, codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
+  }
+  return { movidos };
+}
+
+/**
+ * Un hecho de una galería (publicada, selección enviada, álbum aprobado o con cambios): llega al
+ * trabajo dueño de la galería. La selección del cliente llega además a los otros trabajos del mismo
+ * pedido (el fotolibro espera esa elección); los demás hechos no, para que publicar la galería de la
+ * cobertura no mueva la prueba del fotolibro.
+ */
+export async function avanzarPorGaleria(
+  workspaceId: string,
+  galeriaId: string,
+  evento: Extract<EventoDeTrabajo, "GALERIA_PUBLICADA" | "SELECCION_ENVIADA" | "ALBUM_APROBADO" | "ALBUM_CAMBIOS">,
+  sourceRef: string,
+  deps?: DepsAvisosEquipo,
+): Promise<{ movidos: string[] }> {
+  try {
+    const g = await prisma.fotofficeGaleria.findFirst({
+      where: { id: galeriaId, workspaceId },
+      select: { proyectoId: true },
+    });
+    if (!g) return { movidos: [] };
+    const ids = [g.proyectoId];
+    const propio = evento === "SELECCION_ENVIADA"
+      ? await prisma.fotofficeProyecto.findFirst({ where: { id: g.proyectoId, workspaceId }, select: { pedidoId: true } })
+      : null;
+    if (propio?.pedidoId) {
+      const hermanos = await prisma.fotofficeProyecto.findMany({
+        where: { workspaceId, pedidoId: propio.pedidoId },
+        select: { id: true },
+        orderBy: { createdAt: "asc" },
+        take: 20,
+      });
+      ids.push(...hermanos.map((h) => h.id));
+    }
+    return await avanzarTrabajos(workspaceId, ids, evento, sourceRef, { avisar: true, deps });
+  } catch (e) {
+    console.error("[proyectos] avance por galería falló", { evento, codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
+    return { movidos: [] };
+  }
+}
+
+/** Tope de trabajos que revisa el cron en una corrida. */
+export const TOPE_EVENTOS_REALIZADOS = 300;
+
+/**
+ * Cron de la mañana: los trabajos cuyo día de evento ya pasó reciben «Pasó el día del evento». Sólo
+ * mira los circuitos que tienen esa regla y los trabajos que todavía no llegaron a esa etapa, así que
+ * con todo al día no mueve nada. No manda un correo por trabajo (el resumen de las 8 corre después).
+ */
+export async function avanzarEventosRealizados(ahora: Date = new Date(), deps?: DepsAvisosEquipo): Promise<{ revisados: number; movidos: number }> {
+  try {
+    const hoyAr = new Date(ahora.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+    const reglas = await prisma.fotofficeStageRule.findMany({ where: { event: "EVENTO_REALIZADO" }, select: { stageId: true } });
+    if (reglas.length === 0) return { revisados: 0, movidos: 0 };
+    const conRegla = await prisma.fotofficeStage.findMany({
+      where: { id: { in: reglas.map((r) => r.stageId) }, archivedAt: null },
+      select: { circuitId: true, order: true },
+    });
+    // Por circuito, la etapa más avanzada con la regla: un trabajo que ya está ahí o después no se mira.
+    const hasta = new Map<string, number>();
+    for (const e of conRegla) hasta.set(e.circuitId, Math.max(hasta.get(e.circuitId) ?? -1, e.order));
+    if (hasta.size === 0) return { revisados: 0, movidos: 0 };
+
+    const recorridos = await prisma.fotofficeJourney.findMany({
+      where: { subjectType: "PROYECTO", closedAt: null, circuitId: { in: [...hasta.keys()] }, stageId: { not: null } },
+      select: { id: true, circuitId: true, subjectId: true, stageId: true },
+    });
+    // Los que ya recibieron el hecho (frenados por tareas obligatorias o vueltos atrás a mano) no ocupan el tope.
+    const yaAvisados = await prisma.fotofficeProcessedEvent.findMany({
+      where: { event: "EVENTO_REALIZADO", journeyId: { in: recorridos.map((j) => j.id) } },
+      select: { journeyId: true },
+    });
+    const avisados = new Set(yaAvisados.map((p) => p.journeyId));
+    const etapas = await prisma.fotofficeStage.findMany({ where: { circuitId: { in: [...hasta.keys()] } }, select: { id: true, order: true } });
+    const ordenDe = new Map(etapas.map((e) => [e.id, e.order]));
+    const pendientes = recorridos.filter((j) => !avisados.has(j.id) && j.stageId !== null && (ordenDe.get(j.stageId) ?? Infinity) < (hasta.get(j.circuitId) ?? -1));
+    if (pendientes.length === 0) return { revisados: 0, movidos: 0 };
+
+    const proyectos = await prisma.fotofficeProyecto.findMany({
+      where: { id: { in: pendientes.map((j) => j.subjectId) }, eventDate: { lt: new Date(`${hoyAr}T00:00:00.000Z`) }, suspendedAt: null, revisarDesde: null },
+      select: { id: true, workspaceId: true },
+      orderBy: { eventDate: "asc" },
+      take: TOPE_EVENTOS_REALIZADOS,
+    });
+    let movidos = 0;
+    for (const p of proyectos) {
+      const r = await avanzarTrabajos(p.workspaceId, [p.id], "EVENTO_REALIZADO", p.id, { avisar: false, deps });
+      movidos += r.movidos.length;
+    }
+    return { revisados: proyectos.length, movidos };
+  } catch (e) {
+    console.error("[proyectos] avance por evento realizado falló", { codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
+    return { revisados: 0, movidos: 0 };
+  }
+}
+
+export const HECHOS_DE_FLUX = ["BACKUP_TERMINADO", "FOTOS_SUBIDAS"] as const;
+export type HechoDeFlux = (typeof HECHOS_DE_FLUX)[number];
+
+export function esHechoDeFlux(v: unknown): v is HechoDeFlux {
+  return typeof v === "string" && (HECHOS_DE_FLUX as readonly string[]).includes(v);
+}
+
+/**
+ * DNX FLUX avisa que terminó un paso de un trabajo de su estudio. El mismo hecho sobre el mismo
+ * trabajo mueve una sola vez (DNX FLUX puede reintentar sin miedo).
+ */
+export async function avanzarPorFlux(
+  workspaceId: string,
+  proyectoId: unknown,
+  hecho: unknown,
+  deps?: DepsAvisosEquipo,
+): Promise<{ ok: true; movido: boolean } | { ok: false; error: string; status: number }> {
+  if (!esHechoDeFlux(hecho)) return { ok: false, error: "Ese aviso no existe.", status: 400 };
+  if (typeof proyectoId !== "string" || proyectoId.length === 0 || proyectoId.length > 64) return { ok: false, error: "Falta el proyecto.", status: 400 };
+  const existe = await prisma.fotofficeProyecto.findFirst({ where: { id: proyectoId, workspaceId }, select: { id: true } });
+  if (!existe) return { ok: false, error: "Ese proyecto no existe.", status: 404 };
+  const r = await avanzarTrabajos(workspaceId, [proyectoId], hecho, `flux:${proyectoId}`, { avisar: true, deps });
+  return { ok: true, movido: r.movidos.length > 0 };
+}
