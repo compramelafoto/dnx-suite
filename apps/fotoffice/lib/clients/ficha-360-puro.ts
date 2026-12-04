@@ -180,6 +180,17 @@ function proximaVez(fecha: string, hoy: string): string {
   return esteAnio >= hoy ? esteAnio : enAnio(anio + 1);
 }
 
+/**
+ * Cuándo, en pocas palabras, para el renglón del trabajo: el atraso manda; en Eventos, la fecha del
+ * evento si todavía no pasó; si no, la entrega. En Mostrador y Diseño la fecha nunca se llama «Evento».
+ */
+export function cuandoDeTrabajo(t: Pick<TrabajoAhora, "grupo" | "semaforo" | "diasAtraso" | "evento" | "entrega">, hoy: string): string | null {
+  if (t.semaforo === "ROJO") return `${t.diasAtraso} ${t.diasAtraso === 1 ? "día" : "días"} atrasado`;
+  if (t.grupo === "EVENTOS" && t.evento && t.evento > hoy) return `Evento ${ddmm(t.evento)}`;
+  const entrega = t.entrega ?? (t.grupo === "EVENTOS" ? null : t.evento);
+  return entrega ? `entrega ${ddmm(entrega)}` : null;
+}
+
 /** Aniversarios de los eventos y el cumpleaños que caen en los próximos `dias` días. */
 export function fechasProximas(eventos: { nombre: string; fecha: string }[], cumpleanos: string | null, hoy: string, dias = DIAS_FECHAS_PROXIMAS): FechaProxima[] {
   const out: FechaProxima[] = [];
@@ -188,7 +199,7 @@ export function fechasProximas(eventos: { nombre: string; fecha: string }[], cum
     const f = proximaVez(e.fecha, hoy);
     const anios = Number(f.slice(0, 4)) - Number(e.fecha.slice(0, 4));
     if (anios < 1 || !dentro(f)) continue;
-    out.push({ fecha: f, texto: `${anios} ${anios === 1 ? "año" : "años"} de su ${e.nombre} el ${ddmm(f)}` });
+    out.push({ fecha: f, texto: `El ${ddmm(f)} se cumple${anios === 1 ? "" : "n"} ${anios} ${anios === 1 ? "año" : "años"} de «${e.nombre}»` });
   }
   if (cumpleanos) {
     const f = proximaVez(cumpleanos, hoy);
