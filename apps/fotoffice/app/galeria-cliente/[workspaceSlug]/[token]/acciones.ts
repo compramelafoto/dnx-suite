@@ -10,6 +10,7 @@ import { comentarLamina, decidirAlbum } from "@/lib/galerias/publico-album";
 import { MENSAJES_PUBLICO } from "@/lib/galerias/publico-tipos";
 import type { ComentarioLamina, ComentarioPublico } from "@/lib/galerias/publico-tipos";
 import { workspaceDelSlug } from "@/lib/presupuestos/sitio";
+import { avanzarPorGaleria } from "@/lib/proyectos/avance-automatico";
 import { claveCoincide } from "@/lib/galerias/clave-acceso";
 import { claveDeGalerias, pasaLaClave, recordarClave } from "@/lib/galerias/clave-acceso-servidor";
 import { abreAlguienDelEquipo, visitanteDeAccion } from "./visitante";
@@ -69,6 +70,8 @@ export async function enviarSeleccionAction(slug: unknown, token: unknown, mensa
   if (!r.ok) return r;
   // Los correos salen después de responder; si fallan, queda en el historial y el cliente ya no espera.
   after(() => avisarSeleccionEnviada(r.aviso));
+  // Etapa 4 de Proyectos: la elección mueve el trabajo y los otros del pedido (el fotolibro).
+  after(() => avanzarPorGaleria(r.aviso.workspaceId, r.aviso.galeriaId, "SELECCION_ENVIADA", `${r.aviso.galeriaClienteId}:${Date.now()}`).then(() => undefined));
   return { ok: true, cantidad: r.cantidad, enviadaEn: r.enviadaEn };
 }
 
@@ -86,6 +89,8 @@ export async function decidirAlbumAction(slug: unknown, token: unknown, decision
   const r = await decidirAlbum(e.workspaceId, token, decision, mensaje);
   if (!r.ok) return r;
   after(() => avisarDecisionAlbum(r.aviso));
+  const evento = r.decision === "APROBADO" ? "ALBUM_APROBADO" : "ALBUM_CAMBIOS";
+  after(() => avanzarPorGaleria(r.aviso.workspaceId, r.aviso.galeriaId, evento, `${r.aviso.galeriaClienteId}:${r.aviso.rondaNumero}`).then(() => undefined));
   return { ok: true, decision: r.decision, fecha: r.fecha };
 }
 

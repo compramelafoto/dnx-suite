@@ -14,6 +14,7 @@ import {
 import { finalizarSeleccion, reactivarSeleccion, responderComentario, type ResultadoRespuesta, type ResultadoTransicion } from "@/lib/galerias/revision";
 import { finalizarAlbum, reactivarAlbum, responderLamina, type ResultadoRespuestaAlbum, type ResultadoTransicionAlbum } from "@/lib/galerias/revision-album";
 import { contextoDeGalerias } from "@/lib/galerias/contexto";
+import { avanzarPorGaleria } from "@/lib/proyectos/avance-automatico";
 import { prepararDescargaDelEstudio, urlDeParteDelEstudio, type ResultadoPedido, type SalidaUrl } from "@/lib/galerias/descargas";
 import { avisarRondaNueva, enviarCorreoEnlace } from "@/lib/galerias/correos";
 import { abrirRondaNueva } from "@/lib/galerias/rondas";
@@ -95,7 +96,12 @@ export async function publicarGaleriaAction(galeriaId: string): Promise<Resultad
   const ctx = await contextoDeGalerias("operar");
   if (!ctx) return SIN_PERMISO;
   const r = await publicarGaleria(ctx, galeriaId);
-  if (r.ok) refrescar(galeriaId);
+  if (r.ok) {
+    refrescar(galeriaId);
+    // Etapa 4 de Proyectos: el trabajo de la galería avanza solo si su circuito lo pide.
+    const workspaceId = ctx.workspaceId;
+    after(() => avanzarPorGaleria(workspaceId, galeriaId, "GALERIA_PUBLICADA", galeriaId).then(() => undefined));
+  }
   return r;
 }
 

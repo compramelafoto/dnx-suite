@@ -3,7 +3,7 @@
 import { useActionState, useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import type { CircuitoConfig, EtapaConfig, TareaModeloConfig } from "@/lib/circuitos/configuracion";
-import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS, EVENTOS_CONECTADOS } from "@/lib/circuitos/constantes";
+import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS_CONECTADOS, EVENTOS_DE_VENTA, EVENTOS_PARA_TRABAJOS } from "@/lib/circuitos/constantes";
 import { claseDeColorEtiqueta, NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
 import { FASES_DE_GRUPO, GRUPO_INFO, faseDeVista, infoDeFase, type Grupo } from "@/lib/proyectos/grupos-puro";
 import {
@@ -288,14 +288,16 @@ function TareasModelo({ e }: { e: EtapaConfig }) {
 
 // ─── Avance automático ───────────────────────────────────────────────────────
 
-function Reglas({ e }: { e: EtapaConfig }) {
+function Reglas({ e, venta }: { e: EtapaConfig; venta: boolean }) {
   const [estado, enviar, pendiente] = useActionState(guardarReglasAction, INICIAL);
+  // Las consultas escuchan hechos de venta; los trabajos, los de su producción (etapa 4 de Proyectos).
+  const eventos = venta ? EVENTOS_DE_VENTA : EVENTOS_PARA_TRABAJOS;
   return (
     <form action={enviar} className="space-y-2">
       <input type="hidden" name="id" value={e.id} />
       <fieldset className="space-y-1">
         <legend className="text-sm font-semibold">Avanza sola a esta etapa cuando…</legend>
-        {EVENTOS.map((ev) => {
+        {eventos.map((ev) => {
           const conectado = EVENTOS_CONECTADOS.includes(ev);
           return (
             <label key={ev} className="flex flex-wrap items-center gap-2 text-sm">
@@ -311,7 +313,11 @@ function Reglas({ e }: { e: EtapaConfig }) {
       <button type="submit" className="fo-btn fo-btn-secondary text-xs" disabled={pendiente}>
         Guardar avance automático
       </button>
-      <p className="text-xs text-[var(--fo-muted)]">Sólo avanza hacia adelante: nunca hace retroceder un registro.</p>
+      <p className="text-xs text-[var(--fo-muted)]">
+        {venta
+          ? "Sólo avanza hacia adelante: nunca hace retroceder un registro."
+          : "Sólo avanza hacia adelante y no mueve los trabajos suspendidos ni los «para revisar». Si cambia de responsable, le llega el aviso por correo."}
+      </p>
       <Mensaje estado={estado} />
     </form>
   );
@@ -500,7 +506,7 @@ export function EditorEtapas({ circuito, equipo }: { circuito: CircuitoConfig; e
                 <div className="space-y-5 border-t border-[var(--fo-border)] p-4">
                   <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} equipo={equipo} />
                   <TareasModelo e={e} />
-                  <Reglas e={e} />
+                  <Reglas e={e} venta={venta} />
                 </div>
               </details>
             </li>
