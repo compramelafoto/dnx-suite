@@ -103,4 +103,12 @@ describe("totales y ayudas", () => {
     expect(d.faltaCobrar).toBe(500);
     expect(d.vencidoCobrar).toBe(500);
   });
+
+  it("las fechas de otro año llevan el año", () => {
+    const d = dineroDelEvento(
+      { vendido: 0, cobrado: 0, cancelado: false, cuotas: [cuota(1, "2025-12-04", 100, 100, "VENCIDA")], cuentas: [] },
+      HOY,
+    );
+    expect(d.entra[0]!.detalle).toBe("venció el 04/12/2025");
+  });
 });

@@ -79,7 +79,7 @@ function Grupo({ g, maximo, hoy, vePedidos, gestionaPedidos }: { g: GrupoCronogr
                   <span className="text-right tabular-nums">
                     {pesosPedido(c.importe)}
                     <span className={`block text-xs ${c.fecha < hoy ? "text-[var(--fo-danger)]" : "text-[var(--fo-muted)]"}`}>
-                      {c.fecha < hoy ? "venció el" : c.fecha === hoy ? "vence hoy" : "vence el"} {c.fecha === hoy ? "" : diaYMes(c.fecha)}
+                      {c.fecha < hoy ? "venció el" : c.fecha === hoy ? "vence hoy" : "vence el"} {c.fecha === hoy ? "" : diaYMes(c.fecha, hoy)}
                     </span>
                   </span>
                 </li>
@@ -117,7 +117,7 @@ function Grupo({ g, maximo, hoy, vePedidos, gestionaPedidos }: { g: GrupoCronogr
                   <span className="text-right tabular-nums">
                     {pesosPedido(p.importe)}
                     <span className={`block text-xs ${p.fecha !== null && p.fecha < hoy ? "text-[var(--fo-danger)]" : "text-[var(--fo-muted)]"}`}>
-                      {p.fecha === null ? "sin fecha" : p.fecha < hoy ? `venció el ${diaYMes(p.fecha)}` : p.fecha === hoy ? "vence hoy" : `vence el ${diaYMes(p.fecha)}`}
+                      {p.fecha === null ? "sin fecha" : p.fecha < hoy ? `venció el ${diaYMes(p.fecha, hoy)}` : p.fecha === hoy ? "vence hoy" : `vence el ${diaYMes(p.fecha, hoy)}`}
                     </span>
                   </span>
                 </li>

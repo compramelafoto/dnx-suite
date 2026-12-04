@@ -59,10 +59,10 @@ export type DineroDelEvento = {
   sale: LineaDinero[];
 };
 
-/** "2026-11-28" → "28/11". */
-export function diaYMes(ymd: string): string {
-  const [, m, d] = ymd.split("-");
-  return `${d}/${m}`;
+/** "2026-11-28" → "28/11". Con `hoy` de otro año, con el año: "28/11/2025". */
+export function diaYMes(ymd: string, hoy?: string): string {
+  const [a, m, d] = ymd.split("-");
+  return hoy && hoy.slice(0, 4) !== a ? `${d}/${m}/${a}` : `${d}/${m}`;
 }
 
 function nombreDeCuota(position: number, cantidad: number): string {
@@ -78,9 +78,9 @@ export function lineaDeCuota(c: CuotaEvento, cantidad: number, hoy: string): Lin
   if (c.estado === "PAGADA") return { ...base, detalle: "cobrada", tono: "ok" };
   const parcial = c.estado === "PARCIAL" || aCentavos(c.saldo) < aCentavos(c.amountArs);
   const falta = parcial ? ` · faltan ${pesos(c.saldo)}` : "";
-  if (c.dueDate < hoy) return { ...base, detalle: `venció el ${diaYMes(c.dueDate)}${falta}`, tono: "atrasado" };
+  if (c.dueDate < hoy) return { ...base, detalle: `venció el ${diaYMes(c.dueDate, hoy)}${falta}`, tono: "atrasado" };
   if (c.dueDate === hoy) return { ...base, detalle: `vence hoy${falta}`, tono: "pendiente" };
-  return { ...base, detalle: `vence el ${diaYMes(c.dueDate)}${falta}`, tono: "pendiente" };
+  return { ...base, detalle: `vence el ${diaYMes(c.dueDate, hoy)}${falta}`, tono: "pendiente" };
 }
 
 export function lineaDeCuenta(c: CuentaEvento, hoy: string): LineaDinero {
@@ -88,9 +88,9 @@ export function lineaDeCuenta(c: CuentaEvento, hoy: string): LineaDinero {
   const base = { clave: c.id, texto, importe: c.importe };
   if (c.pagada) return { ...base, detalle: "pagado", tono: "ok" };
   if (c.vence === null) return { ...base, detalle: "sin fecha", tono: "pendiente" };
-  if (c.vence < hoy) return { ...base, detalle: `venció el ${diaYMes(c.vence)}`, tono: "atrasado" };
+  if (c.vence < hoy) return { ...base, detalle: `venció el ${diaYMes(c.vence, hoy)}`, tono: "atrasado" };
   if (c.vence === hoy) return { ...base, detalle: "vence hoy", tono: "pendiente" };
-  return { ...base, detalle: `vence el ${diaYMes(c.vence)}`, tono: "pendiente" };
+  return { ...base, detalle: `vence el ${diaYMes(c.vence, hoy)}`, tono: "pendiente" };
 }
 
 /**
