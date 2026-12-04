@@ -73,10 +73,23 @@ compensaciones y vencimientos. Bonos y compensaciones desde `/admin/clf-internac
 - Montos fijos que define el administrador (tabla de precios en `SystemSettings`).
 - Aceptación de los términos de créditos en la primera compra.
 
+Hecho (04/12): `lib/credits/mp-purchase.ts` con aviso propio `/api/creditos/mp-webhook` (el webhook
+de ventas ignora estas compras). Referencia `credits_<userId>_<nonce>` **sin ":"**, porque el webhook
+de ventas toma el número después de ":" como número de pedido. Se acredita lo realmente pagado
+(`mp:<id de pago>`, una vez). Montos en `SystemSettings` clave `clf_credits_packs_ars` (por defecto
+15.000 / 30.000 / 60.000; mínimo 15.000). Las compras en pesos se listan en el admin para facturar.
+
 ## Tarea 5 — Avisos y vencimientos
 
 - Aviso "ventas pausadas" (saldo ≤ 0) por correo, una vez por cruce, además del de saldo bajo.
 - Cron diario: vencimientos de ganados (`EXPIRATION`) y aviso 30 días antes.
+
+Hecho (04/12): aviso "ventas pausadas" al cruzar cero (en lugar del de saldo bajo). Cron
+`/api/cron/credits-expirations` todos los días 9:30 UTC: crea `EXPIRATION` (`exp:<lote>`, una vez) y
+avisa por correo los lotes que vencen en 30 días (una vez por lote).
+
+Pendiente fuera del código: la devolución dentro de los 10 días se hace a mano desde Mercado Pago y
+se registra con un ajuste negativo, hasta que se automatice.
 
 ---
 

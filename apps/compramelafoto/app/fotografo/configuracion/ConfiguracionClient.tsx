@@ -1669,7 +1669,12 @@ export default function ConfiguracionClient({
             {(activeTab === "mercadopago" || activeTab === "saldo") && (
               <>
               <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
-              {activeTab === "saldo" && <MisCreditosSection />}
+              {activeTab === "saldo" && (
+                <MisCreditosSection
+                  compra={searchParams?.get("compra") ?? null}
+                  paymentId={searchParams?.get("payment_id") ?? null}
+                />
+              )}
               <CobrosInternacionalesSection onAvailability={setIntlAvailable} />
               {!intlAvailable && (
               <Card className="space-y-6">
