@@ -4,6 +4,10 @@ import { Tablero } from "@/components/circuitos/tablero";
 import { puede } from "@/lib/access/policy";
 import { resolverAcceso } from "@/lib/access/acceso";
 import { cargarTablero } from "@/lib/circuitos/tablero";
+import { hrefDelTablero, leerPanelDelTablero } from "@/lib/circuitos/tablero-vista";
+import { PanelDelTablero } from "@/components/circuitos/panel-del-tablero";
+import { hrefCompleto, VISTA_PANEL } from "@/lib/ficha/detalle-en-ficha";
+import FichaConsultaPage from "./[id]/page";
 import { opcionesDeConsulta } from "@/lib/consultas/ficha";
 import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { requireServiceLeadsStaff } from "@/lib/service-leads/access";
@@ -40,6 +44,8 @@ export default async function CaptacionPage({
   const responsableParam = Number(uno(sp.responsable));
   const responsable = Number.isSafeInteger(responsableParam) && responsableParam > 0 ? responsableParam : null;
   const soloVencidas = uno(sp.vencidas) === "si";
+  // `?ver=<id>`: la consulta abierta en el panel lateral, sin salir del tablero.
+  const ver = leerPanelDelTablero(sp.ver);
 
   const { quedan } = await prepararCaptacion(workspace.id);
   const [datos, role, acceso] = await Promise.all([
@@ -56,14 +62,23 @@ export default async function CaptacionPage({
   const puedeCrear = puede(acceso, "operar", SERVICE_LEADS_MODULE_KEY);
   const categorias = puedeCrear ? (await opcionesDeConsulta(workspace.id)).categorias : [];
 
+  const filtros = { circuito: datos.circuito?.id ?? null, responsable, soloVencidas };
+
   return (
     <ArmazonCaptacion activa="tablero" quedan={quedan} puedeCrear={puedeCrear}>
       <Tablero
         datos={datos}
-        filtros={{ circuito: datos.circuito?.id ?? null, responsable, soloVencidas }}
+        filtros={filtros}
+        abierta={ver}
         puedePasarIgual={puede(role, "configurar")}
         altaRapida={puedeCrear && datos.circuito?.predeterminado ? { categorias: categorias.map((c) => ({ id: c.id, nombre: c.nombre })) } : null}
       />
+      {ver ? (
+        <PanelDelTablero entidad="consulta" id={ver} hrefCerrar={hrefDelTablero("/consultas", filtros)} hrefCompleta={hrefCompleto("consulta", ver)}>
+          {/* La misma página de la consulta (con sus guardas y permisos), dibujada para el panel. */}
+          <FichaConsultaPage params={Promise.resolve({ id: ver })} searchParams={Promise.resolve({ vista: VISTA_PANEL })} />
+        </PanelDelTablero>
+      ) : null}
     </ArmazonCaptacion>
   );
 }

@@ -3,6 +3,10 @@ import { ArmazonProyectos } from "@/components/proyectos/armazon";
 import { Tablero } from "@/components/circuitos/tablero";
 import { puede } from "@/lib/access/policy";
 import { cargarTablero } from "@/lib/circuitos/tablero";
+import { hrefDelTablero, leerPanelDelTablero } from "@/lib/circuitos/tablero-vista";
+import { PanelDelTablero } from "@/components/circuitos/panel-del-tablero";
+import { hrefCompleto, VISTA_PANEL } from "@/lib/ficha/detalle-en-ficha";
+import FichaProyectoPage from "./[id]/page";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import { requireProyectos, prepararProyectos } from "@/lib/proyectos/pagina";
 import { reenviarALista } from "@/lib/proyectos/lista-url";
@@ -36,6 +40,8 @@ export default async function ProyectosPage({
   const responsableParam = Number(uno(sp.responsable));
   const responsable = Number.isSafeInteger(responsableParam) && responsableParam > 0 ? responsableParam : null;
   const soloVencidas = uno(sp.vencidas) === "si";
+  // `?ver=<id>`: el proyecto abierto en el panel lateral, sin salir del tablero.
+  const ver = leerPanelDelTablero(sp.ver);
   const circuito = circuitoParam && ID_VALIDO.test(circuitoParam) ? circuitoParam : await circuitoInicialDelTablero(workspace.id);
 
   const [datos, role] = await Promise.all([
@@ -49,14 +55,23 @@ export default async function ProyectosPage({
     resolveWorkspaceRole(user.id, workspace.id),
   ]);
 
+  const filtros = { circuito: datos.circuito?.id ?? null, responsable, soloVencidas };
+
   return (
     <ArmazonProyectos activa="tablero">
       <Tablero
         tipo="PROYECTO"
         datos={datos}
-        filtros={{ circuito: datos.circuito?.id ?? null, responsable, soloVencidas }}
+        filtros={filtros}
+        abierta={ver}
         puedePasarIgual={puede(role, "configurar")}
       />
+      {ver ? (
+        <PanelDelTablero entidad="proyecto" id={ver} hrefCerrar={hrefDelTablero("/proyectos", filtros)} hrefCompleta={hrefCompleto("proyecto", ver)}>
+          {/* La misma página del proyecto (con sus guardas y permisos), dibujada para el panel. */}
+          <FichaProyectoPage params={Promise.resolve({ id: ver })} searchParams={Promise.resolve({ vista: VISTA_PANEL })} />
+        </PanelDelTablero>
+      ) : null}
     </ArmazonProyectos>
   );
 }
