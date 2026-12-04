@@ -1,5 +1,5 @@
 import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
-import { esVistaFicha } from "@/lib/ficha/detalle-en-ficha";
+import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
 import { prisma } from "@repo/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -91,7 +91,12 @@ export default async function PedidoPage({
   searchParams?: Promise<{ vista?: string | string[] }>;
 }) {
   // Adentro de la ficha del cliente (`?vista=ficha`): sin los botones para volver al listado.
-  const incrustada = esVistaFicha(await searchParams);
+  // En el panel lateral de la lista (`?vista=panel`): igual que en la ficha del cliente, y todo en
+  // una columna (el panel es angosto aunque la pantalla sea ancha).
+  const vista = await searchParams;
+  const enPanel = esVistaPanel(vista);
+  const enFicha = esVistaFicha(vista);
+  const incrustada = enFicha || enPanel;
   const { user, workspace, ctx } = await requirePedidos("ver");
   const { id } = await params;
   if (!ID_VALIDO.test(id)) notFound();
@@ -215,7 +220,8 @@ export default async function PedidoPage({
         }
         actions={
           <div className="flex flex-wrap gap-2">
-            {veContacto && !incrustada ? (
+            {/* En la ficha del cliente ya estamos en el contacto; en el panel sirve para ir. */}
+            {veContacto && !enFicha ? (
               <Link href={`/clientes/${encodeURIComponent(detalle.clientId)}`} className="fo-btn fo-btn-secondary text-sm">
                 Ver el contacto
               </Link>
@@ -272,7 +278,7 @@ export default async function PedidoPage({
       ) : null}
       {envio ? <EnviarPedido pedidoId={detalle.id} opciones={envio} /> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className={enPanel ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
         <div className="min-w-0 space-y-4 self-start">
           <section aria-labelledby="evento-titulo" className="fo-card space-y-3">
             <h2 id="evento-titulo" className="text-base font-semibold text-[var(--fo-text)]">
