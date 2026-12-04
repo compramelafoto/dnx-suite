@@ -151,6 +151,13 @@ export default function SaldoInternacionalSection({ resultadoRecarga }: { result
         ) : (
           <p className="text-sm text-[#6b7280]">La recarga mínima es de 10 USD.</p>
         )}
+        <p className="text-xs text-[#6b7280]">
+          Al recargar aceptás las{" "}
+          <a href="/terminos#creditos" target="_blank" rel="noopener noreferrer" className="underline">
+            condiciones de los créditos
+          </a>
+          .
+        </p>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <Button variant="primary" onClick={recargar} disabled={busy || !validChoice}>
           {busy ? "Abriendo PayPal…" : "Recargar con PayPal"}

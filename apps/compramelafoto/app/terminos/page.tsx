@@ -2,6 +2,7 @@ import Card from "@/components/ui/Card";
 import AaipBadge from "@/components/legal/AaipBadge";
 import { TERMS_TEXT as PHOTOGRAPHER_TERMS_TEXT } from "@/lib/terms/photographerTerms";
 import { LAB_TERMS_TEXT } from "@/lib/terms/labTerms";
+import { CREDITS_TERMS_TEXT } from "@/lib/terms/creditsTerms";
 
 const CUSTOMER_TERMS_TEXT =
   "TÉRMINOS Y CONDICIONES – CLIENTES FINALES\n\n" +
@@ -52,6 +53,11 @@ export default function TermsPage() {
           <Card className="p-6 space-y-4" id="fotografo">
             <h2 className="text-lg font-semibold text-[#1a1a1a]">Fotógrafo</h2>
             <pre className="whitespace-pre-wrap text-sm text-[#1a1a1a]">{PHOTOGRAPHER_TERMS_TEXT}</pre>
+          </Card>
+
+          <Card className="p-6 space-y-4" id="creditos">
+            <h2 className="text-lg font-semibold text-[#1a1a1a]">Créditos (fotógrafos)</h2>
+            <pre className="whitespace-pre-wrap text-sm text-[#1a1a1a]">{CREDITS_TERMS_TEXT}</pre>
           </Card>
 
           <Card className="p-6 space-y-4" id="laboratorio">
