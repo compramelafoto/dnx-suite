@@ -74,3 +74,16 @@ test("sin cotización no descuenta y lo informa", async () => {
   await assert.rejects(() => applyIntlCommission(5, d), /sin cotización/);
   assert.deepEqual(calls, []);
 });
+
+test("si el saldo llega a cero avisa \"ventas pausadas\" en lugar de saldo bajo", async () => {
+  const paused: string[] = [];
+  const { d, mails } = deps({
+    recordCommission: async () => ({ created: true, balanceBefore: 600, balanceAfter: -10 }),
+    sendSalesPausedEmail: async (to) => {
+      paused.push(to);
+    },
+  });
+  await applyIntlCommission(5, d);
+  assert.deepEqual(paused, ["w@example.com"]);
+  assert.deepEqual(mails, []);
+});

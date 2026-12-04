@@ -127,6 +127,10 @@
       "schedule": "0 9 * * *"
     },
     {
+      "path": "/api/cron/credits-expirations",
+      "schedule": "30 9 * * *"
+    },
+    {
       "path": "/api/cron/intl-fx-rates",
       "schedule": "15 10 * * *"
     },

@@ -1,7 +1,7 @@
 import { storedToMajor } from "./money";
 import { localStoredToUsdCentsCeil, pickRate } from "./fx";
 import { INTL_SNAPSHOT_KEY } from "./intl-order";
-import { crossedLowBalance } from "./wallet";
+import { crossedLowBalance, crossedZero } from "./wallet";
 
 /** El pago tiene que ser en la moneda del pedido y por el mismo monto (±1 unidad mayor). */
 export function checkIntlPayment(
@@ -47,6 +47,8 @@ export type IntlCommissionDeps = {
     amountUsdCents: number;
   }) => Promise<{ created: boolean; balanceBefore: number; balanceAfter: number }>;
   sendLowBalanceEmail: (to: string, balanceUsdCents: number) => Promise<void>;
+  /** Aviso "ventas pausadas" (saldo llegó a cero). Si falta, se usa el de saldo bajo. */
+  sendSalesPausedEmail?: (to: string, balanceUsdCents: number) => Promise<void>;
 };
 
 /**
@@ -77,7 +79,10 @@ export async function applyIntlCommission(
     amountUsdCents,
   });
   const lowBalanceCrossed = res.created && crossedLowBalance(res.balanceBefore, res.balanceAfter);
-  if (lowBalanceCrossed && order.ownerEmail) {
+  const zeroCrossed = res.created && crossedZero(res.balanceBefore, res.balanceAfter);
+  if (zeroCrossed && order.ownerEmail && d.sendSalesPausedEmail) {
+    await d.sendSalesPausedEmail(order.ownerEmail, res.balanceAfter);
+  } else if (lowBalanceCrossed && order.ownerEmail) {
     await d.sendLowBalanceEmail(order.ownerEmail, res.balanceAfter);
   }
   return { created: res.created, lowBalanceCrossed };

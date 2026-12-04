@@ -1,19 +1,24 @@
-import { Prisma } from "@prisma/client";
+/**
+ * Billetera en dólares del piloto internacional. Desde la etapa 1 de créditos guarda en el libro
+ * nuevo (`ClfCreditMovement`, moneda USD) a través de `lib/credits/store.ts`; las firmas no
+ * cambian, así el resto del piloto no se toca. La tabla vieja `ClfIntlWalletMovement` queda
+ * congelada (sólo la lee el script `scripts/credits/copiar-saldo-piloto.ts`).
+ */
 import { prisma } from "@/lib/prisma";
+import { toPilotMovement } from "@/lib/credits/pilot-compat";
+import {
+  addCreditMovement,
+  addCreditMovements,
+  findFirstCreditOfType,
+  listCreditMovements,
+} from "@/lib/credits/store";
 import { ADVANCE_USD_CENTS, isIntlPilotUser } from "./pilot";
 import { computeWallet } from "./wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function isUniqueViolation(err: unknown): boolean {
-  return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
-}
-
 export async function getWalletState(userId: number) {
-  const movements = await prisma.clfIntlWalletMovement.findMany({
-    where: { userId },
-    orderBy: { createdAt: "desc" },
-  });
+  const movements = (await listCreditMovements(userId, "USD")).map(toPilotMovement);
   const { balanceUsdCents, advanceDebtUsdCents } = computeWallet(movements);
   const since = Date.now() - 30 * DAY_MS;
   const last30DaysCommissionUsdCents = movements
@@ -29,27 +34,20 @@ export async function ensureAdvanceGranted(userId: number): Promise<"GRANTED" | 
   const mpUserId = user?.mpUserId ? String(user.mpUserId) : null;
   if (!mpUserId) return "NOT_ELIGIBLE";
   const sameAccount = await prisma.user.findMany({ where: { mpUserId }, select: { id: true } });
-  const ids = sameAccount.map((u) => u.id);
-  const existing = await prisma.clfIntlWalletMovement.findFirst({
-    where: { type: "ADVANCE", userId: { in: ids } },
-    select: { userId: true },
-  });
+  const existing = await findFirstCreditOfType(
+    sameAccount.map((u) => u.id),
+    "ADVANCE",
+  );
   if (existing) return existing.userId === userId ? "ALREADY" : "NOT_ELIGIBLE";
-  try {
-    await prisma.clfIntlWalletMovement.create({
-      data: {
-        userId,
-        type: "ADVANCE",
-        amountUsdCents: ADVANCE_USD_CENTS,
-        externalRef: `advance:mp:${mpUserId}`,
-        note: "Adelanto inicial del piloto",
-      },
-    });
-    return "GRANTED";
-  } catch (err) {
-    if (isUniqueViolation(err)) return "ALREADY";
-    throw err;
-  }
+  const created = await addCreditMovement({
+    userId,
+    currency: "USD",
+    type: "ADVANCE",
+    amountMinor: ADVANCE_USD_CENTS,
+    externalRef: `advance:mp:${mpUserId}`,
+    note: "Adelanto inicial del piloto",
+  });
+  return created ? "GRANTED" : "ALREADY";
 }
 
 /** Descuenta la comisión de un pedido. Una sola vez por pedido (índice único orderId + type). */
@@ -63,24 +61,20 @@ export async function recordCommission(params: {
   amountUsdCents: number;
 }): Promise<{ created: boolean; balanceBefore: number; balanceAfter: number }> {
   const before = (await getWalletState(params.userId)).balanceUsdCents;
-  try {
-    await prisma.clfIntlWalletMovement.create({
-      data: {
-        userId: params.userId,
-        type: "COMMISSION",
-        amountUsdCents: -Math.abs(params.amountUsdCents),
-        orderId: params.orderId,
-        localCurrency: params.localCurrency,
-        localAmount: params.localAmount,
-        fxRateId: params.fxRateId,
-        fxUnitsPerUsd: params.fxUnitsPerUsd,
-      },
-    });
-  } catch (err) {
-    if (isUniqueViolation(err)) return { created: false, balanceBefore: before, balanceAfter: before };
-    throw err;
-  }
-  return { created: true, balanceBefore: before, balanceAfter: before - Math.abs(params.amountUsdCents) };
+  const amount = Math.abs(params.amountUsdCents);
+  const created = await addCreditMovement({
+    userId: params.userId,
+    currency: "USD",
+    type: "COMMISSION",
+    amountMinor: -amount,
+    orderId: params.orderId,
+    localCurrency: params.localCurrency,
+    localAmount: params.localAmount,
+    fxRateId: params.fxRateId,
+    fxUnitsPerUsd: params.fxUnitsPerUsd,
+  });
+  if (!created) return { created: false, balanceBefore: before, balanceAfter: before };
+  return { created: true, balanceBefore: before, balanceAfter: before - amount };
 }
 
 /** Registra una recarga de PayPal (y la devolución del adelanto, si la incluye). Una vez por captura. */
@@ -92,34 +86,27 @@ export async function recordTopUp(params: {
   creditUsdCents: number;
   advanceRepaidUsdCents: number;
 }): Promise<{ created: boolean }> {
-  try {
-    await prisma.$transaction(async (tx) => {
-      await tx.clfIntlWalletMovement.create({
-        data: {
-          userId: params.userId,
-          type: "TOPUP",
-          amountUsdCents: params.creditUsdCents,
-          externalRef: params.captureId,
-          note: JSON.stringify({ paidUsdCents: params.paidUsdCents }),
-        },
-      });
-      if (params.advanceRepaidUsdCents > 0) {
-        await tx.clfIntlWalletMovement.create({
-          data: {
-            userId: params.userId,
-            type: "ADVANCE_REPAID",
-            amountUsdCents: 0,
-            externalRef: `${params.captureId}:advance`,
-            note: JSON.stringify({ repaidUsdCents: params.advanceRepaidUsdCents }),
-          },
-        });
-      }
+  const list = [
+    {
+      userId: params.userId,
+      currency: "USD" as const,
+      type: "PURCHASE",
+      amountMinor: params.creditUsdCents,
+      externalRef: params.captureId,
+      note: JSON.stringify({ paidUsdCents: params.paidUsdCents }),
+    },
+  ];
+  if (params.advanceRepaidUsdCents > 0) {
+    list.push({
+      userId: params.userId,
+      currency: "USD" as const,
+      type: "ADVANCE_REPAID",
+      amountMinor: 0,
+      externalRef: `${params.captureId}:advance`,
+      note: JSON.stringify({ repaidUsdCents: params.advanceRepaidUsdCents }),
     });
-    return { created: true };
-  } catch (err) {
-    if (isUniqueViolation(err)) return { created: false };
-    throw err;
   }
+  return { created: await addCreditMovements(list) };
 }
 
 export async function recordAdjustment(params: {
@@ -128,13 +115,12 @@ export async function recordAdjustment(params: {
   note: string;
   createdByUserId: number;
 }): Promise<void> {
-  await prisma.clfIntlWalletMovement.create({
-    data: {
-      userId: params.userId,
-      type: "ADJUSTMENT",
-      amountUsdCents: Math.round(params.amountUsdCents),
-      note: params.note,
-      createdByUserId: params.createdByUserId,
-    },
+  await addCreditMovement({
+    userId: params.userId,
+    currency: "USD",
+    type: "ADJUSTMENT",
+    amountMinor: params.amountUsdCents,
+    note: params.note,
+    createdByUserId: params.createdByUserId,
   });
 }
