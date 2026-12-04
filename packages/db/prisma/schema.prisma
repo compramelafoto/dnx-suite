@@ -29046,6 +29046,49 @@ model ClfPhotographerNewsConsent {
 }
 
 /// CLF internacional (piloto): cotización diaria de cada moneda contra el dólar (unidades locales por 1 USD).
+/// Campaña de correo de un fotógrafo de CLF a sus clientes con permiso (etapa 2 de créditos).
+model ClfPhotographerCampaign {
+  id                     String    @id @default(cuid())
+  photographerId         Int
+  subject                String
+  body                   String
+  buttonLabel            String?
+  buttonUrl              String?
+  /// DRAFT | SENDING | SENT | CANCELLED
+  status                 String    @default("DRAFT")
+  currency               String
+  pricePerRecipientMinor Int       @default(0)
+  recipientsCount        Int       @default(0)
+  chargedMinor           Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  queuedAt               DateTime?
+  sentAt                 DateTime?
+
+  @@index([photographerId, createdAt])
+  @@index([status])
+}
+
+/// Cada correo de una campaña de fotógrafo.
+model ClfPhotographerCampaignSend {
+  id                String    @id @default(cuid())
+  campaignId        String
+  photographerId    Int
+  consentId         String
+  email             String
+  /// QUEUED | SENT | FAILED
+  status            String    @default("QUEUED")
+  providerMessageId String?
+  error             String?
+  attempts          Int       @default(0)
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@unique([campaignId, email])
+  @@index([status, createdAt])
+  @@index([photographerId, email, createdAt])
+}
+
 model ClfFxRate {
   id              String   @id @default(cuid())
   currency        String
