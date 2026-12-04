@@ -63,7 +63,9 @@ async function despacharEtapa(prev: EstadoCircuitos, fd: FormData): Promise<Esta
   }
 }
 
-function DatosEtapa({ e, venta, unica, grupo, esUltima }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean }) {
+type Persona = { id: number; nombre: string };
+
+function DatosEtapa({ e, venta, unica, grupo, esUltima, equipo }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean; equipo: Persona[] }) {
   const [estado, enviar, pendiente] = useActionState(despacharEtapa, INICIAL);
   return (
     <form action={enviar} className="space-y-3">
@@ -102,6 +104,23 @@ function DatosEtapa({ e, venta, unica, grupo, esUltima }: { e: EtapaConfig; vent
             ))}
           </select>
         </div>
+      </div>
+      <div className="fo-field-stack max-w-xs">
+        <label className="fo-label" htmlFor={`et-resp-${e.id}`}>
+          Responsable de esta etapa
+        </label>
+        <select id={`et-resp-${e.id}`} name="responsable" defaultValue={e.responsableUserId === null ? "" : String(e.responsableUserId)} className="fo-input">
+          <option value="">{venta ? "Quien la tenga (no cambia)" : "El responsable del trabajo"}</option>
+          {equipo.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.nombre}
+            </option>
+          ))}
+          {e.responsableUserId !== null && !equipo.some((p) => p.id === e.responsableUserId) ? (
+            <option value={String(e.responsableUserId)}>Ya no es del equipo</option>
+          ) : null}
+        </select>
+        <p className="text-xs text-[var(--fo-muted)]">Al llegar a esta etapa, el trabajo y sus tareas pasan a esta persona, y le llega un aviso.</p>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="exigeTareas" value="1" defaultChecked={e.requireTasks} />
@@ -362,7 +381,7 @@ function NuevaEtapa({ circuitoId }: { circuitoId: string }) {
   );
 }
 
-export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
+export function EditorEtapas({ circuito, equipo }: { circuito: CircuitoConfig; equipo: Persona[] }) {
   const activas = circuito.etapas.filter((e) => !e.archivada);
   const archivadas = circuito.etapas.filter((e) => e.archivada);
   const porId = new Map(circuito.etapas.map((e) => [e.id, e]));
@@ -475,7 +494,7 @@ export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
                   </span>
                 </summary>
                 <div className="space-y-5 border-t border-[var(--fo-border)] p-4">
-                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} />
+                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} equipo={equipo} />
                   <TareasModelo e={e} />
                   <Reglas e={e} />
                 </div>

@@ -30,6 +30,11 @@ export type Adaptador = {
    */
   fechaPlanificada?(tx: Prisma.TransactionClient, workspaceId: string, id: string, stageId: string): Promise<string | null>;
   /**
+   * Responsable base del registro (Proyectos: el responsable del proyecto). Al entrar a una etapa
+   * sin responsable propio, el recorrido vuelve a esta persona. Sin método: queda el que estaba.
+   */
+  responsableBase?(tx: Prisma.TransactionClient, workspaceId: string, id: string): Promise<number | null>;
+  /**
    * Se llama dentro de la misma transacción del movimiento. `etapa` es la etapa de destino
    * (null al cerrar) y `salida` el resultado del cierre (null al mover).
    */

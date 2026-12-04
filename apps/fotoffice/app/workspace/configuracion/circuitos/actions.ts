@@ -133,6 +133,7 @@ export async function editarEtapaAction(_prev: EstadoCircuitos | undefined, fd: 
     color: texto(fd, "color", 20),
     requireTasks: fd.get("exigeTareas") === "1",
     leadStatus: texto(fd, "estadoCaptacion", 20) || null,
+    ...(fd.has("responsable") ? { responsableUserId: texto(fd, "responsable", 12) } : {}),
     // Sólo los flujos de trabajo de Eventos / Diseño mandan la columna y «retira en el local».
     ...(fd.has("faseVista") ? { fase: texto(fd, "faseVista", 20) || null, retiraEnLocal: fd.get("retiraEnLocal") === "1" } : {}),
   };

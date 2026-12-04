@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { mover } from "@/lib/circuitos/recorridos";
+import { avisarTrabajoRecibido } from "./avisos-equipo";
 import type { CtxProyectos } from "./acceso";
 import { faseDeEtapa, type Fase, FASES } from "./en-curso-puro";
 
@@ -11,10 +12,11 @@ import { faseDeEtapa, type Fase, FASES } from "./en-curso-puro";
  */
 export type ResultadoAvance = { ok: true; movido: boolean; etapa: string | null } | { ok: false; error: string };
 
-export async function moverAFase(ctx: CtxProyectos, proyectoId: string, fase: Fase, nota: string): Promise<ResultadoAvance> {
+/** `sinAviso`: la importación no le manda un correo por fila a nadie (lo cubre el resumen del día). */
+export async function moverAFase(ctx: CtxProyectos, proyectoId: string, fase: Fase, nota: string, opts: { sinAviso?: boolean } = {}): Promise<ResultadoAvance> {
   const j = await prisma.fotofficeJourney.findFirst({
     where: { workspaceId: ctx.workspaceId, subjectType: "PROYECTO", subjectId: proyectoId, stageId: { not: null } },
-    select: { id: true, circuitId: true, stageId: true },
+    select: { id: true, circuitId: true, stageId: true, ownerUserId: true },
   });
   if (!j?.stageId) return { ok: true, movido: false, etapa: null };
   const etapas = await prisma.fotofficeStage.findMany({
@@ -30,5 +32,6 @@ export async function moverAFase(ctx: CtxProyectos, proyectoId: string, fase: Fa
   if (!destino) return { ok: true, movido: false, etapa: actual.name };
   const r = await mover(ctx, j.id, destino.id, { nota });
   if (!r.ok) return { ok: false, error: r.error };
+  if (!opts.sinAviso) await avisarTrabajoRecibido({ workspaceId: ctx.workspaceId, journeyId: j.id, antes: j.ownerUserId, actorUserId: ctx.userId });
   return { ok: true, movido: true, etapa: destino.name };
 }

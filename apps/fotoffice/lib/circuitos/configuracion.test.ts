@@ -253,6 +253,30 @@ describe("etapas: crear y editar", () => {
   });
 });
 
+describe("responsable de la etapa", () => {
+  const datos = { name: "Preparar", days: 5, color: "rojo", requireTasks: false, leadStatus: null };
+  it("se elige entre el equipo del workspace; vacío lo quita; sin el campo no se toca", async () => {
+    B.agregar("workspaceMembership", { id: "wm-1", userId: 20, workspaceId: "ws-1", role: "STAFF" });
+    B.agregar("workspaceMembership", { id: "wm-2", userId: 40, workspaceId: "ws-2", role: "STAFF" });
+    expect(await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "20" })).toEqual({ ok: true });
+    expect(etapa("w1")!.responsableUserId).toBe(20);
+    expect(await C.editarEtapa(ADMIN, "w1", datos)).toEqual({ ok: true });
+    expect(etapa("w1")!.responsableUserId).toBe(20);
+    expect(await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "40" })).toEqual({ ok: false, error: M.responsableNoEsDelEquipo });
+    expect(await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "abc" })).toEqual({ ok: false, error: M.responsableNoEsDelEquipo });
+    expect(etapa("w1")!.responsableUserId).toBe(20);
+    expect(await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "" })).toEqual({ ok: true });
+    expect(etapa("w1")!.responsableUserId).toBeNull();
+  });
+  it("se lee en la configuración", async () => {
+    B.agregar("workspaceMembership", { id: "wm-1", userId: 20, workspaceId: "ws-1", role: "STAFF" });
+    await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "20" });
+    const conf = await C.leerConfiguracion(ADMIN);
+    const w1 = conf!.circuitos.find((c) => c.id === "c3")!.etapas.find((e) => e.id === "w1")!;
+    expect(w1.responsableUserId).toBe(20);
+  });
+});
+
 describe("tareas modelo y reglas", () => {
   it("guardar tareas reemplaza la lista en orden", async () => {
     expect(await C.guardarTareasModelo(ADMIN, "s2", [{ title: " Confirmar fecha ", days: 2, required: true }])).toEqual({ ok: true });
