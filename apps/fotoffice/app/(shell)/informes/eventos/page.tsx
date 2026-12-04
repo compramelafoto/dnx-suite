@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { EntraYSale } from "@/components/finanzas/entra-y-sale";
+import { RecordarPorWhatsapp } from "@/components/finanzas/recordar-whatsapp";
 import { puedeEnContexto } from "@/lib/access/policy";
 import { requireInformes } from "@/lib/informes/acceso";
 import { MAX_EVENTOS, cargarPorEvento } from "@/lib/informes/por-evento-datos";
@@ -16,8 +17,8 @@ export const dynamic = "force-dynamic";
 
 const MES_VALIDO = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-function direccion(vista: VistaPorEvento, mes: string): string {
-  return `/informes/eventos?${new URLSearchParams(vista === "mes" ? { mes } : { vista }).toString()}`;
+function direccion(vista: VistaPorEvento, mes: string, todo = false): string {
+  return `/informes/eventos?${new URLSearchParams(vista === "mes" ? { mes } : todo ? { vista, todo: "1" } : { vista }).toString()}`;
 }
 
 function Tarjeta({ titulo, valor, ayuda, tono }: { titulo: string; valor: string; ayuda?: string; tono?: "peligro" | "bien" }) {
@@ -48,10 +49,12 @@ export default async function PorEventoPage({ searchParams }: { searchParams: Pr
   const vista = vistaPorEvento(primero(sp.vista));
   const pedido = primero(sp.mes);
   const mes = pedido && MES_VALIDO.test(pedido) ? pedido : mesDeDia(hoy);
-  const { filas, demasiados } = await cargarPorEvento(ctx, { vista, mes, hoy });
+  const todo = primero(sp.todo) === "1";
+  const { filas, demasiados, anteriores } = await cargarPorEvento(ctx, { vista, mes, hoy, todo });
   const t = totalesPorEvento(filas.map((f) => f.dinero));
   const pct = porcentajeDeGanancia(t.gananciaPrevista, t.vendido);
   const vePedidos = puedeEnContexto(ctx, "ver", ORDERS_MODULE_KEY);
+  const gestionaPedidos = puedeEnContexto(ctx, "operar", ORDERS_MODULE_KEY);
 
   return (
     <div className="space-y-6">
@@ -85,6 +88,29 @@ export default async function PorEventoPage({ searchParams }: { searchParams: Pr
           </div>
         ) : null}
       </div>
+
+      {vista === "pendientes" ? (
+        <p className="text-sm text-[var(--fo-muted)]">
+          {todo ? (
+            <>
+              Se ven los de cualquier fecha.{" "}
+              <Link href={direccion("pendientes", mes)} className="text-[var(--fo-accent)] hover:underline">
+                Ver sólo el último año
+              </Link>
+            </>
+          ) : anteriores > 0 ? (
+            <>
+              Se ven los eventos del último año. Hay {anteriores} {anteriores === 1 ? "evento anterior" : "eventos anteriores"} con algo pendiente (casi todo
+              traído de Alboom).{" "}
+              <Link href={direccion("pendientes", mes, true)} className="text-[var(--fo-accent)] hover:underline">
+                Verlos también
+              </Link>
+            </>
+          ) : (
+            "Se ven los eventos del último año."
+          )}
+        </p>
+      ) : null}
 
       {demasiados ? <p className="fo-alert-warning">Hay más de {MAX_EVENTOS} eventos: se muestran los primeros. Elegí un mes para verlos todos.</p> : null}
 
@@ -162,11 +188,14 @@ export default async function PorEventoPage({ searchParams }: { searchParams: Pr
                   <EntraYSale
                     dinero={d}
                     pieEntra={
-                      vePedidos ? (
-                        <Link href={`/pedidos/${encodeURIComponent(f.id)}#plan`} className="fo-btn fo-btn-secondary text-xs">
-                          Abrir el pedido
-                        </Link>
-                      ) : null
+                      <>
+                        {gestionaPedidos && d.faltaCobrar > 0 ? <RecordarPorWhatsapp pedidoId={f.id} compacto /> : null}
+                        {vePedidos ? (
+                          <Link href={`/pedidos/${encodeURIComponent(f.id)}#plan`} className="fo-btn fo-btn-secondary text-xs">
+                            Abrir el pedido
+                          </Link>
+                        ) : null}
+                      </>
                     }
                     pieSale={
                       vePedidos ? (

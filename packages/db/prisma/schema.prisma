@@ -22652,12 +22652,14 @@ model FotofficeCuotaRecordatorio {
   cuotaId     String
   /// El vencimiento de la cuota cuando se avisó (fecha de Argentina).
   dueDate     DateTime @db.Date
+  /// ANTES (antes del vencimiento) o VENCIDA (días después, sin pagar). CHECK en el SQL.
+  kind        String   @default("ANTES")
   sentAt      DateTime @default(now())
 
   workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   cuota     FotofficePedidoCuota @relation(fields: [cuotaId], references: [id], onDelete: Cascade)
 
-  @@unique([cuotaId, dueDate])
+  @@unique([cuotaId, dueDate, kind])
   @@index([workspaceId])
 }
 
@@ -22669,6 +22671,8 @@ model FotofficePedidoAjustes {
   /// Días antes del vencimiento en que sale el recordatorio (CHECK 0 a 30 en el SQL).
   reminderDays       Int      @default(1)
   reminderEnabled    Boolean  @default(false)
+  /// Días después del vencimiento en que se avisa de una cuota vencida sin pagar (CHECK 1 a 60); null: no.
+  reminderAfterDays  Int?
   incomeCategoryId   String?
   checklistTemplates Json?
   updatedAt          DateTime @updatedAt

@@ -277,9 +277,9 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     paidMethod: null, paidCashMovementId: null, voidedAt: null, voidReason: null, voidCashMovementId: null,
     idempotencyKey: null, createdByUserId: null, createdAt: new Date(), updatedAt: new Date(),
   }),
-  fotofficeCuotaRecordatorio: () => ({ sentAt: new Date() }),
+  fotofficeCuotaRecordatorio: () => ({ sentAt: new Date(), kind: "ANTES" }),
   fotofficePedidoAjustes: () => ({
-    reminderDays: 1, reminderEnabled: false, incomeCategoryId: null, checklistTemplates: null, updatedAt: new Date(),
+    reminderDays: 1, reminderEnabled: false, reminderAfterDays: null, incomeCategoryId: null, checklistTemplates: null, updatedAt: new Date(),
   }),
   fotofficePedidoTarea: () => ({ doneAt: null, doneByUserId: null, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeProyecto: () => ({
@@ -598,7 +598,7 @@ export function crearBaseEnMemoria() {
       { columnas: ["workspaceId", "idempotencyKey"], aplica: (f) => f.idempotencyKey !== null && f.idempotencyKey !== undefined },
     ],
     // El vencimiento es una fecha: se compara por valor (`igual`).
-    fotofficeCuotaRecordatorio: [{ columnas: ["cuotaId", "dueDate"] }],
+    fotofficeCuotaRecordatorio: [{ columnas: ["cuotaId", "dueDate", "kind"] }],
     fotofficePedidoAjustes: [{ columnas: ["workspaceId"] }],
     // Etapa 4, Entrega A: los de la migración de proyectos (los que admiten nulo, sólo con valor).
     fotofficeProyecto: [

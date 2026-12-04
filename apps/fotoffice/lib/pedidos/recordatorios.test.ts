@@ -81,6 +81,40 @@ describe("ventana de días (hora de Argentina)", () => {
   });
 });
 
+describe("aviso de cuota vencida", () => {
+  it("ventana: vencidas hace `dias` días, con margen hacia atrás por si un día no corrió", () => {
+    expect(RC.ventanaDeVencida(AHORA, 3)).toEqual({ desde: "2026-09-29", hasta: "2026-10-05" });
+  });
+
+  it("apagado (sin días) no avisa de las vencidas", async () => {
+    cuota("vieja", "2026-10-05");
+    expect((await RC.enviarRecordatoriosDeCuotas(deps())).enviados).toBe(0);
+  });
+
+  it("avisa una sola vez de la cuota vencida sin pagar, con su texto; la pagada no", async () => {
+    B.datos.fotofficePedidoAjustes[0]!.reminderAfterDays = 3;
+    cuota("vencida", "2026-10-05", "30000.00");
+    cuota("pagada", "2026-10-04", "1000.00");
+    cobrar("pagada", "1000.00");
+    cuota("reciente", "2026-10-07");
+    const r = await RC.enviarRecordatoriosDeCuotas(deps());
+    expect(r.enviados).toBe(1);
+    const m = correo();
+    expect(m.subject).toBe("Cuota vencida de tu pedido N° 2026-0001");
+    expect(m.text).toMatch(/el 05\/10\/2026 venció la cuota de tu pedido N° 2026-0001 y todavía figura un saldo de \$\s?30\.000,00/);
+    expect(B.datos.fotofficeCuotaRecordatorio).toEqual([expect.objectContaining({ cuotaId: "vencida", kind: "VENCIDA" })]);
+    expect((await RC.enviarRecordatoriosDeCuotas(deps())).enviados).toBe(0);
+  });
+
+  it("el aviso de antes y el de vencida son independientes", async () => {
+    B.datos.fotofficePedidoAjustes[0]!.reminderAfterDays = 1;
+    cuota("c1", "2026-10-07");
+    B.agregar("fotofficeCuotaRecordatorio", { id: "r0", workspaceId: "ws-1", cuotaId: "c1", dueDate: dia("2026-10-07"), kind: "ANTES" });
+    expect((await RC.enviarRecordatoriosDeCuotas(deps())).enviados).toBe(1);
+    expect(B.datos.fotofficeCuotaRecordatorio.map((x) => x.kind).sort()).toEqual(["ANTES", "VENCIDA"]);
+  });
+});
+
 describe("recordatorio de cuotas", () => {
   it("manda el recordatorio de la cuota que vence mañana, con vencimiento, saldo y enlace; queda registrado en el pedido", async () => {
     cuota("c1", "2026-10-09");

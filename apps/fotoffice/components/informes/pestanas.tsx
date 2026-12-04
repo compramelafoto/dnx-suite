@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 const PESTANAS = [
   { href: "/informes", label: "Resumen", exacto: true },
   { href: "/informes/eventos", label: "Por evento", exacto: false },
+  { href: "/informes/cronograma", label: "Cronograma", exacto: false },
   { href: "/informes/resultados", label: "Resultados", exacto: false },
   { href: "/informes/ventas", label: "Ventas", exacto: false },
   { href: "/informes/embudo", label: "Embudo", exacto: false },

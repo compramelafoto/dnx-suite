@@ -40,6 +40,7 @@ export async function guardarAjustesPedidosAction(_prev: EstadoPedidosConfig | u
   const r = await guardarAjustesPedidos(ctx, {
     recordatorioDias: dias,
     recordatorioActivo: fd.get("recordatorioActivo") === "1",
+    recordatorioVencidaDias: texto(fd, "recordatorioVencidaDias") ?? "",
     rubroIngresoId: texto(fd, "rubroIngresoId") ?? "",
   });
   if (!r.ok) return { error: r.error };

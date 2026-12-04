@@ -9,7 +9,7 @@ import { esFechaDeEntrega } from "@/lib/pedidos/resumen";
 import { puedeVerInformes, type CtxInformes } from "./acceso";
 import { sumarDias } from "./fechas";
 import { sumarMeses } from "./periodos";
-import { dineroDelEvento, tienePendiente, type CuentaEvento, type DineroDelEvento, type VistaPorEvento } from "./por-evento";
+import { DIAS_PENDIENTES_RECIENTES, dineroDelEvento, tienePendiente, type CuentaEvento, type DineroDelEvento, type VistaPorEvento } from "./por-evento";
 
 /** Tope de eventos que se leen de una vez (la vista «Con algo pendiente» no tiene rango de fechas). */
 export const MAX_EVENTOS = 2000;
@@ -25,16 +25,22 @@ export type FilaEvento = {
   dinero: DineroDelEvento;
 };
 
-export type PorEvento = { filas: FilaEvento[]; demasiados: boolean };
+export type PorEvento = {
+  filas: FilaEvento[];
+  demasiados: boolean;
+  /** En «pendientes» sin `todo`: eventos de hace más de un año que también tienen algo pendiente. */
+  anteriores: number;
+};
 
 /**
  * Los eventos (pedidos con fecha de evento, sin cancelar y que no son entregas del mostrador) con
  * lo que entra y lo que sale de cada uno. `mes` ("aaaa-mm") filtra por la fecha del evento; la vista
- * «pendientes» trae los de cualquier fecha que tengan algo por cobrar o por pagar. Sin permiso para
+ * «pendientes» trae los del último año que tengan algo por cobrar o por pagar (con `todo`, de
+ * cualquier fecha). Sin permiso para
  * ver dinero devuelve vacío sin leer nada.
  */
-export async function cargarPorEvento(ctx: CtxInformes, opciones: { vista: VistaPorEvento; mes: string; hoy: string }): Promise<PorEvento> {
-  if (!puedeVerInformes(ctx)) return { filas: [], demasiados: false };
+export async function cargarPorEvento(ctx: CtxInformes, opciones: { vista: VistaPorEvento; mes: string; hoy: string; todo?: boolean }): Promise<PorEvento> {
+  if (!puedeVerInformes(ctx)) return { filas: [], demasiados: false, anteriores: 0 };
   const { workspaceId } = ctx;
   const desde = `${opciones.mes}-01`;
   const hasta = sumarDias(`${sumarMeses(opciones.mes, 1)}-01`, -1);
@@ -60,6 +66,8 @@ export async function cargarPorEvento(ctx: CtxInformes, opciones: { vista: Vista
   const demasiados = pedidos.length > MAX_EVENTOS;
   const eventos = pedidos.slice(0, MAX_EVENTOS).filter((p) => p.eventDate !== null && !esFechaDeEntrega(p));
 
+  const limite = sumarDias(opciones.hoy, -DIAS_PENDIENTES_RECIENTES);
+  let anteriores = 0;
   const filas: FilaEvento[] = [];
   for (let i = 0; i < eventos.length; i += LOTE) {
     const lote = eventos.slice(i, i + LOTE);
@@ -74,6 +82,10 @@ export async function cargarPorEvento(ctx: CtxInformes, opciones: { vista: Vista
         opciones.hoy,
       );
       if (opciones.vista === "pendientes" && !tienePendiente(dinero)) continue;
+      if (opciones.vista === "pendientes" && !opciones.todo && fechaDeBase(p.eventDate!) < limite) {
+        anteriores++;
+        continue;
+      }
       filas.push({
         id: p.id,
         numero: p.number,
@@ -84,7 +96,7 @@ export async function cargarPorEvento(ctx: CtxInformes, opciones: { vista: Vista
       });
     }
   }
-  return { filas, demasiados };
+  return { filas, demasiados, anteriores };
 }
 
 /** Las cuentas a pagar de varios pedidos, agrupadas por pedido. */
