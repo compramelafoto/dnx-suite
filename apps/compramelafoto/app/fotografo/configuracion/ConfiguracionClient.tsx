@@ -17,6 +17,7 @@ import MercadoPagoIntegration from "@/components/mercadopago/MercadoPagoIntegrat
 import CobroDivididoCard from "@/components/mercadopago/CobroDivididoCard";
 import CobrosInternacionalesSection from "@/components/fotografo/CobrosInternacionalesSection";
 import SaldoInternacionalSection from "@/components/fotografo/SaldoInternacionalSection";
+import MisCreditosSection from "@/components/fotografo/MisCreditosSection";
 import ReferidosTab from "@/components/referrals/ReferidosTab";
 import ConfigLegacyTabNotice, { isConfigLegacyTab } from "@/components/fotografo/ConfigLegacyTabNotice";
 import PreferenciasMarcaSection from "@/components/fotografo/PreferenciasMarcaSection";
@@ -1668,6 +1669,7 @@ export default function ConfiguracionClient({
             {(activeTab === "mercadopago" || activeTab === "saldo") && (
               <>
               <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
+              {activeTab === "saldo" && <MisCreditosSection />}
               <CobrosInternacionalesSection onAvailability={setIntlAvailable} />
               {!intlAvailable && (
               <Card className="space-y-6">

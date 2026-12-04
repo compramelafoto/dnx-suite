@@ -7,6 +7,7 @@ import { toPilotMovement } from "@/lib/credits/pilot-compat";
 import { intlMpCurrencies, latestFxRate } from "@/lib/international/fx-store";
 import { isStale } from "@/lib/international/fx";
 import { formatUsdCents, movementLabel } from "@/lib/international/wallet-labels";
+import BonoCreditosForm from "./BonoCreditosForm";
 import AjusteSaldoForm from "./AjusteSaldoForm";
 
 export const dynamic = "force-dynamic";
@@ -80,6 +81,14 @@ export default async function AdminClfInternacionalPage() {
             </details>
           ) : null,
         )}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-medium">Bonos y compensaciones en créditos</h2>
+        <p className="text-sm text-[#6b7280]">
+          Van al bolsillo de ganados y vencen. Nunca se pueden cambiar por dinero.
+        </p>
+        <BonoCreditosForm />
       </Card>
 
       <Card className="space-y-3">

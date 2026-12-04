@@ -59,6 +59,11 @@ tablas. Se vuelve a correr después de publicar, por si entró algún movimiento
 - `app/admin/clf-internacional` pasa a leer el libro nuevo; agrega bonos y compensaciones (bolsillo
   ganados, con vencimiento) además del ajuste.
 
+Hecho (04/12): `MisCreditosSection` (pesos, sólo con la llave) se suma en la pestaña Saldo; el
+saldo en dólares del exterior sigue en `SaldoInternacionalSection`, que ahora también nombra bonos,
+compensaciones y vencimientos. Bonos y compensaciones desde `/admin/clf-internacional`
+(`/api/admin/creditos/bono`, tope por carga, 1 a 24 meses de vencimiento, motivo obligatorio).
+
 ## Tarea 4 — Comprar créditos en Argentina
 
 - Checkout Pro de Mercado Pago a la cuenta de DNX, **sin** `marketplace_fee`, con
