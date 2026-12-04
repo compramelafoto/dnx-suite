@@ -219,7 +219,7 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
  * laboratorio, archivos subidos…). Recibe lo que devolvió `moverAFase`.
  */
 export function avisarDespuesDeAvanzar(
-  ctx: { workspaceId: string; userId: number },
+  ctx: { workspaceId: string; userId: number | null },
   r: { ok: boolean; movido?: boolean; journeyId?: string; antes?: number | null },
 ): void {
   if (!r.ok || !r.movido || !r.journeyId) return;
