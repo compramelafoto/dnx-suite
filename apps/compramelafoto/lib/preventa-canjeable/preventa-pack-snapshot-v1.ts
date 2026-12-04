@@ -498,7 +498,6 @@ export function validateRedeemSelectionsAgainstSnapshot(
     }
     const maxPer =
       ben.maxPhotosPerUnit != null ? ben.maxPhotosPerUnit : Number.MAX_SAFE_INTEGER;
-    const allPhotosInBenefit: number[] = [];
     for (let u = 0; u < sel.units.length; u++) {
       const unit = sel.units[u];
       if (!Array.isArray(unit) || unit.length === 0) {
@@ -519,7 +518,6 @@ export function validateRedeemSelectionsAgainstSnapshot(
           );
         }
         seenInUnit.add(pid);
-        allPhotosInBenefit.push(pid);
       }
       const n = unit.length;
       if (ben.selectionMode === "SINGLE_PHOTO") {
@@ -542,15 +540,7 @@ export function validateRedeemSelectionsAgainstSnapshot(
         }
       }
     }
-    // Varias carpetas (o libritos) del mismo pedido pueden llevar las mismas fotos: la familia
-    // eligió "las dos iguales". Dentro de una misma carpeta, en cambio, nunca se repite.
-    // En las copias sueltas (una foto por unidad) cada unidad es una foto distinta.
-    const puedeRepetirEntreUnidades = ben.selectionMode !== "SINGLE_PHOTO";
-    const uniqueAcrossBenefit = new Set(allPhotosInBenefit);
-    if (!puedeRepetirEntreUnidades && uniqueAcrossBenefit.size !== allPhotosInBenefit.length) {
-      throw new PreventaPackRedeemValidationError(
-        `${ben.stableKey}: no podés usar la misma foto más de una vez en este beneficio`
-      );
-    }
+    // Entre unidades sí se puede repetir: dos carpetas (o libritos) con las mismas fotos, o
+    // «3 copias» que son tres iguales de la misma foto. Dentro de una misma unidad, nunca (arriba).
   }
 }

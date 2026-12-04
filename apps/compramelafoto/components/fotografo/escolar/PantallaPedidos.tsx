@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useFullscreenElement } from "@/components/simulator/useFullscreenElement";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
+import { comoTexto, useEstadoGuardado } from "@/hooks/usePanelVivo";
 import {
   INFO_FUERA,
   INFO_PASOS,
@@ -44,7 +45,7 @@ type Diseno = {
 };
 
 type Pedido = {
-  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO";
+  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO" | "COMPRA_APARTE";
   redemptionOrderId?: number | null;
   id: number;
   buyerEmail: string;
@@ -156,7 +157,7 @@ function textosParaBuscar(t: Tarjeta): Array<string | null | undefined> {
     String(o.id),
     `#${o.id}`,
     o.redemptionOrderId ? `${o.redemptionOrderId} #${o.redemptionOrderId} canje` : null,
-    o.kind === "PACK_EXTERNO" ? "Pack cobrado por fuera" : "Tienda escolar",
+    tipoDePedido(o),
     t.demo ? "DEMO prueba" : null,
     esPasoEmbudo(t.paso) ? `${INFO_PASOS[t.paso].numero}. ${INFO_PASOS[t.paso].titulo}` : INFO_FUERA[t.paso as keyof typeof INFO_FUERA],
     disenos.length ? "librito" : o.copias ? "copias sueltas" : null,
@@ -166,6 +167,12 @@ function textosParaBuscar(t: Tarjeta): Array<string | null | undefined> {
     ...fechas,
     typeof o.totalCents === "number" && !o.isDemo ? pesos(o.totalCents) : null,
   ];
+}
+
+function tipoDePedido(o: Pedido): string {
+  if (o.kind === "PACK_EXTERNO") return "Pack cobrado por fuera";
+  if (o.kind === "COMPRA_APARTE") return "Copia comprada aparte";
+  return "Tienda escolar";
 }
 
 function paraMover(o: Pedido) {
@@ -212,8 +219,18 @@ export default function PantallaPedidos() {
   const [pedidos, setPedidos] = useState<Pedido[] | null>(null);
   const [error, setError] = useState(false);
   const [actualizado, setActualizado] = useState<Date | null>(null);
-  const [filtro, setFiltro] = useState<{ schoolId: string; curso: string }>({ schoolId: "", curso: "" });
-  const [busqueda, setBusqueda] = useState("");
+  // Los filtros y la búsqueda se recuerdan en este navegador: al recargar vuelven los últimos.
+  const [filtro, setFiltro, filtrosListos] = useEstadoGuardado<{ schoolId: string; curso: string }>(
+    "pantalla-pedidos:filtro",
+    { schoolId: "", curso: "" },
+    (v) => {
+      const o = v as { schoolId?: unknown; curso?: unknown } | null;
+      return o && typeof o === "object" && typeof o.schoolId === "string" && typeof o.curso === "string"
+        ? { schoolId: o.schoolId, curso: o.curso }
+        : null;
+    },
+  );
+  const [busqueda, setBusqueda] = useEstadoGuardado<string>("pantalla-pedidos:busqueda", "", comoTexto);
   const [visibles, setVisibles] = useState<Partial<Record<PasoEmbudo, number>>>({});
 
   const [abierta, setAbierta] = useState<string | null>(null);
@@ -223,10 +240,13 @@ export default function PantallaPedidos() {
   const [moviendo, setMoviendo] = useState(false);
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
 
-  // Escuela y curso pueden venir en la dirección (?schoolId=3&curso=5°%20A), desde Pedidos escolares.
+  // Escuela y curso pueden venir en la dirección (?schoolId=3&curso=5°%20A), desde Pedidos escolares;
+  // sin ellos quedan los últimos que se usaron. `?pedido=<clave>` abre la ficha de ese pedido.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    setFiltro({ schoolId: q.get("schoolId") ?? "", curso: q.get("curso") ?? "" });
+    if (q.has("schoolId") || q.has("curso")) setFiltro({ schoolId: q.get("schoolId") ?? "", curso: q.get("curso") ?? "" });
+    const pedido = q.get("pedido");
+    if (pedido) setAbierta(pedido);
   }, []);
 
   useEffect(() => {
@@ -258,13 +278,20 @@ export default function PantallaPedidos() {
   }, [filtro.schoolId]);
 
   // Mientras se arrastra o hay una ventana abierta no se recarga: la tarjeta no se mueve sola.
+  // La primera carga va igual: con `?pedido=…` la ficha se abre antes de tener los pedidos y, sin
+  // esto, la pantalla quedaba para siempre en «Cargando pedidos…».
   const quieto = arrastrando !== null || abierta !== null || aConfirmar !== null || moviendo;
+  const sinPedidos = pedidos === null;
   useEffect(() => {
-    if (!listo || quieto) return;
+    if (!listo || !filtrosListos || !quieto || !sinPedidos) return;
+    void recargar();
+  }, [listo, filtrosListos, quieto, sinPedidos, recargar]);
+  useEffect(() => {
+    if (!listo || !filtrosListos || quieto) return;
     void recargar();
     const id = window.setInterval(() => void recargar(), SEGUNDOS_ENTRE_ACTUALIZACIONES * 1000);
     return () => window.clearInterval(id);
-  }, [listo, quieto, recargar]);
+  }, [listo, filtrosListos, quieto, recargar]);
 
   useEffect(() => {
     if (!aviso) return;
@@ -290,7 +317,7 @@ export default function PantallaPedidos() {
     return m;
   }, [tarjetas]);
 
-  const tarjetaAbierta = abierta ? (delCurso.map(aTarjeta).find((t) => t.clave === abierta) ?? null) : null;
+  const tarjetaAbierta = abierta ? ((pedidos ?? []).map(aTarjeta).find((t) => t.clave === abierta) ?? null) : null;
 
   const escuela = filtro.schoolId ? (delCurso.find((o) => o.album?.school)?.album?.school?.name ?? null) : null;
   const subtitulo = [escuela, filtro.curso || null].filter(Boolean).join(" · ") || "Todas las escuelas";
@@ -601,7 +628,9 @@ function TarjetaPedido({
   const librito =
     disenos.length === 0
       ? o.copias
-        ? "Copias sueltas"
+        ? o.kind === "COMPRA_APARTE"
+          ? "Copia comprada aparte"
+          : "Copias sueltas"
         : o.kind === "PACK_EXTERNO" && t.paso !== "POR_CANJEAR"
           ? "Sólo digital"
           : null
@@ -905,51 +934,6 @@ function Visor({ lista, inicio, onCerrar }: { lista: Imagen[]; inicio: number; o
   );
 }
 
-/**
- * Lo que se puede bajar de un pedido, sea librito, copias sueltas o los dos: las mismas descargas
- * que Pedidos escolares.
- */
-function Descargas({ o }: { o: Pedido }) {
-  const disenos = o.disenos ?? [];
-  const aprobados = disenos.filter((d) => d.status === "APPROVED_FOR_EXPORT" || d.status === "EXPORTED").map((d) => d.id);
-  const copias = o.copias && o.redemptionOrderId ? [o.redemptionOrderId] : [];
-  const q = new URLSearchParams();
-  if (aprobados.length) q.set("ids", aprobados.join(","));
-  if (copias.length) q.set("copias", copias.join(","));
-  const paraImprenta = aprobados.length + copias.length > 0;
-  const boton =
-    "inline-flex items-center rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15";
-  if (!paraImprenta && !o.redemptionOrderId) return null;
-  return (
-    <div>
-      <h3 className="mb-2 text-sm font-semibold text-white/80">Descargas</h3>
-      <div className="flex flex-wrap gap-2">
-        {paraImprenta ? (
-          <>
-            <a href={`/api/fotografo/escolar/lotes/zip?${q}`} target="_blank" rel="noreferrer" className={boton}>
-              Para imprenta (ZIP)
-            </a>
-            <a href={`/api/fotografo/escolar/lotes/zip?${q}&formato=jpg`} target="_blank" rel="noreferrer" className={boton}>
-              Para imprenta en JPG (ZIP)
-            </a>
-          </>
-        ) : null}
-        {o.redemptionOrderId ? (
-          <a
-            href={`/api/fotografo/pedidos/${o.redemptionOrderId}/export-print`}
-            target="_blank"
-            rel="noreferrer"
-            className={boton}
-            title="ZIP con las copias de este pedido ordenadas por tamaño (y el PDF del librito, si tiene)"
-          >
-            Fotos del pedido por tamaño (ZIP)
-          </a>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
 function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) => void }) {
   const o = t.pedido;
   const paso = esPasoEmbudo(t.paso) ? t.paso : null;
@@ -1000,8 +984,8 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
           )}
         </Dato>
         <Dato etiqueta="Pedido">
-          {o.kind === "PACK_EXTERNO" ? "Pack cobrado por fuera" : "Tienda escolar"} · #{o.id}
-          {o.redemptionOrderId ? ` (canje #${o.redemptionOrderId})` : ""}
+          {tipoDePedido(o)} · #{o.id}
+          {o.redemptionOrderId && o.kind !== "COMPRA_APARTE" ? ` (canje #${o.redemptionOrderId})` : ""}
         </Dato>
         <Dato etiqueta="Fecha">{fechaArgentina(o.createdAt) ?? "—"}</Dato>
         <Dato etiqueta="Total">{o.isDemo ? "Prueba" : typeof o.totalCents === "number" ? pesos(o.totalCents) : "—"}</Dato>
@@ -1033,18 +1017,6 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
                   <span className="flex gap-3 text-xs">
                     <a href={`/fotografo/disenos/${d.id}`} target="_blank" rel="noreferrer" className={link}>
                       Abrir diseño
-                    </a>
-                    <a href={`/api/fotografo/disenos/${d.id}/pdf`} target="_blank" rel="noreferrer" className={link}>
-                      PDF
-                    </a>
-                    <a
-                      href={`/api/fotografo/disenos/${d.id}/jpg`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className={link}
-                      title="JPG de 300 dpi para imprenta, un archivo por cara"
-                    >
-                      JPG
                     </a>
                   </span>
                 </div>
@@ -1084,7 +1056,6 @@ function DetallePedido({ t, onMover }: { t: Tarjeta; onMover: (mov: Movimiento) 
         </p>
       ) : null}
 
-      <Descargas o={o} />
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-4">
         <Link

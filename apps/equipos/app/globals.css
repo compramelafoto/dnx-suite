@@ -1,0 +1,2011 @@
+/*
+ * Portal de equipos — base visual.
+ * Idea: un registro de procedencia. Carta gris del 18 % de fondo, placa de serie grabada y el
+ * indicador de exposición del visor como medidor de confianza (la única pieza llamativa).
+ * Dirección: docs/superpowers/specs/2026-11-27-portal-equipos-diseno-visual.md
+ *
+ * Criterio de especificidad: las reglas de elementos van dentro de :where() (especificidad 0) para
+ * que cualquier clase de pieza les gane sin pelear; las piezas usan una sola clase por selector.
+ */
+
+:root {
+  --gris-carta: #e9eceb;
+  --papel: #ffffff;
+  --grafito: #1e2a30;
+  --grafito-suave: #55636b;
+  --comprobado: #0f6b5a;
+  --revision: #a86412;
+  --alerta: #b42318;
+  --linea: #c9d0ce;
+  /* Naranja de la familia CompraMeLaFoto: color secundario de la marca (logo y acentos). */
+  --naranja: #d2843f;
+
+  /* Derivados para estados de interacción (no son colores nuevos de la paleta). */
+  --comprobado-hondo: #0b5446;
+  --alerta-hondo: #8f1c13;
+
+  --radio-control: 4px;
+  --radio-ficha: 8px;
+  --radio-pildora: 999px;
+
+  /* next/font ya agrega las alternativas; el segundo argumento cubre el caso sin variable. */
+  --texto: var(--font-texto, system-ui, sans-serif);
+  --serie: var(--font-serie, ui-monospace, monospace);
+
+  color-scheme: light;
+}
+
+/* ───────────── Base ───────────── */
+
+:where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(html) {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+:where(body) {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--gris-carta);
+  color: var(--grafito);
+  font-family: var(--texto);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+
+@media (min-width: 720px) {
+  :where(body) {
+    font-size: 16px;
+  }
+}
+
+:where(h1, h2, h3) {
+  margin: 0;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+:where(h1) {
+  font-size: 28px;
+}
+
+:where(h2) {
+  font-size: 22px;
+}
+
+:where(h3) {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+@media (min-width: 720px) {
+  :where(h1) {
+    font-size: 36px;
+  }
+}
+
+:where(p) {
+  margin: 0;
+  max-width: 72ch;
+}
+
+:where(ul, ol) {
+  margin: 0;
+  padding: 0;
+}
+
+:where(a) {
+  color: var(--grafito);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+:where(a):hover {
+  text-decoration-thickness: 2px;
+}
+
+:where(img) {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+:where(input, select, textarea, button) {
+  font: inherit;
+  color: inherit;
+}
+
+:where(input[type="checkbox"], input[type="radio"]) {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--comprobado);
+  flex: none;
+}
+
+:where(code) {
+  font-family: var(--serie);
+  font-size: 0.9em;
+}
+
+/* Foco de teclado: siempre visible, nunca se apaga. */
+:focus-visible {
+  outline: 3px solid var(--comprobado);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+.solo-lectores {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.saltar {
+  position: absolute;
+  left: 16px;
+  top: -60px;
+  z-index: 10;
+  padding: 10px 14px;
+  background: var(--grafito);
+  color: var(--papel);
+  border-radius: var(--radio-control);
+  font-weight: 600;
+}
+
+.saltar:focus {
+  top: 12px;
+}
+
+/* ───────────── Encabezado ───────────── */
+
+.encabezado {
+  background: var(--papel);
+  border-bottom: 1px solid var(--linea);
+}
+
+.encabezado-interior {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 0 16px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "marca cuenta"
+    "nav nav";
+  align-items: center;
+  column-gap: 24px;
+}
+
+@media (min-width: 900px) {
+  .encabezado-interior {
+    padding: 0 24px;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "marca nav cuenta";
+    min-height: 64px;
+  }
+}
+
+.marca {
+  grid-area: marca;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--grafito);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* Isotipo de MercadoFotoRaw: diafragma verde con la etiqueta naranja. */
+.marca-icono {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+
+/* «Raw» va en el verde de lo comprobado, como en el logo. */
+.marca-raw {
+  color: var(--comprobado);
+}
+
+.nav {
+  grid-area: nav;
+  min-width: 0;
+  overflow-x: auto;
+  margin: 0 -16px;
+  padding: 0 16px;
+  border-top: 1px solid var(--linea);
+}
+
+@media (min-width: 900px) {
+  .nav {
+    margin: 0;
+    padding: 0;
+    border-top: 0;
+    overflow: visible;
+  }
+}
+
+.nav-lista {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.nav-enlace {
+  display: inline-block;
+  padding: 10px 10px;
+  color: var(--grafito-suave);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  border-bottom: 2px solid transparent;
+}
+
+.nav-enlace:hover {
+  color: var(--grafito);
+}
+
+.nav-enlace[aria-current="page"] {
+  color: var(--grafito);
+  border-bottom-color: var(--grafito);
+}
+
+.cuenta {
+  grid-area: cuenta;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cuenta-nombre {
+  min-width: 0;
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cuenta-nombre:hover {
+  text-decoration: underline;
+}
+
+.cuenta-salir {
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: var(--grafito-suave);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.cuenta-salir:hover {
+  color: var(--grafito);
+}
+
+.cuenta-ingresar {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* ───────────── Página ───────────── */
+
+.pagina {
+  width: 100%;
+  margin: 0 auto;
+  padding: 32px 16px 72px;
+}
+
+@media (min-width: 720px) {
+  .pagina {
+    padding: 48px 24px 96px;
+  }
+}
+
+.pagina-angosta {
+  max-width: 688px; /* 640 de contenido + márgenes */
+}
+
+.pagina-ancha {
+  max-width: 1128px; /* 1080 de contenido + márgenes */
+}
+
+.pagina-cabecera {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.pagina-bajada {
+  color: var(--grafito-suave);
+  font-size: 17px;
+}
+
+.volver {
+  display: inline-block;
+  margin-bottom: 18px;
+  color: var(--grafito-suave);
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.pila {
+  display: grid;
+  gap: 16px;
+}
+
+.seccion {
+  display: grid;
+  gap: 14px;
+  margin-top: 44px;
+}
+
+.seccion-primera {
+  margin-top: 0;
+}
+
+.seccion-cabecera {
+  display: grid;
+  gap: 6px;
+}
+
+.lista-texto {
+  display: grid;
+  gap: 8px;
+  padding-left: 1.25em;
+  max-width: 72ch;
+}
+
+.texto-secundario {
+  color: var(--grafito-suave);
+}
+
+.texto-chico {
+  font-size: 14px;
+}
+
+/* Superficie de papel para formularios y documentos. Sin sombra: la separa la línea. */
+.superficie {
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+  padding: 20px 16px;
+}
+
+@media (min-width: 720px) {
+  .superficie {
+    padding: 28px;
+  }
+}
+
+/* ───────────── Botones ───────────── */
+
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: var(--radio-control);
+  font-weight: 600;
+  font-size: 15px;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.boton:disabled,
+.boton[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.boton-principal {
+  background: var(--comprobado);
+  border-color: var(--comprobado);
+  color: var(--papel);
+}
+
+.boton-principal:hover {
+  background: var(--comprobado-hondo);
+  border-color: var(--comprobado-hondo);
+}
+
+.boton-secundario {
+  background: var(--papel);
+  border-color: var(--grafito-suave);
+  color: var(--grafito);
+}
+
+.boton-secundario:hover {
+  border-color: var(--grafito);
+  background: var(--gris-carta);
+}
+
+.boton-peligro {
+  background: var(--alerta);
+  border-color: var(--alerta);
+  color: var(--papel);
+}
+
+.boton-peligro:hover {
+  background: var(--alerta-hondo);
+  border-color: var(--alerta-hondo);
+}
+
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+/* ───────────── Campos ───────────── */
+
+.formulario {
+  display: grid;
+  gap: 20px;
+}
+
+.formulario-dos {
+  display: grid;
+  gap: 20px;
+}
+
+@media (min-width: 560px) {
+  .formulario-dos {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.campo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.campo-etiqueta {
+  font-weight: 600;
+}
+
+.campo-ayuda {
+  color: var(--grafito-suave);
+  font-size: 14px;
+}
+
+.campo-error {
+  color: var(--alerta);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.control {
+  width: 100%;
+  min-height: 44px;
+  padding: 9px 12px;
+  background: var(--papel);
+  border: 1px solid var(--grafito-suave);
+  border-radius: var(--radio-control);
+  color: var(--grafito);
+}
+
+.control:hover {
+  border-color: var(--grafito);
+}
+
+.control[aria-invalid="true"] {
+  border-color: var(--alerta);
+}
+
+.control-texto {
+  min-height: 112px;
+  resize: vertical;
+}
+
+.control-archivo {
+  max-width: 100%;
+  font-size: 14px;
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.opcion-texto {
+  margin-top: -2px;
+}
+
+.grupo {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* ───────────── Avisos ───────────── */
+
+.aviso {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  max-width: 72ch;
+}
+
+.aviso-icono {
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+}
+
+.aviso-exito {
+  border-color: var(--comprobado);
+}
+
+.aviso-exito .aviso-icono {
+  color: var(--comprobado);
+}
+
+.aviso-revision {
+  border-color: var(--revision);
+}
+
+.aviso-revision .aviso-icono {
+  color: var(--revision);
+}
+
+.aviso-error {
+  border-color: var(--alerta);
+}
+
+.aviso-error .aviso-icono {
+  color: var(--alerta);
+}
+
+/* ───────────── Sellos y estados ───────────── */
+
+.sello {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px 3px 10px;
+  background: var(--papel);
+  border: 1px solid var(--comprobado);
+  border-radius: var(--radio-pildora);
+  color: var(--comprobado);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.estado {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  background: var(--papel);
+  border: 1px solid var(--grafito-suave);
+  border-radius: var(--radio-pildora);
+  color: var(--grafito-suave);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.estado-publicada {
+  border-color: var(--comprobado);
+  color: var(--comprobado);
+}
+
+.estado-revision {
+  border-color: var(--revision);
+  color: var(--revision);
+}
+
+.estado-vendida {
+  border-color: var(--grafito);
+  background: var(--grafito);
+  color: var(--papel);
+}
+
+.estado-alerta {
+  border-color: var(--alerta);
+  color: var(--alerta);
+}
+
+/* ───────────── Placa de serie ───────────── */
+
+.placa {
+  display: inline-grid;
+  justify-self: start;
+  gap: 2px;
+  padding: 8px 14px 9px;
+  background: var(--papel);
+  border: 4px double var(--grafito);
+  border-radius: var(--radio-control);
+}
+
+.placa-etiqueta {
+  color: var(--grafito-suave);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.placa-valor,
+.cifra {
+  font-family: var(--serie);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.placa-valor {
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  overflow-wrap: anywhere;
+}
+
+/* ───────────── Medidor de confianza (indicador de exposición del visor) ───────────── */
+
+.medidor {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+}
+
+.medidor-visor {
+  display: grid;
+  gap: 5px;
+  padding: 7px 10px;
+  background: var(--grafito);
+  border-radius: var(--radio-control);
+  color: var(--linea);
+}
+
+.medidor-chico .medidor-visor {
+  width: 112px;
+}
+
+.medidor-grande {
+  display: flex;
+  width: 100%;
+}
+
+.medidor-grande .medidor-visor {
+  flex: 1 1 auto;
+  max-width: 340px;
+  gap: 6px;
+  padding: 10px 14px 9px;
+}
+
+.medidor-escala {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.medidor-tramos {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 14px;
+}
+
+.medidor-tramo {
+  position: relative;
+  height: 6px;
+  background: var(--grafito-suave);
+  border-radius: 1px;
+}
+
+.medidor-tramo[data-encendido="true"] {
+  background: var(--papel);
+}
+
+.medidor-tramo[data-actual="true"] {
+  height: 14px;
+}
+
+.medidor-nombres {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.medidor-nombre {
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.medidor-nombre[data-actual-nombre="true"] {
+  color: var(--papel);
+  font-weight: 700;
+}
+
+.medidor-nivel {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.medidor-grande .medidor-nivel {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+/* ───────────── Ficha de confianza ───────────── */
+
+.ficha {
+  display: grid;
+  gap: 22px;
+  padding: 20px 16px;
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+}
+
+@media (min-width: 720px) {
+  .ficha {
+    padding: 24px;
+  }
+}
+
+.ficha-bloque {
+  display: grid;
+  gap: 8px;
+}
+
+.ficha-subtitulo {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.lista-comprobado,
+.lista-declarado {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.item-comprobado,
+.item-declarado {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.item-comprobado {
+  font-weight: 600;
+}
+
+.item-declarado {
+  color: var(--grafito-suave);
+}
+
+.marca-comprobado {
+  color: var(--comprobado);
+  font-weight: 700;
+}
+
+.marca-declarado {
+  color: var(--grafito-suave);
+}
+
+.ficha-vacio {
+  color: var(--grafito-suave);
+  font-size: 14px;
+}
+
+.ficha-disparos {
+  font-size: 15px;
+}
+
+.ficha-disparos-pendiente {
+  color: var(--revision);
+  font-weight: 600;
+}
+
+/* ───────────── Listas de registro (mi equipo, informes) ───────────── */
+
+.registro {
+  list-style: none;
+  border-top: 1px solid var(--linea);
+}
+
+.registro-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--linea);
+}
+
+.registro-principal {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.registro-titulo {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.registro-detalle {
+  color: var(--grafito-suave);
+  font-size: 14px;
+}
+
+.registro-lado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.historial {
+  list-style: none;
+  display: grid;
+  gap: 6px;
+}
+
+.historial-fila {
+  display: grid;
+  grid-template-columns: minmax(9.5em, auto) 1fr;
+  gap: 12px;
+}
+
+.historial-fecha {
+  color: var(--grafito-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+.fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.foto {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  background: var(--papel);
+}
+
+.desplegable {
+  border-top: 1px solid var(--linea);
+  padding-top: 12px;
+}
+
+.desplegable-titulo {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+/* ───────────── Pasos de verificación ───────────── */
+
+.pasos {
+  list-style: none;
+  display: grid;
+  gap: 12px;
+  counter-reset: paso;
+}
+
+.paso {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 14px;
+  padding: 18px 16px;
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+}
+
+.paso-numero {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--grafito-suave);
+  border-radius: var(--radio-pildora);
+  font-weight: 700;
+}
+
+.paso-hecho .paso-numero {
+  border-color: var(--comprobado);
+  background: var(--comprobado);
+  color: var(--papel);
+}
+
+.paso-cuerpo {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.paso-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+/* ───────────── Fotos ───────────── */
+
+/* Foto que llena su recuadro (next/image con `fill`): el recuadro define la forma. */
+.foto-cubre {
+  object-fit: cover;
+}
+
+/* ───────────── Inicio ───────────── */
+
+/*
+ * La portada va de borde a borde; el resto de los bloques usa el ancho de 1080 px. Las fotos son
+ * la textura nueva: sin sombras ni degradés, separadas por el gris de la carta.
+ */
+.inicio {
+  width: 100%;
+  padding-bottom: 72px;
+}
+
+@media (min-width: 720px) {
+  .inicio {
+    padding-bottom: 96px;
+  }
+}
+
+.portada {
+  position: relative;
+  display: grid;
+  background: var(--grafito);
+}
+
+.portada-foto {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  max-height: 72vh;
+  width: 100%;
+}
+
+/* En pantallas anchas el texto va encima de la foto, en un panel grafito casi opaco. */
+.portada-panel {
+  display: grid;
+  gap: 14px;
+  padding: 24px 16px 28px;
+  background: var(--grafito);
+  color: var(--papel);
+}
+
+@media (min-width: 900px) {
+  .portada-foto {
+    aspect-ratio: auto;
+    height: min(640px, 78vh);
+    max-height: none;
+  }
+
+  .portada-panel {
+    position: absolute;
+    left: max(24px, calc((100% - 1080px) / 2));
+    bottom: 40px;
+    width: min(560px, calc(100% - 48px));
+    padding: 32px 32px 36px;
+    border-radius: var(--radio-ficha);
+    background: rgba(30, 42, 48, 0.9);
+  }
+}
+
+.portada-titulo {
+  max-width: 20ch;
+  color: var(--papel);
+}
+
+.portada-bajada {
+  color: #dce2e0;
+  font-size: 17px;
+}
+
+.portada-panel :focus-visible {
+  outline-color: var(--papel);
+}
+
+.buscador {
+  display: grid;
+  gap: 8px;
+  max-width: 560px;
+  margin-top: 6px;
+}
+
+.buscador-etiqueta {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.buscador-fila {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .buscador-fila {
+    grid-template-columns: 1fr auto;
+  }
+}
+
+.inicio-bloque {
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 48px 16px 0;
+}
+
+@media (min-width: 720px) {
+  .inicio-bloque {
+    padding: 64px 24px 0;
+  }
+}
+
+.bloque-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--grafito);
+}
+
+.bloque-enlace {
+  font-weight: 600;
+}
+
+/* Últimos equipos: foto grande, modelo y precio. Sin caja ni sombra: la foto es la ficha. */
+.ultimos {
+  display: grid;
+  gap: 32px 24px;
+  padding: 24px 0 0;
+  list-style: none;
+  max-width: none;
+}
+
+@media (min-width: 560px) {
+  .ultimos {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 900px) {
+  .ultimos {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.ultimo {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ultimo-imagen {
+  display: block;
+  margin-bottom: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.ultimo-foto {
+  display: grid;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radio-control);
+  background: var(--papel);
+}
+
+.ultimo-titulo {
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.ultimo-titulo a {
+  color: var(--grafito);
+  text-decoration: none;
+}
+
+.ultimo-titulo a:hover {
+  text-decoration: underline;
+}
+
+.ultimo-precio {
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.ultimo-zona {
+  color: var(--grafito-suave);
+  font-size: 15px;
+}
+
+/* Sin equipos todavía: foto de una mesa con equipo y la invitación a publicar. */
+.vacio {
+  display: grid;
+  gap: 20px;
+  padding-top: 24px;
+}
+
+@media (min-width: 800px) {
+  .vacio {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 40px;
+  }
+}
+
+.vacio-foto {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radio-ficha);
+  overflow: hidden;
+}
+
+.vacio-texto {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+
+.vacio-titulo {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* Cuatro caminos, cada uno con su foto arriba, separados por líneas como columnas de un diario:
+   uno abajo del otro en el celular, de a dos en pantallas medianas y los cuatro en fila en las anchas. */
+.caminos {
+  display: grid;
+  gap: 40px;
+  padding: 0;
+  list-style: none;
+  max-width: none;
+}
+
+.camino {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .caminos {
+    grid-template-columns: repeat(2, 1fr);
+    column-gap: 0;
+  }
+
+  .camino {
+    padding: 0 24px;
+    border-left: 1px solid var(--linea);
+  }
+
+  .camino:nth-child(2n + 1) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .camino:nth-child(2n) {
+    padding-right: 0;
+  }
+}
+
+@media (min-width: 1100px) {
+  .caminos {
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0;
+  }
+
+  .camino:nth-child(n) {
+    padding: 0 24px;
+    border-left: 1px solid var(--linea);
+  }
+
+  .camino:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .camino:last-child {
+    padding-right: 0;
+  }
+}
+
+.camino-foto {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 8px;
+  border-radius: var(--radio-control);
+  overflow: hidden;
+}
+
+.camino-titulo {
+  font-size: 22px;
+}
+
+.camino-enlace {
+  font-weight: 600;
+  margin-top: 4px;
+}
+
+/* Franja grafito de borde a borde con el mosaico del oficio. */
+.oficio {
+  margin-top: 64px;
+  background: var(--grafito);
+  color: var(--papel);
+}
+
+.oficio-interior {
+  display: grid;
+  gap: 24px;
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 48px 16px;
+}
+
+@media (min-width: 720px) {
+  .oficio-interior {
+    padding: 64px 24px;
+  }
+}
+
+.oficio-texto {
+  display: grid;
+  gap: 10px;
+}
+
+.oficio-bajada {
+  color: #dce2e0;
+  font-size: 17px;
+  max-width: 60ch;
+}
+
+.mosaico {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 150px;
+  grid-auto-flow: dense;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+  max-width: none;
+}
+
+@media (min-width: 800px) {
+  .mosaico {
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: 200px;
+    gap: 10px;
+  }
+}
+
+.mosaico-foto,
+.mosaico-alta,
+.mosaico-ancha {
+  position: relative;
+  border-radius: var(--radio-control);
+  overflow: hidden;
+}
+
+.mosaico-ancha {
+  grid-column: span 2;
+}
+
+@media (min-width: 800px) {
+  .mosaico-alta {
+    grid-row: span 2;
+  }
+}
+
+/* Cómo funciona: tres pasos reales, numerados, con la foto al lado. */
+.como {
+  display: grid;
+  gap: 28px;
+}
+
+@media (min-width: 800px) {
+  .como {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 48px;
+  }
+}
+
+.como-texto {
+  display: grid;
+  gap: 20px;
+}
+
+.como-pasos {
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  list-style: none;
+  counter-reset: como-paso;
+}
+
+.como-paso {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  padding-left: 48px;
+  counter-increment: como-paso;
+}
+
+.como-paso::before {
+  content: counter(como-paso);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--comprobado);
+  border-radius: var(--radio-pildora);
+  color: var(--comprobado);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.como-paso-titulo {
+  padding-top: 4px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.como-foto {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radio-ficha);
+  overflow: hidden;
+}
+
+/* Cabecera con foto (catálogo): franja baja, la foto oscurecida con una capa grafito pareja. */
+.cabecera-foto {
+  position: relative;
+  display: grid;
+  align-content: end;
+  min-height: 180px;
+  margin-bottom: 28px;
+  padding: 24px 20px;
+  border-radius: var(--radio-ficha);
+  overflow: hidden;
+  background: var(--grafito);
+  color: var(--papel);
+}
+
+.cabecera-foto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(30, 42, 48, 0.68);
+}
+
+@media (min-width: 720px) {
+  .cabecera-foto {
+    min-height: 220px;
+    padding: 32px;
+  }
+}
+
+.cabecera-foto-texto {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 10px;
+}
+
+.cabecera-foto-bajada {
+  color: #e3e8e6;
+  font-size: 17px;
+}
+
+/* ───────────── Informe (documento) ───────────── */
+
+.documento {
+  display: grid;
+  gap: 24px;
+}
+
+.documento-datos {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.documento-datos dt {
+  color: var(--grafito-suave);
+}
+
+.documento-datos dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.documento-equipos {
+  list-style: none;
+  border-top: 1px solid var(--linea);
+}
+
+.documento-equipo {
+  display: grid;
+  gap: 4px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--linea);
+}
+
+.documento-total {
+  font-weight: 700;
+  font-size: 17px;
+}
+
+.huella {
+  font-size: 14px;
+  color: var(--grafito-suave);
+}
+
+.huella-valor {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+/* ───────────── Catálogo ───────────── */
+
+.catalogo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .catalogo {
+    grid-template-columns: 260px 1fr;
+    gap: 40px;
+  }
+}
+
+.filtros {
+  display: grid;
+  gap: 16px;
+  padding: 18px 16px;
+  background: var(--papel);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+}
+
+.filtros-titulo {
+  font-size: 17px;
+}
+
+.filtros-precios {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.filtros-limpiar {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.resultados {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+.resultados-cantidad {
+  font-size: 17px;
+  color: var(--grafito-suave);
+}
+
+/* «Avisarme cuando aparezca»: entre la cantidad y la lista de resultados. */
+.alerta-busqueda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 12px 0 16px;
+}
+
+.alerta-busqueda p {
+  flex: 1 1 280px;
+  margin: 0;
+}
+
+/* Botón de favorito en la ficha: secundario y del ancho de la columna. */
+.ficha-favorito {
+  display: grid;
+}
+
+/* Filas anchas separadas por una línea, como un registro: no tarjetas iguales. */
+.resultados-lista {
+  list-style: none;
+  border-top: 1px solid var(--grafito);
+}
+
+.resultado {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 12px 16px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--linea);
+}
+
+@media (min-width: 640px) {
+  .resultado {
+    grid-template-columns: 168px 1fr auto;
+    gap: 20px;
+  }
+}
+
+.resultado-imagen {
+  display: block;
+  grid-row: span 2;
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (min-width: 640px) {
+  .resultado-imagen {
+    grid-row: auto;
+  }
+}
+
+.resultado-foto {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+  background: var(--papel);
+}
+
+.resultado-cuerpo {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.resultado-titulo {
+  font-size: 22px;
+  overflow-wrap: anywhere;
+}
+
+.resultado-titulo a {
+  color: var(--grafito);
+  text-decoration: none;
+}
+
+.resultado-titulo a:hover {
+  text-decoration: underline;
+}
+
+.resultado-detalle,
+.resultado-zona {
+  color: var(--grafito-suave);
+  font-size: 15px;
+}
+
+.resultado-lado {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .resultado-lado {
+    justify-items: end;
+    text-align: right;
+  }
+}
+
+.resultado-precio {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.paginacion {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding-top: 8px;
+  font-weight: 600;
+}
+
+.paginacion > :last-child {
+  justify-self: end;
+}
+
+/* Lugar de la foto cuando no hay ninguna: tipo y modelo sobre el gris neutro. */
+.sin-foto {
+  display: grid;
+  align-content: end;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--gris-carta);
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-control);
+}
+
+.sin-foto-tipo {
+  color: var(--grafito-suave);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sin-foto-modelo {
+  font-weight: 700;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+}
+
+.resultado-foto.sin-foto {
+  padding: 8px 10px;
+  font-size: 14px;
+}
+
+/* ───────────── Ficha del equipo ───────────── */
+
+.ficha-equipo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  grid-template-areas:
+    "fotos"
+    "precio"
+    "confianza"
+    "detalle";
+}
+
+@media (min-width: 900px) {
+  .ficha-equipo {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    grid-template-rows: auto auto 1fr;
+    gap: 28px 40px;
+    grid-template-areas:
+      "fotos confianza"
+      "precio confianza"
+      "detalle confianza";
+  }
+}
+
+.ficha-equipo-fotos {
+  grid-area: fotos;
+  display: grid;
+  gap: 8px;
+}
+
+.ficha-equipo-precio {
+  grid-area: precio;
+  display: grid;
+  gap: 6px;
+}
+
+.ficha-equipo-lateral {
+  grid-area: confianza;
+}
+
+.ficha-equipo-fija {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 900px) {
+  .ficha-equipo-fija {
+    position: sticky;
+    top: 24px;
+  }
+}
+
+.ficha-equipo-detalle {
+  grid-area: detalle;
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.ficha-foto-principal {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+  background: var(--papel);
+}
+
+.sin-foto.ficha-foto-principal {
+  aspect-ratio: 5 / 2;
+  padding: 20px 24px;
+}
+
+.sin-foto.ficha-foto-principal .sin-foto-modelo {
+  font-size: 22px;
+}
+
+.ficha-miniaturas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 8px;
+  list-style: none;
+}
+
+.ficha-precio {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ficha-vendedor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 6px;
+}
+
+.sello-uso {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.boton-ancho {
+  width: 100%;
+}
+
+.texto-multilinea {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.ficha-reportar {
+  justify-self: start;
+  color: var(--grafito-suave);
+  font-size: 14px;
+}
+
+.ficha-descripcion {
+  display: grid;
+  gap: 6px;
+  max-width: 72ch;
+}
+
+.ficha-descripcion p {
+  white-space: pre-line;
+}
+
+/* Guía de compra segura: recuadro lateral sobrio, con la línea de la marca a la izquierda. */
+.guia {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border-left: 3px solid var(--grafito);
+  background: var(--papel);
+  font-size: 15px;
+}
+
+.guia-titulo {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* ───────────── Pantallas de cuenta (@repo/auth-ui) ─────────────
+ * Los paneles compartidos traen sus propios tokens; acá se los lleva a la paleta del portal.
+ * Se usa :root delante para ganarle a tokens.css sin depender del orden de carga.
+ */
+:root .dnx-auth-root[data-brand="equipos"] {
+  --auth-background: var(--gris-carta);
+  --auth-surface: var(--papel);
+  --auth-text-primary: var(--grafito);
+  --auth-text-secondary: var(--grafito-suave);
+  --auth-border: var(--grafito-suave);
+  --auth-secondary-border: var(--grafito-suave);
+  --auth-primary: var(--comprobado);
+  --auth-primary-text: var(--papel);
+  --auth-focus: var(--comprobado);
+  --auth-error: var(--alerta);
+  --auth-error-bg: var(--papel);
+  --auth-success: var(--comprobado);
+  --auth-success-bg: var(--papel);
+  --auth-radius: 4px;
+  --auth-font: var(--texto);
+  /* El panel ocupa toda la altura de la ventana con un estilo en línea; con el encabezado arriba
+     eso obliga a desplazarse sin motivo. */
+  min-height: auto !important;
+}
+
+.auth-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--grafito-suave);
+  border-radius: var(--radio-control);
+}
+
+.auth-opciones-titulo {
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ───────────── Ventas y calificaciones ───────────── */
+
+.estrellas {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.estrellas-iconos {
+  letter-spacing: 1px;
+  line-height: 1;
+  font-size: 16px;
+}
+
+.estrellas-llenas {
+  color: var(--naranja);
+}
+
+.estrellas-vacias {
+  color: var(--linea);
+}
+
+.calificacion-resumen {
+  font-size: 16px;
+}
+
+/* Elegir de 1 a 5: el DOM va de 5 a 1 y la fila se invierte; así la elegida y las de su izquierda se pintan con `~`. */
+.elegir-estrellas {
+  display: inline-flex;
+  flex-direction: row-reverse;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.elegir-estrellas label {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  font-size: 30px;
+  line-height: 1;
+  color: var(--papel);
+  /* Contorno oscuro: la estrella sin elegir se distingue del fondo (contraste de control). */
+  -webkit-text-stroke: 1.5px var(--grafito-suave);
+  cursor: pointer;
+  border-radius: var(--radio-control);
+}
+
+.elegir-estrellas input:checked ~ label,
+.elegir-estrellas label:hover,
+.elegir-estrellas label:hover ~ label {
+  color: var(--naranja);
+}
+
+.elegir-estrellas input:focus-visible + label {
+  outline: 2px solid var(--comprobado);
+  outline-offset: 2px;
+}
+
+.lista-opciones {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.opcion-tarjeta {
+  padding: 12px 14px;
+  border: 1px solid var(--linea);
+  border-radius: var(--radio-ficha);
+  background: var(--papel);
+}
+
+.opcion-tarjeta:has(input:checked) {
+  border-color: var(--comprobado);
+}
+
+.opcion-detalle {
+  display: grid;
+  gap: 4px;
+}
+
+.comentarios {
+  list-style: none;
+  border-top: 1px solid var(--linea);
+}
+
+.comentario {
+  display: grid;
+  gap: 6px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--linea);
+}

@@ -127,6 +127,10 @@ describe("archivosParaComprobante", () => {
     expect(archivosParaComprobante(mensajes)).toEqual(["m4", "m2"]);
   });
 
+  it("un sticker no es un comprobante", () => {
+    expect(archivosParaComprobante([archivo("st", "IMAGEN", "image/webp"), archivo("m1", "IMAGEN", "image/jpeg")])).toEqual(["m1"]);
+  });
+
   it("no toma lo que todavía se está bajando ni más de 3", () => {
     const bajando = { id: "p", direccion: "ENTRANTE", tipo: "IMAGEN", media: { id: "meta", mimeType: "image/jpeg" } };
     expect(archivosParaComprobante([bajando])).toEqual([]);

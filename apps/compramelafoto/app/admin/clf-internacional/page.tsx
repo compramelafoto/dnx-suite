@@ -2,9 +2,13 @@ import { prisma } from "@/lib/prisma";
 import Card from "@/components/ui/Card";
 import { parsePilotUserIds, PILOT_ENV_VAR } from "@/lib/international/pilot";
 import { getWalletState } from "@/lib/international/wallet-store";
+import { listRecentPurchases } from "@/lib/credits/store";
+import { toPilotMovement } from "@/lib/credits/pilot-compat";
+import { formatCredits } from "@/lib/credits/labels";
 import { intlMpCurrencies, latestFxRate } from "@/lib/international/fx-store";
 import { isStale } from "@/lib/international/fx";
 import { formatUsdCents, movementLabel } from "@/lib/international/wallet-labels";
+import BonoCreditosForm from "./BonoCreditosForm";
 import AjusteSaldoForm from "./AjusteSaldoForm";
 
 export const dynamic = "force-dynamic";
@@ -22,11 +26,8 @@ export default async function AdminClfInternacionalPage() {
     : [];
   const wallets = await Promise.all(users.map(async (u) => ({ user: u, wallet: await getWalletState(u.id) })));
   const rates = await Promise.all(intlMpCurrencies().map(async (c) => ({ currency: c, rate: await latestFxRate(c) })));
-  const topups = await prisma.clfIntlWalletMovement.findMany({
-    where: { type: "TOPUP" },
-    orderBy: { createdAt: "desc" },
-    take: 100,
-  });
+  const topups = (await listRecentPurchases("USD", 100)).map(toPilotMovement);
+  const arsPurchases = await listRecentPurchases("ARS", 100);
   const now = new Date();
 
   return (
@@ -82,6 +83,42 @@ export default async function AdminClfInternacionalPage() {
             </details>
           ) : null,
         )}
+      </Card>
+
+      <Card className="space-y-3 overflow-x-auto">
+        <h2 className="text-lg font-medium">Compras de créditos en pesos (para facturar)</h2>
+        {arsPurchases.length === 0 ? (
+          <p className="text-sm text-[#6b7280]">Todavía no hay compras.</p>
+        ) : (
+          <table className="w-full min-w-[480px] text-sm">
+            <thead>
+              <tr className="text-left text-[#6b7280]">
+                <th className="py-2">Fecha</th>
+                <th>Usuario</th>
+                <th>Monto</th>
+                <th>Pago Mercado Pago</th>
+              </tr>
+            </thead>
+            <tbody>
+              {arsPurchases.map((p) => (
+                <tr key={p.id} className="border-t border-[#e5e7eb]">
+                  <td className="py-2">{fecha(p.createdAt)}</td>
+                  <td>{p.userId}</td>
+                  <td>{formatCredits(p.amountMinor, "ARS")}</td>
+                  <td className="break-all">{p.externalRef}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-medium">Bonos y compensaciones en créditos</h2>
+        <p className="text-sm text-[#6b7280]">
+          Van al bolsillo de ganados y vencen. Nunca se pueden cambiar por dinero.
+        </p>
+        <BonoCreditosForm />
       </Card>
 
       <Card className="space-y-3">

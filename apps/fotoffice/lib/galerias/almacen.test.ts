@@ -161,3 +161,36 @@ describe("copiarObjeto", () => {
     expect(H.send).not.toHaveBeenCalled();
   });
 });
+
+describe("portada y música en el almacén", () => {
+  const PORTADA = "galerias/ws1/g1/portada/p1.jpg";
+  const PORT_ORIG = "galerias/ws1/g1/portada/p1-original";
+  const MUSICA = "galerias/ws1/g1/musica/m1.mp3";
+
+  it("urlDeLecturaFoto lee la portada procesada pero nunca la temporal ni la música", async () => {
+    await A.urlDeLecturaFoto(PORTADA);
+    await expect(A.urlDeLecturaFoto(PORT_ORIG)).rejects.toThrow();
+    await expect(A.urlDeLecturaFoto(MUSICA)).rejects.toThrow();
+  });
+
+  it("urlDeLecturaMusica: GET inline de 1 hora, audio/mpeg, sólo música", async () => {
+    await A.urlDeLecturaMusica(MUSICA);
+    const [, cmd, opts] = H.firmar.mock.calls[0];
+    expect(cmd.input).toEqual({ Bucket: "privado", Key: MUSICA, ResponseContentDisposition: "inline", ResponseContentType: "audio/mpeg" });
+    expect(opts.expiresIn).toBe(3600);
+    await expect(A.urlDeLecturaMusica(PORTADA)).rejects.toThrow();
+    await expect(A.urlDeLecturaMusica(ORIG)).rejects.toThrow();
+  });
+
+  it("urlDeSubidaPortada sólo firma la temporal y urlDeSubidaMusica sólo el mp3", async () => {
+    await A.urlDeSubidaPortada(PORT_ORIG, "image/png", 10);
+    expect(H.firmar.mock.calls[0][1].input).toEqual({ Bucket: "privado", Key: PORT_ORIG, ContentType: "image/png", ContentLength: 10 });
+    await expect(A.urlDeSubidaPortada(PORTADA, "image/png", 10)).rejects.toThrow();
+    await expect(A.urlDeSubidaPortada(PORT_ORIG, "image/webp", 10)).rejects.toThrow();
+    await expect(A.urlDeSubidaPortada(PORT_ORIG, "image/png", 52_428_801)).rejects.toThrow();
+    await A.urlDeSubidaMusica(MUSICA, "audio/mpeg", 1000);
+    await expect(A.urlDeSubidaMusica(MUSICA, "audio/wav", 1000)).rejects.toThrow();
+    await expect(A.urlDeSubidaMusica(MUSICA, "audio/mpeg", 20 * 1024 * 1024 + 1)).rejects.toThrow();
+    await expect(A.urlDeSubidaMusica(PORTADA, "audio/mpeg", 1000)).rejects.toThrow();
+  });
+});

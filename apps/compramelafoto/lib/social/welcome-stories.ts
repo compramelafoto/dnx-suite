@@ -29,8 +29,8 @@ import {
  * en `SCHEDULED` y la publica `social-publish` en su horario; hasta entonces el admin la
  * puede vetar desde `/admin/social`, igual que las otras.
  *
- * Reglas: una sola vez por fotógrafo, solo con logo e Instagram cargados, hasta 30 días
- * después del primer álbum, como mucho 3 por día (11, 16 y 20 h) y dentro del tope diario
+ * Reglas: una sola vez por fotógrafo, solo con logo e Instagram cargados, hasta 90 días
+ * después del primer álbum, como mucho 2 por día (11 y 20 h) y dentro del tope diario
  * común de historias.
  */
 
@@ -73,7 +73,7 @@ type FotografoNuevo = {
 
 /**
  * Nombre (o comienzo del nombre) de las campañas de correo que avisan «cargá tu logo y tu
- * Instagram para recibir la bienvenida». A quien recibió una, el plazo de 30 días se le
+ * Instagram para recibir la bienvenida». A quien recibió una, el plazo de 90 días se le
  * cuenta desde el aviso: si no, al que se sumó hace 28 días no le daría el tiempo.
  */
 export const WELCOME_REMINDER_CAMPAIGN_PREFIX = "Bienvenida IG · aviso";

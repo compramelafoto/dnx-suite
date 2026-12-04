@@ -95,15 +95,21 @@ export const NOMBRES_DE_FILTRO: Record<TipoEvento, string> = {
   notas: "Notas",
   cambios: "Cambios",
   mensajes: "Mensajes",
-  plata: "Plata",
+  plata: "Dinero",
   portal: "Portal",
   carnets: "Carnets",
   adjuntos: "Archivos",
+  proyectos: "Proyectos",
+  galerias: "Galerías",
+  testimonios: "Testimonios",
 };
 
-/** Los filtros que se ofrecen: "Plata" sólo a quien puede ver dinero. */
-export function filtrosVisibles(veDinero: boolean): { valor: TipoEvento | null; texto: string }[] {
-  const tipos: TipoEvento[] = ["notas", "cambios", "mensajes", "plata", "portal", "carnets", "adjuntos"];
+/**
+ * Los filtros que se ofrecen: "Dinero" sólo a quien puede ver dinero; Proyectos, Galerías y
+ * Testimonios sólo en la ficha del cliente (`conTrabajos`).
+ */
+export function filtrosVisibles(veDinero: boolean, conTrabajos = false): { valor: TipoEvento | null; texto: string }[] {
+  const tipos: TipoEvento[] = ["notas", "cambios", "mensajes", "plata", "portal", "carnets", "adjuntos", ...(conTrabajos ? (["proyectos", "galerias", "testimonios"] as const) : [])];
   return [
     { valor: null, texto: "Todo" },
     ...tipos.filter((t) => veDinero || t !== "plata").map((t) => ({ valor: t, texto: NOMBRES_DE_FILTRO[t] })),

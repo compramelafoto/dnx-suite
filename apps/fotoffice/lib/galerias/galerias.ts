@@ -12,6 +12,7 @@ import {
   type EstadoGaleria, type TipoGaleria, type ModoDescarga, type ModoOrden, type ModoSeleccion,
 } from "./constantes";
 import { registrarEvento } from "./eventos";
+import { estiloGrillaDe, estiloPortadaDe, type EstiloGrilla, type EstiloPortada } from "./presentacion";
 import { urlsDeLecturaPorLote } from "./almacen";
 import { validarConfigSeleccion } from "./seleccion";
 import { borrarFoto, type FotoVisible } from "./fotos";
@@ -89,6 +90,7 @@ export async function crearGaleria(ctx: CtxGalerias, datos: unknown, ahora: Date
           allowComments: tipo === "ENTREGA" ? false : tipo === "ALBUM" ? true : ajustes.defaultAllowComments,
           downloadMode: tipo === "ENTREGA" ? "SELECCIONADAS" : tipo === "ALBUM" ? "NINGUNA" : ajustes.defaultDownloadMode,
           status: "BORRADOR", orderMode: "NOMBRE",
+          coverStyle: ajustes.defaultCoverStyle, gridStyle: ajustes.defaultGridStyle,
           ownerUserId: proyecto.ownerUserId ?? ctx.userId, createdByUserId: ctx.userId,
         },
         select: { id: true },
@@ -269,6 +271,12 @@ export type FichaGaleria = {
   downloadMode: ModoDescarga;
   orderMode: ModoOrden;
   coverFotoId: string | null;
+  coverStyle: EstiloPortada;
+  gridStyle: EstiloGrilla;
+  coverFocusX: number | null;
+  coverFocusY: number | null;
+  coverUploadKey: string | null;
+  musicKey: string | null;
   publishedAt: Date | null;
   archivedAt: Date | null;
   createdAt: Date;
@@ -288,7 +296,8 @@ export async function cargarFichaGaleria(ctx: CtxGalerias, galeriaId: unknown): 
     where: { id: galeriaId, workspaceId },
     select: {
       id: true, number: true, name: true, message: true, status: true, kind: true, selectionMode: true, minSelect: true, maxSelect: true,
-      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true, publishedAt: true, archivedAt: true, createdAt: true,
+      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true,
+      coverStyle: true, gridStyle: true, coverFocusX: true, coverFocusY: true, coverUploadKey: true, musicKey: true, publishedAt: true, archivedAt: true, createdAt: true,
       proyecto: { select: { id: true, number: true, name: true, client: { select: { id: true, firstName: true, lastName: true, businessName: true, email: true, phone: true } } } },
     },
   });
@@ -313,6 +322,12 @@ export async function cargarFichaGaleria(ctx: CtxGalerias, galeriaId: unknown): 
     downloadMode: (MODOS_DESCARGA as readonly string[]).includes(g.downloadMode) ? (g.downloadMode as ModoDescarga) : "VISTA",
     orderMode: g.orderMode === "MANUAL" ? "MANUAL" : "NOMBRE",
     coverFotoId: g.coverFotoId,
+    coverStyle: estiloPortadaDe(g.coverStyle),
+    gridStyle: estiloGrillaDe(g.gridStyle),
+    coverFocusX: g.coverFocusX,
+    coverFocusY: g.coverFocusY,
+    coverUploadKey: g.coverUploadKey,
+    musicKey: g.musicKey,
     publishedAt: g.publishedAt,
     archivedAt: g.archivedAt,
     createdAt: g.createdAt,
@@ -356,14 +371,14 @@ export async function fotosPorIds(ctx: CtxGalerias, galeriaId: unknown, ids: unk
   const { workspaceId } = ctx;
   const filas = await prisma.fotofficeGaleriaFoto.findMany({
     where: { galeriaId, workspaceId, id: { in: ids as string[] } },
-    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true },
+    select: { id: true, fileName: true, status: true, errorReason: true, width: true, height: true, sizeBytes: true, order: true, viewKey: true, thumbKey: true, mediaType: true, contentType: true, seccionId: true },
   });
   const urls = await urlsDeLecturaPorLote(filas.map((f) => ({ id: f.id, viewKey: null, thumbKey: f.thumbKey })));
   return filas.map((f) => ({
     id: f.id, fileName: f.fileName, status: f.status as FotoVisible["status"], errorReason: f.errorReason, width: f.width, height: f.height,
     sizeBytes: f.sizeBytes === null ? null : Number(f.sizeBytes), order: f.order,
     mediaType: f.mediaType === "VIDEO" ? "VIDEO" : "FOTO", contentType: f.contentType,
-    thumbUrl: urls.get(f.id)?.thumbUrl ?? null, viewUrl: null,
+    thumbUrl: urls.get(f.id)?.thumbUrl ?? null, viewUrl: null, seccionId: f.seccionId ?? null,
   }));
 }
 

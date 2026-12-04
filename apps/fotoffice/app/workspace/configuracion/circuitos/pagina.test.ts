@@ -23,7 +23,7 @@ describe("Configuración → Circuitos", () => {
     // Un archivo "use server" sólo puede exportar funciones asíncronas (y tipos).
     expect(a.match(/^export (?!async function |type )/gm)).toBeNull();
     const acciones = a.split("export async function ").slice(1);
-    expect(acciones.length).toBe(17);
+    expect(acciones.length).toBe(18);
     for (const cuerpo of acciones) {
       expect(cuerpo.indexOf("await contexto()"), cuerpo.slice(0, 40)).toBeGreaterThan(0);
       expect(cuerpo.indexOf("if (!ctx) return SIN_PERMISO")).toBeGreaterThan(cuerpo.indexOf("await contexto()"));

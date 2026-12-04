@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { liquidarRetirosCubiertos } from "./deuda-organizador";
 import { prisma } from "@/lib/prisma";
 import { ensureDigitalDelivery } from "@/lib/digital-delivery";
 import { registerAuditEvent } from "@/lib/antifraud/audit";
@@ -266,5 +267,11 @@ export async function registrarComisiones(params: {
         });
       }
     });
+  }
+
+  // Deuda vieja con el organizador: si esta venta le pagó parte con el recargo, se dan por
+  // pagados los retiros que ya quedaron cubiertos (ver `deuda-organizador.ts`).
+  if (organizadorUserId != null && (marca.reparto?.deudaOrganizador ?? 0) > 0) {
+    await efecto(order.id, "deuda_organizador", () => liquidarRetirosCubiertos(organizadorUserId));
   }
 }

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { AbrirRondaNueva } from "@/components/galerias/abrir-ronda-nueva";
 import { ConfiguracionGaleria } from "@/components/galerias/configuracion-galeria";
 import { PestanaClientes } from "@/components/galerias/pestana-clientes";
+import { PestanaDiseno } from "@/components/galerias/pestana-diseno";
 import { ResumenAlbum } from "@/components/galerias/resumen-album";
 import { PestanaDescargas } from "@/components/galerias/pestana-descargas";
 import { PestanaFotos } from "@/components/galerias/pestana-fotos";
@@ -13,16 +14,18 @@ import { puedeEnContexto } from "@/lib/access/policy";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { fechaHoraBA } from "@/lib/ficha/formato";
 import { puedeGestionarGalerias } from "@/lib/galerias/acceso";
+import { urlDeLecturaFoto, urlDeLecturaMusica } from "@/lib/galerias/almacen";
 import { listarClientesDeGaleria } from "@/lib/galerias/clientes";
 import { listarDescargasDeGaleria } from "@/lib/galerias/descargas";
 import { ETIQUETA_ESTADO_GALERIA, ETIQUETA_MODO_DESCARGA, ETIQUETA_MODO_SELECCION, ETIQUETA_TIPO_GALERIA } from "@/lib/galerias/constantes";
 import { claseDeEstadoGaleria } from "@/lib/galerias/estado-vista";
 import { listarFotos } from "@/lib/galerias/fotos";
-import { cargarFichaGaleria } from "@/lib/galerias/galerias";
+import { cargarFichaGaleria, vistasPorIds } from "@/lib/galerias/galerias";
 import { resumenDeAlbum } from "@/lib/galerias/revision-album";
 import { cargarHistorial } from "@/lib/galerias/historial";
 import { requireGalerias } from "@/lib/galerias/requerir";
 import { listarRondas } from "@/lib/galerias/rondas";
+import { listarSecciones } from "@/lib/galerias/secciones";
 import { cargarVentaGaleria, puedeVerVentasGalerias, vendidoPorGaleria } from "@/lib/galerias/venta";
 import { formatearCentavos } from "@/lib/galerias/precios";
 import { PROJECTS_MODULE_KEY } from "@/lib/proyectos/acceso";
@@ -37,6 +40,8 @@ function paginaPedida(v: string | string[] | undefined): number {
 
 const PESTANAS = [
   { clave: "fotos", etiqueta: "Fotos" },
+  // Portada, grilla, foto de portada, secciones y música. El álbum no la tiene.
+  { clave: "diseno", etiqueta: "Diseño" },
   { clave: "clientes", etiqueta: "Clientes" },
   // La entrega no tiene venta: el cliente recibe todo lo que se sube.
   { clave: "venta", etiqueta: "Venta" },
@@ -48,7 +53,7 @@ const PESTANAS = [
 type Pestana = (typeof PESTANAS)[number]["clave"];
 
 /**
- * Ficha de una galería, con pestañas por la dirección (`?tab=`): Fotos, Clientes, Venta, Configuración e Historial.
+ * Ficha de una galería, con pestañas por la dirección (`?tab=`): Fotos, Diseño, Clientes, Venta, Configuración e Historial.
  * Primero la guarda (módulo encendido y "Ver"), después la lectura acotada al workspace de la sesión: una
  * galería de otro workspace o inexistente cae en `notFound()`. Sólo se lee lo de la pestaña abierta (las
  * URLs firmadas de las miniaturas, por ejemplo, sólo se arman en "Fotos"). Con "Gestionar" se sube, ordena,
@@ -70,7 +75,9 @@ export default async function FichaGaleriaPage({
   const esEntrega = ficha.tipo === "ENTREGA";
   const esAlbum = ficha.tipo === "ALBUM";
   // La entrega y el álbum no tienen venta; la descarga completa es sólo de la entrega.
-  const pestanas = PESTANAS.filter((p) => !((esEntrega || esAlbum) && p.clave === "venta") && !(!esEntrega && p.clave === "descargas")).map((p) =>
+  const pestanas = PESTANAS.filter(
+    (p) => !((esEntrega || esAlbum) && p.clave === "venta") && !(!esEntrega && p.clave === "descargas") && !(esAlbum && p.clave === "diseno"),
+  ).map((p) =>
     esAlbum && p.clave === "fotos" ? { ...p, etiqueta: "Láminas" } : p,
   );
   const pedida = (await searchParams).tab;
@@ -92,6 +99,24 @@ export default async function FichaGaleriaPage({
   const rondaPedida = Number((await searchParams).ronda);
   const rondaMirada = esAlbum ? (rondas.find((r) => r.numero === rondaPedida) ?? rondas.find((r) => r.estado === "ABIERTA") ?? rondas[rondas.length - 1] ?? null) : null;
   const fotos = pestana === "fotos" ? await listarFotos(ctx, id, rondaMirada ? { rondaId: rondaMirada.id } : {}) : [];
+  // Las secciones (sólo con Gestionar) sirven en «Fotos» para repartir las fotos y en «Diseño» para editarlas.
+  const secciones = !esAlbum && (pestana === "fotos" || pestana === "diseno") ? await listarSecciones(ctx, id) : [];
+  async function datosDeDiseno() {
+    const listas = (await listarFotos(ctx, id, { estado: "LISTA" })).filter((f) => f.mediaType !== "VIDEO").map((f) => ({ id: f.id, thumbUrl: f.thumbUrl }));
+    const portadaFotoId = ficha!.coverFotoId && listas.some((f) => f.id === ficha!.coverFotoId) ? ficha!.coverFotoId : null;
+    // La misma portada que ve el cliente: la subida aparte, la foto elegida o la primera foto (en su vista grande).
+    const fotoDePortada = portadaFotoId ?? listas[0]?.id ?? null;
+    const [portadaUrl, musicaUrl] = await Promise.all([
+      ficha!.coverUploadKey
+        ? urlDeLecturaFoto(ficha!.coverUploadKey).catch(() => null)
+        : fotoDePortada
+          ? vistasPorIds(ctx, id, [fotoDePortada]).then((v) => v[fotoDePortada] ?? listas.find((f) => f.id === fotoDePortada)?.thumbUrl ?? null)
+          : null,
+      ficha!.musicKey ? urlDeLecturaMusica(ficha!.musicKey).catch(() => null) : null,
+    ]);
+    return { fotos: listas, portadaFotoId, portadaUrl, musicaUrl };
+  }
+  const diseno = pestana === "diseno" ? await datosDeDiseno() : null;
   const resumenAlbum = esAlbum && pestana === "clientes" ? await resumenDeAlbum(ctx, id) : [];
   const pagina = pestana === "historial" ? paginaPedida((await searchParams).pagina) : 1;
   const historial = pestana === "historial" ? await cargarHistorial(ctx, id, pagina) : { items: [], pagina: 1, hayMas: false };
@@ -311,6 +336,29 @@ export default async function FichaGaleriaPage({
               esEntrega={esEntrega}
               esAlbum={esAlbum}
               soloLectura={esAlbum && rondaMirada?.estado === "CERRADA"}
+              secciones={secciones}
+            />
+          ) : null}
+
+          {pestana === "diseno" && diseno ? (
+            <PestanaDiseno
+              key={ficha.id}
+              galeriaId={ficha.id}
+              titulo={ficha.nombre}
+              inicial={{
+                coverStyle: ficha.coverStyle,
+                gridStyle: ficha.gridStyle,
+                foco: ficha.coverFocusX !== null && ficha.coverFocusY !== null ? { x: ficha.coverFocusX, y: ficha.coverFocusY } : null,
+                portadaUrl: diseno.portadaUrl,
+                portadaSubida: !!ficha.coverUploadKey,
+                portadaFotoId: diseno.portadaFotoId,
+                // El MP3 se guarda con un nombre interno: no se conserva el del archivo original.
+                musicaNombre: ficha.musicKey ? "Música cargada (MP3)" : null,
+                musicaUrl: diseno.musicaUrl,
+              }}
+              fotos={diseno.fotos}
+              secciones={secciones}
+              puedeGestionar={gestiona}
             />
           ) : null}
 

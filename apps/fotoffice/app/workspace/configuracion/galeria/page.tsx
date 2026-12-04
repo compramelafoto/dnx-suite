@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Configuración → Galería: los valores con los que nace cada galería nueva (mensaje de bienvenida,
- * comentarios, descarga y rubro de ingreso de las ventas). Cada galería los puede cambiar después. Permiso: `configurar` (dueño o administrador).
+ * comentarios, descarga, portada y grilla, y rubro de ingreso de las ventas). Cada galería los puede cambiar después. Permiso: `configurar` (dueño o administrador).
  */
 export default async function ConfiguracionGaleriaPage() {
   const c = await prepararConfiguracionGalerias();
@@ -51,6 +51,9 @@ export default async function ConfiguracionGaleriaPage() {
           defaultAllowComments: ajustes.defaultAllowComments,
           defaultDownloadMode: ajustes.defaultDownloadMode,
           defaultIncomeCategoryId: ajustes.defaultIncomeCategoryId ?? "",
+          defaultCoverStyle: ajustes.defaultCoverStyle,
+          defaultGridStyle: ajustes.defaultGridStyle,
+          accessCode: ajustes.accessCode ?? "",
         }}
         rubros={rubros}
       />

@@ -97,6 +97,18 @@
   }
 }
 
+/* El panel lateral del tablero (Consultas, Proyectos): entra deslizándose desde la derecha. */
+@keyframes fo-deslizar {
+  from {
+    opacity: 0.6;
+    transform: translateX(2.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @theme inline {
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
@@ -545,4 +557,302 @@ select.fo-input {
 }
 .fo-turnos-marca .fo-btn {
   border-radius: 999px;
+}
+
+/* ---------- Galería del cliente ----------
+ * Minimalista y sobria: negro, blanco, grises y un verde para lo «hecho» (foto elegida,
+ * descargada). Sin naranja, sin botones-píldora y sin el color de acento del sitio del estudio.
+ * La raíz de cada pantalla lleva `clasesTema(...)` (components/galeria-publica/tema.ts).
+ */
+.fo-gal-claro {
+  --gal-bg: #ffffff;
+  --gal-text: #1a1a1a;
+  --gal-muted: #666666;
+  --gal-line: #eeeeee;
+  --gal-line-fuerte: #888888;
+  --gal-superficie: #ffffff;
+  --gal-relleno: #eeeeee;
+  --gal-lleno-bg: #1a1a1a;
+  --gal-lleno-text: #ffffff;
+  --gal-error: #b42318;
+  /* Verde de «hecho» para TEXTO; --gal-hecho queda para fondos y bordes. */
+  --gal-hecho-texto: #2e7d4f;
+  color-scheme: light;
+}
+
+.fo-gal-oscuro {
+  --gal-bg: #1a1a1a;
+  --gal-text: #ffffff;
+  /* Sobre --gal-superficie (#222): el gris de texto llega a 4,5:1 y el borde de los campos a 3:1. */
+  --gal-muted: #8c8c8c;
+  --gal-line: #333333;
+  --gal-line-fuerte: #777777;
+  --gal-superficie: #222222;
+  --gal-relleno: #2c2c2c;
+  --gal-lleno-bg: #ffffff;
+  --gal-lleno-text: #1a1a1a;
+  --gal-error: #f97066;
+  /* Más claro que --gal-hecho: el #2e7d4f sobre #1a1a1a no llega al contraste AA (4,5:1). */
+  --gal-hecho-texto: #5fbf8a;
+  color-scheme: dark;
+}
+
+/*
+ * Las piezas comunes del sistema (`.fo-input`, `.fo-card`, `.fo-alert-*`, `.fo-label`) dentro de
+ * la galería toman el tema: se recalculan en cada raíz de tema (también la del visor, que es
+ * oscura aunque la galería sea clara).
+ */
+.fo-gal-claro,
+.fo-gal-oscuro {
+  --gal-hecho: #2e7d4f;
+  --fo-bg: var(--gal-bg);
+  --fo-bg-elevated: var(--gal-superficie);
+  --fo-surface: var(--gal-superficie);
+  --fo-surface-hover: var(--gal-relleno);
+  --fo-surface-muted: var(--gal-relleno);
+  --fo-border: var(--gal-line);
+  --fo-border-strong: var(--gal-line-fuerte);
+  --fo-border-muted: var(--gal-line);
+  --fo-text: var(--gal-text);
+  --fo-text-secondary: var(--gal-text);
+  --fo-muted: var(--gal-muted);
+  --fo-muted-soft: var(--gal-muted);
+  --fo-accent: var(--gal-text);
+  --fo-accent-hover: var(--gal-text);
+  --fo-accent-soft: var(--gal-relleno);
+  --fo-accent-muted: var(--gal-relleno);
+  --fo-on-accent: var(--gal-bg);
+  --fo-danger: var(--gal-error);
+  --fo-danger-soft: transparent;
+  --fo-danger-border: var(--gal-error);
+  --fo-success: var(--gal-hecho);
+  --fo-success-soft: transparent;
+  --fo-success-border: var(--gal-hecho);
+  --fo-warning: var(--gal-text);
+  --fo-warning-soft: transparent;
+  --fo-warning-border: var(--gal-line-fuerte);
+  --fo-shadow-xs: none;
+  --fo-shadow-sm: none;
+  --fo-shadow-md: none;
+  --fo-radius: 0;
+  --fo-radius-sm: 0;
+}
+
+.fo-gal {
+  background: var(--gal-bg);
+  color: var(--gal-text);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Títulos: letra clásica (Cormorant Garamond, cargada en app/galeria-cliente/[workspaceSlug]/layout.tsx). */
+.fo-gal-titulo {
+  font-family: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  line-height: 1.15;
+}
+
+/* Rótulos chicos en mayúsculas espaciadas. */
+.fo-gal-cap {
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+/* Botón «borde»: rectangular, borde fino, fondo transparente. */
+.fo-gal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--gal-text);
+  border-radius: 0;
+  background: transparent;
+  color: var(--gal-text);
+  font-size: 11px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+}
+
+.fo-gal-btn:hover:not(:disabled) {
+  background: var(--gal-relleno);
+}
+
+.fo-gal-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.fo-gal-btn:focus-visible {
+  outline: 1px solid var(--gal-text);
+  outline-offset: 2px;
+}
+
+/* La miniatura marcada con el teclado (flechas): un marco que se ve sobre cualquier foto. */
+.fo-gal-ver:focus-visible {
+  outline: 3px solid var(--gal-text);
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 5px var(--gal-bg);
+}
+
+/* La ayuda de los atajos sólo tiene sentido con mouse y teclado (no en el celular). */
+.fo-gal-ayuda-teclado {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fo-gal-ayuda-teclado {
+    display: block;
+  }
+}
+
+/* Al moverse con las flechas, la foto marcada no queda debajo de la barra fija. */
+.fo-gal-hueco {
+  scroll-margin-top: 1rem;
+  scroll-margin-bottom: calc(var(--gal-barra-alto, 0px) + 1rem);
+}
+
+/* Botón «lleno»: negro con letra blanca (invertido en el tema oscuro). */
+.fo-gal-btn-lleno {
+  background: var(--gal-lleno-bg);
+  border-color: var(--gal-lleno-bg);
+  color: var(--gal-lleno-text);
+}
+
+.fo-gal-btn-lleno:hover:not(:disabled) {
+  background: var(--gal-lleno-bg);
+  opacity: 0.85;
+}
+
+/* Lo ya hecho (foto elegida): verde sobrio. */
+.fo-gal-btn-hecho {
+  background: var(--gal-hecho);
+  border-color: var(--gal-hecho);
+  color: #ffffff;
+}
+
+.fo-gal-btn-hecho:hover:not(:disabled) {
+  background: var(--gal-hecho);
+  opacity: 0.85;
+}
+
+/* Variante baja: filtros y rondas. */
+.fo-gal-btn-chico {
+  min-height: 2.25rem;
+  padding: 0 0.875rem;
+  white-space: nowrap;
+}
+
+/* Avisos: caja de borde fino con texto; rojo sólo para errores, verde para lo hecho. */
+.fo-gal-aviso {
+  border: 1px solid var(--gal-line-fuerte);
+  background: var(--gal-superficie);
+  color: var(--gal-text);
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+}
+
+.fo-gal-aviso-error {
+  border-color: var(--gal-error);
+  color: var(--gal-error);
+}
+
+.fo-gal-aviso-hecho {
+  border-color: var(--gal-hecho);
+}
+
+/* Paneles y ventanas (carrito, repaso, decisión, notas sobre la lámina). */
+.fo-gal-panel {
+  background: var(--gal-superficie);
+  color: var(--gal-text);
+  border: 1px solid var(--gal-line);
+}
+
+/* Campos de texto propios de la galería. */
+.fo-gal-campo {
+  border: 1px solid var(--gal-line-fuerte);
+  border-radius: 0;
+  background: var(--gal-superficie);
+  color: var(--gal-text);
+}
+
+.fo-gal-campo:focus-visible {
+  outline: 1px solid var(--gal-text);
+  outline-offset: 2px;
+}
+
+.fo-gal-campo::placeholder {
+  color: var(--gal-muted);
+}
+
+/* Barra fija de abajo. */
+.fo-gal-barra {
+  border-top: 1px solid var(--gal-line);
+  background: color-mix(in srgb, var(--gal-bg) 95%, transparent);
+  color: var(--gal-text);
+}
+
+/* Lugar de una foto mientras carga. */
+.fo-gal-hueco {
+  background: var(--gal-relleno);
+}
+
+.fo-gal-error-texto {
+  color: var(--gal-error);
+}
+
+/* Portada de la galería (components/galeria-publica/portada.tsx). */
+.fo-gal-portada-titulo {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+  text-wrap: balance;
+}
+
+/* Texto sobre la foto (TAPA y NOCHE): blanco, y los botones con borde blanco. */
+.fo-gal-portada-sobre {
+  --gal-text: #ffffff;
+  --gal-relleno: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+}
+
+.fo-gal-portada-degrade {
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.6) 0%, rgba(0, 0, 0, 0.25) 45%, rgba(0, 0, 0, 0) 70%);
+}
+
+.fo-gal-portada-noche {
+  background: #0d0d0f;
+  color: #ffffff;
+}
+
+.fo-gal-portada-linea {
+  display: block;
+  width: 30px;
+  height: 1px;
+  background: currentColor;
+}
+
+/* Entrada sutil: el texto y el botón suben un poco. */
+@keyframes fo-gal-portada-sube {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fo-gal-portada-entra {
+  animation: fo-gal-portada-sube 0.7s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fo-gal-portada-entra {
+    animation: none;
+  }
 }

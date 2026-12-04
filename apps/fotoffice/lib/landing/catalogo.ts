@@ -1,4 +1,5 @@
 import { BOOKINGS_MODULE_KEY } from "@/lib/bookings/constants";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { CASH_MODULE_KEY } from "@/lib/cash/constants";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { BANDEJA_MODULE_KEY } from "@/lib/bandeja/constantes";
@@ -474,6 +475,14 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     resuelve:
       "Transmitís desde OBS y la clase queda grabada en tu espacio. Si es abierta, sale a la vez por YouTube, Instagram y TikTok; si es sólo para tus personas socias, la miran en el portal. Después la publicás como clase de un curso.",
     pantallas: ["Vivo", "Grabaciones", "Configurar"],
+  },
+  {
+    key: CAPACITACIONES_MODULE_KEY,
+    cuadro: "37",
+    nombre: "Capacitaciones",
+    resuelve:
+      "Lo que cada persona nueva del equipo tiene que aprender queda en un solo lugar: cursos internos con texto, gráficos y audio, para leer en la compu o escuchar desde el celular. Lo ve todo el equipo; los materiales los sube quien administra el espacio.",
+    pantallas: ["Capacitaciones del equipo"],
   },
 ];
 /** Lo que está siempre, se encienda lo que se encienda. No son módulos con interruptor. */

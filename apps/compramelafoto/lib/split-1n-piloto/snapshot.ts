@@ -44,6 +44,8 @@ export type MarcaPiloto = {
     plataforma: number;
     organizador?: number;
     referidorOrganizador?: number;
+    /** Recargo de la plataforma pagado al organizador por deuda vieja (`deuda-organizador.ts`). */
+    deudaOrganizador?: number;
   };
 };
 

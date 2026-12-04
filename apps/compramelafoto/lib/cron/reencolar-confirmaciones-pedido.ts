@@ -77,7 +77,27 @@ export async function runReencolarConfirmacionesPedido(options?: {
     select: { idempotencyKey: true },
   });
   const yaEncoladas = new Set(encolados.map((e) => e.idempotencyKey));
-  result.faltantes = sueltos.filter((id) => !yaEncoladas.has(claveConfirmacion(id)));
+  const sinComprobante = sueltos.filter((id) => !yaEncoladas.has(claveConfirmacion(id)));
+  // Los canjes que eligió el fotógrafo por la familia no llevan comprobante a propósito, salvo
+  // que traigan digitales (el comprobante lleva el link de descarga).
+  const elegidosPorFotografo = sinComprobante.length
+    ? await prisma.schoolPhotoChosenByPhotographer.findMany({
+        where: { redemptionOrderId: { in: sinComprobante } },
+        select: { redemptionOrderId: true },
+      })
+    : [];
+  const conDigitales = elegidosPorFotografo.length
+    ? await prisma.orderItem.findMany({
+        where: { orderId: { in: elegidosPorFotografo.map((e) => e.redemptionOrderId) }, productType: "DIGITAL" },
+        select: { orderId: true },
+        distinct: ["orderId"],
+      })
+    : [];
+  const llevanLink = new Set(conDigitales.map((c) => c.orderId));
+  const sinAviso = new Set(
+    elegidosPorFotografo.map((e) => e.redemptionOrderId).filter((id) => !llevanLink.has(id)),
+  );
+  result.faltantes = sinComprobante.filter((id) => !sinAviso.has(id));
   result.gruposFaltantes = grupos.filter((g) => !yaEncoladas.has(claveComprobanteGrupo(g)));
 
   if (dryRun) return result;

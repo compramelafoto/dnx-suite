@@ -105,6 +105,14 @@
       "schedule": "0 13 * * *"
     },
     {
+      "path": "/api/cron/proyectos-resumen",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/finanzas-pagos",
+      "schedule": "5 11 * * *"
+    },
+    {
       "path": "/api/cron/mp-sync",
       "schedule": "40 9 * * *"
     },

@@ -34,7 +34,7 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   POR_CANJEAR: {
     numero: 1,
     titulo: "Por canjear",
-    ayuda: "Pagaron, pero la familia todavía no eligió sus fotos.",
+    ayuda: "Pagaron y falta elegir las fotos: la familia o vos, según la preventa.",
   },
   REVISAR_DISENO: {
     numero: 2,
@@ -53,12 +53,12 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   },
   EN_IMPRENTA: {
     numero: 5,
-    titulo: "En imprenta",
-    ayuda: "Se está imprimiendo.",
+    titulo: "En el laboratorio",
+    ayuda: "Se lo mandaste al laboratorio: se está imprimiendo.",
   },
   PARA_ENTREGAR: {
     numero: 6,
-    titulo: "Para entregar",
+    titulo: "Listos para entregar",
     ayuda: "Impreso y en la escuela, falta dárselo a la familia.",
   },
   ENTREGADO: {
@@ -178,6 +178,12 @@ export type PedidoParaEmbudo =
       /** `PreCompraOrder.status`: CREATED, PAID_HELD, CANCELED. */
       orderStatus: string;
       items: ItemTiendaEscolar[];
+      /**
+       * El canje del pack, si ya se hizo (lo eligió la familia o el fotógrafo). Un canje sin
+       * librito deja el ítem en `APPROVED_BY_MATCH`, que solo no dice si ya se eligió: con esto
+       * el pedido sale de «Por canjear» y sigue como cualquier canje (copias o librito).
+       */
+      canje?: CanjeParaEmbudo | null;
     }
   | {
       kind: "PACK_EXTERNO";
@@ -193,6 +199,13 @@ export type PedidoParaEmbudo =
        */
       copias?: AvanceDeCopias | null;
     };
+
+/** Lo que importa de un pedido de canje para ubicarlo: sus libritos y sus copias. */
+export type CanjeParaEmbudo = {
+  disenos: DisenoParaEmbudo[];
+  tieneCopiasFisicas: boolean;
+  copias?: AvanceDeCopias | null;
+};
 
 /** Fechas de imprenta y entrega de un canje de sólo copias. */
 export type AvanceDeCopias = {
@@ -228,8 +241,10 @@ export function ubicarPedido(p: PedidoParaEmbudo): UbicacionEnEmbudo {
 
   if (p.orderStatus === "CANCELED") return "CANCELADO";
   if (p.orderStatus !== "PAID_HELD") return "PAGO_PENDIENTE";
-  if (p.items.length === 0) return "POR_CANJEAR";
-  return pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  const porItems = p.items.length === 0 ? "POR_CANJEAR" : pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  // Ya canjeado pero el ítem no avanzó (canje sin librito): sigue como un canje cualquiera.
+  if (porItems === "POR_CANJEAR" && p.canje) return ubicarPedido({ kind: "PACK_EXTERNO", canjeado: true, ...p.canje });
+  return porItems;
 }
 
 /** Cuántos pedidos hay en cada paso (y fuera de la línea). */
@@ -272,16 +287,38 @@ export function packsPendientesPorAlbum(
     isDemo?: boolean;
     redemptionOrderId?: number | null;
     album: { id: number } | null;
+    eligeQuien?: ResponsablePorCanjear | null;
   }>,
 ): Map<number, number[]> {
   const out = new Map<number, number[]>();
   for (const f of filas) {
     if (f.kind !== "PACK_EXTERNO" || f.isDemo || !f.album || f.redemptionOrderId != null) continue;
+    // Los packs que elige el fotógrafo no reciben el aviso «ya podés elegir».
+    if (f.eligeQuien === "FOTOGRAFO") continue;
     const ids = out.get(f.album.id) ?? [];
     if (!ids.includes(f.id)) ids.push(f.id);
     out.set(f.album.id, ids);
   }
   return out;
+}
+
+/** Quién tiene que elegir las fotos de un pedido «Por canjear» (ver `quien-elige-las-fotos.ts`). */
+export type ResponsablePorCanjear = "FAMILIA" | "FOTOGRAFO";
+
+/**
+ * Los pedidos «Por canjear», separados entre los que esperan a la familia y los que le tocan al
+ * fotógrafo. Sin dato de quién elige, esperan a la familia (como siempre).
+ */
+export function separarPorCanjear<T extends { paso: string; eligeQuien?: ResponsablePorCanjear | null }>(
+  filas: T[],
+): { familia: T[]; fotografo: T[] } {
+  const familia: T[] = [];
+  const fotografo: T[] = [];
+  for (const f of filas) {
+    if (f.paso !== "POR_CANJEAR") continue;
+    (f.eligeQuien === "FOTOGRAFO" ? fotografo : familia).push(f);
+  }
+  return { familia, fotografo };
 }
 
 /** Texto del curso como se muestra ("5° A"). */

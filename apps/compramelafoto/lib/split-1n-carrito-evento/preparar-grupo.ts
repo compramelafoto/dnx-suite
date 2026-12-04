@@ -5,6 +5,7 @@ import { aplicarEstadosConsultados } from "../split-1n-consentimiento/servicio";
 import { crearRepositorioConsentimiento } from "../split-1n-consentimiento/repositorio";
 import type { PilotoConfig } from "../split-1n-piloto/config";
 import { crearClientesPiloto } from "../split-1n-piloto/mp";
+import { saldoDeudaOrganizador } from "../split-1n-piloto/deuda-organizador";
 import { buscarOrganizador } from "../split-1n-piloto/organizador";
 import { buscarReferidorActivo } from "../split-1n-piloto/referidor";
 import type { EstadoPiloto } from "../split-1n-piloto/snapshot";
@@ -130,6 +131,7 @@ export async function prepararPagoGrupo(params: {
       payerEmail,
       correosReceptores,
       maxReceptores: carrito.maxReceptores,
+      saldoDeudaOrganizador: await saldoDeudaOrganizador(organizador?.userId),
     });
     if (!cobro.ok) return { ok: false, codigo: cobro.codigo };
 

@@ -24,16 +24,59 @@ const DL = vi.hoisted(() => ({
 vi.mock("@/lib/galerias/descargas", () => DL);
 const aviso = vi.hoisted(() => vi.fn(async () => ({ cliente: "ENVIADO", estudio: "ENVIADO" })));
 vi.mock("@/lib/galerias/avisos", () => ({ avisarSeleccionEnviada: aviso }));
+const avance = vi.hoisted(() => vi.fn(async () => ({ movidos: [] })));
+vi.mock("@/lib/proyectos/avance-automatico", () => ({ avanzarPorGaleria: avance }));
+// Clave de acceso: por omisión la organización no tiene; cada prueba de la clave la enciende.
+const CL = vi.hoisted(() => ({ clave: null as string | null, marca: false, recordadas: [] as string[] }));
+vi.mock("@/lib/galerias/clave-acceso-servidor", () => ({
+  claveDeGalerias: async () => CL.clave,
+  pasaLaClave: async () => CL.clave === null || CL.marca,
+  recordarClave: async (_ws: string, c: string) => {
+    CL.recordadas.push(c);
+    CL.marca = true;
+  },
+}));
 
-const A = await import("../../app/w/[workspaceSlug]/galeria/[token]/acciones");
+const A = await import("../../app/galeria-cliente/[workspaceSlug]/[token]/acciones");
 const { resetRateLimit } = await import("@/lib/geocode/rate-limit");
-const V = await import("../../app/w/[workspaceSlug]/galeria/[token]/visitante");
+const V = await import("../../app/galeria-cliente/[workspaceSlug]/[token]/visitante");
 
 beforeEach(() => {
   vi.clearAllMocks();
   resetRateLimit();
   despues.length = 0;
   ip = "1.1.1.1";
+  CL.clave = null;
+  CL.marca = false;
+  CL.recordadas.length = 0;
+});
+
+describe("clave de acceso", () => {
+  it("con clave y sin la marca del navegador, ninguna acción toca la base", async () => {
+    CL.clave = "123456";
+    const r = await A.elegirFotoAction("dnxestudio", "tok", "f1", true);
+    expect(r).toMatchObject({ ok: false, codigo: "INVALIDO" });
+    expect(P.elegirFoto).not.toHaveBeenCalled();
+  });
+  it("la clave incorrecta no deja marca; la correcta sí, y después las acciones pasan", async () => {
+    CL.clave = "123456";
+    expect(await A.entrarConClaveAction("dnxestudio", "000000")).toMatchObject({ ok: false });
+    expect(CL.recordadas).toEqual([]);
+    expect(await A.entrarConClaveAction("dnxestudio", " 123456 ")).toEqual({ ok: true });
+    expect(CL.recordadas).toEqual(["123456"]);
+    expect((await A.elegirFotoAction("dnxestudio", "tok", "f1", true)).ok).toBe(true);
+  });
+  it("frena a 10 intentos de clave por IP", async () => {
+    CL.clave = "123456";
+    for (let i = 0; i < 10; i++) await A.entrarConClaveAction("dnxestudio", "x" + i);
+    expect(await A.entrarConClaveAction("dnxestudio", "123456")).toMatchObject({ ok: false });
+    expect(CL.recordadas).toEqual([]);
+  });
+  it("sin clave en la organización, entrar responde que sí sin dejar marca; slug desconocido no", async () => {
+    expect(await A.entrarConClaveAction("dnxestudio", "loquesea")).toEqual({ ok: true });
+    expect(CL.recordadas).toEqual([]);
+    expect((await A.entrarConClaveAction("otro", "123456")).ok).toBe(false);
+  });
 });
 
 describe("descarga del original", () => {
@@ -84,9 +127,12 @@ describe("enviar y los correos", () => {
     const r = await A.enviarSeleccionAction("dnxestudio", "t", "hola");
     expect(r).toEqual({ ok: true, cantidad: 3, enviadaEn: "10 de octubre" });
     expect(aviso).not.toHaveBeenCalled();
-    expect(despues).toHaveLength(1);
+    // Los correos y el avance automático del trabajo (etapa 4 de Proyectos), los dos después de responder.
+    expect(despues).toHaveLength(2);
     await despues[0]!();
     expect(aviso).toHaveBeenCalledWith(hecho.aviso);
+    await despues[1]!();
+    expect(avance).toHaveBeenCalledWith("ws-1", "g1", "SELECCION_ENVIADA", expect.stringMatching(/^gc1:/));
 
     despues.length = 0;
     P.enviarSeleccion.mockResolvedValueOnce({ ok: false, error: "ya", codigo: "SOLO_LECTURA" });

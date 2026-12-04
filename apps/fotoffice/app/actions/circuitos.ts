@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { alCambiarProyecto } from "@/lib/agenda/google/empuje";
 import { avisarSiQuedoListo } from "@/lib/proyectos/aviso-listo-servidor";
+import { avisarTrabajoRecibido, responsableDelRecorrido } from "@/lib/proyectos/avisos-equipo";
 import { puede, puedeEnContexto } from "@/lib/access/policy";
 import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
 import { contextoDeCircuitos, type CtxCircuitos } from "@/lib/circuitos/acceso";
@@ -79,6 +80,13 @@ function revalidar({ adaptador, sujeto }: Preparado): void {
 const deRecorrido = (journeyId: string) => (workspaceId: string) => sujetoDeRecorrido(workspaceId, journeyId);
 const deTarea = (taskId: string) => (workspaceId: string) => sujetoDeTarea(workspaceId, taskId);
 
+/** Si el trabajo (un proyecto) pasó a otra persona, le llega «Te toca» después de responder. */
+function avisarSiCambioDeManos(p: { ctx: CtxCircuitos; sujeto: Sujeto }, journeyId: string, antes: number | null): void {
+  if (p.sujeto.tipo !== "PROYECTO") return;
+  const { workspaceId, userId } = p.ctx;
+  after(() => avisarTrabajoRecibido({ workspaceId, journeyId, antes, actorUserId: userId }).then(() => undefined));
+}
+
 export async function moverAction(datos: {
   journeyId: string;
   destinoId: string;
@@ -96,9 +104,11 @@ export async function moverAction(datos: {
   // Pasar con tareas obligatorias pendientes es de quien puede configurar.
   const forzar = datos.forzar === true && puede(p.ctx.role, "configurar");
   const retroceso = p.sujeto.tipo === "PROYECTO" && (await esRetrocesoDelRecorrido(p.ctx.workspaceId, datos.journeyId, datos.destinoId));
+  const antes = p.sujeto.tipo === "PROYECTO" ? await responsableDelRecorrido(p.ctx.workspaceId, datos.journeyId) : null;
   const r = await mover(p.ctx, datos.journeyId, datos.destinoId, { nota: datos.nota, forzar, esperado });
   if (r.ok) {
     revalidar(p);
+    avisarSiCambioDeManos(p, datos.journeyId, antes);
     // Un trabajo que llega a "Listo para retirar" le avisa al cliente por correo (después de
     // responder). Volver atrás (p. ej. de "Entregado" a "Listo") no lo vuelve a avisar.
     if (p.sujeto.tipo === "PROYECTO" && !retroceso) {
@@ -188,8 +198,12 @@ export async function asignarResponsableAction(datos: { journeyId: string; userI
   if (!esObjeto(datos) || !idValido(datos.journeyId) || !(datos.userId === null || usuarioValido(datos.userId))) return DATOS_INVALIDOS;
   const p = await preparar(deRecorrido(datos.journeyId));
   if (esFalla(p)) return p;
+  const antes = p.sujeto.tipo === "PROYECTO" ? await responsableDelRecorrido(p.ctx.workspaceId, datos.journeyId) : null;
   const r = await asignarResponsable(p.ctx, datos.journeyId, datos.userId);
-  if (r.ok) revalidar(p);
+  if (r.ok) {
+    revalidar(p);
+    avisarSiCambioDeManos(p, datos.journeyId, antes);
+  }
   return r;
 }
 

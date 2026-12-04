@@ -136,3 +136,71 @@ export function correoPedidoSacadoDelLote(p: {
   // Sin enlace: del lote sólo se guarda el hash del token. Sirve el enlace del correo original.
   return { subject, ...conFirma(`${frase} En el enlace del lote ya no figura.`) };
 }
+
+/** Formato en que el laboratorio baja un lote escolar. */
+export type FormatoEscolar = "JPG" | "PDF";
+
+export function textoDelFormato(formato: FormatoEscolar): string {
+  return formato === "JPG"
+    ? "JPG (un archivo de 300 dpi por cara de cada librito)"
+    : "PDF (un archivo por librito)";
+}
+
+/** Al laboratorio: el fotógrafo le mandó un lote escolar (libritos y copias sueltas). */
+export function correoDeLoteEscolar(p: {
+  nombreLote: string;
+  fotografo: string;
+  libritos: number;
+  pedidosDeCopias: number;
+  formato: FormatoEscolar;
+  mensaje?: string | null;
+  enlace: string;
+  labTieneCuenta: boolean;
+  labEmail: string;
+  baseUrl: string;
+}): Correo {
+  const mensaje = p.mensaje?.trim() || null;
+  const registro = `${p.baseUrl.replace(/\/+$/, "")}/lab/registro?email=${encodeURIComponent(p.labEmail)}`;
+  const invitacion =
+    "Si querés ver todos tus lotes en un solo lugar, creá tu cuenta de laboratorio en CompraMeLaFoto.";
+  const trabajos = [
+    p.libritos ? plural(p.libritos, "librito", "libritos") : "",
+    p.pedidosDeCopias ? plural(p.pedidosDeCopias, "pedido de copias", "pedidos de copias") : "",
+  ]
+    .filter(Boolean)
+    .join(" y ");
+  const subject = `${p.nombreLote} de ${p.fotografo} (escolar) — ${trabajos}, en ${p.formato}`;
+  const formato = textoDelFormato(p.formato);
+  const orden = "Los archivos vienen en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas».";
+
+  const body = [
+    "Hola,",
+    "",
+    `${p.fotografo} te mandó el ${p.nombreLote}, de fotos escolares: ${trabajos}.`,
+    `Formato: ${formato}.`,
+    orden,
+    ...(mensaje ? ["", `Mensaje de ${p.fotografo}:`, mensaje] : []),
+    "",
+    `Abrir el lote: ${p.enlace}`,
+    ...(p.labTieneCuenta ? [] : ["", invitacion, registro]),
+    "",
+    "Saludos,",
+    "CompraMeLaFoto",
+  ].join("\n");
+
+  const htmlBody = [
+    "<p>Hola,</p>",
+    `<p><strong>${escapar(p.fotografo)}</strong> te mandó el <strong>${escapar(p.nombreLote)}</strong>, de fotos escolares: ${escapar(trabajos)}.</p>`,
+    `<p>Formato: <strong>${escapar(formato)}</strong>.<br>${escapar(orden)}</p>`,
+    mensaje
+      ? `<p>Mensaje de ${escapar(p.fotografo)}:<br>${escapar(mensaje).replace(/\n/g, "<br>")}</p>`
+      : "",
+    `<p><a href="${escapar(p.enlace)}" style="${BOTON}">Abrir el lote</a></p>`,
+    p.labTieneCuenta ? "" : `<p>${escapar(invitacion)} <a href="${escapar(registro)}">Crear mi cuenta</a></p>`,
+    "<p>Saludos,<br>CompraMeLaFoto</p>",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return { subject, body, htmlBody };
+}

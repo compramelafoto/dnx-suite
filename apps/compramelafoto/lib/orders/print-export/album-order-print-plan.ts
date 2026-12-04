@@ -16,6 +16,7 @@ import {
 } from "./export-product-name";
 import { alumnoDesdeRefs, rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
 import { copiasFueraDelDiseno } from "./copias-fuera-del-diseno";
+import { comprasAparteEscolares } from "./extras-de-la-familia";
 import { archivosDelPedido } from "./archivos-del-pedido";
 import { loadOrderDesigns } from "./order-designs";
 import { carpetaDePedido } from "./rutas-cortas";
@@ -139,6 +140,19 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
   // Productos con plantilla (carpeta escolar, librito): se imprimen como el PDF del diseño,
   // no como las fotos sueltas que lo forman.
   const designs = await loadOrderDesigns(order.id);
+
+  // Pedido canjeado desde un pack escolar cobrado por fuera: la carpeta va con alumno y curso.
+  const packs = await prisma.order.findMany({
+    where: { redemptionOrderId: order.id },
+    select: { redemptionPaymentRefsJson: true },
+  });
+  // Una copia que la familia compró aparte lleva el alumno y el curso de su canje.
+  const alumno =
+    packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ??
+    (await comprasAparteEscolares({ orderIds: [order.id] })).map((c) => ({ alumno: c.alumno, curso: c.curso }))[0] ??
+    null;
+  // Las copias que la familia compró aparte no van acá: son su propio pedido en «Pedidos escolares»
+  // (ver `comprasAparteEscolares`), así no se imprimen dos veces.
   const sueltas = copiasFueraDelDiseno(
     order.items,
     designs.flatMap((d) => d.photoIds),
@@ -166,13 +180,6 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
       chosenProductNameFromMetadata(it.metadata),
     ),
   }));
-
-  // Pedido canjeado desde un pack escolar cobrado por fuera: la carpeta va con alumno y curso.
-  const packs = await prisma.order.findMany({
-    where: { redemptionOrderId: order.id },
-    select: { redemptionPaymentRefsJson: true },
-  });
-  const alumno = packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ?? null;
 
   const buyer = formatBuyerContactForPhotographer(order, order.buyerUser);
   if (!buyer.phone) {

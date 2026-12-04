@@ -24,6 +24,8 @@ export type MediaWa = {
   url?: string;
   /** Instagram, sólo en ecos: app que mandó el mensaje (sirve para distinguir al bot de una persona). */
   appId?: string;
+  /** WhatsApp: el mensaje es un sticker (se guarda como IMAGEN, pero no es una foto). */
+  sticker?: boolean;
 };
 
 type Comun = {
@@ -90,6 +92,7 @@ function contenido(m: Json): { mensajeTipo: TipoMensaje; texto: string | null; m
     if (mime) media.mimeType = mime;
     if (filename) media.filename = filename;
     if (caption) media.caption = caption;
+    if (tipo === "sticker") media.sticker = true;
     return { mensajeTipo: conArchivo, texto: caption, media };
   }
   if (tipo === "location") {

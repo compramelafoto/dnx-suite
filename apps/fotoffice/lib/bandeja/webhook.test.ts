@@ -71,7 +71,7 @@ describe("leerWebhook", () => {
     ] } }] }] };
     const e = leerWebhook(json);
     expect(e).toHaveLength(1);
-    expect(e[0]).toMatchObject({ tipo: "ENTRANTE", waMessageId: "w1", mensajeTipo: "IMAGEN", media: { id: "55", mimeType: "image/webp" } });
+    expect(e[0]).toMatchObject({ tipo: "ENTRANTE", waMessageId: "w1", mensajeTipo: "IMAGEN", media: { id: "55", mimeType: "image/webp", sticker: true } });
   });
 
   it("ubicación", () => {

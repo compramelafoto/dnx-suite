@@ -196,6 +196,29 @@ model User {
   stolenGearReports                     StolenGearReport[]            @relation("StolenGearReporter")
   stolenGearReviews                     StolenGearReport[]            @relation("StolenGearReviewer")
   gearSerialSightings                   GearSerialSighting[]
+  identityVerification                  IdentityVerification?         @relation("IdentityVerificationUser")
+  identityVerificationsReviewed         IdentityVerification[]        @relation("IdentityVerificationReviewer")
+  phoneVerification                     PhoneVerification?
+  gearItems                             GearItem[]
+  gearSightingDismissals                GearSightingDismissal[]
+  gearOwnerSettings                     GearOwnerSettings?
+  insuranceReports                      InsuranceReport[]
+  gearListings                          GearListing[]
+  gearListingViews                      GearListingView[]
+  gearListingContacts                   GearListingContact[]
+  gearListingFlags                      GearListingFlag[]
+  gearSerialLookups                     GearSerialLookup[]
+  gearSalesAsSeller                     GearSale[] @relation("GearSaleSeller")
+  gearSalesAsBuyer                      GearSale[] @relation("GearSaleBuyer")
+  gearRatingsGiven                      GearSaleRating[] @relation("GearSaleRatingRater")
+  gearRatingsReceived                   GearSaleRating[] @relation("GearSaleRatingRated")
+  gearListingFavorites                  GearListingFavorite[]
+  gearSearchAlerts                      GearSearchAlert[]
+  purchaseRequests                      PurchaseRequest[]
+  purchaseRequestNotices                PurchaseRequestNotice[]
+  portalReportsMade                     PortalUserReport[] @relation("PortalUserReportReporter")
+  portalReportsReceived                 PortalUserReport[] @relation("PortalUserReportReported")
+  portalAccountBlock                    PortalAccountBlock?
   uploadedVideos                        VideoAsset[]                           @relation("VideoUploader")
   products                              PhotographerProduct[]
   catalogProductCategories              CatalogProductCategory[]
@@ -4705,6 +4728,41 @@ model SchoolCopiesPrintJob {
   @@index([photographerUserId, printBatchName])
 }
 
+/// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
+model SchoolPhotoChooserSetting {
+  id              Int      @id @default(autoincrement())
+  albumId         Int      @unique
+  /// FAMILY | PHOTOGRAPHER | FAMILY_THEN_PHOTOGRAPHER
+  mode            String   @default("FAMILY")
+  /// Sólo FAMILY_THEN_PHOTOGRAPHER: días que tiene la familia antes de que pase al fotógrafo.
+  familyDays      Int?
+  updatedByUserId Int?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/// Canjes de preventa que hizo el fotógrafo por la familia. `preventaOrderId` = pack (Order PREVENTA_PACK).
+model SchoolPhotoChosenByPhotographer {
+  id                 Int      @id @default(autoincrement())
+  preventaOrderId    Int      @unique
+  redemptionOrderId  Int      @unique
+  photographerUserId Int
+  createdAt          DateTime @default(now())
+}
+
+/// Foto grupal que eligió el fotógrafo para un curso: se propone en los pedidos siguientes del curso.
+model SchoolCourseGroupPhoto {
+  id             Int      @id @default(autoincrement())
+  albumId        Int
+  /// `claveDeCurso()` de lib/schools/grupal-del-curso.ts.
+  courseKey      String
+  photoId        Int
+  chosenByUserId Int
+  updatedAt      DateTime @updatedAt
+
+  @@unique([albumId, courseKey])
+}
+
 model DesignProject {
   id                  Int                 @id @default(autoincrement())
   /// Preventa escolar: el ítem canjeado. Nulo en los diseños de packs de galería.
@@ -7842,6 +7900,7 @@ model Workspace {
   fotofficeGaleriaDescargas      FotofficeGaleriaDescarga[]
   fotofficeGaleriaRondas         FotofficeGaleriaRonda[]
   fotofficeGaleriaDecisiones     FotofficeGaleriaDecision[]
+  fotofficeGaleriaSecciones      FotofficeGaleriaSeccion[]
   fotofficeDispositivos          FotofficeDispositivo[]
   fotofficeClfVinculos           FotofficeClfVinculo[]
   fotofficeRecuperaciones        FotofficeRecuperacion[]
@@ -21366,6 +21425,8 @@ model FotofficeCircuit {
   /// Marca de los flujos que crea el sistema (hoy PARA_RETIRAR); null en los demás. En el SQL:
   /// índice único parcial (workspaceId, systemKey) donde systemKey no es null.
   systemKey   String?
+  /// MOSTRADOR | EVENTOS | DISENO (CHECK): en qué pestaña de Proyectos se ven sus trabajos.
+  grupo       String   @default("MOSTRADOR")
   createdAt   DateTime @default(now())
 
   workspace      Workspace                   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -21389,6 +21450,12 @@ model FotofficeStage {
   requireTasks Boolean   @default(false)
   /// Sólo circuitos de VENTA de Captación: NEW | CONTACTED | QUOTED | INTERESTED.
   leadStatus   String?
+  /// Columna del tablero de su grupo (sólo de vista; no cambia reglas). null = se deduce del nombre.
+  fase          String?
+  /// Al entrar acá el cliente retira en el local: el trabajo también se ve en «Listo para retirar» de Mostrador.
+  retiraEnLocal Boolean   @default(false)
+  /// Responsable por defecto de la etapa (User.id): al entrar a la etapa el trabajo pasa a esta persona.
+  responsableUserId Int?
   archivedAt   DateTime?
   createdAt    DateTime  @default(now())
 
@@ -22633,12 +22700,14 @@ model FotofficeCuotaRecordatorio {
   cuotaId     String
   /// El vencimiento de la cuota cuando se avisó (fecha de Argentina).
   dueDate     DateTime @db.Date
+  /// ANTES (antes del vencimiento) o VENCIDA (días después, sin pagar). CHECK en el SQL.
+  kind        String   @default("ANTES")
   sentAt      DateTime @default(now())
 
   workspace Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   cuota     FotofficePedidoCuota @relation(fields: [cuotaId], references: [id], onDelete: Cascade)
 
-  @@unique([cuotaId, dueDate])
+  @@unique([cuotaId, dueDate, kind])
   @@index([workspaceId])
 }
 
@@ -22650,6 +22719,8 @@ model FotofficePedidoAjustes {
   /// Días antes del vencimiento en que sale el recordatorio (CHECK 0 a 30 en el SQL).
   reminderDays       Int      @default(1)
   reminderEnabled    Boolean  @default(false)
+  /// Días después del vencimiento en que se avisa de una cuota vencida sin pagar (CHECK 1 a 60); null: no.
+  reminderAfterDays  Int?
   incomeCategoryId   String?
   checklistTemplates Json?
   updatedAt          DateTime @updatedAt
@@ -22777,6 +22848,8 @@ model FotofficeProyecto {
   carpetaLabHash        String?   @unique
   /// Después de esta fecha los archivos se borran solos (cron de adjuntos).
   carpetaVence          DateTime?
+  /// Bandeja «Para revisar»: mientras tenga fecha no se ve en los tableros ni cuenta como vencido.
+  revisarDesde          DateTime?
   externalId      String?
   createdByUserId Int?
   createdAt       DateTime  @default(now())
@@ -22805,6 +22878,7 @@ model FotofficeProyecto {
   @@index([workspaceId, clientId])
   @@index([workspaceId, pedidoId])
   @@index([workspaceId, ownerUserId])
+  @@index([workspaceId, revisarDesde])
   /// Para el chequeo de las FKs al borrar un contacto, un pedido, un producto o un flujo.
   @@index([clientId])
   @@index([pedidoId])
@@ -25551,6 +25625,17 @@ model FotofficeGaleria {
   discountRules   Json?
   incomeCategoryId String?
   orderMode       String    @default("NOMBRE")
+  /// Presentación de la galería del cliente. TAPA|PARTIDA|MARCO|NOCHE (CHECK).
+  coverStyle      String    @default("TAPA")
+  /// CUADRADA|JUSTIFICADA|RELATO (CHECK).
+  gridStyle       String    @default("JUSTIFICADA")
+  /// Punto focal de la portada, de 0 a 1; los dos nulos o los dos con valor (CHECK).
+  coverFocusX     Float?
+  coverFocusY     Float?
+  /// Vista JPEG de una portada subida aparte (no es una foto de la galería).
+  coverUploadKey  String?
+  /// Música de fondo (clave del objeto en R2).
+  musicKey        String?
   publishedAt     DateTime?
   archivedAt      DateTime?
   ownerUserId     Int?
@@ -25567,6 +25652,7 @@ model FotofficeGaleria {
   compras   FotofficeGaleriaCompra[]
   descargas FotofficeGaleriaDescarga[]
   rondas    FotofficeGaleriaRonda[]
+  secciones FotofficeGaleriaSeccion[]
   incomeCategory CashCategory?        @relation("FotofficeGaleriaRubroIngreso", fields: [incomeCategoryId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, number])
@@ -25599,12 +25685,15 @@ model FotofficeGaleriaFoto {
   uploadedByUserId Int?
   /// Ronda de una galería de ÁLBUM (Entrega C). Nulo en las galerías de selección y de entrega.
   rondaId          String?
+  /// Sección de la galería (presentación). Nulo: la foto no está en ninguna sección.
+  seccionId        String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
   workspace   Workspace                    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   galeria     FotofficeGaleria             @relation("GaleriaFotos", fields: [galeriaId], references: [id], onDelete: Cascade)
   ronda       FotofficeGaleriaRonda?       @relation(fields: [rondaId], references: [id], onDelete: Cascade)
+  seccion     FotofficeGaleriaSeccion?     @relation(fields: [seccionId], references: [id], onDelete: SetNull)
   portadaDe   FotofficeGaleria?            @relation("GaleriaPortada")
   selecciones FotofficeGaleriaSeleccion[]
   comentarios FotofficeGaleriaComentario[]
@@ -25613,6 +25702,27 @@ model FotofficeGaleriaFoto {
   @@index([galeriaId, status])
   @@index([galeriaId, order])
   @@index([rondaId, order])
+  @@index([seccionId])
+  @@index([workspaceId])
+}
+
+/// Sección de una galería: título y texto corto que agrupan fotos en la presentación al cliente.
+/// `name` de 1 a 60 caracteres y `text` de hasta 400 (CHECK en el SQL).
+model FotofficeGaleriaSeccion {
+  id          String   @id @default(cuid())
+  workspaceId String
+  galeriaId   String
+  name        String
+  text        String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria       @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+  fotos     FotofficeGaleriaFoto[]
+
+  @@index([galeriaId, order])
   @@index([workspaceId])
 }
 
@@ -25776,6 +25886,11 @@ model FotofficeGaleriaAjustes {
   defaultDownloadMode  String   @default("VISTA")
   /// Rubro de ingreso por omisión de las ventas de fotos extra (Entrega A2).
   defaultIncomeCategoryId String?
+  /// Estilos de portada y de grilla con que nacen las galerías nuevas (mismos valores que en `FotofficeGaleria`).
+  defaultCoverStyle    String   @default("TAPA")
+  defaultGridStyle     String   @default("JUSTIFICADA")
+  /// Clave de acceso que el cliente escribe una vez al abrir cualquier galería de la organización; null = sin clave.
+  accessCode           String?
   updatedAt            DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -28917,7 +29032,111 @@ model ClfIntlWalletMovement {
   @@index([userId, createdAt])
 }
 
+/// CLF créditos: libro de movimientos de la billetera de cada fotógrafo. Una moneda por billetera
+/// (ARS en Argentina, USD en el resto). Montos en centavos con signo. Nada se edita: los errores se
+/// corrigen con un ADJUSTMENT. Los créditos nunca se convierten en dinero (no hay tipo de retiro).
+/// bucket: PURCHASED | EARNED. type: PURCHASE | ADVANCE | ADVANCE_REPAID | COMMISSION | SERVICE |
+/// REFERRAL | BONUS | COMPENSATION | EXPIRATION | REFUND | ADJUSTMENT.
+/// Sin relaciones Prisma: publicar el código antes del SQL no rompe ningún modelo.
+/// Diseño: docs/superpowers/specs/2026-12-04-clf-creditos-etapa-1-billetera-design.md
+model ClfCreditMovement {
+  id              String    @id @default(cuid())
+  userId          Int
+  currency        String
+  amountMinor     Int
+  bucket          String
+  type            String
+  /// Sólo créditos ganados.
+  expiresAt       DateTime?
+  orderId         Int?
+  /// Pago de Mercado Pago o PayPal, u otra referencia externa única (evita duplicados).
+  externalRef     String?
+  /// Servicio pagado (por ejemplo, una campaña de correo).
+  serviceRef      String?
+  localCurrency   String?
+  localAmount     Int?
+  fxUnitsPerUsd   String?
+  fxRateId        String?
+  note            String?
+  createdByUserId Int?
+  createdAt       DateTime  @default(now())
+
+  @@unique([orderId, type])
+  @@unique([externalRef])
+  @@index([userId, createdAt])
+  @@index([type, expiresAt])
+}
+
+/// CLF: permiso de un comprador para recibir novedades y promociones de UN fotógrafo (casilla sin
+/// marcar en la compra). Base de las campañas de correo pagas con créditos. Uno por fotógrafo y correo.
+/// Sin relaciones Prisma: publicar el código antes del SQL no rompe ningún modelo.
+/// Diseño: docs/superpowers/specs/2026-12-04-clf-creditos-etapa-1-billetera-design.md (sección 9).
+model ClfPhotographerNewsConsent {
+  id             String    @id @default(cuid())
+  photographerId Int
+  /// En minúsculas y sin espacios.
+  email          String
+  userId         Int?
+  /// CHECKOUT_ALBUM (por ahora el único).
+  source         String
+  albumId        Int?
+  orderId        Int?
+  /// Versión del texto que vio el comprador al marcar la casilla.
+  textVersion    String
+  consentedAt    DateTime  @default(now())
+  revokedAt      DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([photographerId, email])
+  @@index([photographerId, revokedAt])
+  @@index([email])
+}
+
 /// CLF internacional (piloto): cotización diaria de cada moneda contra el dólar (unidades locales por 1 USD).
+/// Campaña de correo de un fotógrafo de CLF a sus clientes con permiso (etapa 2 de créditos).
+model ClfPhotographerCampaign {
+  id                     String    @id @default(cuid())
+  photographerId         Int
+  subject                String
+  body                   String
+  buttonLabel            String?
+  buttonUrl              String?
+  /// DRAFT | SENDING | SENT | CANCELLED
+  status                 String    @default("DRAFT")
+  currency               String
+  pricePerRecipientMinor Int       @default(0)
+  recipientsCount        Int       @default(0)
+  chargedMinor           Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  queuedAt               DateTime?
+  sentAt                 DateTime?
+
+  @@index([photographerId, createdAt])
+  @@index([status])
+}
+
+/// Cada correo de una campaña de fotógrafo.
+model ClfPhotographerCampaignSend {
+  id                String    @id @default(cuid())
+  campaignId        String
+  photographerId    Int
+  consentId         String
+  email             String
+  /// QUEUED | SENT | FAILED | BOUNCED | COMPLAINED
+  status            String    @default("QUEUED")
+  providerMessageId String?
+  error             String?
+  attempts          Int       @default(0)
+  sentAt            DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@unique([campaignId, email])
+  @@index([status, createdAt])
+  @@index([photographerId, email, createdAt])
+}
+
 model ClfFxRate {
   id              String   @id @default(cuid())
   currency        String
@@ -29698,6 +29917,11 @@ enum StolenGearMatchStatus {
   DISMISSED
 }
 
+enum StolenGearIncident {
+  THEFT
+  LOST
+}
+
 /// Historial permanente de cada número de serie visto en fotos de CLF.
 /// No depende de las fotos: sobrevive a la limpieza de álbumes.
 model GearSerialSighting {
@@ -29720,6 +29944,7 @@ model GearSerialSighting {
   updatedAt         DateTime          @updatedAt
   photographer      User?             @relation(fields: [photographerId], references: [id], onDelete: SetNull)
   matches           StolenGearMatch[]
+  gearItem          GearItem?
 
   @@unique([kind, serialNormalized, photographerId])
   @@index([serialNormalized])
@@ -29740,8 +29965,12 @@ model StolenGearReport {
   stolenPlace        String?
   description        String?
   policeReportNumber String?
-  invoiceKey         String
-  invoiceMime        String
+  /// Robo o pérdida. Una pérdida puede no tener comprobante.
+  incident           StolenGearIncident     @default(THEFT)
+  /// Equipo del portal de equipos desde el que se hizo la denuncia (si se hizo desde ahí).
+  gearItemId         Int?
+  invoiceKey         String?
+  invoiceMime        String?
   policeReportKey    String?
   policeReportMime   String?
   status             StolenGearReportStatus @default(PENDING_REVIEW)
@@ -29756,10 +29985,12 @@ model StolenGearReport {
   reporter           User                   @relation("StolenGearReporter", fields: [reporterId], references: [id], onDelete: Cascade)
   reviewedBy         User?                  @relation("StolenGearReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
   matches            StolenGearMatch[]
+  gearItem           GearItem?              @relation(fields: [gearItemId], references: [id], onDelete: SetNull)
 
   @@index([reporterId])
   @@index([status])
   @@index([serialNormalized])
+  @@index([gearItemId])
 }
 
 /// Un equipo denunciado apareció en fotos de otro fotógrafo. Sólo lo ve el admin.
@@ -29780,6 +30011,459 @@ model StolenGearMatch {
   @@unique([reportId, sightingId])
   @@index([status])
   @@index([notifiedAt])
+}
+
+// ─── Portal de equipos usados verificados (etapa 1a) ─────────────────────────
+// Diseño: docs/superpowers/specs del portal de equipos (2026-11-25).
+
+enum IdentityVerificationStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+/// Verificación de identidad del dueño de equipos (una por usuario).
+model IdentityVerification {
+  id                 Int                        @id @default(autoincrement())
+  userId             Int                        @unique
+  status             IdentityVerificationStatus @default(PENDING)
+  provider           String
+  providerRef        String?                    @unique
+  documentHash       String?                    @unique
+  documentLast3      String?
+  legalName          String?
+  consentAt          DateTime
+  approvedAt         DateTime?
+  rejectionReason    String?
+  reviewedById       Int?
+  reverifyRequiredAt DateTime?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  user               User                       @relation("IdentityVerificationUser", fields: [userId], references: [id], onDelete: Cascade)
+  reviewedBy         User?                      @relation("IdentityVerificationReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+}
+
+/// Verificación del celular por código (una por usuario).
+model PhoneVerification {
+  id            Int       @id @default(autoincrement())
+  userId        Int       @unique
+  phone         String
+  code          String
+  codeExpiresAt DateTime
+  verifiedAt    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum GearItemKind {
+  BODY
+  LENS
+  FLASH
+  TRIPOD
+  BAG
+  FILTER
+  DRONE
+  OTHER
+}
+
+enum GearItemStatus {
+  IN_USE
+  FOR_SALE
+  SOLD
+  STOLEN
+  LOST
+  RECOVERED
+}
+
+enum GearItemSource {
+  CLF_SIGHTING
+  MANUAL
+}
+
+/// Un equipo del inventario de un fotógrafo.
+model GearItem {
+  id                Int                 @id @default(autoincrement())
+  ownerId           Int
+  kind              GearItemKind
+  make              String
+  model             String
+  serialRaw         String?
+  serialNormalized  String?
+  status            GearItemStatus      @default(IN_USE)
+  source            GearItemSource
+  sightingId        Int?                @unique
+  purchaseDate      DateTime?
+  purchaseProofKey  String?
+  purchaseProofMime String?
+  declaredValueArs  Int?
+  declaredValueUsd  Int?
+  photoKeys         String[]
+  notes             String?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  owner             User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  sighting          GearSerialSighting? @relation(fields: [sightingId], references: [id], onDelete: SetNull)
+  events            GearItemEvent[]
+  stolenReports     StolenGearReport[]
+  listings          GearListing[]
+  sales             GearSale[]
+  purchaseNotices   PurchaseRequestNotice[]
+
+  @@index([ownerId])
+  @@index([serialNormalized])
+}
+
+enum GearItemEventType {
+  CREATED
+  CONFIRMED_FROM_CLF
+  UPDATED
+  STATUS_CHANGED
+  REPORTED
+  RECOVERED
+  PROOF_ADDED
+}
+
+/// Historial de un equipo.
+model GearItemEvent {
+  id         Int               @id @default(autoincrement())
+  gearItemId Int
+  type       GearItemEventType
+  detail     Json?
+  createdAt  DateTime          @default(now())
+  gearItem   GearItem          @relation(fields: [gearItemId], references: [id], onDelete: Cascade)
+
+  @@index([gearItemId])
+}
+
+/// El fotógrafo dijo «no es mío» a un número de serie visto en CLF.
+model GearSightingDismissal {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  sightingId Int
+  createdAt  DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, sightingId])
+}
+
+/// Preferencias del dueño de equipos (vencimiento de la póliza del seguro).
+model GearOwnerSettings {
+  id                    Int       @id @default(autoincrement())
+  userId                Int       @unique
+  policyRenewalDate     DateTime?
+  lastRenewalReminderAt DateTime?
+  /// Si es verdadero, no recibe avisos de pedidos «Busco».
+  purchaseRequestOptOut Boolean   @default(false)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Informe de equipos para el seguro, con código verificable.
+model InsuranceReport {
+  id          Int      @id @default(autoincrement())
+  ownerId     Int
+  code        String   @unique
+  contentHash String
+  snapshot    Json
+  totalArs    Int
+  totalUsd    Int
+  createdAt   DateTime @default(now())
+  owner       User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+}
+
+enum GearListingStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  PAUSED
+  SOLD
+  CLOSED
+}
+
+enum GearListingCondition {
+  NEW
+  LIKE_NEW
+  VERY_GOOD
+  GOOD
+  WITH_DETAILS
+}
+
+enum GearListingUsageSeal {
+  USAGE_VERIFIED
+  PROOF_PHOTO
+  NONE
+}
+
+/// Publicación de un equipo usado en venta (portal de equipos, etapa 1b).
+model GearListing {
+  id                 Int                  @id @default(autoincrement())
+  sellerId           Int
+  gearItemId         Int
+  status             GearListingStatus    @default(DRAFT)
+  kind               GearItemKind
+  make               String
+  model              String
+  mount              String?
+  priceArs           Int
+  priceUsdRef        Int?
+  condition          GearListingCondition
+  description        String?
+  accessories        String?
+  province           String
+  city               String
+  serialPhotoKey     String?
+  declaredFirstOwner Boolean              @default(false)
+  includesCharger    Boolean              @default(false)
+  batteriesCount     Int?
+  includesManual     Boolean              @default(false)
+  includesBox        Boolean              @default(false)
+  usageSeal          GearListingUsageSeal @default(NONE)
+  usageSince         DateTime?
+  usagePhotosCount   Int?
+  socialConsentAt    DateTime
+  reviewNote         String?
+  publishedAt        DateTime?
+  closedAt           DateTime?
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  seller             User                 @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  gearItem           GearItem             @relation(fields: [gearItemId], references: [id], onDelete: Cascade)
+  views              GearListingView[]
+  contacts           GearListingContact[]
+  flags              GearListingFlag[]
+  sale               GearSale?
+  favorites          GearListingFavorite[]
+  alertHits          GearSearchAlertHit[]
+
+  @@index([status, kind])
+  @@index([sellerId])
+  @@index([gearItemId])
+}
+
+/// Quién vio una publicación (una fila por persona, con contador).
+model GearListingView {
+  id            Int         @id @default(autoincrement())
+  listingId     Int
+  userId        Int
+  firstViewedAt DateTime    @default(now())
+  lastViewedAt  DateTime
+  count         Int         @default(1)
+  listing       GearListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, userId])
+}
+
+/// Un comprador que pidió el contacto del vendedor.
+model GearListingContact {
+  id        Int         @id @default(autoincrement())
+  listingId Int
+  buyerId   Int
+  createdAt DateTime    @default(now())
+  listing   GearListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  buyer     User        @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, buyerId])
+  @@index([buyerId, createdAt])
+}
+
+/// Denuncia de una publicación por parte de otra persona.
+model GearListingFlag {
+  id         Int         @id @default(autoincrement())
+  listingId  Int
+  reporterId Int
+  reason     String
+  createdAt  DateTime    @default(now())
+  resolvedAt DateTime?
+  listing    GearListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  reporter   User        @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, reporterId])
+}
+
+/// Consulta de un número de serie ajeno (registro para frenar abusos). `matchedReportId` es sólo dato, sin clave foránea.
+model GearSerialLookup {
+  id               Int      @id @default(autoincrement())
+  userId           Int
+  serialNormalized String
+  matchedReportId  Int?
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+enum GearSaleStatus {
+  PENDING_BUYER
+  CONFIRMED
+  DECLINED
+  EXPIRED
+}
+
+/// Venta de un equipo publicado: el vendedor marca al comprador y el comprador confirma (portal de equipos, etapa 1b-2).
+model GearSale {
+  id         Int              @id @default(autoincrement())
+  listingId  Int              @unique
+  gearItemId Int
+  sellerId   Int
+  buyerId    Int
+  status     GearSaleStatus   @default(PENDING_BUYER)
+  priceArs   Int
+  createdAt  DateTime         @default(now())
+  expiresAt  DateTime
+  resolvedAt DateTime?
+  listing    GearListing      @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  gearItem   GearItem         @relation(fields: [gearItemId], references: [id], onDelete: Cascade)
+  seller     User             @relation("GearSaleSeller", fields: [sellerId], references: [id], onDelete: Cascade)
+  buyer      User             @relation("GearSaleBuyer", fields: [buyerId], references: [id], onDelete: Cascade)
+  ratings    GearSaleRating[]
+
+  @@index([buyerId, status])
+  @@index([sellerId])
+  @@index([status, expiresAt])
+}
+
+/// Calificación (1 a 5) que se dan comprador y vendedor después de una venta confirmada.
+model GearSaleRating {
+  id        Int      @id @default(autoincrement())
+  saleId    Int
+  raterId   Int
+  ratedId   Int
+  score     Int
+  comment   String?
+  createdAt DateTime @default(now())
+  sale      GearSale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  rater     User     @relation("GearSaleRatingRater", fields: [raterId], references: [id], onDelete: Cascade)
+  rated     User     @relation("GearSaleRatingRated", fields: [ratedId], references: [id], onDelete: Cascade)
+
+  @@unique([saleId, raterId])
+  @@index([ratedId])
+}
+
+/// Publicación guardada como favorita por una persona.
+model GearListingFavorite {
+  id        Int         @id @default(autoincrement())
+  userId    Int
+  listingId Int
+  createdAt DateTime    @default(now())
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listing   GearListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, listingId])
+  @@index([listingId])
+}
+
+/// Alerta de búsqueda: avisa cuando se publica un equipo que coincide con estos filtros.
+model GearSearchAlert {
+  id          Int                  @id @default(autoincrement())
+  userId      Int
+  kind        GearItemKind?
+  make        String?
+  mount       String?
+  maxPriceArs Int?
+  province    String?
+  active      Boolean              @default(true)
+  createdAt   DateTime             @default(now())
+  user        User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  hits        GearSearchAlertHit[]
+
+  @@index([userId, active])
+}
+
+/// Aviso ya enviado de una alerta por una publicación (evita avisar dos veces).
+model GearSearchAlertHit {
+  id        Int             @id @default(autoincrement())
+  alertId   Int
+  listingId Int
+  sentAt    DateTime        @default(now())
+  alert     GearSearchAlert @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  listing   GearListing     @relation(fields: [listingId], references: [id], onDelete: Cascade)
+
+  @@unique([alertId, listingId])
+}
+
+enum PurchaseRequestStatus {
+  ACTIVE
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+/// Pedido «Busco»: alguien pide un equipo y se avisa a los dueños que lo tienen.
+model PurchaseRequest {
+  id           Int                     @id @default(autoincrement())
+  buyerId      Int
+  kind         GearItemKind
+  make         String
+  model        String
+  modelKey     String
+  maxPriceArs  Int?
+  minCondition GearListingCondition?
+  province     String?
+  status       PurchaseRequestStatus   @default(ACTIVE)
+  expiresAt    DateTime
+  createdAt    DateTime                @default(now())
+  cancelledAt  DateTime?
+  buyer        User                    @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  notices      PurchaseRequestNotice[]
+
+  @@index([buyerId, status])
+  @@index([status, modelKey])
+}
+
+enum PurchaseRequestResponse {
+  INTERESTED
+  DECLINED
+}
+
+/// Aviso a un dueño de que alguien busca su equipo. `listingId` es sólo dato, sin clave foránea.
+model PurchaseRequestNotice {
+  id          Int                      @id @default(autoincrement())
+  requestId   Int
+  ownerId     Int
+  gearItemId  Int
+  sentAt      DateTime                 @default(now())
+  response    PurchaseRequestResponse?
+  respondedAt DateTime?
+  listingId   Int?
+  request     PurchaseRequest          @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  owner       User                     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  gearItem    GearItem                 @relation(fields: [gearItemId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, ownerId])
+  @@index([ownerId, sentAt])
+  @@index([gearItemId])
+}
+
+/// Denuncia de una persona hacia otra dentro del portal de equipos.
+model PortalUserReport {
+  id         Int       @id @default(autoincrement())
+  reporterId Int
+  reportedId Int
+  reason     String
+  context    String?
+  createdAt  DateTime  @default(now())
+  resolvedAt DateTime?
+  resolution String?
+  reporter   User      @relation("PortalUserReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reported   User      @relation("PortalUserReportReported", fields: [reportedId], references: [id], onDelete: Cascade)
+
+  @@unique([reporterId, reportedId])
+  @@index([resolvedAt])
+}
+
+/// Bloqueo de una cuenta en el portal de equipos. `blockedById` es sólo dato, sin clave foránea.
+model PortalAccountBlock {
+  id          Int       @id @default(autoincrement())
+  userId      Int       @unique
+  reason      String
+  blockedById Int
+  createdAt   DateTime  @default(now())
+  liftedAt    DateTime?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Respuesta rápida de la Bandeja de WhatsApp (FOTOFFICE): un texto guardado con atajo (`/carnet`).

@@ -66,6 +66,11 @@ export function crossedLowBalance(before: number, after: number): boolean {
   return before >= LOW_BALANCE_USD_CENTS && after < LOW_BALANCE_USD_CENTS;
 }
 
+/** El saldo pasó de positivo a cero o menos: se pausan las ventas. Una vez por cruce. */
+export function crossedZero(before: number, after: number): boolean {
+  return before > 0 && after <= 0;
+}
+
 /**
  * Reparte lo que pagó el fotógrafo: primero cancela el adelanto que debe al momento de
  * confirmar, y el resto va al saldo. Así nunca se pierde dinero si la deuda cambió.

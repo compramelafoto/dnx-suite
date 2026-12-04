@@ -34,6 +34,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "bienvenida",
   "c",
   "caja",
+  // Capacitaciones del equipo (lib/capacitaciones).
+  "capacitaciones",
   // Nombre viejo de Consultas: `next.config.ts` lo redirige a `/consultas` (lib/entrada/redirecciones.ts).
   "captacion",
   "cliente",
@@ -65,6 +67,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // El fotolibro que el estudio comparte con su cliente para aprobarlo (app/fotolibro/[token]).
   "fotolibro",
   "fotolibros",
+  // La ruta interna de la galería del cliente, sin el marco del sitio (lib/galerias/ruta-interna.ts).
+  "galeria-cliente",
   "galerias",
   "gobierno",
   "imprimir",

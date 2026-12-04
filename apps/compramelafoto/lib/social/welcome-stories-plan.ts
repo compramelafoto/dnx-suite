@@ -5,17 +5,20 @@ import { artDateKey, nextFreeStorySlots, STORY_QUEUE_HORIZON_DAYS } from "./albu
  * su primer álbum, y solo si tiene logo e Instagram cargados (sin eso no hay placa).
  */
 
-/** Hasta cuántos días después del primer álbum se le puede dar la bienvenida. */
-export const WELCOME_LOOKBACK_DAYS = 30;
+/** Hasta cuántos días después del primer álbum se le puede dar la bienvenida (90 desde 2026-12-02). */
+export const WELCOME_LOOKBACK_DAYS = 90;
 
 /** Se espera un rato después del primer álbum: que termine de cargar el perfil. */
 export const WELCOME_SETTLE_HOURS = 2;
 
-/** Bienvenidas por día como mucho: comparten los horarios con las historias de álbumes. */
-export const WELCOMES_PER_DAY = 3;
+/**
+ * Bienvenidas por día como mucho: comparten los horarios con las historias de álbumes.
+ * Bajó de 3 a 2 el 2026-12-02 para repartir la tanda que entró al ampliar el plazo a 90 días.
+ */
+export const WELCOMES_PER_DAY = 2;
 
-/** Horas (argentinas) en que sale una bienvenida: mañana, tarde y noche. */
-export const WELCOME_HOURS_ART = [11, 16, 20] as const;
+/** Horas (argentinas) en que sale una bienvenida: mañana y noche. */
+export const WELCOME_HOURS_ART = [11, 20] as const;
 
 export type WelcomeCandidate = {
   role: string;

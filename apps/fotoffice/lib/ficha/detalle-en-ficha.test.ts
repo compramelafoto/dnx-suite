@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esVistaFicha, hrefCompleto, hrefVerEnFicha, leerDetallePedido } from "./detalle-en-ficha";
+import { esVistaFicha, esVistaPanel, hrefCompleto, hrefVerEnFicha, leerDetallePedido } from "./detalle-en-ficha";
 
 describe("detalle en la ficha", () => {
   it("arma el enlace y lo vuelve a leer", () => {
@@ -22,5 +22,15 @@ describe("detalle en la ficha", () => {
     expect(esVistaFicha({ vista: "ficha" })).toBe(true);
     expect(esVistaFicha({})).toBe(false);
     expect(esVistaFicha(undefined)).toBe(false);
+  });
+});
+
+describe("vista en el panel lateral del tablero", () => {
+  it("reconoce ?vista=panel y no la confunde con la de la ficha", () => {
+    expect(esVistaPanel({ vista: "panel" })).toBe(true);
+    expect(esVistaPanel({ vista: ["panel"] })).toBe(true);
+    expect(esVistaPanel({ vista: "ficha" })).toBe(false);
+    expect(esVistaPanel(undefined)).toBe(false);
+    expect(esVistaFicha({ vista: "panel" })).toBe(false);
   });
 });

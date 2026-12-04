@@ -1,6 +1,7 @@
 import { campos, clave, entero, esObjeto, fecha, idAlboom, siNo, texto, textoLargo } from "../normalizar";
 import type { Crudo, Decision, EntradaMapa } from "../tipos";
 import { ACTOR_ALBOOM, CORTE_FOTOFFICE, DUDAS_8B2, MOTIVOS_8B2, htmlATexto, huellaDato, instanteAr, padreDe, usuario, yaCargado } from "./historia";
+import { vaARevisar } from "@/lib/proyectos/revisar-puro";
 
 /**
  * Contratos, proyectos (con historial y participantes), citas y tareas de Alboom (doc 03) → FOTOFFICE. Puro.
@@ -130,6 +131,8 @@ export type CtxProyectos = {
   numeros: Set<string>;
   existentes: Set<string>;
   mapa: Map<string, EntradaMapa>;
+  /** Momento de la carga: decide qué abiertos van a «Para revisar». Sin esto, ninguno va. */
+  ahora?: Date;
 };
 
 export function traducirProyecto(c: Crudo, ctx: CtxProyectos): Decision {
@@ -162,6 +165,10 @@ export function traducirProyecto(c: Crudo, ctx: CtxProyectos): Decision {
   if (!abierto) stageId = null;
   const creado = instanteAr(p.created) ?? instanteAr(p.modified);
   const evento = fecha(p.event_date);
+  // Abierto con el evento (o el último movimiento) de hace más de 60 días: va a la bandeja
+  // «Para revisar» y no a los tableros. Los demás abiertos cuentan el plazo desde la carga.
+  const movido = instanteAr(p.modified) ?? creado;
+  const paraRevisar = abierto && ctx.ahora !== undefined && vaARevisar(evento, movido ? new Date(movido) : null, ctx.ahora);
   const base = evento ?? fecha(p.start_date) ?? fecha(p.started_date) ?? fecha(p.created) ?? CORTE_FOTOFFICE;
   const descripcion = [
     textoLargo(p.description, 4000),
@@ -198,6 +205,9 @@ export function traducirProyecto(c: Crudo, ctx: CtxProyectos): Decision {
       closedAt: abierto ? null : (instanteAr(p.completed_date) ?? instanteAr(p.modified) ?? creado),
       enteredStageAt: creado,
       stageDueAt: abierto ? instanteAr(p.due_date) : null,
+      revisarDesde: paraRevisar ? ctx.ahora!.toISOString() : null,
+      // El recorrido de un abierto que queda en los tableros arranca hoy (el historial guarda lo viejo).
+      plazoDesdeCarga: abierto && !paraRevisar && ctx.ahora !== undefined,
     },
     huellas: {},
     ...(dudas.length ? { dudas } : {}),

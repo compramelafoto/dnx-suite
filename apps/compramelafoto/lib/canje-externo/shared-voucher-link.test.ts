@@ -5,6 +5,7 @@ import {
   describeSharedGift,
   EXTERNAL_SHARED_GIFT_LINK_KIND,
   parseSharedGiftLinkRefs,
+  nombreDeLaLista,
   validateFamilyData,
 } from "./shared-voucher-link";
 import { parseExternalVoucherRefs } from "./external-voucher";
@@ -60,5 +61,44 @@ describe("refs del link compartido", () => {
       isGift: true,
     });
     assert.equal(refs?.isGift, true);
+  });
+});
+
+describe("link compartido con lista de alumnas y todas las digitales", () => {
+  it("acepta un regalo digital sin impresas y guarda la lista", () => {
+    const refs = parseSharedGiftLinkRefs({
+      kind: EXTERNAL_SHARED_GIFT_LINK_KIND,
+      printUnits: 0,
+      size: "DIGITAL",
+      allDigital: true,
+      students: ["Niza Novara", "  Ana   Saez "],
+    });
+    assert.ok(refs);
+    assert.equal(refs.allDigital, true);
+    assert.deepEqual(refs.students, ["Niza Novara", "Ana Saez"]);
+  });
+
+  it("sin allDigital sigue exigiendo impresas", () => {
+    assert.equal(
+      parseSharedGiftLinkRefs({ kind: EXTERNAL_SHARED_GIFT_LINK_KIND, printUnits: 0, size: "DIGITAL" }),
+      null
+    );
+  });
+
+  it("el combo de la familia con allDigital se lee aunque no tenga impresas", () => {
+    const refs = parseExternalVoucherRefs({ kind: "EXTERNAL_PREPAID_PRINT_CREDIT", printUnits: 0, allDigital: true });
+    assert.ok(refs);
+    assert.equal(refs.allDigital, true);
+    assert.equal(refs.size, "DIGITAL");
+  });
+
+  it("busca el nombre en la lista sin importar tildes ni mayúsculas", () => {
+    const lista = ["Emilia Gascón", "Valentina Danelón"];
+    assert.equal(nombreDeLaLista(lista, "emilia gascon"), "Emilia Gascón");
+    assert.equal(nombreDeLaLista(lista, "Otra Nena"), null);
+  });
+
+  it("describe el regalo digital", () => {
+    assert.match(describeSharedGift(0, "DIGITAL", false, true), /todas las fotos digitales/);
   });
 });

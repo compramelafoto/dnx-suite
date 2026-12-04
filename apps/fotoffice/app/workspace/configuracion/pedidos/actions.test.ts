@@ -54,7 +54,7 @@ describe("guardarAjustesPedidosAction", () => {
     expect(r).toEqual({ error: null, ok: "Ajustes guardados." });
     const arg = H.upsert.mock.calls[0]![0] as { where: { workspaceId: string }; update: Record<string, unknown> };
     expect(arg.where.workspaceId).toBe("ws-1");
-    expect(arg.update).toEqual({ reminderDays: 2, reminderEnabled: true, incomeCategoryId: "ing" });
+    expect(arg.update).toEqual({ reminderDays: 2, reminderEnabled: true, reminderAfterDays: null, incomeCategoryId: "ing" });
     expect(H.categoria.mock.calls[0]![0]).toMatchObject({ where: { id: "ing", workspaceId: "ws-1", kind: "INGRESO" } });
     expect(H.revalidate).toHaveBeenCalledWith("/workspace/configuracion/pedidos");
   });
@@ -62,7 +62,7 @@ describe("guardarAjustesPedidosAction", () => {
   it("sin tildar queda apagado y sin rubro queda null", async () => {
     await A.guardarAjustesPedidosAction(undefined, fd({ recordatorioDias: "0", rubroIngresoId: "" }));
     const arg = H.upsert.mock.calls[0]![0] as { update: Record<string, unknown> };
-    expect(arg.update).toEqual({ reminderDays: 0, reminderEnabled: false, incomeCategoryId: null });
+    expect(arg.update).toEqual({ reminderDays: 0, reminderEnabled: false, reminderAfterDays: null, incomeCategoryId: null });
   });
 
   it("rechaza días fuera de rango, que faltan, o un rubro ajeno", async () => {

@@ -6,6 +6,17 @@ import { Role } from "@/lib/prisma";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import { emptySlotIds, parseDesignV2Data } from "@/lib/design-v2/design-data";
 import { ubicarPedido } from "@/lib/schools/embudo-pedidos-escolares";
+import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
+import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
+import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
+import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
+
+/** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
+function inicioDelPack(p: { redemptionPaymentRefsJson: unknown }): Date | null {
+  const aviso = fechaAvisoFotosListas(p.redemptionPaymentRefsJson);
+  const fecha = aviso ? new Date(aviso) : null;
+  return fecha && Number.isFinite(fecha.getTime()) ? fecha : null;
+}
 
 type DisenoFila = {
   id: number;
@@ -115,6 +126,17 @@ export async function GET(req: NextRequest) {
     );
     const huecosTienda = await huecosVaciosDe(pendientesTienda);
 
+    /** Los ítems de cada pedido de la tienda como los ve el embudo (para reubicarlo si ya se canjeó). */
+    const itemsEmbudo = new Map(
+      orders.map((o) => [
+        o.id,
+        o.items.map((i) => ({
+          status: i.status as string,
+          diseno: i.designProject ? { status: i.designProject.status as string, ...produccion(i.designProject) } : null,
+        })),
+      ]),
+    );
+
     const payload: Array<Record<string, unknown>> = orders.map((o) => {
       const { items: rawItems, ...orderRest } = o;
       const disenos: DisenoFila[] = rawItems
@@ -148,6 +170,111 @@ export async function GET(req: NextRequest) {
         })),
       };
     });
+
+    /*
+     * Quién elige las fotos (regla de la preventa del álbum) y qué packs se pueden elegir. En la
+     * tienda escolar, los packs son los `Order` PREVENTA_PACK cuyo `preCompraPaymentRef` es la
+     * pre-compra.
+     */
+    const ahora = new Date();
+    const reglas = new Map<number, ReglaEleccion>();
+    const reglaDe = async (albumId: number | null | undefined): Promise<ReglaEleccion | null> => {
+      if (!albumId) return null;
+      if (!reglas.has(albumId)) for (const [id, r] of await cargarReglas([albumId])) reglas.set(id, r);
+      return reglas.get(albumId) ?? null;
+    };
+    for (const [id, r] of await cargarReglas(orders.map((o) => o.albumId))) reglas.set(id, r);
+    const porCanjearTienda = payload.filter((f) => f.paso === "POR_CANJEAR").map((f) => Number(f.id));
+    const todosLosPacksTienda = porCanjearTienda.length
+      ? await prisma.order.findMany({
+          where: {
+            origin: OrderOrigin.PREVENTA_PACK,
+            status: OrderStatus.PAID,
+            preCompraPaymentRef: { in: porCanjearTienda.map(String) },
+          },
+          select: {
+            id: true,
+            createdAt: true,
+            preCompraPaymentRef: true,
+            redemptionOrderId: true,
+            redemptionPaymentRefsJson: true,
+          },
+          orderBy: { id: "asc" },
+        })
+      : [];
+    const packsTienda = todosLosPacksTienda.filter((p) => p.redemptionOrderId == null);
+
+    /*
+     * Pedidos de la tienda con el pack YA canjeado cuyo ítem no avanzó: pasa con los canjes sin
+     * librito (sólo copias o digitales, como «Misma foto para todos» con la grupal), que dejan el
+     * ítem en APPROVED_BY_MATCH. Sin esto quedaban en «Por canjear» y, sin pack para elegir, del
+     * lado de la familia. Se ubican como cualquier canje: copias «Para imprimir», digitales
+     * «Entregado».
+     */
+    const canjesTienda = new Map<string, number>();
+    for (const ref of new Set(todosLosPacksTienda.map((p) => String(p.preCompraPaymentRef ?? "").trim()))) {
+      const delPedido = todosLosPacksTienda.filter((p) => String(p.preCompraPaymentRef ?? "").trim() === ref);
+      // Un pedido con algún pack sin canjear todavía tiene algo para elegir.
+      if (delPedido.length && delPedido.every((p) => p.redemptionOrderId != null)) {
+        canjesTienda.set(ref, delPedido[0].redemptionOrderId!);
+      }
+    }
+    if (canjesTienda.size) {
+      const ids = [...canjesTienda.values()];
+      const [disenosCanje, conCopias, avances] = await Promise.all([
+        prisma.designProject.findMany({
+          where: { albumOrderId: { in: ids } },
+          select: { id: true, status: true, albumOrderId: true, reviewNote: true, ...PRODUCCION },
+          orderBy: { id: "asc" },
+        }),
+        prisma.orderItem.findMany({
+          where: { orderId: { in: ids }, productType: { not: "DIGITAL" } },
+          select: { orderId: true },
+          distinct: ["orderId"],
+        }),
+        prisma.schoolCopiesPrintJob.findMany({ where: { orderId: { in: ids } }, select: { orderId: true, ...PRODUCCION } }),
+      ]);
+      const conCopiasSet = new Set(conCopias.map((c) => c.orderId));
+      const avanceDe = new Map(avances.map((a) => [a.orderId, produccion(a)]));
+      for (const fila of payload) {
+        const canjeId = canjesTienda.get(String(fila.id));
+        if (canjeId == null) continue;
+        const delCanje = disenosCanje.filter((d) => d.albumOrderId === canjeId);
+        const tieneCopiasFisicas = conCopiasSet.has(canjeId);
+        const copias =
+          tieneCopiasFisicas && delCanje.length === 0
+            ? (avanceDe.get(canjeId) ?? { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null })
+            : null;
+        fila.paso = ubicarPedido({
+          kind: "TIENDA_ESCOLAR",
+          orderStatus: "PAID_HELD",
+          items: itemsEmbudo.get(Number(fila.id)) ?? [],
+          canje: { disenos: delCanje.map((d) => ({ status: d.status, ...produccion(d) })), tieneCopiasFisicas, copias },
+        });
+        fila.redemptionOrderId = canjeId;
+        fila.copias = copias;
+        if (delCanje.length) {
+          fila.disenos = [
+            ...((fila.disenos as DisenoFila[]) ?? []),
+            ...delCanje.map((d): DisenoFila => ({ id: d.id, status: d.status, reviewNote: d.reviewNote, emptySlots: 0, ...produccion(d) })),
+          ];
+        }
+      }
+    }
+
+    for (const fila of payload) {
+      const packs = packsTienda.filter((p) => String(p.preCompraPaymentRef ?? "").trim() === String(fila.id));
+      fila.packOrderIds = fila.paso === "POR_CANJEAR" ? packs.map((p) => p.id) : [];
+      const regla = await reglaDe((fila.album as { id: number } | null)?.id);
+      fila.eligeQuien =
+        fila.paso === "POR_CANJEAR" && regla
+          ? packs.length
+            ? packs.some((p) => quienElige(regla, { inicio: inicioDelPack(p) }, ahora) === "FOTOGRAFO")
+              ? "FOTOGRAFO"
+              : "FAMILIA"
+            : "FAMILIA" // sin pack para elegir desde acá: queda del lado de la familia
+          : null;
+    }
 
     /*
      * Packs cobrados por fuera (importados del Excel, como San Patricio) y sus pruebas DEMO.
@@ -226,6 +353,7 @@ export async function GET(req: NextRequest) {
             (escuela?.name ?? "").trim().toLowerCase() === escuelaElegida.name.trim().toLowerCase();
           if (!coincide) continue;
         }
+        const reglaDelPack = await reglaDe(p.album?.id);
         const nombre = externo?.studentName?.trim() ?? "";
         const delCanje = disenos.filter((d) => p.redemptionOrderId != null && d.albumOrderId === p.redemptionOrderId);
         const tieneCopiasFisicas = p.redemptionOrderId != null && canjesConCopias.has(p.redemptionOrderId);
@@ -252,6 +380,11 @@ export async function GET(req: NextRequest) {
           totalCents: p.isTest ? 0 : Math.round(Number(p.totalCents ?? 0) * 100),
           status: p.isTest ? "DEMO" : p.redemptionOrderId != null ? "CANJEADO" : "POR_CANJEAR",
           redemptionOrderId: p.redemptionOrderId,
+          packOrderIds: p.redemptionOrderId == null ? [p.id] : [],
+          eligeQuien:
+            p.redemptionOrderId == null && reglaDelPack
+              ? quienElige(reglaDelPack, { inicio: inicioDelPack(p) }, ahora)
+              : null,
           isDemo: p.isTest,
           paso: ubicarPedido({
             kind: "PACK_EXTERNO",
@@ -274,6 +407,79 @@ export async function GET(req: NextRequest) {
           schoolCourse: externo?.courseName ? { id: 0, name: externo.courseName, division: null } : null,
           items: delCanje.map((d) => ({ id: 0, status: "", designProjectId: d.id, designProjectStatus: d.status })),
         });
+      }
+
+      /*
+       * Copias que una familia compró aparte de su pack (la galería o «¿Sumás más fotos?»): pedido
+       * propio, con el alumno de su canje, que avanza solo por los lotes. Antes viajaban pegadas al
+       * canje y, si el canje ya estaba en imprenta, quedaban sin aparecer en ningún lado.
+       */
+      if (status !== "DEMO" && status !== "POR_CANJEAR") {
+        const compras = await comprasAparteEscolares({
+          photographerId: user.id,
+          ...(albumId && Number.isFinite(Number(albumId)) ? { albumId: Number(albumId) } : {}),
+        });
+        const [albumes, avancesCompras] = compras.length
+          ? await Promise.all([
+              prisma.album.findMany({
+                where: { id: { in: [...new Set(compras.map((c) => c.albumId))] } },
+                select: { id: true, title: true, publicSlug: true, schoolId: true, school: { select: { id: true, name: true } } },
+              }),
+              prisma.schoolCopiesPrintJob.findMany({
+                where: { orderId: { in: compras.map((c) => c.orderId) } },
+                select: { orderId: true, ...PRODUCCION },
+              }),
+            ])
+          : [[], []];
+        const albumDe = new Map(albumes.map((a) => [a.id, a]));
+        const avanceDe = new Map(avancesCompras.map((a) => [a.orderId, produccion(a)]));
+        for (const c of compras) {
+          const album = albumDe.get(c.albumId) ?? null;
+          const escuela = album?.school ?? (c.escuela ? { id: 0, name: c.escuela } : null);
+          if (escuelaElegida) {
+            const coincide =
+              album?.schoolId === escuelaElegida.id ||
+              (escuela?.name ?? "").trim().toLowerCase() === escuelaElegida.name.trim().toLowerCase();
+            if (!coincide) continue;
+          }
+          const copias = avanceDe.get(c.orderId) ?? {
+            printBatchName: null,
+            sentToPrintAt: null,
+            printedAt: null,
+            deliveredAt: null,
+          };
+          payload.push({
+            kind: "COMPRA_APARTE",
+            id: c.orderId,
+            createdAt: c.createdAt,
+            buyerEmail: c.buyerEmail ?? "",
+            buyerName: c.buyerName,
+            buyerPhone: c.buyerPhone,
+            studentFirstName: c.alumno,
+            studentLastName: null,
+            // Order.totalCents está en pesos; la pantalla espera centavos como la tienda escolar.
+            totalCents: Math.round(c.totalCents * 100),
+            status: "CANJEADO",
+            // El pedido de la compra hace de «canje»: con él se descarga, se manda al lote y se marca.
+            redemptionOrderId: c.orderId,
+            canjeDelAlumno: c.canjeId,
+            packOrderIds: [],
+            eligeQuien: null,
+            isDemo: false,
+            paso: ubicarPedido({
+              kind: "PACK_EXTERNO",
+              canjeado: true,
+              disenos: [],
+              tieneCopiasFisicas: true,
+              copias,
+            }),
+            copias,
+            disenos: [],
+            album: album ? { ...album, school: escuela } : null,
+            schoolCourse: c.curso ? { id: 0, name: c.curso, division: null } : null,
+            items: [],
+          });
+        }
       }
       payload.sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime());
     }

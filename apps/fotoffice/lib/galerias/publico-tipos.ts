@@ -3,6 +3,7 @@
  * cálculos que ambos lados comparten (filtros, textos). Sin base, sin red, sin `server-only`.
  */
 import type { DecisionAlbum, EstadoCliente, EstadoRonda, ModoSeleccion, TipoGaleria, TipoMedio } from "./constantes";
+import type { EstiloGrilla, EstiloPortada } from "./presentacion";
 import type { VistaVenta } from "./venta-publica";
 
 /** Largo máximo del mensaje que el cliente le deja al estudio al enviar. */
@@ -12,6 +13,8 @@ export const MAX_VISTAS_POR_LOTE = 12;
 
 export const MENSAJES_PUBLICO = {
   enlaceInvalido: "Este enlace ya no es válido.",
+  faltaClave: "Volvé a abrir el enlace y escribí la clave de acceso.",
+  claveIncorrecta: "La clave no es correcta. Revisala y probá de nuevo.",
   soloLectura: "Tu selección ya fue enviada, así que no se puede cambiar. Si querés modificar algo, escribinos.",
   yaEnviada: "Tu selección ya fue enviada.",
   fotoInvalida: "No encontramos esa foto.",
@@ -34,6 +37,26 @@ export type FotoPublica = {
   height: number | null;
   /** FOTO o VIDEO. Un video no tiene miniatura: se muestra una tapa genérica con un ícono de play. */
   tipo: TipoMedio;
+  /** Sección de la galería a la que pertenece; null si está suelta. */
+  seccionId: string | null;
+};
+
+/** Cómo se presenta la galería: portada, grilla, tema, música y secciones. */
+export type PresentacionPublica = {
+  portada: EstiloPortada;
+  grilla: EstiloGrilla;
+  /** Sale de la portada: sólo NOCHE es oscuro. */
+  tema: "claro" | "oscuro";
+  /** Valor CSS `object-position` del punto de foco de la portada. */
+  foco: string;
+  /** Música de la presentación, firmada (1 h); null si no hay o no se pudo firmar. */
+  musicaUrl: string | null;
+  /** Fecha del evento (o de publicación) lista para mostrar, p. ej. «14 de marzo de 2026». */
+  fecha: string | null;
+  /** Fotos (no videos) listas de la galería. */
+  cantidadFotos: number;
+  /** Ordenadas por `order` y después por fecha de creación. */
+  secciones: { id: string; nombre: string; texto: string | null }[];
 };
 
 export type ComentarioPublico = {
@@ -71,7 +94,9 @@ export type VistaGaleria = {
   venta: VistaVenta | null;
   /** Fotos cuyo original puede bajar el cliente ahora (pagadas, o incluidas con la selección ya enviada). */
   originales: string[];
+  /** Imagen de la portada, firmada (1 h): la subida aparte, la foto elegida o la primera foto lista; null = portada sólo de texto. */
   portadaUrl: string | null;
+  presentacion: PresentacionPublica;
   fotos: FotoPublica[];
   seleccionadas: string[];
   comentarios: ComentarioPublico[];

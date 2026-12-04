@@ -9,6 +9,7 @@ import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
 import { asignarNumero } from "@/lib/numeracion/asignar";
 import { nombreDeContacto } from "@/lib/pedidos/nombre-contacto";
 import { GALLERY_MODULE_KEY, MENSAJES_GALERIA as M } from "./acceso";
+import { leerAjustesGaleria } from "./ajustes";
 import { autenticarDispositivo, type CtxDispositivo } from "./dispositivos";
 import { MAX_INTENTOS_FOTO, MAX_NOMBRE_GALERIA, medioDeTipo, tamanoMaximoDe } from "./constantes";
 import { borrarObjetoFoto, urlDeSubidaFoto } from "./almacen";
@@ -137,6 +138,8 @@ export async function galeriaDeEntregaParaProyecto(
   const pedido = typeof nombre === "string" ? nombre.replace(/\s+/g, " ").trim() : "";
   const nombreGaleria = (pedido.length > 0 ? pedido : proyecto.name.replace(/\s+/g, " ").trim()).slice(0, MAX_NOMBRE_GALERIA);
   if (nombreGaleria.length === 0) return { ok: false, error: M.nombreGaleria, status: 400 };
+  // La portada y la grilla nacen con las que el estudio eligió en Configuración (igual que al crear desde el panel).
+  const ajustes = await leerAjustesGaleria(workspaceId);
   const id = randomUUID();
   try {
     await prisma.$transaction(async (tx) => {
@@ -145,7 +148,8 @@ export async function galeriaDeEntregaParaProyecto(
         data: {
           id, workspaceId, proyectoId: proyecto.id, number: numero.display, name: nombreGaleria, kind: "ENTREGA", saleMode: "SELECCION",
           message: null, selectionMode: "LIBRE", minSelect: null, maxSelect: null, allowComments: false, downloadMode: "SELECCIONADAS",
-          status: "BORRADOR", orderMode: "NOMBRE", ownerUserId: proyecto.ownerUserId ?? null, createdByUserId: null,
+          status: "BORRADOR", orderMode: "NOMBRE", coverStyle: ajustes.defaultCoverStyle, gridStyle: ajustes.defaultGridStyle,
+          ownerUserId: proyecto.ownerUserId ?? null, createdByUserId: null,
         },
         select: { id: true },
       });

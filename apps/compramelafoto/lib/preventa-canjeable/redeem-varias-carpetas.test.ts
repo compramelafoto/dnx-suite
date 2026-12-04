@@ -76,8 +76,8 @@ describe("canje de varias carpetas", () => {
     );
   });
 
-  it("en copias sueltas de una foto sigue sin repetirse", () => {
-    assert.throws(() =>
+  it("en copias sueltas de una foto se puede repetir: dos copias iguales", () => {
+    assert.doesNotThrow(() =>
       validateRedeemSelectionsAgainstSnapshot(
         packDeDosCarpetas("SINGLE_PHOTO"),
         [{ benefitStableKey: "88:benefit:102", units: [[10], [10]] }],

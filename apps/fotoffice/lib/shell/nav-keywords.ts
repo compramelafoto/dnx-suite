@@ -45,6 +45,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/coberturas/colaboradores": ["fotografos", "voluntarios", "habilitados"],
 
   // Cursos
+  "/capacitaciones": ["estudiar", "manual", "curso interno", "entrenamiento", "ventas", "escuchar"],
   "/dashboard/courses": ["capacitacion", "talleres", "clases", "ediciones", "workshop"],
   "/dashboard/mercado-de-cursos": ["reventa", "revender", "otros cursos", "acuerdos"],
   "/dashboard/cobros-de-cursos": ["plata", "comision", "liquidacion", "ganancias"],
@@ -70,7 +71,9 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/ventas/impresion/configuracion": ["impresoras", "kodak", "epson", "nitidez", "hojas", "tamanos", "papel"],
 
   // Informes
-  "/informes": ["tablero", "resumen", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes": ["tablero", "resumen", "informes", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes/eventos": ["eventos", "por evento", "ingresos", "egresos", "ganancia", "costos", "cobrar", "pagar", "margen", "rentabilidad", "bodas", "quince", "cuanto gane"],
+  "/informes/cronograma": ["cronograma", "calendario de pagos", "cobros", "pagos", "vencimientos", "semana", "a cobrar", "a pagar", "proveedores", "deudas"],
   "/informes/resultados": ["ganancia", "perdida", "ingresos", "costos", "gastos", "rubros", "meses", "balance", "estado de resultados", "devengado", "percibido"],
   "/informes/ventas": ["ventas", "vendido", "facturado", "pedidos", "productos", "clientes", "vendedor", "categoria", "origen", "por producto", "ranking"],
   "/informes/embudo": ["embudo", "consultas", "conversion", "ganadas", "perdidas", "abiertas", "leads", "captacion", "por categoria", "por origen", "cierre"],
@@ -94,7 +97,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/pedidos": ["pedido", "cobro", "cobrar", "cuotas", "recibo", "saldo", "seña", "sena"],
   "/contratos": ["contrato", "firma", "firmar", "firmado", "firmante", "pdf", "enviar contrato", "papel", "anular"],
   "/galerias": ["galeria", "galerias", "fotos", "seleccion", "elegir", "fotolibro", "subir fotos", "enlace", "cliente elige", "proof", "lightroom"],
-  "/proyectos/en-curso": ["proyecto", "trabajo", "entrega", "entregas", "tablero", "etapas", "tareas", "equipo", "atraso", "suspendido"],
+  "/proyectos/inicio": ["proyecto", "trabajo", "entrega", "entregas", "tablero", "etapas", "tareas", "equipo", "atraso", "suspendido"],
 
   // Presencia pública
   "/website": ["web", "pagina", "sitio", "portal", "home publica", "constructor", "menu"],

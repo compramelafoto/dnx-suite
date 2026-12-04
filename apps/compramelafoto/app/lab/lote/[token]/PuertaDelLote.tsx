@@ -82,7 +82,7 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
     <main className="min-h-[100dvh] bg-gray-50 px-4 py-6">
       <div className="mx-auto max-w-2xl space-y-4">
         <header className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <p className="text-sm text-gray-500">Lote de impresión de</p>
+          <p className="text-sm text-gray-500">{lote.escolar ? "Lote escolar de" : "Lote de impresión de"}</p>
           <h1 className="text-xl font-semibold text-gray-900">{lote.fotografo}</h1>
           <p className="mt-1 text-base text-gray-800">{lote.nombre}</p>
           <dl className="mt-3 grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
@@ -102,13 +102,28 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
                 <dd className="font-medium text-gray-900">{lote.fechaPrometida}</dd>
               </div>
             )}
-            <div>
-              <dt className="text-gray-500">Pedidos y copias</dt>
-              <dd className="font-medium text-gray-900">
-                {lote.pedidos.length} {lote.pedidos.length === 1 ? "pedido" : "pedidos"} · {lote.totalCopias}{" "}
-                {lote.totalCopias === 1 ? "copia" : "copias"}
-              </dd>
-            </div>
+            {lote.escolar ? (
+              <>
+                <div>
+                  <dt className="text-gray-500">Trabajos</dt>
+                  <dd className="font-medium text-gray-900">
+                    {lote.pedidos.length} {lote.pedidos.length === 1 ? "trabajo" : "trabajos"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-gray-500">Formato</dt>
+                  <dd className="font-medium text-gray-900">{lote.formato === "PDF" ? "PDF" : "JPG (300 dpi)"}</dd>
+                </div>
+              </>
+            ) : (
+              <div>
+                <dt className="text-gray-500">Pedidos y copias</dt>
+                <dd className="font-medium text-gray-900">
+                  {lote.pedidos.length} {lote.pedidos.length === 1 ? "pedido" : "pedidos"} · {lote.totalCopias}{" "}
+                  {lote.totalCopias === 1 ? "copia" : "copias"}
+                </dd>
+              </div>
+            )}
           </dl>
           {lote.mensaje && (
             <div className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
@@ -162,11 +177,18 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
                   </a>
                 ))}
               </div>
-              <p className="mt-2 text-xs text-gray-500">Las fotos vienen ordenadas en carpetas por medida y acabado.</p>
+              <p className="mt-2 text-xs text-gray-500">
+                {lote.escolar
+                  ? lote.formato === "PDF"
+                    ? "Un PDF por librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas»."
+                    : "Un JPG de 300 dpi por cara de cada librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas»."
+                  : "Las fotos vienen ordenadas en carpetas por medida y acabado."}
+              </p>
             </>
           )}
         </section>
 
+        {!lote.escolar && (
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <h2 className="text-base font-semibold text-gray-900">Copias por medida y acabado</h2>
           <ul className="mt-2 divide-y divide-gray-100 text-sm">
@@ -178,18 +200,19 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
             ))}
           </ul>
         </section>
+        )}
 
         <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-gray-900">Pedidos</h2>
+          <h2 className="text-base font-semibold text-gray-900">{lote.escolar ? "Trabajos" : "Pedidos"}</h2>
           <ul className="mt-2 divide-y divide-gray-100">
             {lote.pedidos.map((p, i) => (
-              <li key={p.pedido ?? `fila-${i}`} className="py-3">
+              <li key={p.pedido != null ? `p-${p.pedido}` : `fila-${i}`} className="py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="font-medium text-gray-900">{p.aNombreDe}</p>
                   {p.pedido != null && <span className="shrink-0 text-sm text-gray-500">Pedido #{p.pedido}</span>}
                 </div>
                 {p.album && <p className="text-sm text-gray-600">{p.album}</p>}
-                <p className="text-sm text-gray-800">{p.copias || `${p.totalCopias} copias`}</p>
+                <p className="text-sm text-gray-800">{p.copias || (lote.escolar ? "" : `${p.totalCopias} copias`)}</p>
                 {p.retiraCliente && (
                   <p className="mt-1 inline-block rounded bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">
                     {p.retiraCliente}

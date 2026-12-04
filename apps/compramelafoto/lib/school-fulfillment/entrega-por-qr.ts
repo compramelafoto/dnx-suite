@@ -4,13 +4,15 @@ import { parseExternalPreventaRefs } from "@/lib/canje-externo/external-preventa
 import { parseDesignV2Data } from "@/lib/design-v2/design-data";
 import { INFO_PASOS, ubicarPedido, type UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
 import { leerCodigoDeCanje, secretoDeEntrega } from "./codigo-de-canje";
+import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /**
  * Lo que abre el QR de la etiqueta de un pedido escolar (`/escolar/entrega/[codigo]`).
  *
  * Hay dos clases de código:
  * - Tienda escolar: el `fulfillmentQrToken` guardado en el ítem.
- * - Canje de un pack cobrado por fuera (librito o copias sueltas): "c<pedido>.<firma>".
+ * - Canje de un pack cobrado por fuera (librito o copias sueltas), o copia que la familia compró
+ *   aparte de su pack: "c<pedido>.<firma>".
  *
  * Desde el QR se puede marcar el pedido "Listo para entregar" (sólo el fotógrafo dueño, con su
  * sesión) o "Entregado" (el fotógrafo, o quien lo recibe con el botón «Confirmar que lo recibí»).
@@ -75,8 +77,11 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     }),
     prisma.schoolCopiesPrintJob.findUnique({ where: { orderId } }),
   ]);
-  if (!pedido?.album || !pack) return null;
-  const externo = parseExternalPreventaRefs(pack.redemptionPaymentRefsJson);
+  if (!pedido?.album) return null;
+  // Sin pack: puede ser una copia que la familia compró aparte (lleva el alumno de su canje).
+  const compraAparte = pack ? null : (await comprasAparteEscolares({ orderIds: [orderId] }))[0] ?? null;
+  if (!pack && !compraAparte) return null;
+  const externo = pack ? parseExternalPreventaRefs(pack.redemptionPaymentRefsJson) : null;
 
   const porFoto = new Map<number, string[]>();
   for (const it of pedido.items) {
@@ -102,9 +107,9 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     id: orderId,
     albumId: pedido.albumId,
     fotografoId: pedido.album.userId,
-    alumno: externo?.studentName?.trim() || pack.buyerName?.trim() || "—",
-    curso: textoCurso(externo?.courseName),
-    escuela: pedido.album.school?.name?.trim() || externo?.schoolName?.trim() || null,
+    alumno: externo?.studentName?.trim() || compraAparte?.alumno || pack?.buyerName?.trim() || "—",
+    curso: textoCurso(externo?.courseName ?? compraAparte?.curso),
+    escuela: pedido.album.school?.name?.trim() || externo?.schoolName?.trim() || compraAparte?.escuela || null,
     paso,
     fotos: [...porFoto.entries()].map(([photoId, tipos]) => ({ photoId, tipos })),
     disenos: disenos.map((d) => d.id),

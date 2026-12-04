@@ -125,6 +125,36 @@ describe("runAlbumOrderPaidSideEffects — comprobante al comprador", () => {
     expect(queueOrderConfirmationEmail).not.toHaveBeenCalled();
   });
 
+  async function avisosDelCanjeDelFotografo(productType: string) {
+    const confirmaciones = await import("@/lib/order-confirmation-email");
+    const whatsapp = await import("@/lib/whatsapp/sendOrderDelivery");
+    vi.mocked(confirmaciones.queuePhotographerOrderNotification).mockClear();
+    vi.mocked(confirmaciones.queuePhotographerPrintOrderNotification).mockClear();
+    vi.mocked(whatsapp.deliverOrderByWhatsApp).mockClear();
+    await runAlbumOrderPaidSideEffects({
+      orderId: 7562,
+      origin: "PACK_REDEMPTION" as never,
+      items: [{ productType }],
+      paymentRef: "CANJE-PREVENTA-3589",
+      elegidoPorFotografo: true,
+    });
+    return {
+      comprobante: queueOrderConfirmationEmail.mock.calls.length,
+      whatsapp: vi.mocked(whatsapp.deliverOrderByWhatsApp).mock.calls.length,
+      fotografo:
+        vi.mocked(confirmaciones.queuePhotographerOrderNotification).mock.calls.length +
+        vi.mocked(confirmaciones.queuePhotographerPrintOrderNotification).mock.calls.length,
+    };
+  }
+
+  it("canje elegido por el fotógrafo, sólo impresas: no avisa a nadie", async () => {
+    expect(await avisosDelCanjeDelFotografo("PRINT")).toEqual({ comprobante: 0, whatsapp: 0, fotografo: 0 });
+  });
+
+  it("canje elegido por el fotógrafo con digitales: la familia recibe el link, el fotógrafo no", async () => {
+    expect(await avisosDelCanjeDelFotografo("DIGITAL")).toEqual({ comprobante: 1, whatsapp: 1, fotografo: 0 });
+  });
+
   it("carrito de evento: no manda el comprobante por pedido (va uno por grupo)", async () => {
     await runAlbumOrderPaidSideEffects({
       orderId: 3,

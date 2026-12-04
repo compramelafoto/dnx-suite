@@ -27,6 +27,12 @@ export function movementLabel(m: MovementForLabel): string {
       return `Adelanto ${formatUsdCents(m.amountUsdCents)}`;
     case "ADVANCE_REPAID":
       return `Devolución del adelanto ${formatUsdCents(repaidFromNote(m.note))}`;
+    case "BONUS":
+      return `Bono ${formatUsdCents(m.amountUsdCents)}${m.note ? `: ${m.note}` : ""}`;
+    case "COMPENSATION":
+      return `Compensación ${formatUsdCents(m.amountUsdCents)}${m.note ? `: ${m.note}` : ""}`;
+    case "EXPIRATION":
+      return `Vencimiento de créditos ganados ${formatUsdCents(Math.abs(m.amountUsdCents))}`;
     default:
       return `Ajuste: ${m.note ?? ""}`.trim();
   }

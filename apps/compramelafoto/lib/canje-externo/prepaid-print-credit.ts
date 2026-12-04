@@ -22,6 +22,12 @@ export type PrepaidPrintCredit = {
   size: string;
   /** El combo incluye el digital de cada foto impresa. */
   includesDigital: boolean;
+  /**
+   * Regalo de "todas tus fotos en digital": cubre cada digital del pedido, sin tope.
+   * En un álbum de fotos ocultas la familia sólo ve (y sólo puede pedir) las fotos en
+   * las que la encontró la selfie, así que "todas" son las suyas.
+   */
+  allDigital?: boolean;
 };
 
 export type CreditInputItem = {
@@ -85,7 +91,14 @@ export function applyPrepaidPrintCredit(
     byIndex.set(line, next);
   }
 
-  if (credit.includesDigital) {
+  if (credit.allDigital) {
+    for (const line of ordered) {
+      if (line.component === "DIGITAL" && line.subtotalCents > 0) {
+        discountDigital += line.subtotalCents;
+        byIndex.set(line, { ...line, unitPriceCents: 0, subtotalCents: 0 });
+      }
+    }
+  } else if (credit.includesDigital) {
     for (const line of ordered) {
       const source = inputItems[line.inputIndex];
       if (
@@ -141,6 +154,7 @@ export function applyPrepaidPrintCredit(
           printUnits: credit.printUnits,
           size: credit.size,
           includesDigital: credit.includesDigital,
+          allDigital: credit.allDigital === true,
           creditedPrintUnits,
           discountArs,
         },

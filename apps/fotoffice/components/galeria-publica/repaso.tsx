@@ -64,28 +64,28 @@ export function Repaso({
   const cantidadTexto = (n: number) => (n === 1 ? "1 foto" : `${n} fotos`);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Enviar mi selección" className="fixed inset-0 z-50 overflow-y-auto bg-white text-[var(--fo-text)]" onContextMenu={sinMenu}>
+    <div role="dialog" aria-modal="true" aria-label="Enviar mi selección" className="fixed inset-0 z-50 overflow-y-auto bg-[var(--gal-bg)] text-[var(--gal-text)]" onContextMenu={sinMenu}>
       <div className="mx-auto max-w-2xl space-y-5 px-4 py-6 pb-12 md:py-10">
         {hecho ? (
           <section className="space-y-4 text-center" aria-live="polite">
-            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--fo-accent)] text-[var(--fo-on-accent,#fff)]"><IconoCheck width={30} height={30} /></span>
-            <h2 className="text-2xl font-semibold">¡Listo{nombre ? `, ${nombre.split(" ")[0]}` : ""}!</h2>
+            <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[var(--gal-hecho)] text-white"><IconoCheck width={30} height={30} /></span>
+            <h2 className="fo-gal-titulo text-3xl">¡Listo{nombre ? `, ${nombre.split(" ")[0]}` : ""}!</h2>
             <p>Recibimos tu selección de {cantidadTexto(hecho.cantidad)}. Ya la estamos mirando.</p>
             <p className="text-sm opacity-70">La enviaste el {hecho.enviadaEn}. Si querés cambiar algo, escribinos y lo vemos.</p>
-            <button ref={principal} type="button" onClick={onTerminar} className="fo-btn fo-btn-primary">Ver mi selección</button>
+            <button ref={principal} type="button" onClick={onTerminar} className="fo-gal-btn fo-gal-btn-lleno">Ver mi selección</button>
           </section>
         ) : (
           <>
-            <h2 className="text-2xl font-semibold">Repasá tu selección</h2>
+            <h2 className="fo-gal-titulo text-3xl">Repasá tu selección</h2>
             <p className="text-lg">
               Elegiste <strong>{cantidadTexto(fotos.length)}</strong>.
             </p>
-            {!validacion.ok ? <p role="alert" className="fo-alert-warning">{validacion.error}</p> : null}
-            {bloqueo ? <p role="alert" className="fo-alert-warning">{bloqueo}</p> : null}
+            {!validacion.ok ? <p role="alert" className="fo-gal-aviso">{validacion.error}</p> : null}
+            {bloqueo ? <p role="alert" className="fo-gal-aviso">{bloqueo}</p> : null}
             {fotos.length > 0 ? (
               <ul className="grid grid-cols-5 gap-1 sm:grid-cols-8" aria-label="Fotos elegidas">
                 {fotos.slice(0, MAX_MINIATURAS).map((f) => (
-                  <li key={f.id} className="aspect-square overflow-hidden rounded bg-neutral-200">
+                  <li key={f.id} className="aspect-square overflow-hidden fo-gal-hueco">
                     {f.thumbUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={f.thumbUrl} alt="" loading="lazy" draggable={false} onContextMenu={sinMenu} onDragStart={sinMenu} referrerPolicy="no-referrer" className="h-full w-full select-none object-cover" />
@@ -109,10 +109,10 @@ export function Repaso({
               <p className="text-right text-xs opacity-60">{mensaje.length}/{MAX_MENSAJE_CLIENTE}</p>
             </div>
             <p className="text-sm opacity-80">Cuando la envíes, no vas a poder cambiarla. Si más adelante querés modificar algo, escribinos.</p>
-            {error ? <p role="alert" className="fo-alert-error">{error}</p> : null}
+            {error ? <p role="alert" className="fo-gal-aviso fo-gal-aviso-error">{error}</p> : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" onClick={onVolver} disabled={enviando} className="fo-btn fo-btn-secondary">Volver a la galería</button>
-              <button ref={principal} type="button" onClick={confirmar} disabled={enviando || !validacion.ok || !!bloqueo} className="fo-btn fo-btn-primary">
+              <button type="button" onClick={onVolver} disabled={enviando} className="fo-gal-btn">Volver a la galería</button>
+              <button ref={principal} type="button" onClick={confirmar} disabled={enviando || !validacion.ok || !!bloqueo} className="fo-gal-btn fo-gal-btn-lleno">
                 {enviando ? "Enviando…" : "Sí, enviar mi selección"}
               </button>
             </div>

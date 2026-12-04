@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { descargarOriginalAction } from "@/app/w/[workspaceSlug]/galeria/[token]/acciones";
+import { descargarOriginalAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
 import { MENSAJES_PUBLICO, esDispositivoIOS } from "@/lib/galerias/publico-tipos";
 import { IconoDescarga } from "./iconos";
 
@@ -84,7 +84,7 @@ export function DescargarTodas({ slug, token, ids }: { slug: string; token: stri
 
   return (
     <section className="fo-card space-y-2 p-4 text-sm" aria-live="polite">
-      <h2 className="text-base font-semibold">Tus fotos en alta calidad</h2>
+      <h2 className="fo-gal-titulo text-xl">Tus fotos en alta calidad</h2>
       <p className="opacity-80">
         {ios
           ? "Tocá «Siguiente» para bajar tus fotos de a una; tu teléfono te va a preguntar dónde guardarlas."
@@ -92,29 +92,29 @@ export function DescargarTodas({ slug, token, ids }: { slug: string; token: stri
       </p>
       <div className="flex flex-wrap items-center gap-3">
         {ios ? (
-          <button type="button" className="fo-btn fo-btn-primary" onClick={() => void siguiente()} disabled={bajando || terminada}>
+          <button type="button" className="fo-gal-btn fo-gal-btn-lleno" onClick={() => void siguiente()} disabled={bajando || terminada}>
             <IconoDescarga />
             {hechas === 0 ? `Descargar mis fotos (${total})` : terminada ? "Listo" : `Siguiente (${hechas + 1} de ${total})`}
           </button>
         ) : (
-          <button type="button" className="fo-btn fo-btn-primary" onClick={() => void todas()} disabled={bajando}>
+          <button type="button" className="fo-gal-btn fo-gal-btn-lleno" onClick={() => void todas()} disabled={bajando}>
             <IconoDescarga />
             Descargar todas las mías ({total})
           </button>
         )}
         {bajando && !ios ? (
-          <button type="button" className="fo-btn fo-btn-secondary" onClick={() => (cancelar.current = true)}>
+          <button type="button" className="fo-gal-btn" onClick={() => (cancelar.current = true)}>
             Parar
           </button>
         ) : null}
         {hechas > 0 ? (
-          <span>
+          <span className={terminada ? "text-[var(--gal-hecho-texto)]" : undefined}>
             {terminada ? `Se bajaron las ${total} fotos.` : `Descargando ${Math.min(hechas + (bajando && !ios ? 1 : 0), total)} de ${total}…`}
           </span>
         ) : null}
       </div>
       {error ? (
-        <p role="alert" className="text-red-700">
+        <p role="alert" className="fo-gal-error-texto">
           {error}
         </p>
       ) : null}
