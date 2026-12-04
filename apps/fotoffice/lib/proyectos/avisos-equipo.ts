@@ -126,7 +126,7 @@ const TOPE_FILAS = 5000;
 /**
  * Resumen del día (cron de las 8 de Buenos Aires): a cada persona del equipo, sus trabajos
  * atrasados, de hoy y de mañana, y sus tareas de proyectos atrasadas o de hoy. Sólo si tiene algo,
- * con Proyectos encendido y sin los proyectos suspendidos. Devuelve contadores.
+ * con Proyectos encendido y sin los proyectos suspendidos ni los que esperan revisión (traídos de Alboom). Devuelve contadores.
  */
 export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promise<{ personas: number; enviados: number; fallidos: number }> {
   const ahora = (deps.ahora ?? (() => new Date()))();
@@ -158,7 +158,7 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
   const vivos = new Set(abiertos.map((a) => a.subjectId));
   const proyectoIds = [...new Set([...recorridos.map((r) => r.subjectId), ...tareas.map((t) => t.subjectId)])];
   const proyectos = proyectoIds.length
-    ? await prisma.fotofficeProyecto.findMany({ where: { id: { in: proyectoIds } }, select: { id: true, workspaceId: true, name: true, suspendedAt: true } })
+    ? await prisma.fotofficeProyecto.findMany({ where: { id: { in: proyectoIds } }, select: { id: true, workspaceId: true, name: true, suspendedAt: true, revisarDesde: true } })
     : [];
   const proyectoDe = new Map(proyectos.map((p) => [p.id, p]));
   const etapaIds = [...new Set(recorridos.map((r) => r.stageId).filter((s): s is string => !!s))];
@@ -175,12 +175,12 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
   };
   for (const r of recorridos) {
     const p = proyectoDe.get(r.subjectId);
-    if (!p || p.workspaceId !== r.workspaceId || p.suspendedAt) continue;
+    if (!p || p.workspaceId !== r.workspaceId || p.suspendedAt || p.revisarDesde) continue;
     bolsa(r.workspaceId, r.ownerUserId!).trabajos.push({ id: p.id, titulo: p.name, etapa: (r.stageId && etapaDe.get(r.stageId)) || null, vence: r.stageDueAt });
   }
   for (const t of tareas) {
     const p = proyectoDe.get(t.subjectId);
-    if (!p || p.workspaceId !== t.workspaceId || p.suspendedAt || !vivos.has(t.subjectId)) continue;
+    if (!p || p.workspaceId !== t.workspaceId || p.suspendedAt || p.revisarDesde || !vivos.has(t.subjectId)) continue;
     bolsa(t.workspaceId, t.assigneeUserId!).tareas.push({ id: t.id, titulo: `${t.title} · ${p.name}`, etapa: null, vence: t.dueAt });
   }
 

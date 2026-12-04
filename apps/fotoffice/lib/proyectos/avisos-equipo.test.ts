@@ -98,6 +98,13 @@ describe("enviarResumenesDelDia", () => {
     expect(await enviarResumenesDelDia(deps)).toEqual({ personas: 0, enviados: 0, fallidos: 0 });
   });
 
+  it("los trabajos viejos traídos de Alboom que esperan revisión no entran", async () => {
+    B.datos.fotofficeJourney[0]!.stageDueAt = finDe("2020-12-02");
+    B.datos.fotofficeProyecto.find((p) => p.id === "p1")!.revisarDesde = new Date("2026-12-03");
+    B.agregar("fotofficeTask", { id: "t9", workspaceId: "ws-1", journeyId: "j1", subjectType: "PROYECTO", subjectId: "p1", title: "Vieja", assigneeUserId: 20, dueAt: finDe("2020-12-01"), doneAt: null });
+    expect(await enviarResumenesDelDia(deps)).toEqual({ personas: 0, enviados: 0, fallidos: 0 });
+  });
+
   it("lo que vence más allá de mañana no manda correo", async () => {
     expect(await enviarResumenesDelDia(deps)).toEqual({ personas: 0, enviados: 0, fallidos: 0 });
     expect(enviados).toHaveLength(0);
