@@ -10,9 +10,11 @@ import { enlaceDeClienteGaleriaAction } from "@/app/actions/galerias";
  */
 export function CopiarEnlace(props: { tipo: "GALERIA"; galeriaClienteId: string } | { tipo: "CARPETA"; proyectoId: string }) {
   const [estado, setEstado] = useState<{ ok: boolean; texto: string } | null>(null);
+  const [manual, setManual] = useState<string | null>(null);
   const [pendiente, empezar] = useTransition();
 
   function copiar() {
+    setManual(null);
     empezar(async () => {
       const r =
         props.tipo === "GALERIA"
@@ -21,11 +23,22 @@ export function CopiarEnlace(props: { tipo: "GALERIA"; galeriaClienteId: string 
       if (!r.ok) return setEstado({ ok: false, texto: r.error });
       try {
         await navigator.clipboard.writeText(r.url);
-        setEstado({ ok: true, texto: "Copiado" });
+        setEstado({ ok: true, texto: "Copiado. Mandáselo sólo a esa persona." });
       } catch {
-        setEstado({ ok: false, texto: "No se pudo copiar" });
+        // Safari pierde el permiso del portapapeles después de esperar al servidor: se muestra para copiarlo a mano.
+        setEstado(null);
+        setManual(r.url);
       }
     });
+  }
+
+  if (manual) {
+    return (
+      <span className="flex w-full flex-col gap-1 sm:w-80">
+        <input className="fo-input w-full text-xs" readOnly value={manual} autoFocus onFocus={(e) => e.currentTarget.select()} aria-label="Enlace para copiar" />
+        <span className="text-xs text-[var(--fo-muted)]">Copialo a mano y mandáselo sólo a esa persona.</span>
+      </span>
+    );
   }
 
   return (

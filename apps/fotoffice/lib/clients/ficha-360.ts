@@ -145,6 +145,7 @@ export async function cargarGalerias(workspaceId: string, clientId: string): Pro
     status: true,
     minSelect: true,
     maxSelect: true,
+    proyectoId: true,
     proyecto: { select: { name: true, clientId: true, client: { select: { firstName: true, lastName: true, businessName: true } } } },
     _count: { select: { fotos: { where: { status: "LISTA" } } } },
   } as const;
@@ -177,6 +178,7 @@ export async function cargarGalerias(workspaceId: string, clientId: string): Pro
   return [
     ...propias.map((g) => ({
       id: g.id,
+      proyectoId: g.proyectoId,
       nombre: g.name,
       proyectoNombre: g.proyecto.name,
       publicada: g.status === "PUBLICADA",
@@ -185,6 +187,7 @@ export async function cargarGalerias(workspaceId: string, clientId: string): Pro
     })),
     ...invitaciones.map((i) => ({
       id: i.galeria.id,
+      proyectoId: i.galeria.proyectoId,
       nombre: i.galeria.name,
       proyectoNombre: i.galeria.proyecto.name,
       publicada: i.galeria.status === "PUBLICADA",
@@ -192,6 +195,19 @@ export async function cargarGalerias(workspaceId: string, clientId: string): Pro
       invitados: [invitado(i, i.galeria)],
     })),
   ];
+}
+
+/**
+ * Los proyectos del cliente que tienen alguna galería publicada. Sólo ids (no expone la galería), así
+ * que no depende del permiso de Galerías: sirve para no pedir «publicar la galería» de más.
+ */
+export async function cargarProyectosConGaleria(workspaceId: string, clientId: string): Promise<string[]> {
+  const filas = await prisma.fotofficeGaleria.findMany({
+    where: { workspaceId, status: "PUBLICADA", archivedAt: null, proyecto: { clientId, workspaceId } },
+    select: { proyectoId: true },
+    take: 200,
+  });
+  return [...new Set(filas.map((f) => f.proyectoId))];
 }
 
 /**
@@ -234,11 +250,12 @@ export async function cargarEnlaces(workspaceId: string, clientId: string, ahora
   ];
 }
 
-export type EntregadoPosventa = { proyectoId: string; nombre: string; grupo: Grupo; entregado: string; testimonio: EstadoTestimonio };
+/** `testimonio` es null cuando quien mira no puede ver los testimonios (módulo del sitio web). */
+export type EntregadoPosventa = { proyectoId: string; nombre: string; grupo: Grupo; entregado: string; testimonio: EstadoTestimonio | null };
 export type CargaPosventa = { entregados: EntregadoPosventa[]; fechas: FechaProxima[]; ultimoEntregado: string | null };
 
 /** Lo entregado en los últimos 18 meses con su testimonio, y las fechas próximas del cliente. */
-export async function cargarPosventa(workspaceId: string, clientId: string, ahora: Date, hoy: string): Promise<CargaPosventa> {
+export async function cargarPosventa(workspaceId: string, clientId: string, ahora: Date, hoy: string, conTestimonios: boolean): Promise<CargaPosventa> {
   const desde = new Date(ahora.getTime() - DIAS_POSVENTA * DIA);
   const [proyectos, perfil] = await Promise.all([
     prisma.fotofficeProyecto.findMany({
@@ -258,7 +275,7 @@ export async function cargarPosventa(workspaceId: string, clientId: string, ahor
       })
     : [];
   const ids = cerrados.map((c) => c.subjectId);
-  const [testimonios, invitaciones] = ids.length
+  const [testimonios, invitaciones] = ids.length && conTestimonios
     ? await Promise.all([
         prisma.fotofficeTestimonio.findMany({ where: { workspaceId, proyectoId: { in: ids } }, select: { proyectoId: true, calificacion: true } }),
         prisma.fotofficeTestimonioInvitacion.findMany({
@@ -278,7 +295,9 @@ export async function cargarPosventa(workspaceId: string, clientId: string, ahor
     const p = proyectoDe.get(c.subjectId);
     if (!p || vistos.has(p.id) || !c.closedAt) continue;
     vistos.add(p.id);
-    const testimonio: EstadoTestimonio = dejo.has(p.id)
+    const testimonio: EstadoTestimonio | null = !conTestimonios
+      ? null
+      : dejo.has(p.id)
       ? { tipo: "DEJO", estrellas: dejo.get(p.id) ?? null }
       : invitado.has(p.id)
         ? { tipo: "INVITADO", enviada: ymdAr(invitado.get(p.id))! }

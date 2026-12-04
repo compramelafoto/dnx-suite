@@ -41,7 +41,7 @@ function invitado(p: Partial<GaleriaInvitado>): GaleriaInvitado {
 }
 
 function datos(p: Partial<DatosAhora>): DatosAhora {
-  return { trabajos: [], suspendidos: 0, paraRevisar: 0, deuda: null, ultimoPago: null, galerias: [], cuestionariosPendientes: [], ...p };
+  return { trabajos: [], suspendidos: 0, paraRevisar: 0, deuda: null, ultimoPago: null, galerias: [], proyectosConGaleria: [], cuestionariosPendientes: [], ...p };
 }
 
 describe("esperaDe", () => {
@@ -96,6 +96,7 @@ describe("frasesFalta", () => {
       galerias: [
         {
           id: "g1",
+          proyectoId: "p1",
           nombre: "XV Sofía",
           proyectoNombre: "XV Sofía",
           publicada: true,
@@ -142,6 +143,13 @@ describe("frasesFalta", () => {
   it("antes del evento no se pide publicar la galería", () => {
     const r = frasesFalta(datos({ trabajos: [trabajo({ nombre: "Fotolibro XV", fase: "ELECCION", evento: "2027-01-09" })] }), pesosPedido, hoy);
     expect(r.frases).toEqual([]);
+  });
+  it("«publicar la galería» se cruza por proyecto y no depende de ver las galerías", () => {
+    const eleccion = trabajo({ proyectoId: "a", nombre: "Boda Ana", fase: "ELECCION" });
+    expect(frasesFalta(datos({ trabajos: [eleccion], galerias: [], proyectosConGaleria: ["a"] }), pesosPedido, hoy).frases).toEqual([]);
+    expect(frasesFalta(datos({ trabajos: [eleccion], proyectosConGaleria: null }), pesosPedido, hoy).frases).toEqual([]);
+    const otro = trabajo({ proyectoId: "b", nombre: "Boda Ana", fase: "ELECCION" });
+    expect(frasesFalta(datos({ trabajos: [otro], proyectosConGaleria: ["a"] }), pesosPedido, hoy).frases).toEqual([{ texto: "publicar la galería de Boda Ana", quien: "nosotros" }]);
   });
   it("cliente sin nada: sin frases", () => expect(frasesFalta(datos({}), pesosPedido, hoy)).toEqual({ frases: [], mas: 0 }));
 });

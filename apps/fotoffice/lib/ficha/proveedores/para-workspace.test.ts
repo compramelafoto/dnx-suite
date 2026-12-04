@@ -20,7 +20,7 @@ beforeEach(() => H.modulo.mockReset());
 
 describe("proveedoresParaWorkspace — las fuentes siguen a los módulos encendidos", () => {
   it("con caja, socios, proyectos y galerías encendidos: todas las fuentes", async () => {
-    conModulos(["cash", "members", "projects", "gallery"]);
+    conModulos(["cash", "members", "projects", "gallery", "website"]);
     expect(await claves()).toEqual(PROVEEDORES_FICHA.map((p) => p.clave));
   });
 
@@ -42,7 +42,7 @@ describe("proveedoresParaWorkspace — las fuentes siguen a los módulos encendi
 
   it("sin ninguno: quedan las fuentes que no dependen de módulo", async () => {
     conModulos([]);
-    expect(await claves()).toEqual(["notas", "eventos-persona", "historial-cliente", "historial-socio", "campos", "mensajes", "adjuntos", "testimonios"]);
+    expect(await claves()).toEqual(["notas", "eventos-persona", "historial-cliente", "historial-socio", "campos", "mensajes", "adjuntos"]);
   });
 
   it("sin proyectos ni galerías: no lee sus pasos ni su actividad", async () => {
@@ -55,7 +55,7 @@ describe("proveedoresParaWorkspace — las fuentes siguen a los módulos encendi
   it("pregunta por el workspace recibido, una vez por módulo", async () => {
     conModulos([]);
     await claves("ws-9");
-    expect(H.modulo.mock.calls.map((c) => c[0])).toEqual(["ws-9", "ws-9", "ws-9", "ws-9"]);
-    expect(H.modulo.mock.calls.map((c) => c[1]).sort()).toEqual(["cash", "gallery", "members", "projects"]);
+    expect(H.modulo.mock.calls.map((c) => c[0])).toEqual(["ws-9", "ws-9", "ws-9", "ws-9", "ws-9"]);
+    expect(H.modulo.mock.calls.map((c) => c[1]).sort()).toEqual(["cash", "gallery", "members", "projects", "website"]);
   });
 });

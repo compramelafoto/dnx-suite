@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { WEBSITE_MODULE_KEY } from "@/lib/website/constants";
 import { whereCorte, type Proveedor } from "../linea-de-tiempo";
 import { filas } from "./comun";
 
@@ -12,6 +13,7 @@ const CANAL: Record<string, string> = { EMAIL: "Por correo", WHATSAPP: "Por What
 export const proveedorTestimonios: Proveedor = {
   clave: "testimonios",
   tipo: "testimonios",
+  moduloVer: WEBSITE_MODULE_KEY,
   async traer(ctx, persona, antesDe, take, opciones) {
     if (!persona.clientId) return [];
     const [invitaciones, testimonios] = await Promise.all([

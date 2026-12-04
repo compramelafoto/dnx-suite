@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Desplegable } from "@/components/ficha/desplegable";
-import { PedirTestimonioFicha } from "@/components/website/testimonios/pedir-testimonio-ficha";
+import { PedirTestimonio } from "@/components/website/testimonios/pedir-testimonio";
 import { hrefVerEnFicha } from "@/lib/ficha/detalle-en-ficha";
 import { GRUPO_INFO } from "@/lib/proyectos/grupos-puro";
 import { ddmm, textoTestimonio } from "@/lib/clients/ficha-360-puro";
@@ -15,7 +15,8 @@ function haceCuanto(fecha: string, hoy: string): string {
 }
 
 /** «Después de la entrega» de la ficha del cliente: lo entregado, el testimonio y las fechas próximas. */
-export function DespuesDeLaEntrega({ datos, clientId, hoy }: { datos: CargaPosventa; clientId: string; hoy: string }) {
+/** `puedePedir`: la guarda de «Pedir testimonio» resuelta una sola vez en la página. */
+export function DespuesDeLaEntrega({ datos, clientId, hoy, puedePedir }: { datos: CargaPosventa; clientId: string; hoy: string; puedePedir: boolean }) {
   if (datos.entregados.length === 0 && datos.fechas.length === 0) return null;
   const detalle = datos.ultimoEntregado ? `Último entregado ${haceCuanto(datos.ultimoEntregado, hoy)}` : null;
 
@@ -31,10 +32,11 @@ export function DespuesDeLaEntrega({ datos, clientId, hoy }: { datos: CargaPosve
                 </Link>
                 <span className="text-[var(--fo-muted)]">
                   {" · "}
-                  {GRUPO_INFO[e.grupo].corto} · entregado {ddmm(e.entregado)} · {textoTestimonio(e.testimonio)}
+                  {GRUPO_INFO[e.grupo].corto} · entregado {ddmm(e.entregado)}
+                  {e.testimonio ? ` · ${textoTestimonio(e.testimonio)}` : null}
                 </span>
               </span>
-              {e.testimonio.tipo === "SIN_PEDIR" ? <PedirTestimonioFicha clientId={clientId} proyectoId={e.proyectoId} compacto /> : null}
+              {puedePedir && e.testimonio?.tipo === "SIN_PEDIR" ? <PedirTestimonio clientId={clientId} proyectoId={e.proyectoId} compacto /> : null}
             </li>
           ))}
         </ul>

@@ -50,15 +50,18 @@ export const proveedorGalerias: Proveedor = {
     if (!persona.clientId) return [];
     const [propias, invitado] = await Promise.all([
       prisma.fotofficeGaleria.findMany({ where: { workspaceId: ctx.workspaceId, proyecto: { clientId: persona.clientId, workspaceId: ctx.workspaceId } }, select: { id: true } }),
-      prisma.fotofficeGaleriaCliente.findMany({ where: { workspaceId: ctx.workspaceId, clientId: persona.clientId }, select: { galeriaId: true } }),
+      prisma.fotofficeGaleriaCliente.findMany({ where: { workspaceId: ctx.workspaceId, clientId: persona.clientId }, select: { id: true, galeriaId: true } }),
     ]);
-    const ids = [...new Set([...propias.map((g) => g.id), ...invitado.map((i) => i.galeriaId)])];
-    if (ids.length === 0) return [];
+    const idsPropias = propias.map((g) => g.id);
+    const deProyectoPropio = new Set(idsPropias);
+    // En galerías de proyectos de otra persona sólo cuenta lo que hizo el propio cliente, nunca lo de otros invitados.
+    const misAccesos = invitado.filter((i) => !deProyectoPropio.has(i.galeriaId)).map((i) => i.id);
+    if (idsPropias.length === 0 && misAccesos.length === 0) return [];
     const eventos = await prisma.fotofficeGaleriaEvento.findMany({
       where: {
         workspaceId: ctx.workspaceId,
-        galeriaId: { in: ids },
         type: { in: TIPOS_GALERIA_EN_LINEA },
+        OR: [{ galeriaId: { in: idsPropias } }, { galeriaClienteId: { in: misAccesos } }],
         AND: [whereCorte("createdAt", PREFIJO, antesDe, opciones?.idTope) as Prisma.FotofficeGaleriaEventoWhereInput],
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],

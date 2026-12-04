@@ -75,13 +75,14 @@ describe("proyectos", () => {
 describe("galerías", () => {
   it("lee sólo los hechos importantes de las galerías del cliente", async () => {
     H.galeria.mockResolvedValue([{ id: "g1" }]);
-    H.galeriaCliente.mockResolvedValue([{ galeriaId: "g2" }]);
+    H.galeriaCliente.mockResolvedValue([{ id: "gc9", galeriaId: "g2" }]);
     H.galeriaEvento.mockResolvedValue([
       { id: "v1", type: "ENTRO", createdAt: F, galeria: { name: "XV Sofía" }, galeriaCliente: { name: "Sofía" } },
     ]);
     const [e] = await proveedorGalerias.traer(CTX, CLIENTE, null, 30);
     const where = H.galeriaEvento.mock.calls[0]![0].where;
-    expect(where).toMatchObject({ workspaceId: "ws-1", galeriaId: { in: ["g1", "g2"] }, type: { in: TIPOS_GALERIA_EN_LINEA } });
+    // En las galerías ajenas sólo cuenta lo del propio acceso del cliente, nunca lo de otros invitados.
+    expect(where).toMatchObject({ workspaceId: "ws-1", type: { in: TIPOS_GALERIA_EN_LINEA }, OR: [{ galeriaId: { in: ["g1"] } }, { galeriaClienteId: { in: ["gc9"] } }] });
     expect(TIPOS_GALERIA_EN_LINEA).not.toContain("ENLACE_COPIADO");
     expect(e).toMatchObject({ id: "galerias:v1", tipo: "galerias", titulo: "Sofía entró a la galería XV Sofía" });
   });
@@ -99,6 +100,11 @@ describe("testimonios", () => {
 });
 
 describe("armarLinea y el permiso «Ver» de cada módulo", () => {
+  it("sin «Ver» en el sitio web no consulta los testimonios", async () => {
+    const sinSitio = { role: "STAFF", levels: { website: "NONE" } } as never;
+    await armarLinea({ proveedores: [proveedorTestimonios], ctx: { workspaceId: "ws-1", role: "STAFF", acceso: sinSitio }, persona: CLIENTE, filtro: null, cursor: null });
+    expect(H.invitacion).not.toHaveBeenCalled();
+  });
   it("sin «Ver» en Proyectos no consulta los pasos; con filtro «galerias» sólo consulta galerías", async () => {
     const sinProyectos = { role: "STAFF", levels: { projects: "NONE", gallery: "VIEW" } } as never;
     await armarLinea({ proveedores: [proveedorProyectos, proveedorGalerias], ctx: { workspaceId: "ws-1", role: "STAFF", acceso: sinProyectos }, persona: CLIENTE, filtro: null, cursor: null });

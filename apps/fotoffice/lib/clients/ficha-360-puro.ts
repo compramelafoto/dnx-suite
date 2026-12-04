@@ -47,6 +47,7 @@ export type GaleriaInvitado = {
 
 export type GaleriaResumen = {
   id: string;
+  proyectoId: string;
   nombre: string;
   proyectoNombre: string;
   publicada: boolean;
@@ -63,6 +64,8 @@ export type DatosAhora = {
   deuda: { aCobrar: number; vencido: number } | null;
   ultimoPago: string | null;
   galerias: GaleriaResumen[];
+  /** Proyectos del cliente con alguna galería publicada (no depende de poder ver las galerías); null si no se pudo mirar. */
+  proyectosConGaleria: string[] | null;
   cuestionariosPendientes: string[];
 };
 
@@ -138,8 +141,10 @@ export function frasesFalta(d: DatosAhora, pesos: (n: number) => string, hoy: st
   for (const tr of d.trabajos) if (tr.espera === "RETIRAR") c(`retirar ${tr.nombre}`);
   for (const q of d.cuestionariosPendientes) c(`responder el cuestionario ${q}`);
 
-  const conGaleria = new Set(d.galerias.filter((g) => g.publicada && g.ajena === null).map((g) => g.proyectoNombre));
-  for (const tr of d.trabajos) if (tr.fase === "ELECCION" && !tr.espera && !(tr.evento && tr.evento > hoy) && !conGaleria.has(tr.nombre)) n(`publicar la galería de ${tr.nombre}`);
+  if (d.proyectosConGaleria) {
+    const conGaleria = new Set(d.proyectosConGaleria);
+    for (const tr of d.trabajos) if (tr.fase === "ELECCION" && !tr.espera && !(tr.evento && tr.evento > hoy) && !conGaleria.has(tr.proyectoId)) n(`publicar la galería de ${tr.nombre}`);
+  }
   for (const tr of d.trabajos) if (tr.espera === "ENTREGAR") n(`entregar ${tr.nombre}`);
   for (const tr of d.trabajos) if (tr.semaforo === "ROJO" && !tr.espera) n(`${tr.faseTitulo} de ${tr.nombre}`);
 

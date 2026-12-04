@@ -59,7 +59,10 @@ import { ClientForm } from "../client-form";
 import { FranjaAhora } from "@/components/clientes/franja-ahora";
 import { GaleriasYEnlaces } from "@/components/clientes/galerias-y-enlaces";
 import { DespuesDeLaEntrega } from "@/components/clientes/despues-de-la-entrega";
-import { cargarAhora, cargarEnlaces, cargarGalerias, cargarPosventa, cargarUltimoPago } from "@/lib/clients/ficha-360";
+import { cargarAhora, cargarEnlaces, cargarGalerias, cargarPosventa, cargarProyectosConGaleria, cargarUltimoPago } from "@/lib/clients/ficha-360";
+import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
+import { contextoDelPanelMensaje } from "@/lib/plantillas/ficha";
+import { WEBSITE_MODULE_KEY } from "@/lib/website/constants";
 import type { DatosAhora } from "@/lib/clients/ficha-360-puro";
 import { GALLERY_MODULE_KEY } from "@/lib/galerias/acceso";
 import { linkClientToMemberAction } from "../actions";
@@ -166,13 +169,21 @@ export default async function ClientePage({
   const hoy = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Argentina/Buenos_Aires" }).format(ahora);
   const ctxProyectos = { workspaceId: workspace.id, userId: user.id, userLabel: etiquetaDeUsuario(user), role: acceso.role, acceso };
   const veProyectos = proyectos !== null;
-  const veGalerias = puede(acceso, "ver", GALLERY_MODULE_KEY);
-  const [carga360, ultimoPago, galerias, enlaces, posventa] = await Promise.all([
+  const [galeriasEncendidas, sitioEncendido] = await Promise.all([
+    isModuleEnabledForWorkspace(workspace.id, GALLERY_MODULE_KEY),
+    isModuleEnabledForWorkspace(workspace.id, WEBSITE_MODULE_KEY),
+  ]);
+  const veGalerias = galeriasEncendidas && puede(acceso, "ver", GALLERY_MODULE_KEY);
+  const veTestimonios = sitioEncendido && puede(acceso, "ver", WEBSITE_MODULE_KEY);
+  // La guarda de «Pedir testimonio», una sola vez (la acción la vuelve a exigir).
+  const puedePedirTestimonio = sitioEncendido && (await contextoDelPanelMensaje("CLIENTE", cliente.id)) !== null;
+  const [carga360, ultimoPago, galerias, enlaces, posventa, proyectosConGaleria] = await Promise.all([
     veProyectos ? cargarAhora(ctxProyectos, cliente.id, ahora, hoy) : Promise.resolve(null),
     vePedidos && puede(acceso, "verDinero", CASH_MODULE_KEY) ? cargarUltimoPago(workspace.id, cliente.id) : Promise.resolve(null),
     veGalerias ? cargarGalerias(workspace.id, cliente.id) : Promise.resolve([]),
     veGalerias || veProyectos ? cargarEnlaces(workspace.id, cliente.id, ahora) : Promise.resolve([]),
-    veProyectos ? cargarPosventa(workspace.id, cliente.id, ahora, hoy) : Promise.resolve(null),
+    veProyectos ? cargarPosventa(workspace.id, cliente.id, ahora, hoy, veTestimonios) : Promise.resolve(null),
+    veProyectos && galeriasEncendidas ? cargarProyectosConGaleria(workspace.id, cliente.id) : Promise.resolve(null),
   ]);
   const pedidosActivos = pedidos?.filter((p) => p.estado !== "CANCELADO") ?? null;
   const datosAhora: DatosAhora | null = carga360
@@ -183,6 +194,7 @@ export default async function ClientePage({
           : null,
         ultimoPago,
         galerias,
+        proyectosConGaleria,
         cuestionariosPendientes: [...new Set(cuestionarios.pendientes.map((q) => q.cuestionarioNombre))],
       }
     : null;
@@ -401,7 +413,7 @@ export default async function ClientePage({
         principal={
           <>
             <GaleriasYEnlaces galerias={galerias} enlaces={enlacesVisibles} puedeCopiar={canEdit} />
-            {posventa ? <DespuesDeLaEntrega datos={posventa} clientId={cliente.id} hoy={hoy} /> : null}
+            {posventa ? <DespuesDeLaEntrega datos={posventa} clientId={cliente.id} hoy={hoy} puedePedir={puedePedirTestimonio} /> : null}
             {cajaHabilitada ? (
               <Desplegable titulo="Consumo" detalle={movimientos.length > 0 ? `${movimientos.length} movimientos` : "Sin movimientos"}>
                 <MovementsTable movements={movimientos} showAccount />
