@@ -22,6 +22,7 @@ type Overview = {
   canAfford: boolean;
   nextAllowedAt: string | null;
   blockedReason: string | null;
+  unreadReplies?: number;
   history: Array<{
     id: string;
     subject: string;
@@ -110,7 +111,10 @@ export default function CampaniasPage() {
           <h1 className="text-2xl font-semibold text-[#1a1a1a]">Campañas de correo</h1>
           <p className="text-sm text-[#6b7280]">
             Escribiles a tus clientes que aceptaron recibir tus novedades: álbumes nuevos, preventas, promociones
-            y tus servicios. Las respuestas te llegan a tu correo.
+            y tus servicios.{" "}
+            <a className="underline" href="/fotografo/campanias/respuestas">
+              Ver respuestas{ov.unreadReplies ? ` (${ov.unreadReplies} sin leer)` : ""}
+            </a>
           </p>
         </div>
 

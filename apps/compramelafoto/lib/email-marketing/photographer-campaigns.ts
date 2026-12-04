@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { filtrarDestinatariosDePrueba } from "@/lib/demos/identidad";
 import { canAffordService, computeBalance } from "@/lib/credits/ledger";
 import { addCreditMovement, listCreditMovements } from "@/lib/credits/store";
+import { buildReplyAddress } from "./campaign-reply-address";
 import { walletCurrencyOfUser } from "@/lib/credits/view";
 import {
   CAMPAIGN_PRICE_SETTING_KEY,
@@ -24,10 +25,21 @@ import {
 } from "./photographer-campaign-rules";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Dirección de respuesta propia del envío (va a la bandeja del panel) si la bandeja está activa;
+ * si no, null y se responde directo al correo del fotógrafo. Se arma acá para no importar la
+ * bandeja (que importa este archivo).
+ */
+function replyAddressFor(sendId: string): string | null {
+  const secret = unsubscribeSecret();
+  if (!secret || !process.env.RESEND_INBOUND_WEBHOOK_SECRET?.trim()) return null;
+  return buildReplyAddress(sendId, secret);
+}
 const SENDS_PER_RUN = Number.parseInt(process.env.CLF_CAMPAIGNS_RATE_PER_RUN ?? "40", 10);
 const PAUSE_MS = 125;
 
-function unsubscribeSecret(): string | null {
+export function unsubscribeSecret(): string | null {
   return process.env.CLF_CAMPAIGNS_SECRET?.trim() || process.env.CRON_SECRET?.trim() || null;
 }
 
@@ -77,7 +89,7 @@ async function sendStats(photographerId: number, now: Date) {
 /** Lo que ve el fotógrafo antes de mandar: a cuántos llega, cuánto cuesta y si le alcanza. */
 export async function campaignOverview(photographerId: number, now = new Date()) {
   const currency = await walletCurrencyOfUser(photographerId);
-  const [consents, recent, setting, movements, last, history, stats] = await Promise.all([
+  const [consents, recent, setting, movements, last, history, stats, unreadReplies] = await Promise.all([
     activeConsents(photographerId),
     recentSendEmails(photographerId, now),
     prisma.systemSettings.findUnique({ where: { key: CAMPAIGN_PRICE_SETTING_KEY } }),
@@ -90,6 +102,7 @@ export async function campaignOverview(photographerId: number, now = new Date())
       select: { id: true, subject: true, status: true, recipientsCount: true, chargedMinor: true, currency: true, queuedAt: true, sentAt: true },
     }),
     sendStats(photographerId, now),
+    prisma.clfPhotographerInboxMessage.count({ where: { photographerId, direction: "IN", readAt: null } }),
   ]);
   const { recipients, cappedOut } = selectRecipients(consents, recent);
   const price = pricePerRecipient(setting?.isActive ? setting.value : null, currency);
@@ -107,6 +120,7 @@ export async function campaignOverview(photographerId: number, now = new Date())
     canAfford: recipients.length > 0 && canAffordService(balance, totalMinor),
     nextAllowedAt: nextCampaignAllowedAt(last, now)?.toISOString() ?? null,
     blockedReason: campaignHealthBlock(stats),
+    unreadReplies,
     history: history.map((h) => ({
       ...h,
       queuedAt: h.queuedAt?.toISOString() ?? null,
@@ -247,6 +261,7 @@ export async function processPhotographerCampaignQueue() {
       await prisma.clfPhotographerCampaignSend.update({ where: { id: send.id }, data: { status: "SENT", sentAt: new Date(), error: "demo" } });
       continue;
     }
+    const replyTo = replyAddressFor(send.id) ?? c.photographerEmail;
     const { html, text } = renderCampaignEmail({
       photographerName: c.photographerName,
       campaign: { subject: c.subject, body: c.body, buttonLabel: c.buttonLabel, buttonUrl: c.buttonUrl },
@@ -260,7 +275,7 @@ export async function processPhotographerCampaignQueue() {
         subject: c.subject,
         html,
         text,
-        ...(c.photographerEmail ? { replyTo: c.photographerEmail } : {}),
+        ...(replyTo ? { replyTo } : {}),
         headers: {
           "List-Unsubscribe": `<${links.oneClick}>`,
           "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",

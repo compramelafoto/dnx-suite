@@ -29137,6 +29137,31 @@ model ClfPhotographerCampaignSend {
   @@index([photographerId, email, createdAt])
 }
 
+/// Bandeja del fotógrafo: respuestas de clientes a sus campañas (IN) y lo que contesta (OUT).
+model ClfPhotographerInboxMessage {
+  id             String    @id @default(cuid())
+  photographerId Int
+  campaignId     String
+  sendId         String
+  /// IN | OUT
+  direction      String
+  fromEmail      String
+  fromName       String?
+  toEmail        String
+  subject        String
+  text           String
+  messageId      String?
+  inReplyTo      String?
+  references     String?
+  /// Id de Resend (único para no guardar dos veces el mismo correo recibido).
+  resendId       String?   @unique
+  readAt         DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([photographerId, createdAt])
+  @@index([sendId, createdAt])
+}
+
 model ClfFxRate {
   id              String   @id @default(cuid())
   currency        String

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { casillaClf, leerAviso, verificarSvix } from "@/lib/inbound-email/parse";
 import { traerCorreo } from "@/lib/inbound-email/resend-api";
 import { guardarCorreo } from "@/lib/inbound-email/store";
+import { saveCampaignReply } from "@/lib/email-marketing/photographer-inbox";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,6 +51,8 @@ export async function POST(request: Request) {
   }
 
   try {
+    // Respuesta de un cliente a la campaña de un fotógrafo: va a la bandeja de ese fotógrafo.
+    if (await saveCampaignReply(correo)) return NextResponse.json({ ok: true, campania: true });
     const r = await guardarCorreo(correo);
     return NextResponse.json({ ok: true, ...r });
   } catch (error) {

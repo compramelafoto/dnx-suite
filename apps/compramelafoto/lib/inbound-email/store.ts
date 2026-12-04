@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { casillaClf, clasificar, type CorreoRecibido } from "./parse";
 import { listarRecibidos, traerCorreo } from "./resend-api";
+import { saveCampaignReply } from "@/lib/email-marketing/photographer-inbox";
 
 /** Tope del cuerpo guardado: un correo con imágenes incrustadas puede pesar varios MB. */
 const MAX_HTML = 500_000;
@@ -82,6 +83,8 @@ export async function sincronizarDesdeResend(opciones: { maxPaginas?: number } =
         continue;
       }
       try {
+        // Las respuestas a campañas de fotógrafos van a la bandeja de cada fotógrafo, no acá.
+        if (await saveCampaignReply(correo)) continue;
         if ((await guardarCorreo(correo)).guardado === "NUEVO") out.nuevos++;
       } catch (e) {
         out.errores.push(e instanceof Error ? e.message : "No se pudo guardar un correo.");
