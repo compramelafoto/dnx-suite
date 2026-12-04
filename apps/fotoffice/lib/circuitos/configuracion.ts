@@ -32,6 +32,7 @@ export const MENSAJES_CONFIG = {
   sinPermiso: "Sólo el dueño o un administrador pueden cambiar los circuitos.",
   circuitoNoEncontrado: "No encontramos ese circuito.",
   etapaNoEncontrada: "No encontramos esa etapa.",
+  responsableNoEsDelEquipo: "Elegí a alguien del equipo como responsable de la etapa.",
   motivoNoEncontrado: "No encontramos ese motivo.",
   nombreCircuito: `Escribí un nombre de hasta ${MAX_NOMBRE_CIRCUITO} caracteres.`,
   nombreEtapa: `Escribí un nombre de hasta ${MAX_NOMBRE_ETAPA} caracteres.`,
@@ -95,7 +96,7 @@ async function etapaDelWorkspace(db: Tx | typeof prisma, ctx: CtxConfiguracion, 
   if (typeof id !== "string" || id.length === 0) return null;
   return db.fotofficeStage.findFirst({
     where: { id, circuit: { workspaceId: ctx.workspaceId } },
-    select: { id: true, circuitId: true, archivedAt: true },
+    select: { id: true, circuitId: true, archivedAt: true, responsableUserId: true },
   });
 }
 
@@ -127,6 +128,8 @@ export type EtapaConfig = {
   /** Columna fijada a mano en el tablero de su grupo (null = automática). */
   fase: string | null;
   retiraEnLocal: boolean;
+  /** Persona del equipo que recibe el trabajo al entrar a esta etapa (null = el responsable del proyecto). */
+  responsableUserId: number | null;
   archivada: boolean;
   tareas: TareaModeloConfig[];
   reglas: Evento[];
@@ -157,7 +160,7 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
     ? await prisma.fotofficeStage.findMany({
         where: { circuitId: { in: ids }, circuit: { workspaceId: ctx.workspaceId } },
         orderBy: ORDEN_ETAPAS,
-        select: { id: true, circuitId: true, name: true, color: true, order: true, days: true, requireTasks: true, leadStatus: true, fase: true, retiraEnLocal: true, archivedAt: true },
+        select: { id: true, circuitId: true, name: true, color: true, order: true, days: true, requireTasks: true, leadStatus: true, fase: true, retiraEnLocal: true, responsableUserId: true, archivedAt: true },
       })
     : [];
   const idsEtapas = etapas.map((e) => e.id);
@@ -197,6 +200,7 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
           leadStatus: e.leadStatus,
           fase: e.fase,
           retiraEnLocal: e.retiraEnLocal,
+          responsableUserId: e.responsableUserId ?? null,
           archivada: e.archivedAt !== null,
           tareas: tareas.filter((t) => t.stageId === e.id).map((t) => ({ title: t.title, days: t.days, required: t.required })),
           reglas: reglas.filter((r) => r.stageId === e.id).map((r) => r.event as Evento),
@@ -352,7 +356,7 @@ export async function crearEtapa(
 export async function editarEtapa(
   ctx: CtxConfiguracion,
   id: string,
-  datos: { name: unknown; days: unknown; color: unknown; requireTasks: unknown; leadStatus: unknown; fase?: unknown; retiraEnLocal?: unknown },
+  datos: { name: unknown; days: unknown; color: unknown; requireTasks: unknown; leadStatus: unknown; fase?: unknown; retiraEnLocal?: unknown; responsableUserId?: unknown },
 ): Promise<Resultado> {
   if (!puedeConfigurar(ctx)) return NEGADO;
   const name = limpiarNombre(datos.name, MAX_NOMBRE_ETAPA);
@@ -379,9 +383,26 @@ export async function editarEtapa(
     vista.fase = fase as string | null;
   }
   if (datos.retiraEnLocal !== undefined) vista.retiraEnLocal = datos.retiraEnLocal === true;
+  // Responsable de la etapa: sólo si el formulario lo trae. Vacío lo quita.
+  const aCargo: { responsableUserId?: number | null } = {};
+  if (datos.responsableUserId !== undefined) {
+    const v = datos.responsableUserId;
+    if (v === null || v === "") aCargo.responsableUserId = null;
+    else {
+      const userId = typeof v === "number" ? v : typeof v === "string" && /^\d{1,10}$/.test(v) ? Number(v) : NaN;
+      // El mismo que ya tenía (aunque ya no sea del equipo) se acepta: guardar la etapa no lo cambia.
+      const miembro = Number.isSafeInteger(userId) && userId === etapa.responsableUserId
+        ? { id: "sin-cambio" }
+        : Number.isSafeInteger(userId)
+        ? await prisma.workspaceMembership.findFirst({ where: { workspaceId: ctx.workspaceId, userId }, select: { id: true } })
+        : null;
+      if (!miembro) return falla(M.responsableNoEsDelEquipo);
+      aCargo.responsableUserId = userId;
+    }
+  }
   await prisma.fotofficeStage.updateMany({
     where: { id: etapa.id, circuit: { workspaceId: ctx.workspaceId } },
-    data: { name, days, color, requireTasks, leadStatus: leadStatus as string | null, ...vista },
+    data: { name, days, color, requireTasks, leadStatus: leadStatus as string | null, ...vista, ...aCargo },
   });
   return { ok: true };
 }

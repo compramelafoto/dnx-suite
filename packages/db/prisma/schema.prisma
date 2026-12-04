@@ -21406,6 +21406,8 @@ model FotofficeStage {
   fase          String?
   /// Al entrar acá el cliente retira en el local: el trabajo también se ve en «Listo para retirar» de Mostrador.
   retiraEnLocal Boolean   @default(false)
+  /// Responsable por defecto de la etapa (User.id): al entrar a la etapa el trabajo pasa a esta persona.
+  responsableUserId Int?
   archivedAt   DateTime?
   createdAt    DateTime  @default(now())
 

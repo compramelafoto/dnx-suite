@@ -83,7 +83,7 @@ export async function editarDatos(ctx: CtxProyectos, proyectoId: unknown, datos:
 
   try {
     return await prisma.$transaction(async (tx): Promise<ResultadoProyecto> => {
-      const p = await tx.fotofficeProyecto.findFirst({ where: { id: proyectoId, workspaceId }, select: { id: true } });
+      const p = await tx.fotofficeProyecto.findFirst({ where: { id: proyectoId, workspaceId }, select: { id: true, ownerUserId: true } });
       if (!p) return { ok: false, error: MENSAJES_PROYECTO.noExiste };
       for (const [campo, error] of [
         ["ownerUserId", MENSAJES_PROYECTO.responsable],
@@ -95,7 +95,9 @@ export async function editarDatos(ctx: CtxProyectos, proyectoId: unknown, datos:
         if (!miembro) return { ok: false, error };
       }
       await tx.fotofficeProyecto.updateMany({ where: { id: p.id, workspaceId }, data: cambios });
-      if (cambios.ownerUserId !== undefined) {
+      // Sólo si el responsable cambió de verdad: guardar otro dato no le saca el trabajo a quien lo
+      // tiene en su etapa (etapa 3, responsable por etapa).
+      if (cambios.ownerUserId !== undefined && cambios.ownerUserId !== p.ownerUserId) {
         await tx.fotofficeJourney.updateMany({
           where: { workspaceId, subjectType: "PROYECTO", subjectId: p.id, closedAt: null },
           data: { ownerUserId: cambios.ownerUserId },

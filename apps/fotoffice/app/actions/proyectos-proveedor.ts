@@ -11,6 +11,7 @@ import {
 } from "@/lib/proyectos/proveedor";
 import { avisarListoParaRetirar, type ResultadoAviso } from "@/lib/proyectos/aviso-listo-servidor";
 import { moverAFase } from "@/lib/proyectos/avance";
+import { avisarDespuesDeAvanzar } from "@/lib/proyectos/avisos-equipo";
 
 const SIN_PERMISO = { ok: false as const, error: MENSAJES_PROYECTO.sinPermiso };
 
@@ -60,6 +61,7 @@ export async function llegoDelProveedorAction(proyectoId: string): Promise<Resul
   if (typeof proyectoId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(proyectoId)) return { ok: false, error: MENSAJES_PROYECTO.datosInvalidos };
   const r = await moverAFase(ctx, proyectoId, "LISTO", "Llegó del laboratorio.");
   if (!r.ok) return r;
+  avisarDespuesDeAvanzar(ctx, r);
   revalidar(proyectoId);
   if (!r.movido) return { ok: true, etapa: r.etapa, avisado: null, avisoError: null };
   const aviso = await avisarListoParaRetirar(ctx.workspaceId, proyectoId, ctx.userId);
@@ -76,6 +78,7 @@ export async function instantaneasImpresasAction(proyectoId: string): Promise<Re
   if (typeof proyectoId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(proyectoId)) return { ok: false, error: MENSAJES_PROYECTO.datosInvalidos };
   const r = await moverAFase(ctx, proyectoId, "LISTO", "Instantáneas impresas en el estudio.");
   if (!r.ok) return r;
+  avisarDespuesDeAvanzar(ctx, r);
   revalidar(proyectoId);
   revalidatePath("/ventas/impresiones");
   if (!r.movido) return { ok: true, etapa: r.etapa, avisado: null, avisoError: null };

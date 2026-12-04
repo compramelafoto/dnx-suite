@@ -230,10 +230,8 @@ async function insertarProyecto(tx: Tx, ctx: CtxCircuitos, d: DatosProyecto): Pr
       plannedDueDate: fechaParaBase(p.plannedDueDate),
     })),
   });
-  const { journeyId } = await iniciarEnTransaccion(tx, ctx, { tipo: "PROYECTO", id }, d.circuitId);
-  if (d.ownerUserId !== null) {
-    await tx.fotofficeJourney.update({ where: { id: journeyId }, data: { ownerUserId: d.ownerUserId } });
-  }
+  // El recorrido toma solo su responsable (el de la primera etapa o, si no tiene, el del proyecto).
+  await iniciarEnTransaccion(tx, ctx, { tipo: "PROYECTO", id }, d.circuitId);
   return { id, numero: numero.display };
 }
 
