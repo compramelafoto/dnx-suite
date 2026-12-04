@@ -38,6 +38,7 @@ export const RUTAS_PANEL: readonly RutaPanel[] = [
   { ruta: "/fotografo/eventos", proposito: "eventos del fotógrafo", pagina: "app/fotografo/eventos/page.tsx" },
   { ruta: "/fotografo/clientes", proposito: "clientes del fotógrafo", pagina: "app/fotografo/clientes/page.tsx" },
   { ruta: "/fotografo/campanias", proposito: "campañas de correo a clientes que aceptaron novedades (se pagan con créditos)", pagina: "app/fotografo/campanias/page.tsx" },
+  { ruta: "/fotografo/campanias/respuestas", proposito: "respuestas de clientes a las campañas; se contestan desde ahí", pagina: "app/fotografo/campanias/respuestas/page.tsx" },
   { ruta: "/fotografo/analytics", proposito: "estadísticas de visitas y ventas", pagina: "app/fotografo/analytics/page.tsx" },
   { ruta: "/fotografo/negocio", proposito: "datos del negocio", pagina: "app/fotografo/negocio/page.tsx" },
   { ruta: "/fotografo/laboratorio", proposito: "laboratorio de impresión", pagina: "app/fotografo/laboratorio/page.tsx" },
