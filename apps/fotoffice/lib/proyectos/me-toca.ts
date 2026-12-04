@@ -13,7 +13,7 @@ const TOPE = 30;
 
 /**
  * «Me toca ahora» del inicio (etapa 3): los trabajos abiertos que hoy están a cargo de quien entra
- * (responsable del recorrido = yo), sin los suspendidos, lo atrasado primero. Sólo con «Ver» en
+ * (responsable del recorrido = yo), sin los suspendidos ni los que esperan revisión, lo atrasado primero. Sólo con «Ver» en
  * Proyectos y el módulo encendido. Vacío o con error, null: el inicio nunca se rompe por esto.
  */
 export async function meTocaDelInicio(user: { id: number }, workspaceId: string, ahora: Date): Promise<MeToca[] | null> {
@@ -25,12 +25,13 @@ export async function meTocaDelInicio(user: { id: number }, workspaceId: string,
       where: { workspaceId, subjectType: "PROYECTO", closedAt: null, ownerUserId: user.id },
       select: { subjectId: true, stageId: true, stageDueAt: true },
       orderBy: [{ stageDueAt: { sort: "asc", nulls: "last" } }],
-      take: TOPE * 2,
+      // Sin tope chico: los trabajos viejos de Alboom «para revisar» se descartan después y no deben tapar a los vigentes.
+      take: 1000,
     });
     if (recorridos.length === 0) return null;
     const [proyectos, etapas] = await Promise.all([
       prisma.fotofficeProyecto.findMany({
-        where: { workspaceId, id: { in: recorridos.map((r) => r.subjectId) }, suspendedAt: null },
+        where: { workspaceId, id: { in: recorridos.map((r) => r.subjectId) }, suspendedAt: null, revisarDesde: null },
         select: { id: true, name: true, number: true },
       }),
       prisma.fotofficeStage.findMany({
