@@ -20,6 +20,8 @@ import { aItemDePedido, ItemsPedido } from "@/components/pedidos/items-pedido";
 import { RegistrarCobro } from "@/components/pedidos/registrar-cobro";
 import { MarcarCompletado } from "@/components/pedidos/marcar-completado";
 import { ResumenDelPedido } from "@/components/pedidos/resumen-pedido";
+import { EntraYSale } from "@/components/finanzas/entra-y-sale";
+import { dineroDelEvento } from "@/lib/informes/por-evento";
 import { Desplegable } from "@/components/ficha/desplegable";
 import { TarjetaCitas } from "@/components/agenda/tarjeta-citas";
 import { puedeEnContexto } from "@/lib/access/policy";
@@ -257,6 +259,28 @@ export default async function PedidoPage({
     hoy,
   );
   const fechaDeEntrega = resumen.etiquetaFecha === "Fecha de entrega";
+  // «Entra y sale» (Finanzas › Por evento, el mismo bloque): sólo para quien ve costos. En una
+  // entrega del mostrador sólo si tiene costos cargados (si no, repite el resumen de arriba).
+  const dineroEvento =
+    costosYPagos && (!fechaDeEntrega || costosYPagos.cuentas.length > 0)
+      ? dineroDelEvento(
+          {
+            vendido: plan.total,
+            cobrado: plan.cobrado,
+            cancelado,
+            cuotas: plan.cuotas,
+            cuentas: costosYPagos.cuentas.map((c) => ({
+              id: c.id,
+              concepto: c.concepto,
+              proveedor: c.proveedor,
+              importe: c.importe,
+              vence: c.vence,
+              pagada: c.estado === "PAGADA",
+            })),
+          },
+          hoy,
+        )
+      : null;
   const sinCitas = citas ? citas.proximas.length + citas.recientes.length === 0 : true;
 
   return (
@@ -347,6 +371,27 @@ export default async function PedidoPage({
         />
       ) : null}
       {envio ? <EnviarPedido pedidoId={detalle.id} opciones={envio} /> : null}
+
+      {dineroEvento ? (
+        <Bloque id="entra-y-sale" titulo={fechaDeEntrega ? "Entra y sale" : "Entra y sale del evento"} vacio={false}>
+          <EntraYSale
+            dinero={dineroEvento}
+            angosto={enPanel}
+            pieEntra={
+              plan.cuotas.length > 0 ? (
+                <a href="#plan" className="fo-btn fo-btn-ghost text-xs">
+                  Ver el plan de cuotas
+                </a>
+              ) : null
+            }
+            pieSale={
+              <a href="#costos" className="fo-btn fo-btn-ghost text-xs">
+                {gestionaCuentas && !cancelado ? "Cargar o pagar costos" : "Ver los costos"}
+              </a>
+            }
+          />
+        </Bloque>
+      ) : null}
 
       <div className={enPanel ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
         <div className="min-w-0 space-y-4 self-start">

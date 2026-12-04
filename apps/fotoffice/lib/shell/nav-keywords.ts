@@ -71,7 +71,8 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/ventas/impresion/configuracion": ["impresoras", "kodak", "epson", "nitidez", "hojas", "tamanos", "papel"],
 
   // Informes
-  "/informes": ["tablero", "resumen", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes": ["tablero", "resumen", "informes", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes/eventos": ["eventos", "por evento", "ingresos", "egresos", "ganancia", "costos", "cobrar", "pagar", "margen", "rentabilidad", "bodas", "quince", "cuanto gane"],
   "/informes/resultados": ["ganancia", "perdida", "ingresos", "costos", "gastos", "rubros", "meses", "balance", "estado de resultados", "devengado", "percibido"],
   "/informes/ventas": ["ventas", "vendido", "facturado", "pedidos", "productos", "clientes", "vendedor", "categoria", "origen", "por producto", "ranking"],
   "/informes/embudo": ["embudo", "consultas", "conversion", "ganadas", "perdidas", "abiertas", "leads", "captacion", "por categoria", "por origen", "cierre"],
