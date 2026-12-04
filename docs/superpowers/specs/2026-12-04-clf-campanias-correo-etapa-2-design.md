@@ -34,13 +34,20 @@ plantillas y avisos automáticos que ya existen siguen gratis.
 - **Envío:** la misma tarea que manda las campañas del administrador (`process-email-campaigns`),
   a 8 por segundo.
 
+## Rebotes, quejas y devoluciones
+
+- Aviso de Resend en `/api/email-marketing/resend-webhook` (eventos `email.bounced` y
+  `email.complained`, firma en `RESEND_WEBHOOK_SECRET`). Marca el envío como rebotado o con queja;
+  una queja da de baja al cliente de ese fotógrafo en el acto.
+- Pausa automática: con quejas por encima del 0,3 % o rebotes por encima del 5 % (con 20 envíos o
+  más) en 30 días, el fotógrafo no puede mandar campañas nuevas y ve el motivo.
+- Al cerrar una campaña se devuelven en créditos los correos que no se pudieron mandar.
+
 ## Interruptor
 
 `CLF_CAMPAIGNS_ENABLED=1` (servidor) y `NEXT_PUBLIC_CLF_CAMPAIGNS_ENABLED=1` (menú). Apagado.
 
 ## Queda para después
 
-- Pausa automática por quejas de spam (> 0,3 %) y rebotes: necesita el webhook de eventos de
-  Resend. Hasta entonces se revisa a mano en Resend.
 - Foto en la plantilla (portada del álbum).
 - Bandeja de respuestas dentro del panel.

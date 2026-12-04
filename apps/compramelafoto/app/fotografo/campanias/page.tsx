@@ -21,6 +21,7 @@ type Overview = {
   availableMinor: number;
   canAfford: boolean;
   nextAllowedAt: string | null;
+  blockedReason: string | null;
   history: Array<{
     id: string;
     subject: string;
@@ -100,7 +101,7 @@ export default function CampaniasPage() {
   if (!ov) return <div className="container-custom py-8 text-sm text-[#6b7280]">Cargando…</div>;
 
   const money = (n: number) => formatCredits(n, ov.currency);
-  const ready = subject.trim().length >= 5 && body.trim().length >= 20 && confirm && ov.canAfford && !ov.nextAllowedAt;
+  const ready = subject.trim().length >= 5 && body.trim().length >= 20 && confirm && ov.canAfford && !ov.nextAllowedAt && !ov.blockedReason;
 
   return (
     <div className="container-custom py-8">
@@ -131,6 +132,7 @@ export default function CampaniasPage() {
               </a>
             </p>
           ) : null}
+          {ov.blockedReason ? <p className="text-sm text-red-700">{ov.blockedReason}</p> : null}
           {ov.nextAllowedAt ? (
             <p className="text-sm text-amber-800">Podés mandar una campaña por semana. La próxima, desde el {fecha(ov.nextAllowedAt)}.</p>
           ) : null}
