@@ -16,6 +16,7 @@ export function itemsMenuInformes(opciones: { veInformes: boolean; puedeConfigur
   return [
     { href: "/informes", label: "Resumen", description: "Lo que hay por cobrar y por pagar, el saldo de Caja y el monotributo de un vistazo.", activeMatch: "exact" },
     { href: "/informes/eventos", label: "Por evento", description: "Lo que entra y lo que sale de cada evento: vendido, costos, ganancia y lo que falta cobrar y pagar.", activeMatch: "under" },
+    { href: "/informes/cronograma", label: "Cronograma", description: "Lo que hay que cobrar y pagar, semana por semana, con lo atrasado primero.", activeMatch: "under" },
     { href: "/informes/resultados", label: "Resultados", description: "Ingresos, costos y gastos por rubro y por mes: lo cobrado y pagado, o lo vendido y comprometido.", activeMatch: "under" },
     { href: "/informes/ventas", label: "Ventas", description: "Lo vendido por producto, cliente, vendedor, categoría u origen, mes a mes.", activeMatch: "under" },
     { href: "/informes/embudo", label: "Embudo", description: "Cuántas consultas entraron, cuántas se ganaron o se perdieron y cuánto se vendió, por categoría u origen.", activeMatch: "under" },

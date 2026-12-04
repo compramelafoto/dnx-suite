@@ -6,9 +6,9 @@ describe("itemsMenuInformes", () => {
   it("sin nivel en el módulo no hay entradas", () => {
     expect(itemsMenuInformes({ veInformes: false, puedeConfigurar: true })).toEqual([]);
   });
-  it("quien ve Finanzas tiene Resumen, Por evento, Resultados, Ventas, Embudo, Flujo de caja y Monotributo; Ajustes sólo si puede configurar", () => {
-    expect(itemsMenuInformes({ veInformes: true, puedeConfigurar: false }).map((i) => i.label)).toEqual(["Resumen", "Por evento", "Resultados", "Ventas", "Embudo", "Flujo de caja", "Monotributo"]);
-    expect(itemsMenuInformes({ veInformes: true, puedeConfigurar: true }).map((i) => i.label)).toEqual(["Resumen", "Por evento", "Resultados", "Ventas", "Embudo", "Flujo de caja", "Monotributo", "Ajustes"]);
+  it("quien ve Finanzas tiene Resumen, Por evento, Cronograma, Resultados, Ventas, Embudo, Flujo de caja y Monotributo; Ajustes sólo si puede configurar", () => {
+    expect(itemsMenuInformes({ veInformes: true, puedeConfigurar: false }).map((i) => i.label)).toEqual(["Resumen", "Por evento", "Cronograma", "Resultados", "Ventas", "Embudo", "Flujo de caja", "Monotributo"]);
+    expect(itemsMenuInformes({ veInformes: true, puedeConfigurar: true }).map((i) => i.label)).toEqual(["Resumen", "Por evento", "Cronograma", "Resultados", "Ventas", "Embudo", "Flujo de caja", "Monotributo", "Ajustes"]);
   });
   it("sólo el Resumen se marca por coincidencia exacta y todas tienen palabras para el buscador", () => {
     const items = itemsMenuInformes({ veInformes: true, puedeConfigurar: true });

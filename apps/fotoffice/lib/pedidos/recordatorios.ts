@@ -13,7 +13,7 @@ import { imputadoPorCuota } from "./estado";
 import { fechaCorta, pesosConCentavos } from "./pantalla";
 import { fechaDeBase, fechaParaBase, pesosDeBase, planesDe } from "./plan";
 import { aCentavos, desdeCentavos, sumarDias } from "./plan-cuotas";
-import { asegurarPlantillaRecordatorio } from "./plantillas";
+import { asegurarPlantillaRecordatorio, RECORDATORIO_VENCIDA } from "./plantillas";
 import { contextoDeMensajePedido } from "./recibos";
 
 /**
@@ -83,11 +83,27 @@ function ctxDelSistema(workspaceId: string): CtxEnvio {
 
 type Contador = { intentos: number; tope: number };
 type Automatico = NonNullable<Awaited<ReturnType<typeof leerAutomatico>>>;
-type Candidata = { cuotaId: string; pedidoId: string; clientId: string; dueDate: string; saldo: number };
+type Candidata = { cuotaId: string; pedidoId: string; clientId: string; dueDate: string; saldo: number; tipo: TipoRecordatorio };
+
+/** ANTES: antes del vencimiento (el de siempre). VENCIDA: días después, si sigue sin pagar. */
+export type TipoRecordatorio = "ANTES" | "VENCIDA";
+
+/** Días hacia atrás que se miran para el aviso de vencida (si un día no corrió la tarea, sale al siguiente). */
+export const MARGEN_VENCIDA_DIAS = 6;
+
+/**
+ * PURO. Vencimientos que reciben hoy el aviso de cuota vencida: los que vencieron hace `dias`
+ * días o, si la tarea no corrió algún día, hasta `MARGEN_VENCIDA_DIAS` días antes.
+ */
+export function ventanaDeVencida(ahora: Date, dias: number): { desde: string; hasta: string } {
+  const hoy = diaEnBuenosAires(ahora);
+  const hasta = sumarDias(hoy, -Math.max(1, Math.trunc(dias)));
+  return { desde: sumarDias(hasta, -MARGEN_VENCIDA_DIAS), hasta };
+}
 
 /** Las cuotas de una organización que tienen que recibir el recordatorio hoy, en orden de vencimiento. */
-async function candidatasDe(workspaceId: string, dias: number, ahora: Date): Promise<Candidata[]> {
-  const { desde, hasta } = ventanaDeRecordatorio(ahora, dias);
+async function candidatasDe(workspaceId: string, dias: number, ahora: Date, tipo: TipoRecordatorio = "ANTES"): Promise<Candidata[]> {
+  const { desde, hasta } = tipo === "ANTES" ? ventanaDeRecordatorio(ahora, dias) : ventanaDeVencida(ahora, dias);
   const cuotas = await prisma.fotofficePedidoCuota.findMany({
     where: { workspaceId, dueDate: { gte: fechaParaBase(desde), lte: fechaParaBase(hasta) } },
     orderBy: [{ dueDate: "asc" }, { id: "asc" }],
@@ -102,7 +118,7 @@ async function candidatasDe(workspaceId: string, dias: number, ahora: Date): Pro
       select: { id: true, clientId: true },
     }),
     prisma.fotofficeCuotaRecordatorio.findMany({
-      where: { workspaceId, cuotaId: { in: cuotas.map((c) => c.id) } },
+      where: { workspaceId, cuotaId: { in: cuotas.map((c) => c.id) }, kind: tipo },
       select: { cuotaId: true, dueDate: true },
     }),
     planesDe(workspaceId, pedidoIds),
@@ -118,7 +134,7 @@ async function candidatasDe(workspaceId: string, dias: number, ahora: Date): Pro
     if (ya.has(`${c.id}:${dueDate}`)) return [];
     const saldo = aCentavos(pesosDeBase(c.amountArs)) - (imputado.get(c.id) ?? 0);
     if (saldo <= 0) return [];
-    return [{ cuotaId: c.id, pedidoId: c.pedidoId, clientId, dueDate, saldo: desdeCentavos(saldo) }];
+    return [{ cuotaId: c.id, pedidoId: c.pedidoId, clientId, dueDate, saldo: desdeCentavos(saldo), tipo }];
   });
 }
 
@@ -126,6 +142,7 @@ async function candidatasDe(workspaceId: string, dias: number, ahora: Date): Pro
 async function recordatoriosDe(
   workspaceId: string,
   dias: number,
+  despues: number | null,
   ahora: Date,
   reporte: ReporteRecordatorios,
   contador: Contador,
@@ -135,7 +152,11 @@ async function recordatoriosDe(
   await asegurarPlantillaRecordatorio(workspaceId);
   const auto = await leerAutomatico(workspaceId, "RECORDATORIO_CUOTA");
   if (!auto || !auto.enabled || auto.channel !== "EMAIL" || auto.entityType !== "PEDIDO") return;
-  for (const c of await candidatasDe(workspaceId, dias, ahora)) {
+  const candidatas = [
+    ...(await candidatasDe(workspaceId, dias, ahora, "ANTES")),
+    ...(despues !== null ? await candidatasDe(workspaceId, despues, ahora, "VENCIDA") : []),
+  ];
+  for (const c of candidatas) {
     if (contador.intentos >= contador.tope) {
       reporte.topeCorrida = true;
       return;
@@ -147,7 +168,7 @@ async function recordatoriosDe(
 /** Borra la reserva del (cuota, vencimiento) para que se vuelva a intentar mañana. Nunca lanza. */
 async function liberarRecordatorio(workspaceId: string, c: Candidata): Promise<void> {
   try {
-    await prisma.fotofficeCuotaRecordatorio.deleteMany({ where: { workspaceId, cuotaId: c.cuotaId, dueDate: fechaParaBase(c.dueDate) } });
+    await prisma.fotofficeCuotaRecordatorio.deleteMany({ where: { workspaceId, cuotaId: c.cuotaId, dueDate: fechaParaBase(c.dueDate), kind: c.tipo } });
   } catch (e) {
     console.error("[pedidos] no se pudo liberar un recordatorio de cuota", { codigo: codigo(e) });
   }
@@ -170,8 +191,9 @@ async function recordatorioDe(
     return "SEGUIR";
   }
   const email = destino.email;
+  const [asunto, cuerpo] = c.tipo === "VENCIDA" ? [RECORDATORIO_VENCIDA.asunto, RECORDATORIO_VENCIDA.cuerpo] : [auto.subject, auto.body];
   const leido = await contextoDeMensajePedido(
-    workspaceId, c.pedidoId, { cuotaId: c.cuotaId, usuario: { nombre: null, email: null }, ahora, textos: [auto.subject, auto.body] }, deps,
+    workspaceId, c.pedidoId, { cuotaId: c.cuotaId, usuario: { nombre: null, email: null }, ahora, textos: [asunto, cuerpo] }, deps,
   );
   if (!leido.ok) {
     console.warn("[pedidos] el recordatorio de cuota no se pudo armar", { codigo: leido.codigo });
@@ -186,7 +208,7 @@ async function recordatorioDe(
     ...leido.contexto,
     variables: { ...leido.contexto.variables, cuota: { vence: fechaCorta(c.dueDate), importe: pesosConCentavos(c.saldo) } },
   };
-  const textos = completarTextos(contexto, "PEDIDO", auto.subject, auto.body);
+  const textos = completarTextos(contexto, "PEDIDO", asunto, cuerpo);
   if (!textos.ok) {
     // La plantilla no sirve para nadie: no tiene sentido seguir con esta organización.
     console.warn("[pedidos] la plantilla del recordatorio de cuota tiene errores", { codigo: "PLANTILLA_CON_ERRORES" });
@@ -200,7 +222,7 @@ async function recordatorioDe(
   const reserva = await prisma.$transaction(async (tx) => {
     await candadoDeDireccion(tx, workspaceId, email);
     const r = await tx.fotofficeCuotaRecordatorio.createMany({
-      data: [{ workspaceId, cuotaId: c.cuotaId, dueDate: fechaParaBase(c.dueDate), sentAt: ahora }],
+      data: [{ workspaceId, cuotaId: c.cuotaId, dueDate: fechaParaBase(c.dueDate), kind: c.tipo, sentAt: ahora }],
       skipDuplicates: true,
     });
     if (r.count === 0) return null;
@@ -251,7 +273,7 @@ export async function enviarRecordatoriosDeCuotas(deps: DepsRecordatorios = {}):
   const ahora = (deps.ahora ?? (() => new Date()))();
   const ajustes = await prisma.fotofficePedidoAjustes.findMany({
     where: { reminderEnabled: true },
-    select: { workspaceId: true, reminderDays: true },
+    select: { workspaceId: true, reminderDays: true, reminderAfterDays: true },
     orderBy: [{ workspaceId: "asc" }],
     take: 1000,
   });
@@ -263,7 +285,7 @@ export async function enviarRecordatoriosDeCuotas(deps: DepsRecordatorios = {}):
     }
     reporte.organizaciones++;
     try {
-      await recordatoriosDe(a.workspaceId, a.reminderDays, ahora, reporte, contador, deps);
+      await recordatoriosDe(a.workspaceId, a.reminderDays, a.reminderAfterDays, ahora, reporte, contador, deps);
     } catch (e) {
       console.error("[pedidos] fallaron los recordatorios de una organización", { codigo: codigo(e) });
     }

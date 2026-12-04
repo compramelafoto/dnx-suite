@@ -93,4 +93,14 @@ describe("totales y ayudas", () => {
     expect(vistaPorEvento("pendientes")).toBe("pendientes");
     expect(vistaPorEvento("otra")).toBe("mes");
   });
+
+  it("con el total en cero (Alboom) lo vendido es la suma de las cuotas", () => {
+    const d = dineroDelEvento(
+      { vendido: 0, cobrado: 1000, cancelado: false, cuotas: [cuota(1, "2026-01-01", 1000, 0, "PAGADA"), cuota(2, "2026-11-01", 500, 500, "VENCIDA")], cuentas: [] },
+      HOY,
+    );
+    expect(d.vendido).toBe(1500);
+    expect(d.faltaCobrar).toBe(500);
+    expect(d.vencidoCobrar).toBe(500);
+  });
 });

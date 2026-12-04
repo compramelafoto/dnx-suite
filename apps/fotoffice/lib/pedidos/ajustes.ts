@@ -22,25 +22,35 @@ import { PLANTILLAS_CHECKLIST_DNX } from "./checklist-plantillas";
 
 export const RECORDATORIO_MIN_DIAS = 0;
 export const RECORDATORIO_MAX_DIAS = 30;
+/** Días después del vencimiento para el aviso de cuota vencida (el mismo CHECK del SQL). */
+export const VENCIDA_MIN_DIAS = 1;
+export const VENCIDA_MAX_DIAS = 60;
 
 export type AjustesPedidos = {
   recordatorioDias: number;
   recordatorioActivo: boolean;
+  /** Días después del vencimiento en que se avisa de una cuota vencida sin pagar; null: no se avisa. */
+  recordatorioVencidaDias: number | null;
   /** Rubro INGRESO de Caja por omisión, o null. */
   rubroIngresoId: string | null;
 };
 
-export const AJUSTES_PEDIDOS_DE_FABRICA: AjustesPedidos = { recordatorioDias: 1, recordatorioActivo: false, rubroIngresoId: null };
+export const AJUSTES_PEDIDOS_DE_FABRICA: AjustesPedidos = { recordatorioDias: 1, recordatorioActivo: false, recordatorioVencidaDias: null, rubroIngresoId: null };
 
 type Lector = { fotofficePedidoAjustes: Pick<typeof prisma.fotofficePedidoAjustes, "findUnique"> };
 
 export async function leerAjustesPedidos(workspaceId: string, cliente: Lector = prisma): Promise<AjustesPedidos> {
   const f = await cliente.fotofficePedidoAjustes.findUnique({
     where: { workspaceId },
-    select: { reminderDays: true, reminderEnabled: true, incomeCategoryId: true },
+    select: { reminderDays: true, reminderEnabled: true, reminderAfterDays: true, incomeCategoryId: true },
   });
   if (!f) return { ...AJUSTES_PEDIDOS_DE_FABRICA };
-  return { recordatorioDias: f.reminderDays, recordatorioActivo: f.reminderEnabled, rubroIngresoId: f.incomeCategoryId };
+  return {
+    recordatorioDias: f.reminderDays,
+    recordatorioActivo: f.reminderEnabled,
+    recordatorioVencidaDias: f.reminderAfterDays,
+    rubroIngresoId: f.incomeCategoryId,
+  };
 }
 
 type LectorRubroPorOmision = Pick<Prisma.TransactionClient, "fotofficePedidoAjustes" | "cashCategory">;
@@ -65,6 +75,7 @@ export const MENSAJES_AJUSTES_PEDIDOS = {
   sinPermiso: "Sólo el dueño o un administrador pueden configurar los pedidos.",
   dias: `Los días del recordatorio tienen que ser de ${RECORDATORIO_MIN_DIAS} a ${RECORDATORIO_MAX_DIAS}.`,
   rubro: "Elegí un rubro de ingreso de Caja.",
+  vencida: `Los días después del vencimiento tienen que ser de ${VENCIDA_MIN_DIAS} a ${VENCIDA_MAX_DIAS}, o dejalo vacío para no avisar.`,
 } as const;
 
 export type ResultadoAjustesPedidos = { ok: true } | { ok: false; error: string };
@@ -86,6 +97,13 @@ export async function guardarAjustesPedidos(ctx: CtxPedidos, datos: unknown): Pr
   const reminderDays = entero(d.recordatorioDias, RECORDATORIO_MIN_DIAS, RECORDATORIO_MAX_DIAS);
   if (reminderDays === null) return { ok: false, error: MENSAJES_AJUSTES_PEDIDOS.dias };
   if (typeof d.recordatorioActivo !== "boolean") return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+  // Vacío o ausente: no se avisa de las cuotas vencidas.
+  const vencidaCruda = d.recordatorioVencidaDias;
+  let reminderAfterDays: number | null = null;
+  if (vencidaCruda !== undefined && vencidaCruda !== null && vencidaCruda !== "") {
+    reminderAfterDays = entero(vencidaCruda, VENCIDA_MIN_DIAS, VENCIDA_MAX_DIAS);
+    if (reminderAfterDays === null) return { ok: false, error: MENSAJES_AJUSTES_PEDIDOS.vencida };
+  }
   const crudo = d.rubroIngresoId;
   let incomeCategoryId: string | null = null;
   if (crudo !== undefined && crudo !== null && crudo !== "") {
@@ -94,7 +112,7 @@ export async function guardarAjustesPedidos(ctx: CtxPedidos, datos: unknown): Pr
     if (!c) return { ok: false, error: MENSAJES_AJUSTES_PEDIDOS.rubro };
     incomeCategoryId = c.id;
   }
-  const valores = { reminderDays, reminderEnabled: d.recordatorioActivo, incomeCategoryId };
+  const valores = { reminderDays, reminderEnabled: d.recordatorioActivo, reminderAfterDays, incomeCategoryId };
   try {
     await prisma.fotofficePedidoAjustes.upsert({
       where: { workspaceId: ctx.workspaceId },

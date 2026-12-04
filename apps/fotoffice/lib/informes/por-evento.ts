@@ -6,6 +6,8 @@
  * - Entra: las cuotas del plan (lo vendido). Cobrado = lo imputado; falta = el saldo.
  * - Sale: las cuentas a pagar del pedido. Pagada = con pago vigente.
  * - Ganancia prevista = vendido − todos los costos. Ganancia hasta hoy = cobrado − costos pagados.
+ * - Vendido = el total del pedido; si es cero (pedidos traídos de Alboom), la suma de sus cuotas.
+ * - «Pendientes» mira el último año: lo anterior (casi todo de Alboom) se cuenta aparte.
  */
 import type { EstadoCuota } from "@/lib/pedidos/constantes";
 import { pesosPedido as pesos } from "@/lib/pedidos/pantalla";
@@ -99,7 +101,9 @@ export function dineroDelEvento(
   d: { vendido: number; cobrado: number; cancelado: boolean; cuotas: readonly CuotaEvento[]; cuentas: readonly CuentaEvento[] },
   hoy: string,
 ): DineroDelEvento {
-  const vendido = d.cancelado ? 0 : aCentavos(d.vendido);
+  // Los pedidos traídos de Alboom tienen el total en cero y el importe real en sus cuotas.
+  const sumaCuotas = d.cuotas.reduce((a, c) => a + (c.estado === "CANCELADA" ? 0 : aCentavos(c.amountArs)), 0);
+  const vendido = d.cancelado ? 0 : aCentavos(d.vendido) > 0 ? aCentavos(d.vendido) : sumaCuotas;
   const cobrado = aCentavos(d.cobrado);
   let vencidoCobrar = 0;
   if (!d.cancelado) {
@@ -185,6 +189,9 @@ export type VistaPorEvento = (typeof VISTAS_POR_EVENTO)[number];
 export function vistaPorEvento(v: unknown): VistaPorEvento {
   return v === "pendientes" ? "pendientes" : "mes";
 }
+
+/** Días hacia atrás que miran «Con algo por cobrar o pagar» y lo atrasado del cronograma. */
+export const DIAS_PENDIENTES_RECIENTES = 365;
 
 /** ¿Queda algo por cobrar o por pagar? */
 export function tienePendiente(f: Pick<DineroDelEvento, "faltaCobrar" | "faltaPagar">): boolean {
