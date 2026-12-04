@@ -829,7 +829,7 @@ export function ShellNav({
     { title: "Reservas", items: reservas, moduleKey: BOOKINGS_MODULE_KEY },
     { title: "Agenda", items: agenda, moduleKey: AGENDA_MODULE_KEY },
     { title: "Consultas", items: captacion, moduleKey: SERVICE_LEADS_MODULE_KEY },
-    { title: "Informes", items: informes, moduleKey: REPORTS_MODULE_KEY },
+    { title: "Finanzas", items: informes, moduleKey: REPORTS_MODULE_KEY },
     { title: "Presencia pública", items: presencia, moduleKey: WEBSITE_MODULE_KEY },
     { title: "Institución", items: institucion, moduleKey: null },
     { title: "Plataforma", items: plataforma, moduleKey: null },
