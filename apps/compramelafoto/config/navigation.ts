@@ -148,6 +148,10 @@ export function getPhotographerSidebarItems(icons: {
       children: ventasChildren,
     },
     { id: "clientes", label: "Clientes", path: "/fotografo/clientes", icon: icons.clients },
+    // Campañas de correo (etapa 2 de créditos): visible sólo con NEXT_PUBLIC_CLF_CAMPAIGNS_ENABLED=1.
+    ...(process.env.NEXT_PUBLIC_CLF_CAMPAIGNS_ENABLED === "1"
+      ? [{ id: "campanias", label: "Campañas", path: "/fotografo/campanias", icon: icons.clients }]
+      : []),
     {
       id: "analytics",
       label: "Analytics",
