@@ -1,7 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { puedeEnContexto } from "@/lib/access/policy";
-import type { ContextoListado } from "@/lib/listado/tipos";
 import { PROJECTS_MODULE_KEY } from "@/lib/proyectos/acceso";
 import { proyectosEncendidos } from "@/lib/proyectos/crear";
 import type { TrabajosDelPedido } from "./que-falta";
@@ -12,7 +11,8 @@ import type { TrabajosDelPedido } from "./que-falta";
  *
  * null = no se pueden mirar (sin «Ver» en Proyectos o el módulo apagado): «Qué falta» usa sólo el dinero.
  */
-export async function trabajosDePedidos(ctx: ContextoListado, pedidoIds: readonly string[]): Promise<Map<string, TrabajosDelPedido> | null> {
+/** Sirve con el contexto de la lista o con el de la ficha: sólo usa el workspace y el acceso. */
+export async function trabajosDePedidos(ctx: Parameters<typeof puedeEnContexto>[0] & { workspaceId: string }, pedidoIds: readonly string[]): Promise<Map<string, TrabajosDelPedido> | null> {
   if (!puedeEnContexto(ctx, "ver", PROJECTS_MODULE_KEY)) return null;
   const { workspaceId } = ctx;
   if (!(await proyectosEncendidos(workspaceId))) return null;
