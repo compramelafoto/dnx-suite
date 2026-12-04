@@ -5,7 +5,7 @@ import { puede } from "@/lib/access/policy";
 import { resolverAcceso } from "@/lib/access/acceso";
 import { cargarTablero } from "@/lib/circuitos/tablero";
 import { hrefDelTablero, leerPanelDelTablero } from "@/lib/circuitos/tablero-vista";
-import { PanelDelTablero } from "@/components/circuitos/panel-del-tablero";
+import { PanelDeslizante } from "@/components/ficha/panel-deslizante";
 import { hrefCompleto, VISTA_PANEL } from "@/lib/ficha/detalle-en-ficha";
 import FichaConsultaPage from "./[id]/page";
 import { opcionesDeConsulta } from "@/lib/consultas/ficha";
@@ -74,10 +74,10 @@ export default async function CaptacionPage({
         altaRapida={puedeCrear && datos.circuito?.predeterminado ? { categorias: categorias.map((c) => ({ id: c.id, nombre: c.nombre })) } : null}
       />
       {ver ? (
-        <PanelDelTablero entidad="consulta" id={ver} hrefCerrar={hrefDelTablero("/consultas", filtros)} hrefCompleta={hrefCompleto("consulta", ver)}>
+        <PanelDeslizante entidad="consulta" id={ver} hrefCerrar={hrefDelTablero("/consultas", filtros)} hrefCompleta={hrefCompleto("consulta", ver)}>
           {/* La misma página de la consulta (con sus guardas y permisos), dibujada para el panel. */}
           <FichaConsultaPage params={Promise.resolve({ id: ver })} searchParams={Promise.resolve({ vista: VISTA_PANEL })} />
-        </PanelDelTablero>
+        </PanelDeslizante>
       ) : null}
     </ArmazonCaptacion>
   );

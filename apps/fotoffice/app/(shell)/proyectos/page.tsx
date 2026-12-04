@@ -4,7 +4,7 @@ import { Tablero } from "@/components/circuitos/tablero";
 import { puede } from "@/lib/access/policy";
 import { cargarTablero } from "@/lib/circuitos/tablero";
 import { hrefDelTablero, leerPanelDelTablero } from "@/lib/circuitos/tablero-vista";
-import { PanelDelTablero } from "@/components/circuitos/panel-del-tablero";
+import { PanelDeslizante } from "@/components/ficha/panel-deslizante";
 import { hrefCompleto, VISTA_PANEL } from "@/lib/ficha/detalle-en-ficha";
 import FichaProyectoPage from "./[id]/page";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
@@ -67,10 +67,10 @@ export default async function ProyectosPage({
         puedePasarIgual={puede(role, "configurar")}
       />
       {ver ? (
-        <PanelDelTablero entidad="proyecto" id={ver} hrefCerrar={hrefDelTablero("/proyectos", filtros)} hrefCompleta={hrefCompleto("proyecto", ver)}>
+        <PanelDeslizante entidad="proyecto" id={ver} hrefCerrar={hrefDelTablero("/proyectos", filtros)} hrefCompleta={hrefCompleto("proyecto", ver)}>
           {/* La misma página del proyecto (con sus guardas y permisos), dibujada para el panel. */}
           <FichaProyectoPage params={Promise.resolve({ id: ver })} searchParams={Promise.resolve({ vista: VISTA_PANEL })} />
-        </PanelDelTablero>
+        </PanelDeslizante>
       ) : null}
     </ArmazonProyectos>
   );
