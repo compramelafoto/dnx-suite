@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { hrefVerEnFicha } from "@/lib/ficha/detalle-en-ficha";
 import { GRUPO_INFO } from "@/lib/proyectos/grupos-puro";
-import { ddmm, frasesFalta, ordenarTrabajos, type DatosAhora, type Semaforo, type TrabajoAhora } from "@/lib/clients/ficha-360-puro";
+import { cuandoDeTrabajo, ddmm, frasesFalta, ordenarTrabajos, type DatosAhora, type Semaforo } from "@/lib/clients/ficha-360-puro";
 
 const PUNTO: Record<Semaforo, { clase: string; texto: string }> = {
   ROJO: { clase: "bg-[var(--fo-danger)]", texto: "Atrasado" },
@@ -12,13 +12,6 @@ const PUNTO: Record<Semaforo, { clase: string; texto: string }> = {
 
 function plural(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
-}
-
-function cuando(t: TrabajoAhora, hoy: string): string | null {
-  if (t.semaforo === "ROJO") return `${plural(t.diasAtraso, "día", "días")} atrasado`;
-  if (t.evento && t.evento > hoy) return `Evento ${ddmm(t.evento)}`;
-  if (t.entrega) return `entrega ${ddmm(t.entrega)}`;
-  return null;
 }
 
 /**
@@ -66,7 +59,7 @@ export function FranjaAhora({ datos, pesos, clientId, hoy }: { datos: DatosAhora
         <ul className="divide-y divide-[var(--fo-border)]">
           {trabajos.map((t) => {
             const p = PUNTO[t.semaforo];
-            const fecha = cuando(t, hoy);
+            const fecha = cuandoDeTrabajo(t, hoy);
             return (
               <li key={t.proyectoId} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
                 <span className={`size-2.5 shrink-0 rounded-full ${p.clase}`} title={p.texto} aria-label={p.texto} role="img" />

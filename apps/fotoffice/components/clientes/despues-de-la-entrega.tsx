@@ -21,7 +21,7 @@ export function DespuesDeLaEntrega({ datos, clientId, hoy, puedePedir }: { datos
   const detalle = datos.ultimoEntregado ? `Último entregado ${haceCuanto(datos.ultimoEntregado, hoy)}` : null;
 
   return (
-    <Desplegable titulo={`Después de la entrega (${datos.entregados.length})`} detalle={detalle}>
+    <Desplegable titulo={datos.entregados.length > 0 ? `Después de la entrega (${datos.entregados.length})` : "Después de la entrega"} detalle={detalle}>
       {datos.entregados.length > 0 ? (
         <ul className="divide-y divide-[var(--fo-border)]">
           {datos.entregados.map((e) => (

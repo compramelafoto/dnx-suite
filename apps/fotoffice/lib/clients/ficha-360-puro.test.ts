@@ -3,6 +3,7 @@ import { pesosPedido } from "@/lib/pedidos/pantalla";
 import { avanceDeRecorrido } from "@/lib/proyectos/grupos-puro";
 import {
   esperaDe,
+  cuandoDeTrabajo,
   fechasProximas,
   frasesFalta,
   ordenarTrabajos,
@@ -168,14 +169,14 @@ describe("resumenDeInvitado", () => {
 
 describe("fechasProximas", () => {
   it("aniversario dentro de 60 días", () => {
-    expect(fechasProximas([{ nombre: "boda", fecha: "2025-01-15" }], null, hoy)).toEqual([{ fecha: "2027-01-15", texto: "2 años de su boda el 15/01" }]);
+    expect(fechasProximas([{ nombre: "boda", fecha: "2025-01-15" }], null, hoy)).toEqual([{ fecha: "2027-01-15", texto: "El 15/01 se cumplen 2 años de «boda»" }]);
   });
   it("lejos no entra; el cumpleaños sí", () => {
     expect(fechasProximas([{ nombre: "boda", fecha: "2025-02-02" }], null, hoy)).toEqual([]);
     expect(fechasProximas([], "1990-12-10", hoy)).toEqual([{ fecha: "2026-12-10", texto: "Cumpleaños el 10/12" }]);
   });
   it("un 29 de febrero cae el 28 en los años comunes", () => {
-    expect(fechasProximas([{ nombre: "XV", fecha: "2024-02-29" }], null, "2027-02-01")).toEqual([{ fecha: "2027-02-28", texto: "3 años de su XV el 28/02" }]);
+    expect(fechasProximas([{ nombre: "XV", fecha: "2024-02-29" }], null, "2027-02-01")).toEqual([{ fecha: "2027-02-28", texto: "El 28/02 se cumplen 3 años de «XV»" }]);
   });
   it("el mismo año del evento no es aniversario", () => {
     expect(fechasProximas([{ nombre: "XV", fecha: "2026-12-20" }], null, hoy)).toEqual([]);
@@ -203,5 +204,22 @@ describe("avanceDeRecorrido", () => {
   });
   it("etapa archivada o desconocida no rompe", () => {
     expect(avanceDeRecorrido("EVENTOS", etapas, "zz", null, hoy)).toEqual({ paso: null, pasos: 2, fase: "POR_HACER", etapa: null });
+  });
+});
+
+describe("cuandoDeTrabajo", () => {
+  const base = { semaforo: "VERDE" as const, diasAtraso: 0, evento: null as string | null, entrega: null as string | null };
+  it("atrasado manda sobre todo", () => {
+    expect(cuandoDeTrabajo({ ...base, grupo: "EVENTOS", semaforo: "ROJO", diasAtraso: 3, evento: "2026-12-20" }, hoy)).toBe("3 días atrasado");
+  });
+  it("en Eventos, la fecha futura del evento", () => {
+    expect(cuandoDeTrabajo({ ...base, grupo: "EVENTOS", evento: "2026-12-20", entrega: "2027-01-10" }, hoy)).toBe("Evento 20/12");
+  });
+  it("en Mostrador nunca dice «Evento»: es la entrega", () => {
+    expect(cuandoDeTrabajo({ ...base, grupo: "MOSTRADOR", evento: "2026-12-10", entrega: "2026-12-10" }, hoy)).toBe("entrega 10/12");
+    expect(cuandoDeTrabajo({ ...base, grupo: "MOSTRADOR", evento: "2026-12-10" }, hoy)).toBe("entrega 10/12");
+  });
+  it("sin fechas, nada", () => {
+    expect(cuandoDeTrabajo({ ...base, grupo: "DISENO" }, hoy)).toBeNull();
   });
 });
