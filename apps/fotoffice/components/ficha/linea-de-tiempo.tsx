@@ -115,7 +115,7 @@ export function LineaDeTiempo({ persona, inicial, fijadas, categorias, userId, e
         Línea de tiempo
       </h2>
       <div role="group" aria-label="Filtrar la línea de tiempo" className="flex flex-wrap gap-1.5">
-        {filtrosVisibles(veDinero).map((f) => (
+        {filtrosVisibles(veDinero, persona.tipo === "CLIENTE").map((f) => (
           <button
             key={f.texto}
             type="button"

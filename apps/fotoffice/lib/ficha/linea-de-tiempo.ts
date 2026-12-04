@@ -11,7 +11,7 @@ import type { PersonaRef } from "./persona";
  * y los proveedores se prueban por separado.
  */
 
-export const TIPOS_EVENTO = ["notas", "cambios", "mensajes", "plata", "portal", "carnets", "adjuntos"] as const;
+export const TIPOS_EVENTO = ["notas", "cambios", "mensajes", "plata", "portal", "carnets", "adjuntos", "proyectos", "galerias", "testimonios"] as const;
 export type TipoEvento = (typeof TIPOS_EVENTO)[number];
 
 export type EventoFicha = {
@@ -48,6 +48,8 @@ export type Proveedor = {
   capacidad?: "verDinero";
   /** El módulo de la plata que trae (Caja, Cuotas): `verDinero` se mira sobre ése. */
   moduloDinero?: string;
+  /** El módulo cuyo «Ver» hace falta para leer esta fuente (Proyectos, Galerías). */
+  moduloVer?: string;
   /** Hasta `take` eventos con fecha <= `antesDe` (o los más nuevos si es null), más nuevo primero. */
   traer: (
     ctx: { workspaceId: string },
@@ -118,6 +120,7 @@ export async function armarLinea(opts: {
   // siquiera se consulta, y su contenido nunca llega al navegador.
   const activos = opts.proveedores.filter((p) => {
     if (p.capacidad && !puedeEnContexto(opts.ctx, p.capacidad, p.moduloDinero)) return false;
+    if (p.moduloVer && !puedeEnContexto(opts.ctx, "ver", p.moduloVer)) return false;
     if (opts.filtro && !tiposDe(p).includes(opts.filtro)) return false;
     return true;
   });

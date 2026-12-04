@@ -3,7 +3,7 @@ import { prisma } from "@repo/db";
 import { nombreDeContacto } from "@/lib/pedidos/nombre-contacto";
 import type { CtxProyectos } from "./acceso";
 import { urgenciaDeEntrega } from "./en-curso-puro";
-import { FASE_FINAL, GRUPOS, faseConFechaDeEvento, faseDeVista, grupoDe, type Grupo, type TarjetaGrupo } from "./grupos-puro";
+import { FASE_FINAL, GRUPOS, avanceDeRecorrido, grupoDe, type Grupo, type TarjetaGrupo } from "./grupos-puro";
 
 export type { TarjetaGrupo };
 
@@ -80,7 +80,7 @@ export async function cargarTableroDeGrupo(ctx: CtxProyectos, grupo: Grupo, ahor
     const i = lista.findIndex((e) => e.id === j.stageId);
     const actual = i >= 0 ? lista[i]! : null;
     const cerrado = j.stageId === null;
-    const fase = cerrado || !actual ? FASE_FINAL[grupo] : faseConFechaDeEvento(grupo, faseDeVista(grupo, actual, i === lista.length - 1), ymd(p.eventDate), hoy);
+    const fase = cerrado || !actual ? FASE_FINAL[grupo] : avanceDeRecorrido(grupo, lista, j.stageId, ymd(p.eventDate), hoy).fase;
     const siguiente = i >= 0 && i < lista.length - 1 ? lista[i + 1]! : null;
     const vence = cerrado ? null : (ymdAr(j.stageDueAt) ?? ymd(p.entregaPrometida) ?? ymd(p.finalDueDate));
     out.push({

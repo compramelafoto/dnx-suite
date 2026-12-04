@@ -146,3 +146,26 @@ export type TarjetaGrupo = {
   enteredStageAt: string;
   cerrado: boolean;
 };
+
+/**
+ * Dónde está un recorrido abierto dentro de su flujo: «paso N de M», la fase de vista de su grupo
+ * (con la regla de evento futuro) y la etapa actual. `etapas` son las activas, en orden. Si la etapa
+ * no está entre ellas (archivada o borrada), no hay paso y la fase es la primera del grupo.
+ */
+export function avanceDeRecorrido(
+  grupo: Grupo,
+  etapas: readonly { id: string; name: string; color: string; order: number; fase?: string | null; retiraEnLocal?: boolean }[],
+  stageId: string | null,
+  evento: string | null,
+  hoy: string,
+): { paso: number | null; pasos: number; fase: string; etapa: { id: string; nombre: string; retiraEnLocal: boolean } | null } {
+  const i = etapas.findIndex((e) => e.id === stageId);
+  if (i < 0) return { paso: null, pasos: etapas.length, fase: FASES_DE_GRUPO[grupo][0]!, etapa: null };
+  const actual = etapas[i]!;
+  return {
+    paso: i + 1,
+    pasos: etapas.length,
+    fase: faseConFechaDeEvento(grupo, faseDeVista(grupo, actual, i === etapas.length - 1), evento, hoy),
+    etapa: { id: actual.id, nombre: actual.name, retiraEnLocal: actual.retiraEnLocal === true },
+  };
+}
