@@ -8,7 +8,7 @@ import { cerrarAction, moverAction } from "@/app/actions/circuitos";
 import { ETIQUETA_SALIDA } from "@/lib/circuitos/constantes";
 import { confirmarListo } from "@/lib/proyectos/confirmar-listo";
 import { formatoPesos } from "@/lib/consultas/valor";
-import { clasePuntoDeEtapa, porcentajeDe, resumenDeColumnas } from "@/lib/circuitos/tablero-vista";
+import { clasePuntoDeEtapa, hrefDelTablero, porcentajeDe, resumenDeColumnas, type FiltrosDelTablero } from "@/lib/circuitos/tablero-vista";
 import type { Tablero as DatosTablero, TarjetaVista } from "@/lib/circuitos/tablero";
 import { AltaRapida } from "@/components/consultas/alta-rapida";
 import { DialogoGanada } from "./dialogo-ganada";
@@ -47,7 +47,7 @@ type Operacion = {
 
 type Arrastre = { tarjeta: TarjetaVista; etapaId: string };
 
-export type FiltrosVista = { circuito: string | null; responsable: number | null; soloVencidas: boolean };
+export type FiltrosVista = FiltrosDelTablero;
 
 function nombreDestino(d: Destino): string {
   return d.tipo === "etapa" ? d.nombre : (ETIQUETA_SALIDA[d.salida] ?? d.salida);
@@ -59,7 +59,10 @@ export function Tablero({
   puedePasarIgual,
   altaRapida = null,
   tipo = "CAPTACION",
+  abierta = null,
 }: {
+  /** Id de la consulta o del proyecto abierto en el panel lateral (`?ver=`), para marcar su tarjeta. */
+  abierta?: string | null;
   /** Qué tablero es: cambia la ruta, los textos y si hay valor estimado (sólo Consultas). */
   tipo?: "CAPTACION" | "PROYECTO";
   datos: DatosTablero;
@@ -214,13 +217,8 @@ export function Tablero({
   // ─── Barra ─────────────────────────────────────────────────────────────────
 
   function irA(cambios: Partial<FiltrosVista>) {
-    const f = { ...filtros, ...cambios };
-    const q = new URLSearchParams();
-    if (f.circuito) q.set("circuito", f.circuito);
-    if (f.responsable !== null) q.set("responsable", String(f.responsable));
-    if (f.soloVencidas) q.set("vencidas", "si");
-    const s = q.toString();
-    router.push(s ? `${ruta}?${s}` : ruta);
+    // Cambiar un filtro cierra el panel lateral: la dirección se arma de cero.
+    router.push(hrefDelTablero(ruta, { ...filtros, ...cambios }));
   }
 
   if (!circuito) {
@@ -411,6 +409,8 @@ export function Tablero({
                           <Tarjeta
                             key={t.journeyId}
                             tarjeta={t}
+                            hrefPanel={hrefDelTablero(ruta, filtros, t.sujetoId)}
+                            abierta={abierta === t.sujetoId}
                             responsable={t.responsableId !== null ? (nombreResponsable.get(t.responsableId) ?? null) : null}
                             arrastrable={ancha}
                             ocupada={ocupadas.has(t.journeyId)}

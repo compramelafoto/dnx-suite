@@ -19,6 +19,8 @@ function textoDias(n: number): string {
 /** Una consulta en el tablero: se arrastra (pantallas grandes) o se mueve con "Mover a…". */
 export function Tarjeta({
   tarjeta,
+  hrefPanel,
+  abierta = false,
   responsable,
   arrastrable,
   ocupada,
@@ -33,6 +35,10 @@ export function Tarjeta({
   onNotas,
 }: {
   tarjeta: TarjetaVista;
+  /** Abre la consulta o el proyecto en el panel lateral, sin salir del tablero. */
+  hrefPanel?: string;
+  /** Es la que está abierta en el panel: se marca. */
+  abierta?: boolean;
   responsable: string | null;
   arrastrable: boolean;
   ocupada: boolean;
@@ -57,7 +63,10 @@ export function Tarjeta({
       onDragEnd={onSoltar}
       aria-busy={ocupada || undefined}
       data-vencida={tarjeta.vencida || undefined}
+      data-abierta={abierta || undefined}
       className={`group relative space-y-2.5 rounded-[var(--fo-radius-sm)] border bg-[var(--fo-surface)] p-3 text-sm shadow-[var(--fo-shadow-xs)] transition-[box-shadow,border-color,transform] duration-150 hover:border-[var(--fo-border-strong)] hover:shadow-[var(--fo-shadow-md)] focus-within:border-[var(--fo-accent)] focus-within:ring-2 focus-within:ring-[var(--fo-accent-muted)] ${
+        abierta ? "!border-[var(--fo-accent)] ring-2 ring-[var(--fo-accent-muted)]" : ""
+      } ${
         tarjeta.vencida ? "border-[var(--fo-danger-border)] before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-r before:bg-[var(--fo-danger)] before:content-['']" : "border-[var(--fo-border)]"
       } ${arrastrable ? "cursor-grab active:cursor-grabbing" : ""} ${ocupada ? "opacity-60" : ""}`}
     >
@@ -79,7 +88,9 @@ export function Tarjeta({
 
       <div className="min-w-0 space-y-1">
         <Link
-          href={sujeto.href}
+          href={hrefPanel ?? sujeto.href}
+          scroll={hrefPanel ? false : undefined}
+          aria-current={abierta ? "true" : undefined}
           className="line-clamp-2 font-semibold leading-snug text-[var(--fo-text)] outline-none hover:text-[var(--fo-accent-hover)] focus-visible:underline"
           draggable={false}
           title={sujeto.titulo}

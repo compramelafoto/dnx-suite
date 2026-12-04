@@ -41,6 +41,15 @@ export function hrefCompleto(tipo: TipoDetalle, id: string): string {
   return `${base}/${encodeURIComponent(id)}`;
 }
 
+/** El valor de `searchParams.vista` con el que una página se dibuja en el panel lateral del tablero. */
+export const VISTA_PANEL = "panel";
+
+/** ¿La página se está dibujando en el panel lateral del tablero (Consultas, Proyectos)? */
+export function esVistaPanel(sp: { vista?: string | string[] } | undefined): boolean {
+  const v = sp?.vista;
+  return (Array.isArray(v) ? v[0] : v) === VISTA_PANEL;
+}
+
 /** ¿La página se está dibujando adentro de la ficha? */
 export function esVistaFicha(sp: { vista?: string | string[] } | undefined): boolean {
   const v = sp?.vista;

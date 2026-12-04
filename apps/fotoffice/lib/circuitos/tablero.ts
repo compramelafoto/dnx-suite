@@ -33,6 +33,8 @@ const LOTE_DE_IDS = 5000;
 
 export type TarjetaVista = {
   journeyId: string;
+  /** Id de la consulta o del proyecto: lo que abre el panel lateral (`?ver=<id>`). */
+  sujetoId: string;
   sujeto: NombreDeSujeto;
   /** Número de la consulta ("2026-0042"); null si todavía no tiene. */
   numero: string | null;
@@ -325,6 +327,7 @@ export async function cargarTablero(
     masHref: total > filas.length ? `${rutaLista}?etapa=${encodeURIComponent(etapa.id)}` : null,
     tarjetas: filas.map((j) => ({
       journeyId: j.id,
+      sujetoId: j.subjectId,
       sujeto: nombres.get(j.subjectId) ?? { titulo: SIN_DATOS[TIPO_SUJETO] ?? "Consulta sin datos", href: adaptador?.rutaFicha(j.subjectId) ?? rutaLista },
       numero: numeros.get(j.subjectId) ?? null,
       diasEnEtapa: diasEnEtapaAR(j.enteredStageAt, ahora),
