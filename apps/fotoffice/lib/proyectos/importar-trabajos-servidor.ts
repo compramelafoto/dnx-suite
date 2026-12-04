@@ -154,7 +154,7 @@ export async function importarTrabajos(ctx: CtxProyectos & CtxPedidos, filas: Fi
           },
         });
         if (f.fase !== "RECIBIDO") {
-          const m = await moverAFase(ctx, p.id, f.fase, "Importado de la planilla.", { sinAviso: true });
+          const m = await moverAFase(ctx, p.id, f.fase, "Importado de la planilla.");
           if (m.ok && m.etapa) etapa = m.etapa;
           if (!m.ok) noAvanzo = m.error;
         }

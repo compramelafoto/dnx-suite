@@ -53,6 +53,13 @@ persona se entere sola cuando le toca algo y cuando se le atrasa, sin depender d
 
 Avance automático (etapa 4), avisos al cliente nuevos, Telegram por persona, permisos nuevos.
 
+Quedan para más adelante (salieron de la revisión final):
+
+- Reabrir un trabajo, cambiarlo de circuito o crearlo no manda el «Te toca»: el responsable lo ve en «Me toca ahora» y en el resumen del día.
+- Los avances en lote o de sistema (importar la planilla, el cron que manda los pedidos al laboratorio, los pedidos de impresión) tampoco avisan uno por uno, para no mandar un correo por trabajo.
+- El aviso le llega a quien es responsable aunque su rol no tenga «Ver» en Proyectos (hoy todos los roles del estudio lo tienen).
+- Si el cron del resumen corriera dos veces el mismo día, mandaría el resumen dos veces (Vercel lo corre una vez).
+
 ## Cómo se prueba
 
 - Funciones puras: quién queda a cargo al entrar a una etapa; qué entra en el resumen del día.

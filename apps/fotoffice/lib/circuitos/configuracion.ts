@@ -96,7 +96,7 @@ async function etapaDelWorkspace(db: Tx | typeof prisma, ctx: CtxConfiguracion, 
   if (typeof id !== "string" || id.length === 0) return null;
   return db.fotofficeStage.findFirst({
     where: { id, circuit: { workspaceId: ctx.workspaceId } },
-    select: { id: true, circuitId: true, archivedAt: true },
+    select: { id: true, circuitId: true, archivedAt: true, responsableUserId: true },
   });
 }
 
@@ -390,7 +390,10 @@ export async function editarEtapa(
     if (v === null || v === "") aCargo.responsableUserId = null;
     else {
       const userId = typeof v === "number" ? v : typeof v === "string" && /^\d{1,10}$/.test(v) ? Number(v) : NaN;
-      const miembro = Number.isSafeInteger(userId)
+      // El mismo que ya tenía (aunque ya no sea del equipo) se acepta: guardar la etapa no lo cambia.
+      const miembro = Number.isSafeInteger(userId) && userId === etapa.responsableUserId
+        ? { id: "sin-cambio" }
+        : Number.isSafeInteger(userId)
         ? await prisma.workspaceMembership.findFirst({ where: { workspaceId: ctx.workspaceId, userId }, select: { id: true } })
         : null;
       if (!miembro) return falla(M.responsableNoEsDelEquipo);

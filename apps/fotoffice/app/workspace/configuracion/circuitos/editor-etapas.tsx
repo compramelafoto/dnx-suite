@@ -120,7 +120,11 @@ function DatosEtapa({ e, venta, unica, grupo, esUltima, equipo }: { e: EtapaConf
             <option value={String(e.responsableUserId)}>Ya no es del equipo</option>
           ) : null}
         </select>
-        <p className="text-xs text-[var(--fo-muted)]">Al llegar a esta etapa, el trabajo y sus tareas pasan a esta persona, y le llega un aviso.</p>
+        <p className="text-xs text-[var(--fo-muted)]">
+          {venta
+            ? "Al llegar a esta etapa, la consulta y sus tareas pasan a esta persona."
+            : "Al llegar a esta etapa, el trabajo y sus tareas pasan a esta persona, y le llega un aviso por correo."}
+        </p>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="exigeTareas" value="1" defaultChecked={e.requireTasks} />

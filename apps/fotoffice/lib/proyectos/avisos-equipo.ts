@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
+import { after } from "next/server";
 import { escapeHtml } from "@/lib/communications/html";
 import { sendTransactionalEmail, type OutboundEmail } from "@/lib/communications/send-email";
 import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
@@ -119,6 +120,8 @@ export async function avisarTrabajoRecibido(
 }
 
 const DIA_MS = 86_400_000;
+/** Tope de filas por consulta del resumen (los más vencidos primero). */
+const TOPE_FILAS = 5000;
 
 /**
  * Resumen del día (cron de las 8 de Buenos Aires): a cada persona del equipo, sus trabajos
@@ -135,13 +138,24 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
   const recorridos = await prisma.fotofficeJourney.findMany({
     where: { subjectType: "PROYECTO", closedAt: null, ownerUserId: { not: null }, stageDueAt: { not: null, lte: finDeManana } },
     select: { workspaceId: true, ownerUserId: true, subjectId: true, stageId: true, stageDueAt: true },
-    take: 5000,
+    orderBy: { stageDueAt: "asc" },
+    take: TOPE_FILAS,
   });
   const tareas = await prisma.fotofficeTask.findMany({
     where: { subjectType: "PROYECTO", doneAt: null, assigneeUserId: { not: null }, dueAt: { not: null, lte: finDeHoy } },
     select: { id: true, workspaceId: true, assigneeUserId: true, subjectId: true, title: true, dueAt: true },
-    take: 5000,
+    orderBy: { dueAt: "asc" },
+    take: TOPE_FILAS,
   });
+  if (recorridos.length === TOPE_FILAS || tareas.length === TOPE_FILAS) {
+    console.warn("[proyectos][avisos-equipo] el resumen del día llegó al tope de filas", { codigo: "TOPE_RESUMEN" });
+  }
+  // Las tareas de un trabajo ya cerrado (entregado o perdido) no son para hoy.
+  const conTareas = [...new Set(tareas.map((t) => t.subjectId))];
+  const abiertos = conTareas.length
+    ? await prisma.fotofficeJourney.findMany({ where: { subjectType: "PROYECTO", closedAt: null, subjectId: { in: conTareas } }, select: { subjectId: true } })
+    : [];
+  const vivos = new Set(abiertos.map((a) => a.subjectId));
   const proyectoIds = [...new Set([...recorridos.map((r) => r.subjectId), ...tareas.map((t) => t.subjectId)])];
   const proyectos = proyectoIds.length
     ? await prisma.fotofficeProyecto.findMany({ where: { id: { in: proyectoIds } }, select: { id: true, workspaceId: true, name: true, suspendedAt: true } })
@@ -166,7 +180,7 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
   }
   for (const t of tareas) {
     const p = proyectoDe.get(t.subjectId);
-    if (!p || p.workspaceId !== t.workspaceId || p.suspendedAt) continue;
+    if (!p || p.workspaceId !== t.workspaceId || p.suspendedAt || !vivos.has(t.subjectId)) continue;
     bolsa(t.workspaceId, t.assigneeUserId!).tareas.push({ id: t.id, titulo: `${t.title} · ${p.name}`, etapa: null, vence: t.dueAt });
   }
 
@@ -198,4 +212,17 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
     }
   }
   return { personas: bolsas.size, enviados, fallidos };
+}
+
+/**
+ * Después de responder, avisa al nuevo responsable de un trabajo que avanzó solo (llegó del
+ * laboratorio, archivos subidos…). Recibe lo que devolvió `moverAFase`.
+ */
+export function avisarDespuesDeAvanzar(
+  ctx: { workspaceId: string; userId: number },
+  r: { ok: boolean; movido?: boolean; journeyId?: string; antes?: number | null },
+): void {
+  if (!r.ok || !r.movido || !r.journeyId) return;
+  const datos = { workspaceId: ctx.workspaceId, journeyId: r.journeyId, antes: r.antes ?? null, actorUserId: ctx.userId };
+  after(() => avisarTrabajoRecibido(datos).then(() => undefined));
 }

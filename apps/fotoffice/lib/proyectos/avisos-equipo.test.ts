@@ -88,6 +88,16 @@ describe("enviarResumenesDelDia", () => {
     expect(enviados[0]!.text).toContain("• XV Sofía (Edición) · 2 días de atraso");
     expect(enviados[0]!.text).toContain("• Elegir portada · XV Sofía");
   });
+  it("las tareas sin tildar de un trabajo ya cerrado no entran", async () => {
+    B.agregar("fotofficeProyecto", { id: "p3", workspaceId: "ws-1", number: "2026-0103", name: "Entregado", clientId: "c1", circuitId: "ct", baseDate: new Date("2026-11-01") });
+    B.agregar("fotofficeJourney", {
+      id: "j3", workspaceId: "ws-1", circuitId: "ct", kind: "TRABAJO", subjectType: "PROYECTO", subjectId: "p3",
+      stageId: "e1", ownerUserId: 30, stageDueAt: null, enteredStageAt: AHORA, closedAt: new Date("2026-11-20"), outcome: "TERMINADO",
+    });
+    B.agregar("fotofficeTask", { id: "t3", workspaceId: "ws-1", journeyId: "j3", subjectType: "PROYECTO", subjectId: "p3", title: "Vieja", assigneeUserId: 30, dueAt: finDe("2026-11-10"), doneAt: null });
+    expect(await enviarResumenesDelDia(deps)).toEqual({ personas: 0, enviados: 0, fallidos: 0 });
+  });
+
   it("lo que vence más allá de mañana no manda correo", async () => {
     expect(await enviarResumenesDelDia(deps)).toEqual({ personas: 0, enviados: 0, fallidos: 0 });
     expect(enviados).toHaveLength(0);

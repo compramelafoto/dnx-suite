@@ -268,6 +268,14 @@ describe("responsable de la etapa", () => {
     expect(await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "" })).toEqual({ ok: true });
     expect(etapa("w1")!.responsableUserId).toBeNull();
   });
+  it("si el responsable ya no es del equipo, guardar la etapa sin cambiarlo no la bloquea", async () => {
+    B.agregar("workspaceMembership", { id: "wm-1", userId: 20, workspaceId: "ws-1", role: "STAFF" });
+    await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "20" });
+    B.datos.workspaceMembership = B.datos.workspaceMembership.filter((m) => m.id !== "wm-1");
+    expect(await C.editarEtapa(ADMIN, "w1", { ...datos, name: "Preparar todo", responsableUserId: "20" })).toEqual({ ok: true });
+    expect(etapa("w1")!.name).toBe("Preparar todo");
+    expect(etapa("w1")!.responsableUserId).toBe(20);
+  });
   it("se lee en la configuración", async () => {
     B.agregar("workspaceMembership", { id: "wm-1", userId: 20, workspaceId: "ws-1", role: "STAFF" });
     await C.editarEtapa(ADMIN, "w1", { ...datos, responsableUserId: "20" });
