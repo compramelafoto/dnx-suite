@@ -62,6 +62,27 @@ export default function CampaniasPage() {
     load();
   }, []);
 
+  async function probar() {
+    setBusy(true);
+    setErrors([]);
+    setDone(null);
+    try {
+      const res = await fetch(`${API}/prueba`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subject, body, buttonLabel, buttonUrl }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrors(Array.isArray(data?.errors) ? data.errors : ["No pudimos mandar la prueba."]);
+        return;
+      }
+      setDone(`Te mandamos una prueba a ${data.to}. Revisala antes de enviar (no se descontaron créditos).`);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function enviar() {
     setBusy(true);
     setErrors([]);
@@ -180,9 +201,14 @@ export default function CampaniasPage() {
             </ul>
           ) : null}
           {done ? <p className="text-sm text-emerald-800">{done}</p> : null}
-          <Button variant="primary" onClick={enviar} disabled={busy || !ready}>
-            {busy ? "Enviando…" : "Enviar campaña"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={probar} disabled={busy || subject.trim().length < 5 || body.trim().length < 20}>
+              Enviarme una prueba
+            </Button>
+            <Button variant="primary" onClick={enviar} disabled={busy || !ready}>
+              {busy ? "Enviando…" : "Enviar campaña"}
+            </Button>
+          </div>
         </Card>
 
         {ov.history.length ? (

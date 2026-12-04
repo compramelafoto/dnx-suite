@@ -17,6 +17,7 @@ import {
   nextCampaignAllowedAt,
   pricePerRecipient,
   renderCampaignEmail,
+  renderCampaignTestEmail,
   selectRecipients,
   signUnsubscribe,
   validateCampaign,
@@ -187,6 +188,31 @@ export async function sendPhotographerCampaign(
     return c;
   });
   return { ok: true, campaignId: campaign.id, recipients: recipients.length, chargedMinor: total };
+}
+
+/** Manda la campaña sólo al correo del fotógrafo, gratis, para revisarla antes de pagar. */
+export async function sendCampaignTest(
+  photographerId: number,
+  draft: CampaignDraft,
+): Promise<{ ok: true; to: string } | { ok: false; errors: string[] }> {
+  const v = validateCampaign(draft);
+  if (!v.ok) return v;
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) return { ok: false, errors: ["El envío de correos no está configurado."] };
+  const p = await prisma.user.findUnique({ where: { id: photographerId }, select: { name: true, companyName: true, email: true } });
+  if (!p?.email) return { ok: false, errors: ["Tu cuenta no tiene un correo cargado."] };
+  const photographerName = p.companyName || p.name || "Tu fotógrafo";
+  const mail = renderCampaignTestEmail({ photographerName, campaign: v.campaign, homeUrl: appUrl() });
+  const fromEmail = process.env.CLF_CAMPAIGNS_FROM_EMAIL?.trim() || process.env.EMAIL_FROM || "info@compramelafoto.com";
+  const res = await new Resend(apiKey).emails.send({
+    from: `${campaignFromName(photographerName)} <${fromEmail}>`,
+    to: p.email,
+    subject: mail.subject,
+    html: mail.html,
+    text: mail.text,
+  });
+  if (res.error) return { ok: false, errors: ["No pudimos mandar la prueba. Probá de nuevo en un rato."] };
+  return { ok: true, to: p.email };
 }
 
 export function unsubscribeLinks(consentId: string): { one: string; all: string; oneClick: string } | null {

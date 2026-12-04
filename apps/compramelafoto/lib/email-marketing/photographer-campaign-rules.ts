@@ -174,6 +174,29 @@ export function renderCampaignEmail(p: {
   return { html, text };
 }
 
+/** Correo de prueba: igual al real, con aviso arriba y "[Prueba]" en el asunto. Los enlaces de baja no hacen nada. */
+export const TEST_SENDS_PER_HOUR = 5;
+export function renderCampaignTestEmail(p: { photographerName: string; campaign: CleanCampaign; homeUrl: string }): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const { html, text } = renderCampaignEmail({
+    photographerName: p.photographerName,
+    campaign: p.campaign,
+    unsubscribeUrl: p.homeUrl,
+    unsubscribeAllUrl: p.homeUrl,
+  });
+  const notice = "Esto es una prueba de tu campaña. Así la van a ver tus clientes (sin este aviso). No se descontaron créditos.";
+  return {
+    subject: `[Prueba] ${p.campaign.subject}`,
+    html:
+      `<div style="font-family:Arial,sans-serif;font-size:13px;background:#fef3c7;color:#92400e;padding:10px 14px;border-radius:8px;max-width:560px;margin:0 auto 16px;">${esc(notice)}</div>` +
+      html,
+    text: `${notice}\n\n${text}`,
+  };
+}
+
 /** "Nombre vía CompraMeLaFoto" sin caracteres que rompan el encabezado. */
 export function campaignFromName(photographerName: string | null | undefined): string {
   const clean = (photographerName ?? "").replace(/["<>\r\n,;]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);

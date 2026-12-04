@@ -11,8 +11,7 @@ import {
   signUnsubscribe,
   spamReasons,
   validateCampaign,
-  verifyUnsubscribe,
-} from "./photographer-campaign-rules";
+  verifyUnsubscribe, renderCampaignTestEmail } from "./photographer-campaign-rules";
 
 test("precio por destinatario: configurable, con valor por defecto", () => {
   assert.equal(pricePerRecipient(null, "ARS"), 3000);
@@ -88,4 +87,16 @@ test("pausa por quejas (> 0,3 %) o rebotes (> 5 % con 20 envíos o más)", () =>
   assert.ok(campaignHealthBlock({ sent: 100, bounced: 6, complained: 0 }));
   assert.equal(campaignRefundMinor(3, 3000), 9000);
   assert.equal(campaignRefundMinor(-1, 3000), 0);
+});
+
+test("el correo de prueba avisa que es prueba y no lleva enlaces de baja reales", () => {
+  const m = renderCampaignTestEmail({
+    photographerName: "Estudio Luz",
+    campaign: { subject: "Preventa de egresados", body: "Hola, abrimos la preventa de fotos.", buttonLabel: null, buttonUrl: null },
+    homeUrl: "https://www.compramelafoto.com",
+  });
+  assert.equal(m.subject, "[Prueba] Preventa de egresados");
+  assert.match(m.html, /Esto es una prueba de tu campaña/);
+  assert.match(m.text, /No se descontaron créditos/);
+  assert.doesNotMatch(m.html, /novedades\/baja/);
 });
