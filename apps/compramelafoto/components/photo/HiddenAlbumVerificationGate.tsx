@@ -54,11 +54,18 @@ export default function HiddenAlbumVerificationGate({
   albumId,
   albumTitle,
   tertiaryColor,
+  afterVerifyHref,
 }: {
   albumId: number;
   albumTitle: string;
   tertiaryColor?: string | null;
+  /** A dónde ir al verificar. Sin esto recarga la página (lo de siempre). */
+  afterVerifyHref?: string;
 }) {
+  const irALasFotos = () => {
+    if (afterVerifyHref) window.location.assign(afterVerifyHref);
+    else window.location.reload();
+  };
   const accentColor = tertiaryColor || "#c27b3d";
   const [selfieFile, setSelfieFile] = useState<File | null>(null);
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
@@ -133,7 +140,7 @@ export default function HiddenAlbumVerificationGate({
         });
         return;
       }
-      window.location.reload();
+      irALasFotos();
     } catch (err: any) {
       setError(err?.message || "Error. Intentá de nuevo.");
     } finally {
@@ -192,7 +199,7 @@ export default function HiddenAlbumVerificationGate({
             type="button"
             variant="primary"
             className="w-full"
-            onClick={() => window.location.reload()}
+            onClick={irALasFotos}
             style={accentColor ? { backgroundColor: accentColor } : undefined}
           >
             Ver mis fotos
