@@ -180,9 +180,9 @@ export default function PuertaDelLote({ token, inicial }: { token: string; inici
               <p className="mt-2 text-xs text-gray-500">
                 {lote.escolar
                   ? lote.formato === "PDF"
-                    ? "Un PDF por librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas»."
-                    : "Un JPG de 300 dpi por cara de cada librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas»."
-                  : "Las fotos vienen ordenadas en carpetas por medida y acabado."}
+                    ? "Un PDF por librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas». Las etiquetas para los sobres vienen en «000 - ETIQUETAS PARA LOS SOBRES.pdf»."
+                    : "Un JPG de 300 dpi por cara de cada librito, en orden de impresión (colegio, curso y alumno). Las copias sueltas van en la carpeta «Copias sueltas». Las etiquetas para los sobres vienen en «000 - ETIQUETAS PARA LOS SOBRES.pdf»."
+                  : "Las fotos vienen ordenadas en carpetas por medida y acabado. En la carpeta «Control» están el remito, los sobres de cada pedido y la etiqueta del lote (va en la primera parte)."}
               </p>
             </>
           )}

@@ -13,6 +13,7 @@ import { streamPrintExportZip, type PrintExportFile } from "@/lib/orders/print-e
 import { copiasDePedidosSinLibrito, copiasSueltasDelLote, lineaDeCopiasSueltas } from "@/lib/design-v2/copias-sueltas-del-lote";
 import type { PedidoDeCopias } from "@/lib/design-v2/copias-en-produccion";
 import type { DesignActor } from "@/lib/design-v2/projects";
+import { pdfDeEtiquetasEscolares } from "@/lib/design-v2/etiquetas-del-lote-escolar";
 
 /**
  * ZIP de un lote escolar: una sola carpeta con todos los archivos, que ordenados por nombre quedan en
@@ -22,6 +23,8 @@ import type { DesignActor } from "@/lib/design-v2/projects";
  * - PDF: un PDF por trabajo, «001 - 7 A - Celoria Pedro (diseño 123).pdf».
  * - JPG: un JPG por cara, «001 - 7 A - Celoria Pedro (diseño 123) - 1 EXTERIOR (contratapa + tapa).jpg»,
  *   y un «000 - LEEME.txt» que explica el orden.
+ * - En los dos: «000 - ETIQUETAS PARA LOS SOBRES.pdf», las mismas etiquetas que baja el fotógrafo, así
+ *   el laboratorio puede embolsar sin que se las manden aparte.
  *
  * Se arma de a un archivo mientras se descarga (ver `streamPrintExportZip`), así no se carga todo
  * en memoria. Los JPG son los que se generaron al aprobar, con el mismo dibujo que el PDF: acá no
@@ -51,7 +54,23 @@ export async function responderZipEscolar(
   libros: LibritoParaProducir[],
   pedidos: PedidoDeCopias[],
 ) {
-  return formato === "jpg" ? zipDeJpg(actor, nombre, libros, pedidos) : zipDePdf(actor, nombre, libros, pedidos);
+  const etiquetas = await etiquetasDelZip(libros, pedidos);
+  return formato === "jpg" ? zipDeJpg(actor, nombre, libros, pedidos, etiquetas) : zipDePdf(actor, nombre, libros, pedidos, etiquetas);
+}
+
+/** Las etiquetas para los sobres, o null. Son un archivo de control: si fallan, el ZIP sale igual sin ellas. */
+async function etiquetasDelZip(libros: LibritoParaProducir[], pedidos: PedidoDeCopias[]): Promise<Uint8Array | null> {
+  try {
+    return await pdfDeEtiquetasEscolares(libros, pedidos);
+  } catch (e) {
+    console.error("ETIQUETAS DEL ZIP ESCOLAR ERROR >>>", e);
+    return null;
+  }
+}
+
+/** El PDF de etiquetas como archivo suelto, dentro de la carpeta del lote (arriba, con los «000 - …»). */
+function extrasDeEtiquetas(carpeta: string, etiquetas: Uint8Array | null) {
+  return etiquetas ? [{ name: `${carpeta}/${ARCHIVOS_DE_CONTROL.etiquetas}`, content: etiquetas }] : [];
 }
 
 /** Las copias de los libritos y las de los pedidos sin librito, más la línea del control. */
@@ -70,7 +89,13 @@ async function todasLasCopias(actor: DesignActor, libros: LibritoParaProducir[],
   return { files: [...deLibritos, ...sinLibrito] as PrintExportFile[], lineas };
 }
 
-async function zipDePdf(actor: DesignActor, nombre: string, libros: LibritoParaProducir[], pedidos: PedidoDeCopias[]) {
+async function zipDePdf(
+  actor: DesignActor,
+  nombre: string,
+  libros: LibritoParaProducir[],
+  pedidos: PedidoDeCopias[],
+  etiquetas: Uint8Array | null,
+) {
   const archivos = archivosDelLote(libros);
   const carpeta = carpetaDelLote(nombre);
   const { files: copias, lineas } = await todasLasCopias(actor, libros, pedidos, carpeta);
@@ -103,10 +128,17 @@ async function zipDePdf(actor: DesignActor, nombre: string, libros: LibritoParaP
       },
     ],
     nombre,
+    extrasDeEtiquetas(carpeta, etiquetas),
   );
 }
 
-async function zipDeJpg(actor: DesignActor, nombre: string, libros: LibritoParaProducir[], pedidos: PedidoDeCopias[]) {
+async function zipDeJpg(
+  actor: DesignActor,
+  nombre: string,
+  libros: LibritoParaProducir[],
+  pedidos: PedidoDeCopias[],
+  etiquetas: Uint8Array | null,
+) {
   const plan = planDelLoteJpg(nombre, await conEtiquetasDeCaras(libros));
   const { files: copias, lineas } = await todasLasCopias(actor, libros, pedidos, plan.carpeta);
   const trabajos = libros.length - plan.faltantes.length;
@@ -145,5 +177,6 @@ async function zipDeJpg(actor: DesignActor, nombre: string, libros: LibritoParaP
       },
     ],
     `${nombre} - JPG`,
+    extrasDeEtiquetas(plan.carpeta, etiquetas),
   );
 }

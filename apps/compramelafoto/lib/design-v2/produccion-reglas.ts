@@ -130,6 +130,7 @@ export const ARCHIVOS_DE_CONTROL = {
   resumen: "000 - RESUMEN DEL LOTE.pdf",
   control: "000 - CONTROL DE ARCHIVOS.txt",
   faltantes: "000 - FALTAN.txt",
+  etiquetas: "000 - ETIQUETAS PARA LOS SOBRES.pdf",
 } as const;
 
 export type LibritoConJpg = LibritoEnProduccion & {

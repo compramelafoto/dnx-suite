@@ -21,3 +21,30 @@ export function partesDelLote(albumOrderIds: number[]): number[][] {
 export function nombreDeLaParte(nombreDelLote: string, parte: number, totalDePartes: number): string {
   return `${nombreDelLote} - parte ${parte} de ${totalDePartes}.zip`;
 }
+
+/** Los PDF de control que van en la carpeta `Control/` del ZIP de un lote común. */
+export const PDF_DE_CONTROL = {
+  remito: "REMITO.pdf",
+  sobres: "SOBRES.pdf",
+  etiqueta: "ETIQUETA DEL LOTE.pdf",
+} as const;
+
+export type PdfDeControl = keyof typeof PDF_DE_CONTROL;
+
+/**
+ * Qué PDF de control lleva la parte `parte` (empieza en 1). El remito y los sobres van en cada parte,
+ * con los pedidos de esa parte. La etiqueta es una sola para todo el lote (va en la bolsa), así que
+ * va sólo en la primera parte, para que no se imprima repetida.
+ */
+export function pdfsDeLaParte(parte: number): PdfDeControl[] {
+  return parte === 1 ? ["remito", "sobres", "etiqueta"] : ["remito", "sobres"];
+}
+
+/**
+ * Si un pedido del lote entró en el ZIP de una parte: su pedido de álbum está entre los códigos de
+ * los planes de la parte. Sin parte (todo el lote) entran todos.
+ */
+export function entroEnLaParte(albumOrderId: number | null, codigosDeLaParte: ReadonlySet<string | undefined> | null): boolean {
+  if (!codigosDeLaParte) return true;
+  return albumOrderId != null && codigosDeLaParte.has(String(albumOrderId));
+}
