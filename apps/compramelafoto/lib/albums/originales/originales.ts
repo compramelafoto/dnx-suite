@@ -8,7 +8,7 @@
  *   se corta se vuelve a bajar solo esa.
  */
 
-import { safeFilename } from "@/lib/safe-filename";
+import { safeFilename } from "../../safe-filename";
 
 /** ~100 originales de 3–8 MB ≈ 300–800 MB por parte. */
 export const FOTOS_POR_PARTE = 100;
