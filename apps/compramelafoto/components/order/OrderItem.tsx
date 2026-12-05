@@ -509,10 +509,13 @@ export default function OrderItem({
                     onSizeChange(newSize);
                     // Si hay un producto seleccionado, buscar el producto que tenga ese nombre + nuevo tamaño
                     if (onProductChange && availableProducts && selectedProductName && newSize) {
-                      const matchingProduct = availableProducts.find(p => {
+                      // Conservar el acabado elegido si existe en el tamaño nuevo.
+                      const sameNameAndSize = availableProducts.filter(p => {
                         const pName = p.name.split(' - ')[0].trim();
                         return pName === selectedProductName && p.size === newSize;
                       });
+                      const matchingProduct =
+                        sameNameAndSize.find(p => p.acabado === finish) || sameNameAndSize[0];
                       if (matchingProduct) {
                         onProductChange(matchingProduct.id, selectedProductName);
                       }

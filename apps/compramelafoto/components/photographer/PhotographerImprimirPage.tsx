@@ -1127,20 +1127,13 @@ export default function PhotographerImprimirPage({
                             if (selectedProduct) {
                               // Obtener el nombre del producto sin tamaño
                               const prodName = productName || selectedProduct.name.split(' - ')[0].trim();
-                              // Buscar el primer producto con ese nombre que tenga el tamaño actual o el primero disponible
-                              const matchingProduct = labProducts.find(p => {
-                                const pName = p.name.split(' - ')[0].trim();
-                                return pName === prodName && (p.size === item.size || !item.size);
-                              }) || labProducts.find(p => {
-                                const pName = p.name.split(' - ')[0].trim();
-                                return pName === prodName;
-                              });
-                              
-                              updateItem(index, { 
-                                productId: matchingProduct?.id || productId,
+                              // La tarjeta ya eligió el producto exacto para el tamaño nuevo.
+                              // Antes se volvía a buscar con item.size, que todavía tenía el tamaño
+                              // anterior, y el precio quedaba un paso atrás del tamaño elegido.
+                              updateItem(index, {
+                                productId: selectedProduct.id,
                                 productName: prodName,
-                                // Si el producto tiene un tamaño específico y es diferente al actual, actualizarlo
-                                ...(matchingProduct?.size && matchingProduct.size !== item.size ? { size: matchingProduct.size } : {})
+                                ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
                               });
                             }
                           }}
@@ -1292,7 +1285,13 @@ export default function PhotographerImprimirPage({
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.size}
-                    onChange={(e) => updateItem(index, { size: e.target.value })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newSize = e.target.value;
+                      const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
+                      const m = same.find((p) => p.acabado === item.finish) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado as Finish } : {}) } : {}) });
+                    }}
                   >
                     {sizes.map((s) => (
                       <option key={s} value={s}>
@@ -1306,7 +1305,12 @@ export default function PhotographerImprimirPage({
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.finish}
-                    onChange={(e) => updateItem(index, { finish: e.target.value as Finish })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newFinish = e.target.value as Finish;
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado === newFinish);
+                      updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
+                    }}
                   >
                     {(finishes.length ? finishes : ["Brillo", "Mate"]).map((f) => (
                       <option key={f} value={f === "Brillo" ? "BRILLO" : f === "Mate" ? "MATE" : f}>
