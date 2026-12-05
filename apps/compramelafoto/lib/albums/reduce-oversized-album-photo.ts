@@ -1,5 +1,6 @@
 import { resolveAlbumPhotoContentType } from "@/lib/albums/album-photo-content-type";
 import { transplantExif } from "@/lib/albums/jpeg-exif";
+import { oversizedNotReducibleMessage } from "@/lib/albums/album-photo-size-messages";
 
 /**
  * Reducción automática de fotos que superan el límite del álbum (10 MB),
@@ -28,8 +29,9 @@ export const REDUCTION_STEPS: ReductionStep[] = [
   { scale: 0.6, quality: 0.8 },
 ];
 
-export const OVERSIZED_NOT_REDUCIBLE_MESSAGE =
-  "No se pudo achicar la foto por debajo del límite. Exportala más liviana desde tu programa de edición.";
+function notReducible(maxBytes: number): Error {
+  return new Error(oversizedNotReducibleMessage(Math.round(maxBytes / 1024 / 1024)));
+}
 
 /** Solo JPG: es lo que entregan las cámaras y lo que el navegador re-codifica sin sorpresas. */
 export function canAutoReduceAlbumPhoto(file: { name: string; type: string }): boolean {
@@ -103,7 +105,7 @@ async function reduce(file: File, maxBytes: number): Promise<File> {
         canvas.width = Math.max(1, Math.round(width * step.scale));
         canvas.height = Math.max(1, Math.round(height * step.scale));
         const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error(OVERSIZED_NOT_REDUCIBLE_MESSAGE);
+        if (!ctx) throw notReducible(maxBytes);
         ctx.imageSmoothingQuality = "high";
         ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
         drawnScale = step.scale;
@@ -119,7 +121,7 @@ async function reduce(file: File, maxBytes: number): Promise<File> {
         });
       }
     }
-    throw new Error(OVERSIZED_NOT_REDUCIBLE_MESSAGE);
+    throw notReducible(maxBytes);
   } finally {
     // Libera la memoria del canvas enseguida (fotos de 40+ MP).
     canvas.width = 0;
@@ -134,6 +136,6 @@ async function reduce(file: File, maxBytes: number): Promise<File> {
  */
 export async function reduceOversizedAlbumPhoto(file: File, maxBytes: number): Promise<File> {
   if (file.size <= maxBytes) return file;
-  if (!canAutoReduceAlbumPhoto(file)) throw new Error(OVERSIZED_NOT_REDUCIBLE_MESSAGE);
+  if (!canAutoReduceAlbumPhoto(file)) throw notReducible(maxBytes);
   return oneAtATime(() => reduce(file, maxBytes));
 }

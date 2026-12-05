@@ -106,6 +106,10 @@ Cuando un pedido de fotos digitales se paga, el comprador recibe por mail el lin
 
 ## Subidas
 Si algunas fotos no se pudieron subir, el panel lo avisa y ofrece reintentar sólo esas. El logo de una escuela no puede superar 5 MB.
+Peso máximo de cada foto del álbum: 10 MB (el límite es por foto). Formatos aceptados: JPG, PNG, WEBP y HEIC.
+- Desde la computadora: las JPG de más de 10 MB se achican solas al subirlas, bajando lo mínimo y conservando los datos de la cámara. Si en la tanda hay una PNG, WEBP o HEIC de más de 10 MB, no se sube ninguna foto de esa tanda y el panel dice cuáles son y cuánto pesan: hay que exportarlas en JPG o más livianas. Si una JPG no se pudo achicar lo suficiente, el panel lo avisa y hay que exportarla más liviana.
+- Desde el celular no es igual: para que la subida no se corte, cada foto de más de 4 MB se achica sola en el celular (hasta 2560 píxeles del lado más largo), así que queda más chica que el original. Para vender las fotos en calidad completa, conviene subirlas desde la computadora. Si una foto no se puede achicar, el panel dice «Esta foto es muy pesada para subirla desde el celular».
+- Reintentar no arregla una foto pesada: hay que exportarla más liviana desde el programa de edición (por ejemplo, en Lightroom, al exportar, limitar el tamaño del archivo a 9 MB).
 
 ## Agencias: subir al álbum de la agencia
 - En una agencia, cada foto queda a nombre de su autor y el autor cobra su porcentaje de las ventas de sus fotos.
