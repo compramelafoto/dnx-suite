@@ -180,11 +180,11 @@ export default function DashboardAlbumsPage() {
           return;
         }
         if (data.existingAlbumId) {
-          const id = data.existingAlbumId as number;
-          const dest = `/dashboard/albums/${id}`;
-          router.push(
-            `/dashboard/albums?edit=${id}&lockEventFields=1&afterSetup=${encodeURIComponent(dest)}`
-          );
+          // Ya tiene su álbum en el evento: entrar directo a subir fotos.
+          // Antes se abría el formulario de configuración y el fotógrafo creía
+          // que le pedían crear un álbum nuevo. Los términos y precios se
+          // completan desde el aviso y la configuración del propio álbum.
+          router.push(`/dashboard/albums/${data.existingAlbumId as number}`);
           return;
         }
         if (!data.uploadsAllowed) {
