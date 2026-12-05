@@ -815,9 +815,13 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                       <button
                         type="button"
                         onClick={() => setPack3d({ id: pack.id, name: pack.name })}
-                        className="absolute bottom-3 right-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-white/95 px-4 text-sm font-semibold text-[#1f2328] shadow-md ring-1 ring-black/5 hover:bg-white"
+                        className="absolute bottom-3 right-3 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c27b3d] px-5 text-base font-bold text-white shadow-lg ring-4 ring-white/80 hover:bg-[#a9662d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
                       >
-                        <span aria-hidden>🔄</span>
+                        {/* Un punto que late, para que se note que el pack se puede ver en 3D. */}
+                        <span aria-hidden className="relative flex h-2.5 w-2.5">
+                          <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-75 motion-safe:animate-ping" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+                        </span>
                         Ver en 3D
                       </button>
                     ) : null}
@@ -853,6 +857,16 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                         </p>
                       ) : null}
                     </div>
+                    {pack.hasDesignPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => setPack3d({ id: pack.id, name: pack.name })}
+                        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#c27b3d] bg-[#fef7f3] px-4 text-base font-bold text-[#c27b3d] hover:bg-[#fdeee3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
+                      >
+                        <span aria-hidden>🔄</span>
+                        Ver cómo queda en 3D
+                      </button>
+                    ) : null}
                     {giftLines.length > 0 ? (
                       <div className="rounded-xl border border-[#16a34a]/30 bg-[#f0fdf4] p-3 sm:p-4 space-y-1.5">
                         {giftLines.map((line, i) => (
