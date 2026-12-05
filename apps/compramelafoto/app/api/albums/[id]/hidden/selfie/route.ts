@@ -307,6 +307,7 @@ export async function POST(
       {
         error:
           "Las fotos del álbum se están procesando. Esperá unos minutos y volvé a intentar el reconocimiento facial.",
+        code: "ANALYSIS_PENDING",
       },
       { status: 503 }
     );
@@ -441,6 +442,8 @@ export async function POST(
     expiresAt: expiresAt.toISOString(),
     allowedPhotoIds,
     allowedCount: allowedPhotoIds.length,
+    /** Fotos donde se reconoció su cara (sin contar las que no tienen caras). 0 = ofrecer «avisame». */
+    matchedCount: photosMatchedCount,
     selfieStored: Boolean(selfieObjectKey),
     selfieExpiresAt: selfieExpiresAt ? selfieExpiresAt.toISOString() : null,
     selfieDeletionUrl,
