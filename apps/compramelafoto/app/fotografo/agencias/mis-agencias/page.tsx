@@ -10,12 +10,15 @@ import { AGENCY_SECTIONS } from "@/lib/agencies/sections";
 type Item = {
   agencyId: number; name: string; status: "ACTIVE" | "REQUESTED"; commissionLabel: string; needsTerms: boolean;
   terms: string; albums: Array<{ albumId: number; title: string; publicSlug: string }>; myPhotosCount: number;
+  mySales: { photosSold: number; orders: number; payableCents: number } | null;
 };
+
+const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
 
 const HELP = AGENCY_SECTIONS.find((s) => s.id === "mis-agencias")!.help;
 
 export default function MisAgenciasPage() {
-  const [data, setData] = useState<{ mpConnected: boolean; agencies: Item[] } | null>(null);
+  const [data, setData] = useState<{ mpConnected: boolean; agencies: Item[]; desde: string; hasta: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     const res = await fetch("/api/fotografo/agencias/mis-agencias", { credentials: "include" });
@@ -36,8 +39,8 @@ export default function MisAgenciasPage() {
             <h2 className="text-lg font-medium">Mercado Pago</h2>
             <p className="text-sm text-[#6b7280]">
               {data.mpConnected
-                ? "Tu Mercado Pago está conectado. Ahí te va a llegar tu parte de cada venta."
-                : "Conectá tu Mercado Pago para cobrar tu parte de cada venta directo en tu cuenta."}
+                ? "Tu Mercado Pago está conectado. Por ahora la agencia te paga tu parte; cuando se active el reparto automático, te va a llegar directo ahí."
+                : "Conectá tu Mercado Pago: cuando se active el reparto automático, tu parte de cada venta te va a llegar directo a tu cuenta."}
             </p>
             <Link href="/fotografo/configuracion?tab=mercadopago">
               <Button size="sm" variant={data.mpConnected ? "outline" : "primary"}>
@@ -64,6 +67,15 @@ export default function MisAgenciasPage() {
               {a.status === "ACTIVE" && (
                 <>
                   <p className="text-sm text-[#6b7280]">Fotos tuyas subidas: {a.myPhotosCount}</p>
+                  {a.mySales && (
+                    <div className="rounded-xl bg-gray-50 p-3 text-sm">
+                      <p className="font-medium">Tus ventas de los últimos 30 días</p>
+                      <p>
+                        Fotos vendidas: {a.mySales.photosSold} · Pedidos: {a.mySales.orders} · Te corresponde: <strong>{pesos(a.mySales.payableCents)}</strong>
+                      </p>
+                      <p className="text-xs text-[#6b7280]">Es tu porcentaje sobre tus fotos digitales vendidas, antes de la comisión de Mercado Pago. La agencia te lo paga.</p>
+                    </div>
+                  )}
                   {a.albums.length > 0 && (
                     <ul className="text-sm">
                       {a.albums.map((al) => (
@@ -79,7 +91,7 @@ export default function MisAgenciasPage() {
                   <Link href={`/fotografo/agencias/mis-agencias/${a.agencyId}/camara`}>
                     <Button size="sm" variant="outline">Cámara, DNX FLUX y ubicación</Button>
                   </Link>
-                  <p className="text-xs text-[#6b7280]">En "Cámara, DNX FLUX y ubicación" vinculás tu computadora; la opción de vincular dentro de DNX FLUX llega en su próxima versión. El detalle de lo cobrado llega en las próximas etapas.</p>
+                  <p className="text-xs text-[#6b7280]">En "Cámara, DNX FLUX y ubicación" vinculás tu computadora; la opción de vincular dentro de DNX FLUX llega en su próxima versión.</p>
                 </>
               )}
               {a.needsTerms && (

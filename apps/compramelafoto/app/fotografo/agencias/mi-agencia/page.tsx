@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import AgencyPageFrame from "@/components/agencies/AgencyPageFrame";
 import AgencyMapPicker from "@/components/agencies/AgencyMapPicker";
+import AgencySalesReport from "@/components/agencies/AgencySalesReport";
 import { AGENCY_SECTIONS } from "@/lib/agencies/sections";
 
 type Agency = {
@@ -336,6 +337,7 @@ export default function MiAgenciaPage() {
       {agency === null && <CreateAgency onCreated={load} />}
       {agency && (
         <div className="space-y-6">
+          <AgencySalesReport />
           <TeamSection />
           <AlbumsSection />
           <PlacesSection />
