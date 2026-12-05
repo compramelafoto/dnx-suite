@@ -344,6 +344,7 @@ describe("herramientas escolares", () => {
           esEscolar: true,
           cursos: [curso(1, "3° A", 8), curso(2, "3° B", 5), curso(3, "Sala 5", 4)],
           pendientesSinCurso: 0,
+          pendientesSinCursoConEmail: [],
         });
       });
       it("sin cursos: no avisa a todo el colegio, pregunta cuáles", async () => {

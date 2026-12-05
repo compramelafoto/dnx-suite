@@ -11,6 +11,7 @@ import { normalizeEmail } from "@/lib/order-claims";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
 import { parsePreventaPackSnapshotV1 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
 import { buildDigitalBulkDiscountBenefitsLabel, getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
+import { clientTotalFromPhotographerBaseArs, resolveClientMarketplaceFeePercent } from "@/lib/pricing/client-price";
 import { computeCheckoutTotals } from "@/lib/pricing/pricing-engine";
 import { prisma } from "@/lib/prisma";
 import type { CompradorActor } from "../identidad";
@@ -115,6 +116,7 @@ function verAlbum(a: CompradorActor): BotTool {
           firstPhotoDate: true, expirationExtensionDays: true,
           publicSlug: true, hiddenPhotosEnabled: true, enablePrintedPhotos: true,
           digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true,
+          userId: true, selectedLabId: true,
           user: { select: { name: true, companyName: true } },
         },
       });
@@ -134,10 +136,12 @@ function verAlbum(a: CompradorActor): BotTool {
               ? `venció el ${diaMesAR(visibleHasta)}; se puede pedir una extensión hasta el ${diaMesAR(borradoEl)}`
               : "ya no está disponible";
 
-      const [fotos, preventa, packs] = await Promise.all([
-        prisma.photo.count({ where: { albumId: id, isRemoved: false } }),
-        listActivePacksForPublicCatalog(id),
+      const fotos = await prisma.photo.count({ where: { albumId: id, isRemoved: false } });
+      const [preventa, packs, recargoPct] = await Promise.all([
+        listActivePacksForPublicCatalog(id, ahora, { hasPhotos: fotos > 0 }),
         prisma.albumPack.findMany({ where: { albumId: id, isActive: true }, select: { name: true } }),
+        // `priceClientArs` es la base del fotógrafo: el padre paga con el recargo, como en la página de preventa.
+        resolveClientMarketplaceFeePercent({ photographerId: album.userId, labId: album.selectedLabId }),
       ]);
 
       let precioPorFotoDigital: string | null = null;
@@ -158,7 +162,7 @@ function verAlbum(a: CompradorActor): BotTool {
           fotos,
           precioPorFotoDigital,
           descuentos: buildDigitalBulkDiscountBenefitsLabel(album),
-          packsPreventa: preventa.map((p) => ({ nombre: p.name, precio: formatPurchaseArs(p.priceClientArs), beneficios: p.benefits.length })),
+          packsPreventa: preventa.map((p) => ({ nombre: p.name, precio: formatPurchaseArs(clientTotalFromPhotographerBaseArs(p.priceClientArs, recargoPct)), beneficios: p.benefits.length })),
           packsDelAlbum:
             packs.length > 0 ? { nombres: packs.map((p) => p.name), precio: "el precio lo ves en el álbum al elegirlo" } : null,
           fotosOcultas: album.hiddenPhotosEnabled,
