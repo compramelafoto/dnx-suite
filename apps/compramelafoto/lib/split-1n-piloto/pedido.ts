@@ -28,7 +28,7 @@ export async function cargarPedidoPiloto(pedidoId: number) {
           createdAt: true,
         },
       },
-      items: { select: { productType: true } },
+      items: { select: { productType: true, subtotalCents: true, photo: { select: { userId: true } } } },
     },
   });
   if (!order) return null;

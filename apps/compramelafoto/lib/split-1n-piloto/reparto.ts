@@ -13,6 +13,13 @@ export type RepartoPiloto = {
    * `organizador` sigue siendo exactamente la comisión que registra la contabilidad.
    */
   deudaOrganizador?: number;
+  /**
+   * Álbum de agencia: lo que Mercado Pago le deposita directo a cada fotógrafo del equipo, sacado
+   * de la parte del fotógrafo. `fotografo` queda con lo que cobra la agencia (dueño del álbum).
+   */
+  equipo?: Array<{ userId: number; receptor: string; pesos: number }>;
+  /** Lo que le toca a fotógrafos del equipo sin cuenta conectada: la agencia se lo paga a mano. */
+  equipoPendienteManual?: Array<{ userId: number; pesos: number }>;
 };
 
 /**

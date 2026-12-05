@@ -7,6 +7,8 @@ import { evaluarElegibilidadPiloto } from "./elegibilidad";
 import { crearClientesPiloto } from "./mp";
 import { saldoDeudaOrganizador } from "./deuda-organizador";
 import { buscarOrganizador } from "./organizador";
+import { cargarEquipoDelPedido } from "./equipo-agencia-carga";
+import type { EquipoDelPedido } from "./cobro";
 import type { PedidoPiloto } from "./pedido";
 import { buscarReferidorActivo } from "./referidor";
 import type { MarcaPiloto } from "./snapshot";
@@ -40,6 +42,46 @@ async function correosClf(userIds: Array<number | null>): Promise<string[]> {
       ? await prisma.user.findMany({ where: { mpUserId: { in: mpIds } }, select: { email: true } })
       : [];
   return [...new Set([...users, ...otras].map((u) => u.email.toLowerCase()))];
+}
+
+/**
+ * Equipo de la agencia para el reparto, mirando en vivo el consentimiento de cada fotógrafo. Quien
+ * no tiene el consentimiento activo, o es quien está comprando, no cobra directo: lo suyo queda en
+ * la agencia y se lo paga a mano. Nunca frena el cobro: si algo falla, la agencia cobra todo.
+ */
+async function equipoConCuentasVigentes(params: {
+  config: PilotoConfig;
+  clientes: ReturnType<typeof crearClientesPiloto>;
+  order: PedidoPiloto["order"];
+  payerEmail: string;
+}): Promise<EquipoDelPedido | null> {
+  const { order } = params;
+  try {
+    const equipo = await cargarEquipoDelPedido({
+      albumId: order.albumId,
+      albumOwnerUserId: order.album?.userId ?? null,
+      items: order.items,
+      receiverByUserId: params.config.receiverByUserId,
+    });
+    if (!equipo) return null;
+    const pagador = params.payerEmail.trim().toLowerCase();
+    const miembros = await Promise.all(
+      equipo.miembros.map(async (m) => {
+        if (!m.receptor) return m;
+        const consulta = await params.clientes.consents.getConsent(m.receptor);
+        const correos = [(consulta?.sellerEmail ?? "").toLowerCase(), ...(await correosClf([m.userId]))];
+        const vale = consulta?.status === "ACTIVE" && !correos.includes(pagador);
+        return vale ? m : { ...m, receptor: null };
+      }),
+    );
+    return { ...equipo, miembros };
+  } catch (err: unknown) {
+    console.error("[split-1n-piloto] equipo_agencia_no_cargado", {
+      pedidoId: order.id,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }
 
 /**
@@ -116,7 +158,12 @@ export async function prepararCobroPedidoPiloto(params: {
       ])),
     ];
 
+    const equipo = config.equipoAgencia
+      ? await equipoConCuentasVigentes({ config, clientes, order, payerEmail: order.buyerEmail })
+      : null;
+
     const preparado = prepararCobro({
+      equipo,
       estadoPedido: order.status,
       marca,
       totalPesos: order.totalCents,

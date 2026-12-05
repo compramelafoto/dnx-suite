@@ -7,6 +7,7 @@ import Button from "@/components/ui/Button";
 type Row = {
   userId: number; name: string; isOwner: boolean; commissionBps: number; photosUploaded: number; photosSold: number;
   digitalLines: number; printLines: number; orders: number; paidByClientsCents: number; digitalNetCents: number; payableCents: number;
+  autoPaidCents?: number; pendingCents?: number;
 };
 type Sale = {
   orderId: number; createdAt: string; albumId: number; albumTitle: string; buyerName: string | null; totalCents: number;
@@ -14,7 +15,7 @@ type Sale = {
 };
 type Data = {
   desde: string; hasta: string; rows: Row[]; sales: Sale[];
-  totals: { orders: number; paidByClientsCents: number; platformCommissionCents: number; agencyNetCents: number; payableCents: number };
+  totals: { orders: number; paidByClientsCents: number; platformCommissionCents: number; agencyNetCents: number; payableCents: number; autoPaidCents?: number; pendingCents?: number };
 };
 
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -25,9 +26,9 @@ const fechaAr = (iso: string) =>
 function csv(data: Data): string {
   const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
   const lines = [
-    ["Fotógrafo", "Porcentaje", "Fotos subidas", "Fotos vendidas", "Pedidos", "Pagaron los clientes", "Le queda a la agencia (digital)", "A pagarle"].map(esc).join(";"),
+    ["Fotógrafo", "Porcentaje", "Fotos subidas", "Fotos vendidas", "Pedidos", "Pagaron los clientes", "Le queda a la agencia (digital)", "Le corresponde", "Ya cobró por Mercado Pago", "Falta pagarle"].map(esc).join(";"),
     ...data.rows.map((r) =>
-      [r.name + (r.isOwner ? " (dueño)" : ""), r.isOwner ? "-" : pct(r.commissionBps), r.photosUploaded, r.photosSold, r.orders, r.paidByClientsCents, r.digitalNetCents, r.payableCents]
+      [r.name + (r.isOwner ? " (dueño)" : ""), r.isOwner ? "-" : pct(r.commissionBps), r.photosUploaded, r.photosSold, r.orders, r.paidByClientsCents, r.digitalNetCents, r.payableCents, r.autoPaidCents ?? 0, r.pendingCents ?? r.payableCents]
         .map(esc)
         .join(";")
     ),
@@ -107,13 +108,14 @@ export default function AgencySalesReport() {
 
       {data && (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[
               ["Pedidos", String(data.totals.orders)],
               ["Pagaron los clientes", pesos(data.totals.paidByClientsCents)],
               ["Comisión de la plataforma", pesos(data.totals.platformCommissionCents)],
               ["Le queda a la agencia", pesos(data.totals.agencyNetCents)],
-              ["A pagar al equipo", pesos(data.totals.payableCents)],
+              ...((data.totals.autoPaidCents ?? 0) > 0 ? [["Ya cobró el equipo directo", pesos(data.totals.autoPaidCents ?? 0)]] : []),
+              ["Falta pagarle al equipo", pesos(data.totals.pendingCents ?? data.totals.payableCents)],
             ].map(([label, value]) => (
               <div key={label} className="rounded-xl bg-gray-50 p-3">
                 <p className="text-xs text-[#6b7280]">{label}</p>
@@ -131,7 +133,7 @@ export default function AgencySalesReport() {
                   <th className="py-2 pr-3 text-right">Vendió</th>
                   <th className="py-2 pr-3 text-right">Pedidos</th>
                   <th className="py-2 pr-3 text-right">Pagaron</th>
-                  <th className="py-2 pr-3 text-right">A pagarle</th>
+                  <th className="py-2 pr-3 text-right">Falta pagarle</th>
                 </tr>
               </thead>
               <tbody>
@@ -152,14 +154,19 @@ export default function AgencySalesReport() {
                     </td>
                     <td className="py-2 pr-3 text-right">{r.orders}</td>
                     <td className="py-2 pr-3 text-right">{pesos(r.paidByClientsCents)}</td>
-                    <td className="py-2 pr-3 text-right font-medium">{r.isOwner ? "—" : pesos(r.payableCents)}</td>
+                    <td className="py-2 pr-3 text-right font-medium">
+                      {r.isOwner ? "—" : pesos(r.pendingCents ?? r.payableCents)}
+                      {!r.isOwner && (r.autoPaidCents ?? 0) > 0 && (
+                        <span className="block text-xs font-normal text-[#6b7280]">ya cobró {pesos(r.autoPaidCents ?? 0)} directo</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="text-xs text-[#6b7280]">
-            «A pagarle» es su porcentaje sobre lo que le queda a la agencia por sus fotos digitales. Las impresiones se cuentan como vendidas pero no suman, porque incluyen el costo del laboratorio.
+            «Falta pagarle» es su porcentaje sobre lo que le queda a la agencia por sus fotos digitales, menos lo que ya cobró directo por Mercado Pago (si tiene su cuenta conectada al cobro dividido). Las impresiones se cuentan como vendidas pero no suman, porque incluyen el costo del laboratorio.
             Tocá un nombre para ver sólo sus ventas.
           </p>
 
