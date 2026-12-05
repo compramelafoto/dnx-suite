@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 import { prisma, Role } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { bpsToPercentLabel, effectiveCommissionBps, memberNeedsTerms, resolveAgencyTerms } from "@/lib/agencies/rules";
+import { parseArgentinaDateRange } from "@/lib/agencies/sales-report";
+import { loadAgencySalesReport } from "@/lib/agencies/sales-report-query";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Lo que el fotógrafo del equipo ve de cada agencia. Nunca incluye datos de clientes. */
-export async function GET() {
+export async function GET(req: Request) {
   const { error, user } = await requireAuth([Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER]);
   if (error || !user) return NextResponse.json({ error: error || "No autorizado" }, { status: 401 });
 
@@ -19,7 +21,7 @@ export async function GET() {
       agencyId: true, status: true, commissionBps: true, termsVersionAccepted: true,
       agency: {
         select: {
-          name: true, logoUrl: true, defaultCommissionBps: true, termsText: true, termsVersion: true,
+          ownerUserId: true, name: true, logoUrl: true, defaultCommissionBps: true, termsText: true, termsVersion: true,
           albums: { where: { album: { deletedAt: null } }, select: { albumId: true, album: { select: { title: true, publicSlug: true } } } },
         },
       },
@@ -38,7 +40,27 @@ export async function GET() {
     : [];
   const countByAlbum = new Map(counts.map((c) => [c.albumId, c._count._all]));
 
+  // Sus ventas del período: sólo su fila del reporte, nunca datos de clientes ni de otros fotógrafos.
+  const url = new URL(req.url);
+  const range = parseArgentinaDateRange(url.searchParams.get("desde"), url.searchParams.get("hasta"));
+  const mySales = new Map<number, { photosSold: number; orders: number; payableCents: number }>();
+  for (const m of memberships) {
+    if (m.status !== "ACTIVE") continue;
+    try {
+      const { report } = await loadAgencySalesReport(
+        { id: m.agencyId, ownerUserId: m.agency.ownerUserId, defaultCommissionBps: m.agency.defaultCommissionBps },
+        range
+      );
+      const row = report.rows.find((r) => r.userId === user.id);
+      mySales.set(m.agencyId, { photosSold: row?.photosSold ?? 0, orders: row?.orders ?? 0, payableCents: row?.payableCents ?? 0 });
+    } catch (err) {
+      console.warn("[mis-agencias] no se pudo armar el reporte", m.agencyId, err);
+    }
+  }
+
   return NextResponse.json({
+    desde: range.desde,
+    hasta: range.hasta,
     mpConnected: Boolean(me?.mpAccessToken),
     agencies: memberships.map((m) => ({
       agencyId: m.agencyId,
@@ -50,6 +72,7 @@ export async function GET() {
       terms: resolveAgencyTerms(m.agency),
       albums: visibleAlbums(m).map((al) => ({ albumId: al.albumId, title: al.album.title, publicSlug: al.album.publicSlug })),
       myPhotosCount: visibleAlbums(m).reduce((sum, al) => sum + (countByAlbum.get(al.albumId) ?? 0), 0),
+      mySales: mySales.get(m.agencyId) ?? null,
     })),
   });
 }
