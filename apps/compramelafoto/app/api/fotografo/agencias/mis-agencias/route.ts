@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Lo que el fotógrafo del equipo ve de cada agencia. Nunca incluye datos de clientes. */
-export async function GET(req: Request) {
+export async function GET(req?: Request) {
   const { error, user } = await requireAuth([Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER]);
   if (error || !user) return NextResponse.json({ error: error || "No autorizado" }, { status: 401 });
 
@@ -41,7 +41,7 @@ export async function GET(req: Request) {
   const countByAlbum = new Map(counts.map((c) => [c.albumId, c._count._all]));
 
   // Sus ventas del período: sólo su fila del reporte, nunca datos de clientes ni de otros fotógrafos.
-  const url = new URL(req.url);
+  const url = new URL(req?.url ?? "http://localhost");
   const range = parseArgentinaDateRange(url.searchParams.get("desde"), url.searchParams.get("hasta"));
   const mySales = new Map<number, { photosSold: number; orders: number; payableCents: number }>();
   for (const m of memberships) {
