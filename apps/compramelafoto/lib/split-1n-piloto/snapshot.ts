@@ -46,6 +46,9 @@ export type MarcaPiloto = {
     referidorOrganizador?: number;
     /** Recargo de la plataforma pagado al organizador por deuda vieja (`deuda-organizador.ts`). */
     deudaOrganizador?: number;
+    /** Álbum de agencia: lo que cada fotógrafo del equipo cobró directo (ver `equipo-agencia.ts`). */
+    equipo?: Array<{ userId: number; receptor: string; pesos: number }>;
+    equipoPendienteManual?: Array<{ userId: number; pesos: number }>;
   };
 };
 

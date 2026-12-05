@@ -59,6 +59,8 @@ describe("buildSalesReport", () => {
       platformCommissionCents: 12675,
       agencyNetCents: 84500,
       payableCents: 24375,
+      autoPaidCents: 0,
+      pendingCents: 24375,
     });
   });
 
@@ -117,5 +119,23 @@ describe("parseArgentinaDateRange", () => {
   it("da vuelta un rango invertido", () => {
     const r = parseArgentinaDateRange("2026-12-10", "2026-12-01");
     expect(r.desde).toBe("2026-12-01");
+  });
+});
+
+describe("buildSalesReport con cobro dividido", () => {
+  it("descuenta lo que el fotógrafo ya cobró directo por Mercado Pago", () => {
+    const o = {
+      ...order(1, 34500, 4500, [
+        { photoId: 1, authorUserId: ANA, subtotalCents: 17250, productType: "DIGITAL" },
+        { photoId: 2, authorUserId: BETO, subtotalCents: 17250, productType: "DIGITAL" },
+      ]),
+      autoPaid: [{ userId: ANA, cents: 4500 }],
+    };
+    const report = buildSalesReport({ ownerUserId: OWNER, people, orders: [o], uploadsByUser: new Map() });
+    const ana = report.rows.find((r) => r.userId === ANA)!;
+    const beto = report.rows.find((r) => r.userId === BETO)!;
+    expect(ana).toMatchObject({ payableCents: 4500, autoPaidCents: 4500, pendingCents: 0 });
+    expect(beto).toMatchObject({ payableCents: 3750, autoPaidCents: 0, pendingCents: 3750 });
+    expect(report.totals).toMatchObject({ payableCents: 8250, autoPaidCents: 4500, pendingCents: 3750 });
   });
 });

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { effectiveCommissionBps } from "@/lib/agencies/rules";
+import { leerMarcaPiloto } from "@/lib/split-1n-piloto/snapshot";
 import { buildSalesReport, type ReportOrder, type ReportPerson, type SalesReport } from "@/lib/agencies/sales-report";
 
 type AgencyLike = { id: number; ownerUserId: number; defaultCommissionBps: number };
@@ -53,7 +54,7 @@ export async function loadAgencySalesReport(
       where: { albumId: { in: albumIds }, status: "PAID", isTest: false, createdAt: { gte: range.from, lt: range.to } },
       orderBy: { createdAt: "desc" },
       select: {
-        id: true, createdAt: true, albumId: true, totalCents: true, platformCommissionCents: true, buyerName: true,
+        id: true, createdAt: true, albumId: true, totalCents: true, platformCommissionCents: true, buyerName: true, pricingSnapshot: true,
         items: { select: { photoId: true, subtotalCents: true, productType: true, photo: { select: { userId: true } } } },
       },
     }),
@@ -70,6 +71,7 @@ export async function loadAgencySalesReport(
     albumId: o.albumId,
     totalCents: o.totalCents,
     platformCommissionCents: o.platformCommissionCents,
+    autoPaid: (leerMarcaPiloto(o.pricingSnapshot)?.reparto?.equipo ?? []).map((p) => ({ userId: p.userId, cents: p.pesos })),
     items: o.items.map((it) => ({
       photoId: it.photoId,
       authorUserId: it.photo.userId ?? agency.ownerUserId,

@@ -16,6 +16,8 @@ export const TODOS_LOS_ALBUMES_FLAG = "DNX_CLF_SPLIT_1N_TODOS_LOS_ALBUMES" as co
 export const PLAN_B_FLAG = "DNX_CLF_SPLIT_1N_PLAN_B_ENABLED" as const;
 /** Plan B con reparto: «Pagar con Mercado Pago» crea un Checkout Pro de Orders con splits 1:N. */
 export const PLAN_B_SPLIT_FLAG = "DNX_CLF_SPLIT_1N_PLAN_B_SPLIT_ENABLED" as const;
+/** Álbumes de agencia: la parte del fotógrafo se reparte también entre los fotógrafos del equipo. */
+export const EQUIPO_AGENCIA_FLAG = "DNX_CLF_SPLIT_1N_EQUIPO_AGENCIA_ENABLED" as const;
 export const CONSENTIMIENTO_FLAG = "DNX_CLF_SPLIT_1N_CONSENTIMIENTO_ENABLED" as const;
 
 export type PilotoConfig = {
@@ -29,6 +31,8 @@ export type PilotoConfig = {
   planBSplit: boolean;
   /** Con `true`, los receptores con consentimiento ACTIVE guardados en CLF se suman al mapa. */
   receptoresDesdeClf: boolean;
+  /** Con `true`, en álbumes de agencia cada fotógrafo del equipo con cuenta conectada cobra su parte directo. */
+  equipoAgencia?: boolean;
   /** userId de CLF → receiver_id de Mercado Pago, con el consentimiento ya aceptado. */
   receiverByUserId: Map<number, string>;
   ownerUserId: string | null;
@@ -78,6 +82,7 @@ export function resolvePilotoConfig(env: NodeJS.ProcessEnv = process.env): Pilot
     receptoresDesdeClf: interruptor(env[CONSENTIMIENTO_FLAG]),
     planB: interruptor(env[PLAN_B_FLAG]),
     planBSplit: interruptor(env[PLAN_B_SPLIT_FLAG]),
+    equipoAgencia: interruptor(env[EQUIPO_AGENCIA_FLAG]),
     receiverByUserId: leerReceptores(env.DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS),
     ownerUserId: texto(env.DNX_CLF_SPLIT_1N_PILOTO_OWNER_USER_ID),
     accessToken: texto(env.DNX_MP_PLATFORM_ACCESS_TOKEN),
