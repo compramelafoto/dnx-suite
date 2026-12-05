@@ -129,7 +129,7 @@ function findProductForItem(item: Item, products: LabProduct[] = []) {
       products.find((p) => {
         return normalizeProductName(p.name) === normalized &&
           (p.size || null) === size &&
-          (p.acabado || null) === finish;
+          (p.acabado?.toUpperCase() || null) === finish;
       }) ||
       products.find((p) => normalizeProductName(p.name) === normalized && (p.size || null) === size) ||
       products.find((p) => normalizeProductName(p.name) === normalized)
@@ -322,7 +322,7 @@ export default function PublicImprimirPage() {
           productId: first.id,
           productName: firstName,
           size: first.size || it.size,
-          finish: first.acabado ? (first.acabado as Finish) : it.finish,
+          finish: first.acabado ? (first.acabado?.toUpperCase() as Finish) : it.finish,
         };
       });
       if (changed) {
@@ -579,7 +579,7 @@ export default function PublicImprimirPage() {
       labProducts.forEach((p) => {
         const productName = p.name.split(" - ")[0].trim();
         const size = p.size || itemToDuplicate.size;
-        const finish = (p.acabado as Finish) || (itemToDuplicate.finish as Finish);
+        const finish = (p.acabado?.toUpperCase() as Finish) || (itemToDuplicate.finish as Finish);
         if (!size || !finish) return;
         const key = `${productName}::${size}::${finish}`;
         if (!unique.has(key)) {
@@ -924,7 +924,7 @@ export default function PublicImprimirPage() {
                                   setBulkProductName(selectedName);
                                   setBulkProductId(match.id);
                                   if (match.size && match.size !== bulkSize) setBulkSize(match.size);
-                                  if (match.acabado) setBulkFinish(match.acabado as Finish);
+                                  if (match.acabado) setBulkFinish(match.acabado?.toUpperCase() as Finish);
                                 }
                               }}
                             >
@@ -1096,7 +1096,7 @@ export default function PublicImprimirPage() {
                                   const pName = p.name.split(" - ")[0].trim();
                                   const matchesSize = p.size === item.size;
                                   const matchesFinish =
-                                    p.acabado === newFinish || (!p.acabado && newFinish === "BRILLO");
+                                    p.acabado?.toUpperCase() === newFinish || (!p.acabado && newFinish === "BRILLO");
                                   return pName === item.productName && matchesSize && matchesFinish;
                                 }) ||
                                 labProducts.find((p) => {
@@ -1132,7 +1132,7 @@ export default function PublicImprimirPage() {
                                   productId: selectedProduct.id,
                                   productName: prodName,
                                   ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
-                                  ...(selectedProduct.acabado ? { finish: selectedProduct.acabado as Finish } : {}),
+                                  ...(selectedProduct.acabado ? { finish: selectedProduct.acabado?.toUpperCase() as Finish } : {}),
                                 });
                               }
                             }}
@@ -1242,7 +1242,7 @@ export default function PublicImprimirPage() {
                           productId: match?.id ?? null,
                           productName: selectedName,
                           ...(match?.size ? { size: match.size } : {}),
-                          ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                          ...(match?.acabado ? { finish: match.acabado?.toUpperCase() as Finish } : {}),
                         });
                       }}
                     >
@@ -1264,8 +1264,8 @@ export default function PublicImprimirPage() {
                       // Cambiar también el producto: el precio sale del producto.
                       const newSize = e.target.value;
                       const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
-                      const m = same.find((p) => p.acabado === item.finish) || same[0];
-                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado as Finish } : {}) } : {}) });
+                      const m = same.find((p) => p.acabado?.toUpperCase() === item.finish?.toUpperCase()) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado?.toUpperCase() as Finish } : {}) } : {}) });
                     }}
                   >
                     {Array.from(new Map(labPricing.basePrices.map((bp) => [bp.size, bp])).values()).map((bp) => (
@@ -1283,7 +1283,7 @@ export default function PublicImprimirPage() {
                     onChange={(e) => {
                       // Cambiar también el producto: el precio sale del producto.
                       const newFinish = e.target.value as Finish;
-                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado === newFinish);
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado?.toUpperCase() === newFinish);
                       updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
                     }}
                   >
