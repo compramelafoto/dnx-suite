@@ -78,6 +78,13 @@ export function truncateUserAgent(ua: string | null): string | null {
 
 export const HIDDEN_ALBUM_GRANT_COOKIE = "hidden_album_grant";
 
+/** Valor de la cookie del permiso: lo que lee `parseGrantCookie`. */
+export function signHiddenAlbumGrantToken(secret: string, grantId: string, albumId: number, expiresAt: number): string {
+  const payload = `${grantId}:${albumId}:${expiresAt}`;
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return Buffer.from(`${payload}:${sig}`).toString("base64url");
+}
+
 /**
  * Parsea y valida el token de la cookie de grant (el valor de la cookie).
  * Devuelve { grantId, albumId, expiresAt } o null si inválido.
