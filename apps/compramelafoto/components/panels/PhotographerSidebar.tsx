@@ -11,7 +11,26 @@ import { isGlobalProductsCatalogPhase1EnabledClient } from "@/lib/catalog-produc
 
 const CLF_LOGO = "/LOGO CLF.png";
 
+/** Campañas de correo: el servidor dice si este fotógrafo está habilitado (piloto o todos). */
+function useCampaignsMenu(): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/fotografo/campanias/acceso", { cache: "no-store", credentials: "include" })
+      .then((res) => (res.ok ? res.json() : { enabled: false }))
+      .then((data: { enabled?: boolean }) => {
+        if (!cancelled) setEnabled(Boolean(data.enabled));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return enabled;
+}
+
 function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[] {
+  const campaigns = useCampaignsMenu();
   return useMemo(() => {
     const items = getPhotographerSidebarItems({
       home: PanelIcons.home,
@@ -28,7 +47,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
       analytics: PanelIcons.analytics,
       sales: PanelIcons.prices,
       lab: PanelIcons.lab,
-    });
+    }, { campaigns });
     if (catalogProductsEnabled) return items;
     return items.map((item) =>
       item.id === "ventas" && item.children
@@ -38,7 +57,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
           }
         : item
     );
-  }, [catalogProductsEnabled]);
+  }, [catalogProductsEnabled, campaigns]);
 }
 
 /** Segunda barra superior (logo de la empresa o ComprameLaFoto + tipo de usuario). No muestra logo hasta saber si hay uno propio para evitar parpadeo. */

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
-import { campaignsEnabled } from "@/lib/email-marketing/photographer-campaign-rules";
+import { campaignsAllowedFor } from "@/lib/email-marketing/campaign-access";
 import { openThread, replyInThread } from "@/lib/email-marketing/photographer-inbox";
 
 export const runtime = "nodejs";
@@ -12,7 +12,7 @@ type Ctx = { params: Promise<{ sendId: string }> };
 async function photographer() {
   const { error, user } = await requireAuth([Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER]);
   if (error || !user) return { res: NextResponse.json({ error: error || "No autorizado." }, { status: 401 }) };
-  if (!campaignsEnabled()) return { res: NextResponse.json({ error: "No disponible." }, { status: 404 }) };
+  if (!(await campaignsAllowedFor(user.id))) return { res: NextResponse.json({ error: "No disponible." }, { status: 404 }) };
   return { user };
 }
 

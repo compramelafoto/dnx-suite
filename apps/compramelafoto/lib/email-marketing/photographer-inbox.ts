@@ -6,6 +6,7 @@ import { Prisma } from "@prisma/client";
 import { Resend } from "resend";
 import { prisma } from "@/lib/prisma";
 import { queueEmail } from "@/lib/email-queue";
+import { esCorreoDePrueba } from "@/lib/demos/identidad";
 import { asuntoRespuesta, cabecerasDeHilo, type CorreoRecibido } from "@/lib/inbound-email/parse";
 import { buildReplyAddress, sendIdFromRecipients, stripQuotedReply } from "./campaign-reply-address";
 import { campaignFromName } from "./photographer-campaign-rules";
@@ -163,7 +164,10 @@ export async function replyInThread(
     .split(/\n{2,}/)
     .map((x) => `<p style="margin:0 0 14px;line-height:1.5;">${x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>")}</p>`)
     .join("");
-  const res = await new Resend(apiKey).emails.send({
+  // Direcciones de prueba (.test): se guarda la respuesta pero no sale ningún correo.
+  const res = esCorreoDePrueba(last.fromEmail)
+    ? { data: { id: null as string | null }, error: null }
+    : await new Resend(apiKey).emails.send({
     from: `${campaignFromName(name)} <${fromEmail}>`,
     to: last.fromEmail,
     subject,
