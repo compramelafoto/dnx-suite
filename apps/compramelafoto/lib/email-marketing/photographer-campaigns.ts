@@ -204,6 +204,7 @@ export async function sendCampaignTest(
   const photographerName = p.companyName || p.name || "Tu fotógrafo";
   const mail = renderCampaignTestEmail({ photographerName, campaign: v.campaign, homeUrl: appUrl() });
   const fromEmail = process.env.CLF_CAMPAIGNS_FROM_EMAIL?.trim() || process.env.EMAIL_FROM || "info@compramelafoto.com";
+  if (filtrarDestinatariosDePrueba(p.email).enviar.length === 0) return { ok: true, to: p.email };
   const res = await new Resend(apiKey).emails.send({
     from: `${campaignFromName(photographerName)} <${fromEmail}>`,
     to: p.email,

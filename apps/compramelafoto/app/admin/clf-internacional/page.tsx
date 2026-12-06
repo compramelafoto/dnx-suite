@@ -10,6 +10,9 @@ import { isStale } from "@/lib/international/fx";
 import { formatUsdCents, movementLabel } from "@/lib/international/wallet-labels";
 import BonoCreditosForm from "./BonoCreditosForm";
 import AjusteSaldoForm from "./AjusteSaldoForm";
+import CampaniasAccesoForm from "./CampaniasAccesoForm";
+import { getCampaignAccess } from "@/lib/email-marketing/campaign-access";
+import { campaignsEnabled } from "@/lib/email-marketing/photographer-campaign-rules";
 
 export const dynamic = "force-dynamic";
 const AR_TZ = "America/Argentina/Buenos_Aires";
@@ -29,6 +32,21 @@ export default async function AdminClfInternacionalPage() {
   const topups = (await listRecentPurchases("USD", 100)).map(toPilotMovement);
   const arsPurchases = await listRecentPurchases("ARS", 100);
   const now = new Date();
+  const campaignAccess = await getCampaignAccess();
+  const pilotUsers = campaignAccess.userIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: campaignAccess.userIds } },
+        select: { id: true, name: true, companyName: true, email: true },
+      })
+    : [];
+  const pilotConsents = campaignAccess.userIds.length
+    ? await prisma.clfPhotographerNewsConsent.groupBy({
+        by: ["photographerId"],
+        where: { photographerId: { in: campaignAccess.userIds }, revokedAt: null },
+        _count: { _all: true },
+      })
+    : [];
+  const consentsOf = new Map(pilotConsents.map((c) => [c.photographerId, c._count._all]));
 
   return (
     <div className="space-y-6 p-4">
@@ -111,6 +129,25 @@ export default async function AdminClfInternacionalPage() {
             </tbody>
           </table>
         )}
+      </Card>
+
+      <Card className="space-y-3">
+        <h2 className="text-lg font-medium">Campañas de correo: quién las usa</h2>
+        <p className="text-sm text-[#6b7280]">
+          {campaignsEnabled()
+            ? "El interruptor general está encendido."
+            : "El interruptor general está apagado (falta CLF_CAMPAIGNS_ENABLED=1 en Vercel): nadie las ve aunque esté en la lista."}
+        </p>
+        {pilotUsers.length ? (
+          <ul className="text-sm text-[#1a1a1a]">
+            {pilotUsers.map((u) => (
+              <li key={u.id}>
+                #{u.id} · {u.companyName || u.name || u.email} · {consentsOf.get(u.id) ?? 0} {(consentsOf.get(u.id) ?? 0) === 1 ? "cliente aceptó" : "clientes aceptaron"} novedades
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <CampaniasAccesoForm mode={campaignAccess.mode} userIds={campaignAccess.userIds} />
       </Card>
 
       <Card className="space-y-3">

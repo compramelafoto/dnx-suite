@@ -98,7 +98,7 @@ export default function CampaniasPage() {
         setErrors(Array.isArray(data?.errors) ? data.errors : ["No pudimos mandar la campaña."]);
         return;
       }
-      setDone(`Listo: tu campaña sale a ${data.recipients} clientes en los próximos minutos.`);
+      setDone(`Listo: tu campaña sale a ${data.recipients} ${data.recipients === 1 ? "cliente" : "clientes"} en los próximos minutos.`);
       setSubject("");
       setBody("");
       setButtonLabel("");
@@ -141,11 +141,11 @@ export default function CampaniasPage() {
 
         <Card className="space-y-2">
           <p className="text-[#1a1a1a]">
-            <strong>{ov.consents}</strong> clientes aceptaron recibir tus novedades.
+            <strong>{ov.consents}</strong> {ov.consents === 1 ? "cliente aceptó" : "clientes aceptaron"} recibir tus novedades.
             {ov.cappedOut > 0 ? ` ${ov.cappedOut} ya recibieron 2 campañas tuyas este mes y esta vez quedan afuera.` : ""}
           </p>
           <p className="text-sm text-[#1a1a1a]">
-            Esta campaña llega a <strong>{ov.recipients}</strong> clientes y cuesta{" "}
+            Esta campaña llega a <strong>{ov.recipients}</strong> {ov.recipients === 1 ? "cliente" : "clientes"} y cuesta{" "}
             <strong>{money(ov.totalMinor)}</strong> en créditos ({money(ov.pricePerRecipientMinor)} por cliente).
             Tenés {money(ov.availableMinor)} disponibles.
           </p>
@@ -219,7 +219,7 @@ export default function CampaniasPage() {
                 <li key={h.id} className="flex flex-col gap-1 py-2 sm:flex-row sm:justify-between">
                   <span className="text-[#1a1a1a]">{h.subject}</span>
                   <span className="text-[#6b7280]">
-                    {ESTADO[h.status] ?? h.status} · {h.recipientsCount} clientes · {formatCredits(h.chargedMinor, h.currency)}
+                    {ESTADO[h.status] ?? h.status} · {h.recipientsCount} {h.recipientsCount === 1 ? "cliente" : "clientes"} · {formatCredits(h.chargedMinor, h.currency)}
                     {h.queuedAt ? ` · ${fecha(h.queuedAt)}` : ""}
                   </span>
                 </li>
