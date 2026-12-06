@@ -9,7 +9,11 @@ type Props = {
   giftLabel: string;
   /** Lista cerrada de alumnos: la familia elige su nombre en vez de escribirlo. */
   students?: string[] | null;
-  /** Nombres de la lista que ya se pidieron (se muestran, pero no se pueden elegir). */
+  /**
+   * Nombres de la lista que ya se pidieron. Se marcan, pero se pueden elegir: la misma
+   * familia (mismo email o WhatsApp) tiene que poder volver a terminar su canje; si es
+   * otra persona, el servidor la frena.
+   */
   takenStudents?: string[];
   /** Galería para comprar, para quien no está en la lista. */
   galleryHref?: string | null;
@@ -96,7 +100,7 @@ export default function CanjeCompartidoForm({
               >
                 <option value="">Elegí de la lista…</option>
                 {(students ?? []).map((n) => (
-                  <option key={n} value={n} disabled={usados.has(n)}>
+                  <option key={n} value={n}>
                     {usados.has(n) ? `${n} (ya pedidas)` : n}
                   </option>
                 ))}
@@ -164,7 +168,7 @@ export default function CanjeCompartidoForm({
           </button>
           <p className="m-0 text-center text-xs text-[#6b6f76]">
             {conLista
-              ? "Cada nombre se puede pedir una sola vez."
+              ? "Cada nombre se puede pedir una sola vez. Si ya empezaste y no terminaste, elegí el mismo nombre con el mismo email."
               : "El regalo es uno por familia. El fotógrafo revisa los datos antes de entregar las fotos."}
           </p>
         </form>
