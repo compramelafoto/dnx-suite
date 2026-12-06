@@ -407,7 +407,9 @@ export async function POST(
     let voucher: ExternalVoucher | null = null;
     if (canjeVoucher) {
       const applied = applyPrepaidPrintCredit(totals, normalizedItems, canjeVoucher.refs);
-      if (applied.creditedPrintUnits > 0) {
+      // Un combo de impresas aplica si cubrió alguna impresa; el regalo de "todas las
+      // digitales" (allDigital) no cubre impresas, así que alcanza con que descuente algo.
+      if (applied.creditedPrintUnits > 0 || (canjeVoucher.refs.allDigital === true && applied.discountArs > 0)) {
         voucher = canjeVoucher;
         totals = applied.totals;
       }
