@@ -4,7 +4,9 @@ import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { baseAppUrl } from "@/lib/school-fulfillment/entrega-url";
 import type { PrintExportPlan } from "@/lib/orders/print-export/stream-print-export-zip";
 import { codigoDeEntregaDePedido } from "./codigos";
-import { pdfDeSobres, pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type FilaDeRemito, type SobreDePedido } from "./impresos";
+import { pdfDeEtiquetas, type EtiquetaDeSobre } from "@/lib/entrega-qr/etiquetas";
+import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
+import { pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type FilaDeRemito } from "./impresos";
 import { aNombreDe, leerResumen, nombreDelFotografo } from "./puerta-del-lab";
 
 /**
@@ -55,15 +57,15 @@ export async function sobresDelLote(
   const entraron = parte ? new Set(parte.planes.map((p) => p.codigo)) : null;
   const filas = d.filas.filter((f) => !entraron || (f.e.albumOrderId != null && entraron.has(String(f.e.albumOrderId))));
   if (parte && filas.length === 0) return null;
-  const sobres: SobreDePedido[] = filas.map(({ e, r, pedido, labDelPedido }) => ({
-    fotografo: d.fotografo, cliente: r.cliente, album: r.album, pedido, contenido: textoDeContenido(r.copias), lote: d.b.nombre,
+  const sobres: EtiquetaDeSobre[] = filas.map(({ e, r, pedido, labDelPedido }) => ({
+    tipo: "COMUN" as const, fotografo: d.fotografo, cliente: r.cliente, album: r.album, pedido, contenido: textoDeContenido(r.copias), lote: d.b.nombre,
     retiraCliente: e.retiraCliente, laboratorio: e.retiraCliente ? labDelPedido || d.laboratorio : d.laboratorio,
     // El respaldo con el QR del lote es defensivo: `armarLote` siempre conecta el pedido espejo.
     qrUrl: e.printOrderId != null
-      ? `${base}/pedido/entrega/${codigoDeEntregaDePedido(e.printOrderId, secreto)}`
+      ? `${base}${urlDelSobre(codigoDeEntregaDePedido(e.printOrderId, secreto))}`
       : `${base}/fotografo/impresiones?lote=${d.b.id}`,
   }));
-  return pdfDeSobres(sobres);
+  return pdfDeEtiquetas(sobres);
 }
 
 export async function etiquetaDelLote(batchId: number): Promise<Uint8Array | null> {

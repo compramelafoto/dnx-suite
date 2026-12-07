@@ -8,6 +8,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { loteDelLab } from "@/lib/print-batches/lote-del-lab";
 import { ENLACE_INVALIDO } from "@/lib/print-batches/puerta-del-lab";
+import { safeFilename } from "@/lib/safe-filename";
 import { FALTA_SECRETO, sobresDelLote } from "@/lib/print-batches/impresos-del-lote";
 
 export const runtime = "nodejs";
@@ -27,7 +28,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ token: str
       headers: {
         ...CABECERAS,
         "Content-Type": "application/pdf",
-        "Content-Disposition": `inline; filename="Sobres - ${encodeURIComponent(encontrado.lote.nombre)}.pdf"`,
+        "Content-Disposition": `inline; filename="${safeFilename(`Sobres - ${encontrado.lote.nombre}`, "Sobres")}.pdf"; filename*=UTF-8''${encodeURIComponent(`Sobres - ${encontrado.lote.nombre}.pdf`)}`,
       },
     });
   } catch (err) {
