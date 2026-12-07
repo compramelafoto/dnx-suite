@@ -43,7 +43,11 @@ const DUENO = { workspaceId: "ws-1", userId: 1, userLabel: "Galería: fotolibro"
 
 const crear = vi.fn((ctx: Parameters<typeof crearPedidoManual>[0], datos: Parameters<typeof crearPedidoManual>[1]) => crearPedidoManual(ctx, datos, { ahora: () => AHORA }));
 const cliente = vi.fn(async (_ws: string, c: { clientId: string | null }) => c.clientId ?? "cli-nuevo");
+const avisarEstudio = vi.fn(async () => "ENVIADO");
+const programar = vi.fn((tarea: () => Promise<unknown>) => void tarea());
 const deps = {
+  avisarEstudio,
+  programar,
   ahora: () => AHORA,
   ofertas: OFERTAS,
   moduloEncendido: async () => true,
@@ -138,6 +142,40 @@ describe("confirmar el fotolibro", () => {
       expect(await S.confirmarFotolibro("ws-1", TOKEN, forma, deps)).toEqual({ ok: false, error: S.MENSAJES_OFERTA.forma });
     }
     expect(pedidos()).toHaveLength(0);
+  });
+});
+
+describe("aviso al estudio", () => {
+  it("se avisa una sola vez, al crear el pedido; no al repetir ni al elegir la otra forma", async () => {
+    await S.confirmarFotolibro("ws-1", TOKEN, "CUOTAS", deps);
+    expect(avisarEstudio).toHaveBeenCalledTimes(1);
+    expect(avisarEstudio).toHaveBeenCalledWith({
+      workspaceId: "ws-1",
+      pedidoId: pedidos()[0]!.id,
+      numero: pedidos()[0]!.number,
+      galeria: { numero: "G-1", nombre: "XV de Ana", ownerUserId: 7 },
+      cliente: { nombre: "Ana Gómez", email: "ana@x.com", telefono: null },
+      forma: "CUOTAS",
+      cuotas: 3,
+      total: 670_000,
+      primeraTransferencia: 223_334.33,
+    });
+    await S.confirmarFotolibro("ws-1", TOKEN, "CUOTAS", deps);
+    await S.confirmarFotolibro("ws-1", TOKEN, "UN_PAGO", deps);
+    expect(avisarEstudio).toHaveBeenCalledTimes(1);
+    expect(programar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si el aviso falla, la confirmación sigue", async () => {
+    const r = await S.confirmarFotolibro("ws-1", TOKEN, "UN_PAGO", {
+      ...deps,
+      programar: () => {
+        throw new Error("sin after");
+      },
+    });
+    expect(r).toMatchObject({ ok: true, nuevo: true });
+    const s = await S.confirmarFotolibro("ws-1", TOKEN, "UN_PAGO", { ...deps, avisarEstudio: async () => Promise.reject(new Error("smtp")) });
+    expect(s).toMatchObject({ ok: true, nuevo: false });
   });
 });
 

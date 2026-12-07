@@ -11,6 +11,7 @@ import type { DatosPedidoManual, ResultadoAlta } from "@/lib/pedidos/pedidos";
 import { pesosDeBase, planesDe } from "@/lib/pedidos/plan";
 import { aCentavos, desdeCentavos } from "@/lib/pedidos/plan-cuotas";
 import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
+import type { DatosAvisoEstudio } from "./aviso-estudio";
 import {
   claveDelPedidoOferta,
   datosDelPedido,
@@ -46,6 +47,8 @@ export const MENSAJES_OFERTA = {
 export type ClienteDeLaOferta = {
   galeriaClienteId: string;
   galeriaNombre: string;
+  galeriaNumero: string;
+  galeriaOwnerUserId: number | null;
   clientId: string | null;
   nombre: string | null;
   email: string | null;
@@ -64,6 +67,8 @@ export async function resolverClienteDeOferta(workspaceId: string, token: unknow
   return {
     galeriaClienteId: r.cliente.id,
     galeriaNombre: r.galeria.name,
+    galeriaNumero: r.galeria.number,
+    galeriaOwnerUserId: r.galeria.ownerUserId ?? null,
     clientId: gc.clientId ?? null,
     nombre: gc.name?.trim() || null,
     email: gc.email?.trim() || null,
@@ -130,9 +135,23 @@ export type DepsOferta = {
   cliente?: (workspaceId: string, c: ClienteDeLaOferta) => Promise<string>;
   crear?: (ctx: CtxPedidos, datos: DatosPedidoManual) => Promise<ResultadoAlta>;
   enlace?: (workspaceId: string, pedidoId: string) => Promise<string | null>;
+  /** Aviso interno al estudio de un pedido NUEVO. */
+  avisarEstudio?: (d: DatosAvisoEstudio) => Promise<unknown>;
+  /**
+   * Cómo se corre el aviso sin demorar la respuesta al cliente: la acción pasa `after`. Por omisión, se
+   * lanza sin esperarlo. Si falla, la confirmación no se entera.
+   */
+  programar?: (tarea: () => Promise<unknown>) => void;
 };
 
 const POR_OMISION: Required<Omit<DepsOferta, "ahora" | "ofertas">> = {
+  avisarEstudio: async (d) => {
+    const { avisarEstudioPedidoOferta } = await import("./aviso-estudio");
+    return avisarEstudioPedidoOferta(d);
+  },
+  programar: (tarea) => {
+    void tarea().catch(() => undefined);
+  },
   moduloEncendido: async (workspaceId) => {
     const { isModuleEnabledForWorkspace } = await import("@/lib/modules/gating");
     return isModuleEnabledForWorkspace(workspaceId, ORDERS_MODULE_KEY);
@@ -237,6 +256,25 @@ export async function confirmarFotolibro(workspaceId: string, token: unknown, fo
     }
     const vista = await vistaDelPedidoOferta(workspaceId, c.galeriaClienteId, { enlace: d.enlace });
     if (!vista) return { ok: false, error: MENSAJES_OFERTA.fallo };
+    if (nuevo) {
+      const e = vista.estado;
+      const aviso: DatosAvisoEstudio = {
+        workspaceId,
+        pedidoId,
+        numero: e.numero,
+        galeria: { numero: c.galeriaNumero, nombre: c.galeriaNombre, ownerUserId: c.galeriaOwnerUserId },
+        cliente: { nombre: c.nombre, email: c.email, telefono: c.telefono },
+        forma: e.forma,
+        cuotas: e.cuotas.length,
+        total: e.total,
+        primeraTransferencia: e.proxima ? (e.proxima.aTransferir ?? e.proxima.saldo) : null,
+      };
+      try {
+        d.programar(() => d.avisarEstudio(aviso));
+      } catch {
+        console.warn("[fotolibro-oferta] no se pudo programar el aviso al estudio", { codigo: "PROGRAMAR" });
+      }
+    }
     return { ok: true, nuevo, pedidoId, ...vista };
   } catch (e) {
     console.error("[fotolibro-oferta] falló la confirmación", { codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });

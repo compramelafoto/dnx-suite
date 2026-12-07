@@ -26,7 +26,8 @@ export async function confirmarFotolibroAction(slug: string, token: string, form
   const workspaceId = await workspaceDelSlug(slug);
   if (!workspaceId) return { ok: false, error: MENSAJES_OFERTA.noDisponible };
   if (!(await pasaLaClave(workspaceId)) && !(await abreAlguienDelEquipo(workspaceId))) return { ok: false, error: MENSAJES_OFERTA.noDisponible };
-  const r = await confirmarFotolibro(workspaceId, token, forma);
+  // Los avisos (al estudio y al cliente) salen después de responder: no demoran la pantalla de «¡Listo!».
+  const r = await confirmarFotolibro(workspaceId, token, forma, { programar: (tarea) => after(tarea) });
   if (!r.ok) return r;
   const { pedidoId, ...publico } = r;
   if (r.nuevo) after(() => avisarPedidoRecibido(workspaceId, pedidoId));
