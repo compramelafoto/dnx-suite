@@ -81,9 +81,8 @@ export async function contextoDelSobreCon(
   if ("sinSecreto" in r) return "SIN_SECRETO";
   const sesion = await deps.sesion();
   const emailVerificado = sesion?.emailVerifiedAt != null;
-  // Organizador de escuela sólo con correo verificado: abrir el QR registra «en poder de la escuela».
   const escuelasDeLaSesion =
-    sesion && emailVerificado && r.schoolId != null ? await deps.escuelasOrganizadas(sesion.id, r.schoolId) : [];
+    sesion && r.schoolId != null ? await deps.escuelasOrganizadas(sesion.id, r.schoolId) : [];
   const datos: DatosParaActor = {
     sesion: sesion
       ? { id: sesion.id, role: sesion.role, email: sesion.email, emailVerificado, labId: sesion.labId ?? null }

@@ -1,3 +1,4 @@
+import { disenoSeDescargaEnElCentro } from "./disenos-descargables";
 import { prisma } from "@/lib/prisma";
 import { createClientDownloadToken } from "@/lib/download-tokens";
 import { createZipJob, getZipExpiresAt } from "@/lib/zip-job-queue";
@@ -363,9 +364,15 @@ async function loadApprovedDesignsForOrder(orderId: number): Promise<DownloadCen
   const projects = await prisma.designProject.findMany({
     where: { albumOrderId: orderId, status: "EXPORTED" },
     orderBy: { id: "asc" },
-    select: { id: true, templateV2Id: true, currentRevision: { select: { dataJson: true } } },
+    select: { id: true, orderItemId: true, templateV2Id: true, currentRevision: { select: { dataJson: true } } },
   });
   if (projects.length === 0) return [];
+  // Los libritos de pedidos escolares no se descargan por ningún camino al centro.
+  const pedido = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { checkoutPaymentSource: true, redeemsOrderId: true, organizerSchoolId: true },
+  });
+  if (!projects.some((p) => disenoSeDescargaEnElCentro({ orderItemId: p.orderItemId, order: pedido }))) return [];
   const templateIds = projects.map((p) => p.templateV2Id).filter((id): id is string => id != null);
   const templates = await prisma.templateV2.findMany({
     where: { id: { in: templateIds } },
@@ -374,6 +381,7 @@ async function loadApprovedDesignsForOrder(orderId: number): Promise<DownloadCen
   const nameById = new Map(templates.map((t) => [t.id, t.name]));
   const designs: DownloadCenterDesign[] = [];
   for (const p of projects) {
+    if (!disenoSeDescargaEnElCentro({ orderItemId: p.orderItemId, order: pedido })) continue;
     const data = parseDesignV2Data(p.currentRevision?.dataJson);
     if (!data?.export) continue;
     designs.push({

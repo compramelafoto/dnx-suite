@@ -123,15 +123,15 @@ describe("vistaDelSobreCon", () => {
     assert.deepEqual(v.detalle?.disenos, []);
   });
 
-  it("escuela con abrir=false no registra; con correo sin verificar no es escuela", async () => {
+  it("escuela con abrir=false no registra; con correo sin verificar sigue siendo escuela", async () => {
     const a = deps(pedido("ESCOLAR_TIENDA", "PARA_IMPRIMIR"), sesion());
     await vistaDelSobreCon(a.d, "abc", { abrir: false });
     assert.equal(a.registros.length, 0);
     const b = deps(pedido("ESCOLAR_TIENDA", "PARA_IMPRIMIR"), sesion({ emailVerifiedAt: null }));
     const v = await vistaDelSobreCon(b.d, "abc", { abrir: true });
     assert.ok(typeof v !== "string");
-    if (typeof v !== "string") assert.equal(v.actor, "ANONIMO");
-    assert.equal(b.registros.length, 0);
+    if (typeof v !== "string") assert.equal(v.actor, "ESCUELA");
+    assert.equal(b.registros.length, 1);
   });
 
   it("pedido común no registra en escuela aunque haya sesión", async () => {
