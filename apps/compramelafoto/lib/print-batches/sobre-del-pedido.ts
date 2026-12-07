@@ -15,7 +15,7 @@ import { textoDeContenido } from "./impresos";
  *
  * Lo que se arma acá puede verlo cualquiera que tenga el sobre: nombre del fotógrafo, el cliente
  * sin correo ni teléfono, número de pedido, estado, dónde se retira, qué copias lleva y sus fotos
- * (siempre con marca de agua, ver `/api/pedido/entrega/[codigo]/foto`). Nunca el total.
+ * (siempre con marca de agua, ver `/api/e/[codigo]/foto/[photoId]`). Nunca el total.
  */
 
 export type DondeRetirar = { nombre: string; direccion: string | null; horario: string | null };

@@ -26,7 +26,7 @@ export default function EntregaQr(p: Props) {
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [visor, setVisor] = useState<{ lista: Imagen[]; i: number } | null>(null);
   const [caras, setCaras] = useState<Imagen[] | null>(null);
-  const base = `/api/escolar/entrega/${encodeURIComponent(p.codigo)}`;
+  const base = `/api/e/${encodeURIComponent(p.codigo)}`;
   const fotos: Imagen[] = p.fotos.map((f) => ({
     chica: `${base}/foto/${f.photoId}?tam=chica`,
     grande: `${base}/foto/${f.photoId}?tam=grande`,

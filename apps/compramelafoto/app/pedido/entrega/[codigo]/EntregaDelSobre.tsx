@@ -104,7 +104,7 @@ export default function EntregaDelSobre(p: Props) {
             </p>
             <div className="grid grid-cols-3 gap-2">
               {p.fotos.map((f) => {
-                const base = `/api/pedido/entrega/${encodeURIComponent(p.codigo)}/foto/${f.photoId}`;
+                const base = `/api/e/${encodeURIComponent(p.codigo)}/foto/${f.photoId}`;
                 const texto = f.tipos.join(" · ");
                 return (
                   <a key={f.photoId} href={`${base}?tam=grande`} target="_blank" rel="noreferrer" className="text-left">
