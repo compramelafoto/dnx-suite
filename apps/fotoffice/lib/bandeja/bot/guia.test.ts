@@ -227,6 +227,14 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("20x30");
   });
 
+  it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("CD y DVD: SÍ los pasamos");
+    expect(g).toContain("cada CD o cada DVD cuesta lo mismo que un VHS");
+    expect(g).toContain("El pendrive se vende aparte");
+    expect(g).toContain("Grabar archivos EN un CD o DVD nuevo: no");
+  });
+
   it("antes de armar cualquier pedido espera el sí del cliente, aunque haya dado todo junto", () => {
     const g = guiaDeAtencion();
     expect(g.match(/esperá que diga que sí, aunque te haya dado todo/g)?.length).toBe(2);
