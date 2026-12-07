@@ -100,7 +100,6 @@ describe("caso extremo: todo largo a la vez", () => {
     contenido: "2× 13x18 · 1× 15x21 · 4× 20x30 · 3× 10x15 · 5× 30x45 · 1 librito · 12 digitales",
     pedido: 98765,
   });
-  const ANCHO = (595 - 40) / 3;
   const ALTO = (842 - 40) / 8;
   const TEXTO_MAX = 103;
 
@@ -117,7 +116,6 @@ describe("caso extremo: todo largo a la vez", () => {
       assert.ok(r.size >= 6);
       assert.ok((r.negrita ? bold : font).widthOfTextAtSize(r.texto, r.size) <= TEXTO_MAX + 0.01, r.texto);
     }
-    assert.equal(ANCHO > 0, true);
   });
   it("el PDF con el caso extremo sale en una hoja", async () => {
     assert.equal(await paginas(await pdfDeEtiquetas([extremo, comun(1, { retiraCliente: true, laboratorio: "Laboratorio Fotográfico Centro Rosario", album: "Egresados 2026 Promoción Especial de Gala", contenido: extremo.contenido })])), 1);

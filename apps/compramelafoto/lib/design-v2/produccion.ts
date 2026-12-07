@@ -48,7 +48,7 @@ export type LibritoParaProducir = LibritoEnProduccion & {
   deliveredAt: Date | null;
   /** Ítem de la preventa al que corresponde; null si el pack se pagó por fuera (solo `albumOrderId`). */
   preCompraItemId: number | null;
-  /** Código del QR de entrega (`/escolar/entrega/[token]`); null si todavía no tiene o no hay ítem. */
+  /** Código del QR de entrega (`/q/[codigo]`); null si todavía no tiene o no hay ítem. */
   qrToken: string | null;
   /** Pedido de canje del pack cobrado por fuera (si el librito vino de uno). */
   albumOrderId?: number | null;

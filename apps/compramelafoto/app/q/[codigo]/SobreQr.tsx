@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Accion } from "@/lib/entrega-qr/reglas";
 import type { VistaDelSobre } from "@/lib/entrega-qr/vista-nucleo";
@@ -29,6 +29,8 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
   const [visor, setVisor] = useState<{ lista: Imagen[]; i: number } | null>(null);
   const [caras, setCaras] = useState<Imagen[] | null>(null);
+  // Si ya hubo una acción, la vista de la acción es más nueva que la respuesta del GET inicial: esa se descarta.
+  const huboAccion = useRef(false);
 
   const codigo = vista.codigo;
   const base = `/api/e/${encodeURIComponent(codigo)}`;
@@ -43,7 +45,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     fetch(base, { credentials: "include", cache: "no-store" })
       .then((r) => r.json().catch(() => null))
       .then((j: { ok?: boolean; vista?: VistaDelSobre } | null) => {
-        if (activo && j?.ok && j.vista) setVista(j.vista);
+        if (activo && !huboAccion.current && j?.ok && j.vista) setVista(j.vista);
       })
       .catch(() => {});
     return () => {
@@ -83,6 +85,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
   async function hacer(accion: Accion) {
     const pregunta = confirmacionDeAccion(accion, d?.tipo ?? "COMUN");
     if (pregunta && !window.confirm(pregunta)) return;
+    huboAccion.current = true;
     setEnviando(accion);
     setMensaje(null);
     try {
@@ -206,7 +209,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
           </div>
         ) : null}
 
-        {vista.actor === "ANONIMO" && enCurso ? (
+        {vista.actor === "ANONIMO" ? (
           <div className="mt-5 space-y-3">
             <p className="text-sm text-gray-500">{mensajeParaAnonimo()}</p>
             <Link href={urlDeInicioDeSesion(codigo)} className={`${botonPrincipal} block text-center`}>

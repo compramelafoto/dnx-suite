@@ -5,13 +5,12 @@ import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import { emptySlotIds, parseDesignV2Data } from "@/lib/design-v2/design-data";
-import { ubicarPedido } from "@/lib/schools/embudo-pedidos-escolares";
+import { ubicarPedido, type UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
 import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
 import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
 import { enEscuelaDe } from "@/lib/entrega-qr/servicio";
 import { observacionEnEscuela } from "@/lib/entrega-qr/observacion-escuela";
-import type { UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
@@ -496,10 +495,17 @@ export async function GET(req: NextRequest) {
       .filter((f) => f.kind === "TIENDA_ESCOLAR")
       .flatMap((f) => ((f.items as Array<{ id: number }> | undefined) ?? []).map((i) => i.id));
     const idsCanje = payload.map((f) => f.redemptionOrderId).filter((id): id is number => typeof id === "number");
-    const [enEscuelaTienda, enEscuelaCanje] = await Promise.all([
-      enEscuelaDe("ESCOLAR_TIENDA", idsTienda),
-      enEscuelaDe("ESCOLAR_CANJE", [...new Set(idsCanje)]),
-    ]);
+    // Si falla (p. ej. la tabla EntregaEvento todavía no existe en la base) el listado sale igual, sin la observación.
+    let enEscuelaTienda = new Map<number, { nombre: string; at: Date }>();
+    let enEscuelaCanje = new Map<number, { nombre: string; at: Date }>();
+    try {
+      [enEscuelaTienda, enEscuelaCanje] = await Promise.all([
+        enEscuelaDe("ESCOLAR_TIENDA", idsTienda),
+        enEscuelaDe("ESCOLAR_CANJE", [...new Set(idsCanje)]),
+      ]);
+    } catch (e) {
+      console.warn("[school-orders] no se pudo leer «En poder de la escuela»; el listado sale sin esa observación", e);
+    }
     for (const fila of payload) {
       const delItem =
         fila.kind === "TIENDA_ESCOLAR"
