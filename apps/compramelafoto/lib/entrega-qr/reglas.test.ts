@@ -6,6 +6,7 @@ import {
   actorDelQr,
   efectoDeAbrir,
   nombreAbreviado,
+  nombreDeRespaldoDelAlumno,
   veDisenos,
   veFotos,
   type Actor,
@@ -175,5 +176,22 @@ describe("nombreAbreviado", () => {
     assert.equal(nombreAbreviado("Juan"), "Juan");
     assert.equal(nombreAbreviado(""), "—");
     assert.equal(nombreAbreviado("   "), "—");
+  });
+  it("nunca devuelve un correo: con «@» da «Cliente»", () => {
+    for (const n of ["juan@x.com", "Juan juan.perez@x.com", "maria@gmail.com Gómez", "  a@b  "]) {
+      const r = nombreAbreviado(n);
+      assert.equal(r.includes("@"), false, n);
+      assert.equal(r, "Cliente");
+    }
+  });
+});
+
+describe("nombreDeRespaldoDelAlumno", () => {
+  it("deja el nombre y descarta correos, teléfonos y vacíos", () => {
+    assert.equal(nombreDeRespaldoDelAlumno("Ana Pérez"), "Ana Pérez");
+    assert.equal(nombreDeRespaldoDelAlumno("ana@x.com"), "");
+    assert.equal(nombreDeRespaldoDelAlumno("+54 9 341 555 1234"), "");
+    assert.equal(nombreDeRespaldoDelAlumno("  "), "");
+    assert.equal(nombreDeRespaldoDelAlumno(null), "");
   });
 });

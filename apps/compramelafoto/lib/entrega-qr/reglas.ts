@@ -2,6 +2,7 @@
  * QR único de entrega (reglas puras, sin base ni UI): quién es el que escanea, qué ve y qué puede
  * hacer con el pedido. Las rutas y la página `/q/[codigo]` llaman acá antes de tocar nada.
  */
+import { nombreSinContacto } from "@/lib/orders/print-export/datos-del-cliente";
 
 export type TipoDePedido = "COMUN" | "ESCOLAR_TIENDA" | "ESCOLAR_CANJE";
 export type Actor = "ADMIN" | "FOTOGRAFO" | "LAB" | "ESCUELA" | "CLIENTE" | "ANONIMO";
@@ -106,13 +107,22 @@ export function veDisenos(actor: Actor): boolean {
   return actor === "ADMIN" || actor === "FOTOGRAFO";
 }
 
-/** «Juan Pérez» -> «Juan P.»; «María José Gómez» -> «María G.»; vacío -> «—». */
+/** «Juan Pérez» -> «Juan P.»; «María José Gómez» -> «María G.»; vacío -> «—»; con «@» -> «Cliente». */
 export function nombreAbreviado(nombre: string): string {
   const palabras = nombre.trim().split(/\s+/).filter(Boolean);
   if (palabras.length === 0) return "—";
+  // Defensa: a veces se guarda el correo como nombre; nunca debe llegar a quien no tiene sesión.
+  if (nombre.includes("@")) return "Cliente";
   if (palabras.length === 1) return palabras[0];
   const ultima = palabras[palabras.length - 1];
   return `${palabras[0]} ${Array.from(ultima)[0].toUpperCase()}.`;
+}
+
+/** Último respaldo del nombre del alumno: el del comprador, pero nunca un correo ni un teléfono (vacío si lo es). */
+export function nombreDeRespaldoDelAlumno(buyerName: string | null | undefined): string {
+  const t = buyerName?.trim() ?? "";
+  const limpio = nombreSinContacto(t);
+  return t && limpio === "Cliente" && t !== "Cliente" ? "" : t ? limpio : "";
 }
 
 /** Qué hace abrir el QR con sesión: sólo la escuela en un pedido escolar. */

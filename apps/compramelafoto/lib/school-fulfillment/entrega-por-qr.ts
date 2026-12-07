@@ -7,6 +7,7 @@ import { leerCodigoDeCanje, secretoDeEntrega } from "./codigo-de-canje";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 import { nombreDelFotografo, nombreSinContacto } from "@/lib/print-batches/puerta-del-lab";
 import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
+import { nombreDeRespaldoDelAlumno } from "@/lib/entrega-qr/reglas";
 
 /**
  * Lo que abre el QR de la etiqueta de un pedido escolar (`/q/[codigo]`).
@@ -140,7 +141,7 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     id: orderId,
     albumId: pedido.albumId,
     fotografoId: pedido.album.userId,
-    alumno: externo?.studentName?.trim() || compraAparte?.alumno || pack?.buyerName?.trim() || "—",
+    alumno: externo?.studentName?.trim() || compraAparte?.alumno || nombreDeRespaldoDelAlumno(pack?.buyerName) || "—",
     curso: textoCurso(externo?.courseName ?? compraAparte?.curso),
     escuela: pedido.album.school?.name?.trim() || externo?.schoolName?.trim() || compraAparte?.escuela || null,
     paso,
