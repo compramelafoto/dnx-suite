@@ -12,6 +12,7 @@ import {
 import { digitalOrdersVisibilityWhere } from "@/lib/agencies/order-visibility";
 import { esPedidoDemo } from "@/lib/canje-externo/pack-de-prueba";
 import { esComboExterno } from "@/lib/canje-externo/combo-externo";
+import { isAlbumPastHideDate } from "@/lib/album-cleanup/eligibility";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -120,6 +121,7 @@ export async function GET(req: Request) {
           printItemsCount: o.items.length,
           albumId: null as number | null,
           albumTitle: null as string | null,
+          albumActive: null as boolean | null,
           platformFeeAmount: printFee,
           netAmount: Math.max(0, o.total - printFee),
           downloadLinkViewedAt: null as string | null,
@@ -148,7 +150,19 @@ export async function GET(req: Request) {
         // Los videos van en su propia tabla: sin esto, un pedido de sólo
         // video le aparecía al fotógrafo como "0 ítems".
         videoItems: { select: { videoId: true, videoTitle: true } },
-        album: { select: { pickupBy: true, eventId: true, title: true } },
+        album: {
+          select: {
+            pickupBy: true,
+            eventId: true,
+            title: true,
+            // Para saber si el álbum sigue a la venta o ya pasó al historial.
+            firstPhotoDate: true,
+            expirationExtensionDays: true,
+            deletedAt: true,
+            isHidden: true,
+            cleanupStatus: true,
+          },
+        },
         buyerUser: { select: { name: true, phone: true, whatsapp: true } },
       },
     });
@@ -276,6 +290,8 @@ export async function GET(req: Request) {
         albumEventId: (o.album as { eventId?: number | null })?.eventId ?? null,
         albumId: o.albumId as number | null,
         albumTitle: (o.album as { title?: string | null })?.title ?? null,
+        // Activo = el álbum sigue publicado (no se borró ni pasó su fecha de ocultamiento).
+        albumActive: o.album ? !o.album.deletedAt && !isAlbumPastHideDate(o.album) : null,
         platformFeeAmount,
         netAmount,
         status: o.status,

@@ -11,6 +11,7 @@ import {
 import {
   arDayKey,
   daysBetween,
+  isAnalyticsAlbumActive,
   monthsBetween,
   orderMoney,
   rangeLengthDays,
@@ -79,7 +80,10 @@ export type OrdersAnalyticsSnapshot = {
   activityChart: OrdersDownloadChartPoint[];
   insights: OrdersAnalyticsInsight[];
   topEvents: OrdersRankingRow[];
+  /** Álbumes que siguen a la venta, por neto. */
   topAlbums: OrdersRankingRow[];
+  /** Álbumes vencidos o borrados (historial), por neto. */
+  historyAlbums: OrdersRankingRow[];
   topSaleTypes: OrdersRankingRow[];
 };
 
@@ -226,6 +230,7 @@ export function computeOrdersAnalyticsSnapshot(
 
   const eventsMap = new Map<string, OrdersRankingRow>();
   const albumsMap = new Map<string, OrdersRankingRow>();
+  const historyAlbumsMap = new Map<string, OrdersRankingRow>();
   const saleTypesMap = new Map<string, OrdersRankingRow>();
 
   const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
@@ -269,7 +274,7 @@ export function computeOrdersAnalyticsSnapshot(
 
       if (order.albumId != null) {
         bumpRanking(
-          albumsMap,
+          isAnalyticsAlbumActive(order) ? albumsMap : historyAlbumsMap,
           `album-${order.albumId}`,
           order.albumTitle?.trim() || `Álbum #${order.albumId}`,
           revenue
@@ -377,6 +382,7 @@ export function computeOrdersAnalyticsSnapshot(
     insights,
     topEvents: topRankings(eventsMap),
     topAlbums: topRankings(albumsMap),
+    historyAlbums: topRankings(historyAlbumsMap, 20),
     topSaleTypes: topRankings(saleTypesMap),
   };
 }

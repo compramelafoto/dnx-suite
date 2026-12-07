@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import {
   arDayKey,
   filterOrdersForAnalytics,
+  isAnalyticsAlbumActive,
   listAnalyticsAlbums,
   monthsBetween,
   orderMoney,
@@ -65,5 +66,18 @@ assert.deepEqual(orderMoney(orders[3]), { net: 0, fee: 0, netPlusFee: 0 });
 assert.deepEqual(orderMoney({ total: 5000, photographerReceivedAmount: 5000 }), { net: 5000, fee: 0, netPlusFee: 5000 });
 
 assert.deepEqual(monthsBetween("2025-11-20", "2026-02-03"), ["2025-11", "2025-12", "2026-01", "2026-02"]);
+
+// Activos e historial: un álbum vencido va al historial; sin dato, se toma como activo.
+const conEstado = listAnalyticsAlbums([
+  { source: "ALBUM_ORDER", albumId: 7, albumTitle: "Velada Jardín de Progreso", albumActive: false, total: 1 },
+  { source: "ALBUM_ORDER", albumId: 8, albumTitle: "Comunión", albumActive: true, total: 1 },
+  { source: "ALBUM_ORDER", albumId: 9, albumTitle: "Sin dato", total: 1 },
+]).albums;
+assert.deepEqual(
+  conEstado.map((a) => [a.title, a.active]),
+  [["Comunión", true], ["Sin dato", true], ["Velada Jardín de Progreso", false]]
+);
+assert.equal(isAnalyticsAlbumActive({ albumActive: null }), true);
+assert.equal(isAnalyticsAlbumActive({ albumActive: false }), false);
 
 console.log("orders-analytics-filters: OK");

@@ -77,6 +77,7 @@ export default function FotografoAnalyticsPage() {
             albumEventId: o.albumEventId ?? null,
             albumId: o.albumId ?? null,
             albumTitle: o.albumTitle ?? null,
+            albumActive: o.albumActive ?? null,
             platformFeeAmount: o.platformFeeAmount,
             netAmount: o.netAmount,
             isDemo: o.isDemo ?? false,

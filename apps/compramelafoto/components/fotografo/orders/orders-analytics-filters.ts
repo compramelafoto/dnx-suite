@@ -40,6 +40,8 @@ export type AnalyticsOrderLike = {
   source?: "PRINT_ORDER" | "ALBUM_ORDER";
   albumId?: number | null;
   albumTitle?: string | null;
+  /** false si el álbum venció o se borró (pasa al historial). Sin dato se toma como activo. */
+  albumActive?: boolean | null;
   total: number;
   netAmount?: number;
   platformFeeAmount?: number;
@@ -138,7 +140,12 @@ export function filterOrdersForAnalytics<T extends AnalyticsOrderLike>(
   });
 }
 
-export type AnalyticsAlbumOption = { id: number; title: string; count: number };
+export type AnalyticsAlbumOption = { id: number; title: string; count: number; active: boolean };
+
+/** Un álbum está activo salvo que el servidor diga que venció o se borró. */
+export function isAnalyticsAlbumActive(order: Pick<AnalyticsOrderLike, "albumActive">): boolean {
+  return order.albumActive !== false;
+}
 
 /** Álbumes con pedidos, ordenados por título, para el selector. */
 export function listAnalyticsAlbums(orders: AnalyticsOrderLike[]): {
@@ -152,8 +159,19 @@ export function listAnalyticsAlbums(orders: AnalyticsOrderLike[]): {
     if (o.source === "PRINT_ORDER") hasDirectPrints = true;
     if (o.albumId == null) continue;
     const prev = map.get(o.albumId);
-    if (prev) prev.count += 1;
-    else map.set(o.albumId, { id: o.albumId, title: o.albumTitle?.trim() || `Álbum #${o.albumId}`, count: 1 });
+    const active = isAnalyticsAlbumActive(o);
+    if (prev) {
+      prev.count += 1;
+      // Todos los pedidos del mismo álbum traen el mismo estado; ante la duda, manda "vencido".
+      if (!active) prev.active = false;
+    } else {
+      map.set(o.albumId, {
+        id: o.albumId,
+        title: o.albumTitle?.trim() || `Álbum #${o.albumId}`,
+        count: 1,
+        active,
+      });
+    }
   }
   const albums = [...map.values()].sort((a, b) => a.title.localeCompare(b.title, "es"));
   return { albums, hasDirectPrints };
