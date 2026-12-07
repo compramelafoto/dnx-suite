@@ -496,8 +496,9 @@ export async function leerLista(workspaceId: string, listaId: string): Promise<D
 }
 
 /**
- * Un renglón se puede emparejar mientras la lista es un borrador o es una lista compartida ya
- * aplicada (de ésas los costos ya entraron solos: el estudio sólo une los productos que faltan).
+ * Un renglón se puede emparejar mientras la lista es un borrador o es la lista compartida vigente
+ * del proveedor (la de `labVersion` más alta): de ésa los costos ya entraron solos y el estudio sólo
+ * une los productos que faltan. Una compartida vieja no: aplicaría un costo que ya no rige.
  */
 async function itemEditable(workspaceId: string, itemId: string) {
   const item = await prisma.fotofficeListaProveedorItem.findFirst({
@@ -507,21 +508,31 @@ async function itemEditable(workspaceId: string, itemId: string) {
       listaId: true,
       costoArs: true,
       codigoCompartido: true,
-      lista: { select: { estado: true, origen: true, proveedorId: true } },
+      lista: { select: { estado: true, origen: true, proveedorId: true, labVersion: true, aplicadaAt: true } },
     },
   });
   if (!item) return { ok: false as const, error: "Ese renglón no existe." };
   const compartidaAplicada = item.lista.origen === "COMPARTIDA" && item.lista.estado === "APLICADA";
   if (item.lista.estado !== "BORRADOR" && !compartidaAplicada) return { ok: false as const, error: "Esta lista ya no se puede cambiar." };
-  return { ok: true as const, item, compartidaAplicada };
+  if (compartidaAplicada) {
+    const vigente = await prisma.fotofficeListaProveedor.findFirst({
+      where: { workspaceId, proveedorId: item.lista.proveedorId, origen: "COMPARTIDA", labVersion: { not: null } },
+      orderBy: { labVersion: "desc" },
+      select: { id: true },
+    });
+    if (vigente?.id !== item.listaId) return { ok: false as const, error: "Esta lista ya fue reemplazada por una versión más nueva." };
+  }
+  // Sin `aplicadaAt` la frenó una lista privada más nueva: sus costos entran con «Usar la lista compartida».
+  const aplicaCosto = compartidaAplicada && item.lista.aplicadaAt !== null;
+  return { ok: true as const, item, compartidaAplicada, aplicaCosto };
 }
 
 /**
  * Suma un producto a un renglón (o le cambia el factor). Un producto toma su costo de un solo
  * renglón por lista: si estaba en otro renglón, pasa a éste.
  *
- * En una lista compartida ya aplicada el costo entra en el momento (sin tocar el precio) y la
- * equivalencia se guarda por código del laboratorio (`lab:<codigo>`).
+ * En la lista compartida vigente el costo entra en el momento (sin tocar el precio, y salvo que
+ * mande una lista privada más nueva) y la equivalencia se guarda por código (`lab:<codigo>`).
  */
 export async function emparejarProducto(
   workspaceId: string,
@@ -552,7 +563,7 @@ export async function emparejarProducto(
     });
     // Igual que al recibir la lista: sólo el costo, y sólo si el producto compra a este proveedor.
     const costoMinor = decimalArsToMinor(e.item.costoArs);
-    if (producto.preferredProveedorId === proveedorId && costoMinor > 0) {
+    if (e.aplicaCosto && producto.preferredProveedorId === proveedorId && costoMinor > 0) {
       await aplicarCostoSinTocarPrecio(tx, productId, Math.round(costoMinor * factor));
     }
     if (e.item.codigoCompartido) {
