@@ -336,6 +336,19 @@ describe("recibirListaEnEstudio", () => {
     expect(B.datos.fotofficeEquivalenciaProveedor.find((e) => e.productId === "p1")).toMatchObject({ clave: "lab:A1" });
   });
 
+  it("primera llegada con privada vieja → aplica costos, privadaManda false", async () => {
+    proveedor("prov1", "w1");
+    producto("p1", "w1");
+    equivalencia("w1", "prov1", "lab:A1", "p1");
+    B.datos.fotofficeListaProveedor.push({ id: "pr1", workspaceId: "w1", proveedorId: "prov1", origen: "PRIVADA", labVersion: null, estado: "APLICADA", aplicadaAt: new Date("2026-11-20") });
+
+    await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 150_000)]));
+
+    expect(prod("p1").costArs).toBe("1500.00");
+    expect(prod("p1").priceArs).toBe("3000.00");
+    expect(resumen()).toMatchObject({ privadaManda: false, cambios: [{ productId: "p1", costoAntesMinor: 100_000, costoNuevoMinor: 150_000 }] });
+  });
+
   it("una privada más vieja que la última compartida no manda", async () => {
     proveedor("prov1", "w1");
     producto("p1", "w1");

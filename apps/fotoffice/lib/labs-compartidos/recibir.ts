@@ -114,8 +114,10 @@ async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lis
       }),
     ),
   );
+  // En la primera llegada (sin compartida anterior) no manda ninguna privada: la versión que llega se
+  // publicó ahora y es más nueva que cualquier lista privada aplicada antes.
   const privadaManda =
-    !!ultimaPrivada?.aplicadaAt && (!ultimaCompartida?.aplicadaAt || ultimaPrivada.aplicadaAt.getTime() > ultimaCompartida.aplicadaAt.getTime());
+    !!ultimaPrivada?.aplicadaAt && !!ultimaCompartida?.aplicadaAt && ultimaPrivada.aplicadaAt.getTime() > ultimaCompartida.aplicadaAt.getTime();
 
   // 2. La copia de la lista, ya aplicada.
   const ahora = new Date();
