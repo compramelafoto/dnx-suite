@@ -243,7 +243,8 @@ export async function actualizarPreciosDelAviso(
         const data: Prisma.ProductUpdateInput = {
           priceArs: minorToDecimalString(f.precioNuevoMinor),
         };
-        if (margenValido(f.gananciaPct))
+        // Un producto de precio a mano sigue a mano: se escribe el precio que eligió, no un margen.
+        if (f.motivo !== "A_MANO" && margenValido(f.gananciaPct))
           data.marginPct = f.gananciaPct.toFixed(2);
         await tx.product.update({ where: { id: f.productId }, data });
       }
@@ -335,6 +336,12 @@ export async function usarListaCompartida(
         a.proveedorId,
         a.listaId,
       );
+      // Desde ahora esta lista compartida cuenta como la última aplicada: la próxima versión del
+      // laboratorio ya no queda frenada por la lista privada.
+      await tx.fotofficeListaProveedor.updateMany({
+        where: { id: a.listaId, workspaceId },
+        data: { aplicadaAt: new Date() },
+      });
       const { promedioPct, sube } = resumirCambios(cambios);
       const nuevo: ResumenAvisoLab = {
         ...resumen,

@@ -237,6 +237,18 @@ describe("actualizarPreciosDelAviso", () => {
     expect(prod("otro").priceArs).toBe("3000.00");
   });
 
+  it("un producto de precio a mano tildado: escribe el precio y sigue sin margen", async () => {
+    producto("p1", "w1", { marginPct: null });
+    aviso("a1", "w1", ["p1"]);
+
+    const r = await A.actualizarPreciosDelAviso("w1", "a1", ["p1"], 9);
+
+    expect(r).toEqual({ ok: true, actualizados: 1 });
+    expect(prod("p1").priceArs).not.toBe("3000.00");
+    expect(prod("p1").marginPct).toBeNull();
+    expect(B.updatesProducto[0]!.data).not.toHaveProperty("marginPct");
+  });
+
   it("sin productos elegidos → error y el aviso queda pendiente", async () => {
     producto("p1", "w1");
     aviso("a1", "w1", ["p1"]);
@@ -369,6 +381,8 @@ describe("usarListaCompartida", () => {
     expect(resumen.promedioPct).toBe(20);
     expect(resumen.sube).toBe(true);
     expect(estado("a1")).toBe("PENDIENTE");
+    // La lista compartida pasa a contar como aplicada: la próxima versión ya no la frena la privada.
+    expect(B.datos.fotofficeListaProveedor[0]!.aplicadaAt).toBeInstanceOf(Date);
   });
 
   it("otro workspace → error y no toca nada", async () => {
