@@ -3,6 +3,7 @@ import { prisma } from "@repo/db";
 import { notificarEvento } from "@/lib/circuitos/eventos";
 import type { EventoDeTrabajo } from "@/lib/circuitos/constantes";
 import { avisarTrabajoRecibido, type DepsAvisosEquipo } from "./avisos-equipo";
+import { trabajosQueEsperanLaSeleccion } from "./seleccion-para";
 
 /**
  * Etapa 4 de Proyectos: los hechos que FOTOFFICE ya conoce mueven los trabajos solos, con las reglas
@@ -98,8 +99,8 @@ export async function avanzarTrabajos(
 
 /**
  * Un hecho de una galería (publicada, selección enviada, álbum aprobado o con cambios): llega al
- * trabajo dueño de la galería. La selección del cliente llega además a los otros trabajos del mismo
- * pedido (el fotolibro espera esa elección); los demás hechos no, para que publicar la galería de la
+ * trabajo dueño de la galería. La selección del cliente llega además al trabajo del mismo pedido que
+ * la espera (el fotolibro de esa galería, ver `fotolibrosDeLaSeleccion`); los demás hechos no, para que publicar la galería de la
  * cobertura no mueva la prueba del fotolibro.
  */
 export async function avanzarPorGaleria(
@@ -112,22 +113,11 @@ export async function avanzarPorGaleria(
   try {
     const g = await prisma.fotofficeGaleria.findFirst({
       where: { id: galeriaId, workspaceId },
-      select: { proyectoId: true },
+      select: { proyectoId: true, name: true },
     });
     if (!g) return { movidos: [] };
     const ids = [g.proyectoId];
-    const propio = evento === "SELECCION_ENVIADA"
-      ? await prisma.fotofficeProyecto.findFirst({ where: { id: g.proyectoId, workspaceId }, select: { pedidoId: true } })
-      : null;
-    if (propio?.pedidoId) {
-      const hermanos = await prisma.fotofficeProyecto.findMany({
-        where: { workspaceId, pedidoId: propio.pedidoId },
-        select: { id: true },
-        orderBy: { createdAt: "asc" },
-        take: 20,
-      });
-      ids.push(...hermanos.map((h) => h.id));
-    }
+    if (evento === "SELECCION_ENVIADA") ids.push(...(await fotolibrosDeLaSeleccion(workspaceId, g.proyectoId, g.name)));
     // Un trabajo viejo «para revisar» con actividad real en su galería vuelve al tablero (y avanza).
     await despertarTrabajos(workspaceId, ids);
     return await avanzarTrabajos(workspaceId, ids, evento, sourceRef, { avisar: true, deps });
@@ -135,6 +125,33 @@ export async function avanzarPorGaleria(
     console.error("[proyectos] avance por galería falló", { evento, codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
     return { movidos: [] };
   }
+}
+
+/**
+ * Los otros trabajos del pedido que esperan la selección de esta galería: los que tienen la regla
+ * «El cliente envió su selección» en su circuito. Si hay más de uno (el fotolibro de la sesión y el
+ * de la fiesta), sólo el que corresponde a la galería (`trabajosQueEsperanLaSeleccion`).
+ */
+async function fotolibrosDeLaSeleccion(workspaceId: string, duenoId: string, nombreGaleria: string): Promise<string[]> {
+  const dueno = await prisma.fotofficeProyecto.findFirst({ where: { id: duenoId, workspaceId }, select: { pedidoId: true, name: true } });
+  if (!dueno?.pedidoId) return [];
+  const hermanos = await prisma.fotofficeProyecto.findMany({
+    where: { workspaceId, pedidoId: dueno.pedidoId, id: { not: duenoId } },
+    select: { id: true, name: true, circuitId: true },
+    orderBy: { createdAt: "asc" },
+    take: 20,
+  });
+  if (hermanos.length === 0) return [];
+  const reglas = await prisma.fotofficeStageRule.findMany({ where: { event: "SELECCION_ENVIADA" }, select: { stageId: true } });
+  const etapas = reglas.length
+    ? await prisma.fotofficeStage.findMany({
+        where: { id: { in: reglas.map((r) => r.stageId) }, archivedAt: null, circuitId: { in: [...new Set(hermanos.map((h) => h.circuitId))] } },
+        select: { circuitId: true },
+      })
+    : [];
+  const escuchan = new Set(etapas.map((e) => e.circuitId));
+  const candidatos = hermanos.filter((h) => escuchan.has(h.circuitId)).map((h) => ({ id: h.id, nombre: h.name }));
+  return trabajosQueEsperanLaSeleccion({ nombre: nombreGaleria, trabajoDueno: dueno.name }, candidatos);
 }
 
 /** Tope de trabajos que revisa el cron en una corrida. */

@@ -110,6 +110,22 @@ describe("avanzarPorGaleria", () => {
     expect(B.datos.fotofficeProyecto.find((p) => p.id === "fotolibro")!.revisarDesde).toBeNull();
   });
 
+  it("con dos fotolibros en el pedido, la selección de la fiesta mueve sólo el de la fiesta", async () => {
+    B.datos.fotofficeProyecto.find((p) => p.id === "fotolibro")!.name = "Fotolibro de Evento Fiesta de 15";
+    proyecto("libro-sesion", "lib", "lib0", { name: "Fotolibro sesión 15 Años" });
+    B.datos.fotofficeGaleria.find((g) => g.id === "g-cob")!.name = "Fiesta XV Alma";
+    const r = await A.avanzarPorGaleria("ws-1", "g-cob", "SELECCION_ENVIADA", "gc-9", DEPS);
+    expect(r.movidos).toEqual(["fotolibro"]);
+    expect(etapaDe("libro-sesion")).toBe("lib0");
+  });
+
+  it("si no se sabe cuál de los dos fotolibros es, no mueve ninguno", async () => {
+    proyecto("libro-2", "lib", "lib0", { name: "Otro fotolibro" });
+    B.datos.fotofficeGaleria.find((g) => g.id === "g-cob")!.name = "Alma";
+    B.datos.fotofficeProyecto.find((p) => p.id === "cobertura")!.name = "Fotos";
+    expect((await A.avanzarPorGaleria("ws-1", "g-cob", "SELECCION_ENVIADA", "gc-9", DEPS)).movidos).toEqual([]);
+  });
+
   it("una galería de otro estudio no mueve nada", async () => {
     expect((await A.avanzarPorGaleria("ws-2", "g-cob", "GALERIA_PUBLICADA", "g-cob", DEPS)).movidos).toEqual([]);
     expect(etapaDe("cobertura")).toBe("cob0");
