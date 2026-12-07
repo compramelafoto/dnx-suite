@@ -24,6 +24,46 @@ async function trabajosQueSeMueven(workspaceId: string, ids: string[]): Promise<
   return ids.filter((id) => vivos.has(id));
 }
 
+/** Nota del paso que deja un trabajo «para revisar» que volvió solo al tablero. */
+export const NOTA_DESPERTAR = "Volvió al tablero desde «Para revisar»: hubo actividad en su galería.";
+
+/**
+ * Un trabajo «para revisar» (viejo de Alboom) que recibe actividad real de galería —se publicó, el
+ * cliente eligió o decidió sobre el álbum— ya no es ruido: está vivo. Sale de la bandeja como si
+ * alguien hubiera elegido «Sigue pendiente» (el plazo de la etapa se cuenta desde hoy) y queda un paso
+ * en su historial. Los suspendidos se quedan como están. Devuelve los que despertó.
+ */
+export async function despertarTrabajos(workspaceId: string, ids: string[], ahora: Date = new Date()): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const dormidos = await prisma.fotofficeProyecto.findMany({
+    where: { workspaceId, id: { in: [...new Set(ids)] }, revisarDesde: { not: null }, suspendedAt: null },
+    select: { id: true },
+  });
+  const despiertos: string[] = [];
+  for (const { id } of dormidos) {
+    await prisma.$transaction(async (tx) => {
+      const r = await tx.fotofficeProyecto.updateMany({ where: { workspaceId, id, revisarDesde: { not: null } }, data: { revisarDesde: null } });
+      if (r.count !== 1) return;
+      const j = await tx.fotofficeJourney.findFirst({
+        where: { workspaceId, subjectType: "PROYECTO", subjectId: id, closedAt: null, stageId: { not: null } },
+        select: { id: true, stageId: true, stage: { select: { days: true } } },
+      });
+      if (j) {
+        const dias = j.stage?.days ?? 0;
+        await tx.fotofficeJourney.update({
+          where: { id: j.id },
+          data: { enteredStageAt: ahora, stageDueAt: dias > 0 ? new Date(ahora.getTime() + dias * 86_400_000) : null },
+        });
+        await tx.fotofficeJourneyStep.create({
+          data: { journeyId: j.id, fromStageId: j.stageId, toStageId: j.stageId, note: NOTA_DESPERTAR, actorUserId: null, actorLabel: "Sistema", createdAt: ahora },
+        });
+      }
+      despiertos.push(id);
+    });
+  }
+  return despiertos;
+}
+
 /**
  * Le avisa `evento` a cada trabajo y devuelve los que se movieron. Con `avisar`, al nuevo responsable
  * de cada trabajo movido le llega el «Te toca» (no en el cron, que mueve muchos: lo cubre el resumen).
@@ -88,6 +128,8 @@ export async function avanzarPorGaleria(
       });
       ids.push(...hermanos.map((h) => h.id));
     }
+    // Un trabajo viejo «para revisar» con actividad real en su galería vuelve al tablero (y avanza).
+    await despertarTrabajos(workspaceId, ids);
     return await avanzarTrabajos(workspaceId, ids, evento, sourceRef, { avisar: true, deps });
   } catch (e) {
     console.error("[proyectos] avance por galería falló", { evento, codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
