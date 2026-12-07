@@ -34,7 +34,7 @@
 
 ---
 
-### Tarea 1: Tablas y migraciones
+### Task 1: Tablas y migraciones
 
 **Archivos:**
 - Modificar: `packages/db/prisma/schema.prisma`
@@ -55,7 +55,7 @@
 - [ ] **Paso 4:** Probar el SQL en una rama temporal de Neon de cada base, creada con `create_branch` desde `production` y desde `development`. Aplicarlo y borrar las ramas. Resultado esperado: sin errores.
 - [ ] **Paso 5:** Commit: `Agregar las tablas de la lista compartida de laboratorios`.
 
-### Tarea 2: CLF — códigos fijos y control de caída (puro)
+### Task 2: CLF — códigos fijos y control de caída (puro)
 
 **Archivos:**
 - Crear: `apps/compramelafoto/lib/labs/lista-compartida/codigos.ts`
@@ -81,7 +81,7 @@
 - [ ] **Paso 4:** Correr las pruebas. Resultado esperado: PASAN.
 - [ ] **Paso 5:** Commit: `Asignar códigos fijos a los renglones de la lista de un laboratorio`.
 
-### Tarea 3: CLF — rutas internas y aviso a FOTOFFICE
+### Task 3: CLF — rutas internas y aviso a FOTOFFICE
 
 **Archivos:**
 - Crear: `apps/compramelafoto/lib/labs/lista-compartida/reglas.ts` (puro) y `reglas.test.ts`
@@ -121,7 +121,7 @@
   - POST con 1 renglón → 409 `CAIDA`.
 - [ ] **Paso 5:** Commit: `Exponer la lista compartida de cada laboratorio a FOTOFFICE`.
 
-### Tarea 4: FOTOFFICE — cliente de CLF
+### Task 4: FOTOFFICE — cliente de CLF
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/labs-compartidos/clf.ts` (con `import "server-only"`) y `clf.test.ts`
@@ -152,7 +152,7 @@
 - [ ] **Paso 2:** Correr `pnpm --filter fotoffice test -- lib/labs-compartidos` y ver que fallan. Implementar. Correr y ver que pasan.
 - [ ] **Paso 3:** Commit: `Conectar FOTOFFICE con la lista compartida de laboratorios de CLF`.
 
-### Tarea 5: FOTOFFICE — vincular proveedores con el directorio
+### Task 5: FOTOFFICE — vincular proveedores con el directorio
 
 **Archivos:**
 - Modificar: `apps/fotoffice/lib/proveedores/repositorio.ts`
@@ -178,7 +178,7 @@
 - [ ] **Paso 3:** Agregar las acciones y la pantalla. Verificar en el navegador integrado con `preview_start`, logueado en el Estudio Demo: agregar «Dicrocolor» y ver la marca.
 - [ ] **Paso 4:** Commit: `Elegir proveedores del directorio de laboratorios`.
 
-### Tarea 6: FOTOFFICE — el cálculo del botón (puro)
+### Task 6: FOTOFFICE — el cálculo del botón (puro)
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/labs-compartidos/precios.ts` y `precios.test.ts`
@@ -201,7 +201,7 @@
 - [ ] **Paso 2:** Correr y ver que fallan. Implementar. Correr y ver que pasan.
 - [ ] **Paso 3:** Commit: `Calcular la actualización de precios que conserva la ganancia`.
 
-### Tarea 7: FOTOFFICE — recibir una versión (aviso y cron)
+### Task 7: FOTOFFICE — recibir una versión (aviso y cron)
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/labs-compartidos/recibir.ts` (con `import "server-only"`) y `recibir.test.ts`
@@ -245,7 +245,7 @@
 - [ ] **Paso 3:** Agregar la ruta `novedad` (autoriza con `LABS_SYNC_SECRET`; cuerpo `{ labId: number; version: number }`; llama a `procesarNovedadLab`) y el cron (autoriza como `app/api/cron/impresiones/route.ts`; llama a `ponerseAlDia`).
 - [ ] **Paso 4:** Commit: `Recibir en cada estudio la lista nueva de un laboratorio`.
 
-### Tarea 8: FOTOFFICE — el aviso y el botón en pantalla
+### Task 8: FOTOFFICE — el aviso y el botón en pantalla
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/labs-compartidos/avisos.ts` (con `import "server-only"`)
@@ -278,7 +278,7 @@
 - [ ] **Paso 4:** Verificar en el navegador integrado, logueado en el Estudio Demo con una rama temporal de Neon: forzar un aviso con `recibirListaEnEstudio`, ver el cartel, destildar uno, actualizar y comprobar en la base que solo cambiaron los tildados.
 - [ ] **Paso 5:** Commit: `Avisar a cada estudio cuando su laboratorio cambia la lista`.
 
-### Tarea 9: FOTOFFICE — «Publicar para todos los estudios»
+### Task 9: FOTOFFICE — «Publicar para todos los estudios»
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/labs-compartidos/publicar.ts` (con `import "server-only"`) y `publicar.test.ts`
@@ -306,7 +306,7 @@
 - [ ] **Paso 3:** Hacer la pantalla. Verificar en el navegador integrado contra ramas temporales de las dos bases.
 - [ ] **Paso 4:** Commit: `Publicar la lista de un laboratorio para todos los estudios`.
 
-### Tarea 10: Salida a producción y puesta en marcha
+### Task 10: Salida a producción y puesta en marcha
 
 Sin código nuevo. Se hace después de fusionar el PR y con Daniel avisado.
 
