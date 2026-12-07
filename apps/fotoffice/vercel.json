@@ -135,6 +135,10 @@
     {
       "path": "/api/cron/presupuestos-seguimiento-whatsapp",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/labs-compartidos",
+      "schedule": "0 9 * * *"
     }
   ]
 }
