@@ -87,7 +87,7 @@ export function lineasDeLaEtiqueta(e: EtiquetaDeSobre): string[] {
 
 const png = (url: string) => QRCode.toBuffer(url, { type: "png", width: 240, margin: 1 });
 
-type Renglon = { texto: string; negrita: boolean; roja: boolean; size: number };
+type Renglon = { texto: string; negrita: boolean; roja: boolean; size: number; origen: number };
 
 /** Parte el texto en palabras para que cada renglón entre en `max` a ese tamaño. */
 function partir(texto: string, f: PDFFont, size: number, max: number): string[] {
@@ -106,28 +106,66 @@ function partir(texto: string, f: PDFFont, size: number, max: number): string[] 
 }
 
 /**
- * Reparte los textos secundarios en renglones: si no entran a su tamaño, se achican hasta 7 pt y, si
- * aun así no entran, pasan a dos (o más) renglones. Cortar con «...» es el último recurso.
+ * Reparte los textos secundarios en renglones: si no entran a su tamaño, se achican hasta `minimo` pt y,
+ * si aun así no entran, pasan a dos (o más) renglones. Las líneas de `colapsadas` van en un solo
+ * renglón y, si hace falta, cortadas con «...» (último recurso).
  */
-export function renglonesDe(lineas: string[], font: PDFFont, bold: PDFFont, tam: number, max: number): Renglon[] {
+export function renglonesDe(
+  lineas: string[], font: PDFFont, bold: PDFFont, tam: number, max: number, minimo = 7, colapsadas: ReadonlySet<number> = new Set(),
+): Renglon[] {
   const salida: Renglon[] = [];
-  for (const l of lineas) {
+  lineas.forEach((l, origen) => {
     const roja = (MARCA_RETIRA as readonly string[]).includes(l);
     const f = roja ? bold : font;
-    const base = roja ? tam - 0.5 : tam;
-    let size = base;
-    while (size > 7 && f.widthOfTextAtSize(l, size) > max) size -= 0.5;
+    let size = roja ? tam - 0.5 : tam;
+    while (size > minimo && f.widthOfTextAtSize(l, size) > max) size -= 0.5;
     if (f.widthOfTextAtSize(l, size) <= max) {
-      salida.push({ texto: l, negrita: roja, roja, size });
-      continue;
+      salida.push({ texto: l, negrita: roja, roja, size, origen });
+      return;
     }
-    const piezas = partir(l, f, 7, max);
+    const piezas = colapsadas.has(origen) ? [l] : partir(l, f, minimo, max);
     for (const pz of piezas) {
-      const a = ajustar(pz, f, 7, max);
-      salida.push({ texto: a.t, negrita: roja, roja, size: a.size });
+      const a = ajustar(pz, f, minimo, max);
+      salida.push({ texto: a.t, negrita: roja, roja, size: a.size, origen });
     }
-  }
+  });
   return salida;
+}
+
+/** Tres niveles de letra: cómoda, compacta y mínima. `primero` y `paso` son distancias desde el borde de arriba. */
+const NIVELES = [
+  { tam: 8.5, minimo: 7, primero: 38, paso: 11 },
+  { tam: 7.5, minimo: 7, primero: 36, paso: 9 },
+  { tam: 6.5, minimo: 6.5, primero: 34, paso: 8 },
+] as const;
+
+export type DistribucionDelTexto = { renglones: Renglon[]; primero: number; paso: number };
+
+/**
+ * Elige el primer nivel donde todo entra en la celda (el último renglón queda a 8 pt del borde de
+ * abajo). Si ni con la letra mínima entra, deja en un solo renglón (cortado) las líneas que ocupan más
+ * de uno, la más larga primero; la última línea (el «Pedido #N» en las escolares) nunca se corta.
+ */
+export function distribuirTexto(lineas: string[], font: PDFFont, bold: PDFFont, max: number, alto: number): DistribucionDelTexto {
+  const entra = (n: number, nv: (typeof NIVELES)[number]) => nv.primero + (n - 1) * nv.paso <= alto - 8;
+  for (const nv of NIVELES.slice(0, 2)) {
+    const renglones = renglonesDe(lineas, font, bold, nv.tam, max, nv.minimo);
+    if (entra(renglones.length, nv)) return { renglones, primero: nv.primero, paso: nv.paso };
+  }
+  const nv = NIVELES[2];
+  const colapsadas = new Set<number>();
+  let renglones = renglonesDe(lineas, font, bold, nv.tam, max, nv.minimo, colapsadas);
+  while (!entra(renglones.length, nv)) {
+    const cuenta = new Map<number, number>();
+    for (const r of renglones) cuenta.set(r.origen, (cuenta.get(r.origen) ?? 0) + 1);
+    const candidato = [...cuenta.entries()]
+      .filter(([o, n]) => n > 1 && o !== lineas.length - 1 && !colapsadas.has(o))
+      .sort((a, b) => b[1] - a[1])[0];
+    if (!candidato) break;
+    colapsadas.add(candidato[0]);
+    renglones = renglonesDe(lineas, font, bold, nv.tam, max, nv.minimo, colapsadas);
+  }
+  return { renglones, primero: nv.primero, paso: nv.paso };
 }
 
 export async function pdfDeEtiquetas(etiquetas: EtiquetaDeSobre[]): Promise<Uint8Array> {
@@ -154,18 +192,11 @@ export async function pdfDeEtiquetas(etiquetas: EtiquetaDeSobre[]): Promise<Uint
       page.drawText(a.t, { x: x + g.textoX, y, size: a.size, font: f, color });
     };
     dibujar(primera ?? "", bold, 12, yTop - 24);
-    // Primero con letra cómoda; si no entra todo, más chica y más junta.
-    const limiteY = yBase + 8;
-    let paso = 11;
-    let renglones = renglonesDe(resto, font, bold, 8.5, g.textoMax);
-    if (yTop - 38 - (renglones.length - 1) * paso < limiteY) {
-      paso = 9;
-      renglones = renglonesDe(resto, font, bold, 7.5, g.textoMax);
-    }
-    let y = yTop - (paso === 11 ? 38 : 36);
-    for (const r of renglones) {
+    const d = distribuirTexto(resto, font, bold, g.textoMax, alto);
+    let y = yTop - d.primero;
+    for (const r of d.renglones) {
       page.drawText(r.texto, { x: x + g.textoX, y, size: r.size, font: r.negrita ? bold : font, color: r.roja ? rgb(0.75, 0.1, 0.1) : rgb(0.25, 0.25, 0.25) });
-      y -= paso;
+      y -= d.paso;
     }
     if (g.qr && e.qrUrl) {
       const qr = await doc.embedPng(await png(e.qrUrl));

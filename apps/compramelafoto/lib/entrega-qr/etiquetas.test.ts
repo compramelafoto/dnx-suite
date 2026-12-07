@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { lineasDeLaEtiqueta, pdfDeEtiquetas, limpio, renglonesDe, type EtiquetaDeSobre } from "./etiquetas";
+import { distribuirTexto, lineasDeLaEtiqueta, pdfDeEtiquetas, limpio, renglonesDe, type EtiquetaDeSobre } from "./etiquetas";
 import { textoDeContenido } from "./contenido";
 import { urlDelSobre } from "./presentacion";
 
@@ -88,5 +88,45 @@ describe("pdfDeEtiquetas", () => {
     const b = await pdfDeEtiquetas([comun(1, { cliente: "Peña 😀", retiraCliente: true, laboratorio: "Lab ñandú" }), escolar({ alumno: "Dvořák Łucja" })]);
     assert.equal(await paginas(b), 1);
     assert.equal(limpio("Dvořák Łucja"), "Dvorák Lucja");
+  });
+});
+
+describe("caso extremo: todo largo a la vez", () => {
+  const extremo = escolar({
+    alumno: "Fernández de la Vega Rodríguez María Alejandra",
+    cliente: "Laura Beatriz Gómez de Fernández",
+    curso: "5° A Turno Mañana",
+    escuela: "Escuela N° 123 Domingo Faustino Sarmiento de la Ciudad de Rosario Provincia de Santa Fe",
+    contenido: "2× 13x18 · 1× 15x21 · 4× 20x30 · 3× 10x15 · 5× 30x45 · 1 librito · 12 digitales",
+    pedido: 98765,
+  });
+  const ANCHO = (595 - 40) / 3;
+  const ALTO = (842 - 40) / 8;
+  const TEXTO_MAX = 103;
+
+  it("nada se dibuja fuera de la celda y «Pedido #N» siempre aparece", async () => {
+    const b0 = await PDFDocument.create();
+    const font = await b0.embedFont(StandardFonts.Helvetica);
+    const bold = await b0.embedFont(StandardFonts.HelveticaBold);
+    const lineas = lineasDeLaEtiqueta(extremo).map(limpio).slice(1);
+    const d = distribuirTexto(lineas, font, bold, TEXTO_MAX, ALTO);
+    const ultimo = d.primero + (d.renglones.length - 1) * d.paso;
+    assert.ok(ultimo <= ALTO - 8, `el último renglón queda a ${ultimo} de ${ALTO}`);
+    assert.ok(d.renglones.some((r) => r.texto === "Pedido #98765"));
+    for (const r of d.renglones) {
+      assert.ok(r.size >= 6);
+      assert.ok((r.negrita ? bold : font).widthOfTextAtSize(r.texto, r.size) <= TEXTO_MAX + 0.01, r.texto);
+    }
+    assert.equal(ANCHO > 0, true);
+  });
+  it("el PDF con el caso extremo sale en una hoja", async () => {
+    assert.equal(await paginas(await pdfDeEtiquetas([extremo, comun(1, { retiraCliente: true, laboratorio: "Laboratorio Fotográfico Centro Rosario", album: "Egresados 2026 Promoción Especial de Gala", contenido: extremo.contenido })])), 1);
+  });
+  it("las etiquetas normales no cambian de tamaño: entran a 8.5 pt", async () => {
+    const b0 = await PDFDocument.create();
+    const font = await b0.embedFont(StandardFonts.Helvetica);
+    const bold = await b0.embedFont(StandardFonts.HelveticaBold);
+    const d = distribuirTexto(lineasDeLaEtiqueta(comun(1)).slice(1), font, bold, TEXTO_MAX, ALTO);
+    assert.equal(d.paso, 11);
   });
 });

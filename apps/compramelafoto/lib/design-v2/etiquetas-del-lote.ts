@@ -2,7 +2,6 @@ import "server-only";
 import { codigoDeCanje, secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { conCodigoDeEntrega, etiquetas, type LibritoParaProducir } from "./produccion";
 import type { PedidoDeCopias } from "./copias-en-produccion";
-import { prisma } from "@/lib/prisma";
 import { canjeDePreventas, textosDeContenido, type PedidoParaContenido } from "./contenido-escolar";
 import { ordenDeImpresion } from "./produccion-reglas";
 
@@ -18,19 +17,15 @@ export async function etiquetasDelLoteEscolar(
 ): Promise<Uint8Array | null> {
   const conCodigo = libros.length ? await conCodigoDeEntrega(libros) : [];
   const secreto = secretoDeEntrega();
-  // Qué lleva cada sobre: igual que lo que ve quien escanea el QR (impresiones, libritos y digitales).
+  // Qué lleva cada sobre: cada etiqueta es de UN librito («1 librito»); las copias y los digitales son los del
+  // pedido (el sistema no guarda en qué sobre va cada uno). Igual que lo que ve quien escanea el QR (impresiones, libritos y digitales).
   const deTienda = conCodigo.filter((l) => l.preCompraItemId != null && l.albumOrderId == null && l.pedido != null);
   const canjeDeTienda = await canjeDePreventas(deTienda.map((l) => l.pedido as number));
-  const canjesDeLibritos = [...new Set(conCodigo.flatMap((l) => (l.albumOrderId != null && l.preCompraItemId == null ? [l.albumOrderId] : [])))];
-  const disenosPorCanje = canjesDeLibritos.length
-    ? await prisma.designProject.groupBy({ by: ["albumOrderId"], where: { albumOrderId: { in: canjesDeLibritos } }, _count: { _all: true } })
-    : [];
-  const libritosDelCanje = new Map(disenosPorCanje.map((d) => [d.albumOrderId, d._count._all]));
   const pedidos: PedidoParaContenido[] = [
     ...conCodigo.map((l) =>
       l.preCompraItemId != null
         ? { canjeId: l.albumOrderId ?? (l.pedido != null ? (canjeDeTienda.get(l.pedido) ?? null) : null), libritos: 1 }
-        : { canjeId: l.albumOrderId ?? null, libritos: Math.max(1, libritosDelCanje.get(l.albumOrderId ?? -1) ?? 1) },
+        : { canjeId: l.albumOrderId ?? null, libritos: 1 },
     ),
     ...copias.map((c) => ({ canjeId: c.orderId, libritos: 0 })),
   ];
