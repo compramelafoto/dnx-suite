@@ -9,6 +9,9 @@ import { ubicarPedido } from "@/lib/schools/embudo-pedidos-escolares";
 import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
 import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
+import { enEscuelaDe } from "@/lib/entrega-qr/servicio";
+import { observacionEnEscuela } from "@/lib/entrega-qr/observacion-escuela";
+import type { UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
@@ -482,6 +485,28 @@ export async function GET(req: NextRequest) {
         }
       }
       payload.sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime());
+    }
+
+    /*
+     * «En poder de la escuela»: el evento EN_ESCUELA del QR de entrega. Una sola consulta por tipo.
+     * Tienda: lo registra el ítem (`PreCompraOrderItem`); canje: el pedido del canje (`Order`), que
+     * en las filas es `redemptionOrderId` (las compras aparte lo usan como su propio canje).
+     */
+    const idsTienda = payload
+      .filter((f) => f.kind === "TIENDA_ESCOLAR")
+      .flatMap((f) => ((f.items as Array<{ id: number }> | undefined) ?? []).map((i) => i.id));
+    const idsCanje = payload.map((f) => f.redemptionOrderId).filter((id): id is number => typeof id === "number");
+    const [enEscuelaTienda, enEscuelaCanje] = await Promise.all([
+      enEscuelaDe("ESCOLAR_TIENDA", idsTienda),
+      enEscuelaDe("ESCOLAR_CANJE", [...new Set(idsCanje)]),
+    ]);
+    for (const fila of payload) {
+      const delItem =
+        fila.kind === "TIENDA_ESCOLAR"
+          ? ((fila.items as Array<{ id: number }> | undefined) ?? []).map((i) => enEscuelaTienda.get(i.id)).find((e) => e != null)
+          : undefined;
+      const delCanje = typeof fila.redemptionOrderId === "number" ? enEscuelaCanje.get(fila.redemptionOrderId) : undefined;
+      fila.enEscuela = observacionEnEscuela(fila.paso as UbicacionEnEmbudo, delItem ?? delCanje);
     }
 
     logLegacyPreventaUsage({
