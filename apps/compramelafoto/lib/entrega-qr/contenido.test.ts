@@ -70,14 +70,25 @@ describe("textoDeContenido", () => {
   });
 
   it("el librito se cuenta una sola vez: el ítem «Librito» del canje no se suma a los diseños", () => {
-    assert.equal(
-      textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 2 }], 1),
-      "1 librito",
-    );
+    // Canje 6821: 2 ítems «Librito» de 1 y 1 diseño → 2 libritos (2 copias del mismo diseño).
     assert.equal(
       textoDeContenido(
         [
-          { tipo: "IMPRESA", medida: " librito ", cantidad: 2 },
+          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
+          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
+        ],
+        1,
+      ),
+      "2 libritos",
+    );
+    // 1 diseño y 1 ítem → 1 librito.
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: " librito ", cantidad: 1 }], 1), "1 librito");
+    // 2 diseños y 1 ítem → 2 libritos.
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 1 }], 2), "2 libritos");
+    assert.equal(
+      textoDeContenido(
+        [
+          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
           { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
           { tipo: "DIGITAL", medida: null, cantidad: 3 },
         ],

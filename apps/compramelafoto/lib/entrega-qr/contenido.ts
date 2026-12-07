@@ -12,7 +12,7 @@ function plural(n: number, uno: string, varios: string): string {
 
 /**
  * Un ítem del canje es el librito cuando su medida (`OrderItem.size`) es «Librito», sin importar
- * mayúsculas ni espacios. Ese ítem y el diseño (`libritos`) son lo mismo: se cuenta una sola vez.
+ * mayúsculas ni espacios. Ese ítem y el diseño (`libritos`) son lo mismo: se cuenta una sola vez (el mayor de los dos).
  */
 function esItemLibrito(it: ItemDeContenido): boolean {
   return it.tipo === "IMPRESA" && it.medida?.trim().toLowerCase() === "librito";
@@ -38,8 +38,8 @@ export function textoDeContenido(items: readonly ItemDeContenido[], libritos = 0
   const partes = [...porMedida.entries()]
     .sort(([a], [b]) => a.localeCompare(b, "es"))
     .map(([medida, cantidad]) => `${cantidad}× ${medida}`);
-  // Con diseños, mandan los diseños; sin ellos, lo que digan los ítems «Librito».
-  const totalLibritos = libritos > 0 ? libritos : libritosDeItems;
+  // El ítem y el diseño son lo mismo: se cuenta el mayor (2 copias del mismo diseño = 2 libritos).
+  const totalLibritos = Math.max(libritos, libritosDeItems);
   if (totalLibritos > 0) partes.push(plural(totalLibritos, "librito", "libritos"));
   if (digitales > 0) partes.push(plural(digitales, "digital", "digitales"));
   return partes.join(" · ");
