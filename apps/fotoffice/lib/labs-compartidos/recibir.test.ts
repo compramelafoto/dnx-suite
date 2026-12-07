@@ -29,13 +29,23 @@ const B = vi.hoisted(() => {
       if ("in" in c) return (c.in as unknown[]).includes(v);
       if ("not" in c) return c.not === null ? v !== null && v !== undefined : v !== c.not;
       if ("startsWith" in c) return typeof v === "string" && v.startsWith(c.startsWith as string);
+      if ("gt" in c) return typeof v === "number" && v > (c.gt as number);
+      if ("lt" in c) return typeof v === "number" && v < (c.lt as number);
       throw new Error(`filtro no soportado: ${JSON.stringify(c)}`);
     }
     return (v ?? null) === (cond ?? null) || (v instanceof Date && cond instanceof Date && v.getTime() === cond.getTime());
   };
   const cumple = (f: Fila, where: Fila = {}) => Object.entries(where).every(([k, c]) => cumpleValor(f[k], c));
-  const elegir = (f: Fila, select?: Record<string, boolean>) =>
-    select ? Object.fromEntries(Object.keys(select).map((k) => [k, f[k] ?? null])) : { ...f };
+  // La única relación que se lee anidada: el renglón de un emparejamiento (`item: { select }`).
+  const relacion = (f: Fila, k: string, sel: unknown) => {
+    if (k === "item" && sel && typeof sel === "object" && "select" in sel) {
+      const it = datos.fotofficeListaProveedorItem.find((x) => x.id === f.itemId);
+      return it ? elegir(it, (sel as { select: Record<string, boolean> }).select) : null;
+    }
+    return f[k] ?? null;
+  };
+  const elegir = (f: Fila, select?: Record<string, unknown>): Fila =>
+    select ? Object.fromEntries(Object.entries(select).map(([k, sel]) => [k, relacion(f, k, sel)])) : { ...f };
   const ordenar = (filas: Fila[], orderBy?: Record<string, "asc" | "desc">) => {
     if (!orderBy) return filas;
     const [[k, dir]] = Object.entries(orderBy) as [[string, "asc" | "desc"]];
@@ -58,24 +68,29 @@ const B = vi.hoisted(() => {
     return fila;
   };
   const delegado = (t: Tabla) => ({
-    findFirst: async (a: { where?: Fila; select?: Record<string, boolean>; orderBy?: Record<string, "asc" | "desc"> } = {}) => {
+    findFirst: async (a: { where?: Fila; select?: Record<string, unknown>; orderBy?: Record<string, "asc" | "desc"> } = {}) => {
       const f = ordenar(datos[t].filter((x) => cumple(x, a.where)), a.orderBy)[0];
       return f ? elegir(f, a.select) : null;
     },
-    findMany: async (a: { where?: Fila; select?: Record<string, boolean>; orderBy?: Record<string, "asc" | "desc"> } = {}) =>
+    findMany: async (a: { where?: Fila; select?: Record<string, unknown>; orderBy?: Record<string, "asc" | "desc"> } = {}) =>
       ordenar(datos[t].filter((x) => cumple(x, a.where)), a.orderBy).map((f) => elegir(f, a.select)),
-    create: async (a: { data: Fila; select?: Record<string, boolean> }) => elegir(insertar(t, a.data), a.select),
+    create: async (a: { data: Fila; select?: Record<string, unknown> }) => elegir(insertar(t, a.data), a.select),
     createMany: async (a: { data: Fila[] }) => {
       for (const d of a.data) insertar(t, d);
       return { count: a.data.length };
     },
-    createManyAndReturn: async (a: { data: Fila[]; select?: Record<string, boolean> }) => a.data.map((d) => elegir(insertar(t, d), a.select)),
-    update: async (a: { where: { id: string }; data: Fila; select?: Record<string, boolean> }) => {
+    createManyAndReturn: async (a: { data: Fila[]; select?: Record<string, unknown> }) => a.data.map((d) => elegir(insertar(t, d), a.select)),
+    update: async (a: { where: { id: string }; data: Fila; select?: Record<string, unknown> }) => {
       const f = datos[t].find((x) => x.id === a.where.id);
       if (!f) throw Object.assign(new Error("Record not found"), { code: "P2025" });
       if (t === "product") updatesProducto.push({ ...a.data });
       Object.assign(f, a.data);
       return elegir(f, a.select);
+    },
+    updateMany: async (a: { where: Fila; data: Fila }) => {
+      const filas = datos[t].filter((x) => cumple(x, a.where));
+      for (const f of filas) Object.assign(f, a.data);
+      return { count: filas.length };
     },
     upsert: async (a: { where: Record<string, Fila>; create: Fila; update: Fila }) => {
       const where = Object.values(a.where)[0]!;
@@ -119,6 +134,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 
 const R = await import("./recibir");
+const A = await import("./avisos");
 
 // ── Datos de prueba ──────────────────────────────────────────────────────────────────────
 
@@ -336,6 +352,48 @@ describe("recibirListaEnEstudio", () => {
     expect(B.datos.fotofficeEquivalenciaProveedor.find((e) => e.productId === "p1")).toMatchObject({ clave: "lab:A1" });
   });
 
+  it("privada más nueva: la compartida queda sin aplicar y la siguiente versión tampoco pisa", async () => {
+    proveedor("prov1", "w1");
+    producto("p1", "w1");
+    equivalencia("w1", "prov1", "lab:A1", "p1");
+    B.datos.fotofficeListaProveedor.push(
+      { id: "c1", workspaceId: "w1", proveedorId: "prov1", origen: "COMPARTIDA", labVersion: 1, estado: "APLICADA", aplicadaAt: new Date("2026-11-01") },
+      { id: "pr1", workspaceId: "w1", proveedorId: "prov1", origen: "PRIVADA", labVersion: null, estado: "APLICADA", aplicadaAt: new Date("2026-11-20") },
+    );
+
+    await R.recibirListaEnEstudio("w1", "prov1", lista(2, [renglon("A1", 150_000)]));
+    await R.recibirListaEnEstudio("w1", "prov1", lista(3, [renglon("A1", 160_000)]));
+
+    const v = (n: number) => B.datos.fotofficeListaProveedor.find((l) => l.labVersion === n)!;
+    expect(v(2).aplicadaAt).toBeNull();
+    expect(v(3).aplicadaAt).toBeNull();
+    expect(prod("p1").costArs).toBe("1000.00");
+    expect(B.updatesProducto).toHaveLength(0);
+    expect(avisos().map((a) => (a.resumen as Resumen).privadaManda)).toEqual([true, true]);
+  });
+
+  it("después de «Usar la lista compartida», la siguiente versión aplica sus costos", async () => {
+    proveedor("prov1", "w1");
+    producto("p1", "w1");
+    equivalencia("w1", "prov1", "lab:A1", "p1");
+    B.datos.fotofficeListaProveedor.push(
+      { id: "c1", workspaceId: "w1", proveedorId: "prov1", origen: "COMPARTIDA", labVersion: 1, estado: "APLICADA", aplicadaAt: new Date("2026-11-01") },
+      { id: "pr1", workspaceId: "w1", proveedorId: "prov1", origen: "PRIVADA", labVersion: null, estado: "APLICADA", aplicadaAt: new Date("2026-11-20") },
+    );
+    const r2 = await R.recibirListaEnEstudio("w1", "prov1", lista(2, [renglon("A1", 150_000)]));
+    const avisoId = "avisoId" in r2 ? r2.avisoId! : "";
+
+    expect(await A.usarListaCompartida("w1", avisoId)).toEqual({ ok: true, cambios: 1 });
+    expect(prod("p1").costArs).toBe("1500.00");
+    expect(B.datos.fotofficeListaProveedor.find((l) => l.labVersion === 2)!.aplicadaAt).toBeInstanceOf(Date);
+
+    await R.recibirListaEnEstudio("w1", "prov1", lista(3, [renglon("A1", 160_000)]));
+    expect(prod("p1").costArs).toBe("1600.00");
+    expect(prod("p1").priceArs).toBe("3000.00");
+    expect(B.datos.fotofficeListaProveedor.find((l) => l.labVersion === 3)!.aplicadaAt).toBeInstanceOf(Date);
+    for (const d of B.updatesProducto) expect(d).not.toHaveProperty("priceArs");
+  });
+
   it("primera llegada con privada vieja → aplica costos, privadaManda false", async () => {
     proveedor("prov1", "w1");
     producto("p1", "w1");
@@ -364,28 +422,64 @@ describe("recibirListaEnEstudio", () => {
     expect(resumen().privadaManda).toBe(false);
   });
 
-  it("renglón sin emparejar cuenta en nuevos", async () => {
+  it("primera llegada: los renglones sin emparejar no cuentan como nuevos ni crean aviso", async () => {
     proveedor("prov1", "w1");
     producto("p1", "w1");
     equivalencia("w1", "prov1", "lab:A1", "p1");
 
-    await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 100_000), renglon("B9", 50_000), renglon("C3", 70_000)]));
+    const r = await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 100_000), renglon("B9", 50_000), renglon("C3", 70_000)]));
 
-    expect(resumen()).toMatchObject({ nuevos: 2, cambios: [] });
+    expect(r).toMatchObject({ ok: true, avisoId: null });
+    expect(avisos()).toHaveLength(0);
   });
 
-  it("código que no vino → desaparecidos", async () => {
+  it("primera llegada con cambio de costo: aviso, pero sin contar nuevos", async () => {
+    proveedor("prov1", "w1");
+    producto("p1", "w1");
+    equivalencia("w1", "prov1", "lab:A1", "p1");
+
+    await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 110_000), renglon("B9", 50_000)]));
+
+    expect(resumen()).toMatchObject({ nuevos: 0, cambios: [{ productId: "p1" }] });
+  });
+
+  it("nuevos: sólo los códigos que no venían en la versión compartida anterior, y no se repiten", async () => {
+    proveedor("prov1", "w1");
+    producto("p1", "w1");
+    equivalencia("w1", "prov1", "lab:A1", "p1");
+    await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 100_000), renglon("B9", 50_000)]));
+
+    await R.recibirListaEnEstudio("w1", "prov1", lista(2, [renglon("A1", 100_000), renglon("B9", 50_000), renglon("C3", 70_000)]));
+    expect(avisos()).toHaveLength(1);
+    expect(resumen(0)).toMatchObject({ version: 2, nuevos: 1, cambios: [], desaparecidos: [] });
+
+    // La versión 3 trae lo mismo: B9 y C3 ya no son nuevos.
+    const r3 = await R.recibirListaEnEstudio("w1", "prov1", lista(3, [renglon("A1", 100_000), renglon("B9", 50_000), renglon("C3", 70_000)]));
+    expect(r3).toMatchObject({ ok: true, avisoId: null });
+    expect(avisos()).toHaveLength(1);
+  });
+
+  it("desaparecidos: sólo productos de códigos que venían en la anterior, una sola vez", async () => {
     proveedor("prov1", "w1");
     producto("p1", "w1");
     producto("p2", "w1");
+    producto("p3", "w1");
     equivalencia("w1", "prov1", "lab:A1", "p1");
     equivalencia("w1", "prov1", "lab:A2", "p2");
+    // Recordado por un código que el laboratorio nunca mandó en la anterior: no se avisa.
+    equivalencia("w1", "prov1", "lab:Z9", "p3");
+    await R.recibirListaEnEstudio("w1", "prov1", lista(1, [renglon("A1", 100_000), renglon("A2", 100_000)]));
+    expect(avisos()).toHaveLength(0);
 
     await R.recibirListaEnEstudio("w1", "prov1", lista(2, [renglon("A1", 100_000)]));
-
-    expect(resumen()).toMatchObject({ desaparecidos: [{ productId: "p2", nombre: "Producto p2" }], cambios: [], nuevos: 0 });
+    expect(resumen(0)).toMatchObject({ desaparecidos: [{ productId: "p2", nombre: "Producto p2" }], cambios: [], nuevos: 0 });
     // Conserva su último costo.
     expect(prod("p2").costArs).toBe("1000.00");
+
+    // En la versión 3 A2 sigue sin venir, pero ya no venía en la 2: no se vuelve a avisar.
+    const r3 = await R.recibirListaEnEstudio("w1", "prov1", lista(3, [renglon("A1", 100_000)]));
+    expect(r3).toMatchObject({ ok: true, avisoId: null });
+    expect(avisos()).toHaveLength(1);
   });
 
   it("sin cambios ni nuevos → sin aviso", async () => {

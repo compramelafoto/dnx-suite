@@ -125,12 +125,22 @@ export async function recibirListaEnEstudio(workspaceId: string, proveedorId: st
 
 async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lista: ListaLab): Promise<ResultadoRecibir> {
   // 1. ¿Ya está esta versión (o una más nueva)? Una versión vieja nunca pisa una nueva.
+  // Es también la versión COMPARTIDA anterior (sólo las compartidas tienen labVersion), aplicada o no.
   const ultima = await tx.fotofficeListaProveedor.findFirst({
     where: { proveedorId, labVersion: { not: null } },
     orderBy: { labVersion: "desc" },
-    select: { labVersion: true },
+    select: { id: true, labVersion: true },
   });
   if (ultima?.labVersion != null && ultima.labVersion >= lista.version) return REPETIDA;
+  // Los códigos de la versión anterior: con ellos se cuenta lo nuevo y lo que dejó de venir.
+  // Sin versión anterior (primera llegada) nada es «nuevo» ni «desapareció».
+  const codigosAnteriores = new Set(
+    ultima
+      ? (await tx.fotofficeListaProveedorItem.findMany({ where: { listaId: ultima.id }, select: { codigoCompartido: true } }))
+          .map((i) => i.codigoCompartido)
+          .filter((c): c is string => !!c)
+      : [],
+  );
 
   const proveedor = await tx.fotofficeProveedor.findFirst({ where: { id: proveedorId, workspaceId }, select: { name: true } });
   if (!proveedor) throw new Error(`El proveedor ${proveedorId} no es del workspace ${workspaceId}`);
@@ -150,7 +160,8 @@ async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lis
   const privadaManda =
     !!ultimaPrivada?.aplicadaAt && !!ultimaCompartida?.aplicadaAt && ultimaPrivada.aplicadaAt.getTime() > ultimaCompartida.aplicadaAt.getTime();
 
-  // 2. La copia de la lista, ya aplicada.
+  // 2. La copia de la lista. Si manda una privada, queda sin `aplicadaAt` hasta «Usar la lista
+  // compartida»: así la privada sigue mandando también en las versiones siguientes.
   const ahora = new Date();
   const l = await tx.fotofficeListaProveedor.create({
     data: {
@@ -159,7 +170,7 @@ async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lis
       vigencia: lista.vigencia,
       nombreArchivo: null,
       estado: "APLICADA",
-      aplicadaAt: ahora,
+      aplicadaAt: privadaManda ? null : ahora,
       creadaPorUserId: null,
       origen: "COMPARTIDA",
       labVersion: lista.version,
@@ -219,16 +230,11 @@ async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lis
   }
   const tomados = new Set<string>();
   const emparejados: { itemId: string; codigo: string; costoMinor: number; productId: string; factor: string }[] = [];
-  let nuevos = 0;
   for (const it of items) {
     const codigo = it.codigoCompartido ?? "";
     const libres = (k: string) => (porClave.get(k) ?? []).filter((e) => !tomados.has(e.productId));
     let elegidos = libres(claveCompartida(codigo));
     if (elegidos.length === 0) elegidos = libres(claveEquivalencia(it));
-    if (elegidos.length === 0) {
-      nuevos += 1;
-      continue;
-    }
     for (const e of elegidos) {
       tomados.add(e.productId);
       emparejados.push({ itemId: it.id, codigo, costoMinor: decimalArsToMinor(it.costoArs), productId: e.productId, factor: e.factor });
@@ -263,10 +269,17 @@ async function recibirEnTx(tx: Tx, workspaceId: string, proveedorId: string, lis
     });
   }
 
-  // 7. Lo que ya no viene: productos recordados por un código que esta versión no trae. Conservan su costo.
+  // 7. Lo nuevo: renglones con un código que la versión anterior no traía (en la primera llegada, nada).
+  //    Lo que ya no viene: productos recordados por un código que venía en la anterior y en ésta no.
+  //    Así cada novedad se cuenta una sola vez. Los que ya no vienen conservan su costo.
+  const nuevos = ultima ? items.filter((it) => !!it.codigoCompartido && !codigosAnteriores.has(it.codigoCompartido)).length : 0;
   const codigos = new Set(items.map((it) => it.codigoCompartido));
   const desaparecidos = equivalencias
-    .filter((e) => e.clave.startsWith(PREFIJO_LAB) && !codigos.has(e.clave.slice(PREFIJO_LAB.length)) && activos.has(e.productId))
+    .filter((e) => {
+      if (!e.clave.startsWith(PREFIJO_LAB) || !activos.has(e.productId)) return false;
+      const codigo = e.clave.slice(PREFIJO_LAB.length);
+      return codigosAnteriores.has(codigo) && !codigos.has(codigo);
+    })
     .map((e) => ({ productId: e.productId, nombre: activos.get(e.productId)!.name }));
 
   // 8. El aviso, sólo si hay algo que contar.
