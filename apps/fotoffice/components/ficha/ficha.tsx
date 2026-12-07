@@ -44,6 +44,7 @@ export async function Ficha({
   edicionAbierta = false,
   detalle,
   accesos,
+  seccionar,
 }: {
   persona: PersonaPedida;
   encabezado: EncabezadoDeFicha;
@@ -62,6 +63,12 @@ export async function Ficha({
   detalle?: ReactNode;
   /** Accesos directos propios del módulo en la historia (p. ej. «Información adicional»). */
   accesos?: { clave: string; texto: string; contenido: ReactNode }[];
+  /**
+   * Una sección por vez: recibe el cuerpo de la ficha (lo principal y las notas e historial) y lo
+   * devuelve envuelto, para que los cuadros del resumen lo escondan mientras muestran lo suyo. Con
+   * esto, `resumen` y `detalle` los dibuja quien envuelve.
+   */
+  seccionar?: (cuerpo: ReactNode) => ReactNode;
 }) {
   const ctx = await contextoDeFicha(persona);
   // A los componentes de cliente viaja sólo esto: el tipo y el id que ya están en la URL.
@@ -78,16 +85,19 @@ export async function Ficha({
           edicion={datos || lateral ? <ContenidoEdicion>{datos}{lateral}</ContenidoEdicion> : undefined}
           edicionAbierta={edicionAbierta}
         />
-        {resumen}
-        {detalle}
-        <div className="min-w-0 space-y-4">
-          {principal}
-          {lectura ? (
-            <NotasSoloLectura notas={notas} />
-          ) : (
-            <p className="fo-card p-4 text-sm text-[var(--fo-muted)]">No tenés acceso a la historia de esta ficha.</p>
-          )}
-        </div>
+        {(() => {
+          const cuerpo = (
+            <div className="min-w-0 space-y-4">
+              {principal}
+              {lectura ? (
+                <NotasSoloLectura notas={notas} />
+              ) : (
+                <p className="fo-card p-4 text-sm text-[var(--fo-muted)]">No tenés acceso a la historia de esta ficha.</p>
+              )}
+            </div>
+          );
+          return seccionar ? seccionar(cuerpo) : <>{resumen}{detalle}{cuerpo}</>;
+        })()}
       </div>
     );
   }
@@ -141,22 +151,8 @@ export async function Ficha({
     restaurableHasta: a.status === "BORRADO" && a.purgeAfter ? a.purgeAfter.toISOString() : null,
   }));
 
-  return (
-    <div className="space-y-6">
-      <EncabezadoFicha
-        {...encabezado}
-        etiquetas={<Etiquetas persona={ref} etiquetas={etiquetas} />}
-        edicionAbierta={edicionAbierta}
-        edicion={
-          <ContenidoEdicion>
-            {datos}
-            {lateral}
-            <PersonasRelacionadas persona={ref} nombre={encabezado.titulo} relaciones={relaciones} palabraSocio={vocabulario.singular} />
-          </ContenidoEdicion>
-        }
-      />
-      {resumen}
-      {detalle}
+  const cuerpoConHistoria = () => {
+    return (
       <div className="min-w-0 space-y-4">
         {principal ? (
           <>
@@ -177,6 +173,30 @@ export async function Ficha({
           archivos={<Adjuntos persona={ref} adjuntos={adjuntosVista} habilitados={adjuntosR2Configurado()} esConfigurador={esConfigurador} />}
         />
       </div>
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      <EncabezadoFicha
+        {...encabezado}
+        etiquetas={<Etiquetas persona={ref} etiquetas={etiquetas} />}
+        edicionAbierta={edicionAbierta}
+        edicion={
+          <ContenidoEdicion>
+            {datos}
+            {lateral}
+            <PersonasRelacionadas persona={ref} nombre={encabezado.titulo} relaciones={relaciones} palabraSocio={vocabulario.singular} />
+          </ContenidoEdicion>
+        }
+      />
+      {seccionar ? seccionar(cuerpoConHistoria()) : (
+        <>
+          {resumen}
+          {detalle}
+          {cuerpoConHistoria()}
+        </>
+      )}
     </div>
   );
 }

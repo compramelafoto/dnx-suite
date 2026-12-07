@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
-import { ChevronDown } from "lucide-react";
+import { ArrowLeft, ChevronDown } from "lucide-react";
 import { ICONO_ENTIDAD } from "@/components/entidades/entidad";
 import { ENTIDAD, estiloDeEntidad } from "@/lib/entidades/colores";
 import type { CuadroDeResumen, PanelDeResumen } from "@/lib/clients/resumen";
@@ -13,16 +13,27 @@ import type { CuadroDeResumen, PanelDeResumen } from "@/lib/clients/resumen";
  *
  * Los paneles llegan ya armados desde el servidor (`paneles`); acá sólo se elige cuál se ve.
  * Un enlace con `#pedidos` (o cualquier panel) lo abre al entrar.
+ *
+ * Con `inicio` (el resto de la ficha: galerías, posventa, notas e historial) es una sección por
+ * vez: sin cuadro elegido se ve `inicio`; con uno elegido, sólo su panel (y el elemento abierto
+ * adentro de la ficha, `detalle`, si es de ese panel). `inicio` queda montado aunque esté oculto,
+ * para no perder lo que se estaba escribiendo o filtrando en la historia.
  */
 export function ResumenDesplegable({
   cuadros,
   paneles,
   inicial,
+  inicio,
+  detalle,
 }: {
   cuadros: CuadroDeResumen[];
   paneles: Partial<Record<PanelDeResumen, ReactNode>>;
   /** El panel abierto al entrar (el del elemento que se está viendo adentro de la ficha). */
   inicial?: PanelDeResumen;
+  /** Lo que se ve sin ningún cuadro elegido (una sección por vez). */
+  inicio?: ReactNode;
+  /** El elemento abierto adentro de la ficha: se ve debajo de su panel (`inicial`). */
+  detalle?: ReactNode;
 }) {
   const [abierto, setAbierto] = useState<{ panel: PanelDeResumen; desde: string } | null>(() => {
     const cuadro = inicial ? cuadros.find((c) => c.panel === inicial) : undefined;
@@ -87,7 +98,28 @@ export function ResumenDesplegable({
         })}
       </div>
 
-      {panel ? (
+      {inicio !== undefined ? (
+        <>
+          {panel && abierto ? (
+            <div id={`${id}-panel`} className="space-y-4 motion-safe:animate-[fo-desplegar_160ms_ease-out]">
+              <button
+                type="button"
+                onClick={() => setAbierto(null)}
+                className="inline-flex items-center gap-1.5 text-sm text-[var(--fo-muted)] hover:text-[var(--fo-text)] hover:underline"
+              >
+                <ArrowLeft className="size-4" aria-hidden />
+                Volver al resumen del cliente
+              </button>
+              <div className="max-w-4xl">{panel}</div>
+              {detalle && abierto.panel === inicial ? detalle : null}
+            </div>
+          ) : null}
+          <div hidden={Boolean(panel)} className="space-y-4">
+            {detalle && !panel ? detalle : null}
+            {inicio}
+          </div>
+        </>
+      ) : panel ? (
         <div id={`${id}-panel`} className="max-w-4xl motion-safe:animate-[fo-desplegar_160ms_ease-out]">
           {panel}
         </div>
