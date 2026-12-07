@@ -308,10 +308,11 @@
 
 ### Task 10: Salida a producción y puesta en marcha
 
-Sin código nuevo. Se hace después de fusionar el PR y con Daniel avisado.
+Sin código nuevo. Se hace con Daniel avisado y **en este orden**: al fusionar, Vercel despliega FOTOFFICE con un cliente Prisma que ya espera las columnas nuevas; si la base todavía no las tiene, se caen proveedores, listas de costos y todo lo que lee esos modelos. Por eso las migraciones van ANTES de fusionar.
 
-- [ ] **Paso 1:** Cargar `LABS_SYNC_SECRET` (el mismo valor, sensible) en los proyectos de Vercel de CLF y FOTOFFICE. Cargar `FOTOFFICE_BASE_URL=https://fotoffice.com` en CLF.
-- [ ] **Paso 2:** Aplicar y registrar cada migración en su base: `production` para la de CLF y `development` para la de FOTOFFICE. Antes, confirmar el endpoint de cada `DATABASE_URL` de Vercel con `list_postgres_endpoints`.
+- [ ] **Paso 1 (antes de fusionar):** Cargar `LABS_SYNC_SECRET` (el mismo valor, sensible) en los proyectos de Vercel de CLF y FOTOFFICE. Cargar `FOTOFFICE_BASE_URL=https://fotoffice.com` en CLF.
+- [ ] **Paso 2 (antes de fusionar):** Aplicar y registrar las dos migraciones, cada una en su base: la de FOTOFFICE en `development` (`br-old-rain-adwthzng`) y la de CLF en `production` (`br-autumn-rain-ad18wq7y`). Antes, confirmar el endpoint de cada `DATABASE_URL` de Vercel con `list_postgres_endpoints`. Las dos son aditivas (tablas y columnas nuevas, opcionales o con valor por defecto) y conviven con el código viejo que está en producción.
+- [ ] **Paso 2b:** Recién con las dos migraciones aplicadas y registradas, fusionar el PR y esperar que Vercel termine de desplegar CLF y FOTOFFICE.
 - [ ] **Paso 3:** Dar de alta Fotolag en CLF como `Lab` con la etiqueta `solo-directorio`, con los datos del proveedor de DNX.
 - [ ] **Paso 4:** En DNX Estudio, Configuración → Proveedores, vincular La Isla → Lab 22, Román → Lab 20, Copy Express → Lab 21, Dicro Color → Lab 28 y Fotolag → el nuevo. Estudio Demo: agregar los mismos desde el directorio.
 - [ ] **Paso 5:** Publicar para todos la última lista aplicada de La Isla, Fotolag y Román de DNX. Comprobar en la base que **ningún `priceArs` de DNX cambió** y que no quedaron avisos de suba.
