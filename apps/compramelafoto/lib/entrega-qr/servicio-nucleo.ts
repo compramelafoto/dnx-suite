@@ -82,6 +82,12 @@ export async function ejecutarAccionCon(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "No se pudo completar la acción." };
   }
-  await a.crearEvento({ tipo: p.tipo, pedidoId: id, evento: accion, userId, nota });
+  // El historial es complementario: la acción ya está hecha, así que si no se puede guardar
+  // (tabla sin migrar, corte de base) no se la hace fallar: reintentar daría «No podés hacer eso».
+  try {
+    await a.crearEvento({ tipo: p.tipo, pedidoId: id, evento: accion, userId, nota });
+  } catch (err) {
+    console.warn("[entrega-qr] no se pudo guardar el evento del historial", err);
+  }
   return { ok: true };
 }

@@ -201,4 +201,25 @@ describe("vistaDelSobreCon", () => {
       assert.equal(esc.detalle?.retiraCliente, false);
     }
   });
+
+  it("si el historial falla (tabla sin migrar) la vista se muestra igual, sin «en poder de la escuela»", async () => {
+    const original = console.warn;
+    console.warn = () => {};
+    try {
+      const { d } = deps(pedido("ESCOLAR_TIENDA", "PARA_ENTREGAR"), sesion({ id: 99 }), {
+        enEscuelaDe: async () => {
+          throw new Error("relation EntregaEvento does not exist");
+        },
+        registrarEnEscuela: async () => {
+          throw new Error("relation EntregaEvento does not exist");
+        },
+      });
+      const v = await vistaDelSobreCon(d, "abc", { abrir: true });
+      assert.notEqual(typeof v, "string");
+      if (typeof v === "string") return;
+      assert.equal(v.detalle?.enEscuela ?? null, null);
+    } finally {
+      console.warn = original;
+    }
+  });
 });

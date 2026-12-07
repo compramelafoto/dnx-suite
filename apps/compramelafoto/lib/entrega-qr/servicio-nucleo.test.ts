@@ -111,4 +111,21 @@ describe("ejecutarAccionCon", () => {
     assert.deepEqual(r, { ok: false, error: "Ese pedido ya está cerrado." });
     assert.equal(f.eventos.length, 0);
   });
+  it("si el historial falla después de la acción, igual devuelve ok (la acción ya está hecha)", async () => {
+    const f = accionesFalsas();
+    f.a.crearEvento = async () => {
+      throw new Error("relation EntregaEvento does not exist");
+    };
+    const avisos: unknown[][] = [];
+    const original = console.warn;
+    console.warn = (...a: unknown[]) => void avisos.push(a);
+    try {
+      const r = await ejecutarAccionCon(f.a, pedido("COMUN", "PREPARACION", null, "CREATED"), "ADMIN", "LISTO", 1);
+      assert.deepEqual(r, { ok: true });
+    } finally {
+      console.warn = original;
+    }
+    assert.equal(avisos.length, 1);
+    assert.deepEqual(f.llamadas.length, 1);
+  });
 });

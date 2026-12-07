@@ -124,7 +124,15 @@ export async function armarVistaCon(deps: DepsDeVista, p: PedidoDelSobre, actor:
     };
   }
   const id = idDelPedido(p);
-  const registro = p.tipo !== "COMUN" && id != null ? await deps.enEscuelaDe(p.tipo, id) : null;
+  let registro: { nombre: string; at: Date } | null = null;
+  if (p.tipo !== "COMUN" && id != null) {
+    try {
+      registro = await deps.enEscuelaDe(p.tipo, id);
+    } catch (err) {
+      // Historial complementario (p. ej. tabla sin migrar): la vista se muestra igual.
+      console.warn("[entrega-qr] no se pudo leer el historial de la escuela", err);
+    }
+  }
   const descargas =
     actor === "CLIENTE" && p.orderConDigitales ? await deps.descargasDe(p.orderConDigitales) : null;
   return {
@@ -166,7 +174,12 @@ export async function vistaDelSobreCon(
   if (ctx.abrir && c.sesion) {
     const efecto = efectoDeAbrir(c.actor, p.reglas);
     if (efecto.registrarEnEscuela) {
-      const { registrado } = await deps.registrarEnEscuela(p, c.sesion.id, efecto.moverAParaEntregar);
+      let registrado = false;
+      try {
+        ({ registrado } = await deps.registrarEnEscuela(p, c.sesion.id, efecto.moverAParaEntregar));
+      } catch (err) {
+        console.warn("[entrega-qr] no se pudo registrar «en poder de la escuela»", err);
+      }
       if (registrado && efecto.moverAParaEntregar) {
         // Cambió de paso: se vuelve a leer para devolver el estado de ahora.
         const nuevo = await deps.resolver(codigo);
