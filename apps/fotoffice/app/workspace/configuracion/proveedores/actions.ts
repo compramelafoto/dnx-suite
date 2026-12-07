@@ -65,5 +65,5 @@ export async function vincularProveedorAction(formData: FormData): Promise<void>
   if (r.error !== undefined) redirect(`${RUTA}?vincular=${encodeURIComponent(proveedorId)}&error=${encodeURIComponent(r.error)}`);
   const ok = await vincularProveedorALab(workspaceId, proveedorId, r.lab.id);
   revalidatePath(RUTA);
-  redirect(ok ? `${RUTA}?ok=1` : `${RUTA}?error=${encodeURIComponent("No se pudo vincular: ese laboratorio ya está en otro de tus proveedores.")}`);
+  redirect(ok ? `${RUTA}?ok=1` : `${RUTA}?error=${encodeURIComponent("No se pudo vincular: este proveedor ya está vinculado a otro laboratorio, o ese laboratorio ya está en otro de tus proveedores.")}`);
 }

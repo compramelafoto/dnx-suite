@@ -84,8 +84,20 @@ export async function agregarLabDelDirectorio(workspaceId: string, lab: LabDirec
   }
 }
 
-/** Vincula (o con `null` desvincula) un proveedor con un laboratorio del directorio. Devuelve false si no existe o el laboratorio ya está en otro proveedor. */
+/**
+ * Vincula (o con `null` desvincula) un proveedor con un laboratorio del directorio. Devuelve false si
+ * no existe, si el laboratorio ya está en otro proveedor, si el proveedor ya está vinculado a OTRO
+ * laboratorio (las versiones de las listas se mezclarían) o si se lo quiere desvincular habiendo
+ * recibido ya listas compartidas. Volver a poner el mismo laboratorio es válido.
+ */
 export async function vincularProveedorALab(workspaceId: string, proveedorId: string, labId: number | null): Promise<boolean> {
+  const actual = await prisma.fotofficeProveedor.findFirst({ where: { id: proveedorId, workspaceId }, select: { labId: true } });
+  if (!actual) return false;
+  if (labId !== null && actual.labId !== null && actual.labId !== labId) return false;
+  if (labId === null && actual.labId !== null) {
+    const recibidas = await prisma.fotofficeListaProveedor.count({ where: { proveedorId, origen: "COMPARTIDA" } });
+    if (recibidas > 0) return false;
+  }
   try {
     const r = await prisma.fotofficeProveedor.updateMany({ where: { id: proveedorId, workspaceId }, data: { labId } });
     return r.count > 0;
