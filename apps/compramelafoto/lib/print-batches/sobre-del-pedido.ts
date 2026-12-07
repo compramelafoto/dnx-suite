@@ -34,6 +34,10 @@ export type SobreDelPedido = {
   contenido: string;
   /** Fotos impresas del pedido, con lo que va de cada una («13x18 ×2»). */
   fotos: Array<{ photoId: number; tipos: string[] }>;
+  /** Quién compró (para saber si el que escanea es el cliente); no viaja al navegador. */
+  comprador: { userId: number | null; email: string | null };
+  /** Cuántas fotos digitales trae el pedido del álbum, y de qué pedido (null si no hay ninguna). */
+  digitales: { cantidad: number; orderId: number } | null;
   /** Sólo para decidir el actor en el servidor; no viajan al navegador. */
   interno: { batchId: number; photographerId: number; labId: number | null; tokenHash: string | null; albumId: number | null };
 };
@@ -51,7 +55,7 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
     orderBy: { id: "desc" },
     select: {
       albumOrderId: true, retiraCliente: true, pickupLabContactId: true, resumen: true,
-      printOrder: { select: { status: true } },
+      printOrder: { select: { status: true, clientId: true, customerEmail: true } },
       batch: {
         select: {
           id: true, photographerId: true, labId: true, tokenHash: true, labContactId: true,
@@ -76,7 +80,7 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
     }
   }
 
-  const { albumId, fotos } = await fotosDelPedido(entry.albumOrderId);
+  const { albumId, fotos, comprador, digitales } = await fotosDelPedido(entry.albumOrderId);
   const status = entry.printOrder.status;
   return {
     printOrderId,
@@ -90,6 +94,12 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
     dondeRetirar,
     contenido: textoDeContenido(r.copias),
     fotos,
+    // El pedido del álbum manda; si falta, el cliente del pedido espejo.
+    comprador: {
+      userId: comprador.userId ?? entry.printOrder.clientId ?? null,
+      email: comprador.email || entry.printOrder.customerEmail?.trim() || null,
+    },
+    digitales,
     interno: {
       batchId: entry.batch.id,
       photographerId: entry.batch.photographerId,
@@ -100,22 +110,32 @@ export async function cargarSobre(codigo: string): Promise<SobreDelPedido | Erro
   };
 }
 
-/** Las fotos impresas del pedido del álbum (sin las digitales), cada una con lo que lleva. */
-async function fotosDelPedido(albumOrderId: number | null): Promise<{ albumId: number | null; fotos: SobreDelPedido["fotos"] }> {
-  if (albumOrderId == null) return { albumId: null, fotos: [] };
+/** Las fotos impresas del pedido del álbum (sin las digitales), cada una con lo que lleva, y quién lo compró. */
+async function fotosDelPedido(albumOrderId: number | null): Promise<{
+  albumId: number | null;
+  fotos: SobreDelPedido["fotos"];
+  comprador: SobreDelPedido["comprador"];
+  digitales: SobreDelPedido["digitales"];
+}> {
+  const vacio = { albumId: null, fotos: [], comprador: { userId: null, email: null }, digitales: null };
+  if (albumOrderId == null) return vacio;
   const pedido = await prisma.order.findUnique({
     where: { id: albumOrderId },
     select: {
       albumId: true,
-      items: {
-        where: { productType: { not: "DIGITAL" } },
-        select: { photoId: true, size: true, quantity: true },
-        orderBy: { id: "asc" },
-      },
+      buyerUserId: true,
+      buyerEmail: true,
+      items: { select: { photoId: true, size: true, quantity: true, productType: true }, orderBy: { id: "asc" } },
     },
   });
-  if (!pedido) return { albumId: null, fotos: [] };
-  return { albumId: pedido.albumId, fotos: agruparFotos(pedido.items) };
+  if (!pedido) return vacio;
+  const digitales = pedido.items.filter((it) => String(it.productType) === "DIGITAL");
+  return {
+    albumId: pedido.albumId,
+    fotos: agruparFotos(pedido.items.filter((it) => String(it.productType) !== "DIGITAL")),
+    comprador: { userId: pedido.buyerUserId ?? null, email: pedido.buyerEmail?.trim() || null },
+    digitales: digitales.length ? { cantidad: digitales.reduce((s, it) => s + it.quantity, 0), orderId: albumOrderId } : null,
+  };
 }
 
 export function esErrorDeSecreto(x: unknown): x is ErrorDeSecreto {
