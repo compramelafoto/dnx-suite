@@ -60,7 +60,7 @@ export type VistaDelSobre = {
 export type DepsDeVista = {
   resolver(codigo: string): Promise<ResultadoDelCodigo>;
   sesion(): Promise<SesionDelQr | null>;
-  /** schoolIds donde el usuario es organizador ACTIVE (sólo se pregunta con correo verificado). */
+  /** schoolIds donde el usuario es organizador ACTIVE de esa escuela. */
   escuelasOrganizadas(userId: number, schoolId: number): Promise<number[]>;
   /** Cookie `lab_lote_<batchId>` del pedido, ya leída y comparada con el lote. */
   cookieDelLoteValida(p: PedidoDelSobre): boolean;

@@ -370,7 +370,7 @@ async function loadApprovedDesignsForOrder(orderId: number): Promise<DownloadCen
   // Los libritos de pedidos escolares no se descargan por ningún camino al centro.
   const pedido = await prisma.order.findUnique({
     where: { id: orderId },
-    select: { checkoutPaymentSource: true, redeemsOrderId: true, organizerSchoolId: true },
+    select: { redeemsOrderId: true, organizerSchoolId: true, album: { select: { schoolId: true, mode: true } } },
   });
   if (!projects.some((p) => disenoSeDescargaEnElCentro({ orderItemId: p.orderItemId, order: pedido }))) return [];
   const templateIds = projects.map((p) => p.templateV2Id).filter((id): id is string => id != null);
