@@ -68,4 +68,30 @@ describe("textoDeContenido", () => {
       "2× 13x18 · 2 libritos · 4 digitales",
     );
   });
+
+  it("el librito se cuenta una sola vez: el ítem «Librito» del canje no se suma a los diseños", () => {
+    assert.equal(
+      textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 2 }], 1),
+      "1 librito",
+    );
+    assert.equal(
+      textoDeContenido(
+        [
+          { tipo: "IMPRESA", medida: " librito ", cantidad: 2 },
+          { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
+          { tipo: "DIGITAL", medida: null, cantidad: 3 },
+        ],
+        1,
+      ),
+      "2× 13x18 · 1 librito · 3 digitales",
+    );
+  });
+
+  it("sin diseños, el ítem «Librito» se dice como librito y no como medida", () => {
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 2 }]), "2 libritos");
+  });
+
+  it("un pedido sin ítem «Librito» pero con diseño sigue diciendo «1 librito»", () => {
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "13x18", cantidad: 1 }], 1), "1× 13x18 · 1 librito");
+  });
 });
