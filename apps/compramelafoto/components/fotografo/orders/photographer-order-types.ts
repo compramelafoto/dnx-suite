@@ -41,6 +41,8 @@ export type PhotographerOrderRow = {
   /** Álbum del pedido (null en impresiones directas). */
   albumId?: number | null;
   albumTitle?: string | null;
+  /** true si el álbum sigue publicado; false si venció o se borró (historial); null sin álbum. */
+  albumActive?: boolean | null;
   /** Comisión de la plataforma retenida en el pedido (pesos). No incluye recargos de Mercado Pago. */
   platformFeeAmount?: number;
   /** Lo que le queda al fotógrafo (pesos): total − comisión − organizador. No descuenta Mercado Pago. */

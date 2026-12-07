@@ -38,6 +38,56 @@ type OrdersAnalyticsWorkspaceProps = {
   withFilters?: boolean;
 };
 
+type AlbumRankingTab = "active" | "history";
+
+/** Top de álbumes: los que siguen a la venta y, aparte, el historial de los vencidos. */
+function AlbumRanking({
+  active,
+  history,
+  currency,
+}: {
+  active: OrdersRankingRow[];
+  history: OrdersRankingRow[];
+  currency: string;
+}) {
+  const [tab, setTab] = useState<AlbumRankingTab>("active");
+  const tabs: { value: AlbumRankingTab; label: string }[] = [
+    { value: "active", label: "Activos" },
+    { value: "history", label: `Historial${history.length > 0 ? ` (${history.length})` : ""}` },
+  ];
+  return (
+    <RankingList
+      title="Top álbumes"
+      rows={tab === "active" ? active : history}
+      currency={currency}
+      emptyLabel={
+        tab === "active"
+          ? "Sin ventas en álbumes activos."
+          : "Todavía no hay álbumes vencidos con ventas."
+      }
+      headerExtra={
+        <div role="tablist" aria-label="Álbumes" className="flex rounded-md bg-gray-100 p-0.5">
+          {tabs.map((t) => (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.value}
+              onClick={() => setTab(t.value)}
+              className={cn(
+                "rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors",
+                tab === t.value ? "bg-white text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+      }
+    />
+  );
+}
+
 function MercadoPagoWarning() {
   return (
     <div
@@ -73,6 +123,8 @@ function AnalyticsFiltersBar({
   setTo: (v: string) => void;
 }) {
   const { albums, hasDirectPrints } = useMemo(() => listAnalyticsAlbums(orders), [orders]);
+  const activeAlbums = albums.filter((a) => a.active);
+  const historyAlbums = albums.filter((a) => !a.active);
   const fieldClass =
     "h-9 rounded-md border border-gray-200 bg-white px-2 text-xs text-gray-800 focus:outline-none focus:ring-2 focus:ring-[#c27b3d]/30 min-w-0";
   return (
@@ -89,11 +141,24 @@ function AnalyticsFiltersBar({
         >
           <option value="all">Todos los álbumes</option>
           {hasDirectPrints ? <option value="prints">Impresiones directas (sin álbum)</option> : null}
-          {albums.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.title}
-            </option>
-          ))}
+          {activeAlbums.length > 0 ? (
+            <optgroup label="Álbumes activos">
+              {activeAlbums.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
+          {historyAlbums.length > 0 ? (
+            <optgroup label="Historial (vencidos)">
+              {historyAlbums.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title}
+                </option>
+              ))}
+            </optgroup>
+          ) : null}
         </select>
       </label>
       <label className="flex min-w-0 basis-44 flex-col gap-1">
@@ -212,15 +277,20 @@ function RankingList({
   rows,
   currency,
   emptyLabel,
+  headerExtra,
 }: {
   title: string;
   rows: OrdersRankingRow[];
   currency: string;
   emptyLabel: string;
+  headerExtra?: React.ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-3 min-w-0">
-      <h3 className="text-xs font-semibold text-gray-800 mb-2">{title}</h3>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
+        <h3 className="text-xs font-semibold text-gray-800">{title}</h3>
+        {headerExtra}
+      </div>
       {rows.length === 0 ? (
         <p className="text-[11px] text-gray-400">{emptyLabel}</p>
       ) : (
@@ -235,7 +305,12 @@ function RankingList({
                   {index + 1}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-gray-800 truncate">{row.label}</p>
+                  <p
+                    className="text-[11px] font-medium leading-snug text-gray-800 line-clamp-2 break-words"
+                    title={row.label}
+                  >
+                    {row.label}
+                  </p>
                   <p className="text-[10px] text-gray-400 tabular-nums">
                     {row.count} ped.
                   </p>
@@ -503,11 +578,10 @@ export default function OrdersAnalyticsWorkspace({
             currency={kpis.currency}
             emptyLabel="Sin ventas por evento."
           />
-          <RankingList
-            title="Top álbumes"
-            rows={snapshot.topAlbums}
+          <AlbumRanking
+            active={snapshot.topAlbums}
+            history={snapshot.historyAlbums}
             currency={kpis.currency}
-            emptyLabel="Sin ventas de álbum."
           />
           <RankingList
             title="Top tipos"
