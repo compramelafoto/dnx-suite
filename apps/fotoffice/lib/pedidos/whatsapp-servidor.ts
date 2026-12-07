@@ -59,7 +59,7 @@ export type FotosDelItem = { itemIndex: number; archivos: ArchivoDelChat[] };
 type MensajeConMedia = { id: string; tipo: string; media: unknown };
 type Elegida = { productId: string; variantId: string | null; nombre: string; precio: number; cantidad: number; linea: number; esCaja?: boolean };
 
-type CtxDuenio = CtxPedidos & { userId: number };
+export type CtxDuenio = CtxPedidos & { userId: number };
 
 export type DepsPedidoCatalogo = {
   moduloEncendido?: (workspaceId: string) => Promise<boolean>;
@@ -85,6 +85,18 @@ export type DepsPedidoCatalogo = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * El contexto con el que el sistema da de alta un pedido sin nadie del equipo delante (el bot de WhatsApp,
+ * la oferta del fotolibro de la galería): a nombre del dueño del estudio, con su acceso real y la etiqueta
+ * de quién lo originó. null si la organización no tiene dueño.
+ */
+export async function contextoDelDuenio(workspaceId: string, etiqueta: string): Promise<CtxDuenio | null> {
+  const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, role: "WORKSPACE_OWNER" }, orderBy: { userId: "asc" }, select: { userId: true, role: true } });
+  if (!m) return null;
+  const { resolverAcceso } = await import("@/lib/access/acceso");
+  return { workspaceId, userId: m.userId, userLabel: etiqueta, role: m.role, acceso: await resolverAcceso(m.userId, workspaceId) };
+}
+
 const POR_OMISION: Required<Omit<DepsPedidoCatalogo, "ahora">> = {
   moduloEncendido: async (workspaceId) => {
     const { isModuleEnabledForWorkspace } = await import("@/lib/modules/gating");
@@ -94,12 +106,7 @@ const POR_OMISION: Required<Omit<DepsPedidoCatalogo, "ahora">> = {
     const { listProducts } = await import("@/lib/sales/repository");
     return listProducts(workspaceId, { onlyActive: true, onlyVendible: true });
   },
-  ctxDelDuenio: async (workspaceId) => {
-    const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, role: "WORKSPACE_OWNER" }, orderBy: { userId: "asc" }, select: { userId: true, role: true } });
-    if (!m) return null;
-    const { resolverAcceso } = await import("@/lib/access/acceso");
-    return { workspaceId, userId: m.userId, userLabel: "Bot de WhatsApp", role: m.role, acceso: await resolverAcceso(m.userId, workspaceId) };
-  },
+  ctxDelDuenio: (workspaceId) => contextoDelDuenio(workspaceId, "Bot de WhatsApp"),
   cliente: async (workspaceId, chat, nombre, email) => {
     if (chat.clientId) {
       if (email) await prisma.client.updateMany({ where: { id: chat.clientId, workspaceId, email: null }, data: { email } });
