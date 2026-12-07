@@ -1,10 +1,11 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { procesarNovedadLab } from "@/lib/labs-compartidos/recibir";
 import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-/** Un laboratorio puede tener muchos estudios vinculados y cada uno es una transacción. */
+/** Un laboratorio puede tener muchos estudios vinculados y cada uno es una transacción: el trabajo
+ *  de `after` corre dentro de este tiempo. */
 export const maxDuration = 300;
 
 const enteroPositivo = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
@@ -13,6 +14,9 @@ const enteroPositivo = (v: unknown): v is number => typeof v === "number" && Num
  * CLF avisa que un laboratorio publicó una lista nueva (`{ labId, version }`, firmado con
  * `LABS_SYNC_SECRET`). Se lee la última versión publicada y se recibe en cada estudio vinculado.
  * Sin el secreto configurado no entra nadie. Si este aviso se pierde, lo cubre el cron diario.
+ *
+ * Responde enseguida (202) y recibe la lista después de la respuesta: CLF espera el aviso sólo
+ * unos segundos y un laboratorio con muchos estudios tarda más que eso.
  */
 export async function POST(request: Request) {
   const autorizado = isAuthorizedCronRequest({
@@ -32,12 +36,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "se espera { labId, version } enteros positivos" }, { status: 400 });
   }
 
+  const { labId, version } = c;
   try {
-    // Se procesa la versión que CLF tenga publicada ahora (la última), aunque el aviso hable de otra.
-    const r = await procesarNovedadLab(c.labId);
-    return NextResponse.json({ ok: true, ...r });
+    after(async () => {
+      try {
+        // Se procesa la versión que CLF tenga publicada ahora (la última), aunque el aviso hable de otra.
+        await procesarNovedadLab(labId);
+      } catch (e) {
+        console.error(`[labs-compartidos] falló el aviso del lab ${labId} v${version}`, { detalle: e instanceof Error ? e.message : String(e) });
+      }
+    });
   } catch (e) {
-    console.error(`[labs-compartidos] falló el aviso del lab ${c.labId} v${c.version}`, { detalle: e instanceof Error ? e.message : String(e) });
-    return NextResponse.json({ ok: false, error: "falló la recepción de la lista" }, { status: 500 });
+    // Sin poder programarlo no se recibe nada ahora; lo cubre el cron diario.
+    console.error(`[labs-compartidos] no se pudo programar el aviso del lab ${labId} v${version}`, { detalle: e instanceof Error ? e.message : String(e) });
+    return NextResponse.json({ ok: false, error: "no se pudo programar la recepción" }, { status: 500 });
   }
+  return NextResponse.json({ ok: true }, { status: 202 });
 }
