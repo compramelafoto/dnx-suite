@@ -23,6 +23,11 @@ export function PublicarParaTodos({ listaId, proveedor }: { listaId: string; pro
   const [uniones, setUniones] = useState<Record<string, string> | undefined>(undefined);
   const [enCurso, startTransition] = useTransition();
 
+  function cancelar() {
+    setPendiente(null);
+    setUniones(undefined);
+  }
+
   function publicar(opciones: { uniones?: Record<string, string>; confirmarCaida?: boolean }) {
     setMensaje(null);
     const enviar = { ...opciones, ...(opciones.uniones ?? uniones ? { uniones: opciones.uniones ?? uniones } : {}) };
@@ -31,6 +36,7 @@ export function PublicarParaTodos({ listaId, proveedor }: { listaId: string; pro
       const r = await publicarParaTodosAction(listaId, enviar);
       if (r.ok) {
         setPendiente(null);
+        setUniones(undefined);
         setMensaje({ tipo: "ok", texto: `Publicada como versión ${r.version}. Les va a llegar a todos los estudios que trabajan con ${proveedor}.` });
         router.refresh();
         return;
@@ -52,6 +58,10 @@ export function PublicarParaTodos({ listaId, proveedor }: { listaId: string; pro
         case "NO_PERMITIDO":
           setPendiente(null);
           return setMensaje({ tipo: "error", texto: "No tenés permiso para publicar esta lista." });
+        case "ERROR":
+          setPendiente(null);
+          // El motivo concreto (una vigencia inválida, un renglón que CLF rechazó) ayuda a corregirlo.
+          return setMensaje({ tipo: "error", texto: r.error.trim() ? `No se pudo publicar. ${r.error}` : "No se pudo publicar. Probá de nuevo en un rato." });
         default:
           setPendiente(null);
           return setMensaje({ tipo: "error", texto: "No se pudo publicar. Probá de nuevo en un rato." });
@@ -94,7 +104,7 @@ export function PublicarParaTodos({ listaId, proveedor }: { listaId: string; pro
             >
               {enCurso ? "Publicando…" : "Confirmar y publicar"}
             </button>
-            <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={enCurso} onClick={() => setPendiente(null)}>
+            <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={enCurso} onClick={cancelar}>
               Cancelar
             </button>
           </div>
@@ -108,7 +118,7 @@ export function PublicarParaTodos({ listaId, proveedor }: { listaId: string; pro
             <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={enCurso} onClick={() => publicar({ confirmarCaida: true })}>
               {enCurso ? "Publicando…" : "Sí, publicar igual"}
             </button>
-            <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={enCurso} onClick={() => setPendiente(null)}>
+            <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={enCurso} onClick={cancelar}>
               Cancelar
             </button>
           </div>

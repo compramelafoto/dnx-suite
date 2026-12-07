@@ -22,6 +22,9 @@ export type DepsPublicar = { publicar?: typeof publicarListaLab; clf?: DepsClfLa
 
 const NO_PERMITIDO = { ok: false, motivo: "NO_PERMITIDO" } as const;
 
+/** La misma regla que aplica CLF (`AAAA-MM`, mes 01 a 12): mejor avisarlo acá con un texto claro. */
+const VIGENCIA_VALIDA = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export async function publicarParaTodos(
   workspaceId: string,
   listaId: string,
@@ -48,6 +51,13 @@ export async function publicarParaTodos(
   });
   const labId = lista?.proveedor.labId;
   if (!lista || labId == null) return NO_PERMITIDO;
+  if (!VIGENCIA_VALIDA.test(lista.vigencia)) {
+    return {
+      ok: false,
+      motivo: "ERROR",
+      error: `La vigencia de la lista («${lista.vigencia}») no es un mes válido: tiene que ser año y mes, del 01 al 12 (por ejemplo 2026-12).`,
+    };
+  }
 
   const renglones: Omit<RenglonLista, "proveedor" | "vigencia">[] = lista.items.map((i) => ({
     fila: i.fila,

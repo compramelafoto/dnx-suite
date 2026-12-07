@@ -92,6 +92,22 @@ describe("publicarParaTodos", () => {
     expect((cuerpo.renglones as { costoMinor: number }[])[0]).toMatchObject({ fila: 1, producto: "Foto 10x15", costoMinor: 12345, clave: "k1" });
   });
 
+  it("vigencia con un mes fuera de 01-12: ERROR claro sin llamar a CLF", async () => {
+    for (const vigencia of ["2026-13", "2026-00", "2026-1", "diciembre"]) {
+      B.datos.listas = [];
+      lista({ vigencia });
+      const publicar = vi.fn();
+      const r = await publicarParaTodos("w1", "l1", SUPER, {}, { publicar });
+      expect(r).toEqual({
+        ok: false,
+        motivo: "ERROR",
+        error: `La vigencia de la lista («${vigencia}») no es un mes válido: tiene que ser año y mes, del 01 al 12 (por ejemplo 2026-12).`,
+      });
+      expect(publicar).not.toHaveBeenCalled();
+      expect(origen()).toBe("PRIVADA");
+    }
+  });
+
   it("una lista aplicada también se publica", async () => {
     lista({ estado: "APLICADA" });
     const publicar = vi.fn(async () => ({ ok: true as const, version: 1 }));
