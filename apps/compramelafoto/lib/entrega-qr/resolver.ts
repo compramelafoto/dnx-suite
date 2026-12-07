@@ -139,7 +139,7 @@ async function armarEscolar(codigo: string, e: EntregaPorQr): Promise<PedidoDelS
     alumno: e.alumno,
     cliente: e.cliente,
     comprador: e.comprador,
-    pedido: e.tipo === "CANJE" ? e.id : null,
+    pedido: e.pedido,
     contenido: textoDeContenido(e.items, e.tipo === "TIENDA" ? 1 : e.disenos.length),
     fotos: e.fotos,
     disenos: e.disenos,

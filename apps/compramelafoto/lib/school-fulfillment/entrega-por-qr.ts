@@ -7,6 +7,7 @@ import { leerCodigoDeCanje, secretoDeEntrega } from "./codigo-de-canje";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 import { nombreDelFotografo, nombreSinContacto } from "@/lib/print-batches/puerta-del-lab";
 import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
+import { canjeDePreventas, itemsDeCanjes } from "@/lib/design-v2/contenido-escolar";
 import { nombreDeRespaldoDelAlumno } from "@/lib/entrega-qr/reglas";
 
 /**
@@ -43,7 +44,9 @@ export type EntregaPorQr = {
   /** Nombre completo de quien compró (sin correo ni teléfono). */
   cliente: string;
   comprador: { userId: number | null; email: string | null };
-  /** Copias del pedido de canje (vacío en la tienda: ahí sólo va el librito). */
+  /** Número de pedido que se muestra: el id del canje o, en la tienda, el id de la preventa. */
+  pedido: number;
+  /** Copias y digitales del pedido de canje (en la tienda, los del canje asociado a la preventa, si hay). */
   items: ItemDeContenido[];
   /** El pedido del álbum que tiene fotos digitales (canje), o null. */
   orderConDigitales: { orderId: number; albumId: number } | null;
@@ -151,6 +154,7 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     schoolId: pedido.album.schoolId ?? null,
     albumTitulo: pedido.album.title?.trim() || null,
     cliente: nombreSinContacto(pack?.buyerName?.trim() || compraAparte?.buyerName?.trim() || pedido.buyerName?.trim() || ""),
+    pedido: orderId,
     comprador,
     items: pedido.items.map((it) => ({
       tipo: String(it.productType) === "DIGITAL" ? ("DIGITAL" as const) : ("IMPRESA" as const),
@@ -170,6 +174,7 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
       status: true,
       order: {
         select: {
+          id: true,
           status: true,
           albumId: true,
           studentFirstName: true,
@@ -209,6 +214,13 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
     items: [{ status: String(item.status), diseno: d ? { status: d.status, sentToPrintAt: d.sentToPrintAt, printedAt: d.printedAt, deliveredAt: d.deliveredAt } : null }],
   });
   // En la tienda escolar las fotos que van son las del librito.
+  // Lo mismo que dice la etiqueta: copias y digitales del canje asociado a la preventa, más el librito.
+  const canjeId = (await canjeDePreventas([item.order.id])).get(item.order.id) ?? null;
+  const itemsDelCanje = canjeId != null ? ((await itemsDeCanjes([canjeId])).get(canjeId) ?? []) : [];
+  const canjeAlbumId =
+    canjeId != null && itemsDelCanje.some((it) => it.tipo === "DIGITAL")
+      ? ((await prisma.order.findUnique({ where: { id: canjeId }, select: { albumId: true } }))?.albumId ?? item.order.albumId)
+      : null;
   const photoIds = d ? (parseDesignV2Data(d.currentRevision?.dataJson)?.photoIds ?? []) : [];
   return {
     tipo: "TIENDA",
@@ -226,8 +238,9 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
     albumTitulo: item.order.album.title?.trim() || null,
     cliente: nombreSinContacto(item.order.buyerName?.trim() || ""),
     comprador: { userId: item.order.buyerUserId ?? null, email: item.order.buyerEmail?.trim() || null },
-    items: [],
-    orderConDigitales: null,
+    pedido: item.order.id,
+    items: itemsDelCanje,
+    orderConDigitales: canjeId != null && canjeAlbumId != null ? { orderId: canjeId, albumId: canjeAlbumId } : null,
     copiasJobId: null,
   };
 }
