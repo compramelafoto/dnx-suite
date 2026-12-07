@@ -22,6 +22,7 @@ import {
 } from "./precios";
 import {
   aplicarCostosDeListaCompartida,
+  type CambioCosto,
   type ResumenAvisoLab,
 } from "./recibir";
 
@@ -55,19 +56,63 @@ export function tituloAviso(r: ResumenAvisoLab): string {
 
 // ── Lectura ──────────────────────────────────────────────────────────────────────────────
 
+type AvisoDelGrupo = { id: string; listaId: string; createdAt: Date; resumen: ResumenAvisoLab };
+
+/**
+ * Los avisos PENDIENTE de un mismo proveedor cuentan como uno solo: cada uno guarda el costo de
+ * su versión, y aplicarlos por separado subiría el precio dos veces. De más viejo a más nuevo.
+ */
+async function grupoPendiente(
+  db: Tx | typeof prisma,
+  workspaceId: string,
+  proveedorId: string,
+): Promise<AvisoDelGrupo[]> {
+  const filas = await db.fotofficeAvisoListaLab.findMany({
+    where: { workspaceId, proveedorId, estado: "PENDIENTE" },
+    select: { id: true, listaId: true, createdAt: true, resumen: true },
+  });
+  return filas
+    .map((f) => ({ id: f.id, listaId: f.listaId, createdAt: f.createdAt, resumen: f.resumen as unknown as ResumenAvisoLab }))
+    .sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime());
+}
+
+/** Por producto: el costo anterior del aviso más viejo que lo incluye y el nuevo del más reciente. */
+function unirCambios(grupo: readonly AvisoDelGrupo[]): CambioCosto[] {
+  const porProducto = new Map<string, CambioCosto>();
+  for (const a of grupo) {
+    for (const c of a.resumen.cambios) {
+      const previo = porProducto.get(c.productId);
+      porProducto.set(c.productId, previo ? { ...c, costoAntesMinor: previo.costoAntesMinor } : { ...c });
+    }
+  }
+  return [...porProducto.values()];
+}
+
+/** El resumen del aviso más reciente del grupo, con los cambios de todos. */
+function resumenDelGrupo(grupo: readonly AvisoDelGrupo[]): ResumenAvisoLab {
+  return { ...grupo[grupo.length - 1]!.resumen, cambios: unirCambios(grupo) };
+}
+
 export async function avisosPendientes(
   workspaceId: string,
 ): Promise<AvisoPendiente[]> {
   const filas = await prisma.fotofficeAvisoListaLab.findMany({
     where: { workspaceId, estado: "PENDIENTE" },
-    orderBy: { createdAt: "desc" },
-    select: { id: true, listaId: true, resumen: true },
+    select: { id: true, proveedorId: true, listaId: true, createdAt: true, resumen: true },
   });
-  return filas.map((a) => ({
-    id: a.id,
-    listaId: a.listaId,
-    texto: tituloAviso(a.resumen as unknown as ResumenAvisoLab),
-  }));
+  // Uno por proveedor: el más reciente.
+  const masReciente = new Map<string, (typeof filas)[number]>();
+  for (const f of filas) {
+    const previo = masReciente.get(f.proveedorId);
+    if (!previo || f.createdAt.getTime() >= previo.createdAt.getTime()) masReciente.set(f.proveedorId, f);
+  }
+  return [...masReciente.values()]
+    .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())
+    .map((a) => ({
+      id: a.id,
+      listaId: a.listaId,
+      texto: tituloAviso(a.resumen as unknown as ResumenAvisoLab),
+    }));
 }
 
 /**
@@ -129,20 +174,24 @@ export async function leerAviso(
 ): Promise<AvisoConVistaPrevia | null> {
   const a = await prisma.fotofficeAvisoListaLab.findFirst({
     where: { id: avisoId, workspaceId },
-    select: { id: true, listaId: true, estado: true, resumen: true },
+    select: { id: true, proveedorId: true, listaId: true, estado: true, resumen: true },
   });
   if (!a) return null;
-  const resumen = a.resumen as unknown as ResumenAvisoLab;
+  if (a.estado !== "PENDIENTE") {
+    const resumen = a.resumen as unknown as ResumenAvisoLab;
+    return { id: a.id, listaId: a.listaId, estado: a.estado, resumen, titulo: tituloAviso(resumen), filas: [] };
+  }
+  // Un enlace viejo muestra lo mismo que el más reciente: textos del último, cambios de todos.
+  const grupo = await grupoPendiente(prisma, workspaceId, a.proveedorId);
+  const ultimo = grupo[grupo.length - 1] ?? { id: a.id, listaId: a.listaId, createdAt: new Date(), resumen: a.resumen as unknown as ResumenAvisoLab };
+  const resumen = grupo.length > 0 ? resumenDelGrupo(grupo) : ultimo.resumen;
   return {
     id: a.id,
-    listaId: a.listaId,
+    listaId: ultimo.listaId,
     estado: a.estado,
     resumen,
-    titulo: tituloAviso(resumen),
-    filas:
-      a.estado === "PENDIENTE"
-        ? await filasDelAviso(prisma, workspaceId, resumen)
-        : [],
+    titulo: tituloAviso(ultimo.resumen),
+    filas: await filasDelAviso(prisma, workspaceId, resumen),
   };
 }
 
@@ -165,28 +214,29 @@ export async function actualizarPreciosDelAviso(
     return await prisma.$transaction(async (tx) => {
       const a = await tx.fotofficeAvisoListaLab.findFirst({
         where: { id: avisoId, workspaceId },
-        select: { estado: true, resumen: true },
+        select: { estado: true, proveedorId: true },
       });
       if (!a) return { ok: false as const, error: "Ese aviso no existe." };
       if (a.estado !== "PENDIENTE")
         return { ok: false as const, error: YA_RESUELTO };
+      const grupo = await grupoPendiente(tx, workspaceId, a.proveedorId);
 
-      // Se reserva el aviso primero: de dos clics simultáneos, sólo uno sigue.
+      // Se reservan todos los avisos del proveedor primero: de dos clics simultáneos, sólo uno sigue.
       const reservado = await tx.fotofficeAvisoListaLab.updateMany({
-        where: { id: avisoId, workspaceId, estado: "PENDIENTE" },
+        where: { id: { in: grupo.map((g) => g.id) }, workspaceId, estado: "PENDIENTE" },
         data: {
           estado: "ACTUALIZADO",
           resueltoAt: new Date(),
           resueltoPorUserId: userId,
         },
       });
-      if (reservado.count !== 1) throw new YaResuelto();
+      if (grupo.length === 0 || reservado.count !== grupo.length) throw new YaResuelto();
 
       const filas = (
         await filasDelAviso(
           tx,
           workspaceId,
-          a.resumen as unknown as ResumenAvisoLab,
+          resumenDelGrupo(grupo),
         )
       ).filter((f) => elegidos.has(f.productId));
       for (const f of filas) {
@@ -210,15 +260,19 @@ export async function dejarAvisoAsi(
   avisoId: string,
   userId: number,
 ): Promise<boolean> {
-  const r = await prisma.fotofficeAvisoListaLab.updateMany({
-    where: { id: avisoId, workspaceId, estado: "PENDIENTE" },
-    data: {
-      estado: "DEJADO",
-      resueltoAt: new Date(),
-      resueltoPorUserId: userId,
-    },
+  return prisma.$transaction(async (tx) => {
+    const a = await tx.fotofficeAvisoListaLab.findFirst({
+      where: { id: avisoId, workspaceId, estado: "PENDIENTE" },
+      select: { proveedorId: true },
+    });
+    if (!a) return false;
+    const grupo = await grupoPendiente(tx, workspaceId, a.proveedorId);
+    const r = await tx.fotofficeAvisoListaLab.updateMany({
+      where: { id: { in: grupo.map((g) => g.id) }, workspaceId, estado: "PENDIENTE" },
+      data: { estado: "DEJADO", resueltoAt: new Date(), resueltoPorUserId: userId },
+    });
+    return grupo.length > 0 && r.count === grupo.length;
   });
-  return r.count === 1;
 }
 
 /**
@@ -304,6 +358,11 @@ export async function usarListaCompartida(
           : { resumen: nuevo as unknown as Prisma.InputJsonValue },
       });
       if (r.count !== 1) throw new YaResuelto();
+      // Los avisos más viejos del proveedor quedan superados por éste: se cierran juntos.
+      await tx.fotofficeAvisoListaLab.updateMany({
+        where: { workspaceId, proveedorId: a.proveedorId, estado: "PENDIENTE", id: { in: (await grupoPendiente(tx, workspaceId, a.proveedorId)).filter((g) => g.id !== avisoId).map((g) => g.id) } },
+        data: { estado: "DEJADO", resueltoAt: new Date() },
+      });
       return { ok: true as const, cambios: cambios.length };
     });
   } catch (e) {

@@ -124,6 +124,7 @@ function producto(
   });
 }
 
+let reloj = 0;
 function aviso(
   id: string,
   workspaceId: string,
@@ -136,6 +137,7 @@ function aviso(
     proveedorId: "prov1",
     listaId: `lista-${id}`,
     estado: "PENDIENTE",
+    createdAt: new Date(1_000_000 + ++reloj * 1000),
     resueltoAt: null,
     resueltoPorUserId: null,
     resumen: {
@@ -374,5 +376,66 @@ describe("usarListaCompartida", () => {
     const r = await A.usarListaCompartida("w2", "a1");
     expect(r.ok).toBe(false);
     expect(prod("p1").costArs).toBe("1000.00");
+  });
+});
+
+describe("avisos encadenados del mismo proveedor", () => {
+  /** v2: costo 1000 → 1100; v3: 1100 → 1200. Precio 3000 (ganancia 200 % sobre 1000). El costo actual es 1200. */
+  function encadenados() {
+    producto("p1", "w1", { costArs: "1200.00", marginPct: "150.00" });
+    aviso("v2", "w1", ["p1"]);
+    aviso("v3", "w1", ["p1"]);
+    const c = (B.datos.fotofficeAvisoListaLab[1]!.resumen as { cambios: Record<string, number>[] }).cambios[0]!;
+    c.costoAntesMinor = 110_000;
+    c.costoNuevoMinor = 120_000;
+  }
+
+  it("Actualizar sobre el más reciente conserva la ganancia original y resuelve los dos", async () => {
+    encadenados();
+    const r = await A.actualizarPreciosDelAviso("w1", "v3", ["p1"], 9);
+    expect(r).toEqual({ ok: true, actualizados: 1 });
+    // 3000 / 1000 = 200 % sobre 1200 → 3600 (y no 3600 / 1100 sobre 1200).
+    expect(prod("p1").priceArs).toBe("3600.00");
+    expect(prod("p1").marginPct).toBe("200.00");
+    expect(estado("v2")).toBe("ACTUALIZADO");
+    expect(estado("v3")).toBe("ACTUALIZADO");
+  });
+
+  it("un segundo Actualizar sobre el aviso viejo da error y no cambia nada", async () => {
+    encadenados();
+    await A.actualizarPreciosDelAviso("w1", "v3", ["p1"], 9);
+    const r = await A.actualizarPreciosDelAviso("w1", "v2", ["p1"], 9);
+    expect(r.ok).toBe(false);
+    expect(prod("p1").priceArs).toBe("3600.00");
+    expect(B.updatesProducto).toHaveLength(1);
+  });
+
+  it("Actualizar sobre el aviso viejo une el grupo igual", async () => {
+    encadenados();
+    const r = await A.actualizarPreciosDelAviso("w1", "v2", ["p1"], 9);
+    expect(r).toEqual({ ok: true, actualizados: 1 });
+    expect(prod("p1").priceArs).toBe("3600.00");
+    expect(estado("v3")).toBe("ACTUALIZADO");
+  });
+
+  it("la vista previa une los cambios", async () => {
+    encadenados();
+    const v = await A.leerAviso("w1", "v2");
+    expect(v!.filas.map((f) => f.precioNuevoMinor)).toEqual([360_000]);
+    expect(v!.listaId).toBe("lista-v3");
+  });
+
+  it("Dejar así cierra todos los pendientes del proveedor", async () => {
+    encadenados();
+    expect(await A.dejarAvisoAsi("w1", "v3", 9)).toBe(true);
+    expect(estado("v2")).toBe("DEJADO");
+    expect(estado("v3")).toBe("DEJADO");
+  });
+
+  it("avisosPendientes devuelve uno por proveedor (el más reciente)", async () => {
+    encadenados();
+    aviso("otro", "w1", ["p1"], { proveedorId: "prov2" });
+    const r = await A.avisosPendientes("w1");
+    expect(r.map((x) => x.id).sort()).toEqual(["otro", "v3"]);
   });
 });
