@@ -1,9 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
-import { hashDeToken, leerCodigoDeEntregaDePedido } from "./codigos";
-import { leerResumen, nombreDeLaCookie, nombreDelFotografo, tokenConFormatoValido } from "./puerta-del-lab";
-import { actorDelSobre, agruparFotos, textoDelEstadoDelPedido, type ActorDelSobre } from "./entrega-del-pedido";
+import { leerCodigoDeEntregaDePedido } from "./codigos";
+import { leerResumen, nombreDelFotografo } from "./puerta-del-lab";
+import { agruparFotos, textoDelEstadoDelPedido } from "./entrega-del-pedido";
 import { direccionDelContacto } from "./puntos-de-retiro";
 import { contactoDeRetiroDelPedido } from "./retiro-del-pedido";
 import { textoDeContenido } from "./impresos";
@@ -140,22 +140,4 @@ async function fotosDelPedido(albumOrderId: number | null): Promise<{
 
 export function esErrorDeSecreto(x: unknown): x is ErrorDeSecreto {
   return !!x && typeof x === "object" && (x as ErrorDeSecreto).sinSecreto === true;
-}
-
-/**
- * Quién abrió el QR, con la sesión (si hay) y la cookie del lote que dejó la puerta del
- * laboratorio (`lab_lote_<batchId>`, el token en claro; vale si su hash es el `tokenHash` del lote).
- */
-export function actorParaElSobre(
-  sobre: SobreDelPedido,
-  auth: { id: number; labId?: number } | null,
-  leerCookie: (nombre: string) => string | undefined,
-): ActorDelSobre {
-  const { photographerId, labId, tokenHash, batchId } = sobre.interno;
-  const cookie = leerCookie(nombreDeLaCookie(batchId));
-  return actorDelSobre({
-    esDueno: auth != null && auth.id === photographerId,
-    esCuentaDelLab: auth?.labId != null && labId != null && auth.labId === labId,
-    tieneCookieDelLote: tokenHash != null && tokenConFormatoValido(cookie) && hashDeToken(cookie) === tokenHash,
-  });
 }

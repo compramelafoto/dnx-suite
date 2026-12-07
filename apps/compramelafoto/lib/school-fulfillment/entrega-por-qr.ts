@@ -9,7 +9,7 @@ import { nombreDelFotografo, nombreSinContacto } from "@/lib/print-batches/puert
 import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
 
 /**
- * Lo que abre el QR de la etiqueta de un pedido escolar (`/escolar/entrega/[codigo]`).
+ * Lo que abre el QR de la etiqueta de un pedido escolar (`/q/[codigo]`).
  *
  * Hay dos clases de código:
  * - Tienda escolar: el `fulfillmentQrToken` guardado en el ítem.

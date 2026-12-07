@@ -276,7 +276,7 @@ const nextConfig: NextConfig = {
         ],
       },
       // Enlace secreto del lote para el laboratorio y QR del sobre del pedido: el código va en la URL, que no se filtre ni se guarde.
-      ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*", "/api/pedido/entrega/:path*"].map((source) => ({
+      ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*"].map((source) => ({
         source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },
