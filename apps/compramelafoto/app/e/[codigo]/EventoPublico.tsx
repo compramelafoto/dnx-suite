@@ -1,3 +1,8 @@
+/**
+ * Página pública de un evento (`/e/<shareSlug>`). Vive en la misma carpeta dinámica que el QR de
+ * entrega (`/e/<codigo>`): Next no admite dos nombres de parámetro en el mismo nivel, así que
+ * `page.tsx` decide cuál mostrar. El parámetro que recibe sigue llamándose `shareSlug` acá adentro.
+ */
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -42,7 +47,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
 
 const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://compramelafoto.com";
 
-export async function generateMetadata({
+export async function generateEventoMetadata({
   params,
 }: {
   params: Promise<{ shareSlug: string }>;
@@ -85,7 +90,7 @@ export async function generateMetadata({
   };
 }
 
-export default async function PublicEventPage({
+export default async function EventoPublico({
   params,
 }: {
   params: Promise<{ shareSlug: string }>;
