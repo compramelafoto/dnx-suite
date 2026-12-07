@@ -129,6 +129,7 @@ export async function cargarPedidosDeCopias(
         sentToPrintAt: a?.sentToPrintAt ?? null,
         printedAt: a?.printedAt ?? null,
         deliveredAt: a?.deliveredAt ?? null,
+        comprador: compradorParaEtiqueta(c.buyerName),
       });
     }
   }
