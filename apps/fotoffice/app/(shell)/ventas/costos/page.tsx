@@ -38,7 +38,11 @@ export default async function CostosPage({
     sugerenciasUnionProveedores(workspace.id),
     leerAjustesFotolibro(workspace.id),
     leerCatalogoFotolibro(workspace.id, { conCostos: true }),
-    avisosPendientes(workspace.id),
+    // Igual que en el tablero: si fallan los avisos de laboratorios, la página se ve igual, sin ellos.
+    avisosPendientes(workspace.id).catch(() => {
+      console.error("[costos] no se pudieron leer los avisos de listas de laboratorios");
+      return [];
+    }),
   ]);
   const medidasFotolibro = [...new Set((catalogoFotolibro?.ofertas ?? []).flatMap((o) => o.hojas.map((h) => h.medida)))].sort(
     (a, b) => a.localeCompare(b, "es", { numeric: true }),

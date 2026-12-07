@@ -17,7 +17,11 @@ export default async function AvisoListaLabPage({ params }: { params: Promise<{ 
     <div className="space-y-8">
       <PageHeader
         title={aviso.titulo}
-        description="Los costos ya están al día. Tus precios de venta no cambiaron: elegí cuáles actualizar para mantener tu ganancia."
+        description={
+          aviso.resumen.privadaManda
+            ? "Tu lista propia es más nueva que la del laboratorio: no cambiamos tus costos ni tus precios de venta."
+            : "Los costos ya están al día. Tus precios de venta no cambiaron: elegí cuáles actualizar para mantener tu ganancia."
+        }
         actions={
           <Link href="/ventas/costos" className="fo-btn fo-btn-ghost text-sm">
             Volver a costos y márgenes
