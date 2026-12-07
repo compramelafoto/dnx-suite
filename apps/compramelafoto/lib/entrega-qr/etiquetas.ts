@@ -1,7 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from "pdf-lib";
 import QRCode from "qrcode";
 import { geometriaDeEtiqueta } from "@/lib/design-v2/produccion-reglas";
-import { MARCA_RETIRA_CLIENTE, aNombreDe, nombreSinContacto } from "@/lib/print-batches/puerta-del-lab";
+import { aNombreDe, nombreSinContacto } from "@/lib/print-batches/puerta-del-lab";
 
 /**
  * Etiqueta única de los sobres (pedidos comunes y escolares): A4, 3 columnas × 8 filas, el texto a la
@@ -43,7 +43,10 @@ export const limpio = (s: string) =>
   s
     .normalize("NFC")
     // Letras con tilde fuera de Latin-1 (ā, ł, ő, č...): se pasan a su letra base en vez de perderse.
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, (c) => (SIN_TILDE[c] ?? c).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7E\xA0-\xFF]/g, ""));
+    .replace(/[^\x20-\x7E\xA0-\xFF\u2013\u2014]/g, (c) => (SIN_TILDE[c] ?? c).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7E\xA0-\xFF\u2013\u2014]/g, ""));
+
+/** La marca del retiro, en dos líneas para que se lea completa (la celda es angosta). */
+export const MARCA_RETIRA = ["RETIRA EL CLIENTE", "PAGADO — no cobrar"] as const;
 
 /** Achica la letra hasta que entre; si ni en 6 pt entra, corta con «...». */
 export function ajustar(texto: string, f: PDFFont, tam: number, max: number) {
@@ -73,7 +76,7 @@ export function lineasDeLaEtiqueta(e: EtiquetaDeSobre): string[] {
   }
   const lineas = [aNombreDe(e.fotografo, nombreSinContacto(e.cliente ?? ""))];
   if (e.retiraCliente) {
-    lineas.push(MARCA_RETIRA_CLIENTE);
+    lineas.push(...MARCA_RETIRA);
     if (presente(e.laboratorio)) lineas.push(e.laboratorio.trim());
   }
   lineas.push(`Pedido #${e.pedido} · ${e.lote}`);
@@ -83,6 +86,49 @@ export function lineasDeLaEtiqueta(e: EtiquetaDeSobre): string[] {
 }
 
 const png = (url: string) => QRCode.toBuffer(url, { type: "png", width: 240, margin: 1 });
+
+type Renglon = { texto: string; negrita: boolean; roja: boolean; size: number };
+
+/** Parte el texto en palabras para que cada renglón entre en `max` a ese tamaño. */
+function partir(texto: string, f: PDFFont, size: number, max: number): string[] {
+  const salida: string[] = [];
+  let actual = "";
+  for (const palabra of texto.split(/\s+/).filter(Boolean)) {
+    const prueba = actual ? `${actual} ${palabra}` : palabra;
+    if (!actual || f.widthOfTextAtSize(prueba, size) <= max) actual = prueba;
+    else {
+      salida.push(actual);
+      actual = palabra;
+    }
+  }
+  if (actual) salida.push(actual);
+  return salida;
+}
+
+/**
+ * Reparte los textos secundarios en renglones: si no entran a su tamaño, se achican hasta 7 pt y, si
+ * aun así no entran, pasan a dos (o más) renglones. Cortar con «...» es el último recurso.
+ */
+export function renglonesDe(lineas: string[], font: PDFFont, bold: PDFFont, tam: number, max: number): Renglon[] {
+  const salida: Renglon[] = [];
+  for (const l of lineas) {
+    const roja = (MARCA_RETIRA as readonly string[]).includes(l);
+    const f = roja ? bold : font;
+    const base = roja ? tam - 0.5 : tam;
+    let size = base;
+    while (size > 7 && f.widthOfTextAtSize(l, size) > max) size -= 0.5;
+    if (f.widthOfTextAtSize(l, size) <= max) {
+      salida.push({ texto: l, negrita: roja, roja, size });
+      continue;
+    }
+    const piezas = partir(l, f, 7, max);
+    for (const pz of piezas) {
+      const a = ajustar(pz, f, 7, max);
+      salida.push({ texto: a.t, negrita: roja, roja, size: a.size });
+    }
+  }
+  return salida;
+}
 
 export async function pdfDeEtiquetas(etiquetas: EtiquetaDeSobre[]): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
@@ -108,12 +154,18 @@ export async function pdfDeEtiquetas(etiquetas: EtiquetaDeSobre[]): Promise<Uint
       page.drawText(a.t, { x: x + g.textoX, y, size: a.size, font: f, color });
     };
     dibujar(primera ?? "", bold, 12, yTop - 24);
-    let y = yTop - 38;
-    for (const l of resto) {
-      if (y < yBase + 10) break;
-      const marca = l === limpio(MARCA_RETIRA_CLIENTE);
-      dibujar(l, marca ? bold : font, marca ? 8 : 8.5, y, marca ? rgb(0.75, 0.1, 0.1) : rgb(0.25, 0.25, 0.25));
-      y -= 11;
+    // Primero con letra cómoda; si no entra todo, más chica y más junta.
+    const limiteY = yBase + 8;
+    let paso = 11;
+    let renglones = renglonesDe(resto, font, bold, 8.5, g.textoMax);
+    if (yTop - 38 - (renglones.length - 1) * paso < limiteY) {
+      paso = 9;
+      renglones = renglonesDe(resto, font, bold, 7.5, g.textoMax);
+    }
+    let y = yTop - (paso === 11 ? 38 : 36);
+    for (const r of renglones) {
+      page.drawText(r.texto, { x: x + g.textoX, y, size: r.size, font: r.negrita ? bold : font, color: r.roja ? rgb(0.75, 0.1, 0.1) : rgb(0.25, 0.25, 0.25) });
+      y -= paso;
     }
     if (g.qr && e.qrUrl) {
       const qr = await doc.embedPng(await png(e.qrUrl));

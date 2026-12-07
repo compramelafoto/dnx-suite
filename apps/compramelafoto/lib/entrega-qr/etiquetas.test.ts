@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { PDFDocument } from "pdf-lib";
-import { lineasDeLaEtiqueta, pdfDeEtiquetas, limpio, type EtiquetaDeSobre } from "./etiquetas";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+import { lineasDeLaEtiqueta, pdfDeEtiquetas, limpio, renglonesDe, type EtiquetaDeSobre } from "./etiquetas";
 import { textoDeContenido } from "./contenido";
 import { urlDelSobre } from "./presentacion";
 
@@ -38,7 +38,8 @@ describe("lineasDeLaEtiqueta · común", () => {
   });
   it("si retira el cliente, avisa que está pagado y nombra el laboratorio", () => {
     const l = lineasDeLaEtiqueta(comun(1, { retiraCliente: true, laboratorio: "Lab Centro" }));
-    assert.ok(l.includes("RETIRA EL CLIENTE · PAGADO, no cobrar"));
+    assert.ok(l.includes("RETIRA EL CLIENTE"));
+    assert.ok(l.includes("PAGADO — no cobrar"));
     assert.ok(l.includes("Lab Centro"));
   });
   it("si no retira el cliente, no lleva la marca; trae pedido, lote, álbum y contenido", () => {
@@ -65,6 +66,20 @@ describe("pdfDeEtiquetas", () => {
     const mix = (n: number) => Array.from({ length: n }, (_, i): EtiquetaDeSobre => (i % 2 ? escolar() : comun(i)));
     assert.equal(await paginas(await pdfDeEtiquetas(mix(24))), 1);
     assert.equal(await paginas(await pdfDeEtiquetas(mix(25))), 2);
+  });
+  it("la marca, la escuela larga y el contenido largo entran sin cortarse con «...»", async () => {
+    const largo = escolar({
+      escuela: "Escuela N° 123 Domingo Faustino Sarmiento de la Ciudad de Rosario",
+      contenido: "2× 13x18 · 1× 15x21 · 4× 20x30 · 1 librito · 3 digitales",
+    });
+    const b0 = await PDFDocument.create();
+    const b = await pdfDeEtiquetas([largo, comun(1, { retiraCliente: true, laboratorio: "Laboratorio Fotográfico Centro" })]);
+    assert.equal(await paginas(b), 1);
+    const font = await b0.embedFont(StandardFonts.Helvetica);
+    const bold = await b0.embedFont(StandardFonts.HelveticaBold);
+    const renglones = renglonesDe(lineasDeLaEtiqueta(largo).slice(1).concat(lineasDeLaEtiqueta(comun(1, { retiraCliente: true })).slice(1, 3)).map(limpio), font, bold, 8.5, 103);
+    assert.ok(renglones.every((r) => !r.texto.endsWith("...")), renglones.map((r) => r.texto).join(" | "));
+    assert.ok(renglones.some((r) => r.texto === "PAGADO — no cobrar"));
   });
   it("una etiqueta escolar sin QR no rompe el PDF", async () => {
     assert.equal(await paginas(await pdfDeEtiquetas([escolar({ qrUrl: null })])), 1);

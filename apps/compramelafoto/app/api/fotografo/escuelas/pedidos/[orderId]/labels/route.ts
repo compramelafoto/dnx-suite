@@ -4,7 +4,7 @@ import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { ensureFulfillmentQrTokenForPreCompraOrderItem } from "@/lib/school-fulfillment/ensure-fulfillment-qr-token";
 import { baseAppUrl } from "@/lib/school-fulfillment/entrega-url";
-import { textoDeContenido } from "@/lib/entrega-qr/contenido";
+import { canjeDePreventas, textosDeContenido } from "@/lib/design-v2/contenido-escolar";
 import { pdfDeEtiquetas } from "@/lib/entrega-qr/etiquetas";
 import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
 
@@ -74,7 +74,9 @@ export async function GET(_req: Request, context: RouteCtx) {
     : null;
   const base = baseAppUrl();
 
-  // Cada producto de la tienda escolar es un librito.
+  // Cada producto de la tienda escolar es un librito; además lleva las copias y los digitales del pedido.
+  const canje = (await canjeDePreventas([order.id])).get(order.id) ?? null;
+  const [contenido] = await textosDeContenido([{ canjeId: canje, libritos: 1 }]);
   const bytes = await pdfDeEtiquetas(
     tokens.map((token) => ({
       tipo: "ESCOLAR" as const,
@@ -82,7 +84,7 @@ export async function GET(_req: Request, context: RouteCtx) {
       cliente: order.buyerName ?? "",
       curso,
       escuela: order.album.school?.name?.trim() || null,
-      contenido: textoDeContenido([], 1),
+      contenido: contenido ?? "",
       // En la tienda escolar el número de pedido es el id de la preventa.
       pedido: order.id,
       qrUrl: `${base}${urlDelSobre(token)}`,
