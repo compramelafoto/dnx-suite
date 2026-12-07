@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma, Prisma } from "@repo/db";
 import { decimalArsToMinor, minorToDecimalString } from "@/lib/membership/money";
-import { claveEquivalencia } from "./clave";
+import { aplicarCostoSinTocarPrecio } from "../labs-compartidos/recibir";
+import { claveCompartida, claveEquivalencia } from "./clave";
 import type { AnalisisLista } from "./csv";
 import { emparejarSugeridos, proveedorDesdeTexto } from "./emparejar";
 import { calibrarMargenPct, MARGEN_MAXIMO, margenValido, precioSugeridoMinor } from "./margen";
@@ -434,6 +435,8 @@ export type DetalleLista = {
   proveedor: string;
   vigencia: string;
   estado: string;
+  /** PRIVADA | COMPARTIDA | PUBLICADA */
+  origen: string;
   nombreArchivo: string | null;
   aplicadaAt: Date | null;
   items: ItemLista[];
@@ -448,6 +451,7 @@ export async function leerLista(workspaceId: string, listaId: string): Promise<D
       proveedor: { select: { name: true } },
       vigencia: true,
       estado: true,
+      origen: true,
       nombreArchivo: true,
       aplicadaAt: true,
       items: { orderBy: { fila: "asc" }, include: { emparejamientos: { select: { productId: true, factor: true } } } },
@@ -465,6 +469,7 @@ export async function leerLista(workspaceId: string, listaId: string): Promise<D
     proveedor: l.proveedor.name,
     vigencia: l.vigencia,
     estado: l.estado,
+    origen: l.origen,
     nombreArchivo: l.nombreArchivo,
     aplicadaAt: l.aplicadaAt,
     items: l.items.map((i) => ({
@@ -490,19 +495,33 @@ export async function leerLista(workspaceId: string, listaId: string): Promise<D
   };
 }
 
+/**
+ * Un renglón se puede emparejar mientras la lista es un borrador o es una lista compartida ya
+ * aplicada (de ésas los costos ya entraron solos: el estudio sólo une los productos que faltan).
+ */
 async function itemEditable(workspaceId: string, itemId: string) {
   const item = await prisma.fotofficeListaProveedorItem.findFirst({
     where: { id: itemId, lista: { workspaceId } },
-    select: { id: true, listaId: true, lista: { select: { estado: true } } },
+    select: {
+      id: true,
+      listaId: true,
+      costoArs: true,
+      codigoCompartido: true,
+      lista: { select: { estado: true, origen: true, proveedorId: true } },
+    },
   });
   if (!item) return { ok: false as const, error: "Ese renglón no existe." };
-  if (item.lista.estado !== "BORRADOR") return { ok: false as const, error: "Esta lista ya no se puede cambiar." };
-  return { ok: true as const, item };
+  const compartidaAplicada = item.lista.origen === "COMPARTIDA" && item.lista.estado === "APLICADA";
+  if (item.lista.estado !== "BORRADOR" && !compartidaAplicada) return { ok: false as const, error: "Esta lista ya no se puede cambiar." };
+  return { ok: true as const, item, compartidaAplicada };
 }
 
 /**
  * Suma un producto a un renglón (o le cambia el factor). Un producto toma su costo de un solo
  * renglón por lista: si estaba en otro renglón, pasa a éste.
+ *
+ * En una lista compartida ya aplicada el costo entra en el momento (sin tocar el precio) y la
+ * equivalencia se guarda por código del laboratorio (`lab:<codigo>`).
  */
 export async function emparejarProducto(
   workspaceId: string,
@@ -513,11 +532,37 @@ export async function emparejarProducto(
   if (!Number.isFinite(factor) || factor <= 0 || factor > 100_000) return { ok: false, error: "El factor tiene que ser mayor que cero." };
   const e = await itemEditable(workspaceId, itemId);
   if (!e.ok) return e;
-  if ((await prisma.product.count({ where: { id: productId, workspaceId } })) === 0) return { ok: false, error: "Ese producto no existe." };
-  await prisma.fotofficeListaProveedorEmparejamiento.upsert({
-    where: { listaId_productId: { listaId: e.item.listaId, productId } },
-    create: { listaId: e.item.listaId, itemId, productId, factor: factor.toFixed(4) },
-    update: { itemId, factor: factor.toFixed(4) },
+  const producto = await prisma.product.findFirst({ where: { id: productId, workspaceId }, select: { preferredProveedorId: true } });
+  if (!producto) return { ok: false, error: "Ese producto no existe." };
+  const datos = { listaId: e.item.listaId, itemId, productId, factor: factor.toFixed(4) };
+  if (!e.compartidaAplicada) {
+    await prisma.fotofficeListaProveedorEmparejamiento.upsert({
+      where: { listaId_productId: { listaId: e.item.listaId, productId } },
+      create: datos,
+      update: { itemId, factor: datos.factor },
+    });
+    return { ok: true };
+  }
+  const proveedorId = e.item.lista.proveedorId;
+  await prisma.$transaction(async (tx) => {
+    await tx.fotofficeListaProveedorEmparejamiento.upsert({
+      where: { listaId_productId: { listaId: e.item.listaId, productId } },
+      create: datos,
+      update: { itemId, factor: datos.factor },
+    });
+    // Igual que al recibir la lista: sólo el costo, y sólo si el producto compra a este proveedor.
+    const costoMinor = decimalArsToMinor(e.item.costoArs);
+    if (producto.preferredProveedorId === proveedorId && costoMinor > 0) {
+      await aplicarCostoSinTocarPrecio(tx, productId, Math.round(costoMinor * factor));
+    }
+    if (e.item.codigoCompartido) {
+      const clave = claveCompartida(e.item.codigoCompartido);
+      await tx.fotofficeEquivalenciaProveedor.upsert({
+        where: { workspaceId_proveedorId_productId: { workspaceId, proveedorId, productId } },
+        create: { workspaceId, proveedorId, clave, productId, factor: datos.factor },
+        update: { clave, factor: datos.factor },
+      });
+    }
   });
   return { ok: true };
 }
@@ -526,6 +571,12 @@ export async function soltarProducto(workspaceId: string, itemId: string, produc
   const e = await itemEditable(workspaceId, itemId);
   if (!e.ok) return e;
   await prisma.fotofficeListaProveedorEmparejamiento.deleteMany({ where: { listaId: e.item.listaId, itemId, productId } });
+  // En una lista compartida el emparejamiento se recuerda por código: si no se olvida, vuelve en la próxima versión.
+  if (e.compartidaAplicada && e.item.codigoCompartido) {
+    await prisma.fotofficeEquivalenciaProveedor.deleteMany({
+      where: { workspaceId, proveedorId: e.item.lista.proveedorId, productId, clave: claveCompartida(e.item.codigoCompartido) },
+    });
+  }
   return { ok: true };
 }
 

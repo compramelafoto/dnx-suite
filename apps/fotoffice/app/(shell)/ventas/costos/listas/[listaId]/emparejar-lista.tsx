@@ -59,7 +59,9 @@ function SelectorProducto({ productos, onElegir, onCancelar }: { productos: Prod
  */
 export function EmparejarLista({ lista, vistaInicial, productos }: { lista: DetalleLista; vistaInicial: FilaVistaPrevia[]; productos: Producto[] }) {
   const router = useRouter();
-  const editable = lista.estado === "BORRADOR";
+  const borrador = lista.estado === "BORRADOR";
+  // De una lista compartida ya aplicada los costos entraron solos: sólo se unen los productos que faltan.
+  const editable = borrador || (lista.origen === "COMPARTIDA" && lista.estado === "APLICADA");
   const [items, setItems] = useState(lista.items);
   const [vista, setVista] = useState(vistaInicial);
   const [editando, setEditando] = useState<string | null>(null);
@@ -206,50 +208,52 @@ export function EmparejarLista({ lista, vistaInicial, productos }: { lista: Deta
         </div>
       </section>
 
-      <section className="space-y-3">
-        <h2 className="text-base font-semibold">Vista previa</h2>
-        {vista.length === 0 ? (
-          <p className="fo-helper">Ningún renglón tiene producto todavía.</p>
-        ) : (
-          <div className="overflow-x-auto rounded-[var(--fo-radius)] border border-[var(--fo-border)]">
-            <table className="w-full min-w-[760px] text-left text-sm">
-              <thead className="bg-[var(--fo-bg-elevated)] text-[var(--fo-muted)]">
-                <tr>
-                  <th className="px-3 py-2 font-semibold">Producto</th>
-                  <th className="px-3 py-2 font-semibold">Costo</th>
-                  <th className="px-3 py-2 font-semibold">Precio</th>
-                  <th className="px-3 py-2 font-semibold">Avisos</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--fo-border)] bg-[var(--fo-surface)]">
-                {vista.map((f) => (
-                  <tr key={f.productId} className={f.aplica ? "" : "opacity-60"}>
-                    <td className="px-3 py-2 font-medium">{f.nombre}</td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {f.costoAntesMinor === null ? "—" : formatMinorArs(f.costoAntesMinor)} → {formatMinorArs(f.costoNuevoMinor)}
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">
-                      {formatMinorArs(f.precioAntesMinor)}
-                      {f.precioNuevoMinor !== f.precioAntesMinor ? (
-                        <>
-                          {" → "}
-                          <strong>{formatMinorArs(f.precioNuevoMinor)}</strong>
-                          <span className="text-xs text-[var(--fo-muted)]"> ({Math.round(((f.precioNuevoMinor - f.precioAntesMinor) / Math.max(f.precioAntesMinor, 1)) * 100)} %)</span>
-                        </>
-                      ) : null}
-                    </td>
-                    <td className={`px-3 py-2 text-xs ${f.marcas.some((m) => m === "BAJA" || m === "SUBE_MUCHO") ? "text-[var(--fo-danger)]" : "text-[var(--fo-muted)]"}`}>
-                      {f.marcas.map((m) => MARCAS[m]).join(" · ")}
-                    </td>
+      {borrador ? (
+        <section className="space-y-3">
+          <h2 className="text-base font-semibold">Vista previa</h2>
+          {vista.length === 0 ? (
+            <p className="fo-helper">Ningún renglón tiene producto todavía.</p>
+          ) : (
+            <div className="overflow-x-auto rounded-[var(--fo-radius)] border border-[var(--fo-border)]">
+              <table className="w-full min-w-[760px] text-left text-sm">
+                <thead className="bg-[var(--fo-bg-elevated)] text-[var(--fo-muted)]">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Producto</th>
+                    <th className="px-3 py-2 font-semibold">Costo</th>
+                    <th className="px-3 py-2 font-semibold">Precio</th>
+                    <th className="px-3 py-2 font-semibold">Avisos</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                </thead>
+                <tbody className="divide-y divide-[var(--fo-border)] bg-[var(--fo-surface)]">
+                  {vista.map((f) => (
+                    <tr key={f.productId} className={f.aplica ? "" : "opacity-60"}>
+                      <td className="px-3 py-2 font-medium">{f.nombre}</td>
+                      <td className="px-3 py-2 tabular-nums">
+                        {f.costoAntesMinor === null ? "—" : formatMinorArs(f.costoAntesMinor)} → {formatMinorArs(f.costoNuevoMinor)}
+                      </td>
+                      <td className="px-3 py-2 tabular-nums">
+                        {formatMinorArs(f.precioAntesMinor)}
+                        {f.precioNuevoMinor !== f.precioAntesMinor ? (
+                          <>
+                            {" → "}
+                            <strong>{formatMinorArs(f.precioNuevoMinor)}</strong>
+                            <span className="text-xs text-[var(--fo-muted)]"> ({Math.round(((f.precioNuevoMinor - f.precioAntesMinor) / Math.max(f.precioAntesMinor, 1)) * 100)} %)</span>
+                          </>
+                        ) : null}
+                      </td>
+                      <td className={`px-3 py-2 text-xs ${f.marcas.some((m) => m === "BAJA" || m === "SUBE_MUCHO") ? "text-[var(--fo-danger)]" : "text-[var(--fo-muted)]"}`}>
+                        {f.marcas.map((m) => MARCAS[m]).join(" · ")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
 
-      {editable ? (
+      {borrador ? (
         <section className="fo-card space-y-3 p-5">
           {confirmar ? (
             <>

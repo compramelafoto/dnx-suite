@@ -8,6 +8,8 @@ import { TablaCostos } from "./tabla-costos";
 import { RedondeoForm } from "./redondeo-form";
 import { UnionProveedores } from "./union-proveedores";
 import { AjustesFotolibro } from "./ajustes-fotolibro";
+import { AvisosListaLab } from "@/components/ventas/avisos-lista-lab";
+import { avisosPendientes } from "@/lib/labs-compartidos/avisos";
 import { leerAjustesFotolibro, leerCatalogoFotolibro } from "@/lib/fotolibro/catalogo-precios";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +30,7 @@ export default async function CostosPage({
   const proveedorId = sp.proveedorId?.trim() || undefined;
   const soloSinCosto = sp.sinCosto === "1";
 
-  const [filas, categorias, proveedores, tramos, sugerencias, ajustesFotolibro, catalogoFotolibro] = await Promise.all([
+  const [filas, categorias, proveedores, tramos, sugerencias, ajustesFotolibro, catalogoFotolibro, avisosLab] = await Promise.all([
     listarFilasCosto(workspace.id, { categoryId, proveedorId, soloSinCosto }),
     listProductCategories(workspace.id),
     listarProveedores(workspace.id, { soloActivos: true }),
@@ -36,6 +38,7 @@ export default async function CostosPage({
     sugerenciasUnionProveedores(workspace.id),
     leerAjustesFotolibro(workspace.id),
     leerCatalogoFotolibro(workspace.id, { conCostos: true }),
+    avisosPendientes(workspace.id),
   ]);
   const medidasFotolibro = [...new Set((catalogoFotolibro?.ofertas ?? []).flatMap((o) => o.hojas.map((h) => h.medida)))].sort(
     (a, b) => a.localeCompare(b, "es", { numeric: true }),
@@ -57,6 +60,8 @@ export default async function CostosPage({
       {sp.ok ? (
         <p className="fo-card p-4 text-sm text-[var(--fo-success)]">Listo, se aplicó la lista: {sp.ok} productos con costo actualizado.</p>
       ) : null}
+
+      <AvisosListaLab avisos={avisosLab} />
 
       {sugerencias.length > 0 ? <UnionProveedores sugerencias={sugerencias} proveedores={opcionesProveedor} /> : null}
 

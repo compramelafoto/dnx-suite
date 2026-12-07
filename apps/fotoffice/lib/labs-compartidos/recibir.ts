@@ -67,6 +67,37 @@ export async function aplicarCostoSinTocarPrecio(
   return { costoAntesMinor, cambio: true };
 }
 
+/**
+ * Aplica los costos de una lista COMPARTIDA ya recibida, para el botón «Usar la lista compartida»
+ * (cuando una lista privada más nueva había frenado esos costos). Sólo mira los productos activos
+ * emparejados cuyo preferido es este proveedor; el precio no se toca. Devuelve lo que cambió.
+ */
+export async function aplicarCostosDeListaCompartida(tx: Tx, workspaceId: string, proveedorId: string, listaId: string): Promise<CambioCosto[]> {
+  const emparejados = await tx.fotofficeListaProveedorEmparejamiento.findMany({
+    where: { listaId },
+    select: { productId: true, factor: true, item: { select: { costoArs: true } } },
+  });
+  const activos = new Map(
+    (
+      await tx.product.findMany({
+        where: { workspaceId, isActive: true, id: { in: emparejados.map((e) => e.productId) } },
+        select: { id: true, name: true, preferredProveedorId: true },
+      })
+    ).map((p) => [p.id, p]),
+  );
+  const cambios: CambioCosto[] = [];
+  for (const e of emparejados) {
+    const p = activos.get(e.productId);
+    if (!p || p.preferredProveedorId !== proveedorId) continue;
+    const costoMinor = decimalArsToMinor(e.item.costoArs);
+    if (costoMinor <= 0) continue;
+    const costoNuevoMinor = Math.round(costoMinor * Number(e.factor.toString()));
+    const r = await aplicarCostoSinTocarPrecio(tx, e.productId, costoNuevoMinor);
+    if (r.cambio) cambios.push({ productId: e.productId, nombre: p.name, costoAntesMinor: r.costoAntesMinor ?? 0, costoNuevoMinor });
+  }
+  return cambios;
+}
+
 // ── Recibir una versión en un estudio ────────────────────────────────────────────────────
 
 function esP2002(e: unknown): boolean {
