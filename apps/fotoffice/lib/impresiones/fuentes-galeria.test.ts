@@ -117,6 +117,26 @@ describe("resolverFuente · GALERIA", () => {
     cliente().revokedAt = new Date();
     expect(await resolver()).toBeNull();
   });
+  it("con «imprimir cualquier foto» ofrece todas las fotos listas aunque no estén pagadas ni se puedan bajar", async () => {
+    galeria().printAnyPhoto = true;
+    galeria().downloadMode = "NINGUNA";
+    sembrarFoto("v1", { fileName: "v1.mp4", viewKey: null, thumbKey: null, width: null, height: null, mediaType: "VIDEO" });
+    sembrarFoto("fp", { status: "PENDIENTE" });
+    const f = await resolver();
+    expect(f?.fotos.map((x) => x.id)).toEqual(["f1", "f2", "f3"]);
+    // El original sólo viaja al servidor (para el laboratorio); el cliente nunca recibe esa clave.
+    expect(f?.fotos[0]).toMatchObject({ key: "o/f1" });
+  });
+  it("«imprimir cualquier foto» no abre las copias de un álbum", async () => {
+    galeria().kind = "ALBUM";
+    galeria().printAnyPhoto = true;
+    expect(await resolver()).toBeNull();
+  });
+  it("con «imprimir cualquier foto» apagado vuelve a la regla de los originales", async () => {
+    galeria().printAnyPhoto = false;
+    pagar(["f2"]);
+    expect((await resolver())?.fotos.map((x) => x.id)).toEqual(["f2"]);
+  });
   it("cliente sin ficha: clientId y teléfono en null", async () => {
     pagar(["f1"]);
     cliente().clientId = null;

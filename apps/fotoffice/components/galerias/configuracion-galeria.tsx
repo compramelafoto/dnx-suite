@@ -18,6 +18,7 @@ export type ConfiguracionVista = {
   maxSelect: number | null;
   allowComments: boolean;
   downloadMode: ModoDescarga;
+  printAnyPhoto: boolean;
 };
 
 
@@ -58,6 +59,8 @@ export function ConfiguracionGaleria({
         maxSelect: !esAlbum && v.selectionMode === "CANTIDAD" ? v.maxSelect : null,
         allowComments: esAlbum ? true : v.allowComments,
         downloadMode: v.downloadMode,
+        // Un álbum nunca ofrece copias y una entrega ya deja imprimir todo: la opción es de las de selección.
+        ...(esAlbum || esEntrega ? {} : { printAnyPhoto: v.printAnyPhoto }),
       }).catch(() => ({ ok: false as const, error: ERROR_CONEXION }));
       if (!r.ok) return setError(r.error);
       setOk("Guardado.");
@@ -190,6 +193,13 @@ export function ConfiguracionGaleria({
             <input type="checkbox" checked={v.allowComments} onChange={(e) => setV({ ...v, allowComments: e.target.checked })} disabled={bloqueado} />
             El cliente puede dejar comentarios en las fotos
           </label>
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={v.printAnyPhoto} onChange={(e) => setV({ ...v, printAnyPhoto: e.target.checked })} disabled={bloqueado} />
+              El cliente puede pedir copias impresas de cualquier foto
+            </label>
+            <p className="text-xs text-[var(--fo-muted)]">Las fotos van directo al laboratorio en alta; el cliente no recibe el archivo. Si lo apagás, sólo puede imprimir las fotos que ya puede bajar. El botón aparece cuando Impresiones está configurado.</p>
+          </div>
           <div className="fo-field-stack max-w-sm">
             <label className="fo-label" htmlFor="gal-descarga">Descarga</label>
             <select id="gal-descarga" className="fo-input" value={v.downloadMode} onChange={(e) => setV({ ...v, downloadMode: e.target.value as ModoDescarga })} disabled={bloqueado}>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { descargarOriginalAction, reproducirVideoAction, vistasAction } from "@/app/galeria-cliente/[workspaceSlug]/[token]/acciones";
-import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
+import { BotonImprimirFotos } from "./boton-imprimir-fotos";
 import { MAX_VISTAS_POR_LOTE, MENSAJES_PUBLICO, idsParaPrecargar, type FotoPublica, type VistaGaleria } from "@/lib/galerias/publico-tipos";
 import { seccionesConFotos } from "@/lib/galerias/filtro-secciones";
 import { FotosGaleria } from "./fotos-galeria";
@@ -337,11 +337,15 @@ export function GaleriaEntrega({
           <p className="text-sm opacity-80">
             {resumen ? `Tu entrega tiene ${resumen}. ` : ""}Tocá un archivo para verlo en grande y «Descargar» para bajarlo tal como lo subió el estudio, en alta calidad.
           </p>
-          {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
-          {hayFotos ? (
-            <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
-              ▶ Presentación
-            </button>
+          {enlaceImprimir || hayFotos ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {enlaceImprimir ? <BotonImprimirFotos href={enlaceImprimir} /> : null}
+              {hayFotos ? (
+                <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
+                  ▶ Presentación
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </header>
 
