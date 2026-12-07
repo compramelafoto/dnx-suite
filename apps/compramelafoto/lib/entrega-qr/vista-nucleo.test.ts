@@ -176,4 +176,29 @@ describe("vistaDelSobreCon", () => {
     assert.ok(typeof y !== "string");
     if (typeof y !== "string") assert.equal(y.detalle?.descargas, null);
   });
+
+  it("paso y retiraCliente viajan en la vista; el anónimo sólo recibe el paso", async () => {
+    const comun = pedido("COMUN", "PARA_ENTREGAR", {
+      reglas: { tipo: "COMUN", paso: "PARA_ENTREGAR", pasoEscolar: null, retiraCliente: true, statusComun: "READY_TO_PICKUP" },
+    });
+    const cli = await vistaDelSobreCon(deps(comun, sesion({ id: 20 })).d, "abc", { abrir: false });
+    assert.ok(typeof cli !== "string");
+    if (typeof cli !== "string") {
+      assert.equal(cli.paso, "PARA_ENTREGAR");
+      assert.equal(cli.detalle?.retiraCliente, true);
+    }
+    const anon = await vistaDelSobreCon(deps(comun, null).d, "abc", { abrir: false });
+    assert.ok(typeof anon !== "string");
+    if (typeof anon !== "string") {
+      assert.equal(anon.paso, "PARA_ENTREGAR");
+      assert.equal(anon.detalle, null);
+      assert.ok(!JSON.stringify(anon).includes("retiraCliente"));
+    }
+    const esc = await vistaDelSobreCon(deps(pedido("ESCOLAR_TIENDA", "ENTREGADO"), sesion({ id: 20 })).d, "abc", { abrir: false });
+    assert.ok(typeof esc !== "string");
+    if (typeof esc !== "string") {
+      assert.equal(esc.paso, "ENTREGADO");
+      assert.equal(esc.detalle?.retiraCliente, false);
+    }
+  });
 });

@@ -1,6 +1,6 @@
 /**
  * QR único de entrega (reglas puras, sin base ni UI): quién es el que escanea, qué ve y qué puede
- * hacer con el pedido. Las rutas y la página `/e/[codigo]` llaman acá antes de tocar nada.
+ * hacer con el pedido. Las rutas y la página `/q/[codigo]` llaman acá antes de tocar nada.
  */
 
 export type TipoDePedido = "COMUN" | "ESCOLAR_TIENDA" | "ESCOLAR_CANJE";

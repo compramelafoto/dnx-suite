@@ -1,8 +1,8 @@
 /**
- * QR único de entrega: textos y formatos de la pantalla `/e/[codigo]` (puro, sin React ni base).
+ * QR único de entrega: textos y formatos de la pantalla `/q/[codigo]` (puro, sin React ni base).
  * Todo lo que ve la gente va en español y la hora en Argentina.
  */
-import type { Accion, TipoDePedido } from "./reglas";
+import type { Accion, Paso, TipoDePedido } from "./reglas";
 
 const TEXTO_DE_ACCION: Record<Accion, string> = {
   LISTO: "Listo para entregar",
@@ -57,17 +57,21 @@ export function franjaEnEscuela(e: { nombre: string; at: string }): string {
 
 export type TonoDelEstado = "ENTREGADO" | "CANCELADO" | "EN_CURSO";
 
-/** El tono sale del texto del estado: «Entregado» y «Cancelado» son los dos finales. */
-export function tonoDelEstado(textoDelEstado: string): TonoDelEstado {
-  const t = textoDelEstado.trim().toLowerCase();
-  if (t.startsWith("entregado")) return "ENTREGADO";
-  if (t.startsWith("cancelado")) return "CANCELADO";
+/** El tono sale del paso unificado: «Entregado» y «Cancelado» son los dos finales. */
+export function tonoDelEstado(paso: Paso): TonoDelEstado {
+  if (paso === "ENTREGADO") return "ENTREGADO";
+  if (paso === "CANCELADO") return "CANCELADO";
   return "EN_CURSO";
+}
+
+/** Dirección del QR de entrega de un sobre (la que imprimen las etiquetas y a la que redirigen las viejas). */
+export function urlDelSobre(codigo: string): string {
+  return `/q/${encodeURIComponent(codigo)}`;
 }
 
 /** `/login` vuelve a la página que se le pase en `redirect`; acá, al QR. */
 export function urlDeInicioDeSesion(codigo: string): string {
-  return `/login?redirect=${encodeURIComponent(`/e/${encodeURIComponent(codigo)}`)}`;
+  return `/login?redirect=${encodeURIComponent(urlDelSobre(codigo))}`;
 }
 
 export function mensajeParaAnonimo(): string {

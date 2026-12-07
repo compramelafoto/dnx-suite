@@ -34,7 +34,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
   const base = `/api/e/${encodeURIComponent(codigo)}`;
   const d = vista.detalle;
   const esLab = vista.actor === "LAB";
-  const tono = tonoDelEstado(vista.textoDelEstado);
+  const tono = tonoDelEstado(vista.paso);
   const enCurso = tono === "EN_CURSO";
 
   // Abrir el QR con sesión puede registrar «En poder de la escuela»: eso lo hace la API, nunca el render.
@@ -147,13 +147,13 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
           </div>
         ) : null}
 
-        {esLab && d?.tipo === "COMUN" && vista.acciones.includes("ENTREGADO") && enCurso ? (
+        {esLab && d?.retiraCliente && enCurso ? (
           <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800">
             PAGADO — no cobrar al cliente; lo factura el fotógrafo.
           </p>
         ) : null}
 
-        {d?.dondeRetirar && !esLab && enCurso ? (
+        {d?.retiraCliente && d.dondeRetirar && !esLab && enCurso ? (
           <div className="mt-4 rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-700">
             <p className="text-xs uppercase tracking-wide text-gray-500">Dónde retirar</p>
             <p className="mt-1 font-semibold text-gray-900">{d.dondeRetirar.nombre}</p>
@@ -217,13 +217,13 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
 
         {vista.actor === "CLIENTE" && enCurso && !botones.length ? (
           <p className="mt-5 text-sm text-gray-500">
-            {d?.dondeRetirar
+            {d?.retiraCliente
               ? "Cuando esté listo para retirar te avisamos por correo. Al retirarlo, vas a poder confirmar acá que lo recibiste."
               : "Cuando tengas el sobre en la mano, vas a poder confirmar acá que lo recibiste."}
           </p>
         ) : null}
 
-        {esLab && d?.tipo === "COMUN" && enCurso && !botones.length ? (
+        {esLab && d?.tipo === "COMUN" && !d.retiraCliente && enCurso ? (
           <p className="mt-5 text-sm text-gray-500">Este pedido lo retira el fotógrafo: no se entrega en el laboratorio.</p>
         ) : null}
 

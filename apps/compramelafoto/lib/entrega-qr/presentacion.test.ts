@@ -10,6 +10,7 @@ import {
   textoDeAccionHecha,
   tonoDelEstado,
   urlDeInicioDeSesion,
+  urlDelSobre,
 } from "./presentacion";
 
 describe("textos de las acciones", () => {
@@ -55,19 +56,25 @@ describe("franjaEnEscuela", () => {
 
 describe("tonoDelEstado", () => {
   it("distingue entregado, cancelado y en curso", () => {
-    assert.equal(tonoDelEstado("Entregado"), "ENTREGADO");
-    assert.equal(tonoDelEstado("Cancelado"), "CANCELADO");
-    assert.equal(tonoDelEstado("Listo para entregar"), "EN_CURSO");
-    assert.equal(tonoDelEstado("Listo para retirar"), "EN_CURSO");
+    assert.equal(tonoDelEstado("ENTREGADO"), "ENTREGADO");
+    assert.equal(tonoDelEstado("CANCELADO"), "CANCELADO");
+    assert.equal(tonoDelEstado("PARA_ENTREGAR"), "EN_CURSO");
+    assert.equal(tonoDelEstado("PREPARACION"), "EN_CURSO");
+  });
+});
+
+describe("urlDelSobre", () => {
+  it("apunta a /q/<codigo>", () => {
+    assert.equal(urlDelSobre("pAB.cd"), "/q/pAB.cd");
   });
 });
 
 describe("urlDeInicioDeSesion", () => {
   it("vuelve al QR con el parámetro redirect de /login", () => {
-    assert.equal(urlDeInicioDeSesion("pAB.cd"), "/login?redirect=%2Fe%2FpAB.cd");
+    assert.equal(urlDeInicioDeSesion("pAB.cd"), "/login?redirect=%2Fq%2FpAB.cd");
   });
   it("codifica los códigos raros", () => {
-    assert.equal(urlDeInicioDeSesion("a/b"), "/login?redirect=%2Fe%2Fa%252Fb");
+    assert.equal(urlDeInicioDeSesion("a/b"), "/login?redirect=%2Fq%2Fa%252Fb");
   });
 });
 

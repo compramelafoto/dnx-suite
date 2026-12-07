@@ -12,6 +12,7 @@ import {
   veFotos,
   type Accion,
   type Actor,
+  type Paso,
   type DatosParaActor,
   type TipoDePedido,
 } from "./reglas";
@@ -34,6 +35,8 @@ export type VistaDelSobre = {
   acciones: Accion[];
   codigo: string;
   textoDelEstado: string;
+  /** Paso unificado del pedido (el que ya ve el estado: no es dato sensible). */
+  paso: Paso;
   fotografo: string;
   /** Alumno (escolar) o cliente (común), abreviado si el que escanea no tiene sesión. */
   nombre: string;
@@ -50,6 +53,8 @@ export type VistaDelSobre = {
     fotos: Array<{ photoId: number; tipos: string[] }>;
     disenos: number[];
     dondeRetirar: PedidoDelSobre["dondeRetirar"];
+    /** Pedido común que retira el cliente en el laboratorio (ya pagado: el lab no cobra). */
+    retiraCliente: boolean;
     /** «En poder de la escuela»: nombre abreviado de quien lo recibió y cuándo (ISO). */
     enEscuela: { nombre: string; at: string } | null;
     /** Sólo para el cliente con digitales: enlace al centro de descargas, o «vencidas». */
@@ -112,6 +117,7 @@ export async function armarVistaCon(deps: DepsDeVista, p: PedidoDelSobre, actor:
       acciones: [],
       codigo: p.codigo,
       textoDelEstado: p.textoDelEstado,
+      paso: p.reglas.paso,
       fotografo: p.fotografo,
       nombre: nombreAbreviado(nombreCompleto),
       detalle: null,
@@ -126,6 +132,7 @@ export async function armarVistaCon(deps: DepsDeVista, p: PedidoDelSobre, actor:
     acciones: accionesPermitidas(actor, p.reglas),
     codigo: p.codigo,
     textoDelEstado: p.textoDelEstado,
+    paso: p.reglas.paso,
     fotografo: p.fotografo,
     nombre: nombreCompleto,
     detalle: {
@@ -140,6 +147,7 @@ export async function armarVistaCon(deps: DepsDeVista, p: PedidoDelSobre, actor:
       fotos: veFotos(actor) ? p.fotos : [],
       disenos: veDisenos(actor) ? p.disenos : [],
       dondeRetirar: p.dondeRetirar,
+      retiraCliente: p.reglas.retiraCliente,
       enEscuela: registro ? { nombre: nombreAbreviado(registro.nombre), at: registro.at.toISOString() } : null,
       descargas,
     },
