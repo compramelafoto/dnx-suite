@@ -42,6 +42,8 @@ async function avisarAFotoffice(labId: number, version: number) {
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secreto ?? ""}` },
       body: JSON.stringify({ labId, version }),
       signal: AbortSignal.timeout(10_000),
+      // Una redirección perdería el secreto: mejor que falle a la vista.
+      redirect: "error",
     });
     if (!res.ok) console.error(`[lista-compartida] aviso a FOTOFFICE respondió ${res.status} (lab ${labId} v${version})`);
   } catch (e) {

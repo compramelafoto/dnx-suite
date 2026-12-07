@@ -11,12 +11,16 @@ export function duenioDeLista(lab: { userId: number | null; approvalStatus: stri
   return lab.userId != null && lab.approvalStatus === "APPROVED" ? "LAB" : "PLATAFORMA";
 }
 
-/** Bearer contra el secreto compartido. Un secreto vacío o ausente siempre rechaza. */
+/**
+ * Bearer contra el secreto compartido. Un secreto vacío o ausente siempre rechaza. Los dos lados se
+ * recortan: un salto de línea pegado al cargar la variable en Vercel no debe dejar afuera a nadie.
+ */
 export function autorizadoSync(header: string | null, secreto: string | undefined): boolean {
-  if (!secreto) return false;
+  const limpio = secreto?.trim();
+  if (!limpio) return false;
   if (!header || !header.startsWith("Bearer ")) return false;
   const recibido = Buffer.from(header.slice("Bearer ".length).trim());
-  const esperado = Buffer.from(secreto);
+  const esperado = Buffer.from(limpio);
   return recibido.length === esperado.length && timingSafeEqual(recibido, esperado);
 }
 
@@ -38,7 +42,9 @@ export function validarRenglonesEntrantes(
     if (typeof r.costoMinor !== "number" || !Number.isInteger(r.costoMinor) || r.costoMinor <= 0)
       return { ok: false, error: `${donde}: costoMinor debe ser un entero mayor que 0` };
     if (typeof r.fila !== "number" || !Number.isInteger(r.fila)) return { ok: false, error: `${donde}: fila inválida` };
-    for (const k of ["tipo", "categoria", "producto", "unidad", "clave"] as const) {
+    // La categoría puede venir vacía (en FOTOFFICE es opcional), pero tiene que ser texto.
+    if (typeof r.categoria !== "string") return { ok: false, error: `${donde}: categoria inválida` };
+    for (const k of ["tipo", "producto", "unidad", "clave"] as const) {
       if (typeof r[k] !== "string" || (r[k] as string).trim() === "")
         return { ok: false, error: `${donde}: ${k} es obligatorio` };
     }
