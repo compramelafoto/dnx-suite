@@ -89,17 +89,16 @@ export async function agregarLabDelDirectorio(workspaceId: string, lab: LabDirec
  * no existe, si el laboratorio ya está en otro proveedor, si el proveedor ya está vinculado a OTRO
  * laboratorio (las versiones de las listas se mezclarían) o si se lo quiere desvincular habiendo
  * recibido ya listas compartidas. Volver a poner el mismo laboratorio es válido.
+ * Las condiciones van en el `where` del mismo UPDATE: así dos pedidos simultáneos, o una lista que
+ * llega justo en ese momento, no se cuelan entre una lectura y la escritura.
  */
 export async function vincularProveedorALab(workspaceId: string, proveedorId: string, labId: number | null): Promise<boolean> {
-  const actual = await prisma.fotofficeProveedor.findFirst({ where: { id: proveedorId, workspaceId }, select: { labId: true } });
-  if (!actual) return false;
-  if (labId !== null && actual.labId !== null && actual.labId !== labId) return false;
-  if (labId === null && actual.labId !== null) {
-    const recibidas = await prisma.fotofficeListaProveedor.count({ where: { proveedorId, origen: "COMPARTIDA" } });
-    if (recibidas > 0) return false;
-  }
+  const where: Prisma.FotofficeProveedorWhereInput =
+    labId === null
+      ? { id: proveedorId, workspaceId, listasPrecios: { none: { origen: "COMPARTIDA" } } }
+      : { id: proveedorId, workspaceId, OR: [{ labId: null }, { labId }] };
   try {
-    const r = await prisma.fotofficeProveedor.updateMany({ where: { id: proveedorId, workspaceId }, data: { labId } });
+    const r = await prisma.fotofficeProveedor.updateMany({ where, data: { labId } });
     return r.count > 0;
   } catch (e) {
     if (esUnico(e)) return false;

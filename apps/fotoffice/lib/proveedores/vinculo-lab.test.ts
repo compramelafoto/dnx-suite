@@ -83,56 +83,46 @@ describe("agregarLabDelDirectorio", () => {
 });
 
 describe("vincularProveedorALab", () => {
-  const proveedorCon = (labId: number | null) => H.findFirst.mockResolvedValue({ labId });
-
-  it("vincula uno sin laboratorio y devuelve true", async () => {
-    proveedorCon(null);
+  it("vincula con la condición en el mismo UPDATE (sin laboratorio o el mismo)", async () => {
     H.updateMany.mockResolvedValue({ count: 1 });
     expect(await vincularProveedorALab("w1", "p1", 7)).toBe(true);
-    expect(H.updateMany).toHaveBeenCalledWith({ where: { id: "p1", workspaceId: "w1" }, data: { labId: 7 } });
+    expect(H.updateMany).toHaveBeenCalledWith({
+      where: { id: "p1", workspaceId: "w1", OR: [{ labId: null }, { labId: 7 }] },
+      data: { labId: 7 },
+    });
+    expect(H.findFirst).not.toHaveBeenCalled();
   });
 
-  it("cambiar a otro laboratorio → false y sin cambios", async () => {
-    proveedorCon(3);
+  it("cambiar a otro laboratorio (el UPDATE no encuentra fila) → false", async () => {
+    H.updateMany.mockResolvedValue({ count: 0 });
     expect(await vincularProveedorALab("w1", "p1", 7)).toBe(false);
-    expect(H.updateMany).not.toHaveBeenCalled();
   });
 
-  it("volver a poner el mismo laboratorio → ok", async () => {
-    proveedorCon(7);
-    H.updateMany.mockResolvedValue({ count: 1 });
-    expect(await vincularProveedorALab("w1", "p1", 7)).toBe(true);
-  });
-
-  it("desvincular sin listas compartidas → ok", async () => {
-    proveedorCon(7);
-    H.contarListas.mockResolvedValue(0);
+  it("desvincula sólo si no tiene listas COMPARTIDAS, en el mismo UPDATE", async () => {
     H.updateMany.mockResolvedValue({ count: 1 });
     expect(await vincularProveedorALab("w1", "p1", null)).toBe(true);
-    expect(H.contarListas).toHaveBeenCalledWith({ where: { proveedorId: "p1", origen: "COMPARTIDA" } });
+    expect(H.updateMany).toHaveBeenCalledWith({
+      where: { id: "p1", workspaceId: "w1", listasPrecios: { none: { origen: "COMPARTIDA" } } },
+      data: { labId: null },
+    });
   });
 
-  it("desvincular con una lista COMPARTIDA → false y sin cambios", async () => {
-    proveedorCon(7);
-    H.contarListas.mockResolvedValue(1);
+  it("desvincular con lista COMPARTIDA (count 0) → false", async () => {
+    H.updateMany.mockResolvedValue({ count: 0 });
     expect(await vincularProveedorALab("w1", "p1", null)).toBe(false);
-    expect(H.updateMany).not.toHaveBeenCalled();
   });
 
-  it("devuelve false si el proveedor no existe", async () => {
-    H.findFirst.mockResolvedValue(null);
-    expect(await vincularProveedorALab("w1", "nada", 7)).toBe(false);
-    expect(H.updateMany).not.toHaveBeenCalled();
+  it("desvincular un proveedor que ya está en null → ok", async () => {
+    H.updateMany.mockResolvedValue({ count: 1 });
+    expect(await vincularProveedorALab("w1", "p1", null)).toBe(true);
   });
 
   it("devuelve false si el laboratorio ya está en otro proveedor (único)", async () => {
-    proveedorCon(null);
     H.updateMany.mockRejectedValue(new H.ErrorConocido("P2002"));
     expect(await vincularProveedorALab("w1", "p1", 7)).toBe(false);
   });
 
   it("otros errores se propagan", async () => {
-    proveedorCon(null);
     H.updateMany.mockRejectedValue(new Error("caída"));
     await expect(vincularProveedorALab("w1", "p1", 7)).rejects.toThrow("caída");
   });
