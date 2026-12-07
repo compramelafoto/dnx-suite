@@ -18,6 +18,8 @@ import {
   esFormaDePago,
   ofertaDelWorkspace,
   ofertaVigente,
+  tipoDeFiesta,
+  type TipoFiesta,
   type FormaDePagoOferta,
   type OfertaFotolibro,
 } from "./oferta";
@@ -74,6 +76,18 @@ export async function resolverClienteDeOferta(workspaceId: string, token: unknow
     email: gc.email?.trim() || null,
     telefono: gc.phone?.trim() || null,
   };
+}
+
+/** El tipo de fiesta del cliente según sus pedidos de cobertura (`tipoDeFiesta`). Sin contacto, «FIESTA». */
+export async function fiestaDelCliente(workspaceId: string, clientId: string | null): Promise<TipoFiesta> {
+  if (!clientId) return "FIESTA";
+  const pedidos = await prisma.fotofficePedido.findMany({
+    where: { workspaceId, clientId },
+    orderBy: { createdAt: "desc" },
+    take: 50,
+    select: { status: true, items: true },
+  });
+  return tipoDeFiesta(pedidos);
 }
 
 export type CuotaOferta = { posicion: number; vence: string; importe: number; pagada: boolean };
@@ -230,7 +244,7 @@ export async function confirmarFotolibro(workspaceId: string, token: unknown, fo
       const ctx = await d.ctxDelDuenio(workspaceId);
       if (!ctx) return { ok: false, error: MENSAJES_OFERTA.fallo };
       const clientId = await d.cliente(workspaceId, c);
-      const p = datosDelPedido(oferta, forma, hoy);
+      const p = datosDelPedido(oferta, forma, hoy, await fiestaDelCliente(workspaceId, clientId));
       const alta = await d.crear(ctx, {
         clientId,
         items: p.items,

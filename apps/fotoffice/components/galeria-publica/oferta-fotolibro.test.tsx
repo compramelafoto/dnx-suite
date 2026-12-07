@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { montosDeOferta, ofertaDelWorkspace, WORKSPACE_DNX_ESTUDIO } from "@/lib/fotolibro-oferta/oferta";
+import { montosDeOferta, ofertaDelWorkspace, textosParaFiesta, WORKSPACE_DNX_ESTUDIO } from "@/lib/fotolibro-oferta/oferta";
 import type { VistaPedidoOferta } from "@/lib/fotolibro-oferta/servidor";
 import { OfertaFotolibro } from "./oferta-fotolibro";
 
@@ -8,7 +8,7 @@ const oferta = ofertaDelWorkspace(WORKSPACE_DNX_ESTUDIO)!;
 const base = {
   saludo: "Hola, Ana",
   estudio: "DNX Estudio",
-  textos: oferta.textos,
+  textos: textosParaFiesta(oferta.textos, "CASAMIENTO"),
   montos: montosDeOferta(oferta),
   venceTexto: oferta.venceTexto,
   galeriaHref: "/w/dnxestudio/galeria/tok",
@@ -20,9 +20,16 @@ const base = {
 const texto = (html: string) => html.replace(/ /g, " ");
 
 describe("pantalla de la oferta del fotolibro", () => {
+  it("con logo, arriba y centrado, sin mandar la dirección de la página", () => {
+    const html = renderToStaticMarkup(<OfertaFotolibro {...base} logoUrl="https://logo.test/dnx.png" inicial={null} />);
+    expect(html).toMatch(/<div class="mb-6 flex justify-center"><img src="https:\/\/logo.test\/dnx.png" alt="DNX Estudio" class="h-\[88px\][^"]*" referrerPolicy="no-referrer"/);
+  });
+
   it("antes de confirmar: saludo, lo que incluye, las dos formas con sus montos y el vencimiento", () => {
     const html = texto(renderToStaticMarkup(<OfertaFotolibro {...base} inicial={null} />));
     expect(html).toContain("Hola, Ana");
+    expect(html).toContain("Tu casamiento, en un fotolibro para siempre");
+    expect(html).not.toContain("<img");
     expect(html).toContain("Impresión química");
     expect(html).toContain("caja de madera");
     expect(html).toContain("$ 536.000");

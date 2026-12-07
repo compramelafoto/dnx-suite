@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claveDelPedidoOferta, datosDelPedido, esFormaDePago, montosDeOferta, ofertaDelWorkspace, ofertaVigente, saludo, WORKSPACE_DNX_ESTUDIO } from "./oferta";
+import { textosParaFiesta, tipoDeFiesta, claveDelPedidoOferta, datosDelPedido, esFormaDePago, montosDeOferta, ofertaDelWorkspace, ofertaVigente, saludo, WORKSPACE_DNX_ESTUDIO } from "./oferta";
 
 const oferta = ofertaDelWorkspace(WORKSPACE_DNX_ESTUDIO)!;
 
@@ -61,5 +61,60 @@ describe("oferta del fotolibro: piezas", () => {
     expect(saludo("Ana María Gómez")).toBe("Hola, Ana");
     expect(saludo("  ")).toBe("Hola");
     expect(saludo(null)).toBe("Hola");
+  });
+});
+
+describe("oferta del fotolibro: tipo de fiesta", () => {
+  const pedido = (...nombres: (string | { nombre: string; opcional?: boolean })[]) => ({
+    status: "CONFIRMADO",
+    items: nombres.map((n) => (typeof n === "string" ? { nombre: n, opcional: false } : n)),
+  });
+
+  it.each([
+    ["Cobertura 15 años full", "QUINCE"],
+    ["Cobertura fiesta de 15", "QUINCE"],
+    ["Cobertura boda civil", "CASAMIENTO"],
+    ["Cobertura Casamiento completo", "CASAMIENTO"],
+    ["Cobertura cumple 50", "CUMPLEANOS"],
+    ["Cobertura cumpleaños infantil", "CUMPLEANOS"],
+    ["Cobertura Bautismo", "BAUTISMO"],
+    ["Cobertura evento corporativo", "FIESTA"],
+  ])("%s → %s", (nombre, tipo) => {
+    expect(tipoDeFiesta([pedido(nombre)])).toBe(tipo);
+  });
+
+  it("sin pedidos, o sólo con video, opcionales, cancelados u otros productos: «tu fiesta»", () => {
+    expect(tipoDeFiesta([])).toBe("FIESTA");
+    expect(tipoDeFiesta([pedido("Cobertura video 15 años")])).toBe("FIESTA");
+    expect(tipoDeFiesta([pedido({ nombre: "Cobertura boda", opcional: true })])).toBe("FIESTA");
+    expect(tipoDeFiesta([{ ...pedido("Cobertura boda"), status: "CANCELADO" }])).toBe("FIESTA");
+    expect(tipoDeFiesta([pedido("Fotolibro 15 años", "Álbum boda")])).toBe("FIESTA");
+    expect(tipoDeFiesta([{ status: "CONFIRMADO", items: null }])).toBe("FIESTA");
+  });
+
+  it("gana el primer pedido reconocido (el más nuevo) y el video de al lado no molesta", () => {
+    expect(tipoDeFiesta([pedido("Cobertura video boda", "Cobertura foto boda"), pedido("Cobertura 15")])).toBe("CASAMIENTO");
+  });
+
+  it("los textos se adaptan y nunca dicen «XV» ni quedan marcadores", () => {
+    const cas = textosParaFiesta(oferta.textos, "CASAMIENTO");
+    expect(cas.titulo).toBe("Tu casamiento, en un fotolibro para siempre");
+    expect(cas.bajada).toMatch(/^Las fotos de tu casamiento merecen/);
+    expect(cas.item).toMatch(/^Fotolibro del casamiento — /);
+    expect(textosParaFiesta(oferta.textos, "QUINCE").titulo).toBe("Tu fiesta de 15, en un fotolibro para siempre");
+    expect(textosParaFiesta(oferta.textos, "CUMPLEANOS").bajada).toMatch(/^Las fotos del cumpleaños/);
+    expect(textosParaFiesta(oferta.textos, "BAUTISMO").titulo).toBe("El bautismo, en un fotolibro para siempre");
+    const fiesta = textosParaFiesta(oferta.textos, "FIESTA");
+    expect(fiesta.titulo).toBe("Tu fiesta, en un fotolibro para siempre");
+    expect(fiesta.item).toMatch(/^Fotolibro de la fiesta — /);
+    for (const t of ["QUINCE", "CASAMIENTO", "CUMPLEANOS", "BAUTISMO", "FIESTA"] as const) {
+      const x = textosParaFiesta(oferta.textos, t);
+      const todo = [x.item, x.etiquetaPedido, x.titulo, x.bajada, ...x.incluye].join(" ");
+      expect(todo).not.toMatch(/\{|\}|XV/);
+    }
+  });
+
+  it("el ítem del pedido usa el tipo de fiesta", () => {
+    expect(datosDelPedido(oferta, "UN_PAGO", "2026-12-07", "QUINCE").items[0]!.nombre).toMatch(/^Fotolibro de la fiesta de 15 — /);
   });
 });

@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { OfertaFotolibro } from "@/components/galeria-publica/oferta-fotolibro";
 import { PedirClave } from "@/components/galeria-publica/pedir-clave";
 import { buildWhatsappUrl } from "@/lib/contact/whatsapp";
-import { montosDeOferta, ofertaDelWorkspace, ofertaVigente, saludo } from "@/lib/fotolibro-oferta/oferta";
-import { resolverClienteDeOferta, vistaDelPedidoOferta } from "@/lib/fotolibro-oferta/servidor";
+import { montosDeOferta, ofertaDelWorkspace, ofertaVigente, saludo, textosParaFiesta } from "@/lib/fotolibro-oferta/oferta";
+import { fiestaDelCliente, resolverClienteDeOferta, vistaDelPedidoOferta } from "@/lib/fotolibro-oferta/servidor";
 import { pasaLaClave } from "@/lib/galerias/clave-acceso-servidor";
 import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import { sitioDelWorkspace, workspaceDelSlug } from "@/lib/presupuestos/sitio";
@@ -33,15 +33,22 @@ export default async function FotolibroGaleriaPage({ params }: { params: Promise
   if (!(await pasaLaClave(workspaceId)) && !(await abreAlguienDelEquipo(workspaceId))) return <PedirClave slug={workspaceSlug} />;
   const cliente = await resolverClienteDeOferta(workspaceId, token);
   if (!cliente) notFound();
-  const [pedido, sitio] = await Promise.all([vistaDelPedidoOferta(workspaceId, cliente.galeriaClienteId), sitioDelWorkspace(workspaceId)]);
+  const [pedido, sitio, fiesta] = await Promise.all([
+    vistaDelPedidoOferta(workspaceId, cliente.galeriaClienteId),
+    sitioDelWorkspace(workspaceId),
+    fiestaDelCliente(workspaceId, cliente.clientId),
+  ]);
   if (!pedido && !ofertaVigente(oferta, diaEnBuenosAires(new Date()))) notFound();
 
   const estudio = sitio?.nombre?.trim() || "el estudio";
+  // Sólo un logo servido por https (como en el enlace del pedido).
+  const logoUrl = sitio?.logoUrl && /^https:\/\//i.test(sitio.logoUrl) ? sitio.logoUrl : null;
   return (
     <OfertaFotolibro
       saludo={saludo(cliente.nombre)}
       estudio={estudio}
-      textos={oferta.textos}
+      logoUrl={logoUrl}
+      textos={textosParaFiesta(oferta.textos, fiesta)}
       montos={montosDeOferta(oferta)}
       venceTexto={oferta.venceTexto}
       galeriaHref={`/w/${workspaceSlug}/galeria/${encodeURIComponent(token)}`}
