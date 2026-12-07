@@ -154,7 +154,8 @@ describe("efectoDeAbrir", () => {
   });
   it("no registra si ya está entregado o cancelado", () => {
     assert.deepEqual(efectoDeAbrir("ESCUELA", { ...escolar("ENTREGADO"), paso: "ENTREGADO" }), nada);
-    assert.deepEqual(efectoDeAbrir("ESCUELA", { ...escolar("EN_IMPRENTA"), paso: "CANCELADO" }), { registrarEnEscuela: false, moverAParaEntregar: true });
+    assert.deepEqual(efectoDeAbrir("ESCUELA", { ...escolar("EN_IMPRENTA"), paso: "CANCELADO" }), nada);
+    assert.deepEqual(efectoDeAbrir("ESCUELA", { ...escolar("EN_IMPRENTA"), paso: "ENTREGADO" }), nada);
     assert.deepEqual(efectoDeAbrir("ESCUELA", { ...escolar("PARA_ENTREGAR"), paso: "ENTREGADO" }), { registrarEnEscuela: false, moverAParaEntregar: false });
   });
   it("otros actores y pedidos comunes no tienen efecto", () => {

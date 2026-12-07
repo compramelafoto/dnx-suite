@@ -118,8 +118,9 @@ export function nombreAbreviado(nombre: string): string {
 /** Qué hace abrir el QR con sesión: sólo la escuela en un pedido escolar. */
 export function efectoDeAbrir(actor: Actor, r: Reglas): { registrarEnEscuela: boolean; moverAParaEntregar: boolean } {
   if (actor !== "ESCUELA" || r.tipo === "COMUN") return { registrarEnEscuela: false, moverAParaEntregar: false };
+  const vivo = r.paso !== "ENTREGADO" && r.paso !== "CANCELADO";
   return {
-    registrarEnEscuela: r.paso !== "ENTREGADO" && r.paso !== "CANCELADO",
-    moverAParaEntregar: r.pasoEscolar === "PARA_IMPRIMIR" || r.pasoEscolar === "EN_IMPRENTA",
+    registrarEnEscuela: vivo,
+    moverAParaEntregar: vivo && (r.pasoEscolar === "PARA_IMPRIMIR" || r.pasoEscolar === "EN_IMPRENTA"),
   };
 }
