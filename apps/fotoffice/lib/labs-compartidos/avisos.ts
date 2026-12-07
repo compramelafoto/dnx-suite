@@ -358,11 +358,6 @@ export async function usarListaCompartida(
           : { resumen: nuevo as unknown as Prisma.InputJsonValue },
       });
       if (r.count !== 1) throw new YaResuelto();
-      // Los avisos más viejos del proveedor quedan superados por éste: se cierran juntos.
-      await tx.fotofficeAvisoListaLab.updateMany({
-        where: { workspaceId, proveedorId: a.proveedorId, estado: "PENDIENTE", id: { in: (await grupoPendiente(tx, workspaceId, a.proveedorId)).filter((g) => g.id !== avisoId).map((g) => g.id) } },
-        data: { estado: "DEJADO", resueltoAt: new Date() },
-      });
       return { ok: true as const, cambios: cambios.length };
     });
   } catch (e) {

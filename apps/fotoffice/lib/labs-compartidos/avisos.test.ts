@@ -432,6 +432,25 @@ describe("avisos encadenados del mismo proveedor", () => {
     expect(estado("v3")).toBe("DEJADO");
   });
 
+  it("Usar la lista compartida no cierra el aviso viejo y conserva su costo original", async () => {
+    // v2 (1000 → 1100) quedó pendiente; el estudio cargó una lista propia con 1150; llega v3 con privadaManda.
+    producto("p1", "w1", { costArs: "1150.00", marginPct: "160.87", preferredProveedorId: "prov1" });
+    aviso("v2", "w1", ["p1"]);
+    aviso("v3", "w1", []);
+    (B.datos.fotofficeAvisoListaLab[1]!.resumen as Record<string, unknown>).privadaManda = true;
+    B.datos.fotofficeListaProveedor.push({ id: "lista-v3", workspaceId: "w1", proveedorId: "prov1", origen: "COMPARTIDA", labVersion: 3 });
+    B.datos.fotofficeListaProveedorEmparejamiento.push({ listaId: "lista-v3", productId: "p1", factor: "1", item: { costoArs: "1200.00" } });
+
+    expect(await A.usarListaCompartida("w1", "v3")).toEqual({ ok: true, cambios: 1 });
+    expect(estado("v2")).toBe("PENDIENTE");
+    expect(prod("p1").costArs).toBe("1200.00");
+
+    // 3000 / 1000 = 200 % sobre 1200 → 3600 (y no 3000 / 1150 sobre 1200).
+    expect(await A.actualizarPreciosDelAviso("w1", "v3", ["p1"], 9)).toEqual({ ok: true, actualizados: 1 });
+    expect(prod("p1").priceArs).toBe("3600.00");
+    expect(estado("v2")).toBe("ACTUALIZADO");
+  });
+
   it("avisosPendientes devuelve uno por proveedor (el más reciente)", async () => {
     encadenados();
     aviso("otro", "w1", ["p1"], { proveedorId: "prov2" });
