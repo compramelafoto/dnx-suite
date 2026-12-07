@@ -129,6 +129,18 @@ describe("confirmar el fotolibro", () => {
     expect(v?.estado).toEqual(a.estado);
   });
 
+  it("el ítem del pedido sale con el tipo de fiesta de las coberturas del cliente", async () => {
+    B.agregar("fotofficePedido", {
+      id: "ped-cobertura", workspaceId: "ws-1", number: "7", clientId: "cli-1", status: "ENTREGADO", totalArs: "900000.00", totals: {},
+      items: [{ nombre: "Cobertura casamiento completo", opcional: false }], createdAt: new Date("2026-03-01"),
+    });
+    expect(await S.fiestaDelCliente("ws-1", "cli-1")).toBe("CASAMIENTO");
+    expect(await S.fiestaDelCliente("ws-1", null)).toBe("FIESTA");
+    await S.confirmarFotolibro("ws-1", TOKEN, "UN_PAGO", deps);
+    const nuevo = pedidos().find((p) => p.altaKey === "fotolibro-oferta-gc1")!;
+    expect((nuevo.items as { nombre: string }[])[0]!.nombre).toMatch(/^Fotolibro del casamiento — /);
+  });
+
   it("sin contacto en la galería: se busca o crea uno y el pedido va a su nombre", async () => {
     B.datos.fotofficeGaleriaCliente[0]!.clientId = null;
     const r = await S.confirmarFotolibro("ws-1", TOKEN, "UN_PAGO", deps);
