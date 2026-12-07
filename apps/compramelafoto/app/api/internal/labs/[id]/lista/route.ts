@@ -2,7 +2,7 @@
  * Lista compartida de precios de un laboratorio.
  *   GET  → lista publicada (404 si no hay ninguna)
  *   POST → publica una lista nueva cargada por la plataforma (sólo si el laboratorio no es dueño)
- * Protegida con `Authorization: Bearer <CLF_CONSULTA_USUARIOS_SECRET>`.
+ * Protegida con `Authorization: Bearer <LABS_SYNC_SECRET>`.
  */
 import { after, NextResponse } from "next/server";
 import { obtenerListaPublicada, publicarLista } from "@/lib/labs/lista-compartida/repositorio";
@@ -24,7 +24,7 @@ function parseLabId(raw: string): number | null {
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(req: Request, ctx: Ctx) {
-  if (!autorizadoSync(req.headers.get("authorization"), process.env.CLF_CONSULTA_USUARIOS_SECRET))
+  if (!autorizadoSync(req.headers.get("authorization"), process.env.LABS_SYNC_SECRET))
     return json({ error: "No autorizado" }, 401);
   const labId = parseLabId((await ctx.params).id);
   if (labId === null) return json({ error: "labId inválido" }, 400);
@@ -34,7 +34,7 @@ export async function GET(req: Request, ctx: Ctx) {
 }
 
 async function avisarAFotoffice(labId: number, version: number) {
-  const secreto = process.env.CLF_CONSULTA_USUARIOS_SECRET;
+  const secreto = process.env.LABS_SYNC_SECRET;
   const base = process.env.FOTOFFICE_BASE_URL ?? "https://fotoffice.com";
   try {
     const res = await fetch(`${base}/api/internal/labs/novedad`, {
@@ -50,7 +50,7 @@ async function avisarAFotoffice(labId: number, version: number) {
 }
 
 export async function POST(req: Request, ctx: Ctx) {
-  if (!autorizadoSync(req.headers.get("authorization"), process.env.CLF_CONSULTA_USUARIOS_SECRET))
+  if (!autorizadoSync(req.headers.get("authorization"), process.env.LABS_SYNC_SECRET))
     return json({ error: "No autorizado" }, 401);
   const labId = parseLabId((await ctx.params).id);
   if (labId === null) return json({ error: "labId inválido" }, 400);
@@ -91,7 +91,11 @@ export async function POST(req: Request, ctx: Ctx) {
   });
 
   if (r.ok) {
-    after(() => avisarAFotoffice(labId, r.version));
+    try {
+      after(() => avisarAFotoffice(labId, r.version));
+    } catch (e) {
+      console.error(`[lista-compartida] no se pudo programar el aviso a FOTOFFICE (lab ${labId} v${r.version})`, e);
+    }
     return json({ version: r.version });
   }
   if (r.status === 404) return json({ error: "Laboratorio inexistente" }, 404);
