@@ -103,8 +103,12 @@ export function leerUpdate(payload: unknown, opciones: { bandeja?: boolean } = {
       texto: texto.slice(0, opciones.bandeja ? MAX_TEXTO_RESPUESTA_BANDEJA : MAX_TEXTO_RESPUESTA),
     };
   }
-  const nombre = nombreDe(de);
-  return { tipo: "START", chatId, chatPrivado: chat?.type === "private", codigo: start[1] ?? null, nombre };
+  // En un grupo, el nombre que importa es el del grupo (el que se muestra en el punto de recepción),
+  // no el de quien tocó el enlace.
+  const chatPrivado = chat?.type === "private";
+  const titulo = typeof chat?.title === "string" ? chat.title.trim().slice(0, 120) : "";
+  const nombre = !chatPrivado && titulo ? titulo : nombreDe(de);
+  return { tipo: "START", chatId, chatPrivado, codigo: start[1] ?? null, nombre };
 }
 
 /** `callback_data` de "Aprobar y enviar": "ap:<id de la aprobación>". */
