@@ -70,7 +70,7 @@ describe("saveVariants", () => {
   it("un id de talle que no es de este producto se trata como inexistente", async () => {
     const tx = variantesTx({ existentes: [{ id: "v1", name: "S", stockQty: 0, isActive: true }] });
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ id: "ajeno", name: "S" })] });
-    expect(r).toEqual({ ok: false, error: "Ese talle no existe." });
+    expect(r).toEqual({ ok: false, error: "Esa opción no existe." });
     expect(tx.productVariant.updateMany).not.toHaveBeenCalled();
   });
 
@@ -106,7 +106,7 @@ describe("saveVariants", () => {
   it("regla 1: no se desactiva un talle con stock", async () => {
     const tx = variantesTx({ existentes: [{ id: "v1", name: "S", stockQty: 3, isActive: true }] });
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ id: "v1", name: "S", isActive: false })] });
-    expect(r).toEqual({ ok: false, error: "Llevá el stock de este talle a cero antes de desactivarlo." });
+    expect(r).toEqual({ ok: false, error: "Llevá el stock de esta opción a cero antes de desactivarlo." });
     expect(tx.productVariant.updateMany).not.toHaveBeenCalled();
   });
 
@@ -140,7 +140,7 @@ describe("saveVariants", () => {
   it("un talle nuevo con el nombre de uno que ya existe (y no vino en el formulario) → error, no un duplicado", async () => {
     const tx = variantesTx({ existentes: [{ id: "v1", name: "M", stockQty: 0, isActive: false }] });
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ name: "m" })] });
-    expect(r).toEqual({ ok: false, error: "Ya existe el talle m. Recargá la página y probá de nuevo." });
+    expect(r).toEqual({ ok: false, error: "Ya existe la opción m. Recargá la página y probá de nuevo." });
     expect(tx.productVariant.createMany).not.toHaveBeenCalled();
   });
 
@@ -156,7 +156,7 @@ describe("saveVariants", () => {
   it("un código ya usado por otro talle del negocio → error antes de escribir", async () => {
     const tx = variantesTx({ ajenas: [{ id: "otra", sku: "R-S", barcode: null }] });
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ name: "S", sku: "R-S" })] });
-    expect(r).toEqual({ ok: false, error: "Ya tenés otro talle con el código R-S." });
+    expect(r).toEqual({ ok: false, error: "Ya tenés otra opción con el código R-S." });
     expect(tx.productVariant.createMany).not.toHaveBeenCalled();
     expect(tx.productVariant.findMany).toHaveBeenLastCalledWith({
       where: {
@@ -171,13 +171,13 @@ describe("saveVariants", () => {
   it("un código de barras ya usado por otro talle del negocio → error", async () => {
     const tx = variantesTx({ ajenas: [{ id: "otra", sku: null, barcode: "779123" }] });
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ name: "S", barcode: "779123" })] });
-    expect(r).toEqual({ ok: false, error: "Ya tenés otro talle con el código de barras 779123." });
+    expect(r).toEqual({ ok: false, error: "Ya tenés otra opción con el código de barras 779123." });
   });
 
   it("si otro guardado ganó la carrera por un código, se cae todo (lanza para que la transacción vuelva atrás)", async () => {
     const tx = variantesTx({ creadas: 0 });
     await expect(saveVariants(tx as never, { ...base, variants: [talle({ name: "S", sku: "R-S" })] })).rejects.toThrow(
-      "Otro talle tomó ese código mientras guardabas. Probá de nuevo.",
+      "Otra opción tomó ese código mientras guardabas. Probá de nuevo.",
     );
   });
 
@@ -196,10 +196,10 @@ describe("saveVariants", () => {
     });
     expect(tx.stockMovement.create).toHaveBeenCalledTimes(2);
     expect(tx.stockMovement.create).toHaveBeenNthCalledWith(1, {
-      data: expect.objectContaining({ variantId: null, qty: -5, reason: "AJUSTE", note: "Paso del stock al primer talle", createdByUserId: 7 }),
+      data: expect.objectContaining({ variantId: null, qty: -5, reason: "AJUSTE", note: "Paso del stock a la primera opción", createdByUserId: 7 }),
     });
     expect(tx.stockMovement.create).toHaveBeenNthCalledWith(2, {
-      data: expect.objectContaining({ variantId: "nueva1", qty: 5, reason: "AJUSTE", note: "Paso del stock al primer talle" }),
+      data: expect.objectContaining({ variantId: "nueva1", qty: 5, reason: "AJUSTE", note: "Paso del stock a la primera opción" }),
     });
     // El total del producto baja y vuelve a subir por lo mismo: la suma sigue cuadrando.
     expect(tx.product.update).toHaveBeenNthCalledWith(1, { where: { id: "p1" }, data: { stockQty: { decrement: 5 } } });
@@ -226,7 +226,7 @@ describe("saveVariants", () => {
     const r = await saveVariants(tx as never, { ...base, variants: [talle({ name: "S", isActive: false })] });
     expect(r).toEqual({
       ok: false,
-      error: "Para pasar el stock que ya tenía el producto, al menos un talle tiene que estar activo.",
+      error: "Para pasar el stock que ya tenía el producto, al menos una opción tiene que estar activa.",
     });
     expect(tx.productVariant.createMany).not.toHaveBeenCalled();
   });
