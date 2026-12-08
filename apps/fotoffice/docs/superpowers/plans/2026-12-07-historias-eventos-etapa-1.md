@@ -306,6 +306,96 @@ apps/fotoffice/vercel.json                               (2 crons)
 
 ---
 
+## Cambios del 08/12 (Daniel vio la hoja de collages) — se ejecutan ANTES de las Tasks 10 y 11
+
+Spec: sección 11 del diseño. Orden de ejecución: 13 → 14 → 15 → 16 → 17 → 10 → 11 → 12. Las Tasks 10 y 11
+de arriba se ejecutan con los agregados indicados en «Agregados a la Task 10/11».
+
+### Task 13: Nombre del evento en lugar de frase
+
+**Files:** Modify `lib/historias/tipo-evento.ts`, `tipo-evento.test.ts`; Delete `lib/historias/frases.ts` (y sus tests).
+
+**Interfaces:**
+- Produces:
+  ```ts
+  export function nombreDelEvento(nombreGaleria: string, tipo: TipoEvento): string | null;
+  // XV → "XV Jazmin" / "XV Catu y Rochi"; BODA → "Boda de Sofía y Franco"; CUMPLE → "Cumple Juan";
+  // BAUTISMO → "Bautismo Gianni" o "Comunión Eloy" (según la palabra de la galería); SESION → "Sesión Guillermina";
+  // OTRO → el nombre de pila si lo hay ("Rosa"), si no null. Sin nombre → "XV", "Boda", etc. NO: null para no mostrar sólo la palabra.
+  export function nombresDePila(nombreGaleria: string, tipo: TipoEvento): string | null; // "Jazmin", "Sofía y Franco" (lo que hoy devuelve nombreParaHistoria sin "XV de")
+  ```
+- Se mantiene toda la protección de apellidos actual (los 94 nombres reales siguen sin apellidos). `nombreParaHistoria` y `fraseDelDia` se eliminan; nadie más los usa todavía.
+- [ ] **Step 1: Tests:** «XV Jazmin» → "XV Jazmin"; «Fiesta XV de Orne» → "XV Orne"; «Sofía y Franco» → "Boda de Sofía y Franco"; «Boda Agos & Yamil» → "Boda de Agos y Yamil"; «Cumple 40 Años Juan Palma» → "Cumple Juan"; «Comunión Eloy» → "Comunión Eloy"; «Fotos de Rosa María Gaibazzi» → "Rosa"; «Casamiento Pérez» → null; «Fiesta XV» → null. Recorrer `nombres.txt` del controlador (ruta en el brief) y que ninguno muestre apellido.
+- [ ] **Step 2–4:** FAIL → implementar → PASS. **Step 5:** Commit `Historias: el nombre del evento reemplaza a las frases`.
+
+### Task 14: Plantillas sobrias sin cortar cabezas
+
+**Files:** Rewrite `lib/historias/collages/plantillas.ts`, `plantillas.test.ts`, `collages/recursos.ts`; Modify `lib/historias/render.ts` (recorte).
+
+**Interfaces:** mismas exportaciones que la Task 6, con estos cambios:
+- `PlantillaHistoria` agrega `uso: "EVENTO" | "DEDICATORIA"`; el contrato pierde `frase` y queda `foto1..foto4`, `nombre`, `logo` (DEDICATORIA: `foto1`, `titulo` («Felices 16»), `nombre`, `logo`).
+- `fotos: 1|2|3|4`; cada hueco declara `aspecto: "VERTICAL" | "HORIZONTAL"` y su caja tiene proporción **2:3 o 3:2 exacta** (±1 %).
+- `elegirPlantilla` sólo considera `uso: "EVENTO"`; nueva `elegirPlantillaDedicatoria(semilla)`.
+- Render: con proporción igual no hay recorte; si la foto no es 2:3/3:2 exacta, `fit: "cover"` con `position: "north"` para verticales y `"centre"` para horizontales (nunca cortar arriba en una vertical).
+- Estilo (spec 11.1): fondos lisos blanco/negro/gris oscuro/crema, una tipografía recta, sin cursivas doradas, sin círculos/óvalos, sin neón, sin degradados de color, sin la palabra «princesa» ni frases. ≥ 12 plantillas EVENTO y ≥ 3 DEDICATORIA.
+- [ ] **Step 1: Tests:** ≥ 12 EVENTO y ≥ 3 DEDICATORIA; cada hueco con proporción 2:3 o 3:2 (±1 %); ningún nodo de texto contiene «princesa»; ninguna forma elíptica/círculo; zona segura igual que antes; `elegirPlantilla` sigue sin repetir las 2 últimas.
+- [ ] **Step 2–4:** FAIL → implementar → PASS.
+- [ ] **Step 5:** Hoja de muestra nueva (fuera del repo, como la Task 6), cada collage con fotos de **una sola carpeta** de muestra y su nombre real de ejemplo; el controlador se la muestra a Daniel.
+- [ ] **Step 6:** Commit `Historias: plantillas sobrias sin cortar cabezas`.
+
+### Task 15: Columnas para fechas, protagonistas y dedicatorias
+
+**Files:** Modify `packages/db/prisma/schema.prisma`; Create `packages/db/prisma/migrations/20270318090000_fotoffice_historias_dedicatorias/migration.sql`.
+- `FotofficeGaleria`: `fechaEvento DateTime? @db.Date`, `pasoMedianoche Boolean?`, `fechaFestejo DateTime? @db.Date`, `fechasRevisar Boolean @default(false)`, `fechasLeidasEn DateTime?`, `protagonistas String[] @default([])`.
+- `FotofficeHistoria`: `motivo String @default("EVENTO")` (CHECK `EVENTO|ANIVERSARIO|CUMPLE`); el único pasa de `[galeriaId, ordinal]` a `[galeriaId, motivo, ordinal]` (en dedicatorias `ordinal` = año calendario).
+- [ ] Steps: schema → SQL → `prisma validate/generate` → (controlador aplica en Neon) → Commit `Historias: fechas reales, protagonistas y dedicatorias (tablas)`.
+- Ajuste en `plan.ts`: `planificar` sólo considera existentes con `motivo = "EVENTO"` para ordinales, pero **todas** (incluidas dedicatorias) para cupo y lugares ocupados; `HistoriaExistente` suma `motivo`.
+
+### Task 16: Leer la fecha real de las fotos (EXIF)
+
+**Files:** Create `lib/historias/fechas.ts`, `fechas.test.ts`, `lib/historias/fechas-servidor.ts`.
+- Produces:
+  ```ts
+  export type Toma = { fecha: string /* YYYY-MM-DD */; hora: number /* 0-23 */ };
+  export function tomaDesdeExif(texto: string | undefined): Toma | null; // "2025:03:08 23:41:02" → {fecha:"2025-03-08", hora:23}
+  export function calcularFechas(tomas: Toma[], tipo: "XV" | "BODA", anioGaleria: number | null):
+    { fechaEvento: string; pasoMedianoche: boolean; fechaFestejo: string; revisar: boolean } | null;
+  export function esFiesta(nombreGaleria: string, tipo: TipoEvento): boolean; // XV/BODA sin sesión|pre|previa|book
+  // fechas-servidor.ts
+  export async function leerFechasDeGaleria(galeriaId: string): Promise<"OK" | "REVISAR" | "SIN_DATOS">;
+  ```
+- Reglas: `fechaEvento` = día más frecuente entre las tomas con hora ≥ 7; `pasoMedianoche` = hay tomas del día siguiente con hora < 7; `fechaFestejo` = BODA → `fechaEvento`; XV → `fechaEvento + 1` si `pasoMedianoche`, si no `fechaEvento`. `revisar` si las tomas abarcan más de 2 días o el año difiere del de `eventDate` del proyecto en más de 1. Leer el texto EXIF (`DateTimeOriginal`) **sin** convertir zona (exifr con `reviveValues: false`). Muestra: las 3 primeras y las 5 últimas fotos `LISTA`/`FOTO` por `order`; `GetObject` con `Range: "bytes=0-262143"` sobre `originalKey` en el R2 privado.
+- [ ] **Step 1: Tests** de `tomaDesdeExif` y `calcularFechas`: XV con fotos 21–23 h del 08/03 y 00–02 h del 09/03 → festejo 09/03; XV de día (14–19 h) → mismo día; BODA que pasa medianoche → festejo = día de la boda; tomas en 4 días distintos → revisar.
+- [ ] **Step 2–4:** FAIL → implementar → PASS. **Step 5:** Commit `Historias: fecha real del evento desde las fotos`.
+
+### Task 17: Dedicatorias (aniversarios y cumpleaños)
+
+**Files:** Create `lib/historias/dedicatorias.ts`, `dedicatorias.test.ts`.
+- Produces:
+  ```ts
+  export type GaleriaFestejo = { id: string; tipo: "XV" | "BODA"; fechaEvento: string; fechaFestejo: string; nombres: string | null; revisar: boolean; historiasActivas: boolean };
+  export function dedicatoriasEntre(gs: GaleriaFestejo[], desde: string, hasta: string /* YYYY-MM-DD ART */):
+    { galeriaId: string; motivo: "ANIVERSARIO" | "CUMPLE"; anio: number; fecha: string; titulo: string; texto: string | null }[];
+  export function tituloDedicatoria(tipo: "XV" | "BODA", aniosDesdeEvento: number): string;
+  ```
+- Reglas: una por galería por año, en el mes/día de `fechaFestejo` (29/02 → 28/02 en años no bisiestos), sólo años posteriores al del evento; XV: edad = 15 + años; «Felices N» si N ≤ 20, «Feliz cumple» si > 20; BODA: «Feliz aniversario». `texto` = `nombres` (de `nombresDePila`, Task 13). Excluye `revisar` y `historiasActivas=false`.
+- Integración (va en la Task 10): `prepararHistorias` crea las dedicatorias de los próximos 7 días con `cuenta: "FOTOGRAFIA"`, `motivo`, `ordinal: anio`, `scheduleAt: instanteART(fecha, "00:00")`, etiquetas = `@dnxestudio` + `protagonistas`; una foto (la mejor vertical) y plantilla DEDICATORIA.
+- [ ] **Step 1: Tests:** XV del 08/03/2025 que pasó medianoche → 09/03/2026 «Felices 16», 09/03/2031 «Felices 21»→ «Feliz cumple»; BODA 2023 → aniversario cada año; nada el mismo año del evento; 29/02.
+- [ ] **Step 2–4:** FAIL → implementar → PASS. **Step 5:** Commit `Historias: aniversarios y cumpleaños`.
+
+### Agregados a la Task 10 (preparación y crons)
+
+- `prepararHistorias` además: (a) `leerFechasDeGaleria` para hasta 15 galerías de fiesta sin `fechasLeidasEn` por corrida; (b) sincroniza `protagonistas` desde el cuestionario (`instagram`, `novia_instagram`, `novio_instagram`) sin pisar los cargados a mano; (c) crea las dedicatorias (Task 17); (d) etiquetas de las historias comunes = otra cuenta DNX + protagonistas + proveedores (máx. 20); (e) pasa a `elegirFotos` las medidas de las fotos ya usadas de la galería (pendiente de la Task 5); (f) historias `PROGRAMADA` con `scheduleAt` vencido hace más de 12 h (interruptor apagado) se reprograman al próximo lugar libre en vez de salir todas juntas.
+- `vercel.json`: el cron de publicar suma `0 3 * * *` (00:00 ART) para las dedicatorias; el test de horarios lo contempla.
+- Texto de la pieza: `nombreHistoria` (si está) o `nombreDelEvento` (Task 13); sin frase.
+
+### Agregados a la Task 11 (panel)
+
+- Caja de la galería: campo «Protagonistas» (cuentas de Instagram), fecha del festejo (editable; muestra si salió de las fotos o se cargó a mano, y el aviso «revisar»).
+- Panel: pestaña «Aniversarios y cumpleaños» con la lista de todas las galerías de fiesta: evento, fecha, cuántos años cumple/celebra la próxima vez, protagonistas, estado (OK / revisar / sin fecha), ordenada por la próxima fecha.
+
+---
+
 ## Etapa 2 (plan aparte, después de que la 1 salga bien)
 
 Videos: job de Cloud Run `dnx-historias` en `dnx-video-worker` (molde `apps/compramelafoto-workers/video`), banco de música y efectos en R2 privado con índice, recetas de video, rama `video_url` en `providers/instagram/instagram-publish.ts` (hoy STORY es sólo imagen), mezcla 2 collages + 1 video vía `formatoDe`, y tandas chicas de música nueva con ElevenLabs a pedido de Daniel.
