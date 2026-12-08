@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import { leerAjustes, type AjustesDelModulo } from "./ajustes";
 import { urlFirmadaHistoria } from "./almacen-historias";
 import { esFiesta } from "./fechas";
@@ -201,30 +201,39 @@ async function historiaDelEspacio(workspaceId: string, id: string) {
   });
 }
 
+type ClienteDb = typeof prisma | Prisma.TransactionClient;
+
 /**
  * Cancela la solicitud de publicación si todavía no salió. Con `liberarClave` además le cambia la
  * clave de idempotencia, así la preparación puede crear una solicitud nueva para la misma historia.
- * false = se está publicando (o ya salió): no se toca.
+ * false = se está publicando (o ya salió): no se toca. `db` puede ser una transacción.
  */
-async function cancelarSolicitud(historiaId: string, solicitudId: string | null, liberarClave: boolean): Promise<boolean> {
+async function cancelarSolicitud(db: ClienteDb, historiaId: string, solicitudId: string | null, liberarClave: boolean): Promise<boolean> {
   if (!solicitudId) return true;
-  const { count } = await prisma.dnxSocialPublishRequest.updateMany({
+  const clave = `fotoffice:historia:${historiaId}:rehecha:${Date.now()}`;
+  const { count } = await db.dnxSocialPublishRequest.updateMany({
     where: { id: solicitudId, status: { in: ["SCHEDULED", "FAILED"] } },
-    data: {
-      status: "CANCELLED",
-      ...(liberarClave ? { idempotencyKey: `fotoffice:historia:${historiaId}:rehecha:${Date.now()}` } : {}),
-    },
+    data: { status: "CANCELLED", ...(liberarClave ? { idempotencyKey: clave } : {}) },
   });
   if (count === 1) return true;
-  const s = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: solicitudId }, select: { status: true } });
+  const s = await db.dnxSocialPublishRequest.findUnique({ where: { id: solicitudId }, select: { status: true } });
   if (!s) return true;
   if (s.status === "CANCELLED" && liberarClave) {
-    await prisma.dnxSocialPublishRequest.updateMany({
-      where: { id: solicitudId, status: "CANCELLED" },
-      data: { idempotencyKey: `fotoffice:historia:${historiaId}:rehecha:${Date.now()}` },
-    });
+    await db.dnxSocialPublishRequest.updateMany({ where: { id: solicitudId, status: "CANCELLED" }, data: { idempotencyKey: clave } });
   }
   return s.status === "CANCELLED";
+}
+
+/**
+ * `prepararUna` falló: guarda el motivo en la historia y arma el aviso. Si el dibujo quedó hecho
+ * (tiene archivo) lo que falló fue programarla (por ejemplo, la cuenta sin conectar).
+ */
+async function avisoDeFallo(historiaId: string, e: unknown, despues: string): Promise<Respuesta> {
+  const motivo = texto(e);
+  const h = await prisma.fotofficeHistoria
+    .update({ where: { id: historiaId }, data: { error: motivo }, select: { archivoKey: true } })
+    .catch(() => null);
+  return no(`${h?.archivoKey ? "No se pudo programar" : "No se pudo dibujar ahora"}: ${motivo}${despues}`);
 }
 
 /**
@@ -236,7 +245,7 @@ export async function sacarHistoria(workspaceId: string, id: string): Promise<Re
   const h = await historiaDelEspacio(workspaceId, id);
   if (!h) return no(NO_EXISTE_HISTORIA);
   if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
-  if (!(await cancelarSolicitud(h.id, h.publishRequestId, false))) return no(PUBLICANDO);
+  if (!(await cancelarSolicitud(prisma, h.id, h.publishRequestId, false))) return no(PUBLICANDO);
   const { count } = await prisma.fotofficeHistoria.updateMany({
     where: { id: h.id, workspaceId, estado: { in: PENDIENTES } },
     data: { estado: "SACADA", error: "La sacaste de la cola." },
@@ -250,44 +259,53 @@ export async function sacarHistoria(workspaceId: string, id: string): Promise<Re
  * galería + motivo + ordinal, id nuevo) y se dibuja en el momento. El id nuevo cambia la semilla
  * con la que la preparación elige la muestra de fotos y la plantilla: con el mismo id saldría igual.
  * La nueva hereda `fotoIds` de la anterior (sin archivo), para que la preparación pueda evitarlas.
- * La solicitud vieja queda CANCELLED y con otra clave, así la nueva puede crear la suya.
+ * Todo en una transacción: la solicitud vieja queda CANCELLED (con otra clave, así la nueva puede
+ * crear la suya) sólo si la historia de verdad se reemplaza; si no, nada cambia.
  */
 export async function rehacerHistoria(workspaceId: string, id: string): Promise<Respuesta> {
   const h = await historiaDelEspacio(workspaceId, id);
   if (!h) return no(NO_EXISTE_HISTORIA);
   if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
-  if (!(await cancelarSolicitud(h.id, h.publishRequestId, true))) return no(PUBLICANDO);
 
-  const nuevaId = await prisma.$transaction(async (tx) => {
+  const resultado = await prisma.$transaction(async (tx): Promise<{ error: string } | { nuevaId: string }> => {
     const vieja = await tx.fotofficeHistoria.findFirst({
       where: { id: h.id, workspaceId, estado: { in: PENDIENTES } },
-      select: { galeriaId: true, motivo: true, ordinal: true, formato: true, cuenta: true, scheduleAt: true, fotoIds: true },
+      select: { publishRequestId: true, galeriaId: true, motivo: true, ordinal: true, formato: true, cuenta: true, scheduleAt: true, fotoIds: true },
     });
-    if (!vieja) return null;
+    if (!vieja) return { error: YA_NO_EN_COLA };
+    const { publishRequestId, ...copia } = vieja;
+    if (!(await cancelarSolicitud(tx, h.id, publishRequestId, true))) return { error: PUBLICANDO };
     await tx.fotofficeHistoria.delete({ where: { id: h.id } });
     const nueva = await tx.fotofficeHistoria.create({
-      data: { workspaceId, ...vieja, estado: "PREPARANDO" },
+      data: { workspaceId, ...copia, estado: "PREPARANDO" },
       select: { id: true },
     });
-    return nueva.id;
+    return { nuevaId: nueva.id };
   });
-  if (!nuevaId) return no(YA_NO_EN_COLA);
+  if ("error" in resultado) return no(resultado.error);
 
   try {
-    await prepararUna(nuevaId);
+    await prepararUna(resultado.nuevaId);
   } catch (e) {
-    const motivo = texto(e);
-    await prisma.fotofficeHistoria.update({ where: { id: nuevaId }, data: { error: motivo } }).catch(() => {});
-    return no(`No se pudo dibujar ahora: ${motivo} Se vuelve a intentar en la preparación de cada mañana.`);
+    return avisoDeFallo(resultado.nuevaId, e, " Se vuelve a intentar en la preparación de cada mañana.");
   }
   return { ok: true, mensaje: "Listo: la rehicimos con otras fotos, a la misma hora." };
 }
 
-/** «Publicar ya»: sale ahora, aunque el interruptor «Publicar» esté apagado. Si falla, su hora no cambia. */
-export async function publicarYa(workspaceId: string, id: string): Promise<Respuesta> {
+export const PEDIR_CONFIRMACION = "«Publicar» está apagado: hay que confirmar que querés publicar igual esta historia.";
+
+/**
+ * «Publicar ya»: sale ahora. Con el interruptor «Publicar» apagado (semana de prueba) también se
+ * puede, pero sólo con `confirmado: true` (el panel lo pregunta). Nunca sin
+ * `DNX_SOCIAL_PUBLISHER_LIVE`. Si falla, su hora no cambia.
+ */
+export async function publicarYa(workspaceId: string, id: string, opciones: { confirmado?: unknown } = {}): Promise<Respuesta> {
   const h = await historiaDelEspacio(workspaceId, id);
   if (!h) return no(NO_EXISTE_HISTORIA);
   if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
+  const ajustes = await leerAjustes(workspaceId);
+  if (!ajustes) return no("Las historias no están encendidas en este espacio.");
+  if (!ajustes.publicar && opciones.confirmado !== true) return no(PEDIR_CONFIRMACION);
   if (process.env.DNX_SOCIAL_PUBLISHER_LIVE !== "true") {
     return no("La publicación real en Instagram está apagada en el servidor (DNX_SOCIAL_PUBLISHER_LIVE). La historia sigue en la cola.");
   }
@@ -295,9 +313,7 @@ export async function publicarYa(workspaceId: string, id: string): Promise<Respu
     try {
       await prepararUna(h.id);
     } catch (e) {
-      const motivo = texto(e);
-      await prisma.fotofficeHistoria.update({ where: { id: h.id }, data: { error: motivo } }).catch(() => {});
-      return no(`No se pudo preparar: ${motivo}`);
+      return avisoDeFallo(h.id, e, "");
     }
   }
   const r = await publicarUna(h.id, { forzar: true });

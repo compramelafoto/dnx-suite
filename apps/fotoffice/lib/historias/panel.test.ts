@@ -6,6 +6,7 @@ import {
   leerProtagonistas,
   leerProveedores,
   origenDeFecha,
+  preguntaPublicarYa,
   proximoFestejo,
 } from "./panel";
 
@@ -102,6 +103,12 @@ describe("leerProtagonistas", () => {
   it("vacío: lista vacía", () => {
     expect(leerProtagonistas("  ")).toEqual({ ok: true, valor: [] });
   });
+  it("acepta enlaces de instagram.com igual que el cuestionario (handleDeCampo)", () => {
+    expect(leerProtagonistas("https://www.instagram.com/Sofi.Gomez/?hl=es, instagram.com/fran")).toEqual({ ok: true, valor: ["sofi.gomez", "fran"] });
+  });
+  it("un enlace que no es de una cuenta (publicación, reel): error", () => {
+    expect(leerProtagonistas("https://instagram.com/p/abc123").ok).toBe(false);
+  });
   it("una cuenta imposible: error que la nombra", () => {
     const r = leerProtagonistas("sofi, juan!perez");
     expect(r.ok).toBe(false);
@@ -142,6 +149,20 @@ describe("leerProveedores", () => {
       ],
     });
   });
+  it("la cuenta del proveedor también acepta el enlace o la palabra sola", () => {
+    expect(
+      leerProveedores([
+        { rubro: "dj", nombre: "DJ Tito", instagram: "https://instagram.com/DJTito" },
+        { rubro: "salon", nombre: "", instagram: "losalamos" },
+      ]),
+    ).toEqual({
+      ok: true,
+      valor: [
+        { rubro: "dj", nombre: "DJ Tito", instagram: "djtito" },
+        { rubro: "salon", nombre: null, instagram: "losalamos" },
+      ],
+    });
+  });
   it("rubro desconocido o cuenta imposible: error", () => {
     expect(leerProveedores([{ rubro: "nave", nombre: "x", instagram: "" }]).ok).toBe(false);
     expect(leerProveedores([{ rubro: "dj", nombre: "x", instagram: "no vale" }]).ok).toBe(false);
@@ -167,5 +188,20 @@ describe("leerAjustesDelFormulario", () => {
     expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "9", horarios: "10:00" }).ok).toBe(false);
     expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "" }).ok).toBe(false);
     expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "25:00" }).ok).toBe(false);
+  });
+});
+
+describe("preguntaPublicarYa", () => {
+  it("con «Publicar» apagado lo avisa, nombra la cuenta y manda confirmado: true", () => {
+    expect(preguntaPublicarYa({ publicar: false, handle: "dnxfotografia", evento: "XV Jazmin" })).toEqual({
+      texto: "“Publicar” está apagado. ¿Publicar igual esta historia ahora en @dnxfotografia?",
+      confirmado: true,
+    });
+  });
+  it("encendido: pregunta común y sin confirmado", () => {
+    const p = preguntaPublicarYa({ publicar: true, handle: "dnxestudio", evento: "XV Jazmin" });
+    expect(p.confirmado).toBeUndefined();
+    expect(p.texto).toContain("@dnxestudio");
+    expect(p.texto).not.toContain("apagado");
   });
 });

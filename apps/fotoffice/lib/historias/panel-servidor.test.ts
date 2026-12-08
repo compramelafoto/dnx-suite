@@ -9,7 +9,7 @@ const H = vi.hoisted(() => ({
   galeria: { findFirst: vi.fn(), findMany: vi.fn(async (_a: any) => [] as any[]), update: vi.fn(async (_a: any) => ({})) },
   proveedor: { deleteMany: vi.fn((a: any) => ({ op: "deleteMany", a })), createMany: vi.fn((a: any) => ({ op: "createMany", a })) },
   cuenta: { findMany: vi.fn(async (_a: any) => [] as any[]) },
-  transaction: vi.fn(async (ops: any): Promise<any> => (typeof ops === "function" ? ops({ fotofficeHistoria: H.historia }) : ops)),
+  transaction: vi.fn(async (ops: any): Promise<any> => (typeof ops === "function" ? ops({ fotofficeHistoria: H.historia, dnxSocialPublishRequest: H.solicitud }) : ops)),
   prepararUna: vi.fn(async (_id: string) => {}),
   publicarUna: vi.fn(async (_id: string, _o: any) => "PUBLICADA"),
   leerAjustes: vi.fn(),
@@ -97,80 +97,121 @@ describe("sacarHistoria", () => {
 });
 
 describe("rehacerHistoria", () => {
-  const vieja = {
+  const copia = {
     galeriaId: "g", motivo: "EVENTO", ordinal: 2, formato: "COLLAGE", cuenta: "ESTUDIO",
     scheduleAt: new Date("2026-12-10T13:00:00Z"), fotoIds: ["f1", "f2"],
   };
+  const vieja = (publishRequestId: string | null) => ({ ...copia, publishRequestId });
 
-  it("cancela y libera la solicitud vieja, la reemplaza por una nueva a la misma hora y la dibuja", async () => {
+  it("en una transacción cancela y libera la solicitud vieja y la reemplaza por una nueva a la misma hora; después la dibuja", async () => {
     H.historia.findFirst
       .mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" })
-      .mockResolvedValueOnce(vieja);
+      .mockResolvedValueOnce(vieja("s1"));
     expect((await rehacerHistoria("w", "h1")).ok).toBe(true);
+    expect(H.transaction).toHaveBeenCalledTimes(1);
     const cancelar = H.solicitud.updateMany.mock.calls[0]![0];
     expect(cancelar.where).toEqual({ id: "s1", status: { in: ["SCHEDULED", "FAILED"] } });
     expect(cancelar.data.status).toBe("CANCELLED");
     expect(cancelar.data.idempotencyKey).toMatch(/^fotoffice:historia:h1:rehecha:\d+$/);
     expect(H.historia.findFirst.mock.calls[1]![0].where).toEqual({ id: "h1", workspaceId: "w", estado: { in: ["PREPARANDO", "PROGRAMADA"] } });
     expect(H.historia.delete).toHaveBeenCalledWith({ where: { id: "h1" } });
-    expect(H.historia.create).toHaveBeenCalledWith({ data: { workspaceId: "w", ...vieja, estado: "PREPARANDO" }, select: { id: true } });
+    expect(H.historia.create).toHaveBeenCalledWith({ data: { workspaceId: "w", ...copia, estado: "PREPARANDO" }, select: { id: true } });
     expect(H.prepararUna).toHaveBeenCalledWith("h-nueva");
   });
 
-  it("si mientras tanto dejó de estar en la cola, no borra nada", async () => {
+  it("si mientras tanto dejó de estar en la cola, no cancela la solicitud ni borra nada", async () => {
     H.historia.findFirst
-      .mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: null })
+      .mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" })
       .mockResolvedValueOnce(null);
     expect((await rehacerHistoria("w", "h1")).ok).toBe(false);
+    expect(H.solicitud.updateMany).not.toHaveBeenCalled();
     expect(H.historia.delete).not.toHaveBeenCalled();
     expect(H.prepararUna).not.toHaveBeenCalled();
   });
 
-  it("si no se puede dibujar ahora, guarda el motivo en la nueva y avisa", async () => {
+  it("si se está publicando, no la reemplaza", async () => {
     H.historia.findFirst
-      .mockResolvedValueOnce({ id: "h1", estado: "PREPARANDO", publishRequestId: null })
-      .mockResolvedValueOnce(vieja);
-    H.prepararUna.mockRejectedValueOnce(new Error("No quedan fotos buenas sin usar en la galería."));
-    const r = await rehacerHistoria("w", "h1");
-    expect(r).toEqual({ ok: false, error: expect.stringContaining("No quedan fotos buenas") });
-    expect(H.historia.update).toHaveBeenCalledWith({ where: { id: "h-nueva" }, data: { error: "No quedan fotos buenas sin usar en la galería." } });
-  });
-
-  it("si se está publicando, no la toca", async () => {
-    H.historia.findFirst.mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
+      .mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" })
+      .mockResolvedValueOnce(vieja("s1"));
     H.solicitud.updateMany.mockResolvedValue({ count: 0 });
     H.solicitud.findUnique.mockResolvedValue({ status: "PUBLISHING" });
-    expect((await rehacerHistoria("w", "h1")).ok).toBe(false);
-    expect(H.transaction).not.toHaveBeenCalled();
+    expect(await rehacerHistoria("w", "h1")).toEqual({ ok: false, error: expect.stringContaining("Se está publicando") });
+    expect(H.historia.delete).not.toHaveBeenCalled();
+    expect(H.historia.create).not.toHaveBeenCalled();
+  });
+
+  it("si no se puede dibujar, guarda el motivo en la nueva y avisa «No se pudo dibujar ahora»", async () => {
+    H.historia.findFirst
+      .mockResolvedValueOnce({ id: "h1", estado: "PREPARANDO", publishRequestId: null })
+      .mockResolvedValueOnce(vieja(null));
+    H.historia.update.mockResolvedValueOnce({ archivoKey: null });
+    H.prepararUna.mockRejectedValueOnce(new Error("No quedan fotos buenas sin usar en la galería."));
+    const r = await rehacerHistoria("w", "h1");
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/^No se pudo dibujar ahora: No quedan fotos buenas/) });
+    expect(H.historia.update).toHaveBeenCalledWith({
+      where: { id: "h-nueva" }, data: { error: "No quedan fotos buenas sin usar en la galería." }, select: { archivoKey: true },
+    });
+  });
+
+  it("si quedó dibujada pero no se pudo programar, avisa «No se pudo programar»", async () => {
+    H.historia.findFirst
+      .mockResolvedValueOnce({ id: "h1", estado: "PREPARANDO", publishRequestId: null })
+      .mockResolvedValueOnce(vieja(null));
+    H.historia.update.mockResolvedValueOnce({ archivoKey: "historias/w/h-nueva.jpg" });
+    H.prepararUna.mockRejectedValueOnce(new Error("La cuenta @dnxestudio no está conectada."));
+    expect(await rehacerHistoria("w", "h1")).toEqual({ ok: false, error: expect.stringMatching(/^No se pudo programar: La cuenta @dnxestudio/) });
   });
 });
 
 describe("publicarYa", () => {
-  it("publica forzando (sin tocar la hora)", async () => {
+  it("con «Publicar» encendido publica forzando (sin tocar la hora) y sin pedir confirmación", async () => {
+    H.leerAjustes.mockResolvedValue({ ...AJUSTES, publicar: true });
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
     expect(await publicarYa("w", "h1")).toEqual({ ok: true, mensaje: expect.any(String) });
     expect(H.publicarUna).toHaveBeenCalledWith("h1", { forzar: true });
     expect(H.historia.update).not.toHaveBeenCalled();
   });
 
+  it("con «Publicar» apagado y sin confirmar: no publica", async () => {
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
+    expect(await publicarYa("w", "h1")).toEqual({ ok: false, error: expect.stringContaining("«Publicar» está apagado") });
+    expect(await publicarYa("w", "h1", { confirmado: "true" })).toMatchObject({ ok: false });
+    expect(H.publicarUna).not.toHaveBeenCalled();
+    expect(H.prepararUna).not.toHaveBeenCalled();
+  });
+
+  it("con «Publicar» apagado y confirmado: publica", async () => {
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
+    expect((await publicarYa("w", "h1", { confirmado: true })).ok).toBe(true);
+    expect(H.publicarUna).toHaveBeenCalledWith("h1", { forzar: true });
+  });
+
   it("una que todavía no se dibujó se prepara primero", async () => {
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PREPARANDO", publishRequestId: null });
-    await publicarYa("w", "h1");
+    await publicarYa("w", "h1", { confirmado: true });
     expect(H.prepararUna).toHaveBeenCalledWith("h1");
     expect(H.publicarUna).toHaveBeenCalled();
+  });
+
+  it("dibujada pero sin poder programarse: «No se pudo programar» y no publica", async () => {
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PREPARANDO", publishRequestId: null });
+    H.historia.update.mockResolvedValueOnce({ archivoKey: "historias/w/h1.jpg" });
+    H.prepararUna.mockRejectedValueOnce(new Error("La cuenta @dnxestudio no está conectada."));
+    expect(await publicarYa("w", "h1", { confirmado: true })).toEqual({ ok: false, error: expect.stringMatching(/^No se pudo programar/) });
+    expect(H.publicarUna).not.toHaveBeenCalled();
   });
 
   it("si Instagram la rechaza, devuelve el motivo legible", async () => {
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
     H.publicarUna.mockResolvedValueOnce("FALLIDA");
     H.solicitud.findUnique.mockResolvedValue({ lastErrorMessage: "Instagram no pudo procesar la imagen." });
-    expect(await publicarYa("w", "h1")).toEqual({ ok: false, error: expect.stringContaining("no pudo procesar la imagen") });
+    expect(await publicarYa("w", "h1", { confirmado: true })).toEqual({ ok: false, error: expect.stringContaining("no pudo procesar la imagen") });
   });
 
-  it("con la publicación real apagada en el servidor no llama a Instagram", async () => {
+  it("con la publicación real apagada en el servidor no llama a Instagram (aunque esté confirmado)", async () => {
     process.env.DNX_SOCIAL_PUBLISHER_LIVE = "false";
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
-    expect((await publicarYa("w", "h1")).ok).toBe(false);
+    expect((await publicarYa("w", "h1", { confirmado: true })).ok).toBe(false);
     expect(H.publicarUna).not.toHaveBeenCalled();
   });
 });

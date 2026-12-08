@@ -116,11 +116,15 @@ export async function rehacerHistoria(id: unknown): Promise<Respuesta> {
   return r;
 }
 
-export async function publicarYa(id: unknown): Promise<Respuesta> {
-  if (!esId(id)) return DATOS_INVALIDOS;
+/**
+ * «Publicar ya». Con el interruptor «Publicar» apagado (semana de prueba) se puede soltar una
+ * historia a mano, pero sólo si llega `confirmado: true` (el panel lo pregunta antes).
+ */
+export async function publicarYa(id: unknown, confirmado?: unknown): Promise<Respuesta> {
+  if (!esId(id) || (confirmado !== undefined && typeof confirmado !== "boolean")) return DATOS_INVALIDOS;
   const ctx = await gestorDeComunicacion();
   if (!ctx) return SIN_PERMISO;
-  const r = await publicarAhora(ctx.workspaceId, id);
+  const r = await publicarAhora(ctx.workspaceId, id, { confirmado });
   revalidatePath(PANEL);
   return r;
 }

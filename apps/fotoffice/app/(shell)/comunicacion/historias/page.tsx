@@ -108,6 +108,7 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
           </p>
           <Cola
             puedeGestionar={canManage}
+            publicar={panel.ajustes.publicar}
             columnas={(["ESTUDIO", "FOTOGRAFIA"] as const).map((c) => ({ handle: HANDLES_DNX[c], filas: panel.cola[c].map(aVista) }))}
           />
         </>

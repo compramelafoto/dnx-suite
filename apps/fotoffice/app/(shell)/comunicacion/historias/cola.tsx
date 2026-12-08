@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { preguntaPublicarYa } from "@/lib/historias/panel";
 import { cambiarPublicar, conectarCuentas, guardarAjustesHistorias, publicarYa, rehacerHistoria, sacarHistoria } from "./actions";
 
 /**
@@ -145,7 +146,7 @@ export type FilaVista = {
 
 const MOTIVO: Record<string, string> = { ANIVERSARIO: "Aniversario", CUMPLE: "Cumpleaños" };
 
-function Historia({ h, puedeGestionar }: { h: FilaVista; puedeGestionar: boolean }) {
+function Historia({ h, handle, publicar, puedeGestionar }: { h: FilaVista; handle: string; publicar: boolean; puedeGestionar: boolean }) {
   const { pendiente, aviso, correr } = useAccion();
   return (
     <li className="flex gap-3 border-b border-black/15 py-3 last:border-b-0">
@@ -192,7 +193,11 @@ function Historia({ h, puedeGestionar }: { h: FilaVista; puedeGestionar: boolean
               type="button"
               className={BOTON}
               disabled={pendiente}
-              onClick={() => window.confirm(`¿Publicar ya esta historia de ${h.evento} en Instagram?`) && correr(() => publicarYa(h.id))}
+              onClick={() => {
+                // Apagado: se pide confirmar y la acción recibe `confirmado: true` (el servidor la rechaza sin eso).
+                const p = preguntaPublicarYa({ publicar, handle, evento: h.evento });
+                if (window.confirm(p.texto)) correr(() => publicarYa(h.id, p.confirmado));
+              }}
             >
               Publicar ya
             </button>
@@ -207,9 +212,12 @@ function Historia({ h, puedeGestionar }: { h: FilaVista; puedeGestionar: boolean
 
 export function Cola({
   columnas,
+  publicar,
   puedeGestionar,
 }: {
   columnas: { handle: string; filas: FilaVista[] }[];
+  /** Interruptor «Publicar»: apagado, «Publicar ya» pide confirmación. */
+  publicar: boolean;
   puedeGestionar: boolean;
 }) {
   return (
@@ -224,7 +232,7 @@ export function Cola({
           ) : (
             <ul>
               {c.filas.map((h) => (
-                <Historia key={h.id} h={h} puedeGestionar={puedeGestionar} />
+                <Historia key={h.id} h={h} handle={c.handle} publicar={publicar} puedeGestionar={puedeGestionar} />
               ))}
             </ul>
           )}

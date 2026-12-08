@@ -3,7 +3,7 @@
  * Sin base ni reloj propio: lo que necesita del día se pasa como texto "YYYY-MM-DD" (hora argentina).
  */
 import { esFiesta } from "./fechas";
-import { normalizarHandle } from "./preparacion";
+import { handleDeCampo } from "./preparacion";
 import { RUBROS } from "./proveedores";
 import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
 
@@ -138,12 +138,12 @@ export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: s
 // Lectura de lo que llega de los formularios
 // ---------------------------------------------------------------------------
 
-/** Cuentas de Instagram separadas por comas, espacios o renglones. */
+/** Cuentas de Instagram separadas por comas, espacios o renglones («@cuenta», «cuenta» o el enlace; misma regla que el cuestionario). */
 export function leerProtagonistas(texto: unknown): Resultado<string[]> {
   if (typeof texto !== "string" || texto.length > 2000) return { ok: false, error: "Los protagonistas no son válidos." };
   const salida: string[] = [];
   for (const parte of texto.split(/[\s,;]+/).filter(Boolean)) {
-    const h = normalizarHandle(parte);
+    const h = handleDeCampo(parte);
     if (!h) return { ok: false, error: `«${parte}» no es una cuenta de Instagram (sólo letras, números, punto y guion bajo).` };
     if (!salida.includes(h)) salida.push(h);
   }
@@ -178,7 +178,7 @@ export function leerProveedores(filas: unknown): Resultado<ProveedorLeido[]> {
     const cuentaTexto = instagram.trim();
     if (!n && !cuentaTexto) continue;
     if (n.length > MAX_NOMBRE_PROVEEDOR) return { ok: false, error: `El nombre de un proveedor puede tener hasta ${MAX_NOMBRE_PROVEEDOR} letras.` };
-    const cuenta = cuentaTexto ? normalizarHandle(cuentaTexto) : null;
+    const cuenta = cuentaTexto ? handleDeCampo(cuentaTexto) : null;
     if (cuentaTexto && !cuenta) return { ok: false, error: `«${cuentaTexto}» no es una cuenta de Instagram.` };
     salida.push({ rubro, nombre: n || null, instagram: cuenta });
   }
@@ -213,4 +213,13 @@ export function leerAjustesDelFormulario(form: {
   if (horarios.length === 0) return { ok: false, error: "Poné al menos un horario." };
   if (horarios.length > 12) return { ok: false, error: "Hasta 12 horarios." };
   return { ok: true, valor: { porDiaPorCuenta: porDia, porEvento, horarios: horarios.sort() } };
+}
+
+/**
+ * Confirmación de «Publicar ya». Con el interruptor «Publicar» apagado (semana de prueba) la
+ * pregunta lo dice y la acción viaja con `confirmado: true`; el servidor la rechaza sin eso.
+ */
+export function preguntaPublicarYa(o: { publicar: boolean; handle: string; evento: string }): { texto: string; confirmado: boolean | undefined } {
+  if (o.publicar) return { texto: `¿Publicar ya esta historia de ${o.evento} en @${o.handle}?`, confirmado: undefined };
+  return { texto: `“Publicar” está apagado. ¿Publicar igual esta historia ahora en @${o.handle}?`, confirmado: true };
 }
