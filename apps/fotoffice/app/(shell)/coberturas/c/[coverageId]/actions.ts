@@ -32,6 +32,7 @@ import {
 import { aplicarEfectosSobreLaBusqueda } from "@/lib/coverages/equipo-server";
 import { recordEvent } from "@/lib/coverages/events";
 import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
+import { leerHoraLocal } from "@/lib/coverages/hora-local";
 import {
   countActiveCollaboratorEmails,
   listActiveCollaboratorEmails,
@@ -75,11 +76,13 @@ function parseCamposConvocatoria(formData: FormData) {
   const urgencyRaw = formData.get("urgency")?.toString() ?? "NORMAL";
   const urgency = URGENCY_OPTIONS.has(urgencyRaw) ? urgencyRaw : "NORMAL";
 
+  // El cierre también es hora de reloj argentina: se escribe en un `datetime-local`, se guarda
+  // sin zona y se vuelve a sugerir con `datetimeLocalValue`. Ver `lib/coverages/hora-local.ts`.
   const closeRaw = formData.get("applicationsCloseAt")?.toString();
   let applicationsCloseAt: Date | null = null;
-  if (closeRaw) {
-    const d = new Date(closeRaw);
-    if (Number.isNaN(d.getTime())) return { ok: false as const, error: "Esa fecha de cierre no es válida." };
+  if (closeRaw?.trim()) {
+    const d = leerHoraLocal(closeRaw);
+    if (!d) return { ok: false as const, error: "Esa fecha de cierre no es válida." };
     applicationsCloseAt = d;
   }
 
@@ -644,6 +647,10 @@ async function avisarInvitacion(
       // Directo a la pantalla donde contesta: abre el correo en el teléfono y tiene que poder
       // responder en dos toques.
       assignmentUrl: base ? `${base}/portal/coberturas/asignacion/${datos.assignmentId}` : "",
+      // `respondBy` es un plazo que pone la coordinación, de la misma familia que el cierre de
+      // postulaciones: hora de reloj argentina, no un instante del sistema. Hoy todavía no hay
+      // pantalla que lo cargue (las 102 asignaciones de producción lo tienen vacío); cuando la
+      // haya, tiene que leerse con `leerHoraLocal`. Ver `lib/coverages/hora-local.ts`.
       respondByLabel: datos.respondBy ? fechaArgentina(datos.respondBy) : null,
     }),
   });

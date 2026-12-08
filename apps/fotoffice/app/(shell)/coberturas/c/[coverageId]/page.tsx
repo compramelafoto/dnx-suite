@@ -13,7 +13,7 @@ import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { assignmentOriginLabel } from "@/lib/coverages/equipo";
 import { listEvents } from "@/lib/coverages/events";
 import { datetimeLocalValue } from "@/lib/coverages/generar-cobertura";
-import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
+import { fechaDeInstante, fechaHoraArgentina } from "@/lib/coverages/format";
 import {
   listActiveCollaborators,
   loadCoordinationRoster,
@@ -100,7 +100,7 @@ export default async function FichaCoberturaPage({
       id: p.id,
       nombre: `${p.member.firstName} ${p.member.lastName}`.trim(),
       mensaje: p.message,
-      fecha: fechaArgentina(p.createdAt),
+      fecha: fechaDeInstante(p.createdAt),
       statusLabel: applicationStatusLabel(p.status),
       pendiente: (APPLICATION_LIVE_STATUSES as readonly string[]).includes(p.status),
     })),

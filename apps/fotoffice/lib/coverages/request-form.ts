@@ -16,6 +16,7 @@
 
 import { encodeGeohash, validateCoordinates } from "@repo/geo";
 import { correoParece } from "./antes-de-enviar";
+import { leerHoraLocal } from "./hora-local";
 import {
   choiceOptionDetail,
   DEFAULT_REQUEST_FORM_CONFIG,
@@ -109,11 +110,16 @@ function entero(v: string | undefined): { ok: true; value: number | null } | { o
   return { ok: true, value: n };
 }
 
+/**
+ * La hora que escribió la organización, leída como hora de reloj argentina.
+ *
+ * NO es `new Date(texto)`: un texto de `datetime-local` viene sin zona y el motor lo
+ * interpretaría en la hora de la máquina, así que el mismo pedido quedaba guardado a una hora
+ * distinta según corriera en Vercel (UTC) o en una computadora de Rosario. Ver
+ * `./hora-local.ts`.
+ */
 function fecha(v: string | undefined): Date | null {
-  const t = v?.trim();
-  if (!t) return null;
-  const d = new Date(t);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return leerHoraLocal(v);
 }
 
 /**
