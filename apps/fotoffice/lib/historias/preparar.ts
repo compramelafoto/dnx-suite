@@ -161,7 +161,8 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       where: { galeriaId: h.galeriaId, id: { not: h.id } },
       select: { fotoIds: true },
     });
-    const usadas = new Set(otras.flatMap((o) => o.fotoIds));
+    // Al «Rehacer», la historia hereda las fotos de la anterior: también se evitan.
+    const usadas = new Set([...otras.flatMap((o) => o.fotoIds), ...(h.fotoIds ?? [])]);
     const semilla = semillaDe(h.id);
 
     // Candidatas: una muestra repartida de las no usadas + las usadas (para no repetir casi iguales).
