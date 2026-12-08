@@ -1,0 +1,472 @@
+import "server-only";
+import { prisma } from "@repo/db";
+import { leerAjustes, type AjustesDelModulo } from "./ajustes";
+import { urlFirmadaHistoria } from "./almacen-historias";
+import { esFiesta } from "./fechas";
+import {
+  esTipoEvento,
+  filasAniversarios,
+  leerFechaFestejo,
+  leerProtagonistas,
+  leerProveedores,
+  MAX_NOMBRE_HISTORIA,
+  origenDeFecha,
+  type FilaAniversario,
+} from "./panel";
+import { type Cuenta } from "./plan";
+import { etiquetasParaHistoria } from "./preparacion";
+import { prepararUna } from "./preparar";
+import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
+import { publicarUna } from "./publicar";
+import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
+
+/**
+ * Lo que hace el panel «Comunicación → Historias» y la caja «Historias» de la galería.
+ * Todo recibe el `workspaceId` de la sesión (lo resuelven las acciones, con sus permisos) y cada
+ * id se vuelve a buscar dentro de ese espacio: un id de otro espacio no existe.
+ */
+
+export type Respuesta = { ok: true; mensaje?: string } | { ok: false; error: string };
+
+const no = (error: string): Respuesta => ({ ok: false, error });
+const PENDIENTES = ["PREPARANDO", "PROGRAMADA"];
+const NO_EXISTE_HISTORIA = "No encontramos esa historia.";
+const NO_EXISTE_GALERIA = "No encontramos esa galería.";
+const YA_NO_EN_COLA = "Esta historia ya no está en la cola.";
+const PUBLICANDO = "Se está publicando en este momento: ya no se puede cambiar.";
+const DIA_MS = 86_400_000;
+
+function texto(e: unknown): string {
+  return (e instanceof Error ? e.message : String(e ?? "error desconocido")).slice(0, 200);
+}
+
+/** ¿Este espacio usa las historias? (tiene su fila de ajustes). Nunca lanza. */
+export async function workspaceUsaHistorias(workspaceId: string): Promise<boolean> {
+  try {
+    return (await leerAjustes(workspaceId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Panel
+// ---------------------------------------------------------------------------
+
+export type EstadoCuenta = { username: string; status: string; lastValidatedAt: Date | null } | null;
+
+export type FilaCola = {
+  id: string;
+  galeriaId: string;
+  evento: string;
+  cuenta: Cuenta;
+  motivo: string;
+  estado: string;
+  scheduleAt: Date;
+  previa: string | null;
+  etiquetas: string[];
+  etiquetasCaidas: string[];
+  permalink: string | null;
+  error: string | null;
+};
+
+export type Panel = {
+  ajustes: AjustesDelModulo;
+  cuentas: Record<Cuenta, EstadoCuenta>;
+  cola: Record<Cuenta, FilaCola[]>;
+  historial: FilaCola[];
+};
+
+type FilaLeida = {
+  id: string;
+  galeriaId: string;
+  cuenta: string;
+  motivo: string;
+  estado: string;
+  scheduleAt: Date;
+  archivoKey: string | null;
+  publishRequestId: string | null;
+  error: string | null;
+  galeria: { name: string; protagonistas: string[]; proveedores: { instagram: string | null }[] };
+};
+
+const SELECCION_FILA = {
+  id: true,
+  galeriaId: true,
+  cuenta: true,
+  motivo: true,
+  estado: true,
+  scheduleAt: true,
+  archivoKey: true,
+  publishRequestId: true,
+  error: true,
+  galeria: {
+    select: {
+      name: true,
+      protagonistas: true,
+      proveedores: { select: { instagram: true }, orderBy: [{ orden: "asc" as const }, { createdAt: "asc" as const }] },
+    },
+  },
+};
+
+async function armarFilas(filas: FilaLeida[], conPrevia: boolean): Promise<FilaCola[]> {
+  const ids = filas.map((f) => f.publishRequestId).filter((x): x is string => !!x);
+  const solicitudes = ids.length
+    ? await prisma.dnxSocialPublishRequest.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, metadata: true, permalink: true, lastErrorMessage: true },
+      })
+    : [];
+  const porId = new Map(solicitudes.map((s) => [s.id, s]));
+  return Promise.all(
+    filas.map(async (f) => {
+      const cuenta = f.cuenta as Cuenta;
+      const s = f.publishRequestId ? porId.get(f.publishRequestId) : undefined;
+      const meta = (s?.metadata ?? {}) as { userTags?: unknown; droppedUserTags?: unknown };
+      const dedicatoria = f.motivo !== "EVENTO";
+      const etiquetas = Array.isArray(meta.userTags)
+        ? (meta.userTags as string[])
+        : etiquetasParaHistoria(cuenta, f.galeria.protagonistas ?? [], dedicatoria ? [] : f.galeria.proveedores);
+      const previa = conPrevia && f.archivoKey ? await urlFirmadaHistoria(f.archivoKey).catch(() => null) : null;
+      return {
+        id: f.id,
+        galeriaId: f.galeriaId,
+        evento: f.galeria.name,
+        cuenta,
+        motivo: f.motivo,
+        estado: f.estado,
+        scheduleAt: f.scheduleAt,
+        previa,
+        etiquetas,
+        etiquetasCaidas: Array.isArray(meta.droppedUserTags) ? (meta.droppedUserTags as string[]) : [],
+        permalink: s?.permalink ?? null,
+        error: f.error ?? s?.lastErrorMessage ?? null,
+      };
+    }),
+  );
+}
+
+/** Todo lo del panel: ajustes, estado de las dos cuentas, cola de 7 días por cuenta e historial. null = módulo apagado. */
+export async function cargarPanel(workspaceId: string, ahora: Date = new Date()): Promise<Panel | null> {
+  const ajustes = await leerAjustes(workspaceId);
+  if (!ajustes) return null;
+
+  const idsCuentas = [ajustes.cuentaEstudioId, ajustes.cuentaFotografiaId].filter((x): x is string => !!x);
+  const cuentas = idsCuentas.length
+    ? await prisma.dnxSocialAccount.findMany({
+        where: { id: { in: idsCuentas } },
+        select: { id: true, username: true, status: true, lastValidatedAt: true },
+      })
+    : [];
+  const cuentaDe = (id: string | null): EstadoCuenta => {
+    const c = id ? cuentas.find((x) => x.id === id) : undefined;
+    return c ? { username: c.username ?? "", status: String(c.status), lastValidatedAt: c.lastValidatedAt ?? null } : null;
+  };
+
+  // Las atrasadas de hoy (sin salir todavía) también se ven: se pueden sacar o publicar ya.
+  const enCola = (await prisma.fotofficeHistoria.findMany({
+    where: {
+      workspaceId,
+      estado: { in: PENDIENTES },
+      scheduleAt: { gte: new Date(ahora.getTime() - DIA_MS), lte: new Date(ahora.getTime() + 8 * DIA_MS) },
+    },
+    orderBy: { scheduleAt: "asc" },
+    select: SELECCION_FILA,
+  })) as FilaLeida[];
+  const pasadas = (await prisma.fotofficeHistoria.findMany({
+    where: { workspaceId, estado: { in: ["PUBLICADA", "FALLIDA", "SACADA"] } },
+    orderBy: { scheduleAt: "desc" },
+    take: 60,
+    select: SELECCION_FILA,
+  })) as FilaLeida[];
+
+  const cola = await armarFilas(enCola, true);
+  const historial = await armarFilas(pasadas, false);
+  return {
+    ajustes,
+    cuentas: { ESTUDIO: cuentaDe(ajustes.cuentaEstudioId), FOTOGRAFIA: cuentaDe(ajustes.cuentaFotografiaId) },
+    cola: { ESTUDIO: cola.filter((f) => f.cuenta === "ESTUDIO"), FOTOGRAFIA: cola.filter((f) => f.cuenta === "FOTOGRAFIA") },
+    historial,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Acciones sobre una historia de la cola
+// ---------------------------------------------------------------------------
+
+async function historiaDelEspacio(workspaceId: string, id: string) {
+  return prisma.fotofficeHistoria.findFirst({
+    where: { id, workspaceId },
+    select: { id: true, estado: true, publishRequestId: true },
+  });
+}
+
+/**
+ * Cancela la solicitud de publicación si todavía no salió. Con `liberarClave` además le cambia la
+ * clave de idempotencia, así la preparación puede crear una solicitud nueva para la misma historia.
+ * false = se está publicando (o ya salió): no se toca.
+ */
+async function cancelarSolicitud(historiaId: string, solicitudId: string | null, liberarClave: boolean): Promise<boolean> {
+  if (!solicitudId) return true;
+  const { count } = await prisma.dnxSocialPublishRequest.updateMany({
+    where: { id: solicitudId, status: { in: ["SCHEDULED", "FAILED"] } },
+    data: {
+      status: "CANCELLED",
+      ...(liberarClave ? { idempotencyKey: `fotoffice:historia:${historiaId}:rehecha:${Date.now()}` } : {}),
+    },
+  });
+  if (count === 1) return true;
+  const s = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: solicitudId }, select: { status: true } });
+  if (!s) return true;
+  if (s.status === "CANCELLED" && liberarClave) {
+    await prisma.dnxSocialPublishRequest.updateMany({
+      where: { id: solicitudId, status: "CANCELLED" },
+      data: { idempotencyKey: `fotoffice:historia:${historiaId}:rehecha:${Date.now()}` },
+    });
+  }
+  return s.status === "CANCELLED";
+}
+
+/**
+ * «Sacar»: la historia no sale. Queda SACADA y su solicitud CANCELLED. No vuelve a aparecer:
+ * la preparación nunca reusa un ordinal ya usado (ni SACADA ni FALLIDA) y la base no deja
+ * repetir galería + motivo + ordinal.
+ */
+export async function sacarHistoria(workspaceId: string, id: string): Promise<Respuesta> {
+  const h = await historiaDelEspacio(workspaceId, id);
+  if (!h) return no(NO_EXISTE_HISTORIA);
+  if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
+  if (!(await cancelarSolicitud(h.id, h.publishRequestId, false))) return no(PUBLICANDO);
+  const { count } = await prisma.fotofficeHistoria.updateMany({
+    where: { id: h.id, workspaceId, estado: { in: PENDIENTES } },
+    data: { estado: "SACADA", error: "La sacaste de la cola." },
+  });
+  if (count !== 1) return no(YA_NO_EN_COLA);
+  return { ok: true, mensaje: "Listo: esa historia no sale." };
+}
+
+/**
+ * «Rehacer»: misma hora, misma cuenta, otras fotos. La historia se reemplaza por una nueva (mismo
+ * galería + motivo + ordinal, id nuevo) y se dibuja en el momento. El id nuevo cambia la semilla
+ * con la que la preparación elige la muestra de fotos y la plantilla: con el mismo id saldría igual.
+ * La nueva hereda `fotoIds` de la anterior (sin archivo), para que la preparación pueda evitarlas.
+ * La solicitud vieja queda CANCELLED y con otra clave, así la nueva puede crear la suya.
+ */
+export async function rehacerHistoria(workspaceId: string, id: string): Promise<Respuesta> {
+  const h = await historiaDelEspacio(workspaceId, id);
+  if (!h) return no(NO_EXISTE_HISTORIA);
+  if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
+  if (!(await cancelarSolicitud(h.id, h.publishRequestId, true))) return no(PUBLICANDO);
+
+  const nuevaId = await prisma.$transaction(async (tx) => {
+    const vieja = await tx.fotofficeHistoria.findFirst({
+      where: { id: h.id, workspaceId, estado: { in: PENDIENTES } },
+      select: { galeriaId: true, motivo: true, ordinal: true, formato: true, cuenta: true, scheduleAt: true, fotoIds: true },
+    });
+    if (!vieja) return null;
+    await tx.fotofficeHistoria.delete({ where: { id: h.id } });
+    const nueva = await tx.fotofficeHistoria.create({
+      data: { workspaceId, ...vieja, estado: "PREPARANDO" },
+      select: { id: true },
+    });
+    return nueva.id;
+  });
+  if (!nuevaId) return no(YA_NO_EN_COLA);
+
+  try {
+    await prepararUna(nuevaId);
+  } catch (e) {
+    const motivo = texto(e);
+    await prisma.fotofficeHistoria.update({ where: { id: nuevaId }, data: { error: motivo } }).catch(() => {});
+    return no(`No se pudo dibujar ahora: ${motivo} Se vuelve a intentar en la preparación de cada mañana.`);
+  }
+  return { ok: true, mensaje: "Listo: la rehicimos con otras fotos, a la misma hora." };
+}
+
+/** «Publicar ya»: sale ahora, aunque el interruptor «Publicar» esté apagado. Si falla, su hora no cambia. */
+export async function publicarYa(workspaceId: string, id: string): Promise<Respuesta> {
+  const h = await historiaDelEspacio(workspaceId, id);
+  if (!h) return no(NO_EXISTE_HISTORIA);
+  if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
+  if (process.env.DNX_SOCIAL_PUBLISHER_LIVE !== "true") {
+    return no("La publicación real en Instagram está apagada en el servidor (DNX_SOCIAL_PUBLISHER_LIVE). La historia sigue en la cola.");
+  }
+  if (h.estado === "PREPARANDO") {
+    try {
+      await prepararUna(h.id);
+    } catch (e) {
+      const motivo = texto(e);
+      await prisma.fotofficeHistoria.update({ where: { id: h.id }, data: { error: motivo } }).catch(() => {});
+      return no(`No se pudo preparar: ${motivo}`);
+    }
+  }
+  const r = await publicarUna(h.id, { forzar: true });
+  if (r === "PUBLICADA") return { ok: true, mensaje: "Publicada en Instagram." };
+  if (r === "FALLIDA") {
+    const despues = await prisma.fotofficeHistoria.findFirst({ where: { id: h.id, workspaceId }, select: { publishRequestId: true, error: true } });
+    const s = despues?.publishRequestId
+      ? await prisma.dnxSocialPublishRequest.findUnique({ where: { id: despues.publishRequestId }, select: { lastErrorMessage: true } })
+      : null;
+    return no(`Instagram no la publicó: ${s?.lastErrorMessage ?? despues?.error ?? "sin detalle"}`);
+  }
+  return no("No se pudo publicar ahora (puede que ya se esté publicando). Recargá la página en un rato.");
+}
+
+// ---------------------------------------------------------------------------
+// Caja «Historias» de la galería
+// ---------------------------------------------------------------------------
+
+export type CajaGaleria = {
+  galeriaId: string;
+  historiasActivas: boolean;
+  tipoEvento: string;
+  tipoAdivinado: boolean;
+  nombreHistoria: string;
+  nombreAutomatico: string | null;
+  protagonistas: string[];
+  fechaFestejo: string | null;
+  fechaEvento: string | null;
+  pasoMedianoche: boolean | null;
+  origenFecha: "FOTOS" | "MANUAL" | null;
+  revisar: boolean;
+  esFiesta: boolean;
+  proveedores: { rubro: string; nombre: string | null; instagram: string | null; origen: string }[];
+};
+
+const dia = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
+
+/** null si el espacio no usa historias o la galería no es de este espacio. */
+export async function cargarCajaGaleria(workspaceId: string, galeriaId: string): Promise<CajaGaleria | null> {
+  if (!(await workspaceUsaHistorias(workspaceId))) return null;
+  const g = await prisma.fotofficeGaleria.findFirst({
+    where: { id: galeriaId, workspaceId },
+    select: {
+      id: true, name: true, kind: true, historiasActivas: true, tipoEvento: true, nombreHistoria: true, protagonistas: true,
+      fechaFestejo: true, fechaEvento: true, pasoMedianoche: true, fechasRevisar: true, fechasLeidasEn: true,
+      proveedores: { select: { id: true, rubro: true, nombre: true, instagram: true, origen: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
+    },
+  });
+  if (!g) return null;
+  const tipo = esTipoEvento(g.tipoEvento) ? g.tipoEvento : adivinarTipoEvento(g.name);
+  return {
+    galeriaId: g.id,
+    historiasActivas: g.historiasActivas,
+    tipoEvento: tipo,
+    tipoAdivinado: !esTipoEvento(g.tipoEvento),
+    nombreHistoria: g.nombreHistoria ?? "",
+    nombreAutomatico: nombreDelEvento(g.name, tipo),
+    protagonistas: g.protagonistas ?? [],
+    fechaFestejo: dia(g.fechaFestejo),
+    fechaEvento: dia(g.fechaEvento),
+    pasoMedianoche: g.pasoMedianoche,
+    origenFecha: origenDeFecha(g),
+    revisar: g.fechasRevisar,
+    esFiesta: esFiesta(g.name, tipo),
+    proveedores: g.proveedores.map((p) => ({ rubro: p.rubro, nombre: p.nombre, instagram: p.instagram, origen: p.origen })),
+  };
+}
+
+async function galeriaDelEspacio(workspaceId: string, galeriaId: string) {
+  return prisma.fotofficeGaleria.findFirst({ where: { id: galeriaId, workspaceId }, select: { id: true } });
+}
+
+/**
+ * Guarda la caja de la galería. La fecha del festejo cambiada a mano queda marcada como manual
+ * con la misma regla de `fechas-servidor` (`fechaFestejo` con valor y `fechasLeidasEn` en null):
+ * la lectura de las fotos no la vuelve a pisar. Borrada, se vuelve a leer de las fotos.
+ */
+export async function guardarHistoriasGaleria(
+  workspaceId: string,
+  galeriaId: string,
+  datos: {
+    historiasActivas: unknown;
+    tipoEvento: unknown;
+    nombreHistoria: unknown;
+    protagonistas: unknown;
+    fechaFestejo: unknown;
+    fechaConfirmada?: unknown;
+  },
+): Promise<Respuesta> {
+  if (typeof datos.historiasActivas !== "boolean") return no("Los datos no son válidos.");
+  if (!esTipoEvento(datos.tipoEvento)) return no("Elegí el tipo de evento de la lista.");
+  if (typeof datos.nombreHistoria !== "string") return no("Los datos no son válidos.");
+  const nombre = datos.nombreHistoria.trim();
+  if (nombre.length > MAX_NOMBRE_HISTORIA) return no(`El nombre en la historia puede tener hasta ${MAX_NOMBRE_HISTORIA} letras.`);
+  const prot = leerProtagonistas(datos.protagonistas);
+  if (!prot.ok) return no(prot.error);
+  const fecha = leerFechaFestejo(datos.fechaFestejo);
+  if (!fecha.ok) return no(fecha.error);
+
+  const g = await prisma.fotofficeGaleria.findFirst({
+    where: { id: galeriaId, workspaceId },
+    select: { id: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
+  });
+  if (!g) return no(NO_EXISTE_GALERIA);
+
+  const data: Record<string, unknown> = {
+    historiasActivas: datos.historiasActivas,
+    tipoEvento: datos.tipoEvento,
+    nombreHistoria: nombre || null,
+    protagonistas: prot.valor,
+  };
+  if (fecha.valor !== dia(g.fechaFestejo)) {
+    data.fechaFestejo = fecha.valor ? new Date(`${fecha.valor}T00:00:00Z`) : null;
+    data.fechasLeidasEn = null;
+    data.fechasRevisar = false;
+  } else if (fecha.valor && g.fechasRevisar && datos.fechaConfirmada === true) {
+    data.fechasLeidasEn = null;
+    data.fechasRevisar = false;
+  }
+  await prisma.fotofficeGaleria.update({ where: { id: g.id }, data });
+  return { ok: true, mensaje: "Guardado." };
+}
+
+/** Reemplaza los proveedores de la galería por la tabla de la caja. Todos quedan MANUAL (el cuestionario ya no los pisa). */
+export async function guardarProveedores(workspaceId: string, galeriaId: string, filas: unknown): Promise<Respuesta> {
+  const leidos = leerProveedores(filas);
+  if (!leidos.ok) return no(leidos.error);
+  if (!(await galeriaDelEspacio(workspaceId, galeriaId))) return no(NO_EXISTE_GALERIA);
+  await prisma.$transaction([
+    prisma.fotofficeGaleriaProveedor.deleteMany({ where: { galeriaId } }),
+    prisma.fotofficeGaleriaProveedor.createMany({
+      data: leidos.valor.map((p, orden) => ({ workspaceId, galeriaId, rubro: p.rubro, nombre: p.nombre, instagram: p.instagram, origen: "MANUAL", orden })),
+    }),
+  ]);
+  return { ok: true, mensaje: "Proveedores guardados." };
+}
+
+/** Vuelve a leer el cuestionario del cliente: suma proveedores de rubros sin cargar y completa protagonistas si no hay. */
+export async function releerCuestionario(workspaceId: string, galeriaId: string): Promise<Respuesta> {
+  if (!(await galeriaDelEspacio(workspaceId, galeriaId))) return no(NO_EXISTE_GALERIA);
+  try {
+    const prov = await sincronizarProveedoresDeGaleria(galeriaId);
+    const prot = await sincronizarProtagonistasDeGaleria(galeriaId);
+    if (prov.agregados === 0 && prot.agregados === 0) {
+      return { ok: true, mensaje: "No había nada nuevo para sumar (o el cliente todavía no contestó el cuestionario)." };
+    }
+    const partes = [
+      prov.agregados ? `${prov.agregados} ${prov.agregados === 1 ? "proveedor" : "proveedores"}` : null,
+      prot.agregados ? `${prot.agregados} ${prot.agregados === 1 ? "protagonista" : "protagonistas"}` : null,
+    ].filter(Boolean);
+    return { ok: true, mensaje: `Del cuestionario sumamos ${partes.join(" y ")}.` };
+  } catch (e) {
+    console.error(`[historias] no se pudo releer el cuestionario de ${galeriaId}`, e);
+    return no("No se pudo leer el cuestionario. Probá de nuevo.");
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Aniversarios y cumpleaños
+// ---------------------------------------------------------------------------
+
+/** Las fiestas del espacio (mismas galerías que mira la preparación) con su próximo festejo. */
+export async function listarAniversarios(workspaceId: string, hoy: string): Promise<FilaAniversario[]> {
+  const gs = await prisma.fotofficeGaleria.findMany({
+    where: { workspaceId, kind: "ENTREGA", status: "PUBLICADA", archivedAt: null },
+    select: {
+      id: true, name: true, tipoEvento: true, historiasActivas: true, fechaFestejo: true,
+      fechasLeidasEn: true, fechasRevisar: true, protagonistas: true,
+    },
+  });
+  return filasAniversarios(gs, hoy);
+}
