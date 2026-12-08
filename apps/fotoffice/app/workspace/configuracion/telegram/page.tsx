@@ -7,8 +7,10 @@ import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { ajustesPorCategoria, leerAcuse } from "@/lib/presupuesto-automatico/ajustes";
 import { ACUSE_POR_OMISION } from "@/lib/presupuesto-automatico/canales";
 import { leerAjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas";
+import { opcionesDePunto, puntosDelWorkspace } from "@/lib/puntos/puntos";
 import { listarPropuestasModelo } from "@/lib/presupuestos/propuestas-modelo";
 import { estadoTelegram } from "@/lib/telegram/conexion";
+import { PuntosRecepcion } from "./PuntosRecepcion";
 import { AcuseForm, BandejaTelegramForm, CategoriaForm, ConectarForm, DesconectarForm, PorHorasForm, VincularForm } from "./telegram-form";
 
 export const dynamic = "force-dynamic";
@@ -31,12 +33,14 @@ export default async function ConfiguracionTelegramPage() {
     );
   }
   const ctx = { workspaceId: workspace.id, userId: user.id, userLabel: etiquetaDeUsuario(user), role };
-  const [estado, categorias, ajustes, acuse, porHoras] = await Promise.all([
+  const [estado, categorias, ajustes, acuse, porHoras, puntos, opcionesPunto] = await Promise.all([
     estadoTelegram(workspace.id),
     listarPropuestasModelo(ctx).then((c) => c ?? []),
     ajustesPorCategoria(workspace.id),
     leerAcuse(workspace.id),
     leerAjustesPorHoras(workspace.id),
+    puntosDelWorkspace(workspace.id),
+    opcionesDePunto(workspace.id),
   ]);
   const sinTablas = ajustes === null;
   const sinDireccion = !appUrl();
@@ -183,6 +187,15 @@ export default async function ConfiguracionTelegramPage() {
         <Link href="/presupuestos/por-aprobar" className="text-[var(--fo-accent)] hover:underline">
           Ver las cotizaciones por aprobar
         </Link>
+      </section>
+
+      <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-puntos-titulo">
+        <h2 id="tg-puntos-titulo" className="text-base font-semibold">Puntos de recepción</h2>
+        <p className="text-[var(--fo-muted)]">
+          Los lugares donde se reciben y entregan trabajos (por ejemplo, VHS, DVD y CD). Cada punto tiene su horario, su responsable y un grupo de Telegram
+          donde se coordinan las entregas y los retiros.
+        </p>
+        <PuntosRecepcion puntos={puntos} equipo={opcionesPunto.equipo} circuitos={opcionesPunto.circuitos} botConectado={estado.conectado} />
       </section>
 
       {estado.conectado ? (

@@ -17,6 +17,7 @@ function dbFalsa(extra: { equipo?: number[]; circuitos?: string[]; existentes?: 
   const db = {
     puntos: {
       listarActivos: vi.fn(async () => []),
+      listarTodos: vi.fn(async () => []),
       porId: vi.fn(async () => null),
       porChat: vi.fn(async () => null),
       crear: vi.fn(async (_ws: string, d: unknown) => void creados.push(d)),
@@ -105,5 +106,17 @@ describe("codigoDeGrupo", () => {
     const f = dbFalsa();
     expect(await P.codigoDeGrupo(SIN_PERMISO, "p1", { db: f.db, conexion })).toMatchObject({ ok: false, error: P.MENSAJES_PUNTO.sinPermiso });
     expect(await P.codigoDeGrupo(DUENO, "ajeno", { db: f.db, conexion })).toMatchObject({ ok: false, error: P.MENSAJES_PUNTO.noExiste });
+  });
+});
+
+describe("puntosDelWorkspace", () => {
+  it("devuelve todos los puntos y, si la base falla, una lista vacía", async () => {
+    const f = dbFalsa();
+    const punto = { id: "p1", activo: false } as never;
+    f.db.puntos.listarTodos.mockResolvedValueOnce([punto]);
+    expect(await P.puntosDelWorkspace("w1", { db: f.db })).toEqual([punto]);
+    f.db.puntos.listarTodos.mockRejectedValueOnce({ code: "P2021" });
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await P.puntosDelWorkspace("w1", { db: f.db })).toEqual([]);
   });
 });

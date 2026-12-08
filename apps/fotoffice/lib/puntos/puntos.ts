@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { puedeEnContexto } from "@/lib/access/policy";
+import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import type { CtxConsultas } from "@/lib/consultas/catalogo";
 import { leerConexionTelegram, MENSAJES_TELEGRAM, MINUTOS_CODIGO, type ConexionTelegram, type ResultadoTelegram } from "@/lib/telegram/conexion";
 import { codigoDeVinculo } from "@/lib/telegram/webhook";
@@ -37,18 +38,20 @@ export type PuntoRecepcion = HorarioPunto & {
   responsableUserId: number | null;
   circuitId: string | null;
   telegramChatId: string | null;
+  telegramChatNombre: string | null;
   activo: boolean;
 };
 
 const SELECCION = {
   id: true, workspaceId: true, nombre: true, direccion: true, localidad: true, horaDesde: true, horaHasta: true,
-  dias: true, medios: true, responsableUserId: true, circuitId: true, telegramChatId: true, activo: true,
+  dias: true, medios: true, responsableUserId: true, circuitId: true, telegramChatId: true, telegramChatNombre: true, activo: true,
 } as const;
 
 /** Lo mínimo de la base que usa este módulo: se reemplaza en las pruebas. */
 export type DbPuntos = {
   puntos: {
     listarActivos: (workspaceId: string) => Promise<PuntoRecepcion[]>;
+    listarTodos: (workspaceId: string) => Promise<PuntoRecepcion[]>;
     porId: (workspaceId: string, id: string) => Promise<PuntoRecepcion | null>;
     porChat: (workspaceId: string, chatId: string) => Promise<PuntoRecepcion | null>;
     crear: (workspaceId: string, datos: DatosPunto) => Promise<void>;
@@ -73,6 +76,8 @@ const dbReal: DbPuntos = {
   puntos: {
     listarActivos: (workspaceId) =>
       prisma.fotofficePuntoRecepcion.findMany({ where: { workspaceId, activo: true }, select: SELECCION, orderBy: { nombre: "asc" } }),
+    listarTodos: (workspaceId) =>
+      prisma.fotofficePuntoRecepcion.findMany({ where: { workspaceId }, select: SELECCION, orderBy: [{ activo: "desc" }, { nombre: "asc" }] }),
     porId: (workspaceId, id) => prisma.fotofficePuntoRecepcion.findFirst({ where: { id, workspaceId }, select: SELECCION }),
     porChat: (workspaceId, chatId) =>
       prisma.fotofficePuntoRecepcion.findFirst({ where: { workspaceId, telegramChatId: chatId, activo: true }, select: SELECCION }),
@@ -104,6 +109,16 @@ export async function puntosActivos(workspaceId: string, deps: DepsPuntos = {}):
     return await (deps.db ?? dbReal).puntos.listarActivos(workspaceId);
   } catch (e) {
     registrar("puntosActivos", e);
+    return [];
+  }
+}
+
+/** Todos los puntos del workspace, activos o no (para la pantalla de configuración). */
+export async function puntosDelWorkspace(workspaceId: string, deps: DepsPuntos = {}): Promise<PuntoRecepcion[]> {
+  try {
+    return await (deps.db ?? dbReal).puntos.listarTodos(workspaceId);
+  } catch (e) {
+    registrar("puntosDelWorkspace", e);
     return [];
   }
 }
@@ -197,5 +212,26 @@ export async function codigoDeGrupo(ctx: CtxConsultas, puntoId: string, deps: De
   } catch (e) {
     registrar("codigoDeGrupo", e);
     return no(MENSAJES_PUNTO.fallo);
+  }
+}
+
+export type OpcionesPunto = { equipo: { userId: number; nombre: string }[]; circuitos: { id: string; nombre: string }[] };
+
+/** Las personas del equipo (para elegir responsable) y los flujos activos (para elegir el flujo del punto). */
+export async function opcionesDePunto(workspaceId: string): Promise<OpcionesPunto> {
+  try {
+    const miembros = await prisma.workspaceMembership.findMany({ where: { workspaceId }, select: { userId: true } });
+    const ids = [...new Set(miembros.map((m) => m.userId))];
+    const [usuarios, circuitos] = await Promise.all([
+      ids.length ? prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, email: true } }) : Promise.resolve([]),
+      prisma.fotofficeCircuit.findMany({ where: { workspaceId, isActive: true }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    ]);
+    return {
+      equipo: usuarios.map((u) => ({ userId: u.id, nombre: etiquetaDeUsuario(u) })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" })),
+      circuitos: circuitos.map((c) => ({ id: c.id, nombre: c.name })),
+    };
+  } catch (e) {
+    registrar("opcionesDePunto", e);
+    return { equipo: [], circuitos: [] };
   }
 }
