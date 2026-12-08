@@ -18,8 +18,12 @@ function deps(extra: Record<string, unknown> = {}) {
   const cancelar = vi.fn(async () => undefined);
   const cliente = vi.fn(async () => "cli1");
   const avisar = vi.fn(async () => undefined);
+  const recorridos = vi.fn(async (_w: string, _p: string) => [] as string[]);
+  const avisarEquipo = vi.fn(async (_a: { workspaceId: string; journeyId: string; antes: number | null; actorUserId: number | null }) => undefined);
+  const avisarGrupo = vi.fn(async (_w: string, _p: string, _t: string) => undefined);
+  const punto = vi.fn(async (_w: string, id: string) => (id === "p-lavalle" ? { id, circuitId: "c-lavalle" } : null));
   return {
-    crear, cancelar, cliente, avisar,
+    crear, cancelar, cliente, avisar, recorridos, avisarEquipo, avisarGrupo, punto,
     d: {
       moduloEncendido: async () => true,
       productos: async () => CATALOGO,
@@ -30,6 +34,7 @@ function deps(extra: Record<string, unknown> = {}) {
       crear,
       enlace: async () => "https://fotoffice.com/p/tok",
       avisar,
+      recorridosConResponsable: recorridos, avisarEquipo, avisarGrupo, punto,
       ahora: () => new Date("2026-10-28T20:00:00Z"),
       ...extra,
     },
@@ -196,5 +201,55 @@ describe("crearPedidoDeCatalogoDesdeWhatsapp", () => {
     const { d, crear } = deps({ moduloEncendido: async () => false });
     expect(await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, { lineas: [{ producto: "vhs", cantidad: 1 }], pago: "SENA", nombre: "Ana" }, d)).toEqual({ ok: false, motivo: "MODULO" });
     expect(crear).not.toHaveBeenCalled();
+  });
+
+  describe("con punto de recepción", () => {
+    const LINEAS = [{ producto: "digitalizacion de vhs", cantidad: 3 }];
+    const DATOS = { lineas: LINEAS, pago: "SENA" as const, nombre: "Ana <b>", puntoId: "p-lavalle" };
+
+    it("el alta recibe el punto, avisa al equipo por cada recorrido con responsable y al grupo con los renglones", async () => {
+      const { d, crear, recorridos, avisarEquipo, avisarGrupo } = deps();
+      recorridos.mockResolvedValue(["j1", "j2"]);
+      const r = await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, { ...DATOS, lineas: [...LINEAS, { producto: "pendrive 64", cantidad: 1 }] }, d);
+      expect(r.ok).toBe(true);
+      expect(crear.mock.calls[0][1]).toMatchObject({ puntoRecepcionId: "p-lavalle" });
+      expect(recorridos).toHaveBeenCalledWith("w1", "ped1");
+      expect(avisarEquipo).toHaveBeenCalledTimes(2);
+      expect(avisarEquipo).toHaveBeenCalledWith({ workspaceId: "w1", journeyId: "j1", antes: null, actorUserId: null });
+      expect(avisarGrupo).toHaveBeenCalledWith("w1", "p-lavalle", "Ana <b>, 3 × Digitalización de VHS, 1 × Pendrive 64 GB");
+    });
+
+    it("un punto que no existe o está inactivo no crea nada", async () => {
+      const { d, crear, avisarGrupo } = deps();
+      const r = await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, { ...DATOS, puntoId: "otro" }, d);
+      expect(r).toEqual({ ok: false, motivo: "PUNTO", detalle: "Ese punto de recepción no está disponible." });
+      expect(crear).not.toHaveBeenCalled();
+      expect(avisarGrupo).not.toHaveBeenCalled();
+    });
+
+    it("un alta repetida no vuelve a avisar ni al equipo ni al grupo", async () => {
+      const { d, recorridos, avisarEquipo, avisarGrupo } = deps({ crear: async () => ({ ok: true as const, pedidoId: "ped1", numero: "2026-0042", repetido: true }) });
+      recorridos.mockResolvedValue(["j1"]);
+      const r = await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, DATOS, d);
+      expect(r.ok).toBe(true);
+      expect(avisarEquipo).not.toHaveBeenCalled();
+      expect(avisarGrupo).not.toHaveBeenCalled();
+    });
+
+    it("si fallan los avisos, el pedido igual sale", async () => {
+      const { d, recorridos, avisarGrupo } = deps();
+      recorridos.mockRejectedValue(new Error("boom"));
+      avisarGrupo.mockRejectedValue(new Error("boom"));
+      expect((await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, DATOS, d)).ok).toBe(true);
+    });
+
+    it("sin punto no se manda puntoRecepcionId ni aviso al grupo, pero el equipo sí se entera", async () => {
+      const { d, crear, recorridos, avisarEquipo, avisarGrupo } = deps();
+      recorridos.mockResolvedValue(["j1"]);
+      await crearPedidoDeCatalogoDesdeWhatsapp("w1", CHAT, { lineas: LINEAS, pago: "SENA", nombre: "Ana" }, d);
+      expect(crear.mock.calls[0][1]).not.toHaveProperty("puntoRecepcionId");
+      expect(avisarGrupo).not.toHaveBeenCalled();
+      expect(avisarEquipo).toHaveBeenCalledTimes(1);
+    });
   });
 });
