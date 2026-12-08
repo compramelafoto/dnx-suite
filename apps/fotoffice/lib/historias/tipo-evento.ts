@@ -20,8 +20,14 @@ const RE_CUMPLE = /cumple/i;
 const RE_EDAD = /(?<!\d)\d{2} años\b/i;
 const RE_SESION = /sesi[oó]n|book|newborn|embaraz/i;
 const RE_BAUTISMO = /bautismo|bautizo|comuni[oó]n/i;
-// «Nombre y Nombre»: dos palabras con mayúscula unidas por « y » (sensible a mayúsculas).
-const RE_PAREJA = /(?<![\p{L}])\p{Lu}[\p{L}'’]+ y \p{Lu}[\p{L}'’]+/u;
+// «Nombre 80»: un solo nombre seguido de una edad de dos cifras.
+const RE_NOMBRE_EDAD = /^\p{Lu}\p{Ll}+ \d{2}$/u;
+const RE_FOTOS_DE = /^\s*fotos?\s+de\s/i;
+
+/** «&» y « Y » se tratan como « y ». */
+function unificarConector(texto: string): string {
+  return texto.replace(/\s*&\s*/g, " y ").replace(/\s+y\s+/gi, " y ").replace(/\s+/g, " ").trim();
+}
 
 export function adivinarTipoEvento(nombre: string): TipoEvento {
   const texto = (nombre ?? "").trim();
@@ -33,8 +39,9 @@ export function adivinarTipoEvento(nombre: string): TipoEvento {
   if (RE_SESION.test(texto)) return "SESION";
   if (RE_BAUTISMO.test(texto)) return "BAUTISMO";
   if (RE_EDAD.test(texto)) return "CUMPLE";
+  if (RE_NOMBRE_EDAD.test(texto)) return "CUMPLE";
   // Último recurso, y sólo si nada anterior coincidió: «Sofía y Franco».
-  if (RE_PAREJA.test(texto)) return "BODA";
+  if (parejaDe(texto)) return "BODA";
   return "OTRO";
 }
 
@@ -48,14 +55,14 @@ const PALABRAS_NO_NOMBRE = new Set(
     "fotos", "foto", "de", "del", "la", "el", "los", "las", "y", "e", "con", "en", "mi", "nuestro", "nuestra",
     "xv", "quince", "boda", "casamiento", "civil", "cumple", "cumpleanos", "cumpleaños", "anos", "años", "ano", "año",
     "sesion", "sesión", "book", "newborn", "embarazo", "bautismo", "bautizo", "comunion", "comunión",
-    "evento", "fiesta", "festejo", "celebracion", "celebración", "primera", "primer", "dia", "día",
+    "aniversario", "pre", "previa", "evento", "fiesta", "festejo", "celebracion", "celebración", "primera", "primer", "dia", "día",
   ].map(sinTildes),
 );
 
 // Si aparece alguna de estas, lo que sigue suele ser un apellido: no se arriesga.
 const PALABRAS_APELLIDO_SIGUE = new Set(["familia", "flia", "sres", "sr", "sra", "srta"]);
 
-type Token = { texto: string; esNombre: boolean };
+type Token = { texto: string; esNombre: boolean; minuscula: boolean };
 
 function tokenizar(segmento: string): Token[] {
   return segmento
@@ -63,6 +70,7 @@ function tokenizar(segmento: string): Token[] {
     .filter(Boolean)
     .map((t) => ({
       texto: t,
+      minuscula: /^\p{Ll}/u.test(t) && !PALABRAS_NO_NOMBRE.has(sinTildes(t)),
       esNombre:
         /^\p{Lu}[\p{L}'’]*$/u.test(t) && t.length >= 2 && !PALABRAS_NO_NOMBRE.has(sinTildes(t)),
     }));
@@ -78,29 +86,53 @@ function primerNombre(segmento: string): string | null {
   return t ? normalizarMayusculas(t.texto) : null;
 }
 
+/**
+ * «Nombre y Nombre» sólo si, quitando palabras del tipo («Boda», «Fiesta de XV»…)
+ * y números, quedan exactamente un nombre, «y» y otro nombre. Nunca en «Fotos de …»
+ * ni en la cola de un texto más largo.
+ */
+function parejaDe(texto: string): [string, string] | null {
+  if (RE_FOTOS_DE.test(texto)) return null;
+  const t = tokenizar(unificarConector(texto)).filter(
+    (x) => x.texto === "y" || (!PALABRAS_NO_NOMBRE.has(sinTildes(x.texto)) && !/^\d+$/.test(x.texto)),
+  );
+  if (t.length === 3 && t[1].texto === "y" && t[0].esNombre && t[2].esNombre) {
+    return [normalizarMayusculas(t[0].texto), normalizarMayusculas(t[2].texto)];
+  }
+  return null;
+}
+
 export function nombreParaHistoria(nombreGaleria: string, tipo: TipoEvento): string | null {
-  const texto = (nombreGaleria ?? "").replace(/\s+/g, " ").trim();
-  if (!texto || tipo === "EMPRESA") return null;
+  const original = (nombreGaleria ?? "").replace(/\s+/g, " ").trim();
+  if (!original || tipo === "EMPRESA") return null;
+  const texto = unificarConector(original);
 
   const sinArt = sinTildes(texto);
   if (sinArt.split(/[\s\-–—_,.;:/()]+/).some((p) => PALABRAS_APELLIDO_SIGUE.has(p))) return null;
 
+  const esFotosDe = RE_FOTOS_DE.test(texto);
+  const pareja = parejaDe(texto);
+
   if (tipo === "XV") {
+    if (pareja) return `XV de ${pareja[0]} y ${pareja[1]}`;
     const n = primerNombre(texto);
     return n ? `XV de ${n}` : null;
   }
 
-  // Pareja «Nombre y Nombre»: sólo los dos primeros nombres, sin apellidos.
-  const corte = texto.search(/\s+y\s+/i);
-  if (corte > 0) {
-    const antes = primerNombre(texto.slice(0, corte));
-    const despues = primerNombre(texto.slice(corte).replace(/^\s+y\s+/i, ""));
-    if (antes && despues) return `${antes} y ${despues}`;
-  }
+  if (pareja) return `${pareja[0]} y ${pareja[1]}`;
 
-  // Un tipo OTRO sólo da nombre si es del estilo «Fotos de Nombre Apellido».
-  // Sin esa pista («Cata de Vinos - Segreto») no se inventa: pieza sin nombre.
-  if (tipo === "OTRO" && !/^fotos?\s+de\s/i.test(sinArt)) return null;
+  // Frases con palabras en minúscula («Mantas para el Mundo») no son nombres.
+  // «Fotos de …» queda exento: ahí siempre va el primer nombre.
+  const tokens = tokenizar(texto);
+  if (!esFotosDe && tokens.some((t) => t.minuscula)) return null;
+
+  if (tipo === "OTRO" && !esFotosDe) {
+    // Una sola palabra con aspecto de nombre («Agus»). Siglas y similares, no.
+    if (tokens.length === 1 && /^\p{Lu}\p{L}{2,}$/u.test(texto) && texto !== texto.toUpperCase() && tokens[0].esNombre) {
+      return texto;
+    }
+    return null;
+  }
 
   return primerNombre(texto);
 }

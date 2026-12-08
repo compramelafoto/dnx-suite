@@ -43,7 +43,7 @@ describe("nombreParaHistoria", () => {
     ["15 Sofi", "XV", "XV de Sofi"],
     ["Sofía y Franco", "BODA", "Sofía y Franco"],
     ["Boda Laura y Diego", "BODA", "Laura y Diego"],
-    ["Boda Laura Pérez y Diego Gómez", "BODA", "Laura y Diego"],
+    ["Boda Laura Pérez y Diego Gómez", "BODA", "Laura"],
     ["Civil Ana y Pablo", "BODA", "Ana y Pablo"],
     ["Sesión Guillermina", "SESION", "Guillermina"],
     ["Book Mica", "SESION", "Mica"],
@@ -51,7 +51,29 @@ describe("nombreParaHistoria", () => {
     ["Bautismo Ciro", "BAUTISMO", "Ciro"],
     ["Comunión Valen", "BAUTISMO", "Valen"],
     ["SESIÓN SOFIA GOMEZ", "SESION", "Sofia"],
+    ["Fotos de María Verónica Ochoa y Gómez", "OTRO", "María"],
+    ["10 Aniversario Marula y Franco", "BODA", "Marula y Franco"],
+    ["Boda Agos & Yamil", "BODA", "Agos y Yamil"],
+    ["Casamiento Civil Lorena & Sergio", "BODA", "Lorena y Sergio"],
+    ["Renata & Ema Boda", "BODA", "Renata y Ema"],
+    ["XV Catu & Rochi", "XV", "XV de Catu y Rochi"],
+    ["Lara y Guada Fiesta de XV AÑOS", "XV", "XV de Lara y Guada"],
+    ["Brenda Y Matias", "BODA", "Brenda y Matias"],
+    ["Sesion Pre XV Ema", "XV", "XV de Ema"],
+    ["Sesión Pre 15 Nicole", "XV", "XV de Nicole"],
+    ["Sesión de fotos Pre XV Mía", "XV", "XV de Mía"],
+    ["Agus", "OTRO", "Agus"],
+    ["Ximena", "OTRO", "Ximena"],
+    ["Petra", "OTRO", "Petra"],
+    ["Laura", "OTRO", "Laura"],
+    ["Nelly 80", "CUMPLE", "Nelly"],
+    ["Tammy 40", "CUMPLE", "Tammy"],
+    ["Sesión Mantas para el Mundo", "SESION", null],
+    ["FCM", "OTRO", null],
+    ["SINERGY", "OTRO", null],
+    ["RUANAS!", "OTRO", null],
   ])("%s (%s) -> %s", (nombre, tipo, esperado) => {
+    expect(adivinarTipoEvento(nombre)).toBe(tipo);
     expect(nombreParaHistoria(nombre, tipo as TipoEvento)).toBe(esperado);
   });
 
