@@ -1,0 +1,85 @@
+{
+  "slug": "atencion-al-publico",
+  "titulo": "Atención al público en el local",
+  "titulo_html": "Atención al <mark>público</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo recibir, escuchar, explicar, resolver y despedir a cada cliente de DNX Estudio, en el mostrador y por WhatsApp.",
+  "descripcion": "Atención en el mostrador y por WhatsApp: saludo, preguntas, productos y plazos, reclamos, entrega y trabajo en equipo. 7 módulos, 28 clases.",
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y sigue el recorrido de un cliente: entra al local o escribe por WhatsApp, le preguntamos qué necesita, le explicamos el producto y el plazo, resolvemos si algo sale mal, le entregamos el trabajo y lo despedimos. Cada clase se lee en 3 a 5 minutos.",
+    "Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres y montos de los ejemplos son inventados: los precios reales salen siempre del catálogo de FOTOFFICE."
+  ],
+  "recorrido": [
+    {"t": "Recibir", "s": "mirar, sonreír, saludar"},
+    {"t": "Preguntar", "s": "para qué, para cuándo, cuántas", "hl": true},
+    {"t": "Explicar", "s": "producto, plazo, seña"},
+    {"t": "Confirmar", "s": "repetir antes de cargar"},
+    {"t": "Entregar", "s": "revisar juntos y cobrar el saldo"},
+    {"t": "Despedir", "s": "agradecer y pedir la reseña", "hl": true}
+  ],
+  "recorrido_pie": "El camino de un cliente por el local. Los dos pasos resaltados son los que más se olvidan.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "Tu saludo propio y las preguntas antes de ofrecer, con una compañera"],
+      ["2", "Módulo 3", "Explicar cada producto con su plazo y su seña; revisar los muestrarios"],
+      ["3", "Módulo 4", "Responder en la Bandeja con mensajes claros, notas internas y fotos de producto"],
+      ["4", "Módulos 5 y 6", "Responder un reclamo, cobrar el saldo al entregar y pedir una reseña"],
+      ["5", "Módulo 7", "La rutina de apertura y el cambio de turno con la compañera"]
+    ]
+  },
+  "glosario": [
+    ["Seña", "Lo que el cliente paga al encargar un trabajo para apartarlo. El resto se paga al retirar."],
+    ["Saldo", "Lo que falta pagar. Con saldo pendiente, un trabajo no se entrega."],
+    ["Plazo", "Cuándo está listo un trabajo. Las copias tienen tres: en el momento, para mañana y para la próxima semana."],
+    ["Mostrador", "La pantalla de Ventas de FOTOFFICE donde se cargan las ventas y los pedidos del local."],
+    ["Bandeja", "La pantalla de FOTOFFICE donde están todos los chats del WhatsApp del estudio."],
+    ["Tomar", "Hacer tuyo un chat de la Bandeja: desde ahí lo seguís vos y el bot no contesta."],
+    ["Derivar a…", "Pasarle un chat a otra persona del equipo, con un resumen de la charla."],
+    ["Nota interna", "Un mensaje dentro de un chat que solo ve el equipo, nunca el cliente."],
+    ["Respuestas rápidas", "Textos guardados para no escribir lo mismo muchas veces. Se personalizan antes de mandarlos."],
+    ["Digitalización", "Pasar VHS, DVD o CD a archivos digitales, que se entregan en Drive o en un pendrive."],
+    ["Muestrario", "Las tapas y modelos de fotolibro que el cliente puede ver y tocar en el local."],
+    ["Reseña", "La opinión que un cliente deja en Google sobre el estudio."]
+  ],
+  "recordar": {
+    "m1": [
+      "Mirar, sonreír y saludar: sale en un segundo y arma toda la atención.",
+      "«Ya estoy con vos»: la gente tolera esperar, no sentirse invisible.",
+      "Para el cliente, vos sos el estudio."
+    ],
+    "m2": [
+      "Una pregunta antes del precio: «¿para qué la necesitás?».",
+      "Para qué, para cuándo, cuántas y cómo llegan las fotos.",
+      "Repetí el pedido con los números y esperá el sí antes de cargarlo."
+    ],
+    "m3": [
+      "Copias: en el momento, para mañana (siguiente día hábil a última hora) o la próxima semana (lo más barato).",
+      "De 1 a 9 copias se paga el precio en el momento; desde 10 rige el del plazo.",
+      "El cliente se va sabiendo qué encargó, cuándo lo retira y cuánto pagó y cuánto falta."
+    ],
+    "m4": [
+      "El bot atiende; cuando un chat te queda a vos, leé todo antes de escribir.",
+      "Rápido, aunque sea para decir que lo averiguás.",
+      "Una idea por mensaje, los datos completos y una sola pregunta al final."
+    ],
+    "m5": [
+      "Escuchar, disculparse bien, resolver con fecha y cumplir.",
+      "Explicar no es justificarse: primero la disculpa.",
+      "Dinero devuelto, descuentos, excepciones, material perdido o agresión: se deriva a Daniel."
+    ],
+    "m6": [
+      "Antes de que lo vea el cliente, lo revisás vos.",
+      "Con saldo, no se entrega: sin excepciones.",
+      "La reseña se pide una vez, cuando el cliente está contento."
+    ],
+    "m7": [
+      "El orden del local es confianza.",
+      "Todo queda escrito en FOTOFFICE: el cliente no repite nada.",
+      "Delante del cliente, siempre un equipo."
+    ]
+  },
+  "figuras": {}
+}
