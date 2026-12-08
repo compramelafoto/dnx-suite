@@ -227,6 +227,14 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("20x30");
   });
 
+  it("fuera del Gran Rosario ofrece el envío por encomienda y pasa el costo a una persona", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("Envío por encomienda (clientes de otra localidad");
+    expect(g).toContain("nunca le digas que no llegamos");
+    expect(g).toContain('"envío por encomienda: "');
+    expect(g).toContain("no digas montos ni plazos del envío");
+  });
+
   it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("CD y DVD: SÍ los pasamos");
