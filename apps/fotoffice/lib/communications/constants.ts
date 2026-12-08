@@ -120,6 +120,15 @@ export const COVERAGE_EMAIL_KEYS = {
   ASSIGNMENT_CONFIRMED: "fotoffice.coverages.assignment-confirmed",
   /** Se completaron todos los roles. Sale a la organización solicitante. */
   TEAM_COMPLETE: "fotoffice.coverages.team-complete",
+  /**
+   * Se asignó (o se cambió) quien coordina una cobertura. Sale a la organización solicitante,
+   * para que sepa con quién hablar.
+   *
+   * Clave propia y no la del aviso de equipo armado: la pregunta que hay que poder contestar
+   * mirando `SentEmailLog` es «¿ya le dijimos quién la coordina?», y mezclada con otra no se
+   * distingue.
+   */
+  COORDINATOR_ASSIGNED: "fotoffice.coverages.coordinator-assigned",
 } as const;
 
 /**

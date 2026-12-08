@@ -232,6 +232,48 @@ export function buildTrackingLinkEmail(input: Base): EmailBody {
 }
 
 /**
+ * Quién coordina: la referencia que la organización solicitante necesita para hablar con alguien.
+ *
+ * Sale cuando se asigna —o se cambia— el coordinador de una cobertura. Es el pedido textual de la
+ * coordinación de Foto Positiva: «avisarle a la ONG que se asignó a tal voluntario para coordinar
+ * y convocar a voluntarios, para que tengan una referencia».
+ *
+ * **No se confunde con `buildCoordinatorAlertEmail`**, que es el aviso INTERNO de que entró una
+ * solicitud. Este sale hacia afuera, va firmado por la institución y lo lee la organización.
+ *
+ * **`referencia` llega armada y no se escribe acá.** La frase vive en
+ * `lib/coverages/coordinador.ts` (`referenciaParaLaOrganizacion`), pegada a la decisión que la
+ * fijó y con su caso de prueba al lado: dice que esa persona coordina y que no es quien va a
+ * sacar las fotos, sin mirar si además quedó en el equipo. Es el mismo criterio con el que ya
+ * viajan `infoRequested` y `reason`: texto que este archivo coloca pero no redacta.
+ *
+ * **No lleva enlace de seguimiento, a propósito.** El token crudo del enlace que la organización
+ * ya tiene no se puede recuperar —en la base sólo vive su hash— así que el único modo de poner un
+ * botón acá sería emitir uno nuevo, y emitirlo mata el que tiene guardado. Matar un enlace que
+ * funciona para adornar un aviso de una línea es exactamente al revés de lo que conviene (ver
+ * `debeRotarEnlace`).
+ */
+export function buildCoordinatorAssignedEmail(input: {
+  context: WorkspaceEmailContext;
+  publicCode: string;
+  eventTitle: string;
+  contactName: string;
+  /** Ya redactada por `referenciaParaLaOrganizacion`. Nunca vacía: sin coordinador no sale nada. */
+  referencia: string;
+}): EmailBody {
+  return compose({
+    subject: `Quién coordina tu pedido ${input.publicCode}`,
+    greetingName: input.contactName,
+    paragraphs: [
+      `Te contamos quién va a coordinar «${input.eventTitle}» de nuestro lado.`,
+      input.referencia,
+      "Cualquier cosa que necesites de acá al día de la actividad, contestá este correo y lo vemos.",
+    ],
+    signature: input.context.signature,
+  });
+}
+
+/**
  * El aviso interno de que entró una solicitud.
  *
  * Sin datos de contacto de la organización: el que lo reciba entra al panel y los ve ahí, con

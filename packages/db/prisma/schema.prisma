@@ -20968,6 +20968,19 @@ model Coverage {
   /// CANCELADA | SIN_EQUIPO
   status String @default("PLANIFICADA")
 
+  /// Quién coordina ESTA cobertura: la referencia que la organización solicitante tiene para
+  /// hablar, y la persona que el equipo sabe que está al frente.
+  ///
+  /// **No es un permiso.** Coordinar sigue siendo la acción `coverages.coordinate` del módulo,
+  /// que vale para toda la institución: asignar a alguien acá no le quita nada a nadie, y
+  /// cualquiera con esa acción sigue pudiendo aprobar, convocar y armar el equipo de cualquier
+  /// cobertura. Esta columna sólo dice a quién nombrar.
+  ///
+  /// Sin relación a `User`, igual que `CoverageAssignment.assignedByUserId`: no agrega otra
+  /// back-relation a un modelo que comparten las cinco bases. Que la persona pertenezca a esta
+  /// institución y tenga la acción lo verifica la acción del servidor antes de escribir.
+  coordinatorUserId Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -20982,6 +20995,7 @@ model Coverage {
   @@index([workspaceId, startsAt])
   @@index([requestId])
   @@index([geohash])
+  @@index([workspaceId, coordinatorUserId])
 }
 
 /// Un rol con sus cupos dentro de una cobertura. No se asume que todo trabajo necesita un
@@ -21183,7 +21197,7 @@ model CoverageEvent {
   entityType String
   entityId   String
   /// CREADA | ESTADO_CAMBIADO | NOTA | INFO_PEDIDA | INFO_RESPONDIDA | EMAIL_ENVIADO |
-  /// ENLACE_REEMITIDO
+  /// ENLACE_REEMITIDO | COORDINADOR_ASIGNADO
   type       String
   fromStatus String?
   toStatus   String?

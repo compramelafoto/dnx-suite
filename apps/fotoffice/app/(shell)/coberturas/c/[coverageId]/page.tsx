@@ -4,12 +4,22 @@ import { PageHeader } from "@/components/page-header";
 import { EstadoCoberturaChip } from "@/components/coberturas/estado-chip";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
 import { requireCoveragesViewer } from "@/lib/coverages/access";
+import {
+  candidatosACoordinar,
+  nombreDeCoordinador,
+  puedeAsignarseCoordinador,
+} from "@/lib/coverages/coordinador";
 import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { assignmentOriginLabel } from "@/lib/coverages/equipo";
 import { listEvents } from "@/lib/coverages/events";
 import { datetimeLocalValue } from "@/lib/coverages/generar-cobertura";
 import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
-import { listActiveCollaborators, loadCoverage } from "@/lib/coverages/repository";
+import {
+  listActiveCollaborators,
+  loadCoordinationRoster,
+  loadCoordinatorName,
+  loadCoverage,
+} from "@/lib/coverages/repository";
 import { choiceValueLabel, requestFieldByKey } from "@/lib/coverages/request-fields";
 import {
   APPLICATION_LIVE_STATUSES,
@@ -21,6 +31,7 @@ import {
   coverageStatusLabel,
 } from "@/lib/coverages/states";
 import { ConvocatoriaPanel } from "./convocatoria-panel";
+import { CoordinadorPanel } from "./coordinador-panel";
 import { EquipoPanel, type RolProps } from "./equipo-panel";
 
 export const dynamic = "force-dynamic";
@@ -104,6 +115,32 @@ export default async function FichaCoberturaPage({
   const colaboradores = (await listActiveCollaborators({ workspaceId: workspace.id }))
     .filter((c) => !yaEnElEquipo.has(c.id))
     .map((c) => ({ id: c.id, nombre: `${c.firstName} ${c.lastName}`.trim() }));
+
+  /**
+   * Quién coordina esta cobertura, y quiénes podrían.
+   *
+   * La lista de candidatos sólo se arma para quien puede coordinar: es la única persona que ve
+   * el desplegable, y pedirle dos consultas de más a quien apenas mira la ficha sería gastarlas
+   * de gusto. El nombre de quien coordina hoy, en cambio, se lee siempre: también lo necesita
+   * ver quien sólo revisa, que es justamente para eso que esta referencia existe.
+   *
+   * `loadCoordinatorName` va por `WorkspaceMembership`, así que un `coordinatorUserId` que quedó
+   * apuntando a alguien que ya no está en la institución vuelve `null` y la ficha dice "todavía
+   * no hay nadie asignado" en lugar de un nombre fantasma.
+   */
+  const coordinadorPersona = cobertura.coordinatorUserId
+    ? await loadCoordinatorName({
+        workspaceId: workspace.id,
+        userId: cobertura.coordinatorUserId,
+      })
+    : null;
+  const coordinadorActual = coordinadorPersona ? nombreDeCoordinador(coordinadorPersona) : null;
+  const candidatosACoordinarla = puedeCoordinar
+    ? candidatosACoordinar({
+        ...(await loadCoordinationRoster({ workspaceId: workspace.id })),
+        ahora: new Date(),
+      })
+    : [];
 
   const call = cobertura.call
     ? {
@@ -199,6 +236,14 @@ export default async function FichaCoberturaPage({
           ) : null}
         </div>
       </section>
+
+      <CoordinadorPanel
+        coverageId={cobertura.id}
+        coordinadorActual={coordinadorActual}
+        candidatos={candidatosACoordinarla}
+        puedeCoordinar={puedeCoordinar}
+        puedeAsignar={puedeAsignarseCoordinador(cobertura.status)}
+      />
 
       <ConvocatoriaPanel
         coverageId={cobertura.id}
