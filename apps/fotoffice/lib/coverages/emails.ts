@@ -1,5 +1,6 @@
 import { SINGLE_EMAIL_RE } from "@/lib/communications/constants";
 import type { WorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
+import { fechaArgentina, fechaHoraArgentina, horaArgentina } from "./format";
 
 /**
  * Los correos del circuito de una solicitud.
@@ -149,14 +150,33 @@ export function buildInfoRequestedEmail(input: Base & { infoRequested: string })
   });
 }
 
-/** Aprobación. Deja claro que tomar el pedido no es lo mismo que tener el equipo armado. */
+/**
+ * Aprobación.
+ *
+ * **Aprobar no es prometer la cobertura.** Quien fotografía es gente voluntaria: entre la
+ * aprobación y el día de la actividad tiene que haber alguien que se anote, y puede no haber
+ * nadie. El texto anterior decía «ahora empezamos a armar el equipo… te avisamos en cuanto esté
+ * confirmado quién va a estar ese día», y una organización que lee eso cuelga el fotógrafo de su
+ * planificación: dos promesas que la institución no puede sostener.
+ *
+ * Por eso dice tres cosas, en este orden: el pedido está aprobado, el paso que sigue es convocar
+ * a los voluntarios, y el resultado todavía no está asegurado. Lo dice una sola vez y sin
+ * disculparse: una organización que pidió ayuda no necesita un descargo, necesita saber a qué
+ * atenerse.
+ *
+ * **Tampoco promete contar quiénes van.** Los nombres del equipo no viajan por correo nunca —ver
+ * `buildTeamCompleteEmail`—, así que anunciarlos acá era prometer un correo que el circuito no
+ * manda. Lo que sí está garantizado es el aviso de equipo armado y el enlace de seguimiento, y es
+ * lo único que se ofrece.
+ */
 export function buildRequestApprovedEmail(input: Base): EmailBody {
   return compose({
     subject: `Tomamos tu pedido ${input.publicCode}`,
     greetingName: input.contactName,
     paragraphs: [
-      `Buenas noticias: tomamos el pedido para «${input.eventTitle}».`,
-      "Ahora empezamos a armar el equipo. Te vamos a avisar en cuanto esté confirmado quién va a estar ese día.",
+      `Buenas noticias: aprobamos el pedido para «${input.eventTitle}». El paso que sigue es convocar a nuestros fotógrafos para que se anote quien pueda ir ese día.`,
+      "Te lo contamos con todas las letras, para no generarte una expectativa de más: somos una organización de voluntarios, así que la cobertura depende de que alguien tenga libre esa fecha. Vamos a poner todo para conseguir el equipo, aunque todavía no te lo podemos asegurar.",
+      "En cuanto el equipo esté armado te escribimos para confirmártelo. Mientras tanto, con el enlace de abajo podés ver en qué anda el pedido cuando quieras.",
     ],
     cta: { label: "Ver cómo va tu pedido", url: input.trackingUrl },
     signature: input.context.signature,
@@ -304,34 +324,199 @@ export function destinatariosDeCoordinacion(input: {
 }
 
 /**
+ * Un rol de la convocatoria, como lo necesita ver quien está decidiendo si se anota.
+ *
+ * `lugaresLibres` lo calcula quien llama con la función del mismo nombre de `cupos.ts` —acá no
+ * se cuentan asignaciones— y es "lo que quedaba cuando salió el correo", no una verdad eterna:
+ * por eso el correo lo aclara al pie.
+ *
+ * Los tres campos de requisitos son los del rol (`CoverageRole`) y hoy casi siempre vienen
+ * vacíos, porque todavía no hay pantalla que los escriba: el armado tiene que salir prolijo sin
+ * ellos, no a pesar de ellos.
+ */
+export type RolDeConvocatoria = {
+  name: string;
+  /** Lugares libres al momento de armar el correo. Cero significa completo, no "no mostrar". */
+  lugaresLibres: number;
+  /** `CoverageRole.equipmentRequired`: flash, objetivo luminoso, trípode, lo que haga falta. */
+  equipmentRequired: string | null;
+  /** `CoverageRole.requirements`. */
+  requirements: string | null;
+  /** `CoverageRole.minExperience`. */
+  minExperience: string | null;
+};
+
+/**
+ * Todo lo que el voluntario necesita para decidir, en un solo lugar.
+ *
+ * Son los datos que pidió la coordinación de Foto Positiva: hora de fin, dirección completa,
+ * horario principal, de qué se trata y qué hace falta llevar. Están todos en la base y ninguno
+ * necesitó columna nueva.
+ *
+ * **`CoverageCall.privateBriefing` no está acá y no puede estar.** Ese campo es para quien ya
+ * quedó asignado y se ve en su pantalla, con la sesión iniciada; este correo sale a todo el
+ * padrón de colaboradores. Dejarlo afuera del tipo es lo que hace que no se pueda colar por
+ * descuido: quien llame no tiene dónde ponerlo.
+ */
+export type ConvocatoriaParaVoluntario = {
+  /** `Coverage.startsAt`. Se formatea acá con los helpers de `format.ts`, nunca a mano. */
+  startsAt: Date;
+  /** `Coverage.endsAt`. Hasta qué hora hay que estar: sin esto nadie sabe si le da el día. */
+  endsAt: Date;
+  /** `Coverage.addressLine`. La dirección completa, no sólo la ciudad. */
+  addressLine: string | null;
+  /** `Coverage.city`. */
+  city: string | null;
+  /**
+   * `CoverageCall.publicSummary`: el resumen que escribe quien coordina. Si está, es lo que se
+   * cuenta del evento.
+   */
+  publicSummary: string | null;
+  /**
+   * `CoverageRequest.eventDescription`: la descripción tal como la escribió la organización.
+   * Respaldo del resumen (ver `deQueSeTrata`).
+   */
+  eventDescription: string | null;
+  /** `CoverageRequest.keyMoments`: qué momento es prioritario cuando la actividad es larga. */
+  keyMoments: string | null;
+  /** `CoverageCall.applicationsCloseAt`. `null` cuando la convocatoria no tiene plazo. */
+  applicationsCloseAt: Date | null;
+  roles: readonly RolDeConvocatoria[];
+};
+
+/** Un valor de texto libre que vino de la base, listo para usar, o `null` si no hay nada. */
+function texto(valor: string | null | undefined): string | null {
+  const limpio = valor?.trim();
+  return limpio ? limpio : null;
+}
+
+/**
+ * Cuándo es, de punta a punta.
+ *
+ * Misma forma que la pantalla de la convocatoria (`app/portal/coberturas/[callId]/page.tsx`):
+ * fecha y hora de inicio, y la hora de fin. Cuando la actividad termina otro día la hora sola
+ * mentiría —"de 22:00 hasta las 02:00" parece un viaje al pasado—, así que ahí se repite la
+ * fecha.
+ *
+ * Las dos fechas salen de los helpers de `format.ts`. Acá no se escribe ninguna hora a mano ni se
+ * arma ningún formato propio: la zona horaria del módulo se arregla en un solo lugar.
+ */
+function cuandoLabel(startsAt: Date, endsAt: Date): string {
+  const inicio = fechaHoraArgentina(startsAt);
+  return fechaArgentina(startsAt) === fechaArgentina(endsAt)
+    ? `${inicio} hasta las ${horaArgentina(endsAt)} hs`
+    : `${inicio} hasta el ${fechaHoraArgentina(endsAt)} hs`;
+}
+
+/**
+ * De qué se trata la actividad.
+ *
+ * **El resumen de quien coordina tiene prioridad; la descripción de la organización es el
+ * respaldo.** Es la opción menos destructiva mientras la institución defina su criterio: con el
+ * resumen escrito viaja el resumen, y dejándolo vacío viaja lo que escribió la organización, de
+ * modo que quien coordina elige sin que haya que tocar el código. Ninguno de los dos textos se
+ * pierde: los dos se siguen viendo en el panel.
+ *
+ * Queda pendiente de confirmación de la organización (ver el PR): si prefieren que la
+ * descripción de la ONG no salga nunca sin pasar por una revisión, se saca el respaldo y listo.
+ */
+function deQueSeTrata(input: ConvocatoriaParaVoluntario): string | null {
+  return texto(input.publicSummary) ?? texto(input.eventDescription);
+}
+
+/** La dirección como se lee: "Ricchieri 426, Rosario". Sin dirección, la ciudad sola. */
+function dondeLabel(input: ConvocatoriaParaVoluntario): string | null {
+  const partes = [texto(input.addressLine), texto(input.city)].filter(Boolean);
+  return partes.length > 0 ? partes.join(", ") : null;
+}
+
+/**
+ * Un rol en un renglón.
+ *
+ * Un rol completo se muestra igual, con la invitación a anotarse de suplente: es lo mismo que
+ * ofrece la pantalla, y esconderlo haría que una convocatoria con todo ocupado llegue sin un solo
+ * rol, como si no hiciera falta nadie.
+ *
+ * Los requisitos que no están, no dejan renglón: sin `equipmentRequired` no hay "Hace falta: —",
+ * simplemente no se escribe.
+ */
+function renglonDeRol(rol: RolDeConvocatoria): string {
+  const partes = [
+    rol.lugaresLibres > 0
+      ? `${rol.name.trim()} — ${rol.lugaresLibres} ${rol.lugaresLibres === 1 ? "lugar libre" : "lugares libres"}`
+      : `${rol.name.trim()} — completo, pero podés anotarte como suplente`,
+  ];
+  const equipo = texto(rol.equipmentRequired);
+  if (equipo) partes.push(`Hace falta llevar: ${equipo}`);
+  const experiencia = texto(rol.minExperience);
+  if (experiencia) partes.push(`Experiencia: ${experiencia}`);
+  const requisitos = texto(rol.requirements);
+  if (requisitos) partes.push(`Además: ${requisitos}`);
+  return `• ${partes.join(" · ")}`;
+}
+
+/**
  * Se publicó una convocatoria: "hace falta gente para esto".
  *
- * Va a cada colaborador activo por separado (ver `destinatariosDeColaboradores`). No lleva
- * cuántos lugares quedan: entre que sale el correo y que la persona lo abre, ese número ya
- * cambió, y un aviso que miente sobre lo único concreto que dice deja de leerse.
+ * Va a cada colaborador activo por separado (ver `destinatariosDeColaboradores`).
+ *
+ * **Trae con qué decidir, no un título y un enlace.** Antes decía "anotate al rol que te venga
+ * bien" sin nombrar un solo rol, sin la hora de fin y con la ciudad en lugar de la dirección: la
+ * persona abría el correo en el teléfono y tenía que entrar al sistema para saber si siquiera le
+ * daba el día. El orden es el de la decisión que está tomando —cuándo, dónde, de qué se trata,
+ * qué hace falta llevar, hasta cuándo puede anotarse— y el pedido de ayuda va al final, cuando ya
+ * sabe si puede.
+ *
+ * **La dirección va completa, a propósito.** Es la decisión del módulo (§3.4 del diseño, y
+ * `privateBriefing` existe justamente para separar lo que no se muestra): sin la dirección nadie
+ * sabe si le queda cerca, y "Rosario" no alcanza para contestar eso.
+ *
+ * **Lo que falta no deja hueco.** Cada bloque sale sólo si hay dato: una convocatoria sin
+ * horario principal, sin descripción, sin plazo de cierre y con roles sin requisitos manda un
+ * correo corto y entero, nunca uno con renglones a medias ni con guiones de relleno. Es el caso
+ * más común, no el raro.
+ *
+ * **Los lugares libres son los de este momento y el correo lo dice.** Entre que sale y que la
+ * persona lo abre, el número puede haber cambiado: por eso el dato va con la aclaración al pie,
+ * en vez de omitirse (que era la decisión anterior) o de afirmarse como si fuera eterno. Sin la
+ * aclaración, el primer voluntario que entra y encuentra el rol ocupado deja de creerle al aviso.
  */
-export function buildCallPublishedEmail(input: {
-  context: WorkspaceEmailContext;
-  /** Nombre de pila de quien recibe, si lo tenemos. */
-  greetingName: string | null;
-  callTitle: string;
-  coverageTitle: string;
-  fechaLabel: string;
-  city: string | null;
-  publicSummary: string | null;
-  callUrl: string;
-}): EmailBody {
+export function buildCallPublishedEmail(
+  input: {
+    context: WorkspaceEmailContext;
+    /** Nombre de pila de quien recibe, si lo tenemos. */
+    greetingName: string | null;
+    callTitle: string;
+    coverageTitle: string;
+    callUrl: string;
+  } & ConvocatoriaParaVoluntario,
+): EmailBody {
+  const donde = dondeLabel(input);
+  const horarioPrincipal = texto(input.keyMoments);
+  const resumen = deQueSeTrata(input);
+  const roles = input.roles.filter((r) => r.name.trim().length > 0);
+  const cierre = input.applicationsCloseAt;
+
   return compose({
+    // El asunto no cambió: `direccionesConEnvioExitoso` lo usa para reconocer, en el registro de
+    // envíos, los avisos de ESTA convocatoria cuando la coordinación reenvía el que no salió.
     subject: `Buscamos gente para «${input.callTitle}» — ${input.context.organizationName}`,
     greetingName: input.greetingName,
     paragraphs: [
       `Se abrió una convocatoria para «${input.coverageTitle}».`,
-      `Cuándo: ${input.fechaLabel}${input.city ? ` · Dónde: ${input.city}` : ""}`,
-      ...(input.publicSummary ? [input.publicSummary] : []),
+      `Cuándo: ${cuandoLabel(input.startsAt, input.endsAt)}`,
+      ...(donde ? [`Dónde: ${donde}`] : []),
+      ...(horarioPrincipal ? [`Horario principal: ${horarioPrincipal}`] : []),
+      ...(resumen ? [`De qué se trata: ${resumen}`] : []),
+      ...(roles.length > 0 ? ["Lo que hace falta:", ...roles.map(renglonDeRol)] : []),
+      ...(cierre ? [`Te podés anotar hasta el ${fechaHoraArgentina(cierre)} hs.`] : []),
       "Si podés dar una mano, entrá y anotate al rol que te venga bien. Si esta vez no llegás, no pasa nada.",
     ],
     cta: { label: "Ver la convocatoria y anotarme", url: input.callUrl },
     notes: [
+      ...(roles.length > 0
+        ? ["Los lugares libres son los de este momento: al entrar vas a ver cómo está ahora."]
+        : []),
       `Recibís este correo porque figurás como colaborador activo de ${input.context.organizationName}.`,
     ],
     signature: input.context.signature,
@@ -365,7 +550,10 @@ export function buildAssignmentInvitedEmail(input: {
     paragraphs: [
       `Te queremos sumar al equipo de «${input.coverageTitle}» como ${input.roleName}.`,
       `Cuándo: ${input.fechaLabel}${input.city ? ` · Dónde: ${input.city}` : ""}`,
-      "Entrá y contestanos si podés o no. Ahí vas a ver todos los detalles del día, incluidos los datos de contacto.",
+      // No promete "los datos de contacto": esa pantalla los muestra si la coordinación cargó el
+      // briefing de la convocatoria, y en la mayoría de las coberturas está vacío. Prometer un
+      // teléfono que no está hace que la persona confirme esperando algo que no va a encontrar.
+      "Entrá y contestanos si podés o no. Ahí vas a ver los detalles del día, los que no mandamos por correo.",
       "Si no podés, avisanos igual: nos deja a tiempo de buscar a otra persona.",
     ],
     cta: { label: "Confirmar o avisar que no puedo", url: input.assignmentUrl },
@@ -435,7 +623,11 @@ export function buildTeamCompleteEmail(input: {
     paragraphs: [
       `Buenas noticias: ya tenemos el equipo para «${input.eventTitle}».`,
       `Nos vemos el ${input.fechaLabel}${input.city ? `, en ${input.city}` : ""}.`,
-      "Si algo cambia de acá al día de la actividad, te avisamos.",
+      // No dice "si algo cambia, te avisamos": el circuito no manda ningún correo cuando una
+      // cobertura se reprograma o se cae (ver `COVERAGE_EMAIL_KEYS`), así que era prometer un
+      // aviso que no existe. El seguimiento sí muestra el estado del pedido en todo momento, y
+      // es lo que se ofrece.
+      "Si de acá al día de la actividad cambia algo, de tu lado o del nuestro, escribinos desde el enlace: ahí vas a ver siempre cómo está el pedido.",
     ],
     cta: { label: "Ver cómo va tu pedido", url: input.trackingUrl },
     notes: ["Guardá este correo: ese enlace es tuyo y no lo tiene nadie más."],
