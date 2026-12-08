@@ -138,4 +138,16 @@ describe("elegirFotos", () => {
     expect(tandas[0]).toHaveLength(4);
     for (const t of tandas) expect(t.length).toBeLessThanOrEqual(4);
   });
+
+  it("no elige una casi igual a otra ya usada en una historia anterior", () => {
+    const x = cand("x", 1);
+    const xParecida = { ...cand("x2", 1), medida: { ...cand("x2", 1).medida, hash: hashDeFamilia(1, 4) } };
+    const cands = [x, xParecida, cand("b", 2), cand("c", 3)];
+    const primera = elegirFotos([x, cand("b", 2)], new Set(), 1);
+    expect(primera).toHaveLength(1);
+    const r = elegirFotos(cands, new Set(["x"]), 4);
+    expect(r).not.toContain("x");
+    expect(r).not.toContain("x2");
+    expect(r.sort()).toEqual(["b", "c"]);
+  });
 });

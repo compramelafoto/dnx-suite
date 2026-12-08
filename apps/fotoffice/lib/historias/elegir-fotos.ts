@@ -25,7 +25,13 @@ function esDuplicada(c: Candidata, elegidas: Candidata[]): boolean {
  * Suma a `elegidas` hasta `cantidad` fotos del `pool` (en orden de galería),
  * repartidas a lo largo y sin casi duplicadas. Determinista.
  */
-function completar(pool: Candidata[], elegidas: Candidata[], cantidad: number, posicion: Map<string, number>) {
+function completar(
+  pool: Candidata[],
+  elegidas: Candidata[],
+  previas: Candidata[],
+  cantidad: number,
+  posicion: Map<string, number>,
+) {
   // Paso 1: un tramo por foto pedida; de cada tramo, la más cercana al centro que no sea repetida.
   const faltan = cantidad - elegidas.length;
   if (faltan <= 0 || pool.length === 0) return;
@@ -38,7 +44,7 @@ function completar(pool: Candidata[], elegidas: Candidata[], cantidad: number, p
       .slice(desde, hasta)
       .map((c, i) => ({ c, d: Math.abs(desde + i - centro) }))
       .sort((a, b) => a.d - b.d);
-    const hallada = delTramo.find(({ c }) => !elegidas.includes(c) && !esDuplicada(c, elegidas));
+    const hallada = delTramo.find(({ c }) => !elegidas.includes(c) && !esDuplicada(c, [...previas, ...elegidas]));
     if (hallada) elegidas.push(hallada.c);
   }
   // Paso 2: si quedaron huecos, la que más se aleja (en orden de galería) de las ya elegidas.
@@ -46,7 +52,7 @@ function completar(pool: Candidata[], elegidas: Candidata[], cantidad: number, p
     let mejor: Candidata | null = null;
     let mejorDist = -1;
     for (const c of pool) {
-      if (elegidas.includes(c) || esDuplicada(c, elegidas)) continue;
+      if (elegidas.includes(c) || esDuplicada(c, [...previas, ...elegidas])) continue;
       const p = posicion.get(c.id)!;
       const dist = elegidas.length
         ? Math.min(...elegidas.map((e) => Math.abs(posicion.get(e.id)! - p)))
@@ -84,16 +90,19 @@ export function elegirFotos(
       c.medida.nitidez >= umbral,
   );
 
+  // Las ya usadas también cuentan para detectar casi duplicadas entre historias distintas.
+  const previas = cands.filter((c) => usadas.has(c.id));
   const elegidas: Candidata[] = [];
   if (opciones?.preferir === "VERTICAL") {
     completar(
       elegibles.filter((c) => c.medida.alto > c.medida.ancho),
       elegidas,
+      previas,
       cantidad,
       posicion,
     );
   }
-  completar(elegibles, elegidas, cantidad, posicion);
+  completar(elegibles, elegidas, previas, cantidad, posicion);
 
   return elegidas.sort((a, b) => posicion.get(a.id)! - posicion.get(b.id)!).map((c) => c.id);
 }
