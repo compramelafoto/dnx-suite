@@ -43,7 +43,7 @@ describe("nombreParaHistoria", () => {
     ["15 Sofi", "XV", "XV de Sofi"],
     ["Sofía y Franco", "BODA", "Sofía y Franco"],
     ["Boda Laura y Diego", "BODA", "Laura y Diego"],
-    ["Boda Laura Pérez y Diego Gómez", "BODA", "Laura"],
+    ["Boda Laura Pérez y Diego Gómez", "BODA", null],
     ["Civil Ana y Pablo", "BODA", "Ana y Pablo"],
     ["Sesión Guillermina", "SESION", "Guillermina"],
     ["Book Mica", "SESION", "Mica"],
@@ -87,19 +87,30 @@ describe("nombreParaHistoria", () => {
   });
 
   it("nunca incluye el apellido de «Fotos de Nombre Apellido»", () => {
-    const casos = [
-      "Fotos de Rosa María Gaibazzi",
-      "Fotos de Juan Pérez",
-      "Fotos de Lucía Fernández Gómez",
+    const casos: [string, string[], string[]][] = [
+      ["Fotos de Rosa María Gaibazzi", ["Rosa"], ["María", "Gaibazzi"]],
+      ["Fotos de Juan Pérez", ["Juan"], ["Pérez"]],
+      ["Fotos de Lucía Fernández Gómez", ["Lucía"], ["Fernández", "Gómez"]],
     ];
-    for (const nombre of casos) {
-      const tipo = adivinarTipoEvento(nombre);
-      const resultado = nombreParaHistoria(nombre, tipo) ?? "";
-      const palabras = nombre.split(" ").slice(3); // todo lo posterior al primer nombre
-      for (const p of palabras) {
-        expect(resultado.includes(p)).toBe(false);
-      }
+    for (const [nombre, debe, noDebe] of casos) {
+      const resultado = nombreParaHistoria(nombre, adivinarTipoEvento(nombre)) ?? "";
+      for (const p of debe) expect(resultado).toContain(p);
+      for (const p of noDebe) expect(resultado).not.toContain(p);
     }
+  });
+
+  it("una boda con un solo nombre no devuelve nada", () => {
+    for (const n of ["Casamiento Pérez", "Civil Gomez", "Boda Pérez Gómez"]) {
+      expect(adivinarTipoEvento(n)).toBe("BODA");
+      expect(nombreParaHistoria(n, "BODA")).toBeNull();
+    }
+    expect(nombreParaHistoria("Civil Daniela y Juan", "BODA")).toBe("Daniela y Juan");
+  });
+
+  it("siglas de hasta 3 letras tras «Fotos de» no son nombre", () => {
+    expect(nombreParaHistoria("Fotos de GAP", "OTRO")).toBeNull();
+    expect(nombreParaHistoria("Fotos de CAROLINA Priotti", "OTRO")).toBe("Carolina");
+    expect(nombreParaHistoria("Fotos de MONICA RODRIGUEZ", "OTRO")).toBe("Monica");
   });
 
   it("no toma números ni años como nombre", () => {

@@ -134,5 +134,15 @@ export function nombreParaHistoria(nombreGaleria: string, tipo: TipoEvento): str
     return null;
   }
 
+  // Una boda son dos personas: con un solo nombre («Casamiento Pérez») puede ser
+  // un apellido, así que no se arriesga.
+  if (tipo === "BODA") return null;
+
+  if (esFotosDe) {
+    // Sigla de hasta 3 letras en mayúsculas («GAP»): no es un nombre.
+    const primero = tokens.find((t) => t.esNombre);
+    if (primero && primero.texto.length <= 3 && primero.texto === primero.texto.toUpperCase()) return null;
+  }
+
   return primerNombre(texto);
 }
