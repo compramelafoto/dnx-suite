@@ -1,0 +1,80 @@
+{
+  "slug": "induccion-dnx",
+  "titulo": "Bienvenida a DNX Estudio: inducción",
+  "titulo_html": "Bienvenida a <mark>DNX Estudio</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Qué hace el estudio, cómo se trabaja, quién hace qué, las reglas de la casa, tu primer día con FOTOFFICE y el plan de tus primeras semanas.",
+  "descripcion": "El primer curso para quien entra al equipo: el estudio y sus servicios, cómo se trabaja, roles, reglas de la casa, FOTOFFICE y qué cursos hacer después. 6 módulos, 23 clases.",
+  "categoria": "Primeros pasos",
+  "etiquetas": ["Inducción", "DNX Estudio", "FOTOFFICE"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "Este es el primer curso que se hace al entrar a DNX Estudio, y el más corto: 6 módulos y 23 clases. Empieza por lo que hace el estudio, sigue con cómo se trabaja, quién hace qué y las reglas de la casa, y termina con tu primer día en FOTOFFICE y el plan de tus primeras semanas. Cada clase se lee en 3 a 5 minutos.",
+    "Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. La historia del estudio no está escrita: te la cuenta Daniel en una charla (clase IN05). Los nombres y montos de los ejemplos son inventados: los precios reales salen siempre del catálogo de FOTOFFICE."
+  ],
+  "recorrido": [
+    {"t": "Conocer", "s": "qué hace DNX Estudio"},
+    {"t": "Escuchar", "s": "la historia, contada por Daniel", "hl": true},
+    {"t": "Entender", "s": "cómo se trabaja y quién hace qué"},
+    {"t": "Respetar", "s": "las reglas de la casa", "hl": true},
+    {"t": "Ubicarte", "s": "FOTOFFICE y este cuaderno"},
+    {"t": "Planificar", "s": "tus primeras semanas"}
+  ],
+  "recorrido_pie": "El recorrido de la inducción. Los dos pasos resaltados son los que no se pueden saltear: la charla con Daniel y las reglas de la casa.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 a 3", "Mirás cómo atiende una compañera, hacés la lista de servicios y charlás con Daniel sobre la historia del estudio"],
+      ["1", "Módulos 4 a 6", "Recorrés FOTOFFICE, los Instructivos y la Bandeja, y armás tu plan del primer mes con Daniel"],
+      ["2 a 4", "Los cursos siguientes, en orden", "Atención al público, Conocer los productos, Ventas y Administración del local (o Del «info» a la seña, si sos vendedora)"]
+    ]
+  },
+  "glosario": [
+    ["DNX Estudio", "El estudio de fotografía donde trabajás: local, WhatsApp del estudio y eventos."],
+    ["FOTOFFICE", "El sistema del estudio: ahí se cobra, se cargan pedidos, se atiende el WhatsApp y se estudia."],
+    ["Cobertura", "Todo lo que el estudio hace en un evento: fotos y, según el paquete, video, sesión previa y otros agregados."],
+    ["Seña", "Lo que el cliente paga al encargar un trabajo para apartarlo. El resto se paga al retirar."],
+    ["Saldo", "Lo que falta pagar. Con saldo, un trabajo no se entrega, sin excepciones."],
+    ["Mostrador", "El rol de quien atiende el local; también es una pantalla de Ventas en FOTOFFICE."],
+    ["Vendedora closer", "Quien acompaña a las familias de un evento desde la consulta hasta la seña. En FOTOFFICE tiene el rol «Vendedora»."],
+    ["Bandeja de WhatsApp", "La pantalla de FOTOFFICE con todos los chats del WhatsApp del estudio."],
+    ["Derivar a…", "Pasarle un chat de la Bandeja a otra persona del equipo, con un resumen."],
+    ["Nota interna", "Un mensaje dentro de un chat que solo ve el equipo, nunca el cliente."],
+    ["Instructivos", "Guías paso a paso de FOTOFFICE, al pie del menú, para tener al lado mientras trabajás."],
+    ["Capacitaciones", "La sección de FOTOFFICE con los cursos del estudio, como este."]
+  ],
+  "recordar": {
+    "m1": [
+      "Tres puertas: el local, el WhatsApp del estudio y los eventos.",
+      "Detrás de cada pedido hay un recuerdo importante para alguien.",
+      "La historia del estudio se escucha de Daniel, no se inventa."
+    ],
+    "m2": [
+      "La persona que tenés enfrente va primero.",
+      "Seña siempre; con saldo, no se entrega.",
+      "Prometé lo que se cumple, y todo queda escrito en FOTOFFICE."
+    ],
+    "m3": [
+      "Descuentos, devoluciones, excepciones y casos difíciles: a Daniel.",
+      "El mostrador atiende, cobra, prepara y entrega en el local.",
+      "La vendedora closer lleva los eventos hasta la seña; nadie compite, se pasan clientes."
+    ],
+    "m4": [
+      "A los clientes se les escribe desde la Bandeja, nunca desde el celular personal.",
+      "Se dice «dinero», de vos y con los montos completos.",
+      "Las fotos y los datos del cliente no se comparten; los descuentos, solo con Daniel."
+    ],
+    "m5": [
+      "Tu usuario es tuyo: no se presta.",
+      "Buscar encuentra pantallas; Instructivos dice qué botón tocar.",
+      "Ya la estudié, Guardar mis respuestas y Corregir mi evaluación."
+    ],
+    "m6": [
+      "Mirar, hacer acompañada y después hacer sola.",
+      "Un curso a la vez, en orden.",
+      "Anotá tus dudas y lo que falta en los cursos."
+    ]
+  },
+  "figuras": {}
+}

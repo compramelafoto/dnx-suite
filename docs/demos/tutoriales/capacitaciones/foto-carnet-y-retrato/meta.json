@@ -1,0 +1,88 @@
+{
+  "slug": "foto-carnet-y-retrato",
+  "titulo": "Foto carnet y retrato en el estudio",
+  "titulo_html": "Foto carnet y <mark>retrato</mark> en el estudio",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo sacar una foto carnet que no rebota y un retrato simple que el cliente quiere mostrar: la cámara del estudio, la luz, el fondo, dirigir a la persona y terminar el trabajo en FOTOFFICE.",
+  "descripcion": "Sacar fotos en el estudio: cámara, luz, fondo y encuadre, dirigir a la persona, foto carnet de punta a punta, retrato de mostrador y errores típicos. 7 módulos, 28 clases.",
+  "categoria": "Fotografía",
+  "etiquetas": ["Fotografía", "Foto carnet", "Retrato", "Mostrador"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y sigue el orden en que se arma una foto: primero la cámara y la luz, después el fondo y el encuadre, después la persona, y al final la foto carnet completa, el retrato y los errores. Cada clase se lee en 3 a 5 minutos. Las medidas y los productos están en Conocer los productos (PR17 a PR20): conviene haberlo leído antes.",
+    "Al final de cada módulo hay tareas para hacer en el estudio, casi siempre con una compañera (las corrige Daniel), y una mini evaluación que se corrige sola. Los ajustes reales de la cámara y de las luces los muestra Daniel. Los nombres y montos de los ejemplos son inventados."
+  ],
+  "recorrido": [
+    {"t": "Preguntar", "s": "para qué trámite o para qué es"},
+    {"t": "Preparar", "s": "luces, modo guardado y foto de prueba"},
+    {"t": "Ubicar", "s": "persona lejos del fondo, cámara a la altura de los ojos", "hl": true},
+    {"t": "Dirigir", "s": "postura, mentón, mirada, una indicación por vez"},
+    {"t": "Disparar y revisar", "s": "foco en los ojos, varias fotos, zoom", "hl": true},
+    {"t": "Terminar", "s": "editor, plancha, recorte y lista de control"}
+  ],
+  "recorrido_pie": "El recorrido de cada foto en el estudio. Los dos pasos resaltados son los que evitan la mayoría de las fotos rechazadas.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el estudio"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "Con Daniel, los ajustes guardados de la cámara; la foto de prueba y tres luces distintas con una compañera"],
+      ["2", "Módulos 3 y 4", "Encuadre con aire, altura de la cámara y tu guion de indicaciones"],
+      ["3", "Módulo 5", "La rutina completa de la foto carnet y la plancha en FOTOFFICE"],
+      ["4", "Módulos 6 y 7", "Las tres poses del retrato, elegir con el cliente y la lista de control"]
+    ]
+  },
+  "glosario": [
+    ["Modo manual (M)", "La cámara usa siempre los mismos valores: todas las fotos salen iguales con la misma luz."],
+    ["Ajustes guardados", "Una posición de la cámara (en muchas, C, C1 o C2) donde quedan guardados los valores del estudio."],
+    ["Tiempo de exposición", "Cuánto tiempo queda abierto el obturador. Corto congela el movimiento; largo deja entrar más luz pero la foto puede salir movida."],
+    ["Diafragma", "El agujero por donde entra la luz. Número chico (f/2,8): más luz y fondo borroso. Número grande (f/8): todo nítido."],
+    ["ISO", "Cuánto amplifica la cámara la luz. Bajo, foto limpia; alto, foto más clara pero con granitos."],
+    ["Punto de enfoque", "El lugar de la foto que la cámara deja nítido. Va siempre en los ojos."],
+    ["Luz dura", "Luz de una fuente chica: sombras con borde marcado, brillos y arrugas notorias."],
+    ["Luz suave", "Luz de una fuente grande: sombras difusas. Favorece a todos."],
+    ["Flash rebotado", "Flash apuntado a un techo o pared blanca para que la luz llegue suave."],
+    ["Reflector", "Superficie blanca o plateada que devuelve luz al lado oscuro de la cara."],
+    ["Aire", "El espacio que se deja alrededor de la cabeza al encuadrar, para recortar después en el editor."],
+    ["Guías", "Las líneas del editor de Foto carnet que marcan dónde van la coronilla y el mentón. No se imprimen."],
+    ["Plancha", "La hoja con varias fotos carnet iguales que después se recortan."],
+    ["Tres cuartos", "Pose de retrato con el cuerpo girado unos 45 grados y la cara hacia la cámara."]
+  ],
+  "recordar": {
+    "m1": [
+      "Nada de automático en el estudio: modo guardado y foto de prueba.",
+      "El enfoque va en los ojos; medio apretado, después del todo.",
+      "Una foto movida casi siempre es falta de luz: tiempo de exposición largo."
+    ],
+    "m2": [
+      "Más grande y más cerca, más suave.",
+      "Carnet: luz de frente, pareja y un poco alta; persona lejos del fondo.",
+      "Retrato: luz a 45 grados y un reflector del lado oscuro."
+    ],
+    "m3": [
+      "El lente a la altura de los ojos: se mueve la cámara, no la persona.",
+      "Encuadrá con aire: el recorte exacto se hace en el editor.",
+      "Cámara nivelada, ojos y hombros horizontales."
+    ],
+    "m4": [
+      "Una indicación por vez, en positivo, y «perfecto» cuando sale.",
+      "Espalda derecha, hombros abajo, mentón justo.",
+      "Con chicos y personas nerviosas: paciencia, y la foto llega."
+    ],
+    "m5": [
+      "Trámite, indicación escrita y medida exacta antes de la cámara.",
+      "Con venta, «Preparar» en el renglón; sin venta, la pantalla Foto carnet.",
+      "El retoque corrige la toma, no cambia a la persona; se imprime en tamaño real."
+    ],
+    "m6": [
+      "El carnet es para que te reconozcan; el retrato, para que te guste.",
+      "Tres variantes, tres o cuatro disparos de cada una.",
+      "Preseleccioná y mostrá de a dos, en grande."
+    ],
+    "m7": [
+      "Cada error tiene una causa: buscala antes de repetir.",
+      "Revisión de diez segundos con la persona sentada.",
+      "Medida, cara, fondo, recorte, cliente en la ficha y venta cobrada."
+    ]
+  },
+  "figuras": {}
+}

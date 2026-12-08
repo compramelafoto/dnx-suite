@@ -1,0 +1,80 @@
+{
+  "slug": "eventos-para-el-mostrador",
+  "titulo": "Eventos y coberturas: lo que tiene que saber el mostrador",
+  "titulo_html": "Eventos y coberturas: lo que sabe el <mark>mostrador</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Qué ofrece el estudio en fiestas y sesiones, cómo tomar una consulta de evento, a quién pasarla y cómo atender al cliente que ya contrató.",
+  "descripcion": "Eventos para el mostrador: servicios, cómo es una fiesta por dentro, la consulta, el pase a la closer, qué no prometer y después del sí. 6 módulos, 22 clases.",
+  "categoria": "Ventas y clientes",
+  "etiquetas": ["Eventos", "XV", "Bodas", "Consultas"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 6 módulos y sigue el camino de un evento desde el mostrador: qué ofrece el estudio, cómo es una fiesta por dentro, cómo tomar la consulta, cómo cargarla en FOTOFFICE y pasarla, qué decir y qué no, y qué hacer cuando el cliente ya contrató. Cada clase se lee en 3 a 5 minutos.",
+    "Es la versión corta, para el mostrador, del curso de la vendedora closer «Del info a la seña»: cuando una idea viene de ese curso, la clase lo cita (por ejemplo V15). Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres y montos de los ejemplos son inventados: los precios de los eventos los da la cotización, nunca el mostrador."
+  ],
+  "recorrido": [
+    {"t": "Recibir", "s": "entusiasmo y una pregunta fácil"},
+    {"t": "Tomar los datos", "s": "fecha, lugar, invitados, quién decide, contacto", "hl": true},
+    {"t": "Cargar", "s": "Consultas → Nueva consulta"},
+    {"t": "Pasar", "s": "a la closer o a Daniel, con quién y cuándo", "hl": true},
+    {"t": "Acompañar", "s": "cuotas, selección de fotos y álbum"},
+    {"t": "Entregar", "s": "sin saldo, revisado y con reseña"}
+  ],
+  "recorrido_pie": "Lo que hace el mostrador con un evento. Los pasos resaltados son los que más consultas salvan.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "Tu guía de servicios y explicar el recorrido de una fiesta a una compañera"],
+      ["2", "Módulos 3 y 4", "Tomar una consulta completa, cargarla en Consultas y derivar un chat con nota"],
+      ["3", "Módulos 5 y 6", "Las respuestas a precio, fecha y descuento; buscar un pedido y leer sus cuotas"]
+    ]
+  },
+  "glosario": [
+    ["Consulta", "Un cliente interesado en un evento o una sesión, cargado en FOTOFFICE → Consultas con sus datos y un responsable."],
+    ["Vendedora closer", "La persona del equipo que sigue las consultas de eventos hasta la seña: entrevista, cotización y dudas."],
+    ["Cotización", "La propuesta escrita con el paquete y el precio. Los precios de eventos los aprueba Daniel."],
+    ["Paquetes", "En XV y bodas: Básico, Intermedio y Premium. Cada uno suma cosas al anterior."],
+    ["Sesión previa", "Las fotos antes de la fiesta: «PRE XV» en quince y «pre boda» en casamientos."],
+    ["Seña", "El primer pago que reserva la fecha. Sin seña, la fecha no está reservada."],
+    ["Pedido", "El evento contratado en FOTOFFICE, con el total, lo cobrado, el saldo y el plan de cuotas."],
+    ["Fecha superpuesta", "Aviso de la ficha de una consulta: hay otra consulta abierta con un evento el mismo día."],
+    ["Derivar a…", "Pasarle un chat de la Bandeja de WhatsApp a otra persona del equipo, con un resumen."],
+    ["Nota interna", "Un mensaje dentro de un chat que solo ve el equipo, nunca el cliente."],
+    ["Galería", "El enlace donde el cliente ve sus fotos, elige las del álbum y las descarga."],
+    ["Retenido", "Una tarjeta de trabajo lista pero con saldo: no se entrega hasta que se pague."]
+  ],
+  "recordar": {
+    "m1": [
+      "El mostrador recibe, toma los datos y pasa la consulta; la closer la cierra.",
+      "XV y bodas: Básico, Intermedio y Premium, cada uno suma al anterior.",
+      "Recién nacidos, por ahora no: se recomiendan colegas."
+    ],
+    "m2": [
+      "La fecha se reserva con la seña.",
+      "Los pedidos especiales para el día se anotan para el cronograma.",
+      "El álbum se aprueba antes de imprimir y se retira con el saldo pagado."
+    ],
+    "m3": [
+      "Fecha, lugar, invitados, quién decide y cómo contactarlo.",
+      "Si solo tomás un dato, que sea el teléfono.",
+      "Antes de escribir en un chat del bot, leé todo."
+    ],
+    "m4": [
+      "Una consulta que no está en FOTOFFICE no existe.",
+      "Responsable: «El de la configuración».",
+      "Al cliente, siempre quién le escribe y cuándo."
+    ],
+    "m5": [
+      "En el mostrador no hay precio de evento, ni descuento, ni fecha confirmada.",
+      "Explicá de qué depende el precio y que la cotización llega por escrito.",
+      "Las frases buenas terminan en «hoy»."
+    ],
+    "m6": [
+      "La cuota se registra en el pedido; el plan no se toca.",
+      "El agregado que vendés en el mostrador es tuyo.",
+      "Con saldo no se entrega; cambios, cancelaciones y reclamos van a Daniel."
+    ]
+  },
+  "figuras": {}
+}
