@@ -182,8 +182,10 @@ igual que la entrega.
 
 ## Preguntas abiertas para Daniel
 
-1. **Cobro en Lavalle:** ¿el saldo lo cobra Eve al retirar (efectivo o transferencia a quién), o se
-   paga todo por transferencia a DNX antes del retiro?
+1. ~~Cobro en Lavalle~~ **Respondida (Daniel, 07/12):** se cobra por transferencia, con los mismos
+   datos de DNX que da hoy `armar_pedido`. Eve no cobra en efectivo; el bot pide el comprobante por
+   WhatsApp como siempre y el saldo se transfiere antes de retirar (mía: así Eve entrega sin tener
+   que controlar pagos).
 2. **Plazo:** en el estudio el VHS está en hasta 7 días. ¿En Lavalle es igual? ¿Y para DVD y CD?
 4. **Días:** ¿Lavalle atiende de lunes a viernes, también sábados, domingos o feriados?
 3. **Grabar discos:** ¿Lavalle graba CD o DVD nuevos, o sólo digitaliza?
