@@ -173,10 +173,5 @@
   },
   "figuras": {},
   "categoria": "Gestión del local",
-  "etiquetas": [
-    "Caja",
-    "Pedidos",
-    "Stock",
-    "FOTOFFICE"
-  ]
+  "etiquetas": ["Caja", "Equipo", "FOTOFFICE"]
 }

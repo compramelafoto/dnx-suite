@@ -168,10 +168,5 @@
   },
   "figuras": {},
   "categoria": "Productos",
-  "etiquetas": [
-    "Productos",
-    "Impresión",
-    "Fotolibros",
-    "Cuadros"
-  ]
+  "etiquetas": ["Impresión", "Mostrador", "Ventas"]
 }
