@@ -308,6 +308,15 @@ describe("prepararHistorias", () => {
     expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Felices 16", nombre: "Jazmin", cuenta: "FOTOGRAFIA" }));
   });
 
+  it("la dedicatoria usa el nombre cargado a mano en la galería («XV Mora» → «Mora»)", async () => {
+    galeria("g1", { name: "XV Kalber", nombreHistoria: "XV Mora", fechaFestejo: new Date("2025-12-12T00:00:00Z"), fechaEvento: new Date("2025-12-11T00:00:00Z"), eventDate: new Date("2025-12-11T00:00:00Z"), publishedAt: new Date("2025-12-20T00:00:00Z") });
+    H.db.historias.push(
+      ...[1, 2, 3].map((o) => ({ id: `viejo${o}`, workspaceId: "w1", galeriaId: "g1", motivo: "EVENTO", ordinal: o, cuenta: "ESTUDIO", scheduleAt: new Date(`2025-12-2${o}T13:00:00Z`), estado: "PUBLICADA", fotoIds: [], plantillaId: null })),
+    );
+    await prepararHistorias(AHORA);
+    expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Felices 16", nombre: "Mora" }));
+  });
+
   it("las atrasadas más de 12 h se reprograman (historia y solicitud) y las dedicatorias vencidas se sacan", async () => {
     galeria("g1");
     H.db.solicitudes.push({ id: "r1", idempotencyKey: "k1", status: "SCHEDULED" }, { id: "r2", idempotencyKey: "k2", status: "SCHEDULED" });

@@ -8,6 +8,7 @@ import {
   festejosDe,
   galeriasParaLeerFechas,
   muestraDeFotos,
+  nombreParaDedicatoria,
   nombreParaPieza,
   handleDeCampo,
   normalizarHandle,
@@ -105,6 +106,22 @@ describe("protagonistas", () => {
     expect(protagonistasACompletar([], ["Sofi", "@fran", "sofi"])).toEqual(["sofi", "fran"]);
     expect(protagonistasACompletar(["mama"], ["sofi"])).toBeNull();
     expect(protagonistasACompletar([], [])).toBeNull();
+  });
+});
+
+describe("nombreParaDedicatoria", () => {
+  it("sin nombre a mano: los nombres de pila de la galería", () => {
+    expect(nombreParaDedicatoria(null, "XV Kalber", "XV")).toBe("Kalber");
+    expect(nombreParaDedicatoria("  ", "Boda de Sofía y Franco", "BODA")).toBe("Sofía y Franco");
+  });
+  it("con nombre a mano: los nombres de pila salen de ese nombre", () => {
+    expect(nombreParaDedicatoria("XV Mora", "XV Kalber", "XV")).toBe("Mora");
+    expect(nombreParaDedicatoria("Boda de Ana y Luis", "Casamiento Pérez", "BODA")).toBe("Ana y Luis");
+  });
+  it("si no se reconocen nombres de pila, se quita la palabra del tipo y queda el resto", () => {
+    expect(nombreParaDedicatoria("XV mora", "XV Kalber", "XV")).toBe("mora");
+    expect(nombreParaDedicatoria("Boda de los Gómez", "Boda", "BODA")).toBe("los Gómez");
+    expect(nombreParaDedicatoria("Cumple de mi abu", "x", "CUMPLE")).toBe("mi abu");
   });
 });
 

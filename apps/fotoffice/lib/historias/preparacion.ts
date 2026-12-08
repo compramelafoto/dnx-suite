@@ -131,6 +131,24 @@ export function protagonistasACompletar(actuales: readonly string[], delCuestion
   return lista.length > 0 ? lista : null;
 }
 
+/** Palabra del tipo al principio de un nombre cargado a mano («XV », «Boda de », «Cumple »…). */
+const TIPO_AL_PRINCIPIO =
+  /^\s*(?:xv|quince|boda|casamiento|civil|cumple(?:años|anos)?|sesi[oó]n|book|bautismo|bautizo|comuni[oó]n)(?:\s+(?:de|del))?\s+/i;
+
+/**
+ * Nombre de la dedicatoria («Felices 16, Mora»). Si la galería tiene `nombreHistoria` cargado a
+ * mano, los nombres de pila salen de ahí (nunca del nombre de la galería, que puede ser otro: «XV
+ * Kalber» con nombre a mano «XV Mora» → «Mora»). Si en ese nombre no se reconocen nombres de pila,
+ * se le quita la palabra del tipo y queda el resto, tal como lo escribieron.
+ */
+export function nombreParaDedicatoria(nombreHistoria: string | null | undefined, nombreGaleria: string, tipo: TipoEvento): string | null {
+  const manual = (nombreHistoria ?? "").replace(/\s+/g, " ").trim();
+  if (!manual) return nombresDePila(nombreGaleria, tipo);
+  const pila = nombresDePila(manual, tipo);
+  if (pila) return pila;
+  return manual.replace(TIPO_AL_PRINCIPIO, "").trim() || null;
+}
+
 /** Texto de la pieza: el nombre cargado a mano o el nombre del evento. Sin ninguno, null (nunca una frase). */
 export function nombreParaPieza(nombreHistoria: string | null | undefined, nombreGaleria: string, tipo: TipoEvento): string | null {
   const manual = (nombreHistoria ?? "").trim();

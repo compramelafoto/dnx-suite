@@ -23,6 +23,7 @@ import {
   festejosDe,
   galeriasParaLeerFechas,
   muestraDeFotos,
+  nombreParaDedicatoria,
   nombreParaPieza,
   reprogramarAtrasadas,
   semillaDe,
@@ -33,7 +34,7 @@ import { HANDLES_DNX } from "./proveedores";
 import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { APLICACION } from "./publicar";
 import { galeriaConHistorias, MENSAJE_GALERIA_APAGADA, sacarPendiente } from "./sacar";
-import { adivinarTipoEvento, nombresDePila, type TipoEvento } from "./tipo-evento";
+import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
 
 /**
  * Preparación diaria de las historias de eventos (la corre el cron de las 07:30).
@@ -191,7 +192,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       if (!g.fechaFestejo) throw new Error("La galería no tiene fecha de festejo.");
       plantilla = elegirPlantillaDedicatoria(semilla);
       elegidas = ids;
-      nombre = nombresDePila(g.name, tipo);
+      nombre = nombreParaDedicatoria(g.nombreHistoria, g.name, tipo);
       titulo = tituloParaDedicatoria(h.motivo, h.ordinal, g.fechaFestejo);
     } else {
       const ids = elegirFotos(cands, usadas, 4);
