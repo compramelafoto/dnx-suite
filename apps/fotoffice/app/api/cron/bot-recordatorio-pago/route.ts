@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const campanas = await reintentarAnuncios();
     // Puntos de recepción: recordar al grupo las coordinaciones sin respuesta (nunca lanza).
     const puntos = await recordarCoordinaciones();
-    return NextResponse.json({ ok: true, ...reporte, anuncios, campanas, puntos: puntos.recordadas });
+    return NextResponse.json({ ok: true, ...reporte, anuncios, campanas, puntos: puntos.recordadas, puntosFallidos: puntos.fallidas });
   } catch (error) {
     console.error("[fotoffice][whatsapp] fallaron los recordatorios de pago", { detalle: sanitizeError(error) });
     return NextResponse.json({ ok: false, error: "fallaron los recordatorios" }, { status: 500 });

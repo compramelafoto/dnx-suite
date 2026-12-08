@@ -30,7 +30,8 @@ function fila(extra: Partial<Fila & { recordadoEn: Date | null }> = {}) {
 
 function armar(filas: ReturnType<typeof fila>[], punto: typeof PUNTO | null = PUNTO, token: string | null = "tok") {
   const db: NonNullable<Deps["db"]> = {
-    candidatas: async (hasta) => filas.filter((f) => f.estado === "PENDIENTE" && !f.recordadoEn && f.createdAt <= hasta),
+    candidatas: async (hasta, ahora, limite) =>
+      filas.filter((f) => f.estado === "PENDIENTE" && !f.recordadoEn && f.createdAt <= hasta && f.inicio > ahora && f.telegramMessageId !== null).slice(0, limite),
     reclamar: async (id, ahora) => {
       const f = filas.find((x) => x.id === id && x.estado === "PENDIENTE" && !x.recordadoEn);
       if (!f) return false;
@@ -46,7 +47,7 @@ function armar(filas: ReturnType<typeof fila>[], punto: typeof PUNTO | null = PU
 describe("recordarCoordinaciones", () => {
   it("reenvía al grupo una PENDIENTE de 61 minutos, dentro del horario, citando la tarjeta y con los botones", async () => {
     const { filas, mandar, deps } = armar([fila()]);
-    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 1 });
+    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 1, fallidas: 0 });
     expect(mandar).toHaveBeenCalledTimes(1);
     const [token, chat, html, teclado, responderA] = mandar.mock.calls[0];
     expect(token).toBe("tok");
@@ -60,7 +61,7 @@ describe("recordarCoordinaciones", () => {
 
   it("no reenvía la que ya fue recordada", async () => {
     const { mandar, deps } = armar([fila({ recordadoEn: new Date(AHORA.getTime() - 5 * MIN) })]);
-    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 0 });
+    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 0, fallidas: 0 });
     expect(mandar).not.toHaveBeenCalled();
   });
 
@@ -97,12 +98,31 @@ describe("recordarCoordinaciones", () => {
     expect(mandar).not.toHaveBeenCalled();
   });
 
+  it("50 filas descartables (punto inactivo, turno pasado) no impiden recordar una válida", async () => {
+    const viejas = Array.from({ length: 55 }, (_, i) =>
+      i % 2 ? fila({ id: `v${i}`, puntoId: "inactivo", createdAt: new Date(AHORA.getTime() - (200 - i) * MIN) }) : fila({ id: `v${i}`, inicio: new Date(AHORA.getTime() - MIN), createdAt: new Date(AHORA.getTime() - (200 - i) * MIN) }),
+    );
+    const valida = fila({ id: "valida" });
+    const x = armar([...viejas, valida]);
+    x.deps.punto = async (_w, id) => (id === "inactivo" ? { ...PUNTO, id, activo: false } : PUNTO);
+    expect((await recordarCoordinaciones(AHORA, x.deps)).recordadas).toBe(1);
+    expect(x.mandar).toHaveBeenCalledTimes(1);
+    expect(x.mandar.mock.calls[0][3]).toBeTruthy();
+    expect(x.filas.filter((f) => f.id !== "valida" && f.puntoId === "inactivo").every((f) => f.recordadoEn)).toBe(true);
+  });
+
+  it("si Telegram no recibe el mensaje (mandar devuelve null) no se cuenta como recordada", async () => {
+    const x = armar([fila()]);
+    x.mandar.mockResolvedValueOnce(null);
+    expect(await recordarCoordinaciones(AHORA, x.deps)).toEqual({ recordadas: 0, fallidas: 1 });
+  });
+
   it("nunca lanza, aunque falle la base o Telegram", async () => {
     const { deps } = armar([fila()]);
     deps.db!.candidatas = async () => {
       throw new Error("x");
     };
-    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 0 });
+    expect(await recordarCoordinaciones(AHORA, deps)).toEqual({ recordadas: 0, fallidas: 0 });
     const otra = armar([fila(), fila({ id: "c2" })]);
     otra.mandar.mockRejectedValueOnce(new Error("red"));
     expect((await recordarCoordinaciones(AHORA, otra.deps)).recordadas).toBe(1);

@@ -20,8 +20,11 @@ const MAX_POR_PASADA = 50;
 export const TEXTO_RECORDATORIO = "⏰ Sigue esperando respuesta";
 
 export type DbRecordatorio = {
-  /** Las PENDIENTES sin recordar creadas hasta `creadasHasta`, de todos los workspaces, de la más vieja a la más nueva. */
-  candidatas: (creadasHasta: Date, limite: number) => Promise<FilaCoordinacion[]>;
+  /**
+   * Las PENDIENTES sin recordar, con tarjeta y con el turno todavía por venir (`inicio > ahora`), creadas hasta
+   * `creadasHasta`, de todos los workspaces, de la más vieja a la más nueva.
+   */
+  candidatas: (creadasHasta: Date, ahora: Date, limite: number) => Promise<FilaCoordinacion[]>;
   /** Marca `recordadoEn` sólo si sigue PENDIENTE y sin recordar: devuelve si esta llamada la ganó. */
   reclamar: (id: string, ahora: Date) => Promise<boolean>;
 };
@@ -32,9 +35,9 @@ const SELECCION = {
 } as const;
 
 const dbReal: DbRecordatorio = {
-  candidatas: (creadasHasta, limite) =>
+  candidatas: (creadasHasta, ahora, limite) =>
     prisma.fotofficeCoordinacionPunto.findMany({
-      where: { estado: "PENDIENTE", recordadoEn: null, createdAt: { lte: creadasHasta } },
+      where: { estado: "PENDIENTE", recordadoEn: null, createdAt: { lte: creadasHasta }, inicio: { gt: ahora }, telegramMessageId: { not: null } },
       orderBy: { createdAt: "asc" },
       take: limite,
       select: SELECCION,
@@ -56,8 +59,9 @@ function registrar(e: unknown): void {
 }
 
 /** Recuerda al grupo las coordinaciones PENDIENTES de hace una hora o más. Nunca lanza. */
-export async function recordarCoordinaciones(ahora: Date = new Date(), deps: DepsRecordatorio = {}): Promise<{ recordadas: number }> {
+export async function recordarCoordinaciones(ahora: Date = new Date(), deps: DepsRecordatorio = {}): Promise<{ recordadas: number; fallidas: number }> {
   let recordadas = 0;
+  let fallidas = 0;
   try {
     const db = deps.db ?? dbReal;
     const mandar = deps.api?.mandar ?? API_REAL.mandar;
@@ -66,22 +70,28 @@ export async function recordarCoordinaciones(ahora: Date = new Date(), deps: Dep
     const tokens = new Map<string, string | null>();
     const puntos = new Map<string, PuntoParaCoordinar | null>();
 
-    const candidatas = await db.candidatas(new Date(ahora.getTime() - MINUTOS_ESPERA * 60_000), MAX_POR_PASADA);
+    const candidatas = await db.candidatas(new Date(ahora.getTime() - MINUTOS_ESPERA * 60_000), ahora, MAX_POR_PASADA);
     for (const c of candidatas) {
       try {
-        if (c.inicio.getTime() <= ahora.getTime() || !c.telegramMessageId) continue;
+        if (c.inicio.getTime() <= ahora.getTime() || !c.telegramMessageId) continue; // defensa: la consulta ya lo filtra
         const clavePunto = `${c.workspaceId}:${c.puntoId}`;
         if (!puntos.has(clavePunto)) puntos.set(clavePunto, await buscarPunto(c.workspaceId, c.puntoId));
         const punto = puntos.get(clavePunto);
-        if (!punto?.activo || !punto.telegramChatId || !dentroDelHorario(punto, ahora)) continue;
+        // Sin punto, inactivo o sin grupo: no se va a poder recordar nunca. Se la saca de la lista para que no ocupe lugar.
+        if (!punto?.activo || !punto.telegramChatId) {
+          await db.reclamar(c.id, ahora);
+          continue;
+        }
+        if (!dentroDelHorario(punto, ahora)) continue;
         if (!tokens.has(c.workspaceId)) tokens.set(c.workspaceId, await buscarToken(c.workspaceId));
         const token = tokens.get(c.workspaceId);
         if (!token) continue;
 
         // Reclamar antes de mandar: dos pasadas superpuestas no mandan dos veces.
         if (!(await db.reclamar(c.id, ahora))) continue;
-        await mandar(token, punto.telegramChatId, `${TEXTO_RECORDATORIO}\n\n${tarjetaDe(c, punto)}`, botonesCoordinacion(c.id), c.telegramMessageId);
-        recordadas++;
+        const enviado = await mandar(token, punto.telegramChatId, `${TEXTO_RECORDATORIO}\n\n${tarjetaDe(c, punto)}`, botonesCoordinacion(c.id), c.telegramMessageId);
+        if (enviado) recordadas++;
+        else fallidas++;
       } catch (e) {
         registrar(e);
       }
@@ -89,5 +99,5 @@ export async function recordarCoordinaciones(ahora: Date = new Date(), deps: Dep
   } catch (e) {
     registrar(e);
   }
-  return { recordadas };
+  return { recordadas, fallidas };
 }
