@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularFechas, esFiesta, tomaDesdeExif, type Toma } from "./fechas";
+import { calcularFechas, esFiesta, muestraRepartida, tomaDesdeExif, type Toma } from "./fechas";
 
 const t = (fecha: string, hora: number): Toma => ({ fecha, hora });
 
@@ -91,5 +91,19 @@ describe("esFiesta", () => {
   it("otros tipos no son fiesta", () => {
     expect(esFiesta("Cumple de Tomás", "CUMPLE")).toBe(false);
     expect(esFiesta("Sesión newborn", "SESION")).toBe(false);
+  });
+});
+
+describe("muestraRepartida", () => {
+  it("toma n repartidos con la primera y la última", () => {
+    const xs = Array.from({ length: 1000 }, (_, i) => i);
+    const m = muestraRepartida(xs, 24);
+    expect(m).toHaveLength(24);
+    expect(m[0]).toBe(0);
+    expect(m[23]).toBe(999);
+    expect(m.some((x) => x > 400 && x < 600)).toBe(true);
+  });
+  it("si hay menos que n, devuelve todas", () => {
+    expect(muestraRepartida([1, 2, 3], 24)).toEqual([1, 2, 3]);
   });
 });

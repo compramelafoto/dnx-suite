@@ -67,3 +67,10 @@ const RE_NO_FIESTA = /sesi[oó]n|\bpre\b|previa|\bpre[- ]?(boda|xv|quince)|book/
 export function esFiesta(nombreGaleria: string, tipo: TipoEvento): boolean {
   return (tipo === "XV" || tipo === "BODA") && !RE_NO_FIESTA.test(nombreGaleria ?? "");
 }
+
+/** `n` elementos repartidos parejo a lo largo de `xs`, siempre con el primero y el último. */
+export function muestraRepartida<T>(xs: readonly T[], n: number): T[] {
+  if (xs.length <= n) return [...xs];
+  if (n <= 1) return xs.slice(0, Math.max(n, 0));
+  return Array.from({ length: n }, (_, i) => xs[Math.round((i * (xs.length - 1)) / (n - 1))]!);
+}

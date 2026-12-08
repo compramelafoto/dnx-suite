@@ -3,12 +3,15 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@repo/db";
 import { bucketR2Privado, clienteR2Privado } from "@/lib/ficha/adjuntos-r2";
 import { fechaDeToma } from "@/lib/fotolibro/modo/exif";
-import { calcularFechas, esFiesta, tomaDesdeExif, type Toma } from "./fechas";
+import { calcularFechas, esFiesta, muestraRepartida, tomaDesdeExif, type Toma } from "./fechas";
 import { adivinarTipoEvento } from "./tipo-evento";
 
-/** Fotos de la muestra: las primeras y las últimas por `order`. */
-const PRIMERAS = 3;
-const ULTIMAS = 5;
+/**
+ * Fotos de la muestra, repartidas a lo largo de toda la galería (incluye la primera y la última).
+ * Con «las primeras y las últimas» no alcanzaba: el orden de la galería no siempre es el de la hora
+ * (XV de Agos: la fiesta siguió hasta las 3 y 8 fotos de las puntas no lo vieron).
+ */
+const MUESTRA = 24;
 /** El EXIF está al principio del JPG: alcanza con los primeros 256 KB. */
 const RANGO_EXIF = "bytes=0-262143";
 
@@ -61,11 +64,8 @@ export async function leerFechasDeGaleria(galeriaId: string): Promise<"OK" | "RE
   if (!esFiesta(galeria.name, tipo)) return (await marcarLeida(), "SIN_DATOS");
 
   const donde = { galeriaId, status: "LISTA", mediaType: "FOTO" } as const;
-  const [primeras, ultimas] = await Promise.all([
-    prisma.fotofficeGaleriaFoto.findMany({ where: donde, orderBy: { order: "asc" }, take: PRIMERAS, select: { originalKey: true } }),
-    prisma.fotofficeGaleriaFoto.findMany({ where: donde, orderBy: { order: "desc" }, take: ULTIMAS, select: { originalKey: true } }),
-  ]);
-  const claves = [...new Set([...primeras, ...ultimas].map((f) => f.originalKey))];
+  const todas = await prisma.fotofficeGaleriaFoto.findMany({ where: donde, orderBy: { order: "asc" }, select: { originalKey: true } });
+  const claves = [...new Set(muestraRepartida(todas, MUESTRA).map((f) => f.originalKey))];
   const tomas = (await Promise.all(claves.map(tomaDeOriginal))).filter((t): t is Toma => t !== null);
 
   const anio = (galeria.proyecto?.eventDate ?? galeria.createdAt)?.getUTCFullYear() ?? null;

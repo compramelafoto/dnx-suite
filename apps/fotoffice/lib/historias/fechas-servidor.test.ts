@@ -41,8 +41,7 @@ describe("leerFechasDeGaleria", () => {
   it("camino OK: pide sólo los primeros 256 KB y guarda las fechas con fechasLeidasEn", async () => {
     H.galeriaFind.mockResolvedValue(galeria());
     H.fotoFindMany
-      .mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }])
-      .mockResolvedValueOnce([{ originalKey: "b" }, { originalKey: "z" }]);
+      .mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }, { originalKey: "b" }, { originalKey: "z" }]);
     H.fechaDeToma
       .mockReturnValueOnce("2025-03-08T21:10:00")
       .mockReturnValueOnce("2025-03-08T23:30:00")
@@ -71,7 +70,7 @@ describe("leerFechasDeGaleria", () => {
 
   it("una foto que falla al leerse no frena a las otras", async () => {
     H.galeriaFind.mockResolvedValue(galeria());
-    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }]).mockResolvedValueOnce([]);
+    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }]);
     H.send.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce({ Body: cuerpo });
     H.fechaDeToma.mockReturnValue("2025-03-08T16:00:00");
 
@@ -80,7 +79,7 @@ describe("leerFechasDeGaleria", () => {
 
   it("fechas raras: REVISAR y fechasRevisar true", async () => {
     H.galeriaFind.mockResolvedValue(galeria());
-    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }]).mockResolvedValueOnce([{ originalKey: "c" }, { originalKey: "d" }]);
+    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }, { originalKey: "b" }, { originalKey: "c" }, { originalKey: "d" }]);
     H.fechaDeToma
       .mockReturnValueOnce("2025-03-01T12:00:00")
       .mockReturnValueOnce("2025-03-02T12:00:00")
@@ -93,14 +92,14 @@ describe("leerFechasDeGaleria", () => {
 
   it("año de la galería lejano al de las fotos: REVISAR", async () => {
     H.galeriaFind.mockResolvedValue(galeria({ proyecto: { eventDate: new Date("2021-01-01T00:00:00Z") } }));
-    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]).mockResolvedValueOnce([]);
+    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]);
     H.fechaDeToma.mockReturnValue("2025-03-08T16:00:00");
     expect(await leerFechasDeGaleria("g1")).toBe("REVISAR");
   });
 
   it("sin eventDate usa el año de creación de la galería", async () => {
     H.galeriaFind.mockResolvedValue(galeria({ proyecto: { eventDate: null }, createdAt: new Date("2019-05-01T00:00:00Z") }));
-    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]).mockResolvedValueOnce([]);
+    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]);
     H.fechaDeToma.mockReturnValue("2025-03-08T16:00:00");
     expect(await leerFechasDeGaleria("g1")).toBe("REVISAR");
   });
@@ -114,7 +113,7 @@ describe("leerFechasDeGaleria", () => {
 
   it("una lectura previa sí se puede volver a leer", async () => {
     H.galeriaFind.mockResolvedValue(galeria({ fechaFestejo: new Date("2025-03-08T00:00:00Z"), fechasLeidasEn: new Date() }));
-    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]).mockResolvedValueOnce([]);
+    H.fotoFindMany.mockResolvedValueOnce([{ originalKey: "a" }]);
     H.fechaDeToma.mockReturnValue("2025-03-08T16:00:00");
     expect(await leerFechasDeGaleria("g1")).toBe("OK");
   });
