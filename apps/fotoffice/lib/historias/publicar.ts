@@ -43,6 +43,12 @@ export function proximoHorario(ahora: Date, horarios: string[]): Date {
 
 class ErrorDeCuenta extends Error {}
 
+/** Solicitudes que salen solas: programadas sin espera, o con un reintento ya vencido. */
+const elegibles = (ahora: Date) => [
+  { status: "SCHEDULED" as const, nextRetryAt: null },
+  { status: { in: ["SCHEDULED", "FAILED"] as ("SCHEDULED" | "FAILED")[] }, nextRetryAt: { lte: ahora } },
+];
+
 /** Traduce el error del proveedor a un texto que entienda quien mira el panel. */
 export function mensajeLegible(e: unknown, handle: string): string {
   if (e instanceof ErrorDeCuenta) return e.message;
@@ -104,31 +110,35 @@ async function registrarFallo(
   const intento = solicitud.attemptCount + 1;
   const definitiva = intento >= MAX_INTENTOS;
   const texto = mensaje.slice(0, 200);
-  await prisma.dnxSocialPublishRequest.update({
-    where: { id: solicitud.id },
-    data: {
-      status: "FAILED",
-      attemptCount: intento,
-      lastErrorCode: codigo,
-      lastErrorMessage: texto,
-      nextRetryAt: definitiva ? null : proximoHorario(ahora, horarios),
-    },
-  });
-  await prisma.dnxSocialPublishAttempt.create({
-    data: {
-      publishRequestId: solicitud.id,
-      attemptNumber: intento,
-      startedAt: inicio,
-      finishedAt: new Date(),
-      ok: false,
-      dryRun: false,
-      errorCode: codigo,
-      errorMessage: texto,
-    },
-  });
-  if (definitiva) {
-    await prisma.fotofficeHistoria.update({ where: { id: historia.id }, data: { estado: "FALLIDA", error: texto } });
-  }
+  // Todo junto: si la solicitud queda FAILED sin reintento (terminal) la historia tiene que quedar
+  // FALLIDA en el mismo momento; si no, algo podría republicarla a ciegas.
+  await prisma.$transaction([
+    prisma.dnxSocialPublishRequest.update({
+      where: { id: solicitud.id },
+      data: {
+        status: "FAILED",
+        attemptCount: intento,
+        lastErrorCode: codigo,
+        lastErrorMessage: texto,
+        nextRetryAt: definitiva ? null : proximoHorario(ahora, horarios),
+      },
+    }),
+    prisma.dnxSocialPublishAttempt.create({
+      data: {
+        publishRequestId: solicitud.id,
+        attemptNumber: intento,
+        startedAt: inicio,
+        finishedAt: new Date(),
+        ok: false,
+        dryRun: false,
+        errorCode: codigo,
+        errorMessage: texto,
+      },
+    }),
+    ...(definitiva
+      ? [prisma.fotofficeHistoria.update({ where: { id: historia.id }, data: { estado: "FALLIDA", error: texto } })]
+      : []),
+  ]);
   return "FALLIDA";
 }
 
@@ -167,7 +177,8 @@ export async function publicarUna(
     where: {
       id: solicitud.id,
       status: { in: ["SCHEDULED", "FAILED"] },
-      ...(forzar ? {} : { OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: ahora } }] }),
+      // FAILED sin nextRetryAt es terminal: sólo «Publicar ya» (forzar) la vuelve a sacar.
+      ...(forzar ? {} : { OR: elegibles(ahora) }),
     },
     data: { status: "PUBLISHING", updatedAt: ahora },
   });
@@ -181,7 +192,11 @@ export async function publicarUna(
   try {
     cuenta = await resolverCuenta(historia.cuenta as "ESTUDIO" | "FOTOGRAFIA", ajustes);
   } catch (e) {
-    return falla(e instanceof Error ? e.message : "No se pudo usar la cuenta de Instagram.", "ACCOUNT_UNAVAILABLE");
+    const handle = HANDLES_DNX[historia.cuenta as "ESTUDIO" | "FOTOGRAFIA"];
+    return falla(
+      e instanceof ErrorDeCuenta ? e.message : `No se pudo usar la cuenta @${handle}: ${e instanceof Error ? e.message.slice(0, 120) : "error desconocido"}`,
+      "ACCOUNT_UNAVAILABLE",
+    );
   }
 
   // Sin cupo no es un fallo: se devuelve a la cola hasta el próximo horario, sin gastar un intento.
@@ -321,14 +336,17 @@ async function liberarColgadas(ahora: Date): Promise<void> {
   });
   for (const { id } of colgadas) {
     try {
-      await prisma.dnxSocialPublishRequest.update({
-        where: { id },
-        data: { status: "FAILED", lastErrorCode: "INTERRUPTED", lastErrorMessage: MENSAJE_CORTADA, nextRetryAt: null },
-      });
-      await prisma.fotofficeHistoria.updateMany({
-        where: { publishRequestId: id, estado: "PROGRAMADA" },
-        data: { estado: "FALLIDA", error: MENSAJE_CORTADA },
-      });
+      // Juntas: FAILED sin reintento es terminal sólo si la historia queda FALLIDA a la vez.
+      await prisma.$transaction([
+        prisma.dnxSocialPublishRequest.update({
+          where: { id },
+          data: { status: "FAILED", lastErrorCode: "INTERRUPTED", lastErrorMessage: MENSAJE_CORTADA, nextRetryAt: null },
+        }),
+        prisma.fotofficeHistoria.updateMany({
+          where: { publishRequestId: id, estado: "PROGRAMADA" },
+          data: { estado: "FALLIDA", error: MENSAJE_CORTADA },
+        }),
+      ]);
     } catch (e) {
       console.error(`[historias] no se pudo liberar la solicitud colgada ${id}`, e);
     }
@@ -349,26 +367,23 @@ export async function publicarVencidas(
     console.error("[historias] no se pudieron revisar las solicitudes colgadas", e);
   }
 
-  // Dos pasos: primero las solicitudes que están en condiciones de salir, así las que esperan
-  // un reintento (o ya están publicando) no ocupan lugar en el `take`.
+  // Primero las historias que ya les toca, después sus solicitudes en condiciones de salir:
+  // las que esperan un reintento, ya fallaron del todo o están publicando no ocupan lugar en el `take`.
+  const alHorario = await prisma.fotofficeHistoria.findMany({
+    where: { estado: "PROGRAMADA", scheduleAt: { lte: ahora }, publishRequestId: { not: null } },
+    orderBy: { scheduleAt: "asc" },
+    select: { id: true, publishRequestId: true },
+  });
   const listas = await prisma.dnxSocialPublishRequest.findMany({
     where: {
       application: APLICACION,
-      status: { in: ["SCHEDULED", "FAILED"] },
-      OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: ahora } }],
+      id: { in: alHorario.map((h) => h.publishRequestId as string) },
+      OR: elegibles(ahora),
     },
     select: { id: true },
   });
-  const vencidas = await prisma.fotofficeHistoria.findMany({
-    where: {
-      estado: "PROGRAMADA",
-      scheduleAt: { lte: ahora },
-      publishRequestId: { in: listas.map((r) => r.id) },
-    },
-    orderBy: { scheduleAt: "asc" },
-    take: limite,
-    select: { id: true },
-  });
+  const salen = new Set(listas.map((r) => r.id));
+  const vencidas = alHorario.filter((h) => salen.has(h.publishRequestId as string)).slice(0, limite);
   for (const { id } of vencidas) {
     if (Date.now() - arranque > presupuestoMs) break;
     try {

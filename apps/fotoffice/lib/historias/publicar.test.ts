@@ -51,6 +51,7 @@ const { orden, historias, solicitudes, cuentas, estado, prismaMock, publish, url
       updateMany: actualizarVarias(solicitudes),
     },
     dnxSocialPublishAttempt: { create: async () => ({}) },
+    $transaction: async (ops: any[]) => Promise.all(ops),
     dnxSocialAccount: { findUnique: async ({ where }: any) => cuentas.get(where.id) ?? null },
   };
   const publish = vi.fn();
@@ -246,5 +247,15 @@ describe("publicar historias", () => {
     expect(mensajeLegible(new Error("Error validating access token (190)"), "dnxestudio")).toContain("@dnxestudio perdió el permiso");
     expect(mensajeLegible(new Error("CONTAINER_FAILED"), "x")).toBe("Instagram no pudo procesar la imagen.");
     expect(mensajeLegible(new Error("algo raro"), "x")).toBe("Instagram rechazó la publicación: algo raro");
+  });
+
+  it("una solicitud FAILED sin nextRetryAt es terminal: no sale sola pero sí con forzar", async () => {
+    cargar("h1", "ESTUDIO");
+    Object.assign(solicitudes.get("r-h1"), { status: "FAILED", nextRetryAt: null });
+    expect(await publicarVencidas(AHORA)).toEqual({ publicadas: 0, fallidas: 0, salteadas: 0 });
+    expect(await publicarUna("h1", { ahora: AHORA })).toBe("SALTEADA");
+    expect(publish).not.toHaveBeenCalled();
+    expect(await publicarUna("h1", { forzar: true, ahora: AHORA })).toBe("PUBLICADA");
+    expect(publish).toHaveBeenCalledTimes(1);
   });
 });
