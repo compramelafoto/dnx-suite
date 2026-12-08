@@ -20,11 +20,13 @@ const MAX_POR_PASADA = 50;
 export const TEXTO_RECORDATORIO = "⏰ Sigue esperando respuesta";
 
 export type DbRecordatorio = {
+  /** Ids de los puntos activos con grupo de Telegram, de todos los workspaces. */
+  puntosUsables: () => Promise<string[]>;
   /**
    * Las PENDIENTES sin recordar, con tarjeta y con el turno todavía por venir (`inicio > ahora`), creadas hasta
    * `creadasHasta`, de todos los workspaces, de la más vieja a la más nueva.
    */
-  candidatas: (creadasHasta: Date, ahora: Date, limite: number) => Promise<FilaCoordinacion[]>;
+  candidatas: (creadasHasta: Date, ahora: Date, limite: number, puntoIds: string[]) => Promise<FilaCoordinacion[]>;
   /** Marca `recordadoEn` sólo si sigue PENDIENTE y sin recordar: devuelve si esta llamada la ganó. */
   reclamar: (id: string, ahora: Date) => Promise<boolean>;
 };
@@ -35,9 +37,11 @@ const SELECCION = {
 } as const;
 
 const dbReal: DbRecordatorio = {
-  candidatas: (creadasHasta, ahora, limite) =>
+  puntosUsables: async () =>
+    (await prisma.fotofficePuntoRecepcion.findMany({ where: { activo: true, telegramChatId: { not: null } }, select: { id: true } })).map((p) => p.id),
+  candidatas: (creadasHasta, ahora, limite, puntoIds) =>
     prisma.fotofficeCoordinacionPunto.findMany({
-      where: { estado: "PENDIENTE", recordadoEn: null, createdAt: { lte: creadasHasta }, inicio: { gt: ahora }, telegramMessageId: { not: null } },
+      where: { estado: "PENDIENTE", recordadoEn: null, createdAt: { lte: creadasHasta }, inicio: { gt: ahora }, telegramMessageId: { not: null }, puntoId: { in: puntoIds } },
       orderBy: { createdAt: "asc" },
       take: limite,
       select: SELECCION,
@@ -70,19 +74,18 @@ export async function recordarCoordinaciones(ahora: Date = new Date(), deps: Dep
     const tokens = new Map<string, string | null>();
     const puntos = new Map<string, PuntoParaCoordinar | null>();
 
-    const candidatas = await db.candidatas(new Date(ahora.getTime() - MINUTOS_ESPERA * 60_000), ahora, MAX_POR_PASADA);
+    // Sólo filas de puntos utilizables: las de puntos inactivos o sin grupo no ocupan lugar, y no se descarta nada.
+    const puntoIds = await db.puntosUsables();
+    if (puntoIds.length === 0) return { recordadas, fallidas };
+    const candidatas = await db.candidatas(new Date(ahora.getTime() - MINUTOS_ESPERA * 60_000), ahora, MAX_POR_PASADA, puntoIds);
     for (const c of candidatas) {
       try {
         if (c.inicio.getTime() <= ahora.getTime() || !c.telegramMessageId) continue; // defensa: la consulta ya lo filtra
         const clavePunto = `${c.workspaceId}:${c.puntoId}`;
         if (!puntos.has(clavePunto)) puntos.set(clavePunto, await buscarPunto(c.workspaceId, c.puntoId));
         const punto = puntos.get(clavePunto);
-        // Sin punto, inactivo o sin grupo: no se va a poder recordar nunca. Se la saca de la lista para que no ocupe lugar.
-        if (!punto?.activo || !punto.telegramChatId) {
-          await db.reclamar(c.id, ahora);
-          continue;
-        }
-        if (!dentroDelHorario(punto, ahora)) continue;
+        // Nunca se reclama una fila descartada: si el punto falló un instante o se reactiva, se recuerda en otra pasada.
+        if (!punto?.activo || !punto.telegramChatId || !dentroDelHorario(punto, ahora)) continue;
         if (!tokens.has(c.workspaceId)) tokens.set(c.workspaceId, await buscarToken(c.workspaceId));
         const token = tokens.get(c.workspaceId);
         if (!token) continue;

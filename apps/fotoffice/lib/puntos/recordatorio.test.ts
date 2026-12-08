@@ -29,9 +29,11 @@ function fila(extra: Partial<Fila & { recordadoEn: Date | null }> = {}) {
 }
 
 function armar(filas: ReturnType<typeof fila>[], punto: typeof PUNTO | null = PUNTO, token: string | null = "tok") {
+  const usables = ["p1"];
   const db: NonNullable<Deps["db"]> = {
-    candidatas: async (hasta, ahora, limite) =>
-      filas.filter((f) => f.estado === "PENDIENTE" && !f.recordadoEn && f.createdAt <= hasta && f.inicio > ahora && f.telegramMessageId !== null).slice(0, limite),
+    puntosUsables: async () => usables,
+    candidatas: async (hasta, ahora, limite, puntoIds) =>
+      filas.filter((f) => f.estado === "PENDIENTE" && !f.recordadoEn && f.createdAt <= hasta && f.inicio > ahora && f.telegramMessageId !== null && puntoIds.includes(f.puntoId)).slice(0, limite),
     reclamar: async (id, ahora) => {
       const f = filas.find((x) => x.id === id && x.estado === "PENDIENTE" && !x.recordadoEn);
       if (!f) return false;
@@ -41,7 +43,7 @@ function armar(filas: ReturnType<typeof fila>[], punto: typeof PUNTO | null = PU
   };
   const mandar = vi.fn(async (_t: string, _c: string, _h: string, _k: unknown, _r?: string) => "900" as string | null);
   const deps: Deps = { db, api: { mandar }, punto: async () => punto, token: async () => token };
-  return { filas, mandar, deps };
+  return { filas, mandar, deps, usables };
 }
 
 describe("recordarCoordinaciones", () => {
@@ -104,11 +106,28 @@ describe("recordarCoordinaciones", () => {
     );
     const valida = fila({ id: "valida" });
     const x = armar([...viejas, valida]);
-    x.deps.punto = async (_w, id) => (id === "inactivo" ? { ...PUNTO, id, activo: false } : PUNTO);
     expect((await recordarCoordinaciones(AHORA, x.deps)).recordadas).toBe(1);
     expect(x.mandar).toHaveBeenCalledTimes(1);
     expect(x.mandar.mock.calls[0][3]).toBeTruthy();
-    expect(x.filas.filter((f) => f.id !== "valida" && f.puntoId === "inactivo").every((f) => f.recordadoEn)).toBe(true);
+    // Nada se descarta: ninguna fila ajena queda marcada.
+    expect(x.filas.filter((f) => f.id !== "valida").every((f) => !f.recordadoEn)).toBe(true);
+  });
+
+  it("si el punto devuelve null (falla pasajera) la fila no se pierde y se recuerda en la pasada siguiente", async () => {
+    const x = armar([fila()]);
+    const bueno = x.deps.punto!;
+    x.deps.punto = async () => null;
+    expect((await recordarCoordinaciones(AHORA, x.deps)).recordadas).toBe(0);
+    expect(x.filas[0].recordadoEn).toBeNull();
+    x.deps.punto = bueno;
+    expect((await recordarCoordinaciones(new Date(AHORA.getTime() + 15 * MIN), x.deps)).recordadas).toBe(1);
+  });
+
+  it("sin puntos utilizables no busca ni manda nada", async () => {
+    const x = armar([fila()]);
+    x.usables.length = 0;
+    expect(await recordarCoordinaciones(AHORA, x.deps)).toEqual({ recordadas: 0, fallidas: 0 });
+    expect(x.mandar).not.toHaveBeenCalled();
   });
 
   it("si Telegram no recibe el mensaje (mandar devuelve null) no se cuenta como recordada", async () => {
