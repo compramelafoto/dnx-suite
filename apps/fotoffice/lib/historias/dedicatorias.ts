@@ -40,7 +40,8 @@ export function dedicatoriasEntre(
   const y1 = Number(hasta.slice(0, 4));
   for (const g of gs) {
     if (g.revisar || !g.historiasActivas) continue;
-    const anioEvento = Number(g.fechaEvento.slice(0, 4));
+    // Se cuenta desde el año del festejo: un XV del 31/12 que pasó la medianoche cumple el 01/01.
+    const anioEvento = Number(g.fechaFestejo.slice(0, 4));
     const mes = Number(g.fechaFestejo.slice(5, 7));
     const dia = Number(g.fechaFestejo.slice(8, 10));
     for (let anio = Math.max(y0, anioEvento + 1); anio <= y1; anio++) {

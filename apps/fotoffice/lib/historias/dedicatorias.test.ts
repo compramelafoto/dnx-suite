@@ -60,4 +60,9 @@ describe("dedicatoriasEntre", () => {
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ galeriaId: "c", texto: null });
   });
+  it("XV del 31/12 que pasó la medianoche: el primer cumple es el 01/01 del año siguiente y cumple 16", () => {
+    const g = { id: "g", tipo: "XV" as const, fechaEvento: "2025-12-31", fechaFestejo: "2026-01-01", nombres: "Luz", revisar: false, historiasActivas: true };
+    expect(dedicatoriasEntre([g], "2025-12-25", "2026-01-10")).toEqual([]);
+    expect(dedicatoriasEntre([g], "2026-12-25", "2027-01-10").map((d) => [d.fecha, d.titulo])).toEqual([["2027-01-01", "Felices 16"]]);
+  });
 });
