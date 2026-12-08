@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { fechaArgentina, fechaHoraArgentina, horaArgentina } from "./format";
+import {
+  fechaArgentina,
+  fechaDelCalendario,
+  fechaHoraArgentina,
+  horaArgentina,
+} from "./format";
 
 /**
  * Las fechas como se escriben acá.
@@ -39,5 +44,35 @@ describe("horaArgentina", () => {
 describe("fechaHoraArgentina", () => {
   it("junta las dos", () => {
     expect(fechaHoraArgentina(new Date("2026-09-26T17:00:00Z"))).toBe("26.09.2026, 14:00");
+  });
+});
+
+/**
+ * Un día del calendario no es un instante, y por eso no se lee igual.
+ *
+ * Los campos de fecha sin hora —«para cuándo las necesitan»— se guardan como la medianoche UTC
+ * del día elegido. Moverlos a hora argentina les resta un día: es el mismo error de siempre
+ * —una fecha mal leída manda a un fotógrafo el día equivocado— pero por el otro lado.
+ */
+describe("fechaDelCalendario", () => {
+  it("escribe el día que se eligió, sin correrlo", () => {
+    expect(fechaDelCalendario(new Date("2026-04-20T00:00:00Z"))).toBe("20.04.2026");
+  });
+
+  it("no se come el primero de enero", () => {
+    // Acá el corrimiento no sería de un día sino de un año entero.
+    expect(fechaDelCalendario(new Date("2026-01-01T00:00:00Z"))).toBe("01.01.2026");
+  });
+
+  it("escribe con puntos y rellena con cero, igual que el resto", () => {
+    expect(fechaDelCalendario(new Date("2026-01-05T00:00:00Z"))).toBe("05.01.2026");
+  });
+
+  it("es distinta de `fechaArgentina` justo en el caso que importa", () => {
+    // La prueba de que las dos funciones hacen falta: con la misma fecha guardada, una dice el
+    // día que la organización eligió y la otra el anterior.
+    const guardado = new Date("2026-04-20T00:00:00Z");
+    expect(fechaDelCalendario(guardado)).toBe("20.04.2026");
+    expect(fechaArgentina(guardado)).toBe("19.04.2026");
   });
 });

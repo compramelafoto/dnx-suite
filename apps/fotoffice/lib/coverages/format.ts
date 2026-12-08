@@ -35,3 +35,27 @@ export function horaArgentina(date: Date): string {
 export function fechaHoraArgentina(date: Date): string {
   return `${fechaArgentina(date)}, ${horaArgentina(date)}`;
 }
+
+const FECHA_UTC = new Intl.DateTimeFormat("es-AR", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+});
+
+/**
+ * Un día del calendario, de los que se eligen en un campo de fecha sin hora.
+ *
+ * **Se lee en UTC, y eso no contradice la regla de arriba: la respeta.** Un campo `date` manda
+ * `2026-04-20`, y `new Date("2026-04-20")` es la medianoche **UTC** de ese día (ver `fecha()` en
+ * `request-form.ts`, que es por donde entra `expectedDeliveryAt`). Leída en hora argentina, esa
+ * medianoche cae a las 21 del día anterior: la ficha diría que las fotos se necesitan el 19
+ * cuando la organización pidió el 20. No hay ninguna hora que convertir —nadie eligió una hora—
+ * así que el día se lee en la misma zona en la que se guardó.
+ *
+ * Para un instante de verdad —el comienzo de una actividad, un evento del historial— va
+ * `fechaArgentina`, que sí tiene que mover la zona.
+ */
+export function fechaDelCalendario(date: Date): string {
+  return FECHA_UTC.format(date).replace(/\//g, ".");
+}

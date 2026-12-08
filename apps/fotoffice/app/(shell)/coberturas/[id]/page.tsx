@@ -13,6 +13,11 @@ import {
   sugerirRoles,
 } from "@/lib/coverages/generar-cobertura";
 import { fechaHoraArgentina } from "@/lib/coverages/format";
+import {
+  datosVisibles,
+  enlacesVisibles,
+  textoDeLaRespuesta,
+} from "@/lib/coverages/datos-de-la-ficha";
 import { recomendarRefuerzo } from "@/lib/coverages/reinforcement";
 import { choiceOptionValue, choiceValueLabel, requestFieldByKey } from "@/lib/coverages/request-fields";
 import { loadRequest, loadSettings } from "@/lib/coverages/repository";
@@ -37,6 +42,11 @@ export const dynamic = "force-dynamic";
  * después la cobertura que sale de él, y recién al final los datos y el historial. Antes la
  * decisión era la cuarta tarjeta y había que bajar buscándola; quien coordina entraba a decidir y
  * lo primero que encontraba era la dirección del evento.
+ *
+ * **La ficha muestra lo que hay, no un formulario completo con huecos.** Qué se ve de cada
+ * solicitud sale de `lib/coverages/datos-de-la-ficha.ts` y no de una grilla fija: cada institución
+ * pregunta lo que necesita, y un dato que no se preguntó no tiene por qué ocupar un renglón con un
+ * guión. Si mañana una institución enciende otra pregunta, su ficha se arma sola.
  */
 export default async function FichaSolicitudPage({
   params,
@@ -72,6 +82,73 @@ export default async function FichaSolicitudPage({
     tieneDestinatario: Boolean(correoDeLaOrganizacion),
     tieneAppUrl: Boolean(appUrl()),
   });
+
+  /*
+    Qué datos se dibujan y en qué orden. La lista se declara acá —la pantalla decide el orden y
+    las etiquetas— y `datosVisibles` saca los que esta institución no pregunta: ver
+    `lib/coverages/datos-de-la-ficha.ts`.
+
+    Antes la grilla estaba escrita renglón por renglón con `?? "—"` en cada uno, y eso tenía las
+    dos fallas juntas: ocho campos que la organización completa no aparecían en ninguna parte
+    —la descripción de la actividad entre ellos, que es lo primero que se mira para decidir si se
+    puede cubrir—, y «Qué esperan» ocupaba un renglón con un guión en todas las fichas de
+    FOTOPOSITIVA, que no hace esa pregunta. Ahora la ficha muestra lo que hay.
+  */
+  const datosDeLaActividad = datosVisibles([
+    // Las tres respuestas de elección, leídas con la etiqueta que vio quien contestó y no con el
+    // valor que guarda la base: "Confirmo que NO habrá otros fotógrafos" es una respuesta;
+    // "SIN_OTRA_COBERTURA" es un identificador. Van con `aunqueNoHayaRespuesta` porque acá el
+    // guión significa "no se preguntó" y eso cambia lo que se puede hacer con el pedido (el
+    // motivo entero está en `datos-de-la-ficha.ts`).
+    {
+      label: "Lugar",
+      valor: eleccionLegible("venueKind", solicitud.venueKind),
+      aunqueNoHayaRespuesta: true,
+    },
+    { label: "Cuánta gente esperan", valor: solicitud.expectedAttendees },
+    { label: "Quién va a estar ese día", valor: solicitud.onSiteContactName },
+    { label: "Teléfono de quien va a estar", valor: solicitud.onSitePhone },
+    {
+      label: "Otra cobertura",
+      valor: eleccionLegible("otherCoverage", solicitud.otherCoverage),
+      ancho: true,
+      aunqueNoHayaRespuesta: true,
+    },
+    {
+      label: "Nos autorizan a difundir",
+      valor: eleccionLegible("showcaseScope", solicitud.showcaseScope),
+      ancho: true,
+      aunqueNoHayaRespuesta: true,
+    },
+    { label: "Qué esperan", valor: solicitud.purpose, ancho: true },
+    { label: "Momentos importantes", valor: solicitud.keyMoments, ancho: true },
+    { label: "Cuántos fotógrafos piden", valor: solicitud.requestedPhotographers },
+    { label: "Para cuándo las necesitan", valor: solicitud.expectedDeliveryAt },
+  ]);
+
+  /*
+    Los dos textos largos no son renglones de una grilla: son lo que la organización escribió con
+    sus palabras y necesitan su espacio y sus saltos de línea. En el formulario de FOTOPOSITIVA,
+    «Comentarios» es donde la ONG pone lo que no entró en ningún campo —ahí se le pide dos veces
+    que aclare algo: si necesitan fotos adelantadas y cuál es el horario prioritario de un evento
+    largo—, así que apretado en una celda de media columna se perdía justo el pedido.
+  */
+  const descripcion = textoDeLaRespuesta(solicitud.eventDescription);
+  const comentarios = textoDeLaRespuesta(solicitud.notes);
+  const enlaces = enlacesVisibles(solicitud.documentationLinks);
+
+  const datosDeQuienLoPide = datosVisibles([
+    { label: "Organización", valor: solicitud.client.businessName },
+    { label: "Correo", valor: solicitud.client.email },
+    /*
+      El teléfono y el CUIT de la solicitud van primero, antes que los del padrón de clientes:
+      son los que esta organización escribió para ESTE pedido. La ficha del cliente puede tener
+      un teléfono de hace dos años (o el de otra persona, si el correo coincidió con un cliente
+      que ya existía); el de la solicitud es el de ahora.
+    */
+    { label: "Teléfono", valor: solicitud.contactPhone ?? solicitud.client.phone },
+    { label: "CUIT", valor: solicitud.orgTaxId ?? solicitud.client.docNumber },
+  ]);
 
   return (
     <div className="space-y-6">
@@ -176,17 +253,29 @@ export default async function FichaSolicitudPage({
 
       <section className="fo-card space-y-4 p-5">
         <h2 className="text-base font-semibold">La actividad</h2>
+
+        {/*
+          La descripción va arriba de todo y no en un renglón de la grilla: es lo que se lee para
+          decidir si se puede cubrir la actividad, y es lo que la coordinación de Foto Positiva
+          pidió por su nombre.
+        */}
+        {descripcion ? <TextoDeLaOrganizacion titulo="Descripción" texto={descripcion} /> : null}
+
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {/*
+            Cuándo y Dónde se escriben a mano y no salen de la lista: las fechas no pueden faltar
+            —son columnas obligatorias y con ellas se genera la cobertura— y el lugar no es un
+            texto sino la dirección, el punto que confirmó la organización y un enlace que lo abre
+            en la aplicación de mapas. Una dirección bien escrita igual es ambigua —un predio
+            puede tener tres accesos— y esto es lo que después mira quien va a cubrir.
+
+            El lugar se dibuja también cuando está vacío: sin dirección no hay cobertura que
+            generar, así que ese hueco es una falta que quien coordina tiene que ver.
+          */}
           <Dato
             label="Cuándo"
             valor={`${fechaHoraArgentina(solicitud.startsAt)} a ${fechaHoraArgentina(solicitud.endsAt)}`}
           />
-          {/*
-            El lugar ya no es una línea de texto: es la dirección, el punto que confirmó la
-            organización y un enlace que lo abre en la aplicación de mapas. Una dirección bien
-            escrita igual es ambigua —un predio puede tener tres accesos— y esto es lo que
-            después mira quien va a cubrir.
-          */}
           <div className="sm:col-span-2">
             <dt className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">Dónde</dt>
             <dd>
@@ -199,43 +288,44 @@ export default async function FichaSolicitudPage({
               />
             </dd>
           </div>
-          {/*
-            Las tres respuestas de elección, leídas con la etiqueta que vio quien contestó y no
-            con el valor que guarda la base: "Confirmo que NO habrá otros fotógrafos" es una
-            respuesta; "SIN_OTRA_COBERTURA" es un identificador.
-
-            Si ya hay otra cobertura, es lo primero que mira quien prioriza; hasta acá había que
-            abrir la base para enterarse. Las solicitudes anteriores a estas preguntas no las
-            tienen, y ahí muestran un guión: no se preguntó.
-          */}
-          <Dato label="Lugar" valor={eleccionLegible("venueKind", solicitud.venueKind)} />
-          <Dato
-            label="Otra cobertura"
-            valor={eleccionLegible("otherCoverage", solicitud.otherCoverage)}
-          />
-          <Dato
-            label="Nos autorizan a difundir"
-            valor={eleccionLegible("showcaseScope", solicitud.showcaseScope)}
-            ancho
-          />
-          <Dato label="Qué esperan" valor={solicitud.purpose ?? "—"} ancho />
-          <Dato label="Momentos importantes" valor={solicitud.keyMoments ?? "—"} ancho />
+          {datosDeLaActividad.map((d) => (
+            <Dato key={d.label} label={d.label} valor={d.valor} ancho={d.ancho} />
+          ))}
         </dl>
+
+        {comentarios ? (
+          <TextoDeLaOrganizacion titulo="Comentarios" texto={comentarios} />
+        ) : null}
+
+        {enlaces.length > 0 ? (
+          <div className="space-y-1">
+            <h3 className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">
+              Enlaces que nos mandaron
+            </h3>
+            <ul className="space-y-1 text-sm leading-relaxed">
+              {enlaces.map((enlace) => (
+                <li key={enlace}>
+                  <a
+                    href={enlace}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="break-all text-[var(--fo-accent)] hover:underline"
+                  >
+                    {enlace}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </section>
 
       <section className="fo-card space-y-4 p-5">
         <h2 className="text-base font-semibold">Quién lo pide</h2>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-          <Dato label="Organización" valor={solicitud.client.businessName ?? "—"} />
-          <Dato label="Correo" valor={solicitud.client.email ?? "—"} />
-          {/*
-            El teléfono y el CUIT de la solicitud van primero, antes que los del padrón de
-            clientes: son los que esta organización escribió para ESTE pedido. La ficha del
-            cliente puede tener un teléfono de hace dos años (o el de otra persona, si el correo
-            coincidió con un cliente que ya existía); el de la solicitud es el de ahora.
-          */}
-          <Dato label="Teléfono" valor={solicitud.contactPhone ?? solicitud.client.phone ?? "—"} />
-          <Dato label="CUIT" valor={solicitud.orgTaxId ?? solicitud.client.docNumber ?? "—"} />
+          {datosDeQuienLoPide.map((d) => (
+            <Dato key={d.label} label={d.label} valor={d.valor} ancho={d.ancho} />
+          ))}
         </dl>
       </section>
 
@@ -303,15 +393,18 @@ function advertirOtraCobertura(guardado: string | null): string | null {
 }
 
 /**
- * Cómo se lee una respuesta de elección guardada.
+ * Cómo se lee una respuesta de elección guardada. `null` si no hay respuesta.
  *
- * El guión no es un adorno: distingue "no se preguntó" de una respuesta vacía, que en este
- * módulo no existe —o se eligió una opción, o el campo estaba oculto—.
+ * Devuelve `null` y no un guión porque quien decide si el guión se dibuja es
+ * `datosVisibles`: estos tres campos van marcados con `aunqueNoHayaRespuesta`, y así el guión se
+ * escribe en un solo lugar y significa siempre lo mismo. El guión no es un adorno: distingue "no
+ * se preguntó" de una respuesta vacía, que en este módulo no existe —o se eligió una opción, o
+ * el campo estaba oculto—.
  */
-function eleccionLegible(key: string, guardado: string | null): string {
+function eleccionLegible(key: string, guardado: string | null): string | null {
   const campo = requestFieldByKey(key);
-  if (!campo) return "—";
-  return choiceValueLabel(campo, guardado) ?? "—";
+  if (!campo) return null;
+  return choiceValueLabel(campo, guardado);
 }
 
 /**
@@ -320,12 +413,32 @@ function eleccionLegible(key: string, guardado: string | null): string {
  * Antes iba todo en un renglón —«Dónde: Av. Siempreviva 742, Springfield»— y en un teléfono las
  * respuestas largas cortaban donde caía, mezclando el nombre del dato con el dato. Arriba y
  * abajo se leen las dos cosas.
+ *
+ * Los saltos de línea se respetan: «Momentos importantes» y «Qué esperan» se contestan en un
+ * campo de varios renglones, y quien escribió tres momentos en tres líneas no los puso todos
+ * juntos a propósito.
  */
 function Dato({ label, valor, ancho }: { label: string; valor: string; ancho?: boolean }) {
   return (
     <div className={ancho ? "sm:col-span-2" : undefined}>
       <dt className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">{label}</dt>
-      <dd className="text-sm leading-relaxed">{valor}</dd>
+      <dd className="whitespace-pre-line text-sm leading-relaxed">{valor}</dd>
+    </div>
+  );
+}
+
+/**
+ * Un texto largo que escribió la organización, con su espacio.
+ *
+ * La descripción de la actividad y los comentarios no entran en media columna de una grilla: son
+ * párrafos, a veces varios, y es donde la ONG cuenta lo que ningún campo le preguntó. Se dibujan
+ * con los saltos de línea que escribió, para que una lista de tres cosas siga siendo una lista.
+ */
+function TextoDeLaOrganizacion({ titulo, texto }: { titulo: string; texto: string }) {
+  return (
+    <div className="space-y-1">
+      <h3 className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">{titulo}</h3>
+      <p className="whitespace-pre-line text-sm leading-relaxed">{texto}</p>
     </div>
   );
 }
