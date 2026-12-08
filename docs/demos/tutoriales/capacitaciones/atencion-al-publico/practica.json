@@ -1,0 +1,660 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · La primera impresión",
+    "tareas": [
+      {
+        "id": "at-m1-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu saludo para el mostrador: cómo recibís a alguien que entra y la pregunta con la que abrís la charla (AT02). Después practicalo en voz alta con una compañera y contá qué te dijo.",
+        "ayuda": "Que sea tuyo, de vos, corto y que suene natural. Ejemplo de base: «¡Buen día! ¿En qué te puedo ayudar?»."
+      },
+      {
+        "id": "at-m1-t2",
+        "tipo": "texto",
+        "consigna": "Escribí tres frases que vas a usar cuando hay fila o estás ocupada con otra cosa y entra un cliente (AT03).",
+        "ayuda": "Pensá en tres momentos distintos: estás cobrando a otro, estás en la computadora y estás atendiendo el teléfono."
+      },
+      {
+        "id": "at-m1-t3",
+        "tipo": "opcion",
+        "consigna": "De lo que vimos en el módulo, ¿qué es lo que más te cuesta en el mostrador?",
+        "opciones": [
+          "Dejar lo que estoy haciendo para mirar al cliente apenas entra",
+          "Atender bien cuando hay fila",
+          "Que no se me note el cansancio o el mal día",
+          "Dejar el celular guardado",
+          "Acordarme del nombre de los clientes que vuelven"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son las tres cosas que hacés en el primer segundo cuando entra un cliente?",
+        "opciones": [
+          "Mirar, sonreír y saludar",
+          "Preguntar el nombre, buscarlo en Clientes y saludar",
+          "Saludar, decir los precios y preguntar qué quiere",
+          "Terminar lo que estabas haciendo y después saludar"
+        ],
+        "correcta": 0,
+        "explicacion": "Mirar a la cara, sonreír de verdad y saludar con voz clara: sale en un segundo (AT01)."
+      },
+      {
+        "pregunta": "Estás cobrando un fotolibro y entra otra clienta. ¿Qué hacés?",
+        "opciones": [
+          "Dejás al cliente que estabas atendiendo y la atendés a ella",
+          "Le pedís a la clienta que vuelva en un rato",
+          "La mirás y le decís «¡Hola! Ya estoy con vos»",
+          "Seguís cobrando sin mirarla, para no perder la concentración"
+        ],
+        "correcta": 2,
+        "explicacion": "La gente tolera esperar; lo que no tolera es sentirse invisible. Dos segundos alcanzan para que sepa que la viste (AT03)."
+      },
+      {
+        "pregunta": "¿Cómo tratamos a los clientes en DNX Estudio?",
+        "opciones": [
+          "Con apodos cariñosos, para que se sientan en confianza",
+          "De tú, que suena más neutro",
+          "De usted, siempre, para ser formales",
+          "De vos, cálido y respetuoso, sin exceso de confianza"
+        ],
+        "correcta": 3,
+        "explicacion": "Hablamos de vos, como se habla en Rosario; «che», «gordi» o «mi amor» no van (AT02)."
+      },
+      {
+        "pregunta": "Un cliente te dice su nombre. ¿Qué conviene hacer?",
+        "opciones": [
+          "Repetirlo en cada frase para que se sienta importante",
+          "Anotarlo y usarlo recién en la despedida",
+          "No usarlo, porque puede parecer demasiada confianza",
+          "Usarlo una o dos veces en la charla"
+        ],
+        "correcta": 3,
+        "explicacion": "El nombre es la palabra que más nos gusta escuchar, pero más de una o dos veces suena a guion (AT02)."
+      },
+      {
+        "pregunta": "¿Cuándo conviene bajar la voz en el mostrador?",
+        "opciones": [
+          "Cuando hablás de dinero o de algo personal del cliente",
+          "Cuando decís la fecha de entrega",
+          "Siempre, para que el local esté tranquilo",
+          "Cuando el cliente está apurado"
+        ],
+        "correcta": 0,
+        "explicacion": "Nadie quiere que el resto escuche cuánto debe. Los datos importantes se dicen despacio y mirando a la persona (AT04)."
+      },
+      {
+        "pregunta": "¿Desde dónde se contesta el WhatsApp del estudio?",
+        "opciones": [
+          "Desde la computadora, con WhatsApp Web personal",
+          "Desde el celular personal de quien esté de turno",
+          "Desde FOTOFFICE",
+          "Desde cualquier celular, mientras se conteste rápido"
+        ],
+        "correcta": 2,
+        "explicacion": "El WhatsApp del estudio se atiende desde FOTOFFICE, no desde tu teléfono (AT04 y AT14)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Escuchar antes de ofrecer",
+    "tareas": [
+      {
+        "id": "at-m2-t1",
+        "tipo": "texto",
+        "consigna": "Contá una consulta real del local en la que el cliente pidió una cosa y necesitaba otra (o en la que pudo haber pasado). ¿Qué pregunta hubiera ayudado a darse cuenta antes? (AT05)",
+        "ayuda": "Sin nombres reales de clientes. Tres o cuatro líneas alcanzan."
+      },
+      {
+        "id": "at-m2-t2",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera: ella hace de clienta con una consulta vaga («quiero algo lindo para regalar con estas fotos») y vos la ayudás a elegir con dos o tres opciones (AT08). Escribí cómo fue y qué terminó eligiendo.",
+        "ayuda": "Acordate de preguntar por la persona que recibe el regalo, no solo por el producto."
+      },
+      {
+        "id": "at-m2-t3",
+        "tipo": "texto",
+        "consigna": "Escribí cómo repetirías en voz alta, para confirmar, este pedido antes de cargarlo: 8 copias 13×18 de las fotos de la torta y 17 copias 10×15 del resto, brillantes, para mañana (AT07)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Una señora pregunta «¿cuánto sale imprimir una foto?». ¿Qué es lo mejor para empezar?",
+        "opciones": [
+          "Decirle que depende y que lo consulte por WhatsApp",
+          "Pasarle la lista de precios de todas las medidas",
+          "Preguntarle para qué es la foto",
+          "Decirle el precio de una copia 10×15"
+        ],
+        "correcta": 2,
+        "explicacion": "Lo que pide no siempre es lo que necesita: con «¿para qué la necesitás?» ya sabés de qué precio hablar (AT05)."
+      },
+      {
+        "pregunta": "¿Cuáles son las cuatro preguntas que resuelven casi todo en el mostrador?",
+        "opciones": [
+          "Para qué es, para cuándo, cuántas y cómo llegan las fotos",
+          "Medida, papel, marco y color",
+          "Nombre, teléfono, correo y dirección",
+          "Cuánto quiere gastar, cuándo paga, cómo paga y si deja seña"
+        ],
+        "correcta": 0,
+        "explicacion": "Te dicen el producto, el plazo, el precio y si se puede hacer lo que pide (AT06)."
+      },
+      {
+        "pregunta": "Un cliente que la vez pasada no tenía apuro vuelve a encargar copias. ¿Qué hacés con el plazo?",
+        "opciones": [
+          "Le ponés «próxima semana», como la otra vez",
+          "Se lo preguntás de nuevo",
+          "Le ponés «para mañana», que es el término medio",
+          "Le ponés «en el momento», por las dudas"
+        ],
+        "correcta": 1,
+        "explicacion": "Nunca supongas que el cliente no tiene apuro: preguntalo cada vez (AT06)."
+      },
+      {
+        "pregunta": "¿Por qué hay que repetir el pedido en voz alta antes de cargarlo?",
+        "opciones": [
+          "Porque es más fácil de memorizar",
+          "Porque FOTOFFICE no deja cargar el pedido sin hacerlo",
+          "Porque un error de medida o cantidad, después de impreso, no tiene arreglo",
+          "Porque así el cliente siente que lo atendemos más tiempo"
+        ],
+        "correcta": 2,
+        "explicacion": "Repetir con los números y esperar el sí evita imprimir lo que no era (AT07)."
+      },
+      {
+        "pregunta": "Una clienta no sabe qué regalar. ¿Cuántas opciones conviene mostrarle?",
+        "opciones": [
+          "Una sola: la que vos elegirías",
+          "Todo el catálogo, para que elija tranquila",
+          "Ninguna: mejor que vuelva cuando lo tenga decidido",
+          "Dos o tres que encajen con lo que contó"
+        ],
+        "correcta": 3,
+        "explicacion": "Con diez opciones se marea y se va a «pensarlo»; con dos o tres y la diferencia en una frase, decide (AT08)."
+      },
+      {
+        "pregunta": "Un cliente duda entre dos medidas de cuadro para el living. ¿Qué le podés ofrecer?",
+        "opciones": [
+          "Imprimir una copia de prueba gratis en cada medida",
+          "Elegir el más grande, que siempre queda mejor",
+          "Llevarse los dos y devolver el que no le guste",
+          "Probarlo en su pared con el probador de cuadros del sitio de DNX"
+        ],
+        "correcta": 3,
+        "explicacion": "El probador le muestra los cuadros a escala sobre una foto de su pared, desde el celular (AT08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Productos y plazos, con claridad",
+    "tareas": [
+      {
+        "id": "at-m3-t1",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le explicarías a un cliente un pedido de 30 copias 10×15 para la próxima semana: medida, cantidad, plazo, total, seña y cuándo lo retira (AT09 y AT13).",
+        "ayuda": "Buscá el precio real en el catálogo de FOTOFFICE y usalo, o usá un número redondo aclarando que es de ejemplo."
+      },
+      {
+        "id": "at-m3-t2",
+        "tipo": "texto",
+        "consigna": "Escribí la respuesta de WhatsApp para alguien que pregunta «¿pasan DVD a digital?»: qué se entrega, cómo y qué no se promete (AT12)."
+      },
+      {
+        "id": "at-m3-t3",
+        "tipo": "texto",
+        "consigna": "Buscá en el local los muestrarios de fotolibros y las muestras de cuadros. Anotá qué tapas, medidas y tipos de cuadro hay para mostrar, y si falta o está dañado algo (AT11)."
+      },
+      {
+        "id": "at-m3-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué producto te cuesta más explicar hoy?",
+        "opciones": [
+          "Copias (plazos y precio por cantidad)",
+          "Foto carnet",
+          "Polaroid",
+          "Fotolibros",
+          "Cuadros",
+          "Digitalización de VHS, DVD y CD"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente encarga 6 copias 10×15 y no tiene apuro. ¿Qué precio paga?",
+        "opciones": [
+          "El de las copias en el momento, porque son menos de 10",
+          "El de para mañana, que es el intermedio",
+          "Lo decide la vendedora según el día",
+          "El de la próxima semana, porque no tiene apuro"
+        ],
+        "correcta": 0,
+        "explicacion": "De 1 a 9 copias de una medida se paga el precio de las copias en el momento; desde 10 rige el del plazo (AT09)."
+      },
+      {
+        "pregunta": "¿Qué quiere decir el plazo «para mañana» en las copias?",
+        "opciones": [
+          "Listas mañana o pasado, según el trabajo",
+          "Listas el siguiente día hábil, a última hora",
+          "Listas dentro de las 24 horas, aunque sea domingo",
+          "Listas mañana a primera hora"
+        ],
+        "correcta": 1,
+        "explicacion": "En el momento, para mañana (siguiente día hábil a última hora) o para la próxima semana (lo más barato, como máximo 7 días) (AT09)."
+      },
+      {
+        "pregunta": "¿Para qué trámites hacemos foto carnet?",
+        "opciones": [
+          "Para trámites argentinos; las visas se hacen en el consulado",
+          "Para cualquier trámite, pero con turno previo",
+          "Para cualquier trámite y cualquier país, con el tamaño y el fondo de cada uno",
+          "Solo para DNI y pasaporte argentino"
+        ],
+        "correcta": 2,
+        "explicacion": "DNI, pasaporte, licencia, visas (también la de Estados Unidos), ciudadanías y credenciales, sin turno (AT10)."
+      },
+      {
+        "pregunta": "¿Cuánto tarda la digitalización de un VHS?",
+        "opciones": [
+          "Un mes, porque se graba en tiempo real",
+          "Se entrega en el momento",
+          "No se promete ningún plazo",
+          "Hasta 7 días desde que nos deja los casetes"
+        ],
+        "correcta": 3,
+        "explicacion": "VHS: hasta 7 días. Para DVD y CD no se promete un plazo fijo (AT12)."
+      },
+      {
+        "pregunta": "¿Cómo se entrega una digitalización?",
+        "opciones": [
+          "Solo por correo, como archivo adjunto",
+          "En una carpeta de Drive o en un pendrive, que se vende aparte",
+          "En un DVD nuevo",
+          "Siempre en un pendrive incluido en el precio"
+        ],
+        "correcta": 1,
+        "explicacion": "Drive o pendrive; el pendrive se suma al pedido como otro producto (AT12)."
+      },
+      {
+        "pregunta": "Antes de que el cliente se vaya, ¿qué tres cosas tiene que tener claras?",
+        "opciones": [
+          "El nombre de quien lo atendió, el horario y la dirección",
+          "El precio de lista, el descuento y la forma de pago",
+          "Qué encargó, cuándo lo retira y cuánto pagó y cuánto le falta",
+          "Qué encargó, quién lo imprime y en qué máquina"
+        ],
+        "correcta": 2,
+        "explicacion": "Producto, fecha de retiro, seña y saldo: con eso no hay sorpresas (AT13)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · El WhatsApp del estudio",
+    "tareas": [
+      {
+        "id": "at-m4-t1",
+        "tipo": "texto",
+        "consigna": "Reescribí estos tres mensajes para que queden claros y con el tono del estudio (AT15 y AT16): 1) «si» (a alguien que preguntó si su pedido está listo); 2) «Son 12.000»; 3) «Hola tenemos 10x15 13x18 15x20 y 20x30 brillante o mate en el momento mañana o la semana que viene cuantas queres de que medida y para cuando».",
+        "ayuda": "Formato: ANTES: … / DESPUÉS: …"
+      },
+      {
+        "id": "at-m4-t2",
+        "tipo": "texto",
+        "consigna": "Entrá a la Bandeja de FOTOFFICE, buscá un chat que te hayan pasado o que hayas tomado y escribí la nota interna que le dejarías a una compañera para que lo siga sin leer todo (AT17).",
+        "ayuda": "No copies datos del cliente en la tarea: escribí solo el tipo de nota, por ejemplo «ya le dimos precio, espera confirmar la medida»."
+      },
+      {
+        "id": "at-m4-t3",
+        "tipo": "texto",
+        "consigna": "Sacá una foto de producto como la mandarías a un cliente (dos medidas de copia juntas, una tapa de fotolibro o un cuadro) y contá qué cuidaste: luz, fondo, encuadre (AT17)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué pasa cuando tocás «Tomar» en un chat de la Bandeja?",
+        "opciones": [
+          "Se cierra el chat",
+          "El bot contesta por vos con un resumen",
+          "Se le pasa el chat a Daniel",
+          "El chat pasa a ser tuyo y el bot deja de contestar"
+        ],
+        "correcta": 3,
+        "explicacion": "Tomar hace tuyo el chat; Derivar a… se lo pasa a otra persona con un resumen (AT14)."
+      },
+      {
+        "pregunta": "Tomás un chat que antes atendió el bot. ¿Qué hacés primero?",
+        "opciones": [
+          "Le preguntás al cliente qué necesita",
+          "Le mandás la lista de precios",
+          "Le pedís que te mande un audio explicando",
+          "Leés todo lo que se habló antes de escribir"
+        ],
+        "correcta": 3,
+        "explicacion": "No hay nada peor para un cliente que repetir lo que ya contó (AT14)."
+      },
+      {
+        "pregunta": "Un cliente pregunta algo que no sabés y te va a llevar un rato averiguarlo. ¿Qué hacés?",
+        "opciones": [
+          "Le contestás ya que lo averiguás y le escribís en un rato, y cumplís",
+          "Le contestás lo que te parece y después corregís",
+          "Esperás a tener la respuesta completa para contestar",
+          "Le decís que pregunte en el local"
+        ],
+        "correcta": 0,
+        "explicacion": "Un «ya te contesto» a tiempo vale más que la respuesta perfecta dos horas después (AT15)."
+      },
+      {
+        "pregunta": "¿Cuál de estos mensajes respeta el tono del estudio?",
+        "opciones": [
+          "«Estimado cliente: le informamos que su pedido se encuentra disponible.»",
+          "«Ok, llevalo al estudio cuando puedas jaja»",
+          "«¡Hola Pablo! Sí, ya está listo para retirar 🙌 Te esperamos cuando quieras.»",
+          "«si»"
+        ],
+        "correcta": 2,
+        "explicacion": "De vos, con el nombre, uno o dos emojis y desde adentro del estudio: «te esperamos» (AT15)."
+      },
+      {
+        "pregunta": "¿Qué es una nota interna en la Bandeja?",
+        "opciones": [
+          "Un mensaje automático que le llega al cliente",
+          "Un recordatorio que se manda por correo al cliente",
+          "Un texto guardado para mandar a muchos clientes",
+          "Un mensaje dentro del chat que solo ve el equipo"
+        ],
+        "correcta": 3,
+        "explicacion": "La nota interna la ve el equipo, no el cliente. Los textos guardados son las respuestas rápidas (AT17)."
+      },
+      {
+        "pregunta": "Un cliente manda un audio. ¿Cómo conviene responder?",
+        "opciones": [
+          "Escucharlo completo y contestar por escrito",
+          "Pedirle que lo escriba antes de escucharlo",
+          "Llamarlo por teléfono siempre",
+          "Contestar con otro audio, para estar a la par"
+        ],
+        "correcta": 0,
+        "explicacion": "El texto se lee en cualquier lado y queda registrado. Un audio nuestro solo si lo pide o si hace falta (AT17)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Reclamos y clientes difíciles",
+    "tareas": [
+      {
+        "id": "at-m5-t1",
+        "tipo": "texto",
+        "consigna": "Un cliente escribe: «Me dijeron que el VHS estaba en una semana y ya pasaron diez días, ¿qué pasa?». Escribí tu respuesta con los pasos del módulo: reconocer, disculparse bien y dar una solución con fecha (AT19 y AT20)."
+      },
+      {
+        "id": "at-m5-t2",
+        "tipo": "texto",
+        "consigna": "Para cada caso, escribí si lo resolvés vos o lo derivás a Daniel, y por qué (AT20 y AT21): a) dos copias salieron cortadas; b) el cliente pide que le devuelvan la seña; c) quiere llevarse el fotolibro y pagar el saldo la semana que viene; d) un casete no tiene imagen; e) pide un 20 % de descuento por ser cliente de siempre."
+      },
+      {
+        "id": "at-m5-t3",
+        "tipo": "texto",
+        "consigna": "Contá un reclamo que te haya tocado (o que hayas visto) y qué harías igual o distinto después de este módulo.",
+        "ayuda": "Sin nombres reales de clientes."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son los cuatro pasos para atender un reclamo?",
+        "opciones": [
+          "Disculparse, derivar a Daniel, anotar y cerrar",
+          "Escuchar, disculparse, resolver con fecha y cumplir",
+          "Explicar qué pasó, disculparse, cobrar y despedir",
+          "Escuchar, explicar, justificar y resolver"
+        ],
+        "correcta": 1,
+        "explicacion": "Escuchar todo, disculparse por lo que corresponde, proponer una solución concreta con fecha y cumplir avisando (AT18)."
+      },
+      {
+        "pregunta": "Un cliente llega enojado y empieza a contar el problema. ¿Qué hacés?",
+        "opciones": [
+          "Lo interrumpís para explicarle qué pasó",
+          "Le pedís que se tranquilice antes de seguir",
+          "Lo dejás hablar hasta el final, sin interrumpir",
+          "Le aclarás que no fuiste vos quien lo atendió"
+        ],
+        "correcta": 2,
+        "explicacion": "Un cliente enojado no escucha soluciones hasta que terminó de contar. «Tranquilizate» y «yo no fui» encienden (AT19)."
+      },
+      {
+        "pregunta": "¿Cuál de estas disculpas está bien dicha?",
+        "opciones": [
+          "«Perdón, pero tuvimos muchísimo trabajo esta semana.»",
+          "«Perdón si te molestó.»",
+          "«Perdón, te dijimos que estaba el jueves y no estuvo. Te lo tengo mañana a las 17 y te aviso.»",
+          "«Perdón.»"
+        ],
+        "correcta": 2,
+        "explicacion": "Dice qué pasó, lo reconoce sin vueltas y dice qué vamos a hacer, con fecha (AT20)."
+      },
+      {
+        "pregunta": "Una copia salió oscura por un error nuestro. ¿Quién decide reimprimirla?",
+        "opciones": [
+          "Se reimprime solo si el cliente insiste",
+          "Daniel, siempre",
+          "El cliente tiene que pagarla de nuevo",
+          "Vos, en el mostrador, sin preguntar"
+        ],
+        "correcta": 3,
+        "explicacion": "Reimprimir algo que salió mal por un error nuestro es de lo que se resuelve en el mostrador (AT20)."
+      },
+      {
+        "pregunta": "¿Cuál de estos casos se deriva a Daniel?",
+        "opciones": [
+          "El cliente quiere saber en qué etapa está su trabajo",
+          "El cliente pide que le devuelvan el dinero",
+          "Un dato del pedido quedó mal cargado",
+          "Hay que avisar un atraso con una fecha nueva"
+        ],
+        "correcta": 1,
+        "explicacion": "Devoluciones, descuentos, excepciones, material perdido, amenazas o agresión van a Daniel (AT21)."
+      },
+      {
+        "pregunta": "Si el caso viene por WhatsApp y hay que pasárselo a Daniel, ¿qué hacés?",
+        "opciones": [
+          "Le pasás al cliente el número personal de Daniel",
+          "Dejás una nota interna con lo que pasó y usás «Derivar a…» con Daniel",
+          "Dejás el chat sin contestar hasta que Daniel lo vea",
+          "Le decís al cliente que llame al local"
+        ],
+        "correcta": 1,
+        "explicacion": "Derivar a… le pasa el chat con un resumen; la nota interna le cuenta lo que ya hiciste (AT21)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · La entrega y la despedida",
+    "tareas": [
+      {
+        "id": "at-m6-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu despedida para el mostrador y el mensaje de WhatsApp con el que pedirías una reseña en Google a un cliente contento (AT24)."
+      },
+      {
+        "id": "at-m6-t2",
+        "tipo": "texto",
+        "consigna": "Esta semana, pedile la reseña a un cliente contento (en el local o por WhatsApp). Contá cómo se la pediste y qué respondió (AT24).",
+        "ayuda": "Una sola vez y en el momento justo; si no la deja, no se insiste."
+      },
+      {
+        "id": "at-m6-t3",
+        "tipo": "texto",
+        "consigna": "Un cliente viene a retirar copias, tiene saldo y dice que se olvidó la billetera. Escribí qué le decís (AT23)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuándo se revisa un trabajo por primera vez?",
+        "opciones": [
+          "Cuando el cliente lo abre en su casa",
+          "Solo si el cliente pide revisarlo",
+          "Antes de dárselo al cliente, lo revisás vos",
+          "Al día siguiente de entregarlo"
+        ],
+        "correcta": 2,
+        "explicacion": "Un error encontrado por vos es un detalle; encontrado por el cliente, es un reclamo (AT22)."
+      },
+      {
+        "pregunta": "El cliente dejó tres casetes para digitalizar. ¿Cómo se los devolvés?",
+        "opciones": [
+          "En una bolsa cerrada, para que no se mezclen",
+          "Solo si los pide",
+          "Se los mandamos por correo más adelante",
+          "Con el trabajo, contándolos delante de él"
+        ],
+        "correcta": 3,
+        "explicacion": "Devolver lo que nos dejó, contado delante del cliente, es lo que más tranquiliza (AT22)."
+      },
+      {
+        "pregunta": "Un trabajo está listo pero tiene saldo. ¿Se puede entregar?",
+        "opciones": [
+          "Sí, si promete pagar mañana",
+          "No: primero se cobra el saldo y después se entrega",
+          "Sí, si la vendedora lo anota en un papel",
+          "Sí, si el cliente es conocido"
+        ],
+        "correcta": 1,
+        "explicacion": "Es una regla sin excepciones que decidió Daniel; FOTOFFICE no deja pasar a entregado con deuda (AT23)."
+      },
+      {
+        "pregunta": "En Proyectos → En curso, ¿qué hace «Cobrar y entregar»?",
+        "opciones": [
+          "Cancela el pedido y devuelve la seña",
+          "Entrega el trabajo y deja el saldo para después",
+          "Cobra lo que falta y pasa el trabajo a entregado en un solo paso",
+          "Le manda al cliente un recordatorio de pago"
+        ],
+        "correcta": 2,
+        "explicacion": "Aparece en las tarjetas listas con saldo; si el pedido tiene varios trabajos listos, se mueven juntos (AT23)."
+      },
+      {
+        "pregunta": "¿Cuál es el mejor momento para pedir una reseña?",
+        "opciones": [
+          "Un mes después, por WhatsApp",
+          "Después de resolver un reclamo",
+          "Cuando el cliente acaba de ver el trabajo y está contento",
+          "Cuando deja la seña"
+        ],
+        "correcta": 2,
+        "explicacion": "Cuando dijo «¡qué lindo!». A quien acaba de reclamar no se le pide (AT24)."
+      },
+      {
+        "pregunta": "¿Cuál de estas prácticas con las reseñas está bien?",
+        "opciones": [
+          "Ofrecer un descuento a cambio de cinco estrellas",
+          "Pedirle a un familiar que deje una reseña",
+          "Insistir hasta que la deje",
+          "Pedirla una vez, sin presionar y sin ofrecer nada a cambio"
+        ],
+        "correcta": 3,
+        "explicacion": "Una reseña vale porque es verdadera (AT24)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · El local y el equipo",
+    "tareas": [
+      {
+        "id": "at-m7-t1",
+        "tipo": "texto",
+        "consigna": "Hacé la rutina de apertura de AT25 un día de esta semana y escribí qué encontraste: qué estaba bien, qué ordenaste y qué hay que pedirle a Daniel (una muestra dañada, algo que falta).",
+        "ayuda": "Mostrador, vidriera, muestrarios, trabajos para retirar y la Bandeja revisada."
+      },
+      {
+        "id": "at-m7-t2",
+        "tipo": "texto",
+        "consigna": "Escribí lo que le dejarías dicho a una compañera en un cambio de turno con dos clientes pendientes, uno en el local y otro por WhatsApp (AT27)."
+      },
+      {
+        "id": "at-m7-t3",
+        "tipo": "texto",
+        "consigna": "Elegí una muestra del local que no conocías bien. Averiguá qué producto es, en qué medida y cómo se encarga, y escribilo como se lo explicarías a un cliente (AT26)."
+      },
+      {
+        "id": "at-m7-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué te gustaría que mejoremos como equipo en el local?",
+        "opciones": [
+          "El orden del mostrador y de los trabajos para retirar",
+          "Pasarnos mejor la posta entre turnos",
+          "Ayudarnos más cuando hay fila",
+          "Avisar a tiempo los problemas (impresora, papel, reclamos que se repiten)",
+          "Recibir mejor a las compañeras nuevas"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué importa el orden del mostrador?",
+        "opciones": [
+          "Porque así se ve más moderno",
+          "Porque le dice al cliente que acá se cuidan sus cosas",
+          "Porque entran más clientes por la vidriera",
+          "Porque lo pide el sistema"
+        ],
+        "correcta": 1,
+        "explicacion": "El orden no es estética: es confianza (AT25)."
+      },
+      {
+        "pregunta": "Un cliente deja un casete. ¿Cuándo se etiqueta con su nombre?",
+        "opciones": [
+          "Cuando se empieza a grabar",
+          "En el momento en que lo recibís",
+          "Al final del día, con todos los demás",
+          "Cuando el cliente vuelve a retirarlo"
+        ],
+        "correcta": 1,
+        "explicacion": "Lo que se recibe se etiqueta en el momento: un casete sin nombre es un problema esperando a pasar (AT25)."
+      },
+      {
+        "pregunta": "Un fotolibro de muestra tiene las hojas dobladas. ¿Qué hacés?",
+        "opciones": [
+          "Lo vendés con descuento",
+          "Lo mostrás solo si un cliente pregunta",
+          "Lo dejás: igual se entiende el producto",
+          "Lo sacás de exhibición y le avisás a Daniel para cambiarlo"
+        ],
+        "correcta": 3,
+        "explicacion": "Mejor no mostrar nada que mostrar algo dañado (AT26)."
+      },
+      {
+        "pregunta": "Un cliente vuelve y la compañera que lo atendió no está. ¿Dónde encontrás lo que encargó?",
+        "opciones": [
+          "En el celular de la compañera",
+          "Le pedís al cliente que te cuente todo de nuevo",
+          "En un cuaderno del mostrador",
+          "En Pedidos de FOTOFFICE"
+        ],
+        "correcta": 3,
+        "explicacion": "En Pedidos se ve lo que lleva, lo que se pagó y lo que falta. El cliente no tiene que repetir nada (AT27)."
+      },
+      {
+        "pregunta": "Una compañera se equivocó con un pedido delante del cliente. ¿Qué hacés?",
+        "opciones": [
+          "Se arregla con el cliente y después se habla a solas",
+          "La corregís delante del cliente para que quede claro",
+          "Le aclarás al cliente que fue error de ella",
+          "No decís nada y que lo resuelva ella"
+        ],
+        "correcta": 0,
+        "explicacion": "Delante del cliente somos un equipo: para él, todas somos el estudio (AT27)."
+      },
+      {
+        "pregunta": "Un cliente te pregunta algo que no sabés. ¿Qué es lo mejor?",
+        "opciones": [
+          "Contestar lo que te parece, para no hacerlo esperar",
+          "Decir «dame un segundo que lo consulto» y averiguarlo",
+          "Decirle que vuelva otro día",
+          "Decir «no sé» y seguir con otra cosa"
+        ],
+        "correcta": 1,
+        "explicacion": "Una respuesta inventada se convierte en una promesa. Primero los Instructivos, después una compañera, después Daniel (AT28)."
+      }
+    ]
+  }
+}
