@@ -336,6 +336,62 @@ describe("guardarHistoriasGaleria", () => {
     expect(H.historia.updateMany).not.toHaveBeenCalled();
   });
 
+  describe("dedicatorias pendientes al corregir la fecha, el tipo o «revisar»", () => {
+    const base = { id: "g", name: "XV Jazmín", historiasActivas: true, tipoEvento: "XV", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: new Date(), fechasRevisar: false };
+    const buscaDedicatorias = {
+      where: { galeriaId: "g", motivo: { in: ["ANIVERSARIO", "CUMPLE"] }, estado: { in: ["PREPARANDO", "PROGRAMADA"] } },
+      select: { id: true, publishRequestId: true },
+    };
+    beforeEach(() => {
+      H.historia.findMany.mockImplementation(async (a: any) => (a.where.motivo ? [{ id: "d1", publishRequestId: "s9" }, { id: "d2", publishRequestId: null }] : []));
+    });
+
+    const borradas = () => H.historia.deleteMany.mock.calls.map((c: any) => c[0].where.id);
+
+    it("fecha cambiada: en la misma transacción borra las dedicatorias pendientes y cancela sus solicitudes", async () => {
+      H.galeria.findFirst.mockResolvedValue(base);
+      expect((await guardarHistoriasGaleria("w", "g", { ...datos, fechaFestejo: "2024-03-10" })).ok).toBe(true);
+      expect(H.transaction).toHaveBeenCalledTimes(1);
+      expect(H.historia.findMany).toHaveBeenCalledWith(buscaDedicatorias);
+      expect(H.solicitud.updateMany).toHaveBeenCalledWith({ where: { id: "s9", status: { in: ["SCHEDULED", "FAILED"] } }, data: { status: "CANCELLED" } });
+      expect(H.historia.deleteMany).toHaveBeenCalledWith({ where: { id: "d1", estado: { in: ["PREPARANDO", "PROGRAMADA"] } } });
+      expect(borradas()).toEqual(["d1", "d2"]);
+    });
+
+    it("tipo cambiado: también", async () => {
+      H.galeria.findFirst.mockResolvedValue(base);
+      await guardarHistoriasGaleria("w", "g", { ...datos, tipoEvento: "BODA" });
+      expect(borradas()).toEqual(["d1", "d2"]);
+    });
+
+    it("«revisar» confirmado: también", async () => {
+      H.galeria.findFirst.mockResolvedValue({ ...base, fechasRevisar: true });
+      await guardarHistoriasGaleria("w", "g", { ...datos, fechaConfirmada: true });
+      expect(borradas()).toEqual(["d1", "d2"]);
+    });
+
+    it("sin cambios en fecha, tipo ni «revisar»: no toca las dedicatorias", async () => {
+      H.galeria.findFirst.mockResolvedValue(base);
+      await guardarHistoriasGaleria("w", "g", { ...datos, nombreHistoria: "XV Jaz" });
+      expect(H.historia.findMany).not.toHaveBeenCalled();
+      expect(H.historia.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("el tipo vacío que coincide con el adivinado no cuenta como cambio", async () => {
+      H.galeria.findFirst.mockResolvedValue({ ...base, tipoEvento: null });
+      await guardarHistoriasGaleria("w", "g", datos);
+      expect(H.historia.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it("una dedicatoria que se está publicando no se borra", async () => {
+      H.galeria.findFirst.mockResolvedValue(base);
+      H.solicitud.updateMany.mockResolvedValue({ count: 0 });
+      H.solicitud.findUnique.mockResolvedValue({ status: "PUBLISHING" });
+      await guardarHistoriasGaleria("w", "g", { ...datos, fechaFestejo: "2024-03-10" });
+      expect(borradas()).toEqual(["d2"]);
+    });
+  });
+
   it("datos inválidos no llegan a la base", async () => {
     expect((await guardarHistoriasGaleria("w", "g", { ...datos, tipoEvento: "FIESTA" })).ok).toBe(false);
     expect((await guardarHistoriasGaleria("w", "g", { ...datos, nombreHistoria: "x".repeat(61) })).ok).toBe(false);

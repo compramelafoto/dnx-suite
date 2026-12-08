@@ -18,7 +18,7 @@ import { etiquetasParaHistoria } from "./preparacion";
 import { prepararUna } from "./preparar";
 import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { publicarUna } from "./publicar";
-import { cancelarSolicitud, PENDIENTES, sacarPendiente, sacarPendientesDeGaleria } from "./sacar";
+import { borrarDedicatoriasPendientes, cancelarSolicitud, PENDIENTES, sacarPendiente, sacarPendientesDeGaleria } from "./sacar";
 import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
 
 /**
@@ -391,7 +391,7 @@ export async function guardarHistoriasGaleria(
 
   const g = await prisma.fotofficeGaleria.findFirst({
     where: { id: galeriaId, workspaceId },
-    select: { id: true, historiasActivas: true, tipoEvento: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
+    select: { id: true, name: true, historiasActivas: true, tipoEvento: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
   });
   if (!g) return no(NO_EXISTE_GALERIA);
 
@@ -412,15 +412,24 @@ export async function guardarHistoriasGaleria(
   // Apagar las historias saca lo que ya estaba en la cola (no sólo frena lo nuevo). Lo que se
   // está publicando o ya salió no se toca.
   const apagar = g.historiasActivas === true && datos.historiasActivas === false;
-  if (!apagar) {
+  // Fecha, tipo o «revisar» corregidos: las dedicatorias pendientes quedaron armadas con lo viejo
+  // (y ocupan su lugar: galería + motivo + ordinal es único). Se borran y la preparación de la
+  // mañana las vuelve a crear con los datos nuevos. Las sacadas a mano no se tocan.
+  const tipoAntes = esTipoEvento(g.tipoEvento) ? g.tipoEvento : adivinarTipoEvento(g.name);
+  const cambianDedicatorias =
+    "fechaFestejo" in data ||
+    datos.tipoEvento !== tipoAntes ||
+    ("fechasRevisar" in data && data.fechasRevisar !== g.fechasRevisar);
+  if (!apagar && !cambianDedicatorias) {
     await prisma.fotofficeGaleria.update({ where: { id: g.id }, data });
     return { ok: true, mensaje: "Guardado." };
   }
   await prisma.$transaction(async (tx) => {
     await tx.fotofficeGaleria.update({ where: { id: g.id }, data });
-    await sacarPendientesDeGaleria(tx, g.id, "Se apagaron las historias de la galería.");
+    if (cambianDedicatorias) await borrarDedicatoriasPendientes(tx, g.id);
+    if (apagar) await sacarPendientesDeGaleria(tx, g.id, "Se apagaron las historias de la galería.");
   });
-  return { ok: true, mensaje: "Guardado. Las historias pendientes de esta galería ya no salen." };
+  return { ok: true, mensaje: apagar ? "Guardado. Las historias pendientes de esta galería ya no salen." : "Guardado." };
 }
 
 /** Reemplaza los proveedores de la galería por la tabla de la caja. Todos quedan MANUAL (el cuestionario ya no los pisa). */
