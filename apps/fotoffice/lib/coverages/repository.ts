@@ -1,6 +1,7 @@
 import "server-only";
-import { prisma } from "@repo/db";
+import { Prisma, prisma } from "@repo/db";
 import type { ParsedCollaboratorProfile } from "./colaboradores";
+import type { MembresiaParaCoordinar, RolAsignadoParaCoordinar } from "./coordinador";
 import { CALL_NOTICE_MAX_RECIPIENTS } from "./constants";
 import { DEFAULT_COVERAGE_SETTINGS, type CoverageSettingsShape } from "./settings";
 import { INBOX_FILTERS, whereForFilter, type InboxFilterKey } from "./inbox-filters";
@@ -310,6 +311,102 @@ export async function loadCoverage(input: { workspaceId: string; coverageId: str
       call: true,
     },
   });
+}
+
+/**
+ * Todo lo que hace falta para saber quiénes pueden coordinar una cobertura de esta institución.
+ *
+ * Devuelve filas crudas y **no decide nada**: quién puede lo resuelve `candidatosACoordinar`
+ * (`lib/coverages/coordinador.ts`) con `resolveModuleAction`, la misma función que usa el guard
+ * de la pantalla. Partirlo así evita el error clásico de este módulo: una lista que ofrece a
+ * alguien a quien el guard después le niega la acción.
+ *
+ * Las dos consultas llevan `workspaceId` en su `where` de primer nivel, y la de los roles lo
+ * lleva además en `role` y en `member`: un rol de otra institución, o una ficha de socio de otra
+ * institución, nunca cuentan. Es el mismo `where` de `loadAssignments` en
+ * `lib/permissions/module-access.ts`, pero para todo el padrón de una vez en lugar de una persona.
+ *
+ * No filtra las asignaciones revocadas ni vencidas: la regla las necesita para decidir (una
+ * revocada ya no da la acción, pero sí cambia el camino que sigue `resolveModuleAction`), igual
+ * que en `loadAssignments`.
+ */
+export async function loadCoordinationRoster(input: { workspaceId: string }) {
+  const membresias = await prisma.workspaceMembership.findMany({
+    where: { workspaceId: input.workspaceId },
+    select: { userId: true, role: true, user: { select: { name: true, email: true } } },
+  });
+
+  let rolesAsignados: RolAsignadoParaCoordinar[] = [];
+
+  try {
+    const filas = await prisma.workspaceRoleAssignment.findMany({
+      where: {
+        workspaceId: input.workspaceId,
+        role: { workspaceId: input.workspaceId },
+        // Las dos formas de llegar a una persona (§12.1.4): la asignación directa a su cuenta, o
+        // su ficha de socio en ESTA institución. Pedir el `workspaceId` del socio acá es lo que
+        // hace que la fila que llega por ese camino no pueda ser de otra institución.
+        OR: [{ userId: { not: null } }, { member: { workspaceId: input.workspaceId } }],
+      },
+      select: {
+        userId: true,
+        startsAt: true,
+        endsAt: true,
+        revokedAt: true,
+        member: { select: { userId: true } },
+        role: { select: { permissions: { select: { moduleKey: true, level: true, actions: true } } } },
+      },
+    });
+    rolesAsignados = filas.map((f) => ({
+      userId: f.userId,
+      memberUserId: f.member?.userId ?? null,
+      startsAt: f.startsAt,
+      endsAt: f.endsAt,
+      revokedAt: f.revokedAt,
+      permissions: f.role.permissions,
+    }));
+  } catch (e) {
+    // Mismo criterio que `loadAssignments`: P2021 es "la tabla no existe" y P2022 "falta una
+    // columna", y las dos pasan en una base donde todavía no se aplicó el SQL de los roles. Sin
+    // asignaciones, la lista queda con dueño y administradores —que coordinan por su rol— en
+    // lugar de romper la ficha entera con un error 500.
+    if (
+      e instanceof Prisma.PrismaClientKnownRequestError &&
+      (e.code === "P2021" || e.code === "P2022")
+    ) {
+      rolesAsignados = [];
+    } else {
+      throw e;
+    }
+  }
+
+  const filasDeMembresia: MembresiaParaCoordinar[] = membresias.map((m) => ({
+    userId: m.userId,
+    role: m.role,
+    name: m.user.name,
+    email: m.user.email,
+  }));
+
+  return { membresias: filasDeMembresia, rolesAsignados };
+}
+
+/**
+ * Cómo se llama quien coordina esta cobertura, para la ficha y para el correo.
+ *
+ * Se lee por `WorkspaceMembership` y no por `User` a propósito: así la consulta lleva
+ * `workspaceId` y, de paso, un `coordinatorUserId` que quedó apuntando a alguien que ya no
+ * pertenece a la institución devuelve `null` en vez de su nombre. `Coverage.coordinatorUserId`
+ * no tiene clave foránea (ver el esquema), así que esa fila huérfana es posible.
+ */
+export async function loadCoordinatorName(input: {
+  workspaceId: string;
+  userId: number;
+}): Promise<{ name: string | null; email: string } | null> {
+  const fila = await prisma.workspaceMembership.findFirst({
+    where: { workspaceId: input.workspaceId, userId: input.userId },
+    select: { user: { select: { name: true, email: true } } },
+  });
+  return fila ? fila.user : null;
 }
 
 /**
