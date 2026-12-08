@@ -8,6 +8,8 @@ import { guiaDeAtencion, RETIRO_VHS_APROXIMADO_ARS } from "./guia";
  * - una cantidad que dijo el cliente × un precio respaldado ("2 videos" × $12.000 = $24.000), y
  * - una cantidad que nombra la propia respuesta × un precio respaldado ("si hacés 11 a $2.000, son $22.000"):
  *   la cuenta es correcta aunque la cantidad la proponga el bot.
+ * - la suma de cantidades que dijo el cliente en un mismo mensaje × un precio respaldado ("2 casetes y
+ *   1 CD", que cuestan lo mismo: 3 × $12.000 = $36.000).
  * - los porcentajes que fija la propia guía del bot (por ejemplo, la seña del 50 %).
  * Un precio inventado sigue sin pasar. Módulo PURO.
  */
@@ -44,6 +46,14 @@ export function cifrasRespaldadasEnAtencion(history: readonly unknown[], appende
   for (const m of conCantidades.matchAll(/\b(\d{1,4})\b/g)) {
     const n = Number(m[1]);
     if (n >= 2 && n <= MAX_CANTIDAD) cantidades.add(n);
+  }
+  // Sumas de cantidades de un mismo mensaje del cliente ("2 casetes y 1 CD" → 3): de a dos y todas juntas.
+  for (const m of todos.filter((x) => x?.role === "user").map(textoDe)) {
+    const nums = [...m.matchAll(/\b(\d{1,4})\b/g)].map((x) => Number(x[1])).filter((n) => n >= 1 && n <= MAX_CANTIDAD);
+    if (nums.length < 2 || nums.length > 12) continue;
+    for (let i = 0; i < nums.length; i++) for (let j = i + 1; j < nums.length; j++) cantidades.add(nums[i] + nums[j]);
+    const total = nums.reduce((a, b) => a + b, 0);
+    if (total <= MAX_CANTIDAD) cantidades.add(total);
   }
   const importes = [...ok].filter((c) => c.startsWith("$")).map((c) => Number(c.slice(1))).filter((v) => v >= IMPORTE_MINIMO);
   for (const precio of importes) for (const n of cantidades) ok.add(`$${precio * n}`);

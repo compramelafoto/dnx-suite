@@ -106,6 +106,37 @@ describe("responderConBot", () => {
     expect(incidentes).toContain("cifra_no_respaldada");
   });
 
+  it("retomar: tras un «Dejame chequearlo…», contesta el mensaje del cliente que quedó pendiente", async () => {
+    const chatId = await chatCon(["tengo 2 casettes y 1 CD"]);
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SALIENTE", autor: "BOT", tipo: "TEXTO", texto: TEXTO_SI_FALLA, estadoEnvio: "ENVIADO", createdAt: new Date(AHORA.getTime() - 500) },
+    });
+    const t = turnoQue("Son 3 en total: $36.000.", [{ name: "buscar_productos", input: { texto: "vhs" } }]);
+    expect(await responderConBot(chatId, deps(t.fn, { retomar: true }))).toBe("respondio");
+    expect(t.vistos[0].userText).toBe("tengo 2 casettes y 1 CD");
+    expect(mensajes().filter((m) => m.autor === "BOT").map((m) => m.texto)).toEqual([TEXTO_SI_FALLA, "Son 3 en total: $36.000."]);
+  });
+
+  it("sin retomar, un «Dejame chequearlo…» al final no dispara al bot", async () => {
+    const chatId = await chatCon(["tengo 2 casettes y 1 CD"]);
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SALIENTE", autor: "BOT", tipo: "TEXTO", texto: TEXTO_SI_FALLA, estadoEnvio: "ENVIADO", createdAt: new Date(AHORA.getTime() - 500) },
+    });
+    const t = turnoQue("Son 3 en total: $36.000.");
+    expect(await responderConBot(chatId, deps(t.fn))).toBe("nada");
+    expect(t.vistos).toHaveLength(0);
+  });
+
+  it("retomar: si lo último lo contestó una persona, no dice nada", async () => {
+    const chatId = await chatCon(["tengo 2 casettes y 1 CD"]);
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SALIENTE", autor: "USUARIO", tipo: "TEXTO", texto: "Son $36.000", estadoEnvio: "ENVIADO", createdAt: new Date(AHORA.getTime() - 500) },
+    });
+    const t = turnoQue("Hola");
+    expect(await responderConBot(chatId, deps(t.fn, { retomar: true }))).toBe("nada");
+    expect(t.vistos).toHaveLength(0);
+  });
+
   it("si el bot pide una persona, envía su mensaje y deja el chat para el equipo", async () => {
     const chatId = await chatCon(["quiero presupuesto para mi casamiento"]);
     const t = turnoQue("¡Qué lindo! Te paso con alguien del estudio que te arma el presupuesto.", [{ name: "pasar_a_persona", input: { motivo: "presupuesto de casamiento" } }]);

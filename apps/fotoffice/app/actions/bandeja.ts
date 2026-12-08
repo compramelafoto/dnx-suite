@@ -66,8 +66,20 @@ export async function tomarAction(chatId: string) {
   return conOperar(chatId, (ctx, id) => tomar(ctx, id));
 }
 
+/**
+ * Además de devolverlo, el bot contesta lo que haya quedado pendiente: el último mensaje del cliente
+ * sin respuesta, o el que quedó con el «Dejame chequearlo…» de una falla. Si no hay nada pendiente,
+ * no sale nada.
+ */
 export async function devolverAlBotAction(chatId: string) {
-  return conOperar(chatId, (ctx, id) => devolverAlBot(ctx, id));
+  const r = await conOperar(chatId, (ctx, id) => devolverAlBot(ctx, id));
+  if (r.ok) {
+    after(async () => {
+      const { responderConBot } = await import("@/lib/bandeja/bot/responder");
+      await responderConBot(chatId, { retomar: true });
+    });
+  }
+  return r;
 }
 
 export async function excluirDelBotAction(chatId: string, excluir: boolean) {
