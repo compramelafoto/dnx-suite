@@ -73,7 +73,7 @@ export function AvisoSalida({ fecha, finMin }: { fecha: string; finMin: number }
   return (
     <div
       role="status"
-      className="fo-card mb-4 flex items-start gap-3 border-l-4 border-l-[var(--fo-accent)] p-4 text-sm"
+      className="fo-card mb-4 flex items-start gap-3 border-l-4 border-l-[var(--fo-marca,var(--fo-accent))] p-4 text-sm"
     >
       <p className="min-w-0 flex-1 text-base">{texto}</p>
       <button
