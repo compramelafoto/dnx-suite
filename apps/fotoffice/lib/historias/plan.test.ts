@@ -34,6 +34,16 @@ function diasEntre(a: Date, b: Date): number {
   return Math.round((Date.parse(diaART(b)) - Date.parse(diaART(a))) / DIA);
 }
 
+describe("AJUSTES_POR_DEFECTO", () => {
+  it("coincide con el plan", () => {
+    expect(AJUSTES_POR_DEFECTO).toEqual({
+      porDiaPorCuenta: 5,
+      porEvento: 3,
+      horarios: ["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"],
+    });
+  });
+});
+
 describe("galeriaEntra", () => {
   it("exige al menos 51 fotos", () => {
     expect(galeriaEntra(galeria("a", { fotosListas: 50 }))).toBe(false);

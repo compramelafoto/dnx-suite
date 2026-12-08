@@ -9,7 +9,7 @@ export type AjustesHistorias = { porDiaPorCuenta: number; porEvento: number; hor
 export const AJUSTES_POR_DEFECTO: AjustesHistorias = {
   porDiaPorCuenta: 5,
   porEvento: 3,
-  horarios: ["09:00", "11:00", "13:00", "15:00", "18:00", "21:00"],
+  horarios: ["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"],
 };
 
 export const MIN_FOTOS = 51;
