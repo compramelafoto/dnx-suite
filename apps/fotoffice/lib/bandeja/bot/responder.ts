@@ -53,6 +53,11 @@ export type DepsResponder = {
   avisarNoCliente?: (workspaceId: string, p: NoCliente) => Promise<void>;
   /** La verificación automática del comprobante (cobro por transferencia). */
   comprobante?: (...a: Parameters<typeof atenderComprobanteDelBot>) => Promise<SalidaAutoComprobante>;
+  /**
+   * Al devolver el chat al bot desde la Bandeja: si lo último es el «Dejame chequearlo…» que mandó el
+   * bot cuando falló, contesta el mensaje del cliente que quedó sin respuesta (sin esperar uno nuevo).
+   */
+  retomar?: boolean;
 };
 
 export type SalidaBot = "respondio" | "derivo" | "nada";
@@ -63,8 +68,20 @@ async function ultimoMensaje(chatId: string) {
   return prisma.fotofficeWaMensaje.findFirst({
     where: { chatId, ...MENSAJES_PARA_EL_TURNO },
     orderBy: { createdAt: "desc" },
-    select: { id: true, direccion: true, texto: true },
+    select: { id: true, direccion: true, autor: true, texto: true },
   });
+}
+
+/** ¿Es el texto que manda el bot cuando falla, justo después de un mensaje del cliente? */
+async function esFallaTrasElCliente(chatId: string, m: { id: string; direccion: string; autor: string; texto: string | null }): Promise<boolean> {
+  if (m.direccion !== "SALIENTE" || m.autor !== "BOT" || m.texto !== TEXTO_SI_FALLA) return false;
+  const previos = await prisma.fotofficeWaMensaje.findMany({
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
+    orderBy: { createdAt: "desc" },
+    take: 2,
+    select: { id: true, direccion: true },
+  });
+  return previos[0]?.id === m.id && previos[1]?.direccion === "ENTRANTE";
 }
 
 /** ¿Hay archivos del cliente de los últimos minutos que todavía se están bajando (otra ejecución)? */
@@ -140,8 +157,10 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (!(await botEncendido(workspaceId))) return "nada";
 
   const antes = await ultimoMensaje(chatId);
-  // Lo último tiene que ser del cliente, o la propuesta del grupo de un punto de recepción.
-  if (!antes || (antes.direccion !== "ENTRANTE" && !esPropuestaDelPunto(antes))) return "nada";
+  // Lo último tiene que ser del cliente, o la propuesta del grupo de un punto de recepción. Al retomar,
+  // también vale el «Dejame chequearlo…» de una falla: se contesta lo que el cliente había escrito.
+  const retomaFalla = deps.retomar === true && !!antes && (await esFallaTrasElCliente(chatId, antes));
+  if (!antes || (antes.direccion !== "ENTRANTE" && !esPropuestaDelPunto(antes) && !retomaFalla)) return "nada";
   await (deps.esperar ?? dormir)(ESPERA_MS);
   const despues = await ultimoMensaje(chatId);
   if (despues?.id !== antes.id) return "nada";
@@ -151,12 +170,12 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   }
   if ((await ultimoMensaje(chatId))?.id !== antes.id) return "nada";
 
-  const leidos = await prisma.fotofficeWaMensaje.findMany({
+  const leidos = (await prisma.fotofficeWaMensaje.findMany({
     where: { chatId, workspaceId },
     orderBy: { createdAt: "desc" },
     take: 60,
     select: { id: true, direccion: true, autor: true, tipo: true, texto: true, media: true, createdAt: true },
-  });
+  })).filter((m) => !(retomaFalla && m.id === antes.id));
   // La última tanda del cliente (antes de dar vuelta la lista: `reverse` la cambia).
   const posiblesComprobantes = archivosParaComprobante(leidos);
   const h = historialParaElBot(leidos.reverse(), undefined, ahora());
