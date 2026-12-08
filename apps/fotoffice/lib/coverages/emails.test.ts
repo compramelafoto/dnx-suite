@@ -14,7 +14,9 @@ import {
   contactGreetingName,
   destinatariosDeColaboradores,
   destinatariosDeCoordinacion,
+  type RolDeConvocatoria,
 } from "./emails";
+import { fechaHoraArgentina, horaArgentina } from "./format";
 
 const contexto = { organizationName: "FOTOPOSITIVA", signature: null };
 const base = {
@@ -128,6 +130,38 @@ describe("buildRequestApprovedEmail", () => {
     expect(m.subject).toContain("SC-2026-0042");
     expect(m.text.toLowerCase()).toContain("equipo");
   });
+
+  it("no promete un equipo asegurado: quien fotografía es gente voluntaria", () => {
+    // El texto anterior decía "ahora empezamos a armar el equipo" y la organización lo leía como
+    // "el fotógrafo está". Si no se anota nadie, la institución queda pagando una promesa que
+    // nunca pudo hacer.
+    const t = buildRequestApprovedEmail(base).text.toLowerCase();
+    expect(t).toContain("todavía no te lo podemos asegurar");
+    expect(t).toContain("voluntarios");
+    expect(t).not.toMatch(/ya tenemos el equipo/);
+    expect(t).not.toMatch(/garantiz/);
+    expect(t).not.toMatch(/est[áa] confirmad/);
+  });
+
+  it("dice que el paso que sigue es convocar, no que el equipo ya se esté armando", () => {
+    const m = buildRequestApprovedEmail(base);
+    expect(m.text).toMatch(/convocar a nuestros fotógrafos/);
+  });
+
+  it("no promete avisar quiénes van: los nombres del equipo no viajan por correo", () => {
+    // `buildTeamCompleteEmail` no manda los nombres a propósito. Anunciarlos acá era prometer un
+    // correo que el circuito no manda.
+    const m = buildRequestApprovedEmail(base);
+    expect(m.text).not.toMatch(/quién va a estar/);
+  });
+
+  it("se compromete con el esfuerzo: no suena a que no les importa", () => {
+    // Honesto no es desganado. Una organización que pidió ayuda tiene que leer que vamos a
+    // intentarlo, no un descargo.
+    const t = buildRequestApprovedEmail(base).text.toLowerCase();
+    expect(t).toContain("buenas noticias");
+    expect(t).toContain("vamos a poner todo");
+  });
 });
 
 describe("buildRequestRejectedEmail", () => {
@@ -221,20 +255,157 @@ describe("destinatariosDeCoordinacion", () => {
   });
 });
 
+/**
+ * El correo de la convocatoria.
+ *
+ * Es el que decide si una cobertura tiene fotógrafos o no: la persona lo abre en el teléfono y en
+ * segundos resuelve si puede ir. Por eso lleva la hora de fin, la dirección completa, el horario
+ * principal, de qué se trata y qué roles hacen falta con sus requisitos.
+ *
+ * **Las horas y las fechas se comparan con los mismos helpers que las escriben**
+ * (`fechaHoraArgentina`, `horaArgentina`) y no contra cadenas copiadas a mano: así estos casos
+ * siguen valiendo cuando se corrija el formateo de la zona horaria, que es de `format.ts` y no de
+ * este armado.
+ */
 describe("buildCallPublishedEmail", () => {
+  const inicio = new Date("2026-09-26T14:30:00-03:00");
+  const fin = new Date("2026-09-26T18:30:00-03:00");
+  const cierre = new Date("2026-09-20T20:00:00-03:00");
+
   const base = {
-    ...baseEquipo,
-    greetingName: "Ana",
+    context: contexto,
+    greetingName: "Ana" as string | null,
     callTitle: "Fotógrafos para la jornada",
-    publicSummary: "Van a ser unas cuatro horas, a la mañana.",
+    coverageTitle: "Jornada solidaria para familias",
     callUrl: "https://fotoffice.com/portal/coberturas/call-1",
+    startsAt: inicio,
+    endsAt: fin,
+    addressLine: "Ricchieri 426" as string | null,
+    city: "Rosario" as string | null,
+    publicSummary: "Van a ser unas cuatro horas, a la tarde." as string | null,
+    eventDescription: "Entregamos viandas a cien familias del barrio." as string | null,
+    keyMoments: "Lo más importante es de 18 a 20" as string | null,
+    applicationsCloseAt: cierre as Date | null,
+    roles: [
+      {
+        name: "Fotógrafo principal",
+        lugaresLibres: 1,
+        equipmentRequired: "Flash o un objetivo luminoso",
+        requirements: null,
+        minExperience: null,
+      },
+      {
+        name: "Segundo fotógrafo",
+        lugaresLibres: 2,
+        equipmentRequired: null,
+        requirements: "Traer tarjetas de sobra",
+        minExperience: "Intermedia",
+      },
+    ] as RolDeConvocatoria[],
+  };
+
+  /** Una convocatoria con todos los campos opcionales vacíos: el caso más común, no el raro. */
+  const pelada = {
+    ...base,
+    addressLine: null,
+    city: null,
+    publicSummary: null,
+    eventDescription: null,
+    keyMoments: null,
+    applicationsCloseAt: null,
+    roles: [],
   };
 
   it("dice de qué actividad se trata y cuándo es", () => {
     const m = buildCallPublishedEmail(base);
     expect(m.text).toContain("Jornada solidaria para familias");
-    expect(m.text).toContain("26.09.2026, 09:30");
-    expect(m.text).toContain("Rosario");
+    expect(m.text).toContain(fechaHoraArgentina(inicio));
+  });
+
+  it("dice hasta qué hora hay que estar, no sólo a qué hora empieza", () => {
+    // Sin la hora de fin nadie puede saber si le da el día.
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain(`${fechaHoraArgentina(inicio)} hasta las ${horaArgentina(fin)} hs`);
+  });
+
+  it("si la actividad termina otro día, repite la fecha de fin", () => {
+    // "de 22:00 hasta las 02:00" parece un viaje al pasado.
+    const finAlOtroDia = new Date("2026-09-27T02:00:00-03:00");
+    const m = buildCallPublishedEmail({
+      ...base,
+      startsAt: new Date("2026-09-26T22:00:00-03:00"),
+      endsAt: finAlOtroDia,
+    });
+    expect(m.text).toContain(`hasta el ${fechaHoraArgentina(finAlOtroDia)}`);
+  });
+
+  it("lleva la dirección completa, no sólo la ciudad", () => {
+    // Quien lee está decidiendo si le queda cerca: "Rosario" no contesta esa pregunta.
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("Dónde: Ricchieri 426, Rosario");
+  });
+
+  it("sin dirección cargada, muestra la ciudad sola", () => {
+    const m = buildCallPublishedEmail({ ...base, addressLine: null });
+    expect(m.text).toContain("Dónde: Rosario");
+  });
+
+  it("lleva el horario principal cuando la organización lo escribió", () => {
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("Horario principal: Lo más importante es de 18 a 20");
+  });
+
+  it("cuenta de qué se trata la actividad", () => {
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("De qué se trata: Van a ser unas cuatro horas, a la tarde.");
+  });
+
+  it("el resumen de quien coordina le gana a la descripción de la organización", () => {
+    // Decisión editorial pendiente de confirmar: con resumen escrito viaja el resumen, y
+    // dejándolo vacío viaja lo que escribió la organización. Quien coordina elige.
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).not.toContain("Entregamos viandas");
+  });
+
+  it("sin resumen, viaja la descripción que escribió la organización", () => {
+    const m = buildCallPublishedEmail({ ...base, publicSummary: null });
+    expect(m.text).toContain("De qué se trata: Entregamos viandas a cien familias del barrio.");
+  });
+
+  it("lista los roles con los lugares libres de cada uno", () => {
+    // Antes decía "anotate al rol que te venga bien" sin nombrar un solo rol.
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("Fotógrafo principal — 1 lugar libre");
+    expect(m.text).toContain("Segundo fotógrafo — 2 lugares libres");
+  });
+
+  it("dice qué hace falta llevar, y los demás requisitos del rol", () => {
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("Hace falta llevar: Flash o un objetivo luminoso");
+    expect(m.text).toContain("Experiencia: Intermedia");
+    expect(m.text).toContain("Además: Traer tarjetas de sobra");
+  });
+
+  it("un rol completo se muestra igual, ofreciendo el lugar de suplente", () => {
+    // Esconderlo haría que una convocatoria con todo ocupado llegue sin un solo rol, como si no
+    // hiciera falta nadie. Es lo mismo que ofrece la pantalla.
+    const m = buildCallPublishedEmail({
+      ...base,
+      roles: [{ ...base.roles[0]!, lugaresLibres: 0 }],
+    });
+    expect(m.text).toContain("Fotógrafo principal — completo, pero podés anotarte como suplente");
+  });
+
+  it("aclara que los lugares son los de este momento", () => {
+    // Entre que sale el correo y que la persona lo abre, ese número puede haber cambiado. Sin la
+    // aclaración, el primero que entra y encuentra el rol ocupado deja de creerle al aviso.
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain("Los lugares libres son los de este momento");
+  });
+
+  it("dice hasta cuándo se puede anotar", () => {
+    const m = buildCallPublishedEmail(base);
+    expect(m.text).toContain(`Te podés anotar hasta el ${fechaHoraArgentina(cierre)}`);
   });
 
   it("lleva el enlace para anotarse", () => {
@@ -248,22 +419,94 @@ describe("buildCallPublishedEmail", () => {
     expect(m.text.toLowerCase()).toContain("si esta vez no llegás, no pasa nada");
   });
 
-  it("no promete cuántos lugares quedan", () => {
-    // Ese número cambia entre que sale el correo y que la persona lo abre.
-    const m = buildCallPublishedEmail(base);
-    expect(m.text.toLowerCase()).not.toContain("lugares libres");
-  });
-
   it("lo firma la organización, y el asunto dice cuál es", () => {
     const m = buildCallPublishedEmail(base);
     expect(m.subject).toContain("FOTOPOSITIVA");
     expect(m.text).toContain("colaborador activo de FOTOPOSITIVA");
   });
 
-  it("sin resumen ni ciudad, sale igual y sin renglones a medias", () => {
-    const m = buildCallPublishedEmail({ ...base, publicSummary: null, city: null });
-    expect(m.text).toContain("Cuándo: 26.09.2026, 09:30");
-    expect(m.text).not.toContain("Dónde:");
+  it("el asunto no depende de los datos del día", () => {
+    // El reenvío a quien no lo recibió busca en `SentEmailLog` por asunto: si cambiara con los
+    // lugares libres, una segunda corrida no reconocería los envíos de la primera y les volvería
+    // a escribir a todos.
+    expect(buildCallPublishedEmail(base).subject).toBe(buildCallPublishedEmail(pelada).subject);
+  });
+
+  describe("los campos vacíos no dejan renglones huérfanos", () => {
+    it("una convocatoria sin ninguno de los datos opcionales sale corta y entera", () => {
+      const m = buildCallPublishedEmail(pelada);
+      expect(m.text).toContain(`Cuándo: ${fechaHoraArgentina(inicio)}`);
+      expect(m.text).toContain("Si podés dar una mano");
+      expect(m.text).toContain(pelada.callUrl);
+    });
+
+    it("no aparece ninguna sección sin contenido", () => {
+      const m = buildCallPublishedEmail(pelada);
+      for (const seccion of [
+        "Dónde:",
+        "Horario principal:",
+        "De qué se trata:",
+        "Lo que hace falta:",
+        "Te podés anotar hasta",
+      ]) {
+        expect(m.text).not.toContain(seccion);
+        expect(m.html).not.toContain(seccion);
+      }
+    });
+
+    it("no se rellena con guiones ni con renglones en blanco", () => {
+      const m = buildCallPublishedEmail(pelada);
+      expect(m.text).not.toContain("—");
+      expect(m.text).not.toContain("null");
+      expect(m.html).not.toContain("<p></p>");
+    });
+
+    it("sin roles cargados, tampoco queda la aclaración de los lugares colgada", () => {
+      const m = buildCallPublishedEmail(pelada);
+      expect(m.text).not.toContain("Los lugares libres");
+    });
+
+    it("un requisito en blanco no escribe su etiqueta", () => {
+      // Los campos de texto libre llegan con espacios cuando alguien los "vació" sin borrarlos.
+      const m = buildCallPublishedEmail({
+        ...base,
+        keyMoments: "   ",
+        roles: [
+          {
+            name: "Fotógrafo principal",
+            lugaresLibres: 1,
+            equipmentRequired: "  ",
+            requirements: null,
+            minExperience: "",
+          },
+        ],
+      });
+      expect(m.text).toContain("Fotógrafo principal — 1 lugar libre");
+      expect(m.text).not.toContain("Hace falta llevar:");
+      expect(m.text).not.toContain("Experiencia:");
+      expect(m.text).not.toContain("Horario principal:");
+    });
+
+    it("un rol sin nombre no se lista", () => {
+      const m = buildCallPublishedEmail({
+        ...base,
+        roles: [{ name: "  ", lugaresLibres: 2, equipmentRequired: null, requirements: null, minExperience: null }],
+      });
+      expect(m.text).not.toContain("Lo que hace falta:");
+      expect(m.text).not.toContain("2 lugares libres");
+    });
+  });
+
+  it("nunca manda el briefing privado, ni si quien llama se lo pasa de más", () => {
+    // El tipo no tiene ese campo —por eso TypeScript no deja pasarlo—, y encima el armado lo
+    // ignora: este caso cubre el día que alguien lo fuerce con un cast desde una Server Action.
+    const m = buildCallPublishedEmail({
+      ...base,
+      privateBriefing: "Emergencias: 341-555-0000. Preguntar por Marta en la puerta.",
+    } as Parameters<typeof buildCallPublishedEmail>[0]);
+    expect(m.text).not.toContain("341-555-0000");
+    expect(m.text).not.toContain("Preguntar por Marta");
+    expect(m.html).not.toContain("341-555-0000");
   });
 });
 
@@ -302,6 +545,13 @@ describe("buildAssignmentInvitedEmail", () => {
   it("los datos del día se ven en la pantalla, no en el correo", () => {
     const m = buildAssignmentInvitedEmail(base);
     expect(m.text.toLowerCase()).toContain("detalles del día");
+  });
+
+  it("no promete datos de contacto que pueden no estar cargados", () => {
+    // Esa pantalla los muestra si la coordinación cargó el briefing de la convocatoria, y en la
+    // mayoría de las coberturas está vacío.
+    const m = buildAssignmentInvitedEmail(base);
+    expect(m.text.toLowerCase()).not.toContain("datos de contacto");
   });
 
   it("con plazo de respuesta, lo dice al pie", () => {
@@ -386,6 +636,15 @@ describe("buildTeamCompleteEmail", () => {
   it("sin ciudad, la frase no queda colgada", () => {
     const m = buildTeamCompleteEmail({ ...base, city: null });
     expect(m.text).toContain("Nos vemos el 26.09.2026, 09:30.");
+  });
+
+  it("no promete un aviso que el circuito no manda si algo cambia", () => {
+    // No hay ningún correo para una cobertura que se reprograma o se cae (ver
+    // `COVERAGE_EMAIL_KEYS`): "si algo cambia, te avisamos" era prometer un aviso que no existe.
+    // El seguimiento sí muestra el estado en todo momento, y es lo que se ofrece.
+    const m = buildTeamCompleteEmail(base);
+    expect(m.text).not.toMatch(/te avisamos/);
+    expect(m.text.toLowerCase()).toContain("escribinos desde el enlace");
   });
 });
 
