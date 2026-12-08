@@ -15,7 +15,7 @@ const DIA = 24 * 60 * 60 * 1000;
 function galeria(id: string, extra: Partial<GaleriaCandidata> = {}): GaleriaCandidata {
   return {
     id,
-    kind: "EVENTO",
+    kind: "ENTREGA",
     status: "PUBLICADA",
     archivedAt: null,
     historiasActivas: true,
@@ -52,6 +52,8 @@ describe("galeriaEntra", () => {
   it("rechaza apagadas, de selección, en borrador o archivadas", () => {
     expect(galeriaEntra(galeria("a", { historiasActivas: false }))).toBe(false);
     expect(galeriaEntra(galeria("a", { kind: "SELECCION" }))).toBe(false);
+    expect(galeriaEntra(galeria("a", { kind: "OTRO" }))).toBe(false);
+    expect(galeriaEntra(galeria("a", { status: "OTRO" }))).toBe(false);
     expect(galeriaEntra(galeria("a", { status: "BORRADOR" }))).toBe(false);
     expect(galeriaEntra(galeria("a", { archivedAt: new Date() }))).toBe(false);
   });
@@ -131,5 +133,35 @@ describe("planificar", () => {
     const primera = plan.find((h) => h.ordinal === 1)!;
     expect(primera.cuenta).toBe("ESTUDIO");
     expect(diaART(primera.scheduleAt)).not.toBe("2026-12-08");
+  });
+
+  it("alterna a partir de la cuenta de la última historia existente", () => {
+    const existentes: HistoriaExistente[] = [
+      { galeriaId: "A", ordinal: 1, cuenta: "FOTOGRAFIA", scheduleAt: instanteART("2026-12-08", "12:00"), estado: "PUBLICADA" },
+    ];
+    // Índice 0 haría empezar en ESTUDIO; igual el ordinal 2 debe ser ESTUDIO y el 3 FOTOGRAFIA.
+    const plan = planificar({ ahora: AHORA, ajustes: AJUSTES_POR_DEFECTO, galerias: [galeria("A")], existentes });
+    expect(plan.map((h) => [h.ordinal, h.cuenta])).toEqual([[2, "ESTUDIO"], [3, "FOTOGRAFIA"]]);
+  });
+
+  it("sólo bloquea el lugar exacto (cuenta, instante) ocupado", () => {
+    const existentes: HistoriaExistente[] = [
+      { galeriaId: "X", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "10:00"), estado: "PROGRAMADA" },
+    ];
+    const plan = planificar({ ahora: AHORA, ajustes: AJUSTES_POR_DEFECTO, galerias: [galeria("A")], existentes });
+    // ahora = 09:00; el 10:00 de ESTUDIO está tomado, el 12:00 del mismo día está libre.
+    expect(plan[0].cuenta).toBe("ESTUDIO");
+    expect(plan[0].scheduleAt.toISOString()).toBe(instanteART("2026-12-08", "12:00").toISOString());
+  });
+
+  it("una galería que no entra no bloquea a las siguientes", () => {
+    const ajustes = { ...AJUSTES_POR_DEFECTO, horarios: ["10:00"], porEvento: 3 };
+    const ahora = new Date("2026-12-08T09:00:00-03:00");
+    // Un solo horario por día: la galería 0 llena ESTUDIO (días 8,10,12 -> ord 1 y 3) y FOTOGRAFIA (ord 2);
+    // la galería 1 con ordinal 1 en FOTOGRAFIA el 8 y sigue; todas deben recibir lo que quepa.
+    const plan = planificar({ ahora, ajustes, galerias: [galeria("A"), galeria("B"), galeria("C")], existentes: [] });
+    expect(plan.some((h) => h.galeriaId === "C")).toBe(true);
+    const lugares = new Set(plan.map((h) => `${h.cuenta}|${h.scheduleAt.getTime()}`));
+    expect(lugares.size).toBe(plan.length);
   });
 });

@@ -33,8 +33,8 @@ export type GaleriaCandidata = {
 export function galeriaEntra(g: GaleriaCandidata): boolean {
   return (
     g.historiasActivas &&
-    g.kind !== "SELECCION" &&
-    g.status !== "BORRADOR" &&
+    g.kind === "ENTREGA" &&
+    g.status === "PUBLICADA" &&
     g.archivedAt === null &&
     g.fotosListas >= MIN_FOTOS
   );
@@ -145,8 +145,17 @@ export function planificar(input: {
       ? fechaART(new Date(Math.max(...propias.map((e) => e.scheduleAt.getTime()))))
       : null;
 
+    // Si ya hay historias, se alterna a partir de la cuenta de la de mayor ordinal;
+    // cuentaDe(i, n) sólo vale cuando la galería todavía no tiene ninguna.
+    const ultima = propias.length
+      ? propias.reduce((m, e) => (e.ordinal > m.ordinal ? e : m))
+      : null;
     for (let ordinal = ultimoOrdinal + 1; ordinal <= ajustes.porEvento; ordinal++) {
-      const cuenta = cuentaDe(i, ordinal);
+      const cuenta: Cuenta = ultima
+        ? (ordinal - ultima.ordinal) % 2 === 1
+          ? ultima.cuenta === "ESTUDIO" ? "FOTOGRAFIA" : "ESTUDIO"
+          : ultima.cuenta
+        : cuentaDe(i, ordinal);
       const lugar = lugares.find(
         (l) =>
           !ocupados.has(`${cuenta}|${l.instante.getTime()}`) &&
