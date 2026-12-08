@@ -12,6 +12,7 @@ import {
   guardarProveedores as guardarTablaProveedores,
   publicarYa as publicarAhora,
   rehacerHistoria as rehacer,
+  reintentarHistoria as reintentar,
   releerCuestionario as releer,
   sacarHistoria as sacar,
   workspaceUsaHistorias,
@@ -125,6 +126,19 @@ export async function publicarYa(id: unknown, confirmado?: unknown): Promise<Res
   const ctx = await gestorDeComunicacion();
   if (!ctx) return SIN_PERMISO;
   const r = await publicarAhora(ctx.workspaceId, id, { confirmado });
+  revalidatePath(PANEL);
+  return r;
+}
+
+/**
+ * «Reintentar» una historia FALLIDA del historial. Puede haber salido igual, así que exige
+ * `confirmado: true` (el panel pide revisar Instagram antes).
+ */
+export async function reintentarHistoria(id: unknown, confirmado?: unknown): Promise<Respuesta> {
+  if (!esId(id) || typeof confirmado !== "boolean") return DATOS_INVALIDOS;
+  const ctx = await gestorDeComunicacion();
+  if (!ctx) return SIN_PERMISO;
+  const r = await reintentar(ctx.workspaceId, id, { confirmado });
   revalidatePath(PANEL);
   return r;
 }

@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { preguntaPublicarYa } from "@/lib/historias/panel";
-import { cambiarPublicar, conectarCuentas, guardarAjustesHistorias, publicarYa, rehacerHistoria, sacarHistoria } from "./actions";
+import {
+  cambiarPublicar,
+  conectarCuentas,
+  guardarAjustesHistorias,
+  publicarYa,
+  rehacerHistoria,
+  reintentarHistoria,
+  sacarHistoria,
+} from "./actions";
 
 /**
  * Partes interactivas de Comunicación → Historias. Estilo pedido por Daniel: botones rectangulares
@@ -238,6 +246,33 @@ export function Cola({
           )}
         </section>
       ))}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Historial: reintentar una que falló
+// ---------------------------------------------------------------------------
+
+/** «Reintentar» de una historia FALLIDA. Pudo haber salido igual: se pide revisar Instagram antes. */
+export function Reintentar({ id, handle }: { id: string; handle: string }) {
+  const { pendiente, aviso, correr } = useAccion();
+  return (
+    <div className="space-y-1 pt-1">
+      <button
+        type="button"
+        className={BOTON}
+        disabled={pendiente}
+        onClick={() => {
+          if (window.confirm(`Antes de reintentar, revisá en Instagram si la historia ya salió. ¿Reintentar ahora en @${handle}?`)) {
+            correr(() => reintentarHistoria(id, true));
+          }
+        }}
+      >
+        Reintentar
+      </button>
+      {pendiente ? <p className="text-xs text-[var(--fo-muted)]">Publicando…</p> : null}
+      <Aviso aviso={aviso} />
     </div>
   );
 }

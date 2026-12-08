@@ -294,14 +294,61 @@ export async function publicarYa(workspaceId: string, id: string, opciones: { co
   }
   const r = await publicarUna(h.id, { forzar: true });
   if (r === "PUBLICADA") return { ok: true, mensaje: "Publicada en Instagram." };
-  if (r === "FALLIDA") {
-    const despues = await prisma.fotofficeHistoria.findFirst({ where: { id: h.id, workspaceId }, select: { publishRequestId: true, error: true } });
-    const s = despues?.publishRequestId
-      ? await prisma.dnxSocialPublishRequest.findUnique({ where: { id: despues.publishRequestId }, select: { lastErrorMessage: true } })
-      : null;
-    return no(`Instagram no la publicó: ${s?.lastErrorMessage ?? despues?.error ?? "sin detalle"}`);
+  if (r === "FALLIDA") return motivoDelFallo(workspaceId, h.id);
+  return no(NO_SE_PUDO_AHORA);
+}
+
+const NO_SE_PUDO_AHORA = "No se pudo publicar ahora (puede que ya se esté publicando). Recargá la página en un rato.";
+
+/** Aviso con el motivo que dio Instagram al rechazarla. */
+async function motivoDelFallo(workspaceId: string, id: string): Promise<Respuesta> {
+  const despues = await prisma.fotofficeHistoria.findFirst({ where: { id, workspaceId }, select: { publishRequestId: true, error: true } });
+  const s = despues?.publishRequestId
+    ? await prisma.dnxSocialPublishRequest.findUnique({ where: { id: despues.publishRequestId }, select: { lastErrorMessage: true } })
+    : null;
+  return no(`Instagram no la publicó: ${s?.lastErrorMessage ?? despues?.error ?? "sin detalle"}`);
+}
+
+export const PEDIR_CONFIRMACION_REINTENTO = "Antes de reintentar hay que confirmar que revisaste en Instagram que la historia no salió.";
+
+/**
+ * «Reintentar» (historial, historias FALLIDAS). Puede haber salido igual (se cortó mientras se
+ * publicaba), así que sólo con `confirmado: true`: el panel pide revisar Instagram antes. La
+ * historia vuelve a PROGRAMADA y sale ya, forzando (la solicitud FAILED sin reintento es terminal:
+ * sólo `forzar` la vuelve a tomar, con el mismo reclamo atómico). Nunca sin
+ * `DNX_SOCIAL_PUBLISHER_LIVE`.
+ */
+export async function reintentarHistoria(workspaceId: string, id: string, opciones: { confirmado?: unknown } = {}): Promise<Respuesta> {
+  if (opciones.confirmado !== true) return no(PEDIR_CONFIRMACION_REINTENTO);
+  const h = await historiaDelEspacio(workspaceId, id);
+  if (!h) return no(NO_EXISTE_HISTORIA);
+  if (h.estado !== "FALLIDA" || !h.publishRequestId) return no("Sólo se puede reintentar una historia que falló.");
+  if (!(await leerAjustes(workspaceId))) return no("Las historias no están encendidas en este espacio.");
+  if (process.env.DNX_SOCIAL_PUBLISHER_LIVE !== "true") {
+    return no("La publicación real en Instagram está apagada en el servidor (DNX_SOCIAL_PUBLISHER_LIVE).");
   }
-  return no("No se pudo publicar ahora (puede que ya se esté publicando). Recargá la página en un rato.");
+  const s = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: h.publishRequestId }, select: { status: true, nextRetryAt: true } });
+  if (!s || s.status !== "FAILED") return no("Esta historia no se puede reintentar: recargá la página.");
+
+  const { count } = await prisma.fotofficeHistoria.updateMany({
+    where: { id: h.id, workspaceId, estado: "FALLIDA" },
+    data: { estado: "PROGRAMADA", error: null },
+  });
+  if (count !== 1) return no("Esta historia ya cambió: recargá la página.");
+
+  const r = await publicarUna(h.id, { forzar: true });
+  if (r === "PUBLICADA") return { ok: true, mensaje: "Publicada en Instagram." };
+  if (r === "FALLIDA") return motivoDelFallo(workspaceId, h.id);
+  // No llegó a intentarse. Si la solicitud sigue FAILED sin reintento (terminal), la historia
+  // vuelve a FALLIDA: PROGRAMADA no saldría nunca sola. Con cupo agotado queda con reintento.
+  const despues = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: h.publishRequestId }, select: { status: true, nextRetryAt: true } });
+  if (despues?.status === "FAILED" && !despues.nextRetryAt) {
+    await prisma.fotofficeHistoria.updateMany({
+      where: { id: h.id, workspaceId, estado: "PROGRAMADA" },
+      data: { estado: "FALLIDA", error: "No se pudo reintentar ahora. Probá de nuevo en un rato." },
+    });
+  }
+  return no(NO_SE_PUDO_AHORA);
 }
 
 // ---------------------------------------------------------------------------

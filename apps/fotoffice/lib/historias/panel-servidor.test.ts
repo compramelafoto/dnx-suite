@@ -46,6 +46,7 @@ import {
   listarAniversarios,
   publicarYa,
   rehacerHistoria,
+  reintentarHistoria,
   releerCuestionario,
   sacarHistoria,
 } from "./panel-servidor";
@@ -246,6 +247,70 @@ describe("publicarYa", () => {
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
     expect((await publicarYa("w", "h1", { confirmado: true })).ok).toBe(false);
     expect(H.publicarUna).not.toHaveBeenCalled();
+  });
+});
+
+describe("reintentarHistoria", () => {
+  const fallida = { id: "h1", estado: "FALLIDA", publishRequestId: "s1" };
+  beforeEach(() => {
+    H.historia.findFirst.mockResolvedValue(fallida);
+    H.solicitud.findUnique.mockResolvedValue({ status: "FAILED", nextRetryAt: null });
+  });
+
+  it("sin confirmar no hace nada", async () => {
+    expect(await reintentarHistoria("w", "h1")).toMatchObject({ ok: false });
+    expect(await reintentarHistoria("w", "h1", { confirmado: "true" })).toMatchObject({ ok: false });
+    expect(H.historia.updateMany).not.toHaveBeenCalled();
+    expect(H.publicarUna).not.toHaveBeenCalled();
+  });
+
+  it("confirmado: la vuelve a PROGRAMADA dentro del espacio y la publica forzando", async () => {
+    expect(await reintentarHistoria("w", "h1", { confirmado: true })).toEqual({ ok: true, mensaje: "Publicada en Instagram." });
+    expect(H.historia.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "h1", workspaceId: "w" } }));
+    expect(H.historia.updateMany).toHaveBeenCalledWith({
+      where: { id: "h1", workspaceId: "w", estado: "FALLIDA" },
+      data: { estado: "PROGRAMADA", error: null },
+    });
+    expect(H.publicarUna).toHaveBeenCalledWith("h1", { forzar: true });
+  });
+
+  it("sólo las FALLIDAS", async () => {
+    H.historia.findFirst.mockResolvedValue({ ...fallida, estado: "PUBLICADA" });
+    expect((await reintentarHistoria("w", "h1", { confirmado: true })).ok).toBe(false);
+    H.historia.findFirst.mockResolvedValue(null);
+    expect((await reintentarHistoria("w", "h1", { confirmado: true })).ok).toBe(false);
+    expect(H.publicarUna).not.toHaveBeenCalled();
+  });
+
+  it("si la solicitud no quedó FAILED (por ejemplo, ya publicada) no la toca", async () => {
+    H.solicitud.findUnique.mockResolvedValue({ status: "PUBLISHED", nextRetryAt: null });
+    expect((await reintentarHistoria("w", "h1", { confirmado: true })).ok).toBe(false);
+    expect(H.historia.updateMany).not.toHaveBeenCalled();
+    expect(H.publicarUna).not.toHaveBeenCalled();
+  });
+
+  it("con la publicación real apagada en el servidor no la toca", async () => {
+    process.env.DNX_SOCIAL_PUBLISHER_LIVE = "false";
+    expect((await reintentarHistoria("w", "h1", { confirmado: true })).ok).toBe(false);
+    expect(H.historia.updateMany).not.toHaveBeenCalled();
+    expect(H.publicarUna).not.toHaveBeenCalled();
+  });
+
+  it("si vuelve a fallar devuelve el motivo", async () => {
+    H.publicarUna.mockResolvedValueOnce("FALLIDA");
+    H.solicitud.findUnique
+      .mockResolvedValueOnce({ status: "FAILED", nextRetryAt: null })
+      .mockResolvedValueOnce({ lastErrorMessage: "Instagram no pudo procesar la imagen." });
+    expect(await reintentarHistoria("w", "h1", { confirmado: true })).toEqual({ ok: false, error: expect.stringContaining("no pudo procesar la imagen") });
+  });
+
+  it("si no llegó a intentarse (otro la tomó) y la solicitud sigue FAILED sin reintento, vuelve a FALLIDA", async () => {
+    H.publicarUna.mockResolvedValueOnce("SALTEADA");
+    expect((await reintentarHistoria("w", "h1", { confirmado: true })).ok).toBe(false);
+    expect(H.historia.updateMany).toHaveBeenLastCalledWith({
+      where: { id: "h1", workspaceId: "w", estado: "PROGRAMADA" },
+      data: { estado: "FALLIDA", error: expect.any(String) },
+    });
   });
 });
 

@@ -5,6 +5,7 @@ const H = vi.hoisted(() => ({
   level: "MANAGE",
   usa: true,
   publicarYa: vi.fn(async (_w: string, _id: string, _o: unknown) => ({ ok: true as const, mensaje: "Publicada en Instagram." })),
+  reintentar: vi.fn(async (_w: string, _id: string, _o: unknown) => ({ ok: true as const, mensaje: "Publicada en Instagram." })),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -20,11 +21,12 @@ vi.mock("@/lib/historias/panel-servidor", () => ({
   guardarHistoriasGaleria: vi.fn(),
   guardarProveedores: vi.fn(),
   rehacerHistoria: vi.fn(),
+  reintentarHistoria: H.reintentar,
   releerCuestionario: vi.fn(),
   sacarHistoria: vi.fn(),
 }));
 
-import { publicarYa } from "./actions";
+import { publicarYa, reintentarHistoria } from "./actions";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -53,5 +55,21 @@ describe("acción publicarYa", () => {
     H.usa = false;
     expect((await publicarYa("h1", true)).ok).toBe(false);
     expect(H.publicarYa).not.toHaveBeenCalled();
+  });
+});
+
+describe("acción reintentarHistoria", () => {
+  it("exige `confirmado` booleano y pasa al servidor el espacio de la sesión", async () => {
+    expect((await reintentarHistoria("h1", "true")).ok).toBe(false);
+    expect((await reintentarHistoria("h1")).ok).toBe(false);
+    expect(H.reintentar).not.toHaveBeenCalled();
+    await reintentarHistoria("h1", true);
+    expect(H.reintentar).toHaveBeenCalledWith("w", "h1", { confirmado: true });
+  });
+
+  it("sin gestionar Comunicación: sin permiso", async () => {
+    H.level = "VIEW";
+    expect(await reintentarHistoria("h1", true)).toEqual({ ok: false, error: "No tenés permiso para hacer esto." });
+    expect(H.reintentar).not.toHaveBeenCalled();
   });
 });

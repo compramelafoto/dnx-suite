@@ -187,7 +187,7 @@ export async function publicarUna(
     where: {
       id: solicitud.id,
       status: { in: ["SCHEDULED", "FAILED"] },
-      // FAILED sin nextRetryAt es terminal: sólo «Publicar ya» (forzar) la vuelve a sacar.
+      // FAILED sin nextRetryAt es terminal: sólo «Publicar ya» o «Reintentar» (forzar) la vuelven a sacar.
       ...(forzar ? {} : { OR: elegibles(ahora) }),
     },
     data: { status: "PUBLISHING", updatedAt: ahora },
@@ -336,7 +336,7 @@ export const PRESUPUESTO_MS = 200_000;
 /**
  * Las solicitudes que quedaron en PUBLISHING (el proceso murió después de llamar a Meta, tal vez
  * ya publicada) pasan a FALLIDA sin reintento automático, para no publicar dos veces a ciegas.
- * Daniel decide con «Publicar ya».
+ * Daniel decide con «Reintentar» (historial), después de revisar Instagram.
  */
 async function liberarColgadas(ahora: Date): Promise<void> {
   const corte = new Date(ahora.getTime() - MINUTOS_PUBLISHING_COLGADA * 60_000);

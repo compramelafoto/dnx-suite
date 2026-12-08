@@ -293,4 +293,13 @@ describe("publicar historias", () => {
       expect(historias.get("h1").estado).toBe("PROGRAMADA");
     });
   });
+
+  it("reintento forzado de una que ya agotó los intentos: si vuelve a fallar queda FALLIDA otra vez", async () => {
+    cuentas.set("cE", { ...cuentas.get("cE"), status: "REVOKED" });
+    cargar("h1", "ESTUDIO");
+    Object.assign(solicitudes.get("r-h1"), { status: "FAILED", nextRetryAt: null, attemptCount: 3 });
+    expect(await publicarUna("h1", { forzar: true, ahora: AHORA })).toBe("FALLIDA");
+    expect(historias.get("h1").estado).toBe("FALLIDA");
+    expect(solicitudes.get("r-h1")).toMatchObject({ status: "FAILED", attemptCount: 4, nextRetryAt: null });
+  });
 });

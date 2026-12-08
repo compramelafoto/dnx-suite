@@ -4,7 +4,7 @@ import { ETIQUETA_TIPO_EVENTO } from "@/lib/historias/panel";
 import { cargarPanel, listarAniversarios, type FilaCola } from "@/lib/historias/panel-servidor";
 import { HANDLES_DNX } from "@/lib/historias/proveedores";
 import { requireCommunicationsViewer } from "@/lib/placas/access";
-import { AjustesHistorias, Cola, CuentasYPublicar, type FilaVista } from "./cola";
+import { AjustesHistorias, Cola, CuentasYPublicar, Reintentar, type FilaVista } from "./cola";
 
 export const dynamic = "force-dynamic";
 
@@ -154,6 +154,7 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
                         {h.etiquetasCaidas.length > 0 ? (
                           <span className="block text-[var(--fo-muted)]">No se pudo etiquetar a {h.etiquetasCaidas.map((e) => `@${e}`).join(", ")}</span>
                         ) : null}
+                        {h.estado === "FALLIDA" && canManage ? <Reintentar id={h.id} handle={HANDLES_DNX[h.cuenta]} /> : null}
                       </td>
                     </tr>
                   ))}
