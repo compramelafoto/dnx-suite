@@ -9,12 +9,13 @@ import {
   galeriasParaLeerFechas,
   muestraDeFotos,
   nombreParaPieza,
+  handleDeCampo,
   normalizarHandle,
+  protagonistasACompletar,
   protagonistasDesdeRespuestas,
   reprogramarAtrasadas,
   semillaDe,
   tituloParaDedicatoria,
-  unirProtagonistas,
 } from "./preparacion";
 import { AJUSTES_POR_DEFECTO, instanteART } from "./plan";
 
@@ -70,23 +71,40 @@ describe("etiquetas", () => {
 });
 
 describe("protagonistas", () => {
-  it("salen de instagram, novia_instagram y novio_instagram con la regla de extraerInstagram", () => {
+  it("handleDeCampo acepta la cuenta suelta, con @ o como dirección", () => {
+    expect(handleDeCampo("sofi.gomez")).toBe("sofi.gomez");
+    expect(handleDeCampo("Sofi.Gomez ")).toBe("sofi.gomez");
+    expect(handleDeCampo("@Jazmin_P")).toBe("jazmin_p");
+    expect(handleDeCampo("https://www.instagram.com/Sofi_G?igsh=abc")).toBe("sofi_g");
+    expect(handleDeCampo("instagram.com/sofi_g/")).toBe("sofi_g");
+  });
+
+  it("handleDeCampo rechaza lo que no es una cuenta", () => {
+    expect(handleDeCampo("https://www.instagram.com/p/C9xYz/")).toBeNull();
+    expect(handleDeCampo("instagram.com/reel/abc")).toBeNull();
+    expect(handleDeCampo("instagram.com/stories/sofi/123")).toBeNull();
+    expect(handleDeCampo("no tiene")).toBeNull();
+    expect(handleDeCampo("-")).toBeNull();
+    expect(handleDeCampo("")).toBeNull();
+    expect(handleDeCampo("   ")).toBeNull();
+    expect(handleDeCampo(null)).toBeNull();
+  });
+
+  it("salen de instagram, novia_instagram y novio_instagram (no de los proveedores)", () => {
     expect(
       protagonistasDesdeRespuestas([
-        resp("instagram", "@jazmin.p"),
+        resp("instagram", "jazmin.p"),
         resp("novia_instagram", "https://instagram.com/Sofi_G?igsh=abc"),
-        resp("novio_instagram", "franco perez"), // sin @ no es cuenta
+        resp("novio_instagram", "franco perez"),
         resp("prov_dj", "@eldj"),
       ]),
     ).toEqual(["jazmin.p", "sofi_g"]);
   });
 
-  it("unir no pisa los cargados a mano y no repite", () => {
-    expect(unirProtagonistas(["@Jazmin.P", "mama"], ["jazmin.p", "otra"])).toEqual({
-      lista: ["@Jazmin.P", "mama", "otra"],
-      cambio: true,
-    });
-    expect(unirProtagonistas(["a"], ["A"])).toEqual({ lista: ["a"], cambio: false });
+  it("sólo se completan si la galería no tiene ninguno", () => {
+    expect(protagonistasACompletar([], ["Sofi", "@fran", "sofi"])).toEqual(["sofi", "fran"]);
+    expect(protagonistasACompletar(["mama"], ["sofi"])).toBeNull();
+    expect(protagonistasACompletar([], [])).toBeNull();
   });
 });
 

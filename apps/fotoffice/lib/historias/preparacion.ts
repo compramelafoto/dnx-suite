@@ -7,7 +7,7 @@ import type { Aspecto } from "./collages/plantillas";
 import { dedicatoriasEntre, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
 import { esFiesta } from "./fechas";
 import { HORIZONTE_DIAS, instanteART, type AjustesHistorias, type Cuenta } from "./plan";
-import { etiquetasDeHistoria, extraerInstagram } from "./proveedores";
+import { etiquetasDeHistoria } from "./proveedores";
 import { nombreDelEvento, nombresDePila, type TipoEvento } from "./tipo-evento";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -84,28 +84,47 @@ export function etiquetasParaHistoria(
 /** Preguntas del cuestionario que traen la cuenta de la quinceañera o de los novios. */
 export const PREGUNTAS_PROTAGONISTAS = ["instagram", "novia_instagram", "novio_instagram"] as const;
 
-/** Cuentas de los protagonistas según el cuestionario (misma regla que los proveedores: sólo @x o instagram.com/x). */
+const URL_INSTAGRAM = /instagram\.com\/([^/?#\s]*)/i;
+/** Primeros tramos de instagram.com que no son una cuenta (publicación, reel, historias…). */
+const TRAMOS_RESERVADOS = new Set(["p", "reel", "reels", "stories", "explore", "tv", "accounts", "direct"]);
+
+/**
+ * Cuenta de Instagram de una pregunta que pide justamente eso (`instagram`, `novia_instagram`,
+ * `novio_instagram`): ahí una palabra suelta («sofi.gomez») sí es la cuenta. También acepta
+ * «@cuenta» y «instagram.com/cuenta». Rechaza lo que tenga espacios o no parezca una cuenta
+ * («no tiene», «-»). Para el texto libre de los proveedores sigue `extraerInstagram`, más estricta.
+ */
+export function handleDeCampo(texto: string | null | undefined): string | null {
+  const valor = (texto ?? "").trim();
+  if (!valor) return null;
+  const url = URL_INSTAGRAM.exec(valor);
+  if (url) {
+    const tramo = url[1]!.toLowerCase();
+    return TRAMOS_RESERVADOS.has(tramo) ? null : normalizarHandle(tramo);
+  }
+  return normalizarHandle(valor);
+}
+
+/** Cuentas de los protagonistas según el cuestionario (ver `handleDeCampo`). */
 export function protagonistasDesdeRespuestas(respuestas: readonly RespuestaGuardada[]): string[] {
   const salida: string[] = [];
   for (const id of PREGUNTAS_PROTAGONISTAS) {
     const r = respuestas.find((x) => x.preguntaId === id);
-    const h = r ? extraerInstagram(r.valor) : null;
+    const h = r ? handleDeCampo(r.valor) : null;
     if (h && !salida.includes(h)) salida.push(h);
   }
   return salida;
 }
 
-/** Suma los del cuestionario a los que ya hay, sin tocar ni sacar los cargados a mano. */
-export function unirProtagonistas(actuales: readonly string[], nuevos: readonly string[]): { lista: string[]; cambio: boolean } {
-  const lista = [...actuales];
-  const ya = new Set(actuales.map((a) => normalizarHandle(a) ?? a.toLowerCase()));
-  for (const n of nuevos) {
-    const k = normalizarHandle(n);
-    if (!k || ya.has(k)) continue;
-    ya.add(k);
-    lista.push(k);
-  }
-  return { lista, cambio: lista.length !== actuales.length };
+/**
+ * Protagonistas a guardar desde el cuestionario: sólo si la galería todavía no tiene ninguno. Si
+ * ya hay (cargados o editados a mano, aunque sea para sacar alguno), no se toca nada.
+ * Devuelve null cuando no hay que cambiar.
+ */
+export function protagonistasACompletar(actuales: readonly string[], delCuestionario: readonly string[]): string[] | null {
+  if (actuales.length > 0) return null;
+  const lista = [...new Set(delCuestionario.map((h) => normalizarHandle(h)).filter((h): h is string => !!h))];
+  return lista.length > 0 ? lista : null;
 }
 
 /** Texto de la pieza: el nombre cargado a mano o el nombre del evento. Sin ninguno, null (nunca una frase). */

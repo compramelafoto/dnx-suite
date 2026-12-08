@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { leerRespuestasGuardadas } from "@/lib/cuestionarios/tipos";
-import { protagonistasDesdeRespuestas, unirProtagonistas } from "./preparacion";
+import { protagonistasACompletar, protagonistasDesdeRespuestas } from "./preparacion";
 import { proveedoresDesdeRespuestas, RUBROS } from "./proveedores";
 
 /** Respuestas del cuestionario más reciente que contestó el cliente del proyecto de la galería. */
@@ -56,15 +56,15 @@ export async function sincronizarProveedoresDeGaleria(galeriaId: string): Promis
 }
 
 /**
- * Suma a `protagonistas` las cuentas de la quinceañera o de los novios que vienen del cuestionario
- * (`instagram`, `novia_instagram`, `novio_instagram`). Nunca saca ni cambia las cargadas a mano.
+ * Completa `protagonistas` con las cuentas de la quinceañera o de los novios del cuestionario
+ * (`instagram`, `novia_instagram`, `novio_instagram`), sólo si la galería no tiene ninguno: lo que
+ * Daniel cargó, editó o sacó a mano nunca se vuelve a pisar.
  */
 export async function sincronizarProtagonistasDeGaleria(galeriaId: string): Promise<{ agregados: number }> {
   const datos = await respuestasDeLaGaleria(galeriaId);
   if (!datos) return { agregados: 0 };
-  const actuales = datos.galeria.protagonistas ?? [];
-  const { lista, cambio } = unirProtagonistas(actuales, protagonistasDesdeRespuestas(datos.respuestas));
-  if (!cambio) return { agregados: 0 };
+  const lista = protagonistasACompletar(datos.galeria.protagonistas ?? [], protagonistasDesdeRespuestas(datos.respuestas));
+  if (!lista) return { agregados: 0 };
   await prisma.fotofficeGaleria.update({ where: { id: galeriaId }, data: { protagonistas: lista } });
-  return { agregados: lista.length - actuales.length };
+  return { agregados: lista.length };
 }
