@@ -5,6 +5,7 @@ import { decideCustomDomainRoute, isFotofficeHost } from "@/lib/website/domain/r
 import { lookupCustomDomain, lookupCustomDomainSlug } from "@/lib/website/domain/proxy-lookup";
 import { rutaInternaInsertada } from "@/lib/service-leads/insertar";
 import { rutaInternaGaleria } from "@/lib/galerias/ruta-interna";
+import { PORTAL_PATHNAME_HEADER } from "@/lib/portal/enlace-de-correo";
 import {
   SUITE_REFERRAL_COOKIE,
   buildSuiteReferralSetCookie,
@@ -137,7 +138,30 @@ function protectPanel(req: NextRequest): NextResponse {
     return NextResponse.redirect(login);
   }
 
-  return NextResponse.next();
+  return conLaRutaPedida(req, pathname);
+}
+
+/**
+ * Le pasa la dirección pedida a los Server Components, en una cabecera de la petición.
+ *
+ * Un layout de esta versión de Next no recibe la ruta —no hay forma de saber desde
+ * `app/portal/layout.tsx` qué pantalla cuelga de él— y el layout del portal necesita saberlo para
+ * una cosa: no echar en silencio a quien abre uno de los dos enlaces de coberturas que viajan por
+ * correo, y dejar que esa pantalla le explique qué pasó. Ver `lib/portal/enlace-de-correo.ts`.
+ *
+ * Se escribe en TODAS las peticiones protegidas y no sólo en esas dos rutas: una cabecera que
+ * aparece a veces es una trampa para quien la lea desde otro lado más adelante. Y se escribe
+ * siempre desde acá, así que una cabecera con el mismo nombre que venga del navegador queda
+ * pisada antes de llegar a ningún componente.
+ *
+ * `NextResponse.next({ request: { headers } })` y no `NextResponse.next({ headers })`: el primero
+ * agrega la cabecera a la petición que sigue hacia adentro, el segundo se la manda al navegador
+ * (ver `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md`).
+ */
+function conLaRutaPedida(req: NextRequest, pathname: string): NextResponse {
+  const headers = new Headers(req.headers);
+  headers.set(PORTAL_PATHNAME_HEADER, pathname);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {
