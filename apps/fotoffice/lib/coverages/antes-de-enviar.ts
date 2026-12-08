@@ -24,6 +24,7 @@
  * servidor, con su mensaje propio.
  */
 
+import { leerHoraLocal } from "./hora-local";
 import {
   choiceOptionDetail,
   consentInputName,
@@ -186,8 +187,9 @@ function fechaLegible(
   if (!isRequestFieldVisible(clave, campos)) return null;
   const escrito = valor(valores, clave);
   if (!escrito) return null;
-  const t = new Date(escrito).getTime();
-  return Number.isNaN(t) ? null : t;
+  // En este módulo las fechas que tipea una persona se leen SIEMPRE con `leerHoraLocal`, aunque
+  // acá el orden relativo entre inicio y fin se conservara igual con `new Date(escrito)`.
+  return leerHoraLocal(escrito)?.getTime() ?? null;
 }
 
 /** Cuántas cosas se nombran antes de resumir el resto. Más que esto no se lee, se saltea. */
