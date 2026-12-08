@@ -325,7 +325,7 @@ async function planificarEspacio(
   }
 
   // Fechas reales de las fiestas (EXIF), con tope por corrida.
-  const aLeer = galeriasParaLeerFechas(galerias, cupoFechas.quedan);
+  const aLeer = galeriasParaLeerFechas(galerias.filter((g) => g.historiasActivas), cupoFechas.quedan);
   cupoFechas.quedan -= aLeer.length;
   for (const id of aLeer) {
     try {

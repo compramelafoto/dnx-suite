@@ -278,8 +278,10 @@ describe("prepararHistorias", () => {
 
   it("lee la fecha real de hasta 15 fiestas por corrida", async () => {
     for (let i = 0; i < 18; i++) galeria(`f${String(i).padStart(2, "0")}`, { fechasLeidasEn: null });
+    galeria("apagada", { fechasLeidasEn: null, historiasActivas: false, eventDate: new Date("2026-12-01T00:00:00Z") });
     await prepararHistorias(AHORA, { limiteDibujos: 0 });
     expect(H.leerFechas).toHaveBeenCalledTimes(15);
+    expect(H.leerFechas).not.toHaveBeenCalledWith("apagada");
   });
 
   it("crea las dedicatorias de la semana en @dnxfotografia a las 00:00 ART, etiquetando @dnxestudio y protagonistas", async () => {
