@@ -24,7 +24,7 @@ CLOSER = {
     "descripcion": "Cómo cerrar ventas de fotografía social y cómo trabajar la venta en FOTOFFICE. "
     "48 clases con gráficos, chats de ejemplo y lectura en voz alta.",
     "categoria": "Ventas y clientes",
-    "etiquetas": ["Ventas", "Closer", "Eventos", "FOTOFFICE"],
+    "etiquetas": ["Ventas", "Eventos", "WhatsApp", "FOTOFFICE"],
 }
 
 ORDEN = [

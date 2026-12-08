@@ -165,10 +165,5 @@
   },
   "figuras": {},
   "categoria": "Ventas y clientes",
-  "etiquetas": [
-    "Mostrador",
-    "WhatsApp",
-    "Atención",
-    "Reclamos"
-  ]
+  "etiquetas": ["Atención", "Mostrador", "WhatsApp"]
 }

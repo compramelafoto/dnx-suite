@@ -151,9 +151,5 @@
   },
   "figuras": {},
   "categoria": "Ventas y clientes",
-  "etiquetas": [
-    "Mostrador",
-    "Ventas",
-    "Caja"
-  ]
+  "etiquetas": ["Ventas", "Mostrador", "Caja"]
 }

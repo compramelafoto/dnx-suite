@@ -148,10 +148,5 @@
   },
   "figuras": {},
   "categoria": "Ventas y clientes",
-  "etiquetas": [
-    "Remarketing",
-    "WhatsApp",
-    "Instagram",
-    "Reseñas"
-  ]
+  "etiquetas": ["Ventas", "WhatsApp", "Instagram"]
 }
