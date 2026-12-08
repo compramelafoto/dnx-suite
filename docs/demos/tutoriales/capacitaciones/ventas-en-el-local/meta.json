@@ -149,5 +149,11 @@
       "Una meta chica, concreta y que dependa de vos."
     ]
   },
-  "figuras": {}
+  "figuras": {},
+  "categoria": "Ventas y clientes",
+  "etiquetas": [
+    "Mostrador",
+    "Ventas",
+    "Caja"
+  ]
 }

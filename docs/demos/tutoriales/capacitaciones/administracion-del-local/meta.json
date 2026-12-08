@@ -171,5 +171,12 @@
       "Ante la duda, preguntale a Daniel."
     ]
   },
-  "figuras": {}
+  "figuras": {},
+  "categoria": "Gestión del local",
+  "etiquetas": [
+    "Caja",
+    "Pedidos",
+    "Stock",
+    "FOTOFFICE"
+  ]
 }

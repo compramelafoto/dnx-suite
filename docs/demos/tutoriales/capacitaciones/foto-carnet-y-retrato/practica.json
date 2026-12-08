@@ -1,0 +1,676 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · La cámara del estudio",
+    "tareas": [
+      {
+        "id": "fc-m1-t1",
+        "tipo": "texto",
+        "consigna": "Con Daniel y la cámara en la mano, anotá cómo queda lista para el carnet: en qué modo o posición guardada va, cómo se elige el punto de enfoque y qué valores usa (tiempo de exposición, diafragma e ISO). Sacale una foto con el celular a la pantalla de ajustes y contá dónde la guardaste (FC02 y FC04).",
+        "ayuda": "No cambies nada por tu cuenta: anotá lo que Daniel te muestra."
+      },
+      {
+        "id": "fc-m1-t2",
+        "tipo": "texto",
+        "consigna": "Hacé la rutina de la foto de prueba (FC02) a una compañera: luces, modo guardado, foto, revisión con zoom en los ojos. Contá qué revisaste y si tuviste que corregir algo.",
+        "ayuda": "Fijate en tres cosas: color natural de la cara, fondo claro y ojos nítidos."
+      },
+      {
+        "id": "fc-m1-t3",
+        "tipo": "opcion",
+        "consigna": "De la cámara, ¿qué es lo que menos seguridad te da todavía?",
+        "opciones": [
+          "Saber si está en el modo correcto",
+          "Poner el enfoque en los ojos",
+          "Darme cuenta si la foto salió bien expuesta",
+          "Revisar la foto con zoom en la pantalla",
+          "Los controles de batería, tarjeta y lente"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué la cámara del estudio no se usa en modo automático?",
+        "opciones": [
+          "Porque con el fondo blanco o la ropa oscura la cámara se confunde y cambia la luz de la cara",
+          "Porque en automático la cámara no enfoca",
+          "Porque el automático gasta más batería",
+          "Porque el automático saca fotos de menor tamaño"
+        ],
+        "correcta": 0,
+        "explicacion": "En automático la cámara decide según lo que ve: con mucho blanco oscurece la foto y con ropa oscura la aclara. En manual o con ajustes guardados todas las fotos salen iguales (FC02)."
+      },
+      {
+        "pregunta": "¿Dónde va el punto de enfoque en una foto carnet o un retrato?",
+        "opciones": [
+          "En el fondo, para que quede liso",
+          "En la punta de la nariz, que es lo más cercano a la cámara",
+          "En los ojos, y si la persona está girada, en el ojo más cercano",
+          "En el centro de la foto, sea lo que sea"
+        ],
+        "correcta": 2,
+        "explicacion": "Si los ojos están nítidos, la foto se ve nítida. Con la persona girada, el ojo más cercano a la cámara (FC03)."
+      },
+      {
+        "pregunta": "Una foto sale movida porque había poca luz. ¿Qué pasó con el tiempo de exposición?",
+        "opciones": [
+          "Fue muy corto y no entró luz suficiente para enfocar",
+          "Fue el mismo de siempre, pero subió el ISO",
+          "Fue largo: el obturador quedó abierto más tiempo y cualquier movimiento salió borroso",
+          "No tiene relación: las fotos movidas son siempre culpa del enfoque"
+        ],
+        "correcta": 2,
+        "explicacion": "Con poca luz, la cámara necesita un tiempo de exposición más largo, y cualquier movimiento de la persona o de la mano sale borroso (FC04)."
+      },
+      {
+        "pregunta": "¿Qué hace un número de diafragma chico, como f/2,8?",
+        "opciones": [
+          "Abre más el agujero: entra más luz y el fondo sale más borroso",
+          "Hace que la foto salga con más granitos",
+          "Cierra el agujero: entra menos luz y todo sale nítido",
+          "Acorta el tiempo de exposición sin cambiar nada más"
+        ],
+        "correcta": 0,
+        "explicacion": "Número chico es agujero grande: más luz y fondo suave. Para el carnet se usa un número medio o grande, así toda la cara queda nítida (FC04)."
+      },
+      {
+        "pregunta": "Sacás la primera foto del día y sale toda blanca. ¿Qué hacés primero?",
+        "opciones": [
+          "Le pedís un minuto al cliente, volvés al modo guardado y sacás una foto de prueba",
+          "La arreglás después en el editor bajando la exposición",
+          "Cambiás el formato de archivo para que pese menos",
+          "Probás botones con el cliente sentado hasta que salga bien"
+        ],
+        "correcta": 0,
+        "explicacion": "Probablemente alguien tocó una rueda. Se vuelve a la posición guardada y se hace la foto de prueba; si sigue mal, se avisa a Daniel (FC01 y FC02)."
+      },
+      {
+        "pregunta": "¿Por qué hay que revisar la foto con zoom en la pantalla de la cámara?",
+        "opciones": [
+          "Porque el zoom de la pantalla corrige el enfoque",
+          "Porque la pantalla es chica y todo parece nítido aunque los ojos estén blandos",
+          "Porque así la foto se guarda con más resolución",
+          "Porque si no, la foto no pasa a la computadora"
+        ],
+        "correcta": 1,
+        "explicacion": "Agrandando hasta ver un ojo, ves si las pestañas están definidas. Si no, se repite mientras la persona sigue sentada (FC03)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · La luz",
+    "tareas": [
+      {
+        "id": "fc-m2-t1",
+        "tipo": "texto",
+        "consigna": "Sacale el mismo retrato a una compañera con tres luces distintas: la luz del rincón de frente, la luz a 45 grados con una cartulina blanca del otro lado, y la luz de una ventana (o un flash rebotado si no hay ventana). Contá qué diferencias viste en la cara, la sombra de la nariz y los ojos (FC05 a FC08).",
+        "ayuda": "Fijate en la sombra de la nariz y en el puntito de luz en los ojos."
+      },
+      {
+        "id": "fc-m2-t2",
+        "tipo": "texto",
+        "consigna": "Mirá el rincón de fotos del local y describí la luz del carnet: dónde están las luces, a qué altura, qué distancia hay entre la silla y el fondo y si aparece sombra detrás de la cabeza. Si encontrás algo para mejorar, proponelo (FC06).",
+        "ayuda": "Sacá una foto de prueba y mirá detrás de las orejas."
+      },
+      {
+        "id": "fc-m2-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te resulta más difícil de reconocer en una foto?",
+        "opciones": [
+          "Si la luz es dura o suave",
+          "De dónde viene la luz",
+          "La sombra en el fondo",
+          "Los brillos en la frente",
+          "Si la luz está muy alta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo reconocés una luz suave?",
+        "opciones": [
+          "La sombra tiene un borde marcado, como recortado",
+          "No hay ninguna sombra en ningún lado",
+          "La sombra es difusa y se va apagando de a poco",
+          "La cara sale más oscura que el fondo"
+        ],
+        "correcta": 2,
+        "explicacion": "La luz suave viene de una fuente grande y da sombras difusas; la dura, de una fuente chica, con sombras recortadas (FC05)."
+      },
+      {
+        "pregunta": "¿Cómo va la luz principal en una foto carnet?",
+        "opciones": [
+          "De frente, cerca de la cámara y apenas más alta que los ojos",
+          "De costado, a 90 grados, para dar volumen",
+          "La del techo del local, que ilumina pareja",
+          "Desde abajo, para que no haya sombras en el mentón"
+        ],
+        "correcta": 0,
+        "explicacion": "El carnet pide luz pareja: de frente y un poco alta. La del techo marca ojeras y papada (FC05 y FC06)."
+      },
+      {
+        "pregunta": "Aparece una sombra gris detrás de la cabeza. ¿Qué es lo primero que probás?",
+        "opciones": [
+          "Separar a la persona del fondo",
+          "Aclarar la foto en el editor y seguir",
+          "Subir el ISO de la cámara",
+          "Pedirle que se acerque más a la pared"
+        ],
+        "correcta": 0,
+        "explicacion": "Con la persona lejos del fondo, la sombra cae al piso. Después se puede subir la luz o iluminar el fondo (FC06)."
+      },
+      {
+        "pregunta": "Para un retrato de perfil profesional, ¿dónde conviene poner la luz principal?",
+        "opciones": [
+          "Debajo de la cara, apuntando hacia arriba",
+          "A unos 45 grados, un poco más alta que la cabeza, con un reflector del otro lado",
+          "Exactamente de frente, como en el carnet",
+          "Justo al costado, a 90 grados"
+        ],
+        "correcta": 1,
+        "explicacion": "A 45 grados la cara gana volumen; el reflector o la cartulina blanca suaviza el lado oscuro (FC07)."
+      },
+      {
+        "pregunta": "¿Por qué un flash rebotado en el techo da una luz más suave que el flash directo?",
+        "opciones": [
+          "Porque el techo absorbe toda la luz del flash",
+          "Porque así el tiempo de exposición se alarga",
+          "Porque el flash rebotado dispara más fuerte",
+          "Porque la luz se agranda al rebotar y llega desde un área grande"
+        ],
+        "correcta": 3,
+        "explicacion": "Cuanto más grande la fuente, más suave la luz. El techo o la pared blanca se convierten en una fuente grande (FC05 y FC08)."
+      },
+      {
+        "pregunta": "¿Por qué la luz de una ventana no es la mejor para el carnet de todos los días?",
+        "opciones": [
+          "Porque cambia con la hora y el clima, y las fotos no salen siempre iguales",
+          "Porque con luz natural la cámara no enfoca",
+          "Porque la luz de ventana es siempre dura",
+          "Porque los trámites no aceptan fotos con luz natural"
+        ],
+        "correcta": 0,
+        "explicacion": "La ventana da luz suave, ideal para un retrato, pero es variable; para el carnet se usan las luces fijas (FC08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Fondo, encuadre y altura de la cámara",
+    "tareas": [
+      {
+        "id": "fc-m3-t1",
+        "tipo": "texto",
+        "consigna": "Sacale tres fotos carnet a una compañera con distinto aire alrededor de la cabeza: muy cerrada, con aire hasta la mitad del pecho y muy abierta. Abrilas en la pantalla Foto carnet y contá cuál se encuadra mejor con las guías y si alguna mostró el aviso de resolución (FC11).",
+        "ayuda": "No hace falta imprimirlas: llegá hasta el paso «Plancha» y tocá «Armar plancha» para ver el aviso."
+      },
+      {
+        "id": "fc-m3-t2",
+        "tipo": "texto",
+        "consigna": "Revisá el rincón del estudio y anotá: estado del fondo (arrugas, manchas, bordes), si la silla o la banqueta tienen una marca en el piso y si el trípode está nivelado. Proponé lo que haga falta mejorar (FC09 y FC12).",
+        "ayuda": "Si hay algo para cambiar o comprar, se lo proponés a Daniel."
+      },
+      {
+        "id": "fc-m3-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te olvidás más seguido antes de disparar?",
+        "opciones": [
+          "Poner la cámara a la altura de los ojos",
+          "Dejar aire alrededor de la cabeza",
+          "Revisar que la cámara esté nivelada",
+          "Mirar que la persona esté lejos del fondo",
+          "Pedir que dejen la cartera o la mochila"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿A qué altura va el lente de la cámara en una foto carnet?",
+        "opciones": [
+          "A la altura de los ojos de la persona",
+          "Donde quede cómoda la cámara; la persona se acomoda",
+          "A la altura del pecho, para que entren los hombros",
+          "Un poco más arriba de la cabeza, mirando hacia abajo"
+        ],
+        "correcta": 0,
+        "explicacion": "Con la cámara más alta se agranda la frente; más baja, aparece la papada. Se mueve la cámara, no la persona (FC10)."
+      },
+      {
+        "pregunta": "¿Por qué no conviene acercarse mucho con la cámara a la cara?",
+        "opciones": [
+          "Porque la cámara no puede enfocar de cerca",
+          "Porque la nariz se agranda y las orejas desaparecen, como en una selfie",
+          "Porque la foto pesa más",
+          "Porque el flash no alcanza"
+        ],
+        "correcta": 1,
+        "explicacion": "De muy cerca la cara se deforma. Conviene cierta distancia y acercar con el zoom del lente (FC10)."
+      },
+      {
+        "pregunta": "¿Por qué en la cámara se encuadra con aire y no justo la medida final?",
+        "opciones": [
+          "Porque la plancha necesita fotos más grandes",
+          "Porque el trámite pide que se vea el fondo alrededor",
+          "Porque así la foto sale más nítida",
+          "Porque el recorte exacto se hace en el editor y hace falta margen para centrar y enderezar"
+        ],
+        "correcta": 3,
+        "explicacion": "Si en la cámara cortaste justo, en el editor no tenés de dónde agarrar para centrar con las guías (FC11)."
+      },
+      {
+        "pregunta": "En la plancha aparece el aviso «va a salir pixelada». ¿Qué hacés?",
+        "opciones": [
+          "Sacás otra foto más cerca, con el cliente todavía en el local",
+          "La imprimís igual, porque en papel no se nota",
+          "Elegís una hoja más grande",
+          "Subís la exposición en el retoque"
+        ],
+        "correcta": 0,
+        "explicacion": "El aviso significa que la cara quedó chica en la toma y al agrandarla pierde calidad. Con «pixelada», conviene sacar otra (FC11 y FC20)."
+      },
+      {
+        "pregunta": "La foto salió apenas torcida. ¿Qué usás en el editor?",
+        "opciones": [
+          "El deslizador «Enderezar» del paso «Encuadre»",
+          "Nada: las fotos torcidas no se pueden corregir",
+          "El botón «Girar 90°»",
+          "El ajuste «Contraste» del retoque"
+        ],
+        "correcta": 0,
+        "explicacion": "«Enderezar» gira de a medio grado para retoques chicos. «Girar 90°» es para fotos cargadas acostadas. Si hay que girar mucho, se repite (FC12)."
+      },
+      {
+        "pregunta": "¿Por qué conviene una banqueta sin respaldo para la foto carnet?",
+        "opciones": [
+          "Porque ocupa menos lugar en el local",
+          "Porque el trámite lo exige",
+          "Porque obliga a sentarse derecho y no hundirse",
+          "Porque la banqueta queda más lejos del fondo"
+        ],
+        "correcta": 2,
+        "explicacion": "En una silla con respaldo la gente se tira atrás y los hombros caen (FC09)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Dirigir a la persona",
+    "tareas": [
+      {
+        "id": "fc-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu guion de indicaciones para una foto carnet, desde que la persona se sienta hasta el último disparo: una indicación por vez y en positivo. Practicalo con una compañera y contá qué ajustaste (FC13 a FC15).",
+        "ayuda": "Incluí cómo pedís que mire al lente, cómo corregís el mentón y cómo avisás que vas a disparar."
+      },
+      {
+        "id": "fc-m4-t2",
+        "tipo": "texto",
+        "consigna": "Contá una foto difícil que te tocó (o que te imaginás): un bebé, un nene inquieto, alguien con anteojos con reflejo o una persona muy nerviosa. ¿Qué hiciste o qué harías, con lo que vimos en FC16 y FC17?",
+        "ayuda": "Si es un caso real, no pongas el nombre del cliente."
+      },
+      {
+        "id": "fc-m4-t3",
+        "tipo": "opcion",
+        "consigna": "¿Con quién te cuesta más sacar una foto?",
+        "opciones": [
+          "Bebés",
+          "Chicos inquietos",
+          "Personas nerviosas o que odian las fotos",
+          "Personas con anteojos",
+          "Personas apuradas"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la mejor forma de dar indicaciones?",
+        "opciones": [
+          "Señalar lo que está haciendo mal para que lo corrija",
+          "No decir nada y esperar que la persona se acomode sola",
+          "Todas juntas al principio, así la persona ya sabe todo",
+          "Una por vez, en positivo, y decir «perfecto» cuando sale bien"
+        ],
+        "correcta": 3,
+        "explicacion": "Varias órdenes juntas traban. Una por vez, diciendo qué hacer y no qué está mal (FC13)."
+      },
+      {
+        "pregunta": "Aparece papada en la foto. ¿Qué le pedís?",
+        "opciones": [
+          "Que levante bien el mentón",
+          "Que gire la cabeza hacia un costado",
+          "Que se tire hacia atrás en la silla",
+          "Que adelante un poquito la cara y baje apenas el mentón"
+        ],
+        "correcta": 3,
+        "explicacion": "Es el truco de la tortuga: la cara hacia adelante define la mandíbula. Y nunca se le dice «tenés papada» (FC14)."
+      },
+      {
+        "pregunta": "En el carnet piden expresión neutra. ¿Qué indicación ayuda?",
+        "opciones": [
+          "«Poné cara seria, como enojado»",
+          "«Pensá en algo lindo, pero sin sonreír con la boca»",
+          "«Sonreí mostrando los dientes»",
+          "«Apretá los labios fuerte»"
+        ],
+        "correcta": 1,
+        "explicacion": "Neutra no es de mal humor: boca cerrada sin apretar y ojos tranquilos (FC15)."
+      },
+      {
+        "pregunta": "El trámite permite anteojos pero hay reflejo en los cristales. ¿Qué probás primero?",
+        "opciones": [
+          "Sacar la foto sin luz",
+          "Inclinar apenas los anteojos levantando un poco las patillas",
+          "Subir la exposición para que el reflejo no se note",
+          "Dejarlo así, porque el trámite los permite"
+        ],
+        "correcta": 1,
+        "explicacion": "Al inclinar los anteojos, el reflejo se va hacia abajo. Si no alcanza, se corre un poco la luz (FC16)."
+      },
+      {
+        "pregunta": "Le sacás foto a un nene y la mamá quiere ayudar. ¿Dónde conviene que se ubique?",
+        "opciones": [
+          "Fuera del local, para que no lo distraiga",
+          "Al lado del nene, para tranquilizarlo",
+          "Al lado tuyo pero agachada",
+          "Detrás de la cámara, para que el nene mire hacia el lente"
+        ],
+        "correcta": 3,
+        "explicacion": "Si la mamá está al costado, el nene la mira a ella. Detrás de la cámara, la mirada va al lente (FC17)."
+      },
+      {
+        "pregunta": "Necesitás acomodarle el cuello de la camisa a un cliente. ¿Qué hacés?",
+        "opciones": [
+          "Lo dejás así: no se toca a los clientes",
+          "Lo corregís después en el editor",
+          "Lo acomodás sin decir nada, para no hacerle perder tiempo",
+          "Le preguntás «¿te acomodo el cuello?» y, si dice que sí, lo hacés rápido"
+        ],
+        "correcta": 3,
+        "explicacion": "Primero se pide permiso. Si a la persona no le gusta que la toquen, se le muestra qué acomodar (FC13)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · La foto carnet de punta a punta",
+    "tareas": [
+      {
+        "id": "fc-m5-t1",
+        "tipo": "texto",
+        "consigna": "Hacé la rutina completa de la foto carnet (FC19) con una compañera, cronometrá cuánto tardás y armá la plancha en la pantalla Foto carnet. Contá qué ajustes usaste en «Retoque» y por qué (FC21).",
+        "ayuda": "Si es una práctica, no la imprimas salvo que Daniel lo autorice: alcanza con ver la plancha armada."
+      },
+      {
+        "id": "fc-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje de WhatsApp que le mandarías a un cliente que pregunta por foto carnet para una visa: que te pase los requisitos escritos y qué tiene que traer (FC18).",
+        "ayuda": "No adivines la medida: pedí la indicación escrita."
+      },
+      {
+        "id": "fc-m5-t3",
+        "tipo": "opcion",
+        "consigna": "Del recorrido en FOTOFFICE, ¿qué paso te genera más dudas?",
+        "opciones": [
+          "Abrir el editor desde «Preparar» en el Mostrador",
+          "Buscar al cliente en «El cliente (opcional)»",
+          "Encuadrar con las guías",
+          "El retoque",
+          "Armar la plancha e imprimir en tamaño real"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "El cliente pide una medida que no está en «Medidas más usadas». ¿Qué hacés?",
+        "opciones": [
+          "Le decís que esa medida no se puede hacer",
+          "Elegís «Otra medida» y cargás «Ancho (cm)» y «Alto (cm)» como dice la indicación escrita",
+          "Usás la más parecida de la lista",
+          "Imprimís una 4 × 4 y la recortás a ojo"
+        ],
+        "correcta": 1,
+        "explicacion": "El editor permite otra medida, con lados de al menos 2 cm. Se anota la medida exacta de la indicación (FC18)."
+      },
+      {
+        "pregunta": "La foto carnet se cobra en el momento. ¿Desde dónde abrís el editor?",
+        "opciones": [
+          "Siempre desde la pantalla Clientes",
+          "Desde Impresión → Configuración",
+          "Desde el renglón del producto en el ticket del Mostrador, con «Preparar»",
+          "Desde la Bandeja de WhatsApp"
+        ],
+        "correcta": 2,
+        "explicacion": "En la venta, el renglón del producto de foto carnet tiene «Preparar»; la impresora y la hoja salen del producto. Al terminar, «Listo» (FC20)."
+      },
+      {
+        "pregunta": "¿Para qué sirve elegir al cliente en «El cliente (opcional)»?",
+        "opciones": [
+          "Para que la foto se publique en su perfil",
+          "No sirve para nada: es solo un dato decorativo",
+          "Para que el sistema le cobre automáticamente",
+          "Para que la foto quede en su ficha y la próxima vez se pueda reusar sin sacar otra"
+        ],
+        "correcta": 3,
+        "explicacion": "Las fotos carnet guardadas en la ficha aparecen en el editor para volver a usarlas (FC20)."
+      },
+      {
+        "pregunta": "¿Qué no se hace en el paso «Retoque» de una foto carnet?",
+        "opciones": [
+          "Corregir una piel naranja con Temperatura",
+          "Aclarar un fondo grisáceo con Blancos",
+          "Aclarar un poco una foto oscura con Exposición",
+          "Borrar lunares, afinar la cara o cambiar rasgos"
+        ],
+        "correcta": 3,
+        "explicacion": "El retoque corrige la toma; en un documento la persona tiene que ser reconocible (FC21)."
+      },
+      {
+        "pregunta": "¿Por qué la plancha se imprime en tamaño real, sin «ajustar a la página»?",
+        "opciones": [
+          "Porque «ajustar a la página» deja la foto en blanco y negro",
+          "Porque si la impresora la achica o agranda, las fotos dejan de medir lo que pide el trámite",
+          "Porque así la impresora gasta menos tinta",
+          "Porque si no, las guías se imprimen"
+        ],
+        "correcta": 1,
+        "explicacion": "El archivo sale a 300 ppp con la medida exacta; ajustarlo la cambia. Ante una medida nueva, se mide con regla (FC21)."
+      },
+      {
+        "pregunta": "¿Por qué se sacan tres o cuatro fotos aunque la primera parezca buena?",
+        "opciones": [
+          "Porque la plancha usa una foto distinta en cada lugar",
+          "Porque la cámara necesita calentar",
+          "Porque en alguna parpadea o mueve la boca, y elegir es más rápido que repetir la sesión",
+          "Porque el trámite pide varias fotos distintas"
+        ],
+        "correcta": 2,
+        "explicacion": "Elegir entre cuatro lleva segundos; repetir porque la única tenía los ojos cerrados, no (FC19)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · El retrato de mostrador",
+    "tareas": [
+      {
+        "id": "fc-m6-t1",
+        "tipo": "texto",
+        "consigna": "Practicá las tres poses básicas (tres cuartos, inclinada hacia la cámara y de pie) con una compañera, con la receta de tres variantes y tres o cuatro disparos cada una. Contá cuál le quedó mejor y por qué (FC23 y FC24).",
+        "ayuda": "Fijate en los hombros, el mentón y las manos."
+      },
+      {
+        "id": "fc-m6-t2",
+        "tipo": "texto",
+        "consigna": "Acompañá a una compañera a elegir entre cuatro de sus retratos, descartando de a pares. Escribí las frases que usaste y cuál eligió (FC25).",
+        "ayuda": "Hablá de la foto, no de la cara: «en esta la luz te favorece más»."
+      },
+      {
+        "id": "fc-m6-t3",
+        "tipo": "texto",
+        "consigna": "Escribí las tres preguntas que le hacés a un cliente que pide un retrato, antes de prender la luz (FC22).",
+        "ayuda": "Para qué es, cómo quiere verse y cómo lo necesita."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la diferencia principal entre una foto carnet y un retrato de mostrador?",
+        "opciones": [
+          "El retrato siempre es en blanco y negro",
+          "El carnet se saca de pie y el retrato sentado",
+          "No hay diferencia: es la misma foto en otro tamaño",
+          "El carnet es para que te reconozcan; el retrato, para que te veas bien"
+        ],
+        "correcta": 3,
+        "explicacion": "Por eso cambian la luz, la pose, la expresión y el encuadre (FC22)."
+      },
+      {
+        "pregunta": "¿Cómo es la pose de tres cuartos?",
+        "opciones": [
+          "De frente, con los hombros derechos como en el carnet",
+          "La persona de perfil, mirando a un costado",
+          "De espaldas, girando la cabeza",
+          "El cuerpo girado unos 45 grados hacia la luz y la cara volviendo hacia la cámara"
+        ],
+        "correcta": 3,
+        "explicacion": "Los hombros en diagonal afinan la figura. Es la pose clásica del perfil profesional (FC23)."
+      },
+      {
+        "pregunta": "Un cliente pide un retrato y no encontrás el producto en el catálogo. ¿Qué hacés?",
+        "opciones": [
+          "Lo consultás con Daniel antes de decir un precio",
+          "Le decís que no se hacen retratos",
+          "Inventás un precio razonable",
+          "Le cobrás lo mismo que una foto carnet"
+        ],
+        "correcta": 0,
+        "explicacion": "Cómo se carga y cuánto sale lo decide Daniel y está en el catálogo de FOTOFFICE (FC22)."
+      },
+      {
+        "pregunta": "¿Cuál es la receta para tener variedad sin cansar al cliente?",
+        "opciones": [
+          "Una sola foto, para no hacerle perder tiempo",
+          "Cuarenta fotos seguidas, para tener de todo",
+          "Tres variantes, con tres o cuatro disparos de cada una",
+          "Cambiar pose, expresión y encuadre todo a la vez en cada foto"
+        ],
+        "correcta": 2,
+        "explicacion": "Entre diez y quince fotos en cinco minutos, cambiando una cosa por vez (FC24)."
+      },
+      {
+        "pregunta": "¿Cómo acompañás al cliente a elegir su retrato?",
+        "opciones": [
+          "Le mostrás todas las fotos en la pantalla de la cámara y esperás",
+          "Elegís vos sin mostrarle, para no hacerlo perder tiempo",
+          "Preseleccionás las buenas y le mostrás de a dos, en grande, hasta que quede una",
+          "Le mandás todas por WhatsApp para que elija en su casa"
+        ],
+        "correcta": 2,
+        "explicacion": "Mostrar quince fotos angustia. Tres o cuatro buenas, en grande y de a pares (FC25)."
+      },
+      {
+        "pregunta": "Te gustó mucho un retrato y querés usarlo como muestra del estudio. ¿Qué corresponde?",
+        "opciones": [
+          "Publicarlo, porque lo sacó el estudio",
+          "Usarlo sin nombre, así no hace falta permiso",
+          "Mostrárselo a otros clientes en el mostrador",
+          "Pedirle permiso al cliente antes de usarlo"
+        ],
+        "correcta": 3,
+        "explicacion": "Las fotos son del cliente: no se publican ni se muestran a otros sin permiso (FC25)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Errores típicos y control final",
+    "tareas": [
+      {
+        "id": "fc-m7-t1",
+        "tipo": "texto",
+        "consigna": "Sacá tres fotos de práctica con un error a propósito cada una (por ejemplo: movida, con sombra en el fondo y con el foco en la oreja). Pasáselas a una compañera para que diga qué error tiene cada una y cuál es su causa, y anotá si acertó (FC26 y FC27).",
+        "ayuda": "Usá la tabla de FC26 y las listas de FC27."
+      },
+      {
+        "id": "fc-m7-t2",
+        "tipo": "texto",
+        "consigna": "Imprimí o copiá a mano la lista de control de FC28 y pegala cerca del rincón del estudio, si Daniel está de acuerdo. Después de una semana, contá si te ayudó a encontrar algún error.",
+        "ayuda": "Si no hubo errores, contá qué punto de la lista te costó más revisar."
+      },
+      {
+        "id": "fc-m7-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué error te pasó más veces?",
+        "opciones": [
+          "Fotos movidas o desenfocadas",
+          "Sombra en el fondo",
+          "Reflejo en los anteojos",
+          "Cabeza inclinada u hombros desparejos",
+          "Recorte torcido o con filo",
+          "Todavía no saqué fotos en el estudio"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo distinguís una foto movida de una desenfocada?",
+        "opciones": [
+          "En la movida todo sale borroso en la misma dirección; en la desenfocada algo está nítido, pero no la cara",
+          "La movida es más oscura y la desenfocada más clara",
+          "La desenfocada siempre tiene granitos",
+          "No hay diferencia: son lo mismo con otro nombre"
+        ],
+        "correcta": 0,
+        "explicacion": "La movida se arregla con más luz y tiempo de exposición más corto; la desenfocada, con el foco en los ojos (FC26)."
+      },
+      {
+        "pregunta": "Todas las fotos de la tarde salen apenas borrosas. ¿Qué es lo más probable?",
+        "opciones": [
+          "Que el fondo está sucio",
+          "Que una luz no encendió y la cámara alargó el tiempo de exposición",
+          "Que la tarjeta de memoria está llena",
+          "Que el cliente usó anteojos"
+        ],
+        "correcta": 1,
+        "explicacion": "Con menos luz, el tiempo de exposición se alarga y cualquier movimiento se nota (FC26)."
+      },
+      {
+        "pregunta": "¿Se puede arreglar una foto movida en el paso «Retoque»?",
+        "opciones": [
+          "Sí, subiendo el Contraste",
+          "Sí, subiendo la Exposición",
+          "Sí, achicando la foto en la plancha",
+          "No: se repite con el cliente todavía sentado"
+        ],
+        "correcta": 3,
+        "explicacion": "Ningún ajuste del retoque arregla una foto movida o desenfocada (FC26)."
+      },
+      {
+        "pregunta": "Aparecen ojeras marcadas en la foto. ¿Cuál es la causa más probable?",
+        "opciones": [
+          "El fondo demasiado lejos",
+          "Tiempo de exposición muy corto",
+          "La cámara a la altura de los ojos",
+          "Luz muy alta o la luz del techo del local"
+        ],
+        "correcta": 3,
+        "explicacion": "La luz que baja desde arriba deja los ojos en sombra (FC05 y FC27)."
+      },
+      {
+        "pregunta": "¿En qué orden conviene hacer la revisión de diez segundos?",
+        "opciones": [
+          "Fondo, ropa, zapatos y después la cara",
+          "Ojos, cara, borde de la cabeza, hombros y fondo",
+          "Solo los ojos: lo demás se arregla en el editor",
+          "Primero se imprime y después se revisa en papel"
+        ],
+        "correcta": 1,
+        "explicacion": "De lo más importante a lo menos, con la persona todavía sentada (FC27)."
+      },
+      {
+        "pregunta": "¿Qué incluye la lista de control antes de despedir al cliente de una foto carnet?",
+        "opciones": [
+          "Solo que la foto le guste al cliente",
+          "Que la foto esté publicada en Instagram",
+          "Medida, cara, fondo, recorte, cliente elegido en el editor y venta cobrada",
+          "Medida y precio"
+        ],
+        "correcta": 2,
+        "explicacion": "Son seis puntos que se revisan en un minuto con el cliente en el local (FC28)."
+      }
+    ]
+  }
+}

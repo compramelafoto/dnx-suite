@@ -110,6 +110,8 @@ Un objeto con una clave por módulo (`m1`, `m2`… igual que los números de mó
   "kicker": "DNX Estudio · Cuaderno de estudio",
   "bajada": "Una o dos frases que dicen qué vas a aprender.",
   "descripcion": "Una línea para la lista de Capacitaciones (qué es y cuántas clases).",
+  "categoria": "Ventas y clientes",
+  "etiquetas": ["Mostrador", "WhatsApp", "Atención"],
   "saltear": ["Mapa del curso"],
   "corrige": "Daniel",
   "como_estudiar": ["Párrafo: cómo está organizado, cuánto dura cada clase, que al final de cada módulo hay tareas y una mini evaluación."],
@@ -125,3 +127,14 @@ Un objeto con una clave por módulo (`m1`, `m2`… igual que los números de mó
 `figuras` es opcional: código de clase → HTML de un gráfico que se muestra debajo del título (mirá las clases de
 `ventas/diagramas.py` para las clases CSS disponibles: `fig`, `cols3`, `card on`, `flow`, `stairs`…). Si no
 estás seguro, dejalo vacío.
+
+## Categorías, etiquetas e índice
+
+En FOTOFFICE → Capacitaciones los cursos se muestran agrupados por `categoria` y se pueden filtrar por
+`etiquetas`. Categorías en uso, en este orden: **Primeros pasos**, **Ventas y clientes**, **Productos**,
+**Fotografía**, **Gestión del local** (otra categoría se muestra después; sin categoría va a «Otros»).
+Etiquetas: de 2 a 5 palabras cortas, reusando las que ya existen (Mostrador, WhatsApp, Caja, FOTOFFICE,
+Instagram, Eventos…) para que el filtro junte cursos.
+
+El `indice.json` que lee FOTOFFICE se arma con `python3 indice.py <salida.json>` a partir de todos los
+`meta.json` (el curso de closer va fijo dentro del script). Si sumás un curso, agregá su slug a `ORDEN`.
