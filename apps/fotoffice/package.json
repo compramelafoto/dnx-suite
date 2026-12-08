@@ -42,6 +42,7 @@
     "@repo/template-engine": "workspace:*",
     "@repo/template-engine-renderer": "workspace:*",
     "@repo/quick-search": "workspace:*",
+    "@repo/social-pieces": "workspace:*",
     "bcryptjs": "^3.0.3",
     "hls.js": "1.6.16",
     "leaflet": "^1.9.4",

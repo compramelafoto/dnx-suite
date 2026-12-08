@@ -716,6 +716,9 @@ importers:
       '@repo/quick-search':
         specifier: workspace:*
         version: link:../../packages/quick-search
+      '@repo/social-pieces':
+        specifier: workspace:*
+        version: link:../../packages/social-pieces
       '@repo/template-editor-core':
         specifier: workspace:*
         version: link:../../packages/template-editor-core
