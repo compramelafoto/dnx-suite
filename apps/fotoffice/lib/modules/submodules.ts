@@ -10,6 +10,7 @@ import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { STORE_MODULE_KEY } from "@/lib/store/constants";
 import { MEMBERSHIP_DUES_MODULE_KEY } from "@/lib/membership/constants";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
+import { HISTORIAS_FEATURE } from "@/lib/historias/constantes";
 import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 import { GOVERNANCE_MODULE_KEY } from "@/lib/governance/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
@@ -658,6 +659,16 @@ const COMUNICACION: SubmoduleItem[] = [
     icon: "Palette",
     description: "El diseño de las placas, con el mismo diseñador del carnet.",
     requiresManage: true,
+    activeMatch: "under",
+  },
+  {
+    // Sólo los espacios que usan las historias de eventos (hoy, DNX Estudio).
+    href: "/comunicacion/historias",
+    label: "Historias",
+    icon: "Frame",
+    description: "Las historias de Instagram que salen solas con las fotos de los eventos: cola, historial, saludos y ajustes.",
+    requiresManage: false,
+    requiresFeature: HISTORIAS_FEATURE,
     activeMatch: "under",
   },
 ];

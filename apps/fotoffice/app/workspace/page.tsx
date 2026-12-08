@@ -7,6 +7,8 @@ import { getEnabledModuleKeysForWorkspace } from "@/lib/modules/gating";
 import { resolveEnabledNavModules } from "@/lib/modules/nav";
 import { workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
+import { HISTORIAS_FEATURE } from "@/lib/historias/constantes";
+import { workspaceUsaHistorias } from "@/lib/historias/panel-servidor";
 import { submodulesFor } from "@/lib/modules/submodules";
 import { loadPersonVocabulary } from "@/lib/vocabulario/load";
 import { getGrantedActions, getModuleLevels } from "@/lib/permissions/module-access";
@@ -50,10 +52,11 @@ export default async function WorkspaceHomePage() {
     resolveWorkspaceRole(user.id, workspaceId),
     getModuleLevels(user.id, workspaceId),
   ]);
-  const [datos, actions, usaBox] = await Promise.all([
+  const [datos, actions, usaBox, usaHistorias] = await Promise.all([
     loadWorkspaceHome({ workspaceId, levels, now }),
     getGrantedActions(user.id, workspaceId),
     workspaceUsaBoxMensual(workspaceId),
+    workspaceUsaHistorias(workspaceId),
   ]);
   // Las mismas acciones sensibles que usa el menú lateral (`AdminShell`), con la misma función.
   // `fullAccess`: dueño o admin (`isFullAccessRole`), igual que el menú; decide Cobros.
@@ -61,7 +64,7 @@ export default async function WorkspaceHomePage() {
     levels,
     actions,
     fullAccess: isFullAccessRole(role),
-    features: usaBox ? [BOX_MENSUAL_FEATURE] : [],
+    features: [...(usaBox ? [BOX_MENSUAL_FEATURE] : []), ...(usaHistorias ? [HISTORIAS_FEATURE] : [])],
   };
   // Sólo para el aviso "Completar los datos de la institución", que lleva a Configuración.
   const admin = canManageWorkspaceSettings(role);
