@@ -37,6 +37,13 @@ describe("leerUpdate", () => {
     expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
   });
 
+  it("/start en un grupo guarda el nombre del grupo, no el de quien tocó el enlace", () => {
+    const de = { id: 9, first_name: "Photo" };
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup", title: " DNX Lavalle " }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", nombre: "DNX Lavalle" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+    expect(leerUpdate({ message: { chat: { id: 9, type: "private", title: "x" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+  });
+
   it("/start sin código y desde un grupo", () => {
     expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: null });
   });
