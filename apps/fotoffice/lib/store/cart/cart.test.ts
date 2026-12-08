@@ -64,7 +64,7 @@ describe("nombre, detalle y ficha de la línea", () => {
   it("producto", () => {
     expect(cartLineName(line())).toBe("Remera");
     expect(cartLineDetail(line())).toBeNull();
-    expect(cartLineDetail(line({ variantName: "M" }))).toBe("Talle M");
+    expect(cartLineDetail(line({ variantName: "M" }))).toBe("M");
     expect(cartLineHref("/w/x/tienda", line())).toBe("/w/x/tienda/remera");
   });
   it("obra", () => {
