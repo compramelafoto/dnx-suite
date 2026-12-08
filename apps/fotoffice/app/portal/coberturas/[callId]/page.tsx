@@ -1,12 +1,10 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
+import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace";
 import { requireAuth } from "@/lib/auth";
-import { loadPortalContext } from "@/lib/portal/access";
-import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
-import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
-import { loadCallForPortal, loadCollaboratorProfile } from "@/lib/coverages/repository";
-import { perfilHabilitado } from "@/lib/coverages/colaboradores";
+import { resolverEnlaceDeConvocatoria } from "@/lib/coverages/acceso-por-enlace-server";
+import { loadCallForPortal } from "@/lib/coverages/repository";
 import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { puedePostularse, type CandidatoAConvocatoria } from "@/lib/coverages/elegibilidad";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
@@ -17,6 +15,18 @@ export const dynamic = "force-dynamic";
 
 /**
  * El detalle de una convocatoria: qué actividad es, cuándo, dónde y qué roles hacen falta.
+ *
+ * **Es el enlace que viaja por correo**, así que lo primero que pasa acá es resolver de qué
+ * institución es la convocatoria —desde el `callId`, no desde la persona— y recién después
+ * verificar si quien la abre puede verla (ver `lib/coverages/acceso-por-enlace-server.ts`).
+ * Antes era al revés: se resolvía la institución desde la persona (la cookie del último perfil;
+ * si no, su ficha ACTIVE más antigua) y se buscaba la convocatoria ahí adentro, con lo cual el
+ * `callId` del enlace no decidía nada. El coordinador sin ficha de socio terminaba en `/portal`
+ * y quien era socio de otra institución terminaba en el portal de esa otra, los dos sin una
+ * palabra de explicación.
+ *
+ * Cuando no puede verla, la pantalla se lo dice con el nombre de la institución y el motivo, y no
+ * muestra ni un dato de la cobertura (ver `SinAccesoAlEnlace`).
  *
  * La dirección se muestra completa (§3.4 del diseño): quien la ve es un colaborador con sesión
  * iniciada, y sin la dirección no puede decidir si le queda cerca. Lo único que NO se muestra
@@ -34,30 +44,15 @@ export default async function PortalCoberturaDetallePage({
   params: Promise<{ callId: string }>;
 }) {
   const user = await requireAuth();
-  const context = await loadPortalContext(user.id);
-  if (!context) redirect("/portal");
-  if (!(await isModuleEnabledForWorkspace(context.workspace.id, COVERAGES_MODULE_KEY))) {
-    redirect("/portal");
-  }
-
-  const perfil = await loadCollaboratorProfile({
-    workspaceId: context.workspace.id,
-    memberId: context.member.id,
-  });
-  if (!perfilHabilitado(perfil)) {
-    return (
-      <div className="space-y-6">
-        <Volver />
-        <section className="fo-card p-6 text-sm text-[var(--fo-muted)]">
-          Todavía no estás habilitado para anotarte a una cobertura. Hablá con la coordinación
-          si querés sumarte como voluntario.
-        </section>
-      </div>
-    );
-  }
-
   const { callId } = await params;
-  const call = await loadCallForPortal({ workspaceId: context.workspace.id, callId });
+
+  const enlace = await resolverEnlaceDeConvocatoria({ userId: user.id, callId });
+  if (enlace.estado === "NO_EXISTE") notFound();
+  if (enlace.estado === "SIN_ACCESO") return <SinAccesoAlEnlace motivo={enlace.motivo} />;
+
+  const call = await loadCallForPortal({ workspaceId: enlace.workspaceId, callId });
+  // La convocatoria existía un momento antes (`resolverEnlaceDeConvocatoria` la encontró): si
+  // ahora no está, la borraron entre las dos consultas.
   if (!call) notFound();
 
   const ahora = new Date();
@@ -75,11 +70,11 @@ export default async function PortalCoberturaDetallePage({
     const yaEstaAsignado = call.coverage.roles.some((otro) =>
       otro.assignments.some(
         (a) =>
-          a.memberId === context.member.id &&
+          a.memberId === enlace.member.id &&
           (ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(a.status),
       ),
     );
-    const yaSePostulo = r.applications.some((a) => a.memberId === context.member.id);
+    const yaSePostulo = r.applications.some((a) => a.memberId === enlace.member.id);
 
     const candidato: CandidatoAConvocatoria = {
       tienePerfilActivo: true, // ya se verificó arriba: sin esto, la pantalla ni siquiera llega acá
@@ -97,6 +92,18 @@ export default async function PortalCoberturaDetallePage({
       <Volver />
 
       <header className="space-y-2">
+        {/*
+          De qué institución es, dicho acá y siempre.
+
+          Quien llega por el enlace del correo puede ser socio de dos instituciones, y el
+          encabezado del portal muestra la que trae "recordada" en la cookie — que no tiene por
+          qué ser esta. Resolver la convocatoria desde el `callId` arregla a dónde lleva el
+          enlace; esta línea arregla lo otro que quedaba: que se entienda de quién es lo que
+          está mirando, sin depender de lo que diga el marco de alrededor.
+        */}
+        <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">
+          Convocatoria de {enlace.institucion}
+        </p>
         <h1 className="text-2xl font-semibold tracking-tight">{call.title}</h1>
         {call.publicSummary ? (
           <p className="text-sm leading-relaxed text-[var(--fo-muted)]">{call.publicSummary}</p>
