@@ -283,3 +283,67 @@ Daniel tiene que aprobar en Meta lo que pida permisos o aceptar términos.
 - Cómo llega el job de Cloud Run a la base de FOTOFFICE (secreto en Secret Manager, como el
   worker de video de CLF).
 - Cómo mover lo genérico de CLF a `packages/social-publisher` sin romper CLF.
+
+## 11. Cambios pedidos por Daniel (08/12), después de ver la hoja de collages
+
+Estos puntos **reemplazan** lo que diga el resto del documento donde choquen.
+
+### 11.1 Collages: sobrios, sin frases, sin cortar cabezas
+
+- **No le gustaron** los 29 primeros: palabras como «princesa», las cursivas doradas, los recortes
+  redondos, lo «colorinche», las frases («trilladas, poco naturales») y las fotos con cabezas cortadas.
+- **Texto de la pieza:** sólo el **nombre del evento**, sin frase. Formato: «XV Jazmin»,
+  «Boda de Sofía y Franco», «Cumple Juan», «Bautismo Gianni», «Sesión Guillermina». Sigue valiendo
+  **nunca apellidos** (galerías «Fotos de Nombre Apellido» → sólo el nombre de pila, o nada si no se
+  puede). Editable por galería con `nombreHistoria`. Se borra el banco de frases.
+- **Estilo:** sobrio y editorial. Fondos lisos (blanco, negro, gris muy oscuro, crema), una sola
+  tipografía de palo seco o serif recta, **sin cursivas doradas, sin círculos ni óvalos, sin neón,
+  sin degradados de colores**. Marcos rectos finos, márgenes, tira de película o contacto en blanco y
+  negro están bien.
+- **Cabezas:** cada hueco tiene **la misma proporción que la foto** que recibe (2:3 vertical o 3:2
+  horizontal, que es como salen de la cámara), así la foto entra **entera, sin recorte**. Si una
+  plantilla necesita otra proporción, el recorte sólo puede sacar de los costados de una vertical o
+  de arriba/abajo de una horizontal un máximo de 10 %, y nunca de arriba en una vertical.
+- Mínimo **12** plantillas (menos variedad pero buenas), de 1 a 4 fotos. Se vuelve a mostrar una hoja
+  a Daniel, **con las fotos de una sola galería real por collage** y su nombre real.
+
+### 11.2 Historias con dedicatoria (nuevo)
+
+- **Bodas:** cada año, en la fecha de la boda, una historia «Feliz aniversario» para los novios.
+- **XV:** cada año en el cumpleaños de la quinceañera, «Felices 16», «Felices 17»… (15 + los años que
+  pasaron desde la fiesta). Daniel aceptó también «Feliz cumple» a secas: se usa «Felices N» hasta
+  los 20 y «Feliz cumple» desde los 21.
+- **Fecha del cumpleaños:** la de la pintada. Si la fiesta fue de noche y pasó la medianoche, cuenta
+  la fecha **después de las 00:00**; si fue de día, la de ese día.
+- **Siempre en @dnxfotografia**, etiquetando a los **protagonistas** (quinceañera, novia, novio) y a
+  @dnxestudio. Se publica a las **00:00 ART** del día (saludo de medianoche).
+- **Pieza:** una foto (la mejor vertical de la protagonista o de la pareja) con el texto
+  «Felices 16, Jazmín» / «Feliz aniversario, Sofía y Franco» y el logo de DNX Fotografía.
+  Mismo estilo sobrio de 11.1.
+- Sólo para galerías de **fiesta**: tipo XV o BODA y nombre sin «sesión», «pre», «book», «previa».
+- No cuentan para el cupo de 3 historias por evento; sí para el de 5 por día de la cuenta.
+
+### 11.3 Fechas reales: se leen de las fotos
+
+- La fecha de `FotofficeProyecto.eventDate` **no es la del evento** en muchas galerías (es la de
+  creación o entrega: «Boda Marilina y Matías» figura un martes). La fecha y hora reales están en
+  los datos de cámara (EXIF `DateTimeOriginal`) de los originales.
+- FOTOFFICE lee, en producción, el EXIF de una muestra de originales de cada galería XV/BODA de
+  fiesta (pidiendo sólo los primeros 256 KB de cada archivo): las primeras fotos y las últimas por
+  `order`. La hora de la cámara se toma **tal cual** como hora argentina (se lee el texto EXIF, no se
+  convierte por zona del servidor).
+- Guarda en la galería: `fechaEvento` (día de la ceremonia/fiesta), `pasoMedianoche` (hay fotos entre
+  00:00 y 06:00 del día siguiente) y `fechaFestejo` (aniversario = `fechaEvento`; cumpleaños =
+  `fechaEvento` + 1 día si `pasoMedianoche`, si no `fechaEvento`). Si las fotos muestran fechas
+  imposibles (más de 2 días de diferencia, o año distinto del de la galería por más de 1), la marca
+  «revisar» y no programa dedicatorias.
+- Daniel puede **corregir a mano** `fechaFestejo` y los protagonistas en la caja de la galería.
+- El panel muestra la **lista de aniversarios y cumpleaños** (fecha, evento, años, protagonistas,
+  estado) ordenada por próxima fecha.
+
+### 11.4 Protagonistas
+
+- Se guardan en la galería como lista de cuentas de Instagram (`protagonistas`).
+- Se llenan del cuestionario (XV: `instagram`; bodas: `novia_instagram`, `novio_instagram`) con la
+  misma regla de `extraerInstagram`, y a mano en la caja de la galería para los eventos viejos.
+- También se etiquetan en las historias comunes del evento (además de DNX y proveedores).
