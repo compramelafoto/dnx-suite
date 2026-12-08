@@ -10,6 +10,7 @@ import { guiaDeAtencion, RETIRO_VHS_APROXIMADO_ARS } from "./guia";
  *   la cuenta es correcta aunque la cantidad la proponga el bot.
  * - la suma de cantidades que dijo el cliente en un mismo mensaje × un precio respaldado ("2 casetes y
  *   1 CD", que cuestan lo mismo: 3 × $12.000 = $36.000).
+ * - la suma de dos de esos importes (el total de un pedido con dos renglones: casetes + pendrive).
  * - los porcentajes que fija la propia guía del bot (por ejemplo, la seña del 50 %).
  * Un precio inventado sigue sin pasar. Módulo PURO.
  */
@@ -56,6 +57,14 @@ export function cifrasRespaldadasEnAtencion(history: readonly unknown[], appende
     if (total <= MAX_CANTIDAD) cantidades.add(total);
   }
   const importes = [...ok].filter((c) => c.startsWith("$")).map((c) => Number(c.slice(1))).filter((v) => v >= IMPORTE_MINIMO);
+  // El total de un pedido de dos renglones: dos importes ya escritos, sumados ("2 casetes a $12.000 =
+  // $24.000 + el pendrive de $35.000 = $59.000"). Sólo importes escritos, no los productos
+  // calculados: si no, cualquier monto termina pasando. De a dos alcanza para el caso común.
+  // Los montos aproximados del retiro de VHS no se suman: son un rango, no un precio.
+  const sumables = importes.filter((v) => v !== RETIRO_VHS_APROXIMADO_ARS.desde && v !== RETIRO_VHS_APROXIMADO_ARS.hasta);
+  const sumas: number[] = [];
+  if (sumables.length <= 300) for (let i = 0; i < sumables.length; i++) for (let j = i; j < sumables.length; j++) sumas.push(sumables[i] + sumables[j]);
   for (const precio of importes) for (const n of cantidades) ok.add(`$${precio * n}`);
+  for (const v of sumas) ok.add(`$${v}`);
   return ok;
 }
