@@ -62,6 +62,8 @@ export function ordenarGalerias(gs: GaleriaCandidata[], ahora: Date): GaleriaCan
 export type HistoriaExistente = {
   galeriaId: string;
   ordinal: number;
+  /** EVENTO | ANIVERSARIO | CUMPLE. En dedicatorias `ordinal` es el año calendario. */
+  motivo: string;
   cuenta: Cuenta;
   scheduleAt: Date;
   estado: string;
@@ -139,7 +141,8 @@ export function planificar(input: {
   const ordenadas = ordenarGalerias(input.galerias.filter(galeriaEntra), ahora);
 
   ordenadas.forEach((g, i) => {
-    const propias = existentes.filter((e) => e.galeriaId === g.id);
+    // Sólo las del evento marcan ordinales y separación; las dedicatorias sólo ocupan lugar y cupo (arriba).
+    const propias = existentes.filter((e) => e.galeriaId === g.id && e.motivo === "EVENTO");
     const ultimoOrdinal = propias.reduce((m, e) => Math.max(m, e.ordinal), 0);
     let ultimoDia: string | null = propias.length
       ? fechaART(new Date(Math.max(...propias.map((e) => e.scheduleAt.getTime()))))

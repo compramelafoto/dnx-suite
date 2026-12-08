@@ -25647,6 +25647,17 @@ model FotofficeGaleria {
   tipoEvento      String?
   /// Nombre que aparece en las historias (1 a 60 caracteres, CHECK).
   nombreHistoria  String?
+  /// Fecha real del evento (día calendario), leída de las fotos o puesta a mano.
+  fechaEvento     DateTime? @db.Date
+  /// Las fotos pasan de medianoche (la fiesta sigue al día siguiente); nulo = sin determinar.
+  pasoMedianoche  Boolean?
+  /// Fecha del festejo cuando difiere de la del evento.
+  fechaFestejo    DateTime? @db.Date
+  /// Las fechas leídas necesitan revisión humana.
+  fechasRevisar   Boolean   @default(false)
+  fechasLeidasEn  DateTime?
+  /// Nombres de los protagonistas (para dedicatorias).
+  protagonistas   String[]  @default([])
   publishedAt     DateTime?
   archivedAt      DateTime?
   ownerUserId     Int?
@@ -25715,6 +25726,8 @@ model FotofficeHistoria {
   workspaceId      String
   galeriaId        String
   ordinal          Int
+  /// EVENTO|ANIVERSARIO|CUMPLE (CHECK). En dedicatorias `ordinal` = año calendario.
+  motivo           String   @default("EVENTO")
   formato          String   @default("COLLAGE")
   cuenta           String
   scheduleAt       DateTime
@@ -25730,7 +25743,7 @@ model FotofficeHistoria {
   workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   galeria   FotofficeGaleria @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
 
-  @@unique([galeriaId, ordinal])
+  @@unique([galeriaId, motivo, ordinal])
   @@index([workspaceId, estado, scheduleAt])
   @@index([workspaceId, cuenta, scheduleAt])
 }

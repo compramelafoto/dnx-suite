@@ -114,8 +114,8 @@ describe("planificar", () => {
 
   it("continúa desde las existentes: sólo el ordinal 3, 2 días o más después del 2", () => {
     const existentes: HistoriaExistente[] = [
-      { galeriaId: "A", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "11:00"), estado: "SACADA" },
-      { galeriaId: "A", ordinal: 2, cuenta: "FOTOGRAFIA", scheduleAt: instanteART("2026-12-10", "11:00"), estado: "PROGRAMADA" },
+      { galeriaId: "A", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "11:00"), motivo: "EVENTO", estado: "SACADA" },
+      { galeriaId: "A", ordinal: 2, cuenta: "FOTOGRAFIA", scheduleAt: instanteART("2026-12-10", "11:00"), motivo: "EVENTO", estado: "PROGRAMADA" },
     ];
     const plan = planificar({ ahora: AHORA, ajustes: AJUSTES_POR_DEFECTO, galerias: [galeria("A")], existentes });
     expect(plan.length).toBe(1);
@@ -127,7 +127,7 @@ describe("planificar", () => {
     const ajustes = { ...AJUSTES_POR_DEFECTO, porDiaPorCuenta: 1 };
     // Galería ajena (no candidata) ya ocupa el primer lugar de ESTUDIO hoy.
     const existentes: HistoriaExistente[] = [
-      { galeriaId: "X", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", ajustes.horarios[0] ?? "09:00"), estado: "PROGRAMADA" },
+      { galeriaId: "X", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", ajustes.horarios[0] ?? "09:00"), motivo: "EVENTO", estado: "PROGRAMADA" },
     ];
     const plan = planificar({ ahora: AHORA, ajustes, galerias: [galeria("A")], existentes });
     const primera = plan.find((h) => h.ordinal === 1)!;
@@ -135,9 +135,22 @@ describe("planificar", () => {
     expect(diaART(primera.scheduleAt)).not.toBe("2026-12-08");
   });
 
+  it("las dedicatorias no cuentan para ordinales ni separación, pero sí ocupan lugar y cupo", () => {
+    const ajustes = { ...AJUSTES_POR_DEFECTO, porDiaPorCuenta: 1 };
+    const existentes: HistoriaExistente[] = [
+      // dedicatoria con ordinal = año: no debe frenar la cola del evento
+      { galeriaId: "A", ordinal: 2026, motivo: "ANIVERSARIO", cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "10:00"), estado: "PROGRAMADA" },
+    ];
+    const plan = planificar({ ahora: AHORA, ajustes, galerias: [galeria("A")], existentes });
+    expect(plan.map((h) => h.ordinal)).toEqual([1, 2, 3]);
+    // el cupo de ESTUDIO hoy (1) está usado por la dedicatoria; el ordinal 1 (ESTUDIO) no cae el 8
+    const primera = plan.find((h) => h.ordinal === 1)!;
+    expect(diaART(primera.scheduleAt)).not.toBe("2026-12-08");
+  });
+
   it("alterna a partir de la cuenta de la última historia existente", () => {
     const existentes: HistoriaExistente[] = [
-      { galeriaId: "A", ordinal: 1, cuenta: "FOTOGRAFIA", scheduleAt: instanteART("2026-12-08", "12:00"), estado: "PUBLICADA" },
+      { galeriaId: "A", ordinal: 1, cuenta: "FOTOGRAFIA", scheduleAt: instanteART("2026-12-08", "12:00"), motivo: "EVENTO", estado: "PUBLICADA" },
     ];
     // Índice 0 haría empezar en ESTUDIO; igual el ordinal 2 debe ser ESTUDIO y el 3 FOTOGRAFIA.
     const plan = planificar({ ahora: AHORA, ajustes: AJUSTES_POR_DEFECTO, galerias: [galeria("A")], existentes });
@@ -146,7 +159,7 @@ describe("planificar", () => {
 
   it("sólo bloquea el lugar exacto (cuenta, instante) ocupado", () => {
     const existentes: HistoriaExistente[] = [
-      { galeriaId: "X", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "10:00"), estado: "PROGRAMADA" },
+      { galeriaId: "X", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: instanteART("2026-12-08", "10:00"), motivo: "EVENTO", estado: "PROGRAMADA" },
     ];
     const plan = planificar({ ahora: AHORA, ajustes: AJUSTES_POR_DEFECTO, galerias: [galeria("A")], existentes });
     // ahora = 09:00; el 10:00 de ESTUDIO está tomado, el 12:00 del mismo día está libre.
