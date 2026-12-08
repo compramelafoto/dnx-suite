@@ -7,6 +7,10 @@ import type { DatosPedidoCatalogo, ResultadoPedidoCatalogo } from "@/lib/pedidos
 import type { PedidoFotolibro, RespuestaFotolibro } from "@/lib/fotolibro/bot";
 import type { Canal } from "../constantes";
 import type { FotoNumerada } from "./historial";
+import type { DatosCoordinacion, ResultadoCoordinacion } from "@/lib/puntos/coordinacion";
+import { coordinarVisitaPunto, elegirPunto, lineaDelPunto, recordatorioDelPunto } from "@/lib/puntos/herramienta-bot";
+import type { PuntoRecepcion } from "@/lib/puntos/puntos";
+import { prefijoDelChat } from "@/lib/pedidos/whatsapp";
 import { textoPresentacionXv } from "./presentacion-xv";
 import {
   elegirPaquete,
@@ -66,7 +70,7 @@ export type ChatAtencion = {
  * Lo que el bot NO hace en un chat de Instagram (spec 2026-11-18 §5.4): los pedidos se arman por
  * WhatsApp (las fotos llegan comprimidas y el pago y el seguimiento viven ahí).
  */
-export const HERRAMIENTAS_SOLO_WHATSAPP = ["armar_pedido_impresion", "armar_pedido", "cotizar_fotolibro", "estado_de_mi_pedido"] as const;
+export const HERRAMIENTAS_SOLO_WHATSAPP = ["armar_pedido_impresion", "armar_pedido", "cotizar_fotolibro", "estado_de_mi_pedido", "coordinar_visita_punto"] as const;
 export type DatosPresupuestoBot = {
   tipo: string;
   nombre: string;
@@ -113,6 +117,12 @@ export type DepsAtencion = {
   ) => Promise<{ ok: boolean; message: string }>;
   /** A quién pasa el chat después de la cotización: la responsable de las consultas nuevas (o el dueño). */
   vendedora: (workspaceId: string) => Promise<Vendedora | null>;
+  /** Los puntos de recepción activos (por ejemplo Lavalle 525), diseño 2026-12-07. */
+  puntos: (workspaceId: string) => Promise<PuntoRecepcion[]>;
+  /** El último pedido del chat con ese punto (sin los cancelados), o null. */
+  pedidoDelPunto: (workspaceId: string, chat: ChatAtencion, puntoId: string) => Promise<string | null>;
+  /** Le pide el día y la hora al grupo de Telegram del punto (`pedirCoordinacion`). */
+  coordinar: (workspaceId: string, chat: ChatAtencion, d: DatosCoordinacion) => Promise<ResultadoCoordinacion>;
 };
 
 export type DatosTransferencia = { alias: string | null; cbuCvu: string | null; titular: string | null; banco: string | null; cuit: string | null };
@@ -223,6 +233,16 @@ const DEPS: DepsAtencion = {
   ocupacionDelDia: async (workspaceId, dia) => (await import("./eventos-con-portfolio-servidor")).ocupacionDelDia(workspaceId, dia),
   paquetesDelEvento: async (workspaceId, evento) => (await import("./eventos-con-portfolio-servidor")).paquetesDelEvento(workspaceId, evento),
   vendedora: async (workspaceId) => (await import("./eventos-con-portfolio-servidor")).vendedoraDeConsultas(workspaceId),
+  puntos: async (workspaceId) => (await import("@/lib/puntos/puntos")).puntosActivos(workspaceId),
+  pedidoDelPunto: async (workspaceId, chat, puntoId) => {
+    const p = await prisma.fotofficePedido.findFirst({
+      where: { workspaceId, puntoRecepcionId: puntoId, status: { not: "CANCELADO" }, altaKey: { startsWith: prefijoDelChat(chat.id) } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true },
+    });
+    return p?.id ?? null;
+  },
+  coordinar: async (workspaceId, chat, d) => (await import("@/lib/puntos/coordinacion")).pedirCoordinacion(workspaceId, chat.id, d),
   enviarCotizacionDelPaquete: async (workspaceId, chat, datos, paquete) => {
     const { prepararDesdeWhatsapp } = await import("@/lib/presupuesto-automatico/whatsapp");
     const r = await prepararDesdeWhatsapp(workspaceId, chat, datos, {}, { paquete });
@@ -398,11 +418,12 @@ export function herramientasDeAtencion(
     }),
     defineTool({
       name: "datos_del_estudio",
-      description: "Nombre, dirección y horario de atención del estudio. Usala cuando el cliente tenga que venir, traer material o retirar.",
+      description:
+        "Nombre, dirección y horario de atención del estudio, y los puntos de recepción (por ejemplo Lavalle 525) con lo que reciben y su horario con cita previa. Usala cuando el cliente tenga que venir, traer material o retirar.",
       input: z.object({}),
       kind: "read",
       run: async () => {
-        const e = await deps.estudio(workspaceId);
+        const [e, puntos] = await Promise.all([deps.estudio(workspaceId), deps.puntos(workspaceId).catch(() => [] as PuntoRecepcion[])]);
         if (!e) return { ok: true, message: "No hay datos del estudio cargados. Si el cliente necesita la dirección, pasá el chat a una persona." };
         return {
           ok: true,
@@ -410,6 +431,7 @@ export function herramientasDeAtencion(
             `Estudio: ${e.nombre}`,
             `Dirección: ${e.direccion ?? "no cargada"}${e.ciudad && e.direccion && !e.direccion.includes(e.ciudad) ? `, ${e.ciudad}` : ""}`,
             `Horario: ${e.horario ?? "no cargado"}`,
+            ...puntos.map(lineaDelPunto),
           ].join("\n"),
         };
       },
@@ -605,7 +627,7 @@ export function herramientasDeAtencion(
     defineTool({
       name: "armar_pedido",
       description:
-        "Vende cualquier producto o servicio del catálogo que no sean copias o ampliaciones (fotolibros, digitalización de VHS/DVD/CD/casetes, pendrives, revelado, cuadros, dípticos, fotoimanes, Polaroid, llaveros, vasos, portarretratos…): crea el pedido a nombre del cliente y devuelve el total, lo que paga ahora (seña del 50 % o el total) y los datos para transferir (por omisión, medio \"transferencia\"). Sólo si el cliente pide pagar con tarjeta o en cuotas, usala con medio \"tarjeta\": devuelve el enlace del pedido para pagar con Mercado Pago. Usala cuando sepas el producto (nombre como lo da buscar_productos y, si tiene, la medida o talle), la cantidad, el nombre y apellido del cliente y si paga seña o total; el correo es opcional. Si el producto lleva fotos del cliente (cuadros, dípticos, imanes, Polaroid, llaveros, vasos…), pasá en ese renglón los números de las fotos del chat ([foto 1], [foto 2]…; \"todas\" = las que mandó después de su último pedido): quedan en el trabajo del pedido. Para un fotolibro, pasá en su renglón el objeto fotolibro con el modelo, la medida y las hojas que te dio cotizar_fotolibro (y caja si la quiere): el precio lo vuelve a calcular el sistema. Si el cliente cambia algo, volvé a usarla: el pedido anterior sin pagar se cancela.",
+        "Vende cualquier producto o servicio del catálogo que no sean copias o ampliaciones (fotolibros, digitalización de VHS/DVD/CD/casetes, pendrives, revelado, cuadros, dípticos, fotoimanes, Polaroid, llaveros, vasos, portarretratos…): crea el pedido a nombre del cliente y devuelve el total, lo que paga ahora (seña del 50 % o el total) y los datos para transferir (por omisión, medio \"transferencia\"). Sólo si el cliente pide pagar con tarjeta o en cuotas, usala con medio \"tarjeta\": devuelve el enlace del pedido para pagar con Mercado Pago. Usala cuando sepas el producto (nombre como lo da buscar_productos y, si tiene, la medida o talle), la cantidad, el nombre y apellido del cliente y si paga seña o total; el correo es opcional. Si el producto lleva fotos del cliente (cuadros, dípticos, imanes, Polaroid, llaveros, vasos…), pasá en ese renglón los números de las fotos del chat ([foto 1], [foto 2]…; \"todas\" = las que mandó después de su último pedido): quedan en el trabajo del pedido. Para un fotolibro, pasá en su renglón el objeto fotolibro con el modelo, la medida y las hojas que te dio cotizar_fotolibro (y caja si la quiere): el precio lo vuelve a calcular el sistema. Si el cliente eligió dejar el material en un punto de recepción (por ejemplo Lavalle 525), pasá su nombre en punto: los trabajos quedan en ese punto y se retira ahí. Si el cliente cambia algo, volvé a usarla: el pedido anterior sin pagar se cancela.",
       input: z.object({
         lineas: z
           .array(
@@ -631,10 +653,17 @@ export function herramientasDeAtencion(
         nombre: z.string().min(2).max(120),
         email: z.string().email().max(254).optional(),
         medio: MEDIO,
+        punto: z.string().min(2).max(120).optional().describe("Nombre del punto de recepción que eligió el cliente (por ejemplo \"Lavalle 525\"). Sin punto, el material va al estudio."),
       }),
       kind: "read",
-      run: async ({ lineas, pago, nombre, email, medio }) => {
+      run: async ({ lineas, pago, nombre, email, medio, punto: nombrePunto }) => {
         if (!chat) return { ok: true, message: "Ahora no puedo armar el pedido. Usá pasar_a_persona con un resumen de lo que pide." };
+        let punto: PuntoRecepcion | null = null;
+        if (nombrePunto) {
+          const elegido = elegirPunto(await deps.puntos(workspaceId).catch(() => [] as PuntoRecepcion[]), nombrePunto);
+          if (!elegido.ok) return { ok: true, message: elegido.mensaje };
+          punto = elegido.punto;
+        }
         // Los números de foto, como en armar_pedido_impresion: "todas" = las posteriores al último pedido de copias.
         const conFotos = lineas.some((l) => l.fotos !== undefined);
         const desde = conFotos ? await deps.ultimoPedidoEn(workspaceId, chat).catch(() => null) : null;
@@ -655,14 +684,22 @@ export function herramientasDeAtencion(
           }
           renglones.push({ ...l, fotos: numeros.map((n) => ({ mensajeId: fotos.get(n)!.id })) });
         }
-        const res = await deps.armarPedidoCatalogo(workspaceId, chat, { lineas: renglones, pago: pago === "total" ? "TOTAL" : "SENA", nombre, email: email ?? null });
+        const res = await deps.armarPedidoCatalogo(workspaceId, chat, {
+          lineas: renglones,
+          pago: pago === "total" ? "TOTAL" : "SENA",
+          nombre,
+          email: email ?? null,
+          ...(punto ? { puntoId: punto.id } : {}),
+        });
         const transferencia = res.ok && medio !== "tarjeta" ? await deps.datosTransferencia(workspaceId).catch(() => null) : null;
         if (!res.ok) {
           if (res.motivo === "FOTOLIBRO") return { ok: true, message: `${res.detalle ?? "No pude cotizar el fotolibro."} Revisalo con cotizar_fotolibro y volvé a usar armar_pedido.` };
                     if (res.motivo === "FOTO_NO_LISTA") return { ok: true, message: "Una de las fotos no se pudo bajar: pedile al cliente que la reenvíe." };
+          if (res.motivo === "PUNTO") return { ok: true, message: `${res.detalle ?? "Ese punto de recepción no está disponible."} Ofrecele traerlo al estudio y volvé a usar armar_pedido sin punto.` };
           if (res.motivo === "PRODUCTO") return { ok: true, message: `${res.detalle ?? "No encontré ese producto."} Revisá con buscar_productos o preguntale al cliente cuál quiere, y volvé a usar armar_pedido.` };
           return { ok: true, message: "No pude armar el pedido. Usá pasar_a_persona con un resumen de lo que pide (productos, cantidades y cómo quiere pagar)." };
         }
+        const recordatorio = punto ? recordatorioDelPunto(punto) : "Si es material para digitalizar, recordale que lo trae al estudio.";
         return {
           ok: true,
           message: [
@@ -681,10 +718,34 @@ export function herramientasDeAtencion(
             ...(res.fotos > 0 ? [`Las ${res.fotos === 1 ? "foto quedó" : `${res.fotos} fotos quedaron`} en el trabajo del pedido.`] : []),
             ...(email ? [`El detalle del pedido también le llega por correo a ${email}.`] : []),
             transferencia
-              ? `Pasale al cliente el resumen corto, el total, lo que paga ahora y los datos para transferir. Pedile que transfiera ${res.saldo > 0 ? "la seña o el total" : "el total"} y que mande el comprobante por acá: cuando lo verificamos, le llega la confirmación. No le pases el enlace; si pide pagar con tarjeta o en cuotas, volvé a usar armar_pedido con los mismos datos y medio "tarjeta". Si es material para digitalizar, recordale que lo trae al estudio.`
-              : "Pasale al cliente el resumen corto, el total, lo que paga ahora y el enlace. Si es material para digitalizar, recordale que lo trae al estudio.",
+              ? `Pasale al cliente el resumen corto, el total, lo que paga ahora y los datos para transferir. Pedile que transfiera ${res.saldo > 0 ? "la seña o el total" : "el total"} y que mande el comprobante por acá: cuando lo verificamos, le llega la confirmación. No le pases el enlace; si pide pagar con tarjeta o en cuotas, volvé a usar armar_pedido con los mismos datos y medio "tarjeta". ${recordatorio}`
+              : `Pasale al cliente el resumen corto, el total, lo que paga ahora y el enlace. ${recordatorio}`,
           ].join("\n"),
         };
+      },
+    }),
+    defineTool({
+      name: "coordinar_visita_punto",
+      description:
+        "Pide el día y la hora de una visita a un punto de recepción (por ejemplo Lavalle 525, con cita previa) al grupo del punto. Tipo \"entrega\" (trae el material), \"envio_uber\" (lo manda por Uber, a su cargo) o \"retiro\" (busca el trabajo terminado). Para entrega o envío por Uber, primero armá el pedido con armar_pedido y el punto. Fecha aaaa-mm-dd y hora hh:mm (hora de Argentina). En detalle, qué trae (por ejemplo \"3 VHS y 1 DVD\"; si el retiro es por Uber, decilo). Nunca confirma el horario: lo confirma el punto y al cliente le llega solo.",
+      input: z.object({
+        punto: z.string().min(2).max(120),
+        tipo: z.enum(["entrega", "envio_uber", "retiro"]),
+        fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        hora: z.string().regex(/^\d{1,2}:\d{2}$/),
+        nombre: z.string().min(2).max(120),
+        detalle: z.string().min(1).max(300),
+      }),
+      kind: "read",
+      run: async (entrada) => {
+        if (!chat) return { ok: true, message: "Ahora no puedo consultarlo con el punto. Usá pasar_a_persona con un resumen de lo que pide." };
+        const c = chat;
+        const message = await coordinarVisitaPunto(entrada, {
+          puntos: () => deps.puntos(workspaceId),
+          pedidoDelPunto: (puntoId) => deps.pedidoDelPunto(workspaceId, c, puntoId),
+          coordinar: (d) => deps.coordinar(workspaceId, c, d),
+        });
+        return { ok: true, message };
       },
     }),
     defineTool({

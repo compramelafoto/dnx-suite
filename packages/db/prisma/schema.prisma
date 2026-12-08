@@ -22373,6 +22373,8 @@ model FotofficePedido {
   id                String    @id @default(cuid())
   workspaceId       String
   number            String
+  /// Punto de recepción donde se dejó el material (sin relación formal).
+  puntoRecepcionId  String?
   /// Un presupuesto genera un solo pedido: el único resuelve la carrera.
   presupuestoId     String?   @unique
   acceptedVersionId String?
@@ -28233,6 +28235,58 @@ model FotofficeEquipoMensaje {
 // Sólo tablas nuevas, sin relaciones con tablas existentes: publicar el código antes del SQL no rompe
 // ningún modelo (el código tolera que falten y queda todo apagado).
 // Diseño: apps/fotoffice/docs/superpowers/specs/2026-10-25-presupuesto-automatico-telegram-design.md
+
+/// Un punto de recepción físico (ej. Lavalle 525) donde se dejan VHS/DVD/CD para digitalizar.
+/// Tiene su horario, su chat de Telegram y un responsable. Los ids se guardan sin relación formal.
+model FotofficePuntoRecepcion {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  nombre             String
+  direccion          String
+  localidad          String
+  horaDesde          Int       @default(8)
+  horaHasta          Int       @default(19)
+  /// 0 = domingo … 6 = sábado.
+  dias               Int[]     @default([1, 2, 3, 4, 5, 6])
+  /// VHS | DVD | CD
+  medios             String[]
+  responsableUserId  Int?
+  circuitId          String?
+  telegramChatId     String?
+  telegramChatNombre String?
+  linkCode           String?
+  linkCodeExpiresAt  DateTime?
+  activo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([linkCode])
+  @@index([workspaceId, activo])
+}
+
+/// Una coordinación (entrega, envío por Uber o retiro) que se le consulta al punto por Telegram.
+model FotofficeCoordinacionPunto {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  puntoId           String
+  waChatId          String
+  pedidoId          String?
+  /// ENTREGA | ENVIO_UBER | RETIRO
+  tipo              String
+  inicio            DateTime
+  detalle           String
+  nombreCliente     String
+  /// PENDIENTE | CONFIRMADA | OTRO_HORARIO | RECHAZADA | CANCELADA
+  estado            String    @default("PENDIENTE")
+  telegramMessageId String?
+  contestoNombre    String?
+  contestoEn        DateTime?
+  recordadoEn       DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([workspaceId, estado, createdAt])
+  @@index([waChatId, estado])
+}
 
 /// El bot de Telegram de un workspace y el chat que recibe los avisos. El token NO está acá: vive
 /// cifrado en `WorkspaceIntegration` (clave `telegram`). El secreto del webhook se guarda sólo como hash.

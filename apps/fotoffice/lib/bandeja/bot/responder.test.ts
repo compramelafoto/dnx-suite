@@ -236,6 +236,25 @@ describe("responderConBot", () => {
     expect(vueltas).toBeLessThanOrEqual(25);
   });
 
+  it("la propuesta del grupo de un punto («[el punto propone: …]») dispara el turno y el bot la ve; otro aviso del sistema, no", async () => {
+    const chatId = await chatCon(["¿puedo llevar los VHS el jueves a las 17?"]);
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SALIENTE", autor: "BOT", tipo: "TEXTO", texto: "Te lo confirmamos en un rato.", estadoEnvio: "ENVIADO", createdAt: new Date(AHORA.getTime() - 500) },
+    });
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto: "Tomó el chat Camila", createdAt: new Date(AHORA.getTime() - 400) },
+    });
+    const sinPropuesta = turnoQue("no debería salir");
+    expect(await responderConBot(chatId, deps(sinPropuesta.fn))).toBe("nada");
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto: "[el punto propone: el viernes a las 18]", createdAt: new Date(AHORA.getTime() - 300) },
+    });
+    const t = turnoQue("Ese día no puede, ¿te queda bien el viernes a las 18?");
+    expect(await responderConBot(chatId, deps(t.fn))).toBe("respondio");
+    expect(t.vistos[0].userText).toBe("[el punto propone: el viernes a las 18]");
+    expect(mensajes().filter((m) => m.autor === "BOT").at(-1)?.texto).toBe("Ese día no puede, ¿te queda bien el viernes a las 18?");
+  });
+
   it("no hace nada si el chat lo atiende una persona, si está apagado o si lo último no es del cliente", async () => {
     const t = turnoQue("¡Hola!");
     const humano = await chatCon(["hola"], { estado: "HUMANO", asignadoUserId: 3 });
