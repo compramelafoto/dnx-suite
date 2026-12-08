@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
-import { AJUSTES_POR_DEFECTO, type AjustesHistorias } from "./plan";
+import { AJUSTES_POR_DEFECTO, HORARIOS_FIJOS, type AjustesHistorias } from "./plan";
 
 export type AjustesDelModulo = AjustesHistorias & {
   publicar: boolean;
@@ -31,11 +31,10 @@ export async function guardarAjustes(workspaceId: string, cambios: Partial<Ajust
     throw new Error("Las historias por evento tienen que ser un número entero entre 1 y 5.");
   }
   if (cambios.horarios !== undefined) {
-    const valido = cambios.horarios.every((h) => {
-      const m = /^(\d{2}):(\d{2})$/.exec(h);
-      return !!m && Number(m[1]) <= 23 && Number(m[2]) <= 59;
-    });
-    if (!valido) throw new Error("Los horarios tienen que tener el formato HH:MM (por ejemplo 10:00).");
+    // Sólo los horarios del cron que publica: a otra hora la historia saldría en el siguiente.
+    if (cambios.horarios.length === 0 || !cambios.horarios.every((h) => HORARIOS_FIJOS.includes(h))) {
+      throw new Error(`Los horarios posibles son ${HORARIOS_FIJOS.join(", ")}.`);
+    }
   }
   const datos = Object.fromEntries(Object.entries(cambios).filter(([, v]) => v !== undefined));
   const { count } = await prisma.fotofficeHistoriasAjustes.updateMany({ where: { workspaceId }, data: datos });

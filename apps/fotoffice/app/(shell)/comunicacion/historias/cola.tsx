@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { preguntaPublicarYa } from "@/lib/historias/panel";
+import { HORARIOS_FIJOS, preguntaPublicarYa } from "@/lib/historias/panel";
 import {
   cambiarPublicar,
   conectarCuentas,
@@ -292,7 +292,8 @@ export function AjustesHistorias({
   const [v, setV] = useState({
     porDiaPorCuenta: String(inicial.porDiaPorCuenta),
     porEvento: String(inicial.porEvento),
-    horarios: inicial.horarios.join(", "),
+    // Sólo los horarios del cron que publica; uno viejo fuera de la lista se descarta al guardar.
+    horarios: inicial.horarios.filter((h) => HORARIOS_FIJOS.includes(h)),
   });
   const bloqueado = !puedeGestionar || pendiente;
   return (
@@ -314,11 +315,25 @@ export function AjustesHistorias({
         <input id="h-por-evento" type="number" min={1} max={5} step={1} className="fo-input max-w-28" value={v.porEvento} onChange={(e) => setV({ ...v, porEvento: e.target.value })} disabled={bloqueado} />
         <p className="text-xs text-[var(--fo-muted)]">Entre 1 y 5, con al menos 2 días entre una y otra del mismo evento.</p>
       </div>
-      <div className="fo-field-stack">
-        <label className="fo-label" htmlFor="h-horarios">Horarios</label>
-        <input id="h-horarios" className="fo-input" value={v.horarios} onChange={(e) => setV({ ...v, horarios: e.target.value })} disabled={bloqueado} />
-        <p className="text-xs text-[var(--fo-muted)]">Hora argentina, separados por comas (por ejemplo: 10:00, 12:00, 14:00, 17:00, 19:00, 21:00).</p>
-      </div>
+      <fieldset className="fo-field-stack">
+        <legend className="fo-label">Horarios</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-2">
+          {HORARIOS_FIJOS.map((h) => (
+            <label key={h} className="inline-flex items-center gap-2 text-sm tabular-nums">
+              <input
+                type="checkbox"
+                checked={v.horarios.includes(h)}
+                onChange={(e) =>
+                  setV({ ...v, horarios: e.target.checked ? [...v.horarios, h].sort() : v.horarios.filter((x) => x !== h) })
+                }
+                disabled={bloqueado}
+              />
+              {h}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-[var(--fo-muted)]">Hora argentina. Son los horarios en que corre la publicación automática: tildá en cuáles sale una historia.</p>
+      </fieldset>
       {puedeGestionar ? (
         <button type="submit" className={BOTON} disabled={bloqueado}>
           Guardar ajustes

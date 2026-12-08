@@ -5,6 +5,17 @@ import { REDIRECCIONES_PERMANENTES } from "./lib/entrada/redirecciones";
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 
+/**
+ * El motor de rasterizado de las piezas (`mupdf`, lo usa @repo/design-studio). Va sólo en las rutas
+ * que dibujan y no en `/**`: el `.wasm` pesa 10 MB y Next lo copia una vez por función; aplicado a
+ * todas, el contenedor de build se queda sin disco (pasó en Clickatón). Se excluyen los `.br`.
+ */
+const MOTOR_MUPDF = [
+  "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/dist/*.js",
+  "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/dist/*.wasm",
+  "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/package.json",
+];
+
 const nextConfig: NextConfig = {
   // Los tipos NO se chequean en el build de Vercel: el 05/10/2026 ese paso se quedó sin memoria y
   // mató el deploy de producción (PR #368), aunque el código compilaba. Se chequean en GitHub
@@ -96,16 +107,12 @@ const nextConfig: NextConfig = {
       // otro lado del árbol, donde la búsqueda hacia arriba nunca llega. Copiar los archivos no
       // alcanzaba: el problema no era que faltaran, era que Node no sabía dónde buscarlos.
     ],
-    /*
-     * El motor de rasterizado de las placas. Va sólo en la ruta que dibuja y no en `/**`: el
-     * `.wasm` pesa 10 MB y Next lo copia una vez por función; aplicado a todas, el contenedor de
-     * build se queda sin disco (pasó en Clickatón). Se excluyen los `.br`, que Node no usa.
-     */
-    "/api/comunicacion/placas/[memberId]/[kind]/[format]": [
-      "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/dist/*.js",
-      "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/dist/*.wasm",
-      "../../node_modules/.pnpm/mupdf@*/node_modules/mupdf/package.json",
-    ],
+    // El motor de rasterizado (ver `MOTOR_MUPDF`), sólo en las rutas que dibujan.
+    "/api/comunicacion/placas/[memberId]/[kind]/[format]": MOTOR_MUPDF,
+    // Las historias de eventos se dibujan con el mismo motor: en la preparación de cada mañana y
+    // al «Rehacer» o «Publicar ya» desde el panel (acciones de la página).
+    "/api/cron/historias-preparar": MOTOR_MUPDF,
+    "/comunicacion/historias": MOTOR_MUPDF,
   },
   /** Segunda barrera: lo que no corre en Linux aunque el rastreo automático de Next lo sume. */
   outputFileTracingExcludes: {

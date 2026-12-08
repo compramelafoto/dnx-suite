@@ -3,8 +3,8 @@
  * Sin base ni reloj propio: lo que necesita del día se pasa como texto "YYYY-MM-DD" (hora argentina).
  */
 import { esFiesta } from "./fechas";
+import { HORARIOS_FIJOS } from "./plan";
 import { handleDeCampo } from "./preparacion";
-import { RUBROS } from "./proveedores";
 import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
 
 export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
@@ -36,7 +36,11 @@ export const ETIQUETA_RUBRO: Record<string, string> = {
   otros: "Otros",
 };
 
+export { HORARIOS_FIJOS };
+
 export const MAX_PROTAGONISTAS = 10;
+/** Largo máximo de un rubro (los de un cuestionario propio pueden no estar en `RUBROS`). */
+export const MAX_RUBRO = 100;
 export const MAX_PROVEEDORES = 30;
 export const MAX_NOMBRE_HISTORIA = 60;
 export const MAX_NOMBRE_PROVEEDOR = 120;
@@ -165,14 +169,20 @@ export function leerFechaFestejo(texto: unknown): Resultado<string | null> {
 
 export type ProveedorLeido = { rubro: string; nombre: string | null; instagram: string | null };
 
-/** Tabla de proveedores de la caja: rubro de la lista, nombre (opcional) y cuenta (opcional). Sin renglones vacíos. */
+/**
+ * Tabla de proveedores de la caja: rubro, nombre (opcional) y cuenta (opcional). Sin renglones vacíos.
+ * El rubro suele ser de `RUBROS`, pero uno de un cuestionario propio se guarda tal cual: si no, no
+ * se podría volver a guardar una galería que lo tenga.
+ */
 export function leerProveedores(filas: unknown): Resultado<ProveedorLeido[]> {
   if (!Array.isArray(filas) || filas.length > MAX_PROVEEDORES * 2) return { ok: false, error: "Los proveedores no son válidos." };
   const salida: ProveedorLeido[] = [];
   for (const f of filas) {
     if (!f || typeof f !== "object") return { ok: false, error: "Los proveedores no son válidos." };
     const { rubro, nombre, instagram } = f as Record<string, unknown>;
-    if (typeof rubro !== "string" || !RUBROS.includes(rubro)) return { ok: false, error: "Elegí el rubro de cada proveedor de la lista." };
+    if (typeof rubro !== "string" || !rubro.trim() || rubro.length > MAX_RUBRO) {
+      return { ok: false, error: "Elegí el rubro de cada proveedor de la lista." };
+    }
     if (typeof nombre !== "string" || typeof instagram !== "string") return { ok: false, error: "Los proveedores no son válidos." };
     const n = nombre.trim();
     const cuentaTexto = instagram.trim();
@@ -186,7 +196,10 @@ export function leerProveedores(filas: unknown): Resultado<ProveedorLeido[]> {
   return { ok: true, valor: salida };
 }
 
-/** Ajustes del panel: historias por día y por cuenta (1–10), por evento (1–5) y horarios «HH:MM». */
+/**
+ * Ajustes del panel: historias por día y por cuenta (1–10), por evento (1–5) y los horarios
+ * tildados, sólo de `HORARIOS_FIJOS` (los del cron que publica).
+ */
 export function leerAjustesDelFormulario(form: {
   porDiaPorCuenta: unknown;
   porEvento: unknown;
@@ -200,18 +213,15 @@ export function leerAjustesDelFormulario(form: {
   if (!Number.isInteger(porEvento) || porEvento < 1 || porEvento > 5) {
     return { ok: false, error: "Las historias por evento tienen que ser entre 1 y 5." };
   }
-  if (typeof form.horarios !== "string" || form.horarios.length > 500) return { ok: false, error: "Los horarios no son válidos." };
+  if (!Array.isArray(form.horarios) || form.horarios.length > 20) return { ok: false, error: "Los horarios no son válidos." };
   const horarios: string[] = [];
-  for (const parte of form.horarios.split(/[\s,;]+/).filter(Boolean)) {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(parte);
-    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
-      return { ok: false, error: `«${parte}» no es un horario: escribilo como 10:00.` };
+  for (const h of form.horarios) {
+    if (typeof h !== "string" || !HORARIOS_FIJOS.includes(h)) {
+      return { ok: false, error: `Los horarios posibles son ${HORARIOS_FIJOS.join(", ")}.` };
     }
-    const h = `${dos(Number(m[1]))}:${m[2]}`;
     if (!horarios.includes(h)) horarios.push(h);
   }
-  if (horarios.length === 0) return { ok: false, error: "Poné al menos un horario." };
-  if (horarios.length > 12) return { ok: false, error: "Hasta 12 horarios." };
+  if (horarios.length === 0) return { ok: false, error: "Tildá al menos un horario." };
   return { ok: true, valor: { porDiaPorCuenta: porDia, porEvento, horarios: horarios.sort() } };
 }
 

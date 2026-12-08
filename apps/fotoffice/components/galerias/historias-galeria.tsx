@@ -76,6 +76,9 @@ export function HistoriasGaleria({ caja, puedeGestionar }: { caja: CajaGaleria; 
         <p className="text-sm text-[var(--fo-muted)]">
           Con más de 50 fotos, esta galería entra sola en las historias de @dnxestudio y @dnxfotografia. La cola se revisa en Comunicación → Historias.
         </p>
+        <p className="text-xs text-[var(--fo-muted)]">
+          Si cambiás protagonistas o proveedores, las historias ya programadas mantienen las etiquetas anteriores: usá REHACER para actualizarlas.
+        </p>
       </div>
 
       <form
@@ -222,6 +225,8 @@ export function HistoriasGaleria({ caja, puedeGestionar }: { caja: CajaGaleria; 
                         onChange={(e) => setFilas(filas.map((x, j) => (j === i ? { ...x, rubro: e.target.value } : x)))}
                         disabled={bloqueadoTabla}
                       >
+                        {/* Un rubro de un cuestionario propio (fuera de la lista) se muestra y se guarda tal cual. */}
+                        {RUBROS.includes(f.rubro) ? null : <option value={f.rubro}>{f.rubro}</option>}
                         {RUBROS.map((r) => (
                           <option key={r} value={r}>
                             {ETIQUETA_RUBRO[r] ?? r}

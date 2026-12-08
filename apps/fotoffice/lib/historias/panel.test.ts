@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   filasAniversarios,
+  HORARIOS_FIJOS,
   leerAjustesDelFormulario,
   leerFechaFestejo,
   leerProtagonistas,
@@ -163,8 +164,16 @@ describe("leerProveedores", () => {
       ],
     });
   });
-  it("rubro desconocido o cuenta imposible: error", () => {
-    expect(leerProveedores([{ rubro: "nave", nombre: "x", instagram: "" }]).ok).toBe(false);
+  it("un rubro fuera de la lista (de un cuestionario propio) se acepta y se guarda tal cual", () => {
+    expect(leerProveedores([{ rubro: "fotocabina", nombre: "Cabina X", instagram: "" }])).toEqual({
+      ok: true,
+      valor: [{ rubro: "fotocabina", nombre: "Cabina X", instagram: null }],
+    });
+  });
+  it("rubro vacío o que no es texto, o cuenta imposible: error", () => {
+    expect(leerProveedores([{ rubro: "", nombre: "x", instagram: "" }]).ok).toBe(false);
+    expect(leerProveedores([{ rubro: 3, nombre: "x", instagram: "" }]).ok).toBe(false);
+    expect(leerProveedores([{ rubro: "x".repeat(101), nombre: "x", instagram: "" }]).ok).toBe(false);
     expect(leerProveedores([{ rubro: "dj", nombre: "x", instagram: "no vale" }]).ok).toBe(false);
   });
   it("algo que no es una lista: error", () => {
@@ -173,21 +182,24 @@ describe("leerProveedores", () => {
 });
 
 describe("leerAjustesDelFormulario", () => {
-  it("lee números y horarios (ordenados, sin repetir)", () => {
-    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "4", porEvento: "3", horarios: "21:00, 10:00 12:00, 10:00" })).toEqual({
+  it("lee números y los horarios tildados (ordenados, sin repetir)", () => {
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "4", porEvento: "3", horarios: ["21:00", "10:00", "12:00", "10:00"] })).toEqual({
       ok: true,
       valor: { porDiaPorCuenta: 4, porEvento: 3, horarios: ["10:00", "12:00", "21:00"] },
     });
   });
-  it("acepta la hora sin cero adelante (9:30)", () => {
-    const r = leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "9:30" });
-    expect(r).toEqual({ ok: true, valor: { porDiaPorCuenta: 5, porEvento: 3, horarios: ["09:30"] } });
+  it("sólo los horarios en que corre la publicación: 10, 12, 14, 17, 19 y 21", () => {
+    expect(HORARIOS_FIJOS).toEqual(["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"]);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: [...HORARIOS_FIJOS] }).ok).toBe(true);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: ["09:30"] }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: ["10:00", "11:00"] }).ok).toBe(false);
   });
-  it("valores fuera de rango o sin horarios: error", () => {
-    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "0", porEvento: "3", horarios: "10:00" }).ok).toBe(false);
-    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "9", horarios: "10:00" }).ok).toBe(false);
-    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "" }).ok).toBe(false);
-    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "25:00" }).ok).toBe(false);
+  it("valores fuera de rango, sin horarios o con otro formato: error", () => {
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "0", porEvento: "3", horarios: ["10:00"] }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "9", horarios: ["10:00"] }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: [] }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "10:00" }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: [10] }).ok).toBe(false);
   });
 });
 

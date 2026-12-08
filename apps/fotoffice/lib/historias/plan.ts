@@ -6,10 +6,16 @@
 export type Cuenta = "ESTUDIO" | "FOTOGRAFIA";
 export type AjustesHistorias = { porDiaPorCuenta: number; porEvento: number; horarios: string[] };
 
+/**
+ * Los únicos horarios posibles (hora argentina): son los del cron que publica (`vercel.json`,
+ * `/api/cron/historias-publicar`). Una historia a otra hora saldría recién en el siguiente.
+ */
+export const HORARIOS_FIJOS: readonly string[] = ["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"];
+
 export const AJUSTES_POR_DEFECTO: AjustesHistorias = {
   porDiaPorCuenta: 5,
   porEvento: 3,
-  horarios: ["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"],
+  horarios: [...HORARIOS_FIJOS],
 };
 
 export const MIN_FOTOS = 51;
