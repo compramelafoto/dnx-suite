@@ -123,7 +123,7 @@ export type ApiPunto = {
   contestar: (token: string, callbackId: string, texto: string) => Promise<void>;
 };
 
-const API_REAL: ApiPunto = {
+export const API_REAL: ApiPunto = {
   mandar: async (token, chatId, html, teclado, responderA) => {
     const r = responderA ? await responderMensaje(token, chatId, html, responderA, teclado) : await mandarMensaje(token, chatId, html, teclado);
     if (!r.ok) console.warn("[puntos][coordinacion] Telegram no recibió un mensaje", { codigo: r.codigo });
@@ -138,7 +138,7 @@ const API_REAL: ApiPunto = {
   },
 };
 
-type PuntoParaCoordinar = Pick<PuntoRecepcion, "id" | "nombre" | "direccion" | "localidad" | "telegramChatId" | "activo" | "horaDesde" | "horaHasta" | "dias">;
+export type PuntoParaCoordinar = Pick<PuntoRecepcion, "id" | "nombre" | "direccion" | "localidad" | "telegramChatId" | "activo" | "horaDesde" | "horaHasta" | "dias">;
 
 export type DepsCoordinacion = {
   db?: DbCoordinaciones;
@@ -182,7 +182,7 @@ function armar(deps: DepsCoordinacion) {
   };
 }
 
-const tarjetaDe = (c: FilaCoordinacion, punto: { nombre: string }) =>
+export const tarjetaDe = (c: FilaCoordinacion, punto: { nombre: string }) =>
   tarjetaCoordinacion({ tipo: c.tipo as TipoCoordinacion, inicio: c.inicio, nombreCliente: c.nombreCliente, detalle: c.detalle }, punto);
 
 /**
