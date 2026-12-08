@@ -146,7 +146,7 @@ describe("atrasadas", () => {
     expect(r.cancelar).toEqual(["d"]);
   });
 
-  it("reprogramar: próximo lugar libre de su cuenta, respetando el cupo diario y sin dos de la misma galería el mismo día", () => {
+  it("reprogramar: próximo lugar libre de su cuenta, a 2 días o más de las otras historias de su galería", () => {
     const hoy = "2026-12-10";
     const ocupadas = [
       { cuenta: "ESTUDIO" as const, galeriaId: "x", scheduleAt: instanteART(hoy, "10:00") },
@@ -162,12 +162,48 @@ describe("atrasadas", () => {
       ],
       ocupadas,
     });
-    // g1 ya tiene una hoy: pasa a mañana a las 10.
-    expect(r.find((x) => x.id === "a")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
+    // g1 ya tiene una hoy: recién pasado mañana.
+    expect(r.find((x) => x.id === "a")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-12", "10:00").toISOString());
     // b: hoy 10:00 está ocupado → 12:00.
     expect(r.find((x) => x.id === "b")!.scheduleAt.toISOString()).toBe(instanteART(hoy, "12:00").toISOString());
-    // c (misma galería que b, otra cuenta): no el mismo día que b.
-    expect(r.find((x) => x.id === "c")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
+    // c (misma galería que b, recién reprogramada): 2 días después de b.
+    expect(r.find((x) => x.id === "c")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-12", "10:00").toISOString());
+  });
+
+  it("dos atrasadas de la misma galería quedan a 2 días o más", () => {
+    const r = reprogramarAtrasadas({
+      ahora,
+      ajustes: AJUSTES_POR_DEFECTO,
+      atrasadas: [
+        { id: "a", galeriaId: "g", cuenta: "ESTUDIO" },
+        { id: "b", galeriaId: "g", cuenta: "FOTOGRAFIA" },
+      ],
+      ocupadas: [],
+    });
+    const [a, b] = r.map((x) => x.scheduleAt.getTime());
+    expect(Math.abs(b! - a!)).toBeGreaterThanOrEqual(2 * 86_400_000 - 12 * 3600_000);
+    expect(r[1]!.scheduleAt.toISOString()).toBe(instanteART("2026-12-12", "10:00").toISOString());
+  });
+
+  it("una atrasada (ordinal 1) queda a 2 días o más de la que sigue en pie (ordinal 3)", () => {
+    const r = reprogramarAtrasadas({
+      ahora,
+      ajustes: AJUSTES_POR_DEFECTO,
+      atrasadas: [{ id: "uno", galeriaId: "g", cuenta: "ESTUDIO" }],
+      ocupadas: [{ cuenta: "ESTUDIO", galeriaId: "g", scheduleAt: instanteART("2026-12-11", "10:00"), motivo: "EVENTO" }],
+    });
+    expect(r[0]!.scheduleAt.toISOString()).toBe(instanteART("2026-12-13", "10:00").toISOString());
+  });
+
+  it("las dedicatorias ocupan lugar y cupo pero no cuentan para la separación", () => {
+    const r = reprogramarAtrasadas({
+      ahora,
+      ajustes: { ...AJUSTES_POR_DEFECTO, porDiaPorCuenta: 1 },
+      atrasadas: [{ id: "a", galeriaId: "g", cuenta: "FOTOGRAFIA" }],
+      ocupadas: [{ cuenta: "FOTOGRAFIA", galeriaId: "g", scheduleAt: instanteART("2026-12-10", "00:00"), motivo: "CUMPLE" }],
+    });
+    // hoy ya tiene la dedicatoria (cupo 1) → mañana; la dedicatoria de la misma galería no exige 2 días.
+    expect(r[0]!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
   });
 
   it("reprogramar respeta porDiaPorCuenta", () => {

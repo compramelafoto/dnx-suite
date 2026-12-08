@@ -248,20 +248,46 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
     idempotencyKey,
     metadata: { format: "STORY", userTags, plantillaId },
   };
-  let solicitudId: string;
+  // Crear la solicitud y pasar a PROGRAMADA juntos, y sólo si la historia sigue PREPARANDO: si la
+  // sacaron mientras se dibujaba, no queda una solicitud SCHEDULED huérfana.
+  const programar = () =>
+    prisma.$transaction(async (tx) => {
+      const sigue = await tx.fotofficeHistoria.findFirst({ where: { id: h.id, estado: "PREPARANDO" }, select: { id: true } });
+      if (!sigue) return;
+      const solicitud = await tx.dnxSocialPublishRequest.upsert({ where: { idempotencyKey }, create: datos, update: {}, select: { id: true } });
+      await tx.fotofficeHistoria.updateMany({
+        where: { id: h.id, estado: "PREPARANDO" },
+        data: { estado: "PROGRAMADA", publishRequestId: solicitud.id, error: null },
+      });
+    });
   try {
-    solicitudId = (await prisma.dnxSocialPublishRequest.upsert({ where: { idempotencyKey }, create: datos, update: {}, select: { id: true } })).id;
+    await programar();
   } catch (e) {
-    // Dos corridas a la vez: la otra la creó entre medio.
+    // Dos corridas a la vez: la otra creó la solicitud entre medio. Se reintenta una vez (el upsert la encuentra).
     if (!esDuplicado(e)) throw e;
-    const ya = await prisma.dnxSocialPublishRequest.findUnique({ where: { idempotencyKey }, select: { id: true } });
-    if (!ya) throw e;
-    solicitudId = ya.id;
+    await programar();
   }
-  await prisma.fotofficeHistoria.updateMany({
-    where: { id: h.id, estado: "PREPARANDO" },
-    data: { estado: "PROGRAMADA", publishRequestId: solicitudId, error: null },
-  });
+}
+
+/**
+ * Saca una dedicatoria que se pasó de día: sólo si sigue pendiente y su solicitud no se está
+ * publicando ni se publicó. Devuelve si la sacó.
+ */
+async function sacarDedicatoriaVencida(h: { id: string; publishRequestId: string | null }): Promise<boolean> {
+  if (h.publishRequestId) {
+    const s = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: h.publishRequestId }, select: { status: true } });
+    if (s && (s.status === "PUBLISHING" || s.status === "PUBLISHED")) return false;
+  }
+  const [sacada] = await prisma.$transaction([
+    prisma.fotofficeHistoria.updateMany({
+      where: { id: h.id, estado: { in: ["PREPARANDO", "PROGRAMADA"] } },
+      data: { estado: "SACADA", error: MENSAJE_DEDICATORIA_VENCIDA },
+    }),
+    ...(h.publishRequestId
+      ? [prisma.dnxSocialPublishRequest.updateMany({ where: { id: h.publishRequestId, status: { in: ["SCHEDULED", "FAILED"] } }, data: { status: "CANCELLED" } })]
+      : []),
+  ]);
+  return (sacada?.count ?? 0) > 0;
 }
 
 type GaleriaLeida = GaleriaConFechas & GaleriaCandidata;
@@ -309,6 +335,7 @@ async function planificarEspacio(
   try {
     await verificarCuentasDnx(workspaceId);
   } catch (e) {
+    errores++;
     console.error(`[historias] no se pudieron verificar las cuentas de ${workspaceId}`, e);
   }
 
@@ -346,39 +373,49 @@ async function planificarEspacio(
   });
   let existentes: Existente[] = filas.map((f) => ({ ...f, cuenta: f.cuenta as Cuenta }));
 
-  // Atrasadas (interruptor apagado o cron caído): no salen todas juntas.
+  // Dedicatorias de la semana: tienen día fijo y cuentan para el cupo diario de @dnxfotografia,
+  // así que se calculan antes de mover atrasadas y de planificar.
+  const yaHay = new Set(existentes.map((e) => `${e.galeriaId}|${e.motivo}|${e.ordinal}`));
+  const dedicatorias = dedicatoriasAProgramar(festejosDe(galerias), ahora).filter(
+    (d) => !yaHay.has(`${d.galeriaId}|${d.motivo}|${d.ordinal}`),
+  );
+  const dedicatoriasOcupan = dedicatorias.map((d) => ({ ...d, cuenta: "FOTOGRAFIA" as const, estado: "PREPARANDO" }));
+
+  // Atrasadas (interruptor apagado o cron caído): no salen todas juntas. Cada una por separado:
+  // una que falla se anota y no frena a las demás ni al plan.
   const { reprogramar, cancelar } = clasificarAtrasadas(existentes, ahora);
   for (const id of cancelar) {
     const h = existentes.find((e) => e.id === id)!;
-    await prisma.$transaction([
-      prisma.fotofficeHistoria.update({ where: { id }, data: { estado: "SACADA", error: MENSAJE_DEDICATORIA_VENCIDA } }),
-      ...(h.publishRequestId
-        ? [prisma.dnxSocialPublishRequest.updateMany({ where: { id: h.publishRequestId, status: { in: ["SCHEDULED", "FAILED"] } }, data: { status: "CANCELLED" } })]
-        : []),
-    ]);
-    h.estado = "SACADA";
+    try {
+      if (await sacarDedicatoriaVencida(h)) h.estado = "SACADA";
+    } catch (e) {
+      errores++;
+      console.error(`[historias] no se pudo sacar la dedicatoria vencida ${id}`, e);
+    }
   }
   const aMover = new Set(reprogramar);
   const nuevosHorarios = reprogramarAtrasadas({
     ahora,
     ajustes,
     atrasadas: existentes.filter((e) => aMover.has(e.id)),
-    ocupadas: existentes.filter((e) => !aMover.has(e.id) && !NO_OCUPAN.has(e.estado)),
+    ocupadas: [...existentes.filter((e) => !aMover.has(e.id) && !NO_OCUPAN.has(e.estado)), ...dedicatoriasOcupan],
   });
   for (const { id, scheduleAt } of nuevosHorarios) {
     const h = existentes.find((e) => e.id === id)!;
-    await prisma.$transaction([
-      prisma.fotofficeHistoria.update({ where: { id }, data: { scheduleAt } }),
-      ...(h.publishRequestId ? [prisma.dnxSocialPublishRequest.update({ where: { id: h.publishRequestId }, data: { scheduleAt } })] : []),
-    ]);
-    h.scheduleAt = scheduleAt;
+    try {
+      // updateMany: si la solicitud ya no existe (o la historia cambió de estado) no tira error.
+      await prisma.$transaction([
+        prisma.fotofficeHistoria.updateMany({ where: { id, estado: { in: ["PREPARANDO", "PROGRAMADA"] } }, data: { scheduleAt } }),
+        ...(h.publishRequestId
+          ? [prisma.dnxSocialPublishRequest.updateMany({ where: { id: h.publishRequestId, status: { in: ["SCHEDULED", "FAILED"] } }, data: { scheduleAt } })]
+          : []),
+      ]);
+      h.scheduleAt = scheduleAt;
+    } catch (e) {
+      errores++;
+      console.error(`[historias] no se pudo reprogramar la historia ${id}`, e);
+    }
   }
-
-  // Dedicatorias primero: tienen día fijo y cuentan para el cupo diario de @dnxfotografia.
-  const yaHay = new Set(existentes.map((e) => `${e.galeriaId}|${e.motivo}|${e.ordinal}`));
-  const dedicatorias = dedicatoriasAProgramar(festejosDe(galerias), ahora).filter(
-    (d) => !yaHay.has(`${d.galeriaId}|${d.motivo}|${d.ordinal}`),
-  );
 
   const nuevas = planificar({
     ahora,
@@ -386,7 +423,7 @@ async function planificarEspacio(
     galerias,
     existentes: [
       ...existentes,
-      ...dedicatorias.map((d) => ({ ...d, cuenta: "FOTOGRAFIA" as const, estado: "PREPARANDO" })),
+      ...dedicatoriasOcupan,
     ],
   });
 
@@ -396,6 +433,7 @@ async function planificarEspacio(
       await sincronizarProveedoresDeGaleria(galeriaId);
       await sincronizarProtagonistasDeGaleria(galeriaId);
     } catch (e) {
+      errores++;
       console.error(`[historias] no se pudo leer el cuestionario de la galería ${galeriaId}`, e);
     }
   }

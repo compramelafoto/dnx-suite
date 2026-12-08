@@ -6,7 +6,7 @@ import type { RespuestaGuardada } from "@/lib/cuestionarios/tipos";
 import type { Aspecto } from "./collages/plantillas";
 import { dedicatoriasEntre, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
 import { esFiesta } from "./fechas";
-import { HORIZONTE_DIAS, instanteART, type AjustesHistorias, type Cuenta } from "./plan";
+import { HORIZONTE_DIAS, SEPARACION_DIAS, instanteART, type AjustesHistorias, type Cuenta } from "./plan";
 import { etiquetasDeHistoria } from "./proveedores";
 import { nombreDelEvento, nombresDePila, type TipoEvento } from "./tipo-evento";
 
@@ -20,6 +20,10 @@ export const HORAS_VENTANA_DIBUJO = 48;
 
 function fechaART(d: Date): string {
   return new Date(d.getTime() - ART_MS).toISOString().slice(0, 10);
+}
+
+function diasEntre(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DIA_MS);
 }
 
 function sumarDias(fecha: string, dias: number): string {
@@ -160,14 +164,17 @@ export function clasificarAtrasadas(
 /**
  * Nuevo horario para cada atrasada, en orden: el primer lugar de los próximos 7 días posterior a
  * `ahora` en el que su cuenta no tenga otra historia a esa hora, no haya llegado al cupo del día y
- * su galería no tenga otra historia ese día. `ocupadas` = las que siguen en pie (no SACADA ni
- * FALLIDA, sin las atrasadas). La que no encuentra lugar no aparece (se intenta al otro día).
+ * quede a 2 días o más de todas las demás historias del evento de su galería (las que siguen en
+ * pie y las que se acaban de reprogramar). `ocupadas` = las que siguen en pie (no SACADA ni
+ * FALLIDA, sin las atrasadas), dedicatorias incluidas: ocupan lugar y cupo, pero no cuentan para
+ * la separación (`motivo` distinto de EVENTO). La que no encuentra lugar no aparece (se intenta al
+ * otro día).
  */
 export function reprogramarAtrasadas(input: {
   ahora: Date;
   ajustes: AjustesHistorias;
   atrasadas: readonly { id: string; galeriaId: string; cuenta: Cuenta }[];
-  ocupadas: readonly { cuenta: Cuenta; galeriaId: string; scheduleAt: Date }[];
+  ocupadas: readonly { cuenta: Cuenta; galeriaId: string; scheduleAt: Date; motivo?: string }[];
 }): { id: string; scheduleAt: Date }[] {
   const { ahora, ajustes } = input;
   const limite = ahora.getTime() + HORIZONTE_DIAS * DIA_MS;
@@ -184,14 +191,17 @@ export function reprogramarAtrasadas(input: {
 
   const enHora = new Set<string>();
   const porDia = new Map<string, number>();
-  const galeriaDia = new Set<string>();
-  const ocupar = (cuenta: Cuenta, galeriaId: string, instante: Date) => {
+  const diasDelEvento = new Map<string, string[]>(); // galería → días con historias del evento
+  const ocupar = (cuenta: Cuenta, galeriaId: string, instante: Date, motivo: string) => {
     const dia = fechaART(instante);
     enHora.add(`${cuenta}|${instante.getTime()}`);
     porDia.set(`${cuenta}|${dia}`, (porDia.get(`${cuenta}|${dia}`) ?? 0) + 1);
-    galeriaDia.add(`${galeriaId}|${dia}`);
+    if (motivo === "EVENTO") diasDelEvento.set(galeriaId, [...(diasDelEvento.get(galeriaId) ?? []), dia]);
   };
-  for (const o of input.ocupadas) ocupar(o.cuenta, o.galeriaId, o.scheduleAt);
+  for (const o of input.ocupadas) ocupar(o.cuenta, o.galeriaId, o.scheduleAt, o.motivo ?? "EVENTO");
+
+  const separada = (galeriaId: string, dia: string) =>
+    (diasDelEvento.get(galeriaId) ?? []).every((otro) => Math.abs(diasEntre(otro, dia)) >= SEPARACION_DIAS);
 
   const salida: { id: string; scheduleAt: Date }[] = [];
   for (const a of input.atrasadas) {
@@ -199,10 +209,10 @@ export function reprogramarAtrasadas(input: {
       (l) =>
         !enHora.has(`${a.cuenta}|${l.instante.getTime()}`) &&
         (porDia.get(`${a.cuenta}|${l.dia}`) ?? 0) < ajustes.porDiaPorCuenta &&
-        !galeriaDia.has(`${a.galeriaId}|${l.dia}`),
+        separada(a.galeriaId, l.dia),
     );
     if (!lugar) continue;
-    ocupar(a.cuenta, a.galeriaId, lugar.instante);
+    ocupar(a.cuenta, a.galeriaId, lugar.instante, "EVENTO");
     salida.push({ id: a.id, scheduleAt: lugar.instante });
   }
   return salida;

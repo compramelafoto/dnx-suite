@@ -72,6 +72,7 @@ const H = vi.hoisted(() => {
         const r = buscar(db.historias, args);
         return r;
       },
+      findFirst: async (args: any) => buscar(db.historias, args)[0] ?? null,
       findUnique: async ({ where }: any) => {
         const h = db.historias.find((x) => x.id === where.id);
         if (!h) return null;
@@ -106,7 +107,8 @@ const H = vi.hoisted(() => {
         db.solicitudes.push(s);
         return s;
       }),
-      findUnique: async ({ where }: any) => db.solicitudes.find((s) => s.idempotencyKey === where.idempotencyKey) ?? null,
+      findUnique: async ({ where }: any) =>
+        db.solicitudes.find((s) => (where.id ? s.id === where.id : s.idempotencyKey === where.idempotencyKey)) ?? null,
       update: async ({ where, data }: any) => Object.assign(db.solicitudes.find((s) => s.id === where.id), data),
       updateMany: async ({ where, data }: any) => {
         const r = buscar(db.solicitudes, { where });
@@ -114,7 +116,7 @@ const H = vi.hoisted(() => {
         return { count: r.length };
       },
     },
-    $transaction: async (ops: any[]) => Promise.all(ops),
+    $transaction: async (ops: any): Promise<any> => (typeof ops === "function" ? ops(prisma) : Promise.all(ops)),
   };
 
   return {
@@ -202,7 +204,10 @@ function medidaDe(clave: string) {
 beforeEach(() => {
   vi.clearAllMocks();
   Object.assign(H.db, { ajustes: [{ workspaceId: "w1" }], galerias: [], fotos: [], historias: [], solicitudes: [], proveedores: [] });
-  Object.assign(H.ajustes, { cuentaEstudioId: "acc-e", cuentaFotografiaId: "acc-f" });
+  Object.assign(H.ajustes, { cuentaEstudioId: "acc-e", cuentaFotografiaId: "acc-f", porDiaPorCuenta: 5 });
+  H.verificar.mockReset().mockResolvedValue(undefined);
+  H.syncProv.mockReset().mockResolvedValue({ agregados: 0 });
+  H.dibujar.mockReset().mockResolvedValue(Buffer.from("jpeg"));
   H.send.mockImplementation(async (cmd: any) => ({ Body: { transformToByteArray: async () => new TextEncoder().encode(cmd.input.Key) } }));
   H.medirFoto.mockImplementation(async (b: Buffer) => medidaDe(b.toString()));
   H.fechaDeToma.mockReturnValue(null);
@@ -322,6 +327,65 @@ describe("prepararHistorias", () => {
     expect(dos.scheduleAt.getTime()).toBeGreaterThanOrEqual(instanteART("2026-12-12", "10:00").getTime());
   });
 
+  it("una atrasada cuya solicitud ya no existe se reprograma igual y no traba el espacio", async () => {
+    galeria("g1");
+    H.db.historias.push({ id: "vieja", workspaceId: "w1", galeriaId: "g1", motivo: "EVENTO", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: new Date(AHORA.getTime() - 20 * 3600_000), estado: "PROGRAMADA", publishRequestId: "no-existe", fotoIds: [], plantillaId: "x" });
+    const r = await prepararHistorias(AHORA, { limiteDibujos: 0 });
+    expect(r.errores).toBe(0);
+    expect(H.db.historias.find((h) => h.id === "vieja")!.scheduleAt).toEqual(instanteART("2026-12-10", "10:00"));
+    expect(r.planificadas).toBe(2); // siguió con el plan
+  });
+
+  it("un error en una atrasada cuenta como error y no frena a las demás ni al plan", async () => {
+    galeria("g1");
+    galeria("g2");
+    const tarde = (id: string, galeriaId: string) => ({ id, workspaceId: "w1", galeriaId, motivo: "EVENTO", ordinal: 1, cuenta: "ESTUDIO", scheduleAt: new Date(AHORA.getTime() - 20 * 3600_000), estado: "PROGRAMADA", publishRequestId: null, fotoIds: [], plantillaId: "x" });
+    H.db.historias.push(tarde("mala", "g1"), tarde("buena", "g2"));
+    const original = H.prisma.fotofficeHistoria.updateMany;
+    H.prisma.fotofficeHistoria.updateMany = async (args: any) => {
+      if (args.where.id === "mala") throw new Error("base caída");
+      return original(args);
+    };
+    try {
+      const r = await prepararHistorias(AHORA, { limiteDibujos: 0 });
+      expect(r.errores).toBe(1);
+      expect(H.db.historias.find((h) => h.id === "buena")!.scheduleAt.getTime()).toBeGreaterThan(AHORA.getTime());
+      expect(r.planificadas).toBeGreaterThan(0);
+    } finally {
+      H.prisma.fotofficeHistoria.updateMany = original;
+    }
+  });
+
+  it("una dedicatoria vencida cuya solicitud está publicándose no se saca", async () => {
+    galeria("g1");
+    H.db.solicitudes.push({ id: "r2", idempotencyKey: "k2", status: "PUBLISHING" });
+    H.db.historias.push({ id: "cumple", workspaceId: "w1", galeriaId: "g1", motivo: "CUMPLE", ordinal: 2026, cuenta: "FOTOGRAFIA", scheduleAt: new Date(AHORA.getTime() - 30 * 3600_000), estado: "PROGRAMADA", publishRequestId: "r2", fotoIds: [], plantillaId: "y" });
+    await prepararHistorias(AHORA, { limiteDibujos: 0 });
+    expect(H.db.historias.find((h) => h.id === "cumple")!.estado).toBe("PROGRAMADA");
+    expect(H.db.solicitudes.find((s) => s.id === "r2")!.status).toBe("PUBLISHING");
+  });
+
+  it("las dedicatorias de la semana ocupan cupo al reprogramar atrasadas", async () => {
+    const ahora = new Date("2026-12-11T00:30:00Z"); // 10/12 21:30 ART: hoy ya no hay horarios
+    H.ajustes.porDiaPorCuenta = 1;
+    galeria("g1");
+    galeria("g2", { fechaFestejo: new Date("2025-12-11T00:00:00Z"), fechaEvento: new Date("2025-12-10T00:00:00Z"), eventDate: new Date("2025-12-10T00:00:00Z") });
+    H.db.historias.push({ id: "vieja", workspaceId: "w1", galeriaId: "g1", motivo: "EVENTO", ordinal: 1, cuenta: "FOTOGRAFIA", scheduleAt: new Date(ahora.getTime() - 20 * 3600_000), estado: "PROGRAMADA", publishRequestId: null, fotoIds: [], plantillaId: "x" });
+    await prepararHistorias(ahora, { limiteDibujos: 0 });
+    expect(H.db.historias.some((h) => h.motivo === "CUMPLE" && h.scheduleAt.getTime() === instanteART("2026-12-11", "00:00").getTime())).toBe(true);
+    // El 11/12 @dnxfotografia ya tiene la dedicatoria (cupo 1): la atrasada va al 12/12.
+    expect(H.db.historias.find((h) => h.id === "vieja")!.scheduleAt).toEqual(instanteART("2026-12-12", "10:00"));
+  });
+
+  it("si falla la verificación de cuentas o el cuestionario, cuenta como error y sigue", async () => {
+    galeria("g1");
+    H.verificar.mockRejectedValueOnce(new Error("meta caída"));
+    H.syncProv.mockRejectedValueOnce(new Error("base caída"));
+    const r = await prepararHistorias(AHORA, { limiteDibujos: 0 });
+    expect(r.errores).toBe(2);
+    expect(r.planificadas).toBe(3);
+  });
+
   it("un error en una historia queda anotado y no frena a las demás", async () => {
     galeria("g1");
     galeria("g2");
@@ -436,6 +500,18 @@ describe("prepararUna", () => {
     H.db.solicitudes.push({ id: "ya", idempotencyKey: "fotoffice:historia:h1" });
     await prepararUna("h1");
     expect(H.db.historias[0]).toMatchObject({ estado: "PROGRAMADA", publishRequestId: "ya" });
+  });
+
+  it("si la sacan mientras se dibuja, no deja una solicitud huérfana", async () => {
+    galeria("g1");
+    historia();
+    H.dibujar.mockImplementationOnce(async () => {
+      H.db.historias[0].estado = "SACADA";
+      return Buffer.from("jpeg");
+    });
+    await prepararUna("h1");
+    expect(H.db.solicitudes).toHaveLength(0);
+    expect(H.db.historias[0].estado).toBe("SACADA");
   });
 
   it("una historia que no está PREPARANDO no se toca", async () => {
