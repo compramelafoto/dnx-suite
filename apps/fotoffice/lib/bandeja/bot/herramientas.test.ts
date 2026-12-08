@@ -51,6 +51,7 @@ describe("herramientasDeAtencion", () => {
     estudio: async () => ({ nombre: "DNX Estudio", direccion: "San José 1672, Funes", horario: "Lunes a viernes de 8 a 13", ciudad: "Funes" }),
     // Sin alias ni CVU cargados: el bot sigue con los links de Mercado Pago, como antes.
     datosTransferencia: async () => null,
+    puntos: async () => [],
   };
   const TRANSFERENCIA = { alias: "estudio.fotos.mp", cbuCvu: "0000003100012345678901", titular: "Estudio Ejemplo", banco: "Mercado Pago", cuit: null };
 
@@ -91,6 +92,67 @@ describe("herramientasDeAtencion", () => {
     const r = await tools.find((x) => x.name === "datos_del_estudio")!.run({}, { userId: 0, role: "CLIENTE", email: "", name: null });
     expect(r.message).toContain("San José 1672");
     expect(r.message).toContain("Lunes a viernes");
+  });
+
+  const LAVALLE = {
+    id: "p1", workspaceId: "w1", nombre: "Lavalle 525", direccion: "Lavalle 525", localidad: "Rosario",
+    horaDesde: 8, horaHasta: 19, dias: [1, 2, 3, 4, 5, 6], medios: ["VHS", "DVD", "CD"],
+    responsableUserId: 1123, circuitId: "f1", telegramChatId: "-100", telegramChatNombre: "Lavalle", activo: true,
+  };
+  const ACTOR = { userId: 0, role: "CLIENTE", email: "", name: null };
+  const CHAT = { id: "c1", waId: "549", clientId: null, nombre: "Ana" };
+
+  it("datos_del_estudio suma cada punto activo con su horario y la cita previa", async () => {
+    const { tools } = herramientasDeAtencion("w1", { ...deps, puntos: async () => [LAVALLE] });
+    const r = await tools.find((x) => x.name === "datos_del_estudio")!.run({}, ACTOR);
+    expect(r.message).toContain("San José 1672");
+    expect(r.message).toContain("Punto «Lavalle 525»: Lavalle 525, Rosario. Recibe VHS, DVD y CD, con cita previa, de lunes a sábado, de 8 a 19 h. Se retira ahí.");
+  });
+
+  it("armar_pedido con punto: pasa el id del punto y el texto habla de Lavalle y la cita previa", async () => {
+    const recibidos: { puntoId?: string | null }[] = [];
+    const armarPedidoCatalogo = async (_w: string, _c: unknown, d: { puntoId?: string | null }) => {
+      recibidos.push(d);
+      return {
+        ok: true as const, numero: "2026-0042", lineas: [{ nombre: "Digitalización de VHS", cantidad: 3, precio: 12000 }],
+        total: 36000, aPagarAhora: 18000, saldo: 18000, url: "https://fotoffice.com/p/tok", fotos: 0,
+      };
+    };
+    const h = herramientasDeAtencion("w1", { ...deps, puntos: async () => [LAVALLE], armarPedidoCatalogo }, CHAT);
+    const t = h.tools.find((x) => x.name === "armar_pedido")!;
+    const entrada = { lineas: [{ producto: "Digitalización de VHS", cantidad: 3 }], pago: "seña", nombre: "Ana Pérez", punto: "lavalle" };
+    expect(t.input.safeParse(entrada).success).toBe(true);
+    const r = await t.run(entrada, ACTOR);
+    expect(recibidos[0].puntoId).toBe("p1");
+    expect(r.message).toContain("Lavalle 525");
+    expect(r.message).toContain("cita previa");
+    expect(r.message).toContain("coordinar_visita_punto");
+    expect(r.message).not.toContain("lo trae al estudio");
+    // Un punto que no existe no arma nada.
+    const mal = await t.run({ ...entrada, punto: "Córdoba 1200" }, ACTOR);
+    expect(mal.message).toContain("«Lavalle 525»");
+    expect(recibidos).toHaveLength(1);
+  });
+
+  it("coordinar_visita_punto: OK no confirma; fuera de horario (domingo) ofrece otro turno; sin pedido, primero el pedido", async () => {
+    const pedidas: unknown[] = [];
+    const base = { ...deps, puntos: async () => [LAVALLE], pedidoDelPunto: async () => "ped1" };
+    const entrada = { punto: "Lavalle 525", tipo: "entrega", fecha: "2026-12-10", hora: "17:00", nombre: "Ana Pérez", detalle: "3 VHS" };
+    const ok = herramientasDeAtencion("w1", { ...base, coordinar: async (_w, _c, d) => { pedidas.push(d); return { ok: true as const }; } }, CHAT)
+      .tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect(ok.input.safeParse(entrada).success).toBe(true);
+    expect((await ok.run(entrada, ACTOR)).message).toContain("No le confirmes vos el horario");
+    expect(pedidas[0]).toMatchObject({ puntoId: "p1", tipo: "ENTREGA", inicio: new Date("2026-12-10T20:00:00.000Z"), pedidoId: "ped1" });
+
+    const domingo = herramientasDeAtencion(
+      "w1",
+      { ...base, coordinar: async () => ({ ok: false as const, motivo: "FUERA_DE_HORARIO" as const, sugerido: new Date("2026-12-14T11:00:00.000Z") }) },
+      CHAT,
+    ).tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect((await domingo.run({ ...entrada, fecha: "2026-12-13" }, ACTOR)).message).toContain("Ese horario no se atiende");
+
+    const sinPedido = herramientasDeAtencion("w1", { ...base, pedidoDelPunto: async () => null }, CHAT).tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect((await sinPedido.run(entrada, ACTOR)).message).toBe("Primero armá el pedido con armar_pedido y el punto.");
   });
 
   it("pasar_a_persona no tiene efectos: sólo deja anotado el motivo", async () => {

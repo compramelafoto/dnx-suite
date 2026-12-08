@@ -235,6 +235,19 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("no digas montos ni plazos del envío");
   });
 
+  it("dos lugares para VHS, DVD y CD: el cliente elige; Lavalle con cita previa, coordinada con el grupo", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("el cliente elige");
+    expect(g).toContain("coordinar_visita_punto");
+    expect(g).toContain("Nunca le confirmes un horario");
+    expect(g).toContain("con cita previa");
+    expect(g).toContain("por Uber");
+    expect(g).toContain("[el punto propone:");
+    // Lo de antes sigue: traer al estudio, retiro a domicilio y encomienda.
+    expect(g).toContain("te esperamos");
+    expect(g).toContain('"retiro a domicilio de VHS: "');
+  });
+
   it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("CD y DVD: SÍ los pasamos");
