@@ -382,7 +382,7 @@ async function planificarEspacio(
     where: { workspaceId },
     select: { id: true, galeriaId: true, ordinal: true, motivo: true, cuenta: true, scheduleAt: true, estado: true, publishRequestId: true },
   });
-  let existentes: Existente[] = filas.map((f) => ({ ...f, cuenta: f.cuenta as Cuenta }));
+  const existentes: Existente[] = filas.map((f) => ({ ...f, cuenta: f.cuenta as Cuenta }));
 
   // Dedicatorias de la semana: tienen día fijo y cuentan para el cupo diario de @dnxfotografia,
   // así que se calculan antes de mover atrasadas y de planificar.
