@@ -26,6 +26,9 @@ const DATOS = { puntoId: "p1", tipo: "ENTREGA" as const, inicio: JUEVES_17, nomb
 function armar() {
   const filas: Fila[] = [];
   const sistema: { chatId: string; texto: string }[] = [];
+  // Respuestas del bot que salieron, con su hora; el reloj avanza con cada mensaje guardado.
+  const respuestasDelBot: Date[] = [];
+  let reloj = AHORA.getTime();
   const chat = { ultimoEntranteEn: new Date(AHORA.getTime() - HORA) as Date | null };
   let n = 0;
   let mensaje = 100;
@@ -55,13 +58,21 @@ function armar() {
       if (f) f.telegramMessageId = messageId;
     },
     chat: async () => ({ ...chat }),
-    anotar: async (_w, chatId, texto) => void sistema.push({ chatId, texto }),
+    anotar: async (_w, chatId, texto) => {
+      sistema.push({ chatId, texto });
+      return new Date(++reloj);
+    },
+    respondioDespues: async (_w, _c, desde) => respuestasDelBot.some((d) => d.getTime() > desde.getTime()),
   };
   const mandar = vi.fn(async (_t: string, _c: string, _h: string, _k: unknown, _r?: string) => String(++mensaje));
   const editar = vi.fn(async (_t: string, _c: string, _m: string, _h: string, _k: unknown) => undefined);
   const contestar = vi.fn(async (_t: string, _id: string, _texto: string) => undefined);
-  const enviarAlCliente = vi.fn(async (_w: string, _c: string, _texto: string) => "enviado" as const);
-  const turnoDelBot = vi.fn(async (_c: string) => "respondio" as "respondio" | "derivo" | "nada");
+  const enviarAlCliente = vi.fn(async (_w: string, _c: string, _texto: string, _nota?: string) => "enviado" as const);
+  // Por omisión el bot contesta de verdad: deja una respuesta posterior a la propuesta.
+  const turnoDelBot = vi.fn(async (_c: string) => {
+    respuestasDelBot.push(new Date(++reloj));
+    return "respondio" as "respondio" | "derivo" | "nada";
+  });
   const deps: Deps = {
     db, api: { mandar, editar, contestar }, punto: async () => PUNTO, puntoDelChat: async (_w, c) => (c === GRUPO ? PUNTO : null),
     token: async () => "tok", ahora: () => AHORA, enviarAlCliente, turnoDelBot,
@@ -131,7 +142,7 @@ describe("atenderBotonPunto", () => {
     const id = await conCoordinacion();
     await atenderBotonPunto(CONEXION, boton(`pr:si:${id}`), t.deps);
     expect(t.filas[0]).toMatchObject({ estado: "CONFIRMADA", contestoNombre: "Eve", contestoEn: AHORA });
-    expect(t.enviarAlCliente).toHaveBeenCalledWith("w1", "chat1", "¡Listo! Te esperamos el jueves 10/12 a las 17 h en Lavalle 525, Rosario.");
+    expect(t.enviarAlCliente).toHaveBeenCalledWith("w1", "chat1", "¡Listo! Te esperamos el jueves 10/12 a las 17 h en Lavalle 525, Rosario.", "Confirmado por Eve desde el grupo de Lavalle 525");
     const [, chatId, messageId, html, teclado] = t.editar.mock.calls.at(-1)!;
     expect([chatId, messageId, teclado]).toEqual([GRUPO, "101", null]);
     expect(html).toContain("✅ Confirmado por Eve");
@@ -151,7 +162,7 @@ describe("atenderBotonPunto", () => {
     const id = await conCoordinacion();
     await atenderBotonPunto(CONEXION, boton(`pr:no:${id}`), t.deps);
     expect(t.filas[0].estado).toBe("RECHAZADA");
-    expect(t.enviarAlCliente).toHaveBeenCalledWith("w1", "chat1", "Ese día no podemos, ¿qué otro día te queda bien?");
+    expect(t.enviarAlCliente).toHaveBeenCalledWith("w1", "chat1", "Ese día no podemos, ¿qué otro día te queda bien?", "Rechazado por Eve desde el grupo de Lavalle 525");
   });
 
   it("«Otro horario»: OTRO_HORARIO y en el grupo «¿Qué horario le proponemos?»; la respuesta citándolo va al chat y dispara el bot", async () => {
@@ -168,14 +179,20 @@ describe("atenderBotonPunto", () => {
     expect(await atenderRespuestaPunto(CONEXION, respuesta, t.deps)).toBe(true);
     expect(t.sistema).toEqual([{ chatId: "chat1", texto: "[el punto propone: el viernes a las 18]" }]);
     expect(t.turnoDelBot).toHaveBeenCalledWith("chat1");
+    expect(t.mandar.mock.calls.at(-1)!.slice(1, 3)).toEqual([GRUPO, "✅ Se lo pasé al cliente."]);
   });
 
-  it("si el bot no pudo pasarle la propuesta, el grupo se entera", async () => {
+  it("si el turno no dejó una respuesta posterior a la propuesta, el grupo se entera aunque el bot diga «respondio»", async () => {
     const id = await conCoordinacion();
     await atenderBotonPunto(CONEXION, boton(`pr:otro:${id}`), t.deps);
+    const respuesta = { tipo: "RESPUESTA", chatId: GRUPO, chatPrivado: false, deId: "777", messageId: "300", respondeA: t.filas[0].telegramMessageId!, texto: "viernes 18" } as const;
+    // Contestó otra cosa (por ejemplo, un mensaje anterior del cliente) sin dejar nada después de la propuesta.
+    t.turnoDelBot.mockResolvedValueOnce("respondio");
+    await atenderRespuestaPunto(CONEXION, respuesta, t.deps);
+    expect(t.mandar.mock.calls.at(-1)![2]).toBe("El bot no pudo pasarle la propuesta: hay que escribirle a mano desde la Bandeja.");
     t.turnoDelBot.mockResolvedValueOnce("nada");
-    await atenderRespuestaPunto(CONEXION, { tipo: "RESPUESTA", chatId: GRUPO, chatPrivado: false, deId: "777", messageId: "300", respondeA: t.filas[0].telegramMessageId!, texto: "viernes 18" }, t.deps);
-    expect(t.mandar.mock.calls.at(-1)![2]).toContain("hay que escribirle a mano desde la Bandeja");
+    await atenderRespuestaPunto(CONEXION, respuesta, t.deps);
+    expect(t.mandar.mock.calls.at(-1)![2]).toBe("El bot no pudo pasarle la propuesta: hay que escribirle a mano desde la Bandeja.");
   });
 
   it("una respuesta que no cita una pregunta de un punto devuelve false (sigue la Bandeja)", async () => {

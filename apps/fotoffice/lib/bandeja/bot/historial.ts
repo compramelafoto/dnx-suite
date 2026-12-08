@@ -3,12 +3,14 @@
  *
  * El chat ES la conversación (no hay `BotConversation`): lo del cliente va como `user` y todo lo
  * nuestro (bot, una persona del equipo, el celular) como `assistant`, para que el bot sepa qué ya
- * se le dijo. Los mensajes del sistema (tomas, devoluciones) no son parte de la charla.
+ * se le dijo. Los mensajes del sistema (tomas, devoluciones) no son parte de la charla, salvo la
+ * propuesta del grupo de un punto («[el punto propone: …]»), que va como algo a responder.
  */
 
 import { anuncioDeMedia, etiquetaDeAnuncio } from "../anuncio";
 import { archivoDeMensaje } from "../archivo-de-mensaje";
 import { medidasQueAlcanzan } from "../calidad";
+import { esPropuestaDelPunto } from "../constantes";
 import { esSticker } from "../sticker";
 
 export type MensajeChat = { id?: string; direccion: string; autor: string; tipo: string; texto: string | null; media?: unknown; createdAt?: Date };
@@ -82,6 +84,14 @@ export function historialParaElBot(
   const fotos = new Map<number, FotoNumerada>();
   let fotosBajando = 0;
   for (const m of mensajes) {
+    if (esPropuestaDelPunto(m)) {
+      // Lo que propone el grupo de un punto: algo a contestar, como si lo dijera el cliente.
+      const ultimo = bloques.at(-1);
+      const contenido = m.texto!.trim();
+      if (ultimo && ultimo.role === "user") ultimo.content += `\n${contenido}`;
+      else bloques.push({ role: "user", content: contenido });
+      continue;
+    }
     if (m.direccion === "SISTEMA" || m.direccion === "NOTA" || m.autor === "SISTEMA") continue;
     const role = m.direccion === "ENTRANTE" ? "user" : "assistant";
     let contenido = role === "user" ? textoDe(m, ahora) : m.texto?.trim();

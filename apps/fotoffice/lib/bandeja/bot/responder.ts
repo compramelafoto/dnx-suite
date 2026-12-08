@@ -20,7 +20,7 @@ import { botEncendido } from "./interruptor";
 import { registrarUsoWa, usoWa } from "./uso";
 import { archivosParaComprobante } from "../comprobante/auto-decision";
 import type { atenderComprobanteDelBot, SalidaAutoComprobante } from "../comprobante/auto-servidor";
-import { DIRECCIONES_NO_REALES } from "../constantes";
+import { esPropuestaDelPunto, MARCA_PROPUESTA_PUNTO, MENSAJES_PARA_EL_TURNO } from "../constantes";
 import { bloqueParaElBot, type MetaFormulario } from "@/lib/meta-formularios/formulario";
 
 /**
@@ -61,9 +61,9 @@ const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function ultimoMensaje(chatId: string) {
   return prisma.fotofficeWaMensaje.findFirst({
-    where: { chatId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
     orderBy: { createdAt: "desc" },
-    select: { id: true, direccion: true },
+    select: { id: true, direccion: true, texto: true },
   });
 }
 
@@ -83,7 +83,7 @@ async function hayArchivosBajando(chatId: string, ahora: Date): Promise<boolean>
  */
 async function ultimoSalienteDelTurno(chatId: string, ultimoEntranteId: string): Promise<string> {
   const ultimo = await prisma.fotofficeWaMensaje.findFirst({
-    where: { chatId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
     orderBy: { createdAt: "desc" },
     select: { id: true, direccion: true, autor: true },
   });
@@ -92,7 +92,12 @@ async function ultimoSalienteDelTurno(chatId: string, ultimoEntranteId: string):
 }
 
 async function entroOtroDelCliente(chatId: string, ultimoEntranteId: string): Promise<boolean> {
-  const ultimoDelCliente = await prisma.fotofficeWaMensaje.findFirst({ where: { chatId, direccion: "ENTRANTE" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  // Lo que dispara un turno: un mensaje del cliente o la propuesta del grupo de un punto.
+  const ultimoDelCliente = await prisma.fotofficeWaMensaje.findFirst({
+    where: { chatId, OR: [{ direccion: "ENTRANTE" }, { direccion: "SISTEMA", texto: { startsWith: MARCA_PROPUESTA_PUNTO } }] },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
   return ultimoDelCliente !== null && ultimoDelCliente.id !== ultimoEntranteId;
 }
 
@@ -135,7 +140,8 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (!(await botEncendido(workspaceId))) return "nada";
 
   const antes = await ultimoMensaje(chatId);
-  if (!antes || antes.direccion !== "ENTRANTE") return "nada";
+  // Lo último tiene que ser del cliente, o la propuesta del grupo de un punto de recepción.
+  if (!antes || (antes.direccion !== "ENTRANTE" && !esPropuestaDelPunto(antes))) return "nada";
   await (deps.esperar ?? dormir)(ESPERA_MS);
   const despues = await ultimoMensaje(chatId);
   if (despues?.id !== antes.id) return "nada";

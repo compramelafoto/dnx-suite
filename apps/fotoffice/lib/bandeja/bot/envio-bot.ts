@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guardarResultadoDelEnvio } from "../acciones";
 import { leerConexion } from "../conexion";
-import { DIRECCIONES_NO_REALES, TEXTO_MAXIMO } from "../constantes";
+import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
 import { atiendeElBot, puedeResponderLibre } from "../reglas";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
@@ -13,7 +13,12 @@ import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
  * el chat o se cerró la ventana de 24 h, no se envía ("omitido"). La red, fuera de la transacción.
  */
 
-export type DepsEnvioBot = { ahora?: Date; enviar?: typeof enviarTexto };
+export type DepsEnvioBot = {
+  ahora?: Date;
+  enviar?: typeof enviarTexto;
+  /** Sólo `enviarAvisoDelBot`: si el chat lo atiende una persona, esta nota SISTEMA queda junto al mensaje. */
+  notaSiLoAtiendeUnaPersona?: string;
+};
 export type SalidaEnvioBot = "enviado" | "simulado" | "fallo" | "omitido";
 
 export async function enviarComoBot(
@@ -29,8 +34,9 @@ export async function enviarComoBot(
 /**
  * Lo que el estudio le contesta al cliente fuera de un turno del bot (por ejemplo, la respuesta del
  * grupo de un punto de recepción a una coordinación). Sale aunque el chat lo atienda una persona o
- * el cliente haya escrito algo mientras tanto; sólo exige la ventana de 24 h. Queda en el chat
- * como un mensaje del bot, igual que los demás.
+ * el cliente haya escrito algo mientras tanto; exige la ventana de 24 h y que el número no esté
+ * excluido del bot. Queda en el chat como un mensaje del bot; si lo atiende una persona, también
+ * `deps.notaSiLoAtiendeUnaPersona`, para que entienda qué salió.
  */
 export function enviarAvisoDelBot(workspaceId: string, chatId: string, textoCrudo: string, deps: DepsEnvioBot = {}): Promise<SalidaEnvioBot> {
   return enviarSiCorresponde(workspaceId, chatId, textoCrudo, null, deps);
@@ -53,13 +59,15 @@ async function enviarSiCorresponde(
     const estado = aEstado(chat);
     if (condicion) {
       const ultimo = await tx.fotofficeWaMensaje.findFirst({
-        where: { chatId: chat.id, workspaceId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+        where: { chatId: chat.id, workspaceId, ...MENSAJES_PARA_EL_TURNO },
         orderBy: { createdAt: "desc" },
         select: { id: true },
       });
       if (ultimo?.id !== condicion.ultimoMensajeId || !atiendeElBot(estado, ahora)) return null;
     }
-    if (!puedeResponderLibre(estado, ahora)) return null;
+    if (!puedeResponderLibre(estado, ahora) || chat.botExcluido) return null;
+    const nota = !condicion && !atiendeElBot(estado, ahora) ? deps.notaSiLoAtiendeUnaPersona?.trim() : undefined;
+    if (nota) await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(nota, 300), new Date(ahora.getTime() + 2));
     const m = await tx.fotofficeWaMensaje.create({
       data: {
         workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "BOT", autorLabel: "Bot",

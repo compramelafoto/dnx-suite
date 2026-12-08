@@ -24,6 +24,22 @@ export type Direccion = (typeof DIRECCIONES)[number];
  */
 export const DIRECCIONES_NO_REALES = ["SISTEMA", "NOTA"];
 
+/**
+ * La única excepción: lo que propone el grupo de un punto de recepción («[el punto propone: …]»,
+ * `lib/puntos/coordinacion.ts`) es un SISTEMA que el bot SÍ tiene que contestar, como un mensaje
+ * del cliente, y que ve en su historial.
+ */
+export const MARCA_PROPUESTA_PUNTO = "[el punto propone:";
+
+export function esPropuestaDelPunto(m: { direccion: string; texto: string | null }): boolean {
+  return m.direccion === "SISTEMA" && (m.texto ?? "").startsWith(MARCA_PROPUESTA_PUNTO);
+}
+
+/** Filtro de Prisma: los mensajes de la charla que cuentan para el turno del bot (los reales y la propuesta del punto). */
+export const MENSAJES_PARA_EL_TURNO = {
+  OR: [{ direccion: { notIn: DIRECCIONES_NO_REALES } }, { direccion: "SISTEMA", texto: { startsWith: MARCA_PROPUESTA_PUNTO } }],
+};
+
 export const AUTORES = ["CLIENTE", "BOT", "USUARIO", "CELULAR", "SISTEMA"] as const;
 export type Autor = (typeof AUTORES)[number];
 

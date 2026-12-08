@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { escribirSistema } from "@/lib/bandeja/acciones";
+import { MARCA_PROPUESTA_PUNTO } from "@/lib/bandeja/constantes";
 import { enviarAvisoDelBot, type SalidaEnvioBot } from "@/lib/bandeja/bot/envio-bot";
 import { puedeResponderLibre } from "@/lib/bandeja/reglas";
 import { leerTokenTelegram } from "@/lib/integrations/telegram/credentials";
@@ -73,8 +74,10 @@ export type DbCoordinaciones = {
   pasar: (id: string, desde: string, datos: { estado: EstadoCoordinacion; contestoNombre?: string; contestoEn?: Date }) => Promise<boolean>;
   ponerMensaje: (id: string, messageId: string) => Promise<void>;
   chat: (workspaceId: string, waChatId: string) => Promise<{ ultimoEntranteEn: Date | null } | null>;
-  /** Deja un mensaje SISTEMA en el chat de WhatsApp. */
-  anotar: (workspaceId: string, waChatId: string, texto: string) => Promise<void>;
+  /** Deja un mensaje SISTEMA en el chat de WhatsApp y devuelve su hora. */
+  anotar: (workspaceId: string, waChatId: string, texto: string) => Promise<Date>;
+  /** ¿Salió (o quedó simulada) una respuesta del bot posterior a `desde`? */
+  respondioDespues: (workspaceId: string, waChatId: string, desde: Date) => Promise<boolean>;
 };
 
 const SELECCION = {
@@ -102,7 +105,15 @@ const dbReal: DbCoordinaciones = {
     await prisma.fotofficeCoordinacionPunto.update({ where: { id }, data: { telegramMessageId: messageId } });
   },
   chat: (workspaceId, waChatId) => prisma.fotofficeWaChat.findFirst({ where: { id: waChatId, workspaceId }, select: { ultimoEntranteEn: true } }),
-  anotar: (workspaceId, waChatId, texto) => prisma.$transaction((tx) => escribirSistema(tx, workspaceId, waChatId, texto, new Date())),
+  anotar: async (workspaceId, waChatId, texto) => {
+    const en = new Date();
+    await prisma.$transaction((tx) => escribirSistema(tx, workspaceId, waChatId, texto, en));
+    return en;
+  },
+  respondioDespues: async (workspaceId, chatId, desde) =>
+    (await prisma.fotofficeWaMensaje.count({
+      where: { workspaceId, chatId, direccion: "SALIENTE", autor: "BOT", createdAt: { gt: desde }, estadoEnvio: { in: ["ENVIADO", "ENTREGADO", "LEIDO", "SIMULADO"] } },
+    })) > 0,
 };
 
 /** Lo que se le pide a Telegram. Nunca lanza (la API ya no lanza). */
@@ -136,8 +147,11 @@ export type DepsCoordinacion = {
   puntoDelChat?: (workspaceId: string, telegramChatId: string) => Promise<PuntoParaCoordinar | null>;
   token?: (workspaceId: string) => Promise<string | null>;
   ahora?: () => Date;
-  /** Le escribe al cliente por WhatsApp y lo deja en el chat (por omisión `enviarAvisoDelBot`). */
-  enviarAlCliente?: (workspaceId: string, waChatId: string, texto: string) => Promise<SalidaEnvioBot>;
+  /**
+   * Le escribe al cliente por WhatsApp y lo deja en el chat (por omisión `enviarAvisoDelBot`). `nota`:
+   * el SISTEMA que queda si el chat lo atiende una persona.
+   */
+  enviarAlCliente?: (workspaceId: string, waChatId: string, texto: string, nota?: string) => Promise<SalidaEnvioBot>;
   /** Un turno del bot en ese chat (por omisión `responderConBot`). */
   turnoDelBot?: (waChatId: string) => Promise<"respondio" | "derivo" | "nada">;
 };
@@ -157,7 +171,7 @@ function armar(deps: DepsCoordinacion) {
     puntoDelChat: deps.puntoDelChat ?? ((w: string, c: string) => puntoPorChatTelegram(w, c)),
     token: deps.token ?? leerTokenTelegram,
     ahora: deps.ahora ?? (() => new Date()),
-    enviarAlCliente: deps.enviarAlCliente ?? ((w: string, c: string, t: string) => enviarAvisoDelBot(w, c, t)),
+    enviarAlCliente: deps.enviarAlCliente ?? ((w: string, c: string, t: string, nota?: string) => enviarAvisoDelBot(w, c, t, { notaSiLoAtiendeUnaPersona: nota })),
     turnoDelBot:
       deps.turnoDelBot ??
       (async (c: string) => {
@@ -267,7 +281,8 @@ export async function atenderBotonPunto(conexion: ConexionTelegram, update: Upda
       await alGrupo(TEXTOS_COORDINACION.fueraDeVentana);
       return;
     }
-    const salida = await x.enviarAlCliente(workspaceId, c.waChatId, texto);
+    const nota = `${boton.accion === "si" ? "Confirmado" : "Rechazado"} por ${nombre} desde el grupo de ${punto.nombre}`;
+    const salida = await x.enviarAlCliente(workspaceId, c.waChatId, texto, nota);
     if (salida === "fallo" || salida === "omitido") await alGrupo(TEXTOS_COORDINACION.noSalio);
   } catch (e) {
     registrar("atenderBotonPunto", e);
@@ -291,7 +306,7 @@ export async function atenderRespuestaPunto(conexion: ConexionTelegram, update: 
     if (!c) return false;
     esDelPunto = true;
 
-    await x.db.anotar(workspaceId, c.waChatId, `[el punto propone: ${update.texto.trim().slice(0, MAX_PROPUESTA)}]`);
+    const anotadaEn = await x.db.anotar(workspaceId, c.waChatId, `${MARCA_PROPUESTA_PUNTO} ${update.texto.trim().slice(0, MAX_PROPUESTA)}]`);
     const token = await x.token(workspaceId);
     const alGrupo = (texto: string) => (token ? x.api.mandar(token, punto.telegramChatId!, texto, null, update.messageId ?? undefined) : Promise.resolve(null));
 
@@ -300,8 +315,10 @@ export async function atenderRespuestaPunto(conexion: ConexionTelegram, update: 
       await alGrupo(TEXTOS_COORDINACION.fueraDeVentana);
       return true;
     }
+    // Sólo se avisa «se lo pasé» si de verdad salió una respuesta del bot después de la propuesta.
     const salida = await x.turnoDelBot(c.waChatId);
-    await alGrupo(salida === "respondio" ? TEXTOS_COORDINACION.propuestaRecibida : TEXTOS_COORDINACION.botNoPudo);
+    const paso = salida === "respondio" && (await x.db.respondioDespues(workspaceId, c.waChatId, anotadaEn));
+    await alGrupo(paso ? TEXTOS_COORDINACION.propuestaRecibida : TEXTOS_COORDINACION.botNoPudo);
     return true;
   } catch (e) {
     registrar("atenderRespuestaPunto", e);

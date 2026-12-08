@@ -72,10 +72,39 @@ describe("enviarAvisoDelBot", () => {
     expect(mensajes().find((m) => m.autor === "BOT")).toMatchObject({ direccion: "SALIENTE", texto: "¡Listo! Te esperamos el jueves.", estadoEnvio: "SIMULADO" });
   });
 
+  it("con el chat tomado por una persona deja también la nota que le explica lo que salió", async () => {
+    const { chatId } = await escenario({ estado: "HUMANO", asignadoUserId: 7 });
+    expect(await enviarAvisoDelBot("w1", chatId, "¡Listo!", { ahora: AHORA, notaSiLoAtiendeUnaPersona: "Confirmado por Eve desde el grupo de Lavalle 525" })).toBe("simulado");
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Confirmado por Eve desde el grupo de Lavalle 525"]);
+  });
+
+  it("si lo atiende el bot, la nota no hace falta", async () => {
+    const { chatId } = await escenario();
+    await enviarAvisoDelBot("w1", chatId, "¡Listo!", { ahora: AHORA, notaSiLoAtiendeUnaPersona: "Confirmado por Eve" });
+    expect(mensajes().some((m) => m.direccion === "SISTEMA")).toBe(false);
+  });
+
+  it("a un número que el bot nunca atiende no le escribe", async () => {
+    const { chatId } = await escenario({ botExcluido: true });
+    expect(await enviarAvisoDelBot("w1", chatId, "¡Listo!", { ahora: AHORA })).toBe("omitido");
+    expect(mensajes().some((m) => m.autor === "BOT")).toBe(false);
+  });
+
   it("fuera de la ventana de 24 h no sale", async () => {
     const { chatId } = await escenario({ ultimoEntranteEn: new Date(AHORA.getTime() - 25 * 3_600_000) });
     expect(await enviarAvisoDelBot("w1", chatId, "hola", { ahora: AHORA })).toBe("omitido");
     expect(mensajes().some((m) => m.autor === "BOT")).toBe(false);
+  });
+});
+
+describe("enviarComoBot tras una propuesta del punto", () => {
+  it("la propuesta «[el punto propone: …]» cuenta como el mensaje a contestar; otro aviso del sistema, no", async () => {
+    const { chatId } = await escenario();
+    const sis = (texto: string, ms: number) =>
+      P.fotofficeWaMensaje.create({ data: { workspaceId: "w1", chatId, direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto, createdAt: new Date(AHORA.getTime() - ms) } });
+    const propuesta = await sis("[el punto propone: viernes 18]", 30_000);
+    await sis("Tomó el chat Camila", 20_000);
+    expect(await enviarComoBot("w1", chatId, "¿Te queda bien el viernes a las 18?", { ultimoMensajeId: propuesta.id }, { ahora: AHORA })).toBe("simulado");
   });
 });
 
