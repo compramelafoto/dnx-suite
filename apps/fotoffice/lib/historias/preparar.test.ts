@@ -152,6 +152,7 @@ vi.mock("./almacen-historias", () => ({
 vi.mock("./proveedores-servidor", () => ({
   sincronizarProveedoresDeGaleria: H.syncProv,
   sincronizarProtagonistasDeGaleria: H.syncProt,
+  sincronizarNacimientoDeGaleria: async () => ({ agregados: 0 }),
 }));
 vi.mock("./publicar", () => ({ APLICACION: "FOTOFFICE_HISTORIAS" }));
 vi.mock("./elegir-fotos", async (orig) => {

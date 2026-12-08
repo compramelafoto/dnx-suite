@@ -207,7 +207,10 @@ export default async function HistoriasPage({ searchParams }: { searchParams: Pr
                         {a.fecha ? fechaDia(a.fecha) : "—"}
                         {a.origen ? <span className="block text-xs text-[var(--fo-muted)]">{a.origen === "FOTOS" ? "de las fotos" : "puesta a mano"}</span> : null}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2">{a.cumple ?? "—"}</td>
+                      <td className="whitespace-nowrap px-3 py-2">
+                        {a.cumple ?? "—"}
+                        {a.nacimiento ? <span className="block text-xs text-[var(--fo-muted)]">nació el {fechaDia(a.nacimiento)}</span> : null}
+                      </td>
                       <td className="px-3 py-2 text-xs">{a.protagonistas.length ? a.protagonistas.map((p) => `@${p}`).join(" ") : "—"}</td>
                       <td className={`whitespace-nowrap px-3 py-2 ${a.estado === "OK" ? "text-green-700" : a.estado === "REVISAR" ? "text-red-700" : "text-[var(--fo-muted)]"}`}>
                         {a.estado === "OK" ? "✓ OK" : a.estado === "REVISAR" ? "Revisar" : "Sin fecha"}

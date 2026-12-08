@@ -8,6 +8,7 @@ import {
   leerProveedores,
   origenDeFecha,
   preguntaPublicarYa,
+  proximoCumple,
   proximoFestejo,
 } from "./panel";
 
@@ -215,5 +216,25 @@ describe("preguntaPublicarYa", () => {
     expect(p.confirmado).toBeUndefined();
     expect(p.texto).toContain("@dnxestudio");
     expect(p.texto).not.toContain("apagado");
+  });
+});
+
+describe("cumpleaños con fecha de nacimiento", () => {
+  it("proximoCumple: el próximo cumpleaños después de la fiesta, con la edad", () => {
+    expect(proximoCumple("2010-03-20", "2025-03-08", "2026-12-08")).toEqual({ fecha: "2027-03-20", edad: 17 });
+    expect(proximoCumple("2010-03-20", "2025-03-08", "2025-03-09")).toEqual({ fecha: "2025-03-20", edad: 15 });
+    expect(proximoCumple("2010-12-20", "2025-12-06", "2026-12-20")).toEqual({ fecha: "2026-12-20", edad: 16 });
+  });
+  it("filasAniversarios usa el cumpleaños real y lo muestra; uno que no cierra se ignora", () => {
+    const base = { historiasActivas: true, fechasRevisar: false, fechasLeidasEn: null, protagonistas: [] as string[] };
+    const filas = filasAniversarios(
+      [
+        { ...base, id: "a", name: "XV Del", tipoEvento: "XV", fechaFestejo: d("2025-03-14"), fechaNacimiento: d("2010-03-13") },
+        { ...base, id: "b", name: "XV Martu", tipoEvento: "XV", fechaFestejo: d("2025-09-12"), fechaNacimiento: d("2025-09-05") },
+      ],
+      "2026-12-08",
+    );
+    expect(filas.find((f) => f.galeriaId === "a")).toMatchObject({ proxima: "2027-03-13", cumple: "Cumple 17", nacimiento: "2010-03-13" });
+    expect(filas.find((f) => f.galeriaId === "b")).toMatchObject({ proxima: "2027-09-12", cumple: "Cumple 17", nacimiento: null });
   });
 });

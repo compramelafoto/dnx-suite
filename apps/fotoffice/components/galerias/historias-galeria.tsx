@@ -57,6 +57,7 @@ export function HistoriasGaleria({ caja, puedeGestionar }: { caja: CajaGaleria; 
     nombreHistoria: caja.nombreHistoria,
     protagonistas: caja.protagonistas.map((p) => `@${p}`).join(", "),
     fechaFestejo: caja.fechaFestejo ?? "",
+    fechaNacimiento: caja.fechaNacimiento ?? "",
     fechaConfirmada: false,
   });
   const [filas, setFilas] = useState<FilaProveedor[]>(
@@ -143,9 +144,25 @@ export function HistoriasGaleria({ caja, puedeGestionar }: { caja: CajaGaleria; 
         {esFiestaElegida ? (
           <div className="space-y-2 border-t border-black/15 pt-4">
             <div className="fo-field-stack max-w-xs">
-              <label className="fo-label" htmlFor="h-fecha">{v.tipoEvento === "XV" ? "Fecha del cumpleaños" : "Fecha de la boda"}</label>
+              <label className="fo-label" htmlFor="h-fecha">{v.tipoEvento === "XV" ? "Fecha de la fiesta" : "Fecha de la boda"}</label>
               <input id="h-fecha" type="date" className="fo-input" value={v.fechaFestejo} onChange={(e) => setV({ ...v, fechaFestejo: e.target.value })} disabled={bloqueado} />
             </div>
+            {v.tipoEvento === "XV" ? (
+              <div className="fo-field-stack max-w-xs">
+                <label className="fo-label" htmlFor="h-nacimiento">Fecha de nacimiento</label>
+                <input
+                  id="h-nacimiento"
+                  type="date"
+                  className="fo-input"
+                  value={v.fechaNacimiento}
+                  onChange={(e) => setV({ ...v, fechaNacimiento: e.target.value })}
+                  disabled={bloqueado}
+                />
+                <p className="text-xs text-[var(--fo-muted)]">
+                  Con la fecha de nacimiento, el saludo sale el día del cumpleaños. Sin ella, sale el día de la fiesta. Se completa sola con el cuestionario.
+                </p>
+              </div>
+            ) : null}
             <p className="text-xs text-[var(--fo-muted)]">
               {fechaCambiada
                 ? v.fechaFestejo
@@ -159,7 +176,9 @@ export function HistoriasGaleria({ caja, puedeGestionar }: { caja: CajaGaleria; 
               {!fechaCambiada && caja.origenFecha === "FOTOS" && v.tipoEvento === "XV" && caja.pasoMedianoche && caja.fechaEvento
                 ? ` La fiesta (${fechaDia(caja.fechaEvento)}) pasó la medianoche: el cumpleaños se cuenta desde el día siguiente.`
                 : ""}{" "}
-              Cada año, ese día a las 00:00, sale un saludo en @dnxfotografia.
+              {v.tipoEvento === "XV" && v.fechaNacimiento
+                ? "Cada año, el día del cumpleaños a las 00:00, sale un saludo en @dnxfotografia."
+                : "Cada año, ese día a las 00:00, sale un saludo en @dnxfotografia."}
             </p>
             {caja.revisar && !fechaCambiada ? (
               <div className="space-y-2 border border-red-700 p-3 text-sm text-red-800">

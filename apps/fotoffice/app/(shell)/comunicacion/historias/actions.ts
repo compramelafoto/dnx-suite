@@ -161,6 +161,7 @@ export async function guardarHistoriasGaleria(galeriaId: unknown, datos: unknown
     nombreHistoria: d.nombreHistoria,
     protagonistas: d.protagonistas,
     fechaFestejo: d.fechaFestejo,
+    fechaNacimiento: d.fechaNacimiento,
     fechaConfirmada: d.fechaConfirmada,
   });
   if (r.ok) refrescarGaleria(galeriaId);

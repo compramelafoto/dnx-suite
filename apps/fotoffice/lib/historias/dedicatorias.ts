@@ -10,6 +10,8 @@ export type GaleriaFestejo = {
   nombres: string | null;
   revisar: boolean;
   historiasActivas: boolean;
+  /** XV: fecha de nacimiento de la quinceañera; si es válida, el saludo sale el día del cumpleaños. */
+  fechaNacimiento?: string | null;
 };
 
 export type Dedicatoria = {
@@ -21,10 +23,29 @@ export type Dedicatoria = {
   texto: string | null;
 };
 
+export function tituloCumple(edad: number): string {
+  return edad <= 20 ? `Felices ${edad}` : "Feliz cumple";
+}
+
 export function tituloDedicatoria(tipo: "XV" | "BODA", aniosDesdeEvento: number): string {
   if (tipo === "BODA") return "Feliz aniversario";
-  const edad = 15 + aniosDesdeEvento;
-  return edad <= 20 ? `Felices ${edad}` : "Feliz cumple";
+  return tituloCumple(15 + aniosDesdeEvento);
+}
+
+/** Años cumplidos el día `fecha` por quien nació el día `nacimiento` (ambos "YYYY-MM-DD"). */
+export function edadEn(nacimiento: string, fecha: string): number {
+  const anios = Number(fecha.slice(0, 4)) - Number(nacimiento.slice(0, 4));
+  return fecha.slice(5) < nacimiento.slice(5) ? anios - 1 : anios;
+}
+
+/**
+ * La fecha de nacimiento sirve si el día de la fiesta tenía entre 14 y 16 años: así un año mal
+ * cargado en el cuestionario («5/9/2025») no dispara saludos absurdos y se usa la fecha de la fiesta.
+ */
+export function nacimientoValido(nacimiento: string | null | undefined, fechaFestejo: string): nacimiento is string {
+  if (!nacimiento || !/^\d{4}-\d{2}-\d{2}$/.test(nacimiento)) return false;
+  const edad = edadEn(nacimiento, fechaFestejo);
+  return edad >= 14 && edad <= 16;
 }
 
 const bisiesto = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
@@ -40,6 +61,20 @@ export function dedicatoriasEntre(
   const y1 = Number(hasta.slice(0, 4));
   for (const g of gs) {
     if (g.revisar || !g.historiasActivas) continue;
+    if (g.tipo === "XV" && nacimientoValido(g.fechaNacimiento, g.fechaFestejo)) {
+      // Con fecha de nacimiento: el día del cumpleaños, siempre después de la fiesta.
+      const nac = g.fechaNacimiento;
+      const anioNac = Number(nac.slice(0, 4));
+      const mes = Number(nac.slice(5, 7));
+      const dia = Number(nac.slice(8, 10));
+      for (let anio = Math.max(y0, Number(g.fechaFestejo.slice(0, 4))); anio <= y1; anio++) {
+        const d = mes === 2 && dia === 29 && !bisiesto(anio) ? 28 : dia;
+        const fecha = `${anio}-${dos(mes)}-${dos(d)}`;
+        if (fecha < desde || fecha > hasta || fecha <= g.fechaFestejo) continue;
+        out.push({ galeriaId: g.id, motivo: "CUMPLE", anio, fecha, titulo: tituloCumple(anio - anioNac), texto: g.nombres });
+      }
+      continue;
+    }
     // Se cuenta desde el año del festejo: un XV del 31/12 que pasó la medianoche cumple el 01/01.
     const anioEvento = Number(g.fechaFestejo.slice(0, 4));
     const mes = Number(g.fechaFestejo.slice(5, 7));

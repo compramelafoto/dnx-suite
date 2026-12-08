@@ -1,14 +1,15 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { leerRespuestasGuardadas } from "@/lib/cuestionarios/tipos";
-import { protagonistasACompletar, protagonistasDesdeRespuestas } from "./preparacion";
+import { nacimientoDesdeRespuestas, protagonistasACompletar, protagonistasDesdeRespuestas } from "./preparacion";
 import { proveedoresDesdeRespuestas, RUBROS } from "./proveedores";
+import { borrarDedicatoriasPendientes } from "./sacar";
 
 /** Respuestas del cuestionario más reciente que contestó el cliente del proyecto de la galería. */
 async function respuestasDeLaGaleria(galeriaId: string) {
   const galeria = await prisma.fotofficeGaleria.findUnique({
     where: { id: galeriaId },
-    select: { workspaceId: true, protagonistas: true, proyecto: { select: { clientId: true } } },
+    select: { workspaceId: true, protagonistas: true, fechaNacimiento: true, proyecto: { select: { clientId: true } } },
   });
   const clientId = galeria?.proyecto?.clientId;
   if (!galeria || !clientId) return null;
@@ -67,4 +68,21 @@ export async function sincronizarProtagonistasDeGaleria(galeriaId: string): Prom
   if (!lista) return { agregados: 0 };
   await prisma.fotofficeGaleria.update({ where: { id: galeriaId }, data: { protagonistas: lista } });
   return { agregados: lista.length };
+}
+
+/**
+ * Completa la fecha de nacimiento de la quinceañera con la del cuestionario (`fecha_nacimiento`),
+ * sólo si la galería no tiene una: la cargada a mano nunca se pisa. Los saludos de cumpleaños que
+ * estaban pendientes se borran para que la preparación los vuelva a armar en el día del cumpleaños.
+ */
+export async function sincronizarNacimientoDeGaleria(galeriaId: string): Promise<{ agregados: number }> {
+  const datos = await respuestasDeLaGaleria(galeriaId);
+  if (!datos || datos.galeria.fechaNacimiento) return { agregados: 0 };
+  const nacimiento = nacimientoDesdeRespuestas(datos.respuestas);
+  if (!nacimiento) return { agregados: 0 };
+  await prisma.$transaction(async (tx) => {
+    await tx.fotofficeGaleria.update({ where: { id: galeriaId }, data: { fechaNacimiento: new Date(`${nacimiento}T00:00:00Z`) } });
+    await borrarDedicatoriasPendientes(tx, galeriaId);
+  });
+  return { agregados: 1 };
 }

@@ -4,7 +4,7 @@
  */
 import type { RespuestaGuardada } from "@/lib/cuestionarios/tipos";
 import type { Aspecto } from "./collages/plantillas";
-import { dedicatoriasEntre, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
+import { dedicatoriasEntre, nacimientoValido, tituloCumple, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
 import { esFiesta } from "./fechas";
 import { HORIZONTE_DIAS, SEPARACION_DIAS, instanteART, type AjustesHistorias, type Cuenta } from "./plan";
 import { etiquetasDeHistoria, TRAMOS_RESERVADOS } from "./proveedores";
@@ -116,6 +116,14 @@ export function protagonistasDesdeRespuestas(respuestas: readonly RespuestaGuard
     if (h && !salida.includes(h)) salida.push(h);
   }
   return salida;
+}
+
+/** Fecha de nacimiento de la quinceañera del cuestionario (pregunta `fecha_nacimiento`), o null. */
+export function nacimientoDesdeRespuestas(respuestas: readonly RespuestaGuardada[]): string | null {
+  const valor = respuestas.find((r) => r.preguntaId === "fecha_nacimiento")?.valor.trim() ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(valor)) return null;
+  const d = new Date(`${valor}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valor ? valor : null;
 }
 
 /**
@@ -248,6 +256,7 @@ export type GaleriaConFechas = {
   fechaEvento: Date | null;
   fechasRevisar: boolean;
   eventDate: Date | null;
+  fechaNacimiento?: Date | null;
 };
 
 /** Tope de galerías a las que se les lee el EXIF por corrida (cada una: 24 lecturas parciales). */
@@ -280,6 +289,7 @@ export function festejosDe(gs: readonly GaleriaConFechas[]): GaleriaFestejo[] {
       nombres: nombresDePila(g.name, g.tipo),
       revisar: g.fechasRevisar,
       historiasActivas: g.historiasActivas,
+      fechaNacimiento: g.fechaNacimiento ? dia(g.fechaNacimiento) : null,
     });
   }
   return salida;
@@ -297,6 +307,10 @@ export function dedicatoriasAProgramar(
 }
 
 /** «Felices 16» / «Feliz aniversario» de una dedicatoria ya creada (ordinal = año). */
-export function tituloParaDedicatoria(motivo: string, anio: number, fechaFestejo: Date): string {
+export function tituloParaDedicatoria(motivo: string, anio: number, fechaFestejo: Date, fechaNacimiento?: Date | null): string {
+  if (motivo === "CUMPLE" && fechaNacimiento) {
+    const nac = dia(fechaNacimiento);
+    if (nacimientoValido(nac, dia(fechaFestejo))) return tituloCumple(anio - Number(nac.slice(0, 4)));
+  }
   return tituloDedicatoria(motivo === "ANIVERSARIO" ? "BODA" : "XV", anio - fechaFestejo.getUTCFullYear());
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedicatoriasEntre, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
+import { dedicatoriasEntre, nacimientoValido, tituloCumple, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
 
 const xv: GaleriaFestejo = {
   id: "xv1", tipo: "XV", fechaEvento: "2025-03-08", fechaFestejo: "2025-03-08",
@@ -64,5 +64,52 @@ describe("dedicatoriasEntre", () => {
     const g = { id: "g", tipo: "XV" as const, fechaEvento: "2025-12-31", fechaFestejo: "2026-01-01", nombres: "Luz", revisar: false, historiasActivas: true };
     expect(dedicatoriasEntre([g], "2025-12-25", "2026-01-10")).toEqual([]);
     expect(dedicatoriasEntre([g], "2026-12-25", "2027-01-10").map((d) => [d.fecha, d.titulo])).toEqual([["2027-01-01", "Felices 16"]]);
+  });
+});
+
+describe("cumpleaños con fecha de nacimiento", () => {
+  // Nacida el 20/03/2010, fiesta el 08/03/2025 (antes de cumplir los 15).
+  const conNac: GaleriaFestejo = { ...xv, fechaNacimiento: "2010-03-20" };
+
+  it("nacimientoValido: entre 14 y 16 años el día de la fiesta", () => {
+    expect(nacimientoValido("2010-03-20", "2025-03-08")).toBe(true);
+    expect(nacimientoValido("2009-12-24", "2025-03-07")).toBe(true);
+    expect(nacimientoValido("2025-09-05", "2025-09-12")).toBe(false); // año mal cargado
+    expect(nacimientoValido("2005-01-01", "2025-03-08")).toBe(false);
+    expect(nacimientoValido(null, "2025-03-08")).toBe(false);
+  });
+  it("tituloCumple: «Felices N» hasta 20, después «Feliz cumple»", () => {
+    expect(tituloCumple(15)).toBe("Felices 15");
+    expect(tituloCumple(20)).toBe("Felices 20");
+    expect(tituloCumple(21)).toBe("Feliz cumple");
+  });
+  it("el saludo sale el día del cumpleaños, no el de la fiesta", () => {
+    const r = dedicatoriasEntre([conNac], "2026-03-01", "2026-03-31");
+    expect(r).toEqual([
+      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2026, fecha: "2026-03-20", titulo: "Felices 16", texto: "Lupe" },
+    ]);
+  });
+  it("si cumple 15 después de la fiesta, ese mismo año sale «Felices 15»", () => {
+    const r = dedicatoriasEntre([conNac], "2025-03-01", "2025-03-31");
+    expect(r).toEqual([
+      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2025, fecha: "2025-03-20", titulo: "Felices 15", texto: "Lupe" },
+    ]);
+  });
+  it("nada el día de la fiesta ni antes", () => {
+    const g: GaleriaFestejo = { ...xv, fechaNacimiento: "2010-03-08" };
+    expect(dedicatoriasEntre([g], "2025-01-01", "2025-12-31")).toEqual([]);
+    expect(dedicatoriasEntre([g], "2026-03-08", "2026-03-08")[0]?.titulo).toBe("Felices 16");
+  });
+  it("nacida un 29/02: se saluda el 28/02 en los años no bisiestos", () => {
+    const g: GaleriaFestejo = { ...xv, fechaFestejo: "2023-03-04", fechaNacimiento: "2008-02-29" };
+    expect(dedicatoriasEntre([g], "2025-02-01", "2025-03-01")[0]).toMatchObject({ fecha: "2025-02-28", titulo: "Felices 17" });
+  });
+  it("una fecha de nacimiento que no cierra se ignora (sale en la fecha de la fiesta)", () => {
+    const g: GaleriaFestejo = { ...xv, fechaNacimiento: "2025-03-20" };
+    expect(dedicatoriasEntre([g], "2026-03-01", "2026-03-31")[0]).toMatchObject({ fecha: "2026-03-08", titulo: "Felices 16" });
+  });
+  it("a las bodas no les cambia nada", () => {
+    const g: GaleriaFestejo = { ...boda, fechaNacimiento: "1990-01-01" };
+    expect(dedicatoriasEntre([g], "2024-05-01", "2024-05-31")[0]).toMatchObject({ fecha: "2024-05-20" });
   });
 });

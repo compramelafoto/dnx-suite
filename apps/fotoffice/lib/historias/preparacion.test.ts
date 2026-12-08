@@ -13,6 +13,7 @@ import {
   handleDeCampo,
   normalizarHandle,
   protagonistasACompletar,
+  nacimientoDesdeRespuestas,
   protagonistasDesdeRespuestas,
   reprogramarAtrasadas,
   semillaDe,
@@ -100,6 +101,12 @@ describe("protagonistas", () => {
         resp("prov_dj", "@eldj"),
       ]),
     ).toEqual(["jazmin.p", "sofi_g"]);
+  });
+
+  it("la fecha de nacimiento sale de la pregunta fecha_nacimiento (sólo si es una fecha)", () => {
+    expect(nacimientoDesdeRespuestas([resp("fecha_nacimiento", "2010-03-13")])).toBe("2010-03-13");
+    expect(nacimientoDesdeRespuestas([resp("fecha_nacimiento", "13/3/2010")])).toBeNull();
+    expect(nacimientoDesdeRespuestas([resp("fecha_fiesta", "2025-03-14")])).toBeNull();
   });
 
   it("sólo se completan si la galería no tiene ninguno", () => {
@@ -273,9 +280,16 @@ describe("fechas y dedicatorias", () => {
       g({ id: "d", name: "Previa XV Ana", fechaFestejo: new Date("2025-03-09T00:00:00Z") }),
     ]);
     expect(f).toEqual([
-      { id: "a", tipo: "XV", fechaEvento: "2025-03-08", fechaFestejo: "2025-03-09", nombres: "Jazmin", revisar: false, historiasActivas: true },
-      { id: "c", tipo: "BODA", fechaEvento: "2023-05-20", fechaFestejo: "2023-05-20", nombres: "Sofía y Franco", revisar: false, historiasActivas: true },
+      { id: "a", tipo: "XV", fechaEvento: "2025-03-08", fechaFestejo: "2025-03-09", nombres: "Jazmin", revisar: false, historiasActivas: true, fechaNacimiento: null },
+      { id: "c", tipo: "BODA", fechaEvento: "2023-05-20", fechaFestejo: "2023-05-20", nombres: "Sofía y Franco", revisar: false, historiasActivas: true, fechaNacimiento: null },
     ]);
+  });
+
+  it("festejosDe pasa la fecha de nacimiento de la quinceañera", () => {
+    const [f] = festejosDe([
+      g({ id: "a", fechaFestejo: new Date("2025-03-09T00:00:00Z"), fechaNacimiento: new Date("2010-03-20T00:00:00Z") }),
+    ]);
+    expect(f?.fechaNacimiento).toBe("2010-03-20");
   });
 
   it("dedicatoriasAProgramar: próximos 7 días a las 00:00 ART, nunca en el pasado", () => {
@@ -293,6 +307,12 @@ describe("fechas y dedicatorias", () => {
   it("tituloParaDedicatoria cuenta los años desde el festejo", () => {
     expect(tituloParaDedicatoria("CUMPLE", 2026, new Date("2025-03-09T00:00:00Z"))).toBe("Felices 16");
     expect(tituloParaDedicatoria("ANIVERSARIO", 2026, new Date("2023-05-20T00:00:00Z"))).toBe("Feliz aniversario");
+  });
+
+  it("tituloParaDedicatoria usa la edad real si hay fecha de nacimiento válida", () => {
+    const fiesta = new Date("2025-03-08T00:00:00Z");
+    expect(tituloParaDedicatoria("CUMPLE", 2025, fiesta, new Date("2010-03-20T00:00:00Z"))).toBe("Felices 15");
+    expect(tituloParaDedicatoria("CUMPLE", 2026, fiesta, new Date("2025-03-20T00:00:00Z"))).toBe("Felices 16");
   });
 });
 

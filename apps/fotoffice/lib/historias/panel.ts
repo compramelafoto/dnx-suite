@@ -2,6 +2,7 @@
  * Reglas puras del panel «Comunicación → Historias» y de la caja «Historias» de la galería.
  * Sin base ni reloj propio: lo que necesita del día se pasa como texto "YYYY-MM-DD" (hora argentina).
  */
+import { nacimientoValido } from "./dedicatorias";
 import { esFiesta } from "./fechas";
 import { HORARIOS_FIJOS } from "./plan";
 import { handleDeCampo } from "./preparacion";
@@ -80,6 +81,20 @@ export function proximoFestejo(fechaFestejo: string, hoy: string): { fecha: stri
   return { fecha: enAnio(anio), anios: anio - anioFestejo };
 }
 
+/**
+ * Próximo cumpleaños (hoy incluido) de quien nació el día `nacimiento`, siempre después de la fiesta,
+ * y la edad que cumple. Misma regla que `dedicatoriasEntre` (el 29/2 se saluda el 28 si no es bisiesto).
+ */
+export function proximoCumple(nacimiento: string, fechaFestejo: string, hoy: string): { fecha: string; edad: number } {
+  const anioNac = Number(nacimiento.slice(0, 4));
+  const mes = Number(nacimiento.slice(5, 7));
+  const dia = Number(nacimiento.slice(8, 10));
+  const enAnio = (anio: number) => `${anio}-${dos(mes)}-${dos(mes === 2 && dia === 29 && !bisiesto(anio) ? 28 : dia)}`;
+  let anio = Math.max(Number(hoy.slice(0, 4)), Number(fechaFestejo.slice(0, 4)));
+  while (enAnio(anio) < hoy || enAnio(anio) <= fechaFestejo) anio++;
+  return { fecha: enAnio(anio), edad: anio - anioNac };
+}
+
 export type GaleriaParaAniversarios = {
   id: string;
   name: string;
@@ -89,6 +104,7 @@ export type GaleriaParaAniversarios = {
   fechasLeidasEn: Date | null;
   fechasRevisar: boolean;
   protagonistas: string[];
+  fechaNacimiento?: Date | null;
 };
 
 export type FilaAniversario = {
@@ -100,6 +116,8 @@ export type FilaAniversario = {
   proxima: string | null;
   /** «Cumple 17» / «3 años de casados»; null sin fecha. */
   cumple: string | null;
+  /** XV: fecha de nacimiento usada para el saludo (sólo si es válida). */
+  nacimiento: string | null;
   protagonistas: string[];
   estado: "OK" | "REVISAR" | "SIN_FECHA";
   historiasActivas: boolean;
@@ -112,7 +130,10 @@ export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: s
     const tipo = (esTipoEvento(g.tipoEvento) ? g.tipoEvento : null) ?? adivinarTipoEvento(g.name);
     if ((tipo !== "XV" && tipo !== "BODA") || !esFiesta(g.name, tipo)) continue;
     const fecha = g.fechaFestejo ? g.fechaFestejo.toISOString().slice(0, 10) : null;
-    const prox = fecha ? proximoFestejo(fecha, hoy) : null;
+    const nac = g.fechaNacimiento ? g.fechaNacimiento.toISOString().slice(0, 10) : null;
+    const nacimiento = tipo === "XV" && fecha && nacimientoValido(nac, fecha) ? nac : null;
+    const cumple = nacimiento && fecha ? proximoCumple(nacimiento, fecha, hoy) : null;
+    const prox = cumple ? { fecha: cumple.fecha, anios: cumple.edad - 15 } : fecha ? proximoFestejo(fecha, hoy) : null;
     filas.push({
       galeriaId: g.id,
       nombre: g.name,
@@ -125,6 +146,7 @@ export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: s
           ? `Cumple ${15 + prox.anios}`
           : `${prox.anios} ${prox.anios === 1 ? "año" : "años"} de casados`
         : null,
+      nacimiento,
       protagonistas: [...(g.protagonistas ?? [])],
       estado: !fecha ? "SIN_FECHA" : g.fechasRevisar ? "REVISAR" : "OK",
       historiasActivas: g.historiasActivas,
@@ -156,6 +178,18 @@ export function leerProtagonistas(texto: unknown): Resultado<string[]> {
 }
 
 /** "YYYY-MM-DD" válida entre 1990 y 2100, o vacía (null). */
+/** Fecha de nacimiento de la caja: vacía = sin fecha. */
+export function leerFechaNacimiento(texto: unknown): Resultado<string | null> {
+  if (texto === null || texto === undefined || texto === "") return { ok: true, valor: null };
+  const mal = { ok: false as const, error: "La fecha de nacimiento no es válida." };
+  if (typeof texto !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(texto)) return mal;
+  const d = new Date(`${texto}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== texto) return mal;
+  const anio = Number(texto.slice(0, 4));
+  if (anio < 1950 || anio > 2100) return mal;
+  return { ok: true, valor: texto };
+}
+
 export function leerFechaFestejo(texto: unknown): Resultado<string | null> {
   if (texto === null || texto === undefined || texto === "") return { ok: true, valor: null };
   const mal = { ok: false as const, error: "La fecha del festejo no es válida." };

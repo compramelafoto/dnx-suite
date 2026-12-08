@@ -7,6 +7,7 @@ import {
   esTipoEvento,
   filasAniversarios,
   leerFechaFestejo,
+  leerFechaNacimiento,
   leerProtagonistas,
   leerProveedores,
   MAX_NOMBRE_HISTORIA,
@@ -16,7 +17,7 @@ import {
 import { type Cuenta } from "./plan";
 import { etiquetasParaHistoria } from "./preparacion";
 import { prepararUna } from "./preparar";
-import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
+import { sincronizarNacimientoDeGaleria, sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { publicarUna } from "./publicar";
 import { borrarDedicatoriasPendientes, cancelarSolicitud, PENDIENTES, sacarPendiente, sacarPendientesDeGaleria } from "./sacar";
 import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
@@ -364,6 +365,7 @@ export type CajaGaleria = {
   nombreAutomatico: string | null;
   protagonistas: string[];
   fechaFestejo: string | null;
+  fechaNacimiento: string | null;
   fechaEvento: string | null;
   pasoMedianoche: boolean | null;
   origenFecha: "FOTOS" | "MANUAL" | null;
@@ -381,7 +383,7 @@ export async function cargarCajaGaleria(workspaceId: string, galeriaId: string):
     where: { id: galeriaId, workspaceId },
     select: {
       id: true, name: true, kind: true, historiasActivas: true, tipoEvento: true, nombreHistoria: true, protagonistas: true,
-      fechaFestejo: true, fechaEvento: true, pasoMedianoche: true, fechasRevisar: true, fechasLeidasEn: true,
+      fechaFestejo: true, fechaNacimiento: true, fechaEvento: true, pasoMedianoche: true, fechasRevisar: true, fechasLeidasEn: true,
       proveedores: { select: { id: true, rubro: true, nombre: true, instagram: true, origen: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
     },
   });
@@ -396,6 +398,7 @@ export async function cargarCajaGaleria(workspaceId: string, galeriaId: string):
     nombreAutomatico: nombreDelEvento(g.name, tipo),
     protagonistas: g.protagonistas ?? [],
     fechaFestejo: dia(g.fechaFestejo),
+    fechaNacimiento: dia(g.fechaNacimiento),
     fechaEvento: dia(g.fechaEvento),
     pasoMedianoche: g.pasoMedianoche,
     origenFecha: origenDeFecha(g),
@@ -423,6 +426,8 @@ export async function guardarHistoriasGaleria(
     nombreHistoria: unknown;
     protagonistas: unknown;
     fechaFestejo: unknown;
+    /** undefined = no se toca (otros llamadores que no conocen el campo). */
+    fechaNacimiento?: unknown;
     fechaConfirmada?: unknown;
   },
 ): Promise<Respuesta> {
@@ -435,10 +440,12 @@ export async function guardarHistoriasGaleria(
   if (!prot.ok) return no(prot.error);
   const fecha = leerFechaFestejo(datos.fechaFestejo);
   if (!fecha.ok) return no(fecha.error);
+  const nacimiento = datos.fechaNacimiento === undefined ? null : leerFechaNacimiento(datos.fechaNacimiento);
+  if (nacimiento && !nacimiento.ok) return no(nacimiento.error);
 
   const g = await prisma.fotofficeGaleria.findFirst({
     where: { id: galeriaId, workspaceId },
-    select: { id: true, name: true, historiasActivas: true, tipoEvento: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
+    select: { id: true, name: true, historiasActivas: true, tipoEvento: true, fechaFestejo: true, fechaNacimiento: true, fechasLeidasEn: true, fechasRevisar: true },
   });
   if (!g) return no(NO_EXISTE_GALERIA);
 
@@ -448,6 +455,9 @@ export async function guardarHistoriasGaleria(
     nombreHistoria: nombre || null,
     protagonistas: prot.valor,
   };
+  if (nacimiento?.ok && nacimiento.valor !== dia(g.fechaNacimiento)) {
+    data.fechaNacimiento = nacimiento.valor ? new Date(`${nacimiento.valor}T00:00:00Z`) : null;
+  }
   if (fecha.valor !== dia(g.fechaFestejo)) {
     data.fechaFestejo = fecha.valor ? new Date(`${fecha.valor}T00:00:00Z`) : null;
     data.fechasLeidasEn = null;
@@ -465,6 +475,7 @@ export async function guardarHistoriasGaleria(
   const tipoAntes = esTipoEvento(g.tipoEvento) ? g.tipoEvento : adivinarTipoEvento(g.name);
   const cambianDedicatorias =
     "fechaFestejo" in data ||
+    "fechaNacimiento" in data ||
     datos.tipoEvento !== tipoAntes ||
     ("fechasRevisar" in data && data.fechasRevisar !== g.fechasRevisar);
   if (!apagar && !cambianDedicatorias) {
@@ -499,14 +510,17 @@ export async function releerCuestionario(workspaceId: string, galeriaId: string)
   try {
     const prov = await sincronizarProveedoresDeGaleria(galeriaId);
     const prot = await sincronizarProtagonistasDeGaleria(galeriaId);
-    if (prov.agregados === 0 && prot.agregados === 0) {
+    const nac = await sincronizarNacimientoDeGaleria(galeriaId);
+    if (prov.agregados === 0 && prot.agregados === 0 && nac.agregados === 0) {
       return { ok: true, mensaje: "No había nada nuevo para sumar (o el cliente todavía no contestó el cuestionario)." };
     }
     const partes = [
       prov.agregados ? `${prov.agregados} ${prov.agregados === 1 ? "proveedor" : "proveedores"}` : null,
       prot.agregados ? `${prot.agregados} ${prot.agregados === 1 ? "protagonista" : "protagonistas"}` : null,
+      nac.agregados ? "la fecha de nacimiento" : null,
     ].filter(Boolean);
-    return { ok: true, mensaje: `Del cuestionario sumamos ${partes.join(" y ")}.` };
+    const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}` : partes[0];
+    return { ok: true, mensaje: `Del cuestionario sumamos ${lista}.` };
   } catch (e) {
     console.error(`[historias] no se pudo releer el cuestionario de ${galeriaId}`, e);
     return no("No se pudo leer el cuestionario. Probá de nuevo.");
@@ -522,7 +536,7 @@ export async function listarAniversarios(workspaceId: string, hoy: string): Prom
   const gs = await prisma.fotofficeGaleria.findMany({
     where: { workspaceId, kind: "ENTREGA", status: "PUBLICADA", archivedAt: null },
     select: {
-      id: true, name: true, tipoEvento: true, historiasActivas: true, fechaFestejo: true,
+      id: true, name: true, tipoEvento: true, historiasActivas: true, fechaFestejo: true, fechaNacimiento: true,
       fechasLeidasEn: true, fechasRevisar: true, protagonistas: true,
     },
   });

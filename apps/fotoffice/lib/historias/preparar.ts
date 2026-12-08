@@ -31,7 +31,7 @@ import {
   type GaleriaConFechas,
 } from "./preparacion";
 import { HANDLES_DNX } from "./proveedores";
-import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
+import { sincronizarNacimientoDeGaleria, sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { APLICACION } from "./publicar";
 import { galeriaConHistorias, MENSAJE_GALERIA_APAGADA, sacarPendiente } from "./sacar";
 import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
@@ -138,7 +138,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
     include: {
       galeria: {
         select: {
-          name: true, tipoEvento: true, nombreHistoria: true, protagonistas: true, fechaFestejo: true,
+          name: true, tipoEvento: true, nombreHistoria: true, protagonistas: true, fechaFestejo: true, fechaNacimiento: true,
           historiasActivas: true, status: true, archivedAt: true,
           proveedores: { select: { instagram: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
         },
@@ -193,7 +193,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       plantilla = elegirPlantillaDedicatoria(semilla);
       elegidas = ids;
       nombre = nombreParaDedicatoria(g.nombreHistoria, g.name, tipo);
-      titulo = tituloParaDedicatoria(h.motivo, h.ordinal, g.fechaFestejo);
+      titulo = tituloParaDedicatoria(h.motivo, h.ordinal, g.fechaFestejo, g.fechaNacimiento);
     } else {
       const ids = elegirFotos(cands, usadas, 4);
       if (ids.length === 0) throw new Error("No quedan fotos buenas sin usar en la galería.");
@@ -308,7 +308,7 @@ async function leerGalerias(workspaceId: string, ids?: string[]): Promise<Galeri
     where: { workspaceId, kind: "ENTREGA", status: "PUBLICADA", archivedAt: null, ...(ids ? { id: { in: ids } } : {}) },
     select: {
       id: true, name: true, kind: true, status: true, archivedAt: true, historiasActivas: true, publishedAt: true,
-      tipoEvento: true, fechasLeidasEn: true, fechaFestejo: true, fechaEvento: true, fechasRevisar: true,
+      tipoEvento: true, fechasLeidasEn: true, fechaFestejo: true, fechaEvento: true, fechasRevisar: true, fechaNacimiento: true,
       proyecto: { select: { eventDate: true } },
       _count: { select: { fotos: { where: { status: "LISTA", mediaType: "FOTO" } } } },
     },
@@ -328,6 +328,7 @@ async function leerGalerias(workspaceId: string, ids?: string[]): Promise<Galeri
     fechaFestejo: f.fechaFestejo,
     fechaEvento: f.fechaEvento,
     fechasRevisar: f.fechasRevisar,
+    fechaNacimiento: f.fechaNacimiento,
   }));
 }
 
@@ -443,6 +444,7 @@ async function planificarEspacio(
     try {
       await sincronizarProveedoresDeGaleria(galeriaId);
       await sincronizarProtagonistasDeGaleria(galeriaId);
+      await sincronizarNacimientoDeGaleria(galeriaId);
     } catch (e) {
       errores++;
       console.error(`[historias] no se pudo leer el cuestionario de la galería ${galeriaId}`, e);

@@ -25656,6 +25656,8 @@ model FotofficeGaleria {
   /// Las fechas leídas necesitan revisión humana.
   fechasRevisar   Boolean   @default(false)
   fechasLeidasEn  DateTime?
+  /// Fecha de nacimiento de la quinceañera (XV): el saludo de cumpleaños sale ese día. Del cuestionario o a mano.
+  fechaNacimiento DateTime? @db.Date
   /// Nombres de los protagonistas (para dedicatorias).
   protagonistas   String[]  @default([])
   publishedAt     DateTime?

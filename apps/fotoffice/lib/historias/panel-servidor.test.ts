@@ -36,6 +36,7 @@ vi.mock("./almacen-historias", () => ({ urlFirmadaHistoria: H.url }));
 vi.mock("./proveedores-servidor", () => ({
   sincronizarProveedoresDeGaleria: H.sincProv,
   sincronizarProtagonistasDeGaleria: H.sincProt,
+  sincronizarNacimientoDeGaleria: async () => ({ agregados: 0 }),
 }));
 
 import {
