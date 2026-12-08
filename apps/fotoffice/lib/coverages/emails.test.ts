@@ -268,9 +268,17 @@ describe("destinatariosDeCoordinacion", () => {
  * este armado.
  */
 describe("buildCallPublishedEmail", () => {
-  const inicio = new Date("2026-09-26T14:30:00-03:00");
-  const fin = new Date("2026-09-26T18:30:00-03:00");
-  const cierre = new Date("2026-09-20T20:00:00-03:00");
+  /*
+    Las fechas se escriben con `Z` y no con `-03:00` porque así es como llegan desde la base:
+    `Coverage.startsAt` es `timestamp without time zone` y lleva la hora de reloj argentina en
+    los campos UTC del `Date` (ver `./hora-local.ts`). Con `-03:00` estos literales decían una
+    hora y representaban otra: `14:30:00-03:00` es el instante de las 17:30 Z, o sea una
+    convocatoria de las 17:30. Para los casos que comparan con los helpers da lo mismo, pero
+    para el que cruza de día —acá abajo— no: define si el correo repite la fecha de fin.
+  */
+  const inicio = new Date("2026-09-26T14:30:00Z");
+  const fin = new Date("2026-09-26T18:30:00Z");
+  const cierre = new Date("2026-09-20T20:00:00Z");
 
   const base = {
     context: contexto,
@@ -330,10 +338,10 @@ describe("buildCallPublishedEmail", () => {
 
   it("si la actividad termina otro día, repite la fecha de fin", () => {
     // "de 22:00 hasta las 02:00" parece un viaje al pasado.
-    const finAlOtroDia = new Date("2026-09-27T02:00:00-03:00");
+    const finAlOtroDia = new Date("2026-09-27T02:00:00Z");
     const m = buildCallPublishedEmail({
       ...base,
-      startsAt: new Date("2026-09-26T22:00:00-03:00"),
+      startsAt: new Date("2026-09-26T22:00:00Z"),
       endsAt: finAlOtroDia,
     });
     expect(m.text).toContain(`hasta el ${fechaHoraArgentina(finAlOtroDia)}`);
