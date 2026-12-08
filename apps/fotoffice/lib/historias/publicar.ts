@@ -6,7 +6,9 @@ import {
   fetchPublishingLimit,
   hasQuotaFor,
   tryLoadSocialMasterKeyFromEnv,
+  SocialPublisherError,
   type PublishAsset,
+  type PublishResult,
   type SocialAccount,
 } from "@repo/social-publisher";
 import { leerAjustes } from "./ajustes";
@@ -40,6 +42,22 @@ export function proximoHorario(ahora: Date, horarios: string[]): Date {
 }
 
 class ErrorDeCuenta extends Error {}
+
+/** Traduce el error del proveedor a un texto que entienda quien mira el panel. */
+export function mensajeLegible(e: unknown, handle: string): string {
+  if (e instanceof ErrorDeCuenta) return e.message;
+  const codigo = e instanceof SocialPublisherError ? e.code : "";
+  const msg = e instanceof Error ? e.message : String(e ?? "");
+  const m = msg.toLowerCase();
+  if (codigo === "ACCOUNT_INACTIVE" || /\b190\b|token|expired|session has been invalidated|oauth/.test(m)) {
+    return `La cuenta @${handle} perdió el permiso para publicar. Reconectala en Comunicación → Historias.`;
+  }
+  if (/container/.test(codigo.toLowerCase() + m)) return "Instagram no pudo procesar la imagen.";
+  if (/rate|limit|\b(4|17|32|613)\b|too many/.test(m) || /rate|quota/.test(codigo.toLowerCase())) {
+    return "Instagram pidió esperar por exceso de publicaciones. Se reintenta más tarde.";
+  }
+  return `Instagram rechazó la publicación: ${msg.slice(0, 120) || "sin detalle"}`;
+}
 
 /** Cuenta de Instagram de la historia, lista para usar. Si no sirve, el mensaje dice cuál y qué hacer. */
 async function resolverCuenta(
@@ -141,9 +159,19 @@ export async function publicarUna(
 
   const solicitud = await prisma.dnxSocialPublishRequest.findUnique({ where: { id: historia.publishRequestId } });
   if (!solicitud || (solicitud.status !== "SCHEDULED" && solicitud.status !== "FAILED")) return "SALTEADA";
-  if (!forzar && solicitud.status === "FAILED" && (!solicitud.nextRetryAt || solicitud.nextRetryAt > ahora)) {
-    return "SALTEADA";
-  }
+
+  // Reclamo atómico: sólo uno (cron, «Publicar ya» o una entrega duplicada) pasa a PUBLISHING.
+  // Se hace antes de firmar la URL o llamar a Meta; el que no lo logra se retira.
+  const estadoPrevio = solicitud.status;
+  const reclamo = await prisma.dnxSocialPublishRequest.updateMany({
+    where: {
+      id: solicitud.id,
+      status: { in: ["SCHEDULED", "FAILED"] },
+      ...(forzar ? {} : { OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: ahora } }] }),
+    },
+    data: { status: "PUBLISHING", updatedAt: ahora },
+  });
+  if (reclamo.count !== 1) return "SALTEADA";
 
   const inicio = new Date();
   const falla = (mensaje: string, codigo: string) =>
@@ -156,16 +184,17 @@ export async function publicarUna(
     return falla(e instanceof Error ? e.message : "No se pudo usar la cuenta de Instagram.", "ACCOUNT_UNAVAILABLE");
   }
 
-  // Sin cupo no es un fallo: se espera al próximo horario sin gastar un intento.
+  // Sin cupo no es un fallo: se devuelve a la cola hasta el próximo horario, sin gastar un intento.
   const limite = await fetchPublishingLimit(cuenta.fila.externalAccountId, cuenta.token).catch(() => null);
   if (!hasQuotaFor(limite, 1)) {
     await prisma.dnxSocialPublishRequest.update({
       where: { id: solicitud.id },
-      data: { nextRetryAt: proximoHorario(ahora, ajustes.horarios) },
+      data: { status: estadoPrevio, nextRetryAt: proximoHorario(ahora, ajustes.horarios) },
     });
     return "SALTEADA";
   }
 
+  let resultado: PublishResult;
   try {
     // La URL se firma recién ahora: una historia reintentada horas después necesita una
     // vigente. Nunca se guarda en la base (en `assets` queda publicUrl "").
@@ -175,10 +204,25 @@ export async function publicarUna(
     const assets = [{ ...base, publicUrl }] as PublishAsset[];
     const meta = (solicitud.metadata ?? {}) as { userTags?: unknown };
     const userTags = Array.isArray(meta.userTags) ? (meta.userTags as string[]) : [];
-
-    await prisma.dnxSocialPublishRequest.update({ where: { id: solicitud.id }, data: { status: "PUBLISHING" } });
-    const resultado = await createInstagramPublishProvider().publish({
-      account: { ...cuenta.fila } as unknown as SocialAccount,
+    const f = cuenta.fila;
+    // Sólo los campos que el proveedor necesita: la fila trae el token cifrado.
+    const account: SocialAccount = {
+      id: f.id,
+      platform: f.platform,
+      ownerUserId: f.ownerUserId,
+      externalAccountId: f.externalAccountId,
+      businessId: f.businessId,
+      username: f.username,
+      displayName: f.displayName,
+      scopes: f.scopes,
+      status: f.status,
+      expiresAt: f.expiresAt,
+      lastValidatedAt: f.lastValidatedAt,
+      createdAt: f.createdAt,
+      updatedAt: f.updatedAt,
+    } as SocialAccount;
+    resultado = await createInstagramPublishProvider().publish({
+      account,
       accessToken: cuenta.token,
       caption: solicitud.caption,
       assets,
@@ -186,12 +230,17 @@ export async function publicarUna(
       userTags,
       dryRun: false,
     });
-    if (!resultado.ok) throw new Error(resultado.errorMessage ?? resultado.errorCode ?? "PUBLISH_FAILED");
+    if (!resultado.ok) throw new SocialPublisherError(resultado.errorCode ?? "PUBLISH_FAILED", resultado.errorMessage ?? "");
+  } catch (e) {
+    const codigo = e instanceof SocialPublisherError ? e.code : "PUBLISH_FAILED";
+    return falla(mensajeLegible(e, HANDLES_DNX[historia.cuenta as "ESTUDIO" | "FOTOGRAFIA"]), codigo);
+  }
 
-    const publicadaEn = new Date();
-    const crudo = (resultado.providerRawSanitized ?? {}) as { droppedUserTags?: unknown };
-    const caidas = Array.isArray(crudo.droppedUserTags) ? (crudo.droppedUserTags as string[]) : [];
-    const intento = solicitud.attemptCount + 1;
+  // Meta ya publicó. Desde acá NADA puede ir a registrarFallo: reintentar publicaría dos veces.
+  // Primero se marca la solicitud como PUBLISHED, sola; lo demás es informativo y se anota si falla.
+  const publicadaEn = new Date();
+  const intento = solicitud.attemptCount + 1;
+  try {
     await prisma.dnxSocialPublishRequest.update({
       where: { id: solicitud.id },
       data: {
@@ -204,28 +253,85 @@ export async function publicarUna(
         lastErrorCode: null,
         lastErrorMessage: null,
         nextRetryAt: null,
-        // Etiquetas que Meta rechazó: el panel muestra a quién no se pudo etiquetar.
-        ...(caidas.length > 0
-          ? { metadata: { ...(solicitud.metadata as Record<string, unknown>), droppedUserTags: caidas } as Prisma.InputJsonValue }
-          : {}),
       },
     });
-    await prisma.dnxSocialPublishAttempt.create({
-      data: {
-        publishRequestId: solicitud.id,
-        attemptNumber: intento,
-        startedAt: inicio,
-        finishedAt: publicadaEn,
-        ok: true,
-        dryRun: false,
-        durationMs: publicadaEn.getTime() - inicio.getTime(),
-        providerRaw: (resultado.providerRawSanitized ?? undefined) as Prisma.InputJsonValue | undefined,
-      },
-    });
-    await prisma.fotofficeHistoria.update({ where: { id: historia.id }, data: { estado: "PUBLICADA", error: null } });
-    return "PUBLICADA";
   } catch (e) {
-    return falla(e instanceof Error ? e.message : "Falló la publicación en Instagram.", "PUBLISH_FAILED");
+    console.error(`[historias] publicada en Instagram pero no se pudo guardar (solicitud ${solicitud.id})`, e);
+  }
+  const crudo = (resultado.providerRawSanitized ?? {}) as { droppedUserTags?: unknown };
+  const caidas = Array.isArray(crudo.droppedUserTags) ? (crudo.droppedUserTags as string[]) : [];
+  const pasos: Array<() => Promise<unknown>> = [
+    () =>
+      prisma.fotofficeHistoria.update({ where: { id: historia.id }, data: { estado: "PUBLICADA", error: null } }),
+    () =>
+      prisma.dnxSocialPublishAttempt.create({
+        data: {
+          publishRequestId: solicitud.id,
+          attemptNumber: intento,
+          startedAt: inicio,
+          finishedAt: publicadaEn,
+          ok: true,
+          dryRun: false,
+          durationMs: publicadaEn.getTime() - inicio.getTime(),
+          providerRaw: (resultado.providerRawSanitized ?? undefined) as Prisma.InputJsonValue | undefined,
+        },
+      }),
+  ];
+  if (caidas.length > 0) {
+    // Etiquetas que Meta rechazó: el panel muestra a quién no se pudo etiquetar.
+    pasos.push(() =>
+      prisma.dnxSocialPublishRequest.update({
+        where: { id: solicitud.id },
+        data: {
+          metadata: {
+            ...((solicitud.metadata ?? {}) as Record<string, unknown>),
+            droppedUserTags: caidas,
+          } as Prisma.InputJsonValue,
+        },
+      }),
+    );
+  }
+  for (const paso of pasos) {
+    try {
+      await paso();
+    } catch (e) {
+      console.error(`[historias] historia ${historia.id} ya publicada: falló un registro posterior`, e);
+    }
+  }
+  return "PUBLICADA";
+}
+
+/** Una solicitud en PUBLISHING más de este tiempo se considera cortada a la mitad. */
+export const MINUTOS_PUBLISHING_COLGADA = 15;
+export const MENSAJE_CORTADA =
+  "Se cortó mientras se publicaba. Revisá en Instagram si salió antes de reintentar.";
+/** El cron dura como máximo 300 s: no se arranca otra historia pasados estos milisegundos. */
+export const PRESUPUESTO_MS = 200_000;
+
+/**
+ * Las solicitudes que quedaron en PUBLISHING (el proceso murió después de llamar a Meta, tal vez
+ * ya publicada) pasan a FALLIDA sin reintento automático, para no publicar dos veces a ciegas.
+ * Daniel decide con «Publicar ya».
+ */
+async function liberarColgadas(ahora: Date): Promise<void> {
+  const corte = new Date(ahora.getTime() - MINUTOS_PUBLISHING_COLGADA * 60_000);
+  const colgadas = await prisma.dnxSocialPublishRequest.findMany({
+    where: { application: APLICACION, status: "PUBLISHING", updatedAt: { lt: corte } },
+    select: { id: true },
+  });
+  for (const { id } of colgadas) {
+    try {
+      await prisma.dnxSocialPublishRequest.update({
+        where: { id },
+        data: { status: "FAILED", lastErrorCode: "INTERRUPTED", lastErrorMessage: MENSAJE_CORTADA, nextRetryAt: null },
+      });
+      await prisma.fotofficeHistoria.updateMany({
+        where: { publishRequestId: id, estado: "PROGRAMADA" },
+        data: { estado: "FALLIDA", error: MENSAJE_CORTADA },
+      });
+    } catch (e) {
+      console.error(`[historias] no se pudo liberar la solicitud colgada ${id}`, e);
+    }
   }
 }
 
@@ -233,15 +339,38 @@ export async function publicarUna(
 export async function publicarVencidas(
   ahora: Date = new Date(),
   limite = 20,
+  presupuestoMs = PRESUPUESTO_MS,
 ): Promise<{ publicadas: number; fallidas: number; salteadas: number }> {
+  const arranque = Date.now();
+  const cuenta = { publicadas: 0, fallidas: 0, salteadas: 0 };
+  try {
+    await liberarColgadas(ahora);
+  } catch (e) {
+    console.error("[historias] no se pudieron revisar las solicitudes colgadas", e);
+  }
+
+  // Dos pasos: primero las solicitudes que están en condiciones de salir, así las que esperan
+  // un reintento (o ya están publicando) no ocupan lugar en el `take`.
+  const listas = await prisma.dnxSocialPublishRequest.findMany({
+    where: {
+      application: APLICACION,
+      status: { in: ["SCHEDULED", "FAILED"] },
+      OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: ahora } }],
+    },
+    select: { id: true },
+  });
   const vencidas = await prisma.fotofficeHistoria.findMany({
-    where: { estado: "PROGRAMADA", scheduleAt: { lte: ahora } },
+    where: {
+      estado: "PROGRAMADA",
+      scheduleAt: { lte: ahora },
+      publishRequestId: { in: listas.map((r) => r.id) },
+    },
     orderBy: { scheduleAt: "asc" },
     take: limite,
     select: { id: true },
   });
-  const cuenta = { publicadas: 0, fallidas: 0, salteadas: 0 };
   for (const { id } of vencidas) {
+    if (Date.now() - arranque > presupuestoMs) break;
     try {
       const r = await publicarUna(id, { ahora });
       if (r === "PUBLICADA") cuenta.publicadas++;
