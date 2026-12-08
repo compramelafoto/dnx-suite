@@ -180,13 +180,15 @@ igual que la entrega.
 - Mensaje al cliente si pasaron más de 24 h desde su último mensaje: no se puede mandar texto libre;
   en ese caso se avisa en el grupo para que lo contacten a mano (mía).
 
-## Preguntas abiertas para Daniel
+## Preguntas que estaban abiertas (todas respondidas)
 
 1. ~~Cobro en Lavalle~~ **Respondida (Daniel, 07/12):** se cobra por transferencia, con los mismos
    datos de DNX que da hoy `armar_pedido`. Eve no cobra en efectivo; el bot pide el comprobante por
    WhatsApp como siempre y el saldo se transfiere antes de retirar (mía: así Eve entrega sin tener
    que controlar pagos).
-2. **Plazo:** en el estudio el VHS está en hasta 7 días. ¿En Lavalle es igual? ¿Y para DVD y CD?
+2. ~~Plazo~~ **Respondida (Daniel, 07/12):** los mismos plazos que en el estudio. Hoy eso es VHS en
+   hasta 7 días y, para DVD y CD, sin plazo prometido.
 4. ~~Días~~ **Respondida (Daniel, 07/12):** de lunes a sábado, de 8 a 19 h. Domingos no. Feriados:
    tampoco (mía, si hay lista de feriados a mano; si no, el grupo contesta «Ese día no»).
-3. **Grabar discos:** ¿Lavalle graba CD o DVD nuevos, o sólo digitaliza?
+3. ~~Grabar discos~~ **Respondida (Daniel, 07/12):** no se graban discos nuevos. De los CD y DVD se
+   pasa la información a pendrive o a una carpeta de Drive. La regla actual de la guía queda igual.
