@@ -1,0 +1,877 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · La cabeza del closer",
+    "tareas": [
+      {
+        "id": "m1-t1",
+        "tipo": "texto",
+        "consigna": "Para cada servicio de DNX (XV, bodas, sesión de embarazo, recién nacidos, familia), escribí qué emoción hay debajo de la compra (V02).",
+        "ayuda": "Una línea por servicio. Ejemplo: «XV: que la mamá vea a su hija sentirse una princesa y poder mostrárselo dentro de 20 años»."
+      },
+      {
+        "id": "m1-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el paquete de una fiesta de XV dicho de las dos maneras: primero como producto (horas, fotos, álbum) y después contado con la emoción, con un nombre inventado (V02).",
+        "ayuda": "Inspirate en el ejemplo de Sofi, pero con tus palabras."
+      },
+      {
+        "id": "m1-t3",
+        "tipo": "opcion",
+        "consigna": "De las cinco creencias que hacen perder ventas (V04), ¿cuál sentís que más te frena a vos?",
+        "opciones": [
+          "«Yo no pagaría eso»",
+          "«No quiero molestar»",
+          "«Si pregunto si quiere reservar, lo presiono»",
+          "«La gente solo mira el precio»",
+          "«Me dijo que no, perdí»"
+        ]
+      },
+      {
+        "id": "m1-t4",
+        "tipo": "texto",
+        "consigna": "Contá en dos o tres líneas por qué elegiste esa creencia y qué vas a hacer distinto la próxima vez que aparezca."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Según el curso, ¿qué hace un closer?",
+        "opciones": [
+          "Contesta rápido el precio que le piden",
+          "Presiona para que el cliente reserve hoy",
+          "Pregunta, escucha y propone hasta llegar a la seña",
+          "Atiende el mostrador y cobra"
+        ],
+        "correcta": 2,
+        "explicacion": "El despachante contesta, el insistente presiona; el closer pregunta, escucha y propone (V01)."
+      },
+      {
+        "pregunta": "«El cliente no tiene miedo de gastar, tiene miedo de…»",
+        "opciones": [
+          "que lo estafen",
+          "equivocarse",
+          "pagar en cuotas",
+          "que no le guste el álbum"
+        ],
+        "correcta": 1,
+        "explicacion": "Tu trabajo es sacarle el miedo a equivocarse (V01)."
+      },
+      {
+        "pregunta": "¿Cuáles son las tres capas de lo que compra el cliente?",
+        "opciones": [
+          "Precio, paquete y álbum",
+          "Producto, resultado y emoción",
+          "Fotos, video y sesión",
+          "Seña, cuotas y saldo"
+        ],
+        "correcta": 1,
+        "explicacion": "Quien vende producto compite por precio; quien vende emoción compite por confianza (V02)."
+      },
+      {
+        "pregunta": "Cuando un cliente dice «es caro», casi siempre quiere decir…",
+        "opciones": [
+          "que no tiene dinero",
+          "que encontró a alguien más barato",
+          "que todavía no ve por qué vale eso",
+          "que no le interesa"
+        ],
+        "correcta": 2,
+        "explicacion": "Caro = valor que no se vio. Si el valor percibido es más bajo que el precio, parece caro (V03)."
+      },
+      {
+        "pregunta": "Antes de bajar el precio, ¿qué tenés que preguntarte?",
+        "opciones": [
+          "Cuánto bajó la competencia",
+          "Cuál de las cuatro palancas del valor no moviste",
+          "Si el cliente tiene cara de pagar",
+          "Si Daniel está disponible"
+        ],
+        "correcta": 1,
+        "explicacion": "Resultado, seguridad, tiempo y esfuerzo/riesgo: casi siempre hay una palanca sin mover (V03)."
+      },
+      {
+        "pregunta": "Hacer seguimiento a un cliente que no respondió es…",
+        "opciones": [
+          "molestarlo",
+          "ayudarlo a no olvidarse de algo que le importa",
+          "algo que solo hace el bot",
+          "mala educación después del primer mensaje"
+        ],
+        "correcta": 1,
+        "explicacion": "Creencia 2 (V04): si te escribió, quiere resolver algo."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Neuroventas",
+    "tareas": [
+      {
+        "id": "m2-t1",
+        "tipo": "texto",
+        "consigna": "Buscá tus últimos 10 mensajes a clientes. Copiá tres frases que tengan «sale», «solo», «barato», «perdón» o «no sé si te sirve», y reescribí cada una como enseña V09.",
+        "ayuda": "Formato: ANTES: … / DESPUÉS: …"
+      },
+      {
+        "id": "m2-t2",
+        "tipo": "texto",
+        "consigna": "Escribí un ejemplo real de DNX para tres de los seis atajos de la decisión (V06): reciprocidad, prueba social, autoridad, escasez, compromiso o simpatía.",
+        "ayuda": "Tienen que ser verdaderos: nada de urgencias inventadas."
+      },
+      {
+        "id": "m2-t3",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le dirías a una mamá que el evento no se repite, sin asustarla ni señalar a nadie (V08)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿En qué orden decide una persona?",
+        "opciones": [
+          "Primero razona y después siente",
+          "Primero siente y después justifica con razones",
+          "Solo decide por el precio",
+          "Decide al azar"
+        ],
+        "correcta": 1,
+        "explicacion": "Se decide con la emoción y se justifica con la razón (V05)."
+      },
+      {
+        "pregunta": "Entonces, ¿qué va primero en una consulta?",
+        "opciones": [
+          "El PDF de precios",
+          "Las formas de pago",
+          "Fotos que la emocionen, y después el número",
+          "El contrato"
+        ],
+        "correcta": 2,
+        "explicacion": "Mostrá primero, cotizá después (V05)."
+      },
+      {
+        "pregunta": "¿En qué orden se muestran los tres paquetes?",
+        "opciones": [
+          "Del más barato al más caro",
+          "Del más completo al más simple",
+          "Solo el del medio",
+          "Da igual"
+        ],
+        "correcta": 1,
+        "explicacion": "El primer número es el ancla: si arrancás por el barato, ese queda de referencia (V07)."
+      },
+      {
+        "pregunta": "¿Cuándo se puede usar la escasez («me queda una fecha»)?",
+        "opciones": [
+          "Siempre, porque funciona",
+          "Solo cuando es verdad",
+          "Solo con clientes que dudan",
+          "Nunca"
+        ],
+        "correcta": 1,
+        "explicacion": "La escasez en fotografía es real (una agenda, una fecha), pero nunca se inventa (V06)."
+      },
+      {
+        "pregunta": "¿Cuál es la mejor forma de decir el precio?",
+        "opciones": [
+          "«Solo cuesta 300.000»",
+          "«Sale 300.000»",
+          "«La inversión es de 300.000»",
+          "«Es baratito, 300.000»"
+        ],
+        "correcta": 2,
+        "explicacion": "«La inversión es», dicho tranquilo, sin achicar el número (V09)."
+      },
+      {
+        "pregunta": "«Perder duele el doble que ganar.» ¿Cómo se llama este mecanismo?",
+        "opciones": [
+          "Anclaje",
+          "Reciprocidad",
+          "Aversión a la pérdida",
+          "Prueba social"
+        ],
+        "correcta": 2,
+        "explicacion": "Por eso «las fotos no se repiten» es la verdad más fuerte que tenemos (V08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Lo que vende antes de hablar",
+    "tareas": [
+      {
+        "id": "m3-t1",
+        "tipo": "texto",
+        "consigna": "Elegí un portfolio de DNX (XV, boda o sesión) y escribí el mensaje con el que se lo mandarías a una clienta inventada: con contexto y con una pregunta al final (V11)."
+      },
+      {
+        "id": "m3-t2",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le pedirías una reseña en Google a una familia que te acaba de escribir emocionada al recibir sus fotos (V12)."
+      },
+      {
+        "id": "m3-t3",
+        "tipo": "texto",
+        "consigna": "Mirá los paquetes de XV de DNX: ¿son tres? ¿se ven del más completo al más simple? ¿el del medio es el que queremos vender? Escribí qué cambiarías (V13)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuántas fotos conviene tener en un portfolio por tipo de evento?",
+        "opciones": [
+          "Todas las del evento",
+          "Entre 20 y 40, cada una con una razón",
+          "Cinco",
+          "Más de 200"
+        ],
+        "correcta": 1,
+        "explicacion": "Menos fotos, más ventas: 400 fotos cansan (V10)."
+      },
+      {
+        "pregunta": "A una mamá que busca fotógrafo para los 15, ¿qué portfolio le mostrás?",
+        "opciones": [
+          "Todo lo que hacemos, para que vea variedad",
+          "Bodas, que son las más lindas",
+          "Quinceañeras",
+          "Fotos de producto"
+        ],
+        "correcta": 2,
+        "explicacion": "Un portfolio por nicho (V10)."
+      },
+      {
+        "pregunta": "¿Cuál es la mejor manera de mandar el portfolio?",
+        "opciones": [
+          "«Te paso mi Instagram, ahí tenés»",
+          "El link con contexto y una pregunta: «¿qué foto te gustó más?»",
+          "Un PDF con precios",
+          "Muchas fotos sueltas sin texto"
+        ],
+        "correcta": 1,
+        "explicacion": "La pregunta te devuelve información y abre la conversación (V11)."
+      },
+      {
+        "pregunta": "¿Cuál es el mejor momento para pedir un testimonio?",
+        "opciones": [
+          "Al firmar el contrato",
+          "Cuando recibe las fotos y te escribe emocionado",
+          "Un año después",
+          "Antes del evento"
+        ],
+        "correcta": 1,
+        "explicacion": "Ahí está la emoción a flor de piel (V12)."
+      },
+      {
+        "pregunta": "Si un cliente necesita pagar menos, ¿qué hacés?",
+        "opciones": [
+          "Le bajo el precio al mismo paquete",
+          "Le ofrezco el paquete más simple, con menos cosas",
+          "Le digo que no se puede",
+          "Le regalo el álbum"
+        ],
+        "correcta": 1,
+        "explicacion": "Sacar, nunca regalar: el precio de tu trabajo no baja, cambia lo que incluye (V13)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · La consulta",
+    "tareas": [
+      {
+        "id": "m4-t1",
+        "tipo": "texto",
+        "consigna": "Te escriben «Hola, precio para fotos de 15?». Escribí tu primera respuesta con las cuatro partes: saludo, felicitación, una o dos preguntas fáciles y la promesa de lo que viene (V15)."
+      },
+      {
+        "id": "m4-t2",
+        "tipo": "texto",
+        "consigna": "La clienta insiste: «pero decime el precio». Escribí tu respuesta: el dato honesto y una pregunta para seguir (V15)."
+      },
+      {
+        "id": "m4-t3",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje para llevarla a una videollamada, proponiendo dos horarios y diciendo qué gana ella con la entrevista (V17)."
+      },
+      {
+        "id": "m4-t4",
+        "tipo": "opcion",
+        "consigna": "De los seis datos para calificar (V16), ¿cuál te parece más difícil de preguntar?",
+        "opciones": [
+          "Fecha y lugar",
+          "Tipo de evento e invitados",
+          "Qué se imagina",
+          "Quién decide",
+          "Experiencia anterior",
+          "Rango de inversión"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es el objetivo de la primera respuesta a una consulta?",
+        "opciones": [
+          "Dar el precio lo antes posible",
+          "Conseguir una conversación",
+          "Mandar el PDF completo",
+          "Cerrar la venta"
+        ],
+        "correcta": 1,
+        "explicacion": "Si contestás con un número, el cliente compara números y elige el más barato (intro del módulo 4 y V15)."
+      },
+      {
+        "pregunta": "¿Cuál es la regla para responder consultas?",
+        "opciones": [
+          "Dentro de la semana",
+          "Ninguna consulta sin respuesta el mismo día",
+          "Solo en horario de oficina",
+          "Cuando haya tiempo"
+        ],
+        "correcta": 1,
+        "explicacion": "Quien responde en los primeros minutos arranca con ventaja enorme (V14)."
+      },
+      {
+        "pregunta": "¿Por qué conviene preguntar primero la fecha?",
+        "opciones": [
+          "Porque es obligatorio",
+          "Es fácil de contestar y da un motivo real para seguir hablando",
+          "Para cobrar más los sábados",
+          "No conviene"
+        ],
+        "correcta": 1,
+        "explicacion": "«Tengo libre el 14 de marzo» crea una urgencia verdadera (V15)."
+      },
+      {
+        "pregunta": "¿Cuál es la pregunta de calificación más importante y la que menos se hace?",
+        "opciones": [
+          "Cuántos invitados son",
+          "Quién decide",
+          "En qué salón es",
+          "Si quiere video"
+        ],
+        "correcta": 1,
+        "explicacion": "Si falta quien decide, vas a escuchar «lo tengo que hablar» (V16)."
+      },
+      {
+        "pregunta": "¿Cómo se propone la entrevista?",
+        "opciones": [
+          "«¿Cuándo podés?»",
+          "Con dos horarios concretos para elegir",
+          "«Avisame cuando quieras»",
+          "Mandando el link sin preguntar"
+        ],
+        "correcta": 1,
+        "explicacion": "Elegir entre dos es fácil; pensar un horario desde cero da pereza (V17)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · La entrevista de venta",
+    "tareas": [
+      {
+        "id": "m5-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tus cinco preguntas de descubrimiento para una entrevista de XV: al menos una de situación, una de sueño, una de miedo y una de importancia (V19)."
+      },
+      {
+        "id": "m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí, palabra por palabra, cómo vas a decir el precio de un paquete de XV, con la forma de pago incluida (V22).",
+        "ayuda": "Después de esa frase, ¿qué hacés? Anotalo también."
+      },
+      {
+        "id": "m5-t3",
+        "tipo": "texto",
+        "consigna": "Imaginá que la mamá te contó que el abuelo viaja desde lejos y que la decoración la arman con la tía. Escribí cómo presentarías el paquete recomendado conectándolo con eso (V21)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es el orden de los cinco pasos de la entrevista?",
+        "opciones": [
+          "Propuesta, conexión, cierre, descubrimiento, presentación",
+          "Conexión, descubrimiento, presentación, propuesta, cierre",
+          "Precio, paquete, fotos, cierre, conexión",
+          "Descubrimiento, precio, cierre, conexión, presentación"
+        ],
+        "correcta": 1,
+        "explicacion": "El precio aparece recién en el cuarto paso (V18)."
+      },
+      {
+        "pregunta": "¿Qué paso de la entrevista es el más importante?",
+        "opciones": [
+          "La conexión",
+          "El descubrimiento",
+          "La presentación",
+          "El cierre"
+        ],
+        "correcta": 1,
+        "explicacion": "Sin descubrimiento la propuesta es genérica y el precio parece caro (V18)."
+      },
+      {
+        "pregunta": "¿Cuánto tiempo tiene que hablar el cliente en la entrevista?",
+        "opciones": [
+          "Un 20 %",
+          "La mitad",
+          "Un 70 %",
+          "Nada, habla el closer"
+        ],
+        "correcta": 2,
+        "explicacion": "El cliente se convence más por lo que dice él (intro del módulo 5 y V19)."
+      },
+      {
+        "pregunta": "¿Qué hacés justo después de decir el precio?",
+        "opciones": [
+          "Explicás por qué es justo",
+          "Ofrecés un descuento por las dudas",
+          "Te callás y esperás",
+          "Cambiás de tema"
+        ],
+        "correcta": 2,
+        "explicacion": "Después del precio, el primero que habla pierde (V22)."
+      },
+      {
+        "pregunta": "La clienta pregunta «¿el álbum puede ser blanco?». ¿Qué significa?",
+        "opciones": [
+          "Que tiene una objeción",
+          "Que es una señal de compra: pasá al cierre",
+          "Que no le gustó el álbum",
+          "Nada"
+        ],
+        "correcta": 1,
+        "explicacion": "Preguntar por un detalle chico es una señal de compra (V23)."
+      },
+      {
+        "pregunta": "¿Qué es la técnica del «espejo»?",
+        "opciones": [
+          "Mostrar fotos parecidas",
+          "Repetir sus últimas palabras como pregunta",
+          "Copiar el tono del cliente",
+          "Grabarse practicando"
+        ],
+        "correcta": 1,
+        "explicacion": "«¿La decoración?» y ella cuenta más (V20)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Objeciones",
+    "tareas": [
+      {
+        "id": "m6-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu respuesta a «es caro», empezando con la pregunta que separa si es un tema de valor o de dinero (V25)."
+      },
+      {
+        "id": "m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí tu respuesta a «lo tengo que pensar», terminando con un próximo paso con fecha (V26)."
+      },
+      {
+        "id": "m6-t3",
+        "tipo": "texto",
+        "consigna": "Una clienta te pide un descuento. Escribí cómo le respondés usando uno de los tres caminos antes del descuento (V28), respetando la regla de DNX: hasta 5 % sin consultar."
+      },
+      {
+        "id": "m6-t4",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estas objeciones te cuesta más responder hoy?",
+        "opciones": [
+          "«Es caro»",
+          "«Lo tengo que pensar» / «Lo hablo con mi marido»",
+          "«Otro fotógrafo me cobra menos»",
+          "«¿Me hacés un descuento?»",
+          "«Mi primo saca fotos» / «Con el celular alcanza»",
+          "«Todavía falta mucho»"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son los cinco pasos para responder cualquier objeción?",
+        "opciones": [
+          "Discutir, convencer, bajar, cerrar, cobrar",
+          "Escuchar, validar, preguntar, responder, confirmar",
+          "Validar, descontar, cerrar, cobrar, agradecer",
+          "Responder rápido, mandar portfolio, esperar, insistir, despedir"
+        ],
+        "correcta": 1,
+        "explicacion": "El método de V24."
+      },
+      {
+        "pregunta": "«Validar» una objeción significa…",
+        "opciones": [
+          "darle la razón al cliente",
+          "decirle que es normal lo que siente",
+          "bajarle el precio",
+          "pedirle que lo piense"
+        ],
+        "correcta": 1,
+        "explicacion": "Validar no es darle la razón (V24)."
+      },
+      {
+        "pregunta": "¿Cuál es la pregunta para aislar la objeción?",
+        "opciones": [
+          "«¿Por qué no?»",
+          "«Si resolvemos esto, ¿te gustaría reservar la fecha?»",
+          "«¿Cuánto querés pagar?»",
+          "«¿Quién te cobra menos?»"
+        ],
+        "correcta": 1,
+        "explicacion": "Si dice que sí, era la única; si no, hay otra escondida (V24)."
+      },
+      {
+        "pregunta": "«Otro fotógrafo me cobra menos». ¿Qué NO hay que hacer?",
+        "opciones": [
+          "Pedir ver qué incluye la otra propuesta",
+          "Hablar mal del otro fotógrafo",
+          "Comparar lo mismo con lo mismo",
+          "Mostrar un testimonio"
+        ],
+        "correcta": 1,
+        "explicacion": "Hablar mal del otro te hace quedar mal a vos (V27)."
+      },
+      {
+        "pregunta": "Si das un descuento, ¿cómo conviene hacerlo?",
+        "opciones": [
+          "Como regalo, para quedar bien",
+          "A cambio de algo: pago total, reservar hoy, una recomendación",
+          "Siempre del 10 %",
+          "Antes de que lo pida"
+        ],
+        "correcta": 1,
+        "explicacion": "Así no es un regalo: es un intercambio (V28)."
+      },
+      {
+        "pregunta": "«Todavía falta mucho». ¿Cuál es un buen argumento, si es cierto?",
+        "opciones": [
+          "«Después va a ser más caro, apurate»",
+          "«Con la seña te queda la fecha guardada y el precio congelado»",
+          "«No me importa, reservá igual»",
+          "«Escribime más adelante»"
+        ],
+        "correcta": 1,
+        "explicacion": "La fecha es una sola y el precio congelado pesa mucho con inflación (V30)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · El cierre, la seña y el seguimiento",
+    "tareas": [
+      {
+        "id": "m7-t1",
+        "tipo": "texto",
+        "consigna": "Escribí dos frases de cierre distintas para una fiesta de XV: una de «resumen» y una de «alternativa» (V31)."
+      },
+      {
+        "id": "m7-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje para pedir la seña del 30 % de un paquete de 360.000 pesos, con el monto exacto y los medios de pago (V32)."
+      },
+      {
+        "id": "m7-t3",
+        "tipo": "texto",
+        "consigna": "Escribí tus tres mensajes de seguimiento: día 2 (algo útil), día 7 (novedad o pregunta) y día 12 (despedida) (V33)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué se pierden la mitad de las ventas, según el curso?",
+        "opciones": [
+          "Por el precio",
+          "Porque nadie pidió el sí",
+          "Por la competencia",
+          "Por el portfolio"
+        ],
+        "correcta": 1,
+        "explicacion": "Si no pedís la decisión, el cliente casi nunca la toma solo (V31)."
+      },
+      {
+        "pregunta": "«¿La seña la hacés por transferencia o con Mercado Pago?» es un cierre de…",
+        "opciones": [
+          "resumen",
+          "alternativa",
+          "fecha",
+          "pregunta directa"
+        ],
+        "correcta": 1,
+        "explicacion": "Dos opciones, las dos son un sí (V31)."
+      },
+      {
+        "pregunta": "¿Cuándo termina la venta?",
+        "opciones": [
+          "Cuando el cliente dice «me encanta»",
+          "Cuando se manda la cotización",
+          "Cuando la seña está cobrada",
+          "Cuando se entrega el álbum"
+        ],
+        "correcta": 2,
+        "explicacion": "Un sí sin seña es una intención; con seña es una reserva (V32)."
+      },
+      {
+        "pregunta": "¿Cuál es el calendario de seguimiento que propone el curso?",
+        "opciones": [
+          "Todos los días",
+          "A los 2, 7 y 12 días",
+          "Una vez al mes",
+          "Solo un mensaje"
+        ],
+        "correcta": 1,
+        "explicacion": "Y cada mensaje tiene que aportar algo (V33)."
+      },
+      {
+        "pregunta": "¿Qué mensaje de seguimiento suele traer más respuestas?",
+        "opciones": [
+          "«¿Y? ¿Lo pensaste?»",
+          "El de despedida",
+          "El PDF de nuevo",
+          "Un audio largo"
+        ],
+        "correcta": 1,
+        "explicacion": "Cuando sentimos que algo se va, reaccionamos (V33)."
+      },
+      {
+        "pregunta": "Después de que el cliente dice que sí, ¿qué hacés?",
+        "opciones": [
+          "Sigo explicando el paquete",
+          "Dejo de vender y paso a los datos y al pago",
+          "Le ofrezco todos los agregados juntos",
+          "Espero a que me escriba"
+        ],
+        "correcta": 1,
+        "explicacion": "Seguir hablando solo puede abrir dudas (V31)."
+      }
+    ]
+  },
+  "m8": {
+    "titulo": "Módulo 8 · Casos completos",
+    "tareas": [
+      {
+        "id": "m8-t1",
+        "tipo": "texto",
+        "consigna": "Buscá tres consultas de DNX que no cerraron. Para cada una, decí en cuál de los cuatro errores de V39 se cayó (tardó en responder, mandó precio sin preguntar, «cualquier cosa avisame», sin seguimiento) y qué harías distinto."
+      },
+      {
+        "id": "m8-t2",
+        "tipo": "texto",
+        "consigna": "Escribí cómo responderías a un cliente frío que viene de un anuncio y escribe «pasame lista de precios» (V38)."
+      },
+      {
+        "id": "m8-t3",
+        "tipo": "texto",
+        "consigna": "Tu guion propio (V40), para el servicio que más vendés: primera respuesta, mensaje para la entrevista, cinco preguntas, cómo decís el precio, respuesta a «es caro» y a «lo tengo que pensar», frase de cierre y tres seguimientos.",
+        "ayuda": "Podés reusar lo que escribiste en los módulos anteriores, mejorado."
+      },
+      {
+        "id": "m8-t4",
+        "tipo": "opcion",
+        "consigna": "¿Practicaste el guion en voz alta con alguien que hiciera de cliente?",
+        "opciones": [
+          "Sí, varias veces",
+          "Sí, una vez",
+          "Todavía no"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "En el caso XV (V35), ¿qué descubrió la closer que cambió la propuesta?",
+        "opciones": [
+          "Que la familia tenía poco dinero",
+          "Que el abuelo viajaba desde Córdoba y la decoración la armaron con la tía",
+          "Que querían video",
+          "Que la fiesta era de día"
+        ],
+        "correcta": 1,
+        "explicacion": "Con eso propuso dos fotógrafos y llegar antes para el salón vacío."
+      },
+      {
+        "pregunta": "En el caso boda (V36), ¿cómo respondió a «el otro nos cobra 150.000 menos»?",
+        "opciones": [
+          "Bajó el precio",
+          "Habló mal del otro fotógrafo",
+          "Pidió ver qué incluía y conectó su propuesta con el papá de Nico",
+          "Los dejó ir"
+        ],
+        "correcta": 2,
+        "explicacion": "Comparó lo mismo con lo mismo y encontró lo que solo ella ofrecía."
+      },
+      {
+        "pregunta": "En una sesión de embarazo, ¿cuál es la mejor manera de subir el valor de cada cliente?",
+        "opciones": [
+          "Cobrar más la hora",
+          "El combo embarazo + recién nacido",
+          "Mandar más fotos sin editar",
+          "No hay manera"
+        ],
+        "correcta": 1,
+        "explicacion": "V37: el combo es la mejor manera de subir el valor de cada cliente."
+      },
+      {
+        "pregunta": "Al cliente frío que solo quiere el número (V38), ¿qué le mandás?",
+        "opciones": [
+          "Nada hasta que acepte una llamada",
+          "Solo el precio más barato",
+          "Una propuesta corta: tres fotos, los tres paquetes, un testimonio y una pregunta por la fecha",
+          "Un audio de cinco minutos"
+        ],
+        "correcta": 2,
+        "explicacion": "El precio filtra; la propuesta muestra valor."
+      },
+      {
+        "pregunta": "«Cualquier cosa avisame» es un error porque…",
+        "opciones": [
+          "es mala ortografía",
+          "le pasa la decisión al cliente",
+          "es muy formal",
+          "no tiene emoji"
+        ],
+        "correcta": 1,
+        "explicacion": "Siempre se cierra con un próximo paso con fecha (V39)."
+      }
+    ]
+  },
+  "f": {
+    "titulo": "Vender con FOTOFFICE",
+    "tareas": [
+      {
+        "id": "f-t1",
+        "tipo": "texto",
+        "consigna": "Entrá a la Bandeja de FOTOFFICE y buscá un chat que atendió el bot. Escribí cómo lo tomarías: el mensaje para seguir donde quedó, sin volver a preguntar lo que ya respondió (F04).",
+        "ayuda": "No hace falta mandarlo: solo escribilo acá."
+      },
+      {
+        "id": "f-t2",
+        "tipo": "texto",
+        "consigna": "Escribí una nota interna (de las que el cliente no ve) para una consulta inventada, con lo que descubriste y el próximo paso con fecha (F03 y F05)."
+      },
+      {
+        "id": "f-t3",
+        "tipo": "texto",
+        "consigna": "Contá cómo sería tu rutina de un día de trabajo en FOTOFFICE, en el orden de F08, y en qué horario harías cada cosa."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Dónde caen las consultas de WhatsApp, Instagram y el formulario del sitio?",
+        "opciones": [
+          "En el celular personal",
+          "En la Bandeja",
+          "En Caja",
+          "En el correo"
+        ],
+        "correcta": 1,
+        "explicacion": "Las tres puertas caen en la Bandeja (F01)."
+      },
+      {
+        "pregunta": "¿Qué hace el botón «Tomar» en un chat?",
+        "opciones": [
+          "Borra el chat",
+          "Hace tuyo el chat y el bot se calla",
+          "Se lo pasa a otra persona",
+          "Manda la cotización"
+        ],
+        "correcta": 1,
+        "explicacion": "«Devolver al bot» (o escribir #bot) lo vuelve a poner en automático (F03)."
+      },
+      {
+        "pregunta": "¿Qué pasa cuando se cierra la ventana de 24 horas de WhatsApp?",
+        "opciones": [
+          "El chat se borra",
+          "Solo se puede mandar una plantilla aprobada",
+          "No pasa nada",
+          "El cliente queda bloqueado"
+        ],
+        "correcta": 1,
+        "explicacion": "Por eso hay que escribir antes de que pase (F03 y F08)."
+      },
+      {
+        "pregunta": "¿Cuál es el mejor momento para escribirle a un cliente por su cotización?",
+        "opciones": [
+          "Cuando está «Enviada» hace un mes",
+          "Cuando está «Vista» y sin respuesta",
+          "Nunca, lo hace el bot",
+          "Antes de mandarla"
+        ],
+        "correcta": 1,
+        "explicacion": "Visto y sin respuesta: lo está pensando (F05)."
+      },
+      {
+        "pregunta": "¿Qué NO hace el bot?",
+        "opciones": [
+          "Responder de noche",
+          "Armar la cotización con los precios cargados",
+          "Negociar o dar descuentos",
+          "Preguntar la fecha"
+        ],
+        "correcta": 2,
+        "explicacion": "El bot no negocia, no da descuentos ni inventa precios (F02)."
+      },
+      {
+        "pregunta": "¿Qué es lo primero que hacés al empezar el día?",
+        "opciones": [
+          "Revisar Caja",
+          "Bandeja con el filtro «Nuevo para vos»",
+          "Mandar plantillas a todos",
+          "Mirar Instagram"
+        ],
+        "correcta": 1,
+        "explicacion": "Responder todo lo derivado (F08)."
+      }
+    ]
+  },
+  "dnx": {
+    "titulo": "Reglas de DNX Estudio",
+    "tareas": [],
+    "evaluacion": [
+      {
+        "pregunta": "¿Desde dónde se atiende a los clientes de DNX?",
+        "opciones": [
+          "Desde el celular personal",
+          "Desde la Bandeja de FOTOFFICE, con el WhatsApp del estudio",
+          "Por Instagram personal",
+          "Por correo"
+        ],
+        "correcta": 1,
+        "explicacion": "Nunca desde un celular personal."
+      },
+      {
+        "pregunta": "¿Cuánto descuento se puede dar sin consultar a Daniel?",
+        "opciones": [
+          "Nada",
+          "Hasta 5 %",
+          "Hasta 10 %",
+          "Lo que haga falta para cerrar"
+        ],
+        "correcta": 1,
+        "explicacion": "Más que eso o un precio especial, se consulta antes de prometer nada."
+      },
+      {
+        "pregunta": "¿Quién aprueba las cotizaciones de eventos antes de que salgan?",
+        "opciones": [
+          "El bot solo",
+          "Daniel, por Telegram",
+          "La vendedora",
+          "Nadie"
+        ],
+        "correcta": 1,
+        "explicacion": "El closer no cambia precios por su cuenta."
+      },
+      {
+        "pregunta": "¿Cuál es la seña de referencia para un evento?",
+        "opciones": [
+          "10 %",
+          "30 %",
+          "50 %",
+          "El total"
+        ],
+        "correcta": 1,
+        "explicacion": "Si el cliente no llega, se puede reservar con un primer pago menor; el mínimo lo define Daniel."
+      },
+      {
+        "pregunta": "¿Qué palabra usamos al hablar de pagos?",
+        "opciones": [
+          "Plata",
+          "Dinero",
+          "Guita",
+          "Moneda"
+        ],
+        "correcta": 1,
+        "explicacion": "Se dice «dinero», nunca «plata». Montos en pesos."
+      }
+    ]
+  }
+}

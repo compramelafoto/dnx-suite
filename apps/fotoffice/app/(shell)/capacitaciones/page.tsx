@@ -1,6 +1,6 @@
-import { GraduationCap, Headphones } from "lucide-react";
+import { ClipboardCheck, GraduationCap, Headphones } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
-import { requireCapacitaciones } from "@/lib/capacitaciones/acceso";
+import { puedeGestionarCapacitaciones, requireCapacitaciones } from "@/lib/capacitaciones/acceso";
 import { materialesDelEspacio } from "@/lib/capacitaciones/almacen";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ function fecha(iso: string): string {
 /** Los materiales de estudio del espacio. Cada uno se abre en una pestaña aparte, a pantalla completa. */
 export default async function CapacitacionesPage() {
   const ctx = await requireCapacitaciones();
-  const materiales = await materialesDelEspacio(ctx.workspaceId);
+  const [materiales, gestiona] = await Promise.all([materialesDelEspacio(ctx.workspaceId), puedeGestionarCapacitaciones(ctx)]);
 
   return (
     <div className="space-y-6">
@@ -37,6 +37,7 @@ export default async function CapacitacionesPage() {
                   {m.actualizado ? <p className="text-xs text-muted-foreground">Actualizado el {fecha(m.actualizado)}</p> : null}
                 </div>
               </div>
+              <div className="flex flex-wrap items-center gap-3">
               <a
                 href={`/capacitaciones/ver/${m.slug}/index.html`}
                 target="_blank"
@@ -46,6 +47,13 @@ export default async function CapacitacionesPage() {
                 <Headphones className="h-4 w-4" aria-hidden />
                 Abrir para estudiar
               </a>
+              {gestiona ? (
+                <a href={`/capacitaciones/avance/${m.slug}`} className="inline-flex w-fit items-center gap-2 rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">
+                  <ClipboardCheck className="h-4 w-4" aria-hidden />
+                  Avance del equipo
+                </a>
+              ) : null}
+              </div>
             </li>
           ))}
         </ul>
