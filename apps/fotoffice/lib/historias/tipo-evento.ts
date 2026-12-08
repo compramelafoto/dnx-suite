@@ -102,7 +102,8 @@ function parejaDe(texto: string): [string, string] | null {
   return null;
 }
 
-export function nombreParaHistoria(nombreGaleria: string, tipo: TipoEvento): string | null {
+/** Sólo los nombres de pila («Jazmin», «Sofía y Franco»), sin palabra de tipo. */
+export function nombresDePila(nombreGaleria: string, tipo: TipoEvento): string | null {
   const original = (nombreGaleria ?? "").replace(/\s+/g, " ").trim();
   if (!original || tipo === "EMPRESA") return null;
   const texto = unificarConector(original);
@@ -114,9 +115,9 @@ export function nombreParaHistoria(nombreGaleria: string, tipo: TipoEvento): str
   const pareja = parejaDe(texto);
 
   if (tipo === "XV") {
-    if (pareja) return `XV de ${pareja[0]} y ${pareja[1]}`;
+    if (pareja) return `${pareja[0]} y ${pareja[1]}`;
     const n = primerNombre(texto);
-    return n ? `XV de ${n}` : null;
+    return n;
   }
 
   if (pareja) return `${pareja[0]} y ${pareja[1]}`;
@@ -145,4 +146,28 @@ export function nombreParaHistoria(nombreGaleria: string, tipo: TipoEvento): str
   }
 
   return primerNombre(texto);
+}
+
+/**
+ * Nombre del evento para la pieza: «XV Jazmin», «Boda de Sofía y Franco»,
+ * «Cumple Juan», «Comunión Eloy», «Sesión Guillermina». Para «OTRO» sólo el
+ * nombre de pila. Sin nombre confiable devuelve `null` (no se muestra sólo la palabra).
+ */
+export function nombreDelEvento(nombreGaleria: string, tipo: TipoEvento): string | null {
+  const nombre = nombresDePila(nombreGaleria, tipo);
+  if (!nombre) return null;
+  switch (tipo) {
+    case "XV":
+      return `XV ${nombre}`;
+    case "BODA":
+      return `Boda de ${nombre}`;
+    case "CUMPLE":
+      return `Cumple ${nombre}`;
+    case "SESION":
+      return `Sesión ${nombre}`;
+    case "BAUTISMO":
+      return /comuni[oó]n/i.test(nombreGaleria ?? "") ? `Comunión ${nombre}` : `Bautismo ${nombre}`;
+    default:
+      return nombre;
+  }
 }
