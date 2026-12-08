@@ -1,0 +1,238 @@
+import { describe, expect, it } from "vitest";
+import {
+  HORAS_ATRASO_MAX,
+  aspectoDe,
+  clasificarAtrasadas,
+  dedicatoriasAProgramar,
+  etiquetasParaHistoria,
+  festejosDe,
+  galeriasParaLeerFechas,
+  muestraDeFotos,
+  nombreParaPieza,
+  normalizarHandle,
+  protagonistasDesdeRespuestas,
+  reprogramarAtrasadas,
+  semillaDe,
+  tituloParaDedicatoria,
+  unirProtagonistas,
+} from "./preparacion";
+import { AJUSTES_POR_DEFECTO, instanteART } from "./plan";
+
+const resp = (preguntaId: string, valor: string) => ({ preguntaId, etiqueta: preguntaId, seccion: "s", valor });
+
+describe("muestraDeFotos", () => {
+  const xs = Array.from({ length: 300 }, (_, i) => i);
+  it("devuelve n distintas, en orden y repartidas", () => {
+    const m = muestraDeFotos(xs, 30, 7);
+    expect(m).toHaveLength(30);
+    expect(new Set(m).size).toBe(30);
+    expect([...m].sort((a, b) => a - b)).toEqual(m);
+    expect(m[0]!).toBeLessThan(10);
+    expect(m[29]!).toBeGreaterThan(289);
+  });
+  it("es determinista y cambia con la semilla", () => {
+    expect(muestraDeFotos(xs, 30, 3)).toEqual(muestraDeFotos(xs, 30, 3));
+    expect(muestraDeFotos(xs, 30, 1)).not.toEqual(muestraDeFotos(xs, 30, 2));
+  });
+  it("con menos fotos que n devuelve todas", () => {
+    expect(muestraDeFotos([1, 2, 3], 30, 9)).toEqual([1, 2, 3]);
+    expect(muestraDeFotos(xs, 0, 1)).toEqual([]);
+  });
+});
+
+describe("etiquetas", () => {
+  it("normalizarHandle saca @, espacios y mayúsculas; rechaza lo que no es cuenta", () => {
+    expect(normalizarHandle(" @Jazmin.P ")).toBe("jazmin.p");
+    expect(normalizarHandle("Salón Los Pinos")).toBeNull();
+    expect(normalizarHandle("")).toBeNull();
+    expect(normalizarHandle("a".repeat(31))).toBeNull();
+  });
+
+  it("la otra cuenta DNX primero, después protagonistas y proveedores, sin repetidos ni la propia", () => {
+    const t = etiquetasParaHistoria(
+      "ESTUDIO",
+      ["@Jazmin.P", "jazmin.p", "dnxestudio"],
+      [{ instagram: "salonx" }, { instagram: "@JAZMIN.P" }, { instagram: null }, { instagram: "dnxfotografia" }],
+    );
+    expect(t).toEqual(["dnxfotografia", "jazmin.p", "salonx"]);
+  });
+
+  it("dedicatoria en FOTOGRAFIA: @dnxestudio + protagonistas", () => {
+    expect(etiquetasParaHistoria("FOTOGRAFIA", ["sofi", "fran"], [])).toEqual(["dnxestudio", "sofi", "fran"]);
+  });
+
+  it("máximo 20", () => {
+    const muchos = Array.from({ length: 30 }, (_, i) => ({ instagram: `prov${i}` }));
+    const t = etiquetasParaHistoria("ESTUDIO", ["a", "b"], muchos);
+    expect(t).toHaveLength(20);
+    expect(t.slice(0, 3)).toEqual(["dnxfotografia", "a", "b"]);
+  });
+});
+
+describe("protagonistas", () => {
+  it("salen de instagram, novia_instagram y novio_instagram con la regla de extraerInstagram", () => {
+    expect(
+      protagonistasDesdeRespuestas([
+        resp("instagram", "@jazmin.p"),
+        resp("novia_instagram", "https://instagram.com/Sofi_G?igsh=abc"),
+        resp("novio_instagram", "franco perez"), // sin @ no es cuenta
+        resp("prov_dj", "@eldj"),
+      ]),
+    ).toEqual(["jazmin.p", "sofi_g"]);
+  });
+
+  it("unir no pisa los cargados a mano y no repite", () => {
+    expect(unirProtagonistas(["@Jazmin.P", "mama"], ["jazmin.p", "otra"])).toEqual({
+      lista: ["@Jazmin.P", "mama", "otra"],
+      cambio: true,
+    });
+    expect(unirProtagonistas(["a"], ["A"])).toEqual({ lista: ["a"], cambio: false });
+  });
+});
+
+describe("nombreParaPieza", () => {
+  it("manda nombreHistoria si está", () => {
+    expect(nombreParaPieza("  Mi nombre  ", "XV Jazmin", "XV")).toBe("Mi nombre");
+  });
+  it("si no, el nombre del evento", () => {
+    expect(nombreParaPieza(null, "XV Jazmin", "XV")).toBe("XV Jazmin");
+    expect(nombreParaPieza("   ", "Sofía y Franco", "BODA")).toBe("Boda de Sofía y Franco");
+  });
+  it("sin nombre confiable: null (la pieza sale sin texto, nunca una frase)", () => {
+    expect(nombreParaPieza(null, "Casamiento Pérez", "BODA")).toBeNull();
+  });
+});
+
+describe("atrasadas", () => {
+  const ahora = new Date("2026-12-10T10:30:00Z"); // 07:30 ART
+  const h = (id: string, motivo: string, estado: string, horasAtras: number) => ({
+    id,
+    motivo,
+    estado,
+    scheduleAt: new Date(ahora.getTime() - horasAtras * 3600_000),
+  });
+
+  it("más de 12 h vencidas: las del evento se reprograman, las dedicatorias se sacan", () => {
+    const r = clasificarAtrasadas(
+      [
+        h("a", "EVENTO", "PROGRAMADA", 13),
+        h("b", "EVENTO", "PREPARANDO", 30),
+        h("c", "EVENTO", "PROGRAMADA", HORAS_ATRASO_MAX - 1),
+        h("d", "CUMPLE", "PROGRAMADA", 20),
+        h("e", "EVENTO", "PUBLICADA", 40),
+        h("f", "EVENTO", "SACADA", 40),
+      ],
+      ahora,
+    );
+    expect(r.reprogramar).toEqual(["a", "b"]);
+    expect(r.cancelar).toEqual(["d"]);
+  });
+
+  it("reprogramar: próximo lugar libre de su cuenta, respetando el cupo diario y sin dos de la misma galería el mismo día", () => {
+    const hoy = "2026-12-10";
+    const ocupadas = [
+      { cuenta: "ESTUDIO" as const, galeriaId: "x", scheduleAt: instanteART(hoy, "10:00") },
+      { cuenta: "ESTUDIO" as const, galeriaId: "g1", scheduleAt: instanteART(hoy, "14:00") },
+    ];
+    const r = reprogramarAtrasadas({
+      ahora,
+      ajustes: AJUSTES_POR_DEFECTO,
+      atrasadas: [
+        { id: "a", galeriaId: "g1", cuenta: "ESTUDIO" },
+        { id: "b", galeriaId: "g2", cuenta: "ESTUDIO" },
+        { id: "c", galeriaId: "g2", cuenta: "FOTOGRAFIA" },
+      ],
+      ocupadas,
+    });
+    // g1 ya tiene una hoy: pasa a mañana a las 10.
+    expect(r.find((x) => x.id === "a")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
+    // b: hoy 10:00 está ocupado → 12:00.
+    expect(r.find((x) => x.id === "b")!.scheduleAt.toISOString()).toBe(instanteART(hoy, "12:00").toISOString());
+    // c (misma galería que b, otra cuenta): no el mismo día que b.
+    expect(r.find((x) => x.id === "c")!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
+  });
+
+  it("reprogramar respeta porDiaPorCuenta", () => {
+    const hoy = "2026-12-10";
+    const r = reprogramarAtrasadas({
+      ahora,
+      ajustes: { ...AJUSTES_POR_DEFECTO, porDiaPorCuenta: 1 },
+      atrasadas: [{ id: "a", galeriaId: "g1", cuenta: "ESTUDIO" }],
+      ocupadas: [{ cuenta: "ESTUDIO", galeriaId: "x", scheduleAt: instanteART(hoy, "21:00") }],
+    });
+    expect(r[0]!.scheduleAt.toISOString()).toBe(instanteART("2026-12-11", "10:00").toISOString());
+  });
+});
+
+describe("fechas y dedicatorias", () => {
+  const g = (extra: Record<string, unknown>) => ({
+    id: "g",
+    name: "XV Jazmin",
+    tipo: "XV" as const,
+    historiasActivas: true,
+    fechasLeidasEn: null as Date | null,
+    fechaFestejo: null as Date | null,
+    fechaEvento: null as Date | null,
+    fechasRevisar: false,
+    eventDate: null as Date | null,
+    ...extra,
+  });
+
+  it("galeriasParaLeerFechas: sólo fiestas sin leer ni cargadas a mano, las más nuevas primero, hasta el tope", () => {
+    const ids = galeriasParaLeerFechas(
+      [
+        g({ id: "vieja", eventDate: new Date("2020-01-01") }),
+        g({ id: "nueva", eventDate: new Date("2026-11-01") }),
+        g({ id: "leida", fechasLeidasEn: new Date() }),
+        g({ id: "amano", fechaFestejo: new Date("2025-03-09") }),
+        g({ id: "sesion", name: "Sesión XV Jazmin" }),
+        g({ id: "cumple", name: "Cumple Juan", tipo: "CUMPLE" }),
+        g({ id: "sinfecha" }),
+      ],
+      2,
+    );
+    expect(ids).toEqual(["nueva", "vieja"]);
+  });
+
+  it("festejosDe arma GaleriaFestejo de las fiestas con fecha", () => {
+    const f = festejosDe([
+      g({ id: "a", fechaFestejo: new Date("2025-03-09T00:00:00Z"), fechaEvento: new Date("2025-03-08T00:00:00Z") }),
+      g({ id: "b" }),
+      g({ id: "c", name: "Sofía y Franco", tipo: "BODA", fechaFestejo: new Date("2023-05-20T00:00:00Z") }),
+      g({ id: "d", name: "Previa XV Ana", fechaFestejo: new Date("2025-03-09T00:00:00Z") }),
+    ]);
+    expect(f).toEqual([
+      { id: "a", tipo: "XV", fechaEvento: "2025-03-08", fechaFestejo: "2025-03-09", nombres: "Jazmin", revisar: false, historiasActivas: true },
+      { id: "c", tipo: "BODA", fechaEvento: "2023-05-20", fechaFestejo: "2023-05-20", nombres: "Sofía y Franco", revisar: false, historiasActivas: true },
+    ]);
+  });
+
+  it("dedicatoriasAProgramar: próximos 7 días a las 00:00 ART, nunca en el pasado", () => {
+    const ahora = new Date("2026-03-09T10:30:00Z"); // 09/03 07:30 ART: el 00:00 de hoy ya pasó
+    const festejos = [
+      { id: "hoy", tipo: "XV" as const, fechaEvento: "2025-03-08", fechaFestejo: "2025-03-09", nombres: "Jaz", revisar: false, historiasActivas: true },
+      { id: "pronto", tipo: "BODA" as const, fechaEvento: "2023-03-12", fechaFestejo: "2023-03-12", nombres: null, revisar: false, historiasActivas: true },
+      { id: "lejos", tipo: "BODA" as const, fechaEvento: "2023-03-30", fechaFestejo: "2023-03-30", nombres: null, revisar: false, historiasActivas: true },
+    ];
+    expect(dedicatoriasAProgramar(festejos, ahora)).toEqual([
+      { galeriaId: "pronto", motivo: "ANIVERSARIO", ordinal: 2026, scheduleAt: instanteART("2026-03-12", "00:00") },
+    ]);
+  });
+
+  it("tituloParaDedicatoria cuenta los años desde el festejo", () => {
+    expect(tituloParaDedicatoria("CUMPLE", 2026, new Date("2025-03-09T00:00:00Z"))).toBe("Felices 16");
+    expect(tituloParaDedicatoria("ANIVERSARIO", 2026, new Date("2023-05-20T00:00:00Z"))).toBe("Feliz aniversario");
+  });
+});
+
+describe("varios", () => {
+  it("semillaDe es estable y distinta por id", () => {
+    expect(semillaDe("abc")).toBe(semillaDe("abc"));
+    expect(semillaDe("abc")).not.toBe(semillaDe("abd"));
+    expect(Number.isInteger(semillaDe("x"))).toBe(true);
+  });
+  it("aspectoDe", () => {
+    expect(aspectoDe({ ancho: 2000, alto: 3000 })).toBe("VERTICAL");
+    expect(aspectoDe({ ancho: 3000, alto: 2000 })).toBe("HORIZONTAL");
+  });
+});
