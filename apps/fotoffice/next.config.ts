@@ -51,6 +51,8 @@ const nextConfig: NextConfig = {
     // DNX Bot (¿Cuánto Cobro? conversado): motor de turnos y burbuja, TypeScript fuente como en CLF.
     // El SDK de Anthropic entra por este paquete y sólo en las rutas del bot.
     "@repo/dnx-bot",
+    // Cliente de Meta y cifrado de tokens para conectar @dnxestudio y @dnxfotografia (historias de eventos).
+    "@repo/social-publisher",
   ],
   serverExternalPackages: [
     "@prisma/client",

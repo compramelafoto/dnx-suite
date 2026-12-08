@@ -704,6 +704,9 @@ importers:
       '@repo/geo':
         specifier: workspace:*
         version: link:../../packages/geo
+      '@repo/social-publisher':
+        specifier: workspace:*
+        version: link:../../packages/social-publisher
       '@repo/guided-tour':
         specifier: workspace:*
         version: link:../../packages/guided-tour
