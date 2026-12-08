@@ -1,23 +1,29 @@
 import "server-only";
 import sharp from "sharp";
 import { renderSocialPiece } from "@repo/social-pieces";
-import { LOGO_REF, STORY_H, STORY_W, leerRecursoHistoria, type PlantillaHistoria } from "./collages/plantillas";
+import { STORY_H, STORY_W, leerRecursoHistoria, refLogo, type PlantillaHistoria } from "./collages/plantillas";
 import type { Cuenta } from "./plan";
 
 const REF_FOTO = /^historia-foto:(\d)$/;
 
 /**
- * Dibuja la historia: recorta cada foto a la proporción de su hueco (con atención al sujeto),
- * la pasa por el renderizador del Designer a 96 dpi (1080×1920) y devuelve un JPEG calidad 88.
+ * Dibuja la historia: encaja cada foto en su hueco, la pasa por el renderizador del Designer a
+ * 96 dpi (1080×1920) y devuelve un JPEG calidad 88.
+ *
+ * Los huecos tienen la proporción de la cámara (2:3 o 3:2), así que una foto sin recortar entra
+ * entera. Si llega una foto recortada a otra proporción, se recorta lo mínimo: una vertical
+ * desde arriba (nunca se pierde la cabeza) y una horizontal desde el centro.
+ *
+ * `titulo` sólo lo usan las plantillas de dedicatoria («Felices 16», «Feliz aniversario»).
  */
 export async function dibujarCollage(input: {
   plantilla: PlantillaHistoria;
   fotos: Buffer[];
   nombre: string | null;
-  frase: string;
+  titulo?: string | null;
   cuenta: Cuenta;
 }): Promise<Buffer> {
-  const { plantilla, fotos, nombre, frase, cuenta } = input;
+  const { plantilla, fotos, nombre, titulo, cuenta } = input;
   if (fotos.length < plantilla.fotos) throw new Error(`La plantilla ${plantilla.id} necesita ${plantilla.fotos} fotos y llegaron ${fotos.length}`);
 
   const bloques = plantilla.document.sides.flatMap((s) => s.blocks);
@@ -30,16 +36,21 @@ export async function dibujarCollage(input: {
     if (!hueco) throw new Error(`La plantilla ${plantilla.id} no tiene hueco ${clave}`);
     const jpeg = await sharp(fotos[n - 1]!)
       .rotate()
-      .resize({ width: Math.max(1, Math.round(hueco.width)), height: Math.max(1, Math.round(hueco.height)), fit: "cover", position: sharp.strategy.attention })
+      .resize({
+        width: Math.max(1, Math.round(hueco.width)),
+        height: Math.max(1, Math.round(hueco.height)),
+        fit: "cover",
+        position: posicionDeRecorte(plantilla.huecos[n - 1] ?? "HORIZONTAL"),
+      })
       .jpeg({ quality: 92 })
       .toBuffer();
     const ref = `historia-foto:${n}`;
     recortadas.set(ref, new Uint8Array(jpeg));
     values[clave] = ref;
   }
-  values.frase = frase;
   values.nombre = nombre ?? "";
-  values.logo = LOGO_REF[cuenta];
+  if (plantilla.uso === "DEDICATORIA") values.titulo = titulo ?? "";
+  values.logo = refLogo(plantilla, cuenta);
 
   const pieza = await renderSocialPiece({
     pieceId: plantilla.id,
@@ -65,4 +76,9 @@ export async function dibujarCollage(input: {
     .flatten({ background: "#000000" })
     .jpeg({ quality: 88 })
     .toBuffer();
+}
+
+/** Por dónde se recorta lo que sobra: una vertical se ancla arriba (la cabeza), una horizontal al centro. */
+export function posicionDeRecorte(aspecto: "VERTICAL" | "HORIZONTAL"): "north" | "centre" {
+  return aspecto === "VERTICAL" ? "north" : "centre";
 }
