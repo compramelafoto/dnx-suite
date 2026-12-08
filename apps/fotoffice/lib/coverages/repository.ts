@@ -685,6 +685,95 @@ export async function listMyPendingAssignments(input: { workspaceId: string; mem
 }
 
 /**
+ * De qué institución es esta convocatoria: lo primero que hay que saber del enlace del correo.
+ *
+ * **Por qué existe.** La pantalla del enlace resolvía la institución desde la PERSONA —la cookie
+ * del último perfil, si no su ficha ACTIVE más antigua— y después buscaba la convocatoria ahí
+ * adentro. Con eso, el `callId` del enlace no decidía nada: quien no tenía ninguna ficha activa
+ * caía en el portal genérico, y quien la tenía en otra institución caía en el portal de esa otra.
+ * Esta consulta invierte el orden: la institución sale del enlace.
+ *
+ * **Lo que devuelve es todo lo que esa pantalla puede llegar a mostrar sin autorizar a nadie**: el
+ * nombre de la institución (el que la persona ya leyó en el correo) y el estado de la
+ * convocatoria. Ni el título, ni la fecha, ni la dirección, ni los roles: eso lo trae
+ * `loadCallForPortal` recién cuando la autorización salió bien.
+ */
+export async function loadCallInstitutionForLink(input: { callId: string }) {
+  // aislamiento: es LA consulta que resuelve de qué workspace estamos hablando, así que no puede
+  // filtrar por uno — lo devuelve. Quien la llama (`acceso-por-enlace-server.ts`) usa ese
+  // workspace para todo lo demás, y nada de la cobertura sale de acá.
+  return prisma.coverageCall.findUnique({
+    where: { id: input.callId },
+    select: {
+      id: true,
+      status: true,
+      workspaceId: true,
+      workspace: {
+        select: { id: true, name: true, fotofficeBranding: { select: { commercialName: true } } },
+      },
+    },
+  });
+}
+
+/**
+ * De qué institución es esta invitación, y de quién es.
+ *
+ * El mismo problema que `loadCallInstitutionForLink` y la misma inversión, con un cuidado más: una
+ * invitación es de una persona. El filtro `member: { userId }` —el `userId` de la sesión, nunca
+ * uno del navegador— va en el mismo `where`, así que la invitación de otra persona **no aparece**
+ * y la pantalla cae en el mismo `notFound()` que un id que no existe. Nadie se entera de que
+ * existe la invitación de otro, igual que antes.
+ *
+ * Trae el estado de la ficha —no sólo su id— porque de eso depende el motivo que se muestra: a
+ * quien tiene la ficha dada de baja hay que decírselo, no dejarlo en una pantalla genérica.
+ */
+export async function loadAssignmentInstitutionForLink(input: {
+  assignmentId: string;
+  userId: number;
+}) {
+  // aislamiento: resuelve DE QUÉ workspace es el enlace, así que no puede filtrar por uno. En su
+  // lugar filtra por `member: { userId }`, que es MÁS angosto que un workspace: sólo las
+  // invitaciones de esta persona, en cualquier institución.
+  return prisma.coverageAssignment.findFirst({
+    where: { id: input.assignmentId, member: { userId: input.userId } },
+    select: {
+      id: true,
+      member: { select: { id: true, firstName: true, lastName: true, status: true } },
+      coverage: {
+        select: {
+          workspaceId: true,
+          workspace: {
+            select: {
+              id: true,
+              name: true,
+              fotofficeBranding: { select: { commercialName: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+}
+
+/**
+ * La ficha de socio de esta persona en ESTA institución, en cualquier estado.
+ *
+ * `loadPortalContext` sólo devuelve fichas `ACTIVE`, y por eso no sirve para esto: para decirle a
+ * alguien "tu ficha en Foto Positiva no está activa" hay que poder encontrar la ficha inactiva.
+ * El estado lo juzga `puedeAbrirLaConvocatoria` (ver `acceso-por-enlace.ts`), no esta consulta.
+ *
+ * La más antigua si hubiera más de una: `Member` tiene `@@unique([workspaceId, userId])`, así que
+ * no puede haber dos, pero el orden deja el resultado determinista de todas formas.
+ */
+export async function loadMemberForLink(input: { workspaceId: string; userId: number }) {
+  return prisma.member.findFirst({
+    where: { workspaceId: input.workspaceId, userId: input.userId },
+    select: { id: true, firstName: true, lastName: true, status: true },
+    orderBy: { createdAt: "asc" },
+  });
+}
+
+/**
  * El detalle de una convocatoria para el portal del voluntario.
  *
  * Trae la cobertura completa —**dirección incluida**, ver §3.4 del diseño: quien la ve es un

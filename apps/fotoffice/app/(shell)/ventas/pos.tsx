@@ -1297,7 +1297,7 @@ export function Pos({
                     <span className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--fo-text)]">{p.name}</span>
                     {codigo || p.variants.length > 0 || sinStock ? (
                       <span className="block truncate text-[11px] text-[var(--fo-muted)]">
-                        {[codigo, p.variants.length > 0 ? `${p.variants.length} talles` : null].filter(Boolean).join(" · ")}
+                        {[codigo, p.variants.length > 0 ? `${p.variants.length} ${p.variants.length === 1 ? "opción" : "opciones"}` : null].filter(Boolean).join(" · ")}
                         {sinStock ? <span className="font-semibold text-[var(--fo-danger)]"> Sin existencia</span> : null}
                       </span>
                     ) : null}
@@ -2172,14 +2172,14 @@ function SelectorDeTalle({
   return (
     <div
       role="dialog"
-      aria-label={`Elegí el talle de ${product.name}`}
+      aria-label={`Elegí la opción de ${product.name}`}
       className="fo-card space-y-3 border-2 border-[var(--fo-accent)] p-4"
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancelar();
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-[var(--fo-text)]">Elegí el talle de {product.name}</p>
+        <p className="text-sm font-semibold text-[var(--fo-text)]">Elegí la opción de {product.name}</p>
         <button type="button" onClick={onCancelar} className="fo-btn fo-btn-ghost text-xs">
           Cancelar
         </button>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useId, useState } from "react";
 import { coordenadasLegibles, enlaceDeMapa } from "@/lib/geocode/lugar";
+import { textosDelPanelGenerar } from "@/lib/coverages/panel-generar-cobertura";
 import { crearCoberturaAction, type GenerarCoberturaState } from "../actions";
 
 const inicial: GenerarCoberturaState = { error: null, ok: null };
@@ -21,6 +22,12 @@ type RolForm = { name: string; vacancies: number };
  * **Dice que está prellenado y de dónde sale.** Antes el formulario aparecía completo, sin
  * explicar que esos datos venían de la solicitud: quien coordinaba no sabía si estaba mirando
  * algo ya guardado o una propuesta que podía cambiar.
+ *
+ * **Si el pedido ya tiene una cobertura, el panel arranca cerrado y lo dice.** Los textos y esa
+ * decisión salen de `textosDelPanelGenerar` (ver `lib/coverages/panel-generar-cobertura.ts`),
+ * que es el único lugar donde están escritos: antes el título decía «Generar otra cobertura» y el
+ * botón de abajo seguía diciendo «Generar la cobertura», así que la pantalla se contradecía y
+ * parecía estar pidiendo un paso que ya estaba hecho.
  */
 export function GenerarCoberturaPanel({
   requestId,
@@ -47,10 +54,15 @@ export function GenerarCoberturaPanel({
    * Vacío = no se ofrece ninguno, que es como funcionaba hasta ahora.
    */
   rolesConfigurados: string[];
-  /** Cambia el texto, no la regla: generar la segunda cobertura de un pedido es lo mismo. */
+  /**
+   * Cambia los textos y si el formulario arranca abierto, no la regla: generar la segunda
+   * cobertura de un pedido está permitido igual que la primera.
+   */
   yaHayCoberturas?: boolean;
 }) {
+  const textos = textosDelPanelGenerar(Boolean(yaHayCoberturas));
   const [state, crear, creando] = useActionState(crearCoberturaAction, inicial);
+  const [abierto, setAbierto] = useState(textos.arrancaAbierto);
   const [roles, setRoles] = useState<RolForm[]>(
     rolesSugeridos.length > 0 ? rolesSugeridos : [{ name: "", vacancies: 1 }],
   );
@@ -60,17 +72,37 @@ export function GenerarCoberturaPanel({
     setRoles((actual) => actual.map((r, j) => (j === i ? { ...r, ...cambios } : r)));
   }
 
+  /*
+    La tarjeta que se ve al entrar cuando la cobertura ya está generada. Contesta la pregunta con
+    la que se vuelve a la ficha —«¿esto ya lo hice?»— y deja el formulario a un toque, con el
+    botón a la vista y no escondido en un ícono.
+  */
+  if (!abierto && textos.cerrado) {
+    return (
+      <section className="fo-card space-y-3 p-5">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold">{textos.cerrado.titulo}</h2>
+          <p className="fo-helper">{textos.cerrado.detalle}</p>
+        </div>
+        <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
+          <button
+            type="button"
+            onClick={() => setAbierto(true)}
+            className="fo-btn fo-btn-secondary min-h-11 text-sm"
+          >
+            {textos.cerrado.abrir}
+          </button>
+          <p className="fo-helper">{textos.cerrado.porQue}</p>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="fo-card space-y-5 p-5">
       <div className="space-y-1">
-        <h2 className="text-base font-semibold">
-          {yaHayCoberturas ? "Generar otra cobertura" : "Generar la cobertura"}
-        </h2>
-        <p className="fo-helper">
-          {yaHayCoberturas
-            ? "La solicitud sigue aprobada: una jornada de dos turnos son dos coberturas del mismo pedido."
-            : "La cobertura es el trabajo concreto que se va a cubrir. Está prellenada con lo que pidió la organización: cambiá lo que haga falta antes de generarla."}
-        </p>
+        <h2 className="text-base font-semibold">{textos.titulo}</h2>
+        <p className="fo-helper">{textos.ayuda}</p>
       </div>
 
       {state.error ? (
@@ -246,17 +278,34 @@ export function GenerarCoberturaPanel({
         </div>
 
         <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
-          <button
-            type="submit"
-            className="fo-btn fo-btn-primary min-h-12 w-full text-base sm:w-auto"
-            disabled={creando}
-          >
-            {creando ? "Generando…" : "Generar la cobertura"}
-          </button>
-          <p className="fo-helper">
-            Te lleva a la cobertura recién creada, donde se arma la convocatoria y el equipo.
-            Todavía no se le avisa a nadie.
-          </p>
+          {/*
+            El botón dice lo mismo que el título porque los dos salen del mismo objeto: no hay
+            forma de que uno diga «otra» y el otro «la».
+          */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="submit"
+              className="fo-btn fo-btn-primary min-h-12 w-full text-base sm:w-auto"
+              disabled={creando}
+            >
+              {creando ? textos.enviando : textos.enviar}
+            </button>
+            {/*
+              Si el formulario se abrió a pedido, se tiene que poder volver a cerrar: abrirlo por
+              curiosidad no puede dejar la pantalla con un formulario abierto para siempre.
+            */}
+            {textos.cancelar ? (
+              <button
+                type="button"
+                onClick={() => setAbierto(false)}
+                disabled={creando}
+                className="fo-btn fo-btn-ghost min-h-11 text-sm"
+              >
+                {textos.cancelar}
+              </button>
+            ) : null}
+          </div>
+          <p className="fo-helper">{textos.despues}</p>
         </div>
       </form>
     </section>

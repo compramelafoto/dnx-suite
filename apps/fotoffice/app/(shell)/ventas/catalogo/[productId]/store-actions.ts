@@ -125,10 +125,10 @@ export async function saveVariantsAction(productId: string, formData: FormData):
     );
   } catch (e) {
     // La transacción ya volvió atrás entera; acá afuera sí se puede mirar qué pasó.
-    if (e instanceof Error && e.message.startsWith("Otro talle tomó ese código")) {
+    if (e instanceof Error && e.message.startsWith("Otra opción tomó ese código")) {
       return { ok: false, error: e.message };
     }
-    if (esChoqueDeUnicidad(e)) return { ok: false, error: "Ya tenés otro talle con ese código." };
+    if (esChoqueDeUnicidad(e)) return { ok: false, error: "Ya tenés otra opción con ese código." };
     throw e;
   }
   if (!resultado.ok) return resultado;

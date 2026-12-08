@@ -1,10 +1,9 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
+import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace";
 import { requireAuth } from "@/lib/auth";
-import { loadPortalContext } from "@/lib/portal/access";
-import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
-import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
+import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
 import { loadMyAssignment } from "@/lib/coverages/repository";
 import { ASSIGNMENT_LIVE_STATUSES, assignmentStatusLabel } from "@/lib/coverages/states";
 import { fechaHoraArgentina, horaArgentina } from "@/lib/coverages/format";
@@ -27,6 +26,14 @@ export const dynamic = "force-dynamic";
  * `loadMyAssignment` filtra por `memberId` y por `workspaceId` en el mismo `where`: una
  * invitación que no es de esta persona no aparece, y cae en el mismo `notFound()` que un id que
  * no existe. Nadie responde la invitación de otro, y la pantalla tampoco revela que existe.
+ *
+ * **Este enlace también viajaba mal.** Tenía el mismo defecto que el de la convocatoria: la
+ * institución se resolvía desde la persona (`loadPortalContext`: la cookie del último perfil; si
+ * no, su ficha ACTIVE más antigua) y la invitación se buscaba dentro de esa institución. A quien
+ * es socio de dos instituciones, la invitación de una le daba `notFound()` cuando venía
+ * "recordando" la otra: la pantalla le decía que su propia invitación no existe. Ahora el
+ * workspace sale del enlace (ver `resolverEnlaceDeInvitacion`) y el filtro por persona sigue
+ * siendo el `userId` de la sesión, así que la invitación ajena sigue sin aparecer.
  */
 export default async function PortalInvitacionPage({
   params,
@@ -34,16 +41,15 @@ export default async function PortalInvitacionPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireAuth();
-  const context = await loadPortalContext(user.id);
-  if (!context) redirect("/portal");
-  if (!(await isModuleEnabledForWorkspace(context.workspace.id, COVERAGES_MODULE_KEY))) {
-    redirect("/portal");
-  }
-
   const { id } = await params;
+
+  const enlace = await resolverEnlaceDeInvitacion({ userId: user.id, assignmentId: id });
+  if (enlace.estado === "NO_EXISTE") notFound();
+  if (enlace.estado === "SIN_ACCESO") return <SinAccesoAlEnlace motivo={enlace.motivo} />;
+
   const asignacion = await loadMyAssignment({
-    workspaceId: context.workspace.id,
-    memberId: context.member.id,
+    workspaceId: enlace.workspaceId,
+    memberId: enlace.member.id,
     assignmentId: id,
   });
   if (!asignacion) notFound();
@@ -69,6 +75,10 @@ export default async function PortalInvitacionPage({
       <Volver />
 
       <header className="space-y-2">
+        {/* De qué institución es: ver el comentario equivalente en `[callId]/page.tsx`. */}
+        <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">
+          {enlace.institucion}
+        </p>
         <p className="text-sm text-[var(--fo-muted)]">Te invitamos a participar</p>
         <h1 className="text-2xl font-semibold tracking-tight">{coverage.title}</h1>
         <p className="text-sm">

@@ -113,7 +113,7 @@ export default async function ProductoresPage() {
                                 return (
                                   <li key={l.id}>
                                     {l.qty} × {garmentName(l.productName, l.variantName)}
-                                    {talle ? ` · talle ${talle}` : ""}
+                                    {talle ? ` · ${talle}` : ""}
                                     {l.sku ? <span className="text-xs text-[var(--fo-muted)]"> · {l.sku}</span> : null}
                                     {l.printFileUrl ? (
                                       <>

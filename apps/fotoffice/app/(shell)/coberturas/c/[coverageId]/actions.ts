@@ -11,7 +11,7 @@ import { requireCoveragesCoordinator } from "@/lib/coverages/access";
 import { enTandas, pendientesDeAviso } from "@/lib/coverages/avisos";
 import { participaDeCoberturas } from "@/lib/coverages/colaboradores";
 import { CALL_NOTICE_BATCH_SIZE } from "@/lib/coverages/constants";
-import type { EstadoDeRol } from "@/lib/coverages/cupos";
+import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import {
   planPublicarConvocatoria,
   puedeCrearseConvocatoria,
@@ -26,6 +26,8 @@ import {
   buildAssignmentInvitedEmail,
   buildCallPublishedEmail,
   destinatariosDeColaboradores,
+  type ConvocatoriaParaVoluntario,
+  type RolDeConvocatoria,
 } from "@/lib/coverages/emails";
 import { aplicarEfectosSobreLaBusqueda } from "@/lib/coverages/equipo-server";
 import { recordEvent } from "@/lib/coverages/events";
@@ -182,11 +184,28 @@ export async function publicarConvocatoriaAction(
       coverage: {
         select: {
           status: true,
-          // Para el correo a los colaboradores: qué actividad es, cuándo y dónde.
+          // Para el correo a los colaboradores: qué actividad es, cuándo, hasta qué hora, dónde
+          // —la dirección completa, no sólo la ciudad— y qué roles hacen falta con sus
+          // requisitos. Con menos que esto la persona tiene que entrar al sistema para saber si
+          // siquiera le da el día (ver `buildCallPublishedEmail`).
           title: true,
           startsAt: true,
+          endsAt: true,
+          addressLine: true,
           city: true,
-          roles: { select: { vacancies: true, assignments: { select: { status: true } } } },
+          // `eventDescription` y `keyMoments` son de la solicitud: los escribió la organización
+          // que pidió la cobertura, no la coordinación.
+          request: { select: { eventDescription: true, keyMoments: true } },
+          roles: {
+            select: {
+              name: true,
+              vacancies: true,
+              requirements: true,
+              minExperience: true,
+              equipmentRequired: true,
+              assignments: { select: { status: true } },
+            },
+          },
         },
       },
     },
@@ -254,10 +273,18 @@ export async function publicarConvocatoriaAction(
     workspaceId: workspace.id,
     callId: call.id,
     callTitle: call.title,
-    publicSummary: call.publicSummary,
     coverageTitle: call.coverage.title,
-    startsAt: call.coverage.startsAt,
-    city: call.coverage.city,
+    detalle: {
+      startsAt: call.coverage.startsAt,
+      endsAt: call.coverage.endsAt,
+      addressLine: call.coverage.addressLine,
+      city: call.coverage.city,
+      publicSummary: call.publicSummary,
+      eventDescription: call.coverage.request.eventDescription,
+      keyMoments: call.coverage.request.keyMoments,
+      applicationsCloseAt: call.applicationsCloseAt,
+      roles: rolesParaElAviso(call.coverage.roles),
+    },
     desde: publishedAt,
     // En la publicación no hay nada previo que saltear, y preguntarlo sería una consulta de
     // gusto. El reenvío es el que necesita saber qué ya salió.
@@ -302,11 +329,34 @@ export async function reenviarAvisoConvocatoriaAction(
       id: true,
       title: true,
       publicSummary: true,
+      applicationsCloseAt: true,
       status: true,
       publishedAt: true,
       createdAt: true,
       coverageId: true,
-      coverage: { select: { title: true, startsAt: true, city: true } },
+      // Lo mismo que lee la publicación: el reenvío manda EL MISMO correo, no una versión
+      // recortada. Los lugares libres sí se recalculan acá, que es lo correcto: en el reenvío
+      // ya puede haberse anotado gente.
+      coverage: {
+        select: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          addressLine: true,
+          city: true,
+          request: { select: { eventDescription: true, keyMoments: true } },
+          roles: {
+            select: {
+              name: true,
+              vacancies: true,
+              requirements: true,
+              minExperience: true,
+              equipmentRequired: true,
+              assignments: { select: { status: true } },
+            },
+          },
+        },
+      },
     },
   });
   if (!call) return { error: "No encontramos esa convocatoria.", ok: null };
@@ -318,10 +368,18 @@ export async function reenviarAvisoConvocatoriaAction(
     workspaceId: workspace.id,
     callId: call.id,
     callTitle: call.title,
-    publicSummary: call.publicSummary,
     coverageTitle: call.coverage.title,
-    startsAt: call.coverage.startsAt,
-    city: call.coverage.city,
+    detalle: {
+      startsAt: call.coverage.startsAt,
+      endsAt: call.coverage.endsAt,
+      addressLine: call.coverage.addressLine,
+      city: call.coverage.city,
+      publicSummary: call.publicSummary,
+      eventDescription: call.coverage.request.eventDescription,
+      keyMoments: call.coverage.request.keyMoments,
+      applicationsCloseAt: call.applicationsCloseAt,
+      roles: rolesParaElAviso(call.coverage.roles),
+    },
     // `publishedAt` es lo que acota la búsqueda en el registro a los envíos de ESTA corrida de
     // avisos. Si faltara —una convocatoria publicada antes de que se guardara esa fecha—, la
     // fecha de creación es el límite más viejo posible y sigue siendo correcto: nunca hubo un
@@ -360,6 +418,40 @@ type ResultadoDeAvisos = {
 };
 
 /**
+ * Los roles de la cobertura, como los muestra el correo a los voluntarios.
+ *
+ * Los lugares libres se cuentan acá, en el momento de armar el aviso, con la misma función que
+ * usa la pantalla de la convocatoria (`lugaresLibres` de `cupos.ts`): las asignaciones vivas
+ * ocupan lugar aunque la persona todavía no haya contestado. Un rol completo no se esconde —el
+ * correo ofrece anotarse de suplente, igual que la pantalla—, así que la lista sale entera.
+ */
+function rolesParaElAviso(
+  roles: readonly {
+    name: string;
+    vacancies: number;
+    requirements: string | null;
+    minExperience: string | null;
+    equipmentRequired: string | null;
+    assignments: readonly { status: string }[];
+  }[],
+): RolDeConvocatoria[] {
+  return roles.map((r) => ({
+    name: r.name,
+    lugaresLibres: lugaresLibres({
+      vacancies: r.vacancies,
+      asignadasVivas: r.assignments.filter((a) =>
+        (ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(a.status),
+      ).length,
+      // `lugaresLibres` no la usa; se completa igual porque el tipo la pide.
+      asignadasAceptadas: 0,
+    }),
+    equipmentRequired: r.equipmentRequired,
+    requirements: r.requirements,
+    minExperience: r.minExperience,
+  }));
+}
+
+/**
  * El aviso a los colaboradores activos de que hay una convocatoria nueva.
  *
  * **Un correo por persona, nunca en copia.** La dirección de un voluntario es un dato personal
@@ -383,10 +475,13 @@ async function avisarConvocatoriaPublicada(input: {
   workspaceId: string;
   callId: string;
   callTitle: string;
-  publicSummary: string | null;
   coverageTitle: string;
-  startsAt: Date;
-  city: string | null;
+  /**
+   * Con qué decide el voluntario: cuándo, hasta qué hora, dónde, de qué se trata y qué roles
+   * hacen falta. Va junto en un solo objeto porque es lo que el correo necesita entero, y
+   * porque el tipo deja afuera —a propósito— el briefing privado de la convocatoria.
+   */
+  detalle: ConvocatoriaParaVoluntario;
   /** Desde cuándo cuentan los envíos ya registrados. La fecha de publicación de esta convocatoria. */
   desde: Date;
   /** `true` en el reenvío: saltea a quien ya tiene un envío exitoso registrado. */
@@ -419,10 +514,8 @@ async function avisarConvocatoriaPublicada(input: {
       greetingName: nombrePorEmail.get(destino.toLowerCase()) ?? null,
       callTitle: input.callTitle,
       coverageTitle: input.coverageTitle,
-      fechaLabel: fechaHoraArgentina(input.startsAt),
-      city: input.city,
-      publicSummary: input.publicSummary,
       callUrl,
+      ...input.detalle,
     });
 
   // El asunto no depende de a quién se le escribe —lleva el título de la convocatoria y el
