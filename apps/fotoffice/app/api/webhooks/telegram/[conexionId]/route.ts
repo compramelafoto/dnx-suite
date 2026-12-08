@@ -7,8 +7,8 @@ import { ENCABEZADO_SECRETO, leerUpdate, secretoValido } from "@/lib/telegram/we
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
-/** Aprobar manda el correo y el WhatsApp después de contestarle a Telegram (`after`). */
-export const maxDuration = 60;
+/** Aprobar manda el correo y el WhatsApp después de contestarle a Telegram (`after`); y la respuesta de un punto puede correr un turno entero del bot (como el webhook de WhatsApp). */
+export const maxDuration = 120;
 
 /**
  * Webhook de Telegram del presupuesto automático (spec 2026-10-25 §3). FOTOFFICE lo registra solo

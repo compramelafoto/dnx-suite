@@ -215,7 +215,7 @@ describe("crearPedidoDeCatalogoDesdeWhatsapp", () => {
       expect(crear.mock.calls[0][1]).toMatchObject({ puntoRecepcionId: "p-lavalle" });
       expect(recorridos).toHaveBeenCalledWith("w1", "ped1");
       expect(avisarEquipo).toHaveBeenCalledTimes(2);
-      expect(avisarEquipo).toHaveBeenCalledWith({ workspaceId: "w1", journeyId: "j1", antes: null, actorUserId: null });
+      expect(avisarEquipo).toHaveBeenCalledWith({ workspaceId: "w1", journeyId: "j1", antes: null, actorUserId: CTX.userId });
       expect(avisarGrupo).toHaveBeenCalledWith("w1", "p-lavalle", "Ana <b>, 3 × Digitalización de VHS, 1 × Pendrive 64 GB");
     });
 

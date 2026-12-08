@@ -366,7 +366,7 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
     // Los trabajos recién abiertos: a quien quedó de responsable se le avisa; y el grupo del punto se entera.
     // Un alta repetida ya avisó la primera vez.
     if (!alta.repetido) {
-      await avisarEquipoDeLosTrabajos(d, workspaceId, alta.pedidoId);
+      await avisarEquipoDeLosTrabajos(d, workspaceId, alta.pedidoId, ctx.userId);
       if (puntoId) {
         const renglones = elegidas.map((l) => `${l.cantidad} × ${l.nombre}`).join(", ");
         await d.avisarGrupo(workspaceId, puntoId, `${nombre}, ${renglones}`).catch(() => undefined);
@@ -406,11 +406,11 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
   }
 }
 
-/** Un correo «Te pasaron un trabajo» por cada recorrido que quedó con responsable. Nunca corta el pedido. */
-async function avisarEquipoDeLosTrabajos(d: Required<Omit<DepsPedidoCatalogo, "ahora">>, workspaceId: string, pedidoId: string): Promise<void> {
+/** Un correo «Te pasaron un trabajo» por cada recorrido que quedó con responsable, salvo al dueño (actor: lo que queda a su cargo no se le avisa). Nunca corta el pedido. */
+async function avisarEquipoDeLosTrabajos(d: Required<Omit<DepsPedidoCatalogo, "ahora">>, workspaceId: string, pedidoId: string, actorUserId: number): Promise<void> {
   try {
     for (const journeyId of await d.recorridosConResponsable(workspaceId, pedidoId)) {
-      await d.avisarEquipo({ workspaceId, journeyId, antes: null, actorUserId: null }).catch(() => undefined);
+      await d.avisarEquipo({ workspaceId, journeyId, antes: null, actorUserId }).catch(() => undefined);
     }
   } catch (e) {
     console.warn("[pedidos/whatsapp] no se pudo avisar al equipo del trabajo nuevo", { codigo: (e as { code?: string } | null)?.code ?? "ERROR" });

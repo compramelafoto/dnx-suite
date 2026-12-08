@@ -246,6 +246,11 @@ describe("guía del bot de atención", () => {
     // Lo de antes sigue: traer al estudio, retiro a domicilio y encomienda.
     expect(g).toContain("te esperamos");
     expect(g).toContain('"retiro a domicilio de VHS: "');
+    // Nada del punto escrito a mano: sale de datos_del_estudio.
+    expect(g).not.toContain("Lavalle 525");
+    expect(g).not.toContain("8 a 19");
+    expect(g).toContain("salen de datos_del_estudio");
+    expect(g).toContain("primero contale del punto de recepción");
   });
 
   it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
