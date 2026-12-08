@@ -20,7 +20,7 @@ const PUNTO = {
   horaDesde: 8, horaHasta: 19, dias: [1, 2, 3, 4, 5, 6], telegramChatId: "-100123", activo: true,
 };
 
-function fila(extra: Partial<Fila & { recordadoEn: Date | null }> = {}) {
+function fila(extra: Partial<Fila & { recordadoEn: Date | null; createdAt: Date }> = {}) {
   return {
     id: "c1", workspaceId: "w1", puntoId: "p1", waChatId: "chat1", pedidoId: null, tipo: "ENTREGA", inicio: JUEVES_17,
     detalle: "3 VHS", nombreCliente: "María", estado: "PENDIENTE", telegramMessageId: "77", contestoNombre: null,

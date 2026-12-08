@@ -8,7 +8,7 @@ const { avisarNuevoTrabajoAlGrupo } = await import("./telegram");
 const PUNTO = { id: "p1", telegramChatId: "-100123", activo: true };
 
 function armar(extra: Record<string, unknown> = {}) {
-  const mandar = vi.fn(async (_t: string, _c: string, _h: string, _k: null) => ({ ok: true as const, resultado: { messageId: "9" } }));
+  const mandar = vi.fn(async (_t: string, _c: string, _h: string, _k: unknown) => ({ ok: true as const, resultado: { messageId: "9" } }));
   return { mandar, deps: { punto: async () => PUNTO, token: async () => "tok", mandar, ...extra } };
 }
 
