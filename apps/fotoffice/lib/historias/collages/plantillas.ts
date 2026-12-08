@@ -5,6 +5,7 @@ import { LOGO_ASPECTO } from "./logos";
 import { LOGO_REF, LOGO_REF_OSCURO } from "./recursos";
 
 export { LOGO_REF, LOGO_REF_OSCURO, leerRecursoHistoria } from "./recursos";
+export { LOGO_ASPECTO } from "./logos";
 
 /**
  * Plantillas de collage para las historias de eventos de DNX (@dnxestudio y @dnxfotografia).
@@ -27,7 +28,16 @@ export { LOGO_REF, LOGO_REF_OSCURO, leerRecursoHistoria } from "./recursos";
  * - DEDICATORIA: `foto1` (vertical), `titulo` («Felices 16», «Feliz aniversario»), `nombre`
  *   («Valen», «Iván y Yami») y `logo`.
  *
- * El logo es blanco o negro según el fondo (`tintaLogo`); quien dibuja usa `refLogo`.
+ * El logo (la firma «Dnx») es blanco o negro según el fondo (`tintaLogo`); quien dibuja usa
+ * `refLogo`.
+ *
+ * Dos estilos (`estilo`):
+ * - SOBRIO: lo de arriba. Para todo; las bodas y las dedicatorias, sólo éste.
+ * - NEON: para fiestas de XV y sesiones de noche. Fondo liso casi negro y uno o dos colores de
+ *   luz (rosa, violeta, cian o blanco cálido) en marcos y filetes finos que brillan como un tubo
+ *   de neón. El brillo se arma con varios trazos superpuestos, cada vez más anchos y más
+ *   transparentes (el renderizador no sabe difuminar), y siempre queda afuera de las fotos.
+ *   Nada de confeti, degradados de fondo ni letras cursivas.
  *
  * Zona segura: Instagram tapa ~250 px arriba y abajo. Las fotos pueden pasar por debajo; el
  * texto y el logo, nunca (lo controla el test).
@@ -38,12 +48,14 @@ export const STORY_H = 1920;
 export const SEGURA = 250;
 
 export type Aspecto = "VERTICAL" | "HORIZONTAL";
+export type Estilo = "SOBRIO" | "NEON";
 
 export type PlantillaHistoria = {
   id: string;
   nombre: string;
   /** EVENTO: historias del evento. DEDICATORIA: aniversarios y cumpleaños. */
   uso: "EVENTO" | "DEDICATORIA";
+  estilo: Estilo;
   fotos: 1 | 2 | 3 | 4;
   /** Forma del hueco de foto1…fotoN, en orden: cada uno recibe una foto de esa forma. */
   huecos: Aspecto[];
@@ -178,6 +190,7 @@ type Definicion = {
   id: string;
   nombre: string;
   uso?: PlantillaHistoria["uso"];
+  estilo?: Estilo;
   fondo: string;
   tintaLogo: PlantillaHistoria["tintaLogo"];
   bloques: DesignBlock[];
@@ -197,6 +210,7 @@ function armar(d: Definicion): PlantillaHistoria {
     id: d.id,
     nombre: d.nombre,
     uso,
+    estilo: d.estilo ?? "SOBRIO",
     fotos: huecos.length as PlantillaHistoria["fotos"],
     huecos,
     tipos: "TODOS",
@@ -543,6 +557,260 @@ const dedicatoriaCrema = armar({
   ],
 });
 
+// ---------------------------------------------------------------------------
+// Neón (fiestas de XV y sesiones de noche)
+// ---------------------------------------------------------------------------
+
+/** Fondo de las piezas de neón: casi negro, liso. */
+const NOCHE = "#0b0b0d";
+/** Texto de las piezas de neón: blanco apenas cálido. */
+const TEXTO_NOCHE = "#f4efe9";
+
+/** Un color de neón: la luz (el tubo y su brillo) y el núcleo, casi blanco, del centro del tubo. */
+type Neon = { luz: string; nucleo: string };
+const NEON = {
+  rosa: { luz: "#ff3d9a", nucleo: "#ffd0e6" },
+  violeta: { luz: "#9b5cff", nucleo: "#e4d4ff" },
+  cian: { luz: "#22d3ee", nucleo: "#d4f8ff" },
+  calido: { luz: "#ffc98a", nucleo: "#fff4e4" },
+} satisfies Record<string, Neon>;
+
+/**
+ * Capas de un tubo de neón, de afuera hacia adentro: el brillo es cada vez más angosto y más
+ * opaco, y en el centro va el núcleo casi blanco. `ancho` es el grosor total que ocupa la luz.
+ */
+const CAPAS_NEON: { ancho: number; opacidad: number; nucleo?: boolean }[] = [
+  { ancho: 26, opacidad: 0.08 },
+  { ancho: 15, opacidad: 0.16 },
+  { ancho: 8, opacidad: 0.35 },
+  { ancho: 3.5, opacidad: 1 },
+  { ancho: 1.4, opacidad: 0.9, nucleo: true },
+];
+/** Marco de neón alrededor de una caja (x, y, w, h), separado `aire` píxeles de ella. */
+function marcoNeon(id: string, caja: { x: number; y: number; w: number; h: number }, n: Neon, aire = 28): DesignBlock[] {
+  const x = caja.x - aire;
+  const y = caja.y - aire;
+  const w = caja.w + aire * 2;
+  const h = caja.h + aire * 2;
+  // El renderizador dibuja el borde hacia adentro de la caja: cada capa se agranda la mitad de su
+  // grosor para que todas queden centradas sobre el mismo tubo (x, y, w, h).
+  return CAPAS_NEON.map((c, i) => ({
+    id: `${id}-${i}`,
+    type: "rect" as const,
+    x: x - c.ancho / 2,
+    y: y - c.ancho / 2,
+    width: w + c.ancho,
+    height: h + c.ancho,
+    strokeColor: c.nucleo ? n.nucleo : n.luz,
+    strokeWidth: c.ancho,
+    cornerRadius: 10 + c.ancho / 2,
+    opacity: c.opacidad,
+  }));
+}
+
+/** Filete de neón horizontal (o vertical) que arranca en (x, y) y mide `largo`, con puntas redondeadas. */
+function lineaNeon(id: string, x: number, y: number, largo: number, n: Neon, vertical = false): DesignBlock[] {
+  return CAPAS_NEON.map((c, i) => {
+    const g = c.ancho;
+    const geo = vertical
+      ? { x: x - g / 2, y: y - g / 2, width: g, height: largo + g }
+      : { x: x - g / 2, y: y - g / 2, width: largo + g, height: g };
+    return {
+      id: `${id}-${i}`,
+      type: "rect" as const,
+      ...geo,
+      fillColor: c.nucleo ? n.nucleo : n.luz,
+      cornerRadius: g / 2,
+      opacity: c.opacidad,
+    };
+  });
+}
+
+const caja = (b: DesignBlock) => ({ x: b.x, y: b.y, w: b.width, h: b.height });
+
+/** Caja que envuelve varias fotos. */
+function envolver(...bs: DesignBlock[]) {
+  const x0 = Math.min(...bs.map((b) => b.x));
+  const y0 = Math.min(...bs.map((b) => b.y));
+  const x1 = Math.max(...bs.map((b) => b.x + b.width));
+  const y1 = Math.max(...bs.map((b) => b.y + b.height));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+const nombreNeon = (y: number, color = TEXTO_NOCHE, px = 46) =>
+  texto("nombre", NOMBRE, 60, y, 960, { px, font: "dmSans", color, upper: true });
+
+const neonMarcoRosa = (() => {
+  const f1 = fotoH(1, 110, 620, 860);
+  return armar({
+    id: "neon-marco-rosa",
+    nombre: "Neón: una horizontal con marco rosa",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [logoCentrado(400, 100), ...marcoNeon("marco", caja(f1), NEON.rosa), f1, nombreNeon(1290, NEON.rosa.nucleo)],
+  });
+})();
+
+const neonMarcoVioleta = (() => {
+  const f1 = fotoV(1, 200, 330, 680);
+  return armar({
+    id: "neon-marco-violeta",
+    nombre: "Neón: una vertical con marco violeta",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [...marcoNeon("marco", caja(f1), NEON.violeta), f1, nombreNeon(1440, NEON.violeta.nucleo), logoCentrado(1540, 90)],
+  });
+})();
+
+const neonDosHorizontalesCian = (() => {
+  const f1 = fotoH(1, 130, 330, 820);
+  const f2 = fotoH(2, 130, 940, 820);
+  return armar({
+    id: "neon-dos-horizontales-cian",
+    nombre: "Neón: dos horizontales dentro de un marco cian",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      ...marcoNeon("marco", envolver(f1, f2), NEON.cian),
+      f1,
+      f2,
+      texto("nombre", NOMBRE, 102, 1562, 780, { px: 42, font: "dmSans", color: TEXTO_NOCHE, align: "left", upper: true, h: 76 }),
+      logo(898, 1562, 80),
+    ],
+  });
+})();
+
+const neonTresHorizontales = (() => {
+  const f1 = fotoH(1, 120, 400, 840);
+  const f2 = fotoH(2, 120, 1000, 410);
+  const f3 = fotoH(3, 550, 1000, 410);
+  return armar({
+    id: "neon-tres-horizontales",
+    nombre: "Neón: una horizontal grande y dos chicas en un marco rosa, filete violeta",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      logoCentrado(270, 90),
+      ...marcoNeon("marco", envolver(f1, f2, f3), NEON.rosa, 30),
+      f1,
+      f2,
+      f3,
+      ...lineaNeon("filete", 440, 1380, 200, NEON.violeta),
+      nombreNeon(1420),
+    ],
+  });
+})();
+
+const neonCuatroGrilla = (() => {
+  const fotos = [fotoH(1, 40, 620, 480), fotoH(2, 560, 620, 480), fotoH(3, 40, 970, 480), fotoH(4, 560, 970, 480)];
+  return armar({
+    id: "neon-cuatro-grilla",
+    nombre: "Neón: cuatro horizontales entre un filete violeta y uno rosa",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      logoCentrado(330, 100),
+      ...lineaNeon("arriba", 40, 568, 1000, NEON.violeta),
+      ...fotos,
+      ...lineaNeon("abajo", 40, 1342, 1000, NEON.rosa),
+      nombreNeon(1410),
+    ],
+  });
+})();
+
+// Vertical + dos horizontales con 20 px entre todas y 80 de margen: V + H = 900, 1,5·V = 4/3·H + 20.
+const H_MEZCLA_NEON = 1330 / (17 / 6);
+const V_MEZCLA_NEON = 900 - H_MEZCLA_NEON;
+
+const neonVerticalDosHorizontales = (() => {
+  const f1 = fotoV(1, 80, 560, V_MEZCLA_NEON);
+  const f2 = fotoH(2, 100 + V_MEZCLA_NEON, 560, H_MEZCLA_NEON);
+  const f3 = fotoH(3, 100 + V_MEZCLA_NEON, 580 + (H_MEZCLA_NEON * 2) / 3, H_MEZCLA_NEON);
+  return armar({
+    id: "neon-vertical-dos-horizontales",
+    nombre: "Neón: una vertical y dos horizontales en un marco cian",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [logoCentrado(330, 100), ...marcoNeon("marco", envolver(f1, f2, f3), NEON.cian), f1, f2, f3, nombreNeon(1330, NEON.cian.nucleo)],
+  });
+})();
+
+const neonHorizontalLineas = (() => {
+  const f1 = fotoH(1, 0, 600, STORY_W);
+  return armar({
+    id: "neon-horizontal-lineas",
+    nombre: "Neón: una horizontal a todo el ancho entre dos filetes rosas",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      logoCentrado(420, 100),
+      ...lineaNeon("arriba", 240, 556, 600, NEON.rosa),
+      f1,
+      ...lineaNeon("abajo", 240, 1364, 600, NEON.rosa),
+      nombreNeon(1410),
+    ],
+  });
+})();
+
+const neonDosVerticales = (() => {
+  const f1 = fotoV(1, 90, 520, 400);
+  const f2 = fotoV(2, 590, 520, 400);
+  return armar({
+    id: "neon-dos-verticales",
+    nombre: "Neón: dos verticales, una con marco rosa y otra violeta",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      logoCentrado(330, 100),
+      ...marcoNeon("marco1", caja(f1), NEON.rosa, 24),
+      ...marcoNeon("marco2", caja(f2), NEON.violeta, 24),
+      f1,
+      f2,
+      nombreNeon(1230),
+    ],
+  });
+})();
+
+const neonCuatroTira = (() => {
+  const f1 = fotoH(1, 100, 420, 880);
+  const ancho = (880 - 40) / 3;
+  const chicas = [0, 1, 2].map((k) => fotoH(k + 2, 100 + k * (ancho + 20), 1030, ancho));
+  return armar({
+    id: "neon-cuatro-tira",
+    nombre: "Neón: una horizontal grande y tres chicas en un marco blanco cálido",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [logoCentrado(290, 90), ...marcoNeon("marco", envolver(f1, ...chicas), NEON.calido), f1, ...chicas, nombreNeon(1350)],
+  });
+})();
+
+const neonVerticalLineas = (() => {
+  const f1 = fotoV(1, 180, 300, 720);
+  return armar({
+    id: "neon-vertical-lineas",
+    nombre: "Neón: una vertical entre dos filetes cian",
+    estilo: "NEON",
+    fondo: NOCHE,
+    tintaLogo: "BLANCA",
+    bloques: [
+      ...lineaNeon("izquierda", 124, 300, 1080, NEON.cian, true),
+      ...lineaNeon("derecha", 956, 300, 1080, NEON.cian, true),
+      f1,
+      nombreNeon(1450),
+      logoCentrado(1550, 90),
+    ],
+  });
+})();
+
 /**
  * Orden pensado para que dos seguidas cambien de fondo y de forma. No se rota por orden: la
  * elige `elegirPlantilla` según las fotos que hay y la semilla.
@@ -567,6 +835,16 @@ export const PLANTILLAS: PlantillaHistoria[] = [
   dosHorizontalesBlanca,
   dosVerticales,
   horizontalYDosVerticales,
+  neonMarcoRosa,
+  neonDosHorizontalesCian,
+  neonTresHorizontales,
+  neonCuatroGrilla,
+  neonMarcoVioleta,
+  neonVerticalDosHorizontales,
+  neonHorizontalLineas,
+  neonDosVerticales,
+  neonCuatroTira,
+  neonVerticalLineas,
   dedicatoriaBlanca,
   dedicatoriaNegra,
   dedicatoriaCrema,
@@ -603,9 +881,25 @@ export function asignarFotos(plantilla: PlantillaHistoria, aspectos: Aspecto[]):
   return elegidas;
 }
 
+/** Estilos que puede llevar una historia, en orden de preferencia. */
+function estilosPara(tipo: TipoEvento, nocturna: boolean, ultimo: Estilo | undefined, r: number): Estilo[] {
+  if (tipo === "XV") {
+    // Fiesta de XV: mitad y mitad, alternando con la última historia de la cuenta.
+    const primero: Estilo = ultimo ? (ultimo === "NEON" ? "SOBRIO" : "NEON") : (r >>> 11) & 1 ? "NEON" : "SOBRIO";
+    return primero === "NEON" ? ["NEON", "SOBRIO"] : ["SOBRIO", "NEON"];
+  }
+  if (tipo === "SESION" && nocturna) return ["NEON", "SOBRIO"];
+  // Bodas (a Daniel le gustan sobrias) y todo lo demás.
+  return ["SOBRIO"];
+}
+
 /**
  * Elige la plantilla de una historia del evento (nunca una de dedicatoria).
  *
+ * - Estilo: BODA y los demás tipos, sólo SOBRIO. XV, SOBRIO o NEON alternando con la última de
+ *   la cuenta (sin una anterior conocida, la semilla decide). SESION, NEON si es de noche
+ *   (`nocturna`, ver `esNocturna` en ../nocturna.ts) y si no SOBRIO. Si el estilo preferido no
+ *   tiene ninguna que se pueda llenar, prueba el otro permitido.
  * - `aspectos`: la forma de cada foto disponible. Usa la mayor cantidad de fotos posible (hasta
  *   4): prueba primero plantillas de esa cantidad y, si ninguna se puede llenar con esas
  *   formas, de una menos. Qué foto va en cada hueco lo dice `asignarFotos`.
@@ -617,20 +911,27 @@ export function elegirPlantilla(input: {
   aspectos: Aspecto[];
   ultimasDeLaCuenta: string[];
   semilla: number;
+  /** Fotos de noche: decide el estilo de las sesiones. Sin dato, de día. */
+  nocturna?: boolean;
 }): PlantillaHistoria {
   const recientes = new Set(input.ultimasDeLaCuenta.slice(0, 2));
   const libres = DE_EVENTO.filter((p) => !recientes.has(p.id));
   const sirveTipo = (p: PlantillaHistoria) => p.tipos === "TODOS" || p.tipos.includes(input.tipo);
   const r = mezclar(input.semilla);
+  const ultimo = DE_EVENTO.find((p) => p.id === input.ultimasDeLaCuenta[0])?.estilo;
 
-  for (let n = Math.min(4, input.aspectos.length); n >= 1; n--) {
-    const aptas = libres.filter((p) => p.fotos === n && sirveTipo(p) && asignarFotos(p, input.aspectos) !== null);
-    if (aptas.length > 0) return aptas[r % aptas.length]!;
+  for (const estilo of estilosPara(input.tipo, input.nocturna === true, ultimo, r)) {
+    for (let n = Math.min(4, input.aspectos.length); n >= 1; n--) {
+      const aptas = libres.filter(
+        (p) => p.estilo === estilo && p.fotos === n && sirveTipo(p) && asignarFotos(p, input.aspectos) !== null,
+      );
+      if (aptas.length > 0) return aptas[r % aptas.length]!;
+    }
   }
 
-  // Sin una que encaje (sólo pasa sin fotos): cualquiera libre de una foto.
-  const resto = libres.filter((p) => p.fotos === 1);
-  const lista = resto.length > 0 ? resto : DE_EVENTO;
+  // Sin una que encaje (sólo pasa sin fotos): cualquiera sobria libre de una foto.
+  const resto = libres.filter((p) => p.estilo === "SOBRIO" && p.fotos === 1);
+  const lista = resto.length > 0 ? resto : DE_EVENTO.filter((p) => p.estilo === "SOBRIO");
   return lista[r % lista.length]!;
 }
 

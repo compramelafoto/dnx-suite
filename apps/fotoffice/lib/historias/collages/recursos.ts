@@ -1,14 +1,15 @@
 import type { Cuenta } from "../plan";
-import { LOGO_ESTUDIO_PNG_BASE64, LOGO_FOTOGRAFIA_PNG_BASE64 } from "./logos";
+import { LOGO_DNX_PNG_BASE64 } from "./logos";
 
 /**
- * Recursos fijos de las plantillas de historias: los logos de cada cuenta, en blanco (para
- * fondos oscuros) y en negro (para fondos blancos o crema).
+ * Recursos fijos de las plantillas de historias: el logo (la firma «Dnx», la misma para las dos
+ * cuentas), en blanco (para fondos oscuros) y en negro (para fondos blancos o crema). Cada cuenta
+ * conserva su referencia por si algún día vuelven a tener marcas distintas.
  *
  * Las plantillas son sobrias (fondos lisos, sin degradados ni formas de color), así que ya no
  * hay «pinturas» generadas: sólo los logos.
  *
- * El logo negro no se guarda aparte: los PNG de logos.ts son de paleta (todos los colores son
+ * El logo negro no se guarda aparte: el PNG de logos.ts es de paleta (todos los colores son
  * blanco y la forma está en la transparencia), así que alcanza con reescribir la paleta.
  */
 
@@ -59,10 +60,10 @@ function teñirPaleta(png: Buffer, rgb: readonly [number, number, number]): Buff
 }
 
 const BASE64: Record<string, string> = {
-  [LOGO_REF.ESTUDIO]: LOGO_ESTUDIO_PNG_BASE64,
-  [LOGO_REF.FOTOGRAFIA]: LOGO_FOTOGRAFIA_PNG_BASE64,
-  [LOGO_REF_OSCURO.ESTUDIO]: LOGO_ESTUDIO_PNG_BASE64,
-  [LOGO_REF_OSCURO.FOTOGRAFIA]: LOGO_FOTOGRAFIA_PNG_BASE64,
+  [LOGO_REF.ESTUDIO]: LOGO_DNX_PNG_BASE64,
+  [LOGO_REF.FOTOGRAFIA]: LOGO_DNX_PNG_BASE64,
+  [LOGO_REF_OSCURO.ESTUDIO]: LOGO_DNX_PNG_BASE64,
+  [LOGO_REF_OSCURO.FOTOGRAFIA]: LOGO_DNX_PNG_BASE64,
 };
 const OSCUROS = new Set(Object.values(LOGO_REF_OSCURO));
 const cache = new Map<string, Uint8Array>();

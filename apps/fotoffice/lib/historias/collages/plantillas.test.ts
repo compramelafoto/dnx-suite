@@ -8,6 +8,7 @@ import {
   STORY_W,
   LOGO_REF,
   LOGO_REF_OSCURO,
+  LOGO_ASPECTO,
   asignarFotos,
   elegirPlantilla,
   elegirPlantillaDedicatoria,
@@ -20,6 +21,9 @@ import {
 const TIPOS: TipoEvento[] = ["XV", "BODA", "CUMPLE", "SESION", "BAUTISMO", "EMPRESA", "OTRO"];
 const EVENTO = PLANTILLAS.filter((p) => p.uso === "EVENTO");
 const DEDICATORIA = PLANTILLAS.filter((p) => p.uso === "DEDICATORIA");
+const SOBRIAS = PLANTILLAS.filter((p) => p.estilo === "SOBRIO");
+const NEON = PLANTILLAS.filter((p) => p.estilo === "NEON");
+const porId = new Map(PLANTILLAS.map((p) => [p.id, p]));
 
 function bloques(p: PlantillaHistoria): DesignBlock[] {
   return p.document.sides.flatMap((s) => s.blocks);
@@ -48,6 +52,30 @@ function esNeutro(hex: string): boolean {
   const c = [m[1], m[2], m[3]].map((h) => parseInt(h!, 16));
   return Math.max(...c) - Math.min(...c) <= 0x20;
 }
+
+function rgb(hex: string): [number, number, number] {
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+/** Tono (0–360) de un color con tinte. */
+function tono(hex: string): number {
+  const [r, g, b] = rgb(hex).map((v) => v / 255) as [number, number, number];
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
+/** Colores de rectángulos y líneas de una plantilla. */
+function coloresDeTrazos(p: PlantillaHistoria): string[] {
+  return bloques(p).flatMap((b) =>
+    b.type === "rect" ? [b.fillColor, b.strokeColor].filter((c): c is string => !!c) : b.type === "line" ? [b.strokeColor] : [],
+  );
+}
+
+type Caja = { x0: number; y0: number; x1: number; y1: number };
+const seTocan = (a: Caja, b: Caja) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+const adentro = (a: Caja, b: Caja) => a.x0 >= b.x0 && a.y0 >= b.y0 && a.x1 <= b.x1 && a.y1 <= b.y1;
 
 describe("PLANTILLAS", () => {
   it("hay al menos 12 de evento y 3 de dedicatoria, con ids únicos", () => {
@@ -137,19 +165,19 @@ describe("PLANTILLAS", () => {
     }
   });
 
-  it("sobrias: colores neutros, sin degradados ni pinturas, una tipografía recta sin cursiva", () => {
+  it("cada una tiene estilo: las dedicatorias son sobrias y hay al menos 8 de neón de evento", () => {
+    for (const p of PLANTILLAS) expect(["SOBRIO", "NEON"]).toContain(p.estilo);
+    for (const p of DEDICATORIA) expect(p.estilo).toBe("SOBRIO");
+    expect(NEON.filter((p) => p.uso === "EVENTO").length).toBeGreaterThanOrEqual(8);
+    expect(SOBRIAS.filter((p) => p.uso === "EVENTO").length).toBeGreaterThanOrEqual(12);
+  });
+
+  it("todas: sin degradados ni pinturas, una tipografía recta sin cursiva, texto neutro o claro", () => {
     for (const p of PLANTILLAS) {
       const fuentes = new Set<string>();
-      for (const s of p.document.sides) if (s.background) expect(esNeutro(s.background), `${p.id} fondo ${s.background}`).toBe(true);
       for (const b of bloques(p)) {
         if (b.type === "image") expect(b.resourceRef, `${p.id}/${b.id} no usa pinturas`).toBeUndefined();
-        if (b.type === "rect") {
-          if (b.fillColor) expect(esNeutro(b.fillColor), `${p.id}/${b.id}`).toBe(true);
-          if (b.strokeColor) expect(esNeutro(b.strokeColor), `${p.id}/${b.id}`).toBe(true);
-        }
-        if (b.type === "line") expect(esNeutro(b.strokeColor), `${p.id}/${b.id}`).toBe(true);
         if (b.type === "text") {
-          expect(esNeutro(b.color), `${p.id}/${b.id} ${b.color}`).toBe(true);
           expect(b.fontStyle ?? "normal").toBe("normal");
           expect(["dmSans", "inter", "playfairDisplay"]).toContain(b.fontId);
           fuentes.add(b.fontId);
@@ -159,12 +187,55 @@ describe("PLANTILLAS", () => {
     }
   });
 
+  it("neón: fondo liso oscuro, a lo sumo 2 colores de luz y la luz nunca cae sobre una foto", () => {
+    for (const p of NEON) {
+      const fondo = p.document.sides[0]!.background!;
+      expect(esNeutro(fondo), `${p.id} fondo`).toBe(true);
+      expect(Math.max(...rgb(fondo)), `${p.id} fondo oscuro`).toBeLessThan(0x30);
+      const tonos = new Set(coloresDeTrazos(p).filter((c) => !esNeutro(c)).map((c) => Math.round(tono(c) / 30)));
+      expect(tonos.size, `${p.id} colores de neón`).toBeGreaterThanOrEqual(1);
+      expect(tonos.size, `${p.id} colores de neón`).toBeLessThanOrEqual(2);
+      const fotos = bloques(p).filter((b) => b.type === "image" && b.variableKey?.startsWith("foto"));
+      for (const b of bloques(p)) {
+        if (b.type !== "rect") continue;
+        // El renderizador dibuja el borde hacia adentro de la caja (ver render/pdf.ts).
+        const g = b.strokeWidth ?? 0;
+        const afuera = { x0: b.x, y0: b.y, x1: b.x + b.width, y1: b.y + b.height };
+        const hueco = { x0: b.x + g, y0: b.y + g, x1: b.x + b.width - g, y1: b.y + b.height - g };
+        for (const f of fotos) {
+          const foto = { x0: f.x, y0: f.y, x1: f.x + f.width, y1: f.y + f.height };
+          const ok = b.fillColor ? !seTocan(afuera, foto) : !seTocan(afuera, foto) || adentro(foto, hueco);
+          expect(ok, `${p.id}/${b.id} toca ${f.id}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("sobrias: colores neutros", () => {
+    for (const p of SOBRIAS) {
+      for (const s of p.document.sides) if (s.background) expect(esNeutro(s.background), `${p.id} fondo ${s.background}`).toBe(true);
+      for (const b of bloques(p)) {
+        if (b.type === "rect") {
+          if (b.fillColor) expect(esNeutro(b.fillColor), `${p.id}/${b.id}`).toBe(true);
+          if (b.strokeColor) expect(esNeutro(b.strokeColor), `${p.id}/${b.id}`).toBe(true);
+        }
+        if (b.type === "line") expect(esNeutro(b.strokeColor), `${p.id}/${b.id}`).toBe(true);
+        if (b.type === "text") expect(esNeutro(b.color), `${p.id}/${b.id} ${b.color}`).toBe(true);
+      }
+    }
+  });
+
   it("hay muchas opciones para horizontales (la mayoría de las fotos de un evento)", () => {
     for (let n = 1; n <= 4; n++) {
-      const soloH = EVENTO.filter((p) => p.fotos === n && p.huecos.every((a) => a === "HORIZONTAL"));
+      const soloH = EVENTO.filter((p) => p.estilo === "SOBRIO").filter((p) => p.fotos === n && p.huecos.every((a) => a === "HORIZONTAL"));
       expect(soloH.length, `${n} horizontales`).toBeGreaterThanOrEqual(n === 1 ? 3 : 2);
     }
-    expect(EVENTO.filter((p) => p.fotos === 1 && p.huecos[0] === "VERTICAL").length).toBeGreaterThanOrEqual(3);
+    expect(EVENTO.filter((p) => p.estilo === "SOBRIO" && p.fotos === 1 && p.huecos[0] === "VERTICAL").length).toBeGreaterThanOrEqual(3);
+    const neonEvento = NEON.filter((p) => p.uso === "EVENTO");
+    for (let n = 1; n <= 4; n++) {
+      expect(neonEvento.some((p) => p.fotos === n && p.huecos.every((a) => a === "HORIZONTAL")), `neón ${n}H`).toBe(true);
+    }
+    expect(neonEvento.some((p) => p.fotos === 1 && p.huecos[0] === "VERTICAL"), "neón 1V").toBe(true);
     expect(EVENTO.filter((p) => new Set(p.huecos).size === 2).length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -204,9 +275,10 @@ describe("elegirPlantilla", () => {
         for (const a of ["VERTICAL", "HORIZONTAL"] as Aspecto[]) {
           const aspectos = Array<Aspecto>(n).fill(a);
           for (let semilla = 0; semilla < 40; semilla++) {
-            const primera = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [], semilla }).id;
-            const segunda = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [primera], semilla }).id;
-            const elegida = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [primera, segunda, "otra"], semilla });
+            const nocturna = semilla % 2 === 0;
+            const primera = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [], semilla, nocturna }).id;
+            const segunda = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [primera], semilla, nocturna }).id;
+            const elegida = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [primera, segunda, "otra"], semilla, nocturna });
             expect(elegida.id).not.toBe(primera);
             expect(elegida.id).not.toBe(segunda);
           }
@@ -230,7 +302,7 @@ describe("elegirPlantilla", () => {
     for (const tipo of TIPOS) {
       for (const aspectos of formas) {
         for (let semilla = 0; semilla < 25; semilla++) {
-          const p = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [], semilla });
+          const p = elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [], semilla, nocturna: semilla % 3 === 0 });
           expect(asignarFotos(p, aspectos), `${tipo} ${aspectos.join(",")} → ${p.id}`).not.toBeNull();
           if (aspectos.filter((a) => a === "HORIZONTAL").length >= 4) expect(p.fotos).toBe(4);
         }
@@ -243,6 +315,46 @@ describe("elegirPlantilla", () => {
       Array.from({ length: 40 }, (_, s) => elegirPlantilla({ tipo: "BODA", aspectos: Array<Aspecto>(4).fill("HORIZONTAL"), ultimasDeLaCuenta: [], semilla: s }).id),
     );
     expect(ids.size).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("elegirPlantilla: estilo según el evento", () => {
+  const formas: Aspecto[][] = [["HORIZONTAL"], ["VERTICAL"], ["HORIZONTAL", "HORIZONTAL", "HORIZONTAL"], Array<Aspecto>(4).fill("HORIZONTAL"), ["VERTICAL", "HORIZONTAL", "HORIZONTAL"]];
+
+  it("bodas y los demás tipos (salvo XV y sesiones de noche): sólo sobrias, de noche o de día", () => {
+    for (const tipo of ["BODA", "CUMPLE", "BAUTISMO", "EMPRESA", "OTRO"] as TipoEvento[]) {
+      for (const aspectos of formas) {
+        for (let semilla = 0; semilla < 30; semilla++) {
+          for (const nocturna of [true, false]) {
+            const ultima = NEON[semilla % NEON.length]!.id;
+            expect(elegirPlantilla({ tipo, aspectos, ultimasDeLaCuenta: [ultima], semilla, nocturna }).estilo, tipo).toBe("SOBRIO");
+          }
+        }
+      }
+    }
+  });
+
+  it("sesiones: neón si son de noche, sobrias si son de día", () => {
+    for (const aspectos of formas) {
+      for (let semilla = 0; semilla < 30; semilla++) {
+        expect(elegirPlantilla({ tipo: "SESION", aspectos, ultimasDeLaCuenta: [], semilla, nocturna: true }).estilo).toBe("NEON");
+        expect(elegirPlantilla({ tipo: "SESION", aspectos, ultimasDeLaCuenta: [], semilla, nocturna: false }).estilo).toBe("SOBRIO");
+        expect(elegirPlantilla({ tipo: "SESION", aspectos, ultimasDeLaCuenta: [], semilla }).estilo).toBe("SOBRIO");
+      }
+    }
+  });
+
+  it("XV: mezcla los dos estilos y alterna con la última de la cuenta", () => {
+    const aspectos = Array<Aspecto>(4).fill("HORIZONTAL");
+    const estilos = new Set(Array.from({ length: 40 }, (_, semilla) => elegirPlantilla({ tipo: "XV", aspectos, ultimasDeLaCuenta: [], semilla }).estilo));
+    expect(estilos).toEqual(new Set(["SOBRIO", "NEON"]));
+    for (let semilla = 0; semilla < 30; semilla++) {
+      const trasNeon = elegirPlantilla({ tipo: "XV", aspectos, ultimasDeLaCuenta: [NEON[0]!.id], semilla });
+      expect(trasNeon.estilo).toBe("SOBRIO");
+      const trasSobria = elegirPlantilla({ tipo: "XV", aspectos, ultimasDeLaCuenta: [SOBRIAS[0]!.id], semilla });
+      expect(trasSobria.estilo).toBe("NEON");
+      expect(porId.get(trasSobria.id)!.uso).toBe("EVENTO");
+    }
   });
 });
 
@@ -266,6 +378,15 @@ describe("leerRecursoHistoria", () => {
     expect(LOGO_REF.ESTUDIO).not.toBe(LOGO_REF.FOTOGRAFIA);
     expect(leerRecursoHistoria("cualquier-cosa")).toBeNull();
     expect(leerRecursoHistoria("dnx:lineal:100x100:ff0000:00ff00")).toBeNull();
+  });
+
+  it("el logo es la firma «Dnx» sola (más ancha que alta), la misma para las dos cuentas", () => {
+    const png = Buffer.from(leerRecursoHistoria(LOGO_REF.ESTUDIO)!);
+    const ancho = png.readUInt32BE(16);
+    const alto = png.readUInt32BE(20);
+    expect(ancho / alto).toBeCloseTo(LOGO_ASPECTO, 2);
+    expect(ancho / alto).toBeGreaterThan(1.1);
+    expect(png.equals(Buffer.from(leerRecursoHistoria(LOGO_REF.FOTOGRAFIA)!))).toBe(true);
   });
 
   it("refLogo da el logo negro en fondos claros y el blanco en oscuros", () => {
