@@ -19,7 +19,8 @@ import { hasLevel } from "@/lib/permissions/levels";
 import { accountMenu, listUserProfiles, roleSelector } from "@/lib/portal/profiles";
 import { botEnPanel } from "@/lib/dnx-bot/panel";
 import { BurbujaDnxBot } from "@/components/dnx-bot/burbuja";
-import { cssDelTema, normalizarColor } from "@/lib/panel-tema/tema";
+import { leerColorDePanel } from "@/lib/panel-tema/tema";
+import { EstiloDelPanel } from "@/components/shell/estilo-del-panel";
 import { programaDelAvisoDeSalida } from "@/lib/equipo/mensajes-servidor";
 import { AvisoSalida } from "@/components/equipo/aviso-salida";
 import { workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
@@ -106,7 +107,8 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
   const selector = roleSelector(perfiles, { kind: "TEAM", workspaceId: workspace?.id ?? null }, vocabulary);
 
   // Colores propios del negocio (Configuración → Colores del panel). Sin color, los de FOTOFFICE.
-  const colorPanel = normalizarColor(branding?.panelColor);
+  // Acá sólo interesa si están prendidos: con sus colores, arriba del menú va su logo.
+  const colorPanel = leerColorDePanel(branding?.panelColor);
 
   const cookieStore = await cookies();
   const navHidden = parseShellNavPreference(cookieStore.get(SHELL_NAV_COOKIE)?.value) === "hidden";
@@ -114,7 +116,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
 
   return (
     <>
-      {colorPanel ? <style>{cssDelTema(colorPanel)}</style> : null}
+      <EstiloDelPanel panelColor={branding?.panelColor} />
       <ShellFrame
         navHidden={navHidden}
         sidebar={

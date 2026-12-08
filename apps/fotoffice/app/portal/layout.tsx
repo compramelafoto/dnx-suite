@@ -10,6 +10,7 @@ import { getDuesSettings } from "@/lib/membership/settings";
 import { loadPersonVocabulary } from "@/lib/vocabulario/load";
 import { rutaAsociarse } from "@/lib/course-classroom/asociarse";
 import { PortalShell } from "@/components/portal/portal-shell";
+import { EstiloDelPanel } from "@/components/shell/estilo-del-panel";
 import { accountMenu, listUserProfiles, roleSelector } from "@/lib/portal/profiles";
 import { loadActivePlacement } from "@/lib/sponsors/placements";
 import { SponsorLogoMarquee } from "@/components/sponsors/logo-marquee";
@@ -43,22 +44,26 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     const [branding, vocabulary] = await Promise.all([
       prisma.fotofficeWorkspaceBranding.findUnique({
         where: { workspaceId: viewer.workspace.id },
-        select: { commercialName: true, logoUrl: true },
+        // `panelColor`: los colores propios del negocio. El portal se ve igual que el panel.
+        select: { commercialName: true, logoUrl: true, panelColor: true },
       }),
       loadPersonVocabulary(viewer.workspace.id),
     ]);
     return (
-      <PortalShell
-        items={resolveStudentPortalMenu({ asociarseHref: await rutaAsociarse(viewer.workspace.id, viewer.userId) })}
-        vocabulary={vocabulary}
-        institution={{
-          name: branding?.commercialName?.trim() || viewer.workspace.name,
-          logoUrl: branding?.logoUrl ?? null,
-        }}
-        member={{ fullName: viewer.fullName, memberNumber: null, category: null, photoUrl: null }}
-      >
-        {children}
-      </PortalShell>
+      <>
+        <EstiloDelPanel panelColor={branding?.panelColor} />
+        <PortalShell
+          items={resolveStudentPortalMenu({ asociarseHref: await rutaAsociarse(viewer.workspace.id, viewer.userId) })}
+          vocabulary={vocabulary}
+          institution={{
+            name: branding?.commercialName?.trim() || viewer.workspace.name,
+            logoUrl: branding?.logoUrl ?? null,
+          }}
+          member={{ fullName: viewer.fullName, memberNumber: null, category: null, photoUrl: null }}
+        >
+          {children}
+        </PortalShell>
+      </>
     );
   }
 
@@ -67,7 +72,8 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const [branding, foto, enabledModuleKeys, duesSettings, vocabulary, perfiles, pieDeSponsors, bienvenida] = await Promise.all([
     prisma.fotofficeWorkspaceBranding.findUnique({
       where: { workspaceId: context.workspace.id },
-      select: { commercialName: true, logoUrl: true },
+      // `panelColor`: los colores propios del negocio. El portal se ve igual que el panel.
+      select: { commercialName: true, logoUrl: true, panelColor: true },
     }),
     prisma.member.findUnique({
       where: { id: context.member.id },
@@ -85,30 +91,33 @@ export default async function PortalLayout({ children }: { children: ReactNode }
   const selector = roleSelector(perfiles, { kind: "MEMBER", workspaceId: context.workspace.id }, vocabulary);
 
   return (
-    <PortalShell
-      items={resolvePortalMenu(enabledModuleKeys, {
-        recommendationsEnabled: duesSettings.recommendationEnabled,
-      })}
-      vocabulary={vocabulary}
-      roleSelector={selector}
-      account={{ userEmail: user.email, menu: accountMenu(perfiles, context.workspace.id) }}
-      notifications
-      guidedTour
-      institution={{
-        name: branding?.commercialName?.trim() || context.workspace.name,
-        logoUrl: branding?.logoUrl ?? null,
-      }}
-      member={{
-        fullName: `${context.member.firstName} ${context.member.lastName}`.trim(),
-        memberNumber: context.member.memberNumber,
-        category: context.member.categoryName ?? null,
-        // Vacío significa "usar la del carnet": nadie tiene que elegir una foto para tener una.
-        photoUrl: foto?.profilePhotoUrl ?? foto?.avatarUrl ?? null,
-      }}
-    >
-      {children}
-      <SponsorLogoMarquee sponsors={pieDeSponsors} className="mt-10 border-t border-[var(--fo-border-muted)]" />
-      {bienvenida[0] ? <PortalSponsorWelcome sponsor={bienvenida[0]} /> : null}
-    </PortalShell>
+    <>
+      <EstiloDelPanel panelColor={branding?.panelColor} />
+      <PortalShell
+        items={resolvePortalMenu(enabledModuleKeys, {
+          recommendationsEnabled: duesSettings.recommendationEnabled,
+        })}
+        vocabulary={vocabulary}
+        roleSelector={selector}
+        account={{ userEmail: user.email, menu: accountMenu(perfiles, context.workspace.id) }}
+        notifications
+        guidedTour
+        institution={{
+          name: branding?.commercialName?.trim() || context.workspace.name,
+          logoUrl: branding?.logoUrl ?? null,
+        }}
+        member={{
+          fullName: `${context.member.firstName} ${context.member.lastName}`.trim(),
+          memberNumber: context.member.memberNumber,
+          category: context.member.categoryName ?? null,
+          // Vacío significa "usar la del carnet": nadie tiene que elegir una foto para tener una.
+          photoUrl: foto?.profilePhotoUrl ?? foto?.avatarUrl ?? null,
+        }}
+      >
+        {children}
+        <SponsorLogoMarquee sponsors={pieDeSponsors} className="mt-10 border-t border-[var(--fo-border-muted)]" />
+        {bienvenida[0] ? <PortalSponsorWelcome sponsor={bienvenida[0]} /> : null}
+      </PortalShell>
+    </>
   );
 }
