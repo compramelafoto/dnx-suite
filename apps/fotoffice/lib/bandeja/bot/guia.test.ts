@@ -227,6 +227,15 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("20x30");
   });
 
+  it("ordena el estudio y el punto según la localidad del cliente; el retiro a domicilio va último", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("Orden según su localidad");
+    expect(g).toContain("alguien de Rosario: primero el punto de Rosario y después el estudio");
+    expect(g).toContain("no le preguntes la localidad sólo para esto");
+    expect(g).toContain("ofrecé el retiro sólo si dice que no puede ir a ninguno de los dos");
+    expect(g).not.toContain('"soy de Rosario"');
+  });
+
   it("fuera del Gran Rosario ofrece el envío por encomienda y pasa el costo a una persona", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("Envío por encomienda (clientes de otra localidad");
@@ -250,7 +259,7 @@ describe("guía del bot de atención", () => {
     expect(g).not.toContain("Lavalle 525");
     expect(g).not.toContain("8 a 19");
     expect(g).toContain("salen de datos_del_estudio");
-    expect(g).toContain("primero contale del punto de recepción");
+    expect(g).toContain("el retiro a domicilio va último");
   });
 
   it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
