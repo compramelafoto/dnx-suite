@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
-const { enviarComoBot, pasarAPersona } = await import("./envio-bot");
+const { enviarAvisoDelBot, enviarComoBot, pasarAPersona } = await import("./envio-bot");
 
 const AHORA = new Date("2026-10-20T15:00:00.000Z");
 const hace = (min: number) => new Date(AHORA.getTime() - min * 60_000);
@@ -59,6 +59,23 @@ describe("enviarComoBot", () => {
   it("no envía fuera de la ventana de 24 h", async () => {
     const { chatId, ultimo } = await escenario({ ultimoEntranteEn: new Date(AHORA.getTime() - 25 * 3_600_000) });
     expect(await enviarComoBot("w1", chatId, "hola", { ultimoMensajeId: ultimo }, { ahora: AHORA })).toBe("omitido");
+  });
+});
+
+describe("enviarAvisoDelBot", () => {
+  it("sale aunque una persona tenga el chat y el cliente haya escrito después, y queda como mensaje del bot", async () => {
+    const { chatId } = await escenario({ estado: "HUMANO", asignadoUserId: 7 });
+    await P.fotofficeWaMensaje.create({
+      data: { workspaceId: "w1", chatId, direccion: "ENTRANTE", autor: "CLIENTE", tipo: "TEXTO", texto: "¿y?", estadoEnvio: "RECIBIDO", createdAt: AHORA },
+    });
+    expect(await enviarAvisoDelBot("w1", chatId, "¡Listo! Te esperamos el jueves.", { ahora: AHORA })).toBe("simulado");
+    expect(mensajes().find((m) => m.autor === "BOT")).toMatchObject({ direccion: "SALIENTE", texto: "¡Listo! Te esperamos el jueves.", estadoEnvio: "SIMULADO" });
+  });
+
+  it("fuera de la ventana de 24 h no sale", async () => {
+    const { chatId } = await escenario({ ultimoEntranteEn: new Date(AHORA.getTime() - 25 * 3_600_000) });
+    expect(await enviarAvisoDelBot("w1", chatId, "hola", { ahora: AHORA })).toBe("omitido");
+    expect(mensajes().some((m) => m.autor === "BOT")).toBe(false);
   });
 });
 

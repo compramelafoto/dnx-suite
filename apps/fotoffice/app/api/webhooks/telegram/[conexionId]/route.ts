@@ -1,5 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { atenderBoton, atenderRespuesta } from "@/lib/bandeja/telegram";
+import { atenderBotonPunto, atenderRespuestaPunto } from "@/lib/puntos/coordinacion";
 import { procesarUpdateTelegram } from "@/lib/presupuesto-automatico/telegram-webhook";
 import { conexionPorId } from "@/lib/telegram/conexion";
 import { ENCABEZADO_SECRETO, leerUpdate, secretoValido } from "@/lib/telegram/webhook";
@@ -31,8 +32,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ con
     return NextResponse.json({ ok: true, ignored: true });
   }
   const update = leerUpdate(payload, { bandeja: true });
+  // Grupos de los puntos de recepción (diseño 2026-12-07 §5): sus botones (`pr:`) y la respuesta a
+  // «¿Qué horario le proponemos?». Lo que no es del punto sigue a la Bandeja.
+  if (update.tipo === "BOTON" && update.data.startsWith("pr:")) {
+    after(() => atenderBotonPunto(conexion, update));
+    return NextResponse.json({ ok: true });
+  }
+  if (update.tipo === "RESPUESTA") {
+    after(async () => {
+      if (!(await atenderRespuestaPunto(conexion, update))) await atenderRespuesta(conexion, update);
+    });
+    return NextResponse.json({ ok: true });
+  }
   // Bandeja de WhatsApp (diseño 2026-11-24 §7): responder citando y sus botones (`bj:`).
-  if (update.tipo === "RESPUESTA" || update.tipo === "RESPUESTA_NO_TEXTO") {
+  if (update.tipo === "RESPUESTA_NO_TEXTO") {
     after(() => atenderRespuesta(conexion, update).then(() => undefined));
     return NextResponse.json({ ok: true });
   }

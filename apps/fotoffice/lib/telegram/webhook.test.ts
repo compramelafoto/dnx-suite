@@ -73,6 +73,13 @@ describe("leerUpdate", () => {
     expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-1", chatId: "123456", deId: "123456", messageId: "77", data: "ap:ckaprobacion0001" });
   });
 
+  it("un botón trae el nombre de Telegram de quien lo tocó (para «Confirmado por …»)", () => {
+    const u = leerUpdate({
+      callback_query: { id: "cb-2", from: { id: 777, first_name: "Eve", last_name: "Pérez" }, message: { message_id: 5, chat: { id: -100123 } }, data: "pr:si:ckcoordinacion01" },
+    });
+    expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-2", chatId: "-100123", deId: "777", messageId: "5", data: "pr:si:ckcoordinacion01", nombre: "Eve Pérez" });
+  });
+
   it("un botón sin id o sin dato se ignora", () => {
     expect(leerUpdate({ callback_query: { from: { id: 1 }, data: "ap:x" } })).toEqual({ tipo: "OTRO" });
     expect(leerUpdate({ callback_query: { id: "a", from: { id: 1 } } })).toEqual({ tipo: "OTRO" });

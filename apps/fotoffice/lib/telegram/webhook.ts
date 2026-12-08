@@ -40,7 +40,8 @@ export function codigoDeVinculo(): string {
 
 export type UpdateTelegram =
   | { tipo: "START"; chatId: string; chatPrivado: boolean; codigo: string | null; nombre: string | null }
-  | { tipo: "BOTON"; callbackId: string; chatId: string | null; deId: string; messageId: string | null; data: string }
+  /** `nombre`: el de Telegram de quien tocó el botón, si lo tiene (sólo viene cuando hay nombre). */
+  | { tipo: "BOTON"; callbackId: string; chatId: string | null; deId: string; messageId: string | null; data: string; nombre?: string }
   | { tipo: "RESPUESTA"; chatId: string; chatPrivado: boolean; deId: string | null; messageId: string | null; respondeA: string; texto: string }
   /** Sólo con `{ bandeja: true }`: citó un mensaje del bot con algo que no es texto (foto, audio, sticker). */
   | { tipo: "RESPUESTA_NO_TEXTO"; chatId: string; deId: string | null; respondeA: string }
@@ -53,6 +54,9 @@ export const MAX_TEXTO_RESPUESTA_BANDEJA = 4096;
 export const MAX_TEXTO_RESPUESTA = 2000;
 
 const objeto = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+/** «Nombre Apellido» de un usuario de Telegram (hasta 80 caracteres), o null. */
+const nombreDe = (de: Record<string, unknown> | null): string | null =>
+  [de?.first_name, de?.last_name].filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ").slice(0, 80) || null;
 const id = (v: unknown): string | null => (typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" && /^-?\d{1,20}$/.test(v) ? v : null);
 
 /**
@@ -73,7 +77,8 @@ export function leerUpdate(payload: unknown, opciones: { bandeja?: boolean } = {
     const deId = id(de?.id);
     const data = typeof cb.data === "string" && cb.data.length <= 64 ? cb.data : null;
     if (!callbackId || !deId || !data) return { tipo: "OTRO" };
-    return { tipo: "BOTON", callbackId, chatId: id(chat?.id), deId, messageId: id(mensaje?.message_id), data };
+    const nombre = nombreDe(de);
+    return { tipo: "BOTON", callbackId, chatId: id(chat?.id), deId, messageId: id(mensaje?.message_id), data, ...(nombre ? { nombre } : {}) };
   }
 
   const m = objeto(u.message);
@@ -98,7 +103,7 @@ export function leerUpdate(payload: unknown, opciones: { bandeja?: boolean } = {
       texto: texto.slice(0, opciones.bandeja ? MAX_TEXTO_RESPUESTA_BANDEJA : MAX_TEXTO_RESPUESTA),
     };
   }
-  const nombre = [de?.first_name, de?.last_name].filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ").slice(0, 80) || null;
+  const nombre = nombreDe(de);
   return { tipo: "START", chatId, chatPrivado: chat?.type === "private", codigo: start[1] ?? null, nombre };
 }
 

@@ -23,6 +23,26 @@ export async function enviarComoBot(
   condicion: { ultimoMensajeId: string },
   deps: DepsEnvioBot = {},
 ): Promise<SalidaEnvioBot> {
+  return enviarSiCorresponde(workspaceId, chatId, textoCrudo, condicion, deps);
+}
+
+/**
+ * Lo que el estudio le contesta al cliente fuera de un turno del bot (por ejemplo, la respuesta del
+ * grupo de un punto de recepción a una coordinación). Sale aunque el chat lo atienda una persona o
+ * el cliente haya escrito algo mientras tanto; sólo exige la ventana de 24 h. Queda en el chat
+ * como un mensaje del bot, igual que los demás.
+ */
+export function enviarAvisoDelBot(workspaceId: string, chatId: string, textoCrudo: string, deps: DepsEnvioBot = {}): Promise<SalidaEnvioBot> {
+  return enviarSiCorresponde(workspaceId, chatId, textoCrudo, null, deps);
+}
+
+async function enviarSiCorresponde(
+  workspaceId: string,
+  chatId: string,
+  textoCrudo: string,
+  condicion: { ultimoMensajeId: string } | null,
+  deps: DepsEnvioBot,
+): Promise<SalidaEnvioBot> {
   const ahora = deps.ahora ?? new Date();
   const texto = truncarSeguro(textoCrudo.trim(), TEXTO_MAXIMO);
   if (!texto) return "omitido";
@@ -30,14 +50,16 @@ export async function enviarComoBot(
   const guardado = await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return null;
-    const ultimo = await tx.fotofficeWaMensaje.findFirst({
-      where: { chatId: chat.id, workspaceId, direccion: { notIn: DIRECCIONES_NO_REALES } },
-      orderBy: { createdAt: "desc" },
-      select: { id: true },
-    });
-    if (ultimo?.id !== condicion.ultimoMensajeId) return null;
     const estado = aEstado(chat);
-    if (!atiendeElBot(estado, ahora) || !puedeResponderLibre(estado, ahora)) return null;
+    if (condicion) {
+      const ultimo = await tx.fotofficeWaMensaje.findFirst({
+        where: { chatId: chat.id, workspaceId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+        orderBy: { createdAt: "desc" },
+        select: { id: true },
+      });
+      if (ultimo?.id !== condicion.ultimoMensajeId || !atiendeElBot(estado, ahora)) return null;
+    }
+    if (!puedeResponderLibre(estado, ahora)) return null;
     const m = await tx.fotofficeWaMensaje.create({
       data: {
         workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "BOT", autorLabel: "Bot",
