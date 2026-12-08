@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef, useTransition } from "react";
 import { textoDelHorario } from "@/lib/puntos/horario";
 import type { PuntoRecepcion } from "@/lib/puntos/puntos";
 import { guardarPuntoAction, vincularGrupoAction, type EstadoTelegramConfig, type EstadoVinculoGrupo } from "./actions";
@@ -21,10 +21,26 @@ type Circuitos = { id: string; nombre: string }[];
 
 /** Alta o edición de un punto: con `punto` edita, sin él da de alta uno nuevo. */
 function PuntoForm({ punto, equipo, circuitos }: { punto?: PuntoRecepcion; equipo: Equipo; circuitos: Circuitos }) {
-  const [estado, guardar, guardando] = useActionState(guardarPuntoAction, INICIAL);
+  const [estado, guardar, guardandoAccion] = useActionState(guardarPuntoAction, INICIAL);
+  const [pendiente, empezar] = useTransition();
+  const guardando = guardandoAccion || pendiente;
+  const formRef = useRef<HTMLFormElement>(null);
   const p = punto?.id ?? "nuevo";
+  // Con `onSubmit` (y no `action`) React no vacía los campos al terminar: si hay un error se conserva lo escrito.
+  // Sólo después de dar de alta un punto nuevo se limpia el formulario.
+  useEffect(() => {
+    if (!punto && estado.ok) formRef.current?.reset();
+  }, [estado, punto]);
   return (
-    <form action={guardar} className="space-y-3">
+    <form
+      ref={formRef}
+      onSubmit={(e) => {
+        e.preventDefault();
+        const datos = new FormData(e.currentTarget);
+        empezar(() => guardar(datos));
+      }}
+      className="space-y-3"
+    >
       {punto ? <input type="hidden" name="id" value={punto.id} /> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="fo-field-stack">
@@ -56,11 +72,11 @@ function PuntoForm({ punto, equipo, circuitos }: { punto?: PuntoRecepcion; equip
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="fo-field-stack">
           <label className="fo-label" htmlFor={`pr-desde-${p}`}>Desde (hora)</label>
-          <input id={`pr-desde-${p}`} name="horaDesde" type="number" inputMode="numeric" min={0} max={23} step={1} required defaultValue={punto?.horaDesde ?? 9} className="fo-input" />
+          <input id={`pr-desde-${p}`} name="horaDesde" type="number" inputMode="numeric" min={0} max={23} step={1} required defaultValue={punto?.horaDesde ?? 8} className="fo-input" />
         </div>
         <div className="fo-field-stack">
           <label className="fo-label" htmlFor={`pr-hasta-${p}`}>Hasta (hora)</label>
-          <input id={`pr-hasta-${p}`} name="horaHasta" type="number" inputMode="numeric" min={1} max={24} step={1} required defaultValue={punto?.horaHasta ?? 18} className="fo-input" />
+          <input id={`pr-hasta-${p}`} name="horaHasta" type="number" inputMode="numeric" min={1} max={24} step={1} required defaultValue={punto?.horaHasta ?? 19} className="fo-input" />
         </div>
       </div>
 
