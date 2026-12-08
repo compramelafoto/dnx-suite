@@ -114,3 +114,15 @@ describe("procesarUpdateTelegram (botones)", () => {
     expect(api.llamadas[0]).toMatchObject({ metodo: "sendMessage", cuerpo: { chat_id: "555", text: W.TEXTOS_VINCULO.VINCULADO } });
   });
 });
+
+describe("/start en un grupo (punto de recepción)", () => {
+  it("al vincular el grupo contesta nombrando el punto", async () => {
+    const api = botApi();
+    await W.procesarUpdateTelegram(conexion(), { tipo: "START", chatId: "-100", chatPrivado: false, codigo: "ABCDEFGHJK", nombre: "Lavalle" }, {
+      fetch: api.f, leerToken: async () => TOKEN, ahora: () => AHORA,
+      vincular: async () => "GRUPO_VINCULADO",
+      puntoDelGrupo: async () => ({ nombre: "Lavalle 525" }) as never,
+    });
+    expect(api.llamadas[0]).toMatchObject({ metodo: "sendMessage", cuerpo: { chat_id: "-100", text: "Listo: este grupo recibe las entregas y retiros de Lavalle 525." } });
+  });
+});

@@ -32,6 +32,11 @@ describe("leerUpdate", () => {
     expect(u).toEqual({ tipo: "START", chatId: "123456", chatPrivado: true, codigo: "ABCD234567", nombre: "Daniel Cuart" });
   });
 
+  it("/start con código en un grupo, con el nombre del bot o sin él", () => {
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup" }, text: "/start@dnx_bot ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+  });
+
   it("/start sin código y desde un grupo", () => {
     expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: null });
   });
