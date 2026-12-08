@@ -1,11 +1,18 @@
 "use client";
 
-import { useActionState, useState, type CSSProperties } from "react";
+import { useActionState, useState, type CSSProperties, type FormEvent } from "react";
 import { UbicacionDelEvento } from "@/components/coberturas/ubicacion-del-evento";
+import {
+  avisoDeProblemas,
+  problemasAntesDeEnviar,
+  type ProblemaDelFormulario,
+} from "@/lib/coverages/antes-de-enviar";
 import type { CoverageBrand } from "@/lib/coverages/branding";
 import type { ConsentKind } from "@/lib/coverages/consents";
 import {
-  OTHER_OPTION_VALUE,
+  choiceOptionDetail,
+  consentInputName,
+  OTHER_TEXT_MAX_LENGTH,
   requestFieldOptions,
   requestFieldOtherInputName,
   visibleRequestSections,
@@ -67,6 +74,7 @@ export function CoverageRequestForm({
 }) {
   const accion = submitCoverageRequestAction.bind(null, workspaceSlug);
   const [state, formAction, pending] = useActionState(accion, inicial);
+  const [pendientes, setPendientes] = useState<ProblemaDelFormulario[]>([]);
   // `lib/coverages/request-fields` sí se puede importar acá —es un módulo puro, sin `node:crypto`
   // ni Prisma— así que la pantalla resuelve qué dibujar con la misma regla que usa la acción
   // para validar. Si las dos leyeran listas distintas, el formulario pediría una cosa y el
@@ -104,10 +112,54 @@ export function CoverageRequestForm({
   // entera, la ONG tiene que leer 1, 2, 3 y no 1, 3, 4.
   const totalEtapas = secciones.length + 1;
 
+  /**
+   * Lo último antes de salir: si falta algo, se dice qué y se lleva el foco ahí.
+   *
+   * Lo que se revisa está en `lib/coverages/antes-de-enviar.ts`, con la misma configuración de
+   * campos que dibujó el formulario. Acá sólo queda lo que no se puede hacer sin el navegador:
+   * leer lo que escribieron y mover el foco.
+   *
+   * `preventDefault` frena la acción del servidor —React la corre después de los `onSubmit`, y
+   * un evento cancelado no la alcanza—, así que el formulario se queda con todo lo escrito. Eso
+   * es la mitad del arreglo: cuando el envío sale y el servidor lo rechaza, React rehace el
+   * formulario y la ONG pierde los veintiséis campos junto con el aviso de qué faltaba.
+   */
+  function alEnviar(evento: FormEvent<HTMLFormElement>) {
+    const formulario = evento.currentTarget;
+    const valores: Record<string, string> = {};
+    for (const [clave, valor] of new FormData(formulario).entries()) {
+      if (typeof valor === "string") valores[clave] = valor;
+    }
+
+    const problemas = problemasAntesDeEnviar({ valores, campos: fields, consents });
+    setPendientes(problemas);
+    if (problemas.length === 0) return;
+
+    evento.preventDefault();
+    llevarElFocoA(formulario, problemas[0]!.name);
+  }
+
+  // El aviso del cliente gana sobre el del servidor: es el más nuevo, y el del servidor quedó
+  // de un envío anterior que la persona ya está corrigiendo. Mientras el envío viaja no se
+  // muestra ninguno: el de antes ya no describe lo que está pasando.
+  const aviso = pending ? null : (avisoDeProblemas(pendientes) ?? state.error);
+
   return (
     // `accentColor` pinta las tildes de los permisos con el color de la institución. Es una
     // propiedad del navegador: si el color no sirviera, la tilde vuelve sola a la del sistema.
-    <form action={formAction} className="space-y-6" style={estilo}>
+    //
+    // `noValidate` apaga los globos del navegador, y no es un descuido: eran justamente el
+    // callejón. Con la validación nativa encendida, un campo obligatorio vacío hace que el
+    // navegador se quede con el envío sin disparar `submit`, así que `alEnviar` no corría y en
+    // iOS no aparecía ningún globo: un botón que no hacía nada. Los `required` siguen puestos
+    // —los lee quien usa un lector de pantalla— y ahora el aviso lo da el formulario.
+    <form
+      action={formAction}
+      onSubmit={alEnviar}
+      noValidate
+      className="space-y-6"
+      style={estilo}
+    >
       {intro ? (
         <p className="rounded-xl border border-[var(--fo-border)] bg-[var(--fo-surface)] p-4 text-sm leading-relaxed text-[var(--fo-text-secondary)]">
           {intro}
@@ -151,7 +203,7 @@ export function CoverageRequestForm({
             >
               <input
                 type="checkbox"
-                name={`consent_${c.kind}`}
+                name={consentInputName(c.kind)}
                 className="mt-0.5 size-5 shrink-0"
                 required={c.required}
               />
@@ -168,9 +220,9 @@ export function CoverageRequestForm({
         </div>
       </fieldset>
 
-      {state.error ? (
+      {aviso ? (
         <p role="alert" className="text-sm text-[var(--fo-danger)]">
-          {state.error}
+          {aviso}
         </p>
       ) : null}
 
@@ -197,6 +249,24 @@ export function CoverageRequestForm({
       </button>
     </form>
   );
+}
+
+/**
+ * Lleva a la vista y al foco el control que falta completar.
+ *
+ * Decir qué falta y no llevar ahí sigue dejando a la persona buscando entre veintiséis campos,
+ * sobre todo en el teléfono, donde el aviso y el campo nunca están en la misma pantalla.
+ *
+ * `namedItem` devuelve el control, o una lista cuando el `name` es de un grupo de botones de
+ * opción: ahí se enfoca el primero, que es donde empieza a leer un lector de pantalla. El scroll
+ * va suave y el foco con `preventScroll` para que no salten los dos a la vez.
+ */
+function llevarElFocoA(formulario: HTMLFormElement, name: string) {
+  const nodo = formulario.elements.namedItem(name) as HTMLElement | RadioNodeList | null;
+  const control = nodo instanceof HTMLElement ? nodo : (nodo?.[0] as HTMLElement | undefined);
+  if (!control) return;
+  control.scrollIntoView({ behavior: "smooth", block: "center" });
+  control.focus({ preventScroll: true });
 }
 
 /** El encabezado de una etapa: en qué paso va, cómo se llama y para qué sirve lo que pide. */
@@ -310,9 +380,12 @@ function Ayuda({ texto }: { texto: string }) {
  * El `required` va en cada opción del grupo: es como el navegador entiende "elegí una de
  * estas". Igual el control que manda es el del servidor, que valida contra la misma lista.
  *
- * El texto libre aparece recién cuando se elige "Otros": mostrarlo siempre es ofrecer un campo
- * que la mayoría no tiene que completar, y esconderlo del todo es pedir una aclaración sin
- * dónde escribirla.
+ * El renglón para aclarar aparece recién cuando se elige una respuesta que lo pide: mostrarlo
+ * siempre es ofrecer un campo que la mayoría no tiene que completar, y esconderlo del todo es
+ * pedir una aclaración sin dónde escribirla. **Qué respuestas lo piden es del catálogo, no de
+ * esta pantalla**: antes sólo lo abría "Otros", y "pueden subir fotos, pero con restricciones"
+ * terminaba en una etiqueta que mandaba a la ONG a elegir "Otros" para poder escribirlas —con lo
+ * que la respuesta real se perdía y el permiso de difusión quedaba sin otorgar—.
  */
 function CampoEleccion({
   campo,
@@ -323,6 +396,7 @@ function CampoEleccion({
 }) {
   const [elegida, setElegida] = useState("");
   const opciones = requestFieldOptions(campo);
+  const detalle = choiceOptionDetail(campo, elegida);
 
   return (
     <fieldset className="block space-y-1.5">
@@ -349,14 +423,23 @@ function CampoEleccion({
             <span>{opcion.label}</span>
           </label>
         ))}
-        {campo.allowsOther && elegida === OTHER_OPTION_VALUE ? (
-          <input
-            name={requestFieldOtherInputName(campo.key)}
-            type="text"
-            className={CLASES_CONTROL}
-            placeholder="Contanos cuál"
-            aria-label={`${campo.label} — contanos cuál`}
-          />
+        {detalle ? (
+          // La etiqueta va a la vista y no sólo como `aria-label`: el `placeholder` desaparece
+          // en cuanto se escribe la primera letra, y con él el asterisco que decía que esto
+          // había que completarlo.
+          <label className="block space-y-1.5 pt-1">
+            <span className="text-sm font-medium">
+              {detalle.prompt}
+              {detalle.required ? " *" : ""}
+            </span>
+            <input
+              name={requestFieldOtherInputName(campo.key)}
+              type="text"
+              className={CLASES_CONTROL}
+              maxLength={OTHER_TEXT_MAX_LENGTH}
+              required={detalle.required}
+            />
+          </label>
         ) : null}
       </div>
     </fieldset>
