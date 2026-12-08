@@ -1,0 +1,216 @@
+/**
+ * Reglas puras del panel «Comunicación → Historias» y de la caja «Historias» de la galería.
+ * Sin base ni reloj propio: lo que necesita del día se pasa como texto "YYYY-MM-DD" (hora argentina).
+ */
+import { esFiesta } from "./fechas";
+import { normalizarHandle } from "./preparacion";
+import { RUBROS } from "./proveedores";
+import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
+
+export type Resultado<T> = { ok: true; valor: T } | { ok: false; error: string };
+
+export const TIPOS_EVENTO: readonly TipoEvento[] = ["XV", "BODA", "CUMPLE", "SESION", "BAUTISMO", "EMPRESA", "OTRO"];
+
+export const ETIQUETA_TIPO_EVENTO: Record<TipoEvento, string> = {
+  XV: "XV",
+  BODA: "Boda",
+  CUMPLE: "Cumpleaños",
+  SESION: "Sesión",
+  BAUTISMO: "Bautismo o comunión",
+  EMPRESA: "Empresa",
+  OTRO: "Otro",
+};
+
+export const ETIQUETA_RUBRO: Record<string, string> = {
+  salon: "Salón",
+  ambientacion: "Ambientación",
+  dj: "DJ",
+  "360": "Cabina o plataforma 360",
+  catering: "Catering",
+  vestido: "Vestido o traje",
+  maquillaje: "Maquillaje",
+  peluqueria: "Peluquería",
+  zapatos: "Zapatos",
+  planner: "Organizadora",
+  mesa_dulce: "Mesa dulce",
+  otros: "Otros",
+};
+
+export const MAX_PROTAGONISTAS = 10;
+export const MAX_PROVEEDORES = 30;
+export const MAX_NOMBRE_HISTORIA = 60;
+export const MAX_NOMBRE_PROVEEDOR = 120;
+
+export function esTipoEvento(v: unknown): v is TipoEvento {
+  return typeof v === "string" && (TIPOS_EVENTO as readonly string[]).includes(v);
+}
+
+// ---------------------------------------------------------------------------
+// Fechas
+// ---------------------------------------------------------------------------
+
+/**
+ * De dónde salió la fecha del festejo. Misma regla que `fechas-servidor`: con fecha y sin
+ * `fechasLeidasEn` es una fecha puesta a mano (la lectura de las fotos nunca la pisa).
+ */
+export function origenDeFecha(g: { fechaFestejo: Date | null; fechasLeidasEn: Date | null }): "FOTOS" | "MANUAL" | null {
+  if (!g.fechaFestejo) return null;
+  return g.fechasLeidasEn ? "FOTOS" : "MANUAL";
+}
+
+const bisiesto = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+const dos = (n: number) => String(n).padStart(2, "0");
+
+/**
+ * Próxima vez que se festeja (hoy incluido) y cuántos años se cumplen ese día. El primero es
+ * siempre el año siguiente al festejo. El 29/2 se festeja el 28 en los años no bisiestos
+ * (igual que `dedicatoriasEntre`).
+ */
+export function proximoFestejo(fechaFestejo: string, hoy: string): { fecha: string; anios: number } {
+  const anioFestejo = Number(fechaFestejo.slice(0, 4));
+  const mes = Number(fechaFestejo.slice(5, 7));
+  const dia = Number(fechaFestejo.slice(8, 10));
+  const enAnio = (anio: number) => `${anio}-${dos(mes)}-${dos(mes === 2 && dia === 29 && !bisiesto(anio) ? 28 : dia)}`;
+  let anio = Math.max(Number(hoy.slice(0, 4)), anioFestejo + 1);
+  if (enAnio(anio) < hoy) anio++;
+  return { fecha: enAnio(anio), anios: anio - anioFestejo };
+}
+
+export type GaleriaParaAniversarios = {
+  id: string;
+  name: string;
+  tipoEvento: string | null;
+  historiasActivas: boolean;
+  fechaFestejo: Date | null;
+  fechasLeidasEn: Date | null;
+  fechasRevisar: boolean;
+  protagonistas: string[];
+};
+
+export type FilaAniversario = {
+  galeriaId: string;
+  nombre: string;
+  tipo: "XV" | "BODA";
+  fecha: string | null;
+  origen: "FOTOS" | "MANUAL" | null;
+  proxima: string | null;
+  /** «Cumple 17» / «3 años de casados»; null sin fecha. */
+  cumple: string | null;
+  protagonistas: string[];
+  estado: "OK" | "REVISAR" | "SIN_FECHA";
+  historiasActivas: boolean;
+};
+
+/** Lista «Aniversarios y cumpleaños»: sólo fiestas (XV/BODA), por la próxima fecha; las sin fecha al final. */
+export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: string): FilaAniversario[] {
+  const filas: FilaAniversario[] = [];
+  for (const g of gs) {
+    const tipo = (esTipoEvento(g.tipoEvento) ? g.tipoEvento : null) ?? adivinarTipoEvento(g.name);
+    if ((tipo !== "XV" && tipo !== "BODA") || !esFiesta(g.name, tipo)) continue;
+    const fecha = g.fechaFestejo ? g.fechaFestejo.toISOString().slice(0, 10) : null;
+    const prox = fecha ? proximoFestejo(fecha, hoy) : null;
+    filas.push({
+      galeriaId: g.id,
+      nombre: g.name,
+      tipo,
+      fecha,
+      origen: origenDeFecha(g),
+      proxima: prox?.fecha ?? null,
+      cumple: prox
+        ? tipo === "XV"
+          ? `Cumple ${15 + prox.anios}`
+          : `${prox.anios} ${prox.anios === 1 ? "año" : "años"} de casados`
+        : null,
+      protagonistas: [...(g.protagonistas ?? [])],
+      estado: !fecha ? "SIN_FECHA" : g.fechasRevisar ? "REVISAR" : "OK",
+      historiasActivas: g.historiasActivas,
+    });
+  }
+  return filas.sort((a, b) => {
+    if (a.proxima && b.proxima) return a.proxima.localeCompare(b.proxima) || a.nombre.localeCompare(b.nombre);
+    if (a.proxima) return -1;
+    if (b.proxima) return 1;
+    return a.nombre.localeCompare(b.nombre);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Lectura de lo que llega de los formularios
+// ---------------------------------------------------------------------------
+
+/** Cuentas de Instagram separadas por comas, espacios o renglones. */
+export function leerProtagonistas(texto: unknown): Resultado<string[]> {
+  if (typeof texto !== "string" || texto.length > 2000) return { ok: false, error: "Los protagonistas no son válidos." };
+  const salida: string[] = [];
+  for (const parte of texto.split(/[\s,;]+/).filter(Boolean)) {
+    const h = normalizarHandle(parte);
+    if (!h) return { ok: false, error: `«${parte}» no es una cuenta de Instagram (sólo letras, números, punto y guion bajo).` };
+    if (!salida.includes(h)) salida.push(h);
+  }
+  if (salida.length > MAX_PROTAGONISTAS) return { ok: false, error: `Hasta ${MAX_PROTAGONISTAS} protagonistas.` };
+  return { ok: true, valor: salida };
+}
+
+/** "YYYY-MM-DD" válida entre 1990 y 2100, o vacía (null). */
+export function leerFechaFestejo(texto: unknown): Resultado<string | null> {
+  if (texto === null || texto === undefined || texto === "") return { ok: true, valor: null };
+  const mal = { ok: false as const, error: "La fecha del festejo no es válida." };
+  if (typeof texto !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(texto)) return mal;
+  const d = new Date(`${texto}T00:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== texto) return mal;
+  const anio = Number(texto.slice(0, 4));
+  if (anio < 1990 || anio > 2100) return mal;
+  return { ok: true, valor: texto };
+}
+
+export type ProveedorLeido = { rubro: string; nombre: string | null; instagram: string | null };
+
+/** Tabla de proveedores de la caja: rubro de la lista, nombre (opcional) y cuenta (opcional). Sin renglones vacíos. */
+export function leerProveedores(filas: unknown): Resultado<ProveedorLeido[]> {
+  if (!Array.isArray(filas) || filas.length > MAX_PROVEEDORES * 2) return { ok: false, error: "Los proveedores no son válidos." };
+  const salida: ProveedorLeido[] = [];
+  for (const f of filas) {
+    if (!f || typeof f !== "object") return { ok: false, error: "Los proveedores no son válidos." };
+    const { rubro, nombre, instagram } = f as Record<string, unknown>;
+    if (typeof rubro !== "string" || !RUBROS.includes(rubro)) return { ok: false, error: "Elegí el rubro de cada proveedor de la lista." };
+    if (typeof nombre !== "string" || typeof instagram !== "string") return { ok: false, error: "Los proveedores no son válidos." };
+    const n = nombre.trim();
+    const cuentaTexto = instagram.trim();
+    if (!n && !cuentaTexto) continue;
+    if (n.length > MAX_NOMBRE_PROVEEDOR) return { ok: false, error: `El nombre de un proveedor puede tener hasta ${MAX_NOMBRE_PROVEEDOR} letras.` };
+    const cuenta = cuentaTexto ? normalizarHandle(cuentaTexto) : null;
+    if (cuentaTexto && !cuenta) return { ok: false, error: `«${cuentaTexto}» no es una cuenta de Instagram.` };
+    salida.push({ rubro, nombre: n || null, instagram: cuenta });
+  }
+  if (salida.length > MAX_PROVEEDORES) return { ok: false, error: `Hasta ${MAX_PROVEEDORES} proveedores por galería.` };
+  return { ok: true, valor: salida };
+}
+
+/** Ajustes del panel: historias por día y por cuenta (1–10), por evento (1–5) y horarios «HH:MM». */
+export function leerAjustesDelFormulario(form: {
+  porDiaPorCuenta: unknown;
+  porEvento: unknown;
+  horarios: unknown;
+}): Resultado<{ porDiaPorCuenta: number; porEvento: number; horarios: string[] }> {
+  const porDia = Number(form.porDiaPorCuenta);
+  const porEvento = Number(form.porEvento);
+  if (!Number.isInteger(porDia) || porDia < 1 || porDia > 10) {
+    return { ok: false, error: "Las historias por día y por cuenta tienen que ser entre 1 y 10." };
+  }
+  if (!Number.isInteger(porEvento) || porEvento < 1 || porEvento > 5) {
+    return { ok: false, error: "Las historias por evento tienen que ser entre 1 y 5." };
+  }
+  if (typeof form.horarios !== "string" || form.horarios.length > 500) return { ok: false, error: "Los horarios no son válidos." };
+  const horarios: string[] = [];
+  for (const parte of form.horarios.split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(parte);
+    if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) {
+      return { ok: false, error: `«${parte}» no es un horario: escribilo como 10:00.` };
+    }
+    const h = `${dos(Number(m[1]))}:${m[2]}`;
+    if (!horarios.includes(h)) horarios.push(h);
+  }
+  if (horarios.length === 0) return { ok: false, error: "Poné al menos un horario." };
+  if (horarios.length > 12) return { ok: false, error: "Hasta 12 horarios." };
+  return { ok: true, valor: { porDiaPorCuenta: porDia, porEvento, horarios: horarios.sort() } };
+}

@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import {
+  filasAniversarios,
+  leerAjustesDelFormulario,
+  leerFechaFestejo,
+  leerProtagonistas,
+  leerProveedores,
+  origenDeFecha,
+  proximoFestejo,
+} from "./panel";
+
+const d = (s: string) => new Date(`${s}T00:00:00Z`);
+
+describe("origenDeFecha", () => {
+  it("sin fecha de festejo: null", () => {
+    expect(origenDeFecha({ fechaFestejo: null, fechasLeidasEn: null })).toBeNull();
+    expect(origenDeFecha({ fechaFestejo: null, fechasLeidasEn: new Date() })).toBeNull();
+  });
+  it("con fecha y leída de las fotos: FOTOS", () => {
+    expect(origenDeFecha({ fechaFestejo: d("2024-03-08"), fechasLeidasEn: new Date() })).toBe("FOTOS");
+  });
+  it("con fecha y sin lectura: MANUAL (la misma regla que fechas-servidor)", () => {
+    expect(origenDeFecha({ fechaFestejo: d("2024-03-08"), fechasLeidasEn: null })).toBe("MANUAL");
+  });
+});
+
+describe("proximoFestejo", () => {
+  it("este año si todavía no pasó", () => {
+    expect(proximoFestejo("2022-12-20", "2026-12-08")).toEqual({ fecha: "2026-12-20", anios: 4 });
+  });
+  it("hoy mismo cuenta como el próximo", () => {
+    expect(proximoFestejo("2022-12-08", "2026-12-08")).toEqual({ fecha: "2026-12-08", anios: 4 });
+  });
+  it("el año que viene si ya pasó", () => {
+    expect(proximoFestejo("2022-03-08", "2026-12-08")).toEqual({ fecha: "2027-03-08", anios: 5 });
+  });
+  it("una fiesta de este año que todavía no llegó: el primero es el año siguiente", () => {
+    expect(proximoFestejo("2026-12-20", "2026-12-08")).toEqual({ fecha: "2027-12-20", anios: 1 });
+  });
+  it("29 de febrero en un año no bisiesto: el 28", () => {
+    expect(proximoFestejo("2024-02-29", "2026-01-10")).toEqual({ fecha: "2026-02-28", anios: 2 });
+    expect(proximoFestejo("2024-02-29", "2027-12-01")).toEqual({ fecha: "2028-02-29", anios: 4 });
+  });
+});
+
+describe("filasAniversarios", () => {
+  const base = {
+    historiasActivas: true,
+    fechasRevisar: false,
+    fechasLeidasEn: new Date("2026-01-01T00:00:00Z"),
+    protagonistas: [] as string[],
+  };
+
+  it("arma cada fila, calcula edad/años y ordena por la próxima fecha; las sin fecha al final", () => {
+    const filas = filasAniversarios(
+      [
+        { ...base, id: "a", name: "Boda Sofía y Franco", tipoEvento: "BODA", fechaFestejo: d("2020-05-02"), protagonistas: ["sofi", "fran"] },
+        { ...base, id: "b", name: "XV Jazmin", tipoEvento: "XV", fechaFestejo: d("2024-12-21") },
+        { ...base, id: "c", name: "XV Mora", tipoEvento: null, fechaFestejo: null, fechasLeidasEn: null },
+        { ...base, id: "e", name: "Boda Ana y Luis", tipoEvento: "BODA", fechaFestejo: d("2025-01-03"), fechasRevisar: true },
+      ],
+      "2026-12-08",
+    );
+    expect(filas.map((f) => f.galeriaId)).toEqual(["b", "e", "a", "c"]);
+    expect(filas[0]).toMatchObject({
+      nombre: "XV Jazmin", tipo: "XV", fecha: "2024-12-21", proxima: "2026-12-21", cumple: "Cumple 17", estado: "OK", origen: "FOTOS",
+    });
+    expect(filas[1]).toMatchObject({ proxima: "2027-01-03", cumple: "2 años de casados", estado: "REVISAR" });
+    expect(filas[2]).toMatchObject({ proxima: "2027-05-02", cumple: "7 años de casados", protagonistas: ["sofi", "fran"] });
+    expect(filas[3]).toMatchObject({ fecha: null, proxima: null, cumple: null, estado: "SIN_FECHA", origen: null });
+  });
+
+  it("deja afuera lo que no es fiesta (sesiones, previas, otros tipos)", () => {
+    const filas = filasAniversarios(
+      [
+        { ...base, id: "a", name: "Sesión XV Jazmin", tipoEvento: "XV", fechaFestejo: d("2024-12-21") },
+        { ...base, id: "b", name: "Cumple 40 Juan", tipoEvento: "CUMPLE", fechaFestejo: null },
+        { ...base, id: "c", name: "Pre boda Ana y Luis", tipoEvento: "BODA", fechaFestejo: null },
+      ],
+      "2026-12-08",
+    );
+    expect(filas).toEqual([]);
+  });
+
+  it("primer aniversario en singular y XV de 21 o más", () => {
+    const [boda, xv] = filasAniversarios(
+      [
+        { ...base, id: "a", name: "Boda Ana y Luis", tipoEvento: "BODA", fechaFestejo: d("2026-01-03") },
+        { ...base, id: "b", name: "XV Lola", tipoEvento: "XV", fechaFestejo: d("2018-06-01") },
+      ],
+      "2026-12-08",
+    );
+    expect(boda!.cumple).toBe("1 año de casados");
+    expect(xv!.cumple).toBe("Cumple 24");
+  });
+});
+
+describe("leerProtagonistas", () => {
+  it("separa por comas, espacios o renglones; saca @, pasa a minúsculas y no repite", () => {
+    expect(leerProtagonistas("@Sofi.Gomez, fran\n@sofi.gomez  lu_p")).toEqual({ ok: true, valor: ["sofi.gomez", "fran", "lu_p"] });
+  });
+  it("vacío: lista vacía", () => {
+    expect(leerProtagonistas("  ")).toEqual({ ok: true, valor: [] });
+  });
+  it("una cuenta imposible: error que la nombra", () => {
+    const r = leerProtagonistas("sofi, juan!perez");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("juan!perez");
+  });
+  it("más de 10: error", () => {
+    expect(leerProtagonistas(Array.from({ length: 11 }, (_, i) => `c${i}`).join(" ")).ok).toBe(false);
+  });
+});
+
+describe("leerFechaFestejo", () => {
+  it("vacía: null", () => {
+    expect(leerFechaFestejo("")).toEqual({ ok: true, valor: null });
+  });
+  it("una fecha válida", () => {
+    expect(leerFechaFestejo("2024-03-08")).toEqual({ ok: true, valor: "2024-03-08" });
+  });
+  it("una fecha imposible o fuera de rango: error", () => {
+    expect(leerFechaFestejo("2024-02-30").ok).toBe(false);
+    expect(leerFechaFestejo("08/03/2024").ok).toBe(false);
+    expect(leerFechaFestejo("1960-01-01").ok).toBe(false);
+  });
+});
+
+describe("leerProveedores", () => {
+  it("normaliza la cuenta, recorta el nombre y descarta renglones vacíos", () => {
+    expect(
+      leerProveedores([
+        { rubro: "salon", nombre: "  Salón Los Álamos ", instagram: "@LosAlamos" },
+        { rubro: "dj", nombre: "", instagram: "" },
+        { rubro: "dj", nombre: "DJ Tito", instagram: "" },
+      ]),
+    ).toEqual({
+      ok: true,
+      valor: [
+        { rubro: "salon", nombre: "Salón Los Álamos", instagram: "losalamos" },
+        { rubro: "dj", nombre: "DJ Tito", instagram: null },
+      ],
+    });
+  });
+  it("rubro desconocido o cuenta imposible: error", () => {
+    expect(leerProveedores([{ rubro: "nave", nombre: "x", instagram: "" }]).ok).toBe(false);
+    expect(leerProveedores([{ rubro: "dj", nombre: "x", instagram: "no vale" }]).ok).toBe(false);
+  });
+  it("algo que no es una lista: error", () => {
+    expect(leerProveedores("x" as unknown).ok).toBe(false);
+  });
+});
+
+describe("leerAjustesDelFormulario", () => {
+  it("lee números y horarios (ordenados, sin repetir)", () => {
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "4", porEvento: "3", horarios: "21:00, 10:00 12:00, 10:00" })).toEqual({
+      ok: true,
+      valor: { porDiaPorCuenta: 4, porEvento: 3, horarios: ["10:00", "12:00", "21:00"] },
+    });
+  });
+  it("acepta la hora sin cero adelante (9:30)", () => {
+    const r = leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "9:30" });
+    expect(r).toEqual({ ok: true, valor: { porDiaPorCuenta: 5, porEvento: 3, horarios: ["09:30"] } });
+  });
+  it("valores fuera de rango o sin horarios: error", () => {
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "0", porEvento: "3", horarios: "10:00" }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "9", horarios: "10:00" }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "" }).ok).toBe(false);
+    expect(leerAjustesDelFormulario({ porDiaPorCuenta: "5", porEvento: "3", horarios: "25:00" }).ok).toBe(false);
+  });
+});
