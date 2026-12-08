@@ -15,6 +15,7 @@ import { leerAjustes } from "./ajustes";
 import { urlFirmadaHistoria } from "./almacen-historias";
 import { instanteART } from "./plan";
 import { HANDLES_DNX } from "./proveedores";
+import { galeriaConHistorias, MENSAJE_GALERIA_APAGADA, sacarPendiente } from "./sacar";
 
 export const APLICACION = "FOTOFFICE_HISTORIAS";
 
@@ -148,6 +149,8 @@ async function registrarFallo(
  * `forzar` (botón «Publicar ya» del panel) saltea el interruptor `ajustes.publicar` y la
  * fecha programada, pero NO `DNX_SOCIAL_PUBLISHER_LIVE`: si esa variable no es "true" nunca
  * se llama al proveedor y la historia queda PROGRAMADA (SALTEADA).
+ * Si la galería tiene las historias apagadas, está archivada o ya no está publicada, la historia
+ * no sale (ni con `forzar`): queda SACADA y su solicitud CANCELLED.
  * `ahora` sólo existe para poder probar; por defecto es la hora real.
  */
 export async function publicarUna(
@@ -157,8 +160,15 @@ export async function publicarUna(
   const forzar = opciones.forzar === true;
   const ahora = opciones.ahora ?? new Date();
 
-  const historia = await prisma.fotofficeHistoria.findUnique({ where: { id: historiaId } });
+  const historia = await prisma.fotofficeHistoria.findUnique({
+    where: { id: historiaId },
+    include: { galeria: { select: { historiasActivas: true, status: true, archivedAt: true } } },
+  });
   if (!historia || historia.estado !== "PROGRAMADA" || !historia.archivoKey || !historia.publishRequestId) {
+    return "SALTEADA";
+  }
+  if (!galeriaConHistorias(historia.galeria)) {
+    await sacarPendiente(historia, MENSAJE_GALERIA_APAGADA);
     return "SALTEADA";
   }
   if (!forzar && historia.scheduleAt.getTime() > ahora.getTime()) return "SALTEADA";

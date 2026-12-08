@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma, type Prisma } from "@repo/db";
+import { prisma } from "@repo/db";
 import { leerAjustes, type AjustesDelModulo } from "./ajustes";
 import { urlFirmadaHistoria } from "./almacen-historias";
 import { esFiesta } from "./fechas";
@@ -18,6 +18,7 @@ import { etiquetasParaHistoria } from "./preparacion";
 import { prepararUna } from "./preparar";
 import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { publicarUna } from "./publicar";
+import { cancelarSolicitud, PENDIENTES, sacarPendiente, sacarPendientesDeGaleria } from "./sacar";
 import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
 
 /**
@@ -29,12 +30,12 @@ import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
 export type Respuesta = { ok: true; mensaje?: string } | { ok: false; error: string };
 
 const no = (error: string): Respuesta => ({ ok: false, error });
-const PENDIENTES = ["PREPARANDO", "PROGRAMADA"];
 const NO_EXISTE_HISTORIA = "No encontramos esa historia.";
 const NO_EXISTE_GALERIA = "No encontramos esa galería.";
 const YA_NO_EN_COLA = "Esta historia ya no está en la cola.";
 const PUBLICANDO = "Se está publicando en este momento: ya no se puede cambiar.";
 const DIA_MS = 86_400_000;
+const GALERIA_APAGADA = "No sale: la galería tiene las historias apagadas, está archivada o ya no está publicada. La sacamos de la cola.";
 
 function texto(e: unknown): string {
   return (e instanceof Error ? e.message : String(e ?? "error desconocido")).slice(0, 200);
@@ -201,29 +202,6 @@ async function historiaDelEspacio(workspaceId: string, id: string) {
   });
 }
 
-type ClienteDb = typeof prisma | Prisma.TransactionClient;
-
-/**
- * Cancela la solicitud de publicación si todavía no salió. Con `liberarClave` además le cambia la
- * clave de idempotencia, así la preparación puede crear una solicitud nueva para la misma historia.
- * false = se está publicando (o ya salió): no se toca. `db` puede ser una transacción.
- */
-async function cancelarSolicitud(db: ClienteDb, historiaId: string, solicitudId: string | null, liberarClave: boolean): Promise<boolean> {
-  if (!solicitudId) return true;
-  const clave = `fotoffice:historia:${historiaId}:rehecha:${Date.now()}`;
-  const { count } = await db.dnxSocialPublishRequest.updateMany({
-    where: { id: solicitudId, status: { in: ["SCHEDULED", "FAILED"] } },
-    data: { status: "CANCELLED", ...(liberarClave ? { idempotencyKey: clave } : {}) },
-  });
-  if (count === 1) return true;
-  const s = await db.dnxSocialPublishRequest.findUnique({ where: { id: solicitudId }, select: { status: true } });
-  if (!s) return true;
-  if (s.status === "CANCELLED" && liberarClave) {
-    await db.dnxSocialPublishRequest.updateMany({ where: { id: solicitudId, status: "CANCELLED" }, data: { idempotencyKey: clave } });
-  }
-  return s.status === "CANCELLED";
-}
-
 /**
  * `prepararUna` falló: guarda el motivo en la historia y arma el aviso. Si el dibujo quedó hecho
  * (tiene archivo) lo que falló fue programarla (por ejemplo, la cuenta sin conectar).
@@ -245,12 +223,10 @@ export async function sacarHistoria(workspaceId: string, id: string): Promise<Re
   const h = await historiaDelEspacio(workspaceId, id);
   if (!h) return no(NO_EXISTE_HISTORIA);
   if (!PENDIENTES.includes(h.estado)) return no(YA_NO_EN_COLA);
-  if (!(await cancelarSolicitud(prisma, h.id, h.publishRequestId, false))) return no(PUBLICANDO);
-  const { count } = await prisma.fotofficeHistoria.updateMany({
-    where: { id: h.id, workspaceId, estado: { in: PENDIENTES } },
-    data: { estado: "SACADA", error: "La sacaste de la cola." },
-  });
-  if (count !== 1) return no(YA_NO_EN_COLA);
+  // Cancelar la solicitud y sacar la historia van juntas: si una no se puede, ninguna.
+  const r = await sacarPendiente(h, "La sacaste de la cola.", { workspaceId });
+  if (r === "PUBLICANDO") return no(PUBLICANDO);
+  if (r === "NO_PENDIENTE") return no(YA_NO_EN_COLA);
   return { ok: true, mensaje: "Listo: esa historia no sale." };
 }
 
@@ -285,7 +261,7 @@ export async function rehacerHistoria(workspaceId: string, id: string): Promise<
   if ("error" in resultado) return no(resultado.error);
 
   try {
-    await prepararUna(resultado.nuevaId);
+    if ((await prepararUna(resultado.nuevaId)) === "SALTEADA") return no(GALERIA_APAGADA);
   } catch (e) {
     return avisoDeFallo(resultado.nuevaId, e, " Se vuelve a intentar en la preparación de cada mañana.");
   }
@@ -311,7 +287,7 @@ export async function publicarYa(workspaceId: string, id: string, opciones: { co
   }
   if (h.estado === "PREPARANDO") {
     try {
-      await prepararUna(h.id);
+      if ((await prepararUna(h.id)) === "SALTEADA") return no(GALERIA_APAGADA);
     } catch (e) {
       return avisoDeFallo(h.id, e, "");
     }
@@ -415,7 +391,7 @@ export async function guardarHistoriasGaleria(
 
   const g = await prisma.fotofficeGaleria.findFirst({
     where: { id: galeriaId, workspaceId },
-    select: { id: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
+    select: { id: true, historiasActivas: true, tipoEvento: true, fechaFestejo: true, fechasLeidasEn: true, fechasRevisar: true },
   });
   if (!g) return no(NO_EXISTE_GALERIA);
 
@@ -433,8 +409,18 @@ export async function guardarHistoriasGaleria(
     data.fechasLeidasEn = null;
     data.fechasRevisar = false;
   }
-  await prisma.fotofficeGaleria.update({ where: { id: g.id }, data });
-  return { ok: true, mensaje: "Guardado." };
+  // Apagar las historias saca lo que ya estaba en la cola (no sólo frena lo nuevo). Lo que se
+  // está publicando o ya salió no se toca.
+  const apagar = g.historiasActivas === true && datos.historiasActivas === false;
+  if (!apagar) {
+    await prisma.fotofficeGaleria.update({ where: { id: g.id }, data });
+    return { ok: true, mensaje: "Guardado." };
+  }
+  await prisma.$transaction(async (tx) => {
+    await tx.fotofficeGaleria.update({ where: { id: g.id }, data });
+    await sacarPendientesDeGaleria(tx, g.id, "Se apagaron las historias de la galería.");
+  });
+  return { ok: true, mensaje: "Guardado. Las historias pendientes de esta galería ya no salen." };
 }
 
 /** Reemplaza los proveedores de la galería por la tabla de la caja. Todos quedan MANUAL (el cuestionario ya no los pisa). */

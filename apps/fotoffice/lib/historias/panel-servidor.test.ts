@@ -4,12 +4,13 @@ const H = vi.hoisted(() => ({
   historia: {
     findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(async (_a: any) => ({})), updateMany: vi.fn(async (_a: any) => ({ count: 1 })),
     delete: vi.fn(async (_a: any) => ({})), create: vi.fn(async (_a: any) => ({ id: "h-nueva" })),
+    deleteMany: vi.fn(async (_a: any) => ({ count: 1 })),
   },
   solicitud: { findUnique: vi.fn(), findMany: vi.fn(async (_a: any) => [] as any[]), updateMany: vi.fn(async (_a: any) => ({ count: 1 })) },
   galeria: { findFirst: vi.fn(), findMany: vi.fn(async (_a: any) => [] as any[]), update: vi.fn(async (_a: any) => ({})) },
   proveedor: { deleteMany: vi.fn((a: any) => ({ op: "deleteMany", a })), createMany: vi.fn((a: any) => ({ op: "createMany", a })) },
   cuenta: { findMany: vi.fn(async (_a: any) => [] as any[]) },
-  transaction: vi.fn(async (ops: any): Promise<any> => (typeof ops === "function" ? ops({ fotofficeHistoria: H.historia, dnxSocialPublishRequest: H.solicitud }) : ops)),
+  transaction: vi.fn(async (ops: any): Promise<any> => (typeof ops === "function" ? ops({ fotofficeHistoria: H.historia, dnxSocialPublishRequest: H.solicitud, fotofficeGaleria: H.galeria }) : ops)),
   prepararUna: vi.fn(async (_id: string) => {}),
   publicarUna: vi.fn(async (_id: string, _o: any) => "PUBLICADA"),
   leerAjustes: vi.fn(),
@@ -56,6 +57,7 @@ beforeEach(() => {
   H.leerAjustes.mockResolvedValue(AJUSTES);
   H.historia.updateMany.mockResolvedValue({ count: 1 });
   H.solicitud.updateMany.mockResolvedValue({ count: 1 });
+  H.historia.findMany.mockResolvedValue([]);
   process.env.DNX_SOCIAL_PUBLISHER_LIVE = "true";
 });
 
@@ -93,6 +95,19 @@ describe("sacarHistoria", () => {
     H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PUBLICADA", publishRequestId: "s1" });
     expect((await sacarHistoria("w", "h1")).ok).toBe(false);
     expect(H.solicitud.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("cancela la solicitud y saca la historia en una sola transacción", async () => {
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
+    expect((await sacarHistoria("w", "h1")).ok).toBe(true);
+    expect(H.transaction).toHaveBeenCalledTimes(1);
+    expect(typeof H.transaction.mock.calls[0]![0]).toBe("function");
+  });
+
+  it("si la historia dejó de estar en la cola después de cancelar, avisa (la transacción se deshace)", async () => {
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" });
+    H.historia.updateMany.mockResolvedValue({ count: 0 });
+    expect(await sacarHistoria("w", "h1")).toEqual({ ok: false, error: "Esta historia ya no está en la cola." });
   });
 });
 
@@ -160,6 +175,24 @@ describe("rehacerHistoria", () => {
     H.historia.update.mockResolvedValueOnce({ archivoKey: "historias/w/h-nueva.jpg" });
     H.prepararUna.mockRejectedValueOnce(new Error("La cuenta @dnxestudio no está conectada."));
     expect(await rehacerHistoria("w", "h1")).toEqual({ ok: false, error: expect.stringMatching(/^No se pudo programar: La cuenta @dnxestudio/) });
+  });
+});
+
+describe("galería apagada al rehacer o publicar ya", () => {
+  it("rehacer: si la preparación la saltea (galería apagada) lo avisa", async () => {
+    H.historia.findFirst
+      .mockResolvedValueOnce({ id: "h1", estado: "PROGRAMADA", publishRequestId: "s1" })
+      .mockResolvedValueOnce({ galeriaId: "g", motivo: "EVENTO", ordinal: 2, formato: "COLLAGE", cuenta: "ESTUDIO", scheduleAt: new Date(), fotoIds: [], publishRequestId: "s1" });
+    H.prepararUna.mockResolvedValueOnce("SALTEADA" as any);
+    expect(await rehacerHistoria("w", "h1")).toEqual({ ok: false, error: expect.stringContaining("historias apagadas") });
+  });
+
+  it("publicar ya: una sin dibujar de una galería apagada no se publica", async () => {
+    H.leerAjustes.mockResolvedValue({ ...AJUSTES, publicar: true });
+    H.historia.findFirst.mockResolvedValue({ id: "h1", estado: "PREPARANDO", publishRequestId: null });
+    H.prepararUna.mockResolvedValueOnce("SALTEADA" as any);
+    expect(await publicarYa("w", "h1")).toEqual({ ok: false, error: expect.stringContaining("historias apagadas") });
+    expect(H.publicarUna).not.toHaveBeenCalled();
   });
 });
 
@@ -261,6 +294,46 @@ describe("guardarHistoriasGaleria", () => {
     H.galeria.findFirst.mockResolvedValue({ id: "g", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: null, fechasRevisar: false });
     await guardarHistoriasGaleria("w", "g", { ...datos, fechaFestejo: "" });
     expect(H.galeria.update.mock.calls[0]![0].data).toMatchObject({ fechaFestejo: null, fechasLeidasEn: null, fechasRevisar: false });
+  });
+
+  it("al apagar las historias, en una transacción saca las pendientes de la galería y cancela sus solicitudes", async () => {
+    H.galeria.findFirst.mockResolvedValue({ id: "g", historiasActivas: true, tipoEvento: "XV", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: null, fechasRevisar: false });
+    H.historia.findMany.mockResolvedValue([
+      { id: "h1", publishRequestId: "s1" },
+      { id: "h2", publishRequestId: null },
+    ]);
+    expect((await guardarHistoriasGaleria("w", "g", { ...datos, historiasActivas: false })).ok).toBe(true);
+    expect(H.transaction).toHaveBeenCalledTimes(1);
+    expect(H.historia.findMany).toHaveBeenCalledWith({
+      where: { galeriaId: "g", estado: { in: ["PREPARANDO", "PROGRAMADA"] } },
+      select: { id: true, publishRequestId: true },
+    });
+    expect(H.solicitud.updateMany).toHaveBeenCalledWith({ where: { id: "s1", status: { in: ["SCHEDULED", "FAILED"] } }, data: { status: "CANCELLED" } });
+    for (const id of ["h1", "h2"]) {
+      expect(H.historia.updateMany).toHaveBeenCalledWith({
+        where: { galeriaId: "g", id, estado: { in: ["PREPARANDO", "PROGRAMADA"] } },
+        data: { estado: "SACADA", error: expect.any(String) },
+      });
+    }
+    expect(H.galeria.update).toHaveBeenCalledWith({ where: { id: "g" }, data: expect.objectContaining({ historiasActivas: false }) });
+  });
+
+  it("al apagar, una historia que se está publicando no se toca", async () => {
+    H.galeria.findFirst.mockResolvedValue({ id: "g", historiasActivas: true, tipoEvento: "XV", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: null, fechasRevisar: false });
+    H.historia.findMany.mockResolvedValue([{ id: "h1", publishRequestId: "s1" }]);
+    H.solicitud.updateMany.mockResolvedValue({ count: 0 });
+    H.solicitud.findUnique.mockResolvedValue({ status: "PUBLISHING" });
+    expect((await guardarHistoriasGaleria("w", "g", { ...datos, historiasActivas: false })).ok).toBe(true);
+    expect(H.historia.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("si ya estaban apagadas (o siguen encendidas) no saca nada", async () => {
+    H.galeria.findFirst.mockResolvedValue({ id: "g", historiasActivas: false, tipoEvento: "XV", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: null, fechasRevisar: false });
+    await guardarHistoriasGaleria("w", "g", { ...datos, historiasActivas: false });
+    H.galeria.findFirst.mockResolvedValue({ id: "g", historiasActivas: true, tipoEvento: "XV", fechaFestejo: new Date("2024-03-09T00:00:00Z"), fechasLeidasEn: null, fechasRevisar: false });
+    await guardarHistoriasGaleria("w", "g", datos);
+    expect(H.historia.findMany).not.toHaveBeenCalled();
+    expect(H.historia.updateMany).not.toHaveBeenCalled();
   });
 
   it("datos inválidos no llegan a la base", async () => {

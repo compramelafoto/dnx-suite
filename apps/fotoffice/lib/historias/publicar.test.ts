@@ -51,7 +51,7 @@ const { orden, historias, solicitudes, cuentas, estado, prismaMock, publish, url
       updateMany: actualizarVarias(solicitudes),
     },
     dnxSocialPublishAttempt: { create: async () => ({}) },
-    $transaction: async (ops: any[]) => Promise.all(ops),
+    $transaction: async (ops: any): Promise<any> => (typeof ops === "function" ? ops(prismaMock) : Promise.all(ops)),
     dnxSocialAccount: { findUnique: async ({ where }: any) => cuentas.get(where.id) ?? null },
   };
   const publish = vi.fn();
@@ -91,6 +91,7 @@ function cargar(id: string, cuenta: "ESTUDIO" | "FOTOGRAFIA", extra: any = {}) {
     scheduleAt: new Date("2026-12-08T13:00:00.000Z"),
     archivoKey: `k/${id}.jpg`,
     publishRequestId: `r-${id}`,
+    galeria: { historiasActivas: true, status: "PUBLICADA", archivedAt: null },
     ...extra,
   });
   solicitudes.set(`r-${id}`, {
@@ -257,5 +258,39 @@ describe("publicar historias", () => {
     expect(publish).not.toHaveBeenCalled();
     expect(await publicarUna("h1", { forzar: true, ahora: AHORA })).toBe("PUBLICADA");
     expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  describe("galería con las historias apagadas, archivada o despublicada", () => {
+    const casos: [string, any][] = [
+      ["historias apagadas", { historiasActivas: false, status: "PUBLICADA", archivedAt: null }],
+      ["archivada", { historiasActivas: true, status: "PUBLICADA", archivedAt: new Date("2026-12-01T00:00:00Z") }],
+      ["despublicada", { historiasActivas: true, status: "BORRADOR", archivedAt: null }],
+    ];
+    for (const [nombre, galeria] of casos) {
+      it(`${nombre}: no publica, la historia queda SACADA y la solicitud CANCELLED`, async () => {
+        cargar("h1", "ESTUDIO", { galeria });
+        expect(await publicarUna("h1", { ahora: AHORA })).toBe("SALTEADA");
+        expect(publish).not.toHaveBeenCalled();
+        expect(historias.get("h1").estado).toBe("SACADA");
+        expect(solicitudes.get("r-h1").status).toBe("CANCELLED");
+      });
+    }
+
+    it("tampoco con forzar, y publicarVencidas la cuenta como salteada", async () => {
+      cargar("h1", "ESTUDIO", { galeria: casos[0]![1] });
+      expect(await publicarUna("h1", { forzar: true, ahora: AHORA })).toBe("SALTEADA");
+      cargar("h2", "ESTUDIO", { galeria: casos[0]![1] });
+      expect(await publicarVencidas(AHORA)).toEqual({ publicadas: 0, fallidas: 0, salteadas: 1 });
+      expect(publish).not.toHaveBeenCalled();
+      expect(historias.get("h2").estado).toBe("SACADA");
+    });
+
+    it("una solicitud que ya se está publicando no se cancela", async () => {
+      cargar("h1", "ESTUDIO", { galeria: casos[0]![1] });
+      solicitudes.get("r-h1").status = "PUBLISHING";
+      expect(await publicarUna("h1", { ahora: AHORA })).toBe("SALTEADA");
+      expect(solicitudes.get("r-h1").status).toBe("PUBLISHING");
+      expect(historias.get("h1").estado).toBe("PROGRAMADA");
+    });
   });
 });

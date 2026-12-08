@@ -32,6 +32,7 @@ import {
 import { HANDLES_DNX } from "./proveedores";
 import { sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
 import { APLICACION } from "./publicar";
+import { galeriaConHistorias, MENSAJE_GALERIA_APAGADA, sacarPendiente } from "./sacar";
 import { adivinarTipoEvento, nombresDePila, type TipoEvento } from "./tipo-evento";
 
 /**
@@ -125,9 +126,11 @@ async function sesionNocturna(fotos: readonly FotoDeGaleria[], medidas: Medidas)
  * el R2 privado, crea su `DnxSocialPublishRequest` y la pasa a PROGRAMADA.
  *
  * Si ya estaba dibujada (falló después, por ejemplo sin cuenta conectada) no la vuelve a dibujar.
+ * Si la galería tiene las historias apagadas, está archivada o ya no está publicada, no dibuja:
+ * la historia queda SACADA (con su solicitud CANCELLED, si tenía) y devuelve "SALTEADA".
  * Tira un error con un texto legible si no se puede; quien llama lo guarda en `historia.error`.
  */
-export async function prepararUna(historiaId: string, opciones: { medidas?: Medidas } = {}): Promise<void> {
+export async function prepararUna(historiaId: string, opciones: { medidas?: Medidas } = {}): Promise<"SALTEADA" | undefined> {
   const medidas = opciones.medidas ?? new Map<string, Medida>();
   const h = await prisma.fotofficeHistoria.findUnique({
     where: { id: historiaId },
@@ -135,12 +138,17 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       galeria: {
         select: {
           name: true, tipoEvento: true, nombreHistoria: true, protagonistas: true, fechaFestejo: true,
+          historiasActivas: true, status: true, archivedAt: true,
           proveedores: { select: { instagram: true }, orderBy: [{ orden: "asc" }, { createdAt: "asc" }] },
         },
       },
     },
   });
   if (!h || h.estado !== "PREPARANDO") return;
+  if (!galeriaConHistorias(h.galeria)) {
+    await sacarPendiente(h, MENSAJE_GALERIA_APAGADA);
+    return "SALTEADA";
+  }
   const ajustes = await leerAjustes(h.workspaceId);
   if (!ajustes) return;
 
@@ -268,6 +276,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
     if (!esDuplicado(e)) throw e;
     await programar();
   }
+  return undefined;
 }
 
 /**
@@ -489,8 +498,7 @@ export async function prepararHistorias(
   for (const { id } of aDibujar) {
     if (Date.now() - arranque > presupuestoMs) break;
     try {
-      await prepararUna(id, { medidas });
-      total.dibujadas++;
+      if ((await prepararUna(id, { medidas })) !== "SALTEADA") total.dibujadas++;
     } catch (e) {
       total.errores++;
       console.error(`[historias] no se pudo preparar la historia ${id}`, e);

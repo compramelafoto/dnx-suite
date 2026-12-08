@@ -174,6 +174,8 @@ function galeria(id: string, extra: Record<string, unknown> = {}) {
     workspaceId: "w1",
     name: "XV Jazmin",
     historiasActivas: true,
+    status: "PUBLICADA",
+    archivedAt: null,
     publishedAt: new Date("2026-12-01T00:00:00Z"),
     eventDate: new Date("2026-11-20T00:00:00Z"),
     tipoEvento: "XV",
@@ -521,4 +523,20 @@ describe("prepararUna", () => {
     expect(H.dibujar).not.toHaveBeenCalled();
     expect(H.db.solicitudes).toHaveLength(0);
   });
+
+  for (const [nombre, extra] of [
+    ["historias apagadas", { historiasActivas: false }],
+    ["archivada", { archivedAt: new Date("2026-12-01T00:00:00Z") }],
+    ["despublicada", { status: "BORRADOR" }],
+  ] as const) {
+    it(`galería ${nombre}: no dibuja, la historia queda SACADA y su solicitud CANCELLED`, async () => {
+      galeria("g1", extra);
+      H.db.solicitudes.push({ id: "r1", idempotencyKey: "k1", status: "SCHEDULED" });
+      historia({ publishRequestId: "r1" });
+      expect(await prepararUna("h1")).toBe("SALTEADA");
+      expect(H.dibujar).not.toHaveBeenCalled();
+      expect(H.db.historias[0].estado).toBe("SACADA");
+      expect(H.db.solicitudes[0].status).toBe("CANCELLED");
+    });
+  }
 });
