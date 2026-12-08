@@ -12,6 +12,7 @@ import { coordinarVisitaPunto, elegirPunto, lineaDelPunto, recordatorioDelPunto 
 import type { PuntoRecepcion } from "@/lib/puntos/puntos";
 import { prefijoDelChat } from "@/lib/pedidos/whatsapp";
 import { textoPresentacionXv } from "./presentacion-xv";
+import { fichaCompramelafoto, MARCA_CLF, type Marca } from "./compramelafoto";
 import {
   elegirPaquete,
   estadoDeLaFecha,
@@ -117,6 +118,8 @@ export type DepsAtencion = {
   ) => Promise<{ ok: boolean; message: string }>;
   /** A quién pasa el chat después de la cotización: la responsable de las consultas nuevas (o el dueño). */
   vendedora: (workspaceId: string) => Promise<Vendedora | null>;
+  /** CompraMeLaFoto: lo que el bot no resuelve va al dueño (pedido de Daniel, 08/12/2026). */
+  dueno: (workspaceId: string) => Promise<Vendedora | null>;
   /** Los puntos de recepción activos (por ejemplo Lavalle 525), diseño 2026-12-07. */
   puntos: (workspaceId: string) => Promise<PuntoRecepcion[]>;
   /** El último pedido del chat con ese punto (sin los cancelados), o null. */
@@ -233,6 +236,7 @@ const DEPS: DepsAtencion = {
   ocupacionDelDia: async (workspaceId, dia) => (await import("./eventos-con-portfolio-servidor")).ocupacionDelDia(workspaceId, dia),
   paquetesDelEvento: async (workspaceId, evento) => (await import("./eventos-con-portfolio-servidor")).paquetesDelEvento(workspaceId, evento),
   vendedora: async (workspaceId) => (await import("./eventos-con-portfolio-servidor")).vendedoraDeConsultas(workspaceId),
+  dueno: async (workspaceId) => (await import("./eventos-con-portfolio-servidor")).duenoDelEstudio(workspaceId),
   puntos: async (workspaceId) => (await import("@/lib/puntos/puntos")).puntosActivos(workspaceId),
   pedidoDelPunto: async (workspaceId, chat, puntoId) => {
     const p = await prisma.fotofficePedido.findFirst({
@@ -349,11 +353,14 @@ export function herramientasDeAtencion(
   pedidoDeSilencio: () => string | null;
   /** XV y bodas: a quién queda asignado el chat después de este turno (spec 2026-11-20). */
   paseAVentas: () => { persona: Vendedora; motivo: string } | null;
+  /** La marca de la charla si en este turno habló de otra marca (CompraMeLaFoto). */
+  marcaDelTurno: () => Marca | null;
 } {
   const deps: DepsAtencion = { ...DEPS, ...parciales };
   let motivoPersona: string | null = null;
   let motivoSilencio: string | null = null;
   let pase: { persona: Vendedora; motivo: string } | null = null;
+  let marca: Marca | null = null;
   /** Deja anotado el pase a ventas y devuelve la instrucción para el bot ("" si no hay a quién). */
   const pasarAVentas = async (motivo: string): Promise<string> => {
     const persona = await deps.vendedora(workspaceId).catch(() => null);
@@ -393,6 +400,17 @@ export function herramientasDeAtencion(
           return { ok: true, message: `No encontré nada en el catálogo para "${texto}". No inventes un precio: probá con otra palabra o pasá el chat a una persona.` };
         }
         return { ok: true, message: `Precios del catálogo (en pesos):\n${encontrados.map(lineaDe).join("\n")}` };
+      },
+    }),
+    defineTool({
+      name: "info_compramelafoto",
+      description:
+        "Todo lo que hay que saber de CompraMeLaFoto, la plataforma para vender y comprar fotos de eventos: para fotógrafos que quieren vender (costos, cobro, registro, preventas escolares) y para quienes compraron o buscan sus fotos (descargas, pagos, reclamos). Usala siempre que alguien nombre CompraMeLaFoto o pregunte por fotos de un evento que vende otro fotógrafo, antes de contestar.",
+      input: z.object({}),
+      kind: "read",
+      run: async () => {
+        marca = MARCA_CLF;
+        return { ok: true, message: fichaCompramelafoto() };
       },
     }),
     defineTool({
@@ -762,9 +780,21 @@ export function herramientasDeAtencion(
       input: z.object({
         motivo: z.string().min(3).max(200),
         evento: z.boolean().optional().describe("true si la charla es por la cobertura de un evento o una sesión (XV, boda, cumpleaños, bautismo, comunión, empresa, book)."),
+        compramelafoto: z.boolean().optional().describe("true si lo que no podés resolver es de CompraMeLaFoto (fotógrafos o compradores de la plataforma)."),
       }),
       kind: "read",
-      run: async ({ motivo, evento }) => {
+      run: async ({ motivo, evento, compramelafoto }) => {
+        // CompraMeLaFoto lo atiende el dueño, no el equipo del estudio (pedido de Daniel, 08/12/2026).
+        if (compramelafoto) {
+          marca = MARCA_CLF;
+          const persona = await deps.dueno(workspaceId).catch(() => null);
+          if (persona) {
+            pase = { persona, motivo: `CompraMeLaFoto: ${motivo.trim()}` };
+            return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona." };
+          }
+          motivoPersona = `CompraMeLaFoto: ${motivo.trim()}`;
+          return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona." };
+        }
         // Una consulta de evento queda asignada a la persona de ventas, no "sin asignar" (pedido de Daniel, 20/11/2026).
         if (evento) {
           const persona = await deps.vendedora(workspaceId).catch(() => null);
@@ -792,5 +822,5 @@ export function herramientasDeAtencion(
   const soloWhatsapp = new Set<string>(HERRAMIENTAS_SOLO_WHATSAPP);
   const tools = esInstagram ? todas.filter((t) => !soloWhatsapp.has(t.name)) : todas;
 
-  return { tools, pedidoDePersona: () => motivoPersona, pedidoDeSilencio: () => motivoSilencio, paseAVentas: () => pase };
+  return { tools, pedidoDePersona: () => motivoPersona, pedidoDeSilencio: () => motivoSilencio, paseAVentas: () => pase, marcaDelTurno: () => marca };
 }

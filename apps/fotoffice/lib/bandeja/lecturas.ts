@@ -12,6 +12,7 @@ import { CANALES, type Autor, type Canal, type Direccion, type EstadoDelChat, ty
 import { atiendeElBot, estadoVisible, puedeResponderLibre } from "./reglas";
 import { fragmentoDe, textoDeVistaPrevia, truncarSeguro, type Fragmento } from "./vista-previa";
 import { anunciosDeCampana, etiquetasDeAnuncios } from "./campanas";
+import { etiquetaDeMarca } from "./bot/compramelafoto";
 import { CAMPANA_VALIDA, FILTROS_POR_OMISION, ESTADOS_FILTRO, type FiltrosBandeja } from "./filtros";
 
 /**
@@ -53,6 +54,8 @@ export type ChatDeLista = {
   waId: string;
   canal: Canal;
   usuarioInstagram: string | null;
+  /** «CompraMeLaFoto» si la charla es de esa marca; null = el estudio. */
+  marca: string | null;
   estado: EstadoDelChat;
   /** Lo atiende el bot ahora (incluye la pausa vencida de un chat sin asignar). */
   atiendeElBot: boolean;
@@ -186,7 +189,7 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
   })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoMensajeEn: Date; ultimoEntranteEn: Date | null; noLeidos: number;
-    ultimoMensajeTexto: string | null; ultimoMensajeTipo: string | null; derivadoSinVerUserId: number | null; anuncioId: string | null;
+    ultimoMensajeTexto: string | null; ultimoMensajeTipo: string | null; derivadoSinVerUserId: number | null; anuncioId: string | null; marca?: string | null;
   }[];
   if (esperando) chats = chats.filter((c) => c.ultimoEntranteEn !== null && c.ultimoEntranteEn.getTime() >= c.ultimoMensajeEn.getTime()).slice(0, MAXIMO_CHATS);
 
@@ -206,6 +209,7 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
       waId: c.waId,
       canal: canalDe(c.canal),
       usuarioInstagram: c.usuarioInstagram ?? null,
+      marca: etiquetaDeMarca(c.marca),
       estado,
       atiendeElBot: atiendeElBot({ estado, asignadoUserId: c.asignadoUserId, botPausadoHasta: c.botPausadoHasta, ultimoEntranteEn: c.ultimoEntranteEn, botExcluido: c.botExcluido }, ahora),
       asignadoUserId: c.asignadoUserId,
@@ -253,6 +257,8 @@ export type DetalleDeChat = {
   waId: string;
   canal: Canal;
   usuarioInstagram: string | null;
+  /** «CompraMeLaFoto» si la charla es de esa marca; null = el estudio. */
+  marca: string | null;
   nombrePerfil: string | null;
   estado: EstadoDelChat;
   atiendeElBot: boolean;
@@ -281,7 +287,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
   const c = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoEntranteEn: Date | null; ultimoMensajeEn: Date; noLeidos: number;
-    resumen: string | null; resumenEn: Date | null;
+    resumen: string | null; resumenEn: Date | null; marca?: string | null;
   } | null;
   if (!c) return null;
 
@@ -315,6 +321,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
     waId: c.waId,
     canal: canalDe(c.canal),
     usuarioInstagram: c.usuarioInstagram ?? null,
+    marca: etiquetaDeMarca(c.marca),
     nombrePerfil: c.nombre,
     estado,
     atiendeElBot: atiendeElBot({ estado, asignadoUserId: c.asignadoUserId, botPausadoHasta: c.botPausadoHasta, ultimoEntranteEn: c.ultimoEntranteEn, botExcluido: c.botExcluido }, ahora),
