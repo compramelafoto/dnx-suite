@@ -7,7 +7,7 @@ import type { Aspecto } from "./collages/plantillas";
 import { dedicatoriasEntre, tituloDedicatoria, type GaleriaFestejo } from "./dedicatorias";
 import { esFiesta } from "./fechas";
 import { HORIZONTE_DIAS, SEPARACION_DIAS, instanteART, type AjustesHistorias, type Cuenta } from "./plan";
-import { etiquetasDeHistoria } from "./proveedores";
+import { etiquetasDeHistoria, TRAMOS_RESERVADOS } from "./proveedores";
 import { nombreDelEvento, nombresDePila, type TipoEvento } from "./tipo-evento";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -89,8 +89,6 @@ export function etiquetasParaHistoria(
 export const PREGUNTAS_PROTAGONISTAS = ["instagram", "novia_instagram", "novio_instagram"] as const;
 
 const URL_INSTAGRAM = /instagram\.com\/([^/?#\s]*)/i;
-/** Primeros tramos de instagram.com que no son una cuenta (publicación, reel, historias…). */
-const TRAMOS_RESERVADOS = new Set(["p", "reel", "reels", "stories", "explore", "tv", "accounts", "direct"]);
 
 /**
  * Cuenta de Instagram de una pregunta que pide justamente eso (`instagram`, `novia_instagram`,

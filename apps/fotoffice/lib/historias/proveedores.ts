@@ -23,6 +23,8 @@ export const HANDLES_DNX: Record<Cuenta, string> = { ESTUDIO: "dnxestudio", FOTO
 export const MAX_ETIQUETAS = 20;
 
 const URL_INSTAGRAM = /instagram\.com\/([A-Za-z0-9._]+)/i;
+/** Primeros tramos de instagram.com que no son una cuenta (publicación, reel, historias…). */
+export const TRAMOS_RESERVADOS: ReadonlySet<string> = new Set(["p", "reel", "reels", "stories", "explore", "tv", "accounts", "direct"]);
 // El @ no puede venir pegado a una letra, número, punto o guion bajo (eso es un mail).
 const ARROBA = /(?<![A-Za-z0-9._@])@([A-Za-z0-9._]{1,30})(?![A-Za-z0-9._])/;
 
@@ -37,7 +39,8 @@ function limpiar(handle: string): string | null {
  */
 export function extraerInstagram(texto: string): string | null {
   const url = URL_INSTAGRAM.exec(texto);
-  if (url) return limpiar(url[1]);
+  // instagram.com/p/…, /reel/…: es una publicación, no una cuenta (puede haber un @ más adelante).
+  if (url && !TRAMOS_RESERVADOS.has(url[1].toLowerCase())) return limpiar(url[1]);
   const arroba = ARROBA.exec(texto);
   if (arroba) return limpiar(arroba[1]);
   return null;

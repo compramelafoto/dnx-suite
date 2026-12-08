@@ -11,6 +11,12 @@ describe("extraerInstagram", () => {
   it("lee la URL de instagram.com", () => {
     expect(extraerInstagram("https://www.instagram.com/dj.fer/?igsh=abc")).toBe("dj.fer");
   });
+  it("una dirección de publicación, reel o historia no es una cuenta", () => {
+    expect(extraerInstagram("https://www.instagram.com/p/C1x2y3/")).toBeNull();
+    expect(extraerInstagram("instagram.com/reel/abc")).toBeNull();
+    expect(extraerInstagram("https://instagram.com/stories/dj.fer/123")).toBeNull();
+    expect(extraerInstagram("instagram.com/p/xyz y @dj.fer")).toBe("dj.fer");
+  });
   it("saca los puntos del final", () => {
     expect(extraerInstagram("@dj.fer.")).toBe("dj.fer");
   });
