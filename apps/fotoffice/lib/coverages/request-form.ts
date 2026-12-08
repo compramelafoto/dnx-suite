@@ -15,7 +15,9 @@
  */
 
 import { encodeGeohash, validateCoordinates } from "@repo/geo";
+import { correoParece } from "./antes-de-enviar";
 import {
+  choiceOptionDetail,
   DEFAULT_REQUEST_FORM_CONFIG,
   formatChoiceValue,
   REQUEST_FIELDS,
@@ -67,8 +69,9 @@ export type ParsedRequest = {
   expectedAttendees: number | null;
   /**
    * Los tres campos de elección. Se guardan con el valor del catálogo —nunca con lo que
-   * escribió el navegador— y, cuando la respuesta es "Otros", con el texto libre detrás:
-   * `OTROS: con carpa`. La forma está explicada en `formatChoiceValue`.
+   * escribió el navegador— y, cuando la respuesta elegida abre un renglón para aclarar, con esa
+   * aclaración detrás: `OTROS: con carpa`, `CON_RESTRICCIONES: no al salón`. La forma está
+   * explicada en `formatChoiceValue`.
    */
   venueKind: string | null;
   otherCoverage: string | null;
@@ -91,9 +94,6 @@ export type ParsedRequest = {
 export type RequestParseResult =
   | { ok: true; data: ParsedRequest }
   | { ok: false; error: string };
-
-/** Deliberadamente más estricta que la especificación: alcanza con aceptar lo que se escribe. */
-const EMAIL_RE = /^[^\s@,;]+@[^\s@,;.]+(?:\.[^\s@,;.]+)+$/;
 
 function texto(v: string | undefined): string | null {
   const t = v?.trim();
@@ -131,8 +131,13 @@ function fecha(v: string | undefined): Date | null {
  * puede decir cualquier cosa. Sin esta comprobación, la columna se llenaría de valores que
  * ninguna pantalla sabe leer y ningún recuento sabe contar.
  *
- * El texto libre de "Otros" sí viaja como lo escribió la persona —es su aclaración— pero sólo
- * detrás de una opción válida y recortado a un renglón (ver `formatChoiceValue`).
+ * La aclaración sí viaja como la escribió la persona —es suya— pero sólo detrás de una opción
+ * válida y recortada a un renglón (ver `formatChoiceValue`).
+ *
+ * **Una respuesta cuya aclaración es obligatoria no se guarda sin ella.** No es una formalidad:
+ * "pueden subir fotos, pero con restricciones" otorga el permiso de difusión, y sin la condición
+ * escrita queda guardado un sí sin límites. Es el único caso en que una elección frena el envío
+ * por algo que no es el valor en sí.
  */
 function eleccion(
   field: RequestFieldDef,
@@ -145,7 +150,11 @@ function eleccion(
   if (!permitidas.includes(elegido)) {
     return { ok: false, error: `Elegí una de las respuestas de «${field.label}».` };
   }
-  return { ok: true, value: formatChoiceValue(elegido, otroRaw ?? null) };
+  const detalle = choiceOptionDetail(field, elegido);
+  if (detalle?.required && !otroRaw?.trim()) {
+    return { ok: false, error: `Falta completar «${detalle.prompt}».` };
+  }
+  return { ok: true, value: formatChoiceValue(field, elegido, otroRaw ?? null) };
 }
 
 /**
@@ -208,7 +217,7 @@ export function parseCoverageRequest(
 
   const contactEmail = texto(crudo("contactEmail"))?.toLowerCase() ?? null;
   if (!contactEmail) return { ok: false, error: "Escribí un correo de contacto." };
-  if (!EMAIL_RE.test(contactEmail)) {
+  if (!correoParece(contactEmail)) {
     return { ok: false, error: "Ese correo no parece válido. Revisalo, por ahí quedó un error." };
   }
 
