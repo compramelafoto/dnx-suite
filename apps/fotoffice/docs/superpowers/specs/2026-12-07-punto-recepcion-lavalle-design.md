@@ -187,5 +187,6 @@ igual que la entrega.
    WhatsApp como siempre y el saldo se transfiere antes de retirar (mía: así Eve entrega sin tener
    que controlar pagos).
 2. **Plazo:** en el estudio el VHS está en hasta 7 días. ¿En Lavalle es igual? ¿Y para DVD y CD?
-4. **Días:** ¿Lavalle atiende de lunes a viernes, también sábados, domingos o feriados?
+4. ~~Días~~ **Respondida (Daniel, 07/12):** de lunes a sábado, de 8 a 19 h. Domingos no. Feriados:
+   tampoco (mía, si hay lista de feriados a mano; si no, el grupo contesta «Ese día no»).
 3. **Grabar discos:** ¿Lavalle graba CD o DVD nuevos, o sólo digitaliza?
