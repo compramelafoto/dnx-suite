@@ -154,14 +154,21 @@ export async function GaleriaPanel({
                 ) : null}
               </div>
               {vista.urlDescargarTodas ? (
-                <a
-                  href={vista.urlDescargarTodas}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-block text-sm underline"
-                >
-                  Descargar todas en SmugMug
-                </a>
+                <div className="space-y-1">
+                  <a
+                    href={vista.urlDescargarTodas}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block text-sm underline"
+                  >
+                    Descargar todas en SmugMug
+                  </a>
+                  <p className="fo-helper">
+                    La descarga completa la prepara SmugMug y la manda por correo: no baja en el
+                    momento ni queda registrada acá. La foto suelta sí se baja desde la foto
+                    grande, en el tamaño elegido arriba.
+                  </p>
+                </div>
               ) : null}
             </>
           ) : null}

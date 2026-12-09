@@ -110,6 +110,38 @@ export function limpiarCacheDeAlbumes(): void {
   cacheDatos.clear();
 }
 
+type RespuestaDeImagen = { Response?: { AlbumImage?: AlbumImageCrudo } };
+
+export type ResultadoDeFoto =
+  | { ok: true; foto: FotoDeAlbum }
+  | { ok: false; motivo: MotivoDeFalla };
+
+/**
+ * Una foto suelta, **pedida dentro de su álbum**.
+ *
+ * Es la comprobación de que la foto pertenece a ese álbum, y no un detalle de eficiencia: la ruta
+ * de descarga recibe la clave de la foto por la dirección, así que sin esto alguien con un enlace
+ * de una entrega podría bajar cualquier foto de la cuenta de SmugMug cambiando esa clave. SmugMug
+ * contesta 404 cuando la foto no está en ese álbum, y eso vuelve como `NO_EXISTE`.
+ *
+ * El `-0` del final es la versión de la imagen en el álbum: es lo que pide su API.
+ */
+export async function fotoDeAlbum(
+  albumKey: string,
+  imageKey: string,
+  deps: DepsSmugmug = {},
+): Promise<ResultadoDeFoto> {
+  const r = await pedirASmugmug<RespuestaDeImagen>(
+    `/album/${encodeURIComponent(albumKey)}/image/${encodeURIComponent(imageKey)}-0`,
+    deps,
+  );
+  if (!r.ok) return { ok: false, motivo: r.motivo };
+
+  const crudo = r.cuerpo.Response?.AlbumImage;
+  const foto = crudo ? mapearFoto(crudo) : null;
+  return foto ? { ok: true, foto } : { ok: false, motivo: "NO_EXISTE" };
+}
+
 /** El álbum en sí, no sus fotos: cómo se llama, dónde se ve y si se puede bajar entero. */
 export type DatosDeAlbum = {
   titulo: string | null;
