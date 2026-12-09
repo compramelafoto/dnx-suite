@@ -256,7 +256,10 @@ export function HeroBlockView({ config, blockId, data }: { config: HeroBlockConf
       // Con la foto entera, donde el texto no va sobre la foto (celular) se ve el fondo de la página.
       style={{
         backgroundColor: slides[0] && esEntera(slides[0]) ? undefined : "var(--wsite-secondary)",
-        ...(proporcionBanner ? { aspectRatio: String(proporcionBanner) } : {}),
+        // El techo es la pantalla: con una foto de 3:2 a 1440 px de ancho la proporción daría
+        // 951 px de alto y el banner taparía todo, sin dejar ver que la página sigue. Al topar,
+        // `cover` recorta lo mínimo (un 5% a 1440x900) en vez del 42% del alto fijo.
+        ...(proporcionBanner ? { aspectRatio: String(proporcionBanner), maxHeight: "100svh" } : {}),
       }}
       role={isCarousel ? "region" : undefined}
       aria-roledescription={isCarousel ? "carrusel" : undefined}
