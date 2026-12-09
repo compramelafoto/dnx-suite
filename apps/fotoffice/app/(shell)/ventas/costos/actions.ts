@@ -19,6 +19,7 @@ import {
   type FilaCosto,
 } from "@/lib/precios-proveedor/repositorio";
 import { analizarCsvLista } from "@/lib/precios-proveedor/csv";
+import { publicarParaTodos, type OpcionesPublicar, type ResultadoPublicarParaTodos } from "@/lib/labs-compartidos/publicar";
 import type { FilaVistaPrevia } from "@/lib/precios-proveedor/vista-previa";
 import type { TramoRedondeo } from "@/lib/precios-proveedor/redondeo";
 import { guardarAjustesFotolibro, type AjustesFotolibro } from "@/lib/fotolibro/catalogo-precios";
@@ -100,6 +101,17 @@ export async function aplicarListaAction(listaId: string): Promise<Resultado<{ a
     revalidatePath(COSTOS);
     revalidatePath(`${COSTOS}/listas`);
     revalidatePath("/ventas/catalogo");
+  }
+  return r;
+}
+
+/** Sólo super admin (lo vuelve a exigir `publicarParaTodos`): manda la lista a CLF como la del laboratorio. */
+export async function publicarParaTodosAction(listaId: string, opciones: OpcionesPublicar): Promise<ResultadoPublicarParaTodos> {
+  const { workspace, user } = await requireSalesAdmin();
+  const r = await publicarParaTodos(workspace.id, listaId, user, opciones);
+  if (r.ok) {
+    revalidatePath(COSTOS);
+    revalidatePath(`${COSTOS}/listas`);
   }
   return r;
 }
