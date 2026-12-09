@@ -30,6 +30,9 @@ import {
   coverageEventLabel,
   coverageStatusLabel,
 } from "@/lib/coverages/states";
+import { appUrl } from "@/lib/app-url";
+import { buildCallWhatsappText } from "@/lib/coverages/compartir";
+import { rolesParaElAviso } from "@/lib/coverages/convocatoria-en-palabras";
 import { ConvocatoriaPanel } from "./convocatoria-panel";
 import { CoordinadorPanel } from "./coordinador-panel";
 import { EquipoPanel, type RolProps } from "./equipo-panel";
@@ -167,6 +170,33 @@ export default async function FichaCoberturaPage({
       }
     : null;
 
+  /**
+   * El mensaje listo para pegar en el grupo de WhatsApp.
+   *
+   * Se arma sólo con la convocatoria publicada: un borrador no se comparte, y ofrecer el botón
+   * antes de publicar invitaría a mandar un enlace que todavía nadie puede abrir.
+   *
+   * Sale del servidor ya escrito. El componente cliente recibe un texto y lo copia al
+   * portapapeles: no recibe filas de la base, no formatea fechas y no sabe en qué zona horaria
+   * vive la institución — es la misma regla que sigue el resto de esta pantalla.
+   */
+  const textoParaCompartir =
+    cobertura.call && cobertura.call.status === "PUBLICADA"
+      ? buildCallWhatsappText({
+          callTitle: cobertura.call.title,
+          callUrl: `${appUrl()}/portal/coberturas/${cobertura.call.id}`,
+          startsAt: cobertura.startsAt,
+          endsAt: cobertura.endsAt,
+          addressLine: cobertura.addressLine,
+          city: cobertura.city,
+          publicSummary: cobertura.call.publicSummary,
+          eventDescription: cobertura.request.eventDescription,
+          keyMoments: cobertura.request.keyMoments,
+          applicationsCloseAt: cobertura.call.applicationsCloseAt,
+          roles: rolesParaElAviso(cobertura.roles),
+        })
+      : null;
+
   // Sólo se nombra si hay algo que decir: "confirmo que no habrá otros" no es una advertencia.
   const otraCobertura =
     cobertura.request.otherCoverage &&
@@ -253,6 +283,7 @@ export default async function FichaCoberturaPage({
         coverageStatus={cobertura.status}
         roles={estadosDeRol}
         call={call}
+        textoParaCompartir={textoParaCompartir}
         puedeCoordinar={puedeCoordinar}
       />
 

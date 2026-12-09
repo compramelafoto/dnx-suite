@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { EstadoConvocatoriaChip } from "@/components/coberturas/estado-chip";
 import type { EstadoDeRol } from "@/lib/coverages/cupos";
 import {
@@ -65,12 +65,18 @@ export function ConvocatoriaPanel({
   coverageStatus,
   roles,
   call,
+  textoParaCompartir,
   puedeCoordinar,
 }: {
   coverageId: string;
   coverageStatus: string;
   roles: EstadoDeRol[];
   call: CallProps;
+  /**
+   * El mensaje listo para pegar en un grupo, ya escrito por el servidor, o `null` si todavía no
+   * hay convocatoria publicada. Ver `lib/coverages/compartir.ts`.
+   */
+  textoParaCompartir: string | null;
   puedeCoordinar: boolean;
 }) {
   const [crearState, crear, creando] = useActionState(crearConvocatoriaAction, inicial);
@@ -171,6 +177,10 @@ export function ConvocatoriaPanel({
               desaparecía el único renglón que decía que algunos correos no habían salido. */}
           <Aviso state={publicarState} />
 
+          {call.status === "PUBLICADA" && puedeCoordinar && textoParaCompartir ? (
+            <CopiarParaElGrupo texto={textoParaCompartir} />
+          ) : null}
+
           {call.status === "PUBLICADA" && puedeCoordinar ? (
             <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
               <Aviso state={reenviarState} />
@@ -233,6 +243,66 @@ export function ConvocatoriaPanel({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * El mensaje de la convocatoria, copiado al portapapeles para pegarlo en un grupo.
+ *
+ * El correo le llega a cada voluntario por separado, pero Foto Positiva además lo comparte en su
+ * grupo de WhatsApp, y hasta ahora escribía a mano los mismos datos que ya están cargados acá.
+ * El texto lo arma el servidor (`lib/coverages/compartir.ts`) con las mismas funciones que el
+ * correo: este componente sólo lo copia.
+ *
+ * **Si el portapapeles falla, el texto aparece igual.** Pasa de verdad: un navegador sin permiso,
+ * una pestaña que perdió el foco, un teléfono viejo. Un botón que no hace nada y no dice por qué
+ * es un callejón sin salida, así que el texto se muestra seleccionable y quien lo necesita lo
+ * copia a mano.
+ */
+function CopiarParaElGrupo({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const [aMano, setAMano] = useState(false);
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+      // Vuelve a su estado normal: dejarlo en «Copiado» para siempre haría dudar de si el
+      // segundo clic hizo algo.
+      setTimeout(() => setCopiado(false), 2500);
+    } catch {
+      setAMano(true);
+    }
+  }
+
+  return (
+    <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
+      <button
+        type="button"
+        onClick={copiar}
+        className="fo-btn fo-btn-secondary min-h-11 text-sm"
+      >
+        {copiado ? "¡Copiado!" : "Copiar el mensaje para el grupo"}
+      </button>
+      <p className="fo-helper">
+        Copia la convocatoria entera —cuándo, dónde, de qué se trata, qué roles hacen falta— con
+        el enlace al final, lista para pegar en WhatsApp. Tiene los mismos datos que el correo.
+      </p>
+      {aMano ? (
+        <div className="space-y-1">
+          <p className="fo-helper">
+            Tu navegador no dejó copiarlo solo. Está acá abajo: seleccionalo y copialo a mano.
+          </p>
+          <textarea
+            readOnly
+            rows={10}
+            value={texto}
+            className="fo-input font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

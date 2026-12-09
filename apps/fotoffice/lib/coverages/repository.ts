@@ -285,6 +285,11 @@ export async function loadCoverage(input: { workspaceId: string; coverageId: str
           status: true,
           showcaseScope: true,
           otherCoverage: true,
+          // Los dos textos con los que se arma el aviso a los voluntarios: de qué se trata y
+          // cuál es el momento que no se puede perder. La ficha los usa para el texto que la
+          // coordinación copia al grupo, y son dos columnas más en el mismo `select`.
+          eventDescription: true,
+          keyMoments: true,
         },
       },
       roles: {
