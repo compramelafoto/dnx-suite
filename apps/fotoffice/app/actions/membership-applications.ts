@@ -286,7 +286,7 @@ export async function approveApplicationAction(
   // Sin cargos no hay nada que informar sobre cuotas: decir "se generaron 0 cuotas por $0"
   // haría dudar a la Secretaría de si la aprobación salió bien.
   const resumen = aplicarVocabulario(
-    r.chargeCount === 0
+    r.sinCargos
       ? `{Persona} N° ${r.memberNumber} creado. Sin cargos: la institución no cobra cuota.`
       : `{Persona} N° ${r.memberNumber} creado. Se generaron ${r.chargeCount} cuotas por $${r.totalArs}.`,
     vocabulary,
@@ -330,7 +330,7 @@ export async function approveApplicationAction(
       error: null,
       ok: resumen,
       warn: aplicarVocabulario(
-        r.chargeCount === 0
+        r.sinCargos
           ? `El email con el acceso no salió: ${invitacion.error} Reenviálo desde la ficha del {persona}.`
           : `El email con el acceso no salió: ${invitacion.error} Reenviálo desde la ficha del {persona}; sin acceso no puede pagar su ingreso.`,
         vocabulary,
@@ -428,7 +428,8 @@ async function aprobarSolaEIrAPagar(
         institution,
         membershipName: categoria?.category?.name ?? vocab.plural,
         activationUrl: invitationUrl,
-        totalLabel: formatMinorArs(decimalArsToMinor(r.totalArs)),
+        // Sin cargos no hay pago pendiente del que hablar.
+        totalLabel: r.sinCargos ? null : formatMinorArs(decimalArsToMinor(r.totalArs)),
         activationTtlLabel: INVITATION_TTL_LABEL,
         signature,
       }),

@@ -14,6 +14,12 @@ export type ApproveResult = {
   expiresAt: Date | null;
   /** Si el total incluye además la credencial impresa que pidió al asociarse. */
   includesPrintedCard: boolean;
+  /**
+   * La aprobación no generó cargo alguno, así que no hay nada que pagar: institución gratuita,
+   * o cuotas iniciales en cero y sin credencial. No es `chargeCount === 0`, que cuenta sólo las
+   * cuotas y dejaría afuera una credencial impresa impaga.
+   */
+  sinCargos: boolean;
   /** Con qué nombre y a qué dirección escribirle. */
   applicant: { firstName: string; email: string };
 };
@@ -137,6 +143,7 @@ export async function approveApplication(input: {
           chargeCount: plan.charges.filter((c) => c.concept === "INGRESO").length,
           expiresAt: plan.applicationUpdate.expiresAt,
           includesPrintedCard: plan.charges.some((c) => c.concept === "OTRO"),
+          sinCargos: plan.charges.length === 0,
           applicant: { firstName: application.firstName, email: application.email },
         };
       });

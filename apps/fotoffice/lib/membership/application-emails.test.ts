@@ -3,6 +3,7 @@ import { renderEmailSignature } from "@repo/communications/signature";
 import {
   buildApplicationAlertEmail,
   buildApplicationApprovedEmail,
+  buildSelfEnrollmentAccessEmail,
   buildApplicationExpiredEmail,
   buildApplicationReceivedEmail,
   buildApplicationRejectedEmail,
@@ -207,6 +208,17 @@ describe("aprobación", () => {
     expect(text).not.toContain("pagar");
   });
 
+  it("con cero cuotas pero credencial impresa paga, sigue pidiendo el pago", () => {
+    const { text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      includesPrintedCard: true,
+    });
+    expect(text).toContain("$24.000");
+    expect(text).toContain("credencial impresa");
+    expect(text).not.toContain("ya estás adentro");
+  });
+
   it("menciona la credencial impresa solo si la pagó", () => {
     const con = buildApplicationApprovedEmail({ ...APROBADA, includesPrintedCard: true });
     expect(con.text).toContain("credencial impresa");
@@ -341,5 +353,35 @@ describe("bienvenida", () => {
     expect(
       buildMembershipWelcomeEmail({ ...base, needsPhotoForPrintedCard: false }).text,
     ).not.toContain("tu foto");
+  });
+});
+
+/**
+ * Alta sin aprobación en una institución gratuita: la persona se suma sola y no paga nada.
+ * El correo de acceso no puede hablar de un pago pendiente que no existe.
+ */
+describe("acceso del alta sin aprobación", () => {
+  const ACCESO = {
+    firstName: "Ana",
+    institution: "Foto Positiva",
+    membershipName: "voluntarios",
+    activationUrl: "https://fotoffice.com/invitacion/abc123",
+    activationTtlLabel: "14 días",
+    signature,
+  };
+
+  it("nombra el pago pendiente cuando hay algo que pagar", () => {
+    const { text } = buildSelfEnrollmentAccessEmail({ ...ACCESO, totalLabel: "$24.000" });
+    expect(text).toContain("$24.000");
+  });
+
+  it("sin nada que pagar no menciona ningún pago", () => {
+    const { html, text } = buildSelfEnrollmentAccessEmail({ ...ACCESO, totalLabel: null });
+    for (const body of [html, text]) {
+      expect(body).toContain("Foto Positiva");
+      expect(body).toContain("https://fotoffice.com/invitacion/abc123");
+      expect(body).not.toContain("pago");
+      expect(body).not.toContain("$");
+    }
   });
 });
