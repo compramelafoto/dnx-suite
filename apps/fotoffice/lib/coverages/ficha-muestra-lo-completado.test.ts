@@ -43,21 +43,22 @@ const FICHA = readFileSync(
 /**
  * Los campos del catálogo que la ficha no lee de la solicitud, y por qué.
  *
- * Los dos primeros sí se muestran, pero desde el padrón de clientes, que es donde viven. Los
- * cuatro siguientes **no se muestran en ninguna parte porque no hay dónde guardarlos**: el
- * formulario los pregunta, `parseCoverageRequest` los devuelve y `submit.ts` no los escribe —no
- * existe la columna en `CoverageRequest`—. Arreglarlo es agregar columnas, no cambiar esta
- * pantalla; mientras no estén, mostrarlos es imposible y esta lista deja escrito el agujero en
- * vez de taparlo.
+ * Los tres que quedan no tienen columna propia en `CoverageRequest`: viven en el padrón de
+ * clientes. Dos de ellos la ficha los muestra desde ahí; el tercero, el nombre del contacto, ni
+ * eso, porque el padrón lo parte en nombre y apellido y en un cliente que ya existía puede ser
+ * otra persona.
+ *
+ * **La lista se vacía a medida que los agujeros se cierran.** `orgKind`, `orgWebsite` y
+ * `contactRole` estuvieron acá mientras el formulario los preguntaba, `parseCoverageRequest` los
+ * devolvía y `submit.ts` no los escribía porque no existía la columna. Ya tienen la suya, se
+ * guardan y la ficha los muestra, así que salieron: la lista deja escrito el agujero en vez de
+ * taparlo, y no se queda con el agujero una vez tapado.
  */
 const NO_SE_LEEN_DE_LA_SOLICITUD: Record<string, string> = {
   orgName: "se muestra desde el padrón, en «Quién lo pide» (client.businessName).",
   contactEmail: "se muestra desde el padrón, en «Quién lo pide» (client.email).",
   contactName:
     "no tiene columna propia: se parte en nombre y apellido del padrón, y en un cliente que ya existía puede ser otra persona.",
-  orgKind: "el formulario lo pregunta y no se guarda: falta la columna.",
-  orgWebsite: "el formulario lo pregunta y no se guarda: falta la columna.",
-  contactRole: "el formulario lo pregunta y no se guarda: falta la columna.",
 };
 
 describe("la ficha de una solicitud", () => {

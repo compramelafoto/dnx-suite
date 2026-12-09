@@ -314,15 +314,21 @@ export default async function FichaSolicitudPage({
         <h2 className="text-base font-semibold">Quién lo pide</h2>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <Dato label="Organización" valor={solicitud.client.businessName} />
-          <Dato label="Correo" valor={solicitud.client.email} />
+          <Dato label="Tipo de organización" valor={solicitud.orgKind} />
           {/*
-            El teléfono y el CUIT de la solicitud van primero, antes que los del padrón de
-            clientes: son los que esta organización escribió para ESTE pedido. La ficha del
-            cliente puede tener un teléfono de hace dos años (o el de otra persona, si el correo
-            coincidió con un cliente que ya existía); el de la solicitud es el de ahora.
+            El CUIT y el teléfono de la solicitud le ganan a los del padrón de clientes: son los
+            que esta organización escribió para ESTE pedido. La ficha del cliente puede tener un
+            teléfono de hace dos años (o el de otra persona, si el correo coincidió con un
+            cliente que ya existía); el de la solicitud es el de ahora.
+
+            El orden es el de la sección «Quiénes son» del formulario público: primero la
+            organización, después quién escribió en su nombre.
           */}
-          <DatoTelefono label="Teléfono" telefono={solicitud.contactPhone ?? solicitud.client.phone} />
           <Dato label="CUIT" valor={solicitud.orgTaxId ?? solicitud.client.docNumber} />
+          <Dato label="Sitio o redes" valor={solicitud.orgWebsite} />
+          <Dato label="Rol del contacto" valor={solicitud.contactRole} />
+          <Dato label="Correo" valor={solicitud.client.email} />
+          <DatoTelefono label="Teléfono" telefono={solicitud.contactPhone ?? solicitud.client.phone} />
         </dl>
       </section>
 
@@ -437,7 +443,7 @@ function Dato({
   return (
     <div className={ancho ? "sm:col-span-2" : undefined}>
       <dt className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">{label}</dt>
-      <dd className={`text-sm leading-relaxed${multilinea ? " whitespace-pre-line" : ""}`}>
+      <dd className={`break-words text-sm leading-relaxed${multilinea ? " whitespace-pre-line" : ""}`}>
         {valor}
       </dd>
     </div>

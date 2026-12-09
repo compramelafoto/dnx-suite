@@ -105,11 +105,16 @@ export async function saveCoverageRequest(input: {
             workspaceId: input.workspaceId,
             clientId: cliente.id,
             publicCode: nextPublicCode(ultimo?.publicCode ?? null, ahora.getFullYear()),
-            // El teléfono y el CUIT que la organización escribió no se pierden por angostar el
-            // emparejamiento de arriba: quedan acá, en la solicitud misma, en vez de en el
-            // padrón de clientes.
+            // Lo que la organización escribió sobre sí misma y sobre quién habla no se pierde
+            // por angostar el emparejamiento de arriba: queda acá, en la solicitud misma, en vez
+            // de en el padrón de clientes. Son datos de ESTE pedido —el teléfono de ahora, el
+            // rol de quien completó hoy el formulario— y no la ficha permanente de un cliente
+            // que puede ser de hace dos años o de otra persona.
             contactPhone: input.parsed.contactPhone,
             orgTaxId: input.parsed.orgTaxId,
+            orgKind: input.parsed.orgKind,
+            orgWebsite: input.parsed.orgWebsite,
+            contactRole: input.parsed.contactRole,
             tokenHash: hashTrackingToken(rawToken),
             tokenExpiresAt: trackingExpiryFrom(input.settings.trackingLinkTtlDays, ahora),
             eventTitle: input.parsed.eventTitle,

@@ -20859,6 +20859,20 @@ model CoverageRequest {
   /// CUIT/CUIL que escribió la organización. Mismo motivo que `contactPhone`: no se usa para
   /// emparejar en el formulario público.
   orgTaxId          String?
+  /// Qué tipo de organización dice ser, en sus palabras: asociación civil, fundación, club,
+  /// comedor, grupo de vecinos. Texto libre y no una lista a propósito: ninguna lista corta
+  /// abarca lo que hay, y una larga termina en "Otros". Ayuda a entender el pedido antes de
+  /// aceptarlo. Mismo criterio que `contactPhone`: es lo que la organización escribió para ESTE
+  /// pedido y no se usa para emparejar contra el padrón de clientes.
+  orgKind           String?
+  /// Sitio o redes de la organización, tal como lo escribió: puede ser una dirección web, un
+  /// usuario de Instagram, o las dos cosas en un renglón. Es con lo que quien coordina comprueba
+  /// que la organización existe y hace lo que dice.
+  orgWebsite        String?
+  /// Qué rol tiene en la organización la persona que completó el formulario (presidenta, prensa,
+  /// voluntaria). Dice con cuánta autoridad se está hablando: quien confirma una fecha no
+  /// siempre es quien pidió la cobertura.
+  contactRole       String?
 
   /// --- La necesidad fotográfica ---
   /// FOTO | VIDEO | AMBOS
