@@ -122,6 +122,7 @@ institución.
 | Pregunta | Decisión |
 |---|---|
 | ¿Qué cuenta de SmugMug? | **Una por institución**, la conecta el administrador una sola vez desde Integraciones. |
+| ¿Las carpetas por ONG? | **Ya existen** en la cuenta: se eligen, no se crean. Cuando entra una **ONG nueva**, FotOffice le crea la carpeta antes del álbum. |
 | ¿El álbum del evento? | **Lo crea FotOffice**, en la carpeta de esa ONG, con nombre y fecha del evento. Nadie entra a SmugMug a prepararlo. |
 | ¿Cuándo se crea? | Cuando **el primer voluntario acepta**. Uno por evento, no uno por voluntario. |
 | ¿Privacidad del álbum nuevo? | **Hereda la de la carpeta de la ONG.** No se inventa una regla nueva. |
@@ -298,7 +299,8 @@ Conectar la cuenta de SmugMug y poder leer sus carpetas y álbumes.
 - SmugMug en el catálogo y en la pantalla de Integraciones.
 - Cliente de lectura: usuario, carpetas, álbumes de una carpeta, fotos de un
   álbum.
-- **Elegir la carpeta de cada ONG** desde la ficha del cliente.
+- **Elegir la carpeta de cada ONG** desde la ficha del cliente, de entre las que ya
+  existen en la cuenta. Se guarda una vez y queda.
 - **Emparejar los 14 del histórico** por título, ONG y fecha, para revisar y
   confirmar a mano antes de guardar.
 
@@ -306,6 +308,8 @@ Sirve sola: cierra el histórico migrado y deja la cuenta conectada.
 
 ### Etapa 2 — El álbum del evento
 
+- **Crear la carpeta de la ONG** cuando es una ONG nueva y todavía no tiene una.
+  Las de las ONG que ya trabajaron con Foto Positiva están todas.
 - Crear el álbum cuando el primer voluntario acepta, heredando la privacidad de
   la carpeta.
 - La regla de borrado de las tres condiciones, con aviso al gestor cuando no se
@@ -365,8 +369,6 @@ Sirve sola: cierra el histórico migrado y deja la cuenta conectada.
 
 1. **Registrar la aplicación en SmugMug** y pasar clave y secreto. Bloquea todo.
 2. Decidir desde qué cuenta se registra: la de Foto Positiva o la de DNX.
-3. Confirmar que las carpetas por ONG ya existen en SmugMug, o si hay que
-   crearlas.
 
 ---
 
