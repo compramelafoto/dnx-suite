@@ -276,8 +276,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // una fila que ya se comprobó que es de esta institución. Es el segundo tipo legítimo —"la
     // que escribe una fila que acabamos de leer bajo el filtro"— y no se puede escribir de otra
     // forma: Prisma no acepta un `where` con relaciones en `update`.
+    //
+    // De 23 a 25 el 2026-12-09, por el acceso de la organización a la galería de su evento. Las
+    // dos nuevas son una de cada tipo legítimo: `fotofficeWorkspaceBranding.findUnique` es la que
+    // AVERIGUA de qué institución habla el enlace, a partir del slug de la dirección, y
+    // `coverageGalleryDownload.create` escribe en una tabla que no tiene columna de institución
+    // —cuelga del acceso, que sí la tiene— después de leer esa fila del acceso con su
+    // `workspaceId`. Todo lo demás del módulo nuevo filtra por institución en la consulta.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(23);
+    expect(declaradas.length).toBeLessThanOrEqual(25);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {
