@@ -396,6 +396,7 @@ export default async function WorkspaceSettingsPage() {
           activityType: normalizeFotofficeOrganizationType(branding?.activityType),
           specialties: branding?.specialties ?? [],
           logoUrl: branding?.logoUrl ?? null,
+          logoDarkUrl: branding?.logoDarkUrl ?? null,
           coverImageUrl: branding?.coverImageUrl ?? null,
           displayName: profile?.displayName ?? user.name ?? "",
         }}

@@ -7960,6 +7960,10 @@ model FotofficeWorkspaceBranding {
   publicSlug            String    @unique
   commercialName        String
   logoUrl               String?
+  /// El mismo logo, pero en negativo y con fondo transparente, para el menú lateral oscuro del
+  /// panel. Aparte de `logoUrl` y no en su lugar: el de siempre va en los correos, el sitio
+  /// público, el portal y el carnet, todos sobre blanco, donde una versión en blanco no se vería.
+  logoDarkUrl           String?
   coverImageUrl         String?
   /// Identidad general del workspace, no específico del Website — mismo criterio que logoUrl.
   faviconUrl            String?

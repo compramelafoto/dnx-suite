@@ -87,7 +87,12 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
     workspace !== null
       ? prisma.fotofficeWorkspaceBranding.findUnique({
           where: { workspaceId: workspace.id },
-          select: { commercialName: true, logoUrl: true, panelColor: true },
+          select: {
+            commercialName: true,
+            logoUrl: true,
+            logoDarkUrl: true,
+            panelColor: true,
+          },
         })
       : null,
     prisma.fotofficePhotographerProfile.findUnique({
@@ -132,6 +137,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
             roleSelector={selector}
             openGroups={openGroups}
             logoPropio={colorPanel ? (branding?.logoUrl ?? null) : null}
+            logoNegativo={colorPanel ? (branding?.logoDarkUrl ?? null) : null}
             bandejaNoLeidos={bandejaNoLeidos}
             bandejaDerivados={bandejaDerivados}
           />
