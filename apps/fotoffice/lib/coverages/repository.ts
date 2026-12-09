@@ -590,7 +590,14 @@ export async function loadMyAssignment(input: {
       // Quien ya quedó asignado es, más que nadie, quien necesita saber qué llevar: es el que
       // va a ir. Mostrarle sólo `requirements` lo dejaba sin el dato del flash.
       role: {
-        select: { name: true, requirements: true, equipmentRequired: true, minExperience: true },
+        select: {
+          name: true,
+          requirements: true,
+          equipmentRequired: true,
+          minExperience: true,
+          startsAt: true,
+          endsAt: true,
+        },
       },
       coverage: {
         select: {
@@ -968,6 +975,9 @@ export async function loadCallForPortal(input: { workspaceId: string; callId: st
               requirements: true,
               equipmentRequired: true,
               minExperience: true,
+              // El horario propio del rol, para los que no van todo el evento.
+              startsAt: true,
+              endsAt: true,
               vacancies: true,
               assignments: { select: { status: true, memberId: true } },
               applications: { select: { memberId: true } },

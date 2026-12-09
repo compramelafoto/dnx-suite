@@ -38,6 +38,15 @@ export type RolDeConvocatoria = {
   requirements: string | null;
   /** `CoverageRole.minExperience`. */
   minExperience: string | null;
+  /**
+   * El horario de ESTE rol, ya escrito, **sólo cuando no es el del evento entero**.
+   *
+   * «El de la apertura va de 8:30 a 9:30 y el del cierre de 12 a 14» es un dato que decide si
+   * alguien puede ir o no. Pero repetir «de 08:30 a 09:30» en el único rol de una cobertura que
+   * va de 08:30 a 09:30 es ruido que se lee tres veces en el mismo aviso, así que cuando
+   * coincide con el del evento no viaja: ya está arriba, en el renglón CUÁNDO.
+   */
+  horario: string | null;
 };
 
 /**
@@ -140,6 +149,8 @@ export function renglonDeRol(rol: RolDeConvocatoria): string {
       ? `${rol.name.trim()} — ${rol.lugaresLibres} ${rol.lugaresLibres === 1 ? "lugar libre" : "lugares libres"}`
       : `${rol.name.trim()} — completo, pero podés anotarte como suplente`,
   ];
+  // El horario va primero: es lo que decide si la persona puede ir, antes que lo que lleva.
+  if (rol.horario) partes.push(`Horario: ${rol.horario}`);
   const equipo = texto(rol.equipmentRequired);
   if (equipo) partes.push(`Hace falta llevar: ${equipo}`);
   const experiencia = texto(rol.minExperience);
@@ -147,6 +158,42 @@ export function renglonDeRol(rol: RolDeConvocatoria): string {
   const requisitos = texto(rol.requirements);
   if (requisitos) partes.push(`Además: ${requisitos}`);
   return `• ${partes.join(" · ")}`;
+}
+
+/**
+ * El horario propio de un rol, o `null` si no tiene uno distinto del evento.
+ *
+ * **Vacío y "igual al del evento" dan lo mismo acá, y es a propósito.** El formulario del panel
+ * precarga estas dos horas con las de la cobertura, para que quien gestiona el evento sólo
+ * tenga que corregirlas cuando ese rol va en otro tramo. El efecto es que la mayoría de los
+ * roles quedan guardados con el horario del evento: si eso se imprimiera, cada aviso diría dos
+ * veces la misma hora. Se compara y se calla.
+ *
+ * La comparación es por `getTime()` porque estas columnas son hora de reloj sin zona (ver
+ * `hora-local.ts`): dos `Date` con los mismos números UTC son la misma hora cargada.
+ */
+export function horarioDelRol(input: {
+  roleStartsAt: Date | null;
+  roleEndsAt: Date | null;
+  coverageStartsAt: Date;
+  coverageEndsAt: Date;
+}): string | null {
+  const { roleStartsAt, roleEndsAt, coverageStartsAt, coverageEndsAt } = input;
+  if (!roleStartsAt && !roleEndsAt) return null;
+
+  const mismoInicio = roleStartsAt?.getTime() === coverageStartsAt.getTime();
+  const mismoFin = roleEndsAt?.getTime() === coverageEndsAt.getTime();
+  if (mismoInicio && mismoFin) return null;
+
+  // Sólo una de las dos cargada: se dice lo que se sabe y no se inventa la otra punta.
+  if (!roleEndsAt) return `desde las ${horaArgentina(roleStartsAt!)} hs`;
+  if (!roleStartsAt) return `hasta las ${horaArgentina(roleEndsAt)} hs`;
+
+  // Dentro del mismo día del evento la fecha ya se dijo arriba: alcanzan las horas.
+  return fechaArgentina(roleStartsAt) === fechaArgentina(coverageStartsAt) &&
+    fechaArgentina(roleEndsAt) === fechaArgentina(roleStartsAt)
+    ? `de ${horaArgentina(roleStartsAt)} a ${horaArgentina(roleEndsAt)} hs`
+    : cuandoLabel(roleStartsAt, roleEndsAt);
 }
 
 /**
@@ -164,8 +211,18 @@ export function rolesParaElAviso(
     requirements: string | null;
     minExperience: string | null;
     equipmentRequired: string | null;
+    startsAt: Date | null;
+    endsAt: Date | null;
     assignments: readonly { status: string }[];
   }[],
+  /**
+   * El horario de la cobertura, para saber qué rol tiene uno DISTINTO.
+   *
+   * Es obligatorio y no tiene valor por omisión a propósito: sin él no se puede decidir si el
+   * horario del rol aporta algo, y un parámetro opcional haría que quien llame se olvide y el
+   * aviso repita la hora sin que nadie se entere.
+   */
+  evento: { startsAt: Date; endsAt: Date },
 ): RolDeConvocatoria[] {
   return roles.map((r) => ({
     name: r.name,
@@ -180,5 +237,11 @@ export function rolesParaElAviso(
     equipmentRequired: r.equipmentRequired,
     requirements: r.requirements,
     minExperience: r.minExperience,
+    horario: horarioDelRol({
+      roleStartsAt: r.startsAt,
+      roleEndsAt: r.endsAt,
+      coverageStartsAt: evento.startsAt,
+      coverageEndsAt: evento.endsAt,
+    }),
   }));
 }

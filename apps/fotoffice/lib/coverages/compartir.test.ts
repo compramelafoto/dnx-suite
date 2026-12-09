@@ -27,6 +27,7 @@ const BASE: ConvocatoriaParaVoluntario = {
     {
       name: "Fotógrafos",
       lugaresLibres: 2,
+      horario: null,
       equipmentRequired: "flash",
       requirements: null,
       minExperience: null,
@@ -96,6 +97,7 @@ describe("el mensaje para el grupo", () => {
         {
           name: "Fotógrafos",
           lugaresLibres: 0,
+          horario: null,
           equipmentRequired: null,
           requirements: null,
           minExperience: null,

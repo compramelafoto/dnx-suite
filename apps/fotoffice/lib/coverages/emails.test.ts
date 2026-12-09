@@ -298,6 +298,7 @@ describe("buildCallPublishedEmail", () => {
       {
         name: "Fotógrafo principal",
         lugaresLibres: 1,
+        horario: null,
         equipmentRequired: "Flash o un objetivo luminoso",
         requirements: null,
         minExperience: null,
@@ -305,6 +306,7 @@ describe("buildCallPublishedEmail", () => {
       {
         name: "Segundo fotógrafo",
         lugaresLibres: 2,
+        horario: null,
         equipmentRequired: null,
         requirements: "Traer tarjetas de sobra",
         minExperience: "Intermedia",
@@ -483,6 +485,7 @@ describe("buildCallPublishedEmail", () => {
           {
             name: "Fotógrafo principal",
             lugaresLibres: 1,
+            horario: null,
             equipmentRequired: "  ",
             requirements: null,
             minExperience: "",
@@ -498,7 +501,16 @@ describe("buildCallPublishedEmail", () => {
     it("un rol sin nombre no se lista", () => {
       const m = buildCallPublishedEmail({
         ...base,
-        roles: [{ name: "  ", lugaresLibres: 2, equipmentRequired: null, requirements: null, minExperience: null }],
+        roles: [
+          {
+            name: "  ",
+            lugaresLibres: 2,
+            horario: null,
+            equipmentRequired: null,
+            requirements: null,
+            minExperience: null,
+          },
+        ],
       });
       expect(m.text).not.toContain("Lo que hace falta:");
       expect(m.text).not.toContain("2 lugares libres");

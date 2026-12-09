@@ -38,6 +38,15 @@ export type RolProps = {
   minExperience: string | null;
   /** `CoverageRole.requirements`. */
   requirements: string | null;
+  /**
+   * Las dos horas para el formulario, en texto de `datetime-local`, **ya precargadas con las
+   * del evento** cuando el rol no tiene las suyas. Las arma el servidor con `escribirHoraLocal`:
+   * si se pasara el `Date` crudo, el navegador lo formatearía en la zona de quien mira.
+   */
+  horarioDesde: string;
+  horarioHasta: string;
+  /** El horario propio ya escrito («de 08:30 a 09:30 hs»), o `null` si es el del evento. */
+  horarioPropio: string | null;
   asignaciones: AsignacionProps[];
   postulaciones: PostulacionProps[];
 };
@@ -127,6 +136,7 @@ function QueHaceFalta({ rol, puedeCoordinar }: { rol: RolProps; puedeCoordinar: 
   const idBase = useId();
 
   const cargados: [string, string | null][] = [
+    ["Horario", rol.horarioPropio],
     ["Hace falta llevar", rol.equipmentRequired],
     ["Experiencia", rol.minExperience],
     ["Además", rol.requirements],
@@ -153,6 +163,44 @@ function QueHaceFalta({ rol, puedeCoordinar }: { rol: RolProps; puedeCoordinar: 
       {editando ? (
         <form action={guardar} className="space-y-3">
           <input type="hidden" name="roleId" value={rol.id} />
+          {/*
+           * Las dos horas vienen precargadas con las del evento: lo normal es que el rol vaya
+           * todo el evento, y escribir dos veces lo mismo es la forma más rápida de que queden
+           * distintas. Quien gestiona el evento sólo las toca cuando ese rol va en otro tramo
+           * —«el de la apertura de 8:30 a 9:30, el del cierre de 12 a 14»—, y si quedan iguales
+           * a las del evento no se imprimen en ningún lado: ya se dijeron arriba.
+           */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="fo-field-stack">
+              <label className="fo-label" htmlFor={`${idBase}-desde`}>
+                Este rol empieza
+              </label>
+              <input
+                id={`${idBase}-desde`}
+                name="startsAt"
+                type="datetime-local"
+                defaultValue={rol.horarioDesde}
+                className="fo-input"
+                disabled={guardando}
+              />
+            </div>
+            <div className="fo-field-stack">
+              <label className="fo-label" htmlFor={`${idBase}-hasta`}>
+                y termina
+              </label>
+              <input
+                id={`${idBase}-hasta`}
+                name="endsAt"
+                type="datetime-local"
+                defaultValue={rol.horarioHasta}
+                className="fo-input"
+                disabled={guardando}
+              />
+            </div>
+          </div>
+          <p className="fo-helper">
+            Vienen con el horario del evento. Cambialas sólo si este rol va en otro tramo.
+          </p>
           <Campo
             id={`${idBase}-equipo`}
             name="equipmentRequired"

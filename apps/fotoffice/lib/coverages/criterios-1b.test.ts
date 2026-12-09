@@ -422,6 +422,7 @@ describe("cada correo le llega a quien tiene que llegarle", () => {
         {
           name: "Fotógrafo principal",
           lugaresLibres: 1,
+          horario: null,
           equipmentRequired: null,
           requirements: null,
           minExperience: null,
