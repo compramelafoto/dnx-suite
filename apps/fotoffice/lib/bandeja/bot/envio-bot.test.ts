@@ -111,9 +111,18 @@ describe("enviarComoBot tras una propuesta del punto", () => {
 describe("pasarAPersona", () => {
   it("deja el chat para una persona y lo anota", async () => {
     const { chatId } = await escenario();
-    await pasarAPersona("w1", chatId, "presupuesto de boda", AHORA);
+    await pasarAPersona("w1", chatId, "presupuesto de boda", AHORA, "atencion", { responsable: async () => null });
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null });
     expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona: presupuesto de boda");
+  });
+
+  it("se lo asigna al responsable del destino, que lo ve como nuevo", async () => {
+    const { chatId } = await escenario();
+    const responsable = vi.fn(async () => ({ userId: 1123, nombre: "Eve" }));
+    await pasarAPersona("w1", chatId, "retira su VHS en Lavalle", AHORA, "punto", { responsable });
+    expect(responsable).toHaveBeenCalledWith("w1", chatId, "punto");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 1123, derivadoSinVerUserId: 1123 });
+    expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona (Eve): retira su VHS en Lavalle");
   });
 });
 

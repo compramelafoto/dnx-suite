@@ -1,4 +1,5 @@
 import { defineTool, z, type BotTool } from "@repo/dnx-bot";
+import { DESTINOS, type Destino } from "./derivacion";
 import { prisma } from "@repo/db";
 import { precioDeLista } from "@/lib/presupuestos/lista-precios";
 import { listProducts } from "@/lib/sales/repository";
@@ -350,6 +351,8 @@ export function herramientasDeAtencion(
 ): {
   tools: BotTool[];
   pedidoDePersona: () => string | null;
+  /** A quién va el chat que pidió `pasar_a_persona` (atención al público, el punto o el dueño). */
+  destinoDePersona: () => Destino;
   pedidoDeSilencio: () => string | null;
   /** XV y bodas: a quién queda asignado el chat después de este turno (spec 2026-11-20). */
   paseAVentas: () => { persona: Vendedora; motivo: string } | null;
@@ -358,6 +361,7 @@ export function herramientasDeAtencion(
 } {
   const deps: DepsAtencion = { ...DEPS, ...parciales };
   let motivoPersona: string | null = null;
+  let destinoPersona: Destino = "atencion";
   let motivoSilencio: string | null = null;
   let pase: { persona: Vendedora; motivo: string } | null = null;
   let marca: Marca | null = null;
@@ -780,10 +784,17 @@ export function herramientasDeAtencion(
       input: z.object({
         motivo: z.string().min(3).max(200),
         evento: z.boolean().optional().describe("true si la charla es por la cobertura de un evento o una sesión (XV, boda, cumpleaños, bautismo, comunión, empresa, book)."),
+        para: z
+          .enum(DESTINOS)
+          .optional()
+          .describe(
+            "Quién la atiende: \"atencion\" (por omisión) el equipo de atención al público del estudio; \"punto\" la persona del punto de recepción, cuando es por material que se entrega, se digitaliza o se retira en un punto (por ejemplo un VHS en Lavalle 525); \"dueno\" el dueño, para reclamos o quejas, devoluciones de dinero, descuentos o precios fuera de lista, propuestas comerciales, proveedores, prensa, o si pide hablar con el dueño.",
+          ),
         compramelafoto: z.boolean().optional().describe("true si lo que no podés resolver es de CompraMeLaFoto (fotógrafos o compradores de la plataforma)."),
       }),
       kind: "read",
-      run: async ({ motivo, evento, compramelafoto }) => {
+      run: async ({ motivo, evento, compramelafoto, para }) => {
+        destinoPersona = para ?? "atencion";
         // CompraMeLaFoto lo atiende el dueño, no el equipo del estudio (pedido de Daniel, 08/12/2026).
         if (compramelafoto) {
           marca = MARCA_CLF;
@@ -822,5 +833,5 @@ export function herramientasDeAtencion(
   const soloWhatsapp = new Set<string>(HERRAMIENTAS_SOLO_WHATSAPP);
   const tools = esInstagram ? todas.filter((t) => !soloWhatsapp.has(t.name)) : todas;
 
-  return { tools, pedidoDePersona: () => motivoPersona, pedidoDeSilencio: () => motivoSilencio, paseAVentas: () => pase, marcaDelTurno: () => marca };
+  return { tools, pedidoDePersona: () => motivoPersona, destinoDePersona: () => destinoPersona, pedidoDeSilencio: () => motivoSilencio, paseAVentas: () => pase, marcaDelTurno: () => marca };
 }

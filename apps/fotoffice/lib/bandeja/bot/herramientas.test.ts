@@ -160,6 +160,17 @@ describe("herramientasDeAtencion", () => {
     expect(h.pedidoDePersona()).toBeNull();
     await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "presupuesto de boda" }, { userId: 0, role: "CLIENTE", email: "", name: null });
     expect(h.pedidoDePersona()).toBe("presupuesto de boda");
+    expect(h.destinoDePersona()).toBe("atencion");
+  });
+
+  it("pasar_a_persona anota a quién va: el punto de recepción o el dueño", async () => {
+    const usuario = { userId: 0, role: "CLIENTE", email: "", name: null } as const;
+    const h = herramientasDeAtencion("w1", deps);
+    const t = h.tools.find((x) => x.name === "pasar_a_persona")!;
+    await t.run({ motivo: "retira su VHS", para: "punto" }, usuario);
+    expect(h.destinoDePersona()).toBe("punto");
+    await t.run({ motivo: "reclamo por una demora", para: "dueno" }, usuario);
+    expect(h.destinoDePersona()).toBe("dueno");
   });
 
   it("info_compramelafoto da la ficha de CompraMeLaFoto y marca la charla", async () => {

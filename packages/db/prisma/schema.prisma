@@ -27511,6 +27511,8 @@ model FotofficeWaConexion {
   igPageId      String?
   igUsuario     String?
   igActivo      Boolean  @default(false)
+  /// Atención al público: a quiénes pasa el bot los chats del estudio (al que tenga menos chats abiertos).
+  atencionUserIds Int[]  @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
