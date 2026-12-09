@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { descargarFoto, rutasDeDescarga } from "@/lib/coverages/galeria-descarga";
+import {
+  descargarFoto,
+  rutasDeDescarga,
+  type EntregaDeDescarga,
+} from "@/lib/coverages/galeria-descarga";
 import { vistaDeGaleria } from "@/lib/coverages/galeria-vista";
 import { limpiarCacheDeAlbumes } from "@/lib/smugmug/album";
 
@@ -35,7 +39,11 @@ function fetchDeSmugmug() {
 
 const albumDeps = () => ({ fetch: fetchDeSmugmug(), apiKey: "k" });
 
-const entrega = (campos: Partial<{ status: string; downloadSize: string }> = {}) => ({
+// Con el tipo puesto: sin esto `status` se ensancha a `string` y el compilador de CI lo rechaza,
+// aunque las pruebas pasen (vitest no chequea tipos).
+const entrega = (
+  campos: Partial<Pick<EntregaDeDescarga, "status" | "downloadSize">> = {},
+): EntregaDeDescarga => ({
   id: "ent-1",
   status: "APROBADO",
   url: null,
