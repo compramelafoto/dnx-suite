@@ -9,6 +9,7 @@ import {
 } from "@/lib/coverages/antes-de-enviar";
 import type { CoverageBrand } from "@/lib/coverages/branding";
 import type { ConsentKind } from "@/lib/coverages/consents";
+import type { LoEscrito } from "@/lib/coverages/lo-escrito";
 import {
   choiceOptionDetail,
   consentInputName,
@@ -144,6 +145,20 @@ export function CoverageRequestForm({
   // muestra ninguno: el de antes ya no describe lo que está pasando.
   const aviso = pending ? null : (avisoDeProblemas(pendientes) ?? state.error);
 
+  /**
+   * Lo que la ONG había escrito, cuando el servidor no pudo tomar el pedido.
+   *
+   * Es la otra mitad del arreglo. `alEnviar` frena los envíos que no iban a salir, pero hay
+   * rechazos que sólo el servidor conoce —la convocatoria cerrada, el cupo lleno, un pedido
+   * repetido, el tope de envíos—: ahí la acción corre, y al terminar React vacía el formulario.
+   * `form.reset()` no borra los campos: los devuelve a su valor por defecto, y corre después de
+   * que React aplicó las props de este render. Así que con lo escrito puesto acá abajo como
+   * `defaultValue` y `defaultChecked`, el reset restaura justamente lo que la persona completó.
+   *
+   * Por qué se eligió este camino y no interceptar el envío está en `lib/coverages/lo-escrito.ts`.
+   */
+  const escrito = state.valores;
+
   return (
     // `accentColor` pinta las tildes de los permisos con el color de la institución. Es una
     // propiedad del navegador: si el color no sirviera, la tilde vuelve sola a la del sistema.
@@ -181,7 +196,7 @@ export function CoverageRequestForm({
           <Etapa numero={i + 1} total={totalEtapas} titulo={seccion.legend} ayuda={seccion.hint} />
           <div className="space-y-4">
             {seccion.fields.map((campo) => (
-              <Campo key={campo.key} campo={campo} />
+              <Campo key={campo.key} campo={campo} escrito={escrito} />
             ))}
           </div>
         </fieldset>
@@ -201,11 +216,21 @@ export function CoverageRequestForm({
               key={c.kind}
               className="flex gap-3 rounded-lg border border-[var(--fo-border)] p-3 text-sm leading-relaxed"
             >
+              {/*
+                El tilde vuelve marcado si la persona lo había marcado y el servidor rechazó el
+                envío. No es un permiso puesto de antemano —nunca llega marcado la primera vez—
+                sino el propio clic de la persona, restaurado como el de cualquier otro campo: el
+                rechazo no lo decidió ella, y hacerla volver a leer y tildar cuatro permisos por
+                un cupo lleno es un castigo, no un recaudo. El registro legal no cambia: la fila
+                del permiso, con su texto y su versión, la escribe el servidor en el envío que sí
+                se toma, y ese envío empieza con un clic nuevo en «Enviar el pedido».
+              */}
               <input
                 type="checkbox"
                 name={consentInputName(c.kind)}
                 className="mt-0.5 size-5 shrink-0"
                 required={c.required}
+                defaultChecked={escrito?.[consentInputName(c.kind)] === "on"}
               />
               <span>
                 <span className="font-medium">
@@ -315,10 +340,16 @@ const CLASES_CONTROL =
  * estado son todos del mismo catálogo, y pasarlos de a uno era la forma de que algún día
  * quedara uno afuera. Los de elección se van por su propio camino porque no son un `input`
  * sino un grupo de controles con su nombre accesible.
+ *
+ * `escrito` es lo que vuelve del servidor cuando el envío no se pudo tomar. Va como valor por
+ * defecto del control, que es a lo que React devuelve el formulario al terminar la acción.
  */
-function Campo({ campo }: { campo: ResolvedRequestField }) {
+function Campo({ campo, escrito }: { campo: ResolvedRequestField; escrito?: LoEscrito }) {
   const obligatorio = campo.state === "OBLIGATORIO";
-  if (campo.input === "choice") return <CampoEleccion campo={campo} required={obligatorio} />;
+  const puesto = escrito?.[campo.key];
+  if (campo.input === "choice") {
+    return <CampoEleccion campo={campo} required={obligatorio} escrito={escrito} />;
+  }
   /*
     La dirección es el único campo del catálogo que no es sólo texto: además de escribirse, se
     puede marcar en un mapa. El control vive en `components/coberturas/ubicacion-del-evento.tsx`
@@ -338,6 +369,9 @@ function Campo({ campo }: { campo: ResolvedRequestField }) {
         hint={campo.hint}
         required={obligatorio}
         clasesControl={CLASES_CONTROL}
+        direccionInicial={puesto}
+        latitudInicial={escrito?.latitude}
+        longitudInicial={escrito?.longitude}
       />
     );
   }
@@ -349,13 +383,20 @@ function Campo({ campo }: { campo: ResolvedRequestField }) {
       </span>
       {campo.hint ? <Ayuda texto={campo.hint} /> : null}
       {campo.input === "textarea" ? (
-        <textarea name={campo.key} rows={3} className={CLASES_CONTROL} required={obligatorio} />
+        <textarea
+          name={campo.key}
+          rows={3}
+          className={CLASES_CONTROL}
+          required={obligatorio}
+          defaultValue={puesto}
+        />
       ) : (
         <input
           name={campo.key}
           type={campo.input}
           className={CLASES_CONTROL}
           required={obligatorio}
+          defaultValue={puesto}
         />
       )}
     </label>
@@ -390,11 +431,16 @@ function Ayuda({ texto }: { texto: string }) {
 function CampoEleccion({
   campo,
   required,
+  escrito,
 }: {
   campo: ResolvedRequestField;
   required: boolean;
+  escrito?: LoEscrito;
 }) {
-  const [elegida, setElegida] = useState("");
+  // Arranca en lo que vuelva del servidor: así, cuando la respuesta llega sin pasar por el
+  // navegador —un envío sin JavaScript—, el renglón para aclarar aparece ya abierto con lo que
+  // la persona había escrito, y no vacío al lado de una respuesta elegida.
+  const [elegida, setElegida] = useState(escrito?.[campo.key] ?? "");
   const opciones = requestFieldOptions(campo);
   const detalle = choiceOptionDetail(campo, elegida);
 
@@ -411,11 +457,21 @@ function CampoEleccion({
             key={opcion.value}
             className="flex min-h-11 cursor-pointer items-start gap-3 rounded-lg border border-[var(--fo-border)] p-3 text-base leading-relaxed has-[:checked]:border-[var(--fo-accent)]"
           >
+            {/*
+              `defaultChecked` y no `checked`: la respuesta elegida es la única cosa del
+              formulario que además se perdía al mandarla de nuevo. React no sincroniza el valor
+              por defecto de un control que maneja él (`checked`), así que el reset del final de
+              la acción devolvía el grupo a «ninguna elegida» —y el `FormData` del siguiente
+              intento salía sin la respuesta, aunque en la pantalla el renglón para aclarar
+              siguiera abierto—. Marcándolo así, el valor por defecto acompaña a cada clic y el
+              reset deja elegida la misma respuesta. `elegida` queda sólo para saber si hay que
+              dibujar el renglón para aclarar.
+            */}
             <input
               type="radio"
               name={campo.key}
               value={opcion.value}
-              checked={elegida === opcion.value}
+              defaultChecked={elegida === opcion.value}
               onChange={() => setElegida(opcion.value)}
               className="mt-0.5 size-5 shrink-0"
               required={required}
@@ -436,6 +492,7 @@ function CampoEleccion({
               name={requestFieldOtherInputName(campo.key)}
               type="text"
               className={CLASES_CONTROL}
+              defaultValue={escrito?.[requestFieldOtherInputName(campo.key)]}
               maxLength={OTHER_TEXT_MAX_LENGTH}
               required={detalle.required}
             />
