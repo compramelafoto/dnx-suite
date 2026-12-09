@@ -155,9 +155,16 @@ export default async function PortalCoberturaDetallePage({
               <li key={r.id} className="fo-card space-y-3 p-5">
                 <div className="space-y-1">
                   <p className="font-medium">{r.name}</p>
-                  {r.requirements ? (
-                    <p className="text-sm text-[var(--fo-muted)]">{r.requirements}</p>
-                  ) : null}
+                  {/*
+                   * Los tres, no uno.
+                   *
+                   * El correo decía «Hace falta llevar: flash» y esta pantalla —a la que se
+                   * llega desde ese mismo correo— mostraba sólo `requirements`: quien venía a
+                   * anotarse veía MENOS de lo que le habían prometido, justo el dato con el que
+                   * decide si puede. Los títulos son los del correo, a propósito: es el mismo
+                   * dato y tiene que leerse igual en los dos lados.
+                   */}
+                  <QueHaceFalta rol={r} />
                   <p className="text-sm">
                     {lugaresLibres(r.estado) > 0
                       ? `${lugaresLibres(r.estado)} ${
@@ -198,5 +205,39 @@ function Dato({ label, valor }: { label: string; valor: string }) {
       <span className="text-[var(--fo-muted)]">{label}: </span>
       {valor}
     </p>
+  );
+}
+
+/**
+ * Qué hace falta para un rol, los tres renglones.
+ *
+ * **Los títulos son los mismos que usa el correo** («Hace falta llevar», «Experiencia»,
+ * «Además»), y no es cosmética: a esta pantalla se llega desde ese correo, y leer el mismo dato
+ * con dos nombres distintos hace dudar de si es el mismo dato.
+ *
+ * Lo que no está no deja renglón, igual que en el correo: un rol sin requisitos no muestra
+ * «Hace falta llevar: —».
+ */
+function QueHaceFalta({
+  rol,
+}: {
+  rol: { equipmentRequired: string | null; minExperience: string | null; requirements: string | null };
+}) {
+  const renglones: [string, string | null][] = [
+    ["Hace falta llevar", rol.equipmentRequired],
+    ["Experiencia", rol.minExperience],
+    ["Además", rol.requirements],
+  ];
+  const cargados = renglones.filter(([, valor]) => valor);
+  if (cargados.length === 0) return null;
+
+  return (
+    <ul className="space-y-1">
+      {cargados.map(([titulo, valor]) => (
+        <li key={titulo} className="text-sm leading-relaxed text-[var(--fo-muted)]">
+          <span className="font-medium text-[var(--fo-text)]">{titulo}:</span> {valor}
+        </li>
+      ))}
+    </ul>
   );
 }

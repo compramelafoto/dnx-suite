@@ -587,7 +587,11 @@ export async function loadMyAssignment(input: {
       status: true,
       origin: true,
       respondBy: true,
-      role: { select: { name: true, requirements: true } },
+      // Quien ya quedó asignado es, más que nadie, quien necesita saber qué llevar: es el que
+      // va a ir. Mostrarle sólo `requirements` lo dejaba sin el dato del flash.
+      role: {
+        select: { name: true, requirements: true, equipmentRequired: true, minExperience: true },
+      },
       coverage: {
         select: {
           title: true,
@@ -958,7 +962,12 @@ export async function loadCallForPortal(input: { workspaceId: string; callId: st
             select: {
               id: true,
               name: true,
+              // Los tres requisitos, no uno. El correo los manda los tres y esta pantalla es a
+              // la que se llega desde ese correo: traer sólo `requirements` hacía que el
+              // voluntario viera menos de lo que le habían prometido.
               requirements: true,
+              equipmentRequired: true,
+              minExperience: true,
               vacancies: true,
               assignments: { select: { status: true, memberId: true } },
               applications: { select: { memberId: true } },

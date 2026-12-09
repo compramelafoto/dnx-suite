@@ -89,6 +89,9 @@ export default async function FichaCoberturaPage({
     nombre: r.name,
     vacancies: r.vacancies,
     libres: lugaresLibres(estadosDeRol[i]),
+    equipmentRequired: r.equipmentRequired,
+    minExperience: r.minExperience,
+    requirements: r.requirements,
     // Solo las asignaciones vivas: una rechazada o cancelada bajo el título "quién quedó" diría
     // lo contrario de lo que pasó. El historial de la cobertura guarda todas.
     asignaciones: r.assignments

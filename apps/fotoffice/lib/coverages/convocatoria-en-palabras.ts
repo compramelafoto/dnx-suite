@@ -24,9 +24,9 @@ import { ASSIGNMENT_LIVE_STATUSES } from "./states";
  * se cuentan asignaciones— y es "lo que quedaba cuando salió el correo", no una verdad eterna:
  * por eso el correo lo aclara al pie.
  *
- * Los tres campos de requisitos son los del rol (`CoverageRole`) y hoy casi siempre vienen
- * vacíos, porque todavía no hay pantalla que los escriba: el armado tiene que salir prolijo sin
- * ellos, no a pesar de ellos.
+ * Los tres campos de requisitos son los del rol (`CoverageRole`). Se cargan desde el panel, en
+ * el bloque «Qué hace falta para este rol» de cada rol del equipo, y siguen siendo opcionales:
+ * el armado tiene que salir prolijo sin ellos, no a pesar de ellos.
  */
 export type RolDeConvocatoria = {
   name: string;
