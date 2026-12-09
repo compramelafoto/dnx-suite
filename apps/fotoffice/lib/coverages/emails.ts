@@ -273,14 +273,14 @@ export function buildCoordinatorAssignedEmail(input: {
   publicCode: string;
   eventTitle: string;
   contactName: string;
-  /** Ya redactada por `referenciaParaLaOrganizacion`. Nunca vacía: sin coordinador no sale nada. */
+  /** Ya redactada por `referenciaParaLaOrganizacion`. Nunca vacía: sin nadie asignado no sale nada. */
   referencia: string;
 }): EmailBody {
   return compose({
-    subject: `Quién coordina tu pedido ${input.publicCode}`,
+    subject: `Quién gestiona tu pedido ${input.publicCode}`,
     greetingName: input.contactName,
     paragraphs: [
-      `Te contamos quién va a coordinar «${input.eventTitle}» de nuestro lado.`,
+      `Te contamos quién va a gestionar «${input.eventTitle}» de nuestro lado.`,
       input.referencia,
       "Cualquier cosa que necesites de acá al día de la actividad, contestá este correo y lo vemos.",
     ],

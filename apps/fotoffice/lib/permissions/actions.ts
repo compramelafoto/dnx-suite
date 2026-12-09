@@ -58,7 +58,7 @@ export const MODULE_ACTIONS: Readonly<Record<string, readonly ModuleActionDef[]>
   [COVERAGES_MODULE_KEY]: [
     {
       key: COVERAGES_COORDINATE_ACTION,
-      label: "Coordinar coberturas",
+      label: "Gestionar eventos de coberturas",
       description: "Aprobar, rechazar, cerrar, asignar equipo, convocatorias y ajustes.",
     },
   ],

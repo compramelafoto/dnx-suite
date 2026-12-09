@@ -59,7 +59,7 @@ export default async function PortalCoberturasPage() {
       <div className="space-y-6">
         <Header />
         <section className="fo-card p-6 text-sm text-[var(--fo-muted)]">
-          Todavía no estás habilitado para anotarte a una cobertura. Hablá con la coordinación
+          Todavía no estás habilitado para anotarte a una cobertura. Hablá con quien gestiona
           si querés sumarte como voluntario.
         </section>
       </div>

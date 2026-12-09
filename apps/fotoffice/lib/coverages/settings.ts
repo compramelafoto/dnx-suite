@@ -85,10 +85,10 @@ export const ASSIGNMENT_MODES = ["DIRECTA", "ABIERTA", "AUTOMATICA", "MIXTA"] as
 export type AssignmentMode = (typeof ASSIGNMENT_MODES)[number];
 
 export const ASSIGNMENT_MODE_LABELS: Record<AssignmentMode, string> = {
-  DIRECTA: "El coordinador invita a quien elige",
+  DIRECTA: "Quien gestiona el evento invita a quien elige",
   ABIERTA: "Se publica y quien quiera se postula",
   AUTOMATICA: "El sistema propone candidatos",
-  MIXTA: "Se publica, se postulan y el coordinador confirma",
+  MIXTA: "Se publica, se postulan y quien gestiona el evento confirma",
 };
 
 /**
