@@ -114,6 +114,17 @@ export const COVERAGE_EMAIL_KEYS = {
   TRACKING_LINK: "fotoffice.coverages.tracking-link",
   /** Se publicó una convocatoria. Sale a cada colaborador activo, por separado. */
   CALL_PUBLISHED: "fotoffice.coverages.call-published",
+  /**
+   * El mismo correo de arriba, pero mandado a quien coordina para que lo vea antes —o después—
+   * de que salga de verdad. Un solo destinatario: quien aprieta el botón.
+   *
+   * **Clave propia, y es la pieza que hace que esto funcione.** El reenvío saltea a quien ya
+   * tiene un envío exitoso registrado, y busca por esta clave: si la prueba se anotara como
+   * `CALL_PUBLISHED`, quien la pidió quedaría marcado como ya avisado y el aviso de verdad no le
+   * llegaría nunca. Separadas, la prueba queda registrada —que es lo que uno quiere para poder
+   * contestar «¿la mandaste?»— sin ensuciar la cuenta de quién recibió el aviso real.
+   */
+  CALL_PUBLISHED_PRUEBA: "fotoffice.coverages.call-published.prueba",
   /** Alguien quedó seleccionado o se lo invitó directo. Sale a esa persona. */
   ASSIGNMENT_INVITED: "fotoffice.coverages.assignment-invited",
   /** Alguien confirmó su lugar. Sale a la coordinación. */

@@ -325,45 +325,9 @@ export async function reenviarAvisoConvocatoriaAction(
   const { workspace } = await requireCoveragesCoordinator();
   const callId = formData.get("callId")?.toString() ?? "";
 
-  const call = await prisma.coverageCall.findFirst({
-    where: { id: callId, workspaceId: workspace.id },
-    select: {
-      id: true,
-      title: true,
-      publicSummary: true,
-      applicationsCloseAt: true,
-      status: true,
-      publishedAt: true,
-      createdAt: true,
-      coverageId: true,
-      visibility: true,
-      visibilityValues: true,
-      // Lo mismo que lee la publicación: el reenvío manda EL MISMO correo, no una versión
-      // recortada. Los lugares libres sí se recalculan acá, que es lo correcto: en el reenvío
-      // ya puede haberse anotado gente.
-      coverage: {
-        select: {
-          title: true,
-          startsAt: true,
-          endsAt: true,
-          addressLine: true,
-          city: true,
-          request: { select: { eventDescription: true, keyMoments: true } },
-          roles: {
-            select: {
-              name: true,
-              vacancies: true,
-              requirements: true,
-              minExperience: true,
-              equipmentRequired: true,
-              assignments: { select: { status: true } },
-            },
-          },
-        },
-      },
-    },
-  });
-  if (!call) return { error: "No encontramos esa convocatoria.", ok: null };
+  const cargada = await cargarConvocatoriaParaElAviso({ callId, workspaceId: workspace.id });
+  if (!cargada) return { error: "No encontramos esa convocatoria.", ok: null };
+  const { call, detalle } = cargada;
   if (call.status !== "PUBLICADA") {
     return { error: "El aviso se reenvía mientras la convocatoria está publicada.", ok: null };
   }
@@ -373,17 +337,7 @@ export async function reenviarAvisoConvocatoriaAction(
     callId: call.id,
     callTitle: call.title,
     coverageTitle: call.coverage.title,
-    detalle: {
-      startsAt: call.coverage.startsAt,
-      endsAt: call.coverage.endsAt,
-      addressLine: call.coverage.addressLine,
-      city: call.coverage.city,
-      publicSummary: call.publicSummary,
-      eventDescription: call.coverage.request.eventDescription,
-      keyMoments: call.coverage.request.keyMoments,
-      applicationsCloseAt: call.applicationsCloseAt,
-      roles: rolesParaElAviso(call.coverage.roles),
-    },
+    detalle,
     alcance: call,
     // `publishedAt` es lo que acota la búsqueda en el registro a los envíos de ESTA corrida de
     // avisos. Si faltara —una convocatoria publicada antes de que se guardara esa fecha—, la
@@ -408,6 +362,140 @@ export async function reenviarAvisoConvocatoriaAction(
     error: null,
     ok: `Reenviado a ${salieron} ${salieron === 1 ? "colaborador" : "colaboradores"}.`,
     warn: avisoDeAvisosQueFaltan(resultado, "Se reenvió"),
+  };
+}
+
+/**
+ * Lee de la base todo lo que necesita el correo de una convocatoria, y lo deja armado.
+ *
+ * Lo usan el reenvío y la prueba. Son el MISMO correo —esa es la gracia de los dos— y tenerlo
+ * en un solo lugar es lo que garantiza que lo siga siendo: una consulta copiada se desincroniza
+ * el día que alguien agrega un dato al correo y actualiza una sola de las copias.
+ *
+ * Los lugares libres se recalculan en cada llamada, que es lo correcto: entre la publicación y
+ * el reenvío ya puede haberse anotado gente.
+ */
+async function cargarConvocatoriaParaElAviso(input: { callId: string; workspaceId: string }) {
+  const call = await prisma.coverageCall.findFirst({
+    where: { id: input.callId, workspaceId: input.workspaceId },
+    select: {
+      id: true,
+      title: true,
+      publicSummary: true,
+      applicationsCloseAt: true,
+      status: true,
+      publishedAt: true,
+      createdAt: true,
+      coverageId: true,
+      visibility: true,
+      visibilityValues: true,
+      coverage: {
+        select: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          addressLine: true,
+          city: true,
+          request: { select: { eventDescription: true, keyMoments: true } },
+          roles: {
+            select: {
+              name: true,
+              vacancies: true,
+              requirements: true,
+              minExperience: true,
+              equipmentRequired: true,
+              assignments: { select: { status: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!call) return null;
+
+  const detalle: ConvocatoriaParaVoluntario = {
+    startsAt: call.coverage.startsAt,
+    endsAt: call.coverage.endsAt,
+    addressLine: call.coverage.addressLine,
+    city: call.coverage.city,
+    publicSummary: call.publicSummary,
+    eventDescription: call.coverage.request.eventDescription,
+    keyMoments: call.coverage.request.keyMoments,
+    applicationsCloseAt: call.applicationsCloseAt,
+    roles: rolesParaElAviso(call.coverage.roles),
+  };
+
+  return { call, detalle };
+}
+
+/**
+ * «Mandármela a mí primero»: el correo de la convocatoria, tal cual lo va a recibir un
+ * voluntario, a la casilla de quien lo pide.
+ *
+ * Existe porque el aviso de verdad no se podía ensayar. El reenvío le escribe sólo a quien
+ * todavía no lo recibió —y hace bien—, así que la única forma de volver a ver el correo era
+ * mandárselo a voluntarios reales, con una convocatoria de prueba en la casilla de gente que no
+ * tiene nada que ver.
+ *
+ * Tres decisiones, y cada una tiene su motivo:
+ *
+ * - **Un solo destinatario: el de la sesión.** No hay campo para escribir otra dirección. Lo que
+ *   se prueba acá es cómo se ve el correo, y para eso alcanza la casilla propia; un campo libre
+ *   convertiría este botón en una forma de mandarle el aviso a cualquiera, salteando el padrón.
+ *
+ * - **Se registra con su propia clave** (`CALL_PUBLISHED_PRUEBA`). Es la pieza que hace que esto
+ *   no rompa nada: el reenvío saltea a quien ya tiene un envío exitoso de `CALL_PUBLISHED`, así
+ *   que anotar la prueba con esa misma clave dejaría a quien la pidió marcado como ya avisado, y
+ *   el aviso de verdad no le llegaría nunca.
+ *
+ * - **Funciona con la convocatoria en borrador**, que es justo cuando sirve: verla antes de que
+ *   salga. Manda lo que está GUARDADO, no lo que haya escrito a medias en el formulario, y la
+ *   pantalla lo aclara.
+ */
+export async function enviarmeElAvisoDePruebaAction(
+  _prev: ConvocatoriaState | undefined,
+  formData: FormData,
+): Promise<ConvocatoriaState> {
+  const { workspace, user } = await requireCoveragesCoordinator();
+  const callId = formData.get("callId")?.toString() ?? "";
+
+  const destino = user.email?.trim();
+  if (!destino) {
+    return { error: "Tu cuenta no tiene una dirección de correo donde mandártela.", ok: null };
+  }
+
+  const cargada = await cargarConvocatoriaParaElAviso({ callId, workspaceId: workspace.id });
+  if (!cargada) return { error: "No encontramos esa convocatoria.", ok: null };
+  const { call, detalle } = cargada;
+
+  const contexto = await loadWorkspaceEmailContext(workspace.id);
+  const base = appUrl();
+  const cuerpo = buildCallPublishedEmail({
+    context: contexto,
+    // El nombre de pila, igual que en el aviso real: el saludo es parte de lo que se está
+    // mirando. Sin nombre cargado el correo saluda sin nombre, que también es lo que vería un
+    // colaborador en esa situación.
+    greetingName: user.name?.trim().split(/\s+/)[0] ?? null,
+    callTitle: call.title,
+    coverageTitle: call.coverage.title,
+    callUrl: base ? `${base}/portal/coberturas/${call.id}` : "",
+    ...detalle,
+  });
+
+  const resultado = await sendAndLogEmail({
+    workspaceId: workspace.id,
+    to: destino,
+    templateKey: COVERAGE_EMAIL_KEYS.CALL_PUBLISHED_PRUEBA,
+    body: cuerpo,
+    userId: user.id,
+  });
+
+  if (resultado.status !== "SENT") {
+    return { error: `No se pudo mandar la prueba a ${destino}.`, ok: null };
+  }
+  return {
+    error: null,
+    ok: `Te la mandamos a ${destino}. Si no aparece, mirá en correo no deseado.`,
   };
 }
 
