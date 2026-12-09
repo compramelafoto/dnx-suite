@@ -1,11 +1,20 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BotonesDeCalendario } from "@/components/coberturas/botones-de-calendario";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
 import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace";
+import { appUrl } from "@/lib/app-url";
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
 import { loadMyAssignment } from "@/lib/coverages/repository";
-import { ASSIGNMENT_LIVE_STATUSES, assignmentStatusLabel } from "@/lib/coverages/states";
+import {
+  ASSIGNMENT_LIVE_STATUSES,
+  assignmentStatusLabel,
+} from "@/lib/coverages/states";
+import {
+  enlaceGoogleCalendar,
+  type EventoParaAgendar,
+} from "@/lib/coverages/calendario";
 import { fechaHoraArgentina, horaArgentina } from "@/lib/coverages/format";
 import { ResponderForm } from "./responder-form";
 
@@ -43,9 +52,13 @@ export default async function PortalInvitacionPage({
   const user = await requireAuth();
   const { id } = await params;
 
-  const enlace = await resolverEnlaceDeInvitacion({ userId: user.id, assignmentId: id });
+  const enlace = await resolverEnlaceDeInvitacion({
+    userId: user.id,
+    assignmentId: id,
+  });
   if (enlace.estado === "NO_EXISTE") notFound();
-  if (enlace.estado === "SIN_ACCESO") return <SinAccesoAlEnlace motivo={enlace.motivo} />;
+  if (enlace.estado === "SIN_ACCESO")
+    return <SinAccesoAlEnlace motivo={enlace.motivo} />;
 
   const asignacion = await loadMyAssignment({
     workspaceId: enlace.workspaceId,
@@ -66,9 +79,36 @@ export default async function PortalInvitacionPage({
    * quien está en el equipo". El enlace le sigue llegando por WhatsApp y lo puede abrir dos
    * semanas después: la pantalla tiene que dejar de mostrárselos.
    */
-  const sigueEnElEquipo = (ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(
-    asignacion.status,
-  );
+  const sigueEnElEquipo = (
+    ASSIGNMENT_LIVE_STATUSES as readonly string[]
+  ).includes(asignacion.status);
+
+  /**
+   * El horario de esta persona: el del rol si lo tiene, si no el del evento entero.
+   *
+   * **Cada punta por su lado**: las dos columnas del rol son nulas por separado, y resolverlas
+   * juntas dejaría el evento sin hora de fin. Y es el mismo horario que se muestra y que se
+   * agenda: mostrar el del evento y agendar el del rol pondría dos horas distintas en la misma
+   * pantalla, que es peor que no tener la del rol.
+   */
+  const empieza = role.startsAt ?? coverage.startsAt;
+  const termina = role.endsAt ?? coverage.endsAt;
+
+  const base = appUrl();
+  const evento: EventoParaAgendar = {
+    assignmentId: asignacion.id,
+    institucion: enlace.institucion,
+    tituloCobertura: coverage.title,
+    rol: role.name,
+    empieza,
+    termina,
+    direccion: coverage.addressLine,
+    ciudad: coverage.city,
+    queLlevar: role.equipmentRequired,
+    enlaceAsignacion: base
+      ? `${base}/portal/coberturas/asignacion/${asignacion.id}`
+      : "",
+  };
 
   return (
     <div className="space-y-6">
@@ -79,8 +119,12 @@ export default async function PortalInvitacionPage({
         <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">
           {enlace.institucion}
         </p>
-        <p className="text-sm text-[var(--fo-muted)]">Te invitamos a participar</p>
-        <h1 className="text-2xl font-semibold tracking-tight">{coverage.title}</h1>
+        <p className="text-sm text-[var(--fo-muted)]">
+          Te invitamos a participar
+        </p>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {coverage.title}
+        </h1>
         <p className="text-sm">
           Tu rol sería: <span className="font-medium">{role.name}</span>
         </p>
@@ -89,7 +133,7 @@ export default async function PortalInvitacionPage({
       <section className="fo-card space-y-3 p-5">
         <Dato
           label="Cuándo"
-          valor={`${fechaHoraArgentina(coverage.startsAt)} a ${horaArgentina(coverage.endsAt)}`}
+          valor={`${fechaHoraArgentina(empieza)} a ${horaArgentina(termina)}`}
         />
         {/*
           La pantalla de quien ya fue invitado: es la que abre el día del evento, camino al
@@ -98,7 +142,11 @@ export default async function PortalInvitacionPage({
         <div className="text-sm">
           <span className="text-[var(--fo-muted)]">Dónde: </span>
           <LugarConfirmado
-            direccion={[coverage.addressLine, coverage.city].filter(Boolean).join(", ") || "—"}
+            direccion={
+              [coverage.addressLine, coverage.city]
+                .filter(Boolean)
+                .join(", ") || "—"
+            }
             latitude={coverage.latitude}
             longitude={coverage.longitude}
           />
@@ -111,19 +159,42 @@ export default async function PortalInvitacionPage({
         {role.equipmentRequired ? (
           <Dato label="Hace falta llevar" valor={role.equipmentRequired} />
         ) : null}
-        {role.minExperience ? <Dato label="Experiencia" valor={role.minExperience} /> : null}
-        {role.requirements ? <Dato label="Además" valor={role.requirements} /> : null}
+        {role.minExperience ? (
+          <Dato label="Experiencia" valor={role.minExperience} />
+        ) : null}
+        {role.requirements ? (
+          <Dato label="Además" valor={role.requirements} />
+        ) : null}
         {coverage.instructions ? (
           <Dato label="Instrucciones" valor={coverage.instructions} />
         ) : null}
         {asignacion.respondBy ? (
-          <Dato label="Avisanos antes de" valor={fechaHoraArgentina(asignacion.respondBy)} />
+          <Dato
+            label="Avisanos antes de"
+            valor={fechaHoraArgentina(asignacion.respondBy)}
+          />
         ) : null}
       </section>
 
+      {/**
+       * Agendalo: debajo de los datos del evento y sólo para quien sigue en el equipo, la misma
+       * regla que la ruta que sirve el archivo (`./calendario/route.ts`). Quien dijo «esta vez no
+       * puedo» no necesita el evento en su calendario, y el archivo lleva la dirección adentro.
+       */}
+      {sigueEnElEquipo ? (
+        <section className="fo-card p-5">
+          <BotonesDeCalendario
+            enlaceGoogle={enlaceGoogleCalendar(evento)}
+            enlaceIcs={`/portal/coberturas/asignacion/${asignacion.id}/calendario`}
+          />
+        </section>
+      ) : null}
+
       {sigueEnElEquipo && coverage.call?.privateBriefing ? (
         <section className="fo-card space-y-2 p-5">
-          <h2 className="text-base font-semibold">Para el día de la actividad</h2>
+          <h2 className="text-base font-semibold">
+            Para el día de la actividad
+          </h2>
           <p className="whitespace-pre-line text-sm leading-relaxed">
             {coverage.call.privateBriefing}
           </p>
@@ -140,15 +211,16 @@ export default async function PortalInvitacionPage({
           <>
             <p className="text-sm">Ya respondiste esta invitación.</p>
             <p className="text-sm text-[var(--fo-muted)]">
-              Quedó como: {assignmentStatusLabel(asignacion.status)}. Si te cambió algo, hablá con
-              la coordinación.
+              Quedó como: {assignmentStatusLabel(asignacion.status)}. Si te
+              cambió algo, hablá con la coordinación.
             </p>
           </>
         ) : (
           <>
             <h2 className="text-base font-semibold">¿Podés venir?</h2>
             <p className="text-sm text-[var(--fo-muted)]">
-              Si no podés, avisanos: dejamos el lugar libre para otra persona y no pasa nada.
+              Si no podés, avisanos: dejamos el lugar libre para otra persona y
+              no pasa nada.
             </p>
             <ResponderForm assignmentId={asignacion.id} />
           </>

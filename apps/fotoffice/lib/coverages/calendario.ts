@@ -46,7 +46,10 @@ export type EventoParaAgendar = {
 
 /** Un instante de verdad → `AAAAMMDDTHHMMSSZ`, el formato de fecha del calendario. */
 function fechaIcsDeInstante(instante: Date): string {
-  return instante.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  return instante
+    .toISOString()
+    .replace(/[-:]/g, "")
+    .replace(/\.\d{3}/, "");
 }
 
 /** Una hora de reloj del módulo → el mismo formato, pasando por el instante real. */
@@ -92,13 +95,18 @@ function tituloConInstitucion(evento: EventoParaAgendar): string {
  * El `UID` sale de la asignación, así que bajar el archivo dos veces —desde «Lo que viene» y
  * desde la pantalla de la asignación— actualiza el mismo evento en lugar de duplicarlo.
  */
-export function armarIcsDeCobertura(evento: EventoParaAgendar, ahora: Date): string {
+export function armarIcsDeCobertura(
+  evento: EventoParaAgendar,
+  ahora: Date,
+): string {
   const lugar = dondeEs(evento);
   const descripcion = [
     `Tu rol: ${evento.rol}`,
     `Horario: de ${horaArgentina(evento.empieza)} a ${horaArgentina(evento.termina)}`,
     evento.queLlevar?.trim() ? `Qué llevar: ${evento.queLlevar.trim()}` : null,
-    evento.enlaceAsignacion ? `Todos los detalles: ${evento.enlaceAsignacion}` : null,
+    evento.enlaceAsignacion
+      ? `Todos los detalles: ${evento.enlaceAsignacion}`
+      : null,
   ]
     .filter((linea): linea is string => linea !== null)
     .join("\n");

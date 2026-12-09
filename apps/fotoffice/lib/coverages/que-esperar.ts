@@ -57,7 +57,10 @@ function diaDeCalendario(horaDeReloj: Date): number {
  * Un estado que este archivo no conoce —porque alguien agregó uno nuevo— cae en la etiqueta
  * del portal en lugar de dejar el bloque vacío.
  */
-export function queEsperarDeLaPostulacion(status: string, anotadaEl: Date): string {
+export function queEsperarDeLaPostulacion(
+  status: string,
+  anotadaEl: Date,
+): string {
   switch (status) {
     case "RECIBIDA":
     case "EN_REVISION":
@@ -85,8 +88,13 @@ export function queEsperarDeLaPostulacion(status: string, anotadaEl: Date): stri
  * `empiezaHoraDeReloj` es una columna del módulo (hora de reloj argentina) y `ahoraInstante` es
  * un instante real, así que sólo el segundo se convierte.
  */
-export function cuantoFalta(empiezaHoraDeReloj: Date, ahoraInstante: Date): string {
-  const dias = diaDeCalendario(empiezaHoraDeReloj) - diaDeCalendario(horaLocalDeAhora(ahoraInstante));
+export function cuantoFalta(
+  empiezaHoraDeReloj: Date,
+  ahoraInstante: Date,
+): string {
+  const dias =
+    diaDeCalendario(empiezaHoraDeReloj) -
+    diaDeCalendario(horaLocalDeAhora(ahoraInstante));
   if (dias === 0) return "hoy";
   if (dias === 1) return "mañana";
   if (dias > 1) return `en ${dias} días`;

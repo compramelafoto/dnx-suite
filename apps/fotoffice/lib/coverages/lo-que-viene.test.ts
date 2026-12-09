@@ -61,7 +61,9 @@ function objetoDespuesDe(fuente: string, marca: string): string {
 }
 
 describe("la consulta de los eventos que vienen", () => {
-  const consulta = () => bloqueDespuesDe(REPO, "function listMyUpcomingAssignments");
+  // Con los espacios aplastados: los saltos de línea los decide prettier, no quien escribe.
+  const consulta = () =>
+    bloqueDespuesDe(REPO, "function listMyUpcomingAssignments").replace(/\s+/g, " ");
 
   it("sólo trae lo que la persona aceptó, no las invitaciones sin contestar", () => {
     expect(consulta()).toContain('["ACEPTADA", "CONFIRMADA"]');

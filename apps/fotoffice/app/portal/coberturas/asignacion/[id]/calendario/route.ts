@@ -1,7 +1,10 @@
 import { appUrl } from "@/lib/app-url";
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
-import { armarIcsDeCobertura, type EventoParaAgendar } from "@/lib/coverages/calendario";
+import {
+  armarIcsDeCobertura,
+  type EventoParaAgendar,
+} from "@/lib/coverages/calendario";
 import { loadMyAssignment } from "@/lib/coverages/repository";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 
@@ -41,14 +44,20 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 function noEncontrado(): Response {
-  return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  return new Response(null, {
+    status: 404,
+    headers: { "Cache-Control": "no-store" },
+  });
 }
 
 export async function GET(_req: Request, { params }: Ctx) {
   const user = await requireAuth();
   const { id } = await params;
 
-  const enlace = await resolverEnlaceDeInvitacion({ userId: user.id, assignmentId: id });
+  const enlace = await resolverEnlaceDeInvitacion({
+    userId: user.id,
+    assignmentId: id,
+  });
   if (enlace.estado === "NO_EXISTE") return noEncontrado();
   if (enlace.estado === "SIN_ACCESO") return noEncontrado();
 
@@ -59,7 +68,9 @@ export async function GET(_req: Request, { params }: Ctx) {
   });
   if (!asignacion) return noEncontrado();
 
-  if (!(ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(asignacion.status)) {
+  if (
+    !(ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(asignacion.status)
+  ) {
     return noEncontrado();
   }
 
@@ -85,7 +96,9 @@ export async function GET(_req: Request, { params }: Ctx) {
     queLlevar: role.equipmentRequired,
     // Sin `appUrl()` configurada no se puede armar una dirección absoluta, y una relativa no
     // sirve dentro de un calendario. El archivo sale igual, sin esa línea.
-    enlaceAsignacion: appUrl() ? `${appUrl()}/portal/coberturas/asignacion/${asignacion.id}` : "",
+    enlaceAsignacion: appUrl()
+      ? `${appUrl()}/portal/coberturas/asignacion/${asignacion.id}`
+      : "",
   };
 
   return new Response(armarIcsDeCobertura(evento, new Date()), {
