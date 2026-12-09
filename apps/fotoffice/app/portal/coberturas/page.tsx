@@ -68,7 +68,7 @@ export default async function PortalCoberturasPage() {
 
   const [invitaciones, convocatorias, postulaciones] = await Promise.all([
     listMyPendingAssignments({ workspaceId: context.workspace.id, memberId: context.member.id }),
-    listOpenCallsForPortal({ workspaceId: context.workspace.id }),
+    listOpenCallsForPortal({ workspaceId: context.workspace.id, perfil }),
     listMyApplications({ workspaceId: context.workspace.id, memberId: context.member.id }),
   ]);
 

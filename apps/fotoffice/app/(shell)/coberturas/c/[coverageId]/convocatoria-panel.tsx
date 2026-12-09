@@ -54,8 +54,9 @@ type CallProps = {
  * esto es cortesía, no el control.
  *
  * **Publicar es el botón grande; guardar el borrador, el chico.** Son dos cosas de peso muy
- * distinto: guardar no lo ve nadie, publicar le escribe a todos los colaboradores de la
- * institución. Cuando los dos se veían igual, el que manda cincuenta correos quedaba a un clic de
+ * distinto: guardar no lo ve nadie, publicar le escribe por correo a todos los colaboradores a
+ * los que la convocatoria les corresponde (ver `lib/coverages/alcance.ts`: todos, o los de las
+ * zonas o especialidades elegidas). Cuando los dos se veían igual, el que manda cincuenta correos quedaba a un clic de
  * distracción del que no manda ninguno.
  */
 export function ConvocatoriaPanel({

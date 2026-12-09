@@ -8,6 +8,7 @@ import { loadWorkspaceEmailContext } from "@/lib/communications/load-workspace-s
 import { sendAndLogEmail } from "@/lib/communications/send-and-log";
 import { direccionesConEnvioExitoso } from "@/lib/communications/sent-log";
 import { requireCoveragesCoordinator } from "@/lib/coverages/access";
+import type { AlcanceDeConvocatoria } from "@/lib/coverages/alcance";
 import { enTandas, pendientesDeAviso } from "@/lib/coverages/avisos";
 import { participaDeCoberturas } from "@/lib/coverages/colaboradores";
 import { CALL_NOTICE_BATCH_SIZE } from "@/lib/coverages/constants";
@@ -33,10 +34,7 @@ import { aplicarEfectosSobreLaBusqueda } from "@/lib/coverages/equipo-server";
 import { recordEvent } from "@/lib/coverages/events";
 import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
 import { leerHoraLocal } from "@/lib/coverages/hora-local";
-import {
-  countActiveCollaboratorEmails,
-  listActiveCollaboratorEmails,
-} from "@/lib/coverages/repository";
+import { listCollaboratorsForCallNotice } from "@/lib/coverages/repository";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 
 /**
@@ -289,6 +287,7 @@ export async function publicarConvocatoriaAction(
       roles: rolesParaElAviso(call.coverage.roles),
     },
     desde: publishedAt,
+    alcance: call,
     // En la publicación no hay nada previo que saltear, y preguntarlo sería una consulta de
     // gusto. El reenvío es el que necesita saber qué ya salió.
     omitirYaAvisados: false,
@@ -337,6 +336,8 @@ export async function reenviarAvisoConvocatoriaAction(
       publishedAt: true,
       createdAt: true,
       coverageId: true,
+      visibility: true,
+      visibilityValues: true,
       // Lo mismo que lee la publicación: el reenvío manda EL MISMO correo, no una versión
       // recortada. Los lugares libres sí se recalculan acá, que es lo correcto: en el reenvío
       // ya puede haberse anotado gente.
@@ -383,6 +384,7 @@ export async function reenviarAvisoConvocatoriaAction(
       applicationsCloseAt: call.applicationsCloseAt,
       roles: rolesParaElAviso(call.coverage.roles),
     },
+    alcance: call,
     // `publishedAt` es lo que acota la búsqueda en el registro a los envíos de ESTA corrida de
     // avisos. Si faltara —una convocatoria publicada antes de que se guardara esa fecha—, la
     // fecha de creación es el límite más viejo posible y sigue siendo correcto: nunca hubo un
@@ -411,9 +413,14 @@ export async function reenviarAvisoConvocatoriaAction(
 
 /** Lo que dejó una corrida de avisos, para que quien llama lo cuente con sus palabras. */
 type ResultadoDeAvisos = {
-  /** Cuántos colaboradores activos con correo hay en el padrón, sin el techo del módulo. */
-  enElPadron: number;
-  /** A cuántos alcanzaba esta corrida: el padrón, recortado por `CALL_NOTICE_MAX_RECIPIENTS`. */
+  /**
+   * A cuántos colaboradores activos con correo les corresponde ESTA convocatoria, sin el techo
+   * del módulo. Antes era "cuántos hay en el padrón": desde que la visibilidad se respeta, el
+   * padrón entero ya no es la referencia correcta — comparar contra él daría un aviso amarillo
+   * cada vez que alguien publica a propósito para una sola zona.
+   */
+  correspondeA: number;
+  /** A cuántos se les escribe: los de arriba, recortados por `CALL_NOTICE_MAX_RECIPIENTS`. */
   alcanzados: number;
   /** A cuántos se les escribió ahora (los que faltaban, si se pidió omitir a los ya avisados). */
   intentados: number;
@@ -487,17 +494,18 @@ async function avisarConvocatoriaPublicada(input: {
   detalle: ConvocatoriaParaVoluntario;
   /** Desde cuándo cuentan los envíos ya registrados. La fecha de publicación de esta convocatoria. */
   desde: Date;
+  /** Quiénes pueden verla: `visibility` y `visibilityValues` de la convocatoria. */
+  alcance: AlcanceDeConvocatoria;
   /** `true` en el reenvío: saltea a quien ya tiene un envío exitoso registrado. */
   omitirYaAvisados: boolean;
 }): Promise<ResultadoDeAvisos> {
-  const [contexto, colaboradores, enElPadron] = await Promise.all([
+  const [contexto, { destinatarios: colaboradores, correspondeA }] = await Promise.all([
     loadWorkspaceEmailContext(input.workspaceId),
-    listActiveCollaboratorEmails({ workspaceId: input.workspaceId }),
-    countActiveCollaboratorEmails({ workspaceId: input.workspaceId }),
+    listCollaboratorsForCallNotice({ workspaceId: input.workspaceId, alcance: input.alcance }),
   ]);
 
   const destinatarios = destinatariosDeColaboradores(colaboradores);
-  const vacio = { enElPadron, alcanzados: destinatarios.length, intentados: 0, fallaron: 0 };
+  const vacio = { correspondeA, alcanzados: destinatarios.length, intentados: 0, fallaron: 0 };
   if (destinatarios.length === 0) return vacio;
 
   // El nombre de pila para saludar a cada uno. La clave es el correo en minúsculas porque es
@@ -552,7 +560,7 @@ async function avisarConvocatoriaPublicada(input: {
   }
 
   return {
-    enElPadron,
+    correspondeA,
     alcanzados: destinatarios.length,
     intentados: pendientes.length,
     fallaron,
@@ -576,9 +584,9 @@ function avisoDeAvisosQueFaltan(r: ResultadoDeAvisos, prefijo: string): string |
         : `${r.fallaron} de los ${r.intentados} avisos no salieron`,
     );
   }
-  if (r.enElPadron > r.alcanzados) {
+  if (r.correspondeA > r.alcanzados) {
     partes.push(
-      `el aviso alcanza a ${r.alcanzados} colaboradores y hay ${r.enElPadron} con correo cargado`,
+      `el aviso salió a ${r.alcanzados} colaboradores y la convocatoria le corresponde a ${r.correspondeA}`,
     );
   }
   if (partes.length === 0) return null;

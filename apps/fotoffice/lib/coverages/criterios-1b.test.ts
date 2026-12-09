@@ -177,6 +177,7 @@ describe("quién puede anotarse", () => {
     yaEstaAsignado: false,
     convocatoriaStatus: "PUBLICADA",
     cierreDePostulaciones: null,
+    leCorresponde: true,
   };
 
   it("un colaborador activo se anota a la convocatoria publicada", () => {
@@ -190,7 +191,7 @@ describe("quién puede anotarse", () => {
     });
   });
 
-  it("las cinco razones salen en el orden del plan, no en el que convenga a quien programa", () => {
+  it("las razones salen en el orden del plan, no en el que convenga a quien programa", () => {
     // Con todo mal a la vez, la persona lee la PRIMERA causa: la del perfil. Si el orden se
     // rompiera, alguien sin perfil recibiría "ya te anotaste", que no le dice nada.
     const todoMal: CandidatoAConvocatoria = {
@@ -199,6 +200,7 @@ describe("quién puede anotarse", () => {
       yaEstaAsignado: true,
       convocatoriaStatus: "CERRADA",
       cierreDePostulaciones: new Date("2026-09-01T00:00:00Z"),
+      leCorresponde: true,
     };
     const motivos = [
       puedePostularse(todoMal, ahora),
