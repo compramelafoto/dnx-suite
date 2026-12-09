@@ -276,8 +276,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // una fila que ya se comprobó que es de esta institución. Es el segundo tipo legítimo —"la
     // que escribe una fila que acabamos de leer bajo el filtro"— y no se puede escribir de otra
     // forma: Prisma no acepta un `where` con relaciones en `update`.
+    //
+    // De 23 a 24 el 2026-12-09, por publicar las coberturas en Google Calendar. La nueva es la
+    // consulta del cron (`loadWorkspacesConCalendario`): no tiene una institución a la que
+    // filtrar porque su trabajo es justamente averiguar CUÁLES encendieron el interruptor. Es un
+    // tercer tipo legítimo —"la que arma la lista de workspaces a atender"— y devuelve ids y nada
+    // más: ninguna fila de ninguna institución sale de ahí. Lo que se lee después de cada id lo
+    // lee `loadCoberturasParaCalendario`, que sí lleva `workspaceId`.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(23);
+    expect(declaradas.length).toBeLessThanOrEqual(24);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

@@ -46,6 +46,16 @@ export type CoverageSettingsShape = {
   consentTextVersion: string;
   trackingLinkTtlDays: number;
   notifyEmails: string[];
+  /**
+   * Si las coberturas se publican en el calendario de Google de la institución, y en cuál.
+   *
+   * El interruptor y el calendario viven acá, pero la cuenta de Google NO: se conecta una sola
+   * vez en Configuración → Integraciones y la comparten Reservas, la Agenda y este módulo.
+   */
+  googleCalendarEnabled: boolean;
+  googleCalendarId: string | null;
+  googleCalendarSyncAt: Date | null;
+  googleCalendarSyncError: string | null;
 };
 
 /**
@@ -79,6 +89,10 @@ export const DEFAULT_COVERAGE_SETTINGS: CoverageSettingsShape = {
   consentTextVersion: "v1",
   trackingLinkTtlDays: 120,
   notifyEmails: [],
+  googleCalendarEnabled: false,
+  googleCalendarId: null,
+  googleCalendarSyncAt: null,
+  googleCalendarSyncError: null,
 };
 
 export const ASSIGNMENT_MODES = ["DIRECTA", "ABIERTA", "AUTOMATICA", "MIXTA"] as const;

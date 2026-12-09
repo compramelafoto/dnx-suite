@@ -48,6 +48,10 @@ export async function loadSettings(workspaceId: string): Promise<CoverageSetting
     consentTextVersion: fila.consentTextVersion,
     trackingLinkTtlDays: fila.trackingLinkTtlDays,
     notifyEmails: fila.notifyEmails,
+    googleCalendarEnabled: fila.googleCalendarEnabled,
+    googleCalendarId: fila.googleCalendarId,
+    googleCalendarSyncAt: fila.googleCalendarSyncAt,
+    googleCalendarSyncError: fila.googleCalendarSyncError,
   };
 }
 
@@ -986,5 +990,108 @@ export async function loadCallForPortal(input: { workspaceId: string; callId: st
         },
       },
     },
+  });
+}
+
+/**
+ * Las coberturas que van al calendario de Google de la institución, con todo lo que el evento
+ * necesita decir: los roles, quién va en cada uno y en qué anda.
+ *
+ * **Ventana, no historia entera.** Sólo las que terminan después de `desde` (el cron manda 90
+ * días atrás). Las 51 coberturas de 2015-2017 importadas desde la planilla de Foto Positiva no
+ * tienen por qué viajar a Google, y además cada una sería una escritura por pasada.
+ *
+ * El nombre de quien gestiona sale de `WorkspaceMembership` y no de `User`, igual que en
+ * `loadCoordinatorName`: así la consulta lleva `workspaceId` y alguien que ya no pertenece a la
+ * institución no aparece nombrado en un calendario.
+ */
+export async function loadCoberturasParaCalendario(input: {
+  workspaceId: string;
+  desde: Date;
+  tope: number;
+}) {
+  const coberturas = await prisma.coverage.findMany({
+    where: { workspaceId: input.workspaceId, endsAt: { gte: input.desde } },
+    orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+    take: input.tope,
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      startsAt: true,
+      endsAt: true,
+      addressLine: true,
+      city: true,
+      coordinatorUserId: true,
+      request: { select: { orgName: true } },
+      roles: {
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: {
+          name: true,
+          vacancies: true,
+          startsAt: true,
+          endsAt: true,
+          assignments: {
+            orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+            select: {
+              status: true,
+              member: { select: { firstName: true, lastName: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  const userIds = [
+    ...new Set(coberturas.map((c) => c.coordinatorUserId).filter((v): v is number => v !== null)),
+  ];
+  const membresias = userIds.length
+    ? await prisma.workspaceMembership.findMany({
+        where: { workspaceId: input.workspaceId, userId: { in: userIds } },
+        select: { userId: true, user: { select: { name: true, email: true } } },
+      })
+    : [];
+
+  return {
+    coberturas,
+    gestores: new Map(membresias.map((m) => [m.userId, m.user])),
+  };
+}
+
+/** Las instituciones con el calendario de coberturas encendido, las más atrasadas primero. */
+export async function loadWorkspacesConCalendario(tope: number): Promise<string[]> {
+  // aislamiento: es la consulta del cron, que atiende a TODAS las instituciones que encendieron
+  // el interruptor. No tiene una sola a la que filtrar; devuelve ids y nada más, y cada
+  // institución se sincroniza después por separado, con su `workspaceId` en cada consulta.
+  const filas = await prisma.coverageSettings.findMany({
+    where: { googleCalendarEnabled: true },
+    orderBy: [{ googleCalendarSyncAt: { sort: "asc", nulls: "first" } }],
+    take: tope,
+    select: { workspaceId: true },
+  });
+  return filas.map((f) => f.workspaceId);
+}
+
+/** Guarda el calendario que se acaba de crear. No pisa uno que ya estaba. */
+export async function guardarCalendarioDeCoberturas(input: {
+  workspaceId: string;
+  calendarId: string;
+}): Promise<void> {
+  await prisma.coverageSettings.updateMany({
+    where: { workspaceId: input.workspaceId, googleCalendarId: null },
+    data: { googleCalendarId: input.calendarId },
+  });
+}
+
+/** Deja anotado cómo terminó la última pasada. `error` en null borra el aviso anterior. */
+export async function anotarPasadaDeCalendario(input: {
+  workspaceId: string;
+  cuando: Date;
+  error: string | null;
+}): Promise<void> {
+  await prisma.coverageSettings.updateMany({
+    where: { workspaceId: input.workspaceId },
+    data: { googleCalendarSyncAt: input.cuando, googleCalendarSyncError: input.error },
   });
 }
