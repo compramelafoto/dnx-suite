@@ -8,6 +8,7 @@ import { CajaDeRespuesta } from "@/components/bandeja/caja-de-respuesta";
 import { DesplazarAlFinal } from "@/components/bandeja/desplazar-al-final";
 import { EnviarPlantilla } from "@/components/bandeja/enviar-plantilla";
 import { InsigniaEstado } from "@/components/bandeja/insignia-estado";
+import { ChipMarca } from "@/components/bandeja/lista-de-chats";
 import { MarcarLeido } from "@/components/bandeja/marcar-leido";
 import { PanelDeLista } from "@/components/bandeja/panel-de-lista";
 import { TarjetaResumen } from "@/components/bandeja/tarjeta-resumen";
@@ -106,6 +107,7 @@ export default async function ChatPage({
                   <span>+{chat.waId}</span>
                 )}
                 <InsigniaEstado estado={chat.estado} atiendeElBot={chat.atiendeElBot} asignadoNombre={chat.asignadoNombre} />
+                {chat.marca ? <ChipMarca marca={chat.marca} /> : null}
                 <ChipEspera chat={chat} ahora={ahora} />
               </p>
             </div>

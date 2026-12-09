@@ -162,6 +162,31 @@ describe("herramientasDeAtencion", () => {
     expect(h.pedidoDePersona()).toBe("presupuesto de boda");
   });
 
+  it("info_compramelafoto da la ficha de CompraMeLaFoto y marca la charla", async () => {
+    const h = herramientasDeAtencion("w1", deps);
+    expect(h.marcaDelTurno()).toBeNull();
+    const r = await h.tools.find((x) => x.name === "info_compramelafoto")!.run({}, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(r.message).toContain("https://www.compramelafoto.com/registro");
+    expect(r.message).toContain("15 %");
+    expect(h.marcaDelTurno()).toBe("CLF");
+  });
+
+  it("pasar_a_persona con compramelafoto deja el chat asignado al dueño", async () => {
+    const dueno = { userId: 7, nombre: "Daniel", esResponsable: false };
+    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => dueno, vendedora: async () => ({ userId: 9, nombre: "Giuli", esResponsable: true }) });
+    await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "no le llegó la descarga", compramelafoto: true }, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(h.paseAVentas()).toEqual({ persona: dueno, motivo: "CompraMeLaFoto: no le llegó la descarga" });
+    expect(h.pedidoDePersona()).toBeNull();
+    expect(h.marcaDelTurno()).toBe("CLF");
+  });
+
+  it("pasar_a_persona con compramelafoto y sin dueño queda sin asignar", async () => {
+    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => null });
+    await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "demo para una agencia", compramelafoto: true }, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(h.paseAVentas()).toBeNull();
+    expect(h.pedidoDePersona()).toBe("CompraMeLaFoto: demo para una agencia");
+  });
+
   it("preparar_presupuesto acepta las horas (con media hora) y los invitados y se los pasa al estudio", async () => {
     const recibidos: unknown[] = [];
     const prepararPresupuesto = async (_w: string, _c: unknown, d: unknown) => {
@@ -383,7 +408,7 @@ describe("herramientasDeAtencion en un chat de Instagram", () => {
   it("no arma pedidos ni cotiza fotolibros: sólo precios, cursos, datos, cotización de eventos y pasar a persona", () => {
     const { tools } = herramientasDeAtencion("w1", {}, IG);
     expect(tools.map((t) => t.name)).toEqual([
-      "buscar_productos", "cursos_del_estudio", "datos_del_estudio", "presentacion_xv", "preparar_presupuesto",
+      "buscar_productos", "info_compramelafoto", "cursos_del_estudio", "datos_del_estudio", "presentacion_xv", "preparar_presupuesto",
       "fecha_disponible", "paquetes_del_evento", "enviar_cotizacion_del_paquete", "pasar_a_persona", "no_responder",
     ]);
   });

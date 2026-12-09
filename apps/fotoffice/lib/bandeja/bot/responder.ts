@@ -220,7 +220,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     .findUnique({ where: { workspaceId }, select: { commercialName: true } })
     .then((b) => b?.commercialName ?? "el estudio")
     .catch(() => "el estudio");
-  const { tools, pedidoDePersona, pedidoDeSilencio, paseAVentas } = herramientasDeAtencion(workspaceId, deps.herramientas, {
+  const { tools, pedidoDePersona, pedidoDeSilencio, paseAVentas, marcaDelTurno } = herramientasDeAtencion(workspaceId, deps.herramientas, {
     id: chat.id, waId: chat.waId, clientId: chat.clientId, nombre: chat.nombre,
     ...(canal === "INSTAGRAM" ? { canal, usuarioInstagram: chat.usuarioInstagram ?? null } : {}),
   }, h.fotos, h.fotosBajando);
@@ -266,6 +266,13 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     return fallar(`api_${causa instanceof Error ? causa.name : "error"}`, causa instanceof Error ? causa.message : String(causa));
   }
   await cobrar(result.usage, true);
+  // La charla es de otra marca (CompraMeLaFoto): queda la etiqueta en la Bandeja.
+  const marca = marcaDelTurno();
+  if (marca) {
+    await prisma.fotofficeWaChat
+      .updateMany({ where: { id: chatId, workspaceId, marca: null }, data: { marca } })
+      .catch((e) => console.warn("[fotoffice][whatsapp] no se pudo guardar la marca del chat", e instanceof Error ? e.name : "desconocido"));
+  }
 
   const silencio = result.outcome === "ok" ? pedidoDeSilencio() : null;
   if (silencio) {
