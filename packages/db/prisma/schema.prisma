@@ -9130,6 +9130,12 @@ model MembershipDuesSettings {
   autoApproveApplications      Boolean @default(false)
   /// Formulario de alta corto: nombre, apellido, email y teléfono. false = el completo (SFPR).
   simpleApplicationForm        Boolean @default(false)
+  /// La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios).
+  ///
+  /// No es "la cuota vale cero": con esto encendido no se genera ningún cargo al aprobar, el
+  /// alta pública se publica sin exigir Mercado Pago ni valor de cuota, y la solicitud queda
+  /// COMPLETADA en vez de esperar un pago que no existe. Ver `lib/membership/approve.ts`.
+  freeMembership               Boolean @default(false)
   /// La categoría que recibe quien se asocia desde el sitio. null = se deduce de la condición.
   applicationCategoryId        String?
 

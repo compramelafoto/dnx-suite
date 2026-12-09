@@ -157,6 +157,16 @@ export default async function ConfiguracionCuotasPage({
         {query.error ? <p className="text-sm text-[var(--fo-danger)]">{query.error}</p> : null}
         <form action={saveEnrollmentSettingsAction} className="space-y-3">
           <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" name="freeMembership" defaultChecked={alta.sinCuota} className="mt-1" />
+            <span>
+              La institución no cobra cuota.
+              <span className="fo-helper block">
+                Para un grupo de voluntarios. El formulario se publica sin Mercado Pago ni valor
+                de cuota, y aprobar no genera ningún cargo.
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" name="autoApproveApplications" defaultChecked={alta.autoApprove} className="mt-1" />
             <span>
               Sin aprobación: quien se asocia va directo a pagar y queda dado de alta al acreditarse.

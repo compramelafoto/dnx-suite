@@ -176,6 +176,37 @@ describe("aprobación", () => {
     expect(text).toContain("https://fotoffice.com/invitacion/abc123");
   });
 
+  /*
+    Una institución gratuita (Foto Positiva) aprueba sin generar un solo cargo. El correo no
+    puede pedir un pago que no existe ni dar una fecha límite que no va a vencer nunca.
+  */
+  it("sin cargos no pide ningún pago ni da fecha límite", () => {
+    const { html, text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      totalLabel: "$0",
+      deadlineLabel: null,
+    });
+    for (const body of [html, text]) {
+      expect(body).toContain("735");
+      expect(body).not.toContain("$0");
+      expect(body).not.toContain("6 de octubre");
+      expect(body).not.toContain("cuotas");
+      expect(body).not.toContain("queda sin efecto");
+    }
+  });
+
+  it("sin cargos el botón entra al portal, no a pagar", () => {
+    const { text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      totalLabel: "$0",
+      deadlineLabel: null,
+    });
+    expect(text).toContain("https://fotoffice.com/invitacion/abc123");
+    expect(text).not.toContain("pagar");
+  });
+
   it("menciona la credencial impresa solo si la pagó", () => {
     const con = buildApplicationApprovedEmail({ ...APROBADA, includesPrintedCard: true });
     expect(con.text).toContain("credencial impresa");
