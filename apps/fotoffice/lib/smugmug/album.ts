@@ -1,0 +1,141 @@
+/**
+ * Las fotos de un álbum de SmugMug, de a una página y con caché corto.
+ *
+ * **Por qué paginado.** El álbum más grande de Foto Positiva tiene 1.386 fotos. Pedirlas todas en
+ * cada carga de pantalla sería lento para quien mira y maleducado con SmugMug.
+ *
+ * **Por qué el caché.** Cinco minutos, en memoria y por instancia, como el freno de
+ * `lib/coverages/rate-limit.ts`. Una galería que varias personas abren seguido se pide una vez.
+ * No hace falta nada compartido: si una instancia no lo tiene, pregunta de nuevo y listo.
+ *
+ * **Los tamaños.** SmugMug sirve cada foto en tamaños fijos, y la dirección sólo cambia en un
+ * tramo: `/photos/<clave>/0/<hash>/<TAMAÑO>/<clave>.<ext>`. Comprobado el 09/12/2026 contra una
+ * foto real: `O`, `X3`, `X2`, `L`, `Th` y `S` responden todos 200. Por eso los tamaños se derivan
+ * de la dirección en vez de pedirle a la API una lista aparte.
+ */
+import { pedirASmugmug, type DepsSmugmug, type MotivoDeFalla } from "./cliente";
+
+export type { DepsSmugmug, MotivoDeFalla };
+
+/** Los tramos de tamaño del CDN. `O` es el archivo tal cual se subió. */
+export type TamanoSmugmug = "Th" | "S" | "L" | "X2" | "X3" | "O";
+
+/** «Liviana» es X3Large: 1.600 px de lado mayor. Lo decidió Daniel el 09/12/2026. */
+export const TAMANO_LIVIANA: TamanoSmugmug = "X3";
+/** El tamaño con el que se ve una foto en grande dentro del visor. */
+export const TAMANO_VISTA: TamanoSmugmug = "X2";
+/** El de la grilla. */
+export const TAMANO_MINIATURA: TamanoSmugmug = "Th";
+
+const CACHE_MS = 5 * 60 * 1000;
+
+export type FotoDeAlbum = {
+  imageKey: string;
+  titulo: string | null;
+  miniatura: string;
+  vista: string;
+  liviana: string;
+  original: string;
+  ancho: number;
+  alto: number;
+};
+
+export type PaginaDeAlbum = {
+  fotos: FotoDeAlbum[];
+  /** Cuántas fotos tiene el álbum entero, no esta página. */
+  total: number;
+  pagina: number;
+  porPagina: number;
+};
+
+export type ResultadoAlbum =
+  | { ok: true; pagina: PaginaDeAlbum }
+  | { ok: false; motivo: MotivoDeFalla };
+
+/** Lo que devuelve SmugMug. Los nombres salen de su documentación: ver `cliente.ts`. */
+type AlbumImageCrudo = {
+  ImageKey?: string;
+  Title?: string | null;
+  Caption?: string | null;
+  ThumbnailUrl?: string;
+  ArchivedUri?: string;
+  OriginalWidth?: number;
+  OriginalHeight?: number;
+};
+
+type RespuestaDeImagenes = {
+  Response?: {
+    AlbumImage?: AlbumImageCrudo[];
+    Pages?: { Total?: number };
+  };
+};
+
+/** `/photos/<clave>/0/<hash>/<TAMAÑO>/<archivo>` — el penúltimo tramo es el tamaño. */
+const FORMA_DEL_CDN = /^(https:\/\/photos\.smugmug\.com\/.+\/)([A-Za-z0-9]+)(\/[^/]+)$/;
+
+/** La misma foto en otro tamaño. Si la dirección no tiene la forma esperada, vuelve sin tocar. */
+export function urlDeTamano(url: string, tamano: TamanoSmugmug): string {
+  const m = FORMA_DEL_CDN.exec(url);
+  if (!m) return url;
+  return `${m[1]}${tamano}${m[3]}`;
+}
+
+export function mapearFoto(crudo: AlbumImageCrudo): FotoDeAlbum | null {
+  const imageKey = crudo.ImageKey?.trim();
+  const base = crudo.ThumbnailUrl?.trim() || crudo.ArchivedUri?.trim();
+  if (!imageKey || !base) return null;
+
+  const titulo = (crudo.Title ?? crudo.Caption ?? "").trim();
+  return {
+    imageKey,
+    titulo: titulo || null,
+    miniatura: urlDeTamano(base, TAMANO_MINIATURA),
+    vista: urlDeTamano(base, TAMANO_VISTA),
+    liviana: urlDeTamano(base, TAMANO_LIVIANA),
+    original: crudo.ArchivedUri?.trim() || urlDeTamano(base, "O"),
+    ancho: crudo.OriginalWidth ?? 0,
+    alto: crudo.OriginalHeight ?? 0,
+  };
+}
+
+type EnCache = { guardadoEn: number; pagina: PaginaDeAlbum };
+const cache = new Map<string, EnCache>();
+
+/** Para las pruebas: el caché es de módulo y si no se limpia una prueba contamina a la siguiente. */
+export function limpiarCacheDeAlbumes(): void {
+  cache.clear();
+}
+
+export async function listarFotosDeAlbum(
+  albumKey: string,
+  opciones: { pagina: number; porPagina: number },
+  deps: DepsSmugmug = {},
+): Promise<ResultadoAlbum> {
+  const pagina = Math.max(1, Math.trunc(opciones.pagina) || 1);
+  const porPagina = Math.max(1, Math.trunc(opciones.porPagina) || 1);
+  const ahora = deps.ahora ?? Date.now;
+
+  const llave = `${albumKey}|${pagina}|${porPagina}`;
+  const guardado = cache.get(llave);
+  if (guardado && ahora() - guardado.guardadoEn < CACHE_MS) {
+    return { ok: true, pagina: guardado.pagina };
+  }
+
+  // `start` es de base 1 en SmugMug: la página 2 de 50 arranca en la foto 51.
+  const start = (pagina - 1) * porPagina + 1;
+  const ruta = `/album/${encodeURIComponent(albumKey)}!images?start=${start}&count=${porPagina}`;
+  const r = await pedirASmugmug<RespuestaDeImagenes>(ruta, deps);
+  if (!r.ok) return r;
+
+  const crudas = r.cuerpo.Response?.AlbumImage ?? [];
+  const fotos = crudas.map(mapearFoto).filter((f): f is FotoDeAlbum => f !== null);
+  const resultado: PaginaDeAlbum = {
+    fotos,
+    total: r.cuerpo.Response?.Pages?.Total ?? fotos.length,
+    pagina,
+    porPagina,
+  };
+
+  cache.set(llave, { guardadoEn: ahora(), pagina: resultado });
+  return { ok: true, pagina: resultado };
+}
