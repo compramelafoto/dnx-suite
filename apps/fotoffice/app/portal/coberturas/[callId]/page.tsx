@@ -5,6 +5,7 @@ import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace"
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeConvocatoria } from "@/lib/coverages/acceso-por-enlace-server";
 import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
+import { horarioDelRol } from "@/lib/coverages/convocatoria-en-palabras";
 import { loadCallForPortal } from "@/lib/coverages/repository";
 import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { puedePostularse, type CandidatoAConvocatoria } from "@/lib/coverages/elegibilidad";
@@ -90,7 +91,19 @@ export default async function PortalCoberturaDetallePage({
       leCorresponde,
     };
 
-    return { ...r, estado, elegibilidad: puedePostularse(candidato, ahora) };
+    return {
+      ...r,
+      estado,
+      elegibilidad: puedePostularse(candidato, ahora),
+      // El horario propio del rol, sólo si no es el del evento entero: si coincide, ya se leyó
+      // arriba en «Cuándo» y repetirlo haría dudar de si son dos horarios distintos.
+      horarioPropio: horarioDelRol({
+        roleStartsAt: r.startsAt,
+        roleEndsAt: r.endsAt,
+        coverageStartsAt: call.coverage.startsAt,
+        coverageEndsAt: call.coverage.endsAt,
+      }),
+    };
   });
 
   return (
@@ -221,9 +234,15 @@ function Dato({ label, valor }: { label: string; valor: string }) {
 function QueHaceFalta({
   rol,
 }: {
-  rol: { equipmentRequired: string | null; minExperience: string | null; requirements: string | null };
+  rol: {
+    horarioPropio: string | null;
+    equipmentRequired: string | null;
+    minExperience: string | null;
+    requirements: string | null;
+  };
 }) {
   const renglones: [string, string | null][] = [
+    ["Horario", rol.horarioPropio],
     ["Hace falta llevar", rol.equipmentRequired],
     ["Experiencia", rol.minExperience],
     ["Además", rol.requirements],
