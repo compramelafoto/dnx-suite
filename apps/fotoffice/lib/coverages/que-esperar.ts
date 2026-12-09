@@ -12,38 +12,9 @@
  * y un estado nuevo que nadie agregó acá también. La pantalla nunca queda en blanco.
  */
 
+import { fechaCortaDeInstante } from "./format";
 import { horaLocalDeAhora, partesDeHoraLocal } from "./hora-local";
 import { applicationStatusPortalLabel } from "./states";
-
-const MESES_CORTOS = [
-  "ene",
-  "feb",
-  "mar",
-  "abr",
-  "may",
-  "jun",
-  "jul",
-  "ago",
-  "sep",
-  "oct",
-  "nov",
-  "dic",
-];
-
-/**
- * Un instante → «9 dic», la fecha corta para meter en medio de una frase.
- *
- * `anotadaEl` es `createdAt`: un instante que estampó el sistema, no una hora que tipeó una
- * persona. Por eso pasa por `horaLocalDeAhora` antes de leerse: a la 01:00 UTC del 10 en la
- * Argentina son las 22 del 9, y la postulación se hizo el 9.
- *
- * No se usa `fechaDeInstante` de `format.ts` porque esa devuelve `09.12.2026`, que es lo que
- * quiere una columna de tabla y no lo que quiere una oración.
- */
-function fechaCortaDeInstante(instante: Date): string {
-  const p = partesDeHoraLocal(horaLocalDeAhora(instante));
-  return `${p.dia} ${MESES_CORTOS[p.mes - 1]}`;
-}
 
 /** El día de calendario argentino de una hora de reloj, con la hora descartada. */
 function diaDeCalendario(horaDeReloj: Date): number {
@@ -83,19 +54,28 @@ export function queEsperarDeLaPostulacion(
  *
  * Se cuentan **días de calendario**, no horas corridas: por milisegundos, un evento que empieza
  * en 25 horas sería «mañana» y uno que empieza en 23 sería «hoy», que no es como habla nadie.
- * Un evento que ya arrancó pero no terminó dice «hoy», no «en 0 días».
  *
- * `empiezaHoraDeReloj` es una columna del módulo (hora de reloj argentina) y `ahoraInstante` es
- * un instante real, así que sólo el segundo se convierte.
+ * **Hace falta el fin y no sólo el inicio.** Un evento de varios días —del 12 al 14— mirado el
+ * 13 empezó ayer y no terminó: mirando sólo el inicio diría «pasó ayer» justo en la tarjeta que
+ * la persona abrió para ir. Mientras el día de hoy caiga entre el primero y el último, dice
+ * «hoy».
+ *
+ * Los dos horarios son columnas del módulo (hora de reloj argentina) y `ahoraInstante` es un
+ * instante real, así que sólo el último se convierte.
  */
 export function cuantoFalta(
   empiezaHoraDeReloj: Date,
+  terminaHoraDeReloj: Date,
   ahoraInstante: Date,
 ): string {
-  const dias =
-    diaDeCalendario(empiezaHoraDeReloj) -
-    diaDeCalendario(horaLocalDeAhora(ahoraInstante));
-  if (dias === 0) return "hoy";
+  const hoy = diaDeCalendario(horaLocalDeAhora(ahoraInstante));
+  const primerDia = diaDeCalendario(empiezaHoraDeReloj);
+  const ultimoDia = diaDeCalendario(terminaHoraDeReloj);
+
+  // Está pasando: empezó hoy o antes, y todavía no terminó.
+  if (primerDia <= hoy && hoy <= ultimoDia) return "hoy";
+
+  const dias = primerDia - hoy;
   if (dias === 1) return "mañana";
   if (dias > 1) return `en ${dias} días`;
   if (dias === -1) return "pasó ayer";

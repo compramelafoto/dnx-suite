@@ -13,9 +13,11 @@ import {
 } from "@/lib/coverages/states";
 import {
   enlaceGoogleCalendar,
+  horarioDelRol,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
-import { fechaHoraArgentina, horaArgentina } from "@/lib/coverages/format";
+import { cuandoLabel } from "@/lib/coverages/convocatoria-en-palabras";
+import { fechaHoraArgentina } from "@/lib/coverages/format";
 import { ResponderForm } from "./responder-form";
 
 export const dynamic = "force-dynamic";
@@ -83,16 +85,8 @@ export default async function PortalInvitacionPage({
     ASSIGNMENT_LIVE_STATUSES as readonly string[]
   ).includes(asignacion.status);
 
-  /**
-   * El horario de esta persona: el del rol si lo tiene, si no el del evento entero.
-   *
-   * **Cada punta por su lado**: las dos columnas del rol son nulas por separado, y resolverlas
-   * juntas dejaría el evento sin hora de fin. Y es el mismo horario que se muestra y que se
-   * agenda: mostrar el del evento y agendar el del rol pondría dos horas distintas en la misma
-   * pantalla, que es peor que no tener la del rol.
-   */
-  const empieza = role.startsAt ?? coverage.startsAt;
-  const termina = role.endsAt ?? coverage.endsAt;
+  // El horario de esta persona, resuelto en un solo lugar: ver `horarioDelRol`.
+  const { empieza, termina } = horarioDelRol(role, coverage);
 
   const base = appUrl();
   const evento: EventoParaAgendar = {
@@ -119,22 +113,39 @@ export default async function PortalInvitacionPage({
         <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">
           {enlace.institucion}
         </p>
+        {/**
+         * El encabezado depende de si esta persona ya contestó.
+         *
+         * Hasta que existió «Lo que viene», a esta pantalla se llegaba sólo desde el correo de
+         * invitación, y «Te invitamos a participar» era exacto. Ahora también se llega con el
+         * botón «Ver la dirección y qué llevar», y quien lo toca **ya dijo que va**: leer «te
+         * invitamos» y «tu rol sería» en condicional lo hace dudar de si su respuesta quedó
+         * registrada.
+         */}
         <p className="text-sm text-[var(--fo-muted)]">
-          Te invitamos a participar
+          {!yaRespondio
+            ? "Te invitamos a participar"
+            : sigueEnElEquipo
+              ? "Vas a cubrir esta actividad"
+              : "Ya no estás en el equipo de esta actividad"}
         </p>
         <h1 className="text-2xl font-semibold tracking-tight">
           {coverage.title}
         </h1>
         <p className="text-sm">
-          Tu rol sería: <span className="font-medium">{role.name}</span>
+          {!yaRespondio
+            ? "Tu rol sería: "
+            : sigueEnElEquipo
+              ? "Tu rol: "
+              : "Tu rol era: "}
+          <span className="font-medium">{role.name}</span>
         </p>
       </header>
 
       <section className="fo-card space-y-3 p-5">
-        <Dato
-          label="Cuándo"
-          valor={`${fechaHoraArgentina(empieza)} a ${horaArgentina(termina)}`}
-        />
+        {/* `cuandoLabel` repite la fecha cuando la actividad termina otro día: una cobertura
+            del 12 al 14 no puede leerse como si fuera de un solo día. */}
+        <Dato label="Cuándo" valor={cuandoLabel(empieza, termina)} />
         {/*
           La pantalla de quien ya fue invitado: es la que abre el día del evento, camino al
           lugar. El "Cómo llegar" que trae `LugarConfirmado` es justamente eso.

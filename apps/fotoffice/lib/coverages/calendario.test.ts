@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { armarIcsDeCobertura, enlaceGoogleCalendar, type EventoParaAgendar } from "./calendario";
+import {
+  armarIcsDeCobertura,
+  enlaceGoogleCalendar,
+  horarioDelRol,
+  type EventoParaAgendar,
+} from "./calendario";
 import { leerHoraLocal } from "./hora-local";
 
 /** Un instante de verdad: el momento en que se baja el archivo. */
@@ -40,7 +45,7 @@ describe("armarIcsDeCobertura", () => {
       AHORA,
     );
     expect(ics).toContain("Cena anual\\, 2026");
-    expect(ics).toContain("San Martín 123\; piso 2\\nTimbre B");
+    expect(ics).toContain("San Martín 123\\; piso 2\\nTimbre B");
   });
 
   it("el título lleva la institución, para reconocerlo en un calendario lleno", () => {
@@ -76,5 +81,53 @@ describe("enlaceGoogleCalendar", () => {
     expect(enlaceGoogleCalendar(evento({ direccion: "San Martín 123, piso 2" }))).toContain(
       "location=San+Mart%C3%ADn+123%2C+piso+2",
     );
+  });
+});
+
+describe("horarioDelRol", () => {
+  const cobertura = {
+    startsAt: leerHoraLocal("2026-12-14T08:00")!,
+    endsAt: leerHoraLocal("2026-12-14T22:00")!,
+  };
+
+  it("usa el horario del rol cuando lo tiene", () => {
+    const rol = {
+      startsAt: leerHoraLocal("2026-12-14T09:00")!,
+      endsAt: leerHoraLocal("2026-12-14T13:00")!,
+    };
+    const { empieza, termina } = horarioDelRol(rol, cobertura);
+    expect([empieza.getTime(), termina.getTime()]).toEqual([
+      rol.startsAt.getTime(),
+      rol.endsAt.getTime(),
+    ]);
+  });
+
+  it("cae al de la cobertura cuando el rol no tiene ninguno", () => {
+    const { empieza, termina } = horarioDelRol({ startsAt: null, endsAt: null }, cobertura);
+    expect([empieza.getTime(), termina.getTime()]).toEqual([
+      cobertura.startsAt.getTime(),
+      cobertura.endsAt.getTime(),
+    ]);
+  });
+
+  it("resuelve cada punta por su lado: inicio del rol, fin de la cobertura", () => {
+    const soloInicio = leerHoraLocal("2026-12-14T09:00")!;
+    const { empieza, termina } = horarioDelRol(
+      { startsAt: soloInicio, endsAt: null },
+      cobertura,
+    );
+    expect([empieza.getTime(), termina.getTime()]).toEqual([
+      soloInicio.getTime(),
+      cobertura.endsAt.getTime(),
+    ]);
+  });
+
+  it("y al revés: inicio de la cobertura, fin del rol", () => {
+    const soloFin = leerHoraLocal("2026-12-14T13:00")!;
+    const { empieza, termina } = horarioDelRol({ startsAt: null, endsAt: soloFin }, cobertura);
+    expect([empieza.getTime(), termina.getTime()]).toEqual([
+      cobertura.startsAt.getTime(),
+      soloFin.getTime(),
+    ]);
   });
 });

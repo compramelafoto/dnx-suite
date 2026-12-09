@@ -102,3 +102,33 @@ describe("los botones de calendario", () => {
     expect(fuente("components/coberturas/botones-de-calendario.tsx")).toContain("download");
   });
 });
+
+describe("el horario que se muestra", () => {
+  it("las dos pantallas lo resuelven con el ayudante del módulo", () => {
+    for (const ruta of [PORTAL_RUTA, ASIGNACION_RUTA]) {
+      expect(fuente(ruta)).toContain("horarioDelRol");
+      expect(fuente(ruta)).not.toContain("role.startsAt ??");
+    }
+  });
+
+  it("un evento de varios días muestra también el día de fin", () => {
+    // `cuandoLabel` repite la fecha cuando la actividad termina otro día. Sin él, una cobertura
+    // del 12 al 14 se leía «12.12.2026 · de 08:00 a 20:00», como si fuera de un solo día.
+    for (const ruta of [PORTAL_RUTA, ASIGNACION_RUTA]) {
+      expect(fuente(ruta)).toContain("cuandoLabel");
+    }
+  });
+});
+
+describe("el encabezado de la pantalla de la asignación", () => {
+  it("a quien ya aceptó no le habla en condicional", () => {
+    // A esta pantalla ahora se llega desde «Lo que viene», con el botón «Ver la dirección y qué
+    // llevar»: quien lo toca ya dijo que va. Leer «te invitamos» y «tu rol sería» lo hace dudar
+    // de si su respuesta quedó registrada.
+    const asignacion = fuente(ASIGNACION_RUTA).replace(/\s+/g, " ");
+    expect(asignacion).toContain("Vas a cubrir");
+    expect(asignacion).toContain("Tu rol:");
+    // La frase de la invitación sigue, para quien todavía no contestó.
+    expect(asignacion).toContain("Te invitamos a participar");
+  });
+});

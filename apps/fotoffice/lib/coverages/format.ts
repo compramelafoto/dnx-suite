@@ -63,6 +63,25 @@ const HORA_DE_INSTANTE = new Intl.DateTimeFormat("es-AR", {
   hour12: false,
 });
 
+/**
+ * La fecha corta para meter en medio de una frase: `9 dic`.
+ *
+ * Es el formato que quiere una oración («Te anotaste el 9 dic»), no una columna de tabla, que
+ * es lo que da `fechaDeInstante`. Va acá y no en el módulo que la usa para que **todas** las
+ * conversiones de instante a hora argentina pasen por el mismo lugar: la base de zonas del
+ * sistema, no una constante. Si la Argentina volviera al horario de verano, este camino se
+ * adapta solo.
+ */
+const FECHA_CORTA_DE_INSTANTE = new Intl.DateTimeFormat("es-AR", {
+  timeZone: COVERAGES_TIME_ZONE,
+  day: "numeric",
+  month: "short",
+});
+
+export function fechaCortaDeInstante(date: Date): string {
+  return FECHA_CORTA_DE_INSTANTE.format(date);
+}
+
 export function fechaDeInstante(date: Date): string {
   // `Intl` para es-AR devuelve "26/09/2026"; el diseño pide puntos.
   return FECHA_DE_INSTANTE.format(date).replace(/\//g, ".");

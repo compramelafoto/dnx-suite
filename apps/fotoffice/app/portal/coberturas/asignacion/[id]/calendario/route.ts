@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
 import {
   armarIcsDeCobertura,
+  horarioDelRol,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
 import { loadMyAssignment } from "@/lib/coverages/repository";
@@ -76,21 +77,16 @@ export async function GET(_req: Request, { params }: Ctx) {
 
   const { coverage, role } = asignacion;
 
-  /**
-   * El horario que se agenda: el del rol si lo tiene, si no el de la cobertura.
-   *
-   * **Cada punta por su lado, a propósito.** Las dos columnas del rol son nulas por separado:
-   * un rol puede tener cargado el inicio y no el fin. Resolverlas juntas —«si el rol tiene
-   * horario, uso los dos»— dejaría el evento sin hora de fin, y un calendario sin `DTEND` lo
-   * dibuja como un bloque de un día entero.
-   */
+  // El horario que se agenda, resuelto en un solo lugar: ver `horarioDelRol`.
+  const { empieza, termina } = horarioDelRol(role, coverage);
+
   const evento: EventoParaAgendar = {
     assignmentId: asignacion.id,
     institucion: enlace.institucion,
     tituloCobertura: coverage.title,
     rol: role.name,
-    empieza: role.startsAt ?? coverage.startsAt,
-    termina: role.endsAt ?? coverage.endsAt,
+    empieza,
+    termina,
     direccion: coverage.addressLine,
     ciudad: coverage.city,
     queLlevar: role.equipmentRequired,

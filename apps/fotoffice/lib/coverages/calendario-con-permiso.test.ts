@@ -42,9 +42,13 @@ describe("la ruta que sirve el archivo de calendario", () => {
     expect(RUTA).not.toContain("privateBriefing");
   });
 
-  it("el horario del rol cae al de la cobertura cuando falta, cada punta por su lado", () => {
-    expect(RUTA).toContain("role.startsAt ?? ");
-    expect(RUTA).toContain("role.endsAt ?? ");
+  it("resuelve el horario con el ayudante del módulo, no con la regla copiada", () => {
+    // La regla —el horario del rol, y cada punta cayendo por su lado al de la cobertura— vive en
+    // `calendario.ts` y tiene sus propias pruebas. Lo que se verifica acá es que esta ruta la use
+    // en vez de repetirla: repetida, alguien la «simplifica» en un lugar y el archivo sale con un
+    // horario distinto al de la pantalla.
+    expect(RUTA).toContain("horarioDelRol");
+    expect(RUTA).not.toContain("role.startsAt ??");
   });
 
   it("a quien no tiene acceso le dice que no existe, no le dibuja una explicación", () => {

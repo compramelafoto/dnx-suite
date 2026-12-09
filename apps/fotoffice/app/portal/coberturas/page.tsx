@@ -19,18 +19,16 @@ import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 import {
   enlaceGoogleCalendar,
+  horarioDelRol,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
+import { cuandoLabel } from "@/lib/coverages/convocatoria-en-palabras";
 import {
   cuantoFalta,
   queEsperarDeLaPostulacion,
 } from "@/lib/coverages/que-esperar";
 import { instanteDeHoraLocal } from "@/lib/coverages/hora-local";
-import {
-  fechaArgentina,
-  fechaHoraArgentina,
-  horaArgentina,
-} from "@/lib/coverages/format";
+import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
 
 export const dynamic = "force-dynamic";
 
@@ -137,13 +135,8 @@ export default async function PortalCoberturasPage() {
           <h2 className="text-lg font-semibold">Lo que viene</h2>
           <ul className="space-y-3">
             {proximos.map((a) => {
-              /**
-               * El horario que se muestra y que se agenda: el del rol si lo tiene, si no el de
-               * la cobertura. **Cada punta por su lado**: las dos columnas del rol son nulas por
-               * separado, y resolverlas juntas dejaría el evento sin hora de fin.
-               */
-              const empieza = a.role.startsAt ?? a.coverage.startsAt;
-              const termina = a.role.endsAt ?? a.coverage.endsAt;
+              // El horario de esta persona, resuelto en un solo lugar: ver `horarioDelRol`.
+              const { empieza, termina } = horarioDelRol(a.role, a.coverage);
               const donde = [a.coverage.addressLine, a.coverage.city]
                 .filter((parte) => parte?.trim())
                 .join(", ");
@@ -165,14 +158,15 @@ export default async function PortalCoberturasPage() {
                 <li key={a.id} className="fo-card space-y-2 p-4">
                   {/* Cuánto falta en palabras y primero: es lo que se mira de un vistazo. */}
                   <p className="text-xs font-semibold uppercase tracking-wide text-[var(--fo-accent)]">
-                    {cuantoFalta(empieza, ahora)}
+                    {cuantoFalta(empieza, termina, ahora)}
                   </p>
                   <p className="font-medium">
                     {a.role.name} — {a.coverage.title}
                   </p>
+                  {/* `cuandoLabel` repite la fecha cuando la actividad termina otro día: una
+                      cobertura del 12 al 14 no puede leerse como si fuera de un solo día. */}
                   <p className="text-sm text-[var(--fo-muted)]">
-                    {fechaArgentina(empieza)} · de {horaArgentina(empieza)} a{" "}
-                    {horaArgentina(termina)}
+                    {cuandoLabel(empieza, termina)}
                   </p>
                   {donde ? (
                     <p className="text-sm text-[var(--fo-muted)]">{donde}</p>

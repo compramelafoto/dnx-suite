@@ -44,6 +44,29 @@ export type EventoParaAgendar = {
   enlaceAsignacion: string;
 };
 
+/**
+ * El horario de una persona en una cobertura: el del rol si lo tiene, si no el del evento.
+ *
+ * **Cada punta se resuelve por su lado, y no es un detalle.** Las dos columnas de
+ * `CoverageRole` son nulas por separado: un rol puede tener cargado el inicio y no el fin.
+ * Resolverlas juntas —«si el rol tiene horario, uso los dos»— dejaría el evento sin hora de
+ * fin, y un calendario sin `DTEND` lo dibuja como un bloque de un día entero.
+ *
+ * Está acá, en un solo lugar y con sus propias pruebas, porque la regla estaba escrita tres
+ * veces —la ruta del archivo, «Lo que viene» y la pantalla de la asignación— y alcanzaba con
+ * que alguien «simplificara» una para que el calendario agendara un horario y la pantalla
+ * mostrara otro, sin que ninguna prueba se diera cuenta.
+ */
+export function horarioDelRol(
+  role: { startsAt: Date | null; endsAt: Date | null },
+  coverage: { startsAt: Date; endsAt: Date },
+): { empieza: Date; termina: Date } {
+  return {
+    empieza: role.startsAt ?? coverage.startsAt,
+    termina: role.endsAt ?? coverage.endsAt,
+  };
+}
+
 /** Un instante de verdad → `AAAAMMDDTHHMMSSZ`, el formato de fecha del calendario. */
 function fechaIcsDeInstante(instante: Date): string {
   return instante
@@ -61,11 +84,17 @@ function fechaIcsDeHoraLocal(horaDeReloj: Date): string {
  * El escapado que pide el formato: barra, punto y coma, coma y salto de línea.
  *
  * La barra va primera, porque si no se escaparían las barras que agregan las demás.
+ *
+ * **Las cuatro llevan DOS barras en el código y no es decorativo.** `"\\;"` es la barra más el
+ * punto y coma; `"\;"` —con una— es el punto y coma a secas, porque JavaScript descarta la barra
+ * de una secuencia que no conoce y no avisa. La línea queda ahí, parece escapar y no escapa.
+ * Es el error que tiene `lib/turnos/ics.ts` y el que tuvo este archivo: la prueba que lo cubría
+ * se escribió con la misma barra de menos, así que afirmaba lo contrario de lo que verificaba.
  */
 function escapar(texto: string): string {
   return texto
     .replace(/\\/g, "\\\\")
-    .replace(/;/g, "\;")
+    .replace(/;/g, "\\;")
     .replace(/,/g, "\\,")
     .replace(/\r?\n/g, "\\n");
 }
