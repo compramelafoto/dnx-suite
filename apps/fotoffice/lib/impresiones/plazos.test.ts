@@ -36,3 +36,25 @@ describe("fecha prometida por plazo", () => {
     }
   });
 });
+
+describe("ampliaciones: 3 días hábiles (más grandes que 15x21)", () => {
+  it("distingue ampliaciones de copias", async () => {
+    const { esAmpliacion, medidaEsAmpliacion } = await import("./plazos");
+    expect(medidaEsAmpliacion("20x30")).toBe(true);
+    expect(medidaEsAmpliacion("40x60")).toBe(true);
+    expect(medidaEsAmpliacion("20x20")).toBe(true);
+    expect(medidaEsAmpliacion("15x21")).toBe(false);
+    expect(medidaEsAmpliacion("13x18")).toBe(false);
+    expect(medidaEsAmpliacion("10x15")).toBe(false);
+    expect(esAmpliacion(30, 20)).toBe(true);
+    expect(esAmpliacion(21, 15)).toBe(false);
+  });
+
+  it("una ampliación pagada el miércoles está el lunes, aunque su precio sea «para mañana»", async () => {
+    const { entregaDe, fechaDeEntrega } = await import("./plazos");
+    expect(entregaDe("MANANA", true)).toBe("AMPLIACION");
+    expect(entregaDe("MANANA", false)).toBe("MANANA");
+    expect(fechaDeEntrega("AMPLIACION", ar("2026-11-04", "10:00"))).toBe("2026-11-09");
+    expect(fechaDeEntrega("MANANA", ar("2026-11-04", "10:00"))).toBe("2026-11-05");
+  });
+});
