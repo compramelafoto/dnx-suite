@@ -12,6 +12,11 @@ import { offeredPlans, type ApplicationPlan } from "./application-plans";
 export type EnrollmentSettings = {
   autoApprove: boolean;
   simpleForm: boolean;
+  /**
+   * La institución no cobra cuota. Abre el alta pública sin Mercado Pago ni valor de cuota, y
+   * aprobar no genera cargos. Ver `MembershipDuesSettings.freeMembership`.
+   */
+  sinCuota: boolean;
   /** La categoría que recibe quien se asocia desde el sitio, si es de esta institución y está activa. */
   category: { id: string; name: string; description: string | null } | null;
   /**
@@ -24,7 +29,12 @@ export type EnrollmentSettings = {
 export async function getEnrollmentSettings(workspaceId: string): Promise<EnrollmentSettings> {
   const fila = await prisma.membershipDuesSettings.findUnique({
     where: { workspaceId },
-    select: { autoApproveApplications: true, simpleApplicationForm: true, applicationCategoryId: true },
+    select: {
+      autoApproveApplications: true,
+      simpleApplicationForm: true,
+      applicationCategoryId: true,
+      freeMembership: true,
+    },
   });
   const applicationCategoryId = fila?.applicationCategoryId ?? null;
   // Una sola lectura trae la categoría de las altas y las ofrecidas; el filtro por institución
@@ -55,6 +65,7 @@ export async function getEnrollmentSettings(workspaceId: string): Promise<Enroll
   return {
     autoApprove: fila?.autoApproveApplications ?? false,
     simpleForm: fila?.simpleApplicationForm ?? false,
+    sinCuota: fila?.freeMembership ?? false,
     category: propia ? { id: propia.id, name: propia.name, description: propia.description } : null,
     plans: offeredPlans(candidatas, applicationCategoryId),
   };

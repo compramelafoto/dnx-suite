@@ -4,6 +4,7 @@ import { prisma } from "@repo/db";
 import { precioDeLista } from "@/lib/presupuestos/lista-precios";
 import { listProducts } from "@/lib/sales/repository";
 import type { DatosPedidoBot, ResultadoPedidoBot } from "@/lib/impresiones/whatsapp-servidor";
+import { entregaDe, medidaEsAmpliacion, nombreDeEntrega, type Entrega } from "@/lib/impresiones/plazos";
 import type { DatosPedidoCatalogo, ResultadoPedidoCatalogo } from "@/lib/pedidos/whatsapp-servidor";
 import type { PedidoFotolibro, RespuestaFotolibro } from "@/lib/fotolibro/bot";
 import type { Canal } from "../constantes";
@@ -600,9 +601,10 @@ export function herramientasDeAtencion(
           };
           return { ok: true, message: motivos[res.motivo] ?? "No pude armar el pedido. Usá pasar_a_persona con un resumen de lo que pide." };
         }
-        const nombrePlazo = { INSTANTANEA: "instantánea", MANANA: "para mañana", SEMANA: "para la próxima semana" } as const;
-        const lineas = res.lineas.map((l) => `- ${l.cantidad} × ${l.medida} ${nombrePlazo[l.plazo]}: ${precioDeLista(l.precioUnitario)} c/u`);
-        const fechas = res.fechas.map((f) => `${nombrePlazo[f.plazo]}: ${f.fecha.slice(8, 10)}/${f.fecha.slice(5, 7)}`);
+        // Las ampliaciones (más grandes que 15x21) se entregan en 3 días hábiles, aunque su precio sea el "para mañana".
+        const nombrePlazo = (e: Entrega) => (e === "SEMANA" ? "para la próxima semana" : e === "AMPLIACION" ? "ampliaciones, en 3 días hábiles" : nombreDeEntrega(e));
+        const lineas = res.lineas.map((l) => `- ${l.cantidad} × ${l.medida} ${nombrePlazo(entregaDe(l.plazo, medidaEsAmpliacion(l.medida)))}: ${precioDeLista(l.precioUnitario)} c/u`);
+        const fechas = res.fechas.map((f) => `${nombrePlazo(f.plazo)}: ${f.fecha.slice(8, 10)}/${f.fecha.slice(5, 7)}`);
         return {
           ok: true,
           message: [

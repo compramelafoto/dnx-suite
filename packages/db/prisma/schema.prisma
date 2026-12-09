@@ -5101,6 +5101,7 @@ model Lab {
   printBatches                  PrintBatch[]             @relation("PrintBatchLab")
   photographerLabContacts       PhotographerLabContact[] @relation("PhotographerLabContactLab")
   preferredByUsers              User[]              @relation("PhotographerPreferredLab")
+  listasPrecios                 LabListaPrecios[]
 
   @@index([approvalStatus])
   @@index([userId])
@@ -7861,6 +7862,7 @@ model Workspace {
   fotofficeProveedores           FotofficeProveedor[]
   fotofficeReglaPrecios          FotofficeReglaPrecios?
   fotofficeListasProveedor       FotofficeListaProveedor[]
+  avisosListaLab                 FotofficeAvisoListaLab[]
   fotofficeEquivalencias         FotofficeEquivalenciaProveedor[]
   fotofficeAliasProveedor        FotofficeAliasProveedor[]
   fotofficeArchivosTrabajo       FotofficeArchivoTrabajo[]
@@ -9130,6 +9132,12 @@ model MembershipDuesSettings {
   autoApproveApplications      Boolean @default(false)
   /// Formulario de alta corto: nombre, apellido, email y teléfono. false = el completo (SFPR).
   simpleApplicationForm        Boolean @default(false)
+  /// La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios).
+  ///
+  /// No es "la cuota vale cero": con esto encendido no se genera ningún cargo al aprobar, el
+  /// alta pública se publica sin exigir Mercado Pago ni valor de cuota, y la solicitud queda
+  /// COMPLETADA en vez de esperar un pago que no existe. Ver `lib/membership/approve.ts`.
+  freeMembership               Boolean @default(false)
   /// La categoría que recibe quien se asocia desde el sitio. null = se deduce de la condición.
   applicationCategoryId        String?
 
@@ -22984,8 +22992,12 @@ model FotofficeProveedor {
   equivalencias       FotofficeEquivalenciaProveedor[]
   recepciones         FotofficeRecepcion[]
   aliasStock          FotofficeAliasProveedor[]
+  avisosListaLab      FotofficeAvisoListaLab[]
+  /// Laboratorio de CompraMeLaFoto al que corresponde (otra base: sin clave foránea).
+  labId               Int?
 
   @@unique([workspaceId, name])
+  @@unique([workspaceId, labId])
   @@index([workspaceId, active])
   printSizes FotofficePrintSize[]
 }
@@ -27826,6 +27838,10 @@ model FotofficeListaProveedor {
   creadaPorUserId   Int?
   aplicadaPorUserId Int?
   aplicadaAt        DateTime?
+  /// PRIVADA (la cargó el estudio) | COMPARTIDA (copiada de la lista del laboratorio) | PUBLICADA
+  origen            String    @default("PRIVADA")
+  /// Versión de LabListaPrecios de la que se copió.
+  labVersion        Int?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -27833,7 +27849,9 @@ model FotofficeListaProveedor {
   proveedor FotofficeProveedor            @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
   items     FotofficeListaProveedorItem[]
   emparejamientos FotofficeListaProveedorEmparejamiento[]
+  aviso     FotofficeAvisoListaLab?
 
+  @@unique([proveedorId, labVersion])
   @@index([workspaceId, proveedorId, createdAt])
 }
 
@@ -27856,11 +27874,33 @@ model FotofficeListaProveedorItem {
   notas           String?
   /// tipo|categoria|producto|modelo|medida|variante|cantidad_minima, normalizada.
   clave           String
+  /// Código del renglón en la lista compartida del laboratorio.
+  codigoCompartido String?
 
   lista           FotofficeListaProveedor                 @relation(fields: [listaId], references: [id], onDelete: Cascade)
   emparejamientos FotofficeListaProveedorEmparejamiento[]
 
   @@index([listaId, fila])
+}
+
+/// Aviso al estudio de que el laboratorio publicó una lista nueva.
+model FotofficeAvisoListaLab {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  proveedorId       String
+  listaId           String    @unique
+  /// PENDIENTE | ACTUALIZADO | DEJADO
+  estado            String    @default("PENDIENTE")
+  resumen           Json
+  createdAt         DateTime  @default(now())
+  resueltoAt        DateTime?
+  resueltoPorUserId Int?
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proveedor FotofficeProveedor      @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
+  lista     FotofficeListaProveedor @relation(fields: [listaId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado])
 }
 
 /// Qué productos alimenta cada renglón en esta lista. Un renglón puede alimentar varios
@@ -30639,4 +30679,50 @@ model FotofficeMetaAnuncio {
 
   @@unique([workspaceId, adId])
   @@index([workspaceId, campaignId])
+}
+
+/// Lista de precios que un laboratorio publica en CompraMeLaFoto y comparten los estudios de FOTOFFICE.
+model LabListaPrecios {
+  id               Int      @id @default(autoincrement())
+  labId            Int
+  /// AAAA-MM
+  vigencia         String
+  version          Int
+  /// PUBLICADA | REEMPLAZADA
+  estado           String   @default("PUBLICADA")
+  /// LAB | PLATAFORMA
+  cargadaPor       String
+  cargadaPorUserId Int?
+  nombreArchivo    String?
+  publicadaAt      DateTime @default(now())
+
+  lab       Lab                      @relation(fields: [labId], references: [id], onDelete: Cascade)
+  renglones LabListaPreciosRenglon[]
+
+  @@unique([labId, version])
+}
+
+/// Un renglón de la lista de un laboratorio.
+model LabListaPreciosRenglon {
+  id              Int     @id @default(autoincrement())
+  listaId         Int
+  codigo          String
+  fila            Int
+  /// PRODUCTO | TAPA | HOJA | CAJA | ADICIONAL
+  tipo            String
+  categoria       String
+  producto        String
+  modelo          String?
+  medida          String?
+  variante        String?
+  cantidadMinima  Int?
+  unidad          String
+  costoArs        Decimal @db.Decimal(12, 2)
+  codigoProveedor String?
+  notas           String?
+  clave           String
+
+  lista LabListaPrecios @relation(fields: [listaId], references: [id], onDelete: Cascade)
+
+  @@unique([listaId, codigo])
 }
