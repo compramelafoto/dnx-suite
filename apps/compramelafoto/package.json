@@ -78,7 +78,8 @@
     "test:creditos": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/credits/ledger.test.ts lib/credits/pilot-compat.test.ts lib/credits/labels.test.ts lib/credits/admin-grant.test.ts lib/credits/purchase-rules.test.ts lib/credits/expiry.test.ts",
     "test:novedades-fotografo": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/email-marketing/photographer-news-consent.test.ts",
     "test:compra-con-link": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/album-helpers.compra-con-link.test.ts",
-    "test:campanias": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/email-marketing/photographer-campaign-rules.test.ts lib/email-marketing/resend-webhook-signature.test.ts lib/email-marketing/campaign-reply-address.test.ts lib/email-marketing/campaign-access-rules.test.ts"
+    "test:campanias": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/email-marketing/photographer-campaign-rules.test.ts lib/email-marketing/resend-webhook-signature.test.ts lib/email-marketing/campaign-reply-address.test.ts lib/email-marketing/campaign-access-rules.test.ts",
+    "test:lista-labs": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/labs/lista-compartida/*.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-rekognition": "^3.985.0",

@@ -1144,6 +1144,9 @@ export async function loadCallForPortal(input: {
               requirements: true,
               equipmentRequired: true,
               minExperience: true,
+              // El horario propio del rol, para los que no van todo el evento.
+              startsAt: true,
+              endsAt: true,
               vacancies: true,
               assignments: { select: { status: true, memberId: true } },
               applications: { select: { memberId: true } },

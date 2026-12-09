@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claveEquivalencia, claveRenglon, normalizarMedida, normalizarTexto } from "./clave";
+import { claveCompartida, claveEquivalencia, claveRenglon, normalizarMedida, normalizarTexto } from "./clave";
 
 describe("clave", () => {
   it("normaliza texto sin tildes ni mayúsculas", () => {
@@ -23,5 +23,11 @@ describe("claveEquivalencia", () => {
     expect(claveEquivalencia(base)).not.toBe(claveEquivalencia({ ...base, cantidadMinima: 50 }));
     expect(claveEquivalencia(base)).not.toBe(claveEquivalencia({ ...base, variante: "Mate" }));
     expect(claveEquivalencia({ ...base, codigoProveedor: null })).toBe("x");
+  });
+});
+
+describe("claveCompartida", () => {
+  it("antepone lab: al código del renglón compartido", () => {
+    expect(claveCompartida("A1B2")).toBe("lab:A1B2");
   });
 });

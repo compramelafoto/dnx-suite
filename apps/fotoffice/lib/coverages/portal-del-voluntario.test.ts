@@ -38,7 +38,9 @@ const PLANO = PORTAL.replace(/\s+/g, " ");
 describe("«Lo que viene»", () => {
   it("va antes que las invitaciones", () => {
     expect(PORTAL.indexOf("Lo que viene")).toBeGreaterThan(-1);
-    expect(PORTAL.indexOf("Lo que viene")).toBeLessThan(PORTAL.indexOf("Tus invitaciones"));
+    expect(PORTAL.indexOf("Lo que viene")).toBeLessThan(
+      PORTAL.indexOf("Tus invitaciones"),
+    );
   });
 
   it("no dibuja el bloque si no hay nada, como ya hace con las invitaciones", () => {
@@ -77,8 +79,11 @@ describe("los textos de la pantalla", () => {
     expect(PLANO).toContain("Ver la dirección y qué llevar");
   });
 
-  it("a quien no está habilitado lo manda a la institución, no a «la coordinación»", () => {
-    expect(PLANO).toContain("Hablá con la institución");
+  it("a quien no está habilitado lo manda a la institución, no a un evento", () => {
+    // Quien lee esa línea todavía no tiene ningún evento: el padrón de voluntarios es de la
+    // institución. Y se dice «quien gestiona», la forma que usa el resto del módulo, no
+    // «la coordinación».
+    expect(PLANO).toContain("quien gestiona las coberturas de la institución");
     expect(PLANO).not.toContain("Hablá con la coordinación");
   });
 });
@@ -92,21 +97,25 @@ describe("los botones de calendario", () => {
 
   it("en la pantalla de la asignación sólo se muestran a quien sigue en el equipo", () => {
     const asignacion = fuente(ASIGNACION_RUTA);
-    const desdeElBoton = asignacion.slice(asignacion.indexOf("<BotonesDeCalendario"));
+    const desdeElBoton = asignacion.slice(
+      asignacion.indexOf("<BotonesDeCalendario"),
+    );
     // El bloque arranca con la condición, no con el componente suelto.
     expect(asignacion).toContain("sigueEnElEquipo ? (");
     expect(desdeElBoton.length).toBeGreaterThan(0);
   });
 
   it("el de «mi teléfono» baja el archivo de la ruta con permiso", () => {
-    expect(fuente("components/coberturas/botones-de-calendario.tsx")).toContain("download");
+    expect(fuente("components/coberturas/botones-de-calendario.tsx")).toContain(
+      "download",
+    );
   });
 });
 
 describe("el horario que se muestra", () => {
   it("las dos pantallas lo resuelven con el ayudante del módulo", () => {
     for (const ruta of [PORTAL_RUTA, ASIGNACION_RUTA]) {
-      expect(fuente(ruta)).toContain("horarioDelRol");
+      expect(fuente(ruta)).toContain("horarioQueAplica");
       expect(fuente(ruta)).not.toContain("role.startsAt ??");
     }
   });

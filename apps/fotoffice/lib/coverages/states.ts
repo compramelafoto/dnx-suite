@@ -163,7 +163,7 @@ export const COVERAGE_EVENT_LABELS: Record<string, string> = {
   INFO_RESPONDIDA: "Respondieron",
   EMAIL_ENVIADO: "Correo enviado",
   ENLACE_REEMITIDO: "Se emitió un enlace de seguimiento nuevo",
-  COORDINADOR_ASIGNADO: "Quién coordina",
+  COORDINADOR_ASIGNADO: "Quién gestiona el evento",
 };
 
 export function coverageEventLabel(type: string): string {

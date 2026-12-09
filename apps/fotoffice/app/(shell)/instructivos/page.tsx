@@ -1,6 +1,6 @@
 import { PageHeader } from "@/components/page-header";
 import { requireActiveWorkspace } from "@/lib/workspace";
-import { getModuleLevels } from "@/lib/permissions/module-access";
+import { getGrantedActions, getModuleLevels } from "@/lib/permissions/module-access";
 import { isFullAccessRole } from "@/lib/permissions/levels";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import { INSTRUCTIVOS } from "@/lib/instructivos/catalogo";
@@ -15,14 +15,15 @@ export const dynamic = "force-dynamic";
  */
 export default async function InstructivosPage() {
   const { user, workspace } = await requireActiveWorkspace();
-  const [levels, rol] = workspace
+  const [levels, rol, acciones] = workspace
     ? await Promise.all([
         getModuleLevels(user.id, workspace.id),
         resolveWorkspaceRole(user.id, workspace.id),
+        getGrantedActions(user.id, workspace.id),
       ])
-    : [{}, null];
+    : [{}, null, []];
   const grupos = agruparPorSeccion(
-    instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol)),
+    instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol), acciones),
   );
 
   return (

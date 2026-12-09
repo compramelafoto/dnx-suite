@@ -45,7 +45,14 @@ export type EventoParaAgendar = {
 };
 
 /**
- * El horario de una persona en una cobertura: el del rol si lo tiene, si no el del evento.
+ * El horario que aplica a una persona: el del rol si lo tiene, si no el del evento.
+ *
+ * **No confundir con `horarioDelRol` de `convocatoria-en-palabras.ts`.** Esa contesta otra
+ * pregunta —«¿hay algo que valga la pena DECIR del horario de este rol?»— y devuelve texto, o
+ * `null` cuando el rol tiene el mismo horario que el evento, porque el formulario precarga esas
+ * horas y repetirlas en un aviso sería ruido. Esta contesta «¿a qué hora va esta persona?» y
+ * siempre devuelve dos fechas, porque un calendario necesita un inicio y un fin aunque coincidan
+ * con los del evento. Callar no es lo mismo que no tener.
  *
  * **Cada punta se resuelve por su lado, y no es un detalle.** Las dos columnas de
  * `CoverageRole` son nulas por separado: un rol puede tener cargado el inicio y no el fin.
@@ -57,7 +64,7 @@ export type EventoParaAgendar = {
  * que alguien «simplificara» una para que el calendario agendara un horario y la pantalla
  * mostrara otro, sin que ninguna prueba se diera cuenta.
  */
-export function horarioDelRol(
+export function horarioQueAplica(
   role: { startsAt: Date | null; endsAt: Date | null },
   coverage: { startsAt: Date; endsAt: Date },
 ): { empieza: Date; termina: Date } {

@@ -3,7 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
 import {
   armarIcsDeCobertura,
-  horarioDelRol,
+  horarioQueAplica,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
 import { loadMyAssignment } from "@/lib/coverages/repository";
@@ -77,8 +77,8 @@ export async function GET(_req: Request, { params }: Ctx) {
 
   const { coverage, role } = asignacion;
 
-  // El horario que se agenda, resuelto en un solo lugar: ver `horarioDelRol`.
-  const { empieza, termina } = horarioDelRol(role, coverage);
+  // El horario que se agenda, resuelto en un solo lugar: ver `horarioQueAplica`.
+  const { empieza, termina } = horarioQueAplica(role, coverage);
 
   const evento: EventoParaAgendar = {
     assignmentId: asignacion.id,

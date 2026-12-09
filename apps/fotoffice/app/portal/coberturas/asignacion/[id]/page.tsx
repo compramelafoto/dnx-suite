@@ -6,6 +6,7 @@ import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace"
 import { appUrl } from "@/lib/app-url";
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
+import { horarioDelRol } from "@/lib/coverages/convocatoria-en-palabras";
 import { loadMyAssignment } from "@/lib/coverages/repository";
 import {
   ASSIGNMENT_LIVE_STATUSES,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/coverages/states";
 import {
   enlaceGoogleCalendar,
-  horarioDelRol,
+  horarioQueAplica,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
 import { cuandoLabel } from "@/lib/coverages/convocatoria-en-palabras";
@@ -70,6 +71,14 @@ export default async function PortalInvitacionPage({
   if (!asignacion) notFound();
 
   const { coverage, role } = asignacion;
+  // El horario de ESTE rol, sólo si no es el del evento entero: quien va a ir necesita saber
+  // que su tramo es de 12 a 14 y no de 08:30 a 09:30 como dice el renglón de arriba.
+  const miHorario = horarioDelRol({
+    roleStartsAt: role.startsAt,
+    roleEndsAt: role.endsAt,
+    coverageStartsAt: coverage.startsAt,
+    coverageEndsAt: coverage.endsAt,
+  });
   const yaRespondio = asignacion.status !== "INVITADA";
 
   /**
@@ -85,8 +94,9 @@ export default async function PortalInvitacionPage({
     ASSIGNMENT_LIVE_STATUSES as readonly string[]
   ).includes(asignacion.status);
 
-  // El horario de esta persona, resuelto en un solo lugar: ver `horarioDelRol`.
-  const { empieza, termina } = horarioDelRol(role, coverage);
+  // El horario que se AGENDA: el del rol si tiene uno, si no el del evento. Para la pantalla
+  // los dos datos van separados (arriba); un calendario necesita uno solo. Ver `horarioQueAplica`.
+  const { empieza, termina } = horarioQueAplica(role, coverage);
 
   const base = appUrl();
   const evento: EventoParaAgendar = {
@@ -143,9 +153,14 @@ export default async function PortalInvitacionPage({
       </header>
 
       <section className="fo-card space-y-3 p-5">
-        {/* `cuandoLabel` repite la fecha cuando la actividad termina otro día: una cobertura
-            del 12 al 14 no puede leerse como si fuera de un solo día. */}
-        <Dato label="Cuándo" valor={cuandoLabel(empieza, termina)} />
+        {/* El horario DEL EVENTO. El del rol, cuando es otro, va abajo en «Tu horario»: son
+            dos datos distintos y juntarlos dejaba los dos renglones diciendo lo mismo.
+            `cuandoLabel` repite la fecha cuando la actividad termina otro día, así que una
+            cobertura del 12 al 14 ya no se lee como si fuera de un solo día. */}
+        <Dato
+          label="Cuándo"
+          valor={cuandoLabel(coverage.startsAt, coverage.endsAt)}
+        />
         {/*
           La pantalla de quien ya fue invitado: es la que abre el día del evento, camino al
           lugar. El "Cómo llegar" que trae `LugarConfirmado` es justamente eso.
@@ -167,6 +182,7 @@ export default async function PortalInvitacionPage({
          * porque es en un lugar cerrado, es a él a quien más le importa saberlo. Los títulos
          * son los del correo y los de la convocatoria.
          */}
+        {miHorario ? <Dato label="Tu horario" valor={miHorario} /> : null}
         {role.equipmentRequired ? (
           <Dato label="Hace falta llevar" valor={role.equipmentRequired} />
         ) : null}
@@ -223,7 +239,7 @@ export default async function PortalInvitacionPage({
             <p className="text-sm">Ya respondiste esta invitación.</p>
             <p className="text-sm text-[var(--fo-muted)]">
               Quedó como: {assignmentStatusLabel(asignacion.status)}. Si te
-              cambió algo, hablá con la coordinación.
+              cambió algo, hablá con quien gestiona el evento.
             </p>
           </>
         ) : (

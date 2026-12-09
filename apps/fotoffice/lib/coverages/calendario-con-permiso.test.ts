@@ -47,7 +47,7 @@ describe("la ruta que sirve el archivo de calendario", () => {
     // `calendario.ts` y tiene sus propias pruebas. Lo que se verifica acá es que esta ruta la use
     // en vez de repetirla: repetida, alguien la «simplifica» en un lugar y el archivo sale con un
     // horario distinto al de la pantalla.
-    expect(RUTA).toContain("horarioDelRol");
+    expect(RUTA).toContain("horarioQueAplica");
     expect(RUTA).not.toContain("role.startsAt ??");
   });
 

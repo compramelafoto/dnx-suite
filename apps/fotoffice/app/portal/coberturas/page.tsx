@@ -19,7 +19,7 @@ import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 import {
   enlaceGoogleCalendar,
-  horarioDelRol,
+  horarioQueAplica,
   type EventoParaAgendar,
 } from "@/lib/coverages/calendario";
 import { cuandoLabel } from "@/lib/coverages/convocatoria-en-palabras";
@@ -82,10 +82,12 @@ export default async function PortalCoberturasPage() {
       <div className="space-y-6">
         <Header />
         <section className="fo-card p-6 text-sm text-[var(--fo-muted)]">
-          {/* «La institución» y no «la coordinación»: el padrón de voluntarios es de la
-              institución, no de un evento, y quien lee esto todavía no tiene ningún evento. */}
+          {/* «Las coberturas de la institución» y no «el evento»: el padrón de voluntarios es de
+              la institución, y quien lee esto todavía no tiene ningún evento del que hablar. El
+              «quien gestiona» es el de `acceso-por-enlace`, la forma que usa todo el módulo. */}
           Todavía no estás habilitado para anotarte a una cobertura. Hablá con
-          la institución si querés sumarte como voluntario.
+          quien gestiona las coberturas de la institución si querés sumarte como
+          voluntario.
         </section>
       </div>
     );
@@ -135,8 +137,8 @@ export default async function PortalCoberturasPage() {
           <h2 className="text-lg font-semibold">Lo que viene</h2>
           <ul className="space-y-3">
             {proximos.map((a) => {
-              // El horario de esta persona, resuelto en un solo lugar: ver `horarioDelRol`.
-              const { empieza, termina } = horarioDelRol(a.role, a.coverage);
+              // El horario de esta persona, resuelto en un solo lugar: ver `horarioQueAplica`.
+              const { empieza, termina } = horarioQueAplica(a.role, a.coverage);
               const donde = [a.coverage.addressLine, a.coverage.city]
                 .filter((parte) => parte?.trim())
                 .join(", ");

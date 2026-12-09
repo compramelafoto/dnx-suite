@@ -5,7 +5,7 @@ import { archivoDeMensaje, claveDeMedia } from "@/lib/bandeja/archivo-de-mensaje
 import { calidadParaMedida } from "@/lib/bandeja/calidad";
 import { cotizarCopias, leerProductosDeCopia, nombreDelPlazo, type LineaCotizada, type Plazo, type ProductoDelCatalogo } from "./catalogo-copias";
 import { cotizarEnvio, type Punto } from "./envio";
-import { fechaPorPlazo } from "./plazos";
+import { entregaDe, fechaDeEntrega, medidaEsAmpliacion, nombreDeEntrega, type Entrega } from "./plazos";
 import { referenciaPedido } from "./pago-servidor";
 
 /**
@@ -22,11 +22,11 @@ export type RenglonBot = { fotos: FotoDelPedido[]; medida: string; cantidad: num
 export type TransferenciaDelEstudio = { alias: string | null; cbuCvu: string | null; titular: string | null; banco: string | null; cuit?: string | null };
 export type DatosPedidoBot = { renglones: RenglonBot[]; envio: { direccion: string } | null; nombre: string; email?: string | null; transferencia?: TransferenciaDelEstudio | null };
 
-export type ResumenPorCorreo = { email: string; nombre: string; numero: number; lineas: LineaCotizada[]; envio: number; total: number; sena: number; depositPct: number; linkSena: string; linkTotal: string; fechas: { plazo: Plazo; fecha: string }[]; transferencia?: TransferenciaDelEstudio | null };
+export type ResumenPorCorreo = { email: string; nombre: string; numero: number; lineas: LineaCotizada[]; envio: number; total: number; sena: number; depositPct: number; linkSena: string; linkTotal: string; fechas: { plazo: Entrega; fecha: string }[]; transferencia?: TransferenciaDelEstudio | null };
 export type ChatDelPedido = { id: string; waId: string; clientId: string | null; nombre: string | null };
 
 export type ResultadoPedidoBot =
-  | { ok: true; numero: number; subtotal: number; envio: number; total: number; sena: number; depositPct: number; linkSena: string; linkTotal: string; lineas: LineaCotizada[]; fechas: { plazo: Plazo; fecha: string }[] }
+  | { ok: true; numero: number; subtotal: number; envio: number; total: number; sena: number; depositPct: number; linkSena: string; linkTotal: string; lineas: LineaCotizada[]; fechas: { plazo: Entrega; fecha: string }[] }
   | { ok: false; motivo: "MODULO" | "SIN_MP" | "SIN_FOTOS" | "FOTO_NO_LISTA" | "PRECIO" | "SIN_LABORATORIO" | "ENVIO_LEJOS" | "SIN_DIRECCION" | "ERROR"; detalle?: string };
 
 export type AbrirCobro = (d: { workspaceId: string; pedidoId: string; numero: number; montoCents: number; tipo: "SENA" | "TOTAL"; token: string; origen: string; slug: string; tracking: string }) => Promise<string>;
@@ -252,8 +252,9 @@ export async function crearPedidoDesdeWhatsapp(workspaceId: string, chat: ChatDe
       abrir({ ...comun, montoCents: Math.round(sena * 100), tipo: "SENA" }),
       abrir({ ...comun, montoCents: Math.round(total * 100), tipo: "TOTAL" }),
     ]);
-    const plazos = [...new Set(cot.lineas.map((l) => l.plazo))];
-    const fechas = plazos.map((plazo) => ({ plazo, fecha: fechaPorPlazo(plazo, ahora) }));
+    // Las ampliaciones (más grandes que 15x21) se entregan en 3 días hábiles, sea cual sea el plazo del precio.
+    const entregas = [...new Set(cot.lineas.map((l) => entregaDe(l.plazo, medidaEsAmpliacion(l.medida))))];
+    const fechas = entregas.map((plazo) => ({ plazo, fecha: fechaDeEntrega(plazo, ahora) }));
     if (email) {
       await (deps.enviarResumen ?? enviarResumenPorCorreo)(workspaceId, {
         email, nombre, numero: pedido.number, lineas: cot.lineas, envio: envio?.pesos ?? 0, total, sena, depositPct, linkSena, linkTotal, fechas, transferencia: datos.transferencia ?? null,
@@ -288,8 +289,8 @@ async function enviarResumenPorCorreo(workspaceId: string, d: ResumenPorCorreo):
     import("@/lib/communications/load-workspace-sender"),
     import("./correo-lab"),
   ]);
-  const plazo = { INSTANTANEA: "instantánea", MANANA: "para mañana", SEMANA: "para la próxima semana" } as const;
-  const lineas = d.lineas.map((l) => `${l.cantidad} × ${l.medida} ${plazo[l.plazo]}: ${precio(l.precioUnitario)} c/u`);
+  const plazo = (e: Entrega) => (e === "SEMANA" ? "para la próxima semana" : nombreDeEntrega(e));
+  const lineas = d.lineas.map((l) => `${l.cantidad} × ${l.medida} ${plazo(entregaDe(l.plazo, medidaEsAmpliacion(l.medida)))}: ${precio(l.precioUnitario)} c/u`);
   const texto = [
     `¡Hola, ${d.nombre}!`,
     "",
@@ -298,7 +299,7 @@ async function enviarResumenPorCorreo(workspaceId: string, d: ResumenPorCorreo):
     ...(d.envio > 0 ? [`- Envío: ${precio(d.envio)}`] : []),
     `Total: ${precio(d.total)}`,
     `Seña (${d.depositPct} %): ${precio(d.sena)}`,
-    `Fechas si pagás hoy: ${d.fechas.map((f) => `${plazo[f.plazo]}, ${ddmm(f.fecha)}`).join("; ")}`,
+    `Fechas si pagás hoy: ${d.fechas.map((f) => `${plazo(f.plazo)}, ${ddmm(f.fecha)}`).join("; ")}`,
     "",
     ...(d.transferencia
       ? [

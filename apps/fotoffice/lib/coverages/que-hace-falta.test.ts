@@ -31,6 +31,30 @@ const ACCIONES = "app/(shell)/coberturas/c/[coverageId]/actions.ts";
 const CONVOCATORIA = "app/portal/coberturas/[callId]/page.tsx";
 const ASIGNACION = "app/portal/coberturas/asignacion/[id]/page.tsx";
 
+/**
+ * El bloque de llaves que arranca en `marca`, balanceado.
+ *
+ * Busca `marca` recién DESPUÉS del nombre de la función, porque el repositorio tiene varias
+ * consultas con el mismo `roles: {`. Así se le pregunta a un `select` qué columnas pide sin
+ * depender de cómo quedó indentado ni de cuál viene primero en el archivo.
+ */
+function bloqueDespuesDe(fuente: string, funcion: string, marca: string): string {
+  const arranque = fuente.indexOf(funcion);
+  expect(arranque, `no se encontró «${funcion}» en el repositorio`).toBeGreaterThan(-1);
+  const desde = fuente.indexOf(marca, arranque);
+  expect(desde, `no se encontró «${marca}» dentro de ${funcion}`).toBeGreaterThan(-1);
+  const apertura = fuente.indexOf("{", desde + marca.length - 1);
+  let profundidad = 0;
+  for (let i = apertura; i < fuente.length; i++) {
+    if (fuente[i] === "{") profundidad++;
+    else if (fuente[i] === "}") {
+      profundidad--;
+      if (profundidad === 0) return fuente.slice(apertura, i + 1);
+    }
+  }
+  throw new Error(`el bloque de «${marca}» no cierra`);
+}
+
 /** Las tres columnas, siempre las tres. */
 const CAMPOS = ["equipmentRequired", "minExperience", "requirements"] as const;
 
@@ -71,27 +95,24 @@ describe("qué hace falta para un rol", () => {
   });
 
   it("las dos consultas del portal traen las tres columnas", () => {
+    // Se busca por bloque y no por renglones exactos: el formato se reacomoda cada vez que se
+    // agrega una columna, y una prueba que se rompe por una coma movida enseña a ignorarla.
     const repo = fuente(REPOSITORIO);
-    // La de la convocatoria.
-    expect(repo).toContain(
-      "              requirements: true,\n" +
-        "              equipmentRequired: true,\n" +
-        "              minExperience: true,",
-    );
-    // La de la asignación. Sin anclar en el formato: el bloque del rol creció cuando se le sumó
-    // su horario propio, y una cadena literal con la indentación de entonces se rompía sin que
-    // faltara ninguna columna. Lo que importa es que las tres estén en el `select` DEL ROL, y no
-    // más abajo en el de la cobertura.
-    const asignacion = repo.slice(repo.indexOf("function loadMyAssignment"));
-    // El `coverage:` del `where` viene antes que el del `select`, así que se busca después del
-    // rol: buscarlo desde el principio dejaba el recorte al revés y vacío.
-    const empiezaElRol = asignacion.indexOf("role: {");
-    const rolDeLaAsignacion = asignacion.slice(
-      empiezaElRol,
-      asignacion.indexOf("coverage: {", empiezaElRol),
-    );
+
+    // La de la convocatoria: el `select` de los roles de la cobertura del portal. Se ancla en
+    // el NOMBRE de la función, no en la indentación: hay varios `roles: {` en el archivo y el
+    // primero que aparece es de otra consulta.
+    const convocatoria = bloqueDespuesDe(repo, "function loadCallForPortal", "roles: {");
     for (const campo of CAMPOS) {
-      expect(rolDeLaAsignacion).toContain(`${campo}: true`);
+      expect(convocatoria, `falta ${campo} en el select del portal`).toContain(`${campo}: true`);
+    }
+
+    // La de la asignación: el `select` del rol de quien ya quedó.
+    const asignacion = bloqueDespuesDe(repo, "function loadMyAssignment", "role: {");
+    for (const campo of CAMPOS) {
+      expect(asignacion, `falta ${campo} en el select de la asignación`).toContain(
+        `${campo}: true`,
+      );
     }
   });
 

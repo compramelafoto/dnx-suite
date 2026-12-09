@@ -67,6 +67,17 @@ describe("a quién hay que sincronizar", () => {
     expect(findMany.mock.calls[0][0].where).toEqual({ enabled: true });
   });
 
+  it("atiende primero a la institución que hace más que no se sincroniza", async () => {
+    // La corrida tiene un presupuesto de tiempo y una sola institución lo puede consumir
+    // entero. Con un orden fijo, la segunda de la lista no se sincroniza NUNCA: así quedó la
+    // SFPR, del 10/11 al 09/12 sin una sola pasada. El orden es el arreglo.
+    findMany.mockResolvedValue([{ workspaceId: "w-1" }]);
+    await listWorkspacesWithContactSync();
+    expect(findMany.mock.calls[0][0].orderBy).toEqual([
+      { lastSyncAt: { sort: "asc", nulls: "first" } },
+    ]);
+  });
+
   it("un workspace con dos módulos encendidos aparece una sola vez", async () => {
     // Si apareciera dos veces, la corrida leería la agenda entera dos veces por cuota.
     findMany.mockResolvedValue([{ workspaceId: "w-1" }, { workspaceId: "w-1" }]);

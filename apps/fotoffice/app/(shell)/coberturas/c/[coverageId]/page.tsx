@@ -14,6 +14,7 @@ import { assignmentOriginLabel } from "@/lib/coverages/equipo";
 import { listEvents } from "@/lib/coverages/events";
 import { datetimeLocalValue } from "@/lib/coverages/generar-cobertura";
 import { fechaDeInstante, fechaHoraArgentina, fechaHoraDeInstante } from "@/lib/coverages/format";
+import { escribirHoraLocal } from "@/lib/coverages/hora-local";
 import {
   listActiveCollaborators,
   loadCoordinationRoster,
@@ -32,7 +33,7 @@ import {
 } from "@/lib/coverages/states";
 import { appUrl } from "@/lib/app-url";
 import { buildCallWhatsappText } from "@/lib/coverages/compartir";
-import { rolesParaElAviso } from "@/lib/coverages/convocatoria-en-palabras";
+import { horarioDelRol, rolesParaElAviso } from "@/lib/coverages/convocatoria-en-palabras";
 import { ConvocatoriaPanel } from "./convocatoria-panel";
 import { CoordinadorPanel } from "./coordinador-panel";
 import { EquipoPanel, type RolProps } from "./equipo-panel";
@@ -92,6 +93,16 @@ export default async function FichaCoberturaPage({
     equipmentRequired: r.equipmentRequired,
     minExperience: r.minExperience,
     requirements: r.requirements,
+    // Precargadas con el horario del evento cuando el rol no tiene el suyo: así quien gestiona
+    // el evento sólo las corrige si ese rol va en otro tramo.
+    horarioDesde: escribirHoraLocal(r.startsAt ?? cobertura.startsAt),
+    horarioHasta: escribirHoraLocal(r.endsAt ?? cobertura.endsAt),
+    horarioPropio: horarioDelRol({
+      roleStartsAt: r.startsAt,
+      roleEndsAt: r.endsAt,
+      coverageStartsAt: cobertura.startsAt,
+      coverageEndsAt: cobertura.endsAt,
+    }),
     // Solo las asignaciones vivas: una rechazada o cancelada bajo el título "quién quedó" diría
     // lo contrario de lo que pasó. El historial de la cobertura guarda todas.
     asignaciones: r.assignments
@@ -196,7 +207,10 @@ export default async function FichaCoberturaPage({
           eventDescription: cobertura.request.eventDescription,
           keyMoments: cobertura.request.keyMoments,
           applicationsCloseAt: cobertura.call.applicationsCloseAt,
-          roles: rolesParaElAviso(cobertura.roles),
+          roles: rolesParaElAviso(cobertura.roles, {
+            startsAt: cobertura.startsAt,
+            endsAt: cobertura.endsAt,
+          }),
         })
       : null;
 
@@ -255,7 +269,7 @@ export default async function FichaCoberturaPage({
         {/*
           Lo que la organización autorizó a difundir viaja con la cobertura y no se queda en la
           ficha del pedido: es la regla que va a tener que respetar quien saque las fotos, y
-          quien coordina la copia acá abajo, en el texto que sólo ve el equipo asignado.
+          quien gestiona el evento la copia acá abajo, en el texto que sólo ve el equipo asignado.
         */}
         <div className="space-y-1 rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface-muted)] p-3">
           <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">

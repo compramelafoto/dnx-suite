@@ -23,10 +23,12 @@ export function instructivosVisibles(
   todos: readonly Instructivo[],
   levels: ModuleLevels,
   administra = false,
+  acciones: readonly string[] = [],
 ): Instructivo[] {
   return todos.filter(
     (g) =>
       (!g.soloAdministracion || administra) &&
+      (!g.accion || administra || acciones.includes(g.accion)) &&
       (!g.moduleKey || hasLevel(levels[g.moduleKey] ?? "NONE", "VIEW")),
   );
 }

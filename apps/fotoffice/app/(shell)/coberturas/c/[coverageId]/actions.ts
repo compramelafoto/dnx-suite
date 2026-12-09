@@ -204,6 +204,9 @@ export async function publicarConvocatoriaAction(
               requirements: true,
               minExperience: true,
               equipmentRequired: true,
+              // El horario propio del rol: sólo se imprime cuando no es el del evento entero.
+              startsAt: true,
+              endsAt: true,
               assignments: { select: { status: true } },
             },
           },
@@ -284,7 +287,10 @@ export async function publicarConvocatoriaAction(
       eventDescription: call.coverage.request.eventDescription,
       keyMoments: call.coverage.request.keyMoments,
       applicationsCloseAt: call.applicationsCloseAt,
-      roles: rolesParaElAviso(call.coverage.roles),
+      roles: rolesParaElAviso(call.coverage.roles, {
+        startsAt: call.coverage.startsAt,
+        endsAt: call.coverage.endsAt,
+      }),
     },
     desde: publishedAt,
     alcance: call,
@@ -404,6 +410,9 @@ async function cargarConvocatoriaParaElAviso(input: { callId: string; workspaceI
               requirements: true,
               minExperience: true,
               equipmentRequired: true,
+              // El horario propio del rol: sólo se imprime cuando no es el del evento entero.
+              startsAt: true,
+              endsAt: true,
               assignments: { select: { status: true } },
             },
           },
@@ -422,7 +431,10 @@ async function cargarConvocatoriaParaElAviso(input: { callId: string; workspaceI
     eventDescription: call.coverage.request.eventDescription,
     keyMoments: call.coverage.request.keyMoments,
     applicationsCloseAt: call.applicationsCloseAt,
-    roles: rolesParaElAviso(call.coverage.roles),
+    roles: rolesParaElAviso(call.coverage.roles, {
+      startsAt: call.coverage.startsAt,
+      endsAt: call.coverage.endsAt,
+    }),
   };
 
   return { call, detalle };
@@ -556,6 +568,14 @@ export async function editarRequisitosDeRolAction(
   });
   if (!rol) return { error: "No encontramos ese rol.", ok: null };
 
+  // El horario de ESTE rol. `leerHoraLocal` porque son horas de reloj argentinas sin zona, como
+  // el resto del módulo: `new Date(texto)` las correría tres horas según dónde corra el servidor.
+  const desde = leerHoraLocal(formData.get("startsAt")?.toString());
+  const hasta = leerHoraLocal(formData.get("endsAt")?.toString());
+  if (desde && hasta && hasta.getTime() <= desde.getTime()) {
+    return { error: "El horario de este rol termina antes de empezar.", ok: null };
+  }
+
   await prisma.$transaction(async (tx) => {
     // aislamiento: `rol.id` salió del `findFirst` de arriba, que filtra por
     // `coverage.workspaceId`. Un rol de otra institución no llega hasta acá: la acción ya
@@ -566,6 +586,8 @@ export async function editarRequisitosDeRolAction(
         equipmentRequired: limpio("equipmentRequired"),
         minExperience: limpio("minExperience"),
         requirements: limpio("requirements"),
+        startsAt: desde,
+        endsAt: hasta,
       },
     });
     await recordEvent(tx, {

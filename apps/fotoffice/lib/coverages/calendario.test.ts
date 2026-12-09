@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   armarIcsDeCobertura,
   enlaceGoogleCalendar,
-  horarioDelRol,
+  horarioQueAplica,
   type EventoParaAgendar,
 } from "./calendario";
 import { leerHoraLocal } from "./hora-local";
@@ -84,7 +84,7 @@ describe("enlaceGoogleCalendar", () => {
   });
 });
 
-describe("horarioDelRol", () => {
+describe("horarioQueAplica", () => {
   const cobertura = {
     startsAt: leerHoraLocal("2026-12-14T08:00")!,
     endsAt: leerHoraLocal("2026-12-14T22:00")!,
@@ -95,7 +95,7 @@ describe("horarioDelRol", () => {
       startsAt: leerHoraLocal("2026-12-14T09:00")!,
       endsAt: leerHoraLocal("2026-12-14T13:00")!,
     };
-    const { empieza, termina } = horarioDelRol(rol, cobertura);
+    const { empieza, termina } = horarioQueAplica(rol, cobertura);
     expect([empieza.getTime(), termina.getTime()]).toEqual([
       rol.startsAt.getTime(),
       rol.endsAt.getTime(),
@@ -103,7 +103,7 @@ describe("horarioDelRol", () => {
   });
 
   it("cae al de la cobertura cuando el rol no tiene ninguno", () => {
-    const { empieza, termina } = horarioDelRol({ startsAt: null, endsAt: null }, cobertura);
+    const { empieza, termina } = horarioQueAplica({ startsAt: null, endsAt: null }, cobertura);
     expect([empieza.getTime(), termina.getTime()]).toEqual([
       cobertura.startsAt.getTime(),
       cobertura.endsAt.getTime(),
@@ -112,7 +112,7 @@ describe("horarioDelRol", () => {
 
   it("resuelve cada punta por su lado: inicio del rol, fin de la cobertura", () => {
     const soloInicio = leerHoraLocal("2026-12-14T09:00")!;
-    const { empieza, termina } = horarioDelRol(
+    const { empieza, termina } = horarioQueAplica(
       { startsAt: soloInicio, endsAt: null },
       cobertura,
     );
@@ -124,7 +124,7 @@ describe("horarioDelRol", () => {
 
   it("y al revés: inicio de la cobertura, fin del rol", () => {
     const soloFin = leerHoraLocal("2026-12-14T13:00")!;
-    const { empieza, termina } = horarioDelRol({ startsAt: null, endsAt: soloFin }, cobertura);
+    const { empieza, termina } = horarioQueAplica({ startsAt: null, endsAt: soloFin }, cobertura);
     expect([empieza.getTime(), termina.getTime()]).toEqual([
       cobertura.startsAt.getTime(),
       soloFin.getTime(),
