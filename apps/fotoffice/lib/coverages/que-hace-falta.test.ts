@@ -78,10 +78,21 @@ describe("qué hace falta para un rol", () => {
         "              equipmentRequired: true,\n" +
         "              minExperience: true,",
     );
-    // La de la asignación.
-    expect(repo).toContain(
-      "select: { name: true, requirements: true, equipmentRequired: true, minExperience: true },",
+    // La de la asignación. Sin anclar en el formato: el bloque del rol creció cuando se le sumó
+    // su horario propio, y una cadena literal con la indentación de entonces se rompía sin que
+    // faltara ninguna columna. Lo que importa es que las tres estén en el `select` DEL ROL, y no
+    // más abajo en el de la cobertura.
+    const asignacion = repo.slice(repo.indexOf("function loadMyAssignment"));
+    // El `coverage:` del `where` viene antes que el del `select`, así que se busca después del
+    // rol: buscarlo desde el principio dejaba el recorte al revés y vacío.
+    const empiezaElRol = asignacion.indexOf("role: {");
+    const rolDeLaAsignacion = asignacion.slice(
+      empiezaElRol,
+      asignacion.indexOf("coverage: {", empiezaElRol),
     );
+    for (const campo of CAMPOS) {
+      expect(rolDeLaAsignacion).toContain(`${campo}: true`);
+    }
   });
 
   it("los títulos son los mismos en el correo y en las pantallas", () => {

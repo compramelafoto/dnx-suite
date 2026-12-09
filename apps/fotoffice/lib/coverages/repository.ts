@@ -8,6 +8,7 @@ import {
 import type { ParsedCollaboratorProfile } from "./colaboradores";
 import type { MembresiaParaCoordinar, RolAsignadoParaCoordinar } from "./coordinador";
 import { CALL_NOTICE_MAX_RECIPIENTS } from "./constants";
+import { horaLocalDeAhora } from "./hora-local";
 import { DEFAULT_COVERAGE_SETTINGS, type CoverageSettingsShape } from "./settings";
 import { INBOX_FILTERS, whereForFilter, type InboxFilterKey } from "./inbox-filters";
 import { PUBLIC_FORM_WINDOW_MINUTES } from "./rate-limit";
@@ -590,7 +591,16 @@ export async function loadMyAssignment(input: {
       // Quien ya quedó asignado es, más que nadie, quien necesita saber qué llevar: es el que
       // va a ir. Mostrarle sólo `requirements` lo dejaba sin el dato del flash.
       role: {
-        select: { name: true, requirements: true, equipmentRequired: true, minExperience: true },
+        select: {
+          name: true,
+          requirements: true,
+          equipmentRequired: true,
+          minExperience: true,
+          // El horario propio del rol, que es el que se agenda en el calendario. Sin esto, el
+          // archivo .ics agendaba el horario entero del evento aunque el rol fuera de dos horas.
+          startsAt: true,
+          endsAt: true,
+        },
       },
       coverage: {
         select: {
@@ -817,10 +827,59 @@ export async function listMyPendingAssignments(input: { workspaceId: string; mem
     select: {
       id: true,
       createdAt: true,
+      // Hasta cuándo hay para contestar. Nadie lo valida —el plazo es blando a propósito—, pero
+      // la pantalla tiene que poder decirlo: una invitación sin fecha a la vista no se contesta.
+      respondBy: true,
       role: { select: { name: true } },
       coverage: { select: { title: true, startsAt: true, city: true } },
     },
     orderBy: { createdAt: "asc" },
+  });
+}
+
+/**
+ * Los eventos que esta persona ya aceptó y todavía no terminaron: el bloque «Lo que viene» del
+ * portal del voluntario.
+ *
+ * **Por qué existe.** Su hermana de arriba pide `status: "INVITADA"`, así que en cuanto el
+ * voluntario contestaba «sí», su propio evento desaparecía del portal. Quedaba en el correo y
+ * en ningún otro lado: ni dónde era, ni a qué hora, ni qué llevar. Esta consulta es la que lo
+ * trae de vuelta.
+ *
+ * **El corte de horas pasa por `horaLocalDeAhora` y no puede no pasar.** `endsAt` guarda hora
+ * de reloj argentina sin zona (lo explica `./hora-local.ts`) y `input.now` es un instante real.
+ * Compararlos crudos corre el corte tres horas: un evento que termina a las 23 se caería de la
+ * lista a las 20.
+ *
+ * Aviso para quien pase por acá: las pestañas de la bandeja del gestor
+ * (`./inbox-filters.ts`) **todavía tienen ese desfase**, comparan `startsAt` contra un `now`
+ * crudo. Arreglarlas es otra tanda y toca sus propias pruebas; no se arregla a medias desde
+ * esta consulta.
+ */
+export async function listMyUpcomingAssignments(input: {
+  workspaceId: string;
+  memberId: string;
+  now: Date;
+}) {
+  return prisma.coverageAssignment.findMany({
+    where: {
+      memberId: input.memberId,
+      status: { in: ["ACEPTADA", "CONFIRMADA"] },
+      coverage: { workspaceId: input.workspaceId, endsAt: { gte: horaLocalDeAhora(input.now) } },
+    },
+    select: {
+      id: true,
+      status: true,
+      // El rol trae su propio horario: un fotógrafo de la ceremonia puede entrar dos horas
+      // antes que el de la fiesta, y lo que se agenda es el horario del rol, no el del evento.
+      role: {
+        select: { name: true, startsAt: true, endsAt: true, equipmentRequired: true },
+      },
+      coverage: {
+        select: { title: true, startsAt: true, endsAt: true, addressLine: true, city: true },
+      },
+    },
+    orderBy: { coverage: { startsAt: "asc" } },
   });
 }
 
