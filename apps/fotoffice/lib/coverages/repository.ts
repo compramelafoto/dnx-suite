@@ -1023,7 +1023,11 @@ export async function loadCoberturasParaCalendario(input: {
       addressLine: true,
       city: true,
       coordinatorUserId: true,
-      request: { select: { orgName: true } },
+      // El nombre de la organización solicitante NO está en la solicitud: la solicitud guarda
+      // `clientId` y el nombre que se escribió en el formulario público queda en
+      // `Client.businessName` (ver `submit.ts`). Pedirlo como `request.orgName` compila en
+      // local con un cliente de Prisma viejo y falla en el CI.
+      request: { select: { client: { select: { businessName: true } } } },
       roles: {
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: {

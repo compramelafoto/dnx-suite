@@ -214,7 +214,9 @@ function enPalabras(
     fin: fila.endsAt,
     direccion: fila.addressLine,
     ciudad: fila.city,
-    organizacion: fila.request?.orgName ?? null,
+    // `request` y `client` son relaciones obligatorias en el esquema: no hace falta encadenar
+    // con `?.`. Lo que sí puede faltar es el nombre, cuando el cliente es una persona.
+    organizacion: fila.request.client.businessName ?? null,
     gestor: persona ? nombreDeCoordinador(persona) : null,
     url: base ? `${base}/coberturas/c/${fila.id}` : null,
     roles: fila.roles.map((r) => ({
