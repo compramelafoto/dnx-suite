@@ -39,6 +39,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/comunicacion/fechas": ["cumpleaños", "aniversario", "saludos", "feriados", "efemerides"],
   "/comunicacion/correo": ["mail", "email", "avisos", "notificaciones", "envios"],
   "/comunicacion/plantillas": ["diseño", "placas", "plantilla"],
+  "/comunicacion/historias": ["instagram", "stories", "historias", "aniversarios", "cumpleaños", "dnxestudio", "dnxfotografia"],
 
   // Coberturas
   "/coberturas": ["eventos", "pedidos", "convocatorias", "fotografos"],

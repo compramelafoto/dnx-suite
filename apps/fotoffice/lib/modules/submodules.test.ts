@@ -19,6 +19,8 @@ import { COURSES_SALES_MODULE_KEY } from "@/lib/courses-sales/constants";
 import { ICONOS } from "@/components/shell/nav-icons";
 import { personVocabulary } from "@/lib/vocabulario/personas";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
+import { HISTORIAS_FEATURE } from "@/lib/historias/constantes";
+import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 
@@ -293,6 +295,17 @@ describe("BOX mensual", () => {
 
   it("quien sólo ve el padrón no la ve, aunque el workspace la use", () => {
     expect(hrefs({ ...SOLO_VE, features: [BOX_MENSUAL_FEATURE] })).not.toContain("/members/box");
+  });
+});
+
+describe("Historias de eventos", () => {
+  const VE_COMUNICACION: SubmoduleAccess = { levels: { [COMMUNICATIONS_MODULE_KEY]: "VIEW" }, actions: [] };
+  const hrefs = (access: SubmoduleAccess) => submodulesFor(COMMUNICATIONS_MODULE_KEY, access, SOCIO).map((s) => s.href);
+
+  it("sólo aparece en los espacios que usan las historias, y alcanza con ver Comunicación", () => {
+    expect(hrefs(VE_COMUNICACION)).not.toContain("/comunicacion/historias");
+    expect(hrefs({ ...VE_COMUNICACION, features: [HISTORIAS_FEATURE] })).toContain("/comunicacion/historias");
+    expect(existsSync(pageDe("/comunicacion/historias"))).toBe(true);
   });
 });
 

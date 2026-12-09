@@ -19,6 +19,7 @@
     "sitio:importar-inbox-prosite": "../../packages/db/node_modules/.bin/tsx --import ./scripts/sin-server-only.mjs ../../packages/db/prisma/scripts/ops-sitio-importar-inbox-prosite.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-rekognition": "^3.985.0",
     "@aws-sdk/client-s3": "^3.972.0",
     "@aws-sdk/s3-request-presigner": "^3.972.0",
     "@dnd-kit/core": "^6.3.1",
@@ -34,6 +35,7 @@
     "@repo/dnx-bot": "workspace:*",
     "@repo/design-studio": "workspace:*",
     "@repo/geo": "workspace:*",
+    "@repo/social-publisher": "workspace:*",
     "@repo/guided-tour": "workspace:*",
     "@repo/partners": "workspace:*",
     "@repo/payments": "workspace:*",
@@ -42,6 +44,7 @@
     "@repo/template-engine": "workspace:*",
     "@repo/template-engine-renderer": "workspace:*",
     "@repo/quick-search": "workspace:*",
+    "@repo/social-pieces": "workspace:*",
     "bcryptjs": "^3.0.3",
     "hls.js": "1.6.16",
     "leaflet": "^1.9.4",

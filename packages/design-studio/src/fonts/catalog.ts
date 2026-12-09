@@ -16,6 +16,9 @@ export const FONT_IDS = [
   "cinzel",
   "greatVibes",
   "barlowCondensed",
+  "montserrat",
+  "poppins",
+  "outfit",
 ] as const;
 
 /** Las tipografías incrustadas en el paquete. */
@@ -25,7 +28,7 @@ export type CuratedFontId = (typeof FONT_IDS)[number];
  * Cualquier otra familia de Google Fonts, por su nombre: `google:Montserrat`.
  *
  * El editor de plantillas ofrece unas sesenta familias de Google y el catálogo incrustado tiene
- * siete. Antes el resto se cambiaba en silencio por DM Sans y el PDF salía con otra letra que
+ * diez. Antes el resto se cambiaba en silencio por DM Sans y el PDF salía con otra letra que
  * la pantalla. Estas se bajan de Google al imprimir: del mismo lugar que las usa el editor.
  */
 export type GoogleFontId = `google:${string}`;
@@ -133,6 +136,43 @@ export const FONT_CATALOG: Record<CuratedFontId, FontDefinition> = {
       bold: "barlow-condensed-latin-700-normal.woff",
       italic: "barlow-condensed-latin-400-italic.woff",
       boldItalic: "barlow-condensed-latin-700-italic.woff",
+    },
+  },
+  montserrat: {
+    label: "Montserrat",
+    cssFamily: "Montserrat",
+    fallbackStack: "Montserrat, 'Helvetica Neue', Arial, sans-serif",
+    pkg: "@fontsource/montserrat",
+    files: {
+      normal: "montserrat-latin-400-normal.woff",
+      bold: "montserrat-latin-700-normal.woff",
+      italic: "montserrat-latin-400-italic.woff",
+      boldItalic: "montserrat-latin-700-italic.woff",
+    },
+  },
+  poppins: {
+    label: "Poppins",
+    cssFamily: "Poppins",
+    fallbackStack: "Poppins, 'Helvetica Neue', Arial, sans-serif",
+    pkg: "@fontsource/poppins",
+    files: {
+      normal: "poppins-latin-400-normal.woff",
+      bold: "poppins-latin-700-normal.woff",
+      italic: "poppins-latin-400-italic.woff",
+      boldItalic: "poppins-latin-700-italic.woff",
+    },
+  },
+  outfit: {
+    label: "Outfit",
+    cssFamily: "Outfit",
+    fallbackStack: "Outfit, 'Helvetica Neue', Arial, sans-serif",
+    pkg: "@fontsource/outfit",
+    files: {
+      // Outfit no trae cursiva: se usa la recta, como las familias de un solo estilo.
+      normal: "outfit-latin-400-normal.woff",
+      bold: "outfit-latin-700-normal.woff",
+      italic: "outfit-latin-400-normal.woff",
+      boldItalic: "outfit-latin-700-normal.woff",
     },
   },
 };

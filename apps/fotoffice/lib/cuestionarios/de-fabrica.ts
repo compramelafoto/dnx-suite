@@ -89,7 +89,7 @@ export const CUESTIONARIO_XV: CuestionarioDeFabrica = {
       {
         id: "proveedores",
         titulo: "Proveedores de la fiesta",
-        descripcion: "Poné el Instagram o el teléfono de contacto de los proveedores de la fiesta.",
+        descripcion: "Poné la cuenta de Instagram de cada proveedor (por ejemplo @salonlospinos). Si no tiene, el nombre.",
         preguntas: proveedores("Vestido / modista", "Planner"),
       },
     ],
@@ -162,7 +162,7 @@ export const CUESTIONARIO_BODAS: CuestionarioDeFabrica = {
       {
         id: "proveedores",
         titulo: "Proveedores de la fiesta",
-        descripcion: "Pongan el Instagram o el teléfono de contacto de los proveedores de la fiesta.",
+        descripcion: "Pongan la cuenta de Instagram de cada proveedor (por ejemplo @salonlospinos). Si no tiene, el nombre.",
         preguntas: proveedores("Vestido, modista, traje", "Wedding planner"),
       },
     ],

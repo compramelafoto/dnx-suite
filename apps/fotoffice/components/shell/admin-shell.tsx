@@ -25,6 +25,8 @@ import { programaDelAvisoDeSalida } from "@/lib/equipo/mensajes-servidor";
 import { AvisoSalida } from "@/components/equipo/aviso-salida";
 import { workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
+import { HISTORIAS_FEATURE } from "@/lib/historias/constantes";
+import { workspaceUsaHistorias } from "@/lib/historias/panel-servidor";
 
 type PanelUser = {
   id: number;
@@ -68,14 +70,16 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
   const canManageWorkspaceSettingsFlag = canManageWorkspaceSettings(activeRole);
   // Las acciones sensibles que alguna entrada del menú exige. Se calculan acá, en el servidor:
   // el menú es un componente de cliente y sólo recibe la lista ya resuelta.
-  const [actions, platformAdmin, organizationType, usaBox] = await Promise.all([
+  const [actions, platformAdmin, organizationType, usaBox, usaHistorias] = await Promise.all([
     workspace !== null ? getGrantedActions(user.id, workspace.id) : Promise.resolve([] as string[]),
     isFotofficePlatformAdmin(user.id),
     workspace !== null ? getOrganizationType(workspace.id) : Promise.resolve(null),
     // BOX mensual: sólo si la institución la usa. Nunca lanza.
     workspace !== null ? workspaceUsaBoxMensual(workspace.id) : Promise.resolve(false),
+    // Historias de eventos: sólo si el espacio tiene sus ajustes. Nunca lanza.
+    workspace !== null ? workspaceUsaHistorias(workspace.id) : Promise.resolve(false),
   ]);
-  const features: string[] = usaBox ? [BOX_MENSUAL_FEATURE] : [];
+  const features: string[] = [...(usaBox ? [BOX_MENSUAL_FEATURE] : []), ...(usaHistorias ? [HISTORIAS_FEATURE] : [])];
   // Sin workspace activo (recién invitado, todavía sin `ensure`) no hay fila que leer: el
   // vocabulario por omisión es lo correcto, ya que tampoco hay ningún módulo habilitado.
   const vocabulary =

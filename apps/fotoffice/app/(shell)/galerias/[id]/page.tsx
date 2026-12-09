@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { AbrirRondaNueva } from "@/components/galerias/abrir-ronda-nueva";
 import { ConfiguracionGaleria } from "@/components/galerias/configuracion-galeria";
+import { HistoriasGaleria } from "@/components/galerias/historias-galeria";
 import { PestanaClientes } from "@/components/galerias/pestana-clientes";
 import { PestanaDiseno } from "@/components/galerias/pestana-diseno";
 import { ResumenAlbum } from "@/components/galerias/resumen-album";
@@ -23,6 +24,7 @@ import { listarFotos } from "@/lib/galerias/fotos";
 import { cargarFichaGaleria, vistasPorIds } from "@/lib/galerias/galerias";
 import { resumenDeAlbum } from "@/lib/galerias/revision-album";
 import { cargarHistorial } from "@/lib/galerias/historial";
+import { cargarCajaGaleria } from "@/lib/historias/panel-servidor";
 import { requireGalerias } from "@/lib/galerias/requerir";
 import { listarRondas } from "@/lib/galerias/rondas";
 import { listarSecciones } from "@/lib/galerias/secciones";
@@ -118,6 +120,8 @@ export default async function FichaGaleriaPage({
   }
   const diseno = pestana === "diseno" ? await datosDeDiseno() : null;
   const resumenAlbum = esAlbum && pestana === "clientes" ? await resumenDeAlbum(ctx, id) : [];
+  // Historias de Instagram: sólo entregas y sólo en los espacios que usan las historias (hoy, DNX Estudio).
+  const cajaHistorias = esEntrega && pestana === "configuracion" ? await cargarCajaGaleria(ctx.workspaceId, id) : null;
   const pagina = pestana === "historial" ? paginaPedida((await searchParams).pagina) : 1;
   const historial = pestana === "historial" ? await cargarHistorial(ctx, id, pagina) : { items: [], pagina: 1, hayMas: false };
   const sugerido =
@@ -421,6 +425,10 @@ export default async function FichaGaleriaPage({
                 downloadMode: ficha.downloadMode,
               }}
             />
+          ) : null}
+
+          {pestana === "configuracion" && cajaHistorias ? (
+            <HistoriasGaleria key={JSON.stringify(cajaHistorias)} caja={cajaHistorias} puedeGestionar={gestiona} />
           ) : null}
 
           {pestana === "historial" ? (

@@ -8,4 +8,7 @@ export const FUENTES_INCRUSTADAS: Record<string, () => Promise<Record<string, st
   cinzel: () => import("./cinzel").then((m) => m.FUENTE),
   greatVibes: () => import("./greatVibes").then((m) => m.FUENTE),
   barlowCondensed: () => import("./barlowCondensed").then((m) => m.FUENTE),
+  montserrat: () => import("./montserrat").then((m) => m.FUENTE),
+  poppins: () => import("./poppins").then((m) => m.FUENTE),
+  outfit: () => import("./outfit").then((m) => m.FUENTE),
 };

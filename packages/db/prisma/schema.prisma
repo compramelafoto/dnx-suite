@@ -7890,6 +7890,9 @@ model Workspace {
   fotofficeContratoFirmantes     FotofficeContratoFirmante[]
   fotofficeContratoEventos       FotofficeContratoEvento[]
   fotofficeGalerias              FotofficeGaleria[]
+  fotofficeGaleriaProveedores    FotofficeGaleriaProveedor[]
+  fotofficeHistorias             FotofficeHistoria[]
+  fotofficeHistoriasAjustes      FotofficeHistoriasAjustes?
   fotofficeGaleriaFotos          FotofficeGaleriaFoto[]
   fotofficeGaleriaClientes       FotofficeGaleriaCliente[]
   fotofficeGaleriaSelecciones    FotofficeGaleriaSeleccion[]
@@ -25656,6 +25659,25 @@ model FotofficeGaleria {
   coverUploadKey  String?
   /// Música de fondo (clave del objeto en R2).
   musicKey        String?
+  /// Historias de Instagram del evento. Se apaga por galería.
+  historiasActivas Boolean  @default(true)
+  /// XV|BODA|CUMPLE|SESION|BAUTISMO|EMPRESA|OTRO (CHECK); nulo = sin definir.
+  tipoEvento      String?
+  /// Nombre que aparece en las historias (1 a 60 caracteres, CHECK).
+  nombreHistoria  String?
+  /// Fecha real del evento (día calendario), leída de las fotos o puesta a mano.
+  fechaEvento     DateTime? @db.Date
+  /// Las fotos pasan de medianoche (la fiesta sigue al día siguiente); nulo = sin determinar.
+  pasoMedianoche  Boolean?
+  /// Fecha del festejo cuando difiere de la del evento.
+  fechaFestejo    DateTime? @db.Date
+  /// Las fechas leídas necesitan revisión humana.
+  fechasRevisar   Boolean   @default(false)
+  fechasLeidasEn  DateTime?
+  /// Fecha de nacimiento de la quinceañera (XV): el saludo de cumpleaños sale ese día. Del cuestionario o a mano.
+  fechaNacimiento DateTime? @db.Date
+  /// Nombres de los protagonistas (para dedicatorias).
+  protagonistas   String[]  @default([])
   publishedAt     DateTime?
   archivedAt      DateTime?
   ownerUserId     Int?
@@ -25664,6 +25686,8 @@ model FotofficeGaleria {
   updatedAt       DateTime  @updatedAt
 
   workspace Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proveedores FotofficeGaleriaProveedor[]
+  historias   FotofficeHistoria[]
   proyecto  FotofficeProyecto         @relation(fields: [proyectoId], references: [id], onDelete: Restrict)
   coverFoto FotofficeGaleriaFoto?     @relation("GaleriaPortada", fields: [coverFotoId], references: [id], onDelete: SetNull)
   fotos     FotofficeGaleriaFoto[]    @relation("GaleriaFotos")
@@ -25679,6 +25703,69 @@ model FotofficeGaleria {
   @@index([incomeCategoryId])
   @@index([workspaceId, status])
   @@index([proyectoId])
+}
+
+/// Proveedores del evento (fotógrafo, salón, DJ...) a los que se etiqueta en las historias.
+/// `origen` CUESTIONARIO|MANUAL (CHECK en el SQL).
+model FotofficeGaleriaProveedor {
+  id          String   @id @default(cuid())
+  workspaceId String
+  galeriaId   String
+  rubro       String
+  nombre      String?
+  instagram   String?
+  origen      String   @default("MANUAL")
+  orden       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria  @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+
+  @@index([galeriaId])
+}
+
+/// Ajustes de las historias de eventos, uno por espacio. Los ids de cuenta apuntan a `DnxSocialAccount.id` (sin FK).
+model FotofficeHistoriasAjustes {
+  workspaceId        String   @id
+  publicar           Boolean  @default(false)
+  porDiaPorCuenta    Int      @default(5)
+  porEvento          Int      @default(3)
+  horarios           String[] @default(["10:00", "12:00", "14:00", "17:00", "19:00", "21:00"])
+  cuentaEstudioId    String?
+  cuentaFotografiaId String?
+  updatedAt          DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Una historia programada de una galería. `formato` COLLAGE|VIDEO, `cuenta` ESTUDIO|FOTOGRAFIA,
+/// `estado` PREPARANDO|PROGRAMADA|PUBLICADA|SACADA|FALLIDA (CHECK en el SQL).
+model FotofficeHistoria {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  galeriaId        String
+  ordinal          Int
+  /// EVENTO|ANIVERSARIO|CUMPLE (CHECK). En dedicatorias `ordinal` = año calendario.
+  motivo           String   @default("EVENTO")
+  formato          String   @default("COLLAGE")
+  cuenta           String
+  scheduleAt       DateTime
+  estado           String   @default("PREPARANDO")
+  plantillaId      String?
+  fotoIds          String[]
+  archivoKey       String?
+  publishRequestId String?  @unique
+  error            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+
+  @@unique([galeriaId, motivo, ordinal])
+  @@index([workspaceId, estado, scheduleAt])
+  @@index([workspaceId, cuenta, scheduleAt])
 }
 
 /// Foto de una galería. El original vive en el R2 privado; `viewKey` (2048 px) y `thumbKey` (480 px)
