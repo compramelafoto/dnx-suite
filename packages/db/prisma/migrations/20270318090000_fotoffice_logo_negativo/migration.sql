@@ -1,0 +1,11 @@
+-- El logo de la institución para fondo oscuro: hoy, el menú lateral del panel.
+--
+-- `logoUrl` sigue siendo el logo de siempre, el que va en los correos, el sitio público y el
+-- carnet, casi siempre sobre blanco. Un logo pensado para blanco puesto sobre el menú oscuro
+-- aparece con una placa clara alrededor —si es un JPEG no hay transparencia posible— o
+-- directamente no se lee.
+--
+-- Es una columna aparte y no un reemplazo justamente por eso: son dos piezas distintas de la
+-- misma marca, y guardar la versión en negativo encima de la otra dejaría el sitio público y
+-- los correos con un logo invisible sobre blanco.
+ALTER TABLE "FotofficeWorkspaceBranding" ADD COLUMN IF NOT EXISTS "logoDarkUrl" TEXT;
