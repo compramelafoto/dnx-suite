@@ -154,6 +154,39 @@ export async function registrarDescarga(input: {
   });
 }
 
+/**
+ * La entrega con lo que necesita el visor, filtrada por institución.
+ *
+ * La usan la ruta pública de la organización y la de descarga: las dos conocen la institución
+ * porque la resolvió el token, y se la pasan acá para que el filtro vaya en la consulta.
+ */
+export async function leerEntregaDeGaleria(input: {
+  deliverableId: string;
+  workspaceId: string;
+}): Promise<
+  | {
+      id: string;
+      status: string;
+      url: string | null;
+      externalAlbumUri: string | null;
+      externalAlbumKey: string | null;
+      downloadSize: string;
+    }
+  | null
+> {
+  return prisma.coverageDeliverable.findFirst({
+    where: { id: input.deliverableId, coverage: { workspaceId: input.workspaceId } },
+    select: {
+      id: true,
+      status: true,
+      url: true,
+      externalAlbumUri: true,
+      externalAlbumKey: true,
+      downloadSize: true,
+    },
+  });
+}
+
 /** Los accesos de una entrega, para el panel del gestor. */
 export async function listarAccesosDeEntrega(input: {
   workspaceId: string;

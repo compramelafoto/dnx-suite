@@ -244,6 +244,7 @@ export async function resolverAccesoPorToken(
   ctx: Pick<CtxDeAcceso, "clave" | "repo" | "ahora">,
   workspaceSlug: string,
   token: string,
+  opciones: { registrarVisita?: boolean } = {},
 ): Promise<AccesoResuelto> {
   if (!ctx.clave) return { tipo: "NO_EXISTE" };
   if (!tokenConForma(token)) return { tipo: "NO_EXISTE" };
@@ -255,12 +256,16 @@ export async function resolverAccesoPorToken(
   });
   if (!acceso || acceso.revokedAt) return { tipo: "NO_EXISTE" };
 
-  const ahora = (ctx.ahora ?? (() => new Date()))();
-  await ctx.repo.marcarVisto({
-    accessId: acceso.id,
-    workspaceId: acceso.workspaceId,
-    ahora,
-  });
+  // El gestor que abre el enlace para ver cómo quedó no es la organización entrando: si contara,
+  // el panel diría «ya la vieron» cuando todavía no la mandó.
+  if (opciones.registrarVisita !== false) {
+    const ahora = (ctx.ahora ?? (() => new Date()))();
+    await ctx.repo.marcarVisto({
+      accessId: acceso.id,
+      workspaceId: acceso.workspaceId,
+      ahora,
+    });
+  }
 
   return {
     tipo: "OK",
