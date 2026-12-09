@@ -1,0 +1,140 @@
+import { GrillaDeGaleria } from "@/components/coberturas/galeria/grilla";
+import { listGalleryDeliverables } from "@/lib/coverages/repository";
+import { etiquetaDeEstadoDeEntrega, vistaDeGaleria } from "@/lib/coverages/galeria-vista";
+import type { EstadoEntrega, PublicoDeGaleria } from "@/lib/coverages/galeria-permisos";
+
+/**
+ * Las galerías de una cobertura, dentro de su ficha.
+ *
+ * **Las 44 entregas de galería que ya existen no se veían en ninguna pantalla.** Estaban
+ * guardadas desde la migración de Alboom, con su enlace, y nadie las leía: esta es la primera
+ * pantalla que las muestra. Las que todavía no están emparejadas con su álbum de SmugMug
+ * aparecen con su enlace tal cual, y lo dicen.
+ *
+ * Componente de servidor: pide el álbum acá, con el caché corto de `lib/smugmug/album.ts`, y al
+ * navegador le baja sólo lo que se dibuja. Las miniaturas, en cambio, las pide el navegador
+ * directo al CDN de SmugMug (ver `grilla.tsx`).
+ *
+ * `publico` lo decide la pantalla, no este componente: en la ficha es `GESTOR` para quien tiene
+ * `coverages.coordinate` y `VOLUNTARIO` para quien sólo mira. Los permisos finos los resuelve
+ * `permisosDeGaleria` adentro de `vistaDeGaleria`, así que acá no hay ninguna regla escondida.
+ */
+export async function GaleriaPanel({
+  coverageId,
+  workspaceId,
+  publico,
+  pagina = 1,
+}: {
+  coverageId: string;
+  workspaceId: string;
+  publico: PublicoDeGaleria;
+  /** Qué página de la grilla mostrar. Viene de `?gp=` en la dirección de la ficha. */
+  pagina?: number;
+}) {
+  const entregas = await listGalleryDeliverables({ workspaceId, coverageId });
+  if (entregas.length === 0) return null;
+
+  const vistas = await Promise.all(
+    entregas.map(async (entrega) => ({
+      entrega,
+      vista: await vistaDeGaleria({
+        deliverable: {
+          id: entrega.id,
+          status: entrega.status as EstadoEntrega,
+          url: entrega.url,
+          externalAlbumUri: entrega.externalAlbumUri,
+          externalAlbumKey: entrega.externalAlbumKey,
+        },
+        publico,
+        pagina,
+      }),
+    })),
+  );
+
+  return (
+    <section className="fo-card space-y-5 p-5">
+      <div className="space-y-1">
+        <h2 className="text-base font-semibold">
+          {vistas.length === 1 ? "La galería" : "Las galerías"}
+        </h2>
+        <p className="text-sm leading-relaxed text-[var(--fo-muted)]">
+          Las fotos que se le entregan a la organización. Se ven acá adentro: ni los voluntarios
+          ni la organización necesitan una cuenta de SmugMug.
+        </p>
+      </div>
+
+      {vistas.map(({ entrega, vista }) => (
+        <div key={entrega.id} className="space-y-3 border-t border-[var(--fo-border)] pt-4 first:border-0 first:pt-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-sm font-semibold">
+              {vista.titulo ?? "Galería de la cobertura"}
+            </h3>
+            <span className="text-xs text-[var(--fo-muted)]">
+              {etiquetaDeEstadoDeEntrega(entrega.status as EstadoEntrega)}
+              {entrega.responsible
+                ? ` · ${entrega.responsible.firstName} ${entrega.responsible.lastName}`.trimEnd()
+                : ""}
+            </span>
+          </div>
+
+          {vista.texto ? (
+            <p className="text-sm leading-relaxed text-[var(--fo-muted)]">{vista.texto}</p>
+          ) : null}
+
+          {vista.tipo === "SOLO_ENLACE" && vista.url ? (
+            <a
+              href={vista.url}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-block text-sm underline"
+            >
+              Abrir la galería guardada
+            </a>
+          ) : null}
+
+          {vista.tipo === "GRILLA" && vista.pagina ? (
+            <>
+              <GrillaDeGaleria
+                fotos={vista.pagina.fotos}
+                puedeDescargar={vista.permisos.descargarFoto}
+                urlDeDescarga={(imageKey) =>
+                  `/api/coberturas/galeria/${entrega.id}/foto/${imageKey}`
+                }
+              />
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--fo-muted)]">
+                <span>
+                  {vista.pagina.total === 1
+                    ? "1 foto"
+                    : `${vista.pagina.total.toLocaleString("es-AR")} fotos`}
+                  {vista.pagina.total > vista.pagina.porPagina
+                    ? ` · página ${vista.pagina.pagina} de ${Math.ceil(vista.pagina.total / vista.pagina.porPagina)}`
+                    : ""}
+                </span>
+                {vista.pagina.pagina > 1 ? (
+                  <a href={`?gp=${vista.pagina.pagina - 1}`} className="underline">
+                    Anteriores
+                  </a>
+                ) : null}
+                {vista.pagina.pagina * vista.pagina.porPagina < vista.pagina.total ? (
+                  <a href={`?gp=${vista.pagina.pagina + 1}`} className="underline">
+                    Siguientes
+                  </a>
+                ) : null}
+              </div>
+              {vista.urlDescargarTodas ? (
+                <a
+                  href={vista.urlDescargarTodas}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-block text-sm underline"
+                >
+                  Descargar todas en SmugMug
+                </a>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ))}
+    </section>
+  );
+}

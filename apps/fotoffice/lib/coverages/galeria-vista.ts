@@ -79,6 +79,20 @@ export type VistaDeGaleria = {
   urlDescargarTodas: string | null;
 };
 
+/** El estado de la entrega como lo lee una persona. En el esquema vive en mayúsculas de máquina. */
+const ETIQUETAS_DE_ESTADO: Record<EstadoEntrega, string> = {
+  PENDIENTE: "Pendiente",
+  EN_PREPARACION: "En preparación",
+  ENTREGADO: "Entregada",
+  OBSERVADO: "Con observaciones",
+  APROBADO: "Aprobada",
+  CERRADO: "Cerrada",
+};
+
+export function etiquetaDeEstadoDeEntrega(estado: EstadoEntrega): string {
+  return ETIQUETAS_DE_ESTADO[estado] ?? "Pendiente";
+}
+
 /**
  * La clave del álbum: la columna si está, y si no el último tramo de la dirección.
  *

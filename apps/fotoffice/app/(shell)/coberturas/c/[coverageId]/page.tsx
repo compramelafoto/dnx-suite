@@ -37,6 +37,7 @@ import { horarioDelRol, rolesParaElAviso } from "@/lib/coverages/convocatoria-en
 import { ConvocatoriaPanel } from "./convocatoria-panel";
 import { CoordinadorPanel } from "./coordinador-panel";
 import { EquipoPanel, type RolProps } from "./equipo-panel";
+import { GaleriaPanel } from "./galeria-panel";
 
 export const dynamic = "force-dynamic";
 
@@ -54,11 +55,18 @@ export const dynamic = "force-dynamic";
  */
 export default async function FichaCoberturaPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ coverageId: string }>;
+  searchParams?: Promise<{ gp?: string }>;
 }) {
   const { workspace, canCoordinate } = await requireCoveragesViewer();
   const { coverageId } = await params;
+
+  // Qué página de la grilla de la galería mostrar. Un valor raro en la dirección no rompe nada:
+  // se cae en la primera.
+  const { gp } = (await searchParams) ?? {};
+  const paginaDeGaleria = Math.max(1, Number.parseInt(gp ?? "1", 10) || 1);
 
   const cobertura = await loadCoverage({ workspaceId: workspace.id, coverageId });
   if (!cobertura) notFound();
@@ -310,6 +318,13 @@ export default async function FichaCoberturaPage({
         puedeCoordinar={puedeCoordinar}
         lugaresTotales={estadosDeRol.reduce((t, e) => t + e.vacancies, 0)}
         lugaresCubiertos={estadosDeRol.reduce((t, e) => t + e.asignadasVivas, 0)}
+      />
+
+      <GaleriaPanel
+        coverageId={cobertura.id}
+        workspaceId={workspace.id}
+        publico={puedeCoordinar ? "GESTOR" : "VOLUNTARIO"}
+        pagina={paginaDeGaleria}
       />
 
       <section className="fo-card space-y-3 p-5">

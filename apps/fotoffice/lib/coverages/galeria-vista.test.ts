@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
 import { limpiarCacheDeAlbumes, type DepsSmugmug } from "../smugmug/album";
-import { vistaDeGaleria, type EntregaDeGaleria } from "./galeria-vista";
+import {
+  etiquetaDeEstadoDeEntrega,
+  vistaDeGaleria,
+  type EntregaDeGaleria,
+} from "./galeria-vista";
 
 const MINIATURA = "https://photos.smugmug.com/photos/i-tGfPFZL/0/a8d59d17/Th/i-tGfPFZL.png";
 
@@ -179,6 +183,13 @@ describe("vistaDeGaleria", () => {
       albumDeps: deps,
     });
     expect(deps.llamadas.some((u) => u.includes("/album/AbCdEf"))).toBe(true);
+  });
+
+  test("cada estado tiene su nombre en español, sin mayúsculas de máquina", () => {
+    expect(etiquetaDeEstadoDeEntrega("EN_PREPARACION")).toBe("En preparación");
+    expect(etiquetaDeEstadoDeEntrega("OBSERVADO")).toBe("Con observaciones");
+    expect(etiquetaDeEstadoDeEntrega("APROBADO")).toBe("Aprobada");
+    expect(etiquetaDeEstadoDeEntrega("CERRADO")).toBe("Cerrada");
   });
 
   test("pide la página que le piden, no siempre la primera", async () => {
