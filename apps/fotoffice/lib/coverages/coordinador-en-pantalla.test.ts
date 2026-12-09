@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * El desplegable de «Quién coordina» arranca en quien coordina hoy.
+ * El desplegable de «Quién gestiona el evento» arranca en quien lo gestiona hoy.
  *
- * Arrancaba siempre en «Sin coordinador asignado», aunque dos renglones más arriba la misma
+ * Arrancaba siempre en «Sin nadie asignado», aunque dos renglones más arriba la misma
  * pantalla dijera el nombre de la persona asignada. Eso no era sólo confuso: quien entraba a la
- * ficha por otra cosa y apretaba «Guardar quién coordina» sin tocar el desplegable **borraba la
+ * ficha por otra cosa y apretaba «Guardar quién gestiona el evento» sin tocar el desplegable **borraba la
  * asignación**, y la organización se quedaba sin saber con quién hablar. Un clic de más, sin
  * ningún aviso, deshaciendo algo que nadie quiso deshacer.
  *

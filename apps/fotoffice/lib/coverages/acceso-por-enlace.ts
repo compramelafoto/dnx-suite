@@ -81,7 +81,7 @@ function motivoDePadronYModulo(
         `El enlace que abriste es de ${i}, y ahí no tenemos ninguna ficha tuya. ` +
         `Estas pantallas las ven solamente las personas de la institución que publica la ` +
         `convocatoria. Si te llegó por error, no pasa nada: podés cerrarla. Si creés que sí ` +
-        `tendrías que poder entrar, escribile a la coordinación de ${i}.`,
+        `tendrías que poder entrar, escribile a ${i}.`,
     };
   }
 
@@ -91,8 +91,8 @@ function motivoDePadronYModulo(
       titulo: `Tu ficha en ${i} no está activa`,
       detalle:
         `Figurás en ${i}, pero tu ficha no está activa en este momento, así que todavía no ` +
-        `podemos mostrarte sus coberturas. Si te parece que es un error, hablá con la ` +
-        `coordinación de ${i}: cuando la reactiven, este mismo enlace te va a funcionar.`,
+        `podemos mostrarte sus coberturas. Si te parece que es un error, escribile a ${i}: ` +
+        `cuando la reactiven, este mismo enlace te va a funcionar.`,
     };
   }
 
@@ -102,8 +102,7 @@ function motivoDePadronYModulo(
       titulo: `${i} no tiene las coberturas disponibles`,
       detalle:
         `El enlace es de una cobertura de ${i}, pero esa parte del sistema está apagada ahí, ` +
-        `así que no hay nada que mostrar. Si esperabas anotarte, avisale a la coordinación de ` +
-        `${i}.`,
+        `así que no hay nada que mostrar. Si esperabas anotarte, avisale a ${i}.`,
     };
   }
 
@@ -117,8 +116,8 @@ function motivoDeConvocatoriaCerrada(institucion: string, estado: string): Motiv
       clave: "CONVOCATORIA_NO_ABIERTA",
       titulo: "Esta convocatoria todavía no está publicada",
       detalle:
-        `La coordinación de ${institucion} la está preparando. Cuando la publiquen te va a ` +
-        `llegar el aviso y vas a poder anotarte desde este mismo enlace.`,
+        `Quien gestiona el evento en ${institucion} la está preparando. Cuando la publiquen te ` +
+        `va a llegar el aviso y vas a poder anotarte desde este mismo enlace.`,
     };
   }
   if (estado === "CANCELADA") {
@@ -156,7 +155,8 @@ export function puedeAbrirLaConvocatoria(quien: QuienAbreElEnlace): AccesoAlEnla
         clave: "SIN_PERFIL",
         titulo: `Todavía no estás habilitado para las coberturas de ${quien.institucion}`,
         detalle:
-          `Sos socio de ${quien.institucion}, pero la coordinación todavía no te sumó al equipo ` +
+          `Sos socio de ${quien.institucion}, pero quien gestiona sus coberturas todavía no te ` +
+          `sumó al equipo ` +
           `de voluntarios, así que no podés ver sus convocatorias. Si querés participar, ` +
           `pedíselo: es un paso que hacen ellos, y después este mismo enlace te va a funcionar.`,
       },

@@ -60,11 +60,12 @@ export function CoordinadorPanel({
   return (
     <section className="fo-card space-y-4 p-5">
       <div className="space-y-1">
-        <h2 className="text-base font-semibold">Quién coordina</h2>
+        <h2 className="text-base font-semibold">Quién gestiona el evento</h2>
         <p className="text-sm leading-relaxed text-[var(--fo-muted)]">
-          Es la persona de referencia: la organización sabe con quién hablar y el equipo sabe
-          quién está al frente. No le quita nada a nadie — cualquiera del equipo que pueda
-          coordinar coberturas sigue pudiendo trabajar en esta.
+          Es quien recibe el pedido de la organización, lo autoriza y manda la convocatoria a
+          los voluntarios: la organización sabe con quién hablar y el equipo sabe quién está al
+          frente. No le quita nada a nadie — cualquiera del equipo con el permiso de gestionar
+          eventos sigue pudiendo trabajar en esta.
         </p>
       </div>
 
@@ -80,25 +81,25 @@ export function CoordinadorPanel({
 
       {!puedeCoordinar ? null : !puedeAsignar ? (
         <p className="text-sm text-[var(--fo-muted)]">
-          Esta cobertura ya está cerrada, así que no hay nada que coordinar.
+          Esta cobertura ya está cerrada, así que no hay nada que gestionar.
         </p>
       ) : candidatos.length === 0 ? (
         <p className="text-sm text-[var(--fo-muted)]">
-          Todavía nadie de la institución puede coordinar coberturas. El permiso se da en
-          Comisión directiva, dentro del rol de cada persona.
+          Todavía nadie de la institución puede gestionar eventos de coberturas. El permiso se
+          da en Comisión directiva, dentro del rol de cada persona.
         </p>
       ) : (
         <form action={asignar} className="space-y-3">
           <input type="hidden" name="coverageId" value={coverageId} />
           <div className="fo-field-stack">
             <label className="fo-label" htmlFor={`${idBase}-quien`}>
-              Quién coordina
+              Quién gestiona el evento
             </label>
             <p className="fo-helper">
               Le avisamos a la organización que esta persona es su referencia.
             </p>
             <select
-              // `key` fuerza a rehacer el desplegable cuando cambia quién coordina. Sin eso, al
+              // `key` fuerza a rehacer el desplegable cuando cambia quién gestiona. Sin eso, al
               // guardar, React conserva el elemento que ya estaba —`defaultValue` sólo manda la
               // primera vez— y el desplegable seguiría mostrando el valor viejo.
               key={seleccionado}
@@ -108,7 +109,7 @@ export function CoordinadorPanel({
               className="fo-input"
               disabled={guardando}
             >
-              <option value="">Sin coordinador asignado</option>
+              <option value="">Sin nadie asignado</option>
               {candidatos.map((c) => (
                 <option key={c.userId} value={c.userId}>
                   {c.nombre}
@@ -121,7 +122,7 @@ export function CoordinadorPanel({
             className="fo-btn fo-btn-primary min-h-11 text-sm"
             disabled={guardando}
           >
-            {guardando ? "Guardando…" : "Guardar quién coordina"}
+            {guardando ? "Guardando…" : "Guardar quién gestiona el evento"}
           </button>
         </form>
       )}

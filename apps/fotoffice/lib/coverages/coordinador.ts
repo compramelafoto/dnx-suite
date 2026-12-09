@@ -5,7 +5,16 @@ import type { ResultadoDePlan } from "./equipo";
 import { COVERAGE_LIVE_STATUSES, isCoverageStatus } from "./states";
 
 /**
- * Quién coordina una cobertura, y cómo se lo nombra.
+ * Quién gestiona el evento de una cobertura, y cómo se lo nombra.
+ *
+ * **En pantalla se llama «Gestor del evento»; en el código, coordinador.** La palabra que ve la
+ * gente cambió el 2026-12-09, por decisión del dueño de la plataforma: es quien recibe el pedido
+ * de la organización, lo autoriza y manda la convocatoria a los voluntarios. Los nombres de
+ * adentro —la columna `Coverage.coordinatorUserId`, el permiso `coverages.coordinate`, el evento
+ * `COORDINADOR_ASIGNADO` del historial, este archivo— **quedaron como estaban a propósito**:
+ * renombrar la columna es una migración en cuatro bases, y renombrar el permiso obliga a tocar
+ * las filas de permisos que ya existen. Nada de eso le cambia una palabra a quien usa el
+ * sistema, y las dos cosas pueden romper lo que hoy funciona.
  *
  * Todo lo de este archivo es puro: no lee la base ni depende de Next. Las lecturas viven en
  * `repository.ts` y la escritura en la acción de la ficha; acá sólo se decide, igual que en
@@ -176,5 +185,5 @@ export function planAsignarCoordinador(input: {
 export function referenciaParaLaOrganizacion(nombre: string | null): string | null {
   const limpio = nombre?.trim();
   if (!limpio) return null;
-  return `Tu referencia para esta actividad es ${limpio}: coordina el equipo y es con quien podés hablar de todo lo del día. No es quien va a sacar las fotos.`;
+  return `Tu referencia para esta actividad es ${limpio}: gestiona el evento de nuestro lado y es con quien podés hablar de todo lo del día. No es quien va a sacar las fotos.`;
 }

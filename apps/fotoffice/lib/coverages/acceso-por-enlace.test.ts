@@ -71,7 +71,9 @@ describe("el enlace de una convocatoria", () => {
     expect(r.puede).toBe(false);
     if (r.puede) return;
     expect(r.motivo.clave).toBe("SIN_PERFIL");
-    expect(r.motivo.detalle).toContain("coordinación");
+    // Nombra a quién pedírselo. «Ellos» o «la institución» dejaría a la persona sin saber a
+    // quién escribirle, que es justo lo que esta pantalla viene a resolver.
+    expect(r.motivo.detalle).toContain("quien gestiona sus coberturas");
   });
 
   it("una convocatoria cerrada, vencida o cancelada no se abre, y se explica", () => {
