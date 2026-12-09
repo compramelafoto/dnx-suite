@@ -1,7 +1,15 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { leerRespuestasGuardadas } from "@/lib/cuestionarios/tipos";
-import { nacimientoDesdeRespuestas, protagonistasACompletar, protagonistasDesdeRespuestas } from "./preparacion";
+import {
+  fechaFiestaDesdeRespuestas,
+  nacimientoDesdeRespuestas,
+  nombreHistoriaDesdeRespuestas,
+  protagonistasACompletar,
+  protagonistasDesdeRespuestas,
+} from "./preparacion";
+import { esTipoEvento } from "./panel";
+import { adivinarTipoEvento } from "./tipo-evento";
 import { proveedoresDesdeRespuestas, RUBROS } from "./proveedores";
 import { borrarDedicatoriasPendientes } from "./sacar";
 
@@ -9,7 +17,10 @@ import { borrarDedicatoriasPendientes } from "./sacar";
 async function respuestasDeLaGaleria(galeriaId: string) {
   const galeria = await prisma.fotofficeGaleria.findUnique({
     where: { id: galeriaId },
-    select: { workspaceId: true, protagonistas: true, fechaNacimiento: true, proyecto: { select: { clientId: true } } },
+    select: {
+      workspaceId: true, name: true, tipoEvento: true, nombreHistoria: true, fechaFestejo: true,
+      protagonistas: true, fechaNacimiento: true, proyecto: { select: { clientId: true } },
+    },
   });
   const clientId = galeria?.proyecto?.clientId;
   if (!galeria || !clientId) return null;
@@ -85,4 +96,32 @@ export async function sincronizarNacimientoDeGaleria(galeriaId: string): Promise
     await borrarDedicatoriasPendientes(tx, galeriaId);
   });
   return { agregados: 1 };
+}
+
+/**
+ * Completa con el cuestionario el nombre de la historia («XV Sofi», «Boda de Natali y David»:
+ * sólo nombres de pila) y la fecha de la fiesta, cada uno sólo si la galería no lo tiene: lo
+ * cargado a mano o leído de las fotos nunca se pisa. Con fecha nueva se borran las dedicatorias
+ * pendientes para que la preparación las vuelva a armar.
+ */
+export async function sincronizarNombreYFechaDeGaleria(galeriaId: string): Promise<{ nombre: boolean; fecha: boolean }> {
+  const datos = await respuestasDeLaGaleria(galeriaId);
+  if (!datos) return { nombre: false, fecha: false };
+  const g = datos.galeria;
+  const tipo = esTipoEvento(g.tipoEvento) ? g.tipoEvento : adivinarTipoEvento(g.name);
+  const nombre = (g.nombreHistoria ?? "").trim() ? null : nombreHistoriaDesdeRespuestas(datos.respuestas, tipo);
+  const fecha = g.fechaFestejo ? null : fechaFiestaDesdeRespuestas(datos.respuestas, tipo);
+  if (!nombre && !fecha) return { nombre: false, fecha: false };
+  await prisma.$transaction(async (tx) => {
+    await tx.fotofficeGaleria.update({
+      where: { id: galeriaId },
+      data: {
+        ...(nombre ? { nombreHistoria: nombre } : {}),
+        // Sin fechasLeidasEn: el panel la muestra como cargada a mano.
+        ...(fecha ? { fechaFestejo: new Date(`${fecha}T00:00:00Z`), fechasLeidasEn: null, fechasRevisar: false } : {}),
+      },
+    });
+    if (fecha) await borrarDedicatoriasPendientes(tx, galeriaId);
+  });
+  return { nombre: !!nombre, fecha: !!fecha };
 }

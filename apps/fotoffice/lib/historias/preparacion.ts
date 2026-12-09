@@ -126,6 +126,72 @@ export function nacimientoDesdeRespuestas(respuestas: readonly RespuestaGuardada
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === valor ? valor : null;
 }
 
+const valorDe = (respuestas: readonly RespuestaGuardada[], id: string) =>
+  respuestas.find((r) => r.preguntaId === id)?.valor.replace(/\s+/g, " ").trim() ?? "";
+
+/** Primer nombre de pila, con mayúscula inicial: «sofía belén» → «Sofía». Nunca apellidos. */
+export function primerNombre(texto: string): string | null {
+  const palabra = texto.trim().split(/[\s/,;(]+/)[0]?.replace(/[^\p{L}'-]/gu, "") ?? "";
+  if (palabra.length < 2) return null;
+  return palabra.charAt(0).toLocaleUpperCase("es") + palabra.slice(1).toLocaleLowerCase("es");
+}
+
+/**
+ * Nombre para las historias según el cuestionario: «XV Sofi» (el apodo o, si no, el nombre) o
+ * «Boda de Natali y David» (los dos nombres de pila). Sólo nombres, nunca apellidos. Null si
+ * falta algo.
+ */
+export function nombreHistoriaDesdeRespuestas(respuestas: readonly RespuestaGuardada[], tipo: TipoEvento): string | null {
+  if (tipo === "XV") {
+    const nombre = primerNombre(valorDe(respuestas, "apodo")) ?? primerNombre(valorDe(respuestas, "nombre"));
+    return nombre ? `XV ${nombre}` : null;
+  }
+  if (tipo === "BODA") {
+    const novia = primerNombre(valorDe(respuestas, "novia_nombre"));
+    const novio = primerNombre(valorDe(respuestas, "novio_nombre"));
+    return novia && novio ? `Boda de ${novia} y ${novio}` : null;
+  }
+  return null;
+}
+
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+/** La primera fecha que aparezca en un texto libre («Sábado 12/10/2025, 21 h, salón…», «12 de octubre de 2025»). */
+export function fechaEnTexto(texto: string): string | null {
+  const armar = (a: number, m: number, d: number) => {
+    const anio = a < 100 ? 2000 + a : a; // «18/10/25» o «18/10/0025» → 2025
+    if (anio < 2000 || anio > 2100) return null;
+    const iso = `${anio}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const f = new Date(`${iso}T00:00:00Z`);
+    return !Number.isNaN(f.getTime()) && f.toISOString().slice(0, 10) === iso ? iso : null;
+  };
+  const iso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/.exec(texto);
+  if (iso) return armar(Number(iso[1]), Number(iso[2]), Number(iso[3]));
+  const num = /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/.exec(texto);
+  if (num) return armar(Number(num[3]), Number(num[2]), Number(num[1]));
+  const larga = new RegExp(`\\b(\\d{1,2})\\s+de\\s+(${MESES.join("|")}|setiembre)\\s+(?:de(?:l)?\\s+)?(\\d{4})\\b`, "i").exec(texto);
+  if (larga) {
+    const mes = larga[2]!.toLowerCase() === "setiembre" ? 9 : MESES.indexOf(larga[2]!.toLowerCase()) + 1;
+    return armar(Number(larga[3]), mes, Number(larga[1]));
+  }
+  return null;
+}
+
+/**
+ * Fecha de la fiesta según el cuestionario: XV, la pregunta `fecha_fiesta`; bodas, la primera
+ * fecha que se encuentre en «fiesta», «ceremonia» o «civil» (son texto libre). Null si no hay.
+ */
+export function fechaFiestaDesdeRespuestas(respuestas: readonly RespuestaGuardada[], tipo: TipoEvento): string | null {
+  if (tipo === "XV") return fechaEnTexto(valorDe(respuestas, "fecha_fiesta"));
+  if (tipo === "BODA") {
+    for (const id of ["fiesta", "ceremonia", "civil"]) {
+      const f = fechaEnTexto(valorDe(respuestas, id));
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
 /**
  * Protagonistas a guardar desde el cuestionario: sólo si la galería todavía no tiene ninguno. Si
  * ya hay (cargados o editados a mano, aunque sea para sacar alguno), no se toca nada.

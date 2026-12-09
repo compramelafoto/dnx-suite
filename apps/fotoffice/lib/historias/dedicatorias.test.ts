@@ -11,10 +11,10 @@ const boda: GaleriaFestejo = {
 };
 
 describe("tituloDedicatoria", () => {
-  it("XV hasta 20 es «Felices N», después «Feliz cumple»", () => {
-    expect(tituloDedicatoria("XV", 1)).toBe("Felices 16");
-    expect(tituloDedicatoria("XV", 5)).toBe("Felices 20");
-    expect(tituloDedicatoria("XV", 6)).toBe("Feliz cumple");
+  it("XV: «Feliz cumple», salvo los 18 que son «Felices 18 años»", () => {
+    expect(tituloDedicatoria("XV", 1)).toBe("Feliz cumple");
+    expect(tituloDedicatoria("XV", 2)).toBe("Feliz cumple");
+    expect(tituloDedicatoria("XV", 3)).toBe("Felices 18 años");
   });
   it("BODA es aniversario", () => {
     expect(tituloDedicatoria("BODA", 3)).toBe("Feliz aniversario");
@@ -22,15 +22,21 @@ describe("tituloDedicatoria", () => {
 });
 
 describe("dedicatoriasEntre", () => {
-  it("XV: 08/03/2026 «Felices 16» con nombres", () => {
+  it("XV: 08/03/2026 «Feliz cumple» con nombres", () => {
     const r = dedicatoriasEntre([xv], "2026-03-01", "2026-03-10");
     expect(r).toEqual([
-      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2026, fecha: "2026-03-08", titulo: "Felices 16", texto: "Lupe" },
+      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2026, fecha: "2026-03-08", titulo: "Feliz cumple", texto: "Lupe" },
     ]);
   });
-  it("XV 2031 es «Feliz cumple»", () => {
-    const r = dedicatoriasEntre([xv], "2031-03-01", "2031-03-10");
-    expect(r[0].titulo).toBe("Feliz cumple");
+  it("XV sin nacimiento: 16 y 17 «Feliz cumple», 18 «Felices 18 años» y después nada", () => {
+    expect(dedicatoriasEntre([xv], "2026-01-01", "2035-12-31").map((d) => [d.anio, d.titulo])).toEqual([
+      [2026, "Feliz cumple"],
+      [2027, "Feliz cumple"],
+      [2028, "Felices 18 años"],
+    ]);
+  });
+  it("BODA: aniversario todos los años, sin tope", () => {
+    expect(dedicatoriasEntre([boda], "2024-01-01", "2060-12-31")).toHaveLength(37);
   });
   it("nada el mismo año del evento", () => {
     expect(dedicatoriasEntre([xv], "2025-03-01", "2025-03-31")).toEqual([]);
@@ -63,7 +69,7 @@ describe("dedicatoriasEntre", () => {
   it("XV del 31/12 que pasó la medianoche: el primer cumple es el 01/01 del año siguiente y cumple 16", () => {
     const g = { id: "g", tipo: "XV" as const, fechaEvento: "2025-12-31", fechaFestejo: "2026-01-01", nombres: "Luz", revisar: false, historiasActivas: true };
     expect(dedicatoriasEntre([g], "2025-12-25", "2026-01-10")).toEqual([]);
-    expect(dedicatoriasEntre([g], "2026-12-25", "2027-01-10").map((d) => [d.fecha, d.titulo])).toEqual([["2027-01-01", "Felices 16"]]);
+    expect(dedicatoriasEntre([g], "2026-12-25", "2027-01-10").map((d) => [d.fecha, d.titulo])).toEqual([["2027-01-01", "Feliz cumple"]]);
   });
 });
 
@@ -78,35 +84,45 @@ describe("cumpleaños con fecha de nacimiento", () => {
     expect(nacimientoValido("2005-01-01", "2025-03-08")).toBe(false);
     expect(nacimientoValido(null, "2025-03-08")).toBe(false);
   });
-  it("tituloCumple: «Felices N» hasta 20, después «Feliz cumple»", () => {
-    expect(tituloCumple(15)).toBe("Felices 15");
-    expect(tituloCumple(20)).toBe("Felices 20");
-    expect(tituloCumple(21)).toBe("Feliz cumple");
+  it("tituloCumple: «Felices 18 años» sólo a los 18; cualquier otro, «Feliz cumple»", () => {
+    expect(tituloCumple(15)).toBe("Feliz cumple");
+    expect(tituloCumple(17)).toBe("Feliz cumple");
+    expect(tituloCumple(18)).toBe("Felices 18 años");
+  });
+
+  it("con nacimiento: el último saludo es el de los 18", () => {
+    const g = { ...xv, fechaNacimiento: "2010-03-20" };
+    expect(dedicatoriasEntre([g], "2025-01-01", "2035-12-31").map((d) => [d.fecha, d.titulo])).toEqual([
+      ["2025-03-20", "Feliz cumple"],
+      ["2026-03-20", "Feliz cumple"],
+      ["2027-03-20", "Feliz cumple"],
+      ["2028-03-20", "Felices 18 años"],
+    ]);
   });
   it("el saludo sale el día del cumpleaños, no el de la fiesta", () => {
     const r = dedicatoriasEntre([conNac], "2026-03-01", "2026-03-31");
     expect(r).toEqual([
-      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2026, fecha: "2026-03-20", titulo: "Felices 16", texto: "Lupe" },
+      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2026, fecha: "2026-03-20", titulo: "Feliz cumple", texto: "Lupe" },
     ]);
   });
-  it("si cumple 15 después de la fiesta, ese mismo año sale «Felices 15»", () => {
+  it("si cumple 15 después de la fiesta, ese mismo año sale el saludo", () => {
     const r = dedicatoriasEntre([conNac], "2025-03-01", "2025-03-31");
     expect(r).toEqual([
-      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2025, fecha: "2025-03-20", titulo: "Felices 15", texto: "Lupe" },
+      { galeriaId: "xv1", motivo: "CUMPLE", anio: 2025, fecha: "2025-03-20", titulo: "Feliz cumple", texto: "Lupe" },
     ]);
   });
   it("nada el día de la fiesta ni antes", () => {
     const g: GaleriaFestejo = { ...xv, fechaNacimiento: "2010-03-08" };
     expect(dedicatoriasEntre([g], "2025-01-01", "2025-12-31")).toEqual([]);
-    expect(dedicatoriasEntre([g], "2026-03-08", "2026-03-08")[0]?.titulo).toBe("Felices 16");
+    expect(dedicatoriasEntre([g], "2026-03-08", "2026-03-08")[0]?.titulo).toBe("Feliz cumple");
   });
   it("nacida un 29/02: se saluda el 28/02 en los años no bisiestos", () => {
     const g: GaleriaFestejo = { ...xv, fechaFestejo: "2023-03-04", fechaNacimiento: "2008-02-29" };
-    expect(dedicatoriasEntre([g], "2025-02-01", "2025-03-01")[0]).toMatchObject({ fecha: "2025-02-28", titulo: "Felices 17" });
+    expect(dedicatoriasEntre([g], "2025-02-01", "2025-03-01")[0]).toMatchObject({ fecha: "2025-02-28", titulo: "Feliz cumple" });
   });
   it("una fecha de nacimiento que no cierra se ignora (sale en la fecha de la fiesta)", () => {
     const g: GaleriaFestejo = { ...xv, fechaNacimiento: "2025-03-20" };
-    expect(dedicatoriasEntre([g], "2026-03-01", "2026-03-31")[0]).toMatchObject({ fecha: "2026-03-08", titulo: "Felices 16" });
+    expect(dedicatoriasEntre([g], "2026-03-01", "2026-03-31")[0]).toMatchObject({ fecha: "2026-03-08", titulo: "Feliz cumple" });
   });
   it("a las bodas no les cambia nada", () => {
     const g: GaleriaFestejo = { ...boda, fechaNacimiento: "1990-01-01" };

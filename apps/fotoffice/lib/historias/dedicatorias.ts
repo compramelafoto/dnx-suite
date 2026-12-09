@@ -1,5 +1,6 @@
 /**
- * Dedicatorias: aniversarios (BODA) y cumpleaños (XV) de las galerías de fiesta.
+ * Dedicatorias: aniversarios (BODA, todos los años) y cumpleaños (XV: «Feliz cumple» a los 16
+ * y 17, «Felices 18 años» a los 18, y después ninguno) de las galerías de fiesta.
  * Fechas "YYYY-MM-DD" en hora de Argentina; sólo se opera sobre texto/componentes.
  */
 export type GaleriaFestejo = {
@@ -23,8 +24,12 @@ export type Dedicatoria = {
   texto: string | null;
 };
 
+/** Hasta esta edad se saluda a las quinceañeras: los 18 son la última (pedido de Daniel, 09/12). */
+export const EDAD_ULTIMO_SALUDO = 18;
+
+/** «Felices 18 años» a los 18, que es una edad importante; cualquier otro año, «Feliz cumple». */
 export function tituloCumple(edad: number): string {
-  return edad <= 20 ? `Felices ${edad}` : "Feliz cumple";
+  return edad === EDAD_ULTIMO_SALUDO ? "Felices 18 años" : "Feliz cumple";
 }
 
 export function tituloDedicatoria(tipo: "XV" | "BODA", aniosDesdeEvento: number): string {
@@ -70,6 +75,7 @@ export function dedicatoriasEntre(
       for (let anio = Math.max(y0, Number(g.fechaFestejo.slice(0, 4))); anio <= y1; anio++) {
         const d = mes === 2 && dia === 29 && !bisiesto(anio) ? 28 : dia;
         const fecha = `${anio}-${dos(mes)}-${dos(d)}`;
+        if (anio - anioNac > EDAD_ULTIMO_SALUDO) break; // después de los 18 no se saluda más
         if (fecha < desde || fecha > hasta || fecha <= g.fechaFestejo) continue;
         out.push({ galeriaId: g.id, motivo: "CUMPLE", anio, fecha, titulo: tituloCumple(anio - anioNac), texto: g.nombres });
       }
@@ -80,6 +86,8 @@ export function dedicatoriasEntre(
     const mes = Number(g.fechaFestejo.slice(5, 7));
     const dia = Number(g.fechaFestejo.slice(8, 10));
     for (let anio = Math.max(y0, anioEvento + 1); anio <= y1; anio++) {
+      // Sin nacimiento, la quinceañera tenía 15 el día de la fiesta: hasta los 18 y nada más.
+      if (g.tipo === "XV" && 15 + (anio - anioEvento) > EDAD_ULTIMO_SALUDO) break;
       const d = mes === 2 && dia === 29 && !bisiesto(anio) ? 28 : dia;
       const fecha = `${anio}-${dos(mes)}-${dos(d)}`;
       if (fecha < desde || fecha > hasta) continue;

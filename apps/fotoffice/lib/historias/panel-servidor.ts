@@ -17,7 +17,12 @@ import {
 import { type Cuenta } from "./plan";
 import { etiquetasParaHistoria } from "./preparacion";
 import { prepararUna } from "./preparar";
-import { sincronizarNacimientoDeGaleria, sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
+import {
+  sincronizarNacimientoDeGaleria,
+  sincronizarNombreYFechaDeGaleria,
+  sincronizarProtagonistasDeGaleria,
+  sincronizarProveedoresDeGaleria,
+} from "./proveedores-servidor";
 import { publicarUna } from "./publicar";
 import { borrarDedicatoriasPendientes, cancelarSolicitud, PENDIENTES, sacarPendiente, sacarPendientesDeGaleria } from "./sacar";
 import { adivinarTipoEvento, nombreDelEvento } from "./tipo-evento";
@@ -511,13 +516,16 @@ export async function releerCuestionario(workspaceId: string, galeriaId: string)
     const prov = await sincronizarProveedoresDeGaleria(galeriaId);
     const prot = await sincronizarProtagonistasDeGaleria(galeriaId);
     const nac = await sincronizarNacimientoDeGaleria(galeriaId);
-    if (prov.agregados === 0 && prot.agregados === 0 && nac.agregados === 0) {
+    const nyf = await sincronizarNombreYFechaDeGaleria(galeriaId);
+    if (prov.agregados === 0 && prot.agregados === 0 && nac.agregados === 0 && !nyf.nombre && !nyf.fecha) {
       return { ok: true, mensaje: "No había nada nuevo para sumar (o el cliente todavía no contestó el cuestionario)." };
     }
     const partes = [
       prov.agregados ? `${prov.agregados} ${prov.agregados === 1 ? "proveedor" : "proveedores"}` : null,
       prot.agregados ? `${prot.agregados} ${prot.agregados === 1 ? "protagonista" : "protagonistas"}` : null,
       nac.agregados ? "la fecha de nacimiento" : null,
+      nyf.nombre ? "el nombre" : null,
+      nyf.fecha ? "la fecha de la fiesta" : null,
     ].filter(Boolean);
     const lista = partes.length > 1 ? `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}` : partes[0];
     return { ok: true, mensaje: `Del cuestionario sumamos ${lista}.` };

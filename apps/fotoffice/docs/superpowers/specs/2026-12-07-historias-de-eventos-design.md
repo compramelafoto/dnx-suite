@@ -382,3 +382,13 @@ También eligió las tipografías: Montserrat, Poppins y Outfit (reemplazan a DM
   sobria de antes (fotos enteras): nunca se recorta a ciegas.
 
 **Costo:** ~USD 1 cada 1000 fotos; son 5 por historia.
+
+## 13. Saludos de cumpleaños y datos del cuestionario (09/12)
+
+- Pedido de Daniel: los cumpleaños de las quinceañeras dicen «Feliz cumple»; sólo los 18 dicen «Felices 18 años», porque es una edad importante. Después de los 18 no se saluda más. Los aniversarios de boda siguen todos los años.
+- Sin fecha de nacimiento se toma que tenía 15 el día de la fiesta: saludos a los 16, 17 y 18.
+- El panel muestra «Ya cumplió 18: no se saluda más» en las que pasaron esa edad.
+- Del cuestionario de posventa, además de protagonistas, proveedores y nacimiento, se completan:
+  - el nombre de la historia: «XV <apodo o primer nombre>» o «Boda de <novia> y <novio>», sólo nombres de pila;
+  - la fecha de la fiesta: XV `fecha_fiesta`; boda, la primera fecha que aparezca en `fiesta`, `ceremonia` o `civil` (texto libre).
+- Cada dato se completa sólo si la galería no lo tiene: lo cargado a mano o leído de las fotos no se pisa. Una fiesta sin fecha busca primero el cuestionario y, si no lo hay, lee las fotos.

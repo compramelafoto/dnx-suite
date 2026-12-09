@@ -2,7 +2,7 @@
  * Reglas puras del panel «Comunicación → Historias» y de la caja «Historias» de la galería.
  * Sin base ni reloj propio: lo que necesita del día se pasa como texto "YYYY-MM-DD" (hora argentina).
  */
-import { nacimientoValido } from "./dedicatorias";
+import { EDAD_ULTIMO_SALUDO, nacimientoValido } from "./dedicatorias";
 import { esFiesta } from "./fechas";
 import { HORARIOS_FIJOS } from "./plan";
 import { handleDeCampo } from "./preparacion";
@@ -133,7 +133,10 @@ export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: s
     const nac = g.fechaNacimiento ? g.fechaNacimiento.toISOString().slice(0, 10) : null;
     const nacimiento = tipo === "XV" && fecha && nacimientoValido(nac, fecha) ? nac : null;
     const cumple = nacimiento && fecha ? proximoCumple(nacimiento, fecha, hoy) : null;
-    const prox = cumple ? { fecha: cumple.fecha, anios: cumple.edad - 15 } : fecha ? proximoFestejo(fecha, hoy) : null;
+    let prox = cumple ? { fecha: cumple.fecha, anios: cumple.edad - 15 } : fecha ? proximoFestejo(fecha, hoy) : null;
+    // XV: después de los 18 no hay más saludos.
+    const sinMasSaludos = tipo === "XV" && prox !== null && 15 + prox.anios > EDAD_ULTIMO_SALUDO;
+    if (sinMasSaludos) prox = null;
     filas.push({
       galeriaId: g.id,
       nombre: g.name,
@@ -141,11 +144,13 @@ export function filasAniversarios(gs: readonly GaleriaParaAniversarios[], hoy: s
       fecha,
       origen: origenDeFecha(g),
       proxima: prox?.fecha ?? null,
-      cumple: prox
-        ? tipo === "XV"
-          ? `Cumple ${15 + prox.anios}`
-          : `${prox.anios} ${prox.anios === 1 ? "año" : "años"} de casados`
-        : null,
+      cumple: sinMasSaludos
+        ? "Ya cumplió 18: no se saluda más"
+        : prox
+          ? tipo === "XV"
+            ? `Cumple ${15 + prox.anios}`
+            : `${prox.anios} ${prox.anios === 1 ? "año" : "años"} de casados`
+          : null,
       nacimiento,
       protagonistas: [...(g.protagonistas ?? [])],
       estado: !fecha ? "SIN_FECHA" : g.fechasRevisar ? "REVISAR" : "OK",

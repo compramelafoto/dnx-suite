@@ -130,6 +130,7 @@ const H = vi.hoisted(() => {
     verificar: vi.fn(async (_w: string) => {}),
     leerFechas: vi.fn(async (_id: string) => "OK"),
     syncProv: vi.fn(async (_id: string) => ({ agregados: 0 })),
+    syncNyf: vi.fn(async (_id: string) => ({ nombre: false, fecha: false })),
     syncProt: vi.fn(async (_id: string) => ({ agregados: 0 })),
     fechaDeToma: vi.fn(() => null as string | null),
     elegirSpy: vi.fn((..._a: any[]) => {}),
@@ -156,6 +157,7 @@ vi.mock("./proveedores-servidor", () => ({
   sincronizarProveedoresDeGaleria: H.syncProv,
   sincronizarProtagonistasDeGaleria: H.syncProt,
   sincronizarNacimientoDeGaleria: async () => ({ agregados: 0 }),
+  sincronizarNombreYFechaDeGaleria: H.syncNyf,
 }));
 vi.mock("./publicar", () => ({ APLICACION: "FOTOFFICE_HISTORIAS" }));
 vi.mock("./elegir-fotos", async (orig) => {
@@ -296,6 +298,24 @@ describe("prepararHistorias", () => {
     expect(H.leerFechas).not.toHaveBeenCalledWith("apagada");
   });
 
+  it("a una fiesta sin fecha le busca primero la del cuestionario; si la encuentra, no lee las fotos", async () => {
+    galeria("conForm", { fechasLeidasEn: null });
+    galeria("sinForm", { fechasLeidasEn: null });
+    galeria("conFecha", { fechaFestejo: new Date("2025-12-12T00:00:00Z") });
+    H.syncNyf.mockImplementation(async (id: string) => {
+      if (id !== "conForm") return { nombre: false, fecha: false };
+      H.db.galerias.find((g: any) => g.id === id).fechaFestejo = new Date("2025-10-12T00:00:00Z");
+      return { nombre: true, fecha: true };
+    });
+    await prepararHistorias(AHORA, { limiteDibujos: 0 });
+    expect(H.syncNyf).toHaveBeenCalledWith("conForm");
+    expect(H.syncNyf).toHaveBeenCalledWith("sinForm");
+    // «conFecha» no pasa por la búsqueda de fechas (sí después, si le arman historias).
+    expect(H.syncNyf.mock.calls.findIndex((c) => c[0] === "conFecha")).not.toBe(0);
+    expect(H.leerFechas).toHaveBeenCalledWith("sinForm");
+    expect(H.leerFechas).not.toHaveBeenCalledWith("conForm");
+  });
+
   it("crea las dedicatorias de la semana en @dnxfotografia a las 00:00 ART, etiquetando @dnxestudio y protagonistas", async () => {
     galeria("g1", { fechaFestejo: new Date("2025-12-12T00:00:00Z"), fechaEvento: new Date("2025-12-11T00:00:00Z"), eventDate: new Date("2025-12-11T00:00:00Z"), publishedAt: new Date("2025-12-20T00:00:00Z") });
     H.db.proveedores.push({ galeriaId: "g1", instagram: "salonx" });
@@ -310,7 +330,7 @@ describe("prepararHistorias", () => {
     expect(d.scheduleAt).toEqual(instanteART("2026-12-12", "00:00"));
     const s = H.db.solicitudes.find((x) => x.id === d.publishRequestId)!;
     expect(s.metadata.userTags).toEqual(["dnxestudio", "jazmin.p"]);
-    expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Felices 16", nombre: "Jazmin", cuenta: "FOTOGRAFIA" }));
+    expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Feliz cumple", nombre: "Jazmin", cuenta: "FOTOGRAFIA" }));
   });
 
   it("la dedicatoria usa el nombre cargado a mano en la galería («XV Mora» → «Mora»)", async () => {
@@ -319,7 +339,7 @@ describe("prepararHistorias", () => {
       ...[1, 2, 3].map((o) => ({ id: `viejo${o}`, workspaceId: "w1", galeriaId: "g1", motivo: "EVENTO", ordinal: o, cuenta: "ESTUDIO", scheduleAt: new Date(`2025-12-2${o}T13:00:00Z`), estado: "PUBLICADA", fotoIds: [], plantillaId: null })),
     );
     await prepararHistorias(AHORA);
-    expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Felices 16", nombre: "Mora" }));
+    expect(H.dibujar).toHaveBeenCalledWith(expect.objectContaining({ titulo: "Feliz cumple", nombre: "Mora" }));
   });
 
   it("las atrasadas más de 12 h se reprograman (historia y solicitud) y las dedicatorias vencidas se sacan", async () => {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  fechaEnTexto,
+  fechaFiestaDesdeRespuestas,
+  nombreHistoriaDesdeRespuestas,
   HORAS_ATRASO_MAX,
   aspectoDe,
   clasificarAtrasadas,
@@ -305,14 +308,16 @@ describe("fechas y dedicatorias", () => {
   });
 
   it("tituloParaDedicatoria cuenta los años desde el festejo", () => {
-    expect(tituloParaDedicatoria("CUMPLE", 2026, new Date("2025-03-09T00:00:00Z"))).toBe("Felices 16");
+    expect(tituloParaDedicatoria("CUMPLE", 2026, new Date("2025-03-09T00:00:00Z"))).toBe("Feliz cumple");
+    expect(tituloParaDedicatoria("CUMPLE", 2028, new Date("2025-03-09T00:00:00Z"))).toBe("Felices 18 años");
     expect(tituloParaDedicatoria("ANIVERSARIO", 2026, new Date("2023-05-20T00:00:00Z"))).toBe("Feliz aniversario");
   });
 
   it("tituloParaDedicatoria usa la edad real si hay fecha de nacimiento válida", () => {
     const fiesta = new Date("2025-03-08T00:00:00Z");
-    expect(tituloParaDedicatoria("CUMPLE", 2025, fiesta, new Date("2010-03-20T00:00:00Z"))).toBe("Felices 15");
-    expect(tituloParaDedicatoria("CUMPLE", 2026, fiesta, new Date("2025-03-20T00:00:00Z"))).toBe("Felices 16");
+    expect(tituloParaDedicatoria("CUMPLE", 2025, fiesta, new Date("2010-03-20T00:00:00Z"))).toBe("Feliz cumple");
+    expect(tituloParaDedicatoria("CUMPLE", 2028, fiesta, new Date("2010-03-20T00:00:00Z"))).toBe("Felices 18 años");
+    expect(tituloParaDedicatoria("CUMPLE", 2026, fiesta, new Date("2025-03-20T00:00:00Z"))).toBe("Feliz cumple");
   });
 });
 
@@ -325,5 +330,35 @@ describe("varios", () => {
   it("aspectoDe", () => {
     expect(aspectoDe({ ancho: 2000, alto: 3000 })).toBe("VERTICAL");
     expect(aspectoDe({ ancho: 3000, alto: 2000 })).toBe("HORIZONTAL");
+  });
+});
+
+describe("nombre y fecha de la fiesta desde el cuestionario", () => {
+  const r = (o: Record<string, string>) => Object.entries(o).map(([preguntaId, valor]) => ({ preguntaId, valor, etiqueta: "", seccion: "" }));
+
+  it("XV: el apodo o, si no hay, el primer nombre; nunca el apellido", () => {
+    expect(nombreHistoriaDesdeRespuestas(r({ nombre: "Sofía Belén Gómez", apodo: "sofi" }), "XV")).toBe("XV Sofi");
+    expect(nombreHistoriaDesdeRespuestas(r({ nombre: "valentina pérez", apodo: "" }), "XV")).toBe("XV Valentina");
+    expect(nombreHistoriaDesdeRespuestas(r({}), "XV")).toBeNull();
+  });
+
+  it("boda: los dos nombres de pila, o nada si falta uno", () => {
+    expect(nombreHistoriaDesdeRespuestas(r({ novia_nombre: "natali ruiz", novio_nombre: "David Gómez" }), "BODA")).toBe("Boda de Natali y David");
+    expect(nombreHistoriaDesdeRespuestas(r({ novia_nombre: "Natali" }), "BODA")).toBeNull();
+  });
+
+  it("lee la fecha de textos libres y descarta lo que no es una fecha", () => {
+    expect(fechaEnTexto("Sábado 12/10/2025, 21 h, Salón Los Pinos")).toBe("2025-10-12");
+    expect(fechaEnTexto("12 de octubre de 2025 - 21hs")).toBe("2025-10-12");
+    expect(fechaEnTexto("5-9-25 en la quinta")).toBe("2025-09-05");
+    expect(fechaEnTexto("2026-03-07")).toBe("2026-03-07");
+    expect(fechaEnTexto("31/02/2025")).toBeNull();
+    expect(fechaEnTexto("a confirmar")).toBeNull();
+  });
+
+  it("fecha de la fiesta: XV de su pregunta; boda de fiesta, ceremonia o civil, en ese orden", () => {
+    expect(fechaFiestaDesdeRespuestas(r({ fecha_fiesta: "2026-03-07" }), "XV")).toBe("2026-03-07");
+    expect(fechaFiestaDesdeRespuestas(r({ fiesta: "Salón Vía, a confirmar", ceremonia: "14/2/2026 18 h, Iglesia", civil: "10/2/2026" }), "BODA")).toBe("2026-02-14");
+    expect(fechaFiestaDesdeRespuestas(r({}), "BODA")).toBeNull();
   });
 });

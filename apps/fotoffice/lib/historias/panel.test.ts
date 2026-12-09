@@ -85,7 +85,7 @@ describe("filasAniversarios", () => {
     expect(filas).toEqual([]);
   });
 
-  it("primer aniversario en singular y XV de 21 o más", () => {
+  it("primer aniversario en singular; una XV que ya pasó los 18 no tiene más saludos", () => {
     const [boda, xv] = filasAniversarios(
       [
         { ...base, id: "a", name: "Boda Ana y Luis", tipoEvento: "BODA", fechaFestejo: d("2026-01-03") },
@@ -94,7 +94,7 @@ describe("filasAniversarios", () => {
       "2026-12-08",
     );
     expect(boda!.cumple).toBe("1 año de casados");
-    expect(xv!.cumple).toBe("Cumple 24");
+    expect(xv).toMatchObject({ cumple: "Ya cumplió 18: no se saluda más", proxima: null });
   });
 });
 

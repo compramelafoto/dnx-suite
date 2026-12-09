@@ -37,6 +37,7 @@ vi.mock("./proveedores-servidor", () => ({
   sincronizarProveedoresDeGaleria: H.sincProv,
   sincronizarProtagonistasDeGaleria: H.sincProt,
   sincronizarNacimientoDeGaleria: async () => ({ agregados: 0 }),
+  sincronizarNombreYFechaDeGaleria: async () => ({ nombre: false, fecha: false }),
 }));
 
 import {

@@ -10,6 +10,7 @@ import type { FotoConCaras, Recorte } from "./collages/encuadre";
 import { asignarFotos, elegirLlena, elegirPlantilla, elegirPlantillaDedicatoria, type PlantillaHistoria } from "./collages/plantillas";
 import { verificarCuentasDnx } from "./cuentas";
 import { elegirFotos, type Candidata } from "./elegir-fotos";
+import { esFiesta } from "./fechas";
 import { leerFechasDeGaleria } from "./fechas-servidor";
 import { medirFoto, type Medida } from "./medir-foto";
 import { esNocturna } from "./nocturna";
@@ -33,7 +34,12 @@ import {
   type GaleriaConFechas,
 } from "./preparacion";
 import { HANDLES_DNX } from "./proveedores";
-import { sincronizarNacimientoDeGaleria, sincronizarProtagonistasDeGaleria, sincronizarProveedoresDeGaleria } from "./proveedores-servidor";
+import {
+  sincronizarNacimientoDeGaleria,
+  sincronizarNombreYFechaDeGaleria,
+  sincronizarProtagonistasDeGaleria,
+  sincronizarProveedoresDeGaleria,
+} from "./proveedores-servidor";
 import { APLICACION } from "./publicar";
 import { galeriaConHistorias, MENSAJE_GALERIA_APAGADA, sacarPendiente } from "./sacar";
 import { adivinarTipoEvento, type TipoEvento } from "./tipo-evento";
@@ -413,6 +419,22 @@ async function planificarEspacio(
     await prisma.fotofficeGaleria.update({ where: { id }, data: { tipoEvento: g.tipo } });
   }
 
+  // Fiestas sin fecha: primero el cuestionario (la fecha que dio el cliente y, de paso, el nombre).
+  const sinFecha = galerias.filter((g) => g.historiasActivas && g.fechaFestejo === null && esFiesta(g.name, g.tipo));
+  const conCuestionario: string[] = [];
+  for (const g of sinFecha) {
+    try {
+      if ((await sincronizarNombreYFechaDeGaleria(g.id)).fecha) conCuestionario.push(g.id);
+    } catch (e) {
+      errores++;
+      console.error(`[historias] no se pudo leer el cuestionario de la galería ${g.id}`, e);
+    }
+  }
+  if (conCuestionario.length > 0) {
+    const releidas = new Map((await leerGalerias(workspaceId, conCuestionario)).map((g) => [g.id, g]));
+    galerias = galerias.map((g) => releidas.get(g.id) ?? g);
+  }
+
   // Fechas reales de las fiestas (EXIF), con tope por corrida.
   const aLeer = galeriasParaLeerFechas(galerias.filter((g) => g.historiasActivas), cupoFechas.quedan);
   cupoFechas.quedan -= aLeer.length;
@@ -495,6 +517,7 @@ async function planificarEspacio(
       await sincronizarProveedoresDeGaleria(galeriaId);
       await sincronizarProtagonistasDeGaleria(galeriaId);
       await sincronizarNacimientoDeGaleria(galeriaId);
+      await sincronizarNombreYFechaDeGaleria(galeriaId);
     } catch (e) {
       errores++;
       console.error(`[historias] no se pudo leer el cuestionario de la galería ${galeriaId}`, e);
