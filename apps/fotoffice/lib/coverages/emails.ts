@@ -12,10 +12,16 @@ import {
 // Los dos tipos salieron a `convocatoria-en-palabras.ts` junto con las funciones que los usan,
 // pero se siguen pidiendo desde acá: para quien arma un correo, "lo que necesita el voluntario"
 // es parte de este módulo, y mandarlo a buscar a otro archivo no le aclara nada.
-export type {
+//
+// Se importan Y se reexportan, que no es lo mismo. Un `export type { X } from "..."` suelto
+// deja el nombre disponible para quien importa este archivo pero NO adentro de este archivo:
+// `buildCallPublishedEmail` lo usa en su firma y el compilador no lo encontraba.
+import type {
   ConvocatoriaParaVoluntario,
   RolDeConvocatoria,
 } from "./convocatoria-en-palabras";
+
+export type { ConvocatoriaParaVoluntario, RolDeConvocatoria };
 
 /**
  * Los correos del circuito de una solicitud.
