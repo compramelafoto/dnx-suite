@@ -4,6 +4,7 @@ import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
 import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace";
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeConvocatoria } from "@/lib/coverages/acceso-por-enlace-server";
+import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
 import { loadCallForPortal } from "@/lib/coverages/repository";
 import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { puedePostularse, type CandidatoAConvocatoria } from "@/lib/coverages/elegibilidad";
@@ -56,6 +57,10 @@ export default async function PortalCoberturaDetallePage({
   if (!call) notFound();
 
   const ahora = new Date();
+  // La misma regla que decide el listado del portal y el aviso por correo (ver `alcance.ts`).
+  // Se resuelve una vez, fuera del mapa de roles: la visibilidad es de la convocatoria, no de
+  // cada rol, y calcularla adentro sugeriría que un rol puede corresponderte y otro no.
+  const leCorresponde = leAlcanzaLaConvocatoria(call, enlace.perfil);
   const roles = call.coverage.roles.map((r) => {
     const estado: EstadoDeRol = {
       vacancies: r.vacancies,
@@ -82,6 +87,7 @@ export default async function PortalCoberturaDetallePage({
       yaEstaAsignado,
       convocatoriaStatus: call.status,
       cierreDePostulaciones: call.applicationsCloseAt,
+      leCorresponde,
     };
 
     return { ...r, estado, elegibilidad: puedePostularse(candidato, ahora) };

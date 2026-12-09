@@ -16,6 +16,7 @@ import {
   loadSettings,
   loadWorkspaceContactEmail,
 } from "@/lib/coverages/repository";
+import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
 import { perfilHabilitado } from "@/lib/coverages/colaboradores";
 import {
   buildAssignmentConfirmedEmail,
@@ -94,7 +95,15 @@ export async function postularseAction(
       coverageId: true,
       coverage: {
         select: {
-          call: { select: { id: true, status: true, applicationsCloseAt: true } },
+          call: {
+            select: {
+              id: true,
+              status: true,
+              applicationsCloseAt: true,
+              visibility: true,
+              visibilityValues: true,
+            },
+          },
         },
       },
     },
@@ -129,6 +138,13 @@ export async function postularseAction(
     yaEstaAsignado: asignacionViva !== null,
     convocatoriaStatus: call.status,
     cierreDePostulaciones: call.applicationsCloseAt,
+    // La pantalla ya no le muestra el botón a quien no le corresponde, pero esto es la acción:
+    // el formulario llega por POST y nada garantiza que venga de esa pantalla. La regla tiene
+    // que estar acá o el filtro de visibilidad es una sugerencia del navegador.
+    leCorresponde: leAlcanzaLaConvocatoria(call, {
+      coverageZones: perfil?.coverageZones ?? [],
+      specialties: perfil?.specialties ?? [],
+    }),
   };
 
   const elegibilidad = puedePostularse(candidato, new Date());

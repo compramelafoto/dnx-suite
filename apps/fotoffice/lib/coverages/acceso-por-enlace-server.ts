@@ -55,6 +55,13 @@ export type EnlaceDeConvocatoria =
       institucion: string;
       workspaceId: string;
       member: { id: string; firstName: string; lastName: string };
+      /**
+       * Lo que el perfil de colaborador aporta a la elegibilidad: con qué zonas y especialidades
+       * cruzar la visibilidad de la convocatoria (ver `alcance.ts`). Viaja desde acá y no se
+       * vuelve a consultar en la pantalla porque este resolvedor ya lo leyó para decidir si
+       * puede abrir el enlace: pedirlo de nuevo sería la misma consulta dos veces.
+       */
+      perfil: { coverageZones: string[]; specialties: string[] };
     };
 
 /**
@@ -108,6 +115,14 @@ export async function resolverEnlaceDeConvocatoria(input: {
     institucion,
     workspaceId,
     member: { id: member.id, firstName: member.firstName, lastName: member.lastName },
+    // `perfil` no es `null` acá por lo mismo que `member`: sin perfil activo,
+    // `puedeAbrirLaConvocatoria` ya cortó. Los `?? []` no son por las dudas: son porque
+    // TypeScript no lo sabe, y una lista vacía es además lo que `alcance.ts` interpreta de la
+    // manera correcta —«no tiene el dato cargado, que le llegue igual»— si alguna vez pasara.
+    perfil: {
+      coverageZones: perfil?.coverageZones ?? [],
+      specialties: perfil?.specialties ?? [],
+    },
   };
 }
 

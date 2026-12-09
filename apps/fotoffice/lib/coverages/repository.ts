@@ -1,5 +1,10 @@
 import "server-only";
 import { Prisma, prisma } from "@repo/db";
+import {
+  leAlcanzaLaConvocatoria,
+  type AlcanceDeConvocatoria,
+  type PerfilParaAlcance,
+} from "./alcance";
 import type { ParsedCollaboratorProfile } from "./colaboradores";
 import type { MembresiaParaCoordinar, RolAsignadoParaCoordinar } from "./coordinador";
 import { CALL_NOTICE_MAX_RECIPIENTS } from "./constants";
@@ -435,49 +440,66 @@ export async function listActiveCollaborators(input: { workspaceId: string }) {
  * entra: no hay a dónde escribirle, y devolverlo solo haría que quien llama tenga que filtrar
  * lo mismo de nuevo.
  *
- * El nombre de pila viene para poder saludar por su nombre. Un correo que arranca en el cuerpo,
- * sin saludo, se lee como una circular.
- *
  * **Mira también el estado del socio en el padrón, no solo el perfil de colaborador.** Dar de
  * baja a alguien no le apaga el perfil: sin este filtro, quien se fue de la institución hace un
  * año seguía recibiendo cada convocatoria nueva. El perfil dice "sabe cubrir esto"; el padrón
  * dice "sigue siendo de la casa", y para escribirle hacen falta las dos cosas.
  *
- * El `take` es un techo, no una paginación: ver `CALL_NOTICE_MAX_RECIPIENTS`. El orden por
- * apellido lo hace determinista, que es lo que permite comparar contra el total y avisar cuando
- * el padrón lo supera.
- */
-export async function listActiveCollaboratorEmails(input: { workspaceId: string }) {
-  return prisma.member.findMany({
-    where: {
-      workspaceId: input.workspaceId,
-      status: "ACTIVE",
-      coverageProfile: { active: true },
-      email: { not: null },
-    },
-    select: { id: true, firstName: true, email: true },
-    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
-    take: CALL_NOTICE_MAX_RECIPIENTS,
-  });
-}
-
-/**
- * Cuántos colaboradores activos con correo hay en total, sin el techo de la consulta de arriba.
+ * **Respeta la visibilidad de la convocatoria**, que es lo que la pantalla de publicar promete
+ * cuando dice que el aviso sale a «los colaboradores que la puedan ver». El filtro no se puede
+ * hacer en SQL: comparar zonas y especialidades exige ignorar mayúsculas y acentos (ver
+ * `alcance.ts`), así que la consulta trae los activos con correo y la regla se aplica acá.
+ * Traerlos todos es acotado por definición —son los socios de UNA institución— y era lo que ya
+ * costaba el `count` que esta función reemplazó.
  *
- * Solo para poder decir la verdad cuando el padrón supera el tope: "el aviso salió a 200 de 340".
- * Mismos filtros, exactamente, o el número que se muestra hablaría de otra gente.
+ * El orden importa y es este: filtrar por visibilidad PRIMERO, recortar por
+ * `CALL_NOTICE_MAX_RECIPIENTS` DESPUÉS. Al revés, el tope se comería a gente que sí
+ * correspondía para dejar entrar a gente que no.
+ *
+ * Devuelve las dos cifras juntas —a quiénes se les escribe y a cuántos alcanzaba la
+ * convocatoria— porque son la misma pregunta hecha antes y después del tope. Separadas en dos
+ * consultas, como estaban, cualquier filtro nuevo había que acordarse de escribirlo dos veces o
+ * el número que se le muestra a la coordinación hablaba de otra gente.
+ *
+ * El nombre de pila viene para poder saludar por su nombre. Un correo que arranca en el cuerpo,
+ * sin saludo, se lee como una circular. El orden por apellido lo hace determinista.
  */
-export async function countActiveCollaboratorEmails(input: {
+export async function listCollaboratorsForCallNotice(input: {
   workspaceId: string;
-}): Promise<number> {
-  return prisma.member.count({
+  alcance: AlcanceDeConvocatoria;
+}): Promise<{
+  destinatarios: { id: string; firstName: string; email: string | null }[];
+  correspondeA: number;
+}> {
+  const activos = await prisma.member.findMany({
     where: {
       workspaceId: input.workspaceId,
       status: "ACTIVE",
       coverageProfile: { active: true },
       email: { not: null },
     },
+    select: {
+      id: true,
+      firstName: true,
+      email: true,
+      coverageProfile: { select: { coverageZones: true, specialties: true } },
+    },
+    orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
+
+  const corresponden = activos.filter((m) =>
+    leAlcanzaLaConvocatoria(input.alcance, {
+      coverageZones: m.coverageProfile?.coverageZones ?? [],
+      specialties: m.coverageProfile?.specialties ?? [],
+    }),
+  );
+
+  return {
+    destinatarios: corresponden
+      .slice(0, CALL_NOTICE_MAX_RECIPIENTS)
+      .map(({ id, firstName, email }) => ({ id, firstName, email })),
+    correspondeA: corresponden.length,
+  };
 }
 
 /**
@@ -702,14 +724,24 @@ export async function setCollaboratorProfilesActive(input: {
  * que ofrecerle a quien busca anotarse — ni siquiera como lectura, porque mostrarla ahí sugiere
  * que se puede hacer algo con ella. Trae los roles con sus asignaciones para que la pantalla
  * calcule cuántos lugares quedan con `lib/coverages/cupos.ts`, sin una segunda vuelta a la base.
+ *
+ * **Y solo las que le corresponden a esta persona.** `visibility` decide a qué colaboradores se
+ * les muestra una convocatoria (ver el esquema), así que el listado se filtra con
+ * `alcance.ts` igual que el aviso por correo: una convocatoria «por zona» que apareciera acá a
+ * todo el padrón haría que la del correo y la de la pantalla fueran dos reglas distintas.
  */
-export async function listOpenCallsForPortal(input: { workspaceId: string }) {
-  return prisma.coverageCall.findMany({
+export async function listOpenCallsForPortal(input: {
+  workspaceId: string;
+  perfil: PerfilParaAlcance;
+}) {
+  const abiertas = await prisma.coverageCall.findMany({
     where: { workspaceId: input.workspaceId, status: "PUBLICADA" },
     select: {
       id: true,
       title: true,
       urgency: true,
+      visibility: true,
+      visibilityValues: true,
       coverage: {
         select: {
           startsAt: true,
@@ -727,6 +759,8 @@ export async function listOpenCallsForPortal(input: { workspaceId: string }) {
     },
     orderBy: { coverage: { startsAt: "asc" } },
   });
+
+  return abiertas.filter((c) => leAlcanzaLaConvocatoria(c, input.perfil));
 }
 
 /**
@@ -883,6 +917,11 @@ export async function loadMemberForLink(input: { workspaceId: string; userId: nu
  * Devuelve `null` si la convocatoria es de otro workspace. **No** trae `privateBriefing`: eso es
  * solo para quien ya está asignado (tanda siguiente), y esta consulta la usa cualquier
  * colaborador que abra el enlace.
+ *
+ * Trae `visibility` y `visibilityValues` sin decidir nada con ellos: la decisión es de
+ * `puedePostularse` en `elegibilidad.ts`, junto con el resto de las razones por las que alguien
+ * puede o no anotarse. Acá no se filtra la fila —se devuelve igual— porque el enlace directo
+ * existe y quien lo abra merece leer por qué no le corresponde, en vez de un «no existe».
  */
 export async function loadCallForPortal(input: { workspaceId: string; callId: string }) {
   return prisma.coverageCall.findFirst({
@@ -890,6 +929,8 @@ export async function loadCallForPortal(input: { workspaceId: string; callId: st
     select: {
       id: true,
       title: true,
+      visibility: true,
+      visibilityValues: true,
       publicSummary: true,
       status: true,
       urgency: true,
