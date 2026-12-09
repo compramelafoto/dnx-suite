@@ -11,6 +11,7 @@ import {
 import {
   crearConvocatoriaAction,
   editarConvocatoriaAction,
+  enviarmeElAvisoDePruebaAction,
   publicarConvocatoriaAction,
   reenviarAvisoConvocatoriaAction,
   type ConvocatoriaState,
@@ -187,6 +188,7 @@ export function ConvocatoriaPanel({
                 Le escribe solo a quien todavía no lo recibió. Se puede apretar las veces que haga
                 falta: a nadie le llega dos veces.
               </p>
+              <PruebaDelAviso callId={call.id} />
             </div>
           ) : null}
         </div>
@@ -226,10 +228,48 @@ export function ConvocatoriaPanel({
               Al publicarla le llega un aviso por correo a los colaboradores que la puedan ver, y
               desde ese momento se pueden anotar. Después ya no se edita.
             </p>
+            <PruebaDelAviso callId={call.id} enBorrador />
           </div>
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * «Mandármela a mí primero»: el correo de la convocatoria a la casilla de quien coordina.
+ *
+ * Va en los dos momentos a propósito. En el borrador es donde más sirve —ver el correo antes de
+ * que le llegue a nadie— y una vez publicada sigue siendo la única forma de volver a verlo, ya
+ * que el reenvío, bien hecho, no le escribe dos veces a quien ya lo recibió.
+ *
+ * En el borrador aclara que manda lo guardado: quien acaba de escribir en el formulario y todavía
+ * no apretó «Guardar el borrador» recibiría el texto anterior y no entendería por qué.
+ */
+function PruebaDelAviso({ callId, enBorrador = false }: { callId: string; enBorrador?: boolean }) {
+  const [state, enviar, enviando] = useActionState(enviarmeElAvisoDePruebaAction, inicial);
+
+  return (
+    <div className="space-y-2 pt-1">
+      <Aviso state={state} />
+      <form action={enviar}>
+        <input type="hidden" name="callId" value={callId} />
+        <button
+          type="submit"
+          className="fo-btn fo-btn-ghost min-h-11 text-sm"
+          disabled={enviando}
+        >
+          {enviando ? "Mandándotela…" : "Mandármela a mí primero"}
+        </button>
+      </form>
+      <p className="fo-helper">
+        Te manda a vos el mismo correo que recibe un voluntario, para que lo veas antes. No le
+        llega a nadie más y no cuenta como aviso:{" "}
+        {enBorrador
+          ? "manda lo que está guardado, así que guardá el borrador si acabás de cambiar algo."
+          : "quien todavía no recibió el aviso lo sigue teniendo pendiente."}
+      </p>
+    </div>
   );
 }
 
