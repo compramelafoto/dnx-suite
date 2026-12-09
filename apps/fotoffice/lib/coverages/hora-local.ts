@@ -114,3 +114,39 @@ export function escribirHoraLocal(date: Date): string {
 function dos(n: number): string {
   return n.toString().padStart(2, "0");
 }
+
+/**
+ * Cuánto hay que sumarle a una hora de reloj argentina para llegar al instante real.
+ *
+ * Son tres horas porque la Argentina está fija en UTC−03:00 y no usa horario de verano desde
+ * 2009. Si algún día volviera a usarlo, **este es el único lugar que cambia**: habría que
+ * reemplazar la constante por un cálculo que mire la fecha, y las dos funciones de abajo
+ * seguirían sirviendo.
+ *
+ * No se usa `Intl` ni la zona de la máquina a propósito: este módulo es puro (lo dice la
+ * cabecera del archivo) y tiene que dar el mismo resultado en una computadora de Rosario y en
+ * un servidor que corre en UTC.
+ */
+export const DESFASE_ARGENTINA_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * Una hora de reloj argentina → el instante real en que ocurre.
+ *
+ * Sirve para armar un archivo de calendario o un enlace de Google: ahí las horas van en UTC de
+ * verdad, así que las 9:00 de reloj tienen que salir como las 12:00 UTC. Pasar el `Date`
+ * guardado tal cual —que lleva el 9 en su campo UTC— agendaría el evento a las 6 de la mañana.
+ */
+export function instanteDeHoraLocal(horaDeReloj: Date): Date {
+  return new Date(horaDeReloj.getTime() + DESFASE_ARGENTINA_MS);
+}
+
+/**
+ * Un instante real → un `Date` con la hora de reloj argentina de ese momento en sus campos UTC.
+ *
+ * Es lo que hace falta para comparar «ahora» contra las columnas de horario del módulo, que
+ * guardan hora de reloj: a la 01:00 UTC del 15 en la Argentina son las 22:00 del 14, y un
+ * evento que termina a las 23:00 del 14 todavía no pasó.
+ */
+export function horaLocalDeAhora(instante: Date): Date {
+  return new Date(instante.getTime() - DESFASE_ARGENTINA_MS);
+}
