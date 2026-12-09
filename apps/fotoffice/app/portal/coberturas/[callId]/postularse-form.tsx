@@ -12,6 +12,14 @@ const inicial: PostularseState = { error: null, ok: null };
  * `useActionState`, así que anotarse a un rol no deshabilita el botón de otro en la misma
  * pantalla.
  *
+ * **El campo no pregunta una sola cosa.** Decía "contanos por qué querés participar", y eso
+ * dejaba afuera lo que más le sirve a quien coordina: una duda sobre el evento, un horario que
+ * complica, que se llega más tarde, con qué equipo se viene. Quien tenía algo de eso para decir
+ * no encontraba dónde, porque el campo preguntaba otra cosa — y en el otro extremo está el
+ * voluntario que no tiene ningún motivo que contar y deja el campo vacío por no saber qué poner.
+ * Ahora la pregunta es abierta y los ejemplos van debajo: el motivo sigue siendo una respuesta
+ * válida, pero no la única.
+ *
  * El botón queda deshabilitado mientras se envía — no solo por prolijidad: en el teléfono, con
  * la conexión de un evento cualquiera, un segundo toque antes de que vuelva la respuesta es un
  * caso real, y generaría una segunda postulación si el botón siguiera activo (el servidor la
@@ -29,9 +37,13 @@ export function PostularseForm({ callId, roleId }: { callId: string; roleId: str
       <input type="hidden" name="callId" value={callId} />
       <input type="hidden" name="roleId" value={roleId} />
       <label className="fo-field-stack">
-        <span className="fo-label">Contanos por qué querés participar (opcional)</span>
+        <span className="fo-label">¿Querés contarnos algo? (opcional)</span>
         <textarea name="message" rows={2} className="fo-input" disabled={enviando} />
       </label>
+      <p className="fo-helper">
+        Por qué te interesa, una duda sobre el evento, o algo que convenga avisar: un horario que
+        te complica, que llegás más tarde, con qué equipo venís.
+      </p>
       {state.error ? (
         <p role="alert" className="text-sm text-[var(--fo-danger)]">
           {state.error}
