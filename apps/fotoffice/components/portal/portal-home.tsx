@@ -280,7 +280,7 @@ export function PortalHome({
           {alDia ? null : cuotasCard}
 
           {club || renovacion ? (
-            <section className="space-y-3 rounded-[var(--fo-radius)] border border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] p-5">
+            <section className="space-y-3 rounded-[var(--fo-radius)] border border-[var(--fo-marca,var(--fo-accent))] bg-[var(--fo-accent-soft)] p-5">
               <h2 className="text-base font-semibold">
                 {!club
                   ? `Tu ${renovacion?.categoryName ?? "membresía"} no está vigente`
@@ -412,7 +412,7 @@ export function PortalHome({
           ) : null}
 
           {gobierno ? (
-          <section className="space-y-2 rounded-[var(--fo-radius)] border border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] p-5">
+          <section className="space-y-2 rounded-[var(--fo-radius)] border border-[var(--fo-marca,var(--fo-accent))] bg-[var(--fo-accent-soft)] p-5">
             <h2 className="text-sm font-semibold">Proponé tus proyectos</h2>
             <p className="text-sm leading-relaxed text-[var(--fo-text-secondary)]">
               ¿Tenés una idea para {institution}? Una muestra, un taller, una salida. Contala y la comisión directiva la
@@ -430,7 +430,7 @@ export function PortalHome({
             —módulo de socios y beneficio resuelto por la comisión— ya los resolvió el menú.
           */}
           {recommendationBenefitPercent !== null ? (
-            <section className="space-y-2 rounded-[var(--fo-radius)] border border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] p-5">
+            <section className="space-y-2 rounded-[var(--fo-radius)] border border-[var(--fo-marca,var(--fo-accent))] bg-[var(--fo-accent-soft)] p-5">
               <h2 className="text-sm font-semibold">Recomendá a un fotógrafo amigo</h2>
               <p className="text-sm leading-relaxed text-[var(--fo-text-secondary)]">
                 Por cada colega que se asocie a {institution} con tu enlace y pague su ingreso,

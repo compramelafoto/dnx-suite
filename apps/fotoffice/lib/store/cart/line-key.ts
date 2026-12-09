@@ -28,7 +28,7 @@ export function cartLineName(l: CartLine): string {
 /** El detalle bajo el nombre: el talle o el formato de impresión. */
 export function cartLineDetail(l: CartLine): string | null {
   if (l.kind === "artwork") return l.formatName;
-  return l.variantName ? `Talle ${l.variantName}` : null;
+  return l.variantName ? l.variantName : null;
 }
 
 /** La ficha de la línea dentro de la tienda (`base` = `/w/<slug>/tienda`). */

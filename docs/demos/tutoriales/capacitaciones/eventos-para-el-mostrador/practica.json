@@ -1,0 +1,555 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Lo que ofrece el estudio",
+    "tareas": [
+      {
+        "id": "ev-m1-t1",
+        "tipo": "texto",
+        "consigna": "Armá tu guía de servicios en una hoja, con tus palabras: XV, bodas, otras fiestas (cumpleaños, comuniones, bautismos, empresas) y sesiones (embarazo, familia, books). Para cada uno, una o dos líneas de qué suele incluir. Sin precios (EV02 a EV04).",
+        "ayuda": "Que la puedas leer en voz alta en menos de un minuto. Si algo no lo sabés, anotalo como pregunta para Daniel."
+      },
+      {
+        "id": "ev-m1-t2",
+        "tipo": "texto",
+        "consigna": "Escribí qué le contestarías a alguien que pregunta en el mostrador por una sesión de recién nacidos (EV04).",
+        "ayuda": "Amable, claro y con una ayuda concreta. Pensá también qué hacés si no tenés los contactos a mano."
+      },
+      {
+        "id": "ev-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué servicio de eventos te cuesta más explicar hoy?",
+        "opciones": [
+          "Los tres paquetes de XV",
+          "Los paquetes de bodas",
+          "Las otras fiestas (comuniones, cumpleaños, bautismos)",
+          "Las sesiones de embarazo, familia y books",
+          "Los eventos de empresa"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Con una consulta de evento en el mostrador, ¿qué tres cosas hacés?",
+        "opciones": [
+          "Recibirla con entusiasmo, tomar los datos mínimos y pasarla cargada a la closer o a Daniel",
+          "Dar un precio aproximado, confirmar la fecha y cobrar la seña",
+          "Mostrarle la lista de precios y dejar que elija",
+          "Decirle al cliente que escriba al WhatsApp del estudio"
+        ],
+        "correcta": 0,
+        "explicacion": "El mostrador recibe, toma los datos y pasa la consulta; cotizar, negociar y confirmar fechas es de la closer o de Daniel (EV01)."
+      },
+      {
+        "pregunta": "¿Qué suma el paquete Intermedio de XV al Básico?",
+        "opciones": [
+          "Solo más horas de cobertura",
+          "El video de la fiesta y un pendrive con caja",
+          "Dos fotolibros de tapa rígida y una plataforma para que los invitados suban sus fotos",
+          "La sesión previa, que el Básico no tiene"
+        ],
+        "correcta": 2,
+        "explicacion": "El Básico ya trae sesión y fiesta; el Intermedio suma los dos fotolibros y la plataforma para invitados; el video está en el Premium (EV02)."
+      },
+      {
+        "pregunta": "Un papá pregunta cuántos fotógrafos van a ir a la comunión de su hija. ¿Qué le decís?",
+        "opciones": [
+          "«Eso no lo sé, preguntá por WhatsApp»",
+          "«Va uno solo, siempre»",
+          "«Van dos, como en todas las fiestas»",
+          "«Depende de la cantidad de invitados y de lo que quieran cubrir; te lo arma la cotización»"
+        ],
+        "correcta": 3,
+        "explicacion": "La cantidad de fotógrafos depende de los invitados y de lo que se quiera cubrir: no se inventa un número (EV02 y EV03)."
+      },
+      {
+        "pregunta": "Una empresa pregunta por fotos para una inauguración. ¿Qué hacés?",
+        "opciones": [
+          "Tomás nombre, empresa, teléfono, fecha y qué necesitan, y se lo pasás a Daniel",
+          "La cargás como sesión de fotos y la dejás para la semana que viene",
+          "Le decís que el estudio solo hace fiestas familiares",
+          "Le pasás el precio de un cumpleaños, que es parecido"
+        ],
+        "correcta": 0,
+        "explicacion": "Los eventos de empresa tienen otras preguntas (factura, uso de las fotos) y van directo a Daniel (EV03)."
+      },
+      {
+        "pregunta": "Una clienta pregunta por una sesión de embarazo. ¿Qué pregunta te sirve hacer?",
+        "opciones": [
+          "«¿De cuántas semanas estás?»",
+          "«¿Cuánto querés gastar?»",
+          "«¿Ya fuiste a otro estudio?»",
+          "«¿Querés que te haga un descuento?»"
+        ],
+        "correcta": 0,
+        "explicacion": "Las semanas ayudan a proponer la fecha de la sesión y muestran que sabés; así lo hace también la closer (EV04, V37)."
+      },
+      {
+        "pregunta": "Alguien pregunta por un servicio que no sabés si el estudio hace. ¿Qué respondés?",
+        "opciones": [
+          "«Fijate en Instagram»",
+          "«No, eso no lo hacemos»",
+          "«Lo consulto y te confirmo hoy», y lo consultás de verdad",
+          "«Sí, seguro que lo hacemos»"
+        ],
+        "correcta": 2,
+        "explicacion": "Ni sí ni no: averiguás y confirmás en el día (EV03)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Un evento por dentro",
+    "tareas": [
+      {
+        "id": "ev-m2-t1",
+        "tipo": "texto",
+        "consigna": "Contale a una compañera, como si fuera una clienta, el recorrido de una fiesta de quince: desde la consulta hasta el retiro del álbum (EV05 a EV07). Después escribí qué te preguntó y qué te costó explicar.",
+        "ayuda": "Usá los pasos: consulta, cotización, entrevista, seña, sesión previa, cronograma, el día, edición, selección, aprobación y retiro."
+      },
+      {
+        "id": "ev-m2-t2",
+        "tipo": "texto",
+        "consigna": "Escribí qué le respondés a una mamá que pasa por el local una semana después de la fiesta y pregunta «¿ya están las fotos?» (EV07).",
+        "ayuda": "Pensá qué buscás primero en FOTOFFICE y qué decís si la fecha no está cargada."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuándo queda reservada la fecha de un evento?",
+        "opciones": [
+          "Cuando se hace la sesión previa",
+          "Cuando la chica del mostrador anota la fecha",
+          "Cuando el cliente pide la cotización",
+          "Cuando el cliente paga la seña"
+        ],
+        "correcta": 3,
+        "explicacion": "Un sí sin seña es una intención; con seña es una reserva (EV05, V32)."
+      },
+      {
+        "pregunta": "Una mamá pregunta cuándo se hace la sesión previa de su hija. ¿Qué le decís?",
+        "opciones": [
+          "«No hay sesión previa en ningún paquete»",
+          "Le das una fecha que te parezca bien",
+          "«La sesión se hace el mismo día de la fiesta»",
+          "Que se combina con la closer unas semanas antes de la fiesta, y le dejás anotado que le escriba"
+        ],
+        "correcta": 3,
+        "explicacion": "La sesión previa se coordina con la closer; en el mostrador no se dan fechas (EV05)."
+      },
+      {
+        "pregunta": "Un cliente pide una foto especial del abuelo con todos los nietos el día de la fiesta. ¿Qué hacés?",
+        "opciones": [
+          "«¡Qué lindo! Lo anoto para el cronograma», y lo anotás en la consulta o el pedido",
+          "Le cobrás un adicional",
+          "Le decís que eso no se puede pedir",
+          "Le decís «sí, seguro» y seguís"
+        ],
+        "correcta": 0,
+        "explicacion": "Los pedidos especiales se anotan para que la closer y el fotógrafo los vean en el cronograma (EV06)."
+      },
+      {
+        "pregunta": "«¿Daniel va a estar en mi fiesta?» ¿Cuál es la mejor respuesta?",
+        "opciones": [
+          "«No, Daniel ya no sale a eventos»",
+          "«Somos un equipo con el mismo estilo; quién va lo confirma la closer»",
+          "«Sí, Daniel va a todas las fiestas»",
+          "«Depende de cuánto pagues»"
+        ],
+        "correcta": 1,
+        "explicacion": "Quién va a cada evento lo define Daniel; el estudio puede cubrir hasta dos eventos por día con su equipo (EV06)."
+      },
+      {
+        "pregunta": "¿Por qué el álbum no se manda a imprimir apenas está diseñado?",
+        "opciones": [
+          "Porque primero hay que cobrar todo el saldo",
+          "Porque el laboratorio tarda",
+          "Porque el cliente lo revisa y lo aprueba antes de imprimir",
+          "Porque se imprime recién un año después"
+        ],
+        "correcta": 2,
+        "explicacion": "El cliente revisa el diseño, pide cambios si hace falta y lo aprueba: así no se imprime con errores (EV07)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Tomar bien la consulta",
+    "tareas": [
+      {
+        "id": "ev-m3-t1",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera una consulta de casamiento en el mostrador: ella es la novia, vos tomás los cinco datos y los repetís al final (EV08 y EV09). Escribí los datos que tomaste y la frase con la que cerraste.",
+        "ayuda": "Fecha, lugar, invitados, quién decide y cómo contactarlo. Primero una reacción de entusiasmo."
+      },
+      {
+        "id": "ev-m3-t2",
+        "tipo": "texto",
+        "consigna": "Buscá en la Bandeja de WhatsApp un chat de evento que haya atendido el bot. Escribí qué datos ya tenía el bot y cuáles faltarían para la closer (EV10).",
+        "ayuda": "No escribas nada en el chat: solo leé. Si no encontrás ninguno, pedile a Daniel que te muestre uno."
+      },
+      {
+        "id": "ev-m3-t3",
+        "tipo": "opcion",
+        "consigna": "De los cinco datos mínimos, ¿cuál te olvidás más seguido?",
+        "opciones": [
+          "La fecha",
+          "El lugar",
+          "Los invitados",
+          "Quién decide",
+          "Cómo contactarlo"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son los cinco datos mínimos de una consulta de evento?",
+        "opciones": [
+          "Nombre, DNI, presupuesto, fecha y correo",
+          "Fecha, horario, menú, música y decoración",
+          "Paquete elegido, precio, seña, fecha y salón",
+          "Fecha, lugar, invitados, quién decide y cómo contactarlo"
+        ],
+        "correcta": 3,
+        "explicacion": "Con esos cinco datos la closer puede trabajar la consulta sin volver a preguntar (EV08)."
+      },
+      {
+        "pregunta": "Una chica pregunta por fotos para su casamiento y se va apurada. Si solo podés tomar un dato, ¿cuál es?",
+        "opciones": [
+          "El salón",
+          "Cómo contactarla",
+          "La cantidad de invitados",
+          "La fecha"
+        ],
+        "correcta": 1,
+        "explicacion": "Sin teléfono no hay consulta; con teléfono, la closer completa el resto (EV08)."
+      },
+      {
+        "pregunta": "¿Por qué conviene preguntar quién decide?",
+        "opciones": [
+          "Para cargar el campo Responsable",
+          "No hace falta preguntarlo",
+          "Para que en la entrevista esté quien decide y no aparezca después el «lo tengo que hablar»",
+          "Para saber a quién cobrarle la seña"
+        ],
+        "correcta": 2,
+        "explicacion": "Es la pregunta más importante y la que menos se hace (EV08, V16)."
+      },
+      {
+        "pregunta": "Estás sola en el mostrador, hay fila y una señora pregunta por fotos para unos quince. ¿Qué hacés?",
+        "opciones": [
+          "Le decís que vuelva otro día",
+          "Le pasás un precio aproximado para ganar tiempo",
+          "Tomás nombre, teléfono y fecha, y le decís que hoy le escriben por WhatsApp",
+          "Le hacés todas las preguntas aunque los demás esperen"
+        ],
+        "correcta": 2,
+        "explicacion": "Con fila se toma lo mínimo y se promete un contacto en el día, que después se cumple (EV09)."
+      },
+      {
+        "pregunta": "Te toca un chat de boda que ya empezó el bot. ¿Qué es lo primero?",
+        "opciones": [
+          "Leer todo el chat antes de escribir",
+          "Volver a preguntar la fecha y el lugar para estar segura",
+          "Mandar la lista de precios",
+          "Devolvérselo al bot sin leerlo"
+        ],
+        "correcta": 0,
+        "explicacion": "Antes de escribir se lee todo: el cliente no tiene que repetir lo que ya dijo (EV10, AT14)."
+      },
+      {
+        "pregunta": "Una novia ve una foto en un álbum de muestra y dice «¡quiero una así!». ¿Qué respondés?",
+        "opciones": [
+          "«¡Es hermosa! Lo anoto para que lo tengan en cuenta»",
+          "«Eso es solo en el paquete Premium»",
+          "«Esa foto ya no se puede repetir»",
+          "«Tu boda va a quedar igual»"
+        ],
+        "correcta": 0,
+        "explicacion": "Se anota el gusto del cliente sin prometer un resultado igual: cada boda es distinta (EV11)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Cargarla y pasarla",
+    "tareas": [
+      {
+        "id": "ev-m4-t1",
+        "tipo": "texto",
+        "consigna": "Con la consulta que practicaste en el módulo 3, escribí cómo completarías la pantalla Nueva consulta: categoría, datos del evento y la nota inicial (EV12). No la guardes si es inventada.",
+        "ayuda": "La nota tiene que leerse en diez segundos: quién decide, qué quiere y lo que contó."
+      },
+      {
+        "id": "ev-m4-t2",
+        "tipo": "texto",
+        "consigna": "Escribí la Nota interna que dejarías al derivarle un chat de XV a la closer, y el mensaje que le mandás al cliente para que sepa quién le escribe y cuándo (EV13).",
+        "ayuda": "Al cliente: quién y cuándo, nunca «te va a escribir alguien»."
+      },
+      {
+        "id": "ev-m4-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué pantallas de eventos ves con tu usuario de FOTOFFICE? (Contale a Daniel si te falta alguna.)",
+        "opciones": [
+          "Consultas, Agenda y Cotizaciones",
+          "Solo Consultas",
+          "Solo la Bandeja de WhatsApp",
+          "Ninguna de las tres",
+          "No sé, lo tengo que revisar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Dónde se carga una consulta de evento que llegó al mostrador?",
+        "opciones": [
+          "En la Agenda, como cita",
+          "En Consultas, con el botón Nueva consulta",
+          "En el Cobrador, como venta",
+          "En una nota de papel para la closer"
+        ],
+        "correcta": 1,
+        "explicacion": "Consultas → Nueva consulta: «Cargá una consulta que llegó por teléfono, WhatsApp, redes o en persona» (EV12)."
+      },
+      {
+        "pregunta": "En el formulario de la consulta, ¿qué dejás en Responsable?",
+        "opciones": [
+          "El nombre de Daniel, siempre",
+          "Tu nombre, porque la tomaste vos",
+          "«El de la configuración»",
+          "Vacío"
+        ],
+        "correcta": 2,
+        "explicacion": "Así la consulta le queda a la persona que el estudio eligió para los eventos (EV12)."
+      },
+      {
+        "pregunta": "En la ficha aparece el aviso «Fecha superpuesta». ¿Qué significa?",
+        "opciones": [
+          "Que la fecha está ocupada y hay que avisarle al cliente",
+          "Que cargaste mal la fecha",
+          "Que el cliente ya pagó la seña",
+          "Que hay otra consulta abierta con un evento el mismo día, y la closer lo tiene que mirar"
+        ],
+        "correcta": 3,
+        "explicacion": "No es una fecha ocupada: es un aviso para quien decide; no se le dice al cliente (EV12)."
+      },
+      {
+        "pregunta": "Un cliente pide un precio especial porque es amigo de la familia. ¿A quién va?",
+        "opciones": [
+          "A vos, si es poco",
+          "A Daniel",
+          "A la closer, que lo decide sola",
+          "A nadie: se le dice que no"
+        ],
+        "correcta": 1,
+        "explicacion": "Descuentos, precios especiales, cambios, cancelaciones, reclamos y empresas van a Daniel (EV13)."
+      },
+      {
+        "pregunta": "Un chat de evento te quedó en «Míos». ¿Cómo se lo pasás a la closer?",
+        "opciones": [
+          "Tocás Devolver al bot",
+          "Con Derivar a…, y si hace falta una Nota interna",
+          "Le pedís al cliente que escriba otra vez",
+          "Lo dejás en «Míos» y le avisás por tu celular"
+        ],
+        "correcta": 1,
+        "explicacion": "Derivar a… le pasa el chat con un resumen; la Nota interna suma lo que el cliente no tiene que ver (EV13)."
+      },
+      {
+        "pregunta": "En Cotizaciones, la propuesta de una clienta figura como «Vista». ¿Qué quiere decir?",
+        "opciones": [
+          "Que todavía no se envió",
+          "Que la aprobó Daniel",
+          "Que la clienta ya la abrió, y es buen momento para avisarle a la closer",
+          "Que ya pagó la seña"
+        ],
+        "correcta": 2,
+        "explicacion": "Vista es que la abrió: probablemente tiene dudas (EV14)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Qué decir y qué no",
+    "tareas": [
+      {
+        "id": "ev-m5-t1",
+        "tipo": "texto",
+        "consigna": "Escribí con tus palabras la respuesta a estas cuatro preguntas: «¿cuánto sale?», «¿está libre el 14 de marzo?», «¿me hacés un descuento?» y «¿viene Daniel?» (EV15 a EV18). Después practicalas en voz alta con una compañera.",
+        "ayuda": "Que ninguna diga un número ni un sí a la fecha, y que todas den un próximo paso con fecha."
+      },
+      {
+        "id": "ev-m5-t2",
+        "tipo": "texto",
+        "consigna": "Contá una vez en que te pidieron un precio, una fecha o un descuento de un evento. ¿Qué respondiste y qué responderías ahora?",
+        "ayuda": "Si nunca te pasó, contá una situación parecida con otro producto del local."
+      },
+      {
+        "id": "ev-m5-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué frase te sale sola y vas a tener que cuidar?",
+        "opciones": [
+          "«Más o menos sale…»",
+          "«Sí, esa fecha está libre»",
+          "«Te lo dejo más barato»",
+          "«Te va a escribir alguien»",
+          "«No sé»"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué no se dice un precio de evento en el mostrador, aunque sea aproximado?",
+        "opciones": [
+          "Porque el cliente lo recuerda como precio cerrado y el precio depende de horas, lugar, invitados y lo que se incluye",
+          "Porque los precios cambian todos los días",
+          "Porque es un secreto del estudio",
+          "Porque al cliente no le interesa el precio"
+        ],
+        "correcta": 0,
+        "explicacion": "Un número dicho al pasar se vuelve una promesa; la cotización lo da por escrito (EV15)."
+      },
+      {
+        "pregunta": "¿Cuál de estas cosas SÍ podés decir sobre el precio de un evento?",
+        "opciones": [
+          "De qué depende: horas, lugar, invitados y lo que se incluye",
+          "Lo que cobra otro estudio",
+          "Un rango de precios para que se haga una idea",
+          "El precio del año pasado"
+        ],
+        "correcta": 0,
+        "explicacion": "Se explica de qué depende y que la cotización llega por escrito con todo detallado (EV15)."
+      },
+      {
+        "pregunta": "«¿Y si lo cerramos hoy me hacen un descuento?» ¿Qué respondés?",
+        "opciones": [
+          "«Sí, un 5 %»",
+          "«Los descuentos no los manejo yo, pero se lo paso ahora a la closer para que vea opciones»",
+          "«Te regalo las polaroids»",
+          "«No, nunca hacemos descuentos»"
+        ],
+        "correcta": 1,
+        "explicacion": "En el mostrador no hay margen de descuento; se deriva y se anota el interés del cliente (EV16)."
+      },
+      {
+        "pregunta": "En la Agenda no hay nada cargado el 14 de marzo. ¿Le confirmás la fecha al cliente?",
+        "opciones": [
+          "Sí, pero solo por WhatsApp",
+          "Sí, si la Agenda está vacía está libre",
+          "No: la confirma la closer o Daniel, que ven consultas en camino y al equipo disponible",
+          "No: le decís que esa fecha está ocupada para que se apure"
+        ],
+        "correcta": 2,
+        "explicacion": "La Agenda vacía no alcanza: puede haber señas en camino o un evento que deja libre solo a una parte del equipo (EV17)."
+      },
+      {
+        "pregunta": "Un cliente te pide que le guardes la fecha hasta el viernes. ¿Qué hacés?",
+        "opciones": [
+          "Le decís que no se puede y listo",
+          "Le cobrás una seña chica vos misma",
+          "Se la guardás y lo anotás",
+          "Le decís que la fecha se reserva con la seña y le pasás el pedido a la closer"
+        ],
+        "correcta": 3,
+        "explicacion": "En el mostrador no se guardan fechas: eso lo decide la closer con criterio, y la reserva es con seña (EV17)."
+      },
+      {
+        "pregunta": "¿En qué palabra terminan casi todas las frases buenas para salir del paso?",
+        "opciones": [
+          "«Mañana»",
+          "«Hoy»",
+          "«Barato»",
+          "«Seguro»"
+        ],
+        "correcta": 1,
+        "explicacion": "Ninguna consulta sin respuesta el mismo día; y si prometés «hoy», que la closer o Daniel lo sepan (EV18, V14)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Después del sí",
+    "tareas": [
+      {
+        "id": "ev-m6-t1",
+        "tipo": "texto",
+        "consigna": "Buscá en FOTOFFICE un pedido de evento (Consultas → Pedidos) y anotá, sin tocar nada: el Total, lo Cobrado, el Saldo y el próximo vencimiento. Escribí cómo se lo dirías al cliente si viniera a pagar la cuota (EV19).",
+        "ayuda": "Si no ves Pedidos con tu usuario, avisale a Daniel y hacé la tarea con un pedido que te muestre él."
+      },
+      {
+        "id": "ev-m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí qué hacés y qué decís si una familia viene a retirar el álbum y la tarjeta dice «Retenido · debe $…» (EV21).",
+        "ayuda": "Pensá también qué pasa si no puede pagar el saldo ese día."
+      },
+      {
+        "id": "ev-m6-t3",
+        "tipo": "texto",
+        "consigna": "Una mamá entra y dice que tienen que pasar los quince a otra fecha. Escribí lo que le decís y la nota que le dejás a Daniel (EV22).",
+        "ayuda": "Escuchar, anotar, decir quién lo resuelve y cuándo, y avisar."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente viene a pagar una cuota de su fiesta. ¿Dónde lo registrás?",
+        "opciones": [
+          "En la consulta, como nota",
+          "En la ficha del pedido, con Registrar cobro",
+          "En la Agenda",
+          "En Cotizaciones"
+        ],
+        "correcta": 1,
+        "explicacion": "Registrar cobro en el pedido arma el recibo y reparte el pago entre las cuotas (EV19)."
+      },
+      {
+        "pregunta": "El cliente pide pagar en más cuotas de las acordadas. ¿Qué hacés?",
+        "opciones": [
+          "Cambiás el plan de cuotas en el pedido",
+          "Le decís que no se puede",
+          "Le cobrás la mitad y listo",
+          "Lo anotás en el pedido y se lo pasás a la closer o a Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "El plan de cuotas, las fechas y el total no se tocan en el mostrador (EV19)."
+      },
+      {
+        "pregunta": "Mirando las fotos, la clienta dice «¡esta la quiero en grande!». ¿De quién es esa venta?",
+        "opciones": [
+          "De Daniel",
+          "No se puede vender nada sobre un evento contratado",
+          "De la closer, porque es su evento",
+          "Tuya: es una venta del mostrador con los productos y precios del catálogo"
+        ],
+        "correcta": 3,
+        "explicacion": "Los agregados que se venden en el mostrador son de quien los vende y se cargan como cualquier venta (EV20)."
+      },
+      {
+        "pregunta": "La familia viene a ver el álbum y pide cambiar una foto. ¿Qué es lo más importante?",
+        "opciones": [
+          "Anotar el cambio con precisión: qué página, qué foto sale y cuál entra",
+          "Decirle que ya no se puede cambiar",
+          "Cambiarla vos en la computadora del mostrador",
+          "Mandarlo a imprimir igual"
+        ],
+        "correcta": 0,
+        "explicacion": "Un cambio mal anotado es un álbum mal impreso (EV20)."
+      },
+      {
+        "pregunta": "El álbum está listo pero el pedido tiene saldo y el cliente no puede pagarlo hoy. ¿Qué hacés?",
+        "opciones": [
+          "Se lo das igual porque es cliente de confianza",
+          "Marcás el trabajo como Entregado y anotás la deuda",
+          "No se lo entregás y le avisás a Daniel",
+          "Le das la mitad del álbum"
+        ],
+        "correcta": 2,
+        "explicacion": "Con saldo no se entrega, y FOTOFFICE no deja saltearlo (EV21, AT23)."
+      },
+      {
+        "pregunta": "Un cliente quiere cancelar su evento y pregunta si le devuelven la seña. ¿Qué respondés?",
+        "opciones": [
+          "«Sí, te devolvemos todo»",
+          "«No, la seña se pierde»",
+          "«Volvé la semana que viene»",
+          "«Esto lo ve Daniel directamente; le paso tu caso ahora y te escribe hoy»"
+        ],
+        "correcta": 3,
+        "explicacion": "Nunca se habla de devolver dinero, ni para sí ni para no: cambios, cancelaciones y reclamos van a Daniel (EV22)."
+      }
+    ]
+  }
+}

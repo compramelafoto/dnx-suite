@@ -27,6 +27,11 @@ export function ChipQuienAtiende({ chat }: { chat: Pick<ChatDeLista, "estado" | 
   return <span className={`${CHIP} border-[var(--fo-border)] bg-[var(--fo-surface-hover)] text-[var(--fo-muted)]`}>Sin asignar</span>;
 }
 
+/** De qué marca es la charla cuando no es del estudio (CompraMeLaFoto). */
+export function ChipMarca({ marca }: { marca: string }) {
+  return <span className={`${CHIP} border-[var(--fo-border)] bg-[var(--fo-surface-hover)] text-[var(--fo-text-secondary)]`}>{marca}</span>;
+}
+
 /** La lista de chats: un enlace por chat que conserva los filtros. `activoId` resalta el chat abierto. */
 export function ListaDeChats({
   chats,
@@ -93,6 +98,7 @@ export function ListaDeChats({
                   <span className="inline-block rounded-full bg-[var(--fo-warning)] px-2 py-0.5 text-[11px] font-semibold text-white">Nuevo para vos</span>
                 ) : null}
                 <ChipQuienAtiende chat={c} />
+                {c.marca ? <ChipMarca marca={c.marca} /> : null}
                 <ChipEspera chat={c} ahora={ahora} />
                 {c.campana ? (
                   <span className="inline-block max-w-[12rem] truncate rounded-full border border-[var(--fo-border)] bg-[var(--fo-surface-hover)] px-2 py-0.5 text-[11px] text-[var(--fo-text-secondary)]" title={`Campaña: ${c.campana}`}>

@@ -7,14 +7,16 @@ import { requireAuth } from "@/lib/auth";
 import { COVERAGE_EMAIL_KEYS } from "@/lib/communications/constants";
 import { loadWorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
 import { sendAndLogEmail } from "@/lib/communications/send-and-log";
-import { loadPortalContext } from "@/lib/portal/access";
-import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
-import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
+import {
+  resolverEnlaceDeConvocatoria,
+  resolverEnlaceDeInvitacion,
+} from "@/lib/coverages/acceso-por-enlace-server";
 import {
   loadCollaboratorProfile,
   loadSettings,
   loadWorkspaceContactEmail,
 } from "@/lib/coverages/repository";
+import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
 import { perfilHabilitado } from "@/lib/coverages/colaboradores";
 import {
   buildAssignmentConfirmedEmail,
@@ -52,22 +54,33 @@ export type PostularseState = { error: string | null; ok: string | null };
  * por cortesía cuando ya no corresponde postularse, pero eso no es el control — dos pestañas
  * abiertas es un caso real (ver el plan), y `puedePostularse` es la única fuente de verdad sobre
  * quién puede anotarse. Esta función solo arma, fresco, lo que esa función pura necesita.
+ *
+ * **La institución sale del `callId`, igual que en la pantalla.** Mientras acá se resolvía desde
+ * la persona, quien es socio de dos instituciones podía ver la convocatoria y recibir "No
+ * encontramos esa convocatoria." al apretar el botón, porque la acción la buscaba en la otra
+ * institución. Son el mismo arreglo: ver `lib/coverages/acceso-por-enlace-server.ts`.
  */
 export async function postularseAction(
   _prev: PostularseState | undefined,
   formData: FormData,
 ): Promise<PostularseState> {
   const user = await requireAuth();
-  const context = await loadPortalContext(user.id);
-  if (!context) return { error: "No encontramos tu ficha de socio.", ok: null };
-
-  if (!(await isModuleEnabledForWorkspace(context.workspace.id, COVERAGES_MODULE_KEY))) {
-    return { error: "Este módulo no está disponible.", ok: null };
-  }
 
   const callId = formData.get("callId")?.toString() ?? "";
   const roleId = formData.get("roleId")?.toString() ?? "";
   const message = formData.get("message")?.toString().trim() || null;
+
+  const enlace = await resolverEnlaceDeConvocatoria({ userId: user.id, callId });
+  if (enlace.estado === "NO_EXISTE") {
+    return { error: "No encontramos esa convocatoria.", ok: null };
+  }
+  // El mismo motivo que muestra la pantalla, por si el estado cambió entre que se pintó y que se
+  // apretó el botón: "la coordinación te dio de baja mientras mirabas" merece esa frase y no un
+  // "no está disponible" genérico.
+  if (enlace.estado === "SIN_ACCESO") {
+    return { error: enlace.motivo.detalle, ok: null };
+  }
+  const context = { workspace: { id: enlace.workspaceId }, member: enlace.member };
 
   // El rol tiene que pertenecer a una convocatoria de ESTE workspace y con ESTE id: el filtro va
   // en la misma consulta, no en un chequeo aparte después de traerla — un roleId ajeno o de otra
@@ -82,7 +95,15 @@ export async function postularseAction(
       coverageId: true,
       coverage: {
         select: {
-          call: { select: { id: true, status: true, applicationsCloseAt: true } },
+          call: {
+            select: {
+              id: true,
+              status: true,
+              applicationsCloseAt: true,
+              visibility: true,
+              visibilityValues: true,
+            },
+          },
         },
       },
     },
@@ -117,6 +138,13 @@ export async function postularseAction(
     yaEstaAsignado: asignacionViva !== null,
     convocatoriaStatus: call.status,
     cierreDePostulaciones: call.applicationsCloseAt,
+    // La pantalla ya no le muestra el botón a quien no le corresponde, pero esto es la acción:
+    // el formulario llega por POST y nada garantiza que venga de esa pantalla. La regla tiene
+    // que estar acá o el filtro de visibilidad es una sugerencia del navegador.
+    leCorresponde: leAlcanzaLaConvocatoria(call, {
+      coverageZones: perfil?.coverageZones ?? [],
+      specialties: perfil?.specialties ?? [],
+    }),
   };
 
   const elegibilidad = puedePostularse(candidato, new Date());
@@ -205,21 +233,29 @@ export type ResponderInvitacionState = {
  * misma transacción (ver `aplicarEfectosSobreLaBusqueda`): un rechazo devuelve el lugar libre,
  * así que la convocatoria vuelve a `PUBLICADA` y la cobertura a `BUSCANDO_EQUIPO`. Sin eso, un
  * rechazo deja la cobertura sin equipo y nadie se entera.
+ *
+ * **La institución sale del `assignmentId`**, por lo mismo que en la pantalla: resolverla desde
+ * la persona hacía que la invitación de una institución fuera invisible para quien venía
+ * "recordando" la otra, y el botón de "no puedo" devolvía "No encontramos esa invitación."
  */
 export async function responderInvitacionAction(
   _prev: ResponderInvitacionState | undefined,
   formData: FormData,
 ): Promise<ResponderInvitacionState> {
   const user = await requireAuth();
-  const context = await loadPortalContext(user.id);
-  if (!context) return { error: "No encontramos tu ficha de socio.", ok: null, aviso: null };
-
-  if (!(await isModuleEnabledForWorkspace(context.workspace.id, COVERAGES_MODULE_KEY))) {
-    return { error: "Este módulo no está disponible.", ok: null, aviso: null };
-  }
 
   const assignmentId = formData.get("assignmentId")?.toString() ?? "";
   const respuesta = formData.get("respuesta")?.toString() ?? "";
+
+  const enlace = await resolverEnlaceDeInvitacion({ userId: user.id, assignmentId });
+  // Mismo mensaje para "no existe" y para "no es tuya": la respuesta no revela cuál de las dos.
+  if (enlace.estado === "NO_EXISTE") {
+    return { error: "No encontramos esa invitación.", ok: null, aviso: null };
+  }
+  if (enlace.estado === "SIN_ACCESO") {
+    return { error: enlace.motivo.detalle, ok: null, aviso: null };
+  }
+  const context = { workspace: { id: enlace.workspaceId }, member: enlace.member };
 
   const asignacion = await prisma.coverageAssignment.findFirst({
     where: {

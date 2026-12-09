@@ -50,6 +50,25 @@ export const IMAGE_PRESETS = {
     acceptedFormats: ["image/png", "image/jpeg", "image/webp"],
     objectFit: "contain",
   },
+  workspaceLogoDark: {
+    key: "workspaceLogoDark",
+    label: "Logo de la organización para fondo oscuro",
+    widthRecommended: 1200,
+    heightRecommended: 1200,
+    aspectRatio: { width: 1, height: 1 },
+    aspectRatioTolerance: 0.15,
+    // Un logo en negativo casi siempre viene recortado al trazo, sin el aire que tiene el
+    // original: queda apaisado o muy alto, y no por eso está mal. Por eso la proporción acá es
+    // libre y el mínimo se mide sobre el lado mayor.
+    aspectRatioFree: true,
+    minWidth: 200,
+    minHeight: 200,
+    maxFileSizeBytes: 5 * MB,
+    // Sin JPEG a propósito: el formato no tiene transparencia, y un logo en negativo sin
+    // transparencia llega con un rectángulo negro alrededor.
+    acceptedFormats: ["image/png", "image/webp"],
+    objectFit: "contain",
+  },
   workspaceCover: {
     key: "workspaceCover",
     label: "Portada de la organización",

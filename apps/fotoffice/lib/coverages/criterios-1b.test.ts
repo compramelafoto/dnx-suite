@@ -177,6 +177,7 @@ describe("quién puede anotarse", () => {
     yaEstaAsignado: false,
     convocatoriaStatus: "PUBLICADA",
     cierreDePostulaciones: null,
+    leCorresponde: true,
   };
 
   it("un colaborador activo se anota a la convocatoria publicada", () => {
@@ -190,7 +191,7 @@ describe("quién puede anotarse", () => {
     });
   });
 
-  it("las cinco razones salen en el orden del plan, no en el que convenga a quien programa", () => {
+  it("las razones salen en el orden del plan, no en el que convenga a quien programa", () => {
     // Con todo mal a la vez, la persona lee la PRIMERA causa: la del perfil. Si el orden se
     // rompiera, alguien sin perfil recibiría "ya te anotaste", que no le dice nada.
     const todoMal: CandidatoAConvocatoria = {
@@ -199,6 +200,7 @@ describe("quién puede anotarse", () => {
       yaEstaAsignado: true,
       convocatoriaStatus: "CERRADA",
       cierreDePostulaciones: new Date("2026-09-01T00:00:00Z"),
+      leCorresponde: true,
     };
     const motivos = [
       puedePostularse(todoMal, ahora),
@@ -397,21 +399,41 @@ describe("cada correo le llega a quien tiene que llegarle", () => {
     expect(destinatarios).toEqual(["ana@manos.org", "JUAN@manos.org"]);
   });
 
-  it("el de la convocatoria no promete cuántos lugares quedan", () => {
-    // Entre que sale el correo y que la persona lo abre, ese número ya cambió.
+  it("el de la convocatoria trae con qué decidir, y aclara desde cuándo valen los lugares", () => {
+    // La coordinación de Foto Positiva pidió, campo por campo, lo que hacía falta para decidir
+    // en el teléfono: hora de fin, dirección completa, horario principal, de qué se trata y los
+    // roles con sus lugares. Lo que cambia entre que sale el correo y que la persona lo abre son
+    // los lugares, y por eso van con la aclaración al pie en vez de omitirse.
     const m = buildCallPublishedEmail({
       context: contexto,
       greetingName: "Ana",
       callTitle: "Jornada solidaria",
       coverageTitle: "Jornada solidaria para familias",
-      fechaLabel,
+      callUrl: "https://fotoffice.com/portal/coberturas/call-1",
+      startsAt: new Date("2026-09-26T14:00:00-03:00"),
+      endsAt: new Date("2026-09-26T18:00:00-03:00"),
+      addressLine: "Ricchieri 426",
       city: "Rosario",
       publicSummary: null,
-      callUrl: "https://fotoffice.com/portal/coberturas/call-1",
+      eventDescription: "Entregamos viandas a cien familias del barrio.",
+      keyMoments: "Lo más importante es de 18 a 20",
+      applicationsCloseAt: null,
+      roles: [
+        {
+          name: "Fotógrafo principal",
+          lugaresLibres: 1,
+          equipmentRequired: null,
+          requirements: null,
+          minExperience: null,
+        },
+      ],
     });
     expect(m.text).toContain("Hola Ana,");
     expect(m.text).toContain("https://fotoffice.com/portal/coberturas/call-1");
-    expect(m.text).not.toMatch(/lugares? libres?/);
+    expect(m.text).toContain("Dónde: Ricchieri 426, Rosario");
+    expect(m.text).toContain("Horario principal: Lo más importante es de 18 a 20");
+    expect(m.text).toContain("Fotógrafo principal — 1 lugar libre");
+    expect(m.text).toContain("Los lugares libres son los de este momento");
   });
 
   it("el de la invitación va a esa persona y la lleva derecho a contestar", () => {

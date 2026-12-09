@@ -1,5 +1,27 @@
 import { SINGLE_EMAIL_RE } from "@/lib/communications/constants";
 import type { WorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
+import { fechaHoraArgentina } from "./format";
+import {
+  cuandoLabel,
+  deQueSeTrata,
+  dondeLabel,
+  renglonDeRol,
+  texto,
+} from "./convocatoria-en-palabras";
+
+// Los dos tipos salieron a `convocatoria-en-palabras.ts` junto con las funciones que los usan,
+// pero se siguen pidiendo desde acá: para quien arma un correo, "lo que necesita el voluntario"
+// es parte de este módulo, y mandarlo a buscar a otro archivo no le aclara nada.
+//
+// Se importan Y se reexportan, que no es lo mismo. Un `export type { X } from "..."` suelto
+// deja el nombre disponible para quien importa este archivo pero NO adentro de este archivo:
+// `cuerpoConvocatoriaPublicada` lo usa en su firma y el compilador no lo encontraba.
+import type {
+  ConvocatoriaParaVoluntario,
+  RolDeConvocatoria,
+} from "./convocatoria-en-palabras";
+
+export type { ConvocatoriaParaVoluntario, RolDeConvocatoria };
 
 /**
  * Los correos del circuito de una solicitud.
@@ -149,14 +171,33 @@ export function buildInfoRequestedEmail(input: Base & { infoRequested: string })
   });
 }
 
-/** Aprobación. Deja claro que tomar el pedido no es lo mismo que tener el equipo armado. */
+/**
+ * Aprobación.
+ *
+ * **Aprobar no es prometer la cobertura.** Quien fotografía es gente voluntaria: entre la
+ * aprobación y el día de la actividad tiene que haber alguien que se anote, y puede no haber
+ * nadie. El texto anterior decía «ahora empezamos a armar el equipo… te avisamos en cuanto esté
+ * confirmado quién va a estar ese día», y una organización que lee eso cuelga el fotógrafo de su
+ * planificación: dos promesas que la institución no puede sostener.
+ *
+ * Por eso dice tres cosas, en este orden: el pedido está aprobado, el paso que sigue es convocar
+ * a los voluntarios, y el resultado todavía no está asegurado. Lo dice una sola vez y sin
+ * disculparse: una organización que pidió ayuda no necesita un descargo, necesita saber a qué
+ * atenerse.
+ *
+ * **Tampoco promete contar quiénes van.** Los nombres del equipo no viajan por correo nunca —ver
+ * `buildTeamCompleteEmail`—, así que anunciarlos acá era prometer un correo que el circuito no
+ * manda. Lo que sí está garantizado es el aviso de equipo armado y el enlace de seguimiento, y es
+ * lo único que se ofrece.
+ */
 export function buildRequestApprovedEmail(input: Base): EmailBody {
   return compose({
     subject: `Tomamos tu pedido ${input.publicCode}`,
     greetingName: input.contactName,
     paragraphs: [
-      `Buenas noticias: tomamos el pedido para «${input.eventTitle}».`,
-      "Ahora empezamos a armar el equipo. Te vamos a avisar en cuanto esté confirmado quién va a estar ese día.",
+      `Buenas noticias: aprobamos el pedido para «${input.eventTitle}». El paso que sigue es convocar a nuestros fotógrafos para que se anote quien pueda ir ese día.`,
+      "Te lo contamos con todas las letras, para no generarte una expectativa de más: somos una organización de voluntarios, así que la cobertura depende de que alguien tenga libre esa fecha. Vamos a poner todo para conseguir el equipo, aunque todavía no te lo podemos asegurar.",
+      "En cuanto el equipo esté armado te escribimos para confirmártelo. Mientras tanto, con el enlace de abajo podés ver en qué anda el pedido cuando quieras.",
     ],
     cta: { label: "Ver cómo va tu pedido", url: input.trackingUrl },
     signature: input.context.signature,
@@ -207,6 +248,48 @@ export function buildTrackingLinkEmail(input: Base): EmailBody {
     ],
     cta: { label: "Ver cómo va tu pedido", url: input.trackingUrl },
     notes: ["Guardá este correo: ese enlace es tuyo y no lo tiene nadie más."],
+    signature: input.context.signature,
+  });
+}
+
+/**
+ * Quién coordina: la referencia que la organización solicitante necesita para hablar con alguien.
+ *
+ * Sale cuando se asigna —o se cambia— el coordinador de una cobertura. Es el pedido textual de la
+ * coordinación de Foto Positiva: «avisarle a la ONG que se asignó a tal voluntario para coordinar
+ * y convocar a voluntarios, para que tengan una referencia».
+ *
+ * **No se confunde con `buildCoordinatorAlertEmail`**, que es el aviso INTERNO de que entró una
+ * solicitud. Este sale hacia afuera, va firmado por la institución y lo lee la organización.
+ *
+ * **`referencia` llega armada y no se escribe acá.** La frase vive en
+ * `lib/coverages/coordinador.ts` (`referenciaParaLaOrganizacion`), pegada a la decisión que la
+ * fijó y con su caso de prueba al lado: dice que esa persona coordina y que no es quien va a
+ * sacar las fotos, sin mirar si además quedó en el equipo. Es el mismo criterio con el que ya
+ * viajan `infoRequested` y `reason`: texto que este archivo coloca pero no redacta.
+ *
+ * **No lleva enlace de seguimiento, a propósito.** El token crudo del enlace que la organización
+ * ya tiene no se puede recuperar —en la base sólo vive su hash— así que el único modo de poner un
+ * botón acá sería emitir uno nuevo, y emitirlo mata el que tiene guardado. Matar un enlace que
+ * funciona para adornar un aviso de una línea es exactamente al revés de lo que conviene (ver
+ * `debeRotarEnlace`).
+ */
+export function buildCoordinatorAssignedEmail(input: {
+  context: WorkspaceEmailContext;
+  publicCode: string;
+  eventTitle: string;
+  contactName: string;
+  /** Ya redactada por `referenciaParaLaOrganizacion`. Nunca vacía: sin coordinador no sale nada. */
+  referencia: string;
+}): EmailBody {
+  return compose({
+    subject: `Quién coordina tu pedido ${input.publicCode}`,
+    greetingName: input.contactName,
+    paragraphs: [
+      `Te contamos quién va a coordinar «${input.eventTitle}» de nuestro lado.`,
+      input.referencia,
+      "Cualquier cosa que necesites de acá al día de la actividad, contestá este correo y lo vemos.",
+    ],
     signature: input.context.signature,
   });
 }
@@ -303,35 +386,69 @@ export function destinatariosDeCoordinacion(input: {
   return configurados.length > 0 ? configurados : normalizarDestinatarios([input.contactEmail]);
 }
 
+
 /**
  * Se publicó una convocatoria: "hace falta gente para esto".
  *
- * Va a cada colaborador activo por separado (ver `destinatariosDeColaboradores`). No lleva
- * cuántos lugares quedan: entre que sale el correo y que la persona lo abre, ese número ya
- * cambió, y un aviso que miente sobre lo único concreto que dice deja de leerse.
+ * Va a cada colaborador activo por separado (ver `destinatariosDeColaboradores`).
+ *
+ * **Trae con qué decidir, no un título y un enlace.** Antes decía "anotate al rol que te venga
+ * bien" sin nombrar un solo rol, sin la hora de fin y con la ciudad en lugar de la dirección: la
+ * persona abría el correo en el teléfono y tenía que entrar al sistema para saber si siquiera le
+ * daba el día. El orden es el de la decisión que está tomando —cuándo, dónde, de qué se trata,
+ * qué hace falta llevar, hasta cuándo puede anotarse— y el pedido de ayuda va al final, cuando ya
+ * sabe si puede.
+ *
+ * **La dirección va completa, a propósito.** Es la decisión del módulo (§3.4 del diseño, y
+ * `privateBriefing` existe justamente para separar lo que no se muestra): sin la dirección nadie
+ * sabe si le queda cerca, y "Rosario" no alcanza para contestar eso.
+ *
+ * **Lo que falta no deja hueco.** Cada bloque sale sólo si hay dato: una convocatoria sin
+ * horario principal, sin descripción, sin plazo de cierre y con roles sin requisitos manda un
+ * correo corto y entero, nunca uno con renglones a medias ni con guiones de relleno. Es el caso
+ * más común, no el raro.
+ *
+ * **Los lugares libres son los de este momento y el correo lo dice.** Entre que sale y que la
+ * persona lo abre, el número puede haber cambiado: por eso el dato va con la aclaración al pie,
+ * en vez de omitirse (que era la decisión anterior) o de afirmarse como si fuera eterno. Sin la
+ * aclaración, el primer voluntario que entra y encuentra el rol ocupado deja de creerle al aviso.
  */
-export function buildCallPublishedEmail(input: {
-  context: WorkspaceEmailContext;
-  /** Nombre de pila de quien recibe, si lo tenemos. */
-  greetingName: string | null;
-  callTitle: string;
-  coverageTitle: string;
-  fechaLabel: string;
-  city: string | null;
-  publicSummary: string | null;
-  callUrl: string;
-}): EmailBody {
+export function buildCallPublishedEmail(
+  input: {
+    context: WorkspaceEmailContext;
+    /** Nombre de pila de quien recibe, si lo tenemos. */
+    greetingName: string | null;
+    callTitle: string;
+    coverageTitle: string;
+    callUrl: string;
+  } & ConvocatoriaParaVoluntario,
+): EmailBody {
+  const donde = dondeLabel(input);
+  const horarioPrincipal = texto(input.keyMoments);
+  const resumen = deQueSeTrata(input);
+  const roles = input.roles.filter((r) => r.name.trim().length > 0);
+  const cierre = input.applicationsCloseAt;
+
   return compose({
+    // El asunto no cambió: `direccionesConEnvioExitoso` lo usa para reconocer, en el registro de
+    // envíos, los avisos de ESTA convocatoria cuando la coordinación reenvía el que no salió.
     subject: `Buscamos gente para «${input.callTitle}» — ${input.context.organizationName}`,
     greetingName: input.greetingName,
     paragraphs: [
       `Se abrió una convocatoria para «${input.coverageTitle}».`,
-      `Cuándo: ${input.fechaLabel}${input.city ? ` · Dónde: ${input.city}` : ""}`,
-      ...(input.publicSummary ? [input.publicSummary] : []),
+      `Cuándo: ${cuandoLabel(input.startsAt, input.endsAt)}`,
+      ...(donde ? [`Dónde: ${donde}`] : []),
+      ...(horarioPrincipal ? [`Horario principal: ${horarioPrincipal}`] : []),
+      ...(resumen ? [`De qué se trata: ${resumen}`] : []),
+      ...(roles.length > 0 ? ["Lo que hace falta:", ...roles.map(renglonDeRol)] : []),
+      ...(cierre ? [`Te podés anotar hasta el ${fechaHoraArgentina(cierre)} hs.`] : []),
       "Si podés dar una mano, entrá y anotate al rol que te venga bien. Si esta vez no llegás, no pasa nada.",
     ],
     cta: { label: "Ver la convocatoria y anotarme", url: input.callUrl },
     notes: [
+      ...(roles.length > 0
+        ? ["Los lugares libres son los de este momento: al entrar vas a ver cómo está ahora."]
+        : []),
       `Recibís este correo porque figurás como colaborador activo de ${input.context.organizationName}.`,
     ],
     signature: input.context.signature,
@@ -365,7 +482,10 @@ export function buildAssignmentInvitedEmail(input: {
     paragraphs: [
       `Te queremos sumar al equipo de «${input.coverageTitle}» como ${input.roleName}.`,
       `Cuándo: ${input.fechaLabel}${input.city ? ` · Dónde: ${input.city}` : ""}`,
-      "Entrá y contestanos si podés o no. Ahí vas a ver todos los detalles del día, incluidos los datos de contacto.",
+      // No promete "los datos de contacto": esa pantalla los muestra si la coordinación cargó el
+      // briefing de la convocatoria, y en la mayoría de las coberturas está vacío. Prometer un
+      // teléfono que no está hace que la persona confirme esperando algo que no va a encontrar.
+      "Entrá y contestanos si podés o no. Ahí vas a ver los detalles del día, los que no mandamos por correo.",
       "Si no podés, avisanos igual: nos deja a tiempo de buscar a otra persona.",
     ],
     cta: { label: "Confirmar o avisar que no puedo", url: input.assignmentUrl },
@@ -435,7 +555,11 @@ export function buildTeamCompleteEmail(input: {
     paragraphs: [
       `Buenas noticias: ya tenemos el equipo para «${input.eventTitle}».`,
       `Nos vemos el ${input.fechaLabel}${input.city ? `, en ${input.city}` : ""}.`,
-      "Si algo cambia de acá al día de la actividad, te avisamos.",
+      // No dice "si algo cambia, te avisamos": el circuito no manda ningún correo cuando una
+      // cobertura se reprograma o se cae (ver `COVERAGE_EMAIL_KEYS`), así que era prometer un
+      // aviso que no existe. El seguimiento sí muestra el estado del pedido en todo momento, y
+      // es lo que se ofrece.
+      "Si de acá al día de la actividad cambia algo, de tu lado o del nuestro, escribinos desde el enlace: ahí vas a ver siempre cómo está el pedido.",
     ],
     cta: { label: "Ver cómo va tu pedido", url: input.trackingUrl },
     notes: ["Guardá este correo: ese enlace es tuyo y no lo tiene nadie más."],

@@ -31,3 +31,14 @@ export async function contextoCapacitaciones(): Promise<CtxCapacitaciones | null
   if (!(await hasModuleLevel(user.id, workspace.id, CAPACITACIONES_MODULE_KEY, "VIEW"))) return null;
   return { workspaceId: workspace.id, userId: user.id };
 }
+
+/** Ver y corregir las respuestas del equipo: dueño o administrador (nivel «gestionar»). */
+export async function requireCapacitacionesGestion(): Promise<CtxCapacitaciones> {
+  const ctx = await requireCapacitaciones();
+  if (!(await hasModuleLevel(ctx.userId, ctx.workspaceId, CAPACITACIONES_MODULE_KEY, "MANAGE"))) redirect("/capacitaciones");
+  return ctx;
+}
+
+export async function puedeGestionarCapacitaciones(ctx: CtxCapacitaciones): Promise<boolean> {
+  return hasModuleLevel(ctx.userId, ctx.workspaceId, CAPACITACIONES_MODULE_KEY, "MANAGE");
+}

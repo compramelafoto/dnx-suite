@@ -35,8 +35,15 @@ export const dynamic = "force-dynamic";
 export default async function PortalCoberturasPage() {
   const user = await requireAuth();
   const context = await loadPortalContext(user.id);
+  // callejón: a esta pantalla se llega por el menú del portal, o sea estando adentro, y el menú
+  // sólo la ofrece cuando el módulo está encendido (ver `resolvePortalMenu`). Los dos redirects de
+  // abajo son el cinturón por si alguien escribe la dirección a mano: quien no es socio de ninguna
+  // institución, o cuya institución no usa coberturas, no tiene ninguna lista que mirar acá, y el
+  // portal es su lugar. Es distinto del enlace del correo, que trae un `callId` y de quien lo abre
+  // no sabemos nada: ahí hay que explicar, y lo hace `SinAccesoAlEnlace`.
   if (!context) redirect("/portal");
   if (!(await isModuleEnabledForWorkspace(context.workspace.id, COVERAGES_MODULE_KEY))) {
+    // callejón: ídem el de arriba.
     redirect("/portal");
   }
 
@@ -61,7 +68,7 @@ export default async function PortalCoberturasPage() {
 
   const [invitaciones, convocatorias, postulaciones] = await Promise.all([
     listMyPendingAssignments({ workspaceId: context.workspace.id, memberId: context.member.id }),
-    listOpenCallsForPortal({ workspaceId: context.workspace.id }),
+    listOpenCallsForPortal({ workspaceId: context.workspace.id, perfil }),
     listMyApplications({ workspaceId: context.workspace.id, memberId: context.member.id }),
   ]);
 

@@ -57,29 +57,61 @@ export type RequestFieldInput =
   | "textarea"
   | "choice";
 
+/**
+ * El renglón de aclaración que abre una respuesta.
+ *
+ * No es sólo de "Otros". Hay respuestas del catálogo que **no significan nada sin su
+ * aclaración**: "pueden subir fotos, pero con restricciones" autoriza a difundir y deja la
+ * condición sin decir. Declarándolo acá, la respuesta se lleva su aclaración por el mismo
+ * camino que ya usaba "Otros" —un solo renglón, guardado detrás del valor— y no hay que
+ * mandar a nadie a elegir otra opción para poder escribirla.
+ */
+export type RequestFieldOptionDetail = {
+  /** Qué se le pide escribir. Es la etiqueta del renglón, no un texto de ayuda. */
+  prompt: string;
+  /** Si la respuesta no se puede dar sin escribirla. */
+  required: boolean;
+};
+
 /** Una respuesta posible de un campo de elección. El `value` es lo que se guarda. */
-export type RequestFieldOption = { value: string; label: string };
+export type RequestFieldOption = {
+  value: string;
+  label: string;
+  /** Si al elegirla se abre un renglón para aclarar, y si esa aclaración es obligatoria. */
+  detail?: RequestFieldOptionDetail;
+};
 
 /**
  * La respuesta "Otros" de un campo de elección.
  *
  * No se escribe en la lista de opciones de cada campo: se agrega sola cuando el campo declara
  * `allowsOther`, así ningún campo puede tener dos "Otros" ni escribirlo distinto.
+ *
+ * Su aclaración es opcional: "Otros" ya es una respuesta en sí misma —dice que ninguna de las
+ * de arriba sirve— y quien no quiera explicar nada igual tiene que poder mandar el pedido.
  */
 export const OTHER_OPTION_VALUE = "OTROS";
 export const OTHER_OPTION_LABEL = "Otros";
+export const OTHER_OPTION_DETAIL: RequestFieldOptionDetail = {
+  prompt: "Contanos cuál",
+  required: false,
+};
 
 /**
- * Cómo conviven el valor elegido y el texto libre de "Otros" en una sola columna.
+ * Cómo conviven el valor elegido y su aclaración en una sola columna.
  *
- * Se guarda `OTROS: lo que haya escrito`. El valor del catálogo va siempre adelante, así una
- * consulta que cuente respuestas sigue leyendo un valor conocido y el texto de la persona nunca
- * queda guardado solo, sin la opción que eligió. Ninguna opción puede tener dos puntos en su
- * `value` —hay un test que lo verifica— así que el corte nunca es ambiguo.
+ * Se guarda `OTROS: lo que haya escrito`, o `CON_RESTRICCIONES: no al salón`. El valor del
+ * catálogo va siempre adelante, así una consulta que cuente respuestas sigue leyendo un valor
+ * conocido y el texto de la persona nunca queda guardado solo, sin la opción que eligió.
+ * Ninguna opción puede tener dos puntos en su `value` —hay un test que lo verifica— así que el
+ * corte nunca es ambiguo.
+ *
+ * Es la misma forma para cualquier respuesta que abra un renglón: una opción nueva que declare
+ * su `detail` se guarda y se vuelve a leer sin tocar nada de esto.
  */
 const SEPARADOR_OTROS = ": ";
 
-/** Cuánto texto libre se guarda de un "Otros". Es un renglón, no una carta. */
+/** Cuánto se guarda de una aclaración. Es un renglón, no una carta. */
 export const OTHER_TEXT_MAX_LENGTH = 300;
 
 export type RequestFieldDef = {
@@ -264,7 +296,17 @@ export const REQUEST_FIELDS: readonly RequestFieldDef[] = [
       "ayudar a difundir la actividad de cada organización.",
     options: [
       { value: "TODO", label: "Sí, pueden compartir lo que quieran, nos viene bien" },
-      { value: "CON_RESTRICCIONES", label: "Pueden subir fotos, pero con restricciones (aclarámelas en «Otros»)" },
+      {
+        value: "CON_RESTRICCIONES",
+        label: "Pueden subir fotos, pero con restricciones",
+        /*
+          La aclaración es obligatoria, y no por prolijidad: esta respuesta **otorga** el
+          permiso de difusión (ver `DIFUSION_EQUIVALE_A` en `./consents.ts`), y lo único que la
+          distingue de "pueden compartir lo que quieran" es la condición. Sin ella queda
+          guardado un sí sin límites y quien prepara la publicación no tiene de dónde leerlos.
+        */
+        detail: { prompt: "Cuáles son las restricciones", required: true },
+      },
       { value: "SIN_PERSONAS", label: "Pueden subir fotos que refieran al evento, pero no de personas" },
       { value: "NADA", label: "Por favor no suban ninguna foto del evento, no queremos que se conozca" },
     ],
@@ -290,25 +332,67 @@ export function requestFieldByKey(key: string): RequestFieldDef | null {
  */
 export function requestFieldOptions(field: RequestFieldDef): RequestFieldOption[] {
   const base = [...(field.options ?? [])];
-  if (field.allowsOther) base.push({ value: OTHER_OPTION_VALUE, label: OTHER_OPTION_LABEL });
+  if (field.allowsOther) {
+    base.push({
+      value: OTHER_OPTION_VALUE,
+      label: OTHER_OPTION_LABEL,
+      detail: OTHER_OPTION_DETAIL,
+    });
+  }
   return base;
 }
 
-/** El `name` del texto libre que acompaña a un "Otros". */
+/**
+ * El renglón de aclaración que abre una respuesta, o `null` si esa respuesta no abre ninguno.
+ *
+ * Una sola función para las tres partes: la pantalla decide con esto si dibuja el renglón, el
+ * servidor si lo exige, y la codificación si guarda el texto. Un valor que no está en el
+ * catálogo no abre nada —no se lo puede haber elegido—.
+ */
+export function choiceOptionDetail(
+  field: RequestFieldDef,
+  value: string | null | undefined,
+): RequestFieldOptionDetail | null {
+  if (!value) return null;
+  return requestFieldOptions(field).find((o) => o.value === value)?.detail ?? null;
+}
+
+/**
+ * El `name` del renglón de aclaración de un campo de elección.
+ *
+ * Uno por campo y no uno por opción: sólo se puede elegir una respuesta, así que sólo puede
+ * haber un renglón abierto. El nombre quedó de cuando la única respuesta que aclaraba era
+ * "Otros"; hoy lo usa cualquiera que declare su `detail`.
+ */
 export function requestFieldOtherInputName(key: string): string {
   return `${key}__otro`;
 }
 
+/** El `name` del tilde de un permiso. Lo escriben la pantalla pública y `parseConsents`. */
+export function consentInputName(kind: string): string {
+  return `consent_${kind}`;
+}
+
 /**
- * Cómo se guarda una elección: el valor del catálogo, y detrás el texto libre si eligió "Otros".
+ * Cómo se guarda una elección: el valor del catálogo, y detrás su aclaración si la respuesta
+ * elegida abre un renglón.
+ *
+ * Recibe el campo y no sólo el valor porque **qué respuestas aclaran es del catálogo**: con el
+ * valor suelto habría que acordarse de preguntar aparte, y el día que alguien se olvidara la
+ * aclaración se perdería en silencio.
  *
  * El texto se recorta a un renglón —sin saltos de línea y con un tope de largo— porque es una
- * aclaración, no un campo de comentarios: para eso está el campo de comentarios.
+ * aclaración, no un campo de comentarios: para eso está el campo de comentarios. Lo que llega
+ * para una respuesta que no abre ningún renglón se descarta: nadie lo escribió.
  */
-export function formatChoiceValue(value: string, otherText: string | null | undefined): string {
-  if (value !== OTHER_OPTION_VALUE) return value;
-  const texto = otherText?.replace(/\s+/g, " ").trim().slice(0, OTHER_TEXT_MAX_LENGTH);
-  return texto ? `${OTHER_OPTION_VALUE}${SEPARADOR_OTROS}${texto}` : OTHER_OPTION_VALUE;
+export function formatChoiceValue(
+  field: RequestFieldDef,
+  value: string,
+  detailText: string | null | undefined,
+): string {
+  if (!choiceOptionDetail(field, value)) return value;
+  const texto = detailText?.replace(/\s+/g, " ").trim().slice(0, OTHER_TEXT_MAX_LENGTH);
+  return texto ? `${value}${SEPARADOR_OTROS}${texto}` : value;
 }
 
 /** El valor del catálogo de una elección ya guardada, sin el texto libre. */
@@ -319,7 +403,7 @@ export function choiceOptionValue(stored: string | null | undefined): string | n
   return (corte === -1 ? crudo : crudo.slice(0, corte)).trim() || null;
 }
 
-/** El texto libre de una elección guardada como "Otros". `null` si no escribió nada. */
+/** La aclaración de una elección ya guardada. `null` si no escribió nada. */
 export function choiceOtherText(stored: string | null | undefined): string | null {
   const crudo = stored?.trim();
   if (!crudo) return null;

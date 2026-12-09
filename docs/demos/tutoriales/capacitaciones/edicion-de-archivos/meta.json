@@ -1,0 +1,91 @@
+{
+  "slug": "edicion-de-archivos",
+  "titulo": "Edición y preparación de archivos para imprimir",
+  "titulo_html": "Edición y preparación de <mark>archivos</mark> para imprimir",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo recibir, ordenar, revisar y corregir las fotos de los clientes, recortarlas en FOTOFFICE, restaurar lo simple de las fotos viejas y dejar la tanda lista para imprimir o mandar al laboratorio.",
+  "descripcion": "Recibir y ordenar archivos, revisarlos, correcciones básicas, recorte en FOTOFFICE, fotos viejas escaneadas y privacidad. 7 módulos, 27 clases.",
+  "categoria": "Fotografía",
+  "etiquetas": ["Fotografía", "Impresión", "FOTOFFICE"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y sigue el camino de un archivo: llega al local, se guarda con orden, se revisa, se corrige lo justo, se recorta al tamaño del producto en FOTOFFICE, se imprime o viaja al laboratorio y, al final, se guarda o se borra cuidando al cliente. Hay un módulo aparte para las fotos viejas escaneadas. Cada clase se lee en 3 a 5 minutos.",
+    "Este curso continúa «Conocer los productos»: lo que es resolución, proporción y la lista de control antes de imprimir está allá, y acá se cita. Al final de cada módulo hay tareas para hacer en la computadora del local (las corrige Daniel) y una mini evaluación que se corrige sola. Practicá siempre con fotos de prueba o tuyas, nunca con fotos de clientes. Los nombres y montos de los ejemplos son inventados."
+  ],
+  "recorrido": [
+    {"t": "Recibir", "s": "copiar, contar, devolver"},
+    {"t": "Ordenar", "s": "carpeta por cliente y pedido", "hl": true},
+    {"t": "Revisar", "s": "píxeles, repetidas, capturas"},
+    {"t": "Corregir", "s": "derecho, luz, color, lo justo"},
+    {"t": "Recortar", "s": "al papel, en FOTOFFICE"},
+    {"t": "Imprimir o mandar", "s": "en el local o al laboratorio"},
+    {"t": "Guardar o borrar", "s": "privacidad del cliente", "hl": true}
+  ],
+  "recorrido_pie": "El camino de un archivo por el local. Los dos pasos resaltados son los que más se saltean y los que más problemas traen después.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "Armar carpetas con la receta, copiar del pendrive de una compañera y revisar una carpeta de prueba"],
+      ["2", "Módulo 3", "Enderezar, aclarar, corregir color y ojos rojos en fotos de prueba"],
+      ["3", "Módulos 4 y 5", "Responder un pedido imposible y armar un pedido para laboratorio de prueba en FOTOFFICE"],
+      ["4", "Módulo 6", "Escanear y limpiar una foto vieja; clasificar qué se deriva a Daniel"],
+      ["5", "Módulo 7", "Exportar con el nombre correcto y ordenar la computadora del local con Daniel"]
+    ]
+  },
+  "glosario": [
+    ["Original", "El archivo tal cual lo trajo o mandó el cliente. Nunca se edita encima."],
+    ["Guardar como", "Guardar los cambios en un archivo nuevo, sin pisar el que abriste."],
+    ["Píxel", "Cada cuadradito de color que forma una foto digital."],
+    ["Dimensiones", "Cuántos píxeles tiene una foto de ancho y de alto, por ejemplo 4032 × 3024."],
+    ["JPG", "El formato de casi todas las fotos. Pierde un poco de calidad cada vez que se guarda."],
+    ["HEIC", "El formato de las fotos del iPhone. No pierde calidad, pero algunas computadoras no lo abren."],
+    ["RAW", "Archivo de cámara profesional (.CR2, .NEF, .ARW, .DNG). Hay que procesarlo antes de imprimir."],
+    ["Histograma", "El gráfico en forma de montaña que muestra cuántos puntos oscuros y claros tiene una foto."],
+    ["Niveles y curvas", "Herramientas del editor para ajustar la luz de una foto: los negros, los blancos y los tonos medios."],
+    ["Balance de blancos", "Corregir el color de la luz para que lo blanco se vea blanco: fotos amarillas o azules."],
+    ["Quemada", "Foto o zona tan clara que se volvió blanco puro y perdió el detalle."],
+    ["Pincel corrector", "Herramienta que borra un punto o una mancha rellenándola con lo que hay alrededor."],
+    ["Recortar o encajar", "En FOTOFFICE: llenar el papel cortando un poco de la foto, o mostrarla entera con franjas."],
+    ["Doblez", "Los 5 cm de cada lado de un cuadro de canvas o MDF que se doblan sobre el bastidor o la placa."],
+    ["sRGB", "El perfil de color que esperan las impresoras y los laboratorios."]
+  ],
+  "recordar": {
+    "m1": [
+      "Copiar, contar, devolver: el pendrive del cliente vuelve igual.",
+      "Una carpeta por cliente y por pedido: fecha, apellido, nombre y número.",
+      "El original no se toca: se edita la copia y se usa «Guardar como»."
+    ],
+    "m2": [
+      "Primero todas juntas, después una por una.",
+      "Mirá los píxeles antes de editar: si no alcanza, se pide el original.",
+      "Una sola consulta al cliente, con el número de cada foto."
+    ],
+    "m3": [
+      "Primero derecho, después la luz, después el color.",
+      "Lo oscuro se rescata; lo quemado, no tanto.",
+      "La piel es la mejor guía del color."
+    ],
+    "m4": [
+      "Si se nota la edición, es demasiado: bajalo a la mitad.",
+      "Agrandar no agrega calidad: nunca se promete.",
+      "Corregir sí; cambiar la foto, solo si el cliente lo pide."
+    ],
+    "m5": [
+      "FOTOFFICE propone el recorte: vos revisás los bordes.",
+      "El aviso rojo se resuelve con el cliente, no con un «sí» de memoria.",
+      "El retoque de FOTOFFICE no pisa el original."
+    ],
+    "m6": [
+      "Un buen escaneo vale más que una buena edición.",
+      "Se sacan los defectos, no los años.",
+      "Roturas, caras dañadas y reconstrucciones: a Daniel, sin prometer."
+    ],
+    "m7": [
+      "El archivo final dice qué es: tamaño, papel, cantidad y cliente.",
+      "Lo que el laboratorio tiene que saber va en el mensaje del pedido.",
+      "Entregado el trabajo, las fotos del cliente no se quedan de más."
+    ]
+  },
+  "figuras": {}
+}

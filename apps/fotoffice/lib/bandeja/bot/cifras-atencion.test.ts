@@ -37,6 +37,29 @@ describe("cifras respaldadas en la atención por WhatsApp", () => {
     expect(cifrasNoRespaldadas(respuesta, ok)).toEqual(["$24000"]);
   });
 
+  it("la suma de cantidades del cliente × precio vale (2 casetes y 1 CD a $12.000 = $36.000)", () => {
+    const ok = cifrasRespaldadasEnAtencion(
+      [{ role: "user", content: "Quiero más información" }, { role: "assistant", content: "Cada casete sale $12.000." }],
+      [{ role: "user", content: "Hola creo que tengo  2 casettes y 1 CD." }],
+    );
+    expect(cifrasNoRespaldadas("Serían 3 en total: $36.000.", ok)).toEqual([]);
+    expect(cifrasNoRespaldadas("Serían $48.000.", ok)).toEqual(["$48000"]);
+  });
+
+  it("el total de dos renglones vale (2 casetes $24.000 + pendrive $35.000 = $59.000)", () => {
+    const ok = cifrasRespaldadasEnAtencion(
+      [
+        { role: "user", content: "2" },
+        { role: "assistant", content: "Son 2 casetes VHS a $12.000 cada uno, $24.000 en total." },
+        { role: "user", content: "Pen" },
+        { role: "assistant", content: "Tenemos dos pendrives: el de 64 GB a $35.000 y el de 128 GB a $45.000." },
+      ],
+      [{ role: "user", content: "64" }],
+    );
+    expect(cifrasNoRespaldadas("Listo: 2 casetes $24.000 + pendrive $35.000, total $59.000.", ok)).toEqual([]);
+    expect(cifrasNoRespaldadas("Total $61.000.", ok)).toEqual(["$61000"]);
+  });
+
   it("un precio inventado sigue sin pasar", () => {
     const ok = cifrasRespaldadasEnAtencion([], [{ role: "user", content: "tengo 3 videos" }, herramienta("- Digitalización de VHS: $ 12.000")]);
     expect(cifrasNoRespaldadas("Te queda en $30.000.", ok)).toEqual(["$30000"]);

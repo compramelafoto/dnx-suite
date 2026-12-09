@@ -15,7 +15,7 @@ const MARCAS: Record<MarcaVistaPrevia, string> = {
   BAJA: "el precio baja",
   SUBE_MUCHO: "sube más de 30 %",
   OTRO_PROVEEDOR: "su proveedor preferido no es éste (o no tiene): no cambia",
-  VARIANTES: "tiene talles con precio propio",
+  VARIANTES: "tiene opciones con precio propio",
 };
 
 function detalle(i: ItemLista): string {

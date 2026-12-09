@@ -7962,6 +7962,10 @@ model FotofficeWorkspaceBranding {
   publicSlug            String    @unique
   commercialName        String
   logoUrl               String?
+  /// El mismo logo, pero en negativo y con fondo transparente, para el menú lateral oscuro del
+  /// panel. Aparte de `logoUrl` y no en su lugar: el de siempre va en los correos, el sitio
+  /// público, el portal y el carnet, todos sobre blanco, donde una versión en blanco no se vería.
+  logoDarkUrl           String?
   coverImageUrl         String?
   /// Identidad general del workspace, no específico del Website — mismo criterio que logoUrl.
   faviconUrl            String?
@@ -9128,6 +9132,12 @@ model MembershipDuesSettings {
   autoApproveApplications      Boolean @default(false)
   /// Formulario de alta corto: nombre, apellido, email y teléfono. false = el completo (SFPR).
   simpleApplicationForm        Boolean @default(false)
+  /// La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios).
+  ///
+  /// No es "la cuota vale cero": con esto encendido no se genera ningún cargo al aprobar, el
+  /// alta pública se publica sin exigir Mercado Pago ni valor de cuota, y la solicitud queda
+  /// COMPLETADA en vez de esperar un pago que no existe. Ver `lib/membership/approve.ts`.
+  freeMembership               Boolean @default(false)
   /// La categoría que recibe quien se asocia desde el sitio. null = se deduce de la condición.
   applicationCategoryId        String?
 
@@ -20861,6 +20871,20 @@ model CoverageRequest {
   /// CUIT/CUIL que escribió la organización. Mismo motivo que `contactPhone`: no se usa para
   /// emparejar en el formulario público.
   orgTaxId          String?
+  /// Qué tipo de organización dice ser, en sus palabras: asociación civil, fundación, club,
+  /// comedor, grupo de vecinos. Texto libre y no una lista a propósito: ninguna lista corta
+  /// abarca lo que hay, y una larga termina en "Otros". Ayuda a entender el pedido antes de
+  /// aceptarlo. Mismo criterio que `contactPhone`: es lo que la organización escribió para ESTE
+  /// pedido y no se usa para emparejar contra el padrón de clientes.
+  orgKind           String?
+  /// Sitio o redes de la organización, tal como lo escribió: puede ser una dirección web, un
+  /// usuario de Instagram, o las dos cosas en un renglón. Es con lo que quien coordina comprueba
+  /// que la organización existe y hace lo que dice.
+  orgWebsite        String?
+  /// Qué rol tiene en la organización la persona que completó el formulario (presidenta, prensa,
+  /// voluntaria). Dice con cuánta autoridad se está hablando: quien confirma una fecha no
+  /// siempre es quien pidió la cobertura.
+  contactRole       String?
 
   /// --- La necesidad fotográfica ---
   /// FOTO | VIDEO | AMBOS
@@ -20970,6 +20994,19 @@ model Coverage {
   /// CANCELADA | SIN_EQUIPO
   status String @default("PLANIFICADA")
 
+  /// Quién coordina ESTA cobertura: la referencia que la organización solicitante tiene para
+  /// hablar, y la persona que el equipo sabe que está al frente.
+  ///
+  /// **No es un permiso.** Coordinar sigue siendo la acción `coverages.coordinate` del módulo,
+  /// que vale para toda la institución: asignar a alguien acá no le quita nada a nadie, y
+  /// cualquiera con esa acción sigue pudiendo aprobar, convocar y armar el equipo de cualquier
+  /// cobertura. Esta columna sólo dice a quién nombrar.
+  ///
+  /// Sin relación a `User`, igual que `CoverageAssignment.assignedByUserId`: no agrega otra
+  /// back-relation a un modelo que comparten las cinco bases. Que la persona pertenezca a esta
+  /// institución y tenga la acción lo verifica la acción del servidor antes de escribir.
+  coordinatorUserId Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -20984,6 +21021,7 @@ model Coverage {
   @@index([workspaceId, startsAt])
   @@index([requestId])
   @@index([geohash])
+  @@index([workspaceId, coordinatorUserId])
 }
 
 /// Un rol con sus cupos dentro de una cobertura. No se asume que todo trabajo necesita un
@@ -21185,7 +21223,7 @@ model CoverageEvent {
   entityType String
   entityId   String
   /// CREADA | ESTADO_CAMBIADO | NOTA | INFO_PEDIDA | INFO_RESPONDIDA | EMAIL_ENVIADO |
-  /// ENLACE_REEMITIDO
+  /// ENLACE_REEMITIDO | COORDINADOR_ASIGNADO
   type       String
   fromStatus String?
   toStatus   String?
@@ -22375,6 +22413,8 @@ model FotofficePedido {
   id                String    @id @default(cuid())
   workspaceId       String
   number            String
+  /// Punto de recepción donde se dejó el material (sin relación formal).
+  puntoRecepcionId  String?
   /// Un presupuesto genera un solo pedido: el único resuelve la carrera.
   presupuestoId     String?   @unique
   acceptedVersionId String?
@@ -27501,6 +27541,8 @@ model FotofficeWaConexion {
   igPageId      String?
   igUsuario     String?
   igActivo      Boolean  @default(false)
+  /// Atención al público: a quiénes pasa el bot los chats del estudio (al que tenga menos chats abiertos).
+  atencionUserIds Int[]  @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -27542,6 +27584,8 @@ model FotofficeWaChat {
   derivadoSinVerUserId Int?
   /// Último anuncio de Meta del que llegó el cliente (`referral.source_id`); su campaña en `FotofficeMetaAnuncio`.
   anuncioId        String?
+  /// De qué marca es la charla, si no es del estudio: "CLF" (CompraMeLaFoto). null = el estudio. La pone el bot.
+  marca            String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -28267,6 +28311,58 @@ model FotofficeEquipoMensaje {
 // Sólo tablas nuevas, sin relaciones con tablas existentes: publicar el código antes del SQL no rompe
 // ningún modelo (el código tolera que falten y queda todo apagado).
 // Diseño: apps/fotoffice/docs/superpowers/specs/2026-10-25-presupuesto-automatico-telegram-design.md
+
+/// Un punto de recepción físico (ej. Lavalle 525) donde se dejan VHS/DVD/CD para digitalizar.
+/// Tiene su horario, su chat de Telegram y un responsable. Los ids se guardan sin relación formal.
+model FotofficePuntoRecepcion {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  nombre             String
+  direccion          String
+  localidad          String
+  horaDesde          Int       @default(8)
+  horaHasta          Int       @default(19)
+  /// 0 = domingo … 6 = sábado.
+  dias               Int[]     @default([1, 2, 3, 4, 5, 6])
+  /// VHS | DVD | CD
+  medios             String[]
+  responsableUserId  Int?
+  circuitId          String?
+  telegramChatId     String?
+  telegramChatNombre String?
+  linkCode           String?
+  linkCodeExpiresAt  DateTime?
+  activo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([linkCode])
+  @@index([workspaceId, activo])
+}
+
+/// Una coordinación (entrega, envío por Uber o retiro) que se le consulta al punto por Telegram.
+model FotofficeCoordinacionPunto {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  puntoId           String
+  waChatId          String
+  pedidoId          String?
+  /// ENTREGA | ENVIO_UBER | RETIRO
+  tipo              String
+  inicio            DateTime
+  detalle           String
+  nombreCliente     String
+  /// PENDIENTE | CONFIRMADA | OTRO_HORARIO | RECHAZADA | CANCELADA
+  estado            String    @default("PENDIENTE")
+  telegramMessageId String?
+  contestoNombre    String?
+  contestoEn        DateTime?
+  recordadoEn       DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([workspaceId, estado, createdAt])
+  @@index([waChatId, estado])
+}
 
 /// El bot de Telegram de un workspace y el chat que recibe los avisos. El token NO está acá: vive
 /// cifrado en `WorkspaceIntegration` (clave `telegram`). El secreto del webhook se guarda sólo como hash.
