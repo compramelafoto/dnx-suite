@@ -516,6 +516,77 @@ type ResultadoDeAvisos = {
 };
 
 /**
+ * Qué hace falta para un rol: qué llevar, cuánta experiencia, y cualquier otro requisito.
+ *
+ * **Los tres campos existían hace meses y no había dónde escribirlos.** El correo a los
+ * voluntarios ya sabía mostrarlos —«Hace falta llevar: flash», «Experiencia: …»— y el comentario
+ * de `emails.ts` decía con todas las letras que venían siempre vacíos «porque todavía no hay
+ * pantalla que los escriba». Esta es esa pantalla.
+ *
+ * No es un detalle de completitud: «es en un lugar cerrado, traigan flash o un lente luminoso»
+ * es la diferencia entre un voluntario que llega con el equipo que sirve y uno que llega y no
+ * puede trabajar. Hasta hoy eso se escribía a mano en el grupo de WhatsApp, por fuera del
+ * sistema, y quien se anotaba desde el correo nunca se enteraba.
+ *
+ * **Se puede editar con la convocatoria publicada, a propósito.** Es justo cuando se descubre lo
+ * que falta —alguien pregunta «¿hace falta trípode?»— y obligar a cerrar la convocatoria para
+ * contestarlo sería el callejón sin salida de siempre. Lo que ya salió por correo no se
+ * reescribe: el aviso viejo sigue diciendo lo que decía, y por eso el cambio queda en el
+ * historial con el nombre de quien lo hizo.
+ */
+export async function editarRequisitosDeRolAction(
+  _prev: EquipoState | undefined,
+  formData: FormData,
+): Promise<EquipoState> {
+  const { workspace, user } = await requireCoveragesCoordinator();
+  const roleId = formData.get("roleId")?.toString() ?? "";
+
+  const limpio = (campo: string) => {
+    const valor = formData.get(campo)?.toString().trim();
+    // Vacío es `null`, no `""`: el correo y la pantalla preguntan "¿hay dato?", y una cadena
+    // vacía contestaría que sí y dejaría un renglón «Hace falta llevar: » colgado.
+    return valor ? valor : null;
+  };
+
+  // aislamiento: el rol se busca POR su cobertura, y la cobertura por `workspaceId`. Un roleId
+  // de otra institución no encuentra fila y no se toca nada.
+  const rol = await prisma.coverageRole.findFirst({
+    where: { id: roleId, coverage: { workspaceId: workspace.id } },
+    select: { id: true, name: true, coverageId: true },
+  });
+  if (!rol) return { error: "No encontramos ese rol.", ok: null };
+
+  await prisma.$transaction(async (tx) => {
+    // aislamiento: `rol.id` salió del `findFirst` de arriba, que filtra por
+    // `coverage.workspaceId`. Un rol de otra institución no llega hasta acá: la acción ya
+    // devolvió "No encontramos ese rol".
+    await tx.coverageRole.update({
+      where: { id: rol.id },
+      data: {
+        equipmentRequired: limpio("equipmentRequired"),
+        minExperience: limpio("minExperience"),
+        requirements: limpio("requirements"),
+      },
+    });
+    await recordEvent(tx, {
+      workspaceId: workspace.id,
+      entityType: "COVERAGE",
+      entityId: rol.coverageId,
+      type: "NOTA",
+      actorUserId: user.id,
+      actorLabel: user.name ?? user.email,
+      note: `Se actualizó qué hace falta para el rol «${rol.name}».`,
+    });
+  });
+
+  revalidatePath(`/coberturas/c/${rol.coverageId}`);
+  return {
+    error: null,
+    ok: "Guardado. Lo van a ver en la convocatoria quienes todavía no se anotaron.",
+  };
+}
+
+/**
  * El aviso a los colaboradores activos de que hay una convocatoria nueva.
  *
  * **Un correo por persona, nunca en copia.** La dirección de un voluntario es un dato personal

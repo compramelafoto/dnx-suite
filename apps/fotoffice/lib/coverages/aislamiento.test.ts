@@ -269,8 +269,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // `callId` y `loadAssignmentInstitutionForLink` desde el `assignmentId`. La segunda, además,
     // filtra por `member: { userId }`, que es MÁS angosto que un workspace. Todo lo que se
     // consulta después sí lleva el workspace que ellas devolvieron.
+    //
+    // De 22 a 23 el 2026-12-09, por el formulario que carga qué hace falta para cada rol. La
+    // nueva es un `update` por clave primaria DENTRO de la misma acción que acaba de buscar esa
+    // fila con `coverage: { workspaceId }`: el id no viene del formulario sin revisar, viene de
+    // una fila que ya se comprobó que es de esta institución. Es el segundo tipo legítimo —"la
+    // que escribe una fila que acabamos de leer bajo el filtro"— y no se puede escribir de otra
+    // forma: Prisma no acepta un `where` con relaciones en `update`.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(22);
+    expect(declaradas.length).toBeLessThanOrEqual(23);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

@@ -2,6 +2,7 @@
 
 import { useActionState, useId, useState } from "react";
 import {
+  editarRequisitosDeRolAction,
   invitarDirectoAction,
   seleccionarPostulacionAction,
   type EquipoState,
@@ -31,6 +32,12 @@ export type RolProps = {
   nombre: string;
   vacancies: number;
   libres: number;
+  /** `CoverageRole.equipmentRequired`: flash, objetivo luminoso, trípode, lo que haga falta. */
+  equipmentRequired: string | null;
+  /** `CoverageRole.minExperience`. */
+  minExperience: string | null;
+  /** `CoverageRole.requirements`. */
+  requirements: string | null;
   asignaciones: AsignacionProps[];
   postulaciones: PostulacionProps[];
 };
@@ -99,6 +106,152 @@ export function EquipoPanel({
   );
 }
 
+/**
+ * Qué hace falta para este rol: qué llevar, cuánta experiencia, y cualquier otro requisito.
+ *
+ * **Los tres campos existían y no había dónde escribirlos.** El correo a los voluntarios los
+ * sabía mostrar desde el primer día y siempre salían vacíos. «Es en un lugar cerrado, traigan
+ * flash» se escribía a mano en el grupo de WhatsApp, por fuera del sistema, y quien se anotaba
+ * desde el correo nunca se enteraba.
+ *
+ * **Cerrado por omisión, pero lo que hay cargado se lee sin abrir nada.** Tres campos de texto
+ * abiertos en cada rol llenarían la pantalla de cajas vacías justo arriba de lo que esta página
+ * viene a resolver, que es quién está en el equipo. Y al revés: esconder detrás de un botón un
+ * dato que ya está cargado obligaría a abrir tres roles para saber si alguien escribió algo.
+ *
+ * Quien sólo revisa ve los datos y no el formulario, igual que en el resto del panel.
+ */
+function QueHaceFalta({ rol, puedeCoordinar }: { rol: RolProps; puedeCoordinar: boolean }) {
+  const [state, guardar, guardando] = useActionState(editarRequisitosDeRolAction, inicial);
+  const [editando, setEditando] = useState(false);
+  const idBase = useId();
+
+  const cargados: [string, string | null][] = [
+    ["Hace falta llevar", rol.equipmentRequired],
+    ["Experiencia", rol.minExperience],
+    ["Además", rol.requirements],
+  ];
+  const hayAlgo = cargados.some(([, valor]) => valor);
+
+  return (
+    <div className="space-y-2 rounded-[var(--fo-radius-sm)] bg-[var(--fo-surface-muted)] p-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-sm font-semibold">Qué hace falta para este rol</h4>
+        {puedeCoordinar && !editando ? (
+          <button
+            type="button"
+            onClick={() => setEditando(true)}
+            className="fo-btn fo-btn-ghost min-h-9 px-3 text-sm"
+          >
+            {hayAlgo ? "Editar" : "Cargar"}
+          </button>
+        ) : null}
+      </div>
+
+      <Aviso state={state} />
+
+      {editando ? (
+        <form action={guardar} className="space-y-3">
+          <input type="hidden" name="roleId" value={rol.id} />
+          <Campo
+            id={`${idBase}-equipo`}
+            name="equipmentRequired"
+            label="Qué tiene que llevar"
+            ayuda="Lo que sin eso no puede trabajar: «flash o un lente luminoso, es en un lugar cerrado»."
+            valor={rol.equipmentRequired}
+            disabled={guardando}
+          />
+          <Campo
+            id={`${idBase}-experiencia`}
+            name="minExperience"
+            label="Experiencia que hace falta"
+            ayuda="Sólo si de verdad hace falta. Pedirla de más deja afuera a quien recién empieza."
+            valor={rol.minExperience}
+            disabled={guardando}
+          />
+          <Campo
+            id={`${idBase}-requisitos`}
+            name="requirements"
+            label="Algo más que tenga que saber"
+            ayuda="Lo que no entra en los dos de arriba: «hay que subir escaleras», «se entra por atrás»."
+            valor={rol.requirements}
+            disabled={guardando}
+          />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className="fo-btn fo-btn-secondary min-h-11 text-sm"
+              disabled={guardando}
+            >
+              {guardando ? "Guardando…" : "Guardar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditando(false)}
+              className="fo-btn fo-btn-ghost min-h-11 text-sm"
+              disabled={guardando}
+            >
+              Cancelar
+            </button>
+          </div>
+          <p className="fo-helper">
+            Lo ven quienes entren a la convocatoria y quienes queden asignados. El correo que ya
+            salió no se reescribe.
+          </p>
+        </form>
+      ) : hayAlgo ? (
+        <ul className="space-y-1 text-sm">
+          {cargados
+            .filter(([, valor]) => valor)
+            .map(([titulo, valor]) => (
+              <li key={titulo} className="leading-relaxed">
+                <span className="text-[var(--fo-muted)]">{titulo}:</span> {valor}
+              </li>
+            ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-[var(--fo-muted)]">
+          Nada cargado. Si hay que llevar algo puntual, acá es donde se dice.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Un campo de texto con su ayuda, los tres iguales. */
+function Campo({
+  id,
+  name,
+  label,
+  ayuda,
+  valor,
+  disabled,
+}: {
+  id: string;
+  name: string;
+  label: string;
+  ayuda: string;
+  valor: string | null;
+  disabled: boolean;
+}) {
+  return (
+    <div className="fo-field-stack">
+      <label className="fo-label" htmlFor={id}>
+        {label}
+      </label>
+      <p className="fo-helper">{ayuda}</p>
+      <textarea
+        id={id}
+        name={name}
+        rows={2}
+        defaultValue={valor ?? ""}
+        className="fo-input"
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
 function RolCard({
   rol,
   colaboradores,
@@ -127,6 +280,8 @@ function RolCard({
               }`}
         </span>
       </header>
+
+      <QueHaceFalta rol={rol} puedeCoordinar={puedeCoordinar} />
 
       <div className="space-y-2">
         <h4 className="text-sm font-semibold">Quién quedó</h4>

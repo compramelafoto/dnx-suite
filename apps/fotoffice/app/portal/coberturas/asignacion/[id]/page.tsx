@@ -103,7 +103,16 @@ export default async function PortalInvitacionPage({
             longitude={coverage.longitude}
           />
         </div>
-        {role.requirements ? <Dato label="Qué hace falta" valor={role.requirements} /> : null}
+        {/*
+         * Los tres, no uno. Quien ya quedó asignado es el que va a ir: si hay que llevar flash
+         * porque es en un lugar cerrado, es a él a quien más le importa saberlo. Los títulos
+         * son los del correo y los de la convocatoria.
+         */}
+        {role.equipmentRequired ? (
+          <Dato label="Hace falta llevar" valor={role.equipmentRequired} />
+        ) : null}
+        {role.minExperience ? <Dato label="Experiencia" valor={role.minExperience} /> : null}
+        {role.requirements ? <Dato label="Además" valor={role.requirements} /> : null}
         {coverage.instructions ? (
           <Dato label="Instrucciones" valor={coverage.instructions} />
         ) : null}
