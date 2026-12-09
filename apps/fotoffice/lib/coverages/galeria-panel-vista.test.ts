@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { textoWhatsappDeEntrega, vistaDelPanel } from "./galeria-panel-vista";
+import { rutasARevalidar, textoWhatsappDeEntrega, vistaDelPanel } from "./galeria-panel-vista";
 
 const CON_VISITAS = {
   id: "acc-1",
@@ -79,6 +79,20 @@ describe("vistaDelPanel", () => {
       emparejada: false,
     });
     expect(v.aviso).toBeNull();
+  });
+});
+
+describe("rutasARevalidar", () => {
+  test("incluye la ficha de la cobertura, que es donde vive el panel", () => {
+    expect(rutasARevalidar("cob-1")).toContain("/coberturas/c/cob-1");
+  });
+
+  test("la bandeja también, porque ahí se ve el estado de la entrega", () => {
+    expect(rutasARevalidar("cob-1")).toContain("/coberturas");
+  });
+
+  test("sin la cobertura refresca al menos la bandeja, en vez de no refrescar nada", () => {
+    expect(rutasARevalidar(null)).toEqual(["/coberturas"]);
   });
 });
 

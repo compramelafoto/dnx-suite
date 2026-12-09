@@ -43,6 +43,10 @@ const ZONAS: readonly { carpeta: string; filtro?: (archivo: string) => boolean }
   { carpeta: "app/(shell)/coberturas" },
   { carpeta: "app/portal/coberturas" },
   { carpeta: "app/actions", filtro: (a) => a.startsWith("coverage") },
+  // La puerta de la organización: sin sesión, con el token de la dirección como única llave.
+  { carpeta: "app/entrega" },
+  // La ruta que sirve una foto suelta, y cualquier otra que se sume al módulo.
+  { carpeta: "app/api/coberturas" },
 ];
 
 /** Las operaciones que escriben filas nuevas: ahí el aislamiento viaja en `data`, no en `where`. */
@@ -239,7 +243,20 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     expect(consultas.length).toBeGreaterThanOrEqual(30);
   });
 
-  it("cubre las cuatro zonas del módulo, no sólo el repositorio", () => {
+  it("barre también la ruta pública de la organización y la de la API", () => {
+    // Son las dos superficies donde una consulta sin institución haría más daño: la pública no
+    // tiene sesión (la llave es el token de la dirección) y la de API se llama desde afuera. Esta
+    // barrera ya se quedó corta una vez por mirar de menos; estas dos carpetas nacieron el
+    // 2026-12-09 con la galería de la organización y entran al barrido el mismo día.
+    for (const carpeta of ["app/entrega", "app/api/coberturas"]) {
+      expect(
+        ZONAS.some((z) => z.carpeta === carpeta),
+        `${carpeta} no se barre`,
+      ).toBe(true);
+    }
+  });
+
+  it("cubre todas las zonas del módulo, no sólo el repositorio", () => {
     // El barrido empezó mirando sólo `repository.ts` y se quedó corto una etapa entera. Si alguien
     // mueve o renombra una carpeta, la zona queda vacía y esto lo dice en vez de encogerse en
     // silencio. Se cuentan archivos y no consultas: hoy las pantallas del portal consultan todo a

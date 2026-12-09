@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "vitest";
 import {
   datosDeAlbum,
   limpiarCacheDeAlbumes,
+  tamanoDelCacheDeAlbumes,
   listarFotosDeAlbum,
   urlDeTamano,
   type DepsSmugmug,
@@ -253,5 +254,20 @@ describe("datosDeAlbum", () => {
     await datosDeAlbum("AbCdEf", deps);
     await datosDeAlbum("AbCdEf", deps);
     expect(deps.llamadas).toHaveLength(1);
+  });
+});
+
+describe("el caché no crece sin límite", () => {
+  test("poda lo vencido cuando el mapa ya creció", async () => {
+    // La página la elige quien mira (`?p=` en la dirección), sin tope: sin poda, cada número
+    // distinto deja una entrada con hasta 50 fotos adentro para siempre. Este proyecto ya se
+    // quedó sin memoria en Vercel una vez; no conviene estrenar un caché sin poda.
+    let reloj = 0;
+    const deps = { ...depsCon(cuerpoConFotos(50, 100000)), ahora: () => reloj };
+    for (let i = 1; i <= 600; i++) {
+      reloj += 10 * 60 * 1000; // más que los cinco minutos del caché
+      await listarFotosDeAlbum("AbCdEf", { pagina: i, porPagina: 50 }, deps);
+    }
+    expect(tamanoDelCacheDeAlbumes()).toBeLessThan(600);
   });
 });

@@ -5,6 +5,7 @@ import {
   ctxPublicoDeAcceso,
   leerEntregaDeGaleria,
 } from "@/lib/coverages/galeria-acceso-server";
+import { rutasDeDescarga } from "@/lib/coverages/galeria-descarga";
 import type { EstadoEntrega } from "@/lib/coverages/galeria-permisos";
 import { sitioDelWorkspace, workspaceDelSlug } from "@/lib/presupuestos/sitio";
 import { pantallaDeEntrega } from "./pantalla";
@@ -108,10 +109,11 @@ export default async function PuertaDeEntregaPage({ params, searchParams }: Prop
           <GrillaDeGaleria
             fotos={pantalla.pagina.fotos}
             puedeDescargar={pantalla.permisos.descargarFoto}
-            urlDeDescarga={(imageKey) =>
-              `/api/coberturas/galeria/${pantalla.deliverableId}/foto/${imageKey}` +
-              `?ws=${encodeURIComponent(workspaceSlug)}&t=${encodeURIComponent(token)}`
-            }
+            urlDeDescarga={rutasDeDescarga({
+              deliverableId: pantalla.deliverableId ?? "",
+              fotos: pantalla.pagina.fotos,
+              acceso: { workspaceSlug, token },
+            })}
           />
 
           <div className="flex flex-wrap items-center gap-4 text-sm opacity-80">

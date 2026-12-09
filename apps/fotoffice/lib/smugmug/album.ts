@@ -110,6 +110,30 @@ export function limpiarCacheDeAlbumes(): void {
   cacheDatos.clear();
 }
 
+/** Para las pruebas: cuántas entradas hay guardadas. */
+export function tamanoDelCacheDeAlbumes(): number {
+  return cache.size + cacheDatos.size;
+}
+
+/** Desde cuántas entradas vale la pena recorrer el mapa para podar. */
+const PODAR_DESDE = 200;
+
+/**
+ * Limpieza perezosa, igual que el freno de `lib/geocode/rate-limit.ts`: sólo cuando el mapa ya
+ * creció, y sólo lo vencido.
+ *
+ * Hace falta porque **el número de página lo elige quien mira** (`?p=` en la dirección de la
+ * organización, `?gp=` en la ficha). Sin podar, cada número distinto deja una entrada con hasta
+ * 50 fotos adentro para siempre en la memoria de esa instancia. Vencido no es lo mismo que
+ * borrado: una entrada vieja se ignora al leerla, pero ocupa igual.
+ */
+function podar<T extends { guardadoEn: number }>(mapa: Map<string, T>, ahora: number): void {
+  if (mapa.size < PODAR_DESDE) return;
+  for (const [clave, entrada] of mapa.entries()) {
+    if (ahora - entrada.guardadoEn >= CACHE_MS) mapa.delete(clave);
+  }
+}
+
 type RespuestaDeImagen = { Response?: { AlbumImage?: AlbumImageCrudo } };
 
 export type ResultadoDeFoto =
@@ -201,6 +225,7 @@ export async function datosDeAlbum(
     total: crudo.ImageCount ?? 0,
   };
 
+  podar(cacheDatos, ahora());
   cacheDatos.set(albumKey, { guardadoEn: ahora(), album });
   return { ok: true, album };
 }
@@ -235,6 +260,7 @@ export async function listarFotosDeAlbum(
     porPagina,
   };
 
+  podar(cache, ahora());
   cache.set(llave, { guardadoEn: ahora(), pagina: resultado });
   return { ok: true, pagina: resultado };
 }

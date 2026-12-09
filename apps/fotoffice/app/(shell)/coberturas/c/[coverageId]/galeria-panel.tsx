@@ -1,5 +1,6 @@
 import { GrillaDeGaleria } from "@/components/coberturas/galeria/grilla";
 import { listarAccesosDeEntrega } from "@/lib/coverages/galeria-acceso-server";
+import { rutasDeDescarga } from "@/lib/coverages/galeria-descarga";
 import { listGalleryDeliverables } from "@/lib/coverages/repository";
 import {
   claveDeAlbum,
@@ -120,6 +121,7 @@ export async function GaleriaPanel({
           {vista.permisos.elegirTamano ? (
             <SelectorDeTamano
               deliverableId={entrega.id}
+              coverageId={coverageId}
               tamanoActual={tamanoDeDescarga(entrega.downloadSize)}
             />
           ) : null}
@@ -129,9 +131,10 @@ export async function GaleriaPanel({
               <GrillaDeGaleria
                 fotos={vista.pagina.fotos}
                 puedeDescargar={vista.permisos.descargarFoto}
-                urlDeDescarga={(imageKey) =>
-                  `/api/coberturas/galeria/${entrega.id}/foto/${imageKey}`
-                }
+                urlDeDescarga={rutasDeDescarga({
+                  deliverableId: entrega.id,
+                  fotos: vista.pagina.fotos,
+                })}
               />
               <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--fo-muted)]">
                 <span>
@@ -176,6 +179,7 @@ export async function GaleriaPanel({
           {vista.permisos.administrar ? (
             <AccesosDeOng
               deliverableId={entrega.id}
+              coverageId={coverageId}
               accesos={panel.accesos}
               puedeDarAcceso={panel.puedeDarAcceso}
               porQueNo={panel.porQueNo}

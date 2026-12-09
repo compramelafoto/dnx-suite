@@ -28,7 +28,7 @@ function fotos(cuantas: number) {
 }
 
 /** Responde el álbum y sus fotos según qué le pidan, y anota cada pedido. */
-function depsNormales(): DepsSmugmug & { llamadas: string[] } {
+function depsNormales(cuantasTiene = 2): DepsSmugmug & { llamadas: string[] } {
   const llamadas: string[] = [];
   return {
     llamadas,
@@ -36,8 +36,8 @@ function depsNormales(): DepsSmugmug & { llamadas: string[] } {
     fetch: async (url: string) => {
       llamadas.push(url);
       const cuerpo = url.includes("!images")
-        ? { Response: { AlbumImage: fotos(2), Pages: { Total: 2 } } }
-        : { Response: { Album: ALBUM } };
+        ? { Response: { AlbumImage: fotos(2), Pages: { Total: cuantasTiene } } }
+        : { Response: { Album: { ...ALBUM, ImageCount: cuantasTiene } } };
       return new Response(JSON.stringify(cuerpo), {
         status: 200,
         headers: { "content-type": "application/json" },
@@ -68,6 +68,32 @@ const CON_ALBUM: EntregaDeGaleria = {
 
 beforeEach(() => {
   limpiarCacheDeAlbumes();
+});
+
+describe("la página pedida se acota al álbum", () => {
+  test("una página que no existe muestra la última, no una pantalla vacía", async () => {
+    const v = await vistaDeGaleria({
+      deliverable: CON_ALBUM,
+      publico: "GESTOR",
+      pagina: 999,
+      porPagina: 1,
+      albumDeps: depsNormales(),
+    });
+    expect(v.tipo).toBe("GRILLA");
+    expect(v.pagina?.fotos.length).toBeGreaterThan(0);
+    // El álbum tiene dos fotos: con una por página, la última es la 2.
+    expect(v.pagina?.pagina).toBe(2);
+  });
+
+  test("la página cero o negativa es la primera", async () => {
+    const v = await vistaDeGaleria({
+      deliverable: CON_ALBUM,
+      publico: "GESTOR",
+      pagina: -5,
+      albumDeps: depsNormales(),
+    });
+    expect(v.pagina?.pagina).toBe(1);
+  });
 });
 
 describe("vistaDeGaleria", () => {
@@ -193,7 +219,9 @@ describe("vistaDeGaleria", () => {
   });
 
   test("pide la página que le piden, no siempre la primera", async () => {
-    const deps = depsNormales();
+    // Un álbum de 200 fotos: con 50 por página, la 3 existe. (Con un álbum de dos fotos la
+    // página 3 se acota a la última, que es lo que prueba el bloque de arriba.)
+    const deps = depsNormales(200);
     await vistaDeGaleria({
       deliverable: CON_ALBUM,
       publico: "GESTOR",

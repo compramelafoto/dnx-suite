@@ -16,9 +16,12 @@ const inicial: GaleriaState = { error: null, ok: null };
  */
 export function SelectorDeTamano({
   deliverableId,
+  coverageId,
   tamanoActual,
 }: {
   deliverableId: string;
+  /** Para refrescar la ficha después de guardar. */
+  coverageId: string;
   tamanoActual: "ORIGINAL" | "LIVIANA";
 }) {
   const [state, guardar, guardando] = useActionState(elegirTamanoDeDescargaAction, inicial);
@@ -27,6 +30,7 @@ export function SelectorDeTamano({
   return (
     <form action={guardar} className="space-y-2">
       <input type="hidden" name="deliverableId" value={deliverableId} />
+      <input type="hidden" name="coverageId" value={coverageId} />
       <div className="flex flex-wrap items-end gap-2">
         <div className="fo-field-stack">
           <label className="fo-label" htmlFor={id}>

@@ -279,7 +279,9 @@ describe("pantallaDeEntrega", () => {
           pedidos.push(url);
           const cuerpo = url.includes("!images")
             ? { Response: { AlbumImage: [], Pages: { Total: 120 } } }
-            : { Response: { Album: ALBUM } };
+            // 120 fotos: la página 2 existe de verdad. Si el álbum dijera que tiene dos,
+            // `vistaDeGaleria` acota la página a la última y no pediría la 2.
+            : { Response: { Album: { ...ALBUM, ImageCount: 120 } } };
           return new Response(JSON.stringify(cuerpo), {
             status: 200,
             headers: { "content-type": "application/json" },

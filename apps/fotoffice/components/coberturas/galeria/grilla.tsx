@@ -26,8 +26,12 @@ export function GrillaDeGaleria({
   fotos: FotoDeAlbum[];
   /** Si esta persona puede bajar una foto suelta. */
   puedeDescargar: boolean;
-  /** Cómo se arma la dirección de descarga de una foto. La da la pantalla que dibuja la grilla. */
-  urlDeDescarga?: (imageKey: string) => string;
+  /**
+   * La dirección de descarga de cada foto, por clave de foto, ya armada en el servidor
+   * (`rutasDeDescarga`). Tiene que ser un objeto de texto y no una función: entre un componente
+   * de servidor y uno de cliente sólo viajan datos, y una función corta la página con un error.
+   */
+  urlDeDescarga?: Record<string, string>;
 }) {
   const [abierta, setAbierta] = useState<number | null>(null);
 
@@ -80,7 +84,7 @@ export function GrillaDeGaleria({
           posicion={abierta + 1}
           total={fotos.length}
           puedeDescargar={puedeDescargar}
-          urlDeDescarga={urlDeDescarga?.(fotos[abierta].imageKey)}
+          urlDeDescarga={urlDeDescarga?.[fotos[abierta].imageKey]}
           onCerrar={cerrar}
           onAnterior={abierta > 0 ? () => mover(-1) : undefined}
           onSiguiente={abierta < fotos.length - 1 ? () => mover(1) : undefined}

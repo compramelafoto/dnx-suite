@@ -24,7 +24,36 @@ import {
 } from "./galeria-vista";
 import { permisosDeGaleria, type EstadoEntrega, type PublicoDeGaleria } from "./galeria-permisos";
 import { tamanoDeDescarga, type TamanoDeDescarga } from "./galeria-tamano";
-import { fotoDeAlbum, type DepsSmugmug } from "@/lib/smugmug/album";
+import { fotoDeAlbum, type DepsSmugmug, type FotoDeAlbum } from "@/lib/smugmug/album";
+
+/**
+ * La dirección de descarga de cada foto de la página, por clave de foto.
+ *
+ * **Es texto, y es a propósito.** La grilla es un componente de cliente y quien la dibuja es un
+ * componente de servidor: entre los dos sólo pueden viajar datos. Pasarle una función que armara
+ * la dirección —que es lo que parecía más prolijo— hace que React corte la página con un error,
+ * no con un aviso: «Functions cannot be passed directly to Client Components». Así que las
+ * direcciones se arman acá, en el servidor, y bajan ya hechas.
+ *
+ * `acceso` va sólo cuando la pide la organización: su enlace es su llave y la ruta no tiene
+ * sesión. El equipo de la institución no lo manda, porque ahí sí hay sesión.
+ */
+export function rutasDeDescarga(input: {
+  deliverableId: string;
+  fotos: Pick<FotoDeAlbum, "imageKey">[];
+  acceso?: { workspaceSlug: string; token: string };
+}): Record<string, string> {
+  const consulta = input.acceso
+    ? `?ws=${encodeURIComponent(input.acceso.workspaceSlug)}&t=${encodeURIComponent(input.acceso.token)}`
+    : "";
+  const base = `/api/coberturas/galeria/${encodeURIComponent(input.deliverableId)}/foto/`;
+
+  const rutas: Record<string, string> = {};
+  for (const foto of input.fotos) {
+    rutas[foto.imageKey] = `${base}${encodeURIComponent(foto.imageKey)}${consulta}`;
+  }
+  return rutas;
+}
 
 export type EntregaDeDescarga = EntregaDeGaleria & { downloadSize: string };
 

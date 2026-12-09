@@ -44,9 +44,12 @@ function Aviso({ estado }: { estado: GaleriaState }) {
 function Acceso({
   acceso,
   deliverableId,
+  coverageId,
 }: {
   acceso: AccesoParaPanel;
   deliverableId: string;
+  /** Para refrescar la ficha donde vive este panel después de cada acción. */
+  coverageId: string;
 }) {
   const [enlace, pedirEnlace, pidiendoEnlace] = useActionState(enlaceDeOngAction, VACIO);
   const [wa, pedirWa, pidiendoWa] = useActionState(whatsappDeOngAction, VACIO);
@@ -86,15 +89,17 @@ function Acceso({
         <div className="flex flex-wrap gap-2">
           <form action={pedirEnlace}>
             <input type="hidden" name="accessId" value={acceso.id} />
-            <button type="submit" className="fo-btn min-h-9 text-xs" disabled={pidiendoEnlace}>
+            <input type="hidden" name="coverageId" value={coverageId} />
+            <button type="submit" className="fo-btn fo-btn-secondary min-h-9 text-xs" disabled={pidiendoEnlace}>
               Ver el enlace
             </button>
           </form>
           {acceso.phone ? (
             <form action={pedirWa}>
               <input type="hidden" name="accessId" value={acceso.id} />
+            <input type="hidden" name="coverageId" value={coverageId} />
               <input type="hidden" name="deliverableId" value={deliverableId} />
-              <button type="submit" className="fo-btn min-h-9 text-xs" disabled={pidiendoWa}>
+              <button type="submit" className="fo-btn fo-btn-secondary min-h-9 text-xs" disabled={pidiendoWa}>
                 Mandar por WhatsApp
               </button>
             </form>
@@ -102,15 +107,17 @@ function Acceso({
           {acceso.email ? (
             <form action={mandarCorreo}>
               <input type="hidden" name="accessId" value={acceso.id} />
+            <input type="hidden" name="coverageId" value={coverageId} />
               <input type="hidden" name="deliverableId" value={deliverableId} />
-              <button type="submit" className="fo-btn min-h-9 text-xs" disabled={mandandoCorreo}>
+              <button type="submit" className="fo-btn fo-btn-secondary min-h-9 text-xs" disabled={mandandoCorreo}>
                 Mandar por correo
               </button>
             </form>
           ) : null}
           <form action={regenerar}>
             <input type="hidden" name="accessId" value={acceso.id} />
-            <button type="submit" className="fo-btn min-h-9 text-xs" disabled={regenerando}>
+            <input type="hidden" name="coverageId" value={coverageId} />
+            <button type="submit" className="fo-btn fo-btn-secondary min-h-9 text-xs" disabled={regenerando}>
               Generar un enlace nuevo
             </button>
           </form>
@@ -125,6 +132,7 @@ function Acceso({
       {acceso.anuladoEn ? null : (
         <form action={anular} className="flex flex-wrap items-end gap-2">
           <input type="hidden" name="accessId" value={acceso.id} />
+            <input type="hidden" name="coverageId" value={coverageId} />
           <div className="fo-field-stack">
             <label className="fo-label" htmlFor={`anular-${acceso.id}`}>
               Anular el acceso
@@ -140,7 +148,11 @@ function Acceso({
               puede volver atrás: habría que mandarle uno nuevo.
             </p>
           </div>
-          <button type="submit" className="fo-btn min-h-9 text-xs" disabled={anulando}>
+          <button
+            type="submit"
+            className="fo-btn fo-btn-danger-outline min-h-9 text-xs"
+            disabled={anulando}
+          >
             Anular
           </button>
         </form>
@@ -159,12 +171,14 @@ function Acceso({
  */
 export function AccesosDeOng({
   deliverableId,
+  coverageId,
   accesos,
   puedeDarAcceso,
   porQueNo,
   aviso,
 }: {
   deliverableId: string;
+  coverageId: string;
   accesos: AccesoParaPanel[];
   puedeDarAcceso: boolean;
   porQueNo: string | null;
@@ -184,7 +198,12 @@ export function AccesosDeOng({
       {accesos.length > 0 ? (
         <ul className="space-y-2">
           {accesos.map((acceso) => (
-            <Acceso key={acceso.id} acceso={acceso} deliverableId={deliverableId} />
+            <Acceso
+              key={acceso.id}
+              acceso={acceso}
+              deliverableId={deliverableId}
+              coverageId={coverageId}
+            />
           ))}
         </ul>
       ) : null}
@@ -192,6 +211,7 @@ export function AccesosDeOng({
       {puedeDarAcceso ? (
         <form action={darAcceso} className="space-y-2">
           <input type="hidden" name="deliverableId" value={deliverableId} />
+          <input type="hidden" name="coverageId" value={coverageId} />
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="fo-field-stack">
               <label className="fo-label" htmlFor={`nombre-${deliverableId}`}>

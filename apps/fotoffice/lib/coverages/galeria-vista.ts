@@ -170,7 +170,14 @@ export async function vistaDeGaleria(entrada: EntradaDeVista): Promise<VistaDeGa
     albumPermiteDescargas: permiteDescargas,
   });
 
-  const fotos = await listarFotosDeAlbum(clave, { pagina, porPagina }, albumDeps);
+  // La página pedida se acota al álbum. Viene de la dirección (`?p=` o `?gp=`), así que sin esto
+  // `?p=999` pedía una página vacía: la grilla decía «el álbum todavía no tiene fotos» y el pie,
+  // al lado, «1.386 fotos · página 999 de 28». Además, cada número distinto dejaba su entrada en
+  // el caché del módulo, y el número lo elige quien mira.
+  const paginas = Math.max(1, Math.ceil(datos.album.total / porPagina));
+  const paginaReal = Math.min(pagina, paginas);
+
+  const fotos = await listarFotosDeAlbum(clave, { pagina: paginaReal, porPagina }, albumDeps);
   if (!fotos.ok) {
     return {
       tipo: "AVISO",

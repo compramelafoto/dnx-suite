@@ -69,10 +69,27 @@ export function vistaDelPanel(input: {
     puedeDarAcceso: permisos.darAccesoAOng,
     porQueNo: permisos.darAccesoAOng
       ? null
-      : "Todavía no se puede dar el acceso: la entrega no está aprobada. Aprobala y después mandale el enlace a la organización.",
+      : // Sin «aprobala y después...»: en FOTOFFICE todavía no hay ninguna pantalla que cambie
+        // el estado de una entrega (eso es otra etapa), así que mandaba a apretar un botón que
+        // no existe. Las 44 entregas que hay hoy están en ENTREGADO, que sí habilita el acceso.
+        "Todavía no se puede dar el acceso: la galería se le comparte a la organización cuando la entrega figura como entregada o aprobada, y esta no lo está.",
     accesos: input.accesos,
     aviso: avisos.length > 0 ? avisos.join(" ") : null,
   };
+}
+
+/**
+ * Qué pantallas hay que refrescar después de tocar un acceso.
+ *
+ * **La ficha primero, y no sólo la bandeja.** El panel de accesos vive en `/coberturas/c/<id>`, y
+ * `revalidatePath("/coberturas")` no llega ahí: el gestor apretaba «Dar acceso», leía el mensaje
+ * de que salió bien y la lista seguía vacía hasta recargar a mano. `force-dynamic` no arregla
+ * esto —no hace que la página se vuelva a pedir—, que es la trampa de siempre.
+ *
+ * La bandeja también, porque muestra el estado de la entrega y mandar el enlace la cierra.
+ */
+export function rutasARevalidar(coverageId: string | null): string[] {
+  return coverageId ? [`/coberturas/c/${coverageId}`, "/coberturas"] : ["/coberturas"];
 }
 
 /** El texto que el gestor manda por WhatsApp con el enlace. */

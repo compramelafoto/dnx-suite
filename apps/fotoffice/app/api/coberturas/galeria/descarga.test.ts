@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 
-import { descargarFoto } from "@/lib/coverages/galeria-descarga";
+import { descargarFoto, rutasDeDescarga } from "@/lib/coverages/galeria-descarga";
 import { vistaDeGaleria } from "@/lib/coverages/galeria-vista";
 import { limpiarCacheDeAlbumes } from "@/lib/smugmug/album";
 
@@ -149,6 +149,39 @@ describe("descargarFoto", () => {
     ]);
     const textos = new Set(motivos.map((m) => (m.ok ? "ok" : m.error)));
     expect(textos.size).toBe(1);
+  });
+});
+
+describe("rutasDeDescarga", () => {
+  const FOTOS = [
+    { imageKey: "i-abc" },
+    { imageKey: "i def" },
+  ] as Parameters<typeof rutasDeDescarga>[0]["fotos"];
+
+  test("arma una dirección por foto, lista para el navegador", () => {
+    const r = rutasDeDescarga({ deliverableId: "ent-1", fotos: FOTOS });
+    expect(r["i-abc"]).toBe("/api/coberturas/galeria/ent-1/foto/i-abc");
+  });
+
+  test("devuelve texto, no funciones: va de un componente de servidor a uno de cliente", () => {
+    const r = rutasDeDescarga({ deliverableId: "ent-1", fotos: FOTOS });
+    expect(Object.values(r).every((v) => typeof v === "string")).toBe(true);
+    expect(JSON.parse(JSON.stringify(r))).toEqual(r);
+  });
+
+  test("lleva la institución y el token cuando la pide la organización", () => {
+    const r = rutasDeDescarga({
+      deliverableId: "ent-1",
+      fotos: FOTOS,
+      acceso: { workspaceSlug: "foto-positiva", token: "ab/cd" },
+    });
+    expect(r["i-abc"]).toContain("ws=foto-positiva");
+    expect(r["i-abc"]).toContain("t=ab%2Fcd");
+  });
+
+  test("una clave de foto con caracteres raros no rompe la dirección", () => {
+    const r = rutasDeDescarga({ deliverableId: "ent-1", fotos: FOTOS });
+    expect(r["i def"]).toBe("/api/coberturas/galeria/ent-1/foto/i%20def");
   });
 });
 

@@ -19,6 +19,7 @@ import {
   datosDeEventoDeEntrega,
 } from "@/lib/coverages/galeria-acceso-server";
 import { buildGalleryAccessEmail } from "@/lib/coverages/emails";
+import { rutasARevalidar } from "@/lib/coverages/galeria-panel-vista";
 import {
   aplicarTamanoDeDescarga,
   esTamanoDeDescarga,
@@ -38,6 +39,15 @@ import {
  */
 export type GaleriaState = { error: string | null; ok: string | null; url?: string | null };
 
+/** La cobertura cuya ficha hay que refrescar. La mandan los formularios en un campo oculto. */
+function coverageIdDe(formData: FormData): string | null {
+  return String(formData.get("coverageId") ?? "").trim() || null;
+}
+
+function refrescarCobertura(coverageId: string | null): void {
+  for (const ruta of rutasARevalidar(coverageId)) revalidatePath(ruta);
+}
+
 export async function elegirTamanoDeDescargaAction(
   _prev: GaleriaState | undefined,
   formData: FormData,
@@ -49,7 +59,7 @@ export async function elegirTamanoDeDescargaAction(
     return { error: "Faltan datos para guardar el tamaño.", ok: null };
   }
 
-  const r = await elegirTamanoDeDescarga(deliverableId, tamano);
+  const r = await elegirTamanoDeDescarga(deliverableId, tamano, coverageIdDe(formData));
   if (!r.ok) return { error: r.error, ok: null };
 
   return {
@@ -62,6 +72,7 @@ export async function elegirTamanoDeDescargaAction(
 export async function elegirTamanoDeDescarga(
   deliverableId: string,
   tamano: "ORIGINAL" | "LIVIANA",
+  coverageId: string | null = null,
 ): Promise<ResultadoDeTamano> {
   const { workspace } = await requireCoveragesCoordinator();
 
@@ -83,7 +94,7 @@ export async function elegirTamanoDeDescarga(
     },
   );
 
-  if (r.ok) revalidatePath("/coberturas");
+  if (r.ok) refrescarCobertura(coverageId);
   return r;
 }
 
@@ -105,7 +116,7 @@ export async function darAccesoAOngAction(
   });
   if (!r.ok) return { error: r.error, ok: null };
 
-  revalidatePath("/coberturas");
+  refrescarCobertura(coverageIdDe(formData));
   return { error: null, ok: "Listo. Ya podés copiarle el enlace o mandárselo." };
 }
 
@@ -144,7 +155,7 @@ export async function whatsappDeOngAction(
   if (!r.ok) return { error: r.error, ok: null };
 
   await marcarEnlaceMandado(ctx, accessId);
-  revalidatePath("/coberturas");
+  refrescarCobertura(coverageIdDe(formData));
   return { error: null, ok: "Abrí WhatsApp con este enlace:", url: r.url };
 }
 
@@ -160,7 +171,7 @@ export async function mandarEnlaceDeOngPorCorreoAction(
   const r = await mandarEnlaceDeOngPorCorreo(workspace.id, accessId, deliverableId);
   if (!r.ok) return { error: r.error, ok: null };
 
-  revalidatePath("/coberturas");
+  refrescarCobertura(coverageIdDe(formData));
   return { error: null, ok: `Mandado a ${r.destinatario}.` };
 }
 
@@ -232,7 +243,7 @@ export async function regenerarEnlaceDeOngAction(
   const r = await regenerarEnlaceDeOng(ctxDeAcceso(workspace.id), accessId);
   if (!r.ok) return { error: r.error, ok: null };
 
-  revalidatePath("/coberturas");
+  refrescarCobertura(coverageIdDe(formData));
   return {
     error: null,
     ok: "Enlace nuevo. El anterior ya no funciona, así que hay que mandarle este:",
@@ -258,7 +269,7 @@ export async function anularAccesoDeOngAction(
   const r = await anularAccesoDeOng(ctxDeAcceso(workspace.id), accessId);
   if (!r.ok) return { error: r.error, ok: null };
 
-  revalidatePath("/coberturas");
+  refrescarCobertura(coverageIdDe(formData));
   return {
     error: null,
     ok: "Acceso anulado. El enlace ya no abre nada; lo que ya se descargó sigue registrado.",
