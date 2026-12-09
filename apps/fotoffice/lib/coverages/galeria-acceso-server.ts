@@ -4,6 +4,7 @@ import { appUrl } from "@/lib/app-url";
 import { sitioDelWorkspace } from "@/lib/presupuestos/sitio";
 import { resolverClaveDeEnlace } from "./galeria-enlace";
 import type { CtxDeAcceso, RepoDeAcceso } from "./galeria-acceso";
+import type { AccesoParaPanel } from "./galeria-panel-vista";
 
 /**
  * Prisma para el acceso de la organización a su galería. Toda la lógica vive en
@@ -109,6 +110,16 @@ export const repoDeAcceso: RepoDeAcceso = {
     const sitio = await sitioDelWorkspace(workspaceId);
     return { slug: sitio?.slug ?? null, customDomain: sitio?.customDomain ?? null };
   },
+
+  cerrarEntrega: async ({ deliverableId, workspaceId }) => {
+    // `status: { not: "CERRADO" }` en el `where`: reenviar el enlace no mueve `updatedAt` ni deja
+    // un cambio en el historial que nadie hizo.
+    const { count } = await prisma.coverageDeliverable.updateMany({
+      where: { id: deliverableId, status: { not: "CERRADO" }, coverage: { workspaceId } },
+      data: { status: "CERRADO" },
+    });
+    return count;
+  },
 };
 
 /** El contexto listo para usar desde una acción del gestor. */
@@ -187,12 +198,37 @@ export async function leerEntregaDeGaleria(input: {
   });
 }
 
+/**
+ * Cómo se llama el evento y la institución, para el texto del correo y del WhatsApp.
+ *
+ * El título sale del pedido si existe —es como lo escribió la organización— y si no, del de la
+ * cobertura.
+ */
+export async function datosDeEventoDeEntrega(input: {
+  deliverableId: string;
+  workspaceId: string;
+}): Promise<{ evento: string; institucion: string | null } | null> {
+  const entrega = await prisma.coverageDeliverable.findFirst({
+    where: { id: input.deliverableId, coverage: { workspaceId: input.workspaceId } },
+    select: {
+      coverage: { select: { title: true, request: { select: { eventTitle: true } } } },
+    },
+  });
+  if (!entrega) return null;
+
+  const sitio = await sitioDelWorkspace(input.workspaceId);
+  return {
+    evento: entrega.coverage.request?.eventTitle?.trim() || entrega.coverage.title,
+    institucion: sitio?.nombre ?? null,
+  };
+}
+
 /** Los accesos de una entrega, para el panel del gestor. */
 export async function listarAccesosDeEntrega(input: {
   workspaceId: string;
   deliverableId: string;
-}) {
-  return prisma.coverageGalleryAccess.findMany({
+}): Promise<AccesoParaPanel[]> {
+  const filas = await prisma.coverageGalleryAccess.findMany({
     where: { deliverableId: input.deliverableId, workspaceId: input.workspaceId },
     orderBy: { createdAt: "asc" },
     select: {
@@ -207,4 +243,15 @@ export async function listarAccesosDeEntrega(input: {
       _count: { select: { descargas: true } },
     },
   });
+
+  return filas.map((f) => ({
+    id: f.id,
+    nombre: f.name,
+    email: f.email,
+    phone: f.phone,
+    anuladoEn: f.revokedAt,
+    primeraVez: f.firstSeenAt,
+    ultimaVez: f.lastSeenAt,
+    descargas: f._count.descargas,
+  }));
 }

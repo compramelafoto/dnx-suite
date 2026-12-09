@@ -22,7 +22,9 @@
  * `galeria-acceso-server.ts`), así que el aislamiento por institución y el secreto del token se
  * prueban sin base (ver `galeria-acceso.test.ts`).
  */
+import { buildWhatsappUrl } from "@/lib/contact/whatsapp";
 import { correoDeGaleria, nombreDeClienteDeGaleria, telefonoDeGaleria } from "@/lib/galerias/compartir";
+import { textoWhatsappDeEntrega } from "./galeria-panel-vista";
 import { ESTADOS_APROBADOS, type EstadoEntrega } from "./galeria-permisos";
 import { hashDeToken, tokenConForma, tokenDeAccesoAGaleria, urlDeEntrega } from "./galeria-enlace";
 
@@ -80,6 +82,11 @@ export type RepoDeAcceso = {
   datosDeEnlace: (input: {
     workspaceId: string;
   }) => Promise<{ slug: string | null; customDomain: string | null }>;
+  /** Pasa la entrega a CERRADO. Si ya estaba cerrada, devuelve 0 y no escribe. */
+  cerrarEntrega: (input: {
+    deliverableId: string;
+    workspaceId: string;
+  }) => Promise<number>;
 };
 
 export type CtxDeAcceso = {
@@ -111,6 +118,8 @@ const M = {
   telefono: "Ese teléfono no parece un teléfono.",
   accesoNoExiste: "Ese acceso no se encontró.",
   anulado: "Ese acceso está anulado. Generá un enlace nuevo si lo querés volver a habilitar.",
+  sinTelefono:
+    "Ese acceso no tiene teléfono guardado, así que no se puede mandar por WhatsApp. Copiá el enlace o mandalo por correo.",
   yaAnulado: "Ese acceso ya estaba anulado.",
   sinDireccion:
     "No se pudo armar la dirección del enlace: a esta institución le falta su dirección web.",
@@ -222,6 +231,58 @@ export async function regenerarEnlaceDeOng(
   if (filas === 0) return no(M.accesoNoExiste);
 
   return armarUrl(ctx, acceso, emitidoEn, ctx.clave);
+}
+
+/**
+ * El enlace de WhatsApp para mandarle el acceso a la organización.
+ *
+ * No manda nada: devuelve la dirección `wa.me` que el gestor abre. Mandar por WhatsApp es un acto
+ * de una persona, con su propio teléfono, y no algo que el sistema haga por su cuenta.
+ */
+export async function whatsappDeOng(
+  ctx: CtxDeAcceso,
+  accessId: string,
+  datos: { evento: string; institucion: string | null },
+): Promise<ResultadoConEnlace> {
+  if (!ctx.clave) return no(M.sinClave);
+  const acceso = await ctx.repo.leerAcceso({ accessId, workspaceId: ctx.workspaceId });
+  if (!acceso) return no(M.accesoNoExiste);
+  if (acceso.revokedAt) return no(M.anulado);
+  if (!acceso.phone) return no(M.sinTelefono);
+
+  const enlace = await armarUrl(ctx, acceso, acceso.tokenIssuedAt, ctx.clave);
+  if (!enlace.ok) return enlace;
+
+  const url = buildWhatsappUrl(
+    acceso.phone,
+    textoWhatsappDeEntrega({
+      nombre: acceso.name,
+      evento: datos.evento,
+      institucion: datos.institucion,
+      url: enlace.url,
+    }),
+  );
+  return url ? { ok: true, url } : no(M.sinTelefono);
+}
+
+/**
+ * Mandar el enlace **cierra la entrega**: es lo que cierra el circuito de la cobertura.
+ *
+ * Si ya estaba cerrada no toca nada —ni la fecha de modificación—, así que reenviar el enlace no
+ * ensucia el historial ni parece un cambio que nadie hizo.
+ */
+export async function marcarEnlaceMandado(
+  ctx: CtxDeAcceso,
+  accessId: string,
+): Promise<ResultadoSimple> {
+  const acceso = await ctx.repo.leerAcceso({ accessId, workspaceId: ctx.workspaceId });
+  if (!acceso) return no(M.accesoNoExiste);
+
+  await ctx.repo.cerrarEntrega({
+    deliverableId: acceso.deliverableId,
+    workspaceId: ctx.workspaceId,
+  });
+  return { ok: true };
 }
 
 export async function anularAccesoDeOng(

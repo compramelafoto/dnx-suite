@@ -4,8 +4,10 @@ import {
   anularAccesoDeOng,
   darAccesoAOng,
   enlaceDeOng,
+  marcarEnlaceMandado,
   regenerarEnlaceDeOng,
   resolverAccesoPorToken,
+  whatsappDeOng,
   type FilaDeAcceso,
   type RepoDeAcceso,
 } from "./galeria-acceso";
@@ -84,6 +86,12 @@ function repo(m: Mundo): RepoDeAcceso {
       return entrada
         ? { slug: entrada[0], customDomain: entrada[1].customDomain }
         : { slug: null, customDomain: null };
+    },
+    cerrarEntrega: async ({ deliverableId, workspaceId }) => {
+      const e = m.entregas[deliverableId];
+      if (!e || e.workspaceId !== workspaceId || e.status === "CERRADO") return 0;
+      e.status = "CERRADO";
+      return 1;
     },
   };
 }
@@ -238,6 +246,67 @@ describe("anularAccesoDeOng", () => {
     const r = await anularAccesoDeOng(ctxDe(m), "acc-1");
     expect(r.ok).toBe(false);
     expect(m.accesos[0]?.revokedAt).toEqual(AHORA);
+  });
+});
+
+describe("whatsappDeOng", () => {
+  test("arma el enlace de WhatsApp con el texto y la dirección", async () => {
+    const m = mundo();
+    await darAccesoAOng(ctxDe(m), {
+      deliverableId: "ent-aprobada",
+      name: "Ana Pérez",
+      phone: "+54 9 341 555 1234",
+    });
+    const r = await whatsappDeOng(ctxDe(m), "acc-1", {
+      evento: "Maratón solidaria",
+      institucion: "Foto Positiva",
+    });
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.url).toContain("wa.me");
+    expect(r.ok && decodeURIComponent(r.url)).toContain("Maratón solidaria");
+  });
+
+  test("sin teléfono no hay WhatsApp y se dice así", async () => {
+    const m = mundo();
+    await darAccesoAOng(ctxDe(m), { deliverableId: "ent-aprobada", name: "Banco" });
+    const r = await whatsappDeOng(ctxDe(m), "acc-1", { evento: "Maratón", institucion: null });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toContain("teléfono");
+  });
+});
+
+describe("marcarEnlaceMandado", () => {
+  test("mandar el enlace cierra la entrega", async () => {
+    const m = mundo();
+    await darAccesoAOng(ctxDe(m), { deliverableId: "ent-aprobada", name: "Banco" });
+    const r = await marcarEnlaceMandado(ctxDe(m), "acc-1");
+    expect(r.ok).toBe(true);
+    expect(m.entregas["ent-aprobada"]?.status).toBe("CERRADO");
+  });
+
+  test("mandar el enlace por segunda vez no vuelve a tocar la entrega", async () => {
+    const m = mundo();
+    await darAccesoAOng(ctxDe(m), { deliverableId: "ent-aprobada", name: "Banco" });
+    await marcarEnlaceMandado(ctxDe(m), "acc-1");
+    let escrituras = 0;
+    const ctx = ctxDe(m);
+    const original = ctx.repo.cerrarEntrega;
+    ctx.repo.cerrarEntrega = async (i) => {
+      const n = await original(i);
+      escrituras += n;
+      return n;
+    };
+    const r = await marcarEnlaceMandado(ctx, "acc-1");
+    expect(r.ok).toBe(true);
+    expect(escrituras).toBe(0);
+  });
+
+  test("un acceso de otra institución no cierra nada", async () => {
+    const m = mundo();
+    await darAccesoAOng(ctxDe(m), { deliverableId: "ent-aprobada", name: "Banco" });
+    const r = await marcarEnlaceMandado(ctxDe(m, "ws-2"), "acc-1");
+    expect(r.ok).toBe(false);
+    expect(m.entregas["ent-aprobada"]?.status).toBe("APROBADO");
   });
 });
 

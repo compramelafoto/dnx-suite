@@ -97,6 +97,7 @@ function repo(m: Mundo): RepoDeAcceso {
       m.vistos.push(i);
     },
     datosDeEnlace: async () => ({ slug: "foto-positiva", customDomain: null }),
+    cerrarEntrega: async () => 1,
   };
 }
 

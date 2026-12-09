@@ -140,6 +140,15 @@ export const COVERAGE_EMAIL_KEYS = {
    * distingue.
    */
   COORDINATOR_ASSIGNED: "fotoffice.coverages.coordinator-assigned",
+  /**
+   * Se le mandó a la organización el enlace con clave para ver y descargar las fotos de su
+   * evento. Sale a la organización.
+   *
+   * Clave propia: la pregunta que hay que poder contestar mirando `SentEmailLog` es «¿ya le
+   * mandamos las fotos?», y es la única que cierra el circuito de una cobertura. Mezclada con el
+   * aviso de equipo armado o con el de quién coordina, no se distingue.
+   */
+  GALLERY_ACCESS: "fotoffice.coverages.gallery-access",
 } as const;
 
 /**

@@ -1,8 +1,15 @@
 import { GrillaDeGaleria } from "@/components/coberturas/galeria/grilla";
+import { listarAccesosDeEntrega } from "@/lib/coverages/galeria-acceso-server";
 import { listGalleryDeliverables } from "@/lib/coverages/repository";
-import { etiquetaDeEstadoDeEntrega, vistaDeGaleria } from "@/lib/coverages/galeria-vista";
+import {
+  claveDeAlbum,
+  etiquetaDeEstadoDeEntrega,
+  vistaDeGaleria,
+} from "@/lib/coverages/galeria-vista";
+import { vistaDelPanel } from "@/lib/coverages/galeria-panel-vista";
 import type { EstadoEntrega, PublicoDeGaleria } from "@/lib/coverages/galeria-permisos";
 import { tamanoDeDescarga } from "@/lib/coverages/galeria-tamano";
+import { AccesosDeOng } from "./galeria-accesos";
 import { SelectorDeTamano } from "./galeria-tamano-selector";
 
 /**
@@ -37,20 +44,36 @@ export async function GaleriaPanel({
   if (entregas.length === 0) return null;
 
   const vistas = await Promise.all(
-    entregas.map(async (entrega) => ({
-      entrega,
-      vista: await vistaDeGaleria({
-        deliverable: {
-          id: entrega.id,
-          status: entrega.status as EstadoEntrega,
-          url: entrega.url,
-          externalAlbumUri: entrega.externalAlbumUri,
-          externalAlbumKey: entrega.externalAlbumKey,
-        },
-        publico,
-        pagina,
-      }),
-    })),
+    entregas.map(async (entrega) => {
+      const deliverable = {
+        id: entrega.id,
+        status: entrega.status as EstadoEntrega,
+        url: entrega.url,
+        externalAlbumUri: entrega.externalAlbumUri,
+        externalAlbumKey: entrega.externalAlbumKey,
+      };
+      const vista = await vistaDeGaleria({ deliverable, publico, pagina });
+
+      // Los accesos se leen sólo para quien los administra: al voluntario no se le traen ni a
+      // medias los datos de contacto de la organización.
+      const accesos = vista.permisos.administrar
+        ? await listarAccesosDeEntrega({ workspaceId, deliverableId: entrega.id })
+        : [];
+
+      return {
+        entrega,
+        vista,
+        panel: vistaDelPanel({
+          estado: entrega.status as EstadoEntrega,
+          publico,
+          accesos,
+          // Emparejada es «tiene álbum», no «el álbum se pudo leer»: el álbum que falla ya se
+          // explica arriba con el motivo exacto, y decir además que falta emparejarlo mentiría.
+          emparejada: claveDeAlbum(deliverable) !== null,
+          albumPermiteDescargas: vista.permisos.descargarTodo,
+        }),
+      };
+    }),
   );
 
   return (
@@ -65,7 +88,7 @@ export async function GaleriaPanel({
         </p>
       </div>
 
-      {vistas.map(({ entrega, vista }) => (
+      {vistas.map(({ entrega, vista, panel }) => (
         <div key={entrega.id} className="space-y-3 border-t border-[var(--fo-border)] pt-4 first:border-0 first:pt-0">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">
@@ -141,6 +164,16 @@ export async function GaleriaPanel({
                 </a>
               ) : null}
             </>
+          ) : null}
+
+          {vista.permisos.administrar ? (
+            <AccesosDeOng
+              deliverableId={entrega.id}
+              accesos={panel.accesos}
+              puedeDarAcceso={panel.puedeDarAcceso}
+              porQueNo={panel.porQueNo}
+              aviso={panel.aviso}
+            />
           ) : null}
         </div>
       ))}

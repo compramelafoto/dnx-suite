@@ -566,3 +566,30 @@ export function buildTeamCompleteEmail(input: {
     signature: input.context.signature,
   });
 }
+
+/**
+ * Las fotos del evento están listas: acá va el enlace con clave para verlas y descargarlas.
+ *
+ * Es el correo que cierra el circuito de una cobertura. Dice con todas las letras que el enlace es
+ * de esa organización, y que la descarga del álbum completo la prepara SmugMug —que le va a pedir
+ * un correo— para que a nadie lo sorprenda ese pedido.
+ */
+export function buildGalleryAccessEmail(input: {
+  context: WorkspaceEmailContext;
+  eventTitle: string;
+  contactName: string;
+  url: string;
+}): EmailBody {
+  return compose({
+    subject: `Ya están las fotos de ${input.eventTitle}`,
+    greetingName: input.contactName,
+    paragraphs: [
+      `Ya están las fotos de «${input.eventTitle}».`,
+      "Las podés ver y descargar desde el enlace de abajo. No hace falta crear ninguna cuenta ni poner contraseña.",
+      "Cada foto se baja de a una desde la foto grande. Si querés el álbum completo, hay un botón que lo prepara: ahí te van a pedir tu correo y te mandan el archivo cuando está listo.",
+    ],
+    cta: { label: "Ver las fotos", url: input.url },
+    notes: ["Este enlace es de tu organización: mejor no lo compartas fuera de ella."],
+    signature: input.context.signature,
+  });
+}
