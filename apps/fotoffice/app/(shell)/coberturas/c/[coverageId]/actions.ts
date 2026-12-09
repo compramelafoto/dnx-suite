@@ -12,7 +12,7 @@ import type { AlcanceDeConvocatoria } from "@/lib/coverages/alcance";
 import { enTandas, pendientesDeAviso } from "@/lib/coverages/avisos";
 import { participaDeCoberturas } from "@/lib/coverages/colaboradores";
 import { CALL_NOTICE_BATCH_SIZE } from "@/lib/coverages/constants";
-import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
+import type { EstadoDeRol } from "@/lib/coverages/cupos";
 import {
   planPublicarConvocatoria,
   puedeCrearseConvocatoria,
@@ -28,13 +28,13 @@ import {
   buildCallPublishedEmail,
   destinatariosDeColaboradores,
   type ConvocatoriaParaVoluntario,
-  type RolDeConvocatoria,
 } from "@/lib/coverages/emails";
 import { aplicarEfectosSobreLaBusqueda } from "@/lib/coverages/equipo-server";
 import { recordEvent } from "@/lib/coverages/events";
 import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
 import { leerHoraLocal } from "@/lib/coverages/hora-local";
 import { listCollaboratorsForCallNotice } from "@/lib/coverages/repository";
+import { rolesParaElAviso } from "@/lib/coverages/convocatoria-en-palabras";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 
 /**
@@ -514,40 +514,6 @@ type ResultadoDeAvisos = {
   intentados: number;
   fallaron: number;
 };
-
-/**
- * Los roles de la cobertura, como los muestra el correo a los voluntarios.
- *
- * Los lugares libres se cuentan acá, en el momento de armar el aviso, con la misma función que
- * usa la pantalla de la convocatoria (`lugaresLibres` de `cupos.ts`): las asignaciones vivas
- * ocupan lugar aunque la persona todavía no haya contestado. Un rol completo no se esconde —el
- * correo ofrece anotarse de suplente, igual que la pantalla—, así que la lista sale entera.
- */
-function rolesParaElAviso(
-  roles: readonly {
-    name: string;
-    vacancies: number;
-    requirements: string | null;
-    minExperience: string | null;
-    equipmentRequired: string | null;
-    assignments: readonly { status: string }[];
-  }[],
-): RolDeConvocatoria[] {
-  return roles.map((r) => ({
-    name: r.name,
-    lugaresLibres: lugaresLibres({
-      vacancies: r.vacancies,
-      asignadasVivas: r.assignments.filter((a) =>
-        (ASSIGNMENT_LIVE_STATUSES as readonly string[]).includes(a.status),
-      ).length,
-      // `lugaresLibres` no la usa; se completa igual porque el tipo la pide.
-      asignadasAceptadas: 0,
-    }),
-    equipmentRequired: r.equipmentRequired,
-    requirements: r.requirements,
-    minExperience: r.minExperience,
-  }));
-}
 
 /**
  * El aviso a los colaboradores activos de que hay una convocatoria nueva.
