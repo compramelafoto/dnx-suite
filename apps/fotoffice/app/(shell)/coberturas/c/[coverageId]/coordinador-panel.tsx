@@ -21,10 +21,17 @@ export type CandidatoProps = { userId: number; nombre: string };
  * El desplegable incluye siempre la opción de dejarla sin coordinador: poner un nombre y no poder
  * sacarlo sería un callejón sin salida de los que este módulo ya tuvo (ver
  * `lib/coverages/criterios-callejones.test.ts`).
+ *
+ * **Y arranca en quien coordina hoy, no en blanco.** Arrancaba siempre en «Sin coordinador
+ * asignado», aunque arriba dijera «Andrés Preumayr»: la misma pantalla afirmaba dos cosas
+ * distintas. Peor que confuso, era destructivo — quien entraba a cambiar otra cosa y apretaba
+ * «Guardar quién coordina» sin tocar el desplegable borraba la asignación sin haberla tocado, y
+ * la organización se quedaba sin referencia. Ver `lib/coverages/coordinador-en-pantalla.test.ts`.
  */
 export function CoordinadorPanel({
   coverageId,
   coordinadorActual,
+  coordinadorActualId,
   candidatos,
   puedeCoordinar,
   puedeAsignar,
@@ -32,6 +39,8 @@ export function CoordinadorPanel({
   coverageId: string;
   /** El nombre de quien coordina hoy, o `null` si todavía nadie. */
   coordinadorActual: string | null;
+  /** Quién coordina hoy, para que el desplegable arranque en esa persona y no en blanco. */
+  coordinadorActualId: number | null;
   candidatos: CandidatoProps[];
   puedeCoordinar: boolean;
   /** Si la cobertura todavía está viva. Una cerrada o cancelada no se coordina más. */
@@ -39,6 +48,14 @@ export function CoordinadorPanel({
 }) {
   const [state, asignar, guardando] = useActionState(asignarCoordinadorAction, inicial);
   const idBase = useId();
+
+  // Con quién arranca el desplegable. Se exige que la persona esté entre los candidatos: si
+  // quien coordina perdió el permiso, su id ya no es una opción de la lista y dejarlo como valor
+  // inicial haría que el navegador cayera en la primera opción sin avisar.
+  const seleccionado =
+    coordinadorActualId !== null && candidatos.some((c) => c.userId === coordinadorActualId)
+      ? String(coordinadorActualId)
+      : "";
 
   return (
     <section className="fo-card space-y-4 p-5">
@@ -81,9 +98,13 @@ export function CoordinadorPanel({
               Le avisamos a la organización que esta persona es su referencia.
             </p>
             <select
+              // `key` fuerza a rehacer el desplegable cuando cambia quién coordina. Sin eso, al
+              // guardar, React conserva el elemento que ya estaba —`defaultValue` sólo manda la
+              // primera vez— y el desplegable seguiría mostrando el valor viejo.
+              key={seleccionado}
               id={`${idBase}-quien`}
               name="coordinatorUserId"
-              defaultValue=""
+              defaultValue={seleccionado}
               className="fo-input"
               disabled={guardando}
             >

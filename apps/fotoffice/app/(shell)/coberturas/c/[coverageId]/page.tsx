@@ -242,6 +242,7 @@ export default async function FichaCoberturaPage({
       <CoordinadorPanel
         coverageId={cobertura.id}
         coordinadorActual={coordinadorActual}
+        coordinadorActualId={coordinadorPersona ? cobertura.coordinatorUserId : null}
         candidatos={candidatosACoordinarla}
         puedeCoordinar={puedeCoordinar}
         puedeAsignar={puedeAsignarseCoordinador(cobertura.status)}
