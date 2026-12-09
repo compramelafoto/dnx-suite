@@ -659,6 +659,9 @@ importers:
 
   apps/fotoffice:
     dependencies:
+      '@aws-sdk/client-rekognition':
+        specifier: ^3.985.0
+        version: 3.1079.0
       '@aws-sdk/client-s3':
         specifier: ^3.972.0
         version: 3.1079.0
@@ -1653,9 +1656,18 @@ importers:
       '@fontsource/merriweather':
         specifier: ^5.2.11
         version: 5.2.11
+      '@fontsource/montserrat':
+        specifier: ^5.2.8
+        version: 5.3.1
+      '@fontsource/outfit':
+        specifier: ^5.2.8
+        version: 5.2.8
       '@fontsource/playfair-display':
         specifier: ^5.2.8
         version: 5.2.8
+      '@fontsource/poppins':
+        specifier: ^5.2.7
+        version: 5.3.1
       '@pdf-lib/fontkit':
         specifier: ^1.1.1
         version: 1.1.1
@@ -3223,6 +3235,9 @@ packages:
   '@fontsource/merriweather@5.2.11':
     resolution: {integrity: sha512-ZiIMeUh5iT8d73o6xlSF8GKgjV5pgiFrufYc5jZTVAfExtWKqM2vQHnsqXSFMv4ELhAcjt6Vf+5T3oVGXhAizQ==}
 
+  '@fontsource/montserrat@5.3.1':
+    resolution: {integrity: sha512-VdIu3cnNYsyqT7MNt6IV9vLdSjFnoI+ZoZwSoY6Rs28fWKsd9kZ76JcwE2i9ONC98Tkadvrhjy838WMnGa+NwQ==}
+
   '@fontsource/outfit@5.2.8':
     resolution: {integrity: sha512-rXC6g0MqD7cOBjht0bMqc43qM6lRqDLML9KXsmg9uykz0wLQhy8Z/ajrMG6iyoT3NJR+MYgU+OEHp7uHoTb+Yw==}
 
@@ -3231,6 +3246,9 @@ packages:
 
   '@fontsource/plus-jakarta-sans@5.2.8':
     resolution: {integrity: sha512-P5qE49fqdeD+7DXH1KBxmMPlB17LTz1zvBhFH0tFzfnYTKVJVyb0pR6plh0ZGXxcB+Oayb54FZZw3V42/DawTw==}
+
+  '@fontsource/poppins@5.3.1':
+    resolution: {integrity: sha512-sH7ktN6Hs8VatX6SgvQCVDXk3HonZZNMPhjJT3PaY/4qhzDWKDcqydQG/550sqbjiSLrEqHTsr0EnAT+zcgq/A==}
 
   '@fontsource/sacramento@5.2.8':
     resolution: {integrity: sha512-f2G+HIFZ7PGUxJPlm+TT6eH0HnlAQigMOCDIHXO/112LaxYA7NsTX3rczkrJLxJnycl91XyQ/0GfGLwpBkAuiw==}
@@ -9509,11 +9527,15 @@ snapshots:
 
   '@fontsource/merriweather@5.2.11': {}
 
+  '@fontsource/montserrat@5.3.1': {}
+
   '@fontsource/outfit@5.2.8': {}
 
   '@fontsource/playfair-display@5.2.8': {}
 
   '@fontsource/plus-jakarta-sans@5.2.8': {}
+
+  '@fontsource/poppins@5.3.1': {}
 
   '@fontsource/sacramento@5.2.8': {}
 

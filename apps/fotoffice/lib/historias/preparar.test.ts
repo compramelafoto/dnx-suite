@@ -134,6 +134,8 @@ const H = vi.hoisted(() => {
     fechaDeToma: vi.fn(() => null as string | null),
     elegirSpy: vi.fn((..._a: any[]) => {}),
     plantillaSpy: vi.fn((_i: any) => {}),
+    /** Detector de caras simulado; null = Rekognition sin configurar. */
+    detector: null as null | ((b: Buffer) => Promise<any[]>),
   };
 });
 
@@ -145,6 +147,7 @@ vi.mock("./cuentas", () => ({ verificarCuentasDnx: H.verificar }));
 vi.mock("./fechas-servidor", () => ({ leerFechasDeGaleria: H.leerFechas }));
 vi.mock("./medir-foto", async (orig) => ({ ...(await orig<object>()), medirFoto: H.medirFoto }));
 vi.mock("./render", () => ({ dibujarCollage: H.dibujar }));
+vi.mock("./caras", () => ({ detectorDeCaras: () => H.detector }));
 vi.mock("./almacen-historias", () => ({
   claveHistoria: (w: string, h: string) => `historias/${w}/${h}.jpg`,
   guardarHistoria: H.guardar,
@@ -214,6 +217,7 @@ beforeEach(() => {
   H.send.mockImplementation(async (cmd: any) => ({ Body: { transformToByteArray: async () => new TextEncoder().encode(cmd.input.Key) } }));
   H.medirFoto.mockImplementation(async (b: Buffer) => medidaDe(b.toString()));
   H.fechaDeToma.mockReturnValue(null);
+  H.detector = null;
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
@@ -476,6 +480,34 @@ describe("prepararUna", () => {
     await prepararUna("h1");
     expect(H.send.mock.calls.some((c) => c[0].input.Range)).toBe(false);
     expect(H.plantillaSpy.mock.calls[0]![0]).toMatchObject({ tipo: "XV", nocturna: false });
+  });
+
+  it("sobria con caras detectadas: va a pantalla llena y pasa el recorte de cada foto", async () => {
+    galeria("g1", { name: "Boda de Ana y Luis", tipoEvento: "BODA" });
+    historia();
+    H.detector = vi.fn(async () => [{ left: 0.45, top: 0.25, width: 0.08, height: 0.1 }]);
+    await prepararUna("h1");
+    const llamada = H.dibujar.mock.calls[0]![0];
+    expect(llamada.plantilla.id).toMatch(/^lleno-/);
+    expect(llamada.recortes).toHaveLength(llamada.plantilla.fotos);
+    expect(llamada.fotos).toHaveLength(llamada.plantilla.fotos);
+    const h = H.db.historias.find((x) => x.id === "h1")!;
+    expect(h.plantillaId).toBe(llamada.plantilla.id);
+    expect(new Set(h.fotoIds).size).toBe(llamada.plantilla.fotos);
+  });
+
+  it("sin caras en las fotos, sin detector o si el detector falla: fotos enteras, sin recortes", async () => {
+    galeria("g1", { name: "Boda de Ana y Luis", tipoEvento: "BODA" });
+    for (const detector of [null, vi.fn(async () => []), vi.fn(async () => { throw new Error("sin cupo"); })]) {
+      H.db.historias = [];
+      H.dibujar.mockClear();
+      H.detector = detector;
+      historia();
+      await prepararUna("h1");
+      const llamada = H.dibujar.mock.calls[0]![0];
+      expect(llamada.plantilla.id).not.toMatch(/^lleno-/);
+      expect(llamada.recortes).toBeUndefined();
+    }
   });
 
   it("no repite las dos últimas plantillas de la cuenta", async () => {

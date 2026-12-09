@@ -3,6 +3,7 @@ import type { Cuenta } from "../plan";
 import type { TipoEvento } from "../tipo-evento";
 import { LOGO_ASPECTO } from "./logos";
 import { LOGO_REF, LOGO_REF_OSCURO } from "./recursos";
+import { repartir, type FotoConCaras, type HuecoLleno, type Reparto } from "./encuadre";
 
 export { LOGO_REF, LOGO_REF_OSCURO, leerRecursoHistoria } from "./recursos";
 export { LOGO_ASPECTO } from "./logos";
@@ -13,7 +14,7 @@ export { LOGO_ASPECTO } from "./logos";
  * Estilo (spec 11.1, después de que Daniel rechazó las primeras 29): sobrio y editorial, como
  * un estudio de fotografía de alta gama. Las fotos son las protagonistas: van derechas, enteras
  * y con márgenes generosos sobre un fondo liso (blanco, negro, grafito o crema). Una sola
- * tipografía recta por pieza (DM Sans o Playfair Display, sin cursiva), un logo chico y como
+ * tipografía recta por pieza (Montserrat, Poppins u Outfit, sin cursiva), un logo chico y como
  * único texto el nombre del evento («XV Valen», «Boda de Iván y Yami»). Nada de frases,
  * cursivas doradas, círculos, neón, degradados, polaroids ni fotos inclinadas.
  *
@@ -56,9 +57,14 @@ export type PlantillaHistoria = {
   /** EVENTO: historias del evento. DEDICATORIA: aniversarios y cumpleaños. */
   uso: "EVENTO" | "DEDICATORIA";
   estilo: Estilo;
-  fotos: 1 | 2 | 3 | 4;
+  fotos: 1 | 2 | 3 | 4 | 5;
   /** Forma del hueco de foto1…fotoN, en orden: cada uno recibe una foto de esa forma. */
   huecos: Aspecto[];
+  /**
+   * Collage lleno (spec 12): los huecos no tienen la proporción de la cámara; cada foto se
+   * recorta cuidando las caras (ver ./encuadre.ts). Sólo están en `PLANTILLAS_LLENAS`.
+   */
+  lleno?: true;
   tipos: TipoEvento[] | "TODOS";
   /** Color del logo: blanco sobre fondo oscuro, negro sobre fondo claro. */
   tintaLogo: "BLANCA" | "NEGRA";
@@ -80,7 +86,8 @@ const C = {
   gris: "#8a8a8a",
 } as const;
 
-type Fuente = "dmSans" | "playfairDisplay";
+/** Montserrat para mayúsculas, Poppins para los títulos grandes y Outfit para el resto. */
+type Fuente = "montserrat" | "poppins" | "outfit";
 
 // ---------------------------------------------------------------------------
 // Piezas
@@ -194,6 +201,7 @@ type Definicion = {
   fondo: string;
   tintaLogo: PlantillaHistoria["tintaLogo"];
   bloques: DesignBlock[];
+  lleno?: true;
 };
 
 function armar(d: Definicion): PlantillaHistoria {
@@ -205,7 +213,7 @@ function armar(d: Definicion): PlantillaHistoria {
     if (!b) break;
     huecos.push(b.height > b.width ? "VERTICAL" : "HORIZONTAL");
   }
-  if (huecos.length < 1 || huecos.length > 4) throw new Error(`Plantilla ${d.id}: ${huecos.length} fotos`);
+  if (huecos.length < 1 || huecos.length > (d.lleno ? 5 : 4)) throw new Error(`Plantilla ${d.id}: ${huecos.length} fotos`);
   return {
     id: d.id,
     nombre: d.nombre,
@@ -215,6 +223,7 @@ function armar(d: Definicion): PlantillaHistoria {
     huecos,
     tipos: "TODOS",
     tintaLogo: d.tintaLogo,
+    ...(d.lleno ? { lleno: true as const } : {}),
     contract: contrato(uso, huecos.length),
     document: {
       schemaVersion: 1,
@@ -239,7 +248,7 @@ const horizontalBlanca = armar({
   tintaLogo: "NEGRA",
   bloques: [
     fotoH(1, 60, 520, 960),
-    texto("nombre", NOMBRE, 60, 1210, 960, { px: 58, font: "dmSans", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1210, 960, { px: 58, font: "outfit", color: C.tinta }),
     logoCentrado(1360, 96),
   ],
 });
@@ -252,7 +261,7 @@ const horizontalNegra = armar({
   bloques: [
     logoCentrado(420, 100),
     fotoH(1, 0, 600, STORY_W),
-    texto("nombre", NOMBRE, 60, 1380, 960, { px: 46, font: "dmSans", color: C.claro, upper: true }),
+    texto("nombre", NOMBRE, 60, 1380, 960, { px: 46, font: "montserrat", color: C.claro, upper: true }),
   ],
 });
 
@@ -262,7 +271,7 @@ const horizontalCrema = armar({
   fondo: C.crema,
   tintaLogo: "NEGRA",
   bloques: [
-    texto("nombre", NOMBRE, 60, 520, 960, { px: 74, font: "playfairDisplay", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 520, 960, { px: 74, font: "poppins", color: C.tinta }),
     filete("filete", 500, 650, 80, C.tinta),
     fotoH(1, 90, 700, 900),
     logoCentrado(1400, 90),
@@ -280,7 +289,7 @@ const verticalBlanca = armar({
   tintaLogo: "NEGRA",
   bloques: [
     fotoV(1, 160, 250, 760),
-    texto("nombre", NOMBRE, 60, 1420, 960, { px: 54, font: "dmSans", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1420, 960, { px: 54, font: "outfit", color: C.tinta }),
     logoCentrado(1530, 84),
   ],
 });
@@ -292,7 +301,7 @@ const verticalNegra = armar({
   tintaLogo: "BLANCA",
   bloques: [
     fotoV(1, 90, 150, 900),
-    texto("nombre", NOMBRE, 90, 1548, 780, { px: 46, font: "dmSans", color: C.claro, align: "left", upper: true, h: 90 }),
+    texto("nombre", NOMBRE, 90, 1548, 780, { px: 46, font: "montserrat", color: C.claro, align: "left", upper: true, h: 90 }),
     logo(900, 1540, 90),
   ],
 });
@@ -303,7 +312,7 @@ const verticalGrafito = armar({
   fondo: C.grafito,
   tintaLogo: "BLANCA",
   bloques: [
-    texto("nombre", NOMBRE, 60, 300, 960, { px: 68, font: "playfairDisplay", color: C.claro }),
+    texto("nombre", NOMBRE, 60, 300, 960, { px: 68, font: "poppins", color: C.claro }),
     fotoV(1, 200, 430, 680),
     logoCentrado(1520, 84),
   ],
@@ -321,7 +330,7 @@ const dosHorizontalesBlanca = armar({
   bloques: [
     fotoH(1, 90, 300, 900),
     fotoH(2, 90, 930, 900),
-    texto("nombre", NOMBRE, 90, 1572, 780, { px: 44, font: "dmSans", color: C.tinta, align: "left", h: 80 }),
+    texto("nombre", NOMBRE, 90, 1572, 780, { px: 44, font: "outfit", color: C.tinta, align: "left", h: 80 }),
     logo(910, 1572, 80),
   ],
 });
@@ -332,7 +341,7 @@ const dosHorizontalesNegra = armar({
   fondo: C.negro,
   tintaLogo: "BLANCA",
   bloques: [
-    texto("nombre", NOMBRE, 60, 268, 800, { px: 42, font: "dmSans", color: C.claro, align: "left", upper: true, h: 84 }),
+    texto("nombre", NOMBRE, 60, 268, 800, { px: 42, font: "montserrat", color: C.claro, align: "left", upper: true, h: 84 }),
     logo(940, 262, 80),
     fotoH(1, 60, 380, 960),
     fotoH(2, 60, 1040, 960),
@@ -347,7 +356,7 @@ const dosHorizontalesEscalonadas = armar({
   bloques: [
     fotoH(1, 60, 330, 780),
     fotoH(2, 240, 880, 780),
-    texto("nombre", NOMBRE, 60, 1450, 820, { px: 62, font: "playfairDisplay", color: C.tinta, align: "left", h: 100 }),
+    texto("nombre", NOMBRE, 60, 1450, 820, { px: 62, font: "poppins", color: C.tinta, align: "left", h: 100 }),
     logo(930, 1440, 90),
   ],
 });
@@ -365,7 +374,7 @@ const tresHorizontalesGrandeArriba = armar({
     fotoH(1, 60, 290, 960),
     fotoH(2, 60, 960, 465),
     fotoH(3, 555, 960, 465),
-    texto("nombre", NOMBRE, 60, 1340, 960, { px: 54, font: "dmSans", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1340, 960, { px: 54, font: "outfit", color: C.tinta }),
     logoCentrado(1470, 84),
   ],
 });
@@ -379,7 +388,7 @@ const tresHorizontalesGrandeAbajo = armar({
     fotoH(1, 60, 300, 465),
     fotoH(2, 555, 300, 465),
     fotoH(3, 60, 640, 960),
-    texto("nombre", NOMBRE, 60, 1350, 960, { px: 68, font: "playfairDisplay", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1350, 960, { px: 68, font: "poppins", color: C.tinta }),
     logoCentrado(1490, 84),
   ],
 });
@@ -394,7 +403,7 @@ const tresHorizontalesColumna = armar({
     fotoH(2, 60, 740, 660),
     fotoH(3, 60, 1200, 660),
     logo(760, 280, 100),
-    texto("nombre", NOMBRE, 760, 1340, 270, { px: 44, font: "dmSans", color: C.claro, align: "left", valign: "bottom", lines: 4, lh: 1.15, h: 300 }),
+    texto("nombre", NOMBRE, 760, 1340, 270, { px: 44, font: "outfit", color: C.claro, align: "left", valign: "bottom", lines: 4, lh: 1.15, h: 300 }),
   ],
 });
 
@@ -413,7 +422,7 @@ const cuatroHorizontalesGrilla = armar({
     fotoH(2, 555, 630, 495),
     fotoH(3, 30, 990, 495),
     fotoH(4, 555, 990, 495),
-    texto("nombre", NOMBRE, 60, 1380, 960, { px: 54, font: "dmSans", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1380, 960, { px: 54, font: "outfit", color: C.tinta }),
   ],
 });
 
@@ -428,7 +437,7 @@ const cuatroHorizontalesTira = armar({
     fotoH(3, 390, 1110, 300),
     fotoH(4, 720, 1110, 300),
     filete("filete", 60, 1370, 960, "#3a3a3a", 1),
-    texto("nombre", NOMBRE, 60, 1400, 820, { px: 44, font: "dmSans", color: C.claro, align: "left", upper: true, h: 90 }),
+    texto("nombre", NOMBRE, 60, 1400, 820, { px: 44, font: "montserrat", color: C.claro, align: "left", upper: true, h: 90 }),
     logo(940, 1396, 80),
   ],
 });
@@ -439,7 +448,7 @@ const cuatroHorizontalesCrema = armar({
   fondo: C.crema,
   tintaLogo: "NEGRA",
   bloques: [
-    texto("nombre", NOMBRE, 60, 480, 960, { px: 68, font: "playfairDisplay", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 480, 960, { px: 68, font: "poppins", color: C.tinta }),
     fotoH(1, 60, 620, 465),
     fotoH(2, 555, 620, 465),
     fotoH(3, 60, 960, 465),
@@ -466,7 +475,7 @@ const verticalYDosHorizontales = armar({
     fotoV(1, 40, 460, ANCHO_V_MEZCLA),
     fotoH(2, 60 + ANCHO_V_MEZCLA, 460, ANCHO_H_MEZCLA),
     fotoH(3, 60 + ANCHO_V_MEZCLA, 480 + (ANCHO_H_MEZCLA * 2) / 3, ANCHO_H_MEZCLA),
-    texto("nombre", NOMBRE, 60, 1250, 960, { px: 54, font: "dmSans", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1250, 960, { px: 54, font: "outfit", color: C.tinta }),
     logoCentrado(1380, 84),
   ],
 });
@@ -480,7 +489,7 @@ const horizontalYVertical = armar({
     fotoH(1, 60, 280, 960),
     fotoV(2, 60, 950, 440),
     logo(560, 950, 90),
-    texto("nombre", NOMBRE, 560, 1300, 460, { px: 64, font: "playfairDisplay", color: C.tinta, align: "left", valign: "bottom", lines: 3, lh: 1.1, h: 310 }),
+    texto("nombre", NOMBRE, 560, 1300, 460, { px: 64, font: "poppins", color: C.tinta, align: "left", valign: "bottom", lines: 3, lh: 1.1, h: 310 }),
   ],
 });
 
@@ -493,7 +502,7 @@ const dosVerticales = armar({
     logoCentrado(450, 90),
     fotoV(1, 40, 600, 485),
     fotoV(2, 555, 600, 485),
-    texto("nombre", NOMBRE, 60, 1390, 960, { px: 46, font: "dmSans", color: C.claro, upper: true }),
+    texto("nombre", NOMBRE, 60, 1390, 960, { px: 46, font: "montserrat", color: C.claro, upper: true }),
   ],
 });
 
@@ -506,7 +515,7 @@ const horizontalYDosVerticales = armar({
     fotoH(1, 90, 270, 900),
     fotoV(2, 90, 900, 435),
     fotoV(3, 555, 900, 435),
-    texto("nombre", NOMBRE, 90, 1582, 800, { px: 42, font: "dmSans", color: C.tinta, align: "left", h: 76 }),
+    texto("nombre", NOMBRE, 90, 1582, 800, { px: 42, font: "outfit", color: C.tinta, align: "left", h: 76 }),
     logo(920, 1582, 70),
   ],
 });
@@ -523,8 +532,8 @@ const dedicatoriaBlanca = armar({
   tintaLogo: "NEGRA",
   bloques: [
     fotoV(1, 180, 250, 720),
-    texto("titulo", TITULO, 60, 1365, 960, { px: 70, font: "dmSans", color: C.tinta }),
-    texto("nombre", NOMBRE, 60, 1455, 960, { px: 42, font: "dmSans", color: C.gris }),
+    texto("titulo", TITULO, 60, 1365, 960, { px: 70, font: "outfit", color: C.tinta }),
+    texto("nombre", NOMBRE, 60, 1455, 960, { px: 42, font: "outfit", color: C.gris }),
     logoCentrado(1560, 76),
   ],
 });
@@ -538,8 +547,8 @@ const dedicatoriaNegra = armar({
   bloques: [
     logoCentrado(262, 84),
     fotoV(1, 190, 390, 700),
-    texto("titulo", TITULO, 60, 1455, 960, { px: 78, font: "playfairDisplay", color: C.claro }),
-    texto("nombre", NOMBRE, 60, 1560, 960, { px: 46, font: "playfairDisplay", color: C.gris }),
+    texto("titulo", TITULO, 60, 1455, 960, { px: 78, font: "poppins", color: C.claro }),
+    texto("nombre", NOMBRE, 60, 1560, 960, { px: 46, font: "poppins", color: C.gris }),
   ],
 });
 
@@ -550,10 +559,10 @@ const dedicatoriaCrema = armar({
   fondo: C.crema,
   tintaLogo: "NEGRA",
   bloques: [
-    texto("titulo", TITULO, 90, 262, 900, { px: 76, font: "playfairDisplay", color: C.tinta, align: "left", h: 100 }),
+    texto("titulo", TITULO, 90, 262, 900, { px: 76, font: "poppins", color: C.tinta, align: "left", h: 100 }),
     fotoV(1, 90, 390, 760),
     logo(880, 1414, 110),
-    texto("nombre", NOMBRE, 90, 1560, 900, { px: 48, font: "playfairDisplay", color: C.tinta, align: "left", h: 80 }),
+    texto("nombre", NOMBRE, 90, 1560, 900, { px: 48, font: "poppins", color: C.tinta, align: "left", h: 80 }),
   ],
 });
 
@@ -638,7 +647,7 @@ function envolver(...bs: DesignBlock[]) {
 }
 
 const nombreNeon = (y: number, color = TEXTO_NOCHE, px = 46) =>
-  texto("nombre", NOMBRE, 60, y, 960, { px, font: "dmSans", color, upper: true });
+  texto("nombre", NOMBRE, 60, y, 960, { px, font: "montserrat", color, upper: true });
 
 const neonMarcoRosa = (() => {
   const f1 = fotoH(1, 110, 620, 860);
@@ -677,7 +686,7 @@ const neonDosHorizontalesCian = (() => {
       ...marcoNeon("marco", envolver(f1, f2), NEON.cian),
       f1,
       f2,
-      texto("nombre", NOMBRE, 102, 1562, 780, { px: 42, font: "dmSans", color: TEXTO_NOCHE, align: "left", upper: true, h: 76 }),
+      texto("nombre", NOMBRE, 102, 1562, 780, { px: 42, font: "montserrat", color: TEXTO_NOCHE, align: "left", upper: true, h: 76 }),
       logo(898, 1562, 80),
     ],
   });
@@ -815,6 +824,157 @@ const neonVerticalLineas = (() => {
  * Orden pensado para que dos seguidas cambien de fondo y de forma. No se rota por orden: la
  * elige `elegirPlantilla` según las fotos que hay y la semilla.
  */
+
+// ---------------------------------------------------------------------------
+// Llenas (spec 12): las fotos ocupan casi toda la historia
+// ---------------------------------------------------------------------------
+
+/** Borde, separación entre fotos y área de fotos de las llenas. */
+const LLENO = { borde: 30, separacion: 14, fotosHasta: 1550 } as const;
+/** Lo que tapa Instagram arriba (foto de perfil y nombre): ahí no puede quedar una cara. */
+export const TAPADO_ARRIBA = 200;
+
+/** Diseños de huecos en fracciones del área de fotos: [x, y, ancho, alto]. */
+const DISENOS_LLENOS: Record<string, { nombre: string; huecos: [number, number, number, number][] }> = {
+  "dos-apiladas": { nombre: "Dos fotos apiladas, la de arriba más grande", huecos: [[0, 0, 1, 0.56], [0, 0.56, 1, 0.44]] },
+  "tres-arriba-grande": {
+    nombre: "Una grande arriba y dos abajo",
+    huecos: [[0, 0, 1, 0.56], [0, 0.56, 0.5, 0.44], [0.5, 0.56, 0.5, 0.44]],
+  },
+  "tres-columna": {
+    nombre: "Una alta a la izquierda y dos apiladas a la derecha",
+    huecos: [[0, 0, 0.56, 1], [0.56, 0, 0.44, 0.5], [0.56, 0.5, 0.44, 0.5]],
+  },
+  "tres-filas": { nombre: "Tres franjas a todo el ancho", huecos: [[0, 0, 1, 0.34], [0, 0.34, 1, 0.33], [0, 0.67, 1, 0.33]] },
+  "cuatro-grilla": {
+    nombre: "Cuatro en grilla de dos por dos",
+    huecos: [[0, 0, 0.5, 0.5], [0.5, 0, 0.5, 0.5], [0, 0.5, 0.5, 0.5], [0.5, 0.5, 0.5, 0.5]],
+  },
+  "cuatro-grande-arriba": {
+    nombre: "Una grande arriba y tres abajo",
+    huecos: [[0, 0, 1, 0.55], [0, 0.55, 0.34, 0.45], [0.34, 0.55, 0.33, 0.45], [0.67, 0.55, 0.33, 0.45]],
+  },
+  "cinco-mosaico": {
+    nombre: "Mosaico de cinco: dos a la izquierda y tres a la derecha",
+    huecos: [[0, 0, 0.58, 0.6], [0, 0.6, 0.58, 0.4], [0.58, 0, 0.42, 0.34], [0.58, 0.34, 0.42, 0.33], [0.58, 0.67, 0.42, 0.33]],
+  },
+};
+
+function huecosLlenos(disenio: [number, number, number, number][]): DesignBlock[] {
+  const { borde: m, separacion: g, fotosHasta } = LLENO;
+  const aw = STORY_W - 2 * m;
+  const ah = fotosHasta - m;
+  return disenio.map(([x, y, w, h], i) => {
+    // Media separación en cada borde interno.
+    const x0 = m + x * aw + (x > 0 ? g / 2 : 0);
+    const y0 = m + y * ah + (y > 0 ? g / 2 : 0);
+    const x1 = m + (x + w) * aw - (x + w < 0.999 ? g / 2 : 0);
+    const y1 = m + (y + h) * ah - (y + h < 0.999 ? g / 2 : 0);
+    return hueco(i + 1, Math.round(x0), Math.round(y0), Math.round(x1 - x0), Math.round(y1 - y0));
+  });
+}
+
+type FondoLleno = { sufijo: string; fondo: string; tinta: string; tintaLogo: PlantillaHistoria["tintaLogo"]; font: Fuente; upper?: true };
+const FONDOS_LLENOS: FondoLleno[] = [
+  { sufijo: "blanca", fondo: C.blanco, tinta: C.tinta, tintaLogo: "NEGRA", font: "outfit" },
+  { sufijo: "negra", fondo: C.negro, tinta: C.claro, tintaLogo: "BLANCA", font: "montserrat", upper: true },
+  { sufijo: "crema", fondo: C.crema, tinta: C.tinta, tintaLogo: "NEGRA", font: "poppins" },
+  { sufijo: "grafito", fondo: C.grafito, tinta: C.claro, tintaLogo: "BLANCA", font: "outfit" },
+];
+
+/** Nombre a la izquierda y logo a la derecha, en la franja de abajo (dentro de la zona segura). */
+function pieLleno(f: FondoLleno): DesignBlock[] {
+  const y = LLENO.fotosHasta + 22;
+  const anchoLogo = 104;
+  return [
+    texto("nombre", NOMBRE, LLENO.borde, y, STORY_W - 2 * LLENO.borde - anchoLogo - 30, {
+      px: f.upper ? 44 : 54,
+      font: f.font,
+      color: f.tinta,
+      align: "left",
+      upper: f.upper,
+      h: 80,
+    }),
+    logo(STORY_W - LLENO.borde - anchoLogo, y + 40 - Math.round(anchoLogo / LOGO_ASPECTO / 2), anchoLogo),
+  ];
+}
+
+/**
+ * Las llenas: cada diseño con dos fondos (uno claro y uno oscuro, alternando entre los cuatro),
+ * así hay variedad sin repetir siempre el mismo color.
+ */
+export const PLANTILLAS_LLENAS: PlantillaHistoria[] = Object.entries(DISENOS_LLENOS).flatMap(([id, d], k) =>
+  [FONDOS_LLENOS[(k * 2) % 4]!, FONDOS_LLENOS[(k * 2 + 1) % 4]!].map((f) =>
+    armar({
+      id: `lleno-${id}-${f.sufijo}`,
+      nombre: `${d.nombre}, a pantalla llena sobre ${f.sufijo}`,
+      fondo: f.fondo,
+      tintaLogo: f.tintaLogo,
+      lleno: true,
+      bloques: [...huecosLlenos(d.huecos), ...pieLleno(f)],
+    }),
+  ),
+);
+
+/** Los huecos de una llena, con cuánto de cada uno tapa Instagram arriba. */
+export function huecosParaEncuadre(p: PlantillaHistoria): HuecoLleno[] {
+  const bloques = p.document.sides.flatMap((s) => s.blocks);
+  return Array.from({ length: p.fotos }, (_, i) => {
+    const b = bloques.find((x) => x.type === "image" && x.variableKey === `foto${i + 1}`)!;
+    return { ancho: b.width, alto: b.height, tapadoArriba: Math.max(0, TAPADO_ARRIBA - b.y) };
+  });
+}
+
+/** El diseño de una llena, sin el color: `lleno-tres-filas-crema` → `tres-filas`. */
+export function disenioDeLlena(id: string): string | null {
+  const m = /^lleno-(.+)-(blanca|negra|crema|grafito)$/.exec(id);
+  return m ? m[1]! : null;
+}
+
+/** Un reparto se acepta si ningún hueco queda flojo (cara diminuta, mala composición, mucho recorte). */
+const HUECO_MINIMO = -0.1;
+/** Entre las de la misma cantidad de fotos, sólo compiten las que no están muy por debajo de la mejor. */
+const TOLERANCIA = 0.15;
+
+/**
+ * Elige la llena y el reparto de fotos (spec 12):
+ * - Descarta las de los dos últimos diseños de la cuenta (sin importar el color), salvo que no
+ *   quede otra.
+ * - De las que se pueden armar sin cortar caras y sin ningún hueco flojo, prefiere las de más
+ *   fotos (un collage más rico); entre esas, varía según la semilla dentro de las que están
+ *   cerca de la mejor.
+ * `null` si ninguna se puede armar así.
+ */
+export function elegirLlena(input: {
+  fotos: FotoConCaras[];
+  ultimasDeLaCuenta: string[];
+  semilla: number;
+}): { plantilla: PlantillaHistoria; reparto: Reparto } | null {
+  const recientes = new Set(
+    input.ultimasDeLaCuenta
+      .slice(0, 2)
+      .map(disenioDeLlena)
+      .filter((d): d is string => d !== null),
+  );
+  const r = mezclar(input.semilla);
+  const posibles = PLANTILLAS_LLENAS.filter((p) => p.fotos <= input.fotos.length);
+  const elegir = (lista: PlantillaHistoria[]) => {
+    const aptas = lista.flatMap((p) => {
+      const reparto = repartir(input.fotos, huecosParaEncuadre(p));
+      if (!reparto || Math.min(...reparto.valores) < HUECO_MINIMO) return [];
+      return [{ plantilla: p, reparto, media: reparto.puntaje / p.fotos }];
+    });
+    if (aptas.length === 0) return null;
+    const masFotos = Math.max(...aptas.map((a) => a.plantilla.fotos));
+    const deEsas = aptas.filter((a) => a.plantilla.fotos === masFotos);
+    const tope = Math.max(...deEsas.map((a) => a.media));
+    const cerca = deEsas.filter((a) => a.media >= tope - TOLERANCIA);
+    const a = cerca[r % cerca.length]!;
+    return { plantilla: a.plantilla, reparto: a.reparto };
+  };
+  return elegir(posibles.filter((p) => !recientes.has(disenioDeLlena(p.id)!))) ?? elegir(posibles);
+}
+
 export const PLANTILLAS: PlantillaHistoria[] = [
   horizontalBlanca,
   dosHorizontalesNegra,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import sharp from "sharp";
-import { PLANTILLAS } from "./collages/plantillas";
+import { PLANTILLAS, PLANTILLAS_LLENAS } from "./collages/plantillas";
 import { dibujarCollage } from "./render";
 
 async function foto(w: number, h: number, color: string): Promise<Buffer> {
@@ -54,6 +54,26 @@ describe("dibujarCollage", () => {
     const plantilla = PLANTILLAS.find((p) => p.uso === "DEDICATORIA")!;
     const bytes = await dibujarCollage({ plantilla, fotos: [await foto(800, 1200, "#777")], nombre: "Valen", titulo: "Felices 16", cuenta: "FOTOGRAFIA" });
     expect((await sharp(bytes).metadata()).height).toBe(1920);
+  }, 20000);
+
+  it("llena: corta la parte de la foto que dice el recorte y la lleva al tamaño del hueco", async () => {
+    const plantilla = PLANTILLAS_LLENAS.find((p) => p.fotos === 2)!;
+    // Mitad izquierda verde y derecha azul; el recorte pide sólo la mitad derecha.
+    const verde = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#00c000" } }).png().toBuffer();
+    const azul = await sharp({ create: { width: 600, height: 800, channels: 3, background: "#0000d0" } }).png().toBuffer();
+    const partida = await sharp({ create: { width: 1200, height: 800, channels: 3, background: "#000" } })
+      .composite([{ input: verde, left: 0, top: 0 }, { input: azul, left: 600, top: 0 }])
+      .jpeg()
+      .toBuffer();
+    const recorte = { left: 0.55, top: 0, width: 0.45, height: 1 };
+    const bytes = await dibujarCollage({ plantilla, fotos: [partida, partida], nombre: "XV Valen", cuenta: "ESTUDIO", recortes: [recorte, recorte] });
+    const hueco = plantilla.document.sides[0]!.blocks.find((b) => b.type === "image" && b.variableKey === "foto1")!;
+    for (const x of [hueco.x + 10, hueco.x + hueco.width - 10]) {
+      const [r, g, b] = await pixel(bytes, x, hueco.y + hueco.height / 2);
+      expect(b, `x=${x}`).toBeGreaterThan(150);
+      expect(g).toBeLessThan(80);
+      expect(r).toBeLessThan(80);
+    }
   }, 20000);
 
   it("falla si faltan fotos", async () => {

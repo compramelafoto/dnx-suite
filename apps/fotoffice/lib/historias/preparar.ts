@@ -5,7 +5,9 @@ import { bucketR2Privado, clienteR2Privado } from "@/lib/ficha/adjuntos-r2";
 import { BYTES_EXIF, fechaDeToma } from "@/lib/fotolibro/modo/exif";
 import { leerAjustes } from "./ajustes";
 import { claveHistoria, guardarHistoria } from "./almacen-historias";
-import { asignarFotos, elegirPlantilla, elegirPlantillaDedicatoria, type PlantillaHistoria } from "./collages/plantillas";
+import { detectorDeCaras } from "./caras";
+import type { FotoConCaras, Recorte } from "./collages/encuadre";
+import { asignarFotos, elegirLlena, elegirPlantilla, elegirPlantillaDedicatoria, type PlantillaHistoria } from "./collages/plantillas";
 import { verificarCuentasDnx } from "./cuentas";
 import { elegirFotos, type Candidata } from "./elegir-fotos";
 import { leerFechasDeGaleria } from "./fechas-servidor";
@@ -123,6 +125,41 @@ async function sesionNocturna(fotos: readonly FotoDeGaleria[], medidas: Medidas)
 }
 
 /**
+ * Collage lleno (spec 12): detecta las caras de las fotos elegidas y busca una plantilla llena
+ * que las respete. `null` (y se queda la plantilla de fotos enteras) si no hay detector
+ * configurado, si falla, o si ninguna llena se puede armar sin cortar a nadie.
+ * Las fotos que baja quedan en `bytes` para no bajarlas de nuevo.
+ */
+async function intentarLlena(input: {
+  ids: string[];
+  fotos: readonly FotoDeGaleria[];
+  bytes: Map<string, Buffer>;
+  medidas: Medidas;
+  ultimasDeLaCuenta: string[];
+  semilla: number;
+}): Promise<{ plantilla: PlantillaHistoria; elegidas: string[]; recortes: Recorte[] } | null> {
+  const detectar = detectorDeCaras();
+  if (!detectar || input.ids.length < 2) return null;
+  const conCaras: FotoConCaras[] = [];
+  try {
+    for (const id of input.ids) {
+      const f = input.fotos.find((x) => x.id === id);
+      const b = input.bytes.get(id) ?? (f?.viewKey ? await bajar(f.viewKey) : null);
+      const m = input.medidas.get(id);
+      if (!b || !m) return null;
+      input.bytes.set(id, b);
+      conCaras.push({ ancho: m.ancho, alto: m.alto, caras: await detectar(b) });
+    }
+  } catch (e) {
+    console.error("[historias] no se pudieron detectar las caras; va con fotos enteras", e instanceof Error ? e.message : e);
+    return null;
+  }
+  const r = elegirLlena({ fotos: conCaras, ultimasDeLaCuenta: input.ultimasDeLaCuenta, semilla: input.semilla });
+  if (!r) return null;
+  return { plantilla: r.plantilla, elegidas: r.reparto.orden.map((i) => input.ids[i]!), recortes: r.reparto.recortes };
+}
+
+/**
  * Prepara una historia en PREPARANDO: elige las fotos, elige la plantilla, la dibuja, la guarda en
  * el R2 privado, crea su `DnxSocialPublishRequest` y la pasa a PROGRAMADA.
  *
@@ -185,6 +222,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
     let elegidas: string[];
     let nombre: string | null;
     let titulo: string | null = null;
+    let recortes: Recorte[] | undefined;
     if (dedicatoria) {
       let ids = elegirFotos(cands, usadas, 1, { preferir: "VERTICAL" });
       if (ids.length === 0) ids = elegirFotos(cands, new Set(), 1, { preferir: "VERTICAL" });
@@ -215,6 +253,18 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       const orden = asignarFotos(plantilla, aspectos) ?? ids.slice(0, plantilla.fotos).map((_, i) => i);
       elegidas = orden.map((i) => ids[i]!);
       nombre = nombreParaPieza(g.nombreHistoria, g.name, tipo);
+      // Sobria: si se puede, a pantalla llena recortando sin cortar caras (spec 12).
+      if (plantilla.estilo === "SOBRIO") {
+        const llena = await intentarLlena({
+          ids: elegirFotos(cands, usadas, 5),
+          fotos,
+          bytes,
+          medidas,
+          ultimasDeLaCuenta: previas.map((p) => p.plantillaId as string),
+          semilla,
+        });
+        if (llena) ({ plantilla, elegidas, recortes } = llena);
+      }
     }
 
     // Las fotos que no se bajaron en esta llamada (medidas de antes) se bajan ahora.
@@ -226,7 +276,7 @@ export async function prepararUna(historiaId: string, opciones: { medidas?: Medi
       buffers.push(b);
     }
 
-    const jpeg = await dibujarCollage({ plantilla, fotos: buffers, nombre, titulo, cuenta });
+    const jpeg = await dibujarCollage({ plantilla, fotos: buffers, nombre, titulo, cuenta, recortes });
     archivoKey = claveHistoria(h.workspaceId, h.id, "jpg");
     await guardarHistoria(archivoKey, jpeg, "image/jpeg");
     plantillaId = plantilla.id;

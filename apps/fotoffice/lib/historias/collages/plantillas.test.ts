@@ -3,6 +3,10 @@ import type { DesignBlock } from "@repo/design-studio";
 import type { TipoEvento } from "../tipo-evento";
 import {
   PLANTILLAS,
+  PLANTILLAS_LLENAS,
+  TAPADO_ARRIBA,
+  elegirLlena,
+  huecosParaEncuadre,
   SEGURA,
   STORY_H,
   STORY_W,
@@ -179,7 +183,7 @@ describe("PLANTILLAS", () => {
         if (b.type === "image") expect(b.resourceRef, `${p.id}/${b.id} no usa pinturas`).toBeUndefined();
         if (b.type === "text") {
           expect(b.fontStyle ?? "normal").toBe("normal");
-          expect(["dmSans", "inter", "playfairDisplay"]).toContain(b.fontId);
+          expect(["montserrat", "poppins", "outfit"]).toContain(b.fontId);
           fuentes.add(b.fontId);
         }
       }
@@ -393,5 +397,92 @@ describe("leerRecursoHistoria", () => {
     for (const p of PLANTILLAS) {
       expect(refLogo(p, "FOTOGRAFIA")).toBe(p.tintaLogo === "NEGRA" ? LOGO_REF_OSCURO.FOTOGRAFIA : LOGO_REF.FOTOGRAFIA);
     }
+  });
+});
+
+describe("plantillas llenas (spec 12)", () => {
+  const cara = { left: 0.45, top: 0.25, width: 0.08, height: 0.1 };
+  const fotosConCara = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ ancho: i % 3 ? 3000 : 2000, alto: i % 3 ? 2000 : 3000, caras: [cara] }));
+
+  it("hay 14, con ids únicos, sobrias, de evento y de 2 a 5 fotos; no están entre las de siempre", () => {
+    expect(PLANTILLAS_LLENAS).toHaveLength(14);
+    expect(new Set(PLANTILLAS_LLENAS.map((p) => p.id)).size).toBe(14);
+    for (const p of PLANTILLAS_LLENAS) {
+      expect(p.lleno).toBe(true);
+      expect(p.uso).toBe("EVENTO");
+      expect(p.estilo).toBe("SOBRIO");
+      expect(p.fotos).toBeGreaterThanOrEqual(2);
+      expect(p.fotos).toBeLessThanOrEqual(5);
+      expect(porId.has(p.id)).toBe(false);
+    }
+  });
+
+  it("el nombre y el logo quedan dentro de la zona segura", () => {
+    for (const p of PLANTILLAS_LLENAS) {
+      for (const b of bloques(p).filter(esTextoOLogo)) {
+        expect(b.y, `${p.id}/${b.id}`).toBeGreaterThanOrEqual(SEGURA);
+        expect(b.y + b.height, `${p.id}/${b.id}`).toBeLessThanOrEqual(STORY_H - SEGURA);
+        expect(b.x + b.width).toBeLessThanOrEqual(STORY_W);
+      }
+    }
+  });
+
+  it("las fotos ocupan casi toda la historia por encima del pie, sin pisarse ni salirse", () => {
+    for (const p of PLANTILLAS_LLENAS) {
+      const fotos = bloques(p).filter((b) => b.type === "image" && b.variableKey?.startsWith("foto"));
+      expect(fotos).toHaveLength(p.fotos);
+      const area = fotos.reduce((a, b) => a + b.width * b.height, 0);
+      expect(area / (STORY_W * 1550), p.id).toBeGreaterThan(0.85);
+      for (const [i, a] of fotos.entries()) {
+        expect(a.x).toBeGreaterThanOrEqual(0);
+        expect(a.y).toBeGreaterThanOrEqual(0);
+        expect(a.x + a.width).toBeLessThanOrEqual(STORY_W);
+        for (const b of fotos.slice(i + 1)) {
+          const pisan = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+          expect(pisan, `${p.id}: ${a.id} y ${b.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("huecosParaEncuadre marca cuánto de cada hueco tapa Instagram arriba", () => {
+    for (const p of PLANTILLAS_LLENAS) {
+      const hs = huecosParaEncuadre(p);
+      expect(hs).toHaveLength(p.fotos);
+      for (const h of hs) expect(h.tapadoArriba).toBeLessThanOrEqual(TAPADO_ARRIBA);
+      expect(Math.max(...hs.map((h) => h.tapadoArriba))).toBeGreaterThan(0);
+    }
+  });
+
+  it("elegirLlena: determinista, no repite las dos últimas de la cuenta y reparte una foto por hueco", () => {
+    const fotos = fotosConCara(5);
+    const a = elegirLlena({ fotos, ultimasDeLaCuenta: [], semilla: 7 })!;
+    expect(a).not.toBeNull();
+    expect(elegirLlena({ fotos, ultimasDeLaCuenta: [], semilla: 7 })!.plantilla.id).toBe(a.plantilla.id);
+    expect(new Set(a.reparto.orden).size).toBe(a.plantilla.fotos);
+    expect(a.reparto.recortes).toHaveLength(a.plantilla.fotos);
+    const b = elegirLlena({ fotos, ultimasDeLaCuenta: [a.plantilla.id, "otra"], semilla: 7 })!;
+    expect(b.plantilla.id).not.toBe(a.plantilla.id);
+  });
+
+  it("elegirLlena: prefiere el collage con más fotos y varía el color con la semilla", () => {
+    const ids = new Set(Array.from({ length: 30 }, (_, s) => elegirLlena({ fotos: fotosConCara(5), ultimasDeLaCuenta: [], semilla: s })!.plantilla.id));
+    for (const id of ids) expect(PLANTILLAS_LLENAS.find((p) => p.id === id)!.fotos).toBe(5);
+    expect(ids.size).toBeGreaterThan(1);
+  });
+
+  it("elegirLlena: no repite el diseño de las dos últimas aunque cambie el color", () => {
+    const a = elegirLlena({ fotos: fotosConCara(4), ultimasDeLaCuenta: [], semilla: 3 })!;
+    const diseno = a.plantilla.id.replace(/-(blanca|negra|crema|grafito)$/, "");
+    for (let s = 0; s < 20; s++) {
+      const b = elegirLlena({ fotos: fotosConCara(4), ultimasDeLaCuenta: ["otra", a.plantilla.id], semilla: s })!;
+      expect(b.plantilla.id.startsWith(diseno + "-")).toBe(false);
+    }
+  });
+
+  it("elegirLlena: null si las fotos no tienen caras (no se recorta a ciegas)", () => {
+    const sinCaras = Array.from({ length: 5 }, () => ({ ancho: 3000, alto: 2000, caras: [] }));
+    expect(elegirLlena({ fotos: sinCaras, ultimasDeLaCuenta: [], semilla: 1 })).toBeNull();
   });
 });

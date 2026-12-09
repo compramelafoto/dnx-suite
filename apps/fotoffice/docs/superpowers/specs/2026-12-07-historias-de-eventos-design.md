@@ -347,3 +347,38 @@ Estos puntos **reemplazan** lo que diga el resto del documento donde choquen.
 - Se llenan del cuestionario (XV: `instagram`; bodas: `novia_instagram`, `novio_instagram`) con la
   misma regla de `extraerInstagram`, y a mano en la caja de la galería para los eventos viejos.
 - También se etiquetan en las historias comunes del evento (además de DNX y proveedores).
+
+## 12. Collages a pantalla llena (09/12)
+
+Daniel vio una prueba con fotos reales y pidió llevarla: «collages que completen la mayoría de
+la pantalla; si hay que recortar, que no corte caras ni cabezas y que respete la composición».
+También eligió las tipografías: Montserrat, Poppins y Outfit (reemplazan a DM Sans y Playfair).
+
+**Qué cambia**
+- Familia nueva de plantillas sobrias «llenas»: 2 a 5 fotos que ocupan casi toda la historia
+  (borde de 30 px, 14 px entre fotos), y una franja con el nombre y el logo dentro de la zona
+  segura (por encima de y = 1670). Debajo de la franja queda fondo liso: ahí Instagram pone la
+  barra de respuesta.
+- Los huecos ya no tienen la proporción de la cámara: cada foto se recorta para llenar el suyo.
+- El recorte se calcula con las caras (Amazon Rekognition `DetectFaces`, el mismo servicio que
+  usa CompraMeLaFoto, sobre la foto ya derecha y achicada a 1600 px):
+  - Una cara importante (al menos 35 % del alto de la cara más grande) entra entera, con aire
+    arriba (0,85 alto de cara: pelo) y abajo (mentón y cuello), o queda afuera del todo.
+  - Las caras de fondo, enteras o afuera; nunca por la mitad (penalización, no prohibición).
+  - Composición: ojos cerca del tercio superior; un grupo centrado; una persona sola en un tercio
+    o al centro; nada de cortar justo debajo del mentón.
+  - Se puede acercar hasta 85 % si no hay otra forma.
+  - En los huecos que tocan arriba, ninguna cara importante en los primeros 200 px de la
+    historia (ahí Instagram pone la foto de perfil y el nombre).
+- Elección: se eligen 5 fotos con las reglas de siempre, se detectan sus caras y se prueban las
+  plantillas llenas (sin repetir las dos últimas de la cuenta) con todas las formas de repartir
+  las fotos; gana la que mejor puntaje da sin cortar ninguna cara. El hueco más grande prefiere
+  la foto con la cara principal más grande.
+
+**Qué no cambia**
+- Neón (XV y sesiones de noche) y dedicatorias siguen como estaban.
+- Si Rekognition no está configurado en FOTOFFICE (`AWS_REGION`, `AWS_ACCESS_KEY_ID`,
+  `AWS_SECRET_ACCESS_KEY`), falla, o ninguna combinación respeta las caras, se usa la plantilla
+  sobria de antes (fotos enteras): nunca se recorta a ciegas.
+
+**Costo:** ~USD 1 cada 1000 fotos; son 5 por historia.
