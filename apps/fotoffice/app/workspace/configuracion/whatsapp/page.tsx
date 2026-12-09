@@ -12,6 +12,8 @@ import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
 import { META_APP_ID, META_CONFIG_ID_COEXISTENCIA } from "@/lib/bandeja/coexistencia";
 import { ConectarCoexistencia } from "./conectar-coexistencia";
 import { InstagramForm } from "./instagram-form";
+import { AtencionForm } from "./atencion-form";
+import { leerAtencion } from "@/lib/bandeja/atencion-config";
 import { BotForm, ConexionForm, SimuladorForm } from "./whatsapp-form";
 
 export const dynamic = "force-dynamic";
@@ -35,13 +37,14 @@ export default async function ConfiguracionWhatsappPage() {
     );
   }
 
-  const [conexion, estado, instagram, encendido, bot, cabeceras] = await Promise.all([
+  const [conexion, estado, instagram, encendido, bot, cabeceras, atencion] = await Promise.all([
     leerConexion(workspace.id),
     estadoConexion(workspace.id),
     estadoInstagram(workspace.id),
     isModuleEnabledForWorkspace(workspace.id, BANDEJA_MODULE_KEY),
     botEncendido(workspace.id),
     headers(),
+    leerAtencion(workspace.id),
   ]);
   const configBot = leerConfigBot();
   const botDisponible = configBot.enabled && configBot.anthropicApiKey !== null;
@@ -81,6 +84,12 @@ export default async function ConfiguracionWhatsappPage() {
       />
       <InstagramForm conectado={instagram.conectado} usuario={instagram.usuario} />
       <BotForm encendido={bot} disponible={botDisponible} />
+      <AtencionForm
+        elegidas={atencion.elegidas}
+        opciones={atencion.opciones.map((o) => ({ userId: o.userId, nombre: o.nombre }))}
+        puntos={atencion.puntos}
+        dueno={atencion.dueno}
+      />
       <section className="fo-card space-y-1 p-5 text-sm" aria-labelledby="wa-rapidas-titulo">
         <h2 id="wa-rapidas-titulo" className="text-base font-semibold">Respuestas rápidas</h2>
         <p className="text-[var(--fo-muted)]">Textos guardados que el equipo inserta en la Bandeja escribiendo «/» o con el botón ⚡.</p>

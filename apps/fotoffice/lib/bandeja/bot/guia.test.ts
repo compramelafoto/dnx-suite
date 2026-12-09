@@ -324,4 +324,11 @@ describe("guía del bot de atención", () => {
     expect(situacionDeAtencion({ ...base, canal: "WHATSAPP" })).toBe(situacionDeAtencion(base));
     expect(situacionDeAtencion(base)).not.toContain("Instagram");
   });
+
+  it("le dice a quién derivar: atención al público, el punto de recepción o el dueño", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain('para: "punto"');
+    expect(g).toContain('para: "dueno" para reclamos');
+    expect(g).toContain('para: "atencion" para todo lo demás');
+  });
 });

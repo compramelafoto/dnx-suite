@@ -58,6 +58,8 @@ export type DepsResponder = {
    * bot cuando falló, contesta el mensaje del cliente que quedó sin respuesta (sin esperar uno nuevo).
    */
   retomar?: boolean;
+  /** Tarjeta de Telegram al dueño cuando el bot le deja el chat (por omisión, la de la Bandeja). */
+  avisarDerivacion?: (workspaceId: string, chatId: string, quien: { userId: number | null; nombre: string | null }) => Promise<void>;
 };
 
 export type SalidaBot = "respondio" | "derivo" | "nada";
@@ -220,7 +222,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     .findUnique({ where: { workspaceId }, select: { commercialName: true } })
     .then((b) => b?.commercialName ?? "el estudio")
     .catch(() => "el estudio");
-  const { tools, pedidoDePersona, pedidoDeSilencio, paseAVentas, marcaDelTurno } = herramientasDeAtencion(workspaceId, deps.herramientas, {
+  const { tools, pedidoDePersona, destinoDePersona, pedidoDeSilencio, paseAVentas, marcaDelTurno } = herramientasDeAtencion(workspaceId, deps.herramientas, {
     id: chat.id, waId: chat.waId, clientId: chat.clientId, nombre: chat.nombre,
     ...(canal === "INSTAGRAM" ? { canal, usuarioInstagram: chat.usuarioInstagram ?? null } : {}),
   }, h.fotos, h.fotosBajando);
@@ -306,7 +308,10 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   }
   const motivo = pedidoDePersona();
   if (motivo) {
-    await pasarAPersona(workspaceId, chatId, motivo, ahora());
+    await pasarAPersona(workspaceId, chatId, motivo, ahora(), destinoDePersona());
+    // Si quedó a cargo del dueño que usa Telegram, le llega la tarjeta con el resumen (como al derivar a mano).
+    const avisar = deps.avisarDerivacion ?? (await import("../telegram")).avisarDerivacion;
+    await avisar(workspaceId, chatId, { userId: null, nombre: "Bot" }).catch(() => undefined);
     return "derivo";
   }
   return "respondio";
