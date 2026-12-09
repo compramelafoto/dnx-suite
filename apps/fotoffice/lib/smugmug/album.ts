@@ -101,9 +101,76 @@ export function mapearFoto(crudo: AlbumImageCrudo): FotoDeAlbum | null {
 type EnCache = { guardadoEn: number; pagina: PaginaDeAlbum };
 const cache = new Map<string, EnCache>();
 
+type EnCacheDatos = { guardadoEn: number; album: DatosDeAlbum };
+const cacheDatos = new Map<string, EnCacheDatos>();
+
 /** Para las pruebas: el caché es de módulo y si no se limpia una prueba contamina a la siguiente. */
 export function limpiarCacheDeAlbumes(): void {
   cache.clear();
+  cacheDatos.clear();
+}
+
+/** El álbum en sí, no sus fotos: cómo se llama, dónde se ve y si se puede bajar entero. */
+export type DatosDeAlbum = {
+  titulo: string | null;
+  /** La página del álbum en SmugMug. Es la que lleva el botón «descargar todas». */
+  webUri: string | null;
+  permiteDescargas: boolean;
+  /** Cuántas fotos tiene, según SmugMug. */
+  total: number;
+};
+
+export type ResultadoDatosDeAlbum =
+  | { ok: true; album: DatosDeAlbum }
+  | { ok: false; motivo: MotivoDeFalla };
+
+type AlbumCrudo = {
+  Title?: string | null;
+  Name?: string | null;
+  WebUri?: string | null;
+  ImageCount?: number;
+  Downloadable?: boolean;
+};
+
+type RespuestaDeAlbum = { Response?: { Album?: AlbumCrudo } };
+
+/**
+ * Los datos del álbum, con el mismo caché corto que sus fotos.
+ *
+ * **`permiteDescargas` se asume verdadero si SmugMug no manda el dato.** El nombre del campo sale
+ * de la documentación de la API v2 y esta sesión no pudo comprobarlo contra la cuenta real (la
+ * clave vive sólo en Vercel). Si el campo no viniera, el botón «descargar todas» se sigue viendo,
+ * que es el caso normal —todas las carpetas de entregas cuelgan de una carpeta pública— y lo peor
+ * que puede pasar es que lleve a una página de SmugMug donde ese botón no está. Al revés, un
+ * `undefined` tomado por «no permite» escondería una función que sí existe, y nadie se enteraría.
+ */
+export async function datosDeAlbum(
+  albumKey: string,
+  deps: DepsSmugmug = {},
+): Promise<ResultadoDatosDeAlbum> {
+  const ahora = deps.ahora ?? Date.now;
+  const guardado = cacheDatos.get(albumKey);
+  if (guardado && ahora() - guardado.guardadoEn < CACHE_MS) {
+    return { ok: true, album: guardado.album };
+  }
+
+  const r = await pedirASmugmug<RespuestaDeAlbum>(
+    `/album/${encodeURIComponent(albumKey)}`,
+    deps,
+  );
+  if (!r.ok) return r;
+
+  const crudo = r.cuerpo.Response?.Album ?? {};
+  const titulo = (crudo.Title ?? crudo.Name ?? "").trim();
+  const album: DatosDeAlbum = {
+    titulo: titulo || null,
+    webUri: crudo.WebUri?.trim() || null,
+    permiteDescargas: crudo.Downloadable !== false,
+    total: crudo.ImageCount ?? 0,
+  };
+
+  cacheDatos.set(albumKey, { guardadoEn: ahora(), album });
+  return { ok: true, album };
 }
 
 export async function listarFotosDeAlbum(

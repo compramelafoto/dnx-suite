@@ -1,0 +1,180 @@
+/**
+ * Qué se dibuja cuando alguien abre la galería de una entrega de cobertura.
+ *
+ * Es la única función que decide, y la usan las tres pantallas: el panel dentro de la ficha de la
+ * cobertura (gestor y voluntarios), la puerta con enlace de la ONG, y la ruta que sirve una foto
+ * suelta. Así los tres lugares dicen lo mismo y no hay que acordarse de repetir una regla.
+ *
+ * **Tres resultados, ninguno es una pantalla roja:**
+ *
+ * - `GRILLA` — se pudo leer el álbum: van las fotos de ESA página y el total del álbum entero.
+ * - `SOLO_ENLACE` — la entrega todavía no está emparejada con su álbum de SmugMug. Es el caso de
+ *   las 44 entregas que ya existen: tienen la dirección guardada y nada más. Se muestra el enlace
+ *   tal cual, con una línea que lo explica, y **no se le pregunta nada a SmugMug**.
+ * - `AVISO` — o el álbum no se pudo leer (borrado, privado, SmugMug caído), o quien mira no
+ *   puede ver esta entrega todavía. En los dos casos una línea en español y la ficha sigue
+ *   funcionando.
+ *
+ * **La puerta de la ONG la cierra el estado, no el token.** Si la entrega vuelve a `OBSERVADO`
+ * después de que el enlace se mandó, acá se corta: no sale ni un pedido a la red y la ONG ve un
+ * aviso. Nadie tiene que acordarse de anular el enlace para que eso pase, y cuando la entrega se
+ * vuelve a aprobar el mismo enlace funciona de nuevo.
+ *
+ * **`albumPermiteDescargas` se puede pasar o dejar que lo lea.** Si no viene, sale de los datos
+ * del álbum (`datosDeAlbum`). Viene cuando quien llama ya los leyó y no quiere pedirlos otra vez.
+ *
+ * Módulo puro en lo que importa: la red entra por `albumDeps`, así que todo esto se prueba sin
+ * clave de SmugMug y sin base (ver `galeria-vista.test.ts`).
+ */
+import {
+  datosDeAlbum,
+  listarFotosDeAlbum,
+  type DepsSmugmug,
+  type MotivoDeFalla,
+  type PaginaDeAlbum,
+} from "../smugmug/album";
+import {
+  permisosDeGaleria,
+  type EstadoEntrega,
+  type PermisosDeGaleria,
+  type PublicoDeGaleria,
+} from "./galeria-permisos";
+
+/** De cuántas fotos es cada página de la grilla. */
+export const FOTOS_POR_PAGINA = 50;
+
+/** Lo que la vista necesita de `CoverageDeliverable`. Nada más: así se prueba sin Prisma. */
+export type EntregaDeGaleria = {
+  id: string;
+  status: EstadoEntrega;
+  /** El enlace que se guardó cuando la galería vivía afuera. */
+  url: string | null;
+  /** `/api/v2/album/AbCdEf` cuando la entrega ya se emparejó con su álbum. */
+  externalAlbumUri: string | null;
+  externalAlbumKey: string | null;
+};
+
+export type EntradaDeVista = {
+  deliverable: EntregaDeGaleria;
+  publico: PublicoDeGaleria;
+  /** Desde 1. */
+  pagina?: number;
+  porPagina?: number;
+  /** Si no viene, se lee del álbum. */
+  albumPermiteDescargas?: boolean;
+  albumDeps?: DepsSmugmug;
+};
+
+export type VistaDeGaleria = {
+  tipo: "GRILLA" | "SOLO_ENLACE" | "AVISO";
+  /** El aviso en español, cuando `tipo` es `AVISO` o `SOLO_ENLACE`. */
+  texto?: string;
+  /** El enlace guardado, cuando `tipo` es `SOLO_ENLACE`. */
+  url?: string;
+  pagina?: PaginaDeAlbum;
+  /** Cómo se llama el álbum en SmugMug. */
+  titulo?: string | null;
+  permisos: PermisosDeGaleria;
+  /** La página del álbum en SmugMug, o null si no permite descargas o no se pudo leer. */
+  urlDescargarTodas: string | null;
+};
+
+/**
+ * La clave del álbum: la columna si está, y si no el último tramo de la dirección.
+ *
+ * El emparejamiento llena las dos columnas, pero una entrega cargada a mano puede tener sólo la
+ * dirección. Sacarla de ahí es barato y evita que la galería quede muda por una columna vacía.
+ */
+export function claveDeAlbum(entrega: EntregaDeGaleria): string | null {
+  const clave = entrega.externalAlbumKey?.trim();
+  if (clave) return clave;
+  const uri = entrega.externalAlbumUri?.trim();
+  if (!uri) return null;
+  const ultimo = uri.split("/").filter(Boolean).pop();
+  return ultimo || null;
+}
+
+/** Qué le decimos a quien mira cuando SmugMug no nos deja leer el álbum. */
+function avisoDeFalla(motivo: MotivoDeFalla): string {
+  if (motivo === "NO_EXISTE") {
+    return "El álbum de esta entrega no se pudo leer: ya no está en SmugMug. Revisá en SmugMug si se borró o se movió de carpeta.";
+  }
+  if (motivo === "SIN_PERMISO") {
+    return "El álbum de esta entrega no se pudo leer porque no es público. Revisá la privacidad de su carpeta en SmugMug: FOTOFFICE no la cambia por su cuenta.";
+  }
+  return "El álbum de esta entrega no se pudo leer en este momento. Suele ser SmugMug, que no contestó. Probá de nuevo en un rato.";
+}
+
+export async function vistaDeGaleria(entrada: EntradaDeVista): Promise<VistaDeGaleria> {
+  const { deliverable, publico, albumDeps = {} } = entrada;
+  const pagina = Math.max(1, Math.trunc(entrada.pagina ?? 1) || 1);
+  const porPagina = Math.max(1, Math.trunc(entrada.porPagina ?? FOTOS_POR_PAGINA) || FOTOS_POR_PAGINA);
+
+  // Primero, sin salir a la red: ¿esta persona puede ver esta entrega?
+  const permisosSiVe = permisosDeGaleria({
+    publico,
+    estado: deliverable.status,
+    albumPermiteDescargas: entrada.albumPermiteDescargas ?? true,
+  });
+  if (!permisosSiVe.ver) {
+    return {
+      tipo: "AVISO",
+      texto:
+        "Esta entrega todavía no está disponible. La institución la está revisando; cuando esté lista, este mismo enlace vuelve a funcionar.",
+      permisos: permisosSiVe,
+      urlDescargarTodas: null,
+    };
+  }
+
+  const clave = claveDeAlbum(deliverable);
+  if (!clave) {
+    return {
+      tipo: "SOLO_ENLACE",
+      texto:
+        "Esta entrega todavía no está emparejada con su álbum de SmugMug, así que acá va el enlace tal cual se guardó.",
+      url: deliverable.url ?? undefined,
+      permisos: permisosSiVe,
+      urlDescargarTodas: null,
+    };
+  }
+
+  const datos = await datosDeAlbum(clave, albumDeps);
+  if (!datos.ok) {
+    return {
+      tipo: "AVISO",
+      texto: avisoDeFalla(datos.motivo),
+      url: deliverable.url ?? undefined,
+      permisos: permisosSiVe,
+      urlDescargarTodas: null,
+    };
+  }
+
+  const permiteDescargas = entrada.albumPermiteDescargas ?? datos.album.permiteDescargas;
+  const permisos = permisosDeGaleria({
+    publico,
+    estado: deliverable.status,
+    albumPermiteDescargas: permiteDescargas,
+  });
+
+  const fotos = await listarFotosDeAlbum(clave, { pagina, porPagina }, albumDeps);
+  if (!fotos.ok) {
+    return {
+      tipo: "AVISO",
+      texto: avisoDeFalla(fotos.motivo),
+      url: deliverable.url ?? undefined,
+      titulo: datos.album.titulo,
+      permisos,
+      urlDescargarTodas: null,
+    };
+  }
+
+  return {
+    tipo: "GRILLA",
+    pagina: fotos.pagina,
+    titulo: datos.album.titulo,
+    permisos,
+    urlDescargarTodas: permisos.descargarTodo
+      ? (datos.album.webUri ?? deliverable.url ?? null)
+      : null,
+  };
+}

@@ -21168,6 +21168,13 @@ model CoverageDeliverable {
   url                 String?
   notes               String?
   reviewNotes         String?
+
+  /// "SMUGMUG" cuando el álbum vive en SmugMug. Nulo para un enlace suelto.
+  externalProvider String?
+  /// El álbum concreto, p. ej. "/api/v2/album/AbCdEf". Es lo que se le pasa al subidor.
+  externalAlbumUri String?
+  externalAlbumKey String?
+
   approvedByUserId    Int?
   approvedAt          DateTime?
 

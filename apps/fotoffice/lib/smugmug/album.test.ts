@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "vitest";
 import {
+  datosDeAlbum,
   limpiarCacheDeAlbumes,
   listarFotosDeAlbum,
   urlDeTamano,
@@ -201,5 +202,56 @@ describe("urlDeTamano", () => {
 
   test("una dirección con otra forma vuelve sin tocar", () => {
     expect(urlDeTamano("https://ejemplo.com/foto.jpg", "X3")).toBe("https://ejemplo.com/foto.jpg");
+  });
+});
+
+describe("datosDeAlbum", () => {
+  const ALBUM = {
+    Response: {
+      Album: {
+        Title: "Maratón solidaria 2026",
+        WebUri: "https://fotopositiva.smugmug.com/Entregas/Maraton-2026",
+        ImageCount: 1386,
+        Downloadable: true,
+      },
+    },
+  };
+
+  test("trae el título, la dirección pública y que permite descargas", async () => {
+    const deps = depsCon(ALBUM);
+    const r = await datosDeAlbum("AbCdEf", deps);
+    expect(r.ok && r.album).toEqual({
+      titulo: "Maratón solidaria 2026",
+      webUri: "https://fotopositiva.smugmug.com/Entregas/Maraton-2026",
+      permiteDescargas: true,
+      total: 1386,
+    });
+  });
+
+  test("un álbum con las descargas apagadas lo dice", async () => {
+    const deps = depsCon({ Response: { Album: { ...ALBUM.Response.Album, Downloadable: false } } });
+    const r = await datosDeAlbum("AbCdEf", deps);
+    expect(r.ok && r.album.permiteDescargas).toBe(false);
+  });
+
+  test("si SmugMug no manda el dato, se asume que permite: el botón se ve y nadie pierde nada", async () => {
+    const deps = depsCon({ Response: { Album: { Title: "Sin el dato" } } });
+    const r = await datosDeAlbum("AbCdEf", deps);
+    expect(r.ok && r.album.permiteDescargas).toBe(true);
+    expect(r.ok && r.album.webUri).toBe(null);
+  });
+
+  test("un álbum borrado vuelve NO_EXISTE", async () => {
+    const deps = depsCon({ Code: 404 }, 404);
+    const r = await datosDeAlbum("AbCdEf", deps);
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.motivo).toBe("NO_EXISTE");
+  });
+
+  test("lo pide una sola vez: la segunda sale del caché", async () => {
+    const deps = depsCon(ALBUM);
+    await datosDeAlbum("AbCdEf", deps);
+    await datosDeAlbum("AbCdEf", deps);
+    expect(deps.llamadas).toHaveLength(1);
   });
 });
