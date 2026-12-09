@@ -21175,6 +21175,9 @@ model CoverageDeliverable {
   externalAlbumUri String?
   externalAlbumKey String?
 
+  /// ORIGINAL | LIVIANA. Qué tamaño se le ofrece a la organización en la foto suelta.
+  downloadSize String @default("LIVIANA")
+
   approvedByUserId    Int?
   approvedAt          DateTime?
 

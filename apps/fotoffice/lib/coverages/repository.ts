@@ -1017,6 +1017,7 @@ export async function listGalleryDeliverables(input: {
       externalProvider: true,
       externalAlbumUri: true,
       externalAlbumKey: true,
+      downloadSize: true,
       responsible: { select: { firstName: true, lastName: true } },
     },
   });

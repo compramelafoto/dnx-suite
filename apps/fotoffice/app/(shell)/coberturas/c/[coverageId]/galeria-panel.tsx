@@ -2,6 +2,8 @@ import { GrillaDeGaleria } from "@/components/coberturas/galeria/grilla";
 import { listGalleryDeliverables } from "@/lib/coverages/repository";
 import { etiquetaDeEstadoDeEntrega, vistaDeGaleria } from "@/lib/coverages/galeria-vista";
 import type { EstadoEntrega, PublicoDeGaleria } from "@/lib/coverages/galeria-permisos";
+import { tamanoDeDescarga } from "@/lib/coverages/galeria-tamano";
+import { SelectorDeTamano } from "./galeria-tamano-selector";
 
 /**
  * Las galerías de una cobertura, dentro de su ficha.
@@ -90,6 +92,13 @@ export async function GaleriaPanel({
             >
               Abrir la galería guardada
             </a>
+          ) : null}
+
+          {vista.permisos.elegirTamano ? (
+            <SelectorDeTamano
+              deliverableId={entrega.id}
+              tamanoActual={tamanoDeDescarga(entrega.downloadSize)}
+            />
           ) : null}
 
           {vista.tipo === "GRILLA" && vista.pagina ? (
