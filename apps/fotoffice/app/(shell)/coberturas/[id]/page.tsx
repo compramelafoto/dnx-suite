@@ -12,7 +12,7 @@ import {
   sugerirCobertura,
   sugerirRoles,
 } from "@/lib/coverages/generar-cobertura";
-import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
+import { fechaArgentina, fechaHoraArgentina, fechaHoraDeInstante } from "@/lib/coverages/format";
 import { recomendarRefuerzo } from "@/lib/coverages/reinforcement";
 import { choiceOptionValue, choiceValueLabel, requestFieldByKey } from "@/lib/coverages/request-fields";
 import { loadRequest, loadSettings } from "@/lib/coverages/repository";
@@ -352,7 +352,8 @@ export default async function FichaSolicitudPage({
             {historial.map((e) => (
               <li key={e.id} className="space-y-0.5">
                 <p className="text-xs text-[var(--fo-muted)]">
-                  {fechaHoraArgentina(e.createdAt)} · {e.actorLabel ?? "El sistema"}
+                  {/* El historial son instantes que estampó el sistema, no horarios cargados. */}
+                  {fechaHoraDeInstante(e.createdAt)} · {e.actorLabel ?? "El sistema"}
                 </p>
                 <p>
                   {coverageEventLabel(e.type)}

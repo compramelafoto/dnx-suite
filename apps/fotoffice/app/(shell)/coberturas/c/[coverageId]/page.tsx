@@ -13,7 +13,7 @@ import { lugaresLibres, type EstadoDeRol } from "@/lib/coverages/cupos";
 import { assignmentOriginLabel } from "@/lib/coverages/equipo";
 import { listEvents } from "@/lib/coverages/events";
 import { datetimeLocalValue } from "@/lib/coverages/generar-cobertura";
-import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
+import { fechaDeInstante, fechaHoraArgentina, fechaHoraDeInstante } from "@/lib/coverages/format";
 import {
   listActiveCollaborators,
   loadCoordinationRoster,
@@ -100,7 +100,7 @@ export default async function FichaCoberturaPage({
       id: p.id,
       nombre: `${p.member.firstName} ${p.member.lastName}`.trim(),
       mensaje: p.message,
-      fecha: fechaArgentina(p.createdAt),
+      fecha: fechaDeInstante(p.createdAt),
       statusLabel: applicationStatusLabel(p.status),
       pendiente: (APPLICATION_LIVE_STATUSES as readonly string[]).includes(p.status),
     })),
@@ -159,8 +159,10 @@ export default async function FichaCoberturaPage({
         urgency: cobertura.call.urgency,
         status: cobertura.call.status,
         statusLabel: callStatusLabel(cobertura.call.status),
+        // `publishedAt` lo estampa el sistema con `new Date()` al publicar: es un instante, no
+        // un horario que alguien cargó. Ver `lib/coverages/hora-local.ts`.
         publishedAtDisplay: cobertura.call.publishedAt
-          ? fechaHoraArgentina(cobertura.call.publishedAt)
+          ? fechaHoraDeInstante(cobertura.call.publishedAt)
           : null,
       }
     : null;
@@ -317,7 +319,8 @@ function Historial({
       {eventos.map((e) => (
         <li key={e.id} className="space-y-0.5">
           <p className="text-xs text-[var(--fo-muted)]">
-            {fechaHoraArgentina(e.createdAt)} · {e.actorLabel ?? "El sistema"}
+            {/* El historial son instantes que estampó el sistema, no horarios cargados. */}
+            {fechaHoraDeInstante(e.createdAt)} · {e.actorLabel ?? "El sistema"}
           </p>
           <p>
             {coverageEventLabel(e.type)}

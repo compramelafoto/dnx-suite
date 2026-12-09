@@ -20,6 +20,7 @@ import {
 import { puedeReemitirEnlace } from "@/lib/coverages/reenvio-enlace";
 import { recordEvent } from "@/lib/coverages/events";
 import { planGenerarCobertura } from "@/lib/coverages/generar-cobertura";
+import { leerHoraLocal } from "@/lib/coverages/hora-local";
 import { loadRequest, loadSettings } from "@/lib/coverages/repository";
 import { parseRequestFieldStates } from "@/lib/coverages/request-fields";
 import { acotarEntero, normalizarAssignmentMode } from "@/lib/coverages/settings";
@@ -545,10 +546,13 @@ export async function crearCoberturaAction(
   const title = formData.get("title")?.toString()?.trim();
   if (!title) return { error: "Ponele un título a la cobertura.", ok: null };
 
-  const startsAt = new Date(formData.get("startsAt")?.toString() ?? "");
-  const endsAt = new Date(formData.get("endsAt")?.toString() ?? "");
-  if (Number.isNaN(startsAt.getTime())) return { error: "Falta cuándo empieza.", ok: null };
-  if (Number.isNaN(endsAt.getTime())) return { error: "Falta cuándo termina.", ok: null };
+  // Hora de reloj argentina, como la escribió la coordinación. `new Date(texto)` la leería en
+  // la hora de la máquina y guardaría horas distintas en Vercel y en una computadora de
+  // Rosario: ver `lib/coverages/hora-local.ts`.
+  const startsAt = leerHoraLocal(formData.get("startsAt")?.toString());
+  const endsAt = leerHoraLocal(formData.get("endsAt")?.toString());
+  if (!startsAt) return { error: "Falta cuándo empieza.", ok: null };
+  if (!endsAt) return { error: "Falta cuándo termina.", ok: null };
   if (endsAt.getTime() <= startsAt.getTime()) {
     return { error: "Termina antes de empezar. Revisá los horarios.", ok: null };
   }
