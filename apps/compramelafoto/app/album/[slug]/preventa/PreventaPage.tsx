@@ -27,7 +27,6 @@ import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import { packSavingsArs } from "@/lib/preventa-canjeable/pack-savings";
 import { splitPackDescription } from "@/lib/preventa-canjeable/pack-list-price";
 import { textosDeCompra } from "@/lib/preventa-canjeable/textos-de-compra";
-import { linkProductosSueltos } from "@/lib/compra-directa/empezar-por-los-packs";
 
 /** El visor 3D trae three.js: se carga recién cuando la familia toca «Ver en 3D». */
 const VistaDemoPlantilla3D = dynamic(() => import("@/components/design-v2/VistaDemoPlantilla3D"), { ssr: false });
@@ -671,7 +670,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
         {fotosPublicadas ? (
           <nav
             aria-label="Otras opciones"
-            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3 sm:grid-cols-2"
+            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3"
           >
             <Link
               href="/cliente/recuperar-pack"
@@ -682,16 +681,6 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                 <span className="text-sm">Te mandamos de nuevo tu link personal para elegir las fotos.</span>
               </span>
               <span aria-hidden className="text-xl">→</span>
-            </Link>
-            <Link
-              href={linkProductosSueltos(`/album/${encodeURIComponent(slug)}`)}
-              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-white px-4 py-3 text-[#1f2328] no-underline"
-            >
-              <span>
-                <strong className="block text-base text-[#a8652e]">Comprar fotos sueltas</strong>
-                <span className="text-sm text-[#4b5563]">Copias digitales o impresas de las fotos que elijas.</span>
-              </span>
-              <span aria-hidden className="text-xl text-[#a8652e]">→</span>
             </Link>
           </nav>
         ) : null}
