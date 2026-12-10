@@ -50,6 +50,9 @@ type Props = {
     hiddenPhotos: boolean;
   };
   productos: ProductoDeCompra[];
+  /** Packs vigentes del álbum (preventa o lista): se compran en la página de la preventa. */
+  packs?: Array<{ id: number; name: string }>;
+  packsHref?: string | null;
   /** Ya pasó la selfie (o el álbum no tiene fotos ocultas): puede elegir fotos. */
   conPermiso: boolean;
   /** La selfie no encontró a nadie: se vuelve a pedir, con el porqué. */
@@ -96,6 +99,8 @@ function unidades(p: ProductoDeCompra, n: number): string {
 export default function CompraDirectaFlow({
   album,
   productos,
+  packs = [],
+  packsHref = null,
   conPermiso,
   selfieSinFotos,
   photos,
@@ -417,6 +422,20 @@ export default function CompraDirectaFlow({
               </span>
               <span aria-hidden className="text-xl">→</span>
             </a>
+            {packsHref && packs.length > 0 ? (
+              <a
+                href={packsHref}
+                className="mt-3 flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-white px-4 py-3 text-[#1f2328] no-underline"
+              >
+                <span>
+                  <strong className="block text-base text-[#a8652e]">Comprar un pack</strong>
+                  <span className="block text-sm text-[#4b4f56]">
+                    {packs.length === 1 ? packs[0].name : `${packs.length} opciones: ${packs.map((p) => p.name).join(" · ")}`}
+                  </span>
+                </span>
+                <span aria-hidden className="text-xl text-[#a8652e]">→</span>
+              </a>
+            ) : null}
             <ul className="m-0 mt-5 flex list-none flex-col gap-3 p-0">
               {productos.map((p) => {
                 const n = cantidadValida(cantidades[p.key]);

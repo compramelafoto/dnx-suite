@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   PASOS_EMBUDO,
   INFO_PASOS,
+  conAvisoDeRetiro,
   contarPorPaso,
   disenosParaRevisar,
   esPasoEmbudo,
@@ -19,8 +20,8 @@ import {
 } from "./embudo-pedidos-escolares";
 
 describe("pasos del embudo", () => {
-  it("son siete, numerados en orden", () => {
-    assert.equal(PASOS_EMBUDO.length, 7);
+  it("son ocho, numerados en orden", () => {
+    assert.equal(PASOS_EMBUDO.length, 8);
     PASOS_EMBUDO.forEach((p, i) => assert.equal(INFO_PASOS[p].numero, i + 1));
   });
 
@@ -249,6 +250,23 @@ describe("ubicar un pedido", () => {
       }),
       "EN_IMPRENTA",
     );
+  });
+});
+
+describe("listo para retirar", () => {
+  it("es el paso entre «Para entregar» y «Entregado»", () => {
+    const i = PASOS_EMBUDO.indexOf("LISTO_PARA_RETIRAR");
+    assert.equal(PASOS_EMBUDO[i - 1], "PARA_ENTREGAR");
+    assert.equal(PASOS_EMBUDO[i + 1], "ENTREGADO");
+  });
+
+  it("sólo un pedido «Para entregar» con aviso pasa a «Listo para retirar»", () => {
+    assert.equal(conAvisoDeRetiro("PARA_ENTREGAR", true), "LISTO_PARA_RETIRAR");
+    assert.equal(conAvisoDeRetiro("PARA_ENTREGAR", false), "PARA_ENTREGAR");
+    // Ya entregado, o vuelto a imprenta: el aviso viejo no lo mueve.
+    assert.equal(conAvisoDeRetiro("ENTREGADO", true), "ENTREGADO");
+    assert.equal(conAvisoDeRetiro("EN_IMPRENTA", true), "EN_IMPRENTA");
+    assert.equal(conAvisoDeRetiro("CANCELADO", true), "CANCELADO");
   });
 });
 

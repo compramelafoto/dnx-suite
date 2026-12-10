@@ -110,3 +110,18 @@ export async function vendedoraDeConsultas(workspaceId: string): Promise<Vendedo
     return null;
   }
 }
+
+/** CompraMeLaFoto (pedido de Daniel, 08/12/2026): el dueño del estudio (el primer WORKSPACE_OWNER). null si no hay. */
+export async function duenoDelEstudio(workspaceId: string): Promise<Vendedora | null> {
+  try {
+    const m = await prisma.workspaceMembership.findFirst({
+      where: { workspaceId, role: "WORKSPACE_OWNER" },
+      orderBy: { createdAt: "asc" },
+      select: { userId: true, user: { select: { name: true } } },
+    });
+    return m ? { userId: m.userId, nombre: primerNombre(m.user?.name), esResponsable: false } : null;
+  } catch (e) {
+    registrar("duenoDelEstudio", e);
+    return null;
+  }
+}

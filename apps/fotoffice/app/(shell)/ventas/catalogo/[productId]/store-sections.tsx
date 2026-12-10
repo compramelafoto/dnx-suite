@@ -231,7 +231,7 @@ function ListingForm({
               placeholder="https://drive.google.com/…"
               maxLength={2048}
             />
-            <p className="fo-helper">El archivo listo para estampar o imprimir. Cada talle puede tener el suyo.</p>
+            <p className="fo-helper">El archivo listo para estampar o imprimir. Cada opción puede tener el suyo.</p>
           </div>
         </div>
       </section>
@@ -422,7 +422,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
 
   return (
     <section className="fo-card space-y-4 p-5">
-      <h2 className="text-base font-semibold">Talles</h2>
+      <h2 className="text-base font-semibold">Opciones</h2>
       <AvisoModuloApagado storeEnabled={storeEnabled} />
       <p className="fo-helper">
         Si el producto tiene talles, su stock vive en cada talle y el total es la suma. Un talle no se borra: se
@@ -459,7 +459,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       value={f.name}
                       onChange={(e) => cambiar(f.clave, { name: e.target.value })}
                       placeholder="S, M, L…"
-                      aria-label="Nombre del talle"
+                      aria-label="Nombre de la opción"
                     />
                   </td>
                   <td className="py-2 pr-2">
@@ -468,7 +468,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       className="fo-input"
                       value={f.sku}
                       onChange={(e) => cambiar(f.clave, { sku: e.target.value })}
-                      aria-label="Código interno del talle"
+                      aria-label="Código interno de la opción"
                     />
                   </td>
                   <td className="py-2 pr-2">
@@ -478,7 +478,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       value={f.barcode}
                       onChange={(e) => cambiar(f.clave, { barcode: e.target.value })}
                       inputMode="numeric"
-                      aria-label="Código de barras del talle"
+                      aria-label="Código de barras de la opción"
                     />
                   </td>
                   <td className="py-2 pr-2">
@@ -487,7 +487,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       value={f.price}
                       onChange={(valor) => cambiar(f.clave, { price: valor })}
                       placeholder={`Igual al producto (${precioProducto})`}
-                      aria-label="Precio del talle"
+                      aria-label="Precio de la opción"
                     />
                   </td>
                   <td className="py-2 pr-2 whitespace-nowrap">
@@ -507,7 +507,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       value={f.printFileUrl}
                       onChange={(e) => cambiar(f.clave, { printFileUrl: e.target.value })}
                       placeholder="Igual a la ficha"
-                      aria-label="Archivo para producir de este talle"
+                      aria-label="Archivo para producir de esta opción"
                     />
                   </td>
                   <td className="py-2">
@@ -519,7 +519,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
                       type="checkbox"
                       checked={f.isActive}
                       onChange={(e) => cambiar(f.clave, { isActive: e.target.checked })}
-                      aria-label="Talle activo"
+                      aria-label="Opción activa"
                     />
                   </td>
                 </tr>
@@ -537,7 +537,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
           </button>
           <Aviso resultado={resultado} />
           <button type="submit" className="fo-btn fo-btn-primary text-sm" disabled={guardando}>
-            {guardando ? "Guardando…" : "Guardar talles"}
+            {guardando ? "Guardando…" : "Guardar opciones"}
           </button>
         </div>
       </form>
@@ -547,7 +547,7 @@ function VariantsSection({ product, storeEnabled }: { product: ProductDetail; st
           name="sizeChartImageUrl"
           presetKey="sizeChart"
           label="Tabla de talles"
-          description="Una imagen con las medidas de cada talle. Se muestra en la tienda junto al selector."
+          description="Una imagen con las medidas de cada talle (si vendés ropa). Se muestra en la tienda junto al selector."
           initialUrl={product.storeListing?.sizeChartImageUrl ?? null}
           onUploaded={(url) => {
             startTabla(async () => {

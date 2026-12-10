@@ -76,15 +76,23 @@ export async function submitApplicationAction(
   });
   if (!branding) return fail("No encontramos la institución.");
 
+  // Alta sin aprobación, formulario corto e institución gratuita: apagados por defecto
+  // (la SFPR revisa cada una y cobra cuota).
+  const alta = await getEnrollmentSettings(branding.workspaceId);
+
   // Si la institución no puede cobrar, el formulario no debería estar publicado. Se
   // verifica igual acá: esconder un formulario no es un control.
-  const cobros = await getWorkspaceCollectionStatus(branding.workspaceId);
-  if (!cobros.canCharge) {
-    return fail("Las inscripciones no están abiertas en este momento.");
+  //
+  // Una institución gratuita queda fuera de este control a propósito: no tiene Mercado Pago
+  // ni lo va a tener, y lo que este guard evita —que alguien complete todo y después nadie
+  // pueda pagar— no puede pasarle, porque no hay nada que pagar.
+  if (!alta.sinCuota) {
+    const cobros = await getWorkspaceCollectionStatus(branding.workspaceId);
+    if (!cobros.canCharge) {
+      return fail("Las inscripciones no están abiertas en este momento.");
+    }
   }
 
-  // Alta sin aprobación y formulario corto: apagados por defecto (la SFPR revisa cada una).
-  const alta = await getEnrollmentSettings(branding.workspaceId);
   const crudo = readForm(formData);
 
   /*
@@ -275,8 +283,12 @@ export async function approveApplicationAction(
   revalidatePath(`/members/${r.memberId}`);
 
   const vocabulary = await loadPersonVocabulary(guard.workspaceId);
+  // Sin cargos no hay nada que informar sobre cuotas: decir "se generaron 0 cuotas por $0"
+  // haría dudar a la Secretaría de si la aprobación salió bien.
   const resumen = aplicarVocabulario(
-    `{Persona} N° ${r.memberNumber} creado. Se generaron ${r.chargeCount} cuotas por $${r.totalArs}.`,
+    r.sinCargos
+      ? `{Persona} N° ${r.memberNumber} creado. Sin cargos: la institución no cobra cuota.`
+      : `{Persona} N° ${r.memberNumber} creado. Se generaron ${r.chargeCount} cuotas por $${r.totalArs}.`,
     vocabulary,
   );
 
@@ -303,7 +315,7 @@ export async function approveApplicationAction(
           activationUrl: invitationUrl,
           totalLabel: formatMinorArs(decimalArsToMinor(r.totalArs)),
           duesCount: r.chargeCount,
-          deadlineLabel: fechaLegible(r.expiresAt),
+          deadlineLabel: r.expiresAt ? fechaLegible(r.expiresAt) : null,
           includesPrintedCard: r.includesPrintedCard,
           activationTtlLabel: INVITATION_TTL_LABEL,
           signature,
@@ -318,7 +330,9 @@ export async function approveApplicationAction(
       error: null,
       ok: resumen,
       warn: aplicarVocabulario(
-        `El email con el acceso no salió: ${invitacion.error} Reenviálo desde la ficha del {persona}; sin acceso no puede pagar su ingreso.`,
+        r.sinCargos
+          ? `El email con el acceso no salió: ${invitacion.error} Reenviálo desde la ficha del {persona}.`
+          : `El email con el acceso no salió: ${invitacion.error} Reenviálo desde la ficha del {persona}; sin acceso no puede pagar su ingreso.`,
         vocabulary,
       ),
     };
@@ -414,7 +428,8 @@ async function aprobarSolaEIrAPagar(
         institution,
         membershipName: categoria?.category?.name ?? vocab.plural,
         activationUrl: invitationUrl,
-        totalLabel: formatMinorArs(decimalArsToMinor(r.totalArs)),
+        // Sin cargos no hay pago pendiente del que hablar.
+        totalLabel: r.sinCargos ? null : formatMinorArs(decimalArsToMinor(r.totalArs)),
         activationTtlLabel: INVITATION_TTL_LABEL,
         signature,
       }),

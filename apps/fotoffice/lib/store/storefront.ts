@@ -297,8 +297,8 @@ export function checkCartLines(
         problems.push({
           key,
           message: l.variantId
-            ? `El talle elegido de ${nombre} ya no está disponible.`
-            : `Elegí un talle de ${nombre}.`,
+            ? `La opción elegida de ${nombre} ya no está disponible.`
+            : `Elegí una opción de ${nombre}.`,
         });
         continue;
       }
@@ -307,7 +307,7 @@ export function checkCartLines(
       available = v.available;
     } else {
       if (l.variantId) {
-        problems.push({ key, message: `El talle elegido de ${nombre} ya no está disponible.` });
+        problems.push({ key, message: `La opción elegida de ${nombre} ya no está disponible.` });
         continue;
       }
       unitPriceMinor = precioProducto(row);

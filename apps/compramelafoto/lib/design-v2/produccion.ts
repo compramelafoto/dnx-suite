@@ -1,9 +1,10 @@
 import "server-only";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import QRCode from "qrcode";
 import { prisma, type Prisma } from "@/lib/prisma";
 import { ensureFulfillmentQrTokenForPreCompraOrderItem } from "@/lib/school-fulfillment/ensure-fulfillment-qr-token";
-import { baseAppUrl, urlDeEntregaEscolar } from "@/lib/school-fulfillment/entrega-url";
+import { baseAppUrl } from "@/lib/school-fulfillment/entrega-url";
+import { pdfDeEtiquetas } from "@/lib/entrega-qr/etiquetas";
+import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
 import { readFromR2 } from "@/lib/r2-client";
 import { urlToR2Key } from "@/lib/r2-public-url";
 import { parseDesignV2Data } from "./design-data";
@@ -18,6 +19,7 @@ import type { DesignActor } from "./projects";
 import { formatoDelLote } from "@/lib/print-batches/lote-escolar-reglas";
 import type { EstadoLote } from "@/lib/print-batches/reglas";
 import {
+  compradorParaEtiqueta,
   datosDelLibrito,
   geometriaDeEtiqueta,
   nombreDeArchivo,
@@ -46,10 +48,14 @@ export type LibritoParaProducir = LibritoEnProduccion & {
   deliveredAt: Date | null;
   /** Ítem de la preventa al que corresponde; null si el pack se pagó por fuera (solo `albumOrderId`). */
   preCompraItemId: number | null;
-  /** Código del QR de entrega (`/escolar/entrega/[token]`); null si todavía no tiene o no hay ítem. */
+  /** Código del QR de entrega (`/q/[codigo]`); null si todavía no tiene o no hay ítem. */
   qrToken: string | null;
   /** Pedido de canje del pack cobrado por fuera (si el librito vino de uno). */
   albumOrderId?: number | null;
+  /** Quién compró (sólo el nombre, sin contacto), para la etiqueta del sobre; "" si no hay. */
+  comprador?: string;
+  /** Número de pedido que se imprime en la etiqueta: el de la preventa (`PreCompraOrder`) o el del canje. */
+  pedido?: number | null;
 };
 
 export class ProduccionError extends Error {
@@ -87,11 +93,20 @@ export async function cargarLibritos(
       deliveredAt: true,
       orderItemId: true,
       albumOrderId: true,
-      orderItem: { select: { fulfillmentQrToken: true } },
+      orderItem: { select: { fulfillmentQrToken: true, order: { select: { id: true, buyerName: true } } } },
       currentRevision: { select: { dataJson: true } },
     },
     take: 2000,
   });
+  // Los libritos de un pack cobrado por fuera: quién compró está en el pedido del pack.
+  const deCanje = rows.flatMap((r) => (r.albumOrderId != null && !r.orderItem ? [r.albumOrderId] : []));
+  const packs = deCanje.length
+    ? await prisma.order.findMany({
+        where: { redemptionOrderId: { in: deCanje } },
+        select: { redemptionOrderId: true, buyerName: true },
+      })
+    : [];
+  const compradorDelCanje = new Map(packs.map((p) => [p.redemptionOrderId, p.buyerName]));
   const libros = rows.map((r) => {
     const data = parseDesignV2Data(r.currentRevision?.dataJson);
     const pdfUrl = data?.export?.pdfUrl ?? null;
@@ -107,6 +122,10 @@ export async function cargarLibritos(
       preCompraItemId: r.orderItemId,
       qrToken: r.orderItem?.fulfillmentQrToken || null,
       albumOrderId: r.albumOrderId,
+      pedido: r.orderItem?.order?.id ?? r.albumOrderId ?? null,
+      comprador: compradorParaEtiqueta(
+        r.orderItem?.order?.buyerName ?? (r.albumOrderId != null ? compradorDelCanje.get(r.albumOrderId) : null),
+      ),
     };
   });
   return ordenDeImpresion(libros);
@@ -546,60 +565,28 @@ export async function resumenDelLote(
 }
 
 /**
- * Etiquetas para los sobres: A4, 3 columnas × 8 filas, alumno grande y curso/colegio abajo. Si el
- * librito tiene código de entrega, lleva el QR (~2 cm) a la derecha, que abre la ficha de entrega.
+ * Etiquetas para los sobres: las hace el generador único (`lib/entrega-qr/etiquetas.ts`), A4 3 × 8.
+ * Si el librito tiene código de entrega, lleva el QR (~2 cm) a la derecha, que abre `/q/<codigo>`.
  */
 export async function etiquetas(
-  libros: Array<Pick<LibritoParaProducir, "id" | "alumno" | "curso" | "colegio" | "qrToken">>,
+  libros: Array<
+    Pick<LibritoParaProducir, "id" | "alumno" | "curso" | "colegio" | "qrToken" | "comprador"> & {
+      pedido?: number | null;
+      contenido?: string;
+    }
+  >,
 ): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const limpio = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\x20-\x7E]/g, "");
-  const cols = 3;
-  const filas = 8;
-  const margen = 20;
-  const ancho = (595 - margen * 2) / cols;
-  const alto = (842 - margen * 2) / filas;
-  const baseUrl = baseAppUrl();
-  /** Achica la letra hasta que entre; si ni en 6 pt entra, lo corta con «...» para no pisar el QR. */
-  const ajustar = (texto: string, f: typeof font, tam: number, max: number) => {
-    let size = tam;
-    while (size > 6 && f.widthOfTextAtSize(texto, size) > max) size -= 0.5;
-    let t = texto;
-    if (f.widthOfTextAtSize(t, size) > max) {
-      while (t.length > 0 && f.widthOfTextAtSize(`${t}...`, size) > max) t = t.slice(0, -1);
-      t = `${t.trimEnd()}...`;
-    }
-    return { t, size };
-  };
-  for (const [i, l] of libros.entries()) {
-    const enHoja = i % (cols * filas);
-    if (enHoja === 0) doc.addPage([595, 842]);
-    const page = doc.getPages()[doc.getPageCount() - 1]!;
-    const c = enHoja % cols;
-    const f = Math.floor(enHoja / cols);
-    const x = margen + c * ancho;
-    const yTop = 842 - margen - f * alto;
-    const yBase = yTop - alto;
-    const g = geometriaDeEtiqueta(ancho, alto, Boolean(l.qrToken));
-    page.drawRectangle({ x: x + 3, y: yBase + 3, width: ancho - 6, height: alto - 6, borderColor: rgb(0.8, 0.8, 0.8), borderWidth: 0.5 });
-    const linea = (texto: string, f: typeof font, tam: number, y: number, color?: ReturnType<typeof rgb>) => {
-      const a = ajustar(texto, f, tam, g.textoMax);
-      page.drawText(a.t, { x: x + g.textoX, y, size: a.size, font: f, color });
-    };
-    linea(limpio(l.alumno) || `Diseno ${l.id}`, bold, 13, yTop - 30);
-    const curso = limpio(l.curso);
-    if (curso) linea(curso, font, 11, yTop - 48);
-    const colegio = limpio(l.colegio);
-    if (colegio) linea(colegio, font, 9, yTop - 64, rgb(0.35, 0.35, 0.35));
-    page.drawText(`#${l.id}`, { x: x + g.id.x, y: yBase + g.id.y, size: 7, font, color: rgb(0.55, 0.55, 0.55) });
-    if (g.qr && l.qrToken) {
-      const png = await QRCode.toBuffer(urlDeEntregaEscolar(baseUrl, l.qrToken), { type: "png", width: 240, margin: 1 });
-      const qr = await doc.embedPng(png);
-      page.drawImage(qr, { x: x + g.qr.x, y: yBase + g.qr.y, width: g.qr.lado, height: g.qr.lado });
-    }
-  }
-  if (doc.getPageCount() === 0) doc.addPage([595, 842]);
-  return doc.save();
+  const base = baseAppUrl();
+  return pdfDeEtiquetas(
+    libros.map((l) => ({
+      tipo: "ESCOLAR" as const,
+      alumno: l.alumno || `Diseno ${l.id}`,
+      cliente: l.comprador ?? "",
+      curso: l.curso || null,
+      escuela: l.colegio || null,
+      contenido: l.contenido ?? "",
+      pedido: l.pedido ?? null,
+      qrUrl: l.qrToken ? `${base}${urlDelSobre(l.qrToken)}` : null,
+    })),
+  );
 }

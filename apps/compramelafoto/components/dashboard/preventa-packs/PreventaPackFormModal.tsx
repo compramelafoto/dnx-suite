@@ -221,11 +221,11 @@ export default function PreventaPackFormModal({
               disabled={saving}
               className={preventaSelectClassName}
             >
-              <option value="PRE_UPLOAD">Antes de subir fotos</option>
-              <option value="POST_UPLOAD">Después de subir fotos</option>
+              <option value="PRE_UPLOAD">Desde ya (sigue con las fotos subidas)</option>
+              <option value="POST_UPLOAD">Recién con las fotos subidas</option>
             </select>
             <p className="ds-intro-prose ds-intro-prose--start ds-intro-prose--fluid text-xs text-gray-600 m-0 mt-1">
-              Cada pack se vende en una sola etapa. Si querés vender antes y después, creá dos packs distintos.
+              Subir las fotos no cierra el pack: se vende hasta su fecha «hasta». Si después del acto querés otro precio, creá otro pack con fecha «desde».
             </p>
           </div>
           <div>

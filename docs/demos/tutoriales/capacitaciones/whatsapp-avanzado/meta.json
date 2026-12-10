@@ -1,0 +1,89 @@
+{
+  "slug": "whatsapp-avanzado",
+  "titulo": "WhatsApp del estudio: nivel avanzado",
+  "titulo_html": "WhatsApp del estudio: <mark>nivel avanzado</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo trabajar junto al bot, usar la Bandeja a fondo, armar un banco de respuestas rápidas, escribir bien por chat y cerrar el día sin ningún cliente esperando.",
+  "descripcion": "El bot por dentro, tomar, devolver y derivar, la Bandeja a fondo, respuestas rápidas, escribir por chat, conversaciones difíciles, archivos y comprobantes. 7 módulos, 29 clases.",
+  "categoria": "Ventas y clientes",
+  "etiquetas": ["WhatsApp", "Atención", "FOTOFFICE"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "Este curso sigue a «Atención al público»: lo básico del WhatsApp (módulo 4, AT14 a AT17) se da por sabido. Tiene 7 módulos: primero la herramienta (el bot, los estados de un chat y la Bandeja), después el banco de respuestas rápidas y el oficio de escribir, y al final las charlas difíciles, los archivos, los comprobantes y el cierre del día. Cada clase se lee en 3 a 5 minutos.",
+    "Al final de cada módulo hay tareas para hacer en la Bandeja y en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres, montos y chats de los ejemplos son inventados. Donde dice [horario], [dirección] o [precio] va el dato real: los precios salen del catálogo de FOTOFFICE."
+  ],
+  "recorrido": [
+    {"t": "Entra el mensaje", "s": "el bot contesta a toda hora"},
+    {"t": "El bot lo pasa", "s": "aviso gris con el motivo", "hl": true},
+    {"t": "Tomar", "s": "leer todo y contestar enseguida"},
+    {"t": "Escribir", "s": "respuesta, dato, una pregunta"},
+    {"t": "Cerrar el chat", "s": "devolver al bot, resolver o nota", "hl": true},
+    {"t": "Cierre del día", "s": "ningún chat esperando"}
+  ],
+  "recorrido_pie": "El camino de un chat que el bot no puede resolver solo. Los dos pasos resaltados son donde más se pierden clientes.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en la Bandeja"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "Leer los avisos del bot y cerrar cada chat que tomás: devolver, resolver o nota"],
+      ["2", "Módulo 3", "Usar las combinaciones de filtros, el reloj de espera y notas que sirven"],
+      ["3", "Módulo 4", "Proponer y cargar el banco de respuestas rápidas del local"],
+      ["4", "Módulos 5 y 6", "Reescribir tus mensajes y practicar respuestas a reclamos y pedidos de descuento"],
+      ["5", "Módulo 7", "Pedir archivos, verificar comprobantes y hacer la rutina de cierre tres días"]
+    ]
+  },
+  "glosario": [
+    ["Bandeja de WhatsApp", "La pantalla de FOTOFFICE donde están todos los chats de WhatsApp y de Instagram del estudio."],
+    ["Bot", "El asistente que contesta el WhatsApp a toda hora: da precios, arma pedidos y pasa a una persona lo que no puede resolver."],
+    ["Sin asignar", "Un chat que el bot pasó a una persona y que nadie tomó todavía. Es lo más urgente."],
+    ["Tomar", "Hacer tuyo un chat: el bot deja de contestar ahí hasta que lo devuelvas o lo resuelvas."],
+    ["Derivar a…", "Pasarle un chat a una compañera o devolvérselo al bot."],
+    ["Resolver", "Marcar la consulta como cerrada. Si el cliente vuelve a escribir, se reabre."],
+    ["Nuevo para vos", "La marca de un chat que te derivaron y todavía no abriste."],
+    ["Esperando respuesta", "El filtro que muestra los chats donde lo último es un mensaje del cliente sin contestar."],
+    ["Nota interna", "Un mensaje dentro del chat que solo ve el equipo: no le llega al cliente ni la lee el bot."],
+    ["Respuesta rápida", "Un texto guardado que se inserta escribiendo «/» y se retoca antes de enviar."],
+    ["{nombre}", "La variable de una respuesta rápida que se cambia por el nombre de pila del cliente."],
+    ["Ventana de 24 horas", "El tiempo, desde el último mensaje del cliente, en que WhatsApp deja escribirle libremente."],
+    ["Plantilla aprobada", "Un mensaje que Meta revisó y que se puede mandar fuera de las 24 horas. Tiene un costo."],
+    ["Verificar comprobante", "El botón que busca el pago de un comprobante entre los pagos recibidos antes de confirmarlo."]
+  ],
+  "recordar": {
+    "m1": [
+      "El bot vende lo que tiene precio; lo que necesita criterio te lo pasa.",
+      "La frase de pase del bot es una promesa que cumplís vos.",
+      "Si escribiste en un chat, el seguimiento es tuyo."
+    ],
+    "m2": [
+      "Sin asignar es lo urgente.",
+      "Un chat tomado no vuelve solo al bot.",
+      "Cada chat que tomás termina devuelto, resuelto o con una nota."
+    ],
+    "m3": [
+      "Esperando respuesta muestra quién escribió y no tuvo respuesta.",
+      "La nota no corta la espera: el cliente no la ve.",
+      "Fuera de las 24 horas, solo plantillas; en Instagram, ni eso."
+    ],
+    "m4": [
+      "Atajo fácil, texto corto, una pregunta y {nombre}.",
+      "Precios y fechas, entre corchetes: nunca fijos.",
+      "Una respuesta rápida se lee y se retoca antes de enviar."
+    ],
+    "m5": [
+      "Respuesta, dato, pregunta.",
+      "Una pregunta por mensaje, fácil de contestar.",
+      "Uno o dos emojis, nunca en una mala noticia; los datos, siempre por escrito."
+    ],
+    "m6": [
+      "Por escrito, primero reconocer y disculparse.",
+      "Dinero, descuentos y excepciones los decide Daniel: no se prometen.",
+      "Un solo seguimiento, útil y a tiempo."
+    ],
+    "m7": [
+      "Fotos para imprimir, como Documento.",
+      "Un comprobante no es un pago: verificá antes de confirmar.",
+      "Ningún chat queda con una pregunta del cliente sin contestar."
+    ]
+  },
+  "figuras": {}
+}

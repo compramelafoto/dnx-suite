@@ -1,0 +1,649 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Por qué el cliente que ya compró vale más",
+    "tareas": [
+      {
+        "id": "rm-m1-t1",
+        "tipo": "texto",
+        "consigna": "Contá un caso del local (real, sin apellidos) de un cliente que volvió a comprar o que trajo a otra persona. ¿Qué había comprado la primera vez y qué lo hizo volver? (RM02)",
+        "ayuda": "Tres o cuatro líneas alcanzan. Si no se te ocurre ninguno, contá uno que podría haber vuelto y no volvió."
+      },
+      {
+        "id": "rm-m1-t2",
+        "tipo": "texto",
+        "consigna": "Escribí un mensaje de WhatsApp para una clienta inventada que imprimió las fotos del cumpleaños de su hijo hace cuatro meses. Tiene que cumplir las tres reglas: personal, útil y con fecha (RM04).",
+        "ayuda": "Revisalo con las tres preguntas antes de entregarlo. Que termine con una pregunta fácil de contestar."
+      },
+      {
+        "id": "rm-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de las tareas del local te parece que hoy hacemos peor? (RM03)",
+        "opciones": [
+          "Cargar bien la ficha de cada cliente",
+          "Preguntar si podemos escribirle",
+          "Escribir en las fechas importantes",
+          "Pedir reseñas",
+          "Proponer historias para Instagram",
+          "Anotar de dónde vino cada venta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué es el remarketing en el estudio?",
+        "opciones": [
+          "Que quien ya vino vuelva a pensar en nosotros cuando necesite algo, apareciendo en el momento justo",
+          "Pagar anuncios para que nos vean personas nuevas",
+          "Mandar el mismo mensaje con promociones a toda la agenda",
+          "Publicar ofertas todos los días en Instagram"
+        ],
+        "correcta": 0,
+        "explicacion": "Es acordarse de la persona, de lo que compró y de sus fechas, y aparecer en el momento justo (RM01)."
+      },
+      {
+        "pregunta": "¿Por qué un cliente que ya compró vale más que uno nuevo?",
+        "opciones": [
+          "Porque no hace falta atenderlo tan bien",
+          "Porque ya confía en nosotros y, además, puede recomendarnos",
+          "Porque siempre gasta más dinero",
+          "Porque WhatsApp deja escribirle sin límites"
+        ],
+        "correcta": 1,
+        "explicacion": "La confianza ya está ganada y el cliente contento recomienda (RM02)."
+      },
+      {
+        "pregunta": "¿Quién maneja los anuncios pagos en Instagram y Facebook?",
+        "opciones": [
+          "Nadie: salen solos",
+          "La compañera que esté libre",
+          "Cada vendedora con sus clientes",
+          "Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Los anuncios los maneja Daniel; el local se ocupa del trato de todos los días (RM03)."
+      },
+      {
+        "pregunta": "Ves que un anuncio genera muchas preguntas repetidas porque no se entiende. ¿Qué hacés?",
+        "opciones": [
+          "Le aviso a Daniel",
+          "Cambio el texto del anuncio",
+          "Lo pauso hasta que vuelva Daniel",
+          "Nada, no es mi tema"
+        ],
+        "correcta": 0,
+        "explicacion": "No se tocan los anuncios, pero sí se le avisa a Daniel (RM03)."
+      },
+      {
+        "pregunta": "¿Cuáles son las tres reglas de un buen mensaje?",
+        "opciones": [
+          "Personal, útil y con fecha",
+          "Corto, con emojis y con precio",
+          "Con promoción, con foto y con descuento",
+          "Formal, largo y con todos los productos"
+        ],
+        "correcta": 0,
+        "explicacion": "Si un mensaje no cumple las tres, mejor no mandarlo (RM04)."
+      },
+      {
+        "pregunta": "«Hola! Tenemos promociones en cuadros, consultanos 😊». ¿Qué le falta a este mensaje?",
+        "opciones": [
+          "Solo le falta el precio",
+          "Nada, está bien así",
+          "Todo: no es personal, no dice para qué le sirve ni para cuándo",
+          "Le sobran los emojis, el resto está bien"
+        ],
+        "correcta": 2,
+        "explicacion": "Es el ejemplo de mensaje mal hecho de RM04: parece para todos."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Cargar bien al cliente",
+    "tareas": [
+      {
+        "id": "rm-m2-t1",
+        "tipo": "texto",
+        "consigna": "Abrí cinco fichas de clientes en FOTOFFICE (Clientes) de gente que atendiste esta semana. Para cada una, anotá qué dato falta: celular, correo, permiso para escribirle, qué compró o alguna fecha. Escribí solo el nombre de pila (RM05–RM08).",
+        "ayuda": "Si encontrás una ficha repetida para la misma persona, anotalo también."
+      },
+      {
+        "id": "rm-m2-t2",
+        "tipo": "texto",
+        "consigna": "Escribí con tus palabras cómo le preguntarías a un cliente en el mostrador si le podemos escribir por WhatsApp con ideas y novedades, y qué anotarías en la ficha si dice que sí y si dice que no (RM06)."
+      },
+      {
+        "id": "rm-m2-t3",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera: ella es una clienta que viene a imprimir las fotos de la comunión de su hija. En la charla, conseguí de forma natural una fecha importante para la ficha. Contá qué fecha conseguiste y cómo la preguntaste (RM08)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué tenés que hacer antes de crear una ficha nueva en Clientes?",
+        "opciones": [
+          "Pedirle el documento",
+          "Nada: siempre se crea una nueva",
+          "Buscar por nombre o teléfono si la persona ya está cargada",
+          "Preguntarle a Daniel"
+        ],
+        "correcta": 2,
+        "explicacion": "Si hay dos fichas, la historia queda partida y después nadie sabe qué compró (RM05)."
+      },
+      {
+        "pregunta": "Un cliente te dio su celular para que le avises que el pedido está listo. ¿Le podés mandar ofertas?",
+        "opciones": [
+          "Sí, pero solo en Navidad",
+          "Solo si compró más de una vez",
+          "Sí, si ya tenemos el número podemos escribirle",
+          "No, primero hay que preguntarle y anotar su respuesta"
+        ],
+        "correcta": 3,
+        "explicacion": "Sin permiso anotado, solo avisos de lo que encargó (RM06)."
+      },
+      {
+        "pregunta": "¿Dónde queda anotado el permiso para escribirle?",
+        "opciones": [
+          "En una nota de la ficha del cliente, para que lo vea cualquier compañera",
+          "En la memoria de quien lo atendió",
+          "En un papel al lado de la caja",
+          "En un mensaje a Daniel"
+        ],
+        "correcta": 0,
+        "explicacion": "No confíes en la memoria: dentro de seis meses nadie se acuerda (RM06)."
+      },
+      {
+        "pregunta": "Un cliente digitalizó tres cassettes y te contó que tiene más en lo de su mamá. ¿Qué hacés con ese dato?",
+        "opciones": [
+          "Se lo cuento a una compañera",
+          "Lo anoto en la ficha: es el motivo de un próximo mensaje",
+          "Le ofrezco un descuento en el momento",
+          "Nada, ya lo va a traer si quiere"
+        ],
+        "correcta": 1,
+        "explicacion": "Esa frase es oro para el mensaje de dentro de unos meses, como en el caso de Carlos (RM07)."
+      },
+      {
+        "pregunta": "¿Qué muestra «Próximas fechas» en la ficha del cliente?",
+        "opciones": [
+          "Los turnos reservados de la semana",
+          "Los feriados nacionales",
+          "El cumpleaños y los aniversarios de los eventos que hicimos con esa persona, cuando faltan pocos días",
+          "Las fechas en que tiene que pagar"
+        ],
+        "correcta": 2,
+        "explicacion": "Aparece dentro de «Después de la entrega» como recordatorio (RM08)."
+      },
+      {
+        "pregunta": "¿Cuándo conviene escribir para vender algo por el cumpleaños de un cliente?",
+        "opciones": [
+          "El mismo día del cumpleaños, con la oferta",
+          "Al día siguiente",
+          "Una semana después",
+          "Dos o tres semanas antes; el mismo día, solo un saludo"
+        ],
+        "correcta": 3,
+        "explicacion": "Hace falta tiempo para elegir fotos e imprimir; el día del cumple va un saludo, no una oferta (RM08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · El calendario del año",
+    "tareas": [
+      {
+        "id": "rm-m3-t1",
+        "tipo": "texto",
+        "consigna": "Armá el calendario de los próximos tres meses del estudio: qué fechas vienen, qué ofrecer en cada una y qué semana hay que escribir los mensajes (RM09).",
+        "ayuda": "Usá la tabla de RM09 como base. Recordá: los mensajes salen dos o tres semanas antes."
+      },
+      {
+        "id": "rm-m3-t2",
+        "tipo": "texto",
+        "consigna": "Elegí una fecha del calendario y escribí el mensaje que le mandarías a un cliente inventado que ya compró algo relacionado. Incluí nombre, recuerdo, idea, fecha límite y una pregunta (RM10–RM13)."
+      },
+      {
+        "id": "rm-m3-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué producto te resulta más fácil de ofrecer en las fechas del año?",
+        "opciones": [
+          "Cuadros",
+          "Fotolibros",
+          "Digitalización de VHS y DVD",
+          "Polaroids",
+          "Copias",
+          "Fotos carnet"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuándo es el Día de la Madre en Argentina?",
+        "opciones": [
+          "El segundo domingo de mayo",
+          "El tercer domingo de octubre",
+          "El primer domingo de octubre",
+          "El 8 de marzo"
+        ],
+        "correcta": 1,
+        "explicacion": "Junto con el Día del Padre (tercer domingo de junio) son las fechas más fuertes (RM10)."
+      },
+      {
+        "pregunta": "¿Con cuánta anticipación salen los mensajes de una fecha del calendario?",
+        "opciones": [
+          "El mismo día",
+          "Dos meses antes",
+          "Dos o tres semanas antes",
+          "Tres días antes"
+        ],
+        "correcta": 2,
+        "explicacion": "Un cuadro necesita que se elija la foto, se imprima y se arme (RM09)."
+      },
+      {
+        "pregunta": "¿Para qué sirve el Probador de cuadros del sitio del estudio?",
+        "opciones": [
+          "Para mandar el cuadro por correo",
+          "Para elegir el marco en el local",
+          "Para que el cliente vea, con una foto de su pared, cómo queda el cuadro a escala antes de comprarlo",
+          "Para pagar el cuadro en cuotas"
+        ],
+        "correcta": 2,
+        "explicacion": "Saca la duda de «¿quedará bien en el living?» (RM10)."
+      },
+      {
+        "pregunta": "Una clienta te contó que perdió a su papá este año. Para el Día del Padre…",
+        "opciones": [
+          "No le ofrecés un regalo del Día del Padre",
+          "Le mandás el mismo mensaje que a todos",
+          "Le ofrecés un descuento especial",
+          "Le escribís dos veces para asegurarte"
+        ],
+        "correcta": 0,
+        "explicacion": "Por eso sirve leer las notas de la ficha antes de escribir (RM10)."
+      },
+      {
+        "pregunta": "En diciembre un cliente quiere un trabajo para el 24 y sabés que no llega. ¿Qué hacés?",
+        "opciones": [
+          "Le digo que llega seguro",
+          "Se lo digo antes de cobrarlo",
+          "Se lo cobro y después veo",
+          "Le digo que sí y lo apuro"
+        ],
+        "correcta": 1,
+        "explicacion": "Una promesa no cumplida en Navidad deja un cliente enojado que no vuelve (RM11)."
+      },
+      {
+        "pregunta": "¿Qué se manda el mismo día del cumpleaños de un cliente?",
+        "opciones": [
+          "Un saludo con una oferta",
+          "Un saludo corto, sin ofrecer nada",
+          "Nada: los cumpleaños no se usan",
+          "Una plantilla con todos los precios"
+        ],
+        "correcta": 1,
+        "explicacion": "Si al saludo le sumás una oferta, parece una excusa para vender (RM12)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Mensajes por WhatsApp que no molestan",
+    "tareas": [
+      {
+        "id": "rm-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tres mensajes para tres situaciones: después de entregar un pedido, a un cliente que dejó algo pendiente y a alguien que hace más de un año que no viene. Usá la forma de cuatro partes de RM14.",
+        "ayuda": "Cambiá nombres, productos y fechas. No copies los ejemplos de RM16."
+      },
+      {
+        "id": "rm-m4-t2",
+        "tipo": "texto",
+        "consigna": "Explicale a una compañera nueva, con tus palabras y en pocas líneas, qué es la regla de las 24 horas de WhatsApp y qué se hace cuando pasaron (RM15)."
+      },
+      {
+        "id": "rm-m4-t3",
+        "tipo": "texto",
+        "consigna": "Un cliente te contesta: «No me manden más estas cosas». Escribí tu respuesta y la nota que dejarías en su ficha (RM17)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuándo se puede escribir un mensaje libre a un cliente por el WhatsApp del estudio?",
+        "opciones": [
+          "Solo de lunes a viernes",
+          "Cuando quieras, si tenés su número",
+          "Solo si el cliente compró este mes",
+          "Dentro de las 24 horas desde el último mensaje del cliente"
+        ],
+        "correcta": 3,
+        "explicacion": "Es una regla de WhatsApp que el estudio no puede cambiar (RM15)."
+      },
+      {
+        "pregunta": "Pasaron más de 24 horas desde el último mensaje del cliente. ¿Qué se puede mandar?",
+        "opciones": [
+          "Un mensaje desde tu celular personal",
+          "Un audio",
+          "Un mensaje libre, si es corto",
+          "Solo una plantilla aprobada"
+        ],
+        "correcta": 3,
+        "explicacion": "En la Bandeja aparece «Enviar plantilla»; cuando el cliente responde se reabre la ventana (RM15)."
+      },
+      {
+        "pregunta": "No hay una plantilla aprobada que sirva para lo que querés decir. ¿Qué hacés?",
+        "opciones": [
+          "Invento un texto y lo mando igual",
+          "Consulto con Daniel",
+          "Le escribo desde mi celular",
+          "Mando la plantilla que más se parezca, aunque no tenga que ver"
+        ],
+        "correcta": 1,
+        "explicacion": "Si no hay una plantilla que sirva, no se inventa: se consulta (RM15)."
+      },
+      {
+        "pregunta": "¿Cada cuánto, como guía, se le manda un mensaje de ideas u ofertas a una misma persona?",
+        "opciones": [
+          "Uno por semana",
+          "No más de uno por mes, y solo con un motivo real",
+          "Uno por día durante la semana de la fecha",
+          "Todos los días hasta que conteste"
+        ],
+        "correcta": 1,
+        "explicacion": "Si no contesta, se espera a la próxima fecha importante (RM14)."
+      },
+      {
+        "pregunta": "¿Qué conviene evitar en un mensaje de remarketing?",
+        "opciones": [
+          "Una fecha límite",
+          "El nombre del cliente",
+          "Una pregunta al final",
+          "Mayúsculas, muchos emojis, textos largos y escribir de noche"
+        ],
+        "correcta": 3,
+        "explicacion": "Todo eso hace que parezca publicidad o que moleste (RM14)."
+      },
+      {
+        "pregunta": "Un cliente nunca contesta después de tres mensajes en distintas fechas. ¿Qué hacés?",
+        "opciones": [
+          "Bajo la frecuencia: solo avisos de pedidos y, como mucho, un saludo especial",
+          "Lo llamo por teléfono",
+          "Le escribo más seguido",
+          "Le mando una oferta más fuerte"
+        ],
+        "correcta": 0,
+        "explicacion": "Hay gente que no lo dice, pero lo muestra (RM17)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Reseñas y recomendaciones",
+    "tareas": [
+      {
+        "id": "rm-m5-t1",
+        "tipo": "texto",
+        "consigna": "Esta semana, pedile una reseña en Google a un cliente contento, en el momento justo. Contá qué había comprado, cómo se lo pediste y qué pasó (RM19–RM20).",
+        "ayuda": "Pedile antes a Daniel el enlace directo de reseñas del estudio."
+      },
+      {
+        "id": "rm-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí una respuesta para una reseña buena inventada y otra para una reseña mala inventada («tardaron una semana más»). La mala, como borrador para mostrarle a Daniel (RM21)."
+      },
+      {
+        "id": "rm-m5-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te cuesta más a la hora de pedir una reseña?",
+        "opciones": [
+          "Me da vergüenza pedirla",
+          "Me olvido en el momento",
+          "No sé cuándo es el momento justo",
+          "No tengo el enlace a mano",
+          "Ya lo hago sin problema"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuándo es el mejor momento para pedir una reseña?",
+        "opciones": [
+          "Cuando el cliente está contento, justo después de ver su trabajo terminado",
+          "Cuando hubo una demora, para compensar",
+          "Una semana después de la entrega",
+          "Antes de empezar el trabajo"
+        ],
+        "correcta": 0,
+        "explicacion": "En el pico de la alegría; una semana después ya pasó la emoción (RM19)."
+      },
+      {
+        "pregunta": "Un cliente está disconforme por un error. ¿Le pedís una reseña?",
+        "opciones": [
+          "Sí, pero le ofrezco un descuento",
+          "Sí, así se queda tranquilo",
+          "No: primero resuelvo el problema o le aviso a Daniel",
+          "Sí, le pido que ponga cinco estrellas"
+        ],
+        "correcta": 2,
+        "explicacion": "Primero que quede conforme (RM19)."
+      },
+      {
+        "pregunta": "¿Qué hace el botón «Pedir testimonio» de la ficha del cliente?",
+        "opciones": [
+          "Publica una reseña en Google",
+          "Borra el trabajo entregado",
+          "Le manda un correo con un descuento",
+          "Abre WhatsApp con el mensaje y deja registrado en la ficha que se lo pediste"
+        ],
+        "correcta": 3,
+        "explicacion": "Está en «Después de la entrega»; es para el testimonio del sitio (RM20)."
+      },
+      {
+        "pregunta": "¿Cuál de estas cosas NO se hace al pedir reseñas?",
+        "opciones": [
+          "Pedirla como un favor",
+          "Mandar el enlace directo",
+          "Explicar para qué sirve",
+          "Ofrecer un descuento a cambio"
+        ],
+        "correcta": 3,
+        "explicacion": "No se ofrecen descuentos ni regalos a cambio, ni se dice qué puntaje poner (RM20)."
+      },
+      {
+        "pregunta": "Llega una reseña mala en Google. ¿Qué es lo primero?",
+        "opciones": [
+          "Contestar enseguida explicando que no es así",
+          "No contestar en caliente y avisarle a Daniel",
+          "Borrarla",
+          "Pedirles a amigos que dejen reseñas buenas"
+        ],
+        "correcta": 1,
+        "explicacion": "Después se agradece, se pide disculpas y se ofrece resolver por privado (RM21)."
+      },
+      {
+        "pregunta": "¿Qué preguntás a cada cliente nuevo para saber si vino por una recomendación?",
+        "opciones": [
+          "«¿Cuánto querés gastar?»",
+          "«¿Ya nos dejaste una reseña?»",
+          "«¿Cómo nos conociste?»",
+          "«¿Tenés Instagram?»"
+        ],
+        "correcta": 2,
+        "explicacion": "Si dice «me recomendó Mariela», se anota en la ficha (RM21)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · El Instagram del estudio",
+    "tareas": [
+      {
+        "id": "rm-m6-t1",
+        "tipo": "texto",
+        "consigna": "Proponé tres historias para el Instagram del estudio para la próxima semana: qué se ve en cada una, qué texto llevan y si necesitan permiso de algún cliente (RM22–RM23).",
+        "ayuda": "Sacá las fotos o videos y pasáselos a Daniel junto con tu propuesta."
+      },
+      {
+        "id": "rm-m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le pedirías permiso a una clienta para mostrar su cuadro en una historia, y qué anotarías en su ficha según lo que conteste (RM23)."
+      },
+      {
+        "id": "rm-m6-t3",
+        "tipo": "texto",
+        "consigna": "Un comentario en un posteo pregunta «¿cuánto sale un cuadro así?». Escribí tu respuesta pública y el primer mensaje privado (RM24)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Se puede publicar la foto del cuadro de un cliente sin preguntarle, si la imprimimos nosotros?",
+        "opciones": [
+          "Sí, si es solo una historia",
+          "Sí, si quedó lindo",
+          "Sí, si no se le ve la cara",
+          "No: sin permiso, no se publica nada de un cliente"
+        ],
+        "correcta": 3,
+        "explicacion": "Las fotos de un cliente son de ese cliente (RM23)."
+      },
+      {
+        "pregunta": "En una foto que querés publicar aparecen chicos. ¿Quién da el permiso?",
+        "opciones": [
+          "Los chicos",
+          "Cualquier familiar",
+          "No hace falta permiso para historias",
+          "El papá o la mamá; ante la duda, no se publica"
+        ],
+        "correcta": 3,
+        "explicacion": "Y si no, se elige una foto donde no se les vea la cara (RM23)."
+      },
+      {
+        "pregunta": "¿Qué tenés que revisar en el fondo antes de sacar una foto del local?",
+        "opciones": [
+          "Que no se vean datos ni fotos de clientes sin permiso, ni desorden",
+          "Que se vea el precio de todo",
+          "Que aparezca la caja registradora",
+          "Nada, el fondo no importa"
+        ],
+        "correcta": 0,
+        "explicacion": "Nombres en sobres, pantallas con fichas o chats y desorden no se muestran (RM22)."
+      },
+      {
+        "pregunta": "Pasaron más de 24 horas desde el último mensaje de un cliente por Instagram. ¿Qué pasa?",
+        "opciones": [
+          "Hay que mandar una plantilla por Instagram",
+          "Instagram no deja responder hasta que el cliente vuelva a escribir",
+          "El mensaje se borra",
+          "Se puede responder sin problema"
+        ],
+        "correcta": 1,
+        "explicacion": "Por eso hay que contestar el mismo día (RM24)."
+      },
+      {
+        "pregunta": "Alguien deja un comentario negativo en un posteo. ¿Qué hacés?",
+        "opciones": [
+          "Le contesto que no es así",
+          "Bloqueo a la persona",
+          "Lo borro enseguida",
+          "No lo borro ni contesto en caliente: le aviso a Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Después se responde con calma, ofreciendo hablar por privado (RM24, RM25)."
+      },
+      {
+        "pregunta": "¿Quién cambia la biografía, los enlaces o el nombre del perfil de Instagram?",
+        "opciones": [
+          "Nadie puede cambiarlos",
+          "La que tenga el celular del local",
+          "Cualquiera del equipo",
+          "Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Está en la lista de lo que no se hace desde el local (RM25)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Medir lo que funciona",
+    "tareas": [
+      {
+        "id": "rm-m7-t1",
+        "tipo": "texto",
+        "consigna": "Durante una semana, anotá cada venta en una tabla con cuatro columnas: fecha, cliente (solo el nombre), qué compró y cómo llegó. Al final, contá cuántas vinieron de cada origen (RM28).",
+        "ayuda": "Si no sabés cómo llegó, escribí «no sé». Contá también esos."
+      },
+      {
+        "id": "rm-m7-t2",
+        "tipo": "texto",
+        "consigna": "Tomá diez clientes que compraron el mes pasado y fijate en su ficha cuántos ya habían comprado antes. Escribí el resultado («X de 10 volvieron») y qué te llamó la atención (RM27)."
+      },
+      {
+        "id": "rm-m7-t3",
+        "tipo": "texto",
+        "consigna": "Armá tu plan para el próximo mes: qué fechas vienen, a quiénes vas a escribir (cuántos, no nombres), qué vas a proponer para Instagram y cómo vas a contar los resultados (RM29)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué tres números alcanzan para medir una campaña del local?",
+        "opciones": [
+          "Cuántos anuncios se pagaron, cuánto costaron y cuántas consultas trajeron",
+          "A cuántos les escribimos, cuántos contestaron y cuántos compraron (con el total)",
+          "Cuántas horas trabajamos, cuántos mensajes mandamos y cuántas fotos sacamos",
+          "Seguidores, likes y comentarios"
+        ],
+        "correcta": 1,
+        "explicacion": "Con eso se compara una campaña con otra (RM26)."
+      },
+      {
+        "pregunta": "¿Cuál es el número que mejor resume el remarketing?",
+        "opciones": [
+          "Cuánto se gastó en anuncios",
+          "Cuántos de los clientes del mes ya habían comprado antes",
+          "Cuántos mensajes se mandaron",
+          "Cuántos seguidores nuevos hay en Instagram"
+        ],
+        "correcta": 1,
+        "explicacion": "Si ese número sube, el trabajo da resultado (RM27)."
+      },
+      {
+        "pregunta": "¿Por qué crear fichas repetidas arruina la medición?",
+        "opciones": [
+          "Porque se borran los pedidos",
+          "No la arruina",
+          "Porque cada compra queda en una ficha distinta y parece que nadie vuelve",
+          "Porque FOTOFFICE se pone lento"
+        ],
+        "correcta": 2,
+        "explicacion": "Por eso hay que buscar antes de crear (RM27)."
+      },
+      {
+        "pregunta": "¿Cómo se sabe que una venta vino por un mensaje tuyo o por una recomendación?",
+        "opciones": [
+          "No se puede saber",
+          "Lo dice el filtro de Campaña de la Bandeja",
+          "FOTOFFICE lo detecta solo",
+          "Preguntando «¿cómo nos conociste?» y anotándolo en la ficha"
+        ],
+        "correcta": 3,
+        "explicacion": "El filtro de Campaña muestra lo que trajeron los anuncios; lo del local lo sabés vos si preguntás (RM28)."
+      },
+      {
+        "pregunta": "¿Cuándo se anota de dónde vino una venta?",
+        "opciones": [
+          "A fin de mes",
+          "Ese mismo día",
+          "Solo si fue una venta grande",
+          "Cuando Daniel lo pida"
+        ],
+        "correcta": 1,
+        "explicacion": "Dejarlo para fin de mes es olvidarse de la mitad (RM26)."
+      },
+      {
+        "pregunta": "Un anuncio trae muchas consultas que no compran. ¿Qué hacés?",
+        "opciones": [
+          "Dejo de contestar esas consultas",
+          "Se lo cuento a Daniel: es información valiosa",
+          "Nada",
+          "Cambio el anuncio"
+        ],
+        "correcta": 1,
+        "explicacion": "Los anuncios los maneja Daniel, pero el local le da la información (RM28)."
+      }
+    ]
+  }
+}

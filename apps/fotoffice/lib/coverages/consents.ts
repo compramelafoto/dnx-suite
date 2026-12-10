@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { choiceOptionValue } from "./request-fields";
+import { choiceOptionValue, consentInputName } from "./request-fields";
 
 /**
  * Los permisos que se piden en el formulario público.
@@ -176,7 +176,7 @@ export function parseConsents(
     const granted =
       kind === DERIVED_SHOWCASE_CONSENT && difusionDerivada !== undefined
         ? difusionDerivada
-        : form[`consent_${kind}`] === "on";
+        : form[consentInputName(kind)] === "on";
     if (!granted && REQUIRED_CONSENTS.includes(kind)) {
       return { ok: false, error: `Falta confirmar: ${CONSENT_LABELS[kind]}.` };
     }

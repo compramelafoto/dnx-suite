@@ -156,7 +156,7 @@ describe("enviarObraDeExpositor", () => {
 
   it("sin biografía no se envía", async () => {
     expositor.profile = { bio: "  " };
-    expect(await enviarObraDeExpositor("w1")).toEqual({ ok: false, errores: ["Antes de enviar, completá tu biografía: es lo que el público lee de vos."] });
+    expect(await enviarObraDeExpositor("w1")).toEqual({ ok: false, errores: ["Para enviar falta tu biografía: escribí unas líneas sobre vos en «Mi perfil de fotógrafo» y volvé a tocar «Enviar a la organización»."] });
   });
 
   it("la muestra cancelada frena el envío", async () => {

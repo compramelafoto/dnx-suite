@@ -87,7 +87,7 @@ export function AddToCart({ product }: { product: StoreProductDetail }) {
 
   let aviso: string | null = null;
   if (product.soldOut) aviso = "Este producto está agotado.";
-  else if (faltaTalle) aviso = axes && modelo === null ? "Elegí un modelo y un talle." : "Elegí un talle.";
+  else if (faltaTalle) aviso = axes && modelo === null ? "Elegí un modelo y un talle." : "Elegí una opción.";
   else if (maximo === 0) {
     aviso =
       product.maxPerOrder !== null && enCarritoProducto >= product.maxPerOrder

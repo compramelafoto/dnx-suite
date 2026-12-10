@@ -134,13 +134,13 @@ describe("buildTicketLines — talles (variantes)", () => {
     const r = buildTicketLines([renglonRemera({ variantId: "otro" })], conRemera);
     expect(r).toEqual({
       ok: false,
-      error: "Alguno de los talles del ticket ya no está disponible. Actualizá la pantalla e intentá de nuevo.",
+      error: "Alguna de las opciones del ticket ya no está disponible. Actualizá la pantalla e intentá de nuevo.",
     });
   });
 
   it("un producto con talles exige elegir uno", () => {
     const r = buildTicketLines([renglonRemera({ variantId: null })], conRemera);
-    expect(r).toEqual({ ok: false, error: "Elegí el talle de Remera." });
+    expect(r).toEqual({ ok: false, error: "Elegí la opción de Remera." });
   });
 
   it("un talle en un producto sin talles rechaza el ticket", () => {

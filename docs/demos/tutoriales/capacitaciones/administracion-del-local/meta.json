@@ -1,0 +1,177 @@
+{
+  "slug": "administracion-del-local",
+  "titulo": "Administración del local con FOTOFFICE",
+  "titulo_html": "Administración del <mark>local</mark> con FOTOFFICE",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo se abre y se cierra el local, cómo se cobra y se cuida la caja, cómo se sigue cada pedido hasta la entrega y cómo se cuidan el stock y los datos de los clientes, todo en FOTOFFICE.",
+  "descripcion": "La administración diaria del local en FOTOFFICE: caja, pedidos, laboratorio, stock, datos de clientes y cómo pedir ayuda. 7 módulos, 28 clases.",
+  "saltear": [
+    "Mapa del curso"
+  ],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y 28 clases cortas, de 3 a 5 minutos cada una. Sigue el día del local: abrir, cobrar, cerrar la caja, tomar pedidos, mandarlos al laboratorio, cuidar el stock y los datos.",
+    "Cada clase dice en qué pantalla de FOTOFFICE se trabaja. Lo ideal es leerla con FOTOFFICE abierto al lado y buscar cada pantalla mientras leés. Si alguna no aparece en tu menú, es porque tu usuario no tiene ese permiso: pedíselo a Daniel.",
+    "Al final de cada módulo hay tareas, que corrige Daniel, y una mini evaluación que se corrige sola. Los nombres y montos de los ejemplos son inventados."
+  ],
+  "recorrido": [
+    {
+      "t": "Abrir",
+      "s": "contar y abrir el turno"
+    },
+    {
+      "t": "Cobrar",
+      "s": "todo pasa por el Cobrador"
+    },
+    {
+      "t": "Tomar el pedido",
+      "s": "cliente, fecha y seña"
+    },
+    {
+      "t": "Laboratorio",
+      "s": "sale solo si entra por el camino correcto"
+    },
+    {
+      "t": "Llegó",
+      "s": "revisar y avisar al cliente"
+    },
+    {
+      "t": "Cobrar y entregar",
+      "s": "con saldo no se entrega",
+      "hl": true
+    },
+    {
+      "t": "Cerrar",
+      "s": "gastos, arqueo y Caja Fuerte",
+      "hl": true
+    }
+  ],
+  "recorrido_pie": "El día del local y el recorrido de un pedido, de la apertura al cierre de caja.",
+  "plan": {
+    "columnas": [
+      "Semana",
+      "Qué estudiás",
+      "Qué practicás en el local"
+    ],
+    "filas": [
+      [
+        "1",
+        "Módulos 1 y 2",
+        "Abrir y cerrar la caja vos sola, el pase de turno y cobrar con cada medio de pago"
+      ],
+      [
+        "2",
+        "Módulos 3 y 4",
+        "Cierres sin diferencias sin explicar, tomar pedidos con la lista de AD13 y usar el tablero «En curso»"
+      ],
+      [
+        "3",
+        "Módulos 5 y 6",
+        "Pedidos para laboratorio, revisar lo que vuelve y contar el stock y el embalaje"
+      ],
+      [
+        "4",
+        "Módulo 7 y repaso",
+        "Revisar fichas de clientes y pedir ayuda con la fórmula de AD28"
+      ]
+    ]
+  },
+  "glosario": [
+    [
+      "Cobrador",
+      "La pantalla del mostrador donde se arma el ticket y se cobra. También se llama Mostrador."
+    ],
+    [
+      "Turno",
+      "La cuenta del efectivo del cajón desde que se abre hasta que se cierra."
+    ],
+    [
+      "Arqueo",
+      "Contar el cajón al cerrar y compararlo con lo que el sistema espera."
+    ],
+    [
+      "Debería haber",
+      "Lo que FOTOFFICE calcula que tiene que haber en el cajón en este momento."
+    ],
+    [
+      "Pase",
+      "Mover dinero de una cuenta a otra, por ejemplo del cajón a la Caja Fuerte. No es un gasto."
+    ],
+    [
+      "Egreso",
+      "Dinero que sale de una cuenta: un gasto o un retiro."
+    ],
+    [
+      "Seña",
+      "La parte que el cliente paga al encargar un trabajo. El resto es el saldo."
+    ],
+    [
+      "Saldo",
+      "Lo que el cliente todavía debe. Con saldo, un trabajo no se entrega."
+    ],
+    [
+      "Pedido",
+      "Todo lo que el cliente se lleva otro día. Cada producto del pedido es un trabajo."
+    ],
+    [
+      "En curso",
+      "El tablero de Proyectos donde se ven todos los trabajos en cinco columnas."
+    ],
+    [
+      "Pedido para laboratorio",
+      "El camino del Cobrador para copias, ampliaciones y cuadros: se suben las fotos y el pedido sale solo."
+    ],
+    [
+      "Insumo",
+      "Lo que se usa para hacer lo que se vende: papel, ribbon, sobres."
+    ],
+    [
+      "Para comprar",
+      "El bloque de Stock que muestra lo que se termina o está debajo del mínimo."
+    ],
+    [
+      "Instructivos",
+      "Las guías paso a paso de FOTOFFICE, al pie del menú."
+    ]
+  ],
+  "recordar": {
+    "m1": [
+      "Primero el turno, después el cliente.",
+      "Escribí lo que contaste, no lo que dice el sistema.",
+      "Antes de contar al cierre, cargá los gastos del día."
+    ],
+    "m2": [
+      "Todo se cobra en el Cobrador.",
+      "Cada medio de pago va a su cuenta: elegilo bien.",
+      "Una captura no es dinero acreditado."
+    ],
+    "m3": [
+      "Contado contra esperado.",
+      "El pase a la Caja Fuerte se registra siempre.",
+      "Una diferencia explicada no es un problema; una escondida, sí."
+    ],
+    "m4": [
+      "Si se lo lleva otro día, es un pedido.",
+      "Leé el teléfono y el correo en voz alta.",
+      "Con saldo no se entrega, sin excepciones."
+    ],
+    "m5": [
+      "Cada producto tiene su camino.",
+      "Ningún pedido sale vacío: subí los archivos.",
+      "Revisá lo que vuelve antes de tocar «Llegó»."
+    ],
+    "m6": [
+      "El sistema cree, el estante sabe: contá.",
+      "Lo que llega se carga el día que llega.",
+      "Avisá los faltantes con días de margen."
+    ],
+    "m7": [
+      "Un cliente, una ficha.",
+      "Las fotos y los datos del cliente no se comparten.",
+      "Ante la duda, preguntale a Daniel."
+    ]
+  },
+  "figuras": {},
+  "categoria": "Gestión del local",
+  "etiquetas": ["Caja", "Equipo", "FOTOFFICE"]
+}

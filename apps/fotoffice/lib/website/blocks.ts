@@ -63,7 +63,9 @@ export type HeroOverlayPreset = (typeof HERO_OVERLAY_PRESET)[number];
 export const HERO_TRANSITION = ["fade", "slide"] as const;
 export type HeroTransition = (typeof HERO_TRANSITION)[number];
 
-export const HERO_HEIGHT_PRESET = ["compact", "normal", "large", "screen"] as const;
+/** `foto`: el alto lo da la proporción de las propias fotos, así no se recortan.
+ *  Ver `lib/website/hero-proporcion.ts`. */
+export const HERO_HEIGHT_PRESET = ["compact", "normal", "large", "screen", "foto"] as const;
 export type HeroHeightPreset = (typeof HERO_HEIGHT_PRESET)[number];
 
 export const HERO_INTERVAL_MS_OPTIONS = [3000, 5000, 7000, 10000] as const;
