@@ -15,7 +15,7 @@ import { seccionPantallasDelPanel } from "../rutas-panel";
  * - Venta escolar: lib/bot/escolar/progreso.ts (los 11 pasos y sus títulos), app/canje/preventa/[token],
  *   lib/school-roster/student-identification-mode-ui.ts (modos de identificación),
  *   lib/school-organizer-commission.ts (comisión de la escuela: sólo se registra),
- *   app/api/fotografo/escuelas/pedidos/[orderId]/labels y app/escolar/entrega/[token] (entrega con QR),
+ *   app/api/fotografo/escuelas/pedidos/[orderId]/labels y app/q/[codigo] (entrega con QR),
  *   docs/compramelafoto/AUDITORIA-VENTA-ESCOLAR.md. El porcentaje del recargo a la familia vive en la
  *   base (con excepciones por fotógrafo), así que acá no va ningún número.
  * Texto fijo: sin fechas ni montos que cambien por configuración (va en el prompt cacheado).

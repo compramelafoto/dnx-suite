@@ -4728,6 +4728,20 @@ model SchoolCopiesPrintJob {
   @@index([photographerUserId, printBatchName])
 }
 
+/// Historial de entrega de un pedido (QR único /e/[codigo]): quién lo recibió en la escuela, lo dejó
+/// listo, lo entregó o lo recibió. Sin relación a User a propósito.
+model EntregaEvento {
+  id         Int      @id @default(autoincrement())
+  tipoPedido String // "COMUN" | "ESCOLAR_TIENDA" | "ESCOLAR_CANJE"
+  pedidoId   Int // printOrderId | itemTiendaId | orderCanjeId
+  evento     String // "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO"
+  userId     Int?
+  nota       String?
+  createdAt  DateTime @default(now())
+
+  @@index([tipoPedido, pedidoId])
+}
+
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
 model SchoolPhotoChooserSetting {
   id              Int      @id @default(autoincrement())

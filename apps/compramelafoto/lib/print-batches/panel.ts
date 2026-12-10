@@ -25,7 +25,7 @@ export type PedidoDelPanel = {
   telefono?: string | null;
 };
 
-/** Un pedido dentro de un lote. `codigoQr` es el del sobre (para abrir /pedido/entrega/<codigo>). */
+/** Un pedido dentro de un lote. `codigoQr` es el del sobre (para abrir /q/<codigo>). */
 export type EntradaDelPanel = {
   id: number;
   albumOrderId: number | null;
