@@ -102,14 +102,25 @@ export async function recordSyncResult(input: {
 }
 
 /**
- * Los workspaces con ALGÚN módulo encendido, sin repetir.
+ * Los workspaces con ALGÚN módulo encendido, sin repetir y **la que hace más que no se
+ * sincroniza, primero**.
  *
  * Sin el `Set`, un workspace con dos módulos encendidos leería la agenda entera dos veces
  * por corrida — el doble de cuota para el mismo resultado.
+ *
+ * El orden no es un detalle: la corrida tiene un presupuesto de tiempo (la función se corta a
+ * los 300 segundos) y una sola institución lo puede consumir entero —la pausa de 750 ms entre
+ * escrituras hace que 200 contactos tarden dos minutos y medio—. Con un orden fijo, la que iba
+ * segunda no se sincronizaba NUNCA: así quedó la SFPR, un mes entero sin una sola pasada
+ * mientras la primera de la lista se llevaba toda la corrida. Atendiendo primero a la más
+ * atrasada, cada institución le llega el turno al día siguiente.
+ *
+ * `nulls: "first"` porque una institución que nunca se sincronizó es la más atrasada de todas.
  */
 export async function listWorkspacesWithContactSync(): Promise<string[]> {
   const filas = await prisma.workspaceContactSyncSetting.findMany({
     where: { enabled: true },
+    orderBy: [{ lastSyncAt: { sort: "asc", nulls: "first" } }],
     select: { workspaceId: true },
   });
   return [...new Set(filas.map((f) => f.workspaceId))];

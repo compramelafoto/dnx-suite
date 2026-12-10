@@ -24,6 +24,11 @@ export type OfertaFotolibro = {
   vence: string;
   /** Cómo se dice el vencimiento en la página («hasta el 31 de diciembre»). */
   venceTexto: string;
+  /**
+   * Los textos admiten marcadores que se reemplazan según el tipo de fiesta del cliente (`textosParaFiesta`):
+   * `{fiesta}` («tu casamiento»), `{Fiesta}` («Tu casamiento»), `{de_fiesta}` («de tu casamiento», «del
+   * cumpleaños») y `{del_evento}` («del casamiento», para el ítem del pedido, que lee el equipo).
+   */
   textos: {
     /** Nombre del ítem del pedido. */
     item: string;
@@ -47,11 +52,11 @@ const FOTOLIBRO_DE_LA_FIESTA: OfertaFotolibro = {
   vence: "2026-12-31",
   venceTexto: "hasta el 31 de diciembre",
   textos: {
-    item: "Fotolibro de la fiesta — impresión química, tapa rígida y caja de madera",
+    item: "Fotolibro {del_evento} — impresión química, tapa rígida y caja de madera",
     etiquetaPedido: "Fotolibro de la fiesta",
-    titulo: "Tu fiesta, en un fotolibro para siempre",
+    titulo: "{Fiesta}, en un fotolibro para siempre",
     bajada:
-      "Las fotos de tu fiesta merecen salir del teléfono. Armamos con vos un fotolibro para tener en las manos, mirar en familia y guardar toda la vida.",
+      "Las fotos {de_fiesta} merecen salir del teléfono. Armamos con vos un fotolibro para tener en las manos, mirar en familia y guardar toda la vida.",
     incluye: [
       "Impresión química, en papel fotográfico de verdad (no es tinta): colores fieles y fotos que duran décadas.",
       "Tapa rígida, firme y elegante.",
@@ -101,12 +106,13 @@ export function esFormaDePago(v: unknown): v is FormaDePagoOferta {
  * Lo que se le pasa a `crearPedidoManual` (sin el contacto ni la clave): el ítem a precio normal, el
  * descuento global del pago único y el plan por transferencia (hoy y, en cuotas, una por mes).
  */
-export function datosDelPedido(oferta: OfertaFotolibro, forma: FormaDePagoOferta, hoy: string) {
+export function datosDelPedido(oferta: OfertaFotolibro, forma: FormaDePagoOferta, hoy: string, fiesta: TipoFiesta = "FIESTA") {
   const m = montosDeOferta(oferta);
+  const textos = textosParaFiesta(oferta.textos, fiesta);
   const item = {
     id: "fotolibro",
     productId: null,
-    nombre: oferta.textos.item,
+    nombre: textos.item,
     descripcion: null,
     cantidad: 1,
     precioUnitario: oferta.precio,
@@ -143,4 +149,68 @@ export function claveDelPedidoOferta(galeriaClienteId: string): string {
 export function saludo(nombre: string | null | undefined): string {
   const primero = nombre?.trim().split(/\s+/)[0];
   return primero ? `Hola, ${primero}` : "Hola";
+}
+
+// --- Tipo de fiesta -------------------------------------------------------------------------------
+
+export type TipoFiesta = "QUINCE" | "CASAMIENTO" | "CUMPLEANOS" | "BAUTISMO" | "FIESTA";
+
+type Formas = { fiesta: string; deFiesta: string; delEvento: string };
+
+const FORMAS: Record<TipoFiesta, Formas> = {
+  QUINCE: { fiesta: "tu fiesta de 15", deFiesta: "de tu fiesta de 15", delEvento: "de la fiesta de 15" },
+  CASAMIENTO: { fiesta: "tu casamiento", deFiesta: "de tu casamiento", delEvento: "del casamiento" },
+  CUMPLEANOS: { fiesta: "el cumpleaños", deFiesta: "del cumpleaños", delEvento: "del cumpleaños" },
+  BAUTISMO: { fiesta: "el bautismo", deFiesta: "del bautismo", delEvento: "del bautismo" },
+  FIESTA: { fiesta: "tu fiesta", deFiesta: "de tu fiesta", delEvento: "de la fiesta" },
+};
+
+const sinAcentos = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** El tipo de fiesta de un nombre de cobertura («Cobertura casamiento full»); null si no se reconoce. */
+function tipoDeNombre(nombre: string): TipoFiesta | null {
+  const n = sinAcentos(nombre);
+  if (/(^|\D)15(\D|$)/.test(n)) return "QUINCE";
+  if (n.includes("boda") || n.includes("casamiento")) return "CASAMIENTO";
+  if (n.includes("cumple")) return "CUMPLEANOS";
+  if (n.includes("bautismo")) return "BAUTISMO";
+  return null;
+}
+
+/**
+ * El tipo de fiesta del cliente según sus pedidos (del más nuevo al más viejo): el primero que se reconozca
+ * entre los ítems no opcionales de pedidos no cancelados cuyo nombre empieza con «Cobertura» y no habla de
+ * video. Sin ninguno, «FIESTA».
+ */
+export function tipoDeFiesta(pedidos: readonly { status: string; items: unknown }[]): TipoFiesta {
+  for (const p of pedidos) {
+    if (p.status === "CANCELADO" || !Array.isArray(p.items)) continue;
+    for (const raw of p.items) {
+      const i = raw as { nombre?: unknown; opcional?: unknown } | null;
+      if (!i || typeof i.nombre !== "string" || i.opcional === true) continue;
+      const n = sinAcentos(i.nombre.trim());
+      if (!n.startsWith("cobertura") || n.includes("video")) continue;
+      const t = tipoDeNombre(i.nombre);
+      if (t) return t;
+    }
+  }
+  return "FIESTA";
+}
+
+/** Los textos de la oferta con los marcadores reemplazados para ese tipo de fiesta. */
+export function textosParaFiesta(textos: OfertaFotolibro["textos"], tipo: TipoFiesta): OfertaFotolibro["textos"] {
+  const f = FORMAS[tipo];
+  const poner = (t: string) =>
+    t
+      .replaceAll("{Fiesta}", f.fiesta.charAt(0).toUpperCase() + f.fiesta.slice(1))
+      .replaceAll("{fiesta}", f.fiesta)
+      .replaceAll("{de_fiesta}", f.deFiesta)
+      .replaceAll("{del_evento}", f.delEvento);
+  return {
+    item: poner(textos.item),
+    etiquetaPedido: poner(textos.etiquetaPedido),
+    titulo: poner(textos.titulo),
+    bajada: poner(textos.bajada),
+    incluye: textos.incluye.map(poner),
+  };
 }

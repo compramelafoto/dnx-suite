@@ -258,6 +258,27 @@ describe("parseCoverageRequest con campos de elección", () => {
     if (r.ok) expect(r.data.venueKind).toBe("OTROS: patio con media sombra");
   });
 
+  it("«con restricciones» guarda la restricción pegada a la respuesta", () => {
+    // Antes esto era imposible: la única opción que se llevaba texto era "Otros", así que la
+    // restricción o se perdía o se guardaba como "Otros" —que no otorga el permiso de difusión—.
+    const r = parseCoverageRequest(
+      base({ showcaseScope: "CON_RESTRICCIONES", showcaseScope__otro: "nada del salón" }),
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.data.showcaseScope).toBe("CON_RESTRICCIONES: nada del salón");
+  });
+
+  it("«con restricciones» sin la restricción no se guarda: sería un sí sin límites", () => {
+    const r = parseCoverageRequest(base({ showcaseScope: "CON_RESTRICCIONES" }));
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("restricciones");
+  });
+
+  it("una respuesta que no pide aclaración no se frena por no tenerla", () => {
+    expect(parseCoverageRequest(base({ showcaseScope: "TODO" })).ok).toBe(true);
+    expect(parseCoverageRequest(base({ venueKind: "OTROS" })).ok).toBe(true);
+  });
+
   it("el texto libre sin una opción válida adelante no entra por su cuenta", () => {
     const r = parseCoverageRequest(base({ venueKind__otro: "patio con media sombra" }));
     expect(r.ok).toBe(true);

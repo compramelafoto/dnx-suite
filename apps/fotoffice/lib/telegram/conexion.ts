@@ -180,19 +180,55 @@ export async function desconectarTelegram(ctx: CtxConsultas, deps: DepsConexionT
   return { ok: true };
 }
 
-export type ResultadoVinculo = "VINCULADO" | "YA_VINCULADO" | "CODIGO_INVALIDO" | "NO_PRIVADO";
+export type ResultadoVinculo = "VINCULADO" | "YA_VINCULADO" | "CODIGO_INVALIDO" | "NO_PRIVADO" | "GRUPO_VINCULADO";
+
+/** Lo que `vincularChat` necesita de la base para vincular el grupo de un punto de recepción (inyectable en pruebas). */
+export type AlmacenGrupoPunto = {
+  /** El punto del workspace con ese código de vínculo (vigente o no: el vencimiento lo mira `vincularChat`). */
+  buscar: (workspaceId: string, codigo: string) => Promise<{ id: string; linkCodeExpiresAt: Date | null } | null>;
+  /** Guarda el grupo y borra el código (de un solo uso). `false` si otro lo usó antes. */
+  guardar: (puntoId: string, codigo: string, chatId: string, nombre: string | null) => Promise<boolean>;
+};
+
+const almacenGrupoReal: AlmacenGrupoPunto = {
+  buscar: (workspaceId, codigo) =>
+    prisma.fotofficePuntoRecepcion.findFirst({ where: { workspaceId, linkCode: codigo }, select: { id: true, linkCodeExpiresAt: true } }),
+  guardar: async (puntoId, codigo, chatId, nombre) => {
+    const r = await prisma.fotofficePuntoRecepcion.updateMany({
+      where: { id: puntoId, linkCode: codigo },
+      data: { telegramChatId: chatId, telegramChatNombre: nombre, linkCode: null, linkCodeExpiresAt: null },
+    });
+    return r.count === 1;
+  },
+};
 
 /**
  * `/start <código>` desde un chat privado: si el código es el de la conexión y no venció, ese chat
  * pasa a recibir los avisos y el código se borra (es de un solo uso). Un `/start` del chat que ya
  * está vinculado responde "ya vinculado" sin tocar nada.
+ *
+ * Desde un grupo, el código sólo sirve si es el de un punto de recepción del mismo workspace y no
+ * venció: el grupo queda como el chat de coordinación de ese punto ("GRUPO_VINCULADO"). Cualquier
+ * otro caso en un grupo responde "NO_PRIVADO" y no toca nada.
  */
 export async function vincularChat(
   conexion: ConexionTelegram,
   datos: { chatId: string; chatPrivado: boolean; codigo: string | null; nombre: string | null },
   ahora: Date,
+  deps: { grupo?: AlmacenGrupoPunto } = {},
 ): Promise<ResultadoVinculo> {
-  if (!datos.chatPrivado) return "NO_PRIVADO";
+  if (!datos.chatPrivado) {
+    if (!datos.codigo) return "NO_PRIVADO";
+    try {
+      const almacen = deps.grupo ?? almacenGrupoReal;
+      const punto = await almacen.buscar(conexion.workspaceId, datos.codigo);
+      if (!punto || !punto.linkCodeExpiresAt || punto.linkCodeExpiresAt.getTime() < ahora.getTime()) return "NO_PRIVADO";
+      return (await almacen.guardar(punto.id, datos.codigo, datos.chatId, datos.nombre)) ? "GRUPO_VINCULADO" : "NO_PRIVADO";
+    } catch (e) {
+      registrar("vincularChat(grupo)", e);
+      return "NO_PRIVADO";
+    }
+  }
   if (conexion.chatId === datos.chatId && !datos.codigo) return "YA_VINCULADO";
   if (!datos.codigo || !conexion.linkCode || datos.codigo !== conexion.linkCode) {
     return conexion.chatId === datos.chatId ? "YA_VINCULADO" : "CODIGO_INVALIDO";

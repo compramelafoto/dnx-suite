@@ -4728,6 +4728,49 @@ model SchoolCopiesPrintJob {
   @@index([photographerUserId, printBatchName])
 }
 
+/// Pedidos escolares (CLF): aviso «Listo para retirar» que el fotógrafo le mandó a la familia.
+/// Una fila por pedido de la línea; mientras exista, un pedido «Para entregar» se ve «Listo para retirar».
+model SchoolPickupNotice {
+  id                 Int      @id @default(autoincrement())
+  photographerUserId Int
+  /// TIENDA_ESCOLAR (PreCompraOrder.id) | PACK_EXTERNO (Order.id del pack) | COMPRA_APARTE (Order.id)
+  orderKind          String
+  orderId            Int
+  /// A dónde se mandó el último aviso; null si el pedido no tiene correo real.
+  email              String?
+  sentAt             DateTime
+  sendCount          Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([orderKind, orderId])
+  @@index([photographerUserId])
+}
+
+/// Pedidos escolares (CLF): el último mensaje de retiro que escribió el fotógrafo, para ofrecérselo de nuevo.
+model SchoolPickupMessage {
+  id                 Int      @id @default(autoincrement())
+  photographerUserId Int      @unique
+  subject            String
+  body               String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+/// Historial de entrega de un pedido (QR único /e/[codigo]): quién lo recibió en la escuela, lo dejó
+/// listo, lo entregó o lo recibió. Sin relación a User a propósito.
+model EntregaEvento {
+  id         Int      @id @default(autoincrement())
+  tipoPedido String // "COMUN" | "ESCOLAR_TIENDA" | "ESCOLAR_CANJE"
+  pedidoId   Int // printOrderId | itemTiendaId | orderCanjeId
+  evento     String // "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO"
+  userId     Int?
+  nota       String?
+  createdAt  DateTime @default(now())
+
+  @@index([tipoPedido, pedidoId])
+}
+
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
 model SchoolPhotoChooserSetting {
   id              Int      @id @default(autoincrement())
@@ -5101,6 +5144,7 @@ model Lab {
   printBatches                  PrintBatch[]             @relation("PrintBatchLab")
   photographerLabContacts       PhotographerLabContact[] @relation("PhotographerLabContactLab")
   preferredByUsers              User[]              @relation("PhotographerPreferredLab")
+  listasPrecios                 LabListaPrecios[]
 
   @@index([approvalStatus])
   @@index([userId])
@@ -7861,6 +7905,7 @@ model Workspace {
   fotofficeProveedores           FotofficeProveedor[]
   fotofficeReglaPrecios          FotofficeReglaPrecios?
   fotofficeListasProveedor       FotofficeListaProveedor[]
+  avisosListaLab                 FotofficeAvisoListaLab[]
   fotofficeEquivalencias         FotofficeEquivalenciaProveedor[]
   fotofficeAliasProveedor        FotofficeAliasProveedor[]
   fotofficeArchivosTrabajo       FotofficeArchivoTrabajo[]
@@ -7901,6 +7946,7 @@ model Workspace {
   fotofficeGaleriaRondas         FotofficeGaleriaRonda[]
   fotofficeGaleriaDecisiones     FotofficeGaleriaDecision[]
   fotofficeGaleriaSecciones      FotofficeGaleriaSeccion[]
+  fotofficeGaleriaVideosYoutube  FotofficeGaleriaVideoYoutube[]
   fotofficeDispositivos          FotofficeDispositivo[]
   fotofficeClfVinculos           FotofficeClfVinculo[]
   fotofficeRecuperaciones        FotofficeRecuperacion[]
@@ -7960,6 +8006,10 @@ model FotofficeWorkspaceBranding {
   publicSlug            String    @unique
   commercialName        String
   logoUrl               String?
+  /// El mismo logo, pero en negativo y con fondo transparente, para el menú lateral oscuro del
+  /// panel. Aparte de `logoUrl` y no en su lugar: el de siempre va en los correos, el sitio
+  /// público, el portal y el carnet, todos sobre blanco, donde una versión en blanco no se vería.
+  logoDarkUrl           String?
   coverImageUrl         String?
   /// Identidad general del workspace, no específico del Website — mismo criterio que logoUrl.
   faviconUrl            String?
@@ -9126,6 +9176,12 @@ model MembershipDuesSettings {
   autoApproveApplications      Boolean @default(false)
   /// Formulario de alta corto: nombre, apellido, email y teléfono. false = el completo (SFPR).
   simpleApplicationForm        Boolean @default(false)
+  /// La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios).
+  ///
+  /// No es "la cuota vale cero": con esto encendido no se genera ningún cargo al aprobar, el
+  /// alta pública se publica sin exigir Mercado Pago ni valor de cuota, y la solicitud queda
+  /// COMPLETADA en vez de esperar un pago que no existe. Ver `lib/membership/approve.ts`.
+  freeMembership               Boolean @default(false)
   /// La categoría que recibe quien se asocia desde el sitio. null = se deduce de la condición.
   applicationCategoryId        String?
 
@@ -20802,6 +20858,18 @@ model CoverageSettings {
   /// A quién avisarle cuando entra una solicitud.
   notifyEmails        String[] @default([])
 
+  /// Si las coberturas se publican en el calendario de Google de la institución. Apagado por
+  /// omisión: subir a una cuenta de Google el horario, la dirección y quién va a cada evento
+  /// tiene que ser un acto deliberado, igual que `publicFormEnabled`.
+  googleCalendarEnabled   Boolean   @default(false)
+  /// El calendario que la app crea la primera vez y reusa siempre. Nulo = todavía no existe.
+  googleCalendarId        String?
+  /// Cuándo terminó la última pasada del cron.
+  googleCalendarSyncAt    DateTime?
+  /// El aviso de la última pasada que falló, para la pantalla de configuración. Nunca lleva
+  /// datos de la cuenta de Google: sólo una frase para quien gestiona.
+  googleCalendarSyncError String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -20859,6 +20927,20 @@ model CoverageRequest {
   /// CUIT/CUIL que escribió la organización. Mismo motivo que `contactPhone`: no se usa para
   /// emparejar en el formulario público.
   orgTaxId          String?
+  /// Qué tipo de organización dice ser, en sus palabras: asociación civil, fundación, club,
+  /// comedor, grupo de vecinos. Texto libre y no una lista a propósito: ninguna lista corta
+  /// abarca lo que hay, y una larga termina en "Otros". Ayuda a entender el pedido antes de
+  /// aceptarlo. Mismo criterio que `contactPhone`: es lo que la organización escribió para ESTE
+  /// pedido y no se usa para emparejar contra el padrón de clientes.
+  orgKind           String?
+  /// Sitio o redes de la organización, tal como lo escribió: puede ser una dirección web, un
+  /// usuario de Instagram, o las dos cosas en un renglón. Es con lo que quien coordina comprueba
+  /// que la organización existe y hace lo que dice.
+  orgWebsite        String?
+  /// Qué rol tiene en la organización la persona que completó el formulario (presidenta, prensa,
+  /// voluntaria). Dice con cuánta autoridad se está hablando: quien confirma una fecha no
+  /// siempre es quien pidió la cobertura.
+  contactRole       String?
 
   /// --- La necesidad fotográfica ---
   /// FOTO | VIDEO | AMBOS
@@ -20968,6 +21050,19 @@ model Coverage {
   /// CANCELADA | SIN_EQUIPO
   status String @default("PLANIFICADA")
 
+  /// Quién coordina ESTA cobertura: la referencia que la organización solicitante tiene para
+  /// hablar, y la persona que el equipo sabe que está al frente.
+  ///
+  /// **No es un permiso.** Coordinar sigue siendo la acción `coverages.coordinate` del módulo,
+  /// que vale para toda la institución: asignar a alguien acá no le quita nada a nadie, y
+  /// cualquiera con esa acción sigue pudiendo aprobar, convocar y armar el equipo de cualquier
+  /// cobertura. Esta columna sólo dice a quién nombrar.
+  ///
+  /// Sin relación a `User`, igual que `CoverageAssignment.assignedByUserId`: no agrega otra
+  /// back-relation a un modelo que comparten las cinco bases. Que la persona pertenezca a esta
+  /// institución y tenga la acción lo verifica la acción del servidor antes de escribir.
+  coordinatorUserId Int?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -20982,6 +21077,7 @@ model Coverage {
   @@index([workspaceId, startsAt])
   @@index([requestId])
   @@index([geohash])
+  @@index([workspaceId, coordinatorUserId])
 }
 
 /// Un rol con sus cupos dentro de una cobertura. No se asume que todo trabajo necesita un
@@ -21128,6 +21224,16 @@ model CoverageDeliverable {
   url                 String?
   notes               String?
   reviewNotes         String?
+
+  /// "SMUGMUG" cuando el álbum vive en SmugMug. Nulo para un enlace suelto.
+  externalProvider String?
+  /// El álbum concreto, p. ej. "/api/v2/album/AbCdEf". Es lo que se le pasa al subidor.
+  externalAlbumUri String?
+  externalAlbumKey String?
+
+  /// ORIGINAL | LIVIANA. Qué tamaño se le ofrece a la organización en la foto suelta.
+  downloadSize String @default("LIVIANA")
+
   approvedByUserId    Int?
   approvedAt          DateTime?
 
@@ -21136,8 +21242,59 @@ model CoverageDeliverable {
 
   coverage    Coverage @relation(fields: [coverageId], references: [id], onDelete: Cascade)
   responsible Member?  @relation(fields: [responsibleMemberId], references: [id], onDelete: SetNull)
+  accesos     CoverageGalleryAccess[]
 
   @@index([coverageId, status])
+}
+
+/// El acceso de una organización a la galería de una cobertura.
+///
+/// Mismo patrón que `FotofficeGaleriaCliente` —token con clave, hash en la base, regenerar y
+/// anular— pero colgado del entregable de la cobertura. `workspaceId` y `clientId` van como
+/// columnas sueltas, sin relación: alcanzan para filtrar y evitan sumarle dos relaciones más a
+/// `Workspace` y `Client`, que son los dos modelos más cargados del esquema compartido.
+model CoverageGalleryAccess {
+  id            String @id @default(cuid())
+  workspaceId   String
+  deliverableId String
+  /// La organización, cuando está en el padrón de clientes.
+  clientId      String?
+  /// A quién se le mandó. Puede ser una persona concreta de la organización.
+  name          String
+  email         String?
+  phone         String?
+
+  tokenHash     String    @unique
+  tokenIssuedAt DateTime
+  revokedAt     DateTime?
+
+  firstSeenAt DateTime?
+  lastSeenAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliverable CoverageDeliverable       @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  descargas   CoverageGalleryDownload[]
+
+  @@index([deliverableId])
+  @@index([workspaceId])
+}
+
+/// Qué bajó la organización. Sólo las fotos sueltas: «descargar todas» pasa por SmugMug y eso no
+/// lo vemos. Anular un acceso no borra estas filas: lo que pasó, pasó.
+model CoverageGalleryDownload {
+  id       String @id @default(cuid())
+  accessId String
+  /// La clave de la foto en SmugMug, p. ej. "i-tGfPFZL".
+  imageKey String
+  /// ORIGINAL | LIVIANA
+  size     String
+  at       DateTime @default(now())
+
+  acceso CoverageGalleryAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
+
+  @@index([accessId, at])
 }
 
 /// Lo propio del módulo para una persona del padrón. 1:1 con `Member`.
@@ -21183,7 +21340,7 @@ model CoverageEvent {
   entityType String
   entityId   String
   /// CREADA | ESTADO_CAMBIADO | NOTA | INFO_PEDIDA | INFO_RESPONDIDA | EMAIL_ENVIADO |
-  /// ENLACE_REEMITIDO
+  /// ENLACE_REEMITIDO | COORDINADOR_ASIGNADO
   type       String
   fromStatus String?
   toStatus   String?
@@ -22373,6 +22530,8 @@ model FotofficePedido {
   id                String    @id @default(cuid())
   workspaceId       String
   number            String
+  /// Punto de recepción donde se dejó el material (sin relación formal).
+  puntoRecepcionId  String?
   /// Un presupuesto genera un solo pedido: el único resuelve la carrera.
   presupuestoId     String?   @unique
   acceptedVersionId String?
@@ -22950,8 +23109,12 @@ model FotofficeProveedor {
   equivalencias       FotofficeEquivalenciaProveedor[]
   recepciones         FotofficeRecepcion[]
   aliasStock          FotofficeAliasProveedor[]
+  avisosListaLab      FotofficeAvisoListaLab[]
+  /// Laboratorio de CompraMeLaFoto al que corresponde (otra base: sin clave foránea).
+  labId               Int?
 
   @@unique([workspaceId, name])
+  @@unique([workspaceId, labId])
   @@index([workspaceId, active])
   printSizes FotofficePrintSize[]
 }
@@ -25656,6 +25819,7 @@ model FotofficeGaleria {
   descargas FotofficeGaleriaDescarga[]
   rondas    FotofficeGaleriaRonda[]
   secciones FotofficeGaleriaSeccion[]
+  videosYoutube FotofficeGaleriaVideoYoutube[]
   incomeCategory CashCategory?        @relation("FotofficeGaleriaRubroIngreso", fields: [incomeCategoryId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, number])
@@ -25725,6 +25889,27 @@ model FotofficeGaleriaSeccion {
   galeria   FotofficeGaleria       @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
   fotos     FotofficeGaleriaFoto[]
 
+  @@index([galeriaId, order])
+  @@index([workspaceId])
+}
+
+/// Video de YouTube que el estudio comparte en la galería del cliente (sección «Videos»). Se guarda sólo el id
+/// del video (11 caracteres, CHECK en el SQL); el reproductor lo arma la página con youtube-nocookie.
+/// `title` hasta 120 caracteres (CHECK). Un mismo video no se repite en una galería (único).
+model FotofficeGaleriaVideoYoutube {
+  id          String   @id @default(cuid())
+  workspaceId String
+  galeriaId   String
+  youtubeId   String
+  title       String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+
+  @@unique([galeriaId, youtubeId])
   @@index([galeriaId, order])
   @@index([workspaceId])
 }
@@ -27498,6 +27683,8 @@ model FotofficeWaConexion {
   igPageId      String?
   igUsuario     String?
   igActivo      Boolean  @default(false)
+  /// Atención al público: a quiénes pasa el bot los chats del estudio (al que tenga menos chats abiertos).
+  atencionUserIds Int[]  @default([])
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -27539,6 +27726,8 @@ model FotofficeWaChat {
   derivadoSinVerUserId Int?
   /// Último anuncio de Meta del que llegó el cliente (`referral.source_id`); su campaña en `FotofficeMetaAnuncio`.
   anuncioId        String?
+  /// De qué marca es la charla, si no es del estudio: "CLF" (CompraMeLaFoto). null = el estudio. La pone el bot.
+  marca            String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -27791,6 +27980,10 @@ model FotofficeListaProveedor {
   creadaPorUserId   Int?
   aplicadaPorUserId Int?
   aplicadaAt        DateTime?
+  /// PRIVADA (la cargó el estudio) | COMPARTIDA (copiada de la lista del laboratorio) | PUBLICADA
+  origen            String    @default("PRIVADA")
+  /// Versión de LabListaPrecios de la que se copió.
+  labVersion        Int?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -27798,7 +27991,9 @@ model FotofficeListaProveedor {
   proveedor FotofficeProveedor            @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
   items     FotofficeListaProveedorItem[]
   emparejamientos FotofficeListaProveedorEmparejamiento[]
+  aviso     FotofficeAvisoListaLab?
 
+  @@unique([proveedorId, labVersion])
   @@index([workspaceId, proveedorId, createdAt])
 }
 
@@ -27821,11 +28016,33 @@ model FotofficeListaProveedorItem {
   notas           String?
   /// tipo|categoria|producto|modelo|medida|variante|cantidad_minima, normalizada.
   clave           String
+  /// Código del renglón en la lista compartida del laboratorio.
+  codigoCompartido String?
 
   lista           FotofficeListaProveedor                 @relation(fields: [listaId], references: [id], onDelete: Cascade)
   emparejamientos FotofficeListaProveedorEmparejamiento[]
 
   @@index([listaId, fila])
+}
+
+/// Aviso al estudio de que el laboratorio publicó una lista nueva.
+model FotofficeAvisoListaLab {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  proveedorId       String
+  listaId           String    @unique
+  /// PENDIENTE | ACTUALIZADO | DEJADO
+  estado            String    @default("PENDIENTE")
+  resumen           Json
+  createdAt         DateTime  @default(now())
+  resueltoAt        DateTime?
+  resueltoPorUserId Int?
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proveedor FotofficeProveedor      @relation(fields: [proveedorId], references: [id], onDelete: Cascade)
+  lista     FotofficeListaProveedor @relation(fields: [listaId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado])
 }
 
 /// Qué productos alimenta cada renglón en esta lista. Un renglón puede alimentar varios
@@ -28236,6 +28453,58 @@ model FotofficeEquipoMensaje {
 // Sólo tablas nuevas, sin relaciones con tablas existentes: publicar el código antes del SQL no rompe
 // ningún modelo (el código tolera que falten y queda todo apagado).
 // Diseño: apps/fotoffice/docs/superpowers/specs/2026-10-25-presupuesto-automatico-telegram-design.md
+
+/// Un punto de recepción físico (ej. Lavalle 525) donde se dejan VHS/DVD/CD para digitalizar.
+/// Tiene su horario, su chat de Telegram y un responsable. Los ids se guardan sin relación formal.
+model FotofficePuntoRecepcion {
+  id                 String    @id @default(cuid())
+  workspaceId        String
+  nombre             String
+  direccion          String
+  localidad          String
+  horaDesde          Int       @default(8)
+  horaHasta          Int       @default(19)
+  /// 0 = domingo … 6 = sábado.
+  dias               Int[]     @default([1, 2, 3, 4, 5, 6])
+  /// VHS | DVD | CD
+  medios             String[]
+  responsableUserId  Int?
+  circuitId          String?
+  telegramChatId     String?
+  telegramChatNombre String?
+  linkCode           String?
+  linkCodeExpiresAt  DateTime?
+  activo             Boolean   @default(true)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([linkCode])
+  @@index([workspaceId, activo])
+}
+
+/// Una coordinación (entrega, envío por Uber o retiro) que se le consulta al punto por Telegram.
+model FotofficeCoordinacionPunto {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  puntoId           String
+  waChatId          String
+  pedidoId          String?
+  /// ENTREGA | ENVIO_UBER | RETIRO
+  tipo              String
+  inicio            DateTime
+  detalle           String
+  nombreCliente     String
+  /// PENDIENTE | CONFIRMADA | OTRO_HORARIO | RECHAZADA | CANCELADA
+  estado            String    @default("PENDIENTE")
+  telegramMessageId String?
+  contestoNombre    String?
+  contestoEn        DateTime?
+  recordadoEn       DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([workspaceId, estado, createdAt])
+  @@index([waChatId, estado])
+}
 
 /// El bot de Telegram de un workspace y el chat que recibe los avisos. El token NO está acá: vive
 /// cifrado en `WorkspaceIntegration` (clave `telegram`). El secreto del webhook se guarda sólo como hash.
@@ -30552,4 +30821,50 @@ model FotofficeMetaAnuncio {
 
   @@unique([workspaceId, adId])
   @@index([workspaceId, campaignId])
+}
+
+/// Lista de precios que un laboratorio publica en CompraMeLaFoto y comparten los estudios de FOTOFFICE.
+model LabListaPrecios {
+  id               Int      @id @default(autoincrement())
+  labId            Int
+  /// AAAA-MM
+  vigencia         String
+  version          Int
+  /// PUBLICADA | REEMPLAZADA
+  estado           String   @default("PUBLICADA")
+  /// LAB | PLATAFORMA
+  cargadaPor       String
+  cargadaPorUserId Int?
+  nombreArchivo    String?
+  publicadaAt      DateTime @default(now())
+
+  lab       Lab                      @relation(fields: [labId], references: [id], onDelete: Cascade)
+  renglones LabListaPreciosRenglon[]
+
+  @@unique([labId, version])
+}
+
+/// Un renglón de la lista de un laboratorio.
+model LabListaPreciosRenglon {
+  id              Int     @id @default(autoincrement())
+  listaId         Int
+  codigo          String
+  fila            Int
+  /// PRODUCTO | TAPA | HOJA | CAJA | ADICIONAL
+  tipo            String
+  categoria       String
+  producto        String
+  modelo          String?
+  medida          String?
+  variante        String?
+  cantidadMinima  Int?
+  unidad          String
+  costoArs        Decimal @db.Decimal(12, 2)
+  codigoProveedor String?
+  notas           String?
+  clave           String
+
+  lista LabListaPrecios @relation(fields: [listaId], references: [id], onDelete: Cascade)
+
+  @@unique([listaId, codigo])
 }

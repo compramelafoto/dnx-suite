@@ -145,7 +145,7 @@ export default async function StoreOrderPage({ params, searchParams }: Props) {
                 {it.printFormatName ? (
                   <p className="text-xs text-[var(--fo-muted)]">{it.printFormatName}</p>
                 ) : it.variantName ? (
-                  <p className="text-xs text-[var(--fo-muted)]">Talle {it.variantName}</p>
+                  <p className="text-xs text-[var(--fo-muted)]">{it.variantName}</p>
                 ) : null}
                 <p className="text-xs text-[var(--fo-muted)]">
                   {it.qty} × <Price minor={decimalArsToMinor(it.unitPriceArs)} />

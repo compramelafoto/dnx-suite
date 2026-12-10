@@ -51,6 +51,7 @@ describe("herramientasDeAtencion", () => {
     estudio: async () => ({ nombre: "DNX Estudio", direccion: "San José 1672, Funes", horario: "Lunes a viernes de 8 a 13", ciudad: "Funes" }),
     // Sin alias ni CVU cargados: el bot sigue con los links de Mercado Pago, como antes.
     datosTransferencia: async () => null,
+    puntos: async () => [],
   };
   const TRANSFERENCIA = { alias: "estudio.fotos.mp", cbuCvu: "0000003100012345678901", titular: "Estudio Ejemplo", banco: "Mercado Pago", cuit: null };
 
@@ -93,11 +94,108 @@ describe("herramientasDeAtencion", () => {
     expect(r.message).toContain("Lunes a viernes");
   });
 
+  const LAVALLE = {
+    id: "p1", workspaceId: "w1", nombre: "Lavalle 525", direccion: "Lavalle 525", localidad: "Rosario",
+    horaDesde: 8, horaHasta: 19, dias: [1, 2, 3, 4, 5, 6], medios: ["VHS", "DVD", "CD"],
+    responsableUserId: 1123, circuitId: "f1", telegramChatId: "-100", telegramChatNombre: "Lavalle", activo: true,
+  };
+  const ACTOR = { userId: 0, role: "CLIENTE", email: "", name: null };
+  const CHAT = { id: "c1", waId: "549", clientId: null, nombre: "Ana" };
+
+  it("datos_del_estudio suma cada punto activo con su horario y la cita previa", async () => {
+    const { tools } = herramientasDeAtencion("w1", { ...deps, puntos: async () => [LAVALLE] });
+    const r = await tools.find((x) => x.name === "datos_del_estudio")!.run({}, ACTOR);
+    expect(r.message).toContain("San José 1672");
+    expect(r.message).toContain("Punto «Lavalle 525»: Lavalle 525, Rosario. Recibe VHS, DVD y CD, con cita previa, de lunes a sábado, de 8 a 19 h. Se retira ahí.");
+  });
+
+  it("armar_pedido con punto: pasa el id del punto y el texto habla de Lavalle y la cita previa", async () => {
+    const recibidos: { puntoId?: string | null }[] = [];
+    const armarPedidoCatalogo = async (_w: string, _c: unknown, d: { puntoId?: string | null }) => {
+      recibidos.push(d);
+      return {
+        ok: true as const, numero: "2026-0042", lineas: [{ nombre: "Digitalización de VHS", cantidad: 3, precio: 12000 }],
+        total: 36000, aPagarAhora: 18000, saldo: 18000, url: "https://fotoffice.com/p/tok", fotos: 0,
+      };
+    };
+    const h = herramientasDeAtencion("w1", { ...deps, puntos: async () => [LAVALLE], armarPedidoCatalogo }, CHAT);
+    const t = h.tools.find((x) => x.name === "armar_pedido")!;
+    const entrada = { lineas: [{ producto: "Digitalización de VHS", cantidad: 3 }], pago: "seña", nombre: "Ana Pérez", punto: "lavalle" };
+    expect(t.input.safeParse(entrada).success).toBe(true);
+    const r = await t.run(entrada, ACTOR);
+    expect(recibidos[0].puntoId).toBe("p1");
+    expect(r.message).toContain("Lavalle 525");
+    expect(r.message).toContain("cita previa");
+    expect(r.message).toContain("coordinar_visita_punto");
+    expect(r.message).not.toContain("lo trae al estudio");
+    // Un punto que no existe no arma nada.
+    const mal = await t.run({ ...entrada, punto: "Córdoba 1200" }, ACTOR);
+    expect(mal.message).toContain("«Lavalle 525»");
+    expect(recibidos).toHaveLength(1);
+  });
+
+  it("coordinar_visita_punto: OK no confirma; fuera de horario (domingo) ofrece otro turno; sin pedido, primero el pedido", async () => {
+    const pedidas: unknown[] = [];
+    const base = { ...deps, puntos: async () => [LAVALLE], pedidoDelPunto: async () => "ped1" };
+    const entrada = { punto: "Lavalle 525", tipo: "entrega", fecha: "2026-12-10", hora: "17:00", nombre: "Ana Pérez", detalle: "3 VHS" };
+    const ok = herramientasDeAtencion("w1", { ...base, coordinar: async (_w, _c, d) => { pedidas.push(d); return { ok: true as const }; } }, CHAT)
+      .tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect(ok.input.safeParse(entrada).success).toBe(true);
+    expect((await ok.run(entrada, ACTOR)).message).toContain("No le confirmes vos el horario");
+    expect(pedidas[0]).toMatchObject({ puntoId: "p1", tipo: "ENTREGA", inicio: new Date("2026-12-10T20:00:00.000Z"), pedidoId: "ped1" });
+
+    const domingo = herramientasDeAtencion(
+      "w1",
+      { ...base, coordinar: async () => ({ ok: false as const, motivo: "FUERA_DE_HORARIO" as const, sugerido: new Date("2026-12-14T11:00:00.000Z") }) },
+      CHAT,
+    ).tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect((await domingo.run({ ...entrada, fecha: "2026-12-13" }, ACTOR)).message).toContain("Ese horario no se atiende");
+
+    const sinPedido = herramientasDeAtencion("w1", { ...base, pedidoDelPunto: async () => null }, CHAT).tools.find((x) => x.name === "coordinar_visita_punto")!;
+    expect((await sinPedido.run(entrada, ACTOR)).message).toBe("Primero armá el pedido con armar_pedido y el punto.");
+  });
+
   it("pasar_a_persona no tiene efectos: sólo deja anotado el motivo", async () => {
     const h = herramientasDeAtencion("w1", deps);
     expect(h.pedidoDePersona()).toBeNull();
     await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "presupuesto de boda" }, { userId: 0, role: "CLIENTE", email: "", name: null });
     expect(h.pedidoDePersona()).toBe("presupuesto de boda");
+    expect(h.destinoDePersona()).toBe("atencion");
+  });
+
+  it("pasar_a_persona anota a quién va: el punto de recepción o el dueño", async () => {
+    const usuario = { userId: 0, role: "CLIENTE", email: "", name: null } as const;
+    const h = herramientasDeAtencion("w1", deps);
+    const t = h.tools.find((x) => x.name === "pasar_a_persona")!;
+    await t.run({ motivo: "retira su VHS", para: "punto" }, usuario);
+    expect(h.destinoDePersona()).toBe("punto");
+    await t.run({ motivo: "reclamo por una demora", para: "dueno" }, usuario);
+    expect(h.destinoDePersona()).toBe("dueno");
+  });
+
+  it("info_compramelafoto da la ficha de CompraMeLaFoto y marca la charla", async () => {
+    const h = herramientasDeAtencion("w1", deps);
+    expect(h.marcaDelTurno()).toBeNull();
+    const r = await h.tools.find((x) => x.name === "info_compramelafoto")!.run({}, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(r.message).toContain("https://www.compramelafoto.com/registro");
+    expect(r.message).toContain("15 %");
+    expect(h.marcaDelTurno()).toBe("CLF");
+  });
+
+  it("pasar_a_persona con compramelafoto deja el chat asignado al dueño", async () => {
+    const dueno = { userId: 7, nombre: "Daniel", esResponsable: false };
+    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => dueno, vendedora: async () => ({ userId: 9, nombre: "Giuli", esResponsable: true }) });
+    await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "no le llegó la descarga", compramelafoto: true }, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(h.paseAVentas()).toEqual({ persona: dueno, motivo: "CompraMeLaFoto: no le llegó la descarga" });
+    expect(h.pedidoDePersona()).toBeNull();
+    expect(h.marcaDelTurno()).toBe("CLF");
+  });
+
+  it("pasar_a_persona con compramelafoto y sin dueño queda sin asignar", async () => {
+    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => null });
+    await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "demo para una agencia", compramelafoto: true }, { userId: 0, role: "CLIENTE", email: "", name: null });
+    expect(h.paseAVentas()).toBeNull();
+    expect(h.pedidoDePersona()).toBe("CompraMeLaFoto: demo para una agencia");
   });
 
   it("preparar_presupuesto acepta las horas (con media hora) y los invitados y se los pasa al estudio", async () => {
@@ -321,7 +419,7 @@ describe("herramientasDeAtencion en un chat de Instagram", () => {
   it("no arma pedidos ni cotiza fotolibros: sólo precios, cursos, datos, cotización de eventos y pasar a persona", () => {
     const { tools } = herramientasDeAtencion("w1", {}, IG);
     expect(tools.map((t) => t.name)).toEqual([
-      "buscar_productos", "cursos_del_estudio", "datos_del_estudio", "presentacion_xv", "preparar_presupuesto",
+      "buscar_productos", "info_compramelafoto", "cursos_del_estudio", "datos_del_estudio", "presentacion_xv", "preparar_presupuesto",
       "fecha_disponible", "paquetes_del_evento", "enviar_cotizacion_del_paquete", "pasar_a_persona", "no_responder",
     ]);
   });

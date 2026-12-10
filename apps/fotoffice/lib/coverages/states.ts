@@ -163,6 +163,7 @@ export const COVERAGE_EVENT_LABELS: Record<string, string> = {
   INFO_RESPONDIDA: "Respondieron",
   EMAIL_ENVIADO: "Correo enviado",
   ENLACE_REEMITIDO: "Se emitió un enlace de seguimiento nuevo",
+  COORDINADOR_ASIGNADO: "Quién gestiona el evento",
 };
 
 export function coverageEventLabel(type: string): string {
@@ -378,6 +379,23 @@ export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
 export function assignmentStatusLabel(status: string): string {
   return isAssignmentStatus(status) ? ASSIGNMENT_STATUS_LABELS[status] : status;
 }
+
+/**
+ * Estados en los que la persona efectivamente cubrió el evento.
+ *
+ * Se usa para saber de quién es una galería: en el portal, las coberturas con una asignación de
+ * esta lista van al grupo «las tuyas», y para la tabla de permisos esa persona es
+ * `VOLUNTARIO_ASIGNADO` y no `VOLUNTARIO`.
+ *
+ * **`CUMPLIDA` está incluida a propósito**, aunque el diseño hable de «asignación aceptada». Si
+ * no estuviera, el día que el gestor marca la asignación como cumplida —o sea, cuando el
+ * voluntario ya hizo el trabajo— su propia galería se le iría al grupo de las ajenas.
+ */
+export const ASSIGNMENT_COVERED_STATUSES: readonly AssignmentStatus[] = [
+  "ACEPTADA",
+  "CONFIRMADA",
+  "CUMPLIDA",
+];
 
 /** Estados en los que la asignación todavía está viva: se puede cancelar o reemplazar. */
 export const ASSIGNMENT_LIVE_STATUSES: readonly AssignmentStatus[] = [

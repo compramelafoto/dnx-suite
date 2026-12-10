@@ -9,6 +9,8 @@ import { clasesTema } from "./tema";
 type Props = {
   saludo: string;
   estudio: string;
+  /** Logo del estudio (https); null = no se muestra. */
+  logoUrl?: string | null;
   textos: Oferta["textos"];
   montos: MontosOferta;
   venceTexto: string;
@@ -30,7 +32,13 @@ export function OfertaFotolibro(props: Props) {
   return (
     <div className={`${clasesTema("claro")} min-h-dvh`}>
       <main className="mx-auto w-full max-w-xl px-5 pb-16 pt-10 sm:pt-14">
-        <p className="fo-gal-cap text-[var(--gal-muted)]">{props.estudio}</p>
+        {props.logoUrl ? (
+          <div className="mb-6 flex justify-center">
+            {/* eslint-disable-next-line @next/next/no-img-element -- logo del estudio (URL pública suya) */}
+            <img src={props.logoUrl} alt={props.estudio} className="h-[88px] w-auto max-w-[220px] object-contain sm:h-24" referrerPolicy="no-referrer" />
+          </div>
+        ) : null}
+        <p className={`fo-gal-cap text-[var(--gal-muted)] ${props.logoUrl ? "text-center" : ""}`}>{props.estudio}</p>
         {vista ? <Listo {...props} vista={vista} /> : <Propuesta {...props} alConfirmar={setVista} />}
       </main>
     </div>

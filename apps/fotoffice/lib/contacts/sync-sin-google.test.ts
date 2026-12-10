@@ -119,6 +119,30 @@ describe("cuando Google no está disponible", () => {
     expect(r.motivo).toBe("no se pudo leer la agenda de Google");
   });
 
+  it("y si no se puede leer, el fallo queda ANOTADO en cada módulo encendido", async () => {
+    // Sin esto el fallo era invisible: la pantalla seguía mostrando la fecha de la última
+    // corrida que sí terminó —que podía ser de un mes atrás— y nada decía que desde entonces no
+    // se sincroniza. Una fecha vieja sin aviso se lee como "no hubo cambios".
+    getGoogleAccessToken.mockResolvedValue({ ok: true, accessToken: "t" });
+    listContactSyncSettings.mockResolvedValue([
+      { moduleKey: "members", enabled: true, syncedContacts: 113 },
+      { moduleKey: "clients", enabled: true, syncedContacts: 77 },
+    ]);
+    listChanges.mockRejectedValue(new Error("502"));
+
+    await syncWorkspaceContacts("w-1");
+
+    expect(recordSyncResult).toHaveBeenCalledTimes(2);
+    expect(recordSyncResult).toHaveBeenCalledWith({
+      workspaceId: "w-1",
+      moduleKey: "members",
+      ok: false,
+      message: "No se pudo leer la agenda de Google. Se reintenta en la próxima corrida.",
+      // El número que ya estaba: el fallo fue al leer, no se desvinculó a nadie.
+      syncedContacts: 113,
+    });
+  });
+
   it("si el pedido del token de Google directamente RECHAZA (no que devuelva ok:false), la corrida entera no lanza", async () => {
     // Es la regla más fuerte del archivo: `syncWorkspaceContacts` "Nunca lanza", porque quien
     // la llama es un cron que recorre instituciones, y una que lance se lleva puestas a todas

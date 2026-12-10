@@ -4,7 +4,9 @@ import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { baseAppUrl } from "@/lib/school-fulfillment/entrega-url";
 import type { PrintExportPlan } from "@/lib/orders/print-export/stream-print-export-zip";
 import { codigoDeEntregaDePedido } from "./codigos";
-import { pdfDeSobres, pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type FilaDeRemito, type SobreDePedido } from "./impresos";
+import { pdfDeEtiquetas, type EtiquetaDeSobre } from "@/lib/entrega-qr/etiquetas";
+import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
+import { pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type FilaDeRemito } from "./impresos";
 import { aNombreDe, leerResumen, nombreDelFotografo } from "./puerta-del-lab";
 
 /**
@@ -42,21 +44,28 @@ async function cargar(batchId: number) {
   return { b, fotografo, laboratorio, filas };
 }
 
-export async function sobresDelLote(batchId: number): Promise<Uint8Array | null> {
+/** Sobres de todo el lote vivo, o (con `parte`) sólo de los pedidos que entraron a ese ZIP. */
+export async function sobresDelLote(
+  batchId: number,
+  parte?: { planes: PrintExportPlan[] },
+): Promise<Uint8Array | null> {
   const secreto = secretoDeEntrega();
   if (!secreto) throw new Error(FALTA_SECRETO);
   const d = await cargar(batchId);
   if (!d) return null;
   const base = baseAppUrl();
-  const sobres: SobreDePedido[] = d.filas.map(({ e, r, pedido, labDelPedido }) => ({
-    fotografo: d.fotografo, cliente: r.cliente, album: r.album, pedido, contenido: textoDeContenido(r.copias), lote: d.b.nombre,
+  const entraron = parte ? new Set(parte.planes.map((p) => p.codigo)) : null;
+  const filas = d.filas.filter((f) => !entraron || (f.e.albumOrderId != null && entraron.has(String(f.e.albumOrderId))));
+  if (parte && filas.length === 0) return null;
+  const sobres: EtiquetaDeSobre[] = filas.map(({ e, r, pedido, labDelPedido }) => ({
+    tipo: "COMUN" as const, fotografo: d.fotografo, cliente: r.cliente, album: r.album, pedido, contenido: textoDeContenido(r.copias), lote: d.b.nombre,
     retiraCliente: e.retiraCliente, laboratorio: e.retiraCliente ? labDelPedido || d.laboratorio : d.laboratorio,
     // El respaldo con el QR del lote es defensivo: `armarLote` siempre conecta el pedido espejo.
     qrUrl: e.printOrderId != null
-      ? `${base}/pedido/entrega/${codigoDeEntregaDePedido(e.printOrderId, secreto)}`
+      ? `${base}${urlDelSobre(codigoDeEntregaDePedido(e.printOrderId, secreto))}`
       : `${base}/fotografo/impresiones?lote=${d.b.id}`,
   }));
-  return pdfDeSobres(sobres);
+  return pdfDeEtiquetas(sobres);
 }
 
 export async function etiquetaDelLote(batchId: number): Promise<Uint8Array | null> {
@@ -85,4 +94,29 @@ export async function remitoDelLote(
     .filter((f) => !entraron || (f.e.albumOrderId != null && entraron.has(String(f.e.albumOrderId))))
     .map((f) => filaDeRemito(f, d.fotografo));
   return pdfRemito({ lote: d.b.nombre, fotografo: d.fotografo, laboratorio: d.laboratorio, filas, noIncluidos: parte?.omitidos });
+}
+
+/**
+ * Lo que va en la carpeta de control de cada ZIP del lote, además de las fotos: el remito y los
+ * sobres de los pedidos de esa parte, así quien imprime tiene las mismas etiquetas que el fotógrafo.
+ * Son archivos de control: si uno falla, el ZIP sale igual sin él.
+ */
+export async function controlDelZip(
+  batchId: number,
+  parte: { planes: PrintExportPlan[]; omitidos: string[] },
+): Promise<Array<{ name: string; content: Uint8Array }>> {
+  const salida: Array<{ name: string; content: Uint8Array }> = [];
+  try {
+    const remito = await remitoDelLote(batchId, parte);
+    if (remito) salida.push({ name: "REMITO.pdf", content: remito });
+  } catch (e) {
+    console.error("REMITO DEL ZIP ERROR >>>", e);
+  }
+  try {
+    const sobres = await sobresDelLote(batchId, parte);
+    if (sobres) salida.push({ name: "SOBRES.pdf", content: sobres });
+  } catch (e) {
+    console.error("SOBRES DEL ZIP ERROR >>>", e);
+  }
+  return salida;
 }

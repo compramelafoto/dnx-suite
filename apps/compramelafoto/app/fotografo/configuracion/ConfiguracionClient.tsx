@@ -1668,6 +1668,8 @@ export default function ConfiguracionClient({
             {/* Tab: Mercado Pago */}
             {(activeTab === "mercadopago" || activeTab === "saldo") && (
               <>
+              {/* En «Mercado Pago» primero se conecta la cuenta; en «Saldo», primero el saldo. */}
+              {activeTab === "mercadopago" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
               <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
               {activeTab === "saldo" && (
                 <MisCreditosSection
@@ -1675,7 +1677,7 @@ export default function ConfiguracionClient({
                   paymentId={searchParams?.get("payment_id") ?? null}
                 />
               )}
-              <CobrosInternacionalesSection onAvailability={setIntlAvailable} />
+              {activeTab === "saldo" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
               {!intlAvailable && (
               <Card className="space-y-6">
                 <h2 className="text-xl font-medium text-[#1a1a1a]">Mercado Pago</h2>

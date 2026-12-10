@@ -11,6 +11,8 @@
  */
 export const FOTOFFICE_R2_PREFIXES = {
   workspaceLogo: "fotoffice/workspace-logos",
+  /** El mismo logo en negativo, para el menú oscuro del panel y el portal. */
+  workspaceLogoDark: "fotoffice/workspace-logos-dark",
   workspaceCover: "fotoffice/workspace-covers",
   memberAvatar: "fotoffice/member-avatars",
   memberBusinessLogo: "fotoffice/member-business-logos",

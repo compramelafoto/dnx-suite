@@ -8,6 +8,7 @@ import type { CtxConsultas } from "@/lib/consultas/catalogo";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { editarPortfolio, guardarAcuse, guardarAprobacionTelegram, MENSAJES_AJUSTES_AUTO } from "@/lib/presupuesto-automatico/ajustes";
 import type { CambioPortfolio } from "@/lib/presupuesto-automatico/portfolio-items";
+import { codigoDeGrupo, guardarPunto } from "@/lib/puntos/puntos";
 import { guardarAjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas";
 import { subirFotoAlPortfolio } from "@/lib/presupuesto-automatico/portfolio";
 import { avisarPorTelegram, cambiarBandejaTelegram, conectarTelegram, desconectarTelegram, MENSAJES_TELEGRAM, nuevoCodigoTelegram } from "@/lib/telegram/conexion";
@@ -155,4 +156,41 @@ export async function cambiarBandejaTelegramAction(_prev: EstadoTelegramConfig |
   if (!r.ok) return { error: r.error };
   revalidatePath(RUTA);
   return { error: null, ok: encendido ? "Listo: te van a llegar los chats de la Bandeja asignados a vos." : "Listo: ya no te llegan los chats de la Bandeja." };
+}
+
+// --- Puntos de recepción --------------------------------------------------------------------------
+
+/** Alta o edición de un punto de recepción (con `id` oculto, edita; sin él, crea). */
+export async function guardarPuntoAction(_prev: EstadoTelegramConfig | undefined, fd: FormData): Promise<EstadoTelegramConfig> {
+  const ctx = await contexto();
+  if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
+  const numero = (v: string | undefined) => (v === undefined || v.trim() === "" ? null : Number(v));
+  const r = await guardarPunto(ctx, {
+    id: texto(fd, "id"),
+    nombre: texto(fd, "nombre"),
+    direccion: texto(fd, "direccion"),
+    localidad: texto(fd, "localidad"),
+    horaDesde: numero(texto(fd, "horaDesde")),
+    horaHasta: numero(texto(fd, "horaHasta")),
+    dias: fd.getAll("dias").map((v) => Number(v)),
+    medios: fd.getAll("medios").filter((v): v is string => typeof v === "string"),
+    responsableUserId: numero(texto(fd, "responsableUserId")),
+    circuitId: texto(fd, "circuitId") ?? null,
+    activo: texto(fd, "activo") === "1",
+  });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(RUTA);
+  return { error: null, ok: "Punto guardado." };
+}
+
+/** Estado de «Vincular grupo»: el enlace que agrega el bot al grupo del punto. */
+export type EstadoVinculoGrupo = EstadoTelegramConfig & { enlace?: string };
+
+export async function vincularGrupoAction(_prev: EstadoVinculoGrupo | undefined, fd: FormData): Promise<EstadoVinculoGrupo> {
+  const ctx = await contexto();
+  if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
+  const r = await codigoDeGrupo(ctx, texto(fd, "puntoId") ?? "");
+  if (!r.ok) return { error: r.error };
+  revalidatePath(RUTA);
+  return { error: null, enlace: r.enlace };
 }

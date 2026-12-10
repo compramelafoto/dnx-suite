@@ -6,6 +6,7 @@ import { AdministrarEnlace, GenerarEnlace } from "@/components/expositores/enlac
 import { enlace, nota } from "@/components/expositores/estilos";
 import { RevisionExpositores } from "@/components/expositores/revision-expositores";
 import { enlaceDeExpositores, expositoresDeMuestra } from "@/lib/expositores/consultas";
+import { originalesDeObras } from "@/lib/expositores/originales-consultas";
 import { esUrlWeb } from "@/lib/url";
 import { requireUsuario } from "@/lib/usuario";
 
@@ -22,6 +23,10 @@ export default async function ExpositoresDeMuestra({ params }: Props) {
   if (!r) notFound();
   const { muestra: a, enlace: e } = r;
   const expositores = (await expositoresDeMuestra(a.id, usuario)) ?? [];
+  // El original en alta de cada obra (un HEAD al bucket privado por obra; no está en la base).
+  const originales = await originalesDeObras(
+    expositores.flatMap((x) => x.works.filter((o) => o.status !== "REMOVED" && o.status !== "DRAFT").map((o) => ({ id: o.id, activityId: a.id }))),
+  );
 
   return (
     <main className="max-w-3xl space-y-8">
@@ -62,7 +67,9 @@ export default async function ExpositoresDeMuestra({ params }: Props) {
             perfil: x.profile
               ? { slug: x.profile.slug, avatarUrl: esUrlWeb(x.profile.avatarUrl) ? x.profile.avatarUrl : null, fotosDePortfolio: x.profile._count.portfolio }
               : null,
-            obras: x.works.map((o) => ({ ...o, imageUrl: esUrlWeb(o.imageUrl) ? o.imageUrl : null })),
+            obras: x.works.map((o) => ({
+              ...o, imageUrl: esUrlWeb(o.imageUrl) ? o.imageUrl : null, original: originales.has(o.id) ? originales.get(o.id) : undefined,
+            })),
           }))}
         />
       ) : null}

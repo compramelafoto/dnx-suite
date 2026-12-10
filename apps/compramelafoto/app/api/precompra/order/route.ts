@@ -86,7 +86,8 @@ export async function POST(req: NextRequest) {
       include: { school: { include: { courses: true } } },
     });
 
-    if (!album) {
+    // Álbum oculto (despublicado por el fotógrafo): no se aceptan compras de preventa.
+    if (!album || album.isHidden) {
       return NextResponse.json(
         { error: "Álbum no encontrado o pre-venta cerrada" },
         { status: 404 }

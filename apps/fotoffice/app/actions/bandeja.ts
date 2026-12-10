@@ -66,8 +66,23 @@ export async function tomarAction(chatId: string) {
   return conOperar(chatId, (ctx, id) => tomar(ctx, id));
 }
 
+/**
+ * Además de devolverlo, el bot contesta lo que haya quedado pendiente: el último mensaje del cliente
+ * sin respuesta, o el que quedó con el «Dejame chequearlo…» de una falla. Si no hay nada pendiente,
+ * no sale nada.
+ */
 export async function devolverAlBotAction(chatId: string) {
-  return conOperar(chatId, (ctx, id) => devolverAlBot(ctx, id));
+  const r = await conOperar(chatId, (ctx, id) => devolverAlBot(ctx, id));
+  if (r.ok) retomarConBot(chatId);
+  return r;
+}
+
+/** El bot contesta en segundo plano lo que haya quedado pendiente en el chat (si no hay nada, no sale nada). */
+function retomarConBot(chatId: string): void {
+  after(async () => {
+    const { responderConBot } = await import("@/lib/bandeja/bot/responder");
+    await responderConBot(chatId, { retomar: true });
+  });
 }
 
 export async function excluirDelBotAction(chatId: string, excluir: boolean) {
@@ -79,12 +94,16 @@ export async function agregarNotaAction(chatId: string, texto: string) {
   return conOperar(chatId, (ctx, id) => agregarNota(ctx, id, texto));
 }
 
-/** Deriva el chat a una persona del equipo (su id) o al bot (`"bot"`). El servidor valida el destino. */
+/**
+ * Deriva el chat a una persona del equipo (su id) o al bot (`"bot"`). El servidor valida el destino.
+ * Al bot: además contesta lo que haya quedado pendiente (aunque el chat ya estuviera en el bot).
+ */
 export async function derivarAction(chatId: string, destino: number | "bot") {
   return conOperar(chatId, async (ctx, id) => {
     const r = await derivar(ctx, id, destino);
     // A una persona: el resumen se arma en segundo plano (no frena la pantalla).
     // Si se lo derivó a quien usa Telegram, le llega la tarjeta con ese resumen (§7.2.1).
+    if (r.ok && destino === "bot") retomarConBot(id);
     if (r.ok && r.cambio && destino !== "bot") {
       after(async () => {
         const resumen = await generarResumen(ctx.workspaceId, id);

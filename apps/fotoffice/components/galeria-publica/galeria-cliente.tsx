@@ -34,6 +34,7 @@ import { Repaso } from "./repaso";
 import { Visor } from "./visor";
 import { Portada, irSuaveA } from "./portada";
 import { Presentacion } from "./presentacion";
+import { VideosYoutube } from "./videos-youtube";
 import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
@@ -360,6 +361,8 @@ export function GaleriaCliente({
         ) : null}
 
         {originales.size > 0 ? <DescargarTodas slug={slug} token={token} ids={vista.fotos.map((f) => f.id).filter((id) => originales.has(id))} /> : null}
+
+        <VideosYoutube videos={vista.videosYoutube ?? []} nombreGaleria={vista.galeria.nombre} />
 
         <FotosGaleria
           fotos={visibles}

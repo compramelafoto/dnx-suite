@@ -64,7 +64,7 @@ const TABLAS = [
   // Galería (etapa 7).
   "fotofficeGaleria", "fotofficeGaleriaFoto", "fotofficeGaleriaCliente", "fotofficeGaleriaSeleccion", "fotofficeGaleriaComentario", "fotofficeGaleriaEvento",
   "fotofficeGaleriaAjustes", "fotofficeGaleriaCompra", "fotofficeGaleriaCompraFoto", "fotofficeGaleriaDescarga",
-  "fotofficeGaleriaRonda", "fotofficeGaleriaDecision", "fotofficeGaleriaSeccion",
+  "fotofficeGaleriaRonda", "fotofficeGaleriaDecision", "fotofficeGaleriaSeccion", "fotofficeGaleriaVideoYoutube",
   // Conexión con CLF (etapa 1): el álbum vinculado a un pedido o proyecto.
   "fotofficeClfVinculo",
   // Caja (los cobros de pedidos depositan y se anulan con contramovimiento), módulos encendidos y adjuntos.
@@ -361,6 +361,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeGaleriaRonda: () => ({ status: "ABIERTA", note: null, createdByUserId: null, createdAt: new Date(), closedAt: null }),
   fotofficeGaleriaDecision: () => ({ message: null, createdAt: new Date() }),
   fotofficeGaleriaSeccion: () => ({ text: null, order: 0, createdAt: new Date(), updatedAt: new Date() }),
+  fotofficeGaleriaVideoYoutube: () => ({ title: null, order: 0, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeGaleriaEvento: () => ({ galeriaClienteId: null, actorUserId: null, data: null, createdAt: new Date() }),
   fotofficeGaleriaAjustes: () => ({
     defaultMessage: null, defaultSelectionMode: "LIBRE", defaultAllowComments: true, defaultDownloadMode: "VISTA", defaultIncomeCategoryId: null,

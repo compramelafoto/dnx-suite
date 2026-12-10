@@ -1,0 +1,152 @@
+{
+  "slug": "remarketing",
+  "titulo": "Remarketing: que el cliente vuelva",
+  "titulo_html": "Remarketing: que el cliente <mark>vuelva</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo cuidar a quien ya compró en el estudio para que vuelva y nos recomiende: cargar bien la ficha, escribir en el momento justo sin molestar, pedir reseñas, mostrar el trabajo en Instagram y medir qué funciona.",
+  "descripcion": "Que el cliente vuelva: ficha, calendario, WhatsApp, reseñas, Instagram y medición. 7 módulos, 29 clases.",
+  "saltear": [
+    "Mapa del curso"
+  ],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y 29 clases cortas, de 3 a 5 minutos cada una. Leelas en orden: cada módulo se apoya en el anterior. Los nombres, fechas y montos de los ejemplos son inventados.",
+    "Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los anuncios pagos los maneja Daniel: este curso es lo que hace el local."
+  ],
+  "recorrido": [
+    {
+      "t": "Compra",
+      "s": "el cliente viene por primera vez"
+    },
+    {
+      "t": "Ficha completa",
+      "s": "datos, permiso, qué compró y fechas",
+      "hl": true
+    },
+    {
+      "t": "Fecha justa",
+      "s": "calendario del año y fechas propias"
+    },
+    {
+      "t": "Mensaje que no molesta",
+      "s": "personal, útil y con fecha",
+      "hl": true
+    },
+    {
+      "t": "Vuelve y recomienda",
+      "s": "reseña, historia, amigos"
+    },
+    {
+      "t": "Medimos",
+      "s": "cuántos volvieron y por qué"
+    }
+  ],
+  "recorrido_pie": "El camino de un cliente que vuelve: todo empieza en el mostrador, con la ficha bien cargada.",
+  "plan": {
+    "columnas": [
+      "Semana",
+      "Qué estudiás",
+      "Qué practicás en el local"
+    ],
+    "filas": [
+      [
+        "1",
+        "Módulos 1 y 2",
+        "Revisar cinco fichas y preguntar el permiso para escribir a cada cliente nuevo"
+      ],
+      [
+        "2",
+        "Módulos 3 y 4",
+        "Armar el calendario de los próximos tres meses y escribir los primeros mensajes"
+      ],
+      [
+        "3",
+        "Módulos 5 y 6",
+        "Pedir reseñas a clientes contentos y proponer historias para Instagram"
+      ],
+      [
+        "4",
+        "Módulo 7",
+        "Anotar de dónde vino cada venta y armar el plan del mes"
+      ]
+    ]
+  },
+  "glosario": [
+    [
+      "Remarketing",
+      "Volver a ofrecerle algo a quien ya nos conoce, en el momento justo."
+    ],
+    [
+      "Ficha del cliente",
+      "La página de cada cliente en FOTOFFICE, dentro de Clientes: datos, pedidos, notas y fechas."
+    ],
+    [
+      "Permiso",
+      "El sí del cliente para recibir mensajes con ideas y novedades. Se anota en la ficha."
+    ],
+    [
+      "Próximas fechas",
+      "La lista de la ficha que avisa cumpleaños y aniversarios de eventos que se acercan."
+    ],
+    [
+      "Ventana de 24 horas",
+      "El tiempo en que WhatsApp deja escribir libremente después del último mensaje del cliente."
+    ],
+    [
+      "Plantilla aprobada",
+      "Un mensaje armado de antemano que WhatsApp revisó; es lo único que se puede mandar pasadas las 24 horas."
+    ],
+    [
+      "Reseña",
+      "La opinión con estrellas que un cliente deja en Google."
+    ],
+    [
+      "Testimonio",
+      "El comentario de un cliente que se muestra en el sitio del estudio."
+    ],
+    [
+      "Campaña",
+      "Un grupo de mensajes o anuncios con un mismo fin, por ejemplo el Día de la Madre."
+    ]
+  ],
+  "recordar": {
+    "m1": [
+      "El cliente que ya compró confía en nosotros y recomienda.",
+      "Los anuncios los maneja Daniel; el trato de todos los días es del local.",
+      "Cada mensaje: personal, útil y con fecha."
+    ],
+    "m2": [
+      "Antes de crear una ficha, buscá si ya existe.",
+      "Sin permiso anotado, solo avisos de pedidos.",
+      "Anotá lo que compró, lo que contó y sus fechas."
+    ],
+    "m3": [
+      "Madre: tercer domingo de octubre. Padre: tercer domingo de junio.",
+      "Los mensajes salen dos o tres semanas antes de la fecha.",
+      "El día del cumpleaños va un saludo, no una oferta."
+    ],
+    "m4": [
+      "Pasadas 24 horas del último mensaje del cliente, solo plantillas aprobadas.",
+      "No más de un mensaje de ideas por mes a la misma persona.",
+      "Quien no quiere recibir, se respeta y se anota."
+    ],
+    "m5": [
+      "La reseña se pide en el pico de la alegría.",
+      "Enlace directo, una vez y sin nada a cambio.",
+      "Las reseñas malas no se contestan en caliente: primero, Daniel."
+    ],
+    "m6": [
+      "Sin permiso del cliente no se publica nada suyo.",
+      "Mirá el fondo: ni datos de clientes ni desorden.",
+      "Comentarios y mensajes se contestan el mismo día."
+    ],
+    "m7": [
+      "Contá: a cuántos escribimos, cuántos contestaron, cuántos compraron.",
+      "Preguntá siempre «¿cómo nos conociste?» y anotalo.",
+      "Hacé más de lo que funciona y cambiá lo que no."
+    ]
+  },
+  "figuras": {},
+  "categoria": "Ventas y clientes",
+  "etiquetas": ["Ventas", "WhatsApp", "Instagram"]
+}

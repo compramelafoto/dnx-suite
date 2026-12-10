@@ -9,4 +9,16 @@ describe("¿está abierto Asociarse?", () => {
     expect(asociarseAbierto({ moduloSocios: true, puedeCobrar: false, hayValorCuota: true })).toBe(false);
     expect(asociarseAbierto({ moduloSocios: true, puedeCobrar: true, hayValorCuota: false })).toBe(false);
   });
+
+  it("una institución gratuita abre sin cobros ni valor de cuota: no hay nada que pagar", () => {
+    expect(
+      asociarseAbierto({ moduloSocios: true, puedeCobrar: false, hayValorCuota: false, sinCuota: true }),
+    ).toBe(true);
+  });
+
+  it("gratuita o no, sin el módulo de socios la página no existe", () => {
+    expect(
+      asociarseAbierto({ moduloSocios: false, puedeCobrar: false, hayValorCuota: false, sinCuota: true }),
+    ).toBe(false);
+  });
 });
