@@ -21,12 +21,18 @@ export function MembershipApplicationForm({
   initialDuesCount,
   recommendation,
   vocabulary,
+  sinCuota = false,
 }: {
   workspaceSlug: string;
   institutionName: string;
   /** Cuota mensual plena, ya formateada. */
   monthlyAmountLabel: string | null;
   initialDuesCount: number;
+  /**
+   * La institución no cobra cuota. Esconde «¿Qué sos?»: plena, reducida y colaborador son
+   * tres formas de pagar, y donde no se paga nada preguntarlo no significa nada.
+   */
+  sinCuota?: boolean;
   /** Socio que lo recomienda, si entró por su enlace. Ya validado contra el padrón. */
   recommendation: { code: string; displayName: string } | null;
   vocabulary: PersonVocabulary;
@@ -156,6 +162,13 @@ export function MembershipApplicationForm({
         </div>
       </section>
 
+      {sinCuota ? (
+        /*
+          Sin cuota no hay escala que declarar. Se manda PLENA, que es la condición sin
+          descuento ni aporte libre: la que no toca el dinero.
+        */
+        <input type="hidden" name="condicion" value="PLENA" />
+      ) : (
       <section className="fo-card space-y-4 p-5">
         <h2 className="text-sm font-semibold">¿Qué sos?</h2>
         <div className="space-y-2">
@@ -223,6 +236,7 @@ export function MembershipApplicationForm({
           </div>
         ) : null}
       </section>
+      )}
 
       <ProfessionalPresenceFields institutionName={institutionName} vocabulary={vocabulary} />
 

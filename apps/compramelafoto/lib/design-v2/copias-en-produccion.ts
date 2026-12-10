@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { parseExternalPreventaRefs } from "@/lib/canje-externo/external-preventa";
 import type { DesignActor } from "./projects";
-import { ordenDeImpresion, type LibritoEnProduccion } from "./produccion-reglas";
+import { compradorParaEtiqueta, ordenDeImpresion, type LibritoEnProduccion } from "./produccion-reglas";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /**
@@ -20,6 +20,8 @@ export type PedidoDeCopias = LibritoEnProduccion & {
   sentToPrintAt: Date | null;
   printedAt: Date | null;
   deliveredAt: Date | null;
+  /** Quién compró el pack (sólo el nombre), para la etiqueta del sobre; "" si no hay. */
+  comprador: string;
 };
 
 /**
@@ -49,6 +51,7 @@ export async function cargarPedidosDeCopias(
         redemptionOrderId: true,
         redemptionPaymentRefsJson: true,
         preCompraPaymentRef: true,
+        buyerName: true,
         album: { select: { userId: true, school: { select: { name: true } } } },
       },
     }),
@@ -104,6 +107,7 @@ export async function cargarPedidosDeCopias(
       sentToPrintAt: a?.sentToPrintAt ?? null,
       printedAt: a?.printedAt ?? null,
       deliveredAt: a?.deliveredAt ?? null,
+      comprador: compradorParaEtiqueta(p.buyerName),
     });
   }
   // Copias que una familia compró aparte de su pack: pedido propio, con el alumno de su canje.
@@ -125,6 +129,7 @@ export async function cargarPedidosDeCopias(
         sentToPrintAt: a?.sentToPrintAt ?? null,
         printedAt: a?.printedAt ?? null,
         deliveredAt: a?.deliveredAt ?? null,
+        comprador: compradorParaEtiqueta(c.buyerName),
       });
     }
   }

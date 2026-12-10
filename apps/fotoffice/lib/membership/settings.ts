@@ -29,6 +29,12 @@ export type DuesSettings = {
   recommendationBenefitPercent: number;
   /** Enlace al grupo de WhatsApp de los socios, o `null` si no hay. Ver `community-link.ts`. */
   communityWhatsappUrl: string | null;
+  /**
+   * La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios). Con esto
+   * encendido aprobar no genera ningún cargo y el alta pública se publica sin Mercado Pago.
+   * Ver `MembershipDuesSettings.freeMembership` y `lib/membership/approve.ts`.
+   */
+  sinCuota: boolean;
 };
 
 /**
@@ -51,6 +57,7 @@ export async function getDuesSettings(workspaceId: string): Promise<DuesSettings
       recommendationEnabled: true,
       recommendationBenefitPercent: true,
       communityWhatsappUrl: true,
+      freeMembership: true,
     },
   });
 
@@ -66,6 +73,7 @@ export async function getDuesSettings(workspaceId: string): Promise<DuesSettings
       recommendationEnabled: DEFAULT_DUES_SETTINGS.recommendationEnabled,
       recommendationBenefitPercent: DEFAULT_DUES_SETTINGS.recommendationBenefitPercent,
       communityWhatsappUrl: null,
+      sinCuota: false,
     };
   }
 
@@ -80,6 +88,7 @@ export async function getDuesSettings(workspaceId: string): Promise<DuesSettings
     recommendationEnabled: row.recommendationEnabled,
     recommendationBenefitPercent: Number(row.recommendationBenefitPercent),
     communityWhatsappUrl: safeWhatsappGroupUrl(row.communityWhatsappUrl),
+    sinCuota: row.freeMembership,
   };
 }
 

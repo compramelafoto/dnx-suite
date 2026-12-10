@@ -1,14 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma, type Prisma } from "@repo/db";
+import { prisma } from "@repo/db";
 import {
-  MAX_WORKS, exhibitorCountProblem, exhibitorLinkState, exhibitorWorkProblems, exhibitorWorkTransition, temporalStatus,
+  MAX_WORKS, exhibitorCountProblem, exhibitorLinkState, exhibitorWorkProblems, exhibitorWorkTransition,
 } from "@repo/muestras";
 import { baseImagenesPublicas } from "@/lib/actividades/mapear";
 import { frenarPorUsuario } from "@/lib/limite";
-import { getUsuario, type Usuario } from "@/lib/usuario";
+import { getUsuario } from "@/lib/usuario";
 import { obraDesdeFormData } from "./mapear";
+import { EXPOSITOR, motivoDeFreno, obraPropia, type Expositor } from "./obra-propia";
 
 export type ResultadoObra = { ok: true; id?: string } | { ok: false; errores: string[] };
 
@@ -30,46 +31,14 @@ function topeDeObras(cuantas: number, max: number | null): string | null {
   return exhibitorCountProblem({ current: cuantas, max }) ?? (cuantas >= MAX_WORKS ? `Podés cargar hasta ${MAX_WORKS} obras en esta muestra.` : null);
 }
 const ENLACE_CERRADO = error("El enlace de expositores está cerrado: ya no se reciben obras nuevas.");
-const SIN_BIO = error("Antes de enviar, completá tu biografía: es lo que el público lee de vos.");
+const SIN_BIO = error("Para enviar falta tu biografía: escribí unas líneas sobre vos en «Mi perfil de fotógrafo» y volvé a tocar «Enviar a la organización».");
 
 const esId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 
-/** La participación con lo que deciden las reglas: estado, muestra, enlace y biografía del perfil. */
-const EXPOSITOR = {
-  id: true, userId: true, status: true, activityId: true,
-  profile: { select: { bio: true } },
-  activity: {
-    select: {
-      id: true, type: true, reviewStatus: true, isCancelled: true, startsAt: true, endsAt: true,
-      exhibitorLink: { select: { status: true, closesAt: true, maxWorksPerExhibitor: true } },
-    },
-  },
-} as const;
-type Expositor = Prisma.CulturalExhibitorGetPayload<{ select: typeof EXPOSITOR }>;
-
-const OBRA = {
-  id: true, status: true, activityId: true, activityWorkId: true, exhibitorId: true,
-  imageUrl: true, title: true, year: true, technique: true, imageWidthCm: true, imageHeightCm: true, frameWidthCm: true,
-  frameHeightCm: true, edition: true, editionNumber: true, editionSize: true, statement: true, forSale: true, priceArs: true,
-  hangingNotes: true,
-  exhibitor: { select: EXPOSITOR },
-} as const;
-
-/**
- * Siempre por la cuenta: una obra de otra participación "no existe" (spec D11). Tampoco una cuya
- * muestra no coincide con la de su participación (la base no lo impide: lo controla la app).
- */
-async function obraPropia(id: string, usuario: Usuario) {
-  const w = await prisma.culturalExhibitorWork.findFirst({ where: { id, exhibitor: { userId: usuario.id } }, select: OBRA });
-  return w && w.activityId === w.exhibitor.activityId ? w : null;
-}
-
 /** Lo que frena cualquier cambio de quien expone, más allá del estado de la obra (spec D10). */
 function frenoDeMuestra(e: Expositor, ahora: Date): ResultadoObra | null {
-  if (e.status !== "ACTIVE") return error("Quien organiza te sacó de esta muestra.");
-  if (e.activity.isCancelled) return error("La muestra está cancelada.");
-  if (temporalStatus(e.activity, ahora) === "CLOSED") return error("La muestra ya cerró.");
-  return null;
+  const motivo = motivoDeFreno(e, ahora);
+  return motivo ? error(motivo) : null;
 }
 
 const enlaceAbierto = (e: Expositor, ahora: Date) => exhibitorLinkState(e.activity.exhibitorLink, e.activity, ahora) === "OPEN";

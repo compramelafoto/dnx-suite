@@ -15,6 +15,13 @@ export type CandidatoAConvocatoria = {
   yaEstaAsignado: boolean;
   convocatoriaStatus: string;
   cierreDePostulaciones: Date | null;
+  /**
+   * Si la convocatoria le corresponde: lo resuelve `leAlcanzaLaConvocatoria` en `alcance.ts`
+   * cruzando `visibility` con las zonas y especialidades del perfil. Viene ya resuelto y no
+   * como los datos crudos a propósito: la misma regla tiene que contestar lo mismo acá, en el
+   * listado del portal y en el aviso por correo, y para eso hay un solo lugar donde vive.
+   */
+  leCorresponde: boolean;
 };
 
 export type Elegibilidad = { puede: true } | { puede: false; motivo: string };
@@ -41,6 +48,18 @@ export function puedePostularse(c: CandidatoAConvocatoria, ahora: Date): Elegibi
   }
   if (c.yaSePostulo) {
     return { puede: false, motivo: "Ya te anotaste." };
+  }
+  /**
+   * Última, y después de las dos de arriba a propósito. Quien ya está en el equipo o ya se
+   * anotó tiene que leer eso, no «no es para tu zona»: a esa persona la invitaron o se anotó
+   * cuando el filtro era otro, y decirle ahora que no le corresponde sería desmentir algo que
+   * ya pasó. Primero lo que hizo, después para quién es.
+   */
+  if (!c.leCorresponde) {
+    return {
+      puede: false,
+      motivo: "Esta convocatoria es para otras zonas o especialidades que las de tu perfil.",
+    };
   }
   return { puede: true };
 }

@@ -286,6 +286,7 @@ export function HeroSlideEditor({
             { value: "normal", label: "Normal" },
             { value: "large", label: "Grande" },
             { value: "screen", label: "Pantalla completa" },
+            { value: "foto", label: "Según la foto (no se recorta)" },
           ]}
         />
       </div>

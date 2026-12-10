@@ -50,28 +50,28 @@ describe("parseVariantsForm", () => {
   it("un precio negativo es un error", () => {
     expect(parseVariantsForm(form([{ name: "S", price: "-1" }]))).toEqual({
       ok: false,
-      error: "El precio de un talle no puede ser negativo.",
+      error: "El precio de una opción no puede ser negativo.",
     });
   });
 
   it("un precio que no se entiende es un error", () => {
     expect(parseVariantsForm(form([{ name: "S", price: "caro" }]))).toEqual({
       ok: false,
-      error: "El precio del talle S no se entiende.",
+      error: "El precio de la opción S no se entiende.",
     });
   });
 
   it("dos nombres iguales sin distinguir mayúsculas son un error", () => {
     expect(parseVariantsForm(form([{ name: "M" }, { name: "m" }]))).toEqual({
       ok: false,
-      error: "Hay dos talles con el mismo nombre.",
+      error: "Hay dos opciones con el mismo nombre.",
     });
   });
 
   it("una fila con datos pero sin nombre es un error", () => {
     expect(parseVariantsForm(form([{ id: "v1", name: "  ", sku: "X" }]))).toEqual({
       ok: false,
-      error: "Cada talle necesita un nombre.",
+      error: "Cada opción necesita un nombre.",
     });
   });
 
@@ -84,7 +84,7 @@ describe("parseVariantsForm", () => {
     const filas = Array.from({ length: MAX_VARIANTS_PER_PRODUCT + 1 }, (_, i) => ({ name: `T${i}` }));
     expect(parseVariantsForm(form(filas))).toEqual({
       ok: false,
-      error: `Un producto puede tener hasta ${MAX_VARIANTS_PER_PRODUCT} talles.`,
+      error: `Un producto puede tener hasta ${MAX_VARIANTS_PER_PRODUCT} opciones.`,
     });
   });
 
@@ -116,18 +116,18 @@ describe("parseVariantsForm", () => {
   it("un código de barras con letras es un error", () => {
     expect(parseVariantsForm(form([{ name: "S", barcode: "ABC" }]))).toEqual({
       ok: false,
-      error: "El código de barras del talle S no se entiende: son sólo números.",
+      error: "El código de barras de la opción S no se entiende: son sólo números.",
     });
   });
 
   it("dos talles con el mismo código interno o de barras son un error", () => {
     expect(parseVariantsForm(form([{ name: "S", sku: "A1" }, { name: "M", sku: "A1" }]))).toEqual({
       ok: false,
-      error: "Hay dos talles con el mismo código.",
+      error: "Hay dos opciones con el mismo código.",
     });
     expect(parseVariantsForm(form([{ name: "S", barcode: "123" }, { name: "M", barcode: "1-23" }]))).toEqual({
       ok: false,
-      error: "Hay dos talles con el mismo código de barras.",
+      error: "Hay dos opciones con el mismo código de barras.",
     });
   });
 
@@ -150,7 +150,7 @@ describe("parseVariantsForm", () => {
   it("rechaza un archivo de talle que no es un enlace http", () => {
     expect(parseVariantsForm(form([{ name: "S", printFileUrl: "javascript:alert(1)" }]))).toEqual({
       ok: false,
-      error: "El archivo del talle S tiene que ser un enlace que empiece con https:// o http://.",
+      error: "El archivo de la opción S tiene que ser un enlace que empiece con https:// o http://.",
     });
   });
 });

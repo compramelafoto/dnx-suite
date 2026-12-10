@@ -105,3 +105,27 @@ test("copiar una plantilla del sistema deja una copia propia, completa y sin pub
 
   assert.deepEqual(escrito.publication, [{ templateId: r.templateId, visibility: "PRIVATE", reviewStatus: "DRAFT" }]);
 });
+
+test("duplicar una plantilla propia que arrastra la marca de sistema la deja visible en «Tus plantillas»", async () => {
+  const { tx, escrito } = txFalsa();
+  await duplicateTemplateV2InsideTransaction(tx, {
+    source: structuredClone({
+      ...fuente,
+      id: "alan2026comunion",
+      currentVersion: {
+        ...fuente.currentVersion,
+        metaJson: { system: false, version: "v2", legacyStyleFlags: { system: true, version: "v2" }, categoria: "Comunión" },
+      },
+    }),
+    newOwnerUserId: 829,
+    createdByUserId: 829,
+    versionMetaStrategy: "copy",
+    customCloneName: "Carpeta Comunión — copia",
+  });
+
+  const meta = (escrito["templateV2Version.create"]![0] as Record<string, unknown>).metaJson as Record<string, unknown>;
+  assert.equal(meta.system, undefined, "sin la marca de sistema");
+  assert.deepEqual(meta.legacyStyleFlags, { version: "v2" }, "sin la marca vieja de sistema");
+  assert.equal(meta.categoria, "Comunión", "conserva el resto del meta");
+  assert.equal(meta.forkedFromTemplateId, undefined, "una copia propia no se marca como salida del catálogo");
+});

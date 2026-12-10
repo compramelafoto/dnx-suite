@@ -20,7 +20,7 @@ import { botEncendido } from "./interruptor";
 import { registrarUsoWa, usoWa } from "./uso";
 import { archivosParaComprobante } from "../comprobante/auto-decision";
 import type { atenderComprobanteDelBot, SalidaAutoComprobante } from "../comprobante/auto-servidor";
-import { DIRECCIONES_NO_REALES } from "../constantes";
+import { esPropuestaDelPunto, MARCA_PROPUESTA_PUNTO, MENSAJES_PARA_EL_TURNO } from "../constantes";
 import { bloqueParaElBot, type MetaFormulario } from "@/lib/meta-formularios/formulario";
 
 /**
@@ -53,6 +53,13 @@ export type DepsResponder = {
   avisarNoCliente?: (workspaceId: string, p: NoCliente) => Promise<void>;
   /** La verificación automática del comprobante (cobro por transferencia). */
   comprobante?: (...a: Parameters<typeof atenderComprobanteDelBot>) => Promise<SalidaAutoComprobante>;
+  /**
+   * Al devolver el chat al bot desde la Bandeja: si lo último es el «Dejame chequearlo…» que mandó el
+   * bot cuando falló, contesta el mensaje del cliente que quedó sin respuesta (sin esperar uno nuevo).
+   */
+  retomar?: boolean;
+  /** Tarjeta de Telegram al dueño cuando el bot le deja el chat (por omisión, la de la Bandeja). */
+  avisarDerivacion?: (workspaceId: string, chatId: string, quien: { userId: number | null; nombre: string | null }) => Promise<void>;
 };
 
 export type SalidaBot = "respondio" | "derivo" | "nada";
@@ -61,10 +68,22 @@ const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function ultimoMensaje(chatId: string) {
   return prisma.fotofficeWaMensaje.findFirst({
-    where: { chatId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
     orderBy: { createdAt: "desc" },
+    select: { id: true, direccion: true, autor: true, texto: true },
+  });
+}
+
+/** ¿Es el texto que manda el bot cuando falla, justo después de un mensaje del cliente? */
+async function esFallaTrasElCliente(chatId: string, m: { id: string; direccion: string; autor: string; texto: string | null }): Promise<boolean> {
+  if (m.direccion !== "SALIENTE" || m.autor !== "BOT" || m.texto !== TEXTO_SI_FALLA) return false;
+  const previos = await prisma.fotofficeWaMensaje.findMany({
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
+    orderBy: { createdAt: "desc" },
+    take: 2,
     select: { id: true, direccion: true },
   });
+  return previos[0]?.id === m.id && previos[1]?.direccion === "ENTRANTE";
 }
 
 /** ¿Hay archivos del cliente de los últimos minutos que todavía se están bajando (otra ejecución)? */
@@ -83,7 +102,7 @@ async function hayArchivosBajando(chatId: string, ahora: Date): Promise<boolean>
  */
 async function ultimoSalienteDelTurno(chatId: string, ultimoEntranteId: string): Promise<string> {
   const ultimo = await prisma.fotofficeWaMensaje.findFirst({
-    where: { chatId, direccion: { notIn: DIRECCIONES_NO_REALES } },
+    where: { chatId, ...MENSAJES_PARA_EL_TURNO },
     orderBy: { createdAt: "desc" },
     select: { id: true, direccion: true, autor: true },
   });
@@ -92,7 +111,12 @@ async function ultimoSalienteDelTurno(chatId: string, ultimoEntranteId: string):
 }
 
 async function entroOtroDelCliente(chatId: string, ultimoEntranteId: string): Promise<boolean> {
-  const ultimoDelCliente = await prisma.fotofficeWaMensaje.findFirst({ where: { chatId, direccion: "ENTRANTE" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+  // Lo que dispara un turno: un mensaje del cliente o la propuesta del grupo de un punto.
+  const ultimoDelCliente = await prisma.fotofficeWaMensaje.findFirst({
+    where: { chatId, OR: [{ direccion: "ENTRANTE" }, { direccion: "SISTEMA", texto: { startsWith: MARCA_PROPUESTA_PUNTO } }] },
+    orderBy: { createdAt: "desc" },
+    select: { id: true },
+  });
   return ultimoDelCliente !== null && ultimoDelCliente.id !== ultimoEntranteId;
 }
 
@@ -135,7 +159,10 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (!(await botEncendido(workspaceId))) return "nada";
 
   const antes = await ultimoMensaje(chatId);
-  if (!antes || antes.direccion !== "ENTRANTE") return "nada";
+  // Lo último tiene que ser del cliente, o la propuesta del grupo de un punto de recepción. Al retomar,
+  // también vale el «Dejame chequearlo…» de una falla: se contesta lo que el cliente había escrito.
+  const retomaFalla = deps.retomar === true && !!antes && (await esFallaTrasElCliente(chatId, antes));
+  if (!antes || (antes.direccion !== "ENTRANTE" && !esPropuestaDelPunto(antes) && !retomaFalla)) return "nada";
   await (deps.esperar ?? dormir)(ESPERA_MS);
   const despues = await ultimoMensaje(chatId);
   if (despues?.id !== antes.id) return "nada";
@@ -145,12 +172,12 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   }
   if ((await ultimoMensaje(chatId))?.id !== antes.id) return "nada";
 
-  const leidos = await prisma.fotofficeWaMensaje.findMany({
+  const leidos = (await prisma.fotofficeWaMensaje.findMany({
     where: { chatId, workspaceId },
     orderBy: { createdAt: "desc" },
     take: 60,
     select: { id: true, direccion: true, autor: true, tipo: true, texto: true, media: true, createdAt: true },
-  });
+  })).filter((m) => !(retomaFalla && m.id === antes.id));
   // La última tanda del cliente (antes de dar vuelta la lista: `reverse` la cambia).
   const posiblesComprobantes = archivosParaComprobante(leidos);
   const h = historialParaElBot(leidos.reverse(), undefined, ahora());
@@ -195,7 +222,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     .findUnique({ where: { workspaceId }, select: { commercialName: true } })
     .then((b) => b?.commercialName ?? "el estudio")
     .catch(() => "el estudio");
-  const { tools, pedidoDePersona, pedidoDeSilencio, paseAVentas } = herramientasDeAtencion(workspaceId, deps.herramientas, {
+  const { tools, pedidoDePersona, destinoDePersona, pedidoDeSilencio, paseAVentas, marcaDelTurno } = herramientasDeAtencion(workspaceId, deps.herramientas, {
     id: chat.id, waId: chat.waId, clientId: chat.clientId, nombre: chat.nombre,
     ...(canal === "INSTAGRAM" ? { canal, usuarioInstagram: chat.usuarioInstagram ?? null } : {}),
   }, h.fotos, h.fotosBajando);
@@ -241,6 +268,13 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     return fallar(`api_${causa instanceof Error ? causa.name : "error"}`, causa instanceof Error ? causa.message : String(causa));
   }
   await cobrar(result.usage, true);
+  // La charla es de otra marca (CompraMeLaFoto): queda la etiqueta en la Bandeja.
+  const marca = marcaDelTurno();
+  if (marca) {
+    await prisma.fotofficeWaChat
+      .updateMany({ where: { id: chatId, workspaceId, marca: null }, data: { marca } })
+      .catch((e) => console.warn("[fotoffice][whatsapp] no se pudo guardar la marca del chat", e instanceof Error ? e.name : "desconocido"));
+  }
 
   const silencio = result.outcome === "ok" ? pedidoDeSilencio() : null;
   if (silencio) {
@@ -274,7 +308,10 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   }
   const motivo = pedidoDePersona();
   if (motivo) {
-    await pasarAPersona(workspaceId, chatId, motivo, ahora());
+    await pasarAPersona(workspaceId, chatId, motivo, ahora(), destinoDePersona());
+    // Si quedó a cargo del dueño que usa Telegram, le llega la tarjeta con el resumen (como al derivar a mano).
+    const avisar = deps.avisarDerivacion ?? (await import("../telegram")).avisarDerivacion;
+    await avisar(workspaceId, chatId, { userId: null, nombre: "Bot" }).catch(() => undefined);
     return "derivo";
   }
   return "respondio";

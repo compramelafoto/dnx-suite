@@ -16,12 +16,16 @@ import { enlaceDeBoton } from "@/lib/website/button-href";
 import { mergeHeroBlogSlides, type HeroRenderSlide } from "@/lib/website/blog-banner";
 import type { WebsiteDynamicData } from "@/lib/website/dynamic-data";
 import { levelStyle } from "@/lib/website/typography";
+import { proporcionDelBanner } from "@/lib/website/hero-proporcion";
 
 const HEIGHT_CLASS: Record<HeroHeightPreset, string> = {
   compact: "min-h-[240px] sm:min-h-[320px]",
   normal: "min-h-[320px] sm:min-h-[420px]",
   large: "min-h-[420px] sm:min-h-[560px]",
   screen: "min-h-[70vh] sm:min-h-screen",
+  // Sin mínimo: el alto se lo da la proporción de las fotos, por estilo. Hasta que el navegador
+  // las mide se usa el mínimo de `large`, para que el banner no nazca con altura cero.
+  foto: "",
 };
 
 /** `medium` = 0.45, el mismo valor fijo que tenía el overlay del Hero de una sola placa antes de
@@ -105,19 +109,23 @@ function usePrefersReducedMotion(): boolean {
   return reduced;
 }
 
-/** Qué fotos de fondo son verticales (más altas que anchas). Se averigua en el navegador al
- * cargarlas: el banner es una franja apaisada y una foto vertical como fondo quedaría reducida a una
- * cuarta parte (sin cara, sin pies). Esas se muestran enteras sobre una copia difuminada. */
-function useFotosVerticales(urls: (string | undefined)[]): Set<string> {
-  const [verticales, setVerticales] = useState<Set<string>>(() => new Set());
+/** La proporción (ancho ÷ alto) de cada foto de fondo, averiguada en el navegador al cargarlas.
+ *
+ * Sirve para dos cosas. Una: saber cuáles son verticales — el banner es una franja apaisada y una
+ * foto vertical de fondo quedaría reducida a una cuarta parte (sin cara, sin pies), así que esas
+ * se muestran enteras sobre una copia difuminada. Y dos: el alto «según la foto», que le da al
+ * banner la proporción de las fotos para no recortar ninguna. */
+function useProporcionesDeLasFotos(urls: (string | undefined)[]): Map<string, number> {
+  const [proporciones, setProporciones] = useState<Map<string, number>>(() => new Map());
   const clave = urls.filter(Boolean).join("\n");
   useEffect(() => {
     let vivo = true;
     for (const url of clave ? clave.split("\n") : []) {
       const img = new Image();
       img.onload = () => {
-        if (!vivo || img.naturalHeight <= img.naturalWidth) return;
-        setVerticales((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
+        if (!vivo || !img.naturalWidth || !img.naturalHeight) return;
+        const p = img.naturalWidth / img.naturalHeight;
+        setProporciones((prev) => (prev.has(url) ? prev : new Map(prev).set(url, p)));
       };
       img.src = url;
     }
@@ -125,7 +133,7 @@ function useFotosVerticales(urls: (string | undefined)[]): Set<string> {
       vivo = false;
     };
   }, [clave]);
-  return verticales;
+  return proporciones;
 }
 
 /**
@@ -147,7 +155,21 @@ export function HeroBlockView({ config, blockId, data }: { config: HeroBlockConf
   const [hovered, setHovered] = useState(false);
   const [tabVisible, setTabVisible] = useState(true);
   const touchStartX = useRef<number | null>(null);
-  const fotosVerticales = useFotosVerticales(slides.map((s) => s.imageUrl));
+  const proporcionesDeLasFotos = useProporcionesDeLasFotos(slides.map((s) => s.imageUrl));
+
+  /*
+    Alto «según la foto»: el banner toma la proporción de las propias fotos en vez de un alto
+    fijo, así ninguna se recorta por crecer la pantalla. Mientras el navegador todavía no las
+    midió, se usa el alto de siempre para que el banner no nazca con altura cero.
+  */
+  const proporcionBanner =
+    config.heightPreset === "foto"
+      ? proporcionDelBanner(slides.map((s) => (s.imageUrl ? proporcionesDeLasFotos.get(s.imageUrl) : undefined)).filter((p): p is number => typeof p === "number"))
+      : null;
+  const claseDeAlto =
+    config.heightPreset === "foto" && !proporcionBanner
+      ? HEIGHT_CLASS.large
+      : HEIGHT_CLASS[config.heightPreset];
 
   const isCarousel = slides.length > 1;
   // Con una sola placa, va en el flujo de la página: si el contenido (logo, figura en el celular)
@@ -230,10 +252,23 @@ export function HeroBlockView({ config, blockId, data }: { config: HeroBlockConf
   return (
     <section
       data-fondo-bajo-encabezado=""
-      className={`relative overflow-hidden ${slides[0] && esEntera(slides[0]) ? "" : HEIGHT_CLASS[config.heightPreset]}`}
+      className={`relative overflow-hidden ${slides[0] && esEntera(slides[0]) ? "" : claseDeAlto}`}
       // Con la foto entera, donde el texto no va sobre la foto (celular) se ve el fondo de la página.
       style={{
         backgroundColor: slides[0] && esEntera(slides[0]) ? undefined : "var(--wsite-secondary)",
+        /*
+          El techo es la pantalla: con una foto de 3:2 a 1440 px de ancho la proporción daría
+          951 px de alto y el banner taparía todo, sin dejar ver que la página sigue.
+
+          `minWidth` no sobra. Con sólo `aspectRatio` + `maxHeight`, al topar el alto el
+          navegador **achica el ancho** para no romper la proporción, y el banner deja una
+          franja de fondo a la derecha (1348 de 1425 px). El piso de ancho gana sobre la
+          proporción: el banner sigue ocupando todo y `cover` recorta lo mínimo necesario —
+          un 6% a 1440x900, contra el 42% que recortaba el alto fijo.
+        */
+        ...(proporcionBanner
+          ? { aspectRatio: String(proporcionBanner), maxHeight: "100svh", minWidth: "100%" }
+          : {}),
       }}
       role={isCarousel ? "region" : undefined}
       aria-roledescription={isCarousel ? "carrusel" : undefined}
@@ -264,7 +299,8 @@ export function HeroBlockView({ config, blockId, data }: { config: HeroBlockConf
         // Sin título: en el sitio publicado no se inventa uno; en el constructor (sin `data`) queda la
         // guía «Título principal» para saber dónde va.
         const titulo = slide.title?.trim() || (data ? "" : "Título principal");
-        const vertical = !entera && !!slide.imageUrl && fotosVerticales.has(slide.imageUrl);
+        const vertical =
+          !entera && !!slide.imageUrl && (proporcionesDeLasFotos.get(slide.imageUrl) ?? 2) < 1;
         const href = slide.showButton && slide.buttonLabel ? enlaceDeBoton(slide.buttonUrl, data?.paginasDelSitio) : null;
         const href2 = slide.showSecondaryButton && slide.secondaryButtonLabel ? enlaceDeBoton(slide.secondaryButtonUrl, data?.paginasDelSitio) : null;
         // Sobre la foto, el contorno va en blanco; sobre fondo claro, en el color del sitio.

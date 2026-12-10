@@ -2,6 +2,7 @@ import "server-only";
 import { leerTokenTelegram } from "@/lib/integrations/telegram/credentials";
 import { contestarBoton, mandarMensaje, type DepsTelegramApi } from "@/lib/telegram/api";
 import { vincularChat, type ConexionTelegram, type ResultadoVinculo } from "@/lib/telegram/conexion";
+import { puntoPorChatTelegram } from "@/lib/puntos/puntos";
 import { aprobacionDelBoton, type UpdateTelegram } from "@/lib/telegram/webhook";
 import { aprobarYEnviar, type DepsFlujo } from "./flujo";
 
@@ -20,12 +21,15 @@ export const TEXTOS_VINCULO: Record<ResultadoVinculo, string> = {
   YA_VINCULADO: "Este chat ya está vinculado. Acá te llegan las cotizaciones para aprobar.",
   CODIGO_INVALIDO: "Ese enlace ya no sirve (vence a los 30 minutos o ya se usó). Pedí uno nuevo en FOTOFFICE → Configuración → Telegram.",
   NO_PRIVADO: "Para recibir los avisos, abrí el bot en un chat privado (no en un grupo).",
+  GRUPO_VINCULADO: "Listo: este grupo recibe las entregas y retiros del punto de recepción.",
 };
 
 export type DepsWebhookTelegram = DepsTelegramApi & {
   ahora?: () => Date;
   leerToken?: (workspaceId: string) => Promise<string | null>;
   vincular?: typeof vincularChat;
+  /** El punto de recepción cuyo grupo es ese chat (para nombrarlo en la respuesta). */
+  puntoDelGrupo?: typeof puntoPorChatTelegram;
   aprobar?: typeof aprobarYEnviar;
   flujo?: DepsFlujo;
 };
@@ -39,7 +43,12 @@ export async function procesarUpdateTelegram(conexion: ConexionTelegram, update:
 
     if (update.tipo === "START") {
       const r = await (deps.vincular ?? vincularChat)(conexion, update, ahora);
-      await mandarMensaje(token, update.chatId, TEXTOS_VINCULO[r], null, deps);
+      let texto = TEXTOS_VINCULO[r];
+      if (r === "GRUPO_VINCULADO") {
+        const punto = await (deps.puntoDelGrupo ?? puntoPorChatTelegram)(conexion.workspaceId, update.chatId).catch(() => null);
+        if (punto) texto = `Listo: este grupo recibe las entregas y retiros de ${punto.nombre}.`;
+      }
+      await mandarMensaje(token, update.chatId, texto, null, deps);
       return;
     }
 

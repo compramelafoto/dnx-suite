@@ -132,8 +132,15 @@ export function parseCollaboratorProfileForm(form: Record<string, string>): Pars
  * `tienePerfilActivo` en `CandidatoAConvocatoria` (ver `elegibilidad.ts`): quien arme ese
  * objeto para llamar a `puedePostularse` tiene que resolverlo con esta función y no con un
  * chequeo suelto de `active` repetido en cada pantalla.
+ *
+ * Es además un predicado de tipo: después de `if (!perfilHabilitado(perfil)) return …`, lo que
+ * queda ya no es «perfil o nada» y las pantallas pueden leerle las zonas y especialidades sin
+ * repetir un `?? []` que sugiere que el caso nulo todavía existe. Sigue sirviendo igual como
+ * booleano suelto donde se lo use así.
  */
-export function perfilHabilitado(perfil: { active: boolean } | null | undefined): boolean {
+export function perfilHabilitado<T extends { active: boolean }>(
+  perfil: T | null | undefined,
+): perfil is T {
   return perfil?.active === true;
 }
 

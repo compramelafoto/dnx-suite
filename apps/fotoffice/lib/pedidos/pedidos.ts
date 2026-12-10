@@ -133,6 +133,8 @@ export type DatosPedidoNuevo = {
   ahora: Date;
   /** Clave del alta (único por workspace): el mismo cobro repetido no crea otro pedido. */
   altaKey?: string | null;
+  /** Punto de recepción donde se dejó el material. */
+  puntoRecepcionId?: string | null;
 };
 
 /**
@@ -169,6 +171,7 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
       ownerUserId: d.ownerUserId,
       createdByUserId: d.createdByUserId,
       altaKey: d.altaKey ?? null,
+      ...(d.puntoRecepcionId ? { puntoRecepcionId: d.puntoRecepcionId } : {}),
     },
     select: { id: true },
   });
@@ -206,6 +209,11 @@ export type DatosPedidoManual = {
   clave?: unknown;
   /** Ids de los ítems que el cliente pasa a retirar: abren su trabajo en «Para retirar». */
   paraRetirar?: unknown;
+  /**
+   * Punto de recepción donde se dejó el material: se guarda en el pedido y, si el punto tiene un
+   * flujo propio, todos los trabajos del pedido se abren en ese flujo.
+   */
+  puntoRecepcionId?: unknown;
   /** Unidades que aparta la seña: `{ itemId, productId, variantId, cantidad }[]`. */
   apartar?: unknown;
 };
@@ -355,6 +363,17 @@ export async function crearPedidoManual(ctx: CtxPedidos, datos: DatosPedidoManua
   if (!paraRetirar) return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
   const apartar = leerApartar(datos.apartar, items);
   if (!apartar) return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+  // El punto tiene que ser de esta organización y estar activo; si tiene flujo propio, los trabajos se abren ahí.
+  let puntoRecepcionId: string | null = null;
+  let circuitoForzado: string | null = null;
+  if (datos.puntoRecepcionId !== undefined && datos.puntoRecepcionId !== null) {
+    if (!idValido(datos.puntoRecepcionId)) return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+    const { puntoPorId } = await import("@/lib/puntos/puntos");
+    const punto = await puntoPorId(workspaceId, datos.puntoRecepcionId);
+    if (!punto || !punto.activo) return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+    puntoRecepcionId = punto.id;
+    circuitoForzado = punto.circuitId;
+  }
   // El talle tiene que ser de ese producto: `applyStockMovement` lo rechazaría igual, pero con la
   // transacción ya abierta y como una falla; acá es un dato inválido.
   const variantIds = [...new Set(apartar.map((l) => l.variantId).filter((x): x is string => x !== null))];
@@ -410,6 +429,7 @@ export async function crearPedidoManual(ctx: CtxPedidos, datos: DatosPedidoManua
         cuotas,
         ahora,
         altaKey: clave,
+        puntoRecepcionId,
       });
       await copiarTareasAlPedido(tx, { workspaceId, pedidoId: r.id, titulos: tareas.titulos });
       await apartarStock(tx, { workspaceId, pedidoId: r.id, items, lineas: apartar, createdByUserId: ctx.userId });
@@ -419,7 +439,7 @@ export async function crearPedidoManual(ctx: CtxPedidos, datos: DatosPedidoManua
       if (conProyectos) {
         await crearProyectosDelPedido(tx, ctx, {
           pedidoId: r.id, clientId: contacto.id, items, fechaEvento, eventLabel: etiqueta, numeroPedido: r.numero,
-          ownerUserId: ctx.userId, confirmadoEn: ahora, paraRetirar,
+          ownerUserId: ctx.userId, confirmadoEn: ahora, paraRetirar, circuitoForzado,
         });
       }
       // Y las citas de las reglas de sus productos (Etapa 4, Entrega B), todas y sólo con fecha de evento.

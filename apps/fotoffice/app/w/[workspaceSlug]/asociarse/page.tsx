@@ -90,7 +90,12 @@ export default async function AsociarsePage({ params, searchParams }: Props) {
 
   // Sin cobros conectados o sin valor de cuota, aprobar generaría cuotas impagables.
   // El módulo ya se exigió arriba con `notFound`. El criterio vive en un solo lugar.
-  const abierto = asociarseAbierto({ moduloSocios: true, puedeCobrar: cobros.canCharge, hayValorCuota: Boolean(valorCuota) });
+  const abierto = asociarseAbierto({
+    moduloSocios: true,
+    puedeCobrar: cobros.canCharge,
+    hayValorCuota: Boolean(valorCuota),
+    sinCuota: settings.sinCuota,
+  });
 
   // El alta corta de un club de clientes (el VIP de Gus Barbers, el BOX de SOYBELUZ). El resto,
   // como siempre.
@@ -162,11 +167,12 @@ export default async function AsociarsePage({ params, searchParams }: Props) {
     <main className="mx-auto max-w-2xl px-4 py-12 space-y-8">
       <div className="space-y-2">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Asociarse a {institutionName}
+          {settings.sinCuota ? `Sumate a ${institutionName}` : `Asociarse a ${institutionName}`}
         </h1>
         <p className="text-sm text-[var(--fo-muted)] leading-relaxed">
           Completá tus datos y la Secretaría va a revisar tu solicitud. Te escribimos por
           email en cuanto haya respuesta, sea cual sea.
+          {settings.sinCuota ? " Sumarse no tiene ningún costo." : ""}
         </p>
       </div>
 
@@ -176,6 +182,7 @@ export default async function AsociarsePage({ params, searchParams }: Props) {
           institutionName={institutionName}
           monthlyAmountLabel={valorCuota ? `$${ars.format(Number(valorCuota.amountArs))}` : null}
           initialDuesCount={settings.initialDuesCount}
+          sinCuota={settings.sinCuota}
           recommendation={
             recomendante && code ? { code, displayName: recomendante.displayName } : null
           }

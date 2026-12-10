@@ -673,7 +673,7 @@ async function resolverDestinoDeStock(
 
   const variantId = String(formData.get("variantId") ?? "").trim() || null;
   if (variantId === null) {
-    if (producto.variants.length > 0) return { ok: false, error: "Elegí el talle." };
+    if (producto.variants.length > 0) return { ok: false, error: "Elegí la opción." };
     return { ok: true, variantId: null, currentQty: producto.stockQty };
   }
 
@@ -681,6 +681,6 @@ async function resolverDestinoDeStock(
     where: { id: variantId, productId, workspaceId },
     select: { id: true, stockQty: true },
   });
-  if (!talle) return { ok: false, error: "Ese talle no existe." };
+  if (!talle) return { ok: false, error: "Esa opción no existe." };
   return { ok: true, variantId: talle.id, currentQty: talle.stockQty };
 }

@@ -252,7 +252,7 @@ export function TablaCostos({ filasIniciales, proveedores }: { filasIniciales: F
                       <div className="font-medium text-[var(--fo-text)]">{f.name}</div>
                       <div className="text-xs text-[var(--fo-muted)]">
                         {[f.categoryName, f.supplierName && !f.preferredProveedorId ? `escrito: ${f.supplierName}` : null].filter(Boolean).join(" · ")}
-                        {f.variantesConPrecio ? " · tiene talles con precio propio" : ""}
+                        {f.variantesConPrecio ? " · tiene opciones con precio propio" : ""}
                       </div>
                       {errores[f.id] ? <div className="text-xs text-[var(--fo-danger)]">{errores[f.id]}</div> : null}
                     </td>

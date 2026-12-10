@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { EstadoConvocatoriaChip } from "@/components/coberturas/estado-chip";
 import type { EstadoDeRol } from "@/lib/coverages/cupos";
 import {
@@ -11,6 +11,7 @@ import {
 import {
   crearConvocatoriaAction,
   editarConvocatoriaAction,
+  enviarmeElAvisoDePruebaAction,
   publicarConvocatoriaAction,
   reenviarAvisoConvocatoriaAction,
   type ConvocatoriaState,
@@ -54,8 +55,9 @@ type CallProps = {
  * esto es cortesía, no el control.
  *
  * **Publicar es el botón grande; guardar el borrador, el chico.** Son dos cosas de peso muy
- * distinto: guardar no lo ve nadie, publicar le escribe a todos los colaboradores de la
- * institución. Cuando los dos se veían igual, el que manda cincuenta correos quedaba a un clic de
+ * distinto: guardar no lo ve nadie, publicar le escribe por correo a todos los colaboradores a
+ * los que la convocatoria les corresponde (ver `lib/coverages/alcance.ts`: todos, o los de las
+ * zonas o especialidades elegidas). Cuando los dos se veían igual, el que manda cincuenta correos quedaba a un clic de
  * distracción del que no manda ninguno.
  */
 export function ConvocatoriaPanel({
@@ -63,12 +65,18 @@ export function ConvocatoriaPanel({
   coverageStatus,
   roles,
   call,
+  textoParaCompartir,
   puedeCoordinar,
 }: {
   coverageId: string;
   coverageStatus: string;
   roles: EstadoDeRol[];
   call: CallProps;
+  /**
+   * El mensaje listo para pegar en un grupo, ya escrito por el servidor, o `null` si todavía no
+   * hay convocatoria publicada. Ver `lib/coverages/compartir.ts`.
+   */
+  textoParaCompartir: string | null;
   puedeCoordinar: boolean;
 }) {
   const [crearState, crear, creando] = useActionState(crearConvocatoriaAction, inicial);
@@ -169,6 +177,10 @@ export function ConvocatoriaPanel({
               desaparecía el único renglón que decía que algunos correos no habían salido. */}
           <Aviso state={publicarState} />
 
+          {call.status === "PUBLICADA" && puedeCoordinar && textoParaCompartir ? (
+            <CopiarParaElGrupo texto={textoParaCompartir} />
+          ) : null}
+
           {call.status === "PUBLICADA" && puedeCoordinar ? (
             <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
               <Aviso state={reenviarState} />
@@ -186,6 +198,7 @@ export function ConvocatoriaPanel({
                 Le escribe solo a quien todavía no lo recibió. Se puede apretar las veces que haga
                 falta: a nadie le llega dos veces.
               </p>
+              <PruebaDelAviso callId={call.id} />
             </div>
           ) : null}
         </div>
@@ -225,10 +238,108 @@ export function ConvocatoriaPanel({
               Al publicarla le llega un aviso por correo a los colaboradores que la puedan ver, y
               desde ese momento se pueden anotar. Después ya no se edita.
             </p>
+            <PruebaDelAviso callId={call.id} enBorrador />
           </div>
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * El mensaje de la convocatoria, copiado al portapapeles para pegarlo en un grupo.
+ *
+ * El correo le llega a cada voluntario por separado, pero Foto Positiva además lo comparte en su
+ * grupo de WhatsApp, y hasta ahora escribía a mano los mismos datos que ya están cargados acá.
+ * El texto lo arma el servidor (`lib/coverages/compartir.ts`) con las mismas funciones que el
+ * correo: este componente sólo lo copia.
+ *
+ * **Si el portapapeles falla, el texto aparece igual.** Pasa de verdad: un navegador sin permiso,
+ * una pestaña que perdió el foco, un teléfono viejo. Un botón que no hace nada y no dice por qué
+ * es un callejón sin salida, así que el texto se muestra seleccionable y quien lo necesita lo
+ * copia a mano.
+ */
+function CopiarParaElGrupo({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false);
+  const [aMano, setAMano] = useState(false);
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(texto);
+      setCopiado(true);
+      // Vuelve a su estado normal: dejarlo en «Copiado» para siempre haría dudar de si el
+      // segundo clic hizo algo.
+      setTimeout(() => setCopiado(false), 2500);
+    } catch {
+      setAMano(true);
+    }
+  }
+
+  return (
+    <div className="space-y-2 border-t border-[var(--fo-border)] pt-4">
+      <button
+        type="button"
+        onClick={copiar}
+        className="fo-btn fo-btn-secondary min-h-11 text-sm"
+      >
+        {copiado ? "¡Copiado!" : "Copiar el mensaje para el grupo"}
+      </button>
+      <p className="fo-helper">
+        Copia la convocatoria entera —cuándo, dónde, de qué se trata, qué roles hacen falta— con
+        el enlace al final, lista para pegar en WhatsApp. Tiene los mismos datos que el correo.
+      </p>
+      {aMano ? (
+        <div className="space-y-1">
+          <p className="fo-helper">
+            Tu navegador no dejó copiarlo solo. Está acá abajo: seleccionalo y copialo a mano.
+          </p>
+          <textarea
+            readOnly
+            rows={10}
+            value={texto}
+            className="fo-input font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * «Mandármela a mí primero»: el correo de la convocatoria a la casilla de quien coordina.
+ *
+ * Va en los dos momentos a propósito. En el borrador es donde más sirve —ver el correo antes de
+ * que le llegue a nadie— y una vez publicada sigue siendo la única forma de volver a verlo, ya
+ * que el reenvío, bien hecho, no le escribe dos veces a quien ya lo recibió.
+ *
+ * En el borrador aclara que manda lo guardado: quien acaba de escribir en el formulario y todavía
+ * no apretó «Guardar el borrador» recibiría el texto anterior y no entendería por qué.
+ */
+function PruebaDelAviso({ callId, enBorrador = false }: { callId: string; enBorrador?: boolean }) {
+  const [state, enviar, enviando] = useActionState(enviarmeElAvisoDePruebaAction, inicial);
+
+  return (
+    <div className="space-y-2 pt-1">
+      <Aviso state={state} />
+      <form action={enviar}>
+        <input type="hidden" name="callId" value={callId} />
+        <button
+          type="submit"
+          className="fo-btn fo-btn-ghost min-h-11 text-sm"
+          disabled={enviando}
+        >
+          {enviando ? "Mandándotela…" : "Mandármela a mí primero"}
+        </button>
+      </form>
+      <p className="fo-helper">
+        Te manda a vos el mismo correo que recibe un voluntario, para que lo veas antes. No le
+        llega a nadie más y no cuenta como aviso:{" "}
+        {enBorrador
+          ? "manda lo que está guardado, así que guardá el borrador si acabás de cambiar algo."
+          : "quien todavía no recibió el aviso lo sigue teniendo pendiente."}
+      </p>
+    </div>
   );
 }
 

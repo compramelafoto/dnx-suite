@@ -67,22 +67,22 @@ export function parseVariantsForm(fd: FormData): VariantsFormResult {
     // La fila en blanco del final de la tabla (nueva y sin nada escrito) no es un talle.
     if (id === null && name === "" && sku === null && barcodeRaw === null && priceRaw === null && !printFileUrl) continue;
 
-    if (name === "") return { ok: false, error: "Cada talle necesita un nombre." };
+    if (name === "") return { ok: false, error: "Cada opción necesita un nombre." };
 
     let priceMinor: number | null = null;
     if (priceRaw !== null) {
       if (priceRaw.startsWith("-")) {
-        return { ok: false, error: "El precio de un talle no puede ser negativo." };
+        return { ok: false, error: "El precio de una opción no puede ser negativo." };
       }
       priceMinor = parseArsToMinor(priceRaw);
-      if (priceMinor === null) return { ok: false, error: `El precio del talle ${name} no se entiende.` };
+      if (priceMinor === null) return { ok: false, error: `El precio de la opción ${name} no se entiende.` };
     }
 
     let barcode: string | null = null;
     if (barcodeRaw !== null) {
       barcode = normalizeBarcode(barcodeRaw);
       if (barcode === null) {
-        return { ok: false, error: `El código de barras del talle ${name} no se entiende: son sólo números.` };
+        return { ok: false, error: `El código de barras de la opción ${name} no se entiende: son sólo números.` };
       }
     }
 
@@ -90,7 +90,7 @@ export function parseVariantsForm(fd: FormData): VariantsFormResult {
     const isActive = isActiveRaw !== "off" && isActiveRaw !== "false";
 
     if (printFileUrl && !isAcceptablePrintFileUrl(printFileUrl)) {
-      return { ok: false, error: `El archivo del talle ${name} tiene que ser un enlace que empiece con https:// o http://.` };
+      return { ok: false, error: `El archivo de la opción ${name} tiene que ser un enlace que empiece con https:// o http://.` };
     }
 
     variants.push({
@@ -106,21 +106,21 @@ export function parseVariantsForm(fd: FormData): VariantsFormResult {
   }
 
   if (variants.length > MAX_VARIANTS_PER_PRODUCT) {
-    return { ok: false, error: `Un producto puede tener hasta ${MAX_VARIANTS_PER_PRODUCT} talles.` };
+    return { ok: false, error: `Un producto puede tener hasta ${MAX_VARIANTS_PER_PRODUCT} opciones.` };
   }
 
   // "M" y "m" son el mismo talle para quien elige en el mostrador: dos botones iguales no
   // se distinguen.
   if (hayRepetidos(variants.map((v) => v.name.toLocaleLowerCase("es")))) {
-    return { ok: false, error: "Hay dos talles con el mismo nombre." };
+    return { ok: false, error: "Hay dos opciones con el mismo nombre." };
   }
   // Los códigos son únicos por workspace en la base: un repetido dentro del mismo
   // formulario chocaría al guardar con un error que nadie entiende.
   if (hayRepetidos(variants.map((v) => v.sku).filter((s): s is string => s !== null))) {
-    return { ok: false, error: "Hay dos talles con el mismo código." };
+    return { ok: false, error: "Hay dos opciones con el mismo código." };
   }
   if (hayRepetidos(variants.map((v) => v.barcode).filter((b): b is string => b !== null))) {
-    return { ok: false, error: "Hay dos talles con el mismo código de barras." };
+    return { ok: false, error: "Hay dos opciones con el mismo código de barras." };
   }
 
   return { ok: true, variants };

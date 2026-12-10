@@ -32,6 +32,18 @@ describe("leerUpdate", () => {
     expect(u).toEqual({ tipo: "START", chatId: "123456", chatPrivado: true, codigo: "ABCD234567", nombre: "Daniel Cuart" });
   });
 
+  it("/start con código en un grupo, con el nombre del bot o sin él", () => {
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup" }, text: "/start@dnx_bot ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+  });
+
+  it("/start en un grupo guarda el nombre del grupo, no el de quien tocó el enlace", () => {
+    const de = { id: 9, first_name: "Photo" };
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup", title: " DNX Lavalle " }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", nombre: "DNX Lavalle" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+    expect(leerUpdate({ message: { chat: { id: 9, type: "private", title: "x" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+  });
+
   it("/start sin código y desde un grupo", () => {
     expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: null });
   });
@@ -66,6 +78,13 @@ describe("leerUpdate", () => {
       callback_query: { id: "cb-1", from: { id: 123456 }, message: { message_id: 77, chat: { id: 123456 } }, data: "ap:ckaprobacion0001" },
     });
     expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-1", chatId: "123456", deId: "123456", messageId: "77", data: "ap:ckaprobacion0001" });
+  });
+
+  it("un botón trae el nombre de Telegram de quien lo tocó (para «Confirmado por …»)", () => {
+    const u = leerUpdate({
+      callback_query: { id: "cb-2", from: { id: 777, first_name: "Eve", last_name: "Pérez" }, message: { message_id: 5, chat: { id: -100123 } }, data: "pr:si:ckcoordinacion01" },
+    });
+    expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-2", chatId: "-100123", deId: "777", messageId: "5", data: "pr:si:ckcoordinacion01", nombre: "Eve Pérez" });
   });
 
   it("un botón sin id o sin dato se ignora", () => {

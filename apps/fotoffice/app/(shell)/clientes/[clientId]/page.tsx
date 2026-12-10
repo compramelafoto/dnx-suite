@@ -302,48 +302,57 @@ export default async function ClientePage({
             contenido: <InformacionAdicional clientId={cliente.id} datos={cuestionarios} puedeEnviar={canEdit} />,
           },
         ]}
-        detalle={
-          detalle ? (
+        // Una sección por vez: arriba «Ahora» y los cuadros; debajo, o el resumen del cliente (galerías,
+        // después de la entrega, notas e historial) o sólo lo del cuadro elegido, sin acumular.
+        seccionar={(cuerpo) => {
+          const elementoAbierto = detalle ? (
             <DetalleIncrustado tipo={detalle.tipo} id={detalle.id} hrefCerrar={hrefFichaCliente(cliente.id)}>
               {pantallaDelDetalle(detalle)}
             </DetalleIncrustado>
-          ) : null
-        }
-        resumen={
-          <>
-          {datosAhora ? <FranjaAhora datos={datosAhora} pesos={pesosPedido} clientId={cliente.id} hoy={hoy} /> : null}
-          {cuadros.length > 0 ? (
-            <ResumenDesplegable
-              cuadros={cuadros}
-              inicial={detalle ? PANEL_DE_DETALLE[detalle.tipo] : undefined}
-              paneles={{
-                consultas: delContacto ? (
-                  <ConsultasDelContacto clientId={cliente.id} consultas={delContacto.consultas} hayMas={delContacto.hayMas} puedeCrear={creaConsultas} enFicha />
-                ) : null,
-                cotizaciones: presupuestos ? (
-                  <TarjetaPresupuestos
-                    presupuestos={presupuestos}
-                    hrefNuevo={`/presupuestos/nuevo?contacto=${encodeURIComponent(cliente.id)}`}
-                    puedeCrear={puede(acceso, "operar", QUOTES_MODULE_KEY)}
-                    vacio="Todavía no tiene cotizaciones."
-                    enFicha={cliente.id}
-                  />
-                ) : null,
-                pedidos: pedidos ? (
-                  <TarjetaPedidos
-                    pedidos={pedidos}
-                    hrefNuevo={puede(acceso, "operar", ORDERS_MODULE_KEY) ? `/pedidos/nuevo?contacto=${encodeURIComponent(cliente.id)}` : null}
-                    vacio="Todavía no tiene pedidos."
-                    enFicha={cliente.id}
-                  />
-                ) : null,
-                proyectos: proyectos ? <TarjetaProyectos proyectos={proyectos} vacio="Todavía no tiene proyectos." enFicha={cliente.id} /> : null,
-                contratos: contratos ? <TarjetaContratos contratos={contratos} vacio="Todavía no tiene contratos." enFicha={cliente.id} /> : null,
-              }}
-            />
-          ) : null}
-          </>
-        }
+          ) : null;
+          return (
+            <>
+              {datosAhora ? <FranjaAhora datos={datosAhora} pesos={pesosPedido} clientId={cliente.id} hoy={hoy} /> : null}
+              {cuadros.length > 0 ? (
+                <ResumenDesplegable
+                  cuadros={cuadros}
+                  inicial={detalle ? PANEL_DE_DETALLE[detalle.tipo] : undefined}
+                  inicio={cuerpo}
+                  detalle={elementoAbierto}
+                  paneles={{
+                    consultas: delContacto ? (
+                      <ConsultasDelContacto clientId={cliente.id} consultas={delContacto.consultas} hayMas={delContacto.hayMas} puedeCrear={creaConsultas} enFicha />
+                    ) : null,
+                    cotizaciones: presupuestos ? (
+                      <TarjetaPresupuestos
+                        presupuestos={presupuestos}
+                        hrefNuevo={`/presupuestos/nuevo?contacto=${encodeURIComponent(cliente.id)}`}
+                        puedeCrear={puede(acceso, "operar", QUOTES_MODULE_KEY)}
+                        vacio="Todavía no tiene cotizaciones."
+                        enFicha={cliente.id}
+                      />
+                    ) : null,
+                    pedidos: pedidos ? (
+                      <TarjetaPedidos
+                        pedidos={pedidos}
+                        hrefNuevo={puede(acceso, "operar", ORDERS_MODULE_KEY) ? `/pedidos/nuevo?contacto=${encodeURIComponent(cliente.id)}` : null}
+                        vacio="Todavía no tiene pedidos."
+                        enFicha={cliente.id}
+                      />
+                    ) : null,
+                    proyectos: proyectos ? <TarjetaProyectos proyectos={proyectos} vacio="Todavía no tiene proyectos." enFicha={cliente.id} /> : null,
+                    contratos: contratos ? <TarjetaContratos contratos={contratos} vacio="Todavía no tiene contratos." enFicha={cliente.id} /> : null,
+                  }}
+                />
+              ) : (
+                <>
+                  {elementoAbierto}
+                  {cuerpo}
+                </>
+              )}
+            </>
+          );
+        }}
         datos={
           <>
             <DatosFicha titulo="Datos">

@@ -172,7 +172,7 @@ async function main() {
     const y0 = A4_H - (row + 1) * CELL_H;
 
     const token = `modelo-${String(i + 1).padStart(2, "0")}-ABCDEF1234`;
-    const qrUrl = `https://example.com/escolar/entrega/${encodeURIComponent(token)}`;
+    const qrUrl = `https://example.com/q/${encodeURIComponent(token)}`;
     const pngBuffer = await QRCode.toBuffer(qrUrl, { type: "png", width: 240, margin: 1 });
     const qrImage = await pdfDoc.embedPng(pngBuffer);
 

@@ -23,7 +23,7 @@ export function VariantPicker({
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium">Talle</legend>
+      <legend className="text-sm font-medium">Opción</legend>
       <div className="flex flex-wrap gap-2" role="radiogroup">
         {variants.map((v) => {
           const agotado = v.available === 0;

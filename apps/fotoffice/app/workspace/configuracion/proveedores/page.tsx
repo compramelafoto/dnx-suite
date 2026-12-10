@@ -1,8 +1,11 @@
 import { PageHeader } from "@/components/page-header";
 import { requireActiveWorkspaceRole } from "@/lib/access/active-context";
 import { puede } from "@/lib/access/policy";
+import Link from "next/link";
+import { listarDirectorio } from "@/lib/labs-compartidos/clf";
+import type { LabDirectorio } from "@/lib/labs-compartidos/tipos";
 import { listarProveedores } from "@/lib/proveedores/repositorio";
-import { cambiarActivoProveedorAction, guardarProveedorAction } from "./actions";
+import { agregarLabDelDirectorioAction, cambiarActivoProveedorAction, guardarProveedorAction, vincularProveedorAction } from "./actions";
 import {
   LINEAS_FOTOLIBRO,
   MEDIDAS_PLIEGO,
@@ -13,11 +16,13 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const RUTA = "/workspace/configuracion/proveedores";
+
 /**
  * Los laboratorios y talleres a los que se mandan trabajos. Al pasar un trabajo a "Enviado" se
  * elige uno; si tiene correo, se le manda el pedido.
  */
-export default async function ProveedoresPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
+export default async function ProveedoresPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string; directorio?: string; vincular?: string }> }) {
   const { workspace, role } = await requireActiveWorkspaceRole();
   const params = await searchParams;
   if (!puede(role, "configurar")) {
@@ -29,6 +34,9 @@ export default async function ProveedoresPage({ searchParams }: { searchParams: 
     );
   }
   const proveedores = await listarProveedores(workspace.id);
+  // El directorio se pide a CLF sólo cuando se lo abre (agregar o vincular), no en cada visita.
+  const abrirDirectorio = params.directorio === "1" || !!params.vincular;
+  const directorio = abrirDirectorio ? await listarDirectorio() : null;
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -38,6 +46,28 @@ export default async function ProveedoresPage({ searchParams }: { searchParams: 
       />
       {params.error ? <p className="fo-card p-4 text-sm text-[var(--fo-danger)]">{params.error}</p> : null}
       {params.ok ? <p className="fo-card p-4 text-sm text-[var(--fo-success)]">Guardado.</p> : null}
+
+      <section className="fo-card space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-[var(--fo-muted)]">Elegí laboratorios del directorio compartido de CompraMeLaFoto.</p>
+          {params.directorio === "1" || params.vincular ? (
+            <Link href={RUTA} className="fo-btn fo-btn-secondary text-sm">
+              Cerrar el directorio
+            </Link>
+          ) : (
+            <Link href={`${RUTA}?directorio=1`} className="fo-btn fo-btn-secondary text-sm">
+              Agregar del directorio de laboratorios
+            </Link>
+          )}
+        </div>
+        {directorio ? (
+          <Directorio
+            directorio={directorio}
+            proveedorId={params.vincular ?? null}
+            yaVinculados={new Set(proveedores.filter((p) => p.labId !== null).map((p) => p.labId))}
+          />
+        ) : null}
+      </section>
 
       <form action={guardarProveedorAction} className="fo-card grid gap-3 p-5 sm:grid-cols-2">
         <h2 className="text-base font-semibold sm:col-span-2">Agregar proveedor</h2>
@@ -72,6 +102,15 @@ export default async function ProveedoresPage({ searchParams }: { searchParams: 
                     {p.trabajos} {p.trabajos === 1 ? "trabajo" : "trabajos"}
                     {p.email ? "" : " · sin correo: el pedido no se le manda solo"}
                   </span>
+                  {p.labId !== null ? (
+                    <span className="text-xs font-medium text-[var(--fo-success)]">
+                      Laboratorio del directorio
+                    </span>
+                  ) : (
+                    <Link href={`${RUTA}?vincular=${p.id}`} className="text-xs text-[var(--fo-muted)] hover:text-[var(--fo-text)] hover:underline">
+                      Vincular con el directorio
+                    </Link>
+                  )}
                 </div>
               </form>
               <OfertaFotolibros nombre={p.name} />
@@ -89,6 +128,46 @@ export default async function ProveedoresPage({ searchParams }: { searchParams: 
 
       <MedidasPliego />
     </div>
+  );
+}
+
+/** Lista del directorio de CLF: con `proveedorId` vincula ese proveedor; sin él, agrega el laboratorio como proveedor nuevo. */
+function Directorio({
+  directorio,
+  proveedorId,
+  yaVinculados,
+}: {
+  directorio: LabDirectorio[] | { error: string };
+  proveedorId: string | null;
+  yaVinculados: Set<number | null>;
+}) {
+  if ("error" in directorio) {
+    return <p className="text-sm text-[var(--fo-danger)]">No pudimos leer el directorio de laboratorios. Probá de nuevo en un rato.</p>;
+  }
+  if (directorio.length === 0) return <p className="text-sm text-[var(--fo-muted)]">El directorio todavía no tiene laboratorios.</p>;
+  return (
+    <ul className="divide-y divide-[var(--fo-border)]">
+      {proveedorId ? <li className="pb-2 text-xs text-[var(--fo-muted)]">Elegí el laboratorio que corresponde a este proveedor.</li> : null}
+      {directorio.map((l) => (
+        <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span className="text-sm">
+            <span className="font-medium">{l.nombre}</span>
+            <span className="text-[var(--fo-muted)]">{[l.ciudad, l.provincia].filter(Boolean).length ? ` · ${[l.ciudad, l.provincia].filter(Boolean).join(", ")}` : ""}</span>
+          </span>
+          {yaVinculados.has(l.id) ? (
+            <span className="text-xs text-[var(--fo-muted)]">Ya está en tus proveedores</span>
+          ) : (
+            <form action={proveedorId ? vincularProveedorAction : agregarLabDelDirectorioAction}>
+              {proveedorId ? <input type="hidden" name="id" value={proveedorId} /> : null}
+              <input type="hidden" name="labId" value={l.id} />
+              <button type="submit" className="fo-btn fo-btn-secondary text-sm">
+                {proveedorId ? "Vincular" : "Agregar"}
+              </button>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }
 

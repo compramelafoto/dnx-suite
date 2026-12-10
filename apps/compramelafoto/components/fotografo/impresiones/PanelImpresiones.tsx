@@ -10,6 +10,7 @@ import { FILTRO_VACIO, filtrarParaImprimir, type FiltroParaImprimir } from "@/li
 import { comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import { buscarEnTodo, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
 import TarjetaDeLote from "./TarjetaDeLote";
+import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
 import DialogoEnviarLote, { type DatosDeEnvio } from "./DialogoEnviarLote";
 import {
   agruparEnElLaboratorio,
@@ -112,7 +113,7 @@ function TablaListos({ listos, ocupado, onEntregar }: { listos: PedidoListo[]; o
                     </button>
                     {e.codigoQr ? (
                       <a
-                        href={`/pedido/entrega/${encodeURIComponent(e.codigoQr)}`}
+                        href={urlDelSobre(e.codigoQr)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="text-xs text-[#c27b3d] hover:underline"

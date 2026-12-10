@@ -22,6 +22,7 @@ export function ShellSidebar({
   bandejaNoLeidos = 0,
   bandejaDerivados = 0,
   logoPropio = null,
+  logoNegativo = null,
 }: {
   /**
    * Nombre de la organización activa. Antes acá decía "Venta de cursos", fijo en el código:
@@ -51,6 +52,11 @@ export function ShellSidebar({
   bandejaDerivados?: number;
   /** Con colores propios del panel, el logo del negocio va en lugar del de FOTOFFICE. */
   logoPropio?: string | null;
+  /**
+   * El logo en negativo, el que la institución subió para fondo oscuro. Tiene prioridad sobre
+   * `logoPropio` acá y sólo acá: esta barra es lo único oscuro del panel.
+   */
+  logoNegativo?: string | null;
 }) {
   return (
     <aside className="min-h-full md:min-h-screen border-b md:border-b-0 md:border-r border-[var(--fo-border)] bg-[var(--fo-bg-elevated)] p-4 md:p-5">
@@ -61,7 +67,13 @@ export function ShellSidebar({
         >
           <span className="sr-only">Fotoffice — ir al inicio</span>
           <div className="px-0 py-1 md:py-2">
-            {logoPropio ? (
+            {logoNegativo ? (
+              // Al doble de alto y sin recorte redondo: el logo en negativo ya viene recortado al
+              // trazo y con fondo transparente, así que no hay placa que redondear ni aire que
+              // compensar — se lo deja respirar a lo ancho de la barra.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={logoNegativo} alt="" className="h-[5.5rem] w-full object-contain object-left" />
+            ) : logoPropio ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logoPropio} alt="" className="h-11 w-11 rounded-full object-contain" />
             ) : (
