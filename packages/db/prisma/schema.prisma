@@ -7946,6 +7946,7 @@ model Workspace {
   fotofficeGaleriaRondas         FotofficeGaleriaRonda[]
   fotofficeGaleriaDecisiones     FotofficeGaleriaDecision[]
   fotofficeGaleriaSecciones      FotofficeGaleriaSeccion[]
+  fotofficeGaleriaVideosYoutube  FotofficeGaleriaVideoYoutube[]
   fotofficeDispositivos          FotofficeDispositivo[]
   fotofficeClfVinculos           FotofficeClfVinculo[]
   fotofficeRecuperaciones        FotofficeRecuperacion[]
@@ -25815,6 +25816,7 @@ model FotofficeGaleria {
   descargas FotofficeGaleriaDescarga[]
   rondas    FotofficeGaleriaRonda[]
   secciones FotofficeGaleriaSeccion[]
+  videosYoutube FotofficeGaleriaVideoYoutube[]
   incomeCategory CashCategory?        @relation("FotofficeGaleriaRubroIngreso", fields: [incomeCategoryId], references: [id], onDelete: SetNull)
 
   @@unique([workspaceId, number])
@@ -25884,6 +25886,27 @@ model FotofficeGaleriaSeccion {
   galeria   FotofficeGaleria       @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
   fotos     FotofficeGaleriaFoto[]
 
+  @@index([galeriaId, order])
+  @@index([workspaceId])
+}
+
+/// Video de YouTube que el estudio comparte en la galería del cliente (sección «Videos»). Se guarda sólo el id
+/// del video (11 caracteres, CHECK en el SQL); el reproductor lo arma la página con youtube-nocookie.
+/// `title` hasta 120 caracteres (CHECK). Un mismo video no se repite en una galería (único).
+model FotofficeGaleriaVideoYoutube {
+  id          String   @id @default(cuid())
+  workspaceId String
+  galeriaId   String
+  youtubeId   String
+  title       String?
+  order       Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  galeria   FotofficeGaleria @relation(fields: [galeriaId], references: [id], onDelete: Cascade)
+
+  @@unique([galeriaId, youtubeId])
   @@index([galeriaId, order])
   @@index([workspaceId])
 }

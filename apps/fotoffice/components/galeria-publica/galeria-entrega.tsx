@@ -9,6 +9,7 @@ import { FotosGaleria } from "./fotos-galeria";
 import { IconoCerrar, IconoDescarga, IconoFlechaDer, IconoFlechaIzq } from "./iconos";
 import { Portada, irSuaveA } from "./portada";
 import { Presentacion } from "./presentacion";
+import { VideosYoutube } from "./videos-youtube";
 import { clasesTema } from "./tema";
 
 const sinMenu = (e: React.SyntheticEvent) => e.preventDefault();
@@ -347,6 +348,8 @@ export function GaleriaEntrega({
 
         {/* Lugar de «Recibir todo por correo» (lo conecta la descarga por correo). */}
         {slotRecibirTodo}
+
+        <VideosYoutube videos={vista.videosYoutube ?? []} nombreGaleria={vista.galeria.nombre} />
 
         <FotosGaleria
           fotos={vista.fotos}
