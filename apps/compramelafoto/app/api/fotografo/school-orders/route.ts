@@ -5,7 +5,9 @@ import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import { emptySlotIds, parseDesignV2Data } from "@/lib/design-v2/design-data";
-import { ubicarPedido, type UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
+import { conAvisoDeRetiro, ubicarPedido, type UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
+import { avisosDeRetiro } from "@/lib/schools/aviso-de-retiro-server";
+import type { PedidoDeRetiro } from "@/lib/schools/aviso-de-retiro";
 import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
 import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
@@ -484,6 +486,24 @@ export async function GET(req: NextRequest) {
         }
       }
       payload.sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime());
+    }
+
+    /*
+     * «Listo para retirar»: los pedidos «Para entregar» a los que el fotógrafo ya les mandó el
+     * aviso de retiro. Sale del aviso guardado, no de las piezas (que siguen impresas).
+     */
+    const paraEntregar = payload
+      .filter((f) => f.paso === "PARA_ENTREGAR")
+      .map((f): PedidoDeRetiro => ({ kind: f.kind as PedidoDeRetiro["kind"], id: Number(f.id) }));
+    // Si falla (p. ej. la tabla todavía no existe en la base) el listado sale igual, sin el paso.
+    const avisos = await avisosDeRetiro(paraEntregar).catch((e) => {
+      console.warn("[school-orders] no se pudieron leer los avisos de retiro", e);
+      return new Map<string, { sentAt: Date; sendCount: number }>();
+    });
+    for (const fila of payload) {
+      const aviso = avisos.get(`${fila.kind}-${fila.id}`) ?? null;
+      fila.paso = conAvisoDeRetiro(fila.paso as UbicacionEnEmbudo, aviso != null);
+      fila.avisoRetiro = fila.paso === "LISTO_PARA_RETIRAR" ? aviso : null;
     }
 
     /*

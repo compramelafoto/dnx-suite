@@ -27,6 +27,7 @@ export function pasoDeEscolar(ubicacion: string): Paso {
     case "EN_IMPRENTA":
       return "EN_LABORATORIO";
     case "PARA_ENTREGAR":
+    case "LISTO_PARA_RETIRAR":
       return "PARA_ENTREGAR";
     case "ENTREGADO":
       return "ENTREGADO";

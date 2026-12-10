@@ -13,6 +13,10 @@ describe("observacionEnEscuela", () => {
     });
   });
 
+  it("en «Listo para retirar» se muestra igual que en «Para entregar»", () => {
+    assert.equal(observacionEnEscuela("LISTO_PARA_RETIRAR", { nombre: "Ana Pérez", at })?.revisar, false);
+  });
+
   it("en un paso anterior avisa que hay que revisar", () => {
     for (const paso of ["POR_CANJEAR", "REVISAR_DISENO", "CAMBIOS_PEDIDOS", "PARA_IMPRIMIR", "EN_IMPRENTA"] as const) {
       const r = observacionEnEscuela(paso, { nombre: "Ana", at });

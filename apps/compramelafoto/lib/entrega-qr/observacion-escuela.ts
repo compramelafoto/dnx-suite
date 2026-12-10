@@ -35,9 +35,11 @@ export function observacionEnEscuela(
   evento: { nombre: string; at: Date } | null | undefined,
 ): ObservacionEnEscuela | null {
   if (!evento) return null;
-  if (paso !== "PARA_ENTREGAR" && !ANTES_DE_PARA_ENTREGAR.has(paso)) return null;
+  // «Listo para retirar» es «Para entregar» con el aviso a la familia ya mandado.
+  const paraEntregar = paso === "PARA_ENTREGAR" || paso === "LISTO_PARA_RETIRAR";
+  if (!paraEntregar && !ANTES_DE_PARA_ENTREGAR.has(paso)) return null;
   return {
     texto: `En poder de la escuela · ${evento.nombre} · ${diaYHoraART(evento.at)}`,
-    revisar: paso !== "PARA_ENTREGAR",
+    revisar: !paraEntregar,
   };
 }
