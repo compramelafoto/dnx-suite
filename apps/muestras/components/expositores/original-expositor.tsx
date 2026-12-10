@@ -27,10 +27,14 @@ function subir(url: string, archivo: File, tipo: string, avance: (n: number) => 
  * imprimir en grande. Aparte de la foto de la web (que se achica). `original === undefined`: no se
  * pudo averiguar si ya hay uno.
  */
-export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSubir }: {
+export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSubir, conTitulo = true, alSubir }: {
   exhibitorWorkId: string;
   original: OriginalGuardado | null | undefined;
   puedeSubir: boolean;
+  /** Sin título ni raya arriba: cuando va dentro de un paso que ya lo nombra. */
+  conTitulo?: boolean;
+  /** Avisa que el original quedó guardado (para tildar el paso). */
+  alSubir?: (o: OriginalGuardado) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const [original, setOriginal] = useState(inicial);
@@ -59,6 +63,7 @@ export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSub
       const c = await confirmarOriginalExpositor(exhibitorWorkId, p.clave, archivo.name);
       if (!c.ok) throw new Error(c.errores.join(" "));
       setOriginal(c.original);
+      alSubir?.(c.original);
       setEstado("Listo: el original quedó guardado.");
     } catch (e) {
       setEstado(null);
@@ -70,8 +75,8 @@ export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSub
   };
 
   return (
-    <div className="space-y-2 border-t border-[var(--mf-line)] pt-3">
-      <p className="text-[15px]">Archivo original para imprimir</p>
+    <div className={conTitulo ? "space-y-2 border-t border-[var(--mf-line)] pt-3" : "space-y-3"}>
+      {conTitulo ? <p className="text-[15px]">Archivo original para imprimir</p> : null}
       {original ? (
         <p className={nota}>
           Original cargado: {original.nombre ?? "sin nombre"}, {tamanoLegible(original.bytes)}
@@ -84,7 +89,7 @@ export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSub
       {puedeSubir ? (
         <>
           <p className={nota}>
-            El archivo en alta, sin achicar: JPG, TIFF o PNG de hasta {ORIGINAL_EXPOSITOR_MAX_BYTES / (1024 * 1024)} MB. Es el que se usa para imprimir.
+            Es el archivo en alta, tal como sale de la cámara o de tu edición, sin achicar: JPG, TIFF o PNG de hasta {ORIGINAL_EXPOSITOR_MAX_BYTES / (1024 * 1024)} MB. Con ese se imprime la obra.
           </p>
           <input
             ref={input} type="file" accept="image/jpeg,image/png,image/tiff,.jpg,.jpeg,.png,.tif,.tiff" className="sr-only"

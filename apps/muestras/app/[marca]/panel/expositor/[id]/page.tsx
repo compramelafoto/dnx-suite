@@ -33,6 +33,7 @@ export default async function MisObrasEnLaMuestra({ params }: Props) {
   const cuentan = e.works.filter((w) => w.status !== "REMOVED").length;
   // El original en alta de cada obra (un HEAD al bucket privado por obra; no está en la base).
   const originales = await originalesDeObras(e.works.filter((w) => w.status !== "REMOVED"));
+  const faltaBio = e.status === "ACTIVE" && !e.profile?.bio?.trim();
   const puedeAgregar = e.status === "ACTIVE" && e.estadoEnlace === "OPEN" && (tope == null || cuentan < tope);
 
   return (
@@ -53,9 +54,11 @@ export default async function MisObrasEnLaMuestra({ params }: Props) {
         {link?.instructions ? <p className="whitespace-pre-line border-l-2 border-[var(--mf-line)] pl-3 text-[15px]">{link.instructions}</p> : null}
       </header>
 
-      {e.status === "ACTIVE" && !e.profile?.bio?.trim() ? (
-        <p className="text-[15px] text-[var(--mf-alerta)]">
-          Antes de enviar, completá tu biografía en <Link href="/panel/perfil" className={enlace}>Mi perfil de fotógrafo</Link>: es lo que el público lee de vos.
+      {faltaBio ? (
+        <p className="border border-[var(--mf-line)] bg-[var(--mf-surface)] px-4 py-3 text-[15px]">
+          Para enviar tus obras, la organización necesita tu biografía: unas líneas sobre vos, que es lo que lee el público.
+          La podés escribir ahora o cuando termines de cargar.{" "}
+          <Link href="/panel/perfil" className={enlace}>Escribir mi biografía</Link>
         </p>
       ) : null}
 
@@ -63,8 +66,8 @@ export default async function MisObrasEnLaMuestra({ params }: Props) {
         exhibitorId={e.id}
         activo={e.status === "ACTIVE"}
         tope={tope}
-        cuentan={cuentan}
         puedeAgregar={puedeAgregar}
+        faltaBio={faltaBio}
         obras={e.works.map((w) => ({ ...w, imageUrl: esUrlWeb(w.imageUrl) ? w.imageUrl : null, original: originales.has(w.id) ? originales.get(w.id) : undefined }))}
       />
 
