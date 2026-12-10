@@ -14,9 +14,22 @@ import type { InvitacionASociarse } from "./email";
  * El criterio de "abierto" es el mismo de `/w/<institución>/asociarse`: sin módulo de socios,
  * sin cobros conectados o sin valor de cuota, ese formulario no se publica — y una invitación
  * a un formulario cerrado sería una promesa rota.
+ *
+ * **La excepción es la institución gratuita** (`sinCuota`), como Foto Positiva: un grupo de
+ * voluntarios que no cobra nada. Exigirle Mercado Pago y un valor de cuota para poder recibir
+ * gente la dejaba afuera para siempre, porque esas dos cosas nunca iban a existir. Lo único
+ * que se sigue exigiendo es el módulo de socios: sin él la página directamente no existe.
  */
-export function asociarseAbierto(input: { moduloSocios: boolean; puedeCobrar: boolean; hayValorCuota: boolean }): boolean {
-  return input.moduloSocios && input.puedeCobrar && input.hayValorCuota;
+export function asociarseAbierto(input: {
+  moduloSocios: boolean;
+  puedeCobrar: boolean;
+  hayValorCuota: boolean;
+  /** La institución no cobra cuota. Ver `MembershipDuesSettings.freeMembership`. */
+  sinCuota?: boolean;
+}): boolean {
+  if (!input.moduloSocios) return false;
+  if (input.sinCuota) return true;
+  return input.puedeCobrar && input.hayValorCuota;
 }
 
 /**

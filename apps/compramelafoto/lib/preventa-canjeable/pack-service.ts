@@ -38,13 +38,23 @@ type AvailabilityFilterOpts = {
   hasPhotos?: boolean;
 };
 
-function buildAvailabilityWhere(hasPhotos?: boolean): Prisma.PackDefinitionWhereInput {
+/**
+ * Qué packs se venden según si el álbum ya tiene fotos.
+ *
+ * Subir las fotos no cierra ningún pack: con fotos se venden todos los que estén dentro de su
+ * vigencia (validFrom/validUntil), al precio que corresponda ese día (el de lista, si el
+ * fotógrafo armó un pack de preventa y otro de lista con fechas). Así la familia que no compró
+ * antes del acto sigue encontrando los packs. La fase sólo decide desde cuándo se vende:
+ * POST_UPLOAD espera a que haya fotos; PRE_UPLOAD y sin fase se venden desde el principio.
+ *
+ * Antes, al subir la primera foto se apagaban los packs PRE_UPLOAD y sin fase, también los de
+ * lista vigentes: la preventa de la Escuela Nazaret (álbum 1570, 10/12/2026) se quedó sin packs.
+ */
+export function buildAvailabilityWhere(hasPhotos?: boolean): Prisma.PackDefinitionWhereInput {
   if (hasPhotos == null) {
     return { availabilityPhase: null };
   }
-  // Con fotos subidas, la preventa cerró: sólo quedan los packs pensados para después de subir
-  // (POST_UPLOAD). Un pack sin fase cuenta como de preventa: antes seguía a la venta con fotos.
-  if (hasPhotos) return { availabilityPhase: "POST_UPLOAD" };
+  if (hasPhotos) return {};
   return { OR: [{ availabilityPhase: null }, { availabilityPhase: "PRE_UPLOAD" }] };
 }
 

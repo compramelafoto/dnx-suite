@@ -98,6 +98,7 @@ const COLOR_PASO: Record<PasoEmbudo, { fondo: string; tinta: string }> = {
   PARA_IMPRIMIR: { fondo: "#7c4a1f", tinta: "#ffffff" },
   EN_IMPRENTA: { fondo: "#5b3518", tinta: "#f3d9c2" },
   PARA_ENTREGAR: { fondo: "#1f5d4a", tinta: "#d1fae5" },
+  LISTO_PARA_RETIRAR: { fondo: "#17694f", tinta: "#d1fae5" },
   ENTREGADO: { fondo: "#14532d", tinta: "#bbf7d0" },
 };
 
@@ -178,6 +179,8 @@ function tipoDePedido(o: Pedido): string {
 function paraMover(o: Pedido) {
   return {
     paso: o.paso,
+    kind: o.kind ?? "TIENDA_ESCOLAR",
+    id: o.id,
     isDemo: o.isDemo,
     disenos: o.disenos ?? [],
     items: o.items,

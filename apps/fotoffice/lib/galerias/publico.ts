@@ -18,6 +18,7 @@ import { fotosPagadasDeCliente, carritoDeCliente } from "./carrito";
 import { fotosDescargables } from "./compras-reglas";
 import { ordenarFotosDeGaleria } from "./orden";
 import { elegirFuentePortada, fechaDePortada } from "./portada-vista";
+import { videosYoutubeDeGaleria } from "./videos-youtube";
 import { estiloGrillaDe, estiloPortadaDe, posicionDeFoco, temaDePortada } from "./presentacion";
 import type { ConfigVenta } from "./precios";
 import {
@@ -190,7 +191,7 @@ export async function idsImprimibles(r: Resuelto): Promise<string[]> {
  */
 export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
   const { workspaceId, galeria: g, cliente: c } = r;
-  const [sitio, fotos, selecciones, comentarios, diseno, secciones] = await Promise.all([
+  const [sitio, fotos, selecciones, comentarios, diseno, secciones, videosYoutube] = await Promise.all([
     sitioDelWorkspace(workspaceId),
     prisma.fotofficeGaleriaFoto.findMany({
       where: { workspaceId, galeriaId: g.id, status: "LISTA" satisfies EstadoFoto },
@@ -212,6 +213,7 @@ export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
       orderBy: [{ order: "asc" }, { createdAt: "asc" }, { id: "asc" }],
       select: { id: true, name: true, text: true },
     }),
+    videosYoutubeDeGaleria(workspaceId, g.id),
   ]);
   const ordenadas = ordenarFotosDeGaleria(fotos, g.orderMode);
   const ids = new Set(ordenadas.map((f) => f.id));
@@ -266,6 +268,7 @@ export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
       cantidadFotos: ordenadas.filter((f) => tipoDe(f) === "FOTO").length,
       secciones: secciones.map((x) => ({ id: x.id, nombre: x.name, texto: x.text?.trim() ? x.text : null })),
     },
+    videosYoutube,
     fotos: ordenadas.map((f) => ({
       id: f.id, thumbUrl: urls.get(f.id)?.thumbUrl ?? null, width: f.width, height: f.height, tipo: tipoDe(f), seccionId: f.seccionId ?? null,
     })),

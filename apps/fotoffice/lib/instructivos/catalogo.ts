@@ -28,6 +28,7 @@ import { guia as mostradorPedidoLaboratorio } from "./guias/mostrador-pedido-lab
 import { guia as mostradorPedidosAProveedores } from "./guias/mostrador-pedidos-a-proveedores";
 import { guia as mostradorRecorteDeFotos } from "./guias/mostrador-recorte-de-fotos";
 import { guia as ventasPortfoliosDelEstudio } from "./guias/ventas-portfolios-del-estudio";
+import { guia as ventasListaPreciosLaboratorio } from "./guias/ventas-lista-precios-laboratorio";
 import { guia as clientesBuscarYAlta } from "./guias/clientes-buscar-y-alta";
 import { guia as clientesFicha } from "./guias/clientes-ficha";
 import { guia as pedidosNuevoYConfirmar } from "./guias/pedidos-nuevo-y-confirmar";
@@ -98,6 +99,7 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   pedidosCuotasEstadoYEnvios,
   // Ventas
   ventasPortfoliosDelEstudio,
+  ventasListaPreciosLaboratorio,
   // Galerías
   galeriasCrearYPublicar,
   galeriasCompartirYSeleccion,

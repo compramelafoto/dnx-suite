@@ -15,6 +15,7 @@ import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
+import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filter-public-album-photos";
@@ -230,7 +231,7 @@ const selectForExtensionFallback = (err: any) => {
 /**
  * Cuando ya hay galería y el catálogo de preventa sigue activo: no bloqueamos la vista;
  * recordamos canje para quien ya compró y damos acceso a la compra de packs: con fotos subidas,
- * el catálogo sólo trae packs POST_UPLOAD, que se compran en `/album/[slug]/preventa`.
+ * el catálogo trae los packs vigentes (sin fase o POST_UPLOAD), que se compran en `/album/[slug]/preventa`.
  */
 function PreventaRedemptionBanner({ buyHref }: { buyHref: string | null }) {
   return (
@@ -390,8 +391,16 @@ export default async function AlbumPublicPage({
     ? await albumHasPublicReadyVideos(prisma, album.id)
     : false;
 
-  // A) Sin fotos + preventa en catálogo → UI de compra preventa (cliente vive en esta URL).
-  if (!hasPhotos && hasActivePreventaCatalogPacks) {
+  // A) Packs vigentes → la página de los packs (el cliente vive en esta URL), antes y después de
+  // subir las fotos. Con fotos, desde ahí sigue a los productos sueltos (`?ver=productos`).
+  if (
+    debeMostrarLosPacks({
+      hasPhotos,
+      hayPacksVigentes: hasActivePreventaCatalogPacks,
+      esDelFotografo: isOwner || isAdmin,
+      searchParams: resolvedSearchParams,
+    })
+  ) {
     const welcomePayload = await resolveClfAlbumWelcomePayload({
       albumId: album.id,
       publicSlug: album.publicSlug,
@@ -707,7 +716,7 @@ export default async function AlbumPublicPage({
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
       {hasActivePreventaCatalogPacks ? (
         <PreventaRedemptionBanner
-          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}` : null}
         />
       ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>

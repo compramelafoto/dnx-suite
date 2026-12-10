@@ -8,6 +8,7 @@ import { DsField } from "@/components/ui/DsField";
 import type { CollectionAccountView } from "@/lib/international/collection-access";
 import { getCountry } from "@/lib/international/countries";
 import IntlCollectionInstructions from "@/components/fotografo/IntlCollectionInstructions";
+import { INTL_HELP_URL, INTL_HELP_NUMBERS, accessTokenHint } from "@/lib/international/intl-help";
 
 type Provider = "MERCADOPAGO_OWN" | "PAYPAL_OWN";
 
@@ -122,6 +123,26 @@ export default function CobrosInternacionalesSection({
     <Card className="space-y-6">
       <h2 className="text-xl font-medium text-[#1a1a1a]">Cobros con {providerName}</h2>
 
+      <div className="space-y-2 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm leading-relaxed text-sky-950">
+        <p className="font-medium">Cómo cobrás tus ventas</p>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Tus clientes te pagan directo a tu cuenta de {providerName}, en la moneda de tu país. El dinero no pasa por
+            CompraMeLaFoto.
+          </li>
+          <li>
+            El cliente paga tu precio más {INTL_HELP_NUMBERS.commissionPercent} % de comisión. Vos recibís el total y esa
+            comisión se descuenta de tu saldo en dólares (lo ves en «Saldo para comisiones»).
+          </li>
+          <li>Para eso necesitamos conectar tu cuenta: se hace una sola vez y lleva unos 10 minutos.</li>
+        </ul>
+        <p>
+          <a href={INTL_HELP_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+            Ver la guía completa paso a paso
+          </a>
+        </p>
+      </div>
+
       {account ? (
         <div className="space-y-3 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-4 text-[#1a1a1a]">
           {account.accountLabel ? <p className="break-words font-medium">{account.accountLabel}</p> : null}
@@ -155,9 +176,11 @@ export default function CobrosInternacionalesSection({
       {showForm ? (
         <div className="space-y-4">
           <p className="text-sm leading-relaxed text-[#6b7280]">
-            Tus clientes te pagan directo a tu cuenta. Pegá las credenciales de tu propia aplicación; las guardamos cifradas y
-            nunca se vuelven a mostrar completas.
+            Seguí los pasos de abajo y pegá {provider === "PAYPAL_OWN" ? "los datos" : "la clave"} de tu propia aplicación de{" "}
+            {providerName}. Crearla es gratis. La guardamos cifrada, nunca se vuelve a mostrar completa y podés desconectarla
+            cuando quieras.
           </p>
+          {!account ? <IntlCollectionInstructions provider={provider} open /> : null}
           {provider === "PAYPAL_OWN" ? (
             <>
               <DsField label="Client ID" htmlFor="intl-client-id">
@@ -180,7 +203,7 @@ export default function CobrosInternacionalesSection({
               </DsField>
             </>
           ) : (
-            <DsField label="Access Token de producción" htmlFor="intl-access-token">
+            <DsField label="Access Token (empieza con APP_USR-)" htmlFor="intl-access-token">
               <Input
                 id="intl-access-token"
                 type="password"
@@ -188,6 +211,9 @@ export default function CobrosInternacionalesSection({
                 value={accessToken}
                 onChange={(e) => setAccessToken(e.target.value)}
               />
+              {accessTokenHint(accessToken) ? (
+                <p className="mt-1 text-sm text-amber-800">{accessTokenHint(accessToken)}</p>
+              ) : null}
             </DsField>
           )}
           <div className="flex flex-col gap-2 sm:flex-row">
@@ -220,7 +246,7 @@ export default function CobrosInternacionalesSection({
         </p>
       ) : null}
 
-      <IntlCollectionInstructions provider={provider} />
+      {account ? <IntlCollectionInstructions provider={provider} /> : null}
     </Card>
   );
 }

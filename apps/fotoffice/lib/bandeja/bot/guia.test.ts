@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 
 describe("guía del bot de atención", () => {
+  it("plazos fijos: ampliaciones y plotter en 3 días hábiles (nunca para mañana); cuadros y dípticos en 5", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("se entregan en 3 días hábiles, siempre. Nunca las ofrezcas en el momento ni para mañana");
+    expect(g).toContain("Cuadros (canvas, MDF y vinilo) y dípticos: se entregan en 5 días hábiles.");
+    expect(g).toContain("no pases el chat a una persona por el plazo");
+  });
+
   it("VHS: dice el plazo de hasta 7 días, ofrece el retiro en el Gran Rosario y pregunta qué día pasa", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("está lista en hasta 7 días");
@@ -323,5 +330,12 @@ describe("guía del bot de atención", () => {
     // WhatsApp: la situación no cambia.
     expect(situacionDeAtencion({ ...base, canal: "WHATSAPP" })).toBe(situacionDeAtencion(base));
     expect(situacionDeAtencion(base)).not.toContain("Instagram");
+  });
+
+  it("le dice a quién derivar: atención al público, el punto de recepción o el dueño", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain('para: "punto"');
+    expect(g).toContain('para: "dueno" para reclamos');
+    expect(g).toContain('para: "atencion" para todo lo demás');
   });
 });

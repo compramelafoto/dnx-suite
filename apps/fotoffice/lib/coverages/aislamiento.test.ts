@@ -43,6 +43,10 @@ const ZONAS: readonly { carpeta: string; filtro?: (archivo: string) => boolean }
   { carpeta: "app/(shell)/coberturas" },
   { carpeta: "app/portal/coberturas" },
   { carpeta: "app/actions", filtro: (a) => a.startsWith("coverage") },
+  // La puerta de la organización: sin sesión, con el token de la dirección como única llave.
+  { carpeta: "app/entrega" },
+  // La ruta que sirve una foto suelta, y cualquier otra que se sume al módulo.
+  { carpeta: "app/api/coberturas" },
 ];
 
 /** Las operaciones que escriben filas nuevas: ahí el aislamiento viaja en `data`, no en `where`. */
@@ -239,7 +243,20 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     expect(consultas.length).toBeGreaterThanOrEqual(30);
   });
 
-  it("cubre las cuatro zonas del módulo, no sólo el repositorio", () => {
+  it("barre también la ruta pública de la organización y la de la API", () => {
+    // Son las dos superficies donde una consulta sin institución haría más daño: la pública no
+    // tiene sesión (la llave es el token de la dirección) y la de API se llama desde afuera. Esta
+    // barrera ya se quedó corta una vez por mirar de menos; estas dos carpetas nacieron el
+    // 2026-12-09 con la galería de la organización y entran al barrido el mismo día.
+    for (const carpeta of ["app/entrega", "app/api/coberturas"]) {
+      expect(
+        ZONAS.some((z) => z.carpeta === carpeta),
+        `${carpeta} no se barre`,
+      ).toBe(true);
+    }
+  });
+
+  it("cubre todas las zonas del módulo, no sólo el repositorio", () => {
     // El barrido empezó mirando sólo `repository.ts` y se quedó corto una etapa entera. Si alguien
     // mueve o renombra una carpeta, la zona queda vacía y esto lo dice en vez de encogerse en
     // silencio. Se cuentan archivos y no consultas: hoy las pantallas del portal consultan todo a
@@ -261,8 +278,38 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // No es una lista blanca —una consulta nueva sin declarar falla arriba, esté o no acá— pero sí
     // un contador: si las excepciones empiezan a multiplicarse es que la regla dejó de valer, y
     // eso hay que mirarlo con alguien y no aprobarlo de a una.
+    //
+    // De 20 a 22 el 2026-12-08, por el arreglo del enlace de coberturas que llega por correo.
+    // Las dos nuevas son del primer tipo que esta misma barrera nombra como legítimo —"la que
+    // resuelve de qué workspace estamos hablando"— y no podrían filtrar por workspace ni
+    // queriendo: son justamente las que lo averiguan, `loadCallInstitutionForLink` desde el
+    // `callId` y `loadAssignmentInstitutionForLink` desde el `assignmentId`. La segunda, además,
+    // filtra por `member: { userId }`, que es MÁS angosto que un workspace. Todo lo que se
+    // consulta después sí lleva el workspace que ellas devolvieron.
+    //
+    // De 22 a 23 el 2026-12-09, por el formulario que carga qué hace falta para cada rol. La
+    // nueva es un `update` por clave primaria DENTRO de la misma acción que acaba de buscar esa
+    // fila con `coverage: { workspaceId }`: el id no viene del formulario sin revisar, viene de
+    // una fila que ya se comprobó que es de esta institución. Es el segundo tipo legítimo —"la
+    // que escribe una fila que acabamos de leer bajo el filtro"— y no se puede escribir de otra
+    // forma: Prisma no acepta un `where` con relaciones en `update`.
+    //
+    // De 23 a 26 el 2026-12-09, por dos trabajos que entraron juntos.
+    //
+    // Por publicar las coberturas en Google Calendar: `loadWorkspacesConCalendario`, la consulta
+    // del cron. No tiene una institución a la que filtrar porque su trabajo es justamente
+    // averiguar CUÁLES encendieron el interruptor; devuelve ids y nada más. Lo que se lee después
+    // de cada id lo lee `loadCoberturasParaCalendario`, que sí lleva `workspaceId`.
+    //
+    // Por el acceso de la organización a la galería de su evento, dos más, una de cada tipo
+    // legítimo: `fotofficeWorkspaceBranding.findUnique` es la que AVERIGUA de qué institución
+    // habla el enlace, a partir del slug de la dirección, y `coverageGalleryDownload.create`
+    // escribe en una tabla que no tiene columna de institución —cuelga del acceso, que sí la
+    // tiene— después de leer esa fila del acceso con su `workspaceId`.
+    //
+    // Todo lo demás de los dos módulos nuevos filtra por institución en la consulta.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(20);
+    expect(declaradas.length).toBeLessThanOrEqual(26);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

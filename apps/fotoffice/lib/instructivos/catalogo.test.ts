@@ -71,6 +71,14 @@ describe("catálogo de instructivos", () => {
     expect(instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE" }).some((g) => g.slug === "ventas-portfolios-del-estudio")).toBe(false);
   });
 
+  it("la guía de listas de laboratorio sólo la ve quien puede cambiar precios", () => {
+    const mostrador = { sales: "MANAGE" } as const;
+    const slug = "ventas-lista-precios-laboratorio";
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador).some((g) => g.slug === slug)).toBe(false);
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador, false, ["sales.catalog"]).find((g) => g.slug === slug)?.seccion).toBe("Ventas");
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador, true).some((g) => g.slug === slug)).toBe(true);
+  });
+
   it("ningún paso tiene un recuadro del sistema vacío", () => {
     for (const g of INSTRUCTIVOS) {
       for (const p of g.pasos) {

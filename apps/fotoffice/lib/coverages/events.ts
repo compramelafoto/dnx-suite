@@ -28,6 +28,10 @@ export type CoverageEntityType =
  * de los correos del módulo.
  *
  * Nunca guarda el token crudo: el enlace no entra en la nota del evento.
+ *
+ * `COORDINADOR_ASIGNADO` registra quién quedó como referencia de una cobertura (y también cuando
+ * se la deja sin ninguna). No es un cambio de estado —la cobertura sigue donde estaba— así que
+ * tiene su propio tipo en vez de ensuciar `ESTADO_CAMBIADO` con filas sin `toStatus`.
  */
 export type CoverageEventType =
   | "CREADA"
@@ -36,7 +40,8 @@ export type CoverageEventType =
   | "INFO_PEDIDA"
   | "INFO_RESPONDIDA"
   | "EMAIL_ENVIADO"
-  | "ENLACE_REEMITIDO";
+  | "ENLACE_REEMITIDO"
+  | "COORDINADOR_ASIGNADO";
 
 export async function recordEvent(
   tx: Prisma.TransactionClient | typeof prisma,

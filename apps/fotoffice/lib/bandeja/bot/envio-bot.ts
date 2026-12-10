@@ -6,6 +6,7 @@ import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
 import { atiendeElBot, puedeResponderLibre } from "../reglas";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
+import { responsableDeDerivacion, type Destino } from "./derivacion";
 
 /**
  * Lo que el bot escribe en un chat y el paso del chat a una persona. Con el chat bloqueado se
@@ -94,12 +95,29 @@ async function enviarSiCorresponde(
 }
 
 /** El chat queda para una persona (HUMANO sin asignar: el bot no lo atiende hasta que alguien lo devuelva). */
-export async function pasarAPersona(workspaceId: string, chatId: string, motivo: string, ahora: Date = new Date()): Promise<void> {
+/**
+ * El bot deja el chat a una persona: al responsable del destino (atención al público, el punto de
+ * recepción o el dueño; ver `derivacion.ts`), que lo ve como «Nuevo para vos». Sin responsable,
+ * queda sin asignar. Todos los que ven la Bandeja lo siguen viendo.
+ */
+export async function pasarAPersona(
+  workspaceId: string,
+  chatId: string,
+  motivo: string,
+  ahora: Date = new Date(),
+  destino: Destino = "atencion",
+  deps: { responsable?: typeof responsableDeDerivacion } = {},
+): Promise<void> {
+  const persona = await (deps.responsable ?? responsableDeDerivacion)(workspaceId, chatId, destino).catch(() => null);
   await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return;
-    await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null } });
-    await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona: ${motivo}`, 300), new Date(ahora.getTime() + 2));
+    await tx.fotofficeWaChat.update({
+      where: { id: chat.id },
+      data: { estado: "HUMANO", asignadoUserId: persona?.userId ?? null, botPausadoHasta: null, derivadoSinVerUserId: persona?.userId ?? null },
+    });
+    const quien = persona?.nombre ? ` (${persona.nombre})` : "";
+    await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona${quien}: ${motivo}`, 300), new Date(ahora.getTime() + 2));
   });
 }
 

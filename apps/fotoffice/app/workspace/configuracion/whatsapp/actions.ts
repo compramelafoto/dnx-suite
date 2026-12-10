@@ -9,6 +9,7 @@ import { BANDEJA_MODULE_KEY } from "@/lib/bandeja/constantes";
 import { borrarTokenWhatsapp } from "@/lib/integrations/whatsapp/credentials";
 import { conectarInstagram, desconectarInstagram, guardarConexion, leerConexion, MENSAJES_CONEXION } from "@/lib/bandeja/conexion";
 import { MENSAJES_SIMULADOR, simularEntrante } from "@/lib/bandeja/simulador";
+import { guardarAtencion } from "@/lib/bandeja/atencion-config";
 import type { CtxConsultas } from "@/lib/consultas/catalogo";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
@@ -145,4 +146,18 @@ export async function desconectarInstagramAction(_prev: EstadoWhatsappConfig | u
   revalidatePath(RUTA);
   revalidatePath("/bandeja");
   return { error: null, ok: "Instagram quedó desconectado." };
+}
+
+/** «A quién pasa el bot los chats»: quiénes son atención al público. */
+export async function guardarAtencionAction(_prev: EstadoWhatsappConfig | undefined, fd: FormData): Promise<EstadoWhatsappConfig> {
+  const ctx = await contexto();
+  if (!ctx) return { error: "Sólo el dueño o un administrador pueden cambiar esto." };
+  try {
+    const ids = await guardarAtencion(ctx.workspaceId, fd.getAll("atencion"));
+    revalidatePath(RUTA);
+    return { error: null, ok: ids.length > 0 ? "Guardado." : "Guardado. Sin nadie elegido, los chats del estudio quedan sin asignar." };
+  } catch (e) {
+    console.error("[fotoffice][whatsapp] no se pudo guardar atención al público", e instanceof Error ? e.name : "desconocido");
+    return { error: "No se pudo guardar. Probá de nuevo." };
+  }
 }

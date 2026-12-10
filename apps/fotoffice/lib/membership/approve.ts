@@ -60,8 +60,17 @@ export type ApprovalInput = {
     countJoinMonthIfBeforeDueDay: boolean;
     collaboratorFloorMultiple: number;
   };
-  referenceAmount: Prisma.Decimal;
+  /**
+   * Valor de referencia de la cuota. `null` sólo es válido con `sinCuota`: en cualquier otro
+   * caso aprobar sin saber cuánto cobrar generaría cuotas sin monto.
+   */
+  referenceAmount: Prisma.Decimal | null;
   feeValueId: string | null;
+  /**
+   * La institución no cobra cuota (Foto Positiva y cualquier grupo de voluntarios). Sin esto,
+   * aprobar genera cargos impagables y deja la solicitud esperando un pago que no existe.
+   */
+  sinCuota?: boolean;
   /** Números de socio ya usados en la institución. */
   existingNumbers: readonly string[];
   now: Date;
@@ -102,8 +111,13 @@ export type ApprovalPlan = {
   charges: ApprovalCharge[];
   totalArs: Prisma.Decimal;
   applicationUpdate: {
-    status: "APROBADA_IMPAGA";
-    expiresAt: Date;
+    /**
+     * `COMPLETADA` en una institución gratuita: la aprobación es el final del trámite. En una
+     * que cobra, `APROBADA_IMPAGA` hasta que se acredite el pago.
+     */
+    status: "APROBADA_IMPAGA" | "COMPLETADA";
+    /** `null` cuando no hay nada que pagar: no hay plazo que vencer. */
+    expiresAt: Date | null;
   };
 };
 
@@ -144,37 +158,52 @@ export function buildApproval(input: ApprovalInput): ApprovalPlan {
       "Esta solicitud ya fue resuelta. Actualizá la lista.",
     );
   }
-  if (!input.referenceAmount) {
+  /*
+   * Una institución gratuita no genera un solo cargo.
+   *
+   * No alcanza con poner la cuota en cero: un cargo de $0 igual aparece en el estado de
+   * cuenta, entra en los recordatorios de pago y cuenta para la mora. "No cobra" no es
+   * "cobra cero", es que no existe el cobro.
+   */
+  const sinCuota = Boolean(input.sinCuota);
+  const referenceAmount = input.referenceAmount;
+  if (!sinCuota && !referenceAmount) {
     throw new ApprovalError(
       "SIN_VALOR_DE_CUOTA",
       "La institución todavía no configuró el valor de la cuota.",
     );
   }
 
-  const monthly = monthlyAmountFor({
-    referenceAmount: input.referenceAmount,
-    scale: input.application.declaredFeeScale,
-    ownAmount: input.application.ownDuesAmount,
-    floorMultiple: input.settings.collaboratorFloorMultiple,
-  });
+  const periods =
+    sinCuota || !referenceAmount
+      ? []
+      : initialDuePeriods({
+          joinedAt: input.now,
+          count: input.settings.initialDuesCount,
+          dueDay: input.settings.dueDay,
+          countJoinMonthIfBeforeDueDay: input.settings.countJoinMonthIfBeforeDueDay,
+        });
 
-  const periods = initialDuePeriods({
-    joinedAt: input.now,
-    count: input.settings.initialDuesCount,
-    dueDay: input.settings.dueDay,
-    countJoinMonthIfBeforeDueDay: input.settings.countJoinMonthIfBeforeDueDay,
-  });
-
-  const charges: ApprovalCharge[] = periods.map((p) => ({
-    workspaceId: input.application.workspaceId,
-    concept: "INGRESO" as const,
-    period: p.period,
-    amountArs: monthly,
-    // Nace impago: el saldo es el monto entero hasta que se acredite el pago.
-    balanceArs: monthly,
-    dueDate: p.dueDate,
-    feeValueId: input.feeValueId,
-  }));
+  const charges: ApprovalCharge[] = referenceAmount
+    ? periods.map((p) => {
+        const monthly = monthlyAmountFor({
+          referenceAmount,
+          scale: input.application.declaredFeeScale,
+          ownAmount: input.application.ownDuesAmount,
+          floorMultiple: input.settings.collaboratorFloorMultiple,
+        });
+        return {
+          workspaceId: input.application.workspaceId,
+          concept: "INGRESO" as const,
+          period: p.period,
+          amountArs: monthly,
+          // Nace impago: el saldo es el monto entero hasta que se acredite el pago.
+          balanceArs: monthly,
+          dueDate: p.dueDate,
+          feeValueId: input.feeValueId,
+        };
+      })
+    : [];
 
   /*
    * La credencial impresa se cobra con la inscripción, en el mismo pago.
@@ -186,14 +215,14 @@ export function buildApproval(input: ApprovalInput): ApprovalPlan {
    * La tarjeta no se emite acá: para emitirla hace falta la foto, y la foto se sube después.
    * Queda pagada y esperando — el portal se lo recuerda hasta que la suba.
    */
-  if (input.application.wantsPrintedCard) {
+  if (input.application.wantsPrintedCard && referenceAmount) {
     const primera = periods[0];
     charges.push({
       workspaceId: input.application.workspaceId,
       concept: "OTRO" as const,
       period: PRINTED_CARD_PERIOD,
-      amountArs: input.referenceAmount,
-      balanceArs: input.referenceAmount,
+      amountArs: referenceAmount,
+      balanceArs: referenceAmount,
       dueDate: primera ? primera.dueDate : input.now,
       feeValueId: input.feeValueId,
     });
@@ -242,11 +271,19 @@ export function buildApproval(input: ApprovalInput): ApprovalPlan {
     // Suma de todo lo que se cobra al ingresar: las cuotas iniciales y, si la pidió, la
     // credencial impresa. Antes contaba solo las cuotas y el total quedaba corto.
     totalArs: charges.reduce((t, c) => t.add(c.amountArs), new Prisma.Decimal(0)),
-    applicationUpdate: {
-      status: "APROBADA_IMPAGA",
-      expiresAt: new Date(
-        input.now.getTime() + APPLICATION_PAYMENT_DAYS * 24 * 60 * 60 * 1000,
-      ),
-    },
+    /*
+     * Sin cargos no hay pago pendiente, así que el trámite termina acá: la solicitud nace
+     * COMPLETADA y sin plazo. Dejarla en APROBADA_IMPAGA la haría vencer a los 30 días y el
+     * socio perdería su alta sin deber nada.
+     */
+    applicationUpdate:
+      charges.length === 0
+        ? { status: "COMPLETADA" as const, expiresAt: null }
+        : {
+            status: "APROBADA_IMPAGA" as const,
+            expiresAt: new Date(
+              input.now.getTime() + APPLICATION_PAYMENT_DAYS * 24 * 60 * 60 * 1000,
+            ),
+          },
   };
 }

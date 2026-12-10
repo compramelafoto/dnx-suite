@@ -84,6 +84,9 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Polaroid: el diseñador de polaroids (lib/polaroid).
   "polaroid",
   "eventos",
+  // La galería de la organización que pidió una cobertura, con enlace con clave
+  // (app/entrega/[workspaceSlug]/[token]).
+  "entrega",
   // Transmisión en vivo (lib/en-vivo).
   "en-vivo",
   "portal",

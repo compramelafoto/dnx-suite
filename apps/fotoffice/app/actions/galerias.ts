@@ -25,6 +25,7 @@ import {
 import { marcarCompraPagadaAMano, type ResultadoPagoAMano } from "@/lib/galerias/compras";
 import { guardarVentaGaleria, type ResultadoVenta } from "@/lib/galerias/venta";
 import { guardarPresentacionGaleria } from "@/lib/galerias/presentacion-servidor";
+import { agregarVideoYoutube, moverVideoYoutube, quitarVideoYoutube, type ResultadoVideoYoutube } from "@/lib/galerias/videos-youtube";
 import {
   asignarFotosASeccion, borrarSeccion, crearSeccion, editarSeccion, listarSecciones, ordenarSecciones,
   type ResultadoSeccion, type ResultadoSimpleSeccion, type SeccionGaleria,
@@ -408,6 +409,35 @@ export async function guardarPresentacionGaleriaAction(galeriaId: string, datos:
   const ctx = await contextoDeGalerias("operar");
   if (!ctx) return SIN_PERMISO;
   const r = await guardarPresentacionGaleria(ctx, galeriaId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+// --- Videos de YouTube de la galería -----------------------------------------------------------------------
+
+export async function agregarVideoYoutubeAction(galeriaId: string, datos: unknown): Promise<ResultadoVideoYoutube> {
+  if (!esId(galeriaId) || !esObjeto(datos)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await agregarVideoYoutube(ctx, galeriaId, datos);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function quitarVideoYoutubeAction(galeriaId: string, videoId: string): Promise<ResultadoVideoYoutube> {
+  if (!esId(galeriaId) || !esId(videoId)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await quitarVideoYoutube(ctx, galeriaId, videoId);
+  if (r.ok) refrescar(galeriaId);
+  return r;
+}
+
+export async function moverVideoYoutubeAction(galeriaId: string, videoId: string, direccion: "ARRIBA" | "ABAJO"): Promise<ResultadoVideoYoutube> {
+  if (!esId(galeriaId) || !esId(videoId)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeGalerias("operar");
+  if (!ctx) return SIN_PERMISO;
+  const r = await moverVideoYoutube(ctx, galeriaId, videoId, direccion);
   if (r.ok) refrescar(galeriaId);
   return r;
 }

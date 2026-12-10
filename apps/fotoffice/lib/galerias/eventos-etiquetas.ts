@@ -4,6 +4,7 @@ export const ETIQUETA_EVENTO_GALERIA: Record<string, string> = {
   GALERIA_EDITADA: "Configuración cambiada",
   GALERIA_DISENO_EDITADO: "Presentación cambiada",
   GALERIA_SECCIONES_EDITADAS: "Secciones de la galería cambiadas",
+  GALERIA_VIDEOS_EDITADOS: "Videos de YouTube de la galería cambiados",
   PUBLICADA: "Galería publicada",
   ARCHIVADA: "Galería archivada",
   REACTIVADA: "Galería reactivada",

@@ -19,6 +19,8 @@ import type { EnvioDelLote } from "@/lib/design-v2/produccion";
 import { agruparEnElLaboratorio, faseDelLote, seguimientoDelLote, textoDeLaFase } from "@/lib/print-batches/panel";
 import { COLOR_DE_LA_FASE } from "@/components/fotografo/impresiones/TarjetaDeLote";
 import DialogoEnviarLoteEscolar, { type DatosDeEnvioEscolar } from "@/components/fotografo/escolar/DialogoEnviarLoteEscolar";
+import DialogoAvisoRetiro, { type PedidoParaAvisar } from "@/components/fotografo/escolar/DialogoAvisoRetiro";
+import type { ResultadoDelAvisoParaPantalla } from "@/lib/schools/aviso-de-retiro";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import { coincideConLaBusqueda, indiceDeBusqueda, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
@@ -41,7 +43,7 @@ import {
 
 /**
  * Pedidos escolares como LÍNEA DE PRODUCCIÓN: desde que la familia paga hasta que se le entrega.
- * Arriba, los siete pasos con su contador (tocarlos filtra); abajo, los pedidos de ese paso con
+ * Arriba, los ocho pasos con su contador (tocarlos filtra); abajo, los pedidos de ese paso con
  * casillas y una acción principal por paso.
  */
 
@@ -108,6 +110,7 @@ const PASO_ANTERIOR: Partial<Record<PasoEmbudo, PasoEmbudo>> = {
   PARA_IMPRIMIR: "REVISAR_DISENO",
   EN_IMPRENTA: "PARA_IMPRIMIR",
   PARA_ENTREGAR: "EN_IMPRENTA",
+  LISTO_PARA_RETIRAR: "PARA_ENTREGAR",
   ENTREGADO: "PARA_ENTREGAR",
 };
 
@@ -129,6 +132,8 @@ type Order = {
   createdAt: string;
   isDemo?: boolean;
   paso: UbicacionEnEmbudo;
+  /** Sobre ya recibido en la escuela (QR de entrega): texto listo y si hay que revisar el paso. */
+  enEscuela?: { texto: string; revisar: boolean } | null;
   disenos: Diseno[];
   /** Sólo en los canjes de copias impresas sin librito: su avance por la imprenta. */
   copias?: AvanceCopias | null;
@@ -139,6 +144,8 @@ type Order = {
   eligeQuien?: ResponsablePorCanjear | null;
   /** Packs (`Order` PREVENTA_PACK) que se pueden elegir desde acá. */
   packOrderIds?: number[];
+  /** «Listo para retirar»: cuándo se mandó el último aviso y cuántos van. */
+  avisoRetiro?: { sentAt: string; sendCount: number } | null;
 };
 
 type Vista = PasoEmbudo | "FUERA";
@@ -170,6 +177,28 @@ const esDelAlbum = (o: Order) => o.kind === "PACK_EXTERNO" || o.kind === "COMPRA
 const alumnoDe = (o: Order) =>
   [o.studentFirstName, o.studentLastName].filter(Boolean).join(" ").trim() || o.buyerName || o.buyerEmail || "Sin nombre";
 const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+/** Lo que necesita el aviso de retiro de cada pedido (para la vista previa del correo). */
+const paraAvisar = (o: Order): PedidoParaAvisar => ({
+  kind: o.kind ?? "TIENDA_ESCOLAR",
+  id: o.id,
+  datos: {
+    familia: o.buyerName,
+    alumno: [o.studentFirstName, o.studentLastName].filter(Boolean).join(" ").trim() || null,
+    curso: textoCurso(o.schoolCourse),
+    colegio: o.album?.school?.name ?? null,
+  },
+});
+
+/** «10/12 14:30», en hora argentina. */
+const fechaCorta = (iso: string) =>
+  new Date(iso).toLocaleString("es-AR", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 function mensajeDeError(data: Record<string, unknown>, res: Response, generico: string): string {
   for (const k of ["message", "reason", "error"] as const) {
@@ -207,6 +236,7 @@ export default function FotografoEscuelasPedidosPage() {
   const [accionFila, setAccionFila] = useState<Record<string, boolean>>({});
   /** «Mandar a imprimir» abierto: los trabajos que van en el lote. */
   const [envio, setEnvio] = useState<{ ids: number[]; copias: number[] } | null>(null);
+  const [avisoRetiro, setAvisoRetiro] = useState<{ pedidos: PedidoParaAvisar[]; reenvio: boolean } | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
 
   // El paso puede venir en la dirección (?paso=REVISAR_DISENO), p. ej. desde "Revisiones".
@@ -694,6 +724,20 @@ export default function FotografoEscuelasPedidosPage() {
     }
   }
 
+  /** Después de mandar el aviso de retiro: cuenta lo que pasó y recarga (los pedidos cambian de paso). */
+  async function alAvisarRetiro(r: ResultadoDelAvisoParaPantalla) {
+    setAvisoRetiro(null);
+    setSeleccion(new Set());
+    setMensaje({
+      tono: "ok",
+      texto:
+        `Listo: ${plural(r.enviados, "familia recibe", "familias reciben")} el aviso` +
+        (r.sinCorreo ? ` y ${plural(r.sinCorreo, "pedido no tiene", "pedidos no tienen")} correo (avisales por otro medio)` : "") +
+        ". Están en «Listo para retirar».",
+    });
+    await recargar();
+  }
+
   /**
    * «Volver un paso»: lleva los pedidos marcados al paso anterior. Manda todas sus piezas; el
    * servidor mueve sólo las que están en este paso.
@@ -704,12 +748,14 @@ export default function FotografoEscuelasPedidosPage() {
     const disenos = disenosDe(elegidas, () => true);
     const copias = copiasDe(elegidas, () => true);
     const items = elegidas.flatMap((o) => (o.kind === "PACK_EXTERNO" ? [] : (o.items ?? []).map((i) => i.id)));
+    const pedidos = elegidas.map((o) => ({ kind: o.kind ?? "TIENDA_ESCOLAR", id: o.id }));
     const aviso: Partial<Record<PasoEmbudo, string>> = {
       CAMBIOS_PEDIDOS: " Se retira el pedido de cambios: el diseño vuelve a esperar tu revisión. A la familia no le llega ningún aviso.",
       PARA_IMPRIMIR:
         " Se des-aprueba el librito: lo revisás y lo aprobás de nuevo (se rehace el PDF). A la familia no le llega ningún aviso. Los pedidos de sólo copias no tienen paso anterior y quedan donde están.",
       EN_IMPRENTA: " Salen del lote.",
       PARA_ENTREGAR: " Se borra la marca de impreso.",
+      LISTO_PARA_RETIRAR: " Se borra el aviso de retiro. El correo que ya les llegó a las familias no se puede borrar.",
       ENTREGADO: " Se borra la marca de entregado.",
     };
     const ok = window.confirm(
@@ -723,7 +769,7 @@ export default function FotografoEscuelasPedidosPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ desde, disenos, copias, items }),
+        body: JSON.stringify({ desde, disenos, copias, items, pedidos }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "No se pudo volver al paso anterior.");
@@ -889,10 +935,13 @@ export default function FotografoEscuelasPedidosPage() {
           </button>
         ) : null;
       case "PARA_ENTREGAR":
+      case "LISTO_PARA_RETIRAR":
         if (esDelAlbum(o)) {
           return (
             <span className="text-xs text-gray-600">
-              Impreso · {o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? ""}
+              {o.avisoRetiro
+                ? `Avisado el ${fechaCorta(o.avisoRetiro.sentAt)}${o.avisoRetiro.sendCount > 1 ? ` (${o.avisoRetiro.sendCount} avisos)` : ""}`
+                : `Impreso · ${o.disenos.find((d) => d.printBatchName)?.printBatchName ?? o.copias?.printBatchName ?? ""}`}
             </span>
           );
         }
@@ -1176,6 +1225,14 @@ export default function FotografoEscuelasPedidosPage() {
                     >
                       Marcar lote impreso
                     </button>
+                    <button
+                      type="button"
+                      className={btnSecundario}
+                      onClick={() => descargar("etiquetas", { lote: l.nombre })}
+                      title="Las etiquetas de los sobres de este lote (A4, 24 por hoja). También van dentro del ZIP."
+                    >
+                      Etiquetas
+                    </button>
                   </div>
                 </div>
                     );
@@ -1207,17 +1264,27 @@ export default function FotografoEscuelasPedidosPage() {
           </>
         );
       }
-      case "PARA_ENTREGAR": {
+      case "PARA_ENTREGAR":
+      case "LISTO_PARA_RETIRAR": {
         const base = elegidas.length ? elegidas : filas;
         const ids = disenosDe(base, (d) => !!d.printedAt && !d.deliveredAt);
         const copias = copiasDe(base, (c) => !!c.printedAt && !c.deliveredAt);
         const trabajos = ids.length + copias.length;
+        const listos = vistaEfectiva === "LISTO_PARA_RETIRAR";
         return (
           <>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className={btnPrincipal}
+                className={listos ? btnSecundario : btnPrincipal}
+                disabled={!!ocupado || base.length === 0}
+                onClick={() => setAvisoRetiro({ pedidos: base.map(paraAvisar), reenvio: listos })}
+              >
+                {listos ? "Volver a avisar" : "Avisar a las familias"} ({base.length})
+              </button>
+              <button
+                type="button"
+                className={btnSecundario}
                 disabled={trabajos === 0}
                 onClick={() => descargar("etiquetas", { ids, copias })}
               >
@@ -1240,7 +1307,10 @@ export default function FotografoEscuelasPedidosPage() {
             </div>
             {nota(
               (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso. ") +
-                "Las etiquetas salen en hoja A4 (24 por hoja), en el mismo orden que el lote: alumno, curso y colegio. Filtrá por curso para armar los sobres de a un curso.",
+                (listos
+                  ? "Las familias ya recibieron tu aviso de cuándo y dónde retirar. Cuando se los des, marcalos entregados."
+                  : "«Avisar a las familias» les manda un correo con tu mensaje (cuándo y dónde se retiran: personalmente, por secretaría…) y los pasa a «Listo para retirar». ") +
+                " Las etiquetas salen en hoja A4 (24 por hoja), en el mismo orden que el lote: alumno, curso y colegio. Filtrá por curso para armar los sobres de a un curso.",
             )}
           </>
         );
@@ -1536,6 +1606,19 @@ export default function FotografoEscuelasPedidosPage() {
                               ? "Copia comprada aparte"
                               : "Tienda escolar"}
                         </div>
+                        {o.enEscuela ? (
+                          <div className="mt-1 text-xs font-medium text-emerald-800">
+                            {o.enEscuela.texto}
+                            {o.enEscuela.revisar ? (
+                              <span
+                                className="ml-1.5 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800"
+                                title="El sobre ya está en la escuela pero el pedido figura en un paso anterior: revisalo."
+                              >
+                                revisar
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">{textoCurso(o.schoolCourse) ?? "—"}</td>
                       <td className="py-3 px-3">
@@ -1592,6 +1675,15 @@ export default function FotografoEscuelasPedidosPage() {
       </DsPageShell>
 
       {revision ? <RevisionDeCorrido disenos={revision} onClose={alCerrarRevision} /> : null}
+      {avisoRetiro ? (
+        <DialogoAvisoRetiro
+          pedidos={avisoRetiro.pedidos}
+          reenvio={avisoRetiro.reenvio}
+          fotografo={typeof photographer?.name === "string" ? photographer.name : null}
+          onCancelar={() => setAvisoRetiro(null)}
+          onListo={(r) => void alAvisarRetiro(r)}
+        />
+      ) : null}
       {envio ? (
         <DialogoEnviarLoteEscolar
           trabajos={textoTrabajos(envio.ids.length, envio.copias.length)}

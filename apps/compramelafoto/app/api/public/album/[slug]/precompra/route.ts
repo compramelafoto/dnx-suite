@@ -198,6 +198,8 @@ export async function GET(
         isTestPreview: testGate.isTestPreview,
         /** Demo grabable (dueño con etiqueta demo): la vista de prueba usa el pago simulado. */
         demoPresentacion: Boolean(testGate.isTestPreview && esUsuarioDemo(album.user)),
+        /** Con fotos subidas se venden los packs POST_UPLOAD: la pantalla deja de hablar de preventa. */
+        fotosPublicadas: hasPhotos,
         school: isSchool
           ? {
               id: album.school!.id,

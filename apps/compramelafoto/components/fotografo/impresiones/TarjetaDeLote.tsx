@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/lib/utils";
+import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
 import { partesDelLote } from "@/lib/print-batches/partes-del-lote";
 import {
   accionesDelLote,
@@ -106,7 +107,7 @@ export default function TarjetaDeLote({ lote, resaltado, ocupado, onEnviar, onDe
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {e.codigoQr && !e.entregadoAt ? (
-                <a href={`/pedido/entrega/${encodeURIComponent(e.codigoQr)}`} target="_blank" rel="noopener noreferrer" className={ENLACE}>
+                <a href={urlDelSobre(e.codigoQr)} target="_blank" rel="noopener noreferrer" className={ENLACE}>
                   QR · entregar
                 </a>
               ) : null}

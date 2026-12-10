@@ -49,6 +49,11 @@ export type Instructivo = {
    * todo el equipo. Con la URL directa se puede leer igual: no es información reservada.
    */
   moduleKey?: string;
+  /**
+   * Acción del catálogo de permisos que hace falta tener (por ejemplo `sales.catalog`) para que
+   * la guía aparezca: la pantalla que explica sólo la abre quien la tiene.
+   */
+  accion?: string;
   /** Sólo para dueño y administradores: la pantalla que explica no la abre nadie más. */
   soloAdministracion?: boolean;
   /** Minutos aproximados de lectura y práctica. */
