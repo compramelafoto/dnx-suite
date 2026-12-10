@@ -151,7 +151,7 @@ export default async function PortalInvitacionPage({
             <p className="text-sm">Ya respondiste esta invitación.</p>
             <p className="text-sm text-[var(--fo-muted)]">
               Quedó como: {assignmentStatusLabel(asignacion.status)}. Si te cambió algo, hablá con
-              la coordinación.
+              quien gestiona el evento.
             </p>
           </>
         ) : (

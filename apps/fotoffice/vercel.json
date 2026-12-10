@@ -37,6 +37,10 @@
       "schedule": "*/10 * * * *"
     },
     {
+      "path": "/api/cron/coberturas-calendar-sync",
+      "schedule": "*/10 * * * *"
+    },
+    {
       "path": "/api/cron/agenda-recordatorios",
       "schedule": "0 * * * *"
     },

@@ -20814,6 +20814,18 @@ model CoverageSettings {
   /// A quién avisarle cuando entra una solicitud.
   notifyEmails        String[] @default([])
 
+  /// Si las coberturas se publican en el calendario de Google de la institución. Apagado por
+  /// omisión: subir a una cuenta de Google el horario, la dirección y quién va a cada evento
+  /// tiene que ser un acto deliberado, igual que `publicFormEnabled`.
+  googleCalendarEnabled   Boolean   @default(false)
+  /// El calendario que la app crea la primera vez y reusa siempre. Nulo = todavía no existe.
+  googleCalendarId        String?
+  /// Cuándo terminó la última pasada del cron.
+  googleCalendarSyncAt    DateTime?
+  /// El aviso de la última pasada que falló, para la pantalla de configuración. Nunca lleva
+  /// datos de la cuenta de Google: sólo una frase para quien gestiona.
+  googleCalendarSyncError String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

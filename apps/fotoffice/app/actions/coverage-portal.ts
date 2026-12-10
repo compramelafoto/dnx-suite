@@ -198,7 +198,7 @@ export async function postularseAction(
   revalidatePath("/portal/coberturas");
   revalidatePath(`/portal/coberturas/${callId}`);
 
-  return { error: null, ok: "¡Listo! Quedaste anotado. La coordinación te va a avisar." };
+  return { error: null, ok: "¡Listo! Quedaste anotado. Quien gestiona el evento te va a avisar." };
 }
 
 /**

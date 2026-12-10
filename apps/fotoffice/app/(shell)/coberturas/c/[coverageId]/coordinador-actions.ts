@@ -83,8 +83,8 @@ export async function asignarCoordinadorAction(
     return {
       error: null,
       ok: elegido
-        ? `${elegido.nombre} ya coordinaba esta cobertura: no cambiamos nada.`
-        : "Esta cobertura ya estaba sin coordinador: no cambiamos nada.",
+        ? `${elegido.nombre} ya gestionaba este evento: no cambiamos nada.`
+        : "Esta cobertura ya estaba sin nadie asignado: no cambiamos nada.",
     };
   }
 
@@ -108,7 +108,7 @@ export async function asignarCoordinadorAction(
       actorLabel: user.name ?? user.email,
       // El nombre va en la nota, no sólo el id: el historial tiene que seguir entendiéndose
       // dentro de dos años, aunque esa persona ya no esté en la institución (ver `recordEvent`).
-      note: elegido ? `Coordina ${elegido.nombre}` : "Quedó sin coordinador asignado",
+      note: elegido ? `Gestiona ${elegido.nombre}` : "Quedó sin nadie asignado",
     });
   });
 
@@ -124,7 +124,7 @@ export async function asignarCoordinadorAction(
   } else if (teniaCoordinador) {
     // Quitar no manda correo: no hay ninguna referencia nueva que dar, y escribirle a la
     // organización "ya no hay nadie" la deja peor que antes. Pero su correo anterior sigue
-    // nombrando a la persona que salió, así que quien coordina tiene que saberlo.
+    // nombrando a la persona que salió, así que quien gestiona el evento tiene que saberlo.
     warn =
       "La organización ya tenía el nombre de la persona anterior y no le avisamos del cambio. Asigná a alguien para que sepa a quién llamar.";
   }
@@ -133,8 +133,8 @@ export async function asignarCoordinadorAction(
   return {
     error: null,
     ok: elegido
-      ? `Listo: ${elegido.nombre} coordina esta cobertura.`
-      : "Esta cobertura quedó sin coordinador asignado.",
+      ? `Listo: ${elegido.nombre} gestiona este evento.`
+      : "Esta cobertura quedó sin nadie asignado.",
     warn,
   };
 }

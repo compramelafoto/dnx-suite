@@ -294,14 +294,22 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // que escribe una fila que acabamos de leer bajo el filtro"— y no se puede escribir de otra
     // forma: Prisma no acepta un `where` con relaciones en `update`.
     //
-    // De 23 a 25 el 2026-12-09, por el acceso de la organización a la galería de su evento. Las
-    // dos nuevas son una de cada tipo legítimo: `fotofficeWorkspaceBranding.findUnique` es la que
-    // AVERIGUA de qué institución habla el enlace, a partir del slug de la dirección, y
-    // `coverageGalleryDownload.create` escribe en una tabla que no tiene columna de institución
-    // —cuelga del acceso, que sí la tiene— después de leer esa fila del acceso con su
-    // `workspaceId`. Todo lo demás del módulo nuevo filtra por institución en la consulta.
+    // De 23 a 26 el 2026-12-09, por dos trabajos que entraron juntos.
+    //
+    // Por publicar las coberturas en Google Calendar: `loadWorkspacesConCalendario`, la consulta
+    // del cron. No tiene una institución a la que filtrar porque su trabajo es justamente
+    // averiguar CUÁLES encendieron el interruptor; devuelve ids y nada más. Lo que se lee después
+    // de cada id lo lee `loadCoberturasParaCalendario`, que sí lleva `workspaceId`.
+    //
+    // Por el acceso de la organización a la galería de su evento, dos más, una de cada tipo
+    // legítimo: `fotofficeWorkspaceBranding.findUnique` es la que AVERIGUA de qué institución
+    // habla el enlace, a partir del slug de la dirección, y `coverageGalleryDownload.create`
+    // escribe en una tabla que no tiene columna de institución —cuelga del acceso, que sí la
+    // tiene— después de leer esa fila del acceso con su `workspaceId`.
+    //
+    // Todo lo demás de los dos módulos nuevos filtra por institución en la consulta.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(25);
+    expect(declaradas.length).toBeLessThanOrEqual(26);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

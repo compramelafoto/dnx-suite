@@ -277,7 +277,7 @@ export default async function FichaCoberturaPage({
         {/*
           Lo que la organización autorizó a difundir viaja con la cobertura y no se queda en la
           ficha del pedido: es la regla que va a tener que respetar quien saque las fotos, y
-          quien coordina la copia acá abajo, en el texto que sólo ve el equipo asignado.
+          quien gestiona el evento la copia acá abajo, en el texto que sólo ve el equipo asignado.
         */}
         <div className="space-y-1 rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface-muted)] p-3">
           <p className="text-xs uppercase tracking-wide text-[var(--fo-muted-soft)]">

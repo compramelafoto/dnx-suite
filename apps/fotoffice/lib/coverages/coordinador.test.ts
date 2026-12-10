@@ -233,11 +233,11 @@ describe("el plan de guardar el cambio", () => {
   });
 });
 
-describe("lo que la organización lee sobre quien coordina", () => {
-  it("dice quién es, que coordina, y que no es quien saca las fotos", () => {
+describe("lo que la organización lee sobre quien gestiona el evento", () => {
+  it("dice quién es, que gestiona el evento, y que no es quien saca las fotos", () => {
     const texto = referenciaParaLaOrganizacion("Vane");
     expect(texto).toContain("Vane");
-    expect(texto).toMatch(/coordina/);
+    expect(texto).toMatch(/gestiona el evento/);
     expect(texto).toMatch(/no es quien va a sacar las fotos/i);
   });
 
