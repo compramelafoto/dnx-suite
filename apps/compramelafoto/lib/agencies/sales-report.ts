@@ -28,6 +28,8 @@ export type ReportOrder = {
   totalCents: number;
   platformCommissionCents: number | null;
   items: ReportOrderItem[];
+  /** Lo que Mercado Pago ya le depositó directo a cada fotógrafo del equipo (cobro dividido). */
+  autoPaid?: Array<{ userId: number; cents: number }>;
 };
 
 export type ReportPerson = {
@@ -53,8 +55,12 @@ export type PhotographerSalesRow = {
   paidByClientsCents: number;
   /** Lo que le queda a la agencia por sus fotos digitales, sin el recargo de la plataforma. */
   digitalNetCents: number;
-  /** Lo que la agencia le tiene que pagar. */
+  /** Lo que le corresponde en total por sus fotos digitales. */
   payableCents: number;
+  /** De eso, lo que ya cobró directo por Mercado Pago en el cobro dividido. */
+  autoPaidCents: number;
+  /** Lo que la agencia todavía le tiene que pagar a mano. */
+  pendingCents: number;
 };
 
 export type SalesReport = {
@@ -65,6 +71,8 @@ export type SalesReport = {
     platformCommissionCents: number;
     agencyNetCents: number;
     payableCents: number;
+    autoPaidCents: number;
+    pendingCents: number;
   };
 };
 
@@ -115,6 +123,8 @@ export function buildSalesReport(args: {
         paidByClientsCents: 0,
         digitalNetCents: 0,
         payableCents: 0,
+        autoPaidCents: 0,
+        pendingCents: 0,
         soldIds: new Set(),
         orderIds: new Set(),
       };
@@ -151,14 +161,21 @@ export function buildSalesReport(args: {
         r.digitalNetCents += nets[idx];
       }
     });
+    for (const p of order.autoPaid ?? []) {
+      if (p.cents > 0 && p.userId !== args.ownerUserId) rowFor(p.userId).autoPaidCents += p.cents;
+    }
   }
 
-  const rows: PhotographerSalesRow[] = [...acc.values()].map(({ soldIds, orderIds, ...r }) => ({
-    ...r,
-    photosSold: soldIds.size,
-    orders: orderIds.size,
-    payableCents: r.isOwner ? 0 : Math.round((r.digitalNetCents * r.commissionBps) / 10_000),
-  }));
+  const rows: PhotographerSalesRow[] = [...acc.values()].map(({ soldIds, orderIds, ...r }) => {
+    const payableCents = r.isOwner ? 0 : Math.round((r.digitalNetCents * r.commissionBps) / 10_000);
+    return {
+      ...r,
+      photosSold: soldIds.size,
+      orders: orderIds.size,
+      payableCents,
+      pendingCents: Math.max(0, payableCents - r.autoPaidCents),
+    };
+  });
   rows.sort((a, b) => b.paidByClientsCents - a.paidByClientsCents || b.photosUploaded - a.photosUploaded || a.name.localeCompare(b.name));
 
   return {
@@ -169,6 +186,8 @@ export function buildSalesReport(args: {
       platformCommissionCents: commissionTotal,
       agencyNetCents: paidTotal - commissionTotal,
       payableCents: rows.reduce((s, r) => s + r.payableCents, 0),
+      autoPaidCents: rows.reduce((s, r) => s + r.autoPaidCents, 0),
+      pendingCents: rows.reduce((s, r) => s + r.pendingCents, 0),
     },
   };
 }

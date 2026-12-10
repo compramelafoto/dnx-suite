@@ -3,6 +3,10 @@ import { calculateDistribution } from "@repo/payments/distribution";
 import { pagadorTambienRecibe } from "@/lib/cierre-split-1n/config";
 import { aplicarDeudaOrganizador, calcularRepartoPiloto, type RepartoPiloto } from "./reparto";
 import type { MarcaPiloto } from "./snapshot";
+import { repartirEntreEquipo, type LineaAgencia, type MiembroAgencia } from "./equipo-agencia";
+
+/** Álbum de agencia: quién sacó cada foto del pedido y el equipo con sus porcentajes y receptores. */
+export type EquipoDelPedido = { ownerUserId: number; lineas: LineaAgencia[]; miembros: MiembroAgencia[] };
 
 export type CobroPreparado =
   | {
@@ -50,6 +54,8 @@ export function prepararCobro(params: {
   payerEmail: string;
   /** Correos de los receptores según Mercado Pago, incluido el de la cuenta cobradora. */
   correosReceptores: string[];
+  /** Álbum de agencia con el reparto por equipo encendido; si falta, la agencia cobra todo. */
+  equipo?: EquipoDelPedido | null;
 }): CobroPreparado {
   if (params.estadoPedido !== "PENDING" && params.estadoPedido !== "FAILED") {
     return { ok: false, codigo: "YA_PAGADO" };
@@ -63,7 +69,7 @@ export function prepararCobro(params: {
     return { ok: false, codigo: "PAGADOR_ES_RECEPTOR" };
   }
 
-  const reparto = repartoDelPedido(params);
+  const reparto = conEquipo(repartoDelPedido(params), params.equipo ?? null);
   const partes = partesDelPedido(reparto, params.receivers);
   const { total, distribution, partnerReceiverIds } = armarDistribucion({
     totalPesos: params.totalPesos,
@@ -102,6 +108,27 @@ export function repartoDelPedido(params: {
   return organizador != null ? aplicarDeudaOrganizador(reparto, params.saldoDeudaOrganizador ?? 0, Math.round(params.totalPesos)) : reparto;
 }
 
+/**
+ * Álbum de agencia: saca de la parte del fotógrafo (la agencia) lo de cada fotógrafo del equipo
+ * con cuenta conectada. Lo de los demás queda en la agencia y se anota como pendiente a mano.
+ */
+export function conEquipo(reparto: RepartoPiloto, equipo: EquipoDelPedido | null): RepartoPiloto {
+  if (!equipo) return reparto;
+  const r = repartirEntreEquipo({
+    agenciaPesos: reparto.fotografo,
+    ownerUserId: equipo.ownerUserId,
+    lineas: equipo.lineas,
+    miembros: equipo.miembros,
+  });
+  if (r.equipo.length === 0 && r.pendienteManual.length === 0) return reparto;
+  return {
+    ...reparto,
+    fotografo: r.agencia,
+    ...(r.equipo.length > 0 ? { equipo: r.equipo } : {}),
+    ...(r.pendienteManual.length > 0 ? { equipoPendienteManual: r.pendienteManual } : {}),
+  };
+}
+
 /** Lo que cobra una cuenta de Mercado Pago por un rol en un pedido. */
 export type ParteReparto = { rol: string; receptor: string; pesos: number };
 
@@ -122,6 +149,10 @@ export function partesDelPedido(reparto: RepartoPiloto, r: ReceptoresCobro): Par
   const referidorOrganizador = r.referidorOrganizador ?? null;
   if (referidorOrganizador != null && reparto.referidorOrganizador > 0) {
     partes.push({ rol: "referidor_organizador", receptor: referidorOrganizador, pesos: reparto.referidorOrganizador });
+  }
+  // Fotógrafos del equipo de una agencia: una regla cada uno (`equipo`, `equipo_2`…).
+  for (const m of reparto.equipo ?? []) {
+    if (m.pesos > 0) partes.push({ rol: "equipo", receptor: m.receptor, pesos: m.pesos });
   }
   return partes;
 }
