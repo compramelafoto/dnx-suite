@@ -21180,6 +21180,16 @@ model CoverageDeliverable {
   url                 String?
   notes               String?
   reviewNotes         String?
+
+  /// "SMUGMUG" cuando el álbum vive en SmugMug. Nulo para un enlace suelto.
+  externalProvider String?
+  /// El álbum concreto, p. ej. "/api/v2/album/AbCdEf". Es lo que se le pasa al subidor.
+  externalAlbumUri String?
+  externalAlbumKey String?
+
+  /// ORIGINAL | LIVIANA. Qué tamaño se le ofrece a la organización en la foto suelta.
+  downloadSize String @default("LIVIANA")
+
   approvedByUserId    Int?
   approvedAt          DateTime?
 
@@ -21188,8 +21198,59 @@ model CoverageDeliverable {
 
   coverage    Coverage @relation(fields: [coverageId], references: [id], onDelete: Cascade)
   responsible Member?  @relation(fields: [responsibleMemberId], references: [id], onDelete: SetNull)
+  accesos     CoverageGalleryAccess[]
 
   @@index([coverageId, status])
+}
+
+/// El acceso de una organización a la galería de una cobertura.
+///
+/// Mismo patrón que `FotofficeGaleriaCliente` —token con clave, hash en la base, regenerar y
+/// anular— pero colgado del entregable de la cobertura. `workspaceId` y `clientId` van como
+/// columnas sueltas, sin relación: alcanzan para filtrar y evitan sumarle dos relaciones más a
+/// `Workspace` y `Client`, que son los dos modelos más cargados del esquema compartido.
+model CoverageGalleryAccess {
+  id            String @id @default(cuid())
+  workspaceId   String
+  deliverableId String
+  /// La organización, cuando está en el padrón de clientes.
+  clientId      String?
+  /// A quién se le mandó. Puede ser una persona concreta de la organización.
+  name          String
+  email         String?
+  phone         String?
+
+  tokenHash     String    @unique
+  tokenIssuedAt DateTime
+  revokedAt     DateTime?
+
+  firstSeenAt DateTime?
+  lastSeenAt  DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  deliverable CoverageDeliverable       @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  descargas   CoverageGalleryDownload[]
+
+  @@index([deliverableId])
+  @@index([workspaceId])
+}
+
+/// Qué bajó la organización. Sólo las fotos sueltas: «descargar todas» pasa por SmugMug y eso no
+/// lo vemos. Anular un acceso no borra estas filas: lo que pasó, pasó.
+model CoverageGalleryDownload {
+  id       String @id @default(cuid())
+  accessId String
+  /// La clave de la foto en SmugMug, p. ej. "i-tGfPFZL".
+  imageKey String
+  /// ORIGINAL | LIVIANA
+  size     String
+  at       DateTime @default(now())
+
+  acceso CoverageGalleryAccess @relation(fields: [accessId], references: [id], onDelete: Cascade)
+
+  @@index([accessId, at])
 }
 
 /// Lo propio del módulo para una persona del padrón. 1:1 con `Member`.

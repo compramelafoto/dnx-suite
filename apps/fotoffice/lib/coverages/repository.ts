@@ -994,6 +994,40 @@ export async function loadCallForPortal(input: { workspaceId: string; callId: st
 }
 
 /**
+ * Las entregas de galería de una cobertura. Primer lector de `CoverageDeliverable` en todo el
+ * código: las 44 filas que ya existen nunca se habían mostrado en ninguna pantalla.
+ *
+ * El aislamiento va en el `where`, por la cobertura: una entrega de otra institución no aparece
+ * ni poniendo el id a mano en la dirección.
+ */
+export async function listGalleryDeliverables(input: {
+  workspaceId: string;
+  coverageId: string;
+}) {
+  return prisma.coverageDeliverable.findMany({
+    where: {
+      kind: "GALERIA",
+      coverage: { id: input.coverageId, workspaceId: input.workspaceId },
+    },
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      status: true,
+      url: true,
+      notes: true,
+      dueAt: true,
+      deliveredAt: true,
+      responsibleMemberId: true,
+      externalProvider: true,
+      externalAlbumUri: true,
+      externalAlbumKey: true,
+      downloadSize: true,
+      responsible: { select: { firstName: true, lastName: true } },
+    },
+  });
+}
+
+/**
  * Las coberturas que van al calendario de Google de la institución, con todo lo que el evento
  * necesita decir: los roles, quién va en cada uno y en qué anda.
  *
