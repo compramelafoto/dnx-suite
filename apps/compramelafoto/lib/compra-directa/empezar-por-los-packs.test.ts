@@ -1,7 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { debeMostrarLosPacks, linkProductosSueltos } from "./empezar-por-los-packs";
-import { debeEmpezarPorLosProductos } from "./empezar-por-productos";
+import { debeMostrarLosPacks } from "./empezar-por-los-packs";
 
 const base = { hasPhotos: true, hayPacksVigentes: true, esDelFotografo: false, searchParams: {} };
 
@@ -20,10 +19,8 @@ describe("debeMostrarLosPacks", () => {
     assert.equal(debeMostrarLosPacks({ ...base, esDelFotografo: true }), false);
   });
 
-  it("con fotos, los links a fotos, productos, canje o carpeta abren la galería", () => {
+  it("con fotos, los links al canje, la vista del fotógrafo o una carpeta abren la galería", () => {
     for (const searchParams of [
-      { ver: "fotos" },
-      { ver: "productos" },
       { canje: "1" },
       { preventaPackToken: "x" },
       { vista: "cliente" },
@@ -35,23 +32,8 @@ describe("debeMostrarLosPacks", () => {
   });
 });
 
-describe("linkProductosSueltos", () => {
-  it("agrega ver=productos al link de la galería", () => {
-    assert.equal(linkProductosSueltos("/album/nazaret"), "/album/nazaret?ver=productos");
-    assert.equal(linkProductosSueltos("/album/nazaret?x=1"), "/album/nazaret?x=1&ver=productos");
-  });
-
-  it("con ver=productos, el álbum con fotos ocultas sigue empezando por los productos", () => {
-    assert.equal(
-      debeEmpezarPorLosProductos({
-        hiddenPhotosEnabled: true,
-        initialHasGrant: false,
-        photographerBypassGrant: false,
-        singlesPurchaseReady: true,
-        isAccessBlocked: false,
-        intl: false,
-        searchParams: { ver: "productos" },
-      })
-    , true);
-  });
+it("con packs vigentes no se sale a los productos sueltos", () => {
+  for (const searchParams of [{ ver: "productos" }, { ver: "fotos" }]) {
+    assert.equal(debeMostrarLosPacks({ ...base, searchParams }), true);
+  }
 });

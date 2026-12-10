@@ -120,8 +120,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     enablePrintedPhotos: album.enablePrintedPhotos,
     photos: album.photos,
   });
-  // Packs vigentes (preventa o lista): siguen a la venta después de subir las fotos. El link de
-  // la galería (sin parámetros) abre la página de los packs; acá sólo se ofrecen con un enlace.
+  // Packs vigentes (preventa o lista): siguen a la venta después de subir las fotos y, mientras
+  // los haya, no se venden productos sueltos: la familia va a la página de los packs. El
+  // fotógrafo y el admin sí ven esta pantalla (con un enlace a los packs).
   const packs = album.publicSlug
     ? (await listActivePacksForPublicCatalog(album.id, new Date(), { hasPhotos: true }).catch(() => [])).map((p) => ({
         id: p.id,
@@ -129,8 +130,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       }))
     : [];
   const packsHref = album.publicSlug ? `/album/${album.publicSlug}` : null;
+  if (packsHref && packs.length > 0 && (!esDelFotografo || productos.length === 0)) redirect(packsHref);
   if (productos.length === 0) {
-    if (packsHref && packs.length > 0) redirect(packsHref);
     return <Aviso titulo="Todavía no se puede comprar" texto="Esta galería no tiene productos a la venta." href={galeriaHref} />;
   }
 
