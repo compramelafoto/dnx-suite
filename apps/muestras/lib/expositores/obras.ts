@@ -31,7 +31,7 @@ function topeDeObras(cuantas: number, max: number | null): string | null {
   return exhibitorCountProblem({ current: cuantas, max }) ?? (cuantas >= MAX_WORKS ? `Podés cargar hasta ${MAX_WORKS} obras en esta muestra.` : null);
 }
 const ENLACE_CERRADO = error("El enlace de expositores está cerrado: ya no se reciben obras nuevas.");
-const SIN_BIO = error("Antes de enviar, completá tu biografía: es lo que el público lee de vos.");
+const SIN_BIO = error("Para enviar falta tu biografía: escribí unas líneas sobre vos en «Mi perfil de fotógrafo» y volvé a tocar «Enviar a la organización».");
 
 const esId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 
