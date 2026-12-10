@@ -129,8 +129,8 @@ export default function PreventaPackList({
             const nBenefits = p.benefits?.length ?? 0;
             const phaseBadge =
               p.availabilityPhase === "POST_UPLOAD"
-                ? "Después de subir fotos"
-                : "Antes de subir fotos";
+                ? "Recién con las fotos subidas"
+                : "Desde ya (sigue con las fotos subidas)";
             const phaseClass =
               p.availabilityPhase === "POST_UPLOAD"
                 ? "bg-indigo-50 text-indigo-800"
@@ -427,7 +427,7 @@ export default function PreventaPackList({
         ) : null}
       </div>
       <p className="text-xs text-[#6b7280]">
-        Cada pack se vende en una sola etapa. Si querés vender antes y después, creá dos packs distintos.
+        Subir las fotos no cierra el pack: se vende hasta su fecha «hasta». Si después del acto querés otro precio, creá otro pack con fecha «desde».
       </p>
       {canReorder && (
         <p className="text-xs text-[#6b7280]">
@@ -485,13 +485,13 @@ export default function PreventaPackList({
         <div className="space-y-4">
           {renderPackList(
             preUploadPacks,
-            "Antes de subir fotos",
-            "Se muestran mientras el álbum todavía no tiene fotos publicadas."
+            "Desde ya (sigue con las fotos subidas)",
+            "Se venden desde ya y siguen a la venta cuando subís las fotos, hasta su fecha «hasta»."
           )}
           {renderPackList(
             postUploadPacks,
-            "Después de subir fotos",
-            "Se muestran cuando el álbum ya tiene fotos publicadas."
+            "Recién con las fotos subidas",
+            "Se venden recién cuando el álbum tiene fotos publicadas."
           )}
         </div>
       )}

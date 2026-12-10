@@ -27,6 +27,7 @@ import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import { packSavingsArs } from "@/lib/preventa-canjeable/pack-savings";
 import { splitPackDescription } from "@/lib/preventa-canjeable/pack-list-price";
 import { textosDeCompra } from "@/lib/preventa-canjeable/textos-de-compra";
+import { linkProductosSueltos } from "@/lib/compra-directa/empezar-por-los-packs";
 
 /** El visor 3D trae three.js: se carga recién cuando la familia toca «Ver en 3D». */
 const VistaDemoPlantilla3D = dynamic(() => import("@/components/design-v2/VistaDemoPlantilla3D"), { ssr: false });
@@ -74,7 +75,7 @@ type Catalog = {
     isTestPreview?: boolean;
     /** Demo grabable: la vista de prueba usa el pago simulado y se ve como la de una familia. */
     demoPresentacion?: boolean;
-    /** Ya hay fotos en el álbum: se venden los packs de después de subir fotos (POST_UPLOAD). */
+    /** Ya hay fotos en el álbum: se venden los packs vigentes que no cierran al subir fotos. */
     fotosPublicadas?: boolean;
     school?: { id: number; name: string; logoUrl?: string | null; courses: SchoolCourse[] } | null;
   };
@@ -667,6 +668,33 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
       </header>
 
       <main className={`${PAGE_SHELL} flex flex-col items-stretch gap-10 lg:gap-12 pt-6 sm:pt-8 pb-28 sm:pb-14 lg:pb-16`}>
+        {fotosPublicadas ? (
+          <nav
+            aria-label="Otras opciones"
+            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3 sm:grid-cols-2"
+          >
+            <Link
+              href="/cliente/recuperar-pack"
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#2f7d5b] bg-[#eef6f1] px-4 py-3 text-[#1f5b3f] no-underline"
+            >
+              <span>
+                <strong className="block text-base">Ya pagué mi pack, quiero canjear</strong>
+                <span className="text-sm">Te mandamos de nuevo tu link personal para elegir las fotos.</span>
+              </span>
+              <span aria-hidden className="text-xl">→</span>
+            </Link>
+            <Link
+              href={linkProductosSueltos(`/album/${encodeURIComponent(slug)}`)}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-white px-4 py-3 text-[#1f2328] no-underline"
+            >
+              <span>
+                <strong className="block text-base text-[#a8652e]">Comprar fotos sueltas</strong>
+                <span className="text-sm text-[#4b5563]">Copias digitales o impresas de las fotos que elijas.</span>
+              </span>
+              <span aria-hidden className="text-xl text-[#a8652e]">→</span>
+            </Link>
+          </nav>
+        ) : null}
         {/* 1 — Hero: items-stretch + w-full evita columna estrecha (flex/items-center sobre el padre). */}
         <section className="w-full min-w-0 max-w-6xl mx-auto rounded-2xl bg-white border border-[#e5e7eb] p-5 sm:p-8 lg:p-10 shadow-md">
           <div className="flex w-full min-w-0 flex-col items-stretch gap-5 sm:gap-6 text-center">

@@ -11,6 +11,8 @@ import ProtectedAlbumWrapper from "@/components/photo/ProtectedAlbumWrapper";
 import CompraDirectaFlow from "@/components/compra-directa/CompraDirectaFlow";
 import { productosParaLlevar } from "@/lib/compra-directa/productos-del-album";
 import { cursosDelAlbumParaElLibrito } from "@/lib/compra-directa/cursos-del-album";
+import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
+import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
@@ -118,7 +120,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     enablePrintedPhotos: album.enablePrintedPhotos,
     photos: album.photos,
   });
+  // Packs vigentes (preventa o lista): siguen a la venta después de subir las fotos. El link de
+  // la galería (sin parámetros) abre la página de los packs; acá sólo se ofrecen con un enlace.
+  const packs = album.publicSlug
+    ? (await listActivePacksForPublicCatalog(album.id, new Date(), { hasPhotos: true }).catch(() => [])).map((p) => ({
+        id: p.id,
+        name: p.name,
+      }))
+    : [];
+  const packsHref = album.publicSlug ? `/album/${album.publicSlug}` : null;
   if (productos.length === 0) {
+    if (packsHref && packs.length > 0) redirect(packsHref);
     return <Aviso titulo="Todavía no se puede comprar" texto="Esta galería no tiene productos a la venta." href={galeriaHref} />;
   }
 
@@ -155,6 +167,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           hiddenPhotos: album.hiddenPhotosEnabled,
         }}
         productos={productos}
+        packs={packs}
+        packsHref={packsHref}
         conPermiso={conPermiso}
         selfieSinFotos={album.hiddenPhotosEnabled && visible.initialHasGrant && visible.photos.length === 0}
         photos={photos}
