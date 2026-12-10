@@ -129,9 +129,10 @@ function buildDiagnostics(input: {
     }
     if (
       pack.isActive &&
-      pack.availabilityPhase &&
-      ((pack.availabilityPhase === "PRE_UPLOAD" && pack.albumHasPhotos) ||
-        (pack.availabilityPhase === "POST_UPLOAD" && !pack.albumHasPhotos))
+      // Subir las fotos no cierra los packs PRE_UPLOAD (siguen hasta su validUntil): sólo
+      // desentona un POST_UPLOAD activo en un álbum que todavía no tiene fotos.
+      pack.availabilityPhase === "POST_UPLOAD" &&
+      !pack.albumHasPhotos
     ) {
       alerts.push({
         code: `pack_phase_mismatch_${pack.id}`,
