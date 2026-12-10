@@ -4728,6 +4728,35 @@ model SchoolCopiesPrintJob {
   @@index([photographerUserId, printBatchName])
 }
 
+/// Pedidos escolares (CLF): aviso «Listo para retirar» que el fotógrafo le mandó a la familia.
+/// Una fila por pedido de la línea; mientras exista, un pedido «Para entregar» se ve «Listo para retirar».
+model SchoolPickupNotice {
+  id                 Int      @id @default(autoincrement())
+  photographerUserId Int
+  /// TIENDA_ESCOLAR (PreCompraOrder.id) | PACK_EXTERNO (Order.id del pack) | COMPRA_APARTE (Order.id)
+  orderKind          String
+  orderId            Int
+  /// A dónde se mandó el último aviso; null si el pedido no tiene correo real.
+  email              String?
+  sentAt             DateTime
+  sendCount          Int      @default(1)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([orderKind, orderId])
+  @@index([photographerUserId])
+}
+
+/// Pedidos escolares (CLF): el último mensaje de retiro que escribió el fotógrafo, para ofrecérselo de nuevo.
+model SchoolPickupMessage {
+  id                 Int      @id @default(autoincrement())
+  photographerUserId Int      @unique
+  subject            String
+  body               String
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
 model SchoolPhotoChooserSetting {
   id              Int      @id @default(autoincrement())

@@ -27,7 +27,7 @@ export type ContadorPaso = {
   cantidad: number;
 };
 
-/** Los siete contadores, en el orden de la línea (los pedidos fuera de la línea no cuentan). */
+/** Los ocho contadores, en el orden de la línea (los pedidos fuera de la línea no cuentan). */
 export function contadoresPorPaso(ubicaciones: UbicacionEnEmbudo[]): ContadorPaso[] {
   const conteo = contarPorPaso(ubicaciones);
   return PASOS_EMBUDO.map((paso) => ({
@@ -64,6 +64,9 @@ export function pedidosParaTarjetas<T extends { paso: UbicacionEnEmbudo; nombre:
 /** Lo que el tablero necesita de un pedido para saber si se puede adelantar. */
 export type PedidoParaAdelantar = {
   paso: UbicacionEnEmbudo;
+  /** Qué pedido es (para el aviso de retiro, que se guarda por pedido). */
+  kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO" | "COMPRA_APARTE";
+  id?: number;
   isDemo?: boolean;
   disenos: Array<{
     id: number;
@@ -110,7 +113,8 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
  * - Para imprimir → En imprenta: arma un lote con sus librititos aprobados y, si es un pedido de
  *   sólo copias sueltas, con sus copias; si es de la tienda escolar sin librito, marca sus ítems.
  * - En imprenta → Para entregar: marca impresos los librititos (o los ítems "en la escuela").
- * - Para entregar → Entregado: marca entregados los librititos (o los ítems).
+ * - Para entregar (o Listo para retirar) → Entregado: marca entregados los librititos (o los ítems).
+ *   «Listo para retirar» no se alcanza arrastrando: se llega mandando el aviso a la familia.
  */
 export function planDeAdelanto(p: PedidoParaAdelantar): PlanDeAdelanto {
   const items = p.items ?? [];
@@ -205,7 +209,8 @@ export function planDeAdelanto(p: PedidoParaAdelantar): PlanDeAdelanto {
       return { puede: false, motivo: "No encontré qué marcar como impreso: hacelo desde Pedidos escolares." };
     }
 
-    case "PARA_ENTREGAR": {
+    case "PARA_ENTREGAR":
+    case "LISTO_PARA_RETIRAR": {
       const ids = p.disenos.filter((d) => d.printedAt && !d.deliveredAt).map((d) => d.id);
       const copias = copiasSi((c) => Boolean(c.printedAt) && !c.deliveredAt);
       if (ids.length > 0 || copias.length > 0) {
@@ -251,6 +256,7 @@ export const PASO_ANTERIOR: Partial<Record<PasoEmbudo, PasoEmbudo>> = {
   PARA_IMPRIMIR: "REVISAR_DISENO",
   EN_IMPRENTA: "PARA_IMPRIMIR",
   PARA_ENTREGAR: "EN_IMPRENTA",
+  LISTO_PARA_RETIRAR: "PARA_ENTREGAR",
   ENTREGADO: "PARA_ENTREGAR",
 };
 
@@ -259,6 +265,7 @@ const AL_VOLVER: Partial<Record<PasoEmbudo, string>> = {
   PARA_IMPRIMIR: "Se des-aprueba el librito: lo revisás y lo aprobás de nuevo (se rehace el PDF).",
   EN_IMPRENTA: "Sale del lote de impresión.",
   PARA_ENTREGAR: "Se borra la marca de impreso.",
+  LISTO_PARA_RETIRAR: "Se borra el aviso de retiro (el correo que ya llegó no se puede borrar).",
   ENTREGADO: "Se borra la marca de entregado.",
 };
 
@@ -274,6 +281,19 @@ export function planDeRetroceso(p: PedidoParaAdelantar): PlanDeAdelanto {
     return {
       puede: false,
       motivo: p.paso === "POR_CANJEAR" ? "Es el primer paso." : "Antes de este paso, el pedido dependía de la familia.",
+    };
+  }
+  // Desde «Listo para retirar» sólo se borra el aviso: las piezas siguen impresas.
+  if (p.paso === "LISTO_PARA_RETIRAR") {
+    if (!p.kind || p.id == null) return { puede: false, motivo: "No encontré el pedido: volvelo desde Pedidos escolares." };
+    return {
+      puede: true,
+      destino: anterior,
+      explicacion: AL_VOLVER.LISTO_PARA_RETIRAR ?? "",
+      aviso: null,
+      llamadas: [
+        { url: "/api/fotografo/escolar/volver-paso", body: { desde: p.paso, pedidos: [{ kind: p.kind, id: p.id }] } },
+      ],
     };
   }
   const disenos = p.disenos.map((d) => d.id);

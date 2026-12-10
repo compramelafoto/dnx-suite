@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { coincideBusqueda, contadoresPorPaso, pedidosParaTarjetas, planDeAdelanto, planDeRetroceso } from "./pantalla-pedidos";
 
 describe("contadores de la pantalla", () => {
-  it("son los siete pasos en orden, con su cantidad, sin los pedidos fuera de la línea", () => {
+  it("son los ocho pasos en orden, con su cantidad, sin los pedidos fuera de la línea", () => {
     const c = contadoresPorPaso([
       "REVISAR_DISENO",
       "REVISAR_DISENO",
@@ -15,11 +15,11 @@ describe("contadores de la pantalla", () => {
     ]);
     assert.deepEqual(
       c.map((x) => x.paso),
-      ["POR_CANJEAR", "REVISAR_DISENO", "CAMBIOS_PEDIDOS", "PARA_IMPRIMIR", "EN_IMPRENTA", "PARA_ENTREGAR", "ENTREGADO"],
+      ["POR_CANJEAR", "REVISAR_DISENO", "CAMBIOS_PEDIDOS", "PARA_IMPRIMIR", "EN_IMPRENTA", "PARA_ENTREGAR", "LISTO_PARA_RETIRAR", "ENTREGADO"],
     );
     assert.deepEqual(
       c.map((x) => x.cantidad),
-      [0, 2, 0, 0, 1, 0, 1],
+      [0, 2, 0, 0, 1, 0, 0, 1],
     );
     assert.equal(c[1].numero, 2);
     assert.equal(c[1].titulo, "Revisar diseño");
@@ -169,6 +169,29 @@ describe("búsqueda", () => {
 });
 
 describe("volver un pedido al paso anterior", () => {
+  it("desde «Listo para retirar» sólo borra el aviso del pedido", () => {
+    const plan = planDeRetroceso({
+      paso: "LISTO_PARA_RETIRAR",
+      kind: "PACK_EXTERNO",
+      id: 77,
+      disenos: [{ id: 5, status: "EXPORTED", printedAt: "2026-11-03" }],
+    });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "PARA_ENTREGAR");
+    assert.deepEqual(plan.llamadas, [
+      { url: "/api/fotografo/escolar/volver-paso", body: { desde: "LISTO_PARA_RETIRAR", pedidos: [{ kind: "PACK_EXTERNO", id: 77 }] } },
+    ]);
+  });
+
+  it("desde «Listo para retirar» se entrega igual que desde «Para entregar»", () => {
+    const plan = planDeAdelanto({
+      paso: "LISTO_PARA_RETIRAR",
+      disenos: [{ id: 5, status: "EXPORTED", sentToPrintAt: "2026-11-01", printedAt: "2026-11-03" }],
+    });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "ENTREGADO");
+  });
+
   it("no se vuelve desde por canjear ni desde revisar diseño", () => {
     assert.equal(planDeRetroceso({ paso: "POR_CANJEAR", disenos: [] }).puede, false);
     assert.equal(planDeRetroceso({ paso: "REVISAR_DISENO", disenos: [{ id: 1, status: "PENDING_PHOTOGRAPHER_APPROVAL" }] }).puede, false);
