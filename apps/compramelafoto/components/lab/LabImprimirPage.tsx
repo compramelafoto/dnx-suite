@@ -540,7 +540,7 @@ export default function LabImprimirPage({
       labProducts.forEach((p) => {
         const productName = p.name.split(" - ")[0].trim();
         const size = p.size || itemToDuplicate.size;
-        const finish = (p.acabado as Finish) || (itemToDuplicate.finish as Finish);
+        const finish = (p.acabado?.toUpperCase() as Finish) || (itemToDuplicate.finish as Finish);
         if (!size || !finish) return;
         const key = `${productName}::${size}::${finish}`;
         if (!unique.has(key)) {
@@ -644,7 +644,7 @@ export default function LabImprimirPage({
         // Buscar producto que coincida con tamaño y acabado
         const matchingProduct = labProducts.find(p => {
           const matchesSize = p.size === bulkSize || (!p.size && !bulkSize);
-          const matchesFinish = p.acabado === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
+          const matchesFinish = p.acabado?.toUpperCase() === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
           return matchesSize && matchesFinish;
         });
         
@@ -678,7 +678,7 @@ export default function LabImprimirPage({
         // Buscar producto que coincida con tamaño y acabado
         const matchingProduct = labProducts.find(p => {
           const matchesSize = p.size === bulkSize || (!p.size && !bulkSize);
-          const matchesFinish = p.acabado === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
+          const matchesFinish = p.acabado?.toUpperCase() === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
           return matchesSize && matchesFinish;
         });
         
@@ -878,7 +878,7 @@ export default function LabImprimirPage({
                                   }
                                   // Si el producto tiene un acabado específico, actualizarlo
                                   if (matchingProduct.acabado) {
-                                    setBulkFinish(matchingProduct.acabado as Finish);
+                                    setBulkFinish(matchingProduct.acabado?.toUpperCase() as Finish);
                                   }
                                 }
                               }}
@@ -910,7 +910,7 @@ export default function LabImprimirPage({
                                 const matchingProduct = labProducts.find(p => {
                                   const pName = p.name.split(' - ')[0].trim();
                                   const matchesSize = p.size === newSize;
-                                  const matchesFinish = p.acabado === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
+                                  const matchesFinish = p.acabado?.toUpperCase() === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
                                   return pName === bulkProductName && matchesSize && matchesFinish;
                                 }) || labProducts.find(p => {
                                   const pName = p.name.split(' - ')[0].trim();
@@ -919,21 +919,21 @@ export default function LabImprimirPage({
                                 if (matchingProduct) {
                                   setBulkProductId(matchingProduct.id);
                                   if (matchingProduct.acabado) {
-                                    setBulkFinish(matchingProduct.acabado as Finish);
+                                    setBulkFinish(matchingProduct.acabado?.toUpperCase() as Finish);
                                   }
                                 }
                               } else {
                                 // Si no hay producto seleccionado, buscar cualquier producto que coincida con tamaño + acabado
                                 const matchingProduct = labProducts.find(p => {
                                   const matchesSize = p.size === newSize || (!p.size && !newSize);
-                                  const matchesFinish = p.acabado === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
+                                  const matchesFinish = p.acabado?.toUpperCase() === bulkFinish || (!p.acabado && bulkFinish === "BRILLO");
                                   return matchesSize && matchesFinish;
                                 });
                                 if (matchingProduct) {
                                   setBulkProductId(matchingProduct.id);
                                   setBulkProductName(matchingProduct.name.split(' - ')[0].trim());
                                   if (matchingProduct.acabado) {
-                                    setBulkFinish(matchingProduct.acabado as Finish);
+                                    setBulkFinish(matchingProduct.acabado?.toUpperCase() as Finish);
                                   }
                                 }
                               }
@@ -972,7 +972,7 @@ export default function LabImprimirPage({
                                 const matchingProduct = labProducts.find(p => {
                                   const pName = p.name.split(' - ')[0].trim();
                                   const matchesSize = p.size === bulkSize;
-                                  const matchesFinish = p.acabado === newFinish || (!p.acabado && newFinish === "BRILLO");
+                                  const matchesFinish = p.acabado?.toUpperCase() === newFinish || (!p.acabado && newFinish === "BRILLO");
                                   return pName === bulkProductName && matchesSize && matchesFinish;
                                 }) || labProducts.find(p => {
                                   const pName = p.name.split(' - ')[0].trim();
@@ -985,7 +985,7 @@ export default function LabImprimirPage({
                                 // Si no hay producto seleccionado, buscar cualquier producto que coincida con tamaño + acabado
                                 const matchingProduct = labProducts.find(p => {
                                   const matchesSize = p.size === bulkSize || (!p.size && !bulkSize);
-                                  const matchesFinish = p.acabado === newFinish || (!p.acabado && newFinish === "BRILLO");
+                                  const matchesFinish = p.acabado?.toUpperCase() === newFinish || (!p.acabado && newFinish === "BRILLO");
                                   return matchesSize && matchesFinish;
                                 });
                                 if (matchingProduct) {
@@ -1100,7 +1100,7 @@ export default function LabImprimirPage({
                           ? labProducts.find(p => {
                               const pName = p.name.split(' - ')[0].trim();
                               const matchesSize = p.size === item.size || (!p.size && !item.size);
-                              const matchesFinish = p.acabado === item.finish || (!p.acabado && !item.finish);
+                              const matchesFinish = p.acabado?.toUpperCase() === item.finish?.toUpperCase() || (!p.acabado && !item.finish);
                               return pName === productName && matchesSize && matchesFinish;
                             }) || labProducts.find(p => {
                               // Fallback: buscar solo por nombre + tamaño si no hay match con acabado
@@ -1193,7 +1193,7 @@ export default function LabImprimirPage({
                               const matchingProduct = labProducts.find(p => {
                                 const pName = p.name.split(' - ')[0].trim();
                                 const matchesSize = p.size === item.size;
-                                const matchesFinish = p.acabado === newFinish || (!p.acabado && newFinish === "BRILLO");
+                                const matchesFinish = p.acabado?.toUpperCase() === newFinish || (!p.acabado && newFinish === "BRILLO");
                                 return pName === item.productName && matchesSize && matchesFinish;
                               }) || labProducts.find(p => {
                                 // Fallback: buscar solo por nombre + tamaño
@@ -1226,20 +1226,13 @@ export default function LabImprimirPage({
                             if (selectedProduct) {
                               // Obtener el nombre del producto sin tamaño
                               const prodName = productName || selectedProduct.name.split(' - ')[0].trim();
-                              // Buscar el primer producto con ese nombre que tenga el tamaño actual o el primero disponible
-                              const matchingProduct = labProducts.find(p => {
-                                const pName = p.name.split(' - ')[0].trim();
-                                return pName === prodName && (p.size === item.size || !item.size);
-                              }) || labProducts.find(p => {
-                                const pName = p.name.split(' - ')[0].trim();
-                                return pName === prodName;
-                              });
-                              
-                              updateItem(index, { 
-                                productId: matchingProduct?.id || productId,
+                              // La tarjeta ya eligió el producto exacto para el tamaño nuevo.
+                              // Antes se volvía a buscar con item.size, que todavía tenía el tamaño
+                              // anterior, y el precio quedaba un paso atrás del tamaño elegido.
+                              updateItem(index, {
+                                productId: selectedProduct.id,
                                 productName: prodName,
-                                // Si el producto tiene un tamaño específico y es diferente al actual, actualizarlo
-                                ...(matchingProduct?.size && matchingProduct.size !== item.size ? { size: matchingProduct.size } : {})
+                                ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
                               });
                             }
                           }}
@@ -1381,7 +1374,7 @@ export default function LabImprimirPage({
                         productId: match?.id ?? null,
                         productName: selectedName,
                         ...(match?.size ? { size: match.size } : {}),
-                        ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                        ...(match?.acabado ? { finish: match.acabado?.toUpperCase() as Finish } : {}),
                       });
                     }}
                   >
@@ -1398,7 +1391,13 @@ export default function LabImprimirPage({
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.size}
-                    onChange={(e) => updateItem(index, { size: e.target.value })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newSize = e.target.value;
+                      const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
+                      const m = same.find((p) => p.acabado?.toUpperCase() === item.finish?.toUpperCase()) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado?.toUpperCase() as Finish } : {}) } : {}) });
+                    }}
                   >
                     {sizes.map((s) => (
                       <option key={s} value={s}>
@@ -1412,7 +1411,12 @@ export default function LabImprimirPage({
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.finish}
-                    onChange={(e) => updateItem(index, { finish: e.target.value as Finish })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newFinish = e.target.value as Finish;
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado?.toUpperCase() === newFinish);
+                      updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
+                    }}
                   >
                     {(finishes.length ? finishes : ["Brillo", "Mate"]).map((f) => (
                       <option key={f} value={f === "Brillo" ? "BRILLO" : f === "Mate" ? "MATE" : f}>

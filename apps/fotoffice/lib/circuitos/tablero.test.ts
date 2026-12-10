@@ -102,6 +102,7 @@ describe("cargarTablero", () => {
     const j1 = t.columnas[0]!.tarjetas[0]!;
     expect(j1).toEqual({
       journeyId: "j1",
+      sujetoId: "l1",
       sujeto: { titulo: "Laura", subtitulo: "Boda", href: "/consultas/l1" },
       numero: null,
       diasEnEtapa: 1,

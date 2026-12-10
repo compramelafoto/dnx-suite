@@ -423,7 +423,7 @@ export default function ComprarClient() {
         products.find((p) => {
           return normalizeProductName(p.name) === normalized &&
             (p.size || null) === size &&
-            (p.acabado || null) === finish;
+            (p.acabado?.toUpperCase() || null) === finish;
         }) ||
         products.find((p) => {
           return normalizeProductName(p.name) === normalized &&
@@ -1114,7 +1114,7 @@ export default function ComprarClient() {
                     productId: pick.id,
                     productName: pick.name.split(" - ")[0].trim(),
                     ...(pick.size && pick.size !== item.size ? { size: pick.size } : {}),
-                    ...(pick.acabado ? { finish: pick.acabado as Finish } : {}),
+                    ...(pick.acabado ? { finish: pick.acabado?.toUpperCase() as Finish } : {}),
                   };
                 }
               }
@@ -2018,7 +2018,7 @@ export default function ComprarClient() {
                               setBulkProductName(selectedName);
                               setBulkProductId(match.id);
                               if (match.size && match.size !== bulkSize) setBulkSize(match.size);
-                              if (match.acabado) setBulkFinish(match.acabado as Finish);
+                              if (match.acabado) setBulkFinish(match.acabado?.toUpperCase() as Finish);
                             }
                           }}
                         >
@@ -2283,7 +2283,7 @@ export default function ComprarClient() {
                           updateItem(index, {
                             tipo: "impresa",
                             size: pick?.size || validSize,
-                            ...(pick?.acabado ? { finish: pick.acabado as Finish } : {}),
+                            ...(pick?.acabado ? { finish: pick.acabado?.toUpperCase() as Finish } : {}),
                             ...(pick ? { productId: pick.id, productName: pick.name.split(" - ")[0].trim() } : {}),
                           });
                         }
@@ -2305,17 +2305,14 @@ export default function ComprarClient() {
                         const selectedProduct = labProducts.find((p) => p.id === productId);
                         if (selectedProduct) {
                           const prodName = productName || selectedProduct.name.split(" - ")[0].trim();
-                          const match =
-                            labProducts.find((p) => {
-                              const pName = p.name.split(" - ")[0].trim();
-                              return pName === prodName && (p.size === item.size || !item.size);
-                            }) ||
-                            labProducts.find((p) => p.name.split(" - ")[0].trim() === prodName);
+                          // La tarjeta ya eligió el producto exacto (nombre + tamaño + acabado).
+                          // Antes se volvía a buscar con item.size, que todavía tenía el tamaño
+                          // anterior, y el precio quedaba un paso atrás del tamaño elegido.
                           updateItem(index, {
-                            productId: match?.id || productId,
+                            productId: selectedProduct.id,
                             productName: prodName,
-                            ...(match?.size && match.size !== item.size ? { size: match.size } : {}),
-                            ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                            ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
+                            ...(selectedProduct.acabado ? { finish: selectedProduct.acabado?.toUpperCase() as Finish } : {}),
                           });
                         }
                       }}
@@ -2605,7 +2602,7 @@ export default function ComprarClient() {
                         productId: match?.id ?? null,
                         productName: selectedName,
                         ...(match?.size ? { size: match.size } : {}),
-                        ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                        ...(match?.acabado ? { finish: match.acabado?.toUpperCase() as Finish } : {}),
                       });
                     }}
                   >
@@ -2623,7 +2620,13 @@ export default function ComprarClient() {
                 <Select
                   className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                   value={item.size}
-                  onChange={(e) => updateItem(index, { size: e.target.value })}
+                  onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newSize = e.target.value;
+                      const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
+                      const m = same.find((p) => p.acabado?.toUpperCase() === item.finish?.toUpperCase()) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado?.toUpperCase() as Finish } : {}) } : {}) });
+                    }}
                   disabled={tipo === "digital"}
                 >
                   {sizes.map((s) => (
@@ -2638,7 +2641,12 @@ export default function ComprarClient() {
                 <Select
                   className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                   value={item.finish}
-                  onChange={(e) => updateItem(index, { finish: e.target.value as Finish })}
+                  onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newFinish = e.target.value as Finish;
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado?.toUpperCase() === newFinish);
+                      updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
+                    }}
                   disabled={tipo === "digital"}
                 >
                   {finishes.map((f) => (

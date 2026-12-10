@@ -105,7 +105,8 @@ describe("plazo, formulario, ics y token", () => {
     const ics = armarIcs({ uid: "t1@fotoffice", inicio: new Date("2026-11-09T13:00:00Z"), fin: new Date("2026-11-09T13:30:00Z"), titulo: "Llamada, DNX", lugar: "Rosario; Santa Fe", ahora: AHORA });
     expect(ics).toContain("DTSTART:20261109T130000Z");
     expect(ics).toContain("SUMMARY:Llamada\\, DNX");
-    expect(ics).toContain("LOCATION:Rosario\; Santa Fe");
+    // El punto y coma separa parámetros en el formato .ics: tiene que viajar escapado.
+    expect(ics).toContain("LOCATION:Rosario\\; Santa Fe");
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
   });
 

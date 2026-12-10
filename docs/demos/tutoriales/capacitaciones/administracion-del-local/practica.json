@@ -1,0 +1,662 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Abrir y cerrar el local",
+    "tareas": [
+      {
+        "id": "ad-m1-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu lista de apertura y tu lista de cierre del local, con los pasos en el orden en que los hacés (AD01 y AD04).",
+        "ayuda": "Incluí lo de FOTOFFICE (abrir el turno, mirar «En curso», el arqueo) y lo del local (luces, cajón, Caja Fuerte)."
+      },
+      {
+        "id": "ad-m1-t2",
+        "tipo": "texto",
+        "consigna": "La próxima vez que cambies de turno con una compañera, hagan el pase contando juntas. Contá cómo salió: cuánto esperaba el sistema, cuánto contaron y si hubo que explicar algo (AD03)."
+      },
+      {
+        "id": "ad-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué parte de la apertura o el cierre se te pasa más seguido?",
+        "opciones": [
+          "Abrir el turno antes de la primera venta",
+          "Anotar los gastos del día antes de contar",
+          "Registrar el pase a la Caja Fuerte",
+          "Mirar los vencidos en «En curso»",
+          "Ninguna, las hago siempre"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué conviene hacer antes de atender a la primera persona del día?",
+        "opciones": [
+          "Abrir el turno de la caja",
+          "Mandar los pedidos al laboratorio",
+          "Cargar los gastos de ayer",
+          "Revisar los reportes del mes"
+        ],
+        "correcta": 0,
+        "explicacion": "Se puede vender con el turno cerrado, pero esas ventas no entran en la cuenta del cierre (AD02)."
+      },
+      {
+        "pregunta": "Contaste 18.500 pesos y el sistema tiene anotado 20.000. ¿Qué escribís al abrir el turno?",
+        "opciones": [
+          "1.500, la diferencia",
+          "18.500, lo que contaste",
+          "20.000, lo que dice el sistema",
+          "Nada: esperás a que llegue Daniel"
+        ],
+        "correcta": 1,
+        "explicacion": "Siempre se escribe lo que contaste; el sistema carga solo el faltante al abrir (AD02)."
+      },
+      {
+        "pregunta": "Llegás y la caja que abrió tu compañera sigue abierta. ¿Qué hacés?",
+        "opciones": [
+          "Vendés sin turno hasta que ella vuelva",
+          "Abrís un turno nuevo encima",
+          "Contás el dinero y cerrás su turno con el pase, y después abrís el tuyo",
+          "Le cerrás el turno con el número que espera el sistema"
+        ],
+        "correcta": 2,
+        "explicacion": "El pase de turno: quien llega cuenta lo que recibe, cierra el turno anterior y abre el suyo (AD03)."
+      },
+      {
+        "pregunta": "¿Por qué conviene contar el cajón con la compañera presente en el cambio de turno?",
+        "opciones": [
+          "Porque si hay diferencia, ella todavía puede explicarla",
+          "Porque el sistema lo exige",
+          "Para terminar más rápido",
+          "Porque una sola persona no puede abrir la caja"
+        ],
+        "correcta": 0,
+        "explicacion": "Si la diferencia aparece cuando ella ya se fue, la explicación llega tarde (AD03)."
+      },
+      {
+        "pregunta": "¿Cuál es el primer paso del cierre?",
+        "opciones": [
+          "Apagar la compu",
+          "Anotar los gastos del día que salieron del cajón",
+          "Guardar el dinero en la Caja Fuerte",
+          "Contar los billetes"
+        ],
+        "correcta": 1,
+        "explicacion": "Si cerrás sin anotar un gasto, la caja da faltante (AD04)."
+      },
+      {
+        "pregunta": "¿FOTOFFICE te avisa al cerrar que hay un trabajo vencido?",
+        "opciones": [
+          "Solo los sábados",
+          "Sí, con un correo a cada empleada",
+          "No: los atrasos se ven en rojo en los tableros y hay que mirarlos al abrir y al cerrar",
+          "Sí, no te deja cerrar la caja"
+        ],
+        "correcta": 2,
+        "explicacion": "El sistema no avisa cuando una etapa vence; se ve en «En curso» y en «Mis tareas» (AD04)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Cobrar en el mostrador",
+    "tareas": [
+      {
+        "id": "ad-m2-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje de WhatsApp que le mandarías a un cliente que va a pagar una seña de 6.000 pesos por transferencia: pasale los datos y decile qué va a pasar cuando transfiera (AD07).",
+        "ayuda": "No hace falta escribir el alias real: poné [alias]."
+      },
+      {
+        "id": "ad-m2-t2",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera mirando: en el Cobrador armá un ticket con dos productos, elegí «Efectivo» y probá el vuelto con «Paga con». No toques «Cobrar»: al terminar vaciá el ticket con el tacho. Contá qué te costó encontrar (AD05 y AD06).",
+        "ayuda": "Es una práctica: si cobrás por error, anulá la venta en «Ventas hechas» con el motivo «venta de práctica» y avisale a Daniel."
+      },
+      {
+        "id": "ad-m2-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué medio de pago te genera más dudas al cobrar?",
+        "opciones": [
+          "Efectivo y el vuelto",
+          "Transferencia",
+          "Mercado Pago con el QR",
+          "Tarjeta",
+          "Cuando paga con dos medios"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente compra algo chico y apurado. ¿Hace falta cargarlo en el Cobrador?",
+        "opciones": [
+          "Solo si paga con tarjeta",
+          "No, se anota en un papel y se carga al cierre",
+          "Sí: una venta que no se carga no entra a la Caja ni baja el stock",
+          "No, si es menos de 2.000 pesos"
+        ],
+        "correcta": 2,
+        "explicacion": "Todo pasa por el Cobrador; si no, al cierre aparece como sobrante (AD05)."
+      },
+      {
+        "pregunta": "Un cliente pagó por transferencia y marcaste «Efectivo». ¿Qué pasa al cierre?",
+        "opciones": [
+          "La caja da faltante: el sistema espera en el cajón un dinero que no está",
+          "El sistema lo corrige solo",
+          "La caja da sobrante",
+          "Nada, es lo mismo"
+        ],
+        "correcta": 0,
+        "explicacion": "El efectivo va a la caja del mostrador; lo demás, a la cuenta digital (AD06)."
+      },
+      {
+        "pregunta": "El cliente te muestra la captura de una transferencia. ¿Qué hacés?",
+        "opciones": [
+          "Confirmás que el dinero llegó con «Verificar pago» o, si no se puede, mirás bien el comprobante en su celular",
+          "Le pedís que te la reenvíe a tu celular",
+          "La das por buena y entregás",
+          "Le pedís que pague en efectivo"
+        ],
+        "correcta": 0,
+        "explicacion": "Una captura no es dinero acreditado (AD07)."
+      },
+      {
+        "pregunta": "¿Dónde se anota un pago al cadete con dinero del cajón?",
+        "opciones": [
+          "No se anota: es poco",
+          "Como «+ Otro» en el ticket",
+          "Con «Egreso» en el Cobrador o en Caja → «Anotar ingreso o gasto»",
+          "En una nota de la venta siguiente"
+        ],
+        "correcta": 2,
+        "explicacion": "Todo lo que sale del cajón se anota en el momento (AD08)."
+      },
+      {
+        "pregunta": "Cobraste un producto equivocado. ¿Cómo se corrige?",
+        "opciones": [
+          "Se deja así y se avisa a fin de mes",
+          "Se carga un ingreso manual por la diferencia",
+          "Se borra la venta",
+          "Se anula la venta en Ventas → «Ventas hechas» con el motivo y se vuelve a cobrar bien"
+        ],
+        "correcta": 3,
+        "explicacion": "Anular devuelve el stock y saca el dinero de la cuenta donde había entrado (AD08)."
+      },
+      {
+        "pregunta": "¿Por qué no se carga a mano en Caja el cobro de una venta o de un trabajo?",
+        "opciones": [
+          "Porque solo lo puede hacer Daniel",
+          "Porque no tiene categoría",
+          "Porque está prohibido cargar ingresos",
+          "Porque ya entra solo desde el Cobrador o el pedido, y quedaría dos veces"
+        ],
+        "correcta": 3,
+        "explicacion": "Si además lo cargás a mano, queda duplicado y la caja da sobrante (AD08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · El cierre de caja",
+    "tareas": [
+      {
+        "id": "ad-m3-t1",
+        "tipo": "texto",
+        "consigna": "En tu próximo cierre, antes de contar, escribí de memoria los gastos del día y después comparalos con Caja → Movimientos. Contá qué encontraste (AD11).",
+        "ayuda": "Si encontraste un gasto sin anotar, decí cuál y cómo lo cargaste."
+      },
+      {
+        "id": "ad-m3-t2",
+        "tipo": "texto",
+        "consigna": "Abrí Caja → «Arqueos» y mirá los últimos diez turnos. ¿Cuántos tuvieron diferencia? ¿Se repite en algún día o en algún horario? (AD11)"
+      },
+      {
+        "id": "ad-m3-t3",
+        "tipo": "texto",
+        "consigna": "Escribí cómo explicarías en «¿Por qué no cuadra?» un faltante de 1.000 pesos cuyo motivo no encontraste, después de revisar todo (AD10)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo calcula FOTOFFICE lo que debería haber en el cajón?",
+        "opciones": [
+          "Fondo de apertura + lo que entró en efectivo − lo que salió del cajón",
+          "Lo que contó la compañera anterior",
+          "El saldo de la Caja Fuerte",
+          "Todas las ventas del día"
+        ],
+        "correcta": 0,
+        "explicacion": "Lo esperado es esa cuenta simple, que hace el sistema (AD09)."
+      },
+      {
+        "pregunta": "Guardaste dinero en la Caja Fuerte y no registraste el pase. ¿Qué pasa mañana?",
+        "opciones": [
+          "El sistema lo detecta y hace el pase solo",
+          "Al abrir aparece un «Faltante al abrir el turno» por ese importe",
+          "Aparece como gasto en los reportes",
+          "Nada"
+        ],
+        "correcta": 1,
+        "explicacion": "Por eso se deja marcado «Registrar el pase» al cerrar (AD09)."
+      },
+      {
+        "pregunta": "¿Cuál es la causa más común de un faltante?",
+        "opciones": [
+          "Un robo",
+          "Un error de FOTOFFICE",
+          "Una venta con tarjeta",
+          "Un gasto del día que quedó sin anotar"
+        ],
+        "correcta": 3,
+        "explicacion": "Antes de explicar una diferencia, fijate si falta cargar un gasto (AD10)."
+      },
+      {
+        "pregunta": "La caja da un faltante de 300 pesos. ¿Qué no se hace nunca?",
+        "opciones": [
+          "Volver a contar",
+          "Revisar los movimientos del día",
+          "Escribir la explicación",
+          "Poner dinero propio para tapar el faltante"
+        ],
+        "correcta": 3,
+        "explicacion": "Tapar una diferencia hace perder la pista del error (AD10)."
+      },
+      {
+        "pregunta": "Falta cambio a media tarde y Daniel autoriza sacar de la Caja Fuerte. ¿Cómo se registra?",
+        "opciones": [
+          "No se registra",
+          "Con un pase de la Caja Fuerte a la caja del mostrador",
+          "Como un ingreso suelto",
+          "Como un gasto"
+        ],
+        "correcta": 1,
+        "explicacion": "Un pase resta de una cuenta y suma en la otra; no es gasto ni ingreso (AD11)."
+      },
+      {
+        "pregunta": "¿Qué hace «Anular» en un movimiento manual mal cargado?",
+        "opciones": [
+          "Lo pasa a la Caja Fuerte",
+          "Crea un movimiento igual y opuesto, con tu motivo",
+          "Le avisa al cliente",
+          "Lo borra para siempre"
+        ],
+        "correcta": 1,
+        "explicacion": "No se borra nada: queda el rastro de qué pasó (AD11)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Pedidos y trabajos",
+    "tareas": [
+      {
+        "id": "ad-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje de WhatsApp para avisarle a una clienta inventada que su pedido está listo y que le queda un saldo de 5.000 pesos (AD15)."
+      },
+      {
+        "id": "ad-m4-t2",
+        "tipo": "texto",
+        "consigna": "Abrí Proyectos → «En curso» y anotá: cuántos trabajos hay vencidos, cuántos listos para retirar y cuánto saldo hay por cobrar. Elegí uno vencido y averiguá por qué está atrasado (AD14).",
+        "ayuda": "Si no hay vencidos, contá en qué columna está cada trabajo."
+      },
+      {
+        "id": "ad-m4-t3",
+        "tipo": "texto",
+        "consigna": "En los próximos tres pedidos que tomes, usá la lista de AD13 antes de cobrar. Contá si te ayudó a encontrar algún error."
+      },
+      {
+        "id": "ad-m4-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué te resulta más difícil de los pedidos?",
+        "opciones": [
+          "Elegir entre seña, pago total y sin seña",
+          "Cargar bien los datos del cliente",
+          "Mover las tarjetas en el tablero",
+          "Cobrar el saldo y entregar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente deja un portarretratos señado para llevarlo la semana que viene. ¿Cómo se carga?",
+        "opciones": [
+          "Con «+ Otro»",
+          "Como venta común",
+          "En un papel en la caja",
+          "Activando «Seña» en ese renglón, así pasa a ser un pedido"
+        ],
+        "correcta": 3,
+        "explicacion": "En cualquier producto, «Seña» lo convierte en pedido para retirar (AD12)."
+      },
+      {
+        "pregunta": "¿Cuánto propone FOTOFFICE como seña?",
+        "opciones": [
+          "La mitad, redondeada hacia arriba a $100",
+          "Lo que elija la cajera",
+          "El total",
+          "El 30 %"
+        ],
+        "correcta": 0,
+        "explicacion": "El campo «Seña» propone la mitad; si el cliente deja otro importe, se cambia (AD12)."
+      },
+      {
+        "pregunta": "¿Por qué conviene leer el correo del cliente en voz alta al cargarlo?",
+        "opciones": [
+          "No hace falta",
+          "Porque si está mal escrito, el aviso de «Listo para retirar» no le llega",
+          "Para que lo escuche el resto del local",
+          "Porque lo pide el sistema"
+        ],
+        "correcta": 1,
+        "explicacion": "Un correo con una letra de más deja al cliente sin aviso (AD13)."
+      },
+      {
+        "pregunta": "El cliente quiere sumar algo a un pedido que ya tomó. ¿Qué hacés?",
+        "opciones": [
+          "Un pedido nuevo",
+          "«Agregar producto» en la ficha del pedido",
+          "Le decís que vuelva cuando retire",
+          "Lo cobrás como venta común"
+        ],
+        "correcta": 1,
+        "explicacion": "Así se entrega todo junto y el saldo es uno solo (AD13)."
+      },
+      {
+        "pregunta": "¿Qué pasa cuando tocás «Llegó» en una tarjeta?",
+        "opciones": [
+          "Se cobra el saldo",
+          "El trabajo se entrega",
+          "Se manda el pedido al laboratorio",
+          "Pasa a «Listo para retirar» y el cliente recibe el correo de aviso"
+        ],
+        "correcta": 3,
+        "explicacion": "«Llegó» dispara el correo «Listo para retirar» (AD15)."
+      },
+      {
+        "pregunta": "Un trabajo está listo pero el pedido debe dinero. ¿Se puede entregar?",
+        "opciones": [
+          "Sí, si es cliente conocido",
+          "Sí, si lo autoriza la encargada",
+          "Sí, si el cliente promete pagar",
+          "No: con saldo no se entrega, ni siquiera el dueño puede saltearlo; se usa «Cobrar y entregar»"
+        ],
+        "correcta": 3,
+        "explicacion": "El candado del saldo no tiene excepciones (AD16)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Laboratorio y proveedores",
+    "tareas": [
+      {
+        "id": "ad-m5-t1",
+        "tipo": "texto",
+        "consigna": "Para cada producto, escribí cómo se carga y quién lo hace: copias 10x15, un cuadro de canvas, imanes, un fotolibro, un revelado de rollo y una digitalización (AD17)."
+      },
+      {
+        "id": "ad-m5-t2",
+        "tipo": "texto",
+        "consigna": "Elegí un trabajo que esté en el proveedor y mirá su estado en el tablero (Enviado, Abrió el pedido, Descargó los archivos). Contá qué dice y si hay que hacer algo (AD19)."
+      },
+      {
+        "id": "ad-m5-t3",
+        "tipo": "texto",
+        "consigna": "La próxima vez que llegue un pedido del laboratorio, revisalo con la lista de AD20 antes de tocar «Llegó». Contá qué revisaste y cuánto tardaste."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo se cargan las copias y ampliaciones para Fotolag?",
+        "opciones": [
+          "Mandando las fotos por WhatsApp al laboratorio",
+          "Con «Pedido para laboratorio» en el Cobrador",
+          "Con «+ Otro»",
+          "Como venta común"
+        ],
+        "correcta": 1,
+        "explicacion": "Se suben las fotos y el ticket se arma solo (AD17 y AD18)."
+      },
+      {
+        "pregunta": "Se cobró un pedido de imanes sin subir los archivos. ¿Qué pasa?",
+        "opciones": [
+          "Se anula la venta",
+          "El trabajo queda en rojo con «Faltan los archivos» y sale solo a los 5 minutos de subirlos",
+          "El correo sale igual, con la carpeta vacía",
+          "El laboratorio llama para pedirlos"
+        ],
+        "correcta": 1,
+        "explicacion": "Ningún pedido le llega vacío a un proveedor (AD17)."
+      },
+      {
+        "pregunta": "¿Por qué hay que revisar el recorte en «Editar» antes de tocar «Listo»?",
+        "opciones": [
+          "Porque si no, el pedido no sale",
+          "No hace falta revisarlo",
+          "Porque cambia el precio",
+          "Porque la medida de la copia no tiene la misma forma que la foto y puede cortar caras"
+        ],
+        "correcta": 3,
+        "explicacion": "El problema aparece cuando el cliente abre el sobre (AD18)."
+      },
+      {
+        "pregunta": "Un pedido de ayer sigue en «Enviado» a la tarde. ¿Qué hacés?",
+        "opciones": [
+          "Le escribís al laboratorio para confirmar que le llegó",
+          "Lo mandás de nuevo con otro laboratorio",
+          "Nada, ya va a llegar",
+          "Lo marcás como «Llegó»"
+        ],
+        "correcta": 0,
+        "explicacion": "Si pasó el día y sigue en «Enviado», se confirma con el laboratorio (AD19)."
+      },
+      {
+        "pregunta": "Llegaron copias con el papel equivocado. ¿Qué hacés?",
+        "opciones": [
+          "No tocás «Llegó», lo apartás y le avisás a Daniel con el número de pedido y una foto",
+          "Las tirás",
+          "Tocás «Llegó» igual",
+          "Las entregás y le hacés descuento al cliente"
+        ],
+        "correcta": 0,
+        "explicacion": "Primero se revisa; si algo vino mal, no se avisa al cliente todavía (AD20)."
+      },
+      {
+        "pregunta": "Al cobrar un fotolibro, ¿sale el pedido al proveedor?",
+        "opciones": [
+          "Sale por WhatsApp",
+          "Sí, enseguida",
+          "No: sale cuando el diseño está terminado y se sube el archivo final",
+          "Solo si el cliente pagó todo"
+        ],
+        "correcta": 2,
+        "explicacion": "El libro todavía no está diseñado al cobrar (AD17)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Stock, insumos y embalaje",
+    "tareas": [
+      {
+        "id": "ad-m6-t1",
+        "tipo": "texto",
+        "consigna": "Contá los sobres y las bolsas que hay en el local y anotá cuántos se usan en un día normal. ¿Para cuántos días alcanzan? (AD24)"
+      },
+      {
+        "id": "ad-m6-t2",
+        "tipo": "texto",
+        "consigna": "Entrá a Ventas → «Stock» y copiá lo que dice «Para comprar». Elegí un renglón y explicá con tus palabras qué quiere decir su aviso (AD21)."
+      },
+      {
+        "id": "ad-m6-t3",
+        "tipo": "texto",
+        "consigna": "Elegí un producto del local, contalo y comparalo con la existencia de FOTOFFICE. Si no coincide, buscá la causa y contala antes de ajustar (AD22).",
+        "ayuda": "No ajustes sin avisarle a Daniel si la diferencia es grande."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué diferencia hay entre un producto y un insumo?",
+        "opciones": [
+          "El producto lo compra Daniel y el insumo la cajera",
+          "Ninguna",
+          "El insumo es más caro",
+          "El producto se vende; el insumo se usa para hacer lo que se vende"
+        ],
+        "correcta": 3,
+        "explicacion": "Al cobrar una copia instantánea se descuenta el insumo que se gastó (AD21)."
+      },
+      {
+        "pregunta": "Un insumo aparece en negativo. ¿Qué suele querer decir?",
+        "opciones": [
+          "Que llegó mercadería y nadie la cargó",
+          "Que el sistema anda mal",
+          "Que hay que bajar el precio",
+          "Que se lo robaron"
+        ],
+        "correcta": 0,
+        "explicacion": "El sistema siguió descontando de cero (AD21)."
+      },
+      {
+        "pregunta": "Contaste 480 copias. ¿Qué escribís en «Contaste»?",
+        "opciones": [
+          "Lo que dice el sistema",
+          "480",
+          "La diferencia con lo que dice el sistema",
+          "Nada, solo el motivo"
+        ],
+        "correcta": 1,
+        "explicacion": "Se escribe lo que hay, no la diferencia (AD22)."
+      },
+      {
+        "pregunta": "¿Se puede confirmar un ajuste sin escribir «Por qué ajustás»?",
+        "opciones": [
+          "Solo Daniel puede",
+          "No: el motivo es obligatorio",
+          "Sí",
+          "Solo si la diferencia es chica"
+        ],
+        "correcta": 1,
+        "explicacion": "Queda guardado con tu nota y tu nombre (AD22)."
+      },
+      {
+        "pregunta": "El remito dice cuatro paquetes y llegaron tres. ¿Qué hacés?",
+        "opciones": [
+          "Cargás cero hasta que llegue el que falta",
+          "Lo dejás para el lunes",
+          "Se lo decís al proveedor en el momento, cargás tres y avisás a Daniel",
+          "Cargás cuatro igual"
+        ],
+        "correcta": 2,
+        "explicacion": "Se cuenta delante del proveedor, antes de que se vaya (AD23)."
+      },
+      {
+        "pregunta": "¿Qué hace «Copiar lista» en «Lista para el proveedor»?",
+        "opciones": [
+          "Borra la lista",
+          "Suma la mercadería al stock",
+          "Le manda el pedido al proveedor",
+          "Copia la lista para pegarla en un mensaje, sin pedir nada ni cambiar el stock"
+        ],
+        "correcta": 3,
+        "explicacion": "Sirve para avisar qué falta (AD24)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Clientes, facturas y ayuda",
+    "tareas": [
+      {
+        "id": "ad-m7-t1",
+        "tipo": "texto",
+        "consigna": "Buscá en Clientes → «Padrón» a tres clientes que hayan venido esta semana y revisá que tengan teléfono y correo bien cargados. Contá qué corregiste (AD25).",
+        "ayuda": "No escribas los datos de los clientes en la respuesta: solo qué tipo de error encontraste."
+      },
+      {
+        "id": "ad-m7-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje que le mandarías a Daniel si en el Cobrador te aparece un aviso que no entendés, siguiendo la fórmula de AD28 (qué hacías, qué apareció, el número, qué hiciste)."
+      },
+      {
+        "id": "ad-m7-t3",
+        "tipo": "texto",
+        "consigna": "Una persona que no es el cliente viene a retirar un pedido. Escribí qué le decís y qué mensaje le mandás al cliente (AD26)."
+      },
+      {
+        "id": "ad-m7-t4",
+        "tipo": "opcion",
+        "consigna": "¿En qué situación te cuesta más pedir ayuda?",
+        "opciones": [
+          "Cuando hay un cliente esperando",
+          "Cuando me equivoqué yo",
+          "Cuando no sé cómo explicar lo que pasa",
+          "Cuando Daniel está ocupado",
+          "No me cuesta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Antes de crear un cliente nuevo, ¿qué hacés?",
+        "opciones": [
+          "Lo buscás por apellido, DNI o teléfono",
+          "Le pedís su dirección",
+          "Nada, lo creás directo",
+          "Le preguntás a una compañera"
+        ],
+        "correcta": 0,
+        "explicacion": "Un cliente repetido parte la historia en dos fichas (AD25)."
+      },
+      {
+        "pregunta": "Encontrás dos fichas del mismo cliente. ¿Qué hacés?",
+        "opciones": [
+          "Lo dejás así",
+          "No borrás nada y le avisás a Daniel",
+          "Creás una tercera con los datos buenos",
+          "Borrás una"
+        ],
+        "correcta": 1,
+        "explicacion": "Las fichas no se borran; se avisa (AD25)."
+      },
+      {
+        "pregunta": "¿A quién se le puede mandar el enlace de la carpeta de un trabajo?",
+        "opciones": [
+          "A la familia del cliente",
+          "A las redes del estudio",
+          "Solo al laboratorio del pedido",
+          "A cualquiera que lo pida"
+        ],
+        "correcta": 2,
+        "explicacion": "Ese enlace da acceso a las fotos (AD26)."
+      },
+      {
+        "pregunta": "Un cliente pide factura y en tu menú no aparece «Facturación». ¿Qué hacés?",
+        "opciones": [
+          "Le hacés un recibo a mano",
+          "Anulás la venta",
+          "Le decís que no se hacen facturas",
+          "Tomás sus datos y el número de venta y se los pasás a Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "La factura la decide y la emite Daniel; tu trabajo es tomar bien los datos (AD27)."
+      },
+      {
+        "pregunta": "¿Dónde buscás primero cómo se hace algo en FOTOFFICE?",
+        "opciones": [
+          "En Instructivos, al pie del menú, o con «Buscar» (Ctrl+K)",
+          "En la configuración",
+          "Preguntándole a un cliente",
+          "En Google"
+        ],
+        "correcta": 0,
+        "explicacion": "Las guías paso a paso están en Instructivos (AD28)."
+      },
+      {
+        "pregunta": "Te equivocaste con un vuelto y la caja va a dar faltante. ¿Qué hacés?",
+        "opciones": [
+          "No decís nada",
+          "Lo contás en la explicación del cierre y se lo avisás a Daniel",
+          "Culpás al sistema",
+          "Ponés el dinero de tu bolsillo"
+        ],
+        "correcta": 1,
+        "explicacion": "Todo tiene arreglo si se sabe a tiempo (AD28 y AD10)."
+      }
+    ]
+  }
+}

@@ -36,7 +36,17 @@
   --fo-muted: #64748b;
   --fo-muted-soft: #94a3b8;
 
-  /* Marca / acento */
+  /*
+   * Marca / acento.
+   *
+   * `--fo-accent` es el color de ACCIÓN: botones principales, foco, contadores. El texto que va
+   * encima es `--fo-on-accent` (lo define `lib/panel-tema/tema.ts`; sin él, blanco).
+   *
+   * Hay un negocio que pide que el color de su marca NO pinte los botones y quede sólo como
+   * señal. Para eso existe `--fo-marca`, que acá no se define a propósito: quien marca "lo que
+   * importa" escribe `var(--fo-marca, var(--fo-accent))` y, sin un negocio que lo prenda, sigue
+   * saliendo el acento de siempre.
+   */
   --fo-accent: #0ea5e9;
   --fo-accent-hover: #0284c7;
   --fo-accent-soft: #e0f2fe;
@@ -90,6 +100,18 @@
   from {
     opacity: 0;
     transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* El panel lateral del tablero (Consultas, Proyectos): entra deslizándose desde la derecha. */
+@keyframes fo-deslizar {
+  from {
+    opacity: 0.6;
+    transform: translateX(2.5rem);
   }
   to {
     opacity: 1;

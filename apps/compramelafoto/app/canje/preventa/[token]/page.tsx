@@ -318,7 +318,19 @@ export default async function PreventaCanjePage({
    * de reintentar durante 30 minutos. Ahora vuelve a ver la verificación, con el porqué.
    */
   const selfieSinFotos = album.hiddenPhotosEnabled && visible.initialHasGrant && visible.photos.length === 0;
-  if (!modoFotografo && album.hiddenPhotosEnabled && (!visible.initialHasGrant || selfieSinFotos)) {
+  /*
+   * La selfie vale para el álbum entero en este navegador, no para un chico. Una mamá con dos
+   * hijos en el colegio canjeaba el pack del primero y, al abrir el link del segundo, veía las
+   * fotos del primero (San Patricio, familia Estelles). Con `?otraSelfie=1` vuelve a verificar
+   * con la cara del otro chico; la selfie nueva reemplaza a la anterior.
+   */
+  const pideOtraSelfie = sp.otraSelfie === "1";
+  const linkDelCanje = `/canje/preventa/${encodeURIComponent(token)}`;
+  if (
+    !modoFotografo &&
+    album.hiddenPhotosEnabled &&
+    (!visible.initialHasGrant || selfieSinFotos || pideOtraSelfie)
+  ) {
     const quien = alumnoDelPedido ? alumnoDelPedido : "tu hija o tu hijo";
     return (
       <ProtectedAlbumWrapper albumId={album.id} enableProtection>
@@ -326,8 +338,9 @@ export default async function PreventaCanjePage({
           <h1 className="m-0 text-2xl font-semibold text-[#1f2328]">{familia ? `Hola, ${familia.split(/\s+/)[0]}` : "Hola"}</h1>
           <p className="m-0 mt-2 text-[#4b4f56]">
             {alumnoDelPedido ? `El pack de ${alumnoDelPedido} ya está pago. ` : "Tu pack ya está pago. "}
-            En esta galería cada familia ve sólo sus fotos: primero verificá con una selfie y después elegís
-            las fotos de tu pack.
+            {pideOtraSelfie && visible.initialHasGrant
+              ? `Para ver las fotos de ${quien}, verificá de nuevo con su cara. Reemplaza a la selfie anterior.`
+              : "En esta galería cada familia ve sólo sus fotos: primero verificá con una selfie y después elegís las fotos de tu pack."}
           </p>
           {selfieSinFotos ? (
             <p role="alert" className="m-0 mt-3 rounded-lg bg-[#fff4e5] px-3 py-2 text-sm text-[#7a4a12]">
@@ -340,7 +353,7 @@ export default async function PreventaCanjePage({
             del colegio. Usá la cámara de adelante del celular, con {quien} mirando a la pantalla.
           </p>
         </section>
-        <HiddenAlbumVerificationGate albumId={album.id} albumTitle={album.title} />
+        <HiddenAlbumVerificationGate albumId={album.id} albumTitle={album.title} afterVerifyHref={linkDelCanje} />
       </ProtectedAlbumWrapper>
     );
   }
@@ -530,6 +543,17 @@ export default async function PreventaCanjePage({
           del álbum sin selfie; una familia real primero se verifica y ve sólo las suyas. Lo que
           confirmes queda en tus Pedidos como DEMO, en $0: no se cobra, no entra en tus ventas y no
           se manda ningún correo ni WhatsApp. Los extras tampoco se cobran.
+        </div>
+      ) : null}
+      {!modoFotografo && !modoPrueba && album.hiddenPhotosEnabled ? (
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <p className="m-0 rounded-lg bg-[#f3f4f6] px-3 py-2 text-sm text-[#374151]">
+            ¿Estas no son las fotos de {alumno ?? "tu hija o tu hijo"}? Si tenés más de un hijo en el colegio,{" "}
+            <a href={`${linkDelCanje}?otraSelfie=1`} className="font-semibold text-[#c27b3d] underline">
+              verificá con la cara de {alumno ?? "quien corresponde"}
+            </a>
+            .
+          </p>
         </div>
       ) : null}
       <PreventaCanjeFlow

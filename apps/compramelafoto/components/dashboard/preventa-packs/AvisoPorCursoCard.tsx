@@ -13,7 +13,13 @@ type Curso = {
   marcadoAt: string | null;
   avisoAt: string | null;
 };
-export type CursosDelAlbumDto = { esEscolar: boolean; cursos: Curso[]; pendientesSinCurso: number };
+export type CursosDelAlbumDto = {
+  esEscolar: boolean;
+  cursos: Curso[];
+  pendientesSinCurso: number;
+  /** Packs sin curso y sin canjear que tienen email: reciben el aviso desde esta tarjeta. */
+  pendientesSinCursoConEmail?: number[];
+};
 
 const FECHA = new Intl.DateTimeFormat("es-AR", {
   day: "numeric",
@@ -125,6 +131,41 @@ export default function AvisoPorCursoCard({
     .reduce((n, c) => n + c.pendientes, 0);
   const yaAvisados = datos.cursos.filter((c) => elegidos.includes(c.schoolCourseId) && c.estado !== "sin_marcar");
 
+  const sinCursoConEmail = datos.pendientesSinCursoConEmail ?? [];
+  const sinCursoSinEmail = datos.pendientesSinCurso - sinCursoConEmail.length;
+
+  /** Familias cuyo pack no tiene curso (ventas viejas): no se pueden tildar por curso. */
+  async function avisarSinCurso() {
+    if (sinCursoConEmail.length === 0) return;
+    if (
+      !window.confirm(
+        `Les avisamos a ${plural(sinCursoConEmail.length, "familia", "familias")} sin curso cargado que ya pueden elegir las fotos de su pack. ¿Seguimos?`
+      )
+    ) {
+      return;
+    }
+    setEnviando(true);
+    setMensaje(null);
+    try {
+      const res = await fetch(`/api/dashboard/albums/${albumId}/preventa-aviso`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: sinCursoConEmail }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { enviados?: number; sinEmail?: number; error?: string };
+      if (!res.ok) throw new Error(data.error || "No se pudo mandar el aviso.");
+      setMensaje({
+        tono: "ok",
+        texto: mensajeDelAviso({ enviados: data.enviados ?? 0, sinEmail: data.sinEmail ?? 0, esperando: false }),
+      });
+      await cargar();
+    } catch (e) {
+      setMensaje({ tono: "error", texto: e instanceof Error ? e.message : "No se pudo mandar el aviso." });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   async function avisar() {
     if (!datos || elegidos.length === 0) return;
     const nombres = datos.cursos.filter((c) => elegidos.includes(c.schoolCourseId)).map((c) => c.nombre);
@@ -199,10 +240,25 @@ export default function AvisoPorCursoCard({
         })}
       </ul>
       {datos.pendientesSinCurso > 0 ? (
-        <p className="m-0 text-xs text-[#6b7280]">
-          {plural(datos.pendientesSinCurso, "pack pendiente no tiene", "packs pendientes no tienen")} curso cargado
-          (cobrados por fuera o ventas viejas): a esas familias pasales el link desde «Canjes».
-        </p>
+        <div className="space-y-2 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-3">
+          <p className="m-0 text-sm text-[#374151]">
+            {plural(datos.pendientesSinCurso, "familia todavía no eligió", "familias todavía no eligieron")} y su
+            pack no tiene curso cargado, así que no aparece en la lista de cursos.
+            {sinCursoSinEmail > 0
+              ? ` ${plural(sinCursoSinEmail, "no tiene", "no tienen")} email (cobrados por fuera): pasales el link desde «Canjes».`
+              : ""}
+          </p>
+          {modo === "preventa" && sinCursoConEmail.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void avisarSinCurso()}
+              disabled={enviando || !hasPhotos}
+              className="min-h-11 rounded-lg border border-[#c27b3d] bg-white px-4 text-sm font-semibold text-[#c27b3d] hover:bg-[#fbf3ec] disabled:border-[#d1d5db] disabled:text-[#9ca3af]"
+            >
+              {`Avisar a ${plural(sinCursoConEmail.length, "familia sin curso", "familias sin curso")}`}
+            </button>
+          ) : null}
+        </div>
       ) : null}
       {modo === "preventa" ? (
         <button

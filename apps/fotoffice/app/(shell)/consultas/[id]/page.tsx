@@ -46,7 +46,7 @@ import { botEnPanel } from "@/lib/dnx-bot/panel";
 import { PreguntaleAlBot } from "@/components/dnx-bot/preguntale-al-bot";
 import { listarPresupuestos } from "@/lib/presupuestos/presupuestos";
 import { eventosDePresupuestos } from "@/lib/presupuestos/historial";
-import { esVistaFicha } from "@/lib/ficha/detalle-en-ficha";
+import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
 import { Desplegable } from "@/components/ficha/desplegable";
 
 export const dynamic = "force-dynamic";
@@ -80,7 +80,12 @@ export default async function FichaConsultaPage({
   const { id } = await params;
   // Adentro de la ficha del cliente (`?vista=ficha`): sin «Volver a Consultas» ni la tarjeta del
   // contacto (ya estamos en su ficha), y el título como `h2`.
-  const incrustada = esVistaFicha(await searchParams);
+  // En el panel lateral del tablero (`?vista=panel`): también sin «Volver», pero con la tarjeta del
+  // cliente (arriba) y todo en una columna, porque el panel es angosto.
+  const vista = await searchParams;
+  const enFicha = esVistaFicha(vista);
+  const enPanel = esVistaPanel(vista);
+  const incrustada = enFicha || enPanel;
   if (!ID_VALIDO.test(id)) notFound();
 
   const [ficha, role, bot] = await Promise.all([cargarFicha(workspace.id, id, new Date()), resolveWorkspaceRole(user.id, workspace.id), botEnPanel()]);
@@ -190,7 +195,7 @@ export default async function FichaConsultaPage({
   const ganada = cerrada && recorrido?.outcome === recorrido?.salidas.exito;
   const subtitulo = [datosConsulta ? datosConsulta.categoria.nombre : evento, consulta.fechaEvento ? fechaDeEvento(consulta.fechaEvento) : null].filter(Boolean);
   // La tarjeta del cliente va al costado; adentro de la ficha del cliente no hace falta (ya estamos ahí).
-  const conCliente = !incrustada && datosConsulta !== null;
+  const conCliente = !enFicha && datosConsulta !== null;
   // Con "Gestionar" en Clientes se editan los datos del cliente y se escriben notas.
   const gestionaCliente = puede(acceso, "operar", CLIENTS_MODULE_KEY);
 
@@ -279,10 +284,10 @@ export default async function FichaConsultaPage({
         </p>
       )}
 
-      <div className={conCliente ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start" : "space-y-5"}>
+      <div className={conCliente && !enPanel ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start" : "space-y-5"}>
         {conCliente && datosConsulta ? (
           // Primero en el celular (es a quien hay que contactar); al costado y fija en pantallas grandes.
-          <aside className="min-w-0 lg:sticky lg:top-4 lg:order-2">
+          <aside className={enPanel ? "min-w-0" : "min-w-0 lg:sticky lg:top-4 lg:order-2"}>
             <TarjetaCliente
               cliente={{ id: datosConsulta.contacto.id, nombre: datosConsulta.contacto.nombre, telefono: datosConsulta.contacto.telefono, email: datosConsulta.contacto.email }}
               whatsapp={consulta.whatsapp}

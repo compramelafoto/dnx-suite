@@ -1,5 +1,5 @@
 import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
-import { esVistaFicha } from "@/lib/ficha/detalle-en-ficha";
+import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
@@ -65,7 +65,10 @@ export default async function FichaProyectoPage({
   searchParams?: Promise<{ vista?: string | string[] }>;
 }) {
   // Adentro de la ficha del cliente (`?vista=ficha`): sin los botones para volver al listado.
-  const incrustada = esVistaFicha(await searchParams);
+  // En el panel lateral del tablero (`?vista=panel`): igual, y todo en una columna (el panel es angosto).
+  const vista = await searchParams;
+  const enPanel = esVistaPanel(vista);
+  const incrustada = esVistaFicha(vista) || enPanel;
   const { user, workspace, ctx } = await requireProyectos("ver");
   const { id } = await params;
   if (!ID_VALIDO.test(id)) notFound();
@@ -133,7 +136,7 @@ export default async function FichaProyectoPage({
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className={enPanel ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
         <div className="min-w-0 space-y-4 self-start">
           <DatosProyecto
             veContactos={veContactos}

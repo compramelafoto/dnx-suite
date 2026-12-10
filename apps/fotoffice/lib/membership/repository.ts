@@ -10,10 +10,16 @@ export type ApproveResult = {
   totalArs: string;
   /** Cuántas CUOTAS de ingreso se generaron. La credencial impresa no cuenta como cuota. */
   chargeCount: number;
-  /** Hasta cuándo tiene para pagar. Se lo dice el email de aprobación. */
-  expiresAt: Date;
+  /** Hasta cuándo tiene para pagar. `null` si no hay nada que pagar (institución gratuita). */
+  expiresAt: Date | null;
   /** Si el total incluye además la credencial impresa que pidió al asociarse. */
   includesPrintedCard: boolean;
+  /**
+   * La aprobación no generó cargo alguno, así que no hay nada que pagar: institución gratuita,
+   * o cuotas iniciales en cero y sin credencial. No es `chargeCount === 0`, que cuenta sólo las
+   * cuotas y dejaría afuera una credencial impresa impaga.
+   */
+  sinCargos: boolean;
   /** Con qué nombre y a qué dirección escribirle. */
   applicant: { firstName: string; email: string };
 };
@@ -61,8 +67,11 @@ export async function approveApplication(input: {
   const categoryId =
     application.categoryId ??
     pickCategoryForScale(application.declaredFeeScale as FeeScale, categorias);
+  // Una institución gratuita no tiene valor de cuota y nunca lo va a tener: exigírselo acá la
+  // dejaría sin poder aprobar a nadie.
+  const sinCuota = settings.sinCuota;
   const feeValue = await getActiveFeeValue(input.workspaceId, categoryId, now);
-  if (!feeValue) {
+  if (!feeValue && !sinCuota) {
     throw new ApprovalError(
       "SIN_VALOR_DE_CUOTA",
       "La institución todavía no configuró el valor de la cuota.",
@@ -86,8 +95,9 @@ export async function approveApplication(input: {
         wantsPrintedCard: Boolean(application.wantsPrintedCard),
       },
       settings,
-      referenceAmount: feeValue.amountArs,
-      feeValueId: feeValue.id,
+      referenceAmount: feeValue?.amountArs ?? null,
+      feeValueId: feeValue?.id ?? null,
+      sinCuota,
       existingNumbers: existentes.map((m) => m.memberNumber),
       now,
     });
@@ -133,6 +143,7 @@ export async function approveApplication(input: {
           chargeCount: plan.charges.filter((c) => c.concept === "INGRESO").length,
           expiresAt: plan.applicationUpdate.expiresAt,
           includesPrintedCard: plan.charges.some((c) => c.concept === "OTRO"),
+          sinCargos: plan.charges.length === 0,
           applicant: { firstName: application.firstName, email: application.email },
         };
       });

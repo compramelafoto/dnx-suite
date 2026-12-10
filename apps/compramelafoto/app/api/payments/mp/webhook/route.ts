@@ -14,6 +14,7 @@ import { recalcPendingPayoutRequestsForReferrers } from "@/lib/referral/recalc-p
 import { resolveAlbumOrderMpAccessTokenByOrderId } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 import { reverseAlbumOrderMercadoPagoIfWasPaid } from "@/lib/mercadopago/reverse-album-order-mercado-pago";
 import { syncPreCompraOrderFromMercadoPagoPayment } from "@/lib/mercadopago/reverse-precompra-order-mercado-pago";
+import { isCreditsReference } from "@/lib/credits/purchase-rules";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import {
   DNX_FOTO_BASICA_FUNES_MAX_SEATS,
@@ -127,6 +128,11 @@ export async function POST(req: Request) {
     }
 
     let pay = await getPaymentByIdWithCourseMpFallback(String(paymentId), accessTokenOverride);
+
+    // Compras de créditos: las atiende su propio aviso (/api/creditos/mp-webhook).
+    if (isCreditsReference(pay.external_reference)) {
+      return NextResponse.json({ ok: true, note: "clf_credits_ignored", paymentId });
+    }
 
     let orderId = Number(pay.external_reference);
     // Si external_reference tiene formato "PREFIX:123", extraer el número

@@ -1,102 +1,21 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import QRCode from "qrcode";
-import { geometriaDeEtiqueta } from "@/lib/design-v2/produccion-reglas";
 import { resumirCopias } from "./correos";
-import { MARCA_RETIRA_CLIENTE, aNombreDe } from "./puerta-del-lab";
+import { ajustar, limpio } from "@/lib/entrega-qr/etiquetas";
 
 /**
- * PDFs del lote de impresión: sobres (A4, 3 × 8 como las etiquetas de la línea escolar), etiqueta
- * del lote y remito. Sin base de datos ni `server-only`, para poder probarlos; los datos los arma
- * `impresos-del-lote.ts`. Nunca llevan correo ni teléfono del cliente.
+ * PDFs del lote de impresión: etiqueta del lote y remito. Los sobres los arma la etiqueta única
+ * (`lib/entrega-qr/etiquetas.ts`). Sin base de datos ni `server-only`, para poder probarlos; los datos
+ * los arma `impresos-del-lote.ts`. Nunca llevan correo ni teléfono del cliente.
  */
 
-export type SobreDePedido = {
-  fotografo: string; cliente: string; album: string; pedido: number; contenido: string; lote: string;
-  retiraCliente: boolean; laboratorio?: string; qrUrl: string;
-};
+export { limpio };
 
-/**
- * Los PDFs usan fuentes estándar (WinAnsi). Se conserva el Latin-1 imprimible (tildes, ñ, ü, «×», «·»,
- * que Helvetica sí codifica); las letras con otras tildes quedan sin tilde y se saca lo demás (emojis,
- * símbolos) para que no rompa el PDF.
- */
-const SIN_TILDE: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Œ: "OE", œ: "oe" };
-export const limpio = (s: string) =>
-  s
-    .normalize("NFC")
-    // Letras con tilde fuera de Latin-1 (ā, ł, ő, č...): se pasan a su letra base en vez de perderse.
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, (c) => (SIN_TILDE[c] ?? c).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\x20-\x7E\xA0-\xFF]/g, ""));
+const png = (url: string) => QRCode.toBuffer(url, { type: "png", width: 240, margin: 1 });
 
 /** «3× 13x18 brillo · 2× 10x15»: junta medida + acabado, ordenado por medida; sin acabado se omite. */
 export function textoDeContenido(copias: Array<{ medida: string; acabado: string; cantidad: number }>): string {
   return resumirCopias(copias).map((c) => `${c.cantidad}× ${c.medida}${c.acabado ? ` ${c.acabado}` : ""}`).join(" · ");
-}
-
-/** Las líneas de texto del sobre, de arriba hacia abajo (la primera es la grande). */
-export function lineasDelSobre(s: SobreDePedido): string[] {
-  const lineas = [aNombreDe(s.fotografo, s.cliente)];
-  if (s.retiraCliente) {
-    lineas.push(MARCA_RETIRA_CLIENTE);
-    if (s.laboratorio?.trim()) lineas.push(s.laboratorio.trim());
-  }
-  lineas.push(`Pedido #${s.pedido} · ${s.lote}`);
-  if (s.album.trim()) lineas.push(s.album.trim());
-  if (s.contenido.trim()) lineas.push(s.contenido.trim());
-  return lineas;
-}
-
-/** Achica la letra hasta que entre; si ni en 6 pt entra, corta con «...». */
-function ajustar(texto: string, f: PDFFont, tam: number, max: number) {
-  let size = tam;
-  while (size > 6 && f.widthOfTextAtSize(texto, size) > max) size -= 0.5;
-  let t = texto;
-  if (f.widthOfTextAtSize(t, size) > max) {
-    while (t.length > 0 && f.widthOfTextAtSize(`${t}...`, size) > max) t = t.slice(0, -1);
-    t = `${t.trimEnd()}...`;
-  }
-  return { t, size };
-}
-
-const png = (url: string) => QRCode.toBuffer(url, { type: "png", width: 240, margin: 1 });
-
-export async function pdfDeSobres(sobres: SobreDePedido[]): Promise<Uint8Array> {
-  const doc = await PDFDocument.create();
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const cols = 3;
-  const filas = 8;
-  const margen = 20;
-  const ancho = (595 - margen * 2) / cols;
-  const alto = (842 - margen * 2) / filas;
-  for (const [i, s] of sobres.entries()) {
-    const enHoja = i % (cols * filas);
-    if (enHoja === 0) doc.addPage([595, 842]);
-    const page = doc.getPages()[doc.getPageCount() - 1]!;
-    const x = margen + (enHoja % cols) * ancho;
-    const yTop = 842 - margen - Math.floor(enHoja / cols) * alto;
-    const yBase = yTop - alto;
-    const g = geometriaDeEtiqueta(ancho, alto, true);
-    page.drawRectangle({ x: x + 3, y: yBase + 3, width: ancho - 6, height: alto - 6, borderColor: rgb(0.8, 0.8, 0.8), borderWidth: 0.5 });
-    const [primera, ...resto] = lineasDelSobre(s).map(limpio);
-    const dibujar = (texto: string, f: PDFFont, tam: number, y: number, color?: ReturnType<typeof rgb>) => {
-      const a = ajustar(texto, f, tam, g.textoMax);
-      page.drawText(a.t, { x: x + g.textoX, y, size: a.size, font: f, color });
-    };
-    dibujar(primera ?? "", bold, 12, yTop - 24);
-    let y = yTop - 38;
-    for (const l of resto) {
-      if (y < yBase + 10) break;
-      const marca = l === limpio(MARCA_RETIRA_CLIENTE);
-      dibujar(l, marca ? bold : font, marca ? 8 : 8.5, y, marca ? rgb(0.75, 0.1, 0.1) : rgb(0.25, 0.25, 0.25));
-      y -= 11;
-    }
-    if (g.qr) {
-      const qr = await doc.embedPng(await png(s.qrUrl));
-      page.drawImage(qr, { x: x + g.qr.x, y: yBase + g.qr.y, width: g.qr.lado, height: g.qr.lado });
-    }
-  }
-  if (doc.getPageCount() === 0) doc.addPage([595, 842]);
-  return doc.save();
 }
 
 /** Etiqueta del lote: una hoja A6 apaisada para pegar en la caja o bolsa. */

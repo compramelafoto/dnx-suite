@@ -131,7 +131,7 @@ export function EvaluacionPanel({
         {dondeEsta}
         {!cerrada && status === "EN_EVALUACION" && !puedeCoordinar ? (
           <p className="fo-helper">
-            Esa decisión la toma una coordinadora. Vos podés pedirles un dato y dejar notas.
+            Esa decisión la toma quien gestiona el evento. Vos podés pedirles un dato y dejar notas.
           </p>
         ) : null}
       </header>
@@ -389,8 +389,8 @@ export function EvaluacionPanel({
               </div>
             ) : (
               <p className="fo-helper">
-                Dar por terminado el intento lo decide una coordinadora. Vos sí podés volverlo a
-                evaluación.
+                Dar por terminado el intento lo decide quien gestiona el evento. Vos sí podés volverlo
+                a evaluación.
               </p>
             )}
           </div>

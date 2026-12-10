@@ -61,6 +61,7 @@ import {
 } from "@/lib/compra-directa/compra-directa";
 import { plantillasCargadasDelAlbum } from "@/lib/compra-directa/productos-del-album";
 import { consultaPuntosDeRetiro, elegirPuntoDeRetiro, puntosDeRetiroDelAlbum, retiraElCliente, type PuntoDeRetiro } from "@/lib/print-batches/puntos-de-retiro";
+import { recordPhotographerNewsConsent } from "@/lib/email-marketing/photographer-news-consent";
 
 function normalizePercent(value: unknown): number | null {
   const parsed = Number(value);
@@ -406,7 +407,9 @@ export async function POST(
     let voucher: ExternalVoucher | null = null;
     if (canjeVoucher) {
       const applied = applyPrepaidPrintCredit(totals, normalizedItems, canjeVoucher.refs);
-      if (applied.creditedPrintUnits > 0) {
+      // Un combo de impresas aplica si cubrió alguna impresa; el regalo de "todas las
+      // digitales" (allDigital) no cubre impresas, así que alcanza con que descuente algo.
+      if (applied.creditedPrintUnits > 0 || (canjeVoucher.refs.allDigital === true && applied.discountArs > 0)) {
         voucher = canjeVoucher;
         totals = applied.totals;
       }
@@ -818,6 +821,18 @@ export async function POST(
 
     // Medición de DNX Bot: nunca lanza y sin la cookie del bot no consulta la base.
     await vincularPedidoConBot(order.id, req.headers.get("cookie"));
+
+    // Permiso opcional de novedades de este fotógrafo (casilla sin marcar). Nunca lanza.
+    if (!carritoEvento) {
+      await recordPhotographerNewsConsent(prisma, {
+        optIn: body?.photographerNewsOptIn,
+        photographerId: album.userId,
+        email: normalizedBuyerEmail,
+        userId: authUser?.id ?? null,
+        albumId,
+        orderId: order.id,
+      });
+    }
 
     if (voucher) {
       try {

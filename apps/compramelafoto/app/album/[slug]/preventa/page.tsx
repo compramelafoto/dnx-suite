@@ -8,7 +8,8 @@ import PreventaPage from "./PreventaPage";
  *
  * Sin fotos, `/album/[slug]` ya muestra la compra: acá sólo redirigimos (conservando
  * query params). Con fotos, `/album/[slug]` muestra la galería, así que los packs que
- * siguen a la venta después de subir fotos (POST_UPLOAD) se compran en esta ruta.
+ * siguen a la venta después de subir fotos (los vigentes sin fase y los POST_UPLOAD) se compran
+ * en esta ruta.
  */
 export default async function PreventaRoute({
   params,

@@ -5,6 +5,7 @@ import { MENSAJES_PROYECTO } from "@/lib/proyectos/acceso";
 import { contextoDeProyectos } from "@/lib/proyectos/contexto";
 import { prisma } from "@repo/db";
 import { moverAFase } from "@/lib/proyectos/avance";
+import { avisarDespuesDeAvanzar } from "@/lib/proyectos/avisos-equipo";
 import { avisarListoParaRetirar } from "@/lib/proyectos/aviso-listo-servidor";
 import {
   borrarArchivo,
@@ -73,6 +74,7 @@ export async function archivosSubidosAction(proyectoId: string): Promise<Resulta
 
   const avance = await moverAFase(ctx, proyectoId, "LISTO", "Archivos subidos a la carpeta.");
   if (!avance.ok) return avance;
+  avisarDespuesDeAvanzar(ctx, avance);
   if (!avance.movido) return { ok: true, etapa: null, avisado: null, avisoError: null };
   const aviso = await avisarListoParaRetirar(ctx.workspaceId, proyectoId, ctx.userId);
   revalidatePath(`/proyectos/${proyectoId}`);

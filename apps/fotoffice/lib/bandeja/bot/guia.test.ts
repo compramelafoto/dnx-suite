@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 
 describe("guía del bot de atención", () => {
+  it("plazos fijos: ampliaciones y plotter en 3 días hábiles (nunca para mañana); cuadros y dípticos en 5", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("se entregan en 3 días hábiles, siempre. Nunca las ofrezcas en el momento ni para mañana");
+    expect(g).toContain("Cuadros (canvas, MDF y vinilo) y dípticos: se entregan en 5 días hábiles.");
+    expect(g).toContain("no pases el chat a una persona por el plazo");
+  });
+
   it("VHS: dice el plazo de hasta 7 días, ofrece el retiro en el Gran Rosario y pregunta qué día pasa", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("está lista en hasta 7 días");
@@ -227,6 +234,49 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("20x30");
   });
 
+  it("ordena el estudio y el punto según la localidad del cliente; el retiro a domicilio va último", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("Orden según su localidad");
+    expect(g).toContain("alguien de Rosario: primero el punto de Rosario y después el estudio");
+    expect(g).toContain("no le preguntes la localidad sólo para esto");
+    expect(g).toContain("ofrecé el retiro sólo si dice que no puede ir a ninguno de los dos");
+    expect(g).not.toContain('"soy de Rosario"');
+  });
+
+  it("fuera del Gran Rosario ofrece el envío por encomienda y pasa el costo a una persona", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("Envío por encomienda (clientes de otra localidad");
+    expect(g).toContain("nunca le digas que no llegamos");
+    expect(g).toContain('"envío por encomienda: "');
+    expect(g).toContain("no digas montos ni plazos del envío");
+  });
+
+  it("dos lugares para VHS, DVD y CD: el cliente elige; Lavalle con cita previa, coordinada con el grupo", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("el cliente elige");
+    expect(g).toContain("coordinar_visita_punto");
+    expect(g).toContain("Nunca le confirmes un horario");
+    expect(g).toContain("con cita previa");
+    expect(g).toContain("por Uber");
+    expect(g).toContain("[el punto propone:");
+    // Lo de antes sigue: traer al estudio, retiro a domicilio y encomienda.
+    expect(g).toContain("te esperamos");
+    expect(g).toContain('"retiro a domicilio de VHS: "');
+    // Nada del punto escrito a mano: sale de datos_del_estudio.
+    expect(g).not.toContain("Lavalle 525");
+    expect(g).not.toContain("8 a 19");
+    expect(g).toContain("salen de datos_del_estudio");
+    expect(g).toContain("el retiro a domicilio va último");
+  });
+
+  it("CD y DVD: sí se pasan a Drive o pendrive, al precio de un VHS, y el pendrive se vende aparte", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("CD y DVD: SÍ los pasamos");
+    expect(g).toContain("cada CD o cada DVD cuesta lo mismo que un VHS");
+    expect(g).toContain("El pendrive se vende aparte");
+    expect(g).toContain("Grabar archivos EN un CD o DVD nuevo: no");
+  });
+
   it("antes de armar cualquier pedido espera el sí del cliente, aunque haya dado todo junto", () => {
     const g = guiaDeAtencion();
     expect(g.match(/esperá que diga que sí, aunque te haya dado todo/g)?.length).toBe(2);
@@ -280,5 +330,12 @@ describe("guía del bot de atención", () => {
     // WhatsApp: la situación no cambia.
     expect(situacionDeAtencion({ ...base, canal: "WHATSAPP" })).toBe(situacionDeAtencion(base));
     expect(situacionDeAtencion(base)).not.toContain("Instagram");
+  });
+
+  it("le dice a quién derivar: atención al público, el punto de recepción o el dueño", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain('para: "punto"');
+    expect(g).toContain('para: "dueno" para reclamos');
+    expect(g).toContain('para: "atencion" para todo lo demás');
   });
 });

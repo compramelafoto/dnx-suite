@@ -10,6 +10,7 @@ import { ResumenAlbum } from "@/components/galerias/resumen-album";
 import { PestanaDescargas } from "@/components/galerias/pestana-descargas";
 import { PestanaFotos } from "@/components/galerias/pestana-fotos";
 import { PestanaVenta } from "@/components/galerias/pestana-venta";
+import { PestanaVideos } from "@/components/galerias/pestana-videos";
 import { puedeEnContexto } from "@/lib/access/policy";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { fechaHoraBA } from "@/lib/ficha/formato";
@@ -26,6 +27,7 @@ import { cargarHistorial } from "@/lib/galerias/historial";
 import { requireGalerias } from "@/lib/galerias/requerir";
 import { listarRondas } from "@/lib/galerias/rondas";
 import { listarSecciones } from "@/lib/galerias/secciones";
+import { listarVideosYoutube } from "@/lib/galerias/videos-youtube";
 import { cargarVentaGaleria, puedeVerVentasGalerias, vendidoPorGaleria } from "@/lib/galerias/venta";
 import { formatearCentavos } from "@/lib/galerias/precios";
 import { PROJECTS_MODULE_KEY } from "@/lib/proyectos/acceso";
@@ -42,6 +44,8 @@ const PESTANAS = [
   { clave: "fotos", etiqueta: "Fotos" },
   // Portada, grilla, foto de portada, secciones y música. El álbum no la tiene.
   { clave: "diseno", etiqueta: "Diseño" },
+  // Enlaces de YouTube que el cliente ve en la sección «Videos». El álbum no la tiene.
+  { clave: "videos", etiqueta: "Videos" },
   { clave: "clientes", etiqueta: "Clientes" },
   // La entrega no tiene venta: el cliente recibe todo lo que se sube.
   { clave: "venta", etiqueta: "Venta" },
@@ -53,7 +57,7 @@ const PESTANAS = [
 type Pestana = (typeof PESTANAS)[number]["clave"];
 
 /**
- * Ficha de una galería, con pestañas por la dirección (`?tab=`): Fotos, Diseño, Clientes, Venta, Configuración e Historial.
+ * Ficha de una galería, con pestañas por la dirección (`?tab=`): Fotos, Diseño, Videos, Clientes, Venta, Configuración e Historial.
  * Primero la guarda (módulo encendido y "Ver"), después la lectura acotada al workspace de la sesión: una
  * galería de otro workspace o inexistente cae en `notFound()`. Sólo se lee lo de la pestaña abierta (las
  * URLs firmadas de las miniaturas, por ejemplo, sólo se arman en "Fotos"). Con "Gestionar" se sube, ordena,
@@ -76,7 +80,7 @@ export default async function FichaGaleriaPage({
   const esAlbum = ficha.tipo === "ALBUM";
   // La entrega y el álbum no tienen venta; la descarga completa es sólo de la entrega.
   const pestanas = PESTANAS.filter(
-    (p) => !((esEntrega || esAlbum) && p.clave === "venta") && !(!esEntrega && p.clave === "descargas") && !(esAlbum && p.clave === "diseno"),
+    (p) => !((esEntrega || esAlbum) && p.clave === "venta") && !(!esEntrega && p.clave === "descargas") && !(esAlbum && (p.clave === "diseno" || p.clave === "videos")),
   ).map((p) =>
     esAlbum && p.clave === "fotos" ? { ...p, etiqueta: "Láminas" } : p,
   );
@@ -117,6 +121,7 @@ export default async function FichaGaleriaPage({
     return { fotos: listas, portadaFotoId, portadaUrl, musicaUrl };
   }
   const diseno = pestana === "diseno" ? await datosDeDiseno() : null;
+  const videosYoutube = pestana === "videos" ? await listarVideosYoutube(ctx, id) : [];
   const resumenAlbum = esAlbum && pestana === "clientes" ? await resumenDeAlbum(ctx, id) : [];
   const pagina = pestana === "historial" ? paginaPedida((await searchParams).pagina) : 1;
   const historial = pestana === "historial" ? await cargarHistorial(ctx, id, pagina) : { items: [], pagina: 1, hayMas: false };
@@ -361,6 +366,8 @@ export default async function FichaGaleriaPage({
               puedeGestionar={gestiona}
             />
           ) : null}
+
+          {pestana === "videos" ? <PestanaVideos key={ficha.id} galeriaId={ficha.id} videosIniciales={videosYoutube} puedeGestionar={gestiona} /> : null}
 
           {pestana === "clientes" && esAlbum ? <ResumenAlbum galeriaId={ficha.id} rondas={resumenAlbum} /> : null}
 

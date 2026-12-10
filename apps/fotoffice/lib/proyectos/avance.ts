@@ -9,12 +9,19 @@ import { faseDeEtapa, type Fase, FASES } from "./en-curso-puro";
  * fase pedida ("En el proveedor" al mandarle el pedido al laboratorio, "Listo para retirar" cuando
  * llega). Nunca retrocede: si ya está en esa fase o más adelante, no hace nada.
  */
-export type ResultadoAvance = { ok: true; movido: boolean; etapa: string | null } | { ok: false; error: string };
+export type ResultadoAvance =
+  | { ok: true; movido: boolean; etapa: string | null; journeyId?: string; antes?: number | null }
+  | { ok: false; error: string };
 
+/**
+ * No manda correos: devuelve `journeyId` y `antes` (quién lo tenía) para que la acción que lo pidió
+ * avise al nuevo responsable después de responder (`avisarDespuesDeAvanzar`). Los caminos en lote o
+ * de sistema (importación, cron, pedido de impresión) no avisan: lo cubre el resumen del día.
+ */
 export async function moverAFase(ctx: CtxProyectos, proyectoId: string, fase: Fase, nota: string): Promise<ResultadoAvance> {
   const j = await prisma.fotofficeJourney.findFirst({
     where: { workspaceId: ctx.workspaceId, subjectType: "PROYECTO", subjectId: proyectoId, stageId: { not: null } },
-    select: { id: true, circuitId: true, stageId: true },
+    select: { id: true, circuitId: true, stageId: true, ownerUserId: true },
   });
   if (!j?.stageId) return { ok: true, movido: false, etapa: null };
   const etapas = await prisma.fotofficeStage.findMany({
@@ -30,5 +37,5 @@ export async function moverAFase(ctx: CtxProyectos, proyectoId: string, fase: Fa
   if (!destino) return { ok: true, movido: false, etapa: actual.name };
   const r = await mover(ctx, j.id, destino.id, { nota });
   if (!r.ok) return { ok: false, error: r.error };
-  return { ok: true, movido: true, etapa: destino.name };
+  return { ok: true, movido: true, etapa: destino.name, journeyId: j.id, antes: j.ownerUserId };
 }

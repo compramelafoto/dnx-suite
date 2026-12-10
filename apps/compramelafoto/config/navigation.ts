@@ -41,7 +41,7 @@ export function getPhotographerSidebarItems(icons: {
   analytics?: ReactNode;
   lab?: ReactNode;
   sales?: ReactNode;
-}): SidebarNavItem[] {
+}, opts: { campaigns?: boolean } = {}): SidebarNavItem[] {
   const ventasChildren: SidebarNavItem["children"] = [
     {
       id: "v-config-ventas",
@@ -148,6 +148,10 @@ export function getPhotographerSidebarItems(icons: {
       children: ventasChildren,
     },
     { id: "clientes", label: "Clientes", path: "/fotografo/clientes", icon: icons.clients },
+    // Campañas de correo: visible sólo si el servidor habilita a este fotógrafo (piloto o todos).
+    ...(opts.campaigns
+      ? [{ id: "campanias", label: "Campañas", path: "/fotografo/campanias", icon: icons.clients }]
+      : []),
     {
       id: "analytics",
       label: "Analytics",

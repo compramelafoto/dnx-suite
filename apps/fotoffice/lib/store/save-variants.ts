@@ -34,7 +34,7 @@ export type SaveVariantsInput = {
 
 export type SaveVariantsResult = { ok: true } | { ok: false; error: string };
 
-export const NOTA_PASO_DE_STOCK = "Paso del stock al primer talle";
+export const NOTA_PASO_DE_STOCK = "Paso del stock a la primera opción";
 
 export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<SaveVariantsResult> {
   const { workspaceId, productId } = input;
@@ -61,9 +61,9 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
     if (v.id === null) continue;
     const actual = porId.get(v.id);
     // Un id de otro producto o de otro negocio es, para este negocio, un talle que no existe.
-    if (!actual) return { ok: false, error: "Ese talle no existe." };
+    if (!actual) return { ok: false, error: "Esa opción no existe." };
     if (actual.isActive && !v.isActive && actual.stockQty !== 0) {
-      return { ok: false, error: "Llevá el stock de este talle a cero antes de desactivarlo." };
+      return { ok: false, error: "Llevá el stock de esta opción a cero antes de desactivarlo." };
     }
   }
 
@@ -76,7 +76,7 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
   );
   for (const v of input.variants) {
     if (v.id === null && nombresQueQuedan.has(v.name.toLocaleLowerCase("es"))) {
-      return { ok: false, error: `Ya existe el talle ${v.name}. Recargá la página y probá de nuevo.` };
+      return { ok: false, error: `Ya existe la opción ${v.name}. Recargá la página y probá de nuevo.` };
     }
   }
 
@@ -96,10 +96,10 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
     });
     for (const otra of chocan) {
       if (otra.sku !== null && skus.includes(otra.sku)) {
-        return { ok: false, error: `Ya tenés otro talle con el código ${otra.sku}.` };
+        return { ok: false, error: `Ya tenés otra opción con el código ${otra.sku}.` };
       }
       if (otra.barcode !== null && barcodes.includes(otra.barcode)) {
-        return { ok: false, error: `Ya tenés otro talle con el código de barras ${otra.barcode}.` };
+        return { ok: false, error: `Ya tenés otra opción con el código de barras ${otra.barcode}.` };
       }
     }
   }
@@ -113,7 +113,7 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
   if (stockAPasar !== 0 && !receptor) {
     return {
       ok: false,
-      error: "Para pasar el stock que ya tenía el producto, al menos un talle tiene que estar activo.",
+      error: "Para pasar el stock que ya tenía el producto, al menos una opción tiene que estar activa.",
     };
   }
 
@@ -134,7 +134,7 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
       skipDuplicates: true,
     });
     if (creados.count !== nuevos.length) {
-      throw new Error("Otro talle tomó ese código mientras guardabas. Probá de nuevo.");
+      throw new Error("Otra opción tomó ese código mientras guardabas. Probá de nuevo.");
     }
   }
 
@@ -145,7 +145,7 @@ export async function saveVariants(tx: Tx, input: SaveVariantsInput): Promise<Sa
       where: { productId, workspaceId, name: receptor.name },
       select: { id: true },
     });
-    if (!primero) throw new Error("No se encontró el talle recién creado.");
+    if (!primero) throw new Error("No se encontró la opción recién creada.");
 
     const movimiento = {
       workspaceId,

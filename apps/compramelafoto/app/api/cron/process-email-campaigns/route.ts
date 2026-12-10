@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processCampaignEmailQueue } from "@/lib/email-marketing/process-campaign-queue";
+import { processPhotographerCampaignQueue } from "@/lib/email-marketing/photographer-campaigns";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -18,7 +19,12 @@ export async function GET(req: NextRequest) {
   }
 
   const result = await processCampaignEmailQueue();
-  return NextResponse.json(result);
+  // Campañas de fotógrafos a sus clientes con permiso (etapa 2 de créditos).
+  const photographers = await processPhotographerCampaignQueue().catch((err) => {
+    console.error("[email-campaigns] campañas de fotógrafos fallaron", err);
+    return { processed: 0, errors: ["fallo general"] };
+  });
+  return NextResponse.json({ ...result, photographers });
 }
 
 export async function POST(req: NextRequest) {

@@ -205,9 +205,9 @@ describe("crearDesdeRecepcion", () => {
     // Producto con talles: `agregarProductoALaRecepcion` lo rechaza después del create.
     db.productVariant.findFirst.mockResolvedValueOnce({ id: "v1" } as never);
     const r = await crearDesdeRecepcion("ws1", 1, "r1", prod());
-    expect(r).toEqual({ ok: false, error: "Ese producto tiene talles: cargalo desde Stock." });
+    expect(r).toEqual({ ok: false, error: "Ese producto tiene opciones: cargalo desde Stock." });
     // La base falsa no deshace: lo que importa es que la transacción terminó con error (ROLLBACK).
-    await expect(db.$transaction.mock.results[0].value).rejects.toThrow("Ese producto tiene talles");
+    await expect(db.$transaction.mock.results[0].value).rejects.toThrow("Ese producto tiene opciones");
   });
 
   it("choque concurrente del código interno: mensaje claro, sin línea", async () => {

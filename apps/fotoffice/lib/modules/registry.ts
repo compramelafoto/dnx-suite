@@ -534,8 +534,8 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
   },
   {
     key: REPORTS_MODULE_KEY,
-    label: "Informes",
-    description: "Resultados por rubro y mes, flujo de caja proyectado y control de monotributo, con descarga a planilla.",
+    label: "Finanzas",
+    description: "Ingresos y egresos por evento, resultados por rubro y mes, flujo de caja proyectado y control de monotributo, con descarga a planilla.",
     category: "GENERAL",
     order: 37,
     status: "AVAILABLE",

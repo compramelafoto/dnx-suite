@@ -55,7 +55,7 @@ export default async function InformesTableroPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Informes" description={`Lo que importa de un vistazo, al ${fechaLarga(t.hoy)}. Tocá un número para ver qué lo forma.`} />
+      <PageHeader title="Finanzas" description={`Lo que importa de un vistazo, al ${fechaLarga(t.hoy)}. Tocá un número para ver qué lo forma.`} />
       <AvisosInforme avisos={t.avisos} />
 
       {t.primeraFechaBajoMinimo && t.saldoMinimo !== null ? (

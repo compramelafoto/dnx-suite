@@ -28,6 +28,17 @@ describe("historialParaElBot", () => {
     expect(r?.userText).toBe("gracias");
   });
 
+  it("la propuesta del grupo de un punto entra como algo a responder; los demás avisos del sistema, no", () => {
+    const r = historialParaElBot([cli("¿puedo ir el jueves a las 17?"), bot("Te lo confirmamos en un rato."), sis("Tomó el chat Camila"), sis("[el punto propone: el viernes a las 18]")]);
+    expect(r?.history).toEqual([
+      { role: "user", content: "¿puedo ir el jueves a las 17?" },
+      { role: "assistant", content: "Te lo confirmamos en un rato." },
+    ]);
+    expect(r?.userText).toBe("[el punto propone: el viernes a las 18]");
+    // Si el cliente escribió algo sin respuesta, la propuesta se suma a lo que hay que contestar.
+    expect(historialParaElBot([cli("hola"), bot("¡Hola!"), cli("¿y?"), sis("[el punto propone: viernes 18]")])?.userText).toBe("¿y?\n[el punto propone: viernes 18]");
+  });
+
   it("si lo último no es del cliente, no hay nada que responder", () => {
     expect(historialParaElBot([cli("hola"), bot("¡Hola!")])).toBeNull();
     expect(historialParaElBot([])).toBeNull();

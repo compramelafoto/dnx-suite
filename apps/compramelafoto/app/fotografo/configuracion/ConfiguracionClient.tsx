@@ -17,6 +17,7 @@ import MercadoPagoIntegration from "@/components/mercadopago/MercadoPagoIntegrat
 import CobroDivididoCard from "@/components/mercadopago/CobroDivididoCard";
 import CobrosInternacionalesSection from "@/components/fotografo/CobrosInternacionalesSection";
 import SaldoInternacionalSection from "@/components/fotografo/SaldoInternacionalSection";
+import MisCreditosSection from "@/components/fotografo/MisCreditosSection";
 import ReferidosTab from "@/components/referrals/ReferidosTab";
 import ConfigLegacyTabNotice, { isConfigLegacyTab } from "@/components/fotografo/ConfigLegacyTabNotice";
 import PreferenciasMarcaSection from "@/components/fotografo/PreferenciasMarcaSection";
@@ -1667,8 +1668,16 @@ export default function ConfiguracionClient({
             {/* Tab: Mercado Pago */}
             {(activeTab === "mercadopago" || activeTab === "saldo") && (
               <>
+              {/* En «Mercado Pago» primero se conecta la cuenta; en «Saldo», primero el saldo. */}
+              {activeTab === "mercadopago" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
               <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
-              <CobrosInternacionalesSection onAvailability={setIntlAvailable} />
+              {activeTab === "saldo" && (
+                <MisCreditosSection
+                  compra={searchParams?.get("compra") ?? null}
+                  paymentId={searchParams?.get("payment_id") ?? null}
+                />
+              )}
+              {activeTab === "saldo" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
               {!intlAvailable && (
               <Card className="space-y-6">
                 <h2 className="text-xl font-medium text-[#1a1a1a]">Mercado Pago</h2>

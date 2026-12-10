@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { esRetroceso, estaVencida, proyeccion, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
+import { esRetroceso, estaVencida, proyeccion, responsableAlEntrar, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
 
 const d = (s: string) => new Date(s);
 const E = (id: string, order: number, days: number, archivedAt: Date | null = null) => ({ id, order, days, archivedAt });
@@ -52,5 +52,18 @@ describe("proyeccion", () => {
     const p = proyeccion(etapas, "a", d("2026-09-01T12:00:00Z"), d("2026-09-04T02:59:59.999Z"), d("2026-10-01T15:00:00Z"));
     expect(p.desdeHoy).toBe(true);
     expect(p.etapas[1].inicio.toISOString() >= "2026-10-01").toBe(true);
+  });
+});
+
+describe("responsableAlEntrar", () => {
+  const equipo = (ids: number[]) => (id: number) => ids.includes(id);
+  it("primero el de la etapa, después el base, si no el actual", () => {
+    expect(responsableAlEntrar({ deEtapa: 2, base: 3, actual: 4, esDelEquipo: equipo([2, 3, 4]) })).toBe(2);
+    expect(responsableAlEntrar({ deEtapa: null, base: 3, actual: 4, esDelEquipo: equipo([3, 4]) })).toBe(3);
+    expect(responsableAlEntrar({ deEtapa: null, base: null, actual: 4, esDelEquipo: equipo([]) })).toBe(4);
+  });
+  it("quien no es del equipo se saltea", () => {
+    expect(responsableAlEntrar({ deEtapa: 2, base: 3, actual: 4, esDelEquipo: equipo([3]) })).toBe(3);
+    expect(responsableAlEntrar({ deEtapa: 2, base: 3, actual: null, esDelEquipo: equipo([]) })).toBeNull();
   });
 });

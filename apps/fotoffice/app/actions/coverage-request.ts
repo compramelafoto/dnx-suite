@@ -6,12 +6,17 @@ import { appUrl } from "@/lib/app-url";
 import { COVERAGE_EMAIL_KEYS } from "@/lib/communications/constants";
 import { loadWorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
 import { sendAndLogEmail } from "@/lib/communications/send-and-log";
-import { deriveShowcaseConsent, parseConsents } from "@/lib/coverages/consents";
+import {
+  CONSENT_KINDS,
+  deriveShowcaseConsent,
+  parseConsents,
+} from "@/lib/coverages/consents";
 import {
   buildCoordinatorAlertEmail,
   buildRequestReceivedEmail,
 } from "@/lib/coverages/emails";
 import { fechaArgentina } from "@/lib/coverages/format";
+import { loEscrito, type LoEscrito } from "@/lib/coverages/lo-escrito";
 import { hashOrigen } from "@/lib/coverages/rate-limit";
 import { isRequestFieldVisible } from "@/lib/coverages/request-fields";
 import { parseCoverageRequest } from "@/lib/coverages/request-form";
@@ -29,6 +34,14 @@ export type CoverageRequestFormState = {
   error: string | null;
   ok: string | null;
   publicCode?: string;
+  /**
+   * Lo que llegó escrito, para que la pantalla lo vuelva a dibujar.
+   *
+   * Va en **todos** los rechazos y en ninguna respuesta buena: un envío tomado no vuelve al
+   * formulario, vuelve a la pantalla de «listo, lo recibimos». Por qué hace falta y cómo lo usa
+   * la pantalla está en `lib/coverages/lo-escrito.ts`.
+   */
+  valores?: LoEscrito;
 };
 
 function readForm(formData: FormData): Record<string, string> {
@@ -49,13 +62,29 @@ export async function submitCoverageRequestAction(
   _prev: CoverageRequestFormState | undefined,
   formData: FormData,
 ): Promise<CoverageRequestFormState> {
+  // Lo que llegó, leído una sola vez: lo necesitan la validación, los permisos y la vuelta.
+  const recibido = readForm(formData);
+
+  /**
+   * Un rechazo: el motivo, y lo escrito de vuelta.
+   *
+   * Todos los rechazos salen por acá, y no es una comodidad: el que se olvidara de devolver lo
+   * escrito sería justo el que deja a la ONG con el aviso y los veintiséis campos en blanco.
+   * Con una sola salida, eso no se puede olvidar.
+   */
+  const rechazo = (error: string): CoverageRequestFormState => ({
+    error,
+    ok: null,
+    valores: loEscrito(recibido, CONSENT_KINDS),
+  });
+
   // aislamiento: es la consulta que RESUELVE de qué workspace hablamos, a partir del slug
   // público de la URL. No puede filtrar por un workspace que todavía no se conoce.
   const branding = await prisma.fotofficeWorkspaceBranding.findUnique({
     where: { publicSlug: workspaceSlug },
     select: { workspaceId: true, contactEmail: true },
   });
-  if (!branding) return { error: "No encontramos la organización.", ok: null };
+  if (!branding) return rechazo("No encontramos la organización.");
 
   // La pantalla (`app/w/[workspaceSlug]/coberturas/solicitar/page.tsx`) ya devuelve 404 si el
   // módulo está apagado, pero eso sólo esconde el formulario: una referencia a esta Server
@@ -71,7 +100,7 @@ export async function submitCoverageRequestAction(
     COVERAGES_MODULE_KEY,
   );
   if (!moduloEncendido) {
-    return { error: "Las solicitudes no están abiertas en este momento.", ok: null };
+    return rechazo("Las solicitudes no están abiertas en este momento.");
   }
 
   // La configuración se lee ANTES de parsear: qué campos se exigen y cuáles se ignoran sale de
@@ -85,8 +114,8 @@ export async function submitCoverageRequestAction(
     hidden: settings.requestFormHidden,
     required: settings.requestFormRequired,
   };
-  const parsed = parseCoverageRequest(readForm(formData), campos);
-  if (!parsed.ok) return { error: parsed.error, ok: null };
+  const parsed = parseCoverageRequest(recibido, campos);
+  if (!parsed.ok) return rechazo(parsed.error);
 
   // Cuando la institución pregunta por el alcance de difusión, el tilde de USO_INSTITUCIONAL no
   // se mostró: el permiso se deduce de la respuesta, no de lo que haya llegado en el
@@ -95,13 +124,13 @@ export async function submitCoverageRequestAction(
   // campos ocultos. El registro legal no cambia: `parseConsents` guarda igual la fila con su
   // texto, su versión y su hash.
   const consents = parseConsents(
-    readForm(formData),
+    recibido,
     settings.consentTextVersion,
     isRequestFieldVisible("showcaseScope", campos)
       ? deriveShowcaseConsent(parsed.data.showcaseScope)
       : undefined,
   );
-  if (!consents.ok) return { error: consents.error, ok: null };
+  if (!consents.ok) return rechazo(consents.error);
 
   // La sal sale del entorno (`COVERAGE_ORIGIN_SALT`). Si no está configurada, se usa el
   // `workspaceId` como respaldo: sirve porque es un cuid, no un valor público ni adivinable,
@@ -124,7 +153,7 @@ export async function submitCoverageRequestAction(
   // real, el que garantiza que la comprobación exista aunque alguien reordene esta action,
   // es el que hace `planSubmission` más abajo. No se borra esa comprobación.
   if (!settings.publicFormEnabled) {
-    return { error: "Las solicitudes no están abiertas en este momento.", ok: null };
+    return rechazo("Las solicitudes no están abiertas en este momento.");
   }
 
   const [recientes, duplicada] = await Promise.all([
@@ -141,7 +170,7 @@ export async function submitCoverageRequestAction(
   ]);
 
   const plan = planSubmission({ settings, recientes, duplicada, parsed: parsed.data });
-  if (plan.kind === "RECHAZAR") return { error: plan.error, ok: null };
+  if (plan.kind === "RECHAZAR") return rechazo(plan.error);
   if (plan.kind === "YA_EXISTE") {
     return {
       error: null,

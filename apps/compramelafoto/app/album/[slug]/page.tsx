@@ -15,6 +15,7 @@ import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
+import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filter-public-album-photos";
@@ -230,7 +231,7 @@ const selectForExtensionFallback = (err: any) => {
 /**
  * Cuando ya hay galería y el catálogo de preventa sigue activo: no bloqueamos la vista;
  * recordamos canje para quien ya compró y damos acceso a la compra de packs: con fotos subidas,
- * el catálogo sólo trae packs POST_UPLOAD, que se compran en `/album/[slug]/preventa`.
+ * el catálogo trae los packs vigentes (sin fase o POST_UPLOAD), que se compran en `/album/[slug]/preventa`.
  */
 function PreventaRedemptionBanner({ buyHref }: { buyHref: string | null }) {
   return (
@@ -344,6 +345,15 @@ export default async function AlbumPublicPage({
     );
   }
 
+  const isOwner = authUser?.id === album.userId;
+  const isAdmin = authUser?.role === Role.ADMIN;
+
+  // Álbum oculto por el fotógrafo: antes de mirar preventa o el aviso "pronto",
+  // para que un álbum despublicado no siga vendiendo ni juntando datos.
+  if (album.isHidden === true && !isOwner && !isAdmin) {
+    return <HiddenAlbumNotice albumRef={album.publicSlug || album.id} />;
+  }
+
   // Fotos publicadas en DB (no removidas) — mismo criterio que usa el listado en galería.
   const hasPhotos = album.photos.length > 0;
   // AlbumPack legacy (galería / selección): filtra por fase ALWAYS | PRE_UPLOAD | POST_UPLOAD.
@@ -381,8 +391,16 @@ export default async function AlbumPublicPage({
     ? await albumHasPublicReadyVideos(prisma, album.id)
     : false;
 
-  // A) Sin fotos + preventa en catálogo → UI de compra preventa (cliente vive en esta URL).
-  if (!hasPhotos && hasActivePreventaCatalogPacks) {
+  // A) Packs vigentes → la página de los packs (el cliente vive en esta URL), antes y después de
+  // subir las fotos. Con fotos, desde ahí sigue a los productos sueltos (`?ver=productos`).
+  if (
+    debeMostrarLosPacks({
+      hasPhotos,
+      hayPacksVigentes: hasActivePreventaCatalogPacks,
+      esDelFotografo: isOwner || isAdmin,
+      searchParams: resolvedSearchParams,
+    })
+  ) {
     const welcomePayload = await resolveClfAlbumWelcomePayload({
       albumId: album.id,
       publicSlug: album.publicSlug,
@@ -415,8 +433,6 @@ export default async function AlbumPublicPage({
     );
   }
 
-  const isOwner = authUser?.id === album.userId;
-  const isAdmin = authUser?.role === Role.ADMIN;
   const hasAccess = authUser
     ? await prisma.albumAccess.findUnique({
         where: { albumId_userId: { albumId: album.id, userId: authUser.id } },
@@ -700,7 +716,7 @@ export default async function AlbumPublicPage({
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
       {hasActivePreventaCatalogPacks ? (
         <PreventaRedemptionBanner
-          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}` : null}
         />
       ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>
@@ -780,5 +796,20 @@ export default async function AlbumPublicPage({
       {photographer ? <PhotographerFooter photographer={photographer} /> : null}
       <ClfAlbumPartnerWelcome ad={welcomePayload} />
     </>
+  );
+}
+
+function HiddenAlbumNotice({ albumRef }: { albumRef: string | number }) {
+  return (
+    <section className="py-16 bg-white min-h-screen flex items-center justify-center">
+      <div className="text-center w-full px-4 sm:px-6 max-w-lg">
+        <img src="/watermark.png" alt="ComprameLaFoto" className="w-28 mx-auto opacity-70 mb-6" />
+        <h2 className="text-xl font-semibold text-[#1a1a1a] mb-2">Álbum no disponible</h2>
+        <p className="text-base text-[#6b7280] leading-relaxed">
+          Este álbum no está disponible. Si tenés dudas, consultá con el fotógrafo.
+        </p>
+        <p className="text-xs text-[#9ca3af] mt-4">ID del álbum: {albumRef}</p>
+      </div>
+    </section>
   );
 }

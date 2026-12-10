@@ -129,7 +129,7 @@ function findProductForItem(item: Item, products: LabProduct[] = []) {
       products.find((p) => {
         return normalizeProductName(p.name) === normalized &&
           (p.size || null) === size &&
-          (p.acabado || null) === finish;
+          (p.acabado?.toUpperCase() || null) === finish;
       }) ||
       products.find((p) => normalizeProductName(p.name) === normalized && (p.size || null) === size) ||
       products.find((p) => normalizeProductName(p.name) === normalized)
@@ -322,7 +322,7 @@ export default function PublicImprimirPage() {
           productId: first.id,
           productName: firstName,
           size: first.size || it.size,
-          finish: first.acabado ? (first.acabado as Finish) : it.finish,
+          finish: first.acabado ? (first.acabado?.toUpperCase() as Finish) : it.finish,
         };
       });
       if (changed) {
@@ -579,7 +579,7 @@ export default function PublicImprimirPage() {
       labProducts.forEach((p) => {
         const productName = p.name.split(" - ")[0].trim();
         const size = p.size || itemToDuplicate.size;
-        const finish = (p.acabado as Finish) || (itemToDuplicate.finish as Finish);
+        const finish = (p.acabado?.toUpperCase() as Finish) || (itemToDuplicate.finish as Finish);
         if (!size || !finish) return;
         const key = `${productName}::${size}::${finish}`;
         if (!unique.has(key)) {
@@ -924,7 +924,7 @@ export default function PublicImprimirPage() {
                                   setBulkProductName(selectedName);
                                   setBulkProductId(match.id);
                                   if (match.size && match.size !== bulkSize) setBulkSize(match.size);
-                                  if (match.acabado) setBulkFinish(match.acabado as Finish);
+                                  if (match.acabado) setBulkFinish(match.acabado?.toUpperCase() as Finish);
                                 }
                               }}
                             >
@@ -1096,7 +1096,7 @@ export default function PublicImprimirPage() {
                                   const pName = p.name.split(" - ")[0].trim();
                                   const matchesSize = p.size === item.size;
                                   const matchesFinish =
-                                    p.acabado === newFinish || (!p.acabado && newFinish === "BRILLO");
+                                    p.acabado?.toUpperCase() === newFinish || (!p.acabado && newFinish === "BRILLO");
                                   return pName === item.productName && matchesSize && matchesFinish;
                                 }) ||
                                 labProducts.find((p) => {
@@ -1125,17 +1125,14 @@ export default function PublicImprimirPage() {
                               const selectedProduct = labProducts.find((p) => p.id === productId);
                               if (selectedProduct) {
                                 const prodName = productName || selectedProduct.name.split(" - ")[0].trim();
-                                const match =
-                                  labProducts.find((p) => {
-                                    const pName = p.name.split(" - ")[0].trim();
-                                    return pName === prodName && (p.size === item.size || !item.size);
-                                  }) ||
-                                  labProducts.find((p) => p.name.split(" - ")[0].trim() === prodName);
+                                // La tarjeta ya eligió el producto exacto (nombre + tamaño + acabado).
+                                // Antes se volvía a buscar con item.size, que todavía tenía el tamaño
+                                // anterior, y el precio quedaba un paso atrás del tamaño elegido.
                                 updateItem(index, {
-                                  productId: match?.id || productId,
+                                  productId: selectedProduct.id,
                                   productName: prodName,
-                                  ...(match?.size && match.size !== item.size ? { size: match.size } : {}),
-                                  ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                                  ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
+                                  ...(selectedProduct.acabado ? { finish: selectedProduct.acabado?.toUpperCase() as Finish } : {}),
                                 });
                               }
                             }}
@@ -1245,7 +1242,7 @@ export default function PublicImprimirPage() {
                           productId: match?.id ?? null,
                           productName: selectedName,
                           ...(match?.size ? { size: match.size } : {}),
-                          ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                          ...(match?.acabado ? { finish: match.acabado?.toUpperCase() as Finish } : {}),
                         });
                       }}
                     >
@@ -1263,7 +1260,13 @@ export default function PublicImprimirPage() {
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.size}
-                    onChange={(e) => updateItem(index, { size: e.target.value })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newSize = e.target.value;
+                      const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
+                      const m = same.find((p) => p.acabado?.toUpperCase() === item.finish?.toUpperCase()) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado?.toUpperCase() as Finish } : {}) } : {}) });
+                    }}
                   >
                     {Array.from(new Map(labPricing.basePrices.map((bp) => [bp.size, bp])).values()).map((bp) => (
                       <option key={bp.size} value={bp.size}>
@@ -1277,7 +1280,12 @@ export default function PublicImprimirPage() {
                   <Select
                     className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                     value={item.finish}
-                    onChange={(e) => updateItem(index, { finish: e.target.value as Finish })}
+                    onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newFinish = e.target.value as Finish;
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado?.toUpperCase() === newFinish);
+                      updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
+                    }}
                   >
                     <option value="BRILLO">Brillo</option>
                     <option value="MATE">Mate</option>

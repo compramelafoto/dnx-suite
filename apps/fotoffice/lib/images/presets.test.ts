@@ -68,8 +68,14 @@ describe("preset memberPortfolioPhoto — la obra de un fotógrafo", () => {
     const todos: ImagePreset[] = Object.values(IMAGE_PRESETS);
     const libres = todos.filter((p) => p.aspectRatioFree);
     // `sizeChart` también, a propósito: una tabla de talles tiene la forma que tenga. Y `frameModel`:
-    // la foto de frente de un marco tiene la proporción de ese marco.
-    expect(libres.map((p) => p.key).sort()).toEqual(["frameModel", "memberPortfolioPhoto", "sizeChart"]);
+    // la foto de frente de un marco tiene la proporción de ese marco. Y `workspaceLogoDark`: un
+    // logo recortado al trazo pierde el aire del original y queda apaisado o muy alto.
+    expect(libres.map((p) => p.key).sort()).toEqual([
+      "frameModel",
+      "memberPortfolioPhoto",
+      "sizeChart",
+      "workspaceLogoDark",
+    ]);
   });
 
   it("tiene su namespace propio en R2, separado del resto", () => {

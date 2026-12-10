@@ -37,6 +37,8 @@ export type DatosPedidoCatalogo = {
   pago: "SENA" | "TOTAL";
   nombre: string;
   email?: string | null;
+  /** Punto de recepción (Lavalle 525…) donde el cliente deja el material: sus trabajos abren en el flujo del punto. */
+  puntoId?: string | null;
 };
 
 export type ResultadoPedidoCatalogo =
@@ -51,7 +53,7 @@ export type ResultadoPedidoCatalogo =
       /** Fotos del chat que quedaron en las carpetas de los trabajos. */
       fotos: number;
     }
-  | { ok: false; motivo: "MODULO" | "PRODUCTO" | "FOTOLIBRO" | "FOTO_NO_LISTA" | "SIN_DUENO" | "SIN_ENLACE" | "ERROR"; detalle?: string };
+  | { ok: false; motivo: "MODULO" | "PRODUCTO" | "FOTOLIBRO" | "FOTO_NO_LISTA" | "SIN_DUENO" | "SIN_ENLACE" | "PUNTO" | "ERROR"; detalle?: string };
 
 /** Un archivo del chat (ya en el R2 privado) para copiar a la carpeta de un trabajo. */
 export type ArchivoDelChat = { clave: string; nombre: string; tipo: string; bytes: number };
@@ -59,7 +61,7 @@ export type FotosDelItem = { itemIndex: number; archivos: ArchivoDelChat[] };
 type MensajeConMedia = { id: string; tipo: string; media: unknown };
 type Elegida = { productId: string; variantId: string | null; nombre: string; precio: number; cantidad: number; linea: number; esCaja?: boolean };
 
-type CtxDuenio = CtxPedidos & { userId: number };
+export type CtxDuenio = CtxPedidos & { userId: number };
 
 export type DepsPedidoCatalogo = {
   moduloEncendido?: (workspaceId: string) => Promise<boolean>;
@@ -80,10 +82,28 @@ export type DepsPedidoCatalogo = {
   guardarFotos?: (workspaceId: string, pedidoId: string, porItem: FotosDelItem[]) => Promise<number>;
   enlace?: (workspaceId: string, pedidoId: string) => Promise<string | null>;
   avisar?: (workspaceId: string, pedidoId: string) => Promise<void>;
+  /** El punto de recepción activo de esta organización, o null si no existe o está inactivo. */
+  punto?: (workspaceId: string, puntoId: string) => Promise<{ id: string } | null>;
+  /** Los recorridos con responsable que abrió el pedido (para avisarle a cada uno). */
+  recorridosConResponsable?: (workspaceId: string, pedidoId: string) => Promise<string[]>;
+  avisarEquipo?: (a: { workspaceId: string; journeyId: string; antes: number | null; actorUserId: number | null }) => Promise<unknown>;
+  avisarGrupo?: (workspaceId: string, puntoId: string, texto: string) => Promise<void>;
   ahora?: () => Date;
 };
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * El contexto con el que el sistema da de alta un pedido sin nadie del equipo delante (el bot de WhatsApp,
+ * la oferta del fotolibro de la galería): a nombre del dueño del estudio, con su acceso real y la etiqueta
+ * de quién lo originó. null si la organización no tiene dueño.
+ */
+export async function contextoDelDuenio(workspaceId: string, etiqueta: string): Promise<CtxDuenio | null> {
+  const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, role: "WORKSPACE_OWNER" }, orderBy: { userId: "asc" }, select: { userId: true, role: true } });
+  if (!m) return null;
+  const { resolverAcceso } = await import("@/lib/access/acceso");
+  return { workspaceId, userId: m.userId, userLabel: etiqueta, role: m.role, acceso: await resolverAcceso(m.userId, workspaceId) };
+}
 
 const POR_OMISION: Required<Omit<DepsPedidoCatalogo, "ahora">> = {
   moduloEncendido: async (workspaceId) => {
@@ -94,12 +114,7 @@ const POR_OMISION: Required<Omit<DepsPedidoCatalogo, "ahora">> = {
     const { listProducts } = await import("@/lib/sales/repository");
     return listProducts(workspaceId, { onlyActive: true, onlyVendible: true });
   },
-  ctxDelDuenio: async (workspaceId) => {
-    const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, role: "WORKSPACE_OWNER" }, orderBy: { userId: "asc" }, select: { userId: true, role: true } });
-    if (!m) return null;
-    const { resolverAcceso } = await import("@/lib/access/acceso");
-    return { workspaceId, userId: m.userId, userLabel: "Bot de WhatsApp", role: m.role, acceso: await resolverAcceso(m.userId, workspaceId) };
-  },
+  ctxDelDuenio: (workspaceId) => contextoDelDuenio(workspaceId, "Bot de WhatsApp"),
   cliente: async (workspaceId, chat, nombre, email) => {
     if (chat.clientId) {
       if (email) await prisma.client.updateMany({ where: { id: chat.clientId, workspaceId, email: null }, data: { email } });
@@ -176,6 +191,29 @@ const POR_OMISION: Required<Omit<DepsPedidoCatalogo, "ahora">> = {
   avisar: async (workspaceId, pedidoId) => {
     const { avisarPedidoRecibido } = await import("./aviso-pedido-servidor");
     await avisarPedidoRecibido(workspaceId, pedidoId);
+  },
+  punto: async (workspaceId, puntoId) => {
+    const { puntoPorId } = await import("@/lib/puntos/puntos");
+    const p = await puntoPorId(workspaceId, puntoId);
+    return p?.activo ? { id: p.id } : null;
+  },
+  recorridosConResponsable: async (workspaceId, pedidoId) => {
+    const { recorridoDelProyecto } = await import("@/lib/proyectos/avisos-equipo");
+    const trabajos = await prisma.fotofficeProyecto.findMany({ where: { workspaceId, pedidoId }, select: { id: true } });
+    const ids: string[] = [];
+    for (const t of trabajos) {
+      const j = await recorridoDelProyecto(workspaceId, t.id);
+      if (j && j.ownerUserId !== null) ids.push(j.id);
+    }
+    return ids;
+  },
+  avisarEquipo: async (a) => {
+    const { avisarTrabajoRecibido } = await import("@/lib/proyectos/avisos-equipo");
+    return avisarTrabajoRecibido(a);
+  },
+  avisarGrupo: async (workspaceId, puntoId, texto) => {
+    const { avisarNuevoTrabajoAlGrupo } = await import("@/lib/puntos/telegram");
+    await avisarNuevoTrabajoAlGrupo(workspaceId, puntoId, texto);
   },
 };
 
@@ -268,6 +306,10 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
     const ctx = await d.ctxDelDuenio(workspaceId);
     if (!ctx) return { ok: false, motivo: "SIN_DUENO" };
 
+    // El punto de recepción tiene que existir y estar activo: si no, no se crea nada.
+    const puntoId = typeof datos.puntoId === "string" && datos.puntoId.trim() ? datos.puntoId.trim() : null;
+    if (puntoId && !(await d.punto(workspaceId, puntoId))) return { ok: false, motivo: "PUNTO", detalle: "Ese punto de recepción no está disponible." };
+
     const nombre = (datos.nombre || chat.nombre || "Cliente de WhatsApp").trim().slice(0, 120);
     const email = typeof datos.email === "string" && EMAIL.test(datos.email.trim()) ? datos.email.trim().toLowerCase().slice(0, 254) : null;
     const clientId = await d.cliente(workspaceId, chat, nombre, email);
@@ -306,6 +348,7 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
       eventLabel: "Pedido por WhatsApp",
       checklist: null,
       clave,
+      ...(puntoId ? { puntoRecepcionId: puntoId } : {}),
       // Cada renglón abre su trabajo; los que no tienen regla propia van a «Para retirar».
       paraRetirar: elegidas.map((_, i) => `wa${i + 1}`),
       // Lo que cuenta stock queda apartado hasta que se entrega o se cancela el pedido.
@@ -320,6 +363,15 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
     const url = await d.enlace(workspaceId, alta.pedidoId);
     if (!url) return { ok: false, motivo: "SIN_ENLACE" };
     await d.avisar(workspaceId, alta.pedidoId).catch(() => undefined);
+    // Los trabajos recién abiertos: a quien quedó de responsable se le avisa; y el grupo del punto se entera.
+    // Un alta repetida ya avisó la primera vez.
+    if (!alta.repetido) {
+      await avisarEquipoDeLosTrabajos(d, workspaceId, alta.pedidoId, ctx.userId);
+      if (puntoId) {
+        const renglones = elegidas.map((l) => `${l.cantidad} × ${l.nombre}`).join(", ");
+        await d.avisarGrupo(workspaceId, puntoId, `${nombre}, ${renglones}`).catch(() => undefined);
+      }
+    }
     // Un pedido repetido ya tiene sus fotos. Si la copia falla, el pedido sigue: las fotos están en la Bandeja.
     const fotos =
       porItem.length > 0 && !alta.repetido
@@ -351,6 +403,17 @@ export async function crearPedidoDeCatalogoDesdeWhatsapp(
   } catch (e) {
     console.warn("[pedidos/whatsapp] falló el pedido del bot", { codigo: (e as { code?: string } | null)?.code ?? "ERROR" });
     return { ok: false, motivo: "ERROR" };
+  }
+}
+
+/** Un correo «Te pasaron un trabajo» por cada recorrido que quedó con responsable, salvo al dueño (actor: lo que queda a su cargo no se le avisa). Nunca corta el pedido. */
+async function avisarEquipoDeLosTrabajos(d: Required<Omit<DepsPedidoCatalogo, "ahora">>, workspaceId: string, pedidoId: string, actorUserId: number): Promise<void> {
+  try {
+    for (const journeyId of await d.recorridosConResponsable(workspaceId, pedidoId)) {
+      await d.avisarEquipo({ workspaceId, journeyId, antes: null, actorUserId }).catch(() => undefined);
+    }
+  } catch (e) {
+    console.warn("[pedidos/whatsapp] no se pudo avisar al equipo del trabajo nuevo", { codigo: (e as { code?: string } | null)?.code ?? "ERROR" });
   }
 }
 

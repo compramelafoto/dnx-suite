@@ -1,0 +1,635 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · El bot del estudio por dentro",
+    "tareas": [
+      {
+        "id": "wa-m1-t1",
+        "tipo": "texto",
+        "consigna": "Buscá en la Bandeja tres chats que el bot haya pasado a una persona. Para cada uno anotá el motivo que dice el aviso gris y qué frase de pase usó el bot con el cliente (WA02 y WA03).",
+        "ayuda": "No copies nombres ni teléfonos: alcanza con «factura», «trabajo de video», etc."
+      },
+      {
+        "id": "wa-m1-t2",
+        "tipo": "texto",
+        "consigna": "Elegí un chat que haya atendido el bot de punta a punta (sin pasar a nadie) y contá qué resolvió solo: qué preguntó, qué confirmó y en qué terminó (WA01)."
+      },
+      {
+        "id": "wa-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de las cosas que hace el bot solo te sorprendió más?",
+        "opciones": [
+          "Que arma pedidos de copias con las fotos del chat",
+          "Que verifica comprobantes",
+          "Que cotiza XV y bodas con paquetes",
+          "Que manda recordatorios y seguimientos solo"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente pregunta a las 23 h el precio de 20 copias 10×15 para la próxima semana. ¿Qué pasa?",
+        "opciones": [
+          "El bot lo pasa a una persona porque es de noche",
+          "El bot busca el precio en el catálogo, confirma la cantidad y puede armar el pedido",
+          "El bot le pide que vuelva a escribir en horario",
+          "El bot contesta con una lista de precios fija"
+        ],
+        "correcta": 1,
+        "explicacion": "El bot vende todo lo que tiene precio en el catálogo, a cualquier hora, y confirma antes de armar el pedido (WA01)."
+      },
+      {
+        "pregunta": "¿Cuál de estos casos el bot pasa siempre a una persona?",
+        "opciones": [
+          "Un cliente quiere 10 copias 13×18",
+          "Un cliente quiere que le editen y unan unos videos",
+          "Un cliente pregunta si hacen foto carnet para pasaporte",
+          "Un cliente pregunta cuánto sale pasar un VHS"
+        ],
+        "correcta": 1,
+        "explicacion": "Los trabajos de video los analiza y cotiza una persona; lo demás tiene precio en el catálogo (WA03)."
+      },
+      {
+        "pregunta": "El bot le escribió al cliente «Dejame chequearlo y te confirmo en un ratito». ¿Qué significa para vos?",
+        "opciones": [
+          "Que el bot lo va a resolver solo en un rato",
+          "Que el bot tuvo un error y hay que reiniciarlo",
+          "Que el cliente ya está atendido y no hace falta mirarlo",
+          "Que el chat pasó a una persona y alguien tiene que cumplir esa promesa pronto"
+        ],
+        "correcta": 3,
+        "explicacion": "Es la frase de pase: el bot ya prometió una respuesta y esa promesa la cumplís vos (WA02)."
+      },
+      {
+        "pregunta": "Abrís un chat sin asignar. ¿Qué mirás primero?",
+        "opciones": [
+          "El aviso gris con el motivo por el que el bot lo pasó",
+          "El último mensaje del cliente solamente",
+          "Nada: le preguntás qué necesita",
+          "La ficha del cliente en Clientes"
+        ],
+        "correcta": 0,
+        "explicacion": "El aviso gris dice por qué lo pasó y lo que el cliente ya contó (WA03)."
+      },
+      {
+        "pregunta": "Una vendedora tomó un chat por un cuadro, el cliente dijo «lo pienso» y no escribió más. ¿Quién hace el seguimiento?",
+        "opciones": [
+          "Daniel, por Telegram",
+          "Ella, porque si una persona escribió en el chat, el bot no manda el seguimiento",
+          "El bot, siempre, a las 22 horas",
+          "Nadie: si el cliente no contesta, no se le escribe"
+        ],
+        "correcta": 1,
+        "explicacion": "El seguimiento automático sale solo si ninguna persona escribió después: si escribiste vos, el seguimiento es tuyo (WA04)."
+      },
+      {
+        "pregunta": "¿Cómo escribe el bot del estudio?",
+        "opciones": [
+          "Con listas y títulos para que se lea ordenado",
+          "De vos, corto, con uno o dos emojis y una sola pregunta por mensaje",
+          "Largo, para que el cliente tenga toda la información de una vez",
+          "Formal, de usted, para dar seriedad"
+        ],
+        "correcta": 1,
+        "explicacion": "Esas son las reglas que Daniel le dio al bot, y las mismas que usamos nosotras (WA02)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Tomar, devolver o derivar",
+    "tareas": [
+      {
+        "id": "wa-m2-t1",
+        "tipo": "texto",
+        "consigna": "Para cada situación escribí qué hacés (devolver al bot, resolver o quedártelo con nota) y por qué (WA07): 1) mandaste la factura y el cliente pregunta el precio de un pendrive; 2) el cliente retiró y agradeció; 3) le prometiste el precio de un marco para mañana; 4) coordinaste un retiro a domicilio y quedó confirmado; 5) el cliente tiene que mandarte las fotos para un fotolibro que diseña una compañera; 6) cerraste un reclamo y el cliente quedó conforme."
+      },
+      {
+        "id": "wa-m2-t2",
+        "tipo": "texto",
+        "consigna": "Mirá en la Bandeja el filtro de tus chats abiertos. ¿Cuántos tenés? Para cada uno, decí si debería seguir siendo tuyo o si correspondía devolverlo o resolverlo (WA05 y WA07)."
+      },
+      {
+        "id": "wa-m2-t3",
+        "tipo": "texto",
+        "consigna": "Escribí la nota interna que dejarías al derivarle a una compañera un chat de un fotolibro a medio armar (WA08).",
+        "ayuda": "Que diga qué pasó, qué falta y cuándo."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Tomaste un chat por una factura, la mandaste y no tocaste ningún botón. El cliente escribe el domingo a la noche. ¿Qué pasa?",
+        "opciones": [
+          "El chat se resuelve solo a las 24 horas",
+          "El bot le contesta porque es fin de semana",
+          "Nadie le contesta: el chat sigue siendo tuyo y el bot no se mete",
+          "Le llega un mensaje automático de ausencia"
+        ],
+        "correcta": 2,
+        "explicacion": "Un chat tomado nunca vuelve solo al bot (WA05)."
+      },
+      {
+        "pregunta": "¿Qué pasa si escribís en un chat sin tocar «Tomar»?",
+        "opciones": [
+          "El chat se toma solo: pasa a ser tuyo",
+          "El bot sigue contestando junto con vos",
+          "Se deriva a Daniel",
+          "El mensaje no sale hasta que lo tomes"
+        ],
+        "correcta": 0,
+        "explicacion": "Responder sin tocar «Tomar» toma el chat igual (WA06)."
+      },
+      {
+        "pregunta": "¿Cómo le devolvés un chat al bot desde la Bandeja?",
+        "opciones": [
+          "Con «Derivar a…» y eligiendo «Bot»",
+          "Con «Resolver»",
+          "Con el menú ⋯ y «Que el bot no atienda nunca este número»",
+          "Borrando la conversación"
+        ],
+        "correcta": 0,
+        "explicacion": "El bot está al final de la lista de «Derivar a…» (WA07)."
+      },
+      {
+        "pregunta": "Contestaste a un cliente desde el celular del estudio. ¿Qué hace el bot en ese chat?",
+        "opciones": [
+          "Deja de contestar para siempre",
+          "Se calla por unas horas",
+          "Le manda al cliente un resumen de lo que dijiste",
+          "Sigue contestando como siempre"
+        ],
+        "correcta": 1,
+        "explicacion": "Una respuesta desde el celular pausa al bot unas horas; con #bot se lo devuelve (WA06)."
+      },
+      {
+        "pregunta": "Le prometiste a un cliente «mañana te paso el precio del marco». ¿Lo devolvés al bot?",
+        "opciones": [
+          "No, lo derivás a Daniel sin nota",
+          "Sí, el bot le va a pasar el precio",
+          "No: te lo quedás con una nota, porque el bot no sabe que le debés esa respuesta",
+          "Sí, y lo marcás como resuelto"
+        ],
+        "correcta": 2,
+        "explicacion": "Antes de devolver, la charla tiene que quedar sin promesas tuyas pendientes (WA07)."
+      },
+      {
+        "pregunta": "¿Para qué sirve «Que el bot no atienda nunca este número»?",
+        "opciones": [
+          "Para números que no son clientes, como un colega o alguien del equipo",
+          "Para clientes que reclaman mucho",
+          "Para que el bot no conteste de noche",
+          "Para cerrar todos los chats de un cliente"
+        ],
+        "correcta": 0,
+        "explicacion": "Es para números que no son clientes. Los clientes difíciles se atienden y se derivan (WA08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · La Bandeja a fondo",
+    "tareas": [
+      {
+        "id": "wa-m3-t1",
+        "tipo": "texto",
+        "consigna": "Armá en la Bandeja las tres combinaciones de filtros de WA09 y anotá cuántos chats muestra cada una en un momento del día. Guardá en favoritos la que más vas a usar."
+      },
+      {
+        "id": "wa-m3-t2",
+        "tipo": "texto",
+        "consigna": "Reescribí estas tres notas internas para que sirvan (qué pasó, qué falta, cuándo y quién) (WA11): 1) «ojo con este»; 2) «ver»; 3) «ya pagó»."
+      },
+      {
+        "id": "wa-m3-t3",
+        "tipo": "texto",
+        "consigna": "Buscá un chat de más de 24 horas sin respuesta del cliente y abrí «Enviar una plantilla aprobada» sin enviarla. Contá qué plantillas hay y cuál usarías en ese caso, o por qué no mandarías ninguna (WA12)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué muestra el filtro de estado «Esperando respuesta»?",
+        "opciones": [
+          "Los chats abiertos donde lo último es un mensaje del cliente, del más viejo al más nuevo",
+          "Los chats resueltos de la semana",
+          "Los chats que el bot está atendiendo",
+          "Los chats que esperan que el cliente pague"
+        ],
+        "correcta": 0,
+        "explicacion": "Muestra quién escribió y no recibió respuesta; los del bot no cuentan (WA09)."
+      },
+      {
+        "pregunta": "Un chat dice «espera hace 1 h 20 min». ¿Qué hacés?",
+        "opciones": [
+          "Lo derivás al bot sin contestar",
+          "Contestás ahora, aunque sea para decir que lo averiguás",
+          "Esperás a tener la respuesta completa",
+          "Dejás una nota interna para que se apague el aviso"
+        ],
+        "correcta": 1,
+        "explicacion": "Más de una hora es urgente. La nota no corta la espera: el cliente no la ve (WA10)."
+      },
+      {
+        "pregunta": "Dejaste una nota interna en un chat donde el cliente espera. ¿El reloj de espera se apaga?",
+        "opciones": [
+          "Sí, porque ya hiciste algo",
+          "Sí, y además el bot le avisa al cliente",
+          "Solo si la nota menciona al cliente",
+          "No: la nota no le llega al cliente, así que sigue esperando"
+        ],
+        "correcta": 3,
+        "explicacion": "Las notas no mueven el reloj (WA10)."
+      },
+      {
+        "pregunta": "Pasaron más de 24 horas desde el último mensaje del cliente por WhatsApp. ¿Qué se puede mandar?",
+        "opciones": [
+          "Cualquier mensaje, con un emoji",
+          "Nada, hasta dentro de una semana",
+          "Un audio",
+          "Solo una plantilla aprobada"
+        ],
+        "correcta": 3,
+        "explicacion": "Es la regla de WhatsApp: fuera de las 24 horas solo plantillas aprobadas (WA12)."
+      },
+      {
+        "pregunta": "¿Qué cambia con los chats de Instagram?",
+        "opciones": [
+          "Los atiende siempre una persona, nunca el bot",
+          "Pasadas las 24 horas no se puede responder hasta que el cliente vuelva a escribir",
+          "Traen el teléfono del cliente",
+          "Se pueden mandar plantillas a cualquier hora"
+        ],
+        "correcta": 1,
+        "explicacion": "En Instagram no hay plantillas y no viene el teléfono (WA12)."
+      },
+      {
+        "pregunta": "¿Qué marca «Nuevo para vos» en la lista?",
+        "opciones": [
+          "Un chat que llegó por un anuncio",
+          "Un chat que una compañera te derivó y todavía no abriste",
+          "Un cliente que escribe por primera vez",
+          "Un mensaje del bot que no leíste"
+        ],
+        "correcta": 1,
+        "explicacion": "Aparece al derivarte un chat hasta que lo abrís, y en el menú suma «derivados a vos sin abrir» (WA10)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · El banco de respuestas rápidas",
+    "tareas": [
+      {
+        "id": "wa-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí dos respuestas rápidas nuevas para temas que se repiten en el local y no están en WA14 ni WA15. Para cada una: atajo, título y texto, con {nombre} y corchetes donde haga falta (WA13).",
+        "ayuda": "Ejemplo de tema: fotolibros, Polaroid, revelado de rollos, cuadros."
+      },
+      {
+        "id": "wa-m4-t2",
+        "tipo": "texto",
+        "consigna": "Entrá a Configuración → WhatsApp → Respuestas rápidas (o pedile a Daniel que te muestre la lista) y anotá cuáles de las 14 respuestas modelo ya existen y cuáles faltan. Proponé las que faltan (WA15)."
+      },
+      {
+        "id": "wa-m4-t3",
+        "tipo": "texto",
+        "consigna": "Revisá las respuestas rápidas que existen hoy con las cuatro preguntas de la revisión mensual y anotá qué cambiarías (WA16)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué hace la variable {nombre} en una respuesta rápida?",
+        "opciones": [
+          "Pide al cliente que escriba su nombre",
+          "Pone el nombre de la vendedora",
+          "La reemplaza por el nombre de pila del cliente; si no hay, la saca",
+          "Queda escrita tal cual en el mensaje"
+        ],
+        "correcta": 2,
+        "explicacion": "FOTOFFICE pone el nombre de pila de la ficha, o la saca sin dejar una coma colgando (WA13)."
+      },
+      {
+        "pregunta": "Al elegir una respuesta rápida con «/» en la Bandeja, ¿qué pasa?",
+        "opciones": [
+          "Se inserta en la caja para leerla y retocarla antes de enviar",
+          "Se guarda como nota interna",
+          "Se envía sola al cliente",
+          "Se le manda al bot para que la use"
+        ],
+        "correcta": 0,
+        "explicacion": "Se inserta sin enviarse: siempre se retoca antes (WA13)."
+      },
+      {
+        "pregunta": "¿Por qué no conviene escribir el precio fijo en una respuesta rápida?",
+        "opciones": [
+          "Porque cuando cambia el catálogo se sigue mandando el precio viejo",
+          "Porque el bot la usa y se confunde",
+          "Porque los precios solo se dicen por audio",
+          "Porque WhatsApp no deja mandar números"
+        ],
+        "correcta": 0,
+        "explicacion": "Donde va un precio se pone [precio] y se completa desde el catálogo (WA13)."
+      },
+      {
+        "pregunta": "¿Cuál es un buen atajo?",
+        "opciones": [
+          "Digitalización VHS",
+          "vhs",
+          "/DIG-7",
+          "r07"
+        ],
+        "correcta": 1,
+        "explicacion": "Minúsculas, sin espacios ni tildes, y el nombre que diría cualquiera (WA13 y WA16)."
+      },
+      {
+        "pregunta": "¿Por qué la respuesta /listo dice el saldo por escrito?",
+        "opciones": [
+          "Porque el bot no sabe el saldo",
+          "Porque lo pide WhatsApp",
+          "Para presionar al cliente a pagar antes",
+          "Porque con saldo no se entrega y así el cliente llega sabiendo cuánto le falta"
+        ],
+        "correcta": 3,
+        "explicacion": "Con saldo, un trabajo no se entrega, sin excepciones; escrito no hay sorpresas (WA15)."
+      },
+      {
+        "pregunta": "¿Quién puede cambiar las respuestas rápidas en FOTOFFICE?",
+        "opciones": [
+          "El dueño o un administrador",
+          "El cliente, desde su chat",
+          "Solo el bot",
+          "Cualquier persona del equipo"
+        ],
+        "correcta": 0,
+        "explicacion": "Si querés una nueva, se la proponés a Daniel con el texto listo (WA13)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · El oficio de escribir por chat",
+    "tareas": [
+      {
+        "id": "wa-m5-t1",
+        "tipo": "texto",
+        "consigna": "Buscá cuatro mensajes que hayas mandado esta semana (sin datos del cliente) y reescribilos con la forma respuesta, dato, pregunta (WA17).",
+        "ayuda": "Formato: ANTES: … / DESPUÉS: …"
+      },
+      {
+        "id": "wa-m5-t2",
+        "tipo": "texto",
+        "consigna": "Marcá qué emojis y signos sobran o faltan en estos mensajes y reescribilos (WA19): 1) «Hola!!! ya esta tu pedido 😊😊😊»; 2) «Tu pedido se atrasó 😅 pero ya sale»; 3) «SON 12.000 EN TOTAL»; 4) «Listo, te esperamos»; 5) «Perdón por la demora 🎉, el cuadro llega el viernes»."
+      },
+      {
+        "id": "wa-m5-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te cuesta más al escribir por chat?",
+        "opciones": [
+          "Escribir corto",
+          "Hacer una sola pregunta",
+          "Medir los emojis",
+          "Saber cuándo mandar un audio"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿En qué orden va un buen mensaje de WhatsApp?",
+        "opciones": [
+          "Respuesta, dato y una pregunta",
+          "Saludo largo, explicación y precio al final",
+          "Pregunta, pregunta y respuesta",
+          "Lista de opciones y después la respuesta"
+        ],
+        "correcta": 0,
+        "explicacion": "La respuesta va primero porque muchos leen solo la notificación (WA17)."
+      },
+      {
+        "pregunta": "Mandaste en un mismo mensaje «¿Cuántas son y para cuándo las necesitás?». ¿Qué suele pasar?",
+        "opciones": [
+          "El cliente contesta las dos siempre",
+          "El cliente contesta solo una y la otra se pierde",
+          "El mensaje no se envía",
+          "El bot completa la que falta"
+        ],
+        "correcta": 1,
+        "explicacion": "Por eso la regla es una sola pregunta por mensaje (WA18)."
+      },
+      {
+        "pregunta": "¿Cuál de estas preguntas es más fácil de contestar?",
+        "opciones": [
+          "«¿Qué necesitás?»",
+          "«¿Cuándo las querés?»",
+          "«¿Algo más?»",
+          "«¿Para hoy, para mañana o para la semana que viene?»"
+        ],
+        "correcta": 3,
+        "explicacion": "Ofrece pocas opciones y el cliente no tiene que pensar qué escribir (WA18)."
+      },
+      {
+        "pregunta": "¿Cuándo no va un emoji?",
+        "opciones": [
+          "En un reclamo o al dar una mala noticia",
+          "Al confirmar que un pedido está listo",
+          "Al hablar de fotos carnet",
+          "Al saludar a un cliente nuevo"
+        ],
+        "correcta": 0,
+        "explicacion": "Con un cliente enojado o una mala noticia, el emoji parece burla (WA19)."
+      },
+      {
+        "pregunta": "Querés explicarle a una clienta mayor, por audio, cómo mandar las fotos como Documento. ¿Qué hacés después del audio?",
+        "opciones": [
+          "Mandás por escrito los datos importantes y dejás una nota interna",
+          "Mandás el mismo audio otra vez por las dudas",
+          "Le pedís que te conteste por audio",
+          "Nada más: el audio alcanza"
+        ],
+        "correcta": 0,
+        "explicacion": "Los datos van siempre por escrito y la nota cuenta lo que se dijo (WA20)."
+      },
+      {
+        "pregunta": "¿Qué va siempre por escrito y nunca solo en un audio?",
+        "opciones": [
+          "Las disculpas",
+          "Precios, fechas, datos para pagar y direcciones",
+          "Las explicaciones paso a paso",
+          "Los saludos"
+        ],
+        "correcta": 1,
+        "explicacion": "El cliente los tiene que poder buscar y copiar después, y lo escrito es lo que vale (WA20)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Conversaciones difíciles por escrito",
+    "tareas": [
+      {
+        "id": "wa-m6-t1",
+        "tipo": "texto",
+        "consigna": "Escribí la primera respuesta a estos dos mensajes (WA21): 1) «Hace una semana que espero las fotos y nadie me dice nada. Pésimo»; 2) «El cuadro vino con el vidrio rayado, no lo puedo creer»."
+      },
+      {
+        "id": "wa-m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí la respuesta a un cliente que pide «un 15 % más» por 25 copias después de que ya le diste el precio por cantidad (WA23)."
+      },
+      {
+        "id": "wa-m6-t3",
+        "tipo": "texto",
+        "consigna": "Hacé la rutina de la primera media hora (Sin asignar, Esperando respuesta, promesas de «primera hora», Nuevo para vos) un día de esta semana y contá qué encontraste y cuánto tardaste (WA25)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué hace el primer mensaje a un cliente enojado por escrito?",
+        "opciones": [
+          "Le recuerda lo que se le había dicho",
+          "Le pide que se tranquilice",
+          "Explica por qué pasó, con detalle",
+          "Reconoce el problema y se disculpa, corto y con su nombre"
+        ],
+        "correcta": 3,
+        "explicacion": "Primero reconocer; después el dato y la solución (WA21)."
+      },
+      {
+        "pregunta": "Un cliente reclama que su cuadro llegó rayado. ¿Qué no escribís?",
+        "opciones": [
+          "«No te preocupes, te devolvemos el dinero»",
+          "«¿Me mandás una foto con buena luz para verlo?»",
+          "«Gracias por avisarnos»",
+          "«Perdón, eso no puede pasar. Lo veo con Daniel y hoy te escribo»"
+        ],
+        "correcta": 0,
+        "explicacion": "Devolver dinero lo decide Daniel: no se promete por escrito (WA22)."
+      },
+      {
+        "pregunta": "Un cliente pide descuento por 40 copias. ¿Qué le ofrecés?",
+        "opciones": [
+          "Nada, y le decís que es caro en todos lados",
+          "El precio por cantidad y el plazo más barato, si le sirve",
+          "Un 10 % para cerrar la venta",
+          "Le decís que el bot le hace precio"
+        ],
+        "correcta": 1,
+        "explicacion": "No se inventan descuentos; se cuenta lo que sí existe en el catálogo (WA23)."
+      },
+      {
+        "pregunta": "Un cliente no contesta después de que le pasaste un precio. ¿Cuál es la regla?",
+        "opciones": [
+          "No escribirle nunca",
+          "Un solo seguimiento, dentro de las 24 horas, en horario razonable y con algo útil",
+          "Mandarle una plantilla esa misma noche",
+          "Escribirle todos los días hasta que conteste"
+        ],
+        "correcta": 1,
+        "explicacion": "Uno, bien hecho, y si no contesta no se insiste (WA24)."
+      },
+      {
+        "pregunta": "¿Cuál de estos seguimientos está bien?",
+        "opciones": [
+          "«¿Pudiste ver lo que te mandé?»",
+          "«Última oportunidad para el precio»",
+          "«¡Hola Carla! Si encargás el cuadro hoy, lo tenés para el sábado 😊 ¿Te lo reservo?»",
+          "«Te escribo de nuevo porque no me contestaste»"
+        ],
+        "correcta": 2,
+        "explicacion": "Recuerda el tema, suma un dato útil y termina con una pregunta fácil (WA24)."
+      },
+      {
+        "pregunta": "Abrís a la mañana. ¿Qué mirás primero en la Bandeja?",
+        "opciones": [
+          "Los chats resueltos de ayer",
+          "Las campañas de Meta",
+          "Los chats que atiende el bot",
+          "Sin asignar: lo que el bot pasó durante la noche"
+        ],
+        "correcta": 3,
+        "explicacion": "Ahí están los clientes a los que el bot les prometió respuesta «a primera hora» (WA25)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Archivos, comprobantes y cierre del día",
+    "tareas": [
+      {
+        "id": "wa-m7-t1",
+        "tipo": "texto",
+        "consigna": "Elegí un pedido que haya llegado por WhatsApp y fijate en FOTOFFICE que las fotos estén en el trabajo, con las medidas y cantidades correctas. Contá qué encontraste (WA27).",
+        "ayuda": "Sin nombres de clientes."
+      },
+      {
+        "id": "wa-m7-t2",
+        "tipo": "texto",
+        "consigna": "Escribí qué le contestás a un cliente que mandó un comprobante de 5.000 pesos cuando la seña era 6.000 (WA28)."
+      },
+      {
+        "id": "wa-m7-t3",
+        "tipo": "texto",
+        "consigna": "Hacé la rutina de cierre de la Bandeja durante tres días seguidos. Anotá cada día cuántos chats quedaban en «Esperando respuesta» al empezar la rutina y cuántos al terminar (WA29)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo conviene que el cliente mande las fotos para una ampliación grande?",
+        "opciones": [
+          "Como Documento, con el clip 📎 → Documento",
+          "Por audio, explicando cuáles son",
+          "Como imagen común, que es más rápido",
+          "Como captura de pantalla"
+        ],
+        "correcta": 0,
+        "explicacion": "Como imagen WhatsApp las comprime; como Documento llegan enteras (WA26)."
+      },
+      {
+        "pregunta": "Un cliente manda 8 fotos sin decir nada. ¿Qué le escribís?",
+        "opciones": [
+          "Le armás 8 copias 10×15",
+          "Que llegaron y qué quiere hacer con ellas",
+          "Que la calidad no alcanza",
+          "Nada, hasta que diga algo"
+        ],
+        "correcta": 1,
+        "explicacion": "No se supone que son para imprimir: puede ser un fotolibro o un trabajo en curso (WA26)."
+      },
+      {
+        "pregunta": "¿Qué hacés con las fotos que manda un cliente por WhatsApp?",
+        "opciones": [
+          "Las mostrás a otros clientes como ejemplo",
+          "Las subís a Instagram si quedaron lindas",
+          "Las usás solo para su pedido, sin bajarlas a tu celular ni reenviarlas",
+          "Las guardás en tu celular por las dudas"
+        ],
+        "correcta": 2,
+        "explicacion": "Las fotos de los clientes son privadas (WA27)."
+      },
+      {
+        "pregunta": "Un cliente manda el comprobante de la seña. ¿Qué le contestás antes de verificarlo?",
+        "opciones": [
+          "Nada, hasta verificarlo",
+          "«¡Listo, ya está pagado!»",
+          "«Mandame otro comprobante»",
+          "«Recibimos el comprobante y lo estamos verificando»"
+        ],
+        "correcta": 3,
+        "explicacion": "No se dice que está pagado hasta que se confirma (WA28)."
+      },
+      {
+        "pregunta": "Una transferencia no aparece todavía. ¿Qué le decís al cliente?",
+        "opciones": [
+          "Que todavía no figura acreditada, que a veces tarda, y que le confirmás apenas entre",
+          "Que no pagó",
+          "Que pague en efectivo en el local",
+          "Que el pago se perdió"
+        ],
+        "correcta": 0,
+        "explicacion": "No se acusa al cliente: se deja nota y se vuelve a verificar (WA28)."
+      },
+      {
+        "pregunta": "Antes de irte, ¿cuál es la prueba final del cierre de la Bandeja?",
+        "opciones": [
+          "Que todos los chats estén resueltos",
+          "Que en «Esperando respuesta» no quede un chat con una pregunta del cliente sin contestar",
+          "Que no haya mensajes sin leer",
+          "Que el bot tenga todos los chats"
+        ],
+        "correcta": 1,
+        "explicacion": "Cada chat que queda tiene que tener una respuesta, aunque sea «mañana te confirmo» (WA29)."
+      }
+    ]
+  }
+}

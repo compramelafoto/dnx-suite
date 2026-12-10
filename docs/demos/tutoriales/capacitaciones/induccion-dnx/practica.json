@@ -1,0 +1,579 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Qué es DNX Estudio",
+    "tareas": [
+      {
+        "id": "in-m1-t1",
+        "tipo": "texto",
+        "consigna": "Escribí la lista de todo lo que hace DNX Estudio, con tus palabras: lo del local, lo que se rescata (digitalización y tarjetas) y los eventos (IN01 a IN04). Al lado de cada uno, anotá si ya lo viste pasar en el local.",
+        "ayuda": "No hace falta saber los precios. Si un producto no lo entendés bien, anotalo como duda para preguntar."
+      },
+      {
+        "id": "in-m1-t2",
+        "tipo": "texto",
+        "consigna": "Charlá con Daniel sobre la historia de DNX usando las preguntas de IN05 y escribí un resumen: cómo empezó, dos o tres momentos importantes, qué valora el estudio y lo que nunca se hace en DNX.",
+        "ayuda": "Escribí solo lo que te contó, con tus palabras. Si algo no te quedó claro, marcalo con un signo de pregunta: Daniel te lo corrige."
+      },
+      {
+        "id": "in-m1-t3",
+        "tipo": "opcion",
+        "consigna": "De todo lo que hace el estudio, ¿qué es lo que menos conocés todavía?",
+        "opciones": [
+          "Copias, ampliaciones y cuadros",
+          "Fotolibros",
+          "Foto carnet y Polaroid",
+          "Digitalización y recuperación de tarjetas",
+          "Eventos, coberturas y sesiones"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por cuáles caminos llegan los clientes a DNX Estudio?",
+        "opciones": [
+          "Solo por los anuncios en redes",
+          "Por el local, por el WhatsApp del estudio y por los eventos",
+          "Solo por el local, porque el WhatsApp lo atiende el bot",
+          "Por el local y por el teléfono personal de quien atiende"
+        ],
+        "correcta": 1,
+        "explicacion": "Las tres puertas del estudio son el local, el WhatsApp del estudio y los eventos (IN01)."
+      },
+      {
+        "pregunta": "Un cliente te pregunta si hacen algo que vos no conocés. ¿Qué le decís?",
+        "opciones": [
+          "«No, eso no hacemos», para no hacerlo esperar",
+          "«Dejame confirmarlo y te digo», y le preguntás a una compañera o a Daniel",
+          "Que pregunte por WhatsApp, que el bot sabe",
+          "«Sí, claro», y después averiguás cómo se hace"
+        ],
+        "correcta": 1,
+        "explicacion": "No se dice «no hacemos» si no estás segura: más de una venta se perdió por un «no» dicho de apuro (IN02)."
+      },
+      {
+        "pregunta": "Un cliente deja una tarjeta de memoria que dejó de andar. ¿Qué le decís sobre las fotos?",
+        "opciones": [
+          "Que se recupera todo, quedate tranquilo",
+          "Que depende del precio que quiera pagar",
+          "Que se revisa y después se le cuenta qué se pudo rescatar",
+          "Que no se puede recuperar nada, pero lo intentamos"
+        ],
+        "correcta": 2,
+        "explicacion": "No siempre se puede recuperar todo: nunca se promete un resultado antes de revisar (IN03)."
+      },
+      {
+        "pregunta": "Estás en el mostrador y una señora pregunta por la cobertura de unos 15. Vos no sos la vendedora. ¿Qué hacés?",
+        "opciones": [
+          "La recibís bien, anotás nombre, teléfono, tipo de evento y fecha, y lo pasás a quien lo sigue",
+          "Le decís que escriba al WhatsApp y seguís con lo tuyo",
+          "Le pasás los precios de los paquetes que recordás",
+          "Le confirmás que la fecha está libre para no perder la venta"
+        ],
+        "correcta": 0,
+        "explicacion": "No hace falta saber paquetes ni precios: lo importante es que no se vaya sin que alguien lo siga (IN04)."
+      },
+      {
+        "pregunta": "¿Dónde está, en FOTOFFICE, todo lo que vendemos con su precio?",
+        "opciones": [
+          "En el Catálogo, dentro de Ventas",
+          "En la Bandeja de WhatsApp",
+          "En Instructivos",
+          "En Capacitaciones"
+        ],
+        "correcta": 0,
+        "explicacion": "El Catálogo de Ventas tiene todos los productos con su precio; si algo no está, se pregunta antes de cobrarlo (IN02)."
+      },
+      {
+        "pregunta": "¿De dónde sale la historia del estudio que vas a contar a los clientes?",
+        "opciones": [
+          "De lo que te imaginás a partir de las fotos del local",
+          "De lo que te cuenten los clientes que vienen hace años",
+          "De la charla con Daniel, anotada y corregida por él",
+          "De internet"
+        ],
+        "correcta": 2,
+        "explicacion": "La historia se escucha de quien la vivió: la clase IN05 trae preguntas para charlar con Daniel, no datos escritos."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Cómo se trabaja en DNX",
+    "tareas": [
+      {
+        "id": "in-m2-t1",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le dirías a un cliente un pedido de 15 copias para dentro de unos días: el total, la seña, cuándo lo retira y cuánto le va a faltar pagar (IN07). Usá números de ejemplo.",
+        "ayuda": "Que el cliente se vaya sabiendo las tres cosas: qué encargó, cuándo lo retira y cuánto pagó y cuánto le falta."
+      },
+      {
+        "id": "in-m2-t2",
+        "tipo": "texto",
+        "consigna": "Un cliente viene a retirar su cuadro y dice que te transfiere el saldo a la noche. Escribí lo que le contestás (IN07).",
+        "ayuda": "Amable y sin dudar. Si insiste, ¿a quién se lo pasás?"
+      },
+      {
+        "id": "in-m2-t3",
+        "tipo": "texto",
+        "consigna": "Contá una vez (en este trabajo o en otro) en que alguien prometió una fecha que no se cumplió. ¿Qué tendría que haber dicho para prometer lo que se cumple (IN08)?"
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Estás atendiendo a una clienta en el mostrador y suena el WhatsApp del estudio. ¿Qué hacés?",
+        "opciones": [
+          "Contestás el chat rápido y volvés con la clienta",
+          "Atendés a las dos a la vez",
+          "Le pedís a la clienta que espere mientras respondés",
+          "Seguís con la clienta que tenés enfrente; el chat lo atiende el bot o lo respondés al terminar"
+        ],
+        "correcta": 3,
+        "explicacion": "La persona que tenés enfrente va primero: atender a dos a la vez es atender mal a los dos (IN06)."
+      },
+      {
+        "pregunta": "¿Qué quiere decir «el cliente primero» en DNX?",
+        "opciones": [
+          "Responderle siempre que sí",
+          "Que el cliente decide todo, incluso el precio",
+          "Entregarle aunque no haya pagado, para no hacerlo enojar",
+          "Tratarlo bien y con respeto dentro de las reglas del estudio"
+        ],
+        "correcta": 3,
+        "explicacion": "El cliente primero no es regalar trabajo ni entregar sin cobrar: es tratarlo bien dentro de las reglas (IN06)."
+      },
+      {
+        "pregunta": "Un trabajo tiene saldo pendiente. ¿Se puede entregar?",
+        "opciones": [
+          "No, sin excepciones, ni siquiera para el dueño",
+          "Sí, si promete transferir a la noche",
+          "Sí, si lo autoriza una compañera con más experiencia",
+          "Sí, si el cliente es conocido"
+        ],
+        "correcta": 0,
+        "explicacion": "Con saldo no se entrega, y FOTOFFICE no deja pasar el trabajo a la etapa de entrega. Sí se puede marcar listo para retirar (IN07)."
+      },
+      {
+        "pregunta": "Una clienta necesita un cuadro «sí o sí» para el sábado y no sabés si llega. ¿Qué le decís?",
+        "opciones": [
+          "Que sí, para no perder la venta",
+          "Que para el sábado no se lo podés asegurar y le ofrecés una fecha que sí se cumple",
+          "Que sí, y si no llega le hacés un descuento",
+          "Que vuelva el sábado y ve qué pasa"
+        ],
+        "correcta": 1,
+        "explicacion": "La fecha que se dice es una promesa: si dudás, decís el plazo más largo o lo confirmás antes (IN08)."
+      },
+      {
+        "pregunta": "Un fotolibro se va a atrasar porque faltan fotos del cliente. ¿Cuándo le avisás?",
+        "opciones": [
+          "Cuando venga a buscarlo",
+          "El día de la entrega, a la mañana",
+          "No le avisás: si llama, le explicás",
+          "Antes de que pregunte, explicando por qué y con una fecha nueva que se cumple"
+        ],
+        "correcta": 3,
+        "explicacion": "Avisar antes convierte un problema en un detalle; el cliente se entera por nosotros (IN08)."
+      },
+      {
+        "pregunta": "Un cliente dejó unos VHS. ¿Qué tiene que quedar cargado en FOTOFFICE?",
+        "opciones": [
+          "El cliente, el pedido con lo que pagó y la fecha, y lo que se habló",
+          "Solo el monto cobrado",
+          "Solo el nombre del cliente en un papel al lado de los casetes",
+          "Nada, alcanza con que vos te acuerdes"
+        ],
+        "correcta": 0,
+        "explicacion": "Lo que no está escrito, no pasó: así la compañera del otro turno sabe todo sin que el cliente repita (IN09)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Quién hace qué",
+    "tareas": [
+      {
+        "id": "in-m3-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje que le mandarías a Daniel para pasarle un caso: una clienta pide un precio especial porque lleva 12 cuadros (IN10).",
+        "ayuda": "Que sea claro: quién es la clienta, qué pidió, qué le dijiste y qué necesitás que decida."
+      },
+      {
+        "id": "in-m3-t2",
+        "tipo": "texto",
+        "consigna": "Un señor pregunta en el mostrador por la cobertura de un casamiento. Escribí qué datos le tomás y qué hacés para que lo siga la vendedora (IN12)."
+      },
+      {
+        "id": "in-m3-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te cuesta más a la hora de pasarle algo a Daniel?",
+        "opciones": [
+          "Me da vergüenza preguntar",
+          "No sé bien qué cosas le tocan a él",
+          "No sé cómo explicárselo al cliente",
+          "No sé cómo usar «Derivar a…» en la Bandeja",
+          "No me cuesta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál de estas cosas decide solo Daniel?",
+        "opciones": [
+          "Devolverle dinero a un cliente",
+          "Saludar a un cliente que entra",
+          "Cobrar una venta del catálogo",
+          "Marcar un trabajo como listo para retirar"
+        ],
+        "correcta": 0,
+        "explicacion": "Devolver dinero, descuentos, excepciones, material perdido y clientes muy enojados van a Daniel (IN10)."
+      },
+      {
+        "pregunta": "Un caso que tiene que ver Daniel llega por WhatsApp. ¿Qué hacés en la Bandeja?",
+        "opciones": [
+          "Le decís al cliente que vuelva a escribir otro día",
+          "Le contestás vos lo que creés que diría Daniel",
+          "Dejás una nota interna con lo que pasó y usás «Derivar a…» para pasárselo",
+          "Le pasás al cliente el celular de Daniel"
+        ],
+        "correcta": 2,
+        "explicacion": "Con «Derivar a…» el chat le llega con un resumen, y la nota interna le cuenta lo que ya se hizo (IN10)."
+      },
+      {
+        "pregunta": "¿Qué pantallas del menú usa el mostrador todos los días?",
+        "opciones": [
+          "La configuración de precios y de cuentas de caja",
+          "Cotizaciones y Contratos, nada más",
+          "Caja, Ventas, Proyectos, Clientes y Agenda",
+          "Solo Capacitaciones"
+        ],
+        "correcta": 2,
+        "explicacion": "Con el usuario de equipo, el mostrador ve Caja, Ventas, Proyectos, Clientes y Agenda; la configuración la maneja Daniel (IN11)."
+      },
+      {
+        "pregunta": "¿Qué hace la vendedora closer?",
+        "opciones": [
+          "Acompaña a la familia de un evento desde la primera consulta hasta la seña",
+          "Imprime las copias y las fotos carnet",
+          "Abre y cierra la caja del local",
+          "Configura los precios del catálogo"
+        ],
+        "correcta": 0,
+        "explicacion": "«Closer» quiere decir «la que cierra»: lleva la venta de eventos y coberturas hasta la seña (IN12)."
+      },
+      {
+        "pregunta": "¿Cuánto descuento puede ofrecer la vendedora closer sin consultar?",
+        "opciones": [
+          "Nada, nunca",
+          "Hasta un 5 % en un evento",
+          "Hasta un 20 %",
+          "Lo que le parezca, si el cliente lo pide"
+        ],
+        "correcta": 1,
+        "explicacion": "La closer puede dar hasta 5 % en eventos; más que eso, o un precio especial, se consulta con Daniel (IN12)."
+      },
+      {
+        "pregunta": "Una familia que contrató un evento vuelve al local por un fotolibro. ¿Quién lo vende y lo cobra?",
+        "opciones": [
+          "Se manda al cliente al WhatsApp",
+          "Nadie, hay que esperar a Daniel",
+          "El mostrador, en el local",
+          "Solo la vendedora closer, porque el cliente es de ella"
+        ],
+        "correcta": 2,
+        "explicacion": "El mostrador y la vendedora se pasan clientes: lo que se compra en el local se vende y se cobra en el local (IN12)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Las reglas de la casa",
+    "tareas": [
+      {
+        "id": "in-m4-t1",
+        "tipo": "texto",
+        "consigna": "Una clienta te pide tu WhatsApp personal «para no molestar al del estudio». Escribí lo que le contestás (IN13).",
+        "ayuda": "Amable, sin hacerla sentir mal, y explicándole por qué le conviene el del estudio."
+      },
+      {
+        "id": "in-m4-t2",
+        "tipo": "texto",
+        "consigna": "Decidí en cada caso si lo resolvés vos o se lo pasás a Daniel, y por qué (IN10 e IN16): a) un cliente pide que le redondees 8.400 pesos a 8.000; b) un cliente lleva 40 copias y pregunta si hay precio por cantidad; c) alguien pide el teléfono de una clienta; d) un cliente quiere encargar un fotolibro sin dejar seña."
+      },
+      {
+        "id": "in-m4-t3",
+        "tipo": "texto",
+        "consigna": "Escribí la respuesta a un cliente que dice «llevo un montón de fotos, ¿no me hacés un precio?» (IN16).",
+        "ayuda": "Primero mostrá lo que ya existe en el catálogo; si no alcanza, lo consultás. Montos completos y la palabra «dinero» si hace falta."
+      },
+      {
+        "id": "in-m4-t4",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de las reglas de la casa te va a costar más?",
+        "opciones": [
+          "No usar mi celular personal con clientes",
+          "Decir «dinero» y los montos completos",
+          "Cuidar las fotos y los datos de los clientes",
+          "No dar descuentos sin consultar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Desde dónde se le escribe a un cliente?",
+        "opciones": [
+          "Desde tu celular personal, si es algo corto",
+          "Desde cualquier lado, mientras se le conteste rápido",
+          "Desde tu celular si el cliente te lo pide",
+          "Desde el WhatsApp del estudio, en la Bandeja de WhatsApp de FOTOFFICE"
+        ],
+        "correcta": 3,
+        "explicacion": "Nunca desde el celular personal: el cliente es del estudio y en la Bandeja todo queda escrito para el equipo (IN13)."
+      },
+      {
+        "pregunta": "En la Bandeja, ¿qué hace el botón «Tomar»?",
+        "opciones": [
+          "Hace tuyo el chat: desde ahí lo seguís vos y el bot no contesta",
+          "Le manda al cliente una respuesta rápida",
+          "Le pasa el chat a Daniel",
+          "Borra el chat de la Bandeja"
+        ],
+        "correcta": 0,
+        "explicacion": "Tomar hace tuyo el chat; para pasarlo a otra persona se usa «Derivar a…» (IN13)."
+      },
+      {
+        "pregunta": "¿Cuál es la forma correcta de decirle el precio a un cliente?",
+        "opciones": [
+          "«Calculo que nueve mil y pico»",
+          "«Las 20 copias son 9.000 pesos y las tenés mañana a última hora»",
+          "«Usted abonará la suma de nueve mil»",
+          "«Son nueve lucas más o menos»"
+        ],
+        "correcta": 1,
+        "explicacion": "Precio completo en pesos, del catálogo, con voseo y plazo concreto (IN14)."
+      },
+      {
+        "pregunta": "Imprimiste unas fotos de una fiesta que quedaron hermosas. ¿Se pueden subir al Instagram del estudio?",
+        "opciones": [
+          "Sí, si las subís a tu cuenta personal en vez de a la del estudio",
+          "Sí, si no se ven las caras",
+          "No sin permiso del cliente: se lo contás a Daniel y él decide si se le pide",
+          "Sí, porque las imprimimos nosotros"
+        ],
+        "correcta": 2,
+        "explicacion": "Las fotos del cliente son del cliente: no se muestran ni se suben sin su permiso (IN15)."
+      },
+      {
+        "pregunta": "Alguien te pide el teléfono de una clienta porque «es su prima». ¿Qué hacés?",
+        "opciones": [
+          "Se lo pasás si parece de confianza",
+          "Le mostrás la ficha en la pantalla para que lo copie",
+          "No se lo pasás y le ofrecés dejarle su número a la clienta",
+          "Se lo pasás si te dice el nombre completo de la clienta"
+        ],
+        "correcta": 2,
+        "explicacion": "Los datos de los clientes no se pasan a nadie que no sea del equipo (IN15)."
+      },
+      {
+        "pregunta": "En el mostrador, ¿quién decide un descuento que no está en el catálogo?",
+        "opciones": [
+          "El cliente, si en otro lado le cobran menos",
+          "La chica del mostrador, si el cliente lleva mucho",
+          "La compañera con más antigüedad",
+          "Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Cualquier descuento, precio especial o redondeo fuera del catálogo lo decide Daniel; los precios por cantidad no son descuento (IN16)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Tu primer día con FOTOFFICE",
+    "tareas": [
+      {
+        "id": "in-m5-t1",
+        "tipo": "texto",
+        "consigna": "Entrá a FOTOFFICE con tu usuario y recorré: el inicio, el menú de tu foto, las secciones del menú y los Instructivos (IN17 e IN18). Escribí qué secciones ves en tu menú y qué te llamó la atención."
+      },
+      {
+        "id": "in-m5-t2",
+        "tipo": "texto",
+        "consigna": "Usá el buscador (Ctrl+K o ⌘+K) para encontrar tres pantallas: los arqueos, el stock y el Cobrador. Después abrí en Instructivos la guía «Primeros pasos en el mostrador del estudio» y escribí una cosa que aprendiste de ella (IN18).",
+        "ayuda": "Acordate: el buscador encuentra pantallas, no personas."
+      },
+      {
+        "id": "in-m5-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cómo preferís estudiar los cursos de Capacitaciones?",
+        "opciones": [
+          "Leyendo",
+          "Escuchando con el botón «Escuchar»",
+          "Las dos cosas: leo y después escucho para repasar",
+          "Todavía no sé"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Se puede usar el usuario de FOTOFFICE de una compañera?",
+        "opciones": [
+          "No: cada una usa el suyo, porque todo queda registrado con el nombre de quien lo hizo",
+          "Sí, si ella está de acuerdo",
+          "Sí, si el tuyo todavía no está listo",
+          "Sí, en el turno de la tarde"
+        ],
+        "correcta": 0,
+        "explicacion": "El usuario no se presta ni se comparte; por eso también se cierra la sesión en una computadora compartida (IN17)."
+      },
+      {
+        "pregunta": "En tu menú no aparece una pantalla que usa una compañera. ¿Qué pasa?",
+        "opciones": [
+          "FOTOFFICE tiene un error y hay que reiniciar la computadora",
+          "Cada usuario ve solo lo que su rol puede usar; si la necesitás, se la pedís a Daniel",
+          "Tenés que entrar con el usuario de tu compañera",
+          "Esa pantalla no existe más"
+        ],
+        "correcta": 1,
+        "explicacion": "Cada usuario ve lo que su rol permite; si te falta algo para tu trabajo, se le pide a Daniel (IN17)."
+      },
+      {
+        "pregunta": "¿Qué encuentra el buscador que se abre con Ctrl+K (⌘+K en Mac)?",
+        "opciones": [
+          "Clientes por nombre o teléfono",
+          "Mensajes de WhatsApp",
+          "Pantallas de FOTOFFICE",
+          "Pedidos por número"
+        ],
+        "correcta": 2,
+        "explicacion": "El buscador encuentra pantallas, no personas: para un cliente se usa el buscador de Clientes o del Cobrador (IN18)."
+      },
+      {
+        "pregunta": "¿Cuál es la diferencia entre Instructivos y Capacitaciones?",
+        "opciones": [
+          "Los Instructivos dicen qué botón tocar; las Capacitaciones explican cómo y por qué se trabaja así",
+          "Las Capacitaciones solo tienen videos",
+          "Son lo mismo con distinto nombre",
+          "Los Instructivos son para Daniel y las Capacitaciones para el equipo"
+        ],
+        "correcta": 0,
+        "explicacion": "Los Instructivos se usan al lado mientras trabajás; las Capacitaciones se estudian con tiempo (IN18)."
+      },
+      {
+        "pregunta": "Terminaste de leer una clase. ¿Qué hacés para que el cuaderno lleve la cuenta?",
+        "opciones": [
+          "Cerrás el cuaderno y lo abrís de nuevo",
+          "Marcás «Ya la estudié»",
+          "Le avisás a Daniel por WhatsApp",
+          "No hace falta hacer nada"
+        ],
+        "correcta": 1,
+        "explicacion": "Al marcar «Ya la estudié» se llena la barra de clases estudiadas (IN19)."
+      },
+      {
+        "pregunta": "¿Cuándo queda aprobada una mini evaluación?",
+        "opciones": [
+          "Cuando Daniel la corrige",
+          "Con la mitad bien",
+          "Con el 70 % de respuestas correctas o más",
+          "Solo con todas bien"
+        ],
+        "correcta": 2,
+        "explicacion": "La mini evaluación se corrige sola y queda aprobada con 70 % o más; las tareas, en cambio, las corrige Daniel (IN20)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Tus primeras semanas",
+    "tareas": [
+      {
+        "id": "in-m6-t1",
+        "tipo": "texto",
+        "consigna": "Armá tu plan del primer mes: qué curso hacés cada semana y qué practicás en el local (IN21 e IN22). Después revisalo con Daniel y anotá las fechas que acordaron.",
+        "ayuda": "Tomá como base la tabla de IN21 y ajustala a tu rol: mostrador o vendedora closer."
+      },
+      {
+        "id": "in-m6-t2",
+        "tipo": "texto",
+        "consigna": "Empezá tu cuaderno de dudas: escribí las tres primeras preguntas que te surgieron en el local esta semana y, si ya la encontraste, la respuesta (IN21)."
+      },
+      {
+        "id": "in-m6-t3",
+        "tipo": "opcion",
+        "consigna": "De los cursos que se están escribiendo, ¿cuál te interesa más?",
+        "opciones": [
+          "Foto carnet y retrato",
+          "Fotografía de producto con el celular",
+          "Edición y preparación de archivos",
+          "WhatsApp avanzado",
+          "Eventos y coberturas para el mostrador",
+          "Organización y productividad",
+          "Seguridad y cuidado del local"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es el orden del aprendizaje en el primer mes?",
+        "opciones": [
+          "Atender sola y estudiar solo si sobra tiempo",
+          "Estudiar todos los cursos antes de atender",
+          "Primero mirar, después hacer con una compañera al lado y recién después hacer sola",
+          "Hacer sola desde el primer día, para aprender más rápido"
+        ],
+        "correcta": 2,
+        "explicacion": "El primer mes va de mirar a hacer acompañada y de ahí a hacer sola: mejor aprender bien que rápido (IN21)."
+      },
+      {
+        "pregunta": "¿Qué curso se hace primero, después de esta inducción, si trabajás en el mostrador?",
+        "opciones": [
+          "Administración del local con FOTOFFICE",
+          "Del «info» a la seña",
+          "Remarketing",
+          "Atención al público en el local"
+        ],
+        "correcta": 3,
+        "explicacion": "Atención al público es la base de todo; después vienen Conocer los productos, Ventas, Administración y Remarketing (IN22)."
+      },
+      {
+        "pregunta": "¿Qué curso es específico de la vendedora closer?",
+        "opciones": [
+          "Del «info» a la seña",
+          "Administración del local con FOTOFFICE",
+          "Conocer los productos",
+          "Atención al público en el local"
+        ],
+        "correcta": 0,
+        "explicacion": "Del «info» a la seña es el curso de ventas de eventos; la closer lo hace después de Atención al público y Conocer los productos (IN22)."
+      },
+      {
+        "pregunta": "Tenés experiencia atendiendo en otro comercio. ¿Conviene saltear «Atención al público en el local»?",
+        "opciones": [
+          "Sí, si Daniel no se da cuenta",
+          "Sí, porque atender es igual en todos lados",
+          "No: cada estudio tiene su manera, y en DNX hay reglas propias como la seña y el WhatsApp del estudio",
+          "Sí, pero solo las tareas"
+        ],
+        "correcta": 2,
+        "explicacion": "Aunque sepas atender, cada estudio tiene su manera de trabajar (IN22)."
+      },
+      {
+        "pregunta": "¿Cómo conviene hacer los cursos?",
+        "opciones": [
+          "Leer todos de corrido y después hacer las tareas",
+          "Tres a la vez, para avanzar más rápido",
+          "Uno a la vez, con sus tareas y evaluaciones, antes de empezar el siguiente",
+          "Solo las mini evaluaciones, sin leer las clases"
+        ],
+        "correcta": 2,
+        "explicacion": "Lo que se aprende de a poco y se practica en el local queda; lo que se lee de corrido se olvida (IN22)."
+      },
+      {
+        "pregunta": "Estudiando, notás que algo que pasa seguido en el local no está en ningún curso. ¿Qué hacés?",
+        "opciones": [
+          "Lo resolvés como te parece y no lo contás",
+          "Nada, los cursos ya están escritos",
+          "Lo charlás con una compañera y lo dejan así",
+          "Lo anotás y se lo contás a Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Los cursos se escriben con lo que pasa de verdad en el mostrador, y vos sos quien mejor lo ve (IN23)."
+      }
+    ]
+  }
+}

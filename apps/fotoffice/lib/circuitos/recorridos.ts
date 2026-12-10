@@ -3,7 +3,7 @@ import { prisma, type Prisma } from "@repo/db";
 import { puede } from "@/lib/access/policy";
 import { fechaBA } from "@/lib/ficha/formato";
 import { SALIDAS, type Clase, type TipoSujeto } from "./constantes";
-import { esRetroceso, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
+import { esRetroceso, responsableAlEntrar, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
 import { vencimientoDeTarea as vencimientoPlanificado } from "@/lib/proyectos/fechas";
 import { esEtapaDeEntrega } from "@/lib/proyectos/en-curso-puro";
 import { exigirPedidoPagado } from "@/lib/pedidos/candado-saldo";
@@ -137,6 +137,30 @@ function finDelDiaDe(fecha: string): Date {
 }
 
 /**
+ * Pone a cargo del recorrido a quien corresponde al entrar a `stageId` (ver `responsableAlEntrar`)
+ * y devuelve el recorrido con ese responsable, para que las tareas de la etapa nazcan asignadas a él.
+ */
+async function entrarConResponsable<J extends { id: string; subjectType: string; subjectId: string; ownerUserId: number | null }>(
+  tx: Tx,
+  ctx: CtxCircuitos,
+  j: J,
+  stageId: string,
+): Promise<J> {
+  const { workspaceId } = ctx;
+  const etapa = await tx.fotofficeStage.findFirst({ where: { id: stageId, circuit: { workspaceId } }, select: { responsableUserId: true } });
+  const deEtapa = etapa?.responsableUserId ?? null;
+  const base = (await adaptadorDe(j.subjectType)?.responsableBase?.(tx, workspaceId, j.subjectId)) ?? null;
+  const candidatos = [deEtapa, base].filter((n): n is number => n !== null);
+  if (candidatos.length === 0) return j;
+  const miembros = await tx.workspaceMembership.findMany({ where: { workspaceId, userId: { in: candidatos } }, select: { userId: true } });
+  const delEquipo = new Set(miembros.map((m) => m.userId));
+  const nuevo = responsableAlEntrar({ deEtapa, base, actual: j.ownerUserId, esDelEquipo: (id) => delEquipo.has(id) });
+  if (nuevo === j.ownerUserId) return j;
+  await tx.fotofficeJourney.updateMany({ where: { id: j.id, workspaceId }, data: { ownerUserId: nuevo } });
+  return { ...j, ownerUserId: nuevo };
+}
+
+/**
  * Crea como tareas reales las tareas modelo de la etapa en la que se acaba de entrar.
  *
  * `vencimiento` (opcional) reemplaza el cálculo de la fecha de cada tarea a partir de sus días. Si
@@ -247,7 +271,8 @@ export async function iniciarEnTransaccion(
       createdAt: entrada,
     },
   });
-  if (!opcionesEntrada.sinTareas) await crearTareasDeEtapa(tx, ctx, j, primera.id, ahora);
+  const aCargo = await entrarConResponsable(tx, ctx, j, primera.id);
+  if (!opcionesEntrada.sinTareas) await crearTareasDeEtapa(tx, ctx, aCargo, primera.id, ahora);
   return { journeyId: j.id };
 }
 
@@ -373,7 +398,8 @@ export async function moverEnTransaccion(
     },
   });
   // `sinTareas`: ver `OpcionesDeEntrada` (sólo la importación CSV de consultas).
-  if (!opts.sinTareas) await crearTareasDeEtapa(tx, ctx, j, etapaDestino.id, ahora);
+  const aCargo = await entrarConResponsable(tx, ctx, j, etapaDestino.id);
+  if (!opts.sinTareas) await crearTareasDeEtapa(tx, ctx, aCargo, etapaDestino.id, ahora);
   await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: etapaDestino.leadStatus }, null);
   return { ok: true as const };
 }
@@ -543,7 +569,7 @@ export async function reabrir(
           createdAt: ahora,
         },
       });
-      await crearTareasDeEtapa(tx, ctx, j, destino.id, ahora);
+      await crearTareasDeEtapa(tx, ctx, await entrarConResponsable(tx, ctx, j, destino.id), destino.id, ahora);
       await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: destino.leadStatus }, null);
       return { ok: true as const };
     });
@@ -683,7 +709,7 @@ export async function cambiarDeCircuito(
         createdAt: ahora,
       },
     });
-    await crearTareasDeEtapa(tx, ctx, j, primera.id, ahora);
+    await crearTareasDeEtapa(tx, ctx, await entrarConResponsable(tx, ctx, j, primera.id), primera.id, ahora);
     await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: primera.leadStatus }, null);
     return { ok: true as const };
   });

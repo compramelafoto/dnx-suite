@@ -7,6 +7,7 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import PhotographerHeader from "@/components/photographer/PhotographerHeader";
+import PhotographerNewsConsentCheckbox from "@/components/checkout/PhotographerNewsConsentCheckbox";
 import PhotographerFooter from "@/components/photographer/PhotographerFooter";
 import CheckoutLeakGuard from "@/components/checkout/CheckoutLeakGuard";
 import CheckoutTermsAcceptance from "@/components/checkout/CheckoutTermsAcceptance";
@@ -194,6 +195,8 @@ export default function AlbumResumenPage() {
   const [buyerPhone, setBuyerPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
+  // Permiso opcional (casilla SIN marcar) para recibir novedades de este fotógrafo.
+  const [photographerNewsOptIn, setPhotographerNewsOptIn] = useState(false);
   const [termsError, setTermsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [client, setClient] = useState<any>(null);
@@ -658,6 +661,7 @@ export default function AlbumResumenPage() {
           items: itemsToSend,
           idempotencyKey,
           termsAccepted: true,
+          photographerNewsOptIn,
           ...(faceBulkPackPhotoIds.length > 0 ? { faceBulkPackPhotoIds } : {}),
           ...(canjeAplicado && canjeToken ? { canjeToken } : {}),
           ...(pickupPointToShow ? { pickupLabContactId: pickupPointToShow.id } : {}),
@@ -1157,6 +1161,12 @@ export default function AlbumResumenPage() {
               }}
               disabled={loading}
               error={termsError}
+            />
+            <PhotographerNewsConsentCheckbox
+              photographerName={photographer?.name}
+              checked={photographerNewsOptIn}
+              onChange={setPhotographerNewsOptIn}
+              disabled={loading}
             />
             <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between sm:items-center">
             <Button

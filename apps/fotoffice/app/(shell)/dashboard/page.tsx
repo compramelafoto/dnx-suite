@@ -5,9 +5,17 @@ import { isMissingCoursesSalesSchemaError } from "@/lib/courses-sales/prisma-err
 import { MisTareas } from "@/components/circuitos/mis-tareas";
 import { misTareasDelInicio } from "@/lib/circuitos/inicio";
 import { MisEntregas } from "@/components/proyectos/mis-entregas";
+import { MeTocaAhora } from "@/components/proyectos/me-toca";
+import { meTocaDelInicio } from "@/lib/proyectos/me-toca";
 import { misEntregasDelInicio } from "@/lib/proyectos/entregas";
 import { invitacionesPendientesWhere } from "@/lib/course-marketplace/access";
 import { puedePedirReventa } from "@/lib/course-marketplace/mercado";
+import { AvisosListaLab } from "@/components/ventas/avisos-lista-lab";
+import { avisosPendientes } from "@/lib/labs-compartidos/avisos";
+import { getModuleLevel, hasModuleAction } from "@/lib/permissions/module-access";
+import { hasLevel } from "@/lib/permissions/levels";
+import { SALES_CATALOG_ACTION } from "@/lib/permissions/actions";
+import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { moduleOffNotice } from "@/lib/dashboard/module-off-notice";
 
 export default async function DashboardPage({
@@ -30,6 +38,9 @@ export default async function DashboardPage({
 
   // Los proyectos propios con fecha final en los próximos 7 días o vencidos (sólo con "Ver" en Proyectos).
   const entregas = workspace !== null ? await misEntregasDelInicio(user, workspace.id, new Date()) : null;
+
+  // Los trabajos que hoy están a mi cargo en su etapa (responsable del recorrido = yo).
+  const meToca = workspace !== null ? await meTocaDelInicio(user, workspace.id, new Date()) : null;
 
   let branding: { publicSlug: string; commercialName: string } | null = null;
   if (workspace !== null) {
@@ -69,6 +80,20 @@ export default async function DashboardPage({
     }
   }
 
+  // Los avisos de listas de laboratorios los ve y resuelve quien puede tocar el catálogo (`sales.catalog`).
+  let avisosLab: Awaited<ReturnType<typeof avisosPendientes>> = [];
+  if (workspace !== null) {
+    try {
+      const [nivel, puedeCatalogo] = await Promise.all([
+        getModuleLevel(user.id, workspace.id, SALES_MODULE_KEY),
+        hasModuleAction(user.id, workspace.id, SALES_MODULE_KEY, SALES_CATALOG_ACTION),
+      ]);
+      if (puedeCatalogo && hasLevel(nivel, "MANAGE")) avisosLab = await avisosPendientes(workspace.id);
+    } catch {
+      console.error("[dashboard] no se pudieron leer los avisos de listas de laboratorios");
+    }
+  }
+
   return (
     <div className="space-y-10">
       <header className="space-y-2">
@@ -80,6 +105,8 @@ export default async function DashboardPage({
           activo.
         </p>
       </header>
+
+      <AvisosListaLab avisos={avisosLab} />
 
       {invitacionesPendientes > 0 ? (
         <div className="fo-card" role="status">
@@ -127,6 +154,7 @@ export default async function DashboardPage({
         </div>
       ) : null}
 
+      {meToca ? <MeTocaAhora trabajos={meToca} /> : null}
       {tareas ? <MisTareas grupos={tareas} /> : null}
       {entregas ? <MisEntregas entregas={entregas} /> : null}
 

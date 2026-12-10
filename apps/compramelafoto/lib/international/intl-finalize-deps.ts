@@ -48,4 +48,21 @@ export const defaultIntlCommissionDeps: IntlCommissionDeps = {
       idempotencyKey: `intl-low-balance:${to}:${new Date().toISOString().slice(0, 10)}`,
     });
   },
+  sendSalesPausedEmail: async (to, balanceUsdCents) => {
+    const appUrl = process.env.APP_URL || "https://compramelafoto.com";
+    const link = `${appUrl}/fotografo/configuracion?tab=saldo`;
+    const body =
+      `Tu saldo de CompraMeLaFoto llegó a ${usd(balanceUsdCents)} y tus álbumes dejaron de aceptar compras nuevas.\n\n` +
+      `Recargá para reactivar las ventas al instante: ${link}`;
+    await queueEmail({
+      to,
+      subject: "Tus ventas en CompraMeLaFoto están pausadas",
+      body,
+      htmlBody: body
+        .split("\n\n")
+        .map((p) => `<p>${p.replace(link, `<a href="${link}">${link}</a>`)}</p>`)
+        .join(""),
+      idempotencyKey: `intl-sales-paused:${to}:${new Date().toISOString().slice(0, 10)}`,
+    });
+  },
 };

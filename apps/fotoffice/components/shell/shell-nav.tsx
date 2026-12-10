@@ -256,7 +256,9 @@ function Section({
                 )}
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 {item.badge && item.badge > 0 ? (
-                  <span className="rounded-full bg-[var(--fo-accent)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                  // El texto del contador sale del acento, no fijo en blanco: con un acento
+                  // claro (un amarillo de marca) el blanco encima no se lee.
+                  <span className="rounded-full bg-[var(--fo-accent)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-[var(--fo-on-accent,#fff)]">
                     {item.badge > 99 ? "99+" : item.badge}
                     <span className="sr-only"> sin leer</span>
                   </span>
@@ -829,7 +831,7 @@ export function ShellNav({
     { title: "Reservas", items: reservas, moduleKey: BOOKINGS_MODULE_KEY },
     { title: "Agenda", items: agenda, moduleKey: AGENDA_MODULE_KEY },
     { title: "Consultas", items: captacion, moduleKey: SERVICE_LEADS_MODULE_KEY },
-    { title: "Informes", items: informes, moduleKey: REPORTS_MODULE_KEY },
+    { title: "Finanzas", items: informes, moduleKey: REPORTS_MODULE_KEY },
     { title: "Presencia pública", items: presencia, moduleKey: WEBSITE_MODULE_KEY },
     { title: "Institución", items: institucion, moduleKey: null },
     { title: "Plataforma", items: plataforma, moduleKey: null },

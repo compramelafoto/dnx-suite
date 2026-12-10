@@ -3,7 +3,7 @@
 import { useActionState, useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import type { CircuitoConfig, EtapaConfig, TareaModeloConfig } from "@/lib/circuitos/configuracion";
-import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS, EVENTOS_CONECTADOS } from "@/lib/circuitos/constantes";
+import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS_CONECTADOS, EVENTOS_DE_VENTA, EVENTOS_PARA_TRABAJOS } from "@/lib/circuitos/constantes";
 import { claseDeColorEtiqueta, NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
 import { FASES_DE_GRUPO, GRUPO_INFO, faseDeVista, infoDeFase, type Grupo } from "@/lib/proyectos/grupos-puro";
 import {
@@ -63,7 +63,9 @@ async function despacharEtapa(prev: EstadoCircuitos, fd: FormData): Promise<Esta
   }
 }
 
-function DatosEtapa({ e, venta, unica, grupo, esUltima }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean }) {
+type Persona = { id: number; nombre: string };
+
+function DatosEtapa({ e, venta, unica, grupo, esUltima, equipo }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean; equipo: Persona[] }) {
   const [estado, enviar, pendiente] = useActionState(despacharEtapa, INICIAL);
   return (
     <form action={enviar} className="space-y-3">
@@ -102,6 +104,27 @@ function DatosEtapa({ e, venta, unica, grupo, esUltima }: { e: EtapaConfig; vent
             ))}
           </select>
         </div>
+      </div>
+      <div className="fo-field-stack max-w-xs">
+        <label className="fo-label" htmlFor={`et-resp-${e.id}`}>
+          Responsable de esta etapa
+        </label>
+        <select id={`et-resp-${e.id}`} name="responsable" defaultValue={e.responsableUserId === null ? "" : String(e.responsableUserId)} className="fo-input">
+          <option value="">{venta ? "Quien la tenga (no cambia)" : "El responsable del trabajo"}</option>
+          {equipo.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.nombre}
+            </option>
+          ))}
+          {e.responsableUserId !== null && !equipo.some((p) => p.id === e.responsableUserId) ? (
+            <option value={String(e.responsableUserId)}>Ya no es del equipo</option>
+          ) : null}
+        </select>
+        <p className="text-xs text-[var(--fo-muted)]">
+          {venta
+            ? "Al llegar a esta etapa, la consulta y sus tareas pasan a esta persona."
+            : "Al llegar a esta etapa, el trabajo y sus tareas pasan a esta persona, y le llega un aviso por correo."}
+        </p>
       </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="exigeTareas" value="1" defaultChecked={e.requireTasks} />
@@ -265,14 +288,16 @@ function TareasModelo({ e }: { e: EtapaConfig }) {
 
 // ─── Avance automático ───────────────────────────────────────────────────────
 
-function Reglas({ e }: { e: EtapaConfig }) {
+function Reglas({ e, venta }: { e: EtapaConfig; venta: boolean }) {
   const [estado, enviar, pendiente] = useActionState(guardarReglasAction, INICIAL);
+  // Las consultas escuchan hechos de venta; los trabajos, los de su producción (etapa 4 de Proyectos).
+  const eventos = venta ? EVENTOS_DE_VENTA : EVENTOS_PARA_TRABAJOS;
   return (
     <form action={enviar} className="space-y-2">
       <input type="hidden" name="id" value={e.id} />
       <fieldset className="space-y-1">
         <legend className="text-sm font-semibold">Avanza sola a esta etapa cuando…</legend>
-        {EVENTOS.map((ev) => {
+        {eventos.map((ev) => {
           const conectado = EVENTOS_CONECTADOS.includes(ev);
           return (
             <label key={ev} className="flex flex-wrap items-center gap-2 text-sm">
@@ -288,7 +313,11 @@ function Reglas({ e }: { e: EtapaConfig }) {
       <button type="submit" className="fo-btn fo-btn-secondary text-xs" disabled={pendiente}>
         Guardar avance automático
       </button>
-      <p className="text-xs text-[var(--fo-muted)]">Sólo avanza hacia adelante: nunca hace retroceder un registro.</p>
+      <p className="text-xs text-[var(--fo-muted)]">
+        {venta
+          ? "Sólo avanza hacia adelante: nunca hace retroceder un registro."
+          : "Sólo avanza hacia adelante y no mueve los trabajos suspendidos ni los «para revisar». Si cambia de responsable, le llega el aviso por correo."}
+      </p>
       <Mensaje estado={estado} />
     </form>
   );
@@ -362,7 +391,7 @@ function NuevaEtapa({ circuitoId }: { circuitoId: string }) {
   );
 }
 
-export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
+export function EditorEtapas({ circuito, equipo }: { circuito: CircuitoConfig; equipo: Persona[] }) {
   const activas = circuito.etapas.filter((e) => !e.archivada);
   const archivadas = circuito.etapas.filter((e) => e.archivada);
   const porId = new Map(circuito.etapas.map((e) => [e.id, e]));
@@ -475,9 +504,9 @@ export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
                   </span>
                 </summary>
                 <div className="space-y-5 border-t border-[var(--fo-border)] p-4">
-                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} />
+                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} equipo={equipo} />
                   <TareasModelo e={e} />
-                  <Reglas e={e} />
+                  <Reglas e={e} venta={venta} />
                 </div>
               </details>
             </li>

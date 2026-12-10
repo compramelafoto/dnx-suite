@@ -1,0 +1,84 @@
+{
+  "slug": "organizacion-y-productividad",
+  "titulo": "Organización y productividad en el local",
+  "titulo_html": "Organización y <mark>productividad</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo anotar todo en un solo lugar, planificar el día, dejar que FOTOFFICE recuerde por vos, decidir qué va primero cuando todo se junta y trabajar en equipo sin que nada se pierda.",
+  "descripcion": "Organizarse en el local: anotar en un solo lugar, planificar el día y la semana, Mis tareas y la Agenda de FOTOFFICE, prioridades, pase de turno, orden y tus propios números. 6 módulos, 26 clases.",
+  "categoria": "Gestión del local",
+  "etiquetas": ["Equipo", "FOTOFFICE"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 6 módulos y va de lo personal a lo del equipo: primero cómo no olvidarte de nada y cómo planificar tu día, después las pantallas de FOTOFFICE que recuerdan por vos, qué hacer cuando todo se junta, cómo pasarle los pendientes a una compañera y cómo mantener el orden y medir si mejorás. Cada clase se lee en 3 a 5 minutos.",
+    "No repite lo que ya está en otros cursos: las rutinas de caja, apertura y cierre están en «Administración del local», y la atención al cliente en «Atención al público». Cuando hace falta, se los cita.",
+    "Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres, números de pedido y montos de los ejemplos son inventados."
+  ],
+  "recorrido": [
+    {"t": "Anotar", "s": "en un solo lugar, en el momento", "hl": true},
+    {"t": "Planificar", "s": "tres cosas sí o sí por día"},
+    {"t": "Mirar", "s": "Mis tareas, Agenda, En curso y Bandeja"},
+    {"t": "Priorizar", "s": "la persona presente, lo que vence, lo que espera"},
+    {"t": "Cerrar", "s": "tildar, resolver, mover la tarjeta", "hl": true},
+    {"t": "Pasar", "s": "pendientes con nota a la compañera"}
+  ],
+  "recorrido_pie": "Cómo circula un pendiente en el local, desde que aparece hasta que se cierra o se pasa. Los dos pasos resaltados son los que evitan casi todos los olvidos.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulo 1", "Pasar todos los papelitos a FOTOFFICE y anotar con las cuatro preguntas"],
+      ["2", "Módulo 2", "Los cinco minutos del inicio del día, tus tres cosas y la lista de «cuando hay un hueco»"],
+      ["3", "Módulo 3", "Mis tareas, una tarea y una nota bien cargadas y la Agenda en vista Semana"],
+      ["4", "Módulos 4 y 5", "El orden de prioridades, resolver los chats terminados y el pase de turno escrito"],
+      ["5", "Módulo 6", "Comparar el estante con el tablero, anotar tus cinco números y elegir un cambio chico"]
+    ]
+  },
+  "glosario": [
+    ["Pendiente", "Algo que alguien tiene que hacer y todavía no se hizo. Si no está anotado, se pierde."],
+    ["Tarea", "Una acción con fecha cargada en un trabajo, un pedido o una consulta de FOTOFFICE. Se tilda cuando está hecha."],
+    ["Mis tareas", "El bloque del inicio de FOTOFFICE con todas tus tareas: vencidas, de hoy y de los próximos 7 días."],
+    ["Vencida", "Una tarea o un trabajo cuya fecha ya pasó sin terminarse. FOTOFFICE lo muestra en rojo."],
+    ["Checklist", "La lista de tareas de un pedido, en su ficha. Al tildar, queda quién y cuándo."],
+    ["Agenda", "El calendario del equipo en FOTOFFICE: citas, entregas, tareas con fecha y reservas, en vistas Día, Semana, Mes y Lista."],
+    ["Capas", "Lo que se puede encender o apagar en la Agenda: citas, entregas, tareas, consultas, cumpleaños y reservas."],
+    ["Nota", "Un dato para saber, guardado en la ficha del cliente o en el trabajo. No reemplaza a una tarea."],
+    ["Nota interna", "Un mensaje dentro de un chat de la Bandeja que solo ve el equipo, nunca el cliente."],
+    ["Urgente e importante", "Urgente es lo que pide atención ya; importante es lo que tiene consecuencias si no se hace. No siempre coinciden."],
+    ["Bloque", "Un rato corto, de veinte o treinta minutos, dedicado a un solo tipo de tarea."],
+    ["Pase de turno", "Lo que se dejan dicho y escrito dos compañeras cuando una se va y otra llega: la caja y los pendientes."],
+    ["Nota de medio camino", "La nota que se deja cuando un trabajo queda a medias: qué está hecho, qué falta, dónde está el material y qué decidió el cliente."]
+  ],
+  "recordar": {
+    "m1": [
+      "Lo que no está anotado, no existe.",
+      "Un solo lugar para anotar: FOTOFFICE.",
+      "Quién, qué, para cuándo y quién lo hace. Y lo que se termina, se cierra."
+    ],
+    "m2": [
+      "Lo urgente grita; lo importante espera callado.",
+      "Cinco minutos al empezar y tres cosas que sí o sí.",
+      "El hueco es oro: tené la lista armada."
+    ],
+    "m3": [
+      "«Mis tareas»: vencidas primero, y mirarla al empezar y antes de irte.",
+      "Toda tarea con fecha; si tiene hora, es una cita de la Agenda.",
+      "Una nota es para saber; una tarea es para hacer."
+    ],
+    "m4": [
+      "Diez segundos para mirar todo antes de actuar.",
+      "La persona presente primero, pero nadie queda invisible.",
+      "Si no vas a llegar, avisá antes, con una fecha nueva."
+    ],
+    "m5": [
+      "Se pasa la caja y se pasan los pendientes: dicho y escrito.",
+      "Nada a medias sin nota.",
+      "Lo que es de todas no es de nadie: «yo lo tomo»."
+    ],
+    "m6": [
+      "Un lugar para cada cosa, y cada cosa en su lugar.",
+      "El estante y el tablero dicen lo mismo; las carpetas empiezan por el número de pedido.",
+      "Pocos números, comparados con vos misma, y un cambio chico por vez."
+    ]
+  },
+  "figuras": {}
+}

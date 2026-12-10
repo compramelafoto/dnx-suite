@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { generateFacePhotosToken } from "@/lib/face-matching/face-photos-token";
+import { corresponderAviso } from "@/lib/face-matching/reaviso";
 import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/lib/email";
 import { getAlbumsReadiness } from "@/lib/analysis/album-analysis-readiness";
@@ -37,14 +39,6 @@ function generateBiometricDeletionToken(interestId: number, email: string): stri
 }
 
 /** Token para acceder directo a fotos filtradas por rostro (link en email) */
-function generateFacePhotosToken(interestId: number, albumId: number): string {
-  const secret = process.env.BIOMETRIC_DELETION_SECRET || process.env.CRON_SECRET || "default-secret-change-in-production";
-  const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000; // 30 días
-  const payload = `fotos:${interestId}:${albumId}:${expiresAt}`;
-  const signature = crypto.createHmac("sha256", secret).update(payload).digest("hex");
-  return Buffer.from(`${payload}:${signature}`).toString("base64url");
-}
-
 /**
  * Genera el HTML del email de notificación de match facial
  */
@@ -234,7 +228,8 @@ export async function GET(req: NextRequest) {
     let notified = 0;
     let errors = 0;
 
-    // Enviar email a cada interesado (solo 1 vez: si ya notificamos antes, no reenviar)
+    // Un correo por interesado y por tanda: si ya le avisamos hace menos de 12 h, sólo se marcan
+    // los matches (las fotos nuevas igual le aparecen con el enlace que ya tiene).
     for (const [interestId, matches] of matchesByInterest.entries()) {
       if (matches.length === 0) continue;
 
@@ -243,14 +238,11 @@ export async function GET(req: NextRequest) {
       const album = firstMatch.album;
 
       try {
-        // Si ya notificamos a este interesado antes, no enviar otro email - solo marcar matches como notificados
         const interestWithLastNotified = await prisma.albumInterest.findUnique({
           where: { id: interest.id },
           select: { lastNotifiedAt: true },
         });
-        const alreadyNotified = !!interestWithLastNotified?.lastNotifiedAt;
-
-        if (alreadyNotified) {
+        if (!corresponderAviso(interestWithLastNotified?.lastNotifiedAt)) {
           // Marcar matches como notificados sin enviar otro email
           const matchIds = matches.map((m) => m.id);
           await prisma.faceMatchEvent.updateMany({

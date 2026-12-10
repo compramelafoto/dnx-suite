@@ -509,10 +509,13 @@ export default function OrderItem({
                     onSizeChange(newSize);
                     // Si hay un producto seleccionado, buscar el producto que tenga ese nombre + nuevo tamaño
                     if (onProductChange && availableProducts && selectedProductName && newSize) {
-                      const matchingProduct = availableProducts.find(p => {
+                      // Conservar el acabado elegido si existe en el tamaño nuevo.
+                      const sameNameAndSize = availableProducts.filter(p => {
                         const pName = p.name.split(' - ')[0].trim();
                         return pName === selectedProductName && p.size === newSize;
                       });
+                      const matchingProduct =
+                        sameNameAndSize.find(p => normalizeFinishValue(p.acabado) === normalizeFinishValue(finish)) || sameNameAndSize[0];
                       if (matchingProduct) {
                         onProductChange(matchingProduct.id, selectedProductName);
                       }
@@ -543,7 +546,7 @@ export default function OrderItem({
                     if (onProductChange && availableProducts && selectedProductName && size && newFinish) {
                       const matchingProduct = availableProducts.find(p => {
                         const pName = p.name.split(' - ')[0].trim();
-                        return pName === selectedProductName && p.size === size && p.acabado === newFinish;
+                        return pName === selectedProductName && p.size === size && normalizeFinishValue(p.acabado) === normalizeFinishValue(newFinish);
                       });
                       if (matchingProduct) {
                         onProductChange(matchingProduct.id, selectedProductName);

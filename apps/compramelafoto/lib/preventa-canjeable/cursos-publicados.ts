@@ -98,6 +98,11 @@ export type CursosDelAlbum = {
   cursos: ResumenCurso[];
   /** Packs sin canjear cuyo curso no se sabe (packs cobrados por fuera, ventas viejas). */
   pendientesSinCurso: number;
+  /**
+   * De esos, los que tienen email real: se les puede mandar el aviso desde el panel (ventas
+   * viejas sin curso, como la preventa del Goethe). Los cobrados por fuera no tienen email.
+   */
+  pendientesSinCursoConEmail: number[];
 };
 
 /** Para el panel: cada curso de la escuela del álbum, con sus familias y si ya se avisó. */
@@ -115,17 +120,19 @@ export async function cursosDelAlbum(albumId: number): Promise<CursosDelAlbum> {
       },
     },
   });
-  if (!album?.school) return { esEscolar: false, cursos: [], pendientesSinCurso: 0 };
+  if (!album?.school) return { esEscolar: false, cursos: [], pendientesSinCurso: 0, pendientesSinCursoConEmail: [] };
   const [packs, marcas] = await Promise.all([packsConCurso([albumId]), marcasDeCurso([albumId])]);
   const delAlbum = packs.get(albumId) ?? [];
   const cursos = album.school.courses.map((c) => ({ id: c.id, nombre: textoCurso(c) ?? c.name }));
   const idsDeLaEscuela = new Set(cursos.map((c) => c.id));
+  const sinCurso = delAlbum.filter(
+    (p) => !p.canjeado && (p.schoolCourseId == null || !idsDeLaEscuela.has(p.schoolCourseId))
+  );
   return {
     esEscolar: true,
     cursos: resumirCursos(cursos, delAlbum, marcas.get(albumId) ?? new Map()),
-    pendientesSinCurso: delAlbum.filter(
-      (p) => !p.canjeado && (p.schoolCourseId == null || !idsDeLaEscuela.has(p.schoolCourseId))
-    ).length,
+    pendientesSinCurso: sinCurso.length,
+    pendientesSinCursoConEmail: sinCurso.filter((p) => p.tieneEmail).map((p) => p.orderId),
   };
 }
 

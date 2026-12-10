@@ -6,6 +6,7 @@ import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { DsField } from "@/components/ui/DsField";
 import { formatUsdCents, movementLabel, type MovementForLabel } from "@/lib/international/wallet-labels";
+import { INTL_HELP_NUMBERS, INTL_HELP_URL, commissionExample, salesCovered } from "@/lib/international/intl-help";
 
 const API = "/api/fotografo/saldo-internacional";
 const AR_TZ = "America/Argentina/Buenos_Aires";
@@ -53,6 +54,8 @@ export default function SaldoInternacionalSection({ resultadoRecarga }: { result
   const chosenCents = otherCents ?? chosen ?? 0;
   const validChoice = Number.isInteger(chosenCents) && chosenCents >= MIN_TOPUP;
   const toPay = chosenCents + wallet.advanceDebtUsdCents;
+  const example = commissionExample(INTL_HELP_NUMBERS.examplePriceUsdCents);
+  const coveredByChoice = validChoice ? salesCovered(chosenCents, INTL_HELP_NUMBERS.examplePriceUsdCents) : 0;
 
   async function recargar() {
     setBusy(true);
@@ -93,14 +96,60 @@ export default function SaldoInternacionalSection({ resultadoRecarga }: { result
       <div className="space-y-2 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-4 text-[#1a1a1a]">
         <p className="text-3xl font-semibold">{formatUsdCents(wallet.balanceUsdCents)}</p>
         <p className="text-sm text-[#6b7280]">
-          Cobrás el total de cada venta en tu Mercado Pago. De este saldo descontamos el 15 % de comisión, pasado a dólares.
+          Con este saldo pagás la comisión de CompraMeLaFoto. Cada venta descuenta su comisión, pasada a dólares.
         </p>
         {wallet.advanceDebtUsdCents > 0 ? (
           <p className="text-sm">
-            Adelanto a devolver: {formatUsdCents(wallet.advanceDebtUsdCents)} (se cobra en tu próxima recarga).
+            Adelanto a devolver: {formatUsdCents(wallet.advanceDebtUsdCents)}. Te lo prestamos para que empieces a vender
+            sin pagar nada antes; se suma a tu próxima recarga.
           </p>
         ) : null}
       </div>
+
+      <details className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm leading-relaxed text-sky-950">
+        <summary className="cursor-pointer font-medium">Cómo funciona el saldo</summary>
+        <div className="mt-3 space-y-3">
+          <div>
+            <p className="font-medium">Ejemplo de una venta</p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>Tu foto vale {formatUsdCents(example.priceUsdCents)} (en tu moneda, el equivalente).</li>
+              <li>
+                El cliente paga {formatUsdCents(example.clientPaysUsdCents)}: tu precio más{" "}
+                {INTL_HELP_NUMBERS.commissionPercent} % de comisión.
+              </li>
+              <li>Vos recibís los {formatUsdCents(example.clientPaysUsdCents)} completos en tu Mercado Pago.</li>
+              <li>De este saldo descontamos {formatUsdCents(example.commissionUsdCents)}, la comisión.</li>
+            </ul>
+            <p className="mt-1">Tu precio queda entero para vos: la comisión la paga el cliente.</p>
+          </div>
+          <div>
+            <p className="font-medium">Adelanto para empezar</p>
+            <p>
+              Al entrar te damos {formatUsdCents(INTL_HELP_NUMBERS.advanceUsdCents)} de saldo prestado, así podés vender
+              desde el primer día sin pagar nada. Lo devolvés junto con tu primera recarga.
+            </p>
+          </div>
+          <div>
+            <p className="font-medium">Cuando se termina</p>
+            <p>
+              Te avisamos por correo cuando te quedan menos de {formatUsdCents(INTL_HELP_NUMBERS.lowBalanceUsdCents)}. Si
+              llega a cero, tus álbumes dejan de aceptar compras nuevas hasta que recargues. Lo que ya vendiste no se toca.
+            </p>
+          </div>
+          <div>
+            <p className="font-medium">Qué es y qué no es</p>
+            <p>
+              Este saldo son créditos de CompraMeLaFoto: sirven solo para pagar comisiones y no se retiran como dinero. La
+              recarga se paga con PayPal y recibís la factura correspondiente.
+            </p>
+          </div>
+          <p>
+            <a href={INTL_HELP_URL} target="_blank" rel="noopener noreferrer" className="font-medium underline">
+              Ver la guía completa
+            </a>
+          </p>
+        </div>
+      </details>
 
       {wallet.balanceUsdCents <= 0 ? (
         <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900">
@@ -146,11 +195,19 @@ export default function SaldoInternacionalSection({ resultadoRecarga }: { result
             Vas a pagar {formatUsdCents(toPay)}
             {wallet.advanceDebtUsdCents > 0
               ? ` (${formatUsdCents(chosenCents)} de saldo + ${formatUsdCents(wallet.advanceDebtUsdCents)} del adelanto).`
-              : "."}
+              : "."}{" "}
+            Alcanza para unas {coveredByChoice} ventas de una foto de {formatUsdCents(INTL_HELP_NUMBERS.examplePriceUsdCents)}.
           </p>
         ) : (
           <p className="text-sm text-[#6b7280]">La recarga mínima es de 10 USD.</p>
         )}
+        <p className="text-xs text-[#6b7280]">
+          Al recargar aceptás las{" "}
+          <a href="/terminos#creditos" target="_blank" rel="noopener noreferrer" className="underline">
+            condiciones de los créditos
+          </a>
+          .
+        </p>
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <Button variant="primary" onClick={recargar} disabled={busy || !validChoice}>
           {busy ? "Abriendo PayPal…" : "Recargar con PayPal"}

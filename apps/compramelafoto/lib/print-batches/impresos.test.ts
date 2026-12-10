@@ -2,12 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
 
-import { limpio, lineasDelSobre, pdfDeSobres, pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type SobreDePedido } from "./impresos";
+import { limpio, pdfEtiquetaDeLote, pdfRemito, textoDeContenido } from "./impresos";
 
-const sobre = (n: number, extra: Partial<SobreDePedido> = {}): SobreDePedido => ({
-  fotografo: "Ana Foto", cliente: "María Pérez", album: "Egresados", pedido: 100 + n, contenido: "2× 10x15",
-  lote: "Lote 3", retiraCliente: false, qrUrl: `https://x.test/pedido/entrega/p${n}.abc`, ...extra,
-});
 const paginas = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPageCount();
 
 describe("textoDeContenido", () => {
@@ -20,27 +16,6 @@ describe("textoDeContenido", () => {
       ]),
       "2× 10x15 · 3× 13x18 brillo",
     );
-  });
-});
-
-describe("lineasDelSobre", () => {
-  it("la primera línea es «<Fotógrafo> + <Cliente>»", () => {
-    assert.equal(lineasDelSobre(sobre(1))[0], "Ana Foto + María Pérez");
-  });
-  it("si retira el cliente, avisa que está pagado y nombra el laboratorio", () => {
-    const l = lineasDelSobre(sobre(1, { retiraCliente: true, laboratorio: "Lab Centro" }));
-    assert.ok(l.includes("RETIRA EL CLIENTE · PAGADO, no cobrar"));
-    assert.ok(l.includes("Lab Centro"));
-  });
-  it("si no retira el cliente, no lleva la marca", () => {
-    assert.ok(!lineasDelSobre(sobre(1)).some((x) => x.includes("RETIRA EL CLIENTE")));
-  });
-});
-
-describe("pdfDeSobres", () => {
-  it("24 sobres entran en una hoja y 25 piden dos", async () => {
-    assert.equal(await paginas(await pdfDeSobres(Array.from({ length: 24 }, (_, i) => sobre(i)))), 1);
-    assert.equal(await paginas(await pdfDeSobres(Array.from({ length: 25 }, (_, i) => sobre(i)))), 2);
   });
 });
 
@@ -65,10 +40,5 @@ describe("limpio", () => {
     assert.equal(limpio(c), c);
     assert.equal(limpio("Ana 😀 Foto"), "Ana  Foto");
     assert.equal(limpio("Dvořák Łucja Čech"), "Dvorák Lucja Cech");
-    for (const l of lineasDelSobre(sobre(1, { cliente: "Peña", contenido: c }))) assert.equal(limpio(l), l);
-  });
-  it("un sobre con esos textos no rompe el PDF", async () => {
-    const b = await pdfDeSobres([sobre(1, { cliente: "Peña 😀", contenido: "2× 10x15 · 3× 13x18 brillo", retiraCliente: true, laboratorio: "Lab ñandú" })]);
-    assert.equal(await paginas(b), 1);
   });
 });

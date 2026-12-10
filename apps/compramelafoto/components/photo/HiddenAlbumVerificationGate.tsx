@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Button from "@/components/ui/Button";
 import QRCode from "qrcode";
+import HiddenAlbumAvisame from "./HiddenAlbumAvisame";
 import {
   BIOMETRIC_CONSENT_FIELD,
   BIOMETRIC_CONSENT_REQUIRED_MESSAGE,
@@ -54,11 +55,18 @@ export default function HiddenAlbumVerificationGate({
   albumId,
   albumTitle,
   tertiaryColor,
+  afterVerifyHref,
 }: {
   albumId: number;
   albumTitle: string;
   tertiaryColor?: string | null;
+  /** A dónde ir al verificar. Sin esto recarga la página (lo de siempre). */
+  afterVerifyHref?: string;
 }) {
+  const irALasFotos = () => {
+    if (afterVerifyHref) window.location.assign(afterVerifyHref);
+    else window.location.reload();
+  };
   const accentColor = tertiaryColor || "#c27b3d";
   const [selfieFile, setSelfieFile] = useState<File | null>(null);
   const [selfiePreview, setSelfiePreview] = useState<string | null>(null);
@@ -75,6 +83,46 @@ export default function HiddenAlbumVerificationGate({
   const [deletingSelfie, setDeletingSelfie] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** La selfie no encontró fotos: ofrecemos avisarle por correo cuando aparezcan. */
+  const [avisame, setAvisame] = useState<{ procesando: boolean; puedeVerAlbum: boolean } | null>(null);
+  /** Enlace del correo «encontramos tus fotos» (?fotos=1&t=…): abre el álbum sin otra selfie. */
+  const [abriendoDesdeCorreo, setAbriendoDesdeCorreo] = useState(false);
+
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    const t = sp.get("t");
+    if (sp.get("fotos") !== "1" || !t) return;
+    // Una sola vez por enlace y pestaña: si el navegador no guarda la cookie, no recargar en bucle.
+    const marca = `hidden-email-grant:${albumId}:${t.slice(-16)}`;
+    try {
+      if (sessionStorage.getItem(marca)) return;
+      sessionStorage.setItem(marca, "1");
+    } catch {}
+    let cancelado = false;
+    setAbriendoDesdeCorreo(true);
+    fetch(`/api/albums/${albumId}/hidden/email-grant`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ t }),
+      credentials: "include",
+    })
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (cancelado) return;
+        if (res.ok) {
+          window.location.reload();
+          return;
+        }
+        setError(data?.error || "El enlace venció. Sacate una selfie para ver tus fotos.");
+        setAbriendoDesdeCorreo(false);
+      })
+      .catch(() => {
+        if (!cancelado) setAbriendoDesdeCorreo(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [albumId]);
 
   useEffect(() => {
     setIsMobile(isMobileDevice());
@@ -123,17 +171,26 @@ export default function HiddenAlbumVerificationGate({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (data?.code === "ANALYSIS_PENDING") {
+          setAvisame({ procesando: true, puedeVerAlbum: false });
+          return;
+        }
         throw new Error(data?.error || "Error al verificar. Intentá de nuevo.");
       }
+      const sinCoincidencias = data?.matchedCount === 0;
       if (typeof data?.selfieDeletionUrl === "string" && data.selfieDeletionUrl) {
         // La selfie quedó guardada: antes de mostrar las fotos ofrecemos borrarla ya.
         setVerifiedWithStoredSelfie({
           deletionUrl: data.selfieDeletionUrl,
           expiresAt: typeof data?.selfieExpiresAt === "string" ? data.selfieExpiresAt : null,
         });
+      }
+      if (sinCoincidencias) {
+        setAvisame({ procesando: false, puedeVerAlbum: true });
         return;
       }
-      window.location.reload();
+      if (typeof data?.selfieDeletionUrl === "string" && data.selfieDeletionUrl) return;
+      irALasFotos();
     } catch (err: any) {
       setError(err?.message || "Error. Intentá de nuevo.");
     } finally {
@@ -161,6 +218,31 @@ export default function HiddenAlbumVerificationGate({
     } finally {
       setDeletingSelfie(false);
     }
+  }
+
+  if (abriendoDesdeCorreo) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[50vh] px-4 py-8 text-slate-600">
+        Abriendo tus fotos...
+      </div>
+    );
+  }
+
+  if (avisame && selfieFile) {
+    return (
+      <HiddenAlbumAvisame
+        albumId={albumId}
+        selfie={selfieFile}
+        procesando={avisame.procesando}
+        accentColor={accentColor}
+        onVerAlbum={avisame.puedeVerAlbum ? irALasFotos : undefined}
+        borrarSelfie={
+          verifiedWithStoredSelfie
+            ? { onBorrar: handleDeleteSelfie, borrando: deletingSelfie, mensaje: deletionMessage }
+            : undefined
+        }
+      />
+    );
   }
 
   if (verifiedWithStoredSelfie) {
@@ -192,7 +274,7 @@ export default function HiddenAlbumVerificationGate({
             type="button"
             variant="primary"
             className="w-full"
-            onClick={() => window.location.reload()}
+            onClick={irALasFotos}
             style={accentColor ? { backgroundColor: accentColor } : undefined}
           >
             Ver mis fotos

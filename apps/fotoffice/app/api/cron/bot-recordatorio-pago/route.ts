@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { recordarPagosPendientes } from "@/lib/bandeja/bot/recordatorio-pago-servidor";
 import { recordarConsultasDeAnuncio } from "@/lib/bandeja/bot/recordatorio-anuncio-servidor";
 import { reintentarAnuncios } from "@/lib/bandeja/campanas";
+import { recordarCoordinaciones } from "@/lib/puntos/recordatorio";
 import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 import { sanitizeError } from "@/lib/payments/connect/log";
 
@@ -30,7 +31,9 @@ export async function POST(request: Request) {
     const anuncios = await recordarConsultasDeAnuncio();
     // Bandeja: volver a preguntarle a Meta la campaña de los anuncios que fallaron (una vez por día, hasta 7).
     const campanas = await reintentarAnuncios();
-    return NextResponse.json({ ok: true, ...reporte, anuncios, campanas });
+    // Puntos de recepción: recordar al grupo las coordinaciones sin respuesta (nunca lanza).
+    const puntos = await recordarCoordinaciones();
+    return NextResponse.json({ ok: true, ...reporte, anuncios, campanas, puntos: puntos.recordadas, puntosFallidos: puntos.fallidas });
   } catch (error) {
     console.error("[fotoffice][whatsapp] fallaron los recordatorios de pago", { detalle: sanitizeError(error) });
     return NextResponse.json({ ok: false, error: "fallaron los recordatorios" }, { status: 500 });

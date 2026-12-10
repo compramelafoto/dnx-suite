@@ -26,6 +26,7 @@ export default async function SumarseComoExpositor({ params }: Props) {
   const { muestra: a, enlace: e } = r;
   const usuario = await getUsuario();
   const fila = usuario ? await miFilaEnMuestra(a.id, usuario.id) : null;
+  const yaEsta = fila?.status === "ACTIVE";
   const lugar = a.isVirtualOnly ? "Muestra virtual" : [a.venueName, a.city, a.province].filter(Boolean).join(", ");
 
   return (
@@ -41,7 +42,18 @@ export default async function SumarseComoExpositor({ params }: Props) {
         <p className="text-[15px]">{dateRangeText(a.startsAt, a.endsAt)}{lugar ? ` · ${lugar}` : ""}</p>
       </header>
 
-      {r.estado !== "OPEN" ? (
+      {/* Si ya se sumó, lo principal es volver a sus obras (llega de nuevo por el mismo enlace). */}
+      {yaEsta && fila ? (
+        <section className="space-y-3 border-t border-[var(--mf-line)] pt-6">
+          <h2 className="text-lg">Ya estás en esta muestra</h2>
+          <p className="text-[15px]">
+            {r.estado === "OPEN"
+              ? "Seguí cargando tus obras y envialas a la organización."
+              : "El enlace ya no suma expositores nuevos, pero podés ver tus obras y corregir las que te pidan."}
+          </p>
+          <p><Link href={`/panel/expositor/${fila.id}`} className={`${botonLleno} w-full sm:w-auto`}>Ir a mis obras</Link></p>
+        </section>
+      ) : r.estado !== "OPEN" ? (
         <p className="text-lg">
           Este enlace ya no recibe expositores. Si ya te sumaste, entrá a{" "}
           <Link href="/panel/expositor" className={claseEnlace}>&quot;Dónde expongo&quot;</Link> en tu panel.
@@ -59,20 +71,17 @@ export default async function SumarseComoExpositor({ params }: Props) {
               <p>Podés cargar hasta {e.maxWorksPerExhibitor} {e.maxWorksPerExhibitor === 1 ? "obra" : "obras"}.</p>
             ) : null}
             {e.closesAt ? <p>Tenés tiempo hasta el {formatArDayLong(e.closesAt)}.</p> : null}
-            <p className={nota}>Por cada obra vas a cargar la foto que se cuelga en la sala y sus datos. Quien organiza aprueba cada una.</p>
+            <p className={nota}>
+              Por cada obra vas a cargar la foto, el título, el archivo original para imprimir y los datos de la ficha. Después la enviás y quien organiza la aprueba.
+            </p>
           </section>
 
           {!usuario ? (
             <p>
-              <Link href={`/login?next=${encodeURIComponent(`/expositores/${token}`)}`} className={botonLleno}>
+              <Link href={`/login?next=${encodeURIComponent(`/expositores/${token}`)}`} className={`${botonLleno} w-full sm:w-auto`}>
                 Ingresá con Google para sumarte
               </Link>
             </p>
-          ) : fila?.status === "ACTIVE" ? (
-            <section className="space-y-3 border-t border-[var(--mf-line)] pt-6">
-              <h2 className="text-lg">Ya estás en esta muestra</h2>
-              <p><Link href={`/panel/expositor/${fila.id}`} className={botonLleno}>Ir a mis obras</Link></p>
-            </section>
           ) : fila ? (
             <p className="text-lg">Quien organiza te sacó de esta muestra. Escribile si fue un error.</p>
           ) : (

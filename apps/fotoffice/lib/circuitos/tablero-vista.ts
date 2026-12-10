@@ -39,3 +39,28 @@ export function porcentajeDe(parte: number, total: number): number {
   if (!(total > 0) || !(parte > 0)) return 0;
   return Math.min(100, Math.round((parte / total) * 100));
 }
+
+/** Los filtros del tablero que viajan en la dirección. */
+export type FiltrosDelTablero = { circuito: string | null; responsable: number | null; soloVencidas: boolean };
+
+/**
+ * La dirección del tablero con sus filtros y, si se pasa `ver`, el panel lateral abierto con esa
+ * consulta o ese proyecto (`?ver=<id>`). Así el panel se puede compartir y cerrar sin perder los filtros.
+ */
+export function hrefDelTablero(ruta: string, filtros: FiltrosDelTablero, ver?: string | null): string {
+  const q = new URLSearchParams();
+  if (filtros.circuito) q.set("circuito", filtros.circuito);
+  if (filtros.responsable !== null) q.set("responsable", String(filtros.responsable));
+  if (filtros.soloVencidas) q.set("vencidas", "si");
+  if (ver) q.set("ver", ver);
+  const s = q.toString();
+  return s ? `${ruta}?${s}` : ruta;
+}
+
+const ID_DE_PANEL = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** Lee `?ver=` del tablero: el id de lo que se abre en el panel, o null si falta o no tiene forma válida. */
+export function leerPanelDelTablero(valor: string | string[] | undefined): string | null {
+  const v = Array.isArray(valor) ? valor[0] : valor;
+  return v && ID_DE_PANEL.test(v) ? v : null;
+}

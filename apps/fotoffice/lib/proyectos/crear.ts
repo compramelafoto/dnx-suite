@@ -72,6 +72,12 @@ export type DatosPlanificacion = {
   /** Responsable del pedido, para las reglas sin responsable propio. */
   ownerUserId: number | null;
   confirmadoEn: Date;
+  /**
+   * Flujo del punto de recepción: si viene, cada trabajo del pedido (por regla de producto o «Para
+   * retirar») se abre en ese flujo y no en el de su regla. El responsable lo pone la etapa al
+   * iniciar el recorrido.
+   */
+  circuitoForzado?: string | null;
 };
 
 function fechaCorta(ymd: string): string {
@@ -108,8 +114,14 @@ export async function planificarProyectos(cliente: Lector, workspaceId: string, 
   if (reglas.length === 0) return [];
   const proveedorDe = new Map(reglas.map((r) => [`${r.productId}|${r.circuitId}`, r.proveedorId]));
 
-  const desdeReglas = proyectosDelPedido(items, reglas, combos);
-  if (desdeReglas.length === 0) return [];
+  const deLasReglas = proyectosDelPedido(items, reglas, combos);
+  if (deLasReglas.length === 0) return [];
+  // En el flujo del punto, un ítem abre un solo trabajo (aunque tenga varias reglas) y sin el
+  // responsable de su regla: lo pone la etapa. El proveedor sale de la regla original.
+  const forzado = d.circuitoForzado || null;
+  const elegidas = forzado ? deLasReglas.filter((r, i) => deLasReglas.findIndex((x) => x.pedidoItemIndex === r.pedidoItemIndex) === i) : deLasReglas;
+  const proveedores = elegidas.map((r) => proveedorDe.get(`${r.productId}|${r.circuitId}`) ?? null);
+  const desdeReglas = forzado ? elegidas.map((r) => ({ ...r, circuitId: forzado, ownerUserId: null })) : elegidas;
 
   const circuitIds = [...new Set(desdeReglas.map((p) => p.circuitId))];
   const productIds = [...new Set(desdeReglas.map((p) => p.productId))];
@@ -155,7 +167,7 @@ export async function planificarProyectos(cliente: Lector, workspaceId: string, 
       baseDate: base,
       finalDueDate: sumarDias(base, regla.daysFromEvent),
       ownerUserId: dueno,
-      proveedorId: proveedorDe.get(`${regla.productId}|${regla.circuitId}`) ?? null,
+      proveedorId: proveedores[index] ?? null,
       aviso,
     };
   });
@@ -230,10 +242,8 @@ async function insertarProyecto(tx: Tx, ctx: CtxCircuitos, d: DatosProyecto): Pr
       plannedDueDate: fechaParaBase(p.plannedDueDate),
     })),
   });
-  const { journeyId } = await iniciarEnTransaccion(tx, ctx, { tipo: "PROYECTO", id }, d.circuitId);
-  if (d.ownerUserId !== null) {
-    await tx.fotofficeJourney.update({ where: { id: journeyId }, data: { ownerUserId: d.ownerUserId } });
-  }
+  // El recorrido toma solo su responsable (el de la primera etapa o, si no tiene, el del proyecto).
+  await iniciarEnTransaccion(tx, ctx, { tipo: "PROYECTO", id }, d.circuitId);
   return { id, numero: numero.display };
 }
 
@@ -358,7 +368,7 @@ async function crearTrabajosParaRetirar(tx: Tx, ctx: CtxCircuitos, d: DatosCrear
   if (marcados.length === 0) return 0;
 
   const { workspaceId } = ctx;
-  const flujo = await asegurarFlujoParaRetirar(tx, workspaceId);
+  const flujo = (d.circuitoForzado ? await flujoDelPunto(tx, workspaceId, d.circuitoForzado) : null) ?? (await asegurarFlujoParaRetirar(tx, workspaceId));
   const productIds = [...new Set(marcados.map((i) => items[i]!.productId).filter((x): x is string => typeof x === "string" && x.length > 0))];
   const [contacto, productos, miembro] = await Promise.all([
     tx.client.findFirst({ where: { id: d.clientId, workspaceId }, select: { firstName: true, lastName: true, businessName: true } }),
@@ -402,6 +412,18 @@ async function crearTrabajosParaRetirar(tx: Tx, ctx: CtxCircuitos, d: DatosCrear
     creados++;
   }
   return creados;
+}
+
+/** El flujo del punto con sus etapas, o null si ya no sirve (no existe, está archivado o no tiene etapas). */
+async function flujoDelPunto(tx: Tx, workspaceId: string, circuitId: string): Promise<{ circuitId: string; etapas: EtapaDelFlujo[] } | null> {
+  const c = await tx.fotofficeCircuit.findFirst({ where: { id: circuitId, workspaceId, kind: "TRABAJO", isActive: true }, select: { id: true } });
+  if (!c) return null;
+  const etapas = await tx.fotofficeStage.findMany({
+    where: { circuitId, circuit: { workspaceId }, archivedAt: null },
+    orderBy: [{ order: "asc" }],
+    select: { id: true, days: true },
+  });
+  return etapas.length > 0 ? { circuitId, etapas } : null;
 }
 
 // --- "Agregar proyecto" desde la ficha del pedido -------------------------------------------------

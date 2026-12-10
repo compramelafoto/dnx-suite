@@ -20,6 +20,7 @@ export const PASOS_EMBUDO = [
   "PARA_IMPRIMIR",
   "EN_IMPRENTA",
   "PARA_ENTREGAR",
+  "LISTO_PARA_RETIRAR",
   "ENTREGADO",
 ] as const;
 
@@ -59,10 +60,15 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   PARA_ENTREGAR: {
     numero: 6,
     titulo: "Listos para entregar",
-    ayuda: "Impreso y en la escuela, falta dárselo a la familia.",
+    ayuda: "Impreso y en tus manos: falta avisarle a la familia o dárselo.",
+  },
+  LISTO_PARA_RETIRAR: {
+    numero: 7,
+    titulo: "Listo para retirar",
+    ayuda: "Ya le avisaste a la familia cuándo y dónde retirarlo: falta que lo retire.",
   },
   ENTREGADO: {
-    numero: 7,
+    numero: 8,
     titulo: "Entregado",
     ayuda: "La familia ya lo recibió (o era sólo digital).",
   },
@@ -245,6 +251,15 @@ export function ubicarPedido(p: PedidoParaEmbudo): UbicacionEnEmbudo {
   // Ya canjeado pero el ítem no avanzó (canje sin librito): sigue como un canje cualquiera.
   if (porItems === "POR_CANJEAR" && p.canje) return ubicarPedido({ kind: "PACK_EXTERNO", canjeado: true, ...p.canje });
   return porItems;
+}
+
+/**
+ * «Listo para retirar» no sale de las piezas sino del aviso: un pedido «Para entregar» al que el
+ * fotógrafo ya le mandó el aviso de retiro (`SchoolPickupNotice`). Cualquier otro paso queda igual
+ * (si se volvió a imprenta o ya se entregó, el aviso viejo no cuenta).
+ */
+export function conAvisoDeRetiro(paso: UbicacionEnEmbudo, avisado: boolean): UbicacionEnEmbudo {
+  return paso === "PARA_ENTREGAR" && avisado ? "LISTO_PARA_RETIRAR" : paso;
 }
 
 /** Cuántos pedidos hay en cada paso (y fuera de la línea). */

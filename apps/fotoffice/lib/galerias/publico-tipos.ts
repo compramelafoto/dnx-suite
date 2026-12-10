@@ -5,6 +5,7 @@
 import type { DecisionAlbum, EstadoCliente, EstadoRonda, ModoSeleccion, TipoGaleria, TipoMedio } from "./constantes";
 import type { EstiloGrilla, EstiloPortada } from "./presentacion";
 import type { VistaVenta } from "./venta-publica";
+import type { VideoYoutubeGaleria } from "./videos-youtube-reglas";
 
 /** Largo máximo del mensaje que el cliente le deja al estudio al enviar. */
 export const MAX_MENSAJE_CLIENTE = 1000;
@@ -97,6 +98,8 @@ export type VistaGaleria = {
   /** Imagen de la portada, firmada (1 h): la subida aparte, la foto elegida o la primera foto lista; null = portada sólo de texto. */
   portadaUrl: string | null;
   presentacion: PresentacionPublica;
+  /** Videos de YouTube que el estudio compartió (sección «Videos»); vacío o ausente si no hay. */
+  videosYoutube?: VideoYoutubeGaleria[];
   fotos: FotoPublica[];
   seleccionadas: string[];
   comentarios: ComentarioPublico[];

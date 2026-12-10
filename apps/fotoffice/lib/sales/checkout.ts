@@ -124,11 +124,11 @@ export function buildTicketLines(
       if (!talle) {
         return {
           ok: false,
-          error: "Alguno de los talles del ticket ya no está disponible. Actualizá la pantalla e intentá de nuevo.",
+          error: "Alguna de las opciones del ticket ya no está disponible. Actualizá la pantalla e intentá de nuevo.",
         };
       }
     } else if (talles && talles.size > 0) {
-      return { ok: false, error: `Elegí el talle de ${producto.name}.` };
+      return { ok: false, error: `Elegí la opción de ${producto.name}.` };
     }
 
     // El precio de referencia para saber si se pisó es el del talle cuando tiene uno propio.
