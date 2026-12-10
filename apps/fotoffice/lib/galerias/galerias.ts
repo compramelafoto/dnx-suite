@@ -135,6 +135,8 @@ export async function editarGaleria(ctx: CtxGalerias, galeriaId: unknown, datos:
   if (!validacion.ok) return no(validacion.error);
   if (typeof d.allowComments !== "boolean") return no(M.comentarios);
   if (typeof d.downloadMode !== "string" || !(MODOS_DESCARGA as readonly string[]).includes(d.downloadMode)) return no(M.modoDescarga);
+  // Opcional: si no viene, no se toca (pantallas que no muestran la opción).
+  if (d.printAnyPhoto !== undefined && typeof d.printAnyPhoto !== "boolean") return no(M.datosInvalidos);
   const { workspaceId } = ctx;
   // Un álbum no tiene selección ni descarga de originales: sólo "sin descarga" o la vista de las láminas.
   if (d.downloadMode === "SELECCIONADAS") {
@@ -145,7 +147,7 @@ export async function editarGaleria(ctx: CtxGalerias, galeriaId: unknown, datos:
     return await prisma.$transaction(async (tx) => {
       const r = await tx.fotofficeGaleria.updateMany({
         where: { id: galeriaId, workspaceId },
-        data: { name: nombre, message: mensaje, selectionMode: modo, minSelect, maxSelect, allowComments: d.allowComments as boolean, downloadMode: d.downloadMode as ModoDescarga },
+        data: { name: nombre, message: mensaje, selectionMode: modo, minSelect, maxSelect, allowComments: d.allowComments as boolean, downloadMode: d.downloadMode as ModoDescarga, ...(typeof d.printAnyPhoto === "boolean" ? { printAnyPhoto: d.printAnyPhoto } : {}) },
       });
       if (r.count !== 1) return no(M.noExiste);
       await registrarEvento(tx, { workspaceId, galeriaId, tipo: "GALERIA_EDITADA", actorUserId: ctx.userId });
@@ -269,6 +271,8 @@ export type FichaGaleria = {
   maxSelect: number | null;
   allowComments: boolean;
   downloadMode: ModoDescarga;
+  /** El cliente puede pedir copias impresas de cualquier foto. */
+  printAnyPhoto: boolean;
   orderMode: ModoOrden;
   coverFotoId: string | null;
   coverStyle: EstiloPortada;
@@ -296,7 +300,7 @@ export async function cargarFichaGaleria(ctx: CtxGalerias, galeriaId: unknown): 
     where: { id: galeriaId, workspaceId },
     select: {
       id: true, number: true, name: true, message: true, status: true, kind: true, selectionMode: true, minSelect: true, maxSelect: true,
-      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true,
+      allowComments: true, downloadMode: true, printAnyPhoto: true, orderMode: true, coverFotoId: true,
       coverStyle: true, gridStyle: true, coverFocusX: true, coverFocusY: true, coverUploadKey: true, musicKey: true, publishedAt: true, archivedAt: true, createdAt: true,
       proyecto: { select: { id: true, number: true, name: true, client: { select: { id: true, firstName: true, lastName: true, businessName: true, email: true, phone: true } } } },
     },
@@ -320,6 +324,7 @@ export async function cargarFichaGaleria(ctx: CtxGalerias, galeriaId: unknown): 
     maxSelect: g.maxSelect,
     allowComments: g.allowComments,
     downloadMode: (MODOS_DESCARGA as readonly string[]).includes(g.downloadMode) ? (g.downloadMode as ModoDescarga) : "VISTA",
+    printAnyPhoto: g.printAnyPhoto !== false,
     orderMode: g.orderMode === "MANUAL" ? "MANUAL" : "NOMBRE",
     coverFotoId: g.coverFotoId,
     coverStyle: estiloPortadaDe(g.coverStyle),

@@ -25787,6 +25787,9 @@ model FotofficeGaleria {
   /// Hasta 4 reglas `{ pct 1-90, desde >= 2 }`; las valida el código (`lib/galerias/precios`).
   discountRules   Json?
   incomeCategoryId String?
+  /// El cliente puede pedir copias impresas de CUALQUIER foto de la galería, no sólo de las que puede bajar en
+  /// alta. Encendido por defecto (diseño 2026-12-07). Un álbum nunca ofrece copias.
+  printAnyPhoto   Boolean   @default(true)
   orderMode       String    @default("NOMBRE")
   /// Presentación de la galería del cliente. TAPA|PARTIDA|MARCO|NOCHE (CHECK).
   coverStyle      String    @default("TAPA")

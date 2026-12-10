@@ -27,7 +27,7 @@ import {
 } from "@/lib/galerias/publico-tipos";
 import { BarraFija, estiloPantallaConBarra } from "./barra-fija";
 import { CarritoExtras } from "./carrito";
-import { EnlacePedirCopias } from "@/components/impresiones/enlace-pedir-copias";
+import { BotonImprimirFotos } from "./boton-imprimir-fotos";
 import { DescargarTodas } from "./descargar-todas";
 import { FotosGaleria } from "./fotos-galeria";
 import { Repaso } from "./repaso";
@@ -339,11 +339,15 @@ export function GaleriaCliente({
               Con el teclado: las flechas pasan de una foto a otra, la barra espaciadora la elige o la quita y Enter la abre en grande.
             </p>
           ) : null}
-          {enlaceImprimir ? <EnlacePedirCopias href={enlaceImprimir} /> : null}
-          {hayFotos ? (
-            <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
-              ▶ Presentación
-            </button>
+          {enlaceImprimir || hayFotos ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {enlaceImprimir ? <BotonImprimirFotos href={enlaceImprimir} /> : null}
+              {hayFotos ? (
+                <button type="button" onClick={() => setPresentacion(true)} className="fo-gal-btn fo-gal-btn-chico">
+                  ▶ Presentación
+                </button>
+              ) : null}
+            </div>
           ) : null}
         </header>
 

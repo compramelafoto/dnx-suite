@@ -426,6 +426,7 @@ export default async function FichaGaleriaPage({
                 maxSelect: ficha.maxSelect,
                 allowComments: ficha.allowComments,
                 downloadMode: ficha.downloadMode,
+                printAnyPhoto: ficha.printAnyPhoto,
               }}
             />
           ) : null}

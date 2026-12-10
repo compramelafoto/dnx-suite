@@ -67,6 +67,8 @@ export type DatosGaleriaDeToken = {
   orderMode: ModoOrden;
   coverFotoId: string | null;
   ownerUserId: number | null;
+  /** El cliente puede pedir copias impresas de cualquier foto (no sólo de las que puede bajar en alta). */
+  printAnyPhoto: boolean;
   /** Configuración de venta de fotos extra (en centavos). */
   venta: ConfigVenta;
 };
@@ -108,7 +110,7 @@ export async function resolverTokenGaleria(workspaceId: string, token: unknown):
     where: { id: c.galeriaId, workspaceId },
     select: {
       id: true, number: true, name: true, message: true, status: true, kind: true, selectionMode: true, minSelect: true, maxSelect: true,
-      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true, ownerUserId: true, ...SELECT_CONFIG_VENTA,
+      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true, ownerUserId: true, printAnyPhoto: true, ...SELECT_CONFIG_VENTA,
     },
   });
   if (!g || g.status !== "PUBLICADA") return { ok: false };
@@ -122,7 +124,7 @@ export async function resolverTokenGaleria(workspaceId: string, token: unknown):
     galeria: {
       id: g.id, kind: tipoDeKind(g.kind), number: g.number, name: g.name, message: g.message, selectionMode: g.selectionMode as ModoSeleccion, minSelect: g.minSelect,
       maxSelect: g.maxSelect, allowComments: g.allowComments, downloadMode: g.downloadMode as ModoDescarga, orderMode: g.orderMode as ModoOrden,
-      coverFotoId: g.coverFotoId, ownerUserId: g.ownerUserId, venta: configVentaDeFila(g),
+      coverFotoId: g.coverFotoId, ownerUserId: g.ownerUserId, printAnyPhoto: g.printAnyPhoto, venta: configVentaDeFila(g),
     },
   };
 }
@@ -174,12 +176,20 @@ async function idsDeOriginales(r: Resuelto): Promise<string[]> {
 }
 
 /**
- * Ids de las fotos que este cliente puede pedir IMPRESAS: las mismas cuyo original puede bajar (pagadas,
- * incluidas con la selección enviada, o todo en una entrega). Un álbum nunca ofrece copias. No cambia nada de
- * las descargas: es la misma regla, leída de la base en cada llamada.
+ * Ids de las fotos que este cliente puede pedir IMPRESAS. Un álbum nunca ofrece copias. Con «imprimir cualquier
+ * foto» (`printAnyPhoto`, encendido por defecto) son todas las fotos listas de la galería: el original va directo
+ * al laboratorio, nunca al cliente. Apagado, son las mismas cuyo original puede bajar (pagadas, incluidas con la
+ * selección enviada, o todo en una entrega). No cambia nada de las descargas. Se lee de la base en cada llamada.
  */
 export async function idsImprimibles(r: Resuelto): Promise<string[]> {
   if (r.galeria.kind === "ALBUM") return [];
+  if (r.galeria.printAnyPhoto) {
+    const filas = await prisma.fotofficeGaleriaFoto.findMany({
+      where: { workspaceId: r.workspaceId, galeriaId: r.galeria.id, status: "LISTA", mediaType: "FOTO" },
+      select: { id: true },
+    });
+    return filas.map((f) => f.id);
+  }
   return idsDeOriginales(r);
 }
 
