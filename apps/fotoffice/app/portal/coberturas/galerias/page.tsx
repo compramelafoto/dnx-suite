@@ -7,13 +7,16 @@ import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
 import {
   listGalleryDeliverablesForPortal,
   listMyCoveredCoverageIds,
+  listMyGalleryDeliverablesForPortal,
   loadCollaboratorProfile,
 } from "@/lib/coverages/repository";
 import { perfilHabilitado } from "@/lib/coverages/colaboradores";
 import { claveDeAlbum } from "@/lib/coverages/galeria-vista";
 import {
   GALERIAS_POR_PAGINA,
+  MIS_GALERIAS_TOPE,
   vistaDelListadoDelPortal,
+  type EntregaDelPortal,
   type RenglonDeGaleria,
 } from "@/lib/coverages/galeria-portal-vista";
 import type { EstadoEntrega } from "@/lib/coverages/galeria-permisos";
@@ -69,41 +72,31 @@ export default async function PortalGaleriasPage({
 
   const { p } = await searchParams;
   const pedida = Number.parseInt(p ?? "1", 10);
-  const pagina = Number.isFinite(pedida) && pedida > 0 ? pedida : 1;
 
-  const [{ total, filas }, misCoberturas] = await Promise.all([
+  // Las que cubrió primero, y después el resto SIN ellas: de otro modo una cobertura suya
+  // aparecía dos veces. La página la acota el repositorio, que es el único que sabe el total.
+  const misCoberturas = await listMyCoveredCoverageIds({
+    workspaceId: context.workspace.id,
+    memberId: context.member.id,
+  });
+  const [mias, resto] = await Promise.all([
+    listMyGalleryDeliverablesForPortal({
+      workspaceId: context.workspace.id,
+      coverageIds: misCoberturas,
+      tope: MIS_GALERIAS_TOPE,
+    }),
     listGalleryDeliverablesForPortal({
       workspaceId: context.workspace.id,
-      pagina,
+      excluirCoberturas: misCoberturas,
+      pagina: Number.isFinite(pedida) && pedida > 0 ? pedida : 1,
       porPagina: GALERIAS_POR_PAGINA,
-    }),
-    listMyCoveredCoverageIds({
-      workspaceId: context.workspace.id,
-      memberId: context.member.id,
     }),
   ]);
 
   const vista = vistaDelListadoDelPortal({
-    entregas: filas.map((f) => ({
-      deliverableId: f.id,
-      coverageId: f.coverage.id,
-      titulo: f.coverage.title,
-      estado: f.status as EstadoEntrega,
-      cuando: f.coverage.startsAt,
-      ciudad: f.coverage.city,
-      emparejada:
-        claveDeAlbum({
-          id: f.id,
-          status: f.status as EstadoEntrega,
-          url: null,
-          externalAlbumUri: f.externalAlbumUri,
-          externalAlbumKey: f.externalAlbumKey,
-        }) !== null,
-    })),
-    misCoberturas,
+    mias: mias.map(paraLaVista),
+    delResto: resto.filas.map(paraLaVista),
   });
-
-  const paginas = Math.max(1, Math.ceil(total / GALERIAS_POR_PAGINA));
 
   return (
     <div className="space-y-8">
@@ -145,11 +138,11 @@ export default async function PortalGaleriasPage({
         </section>
       ) : null}
 
-      {paginas > 1 ? (
+      {resto.paginas > 1 ? (
         <nav className="flex items-center justify-between gap-3" aria-label="Páginas">
-          {pagina > 1 ? (
+          {resto.pagina > 1 ? (
             <Link
-              href={`/portal/coberturas/galerias?p=${pagina - 1}`}
+              href={`/portal/coberturas/galerias?p=${resto.pagina - 1}`}
               className="fo-btn fo-btn-secondary min-h-11 text-sm"
             >
               Anteriores
@@ -158,11 +151,11 @@ export default async function PortalGaleriasPage({
             <span />
           )}
           <span className="text-sm text-[var(--fo-muted)]">
-            Página {pagina} de {paginas}
+            Página {resto.pagina} de {resto.paginas}
           </span>
-          {pagina < paginas ? (
+          {resto.pagina < resto.paginas ? (
             <Link
-              href={`/portal/coberturas/galerias?p=${pagina + 1}`}
+              href={`/portal/coberturas/galerias?p=${resto.pagina + 1}`}
               className="fo-btn fo-btn-secondary min-h-11 text-sm"
             >
               Siguientes
@@ -174,6 +167,33 @@ export default async function PortalGaleriasPage({
       ) : null}
     </div>
   );
+}
+
+/** De fila de la base a lo que el módulo puro necesita. */
+function paraLaVista(f: {
+  id: string;
+  status: string;
+  externalAlbumUri: string | null;
+  externalAlbumKey: string | null;
+  coverage: { id: string; title: string; startsAt: Date; city: string | null };
+}): EntregaDelPortal {
+  const estado = f.status as EstadoEntrega;
+  return {
+    deliverableId: f.id,
+    coverageId: f.coverage.id,
+    titulo: f.coverage.title,
+    estado,
+    cuando: f.coverage.startsAt,
+    ciudad: f.coverage.city,
+    emparejada:
+      claveDeAlbum({
+        id: f.id,
+        status: estado,
+        url: null,
+        externalAlbumUri: f.externalAlbumUri,
+        externalAlbumKey: f.externalAlbumKey,
+      }) !== null,
+  };
 }
 
 function Renglon({ renglon }: { renglon: RenglonDeGaleria }) {

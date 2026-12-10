@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   GALERIAS_POR_PAGINA,
   publicoDelVoluntario,
-  publicoInternoDeGaleria,
+  puertaDeLaDescarga,
   vistaDelListadoDelPortal,
   type EntregaDelPortal,
 } from "./galeria-portal-vista";
@@ -31,13 +31,10 @@ describe("publicoDelVoluntario", () => {
 });
 
 describe("vistaDelListadoDelPortal", () => {
-  it("separa las coberturas que cubrió de las del resto de la institución", () => {
+  it("decora los dos grupos que le dan, sin volver a partir nada", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [
-        entrega({ deliverableId: "ent-mia", coverageId: "cob-mia" }),
-        entrega({ deliverableId: "ent-otra", coverageId: "cob-otra" }),
-      ],
-      misCoberturas: ["cob-mia"],
+      mias: [entrega({ deliverableId: "ent-mia", coverageId: "cob-mia" })],
+      delResto: [entrega({ deliverableId: "ent-otra", coverageId: "cob-otra" })],
     });
 
     expect(vista.mias.map((r) => r.deliverableId)).toEqual(["ent-mia"]);
@@ -46,34 +43,21 @@ describe("vistaDelListadoDelPortal", () => {
 
   it("marca cada renglón con si es suyo, para que la pantalla no lo adivine", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [entrega({ coverageId: "cob-mia" }), entrega({ coverageId: "cob-otra" })],
-      misCoberturas: ["cob-mia"],
+      mias: [entrega({ coverageId: "cob-mia" })],
+      delResto: [entrega({ coverageId: "cob-otra" })],
     });
 
     expect(vista.mias[0]?.mia).toBe(true);
     expect(vista.delResto[0]?.mia).toBe(false);
   });
 
-  it("una cobertura suya con dos entregas pone las dos en el grupo de las suyas", () => {
-    const vista = vistaDelListadoDelPortal({
-      entregas: [
-        entrega({ deliverableId: "ent-a", coverageId: "cob-mia" }),
-        entrega({ deliverableId: "ent-b", coverageId: "cob-mia" }),
-      ],
-      misCoberturas: ["cob-mia"],
-    });
-
-    expect(vista.mias.map((r) => r.deliverableId)).toEqual(["ent-a", "ent-b"]);
-    expect(vista.delResto).toEqual([]);
-  });
-
   it("respeta el orden en que llegaron: las más nuevas primero las elige la consulta", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [
+      mias: [],
+      delResto: [
         entrega({ deliverableId: "ent-nueva", coverageId: "a" }),
         entrega({ deliverableId: "ent-vieja", coverageId: "b" }),
       ],
-      misCoberturas: [],
     });
 
     expect(vista.delResto.map((r) => r.deliverableId)).toEqual(["ent-nueva", "ent-vieja"]);
@@ -81,11 +65,11 @@ describe("vistaDelListadoDelPortal", () => {
 
   it("dice el estado en palabras, no en mayúsculas de máquina", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [
+      mias: [],
+      delResto: [
         entrega({ deliverableId: "a", coverageId: "a", estado: "EN_PREPARACION" }),
         entrega({ deliverableId: "b", coverageId: "b", estado: "OBSERVADO" }),
       ],
-      misCoberturas: [],
     });
 
     expect(vista.delResto.map((r) => r.etiquetaDeEstado)).toEqual([
@@ -96,8 +80,8 @@ describe("vistaDelListadoDelPortal", () => {
 
   it("el enlace de cada renglón va al visor del portal, no a la ficha del panel", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [entrega({ deliverableId: "ent-7" })],
-      misCoberturas: [],
+      mias: [],
+      delResto: [entrega({ deliverableId: "ent-7" })],
     });
 
     expect(vista.delResto[0]?.href).toBe("/portal/coberturas/galerias/ent-7");
@@ -105,8 +89,8 @@ describe("vistaDelListadoDelPortal", () => {
 
   it("una entrega sin emparejar igual aparece: el visor es el que explica", () => {
     const vista = vistaDelListadoDelPortal({
-      entregas: [entrega({ deliverableId: "ent-sin-album", emparejada: false })],
-      misCoberturas: [],
+      mias: [],
+      delResto: [entrega({ deliverableId: "ent-sin-album", emparejada: false })],
     });
 
     expect(vista.delResto.map((r) => r.deliverableId)).toEqual(["ent-sin-album"]);
@@ -114,30 +98,22 @@ describe("vistaDelListadoDelPortal", () => {
   });
 
   it("sin ninguna galería en la institución, explica qué va a aparecer acá", () => {
-    const vista = vistaDelListadoDelPortal({ entregas: [], misCoberturas: [] });
+    const vista = vistaDelListadoDelPortal({ mias: [], delResto: [] });
 
-    expect(vista.mias).toEqual([]);
-    expect(vista.delResto).toEqual([]);
     expect(vista.vacio).toMatch(/todavía no hay ninguna galería/i);
-    // El otro texto no corresponde: no es que le falten las suyas, es que no hay ninguna.
     expect(vista.sinPropias).toBeNull();
   });
 
   it("sin galerías propias pero con las del resto, invita a mirar las de los demás", () => {
-    const vista = vistaDelListadoDelPortal({
-      entregas: [entrega({ coverageId: "cob-otra" })],
-      misCoberturas: [],
-    });
+    const vista = vistaDelListadoDelPortal({ mias: [], delResto: [entrega()] });
 
     expect(vista.vacio).toBeNull();
     expect(vista.sinPropias).toMatch(/todavía no cubriste/i);
   });
 
-  it("con galerías propias no hay ningún texto de vacío", () => {
-    const vista = vistaDelListadoDelPortal({
-      entregas: [entrega({ coverageId: "cob-mia" })],
-      misCoberturas: ["cob-mia"],
-    });
+  it("con galerías propias no hay ningún texto de vacío, ni aunque el resto esté vacío", () => {
+    // Pasa de verdad: el voluntario cubrió la única cobertura con galería de la institución.
+    const vista = vistaDelListadoDelPortal({ mias: [entrega()], delResto: [] });
 
     expect(vista.vacio).toBeNull();
     expect(vista.sinPropias).toBeNull();
@@ -149,80 +125,96 @@ describe("vistaDelListadoDelPortal", () => {
 });
 
 /**
- * Quién, con sesión, puede pedirle una foto suelta a FOTOFFICE.
+ * Quién, con sesión, puede pedirle una foto suelta a FOTOFFICE, y de qué institución.
  *
- * Es la tabla que arreglaba el hueco: la ruta de la foto pedía nivel del módulo de coberturas, y
- * el voluntario del portal no lo tiene. Sin este camino, su pantalla mostraba fotos que al
- * tocarlas lo mandaban al tablero.
+ * La institución la devuelve la función junto con el público, y eso es el punto: las dos puertas
+ * la resuelven con cookies distintas —la del panel con la del selector de institución, la del
+ * portal con la de la ficha de socio— así que decidir el público sin decir de qué institución
+ * dejaba la descarga pidiendo la entrega en la institución equivocada.
  */
-describe("publicoInternoDeGaleria", () => {
-  it("quien coordina el módulo es el gestor", () => {
-    expect(
-      publicoInternoDeGaleria({
-        equipo: { puedeVer: true, puedeCoordinar: true },
-        voluntario: null,
-      }),
-    ).toBe("GESTOR");
+describe("puertaDeLaDescarga", () => {
+  const equipo = (campos: Partial<{ puedeVer: boolean; puedeCoordinar: boolean; entregaEsDeSuInstitucion: boolean }> = {}) => ({
+    workspaceId: "ws-equipo",
+    puedeVer: true,
+    puedeCoordinar: false,
+    entregaEsDeSuInstitucion: true,
+    ...campos,
+  });
+  const socio = (campos: Partial<{ habilitado: boolean; asignado: boolean }> = {}) => ({
+    workspaceId: "ws-socio",
+    habilitado: true,
+    asignado: false,
+    ...campos,
+  });
+
+  it("quien coordina el módulo es el gestor, en su institución", () => {
+    expect(puertaDeLaDescarga({ equipo: equipo({ puedeCoordinar: true }), voluntario: null })).toEqual({
+      workspaceId: "ws-equipo",
+      publico: "GESTOR",
+    });
   });
 
   it("quien ve el módulo sin coordinarlo es voluntario", () => {
-    expect(
-      publicoInternoDeGaleria({
-        equipo: { puedeVer: true, puedeCoordinar: false },
-        voluntario: null,
-      }),
-    ).toBe("VOLUNTARIO");
+    expect(puertaDeLaDescarga({ equipo: equipo(), voluntario: null })?.publico).toBe("VOLUNTARIO");
   });
 
   it("el voluntario del portal que cubrió esa cobertura es el voluntario asignado", () => {
     expect(
-      publicoInternoDeGaleria({
-        equipo: null,
-        voluntario: { habilitado: true, asignado: true },
-      }),
-    ).toBe("VOLUNTARIO_ASIGNADO");
+      puertaDeLaDescarga({ equipo: null, voluntario: socio({ asignado: true }) }),
+    ).toEqual({ workspaceId: "ws-socio", publico: "VOLUNTARIO_ASIGNADO" });
   });
 
   it("el voluntario del portal que no la cubrió igual puede bajar la foto", () => {
-    expect(
-      publicoInternoDeGaleria({
-        equipo: null,
-        voluntario: { habilitado: true, asignado: false },
-      }),
-    ).toBe("VOLUNTARIO");
+    expect(puertaDeLaDescarga({ equipo: null, voluntario: socio() })?.publico).toBe("VOLUNTARIO");
   });
 
   it("el socio sin perfil de colaborador habilitado no es nadie acá", () => {
     expect(
-      publicoInternoDeGaleria({
-        equipo: null,
-        voluntario: { habilitado: false, asignado: true },
-      }),
+      puertaDeLaDescarga({ equipo: null, voluntario: socio({ habilitado: false, asignado: true }) }),
     ).toBeNull();
   });
 
   it("sin equipo y sin ficha de socio, no es nadie", () => {
-    expect(publicoInternoDeGaleria({ equipo: null, voluntario: null })).toBeNull();
+    expect(puertaDeLaDescarga({ equipo: null, voluntario: null })).toBeNull();
   });
 
-  it("el equipo gana sobre el portal: quien es las dos cosas entra por la puerta que da más", () => {
-    // Una misma persona puede ser socia Y parte del equipo. Si el portal ganara, un gestor que
-    // además es socio perdería permisos al bajar una foto.
+  it("el equipo gana sobre el portal cuando la entrega es de la institución del equipo", () => {
     expect(
-      publicoInternoDeGaleria({
-        equipo: { puedeVer: true, puedeCoordinar: true },
-        voluntario: { habilitado: true, asignado: false },
+      puertaDeLaDescarga({
+        equipo: equipo({ puedeCoordinar: true }),
+        voluntario: socio(),
       }),
-    ).toBe("GESTOR");
+    ).toEqual({ workspaceId: "ws-equipo", publico: "GESTOR" });
+  });
+
+  it("si la entrega NO es de la institución del equipo, cae al portal en vez de cortar en 404", () => {
+    // El caso que rompía de verdad: alguien que es equipo de una institución y socio de otra. La
+    // pantalla del portal le dibujaba la grilla (usa la ficha de socio) y cada descarga moría en
+    // 404, porque la puerta del equipo devolvía la institución del panel —que sin cookie prefiere
+    // DNX Estudio— y la entrega no estaba ahí.
+    expect(
+      puertaDeLaDescarga({
+        equipo: equipo({ puedeCoordinar: true, entregaEsDeSuInstitucion: false }),
+        voluntario: socio({ asignado: true }),
+      }),
+    ).toEqual({ workspaceId: "ws-socio", publico: "VOLUNTARIO_ASIGNADO" });
+  });
+
+  it("entrega ajena al equipo y sin ficha de socio: nadie, y la ruta devuelve 404", () => {
+    expect(
+      puertaDeLaDescarga({
+        equipo: equipo({ entregaEsDeSuInstitucion: false }),
+        voluntario: null,
+      }),
+    ).toBeNull();
   });
 
   it("quien no llega ni a ver el módulo cae al camino del portal, no al del equipo", () => {
-    // Pertenecer al workspace sin nivel del módulo no alcanza: ahí decide la ficha de socio.
     expect(
-      publicoInternoDeGaleria({
-        equipo: { puedeVer: false, puedeCoordinar: false },
-        voluntario: { habilitado: true, asignado: true },
+      puertaDeLaDescarga({
+        equipo: equipo({ puedeVer: false, puedeCoordinar: false }),
+        voluntario: socio({ asignado: true }),
       }),
-    ).toBe("VOLUNTARIO_ASIGNADO");
+    ).toEqual({ workspaceId: "ws-socio", publico: "VOLUNTARIO_ASIGNADO" });
   });
 });

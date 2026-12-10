@@ -29,6 +29,15 @@ import type { EstadoEntrega, PublicoDeGaleria } from "./galeria-permisos";
  */
 export const GALERIAS_POR_PAGINA = 20;
 
+/**
+ * Tope de galerías propias que se muestran de una vez.
+ *
+ * Van sin paginar porque son pocas —un voluntario cubre decenas de eventos, no cientos— pero un
+ * tope hace falta igual: nadie quiere descubrir el día que alguien cubrió 400 coberturas que la
+ * pantalla trae las 400.
+ */
+export const MIS_GALERIAS_TOPE = 60;
+
 /** Lo que el listado necesita de cada entrega. Nada más: así se prueba sin base. */
 export type EntregaDelPortal = {
   deliverableId: string;
@@ -81,60 +90,94 @@ export function publicoDelVoluntario(input: { asignado: boolean }): PublicoDeGal
   return input.asignado ? "VOLUNTARIO_ASIGNADO" : "VOLUNTARIO";
 }
 
+/**
+ * Decora los dos grupos y elige el texto de vacío. **No parte nada**: los grupos vienen
+ * separados de la base.
+ *
+ * Partirlos acá era un error que se veía recién con 580 coberturas: el listado trae 20 por
+ * página ordenadas por fecha del evento, así que «las que cubriste» mostraba sólo las propias
+ * que por casualidad cayeran en la página mirada. Un voluntario que cubrió un evento de 2016
+ * abría la página 1 y leía «todavía no cubriste ninguna», con su trabajo 25 páginas más adelante.
+ */
 export function vistaDelListadoDelPortal(input: {
-  entregas: readonly EntregaDelPortal[];
-  misCoberturas: readonly string[];
+  /** Las de las coberturas que cubrió. Vienen todas, sin paginar: son pocas. */
+  mias: readonly EntregaDelPortal[];
+  /** Las demás de la institución, ya paginadas y ya sin las suyas. */
+  delResto: readonly EntregaDelPortal[];
 }): VistaDelListadoDelPortal {
-  const mias_ = new Set(input.misCoberturas);
-  const renglones: RenglonDeGaleria[] = input.entregas.map((e) => ({
-    ...e,
-    etiquetaDeEstado: etiquetaDeEstadoDeEntrega(e.estado),
-    href: `/portal/coberturas/galerias/${e.deliverableId}`,
-    mia: mias_.has(e.coverageId),
-  }));
-
-  const mias = renglones.filter((r) => r.mia);
-  const delResto = renglones.filter((r) => !r.mia);
+  const mias = input.mias.map((e) => renglon(e, true));
+  const delResto = input.delResto.map((e) => renglon(e, false));
 
   return {
     mias,
     delResto,
-    vacio: renglones.length === 0 ? TEXTOS.vacio : null,
+    vacio: mias.length === 0 && delResto.length === 0 ? TEXTOS.vacio : null,
     // Sólo cuando hay algo que ofrecerle a cambio: si no hay NADA, el texto de vacío ya lo dice.
     sinPropias: mias.length === 0 && delResto.length > 0 ? TEXTOS.sinPropias : null,
   };
 }
 
+function renglon(e: EntregaDelPortal, mia: boolean): RenglonDeGaleria {
+  return {
+    ...e,
+    etiquetaDeEstado: etiquetaDeEstadoDeEntrega(e.estado),
+    href: `/portal/coberturas/galerias/${e.deliverableId}`,
+    mia,
+  };
+}
+
+
 /**
- * Quién es, con sesión, quien le pide una foto suelta a FOTOFFICE.
+ * Quién, con sesión, le pide una foto suelta a FOTOFFICE, **y de qué institución**.
  *
  * Dos puertas y un orden que importa:
  *
  * 1. **El equipo de la institución**, por nivel del módulo de coberturas.
  * 2. **El voluntario del portal**, por ficha de socio con perfil de colaborador habilitado.
  *
- * El equipo va primero porque una misma persona puede ser las dos cosas —socia de la institución
- * y parte del equipo que la administra— y si ganara el portal, un gestor que además es socio
- * perdería permisos justo al bajar una foto.
+ * El equipo va primero porque una misma persona puede ser las dos cosas en la MISMA institución
+ * —socia y parte del equipo que la administra— y si ganara el portal, un gestor que además es
+ * socio perdería permisos justo al bajar una foto.
  *
- * **Esto tapa un hueco real.** La ruta de la foto suelta sólo conocía la primera puerta, que pide
- * nivel del módulo; el voluntario del portal no lo tiene, así que su pantalla le mostraba fotos
- * que al tocarlas lo mandaban al tablero.
+ * **Pero la institución viaja junto con el público, y la puerta del equipo sólo vale si la
+ * entrega es de SU institución.** Las dos puertas resuelven la institución con cookies distintas:
+ * la del panel con el selector de institución (que sin cookie prefiere DNX Estudio) y la del
+ * portal con la ficha de socio. Sin esta condición, alguien que es equipo de una institución y
+ * socio de otra veía la grilla de fotos en el portal y recibía 404 en todas las descargas: la
+ * puerta del equipo contestaba la institución del panel y la entrega no estaba ahí.
  *
  * `null` es «ninguna de las dos»: la ruta devuelve 404 y no explica por qué, igual que todos los
  * demás casos en que algo no se puede bajar.
  */
-export function publicoInternoDeGaleria(input: {
-  /** Nivel en el módulo de coberturas, o `null` si no pertenece al equipo de ninguna. */
-  equipo: { puedeVer: boolean; puedeCoordinar: boolean } | null;
+export type PuertaDeDescarga = { workspaceId: string; publico: PublicoDeGaleria };
+
+export function puertaDeLaDescarga(input: {
+  /** Nivel en el módulo de coberturas de su institución activa, o `null` si no es de ningún equipo. */
+  equipo: {
+    workspaceId: string;
+    puedeVer: boolean;
+    puedeCoordinar: boolean;
+    /** Si la entrega pedida pertenece a esa institución. */
+    entregaEsDeSuInstitucion: boolean;
+  } | null;
   /** Ficha de socio con perfil de colaborador, o `null` si no tiene. */
-  voluntario: { habilitado: boolean; asignado: boolean } | null;
-}): PublicoDeGaleria | null {
-  if (input.equipo?.puedeVer) {
-    return input.equipo.puedeCoordinar ? "GESTOR" : "VOLUNTARIO";
+  voluntario: { workspaceId: string; habilitado: boolean; asignado: boolean } | null;
+}): PuertaDeDescarga | null {
+  const { equipo, voluntario } = input;
+
+  if (equipo?.puedeVer && equipo.entregaEsDeSuInstitucion) {
+    return {
+      workspaceId: equipo.workspaceId,
+      publico: equipo.puedeCoordinar ? "GESTOR" : "VOLUNTARIO",
+    };
   }
-  if (input.voluntario?.habilitado) {
-    return publicoDelVoluntario({ asignado: input.voluntario.asignado });
+
+  if (voluntario?.habilitado) {
+    return {
+      workspaceId: voluntario.workspaceId,
+      publico: publicoDelVoluntario({ asignado: voluntario.asignado }),
+    };
   }
+
   return null;
 }

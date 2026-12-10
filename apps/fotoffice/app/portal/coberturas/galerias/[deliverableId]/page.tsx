@@ -156,23 +156,10 @@ export default async function PortalGaleriaPage({
             )}
           </div>
 
-          {vista.urlDescargarTodas ? (
-            <section className="fo-card space-y-2 p-4">
-              <p className="text-sm font-medium">Bajar el álbum completo</p>
-              <p className="fo-helper">
-                El álbum entero lo prepara SmugMug y lo manda por correo: el botón te lleva ahí.
-                Una foto suelta la bajás desde la grilla, sin salir de FOTOFFICE.
-              </p>
-              <a
-                href={vista.urlDescargarTodas}
-                target="_blank"
-                rel="noreferrer"
-                className="fo-btn fo-btn-secondary min-h-11 text-sm"
-              >
-                Ir a SmugMug
-              </a>
-            </section>
-          ) : null}
+          {/* Sin «bajar el álbum completo», aunque la tabla de permisos se lo dé: los dos
+              diseños dicen del voluntario «no entra nunca a SmugMug», y ese botón es justamente
+              la puerta al circuito de SmugMug, que además le pide un correo. Es una decisión de
+              esta pantalla, no de los permisos: el gestor y la organización lo siguen viendo. */}
         </section>
       ) : null}
     </div>

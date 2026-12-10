@@ -186,7 +186,15 @@ export async function leerEntregaDeGaleria(input: {
   | null
 > {
   return prisma.coverageDeliverable.findFirst({
-    where: { id: input.deliverableId, coverage: { workspaceId: input.workspaceId } },
+    // `kind` también: la pantalla del portal ya filtraba por GALERIA y esta consulta no, así que
+    // con el id a mano se podía pedir una foto de una entrega de OTRO tipo de la misma
+    // institución. No es una fuga —es su institución— pero la pantalla y la API tienen que decir
+    // lo mismo, y esta ruta sirve galerías.
+    where: {
+      id: input.deliverableId,
+      kind: "GALERIA",
+      coverage: { workspaceId: input.workspaceId },
+    },
     select: {
       id: true,
       status: true,
