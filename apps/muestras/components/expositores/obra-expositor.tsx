@@ -9,7 +9,9 @@ import { subirImagen } from "@/components/formulario/subir-imagen";
 import {
   borrarObraDeExpositor, enviarObraDeExpositor, guardarObraDeExpositor, retirarObraDeExpositor, type ResultadoObra,
 } from "@/lib/expositores/obras";
+import { puedeSubirOriginalEnEstado, type OriginalGuardado } from "@/lib/expositores/original";
 import { botonFino, botonLleno, campo, nota } from "./estilos";
+import { OriginalExpositor } from "./original-expositor";
 
 export type ObraDeExpositor = {
   id: string;
@@ -31,6 +33,8 @@ export type ObraDeExpositor = {
   hangingNotes: string | null;
   reviewNote: string | null;
   activityWorkId: string | null;
+  /** El archivo en alta para imprimir: `null` si no hay, `undefined` si no se pudo averiguar. */
+  original?: OriginalGuardado | null;
 };
 
 const cm = (n: number | null) => (n == null ? "" : String(n).replace(".", ","));
@@ -92,6 +96,10 @@ export function ObraExpositor({ exhibitorId, obra, activo, alGuardar }: {
     </ul>
   ) : null;
 
+  const seccionOriginal = obra && status !== "REMOVED" ? (
+    <OriginalExpositor exhibitorWorkId={obra.id} original={obra.original} puedeSubir={activo && puedeSubirOriginalEnEstado(status)} />
+  ) : null;
+
   const etiqueta = isExhibitorWorkStatus(status) ? EXHIBITOR_WORK_STATUS_LABELS[status] : status;
 
   if (obra && !editable) {
@@ -107,6 +115,7 @@ export function ObraExpositor({ exhibitorId, obra, activo, alGuardar }: {
           <h3 className="mf-titulo text-xl">{obra.title || "Sin título"}</h3>
           {detalle ? <p className="text-[15px]">{detalle}</p> : null}
           {obra.reviewNote && status === "REMOVED" ? <p className="text-[15px]">{obra.reviewNote}</p> : null}
+          {seccionOriginal}
           {status === "SUBMITTED" && activo ? (
             <p>
               <button type="button" className={botonFino} disabled={pendiente} onClick={() => correr(() => retirarObraDeExpositor(obra.id), "Retiraste el envío: volvió a borrador.")}>
@@ -140,6 +149,8 @@ export function ObraExpositor({ exhibitorId, obra, activo, alGuardar }: {
             {subiendo ? "Subiendo…" : foto ? "Cambiar la foto" : "Subir la foto que se cuelga"}
             <input type="file" accept="image/*" className="sr-only" disabled={subiendo} onChange={(e) => subir(e.target.files?.[0])} />
           </label>
+          {foto ? <p className={nota}>Esta es la foto para la web: se achica.</p> : null}
+          {seccionOriginal}
         </div>
         <div className="space-y-4">
           <label className="block space-y-1">
