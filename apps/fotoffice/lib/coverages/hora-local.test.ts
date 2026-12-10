@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { fechaHoraArgentina, horaArgentina } from "./format";
-import { escribirHoraLocal, leerHoraLocal, partesDeHoraLocal } from "./hora-local";
+import {
+  escribirHoraLocal,
+  horaLocalDeAhora,
+  instanteDeHoraLocal,
+  leerHoraLocal,
+  partesDeHoraLocal,
+} from "./hora-local";
 import { parseCoverageRequest } from "./request-form";
 import { datetimeLocalValue } from "./generar-cobertura";
 
@@ -128,5 +134,30 @@ describe("de la carga a la pantalla", () => {
     expect(fechaHoraArgentina(new Date("2016-02-26T17:45:00.000Z"))).toBe("26.02.2016, 17:45");
     // SC-2016-0002, «21 hs». Con la lectura vieja aparecía a las 18:00.
     expect(fechaHoraArgentina(new Date("2016-04-02T21:00:00.000Z"))).toBe("02.04.2016, 21:00");
+  });
+});
+
+describe("instanteDeHoraLocal", () => {
+  it("las 9:00 de reloj argentino son las 12:00 UTC", () => {
+    const relojNueveDeLaManana = leerHoraLocal("2026-12-14T09:00")!;
+    expect(instanteDeHoraLocal(relojNueveDeLaManana).toISOString()).toBe("2026-12-14T12:00:00.000Z");
+  });
+
+  it("la medianoche de reloj cae el mismo día a las 03:00 UTC", () => {
+    expect(instanteDeHoraLocal(leerHoraLocal("2026-12-14T00:00")!).toISOString()).toBe(
+      "2026-12-14T03:00:00.000Z",
+    );
+  });
+});
+
+describe("horaLocalDeAhora", () => {
+  it("es la inversa exacta de instanteDeHoraLocal", () => {
+    const reloj = leerHoraLocal("2026-12-14T09:00")!;
+    expect(horaLocalDeAhora(instanteDeHoraLocal(reloj)).getTime()).toBe(reloj.getTime());
+  });
+
+  it("a las 01:00 UTC el reloj argentino todavía marca el día anterior", () => {
+    const partes = partesDeHoraLocal(horaLocalDeAhora(new Date("2026-12-15T01:00:00.000Z")));
+    expect([partes.dia, partes.hora]).toEqual([14, 22]);
   });
 });

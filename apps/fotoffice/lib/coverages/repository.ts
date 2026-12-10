@@ -6,10 +6,22 @@ import {
   type PerfilParaAlcance,
 } from "./alcance";
 import type { ParsedCollaboratorProfile } from "./colaboradores";
-import type { MembresiaParaCoordinar, RolAsignadoParaCoordinar } from "./coordinador";
+import type {
+  MembresiaParaCoordinar,
+  RolAsignadoParaCoordinar,
+} from "./coordinador";
 import { CALL_NOTICE_MAX_RECIPIENTS } from "./constants";
-import { DEFAULT_COVERAGE_SETTINGS, type CoverageSettingsShape } from "./settings";
-import { INBOX_FILTERS, whereForFilter, type InboxFilterKey } from "./inbox-filters";
+import { nombreDeLaInstitucion } from "./acceso-por-enlace";
+import { horaLocalDeAhora } from "./hora-local";
+import {
+  DEFAULT_COVERAGE_SETTINGS,
+  type CoverageSettingsShape,
+} from "./settings";
+import {
+  INBOX_FILTERS,
+  whereForFilter,
+  type InboxFilterKey,
+} from "./inbox-filters";
 import { PUBLIC_FORM_WINDOW_MINUTES } from "./rate-limit";
 import { REQUEST_LIVE_STATUSES } from "./states";
 import { hashTrackingToken } from "./tracking-token";
@@ -23,8 +35,12 @@ import { hashTrackingToken } from "./tracking-token";
  */
 
 /** La configuración del workspace, o los valores por omisión si nunca se tocó. */
-export async function loadSettings(workspaceId: string): Promise<CoverageSettingsShape> {
-  const fila = await prisma.coverageSettings.findUnique({ where: { workspaceId } });
+export async function loadSettings(
+  workspaceId: string,
+): Promise<CoverageSettingsShape> {
+  const fila = await prisma.coverageSettings.findUnique({
+    where: { workspaceId },
+  });
   if (!fila) return DEFAULT_COVERAGE_SETTINGS;
   return {
     moduleLabel: fila.moduleLabel,
@@ -75,7 +91,9 @@ export async function listRequests(input: {
       status: true,
       priority: true,
       createdAt: true,
-      client: { select: { businessName: true, firstName: true, lastName: true } },
+      client: {
+        select: { businessName: true, firstName: true, lastName: true },
+      },
     },
     orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
     take: 200,
@@ -109,7 +127,10 @@ export async function countRequestsByFilter(input: {
   const cuentas = await prisma.$transaction(
     INBOX_FILTERS.map((f) =>
       prisma.coverageRequest.count({
-        where: { workspaceId: input.workspaceId, ...whereForFilter(f.key, ahora) },
+        where: {
+          workspaceId: input.workspaceId,
+          ...whereForFilter(f.key, ahora),
+        },
       }),
     ),
   );
@@ -188,7 +209,8 @@ export async function countRecentSubmissions(input: {
   now?: Date;
 }): Promise<number> {
   const desde = new Date(
-    (input.now ?? new Date()).getTime() - PUBLIC_FORM_WINDOW_MINUTES * 60 * 1000,
+    (input.now ?? new Date()).getTime() -
+      PUBLIC_FORM_WINDOW_MINUTES * 60 * 1000,
   );
   return prisma.coverageRequest.count({
     where: {
@@ -270,7 +292,10 @@ export async function listCollaborators(input: { workspaceId: string }) {
  * equipo. Los dos con el nombre del socio, porque una lista de identificadores no le sirve a
  * nadie para decidir.
  */
-export async function loadCoverage(input: { workspaceId: string; coverageId: string }) {
+export async function loadCoverage(input: {
+  workspaceId: string;
+  coverageId: string;
+}) {
   return prisma.coverage.findFirst({
     where: { id: input.coverageId, workspaceId: input.workspaceId },
     include: {
@@ -347,7 +372,11 @@ export async function loadCoverage(input: { workspaceId: string; coverageId: str
 export async function loadCoordinationRoster(input: { workspaceId: string }) {
   const membresias = await prisma.workspaceMembership.findMany({
     where: { workspaceId: input.workspaceId },
-    select: { userId: true, role: true, user: { select: { name: true, email: true } } },
+    select: {
+      userId: true,
+      role: true,
+      user: { select: { name: true, email: true } },
+    },
   });
 
   let rolesAsignados: RolAsignadoParaCoordinar[] = [];
@@ -360,7 +389,10 @@ export async function loadCoordinationRoster(input: { workspaceId: string }) {
         // Las dos formas de llegar a una persona (§12.1.4): la asignación directa a su cuenta, o
         // su ficha de socio en ESTA institución. Pedir el `workspaceId` del socio acá es lo que
         // hace que la fila que llega por ese camino no pueda ser de otra institución.
-        OR: [{ userId: { not: null } }, { member: { workspaceId: input.workspaceId } }],
+        OR: [
+          { userId: { not: null } },
+          { member: { workspaceId: input.workspaceId } },
+        ],
       },
       select: {
         userId: true,
@@ -368,7 +400,13 @@ export async function loadCoordinationRoster(input: { workspaceId: string }) {
         endsAt: true,
         revokedAt: true,
         member: { select: { userId: true } },
-        role: { select: { permissions: { select: { moduleKey: true, level: true, actions: true } } } },
+        role: {
+          select: {
+            permissions: {
+              select: { moduleKey: true, level: true, actions: true },
+            },
+          },
+        },
       },
     });
     rolesAsignados = filas.map((f) => ({
@@ -435,7 +473,11 @@ export async function listActiveCollaborators(input: { workspaceId: string }) {
   return prisma.member.findMany({
     // Las dos condiciones de `participaDeCoberturas`: perfil encendido y socio vigente. Sin la
     // segunda, el desplegable ofrecía a quien se dio de baja hace un año con el perfil olvidado.
-    where: { workspaceId: input.workspaceId, status: "ACTIVE", coverageProfile: { active: true } },
+    where: {
+      workspaceId: input.workspaceId,
+      status: "ACTIVE",
+      coverageProfile: { active: true },
+    },
     select: { id: true, firstName: true, lastName: true, memberNumber: true },
     orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
   });
@@ -555,7 +597,12 @@ export async function loadCoverageParaAvisoDeEquipo(input: {
           publicCode: true,
           eventTitle: true,
           client: {
-            select: { email: true, businessName: true, firstName: true, lastName: true },
+            select: {
+              email: true,
+              businessName: true,
+              firstName: true,
+              lastName: true,
+            },
           },
         },
       },
@@ -599,6 +646,8 @@ export async function loadMyAssignment(input: {
           requirements: true,
           equipmentRequired: true,
           minExperience: true,
+          // El horario propio del rol, que es el que se agenda en el calendario. Sin esto, el
+          // archivo .ics agendaba el horario entero del evento aunque el rol fuera de dos horas.
           startsAt: true,
           endsAt: true,
         },
@@ -615,7 +664,9 @@ export async function loadMyAssignment(input: {
           latitude: true,
           longitude: true,
           instructions: true,
-          call: { select: { id: true, publicSummary: true, privateBriefing: true } },
+          call: {
+            select: { id: true, publicSummary: true, privateBriefing: true },
+          },
         },
       },
     },
@@ -623,7 +674,10 @@ export async function loadMyAssignment(input: {
 }
 
 /** El perfil de colaborador de un socio puntual. `null` si nunca se creó o es de otro workspace. */
-export async function loadCollaboratorProfile(input: { workspaceId: string; memberId: string }) {
+export async function loadCollaboratorProfile(input: {
+  workspaceId: string;
+  memberId: string;
+}) {
   return prisma.coverageCollaboratorProfile.findFirst({
     where: { workspaceId: input.workspaceId, memberId: input.memberId },
   });
@@ -655,7 +709,11 @@ export async function upsertCollaboratorProfile(input: {
   return prisma.coverageCollaboratorProfile.upsert({
     where: { memberId: input.memberId, workspaceId: input.workspaceId },
     update: { ...input.datos },
-    create: { workspaceId: input.workspaceId, memberId: input.memberId, ...input.datos },
+    create: {
+      workspaceId: input.workspaceId,
+      memberId: input.memberId,
+      ...input.datos,
+    },
   });
 }
 
@@ -712,7 +770,10 @@ export async function setCollaboratorProfilesActive(input: {
         ? 0
         : (
             await tx.coverageCollaboratorProfile.updateMany({
-              where: { workspaceId: input.workspaceId, memberId: { in: aActualizar } },
+              where: {
+                workspaceId: input.workspaceId,
+                memberId: { in: aActualizar },
+              },
               data: { active: input.active },
             })
           ).count;
@@ -791,9 +852,15 @@ export async function listOpenCallsForPortal(input: {
  * vería las postulaciones de cualquier otro — el cuidado del plan sobre "mis postulaciones" es
  * exactamente este.
  */
-export async function listMyApplications(input: { workspaceId: string; memberId: string }) {
+export async function listMyApplications(input: {
+  workspaceId: string;
+  memberId: string;
+}) {
   return prisma.coverageApplication.findMany({
-    where: { memberId: input.memberId, call: { workspaceId: input.workspaceId } },
+    where: {
+      memberId: input.memberId,
+      call: { workspaceId: input.workspaceId },
+    },
     select: {
       id: true,
       status: true,
@@ -818,7 +885,10 @@ export async function listMyApplications(input: { workspaceId: string; memberId:
  * `CANCELADA` / `REEMPLAZADA` tampoco: lo que va acá es exactamente lo que tiene un plazo
  * corriendo, que es por lo que este bloque va primero en la pantalla (ver el plan).
  */
-export async function listMyPendingAssignments(input: { workspaceId: string; memberId: string }) {
+export async function listMyPendingAssignments(input: {
+  workspaceId: string;
+  memberId: string;
+}) {
   return prisma.coverageAssignment.findMany({
     where: {
       memberId: input.memberId,
@@ -828,10 +898,97 @@ export async function listMyPendingAssignments(input: { workspaceId: string; mem
     select: {
       id: true,
       createdAt: true,
+      // Hasta cuándo hay para contestar. Nadie lo valida —el plazo es blando a propósito—, pero
+      // la pantalla tiene que poder decirlo: una invitación sin fecha a la vista no se contesta.
+      respondBy: true,
       role: { select: { name: true } },
       coverage: { select: { title: true, startsAt: true, city: true } },
     },
     orderBy: { createdAt: "asc" },
+  });
+}
+
+/**
+ * Los eventos que esta persona ya aceptó y todavía no terminaron: el bloque «Lo que viene» del
+ * portal del voluntario.
+ *
+ * **Por qué existe.** Su hermana de arriba pide `status: "INVITADA"`, así que en cuanto el
+ * voluntario contestaba «sí», su propio evento desaparecía del portal. Quedaba en el correo y
+ * en ningún otro lado: ni dónde era, ni a qué hora, ni qué llevar. Esta consulta es la que lo
+ * trae de vuelta.
+ *
+ * **El corte de horas pasa por `horaLocalDeAhora` y no puede no pasar.** `endsAt` guarda hora
+ * de reloj argentina sin zona (lo explica `./hora-local.ts`) y `input.now` es un instante real.
+ * Compararlos crudos corre el corte tres horas: un evento que termina a las 23 se caería de la
+ * lista a las 20.
+ *
+ * Aviso para quien pase por acá: las pestañas de la bandeja del gestor
+ * (`./inbox-filters.ts`) **todavía tienen ese desfase**, comparan `startsAt` contra un `now`
+ * crudo. Arreglarlas es otra tanda y toca sus propias pruebas; no se arregla a medias desde
+ * esta consulta.
+ */
+export async function listMyUpcomingAssignments(input: {
+  workspaceId: string;
+  memberId: string;
+  now: Date;
+}) {
+  return prisma.coverageAssignment.findMany({
+    where: {
+      memberId: input.memberId,
+      status: { in: ["ACEPTADA", "CONFIRMADA"] },
+      coverage: {
+        workspaceId: input.workspaceId,
+        endsAt: { gte: horaLocalDeAhora(input.now) },
+      },
+    },
+    select: {
+      id: true,
+      status: true,
+      // El rol trae su propio horario: un fotógrafo de la ceremonia puede entrar dos horas
+      // antes que el de la fiesta, y lo que se agenda es el horario del rol, no el del evento.
+      role: {
+        select: {
+          name: true,
+          startsAt: true,
+          endsAt: true,
+          equipmentRequired: true,
+        },
+      },
+      coverage: {
+        select: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          addressLine: true,
+          city: true,
+        },
+      },
+    },
+    orderBy: { coverage: { startsAt: "asc" } },
+  });
+}
+
+/**
+ * El nombre con el que la institución se presenta: el comercial si lo cargó, si no el del
+ * workspace.
+ *
+ * **Por qué hace falta.** El portal resuelve su contexto con `loadPortalContext`, que trae
+ * `{ id, name }` del workspace y nada más. Para un título de calendario eso no alcanza: el
+ * evento se guarda en el teléfono del voluntario junto a los de su vida, y «Asociación Civil
+ * …» no es como la conoce. El resto del módulo —la pantalla de la invitación, los correos— ya
+ * usa `nombreDeLaInstitucion`, así que acá se usa la misma.
+ */
+export async function loadInstitutionName(input: {
+  workspaceId: string;
+  workspaceName: string;
+}): Promise<string> {
+  const branding = await prisma.fotofficeWorkspaceBranding.findUnique({
+    where: { workspaceId: input.workspaceId },
+    select: { commercialName: true },
+  });
+  return nombreDeLaInstitucion({
+    commercialName: branding?.commercialName,
+    workspaceName: input.workspaceName,
   });
 }
 
@@ -860,7 +1017,11 @@ export async function loadCallInstitutionForLink(input: { callId: string }) {
       status: true,
       workspaceId: true,
       workspace: {
-        select: { id: true, name: true, fotofficeBranding: { select: { commercialName: true } } },
+        select: {
+          id: true,
+          name: true,
+          fotofficeBranding: { select: { commercialName: true } },
+        },
       },
     },
   });
@@ -889,7 +1050,9 @@ export async function loadAssignmentInstitutionForLink(input: {
     where: { id: input.assignmentId, member: { userId: input.userId } },
     select: {
       id: true,
-      member: { select: { id: true, firstName: true, lastName: true, status: true } },
+      member: {
+        select: { id: true, firstName: true, lastName: true, status: true },
+      },
       coverage: {
         select: {
           workspaceId: true,
@@ -916,7 +1079,10 @@ export async function loadAssignmentInstitutionForLink(input: {
  * La más antigua si hubiera más de una: `Member` tiene `@@unique([workspaceId, userId])`, así que
  * no puede haber dos, pero el orden deja el resultado determinista de todas formas.
  */
-export async function loadMemberForLink(input: { workspaceId: string; userId: number }) {
+export async function loadMemberForLink(input: {
+  workspaceId: string;
+  userId: number;
+}) {
   return prisma.member.findFirst({
     where: { workspaceId: input.workspaceId, userId: input.userId },
     select: { id: true, firstName: true, lastName: true, status: true },
@@ -943,7 +1109,10 @@ export async function loadMemberForLink(input: { workspaceId: string; userId: nu
  * puede o no anotarse. Acá no se filtra la fila —se devuelve igual— porque el enlace directo
  * existe y quien lo abra merece leer por qué no le corresponde, en vez de un «no existe».
  */
-export async function loadCallForPortal(input: { workspaceId: string; callId: string }) {
+export async function loadCallForPortal(input: {
+  workspaceId: string;
+  callId: string;
+}) {
   return prisma.coverageCall.findFirst({
     where: { id: input.callId, workspaceId: input.workspaceId },
     select: {
