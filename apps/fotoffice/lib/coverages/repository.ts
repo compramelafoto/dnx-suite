@@ -11,7 +11,7 @@ import { CALL_NOTICE_MAX_RECIPIENTS } from "./constants";
 import { DEFAULT_COVERAGE_SETTINGS, type CoverageSettingsShape } from "./settings";
 import { INBOX_FILTERS, whereForFilter, type InboxFilterKey } from "./inbox-filters";
 import { PUBLIC_FORM_WINDOW_MINUTES } from "./rate-limit";
-import { REQUEST_LIVE_STATUSES } from "./states";
+import { ASSIGNMENT_COVERED_STATUSES, REQUEST_LIVE_STATUSES } from "./states";
 import { hashTrackingToken } from "./tracking-token";
 
 /**
@@ -1023,6 +1023,117 @@ export async function listGalleryDeliverables(input: {
       externalAlbumKey: true,
       downloadSize: true,
       responsible: { select: { firstName: true, lastName: true } },
+    },
+  });
+}
+
+/**
+ * Las galerías de la institución para el portal del voluntario, las del evento más nuevo primero.
+ *
+ * **Trae las de TODAS las coberturas de la institución, en cualquier estado.** Lo decidió Daniel
+ * el 09/12: «los voluntarios sólo pueden editar los álbumes que tienen asignados, pero pueden ver
+ * todos». Quién cubrió cuál lo separa después `vistaDelListadoDelPortal`, con los ids que da
+ * `listMyCoveredCoverageIds`.
+ *
+ * El aislamiento va en el `where`, por la cobertura. Paginada de a 20 y sin pedirle nada a
+ * SmugMug: el listado no dibuja miniaturas, así que una página es una sola consulta.
+ */
+export async function listGalleryDeliverablesForPortal(input: {
+  workspaceId: string;
+  pagina: number;
+  porPagina: number;
+}) {
+  // El `where` va escrito en cada llamada, no en una variable compartida: así el filtro por
+  // institución se lee desde la consulta misma, que es lo que revisa el guardia de aislamiento.
+  const [total, filas] = await Promise.all([
+    prisma.coverageDeliverable.count({
+      where: { kind: "GALERIA", coverage: { workspaceId: input.workspaceId } },
+    }),
+    prisma.coverageDeliverable.findMany({
+      where: { kind: "GALERIA", coverage: { workspaceId: input.workspaceId } },
+      orderBy: [{ coverage: { startsAt: "desc" } }, { createdAt: "asc" }],
+      skip: (input.pagina - 1) * input.porPagina,
+      take: input.porPagina,
+      select: {
+        id: true,
+        status: true,
+        externalAlbumUri: true,
+        externalAlbumKey: true,
+        coverage: { select: { id: true, title: true, startsAt: true, city: true } },
+      },
+    }),
+  ]);
+  return { total, filas };
+}
+
+/**
+ * Los ids de las coberturas que esta persona cubrió: su asignación está en
+ * `ASSIGNMENT_COVERED_STATUSES`.
+ *
+ * Devuelve ids y nada más. Sirve para dos cosas: separar «las tuyas» en el listado, y decidir si
+ * para ESTA cobertura es `VOLUNTARIO_ASIGNADO` o `VOLUNTARIO`.
+ */
+export async function listMyCoveredCoverageIds(input: {
+  workspaceId: string;
+  memberId: string;
+}): Promise<string[]> {
+  const filas = await prisma.coverageAssignment.findMany({
+    where: {
+      memberId: input.memberId,
+      status: { in: [...ASSIGNMENT_COVERED_STATUSES] },
+      coverage: { workspaceId: input.workspaceId },
+    },
+    select: { coverageId: true },
+  });
+  return [...new Set(filas.map((f) => f.coverageId))];
+}
+
+/**
+ * Una entrega de galería para el visor del portal, con su cobertura y si esta persona la cubrió.
+ *
+ * Una sola consulta: el `deliverableId` viene de la dirección, así que el filtro por institución
+ * es lo que hace que pegar el id de otra institución no muestre nada. La asignación se pide
+ * anidada y acotada a esta persona —no sale ninguna asignación de nadie más— para no hacer una
+ * segunda vuelta a la base sólo para saber si el álbum es suyo.
+ */
+export async function loadGalleryDeliverableForPortal(input: {
+  workspaceId: string;
+  memberId: string;
+  deliverableId: string;
+}) {
+  return prisma.coverageDeliverable.findFirst({
+    where: {
+      id: input.deliverableId,
+      kind: "GALERIA",
+      coverage: { workspaceId: input.workspaceId },
+    },
+    select: {
+      id: true,
+      status: true,
+      url: true,
+      externalAlbumUri: true,
+      externalAlbumKey: true,
+      downloadSize: true,
+      coverage: {
+        select: {
+          id: true,
+          title: true,
+          startsAt: true,
+          city: true,
+          roles: {
+            select: {
+              assignments: {
+                where: {
+                  memberId: input.memberId,
+                  status: { in: [...ASSIGNMENT_COVERED_STATUSES] },
+                },
+                select: { id: true },
+                take: 1,
+              },
+            },
+          },
+        },
+      },
     },
   });
 }

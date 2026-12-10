@@ -102,6 +102,25 @@ export default async function PortalCoberturasPage() {
         </section>
       ) : null}
 
+      {/* Las galerías van arriba de las convocatorias: son el trabajo ya hecho, y es lo que el
+          voluntario viene a mirar más seguido que a anotarse de nuevo. El bloque está siempre,
+          incluso sin galerías todavía: la pantalla de adentro explica qué va a aparecer ahí. */}
+      <section className="space-y-3">
+        <h2 className="text-lg font-semibold">Galerías</h2>
+        <div className="fo-card space-y-2 p-4">
+          <p className="text-sm">
+            Las fotos de las coberturas de tu institución. Las que cubriste vos van primero, y las
+            del resto del equipo las podés mirar también.
+          </p>
+          <Link
+            href="/portal/coberturas/galerias"
+            className="fo-btn fo-btn-primary min-h-11 text-sm"
+          >
+            Ver las galerías
+          </Link>
+        </div>
+      </section>
+
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Convocatorias abiertas</h2>
         {convocatorias.length === 0 ? (
