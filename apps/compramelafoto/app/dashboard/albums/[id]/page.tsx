@@ -79,6 +79,11 @@ import {
 } from "@/lib/albums/album-photo-content-type";
 import { prepareMobileUploadFileForQueue } from "@/lib/albums/prepare-mobile-album-photo-upload";
 import {
+  isPhotoSizeError,
+  oversizedBatchMessage,
+  uploadFailureSummary,
+} from "@/lib/albums/album-photo-size-messages";
+import {
   canAutoReduceAlbumPhoto,
   reduceOversizedAlbumPhoto,
 } from "@/lib/albums/reduce-oversized-album-photo";
@@ -1727,10 +1732,7 @@ export default function DashboardAlbumDetailPage() {
       (f) => f.size > maxBytes && !canAutoReduceAlbumPhoto(f)
     );
     if (tooLarge.length > 0) {
-      const names = tooLarge.map((f) => f.name).join(", ");
-      setError(
-        `Una o más fotos superan el límite de ${maxMb} MB y no son JPG, así que no se pueden achicar solas. No se subió ninguna: ${names}`
-      );
+      setError(oversizedBatchMessage(tooLarge, maxMb));
       if (retryFailed) {
         setFailedFiles([]);
         setShowRetryModal(false);
@@ -1848,11 +1850,7 @@ export default function DashboardAlbumDetailPage() {
       if (newFailed.length > 0) {
         setFailedFiles(newFailed);
         setShowRetryModal(true);
-        setError(
-          successCount > 0
-            ? `Se subieron ${successCount.toLocaleString("es-AR")} foto(s). ${newFailed.length.toLocaleString("es-AR")} no se pudieron subir. Podés reintentarlas.`
-            : `No se pudo subir ninguna foto. ${newFailed[0]?.error || ""}`
-        );
+        setError(uploadFailureSummary(successCount, newFailed, maxMb));
       } else {
         setFailedFiles([]);
         setShowRetryModal(false);
@@ -2956,7 +2954,10 @@ export default function DashboardAlbumDetailPage() {
                           Error en la subida
                         </h2>
                         <p className="text-sm text-[#6b7280] mt-1">
-                          {failedFiles.length} archivo(s) no se pudieron subir. Podés reintentar la carga.
+                          {failedFiles.length} archivo(s) no se pudieron subir.{" "}
+                          {failedFiles.some((f) => isPhotoSizeError(f.error))
+                            ? `Las que pesan más de ${Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB || 10)} MB (el máximo por foto) no van a subir aunque reintentes: exportalas más livianas.`
+                            : "Podés reintentar la carga."}
                         </p>
                       </div>
                       <button

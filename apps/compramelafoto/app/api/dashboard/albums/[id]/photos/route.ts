@@ -349,7 +349,7 @@ export async function POST(
       if (f.size > maxSizeBytes) {
         failed.push({
           name: f.name || "archivo",
-          error: "El archivo supera el límite de 10MB.",
+          error: "La foto pesa más de 10 MB, el máximo permitido por foto. Exportala más liviana y volvé a subirla.",
         });
         continue;
       }
