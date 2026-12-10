@@ -23,7 +23,7 @@ import {
   type InboxFilterKey,
 } from "./inbox-filters";
 import { PUBLIC_FORM_WINDOW_MINUTES } from "./rate-limit";
-import { REQUEST_LIVE_STATUSES } from "./states";
+import { ASSIGNMENT_COVERED_STATUSES, REQUEST_LIVE_STATUSES } from "./states";
 import { hashTrackingToken } from "./tracking-token";
 
 /**
@@ -1192,6 +1192,168 @@ export async function listGalleryDeliverables(input: {
       externalAlbumKey: true,
       downloadSize: true,
       responsible: { select: { firstName: true, lastName: true } },
+    },
+  });
+}
+
+/** Lo que el listado del portal necesita de cada entrega de galería. */
+const SELECT_GALERIA_PORTAL = {
+  id: true,
+  status: true,
+  externalAlbumUri: true,
+  externalAlbumKey: true,
+  coverage: { select: { id: true, title: true, startsAt: true, city: true } },
+} as const;
+
+/**
+ * Las galerías del RESTO del equipo, las del evento más nuevo primero y paginadas.
+ *
+ * **Excluye las coberturas que esta persona cubrió**, que vienen enteras por
+ * `listMyGalleryDeliverablesForPortal`. Si no se excluyeran, una cobertura suya aparecería dos
+ * veces en la misma pantalla.
+ *
+ * **La página se acota acá, no en la pantalla.** El número viene de la dirección: sin acotar,
+ * `?p=99999` daba una lista vacía con el cartel «no hay ninguna galería» —que es mentira— y, con
+ * un número de veinte dígitos, un `skip` que no cabe en un entero y una pantalla de error.
+ *
+ * Trae las de TODAS las coberturas de la institución, en cualquier estado: lo decidió Daniel el
+ * 09/12. El aislamiento va en el `where`, por la cobertura.
+ */
+export async function listGalleryDeliverablesForPortal(input: {
+  workspaceId: string;
+  /** Las coberturas que cubrió, para no repetirlas: van en su propio grupo. */
+  excluirCoberturas: readonly string[];
+  pagina: number;
+  porPagina: number;
+}) {
+  // El `where` va escrito en cada llamada, no en una variable compartida: así el filtro por
+  // institución se lee desde la consulta misma, que es lo que revisa el guardia de aislamiento.
+  const total = await prisma.coverageDeliverable.count({
+    where: {
+      kind: "GALERIA",
+      coverage: {
+        workspaceId: input.workspaceId,
+        id: { notIn: [...input.excluirCoberturas] },
+      },
+    },
+  });
+
+  const paginas = Math.max(1, Math.ceil(total / input.porPagina));
+  const pagina = Math.min(Math.max(1, input.pagina), paginas);
+
+  const filas = await prisma.coverageDeliverable.findMany({
+    where: {
+      kind: "GALERIA",
+      coverage: {
+        workspaceId: input.workspaceId,
+        id: { notIn: [...input.excluirCoberturas] },
+      },
+    },
+    orderBy: [{ coverage: { startsAt: "desc" } }, { createdAt: "asc" }],
+    skip: (pagina - 1) * input.porPagina,
+    take: input.porPagina,
+    select: SELECT_GALERIA_PORTAL,
+  });
+
+  return { total, filas, pagina, paginas };
+}
+
+/**
+ * Las galerías de las coberturas que esta persona cubrió. **Sin paginar**, con un tope por si
+ * acaso.
+ *
+ * Van enteras y en su propio grupo porque son lo que viene a buscar: el listado del resto está
+ * ordenado por fecha del evento, así que un evento suyo de 2016 quedaba veinticinco páginas
+ * adentro, y la pantalla le decía que no había cubierto nada.
+ */
+export async function listMyGalleryDeliverablesForPortal(input: {
+  workspaceId: string;
+  coverageIds: readonly string[];
+  tope: number;
+}) {
+  if (input.coverageIds.length === 0) return [];
+  return prisma.coverageDeliverable.findMany({
+    where: {
+      kind: "GALERIA",
+      coverage: {
+        workspaceId: input.workspaceId,
+        id: { in: [...input.coverageIds] },
+      },
+    },
+    orderBy: [{ coverage: { startsAt: "desc" } }, { createdAt: "asc" }],
+    take: input.tope,
+    select: SELECT_GALERIA_PORTAL,
+  });
+}
+
+/**
+ * Los ids de las coberturas que esta persona cubrió: su asignación está en
+ * `ASSIGNMENT_COVERED_STATUSES`.
+ *
+ * Devuelve ids y nada más. Sirve para dos cosas: separar «las tuyas» en el listado, y decidir si
+ * para ESTA cobertura es `VOLUNTARIO_ASIGNADO` o `VOLUNTARIO`.
+ */
+export async function listMyCoveredCoverageIds(input: {
+  workspaceId: string;
+  memberId: string;
+}): Promise<string[]> {
+  const filas = await prisma.coverageAssignment.findMany({
+    where: {
+      memberId: input.memberId,
+      status: { in: [...ASSIGNMENT_COVERED_STATUSES] },
+      coverage: { workspaceId: input.workspaceId },
+    },
+    select: { coverageId: true },
+  });
+  return [...new Set(filas.map((f) => f.coverageId))];
+}
+
+/**
+ * Una entrega de galería para el visor del portal, con su cobertura y si esta persona la cubrió.
+ *
+ * Una sola consulta: el `deliverableId` viene de la dirección, así que el filtro por institución
+ * es lo que hace que pegar el id de otra institución no muestre nada. La asignación se pide
+ * anidada y acotada a esta persona —no sale ninguna asignación de nadie más— para no hacer una
+ * segunda vuelta a la base sólo para saber si el álbum es suyo.
+ */
+export async function loadGalleryDeliverableForPortal(input: {
+  workspaceId: string;
+  memberId: string;
+  deliverableId: string;
+}) {
+  return prisma.coverageDeliverable.findFirst({
+    where: {
+      id: input.deliverableId,
+      kind: "GALERIA",
+      coverage: { workspaceId: input.workspaceId },
+    },
+    select: {
+      id: true,
+      status: true,
+      url: true,
+      externalAlbumUri: true,
+      externalAlbumKey: true,
+      downloadSize: true,
+      coverage: {
+        select: {
+          id: true,
+          title: true,
+          startsAt: true,
+          city: true,
+          roles: {
+            select: {
+              assignments: {
+                where: {
+                  memberId: input.memberId,
+                  status: { in: [...ASSIGNMENT_COVERED_STATUSES] },
+                },
+                select: { id: true },
+                take: 1,
+              },
+            },
+          },
+        },
+      },
     },
   });
 }

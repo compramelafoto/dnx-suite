@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireCoveragesViewer } from "@/lib/coverages/access";
+import { publicoDeLaDescarga } from "@/lib/coverages/galeria-publico-server";
 import { resolverAccesoPorToken } from "@/lib/coverages/galeria-acceso";
 import {
   ctxPublicoDeAcceso,
@@ -23,9 +23,11 @@ export const dynamic = "force-dynamic";
  * - **La organización**, con `?ws=<institución>&t=<token>`: no tiene usuario ni contraseña, su
  *   enlace es la llave. El token se resuelve igual que en la pantalla de la entrega, y la
  *   descarga queda registrada a nombre de ese acceso.
- * - **El equipo de la institución**, con su sesión: el gestor y los voluntarios que ya ven la
- *   cobertura. Su descarga no se registra, porque el registro contesta «¿bajó las fotos la
- *   organización?» y una descarga del equipo mintiendo ahí es peor que no tenerla.
+ * - **Quien tiene sesión en la institución**, por una de dos puertas: el equipo, con nivel del
+ *   módulo de coberturas, o el voluntario, con su ficha de socio y perfil de colaborador
+ *   habilitado (el portal es su casa y no tiene nivel del módulo). Lo resuelve
+ *   `publicoDeLaDescarga`. Su descarga no se registra, porque el registro contesta «¿bajó las
+ *   fotos la organización?» y una descarga del equipo mintiendo ahí es peor que no tenerla.
  *
  * El token viaja en la consulta porque esta ruta no tiene sesión cuando la usa la organización.
  * La página que la enlaza va con `referrer: no-referrer`, así que no se filtra al salir.
@@ -73,9 +75,12 @@ export async function GET(
     workspaceId = acceso.workspaceId;
     accessId = acceso.accessId;
   } else {
-    const ctx = await requireCoveragesViewer();
-    workspaceId = ctx.workspace.id;
-    publico = ctx.canCoordinate ? "GESTOR" : "VOLUNTARIO";
+    const interno = await publicoDeLaDescarga(deliverableId);
+    // Nada de redirigir: quien no entra por ninguna de las dos puertas recibe el mismo 404 que
+    // todo lo demás que no se puede bajar.
+    if (!interno) return new NextResponse(null, { status: 404 });
+    workspaceId = interno.workspaceId;
+    publico = interno.publico;
   }
 
   const entrega = await leerEntregaDeGaleria({ deliverableId, workspaceId });
