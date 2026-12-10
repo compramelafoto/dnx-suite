@@ -31,7 +31,7 @@ export function pasosDeObra(w: ObraParaPasos, ahora?: Date): Paso[] {
     { clave: "titulo", texto: "El título", hecho: w.title.trim().length > 0 },
     { clave: "original", texto: "El original para imprimir", hecho: w.original != null },
     { clave: "ficha", texto: "Los datos de la ficha", hecho: fichaCompleta(w, ahora) },
-    { clave: "enviada", texto: "Enviada a la organización", hecho: ENVIADA.has(w.status) },
+    { clave: "enviada", texto: "Enviarla a la organización", hecho: ENVIADA.has(w.status) },
   ];
 }
 

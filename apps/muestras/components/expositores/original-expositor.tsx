@@ -5,7 +5,7 @@ import {
   ORIGINAL_EXPOSITOR_MAX_BYTES, esTipoOriginal, problemaDeArchivoOriginal, tamanoLegible, tipoPorNombre, type OriginalGuardado,
 } from "@/lib/expositores/original";
 import { confirmarOriginalExpositor, pedirSubidaDeOriginalExpositor } from "@/lib/expositores/originales";
-import { botonFino, nota } from "./estilos";
+import { botonFino, botonLleno, nota } from "./estilos";
 
 /** PUT directo al bucket privado con barra de avance (Vercel no acepta cuerpos grandes). */
 function subir(url: string, archivo: File, tipo: string, avance: (n: number) => void): Promise<boolean> {
@@ -95,7 +95,7 @@ export function OriginalExpositor({ exhibitorWorkId, original: inicial, puedeSub
             ref={input} type="file" accept="image/jpeg,image/png,image/tiff,.jpg,.jpeg,.png,.tif,.tiff" className="sr-only"
             onChange={(e) => elegir(e.target.files?.[0])}
           />
-          <button type="button" className={botonFino} disabled={avance != null} onClick={() => input.current?.click()}>
+          <button type="button" className={original ? botonFino : botonLleno} disabled={avance != null} onClick={() => input.current?.click()}>
             {original ? "Reemplazar el original" : "Subir el original"}
           </button>
         </>
