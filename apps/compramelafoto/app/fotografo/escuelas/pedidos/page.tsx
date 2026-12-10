@@ -132,6 +132,8 @@ type Order = {
   createdAt: string;
   isDemo?: boolean;
   paso: UbicacionEnEmbudo;
+  /** Sobre ya recibido en la escuela (QR de entrega): texto listo y si hay que revisar el paso. */
+  enEscuela?: { texto: string; revisar: boolean } | null;
   disenos: Diseno[];
   /** Sólo en los canjes de copias impresas sin librito: su avance por la imprenta. */
   copias?: AvanceCopias | null;
@@ -1223,6 +1225,14 @@ export default function FotografoEscuelasPedidosPage() {
                     >
                       Marcar lote impreso
                     </button>
+                    <button
+                      type="button"
+                      className={btnSecundario}
+                      onClick={() => descargar("etiquetas", { lote: l.nombre })}
+                      title="Las etiquetas de los sobres de este lote (A4, 24 por hoja). También van dentro del ZIP."
+                    >
+                      Etiquetas
+                    </button>
                   </div>
                 </div>
                     );
@@ -1596,6 +1606,19 @@ export default function FotografoEscuelasPedidosPage() {
                               ? "Copia comprada aparte"
                               : "Tienda escolar"}
                         </div>
+                        {o.enEscuela ? (
+                          <div className="mt-1 text-xs font-medium text-emerald-800">
+                            {o.enEscuela.texto}
+                            {o.enEscuela.revisar ? (
+                              <span
+                                className="ml-1.5 inline-flex rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800"
+                                title="El sobre ya está en la escuela pero el pedido figura en un paso anterior: revisalo."
+                              >
+                                revisar
+                              </span>
+                            ) : null}
+                          </div>
+                        ) : null}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">{textoCurso(o.schoolCourse) ?? "—"}</td>
                       <td className="py-3 px-3">

@@ -5,29 +5,36 @@ import { tryServePregeneratedVariant } from "@/lib/images/resolve-photo-variant"
 import { loadVariantGenerationSourceBuffer } from "@/lib/images/photo-variant-source";
 import { renderPublicWatermarkedJpeg } from "@/lib/images/watermark-render";
 import { loadCenterWatermarkTextForPhoto } from "@/lib/images/watermark-photographer-center";
-import { cargarEntregaPorQr } from "@/lib/school-fulfillment/entrega-por-qr";
+import { codigoDeLaRuta } from "@/lib/print-batches/entrega-del-pedido";
+import { veFotos } from "@/lib/entrega-qr/reglas";
+import { contextoDelSobre } from "@/lib/entrega-qr/vista";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ codigo: string; photoId: string }> };
 
+const NO_ENCONTRADA = () => NextResponse.json({ error: "Foto no encontrada" }, { status: 404 });
+
 /**
- * GET ?tam=chica|grande — una foto del pedido del QR, SIEMPRE con marca de agua (la etiqueta va
- * pegada afuera del sobre: cualquiera la puede escanear). Sólo fotos que van en ese pedido.
+ * GET ?tam=chica|grande — una foto del pedido del QR, SIEMPRE con marca de agua. Sin sesión (o sin
+ * derecho a ver fotos) responde 404, igual que si no existiera: la etiqueta va pegada afuera del
+ * sobre y cualquiera la puede escanear. Sólo fotos que van en ese pedido.
  */
 export async function GET(req: NextRequest, context: Ctx) {
-  const { codigo, photoId: crudo } = await context.params;
-  const photoId = Number(crudo);
-  const entrega = await cargarEntregaPorQr(decodeURIComponent(codigo));
-  if (!entrega || !Number.isInteger(photoId) || !entrega.fotos.some((f) => f.photoId === photoId)) {
-    return NextResponse.json({ error: "Foto no encontrada" }, { status: 404 });
+  const { codigo: crudo, photoId: idCrudo } = await context.params;
+  const photoId = Number(idCrudo);
+  const codigo = codigoDeLaRuta(crudo);
+  if (!codigo || !Number.isInteger(photoId)) return NextResponse.json({ error: "Foto no encontrada" }, { status: 404 });
+  const c = await contextoDelSobre(codigo);
+  if (typeof c === "string" || !veFotos(c.actor) || !c.p.fotos.some((f) => f.photoId === photoId)) {
+    return NO_ENCONTRADA();
   }
   const photo = await prisma.photo.findUnique({
     where: { id: photoId },
     select: { id: true, albumId: true, previewUrl: true, originalKey: true, thumbWatermarkedKey: true, previewWatermarkedKey: true },
   });
-  if (!photo || photo.albumId !== entrega.albumId) return NextResponse.json({ error: "Foto no encontrada" }, { status: 404 });
+  if (!photo || photo.albumId !== c.p.albumId) return NO_ENCONTRADA();
 
   const mode = req.nextUrl.searchParams.get("tam") === "grande" ? "preview" : "thumb";
   const guardada = await tryServePregeneratedVariant({ photo, mode });

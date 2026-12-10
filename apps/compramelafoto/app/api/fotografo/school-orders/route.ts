@@ -11,6 +11,8 @@ import type { PedidoDeRetiro } from "@/lib/schools/aviso-de-retiro";
 import { quienElige, type ReglaEleccion } from "@/lib/schools/quien-elige-las-fotos";
 import { cargarReglas } from "@/lib/schools/quien-elige-las-fotos-server";
 import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
+import { enEscuelaDe } from "@/lib/entrega-qr/servicio";
+import { observacionEnEscuela } from "@/lib/entrega-qr/observacion-escuela";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
@@ -493,11 +495,44 @@ export async function GET(req: NextRequest) {
     const paraEntregar = payload
       .filter((f) => f.paso === "PARA_ENTREGAR")
       .map((f): PedidoDeRetiro => ({ kind: f.kind as PedidoDeRetiro["kind"], id: Number(f.id) }));
-    const avisos = await avisosDeRetiro(paraEntregar);
+    // Si falla (p. ej. la tabla todavía no existe en la base) el listado sale igual, sin el paso.
+    const avisos = await avisosDeRetiro(paraEntregar).catch((e) => {
+      console.warn("[school-orders] no se pudieron leer los avisos de retiro", e);
+      return new Map<string, { sentAt: Date; sendCount: number }>();
+    });
     for (const fila of payload) {
       const aviso = avisos.get(`${fila.kind}-${fila.id}`) ?? null;
       fila.paso = conAvisoDeRetiro(fila.paso as UbicacionEnEmbudo, aviso != null);
       fila.avisoRetiro = fila.paso === "LISTO_PARA_RETIRAR" ? aviso : null;
+    }
+
+    /*
+     * «En poder de la escuela»: el evento EN_ESCUELA del QR de entrega. Una sola consulta por tipo.
+     * Tienda: lo registra el ítem (`PreCompraOrderItem`); canje: el pedido del canje (`Order`), que
+     * en las filas es `redemptionOrderId` (las compras aparte lo usan como su propio canje).
+     */
+    const idsTienda = payload
+      .filter((f) => f.kind === "TIENDA_ESCOLAR")
+      .flatMap((f) => ((f.items as Array<{ id: number }> | undefined) ?? []).map((i) => i.id));
+    const idsCanje = payload.map((f) => f.redemptionOrderId).filter((id): id is number => typeof id === "number");
+    // Si falla (p. ej. la tabla EntregaEvento todavía no existe en la base) el listado sale igual, sin la observación.
+    let enEscuelaTienda = new Map<number, { nombre: string; at: Date }>();
+    let enEscuelaCanje = new Map<number, { nombre: string; at: Date }>();
+    try {
+      [enEscuelaTienda, enEscuelaCanje] = await Promise.all([
+        enEscuelaDe("ESCOLAR_TIENDA", idsTienda),
+        enEscuelaDe("ESCOLAR_CANJE", [...new Set(idsCanje)]),
+      ]);
+    } catch (e) {
+      console.warn("[school-orders] no se pudo leer «En poder de la escuela»; el listado sale sin esa observación", e);
+    }
+    for (const fila of payload) {
+      const delItem =
+        fila.kind === "TIENDA_ESCOLAR"
+          ? ((fila.items as Array<{ id: number }> | undefined) ?? []).map((i) => enEscuelaTienda.get(i.id)).find((e) => e != null)
+          : undefined;
+      const delCanje = typeof fila.redemptionOrderId === "number" ? enEscuelaCanje.get(fila.redemptionOrderId) : undefined;
+      fila.enEscuela = observacionEnEscuela(fila.paso as UbicacionEnEmbudo, delItem ?? delCanje);
     }
 
     logLegacyPreventaUsage({
