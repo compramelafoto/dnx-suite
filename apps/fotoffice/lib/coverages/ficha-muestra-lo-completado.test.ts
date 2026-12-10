@@ -71,16 +71,33 @@ describe("la ficha de una solicitud", () => {
     },
   );
 
-  it("los dos campos que el fotógrafo usa el día del evento están pegados al lugar", () => {
-    // Si alguien los manda al final de la pantalla, el día del evento hay que bajar toda la
-    // ficha —arriba está la decisión del pedido, que ese día ya no le importa a nadie— para
-    // encontrar con quién ubicarse en la puerta.
-    const donde = FICHA.indexOf("LugarConfirmado");
+  it("el teléfono de quien recibe se ofrece arriba de todo, antes que cualquier dato", () => {
+    // El día del evento ese número es lo único que se busca, muchas veces apurado en la puerta
+    // de un lugar. Vive en el encabezado como botón de llamar, así que no hay que bajar nada:
+    // antes había que atravesar la decisión del pedido —que ese día ya no le importa a nadie—
+    // para llegar a él.
+    // `<EncabezadoFicha` y `<LugarConfirmado` con el signo: sin él se encuentra primero la
+    // línea del `import`, que está arriba de todo y no dice nada sobre el orden de la pantalla.
+    const encabezado = FICHA.indexOf("<EncabezadoFicha");
+    const primerOnSitePhone = FICHA.indexOf("solicitud.onSitePhone");
+    const donde = FICHA.indexOf("<LugarConfirmado");
+    expect(encabezado).toBeGreaterThan(-1);
+    expect(donde).toBeGreaterThan(-1);
+    expect(primerOnSitePhone).toBeGreaterThan(encabezado);
+    expect(primerOnSitePhone).toBeLessThan(donde);
+  });
+
+  it("los dos campos que el fotógrafo usa el día del evento siguen pegados al lugar", () => {
+    // Que el teléfono esté arriba no lo saca de su sección: «a dónde voy» y «con quién me
+    // encuentro» son una sola pregunta, y quien lee la ficha entera los espera juntos. Se mide
+    // con `lastIndexOf` porque la primera aparición del teléfono es la del encabezado, que es
+    // la que comprueba la prueba de arriba.
+    const donde = FICHA.indexOf("<LugarConfirmado");
     const contacto = FICHA.indexOf("solicitud.onSiteContactName");
-    const telefono = FICHA.indexOf("solicitud.onSitePhone");
+    const telefonoEnLaSeccion = FICHA.lastIndexOf("solicitud.onSitePhone");
     expect(donde).toBeGreaterThan(-1);
     expect(contacto).toBeGreaterThan(donde);
-    expect(telefono).toBeGreaterThan(contacto);
+    expect(telefonoEnLaSeccion).toBeGreaterThan(contacto);
     // Y el teléfono va como enlace para llamar, no como texto para copiar a mano.
     expect(FICHA).toContain("DatoTelefono");
   });

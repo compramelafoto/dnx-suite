@@ -91,8 +91,27 @@ export async function listRequests(input: {
       status: true,
       priority: true,
       createdAt: true,
+      /*
+        Lo que necesitan los atajos de cada fila (ver `acciones-rapidas.ts`): los tres teléfonos
+        posibles, el punto confirmado, y las coberturas con el estado de sus entregas.
+
+        Las entregas se traen con `select` y no enteras: de las once columnas que tiene cada una
+        acá sólo importan dos, y en una bandeja de doscientas filas eso es la diferencia entre
+        traer lo que se usa y traer todo por si acaso.
+      */
+      onSitePhone: true,
+      contactPhone: true,
+      latitude: true,
+      longitude: true,
       client: {
-        select: { businessName: true, firstName: true, lastName: true },
+        select: { businessName: true, firstName: true, lastName: true, phone: true },
+      },
+      coverages: {
+        select: {
+          id: true,
+          deliverables: { select: { kind: true, externalAlbumKey: true } },
+        },
+        orderBy: { startsAt: "asc" },
       },
     },
     orderBy: [{ startsAt: "asc" }, { createdAt: "desc" }],
@@ -147,7 +166,12 @@ export async function loadRequest(input: { workspaceId: string; id: string }) {
     include: {
       client: true,
       consents: true,
-      coverages: { orderBy: { startsAt: "asc" } },
+      coverages: {
+        orderBy: { startsAt: "asc" },
+        // Las entregas, sólo para saber si alguna galería ya se puede mirar: con eso la ficha
+        // ofrece «Ver la galería» arriba, en vez de obligar a entrar a la cobertura y bajar.
+        include: { deliverables: { select: { kind: true, externalAlbumKey: true } } },
+      },
     },
   });
 }
@@ -319,6 +343,14 @@ export async function loadCoverage(input: {
           // coordinación copia al grupo, y son dos columnas más en el mismo `select`.
           eventDescription: true,
           keyMoments: true,
+          // El contacto del día y quién pide, para el encabezado de la ficha: ésta es la
+          // pantalla que mira quien va a cubrir, y el teléfono de quien recibe es el dato que
+          // se busca en la puerta del lugar. Antes había que saltar a la ficha del pedido.
+          onSitePhone: true,
+          contactPhone: true,
+          client: {
+            select: { id: true, businessName: true, firstName: true, lastName: true },
+          },
         },
       },
       roles: {

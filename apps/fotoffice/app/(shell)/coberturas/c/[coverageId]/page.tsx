@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/page-header";
+import { Desplegable } from "@/components/ficha/desplegable";
+import { EncabezadoFicha, type InsigniaFicha } from "@/components/ficha/encabezado-ficha";
 import { EstadoCoberturaChip } from "@/components/coberturas/estado-chip";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
 import { requireCoveragesViewer } from "@/lib/coverages/access";
@@ -52,6 +53,11 @@ export const dynamic = "force-dynamic";
  * Postulaciones y equipo quedan con un bloque de "todavía no" a propósito: es la tanda
  * siguiente (ver el plan). Lo que sí vive acá — roles con sus cupos y la convocatoria — es lo
  * que esa tanda va a necesitar leer, así que la consulta ya lo trae.
+ *
+ * **Lo que es trabajo está a la vista; lo que es consulta, plegado**, igual que en la ficha del
+ * pedido: los datos, el coordinador, la convocatoria, el equipo y la galería quedan abiertos, y
+ * los dos historiales pasaron a secciones plegables con la cantidad de movimientos al lado del
+ * título. El encabezado es `EncabezadoFicha`, el mismo de la ficha del pedido y la del cliente.
  */
 export default async function FichaCoberturaPage({
   params,
@@ -222,6 +228,35 @@ export default async function FichaCoberturaPage({
         })
       : null;
 
+  /*
+    Las insignias del encabezado: de qué pedido sale esta cobertura, y quién la pidió. Una
+    cobertura se llama «Cobertura de la colecta anual» y eso sola no dice de quién es; el
+    nombre de la organización lleva a su ficha y el código, al pedido.
+  */
+  const nombreDeLaOng: string =
+    cobertura.request.client.businessName ??
+    `${cobertura.request.client.firstName ?? ""} ${cobertura.request.client.lastName ?? ""}`.trim();
+  const insignias: InsigniaFicha[] = [];
+  if (nombreDeLaOng) {
+    insignias.push({ texto: nombreDeLaOng, href: `/clientes/${cobertura.request.client.id}` });
+  }
+  insignias.push({
+    texto: cobertura.request.publicCode,
+    href: `/coberturas/${cobertura.request.id}`,
+  });
+
+  /*
+    El nombre del evento, sólo si no es el mismo que el de la cobertura. Casi siempre una
+    cobertura se llama igual que su evento y repetirlo sería ruido, pero cuando una jornada se
+    parte en dos turnos la cobertura se llama «Turno tarde» y sin esto la pantalla no diría de
+    qué evento es.
+  */
+  const horario = `${fechaHoraArgentina(cobertura.startsAt)} a ${fechaHoraArgentina(cobertura.endsAt)}`;
+  const subtitulo =
+    cobertura.request.eventTitle.trim() === cobertura.title.trim()
+      ? horario
+      : `${cobertura.request.eventTitle} · ${horario}`;
+
   // Sólo se nombra si hay algo que decir: "confirmo que no habrá otros" no es una advertencia.
   const otraCobertura =
     cobertura.request.otherCoverage &&
@@ -231,10 +266,17 @@ export default async function FichaCoberturaPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={cobertura.title}
-        description={`${cobertura.request.eventTitle} · ${cobertura.request.publicCode}`}
-        actions={
+      {/*
+        El mismo encabezado que la ficha del pedido y la del cliente. El teléfono que ofrece es
+        el de quien recibe el día del evento: esta es la pantalla que mira quien va a cubrir, y
+        ése es el número que necesita en la puerta del lugar.
+      */}
+      <EncabezadoFicha
+        titulo={cobertura.title}
+        subtitulo={subtitulo}
+        insignias={insignias}
+        telefono={cobertura.request.onSitePhone ?? cobertura.request.contactPhone}
+        acciones={
           <Link
             href={`/coberturas/${cobertura.request.id}`}
             className="fo-btn fo-btn-secondary text-sm"
@@ -242,11 +284,12 @@ export default async function FichaCoberturaPage({
             Ver el pedido
           </Link>
         }
+        etiquetas={
+          <div className="flex flex-wrap items-center gap-2">
+            <EstadoCoberturaChip status={cobertura.status} />
+          </div>
+        }
       />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <EstadoCoberturaChip status={cobertura.status} />
-      </div>
 
       <section className="fo-card space-y-4 p-5">
         <h2 className="text-base font-semibold">La cobertura</h2>
@@ -320,26 +363,47 @@ export default async function FichaCoberturaPage({
         lugaresCubiertos={estadosDeRol.reduce((t, e) => t + e.asignadasVivas, 0)}
       />
 
-      <GaleriaPanel
-        coverageId={cobertura.id}
-        workspaceId={workspace.id}
-        publico={puedeCoordinar ? "GESTOR" : "VOLUNTARIO"}
-        pagina={paginaDeGaleria}
-      />
+      {/*
+        La galería tiene su propia ancla porque es a donde apuntan los atajos de la bandeja y el
+        botón del encabezado del pedido: `#galeria` deja la pantalla justo en las fotos en vez
+        de arriba de todo.
 
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="text-base font-semibold">Historial de la cobertura</h2>
+        Va abierta, no plegada: cuando una cobertura ya entregó, las fotos son lo que se viene a
+        ver. Los dos historiales, en cambio, se consultan cuando algo no cuadra, y hasta ahora
+        eran dos tarjetas largas al final que había que pasar siempre.
+      */}
+      <div id="galeria" className="scroll-mt-4">
+        <GaleriaPanel
+          coverageId={cobertura.id}
+          workspaceId={workspace.id}
+          publico={puedeCoordinar ? "GESTOR" : "VOLUNTARIO"}
+          pagina={paginaDeGaleria}
+        />
+      </div>
+
+      <Desplegable
+        titulo="Historial de la cobertura"
+        detalle={detalleDeHistorial(historialCobertura.length)}
+      >
         <Historial eventos={historialCobertura} statusLabel={coverageStatusLabel} />
-      </section>
+      </Desplegable>
 
       {cobertura.call ? (
-        <section className="fo-card space-y-3 p-5">
-          <h2 className="text-base font-semibold">Historial de la convocatoria</h2>
+        <Desplegable
+          titulo="Historial de la convocatoria"
+          detalle={detalleDeHistorial(historialConvocatoria.length)}
+        >
           <Historial eventos={historialConvocatoria} statusLabel={callStatusLabel} />
-        </section>
+        </Desplegable>
       ) : null}
     </div>
   );
+}
+
+/** «3 movimientos» al lado del título, para saber si vale la pena abrirlo sin abrirlo. */
+function detalleDeHistorial(cuantos: number): string {
+  if (cuantos === 0) return "sin movimientos";
+  return `${cuantos} ${cuantos === 1 ? "movimiento" : "movimientos"}`;
 }
 
 function Dato({ label, valor, ancho }: { label: string; valor: string; ancho?: boolean }) {

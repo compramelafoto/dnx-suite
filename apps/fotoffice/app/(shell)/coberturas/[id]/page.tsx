@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { PageHeader } from "@/components/page-header";
+import { Desplegable } from "@/components/ficha/desplegable";
+import { EncabezadoFicha, type InsigniaFicha } from "@/components/ficha/encabezado-ficha";
 import { appUrl } from "@/lib/app-url";
 import { EstadoCoberturaChip, EstadoSolicitudChip } from "@/components/coberturas/estado-chip";
 import { LugarConfirmado } from "@/components/coberturas/lugar-confirmado";
@@ -37,6 +38,17 @@ export const dynamic = "force-dynamic";
  * después la cobertura que sale de él, y recién al final los datos y el historial. Antes la
  * decisión era la cuarta tarjeta y había que bajar buscándola; quien coordina entraba a decidir y
  * lo primero que encontraba era la dirección del evento.
+ *
+ * **Lo que es trabajo está a la vista; lo que es consulta, plegado.** La decisión, las coberturas
+ * y el panel de generar quedan abiertos. Las cuatro tarjetas de datos y el historial pasaron a
+ * ser secciones plegables con una pista de qué hay adentro («12 movimientos», «sin completar»),
+ * porque la bandeja dejó de ser sólo lo que está por venir: Foto Positiva cargó su histórico y
+ * tiene 593 pedidos, casi todos cerrados hace años. En uno de ésos no hay nada que decidir ni
+ * equipo que armar, y la pantalla eran nueve tarjetas largas, la mayoría vacías.
+ *
+ * El encabezado es `EncabezadoFicha`, el mismo que usan la ficha del cliente y la del socio: ahí
+ * viven el nombre, el estado, la organización y los botones para llamar o escribir. Que las tres
+ * fichas del panel se vean iguales no es prolijidad, es no tener que aprender tres pantallas.
  *
  * **Las tarjetas de datos son las tres secciones del formulario público** (ver
  * `REQUEST_FIELD_SECTIONS` en `lib/coverages/request-fields.ts`): «La actividad» es lo que la ONG
@@ -117,21 +129,64 @@ export default async function FichaSolicitudPage({
     tieneAppUrl: Boolean(appUrl()),
   });
 
+  /*
+    Las insignias del encabezado: quién lo pide y dónde. Son los dos datos con los que se
+    reconoce un pedido además del nombre, y el de la organización lleva a su ficha, que es a
+    dónde se va cuando hay que llamarla por algo que no es este evento.
+  */
+  const nombreDeLaOng: string =
+    solicitud.client.businessName ??
+    `${solicitud.client.firstName ?? ""} ${solicitud.client.lastName ?? ""}`.trim();
+  const insignias: InsigniaFicha[] = [];
+  if (nombreDeLaOng) {
+    insignias.push({ texto: nombreDeLaOng, href: `/clientes/${solicitud.clientId}` });
+  }
+  if (solicitud.city) insignias.push({ texto: solicitud.city });
+
+  /*
+    La primera cobertura cuya galería ya está emparejada con su álbum. Sin eso no se ofrece el
+    botón: el panel de galería mostraría «todavía no está emparejada», que es un viaje en falso.
+  */
+  const coberturaConGaleria =
+    solicitud.coverages.find((c) =>
+      c.deliverables.some((d) => d.kind === "GALERIA" && d.externalAlbumKey),
+    )?.id ?? null;
+
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={solicitud.eventTitle}
-        description={`${solicitud.publicCode} · ${fechaHoraArgentina(solicitud.startsAt)}`}
-        actions={
-          <Link href="/coberturas" className="fo-btn fo-btn-secondary text-sm">
-            Volver a la bandeja
-          </Link>
+      {/*
+        El encabezado de ficha que ya usan el cliente y el socio: nombre, de qué se trata en una
+        línea, y el contacto como botones para llamar, mandar WhatsApp o escribir sin tener que
+        bajar a buscarlo. El teléfono que ofrece es el de quien recibe ese día —el que se busca
+        apurado en la puerta de un lugar— y recién si no está, el de quien escribió el pedido.
+      */}
+      <EncabezadoFicha
+        titulo={solicitud.eventTitle}
+        subtitulo={`${solicitud.publicCode} · ${fechaHoraArgentina(solicitud.startsAt)}`}
+        insignias={insignias}
+        telefono={solicitud.onSitePhone ?? solicitud.contactPhone ?? solicitud.client.phone}
+        correo={solicitud.client.email}
+        acciones={
+          <>
+            {coberturaConGaleria ? (
+              <Link
+                href={`/coberturas/c/${coberturaConGaleria}#galeria`}
+                className="fo-btn fo-btn-secondary text-sm"
+              >
+                Ver la galería
+              </Link>
+            ) : null}
+            <Link href="/coberturas" className="fo-btn fo-btn-secondary text-sm">
+              Volver a la bandeja
+            </Link>
+          </>
+        }
+        etiquetas={
+          <div className="flex flex-wrap items-center gap-2">
+            <EstadoSolicitudChip status={solicitud.status} />
+          </div>
         }
       />
-
-      <div className="flex flex-wrap items-center gap-2">
-        <EstadoSolicitudChip status={solicitud.status} />
-      </div>
 
       {refuerzo ? (
         <p className="fo-card fo-alert-warning p-4 text-sm leading-relaxed">
@@ -218,8 +273,19 @@ export default async function FichaSolicitudPage({
         />
       ) : null}
 
-      <section className="fo-card space-y-4 p-5">
-        <h2 className="text-base font-semibold">La actividad</h2>
+      {/*
+        De acá para abajo es consulta, no trabajo: lo que la organización contestó, lo que
+        autorizó y lo que fue pasando. Va plegado, con el título y una pista de qué hay adentro.
+
+        «La actividad» arranca abierta porque es lo que se mira siempre —cuándo, dónde, con
+        quién—; las otras cuatro, cerradas. En un pedido cerrado del histórico, que es la
+        enorme mayoría de la bandeja, esto son cinco renglones en vez de cinco tarjetas largas
+        casi vacías.
+
+        Es `<details>` del navegador, no JavaScript: el buscador del navegador (Ctrl+F) encuentra
+        lo que está plegado y lo abre solo, y funciona sin esperar a que cargue nada.
+      */}
+      <Desplegable titulo="La actividad" abierto detalle={solicitud.city ?? undefined}>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <Dato
             label="Cuándo"
@@ -263,15 +329,17 @@ export default async function FichaSolicitudPage({
           <Dato label="Quién recibe ese día" valor={solicitud.onSiteContactName} />
           <DatoTelefono label="Su teléfono" telefono={solicitud.onSitePhone} />
         </dl>
-      </section>
+      </Desplegable>
 
       {/*
         Lo que la ONG pidió, que es con lo que se arma la convocatoria: cuánta gente hace falta,
         hasta cuándo hay tiempo, qué momentos no se pueden perder y hasta dónde autorizan a
         difundir. Siete de estos datos no se mostraban en ninguna pantalla.
       */}
-      <section className="fo-card space-y-4 p-5">
-        <h2 className="text-base font-semibold">Qué necesitan</h2>
+      <Desplegable
+        titulo="Qué necesitan"
+        detalle={hayNecesidad ? undefined : "sin completar"}
+      >
         {hayNecesidad ? (
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <Dato
@@ -308,10 +376,9 @@ export default async function FichaSolicitudPage({
             La organización no completó nada de esta parte del formulario.
           </p>
         )}
-      </section>
+      </Desplegable>
 
-      <section className="fo-card space-y-4 p-5">
-        <h2 className="text-base font-semibold">Quién lo pide</h2>
+      <Desplegable titulo="Quién lo pide" detalle={nombreDeLaOng || undefined}>
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           <Dato label="Organización" valor={solicitud.client.businessName} />
           <Dato label="Tipo de organización" valor={solicitud.orgKind} />
@@ -330,10 +397,12 @@ export default async function FichaSolicitudPage({
           <Dato label="Correo" valor={solicitud.client.email} />
           <DatoTelefono label="Teléfono" telefono={solicitud.contactPhone ?? solicitud.client.phone} />
         </dl>
-      </section>
+      </Desplegable>
 
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="text-base font-semibold">Permisos que dio</h2>
+      <Desplegable
+        titulo="Permisos que dio"
+        detalle={`${solicitud.consents.filter((c) => c.granted).length} de ${solicitud.consents.length}`}
+      >
         <ul className="space-y-1.5 text-sm">
           {solicitud.consents.map((c) => (
             <li key={c.id} className="flex gap-2">
@@ -347,10 +416,16 @@ export default async function FichaSolicitudPage({
             </li>
           ))}
         </ul>
-      </section>
+      </Desplegable>
 
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="text-base font-semibold">Historial</h2>
+      <Desplegable
+        titulo="Historial"
+        detalle={
+          historial.length === 0
+            ? "sin movimientos"
+            : `${historial.length} ${historial.length === 1 ? "movimiento" : "movimientos"}`
+        }
+      >
         {historial.length === 0 ? (
           <p className="text-sm text-[var(--fo-muted)]">Todavía no pasó nada.</p>
         ) : (
@@ -370,7 +445,7 @@ export default async function FichaSolicitudPage({
             ))}
           </ul>
         )}
-      </section>
+      </Desplegable>
     </div>
   );
 }
