@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient, VideoCategory } from "@/lib/prisma";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { resolveClientMarketplaceFeePercent } from "@/lib/pricing/client-price";
 import { toPublicVideoDto, type PublicVideoDto } from "@/lib/videos/public-video-dto";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import {
   buildPublicVideoListDiagnostics,
   devDiagnosticsPayload,
@@ -95,12 +96,15 @@ export async function listPublicReadyVideosForAlbum(
 
   // El fee se resuelve una vez por listado, no por video: es el mismo para todos
   // los videos del álbum y cada consulta cuesta una ida a la base.
+  // La moneda decide el precio: en un álbum internacional el video se muestra en
+  // esa moneda, con el 15 % del piloto, y no con el fee argentino.
+  const album = await prisma.album.findUnique({
+    where: { id: albumId },
+    select: { userId: true, selectedLabId: true, currency: true },
+  });
+  const intlCurrency = album && shouldUseIntlFlow(album.currency) ? album.currency : null;
   let feePercent = options?.feePercent;
-  if (feePercent == null) {
-    const album = await prisma.album.findUnique({
-      where: { id: albumId },
-      select: { userId: true, selectedLabId: true },
-    });
+  if (feePercent == null && !intlCurrency) {
     feePercent = await resolveClientMarketplaceFeePercent({
       photographerId: album?.userId ?? null,
       labId: album?.selectedLabId ?? null,
@@ -139,7 +143,7 @@ export async function listPublicReadyVideosForAlbum(
   logPublicVideoListDiagnostics(diagnostics);
 
   const videos = filtered.map((v) =>
-    toPublicVideoDto(v as typeof v & { category: VideoCategory }, feePercent)
+    toPublicVideoDto(v as typeof v & { category: VideoCategory }, feePercent ?? 0, intlCurrency)
   );
 
   return {

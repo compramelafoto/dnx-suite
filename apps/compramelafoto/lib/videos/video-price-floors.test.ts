@@ -56,3 +56,24 @@ describe("mínimos de venta de video", () => {
     assert.equal(p.priceLabel, "$27.600");
   });
 });
+
+describe("precio de video en un álbum internacional", () => {
+  it("no aplica los mínimos en pesos argentinos", async () => {
+    const { resolveVideoPriceCents } = await import("./video-validation");
+    // 250 MXN: muy por debajo del mínimo argentino, válido en México.
+    assert.equal(resolveVideoPriceCents("REEL", 25_000, { intl: true }), 25_000);
+  });
+  it("sin precio queda en 0 (no se vende hasta que lo cargue)", async () => {
+    const { resolveVideoPriceCents } = await import("./video-validation");
+    assert.equal(resolveVideoPriceCents("REEL", null, { intl: true }), 0);
+  });
+  it("rechaza un precio de 0 o negativo cargado a mano", async () => {
+    const { resolveVideoPriceCents, VideoValidationError } = await import("./video-validation");
+    assert.throws(() => resolveVideoPriceCents("REEL", 0, { intl: true }), VideoValidationError);
+    assert.throws(() => resolveVideoPriceCents("REEL", -100, { intl: true }), VideoValidationError);
+  });
+  it("en pesos argentinos el mínimo sigue igual", async () => {
+    const { resolveVideoPriceCents, VideoValidationError } = await import("./video-validation");
+    assert.throws(() => resolveVideoPriceCents("REEL", 25_000), VideoValidationError);
+  });
+});

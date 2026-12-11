@@ -3,6 +3,7 @@ import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { loadCartVideos } from "@/lib/videos/create-video-order";
 import { quoteVideoCart } from "@/lib/videos/video-cart";
 import { addVideosToOrderTotals } from "@/lib/videos/mixed-order-totals";
+import { parseVideoIdsFromBody } from "@/lib/videos/video-ids";
 import { prisma } from "@/lib/prisma";
 import { CheckoutPaymentSource, OrderOrigin, Prisma } from "@prisma/client";
 import { computeCheckoutTotals } from "@/lib/pricing/pricing-engine";
@@ -335,7 +336,7 @@ export async function POST(
     }));
 
     // CLF internacional (piloto): un álbum en otra moneda no pasa por el motor de precios argentino.
-    // Solo fotos digitales, precio del álbum + 15 %, cobro con el Mercado Pago del fotógrafo.
+    // Fotos digitales (y videos, si los hay), precio del fotógrafo + 15 %, cobro con su propio Mercado Pago.
     if (shouldUseIntlFlow(album.currency)) {
       if (carritoEvento || canjeVoucher || pagoSimulado) {
         return NextResponse.json(
@@ -353,6 +354,7 @@ export async function POST(
         },
         items: normalizedItems,
         photoIdForFileKey: (fileKey) => fileKeyToPhoto.get(fileKey)?.id ?? null,
+        videoIds: isVideoMvpEnabled() ? parseVideoIdsFromBody(body?.videoIds) : [],
         buyer: {
           email: normalizedBuyerEmail,
           userId: authUser?.id ?? null,
@@ -596,11 +598,7 @@ export async function POST(
     //
     // Sin videoIds, todo lo que sigue devuelve los mismos números que antes:
     // addVideosToOrderTotals tiene un test que lo garantiza.
-    const requestedVideoIds = !carritoEvento && Array.isArray(body?.videoIds)
-      ? body.videoIds
-          .map((n: unknown) => parseInt(String(n), 10))
-          .filter((n: number) => Number.isFinite(n) && n > 0)
-      : [];
+    const requestedVideoIds = !carritoEvento ? parseVideoIdsFromBody(body?.videoIds) : [];
 
     let videoQuote: Awaited<ReturnType<typeof quoteVideoCart>> | null = null;
     let videoFeePercent = 0;

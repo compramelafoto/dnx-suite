@@ -23,18 +23,26 @@ export function roundToWholeUnits(stored: number, currency: string): number {
 }
 
 /**
- * Precio del fotógrafo + 15 % de comisión, en la unidad guardada de la moneda.
+ * Subtotal del fotógrafo + 15 % de comisión, en la unidad guardada de la moneda.
  * En COP y CLP la comisión se redondea a unidades enteras para que Mercado Pago acepte el total.
  */
+export function computeIntlTotalsFromSubtotal(subtotalStored: number, currency: string): {
+  subtotalStored: number;
+  commissionStored: number;
+  totalStored: number;
+} {
+  const raw = Math.round((subtotalStored * INTL_COMMISSION_PERCENT) / 100);
+  const commissionStored = MP_WHOLE_UNIT_CURRENCIES.has(currency) ? roundToWholeUnits(raw, currency) : raw;
+  return { subtotalStored, commissionStored, totalStored: subtotalStored + commissionStored };
+}
+
+/** Precio por foto × cantidad de fotos, + 15 % de comisión. */
 export function computeIntlDigitalTotals(params: { unitPriceStored: number; photoCount: number; currency: string }): {
   subtotalStored: number;
   commissionStored: number;
   totalStored: number;
 } {
-  const subtotalStored = params.unitPriceStored * params.photoCount;
-  const raw = Math.round((subtotalStored * INTL_COMMISSION_PERCENT) / 100);
-  const commissionStored = MP_WHOLE_UNIT_CURRENCIES.has(params.currency) ? roundToWholeUnits(raw, params.currency) : raw;
-  return { subtotalStored, commissionStored, totalStored: subtotalStored + commissionStored };
+  return computeIntlTotalsFromSubtotal(params.unitPriceStored * params.photoCount, params.currency);
 }
 
 export type IntlSaleBlock =
@@ -58,13 +66,17 @@ export function canSellIntl(input: {
   unitPriceStored: number | null;
   /** Álbum dentro de un evento (puede cobrar el organizador): fuera del piloto. */
   inEvent: boolean;
+  /** Fotos del pedido. Con 0 (sólo videos) no hace falta precio por foto. Sin dato, se exige. */
+  photoCount?: number;
 }): { ok: true } | { ok: false; block: IntlSaleBlock } {
   if (!input.pilot) return { ok: false, block: "NOT_PILOT" };
   if (input.inEvent) return { ok: false, block: "EVENT_ALBUM" };
   if (!input.mpConnected) return { ok: false, block: "NO_MP" };
   if (input.mpCurrency !== input.albumCurrency) return { ok: false, block: "MP_COUNTRY_MISMATCH" };
   if (!input.allDigital) return { ok: false, block: "NOT_DIGITAL_ONLY" };
-  if (!input.unitPriceStored || input.unitPriceStored <= 0) return { ok: false, block: "NO_PRICE" };
+  if (input.photoCount !== 0 && (!input.unitPriceStored || input.unitPriceStored <= 0)) {
+    return { ok: false, block: "NO_PRICE" };
+  }
   if (!input.hasFx) return { ok: false, block: "NO_FX" };
   if (input.balanceUsdCents <= 0) return { ok: false, block: "NO_BALANCE" };
   return { ok: true };

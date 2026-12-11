@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { albumSellsInForeignCurrency } from "@/lib/international/album-currency";
 import { prisma } from "@/lib/prisma";
 import { getR2ObjectMetadata } from "@/lib/r2-client";
 import { ensureAlbumUploadAccess, ensureMpConnected } from "../../../photos/upload-helpers";
@@ -78,7 +79,9 @@ export async function POST(
     let priceCents: number;
     try {
       const rawPrice = body?.priceCents != null ? Number(body.priceCents) : null;
-      priceCents = resolveVideoPriceCents(validatedCategory, rawPrice);
+      priceCents = resolveVideoPriceCents(validatedCategory, rawPrice, {
+        intl: await albumSellsInForeignCurrency(albumId),
+      });
     } catch (e) {
       if (e instanceof VideoValidationError) {
         return NextResponse.json({ error: e.message }, { status: 400 });

@@ -9,6 +9,7 @@ import Textarea from "@/components/ui/Textarea";
 import EventFolderAlbumTreePicker from "@/components/dashboard/EventFolderAlbumTreePicker";
 import AlbumVideoEditModal from "@/components/dashboard/album-videos/AlbumVideoEditModal";
 import { formatARS } from "@/lib/lab/helpers";
+import { formatVideoPriceCents, priceInputToVideoCents } from "@/lib/international/money";
 import { isVideoMvpEnabledClient } from "@/lib/videos/video-feature-flag";
 import {
   VIDEO_CATEGORIES,
@@ -171,6 +172,9 @@ export default function AlbumVideosSection({
     centsToPesosInput(defaultPriceForCategory("OTHER"))
   );
   const [batchEventFolderId, setBatchEventFolderId] = useState("");
+  // Moneda del álbum. En uno internacional el precio va en esa moneda y sin los mínimos en pesos.
+  const [currency, setCurrency] = useState("ARS");
+  const intl = currency !== "ARS";
 
   const [editingVideo, setEditingVideo] = useState<VideoAssetDto | null>(null);
 
@@ -186,6 +190,7 @@ export default function AlbumVideosSection({
         throw new Error(data?.error || "No se pudieron cargar los videos");
       }
       setVideos(Array.isArray(data.videos) ? data.videos : []);
+      if (typeof data.currency === "string" && data.currency) setCurrency(data.currency);
     } catch (e: unknown) {
       if (!opts?.silent) {
         const msg = e instanceof Error ? e.message : "Error cargando videos";
@@ -201,8 +206,9 @@ export default function AlbumVideosSection({
   }, [refreshVideos]);
 
   useEffect(() => {
-    setBatchPricePesos(centsToPesosInput(defaultPriceForCategory(batchCategory)));
-  }, [batchCategory]);
+    // En un álbum internacional no hay precio sugerido: lo pone el fotógrafo en su moneda.
+    setBatchPricePesos(intl ? "" : centsToPesosInput(defaultPriceForCategory(batchCategory)));
+  }, [batchCategory, intl]);
 
   const needsProcessingPoll = videoNeedsProcessingPoll(videos);
 
@@ -218,10 +224,10 @@ export default function AlbumVideosSection({
     return {
       category: batchCategory,
       description: batchDescription.trim(),
-      priceCents: pesosInputToCents(batchPricePesos),
+      priceCents: intl ? priceInputToVideoCents(batchPricePesos) : pesosInputToCents(batchPricePesos),
       eventFolderId: batchEventFolderId,
     };
-  }, [batchCategory, batchDescription, batchPricePesos, batchEventFolderId]);
+  }, [batchCategory, batchDescription, batchPricePesos, batchEventFolderId, intl]);
 
   useEffect(() => {
     queueRef.current = queue;
@@ -497,12 +503,18 @@ export default function AlbumVideosSection({
 
               <label className="block w-full min-w-0">
                 <span className="block text-sm font-medium text-[#374151] mb-1">
-                  Precio por defecto (ARS). Mín.{" "}
-                  {formatARS(VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[batchCategory] / 100)}
+                  {intl ? (
+                    <>Precio por defecto ({currency}). Tu cliente paga este precio + 15 %</>
+                  ) : (
+                    <>
+                      Precio por defecto (ARS). Mín.{" "}
+                      {formatARS(VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[batchCategory] / 100)}
+                    </>
+                  )}
                 </span>
                 <Input
                   type="number"
-                  min={VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[batchCategory] / 100}
+                  min={intl ? 0 : VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[batchCategory] / 100}
                   value={batchPricePesos}
                   onChange={(e) => setBatchPricePesos(e.target.value)}
                   className="w-full"
@@ -708,7 +720,12 @@ export default function AlbumVideosSection({
                           <ProcessingBadge status={video.processingStatus} />
                         </div>
                         <p className="ds-readable-text text-sm text-[#6b7280] m-0">
-                          {video.categoryLabel} · {formatARS(video.priceCents / 100)}
+                          {video.categoryLabel} ·{" "}
+                          {intl
+                            ? video.priceCents > 0
+                              ? formatVideoPriceCents(video.priceCents, currency)
+                              : "Sin precio: no se vende hasta que le pongas uno"
+                            : formatARS(video.priceCents / 100)}
                           {video.sellEnabled ? "" : " · No a la venta"}
                         </p>
                         {awaitingWorker ? (
@@ -773,6 +790,7 @@ export default function AlbumVideosSection({
         albumId={albumId}
         video={editingVideo}
         eventId={eventId}
+        currency={currency}
         onClose={() => setEditingVideo(null)}
         onSaved={handleVideoSaved}
       />

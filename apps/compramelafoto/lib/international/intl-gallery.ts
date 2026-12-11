@@ -32,3 +32,12 @@ export function parseIntlCheckoutPhotoIds(raw: string | null | undefined): numbe
   }
   return out;
 }
+
+/** URL de la compra internacional con las fotos y los videos elegidos. */
+export function buildIntlCheckoutUrl(albumId: number, photoIds: number[], videoIds: number[]): string {
+  const q = new URLSearchParams();
+  if (photoIds.length > 0) q.set("fotos", photoIds.join(","));
+  if (videoIds.length > 0) q.set("videos", videoIds.join(","));
+  const qs = q.toString();
+  return `/a/${albumId}/comprar-intl${qs ? `?${qs}` : ""}`;
+}
