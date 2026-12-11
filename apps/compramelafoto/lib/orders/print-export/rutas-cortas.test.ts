@@ -5,6 +5,7 @@ import {
   LARGO_MAXIMO_RUTA,
   acabadoCorto,
   ajustarRuta,
+  cantidadDeCopias,
   carpetaDeImpresion,
   carpetaDePedido,
   nombreDeCopia,
@@ -29,8 +30,8 @@ describe("rutas cortas del ZIP de impresión", () => {
   it("nombres largos se recortan sin dejar espacios ni puntos al final", () => {
     assert.equal(carpetaDePedido("3888", "María Fernanda González Rodríguez de la Torre"), "3888 Maria Fernanda Gonzalez");
     assert.equal(
-      nombreDeCopia(2, "DSC_20261012_evento_casamiento_salon_principal_toma_final_editada.JPG"),
-      "2x DSC_20261012_evento_casamiento_salon_pri.jpg"
+      nombreDeCopia(2, "DSC_20261012_evento_casamiento_salon_principal_toma_final_editada.JPG", "15x21"),
+      "(2 COPIAS) 15x21 CM - DSC_20261012_eve.jpg"
     );
     const carpeta = carpetaDeImpresion({
       tamano: "15x21",
@@ -44,9 +45,34 @@ describe("rutas cortas del ZIP de impresión", () => {
     const ruta = [
       carpetaDeImpresion({ tamano: "15x21", acabado: "Semimate", producto: "Foto individual con la seño y el grupo completo" }),
       carpetaDePedido("123456", "María Fernanda González Rodríguez de la Torre"),
-      nombreDeCopia(12, "DSC_20261012_evento_casamiento_salon_principal_toma_final_editada.jpg"),
+      nombreDeCopia(12, "DSC_20261012_evento_casamiento_salon_principal_toma_final_editada.jpg", "15x21"),
     ].join("/");
     assert.ok(ruta.length <= LARGO_MAXIMO_RUTA, `${ruta.length}: ${ruta}`);
+  });
+
+  it("la cantidad de copias va escrita entera y primero, nunca como 2x", () => {
+    assert.equal(nombreDeCopia(1, "IMG_1.jpg", "13x18"), "(1 COPIA) 13x18 CM - IMG_1.jpg");
+    assert.equal(nombreDeCopia(2, "IMG_1.jpg", "13x18 cm"), "(2 COPIAS) 13x18 CM - IMG_1.jpg");
+    assert.equal(nombreDeCopia(10, "IMG_1.jpg", "10 x 15"), "(10 COPIAS) 10x15 CM - IMG_1.jpg");
+    assert.equal(nombreDeCopia(1, "IMG_1.jpg", "Carnet"), "(1 COPIA) Carnet - IMG_1.jpg");
+    assert.equal(nombreDeCopia(3, "IMG_1.jpg"), "(3 COPIAS) - IMG_1.jpg");
+    assert.equal(cantidadDeCopias(1), "(1 COPIA)");
+    assert.equal(cantidadDeCopias(25), "(25 COPIAS)");
+  });
+
+  it("si la ruta es larga se recorta el nombre de la foto, no la cantidad", () => {
+    const usadas = new Set<string>();
+    const real = [
+      carpetaDePedido("123456", "María Fernanda González Rodríguez de la Torre"),
+      carpetaDeImpresion({ tamano: "15x21", acabado: "Semimate", producto: "Foto individual con la seño y el grupo completo" }),
+      nombreDeCopia(12, "DSC_20261012_evento_casamiento.jpg", "15x21"),
+    ].join("/");
+    const a = ajustarRuta(real, usadas);
+    assert.ok(a.length <= LARGO_MAXIMO_RUTA, a);
+    assert.ok(a.includes("/(12 COPIAS) 15x21 CM - "), a);
+    // Carpeta absurda: la ruta se pasa del tope antes que perder la cantidad o el tamaño.
+    const extrema = ajustarRuta(`${"Carpeta larga ".repeat(8).trim()}/${nombreDeCopia(4, "foto.jpg", "15x21")}`, usadas);
+    assert.ok(extrema.includes("/(4 COPIAS) 15x21 CM - "), extrema);
   });
 
   it("ajustarRuta recorta el archivo (no la extensión) y numera repetidos", () => {

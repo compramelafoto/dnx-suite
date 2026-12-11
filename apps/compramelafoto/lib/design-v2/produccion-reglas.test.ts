@@ -179,7 +179,9 @@ test("el plan del lote: todo en una carpeta, números de la lista completa y fal
 test("copia pedida aparte: empieza como el librito del mismo alumno", async () => {
   const { nombreDeCopiaDelLote, nombreDeArchivo } = await import("./produccion-reglas");
   const libro = { id: 165, alumno: "Celoria Pedro", curso: "7º A", colegio: "Colegio San Patricio" };
-  const copia = nombreDeCopiaDelLote(1, libro, 12, "15x21 Mate", "1x DSC_1234.jpg");
-  assert.equal(copia, "001 - 7 A - Celoria Pedro - 15x21 Mate - 1x DSC_1234.jpg");
+  const copia = nombreDeCopiaDelLote(1, libro, 12, "Mate", "(1 COPIA) 15x21 CM - DSC_1234.jpg");
+  assert.equal(copia, "001 - 7 A - Celoria Pedro - (1 COPIA) 15x21 CM Mate - DSC_1234.jpg");
+  const sinAcabado = nombreDeCopiaDelLote(1, libro, 12, "", "(3 COPIAS) 13x18 CM - DSC_1234.jpg");
+  assert.equal(sinAcabado, "001 - 7 A - Celoria Pedro - (3 COPIAS) 13x18 CM - DSC_1234.jpg");
   assert.ok(nombreDeArchivo(1, libro, 12).startsWith("001 - 7 A - Celoria Pedro"));
 });

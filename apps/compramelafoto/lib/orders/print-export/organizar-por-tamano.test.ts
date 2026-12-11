@@ -13,7 +13,7 @@ import { carpetaDeImpresion, nombreDeCopia } from "./rutas-cortas";
 function copia(folder: string, tamano: string, acabado: string, copias: number, foto: string): PrintExportFile {
   const producto = "Foto impresa";
   const impresion = { producto, acabado, tamano, copias };
-  const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(copias, foto)}`;
+  const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(copias, foto, impresion.tamano)}`;
   return {
     zipPath,
     r2Key: `fotos/${foto}`,
@@ -50,10 +50,10 @@ describe("organizarPorTamano", () => {
     const { plans } = organizarPorTamano(planes());
     const rutas = plans.flatMap((p) => p.files.map((f) => f.zipPath));
     assert.deepEqual(rutas, [
-      `10x15 Brillo/${JUAN}/2x IMG_1.jpg`,
-      `15x21 Mate/${JUAN}/1x IMG_2.jpg`,
+      `10x15 Brillo/${JUAN}/(2 COPIAS) 10x15 CM - IMG_1.jpg`,
+      `15x21 Mate/${JUAN}/(1 COPIA) 15x21 CM - IMG_2.jpg`,
       `Foto grupal/${JUAN}/Diseno 12.pdf`,
-      `10x15 Brillo/${ANA}/3x DSC_9.jpg`,
+      `10x15 Brillo/${ANA}/(3 COPIAS) 10x15 CM - DSC_9.jpg`,
     ]);
   });
 
@@ -62,7 +62,7 @@ describe("organizarPorTamano", () => {
     assert.equal(plans[0]!.folder, `${CARPETA_CONTROL}/${JUAN}`);
     assert.equal(
       plans[0]!.files[0]!.manifestLine,
-      `Foto impresa | Brillo | 10x15 | 2 | 10x15 Brillo/${JUAN}/2x IMG_1.jpg`
+      `Foto impresa | Brillo | 10x15 | 2 | 10x15 Brillo/${JUAN}/(2 COPIAS) 10x15 CM - IMG_1.jpg`
     );
   });
 
@@ -79,10 +79,10 @@ describe("organizarPorTamano", () => {
     const { plans, resumen } = organizarPorTamano(planes(), { separarClientes: false });
     const rutas = plans.flatMap((p) => p.files.map((f) => f.zipPath));
     assert.deepEqual(rutas, [
-      "10x15 Brillo/123 2x IMG_1.jpg",
-      "15x21 Mate/123 1x IMG_2.jpg",
+      "10x15 Brillo/123 (2 COPIAS) 10x15 CM - IMG_1.jpg",
+      "15x21 Mate/123 (1 COPIA) 15x21 CM - IMG_2.jpg",
       "Foto grupal/123 Diseno 12.pdf",
-      "10x15 Brillo/45 3x DSC_9.jpg",
+      "10x15 Brillo/45 (3 COPIAS) 10x15 CM - DSC_9.jpg",
     ]);
     // El control por cliente sigue estando, y el resumen sigue diciendo de quién es cada pedido.
     assert.equal(plans[1]!.folder, `${CARPETA_CONTROL}/${ANA}`);
@@ -100,8 +100,8 @@ describe("organizarPorTamano", () => {
     execFileSync("unzip", ["-tq", zip]);
     const entradas = execFileSync("unzip", ["-Z1", zip], { encoding: "utf8" }).trim().split("\n").sort();
     assert.deepEqual(entradas, [
-      `10x15 Brillo/${ANA}/3x DSC_9.jpg`,
-      `10x15 Brillo/${JUAN}/2x IMG_1.jpg`,
+      `10x15 Brillo/${ANA}/(3 COPIAS) 10x15 CM - DSC_9.jpg`,
+      `10x15 Brillo/${JUAN}/(2 COPIAS) 10x15 CM - IMG_1.jpg`,
       `${CARPETA_CONTROL}/${ANA}/AVISO.txt`,
       `${CARPETA_CONTROL}/${ANA}/MANIFEST.txt`,
       `${CARPETA_CONTROL}/${ANA}/RESUMEN_PEDIDO.pdf`,
