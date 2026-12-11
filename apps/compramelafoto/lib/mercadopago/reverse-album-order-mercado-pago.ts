@@ -1,4 +1,5 @@
 import { OrderOrigin, OrderStatus, Prisma } from "@/lib/prisma";
+import { reverseForeignReferrerCredit } from "@/lib/referral/foreign-referrer-credit-deps";
 import { prisma } from "@/lib/prisma";
 import { revokeOrderDownloadTokens } from "@/lib/download-tokens";
 import { registerAuditEvent } from "@/lib/antifraud/audit";
@@ -139,6 +140,9 @@ export async function reverseAlbumOrderMercadoPagoIfWasPaid(params: {
   } catch (err: unknown) {
     console.error("reverseAlbumOrder: printOrder mirror", err);
   }
+
+  // Quien recomendó desde otro país recibió crédito en dólares: se descuenta (no lanza).
+  await reverseForeignReferrerCredit(`ALBUM_ORDER:${orderId}`);
 
   try {
     await prisma.referralEarning.updateMany({

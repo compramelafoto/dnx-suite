@@ -132,7 +132,7 @@ function ReferralStepsCard() {
         <strong>¿Conocés fotógrafos en México, Colombia, Perú, Chile o Uruguay?</strong> Compartiles la página
         «Fotógrafos de otros países». Cuando venden, ganás la mitad de la comisión durante su primer año, igual
         que con los de Argentina: si vivís en Argentina, en pesos, en este mismo panel; si vivís en otro país, como saldo en
-        dólares para pagar tus propias comisiones.
+        dólares para pagar tus propias comisiones (también cuando recomendás a fotógrafos argentinos).
       </p>
     </Card>
   );

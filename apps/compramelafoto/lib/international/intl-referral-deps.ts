@@ -2,6 +2,7 @@ import { ReferralProgram, prisma } from "@/lib/prisma";
 import { addCreditMovement, isUniqueViolation } from "@/lib/credits/store";
 import { ensureFxRate } from "./fx-store";
 import type { IntlReferralDeps } from "./intl-referral";
+import { referralCreditRef } from "@/lib/referral/foreign-referrer-credit";
 
 export const defaultIntlReferralDeps: IntlReferralDeps = {
   loadCommission: async (orderId) => {
@@ -44,6 +45,7 @@ export const defaultIntlReferralDeps: IntlReferralDeps = {
       expiresAt: p.expiresAt,
       amountMinor: p.amountUsdCents,
       orderId: p.orderId,
+      externalRef: referralCreditRef(`ALBUM_ORDER:${p.orderId}`),
       note: p.note,
     }),
   addArsEarning: async (p) => {

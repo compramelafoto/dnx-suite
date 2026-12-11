@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reverseForeignReferrerCredit } from "@/lib/referral/foreign-referrer-credit-deps";
 import { prisma } from "@/lib/prisma";
 import { calculateOrderCommissions } from "@/lib/services/commissionService";
 import { feeFromTotal } from "@/lib/pricing/fee-formula";
@@ -465,6 +466,7 @@ export async function POST(req: Request) {
               statusUpdatedAt: new Date(),
             },
           });
+          await reverseForeignReferrerCredit(`PRINT_ORDER:${orderId}`);
           try {
             await prisma.referralEarning.updateMany({
               where: { saleRef: `PRINT_ORDER:${orderId}` },

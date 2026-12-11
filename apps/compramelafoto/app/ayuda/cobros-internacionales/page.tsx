@@ -170,7 +170,9 @@ export default function CobrosInternacionalesAyudaPage() {
                 <p>
                   Sí. Si un fotógrafo se registra con tu link de Referidos y vende, ganás la mitad de la comisión de cada
                   venta durante su primer año. Si vivís en otro país, se te acredita como saldo en dólares para pagar tus propias comisiones
-                  (vence a los 12 meses). Si vivís en Argentina, lo ves en pesos en tu sección Referidos.
+                  (vence a los 12 meses). Si vivís en Argentina, lo ves en pesos en tu sección Referidos. Da igual
+                  de qué país sea el fotógrafo que recomendás: si vivís afuera y recomendás a uno argentino, también te
+                  llega en dólares a tu saldo.
                 </p>
               </div>
               <div>
