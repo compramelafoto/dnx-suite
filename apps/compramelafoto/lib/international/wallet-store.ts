@@ -12,7 +12,8 @@ import {
   findFirstCreditOfType,
   listCreditMovements,
 } from "@/lib/credits/store";
-import { ADVANCE_USD_CENTS, isIntlPilotUser } from "./pilot";
+import { ADVANCE_USD_CENTS } from "./pilot";
+import { userUsesIntlWallet } from "./intl-eligibility";
 import { computeWallet } from "./wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,7 +30,7 @@ export async function getWalletState(userId: number) {
 
 /** Da el adelanto de 25 USD una sola vez por cuenta de Mercado Pago. */
 export async function ensureAdvanceGranted(userId: number): Promise<"GRANTED" | "ALREADY" | "NOT_ELIGIBLE"> {
-  if (!isIntlPilotUser(userId)) return "NOT_ELIGIBLE";
+  if (!(await userUsesIntlWallet(userId))) return "NOT_ELIGIBLE";
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { mpUserId: true } });
   const mpUserId = user?.mpUserId ? String(user.mpUserId) : null;
   if (!mpUserId) return "NOT_ELIGIBLE";

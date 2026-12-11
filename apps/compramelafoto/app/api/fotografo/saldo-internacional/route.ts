@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
-import { isIntlPilotUser } from "@/lib/international/pilot";
+import { userUsesIntlWallet } from "@/lib/international/intl-eligibility";
 import { walletView } from "@/lib/international/topup-service";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const { error, user } = await requireAuth([Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER]);
   if (error || !user) return NextResponse.json({ error: error || "No autorizado." }, { status: 401 });
-  if (!isIntlPilotUser(user.id)) return NextResponse.json({ error: "No disponible." }, { status: 404 });
+  if (!(await userUsesIntlWallet(user.id))) return NextResponse.json({ error: "No disponible." }, { status: 404 });
   try {
     return NextResponse.json(await walletView(user.id));
   } catch {
