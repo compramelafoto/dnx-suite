@@ -7,7 +7,15 @@ import {
   MIN_PAYOUT_PESOS,
   availableEarningWhere,
   evaluatePayoutEligibility,
+  nextPendingPayoutState,
 } from "./balance-rules";
+
+{
+  // Saldo usado como descuento en sus ventas: el pedido baja o se cierra; nunca sube.
+  assert.deepEqual(nextPendingPayoutState({ requestedPesos: 18075, availablePesos: 0 }), { amountCents: 0, cancel: true });
+  assert.deepEqual(nextPendingPayoutState({ requestedPesos: 9034, availablePesos: 59740 }), { amountCents: 9034, cancel: false });
+  assert.deepEqual(nextPendingPayoutState({ requestedPesos: 9034, availablePesos: 5000 }), { amountCents: 5000, cancel: false });
+}
 
 {
   assert.equal(MIN_PAYOUT_PESOS, 1);

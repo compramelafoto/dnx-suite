@@ -59,6 +59,17 @@ export async function POST(
       orderBy: { createdAt: "asc" },
     });
 
+    // No se paga más de lo que queda: el saldo pudo usarse como descuento en sus ventas.
+    const availableCents = earnings.reduce((sum, e) => sum + e.referralAmountCents, 0);
+    if (availableCents < payoutRequest.amountCents) {
+      return NextResponse.json(
+        {
+          error: `El referidor ya no tiene saldo para este pedido: pidió $${payoutRequest.amountCents} y le quedan $${availableCents} (el resto se usó como descuento en sus ventas o se revirtió por un reembolso).`,
+        },
+        { status: 409 }
+      );
+    }
+
     let remaining = payoutRequest.amountCents;
     const toMark: number[] = [];
     for (const e of earnings) {

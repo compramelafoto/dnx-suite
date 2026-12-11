@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { recalcPendingPayoutRequestsForReferrers } from "@/lib/referral/recalc-pending-payout-requests";
 
 type PendingEarning = { id: number; referralAmountCents: number };
 
@@ -104,4 +105,11 @@ export async function consumeReferralEarningsForDiscount(
       });
     }
   });
+
+  // Si tenía un pedido de cobro abierto, que no quede por un saldo que ya se usó.
+  try {
+    await recalcPendingPayoutRequestsForReferrers([referrerUserId]);
+  } catch (err) {
+    console.error("consumeReferralEarningsForDiscount: recalc pedidos de cobro", err);
+  }
 }
