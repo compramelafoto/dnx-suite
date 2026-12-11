@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const DEFAULT_DAYS = 90;
@@ -44,7 +44,7 @@ export async function computePhotographerSalesRanking(
   const [albumBilling, printBilling] = await Promise.all([
     prisma.order.findMany({
       where: {
-        ...excludeTestOrderWhere,
+        ...excludeTestArsOrderWhere,
         status: "PAID",
         createdAt: { gte: cutoff },
       },

@@ -1,5 +1,5 @@
 import type { PrismaClient, PrintOrderType } from "@prisma/client";
-import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
 
 const TZ = "America/Argentina/Buenos_Aires";
 
@@ -125,7 +125,7 @@ export async function computeSalesDailyAvgByMonth(
       select: { createdAt: true, total: true, orderType: true },
     }),
     prisma.order.findMany({
-      where: { ...excludeTestOrderWhere, status: "PAID", createdAt: { gte: rangeStart } },
+      where: { ...excludeTestArsOrderWhere, status: "PAID", createdAt: { gte: rangeStart } },
       select: {
         createdAt: true,
         items: { select: { subtotalCents: true, productType: true } },

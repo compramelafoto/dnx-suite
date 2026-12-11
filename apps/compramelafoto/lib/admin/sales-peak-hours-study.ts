@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
-import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const PERIOD_DAYS = 90;
@@ -142,7 +142,7 @@ export async function computeSalesPeakHoursStudy(
       select: { createdAt: true, total: true },
     }),
     prisma.order.findMany({
-      where: { ...excludeTestOrderWhere, status: "PAID", createdAt: { gte: rangeStart } },
+      where: { ...excludeTestArsOrderWhere, status: "PAID", createdAt: { gte: rangeStart } },
       select: { createdAt: true, totalCents: true },
     }),
   ]);
