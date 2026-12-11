@@ -32,7 +32,7 @@ export type PedidoDelSobre = {
   cliente: string; // nombre completo del comprador
   comprador: { userId: number | null; email: string | null };
   pedido: number | null; // número visible
-  contenido: string; // "2× 13x18 · 1× 15x21 · 3 digitales"
+  contenido: string; // "2× 13x18 · 1× 15x21 · 1 librito": sólo lo que va en el sobre
   fotos: Array<{ photoId: number; tipos: string[] }>;
   disenos: number[];
   dondeRetirar: DondeRetirar | null;
@@ -58,9 +58,6 @@ export async function resolverCodigo(codigo: string): Promise<ResultadoDelCodigo
   if (secreto) {
     const sobre = await cargarSobre(limpio);
     if (sobre && !esErrorDeSecreto(sobre)) {
-      const digitales = sobre.digitales
-        ? textoDeContenido([{ tipo: "DIGITAL", medida: null, cantidad: sobre.digitales.cantidad }])
-        : "";
       return {
         tipo: "COMUN",
         codigo: limpio,
@@ -83,7 +80,8 @@ export async function resolverCodigo(codigo: string): Promise<ResultadoDelCodigo
         cliente: sobre.cliente,
         comprador: sobre.comprador,
         pedido: sobre.pedido,
-        contenido: [sobre.contenido, digitales].filter(Boolean).join(" · "),
+        // Sólo lo que va en el sobre: los digitales se bajan aparte.
+        contenido: sobre.contenido,
         fotos: sobre.fotos,
         disenos: [],
         dondeRetirar: sobre.dondeRetirar,

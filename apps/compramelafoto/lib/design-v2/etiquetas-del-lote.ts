@@ -17,8 +17,8 @@ export async function etiquetasDelLoteEscolar(
 ): Promise<Uint8Array | null> {
   const conCodigo = libros.length ? await conCodigoDeEntrega(libros) : [];
   const secreto = secretoDeEntrega();
-  // Qué lleva cada sobre: cada etiqueta es de UN librito («1 librito»); las copias y los digitales son los del
-  // pedido (el sistema no guarda en qué sobre va cada uno). Igual que lo que ve quien escanea el QR (impresiones, libritos y digitales).
+  // Qué lleva cada sobre: cada etiqueta es de UN librito («1 librito»); las copias son las del pedido (el
+  // sistema no guarda en qué sobre va cada una). Sólo lo físico, igual que lo que ve quien escanea el QR.
   const deTienda = conCodigo.filter((l) => l.preCompraItemId != null && l.albumOrderId == null && l.pedido != null);
   const canjeDeTienda = await canjeDePreventas(deTienda.map((l) => l.pedido as number));
   const pedidos: PedidoParaContenido[] = [
