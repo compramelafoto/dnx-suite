@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   parsePilotUserIds,
+  pilotOpenToAll,
   isIntlPilotUser,
   currencyForMpSite,
   INTL_COMMISSION_PERCENT,
@@ -40,9 +41,12 @@ test("constantes del piloto (decisión del dueño 14/11)", () => {
   assert.equal(LOW_BALANCE_USD_CENTS, 500);
 });
 
-test("con * la venta internacional queda abierta para todos", () => {
-  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "*" }), true);
-  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "12, *" }), true);
-  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "12" }), false);
-  assert.equal(isIntlPilotUser(null, { CLF_INTL_PILOT_USER_IDS: "*" }), false);
+test("con «todos» o «*» la venta internacional queda abierta a cualquier fotógrafo", () => {
+  assert.equal(isIntlPilotUser(7, { CLF_INTL_PILOT_USER_IDS: "todos" }), true);
+  assert.equal(isIntlPilotUser(7, { CLF_INTL_PILOT_USER_IDS: " * " }), true);
+  assert.equal(isIntlPilotUser(7, { CLF_INTL_PILOT_USER_IDS: "TODOS" }), true);
+  assert.equal(isIntlPilotUser(null, { CLF_INTL_PILOT_USER_IDS: "todos" }), false);
+  assert.equal(pilotOpenToAll("1038,todos"), false);
+  assert.equal(pilotOpenToAll(undefined), false);
+  assert.equal(parsePilotUserIds("todos").size, 0);
 });

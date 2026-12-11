@@ -1,6 +1,8 @@
 /**
  * Piloto de CLF internacional (diseño, sección 11): solo los fotógrafos de
  * `CLF_INTL_PILOT_USER_IDS` venden en su moneda con su Mercado Pago y saldo en dólares.
+ * Con el valor `todos` (o `*`) la venta queda abierta a cualquier fotógrafo: igual solo
+ * se activa en álbumes en otra moneda y `canSellIntl` sigue frenando lo que no está listo.
  */
 export const PILOT_ENV_VAR = "CLF_INTL_PILOT_USER_IDS";
 
@@ -17,6 +19,13 @@ export const TOPUP_OPTIONS_USD_CENTS = [2500, 5000, 10000] as const;
 /** Por debajo de este saldo se avisa al fotógrafo. */
 export const LOW_BALANCE_USD_CENTS = 500;
 
+/** Valores de `CLF_INTL_PILOT_USER_IDS` que abren la venta internacional a todos. */
+const OPEN_TO_ALL_VALUES = new Set(["todos", "*"]);
+
+export function pilotOpenToAll(raw: string | undefined): boolean {
+  return OPEN_TO_ALL_VALUES.has((raw ?? "").trim().toLowerCase());
+}
+
 export function parsePilotUserIds(raw: string | undefined): Set<number> {
   const ids = new Set<number>();
   for (const part of (raw ?? "").split(",")) {
@@ -26,18 +35,13 @@ export function parsePilotUserIds(raw: string | undefined): Set<number> {
   return ids;
 }
 
-/** `*` en la lista abre la venta internacional a todos los fotógrafos (fin del piloto). */
-export function pilotOpenToAll(raw: string | undefined): boolean {
-  return (raw ?? "").split(",").some((part) => part.trim() === "*");
-}
-
 export function isIntlPilotUser(
   userId: number | null | undefined,
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   if (userId == null) return false;
-  const raw = env[PILOT_ENV_VAR];
-  return pilotOpenToAll(raw) || parsePilotUserIds(raw).has(userId);
+  if (pilotOpenToAll(env[PILOT_ENV_VAR])) return true;
+  return parsePilotUserIds(env[PILOT_ENV_VAR]).has(userId);
 }
 
 const MP_SITE_CURRENCY: Record<string, string> = {
