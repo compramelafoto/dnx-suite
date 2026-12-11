@@ -59,6 +59,11 @@ const SUGGESTED_MESSAGES: SuggestedMessage[] = [
     text: "Si hacés fotografía escolar, este sistema te puede ahorrar muchísimo tiempo: preventa online, pedidos ordenados, diseños automáticos y etiquetas para entregar sobres. Miralo acá 👇",
   },
   {
+    id: "fotografos-otros-paises",
+    label: "Para fotógrafos de otros países",
+    text: "Estoy usando CompraMeLaFoto para vender mis fotos online. Ya funciona en México, Colombia, Perú, Chile y Uruguay: vendes en tu moneda, tu cliente paga con Mercado Pago y el dinero entra directo a tu cuenta. Crear la cuenta es gratis. Míralo aquí 👇",
+  },
+  {
     id: "escuelas",
     label: "Para escuelas",
     text: "Les comparto una herramienta para ordenar la fotografía escolar: las familias pueden comprar online, elegir sus fotos y recibir todo de forma más organizada. Miren cómo funciona 👇",
@@ -122,6 +127,12 @@ function ReferralStepsCard() {
         Si hablás con fotógrafos escolares, compartí la landing de fotografía escolar.
         Si hablás con una institución, elegí «Recomendar a una escuela» en tu link de referido.
         Para otros rubros, usá la landing general.
+      </p>
+      <p className="mt-3 rounded-xl border border-[#c27b3d]/20 bg-[#fffaf0] p-3 text-sm text-[#4b5563]">
+        <strong>¿Conocés fotógrafos en México, Colombia, Perú, Chile o Uruguay?</strong> Compartiles la página
+        «Fotógrafos de otros países». Cuando venden, ganás la mitad de la comisión durante su primer año, igual
+        que con los de Argentina: si vivís en Argentina, en pesos, en este mismo panel; si vivís en otro país, como saldo en
+        dólares para pagar tus propias comisiones.
       </p>
     </Card>
   );

@@ -3,6 +3,7 @@ export type ReferralSharePath =
   | "/"
   | "/land"
   | "/landescolar"
+  | "/internacional"
   | "/tutoriales/fotografia-escolar"
   | "/tutoriales/fotografia-de-turismo"
   | "/tutoriales/empeza-a-vender"

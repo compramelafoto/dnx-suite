@@ -23,7 +23,11 @@ export default function RegisterClient() {
   const searchParams = useSearchParams();
   const [loading, setLoading] = useState<"idle" | "submitting">("idle");
   const [error, setError] = useState<string | null>(null);
-  const [countryCode, setCountryCode] = useState("");
+  // `?pais=MX` (p. ej. desde la página para otros países) deja el país ya elegido.
+  const [countryCode, setCountryCode] = useState(() => {
+    const pais = (searchParams?.get("pais") ?? "").trim().toUpperCase();
+    return SUPPORTED_COUNTRIES.some((c) => c.code === pais) ? pais : "";
+  });
   // Sin marcar por defecto: el permiso de novedades lo da la persona, nunca el sistema.
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [refCode, setRefCode] = useState<string | null>(null);

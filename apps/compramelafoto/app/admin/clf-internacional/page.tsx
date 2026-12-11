@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import Card from "@/components/ui/Card";
-import { parsePilotUserIds, PILOT_ENV_VAR } from "@/lib/international/pilot";
+import { parsePilotUserIds, pilotOpenToAll, PILOT_ENV_VAR } from "@/lib/international/pilot";
 import { getWalletState } from "@/lib/international/wallet-store";
 import { listRecentPurchases } from "@/lib/credits/store";
 import { toPilotMovement } from "@/lib/credits/pilot-compat";
@@ -54,6 +54,12 @@ export default async function AdminClfInternacionalPage() {
 
       <Card className="space-y-3 overflow-x-auto">
         <h2 className="text-lg font-medium">Fotógrafos del piloto</h2>
+        {pilotOpenToAll(process.env[PILOT_ENV_VAR]) && (
+          <p className="rounded-lg bg-[#ecfdf5] p-3 text-sm text-[#065f46]">
+            Abierto para todos: cualquier fotógrafo de otro país puede vender. La tabla muestra solo los que
+            además figuran con su número en la lista.
+          </p>
+        )}
         {wallets.length === 0 ? (
           <p className="text-sm text-[#6b7280]">No hay nadie en {PILOT_ENV_VAR}.</p>
         ) : (

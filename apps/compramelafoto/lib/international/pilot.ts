@@ -26,12 +26,18 @@ export function parsePilotUserIds(raw: string | undefined): Set<number> {
   return ids;
 }
 
+/** `*` en la lista abre la venta internacional a todos los fotógrafos (fin del piloto). */
+export function pilotOpenToAll(raw: string | undefined): boolean {
+  return (raw ?? "").split(",").some((part) => part.trim() === "*");
+}
+
 export function isIntlPilotUser(
   userId: number | null | undefined,
   env: Record<string, string | undefined> = process.env,
 ): boolean {
   if (userId == null) return false;
-  return parsePilotUserIds(env[PILOT_ENV_VAR]).has(userId);
+  const raw = env[PILOT_ENV_VAR];
+  return pilotOpenToAll(raw) || parsePilotUserIds(raw).has(userId);
 }
 
 const MP_SITE_CURRENCY: Record<string, string> = {

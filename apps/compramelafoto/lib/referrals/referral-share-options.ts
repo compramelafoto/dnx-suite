@@ -26,6 +26,12 @@ export const REFERRAL_SHARE_OPTIONS: ReferralShareOption[] = [
       "Estoy usando ComprameLaFoto para vender mis fotos online. Mirá cómo funciona 👇",
   },
   {
+    label: "Fotógrafos de otros países (venden en su moneda)",
+    path: "/internacional",
+    whatsappMessage:
+      "Estoy usando CompraMeLaFoto para vender mis fotos. Ahora funciona en tu país: vendes en tu moneda y el dinero entra directo a tu Mercado Pago. Mira cómo funciona 👇",
+  },
+  {
     label: "Fotografía escolar (fotógrafos)",
     path: "/landescolar",
     whatsappMessage:

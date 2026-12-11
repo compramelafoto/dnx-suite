@@ -39,3 +39,10 @@ test("constantes del piloto (decisión del dueño 14/11)", () => {
   assert.deepEqual([...TOPUP_OPTIONS_USD_CENTS], [2500, 5000, 10000]);
   assert.equal(LOW_BALANCE_USD_CENTS, 500);
 });
+
+test("con * la venta internacional queda abierta para todos", () => {
+  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "*" }), true);
+  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "12, *" }), true);
+  assert.equal(isIntlPilotUser(999, { CLF_INTL_PILOT_USER_IDS: "12" }), false);
+  assert.equal(isIntlPilotUser(null, { CLF_INTL_PILOT_USER_IDS: "*" }), false);
+});

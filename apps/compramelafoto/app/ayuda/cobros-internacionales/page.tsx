@@ -166,6 +166,14 @@ export default function CobrosInternacionalesAyudaPage() {
                 <p>Fotos digitales, fotos impresas y videos. Todos los precios los ponés en tu moneda y tu cliente paga ese precio más el 15 %.</p>
               </div>
               <div>
+                <p className="font-medium text-[#1a1a1a]">¿Gano algo si recomiendo a otro fotógrafo?</p>
+                <p>
+                  Sí. Si un fotógrafo se registra con tu link de Referidos y vende, ganás la mitad de la comisión de cada
+                  venta durante su primer año. Si vivís en otro país, se te acredita como saldo en dólares para pagar tus propias comisiones
+                  (vence a los 12 meses). Si vivís en Argentina, lo ves en pesos en tu sección Referidos.
+                </p>
+              </div>
+              <div>
                 <p className="font-medium text-[#1a1a1a]">¿Cómo funcionan las fotos impresas?</p>
                 <p>
                   Cargás tus tamaños y precios en Configuración › Mis Productos Impresos, en tu moneda, contando lo que te cobra tu
