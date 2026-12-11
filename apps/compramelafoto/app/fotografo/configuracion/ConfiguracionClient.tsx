@@ -16,6 +16,7 @@ import { feeFromBase } from "@/lib/pricing/fee-formula";
 import MercadoPagoIntegration from "@/components/mercadopago/MercadoPagoIntegration";
 import CobroDivididoCard from "@/components/mercadopago/CobroDivididoCard";
 import CobrosInternacionalesSection from "@/components/fotografo/CobrosInternacionalesSection";
+import { currencyForCountry, isInternationalCountry } from "@/lib/international/countries";
 import SaldoInternacionalSection from "@/components/fotografo/SaldoInternacionalSection";
 import MisCreditosSection from "@/components/fotografo/MisCreditosSection";
 import ReferidosTab from "@/components/referrals/ReferidosTab";
@@ -1819,7 +1820,11 @@ export default function ConfiguracionClient({
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Nombre</th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Tamaño</th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Acabado</th>
-                          <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Precio al Público (ARS)</th>
+                          <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">
+                            {isInternationalCountry(initialCountryCode || null)
+                              ? `Tu precio (${currencyForCountry(initialCountryCode || null)}) · el cliente paga + 15 %`
+                              : "Precio al Público (ARS)"}
+                          </th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Activo</th>
                           <th className="text-center py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Acciones</th>
                         </tr>

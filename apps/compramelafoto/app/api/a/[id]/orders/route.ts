@@ -336,7 +336,7 @@ export async function POST(
     }));
 
     // CLF internacional (piloto): un álbum en otra moneda no pasa por el motor de precios argentino.
-    // Fotos digitales (y videos, si los hay), precio del fotógrafo + 15 %, cobro con su propio Mercado Pago.
+    // Fotos digitales, impresas y videos: precio del fotógrafo + 15 %, cobro con su propio Mercado Pago.
     if (shouldUseIntlFlow(album.currency)) {
       if (carritoEvento || canjeVoucher || pagoSimulado) {
         return NextResponse.json(
@@ -351,8 +351,12 @@ export async function POST(
           currency: album.currency,
           digitalPhotoPriceCents: album.digitalPhotoPriceCents ?? null,
           eventId: album.eventId ?? null,
+          enableDigitalPhotos: album.enableDigitalPhotos,
+          enablePrintedPhotos: album.enablePrintedPhotos,
+          pickupBy: album.pickupBy ?? null,
         },
         items: normalizedItems,
+        pickupLabContactId: body?.pickupLabContactId,
         photoIdForFileKey: (fileKey) => fileKeyToPhoto.get(fileKey)?.id ?? null,
         videoIds: isVideoMvpEnabled() ? parseVideoIdsFromBody(body?.videoIds) : [],
         buyer: {

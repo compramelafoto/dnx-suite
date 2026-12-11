@@ -163,7 +163,17 @@ export default function CobrosInternacionalesAyudaPage() {
             <div className="space-y-3 text-sm leading-relaxed text-[#374151]">
               <div>
                 <p className="font-medium text-[#1a1a1a]">¿Qué se puede vender?</p>
-                <p>Fotos digitales y videos. El precio del video lo ponés en tu moneda y tu cliente paga ese precio más el 15 %, igual que con las fotos. Las impresiones todavía no están disponibles fuera de Argentina.</p>
+                <p>Fotos digitales, fotos impresas y videos. Todos los precios los ponés en tu moneda y tu cliente paga ese precio más el 15 %.</p>
+              </div>
+              <div>
+                <p className="font-medium text-[#1a1a1a]">¿Cómo funcionan las fotos impresas?</p>
+                <p>
+                  Cargás tus tamaños y precios en Configuración › Mis Productos Impresos, en tu moneda, contando lo que te cobra tu
+                  laboratorio. El cliente elige el tamaño y te paga todo a tu Mercado Pago. Después, en «Impresiones», armás
+                  el lote y se lo mandás a tu laboratorio con un link para descargar las fotos. Al laboratorio le pagás vos,
+                  por tu cuenta. Si cargás un punto de retiro en tu agenda de laboratorios, el cliente lo elige al comprar;
+                  si no, coordinás la entrega con él por WhatsApp o email.
+                </p>
               </div>
               <div>
                 <p className="font-medium text-[#1a1a1a]">¿Mi cuenta de Mercado Pago tiene que ser de mi país?</p>

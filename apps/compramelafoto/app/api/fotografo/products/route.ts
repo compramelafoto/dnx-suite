@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
@@ -55,6 +56,9 @@ export async function PUT(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const products = Array.isArray(body?.products) ? body.products : [];
+    // Los precios van en la moneda del país del fotógrafo (pesos argentinos en Argentina):
+    // así un fotógrafo de México carga sus impresiones en pesos mexicanos.
+    const ownerCurrency = await resolveNewAlbumCurrency(user.id);
 
     const sanitized = products
       .map((p: any) => {
@@ -66,7 +70,7 @@ export async function PUT(req: NextRequest) {
           size: p?.size ? String(p.size).trim() : null,
           acabado: p?.acabado ? String(p.acabado).trim() : null,
           retailPrice,
-          currency: String(p?.currency ?? "ARS"),
+          currency: ownerCurrency,
           isActive: p?.isActive !== false,
         };
       })

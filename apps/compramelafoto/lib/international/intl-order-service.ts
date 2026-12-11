@@ -13,6 +13,13 @@ import {
 } from "./intl-order";
 import { loadCartVideos } from "@/lib/videos/create-video-order";
 import { intlVideoItemCommission, quoteIntlVideoCart } from "./intl-video";
+import { intlLineFromCheckoutItem, intlPrintProductsForAlbum, priceIntlLines, type IntlLineInput } from "./intl-print";
+import {
+  consultaPuntosDeRetiro,
+  elegirPuntoDeRetiro,
+  puntosDeRetiroDelAlbum,
+  retiraElCliente,
+} from "@/lib/print-batches/puntos-de-retiro";
 
 const MP_SITE_TTL_MS = 24 * 60 * 60 * 1000;
 const mpSiteCache = new Map<number, { currency: string | null; at: number }>();
@@ -44,6 +51,8 @@ export type IntlOrderItemInput = {
   fileKey: unknown;
   tipo?: unknown;
   size?: unknown;
+  productId?: unknown;
+  quantity?: unknown;
   includedWithPrint?: boolean;
 };
 
@@ -52,16 +61,28 @@ export type CreateIntlOrderResult =
   | { ok: true; orderId: number; totalStored: number };
 
 /**
- * Crea el pedido de un álbum en moneda local (piloto internacional): fotos digitales y videos,
- * precio del fotógrafo + 15 %. No pasa por el motor de precios argentino.
+ * Crea el pedido de un álbum en moneda local (piloto internacional): fotos digitales, impresas
+ * y videos, precio del fotógrafo + 15 %. No pasa por el motor de precios argentino.
+ * Las impresas no se reparten con un laboratorio: el fotógrafo cobra todo y se las encarga al suyo.
  */
 export async function createIntlAlbumOrder(params: {
-  album: { id: number; userId: number; currency: string; digitalPhotoPriceCents: number | null; eventId: number | null };
+  album: {
+    id: number;
+    userId: number;
+    currency: string;
+    digitalPhotoPriceCents: number | null;
+    eventId: number | null;
+    enableDigitalPhotos?: boolean | null;
+    enablePrintedPhotos?: boolean | null;
+    pickupBy?: string | null;
+  };
   items: IntlOrderItemInput[];
   photoIdForFileKey: (fileKey: string) => number | null;
   buyer: { email: string; userId: number | null; name: string | null; phone: string | null };
   /** Videos del álbum que se suman al pedido (o el pedido entero, si no hay fotos). */
   videoIds?: number[];
+  /** Punto de retiro elegido por el cliente para las impresas (de la agenda del fotógrafo). */
+  pickupLabContactId?: unknown;
 }): Promise<CreateIntlOrderResult> {
   const { album } = params;
   const paused = (block: IntlSaleBlock): CreateIntlOrderResult => {
@@ -72,17 +93,41 @@ export async function createIntlAlbumOrder(params: {
   const pilot = isIntlPilotUser(album.userId);
   if (!pilot) return paused("NOT_PILOT");
 
-  const allDigital = params.items.every(
-    (it) => (it.tipo === "digital" || it.size === "DIGITAL") && !it.includedWithPrint,
-  );
-  const photoIds = new Set<number>();
+  const lineInputs: IntlLineInput[] = [];
   for (const it of params.items) {
     const id = typeof it.fileKey === "string" ? params.photoIdForFileKey(it.fileKey) : null;
     if (id == null) {
       return { ok: false, status: 400, body: { error: "Una de las fotos ya no está disponible.", code: "PHOTO_NOT_FOUND" } };
     }
-    photoIds.add(id);
+    const line = intlLineFromCheckoutItem(id, it);
+    if (!line) {
+      return {
+        ok: false,
+        status: 400,
+        body: { error: "Uno de los productos elegidos no es válido. Volvé a elegirlo.", code: "INVALID_ITEM" },
+      };
+    }
+    lineInputs.push(line);
   }
+  const hasPrint = lineInputs.some((l) => l.kind === "print");
+  const printProducts = hasPrint
+    ? intlPrintProductsForAlbum(
+        await prisma.photographerProduct.findMany({
+          where: { userId: album.userId },
+          select: { id: true, name: true, size: true, acabado: true, retailPrice: true, currency: true, isActive: true, albumId: true },
+        }),
+        album.id,
+        album.currency,
+      )
+    : [];
+  const priced = priceIntlLines(lineInputs, {
+    digitalUnitStored: album.digitalPhotoPriceCents,
+    digitalEnabled: album.enableDigitalPhotos !== false,
+    printEnabled: album.enablePrintedPhotos !== false,
+    products: printProducts,
+  });
+  if (!priced.ok) return { ok: false, status: 400, body: { error: priced.error, code: "INVALID_ITEM" } };
+  const digitalCount = priced.lines.filter((l) => l.kind === "digital").length;
 
   const requestedVideoIds = params.videoIds ?? [];
   const videoQuote = requestedVideoIds.length
@@ -102,7 +147,7 @@ export async function createIntlAlbumOrder(params: {
   if (videoQuote && videoQuote.items.length !== new Set(requestedVideoIds).size) {
     return { ok: false, status: 400, body: { error: "Uno de los videos ya no está disponible.", code: "VIDEO_NOT_FOUND" } };
   }
-  if (photoIds.size === 0 && (!videoQuote || videoQuote.items.length === 0)) {
+  if (priced.lines.length === 0 && (!videoQuote || videoQuote.items.length === 0)) {
     return { ok: false, status: 400, body: { error: "Elegí al menos una foto o un video.", code: "EMPTY_CART" } };
   }
 
@@ -121,19 +166,31 @@ export async function createIntlAlbumOrder(params: {
     albumCurrency: album.currency,
     balanceUsdCents: wallet.balanceUsdCents,
     hasFx: fx != null,
-    allDigital,
+    // Los ítems ya se validaron arriba (digitales o impresas de la lista del fotógrafo).
+    allDigital: true,
     unitPriceStored: album.digitalPhotoPriceCents,
     inEvent: album.eventId != null,
-    photoCount: photoIds.size,
+    photoCount: digitalCount,
   });
   if (!check.ok) return paused(check.block);
 
-  const unit = photoIds.size > 0 ? album.digitalPhotoPriceCents! : 0;
   const videoItems = videoQuote?.items ?? [];
-  const totals = computeIntlTotalsFromSubtotal(
-    unit * photoIds.size + (videoQuote?.subtotalStored ?? 0),
-    album.currency,
-  );
+  const totals = computeIntlTotalsFromSubtotal(priced.subtotalStored + (videoQuote?.subtotalStored ?? 0), album.currency);
+
+  // Dónde retira el cliente sus copias: un punto de la agenda del fotógrafo, si el álbum
+  // es de retiro por el cliente y hay puntos. Sin elección válida queda nulo (coordina con el fotógrafo).
+  let pickupLabContactId: number | null = null;
+  if (hasPrint && retiraElCliente(album.pickupBy ?? null)) {
+    try {
+      const contactos = await prisma.photographerLabContact.findMany(consultaPuntosDeRetiro(album.userId));
+      pickupLabContactId = elegirPuntoDeRetiro(
+        puntosDeRetiroDelAlbum(album.pickupBy ?? null, contactos),
+        params.pickupLabContactId,
+      ).id;
+    } catch (err) {
+      console.error("[intl-order] puntos de retiro", err);
+    }
+  }
   const order = await prisma.$transaction(async (tx) => {
     const created = await tx.order.create({
       data: {
@@ -147,21 +204,36 @@ export async function createIntlAlbumOrder(params: {
         platformCommissionCents: totals.commissionStored,
         status: "PENDING",
         checkoutPaymentSource: CheckoutPaymentSource.MERCADO_PAGO,
+        ...(pickupLabContactId != null ? { pickupLabContactId } : {}),
         pricingSnapshot: buildIntlSnapshot({
           currency: album.currency,
           subtotalStored: totals.subtotalStored,
           commissionStored: totals.commissionStored,
         }),
         items: {
-          create: [...photoIds].map((photoId) => ({
-            photoId,
-            productType: "DIGITAL" as const,
-            size: null,
-            finish: null,
-            quantity: 1,
-            priceCents: unit,
-            subtotalCents: unit,
-          })),
+          create: priced.lines.map((l) =>
+            l.kind === "digital"
+              ? {
+                  photoId: l.photoId,
+                  productType: "DIGITAL" as const,
+                  size: null,
+                  finish: null,
+                  quantity: 1,
+                  priceCents: l.unitStored,
+                  subtotalCents: l.subtotalStored,
+                }
+              : {
+                  photoId: l.photoId,
+                  productType: "PRINT" as const,
+                  size: l.product.size,
+                  finish: l.product.acabado ? l.product.acabado.trim().toUpperCase() : null,
+                  quantity: l.quantity,
+                  priceCents: l.unitStored,
+                  subtotalCents: l.subtotalStored,
+                  // Igual que en Argentina: el nombre del producto viaja a la carpeta del laboratorio.
+                  metadata: { productId: l.product.id, productName: l.product.name },
+                },
+          ),
         },
       },
       select: { id: true },
