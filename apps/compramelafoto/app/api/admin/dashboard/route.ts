@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPhotosUploadedTotal } from "@/lib/platform-metrics";
-import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import { getAppConfig } from "@/lib/services/settingsService";
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PAID", createdAt: { gte: todayStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PAID", createdAt: { gte: todayStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PENDING", createdAt: { gte: todayStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PENDING", createdAt: { gte: todayStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -97,7 +97,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.aggregate({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: { in: ["REFUNDED", "CANCELED"] },
           createdAt: { gte: todayStart },
         },
@@ -124,7 +124,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PAID", createdAt: { gte: weekStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PAID", createdAt: { gte: weekStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -132,7 +132,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PENDING", createdAt: { gte: weekStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PENDING", createdAt: { gte: weekStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -144,7 +144,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.aggregate({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: { in: ["REFUNDED", "CANCELED"] },
           createdAt: { gte: weekStart },
         },
@@ -171,7 +171,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PAID", createdAt: { gte: monthStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PAID", createdAt: { gte: monthStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -179,7 +179,7 @@ export async function GET(req: NextRequest) {
         _sum: { total: true },
       }),
       prisma.order.aggregate({
-        where: { ...excludeTestOrderWhere, status: "PENDING", createdAt: { gte: monthStart } },
+        where: { ...excludeTestArsOrderWhere, status: "PENDING", createdAt: { gte: monthStart } },
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
@@ -191,7 +191,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.aggregate({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: { in: ["REFUNDED", "CANCELED"] },
           createdAt: { gte: monthStart },
         },
@@ -211,7 +211,7 @@ export async function GET(req: NextRequest) {
         where: { createdAt: { gte: todayStart } },
       }),
       prisma.order.count({
-        where: { ...excludeTestOrderWhere, createdAt: { gte: todayStart } },
+        where: { ...excludeTestArsOrderWhere, createdAt: { gte: todayStart } },
       }),
     ]);
     const ordersToday = ordersTodayPrint + ordersTodayOrder;
@@ -255,7 +255,7 @@ export async function GET(req: NextRequest) {
           },
         }),
         prisma.order.count({
-          where: { ...excludeTestOrderWhere, createdAt: { gte: thirtyDaysAgo } },
+          where: { ...excludeTestArsOrderWhere, createdAt: { gte: thirtyDaysAgo } },
         }),
         // Pedidos efectivos (pagados) hoy
         prisma.printOrder.count({
@@ -266,7 +266,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.order.count({
           where: {
-            ...excludeTestOrderWhere,
+            ...excludeTestArsOrderWhere,
             status: "PAID",
             createdAt: { gte: todayStart },
           },
@@ -280,7 +280,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.order.count({
           where: {
-            ...excludeTestOrderWhere,
+            ...excludeTestArsOrderWhere,
             status: "PAID",
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -294,7 +294,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.order.count({
           where: {
-            ...excludeTestOrderWhere,
+            ...excludeTestArsOrderWhere,
             status: { in: ["REFUNDED", "CANCELED"] },
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -308,7 +308,7 @@ export async function GET(req: NextRequest) {
         }),
         prisma.order.count({
           where: {
-            ...excludeTestOrderWhere,
+            ...excludeTestArsOrderWhere,
             status: "PENDING",
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -453,7 +453,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.findMany({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: "PAID",
           createdAt: { gte: thirtyDaysAgo },
         },
@@ -500,7 +500,7 @@ export async function GET(req: NextRequest) {
         select: { createdAt: true },
       }),
       prisma.order.findMany({
-        where: { ...excludeTestOrderWhere, createdAt: { gte: fourteenDaysAgo } },
+        where: { ...excludeTestArsOrderWhere, createdAt: { gte: fourteenDaysAgo } },
         select: { createdAt: true },
       }),
     ]);
@@ -533,7 +533,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.findMany({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: "PAID",
           createdAt: { gte: fourteenDaysAgo },
         },
@@ -580,7 +580,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.order.findMany({
         where: {
-          ...excludeTestOrderWhere,
+          ...excludeTestArsOrderWhere,
           status: "PAID",
           createdAt: { gte: thirtyDaysAgo },
         },
@@ -678,7 +678,7 @@ export async function GET(req: NextRequest) {
       prisma.orderItem.count({
         where: {
           order: {
-            ...excludeTestOrderWhere,
+            ...excludeTestArsOrderWhere,
             status: "PAID",
           },
         },

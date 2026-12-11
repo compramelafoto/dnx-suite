@@ -125,6 +125,8 @@ const menuGroups: MenuGroup[] = [
     items: [
       { id: "finanzas", label: "Resumen financiero", path: "/admin/finanzas" },
       { id: "finanzas-dnx", label: "Finanzas DNX", path: "/admin/finanzas-dnx" },
+      { id: "ventas-internacionales", label: "Ventas internacionales", path: "/admin/ventas-internacionales" },
+      { id: "clf-internacional", label: "Internacional: saldos", path: "/admin/clf-internacional" },
       { id: "referral-payouts", label: "Cobros referidos", path: "/admin/referral-payouts" },
       { id: "referral-stats", label: "Estadísticas referidos", path: "/admin/referral-stats" },
       {
