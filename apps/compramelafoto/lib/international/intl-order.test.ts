@@ -46,6 +46,9 @@ test("bloqueos", () => {
   assert.deepEqual(canSellIntl({ ...ok, allDigital: false }), { ok: false, block: "NOT_DIGITAL_ONLY" });
   assert.deepEqual(canSellIntl({ ...ok, unitPriceStored: null }), { ok: false, block: "NO_PRICE" });
   assert.deepEqual(canSellIntl({ ...ok, unitPriceStored: 0 }), { ok: false, block: "NO_PRICE" });
+  // Pedido de sólo videos: el precio por foto no importa; con fotos, sí.
+  assert.deepEqual(canSellIntl({ ...ok, unitPriceStored: null, photoCount: 0 }), { ok: true });
+  assert.deepEqual(canSellIntl({ ...ok, unitPriceStored: null, photoCount: 2 }), { ok: false, block: "NO_PRICE" });
 });
 test("el cliente nunca ve el motivo interno", () => {
   assert.equal(intlBlockMessage("NO_BALANCE"), intlBlockMessage("NOT_PILOT"));

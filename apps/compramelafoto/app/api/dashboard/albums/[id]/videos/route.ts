@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { albumCurrency } from "@/lib/international/album-currency";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
@@ -63,6 +64,8 @@ export async function GET(
 
     return NextResponse.json({
       videos: videos.map(toVideoAssetDto),
+      // Moneda en la que el fotógrafo carga el precio (álbumes internacionales: la del álbum).
+      currency: await albumCurrency(albumId),
     });
   } catch (err: unknown) {
     console.error("[videos] list error", err);

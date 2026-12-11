@@ -131,8 +131,24 @@ export function validateVideoUploadParams(params: {
 
 export function resolveVideoPriceCents(
   category: VideoCategory,
-  requested?: number | null
+  requested?: number | null,
+  options?: {
+    /**
+     * Álbum internacional (piloto): el precio va en la moneda del álbum, así que
+     * los mínimos en pesos argentinos no aplican. Sin precio queda en 0 y el video
+     * no se vende hasta que el fotógrafo le ponga uno.
+     */
+    intl?: boolean;
+  }
 ): number {
+  if (options?.intl) {
+    if (requested == null || !Number.isFinite(requested)) return 0;
+    const rounded = Math.round(requested);
+    if (rounded <= 0) {
+      throw new VideoValidationError("Poné un precio mayor a 0.");
+    }
+    return rounded;
+  }
   const min = VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[category];
   if (requested == null || !Number.isFinite(requested)) {
     return Math.max(VIDEO_DEFAULT_PRICE_CENTS, min);

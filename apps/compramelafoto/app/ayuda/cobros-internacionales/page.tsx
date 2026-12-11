@@ -163,7 +163,7 @@ export default function CobrosInternacionalesAyudaPage() {
             <div className="space-y-3 text-sm leading-relaxed text-[#374151]">
               <div>
                 <p className="font-medium text-[#1a1a1a]">¿Qué se puede vender?</p>
-                <p>Por ahora, fotos digitales. Las impresiones todavía no están disponibles fuera de Argentina.</p>
+                <p>Fotos digitales y videos. El precio del video lo ponés en tu moneda y tu cliente paga ese precio más el 15 %, igual que con las fotos. Las impresiones todavía no están disponibles fuera de Argentina.</p>
               </div>
               <div>
                 <p className="font-medium text-[#1a1a1a]">¿Mi cuenta de Mercado Pago tiene que ser de mi país?</p>

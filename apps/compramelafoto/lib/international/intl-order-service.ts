@@ -1,16 +1,18 @@
 import { CheckoutPaymentSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveUserMpAccessTokenDualRead } from "@/lib/mercadopago/financial-identity-dual-read";
-import { currencyForMpSite, isIntlPilotUser } from "./pilot";
+import { currencyForMpSite, INTL_COMMISSION_PERCENT, isIntlPilotUser } from "./pilot";
 import { latestFxRate } from "./fx-store";
 import { ensureAdvanceGranted, getWalletState } from "./wallet-store";
 import {
   buildIntlSnapshot,
   canSellIntl,
-  computeIntlDigitalTotals,
+  computeIntlTotalsFromSubtotal,
   intlBlockMessage,
   type IntlSaleBlock,
 } from "./intl-order";
+import { loadCartVideos } from "@/lib/videos/create-video-order";
+import { intlVideoItemCommission, quoteIntlVideoCart } from "./intl-video";
 
 const MP_SITE_TTL_MS = 24 * 60 * 60 * 1000;
 const mpSiteCache = new Map<number, { currency: string | null; at: number }>();
@@ -50,14 +52,16 @@ export type CreateIntlOrderResult =
   | { ok: true; orderId: number; totalStored: number };
 
 /**
- * Crea el pedido de un álbum en moneda local (piloto internacional): solo fotos digitales,
- * precio del álbum + 15 %. No pasa por el motor de precios argentino.
+ * Crea el pedido de un álbum en moneda local (piloto internacional): fotos digitales y videos,
+ * precio del fotógrafo + 15 %. No pasa por el motor de precios argentino.
  */
 export async function createIntlAlbumOrder(params: {
   album: { id: number; userId: number; currency: string; digitalPhotoPriceCents: number | null; eventId: number | null };
   items: IntlOrderItemInput[];
   photoIdForFileKey: (fileKey: string) => number | null;
   buyer: { email: string; userId: number | null; name: string | null; phone: string | null };
+  /** Videos del álbum que se suman al pedido (o el pedido entero, si no hay fotos). */
+  videoIds?: number[];
 }): Promise<CreateIntlOrderResult> {
   const { album } = params;
   const paused = (block: IntlSaleBlock): CreateIntlOrderResult => {
@@ -80,6 +84,28 @@ export async function createIntlAlbumOrder(params: {
     photoIds.add(id);
   }
 
+  const requestedVideoIds = params.videoIds ?? [];
+  const videoQuote = requestedVideoIds.length
+    ? quoteIntlVideoCart(await loadCartVideos(prisma, album.id, requestedVideoIds), album.currency)
+    : null;
+  if (videoQuote && videoQuote.rejected.length > 0) {
+    return {
+      ok: false,
+      status: 400,
+      body: {
+        error: `No pudimos cobrar estos videos: ${videoQuote.rejected.map((r) => r.reason).join(", ")}. Sacalos del carrito y probá de nuevo.`,
+        code: "VIDEO_NOT_SELLABLE",
+      },
+    };
+  }
+  // Un id de otro álbum no aparece en loadCartVideos: se trata como no disponible.
+  if (videoQuote && videoQuote.items.length !== new Set(requestedVideoIds).size) {
+    return { ok: false, status: 400, body: { error: "Uno de los videos ya no está disponible.", code: "VIDEO_NOT_FOUND" } };
+  }
+  if (photoIds.size === 0 && (!videoQuote || videoQuote.items.length === 0)) {
+    return { ok: false, status: 400, body: { error: "Elegí al menos una foto o un video.", code: "EMPTY_CART" } };
+  }
+
   await ensureAdvanceGranted(album.userId);
   // Misma lectura del token que usa la preferencia (incluye el depósito seguro de credenciales).
   const owner = await resolveUserMpAccessTokenDualRead(album.userId);
@@ -98,41 +124,66 @@ export async function createIntlAlbumOrder(params: {
     allDigital,
     unitPriceStored: album.digitalPhotoPriceCents,
     inEvent: album.eventId != null,
+    photoCount: photoIds.size,
   });
   if (!check.ok) return paused(check.block);
 
-  const unit = album.digitalPhotoPriceCents!;
-  const totals = computeIntlDigitalTotals({ unitPriceStored: unit, photoCount: photoIds.size, currency: album.currency });
-  const order = await prisma.order.create({
-    data: {
-      albumId: album.id,
-      buyerEmail: params.buyer.email,
-      buyerUserId: params.buyer.userId,
-      buyerName: params.buyer.name,
-      buyerPhone: params.buyer.phone,
-      totalCents: totals.totalStored,
-      currency: album.currency,
-      platformCommissionCents: totals.commissionStored,
-      status: "PENDING",
-      checkoutPaymentSource: CheckoutPaymentSource.MERCADO_PAGO,
-      pricingSnapshot: buildIntlSnapshot({
+  const unit = photoIds.size > 0 ? album.digitalPhotoPriceCents! : 0;
+  const videoItems = videoQuote?.items ?? [];
+  const totals = computeIntlTotalsFromSubtotal(
+    unit * photoIds.size + (videoQuote?.subtotalStored ?? 0),
+    album.currency,
+  );
+  const order = await prisma.$transaction(async (tx) => {
+    const created = await tx.order.create({
+      data: {
+        albumId: album.id,
+        buyerEmail: params.buyer.email,
+        buyerUserId: params.buyer.userId,
+        buyerName: params.buyer.name,
+        buyerPhone: params.buyer.phone,
+        totalCents: totals.totalStored,
         currency: album.currency,
-        subtotalStored: totals.subtotalStored,
-        commissionStored: totals.commissionStored,
-      }),
-      items: {
-        create: [...photoIds].map((photoId) => ({
-          photoId,
-          productType: "DIGITAL" as const,
-          size: null,
-          finish: null,
-          quantity: 1,
-          priceCents: unit,
-          subtotalCents: unit,
-        })),
+        platformCommissionCents: totals.commissionStored,
+        status: "PENDING",
+        checkoutPaymentSource: CheckoutPaymentSource.MERCADO_PAGO,
+        pricingSnapshot: buildIntlSnapshot({
+          currency: album.currency,
+          subtotalStored: totals.subtotalStored,
+          commissionStored: totals.commissionStored,
+        }),
+        items: {
+          create: [...photoIds].map((photoId) => ({
+            photoId,
+            productType: "DIGITAL" as const,
+            size: null,
+            finish: null,
+            quantity: 1,
+            priceCents: unit,
+            subtotalCents: unit,
+          })),
+        },
       },
-    },
-    select: { id: true },
+      select: { id: true },
+    });
+    if (videoItems.length > 0) {
+      // Las columnas se llaman *Ars por historia: en un pedido internacional van en la moneda del pedido.
+      await tx.videoOrderItem.createMany({
+        data: videoItems.map((v) => {
+          const fee = intlVideoItemCommission(v.priceStored, album.currency);
+          return {
+            orderId: created.id,
+            videoId: v.videoId,
+            priceArs: v.priceStored,
+            feeArs: fee,
+            subtotalArs: v.priceStored + fee,
+            feePercent: INTL_COMMISSION_PERCENT,
+            videoTitle: v.videoTitle,
+          };
+        }),
+      });
+    }
+    return created;
   });
   return { ok: true, orderId: order.id, totalStored: totals.totalStored };
 }

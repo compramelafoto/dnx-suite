@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import FaceSearchVideoResults from "@/components/public/video/FaceSearchVideoResults";
 import type { VideoSelfieHit } from "@/lib/videos/video-frame-matching";
 import { readVideoCart, VIDEO_CART_EVENT } from "@/lib/videos/video-cart-storage";
+import { buildIntlCheckoutUrl } from "@/lib/international/intl-gallery";
 import { purchaseButtonState } from "@/lib/videos/purchase-button-label";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -982,8 +983,15 @@ export default function ClientAlbumView({
 
   function handleComprar() {
     if (checkoutSubmitting) return;
-    // CLF internacional (piloto): solo fotos digitales; sin fotos elegidas no hay nada que comprar.
-    if (album.currency && album.currency !== "ARS" && selected.size === 0) return;
+    // CLF internacional (piloto): fotos digitales y videos, en la moneda del álbum, en su propia página.
+    if (album.currency && album.currency !== "ARS") {
+      const fotos = selected.size > 0 ? normalizePhotoIdsForComprarQuery(Array.from(selected)) : [];
+      if (fotos.length === 0 && selectedVideoIds.length === 0) return;
+      setCheckoutSubmitting(true);
+      setCheckoutSubmitError(null);
+      startCheckoutNavigation(buildIntlCheckoutUrl(album.id, fotos, selectedVideoIds));
+      return;
+    }
 
     // Sólo videos: no hay fotos que pasar por el selector, así que va derecho
     // al resumen. Antes esta línea cortaba y el botón no hacía nada.
@@ -1010,11 +1018,6 @@ export default function ClientAlbumView({
         "No pudimos armar la lista de fotos para comprar. Probá actualizar la página o elegir otras fotos."
       );
       setCheckoutSubmitting(false);
-      return;
-    }
-    // CLF internacional (piloto): compra de fotos digitales en la moneda del álbum, en su propia página.
-    if (album.currency && album.currency !== "ARS") {
-      startCheckoutNavigation(`/a/${album.id}/comprar-intl?fotos=${encodeURIComponent(arr.join(","))}`);
       return;
     }
     writeAlbumCheckoutSelection(String(album.id), arr);

@@ -7,6 +7,9 @@ import { isAlbumOpenByLink } from "@/lib/album-helpers";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { loadCartVideos, createVideoOrder } from "@/lib/videos/create-video-order";
 import { quoteVideoCart } from "@/lib/videos/video-cart";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { createIntlAlbumOrder } from "@/lib/international/intl-order-service";
+import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-preference";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,6 +81,8 @@ export async function POST(
         isPublic: true,
         isHidden: true,
         selectedLabId: true,
+        currency: true,
+        digitalPhotoPriceCents: true,
       },
     });
     if (!album) {
@@ -85,6 +90,42 @@ export async function POST(
     }
     if (!isAlbumOpenByLink(album)) {
       return NextResponse.json({ error: "Álbum no disponible" }, { status: 403 });
+    }
+
+    // CLF internacional (piloto): el video se cobra en la moneda del álbum, con el
+    // Mercado Pago propio del fotógrafo, y la comisión sale de su saldo en dólares.
+    if (shouldUseIntlFlow(album.currency)) {
+      const intl = await createIntlAlbumOrder({
+        album: {
+          id: album.id,
+          userId: album.userId,
+          currency: album.currency,
+          digitalPhotoPriceCents: album.digitalPhotoPriceCents ?? null,
+          eventId: album.eventId ?? null,
+        },
+        items: [],
+        photoIdForFileKey: () => null,
+        videoIds,
+        buyer: {
+          email: buyerEmail,
+          userId: null,
+          name: body?.buyerName ? String(body.buyerName).trim() || null : null,
+          phone: buyerPhone,
+        },
+      });
+      if (!intl.ok) return NextResponse.json(intl.body, { status: intl.status });
+      const pref = await ensureAlbumOrderMpPreference(intl.orderId);
+      if (!pref.ok) {
+        console.error("[video-order] intl: no se pudo crear la preferencia", { orderId: intl.orderId, error: pref.error });
+        return NextResponse.json(
+          { id: intl.orderId, totalCents: intl.totalStored, error: pref.error, code: pref.code },
+          { status: 201 }
+        );
+      }
+      return NextResponse.json(
+        { id: intl.orderId, totalCents: intl.totalStored, initPoint: pref.initPoint },
+        { status: 201 }
+      );
     }
 
     // El precio lo pone el servidor: del cliente sólo se aceptan los ids.

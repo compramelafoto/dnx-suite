@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { albumSellsInForeignCurrency } from "@/lib/international/album-currency";
 import { prisma } from "@/lib/prisma";
 import { VideoCategory } from "@/lib/prisma";
 import { requireVideoMvpPhotographer } from "@/lib/videos/video-api-guard";
@@ -84,7 +85,8 @@ export async function PATCH(
       try {
         data.priceCents = resolveVideoPriceCents(
           data.category ?? existing.category,
-          Number(body.priceCents)
+          Number(body.priceCents),
+          { intl: await albumSellsInForeignCurrency(albumId) }
         );
       } catch (e) {
         if (e instanceof VideoValidationError) {

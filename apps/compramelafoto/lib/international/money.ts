@@ -29,3 +29,20 @@ export function formatMoney(stored: number, currency: string): string {
     maximumFractionDigits: d,
   }).format(storedToMajor(stored, currency));
 }
+
+/**
+ * Precio de un video tal como lo guarda `VideoAsset.priceCents` (precio × 100 en la
+ * moneda del álbum), listo para mostrarle al fotógrafo.
+ */
+export function formatVideoPriceCents(priceCents: number, currency: string): string {
+  return formatMoney(majorToStored(priceCents / 100, currency), currency);
+}
+
+/** Lo que escribe el fotógrafo en el campo de precio, a `priceCents`. Vacío o inválido: null. */
+export function priceInputToVideoCents(input: string): number | null {
+  const t = input.replace(/\s/g, "").replace(",", ".");
+  if (t === "") return null;
+  const n = Number(t);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return Math.round(n * 100);
+}

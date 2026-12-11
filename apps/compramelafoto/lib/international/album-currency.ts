@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { currencyForCountry } from "./countries";
 import { isInternationalEnabled } from "./flag";
 import { isIntlPilotUser } from "./pilot";
+import { shouldUseIntlFlow } from "./intl-order";
 
 /**
  * Moneda con la que se crea un álbum nuevo.
@@ -24,4 +25,16 @@ export async function resolveNewAlbumCurrency(userId: number): Promise<string> {
   if (!enabled && !pilot) return currencyForNewAlbum(null, false);
   const owner = await prisma.user.findUnique({ where: { id: userId }, select: { countryCode: true } });
   return currencyForNewAlbum(owner?.countryCode ?? null, enabled, pilot);
+}
+
+/** Moneda del álbum ("ARS" si no existe). */
+export async function albumCurrency(albumId: number): Promise<string> {
+  const album = await prisma.album.findUnique({ where: { id: albumId }, select: { currency: true } });
+  return album?.currency || "ARS";
+}
+
+/** El álbum vende en otra moneda que no es pesos (piloto internacional). */
+export async function albumSellsInForeignCurrency(albumId: number): Promise<boolean> {
+  const c = await albumCurrency(albumId);
+  return shouldUseIntlFlow(c);
 }
