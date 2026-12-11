@@ -31,6 +31,7 @@ const ETIQUETA_ORIGEN: Record<MovementSource, string> = {
   impresiones: "Pedidos de impresión",
   "saldo-inicial": "Saldo inicial",
   "ajuste-apertura": "Ajuste al abrir turno",
+  "equipo-cuenta": "Cuentas del equipo",
 };
 
 const fechaHoraAR = new Intl.DateTimeFormat("es-AR", {

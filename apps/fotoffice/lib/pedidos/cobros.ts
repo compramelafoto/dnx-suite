@@ -422,6 +422,7 @@ export async function registrarCobro(ctx: CtxPedidos, datos: DatosCobro, deps: D
   if (hecho.primero) await avisarSenaCobrada(workspaceId, v.pedidoId, hecho.consultaLeadId, hecho.cobroId);
   await cerrarEsperasPagas(workspaceId, v.pedidoId, hecho.cobroId, ahora);
   await aplicarEfectosDePago(workspaceId, v.pedidoId, ahora);
+  await sincronizarCuentasDelEquipo(workspaceId);
   return { ok: true, cobroId: hecho.cobroId, pedidoId: v.pedidoId, reciboNumero: hecho.numero, creado: true, primero: hecho.primero, importe: v.importe };
 }
 
@@ -601,6 +602,7 @@ export async function registrarCobroDelSistema(datos: DatosCobroDelSistema, deps
   if (hecho.primero) await avisarSenaCobrada(workspaceId, pedidoId, hecho.consultaLeadId, hecho.cobroId);
   await cerrarEsperasPagas(workspaceId, pedidoId, hecho.cobroId, ahora);
   await aplicarEfectosDePago(workspaceId, pedidoId, ahora);
+  await sincronizarCuentasDelEquipo(workspaceId);
   return { ok: true, cobroId: hecho.cobroId, pedidoId, reciboNumero: hecho.numero, creado: true, primero: hecho.primero };
 }
 
@@ -685,8 +687,22 @@ export async function anularCobro(ctx: CtxPedidos, cobroId: unknown, motivo: unk
     } catch (e) {
       falla("revertirComisionDelCobro", e);
     }
+    await sincronizarCuentasDelEquipo(workspaceId);
   }
   return anulado;
+}
+
+/**
+ * Después del commit y sin lanzar: las cuentas corrientes del equipo (reparto del punto de recepción y
+ * comisiones) anotan lo que este cobro completó o deshizo. Import dinámico: `lib/cuentas` lee comisiones.
+ */
+async function sincronizarCuentasDelEquipo(workspaceId: string): Promise<void> {
+  try {
+    const { sincronizarDespuesDeCobro } = await import("@/lib/cuentas/servidor");
+    await sincronizarDespuesDeCobro(workspaceId);
+  } catch (e) {
+    falla("sincronizarCuentasDelEquipo", e);
+  }
 }
 
 /**
