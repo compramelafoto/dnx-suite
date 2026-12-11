@@ -1,4 +1,4 @@
-import { isIntlPilotUser } from "./pilot";
+import { userUsesIntlWallet } from "./intl-eligibility";
 import { getWalletState, recordTopUp } from "./wallet-store";
 import { splitTopUpPayment, suggestTopUp, topUpCharge, validateTopUp } from "./wallet";
 import { captureTopUpOrder, createTopUpOrder, isPaypalDnxConfigured, parseCustomId } from "./paypal-dnx";
@@ -34,7 +34,7 @@ export async function startTopUp(
   userId: number,
   chosenUsdCents: number,
 ): Promise<{ ok: true; approveUrl: string } | { ok: false; status: number; error: string }> {
-  if (!isIntlPilotUser(userId)) return { ok: false, status: 404, error: "No disponible." };
+  if (!(await userUsesIntlWallet(userId))) return { ok: false, status: 404, error: "No disponible." };
   if (!isPaypalDnxConfigured()) return { ok: false, status: 503, error: "Las recargas todavía no están disponibles." };
   const valid = validateTopUp(chosenUsdCents);
   if (!valid.ok) return { ok: false, status: 400, error: valid.message };
@@ -54,7 +54,7 @@ export async function finishTopUp(
   sessionUserId: number,
   paypalOrderId: string,
 ): Promise<"ok" | "error"> {
-  if (!isIntlPilotUser(sessionUserId) || !paypalOrderId) return "error";
+  if (!paypalOrderId || !(await userUsesIntlWallet(sessionUserId))) return "error";
   const capture = await captureTopUpOrder(paypalOrderId);
   const custom = parseCustomId(capture.customId);
   if (capture.status === "FAILED" || !capture.captureId || !custom || custom.userId !== sessionUserId) {
