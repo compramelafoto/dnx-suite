@@ -706,7 +706,7 @@ export async function cambiarEstadoPedido(
   }
   const { workspaceId } = ctx;
   try {
-    return await prisma.$transaction(async (tx): Promise<Resultado> => {
+    const hecho = await prisma.$transaction(async (tx): Promise<Resultado> => {
       await bloquearPedido(tx, pedidoId);
       const p = await tx.fotofficePedido.findFirst({ where: { id: pedidoId, workspaceId }, select: { status: true } });
       if (!p || !esEstadoPedido(p.status)) return { ok: false, error: MENSAJES_PEDIDO.noExiste };
@@ -724,6 +724,12 @@ export async function cambiarEstadoPedido(
       }
       return { ok: true };
     });
+    // Cancelar deshace en las cuentas del equipo lo que el pedido había dado (después del commit, sin lanzar).
+    if (hecho.ok && a === "CANCELADO") {
+      const { sincronizarDespuesDeCobro } = await import("@/lib/cuentas/servidor");
+      await sincronizarDespuesDeCobro(workspaceId);
+    }
+    return hecho;
   } catch (e) {
     falla("cambiarEstadoPedido", e);
     return { ok: false, error: MENSAJES_PEDIDO.fallo };

@@ -30868,3 +30868,73 @@ model LabListaPreciosRenglon {
 
   @@unique([listaId, codigo])
 }
+
+/// Cuenta corriente de una persona del equipo (spec 2026-12-11-equipo-cuentas-corrientes-design.md).
+/// Lo automático (repartos, comisiones) entra desde `abiertaDesde`; lo anterior va en el saldo inicial.
+/// Sin claves foráneas, como las comisiones.
+model FotofficeCuenta {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       Int
+  abiertaDesde DateTime
+  activa       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workspaceId, userId])
+}
+
+/// Un movimiento de la cuenta. NUNCA se modifica ni se borra: se corrige con otro (CORRECCION, `anulaId`).
+/// Importes en centavos, positivos a favor de la persona.
+model FotofficeCuentaMovimiento {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  userId          Int
+  fecha           DateTime
+  /// SALDO_INICIAL | AJUSTE | REPARTO_PUNTO | COMISION | SUELDO | PAGO | ADELANTO | CORRECCION
+  tipo            String
+  /// Lo que hay que entregarle (suma = saldo a pagar).
+  aPagarMinor     Int      @default(0)
+  /// Deuda pactada (suma > 0: el estudio le debe; < 0: le debe al estudio).
+  deudaMinor      Int      @default(0)
+  descripcion     String
+  /// Origen de lo automático: `reparto:<pedidoId>`, `comision:PEDIDO:<id>`, `comision:VENTA:<id>`.
+  origenRef       String?
+  /// Qué se anotó (base/importe); si cambia, se corrige y se anota de nuevo.
+  huella          String?
+  /// El egreso de Caja de un pago o adelanto (uno por egreso).
+  cashMovementId  String?  @unique
+  /// El movimiento que esta corrección deja sin efecto.
+  anulaId         String?
+  createdByUserId Int?
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId, userId, fecha])
+  @@index([workspaceId, userId, origenRef])
+}
+
+/// Reparto de un punto de recepción: la persona gana `porcentaje` de las grabaciones de sus pedidos.
+model FotofficeRepartoPunto {
+  id          String   @id @default(cuid())
+  workspaceId String
+  puntoId     String
+  userId      Int
+  porcentaje  Decimal  @db.Decimal(5, 2)
+  desde       DateTime @default(now())
+  activa      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, puntoId])
+}
+
+/// Los productos que cuentan para el reparto de un punto. Sin filas, rigen los de código DIG-*.
+model FotofficeRepartoPuntoProducto {
+  id          String   @id @default(cuid())
+  workspaceId String
+  puntoId     String
+  productId   String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, puntoId, productId])
+}
