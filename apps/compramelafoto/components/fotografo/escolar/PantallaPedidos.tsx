@@ -212,7 +212,12 @@ function siguientePaso(p: PasoEmbudo): PasoEmbudo | null {
   return PASOS_EMBUDO[PASOS_EMBUDO.indexOf(p) + 1] ?? null;
 }
 
-export default function PantallaPedidos() {
+/**
+ * Con `pedido` muestra sólo la ficha de ese pedido (la abre «Ver pedido» desde Pedidos escolares);
+ * sin él, el tablero por columnas.
+ */
+export default function PantallaPedidos({ pedido }: { pedido?: string } = {}) {
+  const soloFicha = Boolean(pedido);
   const router = useRouter();
   const raizRef = useRef<HTMLDivElement | null>(null);
   const enPantallaCompleta = useFullscreenElement(raizRef);
@@ -236,7 +241,7 @@ export default function PantallaPedidos() {
   const [busqueda, setBusqueda] = useEstadoGuardado<string>("pantalla-pedidos:busqueda", "", comoTexto);
   const [visibles, setVisibles] = useState<Partial<Record<PasoEmbudo, number>>>({});
 
-  const [abierta, setAbierta] = useState<string | null>(null);
+  const [abierta, setAbierta] = useState<string | null>(pedido ?? null);
   const [arrastrando, setArrastrando] = useState<Tarjeta | null>(null);
   const [sobre, setSobre] = useState<PasoEmbudo | null>(null);
   const [aConfirmar, setAConfirmar] = useState<{ t: Tarjeta; mov: Movimiento } | null>(null);
@@ -244,12 +249,10 @@ export default function PantallaPedidos() {
   const [aviso, setAviso] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
 
   // Escuela y curso pueden venir en la dirección (?schoolId=3&curso=5°%20A), desde Pedidos escolares;
-  // sin ellos quedan los últimos que se usaron. `?pedido=<clave>` abre la ficha de ese pedido.
+  // sin ellos quedan los últimos que se usaron.
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     if (q.has("schoolId") || q.has("curso")) setFiltro({ schoolId: q.get("schoolId") ?? "", curso: q.get("curso") ?? "" });
-    const pedido = q.get("pedido");
-    if (pedido) setAbierta(pedido);
   }, []);
 
   useEffect(() => {
@@ -266,7 +269,8 @@ export default function PantallaPedidos() {
 
   const recargar = useCallback(async () => {
     const params = new URLSearchParams();
-    if (filtro.schoolId && Number.isFinite(Number(filtro.schoolId))) params.set("schoolId", filtro.schoolId);
+    // La ficha busca el pedido entre todas las escuelas: el filtro guardado del tablero podría dejarlo afuera.
+    if (!soloFicha && filtro.schoolId && Number.isFinite(Number(filtro.schoolId))) params.set("schoolId", filtro.schoolId);
     try {
       const res = await fetch(`/api/fotografo/school-orders?${params}`, { credentials: "include", cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
@@ -278,7 +282,7 @@ export default function PantallaPedidos() {
       // Se queda con lo último que tenía: en un televisor es mejor eso que una pantalla vacía.
       setError(true);
     }
-  }, [filtro.schoolId]);
+  }, [filtro.schoolId, soloFicha]);
 
   // Mientras se arrastra o hay una ventana abierta no se recarga: la tarjeta no se mueve sola.
   // La primera carga va igual: con `?pedido=…` la ficha se abre antes de tener los pedidos y, sin
@@ -361,7 +365,7 @@ export default function PantallaPedidos() {
       setAviso({ tono: "error", texto: `No pude mover a ${t.nombre}: ${e instanceof Error ? e.message : "error"}` });
     } finally {
       setAConfirmar(null);
-      setAbierta(null);
+      if (!soloFicha) setAbierta(null);
       setMoviendo(false);
       await recargar();
     }
@@ -373,6 +377,76 @@ export default function PantallaPedidos() {
   const destinoAtras = arrastrando?.vuelta.puede ? arrastrando.vuelta.destino : null;
   const movimientoHacia = (t: Tarjeta, paso: PasoEmbudo): Movimiento | null =>
     t.plan.puede && t.plan.destino === paso ? t.plan : t.vuelta.puede && t.vuelta.destino === paso ? t.vuelta : null;
+
+  const ventanaConfirmar = aConfirmar ? (
+    <Ventana
+      onCerrar={() => (moviendo ? undefined : setAConfirmar(null))}
+      titulo={`¿${aConfirmar.mov === aConfirmar.t.vuelta ? "Volver" : "Pasar"} a «${INFO_PASOS[aConfirmar.mov.destino].titulo}»?`}
+      chica
+    >
+      <p className="text-base font-semibold">{aConfirmar.t.nombre}</p>
+      <p className="mt-2 text-sm text-white/80">{aConfirmar.mov.explicacion}</p>
+      {aConfirmar.mov.aviso ? (
+        <p className="mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-300">{aConfirmar.mov.aviso}</p>
+      ) : null}
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" disabled={moviendo} onClick={() => setAConfirmar(null)} className={boton}>
+          Cancelar
+        </button>
+        <button
+          type="button"
+          disabled={moviendo}
+          onClick={() => void mover(aConfirmar.t, aConfirmar.mov)}
+          className="rounded-lg bg-[#c27b3d] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#d08a4b] disabled:opacity-60"
+        >
+          {moviendo
+            ? "Moviendo…"
+            : `Sí, ${aConfirmar.mov === aConfirmar.t.vuelta ? "volver" : "pasar"} a «${INFO_PASOS[aConfirmar.mov.destino].titulo}»`}
+        </button>
+      </div>
+    </Ventana>
+  ) : null;
+
+  const cartelAviso = aviso ? (
+    <div
+      role="status"
+      className={`fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg px-4 py-2 text-sm font-semibold shadow-lg ${
+        aviso.tono === "ok" ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
+      }`}
+    >
+      {aviso.texto}
+    </div>
+  ) : null;
+
+  if (soloFicha) {
+    return (
+      <div className="min-h-[100dvh] w-full bg-[#0b0d12] px-4 py-6 text-white sm:px-6">
+        <div className="mx-auto max-w-xl">
+          <Link href="/fotografo/escuelas/pedidos" className={`${boton} inline-block`}>
+            ← Pedidos escolares
+          </Link>
+          <div className="mt-4 rounded-2xl border border-white/10 bg-[#12151c] p-5 shadow-2xl">
+            {tarjetaAbierta ? (
+              <>
+                <h1 className="mb-3 text-xl font-bold leading-tight">{tarjetaAbierta.nombre}</h1>
+                <DetallePedido t={tarjetaAbierta} onMover={(mov) => setAConfirmar({ t: tarjetaAbierta, mov })} />
+              </>
+            ) : (
+              <p className="py-10 text-center text-white/60">
+                {pedidos === null
+                  ? error
+                    ? "No pude traer el pedido. Recargá la página para reintentar."
+                    : "Cargando el pedido…"
+                  : "No encontré este pedido. Puede que se haya cancelado o que sea de otra cuenta."}
+              </p>
+            )}
+          </div>
+        </div>
+        {ventanaConfirmar}
+        {cartelAviso}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -555,45 +629,9 @@ export default function PantallaPedidos() {
         </Ventana>
       ) : null}
 
-      {aConfirmar ? (
-        <Ventana
-          onCerrar={() => (moviendo ? undefined : setAConfirmar(null))}
-          titulo={`¿${aConfirmar.mov === aConfirmar.t.vuelta ? "Volver" : "Pasar"} a «${INFO_PASOS[aConfirmar.mov.destino].titulo}»?`}
-          chica
-        >
-          <p className="text-base font-semibold">{aConfirmar.t.nombre}</p>
-          <p className="mt-2 text-sm text-white/80">{aConfirmar.mov.explicacion}</p>
-          {aConfirmar.mov.aviso ? (
-            <p className="mt-2 rounded-lg bg-amber-500/15 px-3 py-2 text-sm text-amber-300">{aConfirmar.mov.aviso}</p>
-          ) : null}
-          <div className="mt-5 flex flex-wrap justify-end gap-2">
-            <button type="button" disabled={moviendo} onClick={() => setAConfirmar(null)} className={boton}>
-              Cancelar
-            </button>
-            <button
-              type="button"
-              disabled={moviendo}
-              onClick={() => void mover(aConfirmar.t, aConfirmar.mov)}
-              className="rounded-lg bg-[#c27b3d] px-4 py-1.5 text-sm font-semibold text-white hover:bg-[#d08a4b] disabled:opacity-60"
-            >
-              {moviendo
-                ? "Moviendo…"
-                : `Sí, ${aConfirmar.mov === aConfirmar.t.vuelta ? "volver" : "pasar"} a «${INFO_PASOS[aConfirmar.mov.destino].titulo}»`}
-            </button>
-          </div>
-        </Ventana>
-      ) : null}
+      {ventanaConfirmar}
 
-      {aviso ? (
-        <div
-          role="status"
-          className={`fixed bottom-4 left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-lg px-4 py-2 text-sm font-semibold shadow-lg ${
-            aviso.tono === "ok" ? "bg-emerald-600 text-white" : "bg-red-600 text-white"
-          }`}
-        >
-          {aviso.texto}
-        </div>
-      ) : null}
+      {cartelAviso}
     </div>
   );
 }
