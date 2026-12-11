@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import Card from "@/components/ui/Card";
-import { parsePilotUserIds, PILOT_ENV_VAR } from "@/lib/international/pilot";
+import { parsePilotUserIds, pilotOpenToAll, PILOT_ENV_VAR } from "@/lib/international/pilot";
 import { getWalletState } from "@/lib/international/wallet-store";
 import { listRecentPurchases } from "@/lib/credits/store";
 import { toPilotMovement } from "@/lib/credits/pilot-compat";
@@ -20,13 +20,22 @@ const fecha = (d: Date) => d.toLocaleString("es-AR", { timeZone: AR_TZ });
 
 /** CLF internacional (piloto): saldos, cotizaciones y recargas. Protegida por el layout de admin. */
 export default async function AdminClfInternacionalPage() {
+  const openToAll = pilotOpenToAll(process.env[PILOT_ENV_VAR]);
   const ids = [...parsePilotUserIds(process.env[PILOT_ENV_VAR])];
-  const users = ids.length
+  // Abierto a todos: se listan los fotógrafos con país distinto de Argentina.
+  const users = openToAll
     ? await prisma.user.findMany({
-        where: { id: { in: ids } },
+        where: { role: { in: ["PHOTOGRAPHER", "LAB_PHOTOGRAPHER"] }, countryCode: { not: null }, NOT: { countryCode: "AR" } },
         select: { id: true, name: true, email: true, countryCode: true },
+        orderBy: { id: "asc" },
+        take: 300,
       })
-    : [];
+    : ids.length
+      ? await prisma.user.findMany({
+          where: { id: { in: ids } },
+          select: { id: true, name: true, email: true, countryCode: true },
+        })
+      : [];
   const wallets = await Promise.all(users.map(async (u) => ({ user: u, wallet: await getWalletState(u.id) })));
   const rates = await Promise.all(intlMpCurrencies().map(async (c) => ({ currency: c, rate: await latestFxRate(c) })));
   const topups = (await listRecentPurchases("USD", 100)).map(toPilotMovement);
@@ -53,9 +62,12 @@ export default async function AdminClfInternacionalPage() {
       <h1 className="text-2xl font-semibold text-[#1a1a1a]">CLF internacional · piloto</h1>
 
       <Card className="space-y-3 overflow-x-auto">
-        <h2 className="text-lg font-medium">Fotógrafos del piloto</h2>
+        <h2 className="text-lg font-medium">
+          {openToAll ? "Fotógrafos de otros países (venta abierta a todos)" : "Fotógrafos del piloto"}
+        </h2>
         {wallets.length === 0 ? (
-          <p className="text-sm text-[#6b7280]">No hay nadie en {PILOT_ENV_VAR}.</p>
+          <p className="text-sm text-[#6b7280]">{openToAll ? "Todavía no hay fotógrafos de otros países." : `No hay nadie en ${PILOT_ENV_VAR}.`}
+          </p>
         ) : (
           <table className="w-full min-w-[640px] text-sm">
             <thead>
