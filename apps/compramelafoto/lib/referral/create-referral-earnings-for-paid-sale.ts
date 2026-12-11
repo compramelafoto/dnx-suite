@@ -6,6 +6,7 @@ import {
   type ReferralEarningAmounts,
 } from "@/lib/referral/referral-marketplace-fee";
 import { shouldSkipReferralEarningForEventOrganizer } from "@/lib/referral/skip-referral-event-organizer-double-benefit";
+import { creditForeignReferrerFromArs, referrerGetsUsdCredit } from "@/lib/referral/foreign-referrer-credit";
 
 const LOG_PREFIX = "[referral-earnings]";
 
@@ -39,6 +40,7 @@ type ActiveAttribution = {
   referrerUser: {
     mpUserId: string | null;
     mpConnectedAt: Date | null;
+    countryCode: string | null;
   };
 };
 
@@ -73,7 +75,7 @@ async function findActiveReferralAttribution(params: {
       referrerUserId: true,
       referralProgram: true,
       referrerUser: {
-        select: { mpUserId: true, mpConnectedAt: true },
+        select: { mpUserId: true, mpConnectedAt: true, countryCode: true },
       },
     },
   });
@@ -164,7 +166,12 @@ export async function createReferralEarningsForPaidSale(
             referralProgram: ReferralProgram.PHOTOGRAPHER_REFERRAL,
             reason: "no_active_attribution",
           });
-        } else if (!referrerHasMp(attribution)) {
+        } else if (
+          // Quien recomienda desde otro país cobra en crédito en dólares: no necesita
+          // un Mercado Pago argentino.
+          !referrerGetsUsdCredit(attribution.referrerUser.countryCode) &&
+          !referrerHasMp(attribution)
+        ) {
           result.skipped.push({
             referralProgram: ReferralProgram.PHOTOGRAPHER_REFERRAL,
             reason: "referrer_without_mp",
@@ -196,6 +203,22 @@ export async function createReferralEarningsForPaidSale(
                 referralProgram: ReferralProgram.PHOTOGRAPHER_REFERRAL,
                 reason: "amounts_zero",
               });
+            } else if (referrerGetsUsdCredit(attribution.referrerUser.countryCode)) {
+              // Vive fuera de Argentina: crédito en dólares en vez de ganancia en pesos.
+              // DNX se queda igual con la otra mitad.
+              const credit = await creditForeignReferrerFromArs({
+                referrerUserId: attribution.referrerUserId,
+                saleRef: input.saleRef,
+                referralAmountArs: amounts.referralAmountCents,
+              });
+              if (credit.status === "CREATED") {
+                console.log(LOG_PREFIX, "usd_credit_created", {
+                  saleRef: input.saleRef,
+                  orderId: input.orderId,
+                  attributionId: attribution.id,
+                  amountUsdCents: credit.amountUsdCents,
+                });
+              }
             } else {
               const status = await createReferralEarningIfMissing({
                 saleRef: input.saleRef,

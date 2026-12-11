@@ -40,6 +40,7 @@ import { reportDuplicateAlbumOrderPayment } from "@/lib/mercadopago/duplicate-al
 import { reportFirstSaleIfAny } from "@/lib/meta-capi";
 import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import { applyIntlCommission, checkIntlPayment, commissionForOrder } from "@/lib/international/intl-finalize";
+import { applyIntlReferralReward } from "@/lib/international/intl-referral";
 
 export type FinalizeAlbumOrderMpResult =
   | { ok: true; skipped: "already_paid"; orderId: number; paymentId: string }
@@ -208,6 +209,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
       } catch (err: unknown) {
         console.error("[intl] reintento de descuento de comisión falló", { orderId, err });
       }
+      await rewardIntlReferrer(orderId, String(paymentId));
     }
     try {
       await ensureEventOrganizerCommissionSnapshotForPaidOrder(orderId, {
@@ -557,9 +559,11 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     } catch (err: unknown) {
       console.error("[intl] no se pudo descontar la comisión del saldo", { orderId, err });
     }
+    await rewardIntlReferrer(orderId, String(paymentId));
   }
 
-  // Referidos y comisiones de organizador quedan fuera del piloto internacional (etapa 6).
+  // Ventas en pesos: referidos de siempre. Las internacionales pagan el premio arriba
+  // (rewardIntlReferrer); las comisiones de organizador no aplican afuera.
   if (order.album?.userId && !isIntlOrder) {
     await createReferralEarningsForPaidSale({
       saleRef: `ALBUM_ORDER:${orderId}`,
@@ -639,4 +643,16 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
   }
 
   return { ok: true, applied: true, orderId, paymentId };
+}
+
+/** Premio a quien recomendó al fotógrafo (venta internacional). Nunca frena el cierre del pago. */
+async function rewardIntlReferrer(orderId: number, paymentId: string | null): Promise<void> {
+  try {
+    const res = await applyIntlReferralReward({ orderId, paymentId: paymentId ?? "" });
+    if (res.status === "CREATED_USD" || res.status === "CREATED_ARS") {
+      console.info("[intl-referral] premio acreditado", { orderId, ...res });
+    }
+  } catch (err: unknown) {
+    console.error("[intl-referral] no se pudo acreditar el premio por recomendar", { orderId, err });
+  }
 }
