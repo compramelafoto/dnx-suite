@@ -1,0 +1,73 @@
+/**
+ * «Guardar en carpeta o pendrive»: escribe los videos terminados (MP4 Full HD con la marca) en una
+ * carpeta que la persona eligió con el selector del navegador. Cada video va de su URL firmada al
+ * disco en streaming: no pasa por Vercel ni queda entero en memoria (pesan varios GB).
+ */
+
+/** Lo que usamos de un `FileSystemDirectoryHandle` (así se prueba con una carpeta en memoria). */
+export type CarpetaDestino = {
+  name: string;
+  getFileHandle(nombre: string, o?: { create?: boolean }): Promise<{ createWritable(): Promise<FileSystemWritableFileStream> }>;
+  removeEntry?(nombre: string): Promise<void>;
+};
+
+export type AvanceGuardado = { video: number; total: number; bytes: number; totalBytes: number | null };
+export type ResultadoGuardado = { guardados: string[]; fallidos: { nombre: string; error: string }[] };
+
+/** Windows y los pendrives (FAT) no distinguen mayúsculas: «a.mp4» y «A.MP4» serían el mismo archivo. */
+export function nombresSinRepetir(nombres: readonly string[]): string[] {
+  const usados = new Set<string>();
+  return nombres.map((n) => {
+    const punto = n.lastIndexOf(".");
+    const base = punto > 0 ? n.slice(0, punto) : n;
+    const ext = punto > 0 ? n.slice(punto) : "";
+    let candidato = n;
+    for (let i = 2; usados.has(candidato.toLowerCase()); i++) candidato = `${base} (${i})${ext}`;
+    usados.add(candidato.toLowerCase());
+    return candidato;
+  });
+}
+
+export async function guardarVideosEnCarpeta(
+  carpeta: CarpetaDestino,
+  videos: readonly { id: string; nombre: string }[],
+  urlDe: (id: string) => Promise<string>,
+  alAvance: (a: AvanceGuardado) => void,
+): Promise<ResultadoGuardado> {
+  const nombres = nombresSinRepetir(videos.map((v) => v.nombre));
+  const r: ResultadoGuardado = { guardados: [], fallidos: [] };
+  for (let i = 0; i < videos.length; i++) {
+    const nombre = nombres[i];
+    let escritor: FileSystemWritableFileStream | null = null;
+    // Si ya había un archivo con ese nombre (un reintento), una copia cortada no lo puede borrar.
+    let existia = false;
+    try {
+      const res = await fetch(await urlDe(videos[i].id));
+      if (!res.ok || !res.body) throw new Error(`El almacenamiento respondió ${res.status}.`);
+      const largo = Number(res.headers.get("content-length"));
+      const totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
+      let bytes = 0;
+      alAvance({ video: i + 1, total: videos.length, bytes, totalBytes });
+      existia = await carpeta.getFileHandle(nombre).then(() => true, () => false);
+      escritor = await (await carpeta.getFileHandle(nombre, { create: true })).createWritable();
+      const contar = new TransformStream<Uint8Array, Uint8Array>({
+        transform(trozo, c) {
+          bytes += trozo.byteLength;
+          alAvance({ video: i + 1, total: videos.length, bytes, totalBytes });
+          c.enqueue(trozo);
+        },
+      });
+      await res.body.pipeThrough(contar).pipeTo(escritor as unknown as WritableStream<Uint8Array>);
+      r.guardados.push(nombre);
+    } catch (e) {
+      if (escritor) {
+        try { await escritor.abort(); } catch { /* pipeTo ya lo abortó */ }
+        // `createWritable` escribe aparte: abortar deja intacto lo que había. Sólo se borra el archivo
+        // vacío que creamos recién; una copia buena de una pasada anterior queda.
+        if (!existia) { try { await carpeta.removeEntry?.(nombre); } catch { /* no se pudo: queda vacío */ } }
+      }
+      r.fallidos.push({ nombre, error: e instanceof Error ? e.message : "No se pudo guardar." });
+    }
+  }
+  return r;
+}

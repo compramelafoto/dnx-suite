@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { descartarGrabacionAction, editarTituloAction, guardarAjustesAction, reintentarConversionAction, terminarConLoGrabadoAction, urlDeVideoAction, urlsDeLecturaAction } from "@/app/(shell)/digitalizacion/actions";
 import { elegirArchivoDeDestino } from "@/lib/digitalizacion/cliente/apis-navegador";
+import { GuardarEnCarpeta } from "./guardar-en-carpeta";
 import { descargarCrudo } from "@/lib/digitalizacion/cliente/descargar-crudo";
 import type { EstadoVisible } from "@/lib/digitalizacion/validar";
 import { ReproductorHls } from "./ver-video";
@@ -98,6 +99,7 @@ export function AccionesGrabacion({ id, estado, nombreArchivo, titulo, puedeGrab
         <>
           <button type="button" className="fo-btn fo-btn-primary text-xs" onClick={() => void verVideo()}>{mirando ? "Cerrar video" : "Ver video"}</button>
           <button type="button" className="fo-btn fo-btn-secondary text-xs" onClick={() => void descargarVideo()}>Descargar video</button>
+          {puedeGrabar ? <GuardarEnCarpeta filtro={{ grabacionId: id }} etiqueta="💾 Guardar en carpeta" chico /> : null}
         </>
       ) : null}
       {puedeGrabar && conversionEstado === "ERROR" ? (

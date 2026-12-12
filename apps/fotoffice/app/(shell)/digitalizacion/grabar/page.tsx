@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/page-header";
 import { DigitalizarDvd } from "@/components/digitalizacion/dvd";
 import { Estacion, type Continuacion, type Preseleccion } from "@/components/digitalizacion/estacion";
+import { PestanasGrabar } from "@/components/digitalizacion/pestanas-grabar";
 import { requireDigitalizacion } from "@/lib/digitalizacion/contexto";
 import { leerAjustes, leerGrabacionParaContinuar, listarEquipos } from "@/lib/digitalizacion/servidor/grabaciones";
 import { trabajoParaGrabar } from "@/lib/digitalizacion/servidor/trabajo";
@@ -36,14 +37,12 @@ export default async function GrabarPage({ searchParams }: { searchParams: Promi
     else avisoTrabajo = "No encontramos ese trabajo: elegilo de la lista.";
   }
   return (
-    <div className="space-y-6">
-      <PageHeader title="Grabar" description="Elegí la capturadora, revisá la vista previa y grabá. Podés seguir usando la computadora mientras graba." />
+    <div className="space-y-5">
+      <PageHeader title="Grabar" description="Elegí el trabajo, mirá la vista previa y grabá. Podés seguir usando la computadora mientras graba." />
       {avisoTrabajo ? <p className="fo-alert-warning p-3 text-sm">{avisoTrabajo}</p> : null}
-      <Estacion
-        minutosSinSenal={ajustes.minutosSinSenal}
-        equipos={equipos}
-        continuar={continuar}
-        preseleccion={preseleccion}
+      <PestanasGrabar
+        inicial={continuar?.tipo === "DVD" ? "DVD" : "VHS"}
+        vhs={<Estacion minutosSinSenal={ajustes.minutosSinSenal} equipos={equipos} continuar={continuar?.tipo === "VHS" ? continuar : null} preseleccion={preseleccion} />}
         dvd={<DigitalizarDvd continuar={continuar?.tipo === "DVD" ? continuar : null} preseleccion={preseleccion} />}
       />
     </div>

@@ -133,6 +133,14 @@ export async function guardarAjustesAction(minutos: number) {
   return r;
 }
 
+/** «Guardar en carpeta o pendrive»: tarea del negocio, pide MANAGE (ver un video sólo pide VIEW). */
+export async function videosParaGuardarAction(filtro: { pedidoId?: string; proyectoId?: string; grabacionId?: string }) {
+  const ctx = await contextoDigitalizacion("MANAGE");
+  if (!ctx) return SIN_PERMISO;
+  if (typeof filtro !== "object" || filtro === null) return INVALIDO;
+  return G.videosParaGuardar(ctx, filtro);
+}
+
 export async function urlDeVideoAction(grabacionId: string, modo: "ver" | "descargar") {
   const ctx = await contextoDigitalizacion("VIEW");
   if (!ctx) return SIN_PERMISO;

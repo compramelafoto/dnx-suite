@@ -1,6 +1,7 @@
 // apps/fotoffice/components/digitalizacion/desde-el-trabajo.tsx
 import Link from "next/link";
 import { AccionesGrabacion } from "@/components/digitalizacion/acciones-grabacion";
+import { GuardarEnCarpeta } from "@/components/digitalizacion/guardar-en-carpeta";
 import { AccionesEntrega, EnvioYCargos, VerComoCliente } from "@/components/digitalizacion/entregas";
 import { QuitarNoDigitalizable, RegistrarNoDigitalizable } from "@/components/digitalizacion/no-digitalizable";
 import { esNoDigitalizable, siguienteCassette, textoNoDigitalizable, tipoPorDefecto } from "@/lib/digitalizacion/no-digitalizable";
@@ -119,7 +120,12 @@ export function DigitalizacionDelTrabajo({ datos, puedeGrabar, envioAutomatico, 
         <h2 id="digitalizacion-titulo" className="text-sm font-semibold uppercase tracking-wide text-[var(--fo-muted-soft)]">
           Digitalización
         </h2>
-        {puedeGrabar ? <a href={urlGrabar(trabajo.id)} className="fo-btn fo-btn-primary text-sm">● Grabar cassette</a> : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {puedeGrabar && grabaciones.some((g) => g.estado === "COMPLETA" && g.conversionEstado === "LISTA" && g.videoBorradoAt == null)
+            ? <GuardarEnCarpeta filtro={{ proyectoId: trabajo.id }} />
+            : null}
+          {puedeGrabar ? <a href={urlGrabar(trabajo.id)} className="fo-btn fo-btn-primary text-sm">● Grabar cassette</a> : null}
+        </div>
       </div>
       {trabajo.cassettes.esperados !== null || trabajo.cassettes.grabados > 0 ? (
         <p className="text-sm font-medium">{textoDeCassettes(trabajo.cassettes)}</p>
