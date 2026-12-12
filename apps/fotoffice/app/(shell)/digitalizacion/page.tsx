@@ -3,6 +3,7 @@ import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import { vistaPreviaAgotada } from "@/lib/digitalizacion/hls";
 import { PageHeader } from "@/components/page-header";
 import { AccionesGrabacion, AjusteMinutos } from "@/components/digitalizacion/acciones-grabacion";
+import { GuardarEnCarpeta } from "@/components/digitalizacion/guardar-en-carpeta";
 import { AccionesEntrega, AjustesEntrega, EnvioYCargos, VerComoCliente } from "@/components/digitalizacion/entregas";
 import { AjustePrecioNoDigitalizable, QuitarNoDigitalizable } from "@/components/digitalizacion/no-digitalizable";
 import { esNoDigitalizable, textoNoDigitalizable } from "@/lib/digitalizacion/no-digitalizable";
@@ -96,6 +97,7 @@ export default async function DigitalizacionPage() {
                     </span>
                   </div>
                   <p className={estado === "CON_ERROR" ? "fo-alert-warning px-2 text-sm" : "text-sm"}>{textoDeEntrega(estado, datosTextoEntrega(r, ajustes.envioAutomatico), ahora)}</p>
+                  {puedeGrabar && r.videos > 0 ? <GuardarEnCarpeta filtro={{ pedidoId: r.pedidoId }} /> : null}
                   <EnvioYCargos entregaId={r.entrega?.id ?? null} envio={r.envio} cargos={r.cargosPendientes} aRevisar={r.cargosARevisar} puedeGestionar={puedeGrabar} />
                   {puedeGrabar && !r.cancelado ? (
                     <AccionesEntrega

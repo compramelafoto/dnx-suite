@@ -2,7 +2,7 @@
 
 type ConPip = { documentPictureInPicture?: { requestWindow(o: { width: number; height: number }): Promise<Window>; window: Window | null } };
 type ConArchivos = {
-  showDirectoryPicker?: (o?: { mode?: "read" }) => Promise<FileSystemDirectoryHandle>;
+  showDirectoryPicker?: (o?: { mode?: "read" | "readwrite"; id?: string }) => Promise<FileSystemDirectoryHandle>;
   showSaveFilePicker?: (o?: { suggestedName?: string }) => Promise<FileSystemFileHandle & { createWritable(): Promise<FileSystemWritableFileStream> }>;
 };
 type ConProcesador = { MediaStreamTrackProcessor?: new (o: { track: MediaStreamTrack }) => { readable: ReadableStream<VideoFrame> } };
@@ -25,6 +25,13 @@ export function elegirCarpeta(): Promise<FileSystemDirectoryHandle> {
   const f = w().showDirectoryPicker;
   if (!f) throw new Error("Este navegador no deja elegir carpetas.");
   return f({ mode: "read" });
+}
+
+/** Una carpeta para escribir (un pendrive o una del disco). `id` hace que la próxima vez abra en la misma. */
+export function elegirCarpetaParaGuardar(): Promise<FileSystemDirectoryHandle> {
+  const f = w().showDirectoryPicker;
+  if (!f) throw new Error("Este navegador no deja elegir carpetas. Usá Chrome o Edge de escritorio.");
+  return f({ mode: "readwrite", id: "fo-guardar-videos" });
 }
 
 export async function elegirArchivoDeDestino(nombre: string): Promise<FileSystemWritableFileStream> {
