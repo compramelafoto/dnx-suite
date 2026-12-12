@@ -29,6 +29,7 @@ import {
   getHiddenSelfieDeletionSecret,
   signHiddenSelfieDeletionToken,
 } from "@/lib/hidden-album-selfie-deletion";
+import { normalizeQrSessionId } from "@/lib/hidden-album-qr-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -83,7 +84,8 @@ export async function POST(
     if (contentType.includes("multipart/form-data")) {
       const reqToRead = req.clone();
       const form = await reqToRead.formData();
-      qrSessionId = form.get("qrSessionId")?.toString()?.trim() || null;
+      // Código del QR de la computadora: si viene, la computadora recibe el mismo permiso.
+      qrSessionId = normalizeQrSessionId(form.get("qrSessionId")?.toString());
       consentValue = form.get(BIOMETRIC_CONSENT_FIELD)?.toString() ?? null;
       // Consentimiento antes de leer la imagen: sin él no se procesa nada.
       const consentCheck = validateBiometricConsentField(consentValue);
