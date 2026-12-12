@@ -11,7 +11,8 @@ import {
 } from "@/lib/images/watermark-render";
 import { loadCenterWatermarkTextForPhoto } from "@/lib/images/watermark-photographer-center";
 import {
-  getPublicPhotoVariantConfig,
+  albumUsesHighQualityVariants,
+  getPublicPhotoVariantConfigForAlbum,
   isServePregeneratedVariantsEnabled,
 } from "@/lib/images/photo-variant-config";
 import { tryServePregeneratedVariant } from "@/lib/images/resolve-photo-variant";
@@ -261,6 +262,7 @@ export async function GET(
             termsVersion: true,
             mode: true,
             schoolId: true,
+            createdAt: true,
             user: { select: { id: true } },
           },
         },
@@ -333,7 +335,11 @@ export async function GET(
     }
 
     if (mode === "thumb" || mode === "preview") {
-      const pregenerated = await tryServePregeneratedVariant({ photo, mode });
+      const pregenerated = await tryServePregeneratedVariant({
+        photo,
+        mode,
+        requireHighQuality: albumUsesHighQualityVariants(photo.album.createdAt),
+      });
       if (pregenerated) {
         if (mode === "thumb") {
           logThumbServe({
@@ -480,7 +486,7 @@ export async function GET(
       : `VISITANTE:${viewerId.slice(0, 6)} IP:${maskIp(clientIp)}`;
     const timestamp = new Date().toISOString();
 
-    const variantConfig = getPublicPhotoVariantConfig();
+    const variantConfig = getPublicPhotoVariantConfigForAlbum(photo.album.createdAt);
     const applyBoughtWatermark = mode === "bought" && process.env.WATERMARK_BOUGHT_ENABLED === "true";
     const size =
       mode === "bought"

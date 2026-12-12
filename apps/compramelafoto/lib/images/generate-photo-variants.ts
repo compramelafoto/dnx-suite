@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { uploadToR2 } from "@/lib/r2-client";
 import {
-  getPublicPhotoVariantConfig,
+  getPublicPhotoVariantConfigForAlbum,
   isGenerateVariantsOnUploadEnabled,
   previewVariantR2Key,
   thumbVariantR2Key,
@@ -57,12 +57,23 @@ function formatPersistError(err: unknown, diagnostic?: VariantSourceDiagnostic):
   return message.slice(0, 2000);
 }
 
+/** Config de las vistas del álbum: los creados desde el corte salen más nítidos. */
+export async function loadVariantConfigForAlbum(albumId: number): Promise<PublicPhotoVariantConfig> {
+  const album = await prisma.album.findUnique({
+    where: { id: albumId },
+    select: { createdAt: true },
+  });
+  return getPublicPhotoVariantConfigForAlbum(album?.createdAt ?? null);
+}
+
 export async function generateAndUploadPhotoVariants(params: {
   photoId: number;
   albumId: number;
   previewUrl?: string | null;
   originalKey: string;
   centerText?: string;
+  /** Config según el álbum (nuevos: más nítida). Sin pasarla, se busca la fecha del álbum. */
+  config?: PublicPhotoVariantConfig;
 }): Promise<{
   thumbWatermarkedKey: string;
   previewWatermarkedKey: string;
@@ -75,7 +86,7 @@ export async function generateAndUploadPhotoVariants(params: {
   previewQuality: number;
   sourceDiagnostic: VariantSourceDiagnostic;
 }> {
-  const config = getPublicPhotoVariantConfig();
+  const config = params.config ?? (await loadVariantConfigForAlbum(params.albumId));
   const { buffer: sourceBuffer, diagnostic } = await loadVariantGenerationSourceBuffer({
     photoId: params.photoId,
     albumId: params.albumId,
@@ -185,7 +196,7 @@ export async function generatePersistPhotoVariants(params: {
   createdAt?: Date;
 }): Promise<VariantGenerationLog> {
   const started = Date.now();
-  const config = getPublicPhotoVariantConfig();
+  const config = await loadVariantConfigForAlbum(params.albumId);
   const obs = observabilityFromConfig(config);
   const logBase = {
     photoId: params.photoId,
@@ -210,6 +221,7 @@ export async function generatePersistPhotoVariants(params: {
       previewUrl: params.previewUrl,
       originalKey: params.originalKey,
       centerText,
+      config,
     });
     await persistPhotoVariantsReady({
       photoId: params.photoId,
