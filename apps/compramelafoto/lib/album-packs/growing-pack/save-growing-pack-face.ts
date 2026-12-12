@@ -17,7 +17,8 @@ export class GrowingPackFaceError extends Error {
   }
 }
 
-async function compressSelfie(buffer: Buffer): Promise<Buffer> {
+/** Achica la selfie (máx. 1024 px, ~300 KB) antes de guardarla. */
+export async function compressSelfie(buffer: Buffer): Promise<Buffer> {
   let quality = 85;
   let result: Buffer;
   do {

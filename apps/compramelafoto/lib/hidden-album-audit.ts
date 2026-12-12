@@ -35,6 +35,12 @@ export function getOrCreateGuestId(req: NextRequest): string {
   return newId;
 }
 
+/** guestId del visitante si ya tiene la cookie (no genera uno nuevo). */
+export function readHiddenAlbumGuestId(req: NextRequest): string | null {
+  const cookie = req.cookies.get(GUEST_ID_COOKIE)?.value;
+  return cookie && /^[0-9a-f-]{36}$/i.test(cookie) ? cookie : null;
+}
+
 /**
  * Headers para setear la cookie guestId en la respuesta (opcional).
  */

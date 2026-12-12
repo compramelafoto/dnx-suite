@@ -15,6 +15,7 @@ import {
 } from "@/lib/preventa-canjeable/preventa-redeem-url";
 import { useGateVisibility } from "@/contexts/GateVisibilityContext";
 import PhotoGrid from "./PhotoGrid";
+import PrintGiftCard from "@/components/checkout/PrintGiftCard";
 import PhotoSlideViewer from "./PhotoSlideViewer";
 import HiddenAlbumVerificationGate from "./HiddenAlbumVerificationGate";
 import AlbumReactivationBanner from "./AlbumReactivationBanner";
@@ -3328,6 +3329,11 @@ export default function ClientAlbumView({
           {canPurchaseSingles && !packSelectionMode && !placeFaceBulkUnderSearchResults
             ? renderFaceBulkPackCard()
             : null}
+          {canSelectPhotosForPurchase && !preventaRedeem && !packSelectionMode ? (
+            <div className="mb-4">
+              <PrintGiftCard albumId={album.id} mode="promo" />
+            </div>
+          ) : null}
 <p className="text-sm text-[#6b7280] mb-4 leading-relaxed">
             {preventaRedeem
               ? "Tocá cada foto que quieras incluir en tu pack."

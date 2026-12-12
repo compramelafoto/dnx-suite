@@ -11,6 +11,7 @@ import PhotographerNewsConsentCheckbox from "@/components/checkout/PhotographerN
 import PhotographerFooter from "@/components/photographer/PhotographerFooter";
 import CheckoutLeakGuard from "@/components/checkout/CheckoutLeakGuard";
 import CheckoutTermsAcceptance from "@/components/checkout/CheckoutTermsAcceptance";
+import PrintGiftCard from "@/components/checkout/PrintGiftCard";
 import EmailConfirmationHint, {
   EMAIL_EMPTY_PLACEHOLDER_COPY,
 } from "@/components/checkout/EmailConfirmationHint";
@@ -197,6 +198,8 @@ export default function AlbumResumenPage() {
   const [termsAccepted, setTermsAccepted] = useState(false);
   // Permiso opcional (casilla SIN marcar) para recibir novedades de este fotógrafo.
   const [photographerNewsOptIn, setPhotographerNewsOptIn] = useState(false);
+  // Selfie para el regalo «con cualquier impresa, todas las fotos donde aparece».
+  const [printGiftFaceKey, setPrintGiftFaceKey] = useState<string | null>(null);
   const [termsError, setTermsError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [client, setClient] = useState<any>(null);
@@ -668,6 +671,7 @@ export default function AlbumResumenPage() {
           // Los videos elegidos viajan en el MISMO pedido que las fotos: el
           // cliente paga una sola vez y descarga todo del mismo lugar.
           ...(videoCartIds.length > 0 ? { videoIds: videoCartIds } : {}),
+          ...(printGiftFaceKey ? { printGiftFaceKey } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1066,6 +1070,14 @@ export default function AlbumResumenPage() {
               )}
             </div>
           </Card>
+
+          <PrintGiftCard
+            albumId={albumId}
+            mode="checkout"
+            hasPrint={items.some((item) => (item.tipo ?? "digital") === "impresa")}
+            disabled={loading || mpPreparing}
+            onFaceKeyChange={setPrintGiftFaceKey}
+          />
 
           {/* Datos del cliente */}
           <Card className="space-y-6">

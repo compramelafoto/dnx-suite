@@ -12,14 +12,20 @@
  */
 
 export function orderNeedsDigitalDelivery(input: {
-  /** Cuántas fotos digitales tiene el pedido. */
+  /** Cuántas fotos digitales tiene el pedido (líneas digitales más las sumadas de regalo). */
   digitalPhotoCount: number;
   /** Cuántos videos tiene el pedido. */
   videoCount: number;
+  /**
+   * El pedido tiene una selfie que le va sumando fotos después de pagar (pack que se va sumando
+   * o regalo por impresa). Aunque hoy no tenga ninguna foto digital, necesita su link: las
+   * fotos llegan después y el aviso por mail lleva a ese mismo panel.
+   */
+  followsBuyerFace?: boolean;
 }): boolean {
   const fotos = normalizar(input.digitalPhotoCount);
   const videos = normalizar(input.videoCount);
-  return fotos > 0 || videos > 0;
+  return fotos > 0 || videos > 0 || input.followsBuyerFace === true;
 }
 
 /** Un número raro (NaN, negativo, undefined) cuenta como cero, nunca rompe. */
