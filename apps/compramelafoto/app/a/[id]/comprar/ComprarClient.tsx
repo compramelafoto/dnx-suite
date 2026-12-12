@@ -8,6 +8,7 @@ import { useRouter, useParams, useSearchParams } from "next/navigation";
 import OrderItem from "@/components/order/OrderItem";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import PrintGiftCard from "@/components/checkout/PrintGiftCard";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import PhotographerHeader from "@/components/photographer/PhotographerHeader";
@@ -1952,6 +1953,10 @@ export default function ComprarClient() {
               </p>
             </Card>
           )}
+
+          {!redeemMode && albumPricing?.enablePrintedPhotos ? (
+            <PrintGiftCard albumId={albumId} mode="promo" />
+          ) : null}
 
           {!redeemMode && albumPricing?.includeDigitalWithPrint && (
             <Card className="bg-green-50 border border-green-200">

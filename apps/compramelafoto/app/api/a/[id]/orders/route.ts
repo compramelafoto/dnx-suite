@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { applyPrintGiftToOrder } from "@/lib/album-packs/print-gift/apply-print-gift-to-order";
+import { HIDDEN_ALBUM_GRANT_COOKIE, readHiddenAlbumGuestId } from "@/lib/hidden-album-audit";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { loadCartVideos } from "@/lib/videos/create-video-order";
 import { quoteVideoCart } from "@/lib/videos/video-cart";
@@ -106,9 +108,48 @@ function buildOrderItemsSignature(
 
 
 /**
+ * «Con cualquier impresa, todas las fotos donde aparece van de regalo»: si el álbum lo tiene y el
+ * pedido trae una impresa, ata la selfie del comprador y suma las fotos ya reconocidas.
+ * Nunca frena la compra: si algo falla, el pedido sigue igual (sin regalo) y queda en el log.
+ */
+async function aplicarRegaloPorImpresa(
+  req: NextRequest,
+  params: {
+    orderId: number;
+    albumId: number;
+    items: Array<{ productType: string; quantity?: number | null; photoId?: number | null }>;
+    faceKey: unknown;
+    userId: number | null;
+  }
+): Promise<void> {
+  try {
+    const result = await applyPrintGiftToOrder({
+      orderId: params.orderId,
+      albumId: params.albumId,
+      items: params.items,
+      faceKey: params.faceKey,
+      buyer: {
+        grantCookie: req.cookies.get(HIDDEN_ALBUM_GRANT_COOKIE)?.value ?? null,
+        guestId: readHiddenAlbumGuestId(req),
+        userId: params.userId,
+      },
+    });
+    if (result.applied) {
+      console.info("[order] regalo por impresa", { orderId: params.orderId, ...result });
+    }
+  } catch (err) {
+    console.error("[order] no se pudo aplicar el regalo por impresa", {
+      orderId: params.orderId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
  * POST /api/a/[id]/orders
  * Crea un pedido de álbum con fotos digitales e impresas.
  * Body: { buyerEmail, buyerName?, buyerPhone?, items: [{ fileKey, tipo, size?, finish?, quantity?, priceCents }] } (pesos)
+ * `printGiftFaceKey?`: selfie para el regalo por impresa (ver `aplicarRegaloPorImpresa`).
  */
 export async function POST(
   req: NextRequest,
@@ -733,6 +774,13 @@ export async function POST(
           { status: 400 }
         );
       }
+      await aplicarRegaloPorImpresa(req, {
+        orderId: reusableOrder.id,
+        albumId,
+        items: reusableOrder.items,
+        faceKey: body?.printGiftFaceKey,
+        userId: authUser?.id ?? null,
+      });
       await prisma.order.update({
         where: { id: reusableOrder.id },
         data: {
@@ -876,6 +924,17 @@ export async function POST(
           error: videoErr instanceof Error ? videoErr.message : String(videoErr),
         });
       }
+    }
+
+    // Regalo por impresa (sólo pedidos del comprador: el carrito de evento no trae sus cookies).
+    if (!carritoEvento) {
+      await aplicarRegaloPorImpresa(req, {
+        orderId: order.id,
+        albumId,
+        items: order.items,
+        faceKey: body?.printGiftFaceKey,
+        userId: authUser?.id ?? null,
+      });
     }
 
     // Si hay ítems impresos, crear un PrintOrder espejo para el flujo de impresión

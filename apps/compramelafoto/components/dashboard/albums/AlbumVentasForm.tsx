@@ -27,6 +27,7 @@ import { TERMS_VERSION, TERMS_TEXT } from "@/lib/terms/photographerTerms";
 import type { AlbumSalesFormState } from "@/lib/albums/album-sales-form-state";
 import { majorToStored, storedToMajor } from "@/lib/international/money";
 import { mpRequiresWholeUnits } from "@/lib/international/intl-order";
+import PrintGiftToggle from "./PrintGiftToggle";
 
 type LabOption = { id: number; name: string; city?: string | null; province?: string | null };
 
@@ -1275,6 +1276,8 @@ export default function AlbumVentasForm({
                 </div>
               ) : null}
             </div>
+
+            <PrintGiftToggle albumId={albumId} />
 
             {(printPricingSource === "PHOTOGRAPHER" && photographerProducts.length > 0) ||
             (printPricingSource === "LAB_PREFERRED" &&

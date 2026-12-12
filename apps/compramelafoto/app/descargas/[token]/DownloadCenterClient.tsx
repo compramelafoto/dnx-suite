@@ -261,8 +261,44 @@ function ZipSection({
   return null;
 }
 
+/** «Con cualquier impresa, todas las fotos donde aparece van de regalo». */
+function PrintGiftBanner({ data }: { data: DownloadCenterData }) {
+  const gift = data.printGift;
+  if (!gift) return null;
+  const newCount = data.growingPack?.newCount ?? 0;
+  const cuantas =
+    gift.giftCount === 1
+      ? "1 foto donde aparece va de regalo"
+      : `${gift.giftCount} fotos donde aparece van de regalo`;
+  return (
+    <Card className="border-emerald-200/70 bg-emerald-50/50 !p-4 shadow-none md:!p-5">
+      <p className="text-sm font-semibold text-emerald-950">
+        {gift.giftCount > 0 ? `🎁 ${cuantas}` : "🎁 Tus fotos de regalo"}
+      </p>
+      <p className="mt-1 text-sm leading-relaxed text-emerald-900/80">
+        Por comprar fotos impresas, te regalamos en digital todas las fotos donde aparece la persona
+        de tu selfie. Las marcamos con «De regalo» y se descargan igual que las demás.
+      </p>
+      {gift.keepsAdding ? (
+        <p className="mt-1 text-sm leading-relaxed text-emerald-900/80">
+          Si el fotógrafo sube más fotos donde aparece, se suman acá solas y te avisamos por mail.
+          Pueden tardar unas horas en aparecer.
+        </p>
+      ) : null}
+      {newCount > 0 ? (
+        <p className="mt-2 text-sm font-medium text-emerald-900">
+          {newCount === 1
+            ? "Hay 1 foto nueva desde tu última visita."
+            : `Hay ${newCount} fotos nuevas desde tu última visita.`}
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
 /** Pack «Todas mis fotos» de un evento de varios días: cuenta que el panel sigue sumando fotos. */
 function GrowingPackBanner({ data }: { data: DownloadCenterData }) {
+  if (data.printGift) return <PrintGiftBanner data={data} />;
   const growing = data.growingPack;
   if (!growing) return null;
   const nuevas =
@@ -310,9 +346,18 @@ function PhotoCard({
             sizes="(max-width: 399px) 100vw, (max-width: 639px) 50vw, (max-width: 1023px) 33vw, 25vw"
             unoptimized
           />
-          {photo.isNew ? (
-            <span className="absolute left-2 top-2 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow">
-              Nueva
+          {photo.isNew || photo.isGift ? (
+            <span className="absolute left-2 top-2 flex flex-wrap gap-1">
+              {photo.isNew ? (
+                <span className="rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold text-white shadow">
+                  Nueva
+                </span>
+              ) : null}
+              {photo.isGift ? (
+                <span className="rounded-full bg-[#c27b3d] px-2.5 py-0.5 text-xs font-semibold text-white shadow">
+                  De regalo
+                </span>
+              ) : null}
             </span>
           ) : null}
         </div>

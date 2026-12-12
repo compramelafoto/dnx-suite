@@ -4446,6 +4446,7 @@ model AlbumPack {
 model GrowingPackFace {
   id                 Int       @id @default(autoincrement())
   albumId            Int
+  /// Pack que la originó, o "print-gift" si es el regalo por comprar una impresa (AlbumPrintGiftRule).
   albumPackId        String
   /// Selección del comprador cuando subió la selfie (antes de tener pedido).
   selectionSessionId String    @unique
@@ -4466,6 +4467,17 @@ model GrowingPackFace {
   order              Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([albumId])
+}
+
+/// «Con cualquier impresa, todas las fotos donde aparece van de regalo» (CLF), por álbum.
+/// Tabla aparte (sin relación con Album) para no agregar columnas a Album, que comparten
+/// varias bases. Si la fila no existe o `enabled` es false, la opción está apagada.
+/// La cara del comprador se guarda en GrowingPackFace con albumPackId = "print-gift".
+model AlbumPrintGiftRule {
+  albumId   Int      @id
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// Foto sumada a un pedido después de pagarlo (pack «Todas mis fotos» que se va sumando).

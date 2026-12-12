@@ -25,6 +25,7 @@ import {
   buildZipDownloadApiUrl,
 } from "@/lib/digital-download/download-center-url";
 import { parseDesignV2Data } from "@/lib/design-v2/design-data";
+import { isPrintGiftFace } from "@/lib/album-packs/print-gift/print-gift-rules";
 
 export type DownloadCenterPhoto = {
   photoId: number;
@@ -33,6 +34,8 @@ export type DownloadCenterPhoto = {
   downloadUrl: string;
   /** Sumada después de pagar y todavía no vista en el panel (pack que se va sumando). */
   isNew?: boolean;
+  /** De regalo por comprar una impresa (no es una línea del pedido). */
+  isGift?: boolean;
 };
 
 export type DownloadCenterZipState =
@@ -60,6 +63,11 @@ export type DownloadCenterData = {
   photos: DownloadCenterPhoto[];
   /** Pack «Todas mis fotos» de un evento de varios días: el panel sigue sumando fotos. */
   growingPack: { active: boolean; newCount: number } | null;
+  /**
+   * «Con cualquier impresa, todas las fotos donde aparece van de regalo»: cuántas fotos de
+   * regalo tiene el pedido y si se siguen sumando las que se suban después.
+   */
+  printGift: { giftCount: number; keepsAdding: boolean } | null;
   /** Videos comprados en el mismo pedido. Cada uno se baja por su cuenta. */
   videos: DownloadCenterVideo[];
   /** Diseños con las fotos elegidas (carpeta, póster…), cuando el fotógrafo ya los aprobó. */
@@ -182,7 +190,13 @@ export async function loadDownloadCenterByToken(
         orderBy: { id: "asc" },
       },
       growingPackFace: {
-        select: { id: true, panelSeenAt: true, endedAt: true, biometricDeletedAt: true },
+        select: {
+          id: true,
+          albumPackId: true,
+          panelSeenAt: true,
+          endedAt: true,
+          biometricDeletedAt: true,
+        },
       },
       videoItems: {
         select: {
@@ -252,6 +266,9 @@ export async function loadDownloadCenterByToken(
   const seenPhotoIds = new Set<number>();
 
   const panelSeenAt = order.growingPackFace?.panelSeenAt ?? null;
+  // Sin selfie atada, las fotos sumadas sólo pueden venir del regalo por impresa (las del pack
+  // que se va sumando siempre tienen su selfie).
+  const addedAreGift = !order.growingPackFace || isPrintGiftFace(order.growingPackFace);
   const addedAtByPhotoId = new Map(order.addedPhotos.map((a) => [a.photoId, a.addedAt]));
   const photoRows = [
     ...order.items,
@@ -284,6 +301,7 @@ export async function loadDownloadCenterByToken(
         ? buildPhotoDownloadApiUrl(perPhotoToken, baseUrl)
         : "#",
       ...(addedAt ? { isNew: !panelSeenAt || addedAt.getTime() > panelSeenAt.getTime() } : {}),
+      ...(addedAt && addedAreGift ? { isGift: true } : {}),
     });
   }
 
@@ -343,6 +361,13 @@ export async function loadDownloadCenterByToken(
     photoCount: photos.length,
     photos,
     growingPack,
+    printGift:
+      addedAreGift && (order.addedPhotos.length > 0 || order.growingPackFace)
+        ? {
+            giftCount: photos.filter((p) => p.isGift).length,
+            keepsAdding: growingPack?.active === true,
+          }
+        : null,
     videos: buildDownloadCenterVideos(order.videoItems ?? [], {
       accessToken,
       baseUrl: appBase,

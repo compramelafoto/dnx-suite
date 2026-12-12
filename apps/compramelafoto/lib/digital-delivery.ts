@@ -8,6 +8,7 @@ import {
   shouldEmailDownloadRightAway,
 } from "@/lib/digital-download/order-needs-delivery";
 import { resendDigitalDownloadEmailForOrder } from "@/lib/zip-job-notifications";
+import { mergeOrderDigitalPhotoIds } from "@/lib/digital-download/order-digital-photo-ids";
 
 export type DigitalDeliveryResult = {
   /** Centro de descargas (experiencia principal). */
@@ -37,21 +38,38 @@ export async function ensureDigitalDelivery(orderId: number): Promise<DigitalDel
     include: {
       items: true,
       album: { select: { id: true, publicSlug: true } },
+      // Fotos de regalo sumadas al pedido (no son líneas) y la selfie que las sigue sumando.
+      addedPhotos: { where: { removedByClientAt: null }, select: { photoId: true } },
+      growingPackFace: { select: { id: true } },
     },
   });
 
   if (!order) return null;
 
-  const digitalPhotoCount = order.items.filter(
-    (item) => item.productType === "DIGITAL"
-  ).length;
+  // Las digitales del pedido más las de regalo (p. ej. «con cualquier impresa, todas las fotos
+  // donde aparece»): un pedido de sólo impresas con regalo también recibe su link.
+  const digitalItems = order.items.filter((item) => item.productType === "DIGITAL");
+  const addedPhotos = order.addedPhotos ?? [];
+  const photoIds = mergeOrderDigitalPhotoIds(
+    digitalItems.map((item) => item.photoId),
+    addedPhotos.map((a) => a.photoId)
+  );
+  const digitalPhotoCount = Math.max(digitalItems.length, photoIds.length);
 
   // Un pedido de sólo videos no tiene fotos digitales. Antes se cortaba acá y
   // el cliente pagaba sin recibir link ni mail; la regla está aparte y probada
   // en `order-needs-delivery` para que no vuelva a perderse.
   const videoCount = await prisma.videoOrderItem.count({ where: { orderId: order.id } });
 
-  if (!orderNeedsDigitalDelivery({ digitalPhotoCount, videoCount })) return null;
+  if (
+    !orderNeedsDigitalDelivery({
+      digitalPhotoCount,
+      videoCount,
+      followsBuyerFace: order.growingPackFace != null,
+    })
+  ) {
+    return null;
+  }
 
   const existingTokens = await getOrderDownloadTokens(order.id);
   const existingDigital = existingTokens.find((t) => t.type === "CLIENT_DIGITAL");
@@ -67,11 +85,6 @@ export async function ensureDigitalDelivery(orderId: number): Promise<DigitalDel
       expiresAt,
     });
   }
-
-  const photoIds = order.items
-    .filter((item) => item.productType === "DIGITAL")
-    .map((item) => item.photoId)
-    .filter((id): id is number => Number.isFinite(id));
 
   if (photoIds.length > 0) {
     const existingJob = await prisma.zipGenerationJob.findFirst({
