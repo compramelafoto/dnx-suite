@@ -186,6 +186,14 @@ export default function CobrosInternacionalesAyudaPage() {
                 </p>
               </div>
               <div>
+                <p className="font-medium text-[#1a1a1a]">¿Qué pasa si devuelvo una venta?</p>
+                <p>
+                  Si devolvés el dinero desde tu Mercado Pago, el pedido queda como devuelto, el cliente ya no puede descargar
+                  las fotos y la comisión que se te había descontado vuelve a tu saldo. Si lo devolvés por fuera de Mercado
+                  Pago, escribinos a la mesa de ayuda para que te la reintegremos.
+                </p>
+              </div>
+              <div>
                 <p className="font-medium text-[#1a1a1a]">¿Mi cuenta de Mercado Pago tiene que ser de mi país?</p>
                 <p>
                   Sí. La cuenta tiene que ser del mismo país que la moneda de tus álbumes. Si no coinciden, el álbum no

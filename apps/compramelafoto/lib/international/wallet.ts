@@ -5,7 +5,7 @@ import {
   TOPUP_OPTIONS_USD_CENTS,
 } from "./pilot";
 
-export type WalletMovementType = "ADVANCE" | "TOPUP" | "ADVANCE_REPAID" | "COMMISSION" | "ADJUSTMENT";
+export type WalletMovementType = "ADVANCE" | "TOPUP" | "ADVANCE_REPAID" | "COMMISSION" | "COMMISSION_REFUND" | "ADJUSTMENT";
 
 export type WalletMovementLike = {
   type: string;

@@ -13,6 +13,7 @@ import { createReferralEarningsForPaidSale } from "@/lib/referral/create-referra
 import { resolveAlbumEventIdFromPrintOrderTags } from "@/lib/referral/skip-referral-event-organizer-double-benefit";
 import { recalcPendingPayoutRequestsForReferrers } from "@/lib/referral/recalc-pending-payout-requests";
 import { resolveAlbumOrderMpAccessTokenByOrderId } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
+import { restoreReferralDiscountForRefundedOrder } from "@/lib/referral/restore-referral-discount";
 import { reverseAlbumOrderMercadoPagoIfWasPaid } from "@/lib/mercadopago/reverse-album-order-mercado-pago";
 import { syncPreCompraOrderFromMercadoPagoPayment } from "@/lib/mercadopago/reverse-precompra-order-mercado-pago";
 import { isCreditsReference } from "@/lib/credits/purchase-rules";
@@ -467,6 +468,8 @@ export async function POST(req: Request) {
             },
           });
           await reverseForeignReferrerCredit(`PRINT_ORDER:${orderId}`);
+          // Si el fotógrafo pagó la comisión con su saldo de referidos, se le repone (no lanza).
+          await restoreReferralDiscountForRefundedOrder("PRINT_ORDER", orderId);
           try {
             await prisma.referralEarning.updateMany({
               where: { saleRef: `PRINT_ORDER:${orderId}` },
