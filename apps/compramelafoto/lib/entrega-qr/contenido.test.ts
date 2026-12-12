@@ -4,14 +4,13 @@ import assert from "node:assert/strict";
 import { textoDeContenido } from "./contenido";
 
 describe("textoDeContenido", () => {
-  it("junta impresas por medida, ordenadas, y al final los digitales", () => {
+  it("junta impresas por medida, ordenadas", () => {
     assert.equal(
       textoDeContenido([
         { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
         { tipo: "IMPRESA", medida: "15x21", cantidad: 1 },
-        { tipo: "DIGITAL", medida: null, cantidad: 3 },
       ]),
-      "2× 13x18 · 1× 15x21 · 3 digitales",
+      "2× 13x18 · 1× 15x21",
     );
   });
 
@@ -26,18 +25,15 @@ describe("textoDeContenido", () => {
     );
   });
 
-  it("un digital va en singular", () => {
-    assert.equal(textoDeContenido([{ tipo: "DIGITAL", medida: null, cantidad: 1 }]), "1 digital");
-  });
-
-  it("suma los digitales de varias líneas", () => {
+  it("los digitales no van en el sobre: no se nombran", () => {
     assert.equal(
       textoDeContenido([
-        { tipo: "DIGITAL", medida: null, cantidad: 1 },
-        { tipo: "DIGITAL", medida: null, cantidad: 1 },
+        { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
+        { tipo: "DIGITAL", medida: null, cantidad: 3 },
       ]),
-      "2 digitales",
+      "2× 13x18",
     );
+    assert.equal(textoDeContenido([{ tipo: "DIGITAL", medida: null, cantidad: 1 }]), "");
   });
 
   it("una impresa sin medida se llama «Sin medida»", () => {
@@ -56,50 +52,28 @@ describe("textoDeContenido", () => {
     assert.equal(textoDeContenido([], 1), "1 librito");
   });
 
-  it("libritos en plural y entre las copias y los digitales", () => {
-    assert.equal(
-      textoDeContenido(
-        [
-          { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
-          { tipo: "DIGITAL", medida: null, cantidad: 4 },
-        ],
-        2,
-      ),
-      "2× 13x18 · 2 libritos · 4 digitales",
-    );
+  it("libritos en plural, después de las copias", () => {
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "13x18", cantidad: 2 }], 2), "2× 13x18 · 2 libritos");
   });
 
-  it("el librito se cuenta una sola vez: el ítem «Librito» del canje no se suma a los diseños", () => {
-    // Canje 6821: 2 ítems «Librito» de 1 y 1 diseño → 2 libritos (2 copias del mismo diseño).
-    assert.equal(
-      textoDeContenido(
-        [
-          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
-          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
-        ],
-        1,
-      ),
-      "2 libritos",
-    );
-    // 1 diseño y 1 ítem → 1 librito.
-    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: " librito ", cantidad: 1 }], 1), "1 librito");
-    // 2 diseños y 1 ítem → 2 libritos.
-    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 1 }], 2), "2 libritos");
-    assert.equal(
-      textoDeContenido(
-        [
-          { tipo: "IMPRESA", medida: "Librito", cantidad: 1 },
-          { tipo: "IMPRESA", medida: "13x18", cantidad: 2 },
-          { tipo: "DIGITAL", medida: null, cantidad: 3 },
-        ],
-        1,
-      ),
-      "2× 13x18 · 1 librito · 3 digitales",
-    );
+  it("un librito de 2 fotos es 1 librito (pedidos 7028, 7080, 7410 y 6821 de San Patricio)", () => {
+    // El canje guarda un ítem «Librito» y un digital por cada foto elegida.
+    const canje = [
+      { tipo: "DIGITAL" as const, medida: null, cantidad: 1 },
+      { tipo: "IMPRESA" as const, medida: "Librito", cantidad: 1 },
+      { tipo: "DIGITAL" as const, medida: null, cantidad: 1 },
+      { tipo: "IMPRESA" as const, medida: "Librito", cantidad: 1 },
+    ];
+    assert.equal(textoDeContenido(canje, 1), "1 librito");
+    assert.equal(textoDeContenido([...canje, { tipo: "IMPRESA", medida: "15x21 cm", cantidad: 1 }], 1), "1× 15x21 cm · 1 librito");
   });
 
-  it("sin diseños, el ítem «Librito» se dice como librito y no como medida", () => {
-    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 2 }]), "2 libritos");
+  it("los libritos los cuenta el diseño, no los ítems", () => {
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: " librito ", cantidad: 1 }], 2), "2 libritos");
+  });
+
+  it("sin diseño todavía, los ítems «Librito» se dicen «1 librito», nunca como medida", () => {
+    assert.equal(textoDeContenido([{ tipo: "IMPRESA", medida: "Librito", cantidad: 2 }]), "1 librito");
   });
 
   it("un pedido sin ítem «Librito» pero con diseño sigue diciendo «1 librito»", () => {

@@ -53,34 +53,33 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     };
   }, [base]);
 
-  const fotos: Imagen[] = (d?.fotos ?? []).map((f) => ({
-    chica: `${base}/foto/${f.photoId}?tam=chica`,
-    grande: `${base}/foto/${f.photoId}?tam=grande`,
-    texto: f.tipos.join(" · "),
-  }));
-
-  // El fotógrafo ve también las caras del librito (generadas una vez y guardadas).
-  const idsDisenos = (d?.disenos ?? []).join(",");
+  // Las caras del librito que va en el sobre (generadas una vez y guardadas). Las ve todo el que
+  // ve el detalle: así quien arma, recibe o entrega el sobre sabe qué va adentro.
+  const pideLibrito = Boolean(d && d.tipo !== "COMUN");
   useEffect(() => {
-    if (!idsDisenos) return;
+    if (!pideLibrito) return;
     let activo = true;
-    Promise.all(
-      idsDisenos.split(",").map((id) =>
-        fetch(`/api/fotografo/disenos/${id}/miniaturas`, { credentials: "include" })
-          .then((r) => r.json())
-          .then((j) => (Array.isArray(j.caras) ? (j.caras as string[]) : [])),
-      ),
-    )
-      .then((listas) => {
+    fetch(`${base}/librito`, { credentials: "include", cache: "no-store" })
+      .then((r) => r.json())
+      .then((j: { caras?: unknown }) => {
         if (!activo) return;
-        const todas = listas.flat();
-        setCaras(todas.map((url, i) => ({ chica: url, grande: url, texto: `Librito · cara ${i + 1} de ${todas.length}` })));
+        const todas = Array.isArray(j.caras) ? (j.caras as string[]) : [];
+        setCaras(todas.map((url, i) => ({ chica: url, grande: url, texto: `Librito · página ${i + 1} de ${todas.length}` })));
       })
       .catch(() => activo && setCaras([]));
     return () => {
       activo = false;
     };
-  }, [idsDisenos]);
+  }, [base, pideLibrito]);
+
+  // Sólo lo que va FÍSICAMENTE en el sobre: los digitales no van adentro. Si ya se ven las páginas
+  // del librito, sus fotos sueltas no se repiten.
+  const conLibrito = Boolean(caras && caras.length);
+  const fotos: Imagen[] = (d?.fotos ?? []).flatMap((f) => {
+    const tipos = f.tipos.filter((t) => !/^digital/i.test(t.trim()) && !(conLibrito && /^librito/i.test(t.trim())));
+    if (tipos.length === 0) return [];
+    return [{ chica: `${base}/foto/${f.photoId}?tam=chica`, grande: `${base}/foto/${f.photoId}?tam=grande`, texto: tipos.join(" · ") }];
+  });
 
   async function hacer(accion: Accion) {
     const pregunta = confirmacionDeAccion(accion, d?.tipo ?? "COMUN");
@@ -230,9 +229,13 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
           <p className="mt-5 text-sm text-gray-500">Este pedido lo retira el fotógrafo: no se entrega en el laboratorio.</p>
         ) : null}
 
+        {(caras && caras.length) || fotos.length ? (
+          <h2 className="mt-6 text-base font-semibold text-gray-900">Qué va adentro del sobre</h2>
+        ) : null}
+
         {caras && caras.length ? (
-          <section className="mt-6">
-            <h2 className="mb-2 text-sm font-semibold text-gray-700">Librito</h2>
+          <section className="mt-3">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">Librito</h3>
             <div className="flex gap-2 overflow-x-auto pb-1">
               {caras.map((img, i) => (
                 <button key={img.chica} type="button" onClick={() => setVisor({ lista: caras, i })} className="h-24 shrink-0 overflow-hidden rounded-lg border border-gray-200">
@@ -245,10 +248,12 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
         ) : null}
 
         {fotos.length ? (
-          <section className="mt-6">
-            <h2 className="mb-2 text-sm font-semibold text-gray-700">
-              {fotos.length === 1 ? "La foto del pedido" : `Las ${fotos.length} fotos del pedido`}
-            </h2>
+          <section className="mt-4">
+            <h3 className="mb-2 text-sm font-semibold text-gray-700">
+              {conLibrito
+                ? fotos.length === 1 ? "Copia impresa" : `${fotos.length} fotos impresas`
+                : fotos.length === 1 ? "La foto impresa" : `Las ${fotos.length} fotos impresas`}
+            </h3>
             <div className="grid grid-cols-3 gap-2">
               {fotos.map((img, i) => (
                 <button key={img.chica} type="button" onClick={() => setVisor({ lista: fotos, i })} className="text-left">

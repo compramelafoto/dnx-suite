@@ -4,7 +4,7 @@ import { textoDeContenido, type ItemDeContenido } from "@/lib/entrega-qr/conteni
 
 /**
  * «Qué lleva el sobre» de los pedidos escolares, con el mismo texto que ve quien escanea el QR
- * (`resolverCodigo`): cantidad y tipo de impresiones, libritos y cantidad de digitales. Las copias y los
+ * (`resolverCodigo`): cantidad y tipo de impresiones y libritos (sólo lo físico). Las copias y los
  * digitales cuelgan del pedido de canje (`Order.redemptionOrderId`); en la tienda escolar, ese pedido
  * se llega desde la preventa por `Order.preCompraPaymentRef`.
  */
