@@ -289,17 +289,24 @@ export function geometriaDeEtiqueta(ancho: number, alto: number, conQr: boolean)
 
 /**
  * Copia impresa que una familia pidió aparte de su librito, dentro del lote:
- * «001 - 7 A - Celoria Pedro - 15x21 Mate - 1x DSC_1234.jpg». Empieza igual que el librito del
- * mismo alumno, así la imprenta y quien embolsa los encuentran juntos.
+ * «001 - 7 A - Celoria Pedro - (1 COPIA) 15x21 CM Mate - DSC_1234.jpg». Empieza igual que el
+ * librito del mismo alumno, así la imprenta y quien embolsa los encuentran juntos.
+ *
+ * `archivo` es el nombre que arma `nombreDeCopia` («(1 COPIA) 15x21 CM - DSC_1234.jpg»); el
+ * `detalle` (acabado y producto, «Mate») se pega después del tamaño, sin repetir la medida.
  */
 export function nombreDeCopiaDelLote(
   posicion: number,
   libro: LibritoEnProduccion,
   total: number,
-  carpetaDeImpresion: string,
+  detalle: string,
   archivo: string,
 ): string {
-  return `${prefijoDeTrabajo(posicion, libro, total)} - ${limpioParaArchivo(carpetaDeImpresion)} - ${limpioParaArchivo(archivo)}`;
+  const extra = limpioParaArchivo(detalle);
+  const nombre = limpioParaArchivo(archivo);
+  const corte = nombre.indexOf(" - ");
+  const conDetalle = extra && corte > 0 ? `${nombre.slice(0, corte)} ${extra}${nombre.slice(corte)}` : nombre;
+  return `${prefijoDeTrabajo(posicion, libro, total)} - ${conDetalle}`;
 }
 
 /** Subcarpeta del lote con las copias pedidas aparte del librito. */

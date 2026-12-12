@@ -190,7 +190,7 @@ export async function loadPrintOrderPrintPlan(orderId: number, user: PrintExport
     const productName = safeName(getExportFolderName(getProductName(String(it.size), String(it.acabado || ""))));
     const originalName = it.originalName || path.basename(it.fileKey);
     const impresion = { producto: productName, acabado: finish, tamano: size, copias: qty };
-    const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(qty, originalName)}`;
+    const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(qty, originalName, size)}`;
 
     let sourceKey = it.fileKey;
     const ref = String(it.fileKey).match(PRINT_ORDER_FILE_KEY_PHOTO_REF);

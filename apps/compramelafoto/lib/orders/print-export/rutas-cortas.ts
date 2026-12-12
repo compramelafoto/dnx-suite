@@ -7,7 +7,8 @@
  * 2 Copias - 15x21 cm - DSC_20261012_….jpg`) el Explorador daba error a mitad del ZIP.
  *
  * Reglas: el tamaño sin "cm", el acabado sólo si el fotógrafo lo cargó, el producto sólo si no es
- * el genérico, el cliente como "número + nombre recortado", y la copia como "2x nombre".
+ * el genérico, el cliente como "número + nombre recortado", y la copia como "(2 COPIAS) 15x21 CM - nombre":
+ * la cantidad nunca se abrevia, lo que se recorta es el nombre de la foto.
  * Además, `ajustarRuta` pone un tope final a cualquier ruta que entre al ZIP.
  */
 
@@ -54,11 +55,39 @@ export function carpetaDePedido(codigo: string, cliente: string | null | undefin
   return nombre ? `${codigo} ${nombre}` : codigo;
 }
 
-/** Archivo de una copia: "2x DSC_1234.jpg". El tamaño ya está en la carpeta. */
-export function nombreDeCopia(copias: number, original: string): string {
+/** "(1 COPIA)", "(3 COPIAS)": la cantidad escrita entera, nunca "3x" (es lo que más mira el laboratorio). */
+export function cantidadDeCopias(copias: number): string {
+  const n = Math.max(1, Math.trunc(Number(copias) || 0));
+  return `(${n} ${n === 1 ? "COPIA" : "COPIAS"})`;
+}
+
+/** "13x18" → "13x18 CM". Un tamaño que no es una medida ("Carnet") queda tal cual. */
+export function tamanoParaArchivo(tamano: string | null | undefined): string {
+  const t = tamanoCorto(tamano);
+  return /^\d+([.,]\d+)?x\d+([.,]\d+)?$/i.test(t) ? `${t} CM` : t;
+}
+
+/** «(2 COPIAS) 15x21 CM Mate - »: lo que `ajustarRuta` no puede recortar. */
+const CABEZA_DE_COPIA = /\(\d+ COPIAS?\)[^/]*? - /;
+
+/** Largo del nombre de la foto dentro del archivo: se recorta acá, nunca en la cantidad de copias. */
+export const LARGO_NOMBRE_FOTO = 16;
+
+/**
+ * Archivo de una copia: "(2 COPIAS) 13x18 CM - DSC_2026101.jpg". La cantidad y el tamaño van
+ * primero y completos; lo que se acorta es el nombre de la foto.
+ */
+export function nombreDeCopia(copias: number, original: string, tamano?: string | null): string {
   const ext = path.extname(original) || ".jpg";
-  const base = recortar(limpio(path.basename(original, ext)), 40) || "foto";
-  return `${copias}x ${base}${ext.toLowerCase()}`;
+  const base = recortar(limpio(path.basename(original, ext)), LARGO_NOMBRE_FOTO) || "foto";
+  const cabeza = [cantidadDeCopias(copias), tamanoParaArchivo(tamano)].filter(Boolean).join(" ");
+  return `${cabeza} - ${base}${ext.toLowerCase()}`;
+}
+
+/** Lo que dice la carpeta además del tamaño: "Mate", "Brillo Polaroids". */
+export function detalleDeImpresion(i: { acabado: string; producto: string }): string {
+  const producto = esGenerico(i.producto) ? "" : recortar(i.producto, 24);
+  return [i.acabado, producto].filter(Boolean).join(" ");
 }
 
 /**
@@ -70,8 +99,12 @@ export function ajustarRuta(zipPath: string, usadas: Set<string>, max = LARGO_MA
   const prefijo = carpeta === "." ? "" : `${carpeta}/`;
   const ext = path.posix.extname(zipPath);
   const base = path.posix.basename(zipPath, ext);
+  // La cantidad de copias y el tamaño («… (2 COPIAS) 15x21 CM Mate - ») no se recortan nunca: si
+  // no entra, la ruta queda un poco más larga, pero el laboratorio no imprime una cantidad equivocada.
+  const cabeza = CABEZA_DE_COPIA.exec(base);
+  const minimo = cabeza ? cabeza.index + cabeza[0].length + 4 : 8;
   const armar = (sufijo: string) => {
-    const lugar = Math.max(8, max - prefijo.length - ext.length - sufijo.length);
+    const lugar = Math.max(minimo, max - prefijo.length - ext.length - sufijo.length);
     return `${prefijo}${recortar(base, lugar)}${sufijo}${ext}`;
   };
   let ruta = armar("");

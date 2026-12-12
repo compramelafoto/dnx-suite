@@ -2,7 +2,7 @@ import "server-only";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { loadAlbumOrderPrintPlan } from "@/lib/orders/print-export/album-order-print-plan";
-import { carpetaDeImpresion } from "@/lib/orders/print-export/rutas-cortas";
+import { detalleDeImpresion } from "@/lib/orders/print-export/rutas-cortas";
 import type { PrintExportFile } from "@/lib/orders/print-export/stream-print-export-zip";
 import type { DesignActor } from "./projects";
 import type { LibritoParaProducir } from "./produccion";
@@ -55,7 +55,7 @@ export async function copiasSueltasDelLote(
           t.posicion,
           t.libro,
           libros.length,
-          carpetaDeImpresion(f.impresion),
+          detalleDeImpresion(f.impresion),
           path.posix.basename(f.zipPath),
         );
         files.push({
@@ -96,7 +96,7 @@ export async function copiasDePedidosSinLibrito(
       if (!plan.ok) continue;
       for (const f of plan.plan.files) {
         if (!f.impresion) continue;
-        const nombre = nombreDeCopiaDelLote(posicion, p, total, carpetaDeImpresion(f.impresion), path.posix.basename(f.zipPath));
+        const nombre = nombreDeCopiaDelLote(posicion, p, total, detalleDeImpresion(f.impresion), path.posix.basename(f.zipPath));
         files.push({
           zipPath: `${carpetaLote}/${CARPETA_COPIAS_SUELTAS}/${nombre}`,
           r2Key: f.r2Key,

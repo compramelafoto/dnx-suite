@@ -45,7 +45,7 @@ export function archivosDelPedido(input: {
     const originalKey = it.photo?.originalKey ?? "";
     const baseName = path.basename(originalKey) || `foto-${it.photoId}`;
     const impresion = { producto: productName, acabado: finish, tamano: size, copias: qty };
-    const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(qty, baseName)}`;
+    const zipPath = `${folder}/${carpetaDeImpresion(impresion)}/${nombreDeCopia(qty, baseName, size)}`;
     return {
       zipPath,
       r2Key: urlToR2Key(originalKey),
