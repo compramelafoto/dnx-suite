@@ -12,6 +12,9 @@ import { pesosDeBase } from "@/lib/pedidos/plan";
 import { estadoVisible, validarTitulo, type Cierre, type Latido, type NuevaGrabacion, type PedidoParte } from "../validar";
 import { borrarPrefijo, tamanoDeParte, urlDeLecturaParte, urlDeSubidaParte, urlDeVideo as firmarVideo } from "./almacen";
 import { avanzarTrabajos } from "./etapas";
+import { selectCuentaTrabajo } from "./cassettes";
+import { cuentasDeTrabajos } from "../cassettes";
+import { opcionesDeTrabajos, type OpcionTrabajo } from "../selector-trabajos";
 
 export type Nada = Record<never, never>;
 export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; definitivo?: boolean };
@@ -372,6 +375,32 @@ export async function urlDeVideo(ctx: CtxDigitalizacion, id: string, modo: "ver"
   return { ok: true, url: await firmarVideo(g.videoKey, nombre, modo) };
 }
 
+/**
+ * «Guardar en carpeta o pendrive»: los videos terminados de un pedido, de un trabajo o uno solo, con
+ * el mismo nombre de archivo que «Descargar video». Sólo del negocio; no cuenta descargas.
+ */
+export async function videosParaGuardar(
+  ctx: CtxDigitalizacion,
+  filtro: { pedidoId?: unknown; proyectoId?: unknown; grabacionId?: unknown },
+): Promise<Resultado<{ videos: { id: string; nombre: string }[] }>> {
+  const valido = (v: unknown): v is string => typeof v === "string" && ID_VALIDO.test(v);
+  const where: Prisma.DigitalizacionGrabacionWhereInput = valido(filtro.grabacionId)
+    ? { id: filtro.grabacionId }
+    : valido(filtro.proyectoId)
+      ? { proyectoId: filtro.proyectoId }
+      : valido(filtro.pedidoId)
+        ? { proyecto: { pedidoId: filtro.pedidoId, workspaceId: ctx.workspaceId } }
+        : { id: "__ninguno__" };
+  const grabaciones = await prisma.digitalizacionGrabacion.findMany({
+    where: { ...where, workspaceId: ctx.workspaceId, estado: "COMPLETA", conversionEstado: "LISTA", videoKey: { not: null }, videoBorradoAt: null },
+    orderBy: [{ cassetteNumero: "asc" }, { iniciadaAt: "asc" }],
+    take: 100,
+    select: { id: true, proyectoId: true, titulo: true, tipo: true, cassetteNumero: true },
+  });
+  const videos = await Promise.all(grabaciones.map(async (g) => ({ id: g.id, nombre: await nombreDeDescarga(ctx, g, "mp4") })));
+  return { ok: true, videos };
+}
+
 /** "Ver video" de la lista (E10): la carpeta HLS de una grabación del negocio, si la tiene. */
 export async function hlsDeGrabacion(ctx: CtxDigitalizacion, id: string): Promise<Resultado<{ hlsKey: string }>> {
   const g = await grabacionDelNegocio(ctx, id);
@@ -391,7 +420,12 @@ export async function editarTitulo(ctx: CtxDigitalizacion, id: string, titulo: u
   return r.count === 1 ? { ok: true, titulo: t.titulo } : NO_EXISTE;
 }
 
-export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string) {
+/**
+ * El desplegable de la estación: sólo trabajos de digitalización. Sin texto, los pendientes de
+ * grabar (recorrido abierto y cassettes por grabar); con texto, todos los de digitalización que
+ * coinciden, también los terminados (para regrabar uno).
+ */
+export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string): Promise<{ ok: true; trabajos: OpcionTrabajo[] }> {
   const texto = q.trim().slice(0, 60);
   const trabajos = await prisma.fotofficeProyecto.findMany({
     where: {
@@ -399,10 +433,21 @@ export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string) {
       ...(texto ? { OR: [{ number: { contains: texto } }, { name: { contains: texto, mode: "insensitive" as const } }] } : {}),
     },
     orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { id: true, number: true, name: true },
+    take: texto ? 60 : 200,
+    select: { number: true, ...selectCuentaTrabajo(ctx.workspaceId) },
   });
-  return { ok: true as const, trabajos: trabajos.map((t) => ({ id: t.id, numero: t.number, nombre: t.name })) };
+  const deVideo = cuentasDeTrabajos(trabajos);
+  const ids = deVideo.map(({ trabajo }) => trabajo.id);
+  // Un trabajo sin recorrido cuenta como abierto; con recorridos, abierto si alguno sigue sin cerrar.
+  const recorridos = ids.length
+    ? await prisma.fotofficeJourney.findMany({ where: { workspaceId: ctx.workspaceId, subjectId: { in: ids } }, select: { subjectId: true, closedAt: true } })
+    : [];
+  const conRecorrido = new Set(recorridos.map((j) => j.subjectId));
+  const abiertos = new Set(recorridos.filter((j) => j.closedAt === null).map((j) => j.subjectId));
+  const filas = deVideo.map(({ trabajo: t, cuenta }) => ({
+    id: t.id, numero: t.number, nombre: t.name, cuenta, abierto: !conRecorrido.has(t.id) || abiertos.has(t.id),
+  }));
+  return { ok: true, trabajos: opcionesDeTrabajos(filas, { soloPendientes: !texto }).slice(0, texto ? 30 : 50) };
 }
 
 export async function guardarEquipo(ctx: CtxDigitalizacion, x: unknown): Promise<Resultado<{ id: string }>> {
