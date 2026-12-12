@@ -2,11 +2,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { buscarTrabajosAction, cerrarGrabacionAction, continuarGrabacionAction, crearGrabacionAction, latidoAction } from "@/app/(shell)/digitalizacion/actions";
+import { cerrarGrabacionAction, continuarGrabacionAction, crearGrabacionAction, latidoAction } from "@/app/(shell)/digitalizacion/actions";
 import { elegirCarpeta } from "@/lib/digitalizacion/cliente/apis-navegador";
 import { ColaDeSubida, almacenEnMemoria, idParte, type ResumenCola } from "@/lib/digitalizacion/cliente/cola";
 import { cortesDeArchivo, vobsEnOrden } from "@/lib/digitalizacion/dvd";
-import { EVENTO_DVD_SUBIENDO, conPreseleccion, crearSubidor, type Continuacion, type Preseleccion } from "./estacion";
+import { EVENTO_DVD_SUBIENDO, crearSubidor, type Continuacion, type Preseleccion } from "./estacion";
+import { SelectorTrabajo } from "./selector-trabajo";
 import { Ventanita, type EstadoVentanita } from "./ventanita";
 
 async function carpetaVideoTs(raiz: FileSystemDirectoryHandle): Promise<FileSystemDirectoryHandle> {
@@ -34,11 +35,10 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
   const [fase, setFase] = useState<"listo" | "subiendo" | "terminada">("listo");
   const [aviso, setAviso] = useState<string | null>(null);
   const [avance, setAvance] = useState({ hechos: 0, total: 0 });
-  // Con el trabajo elegido desde su ficha (`?proyecto=`), el DVD también arranca con ese trabajo.
-  const [sinPedido, setSinPedido] = useState(preseleccion === null);
+  // Arranca con el trabajo elegido desde su ficha (`?proyecto=`), si vino uno.
+  const [sinPedido, setSinPedido] = useState(false);
   const [titulo, setTitulo] = useState("");
   const [proyectoId, setProyectoId] = useState<string | null>(preseleccion?.id ?? null);
-  const [trabajos, setTrabajos] = useState<{ id: string; numero: string; nombre: string }[]>(conPreseleccion([], preseleccion));
 
   const [fallo, setFallo] = useState(false);
   const ocupado = useRef(false);
@@ -144,39 +144,54 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
     }
   };
 
+  const enCurso = fase !== "listo";
+  const tarjeta = "space-y-3 rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-4";
   return (
-    <div className="space-y-3">
-      <h2 className="text-lg font-semibold">Digitalizar DVD</h2>
+    <div className="space-y-4">
       {aviso ? <p className="fo-alert-warning p-3 text-sm">{aviso}</p> : null}
-      {continuar ? <p className="text-sm">Elegí de nuevo la carpeta del mismo DVD: se sube sólo lo que faltó.</p> : (
-        <>
-          <label className="block text-sm">Título del video (opcional)
-            <input className="mt-1 block w-full max-w-md rounded border p-2 text-sm" maxLength={120} placeholder="Ej.: Casamiento de Juan y Ana, 1998" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={sinPedido} onChange={(e) => setSinPedido(e.target.checked)} /> Sin pedido (prueba)
-          </label>
-          {!sinPedido ? (
-            <div className="space-y-2">
-              <input className="w-full max-w-md rounded border p-2 text-sm" placeholder="Buscá por número de trabajo o cliente" onChange={(e) => void buscarTrabajosAction(e.target.value).then((r) => r.ok && setTrabajos(r.trabajos))} />
-              <ul className="max-w-md divide-y rounded border text-sm">
-                {trabajos.map((t) => (
-                  <li key={t.id}><button type="button" className={`w-full p-2 text-left ${proyectoId === t.id ? "bg-gray-100 font-semibold" : ""}`} onClick={() => setProyectoId(t.id)}>{t.numero} · {t.nombre}</button></li>
-                ))}
-              </ul>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
+        <section className={`order-2 lg:order-1 ${tarjeta}`}>
+          <h2 className="text-base font-semibold">2. Elegí la carpeta del DVD</h2>
+          <p className="text-sm text-[var(--fo-muted)]">
+            Para DVD de video: poné el disco en la lectora y elegí la unidad o su carpeta <code>VIDEO_TS</code>. Se suben todos los videos de corrido en uno solo.
+            Los CD con fotos o archivos no se suben acá: se copian directo al pendrive.
+          </p>
+          {continuar ? <p className="text-sm">Elegí de nuevo la carpeta del mismo DVD: se sube sólo lo que faltó.</p> : null}
+          <div className="flex flex-wrap items-center gap-3">
+            {fase === "listo" ? (
+              <button type="button" className="fo-btn fo-btn-primary px-8 text-base" disabled={!continuar && !sinPedido && !proyectoId} onClick={() => void empezar()}>💿 Elegir la carpeta del DVD</button>
+            ) : null}
+            {fase === "subiendo" && (!ventanitaRef.current || ventanitaRef.current.cerrada()) ? (
+              <button type="button" className="fo-btn fo-btn-secondary" onClick={() => void abrirVentanita()}>Abrir ventanita</button>
+            ) : null}
+            {fase === "subiendo" && fallo ? <button type="button" className="fo-btn fo-btn-secondary" onClick={() => { setFase("listo"); setFallo(false); }}>Volver</button> : null}
+            {fase === "terminada" ? <a className="fo-btn fo-btn-primary" href="/digitalizacion">Ver grabaciones</a> : null}
+          </div>
+          {fase === "listo" && !continuar && !sinPedido && !proyectoId ? <p className="text-sm text-[var(--fo-muted)]">Primero elegí el trabajo.</p> : null}
+          {fase === "subiendo" && !fallo ? (
+            <div className="space-y-1">
+              <div className="h-2 w-full rounded bg-gray-200">
+                <div className="h-2 rounded bg-[var(--fo-accent)] transition-[width]" style={{ width: `${avance.total ? Math.round((avance.hechos / avance.total) * 100) : 0}%` }} />
+              </div>
+              <p className="text-sm">Subiendo parte {avance.hechos} de {avance.total}… podés seguir usando la computadora, pero no cierres esta página.</p>
             </div>
           ) : null}
-        </>
-      )}
-      {fase === "listo" ? (
-        <button type="button" className="fo-btn fo-btn-primary" disabled={!continuar && !sinPedido && !proyectoId} onClick={() => void empezar()}>Elegir la carpeta del DVD</button>
-      ) : null}
-      {fase === "subiendo" && (!ventanitaRef.current || ventanitaRef.current.cerrada()) ? (
-        <button type="button" className="fo-btn fo-btn-secondary" onClick={() => void abrirVentanita()}>Abrir ventanita</button>
-      ) : null}
-      {fase === "subiendo" && !fallo ? <p className="text-sm">Subiendo parte {avance.hechos} de {avance.total}… podés seguir usando la computadora.</p> : null}
-      {fase === "subiendo" && fallo ? <button type="button" className="fo-btn fo-btn-secondary" onClick={() => { setFase("listo"); setFallo(false); }}>Volver</button> : null}
-      {fase === "terminada" ? <a className="fo-btn fo-btn-primary" href="/digitalizacion">Ver grabaciones</a> : null}
+        </section>
+        <section className={`order-1 lg:order-2 ${tarjeta}`}>
+          <h2 className="text-base font-semibold">1. ¿De qué trabajo es?</h2>
+          {continuar ? <p className="text-sm">Continuás un DVD que quedó a medias.</p> : (
+            <>
+              {!sinPedido ? <SelectorTrabajo valor={proyectoId} alElegir={setProyectoId} preseleccion={preseleccion} deshabilitado={enCurso} /> : null}
+              <label className="fo-label block">Título del video <span className="font-normal text-[var(--fo-muted)]">(opcional)</span>
+                <input className="fo-input mt-1 w-full text-sm" maxLength={120} placeholder="Ej.: Casamiento de Juan y Ana, 1998" value={titulo} disabled={enCurso} onChange={(e) => setTitulo(e.target.value)} />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-[var(--fo-muted)]">
+                <input type="checkbox" checked={sinPedido} disabled={enCurso} onChange={(e) => setSinPedido(e.target.checked)} /> Sin pedido (prueba)
+              </label>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

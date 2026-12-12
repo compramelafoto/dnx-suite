@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { cerrarGrabacionAction, confirmarParteAction, continuarGrabacionAction, crearGrabacionAction, guardarEquipoAction, latidoAction, pedirParteAction, buscarTrabajosAction } from "@/app/(shell)/digitalizacion/actions";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { cerrarGrabacionAction, confirmarParteAction, continuarGrabacionAction, crearGrabacionAction, guardarEquipoAction, latidoAction, pedirParteAction } from "@/app/(shell)/digitalizacion/actions";
 import { CALIDADES, TOPE_SEGUNDOS, type Calidad } from "@/lib/digitalizacion/constants";
 import { Analizador } from "@/lib/digitalizacion/cliente/analisis";
 import type { MensajeDelWorker } from "@/lib/digitalizacion/cliente/analisis.worker";
@@ -15,6 +15,7 @@ import type { ResumenCorte } from "@/lib/digitalizacion/senal/corte";
 import { evaluarFin } from "@/lib/digitalizacion/cliente/apagado";
 import { AvisoApagadoEnPagina, PanelApagado, useApagado } from "./apagado";
 import { PanelMonitoreo, useMonitoreo } from "./monitoreo";
+import { SelectorTrabajo } from "./selector-trabajo";
 import { Ventanita, type EstadoVentanita } from "./ventanita";
 
 export type EquipoGuardado = { id: string; etiqueta: string; huellaSinSenal: number[] | null; corregirProporcion: boolean };
@@ -24,12 +25,6 @@ export type Continuacion = { grabacionId: string; tramo: number; tipo: "VHS" | "
 /** Lo emite "Digitalizar DVD" (detail: true mientras sube) para que acá no se pueda grabar un VHS a la vez. */
 /** El trabajo que llega elegido (`?proyecto=`), ya validado en el servidor. */
 export type Preseleccion = { id: string; numero: string; nombre: string; pedidoNumero: string | null; siguienteCassette: number };
-
-/** La lista de trabajos con el elegido primero (la búsqueda inicial trae los últimos y puede no estar). */
-export function conPreseleccion(trabajos: { id: string; numero: string; nombre: string }[], p: Preseleccion | null) {
-  if (!p) return trabajos;
-  return [{ id: p.id, numero: p.numero, nombre: p.nombre }, ...trabajos.filter((t) => t.id !== p.id)];
-}
 
 export const EVENTO_DVD_SUBIENDO = "fo-digitalizacion-dvd-subiendo";
 const LATIDO_CADA_MS = 30_000;
@@ -64,7 +59,7 @@ function latidoDe(resumen: ResumenCorte, tramo: number) {
   };
 }
 
-export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = null, dvd }: { minutosSinSenal: number; equipos: EquipoGuardado[]; continuar: Continuacion | null; preseleccion?: Preseleccion | null; dvd: ReactNode }) {
+export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = null }: { minutosSinSenal: number; equipos: EquipoGuardado[]; continuar: Continuacion | null; preseleccion?: Preseleccion | null }) {
   const [compatible, setCompatible] = useState<boolean | null>(null);
   const [videos, setVideos] = useState<MediaDeviceInfo[]>([]);
   const [audios, setAudios] = useState<MediaDeviceInfo[]>([]);
@@ -76,8 +71,6 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
   const [estirada, setEstirada] = useState(continuar?.corregirProporcion ?? false);
   const [equipo, setEquipo] = useState<EquipoGuardado | null>(null);
   const [calibrando, setCalibrando] = useState(false);
-  const [busqueda, setBusqueda] = useState("");
-  const [trabajos, setTrabajos] = useState<{ id: string; numero: string; nombre: string }[]>(conPreseleccion([], preseleccion));
   const [proyectoId, setProyectoId] = useState<string | null>(continuar?.proyectoId ?? preseleccion?.id ?? null);
   const [sinPedido, setSinPedido] = useState(continuar ? continuar.proyectoId === null : false);
   const [titulo, setTitulo] = useState("");
@@ -89,6 +82,10 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
   const [cola, setCola] = useState<ResumenCola>({ pendientes: 0, bytesPendientes: 0, ultimoError: null, descartadas: 0 });
   // Si la persona cierra la ventanita, la grabación sigue y ofrecemos volver a abrirla.
   const [ventanitaAbierta, setVentanitaAbierta] = useState(false);
+  // El tiempo grabado, para mostrarlo junto a «Detener» (la cuenta de verdad vive en `sesion`).
+  const [segundosGrabados, setSegundosGrabados] = useState(0);
+  // El panel «Equipo»: null = se abre solo si falta algo; si la persona lo abre o cierra, manda ella.
+  const [equipoAbierto, setEquipoAbierto] = useState<boolean | null>(null);
 
   const vistaRef = useRef<HTMLVideoElement>(null);
   const colaRef = useRef<ColaDeSubida | null>(null);
@@ -235,18 +232,6 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
     }
   };
 
-  const buscar = async (q: string) => {
-    setBusqueda(q);
-    const r = await buscarTrabajosAction(q);
-    if (r.ok) setTrabajos(r.trabajos);
-  };
-
-  // La lista de pedidos arranca con los últimos trabajos: vacía parecía que no había nada para elegir.
-  useEffect(() => {
-    if (continuar) return;
-    void buscarTrabajosAction("").then((r) => { if (r.ok) setTrabajos(conPreseleccion(r.trabajos, preseleccion)); });
-  }, [continuar, preseleccion]);
-
   const pintarVentanita = useCallback(() => {
     const s = sesion.current;
     if (!s?.ventanita) return;
@@ -319,6 +304,7 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
     }
     if (m.tipo !== "segundo") return;
     s.segundos = m.seg;
+    setSegundosGrabados(m.seg);
     s.sinImagen = m.sinImagenHaceSeg;
     s.resumen = m.resumen;
     // El latido sale de los mensajes del worker: los temporizadores de la página se frenan en segundo plano.
@@ -498,151 +484,182 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
     continuando: Boolean(continuar),
   });
   const puedeGrabar = faltan.length === 0 && fase === "preparando";
+  const calibrado = Boolean(equipo?.huellaSinSenal);
+  const equipoListo = Boolean(stream) && listaOk && calibrado;
+  const verEquipo = equipoAbierto ?? !equipoListo;
+  const nombreCapturadora = stream?.getVideoTracks()[0]?.label || videos.find((d) => d.deviceId === videoId)?.label || "";
+  const enCurso = fase !== "preparando";
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <AvisoApagadoEnPagina apagado={apagado} />
       {aviso ? <p className="fo-alert-warning p-3 text-sm">{aviso}</p> : null}
-      {fase === "grabando" ? (
-        <p className="fo-alert-warning p-3 text-sm">No salgas de esta página mientras graba: la grabación sigue con la ventana minimizada.</p>
-      ) : null}
       {cola.pendientes > 0 && fase === "preparando" ? (
         <p className="fo-alert-warning p-3 text-sm">Subiendo {cola.pendientes} pedacitos que quedaron de una grabación anterior…</p>
       ) : null}
 
-      {!listaOk ? (
-        <div className="fo-alert-warning space-y-2 p-4 text-sm">
-          <p className="font-semibold">Antes de la primera grabación, chequeá:</p>
-          <p>☐ La computadora no se suspende nunca (Configuración → Sistema → Energía → Suspender: Nunca). La pantalla sí puede apagarse.</p>
-          <p>☐ La capturadora no se usa en Meet, Zoom ni otro programa.</p>
-          <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => { guardarLocal(CLAVE_LISTA, "si"); setListaOk(true); }}>Listo, ya lo chequeé</button>
-        </div>
-      ) : null}
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">1. Equipo</h2>
-        {videos.length === 0 ? (
-          <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => void cargarDispositivos()}>Buscar la capturadora</button>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-sm">Video
-              <select className="mt-1 block w-full rounded border p-2" value={videoId} onChange={(e) => setVideoId(e.target.value)} disabled={fase !== "preparando"}>
-                <option value="">Elegí la capturadora</option>
-                {videos.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Cámara sin nombre"}</option>)}
-              </select>
-            </label>
-            <label className="text-sm">Audio
-              <select className="mt-1 block w-full rounded border p-2" value={audioId} onChange={(e) => setAudioId(e.target.value)} disabled={fase !== "preparando"}>
-                <option value="">Elegí la entrada de audio</option>
-                {audios.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Micrófono sin nombre"}</option>)}
-              </select>
-            </label>
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">2. Vista previa</h2>
-        <div className="relative w-full max-w-2xl overflow-hidden rounded bg-black" style={{ aspectRatio: "16/9" }}>
-          <video ref={vistaRef} autoPlay muted playsInline className="h-full w-full object-contain" style={estirada ? { transform: "scaleX(0.75)" } : undefined} />
-        </div>
-        <div className="h-2 w-full max-w-2xl rounded bg-gray-200" aria-label="Nivel de audio">
-          <div className="h-2 rounded bg-green-500" style={{ width: `${Math.round(nivelAudio * 100)}%` }} />
-        </div>
-        {fase !== "terminando" && fase !== "terminada" ? <PanelMonitoreo control={monitoreo} /> : null}
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={estirada} disabled={fase !== "preparando"} onChange={(e) => { setEstirada(e.target.checked); void guardarEquipo({ corregirProporcion: e.target.checked }); }} />
-          La imagen se ve estirada (la gente se ve ancha)
-        </label>
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={!stream || calibrando || fase !== "preparando"} onClick={() => void calibrar()}>
-            {calibrando ? "Calibrando…" : "Calibrar “sin señal”"}
-          </button>
-          <span>{equipo?.huellaSinSenal ? "✓ Calibrado" : "Sin calibrar: apagá la videocasetera y tocá Calibrar."}</span>
-        </div>
-        <label className="text-sm">Calidad
-          <select className="ml-2 rounded border p-1" value={calidad} disabled={fase !== "preparando" || Boolean(continuar)} onChange={(e) => setCalidad(e.target.value as Calidad)}>
-            <option value="ALTA">Alta (~2,7 GB por hora)</option>
-            <option value="MEDIA">Media (~1,8 GB por hora)</option>
-            <option value="BAJA">Baja (~1,2 GB por hora, deja más internet libre)</option>
-          </select>
-        </label>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-semibold">3. ¿De qué pedido es?</h2>
-        {continuar ? (
-          <p className="text-sm">Continuás la grabación (tramo {continuar.tipo === "DVD" ? 1 : continuar.tramo + 1}).</p>
-        ) : (
-          <>
-            <label className="block text-sm">Título del video (opcional)
-              <input className="mt-1 block w-full max-w-md rounded border p-2 text-sm" maxLength={120} placeholder="Ej.: Casamiento de Juan y Ana, 1998" value={titulo} onChange={(e) => setTitulo(e.target.value)} />
-            </label>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={sinPedido} onChange={(e) => setSinPedido(e.target.checked)} /> Sin pedido (prueba)
-            </label>
-            {!sinPedido && preseleccion && proyectoId === preseleccion.id ? (
-              <p className="text-sm">
-                Trabajo <span className="font-semibold">{preseleccion.numero} · {preseleccion.nombre}</span>
-                {preseleccion.pedidoNumero ? ` (pedido ${preseleccion.pedidoNumero})` : ""}. Si no es éste, elegí otro de la lista.
-              </p>
-            ) : null}
-            {!sinPedido ? (
-              <div className="space-y-2">
-                <input className="w-full max-w-md rounded border p-2 text-sm" placeholder="Buscá por número de trabajo o cliente" value={busqueda} onChange={(e) => void buscar(e.target.value)} />
-                <ul className="max-w-md divide-y rounded border text-sm">
-                  {trabajos.map((t) => (
-                    <li key={t.id}>
-                      <button type="button" className={`w-full p-2 text-left ${proyectoId === t.id ? "bg-gray-100 font-semibold" : ""}`} onClick={() => setProyectoId(t.id)}>
-                        {t.numero} · {t.nombre}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <label className="text-sm">Cassette n.º
-                  <input type="number" min={1} max={999} className="ml-2 w-20 rounded border p-1" value={cassette} onChange={(e) => setCassette(Math.max(1, Number(e.target.value) || 1))} />
-                </label>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_23rem]">
+        {/* Izquierda: la imagen y el botón, siempre juntos y a la vista. */}
+        <div className="order-2 space-y-3 lg:order-1">
+          <div className="relative w-full overflow-hidden rounded-[var(--fo-radius)] bg-black" style={{ aspectRatio: "16/9" }}>
+            <video ref={vistaRef} autoPlay muted playsInline className="h-full w-full object-contain" style={estirada ? { transform: "scaleX(0.75)" } : undefined} />
+            {!stream ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-sm text-white/80">
+                {videos.length === 0 ? (
+                  <>
+                    <p>Conectá la capturadora y tocá el botón para ver la imagen.</p>
+                    <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => void cargarDispositivos()}>Buscar la capturadora</button>
+                  </>
+                ) : fase === "terminada" ? (
+                  <p>Grabación terminada.</p>
+                ) : (
+                  <p>Elegí la capturadora y la entrada de audio en «Equipo» para ver la imagen.</p>
+                )}
               </div>
             ) : null}
-          </>
-        )}
-      </section>
-
-      <section className="space-y-3">
-        {(fase === "preparando" || fase === "iniciando") && continuar?.tipo !== "DVD" ? (
-          <button type="button" className="fo-btn fo-btn-primary" disabled={!puedeGrabar} onClick={() => void grabar()}>
-            {fase === "iniciando" ? "Empezando…" : "● Grabar"}
-          </button>
-        ) : null}
-        {fase === "preparando" && continuar?.tipo !== "DVD" && faltan.length > 0 ? (
-          <div className="text-sm text-gray-600">
-            <p className="font-semibold">Para poder grabar falta:</p>
-            <ul className="ml-5 list-disc">
-              {faltan.map((f) => <li key={f}>{f}</li>)}
-            </ul>
+            {fase === "grabando" ? (
+              <span className="absolute left-3 top-3 rounded bg-red-600 px-2 py-1 text-xs font-bold text-white">● GRABANDO {reloj(segundosGrabados)}</span>
+            ) : null}
           </div>
-        ) : null}
-        {fase === "grabando" ? <button type="button" className="fo-btn fo-btn-danger" onClick={() => void detener("MANUAL")}>⏹ Detener</button> : null}
-        {fase === "grabando" && !ventanitaAbierta ? (
-          <button type="button" className="fo-btn fo-btn-secondary ml-2" onClick={() => void abrirVentanita()}>Abrir ventanita</button>
-        ) : null}
-        {fase === "terminando" && !cierreFallido ? <p className="text-sm">Terminando de subir… no cierres esta página.</p> : null}
-        {fase === "terminando" && cierreFallido ? (
-          <div className="fo-alert-error space-y-2 p-3 text-sm">
-            <p>
-              {cola.descartadas > 0 ? "Algunos pedacitos no se pudieron subir y no pudimos cerrar la grabación" : "Todo quedó subido, pero no pudimos cerrar la grabación"}: {cierreFallido}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => void cerrar()}>Reintentar cierre</button>
-              <a className="fo-btn fo-btn-secondary text-sm" href="/digitalizacion">Ver grabaciones</a>
+          <div className="h-2 w-full rounded bg-gray-200" aria-label="Nivel de audio">
+            <div className="h-2 rounded bg-green-500 transition-[width]" style={{ width: `${Math.round(nivelAudio * 100)}%` }} />
+          </div>
+
+          <div className="space-y-3 rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {(fase === "preparando" || fase === "iniciando") && continuar?.tipo !== "DVD" ? (
+                <button type="button" className="fo-btn fo-btn-primary px-8 text-base" disabled={!puedeGrabar} onClick={() => void grabar()}>
+                  {fase === "iniciando" ? "Empezando…" : continuar ? "● Seguir grabando" : "● Grabar"}
+                </button>
+              ) : null}
+              {fase === "grabando" ? <button type="button" className="fo-btn fo-btn-danger px-8 text-base" onClick={() => void detener("MANUAL")}>⏹ Detener</button> : null}
+              {fase === "grabando" ? <span className="text-sm font-semibold tabular-nums">{reloj(segundosGrabados)} grabado</span> : null}
+              {fase === "grabando" && !ventanitaAbierta ? (
+                <button type="button" className="fo-btn fo-btn-secondary text-sm" onClick={() => void abrirVentanita()}>Abrir ventanita</button>
+              ) : null}
+              {fase === "terminando" && !cierreFallido ? <p className="text-sm">Terminando de subir… no cierres esta página.</p> : null}
+              {fase === "terminada" ? <a className="fo-btn fo-btn-primary" href="/digitalizacion">Ver grabaciones</a> : null}
+              {fase === "terminada" ? <a className="fo-btn fo-btn-secondary" href="/digitalizacion/grabar">Grabar otro cassette</a> : null}
             </div>
+            {fase === "preparando" && continuar?.tipo !== "DVD" && faltan.length > 0 ? (
+              <div className="text-sm text-[var(--fo-muted)]">
+                <p className="font-semibold">Para poder grabar falta:</p>
+                <ul className="ml-5 list-disc">
+                  {faltan.map((f) => <li key={f}>{f}</li>)}
+                </ul>
+              </div>
+            ) : null}
+            {fase === "grabando" ? (
+              <p className="text-sm text-[var(--fo-muted)]">Podés minimizar esta ventana y seguir usando la computadora, pero no cierres ni cambies esta página: la grabación se corta sola cuando la cinta queda sin imagen.</p>
+            ) : null}
+            {fase === "terminando" && cierreFallido ? (
+              <div className="fo-alert-error space-y-2 p-3 text-sm">
+                <p>
+                  {cola.descartadas > 0 ? "Algunos pedacitos no se pudieron subir y no pudimos cerrar la grabación" : "Todo quedó subido, pero no pudimos cerrar la grabación"}: {cierreFallido}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => void cerrar()}>Reintentar cierre</button>
+                  <a className="fo-btn fo-btn-secondary text-sm" href="/digitalizacion">Ver grabaciones</a>
+                </div>
+              </div>
+            ) : null}
           </div>
-        ) : null}
-        {fase === "terminada" ? <a className="fo-btn fo-btn-primary" href="/digitalizacion">Ver grabaciones</a> : null}
-        {continuar?.tipo !== "DVD" ? <PanelApagado apagado={apagado} /> : null}
-      </section>
+        </div>
 
-      {fase === "preparando" && !continuar ? <section className="space-y-3 border-t pt-6">{dvd}</section> : null}
-      {continuar?.tipo === "DVD" ? dvd : null}
+        {/* Derecha: qué se graba y con qué equipo. */}
+        <div className="order-1 space-y-4 lg:order-2">
+          <section className="space-y-3 rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-4">
+            <h2 className="text-base font-semibold">1. ¿De qué trabajo es?</h2>
+            {continuar ? (
+              <p className="text-sm">Continuás una grabación que quedó a medias (tramo {continuar.tramo + 1}).</p>
+            ) : (
+              <>
+                {!sinPedido ? (
+                  <>
+                    <SelectorTrabajo valor={proyectoId} alElegir={setProyectoId} preseleccion={preseleccion} deshabilitado={enCurso} />
+                    <label className="fo-label flex items-center gap-2">Cassette n.º
+                      <input type="number" min={1} max={999} className="fo-input w-24 text-sm" value={cassette} disabled={enCurso} onChange={(e) => setCassette(Math.max(1, Number(e.target.value) || 1))} />
+                    </label>
+                  </>
+                ) : null}
+                <label className="fo-label block">Título del video <span className="font-normal text-[var(--fo-muted)]">(opcional)</span>
+                  <input className="fo-input mt-1 w-full text-sm" maxLength={120} placeholder="Ej.: Casamiento de Juan y Ana, 1998" value={titulo} disabled={enCurso} onChange={(e) => setTitulo(e.target.value)} />
+                </label>
+                <label className="flex items-center gap-2 text-sm text-[var(--fo-muted)]">
+                  <input type="checkbox" checked={sinPedido} disabled={enCurso} onChange={(e) => setSinPedido(e.target.checked)} /> Sin pedido (prueba)
+                </label>
+              </>
+            )}
+          </section>
+
+          <details
+            open={verEquipo}
+            className="rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-4"
+          >
+            <summary className="cursor-pointer text-base font-semibold" onClick={(e) => { e.preventDefault(); setEquipoAbierto(!verEquipo); }}>
+              2. Equipo{" "}
+              {equipoListo
+                ? <span className="text-sm font-normal text-green-700">✓ Listo{nombreCapturadora ? ` · ${nombreCapturadora}` : ""}</span>
+                : <span className="text-sm font-normal text-amber-700">· falta configurar</span>}
+            </summary>
+            <div className="mt-4 space-y-4">
+              {!listaOk ? (
+                <div className="fo-alert-warning space-y-2 p-3 text-sm">
+                  <p className="font-semibold">Antes de la primera grabación, chequeá:</p>
+                  <p>☐ La computadora no se suspende nunca (Configuración → Sistema → Energía → Suspender: Nunca). La pantalla sí puede apagarse.</p>
+                  <p>☐ La capturadora no se usa en Meet, Zoom ni otro programa.</p>
+                  <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => { guardarLocal(CLAVE_LISTA, "si"); setListaOk(true); }}>Listo, ya lo chequeé</button>
+                </div>
+              ) : null}
+              {videos.length === 0 ? (
+                <button type="button" className="fo-btn fo-btn-primary text-sm" onClick={() => void cargarDispositivos()}>Buscar la capturadora</button>
+              ) : (
+                <>
+                  <label className="fo-label block">Capturadora (video)
+                    <select className="fo-input mt-1 w-full text-sm" value={videoId} onChange={(e) => setVideoId(e.target.value)} disabled={enCurso}>
+                      <option value="">Elegí la capturadora</option>
+                      {videos.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Cámara sin nombre"}</option>)}
+                    </select>
+                  </label>
+                  <label className="fo-label block">Audio
+                    <select className="fo-input mt-1 w-full text-sm" value={audioId} onChange={(e) => setAudioId(e.target.value)} disabled={enCurso}>
+                      <option value="">Elegí la entrada de audio</option>
+                      {audios.map((d) => <option key={d.deviceId} value={d.deviceId}>{d.label || "Micrófono sin nombre"}</option>)}
+                    </select>
+                  </label>
+                </>
+              )}
+              <div className="space-y-1 text-sm">
+                <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={!stream || calibrando || enCurso} onClick={() => void calibrar()}>
+                  {calibrando ? "Calibrando…" : "Calibrar “sin señal”"}
+                </button>
+                <p className={calibrado ? "text-green-700" : "text-[var(--fo-muted)]"}>{calibrado ? "✓ Calibrado" : "Apagá la videocasetera y tocá Calibrar: así sabe cuándo terminó la cinta."}</p>
+              </div>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={estirada} disabled={enCurso} onChange={(e) => { setEstirada(e.target.checked); void guardarEquipo({ corregirProporcion: e.target.checked }); }} />
+                La imagen se ve estirada (la gente se ve ancha)
+              </label>
+              <label className="fo-label block">Calidad
+                <select className="fo-input mt-1 w-full text-sm" value={calidad} disabled={enCurso || Boolean(continuar)} onChange={(e) => setCalidad(e.target.value as Calidad)}>
+                  <option value="ALTA">Alta (~2,7 GB por hora)</option>
+                  <option value="MEDIA">Media (~1,8 GB por hora)</option>
+                  <option value="BAJA">Baja (~1,2 GB por hora, deja más internet libre)</option>
+                </select>
+              </label>
+              {fase !== "terminando" && fase !== "terminada" ? <PanelMonitoreo control={monitoreo} /> : null}
+              {continuar?.tipo !== "DVD" ? <PanelApagado apagado={apagado} /> : null}
+            </div>
+          </details>
+        </div>
+      </div>
     </div>
   );
+}
+
+/** 0:05:09 o 5:09. */
+function reloj(seg: number): string {
+  const h = Math.floor(seg / 3600);
+  const m = Math.floor((seg % 3600) / 60);
+  const s = Math.floor(seg % 60);
+  const dos = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${dos(m)}:${dos(s)}` : `${m}:${dos(s)}`;
 }
