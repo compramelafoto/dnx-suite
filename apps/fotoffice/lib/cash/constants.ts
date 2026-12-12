@@ -51,6 +51,8 @@ export const MOVEMENT_SOURCES = [
   "saldo-inicial",
   /** Ajuste automático al abrir el turno: el libro pasa a decir lo que se contó. Suma al saldo, no es ingreso ni egreso. */
   "ajuste-apertura",
+  /** Pago o adelanto a una persona del equipo, cargado desde su cuenta corriente: `sourceRef` es el movimiento de la cuenta. */
+  "equipo-cuenta",
 ] as const;
 export type MovementSource = (typeof MOVEMENT_SOURCES)[number];
 
