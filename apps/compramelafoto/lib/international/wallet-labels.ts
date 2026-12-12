@@ -21,6 +21,8 @@ export function movementLabel(m: MovementForLabel): string {
       const local = m.localCurrency && m.localAmount != null ? `${formatMoney(m.localAmount, m.localCurrency)} = ` : "";
       return `Venta pedido #${m.orderId ?? "?"} · comisión ${local}${formatUsdCents(Math.abs(m.amountUsdCents))}`;
     }
+    case "COMMISSION_REFUND":
+      return `Venta pedido #${m.orderId ?? "?"} devuelta · se te devuelve la comisión ${formatUsdCents(Math.abs(m.amountUsdCents))}`;
     case "TOPUP":
       return `Recarga ${formatUsdCents(m.amountUsdCents)}`;
     case "ADVANCE":

@@ -21,6 +21,7 @@ export type CreditMovementType =
   | "COMPENSATION"
   | "EXPIRATION"
   | "REFUND"
+  | "COMMISSION_REFUND"
   | "ADJUSTMENT";
 
 export type CreditMovementLike = {

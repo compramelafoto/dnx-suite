@@ -1,5 +1,7 @@
 import { OrderOrigin, OrderStatus, Prisma } from "@/lib/prisma";
 import { reverseForeignReferrerCredit } from "@/lib/referral/foreign-referrer-credit-deps";
+import { restoreReferralDiscountForRefundedOrder } from "@/lib/referral/restore-referral-discount";
+import { refundIntlCommission } from "@/lib/international/intl-refund";
 import { prisma } from "@/lib/prisma";
 import { revokeOrderDownloadTokens } from "@/lib/download-tokens";
 import { registerAuditEvent } from "@/lib/antifraud/audit";
@@ -143,6 +145,12 @@ export async function reverseAlbumOrderMercadoPagoIfWasPaid(params: {
 
   // Quien recomendó desde otro país recibió crédito en dólares: se descuenta (no lanza).
   await reverseForeignReferrerCredit(`ALBUM_ORDER:${orderId}`);
+
+  // Si el fotógrafo pagó la comisión con su saldo de referidos, se le repone (no lanza).
+  await restoreReferralDiscountForRefundedOrder("ALBUM_ORDER", orderId);
+
+  // Venta internacional: la comisión descontada del saldo en dólares vuelve al saldo (no lanza).
+  await refundIntlCommission(orderId);
 
   try {
     await prisma.referralEarning.updateMany({

@@ -130,6 +130,9 @@ export function buildIntlSalesReport(input: {
       case "COMMISSION":
         if (m.orderId != null) commissionByOrder.set(m.orderId, m);
         break;
+      case "COMMISSION_REFUND":
+        // Pedido devuelto: ya no está entre los pagados, así que su comisión tampoco se cuenta.
+        break;
       case "ADVANCE":
         advancesGivenUsdCents += m.amountMinor;
         advancesCount += 1;

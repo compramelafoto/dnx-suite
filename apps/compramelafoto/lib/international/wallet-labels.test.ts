@@ -20,3 +20,10 @@ test("textos de cada movimiento", () => {
     `Ajuste: Devolución pedido 9`,
   );
 });
+
+test("la comisión devuelta de una venta devuelta se explica sola", () => {
+  assert.equal(
+    movementLabel({ type: "COMMISSION_REFUND", amountUsdCents: 38, orderId: 123, localCurrency: "COP", localAmount: 150000, note: null }),
+    `Venta pedido #123 devuelta · se te devuelve la comisión ${new Intl.NumberFormat("es-AR", { style: "currency", currency: "USD" }).format(0.38)}`,
+  );
+});

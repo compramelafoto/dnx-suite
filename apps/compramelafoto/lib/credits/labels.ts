@@ -27,6 +27,7 @@ const NAMES: Record<string, string> = {
   COMPENSATION: "Compensación",
   EXPIRATION: "Vencimiento",
   REFUND: "Devolución de compra",
+  COMMISSION_REFUND: "Devolución de comisión",
   ADJUSTMENT: "Ajuste",
 };
 
