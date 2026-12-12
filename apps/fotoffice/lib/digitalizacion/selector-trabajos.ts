@@ -38,3 +38,24 @@ export function opcionesDeTrabajos(filas: readonly FilaTrabajo[], o: { soloPendi
 export function etiquetaDeOpcion(o: Pick<OpcionTrabajo, "numero" | "nombre" | "avance">): string {
   return [o.numero, o.nombre, o.avance].filter(Boolean).join(" · ");
 }
+
+/** El trabajo que llega elegido desde su ficha (`?proyecto=`). */
+export type TrabajoPreseleccionado = { id: string; numero: string; nombre: string };
+
+/**
+ * Las opciones después de una búsqueda: la preselección primero, y el trabajo elegido (si la búsqueda
+ * nueva no lo trae) también, para que el desplegable nunca muestre «Elegí el trabajo…» con uno elegido.
+ */
+export function mezclarOpciones(
+  nuevas: readonly OpcionTrabajo[],
+  anteriores: readonly OpcionTrabajo[],
+  elegido: string | null,
+  pre: TrabajoPreseleccionado | null,
+): OpcionTrabajo[] {
+  const r: OpcionTrabajo[] = [];
+  const poner = (o: OpcionTrabajo | undefined) => { if (o && !r.some((x) => x.id === o.id)) r.push(o); };
+  if (pre) poner(nuevas.find((o) => o.id === pre.id) ?? anteriores.find((o) => o.id === pre.id) ?? { ...pre, avance: null, pendiente: true });
+  if (elegido) poner(nuevas.find((o) => o.id === elegido) ?? anteriores.find((o) => o.id === elegido));
+  nuevas.forEach(poner);
+  return r;
+}

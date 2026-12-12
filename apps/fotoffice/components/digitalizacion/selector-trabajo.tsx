@@ -2,17 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { buscarTrabajosAction } from "@/app/(shell)/digitalizacion/actions";
-import { etiquetaDeOpcion, type OpcionTrabajo } from "@/lib/digitalizacion/selector-trabajos";
+import { etiquetaDeOpcion, mezclarOpciones, type OpcionTrabajo, type TrabajoPreseleccionado } from "@/lib/digitalizacion/selector-trabajos";
 
-/** El trabajo que llega elegido (`?proyecto=`), ya validado en el servidor. */
-export type TrabajoPreseleccionado = { id: string; numero: string; nombre: string };
-
-/** La lista con el elegido primero (puede no estar entre los pendientes, o ya estar completo). */
-export function conPreseleccion(opciones: OpcionTrabajo[], p: TrabajoPreseleccionado | null): OpcionTrabajo[] {
-  if (!p) return opciones;
-  const propia = opciones.find((o) => o.id === p.id) ?? { id: p.id, numero: p.numero, nombre: p.nombre, avance: null, pendiente: true };
-  return [propia, ...opciones.filter((o) => o.id !== p.id)];
-}
+export type { TrabajoPreseleccionado };
 
 /**
  * «¿De qué trabajo es?»: un desplegable con los trabajos de digitalización pendientes de grabar y,
@@ -25,11 +17,14 @@ export function SelectorTrabajo({ valor, alElegir, preseleccion, deshabilitado =
   preseleccion: TrabajoPreseleccionado | null;
   deshabilitado?: boolean;
 }) {
-  const [opciones, setOpciones] = useState<OpcionTrabajo[]>(conPreseleccion([], preseleccion));
+  const [opciones, setOpciones] = useState<OpcionTrabajo[]>(() => mezclarOpciones([], [], null, preseleccion));
   const [busqueda, setBusqueda] = useState("");
   const [cargando, setCargando] = useState(true);
   // Sólo cuenta la última búsqueda: una respuesta vieja no pisa a la nueva.
   const ultima = useRef(0);
+  // El elegido de AHORA (no el de cuando se empezó a buscar): si cambia mientras llega la respuesta, no se pierde.
+  const valorRef = useRef(valor);
+  valorRef.current = valor;
 
   const cargar = async (q: string) => {
     const n = ++ultima.current;
@@ -37,10 +32,8 @@ export function SelectorTrabajo({ valor, alElegir, preseleccion, deshabilitado =
     try {
       const r = await buscarTrabajosAction(q);
       if (n !== ultima.current || !r.ok) return;
-      // El elegido no se pierde al buscar: queda primero para que el desplegable lo siga mostrando.
-      const elegido = opciones.find((o) => o.id === valor) ?? null;
-      const base = conPreseleccion(r.trabajos, preseleccion);
-      setOpciones(elegido && !base.some((o) => o.id === elegido.id) ? [elegido, ...base] : base);
+      // El elegido no se pierde al buscar: queda en la lista para que el desplegable lo siga mostrando.
+      setOpciones((anteriores) => mezclarOpciones(r.trabajos, anteriores, valorRef.current, preseleccion));
     } finally {
       if (n === ultima.current) setCargando(false);
     }

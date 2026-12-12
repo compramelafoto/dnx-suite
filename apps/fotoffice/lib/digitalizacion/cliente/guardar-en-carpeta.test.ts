@@ -11,12 +11,13 @@ describe("nombresSinRepetir", () => {
 });
 
 /** Una carpeta en memoria: guarda lo escrito por nombre y anota los archivos abortados. */
-function carpetaFalsa() {
-  const escritos = new Map<string, string>();
+function carpetaFalsa(previos: Record<string, string> = {}) {
+  const escritos = new Map<string, string>(Object.entries(previos));
   const abortados: string[] = [];
   const carpeta: CarpetaDestino = {
     name: "PENDRIVE",
-    async getFileHandle(nombre: string) {
+    async getFileHandle(nombre: string, o?: { create?: boolean }) {
+      if (!o?.create && !escritos.has(nombre)) throw new DOMException("no está", "NotFoundError");
       return {
         async createWritable() {
           const partes: Uint8Array[] = [];
@@ -28,6 +29,7 @@ function carpetaFalsa() {
         },
       };
     },
+    async removeEntry(nombre: string) { escritos.delete(nombre); },
   };
   return { carpeta, escritos, abortados };
 }
@@ -72,6 +74,16 @@ describe("guardarVideosEnCarpeta", () => {
     expect(r.fallidos).toEqual([{ nombre: "uno.mp4", error: "Se cortó la conexión." }]);
     expect(abortados).toEqual(["uno.mp4"]);
     expect(escritos.has("uno.mp4")).toBe(false);
+  });
+
+  it("si un reintento se corta, no borra la copia buena que ya estaba en la carpeta", async () => {
+    const cortado = () => new ReadableStream<Uint8Array>({
+      start(c) { c.enqueue(new TextEncoder().encode("mitad")); c.error(new Error("Se cortó la conexión.")); },
+    });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(cortado())));
+    const { carpeta, escritos } = carpetaFalsa({ "uno.mp4": "copia buena" });
+    await guardarVideosEnCarpeta(carpeta, [{ id: "g1", nombre: "uno.mp4" }], async (id) => id, () => {});
+    expect(escritos.get("uno.mp4")).toBe("copia buena");
   });
 
   it("los nombres repetidos no se pisan", async () => {

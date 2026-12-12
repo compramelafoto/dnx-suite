@@ -27,6 +27,8 @@ export type Continuacion = { grabacionId: string; tramo: number; tipo: "VHS" | "
 export type Preseleccion = { id: string; numero: string; nombre: string; pedidoNumero: string | null; siguienteCassette: number };
 
 export const EVENTO_DVD_SUBIENDO = "fo-digitalizacion-dvd-subiendo";
+/** Lo emite la estación (detail: true mientras graba o sube un VHS) para que no se empiece un DVD a la vez. */
+export const EVENTO_VHS_OCUPADO = "fo-digitalizacion-vhs-ocupado";
 const LATIDO_CADA_MS = 30_000;
 const RESPALDO_CADA_MS = 60_000;
 
@@ -130,6 +132,14 @@ export function Estacion({ minutosSinSenal, equipos, continuar, preseleccion = n
     const resumen = s.resumen ?? { duracionSeg: s.segundos, primeraImagenSeg: null, ultimaImagenSeg: null, sinImagen: true, tramos: [] };
     latidoAction(s.grabacionId, latidoDe(resumen, s.tramo)).catch(() => { /* el próximo latido lo reintenta */ });
   }, []);
+
+  // Las dos pestañas están montadas a la vez: mientras el VHS graba o sube, el DVD espera (las dos
+  // subidas competirían por internet y la ventanita del DVD reemplazaría a la del VHS).
+  const vhsOcupado = fase === "iniciando" || fase === "grabando" || fase === "terminando" || cola.pendientes > 0;
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(EVENTO_VHS_OCUPADO, { detail: vhsOcupado }));
+  }, [vhsOcupado]);
+  useEffect(() => () => { window.dispatchEvent(new CustomEvent(EVENTO_VHS_OCUPADO, { detail: false })); }, []);
 
   useEffect(() => {
     const f = (e: Event) => setDvdSubiendo(Boolean((e as CustomEvent<boolean>).detail));

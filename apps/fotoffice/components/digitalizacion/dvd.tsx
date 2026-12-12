@@ -6,7 +6,7 @@ import { cerrarGrabacionAction, continuarGrabacionAction, crearGrabacionAction, 
 import { elegirCarpeta } from "@/lib/digitalizacion/cliente/apis-navegador";
 import { ColaDeSubida, almacenEnMemoria, idParte, type ResumenCola } from "@/lib/digitalizacion/cliente/cola";
 import { cortesDeArchivo, vobsEnOrden } from "@/lib/digitalizacion/dvd";
-import { EVENTO_DVD_SUBIENDO, crearSubidor, type Continuacion, type Preseleccion } from "./estacion";
+import { EVENTO_DVD_SUBIENDO, EVENTO_VHS_OCUPADO, crearSubidor, type Continuacion, type Preseleccion } from "./estacion";
 import { SelectorTrabajo } from "./selector-trabajo";
 import { Ventanita, type EstadoVentanita } from "./ventanita";
 
@@ -41,6 +41,13 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
   const [proyectoId, setProyectoId] = useState<string | null>(preseleccion?.id ?? null);
 
   const [fallo, setFallo] = useState(false);
+  // La estación de VHS avisa mientras graba o sube: no se empieza un DVD a la vez.
+  const [vhsOcupado, setVhsOcupado] = useState(false);
+  useEffect(() => {
+    const f = (e: Event) => setVhsOcupado(Boolean((e as CustomEvent<boolean>).detail));
+    window.addEventListener(EVENTO_VHS_OCUPADO, f);
+    return () => window.removeEventListener(EVENTO_VHS_OCUPADO, f);
+  }, []);
   const ocupado = useRef(false);
   const ultimoLatido = useRef(0);
 
@@ -74,7 +81,7 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
   };
 
   const empezar = async () => {
-    if (ocupado.current) return;
+    if (ocupado.current || vhsOcupado) return;
     ocupado.current = true;
     setAviso(null);
     setFallo(false);
@@ -159,7 +166,7 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
           {continuar ? <p className="text-sm">Elegí de nuevo la carpeta del mismo DVD: se sube sólo lo que faltó.</p> : null}
           <div className="flex flex-wrap items-center gap-3">
             {fase === "listo" ? (
-              <button type="button" className="fo-btn fo-btn-primary px-8 text-base" disabled={!continuar && !sinPedido && !proyectoId} onClick={() => void empezar()}>💿 Elegir la carpeta del DVD</button>
+              <button type="button" className="fo-btn fo-btn-primary px-8 text-base" disabled={vhsOcupado || (!continuar && !sinPedido && !proyectoId)} onClick={() => void empezar()}>💿 Elegir la carpeta del DVD</button>
             ) : null}
             {fase === "subiendo" && (!ventanitaRef.current || ventanitaRef.current.cerrada()) ? (
               <button type="button" className="fo-btn fo-btn-secondary" onClick={() => void abrirVentanita()}>Abrir ventanita</button>
@@ -167,7 +174,8 @@ export function DigitalizarDvd({ continuar, preseleccion = null }: { continuar: 
             {fase === "subiendo" && fallo ? <button type="button" className="fo-btn fo-btn-secondary" onClick={() => { setFase("listo"); setFallo(false); }}>Volver</button> : null}
             {fase === "terminada" ? <a className="fo-btn fo-btn-primary" href="/digitalizacion">Ver grabaciones</a> : null}
           </div>
-          {fase === "listo" && !continuar && !sinPedido && !proyectoId ? <p className="text-sm text-[var(--fo-muted)]">Primero elegí el trabajo.</p> : null}
+          {fase === "listo" && vhsOcupado ? <p className="fo-alert-warning p-2 text-sm">Se está grabando o subiendo un VHS: esperá a que termine para pasar un DVD.</p> : null}
+          {fase === "listo" && !vhsOcupado && !continuar && !sinPedido && !proyectoId ? <p className="text-sm text-[var(--fo-muted)]">Primero elegí el trabajo.</p> : null}
           {fase === "subiendo" && !fallo ? (
             <div className="space-y-1">
               <div className="h-2 w-full rounded bg-gray-200">

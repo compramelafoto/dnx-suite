@@ -7,7 +7,7 @@
 /** Lo que usamos de un `FileSystemDirectoryHandle` (así se prueba con una carpeta en memoria). */
 export type CarpetaDestino = {
   name: string;
-  getFileHandle(nombre: string, o: { create: true }): Promise<{ createWritable(): Promise<FileSystemWritableFileStream> }>;
+  getFileHandle(nombre: string, o?: { create?: boolean }): Promise<{ createWritable(): Promise<FileSystemWritableFileStream> }>;
   removeEntry?(nombre: string): Promise<void>;
 };
 
@@ -39,6 +39,8 @@ export async function guardarVideosEnCarpeta(
   for (let i = 0; i < videos.length; i++) {
     const nombre = nombres[i];
     let escritor: FileSystemWritableFileStream | null = null;
+    // Si ya había un archivo con ese nombre (un reintento), una copia cortada no lo puede borrar.
+    let existia = false;
     try {
       const res = await fetch(await urlDe(videos[i].id));
       if (!res.ok || !res.body) throw new Error(`El almacenamiento respondió ${res.status}.`);
@@ -46,6 +48,7 @@ export async function guardarVideosEnCarpeta(
       const totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
       let bytes = 0;
       alAvance({ video: i + 1, total: videos.length, bytes, totalBytes });
+      existia = await carpeta.getFileHandle(nombre).then(() => true, () => false);
       escritor = await (await carpeta.getFileHandle(nombre, { create: true })).createWritable();
       const contar = new TransformStream<Uint8Array, Uint8Array>({
         transform(trozo, c) {
@@ -59,8 +62,9 @@ export async function guardarVideosEnCarpeta(
     } catch (e) {
       if (escritor) {
         try { await escritor.abort(); } catch { /* pipeTo ya lo abortó */ }
-        // El archivo vacío que quedó creado confunde: si se puede, se borra.
-        try { await carpeta.removeEntry?.(nombre); } catch { /* no se pudo: queda vacío */ }
+        // `createWritable` escribe aparte: abortar deja intacto lo que había. Sólo se borra el archivo
+        // vacío que creamos recién; una copia buena de una pasada anterior queda.
+        if (!existia) { try { await carpeta.removeEntry?.(nombre); } catch { /* no se pudo: queda vacío */ } }
       }
       r.fallidos.push({ nombre, error: e instanceof Error ? e.message : "No se pudo guardar." });
     }
