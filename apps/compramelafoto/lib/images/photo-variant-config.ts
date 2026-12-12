@@ -72,6 +72,55 @@ export function getPublicPhotoVariantConfig(): PublicPhotoVariantConfig {
 }
 
 /**
+ * Los álbumes creados desde este momento muestran las fotos más nítidas (las familias veían las
+ * vistas pixeladas). Los anteriores quedan como estaban: sus vistas ya guardadas no se rehacen.
+ * Se puede mover con PHOTO_VARIANT_HQ_FROM (fecha ISO).
+ */
+export const HIGH_QUALITY_VARIANTS_FROM_DEFAULT = "2026-12-12T13:00:00-03:00";
+
+/** Marca en el nombre del archivo de las vistas nítidas (p. ej. preview_wm_v7-hq-t1.jpg). */
+const HIGH_QUALITY_FILE_SUFFIX = "-hq";
+
+export function highQualityVariantsFrom(): Date {
+  const raw = process.env.PHOTO_VARIANT_HQ_FROM?.trim();
+  const parsed = raw ? new Date(raw) : null;
+  if (parsed && Number.isFinite(parsed.getTime())) return parsed;
+  return new Date(HIGH_QUALITY_VARIANTS_FROM_DEFAULT);
+}
+
+/** ¿El álbum es de los nuevos, que muestran las fotos nítidas? Sin fecha, queda como estaba. */
+export function albumUsesHighQualityVariants(albumCreatedAt: Date | string | null | undefined): boolean {
+  if (!albumCreatedAt) return false;
+  const created = new Date(albumCreatedAt);
+  if (!Number.isFinite(created.getTime())) return false;
+  return created.getTime() >= highQualityVariantsFrom().getTime();
+}
+
+/**
+ * Config de las vistas según el álbum: los nuevos van a 1200 px y calidad 72 (miniatura 400 px,
+ * calidad 60); los viejos siguen con la config de siempre. Marca de agua y protección, iguales.
+ */
+export function getPublicPhotoVariantConfigForAlbum(
+  albumCreatedAt: Date | string | null | undefined
+): PublicPhotoVariantConfig {
+  const base = getPublicPhotoVariantConfig();
+  if (!albumUsesHighQualityVariants(albumCreatedAt)) return base;
+  return {
+    ...base,
+    thumbMaxSide: parseIntEnv("PHOTO_VARIANT_HQ_THUMB_MAX_SIDE", 400, 300, 600),
+    thumbQuality: parseIntEnv("PHOTO_VARIANT_HQ_THUMB_QUALITY", 60, 45, 80),
+    previewMaxSide: parseIntEnv("PHOTO_VARIANT_HQ_PREVIEW_MAX_SIDE", 1200, 900, 1600),
+    previewQuality: parseIntEnv("PHOTO_VARIANT_HQ_PREVIEW_QUALITY", 72, 55, 85),
+    fileVersion: `${base.fileVersion}${HIGH_QUALITY_FILE_SUFFIX}`,
+  };
+}
+
+/** ¿La vista guardada es de las nítidas? */
+export function isHighQualityVariantKey(key: string): boolean {
+  return key.includes(`${HIGH_QUALITY_FILE_SUFFIX}-`);
+}
+
+/**
  * Cómo se dibuja la marca: «t1», con el texto en trazos. Las vistas guardadas antes tenían las
  * letras como cuadraditos (el servidor no tiene tipografías); no se sirven más y se vuelven a
  * dibujar al pedirlas. Va en el código para no depender de la variable de entorno.

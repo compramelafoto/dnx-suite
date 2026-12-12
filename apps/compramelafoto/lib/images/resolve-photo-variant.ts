@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readFromR2 } from "@/lib/r2-client";
 import {
   isCurrentWatermarkVariantKey,
+  isHighQualityVariantKey,
   isServePregeneratedVariantsEnabled,
 } from "@/lib/images/photo-variant-config";
 
@@ -37,6 +38,8 @@ export async function servePregeneratedVariantResponse(
 export async function tryServePregeneratedVariant(params: {
   photo: PhotoVariantRow;
   mode: "thumb" | "preview";
+  /** Álbum de los nuevos: una vista guardada con la calidad baja no se sirve, se dibuja nítida. */
+  requireHighQuality?: boolean;
 }): Promise<NextResponse | null> {
   if (!isServePregeneratedVariantsEnabled()) {
     return null;
@@ -44,6 +47,9 @@ export async function tryServePregeneratedVariant(params: {
   const key = getPregeneratedKeyForMode(params.photo, params.mode);
   // Una vista guardada con la marca vieja (letras como cuadraditos) no se sirve: se dibuja de nuevo.
   if (!key || !isCurrentWatermarkVariantKey(key)) {
+    return null;
+  }
+  if (params.requireHighQuality && !isHighQualityVariantKey(key)) {
     return null;
   }
   try {

@@ -1,6 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getPublicPhotoVariantConfig } from "@/lib/images/photo-variant-config";
+import {
+  albumUsesHighQualityVariants,
+  getPublicPhotoVariantConfigForAlbum,
+} from "@/lib/images/photo-variant-config";
 import { tryServePregeneratedVariant } from "@/lib/images/resolve-photo-variant";
 import { loadVariantGenerationSourceBuffer } from "@/lib/images/photo-variant-source";
 import { renderPublicWatermarkedJpeg } from "@/lib/images/watermark-render";
@@ -32,12 +35,17 @@ export async function GET(req: NextRequest, context: Ctx) {
   }
   const photo = await prisma.photo.findUnique({
     where: { id: photoId },
-    select: { id: true, albumId: true, previewUrl: true, originalKey: true, thumbWatermarkedKey: true, previewWatermarkedKey: true },
+    select: { id: true, albumId: true, previewUrl: true, originalKey: true, thumbWatermarkedKey: true, previewWatermarkedKey: true, album: { select: { createdAt: true } } },
   });
   if (!photo || photo.albumId !== c.p.albumId) return NO_ENCONTRADA();
 
   const mode = req.nextUrl.searchParams.get("tam") === "grande" ? "preview" : "thumb";
-  const guardada = await tryServePregeneratedVariant({ photo, mode });
+  const albumCreatedAt = photo.album?.createdAt ?? null;
+  const guardada = await tryServePregeneratedVariant({
+    photo,
+    mode,
+    requireHighQuality: albumUsesHighQualityVariants(albumCreatedAt),
+  });
   if (guardada) {
     guardada.headers.set("Cache-Control", "private, max-age=86400");
     return guardada;
@@ -50,7 +58,7 @@ export async function GET(req: NextRequest, context: Ctx) {
       originalKey: photo.originalKey,
     });
     const centerText = await loadCenterWatermarkTextForPhoto(prisma, { photoId: photo.id, albumId: photo.albumId });
-    const jpg = await renderPublicWatermarkedJpeg(buffer, mode, getPublicPhotoVariantConfig(), centerText ? { centerText } : undefined);
+    const jpg = await renderPublicWatermarkedJpeg(buffer, mode, getPublicPhotoVariantConfigForAlbum(albumCreatedAt), centerText ? { centerText } : undefined);
     return new Response(new Uint8Array(jpg), {
       headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" },
     });
