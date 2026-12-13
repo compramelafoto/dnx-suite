@@ -2,7 +2,7 @@
  * Achica una foto en el navegador antes de subirla.
  *
  * Una foto de cámara profesional pesa entre 8 y 40 MB; el tope de una acción
- * de servidor en Vercel es 4,5 MB. La alternativa sería la subida directa al
+ * de servidor es 4 MB (`next.config.ts`; Vercel corta en 4,5 MB). La alternativa sería la subida directa al
  * bucket, que existe pero necesita habilitar CORS en `fotorank-private-prod`
  * —pendiente hace semanas—, así que se achica acá.
  *
@@ -15,6 +15,11 @@
  */
 export const LADO_LARGO_MAXIMO = 2000;
 export const CALIDAD_JPEG = 0.85;
+/**
+ * Por encima de esto se vuelve a codificar aunque las medidas ya entren: una
+ * PNG o una JPEG sin comprimir de 1800 px puede pesar varios MB (12/12).
+ */
+export const PESO_MAXIMO_SIN_RECODIFICAR = 900 * 1024;
 
 export type Medidas = { ancho: number; alto: number };
 
@@ -50,7 +55,8 @@ export async function achicarImagen(archivo: File): Promise<ImagenAchicada> {
     const bitmap = await createImageBitmap(archivo);
     const medidas = medidasDeDestino(bitmap.width, bitmap.height);
 
-    if (medidas.ancho === 0 || (medidas.ancho === bitmap.width && medidas.alto === bitmap.height)) {
+    const yaEntra = medidas.ancho === bitmap.width && medidas.alto === bitmap.height;
+    if (medidas.ancho === 0 || (yaEntra && archivo.size <= PESO_MAXIMO_SIN_RECODIFICAR)) {
       bitmap.close();
       return { archivo, ancho: bitmap.width, alto: bitmap.height };
     }
