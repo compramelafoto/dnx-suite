@@ -129,7 +129,7 @@ export default async function ChatPage({
           </details>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4" aria-label="Conversación">
+        <div className="min-h-[10rem] flex-1 space-y-3 overflow-y-auto overflow-x-hidden p-3 sm:p-4" aria-label="Conversación">
           <TarjetaResumen chatId={chat.id} resumen={chat.resumen} haceTexto={chat.resumenEn ? haceCuanto(chat.resumenEn, ahora) : null} puedeActualizar={puedeOperar} />
           {chat.mensajes.length === 0 ? (
             <p className="text-sm text-[var(--fo-muted)]">Todavía no hay mensajes.</p>
@@ -143,7 +143,8 @@ export default async function ChatPage({
           <DesplazarAlFinal clave={ultimo?.id ?? "vacio"} />
         </div>
 
-        <footer className="space-y-2 border-t border-[var(--fo-border)] p-3 sm:p-4">
+        {/* El pie nunca pasa del 60 % del alto: si la plantilla es larga, el pie se desplaza solo y la conversación sigue a la vista. */}
+        <footer className="max-h-[60%] shrink-0 space-y-2 overflow-y-auto border-t border-[var(--fo-border)] p-3 sm:p-4">
           {puedeOperar ? (
             <>
               <CajaDeRespuesta
@@ -155,12 +156,7 @@ export default async function ChatPage({
                 nombreCliente={chat.cliente?.nombre ?? chat.nombrePerfil}
               />
               {chat.canal !== "INSTAGRAM" ? (
-                <details open={!chat.dentroDeVentana} className="text-sm">
-                  <summary className="cursor-pointer text-[var(--fo-accent-hover)]">Enviar una plantilla</summary>
-                  <div className="mt-2">
-                    <EnviarPlantilla chatId={chat.id} plantillas={plantillas} abierta={!chat.dentroDeVentana} />
-                  </div>
-                </details>
+                <EnviarPlantilla chatId={chat.id} plantillas={plantillas} abierta={!chat.dentroDeVentana} />
               ) : null}
             </>
           ) : (

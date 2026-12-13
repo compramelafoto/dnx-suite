@@ -62,6 +62,7 @@ export default async function ExpositoresDeMuestra({ params }: Props) {
       )}
       {e || expositores.length ? (
         <RevisionExpositores
+          activityId={a.id}
           expositores={expositores.map((x) => ({
             id: x.id, status: x.status, displayName: x.displayName, seSumo: formatArDayLong(x.joinedAt),
             perfil: x.profile

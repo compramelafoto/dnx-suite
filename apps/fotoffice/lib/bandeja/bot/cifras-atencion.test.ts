@@ -77,4 +77,11 @@ describe("cifras respaldadas en la atención por WhatsApp", () => {
     expect(cifrasNoRespaldadas("El retiro sale aproximadamente entre $5.000 y $15.000 según la zona.", ok)).toEqual([]);
     expect(cifrasNoRespaldadas("El retiro sale $8.000.", ok)).toEqual(["$8000"]);
   });
+  it("descuento de VHS por cantidad: el 10 % de la guía y 12 casetes × el precio del catálogo valen", () => {
+    const ok = cifrasRespaldadasEnAtencion(
+      [{ role: "user", content: "tengo 12 VHS, me hacés precio?" }],
+      [herramienta("- Digitalización de VHS (desde 11 casetes): $ 10.800")],
+    );
+    expect(cifrasNoRespaldadas("Te hacemos un 10 % de descuento: $10.800 cada uno, $129.600 los 12.", ok)).toEqual([]);
+  });
 });

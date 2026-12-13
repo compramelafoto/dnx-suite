@@ -27,6 +27,14 @@ describe("guía del bot de atención", () => {
     expect(g).toContain("si igual prefiere menos horas, se respeta");
   });
 
+  it("VHS por cantidad: más de 10 casetes, 10 % con la seña del 50 %, producto del catálogo y sin otro descuento", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("si trae más de 10 casetes (desde 11), le hacemos un 10 % de descuento");
+    expect(g).toContain('"Digitalización de VHS (desde 11 casetes)"');
+    expect(g).toContain("es un trabajo que lleva bastante tiempo");
+    expect(g).toContain("No le pases el chat al dueño sólo por eso.");
+  });
+
   it("nombra las tres herramientas y las reglas que no se negocian", () => {
     const g = guiaDeAtencion();
     for (const t of ["buscar_productos", "datos_del_estudio", "preparar_presupuesto", "armar_pedido", "pasar_a_persona"]) expect(g).toContain(t);
