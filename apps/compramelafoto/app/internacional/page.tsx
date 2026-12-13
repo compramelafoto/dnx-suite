@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import HomeBanner, { type BannerSlide } from "@/components/HomeBanner";
+import IntlCoverGallery from "@/components/international/IntlCoverGallery";
+import Card from "@/components/ui/Card";
 import { SUPPORTED_COUNTRIES } from "@/lib/international/countries";
 import {
   ADVANCE_USD_CENTS,
@@ -29,6 +32,26 @@ const SELLING_COUNTRIES = SUPPORTED_COUNTRIES.filter(
 );
 
 const usd = (cents: number) => `US$ ${cents / 100}`;
+
+const R2_BANNER = "https://pub-994c690619564473b8ce8b798ffa1eb4.r2.dev/banner";
+
+/**
+ * Las mismas placas del banner del home, sin la que muestra textos para Argentina
+ * («Vendé…», «Argentina»). Si se cambian en el admin del home, actualizar acá.
+ */
+const INTL_BANNER: BannerSlide[] = [
+  { src: `${R2_BANNER}/19ad6ea5-1ed4-4ace-8da3-685c22632b10-banner_BANNER_1.jpg`, alt: "Fotógrafo en sesión" },
+  { src: `${R2_BANNER}/22a79045-7aad-45a2-b8a7-0cd299cf03fc-banner_banner_17.png`, alt: "Laboratorio con fotos impresas" },
+  { src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=1600&q=80", alt: "Fotógrafo trabajando" },
+  { src: `${R2_BANNER}/2664e211-d525-43a9-a404-783c8dc64b97-banner_banner_16.png`, alt: "Fotos impresas colgadas" },
+  { src: `${R2_BANNER}/49a8e8c4-e63a-496b-89eb-ea8a8a3995e9-banner_Banner_13.jpg`, alt: "Retrato con fotos de fondo" },
+];
+
+const HIGHLIGHTS = [
+  { title: `${SELLING_COUNTRIES.length} países`, text: "Cobras en tu moneda" },
+  { title: "Mercado Pago", text: "El dinero entra a tu cuenta" },
+  { title: "Sin mensualidad", text: "Solo pagas si vendes" },
+];
 
 const STEPS = [
   { title: "Crea tu cuenta", text: "Gratis. Eliges tu país y tu moneda queda configurada." },
@@ -63,105 +86,143 @@ const FAQ = [
 export default function InternacionalPage() {
   return (
     <main className="bg-white text-[#111827]">
+      <HomeBanner slides={INTL_BANNER} />
+
       <section className="relative overflow-hidden bg-[#f7f5f2]">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(194,123,61,0.15),transparent_55%)]" />
-        <div className="relative mx-auto max-w-5xl px-4 py-16 text-center sm:px-8 sm:py-24">
-          <p className="text-sm font-semibold uppercase tracking-wide text-[#9a5c2a]">
-            CompraMeLaFoto para fotógrafos de Latinoamérica
-          </p>
-          <h1 className="mt-4 text-3xl font-bold leading-tight tracking-tight sm:text-5xl">
-            Vende tus fotos en tu moneda.
-          </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-[#4b5563] sm:text-xl">
-            Sube tus fotos, comparte tu galería y deja que tus clientes compren solos. Pagan con Mercado Pago
-            y el dinero entra directo a tu cuenta.
-          </p>
-          <p className="mt-8 text-sm font-medium text-[#374151]">Elige tu país para crear tu cuenta gratis:</p>
-          <div className="mt-3 flex flex-wrap justify-center gap-3">
-            {SELLING_COUNTRIES.map((c) => (
-              <Link
-                key={c.code}
-                href={`/registro?pais=${c.code}`}
-                className="rounded-full border border-[#c27b3d]/40 bg-white px-5 py-2.5 text-sm font-semibold text-[#111827] shadow-sm transition hover:border-[#c27b3d] hover:bg-[#fffaf5]"
-              >
-                {c.name} · {c.currency}
-              </Link>
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(194,123,61,0.16),transparent_45%)]" />
+        <div className="relative container-custom py-16 md:py-24">
+          <div className="max-w-4xl space-y-8">
+            <p className="text-sm font-semibold uppercase tracking-wide text-[#9a5c2a]">
+              CompraMeLaFoto para fotógrafos de Latinoamérica
+            </p>
+            <h1 className="text-4xl font-semibold leading-tight text-[#111827] md:text-5xl">
+              Vende tus fotos en tu moneda, con una experiencia moderna, simple y confiable.
+            </h1>
+            <p className="text-base text-black/70 md:text-lg">
+              Sube tus fotos, comparte tu galería y deja que tus clientes compren solos. Pagan con Mercado Pago y el
+              dinero entra directo a tu cuenta.
+            </p>
+            <div>
+              <p className="text-sm font-medium text-[#374151]">Elige tu país para crear tu cuenta gratis:</p>
+              <div className="mt-3 flex flex-wrap gap-3">
+                {SELLING_COUNTRIES.map((c) => (
+                  <Link
+                    key={c.code}
+                    href={`/registro?pais=${c.code}`}
+                    className="rounded-full border border-[#111827]/10 bg-white px-5 py-3 text-base font-medium text-[#111827] shadow-sm transition hover:border-[#c27b3d] hover:bg-[#fffaf5]"
+                  >
+                    {c.name} · {c.currency}
+                  </Link>
+                ))}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-8 text-sm text-black/60">
+              {HIGHLIGHTS.map((h) => (
+                <div key={h.title}>
+                  <p className="text-lg font-semibold text-black">{h.title}</p>
+                  <p>{h.text}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section-spacing bg-[#f9fafb]">
+        <div className="container-custom">
+          <div className="mb-10 text-center">
+            <h2 className="mb-4 text-3xl font-semibold text-[#1a1a1a] md:text-4xl">Así se ven las galerías</h2>
+            <p className="text-lg text-[#6b7280]">
+              Álbumes reales de fotógrafos que ya venden con CompraMeLaFoto. El tuyo puede estar listo hoy.
+            </p>
+          </div>
+          <IntlCoverGallery />
+        </div>
+      </section>
+
+      <section className="section-spacing bg-white">
+        <div className="container-custom">
+          <h2 className="mb-10 text-center text-3xl font-semibold text-[#1a1a1a] md:text-4xl">Así funciona</h2>
+          <ol className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <li key={s.title}>
+                <Card className="h-full">
+                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-[#c27b3d]/15 text-base font-semibold text-[#9a5c2a]">
+                    {i + 1}
+                  </span>
+                  <h3 className="mt-4 text-lg font-semibold text-[#1a1a1a]">{s.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-[#6b7280]">{s.text}</p>
+                </Card>
+              </li>
             ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section-spacing bg-[#f7f5f2]">
+        <div className="container-custom">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="text-center text-3xl font-semibold text-[#1a1a1a] md:text-4xl">Tú cobras tu precio completo</h2>
+            <p className="mt-4 text-center text-lg text-[#6b7280]">Un ejemplo con una foto a 100 en tu moneda:</p>
+            <Card className="mt-8 !p-0 overflow-hidden">
+              <div className="flex justify-between border-b border-black/5 px-6 py-4">
+                <span>Tu precio</span>
+                <strong>100</strong>
+              </div>
+              <div className="flex justify-between border-b border-black/5 px-6 py-4">
+                <span>Tu cliente paga (+ {INTL_COMMISSION_PERCENT} %)</span>
+                <strong>{100 + INTL_COMMISSION_PERCENT}</strong>
+              </div>
+              <div className="flex justify-between border-b border-black/5 px-6 py-4">
+                <span>Entra a tu Mercado Pago</span>
+                <strong>{100 + INTL_COMMISSION_PERCENT}</strong>
+              </div>
+              <div className="flex justify-between px-6 py-4">
+                <span>Se descuenta de tu saldo (en dólares)</span>
+                <strong>{INTL_COMMISSION_PERCENT}</strong>
+              </div>
+            </Card>
+            <p className="mt-4 text-center text-sm text-[#6b7280]">
+              Mercado Pago cobra además su propia comisión por cada cobro, como en cualquier venta con tu cuenta.
+            </p>
           </div>
         </div>
       </section>
 
-      <section className="mx-auto max-w-5xl px-4 py-14 sm:px-8">
-        <h2 className="text-center text-2xl font-bold sm:text-3xl">Así funciona</h2>
-        <ol className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="rounded-2xl border border-black/10 bg-white p-5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#c27b3d]/15 text-sm font-bold text-[#9a5c2a]">
-                {i + 1}
-              </span>
-              <h3 className="mt-3 font-semibold">{s.title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-[#4b5563]">{s.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="bg-[#f7f5f2]">
-        <div className="mx-auto max-w-3xl px-4 py-14 sm:px-8">
-          <h2 className="text-center text-2xl font-bold sm:text-3xl">Tú cobras tu precio completo</h2>
-          <p className="mt-4 text-center text-[#4b5563]">
-            Un ejemplo con una foto a 100 en tu moneda:
-          </p>
-          <div className="mt-6 overflow-hidden rounded-2xl border border-black/10 bg-white">
-            <div className="flex justify-between border-b border-black/5 px-5 py-3">
-              <span>Tu precio</span>
-              <strong>100</strong>
+      <section className="section-spacing bg-white">
+        <div className="container-custom">
+          <div className="mx-auto max-w-3xl">
+            <h2 className="text-center text-3xl font-semibold text-[#1a1a1a] md:text-4xl">Preguntas frecuentes</h2>
+            <div className="mt-10 space-y-4">
+              {FAQ.map((f) => (
+                <details
+                  key={f.q}
+                  className="rounded-3xl border border-[#111827]/10 bg-white p-6 shadow-[0_12px_24px_rgba(17,24,39,0.06)]"
+                >
+                  <summary className="cursor-pointer text-lg font-semibold text-[#1a1a1a]">{f.q}</summary>
+                  <p className="mt-3 leading-relaxed text-[#6b7280]">{f.a}</p>
+                </details>
+              ))}
             </div>
-            <div className="flex justify-between border-b border-black/5 px-5 py-3">
-              <span>Tu cliente paga (+ {INTL_COMMISSION_PERCENT} %)</span>
-              <strong>{100 + INTL_COMMISSION_PERCENT}</strong>
-            </div>
-            <div className="flex justify-between border-b border-black/5 px-5 py-3">
-              <span>Entra a tu Mercado Pago</span>
-              <strong>{100 + INTL_COMMISSION_PERCENT}</strong>
-            </div>
-            <div className="flex justify-between px-5 py-3">
-              <span>Se descuenta de tu saldo (en dólares)</span>
-              <strong>{INTL_COMMISSION_PERCENT}</strong>
-            </div>
+            <p className="mt-8 text-center text-[#6b7280]">
+              ¿Quieres el detalle completo?{" "}
+              <Link href="/ayuda/cobros-internacionales" className="font-medium text-[#9a5c2a] underline">
+                Lee la guía de cobros internacionales
+              </Link>
+              .
+            </p>
           </div>
-          <p className="mt-4 text-center text-sm text-[#6b7280]">
-            Mercado Pago cobra además su propia comisión por cada cobro, como en cualquier venta con tu cuenta.
-          </p>
         </div>
       </section>
 
-      <section className="mx-auto max-w-3xl px-4 py-14 sm:px-8">
-        <h2 className="text-center text-2xl font-bold sm:text-3xl">Preguntas frecuentes</h2>
-        <div className="mt-8 space-y-4">
-          {FAQ.map((f) => (
-            <details key={f.q} className="rounded-2xl border border-black/10 bg-white p-5">
-              <summary className="cursor-pointer font-semibold">{f.q}</summary>
-              <p className="mt-3 text-sm leading-relaxed text-[#4b5563]">{f.a}</p>
-            </details>
-          ))}
-        </div>
-        <p className="mt-6 text-center text-sm text-[#6b7280]">
-          ¿Quieres el detalle completo?{" "}
-          <Link href="/ayuda/cobros-internacionales" className="font-medium text-[#9a5c2a] underline">
-            Lee la guía de cobros internacionales
-          </Link>
-          .
-        </p>
-      </section>
-
-      <section className="bg-[#111827] text-white">
-        <div className="mx-auto max-w-3xl px-4 py-14 text-center sm:px-8">
-          <h2 className="text-2xl font-bold sm:text-3xl">Empieza hoy, es gratis</h2>
-          <p className="mt-3 text-white/70">Tu primera galería puede estar lista en unos minutos.</p>
+      <section className="relative overflow-hidden bg-[#f7f5f2]">
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_bottom,rgba(194,123,61,0.18),transparent_50%)]" />
+        <div className="relative container-custom py-16 text-center md:py-20">
+          <h2 className="text-3xl font-semibold text-[#111827] md:text-4xl">Empieza hoy, es gratis</h2>
+          <p className="mt-3 text-lg text-black/70">Tu primera galería puede estar lista en unos minutos.</p>
           <Link
             href="/registro"
-            className="mt-8 inline-flex rounded-xl bg-[#c27b3d] px-8 py-4 text-lg font-semibold text-white hover:bg-[#a96a33]"
+            className="mt-8 inline-flex rounded-2xl bg-[#c27b3d] px-8 py-4 text-lg font-semibold text-white transition-colors hover:bg-[#a96834]"
           >
             Crear mi cuenta gratis
           </Link>

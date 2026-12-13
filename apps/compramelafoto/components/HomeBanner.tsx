@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 
-type BannerSlide = { src: string; alt: string; link?: string; openInNewTab?: boolean };
+export type BannerSlide = { src: string; alt: string; link?: string; openInNewTab?: boolean };
 
 const DEFAULT_BANNER_IMAGES: BannerSlide[] = [
   { src: "https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=1600&q=80", alt: "Fotógrafo en sesión" },
@@ -12,12 +12,17 @@ const DEFAULT_BANNER_IMAGES: BannerSlide[] = [
   { src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?w=1600&q=80", alt: "Fotógrafo trabajando" },
 ];
 
-export default function HomeBanner() {
+/**
+ * Banner del home. Con `slides`, muestra esas imágenes y no consulta /api/banner
+ * (lo usa /internacional, que deja afuera las placas con textos solo para Argentina).
+ */
+export default function HomeBanner({ slides }: { slides?: BannerSlide[] } = {}) {
   const [bannerIndex, setBannerIndex] = useState(0);
   const [bannerEnabled, setBannerEnabled] = useState(true);
-  const [bannerImages, setBannerImages] = useState<BannerSlide[]>([]);
+  const [bannerImages, setBannerImages] = useState<BannerSlide[]>(slides ?? []);
 
   useEffect(() => {
+    if (slides) return;
     let mounted = true;
     fetch("/api/banner")
       .then((r) => r.json())
@@ -40,7 +45,7 @@ export default function HomeBanner() {
         }
       });
     return () => { mounted = false; };
-  }, []);
+  }, [slides]);
 
   const slideImages = bannerImages.length > 0 ? bannerImages : DEFAULT_BANNER_IMAGES;
 
