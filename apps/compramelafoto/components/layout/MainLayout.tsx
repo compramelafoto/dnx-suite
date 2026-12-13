@@ -29,6 +29,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const isDesignSystemRoute = pathname?.startsWith("/design-system");
   const isLandPage = pathname?.startsWith("/land");
   const isCamOfDutyRoute = pathname?.startsWith("/camofduty");
+  /** Mudanza: herramienta personal pensada para el celular, sin la barra ni el pie del sitio. */
+  const isMudanzaRoute = pathname === "/mudanza" || pathname?.startsWith("/mudanza/");
 
   useEffect(() => {
     let active = true;
@@ -50,7 +52,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
-  if (isHomePreview || isDesignSystemRoute || isCamOfDutyRoute) {
+  if (isHomePreview || isDesignSystemRoute || isCamOfDutyRoute || isMudanzaRoute) {
     return <>{children}</>;
   }
 
