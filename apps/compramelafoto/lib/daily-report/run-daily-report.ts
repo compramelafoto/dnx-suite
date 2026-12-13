@@ -52,7 +52,8 @@ const STATUS_LABELS = {
 
 const DEFAULT_RECIPIENT = "dnxfotografia@gmail.com";
 
-function resolveRecipients(): string[] {
+/** Destinatarios del reporte diario (también reciben el aviso de registros internacionales). */
+export function resolveRecipients(): string[] {
   const raw = process.env.DAILY_REPORT_RECIPIENTS?.trim();
   if (!raw) return [DEFAULT_RECIPIENT];
   const parsed = raw
