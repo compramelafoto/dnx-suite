@@ -72,6 +72,14 @@ function fold(text: string): string {
     .toLowerCase();
 }
 
+/**
+ * Países que se ofrecen al registrarse: Argentina y donde hoy se puede vender (Mercado Pago
+ * propio del fotógrafo). Los de PayPal quedan afuera hasta que se pueda cobrar ahí.
+ */
+export const SIGNUP_COUNTRIES: readonly SupportedCountry[] = SUPPORTED_COUNTRIES.filter(
+  (c) => c.code === "AR" || c.provider === "MERCADOPAGO_OWN",
+);
+
 export function getCountry(code: string | null | undefined): SupportedCountry | null {
   if (!code) return null;
   const upper = code.trim().toUpperCase();

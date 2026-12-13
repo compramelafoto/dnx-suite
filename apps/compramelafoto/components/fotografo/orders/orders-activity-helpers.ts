@@ -11,6 +11,7 @@ import {
   type OrdersQuickFilter,
   type PhotographerOrderRow,
 } from "./photographer-order-types";
+import { formatOrderMoney } from "./photographer-order-types";
 
 export type OrderActivityKind =
   | "payment"
@@ -234,7 +235,11 @@ export function buildOrderActivityEvents(
         kind: "payment",
         icon: "✅",
         title: `Pedido #${order.id} pagado`,
-        subtitle: order.total ? `$${order.total.toLocaleString("es-AR")}` : undefined,
+        subtitle: order.total
+          ? order.currency && order.currency !== "ARS"
+            ? formatOrderMoney(order.total, order.currency)
+            : `$${order.total.toLocaleString("es-AR")}`
+          : undefined,
         timestamp: created,
         tone: "emerald",
         filter: "PAID",

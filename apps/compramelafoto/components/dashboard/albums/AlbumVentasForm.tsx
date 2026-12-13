@@ -28,6 +28,7 @@ import type { AlbumSalesFormState } from "@/lib/albums/album-sales-form-state";
 import { majorToStored, storedToMajor } from "@/lib/international/money";
 import { mpRequiresWholeUnits } from "@/lib/international/intl-order";
 import PrintGiftToggle from "./PrintGiftToggle";
+import { parsePriceInput } from "@/lib/international/money";
 
 type LabOption = { id: number; name: string; city?: string | null; province?: string | null };
 
@@ -315,6 +316,8 @@ export default function AlbumVentasForm({
           const activeProducts = products.filter(
             (p: PhotographerProduct) =>
               p.isActive !== false &&
+              // En un álbum en otra moneda sólo sirven los productos cargados en esa moneda.
+              ((p as { currency?: string | null }).currency || "ARS") === albumCurrency &&
               typeof p.retailPrice === "number" &&
               p.retailPrice > 0 &&
               Boolean(p.size?.trim())
@@ -621,11 +624,15 @@ export default function AlbumVentasForm({
       const trimmed = digitalPrice.trim().replace(",", ".");
       let parsed: number | null = null;
       if (trimmed) {
+        // En otra moneda se entiende el punto de miles («15.000» CLP no es 15).
+        const intlMajor = isIntlAlbum ? parsePriceInput(digitalPrice, albumCurrency) : null;
         parsed = isIntlAlbum
-          ? majorToStored(
-              mpRequiresWholeUnits(albumCurrency) ? Math.round(parseFloat(trimmed)) : parseFloat(trimmed),
-              albumCurrency,
-            )
+          ? intlMajor == null
+            ? NaN
+            : majorToStored(
+                mpRequiresWholeUnits(albumCurrency) ? Math.round(intlMajor) : intlMajor,
+                albumCurrency,
+              )
           : Math.round(parseFloat(trimmed));
         if (!Number.isFinite(parsed) || parsed <= 0) {
           if (!options?.silent) {
@@ -893,6 +900,7 @@ export default function AlbumVentasForm({
   }
 
   const salesReadiness = evaluateAlbumSalesReadiness({
+    currency: albumCurrency,
     enableDigitalPhotos: sellDigital,
     enablePrintedPhotos: sellPrints,
     digitalPhotoPriceCents: album.digitalPhotoPriceCents,
@@ -979,7 +987,8 @@ export default function AlbumVentasForm({
                   Precio por foto digital ({albumCurrency})
                 </label>
                 <Input
-                  type="number"
+                  type={isIntlAlbum ? "text" : "number"}
+                  inputMode={isIntlAlbum ? "decimal" : undefined}
                   min={isIntlAlbum ? 0 : minDigitalPhotoPrice ?? 0}
                   step={isIntlAlbum && !mpRequiresWholeUnits(albumCurrency) ? "any" : "1"}
                   value={digitalPrice}
@@ -1091,6 +1100,25 @@ export default function AlbumVentasForm({
           description="El cliente puede pedir copias impresas con los tamaños que configures."
         >
           <div className="ds-form-stack w-full gap-4">
+            {isIntlAlbum ? (
+              <div className="space-y-2 text-sm text-[#374151]">
+                <p className="m-0">
+                  Tus clientes eligen entre los productos impresos que cargaste en{" "}
+                  <strong>Configuración › Mis Productos Impresos</strong>, con tus precios en {albumCurrency}.
+                  Cobras el total en tu Mercado Pago y le pagas tú a tu laboratorio.
+                </p>
+                {hasActivePrintProducts ? (
+                  <p className="m-0 text-[#6b7280]">
+                    Productos activos en {albumCurrency}: {photographerProducts.length}.
+                  </p>
+                ) : (
+                  <p className="m-0 font-medium text-amber-800">
+                    Todavía no cargaste productos en {albumCurrency}: agrega al menos uno para vender impresas.
+                  </p>
+                )}
+              </div>
+            ) : (
+            <>
             <div className="space-y-2">
               <p className="text-sm font-medium text-[#1a1a1a] m-0">Origen de precios</p>
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-[#e5e7eb] px-4 py-3">
@@ -1381,6 +1409,8 @@ export default function AlbumVentasForm({
                 ) : null}
               </div>
             ) : null}
+            </>
+            )}
 
             <div className="flex flex-col gap-2">
               <AutosaveStatus state={printsAutosave} errorMessage={printsAutosaveError} />

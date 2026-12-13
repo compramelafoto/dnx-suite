@@ -36,6 +36,7 @@ import {
   serializeWorkingCoverageRadiusForApi,
   WORKING_COVERAGE_DEFAULT_KM,
 } from "@/lib/photographer/working-coverage-radius";
+import CountryPromptBanner from "@/components/photographer/workspace/CountryPromptBanner";
 
 type PhotographerData = {
   id: number;
@@ -167,6 +168,8 @@ export default function ConfiguracionClient({
   const [photographer, setPhotographer] = useState<PhotographerData | null>(null);
   const [activeTab, setActiveTab] = useState(defaultTab || "datos");
   const [intlAvailable, setIntlAvailable] = useState(false);
+  /** Al elegir país se vuelve a montar «Cobros internacionales» para que lo tome. */
+  const [cobrosKey, setCobrosKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -1670,7 +1673,20 @@ export default function ConfiguracionClient({
             {(activeTab === "mercadopago" || activeTab === "saldo") && (
               <>
               {/* En «Mercado Pago» primero se conecta la cuenta; en «Saldo», primero el saldo. */}
-              {activeTab === "mercadopago" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
+              {/* Sin país (p. ej. registro con Google) no se sabe si cobra en Argentina o afuera: se pregunta acá. */}
+              {activeTab === "mercadopago" && photographer && !initialCountryCode ? (
+                <CountryPromptBanner
+                  currentCountryText={(photographer as { country?: string | null }).country ?? null}
+                  onSaved={(code) => {
+                    setInitialCountryCode(code);
+                    setCountryCode(code);
+                    setCobrosKey((k) => k + 1);
+                  }}
+                />
+              ) : null}
+              {activeTab === "mercadopago" && (
+                <CobrosInternacionalesSection key={cobrosKey} onAvailability={setIntlAvailable} />
+              )}
               <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
               {activeTab === "saldo" && (
                 <MisCreditosSection

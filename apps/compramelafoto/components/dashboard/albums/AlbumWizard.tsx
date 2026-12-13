@@ -26,6 +26,8 @@ import {
 } from "@/lib/albums/album-wizard-security";
 import { formatMoney, majorToStored } from "@/lib/international/money";
 import { INTL_COMMISSION_PERCENT } from "@/lib/international/pilot";
+import { parsePriceInput } from "@/lib/international/money";
+import { mpRequiresWholeUnits } from "@/lib/international/intl-order";
 
 const EventLocationSearch = dynamic(
   () => import("@/components/organizer/EventLocationSearch").then((m) => m.default),
@@ -187,12 +189,14 @@ type EnrollmentCourseSlotsPayload = {
 };
 
 /** Mismo criterio que la validación del paso 3: entero en “pesos” (campo API `digitalPhotoPriceCents`). */
-/** Precio en otra moneda (álbum internacional): admite decimales. */
-function parseWizardIntlPrice(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const n = parseFloat(trimmed.replace(",", "."));
-  return Number.isFinite(n) ? n : null;
+/**
+ * Precio en otra moneda (álbum internacional): entiende «15.000» y «15,50». En CLP y COP
+ * Mercado Pago no acepta centavos, así que se redondea a unidades enteras.
+ */
+function parseWizardIntlPrice(raw: string, currency: string): number | null {
+  const n = parsePriceInput(raw, currency);
+  if (n == null) return null;
+  return mpRequiresWholeUnits(currency) ? Math.round(n) : n;
 }
 
 function parseWizardDigitalPriceWhole(raw: string): number | null {
@@ -758,7 +762,7 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
     let digitalPhotoPriceCents: number | null = null;
 
     if (enableDigitalPhotos && isIntlAlbum) {
-      const major = parseWizardIntlPrice(digitalPhotoPrice);
+      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
       if (major == null || major <= 0) {
         throw new Error(`Precio digital inválido. Escribí el precio en ${newAlbumCurrency}, mayor a cero.`);
       }
@@ -940,7 +944,7 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
   function assertDigitalStepOk(): void {
     if (!enableDigitalPhotos) return;
     if (isIntlAlbum) {
-      const major = parseWizardIntlPrice(digitalPhotoPrice);
+      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
       if (major == null || major <= 0) {
         throw new Error(`Precio digital inválido. Escribí el precio en ${newAlbumCurrency}, mayor a cero.`);
       }
@@ -1451,9 +1455,9 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
                       $
                     </span>
                     <Input
-                      type="number"
                       min={isIntlAlbum ? 0 : minDigitalPhotoPrice}
                       step={isIntlAlbum ? "any" : 100}
+                      type={isIntlAlbum ? "text" : "number"}
                       value={digitalPhotoPrice}
                       onChange={(e) => setDigitalPhotoPrice(e.target.value)}
                       placeholder={isIntlAlbum ? "Ej: 10" : `Ej: ${minDigitalPhotoPrice}`}
@@ -2554,7 +2558,7 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
                   Activadas (
                   {(() => {
                     if (isIntlAlbum) {
-                      const major = parseWizardIntlPrice(digitalPhotoPrice);
+                      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
                       return major != null
                         ? formatMoney(majorToStored(major, newAlbumCurrency), newAlbumCurrency)
                         : digitalPhotoPrice.trim();

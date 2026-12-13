@@ -282,7 +282,8 @@ export async function GET(req: Request) {
         createdAtIso: o.createdAt.toISOString(),
         itemsCount: o.items.length + (o.videoItems?.length ?? 0),
         videoItemsCount: o.videoItems?.length ?? 0,
-        currency: "ARS",
+        // Pedidos de fotógrafos de otros países: en la moneda del álbum.
+        currency: (o as { currency?: string | null }).currency || "ARS",
         total: orderTotal,
         photographerReceivedAmount,
         clientPaidAmount: orderTotal,

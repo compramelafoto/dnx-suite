@@ -4,6 +4,7 @@ import { Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
 import { mapEventOrganizerCommissionRowToBreakdown } from "@/lib/event-organizer-commission-display";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 
 /** Tipo con las relaciones que usa el dashboard (orders, photos, notifications) */
 type AlbumWithDashboardRelations = Awaited<
@@ -141,9 +142,13 @@ export async function GET(req: NextRequest) {
       clientPaid: number;
     }> = [];
 
+    // Un fotógrafo de otro país vende en su moneda: los totales van en esa moneda y no se
+    // mezclan con pedidos en otra (p. ej. álbumes viejos en pesos).
+    const statsCurrency = await resolveNewAlbumCurrency(user.id);
     albums.forEach((album) => {
       album.orders.forEach((order) => {
-        if (order.status === "PAID") {
+        const orderCurrency = (order as { currency?: string | null }).currency || "ARS";
+        if (order.status === "PAID" && orderCurrency === statsCurrency) {
           const orderTotal = order.totalCents;
           const reported = amountForPhotographerReport(order.id, orderTotal);
           if (organizerNetByOrderId.has(order.id)) eventOrganizerCommissionSalesCount += 1;
@@ -292,6 +297,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       stats: {
+        // Moneda de los totales (los nombres *ARS quedan por compatibilidad).
+        statsCurrency,
         totalSalesARS,
         totalClientPaidARS,
         eventOrganizerCommissionSalesCount,
