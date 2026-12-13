@@ -56,9 +56,12 @@ export function buildRegisterAccountRequest(input: {
    * marcada no hay permiso de marketing (Ley 25.326 y política de privacidad).
    */
   marketingOptIn?: boolean;
+  /** WhatsApp tal como lo escribió (solo fotógrafos de otros países; el servidor lo arma con el código). */
+  whatsapp?: string | null;
 }): RegisterAccountRequest {
   const { name, email, password, accountType, trainingMeta } = input;
   const countryCode = input.countryCode?.trim() || null;
+  const whatsapp = input.whatsapp?.trim() || null;
   const refCode = input.refCode?.trim() || null;
 
   if (accountType === "CUSTOMER") {
@@ -76,6 +79,7 @@ export function buildRegisterAccountRequest(input: {
       password,
       marketingOptIn: input.marketingOptIn === true,
       ...(countryCode ? { countryCode } : {}),
+      ...(whatsapp ? { whatsapp } : {}),
       ...(refCode ? { ref: refCode } : {}),
       ...(trainingMeta
         ? {

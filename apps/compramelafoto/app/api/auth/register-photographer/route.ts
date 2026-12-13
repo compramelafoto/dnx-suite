@@ -13,6 +13,7 @@ import { CC_PRODUCT_KEY } from "@/lib/cuantocobro/constants";
 import { buildCuantoCobroSignupUserFields } from "@/lib/cuantocobro/user-access";
 import { tryCreateReferralAttributionOnSignup } from "@/lib/referral/referral-signup-attribution";
 import { getCountry } from "@/lib/international/countries";
+import { normalizeWhatsapp } from "@/lib/international/whatsapp-phone";
 import { resolveSignupReferralInput } from "@/lib/referral/resolve-signup-referral-input";
 
 export const runtime = "nodejs";
@@ -46,6 +47,14 @@ export async function POST(req: NextRequest) {
     const signupCountry = rawCountryCode ? getCountry(rawCountryCode) : null;
     if (rawCountryCode && !signupCountry) {
       return NextResponse.json({ error: "País no válido" }, { status: 400 });
+    }
+
+    // Fotógrafos de otros países: WhatsApp obligatorio, con el código de su país, para guiarlos.
+    let signupWhatsapp: string | null = null;
+    if (signupCountry && signupCountry.code !== "AR") {
+      const wa = normalizeWhatsapp(signupCountry.code, (body.whatsapp ?? "").toString());
+      if (!wa.ok) return NextResponse.json({ error: wa.error }, { status: 400 });
+      signupWhatsapp = wa.e164;
     }
 
     if (password.length < 6) {
@@ -83,6 +92,10 @@ export async function POST(req: NextRequest) {
     if (signupCountry) {
       userData.countryCode = signupCountry.code;
       userData.country = signupCountry.name;
+    }
+    if (signupWhatsapp) {
+      userData.whatsapp = signupWhatsapp;
+      userData.phone = signupWhatsapp;
     }
     if (marketingOptIn) {
       userData.marketingOptInAt = new Date();

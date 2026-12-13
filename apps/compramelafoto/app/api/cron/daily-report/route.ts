@@ -5,7 +5,8 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 
-import { runDailyReport } from "@/lib/daily-report/run-daily-report";
+import { resolveRecipients, runDailyReport } from "@/lib/daily-report/run-daily-report";
+import { enviarAvisoRegistrosIntl } from "@/lib/international/intl-signup-digest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,8 +45,14 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const result = await runDailyReport({ now: new Date() });
-    return NextResponse.json({ ok: true, ...result });
+    const now = new Date();
+    // Aviso de registros de otros países: va aparte y no frena el reporte si falla.
+    const registrosIntl = await enviarAvisoRegistrosIntl({ now, recipients: resolveRecipients() }).catch((err) => {
+      console.error("[cron:daily-report] aviso de registros internacionales", err);
+      return null;
+    });
+    const result = await runDailyReport({ now });
+    return NextResponse.json({ ok: true, ...result, registrosIntl });
   } catch (error) {
     return NextResponse.json(
       {
