@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Camera, Images, MapPin, MessageCircle, Phone } from "lucide-react";
+import { ClipboardList, Images, MapPin, MessageCircle, Phone } from "lucide-react";
 import type { AccionRapida, ClaveDeAccion } from "@/lib/coverages/acciones-rapidas";
 
 /**
@@ -22,7 +22,9 @@ const ICONOS: Record<ClaveDeAccion, typeof Images> = {
   llamar: Phone,
   whatsapp: MessageCircle,
   mapa: MapPin,
-  cobertura: Camera,
+  // Una cámara acá se lee como «las fotos están de este lado» y manda a la ficha: es el viaje
+  // en falso que reportó Foto Positiva. La ficha es una planilla, y así se dibuja.
+  cobertura: ClipboardList,
 };
 
 /** El verde de WhatsApp, el mismo que usa el encabezado de las fichas. */

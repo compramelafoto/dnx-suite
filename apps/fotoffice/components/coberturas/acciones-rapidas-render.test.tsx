@@ -19,7 +19,7 @@ const COMPLETO = {
   clientPhone: null,
   latitude: -32.95,
   longitude: -60.64,
-  coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf" }] }],
+  coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf", url: null }] }],
 };
 
 describe("los atajos de una fila de la bandeja", () => {
@@ -78,7 +78,7 @@ describe("los atajos de una fila de la bandeja", () => {
     expect(html).toBe("");
   });
 
-  it("una entrega sin emparejar no dibuja el botón de galería, pero sí el de la cobertura", () => {
+  it("una entrega sin emparejar y sin enlace no dibuja el botón de galería, pero sí el de la cobertura", () => {
     const html = renderToStaticMarkup(
       <AccionesRapidas
         acciones={accionesRapidas({
@@ -87,11 +87,71 @@ describe("los atajos de una fila de la bandeja", () => {
           clientPhone: null,
           latitude: null,
           longitude: null,
-          coverages: [{ id: "cob9", deliverables: [{ kind: "GALERIA", externalAlbumKey: null }] }],
+          coverages: [{ id: "cob9", deliverables: [{ kind: "GALERIA", externalAlbumKey: null, url: null }] }],
         })}
       />,
     );
     expect(html).not.toContain("#galeria");
+    expect(html).toContain('href="/coberturas/c/cob9"');
+  });
+
+  it("la galería guardada se dibuja como enlace a otro sitio, en otra pestaña", () => {
+    // Es el caso de 307 de las 476 galerías de Foto Positiva: nunca se emparejaron, pero su
+    // álbum de Google Fotos abre. Tiene que salir con `target="_blank"`, porque dejar la
+    // bandeja sin querer en una pestaña de otro sitio es perder el lugar en una lista de 593.
+    const html = renderToStaticMarkup(
+      <AccionesRapidas
+        acciones={accionesRapidas({
+          onSitePhone: null,
+          contactPhone: null,
+          clientPhone: null,
+          latitude: null,
+          longitude: null,
+          coverages: [
+            {
+              id: "cob9",
+              deliverables: [
+                {
+                  kind: "GALERIA",
+                  externalAlbumKey: null,
+                  url: "https://photos.app.goo.gl/abc",
+                },
+              ],
+            },
+          ],
+        })}
+      />,
+    );
+    expect(html).toContain('href="https://photos.app.goo.gl/abc"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('aria-label="Ver la galería guardada"');
+  });
+
+  it("una galería guardada en la cuenta de SmugMug dada de baja no se dibuja", () => {
+    const html = renderToStaticMarkup(
+      <AccionesRapidas
+        acciones={accionesRapidas({
+          onSitePhone: null,
+          contactPhone: null,
+          clientPhone: null,
+          latitude: null,
+          longitude: null,
+          coverages: [
+            {
+              id: "cob9",
+              deliverables: [
+                {
+                  kind: "GALERIA",
+                  externalAlbumKey: null,
+                  url: "https://andrespreumayr.smugmug.com/algo/",
+                },
+              ],
+            },
+          ],
+        })}
+      />,
+    );
+    expect(html).not.toContain("andrespreumayr");
     expect(html).toContain('href="/coberturas/c/cob9"');
   });
 });
