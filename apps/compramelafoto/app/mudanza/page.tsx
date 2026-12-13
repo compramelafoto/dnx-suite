@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getAuthUser } from "@/lib/auth";
+import { esAdminMudanza } from "@/app/api/mudanza/_auth";
+import MudanzaClient from "./MudanzaClient";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Mudanza",
+  robots: { index: false, follow: false },
+};
+
+export default async function MudanzaPage() {
+  if (!(await getAuthUser())) redirect("/login?redirect=/mudanza");
+  if (!(await esAdminMudanza())) redirect("/");
+  return <MudanzaClient />;
+}
