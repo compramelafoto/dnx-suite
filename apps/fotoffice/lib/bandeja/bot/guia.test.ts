@@ -19,6 +19,14 @@ describe("guía del bot de atención", () => {
     expect(g).not.toContain("No prometas plazos.\n");
   });
 
+  it("eventos: pregunta primero el horario, el nombre después, y recomienda cubrir el evento completo una vez", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("en qué horario es la fiesta (desde qué hora hasta qué hora");
+    expect(g).toContain('no arranques pidiéndole el nombre "para registrar la consulta"');
+    expect(g).toContain("recomendale con calidez, una sola vez, cubrir el evento completo");
+    expect(g).toContain("si igual prefiere menos horas, se respeta");
+  });
+
   it("nombra las tres herramientas y las reglas que no se negocian", () => {
     const g = guiaDeAtencion();
     for (const t of ["buscar_productos", "datos_del_estudio", "preparar_presupuesto", "armar_pedido", "pasar_a_persona"]) expect(g).toContain(t);
