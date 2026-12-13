@@ -19,6 +19,14 @@ describe("guía del bot de atención", () => {
     expect(g).not.toContain("No prometas plazos.\n");
   });
 
+  it("eventos: pregunta primero el horario, el nombre después, y recomienda cubrir el evento completo una vez", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("en qué horario es la fiesta (desde qué hora hasta qué hora");
+    expect(g).toContain('no arranques pidiéndole el nombre "para registrar la consulta"');
+    expect(g).toContain("recomendale con calidez, una sola vez, cubrir el evento completo");
+    expect(g).toContain("si igual prefiere menos horas, se respeta");
+  });
+
   it("VHS por cantidad: más de 10 casetes, 10 % con la seña del 50 %, producto del catálogo y sin otro descuento", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("si trae más de 10 casetes (desde 11), le hacemos un 10 % de descuento");
