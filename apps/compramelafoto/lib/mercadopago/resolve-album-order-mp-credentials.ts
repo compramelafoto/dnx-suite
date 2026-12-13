@@ -4,6 +4,8 @@ import {
   type ResolvedEventPaymentCollector,
 } from "@/lib/events/resolve-event-payment-collector";
 import { resolveUserMpAccessTokenDualRead } from "@/lib/mercadopago/financial-identity-dual-read";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { resolveIntlCollectorToken } from "@/lib/international/intl-collector-token";
 
 export type { ResolvedEventPaymentCollector };
 
@@ -57,17 +59,24 @@ export async function resolveAlbumOrderMercadoPagoCredentials(params: {
   });
 }
 
-/** Token OAuth del cobrador MP para un pedido de álbum (webhook, confirm, finalize). */
+/** Token del cobrador MP para un pedido de álbum (webhook, confirm, finalize). */
 export async function resolveAlbumOrderMpAccessTokenByOrderId(
   orderId: number
 ): Promise<string | undefined> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
+      currency: true,
       album: { select: { userId: true, eventId: true } },
     },
   });
   if (!order?.album) return undefined;
+
+  // CLF internacional: el pago se hizo con la aplicación propia de Mercado Pago del fotógrafo,
+  // así que solo esa clave puede leerlo.
+  if (shouldUseIntlFlow(order.currency)) {
+    return (await resolveIntlCollectorToken(order.album.userId)) ?? undefined;
+  }
 
   const creds = await resolveAlbumOrderMercadoPagoCredentials({
     photographerUserId: order.album.userId,

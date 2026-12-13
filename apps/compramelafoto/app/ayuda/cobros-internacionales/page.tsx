@@ -201,6 +201,15 @@ export default function CobrosInternacionalesAyudaPage() {
                 </p>
               </div>
               <div>
+                <p className="font-medium text-[#1a1a1a]">
+                  Ya había tocado «Conectar Mercado Pago» hace tiempo. ¿Tengo que hacer algo más?
+                </p>
+                <p>
+                  Sí. Esa conexión sirve para vender en Argentina, pero Mercado Pago no deja cobrar con ella en otros
+                  países. Para vender en tu moneda tenés que pegar tu Access Token, como se explica en el paso 1.
+                </p>
+              </div>
+              <div>
                 <p className="font-medium text-[#1a1a1a]">¿Sirve para álbumes de un evento con organizador?</p>
                 <p>Todavía no: por ahora vale para tus álbumes propios.</p>
               </div>
