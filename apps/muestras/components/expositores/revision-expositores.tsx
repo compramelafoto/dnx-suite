@@ -201,7 +201,7 @@ function SacarPersona({ exhibitorId }: { exhibitorId: string }) {
 }
 
 /** Revisión de la organización (spec D2, D7, D8): primero lo que espera, después cada expositor. */
-export function RevisionExpositores({ expositores }: { expositores: ExpositorParaRevisar[] }) {
+export function RevisionExpositores({ activityId, expositores }: { activityId: string; expositores: ExpositorParaRevisar[] }) {
   const activos = expositores.filter((e) => e.status === "ACTIVE");
   const todas = activos.flatMap((e) => e.obras.map((o) => ({ o, autor: e.displayName })));
   const paraRevisar = todas.filter((x) => x.o.status === "SUBMITTED");
@@ -239,7 +239,8 @@ export function RevisionExpositores({ expositores }: { expositores: ExpositorPar
             ) : <span aria-hidden className="size-14 rounded-full bg-[var(--mf-surface)]" />}
             <div className="min-w-0">
               <h2 className="text-lg">
-                {e.perfil ? <Link href={`/fotografos/${e.perfil.slug}`} className={enlace}>{e.displayName}</Link> : e.displayName}
+                {/* Al perfil dentro del panel: el público no existe hasta que la muestra se publica. */}
+                <Link href={`/panel/muestras/${activityId}/expositores/${e.id}`} className={enlace}>{e.displayName}</Link>
               </h2>
               <p className={nota}>
                 Se sumó el {e.seSumo}
