@@ -7,6 +7,8 @@ import {
   canChargeWithMercadoPago,
   getMercadoPagoConnectionHealth,
 } from "@/lib/mercadopago/mp-connection-health";
+import { hasOwnIntlAccount } from "@/lib/international/own-mp-account";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 
 /**
  * GET /api/dashboard/photographer
@@ -70,10 +72,14 @@ export async function GET() {
       labId: safePhotographer?.preferredLabId ?? null,
       labType: null,
     });
+    // Fuera de Argentina se cobra con la cuenta propia de «Cobros internacionales».
+    const ownIntl = canChargeWithMercadoPago(mpHealth.status) ? false : await hasOwnIntlAccount(user.id);
     return NextResponse.json({
       ...safePhotographer,
-      mpConnected: canChargeWithMercadoPago(mpHealth.status),
-      mpStatus: mpHealth.status,
+      mpConnected: canChargeWithMercadoPago(mpHealth.status) || ownIntl,
+      mpStatus: ownIntl ? "CONNECTED" : mpHealth.status,
+      // Moneda con la que se crea su próximo álbum (otra que pesos si es de otro país).
+      newAlbumCurrency: await resolveNewAlbumCurrency(user.id),
       platformCommissionPercent,
     });
   } catch (err: any) {

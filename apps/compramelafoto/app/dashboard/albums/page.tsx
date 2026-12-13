@@ -974,7 +974,7 @@ export default function DashboardAlbumsPage() {
                         ⚠️ Debés vincular tu cuenta de Mercado Pago para crear álbumes y recibir cobros.
                       </p>
                       <Link
-                        href="/fotografo/configuracion?tab=laboratorio"
+                        href="/fotografo/configuracion?tab=mercadopago"
                         className="inline-flex mt-2 text-sm text-amber-900 underline"
                       >
                         Ir a vincular Mercado Pago

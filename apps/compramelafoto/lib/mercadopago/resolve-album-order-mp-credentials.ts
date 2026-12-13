@@ -84,3 +84,18 @@ export async function resolveAlbumOrderMpAccessTokenByOrderId(
   });
   return creds.ok ? creds.accessToken : undefined;
 }
+
+/**
+ * Pedido en otra moneda (CLF internacional): la clave propia del fotógrafo con la que se cobró.
+ * Para pedidos en pesos devuelve `{ intl: false }` y cada proceso sigue con su clave de siempre.
+ */
+export async function intlAlbumOrderAccessToken(
+  orderId: number
+): Promise<{ intl: false } | { intl: true; token: string | undefined }> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { currency: true, album: { select: { userId: true } } },
+  });
+  if (!order || !shouldUseIntlFlow(order.currency)) return { intl: false };
+  return { intl: true, token: (await resolveIntlCollectorToken(order.album?.userId ?? null)) ?? undefined };
+}

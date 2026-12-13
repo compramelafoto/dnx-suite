@@ -2,6 +2,7 @@ import { CheckoutPaymentSource, OrderStatus } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import { searchPaymentsByExternalReference } from "@/lib/mercadopago";
 import { finalizeAlbumOrderMercadoPagoApproved } from "@/lib/mercadopago/finalize-album-order-mp-approved";
+import { intlAlbumOrderAccessToken } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 
 export type ReconcilePendingAlbumOrdersResult = {
   scanned: number;
@@ -28,7 +29,15 @@ async function reconcileOneAlbumOrder(
   const wasFailed = order.status === OrderStatus.FAILED;
 
   let accessTokenOverride: string | undefined;
-  if (order.album?.userId) {
+  // CLF internacional: el pago se hizo con la aplicación propia del fotógrafo.
+  const intl = await intlAlbumOrderAccessToken(order.id);
+  if (intl.intl) {
+    if (!intl.token) {
+      out.errors.push({ orderId: order.id, message: "intl_sin_clave_propia" });
+      return;
+    }
+    accessTokenOverride = intl.token;
+  } else if (order.album?.userId) {
     const photographer = await prisma.user.findUnique({
       where: { id: order.album.userId },
       select: { mpAccessToken: true },
@@ -43,7 +52,7 @@ async function reconcileOneAlbumOrder(
       dateRangeDays: opts.searchRangeDays,
     });
   } catch (e: unknown) {
-    if (!accessTokenOverride) {
+    if (!accessTokenOverride || intl.intl) {
       out.errors.push({
         orderId: order.id,
         message: `search_failed: ${String((e as Error)?.message ?? e)}`,
@@ -183,7 +192,14 @@ export async function recoverAlbumOrderFromMercadoPagoPayment(opts: {
   }
 
   let accessTokenOverride: string | undefined;
-  if (order.album?.userId) {
+  // CLF internacional: el pago se hizo con la aplicación propia del fotógrafo.
+  const intl = await intlAlbumOrderAccessToken(order.id);
+  if (intl.intl) {
+    if (!intl.token) {
+      return { ok: false, error: "intl_sin_clave_propia" };
+    }
+    accessTokenOverride = intl.token;
+  } else if (order.album?.userId) {
     const photographer = await prisma.user.findUnique({
       where: { id: order.album.userId },
       select: { mpAccessToken: true },
@@ -200,7 +216,7 @@ export async function recoverAlbumOrderFromMercadoPagoPayment(opts: {
         dateRangeDays: 400,
       });
     } catch (e: unknown) {
-      if (accessTokenOverride) {
+      if (accessTokenOverride && !intl.intl) {
         payments = await searchPaymentsByExternalReference(String(order.id), {
           dateRangeDays: 400,
         });

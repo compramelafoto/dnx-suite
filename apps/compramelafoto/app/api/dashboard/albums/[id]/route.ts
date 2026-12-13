@@ -38,6 +38,7 @@ import {
 } from "@/lib/albums/album-photo-stats";
 import { albumDashboardGetIncludePhotos } from "@/lib/albums/album-dashboard-get-options";
 import { resolveAlbumStandaloneCoverUrl } from "@/lib/album/album-list-cover";
+import { albumSellsInForeignCurrency } from "@/lib/international/album-currency";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -557,7 +558,12 @@ export async function PATCH(
         endsAt: existingAlbum.endsAt,
       },
       {
-        minDigitalPhotoPrice: priceNeedsSystemMinimum ? await loadMinDigitalPhotoPrice() : 5000,
+        // El mínimo del sistema está en pesos argentinos: no se aplica a álbumes en otra moneda.
+        minDigitalPhotoPrice: priceNeedsSystemMinimum
+          ? (await albumSellsInForeignCurrency(albumId))
+            ? 0
+            : await loadMinDigitalPhotoPrice()
+          : 5000,
         locksPhotographerDigitalPricing,
       }
     );
@@ -877,8 +883,9 @@ export async function PUT(
             { status: 400 }
           );
         }
+        // El mínimo del sistema está en pesos argentinos: no se aplica a álbumes en otra moneda.
         const app = await prisma.appConfig.findUnique({ where: { id: 1 } });
-        const min = app?.minDigitalPhotoPrice ?? 5000;
+        const min = (await albumSellsInForeignCurrency(albumId)) ? 0 : app?.minDigitalPhotoPrice ?? 5000;
         parsedDigital = parsed >= min ? parsed : null;
       }
     }
