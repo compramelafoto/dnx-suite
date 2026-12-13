@@ -7,6 +7,7 @@ import { avisarCursosPendientes } from "@/lib/preventa-canjeable/cursos-publicad
 import { assertCronAuth } from "@/lib/cron-auth";
 import { runRafflesCron } from "@/lib/raffles/motor";
 import { logCronMetrics } from "@/lib/cron-metrics";
+import { enviarBienvenidasIntl } from "@/lib/international/intl-welcome-send";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,7 @@ export const maxDuration = 300;
  * - Packs de preventa sin canjear con menos unidades de las que se pagaron (aviso al admin)
  * - Aviso «ya están las fotos» de los cursos escolares que el fotógrafo marcó como subidos
  * - Sorteos entre fotógrafos: crea el del mes, cierra padrones, sortea y avisa a los ganadores
+ * - Bienvenida a fotógrafos de otros países con Mercado Pago, a las 24 horas de registrarse
  *
  * Protegido: Authorization: Bearer <CRON_SECRET>
  */
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
   const dryRun = req.nextUrl.searchParams.get("dry") === "1";
 
   const baseUrl = (process.env.APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
-  const [albumNotifications, albumInterest, orderConfirmations, packsConUnidades, avisoPorCurso] = await Promise.all([
+  const [albumNotifications, albumInterest, orderConfirmations, packsConUnidades, avisoPorCurso, bienvenidaIntl] = await Promise.all([
     runSendAlbumNotifications({ dryRun }),
     runAlbumInterestDigest({ dryRun }),
     runReencolarConfirmacionesPedido({ dryRun }),
@@ -44,6 +46,10 @@ export async function GET(req: NextRequest) {
     }),
     avisarCursosPendientes({ baseUrl, dryRun }).catch((err) => {
       console.error("[cron:hourly] aviso-por-curso", err);
+      return null;
+    }),
+    enviarBienvenidasIntl({ dryRun }).catch((err) => {
+      console.error("[cron:hourly] bienvenida-intl", err);
       return null;
     }),
   ]);
@@ -60,7 +66,8 @@ export async function GET(req: NextRequest) {
     (albumNotifications.total ?? 0) +
     (albumInterest.sent ?? 0) +
     orderConfirmations.reencolados +
-    enviadosPorCurso;
+    enviadosPorCurso +
+    (bienvenidaIntl?.encolados ?? 0);
   const jobsFailed =
     (albumNotifications.failed ?? 0) +
     (albumInterest.failed ?? 0) +
@@ -75,6 +82,7 @@ export async function GET(req: NextRequest) {
     orderConfirmations,
     packsConUnidades,
     avisoPorCurso,
+    bienvenidaIntl,
     sorteos,
   };
 
