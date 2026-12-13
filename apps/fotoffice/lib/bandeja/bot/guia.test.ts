@@ -19,6 +19,14 @@ describe("guía del bot de atención", () => {
     expect(g).not.toContain("No prometas plazos.\n");
   });
 
+  it("casetes chicos: mismo precio que un VHS, VHS-C sí, MiniDV todavía no", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("Casetes chicos de filmadora: cuestan lo mismo que un VHS.");
+    expect(g).toContain("VHS-C (los casetes chicos que se ponen en un adaptador para VHS): SÍ los digitalizamos");
+    expect(g).toContain("MiniDV: por ahora NO los digitalizamos, porque no tenemos la reproductora.");
+    expect(g).toContain('"casetes chicos: "');
+  });
+
   it("nombra las tres herramientas y las reglas que no se negocian", () => {
     const g = guiaDeAtencion();
     for (const t of ["buscar_productos", "datos_del_estudio", "preparar_presupuesto", "armar_pedido", "pasar_a_persona"]) expect(g).toContain(t);
