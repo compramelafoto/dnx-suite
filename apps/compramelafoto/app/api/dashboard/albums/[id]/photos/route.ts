@@ -30,6 +30,7 @@ import {
   encodeAlbumPhotoListCursor,
   parseAlbumPhotoListQuery,
 } from "@/lib/albums/album-photo-list-pagination";
+import { photographerHasMercadoPago } from "@/lib/international/own-mp-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -282,11 +283,7 @@ export async function POST(
         );
       }
     } else {
-      const photographer = await prisma.user.findUnique({
-        where: { id: user.id },
-        select: { mpAccessToken: true },
-      });
-      if (!photographer?.mpAccessToken) {
+      if (!(await photographerHasMercadoPago(user.id))) {
         return NextResponse.json(
           { error: "Debés conectar Mercado Pago para subir fotos." },
           { status: 403 }

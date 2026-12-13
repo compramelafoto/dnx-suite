@@ -26,6 +26,8 @@ import {
   parseAlbumEventScheduleInput,
   validateAlbumEventSchedule,
 } from "@/lib/albums/album-event-datetime";
+import { MP_SETTINGS_URL, photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -280,15 +282,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const mpUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { mpAccessToken: true },
-    });
-    if (!mpUser?.mpAccessToken) {
+    // Conexión de siempre o, fuera de Argentina, la cuenta propia de «Cobros internacionales».
+    if (!(await photographerHasMercadoPago(user.id))) {
       return NextResponse.json(
         {
           error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.",
-          redirectUrl: "/fotografo/configuracion?tab=laboratorio",
+          redirectUrl: MP_SETTINGS_URL,
         },
         { status: 403 }
       );
@@ -512,6 +511,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // Moneda del álbum (otra que pesos para fotógrafos de afuera): el mínimo del sistema es en pesos.
+    const newAlbumCurrency = await resolveNewAlbumCurrency(user.id);
     // Parsear precio digital si viene (mínimo definido por configuración)
     let parsedDigital: number | null = null;
     if (digitalPhotoPriceCents !== undefined && digitalPhotoPriceCents !== null) {
@@ -519,7 +520,7 @@ export async function POST(req: NextRequest) {
       if (!isNaN(parsed) && parsed >= 0) {
         // Validar precio mínimo desde AppConfig
         const appConfig = await prisma.appConfig.findUnique({ where: { id: 1 } });
-      const minPrice = appConfig?.minDigitalPhotoPrice ?? 5000;
+      const minPrice = shouldUseIntlFlow(newAlbumCurrency) ? 0 : appConfig?.minDigitalPhotoPrice ?? 5000;
         parsedDigital = parsed >= minPrice ? parsed : null;
       }
     }
@@ -710,7 +711,7 @@ export async function POST(req: NextRequest) {
     }
 
     const albumData: any = {
-      currency: await resolveNewAlbumCurrency(user.id),
+      currency: newAlbumCurrency,
       userId: user.id,
       title: title.trim(),
       location: location?.trim() || null,

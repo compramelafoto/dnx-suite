@@ -22,6 +22,7 @@ import {
   validateAlbumEventSchedule,
   type AlbumEventScheduleInput,
 } from "@/lib/albums/album-event-datetime";
+import { albumSellsInForeignCurrency } from "@/lib/international/album-currency";
 
 export type AlbumSettingsPatch = {
   title?: string;
@@ -270,7 +271,12 @@ export async function updateAlbumSettingsForOwner(p: {
   const price = p.patch.digitalPhotoPriceCents;
   const needsMin =
     !locksPhotographerDigitalPricing && price !== undefined && price !== null && (price as unknown) !== "";
-  const minDigitalPhotoPrice = needsMin ? await loadMinDigitalPhotoPrice() : 5000;
+  // El mínimo del sistema está en pesos argentinos: no se aplica a álbumes en otra moneda.
+  const minDigitalPhotoPrice = needsMin
+    ? (await albumSellsInForeignCurrency(p.albumId))
+      ? 0
+      : await loadMinDigitalPhotoPrice()
+    : 5000;
 
   const built = buildAlbumSettingsUpdateData(p.patch, album, {
     minDigitalPhotoPrice,
