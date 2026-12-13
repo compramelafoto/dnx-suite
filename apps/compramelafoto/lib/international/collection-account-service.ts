@@ -117,6 +117,16 @@ export async function connectCollectionAccount(
     }),
   ]);
 
+  // Con la cuenta propia ya puede vender: el adelanto de 25 USD queda a la vista en su saldo.
+  if (secret.provider === "MERCADOPAGO_OWN") {
+    try {
+      const { ensureAdvanceGranted } = await import("./wallet-store");
+      await ensureAdvanceGranted(userId);
+    } catch (err) {
+      console.error("[intl] no se pudo dar el adelanto al conectar", { userId, err });
+    }
+  }
+
   return { account: toCollectionAccountView(created, access) };
 }
 

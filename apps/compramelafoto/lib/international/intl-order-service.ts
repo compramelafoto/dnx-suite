@@ -1,6 +1,6 @@
 import { CheckoutPaymentSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { resolveUserMpAccessTokenDualRead } from "@/lib/mercadopago/financial-identity-dual-read";
+import { resolveIntlCollectorToken } from "./intl-collector-token";
 import { currencyForMpSite, INTL_COMMISSION_PERCENT, isIntlPilotUser } from "./pilot";
 import { latestFxRate } from "./fx-store";
 import { ensureAdvanceGranted, getWalletState } from "./wallet-store";
@@ -152,10 +152,11 @@ export async function createIntlAlbumOrder(params: {
   }
 
   await ensureAdvanceGranted(album.userId);
-  // Misma lectura del token que usa la preferencia (incluye el depósito seguro de credenciales).
-  const owner = await resolveUserMpAccessTokenDualRead(album.userId);
-  const mpConnected = Boolean(owner.accessToken && owner.mpUserId);
-  const mpCurrency = mpConnected ? await mpAccountCurrency(album.userId, owner.accessToken!) : null;
+  // La misma clave con la que se cobra: la de la aplicación propia de Mercado Pago del fotógrafo
+  // (la conexión de siempre es de la app argentina de DNX y Mercado Pago rechaza ese cobro).
+  const ownToken = await resolveIntlCollectorToken(album.userId);
+  const mpConnected = Boolean(ownToken);
+  const mpCurrency = ownToken ? await mpAccountCurrency(album.userId, ownToken) : null;
   const wallet = await getWalletState(album.userId);
   const fx = await latestFxRate(album.currency);
 
