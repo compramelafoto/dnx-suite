@@ -32,7 +32,9 @@ import { DIRECCIONES_NO_REALES } from "../constantes";
  * sólo de 9 a 20 h de Argentina y sólo si nadie del estudio atendió el chat después (ver las reglas allá).
  *
  * Si le salió una cotización de evento después de su último mensaje, sale el primer seguimiento de esa
- * cotización, sin plantilla: a las 22 h del último mensaje del cliente, de 7 a 21 h (`tocaSeguimientoDeEvento`).
+ * cotización, sin plantilla: a las 22 h del último mensaje del cliente, de 8 a 20 h (`tocaSeguimientoDeEvento`).
+ *
+ * Nada de esto sale de noche: todo lo que el bot manda por su cuenta va de 8 a 20 h de Argentina.
  */
 
 const HORA_MS = 3_600_000;

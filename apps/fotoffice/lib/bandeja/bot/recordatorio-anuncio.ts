@@ -2,15 +2,16 @@
  * PURO. Recordatorios a quien llegó de un anuncio de VHS o de XV y no contestó el primer mensaje del
  * bot (pedido de Daniel, 21/11/2026: muchos tocan el anuncio, leen y no siguen).
  *
- *   1. A la hora del mensaje del cliente, a cualquier hora del día (`PRIMERO_DESDE_HORAS`).
+ *   1. A la hora del mensaje del cliente (`PRIMERO_DESDE_HORAS`), sólo de 8 a 20 h: si es de noche,
+ *      sale a las 8 si todavía no pasaron 12 h.
  *   2. Antes de que se cumplan las 24 h, con el mismo horario que el seguimiento de eventos: a las 22 h,
- *      de 7 a 21 h (`tocaSeguimientoDeEvento`).
+ *      de 8 a 20 h (`tocaSeguimientoDeEvento`).
  *
  * Cada uno sale una sola vez y sólo si el cliente no volvió a escribir. Los textos varían por chat para
  * que no parezcan automáticos.
  */
 import { temaDeAnuncio, type AnuncioWa } from "../anuncio";
-import { tocaSeguimientoDeEvento } from "./recordatorio-pago";
+import { enHorarioDeEnvio, tocaSeguimientoDeEvento } from "./recordatorio-pago";
 
 export type TemaRecordable = "VHS" | "XV";
 
@@ -38,7 +39,7 @@ export function cualRecordatorio(ultimoEntranteEn: Date | null, ahora: Date, ya:
   if (!ultimoEntranteEn || ya.includes(2)) return null;
   const horas = (ahora.getTime() - ultimoEntranteEn.getTime()) / HORA_MS;
   if (tocaSeguimientoDeEvento(ultimoEntranteEn, ahora)) return 2;
-  if (!ya.includes(1) && horas >= PRIMERO_DESDE_HORAS && horas <= PRIMERO_HASTA_HORAS) return 1;
+  if (!ya.includes(1) && enHorarioDeEnvio(ahora) && horas >= PRIMERO_DESDE_HORAS && horas <= PRIMERO_HASTA_HORAS) return 1;
   return null;
 }
 
