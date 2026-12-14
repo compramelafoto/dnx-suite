@@ -33,7 +33,7 @@ import {
  * solo y tiene pantalla completa.
  */
 
-type Diseno = {
+export type Diseno = {
   id: number;
   status: string;
   reviewNote: string | null;
@@ -44,7 +44,7 @@ type Diseno = {
   deliveredAt?: string | null;
 };
 
-type Pedido = {
+export type Pedido = {
   kind?: "TIENDA_ESCOLAR" | "PACK_EXTERNO" | "COMPRA_APARTE";
   redemptionOrderId?: number | null;
   id: number;
@@ -70,7 +70,7 @@ type Pedido = {
   schoolCourse: { id: number; name: string; division: string | null } | null;
 };
 
-type Tarjeta = {
+export type Tarjeta = {
   clave: string;
   nombre: string;
   curso: string | null;
@@ -85,13 +85,13 @@ type Tarjeta = {
 };
 
 /** Un movimiento posible (adelante o atrás) de una tarjeta. */
-type Movimiento = Extract<PlanDeAdelanto, { puede: true }>;
+export type Movimiento = Extract<PlanDeAdelanto, { puede: true }>;
 
 /** Cuántas tarjetas se dibujan por columna antes de pedir "mostrar más" (hay columnas de cientos). */
 const TANDA = 60;
 
 /** Color de cada paso sobre fondo oscuro: del naranja de la marca al verde de "entregado". */
-const COLOR_PASO: Record<PasoEmbudo, { fondo: string; tinta: string }> = {
+export const COLOR_PASO: Record<PasoEmbudo, { fondo: string; tinta: string }> = {
   POR_CANJEAR: { fondo: "#3a2a1d", tinta: "#f3d9c2" },
   REVISAR_DISENO: { fondo: "#c27b3d", tinta: "#ffffff" },
   CAMBIOS_PEDIDOS: { fondo: "#b45309", tinta: "#ffffff" },
@@ -102,7 +102,7 @@ const COLOR_PASO: Record<PasoEmbudo, { fondo: string; tinta: string }> = {
   ENTREGADO: { fondo: "#14532d", tinta: "#bbf7d0" },
 };
 
-const ESTADO_DISENO: Record<string, string> = {
+export const ESTADO_DISENO: Record<string, string> = {
   DRAFT: "En armado",
   PENDING_PHOTOGRAPHER_APPROVAL: "Espera tu revisión",
   NEEDS_ADJUSTMENT: "Pediste cambios",
@@ -117,7 +117,7 @@ const horaArgentina = (d: Date) =>
     timeZone: "America/Argentina/Buenos_Aires",
   }).format(d);
 
-const fechaArgentina = (iso: string | null | undefined) =>
+export const fechaArgentina = (iso: string | null | undefined) =>
   iso
     ? new Intl.DateTimeFormat("es-AR", {
         day: "2-digit",
@@ -128,7 +128,7 @@ const fechaArgentina = (iso: string | null | undefined) =>
     : null;
 
 /** La API manda el total en centavos (también para los packs cobrados por fuera). */
-const pesos = (centavos: number) =>
+export const pesos = (centavos: number) =>
   new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0 }).format(centavos / 100);
 
 /**
@@ -170,7 +170,7 @@ function textosParaBuscar(t: Tarjeta): Array<string | null | undefined> {
   ];
 }
 
-function tipoDePedido(o: Pedido): string {
+export function tipoDePedido(o: Pedido): string {
   if (o.kind === "PACK_EXTERNO") return "Pack cobrado por fuera";
   if (o.kind === "COMPRA_APARTE") return "Copia comprada aparte";
   return "Tienda escolar";
@@ -189,7 +189,7 @@ function paraMover(o: Pedido) {
   };
 }
 
-function aTarjeta(o: Pedido): Tarjeta {
+export function aTarjeta(o: Pedido): Tarjeta {
   const nombre =
     [o.studentFirstName, o.studentLastName].filter(Boolean).join(" ").trim() ||
     o.buyerName ||
@@ -208,7 +208,28 @@ function aTarjeta(o: Pedido): Tarjeta {
   };
 }
 
-function siguientePaso(p: PasoEmbudo): PasoEmbudo | null {
+/** Hace las llamadas a la API de un movimiento; si alguna falla, tira el error con su motivo. */
+export async function ejecutarMovimiento(mov: Movimiento): Promise<void> {
+  for (const l of mov.llamadas) {
+    const r = await fetch(l.url, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(l.body ?? {}),
+    });
+    const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!r.ok || d.ok === false) {
+      const texto = [d.message, d.reason, d.error].find((v) => typeof v === "string" && v.trim());
+      throw new Error(typeof texto === "string" ? texto : `Error (${r.status})`);
+    }
+    // «Volver un paso» responde cuántas piezas movió: cero es que no se pudo.
+    if (typeof d.actualizados === "number" && d.actualizados === 0) {
+      throw new Error("ya no estaba en ese paso");
+    }
+  }
+}
+
+export function siguientePaso(p: PasoEmbudo): PasoEmbudo | null {
   return PASOS_EMBUDO[PASOS_EMBUDO.indexOf(p) + 1] ?? null;
 }
 
@@ -343,23 +364,7 @@ export default function PantallaPedidos({ pedido }: { pedido?: string } = {}) {
   async function mover(t: Tarjeta, mov: Movimiento) {
     setMoviendo(true);
     try {
-      for (const l of mov.llamadas) {
-        const r = await fetch(l.url, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(l.body ?? {}),
-        });
-        const d = (await r.json().catch(() => ({}))) as Record<string, unknown>;
-        if (!r.ok || d.ok === false) {
-          const texto = [d.message, d.reason, d.error].find((v) => typeof v === "string" && v.trim());
-          throw new Error(typeof texto === "string" ? texto : `Error (${r.status})`);
-        }
-        // «Volver un paso» responde cuántas piezas movió: cero es que no se pudo.
-        if (typeof d.actualizados === "number" && d.actualizados === 0) {
-          throw new Error("ya no estaba en ese paso");
-        }
-      }
+      await ejecutarMovimiento(mov);
       setAviso({ tono: "ok", texto: `${t.nombre} pasó a «${INFO_PASOS[mov.destino].titulo}».` });
     } catch (e) {
       setAviso({ tono: "error", texto: `No pude mover a ${t.nombre}: ${e instanceof Error ? e.message : "error"}` });
@@ -808,14 +813,17 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: React.ReactN
   );
 }
 
-type Imagen = { chica: string; grande: string; texto: string };
+export type Imagen = { chica: string; grande: string; texto: string };
 
 /**
  * Miniaturas de lo que va en el pedido: las caras del librito y las fotos. Se piden recién al
  * abrir la ficha (nunca en el tablero), así que no lo hacen más lento. La primera vez que se
  * abre un librito sus caras se generan (unos segundos) y quedan guardadas.
  */
-function VistaPrevia({ o }: { o: Pedido }) {
+export function VistaPrevia({ o, claro = false, sinTitulo = false }: { o: Pedido; claro?: boolean; sinTitulo?: boolean }) {
+  const c = claro
+    ? { caja: "border-gray-200 bg-gray-50", suave: "text-gray-500", tenue: "text-gray-400", aviso: "text-amber-700", borde: "border-gray-100", titulo: "text-gray-700" }
+    : { caja: "border-white/10 bg-white/5", suave: "text-white/50", tenue: "text-white/40", aviso: "text-amber-300", borde: "border-white/10", titulo: "text-white/80" };
   const disenos = o.disenos ?? [];
   const [libritos, setLibritos] = useState<Record<number, Imagen[] | "cargando" | "error">>({});
   const [fotos, setFotos] = useState<Imagen[] | "cargando" | "error" | null>(o.redemptionOrderId ? "cargando" : null);
@@ -870,20 +878,20 @@ function VistaPrevia({ o }: { o: Pedido }) {
   }, [o.redemptionOrderId]);
 
   if (disenos.length === 0 && fotos === null) return null;
-  const miniatura = "h-24 w-24 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5 hover:border-[#c27b3d]";
+  const miniatura = `h-24 w-24 shrink-0 overflow-hidden rounded-lg border ${c.caja} hover:border-[#c27b3d]`;
 
   return (
-    <div className="border-t border-white/10 pt-4">
-      <h3 className="mb-2 text-sm font-semibold text-white/80">Vista previa</h3>
+    <div className={sinTitulo ? "" : `border-t ${c.borde} pt-4`}>
+      {sinTitulo ? null : <h3 className={`mb-2 text-sm font-semibold ${c.titulo}`}>Vista previa</h3>}
       {disenos.map((d, n) => {
         const estado = libritos[d.id];
         return (
           <div key={d.id} className="mb-3">
-            <p className="mb-1 text-xs text-white/50">{disenos.length > 1 ? `Librito ${n + 1}` : "Librito"}</p>
+            <p className={`mb-1 text-xs ${c.suave}`}>{disenos.length > 1 ? `Librito ${n + 1}` : "Librito"}</p>
             {estado === "error" ? (
-              <p className="text-xs text-amber-300">No pude preparar la vista previa del librito.</p>
+              <p className={`text-xs ${c.aviso}`}>No pude preparar la vista previa del librito.</p>
             ) : !estado || estado === "cargando" ? (
-              <p className="text-xs text-white/40">Preparando la vista previa del librito… (la primera vez tarda unos segundos)</p>
+              <p className={`text-xs ${c.tenue}`}>Preparando la vista previa del librito… (la primera vez tarda unos segundos)</p>
             ) : (
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {estado.map((img, i) => (
@@ -892,7 +900,7 @@ function VistaPrevia({ o }: { o: Pedido }) {
                     type="button"
                     onClick={() => setVisor({ lista: estado, i })}
                     title={img.texto}
-                    className="h-28 shrink-0 overflow-hidden rounded-lg border border-white/10 bg-white/5 hover:border-[#c27b3d]"
+                    className={`h-28 shrink-0 overflow-hidden rounded-lg border ${c.caja} hover:border-[#c27b3d]`}
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={img.chica} alt={img.texto} loading="lazy" className="h-full w-auto object-contain" />
@@ -905,13 +913,13 @@ function VistaPrevia({ o }: { o: Pedido }) {
       })}
       {fotos !== null ? (
         <div>
-          <p className="mb-1 text-xs text-white/50">Fotos del pedido</p>
+          <p className={`mb-1 text-xs ${c.suave}`}>Fotos del pedido</p>
           {fotos === "error" ? (
-            <p className="text-xs text-amber-300">No pude traer las fotos del pedido.</p>
+            <p className={`text-xs ${c.aviso}`}>No pude traer las fotos del pedido.</p>
           ) : fotos === "cargando" ? (
-            <p className="text-xs text-white/40">Cargando fotos…</p>
+            <p className={`text-xs ${c.tenue}`}>Cargando fotos…</p>
           ) : fotos.length === 0 ? (
-            <p className="text-xs text-white/40">El pedido no tiene fotos.</p>
+            <p className={`text-xs ${c.tenue}`}>El pedido no tiene fotos.</p>
           ) : (
             <div className="flex flex-wrap gap-2">
               {fotos.map((img, i) => (
@@ -920,7 +928,7 @@ function VistaPrevia({ o }: { o: Pedido }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={img.chica} alt={img.texto} loading="lazy" className="h-full w-full object-cover" />
                   </span>
-                  <span className="mt-0.5 block w-24 truncate text-[10px] text-white/50">{img.texto}</span>
+                  <span className={`mt-0.5 block w-24 truncate text-[10px] ${c.suave}`}>{img.texto}</span>
                 </button>
               ))}
             </div>
@@ -933,7 +941,7 @@ function VistaPrevia({ o }: { o: Pedido }) {
 }
 
 /** Una imagen ampliada, con flechas (y teclado) para pasar a la anterior o la siguiente. */
-function Visor({ lista, inicio, onCerrar }: { lista: Imagen[]; inicio: number; onCerrar: () => void }) {
+export function Visor({ lista, inicio, onCerrar }: { lista: Imagen[]; inicio: number; onCerrar: () => void }) {
   const [i, setI] = useState(inicio);
   const ir = useCallback((paso: number) => setI((n) => (n + paso + lista.length) % lista.length), [lista.length]);
   useEffect(() => {
