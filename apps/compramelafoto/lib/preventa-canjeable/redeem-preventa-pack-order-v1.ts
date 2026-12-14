@@ -24,6 +24,10 @@ import type { DesignTemplateVersion } from "@/lib/design-v2/template";
 import { notifyPhotographerDesignToReview } from "@/lib/design-v2/notify";
 import { armarDisenosDelCanjeExterno } from "@/lib/canje-externo/disenos-del-canje-externo";
 import { ensureDigitalDelivery } from "@/lib/digital-delivery";
+import {
+  applyPrintGiftToOrder,
+  type BuyerHiddenIdentity,
+} from "@/lib/album-packs/print-gift/apply-print-gift-to-order";
 import { prepararRevisionDelCanje, type RevisionPreparada } from "@/lib/revision-de-impresion/en-el-canje";
 import type { RevisionPedida } from "@/lib/revision-de-impresion/revision-del-canje";
 
@@ -42,6 +46,12 @@ export { PreventaPackRedeemValidationError };
 export type RedeemOptions = {
   /** Canje en modo fotógrafo: quién eligió por la familia (`SchoolPhotoChosenByPhotographer`). */
   elegidoPorFotografoUserId?: number;
+  /**
+   * Quién canjea, para el regalo «con cualquier impresa, todas las fotos donde aparece»
+   * (`AlbumPrintGiftRule`): con su selfie del álbum oculto se suman sus fotos al canje.
+   * Sin esto (p. ej. canje del fotógrafo por la familia) el regalo no se aplica.
+   */
+  buyer?: BuyerHiddenIdentity;
 };
 
 export type PreventaPackRedeemResultV1 = {
@@ -638,6 +648,12 @@ export async function executePreventaPackRedeemV1(
       console.error("[preventa_redeem] design_notify_failed", { err });
     }
 
+    // Regalo por impresa: antes de preparar la entrega, para que las fotos sumadas entren en el
+    // mismo link de descarga (un canje de sólo impresas también recibe su link).
+    if (opts.buyer && opts.elegidoPorFotografoUserId == null) {
+      await aplicarRegaloPorImpresaAlCanje(resultado.redemptionOrderId, opts.buyer);
+    }
+
     try {
       await ensureDigitalDelivery(resultado.redemptionOrderId);
     } catch (err) {
@@ -655,5 +671,34 @@ export async function executePreventaPackRedeemV1(
       );
     }
     throw e;
+  }
+}
+
+/**
+ * «Con cualquier impresa, todas las fotos donde aparece van de regalo» también en el canje de
+ * una preventa: si el álbum tiene la opción encendida y el canje trae una impresa, suma las fotos
+ * donde reconocimos al alumno con la selfie del álbum oculto. Nunca frena el canje.
+ */
+async function aplicarRegaloPorImpresaAlCanje(
+  redemptionOrderId: number,
+  buyer: BuyerHiddenIdentity
+): Promise<void> {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: redemptionOrderId },
+      select: { albumId: true, items: { select: { productType: true, quantity: true, photoId: true } } },
+    });
+    if (!order?.albumId) return;
+    const result = await applyPrintGiftToOrder({
+      orderId: redemptionOrderId,
+      albumId: order.albumId,
+      items: order.items,
+      buyer,
+    });
+    if (result.applied) {
+      console.info("[preventa_redeem] regalo por impresa", { redemptionOrderId, ...result });
+    }
+  } catch (err) {
+    console.error("[preventa_redeem] print_gift_failed", { redemptionOrderId, err });
   }
 }
