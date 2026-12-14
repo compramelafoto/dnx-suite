@@ -1,4 +1,5 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
 import { loadWorkspaceSender } from "@/lib/communications/load-workspace-sender";
@@ -9,6 +10,8 @@ import {
   esCorreoValido,
   estadoCuenta,
   normalizarCorreo,
+  normalizarCodigo,
+  generarCodigoCurso,
   estadoInvitacion,
   venceInvitacion,
   type EstadoCuentaEstudiante,
@@ -274,4 +277,183 @@ export async function aceptarInvitacion(
     if ((e as { code?: string })?.code === "P2002") return "CUENTA_EN_USO_EN_EL_CURSO";
     throw e;
   }
+}
+
+/** Cuántas veces se prueba un código nuevo si el índice único dice que ya existe. */
+const INTENTOS_CODIGO = 5;
+
+const esChoqueUnico = (e: unknown) => (e as { code?: string })?.code === "P2002";
+
+/**
+ * Enciende el código del curso. Si el curso nunca tuvo uno, genera uno al azar (con `randomInt`,
+ * criptográfico) y reintenta ante un choque del índice único. El código solo NO da acceso a nada:
+ * sólo permite pedir el alta, que la docente confirma.
+ */
+export async function activarCodigo(workspaceId: string, cursoId: string): Promise<string> {
+  const curso = await prisma.docenteCurso.findFirst({ where: { id: cursoId, workspaceId } });
+  if (!curso) throw new Error("No se encontró el curso.");
+  if (curso.codigoAlta) {
+    await prisma.docenteCurso.updateMany({ where: { id: cursoId, workspaceId }, data: { codigoAltaActivo: true } });
+    return curso.codigoAlta;
+  }
+  for (let i = 0; i < INTENTOS_CODIGO; i++) {
+    const codigo = generarCodigoCurso((n) => randomInt(n));
+    try {
+      // La guarda `codigoAlta: null` evita pisar un código que otro pedido acaba de poner.
+      const r = await prisma.docenteCurso.updateMany({
+        where: { id: cursoId, workspaceId, codigoAlta: null },
+        data: { codigoAlta: codigo, codigoAltaActivo: true },
+      });
+      if (r.count > 0) return codigo;
+      const ahora = await prisma.docenteCurso.findFirst({ where: { id: cursoId, workspaceId } });
+      if (ahora?.codigoAlta) {
+        await prisma.docenteCurso.updateMany({ where: { id: cursoId, workspaceId }, data: { codigoAltaActivo: true } });
+        return ahora.codigoAlta;
+      }
+      throw new Error("No se encontró el curso.");
+    } catch (e) {
+      if (!esChoqueUnico(e)) throw e;
+    }
+  }
+  throw new Error("No se pudo generar un código de curso. Intentá de nuevo.");
+}
+
+/** Apaga el código: nadie nuevo puede pedir el alta. Las solicitudes ya hechas siguen. */
+export async function desactivarCodigo(workspaceId: string, cursoId: string): Promise<void> {
+  await prisma.docenteCurso.updateMany({ where: { id: cursoId, workspaceId }, data: { codigoAltaActivo: false } });
+}
+
+type CursoPorCodigo = { cursoId: string; workspaceId: string; curso: string; escuela: string; docente: string };
+
+/** Busca el curso vigente de un código activo. NUNCA devuelve estudiantes: el código solo no revela la lista. */
+async function cursoActivoPorCodigo(codigo: string) {
+  const limpio = normalizarCodigo(codigo);
+  if (!limpio) return null;
+  const curso = await prisma.docenteCurso.findUnique({ where: { codigoAlta: limpio } });
+  if (!curso || !curso.codigoAltaActivo || curso.archivadoAt) return null;
+  return curso;
+}
+
+export async function cursoPorCodigo(codigo: string): Promise<CursoPorCodigo | null> {
+  const curso = await cursoActivoPorCodigo(codigo);
+  if (!curso) return null;
+  const datos = await datosDeLaDocente(curso.workspaceId, curso.id);
+  if (!datos) return null;
+  return { cursoId: curso.id, workspaceId: curso.workspaceId, ...datos };
+}
+
+/**
+ * Pide el alta de una cuenta en el curso del código. Sólo se guarda la solicitud: no se vincula
+ * a nadie hasta que la docente la confirme y la empareje con un estudiante del padrón.
+ */
+export async function crearSolicitud(
+  codigo: string,
+  userId: number,
+  nombreDeclarado: string,
+): Promise<"CREADA" | "YA_EXISTE" | "YA_VINCULADO" | "CODIGO_INVALIDO"> {
+  const curso = await cursoActivoPorCodigo(codigo);
+  if (!curso) return "CODIGO_INVALIDO";
+  const vinculado = await prisma.docenteEstudiante.findFirst({
+    where: { workspaceId: curso.workspaceId, cursoId: curso.id, userId },
+  });
+  if (vinculado) return "YA_VINCULADO";
+  const previa = await prisma.docenteSolicitudAlta.findFirst({ where: { cursoId: curso.id, userId } });
+  if (previa) return "YA_EXISTE";
+  try {
+    await prisma.docenteSolicitudAlta.create({
+      data: { workspaceId: curso.workspaceId, cursoId: curso.id, userId, nombreDeclarado, estado: "PENDIENTE" },
+    });
+  } catch (e) {
+    if (esChoqueUnico(e)) return "YA_EXISTE";
+    throw e;
+  }
+  return "CREADA";
+}
+
+/** Las solicitudes que la docente todavía tiene que resolver, con el correo de cada cuenta. */
+export async function solicitudesPendientes(
+  workspaceId: string,
+  cursoId: string,
+): Promise<Array<{ id: string; nombreDeclarado: string; email: string; createdAt: Date }>> {
+  const filas = await prisma.docenteSolicitudAlta.findMany({
+    where: { workspaceId, cursoId, estado: "PENDIENTE" },
+    orderBy: { createdAt: "asc" },
+  });
+  if (filas.length === 0) return [];
+  const usuarios = await prisma.user.findMany({
+    where: { id: { in: filas.map((f) => f.userId) } },
+    select: { id: true, email: true },
+  });
+  const correo = new Map(usuarios.map((u) => [u.id, u.email]));
+  return filas.map((f) => ({
+    id: f.id,
+    nombreDeclarado: f.nombreDeclarado,
+    email: correo.get(f.userId) ?? "",
+    createdAt: f.createdAt,
+  }));
+}
+
+export type ResultadoConfirmar = "OK" | "NO_ENCONTRADA" | "ESTUDIANTE_YA_VINCULADO" | "CUENTA_EN_USO_EN_EL_CURSO";
+
+/** Se lanza dentro de la transacción para deshacerla cuando otra confirmación se adelantó. */
+class ConfirmacionAdelantada extends Error {}
+
+/**
+ * Empareja la solicitud con un estudiante del padrón y vincula la cuenta. El estudiante tiene
+ * que ser del mismo espacio Y del mismo curso que la solicitud. Todo en una transacción, con
+ * guardas (`userId: null`, `estado: PENDIENTE`) para que dos confirmaciones simultáneas no choquen.
+ */
+export async function confirmarSolicitud(
+  workspaceId: string,
+  solicitudId: string,
+  estudianteId: string,
+  porUserId: number,
+): Promise<ResultadoConfirmar> {
+  try {
+    return await prisma.$transaction(async (tx): Promise<ResultadoConfirmar> => {
+      const sol = await tx.docenteSolicitudAlta.findFirst({ where: { id: solicitudId, workspaceId, estado: "PENDIENTE" } });
+      if (!sol) return "NO_ENCONTRADA";
+      const estudiante = await tx.docenteEstudiante.findFirst({
+        where: { id: estudianteId, workspaceId, cursoId: sol.cursoId, bajaAt: null },
+      });
+      if (!estudiante) return "NO_ENCONTRADA";
+      if (estudiante.userId !== null) return "ESTUDIANTE_YA_VINCULADO";
+      const enUso = await tx.docenteEstudiante.findFirst({
+        where: { workspaceId, cursoId: sol.cursoId, userId: sol.userId },
+      });
+      if (enUso) return "CUENTA_EN_USO_EN_EL_CURSO";
+
+      const ahora = new Date();
+      const vinculo = await tx.docenteEstudiante.updateMany({
+        where: { id: estudiante.id, workspaceId, cursoId: sol.cursoId, userId: null, bajaAt: null },
+        data: { userId: sol.userId, vinculadoAt: ahora },
+      });
+      if (vinculo.count === 0) return "ESTUDIANTE_YA_VINCULADO";
+      const resuelta = await tx.docenteSolicitudAlta.updateMany({
+        where: { id: sol.id, workspaceId, estado: "PENDIENTE" },
+        data: { estado: "CONFIRMADA", estudianteId: estudiante.id, resueltaAt: ahora, resueltaPorUserId: porUserId },
+      });
+      if (resuelta.count === 0) throw new ConfirmacionAdelantada();
+      return "OK";
+    });
+  } catch (e) {
+    if (e instanceof ConfirmacionAdelantada) return "NO_ENCONTRADA";
+    if (esChoqueUnico(e)) return "CUENTA_EN_USO_EN_EL_CURSO";
+    throw e;
+  }
+}
+
+export async function rechazarSolicitud(workspaceId: string, solicitudId: string, porUserId: number): Promise<void> {
+  await prisma.docenteSolicitudAlta.updateMany({
+    where: { id: solicitudId, workspaceId, estado: "PENDIENTE" },
+    data: { estado: "RECHAZADA", resueltaAt: new Date(), resueltaPorUserId: porUserId },
+  });
+}
+
+/** Para la pantalla de espera: la solicitud pendiente más antigua de la cuenta, o `null`. */
+export async function solicitudPendienteDe(userId: number): Promise<{ curso: string; docente: string } | null> {
+  const sol = await prisma.docenteSolicitudAlta.findFirst({ where: { userId, estado: "PENDIENTE" }, orderBy: { createdAt: "asc" } });
+  if (!sol) return null;
+  const datos = await datosDeLaDocente(sol.workspaceId, sol.cursoId);
+  return datos ? { curso: datos.curso, docente: datos.docente } : null;
 }

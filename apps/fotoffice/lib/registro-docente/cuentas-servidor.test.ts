@@ -45,6 +45,8 @@ const B = vi.hoisted(() => {
     docenteEscuela: tabla("docenteEscuela"),
     workspace: tabla("workspace"),
     fotofficeWorkspaceBranding: tabla("fotofficeWorkspaceBranding"),
+    docenteSolicitudAlta: tabla("docenteSolicitudAlta"),
+    user: tabla("user"),
     // Sin atomicidad real: los casos probados no escriben antes de decidir, así que alcanza.
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
@@ -309,5 +311,179 @@ describe("buscarInvitacion y aceptarInvitacion", () => {
     invitar();
     B.prisma.docenteInvitacion.updateMany.mockResolvedValueOnce({ count: 0 });
     expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("INVALIDA");
+  });
+});
+
+describe("código del curso y solicitudes de alta", () => {
+  const curso = () => B.datos.docenteCurso![0]!;
+  const solicitudes = () => B.datos.docenteSolicitudAlta!;
+  const el = (id: string) => estudiantes().find((e) => e.id === id)!;
+  const activo = () => Object.assign(curso(), { codigoAlta: "ABC234", codigoAltaActivo: true, archivadoAt: null });
+
+  it("cursoPorCodigo: inactivo, archivado, mal formado o desconocido da null", async () => {
+    Object.assign(curso(), { codigoAlta: "ABC234", codigoAltaActivo: false, archivadoAt: null });
+    expect(await K.cursoPorCodigo("ABC234")).toBeNull();
+    activo();
+    curso().archivadoAt = new Date();
+    expect(await K.cursoPorCodigo("ABC234")).toBeNull();
+    curso().archivadoAt = null;
+    expect(await K.cursoPorCodigo("abc")).toBeNull();
+    expect(await K.cursoPorCodigo("ZZZZZZ")).toBeNull();
+  });
+
+  it("cursoPorCodigo devuelve el curso, la escuela y la docente, y nunca estudiantes", async () => {
+    activo();
+    const r = await K.cursoPorCodigo(" abc-234 ");
+    expect(r).toEqual({
+      cursoId: "cur-1", workspaceId: "ws-1", curso: "3° B · Fotografía", escuela: "Escuela Normal N.° 12", docente: "Prof. Ana",
+    });
+    expect(JSON.stringify(r)).not.toContain("Pérez");
+  });
+
+  it("crearSolicitud crea una vez y la segunda da YA_EXISTE", async () => {
+    activo();
+    expect(await K.crearSolicitud("ABC234", 9, "Gómez, Lucía")).toBe("CREADA");
+    expect(solicitudes()[0]).toMatchObject({
+      workspaceId: "ws-1", cursoId: "cur-1", userId: 9, nombreDeclarado: "Gómez, Lucía", estado: "PENDIENTE",
+    });
+    expect(await K.crearSolicitud("ABC234", 9, "Gómez, Lucía")).toBe("YA_EXISTE");
+    expect(solicitudes()).toHaveLength(1);
+  });
+
+  it("crearSolicitud: un P2002 del índice único da YA_EXISTE", async () => {
+    activo();
+    vi.spyOn(B.prisma.docenteSolicitudAlta, "create").mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
+    expect(await K.crearSolicitud("ABC234", 9, "G, L")).toBe("YA_EXISTE");
+  });
+
+  it("crearSolicitud: ya vinculado en el curso da YA_VINCULADO; código inactivo da CODIGO_INVALIDO", async () => {
+    activo();
+    expect(await K.crearSolicitud("ABC234", 5, "Pérez, N")).toBe("YA_VINCULADO");
+    curso().codigoAltaActivo = false;
+    expect(await K.crearSolicitud("ABC234", 9, "G, L")).toBe("CODIGO_INVALIDO");
+    expect(solicitudes()).toHaveLength(0);
+  });
+
+  it("solicitudesPendientes trae sólo las pendientes del curso, con el correo del usuario", async () => {
+    B.datos.user!.push({ id: 9, email: "l@x.com" }, { id: 10, email: "m@x.com" });
+    solicitudes().push(
+      { id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, nombreDeclarado: "Gómez, Lucía", estado: "PENDIENTE", createdAt: new Date() },
+      { id: "s2", workspaceId: "ws-1", cursoId: "cur-1", userId: 10, nombreDeclarado: "M, M", estado: "RECHAZADA", createdAt: new Date() },
+      { id: "s3", workspaceId: "ws-2", cursoId: "cur-1", userId: 10, nombreDeclarado: "M, M", estado: "PENDIENTE", createdAt: new Date() },
+    );
+    const r = await K.solicitudesPendientes("ws-1", "cur-1");
+    expect(r.map((x) => [x.id, x.nombreDeclarado, x.email])).toEqual([["s1", "Gómez, Lucía", "l@x.com"]]);
+  });
+
+  describe("confirmarSolicitud", () => {
+    const sol = (extra: Fila = {}) =>
+      solicitudes().push({ id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, nombreDeclarado: "G, L", estado: "PENDIENTE", estudianteId: null, ...extra });
+
+    it("vincula al estudiante y marca la solicitud CONFIRMADA", async () => {
+      sol();
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e2", 7)).toBe("OK");
+      expect(el("e2").userId).toBe(9);
+      expect(el("e2").vinculadoAt).toBeInstanceOf(Date);
+      expect(solicitudes()[0]).toMatchObject({ estado: "CONFIRMADA", estudianteId: "e2", resueltaPorUserId: 7 });
+      expect(solicitudes()[0]!.resueltaAt).toBeInstanceOf(Date);
+    });
+
+    it("estudiante de otro workspace u otro curso da NO_ENCONTRADA y no escribe", async () => {
+      sol();
+      estudiantes().push({ id: "otro-curso", workspaceId: "ws-1", cursoId: "cur-2", apellido: "O", nombre: "O", orden: 1, email: null, userId: null, bajaAt: null });
+      expect(await K.confirmarSolicitud("ws-1", "s1", "ajeno", 7)).toBe("NO_ENCONTRADA");
+      expect(await K.confirmarSolicitud("ws-1", "s1", "otro-curso", 7)).toBe("NO_ENCONTRADA");
+      expect(el("ajeno").userId).toBeNull();
+      expect(el("otro-curso").userId).toBeNull();
+      expect(solicitudes()[0]!.estado).toBe("PENDIENTE");
+    });
+
+    it("solicitud de otro workspace o ya resuelta da NO_ENCONTRADA", async () => {
+      sol({ workspaceId: "ws-2" });
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e2", 7)).toBe("NO_ENCONTRADA");
+      solicitudes()[0]!.workspaceId = "ws-1";
+      solicitudes()[0]!.estado = "RECHAZADA";
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e2", 7)).toBe("NO_ENCONTRADA");
+      expect(el("e2").userId).toBeNull();
+    });
+
+    it("un estudiante ya vinculado da ESTUDIANTE_YA_VINCULADO", async () => {
+      sol();
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e3", 7)).toBe("ESTUDIANTE_YA_VINCULADO");
+      expect(el("e3").userId).toBe(5);
+      expect(solicitudes()[0]!.estado).toBe("PENDIENTE");
+    });
+
+    it("una cuenta ya vinculada a otro estudiante del curso da CUENTA_EN_USO_EN_EL_CURSO", async () => {
+      sol({ userId: 5 });
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e2", 7)).toBe("CUENTA_EN_USO_EN_EL_CURSO");
+      expect(el("e2").userId).toBeNull();
+    });
+
+    it("un P2002 al escribir da CUENTA_EN_USO_EN_EL_CURSO", async () => {
+      sol();
+      B.prisma.docenteEstudiante.updateMany.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
+      expect(await K.confirmarSolicitud("ws-1", "s1", "e2", 7)).toBe("CUENTA_EN_USO_EN_EL_CURSO");
+    });
+  });
+
+  it("rechazarSolicitud marca RECHAZADA sólo si es del workspace y está pendiente", async () => {
+    solicitudes().push(
+      { id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, estado: "PENDIENTE" },
+      { id: "s2", workspaceId: "ws-2", cursoId: "cur-1", userId: 10, estado: "PENDIENTE" },
+    );
+    await K.rechazarSolicitud("ws-1", "s1", 7);
+    await K.rechazarSolicitud("ws-1", "s2", 7);
+    expect(solicitudes()[0]).toMatchObject({ estado: "RECHAZADA", resueltaPorUserId: 7 });
+    expect(solicitudes()[1]!.estado).toBe("PENDIENTE");
+  });
+
+  it("solicitudPendienteDe devuelve el curso y la docente, o null", async () => {
+    expect(await K.solicitudPendienteDe(9)).toBeNull();
+    solicitudes().push({ id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, estado: "PENDIENTE" });
+    expect(await K.solicitudPendienteDe(9)).toEqual({ curso: "3° B · Fotografía", docente: "Prof. Ana" });
+    solicitudes()[0]!.estado = "CONFIRMADA";
+    expect(await K.solicitudPendienteDe(9)).toBeNull();
+  });
+
+  describe("activarCodigo", () => {
+    it("genera un código válido, lo activa y no lo cambia al volver a llamar", async () => {
+      const c = await K.activarCodigo("ws-1", "cur-1");
+      expect(c).toMatch(/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/);
+      expect(curso()).toMatchObject({ codigoAlta: c, codigoAltaActivo: true });
+      curso().codigoAltaActivo = false;
+      expect(await K.activarCodigo("ws-1", "cur-1")).toBe(c);
+      expect(curso().codigoAltaActivo).toBe(true);
+    });
+
+    it("reintenta cuando el primer código choca (P2002)", async () => {
+      B.prisma.docenteCurso.updateMany.mockClear();
+      B.prisma.docenteCurso.updateMany.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
+      const c = await K.activarCodigo("ws-1", "cur-1");
+      expect(B.prisma.docenteCurso.updateMany).toHaveBeenCalledTimes(2);
+      expect(curso().codigoAlta).toBe(c);
+    });
+
+    it("tras 5 choques seguidos falla", async () => {
+      B.prisma.docenteCurso.updateMany.mockClear();
+      for (let i = 0; i < 5; i++) {
+        B.prisma.docenteCurso.updateMany.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
+      }
+      await expect(K.activarCodigo("ws-1", "cur-1")).rejects.toThrow();
+      expect(B.prisma.docenteCurso.updateMany).toHaveBeenCalledTimes(5);
+    });
+
+    it("un curso de otro workspace falla sin escribir", async () => {
+      await expect(K.activarCodigo("ws-2", "cur-1")).rejects.toThrow();
+      expect(curso().codigoAlta).toBeUndefined();
+    });
+  });
+
+  it("desactivarCodigo apaga el código del curso del workspace", async () => {
+    activo();
+    await K.desactivarCodigo("ws-2", "cur-1");
+    expect(curso().codigoAltaActivo).toBe(true);
+    await K.desactivarCodigo("ws-1", "cur-1");
+    expect(curso().codigoAltaActivo).toBe(false);
   });
 });

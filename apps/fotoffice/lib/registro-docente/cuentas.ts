@@ -85,3 +85,6 @@ export function estadoCuenta(
       return inv.sendFailedAt && !inv.sentAt ? "ENVIO_FALLIDO" : "INVITADO";
   }
 }
+
+/** Lo que ve el estudiante cuando el código no existe, está apagado, o el enlace viene roto. */
+export const MENSAJE_CODIGO_INACTIVO = "Este código no está activo. Pedíselo de nuevo a tu docente.";

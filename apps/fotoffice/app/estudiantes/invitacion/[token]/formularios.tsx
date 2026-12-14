@@ -1,12 +1,8 @@
 "use client";
 
 import { useActionState } from "react";
-import {
-  aceptarInvitacionAction,
-  crearContrasenaAction,
-  type EstadoAceptar,
-  type EstadoContrasena,
-} from "./actions";
+import { aceptarInvitacionAction, crearContrasenaAction, type EstadoAceptar } from "./actions";
+import type { EstadoContrasena } from "@/lib/registro-docente/crear-cuenta";
 
 export function FormularioConfirmar({ invitacionId }: { invitacionId: string }) {
   const [estado, accion, pendiente] = useActionState<EstadoAceptar, FormData>(aceptarInvitacionAction, { error: null });
