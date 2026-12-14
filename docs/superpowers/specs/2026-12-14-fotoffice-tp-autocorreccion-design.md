@@ -206,6 +206,32 @@ que soybeluz.com. Estudiantes y docente entran por ahí.
 - **Estudiantes sin correo:** por ahora no se hacen cuentas creadas por la docente (usuario sin correo y contraseña inicial). Las dos formas de alta usan el correo del estudiante, que puede ser uno de Google creado en el momento. Si en la práctica muchos no pueden, se suma después como tercera forma.
 - **Escala:** la IA propone sobre la `notaMaxima` de la evaluación (10 por defecto).
 
+## Pedido de Belén (audio del 14/12/2026)
+
+Confirma el diseño y suma o precisa lo siguiente:
+
+- **Datos del estudiante:** cuenta con correo y contraseña, y como únicos datos personales nombre,
+  apellido, curso y división. No se pide nada más (ni teléfono, ni DNI, ni fecha de nacimiento, ni
+  foto, ni perfil). En el alta por código, el formulario pide apellido y nombre por separado; el
+  curso y la división salen del código.
+- **El TP también lleva** las *expectativas de aprendizaje* (a nivel del TP) y la *respuesta
+  esperada* de cada consigna. La corrección se basa en ellas y en los cuadernillos.
+- **Criterios de corrección (secundaria de Santa Fe):** escala del 1 al 10 con aprobación desde 7,
+  tomada de las reglas del curso. La corrección no suma puntos sueltos ni busca palabras clave:
+  valora la comprensión de los contenidos, la relación entre causas y consecuencias, el uso del
+  vocabulario histórico, el aprovechamiento del cuadernillo y el proceso de aprendizaje. Estos
+  criterios generales son configurables por docente o materia (Historia es el primer caso).
+- **Todo lo que propone la IA es un borrador interno** (nota, devolución y comentarios). Nada se
+  manda ni se muestra al estudiante sin que la docente lo revise, edite y apruebe.
+- **Alertas:** cualquier propuesta con problemas de lectura o de interpretación queda marcada como
+  alerta, para revisarla antes de evaluar (además de las palabras dudosas).
+- **Estados visibles por TP:** quién entregó, quién falta, cuántas entregas hay, cuáles están
+  pendientes de corrección y cuáles ya están revisadas y **cerradas**.
+- **Organización por año y división**, según los cursos de la docente (ya lo da el Registro).
+- **Resumen del curso:** dificultades que se repiten y qué contenidos conviene retomar en la clase
+  siguiente (etapa 4).
+- **Ir de a poco**, por etapas.
+
 ## Etapas sugeridas
 
 1. Cuentas: correo del estudiante, invitaciones, código del curso con solicitudes, vínculo, y la
