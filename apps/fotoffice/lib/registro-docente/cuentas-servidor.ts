@@ -358,7 +358,15 @@ export async function crearSolicitud(
   });
   if (vinculado) return "YA_VINCULADO";
   const previa = await prisma.docenteSolicitudAlta.findFirst({ where: { cursoId: curso.id, userId } });
-  if (previa) return "YA_EXISTE";
+  if (previa) {
+    if (previa.estado !== "RECHAZADA") return "YA_EXISTE";
+    // Una solicitud rechazada no deja afuera al estudiante: se reabre con el nombre nuevo.
+    const r = await prisma.docenteSolicitudAlta.updateMany({
+      where: { id: previa.id, estado: "RECHAZADA" },
+      data: { estado: "PENDIENTE", nombreDeclarado, estudianteId: null, resueltaAt: null, resueltaPorUserId: null },
+    });
+    return r.count > 0 ? "CREADA" : "YA_EXISTE";
+  }
   try {
     await prisma.docenteSolicitudAlta.create({
       data: { workspaceId: curso.workspaceId, cursoId: curso.id, userId, nombreDeclarado, estado: "PENDIENTE" },
@@ -456,4 +464,16 @@ export async function solicitudPendienteDe(userId: number): Promise<{ curso: str
   if (!sol) return null;
   const datos = await datosDeLaDocente(sol.workspaceId, sol.cursoId);
   return datos ? { curso: datos.curso, docente: datos.docente } : null;
+}
+
+/** Dónde está una cuenta respecto de ESTE curso: vinculada, con una solicitud pendiente, o sin nada. */
+export async function estadoEnCurso(
+  workspaceId: string,
+  cursoId: string,
+  userId: number,
+): Promise<"VINCULADO" | "PENDIENTE" | "NINGUNA"> {
+  const vinculado = await prisma.docenteEstudiante.findFirst({ where: { workspaceId, cursoId, userId } });
+  if (vinculado) return "VINCULADO";
+  const pendiente = await prisma.docenteSolicitudAlta.findFirst({ where: { workspaceId, cursoId, userId, estado: "PENDIENTE" } });
+  return pendiente ? "PENDIENTE" : "NINGUNA";
 }

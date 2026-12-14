@@ -350,6 +350,34 @@ describe("código del curso y solicitudes de alta", () => {
     expect(solicitudes()).toHaveLength(1);
   });
 
+  it("crearSolicitud reabre una RECHAZADA con el nombre nuevo y devuelve CREADA", async () => {
+    activo();
+    solicitudes().push({
+      id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, nombreDeclarado: "Viejo, Nombre", estado: "RECHAZADA",
+      estudianteId: "e2", resueltaAt: new Date(), resueltaPorUserId: 7,
+    });
+    expect(await K.crearSolicitud("ABC234", 9, "Gómez, Lucía")).toBe("CREADA");
+    expect(solicitudes()).toHaveLength(1);
+    expect(solicitudes()[0]).toMatchObject({
+      estado: "PENDIENTE", nombreDeclarado: "Gómez, Lucía", estudianteId: null, resueltaAt: null, resueltaPorUserId: null,
+    });
+  });
+
+  it("crearSolicitud: una CONFIRMADA sin vínculo en el curso sigue dando YA_EXISTE", async () => {
+    activo();
+    solicitudes().push({ id: "s1", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, estado: "CONFIRMADA" });
+    expect(await K.crearSolicitud("ABC234", 9, "G, L")).toBe("YA_EXISTE");
+    expect(solicitudes()[0]!.estado).toBe("CONFIRMADA");
+  });
+
+  it("estadoEnCurso distingue vinculado, pendiente en ESE curso y ninguna", async () => {
+    solicitudes().push({ id: "s1", workspaceId: "ws-1", cursoId: "cur-2", userId: 9, estado: "PENDIENTE" });
+    expect(await K.estadoEnCurso("ws-1", "cur-1", 9)).toBe("NINGUNA");
+    solicitudes().push({ id: "s2", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, estado: "PENDIENTE" });
+    expect(await K.estadoEnCurso("ws-1", "cur-1", 9)).toBe("PENDIENTE");
+    expect(await K.estadoEnCurso("ws-1", "cur-1", 5)).toBe("VINCULADO");
+  });
+
   it("crearSolicitud: un P2002 del índice único da YA_EXISTE", async () => {
     activo();
     vi.spyOn(B.prisma.docenteSolicitudAlta, "create").mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));

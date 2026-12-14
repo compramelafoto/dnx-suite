@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
-import { cursoPorCodigo, solicitudPendienteDe } from "@/lib/registro-docente/cuentas-servidor";
+import { cursoPorCodigo, estadoEnCurso } from "@/lib/registro-docente/cuentas-servidor";
 import { MENSAJE_CODIGO_INACTIVO } from "@/lib/registro-docente/cuentas";
 import { FormularioCrearCuenta, FormularioSolicitud } from "./formularios";
 
@@ -69,7 +68,28 @@ export default async function PaginaUnirme({ params }: { params: Promise<{ codig
     );
   }
 
-  if (await solicitudPendienteDe(user.id)) redirect("/estudiantes/espera");
+  // Se decide por ESTE curso: una solicitud pendiente en otro no impide pedir éste.
+  const estado = await estadoEnCurso(curso.workspaceId, curso.cursoId, user.id);
+  if (estado === "PENDIENTE") {
+    return (
+      <Marco titulo="Listo. Tu docente tiene que confirmarte">
+        <p className="text-sm">
+          Pediste tu lugar en <strong>{curso.curso}</strong> ({curso.docente}). Cuando te confirme, vas a ver el curso
+          en tu cuenta.
+        </p>
+      </Marco>
+    );
+  }
+  if (estado === "VINCULADO") {
+    return (
+      <Marco titulo="Ya estás en este curso">
+        <p className="text-sm">Tu cuenta ya está vinculada a <strong>{curso.curso}</strong>.</p>
+        <Link href="/portal/mis-cursos" className="fo-btn fo-btn-secondary text-sm">
+          Ir a mis cursos
+        </Link>
+      </Marco>
+    );
+  }
 
   return (
     <Marco titulo={`Pedí tu lugar en ${curso.curso}`}>
