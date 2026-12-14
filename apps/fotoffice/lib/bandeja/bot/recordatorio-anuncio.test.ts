@@ -28,10 +28,18 @@ describe("temaRecordable", () => {
 });
 
 describe("cualRecordatorio", () => {
-  it("el primero sale a la hora, aunque sea de madrugada", () => {
+  it("el primero sale a la hora, de 8 a 20 h", () => {
+    const tarde = new Date("2026-11-21T17:00:00Z"); // 14:00 en Argentina
+    expect(cualRecordatorio(tarde, new Date(tarde.getTime() + 59 * 60_000), [])).toBeNull();
+    expect(cualRecordatorio(tarde, new Date(tarde.getTime() + 61 * 60_000), [])).toBe(1);
+  });
+  it("de noche el primero no sale: espera a las 8 si todavía no pasaron 12 h", () => {
     const noche = new Date("2026-11-21T05:00:00Z"); // 02:00 en Argentina
-    expect(cualRecordatorio(noche, new Date(noche.getTime() + 59 * 60_000), [])).toBeNull();
-    expect(cualRecordatorio(noche, new Date(noche.getTime() + 61 * 60_000), [])).toBe(1);
+    expect(cualRecordatorio(noche, new Date("2026-11-21T06:15:00Z"), [])).toBeNull(); // 03:15
+    expect(cualRecordatorio(noche, new Date("2026-11-21T11:00:00Z"), [])).toBe(1); // 08:00
+    const tarde = new Date("2026-11-21T22:30:00Z"); // 19:30: a las 8 ya pasaron 12,5 h
+    expect(cualRecordatorio(tarde, new Date("2026-11-21T23:45:00Z"), [])).toBeNull(); // 20:45
+    expect(cualRecordatorio(tarde, new Date("2026-11-22T11:00:00Z"), [])).toBeNull();
   });
   it("no repite el primero", () => {
     expect(cualRecordatorio(T0, mas(2), [1])).toBeNull();

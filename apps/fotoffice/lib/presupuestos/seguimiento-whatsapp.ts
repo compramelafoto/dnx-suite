@@ -95,7 +95,7 @@ export const HORAS_MINIMAS_EN_VENTANA = 12;
 /**
  * El primer seguimiento puede salir antes, dentro de la ventana de 24 h del último mensaje del cliente
  * (pedido de Daniel, 20/11/2026): es texto libre, sin plantilla ni botón, y no se cobra. El horario lo
- * decide `tocaRecordar` (22 h después, de 7 a 21 h). Si no llega a salir, a los 2 días va la plantilla.
+ * decide `tocaRecordar` (22 h después, de 8 a 20 h). Si no llega a salir, a los 2 días va la plantilla.
  */
 export function seguirEnLaVentana(e: { ultimoEntranteEn: Date; enviadaEn: Date; ahora: Date; yaEnviados: number; abierta: boolean }): boolean {
   if (!e.abierta || e.yaEnviados > 0) return false;
