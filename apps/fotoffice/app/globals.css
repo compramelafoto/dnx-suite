@@ -1,5 +1,37 @@
 @import "tailwindcss";
 
+/* TeX Gyre Adventor (versión libre de ITC Avant Garde Gothic, licencia GUST, ver public/fonts/tex-gyre-adventor).
+ * La elige el sitio público desde el catálogo de `lib/website/typography.ts` ("avant-garde"); el
+ * navegador la baja sólo en las páginas que la usan. */
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-bolditalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /*
  * Tailwind v4 descubre las clases recorriendo el proyecto, y saltea node_modules. Los paquetes
  * del monorepo entran por ahí —son enlaces simbólicos—, así que ninguna de sus clases llegaba a
