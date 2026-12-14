@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALFABETO_CODIGO,
+  decodificarParametro,
   estadoCuenta,
   estadoInvitacion,
   esCorreoValido,
@@ -97,5 +98,17 @@ describe("estadoCuenta", () => {
     expect(
       estadoCuenta({ email: "a@b.co", userId: null, ultimaInvitacion: { ...vigente, revokedAt: ANTES } }, AHORA),
     ).toBe("SIN_INVITAR");
+  });
+});
+
+describe("decodificarParametro", () => {
+  it("decodifica un parámetro bien formado", () => {
+    expect(decodificarParametro("abc%2Ddef")).toBe("abc-def");
+    expect(decodificarParametro("ABC234")).toBe("ABC234");
+  });
+
+  it("un `%` roto da cadena vacía en vez de lanzar", () => {
+    expect(decodificarParametro("%E0%A4%A")).toBe("");
+    expect(decodificarParametro("%")).toBe("");
   });
 });

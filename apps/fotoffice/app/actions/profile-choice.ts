@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
 import { createFotofficeWorkspaceForUser } from "@/lib/ensure-workspace";
-import { PORTAL_HOME } from "@/lib/portal/destination";
+import { PORTAL_HOME, destinoDelEstudianteDocente } from "@/lib/portal/destination";
+import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { clearProfileChoice, readProfileChoice, setProfileChoice } from "@/lib/portal/profile-choice";
 import {
   counterpartProfile,
@@ -94,6 +95,11 @@ export async function switchToPortalAction(formData: FormData): Promise<void> {
  */
 export async function createOwnBusinessAction(): Promise<void> {
   const user = await requireAuth();
+
+  // Estudiantes del registro docente (menores): para ellos no existe «crear mi negocio». Se los
+  // devuelve a su lugar sin crear nada, aunque lleguen acá con un formulario viejo o armado.
+  const destinoEstudiante = destinoDelEstudianteDocente(await resolveFotofficeUserKind(user.id));
+  if (destinoEstudiante) redirect(destinoEstudiante);
 
   const profiles = await listUserProfiles(user.id);
   // "Ya tiene negocio" es ser dueña de un workspace del que no es socia, no tener cualquier

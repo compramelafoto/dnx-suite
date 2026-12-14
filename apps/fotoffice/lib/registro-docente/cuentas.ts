@@ -88,3 +88,15 @@ export function estadoCuenta(
 
 /** Lo que ve el estudiante cuando el código no existe, está apagado, o el enlace viene roto. */
 export const MENSAJE_CODIGO_INACTIVO = "Este código no está activo. Pedíselo de nuevo a tu docente.";
+
+/**
+ * Decodifica un parámetro de la URL (token de invitación, código del curso). Un `%` roto daría
+ * `URIError`: en ese caso devuelve "" y la pantalla muestra el mismo texto que un enlace inválido.
+ */
+export function decodificarParametro(crudo: string): string {
+  try {
+    return decodeURIComponent(crudo);
+  } catch {
+    return "";
+  }
+}

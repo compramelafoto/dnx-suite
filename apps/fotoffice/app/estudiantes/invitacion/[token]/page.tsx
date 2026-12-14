@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getAuthUser } from "@/lib/auth";
 import { buscarInvitacion } from "@/lib/registro-docente/cuentas-servidor";
-import { normalizarCorreo } from "@/lib/registro-docente/cuentas";
+import { decodificarParametro, normalizarCorreo } from "@/lib/registro-docente/cuentas";
 import { FormularioConfirmar, FormularioCrearContrasena } from "./formularios";
 
 export const dynamic = "force-dynamic";
@@ -28,8 +28,9 @@ function Marco({ titulo, children }: { titulo: string; children: React.ReactNode
  */
 export default async function PaginaInvitacionEstudiante({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const crudo = decodeURIComponent(token);
-  const inv = await buscarInvitacion(crudo);
+  // Un `%` roto en el enlace da "" y cae en «Invitación no válida», como un token desconocido.
+  const crudo = decodificarParametro(token);
+  const inv = crudo ? await buscarInvitacion(crudo) : null;
 
   // Un token inexistente y uno inválido dan la MISMA respuesta.
   if (!inv) {

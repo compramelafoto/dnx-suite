@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getAuthUser } from "@/lib/auth";
 import { cursoPorCodigo, estadoEnCurso } from "@/lib/registro-docente/cuentas-servidor";
-import { MENSAJE_CODIGO_INACTIVO } from "@/lib/registro-docente/cuentas";
+import { MENSAJE_CODIGO_INACTIVO, decodificarParametro } from "@/lib/registro-docente/cuentas";
 import { FormularioCrearCuenta, FormularioSolicitud } from "./formularios";
 
 export const dynamic = "force-dynamic";
@@ -19,22 +19,14 @@ function Marco({ titulo, children }: { titulo: string; children: React.ReactNode
   );
 }
 
-/** Un código mal formado (o con un `%` roto en el enlace) da el mismo texto que uno apagado. */
-function decodificar(codigo: string): string {
-  try {
-    return decodeURIComponent(codigo);
-  } catch {
-    return "";
-  }
-}
-
 /**
  * Alta de un estudiante por el código del curso. El código solo NO da acceso ni muestra la
  * lista: sólo deja pedir el alta, y la docente la confirma. Esta página nunca lista estudiantes.
  */
 export default async function PaginaUnirme({ params }: { params: Promise<{ codigo: string }> }) {
   const { codigo } = await params;
-  const crudo = decodificar(codigo);
+  // Un código mal formado (o con un `%` roto en el enlace) da el mismo texto que uno apagado.
+  const crudo = decodificarParametro(codigo);
   const curso = crudo ? await cursoPorCodigo(crudo) : null;
 
   if (!curso) {

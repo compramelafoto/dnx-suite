@@ -51,6 +51,15 @@ vi.mock("@/lib/members/invitation-continuity-resolve", () => ({
 vi.mock("@/lib/team/continuity", () => ({
   resolveTeamInvitationContinuityPath: vi.fn(async () => null),
 }));
+const { leerContinuidadEstudianteMock, borrarContinuidadEstudianteMock } = vi.hoisted(() => ({
+  leerContinuidadEstudianteMock: vi.fn(async (): Promise<string | null> => null),
+  borrarContinuidadEstudianteMock: vi.fn(async () => {}),
+}));
+vi.mock("@/lib/registro-docente/continuidad", async () => ({
+  ...(await vi.importActual<typeof import("./registro-docente/continuidad")>("./registro-docente/continuidad")),
+  leerContinuidadEstudiante: leerContinuidadEstudianteMock,
+  borrarContinuidadEstudiante: borrarContinuidadEstudianteMock,
+}));
 
 vi.mock("@repo/db", () => ({
   prisma: {
@@ -89,6 +98,8 @@ function resetMocks() {
   tieneCursosMock.mockReset().mockResolvedValue(false);
   estudianteFindFirstMock.mockReset().mockResolvedValue(null);
   solicitudFindFirstMock.mockReset().mockResolvedValue(null);
+  leerContinuidadEstudianteMock.mockReset().mockResolvedValue(null);
+  borrarContinuidadEstudianteMock.mockReset();
 }
 
 describe("resolveFotofficePostLoginDestination — A: post-login apunta al shell correcto", () => {
@@ -298,5 +309,43 @@ describe("resolveFotofficePostLoginDestination — estudiante del registro docen
     estudianteFindFirstMock.mockResolvedValue({ id: "e1" });
     const dest = await resolveFotofficePostLoginDestination({ userId: 4, next: "/workspace" });
     expect(dest.path).toBe("/portal/mis-cursos");
+  });
+});
+
+describe("resolveFotofficePostLoginDestination — estudiante que vuelve a su enlace", () => {
+  beforeEach(resetMocks);
+  const nueva = { id: 6, email: "nueva@example.com", name: null, role: "CUSTOMER", globalRole: "USER" };
+
+  it("una cuenta nueva con `next` de invitación de estudiante vuelve ahí y nunca a la bienvenida", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(nueva);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    const dest = await resolveFotofficePostLoginDestination({ userId: 6, next: "/estudiantes/invitacion/tok-1" });
+    expect(dest).toEqual({ path: "/estudiantes/invitacion/tok-1", workspaceId: null });
+    expect(workspaceCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("lo mismo con el `next` del código del curso", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(nueva);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    const dest = await resolveFotofficePostLoginDestination({ userId: 6, next: "/estudiantes/unirme/ABC234" });
+    expect(dest.path).toBe("/estudiantes/unirme/ABC234");
+  });
+
+  it("sin `next`, la cookie de continuidad (crear contraseña) la devuelve a su enlace y se consume", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(nueva);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    leerContinuidadEstudianteMock.mockResolvedValue("/estudiantes/invitacion/tok-2");
+    const dest = await resolveFotofficePostLoginDestination({ userId: 6 });
+    expect(dest).toEqual({ path: "/estudiantes/invitacion/tok-2", workspaceId: null });
+    expect(borrarContinuidadEstudianteMock).toHaveBeenCalled();
+  });
+
+  it("un `next` inseguro se ignora y sigue el camino de siempre", async () => {
+    for (const next of ["//evil.com", "/estudiantes/../workspace", "https://evil.com/estudiantes/x", "/estudiantes/%2e%2e/workspace"]) {
+      userFindUniqueMock.mockResolvedValueOnce(nueva);
+      workspaceMembershipFindManyMock.mockResolvedValue([]);
+      const dest = await resolveFotofficePostLoginDestination({ userId: 6, next });
+      expect(dest.path, next).toBe("/bienvenida");
+    }
   });
 });

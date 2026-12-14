@@ -6,6 +6,8 @@ const M = vi.hoisted(() => ({
   enviar: vi.fn(),
   getAuthUser: vi.fn(),
   redirect: vi.fn(),
+  guardar: vi.fn(),
+  borrar: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -20,6 +22,10 @@ vi.mock("@/lib/registro-docente/crear-cuenta", async (orig) => ({
   enviarCorreoCrearContrasena: M.enviar,
 }));
 vi.mock("@repo/db", () => ({ prisma: {} }));
+vi.mock("@/lib/registro-docente/continuidad", () => ({
+  guardarContinuidadEstudiante: M.guardar,
+  borrarContinuidadEstudiante: M.borrar,
+}));
 vi.mock("@repo/auth", () => ({ requestPasswordReset: vi.fn() }));
 
 const { solicitarAltaAction, crearCuentaAction } = await import("./actions");
@@ -85,5 +91,27 @@ describe("crearCuentaAction", () => {
     const r = await crearCuentaAction(undefined, fd({ codigo: "ABC234", email: "  Lucia@X.com " }));
     expect(M.enviar).toHaveBeenCalledWith("lucia@x.com", expect.stringContaining("contraseña"));
     expect(r.estado).toBe("ENVIADO");
+  });
+});
+
+describe("continuidad del código", () => {
+  it("al mandar el correo guarda la vuelta a la página del código (normalizado)", async () => {
+    M.cursoPorCodigo.mockResolvedValue({ cursoId: "c" });
+    M.enviar.mockResolvedValue({ estado: "ENVIADO", mensaje: "ok" });
+    await crearCuentaAction(undefined, fd({ codigo: " abc-234 ", email: "l@x.com" }));
+    expect(M.guardar).toHaveBeenCalledWith("/estudiantes/unirme/ABC234");
+  });
+
+  it("si el envío falla no guarda nada", async () => {
+    M.cursoPorCodigo.mockResolvedValue({ cursoId: "c" });
+    M.enviar.mockResolvedValue({ estado: "FALLO_ENVIO", mensaje: "x" });
+    await crearCuentaAction(undefined, fd({ codigo: "ABC234", email: "l@x.com" }));
+    expect(M.guardar).not.toHaveBeenCalled();
+  });
+
+  it("al pedir el alta se borra la continuidad", async () => {
+    M.crearSolicitud.mockResolvedValue("CREADA");
+    await solicitarAltaAction(undefined, fd({ codigo: "ABC234", apellido: "G", nombre: "L" }));
+    expect(M.borrar).toHaveBeenCalled();
   });
 });

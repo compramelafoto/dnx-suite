@@ -25,6 +25,11 @@ export type FotofficeUserKind =
   | "ESTUDIANTE_DOCENTE"
   /** Sólo pidió su alta con el código de un curso y la docente todavía no la confirmó. Espera. */
   | "SOLICITUD_PENDIENTE"
+  /**
+   * Fue estudiante del registro docente (dado de baja, o con la solicitud rechazada) y hoy no
+   * tiene curso activo ni pedido pendiente. Sigue siendo menor: va a la espera, nunca a "NEW".
+   */
+  | "ESTUDIANTE_SIN_CURSO"
   /** No es ninguna de las anteriores: fotógrafo nuevo, se le prepara su workspace. */
   | "NEW";
 
@@ -44,7 +49,7 @@ export async function resolveFotofficeUserKind(userId: number): Promise<Fotoffic
   if (await tieneCursos(userId)) return "STUDENT";
 
   // Estudiantes del registro docente. Son menores: jamás pueden caer en "NEW", que es el que
-  // ofrece crear una institución. Sólo cuenta quien sigue en el padrón (sin baja).
+  // ofrece crear una institución. Primero, quien sigue en el padrón (sin baja).
   const estudiante = await prisma.docenteEstudiante.findFirst({
     where: { userId, bajaAt: null },
     select: { id: true },
@@ -54,5 +59,14 @@ export async function resolveFotofficeUserKind(userId: number): Promise<Fotoffic
     where: { userId, estado: "PENDIENTE" },
     select: { id: true },
   });
-  return solicitud ? "SOLICITUD_PENDIENTE" : "NEW";
+  if (solicitud) return "SOLICITUD_PENDIENTE";
+
+  // Cualquier rastro de haber sido estudiante (dado de baja, solicitud rechazada o confirmada
+  // sin vínculo activo) lo sigue marcando como estudiante: volver a "NEW" le ofrecería crear
+  // una institución. El acceso al portal no cambia: sólo lo dan los vínculos activos.
+  const [rastroEstudiante, rastroSolicitud] = await Promise.all([
+    prisma.docenteEstudiante.findFirst({ where: { userId }, select: { id: true } }),
+    prisma.docenteSolicitudAlta.findFirst({ where: { userId }, select: { id: true } }),
+  ]);
+  return rastroEstudiante || rastroSolicitud ? "ESTUDIANTE_SIN_CURSO" : "NEW";
 }

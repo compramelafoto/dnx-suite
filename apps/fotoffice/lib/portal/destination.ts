@@ -1,3 +1,5 @@
+import type { FotofficeUserKind } from "./user-kind";
+
 /**
  * Destino del socio después de activar su acceso.
  *
@@ -24,9 +26,10 @@ export const ESPERA_ESTUDIANTE_HOME = "/estudiantes/espera";
  * Son menores: para ellos NO existe el camino de «crear mi institución». Quien decide un
  * destino por `FotofficeUserKind` debe consultar esto antes de ofrecer cualquier alta.
  */
-export function destinoDelEstudianteDocente(kind: string): string | null {
+export function destinoDelEstudianteDocente(kind: FotofficeUserKind): string | null {
   if (kind === "ESTUDIANTE_DOCENTE") return MIS_CURSOS_ESTUDIANTE_HOME;
-  if (kind === "SOLICITUD_PENDIENTE") return ESPERA_ESTUDIANTE_HOME;
+  // Pendiente, dado de baja o rechazado: la espera ya dice «No tenés pedidos pendientes».
+  if (kind === "SOLICITUD_PENDIENTE" || kind === "ESTUDIANTE_SIN_CURSO") return ESPERA_ESTUDIANTE_HOME;
   return null;
 }
 

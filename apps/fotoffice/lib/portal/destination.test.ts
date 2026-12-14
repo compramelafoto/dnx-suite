@@ -54,7 +54,11 @@ describe("destino del estudiante del registro docente", () => {
     expect(destinoDelEstudianteDocente("SOLICITUD_PENDIENTE")).toBe("/estudiantes/espera");
   });
 
+  it("el estudiante dado de baja o rechazado también tiene destino: la espera", () => {
+    expect(destinoDelEstudianteDocente("ESTUDIANTE_SIN_CURSO")).toBe("/estudiantes/espera");
+  });
+
   it("el resto de las personas no tiene destino de estudiante", () => {
-    for (const k of ["TEAM", "MEMBER", "STUDENT", "NEW"]) expect(destinoDelEstudianteDocente(k)).toBeNull();
+    for (const k of ["TEAM", "MEMBER", "STUDENT", "NEW"] as const) expect(destinoDelEstudianteDocente(k)).toBeNull();
   });
 });

@@ -141,3 +141,31 @@ describe("clasificación: estudiante del registro docente", () => {
     expect(await resolveFotofficeUserKind(7)).toBe("ESTUDIANTE_DOCENTE");
   });
 });
+
+describe("clasificación: estudiante del registro docente sin curso activo", () => {
+  type Args = { where: Record<string, unknown> };
+  /** Responde sólo a la consulta que NO filtra por baja / estado: hay rastro, pero nada activo. */
+  const soloRastro = (fila: { id: string }) => async (a: Args) =>
+    "bajaAt" in a.where || "estado" in a.where ? null : fila;
+
+  it("dado de baja (sin otro vínculo) es ESTUDIANTE_SIN_CURSO, nunca NEW", async () => {
+    estudianteFindFirstMock.mockImplementation(soloRastro({ id: "e1" }));
+    expect(await resolveFotofficeUserKind(7)).toBe("ESTUDIANTE_SIN_CURSO");
+    expect(estudianteFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 7 } }));
+  });
+
+  it("con sólo una solicitud RECHAZADA es ESTUDIANTE_SIN_CURSO", async () => {
+    solicitudFindFirstMock.mockImplementation(soloRastro({ id: "s1" }));
+    expect(await resolveFotofficeUserKind(7)).toBe("ESTUDIANTE_SIN_CURSO");
+    expect(solicitudFindFirstMock).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 7 } }));
+  });
+
+  it("la baja no le gana al equipo ni al socio", async () => {
+    estudianteFindFirstMock.mockImplementation(soloRastro({ id: "e1" }));
+    membershipCountMock.mockResolvedValue(1);
+    expect(await resolveFotofficeUserKind(7)).toBe("TEAM");
+    membershipCountMock.mockResolvedValue(0);
+    memberFindFirstMock.mockResolvedValue({ id: "mem-1" });
+    expect(await resolveFotofficeUserKind(7)).toBe("MEMBER");
+  });
+});

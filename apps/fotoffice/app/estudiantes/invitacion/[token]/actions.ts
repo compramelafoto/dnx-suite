@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
 import { enviarCorreoCrearContrasena, falla, type EstadoContrasena } from "@/lib/registro-docente/crear-cuenta";
+import { borrarContinuidadEstudiante, guardarContinuidadEstudiante } from "@/lib/registro-docente/continuidad";
 import { buscarInvitacion, aceptarInvitacion, type ResultadoAceptar } from "@/lib/registro-docente/cuentas-servidor";
 
 export type EstadoAceptar = { error: string | null };
@@ -37,6 +38,9 @@ export async function aceptarInvitacionAction(
   }
   if (resultado !== "OK") return { error: MENSAJES_ACEPTAR[resultado] };
 
+  // Ya está vinculado: la vuelta al enlace no hace más falta.
+  await borrarContinuidadEstudiante();
+
   // `redirect` lanza una excepción especial: va fuera del try.
   redirect("/portal/mis-cursos");
 }
@@ -59,5 +63,11 @@ export async function crearContrasenaAction(
   const inv = await buscarInvitacion(token);
   if (!inv || inv.estado !== "PENDIENTE" || inv.estudiante.vinculado) return falla("INVALIDA");
 
-  return enviarCorreoCrearContrasena(inv.email, MENSAJE_ENVIADO);
+  const resultado = await enviarCorreoCrearContrasena(inv.email, MENSAJE_ENVIADO);
+  // Al volver logueado desde el correo, el post-login lo trae de nuevo a ESTA invitación en vez
+  // de a `/bienvenida` (ver `lib/registro-docente/continuidad.ts`).
+  if (resultado.estado === "ENVIADO") {
+    await guardarContinuidadEstudiante(`/estudiantes/invitacion/${encodeURIComponent(token)}`);
+  }
+  return resultado;
 }

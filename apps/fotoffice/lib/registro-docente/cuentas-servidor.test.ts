@@ -264,6 +264,21 @@ describe("buscarInvitacion y aceptarInvitacion", () => {
     expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "lucia.gomez@gmail.com" })).toBe("YA_VINCULADO");
   });
 
+  it("aceptar cierra la solicitud por código PENDIENTE de esa cuenta en ese curso, y no las de otros", async () => {
+    invitar();
+    const sol = B.datos.docenteSolicitudAlta!;
+    sol.push(
+      { id: "s-mia", workspaceId: "ws-1", cursoId: "cur-1", userId: 9, nombreDeclarado: "Gómez, Lucía", estado: "PENDIENTE", estudianteId: null, resueltaAt: null },
+      { id: "s-otro-curso", workspaceId: "ws-1", cursoId: "cur-2", userId: 9, nombreDeclarado: "Gómez, Lucía", estado: "PENDIENTE", estudianteId: null, resueltaAt: null },
+      { id: "s-ajena", workspaceId: "ws-1", cursoId: "cur-1", userId: 8, nombreDeclarado: "Otra", estado: "PENDIENTE", estudianteId: null, resueltaAt: null },
+    );
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("OK");
+    expect(sol.find((x) => x.id === "s-mia")).toMatchObject({ estado: "CONFIRMADA", estudianteId: "e1" });
+    expect(sol.find((x) => x.id === "s-mia")!.resueltaAt).toBeInstanceOf(Date);
+    expect(sol.find((x) => x.id === "s-otro-curso")!.estado).toBe("PENDIENTE");
+    expect(sol.find((x) => x.id === "s-ajena")!.estado).toBe("PENDIENTE");
+  });
+
   const LUCIA = { id: 9, email: "lucia.gomez@gmail.com" };
 
   it("si el correo del estudiante cambió, la invitación vieja es INVALIDA y buscarInvitacion da null", async () => {

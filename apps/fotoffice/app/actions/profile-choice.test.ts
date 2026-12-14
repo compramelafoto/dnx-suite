@@ -28,6 +28,8 @@ const {
 vi.mock("next/navigation", () => ({ redirect: redirectMock }));
 vi.mock("@/lib/auth", () => ({ requireAuth: requireAuthMock }));
 vi.mock("@/lib/workspace-cookie", () => ({ setActiveWorkspaceCookie: setWorkspaceCookieMock }));
+const { userKindMock } = vi.hoisted(() => ({ userKindMock: vi.fn() }));
+vi.mock("@/lib/portal/user-kind", () => ({ resolveFotofficeUserKind: userKindMock }));
 vi.mock("@/lib/ensure-workspace", () => ({ createFotofficeWorkspaceForUser: ensureMock }));
 vi.mock("@/lib/portal/profile-choice", () => ({
   setProfileChoice: setChoiceMock,
@@ -71,6 +73,7 @@ beforeEach(() => {
   redirectMock.mockClear();
   setWorkspaceCookieMock.mockReset();
   readChoiceMock.mockReset().mockResolvedValue(null);
+  userKindMock.mockReset().mockResolvedValue("MEMBER");
 });
 
 describe("cambiar de perfil", () => {
@@ -94,6 +97,20 @@ describe("crear mi negocio", () => {
     expect(await destinationOf(() => createOwnBusinessAction())).toBe("/workspace");
     expect(ensureMock).not.toHaveBeenCalled();
     expect(setWorkspaceCookieMock).toHaveBeenCalledWith("ws-dnx");
+  });
+
+  /** Estudiantes del registro docente (menores): «crear mi negocio» no existe para ellos. */
+  it.each([
+    ["ESTUDIANTE_DOCENTE", "/portal/mis-cursos"],
+    ["SOLICITUD_PENDIENTE", "/estudiantes/espera"],
+    ["ESTUDIANTE_SIN_CURSO", "/estudiantes/espera"],
+  ])("un %s no crea nada y va a su lugar", async (kind, destino) => {
+    userKindMock.mockResolvedValue(kind);
+    listProfilesMock.mockResolvedValue([]);
+    expect(await destinationOf(() => createOwnBusinessAction())).toBe(destino);
+    expect(userKindMock).toHaveBeenCalledWith(4);
+    expect(ensureMock).not.toHaveBeenCalled();
+    expect(setChoiceMock).not.toHaveBeenCalled();
   });
 
   it("la creación es siempre explícita: exige sesión autenticada", async () => {

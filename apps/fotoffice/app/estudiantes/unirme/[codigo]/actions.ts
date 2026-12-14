@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
 import { enviarCorreoCrearContrasena, falla, type EstadoContrasena } from "@/lib/registro-docente/crear-cuenta";
-import { MENSAJE_CODIGO_INACTIVO, esCorreoValido, normalizarCorreo } from "@/lib/registro-docente/cuentas";
+import { MENSAJE_CODIGO_INACTIVO, esCorreoValido, normalizarCodigo, normalizarCorreo } from "@/lib/registro-docente/cuentas";
+import { borrarContinuidadEstudiante, guardarContinuidadEstudiante } from "@/lib/registro-docente/continuidad";
 import { crearSolicitud, cursoPorCodigo } from "@/lib/registro-docente/cuentas-servidor";
 
 export type EstadoSolicitud = { error: string | null };
@@ -39,6 +40,9 @@ export async function solicitarAltaAction(
   if (resultado === "CODIGO_INVALIDO") return { error: MENSAJE_CODIGO_INACTIVO };
   if (resultado === "YA_VINCULADO") return { error: "Tu cuenta ya está vinculada a este curso." };
 
+  // El pedido ya está hecho: la vuelta al enlace del código no hace más falta.
+  await borrarContinuidadEstudiante();
+
   // `redirect` lanza una excepción especial: va fuera del try.
   redirect("/estudiantes/espera");
 }
@@ -61,10 +65,16 @@ export async function crearCuentaAction(
   if (!(await cursoPorCodigo(codigo))) return { estado: "INVALIDA", mensaje: MENSAJE_CODIGO_INACTIVO };
   if (!esCorreoValido(crudo)) return { estado: "INVALIDA", mensaje: "Revisá el correo: parece mal escrito." };
 
+  let resultado: EstadoContrasena;
   try {
-    return await enviarCorreoCrearContrasena(normalizarCorreo(crudo), MENSAJE_ENVIADO);
+    resultado = await enviarCorreoCrearContrasena(normalizarCorreo(crudo), MENSAJE_ENVIADO);
   } catch (e) {
     console.error("[estudiantes] No se pudo crear la cuenta", e);
     return falla("FALLO_ENVIO");
   }
+  // Al volver logueado desde el correo, el post-login lo trae de nuevo a la página del código en
+  // vez de a `/bienvenida` (ver `lib/registro-docente/continuidad.ts`).
+  const limpio = normalizarCodigo(codigo);
+  if (resultado.estado === "ENVIADO" && limpio) await guardarContinuidadEstudiante(`/estudiantes/unirme/${limpio}`);
+  return resultado;
 }

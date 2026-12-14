@@ -269,6 +269,12 @@ export async function aceptarInvitacion(
         data: { acceptedAt: ahora, acceptedByUserId: user.id },
       });
       if (aceptada.count === 0) throw new AceptacionAdelantada();
+      // Si esta cuenta también había pedido el alta con el código del mismo curso, ese pedido
+      // queda resuelto con este vínculo: si no, quedaría PENDIENTE para siempre en la bandeja.
+      await tx.docenteSolicitudAlta.updateMany({
+        where: { workspaceId: inv.workspaceId, cursoId: estudiante.cursoId, userId: user.id, estado: "PENDIENTE" },
+        data: { estado: "CONFIRMADA", estudianteId: estudiante.id, resueltaAt: ahora },
+      });
       return "OK";
     });
   } catch (e) {
