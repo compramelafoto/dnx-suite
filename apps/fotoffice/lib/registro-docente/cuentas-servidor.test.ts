@@ -45,6 +45,8 @@ const B = vi.hoisted(() => {
     docenteEscuela: tabla("docenteEscuela"),
     workspace: tabla("workspace"),
     fotofficeWorkspaceBranding: tabla("fotofficeWorkspaceBranding"),
+    // Sin atomicidad real: los casos probados no escriben antes de decidir, así que alcanza.
+    $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
   return { datos, prisma, vaciar: () => { for (const k of Object.keys(datos)) datos[k] = []; } };
 });
@@ -191,5 +193,70 @@ describe("cuentasDelCurso", () => {
       ["e2", "SIN_CORREO", false],
       ["e3", "VINCULADO", true],
     ]);
+  });
+});
+
+describe("buscarInvitacion y aceptarInvitacion", () => {
+  const TOKEN = "token-de-prueba";
+  const hash = createHash("sha256").update(TOKEN).digest("hex");
+  const el = (id: string) => estudiantes().find((e) => e.id === id)!;
+  const invitar = (extra: Fila = {}) =>
+    invitaciones().push({
+      id: "inv-1", workspaceId: "ws-1", estudianteId: "e1", email: "lucia.gomez@gmail.com", tokenHash: hash,
+      expiresAt: new Date(Date.now() + 86_400_000), acceptedAt: null, revokedAt: null, ...extra,
+    });
+
+  it("buscarInvitacion devuelve el curso y la escuela, y null para un token desconocido", async () => {
+    invitar();
+    expect(await K.buscarInvitacion(TOKEN)).toEqual({
+      id: "inv-1", email: "lucia.gomez@gmail.com", estado: "PENDIENTE",
+      estudiante: { nombre: "Ne1", vinculado: false },
+      curso: "3° B · Fotografía", escuela: "Escuela Normal N.° 12", docente: "Prof. Ana",
+    });
+    expect(await K.buscarInvitacion("otro")).toBeNull();
+    expect(await K.buscarInvitacion("  ")).toBeNull();
+  });
+
+  it("un correo de sesión distinto devuelve OTRO_CORREO y no escribe nada", async () => {
+    invitar();
+    expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "otra@gmail.com" })).toBe("OTRO_CORREO");
+    expect(el("e1").userId).toBeNull();
+    expect(invitaciones()[0]!.acceptedAt).toBeNull();
+  });
+
+  it("vencida o revocada devuelve INVALIDA", async () => {
+    invitar({ expiresAt: new Date(Date.now() - 1000) });
+    expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "lucia.gomez@gmail.com" })).toBe("INVALIDA");
+    invitaciones()[0]!.expiresAt = new Date(Date.now() + 86_400_000);
+    invitaciones()[0]!.revokedAt = new Date();
+    expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "lucia.gomez@gmail.com" })).toBe("INVALIDA");
+    expect(el("e1").userId).toBeNull();
+    expect(await K.aceptarInvitacion("no-existe", { id: 9, email: "x@x.com" })).toBe("INVALIDA");
+  });
+
+  it("un estudiante ya vinculado devuelve YA_VINCULADO", async () => {
+    invitaciones().push({
+      id: "inv-3", workspaceId: "ws-1", estudianteId: "e3", email: "v@x.com", tokenHash: "h3",
+      expiresAt: new Date(Date.now() + 86_400_000), acceptedAt: null, revokedAt: null,
+    });
+    expect(await K.aceptarInvitacion("inv-3", { id: 9, email: "v@x.com" })).toBe("YA_VINCULADO");
+    expect(el("e3").userId).toBe(5);
+  });
+
+  it("una cuenta ya vinculada a otro estudiante del mismo curso devuelve CUENTA_EN_USO_EN_EL_CURSO", async () => {
+    invitar();
+    expect(await K.aceptarInvitacion("inv-1", { id: 5, email: "lucia.gomez@gmail.com" })).toBe("CUENTA_EN_USO_EN_EL_CURSO");
+    expect(el("e1").userId).toBeNull();
+  });
+
+  it("una sesión con otras mayúsculas acepta y deja el vínculo escrito", async () => {
+    invitar();
+    expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "Lucia.Gomez@Gmail.com" })).toBe("OK");
+    expect(el("e1").userId).toBe(9);
+    expect(el("e1").vinculadoAt).toBeInstanceOf(Date);
+    expect(invitaciones()[0]).toMatchObject({ acceptedByUserId: 9 });
+    expect(invitaciones()[0]!.acceptedAt).toBeInstanceOf(Date);
+    // Una segunda confirmación ya no vincula.
+    expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "lucia.gomez@gmail.com" })).toBe("YA_VINCULADO");
   });
 });

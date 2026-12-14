@@ -9,8 +9,10 @@ import {
   esCorreoValido,
   estadoCuenta,
   normalizarCorreo,
+  estadoInvitacion,
   venceInvitacion,
   type EstadoCuentaEstudiante,
+  type EstadoInvitacion,
 } from "./cuentas";
 import { armarCorreoInvitacionEstudiante } from "./correo-invitacion";
 import { nombreDeCurso } from "./servidor";
@@ -166,4 +168,98 @@ export async function invitarEstudiantes(
     else fallidas++;
   }
   return { enviadas, fallidas, omitidas: ids.length - aInvitar.length };
+}
+
+/** Lo que la pantalla pública necesita saber de una invitación a partir del token del enlace. */
+export type InvitacionVisible = {
+  id: string;
+  email: string;
+  estado: EstadoInvitacion;
+  estudiante: { nombre: string; vinculado: boolean };
+  curso: string;
+  escuela: string;
+  docente: string;
+};
+
+/**
+ * Busca la invitación por el SHA-256 del token crudo. `null` si no existe, si el estudiante ya
+ * no está en el padrón o si el curso desapareció: la pantalla da el mismo texto que para un
+ * token inválido, así no se confirma que un enlace haya existido. NO vincula nada.
+ */
+export async function buscarInvitacion(tokenCrudo: string): Promise<InvitacionVisible | null> {
+  const crudo = tokenCrudo.trim();
+  if (!crudo) return null;
+  const inv = await prisma.docenteInvitacion.findUnique({ where: { tokenHash: hashInvitationToken(crudo) } });
+  if (!inv) return null;
+  const estudiante = await prisma.docenteEstudiante.findFirst({
+    where: { id: inv.estudianteId, workspaceId: inv.workspaceId, bajaAt: null },
+  });
+  if (!estudiante) return null;
+  const datos = await datosDeLaDocente(inv.workspaceId, estudiante.cursoId);
+  if (!datos) return null;
+  return {
+    id: inv.id,
+    email: inv.email,
+    estado: estadoInvitacion(inv),
+    estudiante: { nombre: estudiante.nombre, vinculado: estudiante.userId !== null },
+    ...datos,
+  };
+}
+
+export type ResultadoAceptar = "OK" | "INVALIDA" | "OTRO_CORREO" | "YA_VINCULADO" | "CUENTA_EN_USO_EN_EL_CURSO";
+
+/** Se lanza dentro de la transacción para deshacerla cuando otra aceptación se adelantó. */
+class AceptacionAdelantada extends Error {}
+
+/**
+ * Vincula la cuenta con el estudiante invitado. Todo se revalida acá, con datos de la base y no
+ * de la pantalla: el correo de la sesión tiene que ser el de la invitación (comparado
+ * normalizado), la invitación tiene que estar vigente y el estudiante, libre. Si algo falla no
+ * se escribe nada. Las escrituras llevan guarda (`acceptedAt: null`, `userId: null`) para que
+ * dos confirmaciones simultáneas no vinculen dos veces.
+ */
+export async function aceptarInvitacion(
+  invitacionId: string,
+  user: { id: number; email: string },
+): Promise<ResultadoAceptar> {
+  try {
+    return await prisma.$transaction(async (tx): Promise<ResultadoAceptar> => {
+      const inv = await tx.docenteInvitacion.findUnique({ where: { id: invitacionId } });
+      if (!inv) return "INVALIDA";
+      // Primero el correo: con sesión de otra persona no se revela ni se toca nada más.
+      if (normalizarCorreo(user.email) !== normalizarCorreo(inv.email)) return "OTRO_CORREO";
+      const estado = estadoInvitacion(inv);
+      if (estado === "REVOCADA" || estado === "VENCIDA") return "INVALIDA";
+
+      const estudiante = await tx.docenteEstudiante.findFirst({
+        where: { id: inv.estudianteId, workspaceId: inv.workspaceId, bajaAt: null },
+      });
+      if (!estudiante) return "INVALIDA";
+      if (estado === "ACEPTADA" || estudiante.userId !== null) return "YA_VINCULADO";
+
+      // Una misma cuenta no puede ser dos estudiantes del mismo curso.
+      const enUso = await tx.docenteEstudiante.findFirst({
+        where: { workspaceId: inv.workspaceId, cursoId: estudiante.cursoId, userId: user.id },
+      });
+      if (enUso && enUso.id !== estudiante.id) return "CUENTA_EN_USO_EN_EL_CURSO";
+
+      const ahora = new Date();
+      const vinculo = await tx.docenteEstudiante.updateMany({
+        where: { id: estudiante.id, workspaceId: inv.workspaceId, userId: null, bajaAt: null },
+        data: { userId: user.id, vinculadoAt: ahora },
+      });
+      if (vinculo.count === 0) return "YA_VINCULADO";
+      const aceptada = await tx.docenteInvitacion.updateMany({
+        where: { id: inv.id, acceptedAt: null, revokedAt: null },
+        data: { acceptedAt: ahora, acceptedByUserId: user.id },
+      });
+      if (aceptada.count === 0) throw new AceptacionAdelantada();
+      return "OK";
+    });
+  } catch (e) {
+    if (e instanceof AceptacionAdelantada) return "INVALIDA";
+    // Choque con `@@unique([cursoId, userId])` entre dos aceptaciones simultáneas.
+    if ((e as { code?: string })?.code === "P2002") return "CUENTA_EN_USO_EN_EL_CURSO";
+    throw e;
+  }
 }
