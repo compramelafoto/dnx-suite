@@ -93,11 +93,19 @@ export async function guardarCorreos(
       invalidos.push(f.estudianteId);
       continue;
     }
+    const nuevo = crudo ? normalizarCorreo(crudo) : null;
+    const antes = await prisma.docenteEstudiante.findFirst({
+      where: { id: f.estudianteId, workspaceId, cursoId, userId: null },
+    });
+    // Se copia el valor ya: el mock de las pruebas devuelve la misma fila que luego se modifica.
+    const anterior = antes?.email ? normalizarCorreo(antes.email) : null;
     const r = await prisma.docenteEstudiante.updateMany({
       where: { id: f.estudianteId, workspaceId, cursoId, userId: null },
-      data: { email: crudo ? normalizarCorreo(crudo) : null },
+      data: { email: nuevo },
     });
     guardados += r.count;
+    // Una invitación pendiente apunta al correo viejo: si el correo cambia o se borra, deja de servir.
+    if (r.count > 0 && anterior !== nuevo) await revocarInvitaciones(workspaceId, f.estudianteId);
   }
   return { guardados, invalidos };
 }
@@ -195,6 +203,9 @@ export async function buscarInvitacion(tokenCrudo: string): Promise<InvitacionVi
     where: { id: inv.estudianteId, workspaceId: inv.workspaceId, bajaAt: null },
   });
   if (!estudiante) return null;
+  // La invitación sólo vale para el correo que el estudiante tiene hoy: si la docente lo corrigió
+  // o lo borró, el enlace viejo (a un correo equivocado) no sirve.
+  if (!estudiante.email || normalizarCorreo(estudiante.email) !== normalizarCorreo(inv.email)) return null;
   const datos = await datosDeLaDocente(inv.workspaceId, estudiante.cursoId);
   if (!datos) return null;
   return {
@@ -235,6 +246,7 @@ export async function aceptarInvitacion(
         where: { id: inv.estudianteId, workspaceId: inv.workspaceId, bajaAt: null },
       });
       if (!estudiante) return "INVALIDA";
+      if (!estudiante.email || normalizarCorreo(estudiante.email) !== normalizarCorreo(inv.email)) return "INVALIDA";
       if (estado === "ACEPTADA" || estudiante.userId !== null) return "YA_VINCULADO";
 
       // Una misma cuenta no puede ser dos estudiantes del mismo curso.

@@ -200,11 +200,13 @@ describe("buscarInvitacion y aceptarInvitacion", () => {
   const TOKEN = "token-de-prueba";
   const hash = createHash("sha256").update(TOKEN).digest("hex");
   const el = (id: string) => estudiantes().find((e) => e.id === id)!;
-  const invitar = (extra: Fila = {}) =>
+  const invitar = (extra: Fila = {}) => {
+    el("e1").email = "lucia.gomez@gmail.com";
     invitaciones().push({
       id: "inv-1", workspaceId: "ws-1", estudianteId: "e1", email: "lucia.gomez@gmail.com", tokenHash: hash,
       expiresAt: new Date(Date.now() + 86_400_000), acceptedAt: null, revokedAt: null, ...extra,
     });
+  };
 
   it("buscarInvitacion devuelve el curso y la escuela, y null para un token desconocido", async () => {
     invitar();
@@ -258,5 +260,54 @@ describe("buscarInvitacion y aceptarInvitacion", () => {
     expect(invitaciones()[0]!.acceptedAt).toBeInstanceOf(Date);
     // Una segunda confirmación ya no vincula.
     expect(await K.aceptarInvitacion("inv-1", { id: 9, email: "lucia.gomez@gmail.com" })).toBe("YA_VINCULADO");
+  });
+
+  const LUCIA = { id: 9, email: "lucia.gomez@gmail.com" };
+
+  it("si el correo del estudiante cambió, la invitación vieja es INVALIDA y buscarInvitacion da null", async () => {
+    invitar();
+    el("e1").email = "otra@x.com";
+    expect(await K.buscarInvitacion(TOKEN)).toBeNull();
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("INVALIDA");
+    expect(el("e1").userId).toBeNull();
+  });
+
+  it("si se borró el correo del estudiante, la invitación es INVALIDA", async () => {
+    invitar();
+    el("e1").email = null;
+    expect(await K.buscarInvitacion(TOKEN)).toBeNull();
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("INVALIDA");
+  });
+
+  it("guardarCorreos revoca las invitaciones pendientes cuando el correo cambia, y no cuando es el mismo", async () => {
+    invitar();
+    await K.guardarCorreos("ws-1", "cur-1", [{ estudianteId: "e1", email: " LUCIA.Gomez@gmail.com " }]);
+    expect(invitaciones()[0]!.revokedAt).toBeNull();
+    await K.guardarCorreos("ws-1", "cur-1", [{ estudianteId: "e1", email: "nuevo@x.com" }]);
+    expect(invitaciones()[0]!.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("guardarCorreos revoca al borrar el correo", async () => {
+    invitar();
+    await K.guardarCorreos("ws-1", "cur-1", [{ estudianteId: "e1", email: null }]);
+    expect(invitaciones()[0]!.revokedAt).toBeInstanceOf(Date);
+  });
+
+  it("un estudiante dado de baja devuelve INVALIDA", async () => {
+    invitar();
+    el("e1").bajaAt = new Date();
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("INVALIDA");
+  });
+
+  it("un P2002 al escribir devuelve CUENTA_EN_USO_EN_EL_CURSO", async () => {
+    invitar();
+    B.prisma.docenteEstudiante.updateMany.mockRejectedValueOnce(Object.assign(new Error("dup"), { code: "P2002" }));
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("CUENTA_EN_USO_EN_EL_CURSO");
+  });
+
+  it("si otra aceptación se adelantó (updateMany con 0) devuelve INVALIDA", async () => {
+    invitar();
+    B.prisma.docenteInvitacion.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await K.aceptarInvitacion("inv-1", LUCIA)).toBe("INVALIDA");
   });
 });
