@@ -10,6 +10,7 @@ import { z } from "zod";
 import { OrderOrigin, OrderStatus, Role } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { normalizeEmail } from "@/lib/order-claims";
+import { HIDDEN_ALBUM_GRANT_COOKIE, readHiddenAlbumGuestId } from "@/lib/hidden-album-audit";
 import { completePreventaRedemption } from "@/lib/preventa-canjeable/complete-preventa-redemption";
 import {
   executePreventaPackRedeemV1,
@@ -115,7 +116,13 @@ export async function POST(
       );
     }
 
-    const result = await executePreventaPackRedeemV1(preventaOrderId, parsed.data.selections);
+    const result = await executePreventaPackRedeemV1(preventaOrderId, parsed.data.selections, null, {
+      buyer: {
+        grantCookie: req.cookies.get(HIDDEN_ALBUM_GRANT_COOKIE)?.value ?? null,
+        guestId: readHiddenAlbumGuestId(req),
+        userId: user.id,
+      },
+    });
     const baseUrl = (process.env.APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
     const { downloadUrl } = await completePreventaRedemption(
       result.redemptionOrderId,

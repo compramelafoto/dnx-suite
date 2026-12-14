@@ -19,7 +19,14 @@ export async function completePreventaRedemption(
 ): Promise<{ downloadUrl: string | null }> {
   const order = await prisma.order.findUnique({
     where: { id: redemptionOrderId },
-    select: { origin: true, createdAt: true, isTest: true, items: { select: { productType: true } } },
+    select: {
+      origin: true,
+      createdAt: true,
+      isTest: true,
+      items: { select: { productType: true } },
+      // Fotos de regalo del canje (p. ej. «con cualquier impresa, todas las fotos donde aparece»).
+      _count: { select: { addedPhotos: true } },
+    },
   });
   if (!order) return { downloadUrl: null };
 
@@ -58,7 +65,9 @@ export async function completePreventaRedemption(
     }
   }
 
-  if (!order.items.some((i) => i.productType === "DIGITAL")) return { downloadUrl: null };
+  const tieneDigitales =
+    order.items.some((i) => i.productType === "DIGITAL") || order._count.addedPhotos > 0;
+  if (!tieneDigitales) return { downloadUrl: null };
   const accessToken = await getOrderDownloadCenterAccessToken(redemptionOrderId);
   if (!accessToken) return { downloadUrl: null };
   return {
