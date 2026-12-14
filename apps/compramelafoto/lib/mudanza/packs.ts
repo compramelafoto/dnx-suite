@@ -1,17 +1,23 @@
 /**
- * Mudanza: cada caja o bolsa es un PACK con un código = letra(s) del ambiente + número (B1, B2, DE3…).
- * Se guarda en SystemSettings:
- *  - una fila por PACK con clave `mudanza_pack:<CÓDIGO>` (JSON),
- *  - una fila `mudanza_config` con los ambientes y los destinos que se pueden editar.
- * Así no hace falta una tabla nueva.
+ * Mudanza. Hay dos tipos de cosas:
+ *  - PACK: caja o bolsa rotulada con letra(s) del ambiente + número (B1, B2, DE3…).
+ *  - MUEBLE: mueble o artefacto, sin rótulo; se identifica por su nombre.
+ * Se guarda en SystemSettings (sin tabla nueva):
+ *  - `mudanza_pack:<CÓDIGO>` y `mudanza_mueble:<id>`, una fila por cosa (JSON),
+ *  - `mudanza_config` con los ambientes (y su color) y los destinos.
  */
 
-export type MudanzaAmbiente = { letra: string; nombre: string };
+export type MudanzaAmbiente = { letra: string; nombre: string; color?: string };
 export type MudanzaDestino = { id: string; nombre: string };
 export type MudanzaConfig = { ambientes: MudanzaAmbiente[]; destinos: MudanzaDestino[] };
 
+export type MudanzaTipo = "PACK" | "MUEBLE";
 /** Cada cuánto se usa lo que hay adentro. Sirve para decidir si la caja se archiva. */
 export type MudanzaUso = "SIEMPRE" | "A_VECES" | "NUNCA";
+/** Qué se hace con la cosa. */
+export type MudanzaAccion = "LLEVAR" | "TIRAR" | "REGALAR" | "VENDER";
+/** Dónde está en el traslado (sólo para lo que se lleva). */
+export type MudanzaEstado = "EMBALADO" | "EN_FLETE" | "LLEGO" | "DESEMBALADO";
 
 export const MUDANZA_USOS: readonly { id: MudanzaUso; nombre: string; ayuda: string; emoji: string }[] = [
   { id: "SIEMPRE", nombre: "Siempre", ayuda: "Lo uso todos los días o casi", emoji: "🟢" },
@@ -19,20 +25,49 @@ export const MUDANZA_USOS: readonly { id: MudanzaUso; nombre: string; ayuda: str
   { id: "NUNCA", nombre: "Nunca", ayuda: "No lo uso: se puede archivar", emoji: "🔴" },
 ] as const;
 
+export const MUDANZA_ACCIONES: readonly { id: MudanzaAccion; nombre: string; hecho: string; emoji: string }[] = [
+  { id: "LLEVAR", nombre: "Llevar", hecho: "Llevado", emoji: "🏠" },
+  { id: "TIRAR", nombre: "Tirar", hecho: "Tirado", emoji: "🗑️" },
+  { id: "REGALAR", nombre: "Regalar", hecho: "Regalado", emoji: "🎁" },
+  { id: "VENDER", nombre: "Vender", hecho: "Vendido", emoji: "💲" },
+] as const;
+
+export const MUDANZA_ESTADOS: readonly { id: MudanzaEstado; nombre: string; emoji: string; siguiente: string }[] = [
+  { id: "EMBALADO", nombre: "Embalado", emoji: "📦", siguiente: "Subir al flete" },
+  { id: "EN_FLETE", nombre: "En el flete", emoji: "🚚", siguiente: "Llegó" },
+  { id: "LLEGO", nombre: "Llegó", emoji: "🏁", siguiente: "Desembalado" },
+  { id: "DESEMBALADO", nombre: "Desembalado", emoji: "✅", siguiente: "" },
+] as const;
+
+/** Colores de fondo para los ambientes (todos con texto negro legible). */
+export const MUDANZA_COLORES: readonly string[] = [
+  "#FDE047", // amarillo
+  "#7DD3FC", // celeste
+  "#F9A8D4", // rosa
+  "#86EFAC", // verde
+  "#FDBA74", // naranja
+  "#C4B5FD", // violeta
+  "#FCA5A5", // rojo
+  "#5EEAD4", // turquesa
+  "#BEF264", // lima
+  "#A5B4FC", // índigo
+  "#F0ABFC", // fucsia
+  "#D6D3D1", // gris
+];
+
 export const MUDANZA_CONFIG_DEFAULT: MudanzaConfig = {
   ambientes: [
-    { letra: "H", nombre: "Mi habitación" },
-    { letra: "N", nombre: "Habitación de los chicos" },
-    { letra: "B", nombre: "Baño" },
-    { letra: "C", nombre: "Cocina" },
-    { letra: "M", nombre: "Comedor" },
-    { letra: "P", nombre: "Patio" },
+    { letra: "H", nombre: "Mi habitación", color: MUDANZA_COLORES[1] },
+    { letra: "N", nombre: "Habitación de los chicos", color: MUDANZA_COLORES[2] },
+    { letra: "B", nombre: "Baño", color: MUDANZA_COLORES[7] },
+    { letra: "C", nombre: "Cocina", color: MUDANZA_COLORES[4] },
+    { letra: "M", nombre: "Comedor", color: MUDANZA_COLORES[5] },
+    { letra: "P", nombre: "Patio", color: MUDANZA_COLORES[3] },
   ],
   destinos: [
     { id: "rapido", nombre: "Acceso rápido" },
     { id: "guardado", nombre: "Guardado (placard)" },
     { id: "deposito", nombre: "Depósito / archivo" },
-    { id: "donar", nombre: "Donar o vender" },
   ],
 };
 
@@ -44,25 +79,52 @@ export const DESTINO_SUGERIDO: Record<MudanzaUso, string> = {
 };
 
 export const MUDANZA_KEY_PREFIX = "mudanza_pack:";
+export const MUDANZA_MUEBLE_PREFIX = "mudanza_mueble:";
 export const MUDANZA_CONFIG_KEY = "mudanza_config";
 export const MUDANZA_MAX_FOTOS = 8;
 export const MUDANZA_MAX_DESCRIPCION = 4000;
 const MAX_AMBIENTES = 30;
 const MAX_DESTINOS = 20;
 
-export type MudanzaPack = {
-  codigo: string;
+export type MudanzaItem = {
+  /** PACK: el código (B3). MUEBLE: "m-" + letras al azar. */
+  id: string;
+  tipo: MudanzaTipo;
+  /** Ambiente de donde sale. */
   letra: string;
+  /** Sólo PACK; 0 en muebles. */
   numero: number;
+  /** PACK: el código. MUEBLE: vacío. */
+  codigo: string;
+  /** Sólo MUEBLE: "Heladera", "Sillón de 3 cuerpos"… */
+  nombre: string;
   descripcion: string;
   fotos: string[];
   uso: MudanzaUso | null;
+  /** Tipo de lugar en la casa nueva (acceso rápido, depósito…). */
   destino: string | null;
+  /** Ambiente de la casa nueva al que va. */
+  ambienteDestino: string | null;
+  accion: MudanzaAccion;
+  estado: MudanzaEstado;
+  /** Para tirar / regalar / vender: si ya se hizo. */
+  resuelto: boolean;
+  fragil: boolean;
   creadoEn: string;
   actualizadoEn: string;
 };
 
-export function nombreAmbiente(config: MudanzaConfig, letra: string): string {
+/** Compatibilidad con el nombre anterior. */
+export type MudanzaPack = MudanzaItem;
+
+export function colorAmbiente(config: MudanzaConfig, letra: string): string {
+  const i = config.ambientes.findIndex((a) => a.letra === letra);
+  if (i < 0) return "#E5E5E5";
+  return config.ambientes[i].color || MUDANZA_COLORES[i % MUDANZA_COLORES.length];
+}
+
+export function nombreAmbiente(config: MudanzaConfig, letra: string | null): string {
+  if (!letra) return "Sin definir";
   return config.ambientes.find((a) => a.letra === letra)?.nombre ?? letra;
 }
 
@@ -75,8 +137,24 @@ export function nombreUso(uso: MudanzaUso | null): string {
   return MUDANZA_USOS.find((u) => u.id === uso)?.nombre ?? "Sin definir";
 }
 
+/** Lo que se ve como título: el código del PACK o el nombre del mueble. */
+export function tituloItem(item: Pick<MudanzaItem, "tipo" | "codigo" | "nombre">): string {
+  return item.tipo === "PACK" ? item.codigo : item.nombre || "Mueble";
+}
+
 function esUso(x: unknown): x is MudanzaUso {
   return x === "SIEMPRE" || x === "A_VECES" || x === "NUNCA";
+}
+function esAccion(x: unknown): x is MudanzaAccion {
+  return x === "LLEVAR" || x === "TIRAR" || x === "REGALAR" || x === "VENDER";
+}
+function esEstado(x: unknown): x is MudanzaEstado {
+  return x === "EMBALADO" || x === "EN_FLETE" || x === "LLEGO" || x === "DESEMBALADO";
+}
+
+export function siguienteEstado(e: MudanzaEstado): MudanzaEstado | null {
+  const i = MUDANZA_ESTADOS.findIndex((x) => x.id === e);
+  return i >= 0 && i < MUDANZA_ESTADOS.length - 1 ? MUDANZA_ESTADOS[i + 1].id : null;
 }
 
 /** Letra de ambiente válida: 1 o 2 letras, en mayúscula. */
@@ -103,29 +181,44 @@ export function parseCodigoPack(
   return { letra, numero, codigo: `${letra}${numero}` };
 }
 
+export function esIdMueble(id: string): boolean {
+  return /^m-[a-z0-9]{6,16}$/.test(id);
+}
+
+/** Clave de SystemSettings para un id (código de PACK o id de mueble). Null si el id no sirve. */
+export function claveDeItem(id: string): string | null {
+  if (esIdMueble(id)) return `${MUDANZA_MUEBLE_PREFIX}${id}`;
+  const cod = parseCodigoPack(id);
+  return cod ? `${MUDANZA_KEY_PREFIX}${cod.codigo}` : null;
+}
+
 export function claveDePack(codigo: string): string {
   return `${MUDANZA_KEY_PREFIX}${codigo}`;
 }
 
-/** El próximo número libre del ambiente: el mayor usado + 1. */
-export function proximoNumero(packs: Pick<MudanzaPack, "letra" | "numero">[], letra: string): number {
+/** El próximo número libre del ambiente: el mayor usado + 1 (sólo PACKs). */
+export function proximoNumero(items: Pick<MudanzaItem, "letra" | "numero" | "tipo">[], letra: string): number {
   let max = 0;
-  for (const p of packs) if (p.letra === letra && p.numero > max) max = p.numero;
+  for (const p of items) if (p.tipo !== "MUEBLE" && p.letra === letra && p.numero > max) max = p.numero;
   return max + 1;
 }
 
-export function ordenarPacks<T extends Pick<MudanzaPack, "letra" | "numero">>(
-  packs: T[],
+export function ordenarItems<T extends Pick<MudanzaItem, "letra" | "numero" | "tipo" | "nombre">>(
+  items: T[],
   ambientes: MudanzaAmbiente[],
 ): T[] {
   const orden = new Map(ambientes.map((a, i) => [a.letra, i]));
-  return [...packs].sort(
+  return [...items].sort(
     (a, b) =>
       (orden.get(a.letra) ?? 999) - (orden.get(b.letra) ?? 999) ||
       a.letra.localeCompare(b.letra) ||
-      a.numero - b.numero,
+      (a.tipo === b.tipo ? 0 : a.tipo === "PACK" ? -1 : 1) ||
+      a.numero - b.numero ||
+      a.nombre.localeCompare(b.nombre),
   );
 }
+/** Compatibilidad con el nombre anterior. */
+export const ordenarPacks = ordenarItems;
 
 function sinAcentos(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -133,62 +226,116 @@ function sinAcentos(s: string): string {
 
 /**
  * Búsqueda: si lo escrito es un código ("b3") devuelve ese PACK;
- * si no, busca las palabras en la descripción, el ambiente, el uso y el destino.
+ * si no, busca las palabras en nombre, descripción, ambientes, uso, destino y acción.
  */
-export function filtrarPacks<T extends MudanzaPack>(packs: T[], consulta: string, config: MudanzaConfig): T[] {
+export function filtrarItems<T extends MudanzaItem>(items: T[], consulta: string, config: MudanzaConfig): T[] {
   const q = consulta.trim();
-  if (!q) return packs;
+  if (!q) return items;
   const codigo = parseCodigoPack(q, config.ambientes);
-  if (codigo) return packs.filter((p) => p.codigo === codigo.codigo);
+  if (codigo) {
+    const exacto = items.filter((p) => p.codigo === codigo.codigo);
+    if (exacto.length > 0) return exacto;
+  }
   const palabras = sinAcentos(q).split(/\s+/).filter(Boolean);
-  return packs.filter((p) => {
+  return items.filter((p) => {
     const texto = sinAcentos(
-      `${p.codigo} ${nombreAmbiente(config, p.letra)} ${p.descripcion} ${nombreUso(p.uso)} ${nombreDestino(config, p.destino)}`,
+      [
+        p.codigo,
+        p.nombre,
+        nombreAmbiente(config, p.letra),
+        p.ambienteDestino ? nombreAmbiente(config, p.ambienteDestino) : "",
+        p.descripcion,
+        nombreUso(p.uso),
+        nombreDestino(config, p.destino),
+        MUDANZA_ACCIONES.find((a) => a.id === p.accion)?.nombre ?? "",
+        p.tipo === "MUEBLE" ? "mueble artefacto" : "pack caja bolsa",
+        p.fragil ? "fragil" : "",
+      ].join(" "),
     );
     return palabras.every((w) => texto.includes(w));
   });
 }
+/** Compatibilidad con el nombre anterior. */
+export const filtrarPacks = filtrarItems;
 
 /** Lee el JSON guardado; devuelve null si la fila está rota. */
-export function packDesdeFila(key: string, value: string): MudanzaPack | null {
-  if (!key.startsWith(MUDANZA_KEY_PREFIX)) return null;
-  const cod = parseCodigoPack(key.slice(MUDANZA_KEY_PREFIX.length));
-  if (!cod) return null;
+export function itemDesdeFila(key: string, value: string): MudanzaItem | null {
+  let base: Pick<MudanzaItem, "id" | "tipo" | "letra" | "numero" | "codigo">;
+  let raw: Record<string, unknown>;
   try {
-    const raw = JSON.parse(value) as Record<string, unknown>;
-    return {
-      codigo: cod.codigo,
-      letra: cod.letra,
-      numero: cod.numero,
-      descripcion: typeof raw.descripcion === "string" ? raw.descripcion : "",
-      fotos: Array.isArray(raw.fotos) ? raw.fotos.filter((f): f is string => typeof f === "string") : [],
-      uso: esUso(raw.uso) ? raw.uso : null,
-      destino: typeof raw.destino === "string" && raw.destino ? raw.destino : null,
-      creadoEn: typeof raw.creadoEn === "string" ? raw.creadoEn : "",
-      actualizadoEn: typeof raw.actualizadoEn === "string" ? raw.actualizadoEn : "",
-    };
+    raw = JSON.parse(value) as Record<string, unknown>;
   } catch {
     return null;
   }
+  if (key.startsWith(MUDANZA_KEY_PREFIX)) {
+    const cod = parseCodigoPack(key.slice(MUDANZA_KEY_PREFIX.length));
+    if (!cod) return null;
+    base = { id: cod.codigo, tipo: "PACK", letra: cod.letra, numero: cod.numero, codigo: cod.codigo };
+  } else if (key.startsWith(MUDANZA_MUEBLE_PREFIX)) {
+    const id = key.slice(MUDANZA_MUEBLE_PREFIX.length);
+    const letra = normalizarLetra(typeof raw.letra === "string" ? raw.letra : "");
+    if (!esIdMueble(id) || !letra) return null;
+    base = { id, tipo: "MUEBLE", letra, numero: 0, codigo: "" };
+  } else {
+    return null;
+  }
+  let destino = typeof raw.destino === "string" && raw.destino ? raw.destino : null;
+  let accion: MudanzaAccion = esAccion(raw.accion) ? raw.accion : "LLEVAR";
+  // Versión anterior: «Donar o vender» era un destino.
+  if (destino === "donar" && !esAccion(raw.accion)) {
+    accion = "REGALAR";
+    destino = null;
+  }
+  return {
+    ...base,
+    nombre: typeof raw.nombre === "string" ? raw.nombre : "",
+    descripcion: typeof raw.descripcion === "string" ? raw.descripcion : "",
+    fotos: Array.isArray(raw.fotos) ? raw.fotos.filter((f): f is string => typeof f === "string") : [],
+    uso: esUso(raw.uso) ? raw.uso : null,
+    destino,
+    ambienteDestino: normalizarLetra(typeof raw.ambienteDestino === "string" ? raw.ambienteDestino : ""),
+    accion,
+    estado: esEstado(raw.estado) ? raw.estado : "EMBALADO",
+    resuelto: raw.resuelto === true,
+    fragil: raw.fragil === true,
+    creadoEn: typeof raw.creadoEn === "string" ? raw.creadoEn : "",
+    actualizadoEn: typeof raw.actualizadoEn === "string" ? raw.actualizadoEn : "",
+  };
 }
+/** Compatibilidad con el nombre anterior. */
+export const packDesdeFila = itemDesdeFila;
 
-export type CuerpoPack = { descripcion: string; fotos: string[]; uso: MudanzaUso | null; destino: string | null };
+export type CuerpoItem = Pick<
+  MudanzaItem,
+  "nombre" | "descripcion" | "fotos" | "uso" | "destino" | "ambienteDestino" | "accion" | "estado" | "resuelto" | "fragil"
+>;
 
 /** Valida lo que manda la pantalla. Las fotos tienen que ser URLs https. */
-export function validarCuerpo(body: unknown, config: MudanzaConfig): CuerpoPack | { error: string } {
+export function validarCuerpo(body: unknown, config: MudanzaConfig, tipo: MudanzaTipo = "PACK"): CuerpoItem | { error: string } {
   if (!body || typeof body !== "object") return { error: "Faltan datos" };
   const b = body as Record<string, unknown>;
+  const nombre = typeof b.nombre === "string" ? b.nombre.trim().slice(0, 80) : "";
   const descripcion = typeof b.descripcion === "string" ? b.descripcion.trim() : "";
   if (descripcion.length > MUDANZA_MAX_DESCRIPCION) return { error: "La descripción es demasiado larga" };
   const fotos = Array.isArray(b.fotos)
     ? b.fotos.filter((f): f is string => typeof f === "string" && /^https:\/\//.test(f))
     : [];
-  if (fotos.length > MUDANZA_MAX_FOTOS) return { error: `Máximo ${MUDANZA_MAX_FOTOS} fotos por PACK` };
-  if (!descripcion && fotos.length === 0) return { error: "Poné una foto o una descripción" };
-  const uso = esUso(b.uso) ? b.uso : null;
-  const destino =
-    typeof b.destino === "string" && config.destinos.some((d) => d.id === b.destino) ? b.destino : null;
-  return { descripcion, fotos, uso, destino };
+  if (fotos.length > MUDANZA_MAX_FOTOS) return { error: `Máximo ${MUDANZA_MAX_FOTOS} fotos` };
+  if (tipo === "MUEBLE" && !nombre) return { error: "Poné qué mueble o artefacto es" };
+  if (tipo === "PACK" && !descripcion && fotos.length === 0) return { error: "Poné una foto o una descripción" };
+  const ambDest = normalizarLetra(typeof b.ambienteDestino === "string" ? b.ambienteDestino : "");
+  return {
+    nombre: tipo === "MUEBLE" ? nombre : "",
+    descripcion,
+    fotos,
+    uso: esUso(b.uso) ? b.uso : null,
+    destino: typeof b.destino === "string" && config.destinos.some((d) => d.id === b.destino) ? b.destino : null,
+    ambienteDestino: ambDest && config.ambientes.some((a) => a.letra === ambDest) ? ambDest : null,
+    accion: esAccion(b.accion) ? b.accion : "LLEVAR",
+    estado: esEstado(b.estado) ? b.estado : "EMBALADO",
+    resuelto: b.resuelto === true,
+    fragil: b.fragil === true,
+  };
 }
 
 function slug(s: string): string {
@@ -205,10 +352,15 @@ export function validarConfig(body: unknown): MudanzaConfig | { error: string } 
   for (const a of b.ambientes) {
     const letra = normalizarLetra((a as MudanzaAmbiente)?.letra ?? "");
     const nombre = String((a as MudanzaAmbiente)?.nombre ?? "").trim().slice(0, 60);
+    const colorDado = (a as MudanzaAmbiente)?.color;
     if (!letra) return { error: "Cada ambiente necesita una o dos letras" };
     if (!nombre) return { error: `Falta el nombre del ambiente ${letra}` };
     if (ambientes.some((x) => x.letra === letra)) return { error: `La letra ${letra} está repetida` };
-    ambientes.push({ letra, nombre });
+    const color =
+      typeof colorDado === "string" && /^#[0-9A-Fa-f]{6}$/.test(colorDado)
+        ? colorDado.toUpperCase()
+        : MUDANZA_COLORES[ambientes.length % MUDANZA_COLORES.length];
+    ambientes.push({ letra, nombre, color });
   }
   if (ambientes.length === 0) return { error: "Tiene que haber al menos un ambiente" };
   if (ambientes.length > MAX_AMBIENTES) return { error: "Demasiados ambientes" };
@@ -237,66 +389,87 @@ export function configDesdeValor(value: string | null | undefined): MudanzaConfi
   }
 }
 
-/** Ambientes que se quieren borrar pero todavía tienen PACKs. */
+/** Ambientes que se quieren borrar pero todavía tienen cosas (de origen o de destino). */
 export function ambientesConPacksBorrados(
   nueva: MudanzaConfig,
-  packs: Pick<MudanzaPack, "letra">[],
+  items: Pick<MudanzaItem, "letra" | "ambienteDestino">[],
 ): string[] {
   const quedan = new Set(nueva.ambientes.map((a) => a.letra));
-  return [...new Set(packs.map((p) => p.letra).filter((l) => !quedan.has(l)))];
+  const usadas = items.flatMap((p) => [p.letra, p.ambienteDestino].filter((x): x is string => Boolean(x)));
+  return [...new Set(usadas.filter((l) => !quedan.has(l)))];
 }
 
 /* ───────────── Estadísticas ───────────── */
 
 export type MudanzaResumen = {
   total: number;
+  packs: number;
+  muebles: number;
   conFoto: number;
+  fragiles: number;
+  /** Lo que se lleva, por estado del traslado. */
+  traslado: { id: MudanzaEstado; nombre: string; cantidad: number }[];
+  aLlevar: number;
+  /** Tirar / regalar / vender: cuántos hay y cuántos ya se resolvieron. */
+  acciones: { id: MudanzaAccion; nombre: string; cantidad: number; hechos: number }[];
   porAmbiente: { letra: string; nombre: string; cantidad: number }[];
+  porAmbienteDestino: { letra: string | null; nombre: string; cantidad: number }[];
   porUso: { id: MudanzaUso | null; nombre: string; cantidad: number }[];
   porDestino: { id: string | null; nombre: string; cantidad: number }[];
-  /** Filas = uso, columnas = destino (clave "-" = sin destino). */
+  /** Filas = uso, columnas = destino (clave "-" = sin destino). Sólo PACKs que se llevan. */
   cruce: { uso: MudanzaUso | null; celdas: Record<string, number> }[];
-  /** No se usan nunca pero no van a depósito ni a donar: candidatas a archivar. */
+  /** PACKs que no se usan nunca pero no van al depósito: candidatos a archivar. */
   paraArchivar: string[];
   sinUso: string[];
   sinDestino: string[];
   sinFoto: string[];
 };
 
-export function calcularResumen(packs: MudanzaPack[], config: MudanzaConfig): MudanzaResumen {
-  const porAmbiente = config.ambientes.map((a) => ({
-    letra: a.letra,
-    nombre: a.nombre,
-    cantidad: packs.filter((p) => p.letra === a.letra).length,
-  }));
+export function calcularResumen(items: MudanzaItem[], config: MudanzaConfig): MudanzaResumen {
+  const llevar = items.filter((p) => p.accion === "LLEVAR");
+  const packsLlevar = llevar.filter((p) => p.tipo === "PACK");
   const usos: (MudanzaUso | null)[] = ["SIEMPRE", "A_VECES", "NUNCA", null];
-  const porUso = usos.map((id) => ({ id, nombre: nombreUso(id), cantidad: packs.filter((p) => p.uso === id).length }));
   const destinos: (string | null)[] = [...config.destinos.map((d) => d.id), null];
-  const porDestino = destinos.map((id) => ({
-    id,
-    nombre: nombreDestino(config, id),
-    cantidad: packs.filter((p) => (p.destino ?? null) === id).length,
-  }));
   const cruce = usos.map((uso) => {
     const celdas: Record<string, number> = {};
     for (const d of destinos) {
-      celdas[d ?? "-"] = packs.filter((p) => p.uso === uso && (p.destino ?? null) === d).length;
+      celdas[d ?? "-"] = packsLlevar.filter((p) => p.uso === uso && (p.destino ?? null) === d).length;
     }
     return { uso, celdas };
   });
-  const archivo = new Set(["deposito", "donar"]);
+  const ambDest: (string | null)[] = [...config.ambientes.map((a) => a.letra), null];
   return {
-    total: packs.length,
-    conFoto: packs.filter((p) => p.fotos.length > 0).length,
-    porAmbiente,
-    porUso,
-    porDestino,
+    total: items.length,
+    packs: items.filter((p) => p.tipo === "PACK").length,
+    muebles: items.filter((p) => p.tipo === "MUEBLE").length,
+    conFoto: items.filter((p) => p.fotos.length > 0).length,
+    fragiles: items.filter((p) => p.fragil).length,
+    traslado: MUDANZA_ESTADOS.map((e) => ({ id: e.id, nombre: e.nombre, cantidad: llevar.filter((p) => p.estado === e.id).length })),
+    aLlevar: llevar.length,
+    acciones: MUDANZA_ACCIONES.filter((a) => a.id !== "LLEVAR").map((a) => {
+      const de = items.filter((p) => p.accion === a.id);
+      return { id: a.id, nombre: a.nombre, cantidad: de.length, hechos: de.filter((p) => p.resuelto).length };
+    }),
+    porAmbiente: config.ambientes.map((a) => ({
+      letra: a.letra,
+      nombre: a.nombre,
+      cantidad: items.filter((p) => p.letra === a.letra).length,
+    })),
+    porAmbienteDestino: ambDest.map((l) => ({
+      letra: l,
+      nombre: l ? nombreAmbiente(config, l) : "Sin definir",
+      cantidad: llevar.filter((p) => (p.ambienteDestino ?? null) === l).length,
+    })),
+    porUso: usos.map((id) => ({ id, nombre: nombreUso(id), cantidad: packsLlevar.filter((p) => p.uso === id).length })),
+    porDestino: destinos.map((id) => ({
+      id,
+      nombre: nombreDestino(config, id),
+      cantidad: packsLlevar.filter((p) => (p.destino ?? null) === id).length,
+    })),
     cruce,
-    paraArchivar: packs
-      .filter((p) => p.uso === "NUNCA" && !(p.destino && archivo.has(p.destino)))
-      .map((p) => p.codigo),
-    sinUso: packs.filter((p) => !p.uso).map((p) => p.codigo),
-    sinDestino: packs.filter((p) => !p.destino).map((p) => p.codigo),
-    sinFoto: packs.filter((p) => p.fotos.length === 0).map((p) => p.codigo),
+    paraArchivar: packsLlevar.filter((p) => p.uso === "NUNCA" && p.destino !== "deposito").map((p) => p.id),
+    sinUso: packsLlevar.filter((p) => !p.uso).map((p) => p.id),
+    sinDestino: llevar.filter((p) => !p.ambienteDestino).map((p) => p.id),
+    sinFoto: items.filter((p) => p.fotos.length === 0).map((p) => p.id),
   };
 }

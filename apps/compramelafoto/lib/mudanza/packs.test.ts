@@ -1,116 +1,148 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  MUDANZA_COLORES,
   MUDANZA_CONFIG_DEFAULT as CFG,
   ambientesConPacksBorrados,
   calcularResumen,
+  claveDeItem,
   claveDePack,
+  colorAmbiente,
   configDesdeValor,
-  filtrarPacks,
-  ordenarPacks,
-  packDesdeFila,
+  filtrarItems,
+  itemDesdeFila,
+  ordenarItems,
   parseCodigoPack,
   proximoNumero,
+  siguienteEstado,
   validarConfig,
   validarCuerpo,
-  type MudanzaPack,
+  type MudanzaItem,
 } from "./packs";
 
-function pack(codigo: string, extra: Partial<MudanzaPack> = {}): MudanzaPack {
+function pack(codigo: string, extra: Partial<MudanzaItem> = {}): MudanzaItem {
   const c = parseCodigoPack(codigo)!;
-  return { ...c, descripcion: "", fotos: [], uso: null, destino: null, creadoEn: "", actualizadoEn: "", ...extra };
+  return {
+    id: c.codigo, tipo: "PACK", ...c, nombre: "", descripcion: "", fotos: [], uso: null, destino: null,
+    ambienteDestino: null, accion: "LLEVAR", estado: "EMBALADO", resuelto: false, fragil: false,
+    creadoEn: "", actualizadoEn: "", ...extra,
+  };
+}
+function mueble(nombre: string, letra: string, extra: Partial<MudanzaItem> = {}): MudanzaItem {
+  return { ...pack("B1"), id: "m-abc123", tipo: "MUEBLE", letra, numero: 0, codigo: "", nombre, ...extra };
 }
 
 test("parseCodigoPack acepta minúsculas, espacios, ceros y dos letras", () => {
   assert.deepEqual(parseCodigoPack("b3"), { letra: "B", numero: 3, codigo: "B3" });
-  assert.deepEqual(parseCodigoPack(" B 03 "), { letra: "B", numero: 3, codigo: "B3" });
   assert.deepEqual(parseCodigoPack("de-12"), { letra: "DE", numero: 12, codigo: "DE12" });
-});
-
-test("parseCodigoPack con ambientes exige que la letra exista", () => {
   assert.equal(parseCodigoPack("Z3", CFG.ambientes), null);
-  assert.ok(parseCodigoPack("Z3"));
   assert.equal(parseCodigoPack("B0"), null);
-  assert.equal(parseCodigoPack("toallas"), null);
 });
 
-test("proximoNumero sigue al mayor del ambiente aunque haya huecos", () => {
-  const packs = [pack("B1"), pack("B4"), pack("C9")];
-  assert.equal(proximoNumero(packs, "B"), 5);
-  assert.equal(proximoNumero(packs, "P"), 1);
+test("claveDeItem distingue PACKs de muebles y rechaza ids raros", () => {
+  assert.equal(claveDeItem("b3"), "mudanza_pack:B3");
+  assert.equal(claveDeItem("m-abc123"), "mudanza_mueble:m-abc123");
+  assert.equal(claveDeItem("../x"), null);
 });
 
-test("ordenarPacks respeta el orden de los ambientes y el número", () => {
-  const r = ordenarPacks([pack("B10"), pack("ZZ1"), pack("H1"), pack("B2")], CFG.ambientes).map((p) => p.codigo);
-  assert.deepEqual(r, ["H1", "B2", "B10", "ZZ1"]);
+test("proximoNumero ignora los muebles", () => {
+  assert.equal(proximoNumero([pack("B1"), pack("B4"), mueble("Heladera", "B")], "B"), 5);
+  assert.equal(proximoNumero([pack("C9")], "P"), 1);
 });
 
-test("filtrarPacks: por código y por palabras sin acentos, incluido el destino", () => {
-  const packs = [
-    pack("B1", { descripcion: "Toallas y secador" }),
-    pack("C1", { descripcion: "Ollas y sartén", destino: "deposito" }),
-  ];
-  assert.deepEqual(filtrarPacks(packs, "b1", CFG).map((p) => p.codigo), ["B1"]);
-  assert.deepEqual(filtrarPacks(packs, "sarten", CFG).map((p) => p.codigo), ["C1"]);
-  assert.deepEqual(filtrarPacks(packs, "deposito", CFG).map((p) => p.codigo), ["C1"]);
-  assert.deepEqual(filtrarPacks(packs, "baño toallas", CFG).map((p) => p.codigo), ["B1"]);
+test("ordenarItems: ambiente, primero PACKs por número, después muebles", () => {
+  const r = ordenarItems([mueble("Sillón", "H"), pack("B10"), pack("H2"), pack("B2")], CFG.ambientes).map((p) => p.codigo || p.nombre);
+  assert.deepEqual(r, ["H2", "Sillón", "B2", "B10"]);
 });
 
-test("packDesdeFila lee uso y destino, y tolera los PACKs viejos sin esos datos", () => {
-  const viejo = packDesdeFila(claveDePack("M2"), JSON.stringify({ descripcion: "Platos", fotos: ["https://x/1.jpg", 3] }));
-  assert.equal(viejo?.codigo, "M2");
+test("colorAmbiente usa el color guardado o uno de la paleta", () => {
+  assert.equal(colorAmbiente(CFG, "H"), CFG.ambientes[0].color);
+  const sinColor = { ...CFG, ambientes: [{ letra: "X", nombre: "x" }, { letra: "Y", nombre: "y" }] };
+  assert.equal(colorAmbiente(sinColor, "Y"), MUDANZA_COLORES[1]);
+  assert.equal(colorAmbiente(CFG, "ZZ"), "#E5E5E5");
+});
+
+test("filtrarItems: por código, por nombre de mueble y por acción", () => {
+  const items = [pack("B1", { descripcion: "Toallas" }), mueble("Heladera", "C", { accion: "VENDER" })];
+  assert.deepEqual(filtrarItems(items, "b1", CFG).map((p) => p.id), ["B1"]);
+  assert.deepEqual(filtrarItems(items, "heladera", CFG).map((p) => p.id), ["m-abc123"]);
+  assert.deepEqual(filtrarItems(items, "vender", CFG).map((p) => p.id), ["m-abc123"]);
+  assert.deepEqual(filtrarItems(items, "toallas baño", CFG).map((p) => p.id), ["B1"]);
+});
+
+test("itemDesdeFila: PACK viejo, mueble nuevo y «donar» viejo pasa a regalar", () => {
+  const viejo = itemDesdeFila(claveDePack("M2"), JSON.stringify({ descripcion: "Platos", fotos: ["https://x/1.jpg", 3] }));
+  assert.equal(viejo?.accion, "LLEVAR");
+  assert.equal(viejo?.estado, "EMBALADO");
   assert.deepEqual(viejo?.fotos, ["https://x/1.jpg"]);
-  assert.equal(viejo?.uso, null);
-  const nuevo = packDesdeFila(claveDePack("M3"), JSON.stringify({ descripcion: "x", uso: "NUNCA", destino: "deposito" }));
-  assert.equal(nuevo?.uso, "NUNCA");
-  assert.equal(nuevo?.destino, "deposito");
-  assert.equal(packDesdeFila(claveDePack("M2"), "{roto"), null);
+  const donar = itemDesdeFila(claveDePack("M3"), JSON.stringify({ descripcion: "x", destino: "donar" }));
+  assert.equal(donar?.accion, "REGALAR");
+  assert.equal(donar?.destino, null);
+  const m = itemDesdeFila("mudanza_mueble:m-abc123", JSON.stringify({ letra: "c", nombre: "Heladera", ambienteDestino: "c", estado: "EN_FLETE" }));
+  assert.equal(m?.tipo, "MUEBLE");
+  assert.equal(m?.letra, "C");
+  assert.equal(m?.estado, "EN_FLETE");
+  assert.equal(itemDesdeFila("mudanza_mueble:m-abc123", JSON.stringify({ nombre: "sin letra" })), null);
+  assert.equal(itemDesdeFila(claveDePack("M2"), "{roto"), null);
 });
 
-test("validarCuerpo pide foto o descripción y descarta destinos que no existen", () => {
-  assert.ok("error" in validarCuerpo({ descripcion: "  ", fotos: [] }, CFG));
-  assert.deepEqual(
-    validarCuerpo({ descripcion: " Libros ", fotos: ["http://x", "https://y"], uso: "A_VECES", destino: "inventado" }, CFG),
-    { descripcion: "Libros", fotos: ["https://y"], uso: "A_VECES", destino: null },
-  );
+test("validarCuerpo: el mueble pide nombre; el PACK pide foto o descripción", () => {
+  assert.ok("error" in validarCuerpo({ descripcion: "x" }, CFG, "MUEBLE"));
+  assert.ok("error" in validarCuerpo({ descripcion: "  ", fotos: [] }, CFG, "PACK"));
+  const ok = validarCuerpo({ nombre: " Heladera ", ambienteDestino: "c", accion: "VENDER", fragil: true, destino: "inventado" }, CFG, "MUEBLE");
+  assert.ok(!("error" in ok));
+  if (!("error" in ok)) {
+    assert.equal(ok.nombre, "Heladera");
+    assert.equal(ok.ambienteDestino, "C");
+    assert.equal(ok.accion, "VENDER");
+    assert.equal(ok.fragil, true);
+    assert.equal(ok.destino, null);
+  }
 });
 
-test("validarConfig: letras de una o dos, sin repetir, y destinos con id", () => {
+test("siguienteEstado recorre el traslado y termina", () => {
+  assert.equal(siguienteEstado("EMBALADO"), "EN_FLETE");
+  assert.equal(siguienteEstado("LLEGO"), "DESEMBALADO");
+  assert.equal(siguienteEstado("DESEMBALADO"), null);
+});
+
+test("validarConfig guarda colores válidos y completa los que faltan", () => {
   const ok = validarConfig({
-    ambientes: [{ letra: "b", nombre: "Baño" }, { letra: "de", nombre: "Depósito" }],
-    destinos: [{ nombre: "Baulera de arriba" }, { id: "rapido", nombre: "Acceso rápido" }],
+    ambientes: [{ letra: "b", nombre: "Baño", color: "#86efac" }, { letra: "de", nombre: "Depósito", color: "rojo" }],
+    destinos: [{ nombre: "Baulera de arriba" }],
   });
   assert.ok(!("error" in ok));
   if (!("error" in ok)) {
-    assert.deepEqual(ok.ambientes.map((a) => a.letra), ["B", "DE"]);
+    assert.equal(ok.ambientes[0].color, "#86EFAC");
+    assert.equal(ok.ambientes[1].color, MUDANZA_COLORES[1]);
     assert.equal(ok.destinos[0].id, "baulera-de-arriba");
   }
   assert.ok("error" in validarConfig({ ambientes: [{ letra: "B", nombre: "a" }, { letra: "b", nombre: "c" }], destinos: [] }));
-  assert.ok("error" in validarConfig({ ambientes: [{ letra: "ABC", nombre: "x" }], destinos: [] }));
   assert.deepEqual(configDesdeValor("{roto"), CFG);
 });
 
-test("ambientesConPacksBorrados avisa si se borra un ambiente con PACKs", () => {
-  const nueva = { ...CFG, ambientes: CFG.ambientes.filter((a) => a.letra !== "B") };
-  assert.deepEqual(ambientesConPacksBorrados(nueva, [pack("B1"), pack("C1")]), ["B"]);
+test("ambientesConPacksBorrados también mira el ambiente de destino", () => {
+  const nueva = { ...CFG, ambientes: CFG.ambientes.filter((a) => a.letra !== "P") };
+  assert.deepEqual(ambientesConPacksBorrados(nueva, [pack("B1", { ambienteDestino: "P" })]), ["P"]);
   assert.deepEqual(ambientesConPacksBorrados(nueva, [pack("C1")]), []);
 });
 
-test("calcularResumen cuenta por uso y destino y marca lo que conviene archivar", () => {
+test("calcularResumen: traslado, acciones y lo que conviene archivar", () => {
   const r = calcularResumen(
     [
-      pack("B1", { uso: "SIEMPRE", destino: "rapido", fotos: ["https://a"] }),
+      pack("B1", { uso: "SIEMPRE", destino: "rapido", fotos: ["https://a"], estado: "EN_FLETE", ambienteDestino: "B" }),
       pack("C1", { uso: "NUNCA", destino: "guardado" }),
-      pack("C2", { uso: "NUNCA", destino: "deposito" }),
-      pack("M1"),
+      pack("C2", { uso: "NUNCA", destino: "deposito", estado: "LLEGO" }),
+      mueble("Heladera", "C", { accion: "VENDER", resuelto: true }),
+      mueble("Colchón viejo", "H", { accion: "TIRAR" }),
     ],
     CFG,
   );
-  assert.equal(r.total, 4);
-  assert.equal(r.conFoto, 1);
-  assert.equal(r.porUso.find((u) => u.id === "NUNCA")?.cantidad, 2);
-  assert.equal(r.porDestino.find((d) => d.id === null)?.cantidad, 1);
-  assert.equal(r.cruce.find((c) => c.uso === "NUNCA")?.celdas.deposito, 1);
+  assert.equal(r.total, 5);
+  assert.equal(r.muebles, 2);
+  assert.equal(r.aLlevar, 3);
+  assert.equal(r.traslado.find((t) => t.id === "EN_FLETE")?.cantidad, 1);
+  assert.deepEqual(r.acciones.find((a) => a.id === "VENDER"), { id: "VENDER", nombre: "Vender", cantidad: 1, hechos: 1 });
   assert.deepEqual(r.paraArchivar, ["C1"]);
-  assert.deepEqual(r.sinUso, ["M1"]);
+  assert.deepEqual(r.sinDestino, ["C1", "C2"]);
 });

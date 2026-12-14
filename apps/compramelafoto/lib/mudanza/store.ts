@@ -3,11 +3,12 @@ import { prisma } from "@/lib/prisma";
 import {
   MUDANZA_CONFIG_KEY,
   MUDANZA_KEY_PREFIX,
+  MUDANZA_MUEBLE_PREFIX,
   configDesdeValor,
-  ordenarPacks,
-  packDesdeFila,
+  itemDesdeFila,
+  ordenarItems,
   type MudanzaConfig,
-  type MudanzaPack,
+  type MudanzaItem,
 } from "./packs";
 
 export async function leerConfigMudanza(): Promise<MudanzaConfig> {
@@ -24,13 +25,14 @@ export async function guardarConfigMudanza(config: MudanzaConfig): Promise<void>
   });
 }
 
-export async function leerPacksMudanza(config: MudanzaConfig): Promise<MudanzaPack[]> {
+/** PACKs y muebles, ordenados por ambiente. */
+export async function leerPacksMudanza(config: MudanzaConfig): Promise<MudanzaItem[]> {
   const filas = await prisma.systemSettings.findMany({
-    where: { key: { startsWith: MUDANZA_KEY_PREFIX } },
+    where: { OR: [{ key: { startsWith: MUDANZA_KEY_PREFIX } }, { key: { startsWith: MUDANZA_MUEBLE_PREFIX } }] },
     select: { key: true, value: true },
   });
-  return ordenarPacks(
-    filas.map((f) => packDesdeFila(f.key, f.value)).filter((p): p is MudanzaPack => p !== null),
+  return ordenarItems(
+    filas.map((f) => itemDesdeFila(f.key, f.value)).filter((p): p is MudanzaItem => p !== null),
     config.ambientes,
   );
 }
