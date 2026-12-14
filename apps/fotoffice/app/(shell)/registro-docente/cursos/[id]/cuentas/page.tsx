@@ -121,11 +121,11 @@ export default async function CuentasCursoPage({
                         <td className="whitespace-nowrap p-2">
                           {e.estado === "INVITADO" || e.estado === "INVITACION_VENCIDA" || e.estado === "ENVIO_FALLIDO" ? (
                             <>
-                              <button formAction={invitarAction} name="reenviar" value={e.estudianteId} formNoValidate className="fo-btn fo-btn-ghost">
+                              <button form="form-reenviar" name="reenviar" value={e.estudianteId} className="fo-btn fo-btn-ghost">
                                 Reenviar
                               </button>
                               {e.estado === "INVITADO" ? (
-                                <button formAction={revocarAction} name="estudianteId" value={e.estudianteId} formNoValidate className="fo-btn fo-btn-ghost">
+                                <button form="form-anular" name="estudianteId" value={e.estudianteId} className="fo-btn fo-btn-ghost">
                                   Anular
                                 </button>
                               ) : null}
@@ -149,6 +149,20 @@ export default async function CuentasCursoPage({
             ) : null}
           </form>
         )}
+
+        {puedeEditar ? (
+          <>
+            {/* Formularios aparte para «Reenviar» y «Anular» (los botones apuntan con `form=`): así Enter en un correo sólo guarda. */}
+            <form id="form-reenviar" action={invitarAction} className="hidden">
+              <input type="hidden" name="cursoId" value={c.id} />
+              <input type="hidden" name="volver" value={volver} />
+            </form>
+            <form id="form-anular" action={revocarAction} className="hidden">
+              <input type="hidden" name="cursoId" value={c.id} />
+              <input type="hidden" name="volver" value={volver} />
+            </form>
+          </>
+        ) : null}
 
         {puedeEditar && estudiantes.length > 0 ? (
           <details className="rounded border border-[var(--fo-border)] p-3">
