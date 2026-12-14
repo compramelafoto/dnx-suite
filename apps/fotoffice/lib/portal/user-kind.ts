@@ -21,7 +21,11 @@ export type FotofficeUserKind =
   | "MEMBER"
   /** No es equipo ni socio activo, pero tiene cursos. Va a Mis cursos en el portal. */
   | "STUDENT"
-  /** No es ninguna de las dos cosas: fotógrafo nuevo, se le prepara su workspace. */
+  /** Estudiante de un curso de secundaria de una docente, con su cuenta vinculada. Va a Mis cursos. */
+  | "ESTUDIANTE_DOCENTE"
+  /** Sólo pidió su alta con el código de un curso y la docente todavía no la confirmó. Espera. */
+  | "SOLICITUD_PENDIENTE"
+  /** No es ninguna de las anteriores: fotógrafo nuevo, se le prepara su workspace. */
   | "NEW";
 
 export async function resolveFotofficeUserKind(userId: number): Promise<FotofficeUserKind> {
@@ -37,5 +41,18 @@ export async function resolveFotofficeUserKind(userId: number): Promise<Fotoffic
     select: { id: true },
   });
   if (member) return "MEMBER";
-  return (await tieneCursos(userId)) ? "STUDENT" : "NEW";
+  if (await tieneCursos(userId)) return "STUDENT";
+
+  // Estudiantes del registro docente. Son menores: jamás pueden caer en "NEW", que es el que
+  // ofrece crear una institución. Sólo cuenta quien sigue en el padrón (sin baja).
+  const estudiante = await prisma.docenteEstudiante.findFirst({
+    where: { userId, bajaAt: null },
+    select: { id: true },
+  });
+  if (estudiante) return "ESTUDIANTE_DOCENTE";
+  const solicitud = await prisma.docenteSolicitudAlta.findFirst({
+    where: { userId, estado: "PENDIENTE" },
+    select: { id: true },
+  });
+  return solicitud ? "SOLICITUD_PENDIENTE" : "NEW";
 }

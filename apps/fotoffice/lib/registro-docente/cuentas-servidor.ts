@@ -477,3 +477,57 @@ export async function estadoEnCurso(
   const pendiente = await prisma.docenteSolicitudAlta.findFirst({ where: { workspaceId, cursoId, userId, estado: "PENDIENTE" } });
   return pendiente ? "PENDIENTE" : "NINGUNA";
 }
+
+export type EstudianteDeLaCuenta = {
+  estudianteId: string;
+  /** Nombre del propio estudiante, para saludarlo. */
+  nombre: string;
+  curso: string;
+  escuela: string;
+  docente: string;
+  cicloLectivo: number;
+  workspace: { id: string; name: string };
+};
+
+/**
+ * Los cursos en los que ESTA cuenta es estudiante (vinculada y sin baja), del ciclo más reciente
+ * al más viejo. Es lo único que ve un estudiante menor de edad: filtra por `userId` y el `select`
+ * es explícito, así que nunca sale `notaPrivada`, `dni` ni `reglas`.
+ */
+export async function estudiantesDeLaCuenta(userId: number): Promise<EstudianteDeLaCuenta[]> {
+  const filas = await prisma.docenteEstudiante.findMany({
+    where: { userId, bajaAt: null },
+    select: { id: true, workspaceId: true, cursoId: true, nombre: true, apellido: true },
+  });
+  if (filas.length === 0) return [];
+  const [cursos, workspaces] = await Promise.all([
+    prisma.docenteCurso.findMany({
+      where: { id: { in: filas.map((f) => f.cursoId) } },
+      select: { id: true, workspaceId: true, cicloLectivo: true },
+    }),
+    prisma.workspace.findMany({
+      where: { id: { in: [...new Set(filas.map((f) => f.workspaceId))] } },
+      select: { id: true, name: true },
+    }),
+  ]);
+  const cicloDe = new Map(cursos.map((c) => [c.id, c.cicloLectivo]));
+  const nombreDe = new Map(workspaces.map((w) => [w.id, w.name]));
+
+  const resultado: EstudianteDeLaCuenta[] = [];
+  for (const f of filas) {
+    const datos = await datosDeLaDocente(f.workspaceId, f.cursoId);
+    const ciclo = cicloDe.get(f.cursoId);
+    // Un curso que ya no existe (o sin escuela) no se muestra: no hay nada que mostrar.
+    if (!datos || ciclo === undefined) continue;
+    resultado.push({
+      estudianteId: f.id,
+      nombre: `${f.nombre} ${f.apellido}`.trim(),
+      curso: datos.curso,
+      escuela: datos.escuela,
+      docente: datos.docente,
+      cicloLectivo: ciclo,
+      workspace: { id: f.workspaceId, name: nombreDe.get(f.workspaceId) ?? datos.docente },
+    });
+  }
+  return resultado.sort((a, b) => b.cicloLectivo - a.cicloLectivo);
+}

@@ -515,3 +515,34 @@ describe("código del curso y solicitudes de alta", () => {
     expect(curso().codigoAltaActivo).toBe(false);
   });
 });
+
+describe("estudiantesDeLaCuenta", () => {
+  it("lista sólo los estudiantes vinculados a la cuenta, del ciclo más reciente al más viejo", async () => {
+    B.datos.docenteCurso![0]!.cicloLectivo = 2025;
+    B.datos.docenteCurso!.push({ id: "cur-2", workspaceId: "ws-1", escuelaId: "esc-1", anio: "4°", division: null, materia: "Taller", turno: null, cicloLectivo: 2026 });
+    estudiantes().push(
+      { id: "v1", workspaceId: "ws-1", cursoId: "cur-1", apellido: "Gómez", nombre: "Lola", userId: 9, bajaAt: null },
+      { id: "v2", workspaceId: "ws-1", cursoId: "cur-2", apellido: "Gómez", nombre: "Lola", userId: 9, bajaAt: null },
+      { id: "otro", workspaceId: "ws-1", cursoId: "cur-1", apellido: "Ajeno", nombre: "Pedro", userId: 10, bajaAt: null },
+    );
+    const r = await K.estudiantesDeLaCuenta(9);
+    expect(r.map((x) => [x.estudianteId, x.cicloLectivo])).toEqual([["v2", 2026], ["v1", 2025]]);
+    expect(r[1]).toMatchObject({
+      curso: "3° B · Fotografía",
+      escuela: "Escuela Normal N.° 12",
+      docente: "Prof. Ana",
+      workspace: { id: "ws-1", name: "Taller Ana" },
+    });
+  });
+
+  it("no incluye a quien está dado de baja ni devuelve datos privados", async () => {
+    estudiantes().push({ id: "b1", workspaceId: "ws-1", cursoId: "cur-1", apellido: "Gómez", nombre: "Lola", userId: 9, bajaAt: new Date(), notaPrivada: "x", dni: "1" });
+    const espia = vi.spyOn(B.prisma.docenteEstudiante, "findMany");
+    expect(await K.estudiantesDeLaCuenta(9)).toEqual([]);
+    const arg = espia.mock.calls[0]![0] as { where: unknown; select: Record<string, unknown> };
+    expect(arg.where).toEqual({ userId: 9, bajaAt: null });
+    expect(Object.keys(arg.select)).not.toEqual(expect.arrayContaining(["notaPrivada"]));
+    for (const prohibido of ["notaPrivada", "dni", "reglas"]) expect(arg.select).not.toHaveProperty(prohibido);
+    espia.mockRestore();
+  });
+});

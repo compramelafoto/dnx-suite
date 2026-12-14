@@ -307,3 +307,22 @@ export function resolveStudentPortalMenu(opciones: { asociarseHref: string | nul
   }
   return items;
 }
+
+/**
+ * El menú del estudiante de secundaria vinculado por el registro docente: un solo ítem. Es menor
+ * de edad y sólo ve lo suyo; ninguna sección de socios ni de cursos pagos le corresponde.
+ */
+export function resolveEstudianteDocentePortalMenu(): ResolvedPortalItem[] {
+  return [
+    {
+      order: 10,
+      label: "Mis cursos",
+      href: "/portal/mis-cursos",
+      description: "Tus cursos y los trabajos prácticos de tu docente.",
+      icon: "school",
+      built: true,
+      primary: true,
+      state: "DISPONIBLE",
+    },
+  ];
+}

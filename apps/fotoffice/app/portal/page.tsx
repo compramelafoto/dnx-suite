@@ -3,6 +3,7 @@ import { prisma } from "@repo/db";
 import { requireAuth } from "@/lib/auth";
 import { loadPortalContext } from "@/lib/portal/access";
 import { tieneCursos } from "@/lib/course-classroom/alumno";
+import { destinoDelEstudianteDocente } from "@/lib/portal/destination";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { hasOwnBusiness, listUserProfiles } from "@/lib/portal/profiles";
 import { loadMemberBalance } from "@/lib/membership/balance";
@@ -56,6 +57,9 @@ export default async function PortalPage() {
     // Quien no es socio no tiene nada que hacer acá. Si administra una institución se lo
     // devuelve a su panel; si no, al inicio de sesión.
     const kind = await resolveFotofficeUserKind(user.id);
+    // El estudiante del registro docente va a Mis cursos (o a la espera): nunca a `/login`.
+    const destinoEstudiante = destinoDelEstudianteDocente(kind);
+    if (destinoEstudiante) redirect(destinoEstudiante);
     redirect(kind === "TEAM" ? "/workspace" : "/login");
   }
 

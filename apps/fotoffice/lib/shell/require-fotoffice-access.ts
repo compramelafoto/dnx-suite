@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { hasAppAccess, requireAuth } from "@/lib/auth";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
-import { PORTAL_HOME } from "@/lib/portal/destination";
+import { PORTAL_HOME, destinoDelEstudianteDocente } from "@/lib/portal/destination";
 
 /**
  * Quién puede entrar al panel de FotOffice.
@@ -16,6 +16,10 @@ export async function requireFotofficePanelUser() {
     redirect("/login?forbiddenApp=fotoffice");
   }
   // Un socio no entra al panel administrativo: su lugar es el portal.
-  if ((await resolveFotofficeUserKind(user.id)) === "MEMBER") redirect(PORTAL_HOME);
+  const kind = await resolveFotofficeUserKind(user.id);
+  if (kind === "MEMBER") redirect(PORTAL_HOME);
+  // Un estudiante del registro docente (menor) tampoco entra al panel.
+  const destinoEstudiante = destinoDelEstudianteDocente(kind);
+  if (destinoEstudiante) redirect(destinoEstudiante);
   return user;
 }

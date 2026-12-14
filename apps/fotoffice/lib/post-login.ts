@@ -8,7 +8,7 @@ import { findClaimableMembership } from "@/lib/portal/claim";
 import { isFotofficePlatformAdminRole, resolvePlatformRole } from "@/lib/fotoffice-roles";
 import { safeFotofficeNextPath } from "@/lib/google-login";
 import { resolveInvitationContinuityPath } from "@/lib/members/invitation-continuity-resolve";
-import { resolvePortalDestination } from "@/lib/portal/destination";
+import { destinoDelEstudianteDocente, resolvePortalDestination } from "@/lib/portal/destination";
 import { resolveTeamInvitationContinuityPath } from "@/lib/team/continuity";
 import { readProfileChoice } from "@/lib/portal/profile-choice";
 import { canManageWorkspaceSettings } from "@/lib/workspace-settings-access";
@@ -135,6 +135,12 @@ export async function resolveFotofficePostLoginDestination(params: {
   // Alguien que compró un curso y no es socio ni equipo: su lugar es Mis cursos. Va después
   // de `/soy-socio` a propósito: si además es un socio sin vincular, eso se resuelve primero.
   if (kind === "STUDENT") return { path: "/portal/cursos", workspaceId: null };
+
+  // Estudiantes del registro docente (menores): su lugar es Mis cursos, o la espera si la
+  // docente todavía no los confirmó. Nunca `/bienvenida`, `/onboarding` ni el panel: ni siquiera
+  // un `next` guardado los saca de acá.
+  const destinoEstudiante = destinoDelEstudianteDocente(kind);
+  if (destinoEstudiante) return { path: destinoEstudiante, workspaceId: null };
 
   /*
     Hasta acá no se reconoció a nadie: ni equipo, ni socio, ni invitación pendiente. Antes el

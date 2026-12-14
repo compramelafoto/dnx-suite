@@ -12,6 +12,8 @@ const {
   legacyCountMock,
   memberFindFirstMock,
   tieneCursosMock,
+  estudianteFindFirstMock,
+  solicitudFindFirstMock,
 } = vi.hoisted(() => ({
   userFindUniqueMock: vi.fn(),
   workspaceMembershipFindManyMock: vi.fn(),
@@ -24,6 +26,8 @@ const {
   legacyCountMock: vi.fn(async () => 0),
   memberFindFirstMock: vi.fn(async () => null),
   tieneCursosMock: vi.fn(async () => false),
+  estudianteFindFirstMock: vi.fn(async () => null),
+  solicitudFindFirstMock: vi.fn(async () => null),
 }));
 
 vi.mock("@/lib/course-classroom/alumno", () => ({ tieneCursos: tieneCursosMock }));
@@ -60,6 +64,8 @@ vi.mock("@repo/db", () => ({
       count: legacyCountMock,
     },
     member: { findFirst: memberFindFirstMock },
+    docenteEstudiante: { findFirst: estudianteFindFirstMock },
+    docenteSolicitudAlta: { findFirst: solicitudFindFirstMock },
     workspace: { create: workspaceCreateMock },
     fotofficeWorkspaceBranding: {
       findUnique: brandingFindUniqueMock,
@@ -81,6 +87,8 @@ function resetMocks() {
   brandingFindUniqueMock.mockReset();
   brandingCreateMock.mockReset();
   tieneCursosMock.mockReset().mockResolvedValue(false);
+  estudianteFindFirstMock.mockReset().mockResolvedValue(null);
+  solicitudFindFirstMock.mockReset().mockResolvedValue(null);
 }
 
 describe("resolveFotofficePostLoginDestination — A: post-login apunta al shell correcto", () => {
@@ -259,5 +267,36 @@ describe("resolveFotofficePostLoginDestination — alumno", () => {
     tieneCursosMock.mockResolvedValue(true);
     const dest = await resolveFotofficePostLoginDestination({ userId: 3 });
     expect(dest).toEqual({ path: "/portal/cursos", workspaceId: null });
+  });
+});
+
+describe("resolveFotofficePostLoginDestination — estudiante del registro docente", () => {
+  beforeEach(resetMocks);
+  const usuario = { id: 4, email: "lola@example.com", name: "Lola", role: "CUSTOMER", globalRole: "USER" };
+
+  it("vinculado va a Mis cursos y nunca a la bienvenida ni al onboarding", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(usuario);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    estudianteFindFirstMock.mockResolvedValue({ id: "e1" });
+    const dest = await resolveFotofficePostLoginDestination({ userId: 4 });
+    expect(dest).toEqual({ path: "/portal/mis-cursos", workspaceId: null });
+    expect(workspaceCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("con sólo una solicitud pendiente va a la pantalla de espera", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(usuario);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    solicitudFindFirstMock.mockResolvedValue({ id: "s1" });
+    const dest = await resolveFotofficePostLoginDestination({ userId: 4 });
+    expect(dest).toEqual({ path: "/estudiantes/espera", workspaceId: null });
+    expect(workspaceCreateMock).not.toHaveBeenCalled();
+  });
+
+  it("un `next` hacia el panel no lo saca de Mis cursos", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(usuario);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    estudianteFindFirstMock.mockResolvedValue({ id: "e1" });
+    const dest = await resolveFotofficePostLoginDestination({ userId: 4, next: "/workspace" });
+    expect(dest.path).toBe("/portal/mis-cursos");
   });
 });
