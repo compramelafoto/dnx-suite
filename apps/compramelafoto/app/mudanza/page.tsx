@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
-import { esAdminMudanza } from "@/app/api/mudanza/_auth";
+import { accesoMudanza } from "@/app/api/mudanza/_auth";
 import MudanzaClient from "./MudanzaClient";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,10 @@ export const viewport: Viewport = {
 };
 
 export default async function MudanzaPage() {
-  if (!(await getAuthUser())) redirect("/login?redirect=/mudanza");
-  if (!(await esAdminMudanza())) redirect("/");
-  return <MudanzaClient />;
+  const acceso = await accesoMudanza();
+  if (!acceso) {
+    if (!(await getAuthUser())) redirect("/login?redirect=/mudanza");
+    redirect("/");
+  }
+  return <MudanzaClient esDueno={acceso === "dueno"} />;
 }

@@ -10,6 +10,8 @@ import {
   colorAmbiente,
   configDesdeValor,
   filtrarItems,
+  validarCuerpo,
+  textoMedidas,
   itemDesdeFila,
   ordenarItems,
   parseCodigoPack,
@@ -24,7 +26,8 @@ function pack(codigo: string, extra: Partial<MudanzaItem> = {}): MudanzaItem {
   const c = parseCodigoPack(codigo)!;
   return {
     id: c.codigo, tipo: "PACK", ...c, nombre: "", descripcion: "", fotos: [], uso: null, destino: null,
-    ambienteDestino: null, accion: "LLEVAR", estado: "EMBALADO", resuelto: false, fragil: false,
+    ambienteDestino: null, accion: "LLEVAR", estado: "EMBALADO", resuelto: false, fragil: false, primero: false,
+    precioPedido: null, precioCobrado: null, medidas: null,
     creadoEn: "", actualizadoEn: "", ...extra,
   };
 }
@@ -145,4 +148,37 @@ test("calcularResumen: traslado, acciones y lo que conviene archivar", () => {
   assert.deepEqual(r.acciones.find((a) => a.id === "VENDER"), { id: "VENDER", nombre: "Vender", cantidad: 1, hechos: 1 });
   assert.deepEqual(r.paraArchivar, ["C1"]);
   assert.deepEqual(r.sinDestino, ["C1", "C2"]);
+});
+
+test("validarCuerpo: abrir primero, precios de venta y medidas", () => {
+  const caja = validarCuerpo({ letra: "C", descripcion: "Pava y mate", accion: "LLEVAR", primero: true, precioPedido: 500 }, CFG, "PACK");
+  assert.ok(!("error" in caja));
+  if (!("error" in caja)) {
+    assert.equal(caja.primero, true);
+    assert.equal(caja.precioPedido, null);
+    assert.equal(caja.medidas, null);
+  }
+  const venta = validarCuerpo(
+    { letra: "C", nombre: "Heladera", accion: "VENDER", primero: true, precioPedido: "250.000", precioCobrado: "", medidas: { largo: "70", ancho: "", alto: 180 } },
+    CFG,
+    "MUEBLE",
+  );
+  assert.ok(!("error" in venta));
+  if (!("error" in venta)) {
+    assert.equal(venta.primero, false);
+    assert.equal(venta.precioPedido, 250000);
+    assert.equal(venta.precioCobrado, null);
+    assert.deepEqual(venta.medidas, { largo: 70, ancho: null, alto: 180 });
+    assert.equal(textoMedidas(venta.medidas), "70 × ? × 180 cm");
+  }
+  const r = calcularResumen(
+    [
+      mueble("Cuna", "N", { accion: "VENDER", precioPedido: 80000, precioCobrado: 70000, resuelto: true }),
+      mueble("Silla", "M", { accion: "VENDER", precioPedido: 5000 }),
+      pack("C1", { primero: true }),
+    ],
+    CFG,
+  );
+  assert.deepEqual(r.ventas, { cantidad: 2, vendidos: 1, pedido: 85000, cobrado: 70000 });
+  assert.deepEqual(r.primeros, ["C1"]);
 });

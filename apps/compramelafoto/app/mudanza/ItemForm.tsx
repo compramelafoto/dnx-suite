@@ -45,6 +45,14 @@ export default function ItemForm({ config, items, tipo, editando, letraInicial, 
   const [destinoAMano, setDestinoAMano] = useState(Boolean(editando?.destino));
   const [ambienteDestino, setAmbienteDestino] = useState<string | null>(editando?.ambienteDestino ?? null);
   const [fragil, setFragil] = useState(editando?.fragil ?? false);
+  const [primero, setPrimero] = useState(editando?.primero ?? false);
+  const [precioPedido, setPrecioPedido] = useState(editando?.precioPedido != null ? String(editando.precioPedido) : "");
+  const [precioCobrado, setPrecioCobrado] = useState(editando?.precioCobrado != null ? String(editando.precioCobrado) : "");
+  const [medidas, setMedidas] = useState({
+    largo: editando?.medidas?.largo != null ? String(editando.medidas.largo) : "",
+    ancho: editando?.medidas?.ancho != null ? String(editando.medidas.ancho) : "",
+    alto: editando?.medidas?.alto != null ? String(editando.medidas.alto) : "",
+  });
   const [subiendo, setSubiendo] = useState(0);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +110,10 @@ export default function ItemForm({ config, items, tipo, editando, letraInicial, 
         destino: llevar && esPack ? destino : null,
         ambienteDestino: llevar ? ambienteDestino : null,
         fragil,
+        primero: llevar && primero,
+        precioPedido: accion === "VENDER" ? precioPedido : null,
+        precioCobrado: accion === "VENDER" ? precioCobrado : null,
+        medidas: esPack ? null : medidas,
         estado: editando?.estado ?? "EMBALADO",
         resuelto: editando?.resuelto ?? false,
       };
@@ -247,9 +259,68 @@ export default function ItemForm({ config, items, tipo, editando, letraInicial, 
           </>
         )}
 
+        {accion === "VENDER" && (
+          <>
+            <span className={etiqueta}>Precio</span>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-base text-neutral-600">Pido</span>
+                <input
+                  inputMode="numeric"
+                  value={precioPedido}
+                  onChange={(e) => setPrecioPedido(e.target.value.replace(/\D/g, ""))}
+                  placeholder="$"
+                  className="w-full rounded-2xl border border-neutral-300 bg-white px-4 py-4 text-xl"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-base text-neutral-600">Cobré</span>
+                <input
+                  inputMode="numeric"
+                  value={precioCobrado}
+                  onChange={(e) => setPrecioCobrado(e.target.value.replace(/\D/g, ""))}
+                  placeholder="$"
+                  className="w-full rounded-2xl border border-neutral-300 bg-white px-4 py-4 text-xl"
+                />
+              </label>
+            </div>
+          </>
+        )}
+
+        {!esPack && (
+          <>
+            <span className={etiqueta}>Medidas (cm)</span>
+            <div className="grid grid-cols-3 gap-2">
+              {(["largo", "ancho", "alto"] as const).map((k) => (
+                <label key={k} className="block">
+                  <span className="mb-1 block text-base capitalize text-neutral-600">{k}</span>
+                  <input
+                    inputMode="numeric"
+                    value={medidas[k]}
+                    onChange={(e) => setMedidas({ ...medidas, [k]: e.target.value.replace(/\D/g, "") })}
+                    className="w-full rounded-2xl border border-neutral-300 bg-white px-3 py-4 text-center text-xl"
+                  />
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-base text-neutral-500">Para saber si pasa por la puerta o entra en la pared nueva.</p>
+          </>
+        )}
+
+        {llevar && (
+          <button
+            onClick={() => setPrimero(!primero)}
+            className={`mt-7 flex w-full items-center gap-3 rounded-2xl border-4 px-4 py-4 text-left text-lg ${primero ? "border-amber-500 bg-amber-50" : "border-transparent bg-white"}`}
+          >
+            <span className="text-3xl">{primero ? "⭐" : "☆"}</span>
+            <span className="font-bold">Abrir primero</span>
+            <span className="text-base text-neutral-500">— lo de los primeros días</span>
+          </button>
+        )}
+
         <button
           onClick={() => setFragil(!fragil)}
-          className={`mt-7 flex w-full items-center gap-3 rounded-2xl border-4 px-4 py-4 text-left text-lg ${fragil ? "border-red-600 bg-red-50" : "border-transparent bg-white"}`}
+          className={`mt-3 flex w-full items-center gap-3 rounded-2xl border-4 px-4 py-4 text-left text-lg ${fragil ? "border-red-600 bg-red-50" : "border-transparent bg-white"}`}
         >
           <span className="text-3xl">{fragil ? "⚠️" : "◻️"}</span>
           <span className="font-bold">Frágil</span>

@@ -11,6 +11,8 @@ import {
   nombreAmbiente,
   nombreDestino,
   siguienteEstado,
+  formatoPesos,
+  textoMedidas,
   tituloItem,
   type MudanzaConfig,
   type MudanzaEstado,
@@ -21,14 +23,17 @@ import { pedirJson } from "./fotos";
 import ItemForm from "./ItemForm";
 import Resumen from "./Resumen";
 import Ajustes from "./Ajustes";
+import Etiquetas from "./Etiquetas";
+import Tareas from "./Tareas";
 import { Rotulo } from "./ui";
 
-type Pestana = "lista" | "resumen" | "ajustes";
+type Pestana = "lista" | "tareas" | "resumen" | "ajustes";
 type FiltroTipo = "TODO" | MudanzaTipo;
 /** Filtro de la segunda fila: por estado del traslado, por acción o por uso. */
-type FiltroExtra = null | `estado:${MudanzaEstado}` | "accion:TIRAR" | "accion:REGALAR" | "accion:VENDER" | "nunca" | "fragil";
+type FiltroExtra = null | `estado:${MudanzaEstado}` | "accion:TIRAR" | "accion:REGALAR" | "accion:VENDER" | "nunca" | "fragil" | "primero";
 
 const FILTROS_EXTRA: { id: Exclude<FiltroExtra, null>; texto: string }[] = [
+  { id: "primero", texto: "⭐ Abrir primero" },
   ...MUDANZA_ESTADOS.map((e) => ({ id: `estado:${e.id}` as const, texto: `${e.emoji} ${e.nombre}` })),
   { id: "accion:TIRAR", texto: "🗑️ Tirar" },
   { id: "accion:REGALAR", texto: "🎁 Regalar" },
@@ -43,6 +48,7 @@ function cumpleExtra(p: MudanzaItem, f: FiltroExtra): boolean {
   if (f.startsWith("accion:")) return p.accion === f.slice(7);
   if (f === "nunca") return p.uso === "NUNCA";
   if (f === "fragil") return p.fragil;
+  if (f === "primero") return p.primero && p.accion === "LLEVAR";
   return true;
 }
 
@@ -55,7 +61,7 @@ function lineaEstado(p: MudanzaItem): string {
   return `${e?.emoji} ${e?.nombre}`;
 }
 
-export default function MudanzaClient() {
+export default function MudanzaClient({ esDueno }: { esDueno: boolean }) {
   const [config, setConfig] = useState<MudanzaConfig>(MUDANZA_CONFIG_DEFAULT);
   const [items, setItems] = useState<MudanzaItem[]>([]);
   const [cargando, setCargando] = useState(true);
@@ -72,6 +78,7 @@ export default function MudanzaClient() {
   const [detalle, setDetalle] = useState<string | null>(null);
   const [fotoGrande, setFotoGrande] = useState<string | null>(null);
   const [cambiando, setCambiando] = useState<string | null>(null);
+  const [etiquetas, setEtiquetas] = useState<string[] | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -79,6 +86,13 @@ export default function MudanzaClient() {
       setItems(j.packs);
       setConfig(j.config);
       setError(null);
+      // Al escanear el QR de una etiqueta se abre esa caja (?c=B3).
+      const c = new URLSearchParams(window.location.search).get("c");
+      if (c) {
+        const it = j.packs.find((p) => p.codigo === c.toUpperCase());
+        if (it) setDetalle(it.id);
+        window.history.replaceState(null, "", "/mudanza");
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo cargar");
     } finally {
@@ -155,6 +169,11 @@ export default function MudanzaClient() {
       <header className="px-4 pb-2 pt-[max(0.75rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-3xl font-black">Mudanza</h1>
+          {pestana === "lista" && !modoFlete && (
+            <button onClick={() => setEtiquetas([])} className="ml-auto rounded-full bg-white px-3 py-2.5 text-xl shadow-sm" aria-label="Imprimir etiquetas">
+              🏷️
+            </button>
+          )}
           {pestana === "lista" && (
             <button
               onClick={() => setModoFlete(!modoFlete)}
@@ -266,6 +285,8 @@ export default function MudanzaClient() {
                           <span>{lineaEstado(p)}</span>
                           {p.uso && <span>{MUDANZA_USOS.find((u) => u.id === p.uso)?.emoji} {MUDANZA_USOS.find((u) => u.id === p.uso)?.nombre}</span>}
                           {p.fragil && <span className="font-bold text-red-700">⚠️ Frágil</span>}
+                          {p.primero && p.accion === "LLEVAR" && <span className="font-bold text-amber-700">⭐ Primero</span>}
+                          {p.accion === "VENDER" && p.precioPedido != null && !p.resuelto && <span>{formatoPesos(p.precioPedido)}</span>}
                         </span>
                       </span>
                       {p.fotos[0] && !modoFlete && (
@@ -295,7 +316,8 @@ export default function MudanzaClient() {
           ))}
 
         {pestana === "resumen" && <Resumen items={items} config={config} onAbrir={setDetalle} />}
-        {pestana === "ajustes" && <Ajustes config={config} items={items} onGuardado={setConfig} />}
+        {pestana === "tareas" && <Tareas items={items} />}
+        {pestana === "ajustes" && <Ajustes config={config} items={items} esDueno={esDueno} onGuardado={setConfig} onEtiquetas={() => setEtiquetas([])} />}
       </main>
 
       {/* Botón grande para cargar */}
@@ -310,10 +332,11 @@ export default function MudanzaClient() {
       )}
 
       {/* Pestañas abajo, al alcance del pulgar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-neutral-200 bg-white pb-[env(safe-area-inset-bottom)]">
         {(
           [
             { id: "lista", icono: "📦", texto: "Todo" },
+            { id: "tareas", icono: "✅", texto: "Tareas" },
             { id: "resumen", icono: "📊", texto: "Resumen" },
             { id: "ajustes", icono: "⚙️", texto: "Ajustes" },
           ] as const
@@ -429,6 +452,16 @@ export default function MudanzaClient() {
               )}
               {detalleItem.destino && <span className="rounded-full bg-white px-4 py-2 text-base shadow-sm">📍 {nombreDestino(config, detalleItem.destino)}</span>}
               {detalleItem.fragil && <span className="rounded-full bg-red-100 px-4 py-2 text-base font-bold text-red-800">⚠️ Frágil</span>}
+              {detalleItem.primero && detalleItem.accion === "LLEVAR" && (
+                <span className="rounded-full bg-amber-100 px-4 py-2 text-base font-bold text-amber-800">⭐ Abrir primero</span>
+              )}
+              {detalleItem.medidas && <span className="rounded-full bg-white px-4 py-2 text-base shadow-sm">📏 {textoMedidas(detalleItem.medidas)}</span>}
+              {detalleItem.accion === "VENDER" && detalleItem.precioPedido != null && (
+                <span className="rounded-full bg-white px-4 py-2 text-base shadow-sm">Pido {formatoPesos(detalleItem.precioPedido)}</span>
+              )}
+              {detalleItem.accion === "VENDER" && detalleItem.precioCobrado != null && (
+                <span className="rounded-full bg-green-100 px-4 py-2 text-base font-bold text-green-800">Cobré {formatoPesos(detalleItem.precioCobrado)}</span>
+              )}
             </div>
             {detalleItem.descripcion && <p className="mb-4 whitespace-pre-wrap text-xl leading-relaxed">{detalleItem.descripcion}</p>}
             {detalleItem.fotos.length > 0 && (
@@ -442,11 +475,18 @@ export default function MudanzaClient() {
               </div>
             )}
           </div>
-          <footer className="fixed inset-x-0 bottom-0 grid grid-cols-[1fr_auto] gap-2 border-t border-neutral-200 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
+          <footer className="fixed inset-x-0 bottom-0 grid grid-cols-[1fr_auto_auto] gap-2 border-t border-neutral-200 bg-white px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3">
             <button onClick={() => setFormulario({ tipo: detalleItem.tipo, editando: detalleItem })} className="rounded-2xl bg-neutral-900 py-4 text-xl font-bold text-white">
               Editar
             </button>
-            <button onClick={() => void borrar(detalleItem)} className="rounded-2xl px-5 py-4 text-lg text-red-700">
+            {detalleItem.tipo === "PACK" && detalleItem.accion === "LLEVAR" ? (
+              <button onClick={() => setEtiquetas([detalleItem.id])} className="rounded-2xl bg-neutral-100 px-4 py-4 text-2xl" aria-label="Imprimir etiqueta">
+                🏷️
+              </button>
+            ) : (
+              <span />
+            )}
+            <button onClick={() => void borrar(detalleItem)} className="rounded-2xl px-4 py-4 text-lg text-red-700">
               Borrar
             </button>
           </footer>
@@ -475,6 +515,8 @@ export default function MudanzaClient() {
           }}
         />
       )}
+
+      {etiquetas && <Etiquetas items={items} config={config} inicial={etiquetas} onCerrar={() => setEtiquetas(null)} />}
 
       {fotoGrande && (
         <button onClick={() => setFotoGrande(null)} className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 p-2" aria-label="Cerrar foto">
