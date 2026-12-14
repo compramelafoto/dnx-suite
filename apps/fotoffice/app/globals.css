@@ -521,6 +521,27 @@ select.fo-input {
   }
 }
 
+/* Tira de logos tipo banner (bloque PARTNERS con `marquee`): la lista va duplicada y se corre la
+   mitad de su ancho, así el final empalma con el principio. Lenta, se frena con el mouse y no se
+   mueve si el sistema operativo pide menos movimiento. */
+@media (prefers-reduced-motion: no-preference) {
+  .wsite-marquee-track {
+    animation: wsite-marquee var(--wsite-marquee-duration, 40s) linear infinite;
+  }
+  .wsite-marquee:hover .wsite-marquee-track {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes wsite-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 @keyframes wsite-fade-up {
   from {
     opacity: 0;

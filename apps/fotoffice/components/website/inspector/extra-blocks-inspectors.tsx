@@ -229,6 +229,8 @@ export function PartnersInspector({ config, onChange }: { config: PartnersBlockC
     <div className="space-y-4">
       <TextField label="Título (opcional)" value={config.title} onChange={(v) => onChange({ ...config, title: v })} />
       <ToggleField label="Logos en blanco y negro (se ven en color al pasar el mouse)" checked={config.grayscale} onChange={(v) => onChange({ ...config, grayscale: v })} />
+      <ToggleField label="Logos grandes" checked={config.logoSize === "lg"} onChange={(v) => onChange({ ...config, logoSize: v ? "lg" : "md" })} />
+      <ToggleField label="Desplazamiento tipo banner (los logos pasan solos)" checked={config.marquee} onChange={(v) => onChange({ ...config, marquee: v })} />
       {items.length < PARTNERS_MAX_ITEMS ? (
         <ImageUploadField
           key={uploaderKey}
