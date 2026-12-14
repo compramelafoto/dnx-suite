@@ -7,6 +7,7 @@ import {
   MUDANZA_USOS,
   calcularResumen,
   colorAmbiente,
+  formatoPesos,
   nombreUso,
   type MudanzaConfig,
   type MudanzaItem,
@@ -151,6 +152,18 @@ export default function Resumen({ items, config, onAbrir }: { items: MudanzaItem
           </ul>
         </div>
       )}
+
+      {r.ventas.cantidad > 0 && (
+        <div className={tarjeta}>
+          <p className="mb-2 text-lg font-bold">💲 Ventas</p>
+          <p className="text-lg">
+            {r.ventas.vendidos} de {r.ventas.cantidad} vendidas · cobrado <b>{formatoPesos(r.ventas.cobrado)}</b>
+          </p>
+          <p className="text-base text-neutral-500">Pedís en total {formatoPesos(r.ventas.pedido)}</p>
+        </div>
+      )}
+
+      <Lista titulo="⭐ Abrir primero" ayuda="Las cajas de los primeros días." ids={r.primeros} items={items} config={config} onAbrir={onAbrir} />
 
       <Lista
         titulo="🔴 No se usan y no van al depósito"

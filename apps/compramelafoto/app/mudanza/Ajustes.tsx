@@ -1,17 +1,91 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { MUDANZA_COLORES, colorAmbiente, type MudanzaConfig, type MudanzaDestino, type MudanzaItem } from "@/lib/mudanza/packs";
 import { pedirJson } from "./fotos";
 
 type Props = {
   config: MudanzaConfig;
   items: MudanzaItem[];
+  esDueno: boolean;
   onGuardado: (config: MudanzaConfig) => void;
+  onEtiquetas: () => void;
 };
 
+/** Enlace para que la familia cargue y marque desde su celular, sin cuenta. */
+function Familia() {
+  const [token, setToken] = useState<string | null | undefined>(undefined);
+  const [copiado, setCopiado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    pedirJson<{ token: string | null }>("/api/mudanza/familia")
+      .then((j) => setToken(j.token))
+      .catch(() => setError("No se pudo leer el enlace"));
+  }, []);
+
+  const enlace = token ? `${window.location.origin}/mudanza/entrar/${token}` : "";
+
+  async function cambiar(metodo: "POST" | "DELETE") {
+    if (metodo === "DELETE" && !window.confirm("¿Apagar el enlace? Quien entró con él deja de ver la mudanza.")) return;
+    if (metodo === "POST" && token && !window.confirm("¿Crear un enlace nuevo? El anterior deja de servir.")) return;
+    try {
+      const j = await pedirJson<{ token: string | null }>("/api/mudanza/familia", { method: metodo });
+      setToken(j.token);
+      setCopiado(false);
+    } catch {
+      setError("No se pudo cambiar el enlace");
+    }
+  }
+
+  return (
+    <section className="rounded-3xl bg-white p-5 shadow-sm">
+      <h2 className="text-xl font-bold">👨‍👩‍👧 Compartir con la familia</h2>
+      <p className="mb-4 text-base text-neutral-500">
+        Con este enlace pueden cargar cajas, marcar el flete y tildar tareas desde su celular, sin crear cuenta. No pueden ver ni cambiar el enlace.
+      </p>
+      {error && <p className="mb-3 text-base text-red-700">{error}</p>}
+      {token === undefined ? (
+        <p className="text-neutral-500">Cargando…</p>
+      ) : token ? (
+        <>
+          <p className="mb-3 break-all rounded-2xl bg-neutral-100 p-3 text-base">{enlace}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <a
+              href={`https://wa.me/?text=${encodeURIComponent(`Entrá acá para ayudarme con la mudanza: ${enlace}`)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="rounded-2xl bg-green-600 py-4 text-center text-lg font-bold text-white"
+            >
+              WhatsApp
+            </a>
+            <button
+              onClick={() => void navigator.clipboard.writeText(enlace).then(() => setCopiado(true))}
+              className="rounded-2xl border-4 border-neutral-900 py-3 text-lg font-bold"
+            >
+              {copiado ? "Copiado ✓" : "Copiar"}
+            </button>
+          </div>
+          <div className="mt-3 flex justify-between text-base">
+            <button onClick={() => void cambiar("POST")} className="py-2 underline">
+              Crear otro enlace
+            </button>
+            <button onClick={() => void cambiar("DELETE")} className="py-2 text-red-700 underline">
+              Apagar el enlace
+            </button>
+          </div>
+        </>
+      ) : (
+        <button onClick={() => void cambiar("POST")} className="w-full rounded-2xl bg-black py-4 text-lg font-bold text-white">
+          Crear enlace para la familia
+        </button>
+      )}
+    </section>
+  );
+}
+
 /** Ambientes (con su color) y lugares de guardado: agregar, renombrar y borrar. */
-export default function Ajustes({ config, items, onGuardado }: Props) {
+export default function Ajustes({ config, items, esDueno, onGuardado, onEtiquetas }: Props) {
   // Se fija el color de cada ambiente para que se vea igual al guardar.
   const [ambientes, setAmbientes] = useState(config.ambientes.map((a) => ({ ...a, color: colorAmbiente(config, a.letra) })));
   const [destinos, setDestinos] = useState<MudanzaDestino[]>(config.destinos);
@@ -68,6 +142,16 @@ export default function Ajustes({ config, items, onGuardado }: Props) {
 
   return (
     <div className="space-y-4 pb-28">
+      <button onClick={onEtiquetas} className="flex w-full items-center gap-4 rounded-3xl bg-white p-5 text-left shadow-sm">
+        <span className="text-4xl">🏷️</span>
+        <span>
+          <span className="block text-xl font-bold">Imprimir etiquetas</span>
+          <span className="block text-base text-neutral-500">Hoja A4 de a 4 o ticketera, con QR</span>
+        </span>
+      </button>
+
+      {esDueno && <Familia />}
+
       <section className="rounded-3xl bg-white p-5 shadow-sm">
         <h2 className="text-xl font-bold">Ambientes</h2>
         <p className="mb-4 text-base text-neutral-500">Tocá la letra para cambiarle el color. La letra va en el código de la caja (B3, DE1…).</p>

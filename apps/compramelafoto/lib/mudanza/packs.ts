@@ -110,9 +110,46 @@ export type MudanzaItem = {
   /** Para tirar / regalar / vender: si ya se hizo. */
   resuelto: boolean;
   fragil: boolean;
+  /** Caja de los primeros días: se abre apenas se llega. */
+  primero: boolean;
+  /** Sólo para vender: precio que se pide y lo que se cobró, en pesos. */
+  precioPedido: number | null;
+  precioCobrado: number | null;
+  /** Sólo muebles: medidas en centímetros. */
+  medidas: MudanzaMedidas | null;
   creadoEn: string;
   actualizadoEn: string;
 };
+
+export type MudanzaMedidas = { largo: number | null; ancho: number | null; alto: number | null };
+
+/** «180 × 90 × 75 cm» (los que falten van con «?»). */
+export function textoMedidas(m: MudanzaMedidas | null): string {
+  if (!m) return "";
+  return `${m.largo ?? "?"} × ${m.ancho ?? "?"} × ${m.alto ?? "?"} cm`;
+}
+
+/** $ 12.345 */
+export function formatoPesos(n: number | null | undefined): string {
+  return `$ ${Math.round(n ?? 0).toLocaleString("es-AR")}`;
+}
+
+function pesosValidos(x: unknown): number | null {
+  const n = typeof x === "number" ? x : typeof x === "string" ? Number(x.replace(/[^\d]/g, "")) : NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 1_000_000_000 && String(x).trim() !== "" ? Math.round(n) : null;
+}
+
+function cmValido(x: unknown): number | null {
+  const n = typeof x === "number" ? x : typeof x === "string" && x.trim() !== "" ? Number(x.replace(",", ".")) : NaN;
+  return Number.isFinite(n) && n > 0 && n <= 5000 ? Math.round(n) : null;
+}
+
+function medidasValidas(x: unknown): MudanzaMedidas | null {
+  if (!x || typeof x !== "object") return null;
+  const m = x as Record<string, unknown>;
+  const r = { largo: cmValido(m.largo), ancho: cmValido(m.ancho), alto: cmValido(m.alto) };
+  return r.largo || r.ancho || r.alto ? r : null;
+}
 
 /** Compatibilidad con el nombre anterior. */
 export type MudanzaPack = MudanzaItem;
@@ -250,6 +287,7 @@ export function filtrarItems<T extends MudanzaItem>(items: T[], consulta: string
         MUDANZA_ACCIONES.find((a) => a.id === p.accion)?.nombre ?? "",
         p.tipo === "MUEBLE" ? "mueble artefacto" : "pack caja bolsa",
         p.fragil ? "fragil" : "",
+        p.primero ? "primero primeros dias abrir" : "",
       ].join(" "),
     );
     return palabras.every((w) => texto.includes(w));
@@ -298,6 +336,10 @@ export function itemDesdeFila(key: string, value: string): MudanzaItem | null {
     estado: esEstado(raw.estado) ? raw.estado : "EMBALADO",
     resuelto: raw.resuelto === true,
     fragil: raw.fragil === true,
+    primero: raw.primero === true,
+    precioPedido: pesosValidos(raw.precioPedido),
+    precioCobrado: pesosValidos(raw.precioCobrado),
+    medidas: base.tipo === "MUEBLE" ? medidasValidas(raw.medidas) : null,
     creadoEn: typeof raw.creadoEn === "string" ? raw.creadoEn : "",
     actualizadoEn: typeof raw.actualizadoEn === "string" ? raw.actualizadoEn : "",
   };
@@ -307,7 +349,20 @@ export const packDesdeFila = itemDesdeFila;
 
 export type CuerpoItem = Pick<
   MudanzaItem,
-  "nombre" | "descripcion" | "fotos" | "uso" | "destino" | "ambienteDestino" | "accion" | "estado" | "resuelto" | "fragil"
+  | "nombre"
+  | "descripcion"
+  | "fotos"
+  | "uso"
+  | "destino"
+  | "ambienteDestino"
+  | "accion"
+  | "estado"
+  | "resuelto"
+  | "fragil"
+  | "primero"
+  | "precioPedido"
+  | "precioCobrado"
+  | "medidas"
 >;
 
 /** Valida lo que manda la pantalla. Las fotos tienen que ser URLs https. */
@@ -324,6 +379,7 @@ export function validarCuerpo(body: unknown, config: MudanzaConfig, tipo: Mudanz
   if (tipo === "MUEBLE" && !nombre) return { error: "Poné qué mueble o artefacto es" };
   if (tipo === "PACK" && !descripcion && fotos.length === 0) return { error: "Poné una foto o una descripción" };
   const ambDest = normalizarLetra(typeof b.ambienteDestino === "string" ? b.ambienteDestino : "");
+  const accion: MudanzaAccion = esAccion(b.accion) ? b.accion : "LLEVAR";
   return {
     nombre: tipo === "MUEBLE" ? nombre : "",
     descripcion,
@@ -331,10 +387,14 @@ export function validarCuerpo(body: unknown, config: MudanzaConfig, tipo: Mudanz
     uso: esUso(b.uso) ? b.uso : null,
     destino: typeof b.destino === "string" && config.destinos.some((d) => d.id === b.destino) ? b.destino : null,
     ambienteDestino: ambDest && config.ambientes.some((a) => a.letra === ambDest) ? ambDest : null,
-    accion: esAccion(b.accion) ? b.accion : "LLEVAR",
+    accion,
     estado: esEstado(b.estado) ? b.estado : "EMBALADO",
     resuelto: b.resuelto === true,
     fragil: b.fragil === true,
+    primero: accion === "LLEVAR" && b.primero === true,
+    precioPedido: accion === "VENDER" ? pesosValidos(b.precioPedido) : null,
+    precioCobrado: accion === "VENDER" ? pesosValidos(b.precioCobrado) : null,
+    medidas: tipo === "MUEBLE" ? medidasValidas(b.medidas) : null,
   };
 }
 
@@ -407,6 +467,10 @@ export type MudanzaResumen = {
   muebles: number;
   conFoto: number;
   fragiles: number;
+  /** Cajas de los primeros días. */
+  primeros: string[];
+  /** Ventas: lo que se pide en total y lo que ya se cobró. */
+  ventas: { cantidad: number; vendidos: number; pedido: number; cobrado: number };
   /** Lo que se lleva, por estado del traslado. */
   traslado: { id: MudanzaEstado; nombre: string; cantidad: number }[];
   aLlevar: number;
@@ -444,6 +508,16 @@ export function calcularResumen(items: MudanzaItem[], config: MudanzaConfig): Mu
     muebles: items.filter((p) => p.tipo === "MUEBLE").length,
     conFoto: items.filter((p) => p.fotos.length > 0).length,
     fragiles: items.filter((p) => p.fragil).length,
+    primeros: llevar.filter((p) => p.primero).map((p) => p.id),
+    ventas: (() => {
+      const v = items.filter((p) => p.accion === "VENDER");
+      return {
+        cantidad: v.length,
+        vendidos: v.filter((p) => p.resuelto).length,
+        pedido: v.reduce((s, p) => s + (p.precioPedido ?? 0), 0),
+        cobrado: v.reduce((s, p) => s + (p.precioCobrado ?? 0), 0),
+      };
+    })(),
     traslado: MUDANZA_ESTADOS.map((e) => ({ id: e.id, nombre: e.nombre, cantidad: llevar.filter((p) => p.estado === e.id).length })),
     aLlevar: llevar.length,
     acciones: MUDANZA_ACCIONES.filter((a) => a.id !== "LLEVAR").map((a) => {
