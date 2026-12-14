@@ -15,7 +15,7 @@ import {
   parseAccountType,
   type RegisterAccountType,
 } from "@/lib/auth/register-account-request";
-import { SUPPORTED_COUNTRIES } from "@/lib/international/countries";
+import { SIGNUP_COUNTRIES } from "@/lib/international/countries";
 import { dialCodeFor, normalizeWhatsapp } from "@/lib/international/whatsapp-phone";
 import { clearReferralCookies } from "@/lib/referral-cookie";
 
@@ -27,7 +27,7 @@ export default function RegisterClient() {
   // `?pais=MX` (p. ej. desde la página para otros países) deja el país ya elegido.
   const [countryCode, setCountryCode] = useState(() => {
     const pais = (searchParams?.get("pais") ?? "").trim().toUpperCase();
-    return SUPPORTED_COUNTRIES.some((c) => c.code === pais) ? pais : "";
+    return SIGNUP_COUNTRIES.some((c) => c.code === pais) ? pais : "";
   });
   // WhatsApp: solo se pide a fotógrafos de otros países (para escribirles y guiarlos).
   const [whatsapp, setWhatsapp] = useState("");
@@ -240,7 +240,7 @@ export default function RegisterClient() {
               }}
             >
               <option value="">Elegí tu país</option>
-              {SUPPORTED_COUNTRIES.map((c) => (
+              {SIGNUP_COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
                 </option>

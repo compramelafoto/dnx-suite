@@ -1,6 +1,7 @@
 import type { OrderFulfillmentKind } from "@/lib/order-fulfillment";
 import type { EventOrganizerSaleBreakdown } from "@/lib/event-organizer-commission-display";
 import { isPreventaUxV2EnabledClient } from "@/lib/preventa-canjeable/preventa-ux-v2-feature-flag";
+import { formatMoney } from "@/lib/international/money";
 
 export type PhotographerOrderRow = {
   id: number;
@@ -392,4 +393,11 @@ export function getPickupLabel(pickupBy: string): string {
   if (pickupBy === "PHOTOGRAPHER") return "Retira fotógrafo";
   if (pickupBy === "DIGITAL") return "Entrega digital";
   return "Retira cliente";
+}
+
+/** Monto de un pedido en su moneda (los de otros países vienen en centavos de su moneda). */
+export function formatOrderMoney(amount: number, currency: string | null | undefined): string {
+  const cur = currency && currency.trim() !== "" ? currency : "ARS";
+  if (cur === "ARS") return `ARS ${amount.toLocaleString("es-AR")}`;
+  return formatMoney(amount, cur);
 }

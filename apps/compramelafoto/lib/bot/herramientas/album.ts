@@ -8,6 +8,7 @@ import { buildAlbumEventScheduleFromDb } from "@/lib/albums/album-event-datetime
 import { loadCollaborativeEventPricingSnapshot } from "@/lib/events/collaborative-event-pricing-lock";
 import { loadAlbumExtensionSurchargeModeForPhotographer, type AlbumExtensionSurchargeMode } from "@/lib/pricing/album-extension-surcharge";
 import { prisma } from "@/lib/prisma";
+import { formatMoney, majorToStored } from "@/lib/international/money";
 
 /** describe() que lanza = el motor devuelve el error al modelo y NO crea la tarjeta de confirmación. */
 const NO_ALBUM = "No encontré ese álbum en tu cuenta.";
@@ -25,7 +26,14 @@ const cambiosSchema = z.strictObject({
   eventStartTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   eventEndTime: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   isPublic: z.boolean().optional(),
-  digitalPhotoPriceCents: z.number().int().positive().nullable().optional().describe("Precio por foto digital en PESOS enteros (5000 = $5.000)"),
+  digitalPhotoPriceCents: z
+    .number()
+    .positive()
+    .nullable()
+    .optional()
+    .describe(
+      "Precio por foto digital en la moneda del álbum, tal como lo dice el fotógrafo (5000 = $5.000 pesos argentinos; en un álbum en pesos mexicanos, 50 = MXN 50)"
+    ),
   digitalDiscount5Plus: pct.optional(),
   digitalDiscount10Plus: pct.optional(),
   digitalDiscount20Plus: pct.optional(),
@@ -44,7 +52,24 @@ function fechaAr(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-function describeCambios(c: AlbumSettingsPatch, skip: { agenda: boolean; precio: boolean; descuentos: boolean }): string[] {
+/**
+ * El modelo manda el precio como lo dice el fotógrafo; la base guarda pesos enteros o, en otras
+ * monedas, centavos. Devuelve el parche listo para guardar.
+ */
+function precioAGuardar(c: AlbumSettingsPatch, currency: string): AlbumSettingsPatch {
+  const v = c.digitalPhotoPriceCents;
+  if (v === undefined || v === null || (v as unknown) === "") return c;
+  const n = Number(v);
+  if (!Number.isFinite(n)) return c;
+  return { ...c, digitalPhotoPriceCents: currency === "ARS" ? Math.round(n) : majorToStored(n, currency) };
+}
+
+async function monedaDelAlbum(albumId: number, userId: number): Promise<string> {
+  const a = await prisma.album.findFirst({ where: { id: albumId, userId, deletedAt: null }, select: { currency: true } });
+  return a?.currency && a.currency.trim() !== "" ? a.currency : "ARS";
+}
+
+function describeCambios(c: AlbumSettingsPatch, skip: { agenda: boolean; precio: boolean; descuentos: boolean }, currency = "ARS"): string[] {
   const out: string[] = [];
   if (c.title !== undefined && !skip.agenda) out.push(`cambiar el nombre a «${c.title}»`);
   if (c.location !== undefined && !skip.agenda) out.push(c.location ? `poner el lugar «${c.location}»` : "borrar el lugar");
@@ -53,7 +78,7 @@ function describeCambios(c: AlbumSettingsPatch, skip: { agenda: boolean; precio:
   if (c.eventEndTime !== undefined && !skip.agenda) out.push(c.eventEndTime ? `poner la hora de fin ${c.eventEndTime}` : "quitar la hora de fin");
   if (c.isPublic !== undefined) out.push(c.isPublic ? "Publicar el álbum" : "Despublicar el álbum");
   if (c.digitalPhotoPriceCents !== undefined && !skip.precio) {
-    out.push(c.digitalPhotoPriceCents == null ? "quitar el precio digital" : `poner el precio por foto digital en ${formatPurchaseArs(c.digitalPhotoPriceCents)}`);
+    out.push(c.digitalPhotoPriceCents == null ? "quitar el precio digital" : `poner el precio por foto digital en ${currency === "ARS" ? formatPurchaseArs(Number(c.digitalPhotoPriceCents)) : formatMoney(Number(c.digitalPhotoPriceCents), currency)}`);
   }
   if (!skip.descuentos) {
     for (const [k, n] of DISCOUNT_KEYS) {
@@ -123,15 +148,17 @@ function recargoTexto(mode: AlbumExtensionSurchargeMode): string {
 export const albumTools: BotTool[] = [
   defineTool({
     name: "actualizar_album",
-    description: "Propone cambiar ajustes de un álbum: nombre, lugar, fecha, publicar/despublicar, precio digital (pesos), descuentos por cantidad, búsqueda con selfie y días de guardado de selfies.",
+    description: "Propone cambiar ajustes de un álbum: nombre, lugar, fecha, publicar/despublicar, precio digital (en la moneda del álbum), descuentos por cantidad, búsqueda con selfie y días de guardado de selfies.",
     kind: "write",
     input: z.strictObject({ albumId: z.number().int().positive(), cambios: cambiosSchema }),
     describe: async ({ albumId, cambios }, actor) => {
       const a = await prisma.album.findFirst({
         where: { id: albumId, userId: actor.userId, deletedAt: null },
-        select: { id: true, title: true, eventId: true },
+        select: { id: true, title: true, eventId: true, currency: true },
       });
       if (!a) throw new Error(NO_ALBUM);
+      const currency = a.currency && a.currency.trim() !== "" ? a.currency : "ARS";
+      cambios = precioAGuardar(cambios, currency);
       const enEvento = a.eventId != null;
       const skip = { agenda: enEvento && tocaAgenda(cambios), precio: false, descuentos: false };
       const avisos: string[] = [];
@@ -149,11 +176,12 @@ export const albumTools: BotTool[] = [
           }
         }
       }
-      const lista = describeCambios(cambios, skip);
+      const lista = describeCambios(cambios, skip, currency);
       const base = lista.length ? `En «${a.title}»: ${lista.join("; ")}.` : `En «${a.title}»: no quedaría ningún cambio para aplicar.`;
       return [base, ...avisos].join(" ");
     },
-    run: async ({ albumId, cambios }, actor) => {
+    run: async ({ albumId, cambios: pedido }, actor) => {
+      const cambios = precioAGuardar(pedido, await monedaDelAlbum(albumId, actor.userId));
       const r = await updateAlbumSettingsForOwner({ actorUserId: actor.userId, albumId, patch: cambios });
       if (!r.ok) {
         if (r.error === "No hay cambios para aplicar") {

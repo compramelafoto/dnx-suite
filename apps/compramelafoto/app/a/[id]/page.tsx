@@ -730,6 +730,7 @@ export default async function Page({
     labId: (album as { selectedLabId?: number | null }).selectedLabId ?? null,
   });
   const albumSalesReadinessInput = {
+    currency: (album as { currency?: string | null }).currency ?? null,
     enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos,
     enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos,
     digitalPhotoPriceCents: (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,

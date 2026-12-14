@@ -2,7 +2,8 @@ import { CheckoutPaymentSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveIntlCollectorToken } from "./intl-collector-token";
 import { currencyForMpSite, INTL_COMMISSION_PERCENT, isIntlPilotUser } from "./pilot";
-import { latestFxRate } from "./fx-store";
+import { ensureFxRate } from "./fx-store";
+import { isStale } from "./fx";
 import { ensureAdvanceGranted, getWalletState } from "./wallet-store";
 import {
   buildIntlSnapshot,
@@ -158,7 +159,14 @@ export async function createIntlAlbumOrder(params: {
   const mpConnected = Boolean(ownToken);
   const mpCurrency = ownToken ? await mpAccountCurrency(album.userId, ownToken) : null;
   const wallet = await getWalletState(album.userId);
-  const fx = await latestFxRate(album.currency);
+  // Si nunca se trajo la cotización de esta moneda, se trae ahora (antes la venta quedaba pausada).
+  const fx = await ensureFxRate(album.currency).catch(() => null);
+  if (fx && isStale(fx.fetchedAt, new Date())) {
+    console.warn("[intl] cotización vieja (más de 48 h): revisar el cron intl-fx-rates", {
+      currency: album.currency,
+      fetchedAt: fx.fetchedAt.toISOString(),
+    });
+  }
 
   const check = canSellIntl({
     pilot,

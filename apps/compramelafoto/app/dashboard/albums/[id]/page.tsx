@@ -114,6 +114,7 @@ import AlbumCommercialOffersView from "@/components/dashboard/commercial/AlbumCo
 import { isAlbumCommercialUnifiedUiEnabledClient } from "@/lib/commercial/album-commercial-unified-ui-feature-flag";
 import { isVideoMvpEnabledClient } from "@/lib/videos/video-feature-flag";
 import type { AlbumPhotoStats } from "@/lib/albums/album-photo-stats";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 
 function buildOriginalUrl(originalKey?: string | null): string {
   if (!originalKey) return "";
@@ -132,6 +133,8 @@ function buildOriginalUrl(originalKey?: string | null): string {
 type Album = {
   id: number;
   userId?: number;
+  /** Moneda de venta: otra que "ARS" en álbumes de fotógrafos de otros países. */
+  currency?: string | null;
   title: string;
   location: string | null;
   eventDate: string | null;
@@ -463,6 +466,7 @@ export default function DashboardAlbumDetailPage() {
       albumProfitMarginPercent: album.albumProfitMarginPercent ?? null,
       selectedLabId: album.selectedLabId ?? null,
       pickupBy: album.pickupBy ?? null,
+      currency: album.currency ?? null,
       printPricingSource: album.printPricingSource ?? null,
       termsAcceptedAt: album.termsAcceptedAt ?? null,
       termsVersion: album.termsVersion ?? null,
@@ -2404,6 +2408,14 @@ export default function DashboardAlbumDetailPage() {
                     después de ver la galería.
                   </p>
                 </div>
+              {shouldUseIntlFlow(album.currency || "ARS") ? (
+                <Card className="p-4 border border-amber-200 bg-amber-50">
+                  <p className="text-sm text-amber-900 m-0">
+                    Los packs todavía no están disponibles para álbumes en otra moneda. Tus clientes
+                    compran fotos digitales, impresas y videos sueltos.
+                  </p>
+                </Card>
+              ) : (
               <AlbumPacksSection
                 albumId={album.id}
                 active={resolvedAlbumTab === "packs"}
@@ -2416,6 +2428,7 @@ export default function DashboardAlbumDetailPage() {
                   )
                 }
               />
+              )}
               </div>
             )}
             {resolvedAlbumTab === "preventa" && album && (
@@ -2445,12 +2458,21 @@ export default function DashboardAlbumDetailPage() {
 
                 <ProbarComoClienteButton albumId={album.id} />
 
+                {shouldUseIntlFlow(album.currency || "ARS") ? (
+                <Card className="p-4 border border-amber-200 bg-amber-50">
+                  <p className="text-sm text-amber-900 m-0">
+                    Los packs todavía no están disponibles para álbumes en otra moneda. Tus clientes
+                    compran fotos digitales, impresas y videos sueltos.
+                  </p>
+                </Card>
+                ) : (
                 <PreventaPackDashboardSection
                   albumId={album.id}
                   albumPublicSlug={album.publicSlug}
                   active={resolvedAlbumTab === "preventa"}
                   onError={setError}
                 />
+                )}
               </div>
             )}
             {resolvedAlbumTab === "vista-comercial" && album && commercialUnifiedUiEnabled && (

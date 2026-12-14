@@ -25,6 +25,7 @@ import {
   isOrderPaid,
   type PhotographerOrderRow,
 } from "./photographer-order-types";
+import { formatOrderMoney } from "./photographer-order-types";
 
 type OrderDetailDrawerProps = {
   order: PhotographerOrderRow | null;
@@ -193,7 +194,7 @@ export default function OrderDetailDrawer({
                   value={formatCanjeAwareAmount(
                     order,
                     order.total,
-                    `${order.currency} ${order.total.toLocaleString("es-AR")}`
+                    formatOrderMoney(order.total, order.currency)
                   )}
                   strong
                 />

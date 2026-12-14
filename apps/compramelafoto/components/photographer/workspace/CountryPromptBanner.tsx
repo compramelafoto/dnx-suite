@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Button from "@/components/ui/Button";
-import { SUPPORTED_COUNTRIES, normalizeCountryInput } from "@/lib/international/countries";
+import { SIGNUP_COUNTRIES, normalizeCountryInput } from "@/lib/international/countries";
 
 type Props = {
   /** Texto libre que ya tenía el perfil ("México"); sirve para preseleccionar. */
@@ -53,7 +53,7 @@ export default function CountryPromptBanner({ currentCountryText, onSaved }: Pro
           className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-900"
         >
           <option value="">Elegí tu país</option>
-          {SUPPORTED_COUNTRIES.map((c) => (
+          {SIGNUP_COUNTRIES.map((c) => (
             <option key={c.code} value={c.code}>
               {c.name}
             </option>
