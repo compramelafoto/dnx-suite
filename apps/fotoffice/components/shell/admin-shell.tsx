@@ -23,6 +23,9 @@ import { leerColorDePanel } from "@/lib/panel-tema/tema";
 import { EstiloDelPanel } from "@/components/shell/estilo-del-panel";
 import { programaDelAvisoDeSalida } from "@/lib/equipo/mensajes-servidor";
 import { AvisoSalida } from "@/components/equipo/aviso-salida";
+import { anotarIngreso } from "@/lib/equipo/ingreso-servidor";
+import { COOKIE_ENCENDIDO, leerMarcaDeEncendido } from "@/lib/equipo/ingreso";
+import { after } from "next/server";
 import { workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
 
@@ -118,6 +121,15 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
   const cookieStore = await cookies();
   const navHidden = parseShellNavPreference(cookieStore.get(SHELL_NAV_COOKIE)?.value) === "hidden";
   const openGroups = parseOpenGroups(cookieStore.get(NAV_GROUPS_COOKIE)?.value);
+
+  // Equipo: la primera entrada del día (y la hora de Windows, si la trajo el acceso directo del
+  // arranque). Se anota después de mandar la página para no demorarla; la hora es la de ahora.
+  if (workspace !== null) {
+    const ahora = new Date();
+    const marca = leerMarcaDeEncendido(cookieStore.get(COOKIE_ENCENDIDO)?.value, ahora);
+    const workspaceId = workspace.id;
+    after(() => anotarIngreso({ workspaceId, userId: user.id, ahora, marca }));
+  }
 
   return (
     <>

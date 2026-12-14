@@ -2,6 +2,7 @@ import { duracionLegible, horaLegible } from "@/lib/equipo/fechas";
 import type { HorarioDelDia } from "@/lib/equipo/horario";
 import { MOTIVOS_CAMBIO } from "@/lib/equipo/horario";
 import { ETIQUETAS_ESTADO, type Jornada } from "@/lib/equipo/jornada";
+import { demoraFrenteAlHorario, type Llegada } from "@/lib/equipo/ingreso";
 
 /** Texto del horario fijo de un día. */
 export function textoHorario(h: HorarioDelDia): string {
@@ -51,6 +52,35 @@ export function EntradaSalida({ j }: { j: Jornada }) {
   return (
     <span className="tabular-nums">
       {entrada} → {salida}
+    </span>
+  );
+}
+
+/**
+ * Cómo llegó a la computadora ese día: Windows, FOTOFFICE abierto, sesión iniciada y primera
+ * entrada al panel. Abajo, cuánto después de su hora de entrada se ve la primera señal.
+ */
+export function LlegadaCelda({ l, inicioMin }: { l: Llegada | undefined; inicioMin: number | null }) {
+  const filas: { texto: string; min: number | null }[] = [
+    { texto: "Windows", min: l?.windowsMin ?? null },
+    { texto: "Abrió FOTOFFICE", min: l?.paginaMin ?? null },
+    { texto: "Inició sesión", min: l?.sesionMin ?? null },
+    { texto: "Entró al panel", min: l?.panelMin ?? null },
+  ].filter((f) => f.min !== null);
+  if (!l || filas.length === 0) return <span className="text-[var(--fo-muted-soft)]">—</span>;
+  const demora = demoraFrenteAlHorario(l, inicioMin);
+  return (
+    <span className="flex flex-col gap-0.5 tabular-nums">
+      {filas.map((f) => (
+        <span key={f.texto}>
+          <span className="text-[var(--fo-muted)]">{f.texto}:</span> {horaLegible(f.min!)}
+        </span>
+      ))}
+      {demora !== null ? (
+        <span className={demora > 0 ? "font-medium" : "text-[var(--fo-muted-soft)]"}>
+          {demora > 0 ? `${duracionLegible(demora)} después de su hora` : "A horario"}
+        </span>
+      ) : null}
     </span>
   );
 }

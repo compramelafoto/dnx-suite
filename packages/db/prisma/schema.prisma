@@ -28392,6 +28392,28 @@ model FotofficeEquipoCorreccion {
   @@index([workspaceId, userId, fecha])
 }
 
+/// La llegada de una persona del equipo a FOTOFFICE, una fila por día (hora argentina).
+/// La primera vez del día que entra al panel, y si la computadora tiene el acceso directo del
+/// arranque de Windows, a qué hora entró a Windows y a qué hora se abrió FOTOFFICE desde ahí.
+model FotofficeEquipoIngreso {
+  id          String    @id @default(cuid())
+  workspaceId String
+  userId      Int
+  /// "AAAA-MM-DD".
+  fecha       String
+  /// La primera vez del día que entró al panel.
+  panelAt     DateTime
+  /// Cuándo entró a Windows. Lo informa la computadora, no el servidor.
+  windowsAt   DateTime?
+  /// Cuándo el navegador abrió FOTOFFICE desde el acceso directo del arranque.
+  paginaAt    DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, userId, fecha])
+  @@index([workspaceId, fecha])
+}
+
 /// Un día para revisar: por ejemplo, alguien siguió vendiendo sin cerrar el turno de la
 /// compañera. La etapa de alertas las va a convertir en alertas.
 model FotofficeEquipoMarca {
