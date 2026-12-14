@@ -68,13 +68,14 @@ export async function guardarCorreosAction(fd: FormData) {
     cursoId,
     [...filas].map(([estudianteId, email]) => ({ estudianteId, email })),
   );
+  const aviso = guardados === 0 ? "No hubo correos nuevos para guardar." : `${guardados} ${guardados === 1 ? "correo guardado" : "correos guardados"}.`;
   const problemas: string[] = [];
   if (invalidos.length) problemas.push(`Correo mal escrito de: ${resumir(invalidos.map((id) => nombreDe.get(id) ?? id))}.`);
   if (noEncontrados.length) problemas.push(`No se encontró en el curso: ${resumir(noEncontrados)}.`);
   if (problemas.length) {
-    volver(ruta, { error: `${guardados} ${guardados === 1 ? "correo guardado" : "correos guardados"}. ${problemas.join(" ")}` });
+    volver(ruta, { error: `${aviso} ${problemas.join(" ")}` });
   }
-  volver(ruta, { ok: `${guardados} ${guardados === 1 ? "correo guardado" : "correos guardados"}.` });
+  volver(ruta, { ok: aviso });
 }
 
 /** Invita a los tildados, o reenvía a uno solo si el botón trae `reenviar=<id>`. */

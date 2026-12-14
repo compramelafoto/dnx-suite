@@ -65,7 +65,11 @@ export async function cuentasDelCurso(
   const filas = await prisma.docenteEstudiante.findMany({
     where: { cursoId, workspaceId, bajaAt: null },
     orderBy: [{ orden: "asc" }, { apellido: "asc" }],
-    include: { invitaciones: { orderBy: { createdAt: "desc" }, take: 1 } },
+    include: {
+      invitaciones: { orderBy: { createdAt: "desc" }, take: 1 },
+      // Quien entró con el código no tiene correo cargado: se muestra el de su cuenta.
+      cuenta: { select: { email: true } },
+    },
   });
   const ahora = new Date();
   return filas.map((e) => ({
@@ -73,7 +77,7 @@ export async function cuentasDelCurso(
     apellido: e.apellido,
     nombre: e.nombre,
     orden: e.orden,
-    email: e.email,
+    email: e.email ?? e.cuenta?.email ?? null,
     vinculado: e.userId !== null,
     estado: estadoCuenta({ email: e.email, userId: e.userId, ultimaInvitacion: e.invitaciones[0] ?? null }, ahora),
   }));
@@ -100,8 +104,12 @@ export async function guardarCorreos(
     const antes = await prisma.docenteEstudiante.findFirst({
       where: { id: f.estudianteId, workspaceId, cursoId, userId: null },
     });
+    // Ajeno, de otro curso o ya vinculado: no se toca.
+    if (!antes) continue;
     // Se copia el valor ya: el mock de las pruebas devuelve la misma fila que luego se modifica.
-    const anterior = antes?.email ? normalizarCorreo(antes.email) : null;
+    const anterior = antes.email ? normalizarCorreo(antes.email) : null;
+    // Sin cambios no se escribe ni se cuenta: el aviso dice cuántos correos cambiaron de verdad.
+    if (anterior === nuevo) continue;
     const r = await prisma.docenteEstudiante.updateMany({
       where: { id: f.estudianteId, workspaceId, cursoId, userId: null },
       data: { email: nuevo },

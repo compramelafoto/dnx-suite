@@ -16,11 +16,13 @@ const B = vi.hoisted(() => {
     return {
       findFirst: async (a: { where: Record<string, unknown> }) => datos[nombre]!.find((f) => cumple(f, a.where)) ?? null,
       findUnique: async (a: { where: Record<string, unknown> }) => datos[nombre]!.find((f) => cumple(f, a.where)) ?? null,
-      findMany: async (a: { where: Record<string, unknown>; include?: { invitaciones?: unknown } }) =>
+      findMany: async (a: { where: Record<string, unknown>; include?: { invitaciones?: unknown; cuenta?: unknown } }) =>
         datos[nombre]!
           .filter((f) => cumple(f, a.where))
           // `include` de la última invitación: la más nueva es la de mayor posición en el arreglo.
-          .map((f) => (a.include?.invitaciones ? { ...f, invitaciones: (datos.docenteInvitacion ?? []).filter((i) => i.estudianteId === f.id).slice(-1) } : f)),
+          .map((f) => (a.include?.invitaciones ? { ...f, invitaciones: (datos.docenteInvitacion ?? []).filter((i) => i.estudianteId === f.id).slice(-1) } : f))
+          // `include` de la cuenta vinculada (sólo el correo).
+          .map((f) => (a.include?.cuenta ? { ...f, cuenta: (datos.user ?? []).find((u) => u.id === f.userId) ?? null } : f)),
       create: async (a: { data: Fila }) => {
         const f = { id: `${nombre}-${++n}`, acceptedAt: null, revokedAt: null, sentAt: null, sendFailedAt: null, ...a.data };
         datos[nombre]!.push(f);
@@ -103,6 +105,17 @@ describe("guardarCorreos", () => {
     expect(B.prisma.docenteEstudiante.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ id: "e1", workspaceId: "ws-1", cursoId: "cur-1" }) }),
     );
+  });
+
+  it("sólo cuenta los correos que cambiaron", async () => {
+    B.prisma.docenteEstudiante.updateMany.mockClear();
+    const r = await K.guardarCorreos("ws-1", "cur-1", [
+      { estudianteId: "e1", email: "A@x.com" },
+      { estudianteId: "e2", email: null },
+      { estudianteId: "e3", email: null },
+    ]);
+    expect(r.guardados).toBe(0);
+    expect(B.prisma.docenteEstudiante.updateMany).not.toHaveBeenCalled();
   });
 
   it("un correo vacío lo borra", async () => {
@@ -195,6 +208,14 @@ describe("cuentasDelCurso", () => {
       ["e2", "SIN_CORREO", false],
       ["e3", "VINCULADO", true],
     ]);
+  });
+
+  it("a quien se vinculó sin correo cargado le muestra el correo de su cuenta", async () => {
+    B.datos.user!.push({ id: 9, email: "bruno@x.com" });
+    estudiantes().find((e) => e.id === "e2")!.userId = 9;
+    const r = await K.cuentasDelCurso("ws-1", "cur-1");
+    expect(r.find((x) => x.estudianteId === "e2")!.email).toBe("bruno@x.com");
+    expect(r.find((x) => x.estudianteId === "e1")!.email).toBe("a@x.com");
   });
 });
 
