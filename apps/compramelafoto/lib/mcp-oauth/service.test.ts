@@ -223,3 +223,64 @@ describe("refresh / resolveAccessToken / revoke", () => {
     }
   });
 });
+
+describe("listConnections", () => {
+  async function connect(s: ReturnType<typeof setup>, userId: number, name = "Claude") {
+    const c = await s.service.registerClient({ client_name: name, redirect_uris: [REDIRECT] });
+    assert.ok(!isOAuthError(c));
+    const code = await issue(s.service, {
+      clientId: c.client_id, userId, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
+    });
+    const res = await s.service.exchangeCode({
+      code, clientId: c.client_id, redirectUri: REDIRECT, codeVerifier: VERIFIER,
+    });
+    assert.ok(!isOAuthError(res));
+    return res;
+  }
+
+  it("lista sólo las conexiones del usuario, con el nombre del cliente", async () => {
+    const s = setup();
+    await connect(s, 7);
+    await connect(s, 8, "Otro cliente");
+    const mias = await s.service.listConnections(7);
+    assert.equal(mias.length, 1);
+    assert.equal(mias[0].clientName, "Claude");
+    assert.equal(mias[0].lastUsedAt, null);
+    assert.deepEqual(Object.keys(mias[0]).sort(), ["clientName", "createdAt", "lastUsedAt", "tokenId"]);
+    assert.equal((await s.service.listConnections(8))[0].clientName, "Otro cliente");
+    assert.deepEqual(await s.service.listConnections(999), []);
+  });
+
+  it("no incluye tokens revocados; el acceso vencido con actualización vigente sí cuenta", async () => {
+    const s = setup();
+    await connect(s, 7);
+    const [{ tokenId }] = await s.service.listConnections(7);
+    s.advance(3601); // el token de acceso venció, el de actualización no
+    assert.equal((await s.service.listConnections(7)).length, 1);
+    await s.service.revoke(tokenId, 7);
+    assert.deepEqual(await s.service.listConnections(7), []);
+  });
+
+  it("no incluye conexiones con el token de actualización vencido", async () => {
+    const s = setup();
+    await connect(s, 7);
+    s.advance(30 * 24 * 3600 + 1);
+    assert.deepEqual(await s.service.listConnections(7), []);
+  });
+
+  it("lista cada reconexión, la más nueva primero", async () => {
+    const s = setup();
+    await connect(s, 7, "Claude");
+    await connect(s, 7, "Claude Desktop");
+    const lista = await s.service.listConnections(7);
+    assert.deepEqual(lista.map((c) => c.clientName), ["Claude Desktop", "Claude"]);
+  });
+
+  it("revoke con el userId de otro usuario no revoca nada", async () => {
+    const s = setup();
+    await connect(s, 7);
+    const [{ tokenId }] = await s.service.listConnections(7);
+    await s.service.revoke(tokenId, 8);
+    assert.equal((await s.service.listConnections(7)).length, 1);
+  });
+});

@@ -6,6 +6,7 @@ import {
   CODE_TTL_SECONDS,
   MCP_SCOPE,
   REFRESH_TOKEN_TTL_SECONDS,
+  type OAuthConnection,
   type OAuthError,
   type TokenResponse,
 } from "./types";
@@ -129,6 +130,10 @@ export function createOAuthService(store: OAuthStore, now: () => Date) {
       if (rec.accessExpiresAt.getTime() < now().getTime()) return null;
       await store.touchToken(rec.id, now());
       return { userId: rec.userId, tokenId: rec.id };
+    },
+
+    async listConnections(userId: number): Promise<OAuthConnection[]> {
+      return store.listActiveConnections(userId, now());
     },
 
     async revoke(tokenId: string, userId: number): Promise<void> {

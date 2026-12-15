@@ -48,6 +48,14 @@ export type OAuthTokenRecord = {
   lastUsedAt: Date | null;
 };
 
+/** Una conexión activa (par de tokens vigente) con el nombre del cliente registrado. */
+export type OAuthConnection = {
+  tokenId: string;
+  clientName: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+};
+
 export function isOAuthError(value: unknown): value is OAuthError {
   return typeof value === "object" && value !== null && "error" in value;
 }

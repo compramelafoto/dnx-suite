@@ -2,9 +2,12 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   buyerLabel,
+  connectionLabel,
   daysUntil,
   emptyText,
+  formatDiaAR,
   formatFechaAR,
+  formatHaceCuanto,
   formatPesos,
 } from "./format";
 
@@ -109,5 +112,41 @@ describe("daysUntil", () => {
 
   it("devuelve negativo cuando la fecha ya pasó", () => {
     assert.equal(daysUntil(new Date("2026-12-13T12:00:00Z"), now), -2);
+  });
+});
+
+describe("formatDiaAR", () => {
+  it("devuelve sólo el día y el mes en hora argentina", () => {
+    assert.equal(formatDiaAR(new Date("2026-12-15T17:30:00Z")), "15/12");
+    // 02:00 UTC del 16 todavía es 15 en Buenos Aires
+    assert.equal(formatDiaAR(new Date("2026-12-16T02:00:00Z")), "15/12");
+  });
+});
+
+describe("formatHaceCuanto", () => {
+  const now = new Date("2026-12-15T12:00:00Z");
+  const antes = (ms: number) => new Date(now.getTime() - ms);
+  it("sin fecha: sin uso todavía", () => {
+    assert.equal(formatHaceCuanto(null, now), "sin uso todavía");
+  });
+  it("menos de un minuto", () => {
+    assert.equal(formatHaceCuanto(antes(30_000), now), "hace un momento");
+    assert.equal(formatHaceCuanto(antes(-5_000), now), "hace un momento");
+  });
+  it("minutos, horas y días", () => {
+    assert.equal(formatHaceCuanto(antes(5 * 60_000), now), "hace 5 min");
+    assert.equal(formatHaceCuanto(antes(59 * 60_000), now), "hace 59 min");
+    assert.equal(formatHaceCuanto(antes(2 * 3600_000 + 10 * 60_000), now), "hace 2 h");
+    assert.equal(formatHaceCuanto(antes(23 * 3600_000), now), "hace 23 h");
+    assert.equal(formatHaceCuanto(antes(24 * 3600_000), now), "hace 1 día");
+    assert.equal(formatHaceCuanto(antes(3 * 24 * 3600_000), now), "hace 3 días");
+  });
+});
+
+describe("connectionLabel", () => {
+  it("Claude si el nombre lo contiene; si no, el nombre registrado", () => {
+    assert.equal(connectionLabel("Claude"), "Claude");
+    assert.equal(connectionLabel("Claude Desktop (Mac)"), "Claude");
+    assert.equal(connectionLabel("Otro cliente"), "Otro cliente");
   });
 });

@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import type {
   OAuthClientRecord,
   OAuthCodeRecord,
+  OAuthConnection,
   OAuthTokenRecord,
 } from "./types";
 
@@ -27,6 +28,11 @@ export interface OAuthStore {
    */
   revokeToken(tokenId: string, now: Date, userId?: number): Promise<boolean>;
   touchToken(tokenId: string, now: Date): Promise<void>;
+  /**
+   * Conexiones activas del usuario: tokens no revocados cuyo token de
+   * actualización todavía no venció (aunque el de acceso sí). Más nueva primero.
+   */
+  listActiveConnections(userId: number, now: Date): Promise<OAuthConnection[]>;
 }
 
 export function createPrismaOAuthStore(prisma: PrismaClient): OAuthStore {
@@ -73,6 +79,24 @@ export function createPrismaOAuthStore(prisma: PrismaClient): OAuthStore {
         where: { id: tokenId },
         data: { lastUsedAt: now },
       });
+    },
+    async listActiveConnections(userId, now) {
+      const rows = await prisma.mcpOAuthToken.findMany({
+        where: { userId, revokedAt: null, refreshExpiresAt: { gt: now } },
+        select: {
+          id: true,
+          createdAt: true,
+          lastUsedAt: true,
+          client: { select: { name: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      return rows.map((r) => ({
+        tokenId: r.id,
+        clientName: r.client.name,
+        createdAt: r.createdAt,
+        lastUsedAt: r.lastUsedAt,
+      }));
     },
   };
 }

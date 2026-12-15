@@ -67,3 +67,25 @@ export function daysUntil(d: Date, now: Date): number {
 export function emptyText(kind: EmptyTextKind): string {
   return EMPTY_TEXTS[kind];
 }
+
+/** Sólo el día y el mes, por ejemplo «15/12», en hora de Buenos Aires. */
+export function formatDiaAR(d: Date): string {
+  return formatFechaAR(d).split(" ")[0];
+}
+
+/** «hace un momento», «hace 5 min», «hace 2 h», «hace 3 días»; «sin uso todavía» si no hay fecha. */
+export function formatHaceCuanto(d: Date | null, now: Date): string {
+  if (!d) return "sin uso todavía";
+  const min = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 60_000));
+  if (min < 1) return "hace un momento";
+  if (min < 60) return `hace ${min} min`;
+  const horas = Math.floor(min / 60);
+  if (horas < 24) return `hace ${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return `hace ${dias} ${dias === 1 ? "día" : "días"}`;
+}
+
+/** «Claude» si el nombre registrado lo contiene; si no, el nombre tal cual. */
+export function connectionLabel(clientName: string): string {
+  return /claude/i.test(clientName) ? "Claude" : clientName;
+}
