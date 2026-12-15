@@ -7,7 +7,8 @@ import { isMcpEnabled } from "@/lib/mcp-oauth/config";
 import { createOAuthService } from "@/lib/mcp-oauth/service";
 import { createPrismaOAuthStore } from "@/lib/mcp-oauth/store";
 import { connectionLabel, formatDiaAR, formatHaceCuanto } from "@/lib/mcp-tools/format";
-import { CONEXIONES_PATH, desconectarConexion } from "./actions";
+import { desconectarConexion } from "./actions";
+import { CONEXIONES_PATH } from "./paths";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Conexiones | ComprameLaFoto", robots: { index: false } };

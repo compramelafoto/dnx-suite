@@ -8,7 +8,7 @@ import { isMcpEnabled } from "@/lib/mcp-oauth/config";
 import { createOAuthService } from "@/lib/mcp-oauth/service";
 import { createPrismaOAuthStore } from "@/lib/mcp-oauth/store";
 
-export const CONEXIONES_PATH = "/fotografo/configuracion/conexiones";
+import { CONEXIONES_PATH } from "./paths";
 
 /**
  * Desconectar. Del formulario sólo se toma el id de la conexión: el usuario sale
