@@ -1,6 +1,6 @@
 /**
  * Las seis herramientas de lectura del conector ComprameLaFoto para Claude.
- * Sólo lectura. Salida: texto corto en español, una línea por elemento.
+ * Las de escritura (etapa 2) están en `escritura/`. Salida: texto corto en español, una línea por elemento.
  * Nunca se muestra email, teléfono, apellido ni URLs de fotos del comprador.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -57,11 +57,12 @@ function albumLine(a: q.AlbumRow, s: q.AlbumOrderStats | undefined, now: Date): 
 
 const ERROR_GENERICO = "Hubo un problema al consultar ComprameLaFoto. Probá de nuevo en un rato.";
 
-export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void {
-  const { prisma, user, now } = ctx;
-  // Cualquier error inesperado se registra en el servidor y al cliente sólo le llega un texto genérico
-  // (el mensaje real puede traer datos personales).
-  const tool = ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
+/**
+ * `server.registerTool` envuelto: cualquier error inesperado se registra en el servidor y al
+ * cliente sólo le llega un texto genérico (el mensaje real puede traer datos personales).
+ */
+export function wrapRegister(server: McpServer): McpServer["registerTool"] {
+  return ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
     (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, config, async (...args: unknown[]) => {
       try {
         return await cb(...args);
@@ -70,6 +71,11 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
         return fail(ERROR_GENERICO);
       }
     })) as unknown as McpServer["registerTool"];
+}
+
+export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void {
+  const { prisma, user, now } = ctx;
+  const tool = wrapRegister(server);
   const supersede = async (): Promise<SupersedeCheck> => ctx.supersedeCheck ?? (await realSupersedeCheck());
   const reveal = user.allowUnpaidOrderClientData === true;
   const albumIds = () => resolvePhotographerAlbumIds(prisma, user.id);

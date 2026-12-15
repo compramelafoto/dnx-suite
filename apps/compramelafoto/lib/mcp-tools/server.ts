@@ -8,7 +8,9 @@ import type { PrismaClient } from "@prisma/client";
 import type { AuthUser } from "@/lib/auth";
 import { isMcpEnabled, mcpIssuer } from "../mcp-oauth/config";
 import type { OAuthService } from "../mcp-oauth/service";
-import { registerClfTools } from "./register-tools";
+import { registerBotTools, type McpBotTool, type Register } from "./escritura/puente";
+import { guiaCrearAlbum } from "./escritura/guia-crear-album";
+import { registerClfTools, wrapRegister } from "./register-tools";
 
 export type McpDeps = {
   service: Pick<OAuthService, "resolveAccessToken">;
@@ -16,6 +18,8 @@ export type McpDeps = {
   loadUser(userId: number): Promise<AuthUser | null>;
   prisma: PrismaClient;
   now?: () => Date;
+  /** Herramientas de escritura (etapa 2). La ruta real pasa `catalogoEscritura()`. */
+  writeTools?: McpBotTool[];
 };
 
 const ROLES_PERMITIDOS = new Set(["PHOTOGRAPHER", "LAB_PHOTOGRAPHER"]);
@@ -54,9 +58,41 @@ export function handleMcpMethodNotAllowed(): Response {
   return plain(405, "Método no permitido.", { Allow: "POST, OPTIONS" });
 }
 
-export function createClfMcpServer(ctx: { prisma: PrismaClient; user: AuthUser; now?: () => Date }): McpServer {
-  const server = new McpServer({ name: "ComprameLaFoto", version: "1.0.0" });
+export function createClfMcpServer(ctx: {
+  prisma: PrismaClient;
+  user: AuthUser;
+  now?: () => Date;
+  canWrite?: boolean;
+  writeTools?: McpBotTool[];
+}): McpServer {
+  const server = new McpServer({ name: "ComprameLaFoto", version: "2.0.0" });
   registerClfTools(server, { prisma: ctx.prisma, user: ctx.user, now: ctx.now ?? (() => new Date()) });
+  if (ctx.writeTools && ctx.writeTools.length > 0) {
+    const issuer = mcpIssuer();
+    registerBotTools(wrapRegister(server) as unknown as Register, ctx.writeTools, {
+      actor: { userId: ctx.user.id, role: String(ctx.user.role), email: ctx.user.email, name: ctx.user.name ?? null },
+      canWrite: ctx.canWrite === true,
+      issuer,
+    });
+    server.registerPrompt(
+      "crear_album_guiado",
+      {
+        title: "Crear un álbum conversando",
+        description: "Claude te hace las preguntas necesarias para crear un álbum (evento o escolar) y te recomienda cómo venderlo.",
+      },
+      () => ({
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Quiero crear un álbum nuevo en ComprameLaFoto. Seguí esta guía, haceme las preguntas de a poco y recomendame cómo venderlo:\n\n${guiaCrearAlbum(issuer)}`,
+            },
+          },
+        ],
+      }),
+    );
+  }
   return server;
 }
 
@@ -76,7 +112,13 @@ export async function handleMcpRequest(req: Request, deps: McpDeps): Promise<Res
     return plain(403, "Esta cuenta no tiene acceso al conector. Es sólo para fotógrafos y laboratorios.");
   }
 
-  const server = createClfMcpServer({ prisma: deps.prisma, user, now: deps.now });
+  const server = createClfMcpServer({
+    prisma: deps.prisma,
+    user,
+    now: deps.now,
+    canWrite: resolved.canWrite,
+    writeTools: deps.writeTools,
+  });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

@@ -1,0 +1,43 @@
+/** Nombres de las herramientas de la etapa 2 (sin dependencias, para poder probarlos solos). */
+
+/** En este orden se ofrecen en el conector. */
+export const NOMBRES_CONECTOR = [
+  "guia_para_crear_album",
+  "crear_album",
+  "actualizar_album",
+  "extender_vencimiento",
+  "regalo_por_impresa",
+  "configurar_venta_por_reconocimiento",
+  "crear_pack_digital",
+  "editar_pack",
+  "ver_progreso_escolar",
+  "crear_escuela",
+  "cargar_cursos",
+  "vincular_album_a_escuela",
+  "elegir_identificacion_alumnos",
+  "configurar_comision_escuela",
+] as const;
+
+/** No se pueden deshacer (se marcan con destructiveHint). */
+export const NOMBRES_NO_REVERSIBLES: ReadonlySet<string> = new Set(["extender_vencimiento"]);
+
+/** Herramientas del bot que mandan mensajes o correos a terceros: nunca en el conector. */
+export const NOMBRES_EXCLUIDOS = ["invitar_admin_escuela", "avisar_familias_fotos_listas", "reenviar_link_de_descarga"] as const;
+
+/** Título que ve el fotógrafo en Claude para cada herramienta. */
+export const TITULOS: Record<(typeof NOMBRES_CONECTOR)[number], string> = {
+  guia_para_crear_album: "Guía para crear un álbum y venderlo",
+  crear_album: "Crear un álbum",
+  actualizar_album: "Cambiar datos y precios de un álbum",
+  extender_vencimiento: "Extender el vencimiento",
+  regalo_por_impresa: "Promo: regalo por impresa",
+  configurar_venta_por_reconocimiento: "Vender «todas mis fotos» con selfie",
+  crear_pack_digital: "Crear un pack de fotos digitales",
+  editar_pack: "Cambiar un pack",
+  ver_progreso_escolar: "Progreso del armado escolar",
+  crear_escuela: "Crear una escuela",
+  cargar_cursos: "Cargar cursos de una escuela",
+  vincular_album_a_escuela: "Vincular un álbum a una escuela",
+  elegir_identificacion_alumnos: "Cómo se identifica a los alumnos",
+  configurar_comision_escuela: "Comisión de la escuela",
+};
