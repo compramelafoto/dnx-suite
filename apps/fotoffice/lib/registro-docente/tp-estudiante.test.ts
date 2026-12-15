@@ -324,6 +324,18 @@ describe("verTp", () => {
     expect(JSON.stringify(v)).not.toContain("Muy bien");
   });
 
+  it("APROBADA pero con la corrección sin aprobadaAt: tampoco devuelve nota ni corrección", async () => {
+    entregaConFotos("APROBADA", 1);
+    d("docenteCorreccion").push({ id: "co", entregaId: "en-yo", puntajes: { c1: { puntaje: 8, comentario: "bien" } }, notaSugerida: new B.Decimal(8), notaFinal: null, devolucion: "Muy bien", aprobadaAt: null });
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-yo", valor: new B.Decimal(8) });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.correccion).toBeNull();
+    expect(JSON.stringify(v)).not.toContain("Muy bien");
+    const t = (await S.tpsDeLaCuenta(USUARIO))[0]!.tps.find((x) => x.codigo === "LUZLUZLU")!;
+    expect(t.nota).toBeNull();
+  });
+
   it("aprobada: nota de la planilla, devolución y puntaje por consigna", async () => {
     entregaConFotos("APROBADA", 1);
     d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-yo", valor: new B.Decimal(7.8) });

@@ -76,6 +76,7 @@ export default async function CorregirEntregaPage({
             cursoId={id}
             tpId={tp.id}
             entregaId={entrega.id}
+            version={entrega.version}
             siguienteId={siguienteId}
             estado={entrega.estado}
             puedeEditar={puedeEditar && enviada}

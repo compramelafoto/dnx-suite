@@ -343,6 +343,8 @@ export async function entregaParaCorregir(workspaceId: string, entregaId: string
       entregadaAt: entrega.entregadaAt?.toISOString() ?? null,
       tarde: entrega.tarde,
       reentregaHabilitada: entrega.reentregaHabilitada,
+      /** Marca de la entrega que vio la docente: se devuelve al guardar para no aprobar fotos que no vio. */
+      version: entrega.updatedAt.toISOString(),
     },
     estudiante: { id: estudiante.id, nombre: nombreEstudiante(estudiante) },
     fotos,
@@ -389,13 +391,19 @@ function leerNotaFinal(
 
 /** Se lanza dentro de la transacción para deshacerla; afuera se devuelve como error. */
 class EntregaCambio extends Error {}
+class YaAprobada extends Error {}
 const ERR_CAMBIO = "La entrega cambió mientras corregías. Volvé a cargarla.";
+const ERR_YA_APROBADA = "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo.";
 
 /**
  * Guarda puntajes, nota sugerida (ponderada y presentada según las reglas del estudiante), nota
  * final y devolución. Con `aprobar`, además pasa la entrega a APROBADA y lleva la nota a la
  * planilla (`DocenteNota`). Los errores de lo escrito vuelven como `{ ok: false }`; sólo lanza si
  * la entrega no existe en este espacio.
+ *
+ * `versionVista` es la marca (`version` de `entregaParaCorregir`) de la entrega que la docente tenía
+ * en pantalla: si el estudiante la cambió después, no se guarda ni se aprueba nada. Sin ella se usa
+ * la leída ahora.
  */
 export async function guardarCorreccion(
   workspaceId: string,
@@ -403,16 +411,17 @@ export async function guardarCorreccion(
   input: DatosCorreccion,
   userId: number,
   aprobar: boolean,
+  versionVista?: string,
 ): Promise<Resultado> {
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
+  const version = versionVista ? new Date(versionVista) : entrega.updatedAt;
+  if (Number.isNaN(version.getTime()) || version.getTime() !== entrega.updatedAt.getTime()) return { ok: false, error: ERR_CAMBIO };
   if (entrega.estado === "BORRADOR") return { ok: false, error: "La entrega todavía no fue enviada." };
   // Guardar sin aprobar una ya aprobada (también si se reentregó y todavía no se volvió a aprobar)
   // dejaría la corrección y la planilla con notas distintas.
   if (!aprobar) {
     const previa = await prisma.docenteCorreccion.findFirst({ where: { entregaId }, select: { aprobadaAt: true } });
-    if (previa?.aprobadaAt) {
-      return { ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." };
-    }
+    if (previa?.aprobadaAt) return { ok: false, error: ERR_YA_APROBADA };
   }
   const tp = await tpDelEspacio(workspaceId, entrega.tpId);
   const [consignas, estudiante, curso] = await Promise.all([
@@ -452,16 +461,22 @@ export async function guardarCorreccion(
   };
   try {
     await prisma.$transaction(async (tx) => {
+      // Sólo si nadie la tocó desde que la docente la abrió: si el estudiante cambió fotos o volvió a
+      // entregar mientras tanto, no se guarda ni se aprueba algo que la docente no vio.
+      const vigente = { id: entregaId, updatedAt: version, estado: { in: ["ENTREGADA", "APROBADA"] } };
       if (aprobar) {
-        // Sólo si nadie la tocó desde que se leyó: si el estudiante cambió fotos o volvió a entregar
-        // mientras tanto, no se aprueba algo que la docente no vio.
-        const r = await tx.docenteEntrega.updateMany({
-          where: { id: entregaId, updatedAt: entrega.updatedAt, estado: { in: ["ENTREGADA", "APROBADA"] } },
-          data: { estado: "APROBADA", reentregaHabilitada: false },
-        });
+        const r = await tx.docenteEntrega.updateMany({ where: vigente, data: { estado: "APROBADA", reentregaHabilitada: false } });
         if (r.count === 0) throw new EntregaCambio();
+        await tx.docenteCorreccion.upsert({ where: { entregaId }, create: { entregaId, ...datos }, update: datos });
+      } else {
+        if ((await tx.docenteEntrega.count({ where: vigente })) === 0) throw new EntregaCambio();
+        // Otra pestaña pudo aprobarla después del control de arriba: sólo se pisa una sin aprobar.
+        const r = await tx.docenteCorreccion.updateMany({ where: { entregaId, aprobadaAt: null }, data: datos });
+        if (r.count === 0) {
+          if (await tx.docenteCorreccion.findFirst({ where: { entregaId }, select: { id: true } })) throw new YaAprobada();
+          await tx.docenteCorreccion.create({ data: { entregaId, ...datos } });
+        }
       }
-      await tx.docenteCorreccion.upsert({ where: { entregaId }, create: { entregaId, ...datos }, update: datos });
       if (!aprobar) return;
       const nota = { valor: decimal(valor), devolucion, entregaTarde: entrega.tarde, especial: null };
       await tx.docenteNota.upsert({
@@ -472,6 +487,7 @@ export async function guardarCorreccion(
     });
   } catch (e) {
     if (e instanceof EntregaCambio) return { ok: false, error: ERR_CAMBIO };
+    if (e instanceof YaAprobada) return { ok: false, error: ERR_YA_APROBADA };
     throw e;
   }
   return { ok: true };

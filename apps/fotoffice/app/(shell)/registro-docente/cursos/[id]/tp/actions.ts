@@ -135,12 +135,14 @@ export async function corregirAction(_prev: EstadoFormulario, fd: FormData): Pro
   const entregaId = idDe(g("entregaId"));
   const siguienteId = idDe(g("siguienteId"));
   const accion = g("accion");
+  // Marca de la entrega que la docente tenía en pantalla (ISO); el servidor la compara.
+  const version = g("version").trim();
   if (!entregaId) return { error: "No se encontró la entrega." };
   const aprobar = accion === "aprobar" || accion === "siguiente";
 
   let r: Awaited<ReturnType<typeof T.guardarCorreccion>>;
   try {
-    r = await T.guardarCorreccion(ctx.workspaceId, entregaId, leerFormularioCorreccion(fd.entries()), ctx.userId, aprobar);
+    r = await T.guardarCorreccion(ctx.workspaceId, entregaId, leerFormularioCorreccion(fd.entries()), ctx.userId, aprobar, version || undefined);
   } catch (e) {
     return { error: mensajeDe(e, "No se pudo guardar la corrección.") };
   }

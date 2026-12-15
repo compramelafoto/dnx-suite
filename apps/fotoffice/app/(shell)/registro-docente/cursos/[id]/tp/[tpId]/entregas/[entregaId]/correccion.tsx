@@ -19,6 +19,7 @@ export function Correccion({
   cursoId,
   tpId,
   entregaId,
+  version,
   siguienteId,
   estado,
   puedeEditar,
@@ -29,6 +30,8 @@ export function Correccion({
   cursoId: string;
   tpId: string;
   entregaId: string;
+  /** Marca de la entrega que se está viendo: si el estudiante la cambia, el servidor no guarda. */
+  version: string;
   siguienteId: string | null;
   estado: EstadoEntrega;
   puedeEditar: boolean;
@@ -68,6 +71,7 @@ export function Correccion({
       <input type="hidden" name="cursoId" value={cursoId} />
       <input type="hidden" name="tpId" value={tpId} />
       <input type="hidden" name="entregaId" value={entregaId} />
+      <input type="hidden" name="version" value={version} />
       {siguienteId ? <input type="hidden" name="siguienteId" value={siguienteId} /> : null}
 
       {aprobada ? (

@@ -10,6 +10,9 @@ const B = vi.hoisted(() => {
   const datos: Record<string, Fila[]> = {};
   const escrituras: string[] = [];
   let n = 0;
+  // Como @updatedAt: cada escritura deja una marca nueva y distinta.
+  let reloj = Date.UTC(2027, 0, 1);
+  const marca = (data: Fila): Fila => ("updatedAt" in data ? data : { ...data, updatedAt: new Date(++reloj) });
   const RELACIONES: Record<string, Record<string, [string, string]>> = {
     docenteTp: { evaluacion: ["docenteEvaluacion", "evaluacionId"] },
     docenteEvaluacion: { curso: ["docenteCurso", "cursoId"] },
@@ -74,13 +77,13 @@ const B = vi.hoisted(() => {
         anota("update");
         const h = t().find((x) => x.id === a.where.id);
         if (!h) throw new Error(`update sin fila: ${nombre} ${a.where.id}`);
-        Object.assign(h, a.data);
+        Object.assign(h, marca(a.data));
         return h;
       },
       updateMany: async (a: { where: Record<string, unknown>; data: Fila }) => {
         anota("updateMany");
         const hits = t().filter((x) => cumple(nombre, x, a.where));
-        for (const h of hits) Object.assign(h, a.data);
+        for (const h of hits) Object.assign(h, marca(a.data));
         return { count: hits.length };
       },
       deleteMany: async (a: { where: Record<string, unknown> }) => {
@@ -92,7 +95,7 @@ const B = vi.hoisted(() => {
       upsert: async (a: { where: Record<string, unknown>; create: Fila; update: Fila }) => {
         anota("upsert");
         const h = t().find((x) => cumple(nombre, x, a.where));
-        if (h) return Object.assign(h, a.update);
+        if (h) return Object.assign(h, marca(a.update));
         const f = { id: `${nombre}-${++n}`, ...plano(a.where), ...a.create };
         t().push(f);
         return f;
@@ -527,6 +530,33 @@ describe("guardarCorreccion", () => {
     expect(d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado).toBe("BORRADOR");
     expect(d("docenteCorreccion")).toEqual([]);
     expect(d("docenteNota")).toEqual([]);
+  });
+
+  it("si el estudiante la cambió después de que la docente la abrió, no guarda ni aprueba", async () => {
+    const vista = await S.entregaParaCorregir("ws-1", "en-zeta");
+    // Con la pantalla abierta, el estudiante quita una foto y vuelve a entregar.
+    await B.prisma.docenteEntrega.update({ where: { id: "en-zeta" }, data: { estado: "BORRADOR" } });
+    await B.prisma.docenteEntrega.update({ where: { id: "en-zeta" }, data: { estado: "ENTREGADA" } });
+    B.escrituras.length = 0;
+    const error = { ok: false, error: "La entrega cambió mientras corregías. Volvé a cargarla." };
+    expect(await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true, vista.entrega.version)).toEqual(error);
+    expect(await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, false, vista.entrega.version)).toEqual(error);
+    expect(B.escrituras).toEqual([]);
+    expect(d("docenteCorreccion")).toEqual([]);
+    expect(d("docenteNota")).toEqual([]);
+    // Recargada, con la marca nueva, sí.
+    const nueva = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true, nueva.entrega.version)).toEqual({ ok: true });
+  });
+
+  it("«Guardar» en una pestaña mientras otra aprueba: no pisa la aprobación", async () => {
+    enElMedio(() => {
+      d("docenteCorreccion").push({ id: "co", entregaId: "en-zeta", puntajes: {}, notaFinal: 9, devolucion: null, aprobadaAt: new Date() });
+    });
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "4", devolucion: "" }, 7, false);
+    expect(r).toEqual({ ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." });
+    expect(d("docenteCorreccion")).toHaveLength(1);
+    expect(d("docenteCorreccion")[0]!.notaFinal).toBe(9);
   });
 
   it("una entrega en borrador no se puede corregir", async () => {

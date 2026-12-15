@@ -141,7 +141,7 @@ describe("publicar", () => {
 });
 
 describe("corregirAction", () => {
-  const base = { cursoId: "cur1", tpId: "tp1", entregaId: "e1", "puntaje:c1": "7", "comentario:c1": "ok", notaFinal: "", devolucion: "Bien" };
+  const base = { cursoId: "cur1", tpId: "tp1", entregaId: "e1", version: "2026-12-14T10:00:00.000Z", "puntaje:c1": "7", "comentario:c1": "ok", notaFinal: "", devolucion: "Bien" };
 
   it("«Guardar» no aprueba y vuelve a la misma entrega", async () => {
     M.guardarCorreccion.mockResolvedValue({ ok: true });
@@ -152,6 +152,7 @@ describe("corregirAction", () => {
       { puntajes: { c1: { puntaje: "7", comentario: "ok" } }, notaFinal: "", devolucion: "Bien" },
       7,
       false,
+      "2026-12-14T10:00:00.000Z",
     );
     expect("redirect" in r && r.redirect).toMatch(/^\/registro-docente\/cursos\/cur1\/tp\/tp1\/entregas\/e1\?ok=/);
   });
