@@ -30,6 +30,8 @@ const BodySchema = z.object({
       })
     )
     .min(1),
+  /** Selfie del regalo por impresa subida en el canje (ver `PrintGiftCard`). */
+  printGiftFaceKey: z.string().min(1).max(200).optional(),
 });
 
 export async function POST(
@@ -122,6 +124,7 @@ export async function POST(
         guestId: readHiddenAlbumGuestId(req),
         userId: user.id,
       },
+      printGiftFaceKey: parsed.data.printGiftFaceKey,
     });
     const baseUrl = (process.env.APP_URL || req.nextUrl.origin).replace(/\/+$/, "");
     const { downloadUrl } = await completePreventaRedemption(

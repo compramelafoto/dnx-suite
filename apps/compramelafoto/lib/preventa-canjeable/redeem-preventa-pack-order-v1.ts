@@ -52,6 +52,12 @@ export type RedeemOptions = {
    * Sin esto (p. ej. canje del fotógrafo por la familia) el regalo no se aplica.
    */
   buyer?: BuyerHiddenIdentity;
+  /**
+   * Selfie que subió al canjear (llave de `/api/a/[id]/print-gift`): la ata al pedido del canje
+   * y el cron de packs que se van sumando le agrega todas las fotos donde aparece. Sirve aunque
+   * el álbum no esté oculto hasta selfie.
+   */
+  printGiftFaceKey?: string;
 };
 
 export type PreventaPackRedeemResultV1 = {
@@ -651,7 +657,7 @@ export async function executePreventaPackRedeemV1(
     // Regalo por impresa: antes de preparar la entrega, para que las fotos sumadas entren en el
     // mismo link de descarga (un canje de sólo impresas también recibe su link).
     if (opts.buyer && opts.elegidoPorFotografoUserId == null) {
-      await aplicarRegaloPorImpresaAlCanje(resultado.redemptionOrderId, opts.buyer);
+      await aplicarRegaloPorImpresaAlCanje(resultado.redemptionOrderId, opts.buyer, opts.printGiftFaceKey);
     }
 
     try {
@@ -681,7 +687,8 @@ export async function executePreventaPackRedeemV1(
  */
 async function aplicarRegaloPorImpresaAlCanje(
   redemptionOrderId: number,
-  buyer: BuyerHiddenIdentity
+  buyer: BuyerHiddenIdentity,
+  faceKey?: string
 ): Promise<void> {
   try {
     const order = await prisma.order.findUnique({
@@ -693,6 +700,7 @@ async function aplicarRegaloPorImpresaAlCanje(
       orderId: redemptionOrderId,
       albumId: order.albumId,
       items: order.items,
+      faceKey,
       buyer,
     });
     if (result.applied) {
