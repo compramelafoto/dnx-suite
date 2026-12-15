@@ -220,6 +220,8 @@ describe("avance por curso", () => {
     H.datos.curso.find((c) => c.id === x.cursoB)!.archivadoAt = new Date();
     expect(await marca(x.cursoB, x.c1, "2027-03-02", "COMPLETA")).toEqual({ ok: false, error: "El curso está archivado." });
     expect(H.datos.avance).toHaveLength(0);
+    expect((await A.claseDelDia(WS, x.cursoB, "2027-03-02"))?.curso.archivado).toBe(true);
+    expect((await A.claseDelDia(WS, x.cursoA, "2027-03-02"))?.curso.archivado).toBe(false);
   });
 
   it("deshacer una marca la borra; en un curso archivado no", async () => {

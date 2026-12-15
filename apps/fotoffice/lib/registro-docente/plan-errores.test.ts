@@ -5,6 +5,7 @@ describe("mensajeDeErrorPlan", () => {
   it("traduce los códigos internos a un texto en castellano", () => {
     expect(mensajeDeErrorPlan(new Error("NO_EXISTE"))).toMatch(/ya no existe/);
     expect(mensajeDeErrorPlan(new Error("ULTIMA_UNIDAD"))).toMatch(/al menos una unidad/);
+    expect(mensajeDeErrorPlan(new Error("ARCHIVADO"))).toMatch(/archivado/);
   });
 
   it("deja pasar los mensajes que el servidor escribe para el docente", () => {

@@ -11,6 +11,11 @@ export const TIPOS_MATERIAL = ["ARCHIVO", "ENLACE", "REFERENCIA"] as const;
 export const MAX_MATERIALES_POR_CLASE = 20;
 
 export type EstadoAvance = (typeof ESTADOS_AVANCE)[number];
+export const ESTADO_AVANCE_ETIQUETA: Record<EstadoAvance, string> = {
+  COMPLETA: "Se dio completa",
+  PARCIAL: "Se dio en parte",
+  SALTEADA: "Salteada",
+};
 export type TpModelo = { titulo: string; consignas: { texto: string; peso: number }[] };
 
 const MAX_PDF = 20 * 1024 * 1024;

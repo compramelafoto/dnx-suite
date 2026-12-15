@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ESTADOS_ASISTENCIA, ESTADO_ETIQUETA, ESTADO_LETRA, horaArgentina, type EstadoAsistencia } from "@/lib/registro-docente/asistencia";
 import {
@@ -259,10 +260,17 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
           ›
         </button>
       </div>
-      <p className="text-sm text-[var(--fo-muted)]">
-        {fechaLarga(fecha)}
-        {curso ? ` · ${curso.escuela}` : ""}
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-[var(--fo-muted)]">
+          {fechaLarga(fecha)}
+          {curso ? ` · ${curso.escuela}` : ""}
+        </p>
+        {curso ? (
+          <Link href={`/registro-docente/cursos/${curso.id}/clase`} className="text-sm text-[var(--fo-accent)] hover:underline">
+            Ver la clase de hoy
+          </Link>
+        ) : null}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <label htmlFor="hora-docente">Llegué a las</label>

@@ -59,7 +59,7 @@ export async function claseDelDia(workspaceId: string, cursoId: string, fecha: s
   const delPlan = new Set(clases.map((c) => c.id));
   const dadas = clasesDadas(avances);
   return {
-    curso: { id: curso.id, nombre: nombreDeCurso(curso), planificacionId: curso.planificacionId },
+    curso: { id: curso.id, nombre: nombreDeCurso(curso), planificacionId: curso.planificacionId, archivado: Boolean(curso.archivadoAt) },
     sinClase: clase?.estado === "SIN_CLASE" ? { motivo: clase.motivo } : null,
     proxima: proximaClase(clases, avances.map((a) => ({ planClaseId: a.planClaseId, estado: a.estado as EstadoAvance }))),
     marcadasHoy: clase

@@ -612,6 +612,21 @@ select.fo-input {
   }
 }
 
+/* Libro de temas del Registro docente: se imprime sólo la tabla, sin menú ni encabezado del panel. */
+@media print {
+  body:has(.libro-de-temas) #fo-shell-nav,
+  body:has(.libro-de-temas) header {
+    display: none !important;
+  }
+  body:has(.libro-de-temas) main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .libro-de-temas .fo-card {
+    box-shadow: none !important;
+  }
+}
+
 /* Turnos de servicio en el sitio público: botones y selección con el color de acento del sitio
    (el naranja de DNX, por ejemplo) y la forma de píldora de sus botones, en vez del azul del panel. */
 .fo-turnos-marca {
