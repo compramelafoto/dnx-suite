@@ -3,6 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { contextoRegistro } from "@/lib/registro-docente/contexto";
 import { getterDe } from "@/lib/registro-docente/formulario";
 import { obtenerCurso } from "@/lib/registro-docente/servidor";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/registro-docente/tp-ia-vista";
 import { almacenTpConfigurado, borrarMaterial, leerObjeto, urlSubidaMaterial } from "@/lib/registro-docente/tp-almacen";
 import { contarPaginasPdf } from "@/lib/registro-docente/tp-ia-archivos";
-import { sugerirCriterios } from "@/lib/registro-docente/tp-ia-servidor";
+import { correrCorreccionIa, sugerirCriterios, volverACorregir } from "@/lib/registro-docente/tp-ia-servidor";
 import type { SugerenciaIa } from "@/lib/registro-docente/tp-ia-respuesta";
 
 /**
@@ -228,6 +229,35 @@ export async function cancelarReentregaAction(fd: FormData) {
     volver(ruta, { error: mensajeDe(e, "No se pudo cancelar la reentrega.") });
   }
   volver(ruta, { ok: "Reentrega cancelada: la entrega vuelve a estar aprobada con la misma nota." });
+}
+
+/** Tope de la función (`maxDuration = 300` de la pantalla de corrección): `after()` corre dentro. */
+const DURACION_FUNCION_MS = 300_000;
+
+/**
+ * «Volver a corregir»: deja la entrega otra vez en la cola de la corrección automática y la corre
+ * después de responder (`after`, con el plazo de la función). Si `after` no alcanza, la toma la
+ * tarea programada. Lo que ya guardó la docente no se toca.
+ */
+export async function volverACorregirAction(fd: FormData) {
+  const inicio = Date.now();
+  const ctx = await ctxManage();
+  const { cursoId, tpId } = botonTp(fd);
+  const entregaId = idDe(getterDe(fd)("entregaId"));
+  if (!entregaId) volver(rutaTp(cursoId, tpId), { error: "No se encontró la entrega." });
+  const ruta = `${rutaTp(cursoId, tpId)}/entregas/${entregaId}`;
+  if (!correccionAutomaticaConClave()) volver(ruta, { error: SIN_CLAVE });
+
+  let r: Awaited<ReturnType<typeof volverACorregir>>;
+  try {
+    r = await volverACorregir(ctx.workspaceId, entregaId);
+  } catch (e) {
+    console.error("[registro-docente] falló «Volver a corregir»", entregaId, e);
+    r = { ok: false, error: "No se pudo pedir la corrección de nuevo. Probá otra vez en un rato." };
+  }
+  if (!r.ok) volver(ruta, { error: r.error });
+  after(() => correrCorreccionIa(entregaId, { plazo: inicio + DURACION_FUNCION_MS }));
+  volver(ruta, { ok: "Listo: estamos preparando una propuesta nueva. Tarda un par de minutos." });
 }
 
 // ── Material del TP y «Sugerir respuestas desde el material» ────────────────────────────────

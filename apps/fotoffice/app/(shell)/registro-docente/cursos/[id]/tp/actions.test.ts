@@ -27,10 +27,14 @@ const M = vi.hoisted(() => ({
   contarPaginasPdf: vi.fn(),
   sugerirCriterios: vi.fn(),
   conClave: vi.fn(),
+  volverACorregir: vi.fn(),
+  correrCorreccionIa: vi.fn(),
+  after: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: M.redirect }));
 vi.mock("next/cache", () => ({ revalidatePath: M.revalidatePath }));
+vi.mock("next/server", () => ({ after: M.after }));
 vi.mock("@/lib/registro-docente/contexto", () => ({ contextoRegistro: M.contexto }));
 vi.mock("@/lib/registro-docente/servidor", () => ({ obtenerCurso: M.obtenerCurso }));
 vi.mock("@/lib/registro-docente/tp-servidor", () => ({
@@ -60,7 +64,11 @@ vi.mock("@/lib/registro-docente/tp-almacen", () => ({
   leerObjeto: M.leerObjeto,
 }));
 vi.mock("@/lib/registro-docente/tp-ia-archivos", () => ({ contarPaginasPdf: M.contarPaginasPdf }));
-vi.mock("@/lib/registro-docente/tp-ia-servidor", () => ({ sugerirCriterios: M.sugerirCriterios }));
+vi.mock("@/lib/registro-docente/tp-ia-servidor", () => ({
+  sugerirCriterios: M.sugerirCriterios,
+  volverACorregir: M.volverACorregir,
+  correrCorreccionIa: M.correrCorreccionIa,
+}));
 
 const A = await import("./actions");
 
@@ -429,5 +437,55 @@ describe("sugerirCriteriosAction", () => {
     M.conClave.mockReturnValue(false);
     expect(await A.sugerirCriteriosAction("tp1")).toEqual({ ok: false, error: "La corrección automática no está disponible por ahora." });
     expect(M.sugerirCriterios).not.toHaveBeenCalled();
+  });
+});
+
+describe("volverACorregirAction", () => {
+  const campos = { cursoId: "cur1", tpId: "tp1", entregaId: "e1" };
+  const ruta = "/registro-docente/cursos/cur1/tp/tp1/entregas/e1";
+
+  it("pide la corrección de nuevo en su espacio y la corre después de responder, con su plazo", async () => {
+    M.volverACorregir.mockResolvedValue({ ok: true });
+    M.correrCorreccionIa.mockResolvedValue({ estado: "PROPUESTA" });
+    const antes = Date.now();
+    const r = await correr(A.volverACorregirAction(fd(campos)));
+    expect(r).toEqual({ redirect: expect.stringMatching(new RegExp(`^${ruta}\\?ok=`)) });
+    expect(M.contexto).toHaveBeenCalledWith("MANAGE");
+    expect(M.volverACorregir).toHaveBeenCalledWith("ws1", "e1");
+    expect(M.after).toHaveBeenCalledTimes(1);
+    await M.after.mock.calls[0]![0]();
+    const [id, opciones] = M.correrCorreccionIa.mock.calls[0]!;
+    expect(id).toBe("e1");
+    expect(opciones.plazo).toBeGreaterThanOrEqual(antes + 300_000);
+    expect(opciones.plazo).toBeLessThanOrEqual(Date.now() + 300_000);
+  });
+
+  it("una entrega de otro espacio (rechazada) no registra after y vuelve con el error", async () => {
+    M.volverACorregir.mockResolvedValue({ ok: false, error: "No encontramos esa entrega." });
+    const r = await correr(A.volverACorregirAction(fd(campos)));
+    expect(r).toEqual({ redirect: `${ruta}?error=${encodeURIComponent("No encontramos esa entrega.")}` });
+    expect(M.after).not.toHaveBeenCalled();
+  });
+
+  it("sin permiso, sin clave del servicio o sin entrega: no pide nada", async () => {
+    M.contexto.mockResolvedValueOnce(null);
+    expect(await correr(A.volverACorregirAction(fd(campos)))).toEqual({ redirect: "/dashboard" });
+    M.conClave.mockReturnValueOnce(false);
+    const r = await correr(A.volverACorregirAction(fd(campos)));
+    expect(r).toEqual({ redirect: expect.stringContaining(`${ruta}?error=`) });
+    expect(await correr(A.volverACorregirAction(fd({ ...campos, entregaId: "../x" })))).toEqual({
+      redirect: expect.stringContaining("?error="),
+    });
+    expect(M.volverACorregir).not.toHaveBeenCalled();
+    expect(M.after).not.toHaveBeenCalled();
+  });
+
+  it("si pedirla lanza, vuelve con un aviso y no registra after", async () => {
+    M.volverACorregir.mockRejectedValue(new Error("base caída"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await correr(A.volverACorregirAction(fd(campos)));
+    expect(r).toEqual({ redirect: expect.stringContaining(`${ruta}?error=`) });
+    expect(M.after).not.toHaveBeenCalled();
+    error.mockRestore();
   });
 });

@@ -5,10 +5,13 @@ import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { entregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../../../_componentes/avisos";
-import { cancelarReentregaAction, habilitarReentregaAction } from "../../../actions";
-import { Correccion } from "./correccion";
+import { ordenesConFallaComun, propuestaUsable, textoCosto } from "@/lib/registro-docente/tp-ia-pantalla";
+import { cancelarReentregaAction, habilitarReentregaAction, volverACorregirAction } from "../../../actions";
+import { Correccion, RefrescarCada10s } from "./correccion";
 
 export const dynamic = "force-dynamic";
+/** «Volver a corregir» corre la corrección después de responder (`after`): necesita el tope entero. */
+export const maxDuration = 300;
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -25,7 +28,7 @@ export default async function CorregirEntregaPage({
   const { error, ok } = await searchParams;
   const datos = await entregaParaCorregir(workspace.id, entregaId).catch(() => null);
   if (!datos || datos.tp.id !== tpId || datos.tp.cursoId !== id) notFound();
-  const { tp, consignas, entrega, estudiante, fotos, correccion, siguienteId } = datos;
+  const { tp, consignas, entrega, estudiante, fotos, correccion, siguienteId, ia, fallaComun } = datos;
 
   // El redondeo hace falta para mostrar la nota sugerida en vivo igual que la calcula el servidor.
   const curso = await obtenerCurso(workspace.id, id);
@@ -35,6 +38,14 @@ export default async function CorregirEntregaPage({
 
   const ruta = `/registro-docente/cursos/${id}/tp/${tp.id}`;
   const enviada = entrega.estado !== "BORRADOR";
+
+  // Corrección automática. Una propuesta de una entrega anterior no se muestra como actual (R2).
+  const propuesta = propuestaUsable(ia);
+  const preparando = ia?.estado === "PENDIENTE" || ia?.estado === "CORRIGIENDO";
+  const vieja = ia?.estado === "PROPUESTA" && !ia.vigente;
+  const ordenDe = new Map(consignas.map((c) => [c.id, c.orden]));
+  const fallas = ordenesConFallaComun(fallaComun, consignas);
+  const puedeVolverACorregir = puedeEditar && entrega.estado === "ENTREGADA" && ia !== null && !preparando;
 
   return (
     <div className="space-y-6">
@@ -46,6 +57,38 @@ export default async function CorregirEntregaPage({
         description={`${tp.titulo}${entrega.entregadaAt ? ` · entregó el ${fecha(entrega.entregadaAt)}` : ""}${entrega.tarde ? " · tarde" : ""}`}
       />
       <Avisos error={error} ok={ok} />
+
+      {preparando ? (
+        <>
+          <RefrescarCada10s />
+          <p className="fo-alert-warning">Estamos preparando la propuesta, tarda un par de minutos. La página se actualiza sola; mientras tanto podés corregir a mano.</p>
+        </>
+      ) : null}
+      {ia?.estado === "ERROR" ? (
+        <p className="fo-alert-error">{ia.error ?? "La corrección automática no pudo terminar. Podés volver a intentarlo o corregir a mano."}</p>
+      ) : null}
+      {vieja ? <p className="fo-alert-warning">El estudiante cambió la entrega después de esta propuesta: no la usamos. Podés volver a corregir o corregir a mano.</p> : null}
+      {fallas.map((n) => (
+        <p key={n} className="fo-alert-warning">
+          Casi todos tuvieron mal la consigna {n}: revisá si la pregunta está bien escrita.
+        </p>
+      ))}
+      {propuesta?.alertas.length ? (
+        <div className="fo-alert-warning space-y-1">
+          <p className="font-medium">Para revisar antes de aprobar:</p>
+          <ul className="list-disc pl-5">
+            {propuesta.alertas.map((a, i) => {
+              const n = a.consignaId ? ordenDe.get(a.consignaId) : undefined;
+              return (
+                <li key={i}>
+                  {n ? `Consigna ${n} · ` : ""}
+                  {a.tipo === "LECTURA" ? "Cuesta leer la letra" : "Puede que no se haya entendido bien la respuesta"}: {a.texto}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
 
       {!enviada ? (
         <p className="fo-alert-warning">
@@ -82,8 +125,18 @@ export default async function CorregirEntregaPage({
             puedeEditar={puedeEditar && enviada}
             consignas={consignas}
             correccion={correccion}
+            ia={ia}
             reglas={{ notaMinima: reglas.notaMinima, notaMaxima: reglas.notaMaxima, decimales: reglas.decimales, redondeo: reglas.redondeo }}
           />
+          {puedeVolverACorregir ? (
+            <form action={volverACorregirAction} className="fo-card space-y-2 p-5">
+              <input type="hidden" name="cursoId" value={id} />
+              <input type="hidden" name="tpId" value={tp.id} />
+              <input type="hidden" name="entregaId" value={entrega.id} />
+              <p className="fo-helper">Pedí una propuesta nueva de la corrección automática. Lo que ya guardaste no se borra.</p>
+              <button className="fo-btn fo-btn-secondary">Volver a corregir</button>
+            </form>
+          ) : null}
           {puedeEditar && entrega.estado === "APROBADA" ? (
             <form action={habilitarReentregaAction} className="fo-card space-y-2 p-5">
               <input type="hidden" name="cursoId" value={id} />
@@ -104,6 +157,7 @@ export default async function CorregirEntregaPage({
           ) : null}
         </section>
       </div>
+      {ia?.costoUsd ? <p className="fo-helper text-xs">Costo estimado de la corrección automática de esta entrega: {textoCosto(ia.costoUsd)}.</p> : null}
     </div>
   );
 }
