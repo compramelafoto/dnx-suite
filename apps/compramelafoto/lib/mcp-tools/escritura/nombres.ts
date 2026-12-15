@@ -19,8 +19,24 @@ export const NOMBRES_CONECTOR = [
   "preparar_recordatorio",
 ] as const;
 
-/** No se pueden deshacer (se marcan con destructiveHint). */
+/** No se pueden deshacer. */
 export const NOMBRES_NO_REVERSIBLES: ReadonlySet<string> = new Set(["extender_vencimiento"]);
+
+/**
+ * Cambian o pisan datos que ya existen: llevan destructiveHint (lo pide la política del
+ * directorio de Claude). Las demás de escritura sólo agregan algo nuevo (álbum, pack,
+ * escuela, cursos o un borrador) y van con destructiveHint: false.
+ */
+export const NOMBRES_QUE_MODIFICAN: ReadonlySet<string> = new Set([
+  "actualizar_album",
+  "extender_vencimiento",
+  "regalo_por_impresa",
+  "configurar_venta_por_reconocimiento",
+  "editar_pack",
+  "vincular_album_a_escuela",
+  "elegir_identificacion_alumnos",
+  "configurar_comision_escuela",
+]);
 
 /** Herramientas del bot que mandan mensajes o correos a terceros: nunca en el conector. */
 export const NOMBRES_EXCLUIDOS = ["invitar_admin_escuela", "avisar_familias_fotos_listas", "reenviar_link_de_descarga"] as const;

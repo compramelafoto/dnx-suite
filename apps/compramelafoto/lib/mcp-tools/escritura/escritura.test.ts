@@ -13,7 +13,7 @@ import { grantedScope, isOAuthError, parseScopes, WRITE_TOKEN_PREFIX } from "../
 import { createClfMcpServer } from "../server";
 import { crearAlbumTool, guiaCrearAlbumTool, regaloPorImpresaTool, type EscrituraDeps } from "./crear-album";
 import { guiaCrearAlbum } from "./guia-crear-album";
-import { NOMBRES_CONECTOR, NOMBRES_EXCLUIDOS, NOMBRES_NO_REVERSIBLES } from "./nombres";
+import { NOMBRES_CONECTOR, NOMBRES_EXCLUIDOS, NOMBRES_NO_REVERSIBLES, NOMBRES_QUE_MODIFICAN } from "./nombres";
 import { codigoDeConfirmacion, type McpBotTool } from "./puente";
 import { prepararRecordatorioTool, type RecordatorioDeps } from "./recordatorio";
 
@@ -397,5 +397,19 @@ describe("preparar_recordatorio", () => {
   it("está en el catálogo y no es destructiva", () => {
     assert.ok((NOMBRES_CONECTOR as readonly string[]).includes("preparar_recordatorio"));
     assert.ok(!NOMBRES_NO_REVERSIBLES.has("preparar_recordatorio"));
+    assert.ok(!NOMBRES_QUE_MODIFICAN.has("preparar_recordatorio"));
+  });
+});
+
+describe("anotaciones para el directorio de Claude", () => {
+  it("las que cambian datos existentes llevan destructiveHint; las que sólo agregan, no", () => {
+    for (const n of NOMBRES_QUE_MODIFICAN) assert.ok((NOMBRES_CONECTOR as readonly string[]).includes(n), n);
+    for (const n of ["crear_album", "crear_pack_digital", "crear_escuela", "cargar_cursos", "preparar_recordatorio"]) {
+      assert.ok(!NOMBRES_QUE_MODIFICAN.has(n), n);
+    }
+    for (const n of ["actualizar_album", "editar_pack", "extender_vencimiento", "configurar_comision_escuela"]) {
+      assert.ok(NOMBRES_QUE_MODIFICAN.has(n), n);
+    }
+    for (const n of NOMBRES_NO_REVERSIBLES) assert.ok(NOMBRES_QUE_MODIFICAN.has(n), n);
   });
 });

@@ -14,7 +14,7 @@ import { escolarTools } from "@/lib/bot/escolar/herramientas";
 import { crearAlbumTool, guiaCrearAlbumTool, regaloPorImpresaTool } from "./crear-album";
 import { prepararRecordatorioTool } from "./recordatorio";
 import type { McpBotTool } from "./puente";
-import { NOMBRES_CONECTOR, NOMBRES_NO_REVERSIBLES, TITULOS } from "./nombres";
+import { NOMBRES_CONECTOR, NOMBRES_QUE_MODIFICAN, TITULOS } from "./nombres";
 
 export function catalogoEscritura(): McpBotTool[] {
   const todas: BotTool[] = [
@@ -30,6 +30,6 @@ export function catalogoEscritura(): McpBotTool[] {
   return NOMBRES_CONECTOR.map((name) => {
     const tool = porNombre.get(name);
     if (!tool) throw new Error(`Falta la herramienta ${name} para el conector`);
-    return { tool, titulo: TITULOS[name], destructiva: NOMBRES_NO_REVERSIBLES.has(name) };
+    return { tool, titulo: TITULOS[name], destructiva: NOMBRES_QUE_MODIFICAN.has(name) };
   });
 }
