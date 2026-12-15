@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
-import type { NivelEducativo } from "@/lib/registro-docente/planificacion";
+import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
 import { BorrarPlanificacion } from "../_componentes/borrar-planificacion";
 import { CopiarPlanificacion } from "../_componentes/copiar-planificacion";
-import { DatosPlanificacion, NOMBRE_NIVEL } from "../_componentes/datos-planificacion";
+import { DatosPlanificacion } from "../_componentes/datos-planificacion";
 import { EditorUnidades, type UnidadResumen } from "../_componentes/editor-unidades";
 
 export const dynamic = "force-dynamic";
@@ -44,7 +44,16 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
       <PageHeader
         title={plan.titulo}
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
-        actions={puedeEditar ? <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} /> : null}
+        actions={
+          puedeEditar ? (
+            <>
+              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className="fo-btn fo-btn-secondary text-sm">
+                Publicar en la biblioteca
+              </Link>
+              <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} />
+            </>
+          ) : null
+        }
       />
 
       {cursos.length ? (

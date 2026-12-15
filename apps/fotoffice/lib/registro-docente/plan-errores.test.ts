@@ -6,6 +6,19 @@ describe("mensajeDeErrorPlan", () => {
     expect(mensajeDeErrorPlan(new Error("NO_EXISTE"))).toMatch(/ya no existe/);
     expect(mensajeDeErrorPlan(new Error("ULTIMA_UNIDAD"))).toMatch(/al menos una unidad/);
     expect(mensajeDeErrorPlan(new Error("ARCHIVADO"))).toMatch(/archivado/);
+    expect(mensajeDeErrorPlan(new Error("NO_PERMITIDO"))).toMatch(/No tenés permiso para retirar/);
+  });
+
+  it("deja pasar los mensajes de la biblioteca pensados para el docente", () => {
+    for (const m of [
+      "Falta el nombre de autor.",
+      "La visibilidad no es válida.",
+      "No se pudieron copiar los archivos para publicar. Probá de nuevo.",
+      "No se pudo publicar. Probá de nuevo.",
+      "No se pudieron copiar los archivos. Probá de nuevo.",
+    ]) {
+      expect(mensajeDeErrorPlan(new Error(m))).toBe(m);
+    }
   });
 
   it("deja pasar los mensajes que el servidor escribe para el docente", () => {

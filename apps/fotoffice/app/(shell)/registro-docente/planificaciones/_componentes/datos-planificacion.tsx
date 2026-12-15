@@ -2,15 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { NIVELES, type NivelEducativo } from "@/lib/registro-docente/planificacion";
+import { NIVELES, NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
 import { crearPlanificacionAction, editarPlanificacionAction } from "../planificacion-actions";
 import { MensajeError, useAccion } from "./usar-accion";
-
-export const NOMBRE_NIVEL: Record<NivelEducativo, string> = {
-  PRIMARIO: "Primario",
-  SECUNDARIO: "Secundario",
-  TERCIARIO: "Terciario",
-};
 
 export type Datos = { titulo: string; materia: string; anio: string; nivel: NivelEducativo; descripcion: string | null };
 

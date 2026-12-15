@@ -2,9 +2,9 @@ import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
-import type { NivelEducativo } from "@/lib/registro-docente/planificacion";
+import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
 import { CopiarPlanificacion } from "./_componentes/copiar-planificacion";
-import { DatosPlanificacion, NOMBRE_NIVEL } from "./_componentes/datos-planificacion";
+import { DatosPlanificacion } from "./_componentes/datos-planificacion";
 
 export const dynamic = "force-dynamic";
 

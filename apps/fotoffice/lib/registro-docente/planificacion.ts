@@ -6,6 +6,12 @@
 
 export const NIVELES = ["PRIMARIO", "SECUNDARIO", "TERCIARIO"] as const;
 export type NivelEducativo = (typeof NIVELES)[number];
+/** Nombre del nivel para mostrar. Vive acá (no en un componente cliente) para que lo usen también las páginas del servidor. */
+export const NOMBRE_NIVEL: Record<NivelEducativo, string> = {
+  PRIMARIO: "Primario",
+  SECUNDARIO: "Secundario",
+  TERCIARIO: "Terciario",
+};
 export const ESTADOS_AVANCE = ["COMPLETA", "PARCIAL", "SALTEADA"] as const;
 export const TIPOS_MATERIAL = ["ARCHIVO", "ENLACE", "REFERENCIA"] as const;
 export const MAX_MATERIALES_POR_CLASE = 20;
