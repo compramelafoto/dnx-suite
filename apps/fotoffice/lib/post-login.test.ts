@@ -26,8 +26,8 @@ const {
   legacyCountMock: vi.fn(async () => 0),
   memberFindFirstMock: vi.fn(async () => null),
   tieneCursosMock: vi.fn(async () => false),
-  estudianteFindFirstMock: vi.fn(async () => null),
-  solicitudFindFirstMock: vi.fn(async () => null),
+  estudianteFindFirstMock: vi.fn(async (): Promise<{ id: string } | null> => null),
+  solicitudFindFirstMock: vi.fn(async (): Promise<{ id: string } | null> => null),
 }));
 
 vi.mock("@/lib/course-classroom/alumno", () => ({ tieneCursos: tieneCursosMock }));
