@@ -30,7 +30,7 @@ export async function paquetesDeLaCategoria(workspaceId: string, categoriaId: st
   const items = asignarItems(instanciada.items, propuesta.alternativas);
   const t = totalesConAlternativas(items, propuesta.alternativas, null);
   if (t.alternativas.length === 0) return [{ nombre: categoria, total: Math.round(t.totales.total) }];
-  return t.alternativas.map((a) => ({ nombre: a.nombre, total: Math.round(a.totales.total) }));
+  return t.alternativas.map((a) => ({ nombre: a.nombre, total: Math.round(a.totales.total), descripcion: a.descripcion }));
 }
 
 export type PaquetesDelEvento = { categoriaId: string; categoria: string; paquetes: Paquete[]; conOpciones: boolean };
