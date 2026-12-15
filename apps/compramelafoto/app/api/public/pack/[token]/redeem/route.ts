@@ -64,6 +64,8 @@ const BodySchema = z.object({
    * la que haya; la de una familia sólo entra si es la primera (ver `debeGuardarGrupal`).
    */
   grupalElegida: z.number().int().positive().optional(),
+  /** Selfie del regalo por impresa subida en el canje (ver `PrintGiftCard`). */
+  printGiftFaceKey: z.string().min(1).max(200).optional(),
   /** Pack cobrado por fuera: la familia carga sus datos al canjear (ver `external-preventa`). */
   contacto: z
     .object({
@@ -206,6 +208,7 @@ export async function POST(req: Request, { params }: RouteParams) {
         ? { elegidoPorFotografoUserId: fotografo.id }
         : {
             buyer: compradorDelCanje(req, pack.buyerUserId ?? null),
+            printGiftFaceKey: parsed.data.printGiftFaceKey,
           }
     );
     const grupal = grupalParaGuardar(
