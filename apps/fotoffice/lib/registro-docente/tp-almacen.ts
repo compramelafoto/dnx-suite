@@ -1,0 +1,92 @@
+import "server-only";
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import {
+  adjuntosR2Configurado,
+  bucketR2Privado,
+  clienteR2Privado,
+  esNoEncontrado,
+} from "@/lib/ficha/adjuntos-r2";
+import { MAX_BYTES_FOTO, TIPOS_FOTO, esClaveDeFotoTp, extensionDeTipoFoto } from "./tp";
+
+/**
+ * Fotos de la entrega de un TP, en el bucket PRIVADO (sin dominio público): sólo se leen
+ * y escriben con enlaces firmados que vencen. Quien llame debe además comprobar con
+ * `esClaveDeEntrega` que la clave es de la entrega que corresponde.
+ */
+
+const SEGUNDOS_SUBIDA = 600;
+const SEGUNDOS_VISTA = 900;
+
+export function almacenTpConfigurado(): boolean {
+  return adjuntosR2Configurado();
+}
+
+function claveSegura(clave: string): string {
+  if (!esClaveDeFotoTp(clave)) throw new Error("La clave de la foto no es válida.");
+  return clave;
+}
+
+/** PUT firmado por 10 min con tipo y tamaño dentro de la firma. */
+export async function urlSubidaFoto(clave: string, tipo: string, tamano: number): Promise<string> {
+  claveSegura(clave);
+  if (!(TIPOS_FOTO as readonly string[]).includes(tipo)) {
+    throw new Error("Ese tipo de archivo no se puede subir. Usá JPG, PNG o WebP.");
+  }
+  if (!clave.endsWith(`.${extensionDeTipoFoto(tipo)}`)) {
+    throw new Error("La extensión de la clave no coincide con el tipo de archivo.");
+  }
+  if (!Number.isFinite(tamano) || tamano <= 0 || tamano > MAX_BYTES_FOTO) {
+    throw new Error("La foto está vacía o pesa más de lo permitido.");
+  }
+  const cmd = new PutObjectCommand({
+    Bucket: bucketR2Privado(),
+    Key: clave,
+    ContentType: tipo,
+    ContentLength: tamano,
+  });
+  return getSignedUrl(clienteR2Privado(), cmd, {
+    expiresIn: SEGUNDOS_SUBIDA,
+    signableHeaders: new Set(["content-type", "content-length"]),
+  });
+}
+
+/** GET firmado por 15 min, para mostrar en pantalla. */
+export async function urlVistaFoto(clave: string): Promise<string> {
+  const cmd = new GetObjectCommand({
+    Bucket: bucketR2Privado(),
+    Key: claveSegura(clave),
+    ResponseContentDisposition: "inline",
+  });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_VISTA });
+}
+
+/** Tamaño del objeto subido, o null si no existe. */
+export async function tamanoFoto(clave: string): Promise<number | null> {
+  try {
+    const r = await clienteR2Privado().send(
+      new HeadObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave) }),
+    );
+    return typeof r.ContentLength === "number" ? r.ContentLength : null;
+  } catch (err) {
+    if (esNoEncontrado(err)) return null;
+    throw err;
+  }
+}
+
+/** Idempotente: borrar algo que ya no está no es un error. */
+export async function borrarFoto(clave: string): Promise<void> {
+  try {
+    await clienteR2Privado().send(
+      new DeleteObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave) }),
+    );
+  } catch (err) {
+    if (esNoEncontrado(err)) return;
+    throw err;
+  }
+}

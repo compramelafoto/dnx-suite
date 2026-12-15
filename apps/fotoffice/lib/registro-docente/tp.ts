@@ -116,6 +116,26 @@ export function claveDeFoto(tpId: string, entregaId: string, id: string, tipo: s
   return `${carpetaDeEntrega(tpId, entregaId)}/${id}.${ext}`;
 }
 
+/** Extensión que corresponde a un tipo de foto permitido, o null. */
+export function extensionDeTipoFoto(tipo: string): string | null {
+  return EXTENSION[tipo] ?? null;
+}
+
+/**
+ * Forma general de la clave de una foto de entrega: `registro-docente/tp/<tp>/<entrega>/<archivo>.<ext>`.
+ * No sabe a qué entrega pertenece; para eso, `esClaveDeEntrega`.
+ */
+export function esClaveDeFotoTp(clave: string): boolean {
+  if (clave.includes("..")) return false;
+  const partes = clave.split("/");
+  if (partes.length !== 5 || partes[0] !== "registro-docente" || partes[1] !== "tp") return false;
+  if (!partes[2] || !partes[3]) return false;
+  const archivo = partes[4];
+  const punto = archivo.lastIndexOf(".");
+  if (punto <= 0) return false;
+  return EXTENSIONES.has(archivo.slice(punto + 1));
+}
+
 export function esClaveDeEntrega(clave: string, tpId: string, entregaId: string): boolean {
   const prefijo = `${carpetaDeEntrega(tpId, entregaId)}/`;
   if (!clave.startsWith(prefijo)) return false;
