@@ -16,6 +16,7 @@ const B = vi.hoisted(() => {
       tp: ["docenteTp", "tpId", "padre"],
       estudiante: ["docenteEstudiante", "estudianteId", "padre"],
       correccionIa: ["docenteCorreccionIa", "entregaId", "hijo"],
+      correccion: ["docenteCorreccion", "entregaId", "hijo"],
     },
     docenteTp: { evaluacion: ["docenteEvaluacion", "evaluacionId", "padre"] },
     docenteEvaluacion: { curso: ["docenteCurso", "cursoId", "padre"] },
@@ -161,6 +162,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { Decimal: B.Decimal, DbN
 
 import {
   agregarRegla,
+  ocultarNombre,
   borrarRegla,
   diferenciaConIa,
   editarRegla,
@@ -186,6 +188,15 @@ describe("similitud", () => {
     expect(similitud("¿Qué causó la Revolución?", "Causas de la guerra")).toBe(0);
     expect(similitud("", "")).toBe(0);
     expect(similitud("causas revolución mayo", "causas revolución francesa")).toBeCloseTo(2 / 4);
+  });
+});
+
+describe("ocultarNombre", () => {
+  it("palabra entera, sin importar mayúsculas ni tildes; ignora partes de menos de 3 letras", () => {
+    const est = { nombre: "María José", apellido: "De la Fuente" };
+    expect(ocultarNombre("Bien, maria jose. FUENTE: el de la clase. Mariano no.", est)).toBe(
+      "Bien, [nombre] [nombre]. [nombre]: el de la clase. Mariano no.",
+    );
   });
 });
 
@@ -286,6 +297,9 @@ function sembrarCorreccion(o: {
   dia: number;
   conPropuesta?: boolean;
   aprobada?: boolean;
+  /** La propuesta se hizo sobre una entrega anterior (antes de volver a entregar). */
+  vieja?: boolean;
+  comentario?: string;
 }) {
   const id = `x${++seq}`;
   B.datos.docenteCurso!.push({ id: `curso-${id}`, workspaceId: o.workspaceId, materia: o.materia });
@@ -301,11 +315,12 @@ function sembrarCorreccion(o: {
   B.datos.docenteEvaluacion!.push({ id: `ev-${id}`, cursoId: `curso-${id}` });
   B.datos.docenteTp!.push({ id: `tp-${id}`, evaluacionId: `ev-${id}` });
   B.datos.docenteTpConsigna!.push({ id: `c1-${id}`, tpId: `tp-${id}`, orden: 1, texto: "Explicá las causas de la Revolución de Mayo", peso: 100 });
-  B.datos.docenteEntrega!.push({ id: `ent-${id}`, tpId: `tp-${id}`, estudianteId: `est-${id}` });
+  const entregadaAt = new Date(Date.UTC(2027, 1, o.dia, 12));
+  B.datos.docenteEntrega!.push({ id: `ent-${id}`, tpId: `tp-${id}`, estudianteId: `est-${id}`, entregadaAt });
   B.datos.docenteCorreccion!.push({
     id: `cor-${id}`,
     entregaId: `ent-${id}`,
-    puntajes: { [`c1-${id}`]: { puntaje: 9, comentario: `Comentario de ${id}` } },
+    puntajes: { [`c1-${id}`]: { puntaje: 9, comentario: o.comentario ?? `Comentario de ${id}` } },
     notaSugerida: new B.Decimal(9),
     notaFinal: null,
     devolucion: "Bien",
@@ -317,6 +332,7 @@ function sembrarCorreccion(o: {
     entregaId: `ent-${id}`,
     estado: "PROPUESTA",
     notaIa: new B.Decimal(8),
+    versionEntrega: o.vieja ? new Date(entregadaAt.getTime() - 86_400_000) : new Date(entregadaAt),
     propuesta:
       o.conPropuesta === false
         ? null
@@ -357,6 +373,20 @@ describe("ejemplosPara", () => {
     expect(texto).not.toContain("45123987");
     expect(texto).not.toContain("Situación familiar");
     expect(texto).not.toMatch(/ent-|est-|cor-|ia-x/);
+  });
+
+  it("una propuesta de una entrega anterior (antes de volver a entregar) no se usa", async () => {
+    const vieja = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1, vieja: true });
+    const vigente = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 2 });
+    const r = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo: [{ consignaId: "n", texto: "Explicá las causas de la Revolución de Mayo" }] });
+    expect(r.map((e) => e.respuesta)).toEqual([`Transcripción de ${vigente}: [nombre] dijo…`]);
+    expect(JSON.stringify(r)).not.toContain(`de ${vieja}`);
+  });
+
+  it("el nombre del estudiante en el comentario de la docente se cambia por [nombre]", async () => {
+    sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1, comentario: "Muy bien, MARTÍNA. Zabaléta explicó bien; martinamente no cuenta." });
+    const [e] = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo: [{ consignaId: "n", texto: "Explicá las causas de la Revolución de Mayo" }] });
+    expect(e!.comentario).toBe("Muy bien, [nombre]. [nombre] explicó bien; martinamente no cuenta.");
   });
 
   it("un ejemplo sin puntaje aprobado en esa consigna no se usa", async () => {
@@ -430,8 +460,10 @@ describe("registrarDiferencia", () => {
     expect(d.consignas[`c1-${id}`]!.difPuntaje).toBe(1);
   });
 
-  it("sin aprobar o sin propuesta no guarda nada", async () => {
+  it("sin aprobar, sin propuesta o con una propuesta de una entrega anterior no guarda nada", async () => {
     const a = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1, aprobada: false });
+    const vieja = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1, vieja: true });
+    await registrarDiferencia(`ent-${vieja}`);
     const b = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1, conPropuesta: false });
     await registrarDiferencia(`ent-${a}`);
     await registrarDiferencia(`ent-${b}`);

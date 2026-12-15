@@ -185,6 +185,35 @@ function leerPuntajes(v: unknown): Record<string, { puntaje: number | null; come
   return out;
 }
 
+/**
+ * La propuesta es vigente sólo si se hizo sobre la entrega con el mismo `entregadaAt` (R2: sólo
+ * cambia al volver a entregar). `versionEntrega` guarda el `entregadaAt` de la entrega corregida.
+ */
+function propuestaVigente(versionEntrega: Date | null | undefined, entregadaAt: Date | null | undefined): boolean {
+  return !!versionEntrega && !!entregadaAt && versionEntrega.getTime() === entregadaAt.getTime();
+}
+
+const sinTildes = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+/**
+ * Cambia por «[nombre]» cada palabra del texto que coincida (palabra entera, sin importar
+ * mayúsculas ni tildes) con una palabra de 3 letras o más del nombre o el apellido del estudiante.
+ */
+export function ocultarNombre(texto: string, estudiante: { nombre: string; apellido: string }): string {
+  const prohibidas = new Set(
+    `${estudiante.nombre} ${estudiante.apellido}`
+      .split(/[^\p{L}\p{M}\p{N}]+/u)
+      .map(sinTildes)
+      .filter((p) => p.length >= 3),
+  );
+  if (prohibidas.size === 0) return texto;
+  return texto.replace(/[\p{L}\p{M}\p{N}]+/gu, (palabra) => (prohibidas.has(sinTildes(palabra)) ? "[nombre]" : palabra));
+}
+
 const num = (d: Prisma.Decimal | null | undefined): number | null =>
   d === null || d === undefined ? null : Number(d.toString());
 
@@ -296,12 +325,23 @@ export async function ejemplosPara(args: {
     },
     orderBy: { aprobadaAt: "desc" },
     take: MAX_CORRECCIONES_LEIDAS,
-    include: { entrega: { include: { correccionIa: true, tp: { include: { consignas: true } } } } },
+    include: {
+      entrega: {
+        include: {
+          correccionIa: true,
+          tp: { include: { consignas: true } },
+          // Sólo para tapar el nombre en los comentarios de la docente; nunca se devuelve.
+          estudiante: { select: { nombre: true, apellido: true } },
+        },
+      },
+    },
   });
 
   const candidatos: CandidatoEjemplo[] = [];
   for (const cor of correcciones) {
     if (!cor.aprobadaAt) continue;
+    if (!propuestaVigente(cor.entrega.correccionIa?.versionEntrega, cor.entrega.entregadaAt)) continue;
+    const estudiante = cor.entrega.estudiante;
     const propuesta = leerPropuesta(cor.entrega.correccionIa?.propuesta);
     if (!propuesta) continue;
     const aprobados = leerPuntajes(cor.puntajes);
@@ -314,9 +354,10 @@ export async function ejemplosPara(args: {
       candidatos.push({
         consignaId: c.consignaId,
         consignaTexto,
-        respuesta,
+        respuesta: ocultarNombre(respuesta, estudiante),
         puntaje: aprobado.puntaje,
-        comentario: aprobado.comentario,
+        // Texto libre de la docente: puede nombrar al estudiante («Muy bien, Martina»).
+        comentario: aprobado.comentario === null ? null : ocultarNombre(aprobado.comentario, estudiante),
         aprobadaAt: cor.aprobadaAt,
       });
     }
@@ -329,11 +370,15 @@ export async function ejemplosPara(args: {
 /** Calcula y guarda la diferencia. No lanza nunca: si algo falla, lo anota en consola y sigue. */
 export async function registrarDiferencia(entregaId: string): Promise<void> {
   try {
-    const [ia, cor] = await Promise.all([
-      prisma.docenteCorreccionIa.findUnique({ where: { entregaId } }),
-      prisma.docenteCorreccion.findUnique({ where: { entregaId } }),
-    ]);
-    if (!ia || !cor?.aprobadaAt) return;
+    const entrega = await prisma.docenteEntrega.findUnique({
+      where: { id: entregaId },
+      include: { correccionIa: true, correccion: true },
+    });
+    const ia = entrega?.correccionIa;
+    const cor = entrega?.correccion;
+    if (!entrega || !ia || !cor?.aprobadaAt) return;
+    // Una propuesta de una entrega anterior (antes de volver a entregar) no se compara.
+    if (!propuestaVigente(ia.versionEntrega, entrega.entregadaAt)) return;
     const propuesta = leerPropuesta(ia.propuesta);
     if (!propuesta) return;
     const diferencia = diferenciaConIa(propuesta, num(ia.notaIa), {
