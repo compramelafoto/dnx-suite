@@ -6,10 +6,10 @@ import { PaginaVersion } from "../_componentes/pagina-version";
 export const dynamic = "force-dynamic";
 
 export default async function VersionPage({ params }: { params: Promise<{ vid: string }> }) {
-  const { user } = await requireRegistro("MANAGE");
+  const { user, workspace } = await requireRegistro("MANAGE");
   const { vid } = await params;
   // Por id sólo se ven las públicas y no retiradas.
-  const version = await verVersion({ id: vid });
+  const version = await verVersion({ id: vid }, workspace.id);
   if (!version) notFound();
   return (
     <PaginaVersion

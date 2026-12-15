@@ -38,7 +38,13 @@ export function PaginaVersion({
         versión publicada no se toca.
       </p>
       <ContenidoVersion version={v} baseArchivo={baseArchivo} />
-      {esSuperadmin ? (
+      {version.esDeMiEspacio ? (
+        <section className="fo-card space-y-2 p-5 text-sm">
+          <h2 className="font-semibold">Es una versión tuya</h2>
+          <p className="text-[var(--fo-muted)]">Podés retirarla de la biblioteca cuando quieras. Las copias que otros docentes ya hicieron no se tocan.</p>
+          <RetirarVersion versionId={version.id} volverA="/registro-docente/biblioteca" />
+        </section>
+      ) : esSuperadmin ? (
         <section className="fo-card space-y-2 p-5 text-sm">
           <h2 className="font-semibold">Administración</h2>
           <p className="text-[var(--fo-muted)]">Como superadministrador podés retirar esta versión de la biblioteca.</p>

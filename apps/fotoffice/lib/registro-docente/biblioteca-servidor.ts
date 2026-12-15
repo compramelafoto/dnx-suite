@@ -205,6 +205,31 @@ export async function versionesDeMiPlanificacion(workspaceId: string, planificac
   }));
 }
 
+/**
+ * Todo lo que publicó este espacio, también lo de planificaciones ya borradas (quedan con
+ * `planificacionId` en null): así la autora siempre puede retirarlo. Primero las vigentes, después
+ * las retiradas; dentro de cada grupo, la más nueva primero.
+ */
+export async function versionesDeMiEspacio(workspaceId: string) {
+  const filas = await prisma.docenteBibliotecaVersion.findMany({
+    where: { workspaceId },
+    orderBy: { publicadaAt: "desc" },
+  });
+  const vigentes = filas.filter((v) => !v.retiradaAt);
+  const retiradas = filas.filter((v) => v.retiradaAt);
+  return [...vigentes, ...retiradas].map((v) => ({
+    id: v.id,
+    titulo: v.titulo,
+    numero: v.numero,
+    visibilidad: v.visibilidad,
+    token: v.token,
+    publicadaAt: v.publicadaAt,
+    retiradaAt: v.retiradaAt ?? null,
+    copias: v.copias,
+    planificacionId: v.planificacionId ?? null,
+  }));
+}
+
 // ── Buscar y ver ────────────────────────────────────────────────────────────────────────────
 
 export async function buscarEnBiblioteca(f: {
@@ -247,12 +272,25 @@ export async function buscarEnBiblioteca(f: {
   return { total, fichas: filas.map(ficha) };
 }
 
+/**
+ * `esDeMiEspacio` se calcula acá (con el espacio de quien mira) para no tener que mandar el
+ * `workspaceId` de la versión a ninguna pantalla.
+ */
 export async function verVersion(
   a: { id: string } | { token: string },
-): Promise<(FichaVersion & { descripcion: string | null; contenido: ContenidoVersion; visibilidad: string }) | null> {
+  workspaceId?: string,
+): Promise<
+  (FichaVersion & { descripcion: string | null; contenido: ContenidoVersion; visibilidad: string; esDeMiEspacio: boolean }) | null
+> {
   const v = await buscarVisible(a);
   if (!v) return null;
-  return { ...ficha(v), descripcion: v.descripcion, contenido: contenidoDe(v), visibilidad: v.visibilidad };
+  return {
+    ...ficha(v),
+    descripcion: v.descripcion,
+    contenido: contenidoDe(v),
+    visibilidad: v.visibilidad,
+    esDeMiEspacio: !!workspaceId && v.workspaceId === workspaceId,
+  };
 }
 
 function archivosDe(contenido: ContenidoVersion): Extract<MaterialPublicado, { tipo: "ARCHIVO" }>[] {

@@ -1,11 +1,23 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { appUrl } from "@/lib/app-url";
 import { MensajeError, useAccion } from "../../planificaciones/_componentes/usar-accion";
 import { copiarVersionAction, retirarVersionAction } from "../biblioteca-actions";
 
-const BASE_ENLACE = "https://fotoffice.com/registro-docente/biblioteca/enlace/";
+const RUTA_ENLACE = "/registro-docente/biblioteca/enlace/";
+const ORIGEN_POR_DEFECTO = appUrl() || "https://fotoffice.com";
+const sinSuscripcion = () => () => {};
+
+/**
+ * El enlace se arma con el dominio por el que entró quien lo comparte (fotoffice.com,
+ * fotoffice.com.ar, www…), así quien lo recibe cae en el mismo dominio y la misma sesión. En el
+ * servidor, mientras no hay ventana, se usa la dirección configurada de la aplicación.
+ */
+function useOrigen(): string {
+  return useSyncExternalStore(sinSuscripcion, () => window.location.origin, () => ORIGEN_POR_DEFECTO);
+}
 
 /** «Copiar a mi cuenta»: crea una planificación nueva con esta versión y la abre. */
 export function CopiarVersion({ cual }: { cual: { id: string } | { token: string } }) {
@@ -72,7 +84,7 @@ export function RetirarVersion({ versionId, pid = null, volverA }: { versionId: 
 
 /** El enlace para compartir una versión, con un botón que lo copia. */
 export function EnlaceParaCopiar({ token }: { token: string }) {
-  const enlace = `${BASE_ENLACE}${token}`;
+  const enlace = `${useOrigen()}${RUTA_ENLACE}${token}`;
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
   return (
     <div className="flex flex-wrap items-center gap-2">

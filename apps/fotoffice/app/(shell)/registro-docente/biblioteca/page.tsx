@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
-import { buscarEnBiblioteca } from "@/lib/registro-docente/biblioteca-servidor";
+import { buscarEnBiblioteca, versionesDeMiEspacio } from "@/lib/registro-docente/biblioteca-servidor";
 import { NIVELES, NOMBRE_NIVEL } from "@/lib/registro-docente/planificacion";
 import { detalleDe, fechaCorta } from "./_componentes/vista-version";
+import { EnlaceParaCopiar, RetirarVersion } from "./_componentes/botones-version";
 
 export const dynamic = "force-dynamic";
 
 const POR_PAGINA = 20;
+
+const VISIBILIDAD: Record<string, string> = { PUBLICA: "En la biblioteca", ENLACE: "Sólo con el enlace" };
 
 type Filtros = { materia?: string; anio?: string; nivel?: string; texto?: string; pagina?: string };
 
@@ -22,11 +25,11 @@ function enlacePagina(f: Filtros, pagina: number): string {
 }
 
 export default async function BibliotecaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireRegistro("MANAGE");
+  const { workspace } = await requireRegistro("MANAGE");
   const sp = await searchParams;
   const f: Filtros = { materia: uno(sp.materia), anio: uno(sp.anio), nivel: uno(sp.nivel), texto: uno(sp.texto), pagina: uno(sp.pagina) };
   const pagina = Math.max(1, Math.trunc(Number(f.pagina) || 1));
-  const { total, fichas } = await buscarEnBiblioteca({ ...f, pagina });
+  const [{ total, fichas }, mias] = await Promise.all([buscarEnBiblioteca({ ...f, pagina }), versionesDeMiEspacio(workspace.id)]);
   const paginas = Math.max(1, Math.ceil(total / POR_PAGINA));
   const hayFiltros = Boolean(f.materia || f.anio || f.nivel || f.texto);
 
@@ -122,6 +125,39 @@ export default async function BibliotecaPage({ searchParams }: { searchParams: P
             </Link>
           ) : null}
         </nav>
+      ) : null}
+
+      {mias.length > 0 ? (
+        <section className="fo-card space-y-3 p-5">
+          <h2 className="text-lg font-semibold">Mis versiones publicadas</h2>
+          <p className="fo-helper">
+            Todo lo que publicaste, también lo de planificaciones que ya borraste. Al retirar una versión deja de verse en la biblioteca y por su enlace; las
+            copias que ya se hicieron no se tocan.
+          </p>
+          <ul className="space-y-3">
+            {mias.map((v) => (
+              <li key={v.id} className="space-y-2 border-t border-[var(--fo-border)] pt-3 text-sm first:border-t-0 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    {v.visibilidad === "PUBLICA" && !v.retiradaAt ? (
+                      <Link href={`/registro-docente/biblioteca/${v.id}`} className="font-semibold underline">
+                        {v.titulo}
+                      </Link>
+                    ) : (
+                      <strong>{v.titulo}</strong>
+                    )}{" "}
+                    · versión {v.numero} · {fechaCorta(v.publicadaAt)} · {VISIBILIDAD[v.visibilidad] ?? v.visibilidad} · copiada {v.copias}{" "}
+                    {v.copias === 1 ? "vez" : "veces"}
+                    {v.planificacionId ? null : <span className="text-[var(--fo-muted)]"> · planificación borrada</span>}
+                    {v.retiradaAt ? <span className="text-[var(--fo-muted)]"> · retirada el {fechaCorta(v.retiradaAt)}</span> : null}
+                  </span>
+                  {v.retiradaAt ? null : <RetirarVersion versionId={v.id} pid={v.planificacionId} />}
+                </div>
+                {v.retiradaAt ? null : <EnlaceParaCopiar token={v.token} />}
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
     </div>
   );

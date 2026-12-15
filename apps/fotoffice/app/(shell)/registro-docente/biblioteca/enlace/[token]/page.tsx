@@ -7,9 +7,9 @@ export const dynamic = "force-dynamic";
 
 /** Una versión compartida por enlace (pública o «sólo con el enlace»). Hay que tener cuenta docente. */
 export default async function VersionPorEnlacePage({ params }: { params: Promise<{ token: string }> }) {
-  const { user } = await requireRegistro("MANAGE");
+  const { user, workspace } = await requireRegistro("MANAGE");
   const { token } = await params;
-  const version = await verVersion({ token });
+  const version = await verVersion({ token }, workspace.id);
   if (!version) notFound();
   return (
     <PaginaVersion

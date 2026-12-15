@@ -295,6 +295,29 @@ describe("versionesDeMiPlanificacion", () => {
   });
 });
 
+describe("versionesDeMiEspacio", () => {
+  it("incluye las de planificaciones borradas, primero las vigentes y no ve las de otro espacio", async () => {
+    const s = sembrarPlan();
+    const vieja = await publicar(s.plan.id);
+    const enlace = await publicar(s.plan.id, { visibilidad: "ENLACE" });
+    const otra = sembrarPlan();
+    const deOtra = await publicar(otra.plan.id);
+    // Fechas distintas para que el orden sea claro.
+    H.datos.version.find((v) => v.id === vieja.id)!.publicadaAt = new Date(2026, 0, 1);
+    H.datos.version.find((v) => v.id === enlace.id)!.publicadaAt = new Date(2026, 0, 2);
+    H.datos.version.find((v) => v.id === deOtra.id)!.publicadaAt = new Date(2026, 0, 3);
+    await B.retirarVersion(WS, { id: AUTORA, globalRole: "USER" }, deOtra.id);
+    // La autora borra la planificación: las versiones quedan sin planificación.
+    await (await import("@repo/db")).prisma.docentePlanificacion.delete({ where: { id: s.plan.id } });
+
+    const lista = await B.versionesDeMiEspacio(WS);
+    expect(lista.map((v) => v.id)).toEqual([enlace.id, vieja.id, deOtra.id]);
+    expect(lista[0]).toEqual(expect.objectContaining({ planificacionId: null, visibilidad: "ENLACE", retiradaAt: null, titulo: "Fotografía 4°" }));
+    expect(lista[2].retiradaAt).toBeInstanceOf(Date);
+    expect(await B.versionesDeMiEspacio(OTRO)).toEqual([]);
+  });
+});
+
 describe("buscarEnBiblioteca", () => {
   it("sólo devuelve PUBLICA no retiradas, y arma el where con los filtros", async () => {
     const s = sembrarPlan();
@@ -354,6 +377,9 @@ describe("verVersion", () => {
 
     const publica = await publicar(s.plan.id);
     expect(await B.verVersion({ id: publica.id })).toEqual(expect.objectContaining({ id: publica.id, visibilidad: "PUBLICA" }));
+    expect((await B.verVersion({ id: publica.id }))?.esDeMiEspacio).toBe(false);
+    expect((await B.verVersion({ id: publica.id }, WS))?.esDeMiEspacio).toBe(true);
+    expect((await B.verVersion({ id: publica.id }, OTRO))?.esDeMiEspacio).toBe(false);
 
     await B.retirarVersion(WS, { id: AUTORA, globalRole: "USER" }, publica.id);
     expect(await B.verVersion({ id: publica.id })).toBeNull();
