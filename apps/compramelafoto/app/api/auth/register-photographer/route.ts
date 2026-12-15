@@ -14,6 +14,7 @@ import { buildCuantoCobroSignupUserFields } from "@/lib/cuantocobro/user-access"
 import { tryCreateReferralAttributionOnSignup } from "@/lib/referral/referral-signup-attribution";
 import { getCountry } from "@/lib/international/countries";
 import { normalizeWhatsapp } from "@/lib/international/whatsapp-phone";
+import { signupSourceFromOrigen } from "@/lib/mcp-oauth/authorize";
 import { resolveSignupReferralInput } from "@/lib/referral/resolve-signup-referral-input";
 
 export const runtime = "nodejs";
@@ -103,6 +104,11 @@ export async function POST(req: NextRequest) {
       userData.marketingOptInSource = "signup";
       userData.unsubscribeToken = randomBytes(24).toString("hex");
     }
+    // Alta que arrancó en la pantalla del conector de Claude (el cliente de Prisma local aún no conoce la columna).
+    const signupSource = signupSourceFromOrigen(
+      typeof body.origen === "string" ? body.origen.trim().toLowerCase() : null
+    );
+    if (signupSource) userData.signupSource = signupSource;
     if (productSource === CC_PRODUCT_KEY) {
       Object.assign(userData, buildCuantoCobroSignupUserFields());
     }

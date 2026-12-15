@@ -41,7 +41,7 @@ export function getPhotographerSidebarItems(icons: {
   analytics?: ReactNode;
   lab?: ReactNode;
   sales?: ReactNode;
-}, opts: { campaigns?: boolean } = {}): SidebarNavItem[] {
+}, opts: { campaigns?: boolean; mcp?: boolean } = {}): SidebarNavItem[] {
   const ventasChildren: SidebarNavItem["children"] = [
     {
       id: "v-config-ventas",
@@ -172,6 +172,10 @@ export function getPhotographerSidebarItems(icons: {
           label: "Notificaciones",
           path: "/fotografo/configuracion/notificaciones",
         },
+        // Conector con Claude: sólo si el servidor lo tiene encendido (CLF_MCP_ENABLED).
+        ...(opts.mcp
+          ? [{ id: "c-conexiones", label: "Conexiones", path: "/fotografo/configuracion/conexiones" }]
+          : []),
         { id: "c-impresion", label: "Impresión", path: "/fotografo/laboratorio" },
         {
           id: "c-camera-connection",

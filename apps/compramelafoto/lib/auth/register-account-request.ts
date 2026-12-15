@@ -58,11 +58,14 @@ export function buildRegisterAccountRequest(input: {
   marketingOptIn?: boolean;
   /** WhatsApp tal como lo escribió (solo fotógrafos de otros países; el servidor lo arma con el código). */
   whatsapp?: string | null;
+  /** De dónde viene el alta (p. ej. "claude" desde el conector). El servidor decide si lo reconoce. */
+  origen?: string | null;
 }): RegisterAccountRequest {
   const { name, email, password, accountType, trainingMeta } = input;
   const countryCode = input.countryCode?.trim() || null;
   const whatsapp = input.whatsapp?.trim() || null;
   const refCode = input.refCode?.trim() || null;
+  const origen = input.origen?.trim() || null;
 
   if (accountType === "CUSTOMER") {
     return {
@@ -81,6 +84,7 @@ export function buildRegisterAccountRequest(input: {
       ...(countryCode ? { countryCode } : {}),
       ...(whatsapp ? { whatsapp } : {}),
       ...(refCode ? { ref: refCode } : {}),
+      ...(origen ? { origen } : {}),
       ...(trainingMeta
         ? {
             sourceType: trainingMeta.sourceType,

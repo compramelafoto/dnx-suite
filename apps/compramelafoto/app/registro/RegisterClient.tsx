@@ -46,6 +46,7 @@ export default function RegisterClient() {
 
   const redirectParam = searchParams?.get("redirect") || "";
   const safeRedirect = sanitizeInternalRedirect(redirectParam);
+  const origen = searchParams?.get("origen") || null;
 
   useEffect(() => {
     setRefCode(getReferralCookie());
@@ -101,6 +102,7 @@ export default function RegisterClient() {
         countryCode,
         marketingOptIn,
         whatsapp: accountType === "PHOTOGRAPHER" && pideWhatsapp ? whatsapp : null,
+        origen,
       });
       const res = await fetch(endpoint, {
         method: "POST",

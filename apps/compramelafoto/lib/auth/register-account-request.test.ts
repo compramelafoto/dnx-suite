@@ -92,6 +92,24 @@ describe("buildRegisterAccountRequest", () => {
     assert.equal(req.body.sourceEntityId, 4);
   });
 
+  it("manda origen sólo si viene y sólo en el alta de fotógrafo", () => {
+    const withOrigen = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+      origen: "claude",
+    });
+    assert.equal(withOrigen.body.origen, "claude");
+    const without = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+    });
+    assert.equal("origen" in without.body, false);
+  });
+
   it("el fotógrafo manda el país y el cliente no", () => {
     const photographer = buildRegisterAccountRequest({
       ...base,
