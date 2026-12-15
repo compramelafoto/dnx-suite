@@ -282,3 +282,29 @@ describe("herramientas del conector (con datos)", () => {
     assert.ok(r.text.includes("nadie se anotó"));
   });
 });
+
+describe("errores inesperados", () => {
+  it("devuelve un texto genérico, sin filtrar el mensaje real", async () => {
+    const fake = {
+      album: {
+        findMany: async () => {
+          throw new Error("fallo con x@y.com");
+        },
+      },
+    } as unknown as PrismaClient;
+    const original = console.error;
+    const logged: unknown[][] = [];
+    console.error = (...a: unknown[]) => void logged.push(a);
+    try {
+      const { call } = await connect({ prisma: fake, selects: [] });
+      const r = await call("listar_albumes", { estado: "activos" });
+      assert.equal(r.isError, true);
+      assert.equal(r.text, "Hubo un problema al consultar ComprameLaFoto. Probá de nuevo en un rato.");
+      assert.ok(!r.text.includes("@"));
+      assert.equal(logged[0][0], "[mcp-tool]");
+      assert.equal(logged[0][1], "listar_albumes");
+    } finally {
+      console.error = original;
+    }
+  });
+});

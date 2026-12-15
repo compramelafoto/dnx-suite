@@ -55,13 +55,26 @@ function albumLine(a: q.AlbumRow, s: q.AlbumOrderStats | undefined, now: Date): 
   return `${a.title} · ${mcpIssuer()}/a/${a.publicSlug} · ${vencimiento(a.expiresAt, now)} · ${st.started} pedidos iniciados · ${st.paid} pagos · ${formatPesos(st.paidTotal)} vendidos`;
 }
 
+const ERROR_GENERICO = "Hubo un problema al consultar ComprameLaFoto. Probá de nuevo en un rato.";
+
 export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void {
   const { prisma, user, now } = ctx;
+  // Cualquier error inesperado se registra en el servidor y al cliente sólo le llega un texto genérico
+  // (el mensaje real puede traer datos personales).
+  const tool = ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
+    (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, config, async (...args: unknown[]) => {
+      try {
+        return await cb(...args);
+      } catch (err) {
+        console.error("[mcp-tool]", name, err);
+        return fail(ERROR_GENERICO);
+      }
+    })) as unknown as McpServer["registerTool"];
   const supersede = async (): Promise<SupersedeCheck> => ctx.supersedeCheck ?? (await realSupersedeCheck());
   const reveal = user.allowUnpaidOrderClientData === true;
   const albumIds = () => resolvePhotographerAlbumIds(prisma, user.id);
 
-  server.registerTool(
+  tool(
     "resumen_de_ventas",
     {
       title: "Resumen de ventas",
@@ -88,7 +101,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     },
   );
 
-  server.registerTool(
+  tool(
     "oportunidades_de_venta",
     {
       title: "Oportunidades para vender más",
@@ -135,7 +148,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     },
   );
 
-  server.registerTool(
+  tool(
     "listar_albumes",
     {
       title: "Mis álbumes",
@@ -162,7 +175,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     },
   );
 
-  server.registerTool(
+  tool(
     "detalle_album",
     {
       title: "Detalle de un álbum",
@@ -195,7 +208,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     },
   );
 
-  server.registerTool(
+  tool(
     "pedidos_sin_pagar",
     {
       title: "Pedidos sin pagar",
@@ -237,7 +250,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     },
   );
 
-  server.registerTool(
+  tool(
     "ventas_recientes",
     {
       title: "Ventas recientes",
