@@ -114,6 +114,9 @@ export function Correccion({
   );
   const [notaFinal, setNotaFinal] = useState(correccion?.notaFinal === null || correccion?.notaFinal === undefined ? "" : coma(correccion.notaFinal));
   const [devolucion, setDevolucion] = useState(valores.devolucion);
+  // Controlados: si el envío vuelve con un error, React 19 limpia los campos sin estado y se
+  // perderían las decisiones elegidas.
+  const [decisiones, setDecisiones] = useState<Record<string, Decision | "">>(() => ({ ...(ia?.decisionesFuera ?? {}) }));
   // Qué propuesta está cargada en los campos (por su fecha). Si llega otra (la página se refresca
   // sola), se ofrece «Usar la propuesta» en vez de pisar lo que la docente está escribiendo.
   const [cargada, setCargada] = useState<string | null>(valores.desdePropuesta ? (ia?.generadaAt ?? null) : null);
@@ -163,7 +166,7 @@ export function Correccion({
             Usar la propuesta
           </button>
         </div>
-      ) : valores.desdePropuesta && cargada ? (
+      ) : valores.desdePropuesta && cargada && !correccion ? (
         <p className="fo-helper">Los puntajes y comentarios vienen de la propuesta: revisalos y cambiá lo que haga falta. El estudiante no ve nada hasta que apruebes.</p>
       ) : null}
 
@@ -214,7 +217,8 @@ export function Correccion({
                                   type="radio"
                                   name={`fuera_${f.id}`}
                                   value={d.valor}
-                                  defaultChecked={ia?.decisionesFuera[f.id] === d.valor}
+                                  checked={decisiones[f.id] === d.valor}
+                                  onChange={() => setDecisiones((v) => ({ ...v, [f.id]: d.valor }))}
                                   disabled={!puedeEditar}
                                 />
                                 {d.texto}

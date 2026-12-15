@@ -5,6 +5,7 @@ import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { entregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../../../_componentes/avisos";
+import { ajustesIaDeTp } from "@/lib/registro-docente/tp-ia-vista";
 import { ordenesConFallaComun, propuestaUsable, textoCosto } from "@/lib/registro-docente/tp-ia-pantalla";
 import { cancelarReentregaAction, habilitarReentregaAction, volverACorregirAction } from "../../../actions";
 import { Correccion, RefrescarCada10s } from "./correccion";
@@ -45,7 +46,12 @@ export default async function CorregirEntregaPage({
   const vieja = ia?.estado === "PROPUESTA" && !ia.vigente;
   const ordenDe = new Map(consignas.map((c) => [c.id, c.orden]));
   const fallas = ordenesConFallaComun(fallaComun, consignas);
-  const puedeVolverACorregir = puedeEditar && entrega.estado === "ENTREGADA" && ia !== null && !preparando;
+  // Sin fila todavía (p. ej. el TP prendió la corrección automática después de la entrega), se
+  // ofrece igual si el TP la tiene prendida: «Volver a corregir» crea la fila.
+  const tpConIa =
+    ia !== null ||
+    (puedeEditar && entrega.estado === "ENTREGADA" && Boolean((await ajustesIaDeTp(workspace.id, tp.id))?.corregirConIa));
+  const puedeVolverACorregir = puedeEditar && entrega.estado === "ENTREGADA" && tpConIa && !preparando;
 
   return (
     <div className="space-y-6">
@@ -133,7 +139,7 @@ export default async function CorregirEntregaPage({
               <input type="hidden" name="cursoId" value={id} />
               <input type="hidden" name="tpId" value={tp.id} />
               <input type="hidden" name="entregaId" value={entrega.id} />
-              <p className="fo-helper">Pedí una propuesta nueva de la corrección automática. Lo que ya guardaste no se borra.</p>
+              <p className="fo-helper">Pedí una propuesta (nueva) de la corrección automática. Lo que ya guardaste no se borra.</p>
               <button className="fo-btn fo-btn-secondary">Volver a corregir</button>
             </form>
           ) : null}
