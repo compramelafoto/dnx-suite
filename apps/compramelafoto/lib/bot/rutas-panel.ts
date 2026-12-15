@@ -22,6 +22,7 @@ export const RUTAS_PANEL: readonly RutaPanel[] = [
   { ruta: "/fotografo/recordatorios", proposito: "recordatorios para pedidos sin pagar que preparó Claude (se revisan, se editan y se envían o se descartan)", pagina: "app/fotografo/recordatorios/page.tsx" },
   { ruta: "/fotografo/impresiones", proposito: "copias para imprimir: armar lotes, mandarlos al laboratorio y entregarlas", pagina: "app/fotografo/impresiones/page.tsx" },
   { ruta: "/fotografo/configuracion", proposito: "datos del fotógrafo y conexión con Mercado Pago", pagina: "app/fotografo/configuracion/page.tsx" },
+  { ruta: "/fotografo/configuracion/conexiones", proposito: "aplicaciones conectadas (Claude): ver y desconectar", pagina: "app/fotografo/configuracion/conexiones/page.tsx" },
   { ruta: "/fotografo/configuracion/notificaciones", proposito: "avisos por mail que recibe el fotógrafo", pagina: "app/fotografo/configuracion/notificaciones/page.tsx" },
   { ruta: "/dashboard/sales-settings", proposito: "ajustes de venta (precios y descuentos)", pagina: "app/dashboard/sales-settings/page.tsx" },
   { ruta: "/fotografo/escuelas", proposito: "escuelas (fotografía escolar)", pagina: "app/fotografo/escuelas/page.tsx" },
