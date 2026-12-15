@@ -1,4 +1,4 @@
-import { MCP_SCOPE } from "./types";
+import { MCP_SUPPORTED_SCOPES } from "./types";
 
 /** URL pública de la app, sin barra final. */
 export function mcpIssuer(): string {
@@ -25,7 +25,7 @@ export function authorizationServerMetadata() {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: [MCP_SCOPE],
+    scopes_supported: [...MCP_SUPPORTED_SCOPES],
   };
 }
 
@@ -34,7 +34,7 @@ export function protectedResourceMetadata() {
   return {
     resource: `${issuer}/api/mcp`,
     authorization_servers: [issuer],
-    scopes_supported: [MCP_SCOPE],
+    scopes_supported: [...MCP_SUPPORTED_SCOPES],
   };
 }
 

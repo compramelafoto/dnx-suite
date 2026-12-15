@@ -96,14 +96,24 @@ export default async function ConectarClaudePage({ searchParams }: Props) {
           Atención: esta conexión no es de Claude. Permitila solo si sabés de dónde viene.
         </p>
       )}
-      <form action={resolverAutorizacion} style={{ display: "flex", gap: 12, marginTop: 24 }}>
+      <form action={resolverAutorizacion} style={{ marginTop: 24 }}>
         <input type="hidden" name="query" value={params.toString()} />
+        <label style={{ display: "flex", gap: 10, alignItems: "flex-start", marginBottom: 20, lineHeight: 1.4 }}>
+          <input type="checkbox" name="escritura" value="1" defaultChecked style={{ marginTop: 4, width: 18, height: 18 }} />
+          <span>
+            <strong>También puede crear y cambiar álbumes por vos</strong> (precios, packs, vencimiento, promociones y
+            cursos de la escuela). Antes de cada cambio te muestra un resumen y espera que digas que sí. No les
+            manda mensajes a tus clientes.
+          </span>
+        </label>
+        <div style={{ display: "flex", gap: 12 }}>
         <button type="submit" name="choice" value="allow" style={{ ...botonBase, background: "#1a1a1a", color: "#fff" }}>
           Permitir
         </button>
         <button type="submit" name="choice" value="deny" style={{ ...botonBase, background: "#fff", color: "#1a1a1a" }}>
           Cancelar
         </button>
+        </div>
       </form>
     </Marco>
   );

@@ -6,6 +6,9 @@ import {
   CODE_TTL_SECONDS,
   MCP_SCOPE,
   REFRESH_TOKEN_TTL_SECONDS,
+  WRITE_TOKEN_PREFIX,
+  grantedScope,
+  scopeAllowsWrite,
   type OAuthConnection,
   type OAuthError,
   type TokenResponse,
@@ -15,6 +18,12 @@ const MAX_REDIRECT_URIS = 10;
 
 function err(error: OAuthError["error"], error_description: string): OAuthError {
   return { error, error_description };
+}
+
+/** Token con el prefijo de escritura si corresponde, y su hash (del texto completo). */
+function prefixed(raw: string, write: boolean): { rawToken: string; tokenHash: string } {
+  const rawToken = write ? `${WRITE_TOKEN_PREFIX}${raw}` : raw;
+  return { rawToken, tokenHash: hashOpaqueToken(rawToken) };
 }
 
 const INVALID_GRANT = err("invalid_grant", "El código o el token no es válido o venció.");
@@ -28,8 +37,9 @@ export function createOAuthService(store: OAuthStore, now: () => Date) {
     scope: string,
   ): Promise<TokenResponse> {
     const at = now();
-    const access = createOpaqueToken();
-    const refresh = createOpaqueToken();
+    const write = scopeAllowsWrite(scope);
+    const access = prefixed(createOpaqueToken().rawToken, write);
+    const refresh = prefixed(createOpaqueToken().rawToken, write);
     await store.createToken({
       clientId,
       userId,
@@ -120,16 +130,17 @@ export function createOAuthService(store: OAuthStore, now: () => Date) {
       if (rec.refreshExpiresAt.getTime() < now().getTime()) return INVALID_GRANT;
       // Rotación: el par viejo se revoca (de forma atómica) antes de emitir el nuevo.
       if (!(await store.revokeToken(rec.id, now()))) return INVALID_GRANT;
-      return mintTokens(rec.clientId, rec.userId, MCP_SCOPE);
+      // El permiso sigue al token: un refresh de escritura emite otro par de escritura.
+      return mintTokens(rec.clientId, rec.userId, grantedScope(input.refreshToken.startsWith(WRITE_TOKEN_PREFIX)));
     },
 
-    async resolveAccessToken(raw: string): Promise<{ userId: number; tokenId: string } | null> {
+    async resolveAccessToken(raw: string): Promise<{ userId: number; tokenId: string; canWrite: boolean } | null> {
       if (!raw) return null;
       const rec = await store.findTokenByAccessHash(hashOpaqueToken(raw));
       if (!rec || rec.revokedAt) return null;
       if (rec.accessExpiresAt.getTime() < now().getTime()) return null;
       await store.touchToken(rec.id, now());
-      return { userId: rec.userId, tokenId: rec.id };
+      return { userId: rec.userId, tokenId: rec.id, canWrite: raw.startsWith(WRITE_TOKEN_PREFIX) };
     },
 
     async listConnections(userId: number): Promise<OAuthConnection[]> {
