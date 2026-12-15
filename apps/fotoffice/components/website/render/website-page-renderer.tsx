@@ -7,6 +7,7 @@ import type { WebsiteDynamicData } from "@/lib/website/dynamic-data";
 import { BlockErrorBoundary } from "./block-error-boundary";
 import { WebsiteBlockRenderer } from "./website-block-renderer";
 import { DoodleMargin } from "./doodle-margin";
+import { onAccentVars } from "@/lib/website/site-theme";
 
 /**
  * Renderer real de una página de `WebsiteSections`: recibe los bloques de una página y los
@@ -36,6 +37,7 @@ export function WebsitePageRenderer({
     "--wsite-bg": colors.backgroundColor,
     "--wsite-text": colors.textColor,
     "--wsite-accent": colors.accentColor,
+    ...onAccentVars(colors.accentColor),
     ...websiteDesignCssVars(designPresets),
   } as CSSProperties;
 
