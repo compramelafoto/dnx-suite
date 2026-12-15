@@ -130,6 +130,12 @@ CREATE INDEX "DocenteAvance_cursoId_idx" ON "DocenteAvance"("cursoId");
 CREATE INDEX "DocenteAvance_claseId_idx" ON "DocenteAvance"("claseId");
 
 -- CreateIndex
+CREATE INDEX "DocenteAvance_planClaseId_idx" ON "DocenteAvance"("planClaseId");
+
+-- CreateIndex
+CREATE INDEX "DocenteCurso_planificacionId_idx" ON "DocenteCurso"("planificacionId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "DocenteBibliotecaVersion_token_key" ON "DocenteBibliotecaVersion"("token");
 
 -- CreateIndex

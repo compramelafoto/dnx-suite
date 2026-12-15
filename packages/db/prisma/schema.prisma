@@ -29852,6 +29852,7 @@ model DocenteCurso {
 
   @@index([workspaceId])
   @@index([escuelaId])
+  @@index([planificacionId])
 }
 
 model DocenteEstudiante {
@@ -30090,6 +30091,7 @@ model DocenteAvance {
 
   @@index([cursoId])
   @@index([claseId])
+  @@index([planClaseId])
 }
 
 /// Foto publicada de una planificación en la biblioteca compartida. Se puede retirar, no editar.
