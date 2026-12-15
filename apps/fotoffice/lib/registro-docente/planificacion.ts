@@ -1,8 +1,8 @@
 /**
  * Reglas puras de la planificación docente (sin base de datos ni `server-only`, para poder
- * probarlas y usarlas también desde pantallas).
+ * probarlas y usarlas también desde pantallas). No importa `node:crypto`: Webpack no lo puede
+ * empaquetar para el navegador y las pantallas validan el archivo con `validarArchivoMaterial`.
  */
-import { randomBytes } from "node:crypto";
 
 export const NIVELES = ["PRIMARIO", "SECUNDARIO", "TERCIARIO"] as const;
 export type NivelEducativo = (typeof NIVELES)[number];
@@ -196,5 +196,8 @@ export function armarContenidoVersion(
 
 /** Código largo y no adivinable para el enlace de una versión (24 caracteres seguros para una URL). */
 export function generarTokenEnlace(): string {
-  return randomBytes(18).toString("base64url");
+  // `crypto.getRandomValues` (Web Crypto) existe igual en Node y en el navegador; 18 bytes en
+  // base64url dan 24 caracteres justos, sin relleno, como `randomBytes(18).toString("base64url")`.
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(18));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_");
 }
