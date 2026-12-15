@@ -30123,7 +30123,7 @@ model DocenteCorreccionIa {
   lote            String?
   iniciadaAt      DateTime?
   error           String?
-  /// El updatedAt de la entrega que se corrigió.
+  /// El entregadaAt de la entrega sobre la que se hizo la propuesta (vigente si coincide).
   versionEntrega  DateTime?
   propuesta       Json?
   notaIa          Decimal?       @db.Decimal(6, 2)

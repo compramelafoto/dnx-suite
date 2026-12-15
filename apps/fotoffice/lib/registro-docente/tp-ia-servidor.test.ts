@@ -1,0 +1,666 @@
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import sharp from "sharp";
+
+type Fila = Record<string, unknown>;
+
+/**
+ * Base simulada en memoria, del estilo de `tp-servidor.test.ts`. Entiende filtros por relación
+ * (hacia el padre y hacia el hijo), `OR`, `lt`, `in`, `not`, `select`/`include` anidados con
+ * `orderBy`, y `increment`/`decrement` en las escrituras. Las tablas de `faltan` tiran P2021,
+ * como la base sin la migración aplicada.
+ */
+const B = vi.hoisted(() => {
+  const datos: Record<string, Fila[]> = {};
+  const faltan = new Set<string>();
+  let n = 0;
+  type Rel = [destino: string, fk: string, lado: "padre" | "hijo" | "hijos"];
+  const RELACIONES: Record<string, Record<string, Rel>> = {
+    docenteCorreccionIa: { entrega: ["docenteEntrega", "entregaId", "padre"] },
+    docenteEntrega: {
+      tp: ["docenteTp", "tpId", "padre"],
+      estudiante: ["docenteEstudiante", "estudianteId", "padre"],
+      archivos: ["docenteEntregaArchivo", "entregaId", "hijos"],
+      correccionIa: ["docenteCorreccionIa", "entregaId", "hijo"],
+    },
+    docenteTp: {
+      evaluacion: ["docenteEvaluacion", "evaluacionId", "padre"],
+      consignas: ["docenteTpConsigna", "tpId", "hijos"],
+      materiales: ["docenteMaterial", "tpId", "hijos"],
+      ia: ["docenteTpIa", "tpId", "hijo"],
+    },
+    docenteEvaluacion: { curso: ["docenteCurso", "cursoId", "padre"] },
+  };
+  const P2021 = () => Object.assign(new Error("La tabla no existe"), { code: "P2021" });
+  const filas = (t: string) => {
+    if (faltan.has(t)) throw P2021();
+    return (datos[t] ??= []);
+  };
+  const esObjeto = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !(v instanceof Date) && !Array.isArray(v);
+  const relacion = (tabla: string, f: Fila, campo: string): Fila | Fila[] | null => {
+    const [destino, fk, lado] = RELACIONES[tabla]![campo]!;
+    if (lado === "padre") return filas(destino).find((x) => x.id === f[fk]) ?? null;
+    if (lado === "hijo") return filas(destino).find((x) => x[fk] === f.id) ?? null;
+    return filas(destino).filter((x) => x[fk] === f.id);
+  };
+  const valor = (x: unknown) => (x instanceof Date ? x.getTime() : x);
+  const cumple = (tabla: string, f: Fila, w: Record<string, unknown> = {}): boolean =>
+    Object.entries(w).every(([k, v]) => {
+      if (k === "OR") return (v as Record<string, unknown>[]).some((o) => cumple(tabla, f, o));
+      if (RELACIONES[tabla]?.[k]) {
+        const r = relacion(tabla, f, k);
+        return r !== null && !Array.isArray(r) && cumple(RELACIONES[tabla]![k]![0], r, v as Record<string, unknown>);
+      }
+      if (esObjeto(v) && "in" in v) return (v.in as unknown[]).includes(f[k]);
+      if (esObjeto(v) && "lt" in v) return f[k] !== null && f[k] !== undefined && (valor(f[k]) as number) < (valor(v.lt) as number);
+      if (esObjeto(v) && "not" in v) return (f[k] ?? null) !== (v.not ?? null);
+      if (esObjeto(v)) return cumple(tabla, f, v); // clave compuesta
+      if (v instanceof Date) return f[k] instanceof Date && f[k].getTime() === v.getTime();
+      return (f[k] ?? null) === (v ?? null);
+    });
+  const ordenar = (lista: Fila[], orderBy?: Record<string, "asc" | "desc">) => {
+    if (!orderBy) return lista;
+    const [campo, dir] = Object.entries(orderBy)[0]!;
+    return [...lista].sort((a, b) => {
+      const d = (valor(a[campo]) as number) - (valor(b[campo]) as number);
+      return dir === "asc" ? d : -d;
+    });
+  };
+  type Forma = { select?: Record<string, unknown>; include?: Record<string, unknown>; orderBy?: Record<string, "asc" | "desc"> };
+  const proyectar = (tabla: string, f: Fila, forma: Forma): Fila => {
+    const pedidos = forma.select ?? forma.include;
+    const out: Fila = forma.select ? {} : { ...f };
+    for (const [k, v] of Object.entries(pedidos ?? {})) {
+      if (!v) continue;
+      if (!RELACIONES[tabla]?.[k]) {
+        if (!forma.select) throw new Error(`include no simulado: ${tabla}.${k}`);
+        out[k] = f[k];
+        continue;
+      }
+      const destino = RELACIONES[tabla]![k]![0];
+      const sub: Forma = esObjeto(v) ? (v as Forma) : {};
+      const r = relacion(tabla, f, k);
+      if (Array.isArray(r)) out[k] = ordenar(r, sub.orderBy).map((x) => proyectar(destino, x, sub));
+      else out[k] = r ? proyectar(destino, r, sub) : null;
+    }
+    return out;
+  };
+  const aplicar = (f: Fila, data: Fila) => {
+    for (const [k, v] of Object.entries(data)) {
+      if (esObjeto(v) && "increment" in v) f[k] = Number(f[k] ?? 0) + Number(v.increment);
+      else if (esObjeto(v) && "decrement" in v) f[k] = Number(f[k] ?? 0) - Number(v.decrement);
+      else f[k] = v;
+    }
+    f.updatedAt = new Date(Date.now() + ++n);
+    return f;
+  };
+  const plano = (w: Record<string, unknown>): Fila =>
+    Object.fromEntries(Object.entries(w).flatMap(([k, v]) => (esObjeto(v) ? Object.entries(v) : [[k, v]])));
+  const tabla = (nombre: string) => ({
+    findUnique: async (a: Forma & { where: Record<string, unknown> }) => {
+      const f = filas(nombre).find((x) => cumple(nombre, x, a.where));
+      return f ? proyectar(nombre, f, a) : null;
+    },
+    findFirst: async (a: Forma & { where: Record<string, unknown> }) => {
+      const f = filas(nombre).find((x) => cumple(nombre, x, a.where));
+      return f ? proyectar(nombre, f, a) : null;
+    },
+    findMany: async (a: Forma & { where?: Record<string, unknown>; take?: number } = {}) =>
+      ordenar(
+        filas(nombre).filter((x) => cumple(nombre, x, a.where)),
+        a.orderBy,
+      )
+        .slice(0, a.take ?? Infinity)
+        .map((x) => proyectar(nombre, x, a)),
+    updateMany: async (a: { where: Record<string, unknown>; data: Fila }) => {
+      const hits = filas(nombre).filter((x) => cumple(nombre, x, a.where));
+      for (const h of hits) aplicar(h, a.data);
+      return { count: hits.length };
+    },
+    upsert: async (a: { where: Record<string, unknown>; create: Fila; update: Fila }) => {
+      const h = filas(nombre).find((x) => cumple(nombre, x, a.where));
+      if (h) return aplicar(h, a.update);
+      const f = aplicar({ id: `${nombre}-${++n}`, ...plano(a.where) }, a.create);
+      filas(nombre).push(f);
+      return f;
+    },
+  });
+  const prisma = {
+    docenteCorreccionIa: tabla("docenteCorreccionIa"),
+    docenteEntrega: tabla("docenteEntrega"),
+    docenteTp: tabla("docenteTp"),
+    docenteTpIa: tabla("docenteTpIa"),
+  };
+  return {
+    datos,
+    faltan,
+    prisma,
+    vaciar: () => {
+      for (const k of Object.keys(datos)) datos[k] = [];
+      faltan.clear();
+    },
+  };
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: {} }));
+vi.mock("./tp-almacen", () => ({ leerObjeto: vi.fn(async () => new Uint8Array()) }));
+vi.mock("./tp-ia-archivos", async (orig) => {
+  const real = await orig<typeof import("./tp-ia-archivos")>();
+  return { ...real, adjuntosParaIa: vi.fn(real.adjuntosParaIa) };
+});
+vi.mock("./tp-ia-aprendizaje", () => ({
+  preferenciasDe: vi.fn(async () => ({ criterios: {}, criteriosGenerales: "Criterios generales de la docente." })),
+  reglasDe: vi.fn(async () => [{ id: "r1", texto: "No baja puntaje por letra fea." }]),
+  ejemplosPara: vi.fn(async () => []),
+}));
+vi.mock("./servidor", async () => {
+  const { resolverReglas } = await import("./reglas");
+  return {
+    obtenerCurso: vi.fn(async (workspaceId: string, id: string) => {
+      const c = B.datos.docenteCurso!.find((x) => x.id === id && x.workspaceId === workspaceId);
+      if (!c) return null;
+      const cadena = { modelo: "santa-fe-secundaria", escuela: {}, curso: c.reglas ?? {} };
+      return { ...c, cadena, reglas: resolverReglas(cadena) };
+    }),
+    reglasDeEstudiante: (curso: { cadena: Record<string, unknown> }, estudiante: { reglas: unknown }) =>
+      resolverReglas({ ...curso.cadena, estudiante: estudiante.reglas } as Parameters<typeof resolverReglas>[0]).valores,
+  };
+});
+
+const S = await import("./tp-ia-servidor");
+const Archivos = await import("./tp-ia-archivos");
+const Aprendizaje = await import("./tp-ia-aprendizaje");
+const { MAX_INTENTOS_IA } = await import("./tp-ia");
+
+const d = (t: string) => (B.datos[t] ??= []);
+const T0 = Date.UTC(2027, 3, 10, 15, 0, 0);
+const ahora = () => T0;
+const ENT = "ENTREGA-ID-777";
+const EST = "ESTUDIANTE-ID-555";
+const TP = "TP-ID-333";
+const CLAVE_FOTO = `registro-docente/tp/${TP}/${ENT}/foto-1.jpg`;
+const CLAVE_MATERIAL = `registro-docente/tp/${TP}/material/mat-1.jpg`;
+const ENTREGADA_AT = new Date(T0 - 60 * 60_000);
+const UPDATED_AT = new Date(T0 - 30 * 60_000);
+
+let jpg: Uint8Array;
+beforeAll(async () => {
+  jpg = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: "#ddd" } }).jpeg().toBuffer());
+});
+const leer = vi.fn(async (_clave: string) => jpg);
+
+function sembrar(opciones: { criteriosTp?: Fila; corregirConIa?: boolean; materiales?: boolean } = {}) {
+  B.vaciar();
+  d("docenteCurso").push(
+    { id: "cur-1", workspaceId: "ws-1", materia: "Fotografía", reglas: { decimales: true } },
+    { id: "cur-9", workspaceId: "ws-2", materia: "Otra", reglas: {} },
+  );
+  d("docenteEvaluacion").push({ id: "ev-1", cursoId: "cur-1" });
+  d("docenteTp").push({ id: TP, evaluacionId: "ev-1", consignaGeneral: "Fotografiá la luz de tu casa." });
+  d("docenteTpIa").push({
+    id: "tpia-1",
+    tpId: TP,
+    corregirConIa: opciones.corregirConIa ?? true,
+    expectativas: "Que entiendan luz dura y suave.",
+    criterios: opciones.criteriosTp ?? {},
+    docenteUserId: 42,
+    costoSugerirUsd: 0,
+  });
+  d("docenteTpConsigna").push(
+    { id: "CONSIGNA-ID-1", tpId: TP, orden: 1, texto: "¿Qué es la luz dura?", peso: 40, respuestaEsperada: "Sombras marcadas." },
+    { id: "CONSIGNA-ID-2", tpId: TP, orden: 2, texto: "¿Qué es la luz suave?", peso: 30, respuestaEsperada: null },
+    { id: "CONSIGNA-ID-3", tpId: TP, orden: 3, texto: "¿Cuándo conviene cada una?", peso: 30, respuestaEsperada: null },
+  );
+  if (opciones.materiales !== false) {
+    d("docenteMaterial").push({ id: "mat-1", tpId: TP, titulo: "Cuadernillo de luz", clave: CLAVE_MATERIAL, tipo: "image/jpeg", orden: 1 });
+  }
+  d("docenteEstudiante").push({
+    id: EST,
+    cursoId: "cur-1",
+    nombre: "Martina",
+    apellido: "Zarlenga",
+    dni: "40111222",
+    notaPrivada: "SECRETO-NP",
+    reglas: {},
+  });
+  d("docenteEntrega").push({
+    id: ENT,
+    tpId: TP,
+    estudianteId: EST,
+    estado: "ENTREGADA",
+    entregadaAt: ENTREGADA_AT,
+    updatedAt: UPDATED_AT,
+  });
+  d("docenteEntregaArchivo").push({ id: "arch-1", entregaId: ENT, clave: CLAVE_FOTO, orden: 1 });
+}
+
+const fila = () => d("docenteCorreccionIa").find((x) => x.entregaId === ENT)!;
+
+function respuestaValida(puntajes = [10, 5, 7]): string {
+  return (
+    "```json\n" +
+    JSON.stringify({
+      consignas: puntajes.map((p, i) => ({
+        numero: i + 1,
+        transcripcion: `respuesta ${i + 1}`,
+        dudosas: [],
+        estado: "BIEN",
+        puntaje: p,
+        comentario: "Bien explicado.",
+        cita: null,
+        respuestaEsperadaUsada: "la esperada",
+        origenRespuesta: "DOCENTE",
+      })),
+      fueraDelApunte: [],
+      alertas: [],
+      devolucion: "Buen trabajo.",
+    }) +
+    "\n```"
+  );
+}
+
+type Pedido = { tools?: { max_uses?: number }[]; model: string; [k: string]: unknown };
+
+/** Cliente de Claude falso: guarda los pedidos y contesta lo que diga `contestar`. */
+function clienteFalso(contestar: (n: number) => string | Promise<string> = () => respuestaValida()) {
+  const pedidos: Pedido[] = [];
+  const cliente = {
+    beta: {
+      messages: {
+        create: vi.fn(async (body: Pedido, _opciones?: { timeout?: number }) => {
+          pedidos.push(JSON.parse(JSON.stringify(body)) as Pedido);
+          const texto = await contestar(pedidos.length);
+          return {
+            content: [{ type: "text", text: texto }],
+            stop_reason: "end_turn",
+            usage: { input_tokens: 10_000, output_tokens: 2_000 },
+          };
+        }),
+      },
+    },
+  };
+  return { cliente: cliente as unknown as import("../agentes/claude").ClienteClaude, pedidos, create: cliente.beta.messages.create };
+}
+
+beforeEach(() => {
+  sembrar();
+  leer.mockClear();
+  vi.mocked(Archivos.adjuntosParaIa).mockClear();
+  delete process.env.REGISTRO_DOCENTE_IA_MODELO;
+});
+
+describe("encolarCorreccionIa", () => {
+  it("deja la entrega PENDIENTE desde cero", async () => {
+    d("docenteCorreccionIa").push({ id: "x", entregaId: ENT, estado: "ERROR", intentos: 3, lote: "viejo", error: "algo" });
+    expect(await S.encolarCorreccionIa(ENT)).toBe(true);
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, lote: null, error: null });
+  });
+
+  it("crea la fila si no existía", async () => {
+    expect(await S.encolarCorreccionIa(ENT)).toBe(true);
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0 });
+  });
+
+  it("con un TP sin corrección automática devuelve false y no escribe", async () => {
+    sembrar({ corregirConIa: false });
+    expect(await S.encolarCorreccionIa(ENT)).toBe(false);
+    expect(d("docenteCorreccionIa")).toHaveLength(0);
+  });
+
+  it("con una entrega que no está ENTREGADA devuelve false", async () => {
+    d("docenteEntrega")[0]!.estado = "BORRADOR";
+    expect(await S.encolarCorreccionIa(ENT)).toBe(false);
+    expect(d("docenteCorreccionIa")).toHaveLength(0);
+  });
+
+  it("sin la tabla (P2021) devuelve false sin lanzar", async () => {
+    B.faltan.add("docenteTpIa");
+    B.faltan.add("docenteCorreccionIa");
+    await expect(S.encolarCorreccionIa(ENT)).resolves.toBe(false);
+  });
+});
+
+describe("correrCorreccionIa", () => {
+  it("camino feliz: guarda la propuesta con la nota ponderada y presentada con las reglas del curso", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r).toEqual({ estado: "PROPUESTA" });
+    const g = fila();
+    expect(g.estado).toBe("PROPUESTA");
+    // 10·0,4 + 5·0,3 + 7·0,3 = 7,6 (el curso usa decimales).
+    expect(Number(g.notaIa)).toBe(7.6);
+    expect(Number(g.costoUsd)).toBeGreaterThan(0);
+    expect(g.modelo).toBe("claude-sonnet-5-5");
+    expect(g.versionEntrega).toEqual(ENTREGADA_AT);
+    expect(g.generadaAt).toEqual(new Date(T0));
+    expect(g.lote).toBeNull();
+    expect(g.error).toBeNull();
+    expect(g.criteriosUsados).toMatchObject({
+      criteriosGenerales: "Criterios generales de la docente.",
+      reglas: ["No baja puntaje por letra fea."],
+      expectativas: "Que entiendan luz dura y suave.",
+      ejemplos: 0,
+    });
+    expect((g.criteriosUsados as { criterios: Record<string, boolean> }).criterios.fuentesExternas).toBe(false);
+    const propuesta = g.propuesta as { consignas: { consignaId: string; puntaje: number }[] };
+    expect(propuesta.consignas.map((c) => [c.consignaId, c.puntaje])).toEqual([
+      ["CONSIGNA-ID-1", 10],
+      ["CONSIGNA-ID-2", 5],
+      ["CONSIGNA-ID-3", 7],
+    ]);
+    expect(g.uso).toMatchObject({ entrada: 10_000, salida: 2_000 });
+    // Las reglas y los ejemplos son los de la docente dueña del TP, en esta materia.
+    expect(Aprendizaje.reglasDe).toHaveBeenCalledWith("ws-1", 42, "Fotografía");
+    expect(Aprendizaje.ejemplosPara).toHaveBeenCalledWith(
+      expect.objectContaining({ workspaceId: "ws-1", docenteUserId: 42, materia: "Fotografía", excluirEntregaId: ENT }),
+    );
+  });
+
+  it("usa el modelo de REGISTRO_DOCENTE_IA_MODELO si está", async () => {
+    process.env.REGISTRO_DOCENTE_IA_MODELO = "claude-otro";
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(f.pedidos[0]!.model).toBe("claude-otro");
+    expect(fila().modelo).toBe("claude-otro");
+  });
+
+  it("privacidad: al pedido no van nombre, apellido, DNI, nota privada ni ids", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    const todo = JSON.stringify(f.pedidos);
+    for (const prohibido of ["Martina", "Zarlenga", "40111222", "SECRETO-NP", ENT, EST, TP, "CONSIGNA-ID-1", "ws-1"]) {
+      expect(todo).not.toContain(prohibido);
+    }
+    // Sí va lo del TP.
+    expect(todo).toContain("¿Qué es la luz dura?");
+  });
+
+  it("carrera: si la entrega cambia mientras se corrige, no se guarda la propuesta y queda PENDIENTE", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso(async () => {
+      d("docenteEntrega")[0]!.updatedAt = new Date(T0 + 1000);
+      await S.encolarCorreccionIa(ENT);
+      return respuestaValida();
+    });
+    await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0 });
+    expect(fila().propuesta).toBeUndefined();
+  });
+
+  it("si la entrega cambió pero el turno sigue siendo suyo, vuelve a PENDIENTE sin contar el intento", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso(() => {
+      d("docenteEntrega")[0]!.updatedAt = new Date(T0 + 1000);
+      return respuestaValida();
+    });
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r.estado).toBe("PENDIENTE");
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, lote: null });
+    expect(fila().propuesta).toBeUndefined();
+  });
+
+  it("dos a la vez sobre la misma entrega: sólo uno llama a la corrección", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    const [a, b] = await Promise.all([
+      S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora }),
+      S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora }),
+    ]);
+    expect(f.create).toHaveBeenCalledTimes(1);
+    expect([a.estado, b.estado].sort()).toEqual(["PROPUESTA", "SIN_TURNO"]);
+  });
+
+  it("respuesta inválida dos veces → ERROR con un motivo para la docente; con 3 intentos no toma turno", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso(() => "no sé");
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r.estado).toBe("ERROR");
+    expect(f.create).toHaveBeenCalledTimes(2);
+    const g = fila();
+    expect(g).toMatchObject({ estado: "ERROR", intentos: 1 });
+    expect(g.error).toMatch(/corrección automática/);
+    expect(g.error).not.toMatch(/nota|claude|json/i);
+    expect(Number(g.costoUsd)).toBeGreaterThan(0);
+
+    g.intentos = MAX_INTENTOS_IA;
+    const otro = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: otro.cliente, leer, ahora })).estado).toBe("SIN_TURNO");
+    expect(otro.create).not.toHaveBeenCalled();
+  });
+
+  it("sin servicio (falta la clave) → ERROR en palabras de la docente", async () => {
+    await S.encolarCorreccionIa(ENT);
+    await S.correrCorreccionIa(ENT, { cliente: null, leer, ahora });
+    expect(fila().estado).toBe("ERROR");
+    expect(fila().error).not.toMatch(/nota|claude|ANTHROPIC/i);
+  });
+
+  it("un turno CORRIGIENDO de hace 7 minutos se retoma", async () => {
+    d("docenteCorreccionIa").push({
+      id: "x",
+      entregaId: ENT,
+      estado: "CORRIGIENDO",
+      intentos: 1,
+      lote: "colgado",
+      iniciadaAt: new Date(T0 - 7 * 60_000),
+      updatedAt: new Date(T0 - 7 * 60_000),
+    });
+    expect(await S.pendientesIa(new Date(T0), 5)).toEqual([ENT]);
+    const f = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora })).estado).toBe("PROPUESTA");
+    expect(fila().intentos).toBe(2);
+  });
+
+  it("un turno CORRIGIENDO de hace 2 minutos no se toca", async () => {
+    d("docenteCorreccionIa").push({
+      id: "x",
+      entregaId: ENT,
+      estado: "CORRIGIENDO",
+      intentos: 1,
+      lote: "vivo",
+      iniciadaAt: new Date(T0 - 2 * 60_000),
+    });
+    expect(await S.pendientesIa(new Date(T0), 5)).toEqual([]);
+    const f = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora })).estado).toBe("SIN_TURNO");
+    expect(fila().lote).toBe("vivo");
+  });
+
+  it("si los adjuntos no van ({ ok: false }) → ERROR sin llamar a la corrección", async () => {
+    await S.encolarCorreccionIa(ENT);
+    vi.mocked(Archivos.adjuntosParaIa).mockResolvedValueOnce({ ok: false, motivo: "Pesan demasiado." });
+    const f = clienteFalso();
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r).toEqual({ estado: "ERROR", motivo: "Pesan demasiado." });
+    expect(fila()).toMatchObject({ estado: "ERROR", error: "Pesan demasiado." });
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("una foto que no se puede abrir → ERROR legible, sin lanzar", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    const leerRoto = vi.fn(async () => new Uint8Array([1, 2, 3]));
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer: leerRoto, ahora });
+    expect(r.estado).toBe("ERROR");
+    expect(fila().error).toMatch(/No pudimos abrir/);
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("una clave de material de otro TP no se lee: ERROR sin leer ni llamar", async () => {
+    d("docenteMaterial")[0]!.clave = "registro-docente/tp/OTRO-TP/material/mat-1.jpg";
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r.estado).toBe("ERROR");
+    expect(leer).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("una foto de otra entrega no se lee: ERROR sin leer ni llamar", async () => {
+    d("docenteEntregaArchivo")[0]!.clave = `registro-docente/tp/${TP}/OTRA-ENTREGA/foto-1.jpg`;
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora })).estado).toBe("ERROR");
+    expect(leer).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("fuentes externas apagado: el pedido no lleva búsqueda; prendido: la lleva con tope 3", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const sin = clienteFalso();
+    await S.correrCorreccionIa(ENT, { cliente: sin.cliente, leer, ahora });
+    expect(sin.pedidos[0]!.tools).toBeUndefined();
+
+    sembrar({ criteriosTp: { fuentesExternas: true } });
+    await S.encolarCorreccionIa(ENT);
+    const con = clienteFalso();
+    await S.correrCorreccionIa(ENT, { cliente: con.cliente, leer, ahora });
+    expect(con.pedidos[0]!.tools).toHaveLength(1);
+    expect(con.pedidos[0]!.tools![0]!.max_uses).toBe(3);
+  });
+
+  it("una entrega que ya no está ENTREGADA no se corrige", async () => {
+    await S.encolarCorreccionIa(ENT);
+    d("docenteEntrega")[0]!.estado = "APROBADA";
+    const f = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora })).estado).toBe("SIN_TURNO");
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("el plazo final acorta el tiempo de la corrección; sin tiempo no toma turno", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso();
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora, plazo: T0 + 50_000 });
+    expect(r.estado).toBe("SIN_TURNO");
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0 });
+    expect(f.create).not.toHaveBeenCalled();
+
+    const g = clienteFalso();
+    expect((await S.correrCorreccionIa(ENT, { cliente: g.cliente, leer, ahora, plazo: T0 + 100_000 })).estado).toBe("PROPUESTA");
+    expect(g.create.mock.calls[0]![1]).toEqual({ timeout: 80_000 });
+  });
+
+  it("nunca lanza, aunque falle la base", async () => {
+    await S.encolarCorreccionIa(ENT);
+    B.faltan.add("docenteCorreccionIa");
+    await expect(S.correrCorreccionIa(ENT, { cliente: clienteFalso().cliente, leer, ahora })).resolves.toMatchObject({
+      estado: "SIN_TURNO",
+    });
+  });
+});
+
+describe("pendientesIa", () => {
+  it("PENDIENTE más viejas primero, después CORRIGIENDO vencidas, después ERROR con reintento; sólo ENTREGADA", async () => {
+    const entrega = (id: string, estado = "ENTREGADA") =>
+      d("docenteEntrega").push({ id, tpId: TP, estudianteId: EST, estado, entregadaAt: ENTREGADA_AT, updatedAt: UPDATED_AT });
+    for (const id of ["p-nueva", "p-vieja", "c-vencida", "e-vieja", "e-reciente", "e-agotada", "p-borrador"]) {
+      entrega(id, id === "p-borrador" ? "BORRADOR" : "ENTREGADA");
+    }
+    const ia = (entregaId: string, estado: string, extra: Fila) =>
+      d("docenteCorreccionIa").push({ id: `ia-${entregaId}`, entregaId, estado, intentos: 0, lote: null, ...extra });
+    ia("p-nueva", "PENDIENTE", { updatedAt: new Date(T0 - 1000) });
+    ia("p-vieja", "PENDIENTE", { updatedAt: new Date(T0 - 9000) });
+    ia("c-vencida", "CORRIGIENDO", { iniciadaAt: new Date(T0 - 7 * 60_000), updatedAt: new Date(T0) });
+    ia("e-vieja", "ERROR", { intentos: 1, updatedAt: new Date(T0 - 6 * 60_000) });
+    ia("e-reciente", "ERROR", { intentos: 1, updatedAt: new Date(T0 - 60_000) });
+    ia("e-agotada", "ERROR", { intentos: MAX_INTENTOS_IA, updatedAt: new Date(T0 - 60 * 60_000) });
+    ia("p-borrador", "PENDIENTE", { updatedAt: new Date(T0 - 99_000) });
+
+    expect(await S.pendientesIa(new Date(T0), 10)).toEqual(["p-vieja", "p-nueva", "c-vencida", "e-vieja"]);
+    expect(await S.pendientesIa(new Date(T0), 2)).toEqual(["p-vieja", "p-nueva"]);
+  });
+
+  it("sin la tabla devuelve una lista vacía", async () => {
+    B.faltan.add("docenteCorreccionIa");
+    expect(await S.pendientesIa(new Date(T0), 5)).toEqual([]);
+  });
+});
+
+describe("volverACorregir", () => {
+  it("deja la entrega PENDIENTE con los intentos en cero", async () => {
+    d("docenteCorreccionIa").push({ id: "x", entregaId: ENT, estado: "ERROR", intentos: 3, lote: null, error: "algo" });
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({ ok: true });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, error: null });
+  });
+
+  it("desde otro espacio → error y no escribe", async () => {
+    const r = await S.volverACorregir("ws-2", ENT);
+    expect(r.ok).toBe(false);
+    expect(d("docenteCorreccionIa")).toHaveLength(0);
+  });
+
+  it("de una entrega APROBADA o BORRADOR → error", async () => {
+    d("docenteEntrega")[0]!.estado = "APROBADA";
+    expect((await S.volverACorregir("ws-1", ENT)).ok).toBe(false);
+    d("docenteEntrega")[0]!.estado = "BORRADOR";
+    expect((await S.volverACorregir("ws-1", ENT)).ok).toBe(false);
+    expect(d("docenteCorreccionIa")).toHaveLength(0);
+  });
+
+  it("si el TP no usa la corrección automática → error", async () => {
+    sembrar({ corregirConIa: false });
+    expect((await S.volverACorregir("ws-1", ENT)).ok).toBe(false);
+  });
+});
+
+describe("sugerirCriterios", () => {
+  const sugerencia = () =>
+    "```json\n" +
+    JSON.stringify({
+      expectativas: "Que distingan las dos luces.",
+      consignas: [1, 2, 3].map((numero) => ({ numero, respuestaEsperada: `esperada ${numero}`, cita: null })),
+      avisos: [],
+    }) +
+    "\n```";
+
+  it("sin material → pide subir el cuadernillo", async () => {
+    sembrar({ materiales: false });
+    const f = clienteFalso(sugerencia);
+    const r = await S.sugerirCriterios("ws-1", TP, { cliente: f.cliente, leer, ahora });
+    expect(r).toEqual({ ok: false, error: "Subí primero el cuadernillo o el material." });
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("de otro espacio → error", async () => {
+    const f = clienteFalso(sugerencia);
+    expect((await S.sugerirCriterios("ws-2", TP, { cliente: f.cliente, leer, ahora })).ok).toBe(false);
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("con material → devuelve la sugerencia y suma el costo, sin guardarla", async () => {
+    const f = clienteFalso(sugerencia);
+    const r = await S.sugerirCriterios("ws-1", TP, { cliente: f.cliente, leer, ahora });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.sugerencia.consignas.map((c) => [c.consignaId, c.respuestaEsperada])).toEqual([
+      ["CONSIGNA-ID-1", "esperada 1"],
+      ["CONSIGNA-ID-2", "esperada 2"],
+      ["CONSIGNA-ID-3", "esperada 3"],
+    ]);
+    const tpIa = d("docenteTpIa")[0]!;
+    expect(Number(tpIa.costoSugerirUsd)).toBeGreaterThan(0);
+    expect(tpIa.expectativas).toBe("Que entiendan luz dura y suave.");
+    expect(d("docenteTpConsigna")[1]!.respuestaEsperada).toBeNull();
+    expect(f.pedidos[0]!.tools).toBeUndefined();
+  });
+
+  it("una clave de material ajena no se lee", async () => {
+    d("docenteMaterial")[0]!.clave = "registro-docente/tp/OTRO-TP/material/mat-1.jpg";
+    const f = clienteFalso(sugerencia);
+    expect((await S.sugerirCriterios("ws-1", TP, { cliente: f.cliente, leer, ahora })).ok).toBe(false);
+    expect(leer).not.toHaveBeenCalled();
+  });
+
+  it("si la respuesta no sirve, error para la docente y el costo igual se suma", async () => {
+    const f = clienteFalso(() => "nada");
+    const r = await S.sugerirCriterios("ws-1", TP, { cliente: f.cliente, leer, ahora });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).not.toMatch(/nota|claude|json/i);
+    expect(Number(d("docenteTpIa")[0]!.costoSugerirUsd)).toBeGreaterThan(0);
+  });
+});
