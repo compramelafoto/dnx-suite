@@ -23,9 +23,18 @@ async function newClient(service: ReturnType<typeof setup>["service"]) {
   return c.client_id;
 }
 
+async function issue(
+  service: ReturnType<typeof setup>["service"],
+  args: Parameters<ReturnType<typeof setup>["service"]["issueCode"]>[0],
+): Promise<string> {
+  const res = await service.issueCode(args);
+  assert.ok(typeof res === "string");
+  return res;
+}
+
 async function getTokens(s: ReturnType<typeof setup>): Promise<{ clientId: string; tokens: TokenResponse }> {
   const clientId = await newClient(s.service);
-  const code = await s.service.issueCode({
+  const code = await issue(s.service, {
     clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
   });
   const res = await s.service.exchangeCode({ code, clientId, redirectUri: REDIRECT, codeVerifier: VERIFIER });
@@ -66,11 +75,34 @@ describe("registerClient", () => {
   });
 });
 
+describe("issueCode", () => {
+  it("rechaza cliente desconocido y redirect_uri no registrada", async () => {
+    const { service } = setup();
+    const clientId = await newClient(service);
+    const base = { userId: 7, codeChallenge: CHALLENGE, scope: "clf.read" };
+    const unknown = await service.issueCode({ ...base, clientId: "no-existe", redirectUri: REDIRECT });
+    assert.ok(isOAuthError(unknown));
+    assert.equal(unknown.error, "invalid_client");
+    const foreign = await service.issueCode({ ...base, clientId, redirectUri: "https://malo.example/cb" });
+    assert.ok(isOAuthError(foreign));
+    assert.equal(foreign.error, "invalid_request");
+  });
+  it("exige code_challenge no vacío", async () => {
+    const { service } = setup();
+    const clientId = await newClient(service);
+    const res = await service.issueCode({
+      clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: "", scope: "clf.read",
+    });
+    assert.ok(isOAuthError(res));
+    assert.equal(res.error, "invalid_request");
+  });
+});
+
 describe("exchangeCode", () => {
   it("devuelve tokens con expires_in 3600 y el código sirve una sola vez", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     const args = { code, clientId, redirectUri: REDIRECT, codeVerifier: VERIFIER };
@@ -86,7 +118,7 @@ describe("exchangeCode", () => {
   it("redirectUri distinto → invalid_grant", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     const res = await s.service.exchangeCode({
@@ -98,7 +130,7 @@ describe("exchangeCode", () => {
   it("verificador equivocado → invalid_grant", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     const res = await s.service.exchangeCode({ code, clientId, redirectUri: REDIRECT, codeVerifier: "mal" });
@@ -108,7 +140,7 @@ describe("exchangeCode", () => {
   it("código vencido (10 min y 1 s) → invalid_grant", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     s.advance(601);
@@ -119,7 +151,7 @@ describe("exchangeCode", () => {
   it("cliente distinto del emitido → invalid_grant", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     const res = await s.service.exchangeCode({
@@ -179,7 +211,7 @@ describe("refresh / resolveAccessToken / revoke", () => {
   it("el store nunca guarda tokens ni códigos en crudo", async () => {
     const s = setup();
     const clientId = await newClient(s.service);
-    const code = await s.service.issueCode({
+    const code = await issue(s.service, {
       clientId, userId: 7, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scope: "clf.read",
     });
     const tokens = (await s.service.exchangeCode({

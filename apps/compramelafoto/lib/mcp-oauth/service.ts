@@ -71,7 +71,15 @@ export function createOAuthService(store: OAuthStore, now: () => Date) {
       redirectUri: string;
       codeChallenge: string;
       scope: string;
-    }): Promise<string> {
+    }): Promise<string | OAuthError> {
+      const client = await store.getClient(input.clientId);
+      if (!client) return err("invalid_client", "El cliente no está registrado.");
+      if (!client.redirectUris.includes(input.redirectUri)) {
+        return err("invalid_request", "redirect_uri no coincide con las registradas del cliente.");
+      }
+      if (!input.codeChallenge) {
+        return err("invalid_request", "Falta code_challenge (PKCE S256).");
+      }
       const { rawToken, tokenHash } = createOpaqueToken();
       await store.createCode({
         codeHash: tokenHash,
