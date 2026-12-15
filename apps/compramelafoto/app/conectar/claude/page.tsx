@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isMcpEnabled } from "@/lib/mcp-oauth/config";
-import { buildSignupUrl, decideAuthorize } from "@/lib/mcp-oauth/authorize";
+import { buildSignupUrl, decideAuthorize, isClaudeRedirectHost } from "@/lib/mcp-oauth/authorize";
 import { createPrismaOAuthStore } from "@/lib/mcp-oauth/store";
 import { resolverAutorizacion } from "./actions";
 
@@ -90,6 +90,12 @@ export default async function ConectarClaudePage({ searchParams }: Props) {
         Claude quiere ver tus ventas, álbumes y pedidos de ComprameLaFoto. No podrá ver el correo ni el teléfono de
         tus clientes.
       </p>
+      <p style={{ color: "#6b7280" }}>Vas a volver a: {new URL(decision.redirectUri).host}</p>
+      {!isClaudeRedirectHost(decision.redirectUri) && (
+        <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
+          Atención: esta conexión no es de Claude. Permitila solo si sabés de dónde viene.
+        </p>
+      )}
       <form action={resolverAutorizacion} style={{ display: "flex", gap: 12, marginTop: 24 }}>
         <input type="hidden" name="query" value={params.toString()} />
         <button type="submit" name="choice" value="allow" style={{ ...botonBase, background: "#1a1a1a", color: "#fff" }}>

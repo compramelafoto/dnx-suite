@@ -275,6 +275,15 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // Pantalla de consentimiento del conector de Claude: un clic autoriza, así que no puede mostrarse dentro de un marco ajeno.
+      {
+        source: "/conectar/claude",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      },
       // Enlace secreto del lote para el laboratorio y QR del sobre del pedido: el código va en la URL, que no se filtre ni se guarde.
       ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*"].map((source) => ({
         source,

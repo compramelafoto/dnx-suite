@@ -1,6 +1,6 @@
 "use server";
 
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isMcpEnabled } from "@/lib/mcp-oauth/config";
@@ -15,7 +15,7 @@ import { isOAuthError } from "@/lib/mcp-oauth/types";
  * decisión sigue siendo «consent».
  */
 export async function resolverAutorizacion(formData: FormData): Promise<void> {
-  if (!isMcpEnabled()) redirect("/");
+  if (!isMcpEnabled()) notFound();
 
   const query = String(formData.get("query") ?? "");
   const choice = String(formData.get("choice") ?? "");

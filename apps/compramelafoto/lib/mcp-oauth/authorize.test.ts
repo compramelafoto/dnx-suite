@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { buildClientRedirect, buildSignupUrl, decideAuthorize, signupSourceFromOrigen } from "./authorize";
+import { isClaudeRedirectHost, buildClientRedirect, buildSignupUrl, decideAuthorize, signupSourceFromOrigen } from "./authorize";
 
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const client = { name: "Claude", redirectUris: [REDIRECT] };
@@ -114,5 +114,18 @@ describe("buildClientRedirect", () => {
     const url = new URL(buildClientRedirect("https://claude.ai/cb", { error: "access_denied" }, ""));
     assert.equal(url.searchParams.get("error"), "access_denied");
     assert.equal(url.searchParams.has("state"), false);
+  });
+});
+
+describe("isClaudeRedirectHost", () => {
+  it("acepta claude.ai, claude.com y subdominios", () => {
+    assert.equal(isClaudeRedirectHost("https://claude.ai/api/mcp/auth_callback"), true);
+    assert.equal(isClaudeRedirectHost("https://www.claude.com/cb"), true);
+  });
+  it("rechaza parecidos, otros esquemas y basura", () => {
+    assert.equal(isClaudeRedirectHost("https://evilclaude.ai/cb"), false);
+    assert.equal(isClaudeRedirectHost("https://claude.ai.evil.com/cb"), false);
+    assert.equal(isClaudeRedirectHost("http://claude.ai/cb"), false);
+    assert.equal(isClaudeRedirectHost("no es una url"), false);
   });
 });

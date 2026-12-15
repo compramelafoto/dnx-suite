@@ -92,3 +92,16 @@ export function buildClientRedirect(
   if (state) url.searchParams.set("state", state);
   return url.toString();
 }
+
+/** ¿La dirección de regreso es de Claude (claude.ai, claude.com o un subdominio)? */
+export function isClaudeRedirectHost(uri: string): boolean {
+  let host: string;
+  try {
+    const u = new URL(uri);
+    if (u.protocol !== "https:") return false;
+    host = u.hostname.toLowerCase();
+  } catch {
+    return false;
+  }
+  return ["claude.ai", "claude.com"].some((d) => host === d || host.endsWith(`.${d}`));
+}
