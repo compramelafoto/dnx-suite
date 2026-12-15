@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { achicarFotoTp } from "@/components/registro-docente/achicar-foto-tp";
+import { achicarFoto } from "@/components/eventos/achicar-foto";
 import { MAX_FOTOS_ENTREGA, TIPOS_FOTO } from "@/lib/registro-docente/tp";
 import { confirmarFotoAction, entregarAction, ordenarFotosAction, pedirSubidaFotoAction, quitarFotoAction } from "./actions";
 
@@ -10,11 +10,15 @@ type Foto = { id: string; url: string };
 type Pendiente = { id: string; archivo: File; estado: "subiendo" | "error"; error?: string };
 type Resultado = { ok: true } | { ok: false; error: string };
 
+/** Lado más largo y calidad JPEG de la foto de un TP: alcanza para leer una hoja escrita a mano. */
+const LADO_MAX_FOTO_TP = 2000;
+const CALIDAD_JPEG_TP = 0.85;
+
 const esTipoFoto = (t: string): boolean => (TIPOS_FOTO as readonly string[]).includes(t);
 
 /** Achica, pide el enlace, sube directo al almacén y confirma. Cualquier paso puede fallar. */
 async function subirUna(codigo: string, archivo: File): Promise<Resultado> {
-  const blob = await achicarFotoTp(archivo);
+  const blob = await achicarFoto(archivo, LADO_MAX_FOTO_TP, CALIDAD_JPEG_TP);
   const tipo = blob.type || archivo.type;
   if (!esTipoFoto(tipo)) return { ok: false, error: `«${archivo.name}» no es una foto JPG, PNG o WebP.` };
   const permiso = await pedirSubidaFotoAction(codigo, tipo, blob.size);
