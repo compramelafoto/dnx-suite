@@ -10,7 +10,7 @@ const texto = (cuerpo: string, status: number) =>
  * así una pantalla abierta hace rato no queda con enlaces vencidos. Sólo materiales del espacio.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ mid: string }> }) {
-  const ctx = await contextoRegistro("VIEW");
+  const ctx = await contextoRegistro("MANAGE");
   if (!ctx) return texto("No tenés acceso a este material.", 403);
   const { mid } = await params;
   const url = await urlDeMaterial(ctx.workspaceId, mid);

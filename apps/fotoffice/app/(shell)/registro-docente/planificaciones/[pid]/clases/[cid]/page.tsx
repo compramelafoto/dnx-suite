@@ -9,7 +9,7 @@ import { Materiales } from "../../../_componentes/materiales";
 export const dynamic = "force-dynamic";
 
 export default async function ClasePlanificadaPage({ params }: { params: Promise<{ pid: string; cid: string }> }) {
-  const { workspace, puedeEditar } = await requireRegistro("VIEW");
+  const { workspace, puedeEditar } = await requireRegistro("MANAGE");
   const { pid, cid } = await params;
   const plan = await obtenerPlanificacion(workspace.id, pid);
   if (!plan) redirect("/registro-docente/planificaciones");

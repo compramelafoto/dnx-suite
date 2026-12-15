@@ -9,7 +9,7 @@ import { DatosPlanificacion, NOMBRE_NIVEL } from "./_componentes/datos-planifica
 export const dynamic = "force-dynamic";
 
 export default async function PlanificacionesPage() {
-  const { workspace, puedeEditar } = await requireRegistro("VIEW");
+  const { workspace, puedeEditar } = await requireRegistro("MANAGE");
   const planes = await listarPlanificaciones(workspace.id);
 
   return (

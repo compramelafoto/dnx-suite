@@ -12,7 +12,7 @@ import { EditorUnidades, type UnidadResumen } from "../_componentes/editor-unida
 export const dynamic = "force-dynamic";
 
 export default async function PlanificacionPage({ params }: { params: Promise<{ pid: string }> }) {
-  const { workspace, puedeEditar } = await requireRegistro("VIEW");
+  const { workspace, puedeEditar } = await requireRegistro("MANAGE");
   const { pid } = await params;
   const plan = await obtenerPlanificacion(workspace.id, pid);
   // Si se borró (o no es de este espacio), se vuelve a la lista en vez de mostrar un error.
