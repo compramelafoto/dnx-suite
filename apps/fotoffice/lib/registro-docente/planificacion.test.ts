@@ -91,7 +91,7 @@ describe("leerTpModelo", () => {
   });
   it("rechaza 0 u 11 consignas", () => {
     expect(leerTpModelo(tp([]))).toBeNull();
-    expect(leerTpModelo(tp([10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 0]))).toBeNull();
+    expect(leerTpModelo(tp([9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 10]))).toBeNull();
   });
   it("rechaza texto vacío y formas inválidas", () => {
     expect(leerTpModelo({ titulo: "TP", consignas: [{ texto: "  ", peso: 100 }] })).toBeNull();
