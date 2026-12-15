@@ -24,8 +24,16 @@ export function buyerLabel(
   const fallback = `Pedido #${order.id}`;
   if (order.status !== "PAID" && !revealUnpaid) return fallback;
 
-  const primera = order.buyerName?.trim().split(/\s+/)[0] ?? "";
-  if (!primera || primera.includes("@") || /\d/.test(primera)) return fallback;
+  const nombre = order.buyerName?.trim() ?? "";
+  // «Pérez, Ana» no permite saber cuál parte es el nombre: no se muestra nada.
+  if (!nombre || nombre.includes(",")) return fallback;
+
+  const primera = nombre
+    .split(/\s+/)[0]
+    .replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, "");
+  if (!/\p{L}/u.test(primera) || primera.includes("@") || /\d/.test(primera)) {
+    return fallback;
+  }
   return primera;
 }
 

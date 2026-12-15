@@ -31,6 +31,27 @@ describe("buyerLabel", () => {
     assert.equal(buyerLabel({ id: 7, buyerName: "   ", status: "PAID" }, false), "Pedido #7");
   });
 
+  it("no muestra el apellido cuando el nombre viene como «Apellido, Nombre»", () => {
+    assert.equal(
+      buyerLabel({ id: 7, buyerName: "Pérez, Ana", status: "PAID" }, false),
+      "Pedido #7",
+    );
+  });
+
+  it("cae a «Pedido #id» si la primera palabra no tiene letras", () => {
+    assert.equal(
+      buyerLabel({ id: 7, buyerName: "😀 Ana", status: "PAID" }, false),
+      "Pedido #7",
+    );
+  });
+
+  it("quita la puntuación que rodea al nombre", () => {
+    assert.equal(
+      buyerLabel({ id: 7, buyerName: "(Ana)", status: "PAID" }, false),
+      "Ana",
+    );
+  });
+
   it("nunca muestra un email ni un nombre con dígitos", () => {
     assert.equal(
       buyerLabel({ id: 7, buyerName: "ana@gmail.com", status: "PAID" }, false),
