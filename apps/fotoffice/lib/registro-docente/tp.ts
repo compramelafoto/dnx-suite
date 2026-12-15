@@ -1,0 +1,127 @@
+import { ALFABETO_CODIGO } from "./cuentas";
+import { redondear2 } from "./notas";
+
+/** Mismo alfabeto que el código de curso (sin letras ni números que se confunden). */
+export const ALFABETO_CODIGO_TP = ALFABETO_CODIGO;
+const LARGO_CODIGO_TP = 8;
+
+function azarSeguro(): number {
+  const buf = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(buf);
+  return buf[0] / 0x1_0000_0000;
+}
+
+/** Código de 8 caracteres para entrar al TP. `rand` devuelve un número en [0, 1). */
+export function generarCodigoTp(rand: () => number = azarSeguro): string {
+  let c = "";
+  for (let i = 0; i < LARGO_CODIGO_TP; i++) {
+    c += ALFABETO_CODIGO_TP[Math.floor(rand() * ALFABETO_CODIGO_TP.length)];
+  }
+  return c;
+}
+
+/** Reparte 100 % entre n consignas; el resto va a las primeras. */
+export function repartirPesos(n: number): number[] {
+  if (!Number.isInteger(n) || n <= 0) return [];
+  const base = Math.floor(100 / n);
+  const resto = 100 - base * n;
+  return Array.from({ length: n }, (_, i) => base + (i < resto ? 1 : 0));
+}
+
+export function validarPesos(pesos: readonly number[]): { ok: true } | { ok: false; error: string } {
+  if (pesos.length === 0) return { ok: false, error: "Cargá al menos una consigna." };
+  if (pesos.some((p) => !Number.isInteger(p))) {
+    return { ok: false, error: "Los pesos tienen que ser números enteros." };
+  }
+  if (pesos.some((p) => p <= 0)) {
+    return { ok: false, error: "Cada consigna tiene que pesar más de 0 %." };
+  }
+  const suma = pesos.reduce((a, b) => a + b, 0);
+  if (suma !== 100) {
+    return { ok: false, error: `Los pesos tienen que sumar 100 %, ahora suman ${suma} %.` };
+  }
+  return { ok: true };
+}
+
+/** Nota sobre 10 ponderada por peso; null si falta algún puntaje. */
+export function notaPonderada(items: readonly { peso: number; puntaje: number | null }[]): number | null {
+  if (items.length === 0) return null;
+  let total = 0;
+  let pesos = 0;
+  for (const it of items) {
+    if (it.puntaje === null) return null;
+    total += it.peso * it.puntaje;
+    pesos += it.peso;
+  }
+  if (pesos <= 0) return null;
+  return redondear2(total / pesos);
+}
+
+/** Lee un puntaje escrito a mano: coma o punto decimal, de 0 a 10 con un decimal; vacío = sin puntaje. */
+export function leerPuntaje(
+  texto: string,
+): { ok: true; valor: number | null } | { ok: false; error: string } {
+  const t = texto.trim().replace(",", ".");
+  if (t === "") return { ok: true, valor: null };
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return { ok: false, error: "Escribí un número, por ejemplo 7,5." };
+  const n = Number(t);
+  if (n < 0 || n > 10) return { ok: false, error: "El puntaje va de 0 a 10." };
+  if (Math.round(n * 10) / 10 !== n) return { ok: false, error: "El puntaje admite un solo decimal." };
+  return { ok: true, valor: n };
+}
+
+/**
+ * Último instante del día de `fecha` en Argentina (UTC-3, sin horario de verano).
+ * `fecha` es una columna @db.Date: se toma su día en UTC.
+ */
+export function finDelDiaArgentina(fecha: Date): Date {
+  return new Date(
+    Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth(), fecha.getUTCDate(), 23, 59, 59, 999) +
+      3 * 60 * 60 * 1000,
+  );
+}
+
+export function esTarde(entregadaAt: Date, entregaHasta: Date | null): boolean {
+  if (!entregaHasta) return false;
+  return entregadaAt.getTime() > finDelDiaArgentina(entregaHasta).getTime();
+}
+
+export const ESTADOS_ENTREGA = ["BORRADOR", "ENTREGADA", "APROBADA"] as const;
+export type EstadoEntrega = (typeof ESTADOS_ENTREGA)[number];
+
+/** El estudiante puede tocar su entrega mientras no esté aprobada y el TP siga abierto. */
+export function puedeEditarEntrega(e: { estado: EstadoEntrega; tpCerrado: boolean }): boolean {
+  if (e.tpCerrado) return false;
+  return e.estado === "BORRADOR" || e.estado === "ENTREGADA";
+}
+
+export const MAX_FOTOS_ENTREGA = 12;
+export const MAX_BYTES_FOTO = 8 * 1024 * 1024;
+export const TIPOS_FOTO = ["image/jpeg", "image/png", "image/webp"] as const;
+
+const EXTENSION: Record<string, string> = {
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/webp": "webp",
+};
+const EXTENSIONES = new Set(Object.values(EXTENSION));
+
+export function carpetaDeEntrega(tpId: string, entregaId: string): string {
+  return `registro-docente/tp/${tpId}/${entregaId}`;
+}
+
+export function claveDeFoto(tpId: string, entregaId: string, id: string, tipo: string): string {
+  const ext = EXTENSION[tipo];
+  if (!ext) throw new Error("Tipo de foto no permitido.");
+  return `${carpetaDeEntrega(tpId, entregaId)}/${id}.${ext}`;
+}
+
+export function esClaveDeEntrega(clave: string, tpId: string, entregaId: string): boolean {
+  const prefijo = `${carpetaDeEntrega(tpId, entregaId)}/`;
+  if (!clave.startsWith(prefijo)) return false;
+  const resto = clave.slice(prefijo.length);
+  if (!resto || resto.includes("/") || resto.includes("..")) return false;
+  const punto = resto.lastIndexOf(".");
+  if (punto <= 0) return false;
+  return EXTENSIONES.has(resto.slice(punto + 1));
+}
