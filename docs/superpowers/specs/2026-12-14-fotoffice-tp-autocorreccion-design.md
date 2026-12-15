@@ -112,7 +112,8 @@ o institución de FOTOFFICE que lo encienda. Belén es el primer caso.
   - `consigna`, `entregaHasta` y `abierto`;
   - `slug` o token del enlace;
   - `publicadoAt`, porque los estudiantes no lo ven hasta que se publica.
-- **Consignas del TP**: `DocenteTpConsigna` (tpId, orden, texto, criterio esperado, peso opcional).
+- **Consignas del TP**: `DocenteTpConsigna` (tpId, orden, texto, peso en % obligatorio, respuesta
+  esperada opcional). Los pesos de un TP suman 100 (ver «Ajustes de Belén tras la prueba»).
 - **Material de referencia**: `DocenteMaterial` (cursoId o tpId, título, archivo PDF en R2 privado,
   texto extraído para darle a la IA).
 - **Entrega**: `DocenteEntrega`:
@@ -136,7 +137,8 @@ o institución de FOTOFFICE que lo encienda. Belén es el primer caso.
    **solicitudes pendientes**: para cada una, elige a qué estudiante de la lista corresponde, o
    rechaza.
 3. **TP nuevo** (es una evaluación de tipo TP): título, período, fecha de entrega, consigna,
-   consignas numeradas con su criterio y materiales. Botón «Sugerir criterios» desde los
+   consignas numeradas con el porcentaje de la nota que vale cada una, materiales y los criterios
+  de corrección que se aplican (prendidos o apagados). Botón «Sugerir criterios» desde los
    cuadernillos. «Publicar» deja el enlace y el QR listos para compartir.
 4. **Bandeja del TP**: quién entregó, quién falta y quién entregó tarde. Cada entrega muestra las
    fotos al lado de la transcripción y la propuesta editable. «Aprobar», «Aprobar y siguiente»,
@@ -214,8 +216,9 @@ Confirma el diseño y suma o precisa lo siguiente:
   apellido, curso y división. No se pide nada más (ni teléfono, ni DNI, ni fecha de nacimiento, ni
   foto, ni perfil). En el alta por código, el formulario pide apellido y nombre por separado; el
   curso y la división salen del código.
-- **El TP también lleva** las *expectativas de aprendizaje* (a nivel del TP) y la *respuesta
-  esperada* de cada consigna. La corrección se basa en ellas y en los cuadernillos.
+- **El TP también lleva** las *expectativas de aprendizaje* (a nivel del TP). La *respuesta
+  esperada* de cada consigna es optativa: si la docente no la escribe, la IA la saca del material
+  (ver «Ajustes de Belén tras la prueba»).
 - **Criterios de corrección (secundaria de Santa Fe):** escala del 1 al 10 con aprobación desde 7,
   tomada de las reglas del curso. La corrección no suma puntos sueltos ni busca palabras clave:
   valora la comprensión de los contenidos, la relación entre causas y consecuencias, el uso del
@@ -231,6 +234,72 @@ Confirma el diseño y suma o precisa lo siguiente:
 - **Resumen del curso:** dificultades que se repiten y qué contenidos conviene retomar en la clase
   siguiente (etapa 4).
 - **Ir de a poco**, por etapas.
+
+## La IA aprende el criterio de la docente (pedido de Daniel, 15/12/2026)
+
+La docente ve la nota y la devolución que sugiere la IA y pone las suyas. Esa diferencia es lo que
+le enseña a la IA. No se reentrena el modelo: en cada corrección se le da lo que la docente ya
+decidió. Es inmediato, no cuesta más que el pedido y la docente lo controla.
+
+- **Qué se guarda (ya está en `DocenteCorreccion`):** lo que propuso la IA y lo que aprobó la
+  docente, por consigna y en total. Se suma la diferencia de nota y si la docente reescribió la
+  devolución. Las correcciones aprobadas sin cambios cuentan como acierto.
+- **Ejemplos de la docente:** al corregir, el pedido incluye unas pocas correcciones ya aprobadas
+  por esa docente (respuesta del estudiante, nota y comentario finales), primero de la misma
+  consigna y después de consignas parecidas de la misma materia. Van sin nombre ni dato del
+  estudiante, igual que el resto del pedido. Tope de cantidad y de largo para cuidar el costo.
+- **Reglas de la docente:** una lista en texto por docente y materia («no bajo nota por
+  ortografía», «si nombra la causa aunque no la explique, va incompleta y no mal»). Va en cada
+  pedido junto a los criterios generales. La docente la ve, la edita y la borra cuando quiere.
+- **Reglas sugeridas:** cuando se repite un patrón en las diferencias (por ejemplo, la docente sube
+  1 punto en la mayoría de los casos, o siempre corrige el mismo tipo de comentario), el sistema le
+  propone una regla en palabras: «¿La tomo como regla?». Sólo entra a la lista si ella la acepta.
+  Nunca se agrega una regla sola.
+- **Cuánto acierta:** el panorama muestra, por docente y por TP, en cuántas correcciones la IA
+  coincidió con la nota final o le erró por 1 punto, y si mejora con el tiempo. Así la docente sabe
+  cuánto confiar.
+- **Avisos al revisar:** si casi todos fallan la misma consigna, la propuesta lo marca para que la
+  docente revise la pregunta (en la prueba del 15/12, la consigna 3 decía 1952 y el cuadernillo
+  ubica las huelgas en 1954).
+- **Límites:** el aprendizaje es de cada docente y no se mezcla con el de otra. Nada de esto cambia
+  la regla de fondo: la nota final la pone la docente y nada le llega al estudiante sin su
+  aprobación.
+
+**Etapa:** va en la 3 (autocorrección) lo de guardar la diferencia, los ejemplos y la lista de
+reglas; las reglas sugeridas y la medida de acierto van con el panorama (etapa 4).
+
+## Ajustes de Belén tras la prueba (15/12/2026)
+
+Belén vio la prueba de corrección con su cuadernillo del segundo gobierno peronista, sus cuatro
+preguntas y dos trabajos manuscritos. Dijo que **las correcciones fueron tal cual las haría
+ella**. Pidió estos cambios:
+
+- **La docente no responde las preguntas.** La IA saca la respuesta esperada del material que la
+  docente sube en la misma actividad (cuadernillo en PDF o fotos, sin marcar). La respuesta
+  esperada escrita a mano queda como optativa, para cuando la docente quiera precisarla. El
+  material **no tiene por qué venir subrayado**: no se depende de resaltados ni de números en el
+  margen.
+- **Peso de cada pregunta.** Al cargar las consignas, la docente define qué porcentaje de la nota
+  vale cada una (por ejemplo 40 %, 30 % y 30 %). El formulario obliga a que sumen 100 % y propone
+  partes iguales al agregar consignas. La nota sugerida sale de ponderar cada consigna por su peso
+  y se lleva a la escala del 1 al 10; la propuesta muestra la cuenta para que la docente la
+  entienda.
+- **Criterios que se prenden o se apagan.** Al crear o enviar cada TP, la docente marca qué
+  criterios se aplican en ese TP. Ejemplos de la lista inicial:
+  - ¿La ortografía baja puntaje? (sí o no);
+  - ¿Se exige vocabulario histórico?;
+  - ¿Cuenta la prolijidad y la presentación?;
+  - ¿Responder fuera del texto del material baja puntaje?;
+  - ¿Se acepta respuesta parcial con puntaje parcial?
+  Cada criterio tiene un valor por defecto que la docente guarda como suyo, y en cada TP puede
+  cambiarlo. Los criterios elegidos van en el pedido a la IA y quedan guardados con la corrección,
+  para saber con qué reglas se corrigió. Se relaciona con las «reglas de la docente» de la sección
+  anterior: los criterios son una lista cerrada de interruptores; las reglas son texto libre.
+
+**Datos:** `DocenteTpConsigna.peso` (entero, % del total) y `DocenteTpConsigna.respuestaEsperada`
+optativa; en `DocenteTp`, los criterios elegidos (JSON con clave y valor); por docente, sus
+valores por defecto. **Etapa:** el peso por consigna va en la 2 (sirve aun sin IA para calcular la
+nota); la respuesta sacada del material y los criterios van en la 3.
 
 ## Etapas sugeridas
 
