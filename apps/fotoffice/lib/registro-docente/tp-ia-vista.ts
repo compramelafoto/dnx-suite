@@ -9,6 +9,8 @@ import {
   MAX_PAGINAS_MATERIALES,
   TIPOS_MATERIAL,
   consignasConFallaComun,
+  megas,
+  detenidaPorTope,
   leerDecisiones,
   type ClaveCriterio,
   type Decision,
@@ -28,7 +30,13 @@ import type { PropuestaIa } from "./tp-ia-respuesta";
  * Nada de esto lo lee el estudiante: `tp-estudiante.ts` y `app/estudiantes` no importan este módulo.
  */
 
-export type ResumenIa = { estado: EstadoIa; alertas: number; notaIa: number | null };
+export type ResumenIa = {
+  estado: EstadoIa;
+  alertas: number;
+  notaIa: number | null;
+  /** Llegó al tope de costo y no se corrige sola hasta que la docente la pida. */
+  detenidaPorTope: boolean;
+};
 
 export type VistaIa = {
   estado: EstadoIa;
@@ -40,6 +48,10 @@ export type VistaIa = {
   costoUsd: number | null;
   /** La propuesta es de la entrega actual (mismo `entregadaAt`, R2). */
   vigente: boolean;
+  /** Llegó al tope de costo y no se corrige sola hasta que la docente la pida. */
+  detenidaPorTope: boolean;
+  /** El TP tiene prendida la corrección automática. */
+  tpConIa: boolean;
 };
 
 export type MaterialTp = {
@@ -118,9 +130,10 @@ export async function iaDeEntrega(entregaId: string): Promise<VistaIa | null> {
   try {
     const fila = await prisma.docenteCorreccionIa.findUnique({
       where: { entregaId },
-      include: { entrega: { select: { entregadaAt: true } } },
+      include: { entrega: { select: { entregadaAt: true, tp: { select: { ia: { select: { corregirConIa: true } } } } } } },
     });
     if (!fila) return null;
+    const costoUsd = num(fila.costoUsd);
     return {
       estado: estadoIa(fila.estado),
       error: fila.error,
@@ -128,8 +141,10 @@ export async function iaDeEntrega(entregaId: string): Promise<VistaIa | null> {
       notaIa: num(fila.notaIa),
       generadaAt: fila.generadaAt?.toISOString() ?? null,
       decisionesFuera: leerDecisiones(fila.decisionesFuera),
-      costoUsd: num(fila.costoUsd),
+      costoUsd,
       vigente: propuestaVigente(fila.versionEntrega, fila.entrega.entregadaAt),
+      detenidaPorTope: detenidaPorTope(costoUsd, fila.pedidaPorDocente),
+      tpConIa: Boolean(fila.entrega.tp.ia?.corregirConIa),
     };
   } catch (e) {
     avisar("no se pudo leer la corrección automática de la entrega", e);
@@ -144,7 +159,7 @@ export async function iaDeEntrega(entregaId: string): Promise<VistaIa | null> {
  */
 export async function iaDeTp(
   tpId: string,
-): Promise<{ porEntrega: Map<string, ResumenIa>; fallaComun: string[]; costoUsd: number } | null> {
+): Promise<{ porEntrega: Map<string, ResumenIa>; fallaComun: string[]; costoUsd: number; corregirConIa: boolean } | null> {
   try {
     const [filas, tpIa] = await Promise.all([
       prisma.docenteCorreccionIa.findMany({
@@ -156,16 +171,18 @@ export async function iaDeTp(
           propuesta: true,
           versionEntrega: true,
           costoUsd: true,
+          pedidaPorDocente: true,
           entrega: { select: { entregadaAt: true } },
         },
       }),
-      prisma.docenteTpIa.findUnique({ where: { tpId }, select: { costoSugerirUsd: true } }),
+      prisma.docenteTpIa.findUnique({ where: { tpId }, select: { costoSugerirUsd: true, corregirConIa: true } }),
     ]);
     const porEntrega = new Map<string, ResumenIa>();
     const estados: Record<string, EstadoConsigna>[] = [];
     let costoUsd = num(tpIa?.costoSugerirUsd) ?? 0;
     for (const f of filas) {
-      costoUsd += num(f.costoUsd) ?? 0;
+      const costoFila = num(f.costoUsd);
+      costoUsd += costoFila ?? 0;
       const estado = estadoIa(f.estado);
       const vigente = propuestaVigente(f.versionEntrega, f.entrega.entregadaAt);
       const propuesta = vigente ? leerPropuesta(f.propuesta) : null;
@@ -175,12 +192,13 @@ export async function iaDeTp(
         estado,
         alertas: estado === "PROPUESTA" ? (propuesta?.alertas.length ?? 0) : 0,
         notaIa: estado === "PROPUESTA" ? num(f.notaIa) : null,
+        detenidaPorTope: detenidaPorTope(costoFila, f.pedidaPorDocente),
       });
       if (estado === "PROPUESTA" && propuesta) {
         estados.push(Object.fromEntries(propuesta.consignas.map((c) => [c.consignaId, c.estado])));
       }
     }
-    return { porEntrega, fallaComun: consignasConFallaComun(estados), costoUsd };
+    return { porEntrega, fallaComun: consignasConFallaComun(estados), costoUsd, corregirConIa: Boolean(tpIa?.corregirConIa) };
   } catch (e) {
     avisar("no se pudo leer la corrección automática del TP", e);
     return null;
@@ -308,7 +326,7 @@ export async function crearMaterial(
     if (bytes > MAX_BYTES_MATERIALES_TP) {
       return {
         ok: false,
-        error: "El material del TP no puede pasar de 14 MB en total. Subí sólo las partes que hacen falta o fotos más livianas.",
+        error: `El material del TP no puede pasar de ${megas(MAX_BYTES_MATERIALES_TP)} MB en total. Subí sólo las partes que hacen falta o fotos más livianas.`,
       };
     }
     const orden = actuales.reduce((max, x) => Math.max(max, x.orden), 0) + 1;

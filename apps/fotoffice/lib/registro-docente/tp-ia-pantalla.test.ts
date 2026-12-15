@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import type { EstadoIa } from "./tp-ia";
 import type { PropuestaIa } from "./tp-ia-respuesta";
 import type { VistaIa } from "./tp-ia-vista";
 import {
   ordenesConFallaComun,
   hayPropuestaNueva,
   partesTranscripcion,
+  preparandoPropuesta,
+  topeDetuvoLaCorreccion,
   textoCosto,
   textoEstadoIa,
   valoresIniciales,
@@ -38,6 +41,8 @@ const ia = (extra: Partial<VistaIa> = {}): VistaIa => ({
   decisionesFuera: {},
   costoUsd: 0.04,
   vigente: true,
+  detenidaPorTope: false,
+  tpConIa: true,
   ...extra,
 });
 
@@ -135,14 +140,45 @@ describe("partesTranscripcion", () => {
 });
 
 describe("textoEstadoIa", () => {
+  const r = (estado: EstadoIa | null, alertas = 0, detenida = false) => (estado ? { estado, alertas, detenidaPorTope: detenida } : null);
   it("textos para la docente", () => {
-    expect(textoEstadoIa("PENDIENTE", 0)).toBe("Corrigiendo…");
-    expect(textoEstadoIa("CORRIGIENDO", 0)).toBe("Corrigiendo…");
-    expect(textoEstadoIa("PROPUESTA", 0)).toBe("Propuesta lista");
-    expect(textoEstadoIa("PROPUESTA", 2)).toBe("Revisar: 2 alertas");
-    expect(textoEstadoIa("PROPUESTA", 1)).toBe("Revisar: 1 alerta");
-    expect(textoEstadoIa("ERROR", 0)).toBe("No se pudo corregir");
-    expect(textoEstadoIa(null, 0)).toBe("");
+    expect(textoEstadoIa(r("PENDIENTE"), "ENTREGADA", true)).toBe("Corrigiendo…");
+    expect(textoEstadoIa(r("CORRIGIENDO"), "ENTREGADA", true)).toBe("Corrigiendo…");
+    expect(textoEstadoIa(r("PROPUESTA"), "ENTREGADA", true)).toBe("Propuesta lista");
+    expect(textoEstadoIa(r("PROPUESTA", 2), "ENTREGADA", true)).toBe("Revisar: 2 alertas");
+    expect(textoEstadoIa(r("PROPUESTA", 1), "ENTREGADA", true)).toBe("Revisar: 1 alerta");
+    expect(textoEstadoIa(r("ERROR"), "ENTREGADA", true)).toBe("No se pudo corregir");
+    expect(textoEstadoIa(null, "ENTREGADA", true)).toBe("");
+  });
+
+  it("no dice «Corrigiendo…» si no se va a corregir: TP apagado, entrega no ENTREGADA o tope", () => {
+    expect(textoEstadoIa(r("PENDIENTE"), "ENTREGADA", false)).toBe("");
+    expect(textoEstadoIa(r("PENDIENTE"), "BORRADOR", true)).toBe("");
+    expect(textoEstadoIa(r("PENDIENTE", 0, true), "ENTREGADA", true)).toBe("Detenida: se cambió muchas veces");
+  });
+});
+
+describe("preparandoPropuesta y topeDetuvoLaCorreccion", () => {
+  const s = (estado: EstadoIa, detenidaPorTope = false, vigente = true) => ({ estado, detenidaPorTope, vigente });
+  it("se está preparando sólo si está en cola, la entrega está ENTREGADA, el TP la usa y no pasó el tope", () => {
+    expect(preparandoPropuesta(s("PENDIENTE"), "ENTREGADA", true)).toBe(true);
+    expect(preparandoPropuesta(s("CORRIGIENDO"), "ENTREGADA", true)).toBe(true);
+    expect(preparandoPropuesta(s("PENDIENTE"), "BORRADOR", true)).toBe(false);
+    expect(preparandoPropuesta(s("PENDIENTE"), "APROBADA", true)).toBe(false);
+    expect(preparandoPropuesta(s("PENDIENTE"), "ENTREGADA", false)).toBe(false);
+    expect(preparandoPropuesta(s("PENDIENTE", true), "ENTREGADA", true)).toBe(false);
+    expect(preparandoPropuesta(s("PROPUESTA"), "ENTREGADA", true)).toBe(false);
+    expect(preparandoPropuesta(null, "ENTREGADA", true)).toBe(false);
+  });
+
+  it("el aviso del tope aparece si se detuvo y no hay una propuesta vigente", () => {
+    expect(topeDetuvoLaCorreccion(s("PENDIENTE", true), "ENTREGADA", true)).toBe(true);
+    expect(topeDetuvoLaCorreccion(s("ERROR", true), "ENTREGADA", true)).toBe(true);
+    expect(topeDetuvoLaCorreccion(s("PROPUESTA", true, false), "ENTREGADA", true)).toBe(true);
+    expect(topeDetuvoLaCorreccion(s("PROPUESTA", true, true), "ENTREGADA", true)).toBe(false);
+    expect(topeDetuvoLaCorreccion(s("PENDIENTE", false), "ENTREGADA", true)).toBe(false);
+    expect(topeDetuvoLaCorreccion(s("PENDIENTE", true), "APROBADA", true)).toBe(false);
+    expect(topeDetuvoLaCorreccion(s("PENDIENTE", true), "ENTREGADA", false)).toBe(false);
   });
 });
 

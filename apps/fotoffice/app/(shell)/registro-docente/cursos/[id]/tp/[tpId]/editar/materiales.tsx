@@ -3,7 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { achicarFoto } from "@/components/eventos/achicar-foto";
-import { MAX_MATERIALES_TP, TIPOS_MATERIAL } from "@/lib/registro-docente/tp-ia";
+import { MAX_MATERIALES_TP, TIPOS_MATERIAL, textoTopesMaterial } from "@/lib/registro-docente/tp-ia";
 import { borrarMaterialAction, confirmarMaterialAction, pedirSubidaMaterialAction } from "../../actions";
 
 export type MaterialEnPantalla = { id: string; titulo: string; tipo: string; tamano: number; paginas: number | null; url: string | null };
@@ -81,7 +81,7 @@ export function Materiales({ tpId, materiales }: { tpId: string; materiales: Mat
       <div>
         <h3 className="font-semibold">Material del TP</h3>
         <p className="fo-helper">
-          El cuadernillo o el apunte que usaron, en PDF o en fotos de las hojas. No hace falta subrayarlo. Hasta {MAX_MATERIALES_TP} archivos y 100 páginas en total.
+          El cuadernillo o el apunte que usaron, en PDF o en fotos de las hojas. No hace falta subrayarlo. {textoTopesMaterial()}
         </p>
       </div>
 

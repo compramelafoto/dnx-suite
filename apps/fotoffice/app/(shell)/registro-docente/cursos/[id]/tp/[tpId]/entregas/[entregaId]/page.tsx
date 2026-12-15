@@ -6,7 +6,14 @@ import { obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servido
 import { entregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../../../_componentes/avisos";
 import { ajustesIaDeTp } from "@/lib/registro-docente/tp-ia-vista";
-import { ordenesConFallaComun, propuestaUsable, textoCosto } from "@/lib/registro-docente/tp-ia-pantalla";
+import {
+  AVISO_TOPE,
+  ordenesConFallaComun,
+  preparandoPropuesta,
+  propuestaUsable,
+  textoCosto,
+  topeDetuvoLaCorreccion,
+} from "@/lib/registro-docente/tp-ia-pantalla";
 import { cancelarReentregaAction, habilitarReentregaAction, volverACorregirAction } from "../../../actions";
 import { Correccion, RefrescarCada10s } from "./correccion";
 
@@ -42,7 +49,9 @@ export default async function CorregirEntregaPage({
 
   // Corrección automática. Una propuesta de una entrega anterior no se muestra como actual (R2).
   const propuesta = propuestaUsable(ia);
-  const preparando = ia?.estado === "PENDIENTE" || ia?.estado === "CORRIGIENDO";
+  // Sólo «preparando» si alguien la va a correr: si no, la pantalla se quedaría esperando para siempre.
+  const preparando = preparandoPropuesta(ia, entrega.estado, ia?.tpConIa ?? false);
+  const detenida = topeDetuvoLaCorreccion(ia, entrega.estado, ia?.tpConIa ?? false);
   const vieja = ia?.estado === "PROPUESTA" && !ia.vigente;
   const ordenDe = new Map(consignas.map((c) => [c.id, c.orden]));
   const fallas = ordenesConFallaComun(fallaComun, consignas);
@@ -70,6 +79,7 @@ export default async function CorregirEntregaPage({
           <p className="fo-alert-warning">Estamos preparando la propuesta, tarda un par de minutos. La página se actualiza sola; mientras tanto podés corregir a mano.</p>
         </>
       ) : null}
+      {detenida ? <p className="fo-alert-warning">{AVISO_TOPE}</p> : null}
       {ia?.estado === "ERROR" ? (
         <p className="fo-alert-error">{ia.error ?? "La corrección automática no pudo terminar. Podés volver a intentarlo o corregir a mano."}</p>
       ) : null}

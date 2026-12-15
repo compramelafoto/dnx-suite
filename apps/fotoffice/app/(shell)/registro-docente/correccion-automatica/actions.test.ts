@@ -105,6 +105,15 @@ describe("reglas", () => {
     expect(r).toContain("error=");
   });
 
+  it("si no se pueden leer las materias, el aviso dice eso (no «No se pudo guardar»)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    M.materias.mockRejectedValue(new Error("se cayó la base"));
+    const r = await correr(A.agregarReglaAction(fd({ materia: "Historia", texto: "x" })));
+    expect(r).toContain("error=No pudimos leer las materias de tus cursos");
+    expect(r).not.toContain("No se pudo guardar");
+    expect(M.agregarRegla).not.toHaveBeenCalled();
+  });
+
   it("el error de la regla vuelve como aviso", async () => {
     M.agregarRegla.mockResolvedValue({ ok: false, error: "Escribí la regla." });
     expect(await correr(A.agregarReglaAction(fd({ materia: "Historia", texto: " " })))).toBe(`${BASE}?error=Escribí la regla.`);

@@ -122,8 +122,8 @@ Belén tras la prueba» y «Etapas sugeridas»). Etapa 3 de 4. Parte de la etapa
     `tamano Int`, `paginas Int?`, `orden Int`, `createdAt`; `@@index([tpId, orden])`.
   - `DocenteCorreccionIa`: `id`, `entregaId String @unique` (Cascade a `DocenteEntrega`; `DocenteEntrega`
     gana `correccionIa DocenteCorreccionIa?`), `estado String @default("PENDIENTE")`, `intentos Int @default(0)`,
-    `lote String?`, `iniciadaAt DateTime?`, `error String?`, `versionEntrega DateTime?` (el `updatedAt` de
-    la entrega que se corrigió), `propuesta Json?`, `notaIa Decimal? @db.Decimal(6,2)`, `criteriosUsados Json?`,
+    `lote String?`, `iniciadaAt DateTime?`, `error String?`, `versionEntrega DateTime?` (el `entregadaAt` de
+    la entrega que se corrigió; R16), `propuesta Json?`, `notaIa Decimal? @db.Decimal(6,2)`, `criteriosUsados Json?`,
     `modelo String?`, `uso Json?`, `costoUsd Decimal? @db.Decimal(10,6)`, `generadaAt DateTime?`,
     `decisionesFuera Json @default("{}")`, `diferencia Json?`; `@@index([estado, updatedAt])`.
   - `DocentePreferenciaIa`: `id`, `workspaceId`, `userId Int`, `criterios Json @default("{}")`,
@@ -398,7 +398,7 @@ Belén tras la prueba» y «Etapas sugeridas»). Etapa 3 de 4. Parte de la etapa
     (si `docenteUserId` está vacío lo toma de quien guarda). Con
     `type ResumenIa = { estado: EstadoIa; alertas: number; notaIa: number | null }` y
     `type VistaIa = { estado: EstadoIa; error: string | null; propuesta: PropuestaIa | null; notaIa: number | null; generadaAt: string | null; decisionesFuera: Record<string, Decision>; costoUsd: number | null; vigente: boolean }`
-    (`vigente` = `versionEntrega` igual al `updatedAt` actual de la entrega).
+    (`vigente` = `versionEntrega` igual al `entregadaAt` actual de la entrega; R2).
   - `bandejaTp` suma `ia: ResumenIa | null` a cada fila y `iaTp: { fallaComun: string[]; costoUsd: number } | null`.
   - `entregaParaCorregir` suma `ia: VistaIa | null`, `fallaComun: string[]` y `correccion.updatedAt: string`
     (ISO; lo usa `hayPropuestaNueva` en la Task 8).

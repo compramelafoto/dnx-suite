@@ -280,7 +280,7 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
   return {
     tp: resumenTp(tp),
     consignas: consignas.map(vistaConsigna),
-    iaTp: ia ? { fallaComun: ia.fallaComun, costoUsd: ia.costoUsd } : null,
+    iaTp: ia ? { fallaComun: ia.fallaComun, costoUsd: ia.costoUsd, corregirConIa: ia.corregirConIa } : null,
     filas: estudiantes.map((est) => {
       const e = entregaDe.get(est.id);
       return {

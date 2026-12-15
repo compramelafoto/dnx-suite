@@ -24,24 +24,50 @@ describe("cron registro-docente-ia", () => {
     expect(M.pendientes).not.toHaveBeenCalled();
   });
 
-  it("pide hasta 3 y corre de a una con el plazo de la función", async () => {
+  it("pide hasta 3 y las corre a la vez, todas con el plazo de la función", async () => {
+    M.pendientes.mockResolvedValue(["en-1", "en-2", "en-3"]);
+    let enCurso = 0;
+    let maximo = 0;
+    M.correr.mockImplementation(async () => {
+      enCurso++;
+      maximo = Math.max(maximo, enCurso);
+      await new Promise((r) => setTimeout(r, 5));
+      enCurso--;
+      return { estado: "PROPUESTA" };
+    });
     const antes = Date.now();
     const r = await R.GET(pedido("secreto"));
     expect(r.status).toBe(200);
     expect(M.pendientes).toHaveBeenCalledWith(expect.any(Date), 3);
-    expect(M.correr.mock.calls.map((c) => c[0])).toEqual(["en-1", "en-2"]);
-    const plazo = (M.correr.mock.calls[0]![1] as { plazo: number }).plazo;
-    expect(plazo).toBeGreaterThanOrEqual(antes + 300_000);
-    expect(await r.json()).toMatchObject({ ok: true, pendientes: 2 });
+    expect(M.correr.mock.calls.map((c) => c[0])).toEqual(["en-1", "en-2", "en-3"]);
+    expect(maximo).toBe(3);
+    const plazos = M.correr.mock.calls.map((c) => (c[1] as { plazo: number }).plazo);
+    expect(new Set(plazos).size).toBe(1);
+    expect(plazos[0]).toBeGreaterThanOrEqual(antes + 300_000);
+    expect(await r.json()).toMatchObject({
+      ok: true,
+      pendientes: 3,
+      resultados: [
+        { entregaId: "en-1", estado: "PROPUESTA" },
+        { entregaId: "en-2", estado: "PROPUESTA" },
+        { entregaId: "en-3", estado: "PROPUESTA" },
+      ],
+    });
   });
 
-  it("si la primera tardó y quedan 250 s o menos, no empieza otra", async () => {
-    vi.useFakeTimers({ now: Date.UTC(2027, 0, 1), toFake: ["Date"] });
-    M.correr.mockImplementation(async () => {
-      vi.setSystemTime(Date.now() + 60_000);
+  it("si una falla (no debería: correrCorreccionIa no lanza), las demás terminan igual", async () => {
+    M.correr.mockImplementation(async (id: string) => {
+      if (id === "en-1") throw new Error("inesperado");
       return { estado: "PROPUESTA" };
     });
-    await R.POST(pedido("secreto"));
-    expect(M.correr).toHaveBeenCalledTimes(1);
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await R.POST(pedido("secreto"));
+    expect(await r.json()).toMatchObject({
+      resultados: [
+        { entregaId: "en-1", estado: "SIN_TURNO" },
+        { entregaId: "en-2", estado: "PROPUESTA" },
+      ],
+    });
+    error.mockRestore();
   });
 });

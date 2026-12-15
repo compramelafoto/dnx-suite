@@ -23,6 +23,7 @@ const B = vi.hoisted(() => {
   /** Relaciones 1-a-1 «hacia el hijo» (sólo para include/select). */
   const INVERSAS: Record<string, Record<string, [string, string]>> = {
     docenteEntrega: { correccion: ["docenteCorreccion", "entregaId"], correccionIa: ["docenteCorreccionIa", "entregaId"] },
+    docenteTp: { ia: ["docenteTpIa", "tpId"] },
   };
   /** Las tablas de la corrección automática: con `sinTablasIa`, tiran P2021 como la base sin migrar. */
   const TABLAS_IA = new Set(["docenteCorreccionIa", "docenteTpIa"]);
@@ -58,7 +59,9 @@ const B = vi.hoisted(() => {
       }
       if (!RELACIONES[tabla]?.[k]) throw new Error(`include no simulado: ${tabla}.${k}`);
       const r = relacionado(tabla, f, k);
-      out[k] = r && esObjeto(v) && esObjeto(v.include) ? conInclude(RELACIONES[tabla]![k]![0], r, v.include) : r;
+      const destino = RELACIONES[tabla]![k]![0];
+      const sub = esObjeto(v) ? (esObjeto(v.include) ? v.include : esObjeto(v.select) ? relacionesDe(destino, v.select) : undefined) : undefined;
+      out[k] = r && sub ? conInclude(destino, r, sub) : r;
     }
     return out;
   };
@@ -703,9 +706,9 @@ describe("con la corrección automática", () => {
   it("bandejaTp suma el resumen por fila y el del TP", async () => {
     sembrarIa();
     const b = await S.bandejaTp("ws-1", "tp-1");
-    expect(b.filas.find((f) => f.entrega?.id === "en-zeta")!.ia).toEqual({ estado: "PROPUESTA", alertas: 1, notaIa: 7 });
+    expect(b.filas.find((f) => f.entrega?.id === "en-zeta")!.ia).toEqual({ estado: "PROPUESTA", alertas: 1, notaIa: 7, detenidaPorTope: false });
     expect(b.filas.find((f) => f.estudiante.id === "e-alba2")!.ia).toBeNull();
-    expect(b.iaTp).toEqual({ fallaComun: [], costoUsd: 0.04 });
+    expect(b.iaTp).toEqual({ fallaComun: [], costoUsd: 0.04, corregirConIa: false });
   });
 
   it("entregaParaCorregir trae la propuesta vigente y el último guardado de la docente", async () => {

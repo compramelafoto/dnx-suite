@@ -14,6 +14,12 @@ export const TIPOS_MATERIAL = [
   "image/png",
   "image/webp",
 ] as const;
+/** Bytes en MB enteros, para los textos de los topes. */
+export const megas = (bytes: number) => Math.round(bytes / (1024 * 1024));
+/** La ayuda del material para la docente, armada con los topes (no con números escritos a mano). */
+export function textoTopesMaterial(): string {
+  return `Hasta ${MAX_MATERIALES_TP} archivos y ${MAX_PAGINAS_MATERIALES} páginas en total. Cada archivo puede pesar hasta ${megas(MAX_BYTES_MATERIAL)} MB y todo junto, hasta ${megas(MAX_BYTES_MATERIALES_TP)} MB.`;
+}
 /** Las imágenes (fotos y material) se achican a este lado y se mandan en JPEG. */
 export const LADO_MAX_IMAGEN_IA = 1568;
 export const CALIDAD_JPEG_IA = 85;
@@ -29,6 +35,12 @@ export const MAX_REGLAS = 30;
 export const MAX_CARACTERES_REGLA = 300;
 /** Búsquedas fuera del material; sólo con el criterio de fuentes externas prendido. */
 export const MAX_BUSQUEDAS_IA = 3;
+/**
+ * Lo más que gasta la corrección automática en una entrega sin que nadie lo pida (USD). Los
+ * estudiantes pueden tocar «Entregar» muchas veces; pasado el tope, sólo «Volver a corregir» de la
+ * docente (que no tiene tope).
+ */
+export const TOPE_COSTO_AUTOMATICO_USD = 0.5;
 
 // ── Tiempos ──────────────────────────────────────────────────────────────
 export const HASTA_CORRECCION_MS = 240_000;
@@ -149,6 +161,11 @@ export function leerDecisiones(v: unknown): Record<string, Decision> {
 }
 
 // ── Turnos ───────────────────────────────────────────────────────────────
+/** La corrección automática de la entrega se detuvo: llegó al tope y la docente no la volvió a pedir. */
+export function detenidaPorTope(costoUsd: number | null, pedidaPorDocente: boolean): boolean {
+  return !pedidaPorDocente && (costoUsd ?? 0) >= TOPE_COSTO_AUTOMATICO_USD;
+}
+
 export function turnoVencido(iniciadaAt: Date | null, ahora: Date): boolean {
   if (!iniciadaAt) return true;
   return ahora.getTime() - iniciadaAt.getTime() > TURNO_VENCE_MS;

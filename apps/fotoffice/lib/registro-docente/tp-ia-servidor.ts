@@ -13,6 +13,7 @@ import {
   MAX_BUSQUEDAS_IA,
   MAX_INTENTOS_IA,
   REINTENTO_ERROR_MS,
+  TOPE_COSTO_AUTOMATICO_USD,
   TURNO_VENCE_MS,
   resolverCriterios,
   type ClaveCriterio,
@@ -108,11 +109,27 @@ const desdeCero = { estado: "PENDIENTE", intentos: 0, lote: null, error: null, i
  * Al crear la fila el costo arranca en 0 (no null: `increment` sobre NULL deja NULL). Al volver a
  * encolar no se toca: `costoUsd` es todo lo gastado en esa entrega.
  */
-const filaNueva = (entregaId: string) => ({ entregaId, ...desdeCero, costoUsd: 0 });
+const filaNueva = (entregaId: string, pedidaPorDocente: boolean) => ({ entregaId, ...desdeCero, costoUsd: 0, pedidaPorDocente });
+
+/** Filas sin un turno CORRIGIENDO en marcha (las colgadas sí se pueden pisar). */
+const sinTurnoVivo = (ahora: number): Prisma.DocenteCorreccionIaWhereInput => ({
+  OR: [{ estado: { not: "CORRIGIENDO" } }, { iniciadaAt: null }, { iniciadaAt: { lt: new Date(ahora - TURNO_VENCE_MS) } }],
+});
+/** Gastó menos que el tope de la corrección automática. */
+const bajoElTope: Prisma.DocenteCorreccionIaWhereInput[] = [{ costoUsd: { lt: TOPE_COSTO_AUTOMATICO_USD } }, { costoUsd: null }];
+/** Se puede correr: bajo el tope, o la pidió la docente con «Volver a corregir» (sin tope). */
+const permitidaPorTope: Prisma.DocenteCorreccionIaWhereInput = { OR: [...bajoElTope, { pedidaPorDocente: true }] };
+
+const esDuplicada = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2002";
 
 /**
  * Deja la entrega para corregir (PENDIENTE, desde cero) si el TP usa la corrección automática y la
- * entrega está ENTREGADA. False (sin escribir) si no corresponde o si la tabla no existe todavía.
+ * entrega está ENTREGADA. Devuelve si quedó en la cola (si es true, quien llama puede correrla).
+ *
+ * No escribe (false) si no corresponde, si la tabla no existe todavía, si hay un turno
+ * CORRIGIENDO en marcha (ese turno ve que la entrega cambió y la deja PENDIENTE para la próxima
+ * vuelta) o si la entrega ya gastó el tope de la corrección automática (queda como está, para que
+ * la docente lo vea y la pida con «Volver a corregir»). Todo en un UPDATE condicional.
  */
 export async function encolarCorreccionIa(entregaId: string): Promise<boolean> {
   try {
@@ -121,12 +138,19 @@ export async function encolarCorreccionIa(entregaId: string): Promise<boolean> {
       select: { estado: true, tp: { select: { ia: { select: { corregirConIa: true } } } } },
     });
     if (!entrega || entrega.estado !== "ENTREGADA" || !entrega.tp.ia?.corregirConIa) return false;
-    await prisma.docenteCorreccionIa.upsert({
-      where: { entregaId },
-      create: filaNueva(entregaId),
-      update: desdeCero,
+    const r = await prisma.docenteCorreccionIa.updateMany({
+      where: { entregaId, AND: [sinTurnoVivo(Date.now()), { OR: bajoElTope }] },
+      data: { ...desdeCero, pedidaPorDocente: false },
     });
-    return true;
+    if (r.count > 0) return true;
+    try {
+      await prisma.docenteCorreccionIa.create({ data: filaNueva(entregaId, false) });
+      return true;
+    } catch (e) {
+      // La fila ya existe (turno en marcha o tope): se deja como está.
+      if (esDuplicada(e)) return false;
+      throw e;
+    }
   } catch (e) {
     if (esFaltaDeTabla(e)) {
       console.warn("[registro-docente] falta aplicar el SQL de la corrección automática");
@@ -166,11 +190,16 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
     const turno = await prisma.docenteCorreccionIa.updateMany({
       where: {
         entregaId,
-        OR: [
-          { estado: "PENDIENTE" },
-          { estado: "ERROR", intentos: { lt: MAX_INTENTOS_IA } },
-          { estado: "CORRIGIENDO", iniciadaAt: null },
-          { estado: "CORRIGIENDO", iniciadaAt: { lt: new Date(inicio - TURNO_VENCE_MS) } },
+        AND: [
+          {
+            OR: [
+              { estado: "PENDIENTE" },
+              { estado: "ERROR", intentos: { lt: MAX_INTENTOS_IA } },
+              { estado: "CORRIGIENDO", iniciadaAt: null },
+              { estado: "CORRIGIENDO", iniciadaAt: { lt: new Date(inicio - TURNO_VENCE_MS) } },
+            ],
+          },
+          permitidaPorTope,
         ],
       },
       data: { estado: "CORRIGIENDO", intentos: { increment: 1 }, lote, iniciadaAt: new Date(inicio), error: null },
@@ -182,6 +211,20 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
   }
 
   const delLote = { entregaId, estado: "CORRIGIENDO", lote };
+  const usado = modelo();
+  /** Uso de una respuesta ya recibida que todavía no se anotó (para no perder su costo si algo lanza). */
+  let usoSinAnotar: UsoClaude | undefined;
+
+  /**
+   * Si la escritura con la guarda del lote no encontró la fila (otro tomó el turno), lo gastado
+   * igual se suma, sin la guarda: el pedido ya se pagó.
+   */
+  const anotarCostoSuelto = async (count: number, uso?: UsoClaude) => {
+    usoSinAnotar = undefined;
+    if (count > 0 || !uso) return;
+    const costo = costoDe(uso);
+    if (costo > 0) await prisma.docenteCorreccionIa.updateMany({ where: { entregaId }, data: { costoUsd: { increment: costo } } });
+  };
 
   /** Deja ERROR sólo si el turno sigue siendo suyo. */
   const fallar = async (motivo: string, extra: { uso?: UsoClaude; modelo?: string } = {}): Promise<ResultadoCorreccionIa> => {
@@ -196,6 +239,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
           : {}),
       },
     });
+    await anotarCostoSuelto(r.count, extra.uso);
     return r.count > 0 ? { estado: "ERROR", motivo } : { estado: "SIN_TURNO", motivo: "Otra corrección tomó esta entrega." };
   };
 
@@ -211,6 +255,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         ...(uso ? { costoUsd: { increment: costoDe(uso) } } : {}),
       },
     });
+    await anotarCostoSuelto(r.count, uso);
     return r.count > 0 ? { estado: "PENDIENTE", motivo } : { estado: "SIN_TURNO", motivo: "Otra corrección tomó esta entrega." };
   };
 
@@ -290,7 +335,6 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
       ejemplos,
     };
     const pedido = armarPedidoCorreccion(ctx, adjuntos.material, adjuntos.fotos);
-    const usado = modelo();
     const res = await conversar({
       sistema: pedido.sistema,
       pedido: pedido.bloques,
@@ -301,6 +345,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
       hasta,
       deps: { cliente: opciones.cliente, ahora },
     });
+    usoSinAnotar = res.uso;
     if (!res.ok) {
       console.warn("[registro-docente] la corrección automática falló", entregaId, res.falla, res.motivo);
       return await fallar(motivoParaDocente(res.falla), { uso: res.uso, modelo: usado });
@@ -326,15 +371,22 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         generadaAt: new Date(ahora()),
         // R16: la propuesta es de la entrega con este entregadaAt.
         versionEntrega: entrega.entregadaAt,
+        // El permiso de «Volver a corregir» se usa una vez.
+        pedidaPorDocente: false,
       },
     });
-    if (guardado.count > 0) return { estado: "PROPUESTA" };
+    if (guardado.count > 0) {
+      usoSinAnotar = undefined;
+      return { estado: "PROPUESTA" };
+    }
     // La entrega cambió mientras se corregía: si el turno sigue siendo suyo, se corrige de nuevo.
+    // Si otro tomó el turno, `soltar` no escribe pero el costo igual se suma.
     return await soltar("La entrega cambió mientras se corregía.", res.uso);
   } catch (e) {
     console.error("[registro-docente] error en la corrección automática", entregaId, e);
     try {
-      return await fallar(NO_PUDO_TERMINAR);
+      // Si la respuesta ya llegó, su costo se anota con el error.
+      return await fallar(NO_PUDO_TERMINAR, usoSinAnotar ? { uso: usoSinAnotar, modelo: usado } : {});
     } catch (e2) {
       console.error("[registro-docente] no se pudo anotar el error de la corrección automática", entregaId, e2);
       return { estado: "SIN_TURNO", motivo: NO_PUDO_TERMINAR };
@@ -353,7 +405,8 @@ export async function pendientesIa(ahora: Date, tope: number): Promise<string[]>
     const t = ahora.getTime();
     const buscar = (where: Prisma.DocenteCorreccionIaWhereInput, orden: "updatedAt" | "iniciadaAt") =>
       prisma.docenteCorreccionIa.findMany({
-        where: { ...where, entrega: entregaCorregible },
+        // Pasado el tope de costo, sólo las que pidió la docente con «Volver a corregir».
+        where: { ...where, entrega: entregaCorregible, AND: [permitidaPorTope] },
         orderBy: { [orden]: "asc" },
         take: tope,
         select: { entregaId: true },
@@ -394,24 +447,18 @@ export async function volverACorregir(workspaceId: string, entregaId: string): P
     if (entrega.estado !== "ENTREGADA") return { ok: false, error: "El estudiante todavía no entregó este trabajo." };
     if (!entrega.tp.ia?.corregirConIa) return { ok: false, error: "Este TP no tiene prendida la corrección automática." };
     // Condicional (en el mismo UPDATE): no se pisa una corrección que se está haciendo ahora.
+    // La pide la docente: corre aunque la entrega haya pasado el tope de costo.
     const r = await prisma.docenteCorreccionIa.updateMany({
-      where: {
-        entregaId,
-        OR: [
-          { estado: { not: "CORRIGIENDO" } },
-          { iniciadaAt: null },
-          { iniciadaAt: { lt: new Date(Date.now() - TURNO_VENCE_MS) } },
-        ],
-      },
-      data: desdeCero,
+      where: { entregaId, ...sinTurnoVivo(Date.now()) },
+      data: { ...desdeCero, pedidaPorDocente: true },
     });
     if (r.count > 0) return { ok: true };
     if (entrega.correccionIa) return YA_SE_ESTA_HACIENDO;
     try {
-      await prisma.docenteCorreccionIa.create({ data: filaNueva(entregaId) });
+      await prisma.docenteCorreccionIa.create({ data: filaNueva(entregaId, true) });
     } catch (e) {
       // Otro pedido creó la fila recién: se corrige con esa.
-      if ((e as { code?: unknown } | null)?.code === "P2002") return YA_SE_ESTA_HACIENDO;
+      if (esDuplicada(e)) return YA_SE_ESTA_HACIENDO;
       throw e;
     }
     return { ok: true };

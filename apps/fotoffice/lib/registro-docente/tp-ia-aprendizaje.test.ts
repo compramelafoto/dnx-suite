@@ -486,4 +486,23 @@ describe("registrarDiferencia", () => {
       espia.mockRestore();
     }
   });
+
+  it("sin la tabla (P2021) sólo avisa con console.warn, no con console.error", async () => {
+    const id = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1 });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const orig = B.prisma.docenteCorreccionIa.update;
+    B.prisma.docenteCorreccionIa.update = async () => {
+      throw Object.assign(new Error("La tabla no existe"), { code: "P2021" });
+    };
+    try {
+      await expect(registrarDiferencia(`ent-${id}`)).resolves.toBeUndefined();
+      expect(warn).toHaveBeenCalled();
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      B.prisma.docenteCorreccionIa.update = orig;
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  });
 });

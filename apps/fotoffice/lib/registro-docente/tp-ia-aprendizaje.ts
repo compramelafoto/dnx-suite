@@ -391,6 +391,11 @@ export async function registrarDiferencia(entregaId: string): Promise<void> {
       data: { diferencia: diferencia as unknown as Prisma.InputJsonValue },
     });
   } catch (e) {
+    // Sin la tabla (falta aplicar el SQL de la etapa 3) es esperable: sólo un aviso, como tp-ia-vista.
+    if ((e as { code?: unknown } | null)?.code === "P2021") {
+      console.warn("[registro-docente] falta aplicar el SQL de la corrección automática");
+      return;
+    }
     console.error("[registro-docente] no se pudo registrar la diferencia con la propuesta", entregaId, e);
   }
 }

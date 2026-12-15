@@ -135,7 +135,7 @@ describe("entregarAction y la corrección automática", () => {
     expect(M.after).not.toHaveBeenCalled();
   });
 
-  it("si el TP no usa la corrección automática (no se encola), no registra after", async () => {
+  it("si no se encola (TP sin corrección automática, turno en marcha o tope de costo), no registra after", async () => {
     M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: true });
     M.encolar.mockResolvedValue(false);
     expect(await A.entregarAction("ABCD2345")).toEqual({ ok: true });

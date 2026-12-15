@@ -15,6 +15,7 @@ import {
   MAX_BYTES_MATERIAL,
   MAX_MATERIALES_TP,
   TIPOS_MATERIAL,
+  megas,
   type ClaveCriterio,
 } from "@/lib/registro-docente/tp-ia";
 import {
@@ -266,6 +267,7 @@ type Resultado = { ok: true } | { ok: false; error: string };
 
 const NO_ESTA_EL_TP = "No encontramos ese TP. Volvé a cargar la página.";
 const SIN_CLAVE = "La corrección automática no está disponible por ahora.";
+const PESA_DEMASIADO = `Ese archivo pesa más de ${megas(MAX_BYTES_MATERIAL)} MB.`;
 
 function tipoDeClave(clave: string): string | null {
   const ext = clave.slice(clave.lastIndexOf(".") + 1);
@@ -297,7 +299,7 @@ export async function pedirSubidaMaterialAction(
     return { ok: false, error: "El archivo está vacío. Probá con otro." };
   }
   if (tamano > MAX_BYTES_MATERIAL) {
-    return { ok: false, error: "Ese archivo pesa más de 15 MB. Subí sólo las partes que hacen falta." };
+    return { ok: false, error: `${PESA_DEMASIADO} Subí sólo las partes que hacen falta.` };
   }
   if (!almacenTpConfigurado()) return { ok: false, error: "Por ahora no se puede subir material. Avisanos." };
   if (!(await tpEsDelEspacio(ctx.workspaceId, id))) return { ok: false, error: NO_ESTA_EL_TP };
@@ -315,7 +317,7 @@ export async function pedirSubidaMaterialAction(
 
 /**
  * Después del PUT: el material recién cuenta cuando se anota. Se lee del almacén para saber cuánto
- * pesa y, si es PDF, cuántas páginas tiene. Si no entra (topes de cantidad, páginas o 14 MB), se
+ * pesa y, si es PDF, cuántas páginas tiene. Si no entra (topes de cantidad, páginas o peso total), se
  * borra del almacén (R18). Una clave de otro TP no se lee ni se borra (R15).
  */
 export async function confirmarMaterialAction(tpId: string, clave: string, titulo: string): Promise<Resultado> {
@@ -336,7 +338,7 @@ export async function confirmarMaterialAction(tpId: string, clave: string, titul
   }
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES_MATERIAL) {
     await descartar(clave);
-    return { ok: false, error: bytes.byteLength === 0 ? "El archivo llegó vacío. Probá de nuevo." : "Ese archivo pesa más de 15 MB." };
+    return { ok: false, error: bytes.byteLength === 0 ? "El archivo llegó vacío. Probá de nuevo." : PESA_DEMASIADO };
   }
   let paginas: number | null = null;
   if (tipo === "application/pdf") {

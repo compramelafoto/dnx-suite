@@ -337,6 +337,16 @@ describe("pedirSubidaMaterialAction", () => {
     expect(M.urlSubidaMaterial).not.toHaveBeenCalled();
   });
 
+  it("el aviso de peso sale del tope (MAX_BYTES_MATERIAL), no de un número escrito a mano", async () => {
+    const { MAX_BYTES_MATERIAL, megas } = await import("@/lib/registro-docente/tp-ia");
+    const r = await A.pedirSubidaMaterialAction("tp1", "application/pdf", MAX_BYTES_MATERIAL + 1);
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining(`${megas(MAX_BYTES_MATERIAL)} MB`) });
+    M.leerObjeto.mockResolvedValue(new Uint8Array(MAX_BYTES_MATERIAL + 1));
+    const c = await A.confirmarMaterialAction("tp1", claveMat("tp1"), "x");
+    expect(c).toMatchObject({ ok: false, error: expect.stringContaining(`${megas(MAX_BYTES_MATERIAL)} MB`) });
+    expect(M.borrarMaterial).toHaveBeenCalledWith(claveMat("tp1"));
+  });
+
   it("con el tope de archivos ya lleno no pide enlace", async () => {
     M.materialesDeTp.mockResolvedValue(Array.from({ length: 5 }, (_, i) => ({ id: `m${i}` })));
     expect(await A.pedirSubidaMaterialAction("tp1", "application/pdf", 1000)).toMatchObject({ ok: false });

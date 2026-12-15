@@ -30,14 +30,17 @@ function volver(aviso: { error?: string; ok?: string }): never {
   redirect(`${RUTA}?${p}`);
 }
 
-/** Corre la escritura; si las tablas de la etapa 3 no existen (P2021) o algo falla, avisa. */
-async function escribir<T>(hacer: () => Promise<T>): Promise<T> {
+/**
+ * Corre la operación; si las tablas de la etapa 3 no existen (P2021) o algo falla, avisa con
+ * `falla` (por omisión, que no se pudo guardar).
+ */
+async function escribir<T>(hacer: () => Promise<T>, falla = "No se pudo guardar. Probá de nuevo."): Promise<T> {
   try {
     return await hacer();
   } catch (e) {
     if ((e as { code?: unknown } | null)?.code === "P2021") volver({ error: NO_DISPONIBLE });
-    console.error("[registro-docente] no se pudo guardar en «Corrección automática»", e);
-    volver({ error: "No se pudo guardar. Probá de nuevo." });
+    console.error("[registro-docente] falló una operación de «Corrección automática»", e);
+    volver({ error: falla });
   }
 }
 
@@ -56,7 +59,10 @@ export async function agregarReglaAction(fd: FormData) {
   const ctx = await ctxManage();
   const g = getterDe(fd);
   const materia = g("materia");
-  const materias = await escribir(() => materiasDelEspacio(ctx.workspaceId));
+  const materias = await escribir(
+    () => materiasDelEspacio(ctx.workspaceId),
+    "No pudimos leer las materias de tus cursos, así que no se agregó la regla. Probá de nuevo.",
+  );
   if (!materias.includes(materia)) volver({ error: "Esa materia no es de tus cursos." });
   const r = await escribir(() => agregarRegla(ctx.workspaceId, ctx.userId, materia, g("texto")));
   if (!r.ok) volver({ error: r.error });

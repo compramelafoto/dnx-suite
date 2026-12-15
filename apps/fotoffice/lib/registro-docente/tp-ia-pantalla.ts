@@ -84,9 +84,44 @@ export function partesTranscripcion(texto: string): { texto: string; dudosa: boo
   return partes;
 }
 
+/** Lo que hace falta para saber si la corrección automática de una entrega sigue en marcha. */
+type SituacionIa = { estado: EstadoIa; detenidaPorTope: boolean };
+
+/**
+ * La propuesta se está preparando de verdad: está en la cola (PENDIENTE o CORRIGIENDO), la entrega
+ * está ENTREGADA, el TP tiene prendida la corrección automática y no pasó el tope de costo. Si
+ * falta alguna, nadie la va a correr: la pantalla no debe quedarse esperando.
+ */
+export function preparandoPropuesta(ia: SituacionIa | null, estadoEntrega: string | null | undefined, tpConIa: boolean): boolean {
+  return (
+    !!ia && (ia.estado === "PENDIENTE" || ia.estado === "CORRIGIENDO") && estadoEntrega === "ENTREGADA" && tpConIa && !ia.detenidaPorTope
+  );
+}
+
+/** El tope de costo frenó la corrección automática y no hay una propuesta de la entrega actual. */
+export function topeDetuvoLaCorreccion(
+  ia: (SituacionIa & { vigente: boolean }) | null,
+  estadoEntrega: string | null | undefined,
+  tpConIa: boolean,
+): boolean {
+  return !!ia && ia.detenidaPorTope && estadoEntrega === "ENTREGADA" && tpConIa && !(ia.estado === "PROPUESTA" && ia.vigente);
+}
+
+export const AVISO_TOPE =
+  "La corrección automática se detuvo porque esta entrega se cambió muchas veces. Podés pedirla con «Volver a corregir».";
+
 /** Estado de la corrección automática en palabras de la docente (bandeja). */
-export function textoEstadoIa(estado: EstadoIa | null, alertas: number): string {
-  if (estado === "PENDIENTE" || estado === "CORRIGIENDO") return "Corrigiendo…";
+export function textoEstadoIa(
+  ia: (SituacionIa & { alertas: number }) | null,
+  estadoEntrega: string | null | undefined,
+  tpConIa: boolean,
+): string {
+  if (!ia) return "";
+  const { estado, alertas } = ia;
+  if (estado === "PENDIENTE" || estado === "CORRIGIENDO") {
+    if (preparandoPropuesta(ia, estadoEntrega, tpConIa)) return "Corrigiendo…";
+    return ia.detenidaPorTope && estadoEntrega === "ENTREGADA" && tpConIa ? "Detenida: se cambió muchas veces" : "";
+  }
   if (estado === "ERROR") return "No se pudo corregir";
   if (estado === "PROPUESTA") return alertas > 0 ? `Revisar: ${alertas} ${alertas === 1 ? "alerta" : "alertas"}` : "Propuesta lista";
   return "";

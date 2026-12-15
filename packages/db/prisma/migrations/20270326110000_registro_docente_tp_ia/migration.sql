@@ -44,6 +44,7 @@ CREATE TABLE "DocenteCorreccionIa" (
     "modelo" TEXT,
     "uso" JSONB,
     "costoUsd" DECIMAL(10,6) DEFAULT 0,
+    "pedidaPorDocente" BOOLEAN NOT NULL DEFAULT false,
     "generadaAt" TIMESTAMP(3),
     "decisionesFuera" JSONB NOT NULL DEFAULT '{}',
     "diferencia" JSONB,

@@ -15,7 +15,7 @@ const B = vi.hoisted(() => {
   const RELACIONES: Record<string, Record<string, Rel>> = {
     docenteCorreccionIa: { entrega: ["docenteEntrega", "entregaId", "padre"] },
     docenteEntrega: { tp: ["docenteTp", "tpId", "padre"] },
-    docenteTp: { evaluacion: ["docenteEvaluacion", "evaluacionId", "padre"] },
+    docenteTp: { evaluacion: ["docenteEvaluacion", "evaluacionId", "padre"], ia: ["docenteTpIa", "tpId", "hijo"] },
     docenteTpIa: { tp: ["docenteTp", "tpId", "padre"] },
     docenteMaterial: { tp: ["docenteTp", "tpId", "padre"] },
     docenteEvaluacion: { curso: ["docenteCurso", "cursoId", "padre"] },
@@ -206,7 +206,7 @@ describe("iaDeTp", () => {
     }
     const r = await V.iaDeTp("tp-1");
     expect(r?.fallaComun).toEqual(["c3"]);
-    expect(r?.porEntrega.get("en-1")).toEqual({ estado: "PROPUESTA", alertas: 1, notaIa: 7.6 });
+    expect(r?.porEntrega.get("en-1")).toEqual({ estado: "PROPUESTA", alertas: 1, notaIa: 7.6, detenidaPorTope: false });
     expect(r?.porEntrega.has("en-9")).toBe(false);
     expect(r?.costoUsd).toBeCloseTo(0.2);
   });
@@ -224,6 +224,17 @@ describe("iaDeTp", () => {
     const r = await V.iaDeTp("tp-1");
     expect(r?.fallaComun).toEqual([]); // quedan 4: menos que el mínimo de 5
     expect(r?.porEntrega.has("en-1")).toBe(false);
+  });
+
+  it("dice si el TP usa la corrección automática y qué entregas se detuvieron por el tope", async () => {
+    filaIa("en-1", { estado: "PENDIENTE", costoUsd: 0.6 });
+    filaIa("en-2", { estado: "PENDIENTE", costoUsd: 0.6, pedidaPorDocente: true });
+    expect((await V.iaDeTp("tp-1"))?.corregirConIa).toBe(false);
+    d("docenteTpIa").push({ id: "x", tpId: "tp-1", corregirConIa: true, costoSugerirUsd: 0 });
+    const r = await V.iaDeTp("tp-1");
+    expect(r?.corregirConIa).toBe(true);
+    expect(r?.porEntrega.get("en-1")?.detenidaPorTope).toBe(true);
+    expect(r?.porEntrega.get("en-2")?.detenidaPorTope).toBe(false);
   });
 
   it("sin la tabla (P2021) devuelve null", async () => {
@@ -252,6 +263,14 @@ describe("iaDeEntrega", () => {
     filaIa("en-1");
     d("docenteEntrega").find((e) => e.id === "en-1")!.entregadaAt = new Date("2027-04-11T09:00:00Z");
     expect((await V.iaDeEntrega("en-1"))?.vigente).toBe(false);
+  });
+
+  it("dice si el TP la usa y si se detuvo por el tope", async () => {
+    filaIa("en-1", { estado: "PENDIENTE", costoUsd: 0.5 });
+    expect(await V.iaDeEntrega("en-1")).toMatchObject({ tpConIa: false, detenidaPorTope: true });
+    d("docenteTpIa").push({ id: "x", tpId: "tp-1", corregirConIa: true, costoSugerirUsd: 0 });
+    d("docenteCorreccionIa")[0]!.pedidaPorDocente = true;
+    expect(await V.iaDeEntrega("en-1")).toMatchObject({ tpConIa: true, detenidaPorTope: false });
   });
 
   it("sin fila o sin la tabla devuelve null", async () => {

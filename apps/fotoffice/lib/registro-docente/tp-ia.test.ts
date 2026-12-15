@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   MARCA_DUDOSA,
+  MAX_BYTES_MATERIAL,
+  MAX_BYTES_MATERIALES_TP,
+  MAX_MATERIALES_TP,
+  MAX_PAGINAS_MATERIALES,
+  TOPE_COSTO_AUTOMATICO_USD,
   consignasConFallaComun,
+  detenidaPorTope,
+  megas,
+  textoTopesMaterial,
   leerDecisiones,
   resolverCriterios,
   turnoVencido,
@@ -74,5 +82,33 @@ describe("turnoVencido", () => {
 describe("MARCA_DUDOSA", () => {
   it("encuentra la palabra dudosa", () => {
     expect("La [[Constitucion?]] de 1949".match(MARCA_DUDOSA)).toHaveLength(1);
+  });
+});
+
+describe("detenidaPorTope", () => {
+  it("el tope es de US$ 0,50 por entrega", () => {
+    expect(TOPE_COSTO_AUTOMATICO_USD).toBe(0.5);
+  });
+
+  it("se detiene al llegar al tope, salvo que la haya pedido la docente", () => {
+    expect(detenidaPorTope(0.49, false)).toBe(false);
+    expect(detenidaPorTope(0.5, false)).toBe(true);
+    expect(detenidaPorTope(2, false)).toBe(true);
+    expect(detenidaPorTope(2, true)).toBe(false);
+    expect(detenidaPorTope(null, false)).toBe(false);
+  });
+});
+
+describe("textos de los topes del material", () => {
+  it("megas redondea a MB enteros", () => {
+    expect(megas(15 * 1024 * 1024)).toBe(15);
+    expect(megas(14 * 1024 * 1024)).toBe(14);
+  });
+
+  it("la ayuda sale de las constantes: archivos, páginas, MB por archivo y MB en total", () => {
+    expect(textoTopesMaterial()).toBe(
+      `Hasta ${MAX_MATERIALES_TP} archivos y ${MAX_PAGINAS_MATERIALES} páginas en total. Cada archivo puede pesar hasta ${megas(MAX_BYTES_MATERIAL)} MB y todo junto, hasta ${megas(MAX_BYTES_MATERIALES_TP)} MB.`,
+    );
+    expect(textoTopesMaterial()).toContain("14 MB");
   });
 });

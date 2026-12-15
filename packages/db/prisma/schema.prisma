@@ -30131,6 +30131,8 @@ model DocenteCorreccionIa {
   modelo          String?
   uso             Json?
   costoUsd        Decimal?       @default(0) @db.Decimal(10, 6)
+  /// La pidió la docente con «Volver a corregir»: corre aunque se haya pasado el tope de costo.
+  pedidaPorDocente Boolean        @default(false)
   generadaAt      DateTime?
   decisionesFuera Json           @default("{}")
   diferencia      Json?

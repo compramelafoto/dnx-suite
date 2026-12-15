@@ -150,7 +150,7 @@ export default async function BandejaTpPage({
                     <td className={`p-2 ${e.clase}`}>{e.texto}</td>
                     {conIa ? (
                       <td className={`p-2 ${f.ia?.estado === "ERROR" || (f.ia?.alertas ?? 0) > 0 ? "text-[var(--fo-warning)]" : "text-[var(--fo-muted)]"}`}>
-                        {f.entrega?.estado === "ENTREGADA" && f.ia ? textoEstadoIa(f.ia.estado, f.ia.alertas) : "—"}
+                        {(f.entrega?.estado === "ENTREGADA" && textoEstadoIa(f.ia, f.entrega.estado, iaTp?.corregirConIa ?? false)) || "—"}
                       </td>
                     ) : null}
                     <td className="p-2">
