@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { contextoRegistro } from "@/lib/registro-docente/contexto";
@@ -7,6 +8,27 @@ import { getterDe } from "@/lib/registro-docente/formulario";
 import { obtenerCurso } from "@/lib/registro-docente/servidor";
 import { leerFormularioCorreccion, leerFormularioTp } from "@/lib/registro-docente/tp-formulario";
 import * as T from "@/lib/registro-docente/tp-servidor";
+import { claveDeMaterial, esClaveDeMaterial } from "@/lib/registro-docente/tp";
+import {
+  CRITERIOS_TP,
+  MAX_BYTES_MATERIAL,
+  MAX_MATERIALES_TP,
+  TIPOS_MATERIAL,
+  type ClaveCriterio,
+} from "@/lib/registro-docente/tp-ia";
+import {
+  IA_NO_DISPONIBLE,
+  borrarMaterialDeTp,
+  correccionAutomaticaConClave,
+  crearMaterial,
+  guardarAjustesIaTp,
+  materialesDeTp,
+  tpEsDelEspacio,
+} from "@/lib/registro-docente/tp-ia-vista";
+import { almacenTpConfigurado, borrarMaterial, leerObjeto, urlSubidaMaterial } from "@/lib/registro-docente/tp-almacen";
+import { contarPaginasPdf } from "@/lib/registro-docente/tp-ia-archivos";
+import { sugerirCriterios } from "@/lib/registro-docente/tp-ia-servidor";
+import type { SugerenciaIa } from "@/lib/registro-docente/tp-ia-respuesta";
 
 /**
  * Formularios del TP de la docente. Mismo patrón que `registro-docente/actions.ts`: sin permiso
@@ -75,7 +97,35 @@ export async function guardarTpAction(_prev: EstadoFormulario, fd: FormData): Pr
   } catch (e) {
     return { error: mensajeDe(e, "No se pudo guardar el TP.") };
   }
-  volver(rutaTp(cursoId, id), { ok: tpId ? "TP guardado." : "TP creado. Cuando esté listo, tocá «Publicar» para que los estudiantes lo vean." });
+  const ok = tpId ? "TP guardado." : "TP creado. Cuando esté listo, tocá «Publicar» para que los estudiantes lo vean.";
+  // La sección de la corrección automática sólo viene cuando la pantalla la mostró habilitada.
+  if (g("ia_ajustes") === "1") {
+    const error = await guardarAjustesIa(ctx.workspaceId, id, ctx.userId, g);
+    if (error) volver(rutaTp(cursoId, id), { error: `${ok.split(".")[0]}. ${error}` });
+  }
+  volver(rutaTp(cursoId, id), { ok });
+}
+
+/**
+ * Ajustes de la corrección automática, después de guardar el TP. Devuelve un aviso para la
+ * docente o null. Si las tablas de la etapa 3 todavía no existen (P2021), el TP queda guardado
+ * como en la etapa 2 y no se avisa nada (R5).
+ */
+async function guardarAjustesIa(workspaceId: string, tpId: string, userId: number, g: (n: string) => string): Promise<string | null> {
+  const criterios = Object.fromEntries(CRITERIOS_TP.map((c) => [c.clave, g(`criterio_${c.clave}`) === "1"])) as Record<ClaveCriterio, boolean>;
+  try {
+    const r = await guardarAjustesIaTp(workspaceId, tpId, userId, {
+      corregirConIa: g("corregirConIa") === "1",
+      expectativas: g("expectativas"),
+      criterios,
+    });
+    if (r.ok || r.error === IA_NO_DISPONIBLE) return null;
+    return "Pero no se pudieron guardar los ajustes de la corrección automática. Probá de nuevo.";
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "P2021") return null;
+    console.error("[registro-docente] no se pudieron guardar los ajustes de la corrección automática", tpId, e);
+    return "Pero no se pudieron guardar los ajustes de la corrección automática. Probá de nuevo.";
+  }
 }
 
 // ── Publicar, cerrar, reabrir ────────────────────────────────────────────────────────────────
@@ -178,4 +228,135 @@ export async function cancelarReentregaAction(fd: FormData) {
     volver(ruta, { error: mensajeDe(e, "No se pudo cancelar la reentrega.") });
   }
   volver(ruta, { ok: "Reentrega cancelada: la entrega vuelve a estar aprobada con la misma nota." });
+}
+
+// ── Material del TP y «Sugerir respuestas desde el material» ────────────────────────────────
+
+type Resultado = { ok: true } | { ok: false; error: string };
+
+const NO_ESTA_EL_TP = "No encontramos ese TP. Volvé a cargar la página.";
+const SIN_CLAVE = "La corrección automática no está disponible por ahora.";
+
+function tipoDeClave(clave: string): string | null {
+  const ext = clave.slice(clave.lastIndexOf(".") + 1);
+  return { pdf: "application/pdf", jpg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext] ?? null;
+}
+
+/** Borra un objeto que no quedó anotado. Si falla, sólo se anota: la docente ya tiene su aviso. */
+async function descartar(clave: string) {
+  try {
+    await borrarMaterial(clave);
+  } catch (e) {
+    console.error("[registro-docente] no se pudo borrar el material del almacén", clave, e);
+  }
+}
+
+/** Primer paso de la subida: enlace firmado para que el navegador suba directo al almacén. */
+export async function pedirSubidaMaterialAction(
+  tpId: string,
+  tipo: string,
+  tamano: number,
+): Promise<{ ok: true; clave: string; url: string } | { ok: false; error: string }> {
+  const ctx = await ctxManage();
+  const id = typeof tpId === "string" ? idDe(tpId) : "";
+  if (!id) return { ok: false, error: NO_ESTA_EL_TP };
+  if (typeof tipo !== "string" || !(TIPOS_MATERIAL as readonly string[]).includes(tipo)) {
+    return { ok: false, error: "El material tiene que ser un PDF o una foto (JPG, PNG o WEBP)." };
+  }
+  if (typeof tamano !== "number" || !Number.isFinite(tamano) || tamano <= 0) {
+    return { ok: false, error: "El archivo está vacío. Probá con otro." };
+  }
+  if (tamano > MAX_BYTES_MATERIAL) {
+    return { ok: false, error: "Ese archivo pesa más de 15 MB. Subí sólo las partes que hacen falta." };
+  }
+  if (!almacenTpConfigurado()) return { ok: false, error: "Por ahora no se puede subir material. Avisanos." };
+  if (!(await tpEsDelEspacio(ctx.workspaceId, id))) return { ok: false, error: NO_ESTA_EL_TP };
+  if ((await materialesDeTp(ctx.workspaceId, id)).length >= MAX_MATERIALES_TP) {
+    return { ok: false, error: `Podés subir hasta ${MAX_MATERIALES_TP} archivos de material por TP.` };
+  }
+  try {
+    const clave = claveDeMaterial(id, randomUUID(), tipo);
+    return { ok: true, clave, url: await urlSubidaMaterial(clave, tipo, tamano) };
+  } catch (e) {
+    console.error("[registro-docente] no se pudo preparar la subida del material", id, e);
+    return { ok: false, error: "No se pudo preparar la subida. Probá de nuevo." };
+  }
+}
+
+/**
+ * Después del PUT: el material recién cuenta cuando se anota. Se lee del almacén para saber cuánto
+ * pesa y, si es PDF, cuántas páginas tiene. Si no entra (topes de cantidad, páginas o 14 MB), se
+ * borra del almacén (R18). Una clave de otro TP no se lee ni se borra (R15).
+ */
+export async function confirmarMaterialAction(tpId: string, clave: string, titulo: string): Promise<Resultado> {
+  const ctx = await ctxManage();
+  const id = typeof tpId === "string" ? idDe(tpId) : "";
+  if (!id || typeof clave !== "string" || !esClaveDeMaterial(clave, id)) {
+    return { ok: false, error: "Ese archivo no corresponde a este TP. Subilo de nuevo." };
+  }
+  if (!(await tpEsDelEspacio(ctx.workspaceId, id))) return { ok: false, error: NO_ESTA_EL_TP };
+  const tipo = tipoDeClave(clave);
+  if (!tipo) return { ok: false, error: "El material tiene que ser un PDF o una foto (JPG, PNG o WEBP)." };
+
+  let bytes: Uint8Array;
+  try {
+    bytes = await leerObjeto(clave);
+  } catch {
+    return { ok: false, error: "El archivo no llegó. Probá subirlo de nuevo." };
+  }
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_BYTES_MATERIAL) {
+    await descartar(clave);
+    return { ok: false, error: bytes.byteLength === 0 ? "El archivo llegó vacío. Probá de nuevo." : "Ese archivo pesa más de 15 MB." };
+  }
+  let paginas: number | null = null;
+  if (tipo === "application/pdf") {
+    try {
+      paginas = await contarPaginasPdf(bytes);
+    } catch {
+      await descartar(clave);
+      return { ok: false, error: "No pudimos abrir ese PDF. Probá guardarlo de nuevo o subir fotos de las hojas." };
+    }
+  }
+  const r = await crearMaterial(ctx.workspaceId, id, {
+    titulo: typeof titulo === "string" ? titulo.trim() : "",
+    clave,
+    tipo,
+    tamano: bytes.byteLength,
+    paginas,
+  });
+  if (!r.ok) {
+    await descartar(clave);
+    return { ok: false, error: r.error };
+  }
+  return { ok: true };
+}
+
+export async function borrarMaterialAction(tpId: string, materialId: string): Promise<Resultado> {
+  const ctx = await ctxManage();
+  const id = typeof tpId === "string" ? idDe(tpId) : "";
+  const mid = typeof materialId === "string" ? idDe(materialId) : "";
+  if (!id || !mid) return { ok: false, error: "No encontramos ese material. Volvé a cargar la página." };
+  const r = await borrarMaterialDeTp(ctx.workspaceId, id, mid);
+  if (!r.ok) return r;
+  await descartar(r.clave);
+  return { ok: true };
+}
+
+/**
+ * «Sugerir respuestas desde el material»: devuelve la propuesta para completar el formulario. No
+ * guarda nada del TP: la docente la revisa y toca «Guardar».
+ */
+export async function sugerirCriteriosAction(
+  tpId: string,
+): Promise<{ ok: true; sugerencia: SugerenciaIa } | { ok: false; error: string }> {
+  const ctx = await ctxManage();
+  const id = typeof tpId === "string" ? idDe(tpId) : "";
+  if (!id) return { ok: false, error: NO_ESTA_EL_TP };
+  if (!correccionAutomaticaConClave()) return { ok: false, error: SIN_CLAVE };
+  try {
+    return await sugerirCriterios(ctx.workspaceId, id);
+  } catch (e) {
+    console.error("[registro-docente] falló «Sugerir respuestas desde el material»", id, e);
+    return { ok: false, error: "No pudimos leer el material ahora. Probá de nuevo en un rato." };
+  }
 }

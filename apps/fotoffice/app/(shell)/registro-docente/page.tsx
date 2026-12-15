@@ -20,9 +20,16 @@ export default async function RegistroDocentePage({ searchParams }: ConAvisos) {
         title="Registro docente"
         description="Tus escuelas, cursos y estudiantes. Cada escuela tiene sus reglas (períodos, escala, faltas) y los cursos las heredan; se pueden cambiar en un curso o para un estudiante. Es privado: no se mezcla con clientes, socios ni el sitio."
         actions={
-          <Link href="/registro-docente/asistencia" className="fo-btn fo-btn-primary">
-            Pasar lista
-          </Link>
+          <div className="flex flex-wrap gap-2">
+            {puedeEditar ? (
+              <Link href="/registro-docente/correccion-automatica" className="fo-btn fo-btn-secondary">
+                Corrección automática
+              </Link>
+            ) : null}
+            <Link href="/registro-docente/asistencia" className="fo-btn fo-btn-primary">
+              Pasar lista
+            </Link>
+          </div>
         }
       />
       <Avisos error={error} ok={ok} />

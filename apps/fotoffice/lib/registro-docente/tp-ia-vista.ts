@@ -64,7 +64,9 @@ export type AjustesIaTp = {
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
-const NO_DISPONIBLE = "La corrección automática todavía no está disponible.";
+/** Lo que devuelven las escrituras si falta aplicar el SQL de la etapa 3 (P2021). */
+export const IA_NO_DISPONIBLE = "La corrección automática todavía no está disponible.";
+const NO_DISPONIBLE = IA_NO_DISPONIBLE;
 const NO_EXISTE_TP = "No encontramos ese TP.";
 const MAX_EXPECTATIVAS = 4000;
 const MAX_TITULO_MATERIAL = 120;
@@ -103,6 +105,11 @@ const vistaMaterial = (m: MaterialTp): MaterialTp => ({
   paginas: m.paginas,
   orden: m.orden,
 });
+
+/** Sin `ANTHROPIC_API_KEY` la corrección automática no puede andar: la pantalla lo avisa. */
+export function correccionAutomaticaConClave(): boolean {
+  return Boolean(process.env.ANTHROPIC_API_KEY?.trim());
+}
 
 // ── Lecturas para las pantallas ──────────────────────────────────────────
 
@@ -199,20 +206,21 @@ export async function guardarDecisionesFuera(entregaId: string, decisiones: Reco
 
 // ── Ajustes del TP ───────────────────────────────────────────────────────
 
-async function tpEsDelEspacio(workspaceId: string, tpId: string): Promise<boolean> {
+export async function tpEsDelEspacio(workspaceId: string, tpId: string): Promise<boolean> {
   const tp = await prisma.docenteTp.findFirst({ where: { id: tpId, ...delEspacio(workspaceId) }, select: { id: true } });
   return !!tp;
 }
 
 /**
  * Ajustes de la corrección automática del TP, con su material en orden. Sin fila, los valores por
- * defecto. null si la tabla no existe. Quien llama ya comprobó que el TP es de su espacio.
+ * defecto. null si la tabla no existe o si el TP no es de ese espacio (R19).
  */
-export async function ajustesIaDeTp(tpId: string): Promise<AjustesIaTp | null> {
+export async function ajustesIaDeTp(workspaceId: string, tpId: string): Promise<AjustesIaTp | null> {
   try {
+    if (!(await tpEsDelEspacio(workspaceId, tpId))) return null;
     const [fila, materiales] = await Promise.all([
-      prisma.docenteTpIa.findUnique({ where: { tpId } }),
-      prisma.docenteMaterial.findMany({ where: { tpId }, orderBy: { orden: "asc" } }),
+      prisma.docenteTpIa.findFirst({ where: { tpId, tp: delEspacio(workspaceId) } }),
+      prisma.docenteMaterial.findMany({ where: { tpId, tp: delEspacio(workspaceId) }, orderBy: { orden: "asc" } }),
     ]);
     return {
       corregirConIa: fila?.corregirConIa ?? false,

@@ -290,17 +290,17 @@ describe("ajustes del TP", () => {
       }),
     ).toEqual({ ok: true });
     await V.guardarAjustesIaTp("ws-1", "tp-1", 8, { corregirConIa: false, expectativas: " ", criterios: {} });
-    const a = await V.ajustesIaDeTp("tp-1");
+    const a = await V.ajustesIaDeTp("ws-1", "tp-1");
     expect(a).toMatchObject({ corregirConIa: false, expectativas: null, criterios: {}, docenteUserId: 7, costoSugerirUsd: 0, materiales: [] });
   });
 
   it("los criterios guardados sólo tienen claves conocidas", async () => {
     await V.guardarAjustesIaTp("ws-1", "tp-1", 7, { corregirConIa: true, expectativas: null, criterios: { ortografiaBaja: true, inventado: true } });
-    expect((await V.ajustesIaDeTp("tp-1"))?.criterios).toEqual({ ortografiaBaja: true });
+    expect((await V.ajustesIaDeTp("ws-1", "tp-1"))?.criterios).toEqual({ ortografiaBaja: true });
   });
 
   it("sin fila devuelve los valores por defecto; sin la tabla, null", async () => {
-    expect(await V.ajustesIaDeTp("tp-1")).toEqual({
+    expect(await V.ajustesIaDeTp("ws-1", "tp-1")).toEqual({
       corregirConIa: false,
       expectativas: null,
       criterios: {},
@@ -308,8 +308,9 @@ describe("ajustes del TP", () => {
       costoSugerirUsd: 0,
       materiales: [],
     });
+    expect(await V.ajustesIaDeTp("ws-2", "tp-1")).toBeNull();
     B.faltan.add("docenteTpIa");
-    expect(await V.ajustesIaDeTp("tp-1")).toBeNull();
+    expect(await V.ajustesIaDeTp("ws-1", "tp-1")).toBeNull();
     expect(await V.guardarAjustesIaTp("ws-1", "tp-1", 7, { corregirConIa: true, expectativas: null, criterios: {} })).toMatchObject({ ok: false });
   });
 });
@@ -355,6 +356,6 @@ describe("material del TP", () => {
 
   it("ajustesIaDeTp incluye los materiales en orden", async () => {
     await V.crearMaterial("ws-1", "tp-1", material("m1"));
-    expect((await V.ajustesIaDeTp("tp-1"))?.materiales.map((m) => m.clave)).toEqual([clave("m1")]);
+    expect((await V.ajustesIaDeTp("ws-1", "tp-1"))?.materiales.map((m) => m.clave)).toEqual([clave("m1")]);
   });
 });

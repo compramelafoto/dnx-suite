@@ -15,6 +15,18 @@ const M = vi.hoisted(() => ({
   guardarCorreccion: vi.fn(),
   habilitarReentrega: vi.fn(),
   cancelarReentrega: vi.fn(),
+  guardarAjustesIaTp: vi.fn(),
+  tpEsDelEspacio: vi.fn(),
+  materialesDeTp: vi.fn(),
+  crearMaterial: vi.fn(),
+  borrarMaterialDeTp: vi.fn(),
+  almacenTpConfigurado: vi.fn(),
+  urlSubidaMaterial: vi.fn(),
+  borrarMaterial: vi.fn(),
+  leerObjeto: vi.fn(),
+  contarPaginasPdf: vi.fn(),
+  sugerirCriterios: vi.fn(),
+  conClave: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: M.redirect }));
@@ -31,6 +43,24 @@ vi.mock("@/lib/registro-docente/tp-servidor", () => ({
   habilitarReentrega: M.habilitarReentrega,
   cancelarReentrega: M.cancelarReentrega,
 }));
+
+vi.mock("@/lib/registro-docente/tp-ia-vista", () => ({
+  IA_NO_DISPONIBLE: "La corrección automática todavía no está disponible.",
+  guardarAjustesIaTp: M.guardarAjustesIaTp,
+  tpEsDelEspacio: M.tpEsDelEspacio,
+  materialesDeTp: M.materialesDeTp,
+  crearMaterial: M.crearMaterial,
+  borrarMaterialDeTp: M.borrarMaterialDeTp,
+  correccionAutomaticaConClave: M.conClave,
+}));
+vi.mock("@/lib/registro-docente/tp-almacen", () => ({
+  almacenTpConfigurado: M.almacenTpConfigurado,
+  urlSubidaMaterial: M.urlSubidaMaterial,
+  borrarMaterial: M.borrarMaterial,
+  leerObjeto: M.leerObjeto,
+}));
+vi.mock("@/lib/registro-docente/tp-ia-archivos", () => ({ contarPaginasPdf: M.contarPaginasPdf }));
+vi.mock("@/lib/registro-docente/tp-ia-servidor", () => ({ sugerirCriterios: M.sugerirCriterios }));
 
 const A = await import("./actions");
 
@@ -68,6 +98,15 @@ beforeEach(() => {
   vi.clearAllMocks();
   M.contexto.mockResolvedValue({ workspaceId: "ws1", userId: 7 });
   M.obtenerCurso.mockResolvedValue({ id: "cur1", reglas: { valores: { periodos: [{ clave: "T1", nombre: "1.er trimestre" }] } } });
+  M.guardarAjustesIaTp.mockResolvedValue({ ok: true });
+  M.tpEsDelEspacio.mockResolvedValue(true);
+  M.materialesDeTp.mockResolvedValue([]);
+  M.almacenTpConfigurado.mockReturnValue(true);
+  M.urlSubidaMaterial.mockResolvedValue("https://almacen/firmado");
+  M.borrarMaterial.mockResolvedValue(undefined);
+  M.leerObjeto.mockResolvedValue(new Uint8Array(2000));
+  M.contarPaginasPdf.mockResolvedValue(10);
+  M.conClave.mockReturnValue(true);
 });
 
 describe("permisos", () => {
@@ -198,5 +237,197 @@ describe("cancelarReentregaAction", () => {
     M.cancelarReentrega.mockRejectedValue(new Error("SIN_REENTREGA"));
     const r = await correr(A.cancelarReentregaAction(fd({ cursoId: "cur1", tpId: "tp1", entregaId: "e1" })));
     expect("redirect" in r && decodeURIComponent(r.redirect)).toContain("No hay una reentrega para cancelar");
+  });
+});
+
+// ── Etapa 3: la corrección automática ─────────────────────────────────────────────────────────
+
+const claveMat = (tpId: string, id = "m1", ext = "pdf") => `registro-docente/tp/${tpId}/material/${id}.${ext}`;
+
+describe("permisos de la corrección automática", () => {
+  it("sin nivel MANAGE vuelve al tablero y no toca el material ni pide sugerencias", async () => {
+    M.contexto.mockResolvedValue(null);
+    expect(await correr(A.pedirSubidaMaterialAction("tp1", "application/pdf", 1000))).toEqual({ redirect: "/dashboard" });
+    expect(await correr(A.confirmarMaterialAction("tp1", claveMat("tp1"), "Cuadernillo"))).toEqual({ redirect: "/dashboard" });
+    expect(await correr(A.borrarMaterialAction("tp1", "m1"))).toEqual({ redirect: "/dashboard" });
+    expect(await correr(A.sugerirCriteriosAction("tp1"))).toEqual({ redirect: "/dashboard" });
+    expect(M.urlSubidaMaterial).not.toHaveBeenCalled();
+    expect(M.crearMaterial).not.toHaveBeenCalled();
+    expect(M.borrarMaterialDeTp).not.toHaveBeenCalled();
+    expect(M.borrarMaterial).not.toHaveBeenCalled();
+    expect(M.sugerirCriterios).not.toHaveBeenCalled();
+  });
+});
+
+describe("guardarTpAction con los ajustes de la corrección automática", () => {
+  const conIa = {
+    ...tp,
+    ia_ajustes: "1",
+    corregirConIa: "1",
+    expectativas: "Que entiendan las causas",
+    criterio_ortografiaBaja: "1",
+    criterio_parcialConPuntaje: "1",
+  };
+
+  it("después de crear el TP guarda los ajustes con el espacio y la persona de la sesión", async () => {
+    M.crearTp.mockResolvedValue("tp9");
+    const r = await correr(A.guardarTpAction({ error: null }, fd({ ...conIa, userId: "99" })));
+    expect(M.guardarAjustesIaTp).toHaveBeenCalledWith("ws1", "tp9", 7, {
+      corregirConIa: true,
+      expectativas: "Que entiendan las causas",
+      criterios: { ortografiaBaja: true, exigeVocabulario: false, cuentaPresentacion: false, parcialConPuntaje: true, fuentesExternas: false },
+    });
+    expect("redirect" in r && r.redirect).toMatch(/\/tp\/tp9\?ok=/);
+  });
+
+  it("sin la sección de la corrección automática no toca los ajustes", async () => {
+    M.crearTp.mockResolvedValue("tp9");
+    await correr(A.guardarTpAction({ error: null }, fd(tp)));
+    expect(M.guardarAjustesIaTp).not.toHaveBeenCalled();
+  });
+
+  it("si el TP no se guarda, tampoco los ajustes", async () => {
+    M.editarTp.mockRejectedValueOnce(new Error("TIENE_CORRECCIONES"));
+    await A.guardarTpAction({ error: null }, fd({ ...conIa, tpId: "tp1" }));
+    expect(M.guardarAjustesIaTp).not.toHaveBeenCalled();
+  });
+
+  it("si falta la tabla (P2021) el TP se guarda igual, como en la etapa 2 (R5)", async () => {
+    M.guardarAjustesIaTp.mockResolvedValue({ ok: false, error: "La corrección automática todavía no está disponible." });
+    const r = await correr(A.guardarTpAction({ error: null }, fd({ ...conIa, tpId: "tp1" })));
+    expect(M.editarTp).toHaveBeenCalled();
+    expect("redirect" in r && r.redirect).toMatch(/\/tp\/tp1\?ok=/);
+
+    M.guardarAjustesIaTp.mockRejectedValue(Object.assign(new Error("La tabla no existe"), { code: "P2021" }));
+    const r2 = await correr(A.guardarTpAction({ error: null }, fd({ ...conIa, tpId: "tp1" })));
+    expect("redirect" in r2 && r2.redirect).toMatch(/\/tp\/tp1\?ok=/);
+  });
+
+  it("si los ajustes fallan por otra cosa, el TP queda guardado y se avisa", async () => {
+    M.guardarAjustesIaTp.mockResolvedValue({ ok: false, error: "No se pudieron guardar los ajustes de la corrección automática. Probá de nuevo." });
+    const r = await correr(A.guardarTpAction({ error: null }, fd({ ...conIa, tpId: "tp1" })));
+    expect("redirect" in r && decodeURIComponent(r.redirect)).toMatch(/\/tp\/tp1\?error=TP guardado.*corrección automática/);
+  });
+});
+
+describe("pedirSubidaMaterialAction", () => {
+  it("arma una clave del TP y pide el enlace firmado", async () => {
+    const r = await A.pedirSubidaMaterialAction("tp1", "application/pdf", 1000);
+    expect(r).toMatchObject({ ok: true, url: "https://almacen/firmado" });
+    const clave = (r as { clave: string }).clave;
+    expect(clave).toMatch(/^registro-docente\/tp\/tp1\/material\/[\w-]+\.pdf$/);
+    expect(M.tpEsDelEspacio).toHaveBeenCalledWith("ws1", "tp1");
+    expect(M.urlSubidaMaterial).toHaveBeenCalledWith(clave, "application/pdf", 1000);
+  });
+
+  it("un TP de otro espacio, un tipo raro o un archivo muy pesado no piden enlace", async () => {
+    M.tpEsDelEspacio.mockResolvedValueOnce(false);
+    expect(await A.pedirSubidaMaterialAction("tp1", "application/pdf", 1000)).toMatchObject({ ok: false });
+    expect(await A.pedirSubidaMaterialAction("tp1", "application/zip", 1000)).toMatchObject({ ok: false });
+    expect(await A.pedirSubidaMaterialAction("tp1", "application/pdf", 16 * 1024 * 1024)).toMatchObject({ ok: false });
+    expect(await A.pedirSubidaMaterialAction("../x", "application/pdf", 1000)).toMatchObject({ ok: false });
+    expect(M.urlSubidaMaterial).not.toHaveBeenCalled();
+  });
+
+  it("con el tope de archivos ya lleno no pide enlace", async () => {
+    M.materialesDeTp.mockResolvedValue(Array.from({ length: 5 }, (_, i) => ({ id: `m${i}` })));
+    expect(await A.pedirSubidaMaterialAction("tp1", "application/pdf", 1000)).toMatchObject({ ok: false });
+    expect(M.urlSubidaMaterial).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmarMaterialAction", () => {
+  it("cuenta las páginas del PDF y lo anota con el espacio de la sesión", async () => {
+    M.crearMaterial.mockResolvedValue({ ok: true, material: { id: "m1" } });
+    const r = await A.confirmarMaterialAction("tp1", claveMat("tp1"), "  Cuadernillo  ");
+    expect(r).toEqual({ ok: true });
+    expect(M.contarPaginasPdf).toHaveBeenCalled();
+    expect(M.crearMaterial).toHaveBeenCalledWith("ws1", "tp1", {
+      titulo: "Cuadernillo",
+      clave: claveMat("tp1"),
+      tipo: "application/pdf",
+      tamano: 2000,
+      paginas: 10,
+    });
+    expect(M.borrarMaterial).not.toHaveBeenCalled();
+  });
+
+  it("una foto no cuenta páginas", async () => {
+    M.crearMaterial.mockResolvedValue({ ok: true, material: { id: "m1" } });
+    await A.confirmarMaterialAction("tp1", claveMat("tp1", "m1", "jpg"), "Hoja 1");
+    expect(M.contarPaginasPdf).not.toHaveBeenCalled();
+    expect(M.crearMaterial).toHaveBeenCalledWith("ws1", "tp1", expect.objectContaining({ tipo: "image/jpeg", paginas: null }));
+  });
+
+  it("un PDF de 120 páginas devuelve error y borra el objeto del almacén", async () => {
+    M.contarPaginasPdf.mockResolvedValue(120);
+    M.crearMaterial.mockResolvedValue({ ok: false, error: "El material del TP puede tener hasta 100 páginas en total." });
+    const r = await A.confirmarMaterialAction("tp1", claveMat("tp1"), "Libro entero");
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("100 páginas") });
+    expect(M.borrarMaterial).toHaveBeenCalledWith(claveMat("tp1"));
+  });
+
+  it("si crearMaterial rechaza por el peso total, también borra el objeto (R18)", async () => {
+    M.crearMaterial.mockResolvedValue({ ok: false, error: "El material del TP no puede pasar de 14 MB en total." });
+    expect(await A.confirmarMaterialAction("tp1", claveMat("tp1"), "x")).toMatchObject({ ok: false });
+    expect(M.borrarMaterial).toHaveBeenCalledWith(claveMat("tp1"));
+  });
+
+  it("un PDF que no se puede abrir se borra y se avisa", async () => {
+    M.contarPaginasPdf.mockRejectedValue(new Error("PDF_INVALIDO"));
+    expect(await A.confirmarMaterialAction("tp1", claveMat("tp1"), "x")).toMatchObject({ ok: false });
+    expect(M.borrarMaterial).toHaveBeenCalledWith(claveMat("tp1"));
+    expect(M.crearMaterial).not.toHaveBeenCalled();
+  });
+
+  it("con una clave de otro TP: error, sin leer, sin anotar y sin borrar nada (R15)", async () => {
+    const r = await A.confirmarMaterialAction("tp1", claveMat("tp2"), "x");
+    expect(r).toMatchObject({ ok: false });
+    expect(M.leerObjeto).not.toHaveBeenCalled();
+    expect(M.crearMaterial).not.toHaveBeenCalled();
+    expect(M.borrarMaterial).not.toHaveBeenCalled();
+  });
+
+  it("un TP de otro espacio: error sin leer ni borrar", async () => {
+    M.tpEsDelEspacio.mockResolvedValue(false);
+    expect(await A.confirmarMaterialAction("tp1", claveMat("tp1"), "x")).toMatchObject({ ok: false });
+    expect(M.leerObjeto).not.toHaveBeenCalled();
+    expect(M.borrarMaterial).not.toHaveBeenCalled();
+  });
+
+  it("si el archivo no llegó al almacén, avisa sin anotar", async () => {
+    M.leerObjeto.mockRejectedValue(Object.assign(new Error("NoSuchKey"), { name: "NoSuchKey" }));
+    expect(await A.confirmarMaterialAction("tp1", claveMat("tp1"), "x")).toMatchObject({ ok: false });
+    expect(M.crearMaterial).not.toHaveBeenCalled();
+  });
+});
+
+describe("borrarMaterialAction", () => {
+  it("borra la fila con el espacio de la sesión y después el objeto", async () => {
+    M.borrarMaterialDeTp.mockResolvedValue({ ok: true, clave: claveMat("tp1") });
+    expect(await A.borrarMaterialAction("tp1", "m1")).toEqual({ ok: true });
+    expect(M.borrarMaterialDeTp).toHaveBeenCalledWith("ws1", "tp1", "m1");
+    expect(M.borrarMaterial).toHaveBeenCalledWith(claveMat("tp1"));
+  });
+
+  it("si no es suyo no borra nada del almacén", async () => {
+    M.borrarMaterialDeTp.mockResolvedValue({ ok: false, error: "No encontramos ese material." });
+    expect(await A.borrarMaterialAction("tp1", "m1")).toMatchObject({ ok: false });
+    expect(M.borrarMaterial).not.toHaveBeenCalled();
+  });
+});
+
+describe("sugerirCriteriosAction", () => {
+  it("pasa el espacio de la sesión y devuelve la sugerencia", async () => {
+    const sugerencia = { expectativas: "x", consignas: [], avisos: [] };
+    M.sugerirCriterios.mockResolvedValue({ ok: true, sugerencia });
+    expect(await A.sugerirCriteriosAction("tp1")).toEqual({ ok: true, sugerencia });
+    expect(M.sugerirCriterios).toHaveBeenCalledWith("ws1", "tp1");
+  });
+
+  it("sin la clave del servicio no llama", async () => {
+    M.conClave.mockReturnValue(false);
+    expect(await A.sugerirCriteriosAction("tp1")).toEqual({ ok: false, error: "La corrección automática no está disponible por ahora." });
+    expect(M.sugerirCriterios).not.toHaveBeenCalled();
   });
 });
