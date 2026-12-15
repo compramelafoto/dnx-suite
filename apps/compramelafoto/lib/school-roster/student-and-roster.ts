@@ -23,7 +23,7 @@ export async function findStudentInSchoolWithDniMeta(
   if (normDni) {
     const byDniRows = await tx.$queryRaw<{ id: number }[]>(Prisma.sql`
       SELECT s.id
-      FROM "SchoolStudent" s
+      FROM "Student" s
       WHERE s."schoolId" = ${schoolId}
         AND regexp_replace(lower(trim(coalesce(s.dni, ''))), '[\\s\\.\\-_]', '', 'g') = ${normDni}
       LIMIT 3

@@ -177,10 +177,10 @@ export default function PreventaSchoolStudentSection({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(typeof data?.error === "string" ? data.error : "No se pudo guardar");
+        throw new Error(typeof data?.error === "string" ? data.error : "Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
       }
       const id = data?.rosterEntry?.id;
-      if (typeof id !== "number") throw new Error("Respuesta inválida del servidor");
+      if (typeof id !== "number") throw new Error("Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
       setSelectedSnapshot({
         studentId:
           typeof data?.rosterEntry?.studentId === "number"
@@ -216,7 +216,7 @@ export default function PreventaSchoolStudentSection({
       setManualOpen(false);
       if (plan.showRosterSearch && canSearchByQuery) await loadRoster();
     } catch (err) {
-      setManualError(err instanceof Error ? err.message : "Error");
+      setManualError(err instanceof Error ? err.message : "Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
     } finally {
       setManualLoading(false);
     }

@@ -325,6 +325,6 @@ export async function POST(
     return NextResponse.json(result);
   } catch (e) {
     console.error("POST /api/public/album/[slug]/student-roster:", e);
-    return NextResponse.json({ error: "No se pudo guardar el alumno" }, { status: 500 });
+    return NextResponse.json({ error: "Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos." }, { status: 500 });
   }
 }
