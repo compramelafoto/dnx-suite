@@ -1,0 +1,351 @@
+import "server-only";
+import { prisma, Prisma } from "@repo/db";
+import {
+  CRITERIOS_GENERALES_POR_DEFECTO,
+  MAX_CARACTERES_COMENTARIO_EJEMPLO,
+  MAX_CARACTERES_REGLA,
+  MAX_CARACTERES_RESPUESTA_EJEMPLO,
+  MAX_EJEMPLOS,
+  MAX_EJEMPLOS_POR_CONSIGNA,
+  MAX_REGLAS,
+  resolverCriterios,
+  type ClaveCriterio,
+} from "./tp-ia";
+import type { EjemploIa } from "./tp-ia-pedido";
+import type { PropuestaIa } from "./tp-ia-respuesta";
+
+/**
+ * Lo que la corrección automática aprende de cada docente: sus criterios por defecto, sus reglas
+ * por materia, ejemplos de sus correcciones aprobadas y la diferencia entre la propuesta y lo que
+ * ella aprobó.
+ *
+ * El aprendizaje es de cada docente: todo se filtra por `(workspaceId, userId)` y, reglas y
+ * ejemplos, también por materia. Nunca se mezclan docentes, ni del mismo espacio.
+ *
+ * Privacidad (menores): la respuesta de un ejemplo sale SOLO de la transcripción que hizo la IA
+ * (que ya escribe [nombre] en lugar de los nombres); nunca de texto escrito por la docente ni de
+ * datos del estudiante. Si no hay transcripción, el ejemplo no se usa.
+ */
+
+// ── Puras ────────────────────────────────────────────────────────────────
+
+function palabras(t: string): Set<string> {
+  const limpio = t
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
+  return new Set((limpio.match(/[a-z0-9ñ]+/g) ?? []).filter((p) => p.length >= 4));
+}
+
+/** Jaccard de las palabras de 4 letras o más, sin tildes ni mayúsculas. */
+export function similitud(a: string, b: string): number {
+  const pa = palabras(a);
+  const pb = palabras(b);
+  if (pa.size === 0 && pb.size === 0) return 0;
+  let comunes = 0;
+  for (const p of pa) if (pb.has(p)) comunes++;
+  return comunes / (pa.size + pb.size - comunes);
+}
+
+const SIMILITUD_MINIMA = 0.2;
+
+export type CandidatoEjemplo = {
+  consignaId: string;
+  consignaTexto: string;
+  respuesta: string;
+  puntaje: number;
+  comentario: string | null;
+  aprobadaAt: Date;
+};
+
+function recortar(t: string, max: number): string {
+  const limpio = t.trim();
+  return limpio.length > max ? `${limpio.slice(0, max - 1)}…` : limpio;
+}
+
+/**
+ * Primero, para cada consigna objetivo, hasta 2 de la misma consigna (las más nuevas); después
+ * completa cada una con consignas parecidas (similitud ≥ 0,2, las más parecidas y nuevas primero).
+ * Nunca más de `MAX_EJEMPLOS` en total ni un candidato repetido.
+ */
+export function elegirEjemplos(
+  candidatos: CandidatoEjemplo[],
+  objetivo: { consignaId: string; texto: string }[],
+): EjemploIa[] {
+  const porFecha = [...candidatos].sort((a, b) => b.aprobadaAt.getTime() - a.aprobadaAt.getTime());
+  const usados = new Set<CandidatoEjemplo>();
+  const cuantos = new Map<string, number>();
+  const elegidos: CandidatoEjemplo[] = [];
+  const tomar = (c: CandidatoEjemplo, consignaId: string) => {
+    usados.add(c);
+    elegidos.push(c);
+    cuantos.set(consignaId, (cuantos.get(consignaId) ?? 0) + 1);
+  };
+  const lleno = (consignaId: string) => (cuantos.get(consignaId) ?? 0) >= MAX_EJEMPLOS_POR_CONSIGNA;
+
+  for (const o of objetivo) {
+    for (const c of porFecha) {
+      if (elegidos.length >= MAX_EJEMPLOS || lleno(o.consignaId)) break;
+      if (!usados.has(c) && c.consignaId === o.consignaId) tomar(c, o.consignaId);
+    }
+  }
+  for (const o of objetivo) {
+    const parecidos = porFecha
+      .filter((c) => !usados.has(c) && c.consignaId !== o.consignaId)
+      .map((c) => ({ c, s: similitud(c.consignaTexto, o.texto) }))
+      .filter((x) => x.s >= SIMILITUD_MINIMA)
+      .sort((a, b) => b.s - a.s); // estable: a igual similitud quedan las más nuevas primero
+    for (const { c } of parecidos) {
+      if (elegidos.length >= MAX_EJEMPLOS || lleno(o.consignaId)) break;
+      if (!usados.has(c)) tomar(c, o.consignaId);
+    }
+  }
+
+  return elegidos.map((c) => ({
+    consignaTexto: c.consignaTexto,
+    respuesta: recortar(c.respuesta, MAX_CARACTERES_RESPUESTA_EJEMPLO),
+    puntaje: c.puntaje,
+    comentario: c.comentario === null ? null : recortar(c.comentario, MAX_CARACTERES_COMENTARIO_EJEMPLO) || null,
+  }));
+}
+
+export type DiferenciaIa = {
+  difNota: number | null;
+  devolucionReescrita: boolean;
+  consignas: Record<string, { difPuntaje: number | null; comentarioCambiado: boolean }>;
+  sinCambios: boolean;
+};
+
+const sinEspaciosDeMas = (t: string | null | undefined) => (t ?? "").trim().replace(/\s+/g, " ");
+const dosDecimales = (x: number) => Math.round(x * 100) / 100 + 0;
+
+/** Qué cambió la docente respecto de la propuesta. `difNota` y `difPuntaje` son aprobado − IA. */
+export function diferenciaConIa(
+  propuesta: PropuestaIa,
+  notaIa: number | null,
+  aprobado: {
+    puntajes: Record<string, { puntaje: number | null; comentario: string | null }>;
+    nota: number | null;
+    devolucion: string | null;
+  },
+): DiferenciaIa {
+  const consignas: DiferenciaIa["consignas"] = {};
+  for (const c of propuesta.consignas) {
+    const a = aprobado.puntajes[c.consignaId];
+    const puntaje = typeof a?.puntaje === "number" ? a.puntaje : null;
+    consignas[c.consignaId] = {
+      difPuntaje: puntaje === null ? null : dosDecimales(puntaje - c.puntaje),
+      comentarioCambiado: sinEspaciosDeMas(a?.comentario) !== sinEspaciosDeMas(c.comentario),
+    };
+  }
+  const difNota = notaIa !== null && aprobado.nota !== null ? dosDecimales(aprobado.nota - notaIa) : null;
+  const notaCambiada = difNota !== null ? difNota !== 0 : (notaIa === null) !== (aprobado.nota === null);
+  const devolucionReescrita = sinEspaciosDeMas(aprobado.devolucion) !== sinEspaciosDeMas(propuesta.devolucion);
+  const sinCambios =
+    !notaCambiada &&
+    !devolucionReescrita &&
+    Object.values(consignas).every((c) => c.difPuntaje === 0 && !c.comentarioCambiado);
+  return { difNota, devolucionReescrita, consignas, sinCambios };
+}
+
+// ── Lectura de lo guardado ───────────────────────────────────────────────
+
+const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** Lo mínimo de la propuesta guardada que hace falta acá; si no tiene esa forma, null. */
+function leerPropuesta(v: unknown): PropuestaIa | null {
+  if (!esObjeto(v) || !Array.isArray(v.consignas)) return null;
+  const consignas: PropuestaIa["consignas"] = [];
+  for (const c of v.consignas) {
+    if (!esObjeto(c) || typeof c.consignaId !== "string" || typeof c.puntaje !== "number") return null;
+    consignas.push({
+      ...(c as PropuestaIa["consignas"][number]),
+      transcripcion: typeof c.transcripcion === "string" ? c.transcripcion : "",
+      comentario: typeof c.comentario === "string" ? c.comentario : "",
+    });
+  }
+  return {
+    consignas,
+    fueraDelApunte: Array.isArray(v.fueraDelApunte) ? (v.fueraDelApunte as PropuestaIa["fueraDelApunte"]) : [],
+    alertas: Array.isArray(v.alertas) ? (v.alertas as PropuestaIa["alertas"]) : [],
+    devolucion: typeof v.devolucion === "string" ? v.devolucion : "",
+  };
+}
+
+function leerPuntajes(v: unknown): Record<string, { puntaje: number | null; comentario: string | null }> {
+  if (!esObjeto(v)) return {};
+  const out: Record<string, { puntaje: number | null; comentario: string | null }> = {};
+  for (const [id, p] of Object.entries(v)) {
+    if (!esObjeto(p)) continue;
+    out[id] = {
+      puntaje: typeof p.puntaje === "number" ? p.puntaje : null,
+      comentario: typeof p.comentario === "string" ? p.comentario : null,
+    };
+  }
+  return out;
+}
+
+const num = (d: Prisma.Decimal | null | undefined): number | null =>
+  d === null || d === undefined ? null : Number(d.toString());
+
+// ── Preferencias (criterios por defecto de la docente) ───────────────────
+
+export async function preferenciasDe(
+  workspaceId: string,
+  userId: number,
+): Promise<{ criterios: Record<ClaveCriterio, boolean>; criteriosGenerales: string }> {
+  const fila = await prisma.docentePreferenciaIa.findUnique({ where: { workspaceId_userId: { workspaceId, userId } } });
+  return {
+    criterios: resolverCriterios(fila?.criterios ?? null, null),
+    criteriosGenerales: fila?.criteriosGenerales?.trim() || CRITERIOS_GENERALES_POR_DEFECTO,
+  };
+}
+
+export async function guardarPreferencias(
+  workspaceId: string,
+  userId: number,
+  d: { criterios: Record<string, boolean>; criteriosGenerales: string | null },
+): Promise<void> {
+  // Sólo claves conocidas y booleanas.
+  const criterios = resolverCriterios(d.criterios, null) as Prisma.InputJsonValue;
+  const criteriosGenerales = d.criteriosGenerales?.trim() || null;
+  await prisma.docentePreferenciaIa.upsert({
+    where: { workspaceId_userId: { workspaceId, userId } },
+    create: { workspaceId, userId, criterios, criteriosGenerales },
+    update: { criterios, criteriosGenerales },
+  });
+}
+
+// ── Reglas por materia ───────────────────────────────────────────────────
+
+export async function reglasDe(workspaceId: string, userId: number, materia: string): Promise<{ id: string; texto: string }[]> {
+  return prisma.docenteReglaIa.findMany({
+    where: { workspaceId, userId, materia },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, texto: true },
+  });
+}
+
+function validarRegla(texto: string): { ok: true; texto: string } | { ok: false; error: string } {
+  const t = texto.trim();
+  if (t === "") return { ok: false, error: "Escribí la regla." };
+  if (t.length > MAX_CARACTERES_REGLA) {
+    return { ok: false, error: `La regla puede tener hasta ${MAX_CARACTERES_REGLA} caracteres. Probá decirla más corta.` };
+  }
+  return { ok: true, texto: t };
+}
+
+export async function agregarRegla(
+  workspaceId: string,
+  userId: number,
+  materia: string,
+  texto: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const v = validarRegla(texto);
+  if (!v.ok) return v;
+  const ya = await prisma.docenteReglaIa.count({ where: { workspaceId, userId, materia } });
+  if (ya >= MAX_REGLAS) {
+    return { ok: false, error: `Ya tenés ${MAX_REGLAS} reglas para esta materia. Borrá o cambiá alguna para sumar otra.` };
+  }
+  await prisma.docenteReglaIa.create({ data: { workspaceId, userId, materia, texto: v.texto } });
+  return { ok: true };
+}
+
+export async function borrarRegla(workspaceId: string, userId: number, id: string): Promise<void> {
+  await prisma.docenteReglaIa.deleteMany({ where: { id, workspaceId, userId } });
+}
+
+export async function editarRegla(
+  workspaceId: string,
+  userId: number,
+  id: string,
+  texto: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const v = validarRegla(texto);
+  if (!v.ok) return v;
+  const r = await prisma.docenteReglaIa.updateMany({ where: { id, workspaceId, userId }, data: { texto: v.texto } });
+  if (r.count === 0) return { ok: false, error: "No encontramos esa regla. Puede que ya la hayas borrado." };
+  return { ok: true };
+}
+
+// ── Ejemplos de correcciones aprobadas ───────────────────────────────────
+
+const MAX_CORRECCIONES_LEIDAS = 60;
+
+/**
+ * Ejemplos para una corrección: de las últimas correcciones aprobadas por ESA docente en ESE
+ * espacio y ESA materia que tengan propuesta de la IA. La respuesta es la transcripción de la IA;
+ * el puntaje y el comentario, los que aprobó la docente. No se lee nada del estudiante.
+ */
+export async function ejemplosPara(args: {
+  workspaceId: string;
+  docenteUserId: number;
+  materia: string;
+  excluirEntregaId: string;
+  objetivo: { consignaId: string; texto: string }[];
+}): Promise<EjemploIa[]> {
+  const correcciones = await prisma.docenteCorreccion.findMany({
+    where: {
+      aprobadaPorUserId: args.docenteUserId,
+      aprobadaAt: { not: null },
+      entregaId: { not: args.excluirEntregaId },
+      entrega: {
+        tp: { evaluacion: { curso: { workspaceId: args.workspaceId, materia: args.materia } } },
+        correccionIa: { propuesta: { not: Prisma.DbNull } },
+      },
+    },
+    orderBy: { aprobadaAt: "desc" },
+    take: MAX_CORRECCIONES_LEIDAS,
+    include: { entrega: { include: { correccionIa: true, tp: { include: { consignas: true } } } } },
+  });
+
+  const candidatos: CandidatoEjemplo[] = [];
+  for (const cor of correcciones) {
+    if (!cor.aprobadaAt) continue;
+    const propuesta = leerPropuesta(cor.entrega.correccionIa?.propuesta);
+    if (!propuesta) continue;
+    const aprobados = leerPuntajes(cor.puntajes);
+    const textoDe = new Map(cor.entrega.tp.consignas.map((c) => [c.id, c.texto]));
+    for (const c of propuesta.consignas) {
+      const consignaTexto = textoDe.get(c.consignaId);
+      const aprobado = aprobados[c.consignaId];
+      const respuesta = c.transcripcion.trim();
+      if (!consignaTexto || !respuesta || typeof aprobado?.puntaje !== "number") continue;
+      candidatos.push({
+        consignaId: c.consignaId,
+        consignaTexto,
+        respuesta,
+        puntaje: aprobado.puntaje,
+        comentario: aprobado.comentario,
+        aprobadaAt: cor.aprobadaAt,
+      });
+    }
+  }
+  return elegirEjemplos(candidatos, args.objetivo);
+}
+
+// ── Diferencia entre la propuesta y lo aprobado ──────────────────────────
+
+/** Calcula y guarda la diferencia. No lanza nunca: si algo falla, lo anota en consola y sigue. */
+export async function registrarDiferencia(entregaId: string): Promise<void> {
+  try {
+    const [ia, cor] = await Promise.all([
+      prisma.docenteCorreccionIa.findUnique({ where: { entregaId } }),
+      prisma.docenteCorreccion.findUnique({ where: { entregaId } }),
+    ]);
+    if (!ia || !cor?.aprobadaAt) return;
+    const propuesta = leerPropuesta(ia.propuesta);
+    if (!propuesta) return;
+    const diferencia = diferenciaConIa(propuesta, num(ia.notaIa), {
+      puntajes: leerPuntajes(cor.puntajes),
+      nota: num(cor.notaFinal) ?? num(cor.notaSugerida),
+      devolucion: cor.devolucion,
+    });
+    await prisma.docenteCorreccionIa.update({
+      where: { entregaId },
+      data: { diferencia: diferencia as unknown as Prisma.InputJsonValue },
+    });
+  } catch (e) {
+    console.error("[registro-docente] no se pudo registrar la diferencia con la propuesta", entregaId, e);
+  }
+}
