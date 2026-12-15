@@ -53,6 +53,19 @@ export const PRIVACY_SECTIONS = [
 Meta trata estos datos según sus propias condiciones como encargado del tratamiento y puede procesarlos fuera de Argentina, con las garantías que exige la Ley 25.326.`,
   },
   {
+    id: "claude",
+    title: "Conector con Claude (inteligencia artificial)",
+    content: `Si sos fotógrafo, podés conectar tu cuenta con Claude, el asistente de inteligencia artificial de Anthropic, para consultar tus ventas con preguntas en lenguaje normal. Es opcional y solo se activa si vos lo autorizás con el botón «Permitir».
+
+- **Qué datos ve Claude:** únicamente los de tu cuenta: tus álbumes, sus enlaces y vencimientos, tus ventas, tus pedidos (pagos y sin pagar) y la cantidad de interesados y avisos de cada álbum. De tus compradores ve como mucho el nombre de pila; **nunca su correo ni su teléfono**. No ve las fotos, ni datos biométricos, ni datos de otros fotógrafos.
+- **Qué puede hacer:** por ahora solo leer. No puede crear, modificar ni borrar nada, ni enviar mensajes a nadie.
+- **Qué guardamos nosotros:** el registro de la conexión (qué aplicación conectaste, cuándo y la última vez que se usó) y un permiso cifrado que vence solo. No guardamos tus conversaciones con Claude.
+- **Qué hace Anthropic:** las respuestas que Claude arma con tus datos quedan en tu conversación, dentro de tu cuenta de Claude, y Anthropic las trata según sus propias condiciones y su política de privacidad.
+- **Cómo desconectarlo:** en tu panel, en Configuración → Conexiones, con el botón «Desconectar», o quitando el conector desde Claude. Desde ese momento Claude deja de ver tus datos.
+
+Más información en [la guía del conector](/blog/conectar-compramelafoto-con-claude). Ante cualquier duda, escribinos a ${CONTACT_EMAIL}.`,
+  },
+  {
     id: "plazos",
     title: "Plazos de conservación",
     content: `- **Cuentas:** mientras estén activas; tras supresión solicitada, datos mínimos para obligaciones legales.
