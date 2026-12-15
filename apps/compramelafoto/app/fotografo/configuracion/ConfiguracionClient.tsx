@@ -922,6 +922,16 @@ export default function ConfiguracionClient({
             <p className="text-gray-600">
               {pageSubtitle}
             </p>
+            <p className="mt-2 text-sm text-gray-600">
+              Claude:{" "}
+              <Link href="/fotografo/configuracion/conexiones" className="text-[#c27b3d] hover:underline">
+                Conexiones
+              </Link>
+              {" · "}
+              <Link href="/fotografo/recordatorios" className="text-[#c27b3d] hover:underline">
+                Recordatorios
+              </Link>
+            </p>
           </div>
 
           {isConfigLegacyTab(activeTab) && (

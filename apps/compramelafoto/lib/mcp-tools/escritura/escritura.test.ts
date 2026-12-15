@@ -15,6 +15,7 @@ import { crearAlbumTool, guiaCrearAlbumTool, regaloPorImpresaTool, type Escritur
 import { guiaCrearAlbum } from "./guia-crear-album";
 import { NOMBRES_CONECTOR, NOMBRES_EXCLUIDOS, NOMBRES_NO_REVERSIBLES } from "./nombres";
 import { codigoDeConfirmacion, type McpBotTool } from "./puente";
+import { prepararRecordatorioTool, type RecordatorioDeps } from "./recordatorio";
 
 const REDIRECT = "https://claude.ai/api/mcp/auth_callback";
 const VERIFIER = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
@@ -341,5 +342,60 @@ describe("guía y catálogo", () => {
     for (const n of NOMBRES_EXCLUIDOS) assert.ok(!(NOMBRES_CONECTOR as readonly string[]).includes(n), n);
     assert.ok(NOMBRES_NO_REVERSIBLES.has("extender_vencimiento"));
     assert.equal(new Set(NOMBRES_CONECTOR).size, NOMBRES_CONECTOR.length);
+  });
+});
+
+// ---------------------------------------------------------------- preparar_recordatorio
+
+describe("preparar_recordatorio", () => {
+  const clasif = { aptos: [10, 11], omitidos: [{ id: 12, motivo: "pagado" as const }] };
+  function rdeps(over: Partial<RecordatorioDeps> = {}) {
+    const preparados: Array<{ ids: number[]; mensaje: string }> = [];
+    const d: RecordatorioDeps = {
+      issuer: () => ISSUER,
+      evaluar: async () => clasif,
+      preparar: async (_u, ids, mensaje) => {
+        preparados.push({ ids, mensaje });
+        return { ok: true, borradorId: "b1", clasificacion: clasif, mensaje, venceEl: new Date() };
+      },
+      ...over,
+    };
+    return { d, preparados };
+  }
+
+  it("el resumen aclara que no se envía nada, qué se omite y limpia enlaces", async () => {
+    const t = prepararRecordatorioTool(rdeps().d);
+    const txt = await t.describe!(
+      t.input.parse({ pedidos: [10, 11, 12], mensaje: "Te guardé las fotos, mirá https://x.com" }),
+      ACTOR,
+    );
+    assert.match(txt, /borrador de recordatorio para 2 pedidos #10, #11/);
+    assert.match(txt, /Se omiten: pedido #12 \(ya está pagado o cancelado\)/);
+    assert.match(txt, /Texto: «Te guardé las fotos, mirá»/);
+    assert.match(txt, /No se envía nada todavía/);
+    assert.match(txt, /clf\.test\/fotografo\/recordatorios/);
+  });
+
+  it("si ninguno sirve, no arma resumen", async () => {
+    const t = prepararRecordatorioTool(rdeps({ evaluar: async () => ({ aptos: [], omitidos: [{ id: 3, motivo: "baja" }] }) }).d);
+    await assert.rejects(
+      t.describe!(t.input.parse({ pedidos: [3], mensaje: "Hola, te espero con tus fotos" }), ACTOR),
+      /pidió no recibir más recordatorios/,
+    );
+  });
+
+  it("deja el borrador y devuelve el enlace del panel; nunca envía", async () => {
+    const { d, preparados } = rdeps();
+    const t = prepararRecordatorioTool(d);
+    const r = await t.run(t.input.parse({ pedidos: [10, 11, 12], mensaje: "Hola, te espero con tus fotos" }), ACTOR);
+    assert.equal(r.ok, true);
+    assert.match(r.message, /Todavía no se envió nada/);
+    assert.match(r.message, /clf\.test\/fotografo\/recordatorios\/b1/);
+    assert.deepEqual(preparados, [{ ids: [10, 11, 12], mensaje: "Hola, te espero con tus fotos" }]);
+  });
+
+  it("está en el catálogo y no es destructiva", () => {
+    assert.ok((NOMBRES_CONECTOR as readonly string[]).includes("preparar_recordatorio"));
+    assert.ok(!NOMBRES_NO_REVERSIBLES.has("preparar_recordatorio"));
   });
 });

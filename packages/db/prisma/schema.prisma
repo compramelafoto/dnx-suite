@@ -30948,3 +30948,39 @@ model McpOAuthToken {
 
   @@index([userId])
 }
+
+/// Borrador de recordatorio para pedidos sin pagar. Lo prepara Claude (conector) y el
+/// fotógrafo lo revisa, lo edita y lo envía desde su panel. Nunca se envía solo.
+model ClaudeReminderDraft {
+  id          String    @id @default(cuid())
+  /// Fotógrafo dueño de los álbumes de los pedidos.
+  userId      Int
+  message     String
+  orderIds    Int[]
+  /// "PENDING" | "SENT" | "DISCARDED" (vencido = PENDING con expiresAt pasado)
+  status      String    @default("PENDING")
+  expiresAt   DateTime
+  sentAt      DateTime?
+  discardedAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, status])
+}
+
+/// Recordatorio manual enviado a un pedido. Uno solo por pedido (orderId único).
+/// Su id va en el enlace «No quiero más recordatorios» del correo.
+model ManualOrderReminder {
+  id      String   @id @default(cuid())
+  orderId Int      @unique
+  draftId String
+  userId  Int
+  sentAt  DateTime @default(now())
+
+  @@index([userId, sentAt])
+}
+
+/// Correos (en minúscula) que pidieron no recibir más recordatorios de pedidos.
+model OrderReminderOptOut {
+  email     String   @id
+  createdAt DateTime @default(now())
+}
