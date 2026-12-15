@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Avance por curso y libro de temas, contra una base falsa en memoria (sólo lo que usan
@@ -171,6 +171,14 @@ const marca = (cursoId: string, planClaseId: string, fecha: string, estado: "COM
 
 beforeEach(() => H.reset());
 
+// Las pruebas usan fechas de marzo de 2027: «hoy» queda fijo después de esas fechas.
+const HOY = new Date("2027-06-15T15:00:00.000Z");
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(HOY);
+});
+afterAll(() => vi.useRealTimers());
+
 describe("avance por curso", () => {
   it("dos cursos con la misma planificación llevan cada uno su avance", async () => {
     const x = armar();
@@ -208,6 +216,23 @@ describe("avance por curso", () => {
     expect(await marca(x.cursoA, x.c2, "2027-03-04", "COMPLETA")).toEqual({ ok: false, error: "Ese día está cargado sin clase." });
     expect((await A.claseDelDia(WS, x.cursoA, "2027-03-04"))?.sinClase).toEqual({ motivo: "Paro" });
     expect(H.datos.avance).toHaveLength(1);
+  });
+
+  it("no se marca una clase de una fecha futura (en hora argentina)", async () => {
+    const x = armar();
+    const futura = { ok: false, error: "No se puede marcar una clase de una fecha futura." };
+    expect(await marca(x.cursoA, x.c1, "2027-06-16", "COMPLETA")).toEqual(futura);
+    expect(await marca(x.cursoA, x.c1, "2028-01-01", "COMPLETA")).toEqual(futura);
+    expect(H.datos.avance).toHaveLength(0);
+    expect(H.datos.dclase ?? []).toHaveLength(0);
+    // Hoy sí, aunque en UTC ya sea mañana: 15/06 a las 23:30 en Argentina es 16/06 02:30 UTC.
+    vi.setSystemTime(new Date("2027-06-16T02:30:00.000Z"));
+    try {
+      expect(await marca(x.cursoA, x.c1, "2027-06-16", "COMPLETA")).toEqual(futura);
+      expect(await marca(x.cursoA, x.c1, "2027-06-15", "COMPLETA")).toEqual({ ok: true });
+    } finally {
+      vi.setSystemTime(HOY);
+    }
   });
 
   it("no se marca una clase de otra planificación ni en un curso archivado", async () => {

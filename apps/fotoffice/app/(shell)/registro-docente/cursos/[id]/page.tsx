@@ -144,15 +144,20 @@ function SeccionPlanificacion({
           <h2 className="text-lg font-semibold">Planificación</h2>
           {plan ? (
             <p className="text-sm">
-              <Link href={`/registro-docente/planificaciones/${plan.id}`} className="font-medium hover:underline">
-                {plan.titulo}
-              </Link>
+              {/* Planificación, clase de hoy y libro de temas piden permiso de edición. */}
+              {puedeEditar ? (
+                <Link href={`/registro-docente/planificaciones/${plan.id}`} className="font-medium hover:underline">
+                  {plan.titulo}
+                </Link>
+              ) : (
+                <span className="font-medium">{plan.titulo}</span>
+              )}
               {progreso ? <span className="text-[var(--fo-muted)]"> · {progreso}</span> : null}
             </p>
           ) : (
             <p className="text-sm text-[var(--fo-muted)]">
               Este curso no sigue ninguna planificación.{" "}
-              {planes.length === 0 ? (
+              {puedeEditar && planes.length === 0 ? (
                 <Link href="/registro-docente/planificaciones" className="text-[var(--fo-accent)] hover:underline">
                   Armá la primera
                 </Link>
@@ -160,16 +165,18 @@ function SeccionPlanificacion({
             </p>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
-          {plan ? (
-            <Link href={`${base}/clase`} className="fo-btn fo-btn-primary text-sm">
-              Clase de hoy
+        {puedeEditar ? (
+          <div className="flex flex-wrap gap-2">
+            {plan ? (
+              <Link href={`${base}/clase`} className="fo-btn fo-btn-primary text-sm">
+                Clase de hoy
+              </Link>
+            ) : null}
+            <Link href={`${base}/libro-de-temas`} className="fo-btn fo-btn-secondary text-sm">
+              Libro de temas
             </Link>
-          ) : null}
-          <Link href={`${base}/libro-de-temas`} className="fo-btn fo-btn-secondary text-sm">
-            Libro de temas
-          </Link>
-        </div>
+          </div>
+        ) : null}
       </div>
       {puedeEditar && planes.length ? (
         <ElegirPlanificacion

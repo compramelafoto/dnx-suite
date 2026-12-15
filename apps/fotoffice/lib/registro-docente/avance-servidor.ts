@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { aFecha, nombreDeCurso } from "./servidor";
+import { fechaArgentina } from "./asistencia";
 import { obtenerPlanificacion, type PlanCompleto } from "./plan-servidor";
 import { ESTADOS_AVANCE, proximaClase, type EstadoAvance } from "./planificacion";
 
@@ -76,6 +77,8 @@ export async function marcarClase(
   a: { cursoId: string; planClaseId: string; fecha: string; estado: EstadoAvance; nota: string | null },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!FECHA.test(a.fecha)) return { ok: false, error: "La fecha no es válida." };
+  // Se compara como texto «AAAA-MM-DD» contra hoy en Argentina.
+  if (a.fecha > fechaArgentina()) return { ok: false, error: "No se puede marcar una clase de una fecha futura." };
   if (!esEstadoAvance(a.estado)) return { ok: false, error: "Elegí si la clase se dio completa, a medias o se salteó." };
   const curso = await cursoDelEspacio(workspaceId, a.cursoId);
   if (!curso) return { ok: false, error: "Ese curso ya no existe." };
