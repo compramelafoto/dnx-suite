@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildConsentCsp } from "./lib/mcp-oauth/csp.ts";
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.join(appDir, "../..");
@@ -280,7 +281,7 @@ const nextConfig: NextConfig = {
         source: "/conectar/claude",
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
-          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Content-Security-Policy", value: buildConsentCsp(csp) },
           { key: "Cache-Control", value: "no-store" },
         ],
       },
