@@ -3,7 +3,8 @@ import { Anthropic } from "@repo/dnx-bot";
 import { conCosto, sumarUso, usoVacio, type UsoClaude } from "./periodista/costo";
 
 /**
- * La conversación con Claude (Sonnet 5.5) que comparten los agentes (Periodista, Buscador). Puede
+ * La conversación con Claude (Sonnet 5.5) que comparten los agentes (Periodista, Buscador) y la
+ * corrección automática de TP (con fotos y PDF como bloques). Puede
  * buscar con la herramienta de búsqueda web de la API (del lado del servidor de Anthropic, por
  * omisión máx. 5 búsquedas) y contesta un JSON que valida `parsear`: si no parsea, se le pide una
  * vez que lo corrija; si tampoco, falla. Nunca lanza.
@@ -103,9 +104,15 @@ function nombreDeError(e: unknown): string {
   return e instanceof Error ? e.name : "error desconocido";
 }
 
+/** Un bloque del pedido (texto, imagen o documento), para mandar fotos o PDF además del texto. */
+export type BloqueUsuario = Anthropic.Beta.BetaContentBlockParam;
+
 export type Conversacion<T> = {
   sistema: string;
-  pedido: string;
+  /** Texto solo o bloques (texto, imágenes, documentos), que se mandan tal cual. */
+  pedido: string | BloqueUsuario[];
+  /** Por omisión `MODELO_CLAUDE`. */
+  modelo?: string;
   conBusqueda: boolean;
   /** Tope de búsquedas web (sólo con `conBusqueda`). Por omisión 5. */
   maxBusquedas?: number;
@@ -140,7 +147,7 @@ async function conversarSinCosto<T>(input: Conversacion<T>): Promise<ResultadoRe
     try {
       r = await api.beta.messages.create(
         {
-          model: MODELO_CLAUDE,
+          model: input.modelo ?? MODELO_CLAUDE,
           max_tokens: MAX_TOKENS,
           system: [{ type: "text", text: input.sistema, cache_control: { type: "ephemeral" } }],
           messages: mensajes,
