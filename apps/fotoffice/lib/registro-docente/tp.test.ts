@@ -3,7 +3,10 @@ import {
   ALFABETO_CODIGO_TP,
   carpetaDeEntrega,
   claveDeFoto,
+  claveDeMaterial,
   esClaveDeEntrega,
+  esClaveDeFotoTp,
+  esClaveDeMaterial,
   esTarde,
   generarCodigoTp,
   leerPuntaje,
@@ -105,5 +108,23 @@ describe("puedeEditarEntrega", () => {
     expect(puedeEditarEntrega({ estado: "ENTREGADA", tpCerrado: false })).toBe(true);
     expect(puedeEditarEntrega({ estado: "APROBADA", tpCerrado: false })).toBe(false);
     expect(puedeEditarEntrega({ estado: "ENTREGADA", tpCerrado: true })).toBe(false);
+  });
+});
+
+describe("claves de material", () => {
+  it("esClaveDeMaterial acepta la propia y rechaza lo ajeno", () => {
+    const k = claveDeMaterial("tp1", "m1", "application/pdf");
+    expect(k).toBe("registro-docente/tp/tp1/material/m1.pdf");
+    expect(esClaveDeMaterial(k, "tp1")).toBe(true);
+    expect(esClaveDeMaterial(claveDeMaterial("tp1", "m1", "image/png"), "tp1")).toBe(true);
+    expect(esClaveDeMaterial(k, "tp2")).toBe(false);
+    expect(esClaveDeMaterial(claveDeFoto("tp1", "e1", "f1", "image/jpeg"), "tp1")).toBe(false);
+    expect(esClaveDeMaterial("registro-docente/tp/tp1/material/../x.pdf", "tp1")).toBe(false);
+    expect(esClaveDeMaterial("registro-docente/tp/tp1/material/m1.exe", "tp1")).toBe(false);
+    expect(() => claveDeMaterial("tp1", "m1", "text/html")).toThrow();
+  });
+  it("esClaveDeFotoTp ya no acepta una clave de material", () => {
+    expect(esClaveDeFotoTp(claveDeMaterial("tp1", "m1", "image/jpeg"))).toBe(false);
+    expect(esClaveDeFotoTp(claveDeFoto("tp1", "e1", "f1", "image/jpeg"))).toBe(true);
   });
 });

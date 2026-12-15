@@ -130,10 +130,45 @@ export function esClaveDeFotoTp(clave: string): boolean {
   const partes = clave.split("/");
   if (partes.length !== 5 || partes[0] !== "registro-docente" || partes[1] !== "tp") return false;
   if (!partes[2] || !partes[3]) return false;
+  // La carpeta del material del TP no es una entrega.
+  if (partes[3] === CARPETA_MATERIAL) return false;
   const archivo = partes[4];
   const punto = archivo.lastIndexOf(".");
   if (punto <= 0) return false;
   return EXTENSIONES.has(archivo.slice(punto + 1));
+}
+
+const CARPETA_MATERIAL = "material";
+const EXTENSION_MATERIAL: Record<string, string> = { "application/pdf": "pdf", ...EXTENSION };
+const EXTENSIONES_MATERIAL = new Set(Object.values(EXTENSION_MATERIAL));
+
+/** `registro-docente/tp/<tpId>/material/<id>.<pdf|jpg|png|webp>` */
+export function claveDeMaterial(tpId: string, id: string, tipo: string): string {
+  const ext = EXTENSION_MATERIAL[tipo];
+  if (!ext) throw new Error("Tipo de material no permitido.");
+  return `registro-docente/tp/${tpId}/${CARPETA_MATERIAL}/${id}.${ext}`;
+}
+
+/** Extensión que corresponde a un tipo de material permitido, o null. */
+export function extensionDeTipoMaterial(tipo: string): string | null {
+  return EXTENSION_MATERIAL[tipo] ?? null;
+}
+
+/** ¿Es una clave de material de ESE TP? Una sola carpeta, sin `..`. */
+export function esClaveDeMaterial(clave: string, tpId: string): boolean {
+  const prefijo = `registro-docente/tp/${tpId}/${CARPETA_MATERIAL}/`;
+  if (!tpId || !clave.startsWith(prefijo)) return false;
+  const resto = clave.slice(prefijo.length);
+  if (!resto || resto.includes("/") || resto.includes("..")) return false;
+  const punto = resto.lastIndexOf(".");
+  if (punto <= 0) return false;
+  return EXTENSIONES_MATERIAL.has(resto.slice(punto + 1));
+}
+
+/** Forma general de una clave de material (sin saber de qué TP). */
+export function esClaveDeMaterialGeneral(clave: string): boolean {
+  const partes = clave.split("/");
+  return partes.length === 5 && !!partes[2] && esClaveDeMaterial(clave, partes[2]);
 }
 
 export function esClaveDeEntrega(clave: string, tpId: string, entregaId: string): boolean {

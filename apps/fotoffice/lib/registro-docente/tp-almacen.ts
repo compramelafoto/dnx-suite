@@ -12,7 +12,15 @@ import {
   clienteR2Privado,
   esNoEncontrado,
 } from "@/lib/ficha/adjuntos-r2";
-import { MAX_BYTES_FOTO, TIPOS_FOTO, esClaveDeFotoTp, extensionDeTipoFoto } from "./tp";
+import {
+  MAX_BYTES_FOTO,
+  TIPOS_FOTO,
+  esClaveDeFotoTp,
+  esClaveDeMaterialGeneral,
+  extensionDeTipoFoto,
+  extensionDeTipoMaterial,
+} from "./tp";
+import { MAX_BYTES_MATERIAL, TIPOS_MATERIAL } from "./tp-ia";
 
 /**
  * Fotos de la entrega de un TP, en el bucket PRIVADO (sin dominio público): sólo se leen
@@ -89,4 +97,67 @@ export async function borrarFoto(clave: string): Promise<void> {
     if (esNoEncontrado(err)) return;
     throw err;
   }
+}
+
+// ── Material del TP (apuntes que la docente le da a la corrección automática) ──
+
+function claveMaterialSegura(clave: string): string {
+  if (!esClaveDeMaterialGeneral(clave)) throw new Error("La clave del material no es válida.");
+  return clave;
+}
+
+/** PUT firmado por 10 min con tipo y tamaño dentro de la firma (hasta MAX_BYTES_MATERIAL). */
+export async function urlSubidaMaterial(clave: string, tipo: string, tamano: number): Promise<string> {
+  claveMaterialSegura(clave);
+  if (!(TIPOS_MATERIAL as readonly string[]).includes(tipo)) {
+    throw new Error("Ese tipo de archivo no se puede subir. Usá PDF, JPG, PNG o WebP.");
+  }
+  if (!clave.endsWith(`.${extensionDeTipoMaterial(tipo)}`)) {
+    throw new Error("La extensión de la clave no coincide con el tipo de archivo.");
+  }
+  if (!Number.isFinite(tamano) || tamano <= 0 || tamano > MAX_BYTES_MATERIAL) {
+    throw new Error("El archivo está vacío o pesa más de lo permitido.");
+  }
+  const cmd = new PutObjectCommand({
+    Bucket: bucketR2Privado(),
+    Key: clave,
+    ContentType: tipo,
+    ContentLength: tamano,
+  });
+  return getSignedUrl(clienteR2Privado(), cmd, {
+    expiresIn: SEGUNDOS_SUBIDA,
+    signableHeaders: new Set(["content-type", "content-length"]),
+  });
+}
+
+/** GET firmado por 15 min, para ver el material en pantalla. */
+export async function urlVistaMaterial(clave: string): Promise<string> {
+  const cmd = new GetObjectCommand({
+    Bucket: bucketR2Privado(),
+    Key: claveMaterialSegura(clave),
+    ResponseContentDisposition: "inline",
+  });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_VISTA });
+}
+
+/** Idempotente: borrar algo que ya no está no es un error. */
+export async function borrarMaterial(clave: string): Promise<void> {
+  try {
+    await clienteR2Privado().send(
+      new DeleteObjectCommand({ Bucket: bucketR2Privado(), Key: claveMaterialSegura(clave) }),
+    );
+  } catch (err) {
+    if (esNoEncontrado(err)) return;
+    throw err;
+  }
+}
+
+/** Lee los bytes de una foto de entrega o de un material (nada más). */
+export async function leerObjeto(clave: string): Promise<Uint8Array> {
+  if (!esClaveDeFotoTp(clave) && !esClaveDeMaterialGeneral(clave)) {
+    throw new Error("La clave del archivo no es válida.");
+  }
+  const r = await clienteR2Privado().send(new GetObjectCommand({ Bucket: bucketR2Privado(), Key: clave }));
+  if (!r.Body) throw new Error("El archivo está vacío.");
+  return r.Body.transformToByteArray();
 }
