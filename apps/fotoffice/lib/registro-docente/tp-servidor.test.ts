@@ -419,6 +419,32 @@ describe("guardarCorreccion", () => {
     expect(B.escrituras).toEqual([]);
   });
 
+  it("ya aprobada, guardar sin aprobar devuelve error y no escribe", async () => {
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    B.escrituras.length = 0;
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "4", devolucion: "" }, 7, false);
+    expect(r).toEqual({ ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." });
+    expect(B.escrituras).toEqual([]);
+    expect(num(d("docenteCorreccion")[0]!.notaFinal)).toBe(9);
+    expect(num(d("docenteNota")[0]!.valor)).toBe(9);
+  });
+
+  it("ya aprobada, volver a aprobar actualiza corrección y planilla juntas", async () => {
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "6", devolucion: "Revisado" }, 8, true);
+    expect(r).toEqual({ ok: true });
+    const co = d("docenteCorreccion");
+    expect(co).toHaveLength(1);
+    expect(num(co[0]!.notaFinal)).toBe(6);
+    expect(co[0]!.aprobadaPorUserId).toBe(8);
+    const notas = d("docenteNota");
+    expect(notas).toHaveLength(1);
+    expect(num(notas[0]!.valor)).toBe(6);
+    expect(notas[0]!.devolucion).toBe("Revisado");
+    const b = await S.bandejaTp("ws-1", "tp-1");
+    expect(b.filas.find((f) => f.estudiante.id === "e-zeta")!.nota).toBe(6);
+  });
+
   it("una entrega en borrador no se puede corregir", async () => {
     d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado = "BORRADOR";
     const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "" }, 7, true);

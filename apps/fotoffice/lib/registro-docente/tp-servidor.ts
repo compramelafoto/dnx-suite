@@ -378,6 +378,10 @@ export async function guardarCorreccion(
 ): Promise<Resultado> {
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
   if (entrega.estado === "BORRADOR") return { ok: false, error: "La entrega todavía no fue enviada." };
+  // Guardar sin aprobar una ya aprobada dejaría la bandeja y la planilla con notas distintas.
+  if (entrega.estado === "APROBADA" && !aprobar) {
+    return { ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." };
+  }
   const tp = await tpDelEspacio(workspaceId, entrega.tpId);
   const [consignas, estudiante, curso] = await Promise.all([
     consignasDe(tp.id),
