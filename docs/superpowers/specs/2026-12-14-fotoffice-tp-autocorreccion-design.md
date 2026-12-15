@@ -289,12 +289,21 @@ ella**. Pidió estos cambios:
   - ¿La ortografía baja puntaje? (sí o no);
   - ¿Se exige vocabulario histórico?;
   - ¿Cuenta la prolijidad y la presentación?;
-  - ¿Responder fuera del texto del material baja puntaje?;
   - ¿Se acepta respuesta parcial con puntaje parcial?
+  - ¿La IA puede consultar fuentes fuera del cuadernillo para verificar lo que el alumno agregó?
+    (sí o no; ver abajo).
   Cada criterio tiene un valor por defecto que la docente guarda como suyo, y en cada TP puede
   cambiarlo. Los criterios elegidos van en el pedido a la IA y quedan guardados con la corrección,
   para saber con qué reglas se corrigió. Se relaciona con las «reglas de la docente» de la sección
   anterior: los criterios son una lista cerrada de interruptores; las reglas son texto libre.
+
+- **Lo que el alumno agrega por fuera del material.** No se castiga ni se premia solo. La IA marca
+  en la propuesta, aparte, cada dato o idea que no está en el material («Información fuera del
+  apunte») y dice si le parece correcta, dudosa o incorrecta. La docente decide, en cada caso, si
+  suma, no cuenta o resta. Si la docente habilitó el criterio de fuentes externas, la IA puede
+  verificar ese dato con conocimiento general o una búsqueda, y cita de dónde lo sacó; si no lo
+  habilitó, solo lo marca. La decisión de la docente queda guardada y alimenta las «reglas
+  sugeridas» (por ejemplo, «siempre sumás cuando agregan un dato correcto»).
 
 **Datos:** `DocenteTpConsigna.peso` (entero, % del total) y `DocenteTpConsigna.respuestaEsperada`
 optativa; en `DocenteTp`, los criterios elegidos (JSON con clave y valor); por docente, sus
