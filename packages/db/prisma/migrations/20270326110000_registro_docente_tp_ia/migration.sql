@@ -43,7 +43,7 @@ CREATE TABLE "DocenteCorreccionIa" (
     "criteriosUsados" JSONB,
     "modelo" TEXT,
     "uso" JSONB,
-    "costoUsd" DECIMAL(10,6),
+    "costoUsd" DECIMAL(10,6) DEFAULT 0,
     "generadaAt" TIMESTAMP(3),
     "decisionesFuera" JSONB NOT NULL DEFAULT '{}',
     "diferencia" JSONB,

@@ -30130,7 +30130,7 @@ model DocenteCorreccionIa {
   criteriosUsados Json?
   modelo          String?
   uso             Json?
-  costoUsd        Decimal?       @db.Decimal(10, 6)
+  costoUsd        Decimal?       @default(0) @db.Decimal(10, 6)
   generadaAt      DateTime?
   decisionesFuera Json           @default("{}")
   diferencia      Json?
