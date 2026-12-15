@@ -154,7 +154,7 @@ describe("textoEstadoIa", () => {
   it("no dice «Corrigiendo…» si no se va a corregir: TP apagado, entrega no ENTREGADA o tope", () => {
     expect(textoEstadoIa(r("PENDIENTE"), "ENTREGADA", false)).toBe("");
     expect(textoEstadoIa(r("PENDIENTE"), "BORRADOR", true)).toBe("");
-    expect(textoEstadoIa(r("PENDIENTE", 0, true), "ENTREGADA", true)).toBe("Detenida: se cambió muchas veces");
+    expect(textoEstadoIa(r("PENDIENTE", 0, true), "ENTREGADA", true)).toBe("Detenida: llegó al límite de gasto");
   });
 });
 

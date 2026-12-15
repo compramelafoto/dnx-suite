@@ -407,7 +407,7 @@ Belén tras la prueba» y «Etapas sugeridas»). Etapa 3 de 4. Parte de la etapa
     la transacción de la etapa 2 y, al aprobar, llama a `registrarDiferencia` (las dos cosas toleran
     `P2021` y nunca hacen fallar la aprobación).
   - Cron: `GET/POST` autorizado con `isAuthorizedCronRequest` (como `agente-periodista`), `maxDuration = 300`,
-    corre `pendientesIa(ahora, 3)` de a una mientras queden más de 250 s.
+    corre hasta 3 de `pendientesIa(ahora, 3)` a la vez (Promise.all), con el mismo plazo.
 
 - [ ] **Step 1: Tests**:
   - `tp-estudiante.test.ts`: `entregar` devuelve `entregaId` y `recienEntregada: true`; el segundo toque

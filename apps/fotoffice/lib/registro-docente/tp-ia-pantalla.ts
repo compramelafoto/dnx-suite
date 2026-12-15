@@ -108,7 +108,7 @@ export function topeDetuvoLaCorreccion(
 }
 
 export const AVISO_TOPE =
-  "La corrección automática se detuvo porque esta entrega se cambió muchas veces. Podés pedirla con «Volver a corregir».";
+  "La corrección automática de esta entrega llegó a su límite de gasto y se detuvo. Podés pedirla con «Volver a corregir».";
 
 /** Estado de la corrección automática en palabras de la docente (bandeja). */
 export function textoEstadoIa(
@@ -120,7 +120,7 @@ export function textoEstadoIa(
   const { estado, alertas } = ia;
   if (estado === "PENDIENTE" || estado === "CORRIGIENDO") {
     if (preparandoPropuesta(ia, estadoEntrega, tpConIa)) return "Corrigiendo…";
-    return ia.detenidaPorTope && estadoEntrega === "ENTREGADA" && tpConIa ? "Detenida: se cambió muchas veces" : "";
+    return ia.detenidaPorTope && estadoEntrega === "ENTREGADA" && tpConIa ? "Detenida: llegó al límite de gasto" : "";
   }
   if (estado === "ERROR") return "No se pudo corregir";
   if (estado === "PROPUESTA") return alertas > 0 ? `Revisar: ${alertas} ${alertas === 1 ? "alerta" : "alertas"}` : "Propuesta lista";
