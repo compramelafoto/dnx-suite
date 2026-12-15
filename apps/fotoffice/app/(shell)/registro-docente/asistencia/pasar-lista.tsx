@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ESTADOS_ASISTENCIA, ESTADO_ETIQUETA, ESTADO_LETRA, horaArgentina, type EstadoAsistencia } from "@/lib/registro-docente/asistencia";
 import {
   alConfirmarEnvio,
+  alRechazarEnvio,
   cambiarHora,
   claveDePlanilla,
   completarPresentes,
@@ -15,6 +16,7 @@ import {
   marcarHoraDocente,
   marcarSinClase,
   planillaVacia,
+  planillasParaEnviar,
   resumen,
   type Planilla,
 } from "@/lib/registro-docente/cola-asistencia";
@@ -99,7 +101,7 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
 
   const enviar = useCallback(async () => {
     if (enviandoRef.current) return;
-    const pendientes = [...planillasRef.current.values()].filter((p) => p.pendiente && !p.error);
+    const pendientes = planillasParaEnviar(planillasRef.current.values());
     if (!pendientes.length) return;
     enviandoRef.current = true;
     setEnviando(true);
@@ -125,7 +127,7 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
             const m = new Map(prev);
             const k = claveDePlanilla(p.cursoId, p.fecha);
             const actual = m.get(k);
-            if (actual) m.set(k, { ...actual, error: json.error ?? `Error ${res.status}` });
+            if (actual) m.set(k, alRechazarEnvio(actual, json.error ?? `Error ${res.status}`));
             return m;
           });
         }
