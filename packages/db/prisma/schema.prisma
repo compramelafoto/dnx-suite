@@ -378,6 +378,9 @@ model User {
   clickatonReferralsMade              ClickatonReferralAttribution[]     @relation("ClickatonReferralReferrer")
   clickatonReferralReceived           ClickatonReferralAttribution?      @relation("ClickatonReferralReferred")
   fotofficeNotes                      FotofficeNote[]                    @relation("FotofficeNoteAuthor")
+  signupSource                          String?
+  mcpOAuthCodes                         McpOAuthCode[]
+  mcpOAuthTokens                        McpOAuthToken[]
 }
 
 /// Perfil financiero de ¿Cuánto Cobro? (wizard bloque A), 1:1 con User.
@@ -30901,4 +30904,47 @@ model LabListaPreciosRenglon {
   lista LabListaPrecios @relation(fields: [listaId], references: [id], onDelete: Cascade)
 
   @@unique([listaId, codigo])
+}
+
+/// Conector ComprameLaFoto para Claude: clientes OAuth registrados (registro dinámico).
+model McpOAuthClient {
+  id           String          @id @default(cuid())
+  name         String
+  redirectUris String[]
+  createdAt    DateTime        @default(now())
+  codes        McpOAuthCode[]
+  tokens       McpOAuthToken[]
+}
+
+/// Código de autorización de un solo uso (vence a los 10 minutos). Se guarda sólo el hash.
+model McpOAuthCode {
+  id            String         @id @default(cuid())
+  codeHash      String         @unique
+  clientId      String
+  userId        Int
+  redirectUri   String
+  codeChallenge String
+  scope         String
+  expiresAt     DateTime
+  usedAt        DateTime?
+  client        McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Par de tokens (acceso 1 h, actualización 30 días). Se guardan sólo los hashes.
+model McpOAuthToken {
+  id               String         @id @default(cuid())
+  clientId         String
+  userId           Int
+  accessHash       String         @unique
+  accessExpiresAt  DateTime
+  refreshHash      String         @unique
+  refreshExpiresAt DateTime
+  revokedAt        DateTime?
+  lastUsedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  client           McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
