@@ -43,6 +43,7 @@ function mensajeDe(e: unknown, porDefecto: string): string {
     return "Ya hay correcciones aprobadas: podés cambiar los textos, pero no los % ni agregar o quitar consignas.";
   }
   if (e.message === "NO_APROBADA") return "Sólo se puede habilitar la reentrega de una corrección aprobada.";
+  if (e.message === "SIN_REENTREGA") return "No hay una reentrega para cancelar: puede que el estudiante ya haya vuelto a entregar.";
   if (e.message === "CODIGO") return "No se pudo generar el código del TP. Probá de nuevo.";
   // Los de validarPesos ya vienen escritos para la docente.
   return /^[A-Z_]+$/.test(e.message) ? porDefecto : e.message;
@@ -162,4 +163,17 @@ export async function habilitarReentregaAction(fd: FormData) {
     volver(ruta, { error: mensajeDe(e, "No se pudo habilitar la reentrega.") });
   }
   volver(ruta, { ok: "Reentrega habilitada: el estudiante puede cambiar sus fotos y volver a entregar. La nota de la planilla queda hasta que vuelvas a aprobar." });
+}
+
+export async function cancelarReentregaAction(fd: FormData) {
+  const ctx = await ctxManage();
+  const { cursoId, tpId } = botonTp(fd);
+  const entregaId = idDe(getterDe(fd)("entregaId"));
+  const ruta = `${rutaTp(cursoId, tpId)}/entregas/${entregaId}`;
+  try {
+    await T.cancelarReentrega(ctx.workspaceId, entregaId);
+  } catch (e) {
+    volver(ruta, { error: mensajeDe(e, "No se pudo cancelar la reentrega.") });
+  }
+  volver(ruta, { ok: "Reentrega cancelada: la entrega vuelve a estar aprobada con la misma nota." });
 }

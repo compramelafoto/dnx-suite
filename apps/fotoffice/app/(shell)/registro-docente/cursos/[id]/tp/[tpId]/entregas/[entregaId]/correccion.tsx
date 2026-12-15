@@ -59,6 +59,9 @@ export function Correccion({
       ? null
       : `${items.map((it) => `${coma(it.puntaje!)} × ${it.peso} %`).join(" + ")} = ${sugerida !== cruda ? `${formatearNota(cruda)} →` : ""}`;
   const aprobada = estado === "APROBADA";
+  // También después de una reentrega: mientras no se vuelva a aprobar, la planilla tiene la nota vieja
+  // y el servidor no deja «Guardar» sin aprobar.
+  const yaAprobadaAntes = Boolean(correccion?.aprobadaAt);
 
   return (
     <form action={accion} className="space-y-4">
@@ -157,7 +160,7 @@ export function Correccion({
 
       {puedeEditar ? (
         <div className="flex flex-wrap gap-2">
-          {!aprobada ? (
+          {!yaAprobadaAntes ? (
             <button name="accion" value="guardar" disabled={enviando} className="fo-btn fo-btn-secondary">
               Guardar
             </button>

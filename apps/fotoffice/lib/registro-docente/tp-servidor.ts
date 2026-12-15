@@ -80,14 +80,24 @@ async function codigoLibre(): Promise<string> {
  * (si no, lanza con el mensaje para la docente).
  */
 export async function crearTp(workspaceId: string, cursoId: string, d: DatosTp): Promise<string> {
-  const curso = await prisma.docenteCurso.findFirst({ where: { id: cursoId, workspaceId }, select: { id: true } });
+  const curso = await obtenerCurso(workspaceId, cursoId);
   if (!curso) throw new Error("NO_EXISTE");
   validarConsignas(d.consignas);
   const codigo = await codigoLibre();
   const entregaHasta = d.entregaHasta ? aFecha(d.entregaHasta) : null;
   return prisma.$transaction(async (tx) => {
     const ev = await tx.docenteEvaluacion.create({
-      data: { cursoId, titulo: d.titulo, tipo: "tp", periodo: d.periodo, fecha: entregaHasta, recuperaAId: null, descripcion: null },
+      data: {
+        cursoId,
+        titulo: d.titulo,
+        tipo: "tp",
+        periodo: d.periodo,
+        fecha: entregaHasta,
+        // La planilla lee la celda contra la nota máxima de la evaluación: la del curso.
+        notaMaxima: new Prisma.Decimal(curso.reglas.valores.notaMaxima),
+        recuperaAId: null,
+        descripcion: null,
+      },
       select: { id: true },
     });
     const tp = await tx.docenteTp.create({
@@ -106,10 +116,15 @@ export async function crearTp(workspaceId: string, cursoId: string, d: DatosTp):
 /**
  * Reemplaza los datos y las consignas: actualiza las que traen `id` de este TP, crea las demás y
  * borra las que se sacaron. Si ya hay alguna corrección aprobada, sólo se pueden cambiar textos:
- * cambiar un peso, sumar o borrar una consigna lanza «TIENE_CORRECCIONES».
+ * cambiar un peso, sumar o borrar una consigna lanza «TIENE_CORRECCIONES». Un TP ya publicado
+ * no puede quedar sin consignas (lanza con el mensaje de `validarPesos`).
  */
 export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): Promise<void> {
   const tp = await tpDelEspacio(workspaceId, tpId);
+  if (tp.publicadoAt) {
+    const v = validarPesos(d.consignas.map((c) => c.peso));
+    if (!v.ok) throw new Error(v.error);
+  }
   validarConsignas(d.consignas);
   const actuales = await consignasDe(tpId);
   const idsActuales = new Set(actuales.map((c) => c.id));
@@ -223,10 +238,13 @@ export async function tpsDelCurso(workspaceId: string, cursoId: string) {
 
 export type TpDelCurso = Awaited<ReturnType<typeof tpsDelCurso>>[number];
 
-/** Nota de una corrección aprobada (la final o, si no hay, la sugerida); null si no está aprobada. */
-function notaAprobada(c: { notaFinal: Prisma.Decimal | null; notaSugerida: Prisma.Decimal | null; aprobadaAt: Date | null } | undefined) {
+/**
+ * La nota oficial es la de la planilla (`DocenteNota`): la docente la puede cambiar ahí después de
+ * aprobar. Sólo se muestra si la corrección está aprobada; si no, null.
+ */
+function notaAprobada(c: { aprobadaAt: Date | null } | undefined, nota: { valor: Prisma.Decimal | null } | undefined) {
   if (!c?.aprobadaAt) return null;
-  return num(c.notaFinal) ?? num(c.notaSugerida);
+  return num(nota?.valor);
 }
 
 /** Todos los estudiantes activos del curso por apellido, hayan entregado o no. */
@@ -238,12 +256,14 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
     prisma.docenteEntrega.findMany({ where: { tpId } }),
   ]);
   const idsEntregas = entregas.map((e) => e.id);
-  const [archivos, correcciones] = await Promise.all([
+  const [archivos, correcciones, notas] = await Promise.all([
     prisma.docenteEntregaArchivo.findMany({ where: { entregaId: { in: idsEntregas } }, select: { entregaId: true } }),
     prisma.docenteCorreccion.findMany({ where: { entregaId: { in: idsEntregas } } }),
+    prisma.docenteNota.findMany({ where: { evaluacionId: tp.evaluacionId, estudianteId: { in: estudiantes.map((e) => e.id) } } }),
   ]);
   const entregaDe = new Map(entregas.map((e) => [e.estudianteId, e]));
   const correccionDe = new Map(correcciones.map((c) => [c.entregaId, c]));
+  const notaDe = new Map(notas.map((n) => [n.estudianteId, n]));
   const fotosDe = new Map<string, number>();
   for (const a of archivos) fotosDe.set(a.entregaId, (fotosDe.get(a.entregaId) ?? 0) + 1);
 
@@ -263,7 +283,7 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
               fotos: fotosDe.get(e.id) ?? 0,
             }
           : null,
-        nota: e ? notaAprobada(correccionDe.get(e.id)) : null,
+        nota: e ? notaAprobada(correccionDe.get(e.id), notaDe.get(est.id)) : null,
       };
     }),
   };
@@ -354,14 +374,22 @@ export type DatosCorreccion = {
 
 type Resultado = { ok: true } | { ok: false; error: string };
 
-function leerNotaFinal(texto: string, min: number, max: number): { ok: true; valor: number | null } | { ok: false; error: string } {
+function leerNotaFinal(
+  texto: string,
+  reglas: { notaMinima: number; notaMaxima: number; decimales: boolean },
+): { ok: true; valor: number | null } | { ok: false; error: string } {
   const t = texto.trim().replace(",", ".");
   if (t === "") return { ok: true, valor: null };
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, error: "La nota final tiene que ser un número, por ejemplo 8 o 7,5." };
   const n = Number(t);
-  if (n < min || n > max) return { ok: false, error: `La nota final va de ${min} a ${max}.` };
+  if (!reglas.decimales && !Number.isInteger(n)) return { ok: false, error: "Este curso usa notas enteras." };
+  if (n < reglas.notaMinima || n > reglas.notaMaxima) return { ok: false, error: `La nota final va de ${reglas.notaMinima} a ${reglas.notaMaxima}.` };
   return { ok: true, valor: n };
 }
+
+/** Se lanza dentro de la transacción para deshacerla; afuera se devuelve como error. */
+class EntregaCambio extends Error {}
+const ERR_CAMBIO = "La entrega cambió mientras corregías. Volvé a cargarla.";
 
 /**
  * Guarda puntajes, nota sugerida (ponderada y presentada según las reglas del estudiante), nota
@@ -378,9 +406,13 @@ export async function guardarCorreccion(
 ): Promise<Resultado> {
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
   if (entrega.estado === "BORRADOR") return { ok: false, error: "La entrega todavía no fue enviada." };
-  // Guardar sin aprobar una ya aprobada dejaría la bandeja y la planilla con notas distintas.
-  if (entrega.estado === "APROBADA" && !aprobar) {
-    return { ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." };
+  // Guardar sin aprobar una ya aprobada (también si se reentregó y todavía no se volvió a aprobar)
+  // dejaría la corrección y la planilla con notas distintas.
+  if (!aprobar) {
+    const previa = await prisma.docenteCorreccion.findFirst({ where: { entregaId }, select: { aprobadaAt: true } });
+    if (previa?.aprobadaAt) {
+      return { ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." };
+    }
   }
   const tp = await tpDelEspacio(workspaceId, entrega.tpId);
   const [consignas, estudiante, curso] = await Promise.all([
@@ -403,7 +435,7 @@ export async function guardarCorreccion(
   const ponderada = notaPonderada(items);
   const notaSugerida = ponderada === null ? null : presentarNota(ponderada, reglas);
 
-  const final = leerNotaFinal(input.notaFinal, reglas.notaMinima, reglas.notaMaxima);
+  const final = leerNotaFinal(input.notaFinal, reglas);
   if (!final.ok) return final;
   const devolucion = textoONull(input.devolucion);
   const valor = final.valor ?? notaSugerida;
@@ -418,17 +450,30 @@ export async function guardarCorreccion(
     devolucion,
     ...(aprobar ? { aprobadaAt: new Date(), aprobadaPorUserId: userId } : {}),
   };
-  await prisma.$transaction(async (tx) => {
-    await tx.docenteCorreccion.upsert({ where: { entregaId }, create: { entregaId, ...datos }, update: datos });
-    if (!aprobar) return;
-    await tx.docenteEntrega.update({ where: { id: entregaId }, data: { estado: "APROBADA", reentregaHabilitada: false } });
-    const nota = { valor: decimal(valor), devolucion, entregaTarde: entrega.tarde, especial: null };
-    await tx.docenteNota.upsert({
-      where: { evaluacionId_estudianteId: { evaluacionId: tp.evaluacionId, estudianteId: entrega.estudianteId } },
-      create: { evaluacionId: tp.evaluacionId, estudianteId: entrega.estudianteId, ...nota },
-      update: nota,
+  try {
+    await prisma.$transaction(async (tx) => {
+      if (aprobar) {
+        // Sólo si nadie la tocó desde que se leyó: si el estudiante cambió fotos o volvió a entregar
+        // mientras tanto, no se aprueba algo que la docente no vio.
+        const r = await tx.docenteEntrega.updateMany({
+          where: { id: entregaId, updatedAt: entrega.updatedAt, estado: { in: ["ENTREGADA", "APROBADA"] } },
+          data: { estado: "APROBADA", reentregaHabilitada: false },
+        });
+        if (r.count === 0) throw new EntregaCambio();
+      }
+      await tx.docenteCorreccion.upsert({ where: { entregaId }, create: { entregaId, ...datos }, update: datos });
+      if (!aprobar) return;
+      const nota = { valor: decimal(valor), devolucion, entregaTarde: entrega.tarde, especial: null };
+      await tx.docenteNota.upsert({
+        where: { evaluacionId_estudianteId: { evaluacionId: tp.evaluacionId, estudianteId: entrega.estudianteId } },
+        create: { evaluacionId: tp.evaluacionId, estudianteId: entrega.estudianteId, ...nota },
+        update: nota,
+      });
     });
-  });
+  } catch (e) {
+    if (e instanceof EntregaCambio) return { ok: false, error: ERR_CAMBIO };
+    throw e;
+  }
   return { ok: true };
 }
 
@@ -441,4 +486,20 @@ export async function habilitarReentrega(workspaceId: string, entregaId: string)
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
   if (entrega.estado !== "APROBADA") throw new Error("NO_APROBADA");
   await prisma.docenteEntrega.update({ where: { id: entregaId }, data: { estado: "BORRADOR", reentregaHabilitada: true } });
+}
+
+/**
+ * Deshace «Habilitar reentrega» mientras el estudiante no volvió a entregar: la entrega vuelve a
+ * APROBADA con la corrección y la nota que ya tenía (si cambió fotos mientras tanto, quedan así).
+ * Si no está en ese estado, lanza «SIN_REENTREGA».
+ */
+export async function cancelarReentrega(workspaceId: string, entregaId: string): Promise<void> {
+  const entrega = await entregaDelEspacio(workspaceId, entregaId);
+  const correccion = await prisma.docenteCorreccion.findFirst({ where: { entregaId }, select: { aprobadaAt: true } });
+  if (entrega.estado !== "BORRADOR" || !entrega.reentregaHabilitada || !correccion?.aprobadaAt) throw new Error("SIN_REENTREGA");
+  const r = await prisma.docenteEntrega.updateMany({
+    where: { id: entregaId, estado: "BORRADOR", reentregaHabilitada: true },
+    data: { estado: "APROBADA", reentregaHabilitada: false },
+  });
+  if (r.count === 0) throw new Error("SIN_REENTREGA");
 }

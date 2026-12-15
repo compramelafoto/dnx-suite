@@ -238,6 +238,9 @@ export function SubirFotos({
           {yaEntregada ? "Ya entregaste" : "Entregar"}
         </button>
       ) : null}
+      {editable && !yaEntregada && !subiendo && pendientes.some((p) => p.estado === "error") ? (
+        <p className="text-xs text-[var(--fo-danger)]">Reintentá o descartá las fotos con error para poder entregar.</p>
+      ) : null}
       {editable && yaEntregada ? (
         <p className="text-xs text-[var(--fo-muted)]">Si cambiás las fotos, vas a tener que tocar «Entregar» otra vez.</p>
       ) : null}

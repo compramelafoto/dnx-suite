@@ -5,7 +5,7 @@ import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { entregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../../../_componentes/avisos";
-import { habilitarReentregaAction } from "../../../actions";
+import { cancelarReentregaAction, habilitarReentregaAction } from "../../../actions";
 import { Correccion } from "./correccion";
 
 export const dynamic = "force-dynamic";
@@ -90,6 +90,15 @@ export default async function CorregirEntregaPage({
               <input type="hidden" name="entregaId" value={entrega.id} />
               <p className="fo-helper">Si tiene que rehacer el trabajo, habilitale una nueva entrega. La nota de la planilla queda hasta que vuelvas a aprobar.</p>
               <button className="fo-btn fo-btn-secondary">Habilitar reentrega</button>
+            </form>
+          ) : null}
+          {puedeEditar && entrega.estado === "BORRADOR" && entrega.reentregaHabilitada && correccion?.aprobadaAt ? (
+            <form action={cancelarReentregaAction} className="fo-card space-y-2 p-5">
+              <input type="hidden" name="cursoId" value={id} />
+              <input type="hidden" name="tpId" value={tp.id} />
+              <input type="hidden" name="entregaId" value={entrega.id} />
+              <p className="fo-helper">Si ya no hace falta que la rehaga, cancelá la reentrega: vuelve a quedar aprobada con la misma nota.</p>
+              <button className="fo-btn fo-btn-secondary">Cancelar reentrega</button>
             </form>
           ) : null}
         </section>

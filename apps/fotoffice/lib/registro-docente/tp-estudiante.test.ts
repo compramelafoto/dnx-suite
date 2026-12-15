@@ -28,10 +28,12 @@ const B = vi.hoisted(() => {
       if (esObjeto(v) && "in" in v) return (v.in as unknown[]).includes(f[k]);
       if (esObjeto(v) && "not" in v) return (f[k] ?? null) !== (v.not ?? null);
       if (esObjeto(v)) return cumple(tabla, f, v); // clave compuesta: tpId_estudianteId
+      if (v instanceof Date) return f[k] instanceof Date && f[k].getTime() === v.getTime();
       return (f[k] ?? null) === (v ?? null);
     });
+  // Copia, como la base de verdad: lo leído no cambia si la fila cambia después.
   const conInclude = (tabla: string, f: Fila, include?: Record<string, unknown>): Fila => {
-    if (!include) return f;
+    if (!include) return { ...f };
     const out = { ...f };
     for (const k of Object.keys(include)) {
       if (!RELACIONES[tabla]?.[k]) throw new Error(`include no simulado: ${tabla}.${k}`);
@@ -66,6 +68,12 @@ const B = vi.hoisted(() => {
         Object.assign(h, a.data);
         return h;
       },
+      updateMany: async (a: { where: Record<string, unknown>; data: Fila }) => {
+        anota("updateMany");
+        const hits = t().filter((x) => cumple(nombre, x, a.where));
+        for (const h of hits) Object.assign(h, a.data);
+        return { count: hits.length };
+      },
       deleteMany: async (a: { where: Record<string, unknown> }) => {
         anota("deleteMany");
         const antes = t().length;
@@ -91,6 +99,7 @@ const B = vi.hoisted(() => {
     docenteEntrega: tabla("docenteEntrega"),
     docenteEntregaArchivo: tabla("docenteEntregaArchivo"),
     docenteCorreccion: tabla("docenteCorreccion"),
+    docenteNota: tabla("docenteNota"),
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
   class Decimal {
@@ -195,6 +204,7 @@ function sembrar() {
   d("docenteEntrega");
   d("docenteEntregaArchivo");
   d("docenteCorreccion");
+  d("docenteNota");
 }
 
 beforeEach(() => {
@@ -211,6 +221,22 @@ function entregaConFotos(estado: string, fotos: number, extra: Fila = {}) {
     B.bucket.set(clave, 100);
   }
 }
+
+/**
+ * La próxima lectura de `tabla.metodo` (después de que se leyó la entrega) corre antes `cambio`:
+ * simula que la docente hizo algo entre la lectura y la escritura.
+ */
+function enElMedio(tabla: "docenteEntregaArchivo", metodo: "findFirst" | "findMany" | "count", cambio: () => void) {
+  const t = B.prisma[tabla] as Record<string, (a: unknown) => Promise<unknown>>;
+  const real = t[metodo]!;
+  vi.spyOn(t, metodo).mockImplementationOnce(async (a: unknown) => {
+    cambio();
+    return real(a);
+  });
+}
+const aprobarYa = () => () => {
+  d("docenteEntrega").find((e) => e.id === "en-yo")!.estado = "APROBADA";
+};
 
 /** Pide subir y deja el objeto «en el bucket» como si el navegador lo hubiera subido. */
 async function subir(tamano = 500): Promise<string> {
@@ -288,8 +314,19 @@ describe("verTp", () => {
     expect(v.entrega?.reentregaHabilitada).toBe(true);
   });
 
-  it("aprobada: nota final (o sugerida), devolución y puntaje por consigna", async () => {
+  it("sin aprobar no devuelve nota ni corrección aunque la planilla ya tenga una", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    d("docenteCorreccion").push({ id: "co", entregaId: "en-yo", puntajes: { c1: { puntaje: 8, comentario: "bien" } }, notaSugerida: new B.Decimal(8), notaFinal: null, devolucion: "Muy bien", aprobadaAt: null });
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-yo", valor: new B.Decimal(8) });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.correccion).toBeNull();
+    expect(JSON.stringify(v)).not.toContain("Muy bien");
+  });
+
+  it("aprobada: nota de la planilla, devolución y puntaje por consigna", async () => {
     entregaConFotos("APROBADA", 1);
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-yo", valor: new B.Decimal(7.8) });
     d("docenteCorreccion").push({
       id: "co",
       entregaId: "en-yo",
@@ -309,10 +346,12 @@ describe("verTp", () => {
         { texto: "Luz suave", puntaje: 6, comentario: null },
       ],
     });
-    d("docenteCorreccion")[0]!.notaFinal = new B.Decimal(9);
+    // La docente la cambió en la planilla después de aprobar: manda la planilla.
+    d("docenteNota")[0]!.valor = new B.Decimal(9);
     const v2 = await S.verTp("LUZLUZLU", USUARIO);
     if (v2.estado !== "OK") throw new Error(v2.estado);
     expect(v2.correccion?.notaFinal).toBe(9);
+    expect(v2.correccion?.porConsigna[0]).toEqual({ texto: "Luz dura", puntaje: 9, comentario: "Bien las sombras" });
   });
 });
 
@@ -421,6 +460,25 @@ describe("confirmarFoto", () => {
     expect(d("docenteEntregaArchivo")).toHaveLength(1);
   });
 
+  it("si la docente la aprueba entre la lectura y la escritura, no guarda la foto ni toca la entrega", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    const clave = "registro-docente/tp/tp-1/en-yo/nueva.jpg";
+    B.bucket.set(clave, 100);
+    enElMedio("docenteEntregaArchivo", "findFirst", aprobarYa());
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: false, error: expect.stringContaining("ya está corregido") });
+    expect(d("docenteEntrega")[0]!.estado).toBe("APROBADA");
+    expect(d("docenteEntregaArchivo").map((a) => a.id)).toEqual(["f1"]);
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+  });
+
+  it("si otra confirmación de la misma foto ganó la carrera (clave única), devuelve ok", async () => {
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir();
+    const crear = vi.spyOn(B.prisma.docenteEntregaArchivo, "create").mockRejectedValueOnce(Object.assign(new Error("Unique constraint"), { code: "P2002" }));
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    crear.mockRestore();
+  });
+
   it("con la entrega APROBADA no deja confirmar", async () => {
     entregaConFotos("APROBADA", 0);
     const clave = "registro-docente/tp/tp-1/en-yo/n.jpg";
@@ -452,6 +510,15 @@ describe("quitarFoto", () => {
     await S.quitarFoto("LUZLUZLU", USUARIO, "f1");
     expect(d("docenteEntrega")[0]!.estado).toBe("BORRADOR");
   });
+
+  it("si la docente la aprueba entre la lectura y la escritura, no quita nada", async () => {
+    entregaConFotos("ENTREGADA", 2);
+    enElMedio("docenteEntregaArchivo", "findFirst", aprobarYa());
+    expect(await S.quitarFoto("LUZLUZLU", USUARIO, "f1")).toMatchObject({ ok: false });
+    expect(d("docenteEntrega")[0]!.estado).toBe("APROBADA");
+    expect(d("docenteEntregaArchivo").map((a) => a.id)).toEqual(["f1", "f2"]);
+    expect(almacen.borrarFoto).not.toHaveBeenCalled();
+  });
 });
 
 describe("ordenarFotos", () => {
@@ -474,6 +541,13 @@ describe("ordenarFotos", () => {
     entregaConFotos("ENTREGADA", 2);
     await S.ordenarFotos("LUZLUZLU", USUARIO, ["f2", "f1"]);
     expect(d("docenteEntrega")[0]!.estado).toBe("BORRADOR");
+  });
+
+  it("si la docente la aprueba entre la lectura y la escritura, devuelve error y la deja aprobada", async () => {
+    entregaConFotos("ENTREGADA", 2);
+    enElMedio("docenteEntregaArchivo", "findMany", aprobarYa());
+    expect(await S.ordenarFotos("LUZLUZLU", USUARIO, ["f2", "f1"])).toMatchObject({ ok: false });
+    expect(d("docenteEntrega")[0]!.estado).toBe("APROBADA");
   });
 });
 
@@ -503,6 +577,21 @@ describe("entregar", () => {
     expect(B.escrituras).toEqual([]);
   });
 
+  it("si la docente la aprueba entre la lectura y la escritura, no la pisa", async () => {
+    entregaConFotos("BORRADOR", 1);
+    enElMedio("docenteEntregaArchivo", "count", aprobarYa());
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toMatchObject({ ok: false });
+    expect(d("docenteEntrega")[0]).toMatchObject({ estado: "APROBADA", entregadaAt: null });
+  });
+
+  it("dos «Entregar» a la vez: el segundo también devuelve ok", async () => {
+    entregaConFotos("BORRADOR", 1);
+    enElMedio("docenteEntregaArchivo", "count", () => {
+      d("docenteEntrega")[0]!.estado = "ENTREGADA";
+    });
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true });
+  });
+
   it("una entrega APROBADA no se vuelve a entregar", async () => {
     entregaConFotos("APROBADA", 1);
     expect(await S.entregar("LUZLUZLU", USUARIO)).toMatchObject({ ok: false });
@@ -529,11 +618,13 @@ describe("tpsDeLaCuenta", () => {
     expect((await S.tpsDeLaCuenta(USUARIO))[0]!.tps.find((t) => t.codigo === "LUZLUZLU")!.estadoParaEstudiante).toBe("ENTREGADO");
   });
 
-  it("APROBADA es CORREGIDO con la nota; sin aprobar no hay nota", async () => {
+  it("APROBADA es CORREGIDO con la nota de la planilla; sin aprobar no hay nota", async () => {
     entregaConFotos("APROBADA", 1);
     d("docenteCorreccion").push({ id: "co", entregaId: "en-yo", puntajes: {}, notaSugerida: new B.Decimal(7), notaFinal: new B.Decimal(8), devolucion: null, aprobadaAt: new Date() });
+    // La docente la cambió en la planilla después de aprobar.
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-yo", valor: new B.Decimal(6) });
     const t = (await S.tpsDeLaCuenta(USUARIO))[0]!.tps.find((x) => x.codigo === "LUZLUZLU")!;
-    expect(t).toMatchObject({ estadoParaEstudiante: "CORREGIDO", nota: 8 });
+    expect(t).toMatchObject({ estadoParaEstudiante: "CORREGIDO", nota: 6 });
     d("docenteEntrega")[0]!.estado = "ENTREGADA";
     const t2 = (await S.tpsDeLaCuenta(USUARIO))[0]!.tps.find((x) => x.codigo === "LUZLUZLU")!;
     expect(t2).toMatchObject({ estadoParaEstudiante: "ENTREGADO", nota: null });

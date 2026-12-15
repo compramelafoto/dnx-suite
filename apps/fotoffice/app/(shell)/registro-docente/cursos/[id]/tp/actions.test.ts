@@ -14,6 +14,7 @@ const M = vi.hoisted(() => ({
   reabrirTp: vi.fn(),
   guardarCorreccion: vi.fn(),
   habilitarReentrega: vi.fn(),
+  cancelarReentrega: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ redirect: M.redirect }));
@@ -28,6 +29,7 @@ vi.mock("@/lib/registro-docente/tp-servidor", () => ({
   reabrirTp: M.reabrirTp,
   guardarCorreccion: M.guardarCorreccion,
   habilitarReentrega: M.habilitarReentrega,
+  cancelarReentrega: M.cancelarReentrega,
 }));
 
 const A = await import("./actions");
@@ -75,11 +77,13 @@ describe("permisos", () => {
     expect(await correr(A.publicarTpAction(fd({ cursoId: "cur1", tpId: "tp1" })))).toEqual({ redirect: "/dashboard" });
     expect(await correr(A.corregirAction({ error: null }, fd({ entregaId: "e1", accion: "aprobar" })))).toEqual({ redirect: "/dashboard" });
     expect(await correr(A.habilitarReentregaAction(fd({ entregaId: "e1" })))).toEqual({ redirect: "/dashboard" });
+    expect(await correr(A.cancelarReentregaAction(fd({ entregaId: "e1" })))).toEqual({ redirect: "/dashboard" });
     expect(M.contexto).toHaveBeenCalledWith("MANAGE");
     expect(M.crearTp).not.toHaveBeenCalled();
     expect(M.publicarTp).not.toHaveBeenCalled();
     expect(M.guardarCorreccion).not.toHaveBeenCalled();
     expect(M.habilitarReentrega).not.toHaveBeenCalled();
+    expect(M.cancelarReentrega).not.toHaveBeenCalled();
   });
 });
 
@@ -178,5 +182,20 @@ describe("habilitarReentregaAction", () => {
     M.habilitarReentrega.mockRejectedValue(new Error("NO_APROBADA"));
     const r = await correr(A.habilitarReentregaAction(fd({ cursoId: "cur1", tpId: "tp1", entregaId: "e1" })));
     expect("redirect" in r && decodeURIComponent(r.redirect)).toContain("Sólo se puede habilitar la reentrega de una corrección aprobada.");
+  });
+});
+
+describe("cancelarReentregaAction", () => {
+  it("cancela con el espacio de la sesión y vuelve a la entrega con aviso", async () => {
+    M.cancelarReentrega.mockResolvedValue(undefined);
+    const r = await correr(A.cancelarReentregaAction(fd({ cursoId: "cur1", tpId: "tp1", entregaId: "e1" })));
+    expect(M.cancelarReentrega).toHaveBeenCalledWith("ws1", "e1");
+    expect("redirect" in r && r.redirect).toMatch(/^\/registro-docente\/cursos\/cur1\/tp\/tp1\/entregas\/e1\?ok=/);
+  });
+
+  it("SIN_REENTREGA se explica en español", async () => {
+    M.cancelarReentrega.mockRejectedValue(new Error("SIN_REENTREGA"));
+    const r = await correr(A.cancelarReentregaAction(fd({ cursoId: "cur1", tpId: "tp1", entregaId: "e1" })));
+    expect("redirect" in r && decodeURIComponent(r.redirect)).toContain("No hay una reentrega para cancelar");
   });
 });

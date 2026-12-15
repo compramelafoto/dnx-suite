@@ -31,10 +31,12 @@ const B = vi.hoisted(() => {
       if (esObjeto(v) && "in" in v) return (v.in as unknown[]).includes(f[k]);
       if (esObjeto(v) && "not" in v) return (f[k] ?? null) !== (v.not ?? null);
       if (esObjeto(v)) return cumple(tabla, f, v); // clave compuesta: evaluacionId_estudianteId
+      if (v instanceof Date) return f[k] instanceof Date && f[k].getTime() === v.getTime();
       return (f[k] ?? null) === (v ?? null);
     });
+  // Copia, como la base de verdad: lo leído no cambia si la fila cambia después.
   const conInclude = (tabla: string, f: Fila, include?: Record<string, unknown>): Fila => {
-    if (!include) return f;
+    if (!include) return { ...f };
     const out = { ...f };
     for (const [k, v] of Object.entries(include)) {
       if (!RELACIONES[tabla]?.[k]) throw new Error(`include no simulado: ${tabla}.${k}`);
@@ -151,7 +153,17 @@ vi.mock("./servidor", async (orig) => {
 });
 
 const { generarCodigoTp } = await import("./tp");
+const Srv = await import("./servidor");
 const S = await import("./tp-servidor");
+
+/** La próxima vez que se lean las reglas del curso (entre la lectura y la escritura), corre `cambio`. */
+function enElMedio(cambio: () => void) {
+  const real = vi.mocked(Srv.obtenerCurso).getMockImplementation()!;
+  vi.mocked(Srv.obtenerCurso).mockImplementationOnce(async (w, id) => {
+    cambio();
+    return real(w, id);
+  });
+}
 
 const d = (nombre: string) => B.datos[nombre]!;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(String(v)));
@@ -184,8 +196,8 @@ function sembrar() {
     { id: "c9", tpId: "tp-9", orden: 1, texto: "Ajena", peso: 100, respuestaEsperada: null },
   );
   d("docenteEntrega").push(
-    { id: "en-zeta", tpId: "tp-1", estudianteId: "e-zeta", estado: "ENTREGADA", entregadaAt: new Date("2026-12-11T12:00:00Z"), tarde: true, reentregaHabilitada: false },
-    { id: "en-alba2", tpId: "tp-1", estudianteId: "e-alba2", estado: "ENTREGADA", entregadaAt: new Date("2026-12-09T12:00:00Z"), tarde: false, reentregaHabilitada: false },
+    { id: "en-zeta", tpId: "tp-1", estudianteId: "e-zeta", estado: "ENTREGADA", entregadaAt: new Date("2026-12-11T12:00:00Z"), tarde: true, reentregaHabilitada: false, updatedAt: new Date("2026-12-11T12:00:00Z") },
+    { id: "en-alba2", tpId: "tp-1", estudianteId: "e-alba2", estado: "ENTREGADA", entregadaAt: new Date("2026-12-09T12:00:00Z"), tarde: false, reentregaHabilitada: false, updatedAt: new Date("2026-12-09T12:00:00Z") },
     { id: "en-ajena", tpId: "tp-9", estudianteId: "e-ajeno", estado: "ENTREGADA", entregadaAt: new Date(), tarde: false, reentregaHabilitada: false },
   );
   d("docenteEntregaArchivo").push(
@@ -219,6 +231,13 @@ describe("crearTp", () => {
     expect(tp.codigo).toMatch(/^[A-Z0-9]{8}$/);
     const cs = d("docenteTpConsigna").filter((c) => c.tpId === id);
     expect(cs.map((c) => [c.orden, c.texto, c.peso])).toEqual([[1, "Regla de tercios", 70], [2, "Encuadre", 30]]);
+  });
+
+  it("la evaluación toma la nota máxima del curso", async () => {
+    d("docenteCurso").find((c) => c.id === "cur-1")!.reglas = { notaMaxima: 20 };
+    const id = await S.crearTp("ws-1", "cur-1", datosTp([{ texto: "a", peso: 100 }]));
+    const tp = d("docenteTp").find((t) => t.id === id)!;
+    expect(num(d("docenteEvaluacion").find((e) => e.id === tp.evaluacionId)!.notaMaxima)).toBe(20);
   });
 
   it("con pesos que no suman 100 lanza y no escribe", async () => {
@@ -269,6 +288,15 @@ describe("editarTp", () => {
     expect(d("docenteTpConsigna").filter((c) => c.tpId === "tp-1").map((c) => c.texto)).toEqual(["Intrusa"]);
   });
 
+  it("un TP publicado no puede quedar sin consignas", async () => {
+    await expect(S.editarTp("ws-1", "tp-1", datosTp([]))).rejects.toThrow(/al menos una consigna/);
+    expect(B.escrituras).toEqual([]);
+    // Sin publicar, sí (queda como borrador).
+    d("docenteTp").find((t) => t.id === "tp-1")!.publicadoAt = null;
+    await S.editarTp("ws-1", "tp-1", datosTp([]));
+    expect(d("docenteTpConsigna").filter((c) => c.tpId === "tp-1")).toEqual([]);
+  });
+
   it("un TP de otro espacio no se encuentra y no se escribe", async () => {
     await expect(S.editarTp("ws-1", "tp-9", datosTp([{ texto: "a", peso: 100 }]))).rejects.toThrow("NO_EXISTE");
     expect(B.escrituras).toEqual([]);
@@ -316,11 +344,26 @@ describe("bandejaTp", () => {
     expect(b.consignas.map((c) => c.id)).toEqual(["c1", "c2"]);
   });
 
-  it("muestra la nota de la corrección aprobada", async () => {
+  it("muestra la nota de la planilla de la corrección aprobada", async () => {
     d("docenteEntrega").find((e) => e.id === "en-alba2")!.estado = "APROBADA";
     d("docenteCorreccion").push({ id: "co", entregaId: "en-alba2", puntajes: {}, notaSugerida: 7, notaFinal: 8, aprobadaAt: new Date() });
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-alba2", valor: 8 });
     const b = await S.bandejaTp("ws-1", "tp-1");
     expect(b.filas[0]!.nota).toBe(8);
+  });
+
+  it("si la docente cambia la nota en la planilla, la bandeja muestra la de la planilla", async () => {
+    const puntajes = { c1: { puntaje: "8", comentario: "" }, c2: { puntaje: "8", comentario: "" } };
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    expect(await Srv.guardarCelda("ws-1", "ev-1", "e-zeta", "6")).toEqual({ ok: true });
+    const b = await S.bandejaTp("ws-1", "tp-1");
+    expect(b.filas.find((f) => f.estudiante.id === "e-zeta")!.nota).toBe(6);
+  });
+
+  it("sin aprobar no muestra nota aunque haya una en la planilla", async () => {
+    d("docenteNota").push({ id: "n", evaluacionId: "ev-1", estudianteId: "e-zeta", valor: 5 });
+    const b = await S.bandejaTp("ws-1", "tp-1");
+    expect(b.filas.find((f) => f.estudiante.id === "e-zeta")!.nota).toBeNull();
   });
 
   it("un TP de otro espacio no se encuentra", async () => {
@@ -406,10 +449,17 @@ describe("guardarCorreccion", () => {
     expect(B.escrituras).toEqual([]);
   });
 
-  it("acepta nota final con coma decimal", async () => {
+  it("acepta nota final con coma decimal si el curso usa decimales", async () => {
+    d("docenteCurso").find((c) => c.id === "cur-1")!.reglas = { decimales: true };
     const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "8,5", devolucion: "" }, 7, true);
     expect(r).toEqual({ ok: true });
     expect(num(d("docenteNota")[0]!.valor)).toBe(8.5);
+  });
+
+  it("en un curso de notas enteras, una nota final con decimales devuelve error", async () => {
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "8,5", devolucion: "" }, 7, true);
+    expect(r).toEqual({ ok: false, error: "Este curso usa notas enteras." });
+    expect(B.escrituras).toEqual([]);
   });
 
   it("con un entregaId de otro espacio no encuentra nada y no escribe", async () => {
@@ -445,6 +495,40 @@ describe("guardarCorreccion", () => {
     expect(b.filas.find((f) => f.estudiante.id === "e-zeta")!.nota).toBe(6);
   });
 
+  it("reentregada y sin volver a aprobar, guardar sin aprobar también devuelve error", async () => {
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    await S.habilitarReentrega("ws-1", "en-zeta");
+    // El estudiante volvió a entregar.
+    Object.assign(d("docenteEntrega").find((e) => e.id === "en-zeta")!, { estado: "ENTREGADA", updatedAt: new Date("2026-12-14T10:00:00Z") });
+    B.escrituras.length = 0;
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "4", devolucion: "" }, 7, false);
+    expect(r).toEqual({ ok: false, error: "Esta corrección ya está aprobada. Para cambiarla, tocá «Aprobar» de nuevo." });
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("si el estudiante cambia la entrega mientras se corrige, no se aprueba ni se escribe nada", async () => {
+    enElMedio(() => {
+      // Entre la lectura y la escritura: quitó una foto (BORRADOR) y volvió a entregar.
+      Object.assign(d("docenteEntrega").find((e) => e.id === "en-zeta")!, { estado: "ENTREGADA", updatedAt: new Date("2026-12-14T10:00:00Z") });
+    });
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    expect(r).toEqual({ ok: false, error: "La entrega cambió mientras corregías. Volvé a cargarla." });
+    expect(d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado).toBe("ENTREGADA");
+    expect(d("docenteCorreccion")).toEqual([]);
+    expect(d("docenteNota")).toEqual([]);
+  });
+
+  it("si el estudiante la vuelve a BORRADOR mientras se corrige, tampoco se aprueba", async () => {
+    enElMedio(() => {
+      Object.assign(d("docenteEntrega").find((e) => e.id === "en-zeta")!, { estado: "BORRADOR" });
+    });
+    const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "9", devolucion: "" }, 7, true);
+    expect(r).toEqual({ ok: false, error: "La entrega cambió mientras corregías. Volvé a cargarla." });
+    expect(d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado).toBe("BORRADOR");
+    expect(d("docenteCorreccion")).toEqual([]);
+    expect(d("docenteNota")).toEqual([]);
+  });
+
   it("una entrega en borrador no se puede corregir", async () => {
     d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado = "BORRADOR";
     const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "" }, 7, true);
@@ -467,5 +551,34 @@ describe("habilitarReentrega", () => {
     d("docenteEntrega").find((e) => e.id === "en-ajena")!.estado = "APROBADA";
     await expect(S.habilitarReentrega("ws-1", "en-ajena")).rejects.toThrow("NO_EXISTE");
     expect(d("docenteEntrega").find((e) => e.id === "en-ajena")!.estado).toBe("APROBADA");
+  });
+});
+
+describe("cancelarReentrega", () => {
+  const puntajes = { c1: { puntaje: "8", comentario: "" }, c2: { puntaje: "8", comentario: "" } };
+
+  it("con la reentrega habilitada y sin volver a entregar, vuelve a APROBADA con la misma nota", async () => {
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "" }, 7, true);
+    await S.habilitarReentrega("ws-1", "en-zeta");
+    await S.cancelarReentrega("ws-1", "en-zeta");
+    expect(d("docenteEntrega").find((e) => e.id === "en-zeta")).toMatchObject({ estado: "APROBADA", reentregaHabilitada: false });
+    expect(num(d("docenteNota")[0]!.valor)).toBe(8);
+  });
+
+  it("si no hay reentrega habilitada, o ya volvió a entregar, lanza SIN_REENTREGA y no escribe", async () => {
+    await expect(S.cancelarReentrega("ws-1", "en-zeta")).rejects.toThrow("SIN_REENTREGA");
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "" }, 7, true);
+    await expect(S.cancelarReentrega("ws-1", "en-zeta")).rejects.toThrow("SIN_REENTREGA");
+    await S.habilitarReentrega("ws-1", "en-zeta");
+    d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado = "ENTREGADA";
+    B.escrituras.length = 0;
+    await expect(S.cancelarReentrega("ws-1", "en-zeta")).rejects.toThrow("SIN_REENTREGA");
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("una entrega de otro espacio no se encuentra", async () => {
+    Object.assign(d("docenteEntrega").find((e) => e.id === "en-ajena")!, { estado: "BORRADOR", reentregaHabilitada: true });
+    await expect(S.cancelarReentrega("ws-1", "en-ajena")).rejects.toThrow("NO_EXISTE");
+    expect(d("docenteEntrega").find((e) => e.id === "en-ajena")!.estado).toBe("BORRADOR");
   });
 });
