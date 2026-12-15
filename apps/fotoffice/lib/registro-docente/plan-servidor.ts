@@ -5,6 +5,7 @@ import {
   MAX_MATERIALES_POR_CLASE,
   NIVELES,
   claveMaterialPlan,
+  esMaterialListo,
   leerTpModelo,
   numerarClases,
   validarArchivoMaterial,
@@ -16,6 +17,7 @@ import {
   almacenPlanConfigurado,
   borrarArchivoMaterial,
   copiarMaterial,
+  esArchivoInexistente,
   tamanoMaterial,
   urlSubidaMaterial,
   urlVistaMaterial,
@@ -35,6 +37,10 @@ export type DatosPlanificacion = { titulo: string; materia: string; anio: string
 const MENSAJE_TP =
   "El TP modelo no es válido: necesita un título y de 1 a 10 consignas con texto, con pesos enteros de 1 a 100 que tienen que sumar exactamente 100.";
 const MENSAJE_TOPE = `Una clase puede tener hasta ${MAX_MATERIALES_POR_CLASE} materiales.`;
+/** La URL de subida vence a los 10 min: pasado este margen, una subida sin confirmar ya no llega. */
+const MINUTOS_SUBIDA_ABANDONADA = 30;
+
+type Copia = { origen: string; destino: string; materialId: string };
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 
@@ -119,12 +125,12 @@ type MaterialFila = Awaited<ReturnType<typeof prisma.docentePlanMaterial.findMan
 
 /**
  * Crea en la base las copias de `materiales` para la clase `claseId` (de la planificación
- * `planificacionId`). Los ARCHIVO quedan con su clave nueva; devuelve los pares origen → destino
- * para copiar los objetos después de confirmar la transacción.
+ * `planificacionId`). Los ARCHIVO sin confirmar no se copian; los demás quedan con su clave nueva.
+ * Devuelve los pares origen → destino para copiar los objetos después de confirmar la transacción.
  */
 async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, claseId: string, materiales: MaterialFila[]) {
-  const copias: { origen: string; destino: string }[] = [];
-  for (const m of materiales) {
+  const copias: Copia[] = [];
+  for (const m of materiales.filter(esMaterialListo)) {
     const nuevo = await tx.docentePlanMaterial.create({
       data: {
         claseId,
@@ -141,19 +147,28 @@ async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, claseId:
     if (m.tipo === "ARCHIVO" && m.clave && m.mime) {
       const destino = claveMaterialPlan(planificacionId, nuevo.id, m.mime);
       await tx.docentePlanMaterial.update({ where: { id: nuevo.id }, data: { clave: destino } });
-      copias.push({ origen: m.clave, destino });
+      copias.push({ origen: m.clave, destino, materialId: nuevo.id });
     }
   }
   return copias;
 }
 
-/** Copia los objetos; si alguno falla, borra lo ya copiado, corre `deshacer` y vuelve a tirar. */
-async function copiarArchivosODeshacer(copias: { origen: string; destino: string }[], deshacer: () => Promise<unknown>) {
+/**
+ * Copia los objetos. Si el original ya no está en R2, se saltea ese material (se borra su fila
+ * nueva) y sigue. Cualquier otro error borra lo ya copiado, corre `deshacer` y vuelve a tirar.
+ */
+async function copiarArchivosODeshacer(copias: Copia[], deshacer: () => Promise<unknown>) {
   const hechas: string[] = [];
   try {
     for (const c of copias) {
-      await copiarMaterial(c.origen, c.destino);
-      hechas.push(c.destino);
+      try {
+        await copiarMaterial(c.origen, c.destino);
+        hechas.push(c.destino);
+      } catch (err) {
+        if (!esArchivoInexistente(err)) throw err;
+        console.error("[plan-servidor] falta el archivo original; se saltea el material", c.origen);
+        await prisma.docentePlanMaterial.delete({ where: { id: c.materialId } });
+      }
     }
   } catch (err) {
     console.error("[plan-servidor] falló la copia de un archivo; se deshace", err);
@@ -255,7 +270,7 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
           tpModelo: leerTpModelo(c.tpModelo),
           notasPrivadas: c.notasPrivadas,
           materiales: materiales
-            .filter((m) => m.claseId === c.id)
+            .filter((m) => m.claseId === c.id && esMaterialListo(m))
             .map((m) => ({
               id: m.id,
               orden: m.orden,
@@ -301,7 +316,7 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
           copiadaDeId: plan.id,
         },
       });
-      const copias: { origen: string; destino: string }[] = [];
+      const copias: Copia[] = [];
       for (const u of unidades) {
         const unidad = await tx.docentePlanUnidad.create({
           data: { planificacionId: nuevo.id, orden: u.orden, titulo: u.titulo, descripcion: u.descripcion },
@@ -520,11 +535,24 @@ export async function pedirSubidaMaterial(
   const nombreArchivo = a.nombreArchivo.trim() || "archivo";
   const titulo = a.titulo.trim() || nombreArchivo;
 
+  // Las subidas abandonadas (sin confirmar y con la URL ya vencida) se limpian acá: así cuentan
+  // para el tope mientras pueden llegar, pero no lo ocupan para siempre.
+  const limite = new Date(Date.now() - MINUTOS_SUBIDA_ABANDONADA * 60_000);
+  const abandonadas = await prisma.docentePlanMaterial.findMany({
+    where: { claseId, tipo: "ARCHIVO", tamano: null, createdAt: { lt: limite } },
+    select: { id: true, clave: true },
+  });
+  if (abandonadas.length > 0) {
+    await prisma.docentePlanMaterial.deleteMany({ where: { id: { in: abandonadas.map((m) => m.id) } } });
+    await borrarArchivosSinFrenar(abandonadas.map((m) => m.clave));
+  }
+
+  // `tamano` queda en null hasta que se confirme la subida (ver `esMaterialListo`).
   const material = await prisma.$transaction(async (tx) => {
     const orden = await siguienteOrdenMaterial(tx, claseId);
     if (orden === null) return null;
     const m = await tx.docentePlanMaterial.create({
-      data: { claseId, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: a.tamano },
+      data: { claseId, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: null },
     });
     const clave = claveMaterialPlan(clase.planificacionId, m.id, a.mime);
     await tx.docentePlanMaterial.update({ where: { id: m.id }, data: { clave } });
@@ -542,7 +570,10 @@ export async function pedirSubidaMaterial(
   }
 }
 
-/** El archivo tiene que haber llegado con el tamaño declarado; si no, se borra el registro. */
+/**
+ * El archivo tiene que haber llegado y ser válido (la URL firmada ya fija tipo y tamaño); si es
+ * así, se anota el tamaño real y el material queda listo. Si no, se borra el registro.
+ */
 export async function confirmarSubidaMaterial(
   workspaceId: string,
   materialId: string,
@@ -554,12 +585,13 @@ export async function confirmarSubidaMaterial(
     await prisma.docentePlanMaterial.delete({ where: { id: m.id } });
     return { ok: false, error: "El archivo no llegó. Probá subirlo de nuevo." };
   }
-  const error = real !== m.tamano ? "El archivo que llegó no coincide con el elegido. Probá subirlo de nuevo." : validarArchivoMaterial(m.mime, real);
+  const error = validarArchivoMaterial(m.mime, real);
   if (error) {
     await prisma.docentePlanMaterial.delete({ where: { id: m.id } });
     await borrarArchivosSinFrenar([m.clave]);
     return { ok: false, error };
   }
+  await prisma.docentePlanMaterial.update({ where: { id: m.id }, data: { tamano: real } });
   return { ok: true };
 }
 
@@ -601,7 +633,7 @@ export async function borrarMaterial(workspaceId: string, materialId: string): P
 export async function urlDeMaterial(workspaceId: string, materialId: string): Promise<string | null> {
   const m = await materialDelEspacio(workspaceId, materialId);
   if (!m) return null;
-  if (m.tipo === "ARCHIVO" && m.clave) return urlVistaMaterial(m.clave, m.nombreArchivo ?? m.titulo);
+  if (m.tipo === "ARCHIVO" && m.clave && esMaterialListo(m)) return urlVistaMaterial(m.clave, m.nombreArchivo ?? m.titulo);
   if (m.tipo === "ENLACE" && m.url && validarUrl(m.url)) return m.url;
   return null;
 }

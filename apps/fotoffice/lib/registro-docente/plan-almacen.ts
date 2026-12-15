@@ -13,6 +13,9 @@ import {
   clienteR2Privado,
   esNoEncontrado,
 } from "@/lib/ficha/adjuntos-r2";
+
+/** `true` si el error de R2 es «el objeto no existe» (NoSuchKey / 404). */
+export const esArchivoInexistente = esNoEncontrado;
 import { validarArchivoMaterial } from "./planificacion";
 
 /**

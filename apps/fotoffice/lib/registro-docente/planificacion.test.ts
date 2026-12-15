@@ -3,6 +3,7 @@ import {
   armarContenidoVersion,
   claveMaterialBiblioteca,
   claveMaterialPlan,
+  esMaterialListo,
   generarTokenEnlace,
   leerTpModelo,
   numerarClases,
@@ -173,5 +174,15 @@ describe("generarTokenEnlace", () => {
     const a = generarTokenEnlace();
     expect(a).toMatch(/^[A-Za-z0-9_-]{24}$/);
     expect(generarTokenEnlace()).not.toBe(a);
+  });
+});
+
+describe("esMaterialListo", () => {
+  it("un ARCHIVO está listo sólo con clave y tamaño confirmado; enlaces y referencias siempre", () => {
+    expect(esMaterialListo({ tipo: "ARCHIVO", clave: "registro-docente/plan/p/m.pdf", tamano: null })).toBe(false);
+    expect(esMaterialListo({ tipo: "ARCHIVO", clave: null, tamano: 10 })).toBe(false);
+    expect(esMaterialListo({ tipo: "ARCHIVO", clave: "registro-docente/plan/p/m.pdf", tamano: 10 })).toBe(true);
+    expect(esMaterialListo({ tipo: "ENLACE", clave: null, tamano: null })).toBe(true);
+    expect(esMaterialListo({ tipo: "REFERENCIA", clave: null, tamano: null })).toBe(true);
   });
 });

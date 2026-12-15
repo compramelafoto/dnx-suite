@@ -58,6 +58,14 @@ export function validarArchivoMaterial(mime: string, tamano: number): string | n
   return null;
 }
 
+/**
+ * Un material ARCHIVO está «listo» recién cuando se confirmó la subida (`tamano` deja de ser null).
+ * Uno sin confirmar (subida abandonada o en curso) no se muestra, no se copia ni se publica.
+ */
+export function esMaterialListo(m: { tipo: string; clave: string | null; tamano: number | null }): boolean {
+  return m.tipo !== "ARCHIVO" || (m.clave !== null && m.tamano !== null);
+}
+
 export function claveMaterialPlan(planificacionId: string, materialId: string, mime: string): string {
   return `registro-docente/plan/${planificacionId}/${materialId}.${extensionDeMaterial(mime) ?? "bin"}`;
 }

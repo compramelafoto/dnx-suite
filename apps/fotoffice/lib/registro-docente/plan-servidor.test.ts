@@ -45,8 +45,9 @@ function coincide(tabla: Tabla, fila: Record<string, unknown>, where: Record<str
     }
     const actual = fila[k] ?? null;
     if (v && typeof v === "object" && !(v instanceof Date)) {
-      const op = v as { in?: unknown[]; not?: unknown };
+      const op = v as { in?: unknown[]; not?: unknown; lt?: Date };
       if ("in" in op) return (op.in ?? []).includes(actual);
+      if ("lt" in op) return actual instanceof Date && actual < (op.lt as Date);
       if ("not" in op) return actual !== (op.not ?? null);
     }
     return actual === (v ?? null);
@@ -84,7 +85,7 @@ function delegado(tabla: Tabla) {
     findFirst: async (a: { where?: Record<string, unknown>; orderBy?: never } = {}) => ordenar(buscar(a), a.orderBy)[0] ?? null,
     count: async (a: { where?: Record<string, unknown> } = {}) => buscar(a).length,
     create: async ({ data }: { data: Record<string, unknown> }) => {
-      const fila = { id: H.nuevoId(tabla), ...data };
+      const fila = { id: H.nuevoId(tabla), createdAt: new Date(), ...data };
       H.datos[tabla].push(fila);
       return fila;
     },
@@ -132,6 +133,7 @@ vi.mock("./plan-almacen", () => ({
   urlVistaMaterial: H.urlVista,
   tamanoMaterial: H.tamano,
   copiarMaterial: H.copiar,
+  esArchivoInexistente: (e: unknown) => (e as { name?: string })?.name === "NoSuchKey",
   borrarArchivoMaterial: H.borrarArchivo,
 }));
 
@@ -147,6 +149,16 @@ const ordenes = (unidadId: string) =>
   filas("clase")
     .filter((c) => c.unidadId === unidadId)
     .sort((a, b) => (a.orden as number) - (b.orden as number));
+
+/** Pide la subida y la confirma como si el archivo hubiera llegado. */
+async function subir(claseId: string, nombreArchivo: string, mime: string, titulo: string, tamano = 10) {
+  const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo, mime, tamano, titulo });
+  if (!r.ok) throw new Error(r.error);
+  H.tamano.mockResolvedValueOnce(tamano);
+  const c = await S.confirmarSubidaMaterial(WS, r.materialId);
+  if (!c.ok) throw new Error(c.error);
+  return r.materialId;
+}
 
 beforeEach(() => {
   H.reset();
@@ -286,7 +298,7 @@ describe("unidades y clases", () => {
     const u = filas("unidad")[0].id;
     const a = await S.guardarClase(WS, u, { ...CLASE, titulo: "A" });
     await S.guardarClase(WS, u, { ...CLASE, titulo: "B" });
-    await S.pedirSubidaMaterial(WS, a, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "Apunte" });
+    await subir(a, "a.pdf", "application/pdf", "Apunte");
     const copia = await S.duplicarClase(WS, a);
     expect(ordenes(u).map((c) => c.id)).toEqual([a, copia, ordenes(u)[2].id]);
     expect(ordenes(u).map((c) => c.orden)).toEqual([0, 1, 2]);
@@ -299,7 +311,7 @@ describe("unidades y clases", () => {
     await S.crearPlanificacion(WS, DATOS);
     const u = filas("unidad")[0].id;
     const a = await S.guardarClase(WS, u, CLASE);
-    await S.pedirSubidaMaterial(WS, a, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "Apunte" });
+    await subir(a, "a.pdf", "application/pdf", "Apunte");
     H.copiar.mockRejectedValueOnce(new Error("R2 caído"));
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     await expect(S.duplicarClase(WS, a)).rejects.toThrow();
@@ -321,7 +333,7 @@ describe("materiales", () => {
     const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "foto.png", mime: "image/png", tamano: 500, titulo: "Ejemplo" });
     if (!r.ok) throw new Error(r.error);
     const m = filas("material")[0];
-    expect(m).toMatchObject({ id: r.materialId, tipo: "ARCHIVO", clave: `registro-docente/plan/${planId}/${r.materialId}.png` });
+    expect(m).toMatchObject({ id: r.materialId, tipo: "ARCHIVO", clave: `registro-docente/plan/${planId}/${r.materialId}.png`, tamano: null });
     expect(r.url).toBe(`https://r2/subir/${m.clave}`);
   });
 
@@ -343,22 +355,57 @@ describe("materiales", () => {
     expect(filas("material")).toHaveLength(0);
   });
 
-  it("confirmarSubidaMaterial con tamaño real distinto borra el registro y devuelve {ok:false}", async () => {
+  it("confirmarSubidaMaterial si el archivo no llegó o llegó inválido borra el registro y devuelve {ok:false}", async () => {
     const { claseId } = await unaClase();
     const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 1000, titulo: "A" });
     if (!r.ok) throw new Error(r.error);
-    H.tamano.mockResolvedValueOnce(999);
     expect(await S.confirmarSubidaMaterial(WS, r.materialId)).toMatchObject({ ok: false });
+    const r2 = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "b.pdf", mime: "application/pdf", tamano: 1000, titulo: "B" });
+    if (!r2.ok) throw new Error(r2.error);
+    H.tamano.mockResolvedValueOnce(21 * 1024 * 1024);
+    expect(await S.confirmarSubidaMaterial(WS, r2.materialId)).toMatchObject({ ok: false });
     expect(filas("material")).toHaveLength(0);
+    expect(H.borrarArchivo).toHaveBeenCalledWith(expect.stringContaining(r2.materialId));
   });
 
-  it("confirmarSubidaMaterial con el tamaño justo → {ok:true}", async () => {
+  it("confirmarSubidaMaterial con el archivo en R2 anota el tamaño real y queda listo", async () => {
     const { claseId } = await unaClase();
     const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 1000, titulo: "A" });
     if (!r.ok) throw new Error(r.error);
     H.tamano.mockResolvedValueOnce(1000);
     expect(await S.confirmarSubidaMaterial(WS, r.materialId)).toEqual({ ok: true });
-    expect(filas("material")).toHaveLength(1);
+    expect(filas("material")).toEqual([expect.objectContaining({ id: r.materialId, tamano: 1000 })]);
+  });
+
+  it("una subida abandonada no se lista, no se copia, no se ve y no se duplica", async () => {
+    const { planId, claseId } = await unaClase();
+    await subir(claseId, "listo.pdf", "application/pdf", "Listo");
+    const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "x.pdf", mime: "application/pdf", tamano: 10, titulo: "Abandonado" });
+    if (!r.ok) throw new Error(r.error);
+
+    const plan = await S.obtenerPlanificacion(WS, planId);
+    expect(plan!.unidades[0].clases[0].materiales.map((m) => m.titulo)).toEqual(["Listo"]);
+    expect(await S.urlDeMaterial(WS, r.materialId)).toBeNull();
+
+    const nuevo = await S.copiarPlanificacion(WS, planId, "Copia");
+    const copia = await S.obtenerPlanificacion(WS, nuevo);
+    expect(copia!.unidades[0].clases[0].materiales.map((m) => m.titulo)).toEqual(["Listo"]);
+    const duplicada = await S.duplicarClase(WS, claseId);
+    expect(filas("material").filter((m) => m.claseId === duplicada).map((m) => m.titulo)).toEqual(["Listo"]);
+    expect(H.copiar).toHaveBeenCalledTimes(2);
+  });
+
+  it("las subidas abandonadas viejas se limpian y no ocupan el tope de 20", async () => {
+    const { claseId } = await unaClase();
+    for (let i = 0; i < 20; i++) {
+      await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: `A${i}` });
+    }
+    expect((await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "X" })).ok).toBe(false);
+    for (const m of filas("material")) m.createdAt = new Date(Date.now() - 60 * 60_000);
+    const r = await S.pedirSubidaMaterial(WS, claseId, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "Nuevo" });
+    expect(r.ok).toBe(true);
+    expect(filas("material").map((m) => m.titulo)).toEqual(["Nuevo"]);
+    expect(H.borrarArchivo).toHaveBeenCalledTimes(20);
   });
 
   it("agregarMaterialTexto con `javascript:` → {ok:false}", async () => {
@@ -393,8 +440,8 @@ describe("copiar y enganchar", () => {
     const id = await S.crearPlanificacion(WS, DATOS);
     const u = filas("unidad")[0].id;
     const c = await S.guardarClase(WS, u, { ...CLASE, notasPrivadas: "sólo yo" });
-    await S.pedirSubidaMaterial(WS, c, { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "A" });
-    await S.pedirSubidaMaterial(WS, c, { nombreArchivo: "b.jpg", mime: "image/jpeg", tamano: 10, titulo: "B" });
+    await subir(c, "a.pdf", "application/pdf", "A");
+    await subir(c, "b.jpg", "image/jpeg", "B");
     await S.agregarMaterialTexto(WS, c, { tipo: "ENLACE", titulo: "Web", url: "https://ejemplo.com" });
 
     const nuevo = await S.copiarPlanificacion(WS, id, "Mi copia");
@@ -411,6 +458,20 @@ describe("copiar y enganchar", () => {
     expect(clase.materiales.filter((m) => m.tipo === "ARCHIVO").map((m) => m.clave)).toEqual(
       (H.copiar.mock.calls as unknown as [string, string][]).map(([, d]) => d),
     );
+  });
+
+  it("copiarPlanificacion: si falta en R2 el original de un material confirmado, saltea sólo ese", async () => {
+    const id = await S.crearPlanificacion(WS, DATOS);
+    const c = await S.guardarClase(WS, filas("unidad")[0].id, CLASE);
+    await subir(c, "a.pdf", "application/pdf", "A");
+    await subir(c, "b.pdf", "application/pdf", "B");
+    H.copiar.mockRejectedValueOnce(Object.assign(new Error("no está"), { name: "NoSuchKey" }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const nuevo = await S.copiarPlanificacion(WS, id, "Copia");
+    error.mockRestore();
+    const copia = await S.obtenerPlanificacion(WS, nuevo);
+    expect(copia!.unidades[0].clases[0].materiales.map((m) => m.titulo)).toEqual(["B"]);
+    expect(H.copiar).toHaveBeenCalledTimes(2);
   });
 
   it("copiarPlanificacion de otro espacio → NO_EXISTE", async () => {
