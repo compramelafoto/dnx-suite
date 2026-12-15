@@ -91,7 +91,8 @@ describe("guía del bot de atención", () => {
 
     it("manda el portfolio temprano con la pregunta del paquete, sin repetir el enlace ni escribirlo suelto", () => {
       expect(bloque).toContain("usá paquetes_del_evento y pasale enseguida el enlace");
-      expect(bloque).toContain("Te paso nuestros trabajos y los paquetes para que vayas viendo: [enlace de la herramienta] ✨ ¿Alguno te gusta más: Básico, Intermedio o Premium?");
+      expect(bloque).toContain("Te paso nuestros trabajos y los paquetes para que vayas viendo: [enlace de la herramienta] ✨ ¿Alguno te gusta más: [los nombres de los paquetes]?");
+      expect(bloque).toContain("TODOS los nombres de los paquetes");
       expect(bloque).toContain("no lo repitas");
       expect(bloque).not.toContain("compramelafoto.com");
     });

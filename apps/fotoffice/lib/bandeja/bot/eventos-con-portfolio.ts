@@ -64,7 +64,8 @@ export function textoDeLaFecha(p: { fecha: string; ahora: Date; estado: EstadoDe
 
 // --- Los paquetes ----------------------------------------------------------------------------------
 
-export type Paquete = { nombre: string; total: number };
+/** `descripcion`: lo que incluye y sus condiciones (la descripción de la opción en la propuesta modelo). */
+export type Paquete = { nombre: string; total: number; descripcion?: string | null };
 
 /** ¿Es el mismo nombre de paquete? Sin tildes ni mayúsculas; "el intermedio" o "pack premium" también. */
 export function mismoPaquete(nombre: string, pedido: string): boolean {
@@ -98,7 +99,8 @@ export function textoDePaquetes(evento: EventoConPortfolio, paquetes: readonly P
     `Portfolio y paquetes: ${enlace} (la página no muestra precios).`,
     `Paquetes: ${validos.map((p) => p.nombre).join(", ")}.`,
     "Precios vigentes del estudio (ya aprobados; no los digas hasta que elija uno, y entonces sólo el de ese):",
-    ...validos.map((p) => `- ${p.nombre}: ${pesosConPunto(p.total)}`),
+    ...validos.map((p) => `- ${p.nombre}: ${pesosConPunto(p.total)}${p.descripcion?.trim() ? `. Incluye: ${p.descripcion.trim()}` : ""}`),
+    "Si te pregunta qué incluye un paquete o cómo se paga, contestale con lo de arriba (corto, con tus palabras). Cuando digas el precio de un paquete que tiene condiciones de pago propias (por ejemplo, sólo en cuotas), decíselas junto con el precio.",
     "Cuando elija uno, decile su precio y ofrecele pasarle la cotización para que pueda reservar la fecha (sin hablar de botones). Si dice que sí, usá enviar_cotizacion_del_paquete. Si lo quiere con agregados o cambios, usá preparar_presupuesto con el paquete y los cambios en detalle.",
   ].join("\n");
 }

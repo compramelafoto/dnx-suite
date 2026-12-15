@@ -106,6 +106,24 @@ describe("qué paquete eligió", () => {
     expect(t).toContain("preparar_presupuesto");
   });
 
+  it("el texto suma lo que incluye cada paquete y sus condiciones de pago", () => {
+    const t = textoDePaquetes("XV", [
+      { nombre: "Extra Base", total: 750000, descripcion: "Sólo fotografía el día de la fiesta. Se paga en 3 pagos consecutivos sin interés." },
+      { nombre: "Básico", total: 1114492, descripcion: null },
+    ]);
+    expect(t).toContain("Paquetes: Extra Base, Básico.");
+    expect(t).toContain("- Extra Base: $750.000. Incluye: Sólo fotografía el día de la fiesta. Se paga en 3 pagos consecutivos sin interés.");
+    expect(t).toContain("- Básico: $1.114.492\n");
+    expect(t).toContain("condiciones de pago");
+  });
+
+  it("«extra base» y «el extra» eligen el Extra Base, no el Básico", () => {
+    const con = [{ nombre: "Extra Base", total: 750000 }, ...PAQUETES];
+    expect(elegirPaquete(con, "el extra base")).toEqual({ ok: true, paquete: { nombre: "Extra Base", total: 750000 } });
+    expect(elegirPaquete(con, "el extra")).toEqual({ ok: true, paquete: { nombre: "Extra Base", total: 750000 } });
+    expect(elegirPaquete(con, "básico")).toEqual({ ok: true, paquete: PAQUETES.find((p) => p.nombre === "Básico") });
+  });
+
   it("sin paquetes con precio pasa el enlace y no da precios", () => {
     const t = textoDePaquetes("XV", []);
     expect(t).toContain("https://www.compramelafoto.com/dnx/xv");
