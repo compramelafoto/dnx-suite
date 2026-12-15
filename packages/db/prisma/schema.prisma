@@ -29845,6 +29845,10 @@ model DocenteCurso {
   clases              DocenteClase[]
   evaluaciones        DocenteEvaluacion[]
   notasPeriodo        DocenteNotaPeriodo[]
+  /// Planificación clase por clase que sigue este curso (varios cursos pueden compartir una).
+  planificacionId     String?
+  planificacion       DocentePlanificacion? @relation(fields: [planificacionId], references: [id], onDelete: SetNull)
+  avances             DocenteAvance[]
 
   @@index([workspaceId])
   @@index([escuelaId])
@@ -29892,6 +29896,7 @@ model DocenteClase {
   updatedAt   DateTime            @updatedAt
   curso       DocenteCurso        @relation(fields: [cursoId], references: [id], onDelete: Cascade)
   asistencias DocenteAsistencia[]
+  avances     DocenteAvance[]
 
   @@unique([cursoId, fecha])
 }
@@ -29977,6 +29982,146 @@ model DocenteNotaPeriodo {
 
   @@unique([estudianteId, periodo])
   @@index([cursoId, periodo])
+}
+
+/// Planificación clase por clase de una materia y año. Un curso la sigue (`DocenteCurso.planificacionId`);
+/// varios cursos pueden compartirla. Es de la docente: no tiene datos de estudiantes.
+model DocentePlanificacion {
+  id                 String                     @id @default(cuid())
+  workspaceId        String
+  titulo             String
+  materia            String
+  anio               String
+  /// PRIMARIO, SECUNDARIO o TERCIARIO.
+  nivel              String
+  descripcion        String?
+  /// Planificación de la que se copió (sin FK: puede haberse borrado).
+  copiadaDeId        String?
+  /// Versión de la biblioteca de la que se copió (sin FK).
+  copiadaDeVersionId String?
+  createdAt          DateTime                   @default(now())
+  updatedAt          DateTime                   @updatedAt
+  unidades           DocentePlanUnidad[]
+  clases             DocentePlanClase[]
+  cursos             DocenteCurso[]
+  versiones          DocenteBibliotecaVersion[]
+
+  @@index([workspaceId])
+}
+
+model DocentePlanUnidad {
+  id              String               @id @default(cuid())
+  planificacionId String
+  orden           Int
+  titulo          String
+  descripcion     String?
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+  planificacion   DocentePlanificacion @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
+  clases          DocentePlanClase[]
+
+  @@index([planificacionId])
+}
+
+model DocentePlanClase {
+  id              String                @id @default(cuid())
+  planificacionId String
+  unidadId        String
+  orden           Int
+  titulo          String
+  temas           String                @default("")
+  tarea           String?
+  /// TP modelo: { titulo, consignas: [{ texto, peso }] } (ver `leerTpModelo`).
+  tpModelo        Json?
+  /// Sólo para la docente: nunca se publica en la biblioteca.
+  notasPrivadas   String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  planificacion   DocentePlanificacion  @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
+  unidad          DocentePlanUnidad     @relation(fields: [unidadId], references: [id], onDelete: Cascade)
+  materiales      DocentePlanMaterial[]
+  avances         DocenteAvance[]
+
+  @@index([unidadId])
+  @@index([planificacionId])
+}
+
+model DocentePlanMaterial {
+  id            String           @id @default(cuid())
+  claseId       String
+  orden         Int
+  /// ARCHIVO, ENLACE o REFERENCIA.
+  tipo          String
+  titulo        String
+  /// Clave en el almacenamiento (sólo ARCHIVO).
+  clave         String?
+  nombreArchivo String?
+  mime          String?
+  tamano        Int?
+  url           String?
+  /// Texto libre («Libro X, pág. 40») para REFERENCIA.
+  referencia    String?
+  createdAt     DateTime         @default(now())
+  clase         DocentePlanClase @relation(fields: [claseId], references: [id], onDelete: Cascade)
+
+  @@index([claseId])
+}
+
+/// Qué pasó con una clase del plan en un curso: se dio completa, a medias o se salteó.
+model DocenteAvance {
+  id          String            @id @default(cuid())
+  cursoId     String
+  /// La clase del registro (DocenteClase) en la que se dio.
+  claseId     String
+  /// La clase del plan; queda en null si se borra del plan.
+  planClaseId String?
+  /// COMPLETA, PARCIAL o SALTEADA.
+  estado      String
+  nota        String?
+  /// Foto del número y del contenido al momento de anotar, por si el plan cambia después.
+  numero      Int
+  titulo      String
+  temas       String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  curso       DocenteCurso      @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  clase       DocenteClase      @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  planClase   DocentePlanClase? @relation(fields: [planClaseId], references: [id], onDelete: SetNull)
+
+  @@index([cursoId])
+  @@index([claseId])
+}
+
+/// Foto publicada de una planificación en la biblioteca compartida. Se puede retirar, no editar.
+model DocenteBibliotecaVersion {
+  id                String                @id @default(cuid())
+  /// La planificación de origen; queda en null si la autora la borra.
+  planificacionId   String?
+  /// Workspace de la autora.
+  workspaceId       String
+  numero            Int
+  titulo            String
+  materia           String
+  anio              String
+  nivel             String
+  descripcion       String?
+  autorNombre       String
+  /// Quién la puede ver (por ejemplo PUBLICA o CON_ENLACE).
+  visibilidad       String
+  token             String                @unique
+  /// ContenidoVersion (ver `planificacion.ts`): nunca lleva notas privadas.
+  contenido         Json
+  cantidadUnidades  Int
+  cantidadClases    Int
+  copias            Int                   @default(0)
+  publicadaAt       DateTime              @default(now())
+  retiradaAt        DateTime?
+  retiradaPorUserId Int?
+  planificacion     DocentePlanificacion? @relation(fields: [planificacionId], references: [id], onDelete: SetNull)
+
+  @@unique([planificacionId, numero])
+  @@index([visibilidad, retiradaAt])
+  @@index([materia, anio])
 }
 
 // ---------------------------------------------------------------------------
