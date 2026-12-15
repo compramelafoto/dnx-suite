@@ -1,0 +1,159 @@
+/**
+ * Reglas puras de la corrección automática de TP (etapa 3): topes, tiempos,
+ * criterios y funciones sin base de datos ni red.
+ */
+
+// ── Topes ────────────────────────────────────────────────────────────────
+export const MAX_MATERIALES_TP = 5;
+export const MAX_BYTES_MATERIAL = 15 * 1024 * 1024;
+/** Suma de las páginas de los PDF de material de un TP. */
+export const MAX_PAGINAS_MATERIALES = 100;
+export const TIPOS_MATERIAL = [
+  "application/pdf",
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+] as const;
+/** Las imágenes (fotos y material) se achican a este lado y se mandan en JPEG. */
+export const LADO_MAX_IMAGEN_IA = 1568;
+export const CALIDAD_JPEG_IA = 85;
+/** Bytes crudos de todo lo adjunto, antes de base64 (queda debajo de los 32 MB de la API). */
+export const MAX_BYTES_PEDIDO_IA = 20 * 1024 * 1024;
+export const MAX_EJEMPLOS = 8;
+export const MAX_EJEMPLOS_POR_CONSIGNA = 2;
+export const MAX_CARACTERES_RESPUESTA_EJEMPLO = 600;
+export const MAX_CARACTERES_COMENTARIO_EJEMPLO = 300;
+export const MAX_REGLAS = 30;
+export const MAX_CARACTERES_REGLA = 300;
+/** Búsquedas fuera del material; sólo con el criterio de fuentes externas prendido. */
+export const MAX_BUSQUEDAS_IA = 3;
+
+// ── Tiempos ──────────────────────────────────────────────────────────────
+export const HASTA_CORRECCION_MS = 240_000;
+export const HASTA_SUGERIR_MS = 120_000;
+/** Un turno en CORRIGIENDO se retoma después de este tiempo. */
+export const TURNO_VENCE_MS = 6 * 60_000;
+export const MAX_INTENTOS_IA = 3;
+/** Un ERROR se reintenta solo si pasó este tiempo. */
+export const REINTENTO_ERROR_MS = 5 * 60_000;
+
+// ── Estados ──────────────────────────────────────────────────────────────
+export const ESTADOS_IA = ["PENDIENTE", "CORRIGIENDO", "PROPUESTA", "ERROR"] as const;
+export type EstadoIa = (typeof ESTADOS_IA)[number];
+
+// ── Criterios ────────────────────────────────────────────────────────────
+export const CRITERIOS_TP = [
+  {
+    clave: "ortografiaBaja",
+    pregunta: "¿La ortografía baja puntaje?",
+    porDefecto: false,
+    textoSi: "La ortografía baja el puntaje.",
+    textoNo: "La ortografía no baja el puntaje.",
+  },
+  {
+    clave: "exigeVocabulario",
+    pregunta: "¿Se exige el vocabulario de la materia?",
+    porDefecto: true,
+    textoSi: "Se exige el vocabulario propio de la materia.",
+    textoNo: "No se exige el vocabulario propio de la materia.",
+  },
+  {
+    clave: "cuentaPresentacion",
+    pregunta: "¿Cuenta la prolijidad y la presentación?",
+    porDefecto: false,
+    textoSi: "La prolijidad y la presentación cuentan para el puntaje.",
+    textoNo: "La prolijidad y la presentación no cuentan para el puntaje.",
+  },
+  {
+    clave: "parcialConPuntaje",
+    pregunta: "¿Una respuesta parcial tiene puntaje parcial?",
+    porDefecto: true,
+    textoSi: "Una respuesta parcial recibe puntaje parcial.",
+    textoNo: "Una respuesta parcial no recibe puntaje: está bien o está mal.",
+  },
+  {
+    clave: "fuentesExternas",
+    pregunta:
+      "¿La corrección puede consultar fuentes fuera del material para verificar lo que agregó el estudiante?",
+    porDefecto: false,
+    textoSi: "Se pueden consultar fuentes fuera del material para verificar lo que agregó el estudiante.",
+    textoNo: "Sólo se corrige con el material del curso; no se consultan otras fuentes.",
+  },
+] as const;
+
+export type ClaveCriterio = (typeof CRITERIOS_TP)[number]["clave"];
+
+function leerBooleanos(v: unknown): Partial<Record<ClaveCriterio, boolean>> {
+  const salida: Partial<Record<ClaveCriterio, boolean>> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return salida;
+  const obj = v as Record<string, unknown>;
+  for (const c of CRITERIOS_TP) {
+    if (typeof obj[c.clave] === "boolean") salida[c.clave] = obj[c.clave] as boolean;
+  }
+  return salida;
+}
+
+/** Sistema ← docente ← TP. Ignora claves desconocidas y valores que no son booleanos. */
+export function resolverCriterios(docente: unknown, tp: unknown): Record<ClaveCriterio, boolean> {
+  const base = Object.fromEntries(CRITERIOS_TP.map((c) => [c.clave, c.porDefecto])) as Record<
+    ClaveCriterio,
+    boolean
+  >;
+  return { ...base, ...leerBooleanos(docente), ...leerBooleanos(tp) };
+}
+
+export const CRITERIOS_GENERALES_POR_DEFECTO = [
+  "Se corrige con una escala de 1 a 10 y se aprueba desde 7.",
+  "No se suman puntos sueltos ni se buscan palabras clave: se lee cada respuesta completa.",
+  "Se valora que el estudiante comprenda el tema, que explique causas y consecuencias, que use el vocabulario de la materia, que aproveche el material del curso y que se vea su proceso de aprendizaje.",
+].join("\n");
+
+// ── Fallas comunes ───────────────────────────────────────────────────────
+export type EstadoConsigna = "BIEN" | "INCOMPLETA" | "MAL" | "SIN_RESPUESTA";
+
+/**
+ * Ids de consigna en las que, con al menos `minimo` propuestas, la parte con
+ * `MAL` es de `proporcion` o más.
+ */
+export function consignasConFallaComun(
+  propuestas: Record<string, EstadoConsigna>[],
+  minimo = 5,
+  proporcion = 0.7,
+): string[] {
+  if (propuestas.length < minimo) return [];
+  const mal = new Map<string, number>();
+  for (const p of propuestas) {
+    for (const [id, estado] of Object.entries(p)) {
+      if (estado === "MAL") mal.set(id, (mal.get(id) ?? 0) + 1);
+      else if (!mal.has(id)) mal.set(id, 0);
+    }
+  }
+  return [...mal.entries()]
+    .filter(([, n]) => n / propuestas.length >= proporcion)
+    .map(([id]) => id);
+}
+
+// ── Decisiones sobre lo que está fuera del apunte ────────────────────────
+export type Decision = "SUMA" | "NO_CUENTA" | "RESTA";
+const DECISIONES: readonly string[] = ["SUMA", "NO_CUENTA", "RESTA"];
+
+export function leerDecisiones(v: unknown): Record<string, Decision> {
+  const salida: Record<string, Decision> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return salida;
+  for (const [k, d] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof d === "string" && DECISIONES.includes(d)) salida[k] = d as Decision;
+  }
+  return salida;
+}
+
+// ── Turnos ───────────────────────────────────────────────────────────────
+export function turnoVencido(iniciadaAt: Date | null, ahora: Date): boolean {
+  if (!iniciadaAt) return true;
+  return ahora.getTime() - iniciadaAt.getTime() > TURNO_VENCE_MS;
+}
+
+/**
+ * Palabra dudosa en la transcripción: `[[palabra?]]`. Lleva /g: no usarla con
+ * exec/test (tienen estado); usar matchAll/replace o una copia sin /g.
+ */
+export const MARCA_DUDOSA = /\[\[(.+?)\?\]\]/g;
