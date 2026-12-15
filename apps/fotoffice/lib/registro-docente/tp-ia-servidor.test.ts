@@ -117,6 +117,14 @@ const B = vi.hoisted(() => {
       for (const h of hits) aplicar(h, a.data);
       return { count: hits.length };
     },
+    create: async (a: { data: Fila }) => {
+      if (filas(nombre).some((x) => x.entregaId !== undefined && x.entregaId === a.data.entregaId)) {
+        throw Object.assign(new Error("Único"), { code: "P2002" });
+      }
+      const f = aplicar({ id: `${nombre}-${++n}` }, a.data);
+      filas(nombre).push(f);
+      return f;
+    },
     upsert: async (a: { where: Record<string, unknown>; create: Fila; update: Fila }) => {
       const h = filas(nombre).find((x) => cumple(nombre, x, a.where));
       if (h) return aplicar(h, a.update);
@@ -172,6 +180,16 @@ const S = await import("./tp-ia-servidor");
 const Archivos = await import("./tp-ia-archivos");
 const Aprendizaje = await import("./tp-ia-aprendizaje");
 const { MAX_INTENTOS_IA } = await import("./tp-ia");
+const { MODELO_CLAUDE } = await import("../agentes/claude");
+
+/** Lo que cuesta una respuesta del cliente falso: 10 000 de entrada (USD 0,02) + 2000 de salida (USD 0,02). */
+const COSTO_RESPUESTA = 0.04;
+
+/** ¿Algún filtro por relación (entrega, tp…) en este where, a cualquier profundidad? */
+const tieneRelacion = (w: unknown): boolean =>
+  typeof w === "object" &&
+  w !== null &&
+  Object.entries(w).some(([k, v]) => ["entrega", "tp", "estudiante", "evaluacion", "curso"].includes(k) || (k === "OR" && tieneRelacion(Object.assign({}, ...(v as object[])))));
 
 const d = (t: string) => (B.datos[t] ??= []);
 const T0 = Date.UTC(2027, 3, 10, 15, 0, 0);
@@ -331,8 +349,8 @@ describe("correrCorreccionIa", () => {
     expect(g.estado).toBe("PROPUESTA");
     // 10·0,4 + 5·0,3 + 7·0,3 = 7,6 (el curso usa decimales).
     expect(Number(g.notaIa)).toBe(7.6);
-    expect(Number(g.costoUsd)).toBeGreaterThan(0);
-    expect(g.modelo).toBe("claude-sonnet-5-5");
+    expect(Number(g.costoUsd)).toBeCloseTo(COSTO_RESPUESTA, 6);
+    expect(g.modelo).toBe(MODELO_CLAUDE);
     expect(g.versionEntrega).toEqual(ENTREGADA_AT);
     expect(g.generadaAt).toEqual(new Date(T0));
     expect(g.lote).toBeNull();
@@ -401,6 +419,47 @@ describe("correrCorreccionIa", () => {
     expect(r.estado).toBe("PENDIENTE");
     expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, lote: null });
     expect(fila().propuesta).toBeUndefined();
+    // Lo que se gastó en esa vuelta igual cuenta.
+    expect(Number(fila().costoUsd)).toBeCloseTo(COSTO_RESPUESTA, 6);
+  });
+
+  it("el turno se toma con condiciones sólo de la propia fila (sin filtros por relación)", async () => {
+    await S.encolarCorreccionIa(ENT);
+    const espia = vi.spyOn(B.prisma.docenteCorreccionIa, "updateMany");
+    await S.correrCorreccionIa(ENT, { cliente: clienteFalso().cliente, leer, ahora });
+    const turno = espia.mock.calls[0]![0] as { where: Record<string, unknown>; data: Fila };
+    expect(turno.data.estado).toBe("CORRIGIENDO");
+    expect(tieneRelacion(turno.where)).toBe(false);
+    espia.mockRestore();
+  });
+
+  it("el costo se acumula: un intento fallido más uno bueno suman los dos", async () => {
+    await S.encolarCorreccionIa(ENT);
+    expect(Number(fila().costoUsd)).toBe(0);
+    await S.correrCorreccionIa(ENT, { cliente: clienteFalso(() => "no sé").cliente, leer, ahora });
+    expect(Number(fila().costoUsd)).toBeCloseTo(2 * COSTO_RESPUESTA, 6);
+    expect((await S.correrCorreccionIa(ENT, { cliente: clienteFalso().cliente, leer, ahora })).estado).toBe("PROPUESTA");
+    expect(Number(fila().costoUsd)).toBeCloseTo(3 * COSTO_RESPUESTA, 6);
+    // Volver a encolar (reentrega o «Volver a corregir») no borra lo gastado.
+    await S.encolarCorreccionIa(ENT);
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({ ok: true });
+    expect(Number(fila().costoUsd)).toBeCloseTo(3 * COSTO_RESPUESTA, 6);
+  });
+
+  it("si leer los adjuntos se comió el tiempo, no llama: vuelve a PENDIENTE sin contar el intento", async () => {
+    await S.encolarCorreccionIa(ENT);
+    let t = T0;
+    const reloj = () => t;
+    const leerLento = vi.fn(async () => {
+      t += 60_000;
+      return jpg;
+    });
+    const f = clienteFalso();
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer: leerLento, ahora: reloj, plazo: T0 + 150_000 });
+    expect(leerLento).toHaveBeenCalledTimes(2);
+    expect(r.estado).toBe("PENDIENTE");
+    expect(f.create).not.toHaveBeenCalled();
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, lote: null });
   });
 
   it("dos a la vez sobre la misma entrega: sólo uno llama a la corrección", async () => {
@@ -599,6 +658,35 @@ describe("volverACorregir", () => {
     d("docenteEntrega")[0]!.estado = "BORRADOR";
     expect((await S.volverACorregir("ws-1", ENT)).ok).toBe(false);
     expect(d("docenteCorreccionIa")).toHaveLength(0);
+  });
+
+  it("no pisa una corrección que se está haciendo; sí una colgada", async () => {
+    d("docenteCorreccionIa").push({ id: "x", entregaId: ENT, estado: "CORRIGIENDO", intentos: 1, lote: "vivo", iniciadaAt: new Date() });
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({
+      ok: false,
+      error: "La corrección automática ya se está haciendo. Esperá un momento.",
+    });
+    expect(fila()).toMatchObject({ estado: "CORRIGIENDO", lote: "vivo" });
+
+    fila().iniciadaAt = new Date(Date.now() - 7 * 60_000);
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({ ok: true });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, lote: null });
+  });
+
+  it("si otro pedido crea la fila a la vez (P2002) → el mismo rechazo", async () => {
+    const espia = vi
+      .spyOn(B.prisma.docenteCorreccionIa, "create")
+      .mockRejectedValueOnce(Object.assign(new Error("Único"), { code: "P2002" }));
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({
+      ok: false,
+      error: "La corrección automática ya se está haciendo. Esperá un momento.",
+    });
+    espia.mockRestore();
+  });
+
+  it("crea la fila con el costo en cero si no existía", async () => {
+    expect(await S.volverACorregir("ws-1", ENT)).toEqual({ ok: true });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", intentos: 0, costoUsd: 0 });
   });
 
   it("si el TP no usa la corrección automática → error", async () => {

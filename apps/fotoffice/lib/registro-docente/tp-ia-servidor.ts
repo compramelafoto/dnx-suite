@@ -15,7 +15,6 @@ import {
   REINTENTO_ERROR_MS,
   TURNO_VENCE_MS,
   resolverCriterios,
-  turnoVencido,
   type ClaveCriterio,
   type EstadoIa,
 } from "./tp-ia";
@@ -60,6 +59,9 @@ const ARCHIVO_AJENO = "Hay un archivo que no corresponde a esta entrega o a este
 
 const esFaltaDeTabla = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2021";
 
+/** El costo estimado de un uso (USD). */
+const costoDe = (uso: UsoClaude) => uso.costoUsd ?? costoUsd(uso);
+
 const modelo = () => process.env.REGISTRO_DOCENTE_IA_MODELO?.trim() || MODELO_CLAUDE;
 
 /** Los motivos de `conversar` (técnicos) en palabras para la docente. */
@@ -102,6 +104,11 @@ async function criteriosDeDocente(workspaceId: string, docenteUserId: number | n
 // ── Encolar ──────────────────────────────────────────────────────────────
 
 const desdeCero = { estado: "PENDIENTE", intentos: 0, lote: null, error: null, iniciadaAt: null } as const;
+/**
+ * Al crear la fila el costo arranca en 0 (no null: `increment` sobre NULL deja NULL). Al volver a
+ * encolar no se toca: `costoUsd` es todo lo gastado en esa entrega.
+ */
+const filaNueva = (entregaId: string) => ({ entregaId, ...desdeCero, costoUsd: 0 });
 
 /**
  * Deja la entrega para corregir (PENDIENTE, desde cero) si el TP usa la corrección automática y la
@@ -116,7 +123,7 @@ export async function encolarCorreccionIa(entregaId: string): Promise<boolean> {
     if (!entrega || entrega.estado !== "ENTREGADA" || !entrega.tp.ia?.corregirConIa) return false;
     await prisma.docenteCorreccionIa.upsert({
       where: { entregaId },
-      create: { entregaId, ...desdeCero },
+      create: filaNueva(entregaId),
       update: desdeCero,
     });
     return true;
@@ -148,10 +155,17 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
 
   const lote = randomUUID();
   try {
+    // La entrega se mira aparte: el updateMany del turno sólo lleva condiciones de su propia fila,
+    // así la base las evalúa en el mismo UPDATE y dos procesos no pueden tomar el mismo turno.
+    // Antes de llamar a la API se vuelve a confirmar (R1).
+    const previa = await prisma.docenteEntrega.findUnique({
+      where: { id: entregaId },
+      select: { estado: true, tp: { select: { ia: { select: { corregirConIa: true } } } } },
+    });
+    if (!previa || previa.estado !== "ENTREGADA" || !previa.tp.ia?.corregirConIa) return { estado: "SIN_TURNO" };
     const turno = await prisma.docenteCorreccionIa.updateMany({
       where: {
         entregaId,
-        entrega: entregaCorregible,
         OR: [
           { estado: "PENDIENTE" },
           { estado: "ERROR", intentos: { lt: MAX_INTENTOS_IA } },
@@ -178,7 +192,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         error: motivo,
         lote: null,
         ...(extra.uso
-          ? { uso: extra.uso as unknown as Prisma.InputJsonValue, costoUsd: extra.uso.costoUsd ?? costoUsd(extra.uso), modelo: extra.modelo }
+          ? { uso: extra.uso as unknown as Prisma.InputJsonValue, costoUsd: { increment: costoDe(extra.uso) }, modelo: extra.modelo }
           : {}),
       },
     });
@@ -186,10 +200,16 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
   };
 
   /** Vuelve a PENDIENTE sin contar el intento, sólo si el turno sigue siendo suyo. */
-  const soltar = async (motivo: string): Promise<ResultadoCorreccionIa> => {
+  const soltar = async (motivo: string, uso?: UsoClaude): Promise<ResultadoCorreccionIa> => {
     const r = await prisma.docenteCorreccionIa.updateMany({
       where: delLote,
-      data: { estado: "PENDIENTE", intentos: { decrement: 1 }, lote: null, iniciadaAt: null },
+      data: {
+        estado: "PENDIENTE",
+        intentos: { decrement: 1 },
+        lote: null,
+        iniciadaAt: null,
+        ...(uso ? { costoUsd: { increment: costoDe(uso) } } : {}),
+      },
     });
     return r.count > 0 ? { estado: "PENDIENTE", motivo } : { estado: "SIN_TURNO", motivo: "Otra corrección tomó esta entrega." };
   };
@@ -255,6 +275,10 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
     const adjuntos = await adjuntosSeguros(tp.materiales, entrega.archivos, opciones.leer ?? leerObjeto);
     if (!adjuntos.ok) return await fallar(adjuntos.motivo);
 
+    // Leer y achicar los adjuntos lleva tiempo: si ya no alcanza, no se paga un pedido que se cortaría.
+    const hasta = Math.min(ahora() + HASTA_CORRECCION_MS, plazo - MARGEN_PLAZO_MS);
+    if (hasta - ahora() < MINIMO_PARA_CORREGIR_MS) return await soltar("Queda poco tiempo: se corrige en la próxima vuelta.");
+
     const ctx: ContextoTpIa = {
       materia,
       consignaGeneral: tp.consignaGeneral,
@@ -274,7 +298,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
       conBusqueda: criterios.fuentesExternas,
       maxBusquedas: MAX_BUSQUEDAS_IA,
       parsear: (t) => parsearPropuesta(t, tp.consignas),
-      hasta: Math.min(ahora() + HASTA_CORRECCION_MS, plazo - MARGEN_PLAZO_MS),
+      hasta,
       deps: { cliente: opciones.cliente, ahora },
     });
     if (!res.ok) {
@@ -298,7 +322,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         criteriosUsados: { criterios, criteriosGenerales, reglas, expectativas: tpIa.expectativas, ejemplos: ejemplos.length },
         modelo: usado,
         uso: res.uso as unknown as Prisma.InputJsonValue,
-        costoUsd: res.uso.costoUsd ?? costoUsd(res.uso),
+        costoUsd: { increment: costoDe(res.uso) },
         generadaAt: new Date(ahora()),
         // R16: la propuesta es de la entrega con este entregadaAt.
         versionEntrega: entrega.entregadaAt,
@@ -306,7 +330,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
     });
     if (guardado.count > 0) return { estado: "PROPUESTA" };
     // La entrega cambió mientras se corregía: si el turno sigue siendo suyo, se corrige de nuevo.
-    return await soltar("La entrega cambió mientras se corregía.");
+    return await soltar("La entrega cambió mientras se corregía.", res.uso);
   } catch (e) {
     console.error("[registro-docente] error en la corrección automática", entregaId, e);
     try {
@@ -353,6 +377,8 @@ export async function pendientesIa(ahora: Date, tope: number): Promise<string[]>
 
 // ── Volver a corregir ────────────────────────────────────────────────────
 
+const YA_SE_ESTA_HACIENDO = { ok: false, error: "La corrección automática ya se está haciendo. Esperá un momento." } as const;
+
 export async function volverACorregir(workspaceId: string, entregaId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const entrega = await prisma.docenteEntrega.findFirst({
@@ -360,18 +386,34 @@ export async function volverACorregir(workspaceId: string, entregaId: string): P
       select: {
         estado: true,
         tp: { select: { ia: { select: { corregirConIa: true } } } },
-        correccionIa: { select: { estado: true, iniciadaAt: true } },
+        correccionIa: { select: { id: true } },
       },
     });
     if (!entrega) return { ok: false, error: "No encontramos esa entrega." };
     if (entrega.estado === "APROBADA") return { ok: false, error: "Esta entrega ya está aprobada: no se vuelve a corregir." };
     if (entrega.estado !== "ENTREGADA") return { ok: false, error: "El estudiante todavía no entregó este trabajo." };
     if (!entrega.tp.ia?.corregirConIa) return { ok: false, error: "Este TP no tiene prendida la corrección automática." };
-    const actual = entrega.correccionIa;
-    if (actual?.estado === "CORRIGIENDO" && !turnoVencido(actual.iniciadaAt, new Date())) {
-      return { ok: false, error: "La corrección automática ya se está haciendo. Esperá un momento." };
+    // Condicional (en el mismo UPDATE): no se pisa una corrección que se está haciendo ahora.
+    const r = await prisma.docenteCorreccionIa.updateMany({
+      where: {
+        entregaId,
+        OR: [
+          { estado: { not: "CORRIGIENDO" } },
+          { iniciadaAt: null },
+          { iniciadaAt: { lt: new Date(Date.now() - TURNO_VENCE_MS) } },
+        ],
+      },
+      data: desdeCero,
+    });
+    if (r.count > 0) return { ok: true };
+    if (entrega.correccionIa) return YA_SE_ESTA_HACIENDO;
+    try {
+      await prisma.docenteCorreccionIa.create({ data: filaNueva(entregaId) });
+    } catch (e) {
+      // Otro pedido creó la fila recién: se corrige con esa.
+      if ((e as { code?: unknown } | null)?.code === "P2002") return YA_SE_ESTA_HACIENDO;
+      throw e;
     }
-    await prisma.docenteCorreccionIa.upsert({ where: { entregaId }, create: { entregaId, ...desdeCero }, update: desdeCero });
     return { ok: true };
   } catch (e) {
     if (esFaltaDeTabla(e)) return { ok: false, error: "La corrección automática todavía no está disponible." };
@@ -436,7 +478,7 @@ export async function sugerirCriterios(
       deps: { cliente: deps.cliente, ahora },
     });
 
-    const costo = res.uso.costoUsd ?? costoUsd(res.uso);
+    const costo = costoDe(res.uso);
     if (costo > 0) {
       await prisma.docenteTpIa.upsert({
         where: { tpId },
