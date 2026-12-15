@@ -16,6 +16,7 @@ export const NOMBRES_CONECTOR = [
   "vincular_album_a_escuela",
   "elegir_identificacion_alumnos",
   "configurar_comision_escuela",
+  "preparar_recordatorio",
 ] as const;
 
 /** No se pueden deshacer (se marcan con destructiveHint). */
@@ -40,4 +41,5 @@ export const TITULOS: Record<(typeof NOMBRES_CONECTOR)[number], string> = {
   vincular_album_a_escuela: "Vincular un álbum a una escuela",
   elegir_identificacion_alumnos: "Cómo se identifica a los alumnos",
   configurar_comision_escuela: "Comisión de la escuela",
+  preparar_recordatorio: "Preparar un recordatorio (lo enviás vos)",
 };

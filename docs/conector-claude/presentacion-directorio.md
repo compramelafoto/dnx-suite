@@ -11,7 +11,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 | Autenticación | OAuth 2.1 con PKCE (S256) y registro dinámico de clientes |
 | Metadatos OAuth | `https://www.compramelafoto.com/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource` |
 | Redirección permitida | `https://claude.ai/api/mcp/auth_callback` (y claude.com) |
-| Herramientas | 20: 8 de lectura (`readOnlyHint: true`) y 12 de escritura (`readOnlyHint: false`; `destructiveHint: true` sólo en `extender_vencimiento`, que no se puede deshacer). Todas con título |
+| Herramientas | 21: 8 de lectura (`readOnlyHint: true`) y 13 de escritura (`readOnlyHint: false`; `destructiveHint: true` sólo en `extender_vencimiento`, que no se puede deshacer). Todas con título |
 | Alcances OAuth | `clf.read` (siempre) y `clf.write` (opcional: el fotógrafo lo elige en la pantalla de permiso) |
 | Prompt | `crear_album_guiado` |
 
@@ -28,7 +28,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 Consultá tus ventas y creá y configurá tus álbumes de ComprameLaFoto conversando.
 
 **Descripción larga:**
-ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. Si el fotógrafo lo autoriza, Claude además crea álbumes conversando (le pregunta lo necesario y le recomienda cómo venderlo), cambia precios, descuentos y vencimientos, activa promociones, arma packs y carga la escuela y sus cursos. Antes de cada cambio muestra un resumen y solo lo hace si el fotógrafo confirma. Nunca envía mensajes ni correos a los compradores ni muestra su correo o teléfono.
+ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. Si el fotógrafo lo autoriza, Claude además crea álbumes conversando (le pregunta lo necesario y le recomienda cómo venderlo), cambia precios, descuentos y vencimientos, activa promociones, arma packs y carga la escuela y sus cursos. Antes de cada cambio muestra un resumen y solo lo hace si el fotógrafo confirma. Nunca envía mensajes ni correos a los compradores por su cuenta ni muestra su correo o teléfono: los recordatorios para pedidos sin pagar los deja como borrador, y el fotógrafo los revisa y los envía desde su panel.
 
 **Ejemplos de uso (en español):**
 1. «¿Cuánto vendí en los últimos 30 días y cuánta gente abandonó la compra?»
@@ -39,6 +39,7 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 6. «Quiero crear el álbum de la colación del sábado: ayudame a armarlo y decime cómo venderlo mejor.»
 7. «Extendé el vencimiento del álbum del torneo y activá el regalo por impresa.»
 8. «Cargá estos cursos en la escuela: 1° A, 1° B, 2° A y 2° B.»
+9. «Preparame un recordatorio para los pedidos sin pagar del álbum de la colación.»
 
 **Herramientas:**
 
@@ -64,6 +65,7 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 | `vincular_album_a_escuela` | Vincular un álbum a una escuela | Une el álbum con la escuela |
 | `elegir_identificacion_alumnos` | Cómo se identifica a los alumnos | Elige cómo se reconoce a cada alumno |
 | `configurar_comision_escuela` | Comisión de la escuela | Porcentaje para la escuela |
+| `preparar_recordatorio` | Preparar un recordatorio (lo enviás vos) | Deja un borrador de recordatorio para pedidos sin pagar en el panel; no envía nada |
 
 Las herramientas de escritura funcionan en dos pasos: la primera llamada devuelve un resumen y un código sin cambiar nada; la segunda, con `confirmar: true` y ese código, hace el cambio. Si los datos cambian, el código deja de valer. Sin el alcance `clf.write` responden cómo habilitarlo.
 

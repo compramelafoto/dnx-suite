@@ -81,7 +81,7 @@
     "test:compra-con-link": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/album-helpers.compra-con-link.test.ts",
     "test:campanias": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/email-marketing/photographer-campaign-rules.test.ts lib/email-marketing/resend-webhook-signature.test.ts lib/email-marketing/campaign-reply-address.test.ts lib/email-marketing/campaign-access-rules.test.ts",
     "test:lista-labs": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/labs/lista-compartida/*.test.ts",
-    "test:mcp": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/mcp-oauth/service.test.ts lib/mcp-oauth/config.test.ts lib/mcp-oauth/authorize.test.ts lib/mcp-tools/format.test.ts lib/mcp-tools/opportunities.test.ts lib/mcp-tools/tools.test.ts app/api/mcp/route.test.ts lib/mcp-tools/load-user.test.ts lib/mcp-oauth/csp.test.ts lib/mcp-tools/escritura/escritura.test.ts"
+    "test:mcp": "../../packages/payments/node_modules/.bin/tsx --tsconfig ./tsconfig.json --test lib/mcp-oauth/service.test.ts lib/mcp-oauth/config.test.ts lib/mcp-oauth/authorize.test.ts lib/mcp-tools/format.test.ts lib/mcp-tools/opportunities.test.ts lib/mcp-tools/tools.test.ts app/api/mcp/route.test.ts lib/mcp-tools/load-user.test.ts lib/mcp-oauth/csp.test.ts lib/mcp-tools/escritura/escritura.test.ts lib/claude-reminders/recordatorios.test.ts"
   },
   "dependencies": {
     "@aws-sdk/client-rekognition": "^3.985.0",

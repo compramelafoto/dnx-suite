@@ -29,9 +29,13 @@ export default async function ConexionesPage() {
         <p className="text-xs font-semibold uppercase tracking-wide text-[#c27b3d]">Configuración</p>
         <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#1a1a1a]">Conexiones</h1>
         <p className="mt-3 text-sm leading-relaxed text-[#5a5a5a]">
-          Acá ves las aplicaciones que pueden consultar tus álbumes y pedidos de ComprameLaFoto. Sólo leen
-          información: no pueden cambiar nada. Si desconectás una, tendrás que volver a autorizarla desde
-          Claude para usarla de nuevo.
+          Acá ves las aplicaciones conectadas a tu cuenta de ComprameLaFoto. Pueden consultar tus álbumes y pedidos y,
+          si al conectarlas lo permitiste, crear y cambiar álbumes; antes de cada cambio te piden confirmación. Nunca les
+          escriben a tus clientes: los recordatorios que preparan quedan como borrador en{" "}
+          <Link href="/fotografo/recordatorios" className="text-[#c27b3d] hover:underline">
+            Recordatorios
+          </Link>{" "}
+          hasta que vos los envíes. Si desconectás una, tendrás que volver a autorizarla desde Claude para usarla de nuevo.
         </p>
       </div>
 

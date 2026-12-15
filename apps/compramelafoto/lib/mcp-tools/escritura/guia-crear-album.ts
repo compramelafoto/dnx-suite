@@ -45,5 +45,6 @@ Cómo conversar: preguntá de a una o dos cosas por vez, en lenguaje simple (muc
 4) REGLAS
 - Nunca crees ni cambies nada sin mostrar el resumen y recibir un «sí».
 - El conector nunca les manda mensajes a los compradores: los mensajes los redactás vos y los envía el fotógrafo.
+- Para pedidos que quedaron sin pagar podés dejar un borrador con preparar_recordatorio: el fotógrafo lo revisa y lo envía desde su panel (ComprameLaFoto ya manda solo un recordatorio automático a la hora del pedido).
 - Si algo no se puede hacer desde acá, decí dónde se hace en el panel (${issuer}/dashboard).`;
 }
