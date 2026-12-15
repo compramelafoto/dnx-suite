@@ -86,4 +86,18 @@ describe("leerFormularioCorreccion", () => {
       devolucion: "Muy buen trabajo",
     });
   });
+
+  it("lee las decisiones sobre lo que está fuera del apunte y descarta las que no existen", () => {
+    const f = new FormData();
+    f.set("puntaje:c1", "7");
+    f.set("fuera_f1", "SUMA");
+    f.set("fuera_f2", "OTRA");
+    expect(leerFormularioCorreccion(f.entries()).decisionesFuera).toEqual({ f1: "SUMA" });
+  });
+
+  it("sin campos fuera_ no trae decisiones", () => {
+    const f = new FormData();
+    f.set("puntaje:c1", "7");
+    expect(leerFormularioCorreccion(f.entries()).decisionesFuera).toBeUndefined();
+  });
 });

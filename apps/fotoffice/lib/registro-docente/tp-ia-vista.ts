@@ -1,0 +1,348 @@
+import "server-only";
+import { prisma, type Prisma } from "@repo/db";
+import { esClaveDeMaterial } from "./tp";
+import {
+  CRITERIOS_TP,
+  ESTADOS_IA,
+  MAX_BYTES_MATERIALES_TP,
+  MAX_MATERIALES_TP,
+  MAX_PAGINAS_MATERIALES,
+  TIPOS_MATERIAL,
+  consignasConFallaComun,
+  leerDecisiones,
+  type ClaveCriterio,
+  type Decision,
+  type EstadoConsigna,
+  type EstadoIa,
+} from "./tp-ia";
+import { leerPropuesta, propuestaVigente } from "./tp-ia-aprendizaje";
+import type { PropuestaIa } from "./tp-ia-respuesta";
+
+/**
+ * Lectura tolerante de la corrección automática para las pantallas de la docente, y los ajustes
+ * y el material de cada TP.
+ *
+ * Tolerante: si las tablas de la etapa 3 todavía no existen (P2021), las lecturas devuelven null
+ * (o una lista vacía) y las pantallas de la etapa 2 siguen andando. Las lecturas nunca lanzan.
+ *
+ * Nada de esto lo lee el estudiante: `tp-estudiante.ts` y `app/estudiantes` no importan este módulo.
+ */
+
+export type ResumenIa = { estado: EstadoIa; alertas: number; notaIa: number | null };
+
+export type VistaIa = {
+  estado: EstadoIa;
+  error: string | null;
+  propuesta: PropuestaIa | null;
+  notaIa: number | null;
+  generadaAt: string | null;
+  decisionesFuera: Record<string, Decision>;
+  costoUsd: number | null;
+  /** La propuesta es de la entrega actual (mismo `entregadaAt`, R2). */
+  vigente: boolean;
+};
+
+export type MaterialTp = {
+  id: string;
+  titulo: string;
+  clave: string;
+  tipo: string;
+  tamano: number;
+  paginas: number | null;
+  orden: number;
+};
+
+export type AjustesIaTp = {
+  corregirConIa: boolean;
+  expectativas: string | null;
+  /** Sólo lo que el TP fija; lo que falta sale de los criterios de la docente. */
+  criterios: Partial<Record<ClaveCriterio, boolean>>;
+  docenteUserId: number | null;
+  costoSugerirUsd: number;
+  materiales: MaterialTp[];
+};
+
+type Resultado = { ok: true } | { ok: false; error: string };
+
+const NO_DISPONIBLE = "La corrección automática todavía no está disponible.";
+const NO_EXISTE_TP = "No encontramos ese TP.";
+const MAX_EXPECTATIVAS = 4000;
+const MAX_TITULO_MATERIAL = 120;
+
+const esFaltaDeTabla = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2021";
+
+/** Para lecturas: P2021 en silencio, lo demás se anota. Nunca lanza. */
+function avisar(donde: string, e: unknown) {
+  if (esFaltaDeTabla(e)) console.warn("[registro-docente] falta aplicar el SQL de la corrección automática");
+  else console.error(`[registro-docente] ${donde}`, e);
+}
+
+const num = (d: Prisma.Decimal | number | null | undefined): number | null =>
+  d === null || d === undefined ? null : Number(d.toString());
+
+const estadoIa = (s: string): EstadoIa => ((ESTADOS_IA as readonly string[]).includes(s) ? (s as EstadoIa) : "PENDIENTE");
+
+const delEspacio = (workspaceId: string) => ({ evaluacion: { curso: { workspaceId } } });
+
+function leerCriteriosTp(v: unknown): Partial<Record<ClaveCriterio, boolean>> {
+  const out: Partial<Record<ClaveCriterio, boolean>> = {};
+  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
+  for (const c of CRITERIOS_TP) {
+    const x = (v as Record<string, unknown>)[c.clave];
+    if (typeof x === "boolean") out[c.clave] = x;
+  }
+  return out;
+}
+
+const vistaMaterial = (m: MaterialTp): MaterialTp => ({
+  id: m.id,
+  titulo: m.titulo,
+  clave: m.clave,
+  tipo: m.tipo,
+  tamano: m.tamano,
+  paginas: m.paginas,
+  orden: m.orden,
+});
+
+// ── Lecturas para las pantallas ──────────────────────────────────────────
+
+/** La corrección automática de una entrega. null si no hay o si la tabla no existe. */
+export async function iaDeEntrega(entregaId: string): Promise<VistaIa | null> {
+  try {
+    const fila = await prisma.docenteCorreccionIa.findUnique({
+      where: { entregaId },
+      include: { entrega: { select: { entregadaAt: true } } },
+    });
+    if (!fila) return null;
+    return {
+      estado: estadoIa(fila.estado),
+      error: fila.error,
+      propuesta: leerPropuesta(fila.propuesta),
+      notaIa: num(fila.notaIa),
+      generadaAt: fila.generadaAt?.toISOString() ?? null,
+      decisionesFuera: leerDecisiones(fila.decisionesFuera),
+      costoUsd: num(fila.costoUsd),
+      vigente: propuestaVigente(fila.versionEntrega, fila.entrega.entregadaAt),
+    };
+  } catch (e) {
+    avisar("no se pudo leer la corrección automática de la entrega", e);
+    return null;
+  }
+}
+
+/**
+ * Resumen por entrega, consignas con falla común y costo total del TP (correcciones + «Sugerir
+ * respuestas»). Una propuesta de una entrega anterior no entra (ni en el resumen ni en la falla
+ * común). null si la tabla no existe.
+ */
+export async function iaDeTp(
+  tpId: string,
+): Promise<{ porEntrega: Map<string, ResumenIa>; fallaComun: string[]; costoUsd: number } | null> {
+  try {
+    const [filas, tpIa] = await Promise.all([
+      prisma.docenteCorreccionIa.findMany({
+        where: { entrega: { tpId } },
+        select: {
+          entregaId: true,
+          estado: true,
+          notaIa: true,
+          propuesta: true,
+          versionEntrega: true,
+          costoUsd: true,
+          entrega: { select: { entregadaAt: true } },
+        },
+      }),
+      prisma.docenteTpIa.findUnique({ where: { tpId }, select: { costoSugerirUsd: true } }),
+    ]);
+    const porEntrega = new Map<string, ResumenIa>();
+    const estados: Record<string, EstadoConsigna>[] = [];
+    let costoUsd = num(tpIa?.costoSugerirUsd) ?? 0;
+    for (const f of filas) {
+      costoUsd += num(f.costoUsd) ?? 0;
+      const estado = estadoIa(f.estado);
+      const vigente = propuestaVigente(f.versionEntrega, f.entrega.entregadaAt);
+      const propuesta = vigente ? leerPropuesta(f.propuesta) : null;
+      // Una PROPUESTA vieja (la entrega cambió y no se volvió a corregir) engañaría: no se muestra.
+      if (estado === "PROPUESTA" && !propuesta) continue;
+      porEntrega.set(f.entregaId, {
+        estado,
+        alertas: estado === "PROPUESTA" ? (propuesta?.alertas.length ?? 0) : 0,
+        notaIa: estado === "PROPUESTA" ? num(f.notaIa) : null,
+      });
+      if (estado === "PROPUESTA" && propuesta) {
+        estados.push(Object.fromEntries(propuesta.consignas.map((c) => [c.consignaId, c.estado])));
+      }
+    }
+    return { porEntrega, fallaComun: consignasConFallaComun(estados), costoUsd };
+  } catch (e) {
+    avisar("no se pudo leer la corrección automática del TP", e);
+    return null;
+  }
+}
+
+/**
+ * Guarda lo que decidió la docente sobre la información «fuera del apunte» (sólo ids de la
+ * propuesta y decisiones válidas). Nunca lanza: no puede hacer fallar la corrección.
+ */
+export async function guardarDecisionesFuera(entregaId: string, decisiones: Record<string, Decision>): Promise<void> {
+  try {
+    const fila = await prisma.docenteCorreccionIa.findUnique({ where: { entregaId }, select: { propuesta: true } });
+    const propuesta = leerPropuesta(fila?.propuesta);
+    if (!propuesta) return;
+    const ids = new Set(propuesta.fueraDelApunte.map((f) => f.id));
+    const validas = Object.fromEntries(Object.entries(leerDecisiones(decisiones)).filter(([id]) => ids.has(id)));
+    await prisma.docenteCorreccionIa.updateMany({ where: { entregaId }, data: { decisionesFuera: validas } });
+  } catch (e) {
+    avisar("no se pudieron guardar las decisiones sobre lo que está fuera del apunte", e);
+  }
+}
+
+// ── Ajustes del TP ───────────────────────────────────────────────────────
+
+async function tpEsDelEspacio(workspaceId: string, tpId: string): Promise<boolean> {
+  const tp = await prisma.docenteTp.findFirst({ where: { id: tpId, ...delEspacio(workspaceId) }, select: { id: true } });
+  return !!tp;
+}
+
+/**
+ * Ajustes de la corrección automática del TP, con su material en orden. Sin fila, los valores por
+ * defecto. null si la tabla no existe. Quien llama ya comprobó que el TP es de su espacio.
+ */
+export async function ajustesIaDeTp(tpId: string): Promise<AjustesIaTp | null> {
+  try {
+    const [fila, materiales] = await Promise.all([
+      prisma.docenteTpIa.findUnique({ where: { tpId } }),
+      prisma.docenteMaterial.findMany({ where: { tpId }, orderBy: { orden: "asc" } }),
+    ]);
+    return {
+      corregirConIa: fila?.corregirConIa ?? false,
+      expectativas: fila?.expectativas ?? null,
+      criterios: leerCriteriosTp(fila?.criterios),
+      docenteUserId: fila?.docenteUserId ?? null,
+      costoSugerirUsd: num(fila?.costoSugerirUsd) ?? 0,
+      materiales: materiales.map(vistaMaterial),
+    };
+  } catch (e) {
+    avisar("no se pudieron leer los ajustes de la corrección automática", e);
+    return null;
+  }
+}
+
+/**
+ * Guarda los ajustes del TP. La docente dueña del aprendizaje (`docenteUserId`) es la primera que
+ * guarda; después no cambia. Un TP de otro espacio devuelve error sin escribir.
+ */
+export async function guardarAjustesIaTp(
+  workspaceId: string,
+  tpId: string,
+  userId: number,
+  a: { corregirConIa: boolean; expectativas: string | null; criterios: Record<string, boolean> },
+): Promise<Resultado> {
+  try {
+    if (!(await tpEsDelEspacio(workspaceId, tpId))) return { ok: false, error: NO_EXISTE_TP };
+    const previa = await prisma.docenteTpIa.findUnique({ where: { tpId }, select: { docenteUserId: true } });
+    const expectativas = (a.expectativas ?? "").trim().slice(0, MAX_EXPECTATIVAS) || null;
+    const datos = {
+      corregirConIa: a.corregirConIa === true,
+      expectativas,
+      criterios: leerCriteriosTp(a.criterios) as Prisma.InputJsonValue,
+      docenteUserId: previa?.docenteUserId ?? userId,
+    };
+    await prisma.docenteTpIa.upsert({ where: { tpId }, create: { tpId, ...datos }, update: datos });
+    return { ok: true };
+  } catch (e) {
+    if (esFaltaDeTabla(e)) return { ok: false, error: NO_DISPONIBLE };
+    console.error("[registro-docente] no se pudieron guardar los ajustes de la corrección automática", tpId, e);
+    return { ok: false, error: "No se pudieron guardar los ajustes de la corrección automática. Probá de nuevo." };
+  }
+}
+
+// ── Material del TP ──────────────────────────────────────────────────────
+
+/** El material del TP en orden; vacío si el TP no es del espacio o si la tabla no existe. */
+export async function materialesDeTp(workspaceId: string, tpId: string): Promise<MaterialTp[]> {
+  try {
+    const ms = await prisma.docenteMaterial.findMany({ where: { tpId, tp: delEspacio(workspaceId) }, orderBy: { orden: "asc" } });
+    return ms.map(vistaMaterial);
+  } catch (e) {
+    avisar("no se pudo leer el material del TP", e);
+    return [];
+  }
+}
+
+/**
+ * Anota un material ya subido al almacén. Controla espacio, clave del TP, tipo y los topes de
+ * cantidad, páginas y peso total (R3). Si rechaza, quien llama borra el objeto del almacén.
+ */
+export async function crearMaterial(
+  workspaceId: string,
+  tpId: string,
+  m: { titulo: string; clave: string; tipo: string; tamano: number; paginas: number | null },
+): Promise<{ ok: true; material: MaterialTp } | { ok: false; error: string }> {
+  try {
+    if (!(await tpEsDelEspacio(workspaceId, tpId))) return { ok: false, error: NO_EXISTE_TP };
+    if (!esClaveDeMaterial(m.clave, tpId)) return { ok: false, error: "Ese archivo no corresponde a este TP. Subilo de nuevo." };
+    if (!(TIPOS_MATERIAL as readonly string[]).includes(m.tipo)) {
+      return { ok: false, error: "El material tiene que ser un PDF o una foto (JPG, PNG o WEBP)." };
+    }
+    const actuales = await prisma.docenteMaterial.findMany({ where: { tpId }, select: { tamano: true, paginas: true, orden: true } });
+    if (actuales.length >= MAX_MATERIALES_TP) {
+      return { ok: false, error: `Podés subir hasta ${MAX_MATERIALES_TP} archivos de material por TP.` };
+    }
+    const paginas = actuales.reduce((s, x) => s + (x.paginas ?? 0), 0) + (m.paginas ?? 0);
+    if (paginas > MAX_PAGINAS_MATERIALES) {
+      return {
+        ok: false,
+        error: `El material del TP puede tener hasta ${MAX_PAGINAS_MATERIALES} páginas en total. Subí sólo las partes que hacen falta.`,
+      };
+    }
+    const bytes = actuales.reduce((s, x) => s + x.tamano, 0) + m.tamano;
+    if (bytes > MAX_BYTES_MATERIALES_TP) {
+      return {
+        ok: false,
+        error: "El material del TP no puede pasar de 14 MB en total. Subí sólo las partes que hacen falta o fotos más livianas.",
+      };
+    }
+    const orden = actuales.reduce((max, x) => Math.max(max, x.orden), 0) + 1;
+    const titulo = m.titulo.trim().slice(0, MAX_TITULO_MATERIAL) || "Material";
+    try {
+      const creado = await prisma.docenteMaterial.create({
+        data: { tpId, titulo, clave: m.clave, tipo: m.tipo, tamano: m.tamano, paginas: m.paginas, orden },
+      });
+      return { ok: true, material: vistaMaterial(creado) };
+    } catch (e) {
+      // La misma clave confirmada dos veces: ya está anotada.
+      if ((e as { code?: unknown } | null)?.code !== "P2002") throw e;
+      const ya = await prisma.docenteMaterial.findFirst({ where: { clave: m.clave, tpId } });
+      if (!ya) throw e;
+      return { ok: true, material: vistaMaterial(ya) };
+    }
+  } catch (e) {
+    if (esFaltaDeTabla(e)) return { ok: false, error: NO_DISPONIBLE };
+    console.error("[registro-docente] no se pudo anotar el material del TP", tpId, e);
+    return { ok: false, error: "No se pudo guardar el material. Probá de nuevo." };
+  }
+}
+
+/** Borra la fila del material y devuelve su clave para borrar el objeto del almacén. */
+export async function borrarMaterialDeTp(
+  workspaceId: string,
+  tpId: string,
+  materialId: string,
+): Promise<{ ok: true; clave: string } | { ok: false; error: string }> {
+  const NO_EXISTE = { ok: false, error: "No encontramos ese material. Volvé a cargar la página." } as const;
+  try {
+    const m = await prisma.docenteMaterial.findFirst({
+      where: { id: materialId, tpId, tp: delEspacio(workspaceId) },
+      select: { clave: true },
+    });
+    if (!m) return NO_EXISTE;
+    const r = await prisma.docenteMaterial.deleteMany({ where: { id: materialId, tpId } });
+    if (r.count === 0) return NO_EXISTE;
+    return { ok: true, clave: m.clave };
+  } catch (e) {
+    if (esFaltaDeTabla(e)) return { ok: false, error: NO_DISPONIBLE };
+    console.error("[registro-docente] no se pudo borrar el material del TP", tpId, e);
+    return { ok: false, error: "No se pudo borrar el material. Probá de nuevo." };
+  }
+}

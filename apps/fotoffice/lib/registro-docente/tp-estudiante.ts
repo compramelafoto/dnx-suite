@@ -379,15 +379,22 @@ export async function ordenarFotos(codigo: string, userId: number, idsEnOrden: s
 
 // ── Entregar ─────────────────────────────────────────────────────────────────────────────────
 
-export async function entregar(codigo: string, userId: number): Promise<Resultado> {
+/**
+ * `recienEntregada` es true sólo para la pulsación que la pasó a ENTREGADA (la que manda a
+ * corregir); si ya estaba enviada, false. El estudiante no se entera de nada más.
+ */
+export type ResultadoEntregar = { ok: true; entregaId: string; recienEntregada: boolean } | { ok: false; error: string };
+
+export async function entregar(codigo: string, userId: number): Promise<ResultadoEntregar> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.SIN_FOTOS };
   const cuantas = await prisma.docenteEntregaArchivo.count({ where: { entregaId: entrega.id } });
   if (cuantas === 0) return { ok: false, error: ERR.SIN_FOTOS };
+  const yaEnviada = { ok: true, entregaId: entrega.id, recienEntregada: false } as const;
   // Ya enviada y sin cambios desde entonces (cualquier cambio la vuelve a BORRADOR): nada que hacer.
-  if (entrega.estado === "ENTREGADA") return { ok: true };
+  if (entrega.estado === "ENTREGADA") return yaEnviada;
   const ahora = new Date();
   // Sólo desde BORRADOR: si en el medio la docente la aprobó, no se pisa la aprobación.
   const r = await prisma.docenteEntrega.updateMany({
@@ -397,9 +404,9 @@ export async function entregar(codigo: string, userId: number): Promise<Resultad
   if (r.count === 0) {
     const ahoraEs = await prisma.docenteEntrega.findFirst({ where: { id: entrega.id }, select: { estado: true } });
     // Dos toques de «Entregar» a la vez: la otra ya la envió.
-    return ahoraEs?.estado === "ENTREGADA" ? { ok: true } : { ok: false, error: ERR.APROBADA };
+    return ahoraEs?.estado === "ENTREGADA" ? yaEnviada : { ok: false, error: ERR.APROBADA };
   }
-  return { ok: true };
+  return { ok: true, entregaId: entrega.id, recienEntregada: true };
 }
 
 // ── Portal: los TP de la cuenta ──────────────────────────────────────────────────────────────

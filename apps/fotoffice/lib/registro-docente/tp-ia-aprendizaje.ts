@@ -153,7 +153,7 @@ export function diferenciaConIa(
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Lo mínimo de la propuesta guardada que hace falta acá; si no tiene esa forma, null. */
-function leerPropuesta(v: unknown): PropuestaIa | null {
+export function leerPropuesta(v: unknown): PropuestaIa | null {
   if (!esObjeto(v) || !Array.isArray(v.consignas)) return null;
   const consignas: PropuestaIa["consignas"] = [];
   for (const c of v.consignas) {
@@ -189,7 +189,7 @@ function leerPuntajes(v: unknown): Record<string, { puntaje: number | null; come
  * La propuesta es vigente sólo si se hizo sobre la entrega con el mismo `entregadaAt` (R2: sólo
  * cambia al volver a entregar). `versionEntrega` guarda el `entregadaAt` de la entrega corregida.
  */
-function propuestaVigente(versionEntrega: Date | null | undefined, entregadaAt: Date | null | undefined): boolean {
+export function propuestaVigente(versionEntrega: Date | null | undefined, entregadaAt: Date | null | undefined): boolean {
   return !!versionEntrega && !!entregadaAt && versionEntrega.getTime() === entregadaAt.getTime();
 }
 

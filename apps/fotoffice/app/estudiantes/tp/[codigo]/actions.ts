@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { guardarContinuidadEstudiante } from "@/lib/registro-docente/continuidad";
 import * as E from "@/lib/registro-docente/tp-estudiante";
+import { correrCorreccionIa, encolarCorreccionIa } from "@/lib/registro-docente/tp-ia-servidor";
 import { limpiarCodigoTp, rutaDelTp } from "./codigo";
 
 /**
@@ -67,8 +69,29 @@ export async function ordenarFotosAction(codigo: string, idsEnOrden: string[]): 
   return conSesion(codigo, (c, userId) => E.ordenarFotos(c, userId, idsEnOrden));
 }
 
+/** Tope de la función (`maxDuration` de la página): `after()` corre dentro de ese tiempo. */
+const DURACION_FUNCION_MS = 300_000;
+
+/**
+ * Entrega el TP. Si recién quedó entregada y el TP usa la corrección automática, la deja en la
+ * cola y la empieza a corregir después de responder (`after`). Al estudiante sólo le llega
+ * `{ ok: true }`: no se entera de la corrección automática. Si la cola falla, la entrega sale bien
+ * igual (R17); si `after` no alcanza, la toma la tarea programada.
+ */
 export async function entregarAction(codigo: string): Promise<Resultado> {
-  return conSesion(codigo, (c, userId) => E.entregar(c, userId));
+  const inicio = Date.now();
+  const r = await conSesion(codigo, (c, userId) => E.entregar(c, userId));
+  if (!r.ok) return r;
+  if (r.recienEntregada) await mandarACorregir(r.entregaId, inicio + DURACION_FUNCION_MS);
+  return { ok: true };
+}
+
+async function mandarACorregir(entregaId: string, plazo: number): Promise<void> {
+  try {
+    if (await encolarCorreccionIa(entregaId)) after(() => correrCorreccionIa(entregaId, { plazo }));
+  } catch (e) {
+    console.error("[estudiantes/tp] No se pudo dejar la entrega para la corrección automática", entregaId, e);
+  }
 }
 
 /**

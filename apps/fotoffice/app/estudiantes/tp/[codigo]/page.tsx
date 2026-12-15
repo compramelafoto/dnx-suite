@@ -10,6 +10,8 @@ import { limpiarCodigoTp } from "./codigo";
 import { SubirFotos } from "./subir-fotos";
 
 export const dynamic = "force-dynamic";
+/** Las acciones de la página (entregar) corrigen con `after()`, que puede tardar hasta 5 minutos. */
+export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Trabajo práctico",

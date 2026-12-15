@@ -11,10 +11,15 @@ const M = vi.hoisted(() => ({
   quitarFoto: vi.fn(),
   ordenarFotos: vi.fn(),
   entregar: vi.fn(),
+  after: vi.fn(),
+  encolar: vi.fn(),
+  correr: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ redirect: M.redirect }));
+vi.mock("next/server", () => ({ after: M.after }));
+vi.mock("@/lib/registro-docente/tp-ia-servidor", () => ({ encolarCorreccionIa: M.encolar, correrCorreccionIa: M.correr }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: M.getAuthUser }));
 vi.mock("@/lib/registro-docente/continuidad", () => ({ guardarContinuidadEstudiante: M.guardar }));
 vi.mock("@/lib/registro-docente/tp-estudiante", () => ({
@@ -45,7 +50,7 @@ describe("la cuenta sale siempre de la sesión", () => {
     M.confirmarFoto.mockResolvedValue({ ok: true });
     M.quitarFoto.mockResolvedValue({ ok: true });
     M.ordenarFotos.mockResolvedValue({ ok: true });
-    M.entregar.mockResolvedValue({ ok: true });
+    M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: false });
 
     expect(await A.pedirSubidaFotoAction(" abcd-2345 ", "image/jpeg", 1000)).toEqual({ ok: true, clave: "k", url: "https://u" });
     await A.confirmarFotoAction("ABCD2345", "clave-1");
@@ -104,6 +109,44 @@ describe("errores", () => {
     expect(M.pedirSubidaFoto).not.toHaveBeenCalled();
     expect(M.confirmarFoto).not.toHaveBeenCalled();
     expect(M.ordenarFotos).not.toHaveBeenCalled();
+  });
+});
+
+describe("entregarAction y la corrección automática", () => {
+  it("recién entregada y encolada: registra un after que corre la corrección con su plazo; al estudiante, sólo ok", async () => {
+    M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: true });
+    M.encolar.mockResolvedValue(true);
+    const antes = Date.now();
+    expect(await A.entregarAction("ABCD2345")).toEqual({ ok: true });
+    expect(M.encolar).toHaveBeenCalledWith("en-1");
+    expect(M.after).toHaveBeenCalledTimes(1);
+    expect(M.correr).not.toHaveBeenCalled();
+    await M.after.mock.calls[0]![0]();
+    expect(M.correr).toHaveBeenCalledWith("en-1", { plazo: expect.any(Number) });
+    const plazo = (M.correr.mock.calls[0]![1] as { plazo: number }).plazo;
+    expect(plazo).toBeGreaterThanOrEqual(antes + 300_000);
+    expect(plazo).toBeLessThanOrEqual(Date.now() + 300_000);
+  });
+
+  it("si ya estaba entregada no encola ni registra after", async () => {
+    M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: false });
+    expect(await A.entregarAction("ABCD2345")).toEqual({ ok: true });
+    expect(M.encolar).not.toHaveBeenCalled();
+    expect(M.after).not.toHaveBeenCalled();
+  });
+
+  it("si el TP no usa la corrección automática (no se encola), no registra after", async () => {
+    M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: true });
+    M.encolar.mockResolvedValue(false);
+    expect(await A.entregarAction("ABCD2345")).toEqual({ ok: true });
+    expect(M.after).not.toHaveBeenCalled();
+  });
+
+  it("si la cola falla, la entrega del estudiante sale bien igual (R17)", async () => {
+    M.entregar.mockResolvedValue({ ok: true, entregaId: "en-1", recienEntregada: true });
+    M.encolar.mockRejectedValue(new Error("db caída"));
+    expect(await A.entregarAction("ABCD2345")).toEqual({ ok: true });
+    expect(M.after).not.toHaveBeenCalled();
   });
 });
 

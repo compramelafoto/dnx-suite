@@ -19,6 +19,8 @@ export const LADO_MAX_IMAGEN_IA = 1568;
 export const CALIDAD_JPEG_IA = 85;
 /** Bytes crudos de todo lo adjunto, antes de base64 (queda debajo de los 32 MB de la API). */
 export const MAX_BYTES_PEDIDO_IA = 20 * 1024 * 1024;
+/** Bytes de todo el material de un TP (deja lugar en el pedido para las fotos achicadas). */
+export const MAX_BYTES_MATERIALES_TP = 14 * 1024 * 1024;
 export const MAX_EJEMPLOS = 8;
 export const MAX_EJEMPLOS_POR_CONSIGNA = 2;
 export const MAX_CARACTERES_RESPUESTA_EJEMPLO = 600;

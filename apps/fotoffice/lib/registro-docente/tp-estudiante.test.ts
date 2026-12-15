@@ -100,6 +100,8 @@ const B = vi.hoisted(() => {
     docenteEntregaArchivo: tabla("docenteEntregaArchivo"),
     docenteCorreccion: tabla("docenteCorreccion"),
     docenteNota: tabla("docenteNota"),
+    // Lo del estudiante nunca lee la corrección automática: cualquier uso revienta el test.
+    docenteCorreccionIa: new Proxy({}, { get: () => () => { throw new Error("el estudiante no puede leer DocenteCorreccionIa"); } }),
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
   class Decimal {
@@ -322,6 +324,23 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.correccion).toBeNull();
     expect(JSON.stringify(v)).not.toContain("Muy bien");
+  });
+
+  it("con una propuesta de la corrección automática sin aprobar no devuelve nota, comentarios ni devolución", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    (B.datos.docenteCorreccionIa ??= []).push({
+      id: "ia",
+      entregaId: "en-yo",
+      estado: "PROPUESTA",
+      notaIa: new B.Decimal(9),
+      propuesta: { consignas: [{ consignaId: "c1", puntaje: 9, comentario: "Comentario de la propuesta" }], devolucion: "Devolución de la propuesta" },
+    });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.correccion).toBeNull();
+    const texto = JSON.stringify(v);
+    expect(texto).not.toContain("de la propuesta");
+    expect(texto).not.toContain("notaIa");
   });
 
   it("APROBADA pero con la corrección sin aprobadaAt: tampoco devuelve nota ni corrección", async () => {
@@ -573,7 +592,7 @@ describe("entregar", () => {
 
   it("pone ENTREGADA con fecha, tarde según la fecha límite y apaga la reentrega", async () => {
     entregaConFotos("BORRADOR", 1, { reentregaHabilitada: true });
-    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true });
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: true });
     const e = d("docenteEntrega")[0]!;
     expect(e.estado).toBe("ENTREGADA");
     expect(e.entregadaAt).toBeInstanceOf(Date);
@@ -601,7 +620,14 @@ describe("entregar", () => {
     enElMedio("docenteEntregaArchivo", "count", () => {
       d("docenteEntrega")[0]!.estado = "ENTREGADA";
     });
-    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true });
+    // La otra pulsación es la que la entregó (y la manda a corregir).
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: false });
+  });
+
+  it("el segundo toque de «Entregar» devuelve recienEntregada: false", async () => {
+    entregaConFotos("BORRADOR", 1);
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toMatchObject({ ok: true, recienEntregada: true });
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: false });
   });
 
   it("una entrega APROBADA no se vuelve a entregar", async () => {
@@ -644,5 +670,14 @@ describe("tpsDeLaCuenta", () => {
 
   it("una cuenta sin cursos no tiene TP", async () => {
     expect(await S.tpsDeLaCuenta(999)).toEqual([]);
+  });
+});
+
+describe("privacidad: lo del estudiante no lee la corrección automática", () => {
+  it("tp-estudiante.ts no menciona docenteCorreccionIa ni importa módulos tp-ia", async () => {
+    const { readFileSync } = await import("node:fs");
+    const fuente = readFileSync(new URL("./tp-estudiante.ts", import.meta.url), "utf8");
+    expect(fuente).not.toMatch(/correccionIa/i);
+    expect(fuente).not.toMatch(/from\s+["'][^"']*tp-ia/);
   });
 });

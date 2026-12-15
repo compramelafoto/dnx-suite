@@ -4,11 +4,17 @@ import { presentarNota } from "./notas";
 import { aFecha, obtenerCurso, reglasDeEstudiante } from "./servidor";
 import { generarCodigoTp, leerPuntaje, notaPonderada, validarPesos, type EstadoEntrega } from "./tp";
 import { urlVistaFoto } from "./tp-almacen";
+import type { Decision } from "./tp-ia";
+import { registrarDiferencia } from "./tp-ia-aprendizaje";
+import { guardarDecisionesFuera, iaDeEntrega, iaDeTp } from "./tp-ia-vista";
 
 /**
  * TP con entrega en línea, del lado de la docente. Toda función recibe el `workspaceId` y filtra
  * por él a través de `evaluacion.curso.workspaceId`: un TP o una entrega de otro espacio no se
  * encuentra («NO_EXISTE») y no se escribe nada.
+ *
+ * La corrección automática (etapa 3) se lee con `tp-ia-vista.ts`, que tolera que sus tablas no
+ * existan todavía: sin ellas, todo funciona como en la etapa 2 (`ia: null`).
  */
 
 const num = (d: Prisma.Decimal | null | undefined): number | null => (d === null || d === undefined ? null : Number(d.toString()));
@@ -247,13 +253,17 @@ function notaAprobada(c: { aprobadaAt: Date | null } | undefined, nota: { valor:
   return num(nota?.valor);
 }
 
-/** Todos los estudiantes activos del curso por apellido, hayan entregado o no. */
+/**
+ * Todos los estudiantes activos del curso por apellido, hayan entregado o no. Con la corrección
+ * automática, cada fila suma su resumen (`ia`) y el TP la falla común y el costo (`iaTp`).
+ */
 export async function bandejaTp(workspaceId: string, tpId: string) {
   const tp = await tpDelEspacio(workspaceId, tpId);
-  const [consignas, estudiantes, entregas] = await Promise.all([
+  const [consignas, estudiantes, entregas, ia] = await Promise.all([
     consignasDe(tpId),
     estudiantesActivos(workspaceId, tp.evaluacion.cursoId),
     prisma.docenteEntrega.findMany({ where: { tpId } }),
+    iaDeTp(tpId),
   ]);
   const idsEntregas = entregas.map((e) => e.id);
   const [archivos, correcciones, notas] = await Promise.all([
@@ -270,6 +280,7 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
   return {
     tp: resumenTp(tp),
     consignas: consignas.map(vistaConsigna),
+    iaTp: ia ? { fallaComun: ia.fallaComun, costoUsd: ia.costoUsd } : null,
     filas: estudiantes.map((est) => {
       const e = entregaDe.get(est.id);
       return {
@@ -284,6 +295,7 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
             }
           : null,
         nota: e ? notaAprobada(correccionDe.get(e.id), notaDe.get(est.id)) : null,
+        ia: e ? (ia?.porEntrega.get(e.id) ?? null) : null,
       };
     }),
   };
@@ -320,12 +332,14 @@ async function siguientePorCorregir(tpId: string, actual: { entregaId: string; a
 export async function entregaParaCorregir(workspaceId: string, entregaId: string) {
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
   const tp = await tpDelEspacio(workspaceId, entrega.tpId);
-  const [consignas, estudiante, archivos, correccion, curso] = await Promise.all([
+  const [consignas, estudiante, archivos, correccion, curso, ia, iaTpEntero] = await Promise.all([
     consignasDe(tp.id),
     prisma.docenteEstudiante.findFirst({ where: { id: entrega.estudianteId, workspaceId } }),
     prisma.docenteEntregaArchivo.findMany({ where: { entregaId }, orderBy: { orden: "asc" } }),
     prisma.docenteCorreccion.findFirst({ where: { entregaId } }),
     obtenerCurso(workspaceId, tp.evaluacion.cursoId),
+    iaDeEntrega(entregaId),
+    iaDeTp(tp.id),
   ]);
   if (!estudiante || !curso) throw new Error("NO_EXISTE");
   const reglas = reglasDeEstudiante(curso, estudiante);
@@ -355,8 +369,14 @@ export async function entregaParaCorregir(workspaceId: string, entregaId: string
           notaFinal: num(correccion.notaFinal),
           devolucion: correccion.devolucion,
           aprobadaAt: correccion.aprobadaAt?.toISOString() ?? null,
+          /** Último guardado de la docente (para saber si hay una propuesta más nueva). */
+          updatedAt: correccion.updatedAt.toISOString(),
         }
       : null,
+    /** La corrección automática de esta entrega; null si no hay o si todavía no está disponible. */
+    ia,
+    /** Ids de consigna que casi todos tuvieron mal (según las propuestas). */
+    fallaComun: iaTpEntero?.fallaComun ?? [],
     reglas: { notaMinima: reglas.notaMinima, notaMaxima: reglas.notaMaxima, decimales: reglas.decimales },
     siguienteId: await siguientePorCorregir(tp.id, { entregaId, apellido: estudiante.apellido, nombre: estudiante.nombre }),
   };
@@ -372,6 +392,8 @@ export type DatosCorreccion = {
   /** Escrita a mano (coma o punto); vacía = usar la sugerida. */
   notaFinal: string;
   devolucion: string;
+  /** Lo que decidió la docente sobre la información «fuera del apunte» de la propuesta, por id. */
+  decisionesFuera?: Record<string, Decision>;
 };
 
 type Resultado = { ok: true } | { ok: false; error: string };
@@ -490,6 +512,12 @@ export async function guardarCorreccion(
     if (e instanceof YaAprobada) return { ok: false, error: ERR_YA_APROBADA };
     throw e;
   }
+  // Fuera de la transacción, y sólo si se guardó (R10): ninguna de las dos lanza ni hace fallar
+  // la corrección, aunque las tablas de la corrección automática no existan todavía.
+  if (input.decisionesFuera && Object.keys(input.decisionesFuera).length > 0) {
+    await guardarDecisionesFuera(entregaId, input.decisionesFuera);
+  }
+  if (aprobar) await registrarDiferencia(entregaId);
   return { ok: true };
 }
 
