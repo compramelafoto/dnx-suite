@@ -101,7 +101,8 @@ export default function SaldoInternacionalSection({ resultadoRecarga }: { result
         {wallet.advanceDebtUsdCents > 0 ? (
           <p className="text-sm">
             Adelanto a devolver: {formatUsdCents(wallet.advanceDebtUsdCents)}. Te lo prestamos para que empieces a vender
-            sin pagar nada antes; se suma a tu próxima recarga.
+            sin pagar nada antes; se suma a tu próxima recarga. Promoción: si estás entre los primeros{" "}
+            {INTL_HELP_NUMBERS.advanceGiftLimit} fotógrafos de afuera en concretar su primera venta, te lo regalamos y no lo devolvés.
           </p>
         ) : null}
       </div>

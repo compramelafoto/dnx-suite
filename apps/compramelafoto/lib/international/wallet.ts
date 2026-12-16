@@ -5,7 +5,14 @@ import {
   TOPUP_OPTIONS_USD_CENTS,
 } from "./pilot";
 
-export type WalletMovementType = "ADVANCE" | "TOPUP" | "ADVANCE_REPAID" | "COMMISSION" | "COMMISSION_REFUND" | "ADJUSTMENT";
+export type WalletMovementType =
+  | "ADVANCE"
+  | "TOPUP"
+  | "ADVANCE_REPAID"
+  | "ADVANCE_GIFTED"
+  | "COMMISSION"
+  | "COMMISSION_REFUND"
+  | "ADJUSTMENT";
 
 export type WalletMovementLike = {
   type: string;
@@ -14,7 +21,7 @@ export type WalletMovementLike = {
   note: string | null;
 };
 
-/** Monto devuelto del adelanto, guardado en la nota de ADVANCE_REPAID. */
+/** Monto devuelto (ADVANCE_REPAID) o regalado (ADVANCE_GIFTED) del adelanto, guardado en la nota. */
 export function repaidFromNote(note: string | null): number {
   if (!note) return 0;
   try {
@@ -35,7 +42,7 @@ export function computeWallet(movements: WalletMovementLike[]): {
   for (const m of movements) {
     balance += m.amountUsdCents;
     if (m.type === "ADVANCE") debt += m.amountUsdCents;
-    if (m.type === "ADVANCE_REPAID") debt -= repaidFromNote(m.note);
+    if (m.type === "ADVANCE_REPAID" || m.type === "ADVANCE_GIFTED") debt -= repaidFromNote(m.note);
   }
   return { balanceUsdCents: balance, advanceDebtUsdCents: Math.max(0, debt) };
 }
@@ -81,4 +88,20 @@ export function splitTopUpPayment(
 ): { creditUsdCents: number; advanceRepaidUsdCents: number } {
   const advanceRepaidUsdCents = Math.min(Math.max(0, advanceDebtUsdCents), Math.max(0, paidUsdCents));
   return { creditUsdCents: Math.max(0, paidUsdCents - advanceRepaidUsdCents), advanceRepaidUsdCents };
+}
+
+/**
+ * Promoción «primeros 50»: con su primera venta, el adelanto que todavía debe se le regala.
+ * Sólo si debe algo del adelanto, no se lo regalaron antes y queda cupo.
+ */
+export function advanceGiftDecision(p: {
+  advanceDebtUsdCents: number;
+  alreadyGifted: boolean;
+  giftedSoFar: number;
+  limit: number;
+}): { gift: true; amountUsdCents: number } | { gift: false; reason: "NO_DEBT" | "ALREADY" | "FULL" } {
+  if (p.alreadyGifted) return { gift: false, reason: "ALREADY" };
+  if (p.advanceDebtUsdCents <= 0) return { gift: false, reason: "NO_DEBT" };
+  if (p.giftedSoFar >= p.limit) return { gift: false, reason: "FULL" };
+  return { gift: true, amountUsdCents: p.advanceDebtUsdCents };
 }

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { queueEmail } from "@/lib/email-queue";
 import { latestFxRate } from "./fx-store";
-import { recordCommission } from "./wallet-store";
+import { giftAdvanceIfEligible, recordCommission } from "./wallet-store";
 import type { IntlCommissionDeps } from "./intl-finalize";
 
 function usd(cents: number): string {
@@ -30,6 +30,25 @@ export const defaultIntlCommissionDeps: IntlCommissionDeps = {
   },
   latestFxRate,
   recordCommission,
+  giftAdvanceIfEligible,
+  sendAdvanceGiftEmail: async (to, amountUsdCents) => {
+    const appUrl = process.env.APP_URL || "https://compramelafoto.com";
+    const link = `${appUrl}/fotografo/configuracion?tab=saldo`;
+    const body =
+      `¡Felicitaciones por tu primera venta en CompraMeLaFoto!\n\n` +
+      `Estás entre los primeros 50 fotógrafos de afuera de Argentina que empezaron a vender, así que el adelanto de ${usd(amountUsdCents)} que te dimos para arrancar ahora es un regalo: no lo tenés que devolver.\n\n` +
+      `Ese saldo sigue pagando las comisiones de tus próximas ventas. Lo podés ver acá: ${link}`;
+    await queueEmail({
+      to,
+      subject: "Tu adelanto de CompraMeLaFoto ahora es un regalo",
+      body,
+      htmlBody: body
+        .split("\n\n")
+        .map((p) => `<p>${p.replace(link, `<a href="${link}">${link}</a>`)}</p>`)
+        .join(""),
+      idempotencyKey: `intl-advance-gift:${to}`,
+    });
+  },
   sendLowBalanceEmail: async (to, balanceUsdCents) => {
     const appUrl = process.env.APP_URL || "https://compramelafoto.com";
     const link = `${appUrl}/fotografo/configuracion?tab=saldo`;

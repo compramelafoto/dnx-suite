@@ -123,8 +123,9 @@ export default function CobrosInternacionalesAyudaPage() {
             <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#374151]">
               <li>
                 <span className="font-medium text-[#1a1a1a]">Adelanto:</span> al empezar te prestamos{" "}
-                {formatUsdCents(n.advanceUsdCents)} de saldo para que vendas sin pagar nada antes. Lo devolvés junto con
-                tu primera recarga.
+                {formatUsdCents(n.advanceUsdCents)} de saldo para que vendas sin pagar nada antes. No es un regalo: lo
+                devolvés junto con tu primera recarga. Promoción: si estás entre los primeros {n.advanceGiftLimit}{" "}
+                fotógrafos de afuera en concretar su primera venta, te lo regalamos y no lo devolvés.
               </li>
               <li>
                 <span className="font-medium text-[#1a1a1a]">Recarga:</span> desde{" "}

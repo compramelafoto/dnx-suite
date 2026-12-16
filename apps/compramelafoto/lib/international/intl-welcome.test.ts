@@ -45,9 +45,11 @@ describe("armarCorreoBienvenidaIntl", () => {
     assert.match(mail.htmlBody, /Hola Ana:/);
     assert.doesNotMatch(mail.htmlBody, /\{\{|<b>López/);
   });
-  it("presenta los 25 USD como adelanto, no como regalo", () => {
+  it("presenta los 25 USD como adelanto que se devuelve, salvo la promoción de los primeros 50", () => {
     assert.match(mail.htmlBody, /adelant/);
-    assert.doesNotMatch(mail.htmlBody, /regalo|🎁/);
+    assert.match(mail.htmlBody, /devuelves el adelanto/);
+    assert.match(mail.htmlBody, /primeros 50/);
+    assert.doesNotMatch(mail.htmlBody, /🎁/);
   });
   it("sin nombre saluda igual", () => {
     assert.equal(saludoBienvenida(null), "Hola:");
