@@ -29,10 +29,10 @@ export default async function RecordatoriosPage() {
     <div className="mx-auto max-w-2xl space-y-8 px-4 py-8 md:px-6">
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-[#c27b3d]">Pedidos</p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#1a1a1a]">Recordatorios preparados por Claude</h1>
+        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#1a1a1a]">Recordatorios y avisos preparados por Claude</h1>
         <p className="mt-3 text-sm leading-relaxed text-[#5a5a5a]">
-          Cuando le pedís a Claude que les recuerde a quienes dejaron un pedido sin pagar, el mensaje queda acá como
-          borrador. Nada se envía hasta que lo revisás y tocás «Enviar». Cada borrador vence a los 7 días.
+          Cuando le pedís a Claude que les recuerde a quienes dejaron un pedido sin pagar, o que les avise algo a los
+          interesados de un álbum, el mensaje queda acá como borrador. Nada se envía hasta que lo revisás y tocás «Enviar». Cada borrador vence a los 7 días.
         </p>
       </div>
 
@@ -53,7 +53,12 @@ export default async function RecordatoriosPage() {
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-medium text-[#1a1a1a]">
-                      {b.orderIds.length === 1 ? "1 pedido" : `${b.orderIds.length} pedidos`} · preparado el {formatDiaAR(b.createdAt)}
+                      {b.kind === "INTERESADOS"
+                        ? `Aviso a ${b.interestIds.length === 1 ? "1 interesado" : `${b.interestIds.length} interesados`}`
+                        : b.orderIds.length === 1
+                          ? "1 pedido"
+                          : `${b.orderIds.length} pedidos`}{" "}
+                      · preparado el {formatDiaAR(b.createdAt)}
                     </span>
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${e.clase}`}>{e.texto}</span>
                   </div>

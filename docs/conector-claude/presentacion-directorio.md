@@ -11,7 +11,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 | Autenticación | OAuth 2.1 con PKCE (S256) y registro dinámico de clientes |
 | Metadatos OAuth | `https://www.compramelafoto.com/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource` |
 | Redirección permitida | `https://claude.ai/api/mcp/auth_callback` (y claude.com) |
-| Herramientas | 32: 15 de lectura (`readOnlyHint: true`) y 17 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 11 que cambian datos que ya existen, `false` en las 6 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos, borrador de recordatorio y pedido de soporte). Todas con título |
+| Herramientas | 34: 16 de lectura (`readOnlyHint: true`) y 18 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 11 que cambian datos que ya existen, `false` en las 7 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos, borrador de recordatorio, borrador de aviso a interesados y pedido de soporte). Todas con título |
 | Alcances OAuth | `clf.read` (siempre) y `clf.write` (opcional: el fotógrafo lo elige en la pantalla de permiso) |
 | Prompt | `crear_album_guiado` |
 
@@ -43,6 +43,7 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 10. «Ayudame a armar mi perfil desde cero y decime si me falta conectar Mercado Pago.»
 11. «¿El pedido 1234 se pagó? ¿Ya le llegaron las fotos?»
 12. «Sacá de la venta la foto IMG_1234 del álbum del torneo.»
+13. «¿Cuántos interesados del álbum de la colación no compraron? Preparales un aviso de que los packs tienen descuento hasta el domingo.»
 
 **Herramientas:**
 
@@ -80,6 +81,8 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 | `cambiar_venta_de_foto` | Vender o no una foto puntual | Activa o desactiva la venta digital o impresa de una foto |
 | `ver_tutoriales` | Tutoriales en video | Lista de tutoriales con su enlace (lectura) |
 | `pedir_ayuda_al_soporte` | Pedir ayuda al soporte | Abre un pedido de soporte para el equipo de ComprameLaFoto a nombre del fotógrafo; hasta 3 por día |
+| `interesados_del_album` | Interesados de un álbum | Cuántas personas anotadas compraron y cuántas no, con fotos encontradas y estado de los correos automáticos; sólo cantidades (lectura) |
+| `preparar_aviso_a_interesados` | Preparar un aviso para los interesados | Deja un borrador de aviso que el fotógrafo revisa y envía desde su panel; uno por álbum cada 7 días |
 
 Las herramientas de escritura funcionan en dos pasos: la primera llamada devuelve un resumen y un código sin cambiar nada; la segunda, con `confirmar: true` y ese código, hace el cambio. Si los datos cambian, el código deja de valer. Sin el alcance `clf.write` responden cómo habilitarlo.
 

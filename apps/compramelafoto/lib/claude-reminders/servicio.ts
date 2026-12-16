@@ -13,6 +13,7 @@ import { leerMarcaGrupo } from "@/lib/split-1n-carrito-evento/marca";
 import { cobroPilotoEnCurso } from "@/lib/split-1n-piloto/snapshot";
 import { armarCorreo, nombreDePila } from "./correo";
 import { enmascarar } from "./enmascarar";
+import { correoDeAviso, enviarAviso } from "./interesados-servicio";
 
 export { enmascarar };
 import {
@@ -168,6 +169,9 @@ export async function prepararBorrador(
 
 export type Borrador = {
   id: string;
+  kind: string;
+  albumId: number | null;
+  interestIds: number[];
   message: string;
   orderIds: number[];
   status: string;
@@ -217,6 +221,10 @@ export async function enviarBorrador(
   if (!b) return { ok: false, error: "No encontré ese borrador." };
   if (b.status !== "PENDING") return { ok: false, error: "Ese borrador ya fue enviado o descartado." };
   if (vencido(b, ahora)) return { ok: false, error: "Ese borrador venció. Pedile a Claude uno nuevo." };
+  if (b.kind === "INTERESADOS") {
+    const r = await enviarAviso(db, fotografo, b, mensajeEditado, ahora);
+    return r.ok ? { ...r, omitidos: Array.from({ length: r.omitidos }, () => ({ id: 0, motivo: "ya_recordado" as const })) } : r;
+  }
   const mensaje = limpiarMensaje(mensajeEditado);
   if (mensaje.length < 10) return { ok: false, error: "El mensaje es demasiado corto." };
 
@@ -293,7 +301,12 @@ export async function enviarBorrador(
 /** Baja desde el enlace del correo. Devuelve el correo (enmascarado) o null si el enlace no sirve. */
 export async function darDeBaja(db: Db, reminderId: string): Promise<string | null> {
   const r = await db.manualOrderReminder.findUnique({ where: { id: reminderId }, select: { orderId: true } });
-  if (!r) return null;
+  if (!r) {
+    const email = await correoDeAviso(db, reminderId);
+    if (!email) return null;
+    await db.orderReminderOptOut.upsert({ where: { email }, create: { email }, update: {} });
+    return enmascarar(email);
+  }
   const o = await db.order.findUnique({ where: { id: r.orderId }, select: { buyerEmail: true } });
   const email = o?.buyerEmail.trim().toLowerCase();
   if (!email) return null;
@@ -303,7 +316,10 @@ export async function darDeBaja(db: Db, reminderId: string): Promise<string | nu
 
 export async function datosDeBaja(db: Db, reminderId: string): Promise<string | null> {
   const r = await db.manualOrderReminder.findUnique({ where: { id: reminderId }, select: { orderId: true } });
-  if (!r) return null;
+  if (!r) {
+    const email = await correoDeAviso(db, reminderId);
+    return email ? enmascarar(email) : null;
+  }
   const o = await db.order.findUnique({ where: { id: r.orderId }, select: { buyerEmail: true } });
   return o?.buyerEmail ? enmascarar(o.buyerEmail.trim().toLowerCase()) : null;
 }

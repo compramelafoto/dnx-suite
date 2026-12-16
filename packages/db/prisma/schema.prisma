@@ -31104,6 +31104,11 @@ model ClaudeReminderDraft {
   userId      Int
   message     String
   orderIds    Int[]
+  /// "PEDIDOS" (recordatorio de pedidos sin pagar) | "INTERESADOS" (aviso a interesados de un álbum)
+  kind        String    @default("PEDIDOS")
+  /// Sólo en avisos a interesados: álbum y personas anotadas (AlbumInterest) a las que va.
+  albumId     Int?
+  interestIds Int[]     @default([])
   /// "PENDING" | "SENT" | "DISCARDED" (vencido = PENDING con expiresAt pasado)
   status      String    @default("PENDING")
   expiresAt   DateTime
@@ -31126,7 +31131,23 @@ model ManualOrderReminder {
   @@index([userId, sentAt])
 }
 
-/// Correos (en minúscula) que pidieron no recibir más recordatorios de pedidos.
+/// Aviso especial enviado a una persona anotada en un álbum (lo prepara Claude y lo envía
+/// el fotógrafo). Su id va en el enlace «No quiero recibir más» del correo.
+model ManualInterestNotice {
+  id         String   @id @default(cuid())
+  interestId Int
+  albumId    Int
+  draftId    String
+  userId     Int
+  sentAt     DateTime @default(now())
+
+  @@unique([draftId, interestId])
+  @@index([albumId, sentAt])
+  @@index([userId, sentAt])
+}
+
+/// Correos (en minúscula) que pidieron no recibir más recordatorios de pedidos ni avisos
+/// especiales de los fotógrafos.
 model OrderReminderOptOut {
   email     String   @id
   createdAt DateTime @default(now())

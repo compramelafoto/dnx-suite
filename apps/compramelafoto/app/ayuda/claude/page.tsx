@@ -40,6 +40,10 @@ const EJEMPLOS: Array<{ pedido: string; resultado: string }> = [
     resultado: "Claude busca el pedido y te dice si está pagado, si se entregó y hasta cuándo sirve el enlace de descarga.",
   },
   {
+    pedido: "¿Cuántos interesados del álbum de la colación no compraron? Preparales un aviso de que los packs tienen descuento hasta el domingo.",
+    resultado: "Claude te dice cuántas personas anotadas compraron y cuántas no, y deja en tu panel un borrador del aviso para que lo revises y lo envíes vos.",
+  },
+  {
     pedido: "Sacá de la venta la foto IMG_1234 del álbum del torneo.",
     resultado: "Claude busca la foto por el nombre del archivo, te muestra el cambio y lo hace cuando le confirmás.",
   },
