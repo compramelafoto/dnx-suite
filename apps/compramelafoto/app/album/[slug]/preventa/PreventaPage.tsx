@@ -670,8 +670,21 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
         {fotosPublicadas ? (
           <nav
             aria-label="Otras opciones"
-            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3"
+            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3 sm:grid-cols-2"
           >
+            {/* Las fotos ya se publicaron: quien todavía no compró puede verlas antes de elegir el pack. */}
+            {slug ? (
+              <Link
+                href={`/album/${encodeURIComponent(slug)}`}
+                className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-[#fffbf7] px-4 py-3 text-[#7a4a1f] no-underline"
+              >
+                <span>
+                  <strong className="block text-base">Ver las fotos primero</strong>
+                  <span className="text-sm">Buscá a tu hijo/a en el álbum (también con una selfie) y después elegí el pack.</span>
+                </span>
+                <span aria-hidden className="text-xl">→</span>
+              </Link>
+            ) : null}
             <Link
               href="/cliente/recuperar-pack"
               className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#2f7d5b] bg-[#eef6f1] px-4 py-3 text-[#1f5b3f] no-underline"
