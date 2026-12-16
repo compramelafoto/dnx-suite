@@ -42,7 +42,7 @@ const CODIGO_DISTINTO =
   "No hice nada: los datos no coinciden con el resumen que le mostraste al fotógrafo. Pedí el resumen de nuevo (sin `confirmar`) y volvé a preguntarle.";
 
 const PASOS =
-  " Funciona en dos pasos: primero llamala sin `confirmar` y te devuelve un resumen sin cambiar nada; mostráselo al fotógrafo con tus palabras y preguntale si lo hacés. Sólo si dice que sí, llamala de nuevo con los mismos datos, `confirmar: true` y el `codigo` del resumen.";
+  " Funciona en dos pasos: sin `confirmar` devuelve un resumen del cambio y un `codigo`, sin cambiar nada; con los mismos datos, `confirmar: true` y ese `codigo`, hace el cambio.";
 
 /** JSON con las claves ordenadas: el mismo pedido da siempre el mismo texto. */
 function stableJson(v: unknown): string {

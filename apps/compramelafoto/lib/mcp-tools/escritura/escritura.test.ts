@@ -143,6 +143,7 @@ describe("puente bot → conector", () => {
     assert.ok(w);
     assert.equal(w.annotations?.readOnlyHint, false);
     assert.equal(w.annotations?.destructiveHint, true);
+    assert.ok(w.annotations?.title, "la herramienta de escritura lleva título en las anotaciones");
     assert.match(w.description ?? "", /dos pasos/);
     assert.ok(Object.keys(w.inputSchema.properties ?? {}).includes("confirmar"));
     assert.equal(tools.find((t) => t.name === "ver_algo")?.annotations?.readOnlyHint, true);

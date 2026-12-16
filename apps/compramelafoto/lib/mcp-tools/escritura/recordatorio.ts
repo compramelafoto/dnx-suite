@@ -39,7 +39,7 @@ const lista = (ids: number[]) => ids.map((id) => `#${id}`).join(", ");
 export function prepararRecordatorioTool(deps: RecordatorioDeps = recordatorioDeps): BotTool {
   return defineTool({
     name: "preparar_recordatorio",
-    description: `Prepara un BORRADOR de recordatorio por correo para pedidos sin pagar (usá los números de pedido de pedidos_sin_pagar). No envía nada: el fotógrafo lo revisa, lo puede corregir y lo envía o lo descarta en su panel de ComprameLaFoto. Escribí un texto general, cálido y corto (hasta ${MAX_CARACTERES} caracteres), que sirva para todos: ComprameLaFoto agrega solo el saludo con el nombre, el botón «Terminar mi compra» y el enlace para no recibir más. Sin enlaces (se quitan) ni datos personales. Se omiten solos los pedidos que no corresponden (pagados, viejos, ya recordados, con recordatorio automático de hace menos de 24 horas, o de personas que pidieron no recibir más).`,
+    description: `Prepara un BORRADOR de recordatorio por correo para pedidos sin pagar (con los números de pedido que da pedidos_sin_pagar). No envía nada: el fotógrafo lo revisa, lo puede corregir y lo envía o lo descarta en su panel de ComprameLaFoto. El \`mensaje\` es un texto general y corto (hasta ${MAX_CARACTERES} caracteres) que sirve para todos: ComprameLaFoto agrega solo el saludo con el nombre, el botón «Terminar mi compra» y el enlace para no recibir más. Sin enlaces (se quitan) ni datos personales. Se omiten solos los pedidos que no corresponden (pagados, viejos, ya recordados, con recordatorio automático de hace menos de 24 horas, o de personas que pidieron no recibir más).`,
     kind: "write",
     input: z.strictObject({
       pedidos: z
