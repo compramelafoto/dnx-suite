@@ -13,6 +13,7 @@ import {
   moverUnidadAction,
 } from "../planificacion-actions";
 import { BotonBorrar } from "./boton-borrar";
+import { useAvisoAlSalir, useBorrador } from "./autoguardado";
 import { MensajeError, useAccion } from "./usar-accion";
 
 export type ClaseResumen = { id: string; numero: number; titulo: string; temas: string; materiales: number; tieneTp: boolean; tieneTarea: boolean };
@@ -207,6 +208,7 @@ function AgregarClase({ pid, unidadId }: { pid: string; unidadId: string }) {
   const router = useRouter();
   const { pendiente, error, correr } = useAccion();
   const [titulo, setTitulo] = useState("");
+  useAvisoAlSalir(titulo.trim() !== "" && !pendiente);
   return (
     <form
       className="flex flex-wrap items-end gap-2"
@@ -231,8 +233,13 @@ function AgregarClase({ pid, unidadId }: { pid: string; unidadId: string }) {
 
 function FormUnidad({ pid, unidad, alGuardar }: { pid: string; unidad?: UnidadResumen; alGuardar?: () => void }) {
   const { pendiente, error, correr } = useAccion();
-  const [titulo, setTitulo] = useState(unidad?.titulo ?? "");
-  const [descripcion, setDescripcion] = useState(unidad?.descripcion ?? "");
+  // lo escrito queda como borrador en este navegador hasta que se guarda
+  const inicial = { titulo: unidad?.titulo ?? "", descripcion: unidad?.descripcion ?? "" };
+  const { valor, setValor, borrar } = useBorrador(unidad ? `fotoffice:unidad:${unidad.id}` : `fotoffice:unidad-nueva:${pid}`, inicial);
+  const { titulo, descripcion } = valor;
+  const setTitulo = (t: string) => setValor((v) => ({ ...v, titulo: t }));
+  const setDescripcion = (t: string) => setValor((v) => ({ ...v, descripcion: t }));
+  useAvisoAlSalir(JSON.stringify(valor) !== JSON.stringify(inicial) && !pendiente);
   return (
     <form
       className="grid gap-3"
@@ -241,10 +248,7 @@ function FormUnidad({ pid, unidad, alGuardar }: { pid: string; unidad?: UnidadRe
         correr(
           () => guardarUnidadAction(pid, { id: unidad?.id, titulo, descripcion }),
           () => {
-            if (!unidad) {
-              setTitulo("");
-              setDescripcion("");
-            }
+            borrar();
             alGuardar?.();
           },
         );
