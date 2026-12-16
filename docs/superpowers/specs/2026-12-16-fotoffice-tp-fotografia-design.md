@@ -103,6 +103,16 @@ Los criterios generales por defecto del modo fotografía son un texto propio, qu
 ### Cursos de adultos
 
 - Un curso de taller no tiene división. Donde hoy se pide «curso y división» (alta del alumno por código, pantallas del alumno), la división se muestra sólo si el curso la tiene.
+- La planificación suma un nivel **«Cursos y talleres»** además de primario, secundario y terciario.
+- Un curso de taller se carga con la institución como escuela (Arte en Foco, Municipalidad), el ciclo lectivo y como «año» el nombre del nivel («Nivel inicial», «Nivel 1»). Las reglas de esa escuela: escala 1–10, sin destino «Mi Escuela» y **un solo período, «Curso completo»**. Si hoy las reglas no admiten un período único, se agrega esa opción (sin cambiar las reglas de Belén).
+- Las tareas del curso profesionalizante que son documentos (planilla, texto, presupuesto) se cargan como TP **«Escrito»** y el alumno entrega capturas o fotos del documento, que la corrección escrita ya lee. Aceptar PDF en la entrega queda para más adelante.
+
+## Decisiones tomadas después de la revisión del constructor (criterio de Claude)
+
+1. **Dos PR.** Primero el modo fotografía, apilado sobre el PR 1405. Después, en otro PR desde `main` cuando la cadena 1399 → 1403 → 1405 esté fusionada: el tipo en el TP modelo, el nivel «Cursos y talleres» y «Crear el TP para este curso».
+2. **GPS y número de serie fuera también del archivo guardado.** Al confirmar la subida, el servidor lee el original, guarda sólo los datos de toma de la lista y reemplaza el archivo por una copia sin metadatos, a la misma resolución. El navegador achica sólo si la foto pasa el límite de tamaño, así el docente ve la resolución real para juzgar foco y nitidez. Los datos de toma se leen siempre en el servidor (de una sola forma); si eso exige sumar `exifr` a FOTOFFICE, se suma revisando que no cambie otras apps. Para las fotos que el navegador achicó, el navegador lee el EXIF antes y lo manda aparte.
+3. **Aprendizaje en modo fotografía.** Un ejemplo lleva consigna, epígrafe, datos de toma, puntaje y comentario del docente, sin imagen. Los ejemplos y las reglas de un TP de fotografía se buscan por docente (workspace) y tipo `FOTOGRAFIA`, sin importar el texto de la materia. Los TP escritos siguen como hoy.
+4. **Preferencias separadas por tipo.** Los criterios y los criterios generales del modo fotografía se guardan aparte de los del modo escrito; lo de Belén no cambia.
 
 ## Restricciones
 
