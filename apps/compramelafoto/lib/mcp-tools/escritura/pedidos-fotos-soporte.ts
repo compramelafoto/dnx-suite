@@ -163,7 +163,7 @@ export function buscarFotoTool(deps: MasDeps): BotTool {
   return defineTool({
     name: "buscar_foto",
     description:
-      "Busca fotos de un álbum del fotógrafo por el nombre de su archivo (por ejemplo «IMG_1234» o «DSC0456») y dice su número y si se vende en digital y en impresa. Usala antes de cambiar_venta_de_foto, que necesita el número de la foto.",
+      "Busca fotos de un álbum del fotógrafo por el nombre de su archivo (por ejemplo «IMG_1234» o «DSC0456») y dice su número y si se vende en digital y en impresa. El número de la foto es el que pide cambiar_venta_de_foto.",
     kind: "read",
     input: z.strictObject({
       albumId: z.number().int().positive(),
@@ -196,7 +196,7 @@ const MOTIVO_TEXTO: Record<(typeof MOTIVOS)[number], string> = {
 export function pedirAyudaTool(deps: MasDeps): BotTool {
   return defineTool({
     name: "pedir_ayuda_al_soporte",
-    description: `Abre un pedido de soporte para el equipo de ComprameLaFoto a nombre del fotógrafo, con el resumen del problema. Usala si el fotógrafo lo pide o si algo no se pudo resolver desde acá (cobros, pedidos trabados, fallas). La respuesta le llega al fotógrafo en Soporte de su panel y por correo. Hasta ${MAX_TICKETS_POR_DIA} por día. No incluyas datos de compradores ni claves.`,
+    description: `Abre un pedido de soporte para el equipo de ComprameLaFoto a nombre del fotógrafo, con el resumen del problema, para lo que no se resuelve desde el conector (cobros, pedidos trabados, fallas). La respuesta le llega al fotógrafo en Soporte de su panel y por correo. Hasta ${MAX_TICKETS_POR_DIA} por día. El resumen no lleva datos de compradores ni claves.`,
     kind: "write",
     input: z.strictObject({
       motivo: z.enum(MOTIVOS),

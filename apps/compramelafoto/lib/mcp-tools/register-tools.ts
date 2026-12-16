@@ -170,7 +170,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Mis álbumes",
       description:
-        "Lista hasta 10 álbumes según su estado (activos, por_vencer en los próximos 7 días, o vencidos), con enlace, días para vencer, pedidos iniciados, pedidos pagos y monto vendido. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id del último álbum).",
+        "Lista hasta 10 álbumes según su estado (activos, por_vencer en los próximos 7 días, o vencidos), con enlace, días para vencer, pedidos iniciados, pedidos pagos y monto vendido. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id del último álbum).",
       inputSchema: {
         estado: z.enum(["activos", "por_vencer", "vencidos"]),
         cursor: z.string().optional(),
@@ -230,7 +230,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Pedidos sin pagar",
       description:
-        "Hasta 10 pedidos pendientes o fallidos de los últimos 30 días que no fueron reemplazados por una compra posterior, con monto, antigüedad y si ya recibieron el recordatorio automático por email. Opcional: `albumId`. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id del último pedido).",
+        "Hasta 10 pedidos pendientes o fallidos de los últimos 30 días que no fueron reemplazados por una compra posterior, con monto, antigüedad y si ya recibieron el recordatorio automático por email. Opcional: `albumId`. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id del último pedido).",
       inputSchema: { albumId: z.number().int().positive().optional(), cursor: z.string().optional() },
       annotations: ANNOTATIONS,
     },
@@ -272,7 +272,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Ventas recientes",
       description:
-        "Hasta 10 ventas pagadas del período (1, 7 o 30 días; por defecto 7) con comprador (sólo nombre de pila), monto, álbum y fecha. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id de la última venta).",
+        "Hasta 10 ventas pagadas del período (1, 7 o 30 días; por defecto 7) con comprador (sólo nombre de pila), monto, álbum y fecha. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id de la última venta).",
       inputSchema: {
         dias: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7),
         cursor: z.string().optional(),

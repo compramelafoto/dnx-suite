@@ -146,7 +146,7 @@ export function crearAlbumTool(deps: EscrituraDeps = realDeps): BotTool {
   return defineTool({
     name: "crear_album",
     description:
-      "Crea un álbum nuevo del fotógrafo (evento o escolar) con las mismas reglas que el panel. Antes de usarla, llamá a guia_para_crear_album y hacele al fotógrafo las preguntas que faltan (nombre, tipo, fecha, precio, impresas, selfie, términos). Después de crearlo, las fotos se suben desde el panel.",
+      "Crea un álbum nuevo del fotógrafo (evento o escolar) con las mismas reglas que el panel. Necesita nombre, tipo, fecha, precio, si vende impresas, si usa selfie y la aceptación de los términos; guia_para_crear_album explica cada dato. Las fotos se suben después desde el panel.",
     kind: "write",
     input: crearAlbumInput,
     describe: async (i, actor) => {
@@ -247,7 +247,7 @@ export function guiaCrearAlbumTool(deps: Pick<EscrituraDeps, "issuer"> = realDep
   return defineTool({
     name: "guia_para_crear_album",
     description:
-      "Devuelve la guía para crear un álbum conversando: qué preguntarle al fotógrafo antes de crearlo (evento o escolar), qué conviene saber y estrategias de marketing para vender más. Usala siempre antes de crear_album y cuando pidan ideas para vender más.",
+      "Devuelve la guía para crear un álbum conversando: qué preguntarle al fotógrafo antes de crearlo (evento o escolar), qué conviene saber y estrategias de marketing para vender más.",
     kind: "read",
     input: z.strictObject({}),
     run: async () => ({ ok: true, message: guiaCrearAlbum(deps.issuer()) }),

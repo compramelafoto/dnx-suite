@@ -220,7 +220,7 @@ export function verMiPerfilTool(deps: PerfilDeps = perfilDeps): BotTool {
   return defineTool({
     name: "ver_mi_perfil",
     description:
-      "Muestra el perfil del fotógrafo (nombre, contacto, redes, ciudad, logo, página pública, precio por defecto y si Mercado Pago está conectado) y qué conviene completar para vender más, en orden. Usala antes de proponer cambios al perfil.",
+      "Muestra el perfil del fotógrafo (nombre, contacto, redes, ciudad, logo, página pública, precio por defecto y si Mercado Pago está conectado) y qué conviene completar para vender más, en orden.",
     kind: "read",
     input: z.strictObject({}),
     run: async (_i, actor) => {
@@ -235,7 +235,7 @@ export function guiaArmarPerfilTool(deps: Pick<PerfilDeps, "issuer"> = perfilDep
   return defineTool({
     name: "guia_para_armar_perfil",
     description:
-      "Devuelve la guía para armar o completar el perfil del fotógrafo conversando: qué preguntar, en qué orden y qué conviene completar para vender más. Usala cuando quiera configurar su perfil desde cero o no sepa qué le falta.",
+      "Devuelve la guía para armar o completar el perfil del fotógrafo conversando: qué preguntar, en qué orden y qué conviene completar para vender más, para armar el perfil desde cero o completar lo que falta.",
     kind: "read",
     input: z.strictObject({}),
     run: async () => ({ ok: true, message: guiaArmarPerfil(deps.issuer()) }),
@@ -246,7 +246,7 @@ export function estadoMercadoPagoTool(deps: Pick<PerfilDeps, "issuer" | "estadoM
   return defineTool({
     name: "estado_mercado_pago",
     description:
-      "Dice si la cuenta de Mercado Pago del fotógrafo está conectada y puede cobrar, y da el enlace del panel para conectarla o reconectarla. La conexión la hace el fotógrafo en su navegador: Claude no puede conectarla ni debe pedir claves o datos de cobro.",
+      "Dice si la cuenta de Mercado Pago del fotógrafo está conectada y puede cobrar, y da el enlace del panel para conectarla o reconectarla. La conexión la hace el fotógrafo en su navegador: esta herramienta no conecta la cuenta ni recibe claves o datos de cobro.",
     kind: "read",
     input: z.strictObject({}),
     run: async (_i, actor) => {
