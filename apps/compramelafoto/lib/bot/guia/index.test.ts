@@ -48,6 +48,25 @@ describe("buildSystemGuide", () => {
     expect(g).toContain("Armar lote");
     expect(g).not.toMatch(/descargue las fotos elegidas y diseñe e imprima/);
   });
+  it("conoce las funciones de escolar, ventas y cuenta del último mes", () => {
+    const g = buildSystemGuide();
+    for (const t of [
+      "«Misma foto para todos»",
+      "«Corregir nombres»",
+      "«Copia comprada aparte»",
+      "«＋ otra copia»",
+      "Subir las fotos NO cierra los packs",
+      "«Eliminar escuela»",
+      "«Ver pedido» abre una ficha",
+      "Este evento dura varios días",
+      "«Con cualquier impresa, todas las fotos donde aparece van de regalo»",
+      "«Álbum no disponible»",
+      "/cuenta/cambiar-email",
+      "«Backup del día»",
+      "todavía no están abiertos para todos",
+    ])
+      expect(g).toContain(t);
+  });
   it("ofrece aprender fotografía escolar una sola vez a quien no la hace", () => {
     expect(buildSystemGuide()).toContain(
       "Si el fotógrafo no hace fotografía escolar (la situación de la cuenta lo dice), cuando termines de resolver su consulta ofrecele en una línea aprender a vender fotografía escolar. Una sola vez por conversación; si dice que no, no insistas."
