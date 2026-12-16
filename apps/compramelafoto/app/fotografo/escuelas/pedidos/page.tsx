@@ -638,6 +638,13 @@ export default function FotografoEscuelasPedidosPage() {
   // ------------------------------------------------------------------ lotes de impresión
 
   const [lotes, setLotes] = useState<Lote[]>([]);
+  /** Lotes marcados en «En el laboratorio» para imprimir sus etiquetas juntas, en un solo PDF. */
+  const [lotesParaEtiquetas, setLotesParaEtiquetas] = useState<Set<string>>(new Set());
+  const etiquetasDeVariosLotes = (nombres: string[]) => {
+    const q = new URLSearchParams();
+    for (const n of nombres) q.append("lote", n);
+    window.open(`/api/fotografo/escolar/etiquetas?${q.toString()}`, "_blank");
+  };
   const cargarLotes = useCallback(async () => {
     const r = await fetch("/api/fotografo/escolar/lotes", { credentials: "include", cache: "no-store" });
     const d = await r.json().catch(() => ({}));
@@ -1132,9 +1139,41 @@ export default function FotografoEscuelasPedidosPage() {
         const copiasImpresas = copiasDe(elegidas, (c) => !!c.sentToPrintAt && !c.printedAt);
         const marcadosImpresos = impresos.length + copiasImpresas.length;
         const enCurso = lotes.filter((l) => l.impresos < l.cantidad);
+        const marcadosParaEtiquetas = enCurso.filter((l) => lotesParaEtiquetas.has(l.nombre)).map((l) => l.nombre);
+        const todosMarcados = enCurso.length > 0 && marcadosParaEtiquetas.length === enCurso.length;
         return (
           <>
             {enCurso.length === 0 ? nota("No hay lotes en el laboratorio.") : null}
+            {enCurso.length > 1 ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={todosMarcados}
+                    onChange={(ev) => setLotesParaEtiquetas(ev.target.checked ? new Set(enCurso.map((l) => l.nombre)) : new Set())}
+                    className="h-4 w-4 accent-[#c27b3d]"
+                  />
+                  {marcadosParaEtiquetas.length
+                    ? `${marcadosParaEtiquetas.length} ${marcadosParaEtiquetas.length === 1 ? "lote marcado" : "lotes marcados"}`
+                    : "Marcá varios lotes para imprimir sus etiquetas juntas"}
+                </label>
+                {marcadosParaEtiquetas.length ? (
+                  <>
+                    <button
+                      type="button"
+                      className={btnPrincipal}
+                      onClick={() => etiquetasDeVariosLotes(marcadosParaEtiquetas)}
+                      title="Las etiquetas de los sobres de todos los lotes marcados, seguidas en un solo PDF (A4, 24 por hoja)"
+                    >
+                      Etiquetas de {marcadosParaEtiquetas.length} {marcadosParaEtiquetas.length === 1 ? "lote" : "lotes"} en un solo PDF
+                    </button>
+                    <button type="button" className="text-xs text-gray-500 hover:underline" onClick={() => setLotesParaEtiquetas(new Set())}>
+                      Desmarcar
+                    </button>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
             {gruposDeLotes(enCurso).map((g) => (
               <div key={g.titulo} className="space-y-1.5">
                 <p className="m-0 text-xs font-semibold uppercase tracking-wide text-gray-500">{g.titulo}</p>
@@ -1145,10 +1184,27 @@ export default function FotografoEscuelasPedidosPage() {
                     return (
                 <div key={l.nombre} className="rounded-lg border border-gray-200 bg-white p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="m-0 text-sm font-semibold text-gray-900">
-                      {l.nombre}
-                      {l.envio?.laboratorio ? <span className="font-normal text-gray-600"> · {l.envio.laboratorio}</span> : null}
-                    </p>
+                    <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={lotesParaEtiquetas.has(l.nombre)}
+                        onChange={(ev) =>
+                          setLotesParaEtiquetas((prev) => {
+                            const n = new Set(prev);
+                            if (ev.target.checked) n.add(l.nombre);
+                            else n.delete(l.nombre);
+                            return n;
+                          })
+                        }
+                        className="h-4 w-4 shrink-0 accent-[#c27b3d]"
+                        aria-label={`Marcar ${l.nombre} para juntar sus etiquetas con las de otros lotes`}
+                        title="Marcá varios lotes para imprimir todas sus etiquetas en un solo PDF"
+                      />
+                      <span className="m-0 text-sm font-semibold text-gray-900">
+                        {l.nombre}
+                        {l.envio?.laboratorio ? <span className="font-normal text-gray-600"> · {l.envio.laboratorio}</span> : null}
+                      </span>
+                    </label>
                     {fase ? (
                       <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${COLOR_DE_LA_FASE[fase] ?? "bg-gray-100 text-gray-700"}`}>
                         {textoDeLaFase(fase)}

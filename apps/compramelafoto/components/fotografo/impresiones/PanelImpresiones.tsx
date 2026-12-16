@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Card from "@/components/ui/Card";
+import { cn } from "@/lib/utils";
 import { DsEmptyState } from "@/components/ui/DsEmptyState";
 import BarraDePasos from "@/components/fotografo/BarraDePasos";
 import TablaParaImprimir from "./TablaParaImprimir";
@@ -132,6 +133,64 @@ function TablaListos({ listos, ocupado, onEntregar }: { listos: PedidoListo[]; o
   );
 }
 
+const ENLACE_PDF =
+  "inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors";
+
+/**
+ * Juntar etiquetas de varios lotes en un solo PDF: así se aprovechan las hojas en vez de imprimir
+ * una (casi vacía) por lote. Los sobres van 24 por hoja A4 y las etiquetas de lote, cuatro.
+ */
+function BarraDeEtiquetas({
+  lotes,
+  marcados,
+  onMarcarTodos,
+}: {
+  lotes: LoteDelPanel[];
+  marcados: LoteDelPanel[];
+  onMarcarTodos: (todos: boolean) => void;
+}) {
+  const n = marcados.length;
+  const ids = marcados.map((l) => l.id).join(",");
+  const conEtiqueta = marcados.filter((l) => !l.porFuera).map((l) => l.id).join(",");
+  const url = (tipo: "sobres" | "lote", lista: string) => `/api/fotografo/impresiones/lotes/etiquetas?tipo=${tipo}&ids=${lista}`;
+  const todos = n === lotes.length;
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
+      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
+        <input type="checkbox" checked={todos} onChange={(ev) => onMarcarTodos(ev.target.checked)} className="h-4 w-4 accent-[#c27b3d]" />
+        {n === 0 ? "Marcá varios lotes para imprimir sus etiquetas juntas" : `${n} ${n === 1 ? "lote marcado" : "lotes marcados"}`}
+      </label>
+      {n > 0 ? (
+        <>
+          <a
+            href={url("sobres", ids)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={cn(ENLACE_PDF, "border-[#c27b3d] bg-[#c27b3d] text-white hover:bg-[#b06a2f]")}
+            title="Las etiquetas de los sobres de todos los lotes marcados, seguidas (A4, 24 por hoja)"
+          >
+            Sobres en un solo PDF
+          </a>
+          {conEtiqueta ? (
+            <a
+              href={url("lote", conEtiqueta)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(ENLACE_PDF, "border-gray-300 bg-white text-gray-800 hover:bg-gray-50")}
+              title="La etiqueta de cada lote marcado, cuatro por hoja A4"
+            >
+              Etiquetas de lote en un solo PDF
+            </a>
+          ) : null}
+          <button type="button" onClick={() => onMarcarTodos(false)} className="text-xs text-gray-500 hover:underline">
+            Desmarcar
+          </button>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 function Mensaje({ tipo, children }: { tipo: "error" | "ok"; children: ReactNode }) {
   return (
     <p role={tipo === "error" ? "alert" : "status"} className={tipo === "error" ? "rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800" : "rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"}>
@@ -155,6 +214,8 @@ export default function PanelImpresiones() {
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
+  /** Lotes marcados para juntar sus etiquetas en un solo PDF. */
+  const [lotesElegidos, setLotesElegidos] = useState<Set<number>>(new Set());
   const [enviarLote, setEnviarLote] = useState<LoteDelPanel | null>(null);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<number | null>(null);
@@ -356,6 +417,15 @@ export default function PanelImpresiones() {
       lote={l}
       resaltado={resaltado === l.id}
       ocupado={ocupado}
+      elegido={lotesElegidos.has(l.id)}
+      onElegir={(x, si) =>
+        setLotesElegidos((prev) => {
+          const n = new Set(prev);
+          if (si) n.add(x.id);
+          else n.delete(x.id);
+          return n;
+        })
+      }
       onEnviar={(x) => {
         setErrorEnvio(null);
         setEnviarLote(x);
@@ -379,10 +449,15 @@ export default function PanelImpresiones() {
   const elegidos = visibles.filter((p) => seleccion.has(p.albumOrderId));
   const ocultos = vistos.paraImprimir.filter((p) => seleccion.has(p.albumOrderId)).length - elegidos.length;
   const lab = laboratorioDeLaSeleccion(elegidos);
+  // Los lotes que se ven en este paso: las etiquetas juntas sólo toman los marcados que se ven.
+  const lotesDelPaso =
+    vista === "PARA_IMPRIMIR" ? armados : vista === "EN_LABORATORIO" ? enLab : vista === "LISTOS" ? recibidos : entregados;
+  const lotesMarcados = lotesDelPaso.filter((l) => lotesElegidos.has(l.id));
 
   function elegirPaso(c: Columna) {
     setPaso(c);
     setSeleccion(new Set());
+    setLotesElegidos(new Set());
     setError(null);
     setAviso(null);
   }
@@ -473,6 +548,14 @@ export default function PanelImpresiones() {
         {error ? <Mensaje tipo="error">{error}</Mensaje> : null}
         {aviso ? <Mensaje tipo="ok">{aviso}</Mensaje> : null}
       </Card>
+
+      {lotesDelPaso.length ? (
+        <BarraDeEtiquetas
+          lotes={lotesDelPaso}
+          marcados={lotesMarcados}
+          onMarcarTodos={(todos) => setLotesElegidos(todos ? new Set(lotesDelPaso.map((l) => l.id)) : new Set())}
+        />
+      ) : null}
 
       {vista === "PARA_IMPRIMIR" ? (
         <>
