@@ -11,22 +11,24 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 | Autenticación | OAuth 2.1 con PKCE (S256) y registro dinámico de clientes |
 | Metadatos OAuth | `https://www.compramelafoto.com/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource` |
 | Redirección permitida | `https://claude.ai/api/mcp/auth_callback` (y claude.com) |
-| Herramientas | 6, todas de solo lectura (`readOnlyHint: true`), con título |
+| Herramientas | 21: 8 de lectura (`readOnlyHint: true`) y 13 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 8 que cambian datos que ya existen, `false` en las 5 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos y borrador de recordatorio). Todas con título |
+| Alcances OAuth | `clf.read` (siempre) y `clf.write` (opcional: el fotógrafo lo elige en la pantalla de permiso) |
+| Prompt | `crear_album_guiado` |
 
 ## Datos de la ficha
 
 - **Nombre:** ComprameLaFoto
 - **Ícono:** `https://www.compramelafoto.com/conector-claude-icono.png` (512 × 512)
-- **Documentación:** `https://www.compramelafoto.com/blog/conectar-compramelafoto-con-claude`
+- **Documentación:** `https://www.compramelafoto.com/ayuda/claude` (pasos, ejemplos, límites y solución de problemas; la guía larga está en el blog: `/blog/conectar-compramelafoto-con-claude`)
 - **Política de privacidad:** `https://www.compramelafoto.com/privacidad#claude`
-- **Contacto de soporte:** el correo de contacto de ComprameLaFoto (el mismo de la política de privacidad)
+- **Contacto de soporte:** `info@compramelafoto.com`
 - **Sitio:** `https://www.compramelafoto.com`
 
 **Descripción corta (una línea):**
-Consultá tus ventas, álbumes y pedidos de ComprameLaFoto con preguntas en lenguaje normal.
+Consultá tus ventas y creá y configurá tus álbumes de ComprameLaFoto conversando.
 
 **Descripción larga:**
-ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. El conector solo lee: no modifica nada ni envía mensajes, y nunca muestra el correo ni el teléfono de los compradores.
+ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. Si el fotógrafo lo autoriza, Claude además crea álbumes conversando (le pregunta lo necesario y le recomienda cómo venderlo), cambia precios, descuentos y vencimientos, activa promociones, arma packs y carga la escuela y sus cursos. Antes de cada cambio muestra un resumen y solo lo hace si el fotógrafo confirma. Nunca envía mensajes ni correos a los compradores por su cuenta ni muestra su correo o teléfono: los recordatorios para pedidos sin pagar los deja como borrador, y el fotógrafo los revisa y los envía desde su panel.
 
 **Ejemplos de uso (en español):**
 1. «¿Cuánto vendí en los últimos 30 días y cuánta gente abandonó la compra?»
@@ -34,6 +36,10 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 3. «¿Qué puedo hacer esta semana para vender más?»
 4. «¿Tengo pedidos sin pagar? ¿Cuánto dinero suman?»
 5. «Escribime un mensaje para el grupo de padres avisando que el álbum de la colación vence el viernes, con el enlace.»
+6. «Quiero crear el álbum de la colación del sábado: ayudame a armarlo y decime cómo venderlo mejor.»
+7. «Extendé el vencimiento del álbum del torneo y activá el regalo por impresa.»
+8. «Cargá estos cursos en la escuela: 1° A, 1° B, 2° A y 2° B.»
+9. «Preparame un recordatorio para los pedidos sin pagar del álbum de la colación.»
 
 **Herramientas:**
 
@@ -45,7 +51,40 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 | `detalle_album` | Detalle de un álbum | Ventas, packs, interesados y avisos de un álbum |
 | `pedidos_sin_pagar` | Pedidos sin pagar | Pedidos iniciados sin pagar, con monto y álbum |
 | `ventas_recientes` | Ventas recientes | Últimos pedidos pagados |
+| `guia_para_crear_album` | Guía para crear un álbum y venderlo | Qué preguntar antes de crear un álbum y estrategias para vender más (lectura) |
+| `ver_progreso_escolar` | Progreso del armado escolar | Pasos hechos y pendientes de un álbum escolar (lectura) |
+| `crear_album` | Crear un álbum | Crea un álbum de evento o escolar con las reglas del panel |
+| `actualizar_album` | Cambiar datos y precios de un álbum | Nombre, lugar, fecha, público u oculto, precio digital, descuentos, selfie |
+| `extender_vencimiento` | Extender el vencimiento | Extiende el plazo de venta (no se puede deshacer) |
+| `regalo_por_impresa` | Promo: regalo por impresa | Activa o desactiva el regalo de las digitales con una impresa |
+| `configurar_venta_por_reconocimiento` | Vender «todas mis fotos» con selfie | Activa la venta de todas las fotos de una persona y su precio |
+| `crear_pack_digital` | Crear un pack de fotos digitales | Pack de N fotos a un precio |
+| `editar_pack` | Cambiar un pack | Nombre, precio o activo |
+| `crear_escuela` | Crear una escuela | Alta de la escuela del fotógrafo |
+| `cargar_cursos` | Cargar cursos de una escuela | Hasta 40 cursos por vez; saltea los repetidos |
+| `vincular_album_a_escuela` | Vincular un álbum a una escuela | Une el álbum con la escuela |
+| `elegir_identificacion_alumnos` | Cómo se identifica a los alumnos | Elige cómo se reconoce a cada alumno |
+| `configurar_comision_escuela` | Comisión de la escuela | Porcentaje para la escuela |
+| `preparar_recordatorio` | Preparar un recordatorio (lo enviás vos) | Deja un borrador de recordatorio para pedidos sin pagar en el panel; no envía nada |
+
+Las herramientas de escritura funcionan en dos pasos: la primera llamada devuelve un resumen y un código sin cambiar nada; la segunda, con `confirmar: true` y ese código, hace el cambio. Si los datos cambian, el código deja de valer. Sin el alcance `clf.write` responden cómo habilitarlo.
+
+## Resto del formulario (claude.ai/directory/manage → Submit new → MCP connector)
+
+Límites del formulario: nombre ≤ 100, una línea ≤ 200 y descripción ≤ 2.000 caracteres. Las de arriba entran.
+
+- **Paso 1, conexión:** una sola URL, `https://www.compramelafoto.com/api/mcp`.
+- **Paso 3, categorías:** Ventas / Comercio electrónico, Productividad empresarial, Marketing (elegir las que ofrezca el formulario, de 1 a 5).
+- **Paso 3, slug:** `comprame-la-foto` (no se puede cambiar después de publicar).
+- **Paso 4, casos de uso:** consultar ventas, álbumes y pedidos sin pagar; recibir ideas para vender más; crear y configurar álbumes de eventos y escolares; preparar recordatorios que el fotógrafo envía desde su panel.
+- **Paso 4, requisitos del usuario:** tener una cuenta de fotógrafo en ComprameLaFoto (gratis, se crea en la misma pantalla de inicio de sesión).
+- **Paso 4, lee o escribe:** ambas. La escritura es opcional: el fotógrafo la habilita con una casilla.
+- **Paso 5, empresa:** ComprameLaFoto, `https://www.compramelafoto.com`. Contacto para la revisión: el de Daniel.
+- **Paso 6, autenticación:** obligatoria; OAuth 2.1 con registro dinámico de clientes, así que no hace falta cargar client ID ni secreto.
+- **Paso 7, datos:** la API es propia (ComprameLaFoto); no maneja datos de salud ni contenido patrocinado.
+- **Paso 8, prueba:** ya se usaron todas las herramientas desde el conector personalizado en claude.ai (15/12/2026).
+- **Paso 9:** las siete declaraciones las acepta Daniel. Ninguna choca: no mueve dinero, no genera imágenes ni audio, no hay publicidad, no lee el historial ni la memoria de Claude.
 
 ## Cuenta de prueba para la revisión de Anthropic
 
-Si la revisión humana pide una cuenta, conviene crear un fotógrafo de prueba con un par de álbumes y ventas de prueba, en lugar de dar una cuenta real. Pendiente de decidir con Daniel.
+La política la exige: «una cuenta de prueba estándar con datos de ejemplo». No va en el formulario; el revisor la pide por correo (escalaciones: mcp-review@anthropic.com). Conviene un fotógrafo de prueba, no una cuenta real, con un par de álbumes y algunos pedidos de ejemplo, pagados y sin pagar, para que las consultas no salgan vacías. Ojo: los pedidos marcados `isTest` no aparecen en el conector, así que los de ejemplo no pueden llevar esa marca, y hay que excluir esa cuenta de los informes de ventas de la plataforma. Pendiente: que Daniel autorice crearla en producción.
