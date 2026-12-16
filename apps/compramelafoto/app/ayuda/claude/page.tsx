@@ -36,6 +36,14 @@ const EJEMPLOS: Array<{ pedido: string; resultado: string }> = [
       "Claude revisa qué te falta, te pregunta de a poco (estudio, WhatsApp, redes, página pública, precio) y guarda los cambios cuando le confirmás. Mercado Pago lo conectás vos con el enlace que te pasa.",
   },
   {
+    pedido: "¿El pedido de Lucía en el álbum de la colación se pagó? ¿Ya le llegaron las fotos?",
+    resultado: "Claude busca el pedido y te dice si está pagado, si se entregó y hasta cuándo sirve el enlace de descarga.",
+  },
+  {
+    pedido: "Sacá de la venta la foto IMG_1234 del álbum del torneo.",
+    resultado: "Claude busca la foto por el nombre del archivo, te muestra el cambio y lo hace cuando le confirmás.",
+  },
+  {
     pedido: "Preparame un recordatorio para los pedidos sin pagar del álbum de la colación.",
     resultado:
       "Claude deja un borrador en tu panel, en Recordatorios. Lo revisás y lo enviás vos; Claude no le escribe a nadie.",
@@ -147,6 +155,13 @@ export default function AyudaClaudePage() {
               <div>
                 <dt className="font-medium text-[#1a1a1a]">Claude dice que la conexión venció o pide conectar de nuevo.</dt>
                 <dd>Volvé a tocar Conectar en Claude e iniciá sesión. No se pierde nada.</dd>
+              </div>
+              <div>
+                <dt className="font-medium text-[#1a1a1a]">Necesito que me ayude una persona.</dt>
+                <dd>
+                  Pedile a Claude «abrí un pedido de soporte»: te muestra el resumen del problema y, si le confirmás, lo
+                  abre a tu nombre (hasta 3 por día). La respuesta te llega en Soporte de tu panel y por correo.
+                </dd>
               </div>
               <div>
                 <dt className="font-medium text-[#1a1a1a]">El recordatorio no se envió a todos.</dt>

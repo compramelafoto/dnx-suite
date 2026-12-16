@@ -11,7 +11,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 | Autenticación | OAuth 2.1 con PKCE (S256) y registro dinámico de clientes |
 | Metadatos OAuth | `https://www.compramelafoto.com/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource` |
 | Redirección permitida | `https://claude.ai/api/mcp/auth_callback` (y claude.com) |
-| Herramientas | 26: 11 de lectura (`readOnlyHint: true`) y 15 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 10 que cambian datos que ya existen, `false` en las 5 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos y borrador de recordatorio). Todas con título |
+| Herramientas | 32: 15 de lectura (`readOnlyHint: true`) y 17 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 11 que cambian datos que ya existen, `false` en las 6 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos, borrador de recordatorio y pedido de soporte). Todas con título |
 | Alcances OAuth | `clf.read` (siempre) y `clf.write` (opcional: el fotógrafo lo elige en la pantalla de permiso) |
 | Prompt | `crear_album_guiado` |
 
@@ -41,6 +41,8 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 8. «Cargá estos cursos en la escuela: 1° A, 1° B, 2° A y 2° B.»
 9. «Preparame un recordatorio para los pedidos sin pagar del álbum de la colación.»
 10. «Ayudame a armar mi perfil desde cero y decime si me falta conectar Mercado Pago.»
+11. «¿El pedido 1234 se pagó? ¿Ya le llegaron las fotos?»
+12. «Sacá de la venta la foto IMG_1234 del álbum del torneo.»
 
 **Herramientas:**
 
@@ -72,6 +74,12 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 | `estado_mercado_pago` | Estado de Mercado Pago | Si puede cobrar y el enlace del panel para conectarlo; no conecta ni pide credenciales (lectura) |
 | `actualizar_perfil` | Cambiar datos de mi perfil | Nombre, estudio, contacto, redes, ciudad, colores y página pública; nunca datos de cobro, correo ni contraseña |
 | `actualizar_precios_por_defecto` | Precios por defecto de álbumes nuevos | Precio por foto digital y descuentos por cantidad para los álbumes nuevos |
+| `buscar_pedidos` | Buscar pedidos | Hasta 10 pedidos por álbum, estado o nombre; comprador sólo con nombre de pila (lectura) |
+| `ver_pedido` | Ver un pedido | Estado, monto, fotos, entrega y vigencia del enlace de descarga; sin correo ni teléfono (lectura) |
+| `buscar_foto` | Buscar una foto por su archivo | Número de la foto y cómo se vende, buscando por el nombre del archivo (lectura) |
+| `cambiar_venta_de_foto` | Vender o no una foto puntual | Activa o desactiva la venta digital o impresa de una foto |
+| `ver_tutoriales` | Tutoriales en video | Lista de tutoriales con su enlace (lectura) |
+| `pedir_ayuda_al_soporte` | Pedir ayuda al soporte | Abre un pedido de soporte para el equipo de ComprameLaFoto a nombre del fotógrafo; hasta 3 por día |
 
 Las herramientas de escritura funcionan en dos pasos: la primera llamada devuelve un resumen y un código sin cambiar nada; la segunda, con `confirmar: true` y ese código, hace el cambio. Si los datos cambian, el código deja de valer. Sin el alcance `clf.write` responden cómo habilitarlo.
 

@@ -22,6 +22,12 @@ export const NOMBRES_CONECTOR = [
   "estado_mercado_pago",
   "actualizar_perfil",
   "actualizar_precios_por_defecto",
+  "buscar_pedidos",
+  "ver_pedido",
+  "buscar_foto",
+  "cambiar_venta_de_foto",
+  "ver_tutoriales",
+  "pedir_ayuda_al_soporte",
 ] as const;
 
 /** No se pueden deshacer. */
@@ -43,6 +49,7 @@ export const NOMBRES_QUE_MODIFICAN: ReadonlySet<string> = new Set([
   "configurar_comision_escuela",
   "actualizar_perfil",
   "actualizar_precios_por_defecto",
+  "cambiar_venta_de_foto",
 ]);
 
 /** Herramientas del bot que mandan mensajes o correos a terceros: nunca en el conector. */
@@ -70,4 +77,10 @@ export const TITULOS: Record<(typeof NOMBRES_CONECTOR)[number], string> = {
   estado_mercado_pago: "Estado de Mercado Pago",
   actualizar_perfil: "Cambiar datos de mi perfil",
   actualizar_precios_por_defecto: "Precios por defecto de álbumes nuevos",
+  buscar_pedidos: "Buscar pedidos",
+  ver_pedido: "Ver un pedido",
+  buscar_foto: "Buscar una foto por su archivo",
+  cambiar_venta_de_foto: "Vender o no una foto puntual",
+  ver_tutoriales: "Tutoriales en video",
+  pedir_ayuda_al_soporte: "Pedir ayuda al soporte",
 };
