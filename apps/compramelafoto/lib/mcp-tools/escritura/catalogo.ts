@@ -17,6 +17,8 @@ import { crearAlbumTool, guiaCrearAlbumTool, regaloPorImpresaTool } from "./crea
 import { prepararRecordatorioTool } from "./recordatorio";
 import { estadoMercadoPagoTool, guiaArmarPerfilTool, verMiPerfilTool } from "./perfil";
 import { perfilTools } from "@/lib/bot/herramientas/perfil";
+import { lecturaTools } from "@/lib/bot/herramientas/lectura";
+import { buscarFotoTool, buscarPedidosTool, masDeps, pedirAyudaTool, verPedidoTool } from "./pedidos-fotos-soporte";
 import type { McpBotTool } from "./puente";
 import { NOMBRES_CONECTOR, NOMBRES_QUE_MODIFICAN, TITULOS } from "./nombres";
 
@@ -30,6 +32,12 @@ export function catalogoEscritura(): McpBotTool[] {
     verMiPerfilTool(),
     estadoMercadoPagoTool(),
     ...perfilTools,
+    buscarPedidosTool(masDeps),
+    verPedidoTool(masDeps),
+    buscarFotoTool(masDeps),
+    pedirAyudaTool(masDeps),
+    // Del bot sólo se toma ver_tutoriales: su ver_pedido muestra el correo del comprador.
+    ...lecturaTools.filter((t) => t.name === "ver_tutoriales"),
     ...albumTools,
     ...packTools,
     ...escolarTools,
