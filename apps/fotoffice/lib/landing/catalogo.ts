@@ -282,6 +282,20 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     ],
   },
   {
+    key: "clf-sales",
+    cuadro: "38",
+    nombre: "Ventas CLF",
+    resuelve:
+      "Conectás tu cuenta de CompraMeLaFoto y ves lo que cobraste por cada venta, ya validado contra tu Mercado Pago: lo que pagó la familia, tu precio, las comisiones y los reintegros. Va aparte de la Caja, así el dinero del mostrador no se mezcla.",
+    pantallas: [
+      "Conexión con CompraMeLaFoto con tu consentimiento",
+      "Ventas del mes validadas contra Mercado Pago",
+      "Reintegros en el mes en que ocurren",
+      "Lo vendido por el álbum en la ficha del pedido",
+      "Descarga en CSV",
+    ],
+  },
+  {
     key: "projects",
     cuadro: "22",
     nombre: "Proyectos",

@@ -81,6 +81,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "members",
   "onboarding",
   "pedidos",
+  // Las ventas de CompraMeLaFoto del fotógrafo (conexión con CLF, etapa 2).
+  "ventas-clf",
   // Polaroid: el diseñador de polaroids (lib/polaroid).
   "polaroid",
   "eventos",

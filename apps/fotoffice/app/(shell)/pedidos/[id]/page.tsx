@@ -16,6 +16,7 @@ import { ContratantesDelPedido } from "@/components/contratos/contratantes-del-p
 import { ContratosDelPedido } from "@/components/contratos/contratos-del-pedido";
 import { TarjetaClf } from "@/components/clf/tarjeta-clf";
 import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
+import { puedeVerVentasClf, resumenDelAlbum } from "@/lib/clf/ventas-servidor";
 import { aItemDePedido, ItemsPedido } from "@/components/pedidos/items-pedido";
 import { RegistrarCobro } from "@/components/pedidos/registrar-cobro";
 import { MarcarCompletado } from "@/components/pedidos/marcar-completado";
@@ -184,6 +185,10 @@ export default async function PedidoPage({
     : [null, []];
   // Tarjeta "CompraMeLaFoto" (conexión con CLF, etapa 1): el álbum de CLF vinculado al pedido.
   const vinculoClf = await vinculoParaTarjeta(workspace.id, { pedidoId: detalle.id });
+  // Lo vendido por ese álbum (Ventas CLF, etapa 2): sólo para quien puede ver ese dinero. El total del pedido no cambia.
+  const resumenClf =
+    vinculoClf && (await puedeVerVentasClf(user.id, workspace.id)) ? await resumenDelAlbum(workspace.id, vinculoClf.albumId) : null;
+  const ventasClf = resumenClf && vinculoClf ? { cantidad: resumenClf.ventas, acreditado: resumenClf.acreditado, albumId: vinculoClf.albumId } : null;
   const [mensajes, comprobantes, envio, rubros] = await Promise.all([
     mensajesDePedido(workspace.id, detalle.id),
     comprobantesDeCobros(workspace.id, detalle.cobros.map((c) => c.id)),
@@ -617,7 +622,7 @@ export default async function PedidoPage({
           ) : null}
 
           {vinculoClf ? (
-            <TarjetaClf destino={{ pedidoId: detalle.id }} vinculo={vinculoClf} puedeEditar={gestiona && !cancelado} sujeto="Este pedido" />
+            <TarjetaClf destino={{ pedidoId: detalle.id }} vinculo={vinculoClf} puedeEditar={gestiona && !cancelado} sujeto="Este pedido" ventas={ventasClf} />
           ) : (
             <Desplegable titulo="CompraMeLaFoto" detalle="Sin álbum vinculado">
               <TarjetaClf destino={{ pedidoId: detalle.id }} vinculo={null} puedeEditar={gestiona && !cancelado} sujeto="Este pedido" />
