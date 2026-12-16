@@ -59,10 +59,12 @@ jobs:
           FONTCONFIG_FILE="$RUNNER_TEMP/fonts.conf" pnpm --filter @repo/media-composition test
 
       # Los 4 GB que Node usa por defecto no alcanzan para este repo.
+      # El 16/12/2026 (planificación docente, seis tablas nuevas en el esquema compartido) pasó
+      # los 8 GB y murió por memoria dos veces seguidas, igual que FOTOFFICE el 01/11: 12 GB.
       - name: Chequear tipos
         run: pnpm --filter compramelafoto typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
 
       # Clickatón está en la misma situación: su build en Vercel también se
       # quedaba sin memoria en el paso de tipos, así que se apagó allá
