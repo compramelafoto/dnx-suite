@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { contextoRegistro } from "@/lib/registro-docente/contexto";
 import { guardarAsistencia, type RegistroAsistencia } from "@/lib/registro-docente/servidor";
+import { respuestaDeErrorAsistencia } from "@/lib/registro-docente/cola-asistencia";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,9 @@ export async function POST(req: Request) {
     });
     return NextResponse.json({ ok: true, ...r }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (e) {
-    if (e instanceof Error && e.message === "NO_EXISTE") return NextResponse.json({ error: "Ese curso ya no existe." }, { status: 404 });
+    // Un error conocido no se arregla reintentando: el celular lo muestra y deja de mandarla sola.
+    const conocido = respuestaDeErrorAsistencia(e);
+    if (conocido) return NextResponse.json({ error: conocido.error }, { status: conocido.status });
     throw e;
   }
 }

@@ -3,10 +3,13 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
-import { resumirAsistencia } from "@/lib/registro-docente/asistencia";
+import { fechaArgentina, resumirAsistencia } from "@/lib/registro-docente/asistencia";
+import { claseDelDia } from "@/lib/registro-docente/avance-servidor";
+import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
 import { Avisos } from "../../_componentes/avisos";
 import { CursoNav } from "../../_componentes/curso-nav";
 import { PegarPadron } from "../../_componentes/pegar-padron";
+import { ElegirPlanificacion, type OpcionPlan } from "../../planificaciones/_componentes/elegir-planificacion";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +25,11 @@ export default async function CursoPage({
   const { error, ok } = await searchParams;
   const curso = await obtenerCurso(workspace.id, id);
   if (!curso) notFound();
-  const asistencia = await asistenciaDelCurso(curso.id);
+  const [asistencia, planes, hoy] = await Promise.all([
+    asistenciaDelCurso(curso.id),
+    listarPlanificaciones(workspace.id),
+    claseDelDia(workspace.id, curso.id, fechaArgentina()),
+  ]);
   const activos = curso.estudiantes.filter((e) => !e.bajaAt).length;
 
   return (
@@ -34,6 +41,14 @@ export default async function CursoPage({
       />
       <CursoNav cursoId={curso.id} activa="padron" periodos={curso.reglas.valores.periodos} />
       <Avisos error={error} ok={ok} />
+      <SeccionPlanificacion
+        cursoId={curso.id}
+        curso={{ materia: curso.materia, anio: curso.anio }}
+        actual={curso.planificacionId}
+        planes={planes}
+        avance={hoy ? { proxima: hoy.proxima?.numero ?? null, ...hoy.avance } : null}
+        puedeEditar={puedeEditar}
+      />
 
       {curso.estudiantes.length ? (
         <div className="overflow-x-auto rounded border border-[var(--fo-border)]">
@@ -83,5 +98,94 @@ export default async function CursoPage({
 
       {puedeEditar ? <PegarPadron cursoId={curso.id} abierto={curso.estudiantes.length === 0} /> : null}
     </div>
+  );
+}
+
+const normal = (v: string) => v.trim().toLocaleLowerCase("es");
+
+/**
+ * Qué planificación sigue el curso y por dónde va. En el selector van primero las de la misma
+ * materia y año que el curso.
+ */
+function SeccionPlanificacion({
+  cursoId,
+  curso,
+  actual,
+  planes,
+  avance,
+  puedeEditar,
+}: {
+  cursoId: string;
+  curso: { materia: string; anio: string };
+  actual: string | null;
+  planes: { id: string; titulo: string; materia: string; anio: string; cantidadClases: number }[];
+  avance: { proxima: number | null; dadas: number; total: number } | null;
+  puedeEditar: boolean;
+}) {
+  const plan = planes.find((p) => p.id === actual) ?? null;
+  const parecida = (p: { materia: string; anio: string }) => normal(p.materia) === normal(curso.materia) && normal(p.anio) === normal(curso.anio);
+  const opcion = (p: (typeof planes)[number]): OpcionPlan => ({
+    id: p.id,
+    titulo: p.titulo,
+    detalle: [p.materia, p.anio, `${p.cantidadClases} ${p.cantidadClases === 1 ? "clase" : "clases"}`].filter(Boolean).join(" · "),
+  });
+  const base = `/registro-docente/cursos/${cursoId}`;
+  let progreso = "";
+  if (plan && avance) {
+    if (avance.total === 0) progreso = "La planificación todavía no tiene clases.";
+    else if (avance.proxima === null) progreso = `Ya dio las ${avance.total} clases.`;
+    else progreso = `Va por la clase ${avance.proxima} de ${avance.total}.`;
+  }
+
+  return (
+    <section className="fo-card space-y-3 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold">Planificación</h2>
+          {plan ? (
+            <p className="text-sm">
+              {/* Planificación, clase de hoy y libro de temas piden permiso de edición. */}
+              {puedeEditar ? (
+                <Link href={`/registro-docente/planificaciones/${plan.id}`} className="font-medium hover:underline">
+                  {plan.titulo}
+                </Link>
+              ) : (
+                <span className="font-medium">{plan.titulo}</span>
+              )}
+              {progreso ? <span className="text-[var(--fo-muted)]"> · {progreso}</span> : null}
+            </p>
+          ) : (
+            <p className="text-sm text-[var(--fo-muted)]">
+              Este curso no sigue ninguna planificación.{" "}
+              {puedeEditar && planes.length === 0 ? (
+                <Link href="/registro-docente/planificaciones" className="text-[var(--fo-accent)] hover:underline">
+                  Armá la primera
+                </Link>
+              ) : null}
+            </p>
+          )}
+        </div>
+        {puedeEditar ? (
+          <div className="flex flex-wrap gap-2">
+            {plan ? (
+              <Link href={`${base}/clase`} className="fo-btn fo-btn-primary text-sm">
+                Clase de hoy
+              </Link>
+            ) : null}
+            <Link href={`${base}/libro-de-temas`} className="fo-btn fo-btn-secondary text-sm">
+              Libro de temas
+            </Link>
+          </div>
+        ) : null}
+      </div>
+      {puedeEditar && planes.length ? (
+        <ElegirPlanificacion
+          cursoId={cursoId}
+          actual={actual}
+          parecidas={planes.filter(parecida).map(opcion)}
+          otras={planes.filter((p) => !parecida(p)).map(opcion)}
+        />
+      ) : null}
+    </section>
   );
 }
