@@ -396,7 +396,7 @@ export default async function AlbumPublicPage({
     : false;
 
   // A) Packs vigentes → la página de los packs (el cliente vive en esta URL), antes y después de
-  // subir las fotos. Con fotos, desde ahí sigue a los productos sueltos (`?ver=productos`).
+  // subir las fotos. Con fotos, «Quiero ver las fotos primero» (`?ver=fotos`) abre la galería.
   if (
     debeMostrarLosPacks({
       hasPhotos,

@@ -682,6 +682,18 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
               </span>
               <span aria-hidden className="text-xl">→</span>
             </Link>
+            <Link
+              href={`/album/${encodeURIComponent(slug)}?ver=fotos`}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#d1d5db] bg-white px-4 py-3 text-[#1a1a1a] no-underline hover:bg-[#fafafa]"
+            >
+              <span>
+                <strong className="block text-base">Quiero ver las fotos primero y después elegir mi pack</strong>
+                <span className="text-sm text-[#4b5563]">
+                  Mirá todas las fotos del álbum. Cuando sepas cuáles te gustan, volvés y elegís el pack.
+                </span>
+              </span>
+              <span aria-hidden className="text-xl">→</span>
+            </Link>
           </nav>
         ) : null}
         {/* 1 — Hero: items-stretch + w-full evita columna estrecha (flex/items-center sobre el padre). */}

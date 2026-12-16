@@ -4,10 +4,10 @@
  * - sin packs, la galería de siempre (y, con fotos ocultas, «¿Qué querés llevar?» con los
  *   productos sueltos).
  *
- * Mientras haya packs vigentes no se ofrecen productos sueltos: lo que la familia compra son
- * los packs (las copias extra ya están entre ellos). Sólo los links que abren la galería para
- * otra cosa (el canje del pack, la vista del fotógrafo, una carpeta) no pasan por los packs, y
- * el fotógrafo y el admin ven la galería.
+ * Mientras haya packs vigentes la puerta de entrada son los packs. Los links que abren la galería
+ * para otra cosa (el canje del pack, la vista del fotógrafo, una carpeta) no pasan por los packs,
+ * el fotógrafo y el admin ven la galería, y con las fotos ya subidas la familia puede tocar
+ * «Quiero ver las fotos primero» (`?ver=fotos`) para mirarlas antes de elegir su pack.
  */
 const PARAMS_QUE_ABREN_LA_GALERIA = ["preventaPackToken", "canje", "vista", "folderId", "folder"];
 
@@ -20,5 +20,7 @@ export function debeMostrarLosPacks(input: {
   if (!input.hayPacksVigentes) return false;
   if (!input.hasPhotos) return true;
   if (input.esDelFotografo) return false;
+  const ver = input.searchParams.ver;
+  if ((Array.isArray(ver) ? ver[0] : ver) === "fotos") return false;
   return !PARAMS_QUE_ABREN_LA_GALERIA.some((k) => input.searchParams[k] != null);
 }
