@@ -11,7 +11,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 | Autenticación | OAuth 2.1 con PKCE (S256) y registro dinámico de clientes |
 | Metadatos OAuth | `https://www.compramelafoto.com/.well-known/oauth-authorization-server` y `/.well-known/oauth-protected-resource` |
 | Redirección permitida | `https://claude.ai/api/mcp/auth_callback` (y claude.com) |
-| Herramientas | 21: 8 de lectura (`readOnlyHint: true`) y 13 de escritura (`readOnlyHint: false`; `destructiveHint: true` sólo en `extender_vencimiento`, que no se puede deshacer). Todas con título |
+| Herramientas | 21: 8 de lectura (`readOnlyHint: true`) y 13 de escritura (`readOnlyHint: false`; `destructiveHint: true` en las 8 que cambian datos que ya existen, `false` en las 5 que sólo agregan algo nuevo: crear álbum, pack, escuela, cursos y borrador de recordatorio). Todas con título |
 | Alcances OAuth | `clf.read` (siempre) y `clf.write` (opcional: el fotógrafo lo elige en la pantalla de permiso) |
 | Prompt | `crear_album_guiado` |
 
@@ -19,9 +19,9 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 
 - **Nombre:** ComprameLaFoto
 - **Ícono:** `https://www.compramelafoto.com/conector-claude-icono.png` (512 × 512)
-- **Documentación:** `https://www.compramelafoto.com/blog/conectar-compramelafoto-con-claude`
+- **Documentación:** `https://www.compramelafoto.com/ayuda/claude` (pasos, ejemplos, límites y solución de problemas; la guía larga está en el blog: `/blog/conectar-compramelafoto-con-claude`)
 - **Política de privacidad:** `https://www.compramelafoto.com/privacidad#claude`
-- **Contacto de soporte:** el correo de contacto de ComprameLaFoto (el mismo de la política de privacidad)
+- **Contacto de soporte:** `info@compramelafoto.com`
 - **Sitio:** `https://www.compramelafoto.com`
 
 **Descripción corta (una línea):**
@@ -69,6 +69,22 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 
 Las herramientas de escritura funcionan en dos pasos: la primera llamada devuelve un resumen y un código sin cambiar nada; la segunda, con `confirmar: true` y ese código, hace el cambio. Si los datos cambian, el código deja de valer. Sin el alcance `clf.write` responden cómo habilitarlo.
 
+## Resto del formulario (claude.ai/directory/manage → Submit new → MCP connector)
+
+Límites del formulario: nombre ≤ 100, una línea ≤ 200 y descripción ≤ 2.000 caracteres. Las de arriba entran.
+
+- **Paso 1, conexión:** una sola URL, `https://www.compramelafoto.com/api/mcp`.
+- **Paso 3, categorías:** Ventas / Comercio electrónico, Productividad empresarial, Marketing (elegir las que ofrezca el formulario, de 1 a 5).
+- **Paso 3, slug:** `comprame-la-foto` (no se puede cambiar después de publicar).
+- **Paso 4, casos de uso:** consultar ventas, álbumes y pedidos sin pagar; recibir ideas para vender más; crear y configurar álbumes de eventos y escolares; preparar recordatorios que el fotógrafo envía desde su panel.
+- **Paso 4, requisitos del usuario:** tener una cuenta de fotógrafo en ComprameLaFoto (gratis, se crea en la misma pantalla de inicio de sesión).
+- **Paso 4, lee o escribe:** ambas. La escritura es opcional: el fotógrafo la habilita con una casilla.
+- **Paso 5, empresa:** ComprameLaFoto, `https://www.compramelafoto.com`. Contacto para la revisión: el de Daniel.
+- **Paso 6, autenticación:** obligatoria; OAuth 2.1 con registro dinámico de clientes, así que no hace falta cargar client ID ni secreto.
+- **Paso 7, datos:** la API es propia (ComprameLaFoto); no maneja datos de salud ni contenido patrocinado.
+- **Paso 8, prueba:** ya se usaron todas las herramientas desde el conector personalizado en claude.ai (15/12/2026).
+- **Paso 9:** las siete declaraciones las acepta Daniel. Ninguna choca: no mueve dinero, no genera imágenes ni audio, no hay publicidad, no lee el historial ni la memoria de Claude.
+
 ## Cuenta de prueba para la revisión de Anthropic
 
-Si la revisión humana pide una cuenta, conviene crear un fotógrafo de prueba con un par de álbumes y ventas de prueba, en lugar de dar una cuenta real. Pendiente de decidir con Daniel.
+La política la exige: «una cuenta de prueba estándar con datos de ejemplo». No va en el formulario; el revisor la pide por correo (escalaciones: mcp-review@anthropic.com). Conviene un fotógrafo de prueba, no una cuenta real, con un par de álbumes y algunos pedidos de ejemplo, pagados y sin pagar, para que las consultas no salgan vacías. Ojo: los pedidos marcados `isTest` no aparecen en el conector, así que los de ejemplo no pueden llevar esa marca, y hay que excluir esa cuenta de los informes de ventas de la plataforma. Pendiente: que Daniel autorice crearla en producción.
