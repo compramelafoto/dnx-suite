@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { TpModelo } from "@/lib/registro-docente/planificacion";
 import { guardarClaseAction } from "../planificacion-actions";
-import { MensajeError, useAccion } from "./usar-accion";
+import { EstadoGuardado, useAutoguardado } from "./autoguardado";
 
 const MAX_CONSIGNAS = 10;
 
@@ -15,9 +15,35 @@ function pesoEntero(v: string): number {
   return Number.isInteger(n) ? n : NaN;
 }
 
-/** Temas, tarea, TP modelo (con la suma de los pesos en vivo) y notas privadas de una clase. */
+type Valores = { titulo: string; temas: string; tarea: string; notas: string; conTp: boolean; tpTitulo: string; consignas: Consigna[] };
+
+/** Lo que se manda al servidor, o el motivo por el que todavía no se puede guardar. */
+type DatosClase = Parameters<typeof guardarClaseAction>[3];
+
+/**
+ * Lo que se manda al servidor. Si el único problema es un TP a medio armar, `parcial` trae el resto
+ * de la clase para guardarlo igual (con el TP que ya estaba guardado).
+ */
+function armarClase(v: Valores): { ok: true; datos: DatosClase } | { ok: false; error: string; parcial?: Omit<DatosClase, "tpModelo"> } {
+  if (!v.titulo.trim()) return { ok: false, error: "la clase necesita un título." };
+  const resto = { titulo: v.titulo, temas: v.temas, tarea: v.tarea || null, notasPrivadas: v.notas || null };
+  let tpModelo: TpModelo | null = null;
+  if (v.conTp) {
+    const suma = v.consignas.reduce((s, c) => s + (Number.isFinite(pesoEntero(c.peso)) ? pesoEntero(c.peso) : 0), 0);
+    let problema: string | null = null;
+    if (!v.tpTitulo.trim() || v.consignas.some((c) => !c.texto.trim())) problema = "completá el título del TP y el texto de cada consigna.";
+    else if (suma !== 100) problema = `los pesos del TP tienen que sumar 100 % (ahora suman ${suma} %).`;
+    if (problema) return { ok: false, error: `el TP (el resto de la clase sí se guardó): ${problema}`, parcial: resto };
+    tpModelo = { titulo: v.tpTitulo, consignas: v.consignas.map((c) => ({ texto: c.texto, peso: pesoEntero(c.peso) })) };
+  }
+  return { ok: true, datos: { ...resto, tpModelo } };
+}
+
+/**
+ * Temas, tarea, TP modelo (con la suma de los pesos en vivo) y notas privadas de una clase.
+ * Se guarda sola mientras se escribe; el botón sólo adelanta el guardado.
+ */
 export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: ClaseEditable; puedeEditar: boolean }) {
-  const { pendiente, error, setError, correr } = useAccion();
   const [titulo, setTitulo] = useState(clase.titulo);
   const [temas, setTemas] = useState(clase.temas);
   const [tarea, setTarea] = useState(clase.tarea ?? "");
@@ -27,36 +53,39 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
   const [consignas, setConsignas] = useState<Consigna[]>(
     clase.tpModelo?.consignas.map((c) => ({ texto: c.texto, peso: String(c.peso) })) ?? [{ texto: "", peso: "100" }],
   );
-  const [guardado, setGuardado] = useState(false);
 
   const suma = consignas.reduce((s, c) => s + (Number.isFinite(pesoEntero(c.peso)) ? pesoEntero(c.peso) : 0), 0);
-  const marcarCambio = () => setGuardado(false);
+  const tpGuardado = useRef<TpModelo | null>(clase.tpModelo);
+  const valores: Valores = { titulo, temas, tarea, notas, conTp, tpTitulo, consignas };
+  const { estado, error, guardarYa } = useAutoguardado(
+    valores,
+    async (v) => {
+      const a = armarClase(v);
+      if (a.ok) {
+        const r = await guardarClaseAction(pid, clase.unidadId, clase.id, a.datos);
+        if (r.ok) tpGuardado.current = a.datos.tpModelo;
+        return r;
+      }
+      if (!a.parcial) return a;
+      const r = await guardarClaseAction(pid, clase.unidadId, clase.id, { ...a.parcial, tpModelo: tpGuardado.current });
+      return r.ok ? { ok: false as const, error: a.error } : r;
+    },
+    puedeEditar,
+  );
 
   function cambiarConsigna(i: number, campo: keyof Consigna, valor: string) {
-    marcarCambio();
     setConsignas((xs) => xs.map((c, k) => (k === i ? { ...c, [campo]: valor } : c)));
   }
 
   function enviar(e: React.FormEvent) {
     e.preventDefault();
-    let tpModelo: TpModelo | null = null;
-    if (conTp) {
-      if (suma !== 100) {
-        setError(`Los pesos del TP tienen que sumar 100 % (ahora suman ${suma} %).`);
-        return;
-      }
-      tpModelo = { titulo: tpTitulo, consignas: consignas.map((c) => ({ texto: c.texto, peso: pesoEntero(c.peso) })) };
-    }
-    correr(
-      () => guardarClaseAction(pid, clase.unidadId, clase.id, { titulo, temas, tarea: tarea || null, tpModelo, notasPrivadas: notas || null }),
-      () => setGuardado(true),
-    );
+    void guardarYa();
   }
 
   const soloLectura = !puedeEditar;
 
   return (
-    <form onSubmit={enviar} onChange={marcarCambio} className="space-y-4">
+    <form onSubmit={enviar} className="space-y-4">
       <fieldset disabled={soloLectura} className="fo-card grid gap-3 p-5">
         <label>
           <span className="fo-label">Título</span>
@@ -148,13 +177,12 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
 
       {puedeEditar ? (
         <div className="flex flex-wrap items-center gap-3">
-          <button className="fo-btn fo-btn-primary" disabled={pendiente}>
-            {pendiente ? "Guardando…" : "Guardar la clase"}
+          <button className="fo-btn fo-btn-secondary text-sm" disabled={estado === "guardando" || estado === "al-dia"}>
+            Guardar ahora
           </button>
-          {guardado ? <span className="text-sm text-[var(--fo-success)]">Guardado.</span> : null}
+          <EstadoGuardado estado={estado} error={error} onReintentar={() => void guardarYa()} />
         </div>
       ) : null}
-      <MensajeError error={error} />
     </form>
   );
 }
