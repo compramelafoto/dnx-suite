@@ -61,9 +61,20 @@ const ERROR_GENERICO = "Hubo un problema al consultar ComprameLaFoto. Probá de 
  * `server.registerTool` envuelto: cualquier error inesperado se registra en el servidor y al
  * cliente sólo le llega un texto genérico (el mensaje real puede traer datos personales).
  */
+/**
+ * El directorio de conectores de Claude lee el título en `annotations.title` (no en el
+ * `title` de la herramienta): lo copiamos ahí para que cada herramienta tenga los dos.
+ */
+export function conTituloEnAnotaciones(config: unknown): unknown {
+  if (!config || typeof config !== "object") return config;
+  const c = config as { title?: unknown; annotations?: Record<string, unknown> };
+  if (typeof c.title !== "string") return config;
+  return { ...c, annotations: { ...(c.annotations ?? {}), title: c.annotations?.title ?? c.title } };
+}
+
 export function wrapRegister(server: McpServer): McpServer["registerTool"] {
   return ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
-    (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, config, async (...args: unknown[]) => {
+    (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, conTituloEnAnotaciones(config), async (...args: unknown[]) => {
       try {
         return await cb(...args);
       } catch (err) {
