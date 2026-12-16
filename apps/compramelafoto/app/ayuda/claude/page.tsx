@@ -31,6 +31,11 @@ const EJEMPLOS: Array<{ pedido: string; resultado: string }> = [
       "Claude te pregunta lo necesario, te muestra un resumen y crea el álbum solo cuando le confirmás. (Requiere el permiso para cambiar álbumes.)",
   },
   {
+    pedido: "Ayudame a armar mi perfil desde cero.",
+    resultado:
+      "Claude revisa qué te falta, te pregunta de a poco (estudio, WhatsApp, redes, página pública, precio) y guarda los cambios cuando le confirmás. Mercado Pago lo conectás vos con el enlace que te pasa.",
+  },
+  {
     pedido: "Preparame un recordatorio para los pedidos sin pagar del álbum de la colación.",
     resultado:
       "Claude deja un borrador en tu panel, en Recordatorios. Lo revisás y lo enviás vos; Claude no le escribe a nadie.",
@@ -88,7 +93,11 @@ export default function AyudaClaudePage() {
           <Card className="space-y-3" id="limites">
             <h2 className="text-lg font-medium text-[#1a1a1a]">Qué puede y qué no puede hacer</h2>
             <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#374151]">
-              <li>Ve lo mismo que ves vos en tu panel, y nada más. Sólo tus álbumes y tus pedidos.</li>
+              <li>Ve lo mismo que ves vos en tu panel, y nada más. Sólo tus álbumes, tus pedidos y tu perfil.</li>
+              <li>
+                <strong>No conecta Mercado Pago ni ve tus datos de cobro.</strong> Te dice si está conectado y te pasa el enlace para
+                conectarlo vos desde tu panel. Nunca te va a pedir claves ni contraseñas.
+              </li>
               <li>
                 <strong>Nunca ve el correo ni el teléfono de tus compradores.</strong> En los pedidos sin pagar ve el nombre
                 de pila solo si en tu configuración elegiste ver los datos de esos clientes; si no, ve «Pedido #número».
