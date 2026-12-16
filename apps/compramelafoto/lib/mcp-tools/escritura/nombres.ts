@@ -28,6 +28,8 @@ export const NOMBRES_CONECTOR = [
   "cambiar_venta_de_foto",
   "ver_tutoriales",
   "pedir_ayuda_al_soporte",
+  "interesados_del_album",
+  "preparar_aviso_a_interesados",
 ] as const;
 
 /** No se pueden deshacer. */
@@ -83,4 +85,6 @@ export const TITULOS: Record<(typeof NOMBRES_CONECTOR)[number], string> = {
   cambiar_venta_de_foto: "Vender o no una foto puntual",
   ver_tutoriales: "Tutoriales en video",
   pedir_ayuda_al_soporte: "Pedir ayuda al soporte",
+  interesados_del_album: "Interesados de un álbum",
+  preparar_aviso_a_interesados: "Preparar un aviso para los interesados",
 };

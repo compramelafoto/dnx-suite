@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { darDeBaja, datosDeBaja } from "@/lib/claude-reminders/servicio";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "No recibir más recordatorios | ComprameLaFoto", robots: { index: false } };
+export const metadata: Metadata = { title: "No recibir más recordatorios ni avisos | ComprameLaFoto", robots: { index: false } };
 
 type Props = { params: Promise<{ token: string }>; searchParams: Promise<{ listo?: string }> };
 
@@ -26,25 +26,25 @@ export default async function BajaRecordatoriosPage({ params, searchParams }: Pr
 
   return (
     <div className="mx-auto max-w-md px-4 py-16 text-center">
-      <h1 className="text-xl font-semibold text-[#1a1a1a]">Recordatorios de pedidos</h1>
+      <h1 className="text-xl font-semibold text-[#1a1a1a]">Recordatorios y avisos de fotógrafos</h1>
       {!correo ? (
         <p className="mt-4 text-sm text-[#5a5a5a]">Este enlace no es válido.</p>
       ) : listo ? (
         <p className="mt-4 text-sm text-[#5a5a5a]">
-          Listo. No vas a recibir más recordatorios de pedidos sin pagar en {correo}.
+          Listo. No vas a recibir más recordatorios de pedidos sin pagar ni avisos especiales de fotógrafos en {correo}.
         </p>
       ) : (
         <form action={confirmar} className="mt-4 space-y-4">
           <input type="hidden" name="token" value={token} />
           <p className="text-sm text-[#5a5a5a]">
-            ¿Querés dejar de recibir recordatorios de pedidos sin pagar en {correo}? Vas a seguir recibiendo los correos de
-            tus compras.
+            ¿Querés dejar de recibir recordatorios de pedidos sin pagar y avisos especiales de fotógrafos en {correo}? Vas a
+            seguir recibiendo los correos de tus compras.
           </p>
           <button
             type="submit"
             className="rounded-md bg-[#1a1a1a] px-4 py-2 text-sm font-semibold text-white hover:bg-black"
           >
-            No quiero recibir más recordatorios
+            No quiero recibir más
           </button>
         </form>
       )}
