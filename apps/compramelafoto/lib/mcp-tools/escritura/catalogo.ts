@@ -2,6 +2,8 @@
  * Qué herramientas de escritura ofrece el conector con Claude (etapa 2).
  *
  * Salen del DNX Bot (mismas reglas, mismos resúmenes) más las nuevas de `crear-album.ts`.
+ * Perfil: `actualizar_perfil` y `actualizar_precios_por_defecto` del bot (nunca datos de cobro).
+ * Mercado Pago sólo se consulta: se conecta desde el panel (OAuth en el navegador).
  * `preparar_recordatorio` sólo deja un borrador: el envío lo aprueba el fotógrafo en su panel.
  * Quedan AFUERA a propósito las que mandan mensajes o correos a terceros (invitar a la escuela,
  * avisar a las familias, reenviar el enlace de descarga): el conector nunca les escribe a
@@ -13,6 +15,8 @@ import { packTools } from "@/lib/bot/herramientas/packs";
 import { escolarTools } from "@/lib/bot/escolar/herramientas";
 import { crearAlbumTool, guiaCrearAlbumTool, regaloPorImpresaTool } from "./crear-album";
 import { prepararRecordatorioTool } from "./recordatorio";
+import { estadoMercadoPagoTool, guiaArmarPerfilTool, verMiPerfilTool } from "./perfil";
+import { perfilTools } from "@/lib/bot/herramientas/perfil";
 import type { McpBotTool } from "./puente";
 import { NOMBRES_CONECTOR, NOMBRES_QUE_MODIFICAN, TITULOS } from "./nombres";
 
@@ -22,6 +26,10 @@ export function catalogoEscritura(): McpBotTool[] {
     crearAlbumTool(),
     regaloPorImpresaTool(),
     prepararRecordatorioTool(),
+    guiaArmarPerfilTool(),
+    verMiPerfilTool(),
+    estadoMercadoPagoTool(),
+    ...perfilTools,
     ...albumTools,
     ...packTools,
     ...escolarTools,

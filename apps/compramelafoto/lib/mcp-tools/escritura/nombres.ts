@@ -17,6 +17,11 @@ export const NOMBRES_CONECTOR = [
   "elegir_identificacion_alumnos",
   "configurar_comision_escuela",
   "preparar_recordatorio",
+  "guia_para_armar_perfil",
+  "ver_mi_perfil",
+  "estado_mercado_pago",
+  "actualizar_perfil",
+  "actualizar_precios_por_defecto",
 ] as const;
 
 /** No se pueden deshacer. */
@@ -36,6 +41,8 @@ export const NOMBRES_QUE_MODIFICAN: ReadonlySet<string> = new Set([
   "vincular_album_a_escuela",
   "elegir_identificacion_alumnos",
   "configurar_comision_escuela",
+  "actualizar_perfil",
+  "actualizar_precios_por_defecto",
 ]);
 
 /** Herramientas del bot que mandan mensajes o correos a terceros: nunca en el conector. */
@@ -58,4 +65,9 @@ export const TITULOS: Record<(typeof NOMBRES_CONECTOR)[number], string> = {
   elegir_identificacion_alumnos: "Cómo se identifica a los alumnos",
   configurar_comision_escuela: "Comisión de la escuela",
   preparar_recordatorio: "Preparar un recordatorio (lo enviás vos)",
+  guia_para_armar_perfil: "Guía para armar tu perfil",
+  ver_mi_perfil: "Mi perfil y qué me falta",
+  estado_mercado_pago: "Estado de Mercado Pago",
+  actualizar_perfil: "Cambiar datos de mi perfil",
+  actualizar_precios_por_defecto: "Precios por defecto de álbumes nuevos",
 };
