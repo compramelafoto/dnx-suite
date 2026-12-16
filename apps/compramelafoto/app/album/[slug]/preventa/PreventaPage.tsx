@@ -675,7 +675,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
             {/* Las fotos ya se publicaron: quien todavía no compró puede verlas antes de elegir el pack. */}
             {slug ? (
               <Link
-                href={`/album/${encodeURIComponent(slug)}`}
+                href={`/album/${encodeURIComponent(slug)}?ver=fotos`}
                 className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-[#fffbf7] px-4 py-3 text-[#7a4a1f] no-underline"
               >
                 <span>
