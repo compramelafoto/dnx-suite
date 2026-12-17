@@ -18,6 +18,7 @@ import {
   parseAlbumEventScheduleInput,
   validateAlbumEventSchedule,
 } from "@/lib/albums/album-event-datetime";
+import { MP_SETTINGS_URL, photographerHasMercadoPago } from "@/lib/international/own-mp-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,13 +42,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error || "No autorizado" }, { status: 401 });
     }
 
-    const mpUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { mpAccessToken: true },
-    });
-    if (!mpUser?.mpAccessToken) {
+    // Conexión de siempre o, fuera de Argentina, la cuenta propia de «Cobros internacionales».
+    if (!(await photographerHasMercadoPago(user.id))) {
       return NextResponse.json(
-        { error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.", redirectUrl: "/fotografo/configuracion?tab=laboratorio" },
+        { error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.", redirectUrl: MP_SETTINGS_URL },
         { status: 403 }
       );
     }

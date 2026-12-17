@@ -65,3 +65,22 @@ describe("hora de llegada de la docente", () => {
     expect(fusionarPlanilla({ ...planillaVacia("c1", "d"), horaDocente: "08:10" }, p)!.horaDocente).toBe("07:55");
   });
 });
+
+describe("rechazos del servidor", () => {
+  it("«tiene temas marcados» se muestra y no se reintenta solo hasta que se toque algo", async () => {
+    const { MENSAJE_TIENE_AVANCE, alRechazarEnvio, planillasParaEnviar, respuestaDeErrorAsistencia } = await import("./cola-asistencia");
+    expect(respuestaDeErrorAsistencia(new Error("TIENE_AVANCE"))).toEqual({
+      status: 409,
+      error: "Ese día tiene temas marcados. Deshacé las marcas en la clase del día antes de ponerlo como sin clase.",
+    });
+    expect(respuestaDeErrorAsistencia(new Error("NO_EXISTE"))?.status).toBe(404);
+    expect(respuestaDeErrorAsistencia(new Error("otra cosa"))).toBeNull();
+
+    const enviada = marcarSinClase(planillaVacia("c1", "d"), true, "Paro", t("10:00"));
+    const rechazada = alRechazarEnvio(enviada, MENSAJE_TIENE_AVANCE);
+    expect(rechazada).toMatchObject({ pendiente: true, error: MENSAJE_TIENE_AVANCE });
+    expect(planillasParaEnviar([rechazada])).toEqual([]);
+    // Al corregirla (vuelve a «con clase») el error se borra y vuelve a la cola.
+    expect(planillasParaEnviar([marcarSinClase(rechazada, false, null, t("10:01"))])).toHaveLength(1);
+  });
+});

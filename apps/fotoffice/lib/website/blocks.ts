@@ -541,6 +541,11 @@ export const partnersConfigSchema = z.object({
   title: tolerantText(200, PARTNERS_DEFAULT_TITLE),
   items: tolerantList(partnerItemSchema, PARTNERS_MAX_ITEMS),
   grayscale: z.boolean().catch(true),
+  /** Tamaño de cada logo: «md» es el de siempre (64 px de alto); «lg» los agranda. */
+  logoSize: z.enum(["md", "lg"]).catch("md"),
+  /** Los logos pasan solos de derecha a izquierda en una tira sin fin, como un banner. Se frena al
+   * pasar el mouse y queda quieta si el sistema pide menos movimiento. */
+  marquee: z.boolean().catch(false),
 });
 
 /**
@@ -1217,7 +1222,7 @@ export const WEBSITE_BLOCK_DEFINITIONS: {
     description: "Los logos de marcas, sponsors o instituciones con las que trabajás, con enlace a su sitio.",
     category: "COMERCIAL",
     source: "static",
-    defaultConfig: () => ({ title: PARTNERS_DEFAULT_TITLE, items: [], grayscale: true }),
+    defaultConfig: () => ({ title: PARTNERS_DEFAULT_TITLE, items: [], grayscale: true, logoSize: "md", marquee: false }),
     previewLabel: (c) => c.title.trim() || PARTNERS_DEFAULT_TITLE,
   },
   CARDS: {

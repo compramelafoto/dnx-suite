@@ -46,3 +46,27 @@ export function priceInputToVideoCents(input: string): number | null {
   if (!Number.isFinite(n) || n <= 0) return null;
   return Math.round(n * 100);
 }
+
+/**
+ * Lee un precio escrito por el fotógrafo, entendiendo el punto o la coma de miles:
+ * «15.000» → 15000, «1.234,56» → 1234.56, «15,50» → 15.5, «1,234.56» → 1234.56.
+ * En monedas sin decimales (CLP, ARS) cualquier punto o coma con 3 cifras detrás es de miles.
+ * Devuelve el monto "normal" (no el guardado) o null si no es un número.
+ */
+export function parsePriceInput(raw: string, currency: string): number | null {
+  const t = raw.trim().replace(/\s/g, "").replace(/^\$/, "");
+  if (!t) return null;
+  let normal: string;
+  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(t)) {
+    normal = t.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t)) {
+    normal = t.replace(/,/g, "");
+  } else if (minorUnitDigits(currency) === 0 && /^\d+[.,]\d{3}$/.test(t)) {
+    normal = t.replace(/[.,]/, "");
+  } else {
+    normal = t.replace(",", ".");
+  }
+  if (!/^\d+(\.\d+)?$/.test(normal)) return null;
+  const n = Number(normal);
+  return Number.isFinite(n) ? n : null;
+}

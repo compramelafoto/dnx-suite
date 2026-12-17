@@ -27,7 +27,11 @@ export type FontOption = {
   category: FontCategory;
   /** Valor de `font-family`, con su respaldo. */
   stack: string;
-  /** Nombre en Google Fonts; `null` = letra del sistema, no se descarga nada. */
+  /**
+   * Nombre en Google Fonts; `null` = no se pide nada a Google: o es letra del sistema, o es una
+   * letra guardada en el proyecto (su `@font-face` está en `app/globals.css` y el navegador la
+   * baja sólo si la página la usa).
+   */
   google: string | null;
   /** Grosores que trae la letra. Las del sistema los simulan todos. */
   weights: readonly number[];
@@ -62,6 +66,17 @@ export const FONT_OPTIONS: readonly FontOption[] = [
   // Geométrica y de trazo muy fino, con cursiva: la de las portadas de F64 Productora.
   { id: "jost", label: "Jost", category: "sans", stack: `'Jost', ${SANS}`, google: "Jost", weights: [200, 300, 400, 500, 600, 700], italics: true },
   { id: "josefin-sans", label: "Josefin Sans", category: "sans", stack: `'Josefin Sans', ${SANS}`, google: "Josefin Sans", weights: [300, 400, 500, 600, 700] },
+  // Guardada en el proyecto (public/fonts, licencia GUST): TeX Gyre Adventor es la versión libre
+  // de ITC Avant Garde Gothic, la letra del manual de marca de Rafaela en Foco.
+  {
+    id: "avant-garde",
+    label: "Avant Garde (Adventor)",
+    category: "sans",
+    stack: `'TeX Gyre Adventor', 'ITC Avant Garde Gothic', 'Avant Garde', 'Century Gothic', ${SANS}`,
+    google: null,
+    weights: [400, 700],
+    italics: true,
+  },
   // Google Fonts, de exhibición (para títulos).
   { id: "dm-serif-display", label: "DM Serif Display", category: "display", stack: `'DM Serif Display', ${SERIF}`, google: "DM Serif Display", weights: [400] },
   { id: "oswald", label: "Oswald", category: "display", stack: `'Oswald', ${SANS}`, google: "Oswald", weights: [300, 400, 500, 600, 700] },

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { CheckoutPaymentSource, OrderOrigin } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import { getAuthUser } from "@/lib/auth";
 import { createPreference } from "@/lib/mercadopago";
 import { isAlbumPackPaymentGloballyAllowedForAlbum } from "@/lib/album-packs/album-pack-feature-flags";
@@ -164,8 +165,16 @@ export async function POST(
 
     const album = await prisma.album.findUnique({
       where: { id: order.albumId },
-      select: { userId: true, eventId: true, albumPackPayEnabled: true, selectedLabId: true },
+      select: { userId: true, eventId: true, albumPackPayEnabled: true, selectedLabId: true, currency: true },
     });
+
+    // Los packs se cobran en pesos: no van en álbumes de fotógrafos de otros países.
+    if (album && shouldUseIntlFlow(album.currency || "ARS")) {
+      return NextResponse.json(
+        { error: "Los packs no están disponibles en este álbum.", code: "ALBUM_PACK_PAY_DISABLED" },
+        { status: 403 }
+      );
+    }
 
     if (!isAlbumPackPaymentGloballyAllowedForAlbum(album?.albumPackPayEnabled)) {
       return NextResponse.json(

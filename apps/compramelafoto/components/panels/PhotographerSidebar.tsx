@@ -29,7 +29,7 @@ function useCampaignsMenu(): boolean {
   return enabled;
 }
 
-function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[] {
+function usePhotographerMenuItems(catalogProductsEnabled: boolean, mcp = false): SidebarItem[] {
   const campaigns = useCampaignsMenu();
   return useMemo(() => {
     const items = getPhotographerSidebarItems({
@@ -47,7 +47,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
       analytics: PanelIcons.analytics,
       sales: PanelIcons.prices,
       lab: PanelIcons.lab,
-    }, { campaigns });
+    }, { campaigns, mcp });
     if (catalogProductsEnabled) return items;
     return items.map((item) =>
       item.id === "ventas" && item.children
@@ -57,7 +57,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
           }
         : item
     );
-  }, [catalogProductsEnabled, campaigns]);
+  }, [catalogProductsEnabled, campaigns, mcp]);
 }
 
 /** Segunda barra superior (logo de la empresa o ComprameLaFoto + tipo de usuario). No muestra logo hasta saber si hay uno propio para evitar parpadeo. */
@@ -108,11 +108,18 @@ const photographerLogo = (
   </Link>
 );
 
-export default function PhotographerSidebar({ showHeader = true }: { showHeader?: boolean }) {
+export default function PhotographerSidebar({
+  showHeader = true,
+  mcpEnabled = false,
+}: {
+  showHeader?: boolean;
+  /** Lo decide el servidor (CLF_MCP_ENABLED); el cliente no lee variables de entorno. */
+  mcpEnabled?: boolean;
+}) {
   const [catalogEnabled, setCatalogEnabled] = useState(
     isGlobalProductsCatalogPhase1EnabledClient()
   );
-  const items = usePhotographerMenuItems(catalogEnabled);
+  const items = usePhotographerMenuItems(catalogEnabled, mcpEnabled);
   const [supportUnread, setSupportUnread] = useState(0);
 
   useEffect(() => {

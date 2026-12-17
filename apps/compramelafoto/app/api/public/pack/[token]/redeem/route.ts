@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/lib/prisma";
 import {
@@ -6,6 +6,7 @@ import {
   PreventaPackRedeemValidationError,
 } from "@/lib/preventa-canjeable/redeem-preventa-pack-order-v1";
 import { getOrderIdForPackAccessToken } from "@/lib/preventa-canjeable/pack-access-tokens";
+import { HIDDEN_ALBUM_GRANT_COOKIE, readHiddenAlbumGuestId } from "@/lib/hidden-album-audit";
 import { completePreventaRedemption } from "@/lib/preventa-canjeable/complete-preventa-redemption";
 import { prisma } from "@/lib/prisma";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
@@ -63,6 +64,8 @@ const BodySchema = z.object({
    * la que haya; la de una familia sólo entra si es la primera (ver `debeGuardarGrupal`).
    */
   grupalElegida: z.number().int().positive().optional(),
+  /** Selfie del regalo por impresa subida en el canje (ver `PrintGiftCard`). */
+  printGiftFaceKey: z.string().min(1).max(200).optional(),
   /** Pack cobrado por fuera: la familia carga sus datos al canjear (ver `external-preventa`). */
   contacto: z
     .object({
@@ -121,6 +124,7 @@ export async function POST(req: Request, { params }: RouteParams) {
       isTest: true,
       preCompraPaymentRef: true,
       redemptionPaymentRefsJson: true,
+      buyerUserId: true,
     },
   });
   if (!pack) return NextResponse.json({ error: "token_invalid" }, { status: 404 });
@@ -200,7 +204,12 @@ export async function POST(req: Request, { params }: RouteParams) {
       lookup.orderId,
       parsed.data.selections,
       revision,
-      fotografo ? { elegidoPorFotografoUserId: fotografo.id } : {}
+      fotografo
+        ? { elegidoPorFotografoUserId: fotografo.id }
+        : {
+            buyer: compradorDelCanje(req, pack.buyerUserId ?? null),
+            printGiftFaceKey: parsed.data.printGiftFaceKey,
+          }
     );
     const grupal = grupalParaGuardar(
       parsed.data.grupalElegida,
@@ -255,4 +264,14 @@ export async function POST(req: Request, { params }: RouteParams) {
     console.error("POST /api/public/pack/[token]/redeem", err);
     return NextResponse.json({ error: "Error al procesar el canje" }, { status: 500 });
   }
+}
+
+/** Quién canjea, para el regalo por impresa: su selfie del álbum oculto (cookies) y su cuenta. */
+function compradorDelCanje(req: Request, userId: number | null) {
+  const nreq = new NextRequest(req.url, { headers: req.headers });
+  return {
+    grantCookie: nreq.cookies.get(HIDDEN_ALBUM_GRANT_COOKIE)?.value ?? null,
+    guestId: readHiddenAlbumGuestId(nreq),
+    userId,
+  };
 }

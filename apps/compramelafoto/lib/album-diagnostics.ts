@@ -22,6 +22,8 @@ export type {
   DiagnosticItem,
   DiagnosticSeverity,
 } from "@/lib/album-diagnostics-types";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { hasOwnIntlAccount } from "@/lib/international/own-mp-account";
 export { formatDiagnosticsForCopy } from "@/lib/album-diagnostics-types";
 
 function push(
@@ -55,6 +57,7 @@ export async function runAlbumConfigurationDiagnostics(
       title: true,
       publicSlug: true,
       createdAt: true,
+      currency: true,
       deletedAt: true,
       userId: true,
       creatorId: true,
@@ -143,7 +146,11 @@ export async function runAlbumConfigurationDiagnostics(
   const visibleWindowExpired = visibleUntil ? now >= visibleUntil : false;
 
   const owner = album.user;
-  const hasMpAccessToken = Boolean(owner?.mpAccessToken);
+  const hasMpAccessToken =
+    Boolean(owner?.mpAccessToken) ||
+    (shouldUseIntlFlow(album.currency || "ARS") && album.userId != null
+      ? await hasOwnIntlAccount(album.userId)
+      : false);
   const hasMpUserId = Boolean(owner?.mpUserId);
   const mpLinkedUi = hasMpUserId || Boolean(owner?.mpConnectedAt);
 

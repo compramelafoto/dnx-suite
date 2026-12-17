@@ -289,6 +289,8 @@ export type DatosPasarLista = Awaited<ReturnType<typeof datosParaPasarLista>>;
  * Guarda una planilla de asistencia (un curso, un día). Es idempotente: mandarla dos veces deja lo
  * mismo, y de dos versiones de un mismo estudiante gana la anotada después. Así el celular puede
  * reintentar sin miedo cuando vuelve la señal.
+ *
+ * Tira `TIENE_AVANCE` si se pide «sin clase» para un día que ya tiene temas del plan marcados.
  */
 export async function guardarAsistencia(
   workspaceId: string,
@@ -317,6 +319,11 @@ export async function guardarAsistencia(
     horaDocente: input.horaDocente !== null && esHora(input.horaDocente) ? input.horaDocente : null,
   };
   return prisma.$transaction(async (tx) => {
+    // Un día con temas del plan marcados no puede pasar a «sin clase»: primero se deshacen las marcas.
+    if (input.sinClase) {
+      const previa = await tx.docenteClase.findFirst({ where: { cursoId: curso.id, fecha: aFecha(input.fecha) }, select: { id: true } });
+      if (previa && (await tx.docenteAvance.count({ where: { claseId: previa.id } })) > 0) throw new Error("TIENE_AVANCE");
+    }
     const clase = await tx.docenteClase.upsert({
       where: { cursoId_fecha: { cursoId: curso.id, fecha: aFecha(input.fecha) } },
       create: { cursoId: curso.id, fecha: aFecha(input.fecha), ...datosClase },

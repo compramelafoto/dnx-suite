@@ -6,6 +6,7 @@ import { formatCollaborativeEventMoneyPesos } from "@/lib/event-organizer-commis
 import { CollaborativeEventOrganizerBadge } from "@/components/sales/CollaborativeEventSaleBreakdown";
 import {
   getPaymentStatusLabel,
+  formatOrderMoney,
   isOrderPaid,
   type PhotographerOrderRow,
 } from "./photographer-order-types";
@@ -73,7 +74,7 @@ export default function OrdersAmountColumn({
           <p className="text-xs font-bold text-gray-900 tabular-nums whitespace-nowrap leading-tight">
             {isCanjeOrder(order) && !(order.total > 0)
               ? "Sin cargo"
-              : `${order.currency} ${order.total.toLocaleString("es-AR")}`}
+              : formatOrderMoney(order.total, order.currency)}
           </p>
         </>
       )}

@@ -1,5 +1,37 @@
 @import "tailwindcss";
 
+/* TeX Gyre Adventor (versión libre de ITC Avant Garde Gothic, licencia GUST, ver public/fonts/tex-gyre-adventor).
+ * La elige el sitio público desde el catálogo de `lib/website/typography.ts` ("avant-garde"); el
+ * navegador la baja sólo en las páginas que la usan. */
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-italic.woff2") format("woff2");
+  font-weight: 400;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
+  font-family: "TeX Gyre Adventor";
+  src: url("/fonts/tex-gyre-adventor/tex-gyre-adventor-bolditalic.woff2") format("woff2");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
 /*
  * Tailwind v4 descubre las clases recorriendo el proyecto, y saltea node_modules. Los paquetes
  * del monorepo entran por ahí —son enlaces simbólicos—, así que ninguna de sus clases llegaba a
@@ -489,6 +521,27 @@ select.fo-input {
   }
 }
 
+/* Tira de logos tipo banner (bloque PARTNERS con `marquee`): la lista va duplicada y se corre la
+   mitad de su ancho, así el final empalma con el principio. Lenta, se frena con el mouse y no se
+   mueve si el sistema operativo pide menos movimiento. */
+@media (prefers-reduced-motion: no-preference) {
+  .wsite-marquee-track {
+    animation: wsite-marquee var(--wsite-marquee-duration, 40s) linear infinite;
+  }
+  .wsite-marquee:hover .wsite-marquee-track {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes wsite-marquee {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
 @keyframes wsite-fade-up {
   from {
     opacity: 0;
@@ -555,6 +608,21 @@ select.fo-input {
     max-width: none !important;
   }
   .instructivo .fo-card {
+    box-shadow: none !important;
+  }
+}
+
+/* Libro de temas del Registro docente: se imprime sólo la tabla, sin menú ni encabezado del panel. */
+@media print {
+  body:has(.libro-de-temas) #fo-shell-nav,
+  body:has(.libro-de-temas) header {
+    display: none !important;
+  }
+  body:has(.libro-de-temas) main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .libro-de-temas .fo-card {
     box-shadow: none !important;
   }
 }

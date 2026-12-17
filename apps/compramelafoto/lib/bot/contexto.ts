@@ -14,6 +14,7 @@ import { resolveAlbumOrderDigitalMarketplaceFeePercent } from "@/lib/pricing/alb
 import { getPrintAlbumPlatformFeePercent } from "@/lib/pricing/print-pricing";
 import { prisma } from "@/lib/prisma";
 import { computeSchoolSetupProgress, type ProgresoEscolar } from "@/lib/bot/escolar/progreso";
+import { formatMoney } from "@/lib/international/money";
 
 export type SituationAlert = { level: "bloquea_ventas" | "aviso"; text: string; albumId?: number };
 
@@ -104,7 +105,7 @@ export async function buildPhotographerSituation(
       select: {
         id: true, title: true, isPublic: true, isTest: true, eventId: true,
         firstPhotoDate: true, expirationExtensionDays: true, isHidden: true, deletedAt: true, cleanupStatus: true,
-        enableDigitalPhotos: true, enablePrintedPhotos: true, digitalPhotoPriceCents: true,
+        enableDigitalPhotos: true, enablePrintedPhotos: true, digitalPhotoPriceCents: true, currency: true,
         termsAcceptedAt: true, termsVersion: true, albumProfitMarginPercent: true,
         selectedLabId: true, pickupBy: true, printPricingSource: true, mode: true, schoolId: true,
         _count: { select: { photos: { where: { isRemoved: false } } } },
@@ -164,6 +165,7 @@ export async function buildPhotographerSituation(
     const pricing = a.eventId != null ? (eventPricing.get(a.eventId) ?? null) : null;
     const fixedPrice = organizerFixedPrice(pricing);
     const r = evaluateAlbumSalesReadiness({
+      currency: a.currency,
       enableDigitalPhotos: a.enableDigitalPhotos,
       enablePrintedPhotos: a.enablePrintedPhotos,
       digitalPhotoPriceCents: a.digitalPhotoPriceCents,
@@ -182,7 +184,7 @@ export async function buildPhotographerSituation(
     const price =
       fixedPrice != null
         ? `precio digital fijado por el organizador del evento: ${formatPurchaseArs(fixedPrice)}`
-        : `precio digital ${a.digitalPhotoPriceCents != null ? formatPurchaseArs(a.digitalPhotoPriceCents) : "sin cargar"}`;
+        : `precio digital ${a.digitalPhotoPriceCents != null ? formatMoney(a.digitalPhotoPriceCents, a.currency || "ARS") : "sin cargar"}`;
 
     // Plazos reales: desde la primera foto (30 días visible, 45 guardado, más la extensión).
     const hideAt = computeAlbumHideAt(a);

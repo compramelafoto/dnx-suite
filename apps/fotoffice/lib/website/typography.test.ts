@@ -97,6 +97,17 @@ describe("Jost, la letra fina con cursiva", () => {
     );
   });
 
+  it("Avant Garde (Adventor) está guardada en el proyecto: no le pide nada a Google", () => {
+    const niveles = resolveTypographyLevels(base, {
+      title: { font: "avant-garde", weight: 700 },
+      heading: { font: "avant-garde", weight: 700 },
+      body: { font: "avant-garde", weight: 400 },
+    });
+    expect(niveles.title.font).toBe("avant-garde");
+    expect(getFont("avant-garde").stack).toContain("'TeX Gyre Adventor'");
+    expect(googleFontsHref(niveles)).toBeNull();
+  });
+
   it("una letra sin cursiva sigue pidiendo sólo los grosores", () => {
     const niveles = resolveTypographyLevels(base, { title: { font: "montserrat", weight: 300 } });
     expect(googleFontsHref(niveles)).toBe("https://fonts.googleapis.com/css2?family=Montserrat:wght@300&display=swap");

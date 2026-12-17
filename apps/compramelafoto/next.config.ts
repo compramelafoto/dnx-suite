@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildConsentCsp } from "./lib/mcp-oauth/csp";
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.join(appDir, "../..");
@@ -273,6 +274,15 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=(self)",
           },
+        ],
+      },
+      // Pantalla de consentimiento del conector de Claude: un clic autoriza, así que no puede mostrarse dentro de un marco ajeno.
+      {
+        source: "/conectar/claude",
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: buildConsentCsp(csp) },
+          { key: "Cache-Control", value: "no-store" },
         ],
       },
       // Enlace secreto del lote para el laboratorio y QR del sobre del pedido: el código va en la URL, que no se filtre ni se guarde.

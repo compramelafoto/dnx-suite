@@ -19,6 +19,7 @@ import type { EnvioDelLote } from "@/lib/design-v2/produccion";
 import { agruparEnElLaboratorio, faseDelLote, seguimientoDelLote, textoDeLaFase } from "@/lib/print-batches/panel";
 import { COLOR_DE_LA_FASE } from "@/components/fotografo/impresiones/TarjetaDeLote";
 import DialogoEnviarLoteEscolar, { type DatosDeEnvioEscolar } from "@/components/fotografo/escolar/DialogoEnviarLoteEscolar";
+import FichaPedidoEscolarLateral from "@/components/fotografo/escolar/FichaPedidoEscolarLateral";
 import DialogoAvisoRetiro, { type PedidoParaAvisar } from "@/components/fotografo/escolar/DialogoAvisoRetiro";
 import type { ResultadoDelAvisoParaPantalla } from "@/lib/schools/aviso-de-retiro";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
@@ -211,6 +212,8 @@ function mensajeDeError(data: Record<string, unknown>, res: Response, generico: 
 export default function FotografoEscuelasPedidosPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
+  /** Clave del pedido abierto en la ficha lateral («Ver pedido»). */
+  const [fichaAbierta, setFichaAbierta] = useState<string | null>(null);
   const [schools, setSchools] = useState<{ id: number; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [cargandoLista, setCargandoLista] = useState(true);
@@ -807,17 +810,16 @@ export default function FotografoEscuelasPedidosPage() {
 
   const primerItem = (o: Order) => (esDelAlbum(o) ? undefined : o.items?.[0]);
 
-  /** La ficha del pedido (en otra pestaña): datos de la familia, las fotos que eligieron, los libritos y su avance. */
+  /** La ficha del pedido, que entra desde la derecha: datos de la familia, las fotos que eligieron, los libritos y su avance. */
   function verPedidoDe(o: Order) {
     return (
-      <a
-        href={`/fotografo/escuelas/pedidos/pantalla?pedido=${encodeURIComponent(clave(o))}`}
-        target="_blank"
-        rel="noreferrer"
+      <button
+        type="button"
+        onClick={() => setFichaAbierta(clave(o))}
         className="text-left text-[#c27b3d] hover:underline text-xs font-medium"
       >
         Ver pedido{o.redemptionOrderId ? ` #${o.redemptionOrderId}` : ""}
-      </a>
+      </button>
     );
   }
 
@@ -1338,13 +1340,6 @@ export default function FotografoEscuelasPedidosPage() {
   const formatARS = (cents: number) =>
     new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", minimumFractionDigits: 0 }).format(cents / 100);
   const tituloVista = vistaEfectiva === "FUERA" ? "Fuera de la línea" : INFO_PASOS[vistaEfectiva].titulo;
-  // La pantalla para el televisor abre con la misma escuela y curso que se están mirando.
-  const filtroPantalla = new URLSearchParams();
-  if (filterSchool) filtroPantalla.set("schoolId", filterSchool);
-  if (filterCurso) filtroPantalla.set("curso", filterCurso);
-  const consultaPantalla = filtroPantalla.toString();
-  const urlPantalla = `/fotografo/escuelas/pedidos/pantalla${consultaPantalla ? `?${consultaPantalla}` : ""}`;
-
   return (
     <div className="min-h-screen bg-gray-50">
       <PhotographerDashboardHeader photographer={photographer} />
@@ -1359,15 +1354,6 @@ export default function FotografoEscuelasPedidosPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
-              {/* Para un televisor o una videollamada: los mismos pedidos, grandes y en oscuro. */}
-              <a
-                href={urlPantalla}
-                target="_blank"
-                rel="noopener"
-                className="inline-flex items-center gap-2 rounded-lg bg-[#1f2937] px-4 py-2 text-sm font-semibold text-white hover:bg-[#111827]"
-              >
-                Pantalla de pedidos
-              </a>
               <Link href="/fotografo/escuelas" className="text-[#c27b3d] hover:underline text-sm">
                 ← Volver a Escolar
               </Link>
@@ -1696,6 +1682,12 @@ export default function FotografoEscuelasPedidosPage() {
           onEnviar={(datos) => void enviarAlLaboratorio(datos)}
         />
       ) : null}
+
+      <FichaPedidoEscolarLateral
+        pedido={(fichaAbierta ? orders.find((o) => clave(o) === fichaAbierta) : null) ?? null}
+        onCerrar={() => setFichaAbierta(null)}
+        onCambio={() => recargar(true)}
+      />
     </div>
   );
 }

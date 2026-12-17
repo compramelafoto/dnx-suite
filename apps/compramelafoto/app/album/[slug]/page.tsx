@@ -357,7 +357,9 @@ export default async function AlbumPublicPage({
   // Fotos publicadas en DB (no removidas) — mismo criterio que usa el listado en galería.
   const hasPhotos = album.photos.length > 0;
   // AlbumPack legacy (galería / selección): filtra por fase ALWAYS | PRE_UPLOAD | POST_UPLOAD.
-  const albumPackRows = Array.isArray(album.packs) ? album.packs : [];
+  // Los packs (de galería y de preventa) se cobran en pesos: no se ofrecen en álbumes en otra moneda.
+  const albumIsIntl = shouldUseIntlFlow((album as { currency?: string | null }).currency || "ARS");
+  const albumPackRows = albumIsIntl ? [] : Array.isArray(album.packs) ? album.packs : [];
   const printProductIds = collectAlbumPackPrintProductIds(albumPackRows);
   const printProductsForPacks =
     printProductIds.length > 0
@@ -382,9 +384,11 @@ export default async function AlbumPublicPage({
   });
   const now = new Date();
   // PackDefinition preventa/canjeable: activos + ventana validFrom/validUntil + fase según `hasPhotos`.
-  const activePacks = await listActivePacksForPublicCatalog(album.id, now, {
-    hasPhotos,
-  });
+  const activePacks = albumIsIntl
+    ? []
+    : await listActivePacksForPublicCatalog(album.id, now, {
+        hasPhotos,
+      });
   const hasActivePreventaCatalogPacks = activePacks.length > 0;
   const publicVideosEnabled = isVideoMvpEnabled();
   const hasPublicReadyVideos = publicVideosEnabled
@@ -611,6 +615,7 @@ export default async function AlbumPublicPage({
     labId: selectedLabIdAlbum,
   });
   const albumSalesReadinessInput = {
+    currency: (album as { currency?: string | null }).currency ?? null,
     enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos,
     enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos,
     digitalPhotoPriceCents: (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
@@ -716,7 +721,7 @@ export default async function AlbumPublicPage({
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
       {hasActivePreventaCatalogPacks ? (
         <PreventaRedemptionBanner
-          buyHref={album.publicSlug ? `/album/${album.publicSlug}` : null}
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
         />
       ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>

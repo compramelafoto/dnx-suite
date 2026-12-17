@@ -313,6 +313,8 @@ export default function ComprarClient() {
   }, [searchParams]);
 
   const redeemMode = preventaPackOrderIdParam != null || preventaPackTokenParam != null;
+  /** Selfie del regalo «todas las fotos donde aparece» subida al canjear (si el álbum lo tiene). */
+  const [redeemGiftFaceKey, setRedeemGiftFaceKey] = useState<string | null>(null);
 
   /** Galería en modo canje: ahí se eligen las fotos del pack. */
   const albumGalleryHref = useMemo(() => {
@@ -1531,7 +1533,10 @@ export default function ComprarClient() {
         method: "POST",
         credentials: isTokenFlow ? "omit" : "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selections: built.selections }),
+        body: JSON.stringify({
+          selections: built.selections,
+          ...(redeemGiftFaceKey ? { printGiftFaceKey: redeemGiftFaceKey } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1956,6 +1961,16 @@ export default function ComprarClient() {
 
           {!redeemMode && albumPricing?.enablePrintedPhotos ? (
             <PrintGiftCard albumId={albumId} mode="promo" />
+          ) : null}
+
+          {redeemMode && redeemPackMeta ? (
+            <PrintGiftCard
+              albumId={albumId}
+              mode="checkout"
+              hasPrint={redeemPackMeta.snapshotBenefits.some((b) => b.kind === "PHYSICAL")}
+              disabled={redeemSubmitting}
+              onFaceKeyChange={setRedeemGiftFaceKey}
+            />
           ) : null}
 
           {!redeemMode && albumPricing?.includeDigitalWithPrint && (

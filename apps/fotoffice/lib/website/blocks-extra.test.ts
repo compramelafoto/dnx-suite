@@ -187,6 +187,22 @@ describe("PARTNERS", () => {
     expect(html).toContain("grayscale");
     expect(PartnersBlockView({ config: { ...c, items: [] }, data: publico })).toBeNull();
   });
+  it("sin opciones nuevas queda como antes: tamaño md y sin banner", () => {
+    const c = parse("PARTNERS", { items: [{ id: "1", imageUrl: "https://cdn/x.png", name: "Clog" }], logoSize: "gigante", marquee: "si" });
+    expect(c.logoSize).toBe("md");
+    expect(c.marquee).toBe(false);
+    const html = renderToStaticMarkup(createElement(PartnersBlockView, { config: c, data: publico }));
+    expect(html).not.toContain("wsite-marquee");
+  });
+  it("en banner duplica la tira: la copia queda oculta para lectores de pantalla y sin foco", () => {
+    const c = parse("PARTNERS", { items: [{ id: "1", imageUrl: "https://cdn/x.png", name: "Clog", url: "https://clog.com.ar" }], marquee: true, logoSize: "lg" });
+    const html = renderToStaticMarkup(createElement(PartnersBlockView, { config: c, data: publico }));
+    expect(html).toContain("wsite-marquee-track");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html.match(/alt="Clog"/g)).toHaveLength(1);
+    expect(html).toContain('tabindex="-1"');
+    expect(html).toContain("h-24");
+  });
 });
 
 describe("FEATURES", () => {

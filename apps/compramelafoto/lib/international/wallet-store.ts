@@ -31,14 +31,27 @@ export async function getWalletState(userId: number) {
 /** Da el adelanto de 25 USD una sola vez por cuenta de Mercado Pago. */
 export async function ensureAdvanceGranted(userId: number): Promise<"GRANTED" | "ALREADY" | "NOT_ELIGIBLE"> {
   if (!(await userUsesIntlWallet(userId))) return "NOT_ELIGIBLE";
-  const user = await prisma.user.findUnique({ where: { id: userId }, select: { mpUserId: true } });
-  const mpUserId = user?.mpUserId ? String(user.mpUserId) : null;
+  // La cuenta de Mercado Pago es la propia que pegó en «Cobros internacionales» (con la que cobra);
+  // si no tiene, la de la conexión de siempre. El id de usuario de Mercado Pago es el mismo en las dos.
+  const [own, user] = await Promise.all([
+    prisma.clfIntlCollectionAccount.findFirst({
+      where: { userId, status: "ACTIVE", provider: "MERCADOPAGO_OWN", accountId: { not: null } },
+      orderBy: { connectedAt: "desc" },
+      select: { accountId: true },
+    }),
+    prisma.user.findUnique({ where: { id: userId }, select: { mpUserId: true } }),
+  ]);
+  const mpUserId = own?.accountId ?? (user?.mpUserId ? String(user.mpUserId) : null);
   if (!mpUserId) return "NOT_ELIGIBLE";
-  const sameAccount = await prisma.user.findMany({ where: { mpUserId }, select: { id: true } });
-  const existing = await findFirstCreditOfType(
-    sameAccount.map((u) => u.id),
-    "ADVANCE",
-  );
+  const [sameOauth, sameOwn] = await Promise.all([
+    prisma.user.findMany({ where: { mpUserId }, select: { id: true } }),
+    prisma.clfIntlCollectionAccount.findMany({
+      where: { provider: "MERCADOPAGO_OWN", accountId: mpUserId },
+      select: { userId: true },
+    }),
+  ]);
+  const sameAccount = [...new Set([userId, ...sameOauth.map((u) => u.id), ...sameOwn.map((a) => a.userId)])];
+  const existing = await findFirstCreditOfType(sameAccount, "ADVANCE");
   if (existing) return existing.userId === userId ? "ALREADY" : "NOT_ELIGIBLE";
   const created = await addCreditMovement({
     userId,

@@ -24,6 +24,10 @@ import {
   albumPrivacyFromWizardSecurityMode,
   type AlbumWizardSecurityMode,
 } from "@/lib/albums/album-wizard-security";
+import { formatMoney, majorToStored } from "@/lib/international/money";
+import { INTL_COMMISSION_PERCENT } from "@/lib/international/pilot";
+import { parsePriceInput } from "@/lib/international/money";
+import { mpRequiresWholeUnits } from "@/lib/international/intl-order";
 
 const EventLocationSearch = dynamic(
   () => import("@/components/organizer/EventLocationSearch").then((m) => m.default),
@@ -185,6 +189,16 @@ type EnrollmentCourseSlotsPayload = {
 };
 
 /** Mismo criterio que la validación del paso 3: entero en “pesos” (campo API `digitalPhotoPriceCents`). */
+/**
+ * Precio en otra moneda (álbum internacional): entiende «15.000» y «15,50». En CLP y COP
+ * Mercado Pago no acepta centavos, así que se redondea a unidades enteras.
+ */
+function parseWizardIntlPrice(raw: string, currency: string): number | null {
+  const n = parsePriceInput(raw, currency);
+  if (n == null) return null;
+  return mpRequiresWholeUnits(currency) ? Math.round(n) : n;
+}
+
 function parseWizardDigitalPriceWhole(raw: string): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -316,6 +330,11 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
   );
   const [digitalPhotoPrice, setDigitalPhotoPrice] = useState("");
   const [minDigitalPhotoPrice, setMinDigitalPhotoPrice] = useState(5000);
+  // Moneda del álbum nuevo: fotógrafos de otros países venden en la de su país (sin mínimo en pesos).
+  const [newAlbumCurrency, setNewAlbumCurrency] = useState("ARS");
+  const isIntlAlbum = newAlbumCurrency !== "ARS";
+  const newAlbumCurrencyRef = useRef(newAlbumCurrency);
+  newAlbumCurrencyRef.current = newAlbumCurrency;
   /** Comisión efectiva (misma regla que checkout: override cuenta → laboratorio preferido → app). */
   const [platformCommissionPercent, setPlatformCommissionPercent] = useState<number | null>(null);
   const [mpConnected, setMpConnected] = useState<boolean | null>(null);
@@ -586,13 +605,34 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
 
   useEffect(() => {
     let cancelled = false;
+    fetch("/api/dashboard/photographer", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const cur = typeof data.newAlbumCurrency === "string" ? data.newAlbumCurrency.trim() : "";
+        if (cur && cur !== "ARS") {
+          setNewAlbumCurrency(cur);
+          // El precio sugerido es el mínimo en pesos: en otra moneda no sirve.
+          setDigitalPhotoPrice("");
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
     fetch("/api/config")
       .then((r) => (r.ok ? r.json() : null))
       .then((cfg) => {
         if (cancelled || !cfg) return;
         if (cfg.minDigitalPhotoPrice != null && Number(cfg.minDigitalPhotoPrice) >= 0) {
           setMinDigitalPhotoPrice(Number(cfg.minDigitalPhotoPrice));
-          setDigitalPhotoPrice((prev) => (prev ? prev : String(cfg.minDigitalPhotoPrice)));
+          setDigitalPhotoPrice((prev) =>
+            prev || newAlbumCurrencyRef.current !== "ARS" ? prev : String(cfg.minDigitalPhotoPrice)
+          );
         }
         const printPct = Number(
           cfg.printAlbumPlatformFeePercent ?? cfg.platformCommissionPercent
@@ -721,7 +761,13 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
     const minDigits = Math.max(0, minDigitalPhotoPrice);
     let digitalPhotoPriceCents: number | null = null;
 
-    if (enableDigitalPhotos) {
+    if (enableDigitalPhotos && isIntlAlbum) {
+      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
+      if (major == null || major <= 0) {
+        throw new Error(`Precio digital inválido. Escribí el precio en ${newAlbumCurrency}, mayor a cero.`);
+      }
+      digitalPhotoPriceCents = majorToStored(major, newAlbumCurrency);
+    } else if (enableDigitalPhotos) {
       const raw = digitalPhotoPrice.trim();
       const n = parseWizardDigitalPriceWhole(raw);
       if (n == null || n < minDigits) {
@@ -877,6 +923,8 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
     location,
     longitude,
     minDigitalPhotoPrice,
+    isIntlAlbum,
+    newAlbumCurrency,
     organizerAppliesTo,
     organizerCommissionEnabled,
     organizerCommissionPct,
@@ -895,6 +943,13 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
 
   function assertDigitalStepOk(): void {
     if (!enableDigitalPhotos) return;
+    if (isIntlAlbum) {
+      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
+      if (major == null || major <= 0) {
+        throw new Error(`Precio digital inválido. Escribí el precio en ${newAlbumCurrency}, mayor a cero.`);
+      }
+      return;
+    }
     const minDigits = Math.max(0, minDigitalPhotoPrice);
     const n = parseWizardDigitalPriceWhole(digitalPhotoPrice.trim());
     if (n == null || n < minDigits) {
@@ -1383,11 +1438,14 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
               <div className="clf-form-section">
                 <div className="clf-form-field-stack">
                   <label className="block text-sm font-medium text-[#374151]">
-                    Precio por foto digital (ARS · mín. {formatARS(minDigitalPhotoPrice)})
+                    {isIntlAlbum
+                      ? `Precio por foto digital (${newAlbumCurrency})`
+                      : <>Precio por foto digital (ARS · mín. {formatARS(minDigitalPhotoPrice)})</>}
                   </label>
                   <p className="clf-form-description clf-form-description--sm">
-                    Monto en pesos argentinos sin símbolo en el número; el cliente verá el total con comisión de
-                    plataforma en el checkout.
+                    {isIntlAlbum
+                      ? `Monto en ${newAlbumCurrency}, sin símbolo. El cliente paga tu precio más un ${INTL_COMMISSION_PERCENT} % de comisión y tú recibes el total en tu Mercado Pago.`
+                      : "Monto en pesos argentinos sin símbolo en el número; el cliente verá el total con comisión de plataforma en el checkout."}
                   </p>
                   <div className="clf-form-control-numeric relative min-w-0">
                     <span
@@ -1397,18 +1455,20 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
                       $
                     </span>
                     <Input
-                      type="number"
-                      min={minDigitalPhotoPrice}
-                      step={100}
+                      min={isIntlAlbum ? 0 : minDigitalPhotoPrice}
+                      step={isIntlAlbum ? "any" : 100}
+                      type={isIntlAlbum ? "text" : "number"}
                       value={digitalPhotoPrice}
                       onChange={(e) => setDigitalPhotoPrice(e.target.value)}
-                      placeholder={`Ej: ${minDigitalPhotoPrice}`}
+                      placeholder={isIntlAlbum ? "Ej: 10" : `Ej: ${minDigitalPhotoPrice}`}
                       className="border-[#e5e7eb] pl-9"
                       inputMode="decimal"
                     />
                   </div>
                 </div>
                 {(() => {
+                  // En otra moneda, el simulador en pesos no aplica (la comisión ya se explica arriba).
+                  if (isIntlAlbum) return null;
                   const baseWhole = parseWizardDigitalPriceWhole(digitalPhotoPrice);
                   const pct = platformCommissionPercent;
                   if (
@@ -2497,10 +2557,16 @@ export default function AlbumWizard({ variant = "page" }: AlbumWizardProps) {
                 <>
                   Activadas (
                   {(() => {
+                    if (isIntlAlbum) {
+                      const major = parseWizardIntlPrice(digitalPhotoPrice, newAlbumCurrency);
+                      return major != null
+                        ? formatMoney(majorToStored(major, newAlbumCurrency), newAlbumCurrency)
+                        : digitalPhotoPrice.trim();
+                    }
                     const n = parseWizardDigitalPriceWhole(digitalPhotoPrice);
                     return n != null ? formatARS(n) : <>${digitalPhotoPrice.trim()}</>;
                   })()}
-                  {" · "}mín. {formatARS(Math.max(0, minDigitalPhotoPrice))})
+                  {isIntlAlbum ? null : <>{" · "}mín. {formatARS(Math.max(0, minDigitalPhotoPrice))}</>})
                 </>
               ) : (
                 "Desactivadas"

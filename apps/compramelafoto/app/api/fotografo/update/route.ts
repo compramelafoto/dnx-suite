@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 
 const POLAROID_SIZES = ["7.5x10", "9x13", "10x15"];
 const POLAROID_FINISHES = ["BRILLO", "MATE"];
@@ -7,6 +8,8 @@ const CARNET_NAMES = ["Fotos Carnet", "Foto Carnet"];
 const POLAROID_NAMES = ["Polaroid", "Polaroids"];
 
 async function ensurePhotographerPrintProducts(userId: number, options: { carnet: boolean; polaroids: boolean }) {
+  // En la moneda con la que vende (la de su país si es de afuera), para que aparezcan en sus álbumes.
+  const currency = await resolveNewAlbumCurrency(userId);
   if (options.carnet) {
     const existing = await prisma.photographerProduct.findFirst({
       where: { userId, name: { in: CARNET_NAMES }, size: "10x15", acabado: "BRILLO" },
@@ -20,7 +23,7 @@ async function ensurePhotographerPrintProducts(userId: number, options: { carnet
           size: "10x15",
           acabado: "BRILLO",
           retailPrice: 0,
-          currency: "ARS",
+          currency,
           isActive: true,
         },
       });
@@ -42,7 +45,7 @@ async function ensurePhotographerPrintProducts(userId: number, options: { carnet
               size,
               acabado,
               retailPrice: 0,
-              currency: "ARS",
+              currency,
               isActive: true,
             },
           });

@@ -19,6 +19,22 @@ describe("guía del bot de atención", () => {
     expect(g).not.toContain("No prometas plazos.\n");
   });
 
+  it("eventos: pregunta primero el horario, el nombre después, y recomienda cubrir el evento completo una vez", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("en qué horario es la fiesta (desde qué hora hasta qué hora");
+    expect(g).toContain('no arranques pidiéndole el nombre "para registrar la consulta"');
+    expect(g).toContain("recomendale con calidez, una sola vez, cubrir el evento completo");
+    expect(g).toContain("si igual prefiere menos horas, se respeta");
+  });
+
+  it("VHS por cantidad: desde 10 casetes, 10 % con la seña del 50 %, producto del catálogo y sin otro descuento", () => {
+    const g = guiaDeAtencion();
+    expect(g).toContain("si trae 10 casetes o más, le hacemos un 10 % de descuento");
+    expect(g).toContain('"Digitalización de VHS (desde 10 casetes)"');
+    expect(g).toContain("es un trabajo que lleva bastante tiempo");
+    expect(g).toContain("No le pases el chat al dueño sólo por eso.");
+  });
+
   it("nombra las tres herramientas y las reglas que no se negocian", () => {
     const g = guiaDeAtencion();
     for (const t of ["buscar_productos", "datos_del_estudio", "preparar_presupuesto", "armar_pedido", "pasar_a_persona"]) expect(g).toContain(t);
@@ -75,7 +91,8 @@ describe("guía del bot de atención", () => {
 
     it("manda el portfolio temprano con la pregunta del paquete, sin repetir el enlace ni escribirlo suelto", () => {
       expect(bloque).toContain("usá paquetes_del_evento y pasale enseguida el enlace");
-      expect(bloque).toContain("Te paso nuestros trabajos y los paquetes para que vayas viendo: [enlace de la herramienta] ✨ ¿Alguno te gusta más: Básico, Intermedio o Premium?");
+      expect(bloque).toContain("Te paso nuestros trabajos y los paquetes para que vayas viendo: [enlace de la herramienta] ✨ ¿Alguno te gusta más: [los nombres de los paquetes]?");
+      expect(bloque).toContain("TODOS los nombres de los paquetes");
       expect(bloque).toContain("no lo repitas");
       expect(bloque).not.toContain("compramelafoto.com");
     });

@@ -872,6 +872,8 @@ export function Pos({
       totalVenta,
       entrega,
       sena,
+      // La seña tipeada pasa el total del pedido: casi siempre falta marcar «Seña» en otro renglón.
+      senaExcede: pagoPedido === "SENA" && senaTipeada !== null && senaTipeada > totalPedido,
       aCobrar: filas.length > 0 ? aCobrarAhora(totalVenta, totalPedido, sena) : totals.totalMinor,
     };
   }
@@ -1778,6 +1780,17 @@ export function Pos({
                   </>
                 ) : null}
               </p>
+              {pedido.totalVenta > 0 ? (
+                <p className="text-xs text-[var(--fo-muted)]">
+                  Incluye {formatMinorArs(pedido.totalVenta)} de lo que se lleva hoy (renglones sin «Seña»), que se cobra entero.
+                </p>
+              ) : null}
+              {pedido.senaExcede ? (
+                <p className="text-xs font-medium text-[var(--fo-warning)]">
+                  La seña no puede pasar el total del pedido ({formatMinorArs(pedido.totalPedido)}). Si el cliente retira después otro
+                  producto, tocá «Seña» en su renglón para sumarlo al pedido.
+                </p>
+              ) : null}
               {!cliente ? <p className="text-xs font-medium text-[var(--fo-warning)]">Elegí el cliente para poder cobrar.</p> : null}
             </div>
           ) : null}

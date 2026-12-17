@@ -28,7 +28,13 @@ function BotBubbleMount() {
   return <DnxBotBubble basePath="/api/bot" mascotSrc="/dnx-bot/mascota.webp" mascotSpriteSrc="/dnx-bot/mascota-foto.webp" bottomOffsetPx={uploading ? 96 : 24} rutasPermitidas={RUTAS_PERMITIDAS_BOT} />;
 }
 
-function FotografoLayoutInner({ children }: { children: React.ReactNode }) {
+function FotografoLayoutInner({
+  children,
+  mcpEnabled,
+}: {
+  children: React.ReactNode;
+  mcpEnabled: boolean;
+}) {
   const pathname = usePathname();
   const pantallaPedidos = isPantallaPedidosPath(pathname);
   const sinMenu = isTemplateV2EditorPath(pathname) || pantallaPedidos;
@@ -72,7 +78,7 @@ function FotografoLayoutInner({ children }: { children: React.ReactNode }) {
             <PhotographerSidebarTopBar logoUrl={logoUrl} logoFetched={logoFetched} />
           )
         }
-        sidebar={sinMenu ? null : <PhotographerSidebar showHeader={false} />}
+        sidebar={sinMenu ? null : <PhotographerSidebar showHeader={false} mcpEnabled={mcpEnabled} />}
       >
         {children}
       </PanelLayout>
@@ -84,10 +90,17 @@ function FotografoLayoutInner({ children }: { children: React.ReactNode }) {
   );
 }
 
-export default function FotografoLayoutClient({ children }: { children: React.ReactNode }) {
+export default function FotografoLayoutClient({
+  children,
+  mcpEnabled = false,
+}: {
+  children: React.ReactNode;
+  /** Lo decide el servidor (CLF_MCP_ENABLED) y se pasa hasta el menú lateral. */
+  mcpEnabled?: boolean;
+}) {
   return (
     <Suspense fallback={fallback}>
-      <FotografoLayoutInner>{children}</FotografoLayoutInner>
+      <FotografoLayoutInner mcpEnabled={mcpEnabled}>{children}</FotografoLayoutInner>
     </Suspense>
   );
 }

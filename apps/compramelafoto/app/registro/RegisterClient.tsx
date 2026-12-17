@@ -15,7 +15,8 @@ import {
   parseAccountType,
   type RegisterAccountType,
 } from "@/lib/auth/register-account-request";
-import { SUPPORTED_COUNTRIES } from "@/lib/international/countries";
+import { SIGNUP_COUNTRIES } from "@/lib/international/countries";
+import { dialCodeFor, normalizeWhatsapp } from "@/lib/international/whatsapp-phone";
 import { clearReferralCookies } from "@/lib/referral-cookie";
 
 export default function RegisterClient() {
@@ -26,8 +27,12 @@ export default function RegisterClient() {
   // `?pais=MX` (p. ej. desde la página para otros países) deja el país ya elegido.
   const [countryCode, setCountryCode] = useState(() => {
     const pais = (searchParams?.get("pais") ?? "").trim().toUpperCase();
-    return SUPPORTED_COUNTRIES.some((c) => c.code === pais) ? pais : "";
+    return SIGNUP_COUNTRIES.some((c) => c.code === pais) ? pais : "";
   });
+  // WhatsApp: solo se pide a fotógrafos de otros países (para escribirles y guiarlos).
+  const [whatsapp, setWhatsapp] = useState("");
+  const pideWhatsapp = accountTypeIsPhotographerAbroad(countryCode);
+  const dialCode = dialCodeFor(countryCode);
   // Sin marcar por defecto: el permiso de novedades lo da la persona, nunca el sistema.
   const [marketingOptIn, setMarketingOptIn] = useState(false);
   const [refCode, setRefCode] = useState<string | null>(null);
@@ -41,6 +46,7 @@ export default function RegisterClient() {
 
   const redirectParam = searchParams?.get("redirect") || "";
   const safeRedirect = sanitizeInternalRedirect(redirectParam);
+  const origen = searchParams?.get("origen") || null;
 
   useEffect(() => {
     setRefCode(getReferralCookie());
@@ -76,6 +82,14 @@ export default function RegisterClient() {
       setLoading("idle");
       return;
     }
+    if (accountType === "PHOTOGRAPHER" && pideWhatsapp) {
+      const wa = normalizeWhatsapp(countryCode, whatsapp);
+      if (!wa.ok) {
+        setError(wa.error);
+        setLoading("idle");
+        return;
+      }
+    }
 
     try {
       const { endpoint, body } = buildRegisterAccountRequest({
@@ -87,6 +101,8 @@ export default function RegisterClient() {
         trainingMeta,
         countryCode,
         marketingOptIn,
+        whatsapp: accountType === "PHOTOGRAPHER" && pideWhatsapp ? whatsapp : null,
+        origen,
       });
       const res = await fetch(endpoint, {
         method: "POST",
@@ -226,12 +242,71 @@ export default function RegisterClient() {
               }}
             >
               <option value="">Elegí tu país</option>
-              {SUPPORTED_COUNTRIES.map((c) => (
+              {SIGNUP_COUNTRIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.name}
                 </option>
               ))}
             </select>
+          </label>
+        ) : null}
+        {accountType === "PHOTOGRAPHER" && pideWhatsapp && dialCode ? (
+          <label
+            style={{ display: "grid", gap: "0.35rem", fontFamily: "var(--auth-font)" }}
+          >
+            <span
+              style={{
+                fontSize: "0.875rem",
+                fontWeight: 600,
+                color: "var(--auth-text-primary)",
+              }}
+            >
+              WhatsApp
+            </span>
+            <span style={{ display: "flex", alignItems: "stretch" }}>
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  padding: "0 0.75rem",
+                  borderRadius: "var(--auth-radius) 0 0 var(--auth-radius)",
+                  border: "1px solid var(--auth-border)",
+                  borderRight: "none",
+                  background: "var(--auth-surface)",
+                  color: "var(--auth-text-primary)",
+                  fontSize: "0.9375rem",
+                }}
+              >
+                +{dialCode}
+              </span>
+              <input
+                type="tel"
+                name="whatsapp"
+                inputMode="tel"
+                autoComplete="tel-national"
+                aria-label={`Número de WhatsApp (código +${dialCode})`}
+                placeholder="Tu número, sin el código de país"
+                value={whatsapp}
+                onChange={(e) => setWhatsapp(e.target.value)}
+                disabled={submitting}
+                required
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: "0.625rem 0.75rem",
+                  borderRadius: "0 var(--auth-radius) var(--auth-radius) 0",
+                  border: "1px solid var(--auth-border)",
+                  background: "transparent",
+                  color: "var(--auth-text-primary)",
+                  fontFamily: "var(--auth-font)",
+                  fontSize: "0.9375rem",
+                }}
+              />
+            </span>
+            <small style={{ fontSize: "0.8125rem", color: "var(--auth-text-secondary)" }}>
+              Te escribimos para ayudarte a dejar tu cuenta lista para vender.
+            </small>
           </label>
         ) : null}
         {accountType === "PHOTOGRAPHER" ? (
@@ -268,4 +343,9 @@ export default function RegisterClient() {
       loginHref={loginHref}
     />
   );
+}
+
+/** El WhatsApp se pide solo a fotógrafos que eligieron un país que no es Argentina. */
+function accountTypeIsPhotographerAbroad(countryCode: string): boolean {
+  return countryCode !== "" && countryCode !== "AR";
 }

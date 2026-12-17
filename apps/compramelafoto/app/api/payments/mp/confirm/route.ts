@@ -24,6 +24,8 @@ import { getOrderDownloadCenterAccessToken } from "@/lib/digital-download/load-d
 import { resolveClientDigitalDownloadLinks } from "@/lib/digital-download/download-center-rollout";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import { resolveDnxCourseMpAccessToken, logDnxCourseMpTokenMissing } from "@/lib/dnx-foto-basica-funes";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { resolveAlbumOrderMpAccessTokenByOrderId } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 
 const LOG_BLOCKED = "[TEST_CHECKOUT] blocked real payment flow";
 
@@ -116,9 +118,12 @@ export async function POST(req: Request) {
     } else if (orderType === "ALBUM_ORDER") {
       const order = await prisma.order.findUnique({
         where: { id: orderId },
-        select: { albumId: true },
+        select: { albumId: true, currency: true },
       });
-      if (order?.albumId) {
+      if (order?.albumId && shouldUseIntlFlow(order.currency)) {
+        // CLF internacional: el pago se hizo con la aplicación propia de Mercado Pago del fotógrafo.
+        accessTokenOverride = await resolveAlbumOrderMpAccessTokenByOrderId(orderId);
+      } else if (order?.albumId) {
         const album = await prisma.album.findUnique({
           where: { id: order.albumId },
           select: { userId: true },
