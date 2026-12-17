@@ -56,6 +56,15 @@ export async function listarEscuelas(workspaceId: string) {
   }));
 }
 
+/** Materias de los cursos activos del espacio, sin repetir y en orden alfabético (tal cual, como las usa la corrección automática). */
+export async function materiasDelEspacio(workspaceId: string): Promise<string[]> {
+  const cursos = await prisma.docenteCurso.findMany({
+    where: { workspaceId, archivadoAt: null, escuela: { archivadaAt: null } },
+    select: { materia: true },
+  });
+  return [...new Set(cursos.map((c) => c.materia).filter((m) => m.trim() !== ""))].sort((a, b) => a.localeCompare(b, "es"));
+}
+
 export async function crearEscuela(
   workspaceId: string,
   d: { nombre: string; numero: string | null; cue: string | null; localidad: string | null; modelo: string },

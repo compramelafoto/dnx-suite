@@ -1,14 +1,21 @@
 import "server-only";
 import { prisma, Prisma } from "@repo/db";
 import { presentarNota } from "./notas";
+import { leerDatosToma, leerDatosTomaAlumno } from "./exif";
 import { aFecha, obtenerCurso, reglasDeEstudiante } from "./servidor";
-import { generarCodigoTp, leerPuntaje, notaPonderada, validarPesos, type EstadoEntrega } from "./tp";
+import { generarCodigoTp, leerPuntaje, leerTipoTp, notaPonderada, validarPesos, type EstadoEntrega, type TipoTp } from "./tp";
 import { urlVistaFoto } from "./tp-almacen";
+import type { Decision } from "./tp-ia";
+import { registrarDiferencia } from "./tp-ia-aprendizaje";
+import { guardarDecisionesFuera, iaDeEntrega, iaDeTp } from "./tp-ia-vista";
 
 /**
  * TP con entrega en línea, del lado de la docente. Toda función recibe el `workspaceId` y filtra
  * por él a través de `evaluacion.curso.workspaceId`: un TP o una entrega de otro espacio no se
  * encuentra («NO_EXISTE») y no se escribe nada.
+ *
+ * La corrección automática (etapa 3) se lee con `tp-ia-vista.ts`, que tolera que sus tablas no
+ * existan todavía: sin ellas, todo funciona como en la etapa 2 (`ia: null`).
  */
 
 const num = (d: Prisma.Decimal | null | undefined): number | null => (d === null || d === undefined ? null : Number(d.toString()));
@@ -26,6 +33,8 @@ const INTENTOS_CODIGO = 10;
 
 export type DatosTp = {
   titulo: string;
+  /** Escrito (hojas o documentos) o de fotografía. Sólo se cambia mientras no haya entregas. */
+  tipo: TipoTp;
   periodo: string;
   consignaGeneral: string | null;
   /** «AAAA-MM-DD». */
@@ -101,7 +110,7 @@ export async function crearTp(workspaceId: string, cursoId: string, d: DatosTp):
       select: { id: true },
     });
     const tp = await tx.docenteTp.create({
-      data: { evaluacionId: ev.id, consignaGeneral: d.consignaGeneral, entregaHasta, codigo },
+      data: { evaluacionId: ev.id, consignaGeneral: d.consignaGeneral, entregaHasta, codigo, tipo: d.tipo },
       select: { id: true },
     });
     if (d.consignas.length) {
@@ -117,9 +126,10 @@ export async function crearTp(workspaceId: string, cursoId: string, d: DatosTp):
  * Reemplaza los datos y las consignas: actualiza las que traen `id` de este TP, crea las demás y
  * borra las que se sacaron. Si ya hay alguna corrección aprobada, sólo se pueden cambiar textos:
  * cambiar un peso, sumar o borrar una consigna lanza «TIENE_CORRECCIONES». Un TP ya publicado
- * no puede quedar sin consignas (lanza con el mensaje de `validarPesos`).
+ * no puede quedar sin consignas (lanza con el mensaje de `validarPesos`). El tipo del TP sólo
+ * cambia si todavía no tiene entregas: con alguna, queda el que había y no da error.
  */
-export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): Promise<void> {
+export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): Promise<TipoTp> {
   const tp = await tpDelEspacio(workspaceId, tpId);
   if (tp.publicadoAt) {
     const v = validarPesos(d.consignas.map((c) => c.peso));
@@ -141,9 +151,15 @@ export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): P
   }
 
   const entregaHasta = d.entregaHasta ? aFecha(d.entregaHasta) : null;
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    // Dentro de la transacción: una entrega que llega mientras tanto también frena el cambio de tipo.
+    const conEntregas = (await tx.docenteEntrega.count({ where: { tpId } })) > 0;
     await tx.docenteEvaluacion.update({ where: { id: tp.evaluacionId }, data: { titulo: d.titulo, periodo: d.periodo, fecha: entregaHasta } });
-    await tx.docenteTp.update({ where: { id: tpId }, data: { consignaGeneral: d.consignaGeneral, entregaHasta } });
+    const guardado = await tx.docenteTp.update({
+      where: { id: tpId },
+      data: { consignaGeneral: d.consignaGeneral, entregaHasta, ...(conEntregas ? {} : { tipo: d.tipo }) },
+      select: { tipo: true },
+    });
     if (borradas.length) await tx.docenteTpConsigna.deleteMany({ where: { tpId, id: { in: borradas } } });
     const nuevas: { tpId: string; orden: number; texto: string; peso: number; respuestaEsperada: string | null }[] = [];
     for (const [i, c] of entrantes.entries()) {
@@ -152,7 +168,23 @@ export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): P
       else nuevas.push({ tpId, ...data });
     }
     if (nuevas.length) await tx.docenteTpConsigna.createMany({ data: nuevas });
+    // El tipo que quedó (con entregas no cambia): el que usan los ajustes de la corrección automática.
+    return leerTipoTp(guardado.tipo);
   });
+}
+
+/**
+ * El tipo del TP más reciente del espacio (para que el formulario nuevo arranque con el que usa la
+ * docente); «ESCRITO» si no hay ninguno.
+ *
+ * Es el último del ESPACIO, no el último de la docente: ni `DocenteTp`, ni su evaluación, ni el
+ * curso guardan quién los creó. `DocenteTpIa.docenteUserId` no sirve como autor (es opcional y sólo
+ * existe si se guardaron ajustes de la corrección automática). En un espacio con varias docentes,
+ * el formulario puede arrancar con el tipo que usó otra; la docente lo cambia con un clic.
+ */
+export async function ultimoTipoTp(workspaceId: string): Promise<TipoTp> {
+  const ultimo = await prisma.docenteTp.findFirst({ where: delEspacio(workspaceId), orderBy: { createdAt: "desc" }, select: { tipo: true } });
+  return leerTipoTp(ultimo?.tipo);
 }
 
 // ── Publicar, cerrar, reabrir ────────────────────────────────────────────────────────────────
@@ -181,6 +213,7 @@ export async function reabrirTp(workspaceId: string, tpId: string): Promise<void
 function resumenTp(tp: Awaited<ReturnType<typeof tpDelEspacio>>) {
   return {
     id: tp.id,
+    tipo: leerTipoTp(tp.tipo),
     cursoId: tp.evaluacion.cursoId,
     evaluacionId: tp.evaluacionId,
     titulo: tp.evaluacion.titulo,
@@ -247,13 +280,17 @@ function notaAprobada(c: { aprobadaAt: Date | null } | undefined, nota: { valor:
   return num(nota?.valor);
 }
 
-/** Todos los estudiantes activos del curso por apellido, hayan entregado o no. */
+/**
+ * Todos los estudiantes activos del curso por apellido, hayan entregado o no. Con la corrección
+ * automática, cada fila suma su resumen (`ia`) y el TP la falla común y el costo (`iaTp`).
+ */
 export async function bandejaTp(workspaceId: string, tpId: string) {
   const tp = await tpDelEspacio(workspaceId, tpId);
-  const [consignas, estudiantes, entregas] = await Promise.all([
+  const [consignas, estudiantes, entregas, ia] = await Promise.all([
     consignasDe(tpId),
     estudiantesActivos(workspaceId, tp.evaluacion.cursoId),
     prisma.docenteEntrega.findMany({ where: { tpId } }),
+    iaDeTp(tpId),
   ]);
   const idsEntregas = entregas.map((e) => e.id);
   const [archivos, correcciones, notas] = await Promise.all([
@@ -269,7 +306,10 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
 
   return {
     tp: resumenTp(tp),
+    /** Alguna entrega (de un estudiante activo o no): con alguna, el tipo del TP ya no se cambia. */
+    hayEntregas: entregas.length > 0,
     consignas: consignas.map(vistaConsigna),
+    iaTp: ia ? { fallaComun: ia.fallaComun, costoUsd: ia.costoUsd, corregirConIa: ia.corregirConIa } : null,
     filas: estudiantes.map((est) => {
       const e = entregaDe.get(est.id);
       return {
@@ -284,6 +324,7 @@ export async function bandejaTp(workspaceId: string, tpId: string) {
             }
           : null,
         nota: e ? notaAprobada(correccionDe.get(e.id), notaDe.get(est.id)) : null,
+        ia: e ? (ia?.porEntrega.get(e.id) ?? null) : null,
       };
     }),
   };
@@ -320,19 +361,30 @@ async function siguientePorCorregir(tpId: string, actual: { entregaId: string; a
 export async function entregaParaCorregir(workspaceId: string, entregaId: string) {
   const entrega = await entregaDelEspacio(workspaceId, entregaId);
   const tp = await tpDelEspacio(workspaceId, entrega.tpId);
-  const [consignas, estudiante, archivos, correccion, curso] = await Promise.all([
+  const [consignas, estudiante, archivos, correccion, curso, ia, iaTpEntero] = await Promise.all([
     consignasDe(tp.id),
     prisma.docenteEstudiante.findFirst({ where: { id: entrega.estudianteId, workspaceId } }),
     prisma.docenteEntregaArchivo.findMany({ where: { entregaId }, orderBy: { orden: "asc" } }),
     prisma.docenteCorreccion.findFirst({ where: { entregaId } }),
     obtenerCurso(workspaceId, tp.evaluacion.cursoId),
+    iaDeEntrega(entregaId),
+    iaDeTp(tp.id),
   ]);
   if (!estudiante || !curso) throw new Error("NO_EXISTE");
   const reglas = reglasDeEstudiante(curso, estudiante);
   const fotos = await Promise.all(
     archivos
       .sort((a, b) => a.orden - b.orden)
-      .map(async (a) => ({ id: a.id, orden: a.orden, tipo: a.tipo, url: await urlVistaFoto(a.clave) })),
+      .map(async (a) => ({
+        id: a.id,
+        orden: a.orden,
+        tipo: a.tipo,
+        url: await urlVistaFoto(a.clave),
+        epigrafe: a.epigrafe ?? null,
+        // Lo que se guardó pasa por los lectores: sólo salen los campos que se conocen.
+        datosToma: leerDatosToma(a.datosToma),
+        datosTomaAlumno: leerDatosTomaAlumno(a.datosTomaAlumno),
+      })),
   );
   return {
     tp: resumenTp(tp),
@@ -355,8 +407,14 @@ export async function entregaParaCorregir(workspaceId: string, entregaId: string
           notaFinal: num(correccion.notaFinal),
           devolucion: correccion.devolucion,
           aprobadaAt: correccion.aprobadaAt?.toISOString() ?? null,
+          /** Último guardado de la docente (para saber si hay una propuesta más nueva). */
+          updatedAt: correccion.updatedAt.toISOString(),
         }
       : null,
+    /** La corrección automática de esta entrega; null si no hay o si todavía no está disponible. */
+    ia,
+    /** Ids de consigna que casi todos tuvieron mal (según las propuestas). */
+    fallaComun: iaTpEntero?.fallaComun ?? [],
     reglas: { notaMinima: reglas.notaMinima, notaMaxima: reglas.notaMaxima, decimales: reglas.decimales },
     siguienteId: await siguientePorCorregir(tp.id, { entregaId, apellido: estudiante.apellido, nombre: estudiante.nombre }),
   };
@@ -372,6 +430,8 @@ export type DatosCorreccion = {
   /** Escrita a mano (coma o punto); vacía = usar la sugerida. */
   notaFinal: string;
   devolucion: string;
+  /** Lo que decidió la docente sobre la información «fuera del apunte» de la propuesta, por id. */
+  decisionesFuera?: Record<string, Decision>;
 };
 
 type Resultado = { ok: true } | { ok: false; error: string };
@@ -490,6 +550,12 @@ export async function guardarCorreccion(
     if (e instanceof YaAprobada) return { ok: false, error: ERR_YA_APROBADA };
     throw e;
   }
+  // Fuera de la transacción, y sólo si se guardó (R10): ninguna de las dos lanza ni hace fallar
+  // la corrección, aunque las tablas de la corrección automática no existan todavía.
+  if (input.decisionesFuera && Object.keys(input.decisionesFuera).length > 0) {
+    await guardarDecisionesFuera(entregaId, input.decisionesFuera);
+  }
+  if (aprobar) await registrarDiferencia(entregaId);
   return { ok: true };
 }
 

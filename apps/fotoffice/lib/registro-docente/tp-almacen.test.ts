@@ -111,3 +111,68 @@ describe("tamanoFoto / borrarFoto", () => {
     expect(todos.join()).not.toContain("publico");
   });
 });
+
+describe("material del TP", () => {
+  const MAT = "registro-docente/tp/tp1/material/m1.pdf";
+  it("urlSubidaMaterial firma PDF e imágenes hasta 15 MB", async () => {
+    await A.urlSubidaMaterial(MAT, "application/pdf", 15 * 1024 * 1024);
+    const [, cmd, opts] = H.firmar.mock.calls[0];
+    expect(cmd.input).toEqual({ Bucket: "privado", Key: MAT, ContentType: "application/pdf", ContentLength: 15 * 1024 * 1024 });
+    expect(opts.expiresIn).toBe(600);
+    await A.urlSubidaMaterial("registro-docente/tp/tp1/material/m2.png", "image/png", 10);
+    expect(H.firmar).toHaveBeenCalledTimes(2);
+  });
+  it("rechaza 16 MB, text/html, extensión que no coincide y claves de entrega, sin firmar", async () => {
+    await expect(A.urlSubidaMaterial(MAT, "application/pdf", 16 * 1024 * 1024)).rejects.toThrow();
+    await expect(A.urlSubidaMaterial(MAT, "text/html", 10)).rejects.toThrow();
+    await expect(A.urlSubidaMaterial(MAT, "image/png", 10)).rejects.toThrow();
+    await expect(A.urlSubidaMaterial(MAT, "application/pdf", 0)).rejects.toThrow();
+    await expect(A.urlSubidaMaterial(CLAVE, "image/jpeg", 10)).rejects.toThrow();
+    expect(H.firmar).not.toHaveBeenCalled();
+  });
+  it("urlVistaMaterial: 900 s, inline, sólo claves de material", async () => {
+    await A.urlVistaMaterial(MAT);
+    const [, cmd, opts] = H.firmar.mock.calls[0];
+    expect(cmd.input.Key).toBe(MAT);
+    expect(String(cmd.input.ResponseContentDisposition)).toMatch(/^inline/);
+    expect(opts.expiresIn).toBe(900);
+    await expect(A.urlVistaMaterial(CLAVE)).rejects.toThrow();
+  });
+  it("borrarMaterial es idempotente y propaga otros errores", async () => {
+    H.send.mockRejectedValueOnce({ name: "NoSuchKey" });
+    await expect(A.borrarMaterial(MAT)).resolves.toBeUndefined();
+    expect(H.send.mock.calls[0][0].input).toEqual({ Bucket: "privado", Key: MAT });
+    H.send.mockRejectedValueOnce(new Error("boom"));
+    await expect(A.borrarMaterial(MAT)).rejects.toThrow("boom");
+    await expect(A.borrarMaterial(CLAVE)).rejects.toThrow();
+  });
+  it("leerObjeto lee fotos y material del bucket privado, y nada más", async () => {
+    H.send.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([1, 2, 3]) } });
+    expect([...(await A.leerObjeto(MAT))]).toEqual([1, 2, 3]);
+    expect([...(await A.leerObjeto(CLAVE))]).toEqual([1, 2, 3]);
+    expect(H.send.mock.calls[0][0].input).toEqual({ Bucket: "privado", Key: MAT });
+    await expect(A.leerObjeto("adjuntos/ws1/x.pdf")).rejects.toThrow();
+    expect(H.send).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("subidas de un TP de fotografía", () => {
+  const SUBIDA = "registro-docente/tp-subidas/tp1/ent1/foto1.jpg";
+  it("se firma el PUT, se mide, se lee y se borra una subida", async () => {
+    await A.urlSubidaFoto(SUBIDA, "image/jpeg", 10);
+    expect(H.firmar.mock.calls[0][1].input.Key).toBe(SUBIDA);
+    H.send.mockResolvedValueOnce({ ContentLength: 10 });
+    expect(await A.tamanoFoto(SUBIDA)).toBe(10);
+    H.send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array([1]) } });
+    expect(await A.leerObjeto(SUBIDA)).toEqual(new Uint8Array([1]));
+    H.send.mockResolvedValueOnce({});
+    await A.borrarFoto(SUBIDA);
+    expect(H.send.mock.calls.at(-1)![0].input.Key).toBe(SUBIDA);
+  });
+  it("nunca se firma una vista ni se guarda la versión limpia en una subida", async () => {
+    await expect(A.urlVistaFoto(SUBIDA)).rejects.toThrow();
+    await expect(A.guardarFotoLimpia(SUBIDA, "image/jpeg", new Uint8Array([1]))).rejects.toThrow();
+    expect(H.firmar).not.toHaveBeenCalled();
+    expect(H.send).not.toHaveBeenCalled();
+  });
+});

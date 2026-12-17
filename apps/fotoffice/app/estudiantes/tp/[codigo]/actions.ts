@@ -1,9 +1,11 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { getAuthUser } from "@/lib/auth";
 import { guardarContinuidadEstudiante } from "@/lib/registro-docente/continuidad";
 import * as E from "@/lib/registro-docente/tp-estudiante";
+import { correrCorreccionIa, encolarCorreccionIa } from "@/lib/registro-docente/tp-ia-servidor";
 import { limpiarCodigoTp, rutaDelTp } from "./codigo";
 
 /**
@@ -60,6 +62,34 @@ export async function quitarFotoAction(codigo: string, archivoId: string): Promi
   return conSesion(codigo, (c, userId) => E.quitarFoto(c, userId, archivoId));
 }
 
+/** Epígrafe y datos de toma (tiempo, diafragma, ISO) que escribe el alumno de una foto. */
+export async function guardarDatosFotoAction(
+  codigo: string,
+  archivoId: string,
+  epigrafe: string,
+  tiempo: string,
+  diafragma: string,
+  iso: string,
+): Promise<Resultado> {
+  if (!esTexto(archivoId, 64)) return { ok: false, error: "No encontramos esa foto. Volvé a cargar la página." };
+  if ([epigrafe, tiempo, diafragma, iso].some((v) => typeof v !== "string")) {
+    return { ok: false, error: "No pudimos leer lo que escribiste. Volvé a cargar la página y probá de nuevo." };
+  }
+  // El epígrafe, de cualquier largo, lo recorta el servidor. Tiempo, diafragma e ISO también se
+  // recortan a 20; sólo un texto absurdo (que la pantalla no deja escribir) se frena con aviso.
+  if ([tiempo, diafragma, iso].some((v) => v.length > 1000)) {
+    return { ok: false, error: "El tiempo, el diafragma y el ISO admiten hasta 20 caracteres cada uno." };
+  }
+  const inicio = Date.now();
+  const r = await conSesion(codigo, (c, userId) =>
+    E.guardarDatosFoto(c, userId, archivoId, { epigrafe, datosTomaAlumno: { tiempo, diafragma, iso } }),
+  );
+  if (!r.ok) return r;
+  // La entrega sigue enviada: se vuelve a corregir con el epígrafe o los datos nuevos.
+  if (r.entregaIdACorregir) await mandarACorregir(r.entregaIdACorregir, inicio + DURACION_FUNCION_MS);
+  return { ok: true };
+}
+
 export async function ordenarFotosAction(codigo: string, idsEnOrden: string[]): Promise<Resultado> {
   if (!Array.isArray(idsEnOrden) || idsEnOrden.length > 50 || !idsEnOrden.every((id) => esTexto(id, 64))) {
     return { ok: false, error: "Las fotos cambiaron mientras ordenabas. Volvé a cargar la página." };
@@ -67,8 +97,29 @@ export async function ordenarFotosAction(codigo: string, idsEnOrden: string[]): 
   return conSesion(codigo, (c, userId) => E.ordenarFotos(c, userId, idsEnOrden));
 }
 
+/** Tope de la función (`maxDuration` de la página): `after()` corre dentro de ese tiempo. */
+const DURACION_FUNCION_MS = 300_000;
+
+/**
+ * Entrega el TP. Si recién quedó entregada y el TP usa la corrección automática, la deja en la
+ * cola y la empieza a corregir después de responder (`after`). Al estudiante sólo le llega
+ * `{ ok: true }`: no se entera de la corrección automática. Si la cola falla, la entrega sale bien
+ * igual (R17); si `after` no alcanza, la toma la tarea programada.
+ */
 export async function entregarAction(codigo: string): Promise<Resultado> {
-  return conSesion(codigo, (c, userId) => E.entregar(c, userId));
+  const inicio = Date.now();
+  const r = await conSesion(codigo, (c, userId) => E.entregar(c, userId));
+  if (!r.ok) return r;
+  if (r.recienEntregada) await mandarACorregir(r.entregaId, inicio + DURACION_FUNCION_MS);
+  return { ok: true };
+}
+
+async function mandarACorregir(entregaId: string, plazo: number): Promise<void> {
+  try {
+    if (await encolarCorreccionIa(entregaId)) after(() => correrCorreccionIa(entregaId, { plazo }));
+  } catch (e) {
+    console.error("[estudiantes/tp] No se pudo dejar la entrega para la corrección automática", entregaId, e);
+  }
 }
 
 /**

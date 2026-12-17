@@ -10,6 +10,8 @@ import { limpiarCodigoTp } from "./codigo";
 import { SubirFotos } from "./subir-fotos";
 
 export const dynamic = "force-dynamic";
+/** Las acciones de la página (entregar) corrigen con `after()`, que puede tardar hasta 5 minutos. */
+export const maxDuration = 300;
 
 export const metadata: Metadata = {
   title: "Trabajo práctico",
@@ -116,7 +118,14 @@ export default async function PaginaTpEstudiante({ params }: { params: Promise<{
   const editable = entrega
     ? puedeEditarEntrega({ estado: entrega.estado, tpCerrado: tp.cerrado })
     : !tp.cerrado;
-  const fotos = entrega?.fotos.map((f) => ({ id: f.id, url: f.url })) ?? [];
+  const fotos =
+    entrega?.fotos.map((f) => ({
+      id: f.id,
+      url: f.url,
+      epigrafe: f.epigrafe,
+      datosToma: f.datosToma,
+      datosTomaAlumno: f.datosTomaAlumno,
+    })) ?? [];
 
   return (
     <Marco titulo={tp.titulo}>
@@ -181,6 +190,7 @@ export default async function PaginaTpEstudiante({ params }: { params: Promise<{
 
       <SubirFotos
         codigo={tp.codigo}
+        tipo={tp.tipo}
         fotos={fotos}
         editable={editable}
         yaEntregada={entrega?.estado === "ENTREGADA"}

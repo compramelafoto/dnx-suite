@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { appUrl } from "@/lib/app-url";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { formatearNota } from "@/lib/registro-docente/notas";
+import { ordenesConFallaComun, textoCosto, textoEstadoIa } from "@/lib/registro-docente/tp-ia-pantalla";
 import { bandejaTp, type BandejaTp } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../_componentes/avisos";
 import { cerrarTpAction, publicarTpAction, reabrirTpAction } from "../actions";
@@ -39,7 +40,10 @@ export default async function BandejaTpPage({
   const { error, ok } = await searchParams;
   const bandeja = await bandejaTp(workspace.id, tpId).catch(() => null);
   if (!bandeja || bandeja.tp.cursoId !== id) notFound();
-  const { tp, consignas, filas } = bandeja;
+  const { tp, consignas, filas, iaTp } = bandeja;
+  // Corrección automática: la columna sólo aparece si alguna entrega la tiene.
+  const conIa = filas.some((f) => f.ia);
+  const fallas = ordenesConFallaComun(iaTp?.fallaComun ?? [], consignas);
 
   const publicado = Boolean(tp.publicadoAt);
   const cerrado = Boolean(tp.cerradoAt);
@@ -106,6 +110,12 @@ export default async function BandejaTpPage({
         </section>
       ) : null}
 
+      {fallas.map((n) => (
+        <p key={n} className="fo-alert-warning">
+          Casi todos tuvieron mal la consigna {n}: revisá si la pregunta está bien escrita.
+        </p>
+      ))}
+
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {contadores.map((c) => (
           <div key={c.etiqueta} className="fo-card p-4">
@@ -122,6 +132,7 @@ export default async function BandejaTpPage({
               <tr>
                 <th className="p-2">Estudiante</th>
                 <th className="p-2">Estado</th>
+                {conIa ? <th className="p-2">Propuesta</th> : null}
                 <th className="p-2">Entregó</th>
                 <th className="p-2 text-right">Nota</th>
                 <th className="p-2">
@@ -137,6 +148,11 @@ export default async function BandejaTpPage({
                   <tr key={f.estudiante.id} className="border-t border-[var(--fo-border)]">
                     <td className="p-2">{f.estudiante.nombre}</td>
                     <td className={`p-2 ${e.clase}`}>{e.texto}</td>
+                    {conIa ? (
+                      <td className={`p-2 ${f.ia?.estado === "ERROR" || (f.ia?.alertas ?? 0) > 0 ? "text-[var(--fo-warning)]" : "text-[var(--fo-muted)]"}`}>
+                        {(f.entrega?.estado === "ENTREGADA" && textoEstadoIa(f.ia, f.entrega.estado, iaTp?.corregirConIa ?? false)) || "—"}
+                      </td>
+                    ) : null}
                     <td className="p-2">
                       {f.entrega?.entregadaAt ? fecha(f.entrega.entregadaAt) : "—"}
                       {f.entrega?.tarde ? <span className="ml-2 rounded bg-[var(--fo-warning-soft)] px-1.5 py-0.5 text-xs">tarde</span> : null}
@@ -158,6 +174,10 @@ export default async function BandejaTpPage({
       ) : (
         <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">El curso todavía no tiene estudiantes.</div>
       )}
+
+      {iaTp && iaTp.costoUsd > 0 ? (
+        <p className="fo-helper text-xs">Costo estimado de la corrección automática en este TP: {textoCosto(iaTp.costoUsd)}.</p>
+      ) : null}
 
       <details className="fo-card p-5">
         <summary className="cursor-pointer font-semibold">Consignas ({consignas.length})</summary>

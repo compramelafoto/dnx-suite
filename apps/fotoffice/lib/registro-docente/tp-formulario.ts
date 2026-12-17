@@ -1,5 +1,6 @@
 import { fechaOpcional, opcional, type Getter } from "./formulario";
-import { validarPesos } from "./tp";
+import { leerTipoTp, validarPesos } from "./tp";
+import { leerDecisiones } from "./tp-ia";
 import type { DatosCorreccion, DatosTp } from "./tp-servidor";
 
 /**
@@ -8,7 +9,8 @@ import type { DatosCorreccion, DatosTp } from "./tp-servidor";
  *
  * Las consignas llegan como filas `consigna_<i>_id|texto|peso|respuesta`, con `consignas_n`
  * diciendo cuántas hay. Los puntajes de la corrección, como `puntaje:<consignaId>` y
- * `comentario:<consignaId>`.
+ * `comentario:<consignaId>`; las decisiones sobre la información «fuera del apunte», como
+ * `fuera_<id>` (SUMA, NO_CUENTA o RESTA).
  */
 
 export const MAX_CONSIGNAS = 30;
@@ -51,6 +53,7 @@ export function leerFormularioTp(g: Getter): Leido<DatosTp> {
     ok: true,
     datos: {
       titulo,
+      tipo: leerTipoTp(g("tipo")),
       periodo,
       consignaGeneral: opcional(g("consignaGeneral"), MAX_TEXTO),
       entregaHasta: fechaOpcional(g("entregaHasta")),
@@ -59,18 +62,20 @@ export function leerFormularioTp(g: Getter): Leido<DatosTp> {
   };
 }
 
-/** Puntajes y comentarios por consigna, más la nota final y la devolución. */
+/** Puntajes y comentarios por consigna, la nota final, la devolución y las decisiones «fuera del apunte». */
 export function leerFormularioCorreccion(entradas: Iterable<[string, FormDataEntryValue]>): DatosCorreccion {
   const puntajes: DatosCorreccion["puntajes"] = {};
   let notaFinal = "";
   let devolucion = "";
+  let fuera: Record<string, string> | null = null;
   const fila = (id: string) => (puntajes[id] ??= { puntaje: "", comentario: "" });
   for (const [clave, valor] of entradas) {
     if (typeof valor !== "string") continue;
-    if (clave.startsWith("puntaje:")) fila(clave.slice("puntaje:".length)).puntaje = valor.trim();
+    if (clave.startsWith("fuera_") && clave.length > "fuera_".length) (fuera ??= {})[clave.slice("fuera_".length)] = valor.trim();
+    else if (clave.startsWith("puntaje:")) fila(clave.slice("puntaje:".length)).puntaje = valor.trim();
     else if (clave.startsWith("comentario:")) fila(clave.slice("comentario:".length)).comentario = valor.trim().slice(0, MAX_TEXTO);
     else if (clave === "notaFinal") notaFinal = valor.trim();
     else if (clave === "devolucion") devolucion = valor.trim().slice(0, MAX_TEXTO);
   }
-  return { puntajes, notaFinal, devolucion };
+  return { puntajes, notaFinal, devolucion, ...(fuera ? { decisionesFuera: leerDecisiones(fuera) } : {}) };
 }

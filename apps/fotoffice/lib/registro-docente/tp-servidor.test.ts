@@ -18,7 +18,16 @@ const B = vi.hoisted(() => {
     docenteEvaluacion: { curso: ["docenteCurso", "cursoId"] },
     docenteEntrega: { tp: ["docenteTp", "tpId"], estudiante: ["docenteEstudiante", "estudianteId"] },
     docenteCorreccion: { entrega: ["docenteEntrega", "entregaId"] },
+    docenteCorreccionIa: { entrega: ["docenteEntrega", "entregaId"] },
   };
+  /** Relaciones 1-a-1 «hacia el hijo» (sólo para include/select). */
+  const INVERSAS: Record<string, Record<string, [string, string]>> = {
+    docenteEntrega: { correccion: ["docenteCorreccion", "entregaId"], correccionIa: ["docenteCorreccionIa", "entregaId"] },
+    docenteTp: { ia: ["docenteTpIa", "tpId"] },
+  };
+  /** Las tablas de la corrección automática: con `sinTablasIa`, tiran P2021 como la base sin migrar. */
+  const TABLAS_IA = new Set(["docenteCorreccionIa", "docenteTpIa"]);
+  const estado = { sinTablasIa: false };
   const esObjeto = (v: unknown): v is Record<string, unknown> =>
     typeof v === "object" && v !== null && !(v instanceof Date) && !Array.isArray(v);
   const relacionado = (tabla: string, f: Fila, campo: string): Fila | null => {
@@ -42,29 +51,52 @@ const B = vi.hoisted(() => {
     if (!include) return { ...f };
     const out = { ...f };
     for (const [k, v] of Object.entries(include)) {
+      const inversa = INVERSAS[tabla]?.[k];
+      if (inversa) {
+        const h = (datos[inversa[0]] ?? []).find((x) => x[inversa[1]] === f.id);
+        out[k] = h ? { ...h } : null;
+        continue;
+      }
       if (!RELACIONES[tabla]?.[k]) throw new Error(`include no simulado: ${tabla}.${k}`);
       const r = relacionado(tabla, f, k);
-      out[k] = r && esObjeto(v) && esObjeto(v.include) ? conInclude(RELACIONES[tabla]![k]![0], r, v.include) : r;
+      const destino = RELACIONES[tabla]![k]![0];
+      const sub = esObjeto(v) ? (esObjeto(v.include) ? v.include : esObjeto(v.select) ? relacionesDe(destino, v.select) : undefined) : undefined;
+      out[k] = r && sub ? conInclude(destino, r, sub) : r;
     }
     return out;
   };
   const plano = (w: Record<string, unknown>): Fila =>
     Object.fromEntries(Object.entries(w).flatMap(([k, v]) => (esObjeto(v) ? Object.entries(v) : [[k, v]])));
+  /** Con `select`, alcanza con traer las relaciones pedidas (los campos sobran). */
+  const relacionesDe = (tabla: string, select?: Record<string, unknown>) =>
+    select
+      ? Object.fromEntries(Object.entries(select).filter(([k]) => RELACIONES[tabla]?.[k] || INVERSAS[tabla]?.[k]))
+      : undefined;
   const tabla = (nombre: string) => {
     datos[nombre] ??= [];
-    const t = () => datos[nombre]!;
+    const t = () => {
+      if (estado.sinTablasIa && TABLAS_IA.has(nombre)) throw Object.assign(new Error("La tabla no existe"), { code: "P2021" });
+      return datos[nombre]!;
+    };
     const anota = (op: string) => escrituras.push(`${nombre}.${op}`);
     return {
-      findFirst: async (a: { where: Record<string, unknown>; include?: Record<string, unknown> }) => {
-        const f = t().find((x) => cumple(nombre, x, a.where));
-        return f ? conInclude(nombre, f, a.include) : null;
+      findFirst: async (a: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown>; orderBy?: Record<string, "asc" | "desc"> }) => {
+        const [campo, sentido] = Object.entries(a.orderBy ?? {})[0] ?? [];
+        const candidatas = t().filter((x) => cumple(nombre, x, a.where));
+        if (campo) candidatas.sort((p, q) => ((p[campo] as Date).getTime() - (q[campo] as Date).getTime()) * (sentido === "desc" ? -1 : 1));
+        const f = candidatas[0];
+        return f ? conInclude(nombre, f, a.include ?? relacionesDe(nombre, a.select)) : null;
       },
-      findMany: async (a: { where?: Record<string, unknown>; include?: Record<string, unknown> } = {}) =>
-        t().filter((x) => cumple(nombre, x, a.where)).map((x) => conInclude(nombre, x, a.include)),
+      findUnique: async (a: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }) => {
+        const f = t().find((x) => cumple(nombre, x, a.where));
+        return f ? conInclude(nombre, f, a.include ?? relacionesDe(nombre, a.select)) : null;
+      },
+      findMany: async (a: { where?: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> } = {}) =>
+        t().filter((x) => cumple(nombre, x, a.where)).map((x) => conInclude(nombre, x, a.include ?? relacionesDe(nombre, a.select))),
       count: async (a: { where?: Record<string, unknown> } = {}) => t().filter((x) => cumple(nombre, x, a.where)).length,
       create: async (a: { data: Fila }) => {
         anota("create");
-        const f = { id: `${nombre}-${++n}`, ...a.data };
+        const f = marca({ id: `${nombre}-${++n}`, ...a.data });
         t().push(f);
         return f;
       },
@@ -73,10 +105,10 @@ const B = vi.hoisted(() => {
         for (const d of a.data) t().push({ id: `${nombre}-${++n}`, ...d });
         return { count: a.data.length };
       },
-      update: async (a: { where: { id: string }; data: Fila }) => {
+      update: async (a: { where: Record<string, unknown>; data: Fila }) => {
         anota("update");
-        const h = t().find((x) => x.id === a.where.id);
-        if (!h) throw new Error(`update sin fila: ${nombre} ${a.where.id}`);
+        const h = t().find((x) => cumple(nombre, x, a.where));
+        if (!h) throw new Error(`update sin fila: ${nombre} ${JSON.stringify(a.where)}`);
         Object.assign(h, marca(a.data));
         return h;
       },
@@ -112,6 +144,8 @@ const B = vi.hoisted(() => {
     docenteEntrega: tabla("docenteEntrega"),
     docenteEntregaArchivo: tabla("docenteEntregaArchivo"),
     docenteCorreccion: tabla("docenteCorreccion"),
+    docenteCorreccionIa: tabla("docenteCorreccionIa"),
+    docenteTpIa: tabla("docenteTpIa"),
     // Sin atomicidad real: alcanza para ver qué se escribe.
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
@@ -126,9 +160,11 @@ const B = vi.hoisted(() => {
     escrituras,
     prisma,
     Decimal,
+    estado,
     vaciar: () => {
       for (const k of Object.keys(datos)) datos[k] = [];
       escrituras.length = 0;
+      estado.sinTablasIa = false;
     },
   };
 });
@@ -218,6 +254,7 @@ beforeEach(() => {
 
 const datosTp = (consignas: { id?: string; texto: string; peso: number; respuestaEsperada?: string | null }[]): Parameters<typeof S.crearTp>[2] => ({
   titulo: "TP Composición",
+  tipo: "ESCRITO",
   periodo: "T2",
   consignaGeneral: "Sacá fotos",
   entregaHasta: "2026-12-20",
@@ -258,6 +295,87 @@ describe("crearTp", () => {
   it("en un curso de otro espacio no encuentra nada y no escribe", async () => {
     await expect(S.crearTp("ws-1", "cur-9", datosTp([{ texto: "a", peso: 100 }]))).rejects.toThrow("NO_EXISTE");
     expect(B.escrituras).toEqual([]);
+  });
+});
+
+describe("tipo del TP", () => {
+  const sinEntregas = () => {
+    B.datos.docenteEntrega = d("docenteEntrega").filter((e) => e.tpId !== "tp-1");
+  };
+
+  it("crearTp guarda el tipo", async () => {
+    const id = await S.crearTp("ws-1", "cur-1", { ...datosTp([{ texto: "a", peso: 100 }]), tipo: "FOTOGRAFIA" });
+    expect(d("docenteTp").find((t) => t.id === id)).toMatchObject({ tipo: "FOTOGRAFIA" });
+  });
+
+  it("editarTp cambia el tipo si el TP no tiene entregas", async () => {
+    sinEntregas();
+    await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+    expect(d("docenteTp").find((t) => t.id === "tp-1")).toMatchObject({ tipo: "FOTOGRAFIA" });
+  });
+
+  it("editarTp con entregas deja el tipo que había y no da error", async () => {
+    await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+    const tp = d("docenteTp").find((t) => t.id === "tp-1")!;
+    expect(tp.tipo ?? "ESCRITO").toBe("ESCRITO");
+    // Lo demás sí se guardó.
+    expect(d("docenteEvaluacion").find((e) => e.id === "ev-1")).toMatchObject({ titulo: "TP Composición" });
+  });
+
+  it("editarTp devuelve el tipo que quedó en el TP, no el del formulario", async () => {
+    const datos = { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" as const };
+    // Con entregas: el formulario pide FOTOGRAFIA pero queda ESCRITO.
+    expect(await S.editarTp("ws-1", "tp-1", datos)).toBe("ESCRITO");
+    sinEntregas();
+    expect(await S.editarTp("ws-1", "tp-1", datos)).toBe("FOTOGRAFIA");
+  });
+
+  it("editarTp cuenta las entregas dentro de la transacción (una que llega justo antes no deja cambiar el tipo)", async () => {
+    sinEntregas();
+    const real = B.prisma.$transaction;
+    const espia = vi.spyOn(B.prisma, "$transaction").mockImplementationOnce(async (fn) => {
+      // Un estudiante crea su entrega entre las lecturas previas y la transacción.
+      d("docenteEntrega").push({ id: "en-justo", tpId: "tp-1", estudianteId: "est-1", estado: "BORRADOR" });
+      return real(fn);
+    });
+    try {
+      const tipo = await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+      expect(tipo).toBe("ESCRITO");
+      expect(d("docenteTp").find((t) => t.id === "tp-1")!.tipo ?? "ESCRITO").toBe("ESCRITO");
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it("ultimoTipoTp: el del TP más reciente del espacio, o ESCRITO", async () => {
+    expect(await S.ultimoTipoTp("ws-1")).toBe("ESCRITO");
+    d("docenteTp").find((t) => t.id === "tp-1")!.createdAt = new Date("2026-01-01");
+    const nuevo = await S.crearTp("ws-1", "cur-1", { ...datosTp([{ texto: "a", peso: 100 }]), tipo: "FOTOGRAFIA" });
+    d("docenteTp").find((t) => t.id === nuevo)!.createdAt = new Date("2026-06-01");
+    expect(await S.ultimoTipoTp("ws-1")).toBe("FOTOGRAFIA");
+    // Los de otro espacio no cuentan.
+    d("docenteTp").find((t) => t.id === "tp-9")!.tipo = "FOTOGRAFIA";
+    d("docenteTp").find((t) => t.id === "tp-9")!.createdAt = new Date("2027-01-01");
+    d("docenteTp").find((t) => t.id === nuevo)!.tipo = "ESCRITO";
+    expect(await S.ultimoTipoTp("ws-1")).toBe("ESCRITO");
+  });
+
+  it("entregaParaCorregir trae el tipo del TP y, de cada foto, epígrafe y datos de toma", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+    Object.assign(d("docenteEntregaArchivo").find((a) => a.id === "a1")!, {
+      epigrafe: "Contraluz",
+      datosToma: { tiempo: "1/250 s", iso: 400 },
+      datosTomaAlumno: { diafragma: "f/2,8", raro: "x" },
+    });
+    const r = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(r.tp.tipo).toBe("FOTOGRAFIA");
+    expect(r.fotos[0]).toMatchObject({ epigrafe: "Contraluz", datosToma: { tiempo: "1/250 s", iso: 400 }, datosTomaAlumno: { diafragma: "f/2,8" } });
+    expect(r.fotos[1]).toMatchObject({ epigrafe: null, datosToma: null, datosTomaAlumno: null });
+  });
+
+  it("un TP sin la columna tipo (datos viejos) es ESCRITO", async () => {
+    const r = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(r.tp.tipo).toBe("ESCRITO");
   });
 });
 
@@ -610,5 +728,124 @@ describe("cancelarReentrega", () => {
     Object.assign(d("docenteEntrega").find((e) => e.id === "en-ajena")!, { estado: "BORRADOR", reentregaHabilitada: true });
     await expect(S.cancelarReentrega("ws-1", "en-ajena")).rejects.toThrow("NO_EXISTE");
     expect(d("docenteEntrega").find((e) => e.id === "en-ajena")!.estado).toBe("BORRADOR");
+  });
+});
+
+describe("con la corrección automática", () => {
+  const puntajes = { c1: { puntaje: "8", comentario: "Bien" }, c2: { puntaje: "6", comentario: "" } };
+  const ENTREGADA_ZETA = new Date("2026-12-11T12:00:00Z");
+  const propuesta = {
+    consignas: [
+      { consignaId: "c1", transcripcion: "t1", dudosas: [], estado: "BIEN", puntaje: 8, comentario: "Bien", cita: null, respuestaEsperadaUsada: "r", origenRespuesta: "DOCENTE" },
+      { consignaId: "c2", transcripcion: "t2", dudosas: [], estado: "MAL", puntaje: 6, comentario: "", cita: null, respuestaEsperadaUsada: "r", origenRespuesta: "DOCENTE" },
+    ],
+    fueraDelApunte: [{ id: "f1", consignaId: "c1", texto: "Dato extra", veredicto: "CORRECTA", fuente: null }],
+    alertas: [{ consignaId: null, tipo: "LECTURA", texto: "Letra difícil" }],
+    devolucion: "Buen trabajo",
+  };
+  const sembrarIa = (extra: Fila = {}) =>
+    d("docenteCorreccionIa").push({
+      id: "ia-zeta",
+      entregaId: "en-zeta",
+      estado: "PROPUESTA",
+      error: null,
+      versionEntrega: ENTREGADA_ZETA,
+      propuesta,
+      notaIa: 7,
+      costoUsd: 0.04,
+      generadaAt: new Date("2026-12-11T12:05:00Z"),
+      decisionesFuera: {},
+      diferencia: null,
+      ...extra,
+    });
+
+  describe("sin las tablas de la etapa 3 (P2021)", () => {
+    beforeEach(() => {
+      B.estado.sinTablasIa = true;
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it("bandejaTp funciona como en la etapa 2", async () => {
+      const b = await S.bandejaTp("ws-1", "tp-1");
+      expect(b.iaTp).toBeNull();
+      expect(b.filas.map((f) => f.ia)).toEqual([null, null, null]);
+      expect(b.filas[2]!.entrega).toMatchObject({ id: "en-zeta", fotos: 2 });
+    });
+
+    it("entregaParaCorregir funciona con ia: null y sin falla común", async () => {
+      const z = await S.entregaParaCorregir("ws-1", "en-zeta");
+      expect(z.ia).toBeNull();
+      expect(z.fallaComun).toEqual([]);
+      expect(z.fotos).toHaveLength(2);
+    });
+
+    it("guardarCorreccion aprueba igual, con decisiones incluidas", async () => {
+      const r = await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "", decisionesFuera: { f1: "SUMA" } }, 7, true);
+      expect(r).toEqual({ ok: true });
+      expect(d("docenteEntrega").find((e) => e.id === "en-zeta")!.estado).toBe("APROBADA");
+      expect(d("docenteNota")).toHaveLength(1);
+    });
+  });
+
+  it("bandejaTp suma el resumen por fila y el del TP", async () => {
+    sembrarIa();
+    const b = await S.bandejaTp("ws-1", "tp-1");
+    expect(b.filas.find((f) => f.entrega?.id === "en-zeta")!.ia).toEqual({ estado: "PROPUESTA", alertas: 1, notaIa: 7, detenidaPorTope: false });
+    expect(b.filas.find((f) => f.estudiante.id === "e-alba2")!.ia).toBeNull();
+    expect(b.iaTp).toEqual({ fallaComun: [], costoUsd: 0.04, corregirConIa: false });
+  });
+
+  it("entregaParaCorregir trae la propuesta vigente y el último guardado de la docente", async () => {
+    sembrarIa();
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "" }, 7, false);
+    const z = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(z.ia).toMatchObject({ estado: "PROPUESTA", notaIa: 7, vigente: true });
+    expect(z.ia?.propuesta?.devolucion).toBe("Buen trabajo");
+    expect(z.correccion?.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it("aprobar con una propuesta guardada deja la diferencia (sin cambios) y las decisiones", async () => {
+    sembrarIa();
+    const r = await S.guardarCorreccion(
+      "ws-1",
+      "en-zeta",
+      { puntajes, notaFinal: "", devolucion: "Buen trabajo", decisionesFuera: { f1: "SUMA" } },
+      7,
+      true,
+    );
+    expect(r).toEqual({ ok: true });
+    const ia = d("docenteCorreccionIa")[0]!;
+    expect(ia.decisionesFuera).toEqual({ f1: "SUMA" });
+    // 0,6 × 8 + 0,4 × 6 = 7,2 → 7, igual a la propuesta.
+    expect(ia.diferencia).toMatchObject({ sinCambios: true, difNota: 0 });
+  });
+
+  it("aprobar cambiando un puntaje deja la diferencia con cambios", async () => {
+    sembrarIa();
+    const otros = { c1: { puntaje: "9", comentario: "Bien" }, c2: { puntaje: "6", comentario: "" } };
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes: otros, notaFinal: "", devolucion: "Buen trabajo" }, 7, true);
+    expect(d("docenteCorreccionIa")[0]!.diferencia).toMatchObject({ sinCambios: false, consignas: { c1: { difPuntaje: 1 } } });
+  });
+
+  it("guardar sin aprobar guarda las decisiones pero no la diferencia", async () => {
+    sembrarIa();
+    await S.guardarCorreccion("ws-1", "en-zeta", { puntajes, notaFinal: "", devolucion: "", decisionesFuera: { f1: "RESTA" } }, 7, false);
+    const ia = d("docenteCorreccionIa")[0]!;
+    expect(ia.decisionesFuera).toEqual({ f1: "RESTA" });
+    expect(ia.diferencia).toBeNull();
+  });
+
+  it("si la corrección no se guarda, tampoco las decisiones (R10)", async () => {
+    sembrarIa();
+    const r = await S.guardarCorreccion(
+      "ws-1",
+      "en-zeta",
+      { puntajes: { c1: { puntaje: "11", comentario: "" } }, notaFinal: "", devolucion: "", decisionesFuera: { f1: "SUMA" } },
+      7,
+      false,
+    );
+    expect(r.ok).toBe(false);
+    expect(d("docenteCorreccionIa")[0]!.decisionesFuera).toEqual({});
   });
 });

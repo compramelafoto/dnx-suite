@@ -1,19 +1,26 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@repo/db";
+import { leerDatosToma, leerDatosTomaAlumno, type DatosToma, type DatosTomaAlumno } from "./exif";
 import { datosDeLaDocente, estudiantesDeLaCuenta } from "./cuentas-servidor";
 import {
   MAX_BYTES_FOTO,
+  MAX_EPIGRAFE,
   MAX_FOTOS_ENTREGA,
   TIPOS_FOTO,
   claveDeFoto,
+  claveDeSubidaFoto,
   esClaveDeEntrega,
+  esClaveDeSubidaEntrega,
   esTarde,
   extensionDeTipoFoto,
+  leerTipoTp,
   puedeEditarEntrega,
   type EstadoEntrega,
+  type TipoTp,
 } from "./tp";
-import { borrarFoto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
+import { borrarFoto, guardarFotoLimpia, leerObjeto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
+import { limpiarFoto } from "./tp-foto-limpia";
 
 /**
  * TP con entrega en línea, del lado del estudiante (menor de edad). El estudiante SIEMPRE sale de
@@ -41,6 +48,8 @@ const ERR = {
   FOTO_NO_EXISTE: "No encontramos esa foto. Volvé a cargar la página.",
   ORDEN: "Las fotos cambiaron mientras ordenabas. Volvé a cargar la página.",
   SIN_FOTOS: "Subí al menos una foto antes de entregar.",
+  FOTO_ILEGIBLE: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG.",
+  NO_ES_FOTOGRAFIA: "Este trabajo práctico no es de fotografía: sus fotos no llevan epígrafe ni datos de toma.",
 } as const;
 
 // ── Quién es y qué TP ────────────────────────────────────────────────────────────────────────
@@ -50,6 +59,7 @@ type Contexto = {
     id: string;
     evaluacionId: string;
     codigo: string;
+    tipo: TipoTp;
     consignaGeneral: string | null;
     entregaHasta: Date | null;
     cerradoAt: Date | null;
@@ -76,6 +86,7 @@ async function resolver(codigo: string, userId: number): Promise<{ estado: "NO_E
       id: tp.id,
       evaluacionId: tp.evaluacionId,
       codigo: tp.codigo,
+      tipo: leerTipoTp(tp.tipo),
       consignaGeneral: tp.consignaGeneral,
       entregaHasta: tp.entregaHasta,
       cerradoAt: tp.cerradoAt,
@@ -141,6 +152,25 @@ async function marcarBorrador(tx: Prisma.TransactionClient, entregaId: string) {
   if (r.count === 0) throw new EntregaAprobada();
 }
 
+/**
+ * Dentro de la transacción de un cambio de TEXTO (epígrafe o datos de toma escritos): la entrega
+ * NO vuelve a BORRADOR, porque las fotos son las mismas y el alumno no tiene que acordarse de tocar
+ * «Entregar» otra vez para corregir un epígrafe. Sólo se mueve la marca de modificación: la
+ * docente que tenía abierta la versión anterior no puede aprobarla, y una corrección automática en
+ * marcha ve que la entrega cambió. Devuelve si la entrega sigue ENTREGADA (para volver a corregirla).
+ * Si la docente la aprobó entre la lectura y la escritura, lanza como `marcarBorrador`.
+ */
+async function marcarCambioDeTexto(tx: Prisma.TransactionClient, entregaId: string): Promise<boolean> {
+  const actual = await tx.docenteEntrega.findFirst({ where: { id: entregaId }, select: { estado: true } });
+  if (!actual || (actual.estado !== "BORRADOR" && actual.estado !== "ENTREGADA")) throw new EntregaAprobada();
+  const r = await tx.docenteEntrega.updateMany({
+    where: { id: entregaId, estado: actual.estado },
+    data: { updatedAt: new Date() },
+  });
+  if (r.count === 0) throw new EntregaAprobada();
+  return actual.estado === "ENTREGADA";
+}
+
 /** Corre la transacción; si la entrega quedó aprobada en el medio, devuelve el error para el estudiante. */
 async function enTransaccion(fn: (tx: Prisma.TransactionClient) => Promise<void>): Promise<Resultado> {
   try {
@@ -164,6 +194,7 @@ export type VistaTp =
       estado: "OK";
       tp: {
         codigo: string;
+        tipo: TipoTp;
         titulo: string;
         consignaGeneral: string | null;
         /** «AAAA-MM-DD». */
@@ -179,7 +210,15 @@ export type VistaTp =
         entregadaAt: string | null;
         tarde: boolean;
         reentregaHabilitada: boolean;
-        fotos: { id: string; url: string; orden: number }[];
+        fotos: {
+          id: string;
+          url: string;
+          orden: number;
+          epigrafe: string | null;
+          /** Sacados del archivo al subirlo; nunca GPS ni series. */
+          datosToma: DatosToma | null;
+          datosTomaAlumno: DatosTomaAlumno | null;
+        }[];
       } | null;
       /** Sólo con la entrega APROBADA. */
       correccion: {
@@ -221,7 +260,15 @@ export async function verTp(codigo: string, userId: number): Promise<VistaTp> {
       entregadaAt: entrega.entregadaAt?.toISOString() ?? null,
       tarde: entrega.tarde,
       reentregaHabilitada: entrega.reentregaHabilitada,
-      fotos: await Promise.all(archivos.map(async (a) => ({ id: a.id, orden: a.orden, url: await urlVistaFoto(a.clave) }))),
+      fotos: await Promise.all(archivos.map(async (a) => ({
+          id: a.id,
+          orden: a.orden,
+          url: await urlVistaFoto(a.clave),
+          epigrafe: a.epigrafe ?? null,
+          // Con el lector (no con un cast): sólo las claves de datos de toma, con su tipo.
+          datosToma: leerDatosToma(a.datosToma),
+          datosTomaAlumno: leerDatosTomaAlumno(a.datosTomaAlumno),
+        }))),
     };
     if (entrega.estado === "APROBADA") {
       const c = await prisma.docenteCorreccion.findFirst({ where: { entregaId: entrega.id } });
@@ -244,6 +291,7 @@ export async function verTp(codigo: string, userId: number): Promise<VistaTp> {
     estado: "OK",
     tp: {
       codigo: tp.codigo,
+      tipo: tp.tipo,
       titulo: tp.titulo,
       consignaGeneral: tp.consignaGeneral,
       entregaHasta: fechaIso(tp.entregaHasta),
@@ -277,7 +325,10 @@ export async function pedirSubidaFoto(
   const entrega = p.entrega!;
   const cuantas = await prisma.docenteEntregaArchivo.count({ where: { entregaId: entrega.id } });
   if (cuantas >= MAX_FOTOS_ENTREGA) return { ok: false, error: ERR.MAXIMO };
-  const clave = claveDeFoto(p.ctx.tp.id, entrega.id, randomUUID(), tipo);
+  // TP de fotografía: el original (con GPS) va al prefijo de subidas, que vence solo en R2 si la
+  // confirmación no llega nunca. Un TP escrito sube directo a la clave definitiva, como siempre.
+  const nuevaClave = p.ctx.tp.tipo === "FOTOGRAFIA" ? claveDeSubidaFoto : claveDeFoto;
+  const clave = nuevaClave(p.ctx.tp.id, entrega.id, randomUUID(), tipo);
   return { ok: true, clave, url: await urlSubidaFoto(clave, tipo, tamano) };
 }
 
@@ -285,46 +336,99 @@ export async function pedirSubidaFoto(
  * Da por subida una foto: la clave tiene que ser de SU entrega, el objeto tiene que existir en el
  * almacén y pesar lo permitido (si no, se borra). Queda última en el orden.
  */
-export async function confirmarFoto(codigo: string, userId: number, clave: string): Promise<Resultado> {
+export async function confirmarFoto(codigo: string, userId: number, claveOriginal: string): Promise<Resultado> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.CLAVE_AJENA };
-  if (!esClaveDeEntrega(clave, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
+  const limpiar = p.ctx.tp.tipo === "FOTOGRAFIA";
+  // Fotografía: sólo una subida de SU entrega (nunca una clave definitiva, que no pasaría por la
+  // limpieza). Escrito: la clave definitiva de su entrega, como siempre.
+  const deSuEntrega = limpiar ? esClaveDeSubidaEntrega : esClaveDeEntrega;
+  if (!deSuEntrega(claveOriginal, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
 
-  const ya = await prisma.docenteEntregaArchivo.findFirst({ where: { clave } });
+  const ya = await prisma.docenteEntregaArchivo.findFirst({ where: { clave: claveOriginal } });
   if (ya) return ya.entregaId === entrega.id ? { ok: true } : { ok: false, error: ERR.CLAVE_AJENA };
 
-  const tamano = await tamanoFoto(clave);
+  const tamano = await tamanoFoto(claveOriginal);
   if (tamano === null) return { ok: false, error: ERR.NO_LLEGO };
   if (tamano <= 0 || tamano > MAX_BYTES_FOTO) {
-    await borrarFoto(clave);
+    await borrarFoto(claveOriginal);
     return { ok: false, error: tamano <= 0 ? ERR.NO_LLEGO : ERR.TAMANO };
   }
   const fotos = await fotosDe(entrega.id);
   if (fotos.length >= MAX_FOTOS_ENTREGA) {
-    await borrarFoto(clave);
+    await borrarFoto(claveOriginal);
     return { ok: false, error: ERR.MAXIMO };
   }
-  const tipo = TIPOS_FOTO.find((t) => clave.endsWith(`.${extensionDeTipoFoto(t)}`))!;
+  const tipo = TIPOS_FOTO.find((t) => claveOriginal.endsWith(`.${extensionDeTipoFoto(t)}`))!;
   const orden = fotos.reduce((m, f) => Math.max(m, f.orden), 0) + 1;
+  // TP de fotografía: se leen los datos de toma y el archivo se reescribe SIN metadatos (GPS,
+  // series, dueño). Pasa siempre, también con fotos que el navegador achicó: el injerto copia el
+  // APP1 entero. Si no se puede leer la foto, no se guarda.
+  //
+  // La versión limpia va a una clave NUEVA y se borra la subida: la URL firmada de subida sigue
+  // valiendo 10 minutos sobre la clave original, y si la limpia se guardara ahí un PUT posterior
+  // (reintento o a propósito) la pisaría con el original con GPS. Con clave nueva, un PUT tardío
+  // deja un objeto suelto sin fila, que nadie ve ni firma. Consecuencia aceptada: reintentar
+  // `confirmarFoto` con la clave original después de un éxito responde «La foto no llegó»
+  // (el objeto ya no existe); el cliente confirma una sola vez después del PUT.
+  // La clave nueva se deriva de la original (no es al azar): dos confirmaciones a la vez llegan
+  // a la MISMA clave y la clave única de la fila deja pasar una sola (sin filas duplicadas).
+  let clave = claveOriginal;
+  let tamanoFinal = tamano;
+  let datosToma: DatosToma | null = null;
+  if (limpiar) {
+    // La limpia va bajo el prefijo normal (`registro-docente/tp/…`), nunca bajo el de subidas.
+    clave = claveDeFoto(p.ctx.tp.id, entrega.id, `l-${createHash("sha256").update(claveOriginal).digest("hex").slice(0, 32)}`, tipo);
+    try {
+      const limpia = await limpiarFoto(await leerObjeto(claveOriginal), tipo);
+      await guardarFotoLimpia(clave, tipo, limpia.bytes);
+      tamanoFinal = limpia.bytes.length;
+      datosToma = limpia.datosToma;
+    } catch (err) {
+      // Otra confirmación a la vez ya la dejó lista (la fila existe): no hay nada que deshacer.
+      if (await prisma.docenteEntregaArchivo.findFirst({ where: { clave } })) return { ok: true };
+      console.error("[registro-docente] no se pudo limpiar la foto", claveOriginal, err);
+      for (const k of [claveOriginal, clave]) {
+        try {
+          await borrarFoto(k);
+        } catch (e) {
+          console.error("[registro-docente] no se pudo borrar la foto del almacén", k, e);
+        }
+      }
+      return { ok: false, error: ERR.FOTO_ILEGIBLE };
+    }
+  }
   let r: Resultado;
   try {
     r = await enTransaccion(async (tx) => {
       await marcarBorrador(tx, entrega.id);
-      await tx.docenteEntregaArchivo.create({ data: { entregaId: entrega.id, clave, orden, tipo, tamano } });
+      await tx.docenteEntregaArchivo.create({
+        data: {
+          entregaId: entrega.id,
+          clave,
+          orden,
+          tipo,
+          tamano: tamanoFinal,
+          ...(datosToma ? { datosToma: datosToma as Prisma.InputJsonObject } : {}),
+        },
+      });
     });
   } catch (e) {
     // Dos confirmaciones de la misma foto a la vez: la otra ya la guardó.
     if (esClaveRepetida(e)) return { ok: true };
     throw e;
   }
-  if (!r.ok) {
-    // Aprobada en el medio: la foto no se guardó, así que el archivo sobra.
+  // Aprobada en el medio: la foto no se guardó, así que el archivo (y la subida) sobran.
+  // Con la fila creada, sólo sobra la subida original (con metadatos): se borra.
+  const sobran = r.ok ? (limpiar ? [claveOriginal] : []) : limpiar ? [clave, claveOriginal] : [clave];
+  for (const k of sobran) {
     try {
-      await borrarFoto(clave);
+      await borrarFoto(k);
     } catch (err) {
-      console.error("[registro-docente] no se pudo borrar la foto del almacén", clave, err);
+      // Un objeto suelto en el bucket privado, sin fila: no se expone.
+      console.error("[registro-docente] no se pudo borrar la foto del almacén", k, err);
     }
   }
   return r;
@@ -357,6 +461,40 @@ export async function quitarFoto(codigo: string, userId: number, archivoId: stri
   return { ok: true };
 }
 
+/**
+ * Epígrafe y datos de toma escritos por el alumno, de una foto de SU entrega (mismas reglas que
+ * quitar). A diferencia de quitar, agregar u ordenar fotos, NO devuelve la entrega a BORRADOR
+ * (`marcarCambioDeTexto`). Si la entrega estaba enviada, devuelve `entregaIdACorregir` para que la
+ * acción la vuelva a mandar a la corrección automática con el texto nuevo.
+ */
+export async function guardarDatosFoto(
+  codigo: string,
+  userId: number,
+  archivoId: string,
+  d: { epigrafe: string | null; datosTomaAlumno: unknown },
+): Promise<{ ok: true; entregaIdACorregir?: string } | { ok: false; error: string }> {
+  const p = await paraEditar(codigo, userId);
+  if (!p.ok) return p;
+  if (p.ctx.tp.tipo !== "FOTOGRAFIA") return { ok: false, error: ERR.NO_ES_FOTOGRAFIA };
+  const entrega = p.entrega;
+  if (!entrega) return { ok: false, error: ERR.FOTO_NO_EXISTE };
+  const archivo = await prisma.docenteEntregaArchivo.findFirst({ where: { id: archivoId, entregaId: entrega.id } });
+  if (!archivo) return { ok: false, error: ERR.FOTO_NO_EXISTE };
+  // Un texto larguísimo no falla: se recorta.
+  const epigrafe = (typeof d.epigrafe === "string" ? d.epigrafe : "").trim().slice(0, MAX_EPIGRAFE) || null;
+  const alumno = leerDatosTomaAlumno(d.datosTomaAlumno);
+  let sigueEntregada = false;
+  const r = await enTransaccion(async (tx) => {
+    sigueEntregada = await marcarCambioDeTexto(tx, entrega.id);
+    await tx.docenteEntregaArchivo.update({
+      where: { id: archivo.id },
+      data: { epigrafe, datosTomaAlumno: alumno ? (alumno as Prisma.InputJsonObject) : Prisma.DbNull },
+    });
+  });
+  if (!r.ok || !sigueEntregada) return r;
+  return { ok: true, entregaIdACorregir: entrega.id };
+}
+
 /** Recibe los ids de TODAS las fotos de su entrega, en el orden nuevo. */
 export async function ordenarFotos(codigo: string, userId: number, idsEnOrden: string[]): Promise<Resultado> {
   const p = await paraEditar(codigo, userId);
@@ -379,15 +517,22 @@ export async function ordenarFotos(codigo: string, userId: number, idsEnOrden: s
 
 // ── Entregar ─────────────────────────────────────────────────────────────────────────────────
 
-export async function entregar(codigo: string, userId: number): Promise<Resultado> {
+/**
+ * `recienEntregada` es true sólo para la pulsación que la pasó a ENTREGADA (la que manda a
+ * corregir); si ya estaba enviada, false. El estudiante no se entera de nada más.
+ */
+export type ResultadoEntregar = { ok: true; entregaId: string; recienEntregada: boolean } | { ok: false; error: string };
+
+export async function entregar(codigo: string, userId: number): Promise<ResultadoEntregar> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.SIN_FOTOS };
   const cuantas = await prisma.docenteEntregaArchivo.count({ where: { entregaId: entrega.id } });
   if (cuantas === 0) return { ok: false, error: ERR.SIN_FOTOS };
+  const yaEnviada = { ok: true, entregaId: entrega.id, recienEntregada: false } as const;
   // Ya enviada y sin cambios desde entonces (cualquier cambio la vuelve a BORRADOR): nada que hacer.
-  if (entrega.estado === "ENTREGADA") return { ok: true };
+  if (entrega.estado === "ENTREGADA") return yaEnviada;
   const ahora = new Date();
   // Sólo desde BORRADOR: si en el medio la docente la aprobó, no se pisa la aprobación.
   const r = await prisma.docenteEntrega.updateMany({
@@ -397,9 +542,9 @@ export async function entregar(codigo: string, userId: number): Promise<Resultad
   if (r.count === 0) {
     const ahoraEs = await prisma.docenteEntrega.findFirst({ where: { id: entrega.id }, select: { estado: true } });
     // Dos toques de «Entregar» a la vez: la otra ya la envió.
-    return ahoraEs?.estado === "ENTREGADA" ? { ok: true } : { ok: false, error: ERR.APROBADA };
+    return ahoraEs?.estado === "ENTREGADA" ? yaEnviada : { ok: false, error: ERR.APROBADA };
   }
-  return { ok: true };
+  return { ok: true, entregaId: entrega.id, recienEntregada: true };
 }
 
 // ── Portal: los TP de la cuenta ──────────────────────────────────────────────────────────────

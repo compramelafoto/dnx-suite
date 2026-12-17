@@ -56,6 +56,10 @@ const B = vi.hoisted(() => {
         t().filter((x) => cumple(nombre, x, a.where)).map((x) => conInclude(nombre, x, a.include)),
       count: async (a: { where?: Record<string, unknown> } = {}) => t().filter((x) => cumple(nombre, x, a.where)).length,
       create: async (a: { data: Fila }) => {
+        // Clave única de la foto, como en la base real.
+        if (nombre === "docenteEntregaArchivo" && t().some((x) => x.clave === a.data.clave)) {
+          throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
+        }
         anota("create");
         const f = { id: `${nombre}-${++n}`, ...a.data };
         t().push(f);
@@ -100,6 +104,8 @@ const B = vi.hoisted(() => {
     docenteEntregaArchivo: tabla("docenteEntregaArchivo"),
     docenteCorreccion: tabla("docenteCorreccion"),
     docenteNota: tabla("docenteNota"),
+    // Lo del estudiante nunca lee la corrección automática: cualquier uso revienta el test.
+    docenteCorreccionIa: new Proxy({}, { get: () => () => { throw new Error("el estudiante no puede leer DocenteCorreccionIa"); } }),
     $transaction: async <T,>(fn: (tx: unknown) => Promise<T>): Promise<T> => fn(prisma),
   };
   class Decimal {
@@ -133,6 +139,13 @@ vi.mock("./tp-almacen", () => ({
   borrarFoto: vi.fn(async (clave: string) => {
     B.bucket.delete(clave);
   }),
+  leerObjeto: vi.fn(async () => new Uint8Array([1, 2, 3])),
+  guardarFotoLimpia: vi.fn(async (clave: string, _tipo: string, bytes: Uint8Array) => {
+    B.bucket.set(clave, bytes.length);
+  }),
+}));
+vi.mock("./tp-foto-limpia", () => ({
+  limpiarFoto: vi.fn(async () => ({ bytes: new Uint8Array(40), datosToma: { camara: "Nikon D850", iso: 400 } })),
 }));
 vi.mock("./cuentas-servidor", () => ({
   datosDeLaDocente: vi.fn(async (workspaceId: string, cursoId: string) =>
@@ -156,6 +169,7 @@ vi.mock("./cuentas-servidor", () => ({
 }));
 
 const almacen = await import("./tp-almacen");
+const limpia = await import("./tp-foto-limpia");
 const S = await import("./tp-estudiante");
 
 const d = (nombre: string) => B.datos[nombre]!;
@@ -210,6 +224,9 @@ function sembrar() {
 beforeEach(() => {
   sembrar();
   vi.mocked(almacen.borrarFoto).mockClear();
+  vi.mocked(almacen.leerObjeto).mockClear();
+  vi.mocked(almacen.guardarFotoLimpia).mockClear();
+  vi.mocked(limpia.limpiarFoto).mockClear();
 });
 
 /** Entrega propia en tp-1 con `fotos` fotos ya confirmadas. */
@@ -266,6 +283,7 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.tp).toEqual({
       codigo: "LUZLUZLU",
+      tipo: "ESCRITO",
       titulo: "TP Luz",
       consignaGeneral: "Sacá fotos",
       entregaHasta: "2026-12-10",
@@ -291,8 +309,8 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.entrega?.id).toBe("en-yo");
     expect(v.entrega?.fotos).toEqual([
-      { id: "f1", orden: 1, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f1.jpg" },
-      { id: "f2", orden: 2, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f2.jpg" },
+      { id: "f1", orden: 1, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f1.jpg", epigrafe: null, datosToma: null, datosTomaAlumno: null },
+      { id: "f2", orden: 2, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f2.jpg", epigrafe: null, datosToma: null, datosTomaAlumno: null },
     ]);
   });
 
@@ -322,6 +340,23 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.correccion).toBeNull();
     expect(JSON.stringify(v)).not.toContain("Muy bien");
+  });
+
+  it("con una propuesta de la corrección automática sin aprobar no devuelve nota, comentarios ni devolución", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    (B.datos.docenteCorreccionIa ??= []).push({
+      id: "ia",
+      entregaId: "en-yo",
+      estado: "PROPUESTA",
+      notaIa: new B.Decimal(9),
+      propuesta: { consignas: [{ consignaId: "c1", puntaje: 9, comentario: "Comentario de la propuesta" }], devolucion: "Devolución de la propuesta" },
+    });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.correccion).toBeNull();
+    const texto = JSON.stringify(v);
+    expect(texto).not.toContain("de la propuesta");
+    expect(texto).not.toContain("notaIa");
   });
 
   it("APROBADA pero con la corrección sin aprobadaAt: tampoco devuelve nota ni corrección", async () => {
@@ -500,6 +535,223 @@ describe("confirmarFoto", () => {
   });
 });
 
+describe("confirmarFoto en un TP de fotografía", () => {
+  const ponerFotografia = () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+  };
+
+  it("limpia SIEMPRE el archivo, lo reemplaza y guarda los datos de toma y el tamaño nuevo", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(almacen.leerObjeto).toHaveBeenCalledWith(clave);
+    expect(limpia.limpiarFoto).toHaveBeenCalledWith(expect.any(Uint8Array), "image/jpeg");
+    // La versión limpia va a una clave NUEVA y la subida original se borra.
+    expect(almacen.guardarFotoLimpia).toHaveBeenCalledWith(expect.not.stringMatching(clave), "image/jpeg", expect.any(Uint8Array));
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+    expect(B.bucket.has(clave)).toBe(false);
+    const filas = d("docenteEntregaArchivo");
+    expect(filas).toHaveLength(1);
+    const fila = filas[0]!;
+    expect(fila.clave).not.toBe(clave);
+    expect(fila.clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/.+\.jpg$/);
+    expect(B.bucket.has(fila.clave as string)).toBe(true);
+    expect(fila).toMatchObject({ tamano: 40, datosToma: { camara: "Nikon D850", iso: 400 } });
+    // Reintentar con la clave original ya no encuentra el objeto: «no llegó», sin fila nueva.
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toMatchObject({ ok: false });
+    expect(d("docenteEntregaArchivo")).toHaveLength(1);
+  });
+
+  it("si la limpieza falla, borra la foto y devuelve el error, sin guardar nada", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    vi.mocked(limpia.limpiarFoto).mockRejectedValueOnce(new Error("sharp"));
+    const r = await S.confirmarFoto("LUZLUZLU", USUARIO, clave);
+    expect(r).toEqual({ ok: false, error: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG." });
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+    expect(almacen.guardarFotoLimpia).not.toHaveBeenCalled();
+    expect(d("docenteEntregaArchivo")).toEqual([]);
+  });
+
+  it("dos confirmaciones a la vez no dejan una fila duplicada", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    const [x, y] = await Promise.all([S.confirmarFoto("LUZLUZLU", USUARIO, clave), S.confirmarFoto("LUZLUZLU", USUARIO, clave)]);
+    expect([x.ok, y.ok].filter(Boolean).length).toBeGreaterThanOrEqual(1);
+    expect(d("docenteEntregaArchivo")).toHaveLength(1);
+  });
+
+  it("un TP escrito no lee el objeto ni lo reemplaza, y no guarda datos de toma", async () => {
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(almacen.leerObjeto).not.toHaveBeenCalled();
+    expect(almacen.guardarFotoLimpia).not.toHaveBeenCalled();
+    expect(limpia.limpiarFoto).not.toHaveBeenCalled();
+    const fila = d("docenteEntregaArchivo").find((a) => a.clave === clave)!;
+    expect(fila.tamano).toBe(700);
+    expect(fila.datosToma ?? null).toBeNull();
+  });
+
+  it("pedirSubidaFoto firma el PUT bajo el prefijo de subidas (con vencimiento en R2)", async () => {
+    ponerFotografia();
+    const r = await S.pedirSubidaFoto("LUZLUZLU", USUARIO, "image/jpeg", 500);
+    if (!r.ok) throw new Error(r.error);
+    const entrega = d("docenteEntrega").find((e) => e.estudianteId === "e-yo")!;
+    expect(r.clave.startsWith("registro-docente/tp-subidas/")).toBe(true);
+    expect(r.clave).toMatch(new RegExp(`^registro-docente/tp-subidas/tp-1/${entrega.id}/[^/]+\\.jpg$`));
+    expect(almacen.urlSubidaFoto).toHaveBeenCalledWith(r.clave, "image/jpeg", 500);
+  });
+
+  it("la versión limpia NO queda bajo el prefijo de subidas, y la subida se borra", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    const fila = d("docenteEntregaArchivo")[0]!;
+    expect((fila.clave as string).startsWith("registro-docente/tp-subidas/")).toBe(false);
+    expect(fila.clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/l-[0-9a-f]{32}\.jpg$/);
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+  });
+
+  it("confirmarFoto rechaza una clave fuera del prefijo de subidas, aunque sea de SU entrega", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const normal = "registro-docente/tp/tp-1/en-yo/a-mano.jpg";
+    B.bucket.set(normal, 100);
+    B.escrituras.length = 0;
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, normal)).toEqual({ ok: false, error: "Esa foto no es de tu entrega." });
+    expect(B.escrituras).toEqual([]);
+    expect(almacen.leerObjeto).not.toHaveBeenCalled();
+    expect(almacen.borrarFoto).not.toHaveBeenCalled();
+  });
+
+  it("confirmarFoto rechaza una subida de otra entrega", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    d("docenteEntrega").push({ id: "en-compa", tpId: "tp-1", estudianteId: "e-compa", estado: "BORRADOR", entregadaAt: null, tarde: false, reentregaHabilitada: false });
+    const ajena = "registro-docente/tp-subidas/tp-1/en-compa/x.jpg";
+    B.bucket.set(ajena, 100);
+    B.escrituras.length = 0;
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, ajena)).toMatchObject({ ok: false });
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("un TP escrito sigue firmando y confirmando con la clave de siempre", async () => {
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/[^/]+\.jpg$/);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(d("docenteEntregaArchivo")[0]!.clave).toBe(clave);
+    // Y una subida del prefijo de fotografía no le sirve.
+    const subida = "registro-docente/tp-subidas/tp-1/en-yo/x.jpg";
+    B.bucket.set(subida, 100);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, subida)).toMatchObject({ ok: false });
+  });
+
+  it("verTp muestra tipo, epígrafe y datos de toma de cada foto", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 1);
+    Object.assign(d("docenteEntregaArchivo")[0]!, { epigrafe: "Mi foto", datosToma: { iso: 100 }, datosTomaAlumno: { tiempo: "1/60" } });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.tp.tipo).toBe("FOTOGRAFIA");
+    expect(v.entrega?.fotos[0]).toMatchObject({ epigrafe: "Mi foto", datosToma: { iso: 100 }, datosTomaAlumno: { tiempo: "1/60" } });
+  });
+});
+
+describe("verTp lee los datos de toma guardados con el lector, no con un cast", () => {
+  it("deja afuera claves que no son datos de toma (GPS, serie) y tipos equivocados", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+    entregaConFotos("BORRADOR", 2);
+    Object.assign(d("docenteEntregaArchivo")[0]!, {
+      datosToma: { iso: 100, tiempo: "1/60 s", latitud: "-32,9", BodySerialNumber: "123", camara: 7 },
+      datosTomaAlumno: { tiempo: "1/60", otro: "x" },
+    });
+    Object.assign(d("docenteEntregaArchivo")[1]!, { datosToma: "no es un objeto", datosTomaAlumno: [1, 2] });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.entrega?.fotos[0]!.datosToma).toEqual({ iso: 100, tiempo: "1/60 s" });
+    expect(v.entrega?.fotos[0]!.datosTomaAlumno).toEqual({ tiempo: "1/60" });
+    expect(v.entrega?.fotos[1]!.datosToma).toBeNull();
+    expect(v.entrega?.fotos[1]!.datosTomaAlumno).toBeNull();
+  });
+});
+
+describe("guardarDatosFoto", () => {
+  beforeEach(() => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+  });
+
+  it("en un TP escrito devuelve un error claro y no escribe", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "ESCRITO";
+    entregaConFotos("BORRADOR", 1);
+    B.escrituras.length = 0;
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: { tiempo: "1/60" } });
+    expect(r).toEqual({ ok: false, error: "Este trabajo práctico no es de fotografía: sus fotos no llevan epígrafe ni datos de toma." });
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("un epígrafe larguísimo se recorta sin fallar", async () => {
+    entregaConFotos("BORRADOR", 1);
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: `  ${"y".repeat(100_000)}`, datosTomaAlumno: null });
+    expect(r).toEqual({ ok: true });
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBe("y".repeat(200));
+  });
+
+  it("recorta el epígrafe a 200 y guarda los datos del alumno validados", async () => {
+    entregaConFotos("BORRADOR", 1);
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "x".repeat(300), datosTomaAlumno: { tiempo: "1/60", iso: "x".repeat(50), otro: "no" } });
+    expect(r).toEqual({ ok: true });
+    const fila = d("docenteEntregaArchivo")[0]!;
+    expect((fila.epigrafe as string).length).toBe(200);
+    expect(fila.datosTomaAlumno).toEqual({ tiempo: "1/60", iso: "x".repeat(20) });
+  });
+
+  it("epígrafe vacío o null queda null", async () => {
+    entregaConFotos("BORRADOR", 1);
+    await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "   ", datosTomaAlumno: null });
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBeNull();
+  });
+
+  it("rechaza un archivo de otra entrega y no escribe", async () => {
+    entregaConFotos("BORRADOR", 1);
+    d("docenteEntrega").push({ id: "en-compa", tpId: "tp-1", estudianteId: "e-compa", estado: "BORRADOR", entregadaAt: null, tarde: false, reentregaHabilitada: false });
+    d("docenteEntregaArchivo").push({ id: "ajena", entregaId: "en-compa", clave: "registro-docente/tp/tp-1/en-compa/x.jpg", orden: 1, tipo: "image/jpeg", tamano: 1 });
+    B.escrituras.length = 0;
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "ajena", { epigrafe: "hola", datosTomaAlumno: null });
+    expect(r).toMatchObject({ ok: false });
+    expect(B.escrituras).toEqual([]);
+    expect(d("docenteEntregaArchivo").find((a) => a.id === "ajena")!.epigrafe ?? null).toBeNull();
+  });
+
+  it("en una entrega enviada no la devuelve a borrador y pide volver a corregirla", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    const en = d("docenteEntrega").find((e) => e.id === "en-yo")!;
+    en.updatedAt = new Date("2026-01-01T00:00:00Z");
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "Bici a 1/1000", datosTomaAlumno: null });
+    expect(r).toEqual({ ok: true, entregaIdACorregir: "en-yo" });
+    expect(en.estado).toBe("ENTREGADA");
+    // Se mueve la marca de modificación: la docente no aprueba la versión que tenía abierta.
+    expect((en.updatedAt as Date).getTime()).toBeGreaterThan(new Date("2026-01-01T00:00:00Z").getTime());
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBe("Bici a 1/1000");
+  });
+
+  it("en borrador queda en borrador y no pide corregir", async () => {
+    entregaConFotos("BORRADOR", 1);
+    expect(await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: null })).toEqual({ ok: true });
+    expect(d("docenteEntrega").find((e) => e.id === "en-yo")!.estado).toBe("BORRADOR");
+  });
+
+  it("en una entrega aprobada no deja cambiar", async () => {
+    entregaConFotos("APROBADA", 1);
+    expect(await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: null })).toMatchObject({ ok: false });
+  });
+});
+
 describe("quitarFoto", () => {
   it("borra la fila y el archivo, y renumera el orden", async () => {
     entregaConFotos("BORRADOR", 3);
@@ -573,7 +825,7 @@ describe("entregar", () => {
 
   it("pone ENTREGADA con fecha, tarde según la fecha límite y apaga la reentrega", async () => {
     entregaConFotos("BORRADOR", 1, { reentregaHabilitada: true });
-    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true });
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: true });
     const e = d("docenteEntrega")[0]!;
     expect(e.estado).toBe("ENTREGADA");
     expect(e.entregadaAt).toBeInstanceOf(Date);
@@ -601,7 +853,14 @@ describe("entregar", () => {
     enElMedio("docenteEntregaArchivo", "count", () => {
       d("docenteEntrega")[0]!.estado = "ENTREGADA";
     });
-    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true });
+    // La otra pulsación es la que la entregó (y la manda a corregir).
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: false });
+  });
+
+  it("el segundo toque de «Entregar» devuelve recienEntregada: false", async () => {
+    entregaConFotos("BORRADOR", 1);
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toMatchObject({ ok: true, recienEntregada: true });
+    expect(await S.entregar("LUZLUZLU", USUARIO)).toEqual({ ok: true, entregaId: "en-yo", recienEntregada: false });
   });
 
   it("una entrega APROBADA no se vuelve a entregar", async () => {
@@ -644,5 +903,14 @@ describe("tpsDeLaCuenta", () => {
 
   it("una cuenta sin cursos no tiene TP", async () => {
     expect(await S.tpsDeLaCuenta(999)).toEqual([]);
+  });
+});
+
+describe("privacidad: lo del estudiante no lee la corrección automática", () => {
+  it("tp-estudiante.ts no menciona docenteCorreccionIa ni importa módulos tp-ia", async () => {
+    const { readFileSync } = await import("node:fs");
+    const fuente = readFileSync(new URL("./tp-estudiante.ts", import.meta.url), "utf8");
+    expect(fuente).not.toMatch(/correccionIa/i);
+    expect(fuente).not.toMatch(/from\s+["'][^"']*tp-ia/);
   });
 });
