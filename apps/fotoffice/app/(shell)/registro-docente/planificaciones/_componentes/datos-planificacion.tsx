@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { Plus } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { Tarjeta } from "@/components/docente/tarjeta";
 import { NIVELES, NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
 import { crearPlanificacionAction, editarPlanificacionAction } from "../planificacion-actions";
 import { EstadoGuardado, useAutoguardado, useAvisoAlSalir, useBorrador } from "./autoguardado";
@@ -22,6 +25,46 @@ export function DatosPlanificacion({ pid, inicial }: { pid?: string; inicial?: D
   return pid && inicial ? <EditarDatos pid={pid} inicial={inicial} /> : <NuevaPlanificacion />;
 }
 
+const sinSuscripcion = () => () => {};
+
+function leerHayBorrador(): boolean {
+  try {
+    return window.localStorage.getItem(CLAVE_BORRADOR) !== null;
+  } catch {
+    return false; // bloqueado: arranca cerrado
+  }
+}
+
+/**
+ * «Nueva planificación»: un botón primario que despliega el formulario. Si en este navegador quedó un
+ * borrador sin crear, arranca abierto para que no quede escondido.
+ */
+export function NuevaPlanificacionDesplegable() {
+  // null: todavía no se tocó el botón, y manda lo que haya en el navegador.
+  const [elegido, setAbierto] = useState<boolean | null>(null);
+  const hayBorrador = useSyncExternalStore(sinSuscripcion, leerHayBorrador, () => false);
+  const abierto = elegido ?? hayBorrador;
+  if (!abierto) {
+    return (
+      <Boton variante="primario" icono={Plus} onClick={() => setAbierto(true)}>
+        Nueva planificación
+      </Boton>
+    );
+  }
+  return (
+    <Tarjeta
+      titulo="Nueva planificación"
+      acciones={
+        <Boton variante="secundario" onClick={() => setAbierto(false)}>
+          Cerrar
+        </Boton>
+      }
+    >
+      <NuevaPlanificacion />
+    </Tarjeta>
+  );
+}
+
 function EditarDatos({ pid, inicial }: { pid: string; inicial: Datos }) {
   const [d, setD] = useState<Datos>(inicial);
   const { estado, error, guardarYa } = useAutoguardado(d, async (v) =>
@@ -29,9 +72,9 @@ function EditarDatos({ pid, inicial }: { pid: string; inicial: Datos }) {
   );
   return (
     <Campos d={d} cambiar={(campo, valor) => setD((x) => ({ ...x, [campo]: valor }))} onSubmit={() => void guardarYa()}>
-      <button className="fo-btn fo-btn-secondary text-sm" disabled={estado === "guardando" || estado === "al-dia"}>
+      <Boton type="submit" variante="secundario" disabled={estado === "guardando" || estado === "al-dia"}>
         Guardar ahora
-      </button>
+      </Boton>
       <EstadoGuardado estado={estado} error={error} onReintentar={() => void guardarYa()} />
     </Campos>
   );
@@ -56,18 +99,18 @@ function NuevaPlanificacion() {
 
   return (
     <Campos d={d} cambiar={(campo, valor) => setD((x) => ({ ...x, [campo]: valor }))} onSubmit={crear}>
-      <button className="fo-btn fo-btn-primary text-sm" disabled={pendiente}>
+      <Boton type="submit" variante="primario" disabled={pendiente}>
         {pendiente ? "Creando…" : "Crear planificación"}
-      </button>
+      </Boton>
       {recuperado && sucio ? (
-        <span className="text-sm text-[var(--fo-muted)]">
+        <span className="text-sm text-[var(--doc-texto-2)]">
           Recuperamos lo que habías escrito. Apretá «Crear planificación» para guardarla.{" "}
-          <button type="button" className="underline" onClick={borrar}>
+          <button type="button" className="min-h-10 underline sm:min-h-0" onClick={borrar}>
             Descartar
           </button>
         </span>
       ) : sucio ? (
-        <span className="text-sm text-[var(--fo-muted)]">Todavía no está creada: apretá «Crear planificación».</span>
+        <span className="text-sm text-[var(--doc-texto-2)]">Todavía no está creada: apretá «Crear planificación».</span>
       ) : null}
       <div className="w-full">
         <MensajeError error={error} />

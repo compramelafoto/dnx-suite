@@ -1,6 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ExternalLink, Paperclip } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { MAX_MATERIALES_POR_CLASE, validarArchivoMaterial } from "@/lib/registro-docente/planificacion";
 import {
   agregarMaterialTextoAction,
@@ -37,16 +42,19 @@ function peso(bytes: number | null): string {
 export function Materiales({ pid, claseId, materiales, puedeEditar }: { pid: string; claseId: string; materiales: MaterialVista[]; puedeEditar: boolean }) {
   const lleno = materiales.length >= MAX_MATERIALES_POR_CLASE;
   return (
-    <section className="fo-card space-y-4 p-5">
-      <h2 className="text-lg font-semibold">Material</h2>
+    <Tarjeta titulo="Material" punto="celeste" className="space-y-3">
       {materiales.length ? (
-        <ul className="divide-y rounded border border-[var(--fo-border)]">
+        <ul className="divide-y divide-[var(--doc-borde)] rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]">
           {materiales.map((m) => (
             <FilaMaterial key={m.id} pid={pid} claseId={claseId} material={m} puedeEditar={puedeEditar} />
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--fo-muted)]">Todavía no hay material en esta clase.</p>
+        <Vacio
+          icono={Paperclip}
+          titulo="Todavía no hay material en esta clase"
+          texto={puedeEditar ? "Subí un PDF o una imagen, o agregá un enlace o una referencia." : "Cuando se cargue, va a aparecer acá."}
+        />
       )}
       {puedeEditar ? (
         lleno ? (
@@ -55,7 +63,7 @@ export function Materiales({ pid, claseId, materiales, puedeEditar }: { pid: str
           <AgregarMaterial pid={pid} claseId={claseId} />
         )
       ) : null}
-    </section>
+    </Tarjeta>
   );
 }
 
@@ -67,13 +75,21 @@ function FilaMaterial({ pid, claseId, material: m, puedeEditar }: { pid: string;
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <span className="mr-2 rounded bg-[var(--fo-surface-muted)] px-1.5 py-0.5 text-xs">{TIPO[m.tipo] ?? m.tipo}</span>
+          <Etiqueta tono="piedra" className="mr-2">
+            {TIPO[m.tipo] ?? m.tipo}
+          </Etiqueta>
           <span className="font-medium">{m.titulo}</span>
-          {detalle ? <span className="block break-words text-sm text-[var(--fo-muted)]">{detalle}</span> : null}
+          {detalle ? <span className="block break-words text-sm text-[var(--doc-texto-2)]">{detalle}</span> : null}
         </div>
         <div className="flex items-center gap-1">
           {href ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-secondary text-xs">
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-[30px]"
+            >
+              <ExternalLink aria-hidden className="size-4 shrink-0" />
               Ver
             </a>
           ) : null}
@@ -150,7 +166,7 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
   }
 
   return (
-    <form onSubmit={enviar} className="grid gap-3 rounded border border-[var(--fo-border)] p-3">
+    <form onSubmit={enviar} className="grid gap-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] p-3">
       <div role="radiogroup" aria-label="Tipo de material" className="flex flex-wrap gap-2">
         {(["ARCHIVO", "ENLACE", "REFERENCIA"] as const).map((t) => (
           <button
@@ -162,7 +178,7 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
               setModo(t);
               setError(null);
             }}
-            className={`rounded-full border px-3 py-1.5 text-sm ${modo === t ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] font-medium" : "border-[var(--fo-border)] text-[var(--fo-muted)]"}`}
+            className={`min-h-10 rounded-full border px-3 py-1.5 text-sm transition-colors duration-200 motion-reduce:transition-none sm:min-h-0 ${modo === t ? "border-[var(--doc-primario)] bg-[var(--doc-primario-suave)] font-semibold text-[var(--doc-primario)]" : "border-[var(--doc-borde-campo)] text-[var(--doc-texto-2)] hover:bg-[var(--doc-barra)]"}`}
           >
             {t === "ARCHIVO" ? "Subir un archivo" : t === "ENLACE" ? "Agregar un enlace" : "Agregar una referencia"}
           </button>
@@ -213,10 +229,10 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button className="fo-btn fo-btn-primary text-sm" disabled={pendiente}>
+        <Boton type="submit" variante="primario" disabled={pendiente}>
           {pendiente ? "Guardando…" : modo === "ARCHIVO" ? "Subir" : "Agregar"}
-        </button>
-        {estado ? <span className="text-sm text-[var(--fo-muted)]">{estado}</span> : null}
+        </Boton>
+        {estado ? <span className="text-sm text-[var(--doc-texto-2)]">{estado}</span> : null}
       </div>
       <MensajeError error={error} />
     </form>

@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Upload } from "lucide-react";
+import { Ayuda } from "@/components/docente/ayuda";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
@@ -10,6 +12,10 @@ import { DatosPlanificacion } from "../_componentes/datos-planificacion";
 import { EditorUnidades, type UnidadResumen } from "../_componentes/editor-unidades";
 
 export const dynamic = "force-dynamic";
+
+// Un enlace con la forma del Boton secundario del kit (Boton es un <button> y acá se navega).
+const ENLACE_SECUNDARIO =
+  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3.5 py-2 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-0";
 
 export default async function PlanificacionPage({ params }: { params: Promise<{ pid: string }> }) {
   const { workspace, puedeEditar } = await requireRegistro("MANAGE");
@@ -38,7 +44,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <Link href="/registro-docente/planificaciones" className="text-sm text-[var(--fo-muted)]">
+      <Link href="/registro-docente/planificaciones" className="text-sm text-[var(--doc-texto-2)]">
         ← Planificaciones
       </Link>
       <PageHeader
@@ -47,7 +53,8 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         actions={
           puedeEditar ? (
             <>
-              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className="fo-btn fo-btn-secondary text-sm">
+              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={ENLACE_SECUNDARIO}>
+                <Upload aria-hidden className="size-4 shrink-0" />
                 Publicar en la biblioteca
               </Link>
               <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} />
@@ -58,7 +65,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
 
       {cursos.length ? (
         <p className="text-sm">
-          <span className="text-[var(--fo-muted)]">La siguen: </span>
+          <span className="text-[var(--doc-texto-2)]">La siguen: </span>
           {cursos.map((c, i) => (
             <span key={c.id}>
               {i ? ", " : ""}
@@ -71,8 +78,15 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
       ) : null}
 
       {puedeEditar ? (
-        <details className="fo-card p-5">
-          <summary className="cursor-pointer font-semibold">Datos de la planificación</summary>
+        <Ayuda resumen="Arrastrá desde la manija para reordenar unidades y clases. Todo se guarda solo.">
+          Para pasar una clase a otra unidad, abrí el ⋯ de la clase y elegí «Mover a otra unidad…»: queda al final de esa
+          unidad. Tocá el título de una clase para cargar sus temas, la tarea, el TP y el material.
+        </Ayuda>
+      ) : null}
+
+      {puedeEditar ? (
+        <details className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4">
+          <summary className="flex min-h-10 cursor-pointer items-center text-[14.5px] font-bold text-[var(--doc-texto)] sm:min-h-0">Datos de la planificación</summary>
           <div className="mt-3">
             <DatosPlanificacion
               pid={plan.id}

@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Upload } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { Tarjeta } from "@/components/docente/tarjeta";
 import { MensajeError, useAccion } from "../../_componentes/usar-accion";
 import { publicarVersionAction } from "../../../biblioteca/biblioteca-actions";
 import { EnlaceParaCopiar } from "../../../biblioteca/_componentes/botones-version";
@@ -43,24 +46,23 @@ export function PublicarVersion({
 
   if (publicada) {
     return (
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="text-lg font-semibold">¡Listo! Publicaste la versión {publicada.numero}</h2>
+      <Tarjeta titulo={`¡Listo! Publicaste la versión ${publicada.numero}`} className="space-y-3">
         <p className="text-sm">
           {visibilidad === "PUBLICA"
             ? "Ya aparece en la biblioteca. También la podés compartir con este enlace:"
             : "No aparece en la biblioteca: sólo la ve quien tenga este enlace (y una cuenta docente)."}
         </p>
         <EnlaceParaCopiar token={publicada.token} />
-        <button type="button" className="fo-btn fo-btn-ghost text-sm" onClick={() => setPublicada(null)}>
+        <Boton variante="secundario" onClick={() => setPublicada(null)}>
           Publicar otra versión
-        </button>
-      </section>
+        </Boton>
+      </Tarjeta>
     );
   }
 
   return (
     <form
-      className="fo-card space-y-5 p-5"
+      className="space-y-5 rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4"
       onSubmit={(e) => {
         e.preventDefault();
         correr(
@@ -119,8 +121,8 @@ export function PublicarVersion({
                   <input type="checkbox" checked={confirmados.has(a.id)} onChange={(e) => marcar(a.id, e.target.checked)} />
                   <span>
                     <span className="font-medium">{a.titulo}</span>
-                    {a.nombreArchivo ? <span className="text-[var(--fo-muted)]"> · {a.nombreArchivo}</span> : null}
-                    <span className="block text-[var(--fo-muted)]">{a.clase} · Es material mío o de uso libre</span>
+                    {a.nombreArchivo ? <span className="text-[var(--doc-texto-2)]"> · {a.nombreArchivo}</span> : null}
+                    <span className="block text-[var(--doc-texto-2)]">{a.clase} · Es material mío o de uso libre</span>
                   </span>
                 </label>
               </li>
@@ -133,14 +135,14 @@ export function PublicarVersion({
         <input type="checkbox" checked={mantener} onChange={(e) => setMantener(e.target.checked)} />
         <span>
           <strong>Mantener también las versiones anteriores</strong>
-          <span className="block text-[var(--fo-muted)]">Si no lo marcás, las versiones anteriores que están en la biblioteca se retiran y queda sólo esta.</span>
+          <span className="block text-[var(--doc-texto-2)]">Si no lo marcás, las versiones anteriores que están en la biblioteca se retiran y queda sólo esta.</span>
         </span>
       </label>
 
       <MensajeError error={error} />
-      <button className="fo-btn fo-btn-primary" disabled={pendiente}>
+      <Boton type="submit" variante="primario" icono={Upload} disabled={pendiente}>
         {pendiente ? "Publicando…" : "Publicar"}
-      </button>
+      </Boton>
     </form>
   );
 }

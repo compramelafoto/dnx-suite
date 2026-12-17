@@ -1,11 +1,18 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { Plus, X } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { BotonIcono } from "@/components/docente/boton-icono";
 import type { TpModelo } from "@/lib/registro-docente/planificacion";
 import { guardarClaseAction } from "../planificacion-actions";
 import { EstadoGuardado, useAutoguardado } from "./autoguardado";
 
 const MAX_CONSIGNAS = 10;
+
+/** Bloque del formulario con la forma de Tarjeta del kit (un <fieldset> para poder deshabilitarlo entero). */
+const BLOQUE = "grid gap-3 rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4";
+const LEYENDA = "px-1 text-[14.5px] font-bold text-[var(--doc-texto)]";
 
 type Consigna = { texto: string; peso: string };
 export type ClaseEditable = { id: string; unidadId: string; titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null };
@@ -86,7 +93,7 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
 
   return (
     <form onSubmit={enviar} className="space-y-4">
-      <fieldset disabled={soloLectura} className="fo-card grid gap-3 p-5">
+      <fieldset disabled={soloLectura} className={BLOQUE}>
         <label>
           <span className="fo-label">Título</span>
           <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} className="fo-input w-full" />
@@ -97,18 +104,18 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
         </label>
       </fieldset>
 
-      <fieldset disabled={soloLectura} className="fo-card grid gap-3 p-5">
-        <legend className="px-1 text-lg font-semibold">Para los alumnos</legend>
+      <fieldset disabled={soloLectura} className={BLOQUE}>
+        <legend className={LEYENDA}>Para los alumnos</legend>
         <label>
           <span className="fo-label">Tarea (opcional)</span>
           <textarea rows={3} maxLength={8000} value={tarea} onChange={(e) => setTarea(e.target.value)} className="fo-input w-full" />
         </label>
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex min-h-10 items-center gap-2 text-sm sm:min-h-0">
           <input type="checkbox" checked={conTp} onChange={(e) => setConTp(e.target.checked)} />
           Esta clase tiene un TP modelo
         </label>
         {conTp ? (
-          <div className="grid gap-3 rounded border border-[var(--fo-border)] p-3">
+          <div className="grid gap-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] p-3">
             <label>
               <span className="fo-label">Título del TP</span>
               <input required maxLength={160} value={tpTitulo} onChange={(e) => setTpTitulo(e.target.value)} className="fo-input w-full" />
@@ -133,26 +140,24 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
                     className="fo-input w-full"
                   />
                 </label>
-                <button
-                  type="button"
-                  className="fo-btn fo-btn-ghost text-xs"
+                <BotonIcono
+                  icono={X}
+                  etiqueta={`Quitar la consigna ${i + 1}`}
                   disabled={consignas.length === 1}
                   onClick={() => setConsignas((xs) => xs.filter((_, k) => k !== i))}
-                >
-                  Quitar
-                </button>
+                />
               </div>
             ))}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                className="fo-btn fo-btn-secondary text-xs"
+              <Boton
+                variante="secundario"
+                icono={Plus}
                 disabled={consignas.length >= MAX_CONSIGNAS}
                 onClick={() => setConsignas((xs) => [...xs, { texto: "", peso: "" }])}
               >
                 Agregar consigna
-              </button>
-              <p aria-live="polite" className={`text-sm font-medium ${suma === 100 ? "text-[var(--fo-success)]" : "text-[var(--fo-danger)]"}`}>
+              </Boton>
+              <p aria-live="polite" className={`text-sm font-medium ${suma === 100 ? "text-[var(--doc-primario)]" : "text-[var(--doc-peligro)]"}`}>
                 Suman {suma} %{suma === 100 ? "" : " (tienen que sumar 100 %)"}
               </p>
             </div>
@@ -160,7 +165,7 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
         ) : null}
       </fieldset>
 
-      <fieldset disabled={soloLectura} className="fo-card grid gap-2 border-dashed p-5">
+      <fieldset disabled={soloLectura} className="grid gap-2 rounded-[var(--doc-radio-tarjeta)] border border-dashed border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] p-4">
         <label>
           <span className="fo-label">Mis notas (sólo vos las ves)</span>
           <textarea
@@ -177,9 +182,9 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
 
       {puedeEditar ? (
         <div className="flex flex-wrap items-center gap-3">
-          <button className="fo-btn fo-btn-secondary text-sm" disabled={estado === "guardando" || estado === "al-dia"}>
+          <Boton type="submit" variante="secundario" disabled={estado === "guardando" || estado === "al-dia"}>
             Guardar ahora
-          </button>
+          </Boton>
           <EstadoGuardado estado={estado} error={error} onReintentar={() => void guardarYa()} />
         </div>
       ) : null}
