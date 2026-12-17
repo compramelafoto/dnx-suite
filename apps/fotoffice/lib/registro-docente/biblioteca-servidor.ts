@@ -347,6 +347,7 @@ export async function copiarVersion(workspaceId: string, a: { id: string } | { t
               titulo: c.titulo,
               temas: c.temas,
               tarea: c.tarea,
+              paraTraer: c.paraTraer ?? null,
               tpModelo: c.tpModelo ? (c.tpModelo as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
               notasPrivadas: null,
             },

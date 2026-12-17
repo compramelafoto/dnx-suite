@@ -8,14 +8,14 @@ import { EstadoGuardado, useAutoguardado } from "./autoguardado";
 const MAX_CONSIGNAS = 10;
 
 type Consigna = { texto: string; peso: string };
-export type ClaseEditable = { id: string; unidadId: string; titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null };
+export type ClaseEditable = { id: string; unidadId: string; titulo: string; temas: string; tarea: string | null; paraTraer: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null };
 
 function pesoEntero(v: string): number {
   const n = Number(v);
   return Number.isInteger(n) ? n : NaN;
 }
 
-type Valores = { titulo: string; temas: string; tarea: string; notas: string; conTp: boolean; tpTitulo: string; consignas: Consigna[] };
+type Valores = { titulo: string; temas: string; tarea: string; paraTraer: string; notas: string; conTp: boolean; tpTitulo: string; consignas: Consigna[] };
 
 /** Lo que se manda al servidor, o el motivo por el que todavía no se puede guardar. */
 type DatosClase = Parameters<typeof guardarClaseAction>[3];
@@ -26,7 +26,7 @@ type DatosClase = Parameters<typeof guardarClaseAction>[3];
  */
 function armarClase(v: Valores): { ok: true; datos: DatosClase } | { ok: false; error: string; parcial?: Omit<DatosClase, "tpModelo"> } {
   if (!v.titulo.trim()) return { ok: false, error: "la clase necesita un título." };
-  const resto = { titulo: v.titulo, temas: v.temas, tarea: v.tarea || null, notasPrivadas: v.notas || null };
+  const resto = { titulo: v.titulo, temas: v.temas, tarea: v.tarea || null, paraTraer: v.paraTraer || null, notasPrivadas: v.notas || null };
   let tpModelo: TpModelo | null = null;
   if (v.conTp) {
     const suma = v.consignas.reduce((s, c) => s + (Number.isFinite(pesoEntero(c.peso)) ? pesoEntero(c.peso) : 0), 0);
@@ -47,6 +47,7 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
   const [titulo, setTitulo] = useState(clase.titulo);
   const [temas, setTemas] = useState(clase.temas);
   const [tarea, setTarea] = useState(clase.tarea ?? "");
+  const [paraTraer, setParaTraer] = useState(clase.paraTraer ?? "");
   const [notas, setNotas] = useState(clase.notasPrivadas ?? "");
   const [conTp, setConTp] = useState(clase.tpModelo !== null);
   const [tpTitulo, setTpTitulo] = useState(clase.tpModelo?.titulo ?? "");
@@ -56,7 +57,7 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
 
   const suma = consignas.reduce((s, c) => s + (Number.isFinite(pesoEntero(c.peso)) ? pesoEntero(c.peso) : 0), 0);
   const tpGuardado = useRef<TpModelo | null>(clase.tpModelo);
-  const valores: Valores = { titulo, temas, tarea, notas, conTp, tpTitulo, consignas };
+  const valores: Valores = { titulo, temas, tarea, paraTraer, notas, conTp, tpTitulo, consignas };
   const { estado, error, guardarYa } = useAutoguardado(
     valores,
     async (v) => {
@@ -102,6 +103,11 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
         <label>
           <span className="fo-label">Tarea (opcional)</span>
           <textarea rows={3} maxLength={8000} value={tarea} onChange={(e) => setTarea(e.target.value)} className="fo-input w-full" />
+        </label>
+        <label>
+          <span className="fo-label">Materiales para traer a clase</span>
+          <textarea rows={2} maxLength={2000} value={paraTraer} onChange={(e) => setParaTraer(e.target.value)} className="fo-input w-full" />
+          <span className="fo-helper">Lo que cada estudiante tiene que llevar (se les avisa en su panel desde la clase anterior)</span>
         </label>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={conTp} onChange={(e) => setConTp(e.target.checked)} />

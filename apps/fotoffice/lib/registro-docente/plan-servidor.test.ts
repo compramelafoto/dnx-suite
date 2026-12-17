@@ -142,7 +142,7 @@ const S = await import("./plan-servidor");
 const WS = "ws1";
 const OTRO = "ws2";
 const DATOS = { titulo: "Fotografía 4°", materia: "Fotografía", anio: "4°", nivel: "SECUNDARIO" as const, descripcion: null };
-const CLASE = { titulo: "Luz", temas: "Luz natural", tarea: null, tpModelo: null, notasPrivadas: null };
+const CLASE = { titulo: "Luz", temas: "Luz natural", tarea: null, paraTraer: null, tpModelo: null, notasPrivadas: null };
 
 const filas = (t: Tabla) => H.datos[t] as Fila[];
 const ordenes = (unidadId: string) =>
@@ -435,7 +435,26 @@ describe("materiales", () => {
   });
 });
 
+describe("paraTraer", () => {
+  it("guardarClase guarda paraTraer recortado y vacío como null", async () => {
+    await S.crearPlanificacion(WS, DATOS);
+    const u = filas("unidad")[0].id;
+    const a = await S.guardarClase(WS, u, { ...CLASE, paraTraer: "  regla  " });
+    expect(filas("clase").find((c) => c.id === a)!.paraTraer).toBe("regla");
+    await S.guardarClase(WS, u, { ...CLASE, id: a, paraTraer: "   " });
+    expect(filas("clase").find((c) => c.id === a)!.paraTraer).toBeNull();
+  });
+});
+
 describe("copiar y enganchar", () => {
+  it("copiarPlanificacion copia paraTraer", async () => {
+    const id = await S.crearPlanificacion(WS, DATOS);
+    await S.guardarClase(WS, filas("unidad")[0].id, { ...CLASE, paraTraer: "Cartulina" });
+    const nuevo = await S.copiarPlanificacion(WS, id, "Copia");
+    const plan = await S.obtenerPlanificacion(WS, nuevo);
+    expect(plan!.unidades[0].clases[0].paraTraer).toBe("Cartulina");
+  });
+
   it("copiarPlanificacion copia todo, con notas privadas y un copiarMaterial por archivo a claves nuevas", async () => {
     const id = await S.crearPlanificacion(WS, DATOS);
     const u = filas("unidad")[0].id;

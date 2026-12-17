@@ -267,6 +267,7 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
           titulo: c.titulo,
           temas: c.temas,
           tarea: c.tarea,
+          paraTraer: c.paraTraer,
           tpModelo: leerTpModelo(c.tpModelo),
           notasPrivadas: c.notasPrivadas,
           materiales: materiales
@@ -330,6 +331,7 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
               titulo: c.titulo,
               temas: c.temas,
               tarea: c.tarea,
+              paraTraer: c.paraTraer,
               tpModelo: jsonDeTp(c.tpModelo),
               notasPrivadas: c.notasPrivadas,
             },
@@ -410,7 +412,7 @@ export async function moverUnidad(workspaceId: string, unidadId: string, posicio
 export async function guardarClase(
   workspaceId: string,
   unidadId: string,
-  d: { id?: string; titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null },
+  d: { id?: string; titulo: string; temas: string; tarea: string | null; paraTraer: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null },
 ): Promise<string> {
   const unidad = await unidadDelEspacio(workspaceId, unidadId);
   let tpModelo: TpModelo | null = null;
@@ -422,6 +424,7 @@ export async function guardarClase(
     titulo: exigirTitulo(d.titulo),
     temas: d.temas.trim(),
     tarea: texto(d.tarea),
+    paraTraer: texto(d.paraTraer),
     // Prisma pide `DbNull` para dejar vacía una columna Json.
     tpModelo: tpModelo ?? Prisma.DbNull,
     notasPrivadas: texto(d.notasPrivadas),
@@ -459,6 +462,7 @@ export async function duplicarClase(workspaceId: string, claseId: string): Promi
           titulo: clase.titulo,
           temas: clase.temas,
           tarea: clase.tarea,
+          paraTraer: clase.paraTraer,
           tpModelo: jsonDeTp(clase.tpModelo),
           notasPrivadas: clase.notasPrivadas,
         },

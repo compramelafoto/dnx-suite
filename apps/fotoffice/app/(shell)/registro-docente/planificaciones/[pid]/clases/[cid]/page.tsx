@@ -57,6 +57,7 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
           titulo: clase.titulo,
           temas: clase.temas,
           tarea: clase.tarea,
+          paraTraer: clase.paraTraer,
           tpModelo: clase.tpModelo,
           notasPrivadas: clase.notasPrivadas,
         }}
