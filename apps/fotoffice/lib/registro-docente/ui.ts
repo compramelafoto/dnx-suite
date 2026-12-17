@@ -1,6 +1,9 @@
 // Lógica pura del design system docente «Cuaderno cálido».
 // Sin React ni acceso a datos: la usan los componentes de components/docente/.
 
+import { leerCelda } from "./notas";
+import type { Reglas } from "./reglas";
+
 export type TipoClase = "CLASE" | "TAREA" | "TP";
 
 /** El tipo se deduce de los campos que ya tiene la clase. El TP gana sobre la tarea. */
@@ -95,4 +98,42 @@ export function reordenar(
   const nuevos = ids.filter((id) => id !== desde);
   nuevos.splice(posicion, 0, desde);
   return { ids: nuevos, posicion };
+}
+
+export type EstadoNota = "aprobada" | "desaprobada" | null;
+
+/**
+ * Cómo está una nota según la nota de aprobación del curso (o del estudiante).
+ * Las reglas sólo definen aprobar o no: no hay una franja «en riesgo», así que no se inventa.
+ * Sin nota (o no numérica) devuelve null.
+ */
+export function estadoDeNota(nota: number | null | undefined, aprobacion: number): EstadoNota {
+  if (nota === null || nota === undefined || !Number.isFinite(nota)) return null;
+  return nota >= aprobacion ? "aprobada" : "desaprobada";
+}
+
+// Texto en el tono oscuro de cada color sobre su fondo suave (contraste mayor a 4,5:1).
+const CLASE_NOTA: Record<Exclude<EstadoNota, null>, string> = {
+  aprobada: "bg-[var(--doc-primario-suave)] text-[var(--doc-primario)]",
+  desaprobada: "bg-[var(--doc-peligro-suave)] text-[var(--doc-tp)]",
+};
+
+/** Clases de color de una nota: verde agua si aprobó, coral si no. Sin estado, nada. */
+export function claseDeNota(estado: EstadoNota): string {
+  return estado ? CLASE_NOTA[estado] : "";
+}
+
+/**
+ * Estado de lo escrito en una celda de la planilla. La nota se lleva de la escala de la evaluación
+ * (`notaMaxima`) a la del curso antes de compararla. Ausente, no entregó, exceptuado, vacío o inválido: null.
+ */
+export function estadoDeCelda(
+  texto: string,
+  notaMaxima: number,
+  reglas: Pick<Reglas, "notaAprobacion" | "notaMaxima">,
+): EstadoNota {
+  const leida = leerCelda(texto, notaMaxima);
+  if (!leida.ok || leida.vacia || leida.valor === null) return null;
+  const enEscalaDelCurso = notaMaxima > 0 ? (leida.valor / notaMaxima) * reglas.notaMaxima : leida.valor;
+  return estadoDeNota(enEscalaDelCurso, reglas.notaAprobacion);
 }

@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   reordenar,
   cercaDelLimite,
+  claseDeNota,
+  estadoDeCelda,
+  estadoDeNota,
   colorAvatar,
   iniciales,
   posicionDestino,
@@ -105,5 +108,51 @@ describe("reordenar", () => {
   it("no modifica la lista original", () => {
     reordenar(ids, "a", "c");
     expect(ids).toEqual(["a", "b", "c"]);
+  });
+});
+
+// Reglas de ejemplo: las de los modelos (reglas.ts): se aprueba con 6, escala de 1 a 10.
+const REGLAS = { notaAprobacion: 6, notaMaxima: 10 };
+
+describe("estadoDeNota", () => {
+  it("aprueba desde la nota de aprobación inclusive", () => {
+    expect(estadoDeNota(6, 6)).toBe("aprobada");
+    expect(estadoDeNota(9.5, 6)).toBe("aprobada");
+  });
+  it("desaprueba por debajo", () => {
+    expect(estadoDeNota(5.99, 6)).toBe("desaprobada");
+    expect(estadoDeNota(1, 6)).toBe("desaprobada");
+  });
+  it("sin nota no hay estado", () => {
+    expect(estadoDeNota(null, 6)).toBeNull();
+    expect(estadoDeNota(undefined, 6)).toBeNull();
+    expect(estadoDeNota(Number.NaN, 6)).toBeNull();
+  });
+});
+
+describe("claseDeNota", () => {
+  it("coral para la desaprobada y verde para la aprobada", () => {
+    expect(claseDeNota("desaprobada")).toContain("--doc-peligro-suave");
+    expect(claseDeNota("aprobada")).toContain("--doc-primario-suave");
+  });
+  it("sin estado no pinta nada", () => {
+    expect(claseDeNota(null)).toBe("");
+  });
+});
+
+describe("estadoDeCelda", () => {
+  it("una nota desaprobada tiene la clase coral y una aprobada la verde", () => {
+    expect(claseDeNota(estadoDeCelda("4", 10, REGLAS))).toContain("--doc-peligro-suave");
+    expect(claseDeNota(estadoDeCelda("8", 10, REGLAS))).toContain("--doc-primario-suave");
+  });
+  it("lleva la nota a la escala del curso antes de comparar", () => {
+    expect(estadoDeCelda("2,5", 5, REGLAS)).toBe("desaprobada"); // 2,5 sobre 5 = 5 sobre 10
+    expect(estadoDeCelda("3", 5, REGLAS)).toBe("aprobada"); // 6 sobre 10
+  });
+  it("«8t» (entregó tarde) cuenta como 8", () => {
+    expect(estadoDeCelda("8t", 10, REGLAS)).toBe("aprobada");
+  });
+  it("especiales, vacío y texto inválido no se pintan", () => {
+    for (const t of ["A", "NE", "EX", "", "hola", "11"]) expect(estadoDeCelda(t, 10, REGLAS)).toBeNull();
   });
 });
