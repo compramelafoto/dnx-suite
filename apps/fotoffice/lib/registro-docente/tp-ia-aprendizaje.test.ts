@@ -175,6 +175,7 @@ import {
   reglasDe,
   registrarDiferencia,
   similitud,
+  textoDeFotosEjemplo,
   type CandidatoEjemplo,
 } from "./tp-ia-aprendizaje";
 import {
@@ -495,6 +496,24 @@ describe("ejemplosPara: TP de fotografía", () => {
     sembrarCorreccionFoto({ workspaceId: "w1", materia: "Taller", aprobadaPor: 1, dia: 1, fotos });
     const [e] = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Taller", excluirEntregaId: "nada", objetivo, tipo: "FOTOGRAFIA" });
     expect(e!.respuesta.length).toBeLessThanOrEqual(MAX_CARACTERES_RESPUESTA_EJEMPLO);
+  });
+});
+
+describe("ejemplosPara: primero tapar el nombre, después recortar", () => {
+  it("si el corte cae en medio del nombre, no queda un pedazo del nombre a la vista", async () => {
+    // Relleno para que «Martina» empiece 3 caracteres antes del corte: recortar primero dejaría «Mar…».
+    const armar = (relleno: number) => [{ epigrafe: `${"x".repeat(relleno)} Martina`, datosToma: null, datosTomaAlumno: null }];
+    const inicio = (relleno: number) => textoDeFotosEjemplo(armar(relleno)).indexOf("Martina");
+    const corte = MAX_CARACTERES_RESPUESTA_EJEMPLO - 1;
+    let relleno = 1;
+    while (inicio(relleno) < corte - 3) relleno++;
+    expect(inicio(relleno)).toBe(corte - 3);
+    sembrarCorreccionFoto({ workspaceId: "w1", materia: "Taller", aprobadaPor: 1, dia: 1, fotos: armar(relleno) });
+    const objetivo = [{ consignaId: "n", texto: "Explicá las causas de la Revolución de Mayo" }];
+    const [e] = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Taller", excluirEntregaId: "nada", objetivo, tipo: "FOTOGRAFIA" });
+    expect(e!.respuesta.length).toBeLessThanOrEqual(MAX_CARACTERES_RESPUESTA_EJEMPLO);
+    expect(e!.respuesta).not.toMatch(/Mar…$/);
+    expect(e!.respuesta).not.toContain("Mar");
   });
 });
 

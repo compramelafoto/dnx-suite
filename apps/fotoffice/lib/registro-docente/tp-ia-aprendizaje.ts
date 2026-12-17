@@ -420,7 +420,9 @@ export async function ejemplosPara(args: {
     const aprobados = leerPuntajes(cor.puntajes);
     const textoDe = new Map(cor.entrega.tp.consignas.map((c) => [c.id, c.texto]));
     const archivos = esFoto ? ((cor.entrega as { archivos?: Parameters<typeof textoDeFotosEjemplo>[0] }).archivos ?? []) : [];
-    const textoFotos = esFoto ? recortar(textoDeFotosEjemplo(archivos), MAX_CARACTERES_RESPUESTA_EJEMPLO) : "";
+    // Sin recortar acá: primero se tapa el nombre (abajo) y `elegirEjemplos` recorta después, así
+    // un corte en medio del nombre no deja un pedazo a la vista.
+    const textoFotos = esFoto ? textoDeFotosEjemplo(archivos) : "";
     for (const c of propuesta.consignas) {
       const consignaTexto = textoDe.get(c.consignaId);
       const aprobado = aprobados[c.consignaId];
