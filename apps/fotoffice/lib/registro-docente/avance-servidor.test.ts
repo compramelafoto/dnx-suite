@@ -282,7 +282,7 @@ describe("libro de temas", () => {
   it("guarda número, título y temas del momento aunque la clase se renombre o se borre", async () => {
     const x = armar();
     await marca(x.cursoA, x.c2, "2027-03-02", "COMPLETA");
-    await P.guardarClase(WS, x.u1, { id: x.c2, titulo: "Otro nombre", temas: "Otros temas", tarea: null, tpModelo: null, notasPrivadas: null });
+    await P.guardarClase(WS, x.u1, { id: x.c2, titulo: "Otro nombre", temas: "Otros temas", tarea: null, paraTraer: null, tpModelo: null, notasPrivadas: null });
     await P.borrarClase(WS, x.c2);
 
     const libro = await A.libroDeTemas(WS, x.cursoA);

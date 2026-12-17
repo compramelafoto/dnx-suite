@@ -30032,6 +30032,8 @@ model DocentePlanClase {
   titulo          String
   temas           String                @default("")
   tarea           String?
+  /// Lo que cada estudiante tiene que llevar a esa clase (se les avisa en su panel).
+  paraTraer       String?
   /// TP modelo: { titulo, consignas: [{ texto, peso }] } (ver `leerTpModelo`).
   tpModelo        Json?
   /// Sólo para la docente: nunca se publica en la biblioteca.
