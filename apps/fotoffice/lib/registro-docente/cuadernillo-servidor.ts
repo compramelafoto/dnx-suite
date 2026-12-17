@@ -76,10 +76,8 @@ const iso = (d: Date) => d.toISOString();
 export async function cuadernilloDeLaDocente(workspaceId: string, planificacionId: string, claseId?: string): Promise<ResultadoCuadernillo> {
   const noExiste: ResultadoCuadernillo = { ok: false, status: 404, error: "No encontramos la planificación" };
   try {
-    const plan = await obtenerPlanificacion(workspaceId, planificacionId);
-    if (!plan) return noExiste;
-
-    // Consulta liviana sólo para la huella: `obtenerPlanificacion` no devuelve los updatedAt.
+    // Primero la huella y después el contenido: si alguien edita en el medio, queda guardado contenido
+    // nuevo bajo una huella vieja (se rearma en el próximo pedido), nunca contenido viejo bajo huella nueva.
     const [cabecera, unidades, clases, branding, espacio] = await Promise.all([
       prisma.docentePlanificacion.findFirst({ where: { id: planificacionId, workspaceId }, select: { id: true, updatedAt: true } }),
       prisma.docentePlanUnidad.findMany({ where: { planificacionId }, select: { id: true, updatedAt: true }, orderBy: { id: "asc" } }),
@@ -93,6 +91,8 @@ export async function cuadernilloDeLaDocente(workspaceId: string, planificacionI
       select: { id: true, createdAt: true, orden: true, titulo: true, clave: true, tamano: true, url: true, referencia: true },
       orderBy: { id: "asc" },
     });
+    const plan = await obtenerPlanificacion(workspaceId, planificacionId);
+    if (!plan) return noExiste;
 
     const nombre = branding?.commercialName || espacio?.name || "";
     const lineas = [`${plan.materia} · ${plan.anio}`, ...(nombre ? [`Prof. ${nombre}`] : []), "Planificación"];

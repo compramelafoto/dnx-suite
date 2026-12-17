@@ -1,16 +1,37 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanCompleto } from "./plan-servidor";
+import type { EntradaCuadernillo } from "./cuadernillo";
 
 const H = vi.hoisted(() => ({
   tamano: vi.fn<(clave: string) => Promise<number | null>>(),
   leer: vi.fn<(clave: string) => Promise<Uint8Array>>(),
   guardar: vi.fn<(clave: string, bytes: Uint8Array, mime: string) => Promise<void>>(),
   descarga: vi.fn<(clave: string, nombre: string) => Promise<string>>(),
-  armar: vi.fn<() => Promise<Uint8Array>>(),
+  armar: vi.fn<(e: EntradaCuadernillo) => Promise<Uint8Array>>(),
+}));
+
+const P = vi.hoisted(() => ({
+  cabecera: vi.fn(),
+  unidades: vi.fn(),
+  clases: vi.fn(),
+  materiales: vi.fn(),
+  branding: vi.fn(),
+  espacio: vi.fn(),
+  obtener: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
-vi.mock("@repo/db", () => ({ prisma: {} }));
+vi.mock("@repo/db", () => ({
+  prisma: {
+    docentePlanificacion: { findFirst: P.cabecera },
+    docentePlanUnidad: { findMany: P.unidades },
+    docentePlanClase: { findMany: P.clases },
+    docentePlanMaterial: { findMany: P.materiales },
+    fotofficeWorkspaceBranding: { findUnique: P.branding },
+    workspace: { findUnique: P.espacio },
+  },
+}));
+vi.mock("./plan-servidor", () => ({ obtenerPlanificacion: P.obtener }));
 vi.mock("./plan-almacen", () => ({
   tamanoMaterial: H.tamano,
   leerArchivoMaterial: H.leer,
@@ -19,8 +40,8 @@ vi.mock("./plan-almacen", () => ({
 }));
 vi.mock("./cuadernillo", async (orig) => ({ ...(await orig<typeof import("./cuadernillo")>()), armarCuadernillo: H.armar }));
 
-import { claveCuadernillo, cuadernilloListo, entradaDesdePlan, huellaCuadernillo } from "./cuadernillo-servidor";
-import { MAX_BYTES_CUADERNILLO, type EntradaCuadernillo } from "./cuadernillo";
+import { claveCuadernillo, cuadernilloDeLaDocente, cuadernilloListo, entradaDesdePlan, huellaCuadernillo } from "./cuadernillo-servidor";
+import { MAX_BYTES_CUADERNILLO } from "./cuadernillo";
 
 const portada = { titulo: "Plan", lineas: ["Fotografía · 2027"] };
 
@@ -46,6 +67,14 @@ beforeEach(() => {
   H.guardar.mockResolvedValue(undefined);
   H.descarga.mockImplementation(async (c, n) => `https://r2/descarga/${c}?n=${n}`);
   H.armar.mockResolvedValue(new Uint8Array([37, 80, 68, 70]));
+  const f = new Date("2027-01-01T00:00:00Z");
+  P.cabecera.mockResolvedValue({ id: "p1", updatedAt: f });
+  P.unidades.mockResolvedValue([{ id: "u1", updatedAt: f }]);
+  P.clases.mockResolvedValue([{ id: "c1", updatedAt: f }]);
+  P.materiales.mockResolvedValue([]);
+  P.branding.mockResolvedValue({ commercialName: "Estudio Luz" });
+  P.espacio.mockResolvedValue({ name: "Espacio" });
+  P.obtener.mockResolvedValue(plan());
 });
 
 describe("huella y clave", () => {
@@ -125,5 +154,46 @@ describe("cuadernilloListo", () => {
     const claves = H.tamano.mock.calls.map((c) => c[0]);
     expect(claves[0]).toBe(claves[1]);
     expect(claves[2]).not.toBe(claves[0]);
+  });
+});
+
+describe("cuadernilloDeLaDocente", () => {
+  it("plan de otro espacio: 404 y no firma", async () => {
+    P.cabecera.mockResolvedValue(null);
+    P.obtener.mockResolvedValue(null);
+    const r = await cuadernilloDeLaDocente("ws1", "p1");
+    expect(r).toMatchObject({ ok: false, status: 404 });
+    expect(H.descarga).not.toHaveBeenCalled();
+  });
+  it("claseId desconocida: 404 y no firma", async () => {
+    const r = await cuadernilloDeLaDocente("ws1", "p1", "nada");
+    expect(r).toMatchObject({ ok: false, status: 404 });
+    expect(H.descarga).not.toHaveBeenCalled();
+  });
+  it("si R2 o el PDF fallan: 500 con el mensaje exacto y console.error", async () => {
+    const espia = vi.spyOn(console, "error").mockImplementation(() => {});
+    H.armar.mockRejectedValue(new Error("boom"));
+    const r = await cuadernilloDeLaDocente("ws1", "p1");
+    expect(r).toEqual({ ok: false, status: 500, error: "No pudimos armar el cuadernillo. Probá de nuevo en un rato." });
+    expect(espia).toHaveBeenCalled();
+    espia.mockRestore();
+  });
+  it("nombres de descarga: completo y por clase", async () => {
+    await cuadernilloDeLaDocente("ws1", "p1");
+    expect(H.descarga).toHaveBeenLastCalledWith(expect.any(String), "Cuadernillo - Plan.pdf");
+    await cuadernilloDeLaDocente("ws1", "p1", "c2");
+    expect(H.descarga).toHaveBeenLastCalledWith(expect.any(String), "Clase 2 - Clase 2.pdf");
+  });
+  it("la portada usa commercialName y, si falta, el nombre del espacio", async () => {
+    await cuadernilloDeLaDocente("ws1", "p1");
+    expect(H.armar.mock.calls[0][0].portada.lineas).toContain("Prof. Estudio Luz");
+    P.branding.mockResolvedValue(null);
+    await cuadernilloDeLaDocente("ws1", "p1", "c1");
+    expect(H.armar.mock.calls[1][0].portada.lineas).toContain("Prof. Espacio");
+  });
+  it("lee la huella antes que el contenido", async () => {
+    await cuadernilloDeLaDocente("ws1", "p1");
+    expect(P.cabecera.mock.invocationCallOrder[0]).toBeLessThan(P.obtener.mock.invocationCallOrder[0]);
+    expect(P.materiales.mock.invocationCallOrder[0]).toBeLessThan(P.obtener.mock.invocationCallOrder[0]);
   });
 });
