@@ -38,7 +38,7 @@
 
 **Archivos:**
 - Modificar: `packages/db/prisma/schema.prisma` (modelos `DocenteTp`, `DocenteEntregaArchivo`, `DocentePreferenciaIa`, `DocenteReglaIa`)
-- Crear: `packages/db/prisma/migrations/20270327090000_registro_docente_tp_fotografia/migration.sql`
+- Crear: `packages/db/prisma/migrations/20270329100000_registro_docente_tp_fotografia/migration.sql`
 - Modificar: `apps/fotoffice/lib/registro-docente/tp.ts`
 
 **Interfaces:**
