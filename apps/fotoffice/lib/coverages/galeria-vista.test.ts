@@ -114,6 +114,53 @@ describe("vistaDeGaleria", () => {
     expect(deps.llamadas).toHaveLength(0);
   });
 
+  test("si el enlace guardado es de la cuenta dada de baja, no se ofrece: se explica", async () => {
+    // 30 entregas apuntan a `andrespreumayr.smugmug.com`, que ya no existe. Ofrecerlo mandaba a
+    // la pantalla de error de SmugMug, que es de dónde salió el «la galería no existe».
+    const deps = depsNormales();
+    const vista = await vistaDeGaleria({
+      deliverable: {
+        ...CON_ALBUM,
+        url: "https://andrespreumayr.smugmug.com/FotoPositiva-entregas/BAR-jul15/",
+        externalAlbumUri: null,
+        externalAlbumKey: null,
+      },
+      publico: "GESTOR",
+      albumDeps: deps,
+    });
+    expect(vista.tipo).toBe("SOLO_ENLACE");
+    expect(vista.url).toBeUndefined();
+    expect(vista.texto).toContain("ya no existe");
+    expect(deps.llamadas).toHaveLength(0);
+  });
+
+  test("si en el campo del enlace hay una frase, tampoco se ofrece", async () => {
+    const vista = await vistaDeGaleria({
+      deliverable: {
+        ...CON_ALBUM,
+        url: "se suspendió el mismo día - sin aviso previo",
+        externalAlbumUri: null,
+        externalAlbumKey: null,
+      },
+      publico: "GESTOR",
+      albumDeps: depsNormales(),
+    });
+    expect(vista.tipo).toBe("SOLO_ENLACE");
+    expect(vista.url).toBeUndefined();
+    expect(vista.texto).toContain("no es una dirección");
+  });
+
+  test("sin enlace guardado, la ficha dice que no hay nada que abrir", async () => {
+    const vista = await vistaDeGaleria({
+      deliverable: { ...CON_ALBUM, url: null, externalAlbumUri: null, externalAlbumKey: null },
+      publico: "GESTOR",
+      albumDeps: depsNormales(),
+    });
+    expect(vista.tipo).toBe("SOLO_ENLACE");
+    expect(vista.url).toBeUndefined();
+    expect(vista.texto).toContain("no quedó guardado");
+  });
+
   test("si el álbum no existe la ficha no rompe: muestra el aviso", async () => {
     const vista = await vistaDeGaleria({
       deliverable: CON_ALBUM,

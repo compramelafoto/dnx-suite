@@ -109,7 +109,7 @@ export async function listRequests(input: {
       coverages: {
         select: {
           id: true,
-          deliverables: { select: { kind: true, externalAlbumKey: true } },
+          deliverables: { select: { kind: true, externalAlbumKey: true, url: true } },
         },
         orderBy: { startsAt: "asc" },
       },
@@ -170,7 +170,7 @@ export async function loadRequest(input: { workspaceId: string; id: string }) {
         orderBy: { startsAt: "asc" },
         // Las entregas, sólo para saber si alguna galería ya se puede mirar: con eso la ficha
         // ofrece «Ver la galería» arriba, en vez de obligar a entrar a la cobertura y bajar.
-        include: { deliverables: { select: { kind: true, externalAlbumKey: true } } },
+        include: { deliverables: { select: { kind: true, externalAlbumKey: true, url: true } } },
       },
     },
   });
