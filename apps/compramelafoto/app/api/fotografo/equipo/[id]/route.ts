@@ -10,7 +10,8 @@ const SIN_CACHE = { "Cache-Control": "private, no-store" };
 const ROLES = [Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER];
 
 function idValido(crudo: string): number | null {
-  return /^\d+$/.test(crudo) ? Number(crudo) : null;
+  const n = Number(crudo);
+  return /^\d+$/.test(crudo) && Number.isSafeInteger(n) && n > 0 && n <= 2147483647 ? n : null;
 }
 
 /** GET: estado del código (ESPERANDO / VINCULADO / VENCIDO) para que la PC sepa cuándo cerrar el QR. */
