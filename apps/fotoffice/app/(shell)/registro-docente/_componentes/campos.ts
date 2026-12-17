@@ -14,6 +14,6 @@ export const ETIQUETA_CAMPO = "mb-1 block text-xs font-semibold text-[var(--doc-
 /** Texto de ayuda chico debajo de un formulario. */
 export const AYUDA_CAMPO = "text-xs text-[var(--doc-texto-2)]";
 
-/** Casilla de verificación con la fila entera tocable (40 px en el celular). */
-export const FILA_CASILLA = "flex min-h-10 items-center gap-2 text-[13px] text-[var(--doc-texto)] sm:min-h-0";
+/** Casilla de verificación con la fila entera tocable (40 px en el celular). Sin color: lo pone quien la usa. */
+export const FILA_CASILLA = "flex min-h-10 items-center gap-2 text-[13px] sm:min-h-0";
 export const CASILLA = "size-4 shrink-0 accent-[var(--doc-primario)]";
