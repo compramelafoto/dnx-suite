@@ -86,8 +86,11 @@ export async function guardarTpAction(_prev: EstadoFormulario, fd: FormData): Pr
   }
 
   let id = tpId;
+  // El tipo que efectivamente quedó en el TP: al editar uno con entregas, no cambia aunque el
+  // formulario pida otro.
+  let tipo: TipoTp = leido.datos.tipo;
   try {
-    if (tpId) await T.editarTp(ctx.workspaceId, tpId, leido.datos);
+    if (tpId) tipo = await T.editarTp(ctx.workspaceId, tpId, leido.datos);
     else id = await T.crearTp(ctx.workspaceId, cursoId, leido.datos);
   } catch (e) {
     return { error: mensajeDe(e, "No se pudo guardar el TP.") };
@@ -95,8 +98,8 @@ export async function guardarTpAction(_prev: EstadoFormulario, fd: FormData): Pr
   const ok = tpId ? "TP guardado." : "TP creado. Cuando esté listo, tocá «Publicar» para que los estudiantes lo vean.";
   // La sección de la corrección automática sólo viene cuando la pantalla la mostró habilitada.
   if (g("ia_ajustes") === "1") {
-    // `tipo` es el que la pantalla estaba mostrando; el servidor igual sanea los criterios según el del TP.
-    const error = await guardarAjustesIa(ctx.workspaceId, id, ctx.userId, g, leido.datos.tipo);
+    // Los criterios se leen con el tipo que quedó en el TP; el servidor igual los sanea según ese tipo.
+    const error = await guardarAjustesIa(ctx.workspaceId, id, ctx.userId, g, tipo);
     if (error) volver(rutaTp(cursoId, id), { error: `${ok.split(".")[0]}. ${error}` });
   }
   volver(rutaTp(cursoId, id), { ok });

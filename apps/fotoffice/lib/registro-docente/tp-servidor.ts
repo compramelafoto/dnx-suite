@@ -129,7 +129,7 @@ export async function crearTp(workspaceId: string, cursoId: string, d: DatosTp):
  * no puede quedar sin consignas (lanza con el mensaje de `validarPesos`). El tipo del TP sólo
  * cambia si todavía no tiene entregas: con alguna, queda el que había y no da error.
  */
-export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): Promise<void> {
+export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): Promise<TipoTp> {
   const tp = await tpDelEspacio(workspaceId, tpId);
   if (tp.publicadoAt) {
     const v = validarPesos(d.consignas.map((c) => c.peso));
@@ -151,12 +151,14 @@ export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): P
   }
 
   const entregaHasta = d.entregaHasta ? aFecha(d.entregaHasta) : null;
-  const conEntregas = (await prisma.docenteEntrega.count({ where: { tpId } })) > 0;
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(async (tx) => {
+    // Dentro de la transacción: una entrega que llega mientras tanto también frena el cambio de tipo.
+    const conEntregas = (await tx.docenteEntrega.count({ where: { tpId } })) > 0;
     await tx.docenteEvaluacion.update({ where: { id: tp.evaluacionId }, data: { titulo: d.titulo, periodo: d.periodo, fecha: entregaHasta } });
-    await tx.docenteTp.update({
+    const guardado = await tx.docenteTp.update({
       where: { id: tpId },
       data: { consignaGeneral: d.consignaGeneral, entregaHasta, ...(conEntregas ? {} : { tipo: d.tipo }) },
+      select: { tipo: true },
     });
     if (borradas.length) await tx.docenteTpConsigna.deleteMany({ where: { tpId, id: { in: borradas } } });
     const nuevas: { tpId: string; orden: number; texto: string; peso: number; respuestaEsperada: string | null }[] = [];
@@ -166,10 +168,20 @@ export async function editarTp(workspaceId: string, tpId: string, d: DatosTp): P
       else nuevas.push({ tpId, ...data });
     }
     if (nuevas.length) await tx.docenteTpConsigna.createMany({ data: nuevas });
+    // El tipo que quedó (con entregas no cambia): el que usan los ajustes de la corrección automática.
+    return leerTipoTp(guardado.tipo);
   });
 }
 
-/** El tipo del TP más reciente del espacio (para que el formulario nuevo arranque con el que usa la docente); «ESCRITO» si no hay ninguno. */
+/**
+ * El tipo del TP más reciente del espacio (para que el formulario nuevo arranque con el que usa la
+ * docente); «ESCRITO» si no hay ninguno.
+ *
+ * Es el último del ESPACIO, no el último de la docente: ni `DocenteTp`, ni su evaluación, ni el
+ * curso guardan quién los creó. `DocenteTpIa.docenteUserId` no sirve como autor (es opcional y sólo
+ * existe si se guardaron ajustes de la corrección automática). En un espacio con varias docentes,
+ * el formulario puede arrancar con el tipo que usó otra; la docente lo cambia con un clic.
+ */
 export async function ultimoTipoTp(workspaceId: string): Promise<TipoTp> {
   const ultimo = await prisma.docenteTp.findFirst({ where: delEspacio(workspaceId), orderBy: { createdAt: "desc" }, select: { tipo: true } });
   return leerTipoTp(ultimo?.tipo);

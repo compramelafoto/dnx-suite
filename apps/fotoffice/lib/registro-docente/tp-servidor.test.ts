@@ -322,6 +322,31 @@ describe("tipo del TP", () => {
     expect(d("docenteEvaluacion").find((e) => e.id === "ev-1")).toMatchObject({ titulo: "TP Composición" });
   });
 
+  it("editarTp devuelve el tipo que quedó en el TP, no el del formulario", async () => {
+    const datos = { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" as const };
+    // Con entregas: el formulario pide FOTOGRAFIA pero queda ESCRITO.
+    expect(await S.editarTp("ws-1", "tp-1", datos)).toBe("ESCRITO");
+    sinEntregas();
+    expect(await S.editarTp("ws-1", "tp-1", datos)).toBe("FOTOGRAFIA");
+  });
+
+  it("editarTp cuenta las entregas dentro de la transacción (una que llega justo antes no deja cambiar el tipo)", async () => {
+    sinEntregas();
+    const real = B.prisma.$transaction;
+    const espia = vi.spyOn(B.prisma, "$transaction").mockImplementationOnce(async (fn) => {
+      // Un estudiante crea su entrega entre las lecturas previas y la transacción.
+      d("docenteEntrega").push({ id: "en-justo", tpId: "tp-1", estudianteId: "est-1", estado: "BORRADOR" });
+      return real(fn);
+    });
+    try {
+      const tipo = await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+      expect(tipo).toBe("ESCRITO");
+      expect(d("docenteTp").find((t) => t.id === "tp-1")!.tipo ?? "ESCRITO").toBe("ESCRITO");
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
   it("ultimoTipoTp: el del TP más reciente del espacio, o ESCRITO", async () => {
     expect(await S.ultimoTipoTp("ws-1")).toBe("ESCRITO");
     d("docenteTp").find((t) => t.id === "tp-1")!.createdAt = new Date("2026-01-01");
