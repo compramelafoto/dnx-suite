@@ -198,7 +198,7 @@ vi.mock("./servidor", async () => {
 const S = await import("./tp-ia-servidor");
 const Archivos = await import("./tp-ia-archivos");
 const Aprendizaje = await import("./tp-ia-aprendizaje");
-const { MAX_INTENTOS_IA, TOPE_COSTO_AUTOMATICO_USD } = await import("./tp-ia");
+const { CRITERIOS_GENERALES_FOTO_POR_DEFECTO, MAX_INTENTOS_IA, TOPE_COSTO_AUTOMATICO_USD } = await import("./tp-ia");
 const { MODELO_CLAUDE } = await import("../agentes/claude");
 
 /** Lo que cuesta una respuesta del cliente falso: 10 000 de entrada (USD 0,02) + 2000 de salida (USD 0,02). */
@@ -808,6 +808,128 @@ describe("correrCorreccionIa: los TP escritos no cambian", () => {
        "fallbacks": "default"
       }"
     `);
+  });
+});
+
+/** Respuesta con la forma del modo fotografía. */
+function respuestaFoto(puntajes = [10, 5, 7]): string {
+  return (
+    "```json\n" +
+    JSON.stringify({
+      consignas: puntajes.map((p, i) => ({
+        numero: i + 1,
+        evaluable: true,
+        estado: "BIEN",
+        puntaje: p,
+        comentario: `En la foto ${i + 1} se ve bien la luz.`,
+        fotos: [1],
+      })),
+      alertas: [],
+      devolucion: "Lograste una luz dura clara; probá f/2,8 para separar el fondo.",
+    }) +
+    "\n```"
+  );
+}
+
+/** Convierte el TP sembrado en uno de fotografía, con dos fotos y lo que las acompaña. */
+function sembrarFoto(opciones: Parameters<typeof sembrar>[0] & { docenteUserId?: number | null } = {}) {
+  sembrar(opciones);
+  d("docenteTp")[0]!.tipo = "FOTOGRAFIA";
+  if (opciones.docenteUserId !== undefined) d("docenteTpIa")[0]!.docenteUserId = opciones.docenteUserId;
+  Object.assign(d("docenteEntregaArchivo")[0]!, {
+    epigrafe: "Luz dura en la cocina",
+    datosToma: { tiempo: "1/250 s", diafragma: "f/8", iso: 200, camara: "Canon EOS R6", latitud: "-32,9", BodySerialNumber: "SERIE-999" },
+    datosTomaAlumno: null,
+  });
+  d("docenteEntregaArchivo").push({
+    id: "arch-2",
+    entregaId: ENT,
+    clave: `registro-docente/tp/${TP}/${ENT}/foto-2.jpg`,
+    orden: 2,
+    epigrafe: null,
+    datosToma: null,
+    datosTomaAlumno: { tiempo: "1/15", diafragma: "f/22", iso: "100" },
+  });
+}
+
+/** Todo el texto que llegó a la API en un pedido. */
+const textoDelPedido = (pedido: Pedido) => JSON.stringify(sinImagenes(pedido));
+
+describe("correrCorreccionIa: TP de fotografía", () => {
+  it("usa el sistema de fotografía, sin búsqueda, y guarda la propuesta con la nota calculada", async () => {
+    // Aunque la docente haya dejado prendidas las fuentes externas, en fotografía no se busca.
+    sembrarFoto({ criteriosTp: { fuentesExternas: true } });
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso(() => respuestaFoto());
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(r).toEqual({ estado: "PROPUESTA" });
+
+    expect(f.pedidos).toHaveLength(1);
+    const pedido = f.pedidos[0]!;
+    expect(pedido.tools).toBeUndefined();
+    const texto = textoDelPedido(pedido);
+    expect(texto).toContain("taller de fotografía para adultos");
+    expect(texto).toContain("Foto 1");
+    expect(texto).toContain("Epígrafe del alumno: «Luz dura en la cocina»");
+    expect(texto).toContain("Tiempo de exposición: 1/250 s");
+    expect(texto).toContain("Foto 2");
+    expect(texto).toContain("Sin datos de toma en el archivo.");
+    expect(texto).toContain("Datos escritos por el alumno: tiempo de exposición 1/15; diafragma f/22; ISO 100.");
+    // Lo que no es un dato de toma conocido no llega, aunque esté en la base.
+    expect(texto).not.toContain("-32,9");
+    expect(texto).not.toContain("SERIE-999");
+    // Sólo se leen las fotos de esta entrega, en orden.
+    expect(leer.mock.calls.map(([c]) => c)).toEqual([CLAVE_MATERIAL, CLAVE_FOTO, `registro-docente/tp/${TP}/${ENT}/foto-2.jpg`]);
+
+    const g = fila();
+    expect(g.estado).toBe("PROPUESTA");
+    expect(Number(g.notaIa)).toBe(7.6);
+    expect(g.criteriosUsados).toMatchObject({ tipo: "FOTOGRAFIA", reglas: ["No baja puntaje por letra fea."], ejemplos: 0 });
+    const propuesta = g.propuesta as { consignas: { consignaId: string; puntaje: number; transcripcion: string }[]; devolucion: string };
+    expect(propuesta.consignas.map((c) => [c.consignaId, c.puntaje])).toEqual([
+      ["CONSIGNA-ID-1", 10],
+      ["CONSIGNA-ID-2", 5],
+      ["CONSIGNA-ID-3", 7],
+    ]);
+    expect(propuesta.devolucion).toContain("f/2,8");
+  });
+
+  it("pide preferencias, reglas y ejemplos del modo fotografía", async () => {
+    sembrarFoto();
+    vi.mocked(Aprendizaje.preferenciasDe).mockClear();
+    vi.mocked(Aprendizaje.reglasDe).mockClear();
+    vi.mocked(Aprendizaje.ejemplosPara).mockClear();
+    await S.encolarCorreccionIa(ENT);
+    await S.correrCorreccionIa(ENT, { cliente: clienteFalso(() => respuestaFoto()).cliente, leer, ahora });
+    expect(vi.mocked(Aprendizaje.preferenciasDe)).toHaveBeenCalledWith("ws-1", 42, "FOTOGRAFIA");
+    expect(vi.mocked(Aprendizaje.reglasDe)).toHaveBeenCalledWith("ws-1", 42, "Fotografía", "FOTOGRAFIA");
+    expect(vi.mocked(Aprendizaje.ejemplosPara)).toHaveBeenCalledWith(expect.objectContaining({ tipo: "FOTOGRAFIA", docenteUserId: 42 }));
+  });
+
+  it("una respuesta con la forma de un TP escrito no sirve para un TP de fotografía", async () => {
+    sembrarFoto();
+    await S.encolarCorreccionIa(ENT);
+    // `respuestaValida` es la del modo escrito: no trae "evaluable" ni "fotos". Se pide dos veces.
+    const f = clienteFalso(() => respuestaValida());
+    const r = await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(f.pedidos).toHaveLength(2);
+    expect(r.estado).toBe("ERROR");
+    expect(fila().propuesta ?? null).toBeNull();
+  });
+
+  it("sin docente, los criterios generales son los del modo fotografía", async () => {
+    sembrarFoto({ docenteUserId: null });
+    await S.encolarCorreccionIa(ENT);
+    const f = clienteFalso(() => respuestaFoto());
+    await S.correrCorreccionIa(ENT, { cliente: f.cliente, leer, ahora });
+    expect(textoDelPedido(f.pedidos[0]!)).toContain("Se mira cada foto entera");
+    expect(fila().criteriosUsados).toMatchObject({ tipo: "FOTOGRAFIA", criteriosGenerales: CRITERIOS_GENERALES_FOTO_POR_DEFECTO, reglas: [] });
+  });
+
+  it("un TP escrito anota su tipo en los criterios usados", async () => {
+    await S.encolarCorreccionIa(ENT);
+    await S.correrCorreccionIa(ENT, { cliente: clienteFalso().cliente, leer, ahora });
+    expect(fila().criteriosUsados).toMatchObject({ tipo: "ESCRITO" });
   });
 });
 

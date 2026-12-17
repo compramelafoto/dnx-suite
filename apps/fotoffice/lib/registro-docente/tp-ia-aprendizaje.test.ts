@@ -23,6 +23,7 @@ const B = vi.hoisted(() => {
   };
   const HIJOS: Record<string, Record<string, [string, string]>> = {
     docenteTp: { consignas: ["docenteTpConsigna", "tpId"] },
+    docenteEntrega: { archivos: ["docenteEntregaArchivo", "entregaId"] },
   };
   const esObjeto = (v: unknown): v is Record<string, unknown> =>
     typeof v === "object" && v !== null && !(v instanceof Date) && !Array.isArray(v);
@@ -135,6 +136,7 @@ const B = vi.hoisted(() => {
     docenteTp: tabla("docenteTp"),
     docenteTpConsigna: tabla("docenteTpConsigna"),
     docenteEntrega: tabla("docenteEntrega"),
+    docenteEntregaArchivo: tabla("docenteEntregaArchivo"),
     docenteCorreccion: tabla("docenteCorreccion"),
     docenteCorreccionIa: tabla("docenteCorreccionIa"),
     docentePreferenciaIa: tabla("docentePreferenciaIa"),
@@ -175,7 +177,14 @@ import {
   similitud,
   type CandidatoEjemplo,
 } from "./tp-ia-aprendizaje";
-import { CRITERIOS_GENERALES_FOTO_POR_DEFECTO, CRITERIOS_GENERALES_POR_DEFECTO, MAX_REGLAS, resolverCriterios, resolverCriteriosDe } from "./tp-ia";
+import {
+  CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
+  CRITERIOS_GENERALES_POR_DEFECTO,
+  MAX_CARACTERES_RESPUESTA_EJEMPLO,
+  MAX_REGLAS,
+  resolverCriterios,
+  resolverCriteriosDe,
+} from "./tp-ia";
 import type { PropuestaIa } from "./tp-ia-respuesta";
 
 beforeEach(() => B.vaciar());
@@ -394,6 +403,82 @@ describe("ejemplosPara", () => {
     B.datos.docenteCorreccion![0]!.puntajes = { [`c1-${id}`]: { puntaje: null, comentario: "x" } };
     const r = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo: [{ consignaId: `c1-${id}`, texto: "y" }] });
     expect(r).toEqual([]);
+  });
+});
+
+/** Una corrección aprobada de un TP de fotografía: la propuesta no trae transcripción. */
+function sembrarCorreccionFoto(o: { workspaceId: string; materia: string; aprobadaPor: number; dia: number; fotos?: Fila[] }) {
+  const id = sembrarCorreccion(o);
+  B.datos.docenteTp!.find((x) => x.id === `tp-${id}`)!.tipo = "FOTOGRAFIA";
+  const ia = B.datos.docenteCorreccionIa!.find((x) => x.id === `ia-${id}`)!;
+  const p = ia.propuesta as PropuestaIa;
+  ia.propuesta = { ...p, consignas: p.consignas.map((c) => ({ ...c, transcripcion: "" })) };
+  const fotos = o.fotos ?? [
+    {
+      epigrafe: "Retrato de Martina al sol",
+      datosToma: { tiempo: "1/250 s", diafragma: "f/8", iso: 200, focal: "50 mm", camara: "Canon EOS R6", latitud: "-32,9" },
+      datosTomaAlumno: null,
+    },
+    { epigrafe: null, datosToma: null, datosTomaAlumno: { tiempo: "1/15", diafragma: "f/22" } },
+  ];
+  fotos.forEach((f, i) => B.datos.docenteEntregaArchivo!.push({ id: `arch-${id}-${i}`, entregaId: `ent-${id}`, orden: i + 1, clave: `k-${id}-${i}`, ...f }));
+  return id;
+}
+
+describe("ejemplosPara: TP de fotografía", () => {
+  const objetivo = [{ consignaId: "n", texto: "Explicá las causas de la Revolución de Mayo" }];
+
+  it("con FOTOGRAFIA filtra por tipo y espacio, sin materia", async () => {
+    const espia = vi.spyOn(B.prisma.docenteCorreccion, "findMany");
+    try {
+      await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Taller", excluirEntregaId: "nada", objetivo, tipo: "FOTOGRAFIA" });
+      const where = espia.mock.calls[0]![0]!.where as { entrega: { tp: unknown } };
+      expect(where.entrega.tp).toEqual({ tipo: "FOTOGRAFIA", evaluacion: { curso: { workspaceId: "w1" } } });
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it("sin tipo (o ESCRITO) el filtro sigue siendo el de hoy: espacio y materia", async () => {
+    const espia = vi.spyOn(B.prisma.docenteCorreccion, "findMany");
+    try {
+      await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo });
+      const args = espia.mock.calls[0]![0]!;
+      expect((args.where as { entrega: { tp: unknown } }).entrega.tp).toEqual({ evaluacion: { curso: { workspaceId: "w1", materia: "Historia" } } });
+      expect(JSON.stringify(args.include)).not.toContain("archivos");
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
+  it("la respuesta es el texto de las fotos (epígrafes y datos de toma), sin el nombre ni el GPS", async () => {
+    const foto = sembrarCorreccionFoto({ workspaceId: "w1", materia: "Taller A", aprobadaPor: 1, dia: 1 });
+    const escrito = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 2 });
+    const otroEspacio = sembrarCorreccionFoto({ workspaceId: "w2", materia: "Taller A", aprobadaPor: 1, dia: 3 });
+
+    const r = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Otra materia", excluirEntregaId: "nada", objetivo, tipo: "FOTOGRAFIA" });
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ puntaje: 9, comentario: `Comentario de ${foto}` });
+    const { respuesta } = r[0]!;
+    expect(respuesta).toContain("Foto 1");
+    expect(respuesta).toContain("«Retrato de [nombre] al sol»");
+    expect(respuesta).toContain("1/250 s");
+    expect(respuesta).toContain("f/8");
+    expect(respuesta).toContain("Foto 2");
+    expect(respuesta).toContain("1/15");
+    const texto = JSON.stringify(r);
+    for (const prohibido of ["Martina", "-32,9", `de ${escrito}`, `de ${otroEspacio}`]) expect(texto).not.toContain(prohibido);
+  });
+
+  it("el texto de las fotos se recorta al largo máximo de un ejemplo", async () => {
+    const fotos = Array.from({ length: 12 }, (_, i) => ({
+      epigrafe: `Epígrafe largo número ${i} `.repeat(8),
+      datosToma: { tiempo: "1/250 s", diafragma: "f/8", iso: 200 },
+      datosTomaAlumno: null,
+    }));
+    sembrarCorreccionFoto({ workspaceId: "w1", materia: "Taller", aprobadaPor: 1, dia: 1, fotos });
+    const [e] = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Taller", excluirEntregaId: "nada", objetivo, tipo: "FOTOGRAFIA" });
+    expect(e!.respuesta.length).toBeLessThanOrEqual(MAX_CARACTERES_RESPUESTA_EJEMPLO);
   });
 });
 

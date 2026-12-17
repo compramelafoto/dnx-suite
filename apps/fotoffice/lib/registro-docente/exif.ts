@@ -566,3 +566,51 @@ export function leerDatosTomaAlumno(v: unknown): DatosTomaAlumno | null {
   }
   return Object.keys(salida).length > 0 ? salida : null;
 }
+
+// ---------------------------------------------------------------------------
+// Datos de toma guardados en la base
+// ---------------------------------------------------------------------------
+
+const CLAVES_TEXTO_TOMA = [
+  "tiempo",
+  "diafragma",
+  "focal",
+  "focal35",
+  "compensacion",
+  "programa",
+  "medicion",
+  "flash",
+  "balanceBlancos",
+  "enfoque",
+  "distanciaSujeto",
+  "zoomDigital",
+  "escena",
+  "fecha",
+  "camara",
+  "objetivo",
+  "objetivoRango",
+  "software",
+  "orientacion",
+  "espacioColor",
+] as const satisfies readonly (keyof DatosToma)[];
+const CLAVES_NUMERO_TOMA = ["iso", "ancho", "alto"] as const satisfies readonly (keyof DatosToma)[];
+const MAX_TEXTO_TOMA_GUARDADO = 120;
+
+/**
+ * Lee `datosToma` tal como viene de la base (Json): sólo las claves de `DatosToma` con el tipo
+ * que corresponde, los textos recortados. Cualquier otra clave (GPS, serie, dueño) queda afuera.
+ */
+export function leerDatosToma(v: unknown): DatosToma | null {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
+  const o = v as Record<string, unknown>;
+  const salida: DatosToma = {};
+  for (const clave of CLAVES_TEXTO_TOMA) {
+    const t = typeof o[clave] === "string" ? (o[clave] as string).trim() : "";
+    if (t) salida[clave] = t.slice(0, MAX_TEXTO_TOMA_GUARDADO);
+  }
+  for (const clave of CLAVES_NUMERO_TOMA) {
+    const n = o[clave];
+    if (typeof n === "number" && Number.isFinite(n)) salida[clave] = n;
+  }
+  return Object.keys(salida).length > 0 ? salida : null;
+}

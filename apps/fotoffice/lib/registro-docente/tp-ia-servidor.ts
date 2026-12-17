@@ -7,6 +7,7 @@ import { presentarNota } from "./notas";
 import { obtenerCurso, reglasDeEstudiante } from "./servidor";
 import { esClaveDeEntrega, esClaveDeMaterial, notaPonderada, type TipoTp } from "./tp";
 import {
+  CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
   CRITERIOS_GENERALES_POR_DEFECTO,
   HASTA_CORRECCION_MS,
   HASTA_SUGERIR_MS,
@@ -17,13 +18,21 @@ import {
   TURNO_VENCE_MS,
   resolverCriteriosDe,
   type ClaveCriterio,
+  type ClaveCriterioFoto,
   type EstadoIa,
 } from "./tp-ia";
 import { ejemplosPara, preferenciasDe, reglasDe } from "./tp-ia-aprendizaje";
-import { adjuntosParaIa, type ResultadoAdjuntos } from "./tp-ia-archivos";
+import { adjuntosParaIa, fotosParaIa, type ResultadoAdjuntos } from "./tp-ia-archivos";
 import { leerObjeto } from "./tp-almacen";
-import { armarPedidoCorreccion, armarPedidoSugerencia, type ContextoTpIa } from "./tp-ia-pedido";
-import { parsearPropuesta, parsearSugerencia, type SugerenciaIa } from "./tp-ia-respuesta";
+import {
+  armarPedidoCorreccion,
+  armarPedidoCorreccionFoto,
+  armarPedidoSugerencia,
+  type ContextoTpIa,
+  type ContextoTpIaFoto,
+  type PedidoIa,
+} from "./tp-ia-pedido";
+import { parsearPropuesta, parsearPropuestaFoto, parsearSugerencia, type SugerenciaIa } from "./tp-ia-respuesta";
 
 /**
  * El motor de la corrección automática: la cola en la base (`DocenteCorreccionIa`), el turno de
@@ -92,6 +101,11 @@ async function adjuntosSeguros(
   }
 }
 
+/**
+ * Criterios del docente para ese tipo de TP. Sin docente, los del sistema para ese tipo. Los
+ * criterios vuelven con las claves del tipo: quien llama los toma como `ClaveCriterio` (escrito)
+ * o `ClaveCriterioFoto` (fotografía).
+ */
 async function criteriosDeDocente(
   workspaceId: string,
   docenteUserId: number | null,
@@ -100,9 +114,12 @@ async function criteriosDeDocente(
 ) {
   const pref = docenteUserId
     ? await preferenciasDe(workspaceId, docenteUserId, tipo)
-    : { criterios: null, criteriosGenerales: CRITERIOS_GENERALES_POR_DEFECTO };
+    : {
+        criterios: null,
+        criteriosGenerales: tipo === "FOTOGRAFIA" ? CRITERIOS_GENERALES_FOTO_POR_DEFECTO : CRITERIOS_GENERALES_POR_DEFECTO,
+      };
   return {
-    criterios: resolverCriteriosDe(tipo, pref.criterios, criteriosTp) as Record<ClaveCriterio, boolean>,
+    criterios: resolverCriteriosDe(tipo, pref.criterios, criteriosTp),
     criteriosGenerales: pref.criteriosGenerales,
   };
 }
@@ -275,9 +292,13 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         entregadaAt: true,
         // Sólo para presentar la nota sugerida; nunca entra al pedido.
         estudiante: { select: { reglas: true } },
-        archivos: { select: { clave: true }, orderBy: { orden: "asc" } },
+        archivos: {
+          select: { clave: true, epigrafe: true, datosToma: true, datosTomaAlumno: true },
+          orderBy: { orden: "asc" },
+        },
         tp: {
           select: {
+            tipo: true,
             consignaGeneral: true,
             consignas: {
               select: { id: true, orden: true, texto: true, peso: true, respuestaEsperada: true },
@@ -306,11 +327,17 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
     if (ajeno) return await fallar(ARCHIVO_AJENO);
 
     const { workspaceId, materia } = tp.evaluacion.curso;
+    const tipo: TipoTp = tp.tipo === "FOTOGRAFIA" ? "FOTOGRAFIA" : "ESCRITO";
+    const esFoto = tipo === "FOTOGRAFIA";
     const docenteUserId = tpIa.docenteUserId;
     const [curso, { criterios, criteriosGenerales }, reglas, ejemplos] = await Promise.all([
       obtenerCurso(workspaceId, tp.evaluacion.cursoId),
-      criteriosDeDocente(workspaceId, docenteUserId, tpIa.criterios),
-      docenteUserId ? reglasDe(workspaceId, docenteUserId, materia).then((rs) => rs.map((r) => r.texto)) : Promise.resolve([]),
+      criteriosDeDocente(workspaceId, docenteUserId, tpIa.criterios, tipo),
+      docenteUserId
+        ? (esFoto ? reglasDe(workspaceId, docenteUserId, materia, tipo) : reglasDe(workspaceId, docenteUserId, materia)).then((rs) =>
+            rs.map((r) => r.texto),
+          )
+        : Promise.resolve([]),
       docenteUserId
         ? ejemplosPara({
             workspaceId,
@@ -318,6 +345,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
             materia,
             excluirEntregaId: entrega.id,
             objetivo: tp.consignas.map((c) => ({ consignaId: c.id, texto: c.texto })),
+            ...(esFoto ? { tipo } : {}),
           })
         : Promise.resolve([]),
     ]);
@@ -329,24 +357,35 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
     const hasta = Math.min(ahora() + HASTA_CORRECCION_MS, plazo - MARGEN_PLAZO_MS);
     if (hasta - ahora() < MINIMO_PARA_CORREGIR_MS) return await soltar("Queda poco tiempo: se corrige en la próxima vuelta.");
 
-    const ctx: ContextoTpIa = {
+    const base = {
       materia,
       consignaGeneral: tp.consignaGeneral,
       expectativas: tpIa.expectativas,
       consignas: tp.consignas.map((c) => ({ numero: c.orden, texto: c.texto, peso: c.peso, respuestaEsperada: c.respuestaEsperada })),
-      criterios,
       criteriosGenerales,
       reglas,
       ejemplos,
     };
-    const pedido = armarPedidoCorreccion(ctx, adjuntos.material, adjuntos.fotos);
+    let pedido: PedidoIa;
+    let conBusqueda: boolean;
+    if (esFoto) {
+      const ctx: ContextoTpIaFoto = { ...base, criterios: criterios as Record<ClaveCriterioFoto, boolean> };
+      pedido = armarPedidoCorreccionFoto(ctx, adjuntos.material, fotosParaIa(adjuntos.fotos, entrega.archivos));
+      // En fotografía no se busca en otras fuentes.
+      conBusqueda = false;
+    } else {
+      const ctx: ContextoTpIa = { ...base, criterios: criterios as Record<ClaveCriterio, boolean> };
+      pedido = armarPedidoCorreccion(ctx, adjuntos.material, adjuntos.fotos);
+      conBusqueda = ctx.criterios.fuentesExternas;
+    }
+    const parsear = esFoto ? parsearPropuestaFoto : parsearPropuesta;
     const res = await conversar({
       sistema: pedido.sistema,
       pedido: pedido.bloques,
       modelo: usado,
-      conBusqueda: criterios.fuentesExternas,
+      conBusqueda,
       maxBusquedas: MAX_BUSQUEDAS_IA,
-      parsear: (t) => parsearPropuesta(t, tp.consignas),
+      parsear: (t) => parsear(t, tp.consignas),
       hasta,
       deps: { cliente: opciones.cliente, ahora },
     });
@@ -369,7 +408,7 @@ export async function correrCorreccionIa(entregaId: string, opciones: OpcionesCo
         error: null,
         propuesta: propuesta as unknown as Prisma.InputJsonValue,
         notaIa,
-        criteriosUsados: { criterios, criteriosGenerales, reglas, expectativas: tpIa.expectativas, ejemplos: ejemplos.length },
+        criteriosUsados: { tipo, criterios, criteriosGenerales, reglas, expectativas: tpIa.expectativas, ejemplos: ejemplos.length },
         modelo: usado,
         uso: res.uso as unknown as Prisma.InputJsonValue,
         costoUsd: { increment: costoDe(res.uso) },
@@ -507,7 +546,8 @@ export async function sugerirCriterios(
     const adjuntos = await adjuntosSeguros(tp.materiales, [], deps.leer ?? leerObjeto);
     if (!adjuntos.ok) return { ok: false, error: adjuntos.motivo };
 
-    const { criterios, criteriosGenerales } = await criteriosDeDocente(workspaceId, tp.ia?.docenteUserId ?? null, tp.ia?.criterios ?? null);
+    const { criterios: crudos, criteriosGenerales } = await criteriosDeDocente(workspaceId, tp.ia?.docenteUserId ?? null, tp.ia?.criterios ?? null);
+    const criterios = crudos as Record<ClaveCriterio, boolean>;
     const pedido = armarPedidoSugerencia(
       {
         materia: tp.evaluacion.curso.materia,

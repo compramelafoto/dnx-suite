@@ -3,7 +3,8 @@ import { PDFDocument } from "pdf-lib";
 import sharp from "sharp";
 import { leerObjeto } from "./tp-almacen";
 import { CALIDAD_JPEG_IA, LADO_MAX_IMAGEN_IA, MAX_BYTES_PEDIDO_IA } from "./tp-ia";
-import type { AdjuntoIa } from "./tp-ia-pedido";
+import { leerDatosToma, leerDatosTomaAlumno } from "./exif";
+import type { AdjuntoIa, FotoParaIa } from "./tp-ia-pedido";
 
 /** Prepara el material y las fotos para mandarlos a la corrección automática. */
 
@@ -70,4 +71,25 @@ export async function adjuntosParaIa(
     };
   }
   return { ok: true, material: adjMaterial, fotos: adjFotos, bytes };
+}
+
+/**
+ * Las fotos de un TP de fotografía con lo que las acompaña. `adjuntos` y `archivos` vienen en el
+ * mismo orden (`orden` ascendente): el número de cada foto es su posición. Los datos se leen con
+ * cuidado porque son Json de la base.
+ */
+export function fotosParaIa(
+  adjuntos: AdjuntoIa[],
+  archivos: { epigrafe: string | null; datosToma: unknown; datosTomaAlumno: unknown }[],
+): FotoParaIa[] {
+  return adjuntos.map((a, i) => {
+    const archivo = archivos[i];
+    return {
+      ...a,
+      numero: i + 1,
+      epigrafe: archivo?.epigrafe?.trim() || null,
+      datosToma: leerDatosToma(archivo?.datosToma),
+      datosTomaAlumno: leerDatosTomaAlumno(archivo?.datosTomaAlumno),
+    };
+  });
 }

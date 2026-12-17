@@ -11,6 +11,7 @@ import {
   MAX_REGLAS,
   resolverCriteriosDe,
 } from "./tp-ia";
+import { leerDatosToma, leerDatosTomaAlumno } from "./exif";
 import type { TipoTp } from "./tp";
 import type { EjemploIa } from "./tp-ia-pedido";
 import type { PropuestaIa } from "./tp-ia-respuesta";
@@ -320,10 +321,50 @@ export async function editarRegla(
 
 const MAX_CORRECCIONES_LEIDAS = 60;
 
+/** Un dato en un solo renglón (el alumno puede escribir saltos de línea en el epígrafe). */
+const enUnRenglon = (t: string) => t.replace(/\s+/g, " ").trim();
+
+/**
+ * Lo que entregó el alumno en un TP de fotografía, sin las imágenes: por foto, su epígrafe y los
+ * datos de toma principales (del archivo; si no hay, los que escribió el alumno). Sin GPS, serie
+ * ni dueño: `leerDatosToma` sólo deja pasar las claves de `DatosToma`.
+ */
+export function textoDeFotosEjemplo(
+  archivos: { epigrafe: string | null; datosToma: unknown; datosTomaAlumno: unknown }[],
+): string {
+  return archivos
+    .map((a, i) => {
+      const partes: string[] = [];
+      const epigrafe = a.epigrafe ? enUnRenglon(a.epigrafe) : "";
+      if (epigrafe) partes.push(`«${epigrafe}»`);
+      const toma = leerDatosToma(a.datosToma);
+      const alumno = leerDatosTomaAlumno(a.datosTomaAlumno);
+      const datos: string[] = [];
+      if (toma) {
+        if (toma.tiempo) datos.push(`tiempo de exposición ${toma.tiempo}`);
+        if (toma.diafragma) datos.push(`diafragma ${toma.diafragma}`);
+        if (toma.iso !== undefined) datos.push(`ISO ${toma.iso}`);
+        if (toma.focal) datos.push(`focal ${toma.focal}`);
+      } else if (alumno) {
+        if (alumno.tiempo) datos.push(`tiempo de exposición ${alumno.tiempo}`);
+        if (alumno.diafragma) datos.push(`diafragma ${alumno.diafragma}`);
+        if (alumno.iso) datos.push(`ISO ${alumno.iso}`);
+      }
+      if (datos.length) partes.push(`${toma ? "datos de toma" : "datos escritos por el alumno"}: ${datos.map(enUnRenglon).join(", ")}`);
+      else partes.push("sin datos de toma");
+      return `Foto ${i + 1}: ${partes.join("; ")}.`;
+    })
+    .join(" ");
+}
+
 /**
  * Ejemplos para una corrección: de las últimas correcciones aprobadas por ESA docente en ESE
  * espacio y ESA materia que tengan propuesta de la IA. La respuesta es la transcripción de la IA;
  * el puntaje y el comentario, los que aprobó la docente. No se lee nada del estudiante.
+ *
+ * Con `tipo` FOTOGRAFIA se buscan los TP de fotografía del espacio, sin materia (como las reglas),
+ * y la respuesta es el texto de las fotos de esa entrega (`textoDeFotosEjemplo`), porque la
+ * propuesta de fotografía no trae transcripción.
  */
 export async function ejemplosPara(args: {
   workspaceId: string;
@@ -331,14 +372,18 @@ export async function ejemplosPara(args: {
   materia: string;
   excluirEntregaId: string;
   objetivo: { consignaId: string; texto: string }[];
+  tipo?: TipoTp;
 }): Promise<EjemploIa[]> {
+  const esFoto = args.tipo === "FOTOGRAFIA";
   const correcciones = await prisma.docenteCorreccion.findMany({
     where: {
       aprobadaPorUserId: args.docenteUserId,
       aprobadaAt: { not: null },
       entregaId: { not: args.excluirEntregaId },
       entrega: {
-        tp: { evaluacion: { curso: { workspaceId: args.workspaceId, materia: args.materia } } },
+        tp: esFoto
+          ? { tipo: "FOTOGRAFIA", evaluacion: { curso: { workspaceId: args.workspaceId } } }
+          : { evaluacion: { curso: { workspaceId: args.workspaceId, materia: args.materia } } },
         correccionIa: { propuesta: { not: Prisma.DbNull } },
       },
     },
@@ -351,6 +396,14 @@ export async function ejemplosPara(args: {
           tp: { include: { consignas: true } },
           // Sólo para tapar el nombre en los comentarios de la docente; nunca se devuelve.
           estudiante: { select: { nombre: true, apellido: true } },
+          ...(esFoto
+            ? {
+                archivos: {
+                  select: { orden: true, epigrafe: true, datosToma: true, datosTomaAlumno: true },
+                  orderBy: { orden: "asc" as const },
+                },
+              }
+            : {}),
         },
       },
     },
@@ -365,10 +418,12 @@ export async function ejemplosPara(args: {
     if (!propuesta) continue;
     const aprobados = leerPuntajes(cor.puntajes);
     const textoDe = new Map(cor.entrega.tp.consignas.map((c) => [c.id, c.texto]));
+    const archivos = esFoto ? ((cor.entrega as { archivos?: Parameters<typeof textoDeFotosEjemplo>[0] }).archivos ?? []) : [];
+    const textoFotos = esFoto ? recortar(textoDeFotosEjemplo(archivos), MAX_CARACTERES_RESPUESTA_EJEMPLO) : "";
     for (const c of propuesta.consignas) {
       const consignaTexto = textoDe.get(c.consignaId);
       const aprobado = aprobados[c.consignaId];
-      const respuesta = c.transcripcion.trim();
+      const respuesta = esFoto ? textoFotos : c.transcripcion.trim();
       if (!consignaTexto || !respuesta || typeof aprobado?.puntaje !== "number") continue;
       candidatos.push({
         consignaId: c.consignaId,

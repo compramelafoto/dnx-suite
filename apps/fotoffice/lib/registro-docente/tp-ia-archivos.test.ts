@@ -5,7 +5,7 @@ import sharp from "sharp";
 vi.mock("server-only", () => ({}));
 vi.mock("./tp-almacen", () => ({ leerObjeto: vi.fn() }));
 
-const { adjuntosParaIa, contarPaginasPdf, imagenParaIa } = await import("./tp-ia-archivos");
+const { adjuntosParaIa, contarPaginasPdf, fotosParaIa, imagenParaIa } = await import("./tp-ia-archivos");
 const { MAX_BYTES_PEDIDO_IA } = await import("./tp-ia");
 
 async function pdfDe(paginas: number): Promise<Uint8Array> {
@@ -69,5 +69,28 @@ describe("adjuntosParaIa", () => {
     if (r.ok) return;
     expect(r.motivo).toMatch(/material/);
     expect(r.motivo).toMatch(/fotos/);
+  });
+});
+
+describe("fotosParaIa", () => {
+  const adj = (b: string) => ({ tipo: "imagen" as const, mediaType: "image/jpeg", base64: b });
+
+  it("numera por la posición en el orden y suma epígrafe y datos de toma leídos con cuidado", () => {
+    const r = fotosParaIa(
+      [adj("A"), adj("B")],
+      [
+        { epigrafe: "  Atardecer  ", datosToma: { tiempo: "1/250 s", latitud: "-32" }, datosTomaAlumno: { tiempo: "1/60", iso: "" } },
+        { epigrafe: null, datosToma: null, datosTomaAlumno: null },
+      ],
+    );
+    expect(r).toEqual([
+      { ...adj("A"), numero: 1, epigrafe: "Atardecer", datosToma: { tiempo: "1/250 s" }, datosTomaAlumno: { tiempo: "1/60" } },
+      { ...adj("B"), numero: 2, epigrafe: null, datosToma: null, datosTomaAlumno: null },
+    ]);
+  });
+
+  it("un epígrafe vacío queda null", () => {
+    const [f] = fotosParaIa([adj("A")], [{ epigrafe: "   ", datosToma: "basura", datosTomaAlumno: 7 }]);
+    expect(f).toMatchObject({ epigrafe: null, datosToma: null, datosTomaAlumno: null });
   });
 });

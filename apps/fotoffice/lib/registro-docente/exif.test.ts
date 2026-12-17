@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   datosTomaDesdeExif,
   injertarExif,
+  leerDatosToma,
   leerDatosTomaAlumno,
   leerExif,
   textoDatosToma,
@@ -309,5 +310,37 @@ describe("leerDatosTomaAlumno", () => {
     expect(leerDatosTomaAlumno(null)).toBeNull();
     expect(leerDatosTomaAlumno("hola")).toBeNull();
     expect(leerDatosTomaAlumno({ tiempo: "   ", otro: "x" })).toBeNull();
+  });
+});
+
+describe("leerDatosToma (lo guardado en la base)", () => {
+  it("devuelve tal cual unos datos de toma bien formados", () => {
+    const d = { tiempo: "1/250 s", diafragma: "f/8", iso: 200, camara: "Canon EOS R6", ancho: 6000, alto: 4000 };
+    expect(leerDatosToma(d)).toEqual(d);
+  });
+
+  it("descarta claves desconocidas (GPS, serie, dueño) y valores del tipo equivocado", () => {
+    expect(
+      leerDatosToma({
+        tiempo: 5,
+        diafragma: "f/2,8",
+        iso: "400",
+        ancho: Number.NaN,
+        latitud: "-32,9",
+        BodySerialNumber: "123",
+        dueno: "Pepe",
+        camara: { marca: "x" },
+      }),
+    ).toEqual({ diafragma: "f/2,8" });
+  });
+
+  it("recorta los textos largos y saca los vacíos", () => {
+    const r = leerDatosToma({ camara: "x".repeat(500), objetivo: "   " });
+    expect(r!.camara!.length).toBeLessThanOrEqual(120);
+    expect(r).not.toHaveProperty("objetivo");
+  });
+
+  it("null, arreglos, textos u objetos vacíos → null", () => {
+    for (const v of [null, undefined, "1/250", [1, 2], {}, { latitud: 1 }]) expect(leerDatosToma(v)).toBeNull();
   });
 });
