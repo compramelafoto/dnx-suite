@@ -663,7 +663,45 @@ describe("confirmarFoto en un TP de fotografía", () => {
   });
 });
 
+describe("verTp lee los datos de toma guardados con el lector, no con un cast", () => {
+  it("deja afuera claves que no son datos de toma (GPS, serie) y tipos equivocados", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+    entregaConFotos("BORRADOR", 2);
+    Object.assign(d("docenteEntregaArchivo")[0]!, {
+      datosToma: { iso: 100, tiempo: "1/60 s", latitud: "-32,9", BodySerialNumber: "123", camara: 7 },
+      datosTomaAlumno: { tiempo: "1/60", otro: "x" },
+    });
+    Object.assign(d("docenteEntregaArchivo")[1]!, { datosToma: "no es un objeto", datosTomaAlumno: [1, 2] });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.entrega?.fotos[0]!.datosToma).toEqual({ iso: 100, tiempo: "1/60 s" });
+    expect(v.entrega?.fotos[0]!.datosTomaAlumno).toEqual({ tiempo: "1/60" });
+    expect(v.entrega?.fotos[1]!.datosToma).toBeNull();
+    expect(v.entrega?.fotos[1]!.datosTomaAlumno).toBeNull();
+  });
+});
+
 describe("guardarDatosFoto", () => {
+  beforeEach(() => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+  });
+
+  it("en un TP escrito devuelve un error claro y no escribe", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "ESCRITO";
+    entregaConFotos("BORRADOR", 1);
+    B.escrituras.length = 0;
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: { tiempo: "1/60" } });
+    expect(r).toEqual({ ok: false, error: "Este trabajo práctico no es de fotografía: sus fotos no llevan epígrafe ni datos de toma." });
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("un epígrafe larguísimo se recorta sin fallar", async () => {
+    entregaConFotos("BORRADOR", 1);
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: `  ${"y".repeat(100_000)}`, datosTomaAlumno: null });
+    expect(r).toEqual({ ok: true });
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBe("y".repeat(200));
+  });
+
   it("recorta el epígrafe a 200 y guarda los datos del alumno validados", async () => {
     entregaConFotos("BORRADOR", 1);
     const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "x".repeat(300), datosTomaAlumno: { tiempo: "1/60", iso: "x".repeat(50), otro: "no" } });

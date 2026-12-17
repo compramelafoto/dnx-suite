@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@repo/db";
-import { leerDatosTomaAlumno, type DatosToma, type DatosTomaAlumno } from "./exif";
+import { leerDatosToma, leerDatosTomaAlumno, type DatosToma, type DatosTomaAlumno } from "./exif";
 import { datosDeLaDocente, estudiantesDeLaCuenta } from "./cuentas-servidor";
 import {
   MAX_BYTES_FOTO,
@@ -49,6 +49,7 @@ const ERR = {
   ORDEN: "Las fotos cambiaron mientras ordenabas. Volvé a cargar la página.",
   SIN_FOTOS: "Subí al menos una foto antes de entregar.",
   FOTO_ILEGIBLE: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG.",
+  NO_ES_FOTOGRAFIA: "Este trabajo práctico no es de fotografía: sus fotos no llevan epígrafe ni datos de toma.",
 } as const;
 
 // ── Quién es y qué TP ────────────────────────────────────────────────────────────────────────
@@ -245,7 +246,8 @@ export async function verTp(codigo: string, userId: number): Promise<VistaTp> {
           orden: a.orden,
           url: await urlVistaFoto(a.clave),
           epigrafe: a.epigrafe ?? null,
-          datosToma: (a.datosToma ?? null) as DatosToma | null,
+          // Con el lector (no con un cast): sólo las claves de datos de toma, con su tipo.
+          datosToma: leerDatosToma(a.datosToma),
           datosTomaAlumno: leerDatosTomaAlumno(a.datosTomaAlumno),
         }))),
     };
@@ -449,11 +451,13 @@ export async function guardarDatosFoto(
 ): Promise<Resultado> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
+  if (p.ctx.tp.tipo !== "FOTOGRAFIA") return { ok: false, error: ERR.NO_ES_FOTOGRAFIA };
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.FOTO_NO_EXISTE };
   const archivo = await prisma.docenteEntregaArchivo.findFirst({ where: { id: archivoId, entregaId: entrega.id } });
   if (!archivo) return { ok: false, error: ERR.FOTO_NO_EXISTE };
-  const epigrafe = (d.epigrafe ?? "").trim().slice(0, MAX_EPIGRAFE) || null;
+  // Un texto larguísimo no falla: se recorta.
+  const epigrafe = (typeof d.epigrafe === "string" ? d.epigrafe : "").trim().slice(0, MAX_EPIGRAFE) || null;
   const alumno = leerDatosTomaAlumno(d.datosTomaAlumno);
   return enTransaccion(async (tx) => {
     await marcarBorrador(tx, entrega.id);

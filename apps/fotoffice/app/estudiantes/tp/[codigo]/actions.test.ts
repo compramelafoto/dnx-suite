@@ -69,6 +69,26 @@ describe("guardarDatosFotoAction", () => {
   });
 });
 
+describe("guardarDatosFotoAction con textos largos", () => {
+  it("un epígrafe larguísimo pasa (el servidor lo recorta) en vez de dar un error confuso", async () => {
+    M.guardarDatosFoto.mockResolvedValue({ ok: true });
+    const largo = "x".repeat(5000);
+    expect(await A.guardarDatosFotoAction("ABCD2345", "f1", largo, "", "", "")).toEqual({ ok: true });
+    expect(M.guardarDatosFoto).toHaveBeenCalledWith("ABCD2345", 9, "f1", expect.objectContaining({ epigrafe: largo }));
+  });
+
+  it("tiempo, diafragma o ISO absurdamente largos: un mensaje que dice qué pasa", async () => {
+    const r = await A.guardarDatosFotoAction("ABCD2345", "f1", "x", "1".repeat(1001), "", "");
+    expect(r).toEqual({ ok: false, error: "El tiempo, el diafragma y el ISO admiten hasta 20 caracteres cada uno." });
+    expect(M.guardarDatosFoto).not.toHaveBeenCalled();
+  });
+
+  it("un dato que no es texto: no dice «no encontramos esa foto»", async () => {
+    const r = await A.guardarDatosFotoAction("ABCD2345", "f1", 5 as unknown as string, "", "", "");
+    expect(r).toEqual({ ok: false, error: "No pudimos leer lo que escribiste. Volvé a cargar la página y probá de nuevo." });
+  });
+});
+
 describe("la cuenta sale siempre de la sesión", () => {
   it("cada acción pasa el userId de la sesión y el código normalizado", async () => {
     M.pedirSubidaFoto.mockResolvedValue({ ok: true, clave: "k", url: "https://u" });

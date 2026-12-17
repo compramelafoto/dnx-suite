@@ -71,8 +71,14 @@ export async function guardarDatosFotoAction(
   diafragma: string,
   iso: string,
 ): Promise<Resultado> {
-  if (!esTexto(archivoId, 64) || [epigrafe, tiempo, diafragma, iso].some((v) => typeof v !== "string" || v.length > 1000)) {
-    return { ok: false, error: "No encontramos esa foto. Volvé a cargar la página." };
+  if (!esTexto(archivoId, 64)) return { ok: false, error: "No encontramos esa foto. Volvé a cargar la página." };
+  if ([epigrafe, tiempo, diafragma, iso].some((v) => typeof v !== "string")) {
+    return { ok: false, error: "No pudimos leer lo que escribiste. Volvé a cargar la página y probá de nuevo." };
+  }
+  // El epígrafe, de cualquier largo, lo recorta el servidor. Tiempo, diafragma e ISO también se
+  // recortan a 20; sólo un texto absurdo (que la pantalla no deja escribir) se frena con aviso.
+  if ([tiempo, diafragma, iso].some((v) => v.length > 1000)) {
+    return { ok: false, error: "El tiempo, el diafragma y el ISO admiten hasta 20 caracteres cada uno." };
   }
   return conSesion(codigo, (c, userId) =>
     E.guardarDatosFoto(c, userId, archivoId, { epigrafe, datosTomaAlumno: { tiempo, diafragma, iso } }),
