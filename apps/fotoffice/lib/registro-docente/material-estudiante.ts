@@ -71,10 +71,11 @@ export async function avisosParaTraer(userId: number): Promise<Map<string, Aviso
   if (cursos.length === 0) return avisos;
   const planIds = [...new Set(cursos.map((c) => c.planificacionId))];
   const [unidades, clases, avances] = await Promise.all([
-    prisma.docentePlanUnidad.findMany({ where: { planificacionId: { in: planIds } }, select: { id: true, planificacionId: true, orden: true } }),
+    prisma.docentePlanUnidad.findMany({ where: { planificacionId: { in: planIds } }, select: { id: true, planificacionId: true, orden: true }, orderBy: [{ orden: "asc" }, { id: "asc" }] }),
     prisma.docentePlanClase.findMany({
       where: { planificacionId: { in: planIds } },
       select: { id: true, planificacionId: true, unidadId: true, orden: true, titulo: true, paraTraer: true },
+      orderBy: [{ orden: "asc" }, { id: "asc" }],
     }),
     prisma.docenteAvance.findMany({ where: { cursoId: { in: cursos.map((c) => c.id) } }, select: { cursoId: true, planClaseId: true, estado: true } }),
   ]);
@@ -174,7 +175,8 @@ export async function cuadernilloParaCuenta(userId: number, cursoId: string, cla
       `curso:${curso.id}`,
       `plan:${plan.id}`,
       ...unidadesHuella.map((u) => `u:${u.id}:${iso(u.updatedAt)}`),
-      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}`),
+      // El «Clase N» impreso depende de las clases anteriores: va en la huella de la clase suelta.
+      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}${claseId ? `:${entrada.unidades[0].clases[0].numero}` : ""}`),
       ...materiales.map((m) => `m:${m.id}:${iso(m.createdAt)}:${m.orden}:${m.titulo}:${m.clave ?? ""}:${m.tamano ?? ""}:${m.url ?? ""}:${m.referencia ?? ""}`),
       `portada:${portada.titulo}|${lineas.join("|")}`,
       `clase:${claseId ?? "todas"}`,

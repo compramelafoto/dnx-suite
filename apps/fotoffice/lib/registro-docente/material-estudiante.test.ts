@@ -235,6 +235,16 @@ describe("cuadernilloParaCuenta", () => {
     expect(entrada.portada).toEqual({ titulo: "Fotografía", lineas: ["3° B", "ISET N.° 18", "Prof. Belén", "Ciclo lectivo 2027"] });
   });
 
+  it("la huella de una clase suelta cambia si cambia su número, aunque su updatedAt sea el mismo", async () => {
+    sembrar();
+    await cuadernilloParaCuenta(USER, "k1", "c2");
+    const desplazado = planDePrueba();
+    desplazado.unidades[0]!.clases[1]!.numero = 3;
+    M.obtener.mockResolvedValue(desplazado);
+    await cuadernilloParaCuenta(USER, "k1", "c2");
+    expect(M.listo.mock.calls[0]![2]).not.toEqual(M.listo.mock.calls[1]![2]);
+  });
+
   it("con claseId pide sólo esa clase y la nombra", async () => {
     sembrar();
     await cuadernilloParaCuenta(USER, "k1", "c2");
