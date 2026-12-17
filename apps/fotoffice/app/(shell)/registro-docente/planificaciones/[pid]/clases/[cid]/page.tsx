@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
+import { BotonCuadernillo } from "../../../_componentes/boton-cuadernillo";
 import { EditorClase } from "../../../_componentes/editor-clase";
 import { Materiales } from "../../../_componentes/materiales";
 
@@ -62,6 +63,10 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
           notasPrivadas: clase.notasPrivadas,
         }}
       />
+
+      <div>
+        <BotonCuadernillo href={`${base}/cuadernillo?clase=${clase.id}`} texto="Descargar esta clase (PDF)" />
+      </div>
 
       <Materiales
         pid={plan.id}
