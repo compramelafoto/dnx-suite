@@ -34,7 +34,7 @@
 
 ---
 
-### Tarea 1: Migración y esquema
+### Task 1: Migración y esquema
 
 **Archivos:**
 - Modificar: `packages/db/prisma/schema.prisma` (modelos `DocenteTp`, `DocenteEntregaArchivo`, `DocentePreferenciaIa`, `DocenteReglaIa`)
@@ -53,7 +53,7 @@
 
 Arreglar los usos de `workspaceId_userId` que deja rotos el índice nuevo es parte de la tarea 4. Hasta entonces, el `tsc` parcial puede marcar `tp-ia-aprendizaje.ts`.
 
-### Tarea 2: Lector EXIF propio y datos de toma
+### Task 2: Lector EXIF propio y datos de toma
 
 **Archivos:**
 - Crear: `apps/fotoffice/lib/registro-docente/exif.ts`, `exif.test.ts`, `__fixtures__/` (fotos chicas de prueba)
@@ -98,7 +98,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 4: comprobación de equivalencia.** Escribir un script de una sola vez, en el scratchpad y no en el repo, que lea con `leerExif` y con `exifr` (`node_modules/.pnpm/exifr@7.1.3/node_modules/exifr`) 20 fotos reales de `~/Pictures/Maria Auxiliadora/` y 5 de celular, y compare tiempo, diafragma, ISO, focal, modelo y objetivo. Tiene que dar 0 diferencias; anotar el resultado en el commit.
 - [ ] **Paso 5:** commit «Registro docente: lector propio de los datos de toma».
 
-### Tarea 3: El servidor guarda los datos de toma y limpia el archivo
+### Task 3: El servidor guarda los datos de toma y limpia el archivo
 
 **Archivos:**
 - Modificar: `apps/fotoffice/lib/registro-docente/tp-almacen.ts`, `tp-estudiante.ts` (más sus tests), `apps/fotoffice/app/estudiantes/tp/[codigo]/actions.ts`
@@ -123,7 +123,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 2:** implementar. Correr los tests: pasan. Los tests que ya existían en `tp-estudiante.test.ts` y en `actions.test.ts` siguen verdes.
 - [ ] **Paso 3:** commit «Registro docente: la foto de un TP de fotografía guarda sus datos de toma sin GPS ni serie».
 
-### Tarea 4: Criterios, preferencias y reglas por tipo
+### Task 4: Criterios, preferencias y reglas por tipo
 
 **Archivos:**
 - Modificar: `apps/fotoffice/lib/registro-docente/tp-ia.ts`, `tp-ia-aprendizaje.ts`, `tp-ia-vista.ts`, `tp-ia-servidor.ts` (sólo `criteriosDeDocente`), y sus tests
@@ -158,7 +158,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 2:** implementar. Todos los tests que ya había de `tp-ia*` siguen verdes sin tocarlos.
 - [ ] **Paso 3:** commit «Registro docente: criterios y preferencias propios del modo fotografía».
 
-### Tarea 5: Pedido y respuesta de la IA en modo fotografía
+### Task 5: Pedido y respuesta de la IA en modo fotografía
 
 **Archivos:**
 - Modificar: `apps/fotoffice/lib/registro-docente/tp-ia-pedido.ts`, `tp-ia-respuesta.ts`, y sus tests
@@ -197,7 +197,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 2:** implementar. Correr los tests: pasan.
 - [ ] **Paso 3:** commit «Registro docente: la IA corrige fotos con sus datos de toma».
 
-### Tarea 6: La corrección automática usa el modo fotografía
+### Task 6: La corrección automática usa el modo fotografía
 
 **Archivos:**
 - Modificar: `apps/fotoffice/lib/registro-docente/tp-ia-servidor.ts`, `tp-ia-aprendizaje.ts` (`ejemplosPara`), `tp-ia-archivos.ts` si hace falta, y sus tests
@@ -220,7 +220,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 2:** implementar. Correr todos los tests de `lib/registro-docente`: pasan.
 - [ ] **Paso 3:** commit «Registro docente: la corrección automática distingue los TP de fotografía».
 
-### Tarea 7: Pantallas del alumno
+### Task 7: Pantallas del alumno
 
 **Archivos:**
 - Modificar: `apps/fotoffice/app/estudiantes/tp/[codigo]/subir-fotos.tsx`, `page.tsx`
@@ -249,7 +249,7 @@ Formatos que fija el diseño:
 - [ ] **Paso 4:** levantar la app en el worktree con una base temporal de Neon, abrir un TP de fotografía de prueba y subir `camara.jpg`, una foto real de más de 8 MB y `sin-exif.jpg`. Ver la ficha, el aviso y que se guardan el epígrafe y los datos a mano. Sacar una captura.
 - [ ] **Paso 5:** commit «Registro docente: el alumno sube fotos con sus datos de toma y epígrafe».
 
-### Tarea 8: Pantallas del docente
+### Task 8: Pantallas del docente
 
 **Archivos:**
 - Modificar:
@@ -284,7 +284,7 @@ Formatos que fija el diseño:
   Sacar una captura. Repetir con un TP escrito y ver que queda igual a antes.
 - [ ] **Paso 4:** commit «Registro docente: el docente elige el tipo de TP y corrige fotos con su ficha».
 
-### Tarea 9: Cierre
+### Task 9: Cierre
 
 - [ ] **Paso 1:** correr todos los tests de `lib/registro-docente` y de `app/estudiantes`, más el `tsc` parcial (stub de `@repo/db`) sobre `lib/registro-docente`, `app/estudiantes` y `app/(shell)/registro-docente`. Ningún error nuevo.
 - [ ] **Paso 2:** revisión de toda la rama por un revisor nuevo.
