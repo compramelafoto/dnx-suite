@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -44,21 +44,31 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
     setIds(items.map((i) => i.id));
   }
 
+  // Un solo movimiento a la vez: mientras el servidor responde, no se aceptan otros arrastres.
+  const [pendiente, setPendiente] = useState(false);
+  const ocupada = useRef(false);
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
   async function alSoltar({ active, over }: DragEndEvent) {
+    if (ocupada.current) return;
     const id = String(active.id);
     const r = reordenar(ids, id, over ? String(over.id) : null);
     if (r === null) return;
     const anterior = ids;
+    ocupada.current = true;
+    setPendiente(true);
     setIds(r.ids);
     try {
       if ((await onMover(id, r.posicion)) === false) setIds(anterior);
     } catch {
       setIds(anterior);
+    } finally {
+      ocupada.current = false;
+      setPendiente(false);
     }
   }
 
@@ -71,9 +81,9 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={habilitada ? alSoltar : undefined}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={!habilitada}>
-        <ul className="space-y-2">
+        <ul className="space-y-2" aria-busy={pendiente || undefined}>
           {ordenados.map((item) => (
-            <Fila key={item.id} id={item.id} habilitada={habilitada}>
+            <Fila key={item.id} id={item.id} habilitada={habilitada} bloqueada={pendiente}>
               {(manija) => render(item, manija)}
             </Fila>
           ))}
@@ -83,7 +93,7 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
   );
 }
 
-function Fila({ id, habilitada, children }: { id: string; habilitada: boolean; children: (manija: ReactNode) => ReactNode }) {
+function Fila({ id, habilitada, bloqueada, children }: { id: string; habilitada: boolean; bloqueada: boolean; children: (manija: ReactNode) => ReactNode }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({
     id,
     disabled: !habilitada,
@@ -93,8 +103,9 @@ function Fila({ id, habilitada, children }: { id: string; habilitada: boolean; c
       type="button"
       ref={setActivatorNodeRef}
       aria-label={ETIQUETA}
+      disabled={bloqueada}
       title={ETIQUETA}
-      className="inline-flex size-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[var(--doc-texto-2)] transition-colors duration-200 hover:bg-[var(--doc-barra)] active:cursor-grabbing motion-reduce:transition-none sm:size-[30px]"
+      className="inline-flex size-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-[var(--doc-texto-2)] transition-colors duration-200 hover:bg-[var(--doc-barra)] active:cursor-grabbing disabled:cursor-wait disabled:opacity-50 motion-reduce:transition-none sm:size-[30px]"
       {...attributes}
       {...listeners}
     >
