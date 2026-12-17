@@ -6,6 +6,7 @@ import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante } from "@/lib/regi
 import { fechaArgentina, resumirAsistencia } from "@/lib/registro-docente/asistencia";
 import { claseDelDia } from "@/lib/registro-docente/avance-servidor";
 import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
+import { tpsDelCurso } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../_componentes/avisos";
 import { CursoNav } from "../../_componentes/curso-nav";
 import { PegarPadron } from "../../_componentes/pegar-padron";
@@ -25,11 +26,13 @@ export default async function CursoPage({
   const { error, ok } = await searchParams;
   const curso = await obtenerCurso(workspace.id, id);
   if (!curso) notFound();
-  const [asistencia, planes, hoy] = await Promise.all([
+  const [asistencia, planes, hoy, tps] = await Promise.all([
     asistenciaDelCurso(curso.id),
     listarPlanificaciones(workspace.id),
     claseDelDia(workspace.id, curso.id, fechaArgentina()),
+    tpsDelCurso(workspace.id, curso.id),
   ]);
+  const nombrePeriodo = new Map(curso.reglas.valores.periodos.map((p) => [p.clave, p.nombre]));
   const activos = curso.estudiantes.filter((e) => !e.bajaAt).length;
 
   return (
@@ -95,6 +98,45 @@ export default async function CursoPage({
       ) : (
         <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">El curso todavía no tiene estudiantes. Pegá el padrón acá abajo.</div>
       )}
+
+      <section className="fo-card space-y-3 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Trabajos prácticos</h2>
+          {puedeEditar ? (
+            <Link href={`/registro-docente/cursos/${curso.id}/tp/nuevo`} className="fo-btn fo-btn-primary">
+              Nuevo TP
+            </Link>
+          ) : null}
+        </div>
+        {tps.length ? (
+          <ul className="divide-y divide-[var(--fo-border)]">
+            {tps.map((tp) => (
+              <li key={tp.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div>
+                  <Link href={`/registro-docente/cursos/${curso.id}/tp/${tp.id}`} className="font-medium hover:underline">
+                    {tp.titulo}
+                  </Link>
+                  <p className="fo-helper">
+                    {nombrePeriodo.get(tp.periodo) ?? tp.periodo}
+                    {tp.entregaHasta ? ` · entrega ${tp.entregaHasta.slice(8, 10)}/${tp.entregaHasta.slice(5, 7)}` : ""}
+                    {" · "}
+                    {!tp.publicadoAt ? "sin publicar" : tp.cerradoAt ? "entregas cerradas" : "publicado"}
+                  </p>
+                </div>
+                <p className="text-sm text-[var(--fo-muted)]">
+                  Entregaron {tp.entregadas} · faltan {tp.faltan} ·{" "}
+                  <span className={tp.porCorregir ? "font-medium text-[var(--fo-warning)]" : ""}>por corregir {tp.porCorregir}</span> · aprobadas{" "}
+                  {tp.aprobadas}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-[var(--fo-muted)]">
+            Todavía no hay trabajos prácticos. Con «Nuevo TP» escribís las consignas y los estudiantes entregan sacando fotos desde el celular.
+          </p>
+        )}
+      </section>
 
       {puedeEditar ? <PegarPadron cursoId={curso.id} abierto={curso.estudiantes.length === 0} /> : null}
     </div>
