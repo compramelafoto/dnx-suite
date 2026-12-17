@@ -1,0 +1,148 @@
+import type { verVersion } from "@/lib/registro-docente/biblioteca-servidor";
+import { NOMBRE_NIVEL, validarUrl, type NivelEducativo, type TpModelo } from "@/lib/registro-docente/planificacion";
+
+type Version = NonNullable<Awaited<ReturnType<typeof verVersion>>>;
+
+/** Material tal como se muestra: sin claves de almacenamiento ni datos de quién lo confirmó. */
+type MaterialVista =
+  | { tipo: "ARCHIVO"; titulo: string; nombreArchivo: string; n: number }
+  | { tipo: "ENLACE"; titulo: string; url: string | null }
+  | { tipo: "REFERENCIA"; titulo: string; referencia: string };
+
+export type VersionVista = {
+  titulo: string;
+  detalle: string;
+  autorNombre: string;
+  numero: number;
+  publicada: string;
+  copias: number;
+  descripcion: string | null;
+  unidades: {
+    titulo: string;
+    descripcion: string | null;
+    clases: { numero: number; titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; materiales: MaterialVista[] }[];
+  }[];
+};
+
+export function fechaCorta(d: Date): string {
+  return d.toLocaleDateString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "numeric", month: "long", year: "numeric" });
+}
+
+export function detalleDe(v: { materia: string; anio: string; nivel: string }): string {
+  return [v.materia, v.anio, NOMBRE_NIVEL[v.nivel as NivelEducativo] ?? v.nivel].filter(Boolean).join(" · ");
+}
+
+/**
+ * Arma lo que se muestra de una versión. Deja afuera a propósito `clave`, `confirmadoPorUserId` y
+ * `confirmadoAt` de cada archivo: los archivos se abren por su número de aparición (`n`), que la
+ * ruta de «Ver» vuelve a buscar en la versión antes de firmar el enlace.
+ */
+export function aVista(v: Version): VersionVista {
+  let n = 0;
+  let numero = 0;
+  return {
+    titulo: v.titulo,
+    detalle: detalleDe(v),
+    autorNombre: v.autorNombre,
+    numero: v.numero,
+    publicada: fechaCorta(v.publicadaAt),
+    copias: v.copias,
+    descripcion: v.descripcion,
+    unidades: v.contenido.unidades.map((u) => ({
+      titulo: u.titulo,
+      descripcion: u.descripcion,
+      clases: u.clases.map((c) => ({
+        numero: ++numero,
+        titulo: c.titulo,
+        temas: c.temas,
+        tarea: c.tarea,
+        tpModelo: c.tpModelo,
+        materiales: c.materiales.map((m): MaterialVista => {
+          if (m.tipo === "ARCHIVO") return { tipo: "ARCHIVO", titulo: m.titulo, nombreArchivo: m.nombreArchivo, n: ++n };
+          if (m.tipo === "ENLACE") return { tipo: "ENLACE", titulo: m.titulo, url: validarUrl(m.url) ? m.url : null };
+          return { tipo: "REFERENCIA", titulo: m.titulo, referencia: m.referencia };
+        }),
+      })),
+    })),
+  };
+}
+
+/** Contenido completo de una versión, sólo para leer. `baseArchivo` + `/n` abre el archivo n. */
+export function ContenidoVersion({ version, baseArchivo }: { version: VersionVista; baseArchivo: string }) {
+  if (version.unidades.length === 0) {
+    return <div className="fo-card p-5 text-sm text-[var(--fo-muted)]">Esta versión no tiene unidades.</div>;
+  }
+  return (
+    <div className="space-y-4">
+      {version.unidades.map((u, i) => (
+        <section key={i} className="fo-card space-y-4 p-5">
+          <div>
+            <h2 className="text-lg font-semibold">{u.titulo}</h2>
+            {u.descripcion ? <p className="whitespace-pre-line text-sm text-[var(--fo-muted)]">{u.descripcion}</p> : null}
+          </div>
+          {u.clases.length === 0 ? <p className="text-sm text-[var(--fo-muted)]">Sin clases.</p> : null}
+          {u.clases.map((c) => (
+            <article key={c.numero} className="space-y-3 border-t border-[var(--fo-border)] pt-3 text-sm">
+              <h3 className="font-semibold">
+                Clase {c.numero} · {c.titulo}
+              </h3>
+              {c.temas.trim() ? (
+                <Bloque titulo="Temas">
+                  <p className="whitespace-pre-wrap">{c.temas}</p>
+                </Bloque>
+              ) : null}
+              {c.materiales.length ? (
+                <Bloque titulo="Material">
+                  <ul className="space-y-2">
+                    {c.materiales.map((m, k) => {
+                      const href = m.tipo === "ARCHIVO" ? `${baseArchivo}/${m.n}` : m.tipo === "ENLACE" ? m.url : null;
+                      return (
+                        <li key={k} className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0">
+                            <span className="font-medium">{m.titulo}</span>
+                            {m.tipo === "REFERENCIA" && m.referencia ? <span className="text-[var(--fo-muted)]"> · {m.referencia}</span> : null}
+                            {m.tipo === "ARCHIVO" && m.nombreArchivo ? <span className="text-[var(--fo-muted)]"> · {m.nombreArchivo}</span> : null}
+                          </span>
+                          {href ? (
+                            <a href={href} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-secondary text-xs">
+                              Ver
+                            </a>
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Bloque>
+              ) : null}
+              {c.tarea ? (
+                <Bloque titulo="Tarea">
+                  <p className="whitespace-pre-wrap">{c.tarea}</p>
+                </Bloque>
+              ) : null}
+              {c.tpModelo ? (
+                <Bloque titulo={`TP modelo: ${c.tpModelo.titulo}`}>
+                  <ol className="list-decimal space-y-1 pl-5">
+                    {c.tpModelo.consignas.map((x, j) => (
+                      <li key={j}>
+                        {x.texto} <span className="text-[var(--fo-muted)]">({x.peso} %)</span>
+                      </li>
+                    ))}
+                  </ol>
+                </Bloque>
+              ) : null}
+            </article>
+          ))}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1">
+      <h4 className="font-medium text-[var(--fo-muted)]">{titulo}</h4>
+      {children}
+    </div>
+  );
+}

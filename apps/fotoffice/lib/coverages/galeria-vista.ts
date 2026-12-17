@@ -39,6 +39,7 @@ import {
   type PermisosDeGaleria,
   type PublicoDeGaleria,
 } from "./galeria-permisos";
+import { estadoDelEnlaceGuardado, type EstadoDeEnlaceGuardado } from "./galeria-enlace-guardado";
 
 /** De cuántas fotos es cada página de la grilla. */
 export const FOTOS_POR_PAGINA = 50;
@@ -108,6 +109,24 @@ export function claveDeAlbum(entrega: EntregaDeGaleria): string | null {
   return ultimo || null;
 }
 
+/**
+ * Qué se dice de una entrega que no está emparejada, según sirva o no su enlace guardado.
+ *
+ * Los tres casos que no sirven terminan igual —hay que emparejar el álbum— pero el motivo
+ * cambia qué hacer antes: el de la cuenta de baja necesita que alguien encuentre las fotos en
+ * la cuenta nueva, y el de la frase suelta necesita que alguien lea qué quiso decir.
+ */
+const TEXTO_DEL_ENLACE_GUARDADO: Record<EstadoDeEnlaceGuardado["estado"], string> = {
+  SIRVE:
+    "Esta entrega todavía no está emparejada con su álbum de SmugMug, así que acá va el enlace tal cual se guardó.",
+  CUENTA_BORRADA:
+    "El enlace guardado apunta a una cuenta de SmugMug que ya no existe, así que no abre nada. Hay que emparejar esta entrega con su álbum en la cuenta nueva.",
+  NO_ES_ENLACE:
+    "Lo que quedó guardado en el campo del enlace no es una dirección, así que no hay nada que abrir. Hay que emparejar esta entrega con su álbum.",
+  SIN_ENLACE:
+    "De esta entrega no quedó guardado ningún enlace. Hay que emparejarla con su álbum para poder ver las fotos.",
+};
+
 /** Qué le decimos a quien mira cuando SmugMug no nos deja leer el álbum. */
 function avisoDeFalla(motivo: MotivoDeFalla): string {
   if (motivo === "NO_EXISTE") {
@@ -142,11 +161,13 @@ export async function vistaDeGaleria(entrada: EntradaDeVista): Promise<VistaDeGa
 
   const clave = claveDeAlbum(deliverable);
   if (!clave) {
+    // Sin álbum emparejado sólo queda el enlace guardado, y no todos llevan a alguna parte. El
+    // que no abre no se ofrece: se dice por qué, que es lo único que ayuda a arreglarlo.
+    const enlace = estadoDelEnlaceGuardado(deliverable.url);
     return {
       tipo: "SOLO_ENLACE",
-      texto:
-        "Esta entrega todavía no está emparejada con su álbum de SmugMug, así que acá va el enlace tal cual se guardó.",
-      url: deliverable.url ?? undefined,
+      texto: TEXTO_DEL_ENLACE_GUARDADO[enlace.estado],
+      url: enlace.estado === "SIRVE" ? enlace.url : undefined,
       permisos: permisosSiVe,
       urlDescargarTodas: null,
     };

@@ -20,5 +20,8 @@ export function debeMostrarLosPacks(input: {
   if (!input.hayPacksVigentes) return false;
   if (!input.hasPhotos) return true;
   if (input.esDelFotografo) return false;
+  // `?ver=fotos`: el botón «Ver las fotos primero» de la página de packs. Quien todavía no compró
+  // mira el álbum antes de elegir el pack. (`?ver=productos` sigue en los packs.)
+  if (input.searchParams.ver === "fotos") return false;
   return !PARAMS_QUE_ABREN_LA_GALERIA.some((k) => input.searchParams[k] != null);
 }

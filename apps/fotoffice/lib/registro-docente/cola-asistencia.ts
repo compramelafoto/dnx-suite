@@ -144,6 +144,30 @@ export function alConfirmarEnvio(actual: Planilla, enviada: Planilla): Planilla 
   return { ...actual, pendiente: false, error: null };
 }
 
+/**
+ * El servidor rechazó la planilla (no es falta de señal): queda guardada con el error a la vista y
+ * no se vuelve a mandar sola hasta que se toque algo (cualquier cambio borra el error).
+ */
+export function alRechazarEnvio(actual: Planilla, error: string): Planilla {
+  return { ...actual, error };
+}
+
+/** Las que hay que mandar: con cambios sin mandar y sin un rechazo del servidor a la vista. */
+export function planillasParaEnviar(planillas: Iterable<Planilla>): Planilla[] {
+  return [...planillas].filter((p) => p.pendiente && !p.error);
+}
+
+export const MENSAJE_TIENE_AVANCE =
+  "Ese día tiene temas marcados. Deshacé las marcas en la clase del día antes de ponerlo como sin clase.";
+
+/** Errores conocidos de `guardarAsistencia` → respuesta para el celular; `null` si es otro error. */
+export function respuestaDeErrorAsistencia(e: unknown): { status: number; error: string } | null {
+  if (!(e instanceof Error)) return null;
+  if (e.message === "NO_EXISTE") return { status: 404, error: "Ese curso ya no existe." };
+  if (e.message === "TIENE_AVANCE") return { status: 409, error: MENSAJE_TIENE_AVANCE };
+  return null;
+}
+
 export function resumen(p: Planilla | undefined, estudiantes: readonly string[]): Record<EstadoAsistencia, number> & { sinMarcar: number } {
   const out = { PRESENTE: 0, AUSENTE: 0, TARDE: 0, RETIRO: 0, JUSTIFICADA: 0, sinMarcar: 0 };
   for (const id of estudiantes) {

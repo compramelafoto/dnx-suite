@@ -12,9 +12,9 @@ import {
   findFirstCreditOfType,
   listCreditMovements,
 } from "@/lib/credits/store";
-import { ADVANCE_USD_CENTS } from "./pilot";
+import { ADVANCE_GIFT_LIMIT, ADVANCE_USD_CENTS } from "./pilot";
 import { userUsesIntlWallet } from "./intl-eligibility";
-import { computeWallet } from "./wallet";
+import { advanceGiftDecision, computeWallet } from "./wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -62,6 +62,60 @@ export async function ensureAdvanceGranted(userId: number): Promise<"GRANTED" | 
     note: "Adelanto inicial del piloto",
   });
   return created ? "GRANTED" : "ALREADY";
+}
+
+/** Cuántos fotógrafos ya recibieron el adelanto de regalo (promoción «primeros 50»). */
+export async function countAdvanceGifts(): Promise<number> {
+  const rows = await prisma.clfCreditMovement.findMany({
+    where: { type: "ADVANCE_GIFTED", currency: "USD" },
+    distinct: ["userId"],
+    select: { userId: true },
+  });
+  return rows.length;
+}
+
+/**
+ * Promoción «primeros 50»: al concretar una venta, si todavía debe el adelanto y queda cupo,
+ * se le regala (no lo devuelve en la recarga). Un candado de la base evita pasarse del cupo
+ * con dos ventas al mismo tiempo; la referencia `advance-gift:<id>` evita darlo dos veces.
+ */
+export async function giftAdvanceIfEligible(
+  userId: number,
+): Promise<{ gifted: true; amountUsdCents: number } | { gifted: false }> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('clf-intl-advance-gift'))`;
+    const movements = (
+      await tx.clfCreditMovement.findMany({ where: { userId, currency: "USD" }, orderBy: { createdAt: "desc" } })
+    ).map(toPilotMovement);
+    const { advanceDebtUsdCents } = computeWallet(movements);
+    const alreadyGifted = movements.some((m) => m.type === "ADVANCE_GIFTED");
+    const giftedSoFar = (
+      await tx.clfCreditMovement.findMany({
+        where: { type: "ADVANCE_GIFTED", currency: "USD" },
+        distinct: ["userId"],
+        select: { userId: true },
+      })
+    ).length;
+    const decision = advanceGiftDecision({
+      advanceDebtUsdCents,
+      alreadyGifted,
+      giftedSoFar,
+      limit: ADVANCE_GIFT_LIMIT,
+    });
+    if (!decision.gift) return { gifted: false as const };
+    await tx.clfCreditMovement.create({
+      data: {
+        userId,
+        currency: "USD",
+        amountMinor: 0,
+        bucket: "PURCHASED",
+        type: "ADVANCE_GIFTED",
+        externalRef: `advance-gift:${userId}`,
+        note: JSON.stringify({ repaidUsdCents: decision.amountUsdCents, promo: "primeros-50" }),
+      },
+    });
+    return { gifted: true as const, amountUsdCents: decision.amountUsdCents };
+  });
 }
 
 /** Descuenta la comisión de un pedido. Una sola vez por pedido (índice único orderId + type). */

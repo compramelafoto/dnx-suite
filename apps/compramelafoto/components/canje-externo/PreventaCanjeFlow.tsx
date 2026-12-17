@@ -14,7 +14,10 @@ import {
   emptyCanjeFill,
   isCanjeComplete,
   packPermiteMismasFotos,
+  nextCanjeCopySlot,
+  removeCanjePhotoAt,
   removeCanjePhotoFromBenefit,
+  repeatCanjePhotoCopy,
   toggleCanjePhoto,
 } from "@/lib/preventa-canjeable/preventa-canje-slots";
 import ComboFrames from "./ComboFrames";
@@ -329,6 +332,13 @@ export default function PreventaCanjeFlow({
     );
   }
 
+  /** «＋ otra copia»: la misma foto en otra impresa («2 iguales y 3 distintas»). */
+  function otraCopia(slotIndex: number) {
+    setAviso(null);
+    setDestino(null);
+    setFilled(repeatCanjePhotoCopy(plan, filled, slotIndex));
+  }
+
   /** La cruz de un lugar: la foto sale de ese beneficio, aunque siga en el otro formato. */
   function quitar(benefitKey: string, id: number) {
     setAviso(null);
@@ -534,6 +544,16 @@ export default function PreventaCanjeFlow({
             }
             thumbUrl={thumbUrl}
             onRemove={editable ? (id) => quitar(g.benefitKey, id) : undefined}
+            onRemoveAt={
+              editable
+                ? (pos) => {
+                    setAviso(null);
+                    setFilled(removeCanjePhotoAt(filled, g.slotIndexes[pos]));
+                  }
+                : undefined
+            }
+            canRepeat={editable ? (pos) => nextCanjeCopySlot(plan, filled, g.slotIndexes[pos]) != null : undefined}
+            onRepeat={editable ? (pos) => otraCopia(g.slotIndexes[pos]) : undefined}
             size={size}
             onImgLoad={registrar}
             caption={size === "lg" ? (id) => formatoDe(g.benefitKey, g.kind, id) : undefined}

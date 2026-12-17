@@ -44,6 +44,17 @@ export function PostularseForm({ callId, roleId }: { callId: string; roleId: str
         Por qué te interesa, una duda sobre el evento, o algo que convenga avisar: un horario que
         te complica, que llegás más tarde, con qué equipo venís.
       </p>
+      {/*
+        Qué pasa si después no puede, dicho acá y no cuando ya es tarde.
+        Es trabajo voluntario: esto no pide un compromiso ni advierte nada, avisa que la salida
+        existe y que usarla no es ningún problema. Que alguien sepa de antemano que puede avisar
+        es lo que hace que avise.
+      */}
+      <p className="fo-helper">
+        Gracias por ofrecerte. Si quedás en el equipo te llegan todos los detalles por correo. Y
+        si llegado el momento no podés ir, avisanos nomás desde acá: cuanto antes lo sepamos,
+        más tiempo tenemos para acomodarnos. No hace falta que des explicaciones.
+      </p>
       {state.error ? (
         <p role="alert" className="text-sm text-[var(--fo-danger)]">
           {state.error}

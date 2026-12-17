@@ -5,6 +5,8 @@ import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
 import { latestFxRate } from "@/lib/international/fx-store";
 import { formatMoney } from "@/lib/international/money";
 import { formatUsdCents } from "@/lib/international/wallet-labels";
+import { countAdvanceGifts } from "@/lib/international/wallet-store";
+import { ADVANCE_GIFT_LIMIT } from "@/lib/international/pilot";
 import {
   buildIntlSalesReport,
   INTL_SALES_PERIODS,
@@ -78,7 +80,9 @@ export default async function AdminVentasInternacionalesPage({
     owners,
     latestUnitsPerUsd,
   });
-  const advancePending = report.advancesGivenUsdCents - report.advancesRepaidUsdCents;
+  const advancePending =
+    report.advancesGivenUsdCents - report.advancesRepaidUsdCents - report.advancesGiftedUsdCents;
+  const giftsTotal = await countAdvanceGifts();
 
   return (
     <div className="space-y-6 p-4">
@@ -122,12 +126,13 @@ export default async function AdminVentasInternacionalesPage({
       </div>
 
       <Card className="space-y-3">
-        <h2 className="text-lg font-medium">Saldo de regalo de entrada (adelanto)</h2>
+        <h2 className="text-lg font-medium">Adelanto de entrada</h2>
         <p className="text-sm text-[#6b7280]">
           Cada fotógrafo recibe un adelanto de saldo al empezar, para que las primeras comisiones no le pidan pagar nada.
-          Lo devuelve con su primera recarga por PayPal.
+          Lo devuelve con su primera recarga por PayPal. Promoción: a los primeros {ADVANCE_GIFT_LIMIT} que concretan su
+          primera venta se les regala y no lo devuelven.
         </p>
-        <dl className="grid gap-3 text-sm sm:grid-cols-3">
+        <dl className="grid gap-3 text-sm sm:grid-cols-4">
           <div>
             <dt className="text-[#6b7280]">Entregados en el período</dt>
             <dd className="text-base font-medium">
@@ -140,7 +145,13 @@ export default async function AdminVentasInternacionalesPage({
             <dd className="text-base font-medium">{formatUsdCents(report.advancesRepaidUsdCents)}</dd>
           </div>
           <div>
-            <dt className="text-[#6b7280]">Diferencia</dt>
+            <dt className="text-[#6b7280]">Regalados (primeros {ADVANCE_GIFT_LIMIT})</dt>
+            <dd className="text-base font-medium">
+              {formatUsdCents(report.advancesGiftedUsdCents)} · cupo usado {giftsTotal} de {ADVANCE_GIFT_LIMIT}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[#6b7280]">Por devolver</dt>
             <dd className="text-base font-medium">{formatUsdCents(advancePending)}</dd>
           </div>
         </dl>

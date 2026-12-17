@@ -21,6 +21,9 @@ type Props = {
   lote: LoteDelPanel;
   resaltado: boolean;
   ocupado: boolean;
+  /** Marcado para juntar sus etiquetas con las de otros lotes en un solo PDF. */
+  elegido: boolean;
+  onElegir: (lote: LoteDelPanel, elegido: boolean) => void;
   onEnviar: (lote: LoteDelPanel) => void;
   onDeshacer: (lote: LoteDelPanel) => void;
   onMover: (lote: LoteDelPanel, hacia: EstadoLote) => void;
@@ -46,7 +49,7 @@ export const COLOR_DE_LA_FASE: Partial<Record<FaseDelLote, string>> = {
   CERRADO: "bg-gray-100 text-gray-600",
 };
 
-export default function TarjetaDeLote({ lote, resaltado, ocupado, onEnviar, onDeshacer, onMover, onPagadoAlLab, onQuitar }: Props) {
+export default function TarjetaDeLote({ lote, resaltado, ocupado, elegido, onElegir, onEnviar, onDeshacer, onMover, onPagadoAlLab, onQuitar }: Props) {
   const acciones = accionesDelLote(lote);
   const totalCopias = lote.entradas.reduce((s, e) => s + e.totalCopias, 0);
   const partes = partesDelLote(lote.entradas.flatMap((e) => (e.albumOrderId != null ? [e.albumOrderId] : []))).length;
@@ -64,10 +67,20 @@ export default function TarjetaDeLote({ lote, resaltado, ocupado, onEnviar, onDe
     >
       <header className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-gray-900">
-            {lote.nombre}
-            {lote.laboratorio ? <span className="font-normal text-gray-600"> · {lote.laboratorio}</span> : null}
-          </h3>
+          <label className="flex min-w-0 cursor-pointer items-center gap-2">
+            <input
+              type="checkbox"
+              checked={elegido}
+              onChange={(ev) => onElegir(lote, ev.target.checked)}
+              className="h-4 w-4 shrink-0 accent-[#c27b3d]"
+              aria-label={`Marcar ${lote.nombre} para juntar sus etiquetas con las de otros lotes`}
+              title="Marcá varios lotes para imprimir todas sus etiquetas en un solo PDF"
+            />
+            <h3 className="text-sm font-semibold text-gray-900">
+              {lote.nombre}
+              {lote.laboratorio ? <span className="font-normal text-gray-600"> · {lote.laboratorio}</span> : null}
+            </h3>
+          </label>
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", COLOR_DE_LA_FASE[fase] ?? "bg-gray-100 text-gray-700")}>
             {textoDeLaFase(fase)}
           </span>

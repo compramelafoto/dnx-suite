@@ -21,6 +21,7 @@
  */
 import { waIdDe } from "@/lib/bandeja/telefono";
 import { enlaceDeMapa } from "@/lib/geocode/lugar";
+import { estadoDelEnlaceGuardado } from "./galeria-enlace-guardado";
 
 export type ClaveDeAccion = "galeria" | "llamar" | "whatsapp" | "mapa" | "cobertura";
 
@@ -37,6 +38,12 @@ export type EntregaParaAcciones = {
   kind: string;
   /** La clave del álbum de SmugMug. Nula mientras la entrega no esté emparejada. */
   externalAlbumKey: string | null;
+  /**
+   * El enlace que quedó guardado de cuando la galería vivía afuera (Google Fotos, SmugMug).
+   * Obligatorio aposta: si quien consulta la base se olvida de traerlo, el error salta acá y no
+   * se convierte en cientos de galerías que dejan de ofrecerse sin que nadie se entere.
+   */
+  url: string | null;
 };
 
 export type CoberturaParaAcciones = {
@@ -77,25 +84,60 @@ function telefonoDelPedido(p: PedidoParaAcciones): { texto: string; marcable: st
   return null;
 }
 
-/** La primera cobertura cuya galería ya se puede mirar. */
-function coberturaConGaleria(p: PedidoParaAcciones): string | null {
-  const cobertura = p.coverages.find((c) =>
-    c.deliverables.some((d) => d.kind === "GALERIA" && d.externalAlbumKey),
+/** Dónde están las fotos de este pedido: adentro de FOTOFFICE, o en el sitio de siempre. */
+type DondeEstaLaGaleria =
+  | { donde: "adentro"; coberturaId: string }
+  | { donde: "afuera"; url: string };
+
+/**
+ * La galería que conviene ofrecer, de todas las que pueda tener el pedido.
+ *
+ * **La emparejada gana aunque venga después.** Se ve adentro de FOTOFFICE, con las miniaturas en
+ * la misma pantalla y sin pedirle una cuenta a nadie; el enlace guardado manda a otro sitio.
+ * Cuando no hay ninguna emparejada se ofrece el primer enlace que todavía abra —de los 307 que
+ * hay, casi todos son álbumes de Google Fotos que funcionan—, y los que apuntan a la cuenta de
+ * SmugMug dada de baja no se ofrecen: ver `galeria-enlace-guardado.ts`.
+ */
+function galeriaDelPedido(p: PedidoParaAcciones): DondeEstaLaGaleria | null {
+  const galerias = p.coverages.flatMap((c) =>
+    c.deliverables
+      .filter((d) => d.kind === "GALERIA")
+      .map((d) => ({ coberturaId: c.id, entrega: d })),
   );
-  return cobertura?.id ?? null;
+
+  const emparejada = galerias.find((g) => g.entrega.externalAlbumKey);
+  if (emparejada) return { donde: "adentro", coberturaId: emparejada.coberturaId };
+
+  for (const g of galerias) {
+    const enlace = estadoDelEnlaceGuardado(g.entrega.url);
+    if (enlace.estado === "SIRVE") return { donde: "afuera", url: enlace.url };
+  }
+  return null;
 }
 
 export function accionesRapidas(pedido: PedidoParaAcciones): AccionRapida[] {
   const acciones: AccionRapida[] = [];
 
-  const conGaleria = coberturaConGaleria(pedido);
-  if (conGaleria) {
-    acciones.push({
-      clave: "galeria",
-      // Al ancla, no al principio de la pantalla: lleva a las fotos, que es lo que se pidió.
-      href: `/coberturas/c/${conGaleria}#galeria`,
-      etiqueta: "Ver la galería",
-    });
+  const galeria = galeriaDelPedido(pedido);
+  if (galeria) {
+    acciones.push(
+      galeria.donde === "adentro"
+        ? {
+            clave: "galeria",
+            // Al ancla, no al principio de la pantalla: lleva a las fotos, que es lo que se pidió.
+            href: `/coberturas/c/${galeria.coberturaId}#galeria`,
+            etiqueta: "Ver la galería",
+          }
+        : {
+            clave: "galeria",
+            href: galeria.url,
+            // «guardada» avisa que es el álbum de antes, en otro sitio, y no la galería de
+            // FOTOFFICE: lo que cambia es si hay que volver con el botón de atrás o cerrar una
+            // pestaña.
+            etiqueta: "Ver la galería guardada",
+            externo: true,
+          },
+    );
   }
 
   const telefono = telefonoDelPedido(pedido);

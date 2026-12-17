@@ -13,13 +13,20 @@ import {
 } from "@/lib/coverages/acceso-por-enlace-server";
 import {
   loadCollaboratorProfile,
+  loadCoverageCoordinatorEmail,
   loadSettings,
   loadWorkspaceContactEmail,
 } from "@/lib/coverages/repository";
 import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
+import {
+  estadoDeLaBaja,
+  horasHastaElEvento,
+  textosDeLaBaja,
+} from "@/lib/coverages/baja-voluntario";
 import { perfilHabilitado } from "@/lib/coverages/colaboradores";
 import {
   buildAssignmentConfirmedEmail,
+  buildAssignmentWithdrawnEmail,
   buildTeamCompleteEmail,
   destinatariosDeCoordinacion,
 } from "@/lib/coverages/emails";
@@ -41,6 +48,22 @@ import {
   assertAssignmentTransition,
 } from "@/lib/coverages/transitions";
 import { recordEvent } from "@/lib/coverages/events";
+
+/**
+ * Lo máximo que se guarda de lo que escribe quien avisa que no puede ir.
+ *
+ * El campo es opcional y se completa desde el teléfono: no hace falta más, y el texto termina
+ * en la nota del historial y dentro de un correo.
+ */
+const MOTIVO_MAX = 500;
+
+/**
+ * Cuando la baja llega tarde porque algo ya la resolvió.
+ *
+ * Pasa de verdad: la coordinación canceló la asignación mientras la persona tenía la pantalla
+ * abierta, o tocó el botón dos veces. No es un error de nadie, así que no se lo cuenta como uno.
+ */
+const BAJA_YA_RESUELTA = "Esto ya estaba resuelto: no hace falta que hagas nada más.";
 
 export type PostularseState = { error: string | null; ok: string | null };
 
@@ -273,7 +296,7 @@ export async function responderInvitacionAction(
       // cuando la persona avisa que no puede (ver `retirarPostulacionDeLaInvitacion`).
       origin: true,
       roleId: true,
-      role: { select: { name: true } },
+      role: { select: { name: true, startsAt: true } },
       coverage: { select: { title: true, startsAt: true } },
     },
   });
@@ -390,6 +413,25 @@ export async function responderInvitacionAction(
       roleName: asignacion.role.name,
       personName: nombre,
       equipoCompleto: equipoQuedoConfirmado,
+    });
+  }
+
+  /**
+   * Y si avisó que no puede, también sale un correo. **Esto no existía.**
+   *
+   * El aviso de que alguien confirma salía desde el primer día; el de que alguien no viene, no.
+   * El lugar se liberaba bien en la base, pero quien gestiona el evento se enteraba sólo si
+   * entraba a mirar la bandeja — que es justo lo que no hace quien está organizando otra cosa.
+   */
+  if (!confirma) {
+    await avisarLugarLibre({
+      workspaceId: context.workspace.id,
+      coverageId: asignacion.coverageId,
+      coverageTitle: asignacion.coverage.title,
+      empieza: asignacion.role.startsAt ?? asignacion.coverage.startsAt,
+      roleName: asignacion.role.name,
+      personName: nombre,
+      motivo: null,
     });
   }
 
@@ -553,4 +595,222 @@ async function avisarEquipoCompleto(
       trackingUrl: aviso.trackingUrl,
     }),
   });
+}
+
+export type BajarmeState = { error: string | null; ok: string | null };
+
+/**
+ * «Esta vez no voy a poder»: la persona que ya había dicho que sí avisa que no llega.
+ *
+ * **Es la única salida que el portal no tenía.** La invitación admite «esta vez no puedo»
+ * mientras está sin contestar; después de confirmar, la única forma de salir del equipo era que
+ * la coordinación sacara a la persona a mano. Quien no podía ir escribía por WhatsApp y esperaba
+ * que alguien lo leyera, y si nadie lo leía el evento llegaba con un lugar que todos creían
+ * cubierto.
+ *
+ * **Las 72 horas no bloquean nada acá.** `estadoDeLaBaja` devuelve `sobreLaHora` y eso cambia el
+ * texto y la urgencia del correo, no el permiso: ver la cabecera de `baja-voluntario.ts`. Un
+ * botón que desaparece faltando un día no consigue que la persona vaya, consigue que no avise.
+ *
+ * **Todo se vuelve a mirar acá**, igual que al postularse: la pantalla esconde el botón por
+ * cortesía, pero dos pestañas abiertas es un caso real y `estadoDeLaBaja` es la única fuente de
+ * verdad. El horario que se mira es el del rol si lo tiene, y si no el de la cobertura — la
+ * misma regla que usa el calendario (`horarioQueAplica`), porque un rol de dos horas dentro de
+ * una jornada entera tiene su propio «cuánto falta».
+ */
+export async function bajarmeDeLaActividadAction(
+  _prev: BajarmeState | undefined,
+  formData: FormData,
+): Promise<BajarmeState> {
+  const user = await requireAuth();
+
+  const assignmentId = formData.get("assignmentId")?.toString() ?? "";
+  // El motivo es opcional y lo escribe una persona apurada desde el teléfono: se recorta para
+  // que no entre un texto enorme al historial, y se guarda `null` si quedó vacío.
+  const motivo = formData.get("motivo")?.toString().trim().slice(0, MOTIVO_MAX) || null;
+
+  const enlace = await resolverEnlaceDeInvitacion({ userId: user.id, assignmentId });
+  // Mismo mensaje para "no existe" y para "no es tuya": la respuesta no revela cuál de las dos.
+  if (enlace.estado === "NO_EXISTE") {
+    return { error: "No encontramos esa actividad.", ok: null };
+  }
+  if (enlace.estado === "SIN_ACCESO") {
+    return { error: enlace.motivo.detalle, ok: null };
+  }
+  const context = { workspace: { id: enlace.workspaceId }, member: enlace.member };
+
+  const asignacion = await prisma.coverageAssignment.findFirst({
+    where: {
+      id: assignmentId,
+      memberId: context.member.id,
+      coverage: { workspaceId: context.workspace.id },
+    },
+    select: {
+      id: true,
+      status: true,
+      coverageId: true,
+      // Para cerrar la postulación de la que salió esta asignación, si salió de una.
+      origin: true,
+      roleId: true,
+      role: { select: { name: true, startsAt: true } },
+      coverage: { select: { title: true, startsAt: true, status: true } },
+    },
+  });
+  if (!asignacion) {
+    return { error: "No encontramos esa actividad.", ok: null };
+  }
+
+  const empieza = asignacion.role.startsAt ?? asignacion.coverage.startsAt;
+  const estado = estadoDeLaBaja({
+    assignmentStatus: asignacion.status,
+    coverageStatus: asignacion.coverage.status,
+    empieza,
+    ahora: new Date(),
+  });
+  if (!estado.puede) return { error: estado.motivo, ok: null };
+
+  const transicion = assertAssignmentTransition({ from: asignacion.status, to: "BAJA" });
+  if (!transicion.ok) return { error: transicion.error, ok: null };
+
+  const nombre = `${context.member.firstName} ${context.member.lastName}`.trim();
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      // aislamiento: por `asignacion.id`, leída arriba con `coverage: { workspaceId }`, y por el
+      // `memberId` de la sesión, que viaja otra vez con la escritura. El `status` del `where`
+      // es el control de concurrencia: si la coordinación la canceló mientras tanto, no se pisa.
+      const tocadas = await tx.coverageAssignment.updateMany({
+        where: {
+          id: asignacion.id,
+          memberId: context.member.id,
+          status: { in: ["ACEPTADA", "CONFIRMADA"] },
+        },
+        data: { status: "BAJA" },
+      });
+      if (tocadas.count === 0) throw new ConflictoDeEquipo(BAJA_YA_RESUELTA);
+
+      await recordEvent(tx, {
+        workspaceId: context.workspace.id,
+        entityType: "ASSIGNMENT",
+        entityId: asignacion.id,
+        type: "ESTADO_CAMBIADO",
+        fromStatus: asignacion.status,
+        toStatus: "BAJA",
+        actorUserId: user.id,
+        actorLabel: nombre,
+        note: motivo,
+      });
+
+      // La misma razón que al responder «no puedo»: sin esto, la persona seguiría leyendo
+      // "Seleccionada" en «Tus postulaciones» después de haberse bajado.
+      await retirarPostulacionDeLaInvitacion(tx, {
+        workspaceId: context.workspace.id,
+        origin: asignacion.origin,
+        roleId: asignacion.roleId,
+        memberId: context.member.id,
+        actorUserId: user.id,
+        actorLabel: nombre,
+      });
+
+      // El lugar vuelve a estar libre: la cobertura regresa a «buscando equipo» y la
+      // convocatoria que estaba completa se reabre sola. `BAJA` no está en
+      // `ASSIGNMENT_LIVE_STATUSES`, así que el recuento de lugares ya la deja afuera.
+      await aplicarEfectosSobreLaBusqueda(tx, {
+        workspaceId: context.workspace.id,
+        coverageId: asignacion.coverageId,
+        actorUserId: user.id,
+        actorLabel: nombre,
+      });
+    });
+  } catch (error) {
+    if (error instanceof ConflictoDeEquipo) {
+      return { error: error.message, ok: null };
+    }
+    throw error;
+  }
+
+  // Afuera de la transacción y sin poder voltearla: si el proveedor de correo está caído, la
+  // persona se bajó igual. Tampoco se le devuelve el fallo — que un aviso interno no salga no
+  // es asunto de quien acaba de avisar.
+  await avisarLugarLibre({
+    workspaceId: context.workspace.id,
+    coverageId: asignacion.coverageId,
+    coverageTitle: asignacion.coverage.title,
+    empieza,
+    roleName: asignacion.role.name,
+    personName: nombre,
+    motivo,
+  });
+
+  revalidatePath("/portal/coberturas");
+  revalidatePath(`/portal/coberturas/asignacion/${asignacion.id}`);
+
+  return { error: null, ok: textosDeLaBaja(estado.sobreLaHora).confirmacion };
+}
+
+/**
+ * «Se liberó un lugar», a la coordinación y a quien gestiona el evento.
+ *
+ * Sale por los dos caminos: cuando alguien contesta «esta vez no puedo» a una invitación y
+ * cuando alguien que ya había confirmado se da de baja. Para quien lee, el hecho es el mismo —
+ * hay un lugar que cubrir— y lo que cambia es cuánto tiempo queda, que es justo lo que el correo
+ * pone adelante.
+ *
+ * Los destinatarios son los de siempre (`destinatariosDeCoordinacion`: las casillas configuradas
+ * del módulo, y si no hay ninguna, la de contacto de la institución) más la persona que figura
+ * como gestora de ESTA cobertura, si tiene una y si no está ya en la lista. Es quien recibió el
+ * pedido y quien va a tener que salir a cubrir el lugar: que el aviso dependa de que alguien
+ * haya configurado una casilla genérica lo dejaría afuera.
+ */
+async function avisarLugarLibre(input: {
+  workspaceId: string;
+  coverageId: string;
+  coverageTitle: string;
+  /** Hora de reloj: el horario del rol si lo tiene, si no el de la cobertura. */
+  empieza: Date;
+  roleName: string;
+  personName: string;
+  motivo: string | null;
+}): Promise<void> {
+  const [settings, contactEmail, gestor] = await Promise.all([
+    loadSettings(input.workspaceId),
+    loadWorkspaceContactEmail({ workspaceId: input.workspaceId }),
+    loadCoverageCoordinatorEmail({
+      workspaceId: input.workspaceId,
+      coverageId: input.coverageId,
+    }),
+  ]);
+
+  const destinatarios = destinatariosDeCoordinacion({
+    notifyEmails: [...settings.notifyEmails, ...(gestor ? [gestor] : [])],
+    contactEmail,
+  });
+
+  if (destinatarios.length === 0) {
+    console.warn(
+      `Se liberó un lugar en la cobertura ${input.coverageId} del workspace ` +
+        `${input.workspaceId}: no hay a quién avisarle (ni notifyEmails ni contactEmail).`,
+    );
+    return;
+  }
+
+  const base = appUrl();
+  const body = buildAssignmentWithdrawnEmail({
+    coverageTitle: input.coverageTitle,
+    personName: input.personName,
+    roleName: input.roleName,
+    fechaLabel: fechaHoraArgentina(input.empieza),
+    horasQueFaltan: horasHastaElEvento(input.empieza, new Date()),
+    motivo: input.motivo,
+    panelUrl: base ? `${base}/coberturas/c/${input.coverageId}` : "",
+  });
+
+  for (const destino of destinatarios) {
+    await sendAndLogEmail({
+      workspaceId: input.workspaceId,
+      to: destino,
+      templateKey: COVERAGE_EMAIL_KEYS.ASSIGNMENT_WITHDRAWN,
+      body,
+    });
+  }
 }
