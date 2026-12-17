@@ -9,7 +9,7 @@ export function CursoNav({
   periodoActivo,
 }: {
   cursoId: string;
-  activa: "padron" | "notas" | "periodo" | "reglas" | "datos";
+  activa: "padron" | "notas" | "periodo" | "reglas" | "datos" | "cuentas";
   periodos: readonly Periodo[];
   periodoActivo?: string;
 }) {
@@ -27,6 +27,7 @@ export function CursoNav({
       ))}
       <Link href={`${base}/periodo/FINAL`} className={tab(activa === "periodo" && periodoActivo === "FINAL")}>Nota final</Link>
       <Link href={`${base}/reglas`} className={tab(activa === "reglas")}>Reglas</Link>
+      <Link href={`${base}/cuentas`} className={tab(activa === "cuentas")}>Cuentas</Link>
       <Link href={`${base}/datos`} className={tab(activa === "datos")}>Datos del curso</Link>
       <Link href="/registro-docente/asistencia" className={tab(false)}>Pasar lista ↗</Link>
     </nav>

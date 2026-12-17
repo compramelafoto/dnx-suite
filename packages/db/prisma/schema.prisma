@@ -35,6 +35,8 @@ datasource db {
 
 model User {
   botConversations BotConversation[] @relation("BotConversationUser")
+  docenteEstudiantes     DocenteEstudiante[]     @relation("DocenteEstudianteCuenta")
+  docenteSolicitudesAlta DocenteSolicitudAlta[]  @relation("DocenteSolicitudAltaUsuario")
   clfIntlCollectionAccounts             ClfIntlCollectionAccount[]
   id                                    Int                                    @id @default(autoincrement())
   email                                 String                                 @unique
@@ -29845,6 +29847,10 @@ model DocenteCurso {
   clases              DocenteClase[]
   evaluaciones        DocenteEvaluacion[]
   notasPeriodo        DocenteNotaPeriodo[]
+  /// Código de 6 caracteres que el estudiante usa para pedir su alta en el curso.
+  codigoAlta          String?              @unique
+  codigoAltaActivo    Boolean              @default(false)
+  solicitudes         DocenteSolicitudAlta[]
   /// Planificación clase por clase que sigue este curso (varios cursos pueden compartir una).
   planificacionId     String?
   planificacion       DocentePlanificacion? @relation(fields: [planificacionId], references: [id], onDelete: SetNull)
@@ -29875,12 +29881,66 @@ model DocenteEstudiante {
   notaPrivada  String?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
+  /// Correo del estudiante, para invitarlo a crear su cuenta.
+  email        String?
+  /// Cuenta con la que el estudiante entra (se completa al aceptar la invitación o al confirmar la solicitud).
+  userId       Int?
+  vinculadoAt  DateTime?
   curso        DocenteCurso         @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  cuenta       User?                @relation("DocenteEstudianteCuenta", fields: [userId], references: [id], onDelete: SetNull)
   asistencias  DocenteAsistencia[]
   notas        DocenteNota[]
   notasPeriodo DocenteNotaPeriodo[]
+  invitaciones DocenteInvitacion[]
 
+  @@unique([cursoId, userId])
+  @@index([userId])
   @@index([cursoId, orden])
+  @@index([workspaceId])
+}
+
+/// Invitación por correo para que un estudiante del padrón cree su cuenta. Se guarda sólo el hash del token.
+model DocenteInvitacion {
+  id               String            @id @default(cuid())
+  workspaceId      String
+  estudianteId     String
+  email            String
+  tokenHash        String            @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  revokedAt        DateTime?
+  sentAt           DateTime?
+  sendFailedAt     DateTime?
+  invitedByUserId  Int?
+  acceptedByUserId Int?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  estudiante       DocenteEstudiante @relation(fields: [estudianteId], references: [id], onDelete: Cascade)
+
+  @@index([estudianteId])
+  @@index([workspaceId])
+}
+
+/// Pedido de alta de un estudiante que entró con el código del curso; la docente lo confirma o lo rechaza.
+model DocenteSolicitudAlta {
+  id                String       @id @default(cuid())
+  workspaceId       String
+  cursoId           String
+  userId            Int
+  nombreDeclarado   String
+  /// PENDIENTE, CONFIRMADA o RECHAZADA.
+  estado            String       @default("PENDIENTE")
+  /// Estudiante del padrón con el que la docente la emparejó al confirmar.
+  estudianteId      String?
+  resueltaAt        DateTime?
+  resueltaPorUserId Int?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  curso             DocenteCurso @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  user              User         @relation("DocenteSolicitudAltaUsuario", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([cursoId, userId])
+  @@index([cursoId, estado])
   @@index([workspaceId])
 }
 

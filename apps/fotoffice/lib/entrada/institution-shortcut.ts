@@ -55,6 +55,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "digitalizacion",
   "elegir-perfil",
   "equipo",
+  // Invitación del estudiante del registro docente (app/estudiantes/invitacion/[token]).
+  "estudiantes",
   "evaluaciones",
   // Registro docente (lib/registro-docente).
   "registro-docente",

@@ -55,6 +55,12 @@ vi.mock("@/lib/members/invitation-continuity-resolve", () => ({
 vi.mock("@/lib/team/continuity", () => ({
   resolveTeamInvitationContinuityPath: vi.fn(async () => null),
 }));
+// La cookie de continuidad del estudiante (registro docente) no aplica a estos casos.
+vi.mock("@/lib/registro-docente/continuidad", async () => ({
+  ...(await vi.importActual<typeof import("../registro-docente/continuidad")>("../registro-docente/continuidad")),
+  leerContinuidadEstudiante: vi.fn(async () => null),
+  borrarContinuidadEstudiante: vi.fn(async () => {}),
+}));
 
 vi.mock("@repo/db", () => ({
   prisma: {
@@ -62,6 +68,9 @@ vi.mock("@repo/db", () => ({
     workspaceMembership: { findMany: workspaceMembershipFindManyMock, count: membershipCountMock },
     membership: { findFirst: membershipFindFirstMock, count: legacyCountMock },
     member: { findFirst: memberFindFirstMock },
+    // Nadie de estos casos es estudiante del registro docente.
+    docenteEstudiante: { findFirst: vi.fn(async () => null) },
+    docenteSolicitudAlta: { findFirst: vi.fn(async () => null) },
     workspace: { create: workspaceCreateMock },
     fotofficeWorkspaceBranding: {
       findUnique: brandingFindUniqueMock,
