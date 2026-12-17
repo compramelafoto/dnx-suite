@@ -1,5 +1,6 @@
 import type { verVersion } from "@/lib/registro-docente/biblioteca-servidor";
 import { NOMBRE_TIPO_DOCUMENTO, type TipoDocumento } from "@/lib/registro-docente/banco";
+import { tituloConTipo } from "@/lib/registro-docente/documento-maqueta";
 import {
   NOMBRE_NIVEL,
   validarUrl,
@@ -38,7 +39,10 @@ export type VersionVista = {
 };
 
 function nombreDocumento(d: { tipo: string; titulo: string }): string {
-  return `${NOMBRE_TIPO_DOCUMENTO[d.tipo as TipoDocumento] ?? d.tipo}: ${d.titulo}`;
+  // Un tipo conocido usa `tituloConTipo` (no repite el tipo si el título ya lo trae); uno
+  // desconocido, de una versión vieja, se muestra tal cual.
+  if (Object.hasOwn(NOMBRE_TIPO_DOCUMENTO, d.tipo)) return tituloConTipo(d.tipo as TipoDocumento, d.titulo);
+  return `${d.tipo}: ${d.titulo}`;
 }
 
 export function fechaCorta(d: Date): string {
