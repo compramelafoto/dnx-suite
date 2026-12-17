@@ -3,10 +3,19 @@
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { achicarFoto } from "@/components/eventos/achicar-foto";
-import { MAX_FOTOS_ENTREGA, TIPOS_FOTO } from "@/lib/registro-docente/tp";
+import { injertarExif } from "@/lib/registro-docente/exif";
+import { esRawOHeic, hayQueAchicar } from "@/lib/registro-docente/foto-navegador";
+import {
+  CALIDAD_JPEG_FOTOGRAFIA,
+  LADO_MAX_FOTO_FOTOGRAFIA,
+  MAX_FOTOS_ENTREGA,
+  TIPOS_FOTO,
+  type TipoTp,
+} from "@/lib/registro-docente/tp";
+import { FichaFoto, type FotoConFicha } from "./ficha-foto";
 import { confirmarFotoAction, entregarAction, ordenarFotosAction, pedirSubidaFotoAction, quitarFotoAction } from "./actions";
 
-type Foto = { id: string; url: string };
+type Foto = FotoConFicha & { url: string };
 type Pendiente = { id: string; archivo: File; estado: "subiendo" | "error"; error?: string };
 type Resultado = { ok: true } | { ok: false; error: string };
 
@@ -16,9 +25,30 @@ const CALIDAD_JPEG_TP = 0.85;
 
 const esTipoFoto = (t: string): boolean => (TIPOS_FOTO as readonly string[]).includes(t);
 
+const ERROR_RAW_O_HEIC = "Esa foto está en RAW o HEIC. Exportala a JPG y subila de nuevo.";
+
+/**
+ * Prepara la foto de un TP de fotografía. La que entra en el máximo sube tal cual, con sus datos de
+ * toma. La que pasa se achica a 3000 px y se le injerta el EXIF del original (al achicar se pierde).
+ */
+async function prepararFotografia(archivo: File): Promise<Blob> {
+  if (!hayQueAchicar(archivo.size)) return archivo;
+  const achicada = await achicarFoto(archivo, LADO_MAX_FOTO_FOTOGRAFIA, CALIDAD_JPEG_FOTOGRAFIA);
+  if (achicada === archivo) return archivo;
+  const original = new Uint8Array(await archivo.arrayBuffer());
+  const nueva = new Uint8Array(await achicada.arrayBuffer());
+  return new Blob([injertarExif(original, nueva) as BlobPart], { type: "image/jpeg" });
+}
+
 /** Achica, pide el enlace, sube directo al almacén y confirma. Cualquier paso puede fallar. */
-async function subirUna(codigo: string, archivo: File): Promise<Resultado> {
-  const blob = await achicarFoto(archivo, LADO_MAX_FOTO_TP, CALIDAD_JPEG_TP);
+async function subirUna(codigo: string, archivo: File, tipoTp: TipoTp): Promise<Resultado> {
+  let blob: Blob;
+  if (tipoTp === "FOTOGRAFIA") {
+    if (esRawOHeic(archivo.name, archivo.type)) return { ok: false, error: ERROR_RAW_O_HEIC };
+    blob = await prepararFotografia(archivo);
+  } else {
+    blob = await achicarFoto(archivo, LADO_MAX_FOTO_TP, CALIDAD_JPEG_TP);
+  }
   const tipo = blob.type || archivo.type;
   if (!esTipoFoto(tipo)) return { ok: false, error: `«${archivo.name}» no es una foto JPG, PNG o WebP.` };
   const permiso = await pedirSubidaFotoAction(codigo, tipo, blob.size);
@@ -34,11 +64,13 @@ async function subirUna(codigo: string, archivo: File): Promise<Resultado> {
  */
 export function SubirFotos({
   codigo,
+  tipo,
   fotos,
   editable,
   yaEntregada,
 }: {
   codigo: string;
+  tipo: TipoTp;
   fotos: Foto[];
   /** False con el TP cerrado o la entrega corregida (sin reentrega). */
   editable: boolean;
@@ -65,7 +97,7 @@ export function SubirFotos({
   async function subirLista(lista: Pendiente[]) {
     for (const p of lista) {
       cambiar(p.id, { estado: "subiendo", error: undefined });
-      const r = await subirUna(codigo, p.archivo).catch((): Resultado => ({ ok: false, error: `No se pudo subir «${p.archivo.name}». Probá de nuevo.` }));
+      const r = await subirUna(codigo, p.archivo, tipo).catch((): Resultado => ({ ok: false, error: `No se pudo subir «${p.archivo.name}». Probá de nuevo.` }));
       if (r.ok) {
         cambiar(p.id, null);
         router.refresh();
@@ -119,7 +151,9 @@ export function SubirFotos({
       {editable ? (
         <div className="space-y-2">
           <p className="text-sm text-[var(--fo-muted)]">
-            Sacale una foto a cada hoja, con buena luz y que se lea bien. Podés subir hasta {MAX_FOTOS_ENTREGA} fotos.
+            {tipo === "FOTOGRAFIA"
+              ? `Subí tus fotos en JPG, PNG o WebP. Podés subir hasta ${MAX_FOTOS_ENTREGA} fotos.`
+              : `Sacale una foto a cada hoja, con buena luz y que se lea bien. Podés subir hasta ${MAX_FOTOS_ENTREGA} fotos.`}
           </p>
           <input
             ref={entrada}
@@ -148,7 +182,8 @@ export function SubirFotos({
       {fotos.length > 0 ? (
         <ol className="space-y-3">
           {fotos.map((f, i) => (
-            <li key={f.id} className="flex items-center gap-3 rounded-lg border border-[var(--fo-border)] p-2">
+            <li key={f.id} className="space-y-2 rounded-lg border border-[var(--fo-border)] p-2">
+              <div className="flex items-center gap-3">
               <a href={f.url} target="_blank" rel="noreferrer" className="shrink-0">
                 {/* La dirección es firmada y vence: no pasa por el optimizador de imágenes. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -184,6 +219,10 @@ export function SubirFotos({
                     Quitar
                   </button>
                 </div>
+              ) : null}
+              </div>
+              {tipo === "FOTOGRAFIA" ? (
+                <FichaFoto codigo={codigo} foto={f} editable={editable} yaEntregada={yaEntregada} deshabilitado={bloqueado} />
               ) : null}
             </li>
           ))}
