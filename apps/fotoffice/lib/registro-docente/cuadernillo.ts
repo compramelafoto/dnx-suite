@@ -44,7 +44,7 @@ const EXTRA_WINANSI = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•
 
 /** Deja sólo lo que Helvetica (WinAnsi) dibuja. \r\n → \n, tabs → espacio, espacios repetidos → uno. */
 export function textoParaPdf(s: string): string {
-  const base = s.replace(/\r\n?/g, "\n").replace(/\t/g, " ");
+  const base = s.normalize("NFC").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
   let out = "";
   for (const ch of base) {
     const c = ch.codePointAt(0) ?? 0;
@@ -207,10 +207,11 @@ async function agregarArchivo(
       if (copiadas.length === 0) throw new Error("PDF sin páginas");
       for (const p of copiadas) doc.addPage(p);
     } else if (mime === "image/jpeg" || mime === "image/jpg" || mime === "image/png" || mime === "image/webp") {
+      // pdf-lib ignora la orientación EXIF: sharp la aplica (rotate) y re-codifica ya derecha.
       let img;
-      if (mime === "image/png") img = await doc.embedPng(bytes);
-      else if (mime === "image/webp") img = await doc.embedJpg(await sharp(bytes).flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer());
-      else img = await doc.embedJpg(bytes);
+      if (mime === "image/png") img = await doc.embedPng(await sharp(bytes).rotate().png().toBuffer());
+      else if (mime === "image/webp") img = await doc.embedJpg(await sharp(bytes).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer());
+      else img = await doc.embedJpg(await sharp(bytes).rotate().jpeg({ quality: 85 }).toBuffer());
       const pagina = doc.addPage([A4_ANCHO, A4_ALTO]);
       const { x, y, ancho, alto } = medidasDeImagenEnPagina(img.width, img.height);
       pagina.drawImage(img, { x, y, width: ancho, height: alto });
@@ -272,14 +273,17 @@ export async function armarCuadernillo(
   }
 
   const portada = doc.insertPage(0, [A4_ANCHO, A4_ALTO]);
+  const anchoUtil = A4_ANCHO - MARGEN * 2;
   let y = A4_ALTO - 260;
-  for (const r of partirEnRenglones(e.portada.titulo, f.negrita, 30, A4_ANCHO - MARGEN * 2)) {
+  for (const r of partirEnRenglones(e.portada.titulo, f.negrita, 30, anchoUtil)) {
+    if (y < MARGEN) break;
     portada.drawText(r, { x: MARGEN, y, size: 30, font: f.negrita, color: rgb(0.1, 0.1, 0.1) });
     y -= 38;
   }
   y -= 16;
   for (const l of e.portada.lineas) {
-    for (const r of partirEnRenglones(l, f.normal, 14, A4_ANCHO - MARGEN * 2)) {
+    for (const r of partirEnRenglones(l, f.normal, 14, anchoUtil)) {
+      if (y < MARGEN) break;
       portada.drawText(r, { x: MARGEN, y, size: 14, font: f.normal, color: rgb(0.3, 0.3, 0.3) });
       y -= 21;
     }

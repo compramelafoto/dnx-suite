@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
 import sharp from "sharp";
 import {
   armarCuadernillo,
@@ -38,6 +38,9 @@ async function webp(w: number, h: number) {
 describe("textoParaPdf", () => {
   it("quita emojis y conserva tildes, ñ y «»", () => {
     expect(textoParaPdf("Traé 📌 «tijera» ñ")).toBe("Traé «tijera» ñ");
+  });
+  it("conserva la tilde pegada (e + U+0301)", () => {
+    expect(textoParaPdf("e\u0301")).toBe("é");
   });
   it("normaliza saltos de línea y tabs", () => {
     expect(textoParaPdf("a\r\nb\tc")).toBe("a\nb c");
@@ -135,5 +138,39 @@ describe("armarCuadernillo", () => {
     const m = medidasDeImagenEnPagina(4000, 1000);
     expect(m.ancho / m.alto).toBe(4);
     expect(m.ancho).toBeLessThanOrEqual(595 - 72);
+  });
+
+  it("un JPG con orientación EXIF 6 sale derecho (alto > ancho)", async () => {
+    const jpg = new Uint8Array(
+      await sharp({ create: { width: 200, height: 100, channels: 3, background: { r: 0, g: 0, b: 200 } } })
+        .jpeg()
+        .withMetadata({ orientation: 6 })
+        .toBuffer(),
+    );
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [archivo("j", "image/jpeg")])] }] };
+    const doc = await PDFDocument.load(await armarCuadernillo(e, async () => jpg));
+    const dims: number[][] = [];
+    for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+      if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")) {
+        dims.push([(obj.dict.get(PDFName.of("Width")) as PDFNumber).asNumber(), (obj.dict.get(PDFName.of("Height")) as PDFNumber).asNumber()]);
+      }
+    }
+    expect(dims).toEqual([[100, 200]]);
+  });
+
+  it("una portada con título y renglones larguísimos sigue siendo una sola página", async () => {
+    const largo = "Título ñ ".repeat(250);
+    const e: EntradaCuadernillo = {
+      portada: { titulo: largo, lineas: Array.from({ length: 60 }, () => largo) },
+      unidades: [{ titulo: "U", clases: [clase(1)] }],
+    };
+    expect(await paginas(await armarCuadernillo(e, nada))).toBe(3);
+  });
+
+  it("una palabra de 5000 letras sin espacios resuelve rápido", async () => {
+    const t0 = Date.now();
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [], { temas: "a".repeat(5000) })] }] };
+    expect(await paginas(await armarCuadernillo(e, nada))).toBeGreaterThanOrEqual(3);
+    expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
