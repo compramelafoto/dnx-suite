@@ -120,6 +120,11 @@ export function veDisenos(actor: Actor): boolean {
   return actor === "ADMIN" || actor === "FOTOGRAFO" || actor === "EQUIPO";
 }
 
+/** Un diseño se ve sólo si el actor ve diseños y el diseño va en ese pedido. */
+export function puedeVerDiseno(actor: Actor, disenosDelPedido: number[], id: number): boolean {
+  return veDisenos(actor) && disenosDelPedido.includes(id);
+}
+
 /** «Juan Pérez» -> «Juan P.»; «María José Gómez» -> «María G.»; vacío -> «—»; con «@» -> «Cliente». */
 export function nombreAbreviado(nombre: string): string {
   const palabras = nombre.trim().split(/\s+/).filter(Boolean);

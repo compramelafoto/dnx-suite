@@ -7,6 +7,7 @@ import {
   efectoDeAbrir,
   nombreAbreviado,
   nombreDeRespaldoDelAlumno,
+  puedeVerDiseno,
   veDisenos,
   veFotos,
   type Actor,
@@ -227,5 +228,17 @@ describe("actor EQUIPO (celular vinculado del estudio)", () => {
   it("EQUIPO ve diseños y fotos", () => {
     assert.equal(veDisenos("EQUIPO"), true);
     assert.equal(veFotos("EQUIPO"), true);
+  });
+});
+
+describe("puedeVerDiseno", () => {
+  it("ADMIN, FOTOGRAFO y EQUIPO ven un diseño que va en el pedido", () => {
+    for (const a of ["ADMIN", "FOTOGRAFO", "EQUIPO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5, 9], 9), true);
+  });
+  it("un diseño ajeno al pedido no se ve", () => {
+    for (const a of ["ADMIN", "FOTOGRAFO", "EQUIPO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5, 9], 6), false);
+  });
+  it("LAB, ESCUELA, CLIENTE y ANONIMO no ven diseños", () => {
+    for (const a of ["LAB", "ESCUELA", "CLIENTE", "ANONIMO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5], 5), false);
   });
 });

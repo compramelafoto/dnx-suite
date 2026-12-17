@@ -66,7 +66,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     let activo = true;
     Promise.all(
       idsDisenos.split(",").map((id) =>
-        fetch(`/api/fotografo/disenos/${id}/miniaturas`, { credentials: "include" })
+        fetch(`/api/e/${encodeURIComponent(codigo)}/diseno/${id}/miniaturas`, { credentials: "include" })
           .then((r) => r.json())
           .then((j) => (Array.isArray(j.caras) ? (j.caras as string[]) : [])),
       ),
@@ -80,7 +80,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     return () => {
       activo = false;
     };
-  }, [idsDisenos]);
+  }, [idsDisenos, codigo]);
 
   async function hacer(accion: Accion) {
     const pregunta = confirmacionDeAccion(accion, d?.tipo ?? "COMUN");
