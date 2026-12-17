@@ -67,3 +67,15 @@
   background: var(--doc-fondo);
   color: var(--doc-texto);
 }
+
+/*
+ * Fondo crema de punta a punta. El shell envuelve cada página en
+ * <div flex-1><header/><main p-6 md:p-10 max-w-6xl mx-auto>…</main></div>, así que el
+ * .fo-docente solo pintaba la franja de dentro del <main> y alrededor asomaba el gris.
+ * Pintamos la columna de contenido entera (alto completo, hasta el borde), solo cuando
+ * adentro hay un .fo-docente: los demás módulos no cambian. El encabezado tiene su propio fondo.
+ */
+div:has(> main > .fo-docente) {
+  --doc-fondo: #fbf8f3;
+  background: var(--doc-fondo);
+}

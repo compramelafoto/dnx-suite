@@ -77,11 +77,11 @@ export default async function NotasPage({
       {puedeEditar ? (
         <form action={crearEvaluacionAction}>
           <Tarjeta titulo="Nueva evaluación">
-          <div className="grid gap-3 sm:grid-cols-6">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)]">
           <input type="hidden" name="cursoId" value={curso.id} />
           <input type="hidden" name="volver" value={ruta} />
           <input type="hidden" name="periodo" value={periodo} />
-          <label className="sm:col-span-2">
+          <label className="sm:col-span-2 lg:col-span-1">
             <span className={ETIQUETA}>Nombre</span>
             <input name="titulo" required maxLength={120} placeholder="Escrito: Revolución de Mayo" className={CAMPO} />
           </label>
@@ -114,7 +114,7 @@ export default async function NotasPage({
               ))}
             </select>
           </label>
-          <div className="sm:col-span-6">
+          <div className="sm:col-span-2 lg:col-span-5">
             <Boton type="submit" variante="primario">Crear evaluación</Boton>
           </div>
           </div>

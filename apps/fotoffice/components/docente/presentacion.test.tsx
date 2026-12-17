@@ -103,8 +103,22 @@ describe("Etiqueta, Tarjeta, Resumen y Ayuda", () => {
     expect(t).toContain("Padrón");
     expect(t).toContain("cuerpo");
     expect(html(<Resumen items={[{ valor: "92 %", leyenda: "Asistencia", tono: "verde" }]} />)).toContain("92 %");
+    // Dos columnas en el celular; con tres ítems, tres desde sm.
+    const tres = html(
+      <Resumen
+        items={[
+          { valor: "1", leyenda: "a", tono: "verde" },
+          { valor: "2", leyenda: "b", tono: "ambar" },
+          { valor: "3", leyenda: "c", tono: "coral" },
+        ]}
+      />,
+    );
+    expect(tres).toContain("grid-cols-2 sm:grid-cols-3");
     const a = html(<Ayuda resumen="Cómo funciona">detalle</Ayuda>);
     expect(a).toContain("<details");
     expect(a).toContain("Más info");
+    // Área tocable de al menos 40 px en el celular (min-h-10), sin cambio desde sm.
+    expect(a).toContain("min-h-10");
+    expect(a).toContain("sm:min-h-0");
   });
 });

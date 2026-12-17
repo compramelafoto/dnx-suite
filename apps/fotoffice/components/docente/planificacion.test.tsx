@@ -9,6 +9,9 @@ describe("FichaClase", () => {
     const largo = "A".repeat(150);
     const h = html(<FichaClase numero={1} titulo={largo} tipo="CLASE" />);
     expect(h).toContain("truncate");
+    // En el celular el título puede ocupar 2 líneas; el truncado a una línea vale desde sm.
+    expect(h).toContain("line-clamp-2");
+    expect(h).toContain("sm:truncate");
     expect(h).toContain(`title="${largo}"`);
   });
 

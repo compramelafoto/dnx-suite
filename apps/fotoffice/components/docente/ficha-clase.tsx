@@ -25,7 +25,7 @@ const FRANJA: Record<TipoClase, string> = {
 
 /** Fila de una clase dentro de una unidad: franja de color, número, título (una línea), etiqueta y acciones. */
 export function FichaClase({ numero, titulo, subtitulo, tipo, href, manija, acciones }: Props) {
-  const claseTitulo = "block truncate text-[14px] font-semibold text-[var(--doc-texto)]";
+  const claseTitulo = "block line-clamp-2 text-[14px] font-semibold text-[var(--doc-texto)] sm:truncate";
   return (
     <div className="relative flex min-w-0 items-center gap-2 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] py-2 pl-3 pr-2">
       <span aria-hidden className={`absolute inset-y-0 left-0 w-1 rounded-l-[var(--doc-radio-campo)] ${FRANJA[tipo]}`} />
@@ -41,7 +41,7 @@ export function FichaClase({ numero, titulo, subtitulo, tipo, href, manija, acci
             {titulo}
           </span>
         )}
-        {subtitulo ? <span className="block truncate text-[12px] text-[var(--doc-texto-2)]">{subtitulo}</span> : null}
+        {subtitulo ? <span className="hidden truncate text-[12px] sm:block text-[var(--doc-texto-2)]">{subtitulo}</span> : null}
       </div>
       {tipo === "TP" ? <Etiqueta tono="coral" className="shrink-0">TP</Etiqueta> : null}
       {tipo === "TAREA" ? <Etiqueta tono="celeste" className="shrink-0">Tarea</Etiqueta> : null}
