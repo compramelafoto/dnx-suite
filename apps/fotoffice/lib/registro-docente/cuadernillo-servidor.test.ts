@@ -178,6 +178,34 @@ describe("cuadernilloDeLaDocente", () => {
     expect(espia).toHaveBeenCalled();
     espia.mockRestore();
   });
+  it("si armar falla, no se guarda nada", async () => {
+    const espia = vi.spyOn(console, "error").mockImplementation(() => {});
+    H.armar.mockRejectedValue(new Error("R2 timeout"));
+    const r = await cuadernilloDeLaDocente("ws1", "p1");
+    expect(r).toMatchObject({ ok: false, status: 500 });
+    expect(H.guardar).not.toHaveBeenCalled();
+    espia.mockRestore();
+  });
+  it("la huella de una clase no cambia si se edita otra clase, y sí si se edita ella", async () => {
+    const t = (d: string) => new Date(d);
+    const configurar = (a: Date, b: Date) => {
+      P.clases.mockResolvedValue([
+        { id: "c1", unidadId: "u1", updatedAt: a },
+        { id: "c2", unidadId: "u1", updatedAt: b },
+      ]);
+    };
+    const claveDe = async () => {
+      H.tamano.mockClear();
+      await cuadernilloDeLaDocente("ws1", "p1", "c1");
+      return H.tamano.mock.calls[0][0];
+    };
+    configurar(t("2027-01-01"), t("2027-01-01"));
+    const base = await claveDe();
+    configurar(t("2027-01-01"), t("2027-02-01"));
+    expect(await claveDe()).toBe(base);
+    configurar(t("2027-03-01"), t("2027-01-01"));
+    expect(await claveDe()).not.toBe(base);
+  });
   it("nombres de descarga: completo y por clase", async () => {
     await cuadernilloDeLaDocente("ws1", "p1");
     expect(H.descarga).toHaveBeenLastCalledWith(expect.any(String), "Cuadernillo - Plan.pdf");

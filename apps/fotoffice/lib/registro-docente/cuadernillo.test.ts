@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PDFDocument, PDFName, PDFNumber, PDFRawStream } from "pdf-lib";
+import { PDFArray, PDFDocument, PDFName, PDFNumber, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import sharp from "sharp";
 import {
   armarCuadernillo,
@@ -33,6 +33,26 @@ async function png(w: number, h: number) {
 }
 async function webp(w: number, h: number) {
   return new Uint8Array(await sharp({ create: { width: w, height: h, channels: 3, background: { r: 0, g: 200, b: 0 } } }).webp().toBuffer());
+}
+
+function imagenes(doc: PDFDocument) {
+  const out: PDFRawStream[] = [];
+  for (const [, obj] of doc.context.enumerateIndirectObjects()) {
+    if (obj instanceof PDFRawStream && obj.dict.get(PDFName.of("Subtype")) === PDFName.of("Image")) out.push(obj);
+  }
+  return out;
+}
+function contenidoDePagina(doc: PDFDocument, i: number): Uint8Array {
+  const c = doc.getPage(i).node.Contents();
+  const parte = (o: unknown) => decodePDFRawStream(o as PDFRawStream).decode();
+  if (c instanceof PDFArray) return Buffer.concat(c.asArray().map((r) => Buffer.from(parte(doc.context.lookup(r)))));
+  return parte(c);
+}
+function dimensionesIncrustadas(doc: PDFDocument) {
+  return imagenes(doc).map((o) => [(o.dict.get(PDFName.of("Width")) as PDFNumber).asNumber(), (o.dict.get(PDFName.of("Height")) as PDFNumber).asNumber()]);
+}
+function filtrosIncrustados(doc: PDFDocument) {
+  return imagenes(doc).map((o) => (o.dict.get(PDFName.of("Filter")) as PDFName).decodeText());
 }
 
 describe("textoParaPdf", () => {
@@ -80,6 +100,11 @@ describe("armarIndice", () => {
     const filas = armarIndice(e, [3, 1, 2], 3);
     expect(filas.map((f) => `${f.nivel[0]}@${f.pagina}`)).toEqual(["U@3", "C@3", "C@6", "U@7", "C@7"]);
   });
+  it("una unidad sin clases no aparece en el índice", () => {
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U1", clases: [clase(1)] }, { titulo: "U2", clases: [] }] };
+    const filas = armarIndice(e, [2], 3);
+    expect(filas.map((f) => `${f.nivel[0]}@${f.pagina}`)).toEqual(["U@3", "C@3"]);
+  });
 });
 
 describe("armarCuadernillo", () => {
@@ -108,12 +133,22 @@ describe("armarCuadernillo", () => {
     const e = (m: MaterialCuadernillo): EntradaCuadernillo => ({ portada, unidades: [{ titulo: "U", clases: [clase(1, [m])] }] });
     const roto = await armarCuadernillo(e(archivo("a", "application/pdf")), async () => new Uint8Array([1, 2, 3]));
     expect(await paginas(roto)).toBe(4);
-    const rechaza = await armarCuadernillo(e(archivo("b", "application/pdf")), async () => {
-      throw new Error("R2");
-    });
-    expect(await paginas(rechaza)).toBe(4);
     const mime = await armarCuadernillo(e(archivo("c", "application/zip")), async () => new Uint8Array([1]));
     expect(await paginas(mime)).toBe(4);
+  });
+
+  it("si leer el archivo falla (R2), armar rechaza y no queda una página de aviso", async () => {
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [archivo("b", "application/pdf")])] }] };
+    await expect(
+      armarCuadernillo(e, async () => {
+        throw new Error("R2 timeout");
+      }),
+    ).rejects.toThrow("R2 timeout");
+  });
+
+  it("bytes basura en una imagen dan una sola página de aviso", async () => {
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [archivo("b", "image/png")])] }] };
+    expect(await paginas(await armarCuadernillo(e, async () => new Uint8Array([9, 9, 9])))).toBe(4);
   });
 
   it("un PDF encriptado se reemplaza por una página de aviso", async () => {
@@ -158,6 +193,23 @@ describe("armarCuadernillo", () => {
     expect(dims).toEqual([[100, 200]]);
   });
 
+  it("una foto de 4000×3000 se incrusta a lo sumo de 1700 de ancho", async () => {
+    const jpg = new Uint8Array(await sharp({ create: { width: 4000, height: 3000, channels: 3, background: { r: 10, g: 20, b: 30 } } }).jpeg().toBuffer());
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [archivo("j", "image/jpeg")])] }] };
+    const dims = dimensionesIncrustadas(await PDFDocument.load(await armarCuadernillo(e, async () => jpg)));
+    expect(dims).toHaveLength(1);
+    expect(dims[0][0]).toBeLessThanOrEqual(1700);
+    expect(dims[0][0] / dims[0][1]).toBeCloseTo(4 / 3, 1);
+  });
+
+  it("un PNG opaco se incrusta como JPEG y uno con transparencia sigue siendo PNG", async () => {
+    const opaco = new Uint8Array(await sharp({ create: { width: 60, height: 40, channels: 3, background: { r: 1, g: 2, b: 3 } } }).png().toBuffer());
+    const e: EntradaCuadernillo = { portada, unidades: [{ titulo: "U", clases: [clase(1, [archivo("p", "image/png")])] }] };
+    expect(filtrosIncrustados(await PDFDocument.load(await armarCuadernillo(e, async () => opaco)))).toEqual(["DCTDecode"]);
+    const alfa = await png(60, 40);
+    expect(filtrosIncrustados(await PDFDocument.load(await armarCuadernillo(e, async () => alfa)))).not.toContain("DCTDecode");
+  });
+
   it("una portada con título y renglones larguísimos sigue siendo una sola página", async () => {
     const largo = "Título ñ ".repeat(250);
     const e: EntradaCuadernillo = {
@@ -165,6 +217,20 @@ describe("armarCuadernillo", () => {
       unidades: [{ titulo: "U", clases: [clase(1)] }],
     };
     expect(await paginas(await armarCuadernillo(e, nada))).toBe(3);
+  });
+
+  it("un título de clase larguísimo se corta con «…» en el índice y una unidad vacía no suma páginas", async () => {
+    const e: EntradaCuadernillo = {
+      portada,
+      unidades: [{ titulo: "U", clases: [clase(1, [], { titulo: "Título ".repeat(60) })] }, { titulo: "Vacía", clases: [] }],
+    };
+    const doc = await PDFDocument.load(await armarCuadernillo(e, nada));
+    expect(doc.getPageCount()).toBe(3);
+    const contenido = Buffer.from(contenidoDePagina(doc, 1)).toString("latin1");
+    const hex = [...contenido.matchAll(/<([0-9A-F]+)>\s*Tj/g)].map((m) => m[1]);
+    expect(hex).toContain("CD6E64696365"); // la página 2 es el índice (portada, índice, clases)
+    expect(hex.some((h) => h.endsWith("85"))).toBe(true); // «…» en WinAnsi
+    expect(hex.some((h) => h.startsWith("566163"))).toBe(false); // «Vac…»: la unidad vacía no aparece
   });
 
   it("una palabra de 5000 letras sin espacios resuelve rápido", async () => {

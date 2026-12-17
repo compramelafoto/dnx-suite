@@ -81,13 +81,16 @@ export async function cuadernilloDeLaDocente(workspaceId: string, planificacionI
     const [cabecera, unidades, clases, branding, espacio] = await Promise.all([
       prisma.docentePlanificacion.findFirst({ where: { id: planificacionId, workspaceId }, select: { id: true, updatedAt: true } }),
       prisma.docentePlanUnidad.findMany({ where: { planificacionId }, select: { id: true, updatedAt: true }, orderBy: { id: "asc" } }),
-      prisma.docentePlanClase.findMany({ where: { planificacionId }, select: { id: true, updatedAt: true }, orderBy: { id: "asc" } }),
+      prisma.docentePlanClase.findMany({ where: { planificacionId }, select: { id: true, unidadId: true, updatedAt: true }, orderBy: { id: "asc" } }),
       prisma.fotofficeWorkspaceBranding.findUnique({ where: { workspaceId }, select: { commercialName: true } }),
       prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }),
     ]);
     if (!cabecera) return noExiste;
+    // Con `claseId`, la huella cubre sólo esa clase, su unidad y sus materiales (editar otra no obliga a rearmar).
+    const clasesHuella = claseId ? clases.filter((c) => c.id === claseId) : clases;
+    const unidadesHuella = claseId ? unidades.filter((u) => clasesHuella.some((c) => c.unidadId === u.id)) : unidades;
     const materiales = await prisma.docentePlanMaterial.findMany({
-      where: { claseId: { in: clases.map((c) => c.id) } },
+      where: { claseId: { in: clasesHuella.map((c) => c.id) } },
       select: { id: true, createdAt: true, orden: true, titulo: true, clave: true, tamano: true, url: true, referencia: true },
       orderBy: { id: "asc" },
     });
@@ -102,8 +105,8 @@ export async function cuadernilloDeLaDocente(workspaceId: string, planificacionI
 
     const huella = [
       `plan:${cabecera.id}:${iso(cabecera.updatedAt)}`,
-      ...unidades.map((u) => `u:${u.id}:${iso(u.updatedAt)}`),
-      ...clases.map((c) => `c:${c.id}:${iso(c.updatedAt)}`),
+      ...unidadesHuella.map((u) => `u:${u.id}:${iso(u.updatedAt)}`),
+      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}`),
       ...materiales.map((m) => `m:${m.id}:${iso(m.createdAt)}:${m.orden}:${m.titulo}:${m.clave ?? ""}:${m.tamano ?? ""}:${m.url ?? ""}:${m.referencia ?? ""}`),
       `portada:${portada.titulo}|${lineas.join("|")}`,
       `clase:${claseId ?? "todas"}`,

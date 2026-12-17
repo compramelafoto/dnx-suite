@@ -68,6 +68,7 @@ export function armarIndice(e: EntradaCuadernillo, paginasPorClase: number[], pr
   let pagina = primeraPagina;
   let i = 0;
   e.unidades.forEach((u, ui) => {
+    if (u.clases.length === 0) return;
     filas.push({ nivel: "UNIDAD", texto: `Unidad ${ui + 1} · ${u.titulo}`, pagina });
     for (const c of u.clases) {
       filas.push({ nivel: "CLASE", texto: `Clase ${c.numero} · ${c.titulo}`, pagina });
@@ -198,8 +199,9 @@ async function agregarArchivo(
   leerArchivo: (clave: string) => Promise<Uint8Array>,
 ) {
   const antes = doc.getPageCount();
+  // Un fallo de lectura (R2 caído, timeout) es pasajero: se propaga y no se guarda nada.
+  const bytes = await leerArchivo(m.clave);
   try {
-    const bytes = await leerArchivo(m.clave);
     const mime = m.mime.toLowerCase();
     if (mime === "application/pdf") {
       const origen = await PDFDocument.load(bytes, { ignoreEncryption: false });
@@ -208,10 +210,12 @@ async function agregarArchivo(
       for (const p of copiadas) doc.addPage(p);
     } else if (mime === "image/jpeg" || mime === "image/jpg" || mime === "image/png" || mime === "image/webp") {
       // pdf-lib ignora la orientación EXIF: sharp la aplica (rotate) y re-codifica ya derecha.
+      // Se achica antes de codificar para no cargar fotos de 12 megapíxeles en memoria ni en el PDF.
+      const base = () => sharp(bytes).rotate().resize({ width: 1700, height: 2400, fit: "inside", withoutEnlargement: true });
       let img;
-      if (mime === "image/png") img = await doc.embedPng(await sharp(bytes).rotate().png().toBuffer());
-      else if (mime === "image/webp") img = await doc.embedJpg(await sharp(bytes).rotate().flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer());
-      else img = await doc.embedJpg(await sharp(bytes).rotate().jpeg({ quality: 85 }).toBuffer());
+      if (mime === "image/png" && (await sharp(bytes).metadata()).hasAlpha) img = await doc.embedPng(await base().png().toBuffer());
+      else if (mime === "image/jpeg" || mime === "image/jpg") img = await doc.embedJpg(await base().jpeg({ quality: 85 }).toBuffer());
+      else img = await doc.embedJpg(await base().flatten({ background: "#ffffff" }).jpeg({ quality: 85 }).toBuffer());
       const pagina = doc.addPage([A4_ANCHO, A4_ALTO]);
       const { x, y, ancho, alto } = medidasDeImagenEnPagina(img.width, img.height);
       pagina.drawImage(img, { x, y, width: ancho, height: alto });
@@ -219,7 +223,8 @@ async function agregarArchivo(
       throw new Error(`Tipo no soportado: ${m.mime}`);
     }
   } catch {
-    // Dejar el documento como estaba antes de este archivo y poner una sola página de aviso.
+    // Archivo dañado, con clave o de un tipo que no se puede incluir: dejar el documento como estaba
+    // antes de este archivo y poner una sola página de aviso.
     while (doc.getPageCount() > antes) doc.removePage(doc.getPageCount() - 1);
     paginaDeAviso(doc, f, m.nombreArchivo);
   }
@@ -244,12 +249,12 @@ export async function armarCuadernillo(
   }
 
   // Pasada 2: índice y portada al principio.
-  const cantidadFilas = e.unidades.reduce((n, u) => n + 1 + u.clases.length, 0);
+  const cantidadFilas = e.unidades.reduce((n, u) => n + (u.clases.length > 0 ? 1 + u.clases.length : 0), 0);
   const paginasIndice = Math.max(1, Math.ceil(cantidadFilas / FILAS_POR_PAGINA));
   const filas = armarIndice(e, paginasPorClase, 2 + paginasIndice);
 
   for (let p = 0; p < paginasIndice; p++) {
-    const pagina = doc.insertPage(1 + p, [A4_ANCHO, A4_ALTO]);
+    const pagina = doc.insertPage(p, [A4_ANCHO, A4_ALTO]);
     let y = A4_ALTO - MARGEN;
     if (p === 0) {
       y -= 20;
@@ -266,7 +271,10 @@ export async function armarCuadernillo(
       const sangria = unidad ? 0 : 14;
       let texto = textoParaPdf(fila.texto).replace(/\n/g, " ");
       const maxTexto = A4_ANCHO - MARGEN * 2 - sangria - anchoNum - 12;
-      while (texto.length > 1 && fuente.widthOfTextAtSize(texto, tam) > maxTexto) texto = texto.slice(0, -1);
+      if (fuente.widthOfTextAtSize(texto, tam) > maxTexto) {
+        while (texto.length > 1 && fuente.widthOfTextAtSize(`${texto}…`, tam) > maxTexto) texto = texto.slice(0, -1);
+        texto = `${texto.trimEnd()}…`;
+      }
       pagina.drawText(texto, { x: MARGEN + sangria, y, size: tam, font: fuente, color: rgb(0.1, 0.1, 0.1) });
       pagina.drawText(num, { x: A4_ANCHO - MARGEN - anchoNum, y, size: tam, font: fuente, color: rgb(0.1, 0.1, 0.1) });
     }
