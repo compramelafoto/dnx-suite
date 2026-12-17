@@ -110,7 +110,7 @@ export async function materialDelCursoParaCuenta(userId: number, cursoId: string
           if (m.tipo === "ARCHIVO") {
             return m.tamano !== null ? [{ id: m.id, tipo: "ARCHIVO", titulo: m.titulo, nombreArchivo: m.nombreArchivo ?? m.titulo, tamano: m.tamano }] : [];
           }
-          if (m.tipo === "ENLACE") return m.url ? [{ id: m.id, tipo: "ENLACE", titulo: m.titulo, url: m.url }] : [];
+          if (m.tipo === "ENLACE") return m.url && validarUrl(m.url) ? [{ id: m.id, tipo: "ENLACE", titulo: m.titulo, url: m.url }] : [];
           return [{ id: m.id, tipo: "REFERENCIA", titulo: m.titulo, referencia: m.referencia ?? m.titulo }];
         }),
       })),
@@ -125,7 +125,11 @@ export async function urlMaterialParaCuenta(userId: number, materialId: string):
   const clase = await prisma.docentePlanClase.findFirst({ where: { id: m.claseId }, select: { planificacionId: true } });
   if (!clase) return null;
   const cursos = await cursosVinculados(userId);
-  if (!cursos.some((c) => c.planificacionId === clase.planificacionId)) return null;
+  const curso = cursos.find((c) => c.planificacionId === clase.planificacionId);
+  if (!curso) return null;
+  // La planificación tiene que ser del mismo espacio que el curso (como en obtenerPlanificacion).
+  const plan = await prisma.docentePlanificacion.findFirst({ where: { id: clase.planificacionId, workspaceId: curso.workspaceId }, select: { id: true } });
+  if (!plan) return null;
   if (m.tipo === "ARCHIVO" && m.clave) return urlVistaMaterial(m.clave, m.nombreArchivo ?? m.titulo);
   if (m.tipo === "ENLACE" && m.url && validarUrl(m.url)) return m.url;
   return null;

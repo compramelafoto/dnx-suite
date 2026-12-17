@@ -30,6 +30,7 @@ const B = vi.hoisted(() => {
   const prisma = {
     docenteEstudiante: tabla("docenteEstudiante"),
     docenteCurso: tabla("docenteCurso"),
+    docentePlanificacion: tabla("docentePlanificacion"),
     docentePlanUnidad: tabla("docentePlanUnidad"),
     docentePlanClase: tabla("docentePlanClase"),
     docentePlanMaterial: tabla("docentePlanMaterial"),
@@ -69,6 +70,7 @@ const F = new Date("2027-04-01T10:00:00.000Z");
 function sembrar(extra: { curso?: Fila; estudiante?: Fila } = {}) {
   B.datos.docenteEstudiante!.push({ id: "e1", workspaceId: WS, cursoId: "k1", userId: USER, bajaAt: null, ...extra.estudiante });
   B.datos.docenteCurso!.push({ id: "k1", workspaceId: WS, planificacionId: "p1", materia: "Fotografía", cicloLectivo: 2027, archivadoAt: null, ...extra.curso });
+  B.datos.docentePlanificacion!.push({ id: "p1", workspaceId: WS });
   B.datos.docentePlanUnidad!.push({ id: "u1", planificacionId: "p1", orden: 0, updatedAt: F });
   B.datos.docentePlanClase!.push(
     { id: "c1", planificacionId: "p1", unidadId: "u1", orden: 0, titulo: "Luz", paraTraer: "Cámara", updatedAt: F },
@@ -156,6 +158,16 @@ describe("materialDelCursoParaCuenta", () => {
     expect(r!.unidades[0]!.clases[0]!.materiales[0]).toEqual({ id: "m1", tipo: "ARCHIVO", titulo: "Apunte", nombreArchivo: "apunte.pdf", tamano: 100 });
   });
 
+  it("no devuelve un enlace con URL inválida", async () => {
+    sembrar();
+    const plan = planDePrueba();
+    plan.unidades[0]!.clases[0]!.materiales.push({ id: "m9", orden: 3, tipo: "ENLACE", titulo: "Malo", clave: null, nombreArchivo: null, mime: null, tamano: null, url: "javascript:alert(1)", referencia: null });
+    M.obtener.mockResolvedValue(plan);
+    const texto = JSON.stringify(await materialDelCursoParaCuenta(USER, "k1"));
+    expect(texto).not.toContain("javascript:");
+    expect(texto).toContain("https://x.y");
+  });
+
   it("devuelve null para un curso sin planificación o de otra cuenta", async () => {
     sembrar({ curso: { planificacionId: null } });
     expect(await materialDelCursoParaCuenta(USER, "k1")).toBeNull();
@@ -176,6 +188,14 @@ describe("urlMaterialParaCuenta", () => {
     expect(await urlMaterialParaCuenta(USER, "m1")).toBe("https://firmada.test/k/apunte.pdf/apunte.pdf");
     expect(await urlMaterialParaCuenta(USER, "m2")).toBe("https://x.y");
     expect(await urlMaterialParaCuenta(USER, "m4")).toBeNull();
+  });
+
+  it("devuelve null si la planificación es de otro espacio", async () => {
+    sembrar();
+    B.datos.docentePlanificacion![0]!.workspaceId = "otro-espacio";
+    B.datos.docentePlanMaterial!.push({ id: "m1", claseId: "c1", tipo: "ARCHIVO", titulo: "Apunte", clave: "k/apunte.pdf", nombreArchivo: "apunte.pdf", tamano: 100, url: null });
+    expect(await urlMaterialParaCuenta(USER, "m1")).toBeNull();
+    expect(M.urlVista).not.toHaveBeenCalled();
   });
 
   it("devuelve null para un material de otra planificación", async () => {
