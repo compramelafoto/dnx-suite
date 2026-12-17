@@ -60,7 +60,10 @@ El registro docente ya tiene casi todo, hecho para Belén (Historia, secundaria)
 - Hasta 12 fotos por entrega (como hoy).
 - Se aceptan JPEG, PNG y WebP. Si el alumno elige un archivo RAW o HEIC, se le explica en una línea que lo exporte a JPEG.
 - **Tamaño:** antes de subir, el navegador achica las fotos grandes (lado mayor 3000 px, JPEG de buena calidad) para que queden bajo el límite. Requisito: **los datos de toma tienen que sobrevivir** al achicado. Cómo se logra queda al constructor (leer el EXIF en el navegador antes de achicar y mandarlo aparte, o copiar el bloque EXIF al archivo nuevo).
-- **Datos de toma** que se guardan por foto (sólo estos): tiempo de exposición, diafragma, ISO, distancia focal, compensación, modo de exposición, modo de medición, flash (sí/no), balance de blancos, marca y modelo de cámara, objetivo, fecha y hora de la toma. Nunca GPS ni número de serie.
+- **Datos de toma** que se leen solos de los metadatos de cada foto y se guardan (pedido de Daniel del 16/12: «toda la información sobre la captura, no sólo parámetros sino dispositivo y características de la cámara»):
+  - **La toma:** tiempo de exposición, diafragma, ISO, distancia focal y su equivalente en 35 mm, compensación de exposición, programa o modo de exposición, modo de medición, flash (si disparó y en qué modo), balance de blancos, modo de enfoque y distancia al sujeto si la cámara la anota, zoom digital, tipo de escena, fecha y hora de la toma.
+  - **El dispositivo:** marca y modelo de la cámara o del celular, objetivo (marca, modelo y rango focal y de diafragma), programa con el que se editó o exportó, ancho y alto originales en píxeles, orientación y espacio de color.
+  - Nunca GPS ni números de serie (del cuerpo o del objetivo) ni el nombre del dueño de la cámara: quedan fuera por privacidad, aunque vengan en el archivo.
 - Si una foto no trae datos: aviso «Esta foto no tiene los datos de toma. Si la consigna los pide, escribilos» con campos para tiempo, diafragma e ISO. Lo escrito a mano queda marcado como «escrito por el alumno».
 - Epígrafe opcional por foto (hasta 200 caracteres).
 
@@ -72,7 +75,7 @@ El registro docente ya tiene casi todo, hecho para Belén (Historia, secundaria)
 ### La corrección con IA en modo fotografía
 
 - Se manda: el material de la clase (si hay), la consigna general, las consignas con sus pesos, los criterios del TP, las reglas del docente, los ejemplos aprendidos y **cada foto con su número, su epígrafe y sus datos de toma** en texto.
-- Las fotos se mandan achicadas como hoy (1568 px) y vueltas a codificar, sin metadatos. Los datos de toma van en texto, con sólo los campos de la lista de arriba.
+- Las fotos se mandan achicadas como hoy (1568 px) y vueltas a codificar, sin metadatos. Los datos de toma van en texto, con los campos de la lista de arriba.
 - Se le pide a la IA:
   - por cada consigna, si se cumplió, con un puntaje según su peso y un comentario concreto que cite la foto («foto 3»);
   - verificar los datos de toma cuando la consigna los pide (por ejemplo, que la serie tenga 1/1000, 1/250, 1/60 y 1/15 s) y decir si se nota el efecto buscado;
@@ -112,6 +115,7 @@ Los criterios generales por defecto del modo fotografía son un texto propio, qu
 1. **Dos PR.** Primero el modo fotografía, apilado sobre el PR 1405. Después, en otro PR desde `main` cuando la cadena 1399 → 1403 → 1405 esté fusionada: el tipo en el TP modelo, el nivel «Cursos y talleres» y «Crear el TP para este curso».
 2. **GPS y número de serie fuera también del archivo guardado.** Al confirmar la subida, el servidor lee el original, guarda sólo los datos de toma de la lista y reemplaza el archivo por una copia sin metadatos, a la misma resolución. El navegador achica sólo si la foto pasa el límite de tamaño, así el docente ve la resolución real para juzgar foco y nitidez. Los datos de toma se leen siempre en el servidor (de una sola forma); si eso exige sumar `exifr` a FOTOFFICE, se suma revisando que no cambie otras apps. Para las fotos que el navegador achicó, el navegador lee el EXIF antes y lo manda aparte.
 3. **Aprendizaje en modo fotografía.** Un ejemplo lleva consigna, epígrafe, datos de toma, puntaje y comentario del docente, sin imagen. Los ejemplos y las reglas de un TP de fotografía se buscan por docente (workspace) y tipo `FOTOGRAFIA`, sin importar el texto de la materia. Los TP escritos siguen como hoy.
+5. **Lector de metadatos propio, sin `exifr`.** Sumar un paquete a una app regenera el `pnpm-lock.yaml` de todo el monorepo y ya rompió otras apps una vez. Leer los campos de la lista es leer la estructura EXIF (TIFF) de un JPEG; se escribe un lector propio y se comprueba contra `exifr` (que está instalado en el monorepo) con fotos reales de cámara y de celular.
 4. **Preferencias separadas por tipo.** Los criterios y los criterios generales del modo fotografía se guardan aparte de los del modo escrito; lo de Belén no cambia.
 
 ## Restricciones
