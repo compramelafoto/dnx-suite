@@ -322,7 +322,8 @@ function sembrarCorreccion(o: {
     notaPrivada: "Situación familiar delicada",
   });
   B.datos.docenteEvaluacion!.push({ id: `ev-${id}`, cursoId: `curso-${id}` });
-  B.datos.docenteTp!.push({ id: `tp-${id}`, evaluacionId: `ev-${id}` });
+  // Como en la base: la columna `tipo` es NOT NULL con valor por defecto ESCRITO.
+  B.datos.docenteTp!.push({ id: `tp-${id}`, evaluacionId: `ev-${id}`, tipo: "ESCRITO" });
   B.datos.docenteTpConsigna!.push({ id: `c1-${id}`, tpId: `tp-${id}`, orden: 1, texto: "Explicá las causas de la Revolución de Mayo", peso: 100 });
   const entregadaAt = new Date(Date.UTC(2027, 1, o.dia, 12));
   B.datos.docenteEntrega!.push({ id: `ent-${id}`, tpId: `tp-${id}`, estudianteId: `est-${id}`, entregadaAt });
@@ -439,15 +440,30 @@ describe("ejemplosPara: TP de fotografía", () => {
     }
   });
 
-  it("sin tipo (o ESCRITO) el filtro sigue siendo el de hoy: espacio y materia", async () => {
+  it("sin tipo (o ESCRITO) filtra espacio y materia, y sólo TP escritos", async () => {
     const espia = vi.spyOn(B.prisma.docenteCorreccion, "findMany");
     try {
       await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo });
       const args = espia.mock.calls[0]![0]!;
-      expect((args.where as { entrega: { tp: unknown } }).entrega.tp).toEqual({ evaluacion: { curso: { workspaceId: "w1", materia: "Historia" } } });
+      expect((args.where as { entrega: { tp: unknown } }).entrega.tp).toEqual({ tipo: "ESCRITO", evaluacion: { curso: { workspaceId: "w1", materia: "Historia" } } });
       expect(JSON.stringify(args.include)).not.toContain("archivos");
     } finally {
       espia.mockRestore();
+    }
+  });
+
+  it("el modo escrito nunca toma una propuesta de fotografía de la misma materia", async () => {
+    const escrito = sembrarCorreccion({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 1 });
+    const foto = sembrarCorreccionFoto({ workspaceId: "w1", materia: "Historia", aprobadaPor: 1, dia: 2 });
+    // Aunque la propuesta de fotografía trajera texto en la transcripción, no tiene que entrar.
+    const ia = B.datos.docenteCorreccionIa!.find((x) => x.id === `ia-${foto}`)!;
+    const p = ia.propuesta as PropuestaIa;
+    ia.propuesta = { ...p, consignas: p.consignas.map((c) => ({ ...c, transcripcion: `Transcripción de ${foto}` })) };
+    for (const tipo of [undefined, "ESCRITO" as const]) {
+      const r = await ejemplosPara({ workspaceId: "w1", docenteUserId: 1, materia: "Historia", excluirEntregaId: "nada", objetivo, tipo });
+      const texto = JSON.stringify(r);
+      expect(texto).toContain(`de ${escrito}`);
+      expect(texto).not.toContain(`de ${foto}`);
     }
   });
 

@@ -383,7 +383,8 @@ export async function ejemplosPara(args: {
       entrega: {
         tp: esFoto
           ? { tipo: "FOTOGRAFIA", evaluacion: { curso: { workspaceId: args.workspaceId } } }
-          : { evaluacion: { curso: { workspaceId: args.workspaceId, materia: args.materia } } },
+          : // Explícito: el modo escrito nunca toma una propuesta de un TP de fotografía.
+            { tipo: "ESCRITO", evaluacion: { curso: { workspaceId: args.workspaceId, materia: args.materia } } },
         correccionIa: { propuesta: { not: Prisma.DbNull } },
       },
     },
