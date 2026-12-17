@@ -97,6 +97,8 @@ export async function contextoDelSobreCon(
     schoolId: r.schoolId,
     escuelasDeLaSesion,
     lab: { labId: r.interno.labId, cookieValida: deps.cookieDelLoteValida(r) },
+    // La Tarea 4 conecta el celular vinculado; por ahora nadie entra como equipo.
+    equipo: null,
   };
   return { p: r, actor: actorDelQr(datos), sesion };
 }
