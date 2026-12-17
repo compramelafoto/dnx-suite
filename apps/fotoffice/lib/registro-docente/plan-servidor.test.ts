@@ -7,10 +7,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 type Fila = Record<string, unknown> & { id: string };
-type Tabla = "plan" | "unidad" | "clase" | "material" | "curso";
+type Tabla = "plan" | "unidad" | "clase" | "material" | "curso" | "consigna" | "enlace" | "documento" | "item";
 
 const H = vi.hoisted(() => {
-  const datos: Record<string, Record<string, unknown>[]> = { plan: [], unidad: [], clase: [], material: [], curso: [] };
+  const datos: Record<string, Record<string, unknown>[]> = { plan: [], unidad: [], clase: [], material: [], curso: [], consigna: [], enlace: [], documento: [], item: [] };
   let seq = 0;
   return {
     datos,
@@ -33,6 +33,8 @@ const RELACIONES: Record<string, Record<string, [Tabla, string]>> = {
   unidad: { planificacion: ["plan", "planificacionId"] },
   clase: { planificacion: ["plan", "planificacionId"], unidad: ["unidad", "unidadId"] },
   material: { clase: ["clase", "claseId"], unidad: ["unidad", "unidadId"] },
+  consigna: { planificacion: ["plan", "planificacionId"] },
+  documento: { planificacion: ["plan", "planificacionId"] },
 };
 
 function coincide(tabla: Tabla, fila: Record<string, unknown>, where: Record<string, unknown> = {}): boolean {
@@ -74,6 +76,12 @@ function ordenar(filas: Record<string, unknown>[], orderBy?: Record<string, "asc
 
 function borrarEnCascada(tabla: Tabla, fila: Record<string, unknown>) {
   H.datos[tabla] = H.datos[tabla].filter((f) => f !== fila);
+  // Banco: como en la migración (la consigna queda sin clase si se borra la clase).
+  if (tabla === "plan" || tabla === "unidad") {
+    const fk = tabla === "plan" ? "planificacionId" : "unidadId";
+    for (const d of H.datos.documento.filter((d) => d[fk] === fila.id)) borrarEnCascada("documento", d);
+    for (const c of H.datos.consigna.filter((c) => c[fk] === fila.id)) borrarEnCascada("consigna", c);
+  }
   if (tabla === "plan") {
     for (const u of H.datos.unidad.filter((u) => u.planificacionId === fila.id)) borrarEnCascada("unidad", u);
     for (const c of H.datos.curso.filter((c) => c.planificacionId === fila.id)) c.planificacionId = null;
@@ -81,6 +89,13 @@ function borrarEnCascada(tabla: Tabla, fila: Record<string, unknown>) {
   if (tabla === "unidad") for (const c of H.datos.clase.filter((c) => c.unidadId === fila.id)) borrarEnCascada("clase", c);
   if (tabla === "unidad") for (const m of H.datos.material.filter((m) => m.unidadId === fila.id)) borrarEnCascada("material", m);
   if (tabla === "clase") for (const m of H.datos.material.filter((m) => m.claseId === fila.id)) borrarEnCascada("material", m);
+  if (tabla === "clase") for (const c of H.datos.consigna.filter((c) => c.claseId === fila.id)) c.claseId = null;
+  if (tabla === "material") H.datos.enlace = H.datos.enlace.filter((e) => e.materialId !== fila.id);
+  if (tabla === "consigna") {
+    if (H.datos.item.some((i) => i.consignaId === fila.id)) throw new Error("RESTRICT: la consigna está en un documento");
+    H.datos.enlace = H.datos.enlace.filter((e) => e.consignaId !== fila.id);
+  }
+  if (tabla === "documento") H.datos.item = H.datos.item.filter((i) => i.documentoId !== fila.id);
 }
 
 function delegado(tabla: Tabla) {
@@ -127,6 +142,10 @@ vi.mock("@repo/db", () => {
     docentePlanClase: delegado("clase"),
     docentePlanMaterial: delegado("material"),
     docenteCurso: delegado("curso"),
+    docenteConsigna: delegado("consigna"),
+    docenteConsignaMaterial: delegado("enlace"),
+    docentePlanDocumento: delegado("documento"),
+    docenteDocumentoItem: delegado("item"),
   };
   prisma.$transaction = async (arg: unknown) =>
     typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as Promise<unknown>[]);
@@ -645,5 +664,152 @@ describe("material de la unidad", () => {
       await expect(S.agregarMaterialTexto(WS, d as never, t)).rejects.toThrow("NO_EXISTE");
     }
     expect(filas("material")).toHaveLength(0);
+  });
+});
+
+describe("copiarPlanificacion con el banco de consignas", () => {
+  const CAMPOS = {
+    opciones: null,
+    correcta: null,
+    verdadera: null,
+    pideJustificacion: false,
+    puntosJustificacion: null,
+    respuestaJustificacion: null,
+    respuestaEsperada: null,
+    renglones: 6,
+    temas: "",
+    archivadaAt: null,
+  };
+
+  /** Una planificación con material de clase y de unidad, dos consignas enlazadas y dos documentos. */
+  async function sembrar() {
+    const planId = await S.crearPlanificacion(WS, DATOS);
+    const unidad = filas("unidad")[0].id;
+    const clase = await S.guardarClase(WS, unidad, CLASE);
+    const deClase = await subir({ claseId: clase }, "mapa.png", "image/png", "Mapa");
+    const deUnidad = await subir({ unidadId: unidad }, "manual.pdf", "application/pdf", "Manual");
+    const enlace = await S.agregarMaterialTexto(WS, { claseId: clase }, { tipo: "ENLACE", titulo: "Web", url: "https://ejemplo.com" });
+    if (!enlace.ok) throw new Error("no se agregó el enlace");
+    const aMedias = await S.pedirSubidaMaterial(WS, { claseId: clase }, { nombreArchivo: "x.pdf", mime: "application/pdf", tamano: 10, titulo: "A medias" });
+    if (!aMedias.ok) throw new Error(aMedias.error);
+    H.datos.consigna.push(
+      { id: "k1", planificacionId: planId, unidadId: unidad, claseId: clase, tipo: "OPCION_MULTIPLE", enunciado: "¿Qué luz?", ...CAMPOS, opciones: ["Dura", "Suave"], correcta: 1, puntaje: 2, orden: 0, respuestaEsperada: "Suave" },
+      { id: "k2", planificacionId: planId, unidadId: unidad, claseId: null, tipo: "DESARROLLO", enunciado: "Vieja", ...CAMPOS, puntaje: 4, orden: 1, archivadaAt: new Date("2027-01-02") },
+    );
+    H.datos.enlace.push(
+      { consignaId: "k1", materialId: deClase, ubicacion: "Arriba", orden: 0 },
+      { consignaId: "k1", materialId: deUnidad, ubicacion: null, orden: 1 },
+      { consignaId: "k1", materialId: aMedias.materialId, ubicacion: null, orden: 2 },
+      { consignaId: "k2", materialId: deUnidad, ubicacion: "Página 3", orden: 0 },
+    );
+    H.datos.documento.push(
+      { id: "d1", planificacionId: planId, unidadId: unidad, tipo: "PRUEBA", titulo: "Prueba", instrucciones: "Con lápiz", versiones: 3, semilla: "semillaoriginal1", orden: 0 },
+      { id: "d2", planificacionId: planId, unidadId: null, tipo: "GUIA", titulo: "Guía", instrucciones: null, versiones: 1, semilla: "semillaoriginal2", orden: 1 },
+    );
+    H.datos.item.push(
+      { id: "i1", documentoId: "d1", orden: 0, consignaId: "k1", texto: null, puntaje: 3 },
+      { id: "i2", documentoId: "d1", orden: 1, consignaId: "k2", texto: null, puntaje: null },
+      { id: "i3", documentoId: "d2", orden: 0, consignaId: null, texto: "Leé esto", puntaje: null },
+      { id: "i4", documentoId: "d2", orden: 1, consignaId: "k1", texto: null, puntaje: null },
+    );
+    return { planId, unidad, clase, deClase, deUnidad };
+  }
+
+  it("copia consignas, enlaces, documentos e ítems apuntando a las filas copiadas, con la misma semilla", async () => {
+    const s = await sembrar();
+    const nuevo = await S.copiarPlanificacion(WS, s.planId, "Copia");
+
+    const unidadNueva = filas("unidad").find((u) => u.planificacionId === nuevo)!.id;
+    const claseNueva = filas("clase").find((c) => c.planificacionId === nuevo)!.id;
+    const matClase = filas("material").find((m) => m.claseId === claseNueva && m.titulo === "Mapa")!.id;
+    const matUnidad = filas("material").find((m) => m.unidadId === unidadNueva && m.titulo === "Manual")!.id;
+
+    const consignas = filas("consigna").filter((c) => c.planificacionId === nuevo).sort((a, b) => (a.orden as number) - (b.orden as number));
+    expect(consignas).toEqual([
+      expect.objectContaining({ unidadId: unidadNueva, claseId: claseNueva, tipo: "OPCION_MULTIPLE", enunciado: "¿Qué luz?", opciones: ["Dura", "Suave"], correcta: 1, puntaje: 2, respuestaEsperada: "Suave", archivadaAt: null }),
+      expect.objectContaining({ unidadId: unidadNueva, claseId: null, enunciado: "Vieja", puntaje: 4, archivadaAt: new Date("2027-01-02") }),
+    ]);
+    const [k1, k2] = consignas.map((c) => c.id);
+
+    // Foco de revisión 4: el enlace apunta al material copiado; el de la subida a medias no viaja.
+    const enlaces = (id: string) => filas("enlace").filter((e) => e.consignaId === id).sort((a, b) => (a.orden as number) - (b.orden as number));
+    expect(enlaces(k1).map((e) => [e.materialId, e.ubicacion])).toEqual([
+      [matClase, "Arriba"],
+      [matUnidad, null],
+    ]);
+    expect(enlaces(k2).map((e) => [e.materialId, e.ubicacion])).toEqual([[matUnidad, "Página 3"]]);
+
+    const docs = filas("documento").filter((d) => d.planificacionId === nuevo).sort((a, b) => (a.orden as number) - (b.orden as number));
+    expect(docs).toEqual([
+      expect.objectContaining({ unidadId: unidadNueva, tipo: "PRUEBA", titulo: "Prueba", instrucciones: "Con lápiz", versiones: 3, semilla: "semillaoriginal1", orden: 0 }),
+      expect.objectContaining({ unidadId: null, tipo: "GUIA", titulo: "Guía", semilla: "semillaoriginal2", orden: 1 }),
+    ]);
+    const items = (id: string) =>
+      filas("item")
+        .filter((i) => i.documentoId === id)
+        .sort((a, b) => (a.orden as number) - (b.orden as number))
+        .map((i) => [i.consignaId ?? null, i.texto ?? null, i.puntaje ?? null]);
+    expect(items(docs[0].id)).toEqual([
+      [k1, null, 3],
+      [k2, null, null],
+    ]);
+    expect(items(docs[1].id)).toEqual([
+      [null, "Leé esto", null],
+      [k1, null, null],
+    ]);
+
+    // Ningún id de la copia apunta a filas del original.
+    const original = new Set(
+      [s.planId, ...(["unidad", "clase", "material", "consigna", "documento"] as Tabla[]).flatMap((t) =>
+        filas(t).filter((f) => f.planificacionId === s.planId || f.id === s.deClase || f.id === s.deUnidad || ["k1", "k2", "d1", "d2"].includes(f.id)).map((f) => f.id),
+      )],
+    );
+    const nuevas = [
+      ...consignas,
+      ...docs,
+      ...filas("enlace").filter((e) => [k1, k2].includes(e.consignaId as string)),
+      ...filas("item").filter((i) => docs.some((d) => d.id === i.documentoId)),
+    ];
+    for (const f of nuevas) {
+      for (const k of ["planificacionId", "unidadId", "claseId", "materialId", "consignaId", "documentoId"]) {
+        if (f[k]) expect(original.has(f[k] as string), `${k}=${String(f[k])}`).toBe(false);
+      }
+    }
+    // El original queda igual.
+    expect(filas("consigna").filter((c) => c.planificacionId === s.planId)).toHaveLength(2);
+    expect(filas("enlace").filter((e) => e.consignaId === "k1")).toHaveLength(3);
+    expect(filas("item").filter((i) => i.documentoId === "d1" || i.documentoId === "d2")).toHaveLength(4);
+  });
+
+  it("si falta en R2 el archivo de un material enlazado, se saltea el material y su enlace, y la consigna queda", async () => {
+    const s = await sembrar();
+    // La primera copia de archivo es la del material de la unidad (se copia antes que las clases).
+    H.copiar.mockRejectedValueOnce(Object.assign(new Error("no está"), { name: "NoSuchKey" }));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const nuevo = await S.copiarPlanificacion(WS, s.planId, "Copia");
+    error.mockRestore();
+    const consignas = filas("consigna").filter((c) => c.planificacionId === nuevo);
+    expect(consignas).toHaveLength(2);
+    const k1 = consignas.find((c) => c.enunciado === "¿Qué luz?")!.id;
+    expect(filas("enlace").filter((e) => e.consignaId === k1)).toHaveLength(1);
+  });
+
+  it("si la copia de archivos falla por otra causa, no deja nada de la copia", async () => {
+    const s = await sembrar();
+    const antes = { consigna: filas("consigna").length, documento: filas("documento").length, item: filas("item").length, enlace: filas("enlace").length };
+    H.copiar.mockRejectedValueOnce(new Error("R2 caído"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    await expect(S.copiarPlanificacion(WS, s.planId, "Copia")).rejects.toThrow();
+    error.mockRestore();
+    expect({ consigna: filas("consigna").length, documento: filas("documento").length, item: filas("item").length, enlace: filas("enlace").length }).toEqual(antes);
+  });
+
+  it("una planificación sin banco se copia igual que antes", async () => {
+    const id = await S.crearPlanificacion(WS, DATOS);
+    await S.guardarClase(WS, filas("unidad")[0].id, CLASE);
+    const nuevo = await S.copiarPlanificacion(WS, id, "Copia");
+    expect(filas("clase").filter((c) => c.planificacionId === nuevo)).toHaveLength(1);
+    expect(filas("consigna")).toHaveLength(0);
+    expect(filas("documento")).toHaveLength(0);
   });
 });

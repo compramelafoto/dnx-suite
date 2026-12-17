@@ -11,9 +11,12 @@ import {
   numerarClases,
   validarArchivoMaterial,
   validarUrl,
+  type ConsignaDePlan,
+  type DocumentoDePlan,
   type NivelEducativo,
   type TpModelo,
 } from "./planificacion";
+import type { TipoConsigna, TipoDocumento } from "./banco";
 import {
   almacenPlanConfigurado,
   borrarArchivoMaterial,
@@ -135,7 +138,13 @@ type MaterialFila = Awaited<ReturnType<typeof prisma.docentePlanMaterial.findMan
  * `planificacionId`). Los ARCHIVO sin confirmar no se copian; los demás quedan con su clave nueva.
  * Devuelve los pares origen → destino para copiar los objetos después de confirmar la transacción.
  */
-async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, lugar: DestinoMaterial, materiales: MaterialFila[]) {
+async function crearCopiasDeMateriales(
+  tx: Tx,
+  planificacionId: string,
+  lugar: DestinoMaterial,
+  materiales: MaterialFila[],
+  materialNuevo?: Map<string, string>,
+) {
   const copias: Copia[] = [];
   for (const m of materiales.filter(esMaterialListo)) {
     const nuevo = await tx.docentePlanMaterial.create({
@@ -151,6 +160,7 @@ async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, lugar: D
         referencia: m.referencia,
       },
     });
+    materialNuevo?.set(m.id, nuevo.id);
     if (m.tipo === "ARCHIVO" && m.clave && m.mime) {
       const destino = claveMaterialPlan(planificacionId, nuevo.id, m.mime);
       await tx.docentePlanMaterial.update({ where: { id: nuevo.id }, data: { clave: destino } });
@@ -182,6 +192,193 @@ async function copiarArchivosODeshacer(copias: Copia[], deshacer: () => Promise<
     await deshacer();
     await borrarArchivosSinFrenar(hechas);
     throw new Error("No se pudieron copiar los archivos del material. Probá de nuevo.");
+  }
+}
+
+// ── Banco de consignas (para copiar y publicar) ──────────────────────────────────────────────
+
+// Filas tal como las devuelve la base. El cliente de Prisma todavía no conoce estos modelos (se
+// regenera con la migración): se accede con tipos mínimos, como en `banco-servidor.ts`.
+type FilaConsignaBanco = {
+  id: string;
+  unidadId: string;
+  claseId: string | null;
+  tipo: string;
+  enunciado: string;
+  opciones: unknown;
+  correcta: number | null;
+  verdadera: boolean | null;
+  pideJustificacion: boolean;
+  puntosJustificacion: unknown;
+  respuestaJustificacion: string | null;
+  respuestaEsperada: string | null;
+  renglones: number;
+  puntaje: unknown;
+  temas: string;
+  orden: number;
+  archivadaAt: Date | null;
+};
+type FilaEnlaceBanco = { consignaId: string; materialId: string; ubicacion: string | null; orden: number };
+type FilaDocumentoBanco = {
+  id: string;
+  unidadId: string | null;
+  tipo: string;
+  titulo: string;
+  instrucciones: string | null;
+  versiones: number;
+  semilla: string;
+  orden: number;
+};
+type FilaItemBanco = { documentoId: string; orden: number; consignaId: string | null; texto: string | null; puntaje: unknown };
+type DelegadoBanco<T> = { findMany(a: unknown): Promise<T[]>; create(a: unknown): Promise<{ id: string }> };
+type BaseBanco = {
+  docenteConsigna: DelegadoBanco<FilaConsignaBanco>;
+  docenteConsignaMaterial: DelegadoBanco<FilaEnlaceBanco>;
+  docentePlanDocumento: DelegadoBanco<FilaDocumentoBanco>;
+  docenteDocumentoItem: DelegadoBanco<FilaItemBanco>;
+};
+const banco = (tx?: unknown) => (tx ?? prisma) as unknown as BaseBanco;
+
+type BancoDePlan = { consignas: FilaConsignaBanco[]; enlaces: FilaEnlaceBanco[]; documentos: FilaDocumentoBanco[]; items: FilaItemBanco[] };
+
+/** Todo el banco de una planificación (archivadas incluidas). Quien llama ya comprobó el espacio. */
+async function leerBanco(planificacionId: string): Promise<BancoDePlan> {
+  const porOrden = { orden: "asc" as const };
+  const [consignas, documentos] = await Promise.all([
+    banco().docenteConsigna.findMany({ where: { planificacionId }, orderBy: porOrden }),
+    banco().docentePlanDocumento.findMany({ where: { planificacionId }, orderBy: porOrden }),
+  ]);
+  const [enlaces, items] = await Promise.all([
+    consignas.length
+      ? banco().docenteConsignaMaterial.findMany({ where: { consignaId: { in: consignas.map((c) => c.id) } }, orderBy: porOrden })
+      : [],
+    documentos.length
+      ? banco().docenteDocumentoItem.findMany({ where: { documentoId: { in: documentos.map((d) => d.id) } }, orderBy: porOrden })
+      : [],
+  ]);
+  return { consignas, enlaces, documentos, items };
+}
+
+const numeroONull = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+
+/**
+ * El banco de la planificación listo para `armarContenidoVersion` (con las archivadas: el armado
+ * decide cuáles publicar). `null` si la planificación no es de este espacio.
+ */
+export async function obtenerBancoParaPublicar(
+  workspaceId: string,
+  id: string,
+): Promise<{ consignas: ConsignaDePlan[]; documentos: DocumentoDePlan[] } | null> {
+  const plan = await prisma.docentePlanificacion.findFirst({ where: { id, workspaceId } });
+  if (!plan) return null;
+  const b = await leerBanco(id);
+  return {
+    consignas: b.consignas.map((c) => ({
+      id: c.id,
+      unidadId: c.unidadId,
+      claseId: c.claseId ?? null,
+      orden: c.orden,
+      archivadaAt: c.archivadaAt ?? null,
+      tipo: c.tipo as TipoConsigna,
+      enunciado: c.enunciado,
+      puntaje: Number(c.puntaje),
+      opciones: Array.isArray(c.opciones) ? c.opciones.map(String) : null,
+      correcta: c.correcta ?? null,
+      verdadera: c.verdadera ?? null,
+      pideJustificacion: c.pideJustificacion,
+      puntosJustificacion: numeroONull(c.puntosJustificacion),
+      respuestaJustificacion: c.respuestaJustificacion ?? null,
+      respuestaEsperada: c.respuestaEsperada ?? null,
+      renglones: c.renglones,
+      temas: c.temas ?? "",
+      materiales: b.enlaces
+        .filter((e) => e.consignaId === c.id)
+        .map((e) => ({ materialId: e.materialId, ubicacion: e.ubicacion ?? null, orden: e.orden })),
+    })),
+    documentos: b.documentos.map((d) => ({
+      id: d.id,
+      unidadId: d.unidadId ?? null,
+      tipo: d.tipo as TipoDocumento,
+      titulo: d.titulo,
+      instrucciones: d.instrucciones ?? null,
+      versiones: d.versiones,
+      semilla: d.semilla,
+      orden: d.orden,
+      items: b.items
+        .filter((i) => i.documentoId === d.id)
+        .map((i) => ({ orden: i.orden, consignaId: i.consignaId ?? null, texto: i.texto ?? null, puntaje: numeroONull(i.puntaje) })),
+    })),
+  };
+}
+
+/**
+ * Copia el banco a la planificación nueva. Cada fila nueva apunta sólo a filas nuevas, con los mapas
+ * viejo → nuevo de unidades, clases y materiales; lo que no tiene par (un material sin confirmar que
+ * no se copió) se descarta. Las consignas archivadas siguen archivadas y la semilla de cada documento
+ * se copia igual, así la copia imprime las mismas versiones.
+ */
+async function copiarBanco(
+  tx: Tx,
+  planificacionId: string,
+  b: BancoDePlan,
+  mapas: { unidad: Map<string, string>; clase: Map<string, string>; material: Map<string, string> },
+) {
+  const t = banco(tx);
+  const consignaNueva = new Map<string, string>();
+  for (const c of b.consignas) {
+    const unidadId = mapas.unidad.get(c.unidadId);
+    if (!unidadId) continue;
+    const creada = await t.docenteConsigna.create({
+      data: {
+        planificacionId,
+        unidadId,
+        claseId: c.claseId ? (mapas.clase.get(c.claseId) ?? null) : null,
+        tipo: c.tipo,
+        enunciado: c.enunciado,
+        opciones: c.opciones === null || c.opciones === undefined ? Prisma.DbNull : (c.opciones as Prisma.InputJsonValue),
+        correcta: c.correcta,
+        verdadera: c.verdadera,
+        pideJustificacion: c.pideJustificacion,
+        puntosJustificacion: c.puntosJustificacion,
+        respuestaJustificacion: c.respuestaJustificacion,
+        respuestaEsperada: c.respuestaEsperada,
+        renglones: c.renglones,
+        puntaje: c.puntaje,
+        temas: c.temas,
+        orden: c.orden,
+        archivadaAt: c.archivadaAt,
+      },
+    });
+    consignaNueva.set(c.id, creada.id);
+  }
+  for (const e of b.enlaces) {
+    const consignaId = consignaNueva.get(e.consignaId);
+    const materialId = mapas.material.get(e.materialId);
+    if (!consignaId || !materialId) continue;
+    await t.docenteConsignaMaterial.create({ data: { consignaId, materialId, ubicacion: e.ubicacion, orden: e.orden } });
+  }
+  for (const d of b.documentos) {
+    const unidadId = d.unidadId ? mapas.unidad.get(d.unidadId) : null;
+    if (unidadId === undefined) continue;
+    const doc = await t.docentePlanDocumento.create({
+      data: {
+        planificacionId,
+        unidadId,
+        tipo: d.tipo,
+        titulo: d.titulo,
+        instrucciones: d.instrucciones,
+        versiones: d.versiones,
+        semilla: d.semilla,
+        orden: d.orden,
+      },
+    });
+    for (const i of b.items.filter((i) => i.documentoId === d.id)) {
+      const consignaId = i.consignaId ? consignaNueva.get(i.consignaId) : null;
+      if (consignaId === undefined || (consignaId === null && i.texto === null)) continue;
+      await t.docenteDocumentoItem.create({
+        data: { documentoId: doc.id, orden: i.orden, consignaId, texto: consignaId ? null : i.texto, puntaje: i.puntaje },
+      });
+    }
   }
 }
 
@@ -301,7 +498,10 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
 
 export type PlanCompleto = NonNullable<Awaited<ReturnType<typeof obtenerPlanificacion>>>;
 
-/** Copia todo (notas privadas incluidas) con archivos duplicados a claves nuevas; `copiadaDeId = id`. */
+/**
+ * Copia todo (notas privadas, consignas archivadas y documentos incluidos) con archivos duplicados a
+ * claves nuevas; `copiadaDeId = id`.
+ */
 export async function copiarPlanificacion(workspaceId: string, id: string, titulo: string): Promise<string> {
   const plan = await planDelEspacio(workspaceId, id);
   const tituloNuevo = exigirTitulo(titulo);
@@ -309,10 +509,15 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
     prisma.docentePlanUnidad.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
     prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
   ]);
-  const materiales = await prisma.docentePlanMaterial.findMany({
-    where: { OR: [{ claseId: { in: clases.map((c) => c.id) } }, { unidadId: { in: unidades.map((u) => u.id) } }] },
-    orderBy: { orden: "asc" },
-  });
+  const [materiales, bancoOriginal] = await Promise.all([
+    prisma.docentePlanMaterial.findMany({
+      where: { OR: [{ claseId: { in: clases.map((c) => c.id) } }, { unidadId: { in: unidades.map((u) => u.id) } }] },
+      orderBy: { orden: "asc" },
+    }),
+    leerBanco(id),
+  ]);
+  // Viejo → nuevo, para que consignas, enlaces e ítems apunten sólo a filas de la copia.
+  const mapas = { unidad: new Map<string, string>(), clase: new Map<string, string>(), material: new Map<string, string>() };
 
   const { nuevoId, copias } = await prisma.$transaction(
     async (tx) => {
@@ -332,8 +537,15 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
         const unidad = await tx.docentePlanUnidad.create({
           data: { planificacionId: nuevo.id, orden: u.orden, titulo: u.titulo, descripcion: u.descripcion },
         });
+        mapas.unidad.set(u.id, unidad.id);
         copias.push(
-          ...(await crearCopiasDeMateriales(tx, nuevo.id, { unidadId: unidad.id }, materiales.filter((m) => m.unidadId === u.id))),
+          ...(await crearCopiasDeMateriales(
+            tx,
+            nuevo.id,
+            { unidadId: unidad.id },
+            materiales.filter((m) => m.unidadId === u.id),
+            mapas.material,
+          )),
         );
         for (const c of clases.filter((c) => c.unidadId === u.id)) {
           const clase = await tx.docentePlanClase.create({
@@ -349,9 +561,13 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
               notasPrivadas: c.notasPrivadas,
             },
           });
-          copias.push(...(await crearCopiasDeMateriales(tx, nuevo.id, { claseId: clase.id }, materiales.filter((m) => m.claseId === c.id))));
+          mapas.clase.set(c.id, clase.id);
+          copias.push(
+            ...(await crearCopiasDeMateriales(tx, nuevo.id, { claseId: clase.id }, materiales.filter((m) => m.claseId === c.id), mapas.material)),
+          );
         }
       }
+      await copiarBanco(tx, nuevo.id, bancoOriginal, mapas);
       return { nuevoId: nuevo.id, copias };
     },
     { timeout: 60_000 },

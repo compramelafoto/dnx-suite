@@ -21,13 +21,17 @@ export default async function PublicarPage({ params }: { params: Promise<{ pid: 
   const versiones = await versionesDeMiPlanificacion(workspace.id, pid);
 
   // Al cliente va sólo el id, el título y el nombre de cada archivo (nunca su clave).
-  const archivos: ArchivoParaPublicar[] = plan.unidades.flatMap((u) =>
-    u.clases.flatMap((c) =>
+  // Por unidad, primero el material de la unidad y después el de sus clases (el orden en que se publican).
+  const archivos: ArchivoParaPublicar[] = plan.unidades.flatMap((u) => [
+    ...u.materiales
+      .filter((m) => m.tipo === "ARCHIVO")
+      .map((m) => ({ id: m.id, titulo: m.titulo, nombreArchivo: m.nombreArchivo ?? "", clase: `${u.titulo} · material de la unidad` })),
+    ...u.clases.flatMap((c) =>
       c.materiales
         .filter((m) => m.tipo === "ARCHIVO")
         .map((m) => ({ id: m.id, titulo: m.titulo, nombreArchivo: m.nombreArchivo ?? "", clase: `Clase ${c.numero} · ${c.titulo}` })),
     ),
-  );
+  ]);
   const totalClases = plan.unidades.reduce((s, u) => s + u.clases.length, 0);
 
   return (
