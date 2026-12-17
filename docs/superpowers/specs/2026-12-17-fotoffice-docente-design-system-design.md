@@ -153,7 +153,7 @@ Van en `components/docente/`, en un archivo por pieza.
 7. **Inicio, escuelas, estudiante, libro de temas, reglas y datos:** Tarjetas, filas con hover, «Borrar del padrón» en el ⋯ con ConfirmarBorrado, y pantallas vacías.
 8. **Menú lateral (`components/shell/shell-nav.tsx`):** en un espacio **solo docente** (ver la regla abajo), el menú muestra solamente Inicio, Escuelas y cursos, Pasar lista, Planificaciones, Biblioteca y Configuración, con sus íconos («Mis datos» de la maqueta pasa a ser «Configuración»). Además se corrige que el menú se corte al bajar (queda fijo a la altura de la pantalla).
 
-**Regla de «espacio solo docente».** *Decisión mía:* es un espacio que tiene encendido `registro-docente` y ninguno de los módulos comerciales o institucionales (socios, ventas, coberturas, caja, clientes, etc.). En los demás espacios, el menú queda como está.
+**Regla de «espacio solo docente».** *Decisión mía:* es un espacio que tiene encendido `registro-docente` y ninguno de los módulos comerciales o institucionales (socios, ventas, coberturas, caja, clientes, etc.). El sitio web (`website`) no cuenta: el espacio de Belén tiene encendidos solo `registro-docente` y `website` (verificado en producción el 17/12), y su sitio profebelen.com.ar sale de ahí, así que «Presencia pública» sigue en su menú. En los demás espacios, el menú queda como está.
 
 *Decisiones mías sobre el menú:* «Planificaciones» y «Biblioteca» se agregan como ítems del módulo en `lib/modules/submodules.ts` (hoy solo están «Escuelas y cursos» y «Pasar lista»). «Inicio» es el `/workspace` que ya existe. El arreglo de que el menú se corte al bajar (vive en `components/shell/shell-frame.tsx`, compartido) se aplica **solo** en espacios solo docentes, para no cambiar a nadie más.
 
