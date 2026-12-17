@@ -140,6 +140,7 @@ describe("guardarTpAction", () => {
     const r = await correr(A.guardarTpAction({ error: null }, fd(tp)));
     expect(M.crearTp).toHaveBeenCalledWith("ws1", "cur1", {
       titulo: "TP 1",
+      tipo: "ESCRITO",
       periodo: "T1",
       entregaHasta: "2026-12-20",
       consignaGeneral: null,
@@ -286,6 +287,22 @@ describe("guardarTpAction con los ajustes de la corrección automática", () => 
       criterios: { ortografiaBaja: true, exigeVocabulario: false, cuentaPresentacion: false, parcialConPuntaje: true, fuentesExternas: false },
     });
     expect("redirect" in r && r.redirect).toMatch(/\/tp\/tp9\?ok=/);
+  });
+
+  it("en un TP de fotografía guarda los criterios de fotografía", async () => {
+    M.crearTp.mockResolvedValue("tp9");
+    await correr(
+      A.guardarTpAction(
+        { error: null },
+        fd({ ...tp, tipo: "FOTOGRAFIA", ia_ajustes: "1", corregirConIa: "1", criterio_tecnica: "1", criterio_edicion: "1", criterio_ortografiaBaja: "1" }),
+      ),
+    );
+    expect(M.crearTp.mock.calls[0]![2]).toMatchObject({ tipo: "FOTOGRAFIA" });
+    expect(M.guardarAjustesIaTp).toHaveBeenCalledWith("ws1", "tp9", 7, {
+      corregirConIa: true,
+      expectativas: "",
+      criterios: { tecnica: true, composicion: false, datosTomaVisibles: false, edicion: true, creatividad: false },
+    });
   });
 
   it("sin la sección de la corrección automática no toca los ajustes", async () => {

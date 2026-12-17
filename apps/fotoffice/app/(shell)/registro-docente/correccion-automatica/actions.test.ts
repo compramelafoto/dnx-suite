@@ -25,7 +25,7 @@ vi.mock("@/lib/registro-docente/tp-ia-aprendizaje", () => ({
 }));
 
 const A = await import("./actions");
-const { CRITERIOS_GENERALES_POR_DEFECTO } = await import("@/lib/registro-docente/tp-ia");
+const { CRITERIOS_GENERALES_POR_DEFECTO, CRITERIOS_GENERALES_FOTO_POR_DEFECTO } = await import("@/lib/registro-docente/tp-ia");
 
 const fd = (campos: Record<string, string>) => {
   const f = new FormData();
@@ -89,6 +89,42 @@ describe("guardarPreferenciasAction", () => {
   it("si falta la tabla avisa que todavía no está disponible", async () => {
     M.guardarPreferencias.mockRejectedValue(Object.assign(new Error("x"), { code: "P2021" }));
     expect(await correr(A.guardarPreferenciasAction(fd({ criteriosGenerales: "x" })))).toContain("error=La corrección automática todavía no está disponible");
+  });
+});
+
+describe("TP de fotografía", () => {
+  it("guarda los criterios y el texto del tipo FOTOGRAFIA", async () => {
+    const r = await correr(
+      A.guardarPreferenciasAction(fd({ tipo: "FOTOGRAFIA", criterio_tecnica: "1", criterio_edicion: "1", criterio_ortografiaBaja: "1", criteriosGenerales: " Mi mirada " })),
+    );
+    expect(M.guardarPreferencias).toHaveBeenCalledWith(
+      "ws1",
+      7,
+      { criterios: { tecnica: true, composicion: false, datosTomaVisibles: false, edicion: true, creatividad: false }, criteriosGenerales: "Mi mirada" },
+      "FOTOGRAFIA",
+    );
+    expect(r).toMatch(/\?ok=.*fotograf/);
+  });
+
+  it("el texto de fotografía por defecto no se guarda como propio, y el de escrito sí (es otro texto)", async () => {
+    await correr(A.guardarPreferenciasAction(fd({ tipo: "FOTOGRAFIA", criteriosGenerales: CRITERIOS_GENERALES_FOTO_POR_DEFECTO })));
+    expect(M.guardarPreferencias.mock.calls[0]![2].criteriosGenerales).toBeNull();
+    await correr(A.guardarPreferenciasAction(fd({ tipo: "FOTOGRAFIA", criteriosGenerales: CRITERIOS_GENERALES_POR_DEFECTO })));
+    expect(M.guardarPreferencias.mock.calls[1]![2].criteriosGenerales).toBe(CRITERIOS_GENERALES_POR_DEFECTO);
+  });
+
+  it("las reglas de fotografía no piden materia", async () => {
+    const r = await correr(A.agregarReglaAction(fd({ tipo: "FOTOGRAFIA", texto: "Una foto movida no es error si se buscó", userId: "99" })));
+    expect(M.materias).not.toHaveBeenCalled();
+    expect(M.agregarRegla).toHaveBeenCalledWith("ws1", 7, "", "Una foto movida no es error si se buscó", "FOTOGRAFIA");
+    expect(r).toMatch(new RegExp(`^${BASE}\\?ok=`));
+  });
+
+  it("editar y borrar pasan el tipo", async () => {
+    await correr(A.editarReglaAction(fd({ tipo: "FOTOGRAFIA", id: "r1", texto: "Nueva" })));
+    expect(M.editarRegla).toHaveBeenCalledWith("ws1", 7, "r1", "Nueva", "FOTOGRAFIA");
+    await correr(A.borrarReglaAction(fd({ tipo: "FOTOGRAFIA", id: "r1" })));
+    expect(M.borrarRegla).toHaveBeenCalledWith("ws1", 7, "r1", "FOTOGRAFIA");
   });
 });
 

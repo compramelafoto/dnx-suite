@@ -16,6 +16,7 @@ import {
 } from "@/lib/registro-docente/tp-ia-pantalla";
 import { cancelarReentregaAction, habilitarReentregaAction, volverACorregirAction } from "../../../actions";
 import { Correccion, RefrescarCada10s } from "./correccion";
+import { FichaFotoDocente } from "./ficha-foto-docente";
 
 export const dynamic = "force-dynamic";
 /** «Volver a corregir» corre la corrección después de responder (`after`): necesita el tope entero. */
@@ -45,6 +46,7 @@ export default async function CorregirEntregaPage({
   const reglas = reglasDeEstudiante(curso, est);
 
   const ruta = `/registro-docente/cursos/${id}/tp/${tp.id}`;
+  const esFoto = tp.tipo === "FOTOGRAFIA";
   const enviada = entrega.estado !== "BORRADOR";
 
   // Corrección automática. Una propuesta de una entrega anterior no se muestra como actual (R2).
@@ -98,7 +100,14 @@ export default async function CorregirEntregaPage({
               return (
                 <li key={i}>
                   {n ? `Consigna ${n} · ` : ""}
-                  {a.tipo === "LECTURA" ? "Cuesta leer la letra" : "Puede que no se haya entendido bien la respuesta"}: {a.texto}
+                  {esFoto
+                    ? a.tipo === "LECTURA"
+                      ? "Cuesta ver la foto"
+                      : "Para revisar"
+                    : a.tipo === "LECTURA"
+                      ? "Cuesta leer la letra"
+                      : "Puede que no se haya entendido bien la respuesta"}
+                  : {a.texto}
                 </li>
               );
             })}
@@ -118,13 +127,24 @@ export default async function CorregirEntregaPage({
         {/* Fotos: las direcciones firmadas duran 15 minutos; si se vencen, alcanza con recargar. */}
         <section className="space-y-4">
           {fotos.length ? (
-            fotos.map((f) => (
-              <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" className="block" title="Abrir la foto en otra pestaña">
-                {/* eslint-disable-next-line @next/next/no-img-element -- dirección firmada del almacén privado */}
-                <img src={f.url} alt={`Foto ${f.orden} de la entrega de ${estudiante.nombre}`} className="w-full rounded border border-[var(--fo-border)]" />
-                <span className="fo-helper">Foto {f.orden} · tocá para verla en grande</span>
-              </a>
-            ))
+            fotos.map((f) => {
+              const enlace = (
+                <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" className="block" title="Abrir la foto en otra pestaña">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- dirección firmada del almacén privado */}
+                  <img src={f.url} alt={`Foto ${f.orden} de la entrega de ${estudiante.nombre}`} className="w-full rounded border border-[var(--fo-border)]" />
+                  <span className="fo-helper">Foto {f.orden} · tocá para verla en grande</span>
+                </a>
+              );
+              // En fotografía, cada foto va con su ficha: los datos de toma y el epígrafe.
+              return esFoto ? (
+                <div key={f.id} className="space-y-2">
+                  {enlace}
+                  <FichaFotoDocente foto={f} />
+                </div>
+              ) : (
+                enlace
+              );
+            })
           ) : (
             <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">La entrega no tiene fotos.</div>
           )}
@@ -135,6 +155,7 @@ export default async function CorregirEntregaPage({
             cursoId={id}
             tpId={tp.id}
             entregaId={entrega.id}
+            tipo={tp.tipo}
             version={entrega.version}
             siguienteId={siguienteId}
             estado={entrega.estado}

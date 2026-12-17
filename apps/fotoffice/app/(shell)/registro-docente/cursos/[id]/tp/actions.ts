@@ -9,15 +9,8 @@ import { getterDe } from "@/lib/registro-docente/formulario";
 import { obtenerCurso } from "@/lib/registro-docente/servidor";
 import { leerFormularioCorreccion, leerFormularioTp } from "@/lib/registro-docente/tp-formulario";
 import * as T from "@/lib/registro-docente/tp-servidor";
-import { claveDeMaterial, esClaveDeMaterial } from "@/lib/registro-docente/tp";
-import {
-  CRITERIOS_TP,
-  MAX_BYTES_MATERIAL,
-  MAX_MATERIALES_TP,
-  TIPOS_MATERIAL,
-  megas,
-  type ClaveCriterio,
-} from "@/lib/registro-docente/tp-ia";
+import { claveDeMaterial, esClaveDeMaterial, type TipoTp } from "@/lib/registro-docente/tp";
+import { MAX_BYTES_MATERIAL, MAX_MATERIALES_TP, TIPOS_MATERIAL, criteriosDelTipo, megas } from "@/lib/registro-docente/tp-ia";
 import {
   IA_NO_DISPONIBLE,
   borrarMaterialDeTp,
@@ -102,7 +95,8 @@ export async function guardarTpAction(_prev: EstadoFormulario, fd: FormData): Pr
   const ok = tpId ? "TP guardado." : "TP creado. Cuando esté listo, tocá «Publicar» para que los estudiantes lo vean.";
   // La sección de la corrección automática sólo viene cuando la pantalla la mostró habilitada.
   if (g("ia_ajustes") === "1") {
-    const error = await guardarAjustesIa(ctx.workspaceId, id, ctx.userId, g);
+    // `tipo` es el que la pantalla estaba mostrando; el servidor igual sanea los criterios según el del TP.
+    const error = await guardarAjustesIa(ctx.workspaceId, id, ctx.userId, g, leido.datos.tipo);
     if (error) volver(rutaTp(cursoId, id), { error: `${ok.split(".")[0]}. ${error}` });
   }
   volver(rutaTp(cursoId, id), { ok });
@@ -113,8 +107,14 @@ export async function guardarTpAction(_prev: EstadoFormulario, fd: FormData): Pr
  * docente o null. Si las tablas de la etapa 3 todavía no existen (P2021), el TP queda guardado
  * como en la etapa 2 y no se avisa nada (R5).
  */
-async function guardarAjustesIa(workspaceId: string, tpId: string, userId: number, g: (n: string) => string): Promise<string | null> {
-  const criterios = Object.fromEntries(CRITERIOS_TP.map((c) => [c.clave, g(`criterio_${c.clave}`) === "1"])) as Record<ClaveCriterio, boolean>;
+async function guardarAjustesIa(
+  workspaceId: string,
+  tpId: string,
+  userId: number,
+  g: (n: string) => string,
+  tipo: TipoTp,
+): Promise<string | null> {
+  const criterios = Object.fromEntries(criteriosDelTipo(tipo).map((c) => [c.clave, g(`criterio_${c.clave}`) === "1"]));
   try {
     const r = await guardarAjustesIaTp(workspaceId, tpId, userId, {
       corregirConIa: g("corregirConIa") === "1",

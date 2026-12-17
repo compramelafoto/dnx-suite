@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
 import { formatearNota, presentarNota } from "@/lib/registro-docente/notas";
 import type { Redondeo } from "@/lib/registro-docente/reglas";
-import { leerPuntaje, notaPonderada, type EstadoEntrega } from "@/lib/registro-docente/tp";
+import { leerPuntaje, notaPonderada, type EstadoEntrega, type TipoTp } from "@/lib/registro-docente/tp";
 import type { Decision, EstadoConsigna } from "@/lib/registro-docente/tp-ia";
 import {
   desdeLaPropuesta,
@@ -79,6 +79,7 @@ export function Correccion({
   cursoId,
   tpId,
   entregaId,
+  tipo = "ESCRITO",
   version,
   siguienteId,
   estado,
@@ -91,6 +92,8 @@ export function Correccion({
   cursoId: string;
   tpId: string;
   entregaId: string;
+  /** Un TP de fotografía no tiene transcripción ni respuesta esperada que mostrar. */
+  tipo?: TipoTp;
   /** Marca de la entrega que se está viendo: si el estudiante la cambia, el servidor no guarda. */
   version: string;
   siguienteId: string | null;
@@ -185,17 +188,25 @@ export function Correccion({
 
               {p ? (
                 <div className="space-y-2">
-                  <div>
+                  {tipo === "FOTOGRAFIA" && p.transcripcion.trim() === "" ? (
                     <p className="fo-helper">
-                      Lo que escribió <span className="text-[var(--fo-muted)]">(lo resaltado no se lee bien: fijate en la foto)</span> ·{" "}
-                      <span className={ESTADO_CONSIGNA[p.estado].clase}>{ESTADO_CONSIGNA[p.estado].texto}</span>
+                      Valoración de la propuesta · <span className={ESTADO_CONSIGNA[p.estado].clase}>{ESTADO_CONSIGNA[p.estado].texto}</span>
                     </p>
-                    <Transcripcion texto={p.transcripcion} />
-                  </div>
-                  <p className="text-sm">
-                    <span className="fo-helper">Respuesta esperada{p.origenRespuesta === "MATERIAL" ? " (sacada del material)" : ""}:</span>{" "}
-                    <span className="whitespace-pre-line">{p.respuestaEsperadaUsada}</span>
-                  </p>
+                  ) : (
+                    <div>
+                      <p className="fo-helper">
+                        Lo que escribió <span className="text-[var(--fo-muted)]">(lo resaltado no se lee bien: fijate en la foto)</span> ·{" "}
+                        <span className={ESTADO_CONSIGNA[p.estado].clase}>{ESTADO_CONSIGNA[p.estado].texto}</span>
+                      </p>
+                      <Transcripcion texto={p.transcripcion} />
+                    </div>
+                  )}
+                  {tipo === "FOTOGRAFIA" && p.respuestaEsperadaUsada.trim() === "" ? null : (
+                    <p className="text-sm">
+                      <span className="fo-helper">Respuesta esperada{p.origenRespuesta === "MATERIAL" ? " (sacada del material)" : ""}:</span>{" "}
+                      <span className="whitespace-pre-line">{p.respuestaEsperadaUsada}</span>
+                    </p>
+                  )}
                   {p.cita ? (
                     <blockquote className="border-l-2 border-[var(--fo-border)] pl-2 text-sm italic">
                       <span className="fo-helper not-italic">Del material: </span>«{p.cita}»

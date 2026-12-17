@@ -1,8 +1,8 @@
 "use client";
 
 import { useActionState, useState, type ReactNode } from "react";
-import { repartirPesos, validarPesos } from "@/lib/registro-docente/tp";
-import { CRITERIOS_TP, type ClaveCriterio } from "@/lib/registro-docente/tp-ia";
+import { repartirPesos, validarPesos, type TipoTp } from "@/lib/registro-docente/tp";
+import { criteriosDelTipo } from "@/lib/registro-docente/tp-ia";
 import { guardarTpAction, sugerirCriteriosAction, type EstadoFormulario } from "./actions";
 
 export type ConsignaInicial = { id?: string; texto: string; peso: number; respuestaEsperada: string | null };
@@ -19,8 +19,8 @@ export type IaInicial = {
   conClave: boolean;
   corregirConIa: boolean;
   expectativas: string;
-  /** Ya resueltos: los de la docente con lo que fija el TP encima. */
-  criterios: Record<ClaveCriterio, boolean>;
+  /** Ya resueltos para cada tipo de TP: los de la docente con lo que fija el TP encima. */
+  criterios: Record<TipoTp, Record<string, boolean>>;
 };
 
 type Propuesta = { respuesta: string; cita: string | null };
@@ -35,6 +35,8 @@ export function FormularioTp({
   tpId,
   periodos,
   valores,
+  tipoInicial = "ESCRITO",
+  tipoBloqueado = false,
   bloquearPesos = false,
   ia,
   material,
@@ -44,6 +46,10 @@ export function FormularioTp({
   tpId?: string;
   periodos: { clave: string; nombre: string }[];
   valores: { titulo: string; periodo: string; entregaHasta: string | null; consignaGeneral: string | null; consignas: ConsignaInicial[] };
+  /** El tipo con el que arranca el formulario (en uno nuevo, el del último TP de la docente). */
+  tipoInicial?: TipoTp;
+  /** El TP ya tiene entregas: el tipo no se puede cambiar. */
+  tipoBloqueado?: boolean;
   bloquearPesos?: boolean;
   ia?: IaInicial;
   /** Sólo al editar: la lista de material para subir, ver y borrar. */
@@ -59,6 +65,8 @@ export function FormularioTp({
     entregaHasta: valores.entregaHasta ?? "",
     consignaGeneral: valores.consignaGeneral ?? "",
   });
+  const [tipo, setTipo] = useState<TipoTp>(tipoInicial);
+  const esFoto = tipo === "FOTOGRAFIA";
   const cambiarGeneral = (campo: keyof typeof general) => (e: { target: { value: string } }) =>
     setGeneral((g) => ({ ...g, [campo]: e.target.value }));
   const [proxima, setProxima] = useState(valores.consignas.length + 1);
@@ -77,6 +85,7 @@ export function FormularioTp({
   const [corregirConIa, setCorregirConIa] = useState(ia?.corregirConIa ?? false);
   const [expectativas, setExpectativas] = useState(ia?.expectativas ?? "");
   const [criterios, setCriterios] = useState(ia?.criterios);
+  const criteriosDeLaLista = criteriosDelTipo(tipo);
   const [sugiriendo, setSugiriendo] = useState(false);
   const [sugerencia, setSugerencia] = useState<{ error: string | null; listo: string | null; avisos: string[] }>({ error: null, listo: null, avisos: [] });
   // Propuestas para consignas que ya tenían respuesta: no se pisa lo que escribió la docente.
@@ -139,8 +148,24 @@ export function FormularioTp({
       <input type="hidden" name="cursoId" value={cursoId} />
       {tpId ? <input type="hidden" name="tpId" value={tpId} /> : null}
       <input type="hidden" name="consignas_n" value={filas.length} />
+      {/* El valor sale del estado (los botones de abajo no tienen «name»): así viaja aunque estén deshabilitados. */}
+      <input type="hidden" name="tipo" value={tipo} />
 
       <section className="fo-card grid gap-4 p-5 sm:grid-cols-4">
+        <fieldset className="sm:col-span-4" disabled={tipoBloqueado}>
+          <legend className="fo-label">Tipo de trabajo</legend>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={!esFoto} onChange={() => setTipo("ESCRITO")} />
+              <span>Escrito (hojas o documentos)</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="radio" checked={esFoto} onChange={() => setTipo("FOTOGRAFIA")} />
+              <span>Fotografía</span>
+            </label>
+          </div>
+          {tipoBloqueado ? <p className="fo-helper">No se puede cambiar: ya hay entregas.</p> : null}
+        </fieldset>
         <label className="sm:col-span-2">
           <span className="fo-label">Título</span>
           <input name="titulo" required maxLength={120} value={general.titulo} onChange={cambiarGeneral("titulo")} placeholder="TP: Revolución de Mayo" className="fo-input w-full" />
@@ -167,7 +192,11 @@ export function FormularioTp({
             maxLength={4000}
             value={general.consignaGeneral}
             onChange={cambiarGeneral("consignaGeneral")}
-            placeholder="Por ejemplo: leé el capítulo 3 del manual y respondé en la carpeta. Sacale una foto clara a cada hoja."
+            placeholder={
+              esFoto
+                ? "Por ejemplo: sacá tres fotos con luz de ventana y anotá el tiempo de exposición y el diafragma que usaste en cada una."
+                : "Por ejemplo: leé el capítulo 3 del manual y respondé en la carpeta. Sacale una foto clara a cada hoja."
+            }
             className="fo-input w-full"
           />
         </label>
@@ -219,7 +248,7 @@ export function FormularioTp({
                 ) : null}
               </div>
               <label className="block pl-6">
-                <span className="fo-label">Respuesta esperada (opcional)</span>
+                <span className="fo-label">{esFoto ? "Qué esperás ver en la foto (opcional)" : "Respuesta esperada (opcional)"}</span>
                 <textarea
                   name={`consigna_${i}_respuesta`}
                   rows={2}
@@ -228,7 +257,11 @@ export function FormularioTp({
                   onChange={(e) => cambiar(f.clave, "respuesta", e.target.value)}
                   className="fo-input w-full"
                 />
-                <span className="fo-helper">Si la dejás vacía, la corrección automática la saca del material.</span>
+                <span className="fo-helper">
+                  {esFoto
+                    ? "Si lo escribís, la corrección automática lo tiene en cuenta."
+                    : "Si la dejás vacía, la corrección automática la saca del material."}
+                </span>
               </label>
               {f.id && propuestas[f.id] ? (
                 <div className="ml-6 space-y-2 rounded border border-[var(--fo-border)] p-3 text-sm">
@@ -317,14 +350,14 @@ export function FormularioTp({
 
               <fieldset className="space-y-2">
                 <legend className="fo-label">Cómo corregir este TP</legend>
-                {CRITERIOS_TP.map((c) => (
+                {criteriosDeLaLista.map((c) => (
                   <label key={c.clave} className="flex items-start gap-2">
                     <input
                       type="checkbox"
                       name={`criterio_${c.clave}`}
                       value="1"
-                      checked={criterios[c.clave]}
-                      onChange={(e) => setCriterios((cs) => (cs ? { ...cs, [c.clave]: e.target.checked } : cs))}
+                      checked={criterios[tipo][c.clave] ?? c.porDefecto}
+                      onChange={(e) => setCriterios((cs) => (cs ? { ...cs, [tipo]: { ...cs[tipo], [c.clave]: e.target.checked } } : cs))}
                       className="mt-1"
                     />
                     <span>{c.pregunta}</span>
@@ -336,28 +369,31 @@ export function FormularioTp({
               {tpId && material ? (
                 <div className="space-y-4 border-t border-[var(--fo-border)] pt-4">
                   {material}
-                  <div className="space-y-2">
-                    <button type="button" onClick={() => void sugerir()} disabled={!hayMaterial || sugiriendo || !ia.conClave} className="fo-btn fo-btn-secondary">
-                      {sugiriendo ? "Leyendo el material… (puede tardar un par de minutos)" : "Sugerir respuestas desde el material"}
-                    </button>
-                    <p className="fo-helper">
-                      {hayMaterial
-                        ? "Completa las respuestas esperadas y las expectativas que estén vacías. No se guarda nada hasta que toques «Guardar»."
-                        : "Subí primero el material para que te sugiera las respuestas."}
-                    </p>
-                    {sugerencia.error ? <p className="fo-alert-error">{sugerencia.error}</p> : null}
-                    {sugerencia.listo ? <p className="fo-alert-success">{sugerencia.listo}</p> : null}
-                    {sugerencia.avisos.length ? (
-                      <div className="fo-alert-warning">
-                        <p className="font-medium">Para revisar:</p>
-                        <ul className="list-disc pl-5">
-                          {sugerencia.avisos.map((a, i) => (
-                            <li key={i}>{a}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
-                  </div>
+                  {/* Ese flujo lee el material y completa respuestas escritas: no es para los TP de fotografía. */}
+                  {!esFoto ? (
+                    <div className="space-y-2">
+                      <button type="button" onClick={() => void sugerir()} disabled={!hayMaterial || sugiriendo || !ia.conClave} className="fo-btn fo-btn-secondary">
+                        {sugiriendo ? "Leyendo el material… (puede tardar un par de minutos)" : "Sugerir respuestas desde el material"}
+                      </button>
+                      <p className="fo-helper">
+                        {hayMaterial
+                          ? "Completa las respuestas esperadas y las expectativas que estén vacías. No se guarda nada hasta que toques «Guardar»."
+                          : "Subí primero el material para que te sugiera las respuestas."}
+                      </p>
+                      {sugerencia.error ? <p className="fo-alert-error">{sugerencia.error}</p> : null}
+                      {sugerencia.listo ? <p className="fo-alert-success">{sugerencia.listo}</p> : null}
+                      {sugerencia.avisos.length ? (
+                        <div className="fo-alert-warning">
+                          <p className="font-medium">Para revisar:</p>
+                          <ul className="list-disc pl-5">
+                            {sugerencia.avisos.map((a, i) => (
+                              <li key={i}>{a}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </>

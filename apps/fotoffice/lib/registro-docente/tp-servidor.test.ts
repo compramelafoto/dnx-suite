@@ -80,8 +80,11 @@ const B = vi.hoisted(() => {
     };
     const anota = (op: string) => escrituras.push(`${nombre}.${op}`);
     return {
-      findFirst: async (a: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }) => {
-        const f = t().find((x) => cumple(nombre, x, a.where));
+      findFirst: async (a: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown>; orderBy?: Record<string, "asc" | "desc"> }) => {
+        const [campo, sentido] = Object.entries(a.orderBy ?? {})[0] ?? [];
+        const candidatas = t().filter((x) => cumple(nombre, x, a.where));
+        if (campo) candidatas.sort((p, q) => ((p[campo] as Date).getTime() - (q[campo] as Date).getTime()) * (sentido === "desc" ? -1 : 1));
+        const f = candidatas[0];
         return f ? conInclude(nombre, f, a.include ?? relacionesDe(nombre, a.select)) : null;
       },
       findUnique: async (a: { where: Record<string, unknown>; include?: Record<string, unknown>; select?: Record<string, unknown> }) => {
@@ -251,6 +254,7 @@ beforeEach(() => {
 
 const datosTp = (consignas: { id?: string; texto: string; peso: number; respuestaEsperada?: string | null }[]): Parameters<typeof S.crearTp>[2] => ({
   titulo: "TP Composición",
+  tipo: "ESCRITO",
   periodo: "T2",
   consignaGeneral: "Sacá fotos",
   entregaHasta: "2026-12-20",
@@ -291,6 +295,62 @@ describe("crearTp", () => {
   it("en un curso de otro espacio no encuentra nada y no escribe", async () => {
     await expect(S.crearTp("ws-1", "cur-9", datosTp([{ texto: "a", peso: 100 }]))).rejects.toThrow("NO_EXISTE");
     expect(B.escrituras).toEqual([]);
+  });
+});
+
+describe("tipo del TP", () => {
+  const sinEntregas = () => {
+    B.datos.docenteEntrega = d("docenteEntrega").filter((e) => e.tpId !== "tp-1");
+  };
+
+  it("crearTp guarda el tipo", async () => {
+    const id = await S.crearTp("ws-1", "cur-1", { ...datosTp([{ texto: "a", peso: 100 }]), tipo: "FOTOGRAFIA" });
+    expect(d("docenteTp").find((t) => t.id === id)).toMatchObject({ tipo: "FOTOGRAFIA" });
+  });
+
+  it("editarTp cambia el tipo si el TP no tiene entregas", async () => {
+    sinEntregas();
+    await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+    expect(d("docenteTp").find((t) => t.id === "tp-1")).toMatchObject({ tipo: "FOTOGRAFIA" });
+  });
+
+  it("editarTp con entregas deja el tipo que había y no da error", async () => {
+    await S.editarTp("ws-1", "tp-1", { ...datosTp([{ id: "c1", texto: "Luz dura", peso: 60 }, { id: "c2", texto: "Luz suave", peso: 40 }]), tipo: "FOTOGRAFIA" });
+    const tp = d("docenteTp").find((t) => t.id === "tp-1")!;
+    expect(tp.tipo ?? "ESCRITO").toBe("ESCRITO");
+    // Lo demás sí se guardó.
+    expect(d("docenteEvaluacion").find((e) => e.id === "ev-1")).toMatchObject({ titulo: "TP Composición" });
+  });
+
+  it("ultimoTipoTp: el del TP más reciente del espacio, o ESCRITO", async () => {
+    expect(await S.ultimoTipoTp("ws-1")).toBe("ESCRITO");
+    d("docenteTp").find((t) => t.id === "tp-1")!.createdAt = new Date("2026-01-01");
+    const nuevo = await S.crearTp("ws-1", "cur-1", { ...datosTp([{ texto: "a", peso: 100 }]), tipo: "FOTOGRAFIA" });
+    d("docenteTp").find((t) => t.id === nuevo)!.createdAt = new Date("2026-06-01");
+    expect(await S.ultimoTipoTp("ws-1")).toBe("FOTOGRAFIA");
+    // Los de otro espacio no cuentan.
+    d("docenteTp").find((t) => t.id === "tp-9")!.tipo = "FOTOGRAFIA";
+    d("docenteTp").find((t) => t.id === "tp-9")!.createdAt = new Date("2027-01-01");
+    d("docenteTp").find((t) => t.id === nuevo)!.tipo = "ESCRITO";
+    expect(await S.ultimoTipoTp("ws-1")).toBe("ESCRITO");
+  });
+
+  it("entregaParaCorregir trae el tipo del TP y, de cada foto, epígrafe y datos de toma", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+    Object.assign(d("docenteEntregaArchivo").find((a) => a.id === "a1")!, {
+      epigrafe: "Contraluz",
+      datosToma: { tiempo: "1/250 s", iso: 400 },
+      datosTomaAlumno: { diafragma: "f/2,8", raro: "x" },
+    });
+    const r = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(r.tp.tipo).toBe("FOTOGRAFIA");
+    expect(r.fotos[0]).toMatchObject({ epigrafe: "Contraluz", datosToma: { tiempo: "1/250 s", iso: 400 }, datosTomaAlumno: { diafragma: "f/2,8" } });
+    expect(r.fotos[1]).toMatchObject({ epigrafe: null, datosToma: null, datosTomaAlumno: null });
+  });
+
+  it("un TP sin la columna tipo (datos viejos) es ESCRITO", async () => {
+    const r = await S.entregaParaCorregir("ws-1", "en-zeta");
+    expect(r.tp.tipo).toBe("ESCRITO");
   });
 });
 

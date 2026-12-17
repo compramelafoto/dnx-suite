@@ -5,11 +5,13 @@ import { redirect } from "next/navigation";
 import { contextoRegistro } from "@/lib/registro-docente/contexto";
 import { getterDe } from "@/lib/registro-docente/formulario";
 import { materiasDelEspacio } from "@/lib/registro-docente/servidor";
-import { CRITERIOS_GENERALES_POR_DEFECTO, CRITERIOS_TP, type ClaveCriterio } from "@/lib/registro-docente/tp-ia";
+import { leerTipoTp } from "@/lib/registro-docente/tp";
+import { CRITERIOS_GENERALES_FOTO_POR_DEFECTO, CRITERIOS_GENERALES_POR_DEFECTO, criteriosDelTipo } from "@/lib/registro-docente/tp-ia";
 import { agregarRegla, borrarRegla, editarRegla, guardarPreferencias } from "@/lib/registro-docente/tp-ia-aprendizaje";
 
 /**
- * «Corrección automática» de la docente: sus criterios por defecto y sus reglas por materia. Todo
+ * «Corrección automática» de la docente: sus criterios por defecto y sus reglas por materia (en los
+ * TP de fotografía, las reglas son por tipo, sin materia: el formulario manda `tipo=FOTOGRAFIA`). Todo
  * se guarda con la persona y el espacio de la sesión, nunca con datos del formulario. Mismo patrón
  * que el resto del Registro: sin permiso vuelve al tablero; los avisos van con `?ok=` o `?error=`.
  */
@@ -47,17 +49,30 @@ async function escribir<T>(hacer: () => Promise<T>, falla = "No se pudo guardar.
 export async function guardarPreferenciasAction(fd: FormData) {
   const ctx = await ctxManage();
   const g = getterDe(fd);
-  const criterios = Object.fromEntries(CRITERIOS_TP.map((c) => [c.clave, g(`criterio_${c.clave}`) === "1"])) as Record<ClaveCriterio, boolean>;
+  const tipo = leerTipoTp(g("tipo"));
+  const esFoto = tipo === "FOTOGRAFIA";
+  const criterios = Object.fromEntries(criteriosDelTipo(tipo).map((c) => [c.clave, g(`criterio_${c.clave}`) === "1"]));
   const texto = g("criteriosGenerales").trim().slice(0, 4000);
   // Si deja el texto de siempre, no queda como propio: así sigue los cambios del texto por defecto.
-  const criteriosGenerales = texto && texto !== CRITERIOS_GENERALES_POR_DEFECTO.trim() ? texto : null;
-  await escribir(() => guardarPreferencias(ctx.workspaceId, ctx.userId, { criterios, criteriosGenerales }));
-  volver({ ok: "Guardado. Los TP nuevos arrancan con estos criterios." });
+  const porDefecto = esFoto ? CRITERIOS_GENERALES_FOTO_POR_DEFECTO : CRITERIOS_GENERALES_POR_DEFECTO;
+  const criteriosGenerales = texto && texto !== porDefecto.trim() ? texto : null;
+  await escribir(() =>
+    esFoto
+      ? guardarPreferencias(ctx.workspaceId, ctx.userId, { criterios, criteriosGenerales }, "FOTOGRAFIA")
+      : guardarPreferencias(ctx.workspaceId, ctx.userId, { criterios, criteriosGenerales }),
+  );
+  volver({ ok: esFoto ? "Guardado. Los TP de fotografía nuevos arrancan con estos criterios." : "Guardado. Los TP nuevos arrancan con estos criterios." });
 }
 
 export async function agregarReglaAction(fd: FormData) {
   const ctx = await ctxManage();
   const g = getterDe(fd);
+  // Las reglas de fotografía son por tipo: no llevan materia.
+  if (leerTipoTp(g("tipo")) === "FOTOGRAFIA") {
+    const r = await escribir(() => agregarRegla(ctx.workspaceId, ctx.userId, "", g("texto"), "FOTOGRAFIA"));
+    if (!r.ok) volver({ error: r.error });
+    volver({ ok: "Regla agregada para los TP de fotografía." });
+  }
   const materia = g("materia");
   const materias = await escribir(
     () => materiasDelEspacio(ctx.workspaceId),
@@ -74,15 +89,24 @@ export async function editarReglaAction(fd: FormData) {
   const g = getterDe(fd);
   const id = g("id");
   if (!ID.test(id)) volver({ error: "No encontramos esa regla. Volvé a cargar la página." });
-  const r = await escribir(() => editarRegla(ctx.workspaceId, ctx.userId, id, g("texto")));
+  const r = await escribir(() =>
+    leerTipoTp(g("tipo")) === "FOTOGRAFIA"
+      ? editarRegla(ctx.workspaceId, ctx.userId, id, g("texto"), "FOTOGRAFIA")
+      : editarRegla(ctx.workspaceId, ctx.userId, id, g("texto")),
+  );
   if (!r.ok) volver({ error: r.error });
   volver({ ok: "Regla guardada." });
 }
 
 export async function borrarReglaAction(fd: FormData) {
   const ctx = await ctxManage();
-  const id = getterDe(fd)("id");
+  const g = getterDe(fd);
+  const id = g("id");
   if (!ID.test(id)) volver({ error: "No encontramos esa regla. Volvé a cargar la página." });
-  await escribir(() => borrarRegla(ctx.workspaceId, ctx.userId, id));
+  await escribir(() =>
+    leerTipoTp(g("tipo")) === "FOTOGRAFIA"
+      ? borrarRegla(ctx.workspaceId, ctx.userId, id, "FOTOGRAFIA")
+      : borrarRegla(ctx.workspaceId, ctx.userId, id),
+  );
   volver({ ok: "Regla borrada." });
 }

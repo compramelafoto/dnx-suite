@@ -1,5 +1,5 @@
 import { fechaOpcional, opcional, type Getter } from "./formulario";
-import { validarPesos } from "./tp";
+import { leerTipoTp, validarPesos } from "./tp";
 import { leerDecisiones } from "./tp-ia";
 import type { DatosCorreccion, DatosTp } from "./tp-servidor";
 
@@ -53,6 +53,7 @@ export function leerFormularioTp(g: Getter): Leido<DatosTp> {
     ok: true,
     datos: {
       titulo,
+      tipo: leerTipoTp(g("tipo")),
       periodo,
       consignaGeneral: opcional(g("consignaGeneral"), MAX_TEXTO),
       entregaHasta: fechaOpcional(g("entregaHasta")),

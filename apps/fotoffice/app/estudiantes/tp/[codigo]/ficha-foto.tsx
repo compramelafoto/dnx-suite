@@ -2,7 +2,8 @@
 
 import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { textoDatosToma, type DatosToma, type DatosTomaAlumno } from "@/lib/registro-docente/exif";
+import { RenglonesToma } from "@/components/registro-docente/renglones-toma";
+import type { DatosToma, DatosTomaAlumno } from "@/lib/registro-docente/exif";
 import { MAX_EPIGRAFE } from "@/lib/registro-docente/tp";
 import { guardarDatosFotoAction } from "./actions";
 
@@ -59,7 +60,6 @@ export function FichaFoto({
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState(false);
 
-  const renglones = foto.datosToma ? textoDatosToma(foto.datosToma) : [];
   const cambio = (Object.keys(valores) as (keyof typeof valores)[]).some((k) => valores[k] !== guardado[k]);
 
   function poner(campo: keyof typeof valores, texto: string) {
@@ -93,13 +93,7 @@ export function FichaFoto({
 
   return (
     <div className="space-y-3 border-t border-[var(--fo-border)] pt-3 text-sm">
-      {renglones.length > 0 ? (
-        <ul className="space-y-0.5 text-[var(--fo-muted)]">
-          {renglones.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-      ) : null}
+      <RenglonesToma datos={foto.datosToma} />
 
       {faltan ? (
         editable ? (

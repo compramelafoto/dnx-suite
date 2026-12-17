@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerCurso } from "@/lib/registro-docente/servidor";
 import { bandejaTp } from "@/lib/registro-docente/tp-servidor";
-import { resolverCriterios } from "@/lib/registro-docente/tp-ia";
+import { resolverCriterios, resolverCriteriosDe } from "@/lib/registro-docente/tp-ia";
 import { preferenciasDe } from "@/lib/registro-docente/tp-ia-aprendizaje";
 import { ajustesIaDeTp, correccionAutomaticaConClave, type MaterialTp } from "@/lib/registro-docente/tp-ia-vista";
 import { almacenTpConfigurado, urlVistaMaterial } from "@/lib/registro-docente/tp-almacen";
@@ -36,24 +36,37 @@ export default async function EditarTpPage({ params }: { params: Promise<{ id: s
   if (!curso) notFound();
   const bandeja = await bandejaTp(workspace.id, tpId).catch(() => null);
   if (!bandeja || bandeja.tp.cursoId !== curso.id) notFound();
-  const { tp, consignas, filas } = bandeja;
+  const { tp, consignas, filas, hayEntregas } = bandeja;
   // La bandeja sólo trae nota de las correcciones aprobadas: con alguna, los % quedan fijos.
   const hayAprobadas = filas.some((f) => f.nota !== null);
 
   // Corrección automática: criterios = los de la docente con lo que fija el TP encima (R18).
   const ajustes = await ajustesIaDeTp(workspace.id, tp.id);
-  const pref = ajustes ? await preferenciasDe(workspace.id, ajustes.docenteUserId ?? user.id).catch(() => null) : null;
+  const duena = ajustes?.docenteUserId ?? user.id;
+  const prefs = ajustes
+    ? await Promise.all([preferenciasDe(workspace.id, duena), preferenciasDe(workspace.id, duena, "FOTOGRAFIA")]).catch(() => null)
+    : null;
+  // Lo que fija el TP sólo vale para su propio tipo; el otro arranca con los criterios de la docente.
   const ia: IaInicial =
-    ajustes && pref
+    ajustes && prefs
       ? {
           disponible: true,
           conClave: correccionAutomaticaConClave(),
           corregirConIa: ajustes.corregirConIa,
           expectativas: ajustes.expectativas ?? "",
-          criterios: resolverCriterios(pref.criterios, ajustes.criterios),
+          criterios: {
+            ESCRITO: resolverCriterios(prefs[0].criterios, tp.tipo === "ESCRITO" ? ajustes.criterios : null),
+            FOTOGRAFIA: resolverCriteriosDe("FOTOGRAFIA", prefs[1].criterios, tp.tipo === "FOTOGRAFIA" ? ajustes.criterios : null),
+          },
         }
-      : { disponible: false, conClave: false, corregirConIa: false, expectativas: "", criterios: resolverCriterios(null, null) };
-  const materiales = ajustes && pref ? await conEnlaces(ajustes.materiales) : [];
+      : {
+          disponible: false,
+          conClave: false,
+          corregirConIa: false,
+          expectativas: "",
+          criterios: { ESCRITO: resolverCriterios(null, null), FOTOGRAFIA: resolverCriteriosDe("FOTOGRAFIA", null, null) },
+        };
+  const materiales = ajustes && prefs ? await conEnlaces(ajustes.materiales) : [];
 
   return (
     <div className="space-y-6">
@@ -72,6 +85,8 @@ export default async function EditarTpPage({ params }: { params: Promise<{ id: s
           consignaGeneral: tp.consignaGeneral,
           consignas: consignas.map((c) => ({ id: c.id, texto: c.texto, peso: c.peso, respuestaEsperada: c.respuestaEsperada })),
         }}
+        tipoInicial={tp.tipo}
+        tipoBloqueado={hayEntregas}
         bloquearPesos={hayAprobadas}
         ia={ia}
         material={ia.disponible ? <Materiales tpId={tp.id} materiales={materiales} /> : undefined}

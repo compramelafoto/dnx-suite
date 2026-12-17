@@ -31,6 +31,7 @@ describe("leerFormularioTp", () => {
       ok: true,
       datos: {
         titulo: "TP Revolución de Mayo",
+        tipo: "ESCRITO",
         periodo: "T1",
         entregaHasta: "2026-12-20",
         consignaGeneral: "Leé el capítulo 3.",
@@ -40,6 +41,18 @@ describe("leerFormularioTp", () => {
         ],
       },
     });
+  });
+
+  it("sin «tipo» el TP es escrito; con «FOTOGRAFIA» es de fotografía; un valor raro es escrito", () => {
+    const fila = { consignas_n: "1", consigna_0_texto: "a", consigna_0_peso: "100" };
+    const tipoDe = (extra: Record<string, string>) => {
+      const r = leerFormularioTp(getterDe(fd({ ...base, ...fila, ...extra })));
+      return r.ok ? r.datos.tipo : null;
+    };
+    expect(tipoDe({})).toBe("ESCRITO");
+    expect(tipoDe({ tipo: "FOTOGRAFIA" })).toBe("FOTOGRAFIA");
+    expect(tipoDe({ tipo: "ESCRITO" })).toBe("ESCRITO");
+    expect(tipoDe({ tipo: "otra cosa" })).toBe("ESCRITO");
   });
 
   it("los % tienen que sumar 100 (mensaje de validarPesos)", () => {
