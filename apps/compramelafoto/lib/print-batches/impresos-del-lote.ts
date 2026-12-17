@@ -6,7 +6,7 @@ import type { PrintExportPlan } from "@/lib/orders/print-export/stream-print-exp
 import { codigoDeEntregaDePedido } from "./codigos";
 import { pdfDeEtiquetas, type EtiquetaDeSobre } from "@/lib/entrega-qr/etiquetas";
 import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
-import { pdfEtiquetaDeLote, pdfRemito, textoDeContenido, type FilaDeRemito } from "./impresos";
+import { pdfEtiquetaDeLote, pdfEtiquetasDeLotes, pdfRemito, textoDeContenido, type FilaDeRemito } from "./impresos";
 import { aNombreDe, leerResumen, nombreDelFotografo } from "./puerta-del-lab";
 
 /**
@@ -44,11 +44,11 @@ async function cargar(batchId: number) {
   return { b, fotografo, laboratorio, filas };
 }
 
-/** Sobres de todo el lote vivo, o (con `parte`) sólo de los pedidos que entraron a ese ZIP. */
-export async function sobresDelLote(
+/** Las etiquetas de los sobres del lote vivo, o (con `parte`) sólo de los pedidos que entraron a ese ZIP. */
+async function etiquetasDeSobres(
   batchId: number,
   parte?: { planes: PrintExportPlan[] },
-): Promise<Uint8Array | null> {
+): Promise<EtiquetaDeSobre[] | null> {
   const secreto = secretoDeEntrega();
   if (!secreto) throw new Error(FALTA_SECRETO);
   const d = await cargar(batchId);
@@ -57,7 +57,7 @@ export async function sobresDelLote(
   const entraron = parte ? new Set(parte.planes.map((p) => p.codigo)) : null;
   const filas = d.filas.filter((f) => !entraron || (f.e.albumOrderId != null && entraron.has(String(f.e.albumOrderId))));
   if (parte && filas.length === 0) return null;
-  const sobres: EtiquetaDeSobre[] = filas.map(({ e, r, pedido, labDelPedido }) => ({
+  return filas.map(({ e, r, pedido, labDelPedido }) => ({
     tipo: "COMUN" as const, fotografo: d.fotografo, cliente: r.cliente, album: r.album, pedido, contenido: textoDeContenido(r.copias), lote: d.b.nombre,
     retiraCliente: e.retiraCliente, laboratorio: e.retiraCliente ? labDelPedido || d.laboratorio : d.laboratorio,
     // El respaldo con el QR del lote es defensivo: `armarLote` siempre conecta el pedido espejo.
@@ -65,17 +65,50 @@ export async function sobresDelLote(
       ? `${base}${urlDelSobre(codigoDeEntregaDePedido(e.printOrderId, secreto))}`
       : `${base}/fotografo/impresiones?lote=${d.b.id}`,
   }));
-  return pdfDeEtiquetas(sobres);
 }
 
-export async function etiquetaDelLote(batchId: number): Promise<Uint8Array | null> {
+/** Sobres de todo el lote vivo, o (con `parte`) sólo de los pedidos que entraron a ese ZIP. */
+export async function sobresDelLote(
+  batchId: number,
+  parte?: { planes: PrintExportPlan[] },
+): Promise<Uint8Array | null> {
+  const sobres = await etiquetasDeSobres(batchId, parte);
+  return sobres ? pdfDeEtiquetas(sobres) : null;
+}
+
+/**
+ * Los sobres de varios lotes en un solo PDF (A4, 24 por hoja), uno detrás del otro en el orden
+ * pedido: así no queda media hoja vacía por lote. null si ninguno tiene sobres.
+ */
+export async function sobresDeVariosLotes(batchIds: number[]): Promise<Uint8Array | null> {
+  const todos: EtiquetaDeSobre[] = [];
+  for (const id of batchIds) todos.push(...((await etiquetasDeSobres(id)) ?? []));
+  return todos.length ? pdfDeEtiquetas(todos) : null;
+}
+
+async function datosDeEtiquetaDeLote(batchId: number) {
   const d = await cargar(batchId);
   if (!d) return null;
-  return pdfEtiquetaDeLote({
+  return {
     lote: d.b.nombre, fotografo: d.fotografo, laboratorio: d.laboratorio, pedidos: d.filas.length,
     copias: d.filas.reduce((s, f) => s + f.r.totalCopias, 0),
     qrUrl: `${baseAppUrl()}/fotografo/impresiones?lote=${d.b.id}`,
-  });
+  };
+}
+
+/** Las etiquetas de varios lotes en un solo PDF: cuatro por hoja A4. null si no hay ninguno. */
+export async function etiquetasDeVariosLotes(batchIds: number[]): Promise<Uint8Array | null> {
+  const datos = [];
+  for (const id of batchIds) {
+    const d = await datosDeEtiquetaDeLote(id);
+    if (d) datos.push(d);
+  }
+  return datos.length ? pdfEtiquetasDeLotes(datos) : null;
+}
+
+export async function etiquetaDelLote(batchId: number): Promise<Uint8Array | null> {
+  const d = await datosDeEtiquetaDeLote(batchId);
+  return d ? pdfEtiquetaDeLote(d) : null;
 }
 
 function filaDeRemito(f: NonNullable<Awaited<ReturnType<typeof cargar>>>["filas"][number], fotografo: string): FilaDeRemito {

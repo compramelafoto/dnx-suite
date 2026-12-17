@@ -14,6 +14,7 @@ export type CreditMovementType =
   | "PURCHASE"
   | "ADVANCE"
   | "ADVANCE_REPAID"
+  | "ADVANCE_GIFTED"
   | "COMMISSION"
   | "SERVICE"
   | "REFERRAL"
@@ -98,7 +99,7 @@ export function computeBalance(
   for (const m of movements) {
     balance += m.amountMinor;
     if (m.type === "ADVANCE") debt += m.amountMinor;
-    if (m.type === "ADVANCE_REPAID") debt -= repaidFromNote(m.note);
+    if (m.type === "ADVANCE_REPAID" || m.type === "ADVANCE_GIFTED") debt -= repaidFromNote(m.note);
     if (m.amountMinor > 0) {
       if (m.bucket === "EARNED") earnedIn += m.amountMinor;
       else purchasedIn += m.amountMinor;

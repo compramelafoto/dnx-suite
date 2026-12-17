@@ -7,7 +7,7 @@ import { isMcpEnabled } from "@/lib/mcp-oauth/config";
 import { AUTHORIZE_PATH, buildClientRedirect, decideAuthorize } from "@/lib/mcp-oauth/authorize";
 import { createOAuthService } from "@/lib/mcp-oauth/service";
 import { createPrismaOAuthStore } from "@/lib/mcp-oauth/store";
-import { isOAuthError } from "@/lib/mcp-oauth/types";
+import { grantedScope, isOAuthError } from "@/lib/mcp-oauth/types";
 
 /**
  * Permitir / Cancelar. No confía en nada del formulario salvo la query original:
@@ -40,7 +40,8 @@ export async function resolverAutorizacion(formData: FormData): Promise<void> {
     userId: user.id,
     redirectUri: decision.redirectUri,
     codeChallenge: decision.codeChallenge,
-    scope: decision.scope,
+    // Lo que pidió el cliente no alcanza: escribir sólo si el fotógrafo tildó la opción en esta pantalla.
+    scope: grantedScope(formData.get("escritura") === "1"),
   });
   if (isOAuthError(code)) {
     // No se redirige al cliente: se vuelve a la pantalla con un aviso.

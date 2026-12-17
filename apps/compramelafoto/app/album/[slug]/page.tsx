@@ -721,7 +721,7 @@ export default async function AlbumPublicPage({
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
       {hasActivePreventaCatalogPacks ? (
         <PreventaRedemptionBanner
-          buyHref={album.publicSlug ? `/album/${album.publicSlug}` : null}
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
         />
       ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>

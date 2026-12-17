@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildAssignmentConfirmedEmail,
   buildAssignmentInvitedEmail,
+  buildAssignmentReminderEmail,
+  buildAssignmentWithdrawnEmail,
   buildCallPublishedEmail,
   buildInfoRequestedEmail,
   buildRequestApprovedEmail,
@@ -686,5 +688,101 @@ describe("el briefing privado no viaja por correo", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
     expect(fuente).not.toMatch(/privateBriefing/);
+  });
+});
+
+describe("buildAssignmentWithdrawnEmail", () => {
+  const base = {
+    coverageTitle: "Jornada solidaria para familias",
+    personName: "Ana Pérez",
+    roleName: "Fotógrafa principal",
+    fechaLabel: "26.09.2026, 09:30",
+    motivo: null,
+    panelUrl: "https://fotoffice.com/coberturas/c/cov-1",
+  };
+
+  it("con tiempo cuenta que el lugar quedó libre y que la convocatoria se reabrió sola", () => {
+    const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 96 });
+    expect(email.subject).toContain("Se liberó un lugar");
+    expect(email.text).toContain("Ana Pérez");
+    expect(email.text).toContain("Fotógrafa principal");
+    expect(email.text).toContain("4 días");
+    expect(email.text).toContain("se reabrió");
+  });
+
+  it("sobre la hora avisa que reabrir la convocatoria no va a alcanzar", () => {
+    const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 14 });
+    expect(email.subject).toContain("falta poco");
+    expect(email.text).toContain("14 horas");
+    expect(email.text).toContain("no alcanza");
+  });
+
+  it("el motivo sale sólo si la persona escribió uno", () => {
+    const sinMotivo = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 96 });
+    expect(sinMotivo.text).not.toContain("Nos dijo");
+
+    const conMotivo = buildAssignmentWithdrawnEmail({
+      ...base,
+      horasQueFaltan: 96,
+      motivo: "Me cambiaron el turno en el trabajo.",
+    });
+    expect(conMotivo.text).toContain("Nos dijo: «Me cambiaron el turno en el trabajo.»");
+  });
+
+  /**
+   * El gestor necesita saber que tiene un lugar libre y cuánto tiempo le queda. No que alguien
+   * le falló: quien avisa está haciendo exactamente lo que se espera.
+   */
+  it("no reprocha a quien avisó", () => {
+    for (const horas of [96, 14]) {
+      const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: horas });
+      const todo = `${email.subject} ${email.text}`.toLowerCase();
+      for (const palabra of ["se bajó", "abandonó", "incumpl", "a último momento", "⚠"]) {
+        expect(todo).not.toContain(palabra);
+      }
+    }
+  });
+});
+
+describe("buildAssignmentReminderEmail", () => {
+  const base = {
+    context: contexto,
+    greetingName: "Ana",
+    coverageTitle: "Jornada solidaria para familias",
+    roleName: "Fotógrafa principal",
+    fechaLabel: "26.09.2026, 09:30",
+    city: "Rafaela",
+    assignmentUrl: "https://fotoffice.com/portal/coberturas/asignacion/asg-1",
+  };
+
+  it("recuerda el día, el rol y dónde", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text).toContain("Hola Ana");
+    expect(email.text).toContain("26.09.2026, 09:30");
+    expect(email.text).toContain("Fotógrafa principal");
+    expect(email.text).toContain("Rafaela");
+  });
+
+  it("dice que si todo sigue en pie no hay nada que hacer", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text.toLowerCase()).toContain("no tenés que hacer nada");
+  });
+
+  /**
+   * El recordatorio existe para que las 72 horas sean posibles de cumplir: si no ofreciera la
+   * salida en el mismo correo, sería nada más que un aviso.
+   */
+  it("ofrece la salida, sin reproche", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text.toLowerCase()).toContain("se te complicó");
+    expect(email.html).toContain(base.assignmentUrl);
+    for (const palabra of ["comprometi", "obligatori", "cuentan con vos", "recordá que"]) {
+      expect(`${email.subject} ${email.text}`.toLowerCase()).not.toContain(palabra);
+    }
+  });
+
+  it("sin ciudad cargada no deja el renglón colgado", () => {
+    const email = buildAssignmentReminderEmail({ ...base, city: null });
+    expect(email.text).not.toContain("Dónde:");
   });
 });

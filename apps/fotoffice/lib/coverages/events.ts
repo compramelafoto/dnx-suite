@@ -29,6 +29,14 @@ export type CoverageEntityType =
  *
  * Nunca guarda el token crudo: el enlace no entra en la nota del evento.
  *
+ * `RECORDATORIO_ENVIADO` es la marca de que a esta persona ya se le recordó ESTA actividad, y
+ * existe porque la tarea diaria necesita no repetirse. `SentEmailLog` no sirve para eso: guarda
+ * la casilla y la clave de plantilla, pero no a qué cobertura pertenece el correo, así que no
+ * puede contestar «¿a esta persona ya se le recordó este evento?». Se escribe sobre la
+ * asignación y sólo cuando el envío salió, así que una caída del proveedor se reintenta mañana
+ * en vez de perderse. A diferencia de `EMAIL_ENVIADO`, acá la marca ES el dato: si se escribiera
+ * igual con el envío fallado, nadie recibiría nunca el recordatorio.
+ *
  * `COORDINADOR_ASIGNADO` registra quién quedó como referencia de una cobertura (y también cuando
  * se la deja sin ninguna). No es un cambio de estado —la cobertura sigue donde estaba— así que
  * tiene su propio tipo en vez de ensuciar `ESTADO_CAMBIADO` con filas sin `toStatus`.
@@ -41,7 +49,8 @@ export type CoverageEventType =
   | "INFO_RESPONDIDA"
   | "EMAIL_ENVIADO"
   | "ENLACE_REEMITIDO"
-  | "COORDINADOR_ASIGNADO";
+  | "COORDINADOR_ASIGNADO"
+  | "RECORDATORIO_ENVIADO";
 
 export async function recordEvent(
   tx: Prisma.TransactionClient | typeof prisma,

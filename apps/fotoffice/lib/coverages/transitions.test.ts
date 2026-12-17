@@ -402,6 +402,22 @@ describe("canTransitionAssignment", () => {
     expect(canTransitionAssignment("ACEPTADA", "RECHAZADA")).toBe(true);
   });
 
+  it("darse de baja se puede después de haber dicho que sí, y sólo entonces", () => {
+    expect(canTransitionAssignment("ACEPTADA", "BAJA")).toBe(true);
+    expect(canTransitionAssignment("CONFIRMADA", "BAJA")).toBe(true);
+    // Desde invitada el camino sigue siendo «esta vez no puedo»: no se da de baja de nada.
+    expect(canTransitionAssignment("INVITADA", "BAJA")).toBe(false);
+    expect(canTransitionAssignment("PROPUESTA", "BAJA")).toBe(false);
+    // Y no se repite ni se revierte.
+    expect(canTransitionAssignment("BAJA", "CONFIRMADA")).toBe(false);
+    expect(canTransitionAssignment("CANCELADA", "BAJA")).toBe(false);
+  });
+
+  it("la baja no exige motivo: el campo es opcional", () => {
+    expect(assignmentTransitionRequiresReason("BAJA")).toBe(false);
+    expect(assignmentTransitionRequiresReason("CANCELADA")).toBe(true);
+  });
+
   it("marcar ausente solo tiene sentido después de confirmar", () => {
     expect(canTransitionAssignment("CONFIRMADA", "AUSENTE")).toBe(true);
     expect(canTransitionAssignment("INVITADA", "AUSENTE")).toBe(false);

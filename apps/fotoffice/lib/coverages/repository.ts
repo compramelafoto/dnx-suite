@@ -23,7 +23,11 @@ import {
   type InboxFilterKey,
 } from "./inbox-filters";
 import { PUBLIC_FORM_WINDOW_MINUTES } from "./rate-limit";
-import { ASSIGNMENT_COVERED_STATUSES, REQUEST_LIVE_STATUSES } from "./states";
+import {
+  ASSIGNMENT_COVERED_STATUSES,
+  COVERAGE_LIVE_STATUSES,
+  REQUEST_LIVE_STATUSES,
+} from "./states";
 import { hashTrackingToken } from "./tracking-token";
 
 /**
@@ -109,7 +113,7 @@ export async function listRequests(input: {
       coverages: {
         select: {
           id: true,
-          deliverables: { select: { kind: true, externalAlbumKey: true } },
+          deliverables: { select: { kind: true, externalAlbumKey: true, url: true } },
         },
         orderBy: { startsAt: "asc" },
       },
@@ -170,7 +174,7 @@ export async function loadRequest(input: { workspaceId: string; id: string }) {
         orderBy: { startsAt: "asc" },
         // Las entregas, sólo para saber si alguna galería ya se puede mirar: con eso la ficha
         // ofrece «Ver la galería» arriba, en vez de obligar a entrar a la cobertura y bajar.
-        include: { deliverables: { select: { kind: true, externalAlbumKey: true } } },
+        include: { deliverables: { select: { kind: true, externalAlbumKey: true, url: true } } },
       },
     },
   });
@@ -494,6 +498,119 @@ export async function loadCoordinatorName(input: {
 }
 
 /**
+ * Las asignaciones candidatas al recordatorio de tres días, de TODAS las instituciones.
+ *
+ * La corre la tarea diaria, que no tiene una institución: por eso es la única consulta del módulo
+ * sin `workspaceId`, y lo lleva declarado abajo. Devuelve el `workspaceId` de cada fila para que
+ * todo lo que pasa después —el correo, la firma, el evento— vaya con el suyo.
+ *
+ * **El filtro de la base es grueso a propósito.** Acota por el horario de la COBERTURA, pero
+ * quien decide es `necesitaRecordatorio` sobre el horario que de verdad aplica (el del rol si lo
+ * tiene). SQL no puede expresar ese «el del rol si lo tiene, si no el del evento» sin volverse
+ * ilegible, y no hace falta: mirar un día de más trae unas pocas filas que se descartan en
+ * memoria. Lo que NO se puede es filtrar de menos, así que el margen va para el lado seguro.
+ *
+ * **Las fechas son horas de reloj** (ver `hora-local.ts`): los límites se arman con
+ * `horaLocalDeAhora`, no con `new Date()`. Comparar crudo daría tres horas de corrimiento y un
+ * resultado distinto según dónde corra el servidor.
+ *
+ * Sólo trae a quien tiene correo cargado: no hay a dónde escribirle, y devolverlo haría que quien
+ * llama filtre lo mismo de nuevo.
+ */
+export async function loadAsignacionesParaRecordar(input: {
+  /** Cuántas horas para adelante mirar, de `HORAS_DE_AVISO`. */
+  horasDeAviso: number;
+  tope: number;
+}) {
+  const ahora = horaLocalDeAhora(new Date());
+  const hasta = new Date(ahora.getTime() + (input.horasDeAviso + 24) * 60 * 60 * 1000);
+
+  // aislamiento: la tarea diaria no tiene una institución —su trabajo es justamente recorrer
+  // todas— y cada fila devuelve el `workspaceId` con el que se la atiende después.
+  return prisma.coverageAssignment.findMany({
+    where: {
+      status: { in: ["ACEPTADA", "CONFIRMADA"] },
+      member: { email: { not: null } },
+      coverage: {
+        status: { in: [...COVERAGE_LIVE_STATUSES] },
+        startsAt: { gte: ahora, lte: hasta },
+      },
+    },
+    select: {
+      id: true,
+      status: true,
+      role: { select: { name: true, startsAt: true, endsAt: true } },
+      coverage: {
+        select: {
+          workspaceId: true,
+          title: true,
+          status: true,
+          startsAt: true,
+          endsAt: true,
+          city: true,
+        },
+      },
+      member: { select: { firstName: true, email: true } },
+    },
+    orderBy: { coverage: { startsAt: "asc" } },
+    take: input.tope,
+  });
+}
+
+/**
+ * A cuáles de estas asignaciones ya se les mandó el recordatorio.
+ *
+ * Una sola consulta para todo el lote, no una por fila: la tarea mira decenas de asignaciones por
+ * pasada. Lleva los `workspaceId` de las filas candidatas además de sus ids, así que filtra por
+ * institución de verdad y no sólo por el id de la asignación.
+ */
+export async function loadAsignacionesYaRecordadas(input: {
+  workspaceIds: readonly string[];
+  assignmentIds: readonly string[];
+}): Promise<Set<string>> {
+  if (input.assignmentIds.length === 0) return new Set();
+
+  const filas = await prisma.coverageEvent.findMany({
+    where: {
+      workspaceId: { in: [...input.workspaceIds] },
+      entityType: "ASSIGNMENT",
+      entityId: { in: [...input.assignmentIds] },
+      type: "RECORDATORIO_ENVIADO",
+    },
+    select: { entityId: true },
+  });
+  return new Set(filas.map((f) => f.entityId));
+}
+
+/**
+ * La casilla de quien gestiona ESTA cobertura, para avisarle que se liberó un lugar.
+ *
+ * Dos consultas y no un `include`: `Coverage.coordinatorUserId` no tiene clave foránea (ver el
+ * comentario de `loadCoordinatorName`), así que no hay relación por la que entrar. Pasa por
+ * `WorkspaceMembership` por la misma razón que aquella: un id que quedó apuntando a alguien que
+ * ya no pertenece a la institución devuelve `null` en vez de una dirección a la que escribirle.
+ *
+ * Devuelve `null` cuando la cobertura no tiene gestor asignado, que es el caso más común: el
+ * aviso igual sale, a las casillas de coordinación configuradas.
+ */
+export async function loadCoverageCoordinatorEmail(input: {
+  workspaceId: string;
+  coverageId: string;
+}): Promise<string | null> {
+  const cobertura = await prisma.coverage.findFirst({
+    where: { id: input.coverageId, workspaceId: input.workspaceId },
+    select: { coordinatorUserId: true },
+  });
+  if (!cobertura?.coordinatorUserId) return null;
+
+  const gestor = await loadCoordinatorName({
+    workspaceId: input.workspaceId,
+    userId: cobertura.coordinatorUserId,
+  });
+  return gestor?.email ?? null;
+}
+
+/**
  * Los colaboradores activos del workspace, para ofrecerlos en la invitación directa.
  *
  * Distinta de `listCollaborators`, que trae TODO el padrón porque su pantalla necesita poder
@@ -687,6 +804,10 @@ export async function loadMyAssignment(input: {
       coverage: {
         select: {
           title: true,
+          // Para saber si todavía corresponde ofrecerle el botón de «esta vez no voy a poder»:
+          // de una cobertura ya realizada o cancelada no hay de qué darse de baja (ver
+          // `estadoDeLaBaja`).
+          status: true,
           startsAt: true,
           endsAt: true,
           addressLine: true,

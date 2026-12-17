@@ -2,7 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { PDFDocument } from "pdf-lib";
 
-import { limpio, pdfEtiquetaDeLote, pdfRemito, textoDeContenido } from "./impresos";
+import { limpio, pdfEtiquetaDeLote, pdfEtiquetasDeLotes, pdfRemito, textoDeContenido } from "./impresos";
 
 const paginas = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).getPageCount();
 
@@ -30,6 +30,17 @@ describe("pdfEtiquetaDeLote y pdfRemito", () => {
     const dos = await pdfRemito({ lote: "Lote 3", fotografo: "Ana", laboratorio: "Lab", filas: Array.from({ length: 50 }, (_, i) => fila(i)), noIncluidos: ["Pedido 9: sin fotos"] });
     assert.equal(await paginas(uno), 1);
     assert.equal(await paginas(dos), 2);
+  });
+});
+
+describe("pdfEtiquetasDeLotes", () => {
+  const lote = (i: number) => ({ lote: `Lote ${i}`, fotografo: "Ana", laboratorio: "Lab", pedidos: 2, copias: 5, qrUrl: `https://x.test/${i}` });
+  it("pone cuatro etiquetas por hoja A4 apaisada", async () => {
+    const cuatro = await PDFDocument.load(await pdfEtiquetasDeLotes([1, 2, 3, 4].map(lote)));
+    assert.equal(cuatro.getPageCount(), 1);
+    const { width, height } = cuatro.getPage(0).getSize();
+    assert.deepEqual([Math.round(width), Math.round(height)], [842, 595]);
+    assert.equal(await paginas(await pdfEtiquetasDeLotes([1, 2, 3, 4, 5].map(lote))), 2);
   });
 });
 

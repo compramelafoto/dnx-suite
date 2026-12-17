@@ -1,5 +1,5 @@
 import type { AuthUser } from "@/lib/auth";
-import { MCP_SCOPE } from "./types";
+import { parseScopes } from "./types";
 
 export const AUTHORIZE_PATH = "/conectar/claude";
 
@@ -47,8 +47,9 @@ export function decideAuthorize(
   const codeChallenge = params.get("code_challenge")?.trim() ?? "";
   if (!codeChallenge) return invalid("Falta la protección PKCE (code_challenge).");
 
-  const scope = params.get("scope")?.trim() || MCP_SCOPE;
-  if (scope !== MCP_SCOPE) return invalid("Alcance no soportado.");
+  const scopes = parseScopes(params.get("scope"));
+  if (!scopes) return invalid("Alcance no soportado.");
+  const scope = scopes.join(" ");
 
   if (!user) {
     const back = `${AUTHORIZE_PATH}?${params.toString()}`;
