@@ -123,6 +123,42 @@ describe("leerExif + datosTomaDesdeExif", () => {
   });
 });
 
+describe("leerExif ante un archivo armado a propósito", () => {
+  it("un PNG con 500 Make de 8 MB cada uno termina rápido y corta el texto a 128", () => {
+    const entradas = 500;
+    const inicioTexto = 8 + 2 + entradas * 12 + 4;
+    const largoTexto = 8_000_000;
+    const tiff = new Uint8Array(inicioTexto + largoTexto);
+    const v = new DataView(tiff.buffer);
+    tiff[0] = 0x49;
+    tiff[1] = 0x49;
+    v.setUint16(2, 42, true);
+    v.setUint32(4, 8, true);
+    v.setUint16(8, entradas, true);
+    for (let i = 0; i < entradas; i++) {
+      const a = 10 + i * 12;
+      v.setUint16(a, 0x010f, true); // Make
+      v.setUint16(a + 2, 2, true); // ASCII
+      v.setUint32(a + 4, largoTexto, true);
+      v.setUint32(a + 8, inicioTexto, true);
+    }
+    tiff.fill(0x41, inicioTexto);
+    const firma = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    const png = new Uint8Array(8 + 8 + tiff.length + 4);
+    png.set(firma, 0);
+    new DataView(png.buffer).setUint32(8, tiff.length);
+    png.set([0x65, 0x58, 0x49, 0x66], 12); // eXIf
+    png.set(tiff, 16);
+
+    const antes = performance.now();
+    const crudo = leerExif(png);
+    const tardo = performance.now() - antes;
+    expect(tardo).toBeLessThan(50);
+    expect(typeof crudo?.Make).toBe("string");
+    expect((crudo?.Make as string).length).toBeLessThanOrEqual(128);
+  });
+});
+
 describe("datosTomaDesdeExif: formatos", () => {
   it("formatea tiempos largos, fracciones no unitarias y compensación negativa", () => {
     const e: ExifCrudo = {
@@ -214,6 +250,15 @@ describe("injertarExif", () => {
     expect(salida[1]).toBe(0xd8);
     expect(leerExif(salida)?.ExposureTime).toBe(0.001);
     expect(datosTomaDesdeExif(leerExif(salida))?.camara).toBe("NIKON Z 6_2");
+  });
+
+  it("copia el APP1 entero del original (GPS y series incluidos: el servidor los quita al confirmar)", () => {
+    const original = foto("camara.jpg");
+    expect([original[2], original[3]]).toEqual([0xff, 0xe1]);
+    const largo = (original[4] << 8) | original[5];
+    const app1 = original.slice(2, 2 + 2 + largo);
+    const salida = injertarExif(original, foto("sin-exif.jpg"));
+    expect(Array.from(salida.slice(2, 2 + app1.length))).toEqual(Array.from(app1));
   });
 
   it("deja la orientación en normal, porque el navegador ya giró los píxeles", () => {

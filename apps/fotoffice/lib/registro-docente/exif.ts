@@ -84,6 +84,7 @@ const TAGS_IFD1: Record<number, string> = {
 const PUNTERO_EXIF = 0x8769;
 const MAX_ENTRADAS = 500;
 const MAX_VALORES = 64;
+const MAX_TEXTO = 128;
 const TAMANO_TIPO: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8 };
 
 function leerTiff(vista: DataView, inicio: number, fin: number, salida: ExifCrudo): void {
@@ -118,7 +119,7 @@ function leerTiff(vista: DataView, inicio: number, fin: number, salida: ExifCrud
         continue;
       }
       const nombre = tags[tag];
-      if (!nombre) continue;
+      if (!nombre || nombre in salida) continue; // un tag repetido se lee una sola vez
       const tamano = TAMANO_TIPO[tipo];
       if (!tamano || cuenta === 0) continue;
       const total = tamano * cuenta;
@@ -154,8 +155,11 @@ function leerValor(
   le: boolean,
 ): string | number | number[] | undefined {
   if (tipo === 2) {
+    // Tope de 128 caracteres: un archivo armado a propósito no puede meter
+    // megas de texto en la ficha ni en el pedido a la IA.
+    const tope = Math.min(cuenta, MAX_TEXTO);
     let largo = 0;
-    while (largo < cuenta && vista.getUint8(p + largo) !== 0) largo++;
+    while (largo < tope && vista.getUint8(p + largo) !== 0) largo++;
     const bytes = new Uint8Array(vista.buffer, vista.byteOffset + p, largo);
     let texto: string;
     try {
@@ -510,6 +514,11 @@ function orientacionNormal(segmento: Uint8Array): void {
  * JPEG nuevo (y saca el Exif que la nueva pudiera traer). La orientación queda
  * en «normal», porque el navegador ya giró los píxeles al dibujarla. Si alguno
  * no es JPEG o el original no tiene EXIF, devuelve `nueva` sin cambios.
+ *
+ * OJO, privacidad: se copia el APP1 entero, así que el resultado CONSERVA el
+ * GPS, los números de serie, el dueño y la MakerNote del original. Sirve sólo
+ * para que el servidor pueda leer los datos de toma; el servidor está obligado
+ * a quitar todos los metadatos del archivo al confirmar la subida.
  */
 export function injertarExif(original: Uint8Array, nueva: Uint8Array): Uint8Array {
   try {
