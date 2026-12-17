@@ -29,6 +29,8 @@ export function movementLabel(m: MovementForLabel): string {
       return `Adelanto ${formatUsdCents(m.amountUsdCents)}`;
     case "ADVANCE_REPAID":
       return `Devolución del adelanto ${formatUsdCents(repaidFromNote(m.note))}`;
+    case "ADVANCE_GIFTED":
+      return `¡Adelanto regalado! ${formatUsdCents(repaidFromNote(m.note))} por estar entre los primeros en vender: no lo devolvés`;
     case "BONUS":
       return `Bono ${formatUsdCents(m.amountUsdCents)}${m.note ? `: ${m.note}` : ""}`;
     case "COMPENSATION":

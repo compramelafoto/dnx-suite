@@ -171,6 +171,9 @@ describe("herramientas del conector (sin datos)", () => {
     for (const t of tools) {
       assert.equal(t.annotations?.readOnlyHint, true, t.name);
       assert.equal(t.annotations?.openWorldHint, false, t.name);
+      // El directorio de Claude exige el título dentro de las anotaciones.
+      assert.ok(t.title, t.name);
+      assert.equal(t.annotations?.title, t.title, t.name);
     }
   });
 

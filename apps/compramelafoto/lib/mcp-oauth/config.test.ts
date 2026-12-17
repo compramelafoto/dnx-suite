@@ -33,7 +33,7 @@ describe("config del conector", () => {
     assert.deepEqual(protectedResourceMetadata(), {
       resource: "https://www.compramelafoto.com/api/mcp",
       authorization_servers: ["https://www.compramelafoto.com"],
-      scopes_supported: ["clf.read"],
+      scopes_supported: ["clf.read", "clf.write"],
     });
   });
 

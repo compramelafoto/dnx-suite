@@ -46,6 +46,37 @@ export async function pdfEtiquetaDeLote(l: {
   return doc.save();
 }
 
+type DatosDeEtiquetaDeLote = Parameters<typeof pdfEtiquetaDeLote>[0];
+
+/**
+ * Las etiquetas de varios lotes juntas: cada una es la misma de `pdfEtiquetaDeLote`, puestas de a
+ * cuatro (2 × 2) en hojas A4 apaisadas, con línea de corte, en el orden recibido.
+ */
+export async function pdfEtiquetasDeLotes(lotes: DatosDeEtiquetaDeLote[]): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  const W = 842;
+  const H = 595;
+  const margen = 10;
+  const celdaW = (W - margen * 2) / 2;
+  const celdaH = (H - margen * 2) / 2;
+  for (const [i, datos] of lotes.entries()) {
+    const enHoja = i % 4;
+    if (enHoja === 0) doc.addPage([W, H]);
+    const page = doc.getPages()[doc.getPageCount() - 1]!;
+    const [sola] = await doc.embedPdf(await pdfEtiquetaDeLote(datos));
+    const escala = Math.min(1, celdaW / sola.width, celdaH / sola.height);
+    const w = sola.width * escala;
+    const h = sola.height * escala;
+    const col = enHoja % 2;
+    const fila = Math.floor(enHoja / 2);
+    const x = margen + col * celdaW + (celdaW - w) / 2;
+    const y = H - margen - (fila + 1) * celdaH + (celdaH - h) / 2;
+    page.drawPage(sola, { x, y, width: w, height: h });
+  }
+  if (doc.getPageCount() === 0) doc.addPage([W, H]);
+  return doc.save();
+}
+
 export type FilaDeRemito = { pedido: number; nombre: string; contenido: string; retiraCliente: boolean };
 const FILAS_POR_PAGINA = 34;
 

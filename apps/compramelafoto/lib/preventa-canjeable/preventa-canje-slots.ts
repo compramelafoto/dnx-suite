@@ -249,6 +249,45 @@ export function removeCanjePhotoFromBenefit(
   return next;
 }
 
+/**
+ * Las impresas de a una foto (5 copias 15×21) pueden repetir foto entre copias: «2 iguales de
+ * esta y 3 distintas». El servidor lo acepta (sólo prohíbe repetir dentro de una misma unidad).
+ * Devuelve el próximo lugar libre del mismo beneficio donde poner otra copia, o null.
+ */
+export function nextCanjeCopySlot(
+  plan: CanjeSlotPlan,
+  filled: Array<number | null>,
+  slotIndex: number
+): number | null {
+  const slot = plan.slots[slotIndex];
+  if (!slot || slot.kind !== "PHYSICAL" || filled[slotIndex] == null) return null;
+  const g = plan.groups.find((x) => x.benefitKey === slot.benefitKey);
+  if (!g || g.photosPerUnit !== 1 || g.copias > 1) return null;
+  const free = g.slotIndexes.find((i) => filled[i] == null);
+  return free ?? null;
+}
+
+/** «＋ otra copia»: la misma foto en el próximo lugar libre de esas impresas. */
+export function repeatCanjePhotoCopy(
+  plan: CanjeSlotPlan,
+  filled: Array<number | null>,
+  slotIndex: number
+): Array<number | null> {
+  const free = nextCanjeCopySlot(plan, filled, slotIndex);
+  if (free == null) return filled;
+  const next = [...filled];
+  next[free] = filled[slotIndex];
+  return next;
+}
+
+/** Sacar la foto de un lugar puntual (la cruz de esa copia), sin tocar sus otras copias. */
+export function removeCanjePhotoAt(filled: Array<number | null>, slotIndex: number): Array<number | null> {
+  if (filled[slotIndex] == null) return filled;
+  const next = [...filled];
+  next[slotIndex] = null;
+  return next;
+}
+
 /** El lugar que se está llenando: el que tocó la familia o, si no, el primero libre. */
 export function currentCanjeSlotIndex(filled: Array<number | null>, targetIndex?: number | null): number | null {
   if (targetIndex != null && filled[targetIndex] == null) return targetIndex;

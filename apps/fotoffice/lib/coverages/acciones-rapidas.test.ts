@@ -23,30 +23,96 @@ describe("accionesRapidas", () => {
       const acciones = accionesRapidas({
         ...VACIO,
         coverages: [
-          { id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf" }] },
+          { id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf", url: null }] },
         ],
       });
       const galeria = acciones.find((a) => a.clave === "galeria");
       expect(galeria?.href).toBe("/coberturas/c/cob1#galeria");
     });
 
-    it("NO aparece cuando la entrega todavía no está emparejada con su álbum", () => {
-      // Es el caso de las 275 entregas del histórico cuyo enlace está caído: el panel de
-      // galería las muestra como «todavía no está emparejada». Un ícono que lleva a eso es un
-      // viaje en falso, y en una bandeja de 593 pedidos son cientos de viajes en falso.
+    it("aparece sin álbum emparejado si quedó guardado un enlace que abre", () => {
+      // Son 307 de las 476 galerías de Foto Positiva: nunca se emparejaron con SmugMug, pero su
+      // enlace de Google Fotos abre perfecto. Esconderlas por no estar emparejadas dejaba fuera
+      // a la mayoría de las galerías que la institución tiene.
+      const acciones = accionesRapidas({
+        ...VACIO,
+        coverages: [
+          {
+            id: "cob1",
+            deliverables: [
+              {
+                kind: "GALERIA",
+                externalAlbumKey: null,
+                url: "https://photos.app.goo.gl/MVLmeLtJGaQWXwqA2",
+              },
+            ],
+          },
+        ],
+      });
+      const galeria = acciones.find((a) => a.clave === "galeria");
+      expect(galeria?.href).toBe("https://photos.app.goo.gl/MVLmeLtJGaQWXwqA2");
+      // Es otro sitio: se abre en otra pestaña y la etiqueta lo dice, para que nadie crea que
+      // se quedó adentro de FOTOFFICE.
+      expect(galeria?.externo).toBe(true);
+      expect(galeria?.etiqueta).toBe("Ver la galería guardada");
+    });
+
+    it("NO aparece cuando el enlace guardado apunta a la cuenta de SmugMug dada de baja", () => {
+      // 30 entregas apuntan a `andrespreumayr.smugmug.com`, que ya no existe. Ofrecerlas lleva a
+      // la pantalla de error de otro sitio: el viaje en falso que hay que evitar.
       expect(
         claves({
           ...VACIO,
-          coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: null }] }],
+          coverages: [
+            {
+              id: "cob1",
+              deliverables: [
+                {
+                  kind: "GALERIA",
+                  externalAlbumKey: null,
+                  url: "https://andrespreumayr.smugmug.com/FotoPositiva-entregas/BAR-jul15/",
+                },
+              ],
+            },
+          ],
         }),
       ).not.toContain("galeria");
+    });
+
+    it("NO aparece cuando no hay álbum ni enlace", () => {
+      expect(
+        claves({
+          ...VACIO,
+          coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: null, url: null }] }],
+        }),
+      ).not.toContain("galeria");
+    });
+
+    it("la galería emparejada le gana al enlace guardado, aunque venga después", () => {
+      // La emparejada se ve adentro de FOTOFFICE, sin mandar a nadie a otro sitio ni pedirle
+      // una cuenta: si hay una, es la que conviene ofrecer.
+      const acciones = accionesRapidas({
+        ...VACIO,
+        coverages: [
+          {
+            id: "manana",
+            deliverables: [
+              { kind: "GALERIA", externalAlbumKey: null, url: "https://photos.app.goo.gl/abc" },
+            ],
+          },
+          { id: "tarde", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf", url: null }] },
+        ],
+      });
+      expect(acciones.find((a) => a.clave === "galeria")?.href).toBe(
+        "/coberturas/c/tarde#galeria",
+      );
     });
 
     it("NO aparece cuando la entrega emparejada no es una galería", () => {
       expect(
         claves({
           ...VACIO,
-          coverages: [{ id: "cob1", deliverables: [{ kind: "VIDEO", externalAlbumKey: "AbCdEf" }] }],
+          coverages: [{ id: "cob1", deliverables: [{ kind: "VIDEO", externalAlbumKey: "AbCdEf", url: null }] }],
         }),
       ).not.toContain("galeria");
     });
@@ -58,7 +124,7 @@ describe("accionesRapidas", () => {
         ...VACIO,
         coverages: [
           { id: "manana", deliverables: [] },
-          { id: "tarde", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf" }] },
+          { id: "tarde", deliverables: [{ kind: "GALERIA", externalAlbumKey: "AbCdEf", url: null }] },
         ],
       });
       expect(acciones.find((a) => a.clave === "galeria")?.href).toBe(
@@ -145,7 +211,7 @@ describe("accionesRapidas", () => {
         clientPhone: null,
         latitude: -32.95,
         longitude: -60.64,
-        coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "Ab" }] }],
+        coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "Ab", url: null }] }],
       }),
     ).toEqual(["galeria", "llamar", "whatsapp", "mapa", "cobertura"]);
   });
@@ -157,7 +223,7 @@ describe("accionesRapidas", () => {
       clientPhone: null,
       latitude: -32.95,
       longitude: -60.64,
-      coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "Ab" }] }],
+      coverages: [{ id: "cob1", deliverables: [{ kind: "GALERIA", externalAlbumKey: "Ab", url: null }] }],
     });
     for (const a of acciones) {
       expect(a.etiqueta.trim()).not.toBe("");

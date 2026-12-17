@@ -33,7 +33,13 @@ describe("debeMostrarLosPacks", () => {
 });
 
 it("con packs vigentes no se sale a los productos sueltos", () => {
-  for (const searchParams of [{ ver: "productos" }, { ver: "fotos" }]) {
-    assert.equal(debeMostrarLosPacks({ ...base, searchParams }), true);
-  }
+  assert.equal(debeMostrarLosPacks({ ...base, searchParams: { ver: "productos" } }), true);
+});
+
+it("«Ver las fotos primero» (?ver=fotos) abre la galería cuando ya hay fotos", () => {
+  assert.equal(debeMostrarLosPacks({ ...base, searchParams: { ver: "fotos" } }), false);
+});
+
+it("sin fotos, ?ver=fotos sigue en los packs (no hay nada que mirar)", () => {
+  assert.equal(debeMostrarLosPacks({ ...base, hasPhotos: false, searchParams: { ver: "fotos" } }), true);
 });

@@ -1,6 +1,6 @@
 /**
  * Las seis herramientas de lectura del conector ComprameLaFoto para Claude.
- * Sólo lectura. Salida: texto corto en español, una línea por elemento.
+ * Las de escritura (etapa 2) están en `escritura/`. Salida: texto corto en español, una línea por elemento.
  * Nunca se muestra email, teléfono, apellido ni URLs de fotos del comprador.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -57,12 +57,24 @@ function albumLine(a: q.AlbumRow, s: q.AlbumOrderStats | undefined, now: Date): 
 
 const ERROR_GENERICO = "Hubo un problema al consultar ComprameLaFoto. Probá de nuevo en un rato.";
 
-export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void {
-  const { prisma, user, now } = ctx;
-  // Cualquier error inesperado se registra en el servidor y al cliente sólo le llega un texto genérico
-  // (el mensaje real puede traer datos personales).
-  const tool = ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
-    (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, config, async (...args: unknown[]) => {
+/**
+ * `server.registerTool` envuelto: cualquier error inesperado se registra en el servidor y al
+ * cliente sólo le llega un texto genérico (el mensaje real puede traer datos personales).
+ */
+/**
+ * El directorio de conectores de Claude lee el título en `annotations.title` (no en el
+ * `title` de la herramienta): lo copiamos ahí para que cada herramienta tenga los dos.
+ */
+export function conTituloEnAnotaciones(config: unknown): unknown {
+  if (!config || typeof config !== "object") return config;
+  const c = config as { title?: unknown; annotations?: Record<string, unknown> };
+  if (typeof c.title !== "string") return config;
+  return { ...c, annotations: { ...(c.annotations ?? {}), title: c.annotations?.title ?? c.title } };
+}
+
+export function wrapRegister(server: McpServer): McpServer["registerTool"] {
+  return ((name: string, config: unknown, cb: (...a: unknown[]) => Promise<ToolResult>) =>
+    (server.registerTool as (n: string, c: unknown, h: unknown) => unknown)(name, conTituloEnAnotaciones(config), async (...args: unknown[]) => {
       try {
         return await cb(...args);
       } catch (err) {
@@ -70,6 +82,11 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
         return fail(ERROR_GENERICO);
       }
     })) as unknown as McpServer["registerTool"];
+}
+
+export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void {
+  const { prisma, user, now } = ctx;
+  const tool = wrapRegister(server);
   const supersede = async (): Promise<SupersedeCheck> => ctx.supersedeCheck ?? (await realSupersedeCheck());
   const reveal = user.allowUnpaidOrderClientData === true;
   const albumIds = () => resolvePhotographerAlbumIds(prisma, user.id);
@@ -153,7 +170,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Mis álbumes",
       description:
-        "Lista hasta 10 álbumes según su estado (activos, por_vencer en los próximos 7 días, o vencidos), con enlace, días para vencer, pedidos iniciados, pedidos pagos y monto vendido. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id del último álbum).",
+        "Lista hasta 10 álbumes según su estado (activos, por_vencer en los próximos 7 días, o vencidos), con enlace, días para vencer, pedidos iniciados, pedidos pagos y monto vendido. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id del último álbum).",
       inputSchema: {
         estado: z.enum(["activos", "por_vencer", "vencidos"]),
         cursor: z.string().optional(),
@@ -213,7 +230,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Pedidos sin pagar",
       description:
-        "Hasta 10 pedidos pendientes o fallidos de los últimos 30 días que no fueron reemplazados por una compra posterior, con monto, antigüedad y si ya recibieron el recordatorio automático por email. Opcional: `albumId`. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id del último pedido).",
+        "Hasta 10 pedidos pendientes o fallidos de los últimos 30 días que no fueron reemplazados por una compra posterior, con monto, antigüedad y si ya recibieron el recordatorio automático por email. Opcional: `albumId`. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id del último pedido).",
       inputSchema: { albumId: z.number().int().positive().optional(), cursor: z.string().optional() },
       annotations: ANNOTATIONS,
     },
@@ -255,7 +272,7 @@ export function registerClfTools(server: McpServer, ctx: ClfToolsContext): void 
     {
       title: "Ventas recientes",
       description:
-        "Hasta 10 ventas pagadas del período (1, 7 o 30 días; por defecto 7) con comprador (sólo nombre de pila), monto, álbum y fecha. Para la página siguiente, pasá en `cursor` el valor que indica la respuesta (es el id de la última venta).",
+        "Hasta 10 ventas pagadas del período (1, 7 o 30 días; por defecto 7) con comprador (sólo nombre de pila), monto, álbum y fecha. Para la página siguiente, `cursor` lleva el valor que indica la respuesta (es el id de la última venta).",
       inputSchema: {
         dias: z.union([z.literal(1), z.literal(7), z.literal(30)]).default(7),
         cursor: z.string().optional(),

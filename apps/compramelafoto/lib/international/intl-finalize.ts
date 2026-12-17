@@ -49,6 +49,9 @@ export type IntlCommissionDeps = {
   sendLowBalanceEmail: (to: string, balanceUsdCents: number) => Promise<void>;
   /** Aviso "ventas pausadas" (saldo llegó a cero). Si falta, se usa el de saldo bajo. */
   sendSalesPausedEmail?: (to: string, balanceUsdCents: number) => Promise<void>;
+  /** Promoción «primeros 50»: regala el adelanto con la venta, si corresponde. */
+  giftAdvanceIfEligible?: (userId: number) => Promise<{ gifted: true; amountUsdCents: number } | { gifted: false }>;
+  sendAdvanceGiftEmail?: (to: string, amountUsdCents: number) => Promise<void>;
 };
 
 /**
@@ -78,6 +81,17 @@ export async function applyIntlCommission(
     fxUnitsPerUsd: rate.unitsPerUsdBuy,
     amountUsdCents,
   });
+  if (res.created && d.giftAdvanceIfEligible) {
+    // La promoción no puede frenar la venta: si falla, queda en el registro y se sigue.
+    try {
+      const gift = await d.giftAdvanceIfEligible(order.ownerUserId);
+      if (gift.gifted && order.ownerEmail && d.sendAdvanceGiftEmail) {
+        await d.sendAdvanceGiftEmail(order.ownerEmail, gift.amountUsdCents);
+      }
+    } catch (err) {
+      console.error(`[intl] no se pudo revisar el adelanto de regalo del pedido ${orderId}`, err);
+    }
+  }
   const lowBalanceCrossed = res.created && crossedLowBalance(res.balanceBefore, res.balanceAfter);
   const zeroCrossed = res.created && crossedZero(res.balanceBefore, res.balanceAfter);
   if (zeroCrossed && order.ownerEmail && d.sendSalesPausedEmail) {
