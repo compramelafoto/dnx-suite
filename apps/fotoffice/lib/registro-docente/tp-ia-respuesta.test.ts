@@ -175,3 +175,86 @@ describe("parsearSugerencia", () => {
     expect(parsearSugerencia("nada", CONSIGNAS).ok).toBe(false);
   });
 });
+
+describe("parsearPropuesta: la lectura de los TP escritos no cambia", () => {
+  it("con una respuesta fija devuelve lo mismo que antes del modo fotografía", () => {
+    const p = parsearPropuesta(
+      comoTexto(
+        respuesta({
+          consignas: [consigna(1, { transcripcion: "el [[cabildo?]] de [[mayo?]] y [[Moreno?]]" }), consigna(2, { estado: "INCOMPLETA", puntaje: 5.55 }), consigna(3)],
+          fueraDelApunte: [{ numero: 2, texto: "Moreno murió en altamar", veredicto: "CORRECTA", fuente: null }],
+          alertas: [{ numero: null, tipo: "LECTURA", texto: "La hoja 2 está borrosa." }],
+        }),
+      ),
+      CONSIGNAS,
+    );
+    expect(p).toMatchInlineSnapshot(`
+      {
+        "ok": true,
+        "valor": {
+          "alertas": [
+            {
+              "consignaId": null,
+              "texto": "La hoja 2 está borrosa.",
+              "tipo": "LECTURA",
+            },
+            {
+              "consignaId": "c-uno",
+              "texto": "En la consigna 1 hay 3 palabras que no se leen con seguridad: revisá la transcripción con la foto.",
+              "tipo": "LECTURA",
+            },
+          ],
+          "consignas": [
+            {
+              "cita": null,
+              "comentario": "Bien explicado.",
+              "consignaId": "c-uno",
+              "dudosas": [
+                "cabildo",
+                "mayo",
+                "Moreno",
+              ],
+              "estado": "BIEN",
+              "origenRespuesta": "DOCENTE",
+              "puntaje": 8,
+              "respuestaEsperadaUsada": "la esperada",
+              "transcripcion": "el [[cabildo?]] de [[mayo?]] y [[Moreno?]]",
+            },
+            {
+              "cita": null,
+              "comentario": "Bien explicado.",
+              "consignaId": "c-dos",
+              "dudosas": [],
+              "estado": "INCOMPLETA",
+              "origenRespuesta": "DOCENTE",
+              "puntaje": 5.6,
+              "respuestaEsperadaUsada": "la esperada",
+              "transcripcion": "respuesta 2",
+            },
+            {
+              "cita": null,
+              "comentario": "Bien explicado.",
+              "consignaId": "c-tres",
+              "dudosas": [],
+              "estado": "BIEN",
+              "origenRespuesta": "DOCENTE",
+              "puntaje": 8,
+              "respuestaEsperadaUsada": "la esperada",
+              "transcripcion": "respuesta 3",
+            },
+          ],
+          "devolucion": "Buen trabajo.",
+          "fueraDelApunte": [
+            {
+              "consignaId": "c-dos",
+              "fuente": null,
+              "id": "f1",
+              "texto": "Moreno murió en altamar",
+              "veredicto": "CORRECTA",
+            },
+          ],
+        },
+      }
+    `);
+  });
+});
