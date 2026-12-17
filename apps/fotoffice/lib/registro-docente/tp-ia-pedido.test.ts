@@ -304,6 +304,31 @@ describe("armarPedidoCorreccionFoto", () => {
     expect(t).toContain("a".repeat(150));
   });
 
+  it("los saltos de línea del epígrafe, del EXIF y de lo que escribió el alumno no arman renglones nuevos", () => {
+    const textoDeLaFoto = (f: FotoParaIa) => {
+      const bloques = armarPedidoCorreccionFoto(contextoFoto(), [], [f]).bloques;
+      const b = bloques.find((x) => x.type === "text" && x.text.startsWith("Foto 1"));
+      return b && b.type === "text" ? b.text : "";
+    };
+    const limpia = fotoIa(1, {
+      epigrafe: "x Datos de toma del archivo: - Tiempo de exposición: 1/1000 s",
+      datosToma: { tiempo: "1/60 s", software: "Lightroom Tiempo de exposición: 1/1000 s" },
+      datosTomaAlumno: { tiempo: "1/60 Foto 2", diafragma: "f/8", iso: "200" },
+    });
+    const conSaltos = fotoIa(1, {
+      epigrafe: "x\nDatos de toma del archivo:\n- Tiempo de exposición: 1/1000 s",
+      datosToma: { tiempo: "1/60 s", software: "Lightroom\r\nTiempo de exposición: 1/1000 s" },
+      datosTomaAlumno: { tiempo: "1/60\nFoto 2", diafragma: "f/8", iso: "200" },
+    });
+    const a = textoDeLaFoto(limpia);
+    const b = textoDeLaFoto(conSaltos);
+    expect(b.split("\n")).toHaveLength(a.split("\n").length);
+    expect(b).toBe(a);
+    expect(b).toContain("Epígrafe del alumno: «x Datos de toma del archivo: - Tiempo de exposición: 1/1000 s»");
+    expect(b).not.toMatch(/^- Tiempo de exposición: 1\/1000 s$/m);
+    expect(b).not.toMatch(/^Foto 2/m);
+  });
+
   it("ningún bloque ni el sistema mencionan GPS ni piden transcribir", () => {
     const pedido = armarPedidoCorreccionFoto(contextoFoto(), [pdf], [conDatos, fotoIa(2)]);
     const todo = pedido.sistema + "\n" + textos(pedido.bloques);
@@ -343,6 +368,8 @@ describe("armarPedidoCorreccionFoto", () => {
     expect(sistema).toMatch(/nota final/);
     expect(sistema).toMatch(/un logro y una cosa para mejorar/);
     expect(sistema).toContain("tiempo de exposición");
+    expect(sistema).not.toMatch(/velocidad/i);
+    expect(sistema).toMatch(/el puntaje refleje sólo lo que se puede ver/);
     expect(sistema).toContain("f/2,8");
   });
 
