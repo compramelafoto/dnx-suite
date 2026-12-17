@@ -9,6 +9,13 @@ const items5: ItemParaVersion[] = [
   { id: "i5", tipo: "OPCION_MULTIPLE", opciones: ["x", "y", "z"] },
 ];
 
+const GOLDEN_B = [
+  { id: "i4", ordenOpciones: null },
+  { id: "i3", ordenOpciones: null },
+  { id: "i5", ordenOpciones: [1, 0, 2] },
+  { id: "i2", ordenOpciones: [3, 0, 2, 1] },
+  { id: "i1", ordenOpciones: null },
+];
 const ids = (v: { id: string }[]) => v.map((i) => i.id);
 
 describe("armarVersion", () => {
@@ -54,6 +61,22 @@ describe("armarVersion", () => {
 
   it("lista vacía devuelve vacío", () => {
     expect(armarVersion([], "s", "C")).toEqual([]);
+  });
+});
+
+describe("reproducibilidad", () => {
+  it("con ids distintos y mismo orden de tipos y opciones da el mismo resultado", () => {
+    const otros = items5.map((i) => ({ ...i, id: `copia-${i.id}` }));
+    for (const l of ["A", "B", "C", "D"] as const) {
+      const a = armarVersion(items5, "s", l);
+      const b = armarVersion(otros, "s", l);
+      expect(b.map((i) => i.ordenOpciones)).toEqual(a.map((i) => i.ordenOpciones));
+      expect(b.map((i) => i.id.replace("copia-", ""))).toEqual(a.map((i) => i.id));
+    }
+  });
+
+  it("golden: valores fijos para semilla s, letra B", () => {
+    expect(armarVersion(items5, "s", "B")).toEqual(GOLDEN_B);
   });
 });
 

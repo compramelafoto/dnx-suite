@@ -69,11 +69,10 @@ function ordenesHasta(cantidad: number, semilla: string, letra: LetraVersion): n
   const hasta = LETRAS_VERSION.indexOf(letra);
   for (let k = 1; k <= hasta; k++) {
     const l = LETRAS_VERSION[k];
-    let candidato = permutacion(cantidad, `${semilla}:${l}`);
-    for (let intento = 1; intento <= INTENTOS_MAXIMOS; intento++) {
+    let candidato: number[] = [];
+    for (let intento = 0; intento < INTENTOS_MAXIMOS; intento++) {
+      candidato = permutacion(cantidad, intento === 0 ? `${semilla}:${l}` : `${semilla}:${l}:${intento}`);
       if (cantidad < 2 || !ordenes.some((o) => igual(o, candidato))) break;
-      if (intento === INTENTOS_MAXIMOS) break;
-      candidato = permutacion(cantidad, `${semilla}:${l}:${intento}`);
     }
     ordenes.push(candidato);
   }
@@ -95,7 +94,7 @@ export function armarVersion(
     const ordenOpciones =
       letra === "A"
         ? Array.from({ length: n }, (_, i) => i)
-        : permutacion(n, `${semilla}:${letra}:op:${item.id}`);
+        : permutacion(n, `${semilla}:${letra}:op:${indice}`);
     return { id: item.id, ordenOpciones };
   });
 }
