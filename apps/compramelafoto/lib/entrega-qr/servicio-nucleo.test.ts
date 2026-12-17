@@ -57,14 +57,15 @@ describe("registrarEnEscuelaCon", () => {
 
 function accionesFalsas() {
   const llamadas: string[] = [];
-  const eventos: Array<{ evento: string; nota: string | null }> = [];
+  const quienes: Array<{ userId?: number; nota: string }> = [];
+  const eventos: Array<{ evento: string; nota: string | null; userId: number | null; dispositivoId: number | null }> = [];
   const a: AccionesReales = {
-    listoComun: async () => void llamadas.push("listoComun"),
+    listoComun: async (_i, q) => void (llamadas.push("listoComun"), quienes.push(q)),
     entregadoComun: async (_i, q) => void llamadas.push(`entregadoComun:${q.nota}`),
     marcarEscolar: async (_p, acc) => (llamadas.push(`escolar:${acc}`), true),
-    crearEvento: async (d) => void eventos.push({ evento: d.evento, nota: d.nota }),
+    crearEvento: async (d) => void eventos.push({ evento: d.evento, nota: d.nota, userId: d.userId, dispositivoId: d.dispositivoId }),
   };
-  return { a, llamadas, eventos };
+  return { a, llamadas, eventos, quienes };
 }
 
 describe("ejecutarAccionCon", () => {
@@ -127,5 +128,33 @@ describe("ejecutarAccionCon", () => {
     }
     assert.equal(avisos.length, 1);
     assert.deepEqual(f.llamadas.length, 1);
+  });
+  describe("celular del equipo", () => {
+    const sabina = { id: 3, nombre: "Sabina" };
+    const NOTA = "Listo para retirar (celular del equipo: Sabina)";
+
+    it("común: LISTO con dispositivo usa la nota del equipo, sin userId, y guarda dispositivoId", async () => {
+      const f = accionesFalsas();
+      const r = await ejecutarAccionCon(f.a, pedido("COMUN", "PREPARACION", null, "READY"), "EQUIPO", "LISTO", null, sabina);
+      assert.deepEqual(r, { ok: true });
+      assert.deepEqual(f.quienes, [{ userId: undefined, nota: NOTA }]);
+      assert.equal(f.eventos[0].dispositivoId, 3);
+      assert.equal(f.eventos[0].userId, null);
+      assert.equal(f.eventos[0].nota, NOTA);
+    });
+    it("escolar: LISTO con dispositivo deja el evento con la nota y el dispositivoId", async () => {
+      const f = accionesFalsas();
+      const r = await ejecutarAccionCon(f.a, pedido("ESCOLAR_TIENDA", "PARA_IMPRIMIR", "PARA_IMPRIMIR"), "EQUIPO", "LISTO", null, sabina);
+      assert.deepEqual(r, { ok: true });
+      assert.deepEqual(f.llamadas, ["escolar:LISTO"]);
+      assert.equal(f.eventos[0].nota, NOTA);
+      assert.equal(f.eventos[0].dispositivoId, 3);
+    });
+    it("escolar sin dispositivo: la nota sigue nula y dispositivoId nulo", async () => {
+      const f = accionesFalsas();
+      await ejecutarAccionCon(f.a, pedido("ESCOLAR_CANJE", "EN_LABORATORIO", "EN_IMPRENTA"), "LAB", "LISTO", null);
+      assert.equal(f.eventos[0].nota, null);
+      assert.equal(f.eventos[0].dispositivoId, null);
+    });
   });
 });

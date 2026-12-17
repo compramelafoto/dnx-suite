@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { vistaDelSobreCon, type DepsDeVista, type SesionDelQr } from "./vista-nucleo";
+import { contextoDelSobreCon, userIdParaElHistorial, vistaDelSobreCon, type DepsDeVista, type SesionDelQr } from "./vista-nucleo";
 import type { PedidoDelSobre, ResultadoDelCodigo } from "./resolver";
 import type { Paso, TipoDePedido } from "./reglas";
 
@@ -62,6 +62,7 @@ function deps(p: ResultadoDelCodigo, s: SesionDelQr | null, parcial: Partial<Dep
     },
     enEscuelaDe: async () => ({ nombre: "María José Gómez", at: new Date("2026-12-01T15:00:00Z") }),
     descargasDe: async () => ({ url: "/descargas/tok" }),
+    equipoDeLaCookie: async () => null,
     ...parcial,
   };
   return { d, registros };
@@ -221,5 +222,50 @@ describe("vistaDelSobreCon", () => {
     } finally {
       console.warn = original;
     }
+  });
+});
+
+describe("celular del equipo", () => {
+  const sabina = { id: 3, fotografoId: 10, nombre: "Sabina" };
+
+  it("celular del dueño y sin sesión: actor EQUIPO con el dispositivo", async () => {
+    const { d } = deps(pedido("COMUN", "PREPARACION"), null, { equipoDeLaCookie: async () => sabina });
+    const c = await contextoDelSobreCon(d, "abc");
+    assert.ok(typeof c !== "string");
+    if (typeof c === "string") return;
+    assert.equal(c.actor, "EQUIPO");
+    assert.equal(c.dispositivo?.nombre, "Sabina");
+    assert.equal(c.dispositivo?.id, 3);
+  });
+
+  it("celular de otro fotógrafo: ANONIMO y sin dispositivo", async () => {
+    const { d } = deps(pedido("COMUN", "PREPARACION"), null, { equipoDeLaCookie: async () => ({ ...sabina, fotografoId: 11 }) });
+    const c = await contextoDelSobreCon(d, "abc");
+    assert.ok(typeof c !== "string");
+    if (typeof c === "string") return;
+    assert.equal(c.actor, "ANONIMO");
+    assert.equal(c.dispositivo, null);
+  });
+
+  it("celular dado de baja (cookie sin dispositivo): ANONIMO", async () => {
+    const { d } = deps(pedido("COMUN", "PREPARACION"), null, { equipoDeLaCookie: async () => null });
+    const c = await contextoDelSobreCon(d, "abc");
+    assert.ok(typeof c !== "string");
+    if (typeof c === "string") return;
+    assert.equal(c.actor, "ANONIMO");
+    assert.equal(c.dispositivo, null);
+  });
+
+  it("celular del equipo con sesión de cliente abierta: manda EQUIPO", async () => {
+    const { d } = deps(pedido("COMUN", "PREPARACION"), sesion({ id: 20 }), { equipoDeLaCookie: async () => sabina });
+    const c = await contextoDelSobreCon(d, "abc");
+    assert.ok(typeof c !== "string");
+    if (typeof c === "string") return;
+    assert.equal(c.actor, "EQUIPO");
+    assert.equal(userIdParaElHistorial(c.actor, c.p, c.sesion), null);
+  });
+
+  it("userIdParaElHistorial: EQUIPO nunca lleva el id de otra sesión", () => {
+    assert.equal(userIdParaElHistorial("EQUIPO", pedido("COMUN", "PREPARACION"), sesion({ id: 20 })), null);
   });
 });

@@ -35,6 +35,7 @@ datasource db {
 
 model User {
   botConversations BotConversation[] @relation("BotConversationUser")
+  dispositivosDeEquipo DispositivoDeEquipo[]
   docenteEstudiantes     DocenteEstudiante[]     @relation("DocenteEstudianteCuenta")
   docenteSolicitudesAlta DocenteSolicitudAlta[]  @relation("DocenteSolicitudAltaUsuario")
   clfIntlCollectionAccounts             ClfIntlCollectionAccount[]
@@ -4783,9 +4784,30 @@ model EntregaEvento {
   evento     String // "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO"
   userId     Int?
   nota       String?
+  /// Celular del equipo que registró el evento (sin relación, para no tocar borrados).
+  dispositivoId Int?
   createdAt  DateTime @default(now())
 
   @@index([tipoPedido, pedidoId])
+}
+
+/// Celular del equipo de un fotógrafo (CLF): se vincula con un código de un solo uso y después entra con un token.
+/// Sólo se guardan los hashes; el código y el token en claro nunca se persisten.
+model DispositivoDeEquipo {
+  id            Int       @id @default(autoincrement())
+  fotografoId   Int
+  fotografo     User      @relation(fields: [fotografoId], references: [id], onDelete: Cascade)
+  nombre        String
+  codigoHash    String?   @unique
+  codigoVenceAt DateTime?
+  tokenHash     String?   @unique
+  vinculadoAt   DateTime?
+  venceAt       DateTime?
+  ultimoUsoAt   DateTime?
+  bajaAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([fotografoId])
 }
 
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
