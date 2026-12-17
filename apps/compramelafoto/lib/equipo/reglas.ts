@@ -149,5 +149,7 @@ export function debeIgnorarLectura(
  */
 export function esChromeDeAndroid(ua: string): boolean {
   const u = ua ?? "";
+  // «; wv)» marca un WebView (navegador interno de Instagram, Facebook, etc.): no es Chrome.
+  if (/; wv\)/.test(u)) return false;
   return /\bAndroid\b/i.test(u) && /Chrome\//.test(u) && !/SamsungBrowser|Firefox|FxiOS|EdgA|OPR/.test(u);
 }

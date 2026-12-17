@@ -94,6 +94,7 @@ export default function LectorQr({ onLeido }: Props) {
         if (!video) return;
         video.srcObject = s;
         await video.play().catch(() => {});
+        if (!vivo || miTurno !== turno) return;
         reloj = setInterval(mirar, CADA_MS);
       } catch (e) {
         if (!vivo || miTurno !== turno) return;

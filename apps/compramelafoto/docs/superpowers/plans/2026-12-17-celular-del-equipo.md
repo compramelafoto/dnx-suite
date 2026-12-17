@@ -41,7 +41,7 @@
 
 **Files:**
 - Modify: `packages/db/prisma/schema.prisma` (modelo `EntregaEvento`, línea ~4777; modelo `User`)
-- Create: `packages/db/prisma/migrations/20270317090000_clf_dispositivo_de_equipo/migration.sql`
+- Create: `packages/db/prisma/migrations/20270331090000_clf_dispositivo_de_equipo/migration.sql`
 
 - [ ] **Step 1:** Agregar el modelo `DispositivoDeEquipo` con los campos de la tabla del spec (`id` autoincrement, `fotografoId Int` con relación a `User` `onDelete: Cascade`, `nombre String`, `codigoHash String? @unique`, `codigoVenceAt DateTime?`, `tokenHash String? @unique`, `vinculadoAt DateTime?`, `venceAt DateTime?`, `ultimoUsoAt DateTime?`, `bajaAt DateTime?`, `createdAt DateTime @default(now())`, `@@index([fotografoId])`). Del lado de `User`, la relación inversa `dispositivosDeEquipo DispositivoDeEquipo[]`.
 - [ ] **Step 2:** En `EntregaEvento` agregar `dispositivoId Int?` (sin relación, para no tocar borrados).

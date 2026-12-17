@@ -76,6 +76,13 @@ export default function EquipoClient() {
     const timer = setInterval(async () => {
       try {
         const r = await fetch(`/api/fotografo/equipo/${codigoId}`, { cache: "no-store" });
+        if (r.status === 404 && activo) {
+          // El código ya no existe (se dio de baja desde otro lado): frenar y refrescar.
+          clearInterval(timer);
+          setCodigo(null);
+          void cargar();
+          return;
+        }
         if (!r.ok || !activo) return;
         const { estado } = (await r.json()) as { estado: Estado };
         if (!activo) return;
@@ -129,13 +136,18 @@ export default function EquipoClient() {
   async function darDeBaja(c: Celular) {
     if (!window.confirm(`¿Dar de baja el celular de ${c.nombre}? Deja de ver los sobres al instante.`)) return;
     setError(null);
-    const r = await fetch(`/api/fotografo/equipo/${c.id}`, { method: "DELETE" });
-    if (!r.ok && r.status !== 404) {
-      setError("No pude dar de baja el celular. Probá de nuevo.");
-      return;
+    setMensaje(null);
+    try {
+      const r = await fetch(`/api/fotografo/equipo/${c.id}`, { method: "DELETE" });
+      if (!r.ok && r.status !== 404) {
+        setError("No pude dar de baja. Probá de nuevo.");
+        return;
+      }
+      if (codigo?.id === c.id) setCodigo(null);
+      void cargar();
+    } catch {
+      setError("No pude dar de baja. Probá de nuevo.");
     }
-    if (codigo?.id === c.id) setCodigo(null);
-    void cargar();
   }
 
   return (

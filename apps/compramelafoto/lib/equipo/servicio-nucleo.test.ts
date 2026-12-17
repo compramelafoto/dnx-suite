@@ -104,6 +104,33 @@ describe("servicio de vínculos del celular del equipo", () => {
     assert.deepEqual(await s.crearCodigo(7, "x".repeat(41)), { ok: false, error: "Poné un nombre (hasta 40 letras)." });
   });
 
+  it("dispositivoDelToken: si tocarUso falla, igual devuelve el celular", async () => {
+    const { db } = dbFalsa();
+    const s = crearServicioDeEquipo(
+      {
+        ...db,
+        async tocarUso() {
+          throw new Error("base caída");
+        },
+      },
+      () => T0,
+    );
+    const c = await s.crearCodigo(7, "Celu");
+    assert.ok(c.ok);
+    if (!c.ok) return;
+    const r = await s.canjearCodigo(c.codigo, T0);
+    assert.ok(r.ok);
+    if (!r.ok) return;
+    const original = console.warn;
+    console.warn = () => {};
+    try {
+      const d = await s.dispositivoDelToken(r.token, new Date(T0.getTime() + 120 * MIN));
+      assert.deepEqual(d, { id: c.id, fotografoId: 7, nombre: "Celu" });
+    } finally {
+      console.warn = original;
+    }
+  });
+
   it("token de baja: dispositivoDelToken devuelve null", async () => {
     const s = crearServicioDeEquipo(dbFalsa().db, () => T0);
     const c = await s.crearCodigo(7, "Celu");

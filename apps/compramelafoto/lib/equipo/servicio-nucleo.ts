@@ -97,7 +97,14 @@ export function crearServicioDeEquipo(db: DbDeEquipo, reloj: () => Date = () => 
       if (!tokenConFormatoValido(token)) return null;
       const fila = await db.porTokenHash(hashDeToken(token));
       if (!fila || !vinculoVigente(fila, ahora)) return null;
-      if (tocaActualizarUso(fila.ultimoUsoAt, ahora)) await db.tocarUso(fila.id, ahora);
+      if (tocaActualizarUso(fila.ultimoUsoAt, ahora)) {
+        try {
+          await db.tocarUso(fila.id, ahora);
+        } catch (e) {
+          // Anotar el último uso es accesorio: si falla, el pedido no se corta.
+          console.warn("[equipo] no pude actualizar ultimoUsoAt", e);
+        }
+      }
       return { id: fila.id, fotografoId: fila.fotografoId, nombre: fila.nombre };
     },
 
