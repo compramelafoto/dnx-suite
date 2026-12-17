@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Upload } from "lucide-react";
 import { Ayuda } from "@/components/docente/ayuda";
 import { PageHeader } from "@/components/page-header";
+import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
@@ -12,10 +13,6 @@ import { DatosPlanificacion } from "../_componentes/datos-planificacion";
 import { EditorUnidades, type UnidadResumen } from "../_componentes/editor-unidades";
 
 export const dynamic = "force-dynamic";
-
-// Un enlace con la forma del Boton secundario del kit (Boton es un <button> y acá se navega).
-const ENLACE_SECUNDARIO =
-  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3.5 py-2 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-0";
 
 export default async function PlanificacionPage({ params }: { params: Promise<{ pid: string }> }) {
   const { workspace, puedeEditar } = await requireRegistro("MANAGE");
@@ -53,7 +50,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         actions={
           puedeEditar ? (
             <>
-              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={ENLACE_SECUNDARIO}>
+              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>
                 <Upload aria-hidden className="size-4 shrink-0" />
                 Publicar en la biblioteca
               </Link>

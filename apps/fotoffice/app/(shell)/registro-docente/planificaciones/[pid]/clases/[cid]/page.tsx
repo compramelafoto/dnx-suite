@@ -2,16 +2,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { EditorClase } from "../../../_componentes/editor-clase";
 import { Materiales } from "../../../_componentes/materiales";
 
 export const dynamic = "force-dynamic";
-
-// Enlace con la forma del Boton secundario del kit (Boton es un <button> y acá se navega).
-const ENLACE_SECUNDARIO =
-  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3.5 py-2 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-0";
 
 export default async function ClasePlanificadaPage({ params }: { params: Promise<{ pid: string; cid: string }> }) {
   const { workspace, puedeEditar } = await requireRegistro("MANAGE");
@@ -38,13 +35,13 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
         actions={
           <>
             {anterior ? (
-              <Link href={`${base}/clases/${anterior.id}`} className={ENLACE_SECUNDARIO}>
+              <Link href={`${base}/clases/${anterior.id}`} className={claseBoton("secundario")}>
                 <ChevronLeft aria-hidden className="size-4 shrink-0" />
                 Clase {anterior.numero}
               </Link>
             ) : null}
             {siguiente ? (
-              <Link href={`${base}/clases/${siguiente.id}`} className={ENLACE_SECUNDARIO}>
+              <Link href={`${base}/clases/${siguiente.id}`} className={claseBoton("secundario")}>
                 Clase {siguiente.numero}
                 <ChevronRight aria-hidden className="size-4 shrink-0" />
               </Link>

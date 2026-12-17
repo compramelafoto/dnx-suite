@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BookOpen, Library } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { claseBoton } from "@/components/docente/boton";
 import { Ayuda } from "@/components/docente/ayuda";
 import { Etiqueta } from "@/components/docente/etiqueta";
 import { Tarjeta } from "@/components/docente/tarjeta";
@@ -12,10 +13,6 @@ import { CopiarPlanificacion } from "./_componentes/copiar-planificacion";
 import { NuevaPlanificacionDesplegable } from "./_componentes/datos-planificacion";
 
 export const dynamic = "force-dynamic";
-
-// Un enlace con la forma del Boton secundario del kit (Boton es un <button> y acá se navega).
-const ENLACE_SECUNDARIO =
-  "inline-flex min-h-10 items-center justify-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3.5 py-2 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-0";
 
 export default async function PlanificacionesPage() {
   const { workspace, puedeEditar } = await requireRegistro("MANAGE");
@@ -29,7 +26,7 @@ export default async function PlanificacionesPage() {
       <PageHeader
         title="Planificaciones"
         actions={
-          <Link href="/registro-docente/biblioteca" className={ENLACE_SECUNDARIO}>
+          <Link href="/registro-docente/biblioteca" className={claseBoton("secundario")}>
             <Library aria-hidden className="size-4 shrink-0" />
             Biblioteca
           </Link>

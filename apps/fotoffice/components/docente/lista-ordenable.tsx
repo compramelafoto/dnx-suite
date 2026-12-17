@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -48,6 +48,9 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
   const [pendiente, setPendiente] = useState(false);
   const ocupada = useRef(false);
 
+  // Id estable: los aria-describedby de dnd-kit coinciden entre el servidor y el navegador.
+  const idDnd = useId();
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -79,7 +82,7 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
   });
 
   return (
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={habilitada ? alSoltar : undefined}>
+    <DndContext id={idDnd} sensors={sensors} collisionDetection={closestCenter} onDragEnd={habilitada ? alSoltar : undefined}>
       <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={!habilitada}>
         <ul className="space-y-2" aria-busy={pendiente || undefined}>
           {ordenados.map((item) => (

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { ExternalLink, Paperclip } from "lucide-react";
-import { Boton } from "@/components/docente/boton";
+import { Boton, claseBoton } from "@/components/docente/boton";
 import { Etiqueta } from "@/components/docente/etiqueta";
 import { Tarjeta } from "@/components/docente/tarjeta";
 import { Vacio } from "@/components/docente/vacio";
@@ -87,7 +87,7 @@ function FilaMaterial({ pid, claseId, material: m, puedeEditar }: { pid: string;
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none sm:min-h-[30px]"
+              className={claseBoton("secundario")}
             >
               <ExternalLink aria-hidden className="size-4 shrink-0" />
               Ver

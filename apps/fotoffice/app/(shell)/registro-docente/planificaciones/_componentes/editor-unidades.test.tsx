@@ -46,6 +46,16 @@ describe("EditorUnidades", () => {
     expect(h).not.toMatch(/\bfo-btn\b/);
   });
 
+  it("en el celular Duplicar y Borrar se esconden (siguen visibles desde sm) y el ⋯ está siempre", () => {
+    const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, clases: [clase("c1", 1)] }]);
+    const contenedor = h.indexOf('class="hidden items-center gap-1 sm:flex"');
+    expect(contenedor).toBeGreaterThan(-1);
+    expect(h.indexOf('aria-label="Duplicar"')).toBeGreaterThan(contenedor);
+    expect(h.indexOf('aria-label="Borrar"')).toBeGreaterThan(contenedor);
+    // Con una sola unidad no hay «Mover», pero el ⋯ igual está para Duplicar y Borrar en el celular.
+    expect(h).toContain('aria-label="Más acciones"');
+  });
+
   it("sin puedeEditar no dibuja manija, Duplicar, Borrar ni «Más acciones»", () => {
     const h = dibujar(false);
     expect(h).not.toContain("Arrastrar para reordenar");

@@ -23,7 +23,6 @@ import {
   moverClaseAction,
   moverUnidadAction,
 } from "../planificacion-actions";
-import { BotonBorrar } from "./boton-borrar";
 import { useAvisoAlSalir, useBorrador } from "./autoguardado";
 import { MensajeError, useAccion } from "./usar-accion";
 
@@ -216,6 +215,8 @@ function FilaClase({
   const { pendiente, error, correr } = useAccion();
   const { mostrar } = useAviso();
   const [eligiendo, setEligiendo] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const duplicar = () => correr(() => duplicarClaseAction(pid, clase.id), () => mostrar("Clase duplicada"));
 
   const subtitulo = [
     clase.temas,
@@ -238,25 +239,36 @@ function FilaClase({
         acciones={
           puedeEditar ? (
             <>
-              <BotonIcono
-                icono={Copy}
-                etiqueta="Duplicar"
-                disabled={pendiente}
-                onClick={() => correr(() => duplicarClaseAction(pid, clase.id), () => mostrar("Clase duplicada"))}
+              {/* En el celular no entran: Duplicar y Borrar quedan en el ⋯ para dejarle lugar al título. */}
+              <div className="hidden items-center gap-1 sm:flex">
+                <BotonIcono icono={Copy} etiqueta="Duplicar" disabled={pendiente} onClick={duplicar} />
+                <BotonIcono icono={Trash2} etiqueta="Borrar" peligro disabled={pendiente} onClick={() => setBorrando(true)} />
+              </div>
+              <MenuAcciones
+                items={[
+                  { texto: "Duplicar", icono: Copy, onClick: duplicar },
+                  ...(unidades.length > 1 ? [{ texto: "Mover a otra unidad…", icono: ArrowRightLeft, onClick: () => setEligiendo(true) }] : []),
+                  { texto: "Borrar", icono: Trash2, peligro: true, onClick: () => setBorrando(true) },
+                ]}
               />
-              <BotonBorrar
-                pregunta={`¿Borrar la clase ${clase.numero} con su material?`}
-                detalle="Lo que ya quedó en el libro de temas no se toca."
-                pendiente={pendiente}
-                onConfirmar={() => correr(() => borrarClaseAction(pid, clase.id))}
-              />
-              {unidades.length > 1 ? (
-                <MenuAcciones items={[{ texto: "Mover a otra unidad…", icono: ArrowRightLeft, onClick: () => setEligiendo(true) }]} />
-              ) : null}
             </>
           ) : null
         }
       />
+      {puedeEditar ? (
+        // Fuera del contenedor que se esconde en el celular: el cuadro se abre desde el ⋯ o desde el cesto.
+        <ConfirmarBorrado
+          abierto={borrando}
+          titulo={`¿Borrar la clase ${clase.numero} con su material?`}
+          detalle="Lo que ya quedó en el libro de temas no se toca."
+          pendiente={pendiente}
+          onCancelar={() => setBorrando(false)}
+          onConfirmar={() => {
+            setBorrando(false);
+            correr(() => borrarClaseAction(pid, clase.id));
+          }}
+        />
+      ) : null}
       {eligiendo ? (
         <ElegirUnidadDestino
           unidades={unidades}
