@@ -69,7 +69,7 @@ export function armarIndice(e: EntradaCuadernillo, paginasPorClase: number[], pr
   let i = 0;
   e.unidades.forEach((u, ui) => {
     if (u.clases.length === 0) return;
-    filas.push({ nivel: "UNIDAD", texto: `Unidad ${ui + 1} · ${u.titulo}`, pagina });
+    filas.push({ nivel: "UNIDAD", texto: /^\s*unidad\b/i.test(u.titulo) ? u.titulo : `Unidad ${ui + 1} · ${u.titulo}`, pagina });
     for (const c of u.clases) {
       filas.push({ nivel: "CLASE", texto: `Clase ${c.numero} · ${c.titulo}`, pagina });
       pagina += Math.max(1, paginasPorClase[i] ?? 1);

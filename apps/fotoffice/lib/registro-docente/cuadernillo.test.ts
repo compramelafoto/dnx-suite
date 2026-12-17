@@ -240,3 +240,15 @@ describe("armarCuadernillo", () => {
     expect(Date.now() - t0).toBeLessThan(2000);
   });
 });
+
+it("armarIndice no repite «Unidad N» si la docente ya lo escribió en el título", () => {
+  const filas = armarIndice(
+    { portada: { titulo: "x", lineas: [] }, unidades: [
+      { titulo: "Unidad 1 — Las Ciencias Sociales", clases: [{ numero: 1, titulo: "A", temas: "", tarea: null, paraTraer: null, materiales: [] }] },
+      { titulo: "La cámara", clases: [{ numero: 2, titulo: "B", temas: "", tarea: null, paraTraer: null, materiales: [] }] },
+    ] },
+    [1, 1],
+    3,
+  );
+  expect(filas.filter((f) => f.nivel === "UNIDAD").map((f) => f.texto)).toEqual(["Unidad 1 — Las Ciencias Sociales", "Unidad 2 · La cámara"]);
+});
