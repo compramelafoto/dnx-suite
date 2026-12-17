@@ -71,6 +71,30 @@ export async function urlVistaMaterial(clave: string, nombreArchivo: string): Pr
   return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_VISTA });
 }
 
+/** GET firmado por 900 s que fuerza la descarga (attachment). */
+export async function urlDescargaMaterial(clave: string, nombre: string): Promise<string> {
+  const cmd = new GetObjectCommand({
+    Bucket: bucketR2Privado(),
+    Key: claveSegura(clave),
+    ResponseContentDisposition: `attachment; filename*=UTF-8''${codificarNombre(nombre)}`,
+  });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_VISTA });
+}
+
+/** Baja el objeto entero a memoria. */
+export async function leerArchivoMaterial(clave: string): Promise<Uint8Array> {
+  const r = await clienteR2Privado().send(new GetObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave) }));
+  if (!r.Body) throw new Error("Archivo vacío en el almacenamiento");
+  return r.Body.transformToByteArray();
+}
+
+/** Sube bytes desde el servidor (lo usa el cuadernillo para guardar su PDF armado). */
+export async function guardarArchivoMaterial(clave: string, bytes: Uint8Array, mime: string): Promise<void> {
+  await clienteR2Privado().send(
+    new PutObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave), Body: bytes, ContentType: mime }),
+  );
+}
+
 /** Tamaño del objeto subido, o null si no existe. */
 export async function tamanoMaterial(clave: string): Promise<number | null> {
   try {
