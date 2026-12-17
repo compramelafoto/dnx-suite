@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BookOpen, CalendarCheck, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, Plus, Users } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { BarraAvance } from "@/components/docente/barra-avance";
 import { claseBoton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
 import { Resumen } from "@/components/docente/resumen";
 import { Tarjeta } from "@/components/docente/tarjeta";
 import { Vacio } from "@/components/docente/vacio";
@@ -12,6 +13,7 @@ import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante, resumenCurso, ult
 import { fechaArgentina, resumirAsistencia } from "@/lib/registro-docente/asistencia";
 import { claseDelDia } from "@/lib/registro-docente/avance-servidor";
 import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
+import { tpsDelCurso } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../_componentes/avisos";
 import { CursoNav } from "../../_componentes/curso-nav";
 import { PegarPadron } from "../../_componentes/pegar-padron";
@@ -35,13 +37,15 @@ export default async function CursoPage({
   const { error, ok } = await searchParams;
   const curso = await obtenerCurso(workspace.id, id);
   if (!curso) notFound();
-  const [asistencia, planes, hoy, resumen, ultimas] = await Promise.all([
+  const [asistencia, planes, hoy, resumen, ultimas, tps] = await Promise.all([
     asistenciaDelCurso(curso.id),
     listarPlanificaciones(workspace.id),
     claseDelDia(workspace.id, curso.id, fechaArgentina()),
     resumenCurso(workspace.id, curso.id),
     ultimasAsistencias(workspace.id, curso.id, ULTIMAS),
+    tpsDelCurso(workspace.id, curso.id),
   ]);
+  const nombrePeriodo = new Map(curso.reglas.valores.periodos.map((p) => [p.clave, p.nombre]));
   const activos = curso.estudiantes.filter((e) => !e.bajaAt).length;
   const base = `/registro-docente/cursos/${curso.id}`;
 
@@ -145,6 +149,55 @@ export default async function CursoPage({
           texto={puedeEditar ? "Pegá el padrón acá abajo." : "Todavía no se cargó el padrón."}
         />
       )}
+
+      <Tarjeta
+        titulo="Trabajos prácticos"
+        punto="coral"
+        acciones={
+          puedeEditar ? (
+            <Link href={`${base}/tp/nuevo`} className={claseBoton("primario")}>
+              <Plus aria-hidden className="size-4 shrink-0" />
+              Nuevo TP
+            </Link>
+          ) : null
+        }
+      >
+        {tps.length ? (
+          <ul className="divide-y divide-[var(--doc-separador)] text-[13px]">
+            {tps.map((tp) => (
+              <li key={tp.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div className="min-w-0 space-y-0.5">
+                  <Link href={`${base}/tp/${tp.id}`} className="font-semibold text-[var(--doc-texto)] hover:underline">
+                    {tp.titulo}
+                  </Link>
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--doc-texto-2)]">
+                    <span>
+                      {nombrePeriodo.get(tp.periodo) ?? tp.periodo}
+                      {tp.entregaHasta ? ` · entrega ${tp.entregaHasta.slice(8, 10)}/${tp.entregaHasta.slice(5, 7)}` : ""}
+                    </span>
+                    {!tp.publicadoAt ? (
+                      <Etiqueta tono="piedra">sin publicar</Etiqueta>
+                    ) : tp.cerradoAt ? (
+                      <Etiqueta tono="celeste">entregas cerradas</Etiqueta>
+                    ) : (
+                      <Etiqueta tono="verde">publicado</Etiqueta>
+                    )}
+                  </p>
+                </div>
+                <p className="text-xs text-[var(--doc-texto-2)]">
+                  Entregaron {tp.entregadas} · faltan {tp.faltan} ·{" "}
+                  <span className={tp.porCorregir ? "font-semibold text-[var(--doc-aviso)]" : ""}>por corregir {tp.porCorregir}</span> · aprobadas{" "}
+                  {tp.aprobadas}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[13px] text-[var(--doc-texto-2)]">
+            Todavía no hay trabajos prácticos. Con «Nuevo TP» escribís las consignas y los estudiantes entregan sacando fotos desde el celular.
+          </p>
+        )}
+      </Tarjeta>
 
       {puedeEditar ? <PegarPadron cursoId={curso.id} abierto={curso.estudiantes.length === 0} /> : null}
     </div>

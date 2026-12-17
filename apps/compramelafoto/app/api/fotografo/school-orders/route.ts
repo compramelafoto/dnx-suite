@@ -14,6 +14,9 @@ import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-list
 import { enEscuelaDe } from "@/lib/entrega-qr/servicio";
 import { observacionEnEscuela } from "@/lib/entrega-qr/observacion-escuela";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
+import { canjesCompletosDeTienda } from "@/lib/schools/canje-de-tienda";
+import { avanceDeCanjes, packsDeTienda } from "@/lib/schools/canje-de-tienda-server";
+import { canjeDePreventas } from "@/lib/design-v2/contenido-escolar";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
 function inicioDelPack(p: { redemptionPaymentRefsJson: unknown }): Date | null {
@@ -189,23 +192,7 @@ export async function GET(req: NextRequest) {
     };
     for (const [id, r] of await cargarReglas(orders.map((o) => o.albumId))) reglas.set(id, r);
     const porCanjearTienda = payload.filter((f) => f.paso === "POR_CANJEAR").map((f) => Number(f.id));
-    const todosLosPacksTienda = porCanjearTienda.length
-      ? await prisma.order.findMany({
-          where: {
-            origin: OrderOrigin.PREVENTA_PACK,
-            status: OrderStatus.PAID,
-            preCompraPaymentRef: { in: porCanjearTienda.map(String) },
-          },
-          select: {
-            id: true,
-            createdAt: true,
-            preCompraPaymentRef: true,
-            redemptionOrderId: true,
-            redemptionPaymentRefsJson: true,
-          },
-          orderBy: { id: "asc" },
-        })
-      : [];
+    const todosLosPacksTienda = await packsDeTienda(porCanjearTienda);
     const packsTienda = todosLosPacksTienda.filter((p) => p.redemptionOrderId == null);
 
     /*
@@ -213,50 +200,24 @@ export async function GET(req: NextRequest) {
      * librito (sólo copias o digitales, como «Misma foto para todos» con la grupal), que dejan el
      * ítem en APPROVED_BY_MATCH. Sin esto quedaban en «Por canjear» y, sin pack para elegir, del
      * lado de la familia. Se ubican como cualquier canje: copias «Para imprimir», digitales
-     * «Entregado».
+     * «Entregado». La misma regla usa el QR del sobre (`canje-de-tienda.ts`).
      */
-    const canjesTienda = new Map<string, number>();
-    for (const ref of new Set(todosLosPacksTienda.map((p) => String(p.preCompraPaymentRef ?? "").trim()))) {
-      const delPedido = todosLosPacksTienda.filter((p) => String(p.preCompraPaymentRef ?? "").trim() === ref);
-      // Un pedido con algún pack sin canjear todavía tiene algo para elegir.
-      if (delPedido.length && delPedido.every((p) => p.redemptionOrderId != null)) {
-        canjesTienda.set(ref, delPedido[0].redemptionOrderId!);
-      }
-    }
+    const canjesTienda = canjesCompletosDeTienda(todosLosPacksTienda);
     if (canjesTienda.size) {
-      const ids = [...canjesTienda.values()];
-      const [disenosCanje, conCopias, avances] = await Promise.all([
-        prisma.designProject.findMany({
-          where: { albumOrderId: { in: ids } },
-          select: { id: true, status: true, albumOrderId: true, reviewNote: true, ...PRODUCCION },
-          orderBy: { id: "asc" },
-        }),
-        prisma.orderItem.findMany({
-          where: { orderId: { in: ids }, productType: { not: "DIGITAL" } },
-          select: { orderId: true },
-          distinct: ["orderId"],
-        }),
-        prisma.schoolCopiesPrintJob.findMany({ where: { orderId: { in: ids } }, select: { orderId: true, ...PRODUCCION } }),
-      ]);
-      const conCopiasSet = new Set(conCopias.map((c) => c.orderId));
-      const avanceDe = new Map(avances.map((a) => [a.orderId, produccion(a)]));
+      const avances = await avanceDeCanjes([...canjesTienda.values()]);
       for (const fila of payload) {
         const canjeId = canjesTienda.get(String(fila.id));
         if (canjeId == null) continue;
-        const delCanje = disenosCanje.filter((d) => d.albumOrderId === canjeId);
-        const tieneCopiasFisicas = conCopiasSet.has(canjeId);
-        const copias =
-          tieneCopiasFisicas && delCanje.length === 0
-            ? (avanceDe.get(canjeId) ?? { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null })
-            : null;
+        const avance = avances.get(canjeId) ?? { disenos: [], tieneCopiasFisicas: false, copias: null };
+        const delCanje = avance.disenos;
         fila.paso = ubicarPedido({
           kind: "TIENDA_ESCOLAR",
           orderStatus: "PAID_HELD",
           items: itemsEmbudo.get(Number(fila.id)) ?? [],
-          canje: { disenos: delCanje.map((d) => ({ status: d.status, ...produccion(d) })), tieneCopiasFisicas, copias },
+          canje: avance,
         });
         fila.redemptionOrderId = canjeId;
-        fila.copias = copias;
+        fila.copias = avance.copias;
         if (delCanje.length) {
           fila.disenos = [
             ...((fila.disenos as DisenoFila[]) ?? []),
@@ -514,7 +475,24 @@ export async function GET(req: NextRequest) {
     const idsTienda = payload
       .filter((f) => f.kind === "TIENDA_ESCOLAR")
       .flatMap((f) => ((f.items as Array<{ id: number }> | undefined) ?? []).map((i) => i.id));
-    const idsCanje = payload.map((f) => f.redemptionOrderId).filter((id): id is number => typeof id === "number");
+    /*
+     * La familia de la tienda que ya canjeó tiene además la etiqueta de su canje: si la escuela
+     * escaneó ésa, también vale para la fila de la tienda (aunque el ítem ya hubiera avanzado y la
+     * fila no lleve `redemptionOrderId`). Mismo vínculo que usa la etiqueta (`canjeDePreventas`).
+     */
+    let canjeDeLaTienda = new Map<number, number>();
+    try {
+      canjeDeLaTienda = await canjeDePreventas(payload.filter((f) => f.kind === "TIENDA_ESCOLAR").map((f) => Number(f.id)));
+    } catch (e) {
+      console.warn("[school-orders] no se pudo leer el canje de la tienda para «En poder de la escuela»", e);
+    }
+    const canjeDeFila = (f: Record<string, unknown>): number | undefined =>
+      typeof f.redemptionOrderId === "number"
+        ? f.redemptionOrderId
+        : f.kind === "TIENDA_ESCOLAR"
+          ? canjeDeLaTienda.get(Number(f.id))
+          : undefined;
+    const idsCanje = payload.map(canjeDeFila).filter((id): id is number => typeof id === "number");
     // Si falla (p. ej. la tabla EntregaEvento todavía no existe en la base) el listado sale igual, sin la observación.
     let enEscuelaTienda = new Map<number, { nombre: string; at: Date }>();
     let enEscuelaCanje = new Map<number, { nombre: string; at: Date }>();
@@ -531,7 +509,8 @@ export async function GET(req: NextRequest) {
         fila.kind === "TIENDA_ESCOLAR"
           ? ((fila.items as Array<{ id: number }> | undefined) ?? []).map((i) => enEscuelaTienda.get(i.id)).find((e) => e != null)
           : undefined;
-      const delCanje = typeof fila.redemptionOrderId === "number" ? enEscuelaCanje.get(fila.redemptionOrderId) : undefined;
+      const canjeId = canjeDeFila(fila);
+      const delCanje = canjeId != null ? enEscuelaCanje.get(canjeId) : undefined;
       fila.enEscuela = observacionEnEscuela(fila.paso as UbicacionEnEmbudo, delItem ?? delCanje);
     }
 

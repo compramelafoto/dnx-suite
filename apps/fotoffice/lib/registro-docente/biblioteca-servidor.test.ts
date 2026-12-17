@@ -403,6 +403,19 @@ describe("urlArchivoDeVersion", () => {
 });
 
 describe("copiarVersion", () => {
+  it("lee paraTraer ausente como null (versiones viejas) y copia el que existe", async () => {
+    const s = sembrarPlan();
+    const v = await publicar(s.plan.id);
+    const guardada = versiones()[0].contenido as { unidades: { clases: Record<string, unknown>[] }[] };
+    expect(guardada.unidades[0].clases[0]).toHaveProperty("paraTraer");
+    delete guardada.unidades[0].clases[0].paraTraer;
+    const viejo = await B.copiarVersion(OTRO, { id: v.id });
+    expect(H.datos.clase.find((c) => c.planificacionId === viejo)!.paraTraer).toBeNull();
+    guardada.unidades[0].clases[0].paraTraer = "Tijera";
+    const nuevo = await B.copiarVersion(OTRO, { id: v.id });
+    expect(H.datos.clase.find((c) => c.planificacionId === nuevo)!.paraTraer).toBe("Tijera");
+  });
+
   it("funciona aunque la autora haya borrado su planificación: copia desde la biblioteca", async () => {
     const s = sembrarPlan();
     const v = await publicar(s.plan.id, { archivosConfirmados: [s.pdf.id] });

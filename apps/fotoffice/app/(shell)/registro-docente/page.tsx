@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, CalendarCheck, ChevronRight, Library, Plus, School, Settings2, Users } from "lucide-react";
+import { BookOpen, CalendarCheck, ChevronRight, Library, Plus, School, Settings2, Sparkles, Users } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Ayuda } from "@/components/docente/ayuda";
 import { Boton, claseBoton } from "@/components/docente/boton";
@@ -27,10 +27,14 @@ export default async function RegistroDocentePage({ searchParams }: ConAvisos) {
       <PageHeader
         title="Registro docente"
         actions={
-          <>
-            {/* Planificaciones y biblioteca piden permiso de edición: a quien sólo ve no se le ofrecen. */}
+          <div className="flex flex-wrap gap-2">
+            {/* Planificaciones, biblioteca y corrección piden permiso de edición: a quien sólo ve no se le ofrecen. */}
             {puedeEditar ? (
               <>
+                <Link href="/registro-docente/correccion-automatica" className={claseBoton("secundario")}>
+                  <Sparkles aria-hidden className="size-4 shrink-0" />
+                  Corrección automática
+                </Link>
                 <Link href="/registro-docente/planificaciones" className={claseBoton("secundario")}>
                   <BookOpen aria-hidden className="size-4 shrink-0" />
                   Planificaciones
@@ -45,7 +49,7 @@ export default async function RegistroDocentePage({ searchParams }: ConAvisos) {
               <CalendarCheck aria-hidden className="size-4 shrink-0" />
               Pasar lista
             </Link>
-          </>
+          </div>
         }
       />
       <Ayuda resumen="Tus escuelas, cursos y estudiantes.">

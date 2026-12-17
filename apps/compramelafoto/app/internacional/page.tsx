@@ -5,6 +5,7 @@ import IntlCoverGallery from "@/components/international/IntlCoverGallery";
 import Card from "@/components/ui/Card";
 import { SUPPORTED_COUNTRIES } from "@/lib/international/countries";
 import {
+  ADVANCE_GIFT_LIMIT,
   ADVANCE_USD_CENTS,
   INTL_COMMISSION_PERCENT,
   MIN_TOPUP_USD_CENTS,
@@ -67,7 +68,7 @@ const FAQ = [
   },
   {
     q: "¿Cómo se paga la comisión?",
-    a: `Todo el pago del cliente entra a tu Mercado Pago. La comisión se descuenta de un saldo en dólares que cargas con PayPal, desde ${usd(MIN_TOPUP_USD_CENTS)}. Para empezar te damos ${usd(ADVANCE_USD_CENTS)} de adelanto, y te avisamos antes de que el saldo se termine.`,
+    a: `Todo el pago del cliente entra a tu Mercado Pago. La comisión se descuenta de un saldo en dólares que cargas con PayPal, desde ${usd(MIN_TOPUP_USD_CENTS)}. Para empezar te adelantamos ${usd(ADVANCE_USD_CENTS)} (lo devuelves con tu primera recarga) y te avisamos antes de que el saldo se termine. Promoción: a los primeros ${ADVANCE_GIFT_LIMIT} fotógrafos de afuera que concreten su primera venta, el adelanto se lo regalamos.`,
   },
   {
     q: "¿Qué puedo vender?",

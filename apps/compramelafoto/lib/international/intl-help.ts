@@ -1,4 +1,4 @@
-import { ADVANCE_USD_CENTS, INTL_COMMISSION_PERCENT, LOW_BALANCE_USD_CENTS, MIN_TOPUP_USD_CENTS } from "./pilot";
+import { ADVANCE_GIFT_LIMIT, ADVANCE_USD_CENTS, INTL_COMMISSION_PERCENT, LOW_BALANCE_USD_CENTS, MIN_TOPUP_USD_CENTS } from "./pilot";
 
 /** Guía completa para el fotógrafo del exterior. */
 export const INTL_HELP_URL = "/ayuda/cobros-internacionales";
@@ -86,6 +86,7 @@ export function salesCovered(balanceUsdCents: number, priceUsdCents: number): nu
 export const INTL_HELP_NUMBERS = {
   commissionPercent: INTL_COMMISSION_PERCENT,
   advanceUsdCents: ADVANCE_USD_CENTS,
+  advanceGiftLimit: ADVANCE_GIFT_LIMIT,
   minTopupUsdCents: MIN_TOPUP_USD_CENTS,
   lowBalanceUsdCents: LOW_BALANCE_USD_CENTS,
   examplePriceUsdCents: 1000,

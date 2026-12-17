@@ -35,6 +35,9 @@ datasource db {
 
 model User {
   botConversations BotConversation[] @relation("BotConversationUser")
+  dispositivosDeEquipo DispositivoDeEquipo[]
+  docenteEstudiantes     DocenteEstudiante[]     @relation("DocenteEstudianteCuenta")
+  docenteSolicitudesAlta DocenteSolicitudAlta[]  @relation("DocenteSolicitudAltaUsuario")
   clfIntlCollectionAccounts             ClfIntlCollectionAccount[]
   id                                    Int                                    @id @default(autoincrement())
   email                                 String                                 @unique
@@ -4781,9 +4784,30 @@ model EntregaEvento {
   evento     String // "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO"
   userId     Int?
   nota       String?
+  /// Celular del equipo que registró el evento (sin relación, para no tocar borrados).
+  dispositivoId Int?
   createdAt  DateTime @default(now())
 
   @@index([tipoPedido, pedidoId])
+}
+
+/// Celular del equipo de un fotógrafo (CLF): se vincula con un código de un solo uso y después entra con un token.
+/// Sólo se guardan los hashes; el código y el token en claro nunca se persisten.
+model DispositivoDeEquipo {
+  id            Int       @id @default(autoincrement())
+  fotografoId   Int
+  fotografo     User      @relation(fields: [fotografoId], references: [id], onDelete: Cascade)
+  nombre        String
+  codigoHash    String?   @unique
+  codigoVenceAt DateTime?
+  tokenHash     String?   @unique
+  vinculadoAt   DateTime?
+  venceAt       DateTime?
+  ultimoUsoAt   DateTime?
+  bajaAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([fotografoId])
 }
 
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
@@ -29845,6 +29869,10 @@ model DocenteCurso {
   clases              DocenteClase[]
   evaluaciones        DocenteEvaluacion[]
   notasPeriodo        DocenteNotaPeriodo[]
+  /// Código de 6 caracteres que el estudiante usa para pedir su alta en el curso.
+  codigoAlta          String?              @unique
+  codigoAltaActivo    Boolean              @default(false)
+  solicitudes         DocenteSolicitudAlta[]
   /// Planificación clase por clase que sigue este curso (varios cursos pueden compartir una).
   planificacionId     String?
   planificacion       DocentePlanificacion? @relation(fields: [planificacionId], references: [id], onDelete: SetNull)
@@ -29875,12 +29903,67 @@ model DocenteEstudiante {
   notaPrivada  String?
   createdAt    DateTime             @default(now())
   updatedAt    DateTime             @updatedAt
+  /// Correo del estudiante, para invitarlo a crear su cuenta.
+  email        String?
+  /// Cuenta con la que el estudiante entra (se completa al aceptar la invitación o al confirmar la solicitud).
+  userId       Int?
+  vinculadoAt  DateTime?
   curso        DocenteCurso         @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  cuenta       User?                @relation("DocenteEstudianteCuenta", fields: [userId], references: [id], onDelete: SetNull)
   asistencias  DocenteAsistencia[]
   notas        DocenteNota[]
   notasPeriodo DocenteNotaPeriodo[]
+  invitaciones DocenteInvitacion[]
+  entregas     DocenteEntrega[]
 
+  @@unique([cursoId, userId])
+  @@index([userId])
   @@index([cursoId, orden])
+  @@index([workspaceId])
+}
+
+/// Invitación por correo para que un estudiante del padrón cree su cuenta. Se guarda sólo el hash del token.
+model DocenteInvitacion {
+  id               String            @id @default(cuid())
+  workspaceId      String
+  estudianteId     String
+  email            String
+  tokenHash        String            @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  revokedAt        DateTime?
+  sentAt           DateTime?
+  sendFailedAt     DateTime?
+  invitedByUserId  Int?
+  acceptedByUserId Int?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  estudiante       DocenteEstudiante @relation(fields: [estudianteId], references: [id], onDelete: Cascade)
+
+  @@index([estudianteId])
+  @@index([workspaceId])
+}
+
+/// Pedido de alta de un estudiante que entró con el código del curso; la docente lo confirma o lo rechaza.
+model DocenteSolicitudAlta {
+  id                String       @id @default(cuid())
+  workspaceId       String
+  cursoId           String
+  userId            Int
+  nombreDeclarado   String
+  /// PENDIENTE, CONFIRMADA o RECHAZADA.
+  estado            String       @default("PENDIENTE")
+  /// Estudiante del padrón con el que la docente la emparejó al confirmar.
+  estudianteId      String?
+  resueltaAt        DateTime?
+  resueltaPorUserId Int?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+  curso             DocenteCurso @relation(fields: [cursoId], references: [id], onDelete: Cascade)
+  user              User         @relation("DocenteSolicitudAltaUsuario", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([cursoId, userId])
+  @@index([cursoId, estado])
   @@index([workspaceId])
 }
 
@@ -29940,8 +30023,191 @@ model DocenteEvaluacion {
   recuperaA      DocenteEvaluacion?  @relation("DocenteRecuperatorio", fields: [recuperaAId], references: [id], onDelete: SetNull)
   recuperatorios DocenteEvaluacion[] @relation("DocenteRecuperatorio")
   notas          DocenteNota[]
+  tp             DocenteTp?
 
   @@index([cursoId, periodo])
+}
+
+/// TP con entrega en línea, colgado de una evaluación de tipo tp.
+model DocenteTp {
+  id              String              @id @default(cuid())
+  evaluacionId    String              @unique
+  consignaGeneral String?
+  entregaHasta    DateTime?           @db.Date
+  /// Código para que los estudiantes entren al TP.
+  codigo          String              @unique
+  /// ESCRITO (el de siempre) o FOTOGRAFIA.
+  tipo            String              @default("ESCRITO")
+  publicadoAt     DateTime?
+  cerradoAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  evaluacion      DocenteEvaluacion   @relation(fields: [evaluacionId], references: [id], onDelete: Cascade)
+  consignas       DocenteTpConsigna[]
+  entregas        DocenteEntrega[]
+  ia              DocenteTpIa?
+  materiales      DocenteMaterial[]
+}
+
+model DocenteTpConsigna {
+  id                String    @id @default(cuid())
+  tpId              String
+  orden             Int
+  texto             String
+  /// Porcentaje de la nota; las consignas de un TP suman 100.
+  peso              Int
+  respuestaEsperada String?
+  tp                DocenteTp @relation(fields: [tpId], references: [id], onDelete: Cascade)
+
+  @@index([tpId, orden])
+}
+
+model DocenteEntrega {
+  id                  String                  @id @default(cuid())
+  tpId                String
+  estudianteId        String
+  /// BORRADOR, ENTREGADA o APROBADA.
+  estado              String                  @default("BORRADOR")
+  entregadaAt         DateTime?
+  tarde               Boolean                 @default(false)
+  reentregaHabilitada Boolean                 @default(false)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  tp                  DocenteTp               @relation(fields: [tpId], references: [id], onDelete: Cascade)
+  estudiante          DocenteEstudiante       @relation(fields: [estudianteId], references: [id], onDelete: Cascade)
+  archivos            DocenteEntregaArchivo[]
+  correccion          DocenteCorreccion?
+  correccionIa        DocenteCorreccionIa?
+
+  @@unique([tpId, estudianteId])
+  @@index([estudianteId])
+}
+
+model DocenteEntregaArchivo {
+  id        String         @id @default(cuid())
+  entregaId String
+  clave     String         @unique
+  orden     Int
+  tipo      String
+  tamano    Int
+  /// Datos de toma leídos del archivo (sin GPS ni números de serie).
+  datosToma Json?
+  /// Tiempo, diafragma e ISO escritos por el alumno.
+  datosTomaAlumno Json?
+  epigrafe  String?
+  createdAt DateTime       @default(now())
+  entrega   DocenteEntrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+
+  @@index([entregaId, orden])
+}
+
+model DocenteCorreccion {
+  id                String         @id @default(cuid())
+  entregaId         String         @unique
+  /// { [consignaId]: { puntaje: number | null, comentario: string | null } }
+  puntajes          Json           @default("{}")
+  notaSugerida      Decimal?       @db.Decimal(6, 2)
+  notaFinal         Decimal?       @db.Decimal(6, 2)
+  devolucion        String?
+  aprobadaAt        DateTime?
+  aprobadaPorUserId Int?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  entrega           DocenteEntrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+}
+
+/// Ajustes de la corrección automática de un TP.
+model DocenteTpIa {
+  id              String    @id @default(cuid())
+  tpId            String    @unique
+  corregirConIa   Boolean   @default(false)
+  expectativas    String?
+  /// { [ClaveCriterio]: boolean }
+  criterios       Json      @default("{}")
+  /// La docente dueña del aprendizaje.
+  docenteUserId   Int?
+  costoSugerirUsd Decimal   @default(0) @db.Decimal(10, 6)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  tp              DocenteTp @relation(fields: [tpId], references: [id], onDelete: Cascade)
+}
+
+/// Material del curso (apunte) que la corrección automática lee.
+model DocenteMaterial {
+  id        String    @id @default(cuid())
+  tpId      String
+  titulo    String
+  clave     String    @unique
+  tipo      String
+  tamano    Int
+  paginas   Int?
+  orden     Int
+  createdAt DateTime  @default(now())
+  tp        DocenteTp @relation(fields: [tpId], references: [id], onDelete: Cascade)
+
+  @@index([tpId, orden])
+}
+
+/// Propuesta de la corrección automática para una entrega (la docente aprueba).
+model DocenteCorreccionIa {
+  id              String         @id @default(cuid())
+  entregaId       String         @unique
+  /// PENDIENTE, CORRIGIENDO, PROPUESTA o ERROR.
+  estado          String         @default("PENDIENTE")
+  intentos        Int            @default(0)
+  lote            String?
+  iniciadaAt      DateTime?
+  error           String?
+  /// El entregadaAt de la entrega sobre la que se hizo la propuesta (vigente si coincide).
+  versionEntrega  DateTime?
+  propuesta       Json?
+  notaIa          Decimal?       @db.Decimal(6, 2)
+  criteriosUsados Json?
+  modelo          String?
+  uso             Json?
+  costoUsd        Decimal?       @default(0) @db.Decimal(10, 6)
+  /// La pidió la docente con «Volver a corregir»: corre aunque se haya pasado el tope de costo.
+  pedidaPorDocente Boolean        @default(false)
+  generadaAt      DateTime?
+  decisionesFuera Json           @default("{}")
+  diferencia      Json?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  entrega         DocenteEntrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+
+  @@index([estado, updatedAt])
+}
+
+/// Criterios por defecto de cada docente en cada espacio.
+model DocentePreferenciaIa {
+  id                 String   @id @default(cuid())
+  workspaceId        String
+  userId             Int
+  criterios          Json     @default("{}")
+  criteriosGenerales String?
+  /// ESCRITO o FOTOGRAFIA: cada tipo de TP tiene sus propias preferencias.
+  tipo               String   @default("ESCRITO")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@unique([workspaceId, userId, tipo])
+}
+
+/// Reglas que cada docente le enseña a la corrección automática, por materia.
+model DocenteReglaIa {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      Int
+  materia     String
+  texto       String
+  /// MANUAL (la etapa 4 suma SUGERIDA).
+  origen      String   @default("MANUAL")
+  /// ESCRITO o FOTOGRAFIA.
+  tipo        String   @default("ESCRITO")
+  createdAt   DateTime @default(now())
+
+  @@index([workspaceId, userId, materia])
+  @@index([workspaceId, userId, tipo])
 }
 
 model DocenteNota {
@@ -30032,6 +30298,8 @@ model DocentePlanClase {
   titulo          String
   temas           String                @default("")
   tarea           String?
+  /// Lo que cada estudiante tiene que llevar a esa clase (se les avisa en su panel).
+  paraTraer       String?
   /// TP modelo: { titulo, consignas: [{ texto, peso }] } (ver `leerTpModelo`).
   tpModelo        Json?
   /// Sólo para la docente: nunca se publica en la biblioteca.

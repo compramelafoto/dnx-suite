@@ -7,6 +7,7 @@ import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
+import { BotonCuadernillo } from "../_componentes/boton-cuadernillo";
 import { BorrarPlanificacion } from "../_componentes/borrar-planificacion";
 import { CopiarPlanificacion } from "../_componentes/copiar-planificacion";
 import { DatosPlanificacion } from "../_componentes/datos-planificacion";
@@ -48,15 +49,22 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         title={plan.titulo}
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
         actions={
-          puedeEditar ? (
-            <>
-              <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>
-                <Upload aria-hidden className="size-4 shrink-0" />
-                Publicar en la biblioteca
-              </Link>
-              <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} />
-            </>
-          ) : null
+          <>
+            <BotonCuadernillo
+              href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`}
+              texto="Descargar cuadernillo completo (PDF)"
+              className={claseBoton("secundario")}
+            />
+            {puedeEditar ? (
+              <>
+                <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>
+                  <Upload aria-hidden className="size-4 shrink-0" />
+                  Publicar en la biblioteca
+                </Link>
+                <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} />
+              </>
+            ) : null}
+          </>
         }
       />
 

@@ -31,6 +31,8 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const isCamOfDutyRoute = pathname?.startsWith("/camofduty");
   /** Mudanza: herramienta personal pensada para el celular, sin la barra ni el pie del sitio. */
   const isMudanzaRoute = pathname === "/mudanza" || pathname?.startsWith("/mudanza/");
+  /** App «Sobres» del celular del equipo: se instala en el teléfono, sin la barra ni el pie del sitio. */
+  const isEquipoRoute = pathname === "/equipo" || pathname?.startsWith("/equipo/");
 
   useEffect(() => {
     let active = true;
@@ -52,7 +54,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
-  if (isHomePreview || isDesignSystemRoute || isCamOfDutyRoute || isMudanzaRoute) {
+  if (isHomePreview || isDesignSystemRoute || isCamOfDutyRoute || isMudanzaRoute || isEquipoRoute) {
     return <>{children}</>;
   }
 

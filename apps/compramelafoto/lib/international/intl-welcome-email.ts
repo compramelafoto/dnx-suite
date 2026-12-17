@@ -71,6 +71,7 @@ export function armarCorreoBienvenidaIntl(p: {
     "3. Comparte el link.",
     "",
     "Empiezas con 25 USD de saldo adelantado para las comisiones (se devuelven con tu primera recarga).",
+    "Promoción: si estás entre los primeros 50 fotógrafos de afuera en concretar su primera venta, no los devuelves: te los regalamos.",
     "",
     "Guía paso a paso: https://www.compramelafoto.com/ayuda/cobros-internacionales",
     `Si te trabas en algún paso, escríbeme por WhatsApp: https://wa.me/${WHATSAPP_DANI}`,
@@ -133,7 +134,8 @@ export function armarCorreoBienvenidaIntl(p: {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #cfe9d6;background:#f1faf3;border-radius:12px;">
       <tr><td style="padding:16px 20px;font-size:15px;line-height:1.55;color:#4a4f5c;">
         <b style="color:#1f2430;">💳 Empiezas con 25 USD de saldo adelantado</b><br>
-        Te los adelantamos para que vendas desde el primer día sin pagar nada antes. Cuando se te termine el saldo, lo recargas con PayPal (desde 10 USD) y ahí devuelves el adelanto. Te avisamos por correo cuando te quede poco.
+        Te los adelantamos para que vendas desde el primer día sin pagar nada antes. Cuando se te termine el saldo, lo recargas con PayPal (desde 10 USD) y ahí devuelves el adelanto. Te avisamos por correo cuando te quede poco.<br><br>
+        <b style="color:#1f2430;">Promoción:</b> si estás entre los primeros 50 fotógrafos de afuera en concretar su primera venta, no lo devuelves: te lo regalamos.
       </td></tr>
     </table>
   </td></tr>

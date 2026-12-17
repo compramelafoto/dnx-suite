@@ -22,8 +22,12 @@ const SIN_DESCARGAS = "Las descargas de este pedido ya no están disponibles. Co
  * Pantalla única del QR de entrega. La página le pasa la vista ya armada para quien escanea (sin
  * efectos); al montar se vuelve a pedir `GET /api/e/<codigo>`, que es donde se registra «En poder de
  * la escuela» cuando abre un organizador con sesión. Las acciones las vuelve a autorizar la API.
+ *
+ * `enLaApp`: dentro de la app «Sobres» del celular del equipo, sin alto de pantalla completa y con
+ * lugar abajo para el botón fijo «Escanear otro», y sin «Iniciar sesión» (en el iPhone sacaría de la
+ * app a Safari). En `/q/` se ve igual que siempre.
  */
-export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre }) {
+export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicial: VistaDelSobre; enLaApp?: boolean }) {
   const [vista, setVista] = useState(vistaInicial);
   const [enviando, setEnviando] = useState<Accion | null>(null);
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
@@ -66,7 +70,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     let activo = true;
     Promise.all(
       idsDisenos.split(",").map((id) =>
-        fetch(`/api/fotografo/disenos/${id}/miniaturas`, { credentials: "include" })
+        fetch(`/api/e/${encodeURIComponent(codigo)}/diseno/${id}/miniaturas`, { credentials: "include" })
           .then((r) => r.json())
           .then((j) => (Array.isArray(j.caras) ? (j.caras as string[]) : [])),
       ),
@@ -80,7 +84,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
     return () => {
       activo = false;
     };
-  }, [idsDisenos]);
+  }, [idsDisenos, codigo]);
 
   async function hacer(accion: Accion) {
     const pregunta = confirmacionDeAccion(accion, d?.tipo ?? "COMUN");
@@ -123,7 +127,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
   const botones: Accion[] = enCurso ? vista.acciones : [];
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] px-4 py-8">
+    <div className={enLaApp ? "px-4 pb-28 pt-4" : "min-h-screen bg-[#f9fafb] px-4 py-8"}>
       <div className="mx-auto max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
         <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">{encabezado}</p>
         <h1 className="text-2xl font-bold text-gray-900">{titulo}</h1>
@@ -209,7 +213,11 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
           </div>
         ) : null}
 
-        {vista.actor === "ANONIMO" ? (
+        {vista.actor === "ANONIMO" && enLaApp ? (
+          <p className="mt-5 text-base font-semibold text-gray-700">Este celular no puede ver este sobre.</p>
+        ) : null}
+
+        {vista.actor === "ANONIMO" && !enLaApp ? (
           <div className="mt-5 space-y-3">
             <p className="text-sm text-gray-500">{mensajeParaAnonimo()}</p>
             <Link href={urlDeInicioDeSesion(codigo)} className={`${botonPrincipal} block text-center`}>

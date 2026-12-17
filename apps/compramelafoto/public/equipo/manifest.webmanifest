@@ -1,0 +1,17 @@
+{
+  "name": "Sobres · CompraMeLaFoto",
+  "short_name": "Sobres",
+  "description": "Escaneá los sobres de los pedidos desde el celular del equipo.",
+  "lang": "es-AR",
+  "id": "/equipo",
+  "start_url": "/equipo",
+  "scope": "/equipo",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#ffffff",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "/equipo/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/equipo/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}

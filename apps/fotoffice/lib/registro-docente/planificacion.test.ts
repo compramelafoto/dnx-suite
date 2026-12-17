@@ -121,7 +121,7 @@ describe("armarContenidoVersion", () => {
       { id: "u1", orden: 1, titulo: "Primera", descripcion: "Intro" },
     ],
     clases: [
-      { id: "c-u2", unidadId: "u2", orden: 1, titulo: "De la segunda", temas: "", tarea: null, tpModelo: null, notasPrivadas: null, materiales: [] },
+      { id: "c-u2", unidadId: "u2", orden: 1, titulo: "De la segunda", temas: "", tarea: null, paraTraer: null, tpModelo: null, notasPrivadas: null, materiales: [] },
       {
         id: "c-u1",
         unidadId: "u1",
@@ -129,6 +129,7 @@ describe("armarContenidoVersion", () => {
         titulo: "De la primera",
         temas: "Luz",
         tarea: "Leer",
+        paraTraer: "Cartulina y tijera",
         tpModelo: { titulo: "TP", consignas: [{ texto: "Hacer", peso: 100 }] },
         notasPrivadas: "SECRETO",
         materiales: [
@@ -142,6 +143,12 @@ describe("armarContenidoVersion", () => {
   const at = new Date("2027-03-01T10:00:00.000Z");
   const r = armarContenidoVersion(plan, new Map([["m1", "registro-docente/biblioteca/v/1.pdf"]]), { userId: 7, at });
 
+  it("incluye paraTraer y nunca notasPrivadas", () => {
+    expect(r.unidades[0].clases[0].paraTraer).toBe("Cartulina y tijera");
+    expect(r.unidades[1].clases[0].paraTraer).toBeNull();
+    expect(JSON.stringify(r)).not.toContain("SECRETO");
+    expect(JSON.stringify(r)).not.toContain("notasPrivadas");
+  });
   it("ordena unidades y clases", () => {
     expect(r.unidades.map((u) => u.titulo)).toEqual(["Primera", "Segunda"]);
     expect(r.unidades[0].clases[0].titulo).toBe("De la primera");

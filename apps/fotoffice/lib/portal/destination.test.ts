@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PORTAL_HOME, resolvePortalDestination } from "./destination";
+import { PORTAL_HOME, destinoDelEstudianteDocente, resolvePortalDestination } from "./destination";
 
 describe("destino del socio", () => {
   it("por defecto es el portal", () => {
@@ -45,5 +45,20 @@ describe("destino del socio", () => {
 
   it("no confunde un prefijo parecido con el portal", () => {
     expect(resolvePortalDestination("/portalfalso")).toBe(PORTAL_HOME);
+  });
+});
+
+describe("destino del estudiante del registro docente", () => {
+  it("vinculado va a Mis cursos y con solicitud pendiente a la espera", () => {
+    expect(destinoDelEstudianteDocente("ESTUDIANTE_DOCENTE")).toBe("/portal/mis-cursos");
+    expect(destinoDelEstudianteDocente("SOLICITUD_PENDIENTE")).toBe("/estudiantes/espera");
+  });
+
+  it("el estudiante dado de baja o rechazado también tiene destino: la espera", () => {
+    expect(destinoDelEstudianteDocente("ESTUDIANTE_SIN_CURSO")).toBe("/estudiantes/espera");
+  });
+
+  it("el resto de las personas no tiene destino de estudiante", () => {
+    for (const k of ["TEAM", "MEMBER", "STUDENT", "NEW"] as const) expect(destinoDelEstudianteDocente(k)).toBeNull();
   });
 });

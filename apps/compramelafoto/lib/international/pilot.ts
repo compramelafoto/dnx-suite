@@ -10,6 +10,11 @@ export const PILOT_ENV_VAR = "CLF_INTL_PILOT_USER_IDS";
 export const INTL_COMMISSION_PERCENT = 15;
 /** Adelanto inicial (préstamo) en centavos de USD; se devuelve en la primera recarga. */
 export const ADVANCE_USD_CENTS = 2500;
+/**
+ * Promoción: a los primeros fotógrafos de afuera que concretan su primera venta, el adelanto
+ * se les regala (no lo devuelven). Cupo total de la promoción.
+ */
+export const ADVANCE_GIFT_LIMIT = 50;
 /** Recarga mínima, sin contar el adelanto. */
 export const MIN_TOPUP_USD_CENTS = 1000;
 /** Recarga máxima por operación (tope de seguridad). */

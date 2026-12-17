@@ -14,7 +14,7 @@ export function CursoNav({
   periodoActivo,
 }: {
   cursoId: string;
-  activa: "padron" | "notas" | "periodo" | "reglas" | "datos";
+  activa: "padron" | "notas" | "periodo" | "reglas" | "datos" | "cuentas";
   periodos: readonly Periodo[];
   periodoActivo?: string;
 }) {
@@ -27,6 +27,7 @@ export function CursoNav({
     ...(primero ? [{ href: `${base}/periodo/${primero.clave}`, texto: "Trimestres", activa: activa === "periodo" && !enFinal }] : []),
     { href: `${base}/periodo/FINAL`, texto: "Nota final", activa: enFinal },
     { href: `${base}/reglas`, texto: "Reglas", activa: activa === "reglas" },
+    { href: `${base}/cuentas`, texto: "Cuentas", activa: activa === "cuentas" },
     { href: `${base}/datos`, texto: "Datos", activa: activa === "datos" },
   ];
   return <Pestanas etiqueta="Secciones del curso" items={items} />;

@@ -111,12 +111,12 @@ export async function moverUnidadAction(pid: string, unidadId: string, posicion:
 
 // ── Clases ──────────────────────────────────────────────────────────────────────────────────
 
-export type DatosClase = { titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null };
+export type DatosClase = { titulo: string; temas: string; tarea: string | null; paraTraer: string | null; tpModelo: TpModelo | null; notasPrivadas: string | null };
 
 /** Clase nueva al final de la unidad, sólo con el título; el resto se completa en su pantalla. */
 export async function agregarClaseAction(pid: string, unidadId: string, titulo: string): Promise<ResultadoConId> {
   return conPermiso(async (ctx) => {
-    const id = await P.guardarClase(ctx.workspaceId, unidadId, { titulo, temas: "", tarea: null, tpModelo: null, notasPrivadas: null });
+    const id = await P.guardarClase(ctx.workspaceId, unidadId, { titulo, temas: "", tarea: null, paraTraer: null, tpModelo: null, notasPrivadas: null });
     refrescar(LISTA, rutaPlan(pid));
     return { ok: true as const, id };
   });

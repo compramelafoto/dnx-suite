@@ -7,7 +7,8 @@ import { resolvePortalViewer } from "@/lib/portal/viewer";
 import { esPantallaDeEnlaceDeCorreo, PORTAL_PATHNAME_HEADER } from "@/lib/portal/enlace-de-correo";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { getEnabledModuleKeysForWorkspace } from "@/lib/modules/gating";
-import { resolvePortalMenu, resolveStudentPortalMenu } from "@/lib/portal/menu";
+import { resolveEstudianteDocentePortalMenu, resolvePortalMenu, resolveStudentPortalMenu } from "@/lib/portal/menu";
+import { destinoDelEstudianteDocente, ESPERA_ESTUDIANTE_HOME } from "@/lib/portal/destination";
 import { getDuesSettings } from "@/lib/membership/settings";
 import { loadPersonVocabulary } from "@/lib/vocabulario/load";
 import { rutaAsociarse } from "@/lib/course-classroom/asociarse";
@@ -57,7 +58,38 @@ export default async function PortalLayout({ children }: { children: ReactNode }
     // Ni socio ni alumno: no tiene nada que hacer acá. Si administra una institución se lo
     // devuelve a su panel; si no, al inicio de sesión.
     const kind = await resolveFotofficeUserKind(user.id);
+    // Estudiante del registro docente sin espacio que mostrar: a la espera, no al `/login`
+    // (que lo devolvería acá y armaría un bucle).
+    if (destinoDelEstudianteDocente(kind)) redirect(ESPERA_ESTUDIANTE_HOME);
     redirect(kind === "TEAM" ? "/workspace" : "/login");
+  }
+
+  // El estudiante de secundaria (registro docente) lleva los colores y el nombre del espacio de
+  // su docente y un menú de un solo ítem: sin selector de rol, sin sponsors, sin nada de socios.
+  if (viewer.kind === "ESTUDIANTE_DOCENTE") {
+    const [branding, vocabulary] = await Promise.all([
+      prisma.fotofficeWorkspaceBranding.findUnique({
+        where: { workspaceId: viewer.workspace.id },
+        select: { commercialName: true, logoUrl: true, panelColor: true },
+      }),
+      loadPersonVocabulary(viewer.workspace.id),
+    ]);
+    return (
+      <>
+        <EstiloDelPanel panelColor={branding?.panelColor} />
+        <PortalShell
+          items={resolveEstudianteDocentePortalMenu()}
+          vocabulary={vocabulary}
+          institution={{
+            name: branding?.commercialName?.trim() || viewer.workspace.name,
+            logoUrl: branding?.logoUrl ?? null,
+          }}
+          member={{ fullName: viewer.fullName, memberNumber: null, category: null, photoUrl: null }}
+        >
+          {children}
+        </PortalShell>
+      </>
+    );
   }
 
   // El alumno no lleva selector de rol: sin ficha de socio activa, `roleSelector` no tiene

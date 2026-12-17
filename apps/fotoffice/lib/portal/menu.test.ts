@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PORTAL_MENU, portalBottomBar, resolvePortalMenu, resolveStudentPortalMenu } from "./menu";
+import { PORTAL_MENU, portalBottomBar, resolvePortalMenu, resolveStudentPortalMenu, resolveEstudianteDocentePortalMenu } from "./menu";
 import { COURSES_SALES_MODULE_KEY } from "@/lib/courses-sales/constants";
 
 const TODOS = new Set(["membership-dues", "bookings", "courses-sales", "governance", "members"]);
@@ -161,5 +161,19 @@ describe("Beneficios en el menú del socio", () => {
   it("con sponsors apagado se muestra como Próximamente; encendido, disponible", () => {
     expect(resolvePortalMenu(new Set<string>()).find((i) => i.href === "/portal/beneficios")?.state).toBe("PROXIMAMENTE");
     expect(resolvePortalMenu(new Set(["sponsors"])).find((i) => i.href === "/portal/beneficios")?.state).toBe("DISPONIBLE");
+  });
+});
+
+describe("menú del estudiante del registro docente", () => {
+  it("tiene un solo ítem, Mis cursos, y ninguna sección de socios", () => {
+    const items = resolveEstudianteDocentePortalMenu();
+    expect(items.map((i) => [i.label, i.href, i.state])).toEqual([["Mis cursos", "/portal/mis-cursos", "DISPONIBLE"]]);
+  });
+
+  it("la pantalla del ítem existe", async () => {
+    const { existsSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const ruta = join(import.meta.dirname, "..", "..", "app", "portal", "mis-cursos", "page.tsx");
+    expect(existsSync(ruta)).toBe(true);
   });
 });

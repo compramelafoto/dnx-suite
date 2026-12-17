@@ -276,6 +276,12 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // App «Sobres» del celular del equipo: lee el QR con la cámara trasera. Va después de la regla general
+      // para pisar su `Permissions-Policy` (con dos reglas que coinciden, gana la última); el resto sigue sin cámara.
+      ...["/equipo", "/equipo/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }],
+      })),
       // Pantalla de consentimiento del conector de Claude: un clic autoriza, así que no puede mostrarse dentro de un marco ajeno.
       {
         source: "/conectar/claude",
@@ -285,8 +291,8 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-store" },
         ],
       },
-      // Enlace secreto del lote para el laboratorio y QR del sobre del pedido: el código va en la URL, que no se filtre ni se guarde.
-      ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*"].map((source) => ({
+      // Enlace secreto del lote para el laboratorio, QR del sobre del pedido y código de vinculación del celular: el código va en la URL, que no se filtre ni se guarde.
+      ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*", "/equipo/vincular/:path*"].map((source) => ({
         source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },

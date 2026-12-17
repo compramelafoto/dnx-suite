@@ -30,6 +30,7 @@ export const RESERVED_PUBLIC_SLUGS = new Set([
   "directorio",
   "dnx",
   "e",
+  "equipo",
   "escuela",
   "escuelas",
   "escolar",

@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
+import { BotonCuadernillo } from "../../../_componentes/boton-cuadernillo";
 import { EditorClase } from "../../../_componentes/editor-clase";
 import { Materiales } from "../../../_componentes/materiales";
 
@@ -61,10 +62,15 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
           titulo: clase.titulo,
           temas: clase.temas,
           tarea: clase.tarea,
+          paraTraer: clase.paraTraer,
           tpModelo: clase.tpModelo,
           notasPrivadas: clase.notasPrivadas,
         }}
       />
+
+      <div>
+        <BotonCuadernillo href={`${base}/cuadernillo?clase=${clase.id}`} texto="Descargar esta clase (PDF)" className={claseBoton("secundario")} />
+      </div>
 
       <Materiales
         pid={plan.id}

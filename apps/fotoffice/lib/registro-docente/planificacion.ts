@@ -122,7 +122,7 @@ export type ContenidoVersion = {
   unidades: {
     titulo: string;
     descripcion: string | null;
-    clases: { titulo: string; temas: string; tarea: string | null; tpModelo: TpModelo | null; materiales: MaterialPublicado[] }[];
+    clases: { titulo: string; temas: string; tarea: string | null; paraTraer?: string | null; tpModelo: TpModelo | null; materiales: MaterialPublicado[] }[];
   }[];
 };
 
@@ -135,6 +135,7 @@ export type PlanParaPublicar = {
     titulo: string;
     temas: string;
     tarea: string | null;
+    paraTraer: string | null;
     tpModelo: unknown;
     notasPrivadas: string | null;
     materiales: {
@@ -195,6 +196,7 @@ export function armarContenidoVersion(
             titulo: c.titulo,
             temas: c.temas,
             tarea: c.tarea,
+            paraTraer: c.paraTraer,
             tpModelo: leerTpModelo(c.tpModelo),
             materiales: [...c.materiales]
               .sort((a, b) => a.orden - b.orden)

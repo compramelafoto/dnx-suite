@@ -8,12 +8,17 @@ import { findClaimableMembership } from "@/lib/portal/claim";
 import { isFotofficePlatformAdminRole, resolvePlatformRole } from "@/lib/fotoffice-roles";
 import { safeFotofficeNextPath } from "@/lib/google-login";
 import { resolveInvitationContinuityPath } from "@/lib/members/invitation-continuity-resolve";
-import { resolvePortalDestination } from "@/lib/portal/destination";
+import { destinoDelEstudianteDocente, resolvePortalDestination } from "@/lib/portal/destination";
 import { resolveTeamInvitationContinuityPath } from "@/lib/team/continuity";
 import { readProfileChoice } from "@/lib/portal/profile-choice";
 import { canManageWorkspaceSettings } from "@/lib/workspace-settings-access";
 import { listUserProfiles, resolveEntryProfile } from "@/lib/portal/profiles";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
+import {
+  borrarContinuidadEstudiante,
+  leerContinuidadEstudiante,
+  rutaDeEstudianteSegura,
+} from "@/lib/registro-docente/continuidad";
 
 /** Ruta de aceptación de invitación, validada como interna. `/invitacionfalsa` no cuenta. */
 function safeInvitationPath(next: string | null | undefined): string | null {
@@ -70,6 +75,13 @@ export async function resolveFotofficePostLoginDestination(params: {
   const invitationPath = safeInvitationPath(params.next);
   if (invitationPath) return { path: invitationPath, workspaceId: null };
 
+  // Lo mismo para el enlace de un estudiante del registro docente («Entrar con Google» o «Ya
+  // tengo cuenta» desde `/estudiantes/invitacion/…` o `/estudiantes/unirme/…`). Son menores y
+  // su cuenta todavía no está vinculada: sin esto caían en `/bienvenida`, que ofrece crear una
+  // institución. La validación es estricta (ver `rutaDeEstudianteSegura`).
+  const rutaEstudiante = rutaDeEstudianteSegura(params.next);
+  if (rutaEstudiante) return { path: rutaEstudiante, workspaceId: null };
+
   // Continuidad de una invitación a medio completar: se revisa SOLO acá, ya autenticado, y se
   // revalida contra la base. No consume la invitación — devuelve a la pantalla donde se acepta.
   const continuity = await resolveInvitationContinuityPath(user.email);
@@ -79,6 +91,14 @@ export async function resolveFotofficePostLoginDestination(params: {
   // la de equipo sigue guardada y se retoma en el próximo ingreso.
   const teamContinuity = await resolveTeamInvitationContinuityPath(user.email);
   if (teamContinuity) return { path: teamContinuity, workspaceId: null };
+
+  // El estudiante que creó su contraseña vuelve logueado a `/`, sin `next`: la cookie de
+  // continuidad dice a qué enlace volver. Se consume al usarla.
+  const continuidadEstudiante = await leerContinuidadEstudiante();
+  if (continuidadEstudiante) {
+    await borrarContinuidadEstudiante();
+    return { path: continuidadEstudiante, workspaceId: null };
+  }
 
   /*
     Quien entró por la puerta de una institución —`/w/sfpr/entrar`— ya dijo a dónde viene, y
@@ -135,6 +155,12 @@ export async function resolveFotofficePostLoginDestination(params: {
   // Alguien que compró un curso y no es socio ni equipo: su lugar es Mis cursos. Va después
   // de `/soy-socio` a propósito: si además es un socio sin vincular, eso se resuelve primero.
   if (kind === "STUDENT") return { path: "/portal/cursos", workspaceId: null };
+
+  // Estudiantes del registro docente (menores): su lugar es Mis cursos, o la espera si la
+  // docente todavía no los confirmó. Nunca `/bienvenida`, `/onboarding` ni el panel: ni siquiera
+  // un `next` guardado los saca de acá.
+  const destinoEstudiante = destinoDelEstudianteDocente(kind);
+  if (destinoEstudiante) return { path: destinoEstudiante, workspaceId: null };
 
   /*
     Hasta acá no se reconoció a nadie: ni equipo, ni socio, ni invitación pendiente. Antes el

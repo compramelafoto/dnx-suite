@@ -3,7 +3,7 @@ import { prisma } from "@repo/db";
 import { requireAuth } from "@/lib/auth";
 import { findClaimableMembership } from "@/lib/portal/claim";
 import { requireOwnWorkspace } from "@/lib/entrada/require-own-workspace";
-import { PORTAL_HOME } from "@/lib/portal/destination";
+import { PORTAL_HOME, destinoDelEstudianteDocente } from "@/lib/portal/destination";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { canManageWorkspaceSettings } from "@/lib/workspace-settings-access";
 import { normalizeFotofficeOrganizationType } from "@/lib/onboarding-constants";
@@ -15,7 +15,11 @@ export default async function OnboardingPage() {
   // Mismo guard que /workspace: `ensure` le crearía un workspace a quien solo es socio. Para
   // crear un negocio a propósito está `createOwnBusinessAction`, que deja a la persona como
   // equipo y recién entonces la trae acá.
-  if ((await resolveFotofficeUserKind(user.id)) === "MEMBER") redirect(PORTAL_HOME);
+  const kind = await resolveFotofficeUserKind(user.id);
+  if (kind === "MEMBER") redirect(PORTAL_HOME);
+  // Un estudiante del registro docente (menor) no configura instituciones: su lugar es Mis cursos.
+  const destinoEstudiante = destinoDelEstudianteDocente(kind);
+  if (destinoEstudiante) redirect(destinoEstudiante);
 
   // Quien ya figura en un padrón con este mismo email no es alguien que recién llega: se le
   // ofrece reconocer su ficha antes de proponerle crear un negocio propio.

@@ -37,6 +37,7 @@ export const FOTOFFICE_ONLY_SEGMENTS: ReadonlySet<string> = new Set([
   "courses",
   "dashboard",
   "elegir-perfil",
+  "estudiantes",
   "evaluaciones",
   "invitacion",
   "login",

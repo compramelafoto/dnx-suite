@@ -1,3 +1,5 @@
+import type { FotofficeUserKind } from "./user-kind";
+
 /**
  * Destino del socio después de activar su acceso.
  *
@@ -10,6 +12,26 @@
  * sigue sin ser el lugar de un socio: es el panel de administración de un negocio.
  */
 export const PORTAL_HOME = "/portal";
+
+/** Dónde vive el estudiante de secundaria del registro docente (vinculado a un curso). */
+export const MIS_CURSOS_ESTUDIANTE_HOME = "/portal/mis-cursos";
+
+/** Dónde espera quien pidió su alta con el código y la docente todavía no la confirmó. */
+export const ESPERA_ESTUDIANTE_HOME = "/estudiantes/espera";
+
+/**
+ * A dónde mandar a un estudiante del registro docente cuando intenta entrar a algo que no es
+ * suyo (el panel, el onboarding, la bienvenida). `null` si la persona no es de ese tipo.
+ *
+ * Son menores: para ellos NO existe el camino de «crear mi institución». Quien decide un
+ * destino por `FotofficeUserKind` debe consultar esto antes de ofrecer cualquier alta.
+ */
+export function destinoDelEstudianteDocente(kind: FotofficeUserKind): string | null {
+  if (kind === "ESTUDIANTE_DOCENTE") return MIS_CURSOS_ESTUDIANTE_HOME;
+  // Pendiente, dado de baja o rechazado: la espera ya dice «No tenés pedidos pendientes».
+  if (kind === "SOLICITUD_PENDIENTE" || kind === "ESTUDIANTE_SIN_CURSO") return ESPERA_ESTUDIANTE_HOME;
+  return null;
+}
 
 /**
  * Valida un `next` recibido del navegador y devuelve una ruta interna segura.

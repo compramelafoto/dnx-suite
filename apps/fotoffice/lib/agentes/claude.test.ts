@@ -49,3 +49,57 @@ describe("conversar: por qué falló", () => {
     expect(await fallaCon(clienteQueLanza(errorApi(400, "bad request")))).toBe("TAREA");
   });
 });
+
+describe("conversar: el pedido", () => {
+  /** Un cliente falso que guarda el pedido y contesta un JSON válido. */
+  function clienteQueCaptura() {
+    const pedidos: Parameters<ClienteClaude["beta"]["messages"]["create"]>[0][] = [];
+    const cliente: ClienteClaude = {
+      beta: {
+        messages: {
+          create: async (body) => {
+            pedidos.push(body);
+            return {
+              content: [{ type: "text", text: '```json\n{"a":1}\n```', citations: null }],
+              stop_reason: "end_turn",
+              usage: { input_tokens: 1, output_tokens: 1 },
+            } as unknown as Awaited<ReturnType<ClienteClaude["beta"]["messages"]["create"]>>;
+          },
+        },
+      },
+    };
+    return { cliente, pedidos };
+  }
+
+  const base = {
+    sistema: "s",
+    conBusqueda: false,
+    parsear: () => ({ ok: true as const, valor: 1 }),
+    hasta: Date.now() + 60_000,
+  };
+
+  it("acepta bloques (imagen y texto) y los manda tal cual", async () => {
+    const { cliente, pedidos } = clienteQueCaptura();
+    const bloqueImagen = { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: "QUJD" } };
+    const bloqueTexto = { type: "text" as const, text: "corregí esto" };
+    const r = await conversar({ ...base, pedido: [bloqueImagen, bloqueTexto], deps: { cliente } });
+    expect(r.ok).toBe(true);
+    expect(pedidos[0]?.messages[0]?.content).toEqual([bloqueImagen, bloqueTexto]);
+  });
+
+  it("con texto sigue igual que antes", async () => {
+    const { cliente, pedidos } = clienteQueCaptura();
+    await conversar({ ...base, pedido: "p", deps: { cliente } });
+    expect(pedidos[0]?.messages[0]?.content).toBe("p");
+  });
+
+  it("usa el modelo pedido; sin modelo, MODELO_CLAUDE", async () => {
+    const { MODELO_CLAUDE } = await import("./claude");
+    const a = clienteQueCaptura();
+    await conversar({ ...base, pedido: "p", modelo: "otro", deps: { cliente: a.cliente } });
+    expect(a.pedidos[0]?.model).toBe("otro");
+    const b = clienteQueCaptura();
+    await conversar({ ...base, pedido: "p", deps: { cliente: b.cliente } });
+    expect(b.pedidos[0]?.model).toBe(MODELO_CLAUDE);
+  });
+});

@@ -20,11 +20,12 @@ const periodos = [
 const enlace = (h: string, texto: string) => h.match(new RegExp(`<a[^>]*>${texto}</a>`))?.[0] ?? "";
 
 describe("CursoNav", () => {
-  it("tiene las 6 pestañas y ya no muestra «Pasar lista ↗»", () => {
+  it("tiene las 7 pestañas (con «Cuentas») y ya no muestra «Pasar lista ↗»", () => {
     const h = html(<CursoNav cursoId="c1" activa="padron" periodos={periodos} />);
-    expect(h.match(/<a /g)).toHaveLength(6);
-    for (const t of ["Padrón", "Notas", "Trimestres", "Nota final", "Reglas", "Datos"]) expect(enlace(h, t)).not.toBe("");
+    expect(h.match(/<a /g)).toHaveLength(7);
+    for (const t of ["Padrón", "Notas", "Trimestres", "Nota final", "Reglas", "Cuentas", "Datos"]) expect(enlace(h, t)).not.toBe("");
     expect(h).not.toContain("Pasar lista");
+    expect(enlace(h, "Cuentas")).toContain('href="/registro-docente/cursos/c1/cuentas"');
   });
 
   it("«Trimestres» lleva al primer período", () => {
