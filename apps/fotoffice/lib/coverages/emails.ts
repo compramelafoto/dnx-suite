@@ -1,5 +1,6 @@
 import { SINGLE_EMAIL_RE } from "@/lib/communications/constants";
 import type { WorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
+import { HORAS_DE_MARGEN, anticipacionEnPalabras } from "./baja-voluntario";
 import { fechaHoraArgentina } from "./format";
 import {
   cuandoLabel,
@@ -540,6 +541,60 @@ export function buildAssignmentConfirmedEmail(input: {
  * cobertura; quiénes son las personas es asunto del día de la actividad y del panel de la 1c, no
  * de un correo que puede terminar reenviado a cualquier parte.
  */
+/**
+ * Alguien que ya había dicho que sí avisó que esta vez no va a poder ir. Sale a la coordinación
+ * y a quien gestiona el evento.
+ *
+ * **Este correo no existía, y era el agujero más grande del circuito.** Cuando alguien
+ * respondía «esta vez no puedo» a una invitación, el lugar se liberaba bien en la base pero no
+ * se le avisaba a nadie: quedaba anotado en la bandeja y el equipo se enteraba sólo si entraba a
+ * mirar. El aviso de que alguien confirma sí salía desde el primer día, así que el sistema
+ * contaba las buenas noticias y se guardaba las otras.
+ *
+ * **El asunto habla del lugar, no de la persona.** «Se bajó Ana Gómez» pone el foco en quien
+ * avisó, y quien avisó está haciendo exactamente lo que el módulo le pide. Lo que necesita saber
+ * quien lee es que tiene un lugar libre y cuánto tiempo le queda para cubrirlo. Hay una prueba
+ * que vigila que ninguna versión futura de este texto reproche nada.
+ *
+ * **Sobre la hora dice algo distinto, y no es cortesía.** Reabrir la convocatoria sirve cuando
+ * faltan días: el aviso a los colaboradores sale, alguien lo lee, se anota. Faltando catorce
+ * horas eso no pasa, y dejar el mismo texto haría creer que el sistema ya se ocupó. Por eso ahí
+ * nombra las dos cosas que sí funcionan a esa altura: el grupo y la invitación directa.
+ */
+export function buildAssignmentWithdrawnEmail(input: {
+  coverageTitle: string;
+  personName: string;
+  roleName: string;
+  fechaLabel: string;
+  /** Cuántas horas faltan para la actividad, de `horasHastaElEvento`. */
+  horasQueFaltan: number;
+  /** Lo que escribió, si escribió algo: el campo es opcional. */
+  motivo: string | null;
+  panelUrl: string;
+}): EmailBody {
+  const sobreLaHora = input.horasQueFaltan < HORAS_DE_MARGEN;
+  const cuanto = anticipacionEnPalabras(input.horasQueFaltan);
+
+  return compose({
+    subject: sobreLaHora
+      ? `Se liberó un lugar en «${input.coverageTitle}» y falta poco`
+      : `Se liberó un lugar en «${input.coverageTitle}»`,
+    paragraphs: [
+      `${input.personName} avisó que esta vez no va a poder ir como ${input.roleName}.`,
+      `${input.coverageTitle} — ${input.fechaLabel}`,
+      sobreLaHora
+        ? `Faltan ${cuanto}. El rol ya figura con lugar libre, pero con este tiempo reabrir la ` +
+          `convocatoria no alcanza: si querés cubrirlo, lo más rápido es escribir al grupo o ` +
+          `invitar a alguien directo.`
+        : `Faltan ${cuanto}. La convocatoria se reabrió sola y el rol ya figura con lugar libre.`,
+      // Sólo si escribió algo: un renglón «Nos dijo: «»» vacío se lee como un dato perdido.
+      ...(input.motivo?.trim() ? [`Nos dijo: «${input.motivo.trim()}»`] : []),
+    ],
+    cta: { label: "Abrir en el panel", url: input.panelUrl },
+    signature: null,
+  });
+}
+
 export function buildTeamCompleteEmail(input: {
   context: WorkspaceEmailContext;
   publicCode: string;

@@ -129,6 +129,17 @@ export const COVERAGE_EMAIL_KEYS = {
   ASSIGNMENT_INVITED: "fotoffice.coverages.assignment-invited",
   /** Alguien confirmó su lugar. Sale a la coordinación. */
   ASSIGNMENT_CONFIRMED: "fotoffice.coverages.assignment-confirmed",
+  /**
+   * Se liberó un lugar: alguien avisó que esta vez no va a poder ir. Sale a la coordinación y a
+   * quien gestiona el evento.
+   *
+   * Una sola clave para los dos caminos —el «esta vez no puedo» de una invitación sin contestar
+   * y la baja de quien ya había dicho que sí— porque la pregunta que hay que poder contestar
+   * mirando `SentEmailLog` es la misma: «¿le avisamos a alguien de que ese lugar quedó libre?».
+   * Qué pasó exactamente lo cuenta el historial de la asignación, que distingue `RECHAZADA` de
+   * `BAJA`.
+   */
+  ASSIGNMENT_WITHDRAWN: "fotoffice.coverages.assignment-withdrawn",
   /** Se completaron todos los roles. Sale a la organización solicitante. */
   TEAM_COMPLETE: "fotoffice.coverages.team-complete",
   /**

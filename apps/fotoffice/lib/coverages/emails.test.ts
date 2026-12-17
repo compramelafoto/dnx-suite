@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAssignmentConfirmedEmail,
   buildAssignmentInvitedEmail,
+  buildAssignmentWithdrawnEmail,
   buildCallPublishedEmail,
   buildInfoRequestedEmail,
   buildRequestApprovedEmail,
@@ -686,5 +687,58 @@ describe("el briefing privado no viaja por correo", () => {
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
     expect(fuente).not.toMatch(/privateBriefing/);
+  });
+});
+
+describe("buildAssignmentWithdrawnEmail", () => {
+  const base = {
+    coverageTitle: "Jornada solidaria para familias",
+    personName: "Ana Pérez",
+    roleName: "Fotógrafa principal",
+    fechaLabel: "26.09.2026, 09:30",
+    motivo: null,
+    panelUrl: "https://fotoffice.com/coberturas/c/cov-1",
+  };
+
+  it("con tiempo cuenta que el lugar quedó libre y que la convocatoria se reabrió sola", () => {
+    const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 96 });
+    expect(email.subject).toContain("Se liberó un lugar");
+    expect(email.text).toContain("Ana Pérez");
+    expect(email.text).toContain("Fotógrafa principal");
+    expect(email.text).toContain("4 días");
+    expect(email.text).toContain("se reabrió");
+  });
+
+  it("sobre la hora avisa que reabrir la convocatoria no va a alcanzar", () => {
+    const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 14 });
+    expect(email.subject).toContain("falta poco");
+    expect(email.text).toContain("14 horas");
+    expect(email.text).toContain("no alcanza");
+  });
+
+  it("el motivo sale sólo si la persona escribió uno", () => {
+    const sinMotivo = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: 96 });
+    expect(sinMotivo.text).not.toContain("Nos dijo");
+
+    const conMotivo = buildAssignmentWithdrawnEmail({
+      ...base,
+      horasQueFaltan: 96,
+      motivo: "Me cambiaron el turno en el trabajo.",
+    });
+    expect(conMotivo.text).toContain("Nos dijo: «Me cambiaron el turno en el trabajo.»");
+  });
+
+  /**
+   * El gestor necesita saber que tiene un lugar libre y cuánto tiempo le queda. No que alguien
+   * le falló: quien avisa está haciendo exactamente lo que se espera.
+   */
+  it("no reprocha a quien avisó", () => {
+    for (const horas of [96, 14]) {
+      const email = buildAssignmentWithdrawnEmail({ ...base, horasQueFaltan: horas });
+      const todo = `${email.subject} ${email.text}`.toLowerCase();
+      for (const palabra of ["se bajó", "abandonó", "incumpl", "a último momento", "⚠"]) {
+        expect(todo).not.toContain(palabra);
+      }
+    }
   });
 });

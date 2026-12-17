@@ -494,6 +494,34 @@ export async function loadCoordinatorName(input: {
 }
 
 /**
+ * La casilla de quien gestiona ESTA cobertura, para avisarle que se liberó un lugar.
+ *
+ * Dos consultas y no un `include`: `Coverage.coordinatorUserId` no tiene clave foránea (ver el
+ * comentario de `loadCoordinatorName`), así que no hay relación por la que entrar. Pasa por
+ * `WorkspaceMembership` por la misma razón que aquella: un id que quedó apuntando a alguien que
+ * ya no pertenece a la institución devuelve `null` en vez de una dirección a la que escribirle.
+ *
+ * Devuelve `null` cuando la cobertura no tiene gestor asignado, que es el caso más común: el
+ * aviso igual sale, a las casillas de coordinación configuradas.
+ */
+export async function loadCoverageCoordinatorEmail(input: {
+  workspaceId: string;
+  coverageId: string;
+}): Promise<string | null> {
+  const cobertura = await prisma.coverage.findFirst({
+    where: { id: input.coverageId, workspaceId: input.workspaceId },
+    select: { coordinatorUserId: true },
+  });
+  if (!cobertura?.coordinatorUserId) return null;
+
+  const gestor = await loadCoordinatorName({
+    workspaceId: input.workspaceId,
+    userId: cobertura.coordinatorUserId,
+  });
+  return gestor?.email ?? null;
+}
+
+/**
  * Los colaboradores activos del workspace, para ofrecerlos en la invitación directa.
  *
  * Distinta de `listCollaborators`, que trae TODO el padrón porque su pantalla necesita poder
@@ -687,6 +715,10 @@ export async function loadMyAssignment(input: {
       coverage: {
         select: {
           title: true,
+          // Para saber si todavía corresponde ofrecerle el botón de «esta vez no voy a poder»:
+          // de una cobertura ya realizada o cancelada no hay de qué darse de baja (ver
+          // `estadoDeLaBaja`).
+          status: true,
           startsAt: true,
           endsAt: true,
           addressLine: true,

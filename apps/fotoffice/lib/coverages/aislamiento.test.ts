@@ -308,8 +308,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // tiene— después de leer esa fila del acceso con su `workspaceId`.
     //
     // Todo lo demás de los dos módulos nuevos filtra por institución en la consulta.
+    //
+    // De 26 a 27 el 2026-12-16, por la baja del voluntario. La nueva es el `updateMany` que pasa
+    // la asignación a `BAJA`, del segundo tipo legítimo: escribe la fila que la consulta de
+    // arriba acaba de leer con `coverage: { workspaceId }`, y además vuelve a filtrar por el
+    // `memberId` de la sesión, que es MÁS angosto que un workspace. No se puede escribir de otra
+    // forma: Prisma no acepta un `where` con relaciones en `updateMany`, y el `status` de ese
+    // `where` es el control de concurrencia que impide pisar una cancelación de la coordinación.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(26);
+    expect(declaradas.length).toBeLessThanOrEqual(27);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

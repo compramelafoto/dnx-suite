@@ -6,6 +6,7 @@ import { SinAccesoAlEnlace } from "@/components/coberturas/sin-acceso-al-enlace"
 import { appUrl } from "@/lib/app-url";
 import { requireAuth } from "@/lib/auth";
 import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-server";
+import { estadoDeLaBaja, textosDeLaBaja } from "@/lib/coverages/baja-voluntario";
 import { horarioDelRol } from "@/lib/coverages/convocatoria-en-palabras";
 import { loadMyAssignment } from "@/lib/coverages/repository";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@/lib/coverages/calendario";
 import { cuandoLabel } from "@/lib/coverages/convocatoria-en-palabras";
 import { fechaHoraArgentina } from "@/lib/coverages/format";
+import { BajarmeForm } from "./bajarme-form";
 import { ResponderForm } from "./responder-form";
 
 export const dynamic = "force-dynamic";
@@ -97,6 +99,22 @@ export default async function PortalInvitacionPage({
   // El horario que se AGENDA: el del rol si tiene uno, si no el del evento. Para la pantalla
   // los dos datos van separados (arriba); un calendario necesita uno solo. Ver `horarioQueAplica`.
   const { empieza, termina } = horarioQueAplica(role, coverage);
+
+  /**
+   * Si corresponde ofrecerle «esta vez no voy a poder», y con qué texto.
+   *
+   * El mismo horario que se agenda: un rol de dos horas dentro de una jornada entera tiene su
+   * propio «cuánto falta», y es el que decide si el aviso sale tranquilo o sobre la hora.
+   *
+   * Esto es por cortesía: esconder el botón cuando no corresponde. Quien decide de verdad es la
+   * acción del servidor, que vuelve a llamar a esta misma función con los datos del momento.
+   */
+  const baja = estadoDeLaBaja({
+    assignmentStatus: asignacion.status,
+    coverageStatus: coverage.status,
+    empieza,
+    ahora: new Date(),
+  });
 
   const base = appUrl();
   const evento: EventoParaAgendar = {
@@ -238,9 +256,25 @@ export default async function PortalInvitacionPage({
           <>
             <p className="text-sm">Ya respondiste esta invitación.</p>
             <p className="text-sm text-[var(--fo-muted)]">
-              Quedó como: {assignmentStatusLabel(asignacion.status)}. Si te
-              cambió algo, hablá con quien gestiona el evento.
+              Quedó como: {assignmentStatusLabel(asignacion.status)}.
             </p>
+            {/*
+              La salida que faltaba. Hasta acá, quien había confirmado leía «hablá con quien
+              gestiona el evento» y ahí terminaba todo: tenía que escribir por WhatsApp y
+              esperar que alguien lo leyera. Cuando ya no corresponde —la actividad empezó, o
+              la coordinación lo sacó del equipo— vuelve a aparecer esa frase, que ahí sí es
+              la única respuesta honesta.
+            */}
+            {baja.puede ? (
+              <BajarmeForm
+                assignmentId={asignacion.id}
+                textos={textosDeLaBaja(baja.sobreLaHora)}
+              />
+            ) : (
+              <p className="text-sm text-[var(--fo-muted)]">
+                Si te cambió algo, hablá con quien gestiona el evento.
+              </p>
+            )}
           </>
         ) : (
           <>
