@@ -931,6 +931,10 @@ export default function ConfiguracionClient({
               <Link href="/fotografo/recordatorios" className="text-[#c27b3d] hover:underline">
                 Recordatorios
               </Link>
+              {" · "}
+              <Link href="/fotografo/configuracion/equipo" className="text-[#c27b3d] hover:underline">
+                Celulares del equipo
+              </Link>
             </p>
           </div>
 
