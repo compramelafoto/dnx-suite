@@ -1,4 +1,4 @@
-import { admiteVersiones, llevaNota, NOMBRE_TIPO_DOCUMENTO } from "./banco";
+import { admiteVersiones, llevaNota, NOMBRE_TIPO_DOCUMENTO, type TipoDocumento } from "./banco";
 import type { DocumentoParaImprimir } from "./banco-servidor";
 import { esWinAnsi } from "./texto-pdf";
 import { armarVersion, type LetraVersion } from "./versiones";
@@ -92,6 +92,27 @@ export function sanearWinAnsi(t: string): string {
     .join("\n");
 }
 
+const sinTildes = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/**
+ * El título sin el nombre del tipo adelante, si la docente ya lo escribió («Prueba escrita: la luz»
+ * → «la luz»). Se compara sin mayúsculas ni tildes y sólo si después viene algo que no es letra.
+ * Devuelve `null` si el título no empieza con el tipo.
+ */
+export function tituloSinTipo(tipo: TipoDocumento, titulo: string): string | null {
+  const nombre = sinTildes(NOMBRE_TIPO_DOCUMENTO[tipo]);
+  const limpio = titulo.trim();
+  if (!sinTildes(limpio).startsWith(nombre)) return null;
+  const resto = limpio.slice(nombre.length);
+  if (/^[\p{L}\p{N}]/u.test(resto)) return null;
+  return resto.replace(/^[\s:.\-–—]+/, "");
+}
+
+/** «Prueba escrita: la luz», sin repetir el tipo si el título ya empieza con él. */
+export function tituloConTipo(tipo: TipoDocumento, titulo: string): string {
+  return tituloSinTipo(tipo, titulo) === null ? `${NOMBRE_TIPO_DOCUMENTO[tipo]}: ${titulo}` : titulo.trim();
+}
+
 /** «(2 puntos)», «(1 punto)», «(2,5 puntos)»: decimales sólo si hacen falta. */
 export function textoDePuntos(n: number): string {
   const r = Math.round(n * 100) / 100;
@@ -162,7 +183,10 @@ function filasDeTexto(texto: string, x: number, ancho: number, tamano: number, n
 /** «Etiqueta:» en negrita y después el texto, en la misma línea y siguiendo debajo. */
 function filasConEtiqueta(etiqueta: string, texto: string, medir: Medidor): Fila[] {
   const tam = TAM_CUERPO;
-  const corrida = medir(`${etiqueta} `, tam, true);
+  // El medidor real recorta los espacios de las puntas (pasa por `sanearWinAnsi`): el ancho del
+  // espacio se calcula aparte, como diferencia entre «x x» y «xx».
+  const espacio = medir("x x", tam, false) - medir("xx", tam, false);
+  const corrida = medir(etiqueta, tam, true) + espacio;
   const lineas = partir(sanearWinAnsi(texto), ANCHO_UTIL - corrida, ANCHO_UTIL, tam, false, medir);
   return lineas.map((l, i) =>
     i === 0
@@ -293,8 +317,9 @@ export function maquetarDocumento(doc: DocumentoParaImprimir, op: OpcionesImpres
   const anchoDatos = MARGEN + ANCHO_UTIL - (conNota ? NOTA_ANCHO + 10 : 0) - xDatos;
   if (enc.logo) h.agregar({ tipo: "logo", x: MARGEN, y: TOPE - LOGO, ancho: LOGO, alto: LOGO });
   const datos: [string | null, boolean][] = [
-    [enc.escuela, true],
-    [enc.curso ? `Curso: ${enc.curso}` : null, false],
+    // Sin curso elegido quedan renglones para completar a mano.
+    [enc.escuela ?? "Escuela: ____________________", !!enc.escuela],
+    [`Curso: ${enc.curso ?? "__________"}`, false],
     [`Materia: ${enc.materia}`, false],
     [enc.docente ? `Docente: ${enc.docente}` : null, false],
     [`Fecha: ${enc.fecha ?? "____________"}`, false],
@@ -314,7 +339,7 @@ export function maquetarDocumento(doc: DocumentoParaImprimir, op: OpcionesImpres
   }
   h.espacio(12);
 
-  const titulo = `${NOMBRE_TIPO_DOCUMENTO[doc.tipo]}: ${doc.titulo}${op.conClave ? " — Clave" : ""}`;
+  const titulo = `${tituloConTipo(doc.tipo, doc.titulo)}${op.conClave ? " — Clave" : ""}`;
   for (const f of filasDeTexto(titulo, MARGEN, ANCHO_UTIL, TAM_TITULO, true, medir)) h.colocar(f);
   if (!op.conClave) {
     h.espacio(4);

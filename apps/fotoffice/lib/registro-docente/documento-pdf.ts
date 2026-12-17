@@ -1,7 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import type { TipoDocumento } from "./banco";
 import type { DocumentoParaImprimir } from "./banco-servidor";
-import { maquetarDocumento, sanearWinAnsi, type OpcionesImpresion, type Pieza } from "./documento-maqueta";
+import { maquetarDocumento, sanearWinAnsi, tituloSinTipo, type OpcionesImpresion, type Pieza } from "./documento-maqueta";
+import type { LetraVersion } from "./versiones";
 
 /**
  * Dibuja con pdf-lib las hojas que arma `maquetarDocumento`. Módulo sin acceso a la base ni al
@@ -21,18 +22,32 @@ export function detectarMimeLogo(bytes: Uint8Array): "image/png" | "image/jpeg" 
   return null;
 }
 
-/** `<tipo>-<titulo>-<sufijo>.pdf` en minúsculas, sin acentos ni espacios ni símbolos. */
+/**
+ * `<tipo>-<titulo>-<sufijo>.pdf` en minúsculas, sin acentos ni espacios ni símbolos. Sin sufijo queda
+ * `<tipo>-<titulo>.pdf`. Si el título ya empieza con el tipo, no se repite.
+ */
 export function nombreArchivoDocumento(tipo: TipoDocumento, titulo: string, sufijo: string): string {
   const limpiar = (t: string) =>
     t
       .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
-  const cuerpo = limpiar(titulo).slice(0, 60).replace(/-+$/, "") || "documento";
-  const fin = sufijo.replace(/[^a-zA-Z0-9]+/g, "") || "doc";
-  return `${limpiar(tipo)}-${cuerpo}-${fin}.pdf`;
+  const cuerpo = limpiar(tituloSinTipo(tipo, titulo) ?? titulo).slice(0, 60).replace(/-+$/, "") || "documento";
+  const fin = sufijo.replace(/[^a-zA-Z0-9-]+/g, "").replace(/^-+|-+$/g, "");
+  return `${limpiar(tipo)}-${cuerpo}${fin ? `-${fin}` : ""}.pdf`;
+}
+
+/**
+ * Lo que va al final del nombre del archivo según lo que se imprime. `letras` = `[null]` cuando el
+ * documento no tiene versiones (guía, cuadernillo, o una sola versión): ahí no va letra.
+ */
+export function sufijoArchivoDocumento(letras: readonly (LetraVersion | null)[], conClave: boolean): string {
+  const letra = letras.length === 1 ? letras[0] : null;
+  const varias = letras.length > 1;
+  if (conClave) return varias ? "claves" : letra ? `clave-${letra}` : "clave";
+  return varias ? "todas" : (letra ?? "");
 }
 
 type Fuentes = { normal: PDFFont; negrita: PDFFont };

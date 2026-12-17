@@ -8,6 +8,7 @@ import {
   generarPdfDocumento,
   generarPdfVersiones,
   nombreArchivoDocumento,
+  sufijoArchivoDocumento,
 } from "./documento-pdf";
 
 // PNG de 1x1 válido.
@@ -131,5 +132,28 @@ describe("nombreArchivoDocumento", () => {
   });
   it("acorta los títulos larguísimos", () => {
     expect(nombreArchivoDocumento("GUIA", "a".repeat(300), "A").length).toBeLessThan(100);
+  });
+  it("sin sufijo no termina en guion, y el sufijo conserva el guion", () => {
+    expect(nombreArchivoDocumento("GUIA", "Lectura", "")).toBe("guia-lectura.pdf");
+    expect(nombreArchivoDocumento("PRUEBA", "Luz", "clave-B")).toBe("prueba-luz-clave-B.pdf");
+  });
+  it("no repite el tipo si el título ya lo trae", () => {
+    expect(nombreArchivoDocumento("PRUEBA", "Prueba escrita: la luz", "A")).toBe("prueba-la-luz-A.pdf");
+    expect(nombreArchivoDocumento("GUIA", "Guía de lectura", "")).toBe("guia-de-lectura.pdf");
+  });
+});
+
+describe("sufijoArchivoDocumento", () => {
+  it("sin versiones (guía, cuadernillo o una sola versión) no lleva letra", () => {
+    expect(sufijoArchivoDocumento([null], false)).toBe("");
+    expect(sufijoArchivoDocumento([null], true)).toBe("clave");
+  });
+  it("una versión lleva su letra; todas, «todas»", () => {
+    expect(sufijoArchivoDocumento(["B"], false)).toBe("B");
+    expect(sufijoArchivoDocumento(["A", "B", "C"], false)).toBe("todas");
+  });
+  it("la clave de una versión dice cuál es, y la de todas se distingue", () => {
+    expect(sufijoArchivoDocumento(["B"], true)).toBe("clave-B");
+    expect(sufijoArchivoDocumento(["A", "B"], true)).toBe("claves");
   });
 });

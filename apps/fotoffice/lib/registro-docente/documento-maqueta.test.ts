@@ -269,6 +269,43 @@ describe("maquetarDocumento", () => {
   });
 });
 
+describe("arreglos de la revisión final", () => {
+  it("la etiqueta de la clave deja un espacio aunque el medidor recorte los espacios (como el real)", () => {
+    const recorta = (t: string, tam: number) => t.trim().length * tam * 0.5;
+    const doc = documento({ items: [consigna("d1", { respuestaEsperada: "Externas al cuerpo." })] });
+    const ps = maquetarDocumento(doc, op({ conClave: true }), recorta);
+    const ts = ps.flatMap(textos);
+    const etiqueta = ts.find((t) => t.texto === "Respuesta esperada:")!;
+    const texto = ts.find((t) => t.texto.startsWith("Externas"))!;
+    const anchoEspacio = recorta("x x", TAM) - recorta("xx", TAM);
+    expect(anchoEspacio).toBeGreaterThan(0);
+    expect(texto.y).toBe(etiqueta.y);
+    expect(texto.x).toBeGreaterThanOrEqual(etiqueta.x + recorta(etiqueta.texto, TAM) + anchoEspacio - 0.01);
+  });
+
+  it("si el título ya empieza con el tipo, no lo repite (sin mirar mayúsculas ni tildes)", () => {
+    for (const titulo of ["Prueba escrita: la luz", "PRUEBA ESCRITA - la luz", "prueba escrita"]) {
+      const t = todosLosTextos(maquetarDocumento(documento({ titulo }), op(), medir));
+      expect(t.some((x) => /prueba escrita.*prueba escrita/i.test(x))).toBe(false);
+      expect(t.some((x) => x.toLowerCase().startsWith("prueba escrita"))).toBe(true);
+    }
+    const guia = todosLosTextos(maquetarDocumento(documento({ tipo: "GUIA", titulo: "guia de lectura" }), op(), medir));
+    expect(guia.some((x) => /gu[ií]a.*gu[ií]a/i.test(x))).toBe(false);
+    // Una palabra que sólo empieza igual no cuenta: «Guiado» no es «Guía».
+    const guiado = todosLosTextos(maquetarDocumento(documento({ tipo: "GUIA", titulo: "Guiado" }), op(), medir));
+    expect(guiado).toContain("Guía: Guiado");
+  });
+
+  it("sin curso deja renglones en blanco para la escuela y el curso", () => {
+    const ps = maquetarDocumento(documento(), op({ encabezado: { ...encabezado, escuela: null, curso: null } }), medir);
+    expect(tiene(ps, "Escuela: ____")).toBe(true);
+    expect(tiene(ps, "Curso: ____")).toBe(true);
+    const con = maquetarDocumento(documento(), op(), medir);
+    expect(tiene(con, "Escuela Normal")).toBe(true);
+    expect(tiene(con, "Curso: 3.º A")).toBe(true);
+  });
+});
+
 describe("sanearWinAnsi", () => {
   it("reemplaza lo que Helvetica no dibuja y conserva tildes y comillas latinas", () => {
     const r = sanearWinAnsi("Hola 👋 ≈ → «sí»");

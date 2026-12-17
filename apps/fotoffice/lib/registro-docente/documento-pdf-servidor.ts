@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { admiteVersiones } from "./banco";
 import { documentoParaImprimir } from "./banco-servidor";
-import { generarPdfVersiones, nombreArchivoDocumento } from "./documento-pdf";
+import { generarPdfVersiones, nombreArchivoDocumento, sufijoArchivoDocumento } from "./documento-pdf";
 import type { OpcionesImpresion } from "./documento-maqueta";
 import { leerLogoEscuela } from "./escuela-logo-servidor";
 import { LETRAS_VERSION, type LetraVersion } from "./versiones";
@@ -62,6 +62,5 @@ export async function pdfDeDocumento(p: PedidoPdf): Promise<{ bytes: Uint8Array;
   const encabezado = { escuela, curso: nombreCurso, materia: doc.materia, docente: p.docente, fecha: null, logo: logo !== null };
   const ops: OpcionesImpresion[] = letras.map((letra) => ({ letra, conClave: p.conClave, encabezado }));
   const bytes = await generarPdfVersiones(doc, ops, logo);
-  const sufijo = p.conClave ? "clave" : letras.length === 1 ? (letras[0] ?? "A") : "todas";
-  return { bytes, nombre: nombreArchivoDocumento(doc.tipo, doc.titulo, sufijo) };
+  return { bytes, nombre: nombreArchivoDocumento(doc.tipo, doc.titulo, sufijoArchivoDocumento(letras, p.conClave)) };
 }
