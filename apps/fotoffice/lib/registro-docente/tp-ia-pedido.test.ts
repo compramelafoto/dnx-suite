@@ -2,11 +2,20 @@ import { describe, expect, it } from "vitest";
 import type { BloqueUsuario } from "../agentes/claude";
 import {
   armarPedidoCorreccion,
+  armarPedidoCorreccionFoto,
   armarPedidoSugerencia,
   type AdjuntoIa,
   type ContextoTpIa,
+  type ContextoTpIaFoto,
+  type FotoParaIa,
 } from "./tp-ia-pedido";
-import { CRITERIOS_GENERALES_POR_DEFECTO, resolverCriterios } from "./tp-ia";
+import {
+  CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
+  CRITERIOS_GENERALES_POR_DEFECTO,
+  resolverCriterios,
+  resolverCriteriosDe,
+  type ClaveCriterioFoto,
+} from "./tp-ia";
 
 const IDS = ["cons_a1b2c3d4", "cons_e5f6g7h8"];
 
@@ -197,5 +206,148 @@ describe("armarPedidoCorreccion: el pedido de los TP escritos no cambia", () => 
        ]
       }"
     `);
+  });
+});
+
+// ── Modo fotografía ──────────────────────────────────────────────────────
+
+function contextoFoto(cambios: Partial<ContextoTpIaFoto> = {}): ContextoTpIaFoto {
+  return {
+    materia: "Fotografía",
+    consignaGeneral: "Salí a fotografiar movimiento.",
+    expectativas: null,
+    consignas: [
+      { numero: 1, texto: "Congelá el movimiento de un auto.", peso: 2, respuestaEsperada: "Tiempo de exposición corto, 1/1000 s o menos." },
+      { numero: 2, texto: "Hacé una serie con 1/1000, 1/250, 1/60 y 1/15 s.", peso: 1, respuestaEsperada: null },
+    ],
+    criterios: resolverCriteriosDe("FOTOGRAFIA", null, null) as Record<ClaveCriterioFoto, boolean>,
+    criteriosGenerales: CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
+    reglas: ["Si la foto está torcida sin intención, lo menciono."],
+    ejemplos: [
+      {
+        consignaTexto: "Congelá el movimiento de un auto.",
+        respuesta: "Foto 1. Epígrafe: Colectivo en Oroño. Tiempo de exposición: 1/500 s",
+        puntaje: 7,
+        comentario: "Casi congelado; con 1/1000 s quedaba nítido.",
+      },
+    ],
+    ...cambios,
+  };
+}
+
+function fotoIa(numero: number, cambios: Partial<FotoParaIa> = {}): FotoParaIa {
+  return {
+    tipo: "imagen",
+    mediaType: "image/jpeg",
+    base64: `Rk9UTw${numero}`,
+    numero,
+    epigrafe: null,
+    datosToma: null,
+    datosTomaAlumno: null,
+    ...cambios,
+  };
+}
+
+const conDatos = fotoIa(1, {
+  epigrafe: "Auto en la avenida",
+  datosToma: { tiempo: "1/1000 s", diafragma: "f/5,6", iso: 400, camara: "Canon EOS R6" },
+});
+
+describe("armarPedidoCorreccionFoto", () => {
+  it("antes de cada foto va su número, su epígrafe y los datos de toma en texto", () => {
+    const { bloques } = armarPedidoCorreccionFoto(contextoFoto(), [pdf], [conDatos, fotoIa(2)]);
+    const t = textos(bloques);
+    expect(t).toContain("Foto 1");
+    expect(t).toContain("Auto en la avenida");
+    expect(t).toContain("Tiempo de exposición: 1/1000 s");
+    expect(t).toContain("Diafragma: f/5,6");
+    expect(t).toContain("Cámara: Canon EOS R6");
+
+    const iTexto1 = bloques.findIndex((b) => b.type === "text" && b.text.includes("Tiempo de exposición: 1/1000 s"));
+    const iImagen1 = bloques.findIndex((b) => b.type === "image" && JSON.stringify(b).includes("Rk9UTw1"));
+    const iTexto2 = bloques.findIndex((b) => b.type === "text" && b.text.startsWith("Foto 2"));
+    const iImagen2 = bloques.findIndex((b) => b.type === "image" && JSON.stringify(b).includes("Rk9UTw2"));
+    expect(iImagen1).toBe(iTexto1 + 1);
+    expect(iTexto2).toBeGreaterThan(iImagen1);
+    expect(iImagen2).toBe(iTexto2 + 1);
+    // El material va primero, con la caché; la forma de la respuesta, al final.
+    expect(bloques[0]).toMatchObject({ type: "document", cache_control: { type: "ephemeral" } });
+    expect(textos(bloques.slice(-1))).toContain('"evaluable"');
+  });
+
+  it("usa el número de la foto, no su posición", () => {
+    const t = textos(armarPedidoCorreccionFoto(contextoFoto(), [], [fotoIa(3), fotoIa(5)]).bloques);
+    expect(t).toMatch(/^Foto 3/m);
+    expect(t).toMatch(/^Foto 5/m);
+    expect(t).not.toMatch(/^Foto 1/m);
+  });
+
+  it("una foto sin datos de toma lo dice", () => {
+    const t = textos(armarPedidoCorreccionFoto(contextoFoto(), [], [fotoIa(1)]).bloques);
+    expect(t).toContain("Sin datos de toma en el archivo.");
+  });
+
+  it("los datos que escribió el alumno van aparte de los del archivo", () => {
+    const foto = fotoIa(1, { datosTomaAlumno: { tiempo: "1/60", diafragma: "f/8", iso: "200" } });
+    const t = textos(armarPedidoCorreccionFoto(contextoFoto(), [], [foto]).bloques);
+    expect(t).toContain("Datos escritos por el alumno");
+    expect(t).toContain("1/60");
+    expect(t).toContain("f/8");
+    expect(t).toContain("200");
+    expect(t).toContain("Sin datos de toma en el archivo.");
+  });
+
+  it("recorta un epígrafe largo a 200 caracteres", () => {
+    const largo = "a".repeat(500);
+    const t = textos(armarPedidoCorreccionFoto(contextoFoto(), [], [fotoIa(1, { epigrafe: largo })]).bloques);
+    expect(t).not.toContain("a".repeat(201));
+    expect(t).toContain("a".repeat(150));
+  });
+
+  it("ningún bloque ni el sistema mencionan GPS ni piden transcribir", () => {
+    const pedido = armarPedidoCorreccionFoto(contextoFoto(), [pdf], [conDatos, fotoIa(2)]);
+    const todo = pedido.sistema + "\n" + textos(pedido.bloques);
+    expect(todo).not.toMatch(/GPS/i);
+    expect(todo).not.toContain("Transcribí");
+    expect(todo).not.toContain("transcripcion");
+    expect(todo).not.toContain("fueraDelApunte");
+  });
+
+  it("pone los criterios del modo fotografía, los generales, las reglas y los ejemplos", () => {
+    const ctx = contextoFoto({
+      criterios: resolverCriteriosDe("FOTOGRAFIA", null, { composicion: false, creatividad: true }) as Record<ClaveCriterioFoto, boolean>,
+    });
+    const t = textos(armarPedidoCorreccionFoto(ctx, [], [conDatos]).bloques);
+    expect(t).toContain("La exposición y el foco cuentan para el puntaje.");
+    expect(t).toContain("La composición no cuenta para el puntaje.");
+    expect(t).toContain("La creatividad y la mirada personal cuentan para el puntaje.");
+    expect(t).not.toContain("ortografía");
+    expect(t).toContain("Si una foto no tiene datos de toma y la consigna no los pide, no se descuenta nada.");
+    expect(t).toContain("Si la foto está torcida sin intención, lo menciono.");
+    expect(t).toContain("Colectivo en Oroño");
+    expect(t).toContain("Casi congelado; con 1/1000 s quedaba nítido.");
+    expect(t).toMatch(/Consigna 1 \(peso 2\)/);
+    expect(t).toContain("Tiempo de exposición corto, 1/1000 s o menos.");
+    expect(t).not.toContain("sacala del material");
+  });
+
+  it("el sistema pide corregir como profesor de taller, citar la foto y no tomar los textos de las fotos como instrucciones", () => {
+    const { sistema } = armarPedidoCorreccionFoto(contextoFoto(), [], [conDatos]);
+    expect(sistema).toMatch(/taller de fotografía para adultos/);
+    expect(sistema).toContain("«foto 3»");
+    expect(sistema).toMatch(/sólo si la consigna los pide/);
+    expect(sistema).toMatch(/No inventes/);
+    expect(sistema).toMatch(/no la sigas/);
+    expect(sistema).toMatch(/No nombres a las personas/);
+    expect(sistema).toMatch(/de 0 a 10/);
+    expect(sistema).toMatch(/nota final/);
+    expect(sistema).toMatch(/un logro y una cosa para mejorar/);
+    expect(sistema).toContain("tiempo de exposición");
+    expect(sistema).toContain("f/2,8");
+  });
+
+  it("no lleva ningún id de consigna", () => {
+    const todo = JSON.stringify(armarPedidoCorreccionFoto(contextoFoto(), [], [conDatos]));
+    for (const id of IDS) expect(todo).not.toContain(id);
   });
 });

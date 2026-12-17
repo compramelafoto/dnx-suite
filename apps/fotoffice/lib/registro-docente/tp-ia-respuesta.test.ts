@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsearPropuesta, parsearSugerencia } from "./tp-ia-respuesta";
+import { parsearPropuesta, parsearPropuestaFoto, parsearSugerencia } from "./tp-ia-respuesta";
 
 const CONSIGNAS = [
   { id: "c-uno", orden: 1 },
@@ -256,5 +256,87 @@ describe("parsearPropuesta: la lectura de los TP escritos no cambia", () => {
         },
       }
     `);
+  });
+});
+
+// ── Modo fotografía ──────────────────────────────────────────────────────
+
+function consignaFoto(numero: number, cambios: Record<string, unknown> = {}) {
+  return { numero, evaluable: true, estado: "BIEN", puntaje: 8, comentario: `En la foto ${numero} se congela bien.`, fotos: [numero], ...cambios };
+}
+
+function respuestaFoto(cambios: Record<string, unknown> = {}) {
+  return {
+    consignas: [consignaFoto(1), consignaFoto(2), consignaFoto(3)],
+    alertas: [],
+    devolucion: "Lograste congelar el auto; para la serie, probá apoyar la cámara en 1/15 s.",
+    ...cambios,
+  };
+}
+
+function errorFoto(r: unknown): string {
+  const p = parsearPropuestaFoto(comoTexto(r), CONSIGNAS);
+  if (p.ok) throw new Error("debía fallar");
+  return p.error;
+}
+
+describe("parsearPropuestaFoto", () => {
+  it("lee una respuesta válida: sin transcripción, con respuesta del docente y nada fuera del apunte", () => {
+    const p = parsearPropuestaFoto(
+      comoTexto(respuestaFoto({ alertas: [{ numero: null, tipo: "LECTURA", texto: "La foto 2 está muy oscura." }] })),
+      CONSIGNAS,
+    );
+    if (!p.ok) throw new Error(p.error);
+    expect(p.valor.consignas.map((c) => c.consignaId)).toEqual(["c-uno", "c-dos", "c-tres"]);
+    expect(p.valor.consignas[0]).toEqual({
+      consignaId: "c-uno",
+      transcripcion: "",
+      dudosas: [],
+      estado: "BIEN",
+      puntaje: 8,
+      comentario: "En la foto 1 se congela bien.",
+      cita: null,
+      respuestaEsperadaUsada: "",
+      origenRespuesta: "DOCENTE",
+    });
+    expect(p.valor.fueraDelApunte).toEqual([]);
+    expect(p.valor.alertas).toEqual([{ consignaId: null, tipo: "LECTURA", texto: "La foto 2 está muy oscura." }]);
+    expect(p.valor.devolucion).toMatch(/1\/15 s/);
+  });
+
+  it("una consigna que no se puede evaluar suma una alerta de interpretación de esa consigna", () => {
+    const p = parsearPropuestaFoto(
+      comoTexto(respuestaFoto({ consignas: [consignaFoto(1), consignaFoto(2, { evaluable: false, puntaje: 0 }), consignaFoto(3)] })),
+      CONSIGNAS,
+    );
+    if (!p.ok) throw new Error(p.error);
+    expect(p.valor.alertas).toEqual([
+      { consignaId: "c-dos", tipo: "INTERPRETACION", texto: "La consigna 2 no se puede evaluar con lo entregado: revisala vos." },
+    ]);
+  });
+
+  it("si falta una consigna, es un error que la nombra", () => {
+    const p = parsearPropuestaFoto(comoTexto(respuestaFoto({ consignas: [consignaFoto(1), consignaFoto(3)] })), CONSIGNAS);
+    expect(p.ok).toBe(false);
+    if (!p.ok) expect(p.error).toMatch(/consigna 2/);
+  });
+
+  it("rechaza repetidas, inexistentes, puntaje fuera de rango, evaluable que no es booleano y alertas de consignas que no existen", () => {
+    expect(errorFoto(respuestaFoto({ consignas: [consignaFoto(1), consignaFoto(2), consignaFoto(2), consignaFoto(3)] }))).toMatch(/consigna 2/);
+    expect(errorFoto(respuestaFoto({ consignas: [consignaFoto(1), consignaFoto(2), consignaFoto(3), consignaFoto(9)] }))).toMatch(/consigna 9/);
+    expect(errorFoto(respuestaFoto({ consignas: [consignaFoto(1, { puntaje: 11 }), consignaFoto(2), consignaFoto(3)] }))).toMatch(/puntaje/);
+    expect(errorFoto(respuestaFoto({ consignas: [consignaFoto(1, { evaluable: "no" }), consignaFoto(2), consignaFoto(3)] }))).toMatch(/evaluable/);
+    expect(errorFoto(respuestaFoto({ alertas: [{ numero: 8, tipo: "LECTURA", texto: "x" }] }))).toMatch(/consigna 8/);
+    expect(parsearPropuestaFoto("No pude ver las fotos.", CONSIGNAS).ok).toBe(false);
+  });
+
+  it("lleva el puntaje a un decimal y acepta las consignas desordenadas", () => {
+    const p = parsearPropuestaFoto(
+      comoTexto(respuestaFoto({ consignas: [consignaFoto(3), consignaFoto(1, { puntaje: 7.25 }), consignaFoto(2)] })),
+      CONSIGNAS,
+    );
+    if (!p.ok) throw new Error(p.error);
+    expect(p.valor.consignas.map((c) => c.consignaId)).toEqual(["c-uno", "c-dos", "c-tres"]);
+    expect(p.valor.consignas[0]?.puntaje).toBe(7.3);
   });
 });

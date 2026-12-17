@@ -38,7 +38,7 @@ export type SugerenciaIa = {
   avisos: string[];
 };
 
-type ConsignaDelTp = { id: string; orden: number };
+export type ConsignaDelTp = { id: string; orden: number };
 
 /** Con tantas palabras dudosas o más en una consigna, se avisa a la docente que revise la lectura. */
 const DUDOSAS_PARA_ALERTA = 3;
@@ -197,6 +197,89 @@ export function parsearPropuesta(texto: string, consignas: ConsignaDelTp[]): Res
       devolucion: d.devolucion,
     },
   };
+}
+
+// ── Modo fotografía ──────────────────────────────────────────────────────
+
+const esquemaPropuestaFoto = z.object({
+  consignas: z.array(
+    z.object({
+      numero,
+      evaluable: z.boolean(),
+      estado: z.enum(["BIEN", "INCOMPLETA", "MAL", "SIN_RESPUESTA"]),
+      puntaje: z.number().min(0).max(10),
+      comentario: z.string(),
+      fotos: z.array(numero),
+    }),
+  ),
+  alertas: z.array(
+    z.object({
+      numero: numero.nullable(),
+      tipo: z.enum(["LECTURA", "INTERPRETACION"]),
+      texto: z.string().trim().min(1),
+    }),
+  ),
+  devolucion: z.string().trim().min(1),
+});
+
+/**
+ * La lectura de la corrección de un TP de fotografía. Devuelve la misma `PropuestaIa` que el modo
+ * escrito, sin transcripción ni nada fuera del apunte. Cada consigna que la IA no pudo evaluar
+ * suma una alerta para que la revise el docente.
+ */
+export function parsearPropuestaFoto(texto: string, consignas: ConsignaDelTp[]): ResultadoParseo<PropuestaIa> {
+  const json = extraerJson(texto);
+  if (json === undefined) return { ok: false, error: "no encontré un JSON válido en la respuesta" };
+  const r = esquemaPropuestaFoto.safeParse(json);
+  if (!r.success) return { ok: false, error: errorZod(r.error) };
+  const d = r.data;
+
+  const problema =
+    revisarCobertura(
+      d.consignas.map((c) => c.numero),
+      consignas,
+    ) ??
+    revisarReferencias(
+      d.alertas.map((a) => a.numero),
+      consignas,
+      "alertas",
+    );
+  if (problema) return { ok: false, error: problema };
+
+  const idDe = new Map(consignas.map((c) => [c.orden, c.id]));
+  const ordenadas = [...consignas].sort((a, b) => a.orden - b.orden);
+  const porNumero = new Map(d.consignas.map((c) => [c.numero, c]));
+
+  const propuestas = ordenadas.map((c) => {
+    const p = porNumero.get(c.orden)!;
+    return {
+      consignaId: c.id,
+      transcripcion: "",
+      dudosas: [],
+      estado: p.estado,
+      puntaje: unDecimal(p.puntaje),
+      comentario: p.comentario,
+      cita: null,
+      respuestaEsperadaUsada: "",
+      origenRespuesta: "DOCENTE" as const,
+    };
+  });
+
+  const alertas: PropuestaIa["alertas"] = d.alertas.map((a) => ({
+    consignaId: a.numero === null ? null : idDe.get(a.numero)!,
+    tipo: a.tipo,
+    texto: a.texto,
+  }));
+  for (const c of ordenadas) {
+    if (porNumero.get(c.orden)!.evaluable) continue;
+    alertas.push({
+      consignaId: c.id,
+      tipo: "INTERPRETACION",
+      texto: `La consigna ${c.orden} no se puede evaluar con lo entregado: revisala vos.`,
+    });
+  }
+
+  return { ok: true, valor: { consignas: propuestas, fueraDelApunte: [], alertas, devolucion: d.devolucion } };
 }
 
 export function parsearSugerencia(texto: string, consignas: ConsignaDelTp[]): ResultadoParseo<SugerenciaIa> {
