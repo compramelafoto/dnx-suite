@@ -684,6 +684,15 @@ const EQUIPO: SubmoduleItem[] = [
     activeMatch: "under",
   },
   {
+    href: "/equipo/cuentas",
+    label: "Cuentas",
+    icon: "Wallet",
+    description: "Lo que se le debe a cada persona: comisiones, trabajos del punto de recepción, pagos y adelantos.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+  {
     href: "/equipo/configuracion",
     label: "Configuración",
     icon: "Settings",

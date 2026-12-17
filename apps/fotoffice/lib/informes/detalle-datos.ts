@@ -39,6 +39,7 @@ export const ETIQUETAS_ORIGEN_CAJA: Record<string, string> = {
   galerias: "Venta de fotos de galería",
   "saldo-inicial": "Saldo inicial",
   "ajuste-apertura": "Ajuste al abrir turno",
+  "equipo-cuenta": "Pago al equipo",
 };
 
 export type DetalleCargado = {
