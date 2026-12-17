@@ -2,7 +2,8 @@ import "server-only";
 import { prisma, Prisma } from "@repo/db";
 import { nombreDeCurso } from "./servidor";
 import {
-  MAX_MATERIALES_POR_CLASE,
+  MAX_MATERIALES_POR_LUGAR,
+  type DestinoMaterial,
   NIVELES,
   claveMaterialPlan,
   esMaterialListo,
@@ -36,7 +37,10 @@ export type DatosPlanificacion = { titulo: string; materia: string; anio: string
 
 const MENSAJE_TP =
   "El TP modelo no es válido: necesita un título y de 1 a 10 consignas con texto, con pesos enteros de 1 a 100 que tienen que sumar exactamente 100.";
-const MENSAJE_TOPE = `Una clase puede tener hasta ${MAX_MATERIALES_POR_CLASE} materiales.`;
+const MENSAJE_TOPE_CLASE = `Una clase puede tener hasta ${MAX_MATERIALES_POR_LUGAR} materiales.`;
+const MENSAJE_TOPE_UNIDAD = `Una unidad puede tener hasta ${MAX_MATERIALES_POR_LUGAR} materiales.`;
+
+export type { DestinoMaterial };
 /** La URL de subida vence a los 10 min: pasado este margen, una subida sin confirmar ya no llega. */
 const MINUTOS_SUBIDA_ABANDONADA = 30;
 
@@ -105,7 +109,10 @@ async function claseDelEspacio(workspaceId: string, claseId: string) {
 
 async function materialDelEspacio(workspaceId: string, materialId: string) {
   return prisma.docentePlanMaterial.findFirst({
-    where: { id: materialId, clase: { planificacion: { workspaceId } } },
+    where: {
+      id: materialId,
+      OR: [{ clase: { planificacion: { workspaceId } } }, { unidad: { planificacion: { workspaceId } } }],
+    },
   });
 }
 
@@ -114,26 +121,26 @@ function escribirOrdenClases(db: Pick<Tx, "docentePlanClase">, ids: string[], un
   return ids.map((id, orden) => db.docentePlanClase.update({ where: { id }, data: unidadId ? { orden, unidadId } : { orden } }));
 }
 
-async function siguienteOrdenMaterial(tx: Tx, claseId: string): Promise<number | null> {
-  const cantidad = await tx.docentePlanMaterial.count({ where: { claseId } });
-  if (cantidad >= MAX_MATERIALES_POR_CLASE) return null;
-  const ultimo = await tx.docentePlanMaterial.findFirst({ where: { claseId }, orderBy: { orden: "desc" } });
+async function siguienteOrdenMaterial(tx: Tx, lugar: DestinoMaterial): Promise<number | null> {
+  const cantidad = await tx.docentePlanMaterial.count({ where: lugar });
+  if (cantidad >= MAX_MATERIALES_POR_LUGAR) return null;
+  const ultimo = await tx.docentePlanMaterial.findFirst({ where: lugar, orderBy: { orden: "desc" } });
   return ultimo ? ultimo.orden + 1 : 0;
 }
 
 type MaterialFila = Awaited<ReturnType<typeof prisma.docentePlanMaterial.findMany>>[number];
 
 /**
- * Crea en la base las copias de `materiales` para la clase `claseId` (de la planificación
+ * Crea en la base las copias de `materiales` para la clase o unidad `lugar` (de la planificación
  * `planificacionId`). Los ARCHIVO sin confirmar no se copian; los demás quedan con su clave nueva.
  * Devuelve los pares origen → destino para copiar los objetos después de confirmar la transacción.
  */
-async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, claseId: string, materiales: MaterialFila[]) {
+async function crearCopiasDeMateriales(tx: Tx, planificacionId: string, lugar: DestinoMaterial, materiales: MaterialFila[]) {
   const copias: Copia[] = [];
   for (const m of materiales.filter(esMaterialListo)) {
     const nuevo = await tx.docentePlanMaterial.create({
       data: {
-        claseId,
+        ...lugar,
         orden: m.orden,
         tipo: m.tipo,
         titulo: m.titulo,
@@ -221,7 +228,7 @@ export async function editarPlanificacion(workspaceId: string, id: string, d: Da
 export async function borrarPlanificacion(workspaceId: string, id: string): Promise<void> {
   await planDelEspacio(workspaceId, id);
   const archivos = await prisma.docentePlanMaterial.findMany({
-    where: { clase: { planificacionId: id }, clave: { not: null } },
+    where: { OR: [{ clase: { planificacionId: id } }, { unidad: { planificacionId: id } }], clave: { not: null } },
     select: { clave: true },
   });
   await prisma.$transaction([
@@ -229,6 +236,21 @@ export async function borrarPlanificacion(workspaceId: string, id: string): Prom
     prisma.docentePlanificacion.delete({ where: { id } }),
   ]);
   await borrarArchivosSinFrenar(archivos.map((a) => a.clave));
+}
+
+function datosMaterial(m: MaterialFila) {
+  return {
+    id: m.id,
+    orden: m.orden,
+    tipo: m.tipo,
+    titulo: m.titulo,
+    clave: m.clave,
+    nombreArchivo: m.nombreArchivo,
+    mime: m.mime,
+    tamano: m.tamano,
+    url: m.url,
+    referencia: m.referencia,
+  };
 }
 
 export async function obtenerPlanificacion(workspaceId: string, id: string) {
@@ -239,7 +261,7 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
     prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
   ]);
   const materiales = await prisma.docentePlanMaterial.findMany({
-    where: { claseId: { in: clases.map((c) => c.id) } },
+    where: { OR: [{ claseId: { in: clases.map((c) => c.id) } }, { unidadId: { in: unidades.map((u) => u.id) } }] },
     orderBy: { orden: "asc" },
   });
   const numeradas = numerarClases(unidades, clases);
@@ -257,6 +279,7 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
       orden: u.orden,
       titulo: u.titulo,
       descripcion: u.descripcion,
+      materiales: materiales.filter((m) => m.unidadId === u.id && esMaterialListo(m)).map(datosMaterial),
       clases: numeradas
         .filter((c) => c.unidadId === u.id)
         .map((c) => ({
@@ -270,20 +293,7 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
           paraTraer: c.paraTraer,
           tpModelo: leerTpModelo(c.tpModelo),
           notasPrivadas: c.notasPrivadas,
-          materiales: materiales
-            .filter((m) => m.claseId === c.id && esMaterialListo(m))
-            .map((m) => ({
-              id: m.id,
-              orden: m.orden,
-              tipo: m.tipo,
-              titulo: m.titulo,
-              clave: m.clave,
-              nombreArchivo: m.nombreArchivo,
-              mime: m.mime,
-              tamano: m.tamano,
-              url: m.url,
-              referencia: m.referencia,
-            })),
+          materiales: materiales.filter((m) => m.claseId === c.id && esMaterialListo(m)).map(datosMaterial),
         })),
     })),
   };
@@ -300,7 +310,7 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
     prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
   ]);
   const materiales = await prisma.docentePlanMaterial.findMany({
-    where: { claseId: { in: clases.map((c) => c.id) } },
+    where: { OR: [{ claseId: { in: clases.map((c) => c.id) } }, { unidadId: { in: unidades.map((u) => u.id) } }] },
     orderBy: { orden: "asc" },
   });
 
@@ -322,6 +332,9 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
         const unidad = await tx.docentePlanUnidad.create({
           data: { planificacionId: nuevo.id, orden: u.orden, titulo: u.titulo, descripcion: u.descripcion },
         });
+        copias.push(
+          ...(await crearCopiasDeMateriales(tx, nuevo.id, { unidadId: unidad.id }, materiales.filter((m) => m.unidadId === u.id))),
+        );
         for (const c of clases.filter((c) => c.unidadId === u.id)) {
           const clase = await tx.docentePlanClase.create({
             data: {
@@ -336,7 +349,7 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
               notasPrivadas: c.notasPrivadas,
             },
           });
-          copias.push(...(await crearCopiasDeMateriales(tx, nuevo.id, clase.id, materiales.filter((m) => m.claseId === c.id))));
+          copias.push(...(await crearCopiasDeMateriales(tx, nuevo.id, { claseId: clase.id }, materiales.filter((m) => m.claseId === c.id))));
         }
       }
       return { nuevoId: nuevo.id, copias };
@@ -384,7 +397,7 @@ export async function borrarUnidad(workspaceId: string, unidadId: string): Promi
   });
   if (hermanas.length <= 1) throw new Error("ULTIMA_UNIDAD");
   const archivos = await prisma.docentePlanMaterial.findMany({
-    where: { clase: { unidadId }, clave: { not: null } },
+    where: { OR: [{ clase: { unidadId } }, { unidadId }], clave: { not: null } },
     select: { clave: true },
   });
   const restantes = hermanas.filter((u) => u.id !== unidadId);
@@ -470,7 +483,7 @@ export async function duplicarClase(workspaceId: string, claseId: string): Promi
       const ids = hermanas.map((c) => c.id);
       ids.splice(ids.indexOf(claseId) + 1, 0, nueva.id);
       for (const op of escribirOrdenClases(tx, ids)) await op;
-      const copias = await crearCopiasDeMateriales(tx, clase.planificacionId, nueva.id, materiales);
+      const copias = await crearCopiasDeMateriales(tx, clase.planificacionId, { claseId: nueva.id }, materiales);
       return { nuevaId: nueva.id, copias };
     },
     { timeout: 30_000 },
@@ -526,13 +539,23 @@ export async function moverClase(
 
 // ── Materiales ──────────────────────────────────────────────────────────────────────────────
 
+/** Comprueba que la clase o la unidad sea del espacio y devuelve su planificación y el aviso del tope. */
+async function lugarDelEspacio(workspaceId: string, destino: DestinoMaterial) {
+  if ("unidadId" in destino) {
+    const unidad = await unidadDelEspacio(workspaceId, destino.unidadId);
+    return { planificacionId: unidad.planificacionId, mensajeTope: MENSAJE_TOPE_UNIDAD };
+  }
+  const clase = await claseDelEspacio(workspaceId, destino.claseId);
+  return { planificacionId: clase.planificacionId, mensajeTope: MENSAJE_TOPE_CLASE };
+}
+
 /** Crea el material ARCHIVO con su clave y devuelve la URL firmada para subirlo directo a R2. */
 export async function pedirSubidaMaterial(
   workspaceId: string,
-  claseId: string,
+  destino: DestinoMaterial,
   a: { nombreArchivo: string; mime: string; tamano: number; titulo: string },
 ): Promise<{ ok: true; materialId: string; url: string } | { ok: false; error: string }> {
-  const clase = await claseDelEspacio(workspaceId, claseId);
+  const { planificacionId, mensajeTope } = await lugarDelEspacio(workspaceId, destino);
   const error = validarArchivoMaterial(a.mime, a.tamano);
   if (error) return { ok: false, error };
   if (!almacenPlanConfigurado()) return { ok: false, error: "El almacenamiento de archivos no está configurado." };
@@ -543,7 +566,7 @@ export async function pedirSubidaMaterial(
   // para el tope mientras pueden llegar, pero no lo ocupan para siempre.
   const limite = new Date(Date.now() - MINUTOS_SUBIDA_ABANDONADA * 60_000);
   const abandonadas = await prisma.docentePlanMaterial.findMany({
-    where: { claseId, tipo: "ARCHIVO", tamano: null, createdAt: { lt: limite } },
+    where: { ...destino, tipo: "ARCHIVO", tamano: null, createdAt: { lt: limite } },
     select: { id: true, clave: true },
   });
   if (abandonadas.length > 0) {
@@ -553,16 +576,16 @@ export async function pedirSubidaMaterial(
 
   // `tamano` queda en null hasta que se confirme la subida (ver `esMaterialListo`).
   const material = await prisma.$transaction(async (tx) => {
-    const orden = await siguienteOrdenMaterial(tx, claseId);
+    const orden = await siguienteOrdenMaterial(tx, destino);
     if (orden === null) return null;
     const m = await tx.docentePlanMaterial.create({
-      data: { claseId, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: null },
+      data: { ...destino, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: null },
     });
-    const clave = claveMaterialPlan(clase.planificacionId, m.id, a.mime);
+    const clave = claveMaterialPlan(planificacionId, m.id, a.mime);
     await tx.docentePlanMaterial.update({ where: { id: m.id }, data: { clave } });
     return { id: m.id, clave };
   });
-  if (!material) return { ok: false, error: MENSAJE_TOPE };
+  if (!material) return { ok: false, error: mensajeTope };
 
   try {
     const url = await urlSubidaMaterial(material.clave, a.mime, a.tamano);
@@ -601,10 +624,10 @@ export async function confirmarSubidaMaterial(
 
 export async function agregarMaterialTexto(
   workspaceId: string,
-  claseId: string,
+  destino: DestinoMaterial,
   d: { tipo: "ENLACE" | "REFERENCIA"; titulo: string; url?: string; referencia?: string },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  await claseDelEspacio(workspaceId, claseId);
+  const { mensajeTope } = await lugarDelEspacio(workspaceId, destino);
   const titulo = d.titulo.trim();
   if (!titulo) return { ok: false, error: "Falta el título." };
   let campos: { url: string } | { referencia: string };
@@ -620,11 +643,11 @@ export async function agregarMaterialTexto(
     return { ok: false, error: "Tipo de material no válido." };
   }
   const creado = await prisma.$transaction(async (tx) => {
-    const orden = await siguienteOrdenMaterial(tx, claseId);
+    const orden = await siguienteOrdenMaterial(tx, destino);
     if (orden === null) return null;
-    return tx.docentePlanMaterial.create({ data: { claseId, orden, tipo: d.tipo, titulo, ...campos } });
+    return tx.docentePlanMaterial.create({ data: { ...destino, orden, tipo: d.tipo, titulo, ...campos } });
   });
-  return creado ? { ok: true, id: creado.id } : { ok: false, error: MENSAJE_TOPE };
+  return creado ? { ok: true, id: creado.id } : { ok: false, error: mensajeTope };
 }
 
 export async function borrarMaterial(workspaceId: string, materialId: string): Promise<void> {

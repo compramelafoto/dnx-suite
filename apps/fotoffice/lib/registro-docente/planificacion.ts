@@ -14,7 +14,11 @@ export const NOMBRE_NIVEL: Record<NivelEducativo, string> = {
 };
 export const ESTADOS_AVANCE = ["COMPLETA", "PARCIAL", "SALTEADA"] as const;
 export const TIPOS_MATERIAL = ["ARCHIVO", "ENLACE", "REFERENCIA"] as const;
-export const MAX_MATERIALES_POR_CLASE = 20;
+/** Tope de materiales de una clase y también de una unidad. */
+export const MAX_MATERIALES_POR_LUGAR = 20;
+export const MAX_MATERIALES_POR_CLASE = MAX_MATERIALES_POR_LUGAR;
+/** Dónde cuelga un material: de una clase o de una unidad entera (nunca de las dos). */
+export type DestinoMaterial = { claseId: string } | { unidadId: string };
 
 export type EstadoAvance = (typeof ESTADOS_AVANCE)[number];
 export const ESTADO_AVANCE_ETIQUETA: Record<EstadoAvance, string> = {

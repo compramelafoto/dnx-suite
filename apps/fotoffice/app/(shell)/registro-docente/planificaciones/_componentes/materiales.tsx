@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { MAX_MATERIALES_POR_CLASE, validarArchivoMaterial } from "@/lib/registro-docente/planificacion";
+import { MAX_MATERIALES_POR_LUGAR, validarArchivoMaterial, type DestinoMaterial } from "@/lib/registro-docente/planificacion";
 import {
   agregarMaterialTextoAction,
   borrarMaterialAction,
@@ -31,35 +31,48 @@ function peso(bytes: number | null): string {
 }
 
 /**
- * Material de la clase: archivos (PDF o imagen, subidos directo al almacenamiento privado con un
+ * Material de una clase o de una unidad entera (según el `destino`): archivos (PDF o imagen, subidos directo al almacenamiento privado con un
  * permiso firmado), enlaces y referencias de texto. Cada alta o baja se guarda al instante.
  */
-export function Materiales({ pid, claseId, materiales, puedeEditar }: { pid: string; claseId: string; materiales: MaterialVista[]; puedeEditar: boolean }) {
-  const lleno = materiales.length >= MAX_MATERIALES_POR_CLASE;
+export function Materiales({
+  pid,
+  destino,
+  materiales,
+  puedeEditar,
+  titulo = "Material",
+}: {
+  pid: string;
+  destino: DestinoMaterial;
+  materiales: MaterialVista[];
+  puedeEditar: boolean;
+  titulo?: string;
+}) {
+  const esUnidad = "unidadId" in destino;
+  const lleno = materiales.length >= MAX_MATERIALES_POR_LUGAR;
   return (
-    <section className="fo-card space-y-4 p-5">
-      <h2 className="text-lg font-semibold">Material</h2>
+    <section className={esUnidad ? "space-y-3 rounded border border-[var(--fo-border)] p-3" : "fo-card space-y-4 p-5"}>
+      {esUnidad ? <h3 className="font-semibold">{titulo}</h3> : <h2 className="text-lg font-semibold">{titulo}</h2>}
       {materiales.length ? (
         <ul className="divide-y rounded border border-[var(--fo-border)]">
           {materiales.map((m) => (
-            <FilaMaterial key={m.id} pid={pid} claseId={claseId} material={m} puedeEditar={puedeEditar} />
+            <FilaMaterial key={m.id} pid={pid} destino={destino} material={m} puedeEditar={puedeEditar} />
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--fo-muted)]">Todavía no hay material en esta clase.</p>
+        <p className="text-sm text-[var(--fo-muted)]">{esUnidad ? "Todavía no hay material en esta unidad." : "Todavía no hay material en esta clase."}</p>
       )}
       {puedeEditar ? (
         lleno ? (
-          <p className="fo-helper">Llegaste al máximo de {MAX_MATERIALES_POR_CLASE} materiales por clase.</p>
+          <p className="fo-helper">Llegaste al máximo de {MAX_MATERIALES_POR_LUGAR} materiales por {esUnidad ? "unidad" : "clase"}.</p>
         ) : (
-          <AgregarMaterial pid={pid} claseId={claseId} />
+          <AgregarMaterial pid={pid} destino={destino} />
         )
       ) : null}
     </section>
   );
 }
 
-function FilaMaterial({ pid, claseId, material: m, puedeEditar }: { pid: string; claseId: string; material: MaterialVista; puedeEditar: boolean }) {
+function FilaMaterial({ pid, destino, material: m, puedeEditar }: { pid: string; destino: DestinoMaterial; material: MaterialVista; puedeEditar: boolean }) {
   const { pendiente, error, correr } = useAccion();
   const href = m.tipo === "ARCHIVO" ? `/registro-docente/planificaciones/material/${m.id}` : m.tipo === "ENLACE" ? m.url : null;
   const detalle = m.tipo === "ARCHIVO" ? [m.nombreArchivo, peso(m.tamano)].filter(Boolean).join(" · ") : m.tipo === "ENLACE" ? m.url : m.referencia;
@@ -81,7 +94,7 @@ function FilaMaterial({ pid, claseId, material: m, puedeEditar }: { pid: string;
             <BotonBorrar
               pregunta={m.tipo === "ARCHIVO" ? "¿Borrar este archivo? No se puede recuperar." : "¿Borrar este material?"}
               pendiente={pendiente}
-              onConfirmar={() => correr(() => borrarMaterialAction(pid, claseId, m.id))}
+              onConfirmar={() => correr(() => borrarMaterialAction(pid, destino, m.id))}
             />
           ) : null}
         </div>
@@ -93,7 +106,7 @@ function FilaMaterial({ pid, claseId, material: m, puedeEditar }: { pid: string;
 
 type Modo = "ARCHIVO" | "ENLACE" | "REFERENCIA";
 
-function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
+function AgregarMaterial({ pid, destino }: { pid: string; destino: DestinoMaterial }) {
   const { pendiente, error, setError, correr } = useAccion();
   const [modo, setModo] = useState<Modo>("ARCHIVO");
   const [titulo, setTitulo] = useState("");
@@ -127,13 +140,13 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
   /** Pide el permiso, manda el archivo tal cual (los PDF no se achican) y confirma que llegó. */
   async function subir(f: File): Promise<Resultado> {
     setEstado("Preparando la subida…");
-    const permiso = await pedirSubidaMaterialAction(claseId, { nombreArchivo: f.name, mime: f.type, tamano: f.size, titulo });
+    const permiso = await pedirSubidaMaterialAction(destino, { nombreArchivo: f.name, mime: f.type, tamano: f.size, titulo });
     if (!permiso.ok) return permiso;
     setEstado("Subiendo el archivo…");
     const r = await fetch(permiso.url, { method: "PUT", body: f, headers: { "Content-Type": f.type } }).catch(() => null);
     setEstado("Revisando que haya llegado…");
     // Aunque el envío falle, se confirma igual: el servidor ve que no llegó y borra el registro.
-    const confirmado = await confirmarSubidaMaterialAction(pid, claseId, permiso.materialId);
+    const confirmado = await confirmarSubidaMaterialAction(pid, destino, permiso.materialId);
     if (confirmado.ok || r?.ok) return confirmado;
     return { ok: false, error: "No se pudo subir el archivo. Revisá la conexión y probá de nuevo." };
   }
@@ -145,7 +158,7 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
       const f = archivo;
       correr(() => subir(f).finally(() => setEstado(null)), limpiar);
     } else {
-      correr(() => agregarMaterialTextoAction(pid, claseId, { tipo: modo, titulo, url, referencia }), limpiar);
+      correr(() => agregarMaterialTextoAction(pid, destino, { tipo: modo, titulo, url, referencia }), limpiar);
     }
   }
 

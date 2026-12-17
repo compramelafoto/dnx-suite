@@ -26,6 +26,16 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
     id: u.id,
     titulo: u.titulo,
     descripcion: u.descripcion,
+    materiales: u.materiales.map((m) => ({
+      id: m.id,
+      tipo: m.tipo,
+      titulo: m.titulo,
+      nombreArchivo: m.nombreArchivo,
+      mime: m.mime,
+      tamano: m.tamano,
+      url: m.url,
+      referencia: m.referencia,
+    })),
     clases: u.clases.map((c) => ({
       id: c.id,
       numero: c.numero,

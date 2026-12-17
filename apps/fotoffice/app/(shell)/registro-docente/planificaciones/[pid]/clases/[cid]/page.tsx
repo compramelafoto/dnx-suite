@@ -70,7 +70,7 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
 
       <Materiales
         pid={plan.id}
-        claseId={clase.id}
+        destino={{ claseId: clase.id }}
         puedeEditar={puedeEditar}
         materiales={clase.materiales.map((m) => ({
           id: m.id,

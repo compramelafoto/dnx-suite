@@ -14,10 +14,11 @@ import {
 } from "../planificacion-actions";
 import { BotonBorrar } from "./boton-borrar";
 import { useAvisoAlSalir, useBorrador } from "./autoguardado";
+import { Materiales, type MaterialVista } from "./materiales";
 import { MensajeError, useAccion } from "./usar-accion";
 
 export type ClaseResumen = { id: string; numero: number; titulo: string; temas: string; materiales: number; tieneTp: boolean; tieneTarea: boolean };
-export type UnidadResumen = { id: string; titulo: string; descripcion: string | null; clases: ClaseResumen[] };
+export type UnidadResumen = { id: string; titulo: string; descripcion: string | null; materiales: MaterialVista[]; clases: ClaseResumen[] };
 
 const BTN = "fo-btn fo-btn-ghost text-xs";
 
@@ -114,6 +115,8 @@ function Unidad({
       )}
 
       {puedeEditar ? <AgregarClase pid={pid} unidadId={unidad.id} /> : null}
+
+      <Materiales pid={pid} destino={{ unidadId: unidad.id }} materiales={unidad.materiales} puedeEditar={puedeEditar} titulo="Material de la unidad" />
     </section>
   );
 }
