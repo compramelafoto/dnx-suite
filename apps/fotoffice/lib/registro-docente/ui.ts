@@ -1,7 +1,7 @@
 // Lógica pura del design system docente «Cuaderno cálido».
 // Sin React ni acceso a datos: la usan los componentes de components/docente/.
 
-import { leerCelda } from "./notas";
+import { leerCelda, redondear2 } from "./notas";
 import type { Reglas } from "./reglas";
 
 export type TipoClase = "CLASE" | "TAREA" | "TP";
@@ -109,7 +109,8 @@ export type EstadoNota = "aprobada" | "desaprobada" | null;
  */
 export function estadoDeNota(nota: number | null | undefined, aprobacion: number): EstadoNota {
   if (nota === null || nota === undefined || !Number.isFinite(nota)) return null;
-  return nota >= aprobacion ? "aprobada" : "desaprobada";
+  // Se compara la nota como se muestra (dos decimales): 5,999 se ve «6» y aprueba con 6.
+  return redondear2(nota) >= aprobacion ? "aprobada" : "desaprobada";
 }
 
 // Texto en el tono oscuro de cada color sobre su fondo suave (contraste mayor a 4,5:1).

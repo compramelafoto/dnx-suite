@@ -169,7 +169,7 @@ export function Planilla({
                           }
                         }}
                         inputMode="decimal"
-                        aria-label={`${c.titulo}: ${f.nombre}`}
+                        aria-label={`${c.titulo}: ${f.nombre}${estado === "desaprobada" ? " (desaprobada)" : ""}`}
                         aria-invalid={Boolean(error)}
                         title={error ?? (estado === "desaprobada" ? "Desaprobada" : undefined)}
                         className={`min-h-10 w-20 rounded-[var(--doc-radio-campo)] border px-2 py-1 text-center font-semibold sm:min-h-0 ${error ? "border-[var(--doc-peligro)]" : est === "ok" ? "border-[var(--doc-primario-claro)]" : "border-[var(--doc-borde-campo)]"} ${claseDeNota(estado) || "bg-transparent text-[var(--doc-texto)]"}`}

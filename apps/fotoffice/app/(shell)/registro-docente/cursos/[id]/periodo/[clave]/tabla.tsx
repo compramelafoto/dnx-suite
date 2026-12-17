@@ -125,6 +125,7 @@ function Fila({ f, cursoId, periodo, conMiEscuela, puedeEditar }: { f: FilaTabla
         ) : (
           <span className={`inline-block rounded-[var(--doc-radio-etiqueta)] px-2 py-0.5 font-semibold ${claseDeNota(estadoSugerida)}`} title={estadoSugerida === "desaprobada" ? "Desaprobada" : undefined}>
             {formatearNota(f.sugerida)}
+            {estadoSugerida === "desaprobada" ? <span className="sr-only"> (desaprobada)</span> : null}
           </span>
         )}
       </td>
@@ -138,14 +139,14 @@ function Fila({ f, cursoId, periodo, conMiEscuela, puedeEditar }: { f: FilaTabla
             onKeyDown={(e) => e.key === "Enter" && guardar()}
             inputMode="decimal"
             placeholder={f.sugerida === null ? "" : formatearNota(f.sugerida)}
-            aria-label={`Nota final de ${f.nombre}`}
+            aria-label={`Nota final de ${f.nombre}${estadoFinal === "desaprobada" ? " (desaprobada)" : ""}`}
             title={error ?? (estadoFinal === "desaprobada" ? "Desaprobada" : undefined)}
             className={`min-h-10 w-16 rounded-[var(--doc-radio-campo)] border px-2 py-1 text-center font-semibold sm:min-h-0 ${error ? "border-[var(--doc-peligro)]" : estado === "ok" ? "border-[var(--doc-primario-claro)]" : "border-[var(--doc-borde-campo)]"} ${claseDeNota(estadoFinal) || "bg-transparent text-[var(--doc-texto)]"}`}
           />
           {puedeEditar && f.sugerida !== null && !final && !especial ? (
             <button
               type="button"
-              className="min-h-10 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] px-2 text-xs text-[var(--doc-texto-boton)] hover:bg-[var(--doc-barra)] sm:min-h-0"
+              className="min-h-10 min-w-10 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] px-2 text-xs text-[var(--doc-texto-boton)] hover:bg-[var(--doc-barra)] sm:min-h-0 sm:min-w-0"
               title="Poner la sugerida"
               onClick={() => {
                 const s = formatearNota(f.sugerida!);
@@ -191,6 +192,7 @@ function Fila({ f, cursoId, periodo, conMiEscuela, puedeEditar }: { f: FilaTabla
       {conMiEscuela ? <td className="px-2 py-1.5 text-base font-semibold">{valorOficial || "—"}</td> : null}
       {conMiEscuela ? (
         <td className="px-2 py-1.5 text-center">
+          <label className="inline-flex size-10 cursor-pointer items-center justify-center sm:size-auto">
           <input
             type="checkbox"
             checked={pasada}
@@ -201,7 +203,9 @@ function Fila({ f, cursoId, periodo, conMiEscuela, puedeEditar }: { f: FilaTabla
               marcarPasadaAction({ cursoId, estudianteId: f.estudianteId, periodo, pasada: marcada }).catch(() => setPasada(!marcada));
             }}
             aria-label={`Ya la pasé a Mi Escuela: ${f.nombre}`}
+            className="size-5 sm:size-auto"
           />
+          </label>
         </td>
       ) : null}
     </tr>

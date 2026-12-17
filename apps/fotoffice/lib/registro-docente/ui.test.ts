@@ -123,6 +123,10 @@ describe("estadoDeNota", () => {
     expect(estadoDeNota(5.99, 6)).toBe("desaprobada");
     expect(estadoDeNota(1, 6)).toBe("desaprobada");
   });
+  it("compara la nota redondeada como se muestra", () => {
+    expect(estadoDeNota(5.999, 6)).toBe("aprobada");
+    expect(estadoDeNota(5.994, 6)).toBe("desaprobada");
+  });
   it("sin nota no hay estado", () => {
     expect(estadoDeNota(null, 6)).toBeNull();
     expect(estadoDeNota(undefined, 6)).toBeNull();
