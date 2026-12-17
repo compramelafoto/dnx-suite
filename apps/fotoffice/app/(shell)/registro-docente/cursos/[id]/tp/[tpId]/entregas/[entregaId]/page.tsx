@@ -1,10 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ImageOff, RefreshCw, RotateCcw, Undo2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Boton } from "@/components/docente/boton";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { entregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../../../../../_componentes/avisos";
+import { AYUDA_CAMPO } from "../../../../../../_componentes/campos";
 import { ajustesIaDeTp } from "@/lib/registro-docente/tp-ia-vista";
 import {
   AVISO_TOPE,
@@ -21,6 +26,9 @@ import { FichaFotoDocente } from "./ficha-foto-docente";
 export const dynamic = "force-dynamic";
 /** «Volver a corregir» corre la corrección después de responder (`after`): necesita el tope entero. */
 export const maxDuration = 300;
+
+/** Aviso ámbar del módulo docente: algo para tener en cuenta, no un error. */
+const AVISO = "rounded-[var(--doc-radio-campo)] bg-[var(--doc-aviso-suave)] px-3 py-2 text-[13px] text-[var(--doc-aviso)]";
 
 const fecha = (iso: string) =>
   new Date(iso).toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -66,7 +74,7 @@ export default async function CorregirEntregaPage({
 
   return (
     <div className="space-y-6">
-      <Link href={ruta} className="text-sm text-[var(--fo-muted)]">
+      <Link href={ruta} className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
         ← {tp.titulo}
       </Link>
       <PageHeader
@@ -78,22 +86,22 @@ export default async function CorregirEntregaPage({
       {preparando ? (
         <>
           <RefrescarCada10s />
-          <p className="fo-alert-warning">Estamos preparando la propuesta, tarda un par de minutos. La página se actualiza sola; mientras tanto podés corregir a mano.</p>
+          <p className={AVISO}>Estamos preparando la propuesta, tarda un par de minutos. La página se actualiza sola; mientras tanto podés corregir a mano.</p>
         </>
       ) : null}
-      {detenida ? <p className="fo-alert-warning">{AVISO_TOPE}</p> : null}
+      {detenida ? <p className={AVISO}>{AVISO_TOPE}</p> : null}
       {ia?.estado === "ERROR" ? (
-        <p className="fo-alert-error">{ia.error ?? "La corrección automática no pudo terminar. Podés volver a intentarlo o corregir a mano."}</p>
+        <Avisos error={ia.error ?? "La corrección automática no pudo terminar. Podés volver a intentarlo o corregir a mano."} />
       ) : null}
-      {vieja ? <p className="fo-alert-warning">El estudiante cambió la entrega después de esta propuesta: no la usamos. Podés volver a corregir o corregir a mano.</p> : null}
+      {vieja ? <p className={AVISO}>El estudiante cambió la entrega después de esta propuesta: no la usamos. Podés volver a corregir o corregir a mano.</p> : null}
       {fallas.map((n) => (
-        <p key={n} className="fo-alert-warning">
+        <p key={n} className={AVISO}>
           Casi todos tuvieron mal la consigna {n}: revisá si la pregunta está bien escrita.
         </p>
       ))}
       {propuesta?.alertas.length ? (
-        <div className="fo-alert-warning space-y-1">
-          <p className="font-medium">Para revisar antes de aprobar:</p>
+        <div className={`${AVISO} space-y-1`}>
+          <p className="font-semibold">Para revisar antes de aprobar:</p>
           <ul className="list-disc pl-5">
             {propuesta.alertas.map((a, i) => {
               const n = a.consignaId ? ordenDe.get(a.consignaId) : undefined;
@@ -116,7 +124,7 @@ export default async function CorregirEntregaPage({
       ) : null}
 
       {!enviada ? (
-        <p className="fo-alert-warning">
+        <p className={AVISO}>
           {correccion?.aprobadaAt
             ? "Le habilitaste la reentrega: la está rehaciendo. Cuando la envíe, la corregís de nuevo acá. En la planilla sigue la nota anterior."
             : "Todavía no la envió."}
@@ -131,8 +139,8 @@ export default async function CorregirEntregaPage({
               const enlace = (
                 <a key={f.id} href={f.url} target="_blank" rel="noopener noreferrer" className="block" title="Abrir la foto en otra pestaña">
                   {/* eslint-disable-next-line @next/next/no-img-element -- dirección firmada del almacén privado */}
-                  <img src={f.url} alt={`Foto ${f.orden} de la entrega de ${estudiante.nombre}`} className="w-full rounded border border-[var(--fo-border)]" />
-                  <span className="fo-helper">Foto {f.orden} · tocá para verla en grande</span>
+                  <img src={f.url} alt={`Foto ${f.orden} de la entrega de ${estudiante.nombre}`} className="w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]" />
+                  <span className={AYUDA_CAMPO}>Foto {f.orden} · tocá para verla en grande</span>
                 </a>
               );
               // En fotografía, cada foto va con su ficha: los datos de toma y el epígrafe.
@@ -146,7 +154,7 @@ export default async function CorregirEntregaPage({
               );
             })
           ) : (
-            <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">La entrega no tiene fotos.</div>
+            <Vacio icono={ImageOff} titulo="La entrega no tiene fotos." texto="Cuando el estudiante suba sus fotos, las vas a ver acá." />
           )}
         </section>
 
@@ -166,35 +174,47 @@ export default async function CorregirEntregaPage({
             reglas={{ notaMinima: reglas.notaMinima, notaMaxima: reglas.notaMaxima, decimales: reglas.decimales, redondeo: reglas.redondeo }}
           />
           {puedeVolverACorregir ? (
-            <form action={volverACorregirAction} className="fo-card space-y-2 p-5">
-              <input type="hidden" name="cursoId" value={id} />
-              <input type="hidden" name="tpId" value={tp.id} />
-              <input type="hidden" name="entregaId" value={entrega.id} />
-              <p className="fo-helper">Pedí una propuesta (nueva) de la corrección automática. Lo que ya guardaste no se borra.</p>
-              <button className="fo-btn fo-btn-secondary">Volver a corregir</button>
-            </form>
+            <Tarjeta>
+              <form action={volverACorregirAction} className="space-y-2">
+                <input type="hidden" name="cursoId" value={id} />
+                <input type="hidden" name="tpId" value={tp.id} />
+                <input type="hidden" name="entregaId" value={entrega.id} />
+                <p className={AYUDA_CAMPO}>Pedí una propuesta (nueva) de la corrección automática. Lo que ya guardaste no se borra.</p>
+                <Boton type="submit" variante="secundario" icono={RefreshCw}>
+                  Volver a corregir
+                </Boton>
+              </form>
+            </Tarjeta>
           ) : null}
           {puedeEditar && entrega.estado === "APROBADA" ? (
-            <form action={habilitarReentregaAction} className="fo-card space-y-2 p-5">
-              <input type="hidden" name="cursoId" value={id} />
-              <input type="hidden" name="tpId" value={tp.id} />
-              <input type="hidden" name="entregaId" value={entrega.id} />
-              <p className="fo-helper">Si tiene que rehacer el trabajo, habilitale una nueva entrega. La nota de la planilla queda hasta que vuelvas a aprobar.</p>
-              <button className="fo-btn fo-btn-secondary">Habilitar reentrega</button>
-            </form>
+            <Tarjeta>
+              <form action={habilitarReentregaAction} className="space-y-2">
+                <input type="hidden" name="cursoId" value={id} />
+                <input type="hidden" name="tpId" value={tp.id} />
+                <input type="hidden" name="entregaId" value={entrega.id} />
+                <p className={AYUDA_CAMPO}>Si tiene que rehacer el trabajo, habilitale una nueva entrega. La nota de la planilla queda hasta que vuelvas a aprobar.</p>
+                <Boton type="submit" variante="secundario" icono={RotateCcw}>
+                  Habilitar reentrega
+                </Boton>
+              </form>
+            </Tarjeta>
           ) : null}
           {puedeEditar && entrega.estado === "BORRADOR" && entrega.reentregaHabilitada && correccion?.aprobadaAt ? (
-            <form action={cancelarReentregaAction} className="fo-card space-y-2 p-5">
-              <input type="hidden" name="cursoId" value={id} />
-              <input type="hidden" name="tpId" value={tp.id} />
-              <input type="hidden" name="entregaId" value={entrega.id} />
-              <p className="fo-helper">Si ya no hace falta que la rehaga, cancelá la reentrega: vuelve a quedar aprobada con la misma nota.</p>
-              <button className="fo-btn fo-btn-secondary">Cancelar reentrega</button>
-            </form>
+            <Tarjeta>
+              <form action={cancelarReentregaAction} className="space-y-2">
+                <input type="hidden" name="cursoId" value={id} />
+                <input type="hidden" name="tpId" value={tp.id} />
+                <input type="hidden" name="entregaId" value={entrega.id} />
+                <p className={AYUDA_CAMPO}>Si ya no hace falta que la rehaga, cancelá la reentrega: vuelve a quedar aprobada con la misma nota.</p>
+                <Boton type="submit" variante="secundario" icono={Undo2}>
+                  Cancelar reentrega
+                </Boton>
+              </form>
+            </Tarjeta>
           ) : null}
         </section>
       </div>
-      {ia?.costoUsd ? <p className="fo-helper text-xs">Costo estimado de la corrección automática de esta entrega: {textoCosto(ia.costoUsd)}.</p> : null}
+      {ia?.costoUsd ? <p className="text-xs text-[var(--doc-texto-2)]">Costo estimado de la corrección automática de esta entrega: {textoCosto(ia.costoUsd)}.</p> : null}
     </div>
   );
 }

@@ -28,6 +28,7 @@ import { COOKIE_ENCENDIDO, leerMarcaDeEncendido } from "@/lib/equipo/ingreso";
 import { after } from "next/server";
 import { workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
 import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
+import { esEspacioSoloDocente } from "@/lib/registro-docente/espacio-docente";
 
 type PanelUser = {
   id: number;
@@ -69,6 +70,8 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
     ? await Promise.all([noLeidosDelWorkspace(workspace.id), derivadosSinVer(workspace.id, user.id)])
     : [0, 0];
   const canManageWorkspaceSettingsFlag = canManageWorkspaceSettings(activeRole);
+  // Espacio que sólo usa el Registro docente: menú fijo al costado y Configuración en un solo ítem.
+  const soloDocente = esEspacioSoloDocente(levels);
   // Las acciones sensibles que alguna entrada del menú exige. Se calculan acá, en el servidor:
   // el menú es un componente de cliente y sólo recibe la lista ya resuelta.
   const [actions, platformAdmin, organizationType, usaBox] = await Promise.all([
@@ -136,6 +139,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
       <EstiloDelPanel panelColor={branding?.panelColor} />
       <ShellFrame
         navHidden={navHidden}
+        navFija={soloDocente}
         sidebar={
           <ShellSidebar
             workspaceName={institucion}
@@ -152,6 +156,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
             logoNegativo={colorPanel ? (branding?.logoDarkUrl ?? null) : null}
             bandejaNoLeidos={bandejaNoLeidos}
             bandejaDerivados={bandejaDerivados}
+            soloDocente={soloDocente}
           />
         }
         header={

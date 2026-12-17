@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCw } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
 import { Autoguardador, type EstadoAutoguardado, type ResultadoGuardado } from "@/lib/registro-docente/autoguardado";
 
 /**
@@ -124,18 +126,18 @@ export function useBorrador<T>(clave: string, inicial: T) {
 export function EstadoGuardado({ estado, error, onReintentar }: { estado: EstadoAutoguardado; error: string | null; onReintentar: () => void }) {
   if (estado === "error") {
     return (
-      <span role="alert" className="flex flex-wrap items-center gap-2 text-sm text-[var(--fo-danger)]">
+      <span role="alert" className="flex flex-wrap items-center gap-2 text-[13px] text-[var(--doc-peligro)]">
         Sin guardar: {error}
-        <button type="button" className="fo-btn fo-btn-ghost text-xs" onClick={onReintentar}>
+        <Boton variante="secundario" icono={RefreshCw} onClick={onReintentar}>
           Reintentar
-        </button>
+        </Boton>
       </span>
     );
   }
   const texto = { "al-dia": "Todo guardado ✓", "sin-guardar": "Cambios sin guardar…", guardando: "Guardando…" }[estado];
-  const color = estado === "al-dia" ? "text-[var(--fo-success)]" : "text-[var(--fo-muted)]";
+  const color = estado === "al-dia" ? "text-[var(--doc-primario)]" : "text-[var(--doc-texto-2)]";
   return (
-    <span aria-live="polite" className={`text-sm ${color}`}>
+    <span aria-live="polite" className={`text-[13px] ${color}`}>
       {texto}
     </span>
   );

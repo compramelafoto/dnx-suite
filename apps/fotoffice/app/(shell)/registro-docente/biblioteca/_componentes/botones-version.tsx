@@ -2,7 +2,11 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
+import { CopyPlus, EyeOff, Link as IconoEnlace } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { useAviso } from "@/components/docente/aviso";
 import { appUrl } from "@/lib/app-url";
+import { CAMPO } from "../../_componentes/campos";
 import { MensajeError, useAccion } from "../../planificaciones/_componentes/usar-accion";
 import { copiarVersionAction, retirarVersionAction } from "../biblioteca-actions";
 
@@ -25,14 +29,14 @@ export function CopiarVersion({ cual }: { cual: { id: string } | { token: string
   const { pendiente, error, correr } = useAccion();
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        className="fo-btn fo-btn-primary text-sm"
+      <Boton
+        variante="primario"
+        icono={CopyPlus}
         disabled={pendiente}
         onClick={() => correr(() => copiarVersionAction(cual), (r) => router.push(`/registro-docente/planificaciones/${r.id}`))}
       >
         {pendiente ? "Copiando…" : "Copiar a mi cuenta"}
-      </button>
+      </Boton>
       <MensajeError error={error} />
     </div>
   );
@@ -49,11 +53,14 @@ export function RetirarVersion({ versionId, pid = null, volverA }: { versionId: 
   return (
     <span className="inline-flex flex-col gap-1">
       {abierto ? (
-        <span role="alertdialog" aria-label="¿Retirar esta versión?" className="inline-flex flex-wrap items-center gap-2 rounded border border-[var(--fo-danger)] px-2 py-1 text-sm">
+        <span
+          role="alertdialog"
+          aria-label="¿Retirar esta versión?"
+          className="inline-flex flex-wrap items-center gap-2 rounded-[var(--doc-radio-campo)] border border-[var(--doc-peligro-acento)] bg-[var(--doc-peligro-suave)] px-3 py-2 text-[13px] text-[var(--doc-texto)]"
+        >
           <span>¿Retirarla? Deja de verse en la biblioteca y por su enlace.</span>
-          <button
-            type="button"
-            className="fo-btn fo-btn-danger text-xs"
+          <Boton
+            variante="peligro"
             disabled={pendiente}
             onClick={() =>
               correr(
@@ -67,43 +74,51 @@ export function RetirarVersion({ versionId, pid = null, volverA }: { versionId: 
             }
           >
             {pendiente ? "Retirando…" : "Sí, retirar"}
-          </button>
-          <button type="button" className="fo-btn fo-btn-ghost text-xs" disabled={pendiente} onClick={() => setAbierto(false)}>
+          </Boton>
+          <Boton variante="secundario" disabled={pendiente} onClick={() => setAbierto(false)}>
             Cancelar
-          </button>
+          </Boton>
         </span>
       ) : (
-        <button type="button" className="fo-btn fo-btn-ghost text-xs text-[var(--fo-danger)]" disabled={pendiente} onClick={() => setAbierto(true)}>
+        <Boton variante="secundario" icono={EyeOff} disabled={pendiente} onClick={() => setAbierto(true)}>
           Retirar
-        </button>
+        </Boton>
       )}
       <MensajeError error={error} />
     </span>
   );
 }
 
-/** El enlace para compartir una versión, con un botón que lo copia. */
+/** El enlace para compartir una versión, con un botón que lo copia y avisa «Enlace copiado». */
 export function EnlaceParaCopiar({ token }: { token: string }) {
   const enlace = `${useOrigen()}${RUTA_ENLACE}${token}`;
-  const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
+  const { mostrar } = useAviso();
+  const [fallo, setFallo] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <input readOnly value={enlace} onFocus={(e) => e.currentTarget.select()} className="fo-input min-w-[16rem] flex-1 text-xs" aria-label="Enlace para compartir" />
-      <button
-        type="button"
-        className="fo-btn fo-btn-secondary text-xs"
+      <input
+        readOnly
+        value={enlace}
+        onFocus={(e) => e.currentTarget.select()}
+        className={`${CAMPO} min-w-0 flex-1 basis-56 text-xs`}
+        aria-label="Enlace para compartir"
+      />
+      <Boton
+        variante="secundario"
+        icono={IconoEnlace}
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(enlace);
-            setCopiado("si");
+            setFallo(false);
+            mostrar("Enlace copiado");
           } catch {
-            setCopiado("no");
+            setFallo(true);
           }
         }}
       >
-        {copiado === "si" ? "¡Copiado!" : "Copiar enlace"}
-      </button>
-      {copiado === "no" ? <span className="fo-helper">No se pudo copiar solo: seleccioná el enlace y copialo.</span> : null}
+        Copiar enlace
+      </Boton>
+      {fallo ? <span className="w-full text-xs text-[var(--doc-texto-2)]">No se pudo copiar solo: seleccioná el enlace y copialo.</span> : null}
     </div>
   );
 }

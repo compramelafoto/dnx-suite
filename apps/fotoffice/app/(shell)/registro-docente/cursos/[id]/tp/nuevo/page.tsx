@@ -52,7 +52,7 @@ export default async function NuevoTpPage({ params }: { params: Promise<{ id: st
 
   return (
     <div className="space-y-6">
-      <Link href={`/registro-docente/cursos/${curso.id}`} className="text-sm text-[var(--fo-muted)]">
+      <Link href={`/registro-docente/cursos/${curso.id}`} className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
         ← {curso.nombre}
       </Link>
       <PageHeader

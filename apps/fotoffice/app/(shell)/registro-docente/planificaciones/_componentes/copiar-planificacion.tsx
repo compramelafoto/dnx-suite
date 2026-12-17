@@ -2,6 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Copy } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { AYUDA_CAMPO, CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
 import { copiarPlanificacionAction } from "../planificacion-actions";
 import { MensajeError, useAccion } from "./usar-accion";
 
@@ -17,9 +20,9 @@ export function CopiarPlanificacion({ pid, titulo }: { pid: string; titulo: stri
 
   if (!abierto) {
     return (
-      <button type="button" className="fo-btn fo-btn-secondary text-sm" onClick={() => setAbierto(true)}>
+      <Boton variante="secundario" icono={Copy} onClick={() => setAbierto(true)}>
         Hacer una copia
-      </button>
+      </Boton>
     );
   }
   return (
@@ -30,17 +33,17 @@ export function CopiarPlanificacion({ pid, titulo }: { pid: string; titulo: stri
         correr(() => copiarPlanificacionAction(pid, nuevo), (r) => router.push(`/registro-docente/planificaciones/${r.id}`));
       }}
     >
-      <label className="min-w-[14rem] flex-1">
-        <span className="fo-label">Título de la copia</span>
-        <input required maxLength={120} value={nuevo} onChange={(e) => setNuevo(e.target.value)} className="fo-input w-full" />
+      <label className="min-w-0 flex-1 basis-56">
+        <span className={ETIQUETA_CAMPO}>Título de la copia</span>
+        <input required maxLength={120} value={nuevo} onChange={(e) => setNuevo(e.target.value)} className={CAMPO} />
       </label>
-      <button className="fo-btn fo-btn-primary text-sm" disabled={pendiente}>
+      <Boton type="submit" variante="primario" icono={Copy} disabled={pendiente}>
         {pendiente ? "Copiando…" : "Copiar"}
-      </button>
-      <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={pendiente} onClick={() => setAbierto(false)}>
+      </Boton>
+      <Boton variante="secundario" disabled={pendiente} onClick={() => setAbierto(false)}>
         Cancelar
-      </button>
-      <p className="fo-helper w-full">Se copian las unidades, las clases, el material (los archivos se duplican), las tareas y tus notas. Los cursos no.</p>
+      </Boton>
+      <p className={`w-full ${AYUDA_CAMPO}`}>Se copian las unidades, las clases, el material (los archivos se duplican), las tareas y tus notas. Los cursos no.</p>
       <div className="w-full">
         <MensajeError error={error} />
       </div>

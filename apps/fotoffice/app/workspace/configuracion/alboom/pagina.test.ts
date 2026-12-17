@@ -63,7 +63,7 @@ describe("Configuración → Migración desde Alboom", () => {
   });
 
   it("aparece en los menús de Configuración", () => {
-    expect(leer("components", "shell", "shell-nav.tsx")).toContain('"/workspace/configuracion/alboom"');
+    expect(leer("lib", "shell", "items-institucion.ts")).toContain('"/workspace/configuracion/alboom"');
     expect(leer("app", "workspace", "configuracion", "page.tsx")).toContain('"/workspace/configuracion/alboom"');
   });
 

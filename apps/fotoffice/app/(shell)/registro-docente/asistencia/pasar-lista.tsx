@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { Boton, claseBoton } from "@/components/docente";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ESTADOS_ASISTENCIA, ESTADO_ETIQUETA, ESTADO_LETRA, horaArgentina, type EstadoAsistencia } from "@/lib/registro-docente/asistencia";
+import { horaArgentina } from "@/lib/registro-docente/asistencia";
 import {
   alConfirmarEnvio,
   alRechazarEnvio,
@@ -23,17 +24,10 @@ import {
 } from "@/lib/registro-docente/cola-asistencia";
 import { esFalloDeConexion } from "@/lib/eventos/acreditacion/ui/offline-queue";
 import type { DatosPasarLista } from "@/lib/registro-docente/servidor";
+import { ContadorCargados, FilaAsistencia } from "./fila-asistencia";
 
 /** Cada cuánto reintenta solo mientras quede algo sin mandar (ms). */
 const REINTENTO_MS = 30_000;
-
-const COLOR: Record<EstadoAsistencia, string> = {
-  PRESENTE: "bg-[var(--fo-success)] text-white border-[var(--fo-success)]",
-  AUSENTE: "bg-[var(--fo-danger)] text-white border-[var(--fo-danger)]",
-  TARDE: "bg-[var(--fo-warning)] text-white border-[var(--fo-warning)]",
-  RETIRO: "bg-[var(--fo-accent)] text-white border-[var(--fo-accent)]",
-  JUSTIFICADA: "bg-[var(--fo-text-secondary)] text-white border-[var(--fo-text-secondary)]",
-};
 
 function sumarDias(iso: string, n: number): string {
   const d = new Date(`${iso}T12:00:00.000Z`);
@@ -194,13 +188,13 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
     });
 
   if (!cursos.length) {
-    return <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">Primero cargá una escuela y sus cursos en «Escuelas y cursos».</div>;
+    return <div className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-6 text-sm text-[var(--doc-texto-2)]">Primero cargá una escuela y sus cursos en «Escuelas y cursos».</div>;
   }
 
   return (
     <div className="space-y-4">
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded border p-3 text-sm ${enLinea ? "border-[var(--fo-border)]" : "border-[var(--fo-warning-border)] bg-[var(--fo-warning-soft)]"}`}
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-[var(--doc-radio-campo)] border p-3 text-sm ${enLinea ? "border-[var(--doc-borde)] bg-[var(--doc-superficie)]" : "border-[var(--doc-aviso-claro)] bg-[var(--doc-aviso-suave)] text-[var(--doc-aviso)]"}`}
         role="status"
       >
         <span>
@@ -209,20 +203,19 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
           {enviando ? " · Mandando…" : ""}
         </span>
         {hayPendientes ? (
-          <button type="button" onClick={() => void enviar()} className="fo-btn fo-btn-secondary text-sm min-h-9">
+          <Boton variante="secundario" onClick={() => void enviar()}>
             Mandar ahora
-          </button>
+          </Boton>
         ) : null}
       </div>
-      {mensaje ? <p className="fo-alert-warning text-sm">{mensaje}</p> : null}
+      {mensaje ? <p className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-aviso-suave)] p-3 text-sm text-[var(--doc-aviso)]">{mensaje}</p> : null}
       {conError.map((p) => (
-        <div key={claveDePlanilla(p.cursoId, p.fecha)} className="fo-alert-error flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div key={claveDePlanilla(p.cursoId, p.fecha)} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--doc-radio-campo)] bg-[var(--doc-peligro-suave)] p-3 text-sm text-[var(--doc-peligro)]">
           <span>
             {cursos.find((c) => c.id === p.cursoId)?.nombre ?? "Curso"} ({p.fecha.split("-").reverse().join("/")}): {p.error}
           </span>
-          <button
-            type="button"
-            className="fo-btn fo-btn-secondary text-sm min-h-9"
+          <Boton
+            variante="secundario"
             onClick={() =>
               setPlanillas((prev) => {
                 const m = new Map(prev);
@@ -232,7 +225,7 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
             }
           >
             Reintentar
-          </button>
+          </Boton>
         </div>
       ))}
 
@@ -244,7 +237,7 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
             role="tab"
             aria-selected={c.id === cursoId}
             onClick={() => setCursoId(c.id)}
-            className={`shrink-0 rounded-full border px-3 py-2 text-sm ${c.id === cursoId ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] font-medium" : "border-[var(--fo-border)]"}`}
+            className={`min-h-11 shrink-0 rounded-full border px-4 text-sm ${c.id === cursoId ? "border-[var(--doc-primario)] bg-[var(--doc-primario-suave)] font-semibold text-[var(--doc-primario)]" : "border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] text-[var(--doc-texto-boton)]"}`}
           >
             {c.nombre}
           </button>
@@ -252,21 +245,21 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
       </div>
 
       <div className="flex items-center gap-2">
-        <button type="button" onClick={() => setFecha(sumarDias(fecha, -1))} className="fo-btn fo-btn-secondary min-h-10 px-3" aria-label="Día anterior">
+        <Boton variante="secundario" onClick={() => setFecha(sumarDias(fecha, -1))} aria-label="Día anterior" title="Día anterior">
           ‹
-        </button>
-        <input type="date" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} className="fo-input flex-1" aria-label="Fecha de la clase" />
-        <button type="button" onClick={() => setFecha(sumarDias(fecha, 1))} disabled={fecha >= hoy} className="fo-btn fo-btn-secondary min-h-10 px-3" aria-label="Día siguiente">
+        </Boton>
+        <input type="date" value={fecha} max={hoy} onChange={(e) => e.target.value && setFecha(e.target.value)} className="min-h-11 flex-1 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 text-[var(--doc-texto)]" aria-label="Fecha de la clase" />
+        <Boton variante="secundario" onClick={() => setFecha(sumarDias(fecha, 1))} disabled={fecha >= hoy} aria-label="Día siguiente" title="Día siguiente">
           ›
-        </button>
+        </Boton>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-[var(--fo-muted)]">
+        <p className="text-sm text-[var(--doc-texto-2)]">
           {fechaLarga(fecha)}
           {curso ? ` · ${curso.escuela}` : ""}
         </p>
         {curso ? (
-          <Link href={`/registro-docente/cursos/${curso.id}/clase`} className="text-sm text-[var(--fo-accent)] hover:underline">
+          <Link href={`/registro-docente/cursos/${curso.id}/clase`} className="text-sm font-semibold text-[var(--doc-primario)] hover:underline">
             Ver la clase de hoy
           </Link>
         ) : null}
@@ -279,17 +272,17 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
           type="time"
           value={planilla.horaDocente ?? ""}
           onChange={(e) => actualizar((p) => marcarHoraDocente(p, e.target.value || null, new Date()))}
-          className="fo-input w-28 py-1"
+          className="min-h-11 w-28 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 text-[var(--doc-texto)]"
         />
         {!planilla.horaDocente ? (
-          <button type="button" onClick={() => actualizar((p) => marcarHoraDocente(p, horaArgentina(), new Date()))} className="fo-btn fo-btn-secondary text-sm min-h-9">
+          <Boton variante="secundario" onClick={() => actualizar((p) => marcarHoraDocente(p, horaArgentina(), new Date()))}>
             Ahora
-          </button>
+          </Boton>
         ) : null}
       </div>
 
-      <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={planilla.sinClase} onChange={(e) => actualizar((p) => marcarSinClase(p, e.target.checked, p.motivo, new Date()))} />
+      <label className="flex min-h-11 items-center gap-2 text-sm text-[var(--doc-texto)]">
+        <input type="checkbox" className="size-5 accent-[var(--doc-primario)]" checked={planilla.sinClase} onChange={(e) => actualizar((p) => marcarSinClase(p, e.target.checked, p.motivo, new Date()))} />
         No hubo clase (paro, jornada, feriado, licencia)
       </label>
       {planilla.sinClase ? (
@@ -298,64 +291,44 @@ export function PasarLista({ cursos, hoy }: { cursos: DatosPasarLista; hoy: stri
           maxLength={120}
           onChange={(e) => actualizar((p) => marcarSinClase(p, true, e.target.value, new Date()))}
           placeholder="Motivo"
-          className="fo-input w-full"
+          className="min-h-11 w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 text-[var(--doc-texto)]"
         />
       ) : (
         <>
-          <p className="text-sm">
+          <p className="text-sm text-[var(--doc-texto)]">
             <strong>{cuenta.PRESENTE + cuenta.sinMarcar}</strong> presentes · <strong>{cuenta.AUSENTE}</strong> ausentes · <strong>{cuenta.TARDE}</strong> tarde
             {cuenta.RETIRO ? ` · ${cuenta.RETIRO} se retiraron` : ""}
             {cuenta.JUSTIFICADA ? ` · ${cuenta.JUSTIFICADA} justificadas` : ""}
           </p>
           {estudiantes.length === 0 ? (
-            <p className="fo-card p-4 text-sm text-[var(--fo-muted)]">Este curso todavía no tiene padrón.</p>
+            <p className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4 text-sm text-[var(--doc-texto-2)]">Este curso todavía no tiene padrón.</p>
           ) : (
-            <ul className="divide-y rounded border border-[var(--fo-border)]">
-              {estudiantes.map((e, i) => {
-                const r = planilla.registros[e.id];
-                const estado: EstadoAsistencia = r?.estado ?? "PRESENTE";
-                return (
-                  <li key={e.id} className="space-y-2 p-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="min-w-0 truncate text-sm">
-                        <span className="text-[var(--fo-muted)]">{i + 1}.</span> {e.nombre}
-                      </span>
-                      {estado === "TARDE" ? (
-                        <input
-                          type="time"
-                          value={r?.horaLlegada ?? ""}
-                          onChange={(ev) => ev.target.value && actualizar((p) => cambiarHora(p, e.id, ev.target.value, new Date()))}
-                          className="fo-input w-28 py-1 text-sm"
-                          aria-label={`Hora de llegada de ${e.nombre}`}
-                        />
-                      ) : null}
-                    </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {ESTADOS_ASISTENCIA.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          aria-pressed={estado === s}
-                          title={ESTADO_ETIQUETA[s]}
-                          onClick={() => actualizar((p) => marcar(p, ids, e.id, s, new Date(), s === "TARDE" ? horaArgentina() : null))}
-                          className={`min-h-10 rounded border text-sm font-semibold ${estado === s ? COLOR[s] : "border-[var(--fo-border)] text-[var(--fo-muted)]"}`}
-                        >
-                          <span aria-hidden>{ESTADO_LETRA[s]}</span>
-                          <span className="sr-only">{ESTADO_ETIQUETA[s]}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+            <>
+              <ContadorCargados cargados={estudiantes.length - cuenta.sinMarcar} total={estudiantes.length} />
+              <ul className="overflow-hidden rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]">
+                {estudiantes.map((e, i) => {
+                  const r = planilla.registros[e.id];
+                  return (
+                    <FilaAsistencia
+                      key={e.id}
+                      numero={i + 1}
+                      nombre={e.nombre}
+                      estado={r?.estado ?? "PRESENTE"}
+                      horaLlegada={r?.horaLlegada ?? null}
+                      alMarcar={(s) => actualizar((p) => marcar(p, ids, e.id, s, new Date(), s === "TARDE" ? horaArgentina() : null))}
+                      alCambiarHora={(h) => actualizar((p) => cambiarHora(p, e.id, h, new Date()))}
+                    />
+                  );
+                })}
+              </ul>
+            </>
           )}
           {estudiantes.length && Object.keys(planilla.registros).length === 0 ? (
-            <button type="button" onClick={() => actualizar((p) => completarPresentes(p, ids, new Date()))} className="fo-btn fo-btn-primary w-full">
+            <Boton variante="primario" onClick={() => actualizar((p) => completarPresentes(p, ids, new Date()))} className="min-h-11 w-full">
               Guardar: vinieron todos
-            </button>
+            </Boton>
           ) : null}
-          <p className="text-xs text-[var(--fo-muted)]">P presente · A ausente · T tarde (anota la hora) · R se retiró · J justificada</p>
+          <p className="text-xs text-[var(--doc-texto-2)]">P presente · A ausente · T tarde (anota la hora) · R se retiró · J justificada</p>
         </>
       )}
     </div>

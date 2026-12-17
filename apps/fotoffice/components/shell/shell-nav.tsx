@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { serializeOpenGroupsCookie, toggleGroup, visibleOpenGroups } from "@/lib/shell/nav-groups";
 import {
-  ArrowDownToLine,
   Building2,
   Calculator,
   CalendarDays,
@@ -15,30 +14,18 @@ import {
   ClipboardList,
   FileText,
   FolderKanban,
-  Hash,
   Globe,
   Images,
   Link2,
-  Plug,
   Inbox,
   MessageCircle,
-  Send,
   LayoutDashboard,
-  LayoutGrid,
-  ListPlus,
   MessageSquareQuote,
-  MessageSquareText,
   Newspaper,
   Settings,
   Shield,
-  Tags,
   UserCog,
-  UserPlus,
   Users,
-  Wallet2,
-  Workflow,
-  Truck,
-  Printer,
   Coins,
   Frame,
   HardDriveDownload,
@@ -82,6 +69,7 @@ import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
 import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { hasLevel, type ModuleLevels } from "@/lib/permissions/levels";
 import { ordenarSecciones } from "@/lib/modules/nav-order";
+import { itemsInstitucion } from "@/lib/shell/items-institucion";
 import { itemsMenuInformes } from "@/lib/informes/menu";
 import type { PersonVocabulary } from "@/lib/vocabulario/personas";
 import { isBlogNavActive, isDomainNavActive, isTestimoniosNavActive, isWebsiteNavActive } from "@/lib/blog/admin-nav";
@@ -100,8 +88,8 @@ const CONTRACTS_MODULE_KEY = "contracts";
 const GALLERY_MODULE_KEY = "gallery";
 // Ídem `lib/informes/constantes`.
 const REPORTS_MODULE_KEY = "reports";
-// Ídem `lib/impresiones/constantes`.
-const PRINT_ORDERS_MODULE_KEY = "print-orders";
+// La Configuración del espacio solo docente: reúne en tarjetas las pantallas de Institución.
+const CONFIGURACION_DOCENTE_ROUTE = "/registro-docente/configuracion";
 
 /**
  * Menú principal.
@@ -157,8 +145,10 @@ function itemsDeModulo(
   moduleKey: string,
   access: SubmoduleAccess,
   vocabulary: PersonVocabulary,
+  /** Rutas bajo el módulo que tienen su entrada en otra sección: el "resto" no las toma. */
+  ajenas: readonly string[] = [],
 ): Item[] {
-  const reclamadas = claimedPrefixes(moduleKey);
+  const reclamadas = [...claimedPrefixes(moduleKey), ...ajenas];
   return submodulesFor(moduleKey, access, vocabulary).map((sub: SubmoduleItem) => ({
     href: sub.href,
     label: sub.label,
@@ -289,6 +279,7 @@ export function ShellNav({
   openGroups = [],
   bandejaNoLeidos = 0,
   bandejaDerivados = 0,
+  soloDocente = false,
 }: {
   /** Nivel en cada módulo, de `getModuleLevels`. Un módulo apagado viene en NONE. */
   levels: ModuleLevels;
@@ -308,6 +299,8 @@ export function ShellNav({
   bandejaNoLeidos?: number;
   /** Chats derivados a quien mira y todavía no abiertos (punto aparte del contador). */
   bandejaDerivados?: number;
+  /** Espacio que sólo usa el Registro docente: Institución se reduce a un único «Configuración». */
+  soloDocente?: boolean;
 }) {
   const path = usePathname() ?? "";
   const { closeDrawer } = useShellNav();
@@ -398,7 +391,10 @@ export function ShellNav({
   // Transmisión en vivo: sólo dueño o admin (las tres pantallas piden `requiresFullAccess`).
   const enVivo: Item[] = itemsDeModulo(LIVE_MODULE_KEY, access, vocabulary);
   // Registro docente: datos de menores; con la regla de niveles, el personal sin rol no lo ve.
-  const registroDocente: Item[] = itemsDeModulo(REGISTRO_DOCENTE_MODULE_KEY, access, vocabulary);
+  // Su Configuración (espacio solo docente) tiene entrada propia: Escuelas y cursos no se enciende ahí.
+  const registroDocente: Item[] = itemsDeModulo(REGISTRO_DOCENTE_MODULE_KEY, access, vocabulary, [
+    CONFIGURACION_DOCENTE_ROUTE,
+  ]);
 
   // Evaluaciones evalúa actividades de los cursos: es del mismo dominio, no un módulo suelto.
   // Tiene su propia llave, así que puede estar encendido sin cursos — en ese caso la sección
@@ -594,188 +590,26 @@ export function ShellNav({
       ]
     : [];
 
-  const institucion: Item[] = canManageWorkspaceSettings
+  // La lista vive en `lib/shell/items-institucion.ts`: la comparte con la página de
+  // Configuración del espacio solo docente, que la muestra en tarjetas.
+  const institucion: Item[] = itemsInstitucion({ puedeConfigurar: canManageWorkspaceSettings, levels }).map((i) => ({
+    href: i.href,
+    label: i.label,
+    description: i.description,
+    icon: i.icon,
+    isActive: i.activeMatch === "exact" ? exact(i.href) : under(i.href),
+  }));
+
+  // Espacio solo docente: en vez de las veintipico pantallas de Institución, que son de un
+  // negocio, un único «Configuración» que las reúne en tarjetas.
+  const configuracionDocente: Item[] = canManageWorkspaceSettings
     ? [
         {
-          href: "/workspace/configuracion",
-          label: "Datos de la institución",
-          description: "Nombre, logo, domicilio y datos de contacto de la institución.",
+          href: CONFIGURACION_DOCENTE_ROUTE,
+          label: "Configuración",
+          description: "Datos del espacio, equipo, integraciones y el resto de los ajustes.",
           icon: Settings,
-          isActive: exact("/workspace/configuracion"),
-        },
-        {
-          href: "/workspace/configuracion/comision",
-          label: "Comisión directiva",
-          description: "Quién integra la comisión, con qué cargo y qué puede hacer cada uno.",
-          icon: Users,
-          isActive: under("/workspace/configuracion/comision"),
-        },
-        {
-          href: "/workspace/configuracion/equipo",
-          label: "Equipo",
-          description: "Quiénes trabajan en este espacio: invitar por correo y dar de baja.",
-          icon: UserPlus,
-          isActive: under("/workspace/configuracion/equipo"),
-        },
-        {
-          href: "/workspace/configuracion/integraciones",
-          label: "Integraciones",
-          description: "Conexiones con Google, WhatsApp y otros servicios.",
-          icon: Plug,
-          isActive: under("/workspace/configuracion/integraciones"),
-        },
-        {
-          href: "/workspace/configuracion/whatsapp",
-          label: "WhatsApp",
-          description: "Conexión con Meta, respuestas automáticas del bot y simulador de mensajes.",
-          icon: MessageCircle,
-          isActive: under("/workspace/configuracion/whatsapp"),
-        },
-        {
-          href: "/workspace/configuracion/telegram",
-          label: "Telegram",
-          description: "Avisos y aprobaciones por Telegram.",
-          icon: Send,
-          isActive: under("/workspace/configuracion/telegram"),
-        },
-        {
-          href: "/workspace/configuracion/cobros",
-          label: "Cobros",
-          description: "Cómo cobra la institución y en qué cuenta entra la plata.",
-          icon: Wallet2,
-          isActive: under("/workspace/configuracion/cobros"),
-        },
-        // Etapas 0.1–0.6: configuración de dueño o admin, igual que el resto de Institución.
-        {
-          href: "/workspace/configuracion/modulos",
-          label: "Módulos",
-          description: "Encendé o apagá lo que usa tu organización.",
-          icon: LayoutGrid,
-          isActive: under("/workspace/configuracion/modulos"),
-        },
-        {
-          href: "/workspace/configuracion/ficha",
-          label: "Ficha",
-          description: "Categorías de las notas y etiquetas de las fichas.",
-          icon: Tags,
-          isActive: under("/workspace/configuracion/ficha"),
-        },
-        {
-          href: "/workspace/configuracion/circuitos",
-          label: "Circuitos",
-          description: "Etapas de ventas y trabajos, tareas automáticas y motivos de pérdida.",
-          icon: Workflow,
-          isActive: under("/workspace/configuracion/circuitos"),
-        },
-        {
-          href: "/workspace/configuracion/campos",
-          label: "Campos",
-          description: "Datos propios para las fichas.",
-          icon: ListPlus,
-          isActive: under("/workspace/configuracion/campos"),
-        },
-        // Etapa 1: categorías, orígenes, roles y avisos de Consultas, sólo con el módulo encendido.
-        ...(ve(SERVICE_LEADS_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/consultas",
-                label: "Consultas",
-                description: "Categorías, orígenes, roles de participante y avisos de consultas nuevas.",
-                icon: Inbox,
-                isActive: under("/workspace/configuracion/consultas"),
-              },
-            ]
-          : []),
-        // Etapa 2: ajustes de Presupuestos. Con Consultas o Presupuestos encendido: los ajustes se
-        // pueden dejar listos antes de encender el módulo `quotes`.
-        ...(ve(SERVICE_LEADS_MODULE_KEY) || ve(QUOTES_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/presupuestos",
-                label: "Cotizaciones",
-                description: "Validez, condiciones generales, propuesta de pago y seguimiento de las cotizaciones.",
-                icon: Calculator,
-                isActive: under("/workspace/configuracion/presupuestos"),
-              },
-            ]
-          : []),
-        // Etapa 3, Entrega B1: ajustes de Pedidos. Con Presupuestos o Pedidos encendido: se pueden
-        // dejar listos antes de encender el módulo `orders`.
-        ...(ve(QUOTES_MODULE_KEY) || ve(ORDERS_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/pedidos",
-                label: "Pedidos",
-                description: "Recordatorio de cuotas, rubro de ingreso por omisión y checklist de los pedidos.",
-                icon: ClipboardList,
-                isActive: under("/workspace/configuracion/pedidos"),
-              },
-            ]
-          : []),
-        // Etapa 5: ajustes y plantillas de Contratos, sólo con el módulo encendido.
-        ...(ve(CONTRACTS_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/contratos",
-                label: "Contratos",
-                description: "Plantillas de contrato, datos de la empresa y recordatorios de firma.",
-                icon: FileText,
-                isActive: under("/workspace/configuracion/contratos"),
-              },
-            ]
-          : []),
-        // Etapa 7: valores por omisión de las galerías, sólo con el módulo encendido.
-        ...(ve(GALLERY_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/galeria",
-                label: "Galería",
-                description: "Mensaje de bienvenida, comentarios y descarga con los que nace cada galería.",
-                icon: Images,
-                isActive: under("/workspace/configuracion/galeria"),
-              },
-            ]
-          : []),
-        {
-          href: "/workspace/configuracion/plantillas",
-          label: "Plantillas",
-          description: "Textos de correo y WhatsApp para mandar desde las fichas, y la respuesta automática.",
-          icon: MessageSquareText,
-          isActive: under("/workspace/configuracion/plantillas"),
-        },
-        {
-          href: "/workspace/configuracion/numeracion",
-          label: "Numeración",
-          description: "Prefijo, año y próximo número de consultas, cotizaciones, pedidos y proyectos.",
-          icon: Hash,
-          isActive: under("/workspace/configuracion/numeracion"),
-        },
-        {
-          href: "/workspace/configuracion/proveedores",
-          label: "Proveedores",
-          description: "Los laboratorios y talleres a los que se mandan trabajos (La Isla, Román, Fotolag…).",
-          icon: Truck,
-          isActive: under("/workspace/configuracion/proveedores"),
-        },
-        // Pedidos de impresión: tamaños y precios, sólo con el módulo encendido.
-        ...(ve(PRINT_ORDERS_MODULE_KEY)
-          ? [
-              {
-                href: "/workspace/configuracion/impresiones",
-                label: "Impresiones",
-                description: "Tamaños, costos y precios de las copias que piden los clientes desde su carpeta.",
-                icon: Printer,
-                isActive: under("/workspace/configuracion/impresiones"),
-              },
-            ]
-          : []),
-        // Etapa 8A: traer el CRM de Alboom. Dueño o admin, sin módulo propio.
-        {
-          href: "/workspace/configuracion/alboom",
-          label: "Migración desde Alboom",
-          description: "Conectar la cuenta de Alboom y copiar todo su CRM para migrarlo.",
-          icon: ArrowDownToLine,
-          isActive: under("/workspace/configuracion/alboom"),
+          isActive: under(CONFIGURACION_DOCENTE_ROUTE),
         },
       ]
     : [];
@@ -833,12 +667,15 @@ export function ShellNav({
     { title: "Consultas", items: captacion, moduleKey: SERVICE_LEADS_MODULE_KEY },
     { title: "Finanzas", items: informes, moduleKey: REPORTS_MODULE_KEY },
     { title: "Presencia pública", items: presencia, moduleKey: WEBSITE_MODULE_KEY },
-    { title: "Institución", items: institucion, moduleKey: null },
+    soloDocente
+      ? { title: null, items: configuracionDocente, moduleKey: null }
+      : { title: "Institución", items: institucion, moduleKey: null },
     { title: "Plataforma", items: plataforma, moduleKey: null },
   ], organizationType);
 
   const buscables: MenuSearchSection[] = secciones.map((sec) => ({
-    title: sec.title ?? "Inicio",
+    // Una sección sin título (Inicio, o Configuración en el espacio docente) se busca por su único ítem.
+    title: sec.title ?? sec.items[0]?.label ?? "Inicio",
     items: sec.items.map(({ href, label, description, icon: Icon }) => ({
       href,
       label,
@@ -868,7 +705,7 @@ export function ShellNav({
       <MenuSearch sections={buscables} onNavigate={closeDrawer} />
       {secciones.map((sec) => (
         <Section
-          key={sec.title ?? "inicio"}
+          key={sec.title ?? sec.items[0]?.href ?? "inicio"}
           title={sec.title}
           items={sec.items}
           path={path}

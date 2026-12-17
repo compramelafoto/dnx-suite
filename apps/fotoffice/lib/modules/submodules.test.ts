@@ -357,3 +357,26 @@ describe("Carnets dentro de Comunicación", () => {
     expect(hrefs(admin)).not.toContain("/members/carnets");
   });
 });
+
+describe("Registro docente", () => {
+  const DOCENTE: SubmoduleAccess = { levels: { "registro-docente": "MANAGE" }, actions: [] };
+
+  it("ofrece Escuelas y cursos, Pasar lista, Planificaciones y Biblioteca, en ese orden", () => {
+    expect(submodulesFor("registro-docente", DOCENTE, SOCIO).map((s) => s.href)).toEqual([
+      "/registro-docente",
+      "/registro-docente/asistencia",
+      "/registro-docente/planificaciones",
+      "/registro-docente/biblioteca",
+    ]);
+  });
+
+  it("Escuelas y cursos no se marca activa en Planificaciones ni en Biblioteca", () => {
+    const reclamadas = claimedPrefixes("registro-docente");
+    const caeEnEscuelas = (path: string) => !reclamadas.some((r) => path === r || path.startsWith(`${r}/`));
+    expect(caeEnEscuelas("/registro-docente/cursos/1")).toBe(true);
+    expect(caeEnEscuelas("/registro-docente/planificaciones")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/planificaciones/7")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/biblioteca")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/biblioteca/3")).toBe(false);
+  });
+});

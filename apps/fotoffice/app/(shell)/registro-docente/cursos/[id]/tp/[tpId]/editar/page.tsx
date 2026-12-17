@@ -70,7 +70,7 @@ export default async function EditarTpPage({ params }: { params: Promise<{ id: s
 
   return (
     <div className="space-y-6">
-      <Link href={`/registro-docente/cursos/${curso.id}/tp/${tp.id}`} className="text-sm text-[var(--fo-muted)]">
+      <Link href={`/registro-docente/cursos/${curso.id}/tp/${tp.id}`} className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
         ← {tp.titulo}
       </Link>
       <PageHeader title="Editar trabajo práctico" description={curso.nombre} />

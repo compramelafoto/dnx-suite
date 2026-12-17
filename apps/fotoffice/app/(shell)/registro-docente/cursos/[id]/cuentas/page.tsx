@@ -1,6 +1,12 @@
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
+import { Check, ClipboardPaste, Inbox, QrCode, Save, Send, Users, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Boton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Selector } from "@/components/docente/selector";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { appUrl } from "@/lib/app-url";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { TOPE_TANDA_INVITACIONES, type EstadoCuentaEstudiante } from "@/lib/registro-docente/cuentas";
@@ -17,19 +23,25 @@ import {
   revocarAction,
 } from "../../../cuentas-actions";
 import { Avisos } from "../../../_componentes/avisos";
+import { AYUDA_CAMPO, CAMPO, CASILLA } from "../../../_componentes/campos";
 import { CursoNav } from "../../../_componentes/curso-nav";
 import { CodigoQr } from "./codigo-qr";
 
 export const dynamic = "force-dynamic";
 
-const ESTADOS: Record<EstadoCuentaEstudiante, string> = {
-  SIN_CORREO: "Sin correo",
-  SIN_INVITAR: "Sin invitar",
-  INVITADO: "Invitación enviada",
-  INVITACION_VENCIDA: "Venció",
-  ENVIO_FALLIDO: "No se pudo enviar",
-  VINCULADO: "Tiene cuenta",
+const ESTADOS: Record<EstadoCuentaEstudiante, { texto: string; tono: "piedra" | "celeste" | "ambar" | "coral" | "verde" }> = {
+  SIN_CORREO: { texto: "Sin correo", tono: "piedra" },
+  SIN_INVITAR: { texto: "Sin invitar", tono: "piedra" },
+  INVITADO: { texto: "Invitación enviada", tono: "celeste" },
+  INVITACION_VENCIDA: { texto: "Venció", tono: "ambar" },
+  ENVIO_FALLIDO: { texto: "No se pudo enviar", tono: "coral" },
+  VINCULADO: { texto: "Tiene cuenta", tono: "verde" },
 };
+
+/** Aviso ámbar del módulo docente: algo para tener en cuenta, no un error. */
+const AVISO = "rounded-[var(--doc-radio-campo)] bg-[var(--doc-aviso-suave)] px-3 py-2 text-[13px] text-[var(--doc-aviso)]";
+/** Botón de fila: en el celular sólo el ícono (40 px), el texto queda para el lector de pantalla. */
+const TEXTO_DE_FILA = "sr-only sm:not-sr-only";
 
 const fecha = (d: Date) =>
   d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -66,152 +78,173 @@ export default async function CuentasCursoPage({
       <Avisos error={error} ok={ok} />
 
       {/* 1. Estudiantes y cuentas */}
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="font-semibold">Estudiantes y cuentas</h2>
-        {estudiantes.length === 0 ? (
-          <p className="fo-helper">Este curso todavía no tiene estudiantes. Cargá el padrón primero.</p>
-        ) : (
-          <form action={guardarCorreosAction} className="space-y-3">
-            <input type="hidden" name="cursoId" value={c.id} />
-            <input type="hidden" name="volver" value={volver} />
-            <div className="overflow-auto rounded border border-[var(--fo-border)]">
-              <table className="w-full text-sm">
-                <thead className="bg-[var(--fo-surface-muted)] text-left">
-                  <tr>
-                    {puedeEditar ? <th className="p-2"><span className="sr-only">Elegir</span></th> : null}
-                    <th className="p-2">#</th>
-                    <th className="p-2">Estudiante</th>
-                    <th className="p-2">Correo</th>
-                    <th className="p-2">Cuenta</th>
-                    {puedeEditar ? <th className="p-2"><span className="sr-only">Acciones</span></th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {estudiantes.map((e) => (
-                    <tr key={e.estudianteId} className="border-t border-[var(--fo-border)]">
-                      {puedeEditar ? (
-                        <td className="p-2">
-                          <input
-                            type="checkbox"
-                            name="estudiante"
-                            value={e.estudianteId}
-                            disabled={e.vinculado || !e.email}
-                            aria-label={`Elegir a ${e.apellido} ${e.nombre}`}
-                          />
-                        </td>
-                      ) : null}
-                      <td className="p-2 text-[var(--fo-muted)]">{e.orden}</td>
-                      <td className="p-2">{e.apellido}, {e.nombre}</td>
-                      <td className="p-2">
-                        {puedeEditar && !e.vinculado ? (
-                          <input
-                            type="email"
-                            name={`correo:${e.estudianteId}`}
-                            defaultValue={e.email ?? ""}
-                            maxLength={200}
-                            className="fo-input w-full min-w-56"
-                            aria-label={`Correo de ${e.apellido} ${e.nombre}`}
-                          />
-                        ) : (
-                          e.email ?? "—"
-                        )}
-                      </td>
-                      <td className="p-2">{ESTADOS[e.estado]}</td>
-                      {puedeEditar ? (
-                        <td className="whitespace-nowrap p-2">
-                          {e.estado === "INVITADO" || e.estado === "INVITACION_VENCIDA" || e.estado === "ENVIO_FALLIDO" ? (
-                            <>
-                              <button form="form-reenviar" name="reenviar" value={e.estudianteId} className="fo-btn fo-btn-ghost">
-                                Reenviar
-                              </button>
-                              {e.estado === "INVITADO" ? (
-                                <button form="form-anular" name="estudianteId" value={e.estudianteId} className="fo-btn fo-btn-ghost">
-                                  Anular
-                                </button>
-                              ) : null}
-                            </>
-                          ) : null}
-                        </td>
-                      ) : null}
+      <Tarjeta titulo="Estudiantes y cuentas">
+        <div className="space-y-3 text-[13px] text-[var(--doc-texto)]">
+          {estudiantes.length === 0 ? (
+            <Vacio icono={Users} titulo="Este curso todavía no tiene estudiantes." texto="Cargá el padrón primero." />
+          ) : (
+            <form action={guardarCorreosAction} className="space-y-3">
+              <input type="hidden" name="cursoId" value={c.id} />
+              <input type="hidden" name="volver" value={volver} />
+              {/* En el celular se esconden «#» y «Cuenta» (el estado pasa debajo del nombre): sin desplazamiento horizontal. */}
+              <div className="overflow-x-auto rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]">
+                <table className="w-full">
+                  <thead className="bg-[var(--doc-barra)] text-left text-xs text-[var(--doc-texto-2)]">
+                    <tr>
+                      {puedeEditar ? <th className="w-10 p-2"><span className="sr-only">Elegir</span></th> : null}
+                      <th className="hidden p-2 sm:table-cell">#</th>
+                      <th className="p-2">Estudiante</th>
+                      <th className="p-2">Correo</th>
+                      <th className="hidden p-2 sm:table-cell">Cuenta</th>
+                      {puedeEditar ? <th className="p-2"><span className="sr-only">Acciones</span></th> : null}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {puedeEditar ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <button className="fo-btn fo-btn-secondary">Guardar correos</button>
-                <button formAction={invitarAction} formNoValidate className="fo-btn fo-btn-primary">
-                  Invitar seleccionados
-                </button>
-                <span className="fo-helper">Hasta {TOPE_TANDA_INVITACIONES} por vez. «Reenviar» manda una invitación nueva y anula la anterior.</span>
+                  </thead>
+                  <tbody>
+                    {estudiantes.map((e) => (
+                      <tr key={e.estudianteId} className="border-t border-[var(--doc-borde)] align-middle">
+                        {puedeEditar ? (
+                          <td className="p-1 sm:p-2">
+                            <label className="flex size-10 items-center justify-center sm:size-auto">
+                              <input
+                                type="checkbox"
+                                name="estudiante"
+                                value={e.estudianteId}
+                                disabled={e.vinculado || !e.email}
+                                aria-label={`Elegir a ${e.apellido} ${e.nombre}`}
+                                className={CASILLA}
+                              />
+                            </label>
+                          </td>
+                        ) : null}
+                        <td className="hidden p-2 text-[var(--doc-texto-2)] sm:table-cell">{e.orden}</td>
+                        <td className="break-words p-2">
+                          {e.apellido}, {e.nombre}
+                          <span className="mt-1 block sm:hidden">
+                            <Etiqueta tono={ESTADOS[e.estado].tono}>{ESTADOS[e.estado].texto}</Etiqueta>
+                          </span>
+                        </td>
+                        <td className="p-2">
+                          {puedeEditar && !e.vinculado ? (
+                            <input
+                              type="email"
+                              name={`correo:${e.estudianteId}`}
+                              defaultValue={e.email ?? ""}
+                              maxLength={200}
+                              className={`${CAMPO} min-w-0 sm:min-w-56`}
+                              aria-label={`Correo de ${e.apellido} ${e.nombre}`}
+                            />
+                          ) : (
+                            <span className="break-all">{e.email ?? "—"}</span>
+                          )}
+                        </td>
+                        <td className="hidden p-2 sm:table-cell">
+                          <Etiqueta tono={ESTADOS[e.estado].tono}>{ESTADOS[e.estado].texto}</Etiqueta>
+                        </td>
+                        {puedeEditar ? (
+                          <td className="p-2">
+                            {e.estado === "INVITADO" || e.estado === "INVITACION_VENCIDA" || e.estado === "ENVIO_FALLIDO" ? (
+                              <div className="flex flex-wrap justify-end gap-1.5 sm:flex-nowrap">
+                                <Boton type="submit" form="form-reenviar" name="reenviar" value={e.estudianteId} variante="secundario" icono={Send} title="Reenviar" className="min-w-10 px-2.5 sm:min-w-0 sm:px-3.5">
+                                  <span className={TEXTO_DE_FILA}>Reenviar</span>
+                                </Boton>
+                                {e.estado === "INVITADO" ? (
+                                  <Boton type="submit" form="form-anular" name="estudianteId" value={e.estudianteId} variante="secundario" icono={X} title="Anular" className="min-w-10 px-2.5 sm:min-w-0 sm:px-3.5">
+                                    <span className={TEXTO_DE_FILA}>Anular</span>
+                                  </Boton>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </td>
+                        ) : null}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-            ) : null}
-          </form>
-        )}
+              {puedeEditar ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Boton type="submit" variante="secundario" icono={Save}>
+                    Guardar correos
+                  </Boton>
+                  <Boton type="submit" formAction={invitarAction} formNoValidate variante="primario" icono={Send}>
+                    Invitar seleccionados
+                  </Boton>
+                  <span className={AYUDA_CAMPO}>Hasta {TOPE_TANDA_INVITACIONES} por vez. «Reenviar» manda una invitación nueva y anula la anterior.</span>
+                </div>
+              ) : null}
+            </form>
+          )}
 
-        {puedeEditar ? (
-          <>
-            {/* Formularios aparte para «Reenviar» y «Anular» (los botones apuntan con `form=`): así Enter en un correo sólo guarda. */}
-            <form id="form-reenviar" action={invitarAction} className="hidden">
-              <input type="hidden" name="cursoId" value={c.id} />
-              <input type="hidden" name="volver" value={volver} />
-            </form>
-            <form id="form-anular" action={revocarAction} className="hidden">
-              <input type="hidden" name="cursoId" value={c.id} />
-              <input type="hidden" name="volver" value={volver} />
-            </form>
-          </>
-        ) : null}
+          {puedeEditar ? (
+            <>
+              {/* Formularios aparte para «Reenviar» y «Anular» (los botones apuntan con `form=`): así Enter en un correo sólo guarda. */}
+              <form id="form-reenviar" action={invitarAction} className="hidden">
+                <input type="hidden" name="cursoId" value={c.id} />
+                <input type="hidden" name="volver" value={volver} />
+              </form>
+              <form id="form-anular" action={revocarAction} className="hidden">
+                <input type="hidden" name="cursoId" value={c.id} />
+                <input type="hidden" name="volver" value={volver} />
+              </form>
+            </>
+          ) : null}
 
-        {puedeEditar && estudiantes.length > 0 ? (
-          <details className="rounded border border-[var(--fo-border)] p-3">
-            <summary className="cursor-pointer text-sm font-medium">Pegar correos desde una planilla</summary>
-            <form action={guardarCorreosAction} className="mt-3 space-y-2">
-              <input type="hidden" name="cursoId" value={c.id} />
-              <input type="hidden" name="volver" value={volver} />
-              <p className="fo-helper">Un estudiante por renglón: «Apellido Nombre», una tabulación y el correo. Los que no se encuentren en el curso se avisan.</p>
-              <textarea name="pegado" rows={6} className="fo-input w-full font-mono text-sm" placeholder={"Gómez Ana Laura\tana@correo.com"} />
-              <button className="fo-btn fo-btn-secondary">Asignar correos</button>
-            </form>
-          </details>
-        ) : null}
-      </section>
+          {puedeEditar && estudiantes.length > 0 ? (
+            <details className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-barra)] px-3 py-2">
+              <summary className="flex min-h-10 cursor-pointer items-center gap-2 font-semibold sm:min-h-0">
+                <ClipboardPaste aria-hidden className="size-4 shrink-0 text-[var(--doc-texto-2)]" />
+                Pegar correos desde una planilla
+              </summary>
+              <form action={guardarCorreosAction} className="mt-3 space-y-2">
+                <input type="hidden" name="cursoId" value={c.id} />
+                <input type="hidden" name="volver" value={volver} />
+                <p className={AYUDA_CAMPO}>Un estudiante por renglón: «Apellido Nombre», una tabulación y el correo. Los que no se encuentren en el curso se avisan.</p>
+                <textarea name="pegado" rows={6} className={`${CAMPO} font-mono`} placeholder={"Gómez Ana Laura\tana@correo.com"} />
+                <Boton type="submit" variante="secundario" icono={Check}>
+                  Asignar correos
+                </Boton>
+              </form>
+            </details>
+          ) : null}
+        </div>
+      </Tarjeta>
 
       {/* 2. Código del curso */}
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="font-semibold">Código del curso</h2>
-        <p className="fo-helper">
-          Los estudiantes que lo usan piden unirse al curso. El código solo no da acceso a nada: vos confirmás cada solicitud.
-        </p>
-        {codigo && qr && urlCodigo ? (
-          <CodigoQr codigo={codigo} url={urlCodigo} qr={qr} />
-        ) : codigo ? (
-          <p className="fo-alert-warning">El código está activo ({codigo}), pero falta configurar la dirección pública de la aplicación para armar el enlace y el QR.</p>
-        ) : (
-          <p className="text-sm text-[var(--fo-muted)]">El código está apagado.</p>
-        )}
-        {puedeEditar ? (
-          <form action={codigo ? desactivarCodigoAction : activarCodigoAction}>
-            <input type="hidden" name="cursoId" value={c.id} />
-            <input type="hidden" name="volver" value={volver} />
-            <button className={codigo ? "fo-btn fo-btn-secondary" : "fo-btn fo-btn-primary"}>{codigo ? "Desactivar" : "Activar código"}</button>
-          </form>
-        ) : null}
-      </section>
+      <Tarjeta titulo="Código del curso" punto="celeste">
+        <div className="space-y-3 text-[13px] text-[var(--doc-texto)]">
+          <p className={AYUDA_CAMPO}>
+            Los estudiantes que lo usan piden unirse al curso. El código solo no da acceso a nada: vos confirmás cada solicitud.
+          </p>
+          {codigo && qr && urlCodigo ? (
+            <CodigoQr codigo={codigo} url={urlCodigo} qr={qr} />
+          ) : codigo ? (
+            <p className={AVISO}>El código está activo ({codigo}), pero falta configurar la dirección pública de la aplicación para armar el enlace y el QR.</p>
+          ) : (
+            <p className="text-[var(--doc-texto-2)]">El código está apagado.</p>
+          )}
+          {puedeEditar ? (
+            <form action={codigo ? desactivarCodigoAction : activarCodigoAction}>
+              <input type="hidden" name="cursoId" value={c.id} />
+              <input type="hidden" name="volver" value={volver} />
+              <Boton type="submit" variante={codigo ? "secundario" : "primario"} icono={codigo ? X : QrCode}>
+                {codigo ? "Desactivar" : "Activar código"}
+              </Boton>
+            </form>
+          ) : null}
+        </div>
+      </Tarjeta>
 
       {/* 3. Solicitudes pendientes */}
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="font-semibold">Solicitudes pendientes</h2>
+      <Tarjeta titulo="Solicitudes pendientes" punto="ambar">
         {solicitudes.length === 0 ? (
-          <p className="text-sm text-[var(--fo-muted)]">No hay solicitudes para resolver.</p>
+          <Vacio icono={Inbox} titulo="No hay solicitudes para resolver." texto="Cuando un estudiante use el código del curso, su pedido aparece acá." />
         ) : (
-          <ul className="space-y-3">
+          <ul className="space-y-3 text-[13px] text-[var(--doc-texto)]">
             {solicitudes.map((s) => {
               const sugerido = preseleccionarEstudiante(s.nombreDeclarado, libres);
               return (
-                <li key={s.id} className="rounded border border-[var(--fo-border)] p-3">
-                  <p className="text-sm">
+                <li key={s.id} className="rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] p-3">
+                  <p className="break-words">
                     <strong>{s.nombreDeclarado}</strong> · {s.email} · {fecha(s.createdAt)}
                   </p>
                   {puedeEditar ? (
@@ -219,7 +252,7 @@ export default async function CuentasCursoPage({
                       <input type="hidden" name="cursoId" value={c.id} />
                       <input type="hidden" name="volver" value={volver} />
                       <input type="hidden" name="solicitudId" value={s.id} />
-                      <select name="estudianteId" required defaultValue={sugerido ?? ""} className="fo-input" aria-label={`Estudiante para ${s.nombreDeclarado}`}>
+                      <Selector name="estudianteId" required defaultValue={sugerido ?? ""} aria-label={`Estudiante para ${s.nombreDeclarado}`}>
                         <option value="" disabled>
                           Elegí al estudiante…
                         </option>
@@ -228,11 +261,13 @@ export default async function CuentasCursoPage({
                             {e.apellido}, {e.nombre}
                           </option>
                         ))}
-                      </select>
-                      <button className="fo-btn fo-btn-primary">Confirmar</button>
-                      <button formAction={rechazarSolicitudAction} formNoValidate className="fo-btn fo-btn-secondary">
+                      </Selector>
+                      <Boton type="submit" variante="primario" icono={Check}>
+                        Confirmar
+                      </Boton>
+                      <Boton type="submit" formAction={rechazarSolicitudAction} formNoValidate variante="secundario" icono={X}>
                         Rechazar
-                      </button>
+                      </Boton>
                     </form>
                   ) : null}
                 </li>
@@ -240,7 +275,7 @@ export default async function CuentasCursoPage({
             })}
           </ul>
         )}
-      </section>
+      </Tarjeta>
     </div>
   );
 }

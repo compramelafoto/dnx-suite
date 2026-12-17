@@ -781,6 +781,23 @@ const REGISTRO_DOCENTE: SubmoduleItem[] = [
     requiresManage: true,
     activeMatch: "under",
   },
+  // Planificaciones y Biblioteca piden editar (`requireRegistro("MANAGE")`): el menú no ofrece lo que la página niega.
+  {
+    href: "/registro-docente/planificaciones",
+    label: "Planificaciones",
+    icon: "NotebookPen",
+    description: "Las planificaciones anuales por curso: unidades, clases y el cuadernillo para imprimir.",
+    requiresManage: true,
+    activeMatch: "under",
+  },
+  {
+    href: "/registro-docente/biblioteca",
+    label: "Biblioteca",
+    icon: "Library",
+    description: "Tus planificaciones guardadas para reusar en otros cursos y años.",
+    requiresManage: true,
+    activeMatch: "under",
+  },
 ];
 
 // Transmisión en vivo: las tres pantallas exigen dueño o admin (`requireLive`): el canal tiene la
