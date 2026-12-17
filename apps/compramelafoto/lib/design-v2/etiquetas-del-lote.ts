@@ -15,6 +15,25 @@ export async function etiquetasDelLoteEscolar(
   libros: LibritoParaProducir[],
   copias: PedidoDeCopias[],
 ): Promise<Uint8Array | null> {
+  const todos = await sobresEnOrden(libros, copias);
+  if (todos.length === 0) return null;
+  return etiquetas(todos);
+}
+
+/**
+ * Las etiquetas de varios lotes escolares en un solo PDF (A4, 24 por hoja): cada lote en su orden de
+ * impresión y un lote detrás del otro, en el orden recibido, así no se gasta media hoja por lote.
+ */
+export async function etiquetasDeVariosLotesEscolares(
+  lotes: Array<{ libros: LibritoParaProducir[]; copias: PedidoDeCopias[] }>,
+): Promise<Uint8Array | null> {
+  const todos: Awaited<ReturnType<typeof sobresEnOrden>> = [];
+  for (const l of lotes) todos.push(...(await sobresEnOrden(l.libros, l.copias)));
+  if (todos.length === 0) return null;
+  return etiquetas(todos);
+}
+
+async function sobresEnOrden(libros: LibritoParaProducir[], copias: PedidoDeCopias[]) {
   const conCodigo = libros.length ? await conCodigoDeEntrega(libros) : [];
   const secreto = secretoDeEntrega();
   // Qué lleva cada sobre: cada etiqueta es de UN librito («1 librito»); las copias y los digitales son los del
@@ -30,7 +49,7 @@ export async function etiquetasDelLoteEscolar(
     ...copias.map((c) => ({ canjeId: c.orderId, libritos: 0 })),
   ];
   const textos = await textosDeContenido(pedidos);
-  const todos = ordenDeImpresion([
+  return ordenDeImpresion([
     ...conCodigo.map((l, i) => ({ ...l, contenido: textos[i] ?? "" })),
     ...copias.map((c, i) => ({
       ...c,
@@ -39,6 +58,4 @@ export async function etiquetasDelLoteEscolar(
       qrToken: secreto ? codigoDeCanje(c.orderId, secreto) : null,
     })),
   ]);
-  if (todos.length === 0) return null;
-  return etiquetas(todos);
 }
