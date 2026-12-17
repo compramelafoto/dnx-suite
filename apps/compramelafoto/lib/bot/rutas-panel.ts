@@ -25,6 +25,7 @@ export const RUTAS_PANEL: readonly RutaPanel[] = [
   { ruta: "/fotografo/configuracion", proposito: "datos del fotógrafo y conexión con Mercado Pago", pagina: "app/fotografo/configuracion/page.tsx" },
   { ruta: "/fotografo/configuracion/conexiones", proposito: "aplicaciones conectadas (Claude): ver y desconectar", pagina: "app/fotografo/configuracion/conexiones/page.tsx" },
   { ruta: "/cuenta/cambiar-email", proposito: "cambiar el email con el que entra a la cuenta (con confirmación por correo)", pagina: "app/cuenta/cambiar-email/page.tsx" },
+  { ruta: "/fotografo/configuracion/equipo", proposito: "celulares del equipo: vincular el celular de un ayudante a la app Sobres y darlo de baja", pagina: "app/fotografo/configuracion/equipo/page.tsx" },
   { ruta: "/fotografo/configuracion/notificaciones", proposito: "avisos por mail que recibe el fotógrafo", pagina: "app/fotografo/configuracion/notificaciones/page.tsx" },
   { ruta: "/dashboard/sales-settings", proposito: "ajustes de venta (precios y descuentos)", pagina: "app/dashboard/sales-settings/page.tsx" },
   { ruta: "/fotografo/escuelas", proposito: "escuelas (fotografía escolar)", pagina: "app/fotografo/escuelas/page.tsx" },
