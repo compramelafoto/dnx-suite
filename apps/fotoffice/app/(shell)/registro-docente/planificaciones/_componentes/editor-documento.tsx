@@ -169,7 +169,12 @@ export function EditorDocumento({
   const total = totalDelEditor(items, conocidas);
 
   function agregarConsignas(ids: string[]) {
-    setItems((xs) => [...xs, ...ids.map((id) => ({ clave: nueva(), consignaId: id, texto: "", puntaje: "" }))]);
+    // Una consigna va una sola vez por documento: las que ya están no se vuelven a sumar.
+    setItems((xs) => {
+      const ya = new Set(xs.flatMap((i) => (i.consignaId ? [i.consignaId] : [])));
+      const nuevas = [...new Set(ids)].filter((id) => !ya.has(id));
+      return [...xs, ...nuevas.map((id) => ({ clave: nueva(), consignaId: id, texto: "", puntaje: "" }))];
+    });
   }
 
   function enviar() {
@@ -389,7 +394,7 @@ export function EditorDocumento({
           </select>
         </label>
         <div className="flex flex-wrap items-end gap-2">
-          <a href={pdf({ version: "todas" })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
+          <a href={sinGuardar ? undefined : pdf({ version: "todas" })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
             Imprimir
           </a>
           {conVersiones && versionesGuardadas > 1 ? (
@@ -401,17 +406,17 @@ export function EditorDocumento({
                   </option>
                 ))}
               </select>
-              <a href={pdf({ version: letra })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
+              <a href={sinGuardar ? undefined : pdf({ version: letra })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
                 Imprimir versión {letra}
               </a>
             </span>
           ) : null}
           {conNota ? (
-            <a href={pdf({ version: "todas", clave: true })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
+            <a href={sinGuardar ? undefined : pdf({ version: "todas", clave: true })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
               Clave para la docente
             </a>
           ) : (
-            <a href={pdf({ version: "todas", clave: true })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
+            <a href={sinGuardar ? undefined : pdf({ version: "todas", clave: true })} target="_blank" rel="noopener" className={enlace} aria-disabled={sinGuardar}>
               Imprimir con respuestas
             </a>
           )}
@@ -492,11 +497,12 @@ function ElegirDelBanco({
         <ul className="max-h-80 space-y-1 overflow-y-auto">
           {visibles.map((c) => (
             <li key={c.id}>
-              <label className="flex items-start gap-2 text-sm">
+              <label className={`flex items-start gap-2 text-sm${yaEstan.has(c.id) ? " opacity-60" : ""}`}>
                 <input
                   type="checkbox"
                   className="mt-1"
-                  checked={elegidas.includes(c.id)}
+                  disabled={yaEstan.has(c.id)}
+                  checked={yaEstan.has(c.id) || elegidas.includes(c.id)}
                   onChange={(e) => setElegidas((xs) => (e.target.checked ? [...xs, c.id] : xs.filter((x) => x !== c.id)))}
                 />
                 <span>

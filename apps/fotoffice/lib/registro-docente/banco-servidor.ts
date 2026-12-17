@@ -554,7 +554,10 @@ export async function guardarDocumento(
   }
   if (llevaNota(tipo) && !items.some((i) => i.consignaId)) return falla("Un documento con nota necesita al menos una consigna.");
 
-  const ids = [...new Set(items.flatMap((i) => (i.consignaId ? [i.consignaId] : [])))];
+  const conConsigna = items.flatMap((i) => (i.consignaId ? [i.consignaId] : []));
+  const ids = [...new Set(conConsigna)];
+  // Repetida sumaría sus puntos dos veces (y en la corrección tendría dos renglones).
+  if (ids.length !== conConsigna.length) return falla("Esa consigna ya está en el documento.");
   if (ids.length > 0) {
     const consignas = await db().docenteConsigna.findMany({ where: { id: { in: ids }, planificacionId: doc.planificacionId } });
     if (consignas.length !== ids.length) noExiste();

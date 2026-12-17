@@ -284,7 +284,7 @@ describe("listar, obtener, archivar, borrar", () => {
     await crearConsigna(s, { ...DESARROLLO, enunciado: "Color" }, { unidadId: s.u2 });
     const d1 = await crearDoc(s, "GUIA");
     const d2 = await crearDoc(s, "GUIA", "Guía 2");
-    await B.guardarDocumento(WS, d1, { titulo: "G1", instrucciones: null, versiones: 1, items: [{ consignaId: a, texto: null, puntaje: null }, { consignaId: a, texto: null, puntaje: null }] });
+    await B.guardarDocumento(WS, d1, { titulo: "G1", instrucciones: null, versiones: 1, items: [{ consignaId: a, texto: null, puntaje: null }] });
     await B.guardarDocumento(WS, d2, { titulo: "G2", instrucciones: null, versiones: 1, items: [{ consignaId: a, texto: null, puntaje: null }] });
     const todas = await B.listarConsignas(WS, s.plan);
     expect(todas).toHaveLength(3);
@@ -403,6 +403,18 @@ describe("documentos", () => {
     const r = await B.guardarDocumento(WS, d, { titulo: "P", instrucciones: null, versiones: 1, items: [{ consignaId: a, texto: null, puntaje: null }, { consignaId: null, texto: "Leé esto", puntaje: null }] });
     expect(r.ok).toBe(false);
     expect(filas("item")).toHaveLength(0);
+  });
+
+  it("la misma consigna dos veces en un documento da error y no guarda", async () => {
+    const s = sembrar();
+    const a = await crearConsigna(s);
+    const b = await crearConsigna(s, { ...DESARROLLO, enunciado: "Otra" });
+    const d = await crearDoc(s, "PRUEBA");
+    const item = (consignaId: string) => ({ consignaId, texto: null, puntaje: null });
+    const r = await B.guardarDocumento(WS, d, { titulo: "P", instrucciones: null, versiones: 1, items: [item(a), item(b), item(a)] });
+    expect(r).toEqual({ ok: false, error: "Esa consigna ya está en el documento." });
+    expect(filas("item")).toHaveLength(0);
+    expect((await B.guardarDocumento(WS, d, { titulo: "P", instrucciones: null, versiones: 1, items: [item(a), item(b)] })).ok).toBe(true);
   });
 
   it("una GUIA con versiones: 3 guarda 1 y acepta bloques de texto", async () => {
