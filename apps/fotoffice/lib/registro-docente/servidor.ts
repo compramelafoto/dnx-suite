@@ -2,7 +2,8 @@ import "server-only";
 import { prisma, Prisma } from "@repo/db";
 import { aplicarCambio, resolverReglas, type ClaveRegla, type Nivel, type Reglas } from "./reglas";
 import { claveDeEstudiante, type FilaPadron } from "./padron";
-import { esEstadoAsistencia, esHora, ganaLaNueva, type EstadoAsistencia } from "./asistencia";
+import { esEstadoAsistencia, esHora, ganaLaNueva, resumirAsistencia, type EstadoAsistencia } from "./asistencia";
+import { cercaDelLimite } from "./ui";
 import {
   calcularNotaPeriodo,
   esEspecialPeriodo,
@@ -366,6 +367,99 @@ export async function asistenciaDelCurso(cursoId: string, desde?: string | null,
     }
   }
   return { clases: clases.length, porEstudiante };
+}
+
+/** Marca que se dibuja como punto de color: presente, tarde o ausente. */
+export type MarcaAsistencia = "P" | "T" | "A";
+
+/**
+ * Pasa el estado guardado a la marca del punto. «Se retiró» cuenta como presente (estuvo en clase)
+ * y «Justificada» como ausente (no estuvo); la falta real la sigue decidiendo `faltaDe`.
+ */
+function marcaDe(estado: EstadoAsistencia): MarcaAsistencia {
+  switch (estado) {
+    case "PRESENTE":
+    case "RETIRO":
+      return "P";
+    case "TARDE":
+      return "T";
+    default:
+      return "A";
+  }
+}
+
+/**
+ * Las últimas `n` clases dictadas con asistencia del curso, de la más vieja a la más nueva, y la marca
+ * de cada estudiante en cada una (`null` si ese día no tiene registro). Un estudiante sin ningún
+ * registro en esas clases no aparece en el mapa: quien lo lee usa `?? []`. Una sola consulta.
+ */
+export async function ultimasAsistencias(
+  workspaceId: string,
+  cursoId: string,
+  n: number,
+): Promise<Map<string, (MarcaAsistencia | null)[]>> {
+  const resultado = new Map<string, (MarcaAsistencia | null)[]>();
+  if (!Number.isInteger(n) || n <= 0) return resultado;
+  const recientes = await prisma.docenteClase.findMany({
+    where: { cursoId, estado: "DICTADA", curso: { workspaceId }, asistencias: { some: {} } },
+    orderBy: { fecha: "desc" },
+    take: n,
+    select: { asistencias: { select: { estudianteId: true, estado: true } } },
+  });
+  const clases = recientes.reverse();
+  clases.forEach((clase, i) => {
+    for (const a of clase.asistencias) {
+      if (!esEstadoAsistencia(a.estado)) continue;
+      let marcas = resultado.get(a.estudianteId);
+      if (!marcas) {
+        marcas = Array<MarcaAsistencia | null>(clases.length).fill(null);
+        resultado.set(a.estudianteId, marcas);
+      }
+      marcas[i] = marcaDe(a.estado);
+    }
+  });
+  return resultado;
+}
+
+/**
+ * Resumen del curso para el encabezado: porcentaje de asistencia (el mismo cálculo que el del
+ * estudiante, `resumirAsistencia`, sumado sobre los estudiantes activos; `null` sin registros) y
+ * cuántos estudiantes activos están cerca de su límite de faltas (80 % o más, ver `cercaDelLimite`).
+ */
+export async function resumenCurso(
+  workspaceId: string,
+  cursoId: string,
+): Promise<{ asistenciaPct: number | null; cercaDelLimite: number }> {
+  const [curso, clases] = await Promise.all([
+    obtenerCurso(workspaceId, cursoId),
+    prisma.docenteClase.findMany({
+      where: { cursoId, estado: "DICTADA", curso: { workspaceId } },
+      select: { asistencias: { select: { estudianteId: true, estado: true } } },
+    }),
+  ]);
+  if (!curso) return { asistenciaPct: null, cercaDelLimite: 0 };
+  const porEstudiante = new Map<string, EstadoAsistencia[]>();
+  for (const k of clases) {
+    for (const a of k.asistencias) {
+      if (!esEstadoAsistencia(a.estado)) continue;
+      porEstudiante.set(a.estudianteId, [...(porEstudiante.get(a.estudianteId) ?? []), a.estado]);
+    }
+  }
+  let registros = 0;
+  let faltas = 0;
+  let cerca = 0;
+  for (const e of curso.estudiantes) {
+    if (e.bajaAt) continue;
+    const reglas = reglasDeEstudiante(curso, e);
+    const r = resumirAsistencia(porEstudiante.get(e.id) ?? [], reglas);
+    registros += r.clases;
+    faltas += Math.min(r.faltas, r.clases);
+    if (r.clases > 0 && cercaDelLimite(r.faltas, reglas.limiteFaltas)) cerca += 1;
+  }
+  return {
+    asistenciaPct: registros ? Math.round(((registros - faltas) / registros) * 100) : null,
+    cercaDelLimite: cerca,
+  };
 }
 
 // ── Evaluaciones y notas ─────────────────────────────────────────────────────────────────────
