@@ -45,7 +45,7 @@
 
 ---
 
-### Tarea 1: Tokens, contenedor y lógica pura
+### Task 1: Tokens, contenedor y lógica pura
 
 **Archivos:**
 - Crear `components/docente/docente.css`: tokens `--doc-*` bajo `.fo-docente` y el fondo crema del contenedor.
@@ -75,7 +75,7 @@ export function posicionDestino(ids: readonly string[], desde: string, hasta: st
 - [ ] **Paso 5:** comprobar que la prueba pasa.
 - [ ] **Paso 6:** commit «Agregar los tokens y la lógica del design system docente».
 
-### Tarea 2: Componentes de presentación
+### Task 2: Componentes de presentación
 
 **Archivos (crear, en `components/docente/`):** `boton.tsx`, `boton-icono.tsx`, `etiqueta.tsx`, `tarjeta.tsx`, `avatar.tsx`, `puntos-asistencia.tsx`, `resumen.tsx`, `barra-avance.tsx`, `vacio.tsx`, `ayuda.tsx`, `selector.tsx`, `index.ts` (que reexporta todo) y `presentacion.test.tsx`.
 
@@ -108,7 +108,7 @@ Selector(props de <select>)            // ancho w-full en celular, sm:w-auto sm:
 - [ ] **Paso 4:** comprobar que pasan, junto con `lib/design-system/botones-con-variante.test.ts`.
 - [ ] **Paso 5:** commit.
 
-### Tarea 3: Piezas interactivas: ConfirmarBorrado, MenuAcciones, Aviso, Pestanas
+### Task 3: Piezas interactivas: ConfirmarBorrado, MenuAcciones, Aviso, Pestanas
 
 **Archivos:**
 - Crear `components/docente/confirmar-borrado.tsx`, `menu-acciones.tsx`, `aviso.tsx` y `pestanas.tsx`, y la prueba `interactivos.test.tsx`.
@@ -134,7 +134,7 @@ Pestanas({ items: { href: string; texto: string; activa: boolean }[]; etiqueta: 
 - [ ] **Paso 4:** comprobar que pasan, junto con las pruebas existentes de `app/(shell)/registro-docente`.
 - [ ] **Paso 5:** commit.
 
-### Tarea 4: ListaOrdenable con manija
+### Task 4: ListaOrdenable con manija
 
 **Archivos:** crear `components/docente/lista-ordenable.tsx` y su prueba.
 
@@ -163,7 +163,7 @@ ListaOrdenable<T extends { id: string }>({
 - [ ] **Paso 4:** comprobar que pasan.
 - [ ] **Paso 5:** commit.
 
-### Tarea 5: Ficha de clase y cabecera de unidad
+### Task 5: Ficha de clase y cabecera de unidad
 
 **Archivos:** crear `components/docente/ficha-clase.tsx`, `encabezado-unidad.tsx` y `planificacion.test.tsx`.
 
@@ -186,7 +186,7 @@ EncabezadoUnidad({ numero: number; titulo: string; clases: number; descripcion?:
 - [ ] **Paso 4:** comprobar que pasan.
 - [ ] **Paso 5:** commit.
 
-### Tarea 6: Pantallas de planificación
+### Task 6: Pantallas de planificación
 
 **Archivos (modificar):**
 - `planificaciones/_componentes/editor-unidades.tsx`;
@@ -227,7 +227,7 @@ Todas viven bajo `app/(shell)/registro-docente/`.
 - [ ] **Paso 4:** comprobar que pasan, junto con todo `app/(shell)/registro-docente` y `lib/registro-docente`.
 - [ ] **Paso 5:** commit.
 
-### Tarea 7: Lectura de las últimas asistencias y del resumen del curso
+### Task 7: Lectura de las últimas asistencias y del resumen del curso
 
 **Archivos:** modificar `lib/registro-docente/servidor.ts` (o `asistencia.ts`, donde vivan las lecturas de asistencia) y su prueba.
 
@@ -250,7 +250,7 @@ resumenCurso(workspaceId: string, cursoId: string): Promise<{ asistenciaPct: num
 - [ ] **Paso 4:** comprobar que pasa.
 - [ ] **Paso 5:** commit.
 
-### Tarea 8: Pantalla del curso: pestañas, resumen, planificación y padrón
+### Task 8: Pantalla del curso: pestañas, resumen, planificación y padrón
 
 **Archivos (modificar):**
 - `_componentes/curso-nav.tsx`;
@@ -286,7 +286,7 @@ resumenCurso(workspaceId: string, cursoId: string): Promise<{ asistenciaPct: num
 - [ ] **Paso 4:** comprobar que pasan.
 - [ ] **Paso 5:** commit.
 
-### Tarea 9: Pasar lista y marcar la clase
+### Task 9: Pasar lista y marcar la clase
 
 **Archivos (modificar):** `asistencia/page.tsx`, `asistencia/pasar-lista.tsx`, `cursos/[id]/clase/page.tsx` y `cursos/[id]/clase/marcar-clase.tsx`.
 
@@ -307,7 +307,7 @@ resumenCurso(workspaceId: string, cursoId: string): Promise<{ asistenciaPct: num
 - [ ] **Paso 4:** comprobar que pasan, junto con las pruebas de `cola-asistencia` y `asistencia`.
 - [ ] **Paso 5:** commit.
 
-### Tarea 10: Notas y períodos
+### Task 10: Notas y períodos
 
 **Archivos (modificar):** `cursos/[id]/notas/page.tsx`, `cursos/[id]/notas/planilla.tsx`, `cursos/[id]/periodo/[clave]/tabla.tsx` y `_componentes/avisos.tsx`.
 
@@ -323,7 +323,7 @@ resumenCurso(workspaceId: string, cursoId: string): Promise<{ asistenciaPct: num
 - [ ] **Paso 4:** comprobar que pasa.
 - [ ] **Paso 5:** commit.
 
-### Tarea 11: Biblioteca, inicio, escuelas, estudiante, libro de temas, reglas y datos
+### Task 11: Biblioteca, inicio, escuelas, estudiante, libro de temas, reglas y datos
 
 **Archivos (modificar):**
 - `biblioteca/page.tsx`, `biblioteca/[vid]/page.tsx`, `biblioteca/enlace/[token]/page.tsx` y `biblioteca/_componentes/*.tsx`;
@@ -347,7 +347,7 @@ resumenCurso(workspaceId: string, cursoId: string): Promise<{ asistenciaPct: num
 - [ ] **Paso 4:** comprobar que pasan todas las pruebas del módulo.
 - [ ] **Paso 5:** commit.
 
-### Tarea 12: Menú del espacio solo docente
+### Task 12: Menú del espacio solo docente
 
 **Archivos:**
 - Crear `lib/registro-docente/espacio-docente.ts` y su prueba.
@@ -383,7 +383,7 @@ export function esEspacioSoloDocente(levels: ModuleLevels): boolean;
 - [ ] **Paso 4:** comprobar que pasan, junto con todas las pruebas de `components/shell` y `lib/modules`.
 - [ ] **Paso 5:** commit.
 
-### Tarea 13: Verificación final
+### Task 13: Verificación final
 
 - [ ] Correr vitest de `lib/registro-docente`, `app/(shell)/registro-docente`, `components/docente`, `components/shell`, `lib/modules` y `lib/design-system`. Todo en verde.
 - [ ] `grep -rn "↑\|↓\|fo-btn" "app/(shell)/registro-docente" components/docente` no debe devolver usos en pantallas del módulo, salvo los que justifique el informe.
