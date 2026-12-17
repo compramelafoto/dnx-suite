@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Boton } from "@/components/docente";
 import type { EstadoAvance } from "@/lib/registro-docente/planificacion";
 import { MensajeError, useAccion } from "../../../planificaciones/_componentes/usar-accion";
 import { deshacerMarcaAction, marcarClaseAction } from "../avance-actions";
@@ -27,29 +28,29 @@ export function MarcarClase({ cursoId, planClaseId, fecha }: { cursoId: string; 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={pendiente} onClick={() => marcar("COMPLETA")} className="fo-btn fo-btn-primary min-h-11">
+        <Boton variante="primario" disabled={pendiente} onClick={() => marcar("COMPLETA")} className="min-h-11">
           Se dio completa
-        </button>
-        <button type="button" disabled={pendiente} onClick={() => setEnParte((v) => !v)} aria-expanded={enParte} className="fo-btn fo-btn-secondary min-h-11">
+        </Boton>
+        <Boton variante="secundario" disabled={pendiente} onClick={() => setEnParte((v) => !v)} aria-expanded={enParte} className="min-h-11">
           Se dio en parte
-        </button>
-        <button type="button" disabled={pendiente} onClick={() => marcar("SALTEADA")} className="fo-btn fo-btn-ghost min-h-11">
+        </Boton>
+        <Boton variante="secundario" disabled={pendiente} onClick={() => marcar("SALTEADA")} className="min-h-11">
           Saltear
-        </button>
+        </Boton>
       </div>
       {enParte ? (
-        <div className="space-y-2 rounded border border-[var(--fo-border)] p-3">
-          <label htmlFor="nota-parcial" className="block text-sm">
-            ¿Qué faltó? <span className="text-[var(--fo-muted)]">(opcional)</span>
+        <div className="space-y-2 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-3">
+          <label htmlFor="nota-parcial" className="block text-sm text-[var(--doc-texto)]">
+            ¿Qué faltó? <span className="text-[var(--doc-texto-2)]">(opcional)</span>
           </label>
-          <textarea id="nota-parcial" value={nota} maxLength={500} rows={2} onChange={(e) => setNota(e.target.value)} className="fo-input w-full" />
-          <p className="text-xs text-[var(--fo-muted)]">La clase sigue apareciendo como próxima hasta que la marques completa o la saltees.</p>
-          <button type="button" disabled={pendiente} onClick={() => marcar("PARCIAL")} className="fo-btn fo-btn-primary min-h-11">
+          <textarea id="nota-parcial" value={nota} maxLength={500} rows={2} onChange={(e) => setNota(e.target.value)} className="w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3 py-2 text-[var(--doc-texto)]" />
+          <p className="text-xs text-[var(--doc-texto-2)]">La clase sigue apareciendo como próxima hasta que la marques completa o la saltees.</p>
+          <Boton variante="primario" disabled={pendiente} onClick={() => marcar("PARCIAL")} className="min-h-11">
             Guardar «se dio en parte»
-          </button>
+          </Boton>
         </div>
       ) : null}
-      {pendiente ? <p className="text-sm text-[var(--fo-muted)]">Guardando…</p> : null}
+      {pendiente ? <p className="text-sm text-[var(--doc-texto-2)]">Guardando…</p> : null}
       <MensajeError error={error} />
     </div>
   );
@@ -59,9 +60,9 @@ export function DeshacerMarca({ cursoId, avanceId }: { cursoId: string; avanceId
   const { pendiente, error, correr } = useAccion();
   return (
     <div className="space-y-1">
-      <button type="button" disabled={pendiente} onClick={() => correr(() => deshacerMarcaAction(cursoId, avanceId))} className="fo-btn fo-btn-ghost text-xs">
+      <Boton variante="secundario" disabled={pendiente} onClick={() => correr(() => deshacerMarcaAction(cursoId, avanceId))}>
         {pendiente ? "Deshaciendo…" : "Deshacer"}
-      </button>
+      </Boton>
       <MensajeError error={error} />
     </div>
   );
