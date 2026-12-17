@@ -57,6 +57,12 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
         actions={
           <>
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos`} className="fo-btn fo-btn-secondary text-sm">
+              Recursos
+            </Link>
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos#banco`} className="fo-btn fo-btn-secondary text-sm">
+              Banco de consignas
+            </Link>
             <BotonCuadernillo href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} texto="Descargar cuadernillo completo (PDF)" />
             {puedeEditar ? (
               <>

@@ -35,6 +35,8 @@ export type ConsignaResumen = {
   puntaje: number;
   temas: string;
   archivada: boolean;
+  /** Puntos de la justificación de un verdadero/falso, o null si no la pide. */
+  puntosJustificacion: number | null;
   /** Cantidad de documentos distintos que usan la consigna. */
   usos: number;
 };
@@ -60,6 +62,17 @@ export type DocumentoResumen = {
   items: number;
   puntos: number;
   versiones: number;
+};
+
+export type DocumentoEditable = {
+  id: string;
+  planificacionId: string;
+  unidadId: string | null;
+  tipo: TipoDocumento;
+  titulo: string;
+  instrucciones: string | null;
+  versiones: number;
+  items: { consignaId: string | null; texto: string | null; puntaje: number | null }[];
 };
 
 export type DocumentoParaImprimir = {
@@ -196,6 +209,7 @@ function resumen(c: FilaConsigna, usos: number): ConsignaResumen {
     puntaje: decimal(c.puntaje),
     temas: c.temas ?? "",
     archivada: !!c.archivadaAt,
+    puntosJustificacion: c.pideJustificacion ? decimalONull(c.puntosJustificacion) : null,
     usos,
   };
 }
@@ -474,6 +488,23 @@ export async function crearDocumento(
     },
   });
   return creado.id;
+}
+
+/** El documento tal como lo edita la pantalla: ítems en orden con su consigna, su texto y su puntaje propio. */
+export async function obtenerDocumento(workspaceId: string, id: string): Promise<DocumentoEditable | null> {
+  const doc = await db().docentePlanDocumento.findFirst({ where: { id, planificacion: { workspaceId } } });
+  if (!doc) return null;
+  const items = await db().docenteDocumentoItem.findMany({ where: { documentoId: id }, orderBy: { orden: "asc" } });
+  return {
+    id: doc.id,
+    planificacionId: doc.planificacionId,
+    unidadId: doc.unidadId ?? null,
+    tipo: doc.tipo as TipoDocumento,
+    titulo: doc.titulo,
+    instrucciones: doc.instrucciones ?? null,
+    versiones: doc.versiones,
+    items: items.map((i) => ({ consignaId: i.consignaId ?? null, texto: i.texto ?? null, puntaje: decimalONull(i.puntaje) })),
+  };
 }
 
 function leerPuntajeItem(v: string | number | null): { ok: true; valor: number | null } | { ok: false } {

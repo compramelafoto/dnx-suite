@@ -471,6 +471,22 @@ describe("documentos", () => {
   });
 });
 
+describe("obtenerDocumento", () => {
+  it("trae los ítems tal como se editan; otro espacio no encuentra nada", async () => {
+    const s = sembrar();
+    const a = await crearConsigna(s, VF);
+    const d = await B.crearDocumento(WS, { planificacionId: s.plan, unidadId: s.u1, tipo: "GUIA", titulo: "Guía" });
+    await B.guardarDocumento(WS, d, { titulo: "Guía", instrucciones: "Leé", versiones: 1, items: [{ consignaId: null, texto: "Intro", puntaje: null }, { consignaId: a, texto: null, puntaje: "2,5" }] });
+    expect(await B.obtenerDocumento(WS, d)).toEqual({
+      id: d, planificacionId: s.plan, unidadId: s.u1, tipo: "GUIA", titulo: "Guía", instrucciones: "Leé", versiones: 1,
+      items: [{ consignaId: null, texto: "Intro", puntaje: null }, { consignaId: a, texto: null, puntaje: 2.5 }],
+    });
+    expect(await B.obtenerDocumento(OTRO, d)).toBeNull();
+    const lista = await B.listarConsignas(WS, s.plan);
+    expect(lista[0].puntosJustificacion).toBe(1.5);
+  });
+});
+
 describe("documentoParaImprimir", () => {
   it("junta una sola vez el material compartido con sus ubicaciones y suma los puntos", async () => {
     const s = sembrar();
