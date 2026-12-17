@@ -8,8 +8,9 @@
  *   cotización que se usó para cobrar la comisión. Si el pedido no tiene comisión registrada,
  *   se usa la cotización más reciente y el pedido queda marcado para revisar.
  * - Comisión de DNX: los movimientos COMMISSION (lo que se descontó del saldo de cada fotógrafo).
- * - Adelantos (el saldo de regalo de entrada): movimientos ADVANCE. Se devuelven con la primera
- *   recarga (ADVANCE_REPAID guarda lo devuelto en la nota).
+ * - Adelantos (préstamo de saldo de entrada): movimientos ADVANCE. Se devuelven con la primera
+ *   recarga (ADVANCE_REPAID guarda lo devuelto en la nota), salvo a los primeros 50 que venden,
+ *   a quienes se les regala (ADVANCE_GIFTED, mismo formato de nota).
  * - Dinero real que entró a DNX: las recargas por PayPal (PURCHASE en USD, lo pagado está en la nota).
  */
 import { storedToMajor } from "./money";
@@ -50,10 +51,13 @@ export type IntlSalesReport = {
   orders: number;
   salesUsdCents: number;
   commissionUsdCents: number;
-  /** Adelantos de entrada entregados (regalo/préstamo inicial de saldo). */
+  /** Adelantos de entrada entregados (préstamo inicial de saldo). */
   advancesGivenUsdCents: number;
   advancesCount: number;
   advancesRepaidUsdCents: number;
+  /** Adelantos regalados por la promoción «primeros 50» (no se devuelven). */
+  advancesGiftedUsdCents: number;
+  advancesGiftedCount: number;
   /** Lo que pagaron los fotógrafos por PayPal (dinero real que entró). */
   topupsPaidUsdCents: number;
   topupsCount: number;
@@ -121,6 +125,8 @@ export function buildIntlSalesReport(input: {
   let advancesGivenUsdCents = 0;
   let advancesCount = 0;
   let advancesRepaidUsdCents = 0;
+  let advancesGiftedUsdCents = 0;
+  let advancesGiftedCount = 0;
   let topupsPaidUsdCents = 0;
   let topupsCount = 0;
   let adjustmentsUsdCents = 0;
@@ -139,6 +145,10 @@ export function buildIntlSalesReport(input: {
         break;
       case "ADVANCE_REPAID":
         advancesRepaidUsdCents += noteNumber(m.note, "repaidUsdCents") ?? 0;
+        break;
+      case "ADVANCE_GIFTED":
+        advancesGiftedUsdCents += noteNumber(m.note, "repaidUsdCents") ?? 0;
+        advancesGiftedCount += 1;
         break;
       case "PURCHASE":
         topupsPaidUsdCents += noteNumber(m.note, "paidUsdCents") ?? m.amountMinor;
@@ -186,6 +196,8 @@ export function buildIntlSalesReport(input: {
     advancesGivenUsdCents,
     advancesCount,
     advancesRepaidUsdCents,
+    advancesGiftedUsdCents,
+    advancesGiftedCount,
     topupsPaidUsdCents,
     topupsCount,
     adjustmentsUsdCents,

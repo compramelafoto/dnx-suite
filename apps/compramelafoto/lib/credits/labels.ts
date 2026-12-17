@@ -20,6 +20,7 @@ const NAMES: Record<string, string> = {
   PURCHASE: "Compra de créditos",
   ADVANCE: "Adelanto",
   ADVANCE_REPAID: "Devolución del adelanto",
+  ADVANCE_GIFTED: "Adelanto regalado",
   COMMISSION: "Comisión de venta",
   SERVICE: "Servicio",
   REFERRAL: "Referido",
