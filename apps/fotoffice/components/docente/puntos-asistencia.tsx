@@ -10,7 +10,7 @@ const DATOS: Record<"P" | "T" | "A" | "N", { color: string; texto: string }> = {
 /** Cuadraditos con las últimas asistencias (presente, tarde, ausente o sin dato). */
 export function PuntosAsistencia({ estados }: { estados: Estado[] }) {
   return (
-    <span className="inline-flex gap-[3px]">
+    <span role="group" aria-label="Últimas asistencias" className="inline-flex gap-[3px]">
       {estados.map((estado, i) => {
         const d = DATOS[estado ?? "N"];
         return (

@@ -7,7 +7,7 @@ const TONOS: Record<Tono, string> = {
   coral: "bg-[var(--doc-tp-suave)] text-[var(--doc-tp)]",
   ambar: "bg-[var(--doc-aviso-suave)] text-[var(--doc-aviso)]",
   verde: "bg-[var(--doc-primario-suave)] text-[var(--doc-primario)]",
-  piedra: "bg-[#f5f5f4] text-[#57534e]",
+  piedra: "bg-[var(--doc-piedra-suave)] text-[var(--doc-piedra)]",
 };
 
 type Props = HTMLAttributes<HTMLSpanElement> & { tono: Tono };

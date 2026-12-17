@@ -4,7 +4,7 @@ import type { SelectHTMLAttributes } from "react";
 export function Selector({ className = "", ...resto }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <select
-      className={`min-h-10 w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-2.5 py-1.5 text-[13px] text-[#44403c] sm:min-h-0 sm:w-auto sm:min-w-[220px] sm:max-w-[320px] ${className}`}
+      className={`min-h-10 w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-2.5 py-1.5 text-[13px] text-[var(--doc-texto-boton)] sm:min-h-0 sm:w-auto sm:min-w-[220px] sm:max-w-[320px] ${className}`}
       {...resto}
     />
   );

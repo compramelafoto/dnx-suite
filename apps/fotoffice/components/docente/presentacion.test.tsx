@@ -26,7 +26,7 @@ describe("BotonIcono", () => {
   });
 
   it("con peligro lleva el color --doc-peligro", () => {
-    expect(html(<BotonIcono icono={Trash2} etiqueta="Borrar" peligro />)).toContain("--doc-peligro");
+    expect(html(<BotonIcono icono={Trash2} etiqueta="Borrar" peligro />)).toContain("text-[var(--doc-peligro)]");
   });
 
   it("mide 40 px en celular y 30 px desde sm", () => {
@@ -56,7 +56,9 @@ describe("PuntosAsistencia", () => {
     for (const t of ["Presente", "Tarde", "Ausente", "Sin dato"]) {
       expect(h).toContain(`aria-label="${t}"`);
     }
-    expect(h.match(/aria-label=/g)).toHaveLength(4);
+    expect(h.match(/role="img"/g)).toHaveLength(4);
+    expect(h).toContain('role="group"');
+    expect(h).toContain('aria-label="Últimas asistencias"');
   });
 });
 
@@ -83,6 +85,14 @@ describe("BarraAvance", () => {
     expect(h).toContain('aria-valuenow="4"');
     expect(h).toContain('aria-valuemax="12"');
     expect(h).toContain("Clase 4 de 12");
+  });
+});
+
+describe("Tarjeta sin título", () => {
+  it("con acciones y sin titulo no dibuja un h3 vacío", () => {
+    const h = html(<Tarjeta acciones={<i>acc</i>}>cuerpo</Tarjeta>);
+    expect(h).toContain("acc");
+    expect(h).not.toContain("<h3");
   });
 });
 

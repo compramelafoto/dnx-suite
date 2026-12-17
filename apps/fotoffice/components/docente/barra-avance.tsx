@@ -5,7 +5,7 @@ export function BarraAvance({ actual, total, leyenda }: { actual: number; total:
     <div>
       <div
         role="progressbar"
-        aria-valuenow={actual}
+        aria-valuenow={Math.min(Math.max(actual, 0), total)}
         aria-valuemin={0}
         aria-valuemax={total}
         aria-label={leyenda}

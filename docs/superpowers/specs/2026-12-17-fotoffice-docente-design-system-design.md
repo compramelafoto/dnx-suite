@@ -88,6 +88,8 @@ Son variables CSS con el prefijo `--doc-*`. Se definen bajo una clase contenedor
 | Peligro (coral) | `#e11d48`; suave `#fff1f2`; acento `#fb7185` |
 | Aviso (ámbar) | `#b45309`; claro `#fbbf24`; suave `#fef3c7` |
 | Información (celeste) | `#0369a1`; suave `#e0f2fe` |
+| Texto de botón secundario | `#44403c` (tomado de la maqueta aprobada) |
+| Piedra (etiqueta neutra) | `#57534e`; suave `#f5f5f4` (tomados de la maqueta aprobada) |
 | Radios | tarjeta 18 px · campo y botón 10 px · etiqueta 999 px |
 | Sombras | tarjeta: solo borde; diálogo: `0 20px 50px -12px rgba(0,0,0,.25)`; pestaña activa: `0 1px 3px rgba(0,0,0,.08)` |
 | Separador de filas | línea punteada `1px dashed #efe7da` |

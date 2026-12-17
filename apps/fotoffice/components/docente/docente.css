@@ -34,6 +34,11 @@
   --doc-info: #0369a1;
   --doc-info-suave: #e0f2fe;
 
+  /* Neutros de la maqueta aprobada: texto de botón secundario y etiqueta «piedra» */
+  --doc-texto-boton: #44403c;
+  --doc-piedra: #57534e;
+  --doc-piedra-suave: #f5f5f4;
+
   /* Etiqueta de TP (coral suave) */
   --doc-tp-suave: #ffe4e6;
   --doc-tp: #be123c;

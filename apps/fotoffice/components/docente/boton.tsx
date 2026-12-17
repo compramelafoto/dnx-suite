@@ -6,7 +6,7 @@ type Variante = "primario" | "secundario" | "peligro";
 const VARIANTES: Record<Variante, string> = {
   primario: "bg-[var(--doc-primario)] text-white hover:opacity-90",
   secundario:
-    "bg-[var(--doc-superficie)] border border-[var(--doc-borde-campo)] text-[#44403c] hover:bg-[var(--doc-barra)]",
+    "bg-[var(--doc-superficie)] border border-[var(--doc-borde-campo)] text-[var(--doc-texto-boton)] hover:bg-[var(--doc-barra)]",
   peligro: "bg-[var(--doc-peligro)] text-white hover:opacity-90",
 };
 

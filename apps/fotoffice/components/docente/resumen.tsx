@@ -10,9 +10,9 @@ const COLORES: Record<Tono, string> = {
 export function Resumen({ items }: { items: { valor: string; leyenda: string; tono: Tono }[] }) {
   return (
     <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-      {items.map((item) => (
+      {items.map((item, i) => (
         <div
-          key={item.leyenda}
+          key={i}
           className="rounded-2xl border border-[var(--doc-borde)] bg-[var(--doc-superficie)] px-3.5 py-3"
         >
           <b className={`block text-[22px] leading-tight ${COLORES[item.tono]}`}>{item.valor}</b>
