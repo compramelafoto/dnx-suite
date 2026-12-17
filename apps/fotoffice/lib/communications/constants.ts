@@ -140,6 +140,8 @@ export const COVERAGE_EMAIL_KEYS = {
    * `BAJA`.
    */
   ASSIGNMENT_WITHDRAWN: "fotoffice.coverages.assignment-withdrawn",
+  /** El recordatorio de tres días a quien va a cubrir la actividad. */
+  ASSIGNMENT_REMINDER: "fotoffice.coverages.assignment-reminder",
   /** Se completaron todos los roles. Sale a la organización solicitante. */
   TEAM_COMPLETE: "fotoffice.coverages.team-complete",
   /**

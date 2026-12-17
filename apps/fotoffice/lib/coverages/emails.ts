@@ -498,6 +498,46 @@ export function buildAssignmentInvitedEmail(input: {
 }
 
 /**
+ * «Nos vemos pronto»: el recordatorio a quien va a cubrir, tres días antes.
+ *
+ * **Es la pieza que vuelve posible pedir 72 horas de aviso.** Quien se ofreció hace cinco semanas
+ * para un sábado de diciembre no tiene el evento en la cabeza. Pedirle que avise con tres días de
+ * anticipación si se le complica sólo funciona si tres días antes se acuerda de que se anotó.
+ * Cuándo sale exactamente lo decide `necesitaRecordatorio`.
+ *
+ * **El botón lleva a la pantalla de la actividad, no a una confirmación.** Ahí están las dos cosas
+ * que puede necesitar: los detalles del día y el botón para avisar que esta vez no puede. Un
+ * correo con dos botones obliga a elegir antes de mirar.
+ *
+ * **No pide que conteste.** Quien va a ir no tiene que hacer nada, y decírselo es la mitad del
+ * valor del correo: lo vuelve un recordatorio y no una tarea más. Hay una prueba que vigila que
+ * el texto no derive hacia el reclamo.
+ */
+export function buildAssignmentReminderEmail(input: {
+  context: WorkspaceEmailContext;
+  greetingName: string | null;
+  coverageTitle: string;
+  roleName: string;
+  fechaLabel: string;
+  city: string | null;
+  assignmentUrl: string;
+}): EmailBody {
+  return compose({
+    subject: `Nos vemos pronto en «${input.coverageTitle}»`,
+    greetingName: input.greetingName,
+    paragraphs: [
+      `Un recordatorio corto: ${input.fechaLabel}, como ${input.roleName}.`,
+      // Igual que en la invitación: sin ciudad cargada, el renglón no sale.
+      ...(input.city ? [`Dónde: ${input.city}`] : []),
+      "Si todo sigue en pie, no tenés que hacer nada. Los detalles del día los tenés en tu pantalla.",
+      "Y si justo se te complicó, contanos ahora que todavía estamos a tiempo de acomodarnos. Pasa seguido y no es ningún problema.",
+    ],
+    cta: { label: "Ver los detalles", url: input.assignmentUrl },
+    signature: input.context.signature,
+  });
+}
+
+/**
  * Alguien confirmó su lugar. Aviso interno, para la coordinación.
  *
  * Sin firma, como el de solicitud nueva: es una conversación entre quienes ya trabajan en la

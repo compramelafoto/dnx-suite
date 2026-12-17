@@ -315,8 +315,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // `memberId` de la sesión, que es MÁS angosto que un workspace. No se puede escribir de otra
     // forma: Prisma no acepta un `where` con relaciones en `updateMany`, y el `status` de ese
     // `where` es el control de concurrencia que impide pisar una cancelación de la coordinación.
+    //
+    // De 27 a 28 el mismo día, por el recordatorio de tres días. La nueva es la consulta de la
+    // tarea diaria, del primer tipo legítimo, como la del calendario: no tiene una institución a
+    // la que filtrar porque su trabajo es justamente recorrerlas todas. Devuelve el
+    // `workspaceId` de cada fila, y todo lo que pasa después —el correo, la firma, el evento— va
+    // con el suyo. La consulta que la acompaña, la de a quién ya se le recordó, sí filtra por
+    // institución: lleva los `workspaceId` de las filas candidatas.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(27);
+    expect(declaradas.length).toBeLessThanOrEqual(28);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {

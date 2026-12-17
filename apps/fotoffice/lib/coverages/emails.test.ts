@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildAssignmentConfirmedEmail,
   buildAssignmentInvitedEmail,
+  buildAssignmentReminderEmail,
   buildAssignmentWithdrawnEmail,
   buildCallPublishedEmail,
   buildInfoRequestedEmail,
@@ -740,5 +741,48 @@ describe("buildAssignmentWithdrawnEmail", () => {
         expect(todo).not.toContain(palabra);
       }
     }
+  });
+});
+
+describe("buildAssignmentReminderEmail", () => {
+  const base = {
+    context: contexto,
+    greetingName: "Ana",
+    coverageTitle: "Jornada solidaria para familias",
+    roleName: "Fotógrafa principal",
+    fechaLabel: "26.09.2026, 09:30",
+    city: "Rafaela",
+    assignmentUrl: "https://fotoffice.com/portal/coberturas/asignacion/asg-1",
+  };
+
+  it("recuerda el día, el rol y dónde", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text).toContain("Hola Ana");
+    expect(email.text).toContain("26.09.2026, 09:30");
+    expect(email.text).toContain("Fotógrafa principal");
+    expect(email.text).toContain("Rafaela");
+  });
+
+  it("dice que si todo sigue en pie no hay nada que hacer", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text.toLowerCase()).toContain("no tenés que hacer nada");
+  });
+
+  /**
+   * El recordatorio existe para que las 72 horas sean posibles de cumplir: si no ofreciera la
+   * salida en el mismo correo, sería nada más que un aviso.
+   */
+  it("ofrece la salida, sin reproche", () => {
+    const email = buildAssignmentReminderEmail(base);
+    expect(email.text.toLowerCase()).toContain("se te complicó");
+    expect(email.html).toContain(base.assignmentUrl);
+    for (const palabra of ["comprometi", "obligatori", "cuentan con vos", "recordá que"]) {
+      expect(`${email.subject} ${email.text}`.toLowerCase()).not.toContain(palabra);
+    }
+  });
+
+  it("sin ciudad cargada no deja el renglón colgado", () => {
+    const email = buildAssignmentReminderEmail({ ...base, city: null });
+    expect(email.text).not.toContain("Dónde:");
   });
 });
