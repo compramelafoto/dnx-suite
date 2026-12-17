@@ -345,6 +345,15 @@ export const APPLICATION_LIVE_STATUSES: readonly ApplicationStatus[] = [
  * de asistencia cerca de la fecha ("confirmá que venís el sábado"), junto con la ficha
  * operativa del día — eso es de la etapa 1c. No los unifiquen: son dos momentos distintos del
  * mismo vínculo, no el mismo momento contado dos veces.
+ *
+ * `BAJA` es que la persona, después de haber dicho que sí, avisó que esta vez no va a poder ir.
+ * **No es `CANCELADA` y la diferencia importa**: `CANCELADA` la aplica la coordinación —"te
+ * sacamos del equipo"— y por eso exige un motivo escrito; `BAJA` la aplica el propio voluntario
+ * desde su portal y nunca exige explicación. Mezclarlas haría que la bandeja contara mal quién
+ * hizo qué: quien avisó con una semana de anticipación aparecería como alguien a quien dieron
+ * de baja.
+ *
+ * Tampoco es `RECHAZADA`, que es "me invitaron y dije que no": ahí nunca hubo un lugar tomado.
  */
 export const ASSIGNMENT_STATUSES = [
   "PROPUESTA",
@@ -356,6 +365,7 @@ export const ASSIGNMENT_STATUSES = [
   "CANCELADA",
   "REEMPLAZADA",
   "AUSENTE",
+  "BAJA",
 ] as const;
 
 export type AssignmentStatus = (typeof ASSIGNMENT_STATUSES)[number];
@@ -374,6 +384,7 @@ export const ASSIGNMENT_STATUS_LABELS: Record<AssignmentStatus, string> = {
   CANCELADA: "Cancelada",
   REEMPLAZADA: "Reemplazada",
   AUSENTE: "Ausente",
+  BAJA: "Se dio de baja",
 };
 
 export function assignmentStatusLabel(status: string): string {

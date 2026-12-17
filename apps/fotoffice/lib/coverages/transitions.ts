@@ -265,18 +265,26 @@ export function assertApplicationTransition(input: {
  * necesitar dar de baja o reemplazar a alguien en cualquier momento antes de que la cobertura
  * ocurra. `AUSENTE` en cambio solo tiene sentido después de confirmar: si nunca confirmó, no
  * "faltó", directamente no estaba.
+ *
+ * `BAJA` sale de `ACEPTADA` y de `CONFIRMADA`, y de ningún otro lado: es la persona avisando que
+ * no va a poder ir después de haber dicho que sí. Desde `INVITADA` el camino sigue siendo
+ * `RECHAZADA` —todavía no había dicho que sí, así que no se está dando de baja de nada—, y desde
+ * `PROPUESTA` no hay nada que dar de baja porque la persona ni se enteró. **No está en
+ * `RESOLUCIONES_ASIGNACION`**: esas son las dos salidas que aplica la coordinación, y ésta la
+ * aplica el voluntario.
  */
 const TRANSICIONES_ASIGNACION: Record<AssignmentStatus, readonly AssignmentStatus[]> = {
   PROPUESTA: ["INVITADA"],
   INVITADA: ["ACEPTADA", "CONFIRMADA", "RECHAZADA"],
-  ACEPTADA: ["CONFIRMADA", "RECHAZADA"],
-  CONFIRMADA: ["CUMPLIDA", "AUSENTE"],
+  ACEPTADA: ["CONFIRMADA", "RECHAZADA", "BAJA"],
+  CONFIRMADA: ["CUMPLIDA", "AUSENTE", "BAJA"],
   // Terminales (más allá de las resoluciones, que se resuelven aparte).
   CUMPLIDA: [],
   RECHAZADA: [],
   CANCELADA: [],
   REEMPLAZADA: [],
   AUSENTE: [],
+  BAJA: [],
 };
 
 /** Las dos salidas que un coordinador puede aplicar desde cualquier estado vivo. */
@@ -289,7 +297,13 @@ export function canTransitionAssignment(from: string, to: string): boolean {
   return TRANSICIONES_ASIGNACION[from].includes(to);
 }
 
-/** Cancelar una asignación y marcar ausente exigen motivo; el resto, no. */
+/**
+ * Cancelar una asignación y marcar ausente exigen motivo; el resto, no.
+ *
+ * **`BAJA` queda deliberadamente afuera.** Es la única de las salidas que escribe la propia
+ * persona, y pedirle una explicación obligatoria para poder avisar que no llega es castigar
+ * justo la conducta que el módulo quiere: que avise. El campo existe y es opcional.
+ */
 export function assignmentTransitionRequiresReason(to: string): boolean {
   return to === "CANCELADA" || to === "AUSENTE";
 }
