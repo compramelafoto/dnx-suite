@@ -187,12 +187,52 @@ export function esClaveDeMaterialGeneral(clave: string): boolean {
   return partes.length === 5 && !!partes[2] && esClaveDeMaterial(clave, partes[2]);
 }
 
-export function esClaveDeEntrega(clave: string, tpId: string, entregaId: string): boolean {
-  const prefijo = `${carpetaDeEntrega(tpId, entregaId)}/`;
+/** ¿La clave es un archivo de foto suelto (una sola carpeta, sin `..`) directo dentro de `carpeta`? */
+function esFotoDentroDe(clave: string, carpeta: string): boolean {
+  const prefijo = `${carpeta}/`;
   if (!clave.startsWith(prefijo)) return false;
   const resto = clave.slice(prefijo.length);
   if (!resto || resto.includes("/") || resto.includes("..")) return false;
   const punto = resto.lastIndexOf(".");
   if (punto <= 0) return false;
   return EXTENSIONES.has(resto.slice(punto + 1));
+}
+
+export function esClaveDeEntrega(clave: string, tpId: string, entregaId: string): boolean {
+  return esFotoDentroDe(clave, carpetaDeEntrega(tpId, entregaId));
+}
+
+// ── Subidas de un TP de fotografía ──
+//
+// El navegador sube el ORIGINAL (con GPS y series) a este prefijo; `confirmarFoto` guarda la versión
+// limpia bajo `registro-docente/tp/…` y borra la subida. Si la confirmación no llega nunca (cerró la
+// pestaña, se cortó la red), el original queda acá sin fila que lo nombre: una regla de vencimiento
+// de R2 sobre este prefijo (1 día) lo borra. Nada guardado en la base apunta nunca a este prefijo.
+
+/** Prefijo de las subidas de los TP de fotografía. Lleva una regla de vencimiento de 1 día en R2. */
+export const PREFIJO_SUBIDAS_TP_FOTOGRAFIA = "registro-docente/tp-subidas/";
+
+export function carpetaDeSubida(tpId: string, entregaId: string): string {
+  return `${PREFIJO_SUBIDAS_TP_FOTOGRAFIA}${tpId}/${entregaId}`;
+}
+
+/** `registro-docente/tp-subidas/<tp>/<entrega>/<id>.<ext>`: la misma estructura que `claveDeFoto`. */
+export function claveDeSubidaFoto(tpId: string, entregaId: string, id: string, tipo: string): string {
+  const ext = EXTENSION[tipo];
+  if (!ext) throw new Error("Tipo de foto no permitido.");
+  return `${carpetaDeSubida(tpId, entregaId)}/${id}.${ext}`;
+}
+
+/** ¿Es la subida de una foto de ESA entrega? */
+export function esClaveDeSubidaEntrega(clave: string, tpId: string, entregaId: string): boolean {
+  if (!tpId || !entregaId) return false;
+  return esFotoDentroDe(clave, carpetaDeSubida(tpId, entregaId));
+}
+
+/** Forma general de una clave de subida (sin saber de qué entrega). */
+export function esClaveDeSubidaFotoTp(clave: string): boolean {
+  if (!clave.startsWith(PREFIJO_SUBIDAS_TP_FOTOGRAFIA)) return false;
+  const partes = clave.slice(PREFIJO_SUBIDAS_TP_FOTOGRAFIA.length).split("/");
+  if (partes.length !== 3 || !partes[0] || !partes[1]) return false;
+  return esClaveDeSubidaEntrega(clave, partes[0], partes[1]);
 }

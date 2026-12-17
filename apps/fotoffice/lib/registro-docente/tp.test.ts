@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   ALFABETO_CODIGO_TP,
+  PREFIJO_SUBIDAS_TP_FOTOGRAFIA,
   carpetaDeEntrega,
   claveDeFoto,
   claveDeMaterial,
+  claveDeSubidaFoto,
   esClaveDeEntrega,
   esClaveDeFotoTp,
   esClaveDeMaterial,
+  esClaveDeSubidaEntrega,
+  esClaveDeSubidaFotoTp,
   esTarde,
   generarCodigoTp,
   leerPuntaje,
@@ -127,6 +131,34 @@ describe("claves de material", () => {
   it("esClaveDeFotoTp ya no acepta una clave de material", () => {
     expect(esClaveDeFotoTp(claveDeMaterial("tp1", "m1", "image/jpeg"))).toBe(false);
     expect(esClaveDeFotoTp(claveDeFoto("tp1", "e1", "f1", "image/jpeg"))).toBe(true);
+  });
+});
+
+describe("claves de subida de un TP de fotografía", () => {
+  it("van bajo su propio prefijo, con la misma estructura que las fotos", () => {
+    expect(PREFIJO_SUBIDAS_TP_FOTOGRAFIA).toBe("registro-docente/tp-subidas/");
+    const k = claveDeSubidaFoto("tp1", "e1", "f1", "image/jpeg");
+    expect(k).toBe("registro-docente/tp-subidas/tp1/e1/f1.jpg");
+    expect(() => claveDeSubidaFoto("tp1", "e1", "f1", "text/html")).toThrow();
+  });
+  it("esClaveDeSubidaEntrega acepta la propia y rechaza lo ajeno", () => {
+    const k = claveDeSubidaFoto("tp1", "e1", "f1", "image/png");
+    expect(esClaveDeSubidaEntrega(k, "tp1", "e1")).toBe(true);
+    expect(esClaveDeSubidaEntrega(k, "tp1", "e2")).toBe(false);
+    expect(esClaveDeSubidaEntrega(k, "tp2", "e1")).toBe(false);
+    // Una foto ya guardada (prefijo normal) no es una subida, y al revés.
+    expect(esClaveDeSubidaEntrega(claveDeFoto("tp1", "e1", "f1", "image/png"), "tp1", "e1")).toBe(false);
+    expect(esClaveDeEntrega(k, "tp1", "e1")).toBe(false);
+    expect(esClaveDeSubidaEntrega("registro-docente/tp-subidas/tp1/e1/../x.jpg", "tp1", "e1")).toBe(false);
+    expect(esClaveDeSubidaEntrega("registro-docente/tp-subidas/tp1/e1/sub/x.jpg", "tp1", "e1")).toBe(false);
+    expect(esClaveDeSubidaEntrega("registro-docente/tp-subidas/tp1/e1/x.exe", "tp1", "e1")).toBe(false);
+  });
+  it("esClaveDeSubidaFotoTp sólo reconoce la forma de una subida", () => {
+    expect(esClaveDeSubidaFotoTp(claveDeSubidaFoto("tp1", "e1", "f1", "image/webp"))).toBe(true);
+    expect(esClaveDeSubidaFotoTp(claveDeFoto("tp1", "e1", "f1", "image/webp"))).toBe(false);
+    expect(esClaveDeSubidaFotoTp("registro-docente/tp-subidas/tp1/x.jpg")).toBe(false);
+    expect(esClaveDeSubidaFotoTp("registro-docente/tp-subidas/tp1/../e1/x.jpg")).toBe(false);
+    expect(esClaveDeFotoTp(claveDeSubidaFoto("tp1", "e1", "f1", "image/jpeg"))).toBe(false);
   });
 });
 

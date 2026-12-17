@@ -596,6 +596,62 @@ describe("confirmarFoto en un TP de fotografía", () => {
     expect(fila.datosToma ?? null).toBeNull();
   });
 
+  it("pedirSubidaFoto firma el PUT bajo el prefijo de subidas (con vencimiento en R2)", async () => {
+    ponerFotografia();
+    const r = await S.pedirSubidaFoto("LUZLUZLU", USUARIO, "image/jpeg", 500);
+    if (!r.ok) throw new Error(r.error);
+    const entrega = d("docenteEntrega").find((e) => e.estudianteId === "e-yo")!;
+    expect(r.clave.startsWith("registro-docente/tp-subidas/")).toBe(true);
+    expect(r.clave).toMatch(new RegExp(`^registro-docente/tp-subidas/tp-1/${entrega.id}/[^/]+\\.jpg$`));
+    expect(almacen.urlSubidaFoto).toHaveBeenCalledWith(r.clave, "image/jpeg", 500);
+  });
+
+  it("la versión limpia NO queda bajo el prefijo de subidas, y la subida se borra", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    const fila = d("docenteEntregaArchivo")[0]!;
+    expect((fila.clave as string).startsWith("registro-docente/tp-subidas/")).toBe(false);
+    expect(fila.clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/l-[0-9a-f]{32}\.jpg$/);
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+  });
+
+  it("confirmarFoto rechaza una clave fuera del prefijo de subidas, aunque sea de SU entrega", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const normal = "registro-docente/tp/tp-1/en-yo/a-mano.jpg";
+    B.bucket.set(normal, 100);
+    B.escrituras.length = 0;
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, normal)).toEqual({ ok: false, error: "Esa foto no es de tu entrega." });
+    expect(B.escrituras).toEqual([]);
+    expect(almacen.leerObjeto).not.toHaveBeenCalled();
+    expect(almacen.borrarFoto).not.toHaveBeenCalled();
+  });
+
+  it("confirmarFoto rechaza una subida de otra entrega", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    d("docenteEntrega").push({ id: "en-compa", tpId: "tp-1", estudianteId: "e-compa", estado: "BORRADOR", entregadaAt: null, tarde: false, reentregaHabilitada: false });
+    const ajena = "registro-docente/tp-subidas/tp-1/en-compa/x.jpg";
+    B.bucket.set(ajena, 100);
+    B.escrituras.length = 0;
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, ajena)).toMatchObject({ ok: false });
+    expect(B.escrituras).toEqual([]);
+  });
+
+  it("un TP escrito sigue firmando y confirmando con la clave de siempre", async () => {
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/[^/]+\.jpg$/);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(d("docenteEntregaArchivo")[0]!.clave).toBe(clave);
+    // Y una subida del prefijo de fotografía no le sirve.
+    const subida = "registro-docente/tp-subidas/tp-1/en-yo/x.jpg";
+    B.bucket.set(subida, 100);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, subida)).toMatchObject({ ok: false });
+  });
+
   it("verTp muestra tipo, epígrafe y datos de toma de cada foto", async () => {
     ponerFotografia();
     entregaConFotos("BORRADOR", 1);

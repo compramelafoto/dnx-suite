@@ -9,7 +9,9 @@ import {
   MAX_FOTOS_ENTREGA,
   TIPOS_FOTO,
   claveDeFoto,
+  claveDeSubidaFoto,
   esClaveDeEntrega,
+  esClaveDeSubidaEntrega,
   esTarde,
   extensionDeTipoFoto,
   leerTipoTp,
@@ -302,7 +304,10 @@ export async function pedirSubidaFoto(
   const entrega = p.entrega!;
   const cuantas = await prisma.docenteEntregaArchivo.count({ where: { entregaId: entrega.id } });
   if (cuantas >= MAX_FOTOS_ENTREGA) return { ok: false, error: ERR.MAXIMO };
-  const clave = claveDeFoto(p.ctx.tp.id, entrega.id, randomUUID(), tipo);
+  // TP de fotografía: el original (con GPS) va al prefijo de subidas, que vence solo en R2 si la
+  // confirmación no llega nunca. Un TP escrito sube directo a la clave definitiva, como siempre.
+  const nuevaClave = p.ctx.tp.tipo === "FOTOGRAFIA" ? claveDeSubidaFoto : claveDeFoto;
+  const clave = nuevaClave(p.ctx.tp.id, entrega.id, randomUUID(), tipo);
   return { ok: true, clave, url: await urlSubidaFoto(clave, tipo, tamano) };
 }
 
@@ -315,7 +320,11 @@ export async function confirmarFoto(codigo: string, userId: number, claveOrigina
   if (!p.ok) return p;
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.CLAVE_AJENA };
-  if (!esClaveDeEntrega(claveOriginal, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
+  const limpiar = p.ctx.tp.tipo === "FOTOGRAFIA";
+  // Fotografía: sólo una subida de SU entrega (nunca una clave definitiva, que no pasaría por la
+  // limpieza). Escrito: la clave definitiva de su entrega, como siempre.
+  const deSuEntrega = limpiar ? esClaveDeSubidaEntrega : esClaveDeEntrega;
+  if (!deSuEntrega(claveOriginal, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
 
   const ya = await prisma.docenteEntregaArchivo.findFirst({ where: { clave: claveOriginal } });
   if (ya) return ya.entregaId === entrega.id ? { ok: true } : { ok: false, error: ERR.CLAVE_AJENA };
@@ -348,8 +357,8 @@ export async function confirmarFoto(codigo: string, userId: number, claveOrigina
   let clave = claveOriginal;
   let tamanoFinal = tamano;
   let datosToma: DatosToma | null = null;
-  const limpiar = p.ctx.tp.tipo === "FOTOGRAFIA";
   if (limpiar) {
+    // La limpia va bajo el prefijo normal (`registro-docente/tp/…`), nunca bajo el de subidas.
     clave = claveDeFoto(p.ctx.tp.id, entrega.id, `l-${createHash("sha256").update(claveOriginal).digest("hex").slice(0, 32)}`, tipo);
     try {
       const limpia = await limpiarFoto(await leerObjeto(claveOriginal), tipo);

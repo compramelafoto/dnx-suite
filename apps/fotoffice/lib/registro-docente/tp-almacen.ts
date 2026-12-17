@@ -17,6 +17,7 @@ import {
   TIPOS_FOTO,
   esClaveDeFotoTp,
   esClaveDeMaterialGeneral,
+  esClaveDeSubidaFotoTp,
   extensionDeTipoFoto,
   extensionDeTipoMaterial,
 } from "./tp";
@@ -40,9 +41,18 @@ function claveSegura(clave: string): string {
   return clave;
 }
 
+/**
+ * Una foto guardada o la subida (todavía sin limpiar) de un TP de fotografía. Sólo para subir,
+ * medir, leer y borrar: nunca se firma una vista ni se guarda la versión limpia en una subida.
+ */
+function claveOSubidaSegura(clave: string): string {
+  if (!esClaveDeFotoTp(clave) && !esClaveDeSubidaFotoTp(clave)) throw new Error("La clave de la foto no es válida.");
+  return clave;
+}
+
 /** PUT firmado por 10 min con tipo y tamaño dentro de la firma. */
 export async function urlSubidaFoto(clave: string, tipo: string, tamano: number): Promise<string> {
-  claveSegura(clave);
+  claveOSubidaSegura(clave);
   if (!(TIPOS_FOTO as readonly string[]).includes(tipo)) {
     throw new Error("Ese tipo de archivo no se puede subir. Usá JPG, PNG o WebP.");
   }
@@ -78,7 +88,7 @@ export async function urlVistaFoto(clave: string): Promise<string> {
 export async function tamanoFoto(clave: string): Promise<number | null> {
   try {
     const r = await clienteR2Privado().send(
-      new HeadObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave) }),
+      new HeadObjectCommand({ Bucket: bucketR2Privado(), Key: claveOSubidaSegura(clave) }),
     );
     return typeof r.ContentLength === "number" ? r.ContentLength : null;
   } catch (err) {
@@ -105,7 +115,7 @@ export async function guardarFotoLimpia(clave: string, tipo: string, bytes: Uint
 export async function borrarFoto(clave: string): Promise<void> {
   try {
     await clienteR2Privado().send(
-      new DeleteObjectCommand({ Bucket: bucketR2Privado(), Key: claveSegura(clave) }),
+      new DeleteObjectCommand({ Bucket: bucketR2Privado(), Key: claveOSubidaSegura(clave) }),
     );
   } catch (err) {
     if (esNoEncontrado(err)) return;
@@ -166,9 +176,9 @@ export async function borrarMaterial(clave: string): Promise<void> {
   }
 }
 
-/** Lee los bytes de una foto de entrega o de un material (nada más). */
+/** Lee los bytes de una foto de entrega, de su subida sin limpiar o de un material (nada más). */
 export async function leerObjeto(clave: string): Promise<Uint8Array> {
-  if (!esClaveDeFotoTp(clave) && !esClaveDeMaterialGeneral(clave)) {
+  if (!esClaveDeFotoTp(clave) && !esClaveDeSubidaFotoTp(clave) && !esClaveDeMaterialGeneral(clave)) {
     throw new Error("La clave del archivo no es válida.");
   }
   const r = await clienteR2Privado().send(new GetObjectCommand({ Bucket: bucketR2Privado(), Key: clave }));

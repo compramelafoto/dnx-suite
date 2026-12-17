@@ -155,3 +155,24 @@ describe("material del TP", () => {
     expect(H.send).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("subidas de un TP de fotografía", () => {
+  const SUBIDA = "registro-docente/tp-subidas/tp1/ent1/foto1.jpg";
+  it("se firma el PUT, se mide, se lee y se borra una subida", async () => {
+    await A.urlSubidaFoto(SUBIDA, "image/jpeg", 10);
+    expect(H.firmar.mock.calls[0][1].input.Key).toBe(SUBIDA);
+    H.send.mockResolvedValueOnce({ ContentLength: 10 });
+    expect(await A.tamanoFoto(SUBIDA)).toBe(10);
+    H.send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array([1]) } });
+    expect(await A.leerObjeto(SUBIDA)).toEqual(new Uint8Array([1]));
+    H.send.mockResolvedValueOnce({});
+    await A.borrarFoto(SUBIDA);
+    expect(H.send.mock.calls.at(-1)![0].input.Key).toBe(SUBIDA);
+  });
+  it("nunca se firma una vista ni se guarda la versión limpia en una subida", async () => {
+    await expect(A.urlVistaFoto(SUBIDA)).rejects.toThrow();
+    await expect(A.guardarFotoLimpia(SUBIDA, "image/jpeg", new Uint8Array([1]))).rejects.toThrow();
+    expect(H.firmar).not.toHaveBeenCalled();
+    expect(H.send).not.toHaveBeenCalled();
+  });
+});
