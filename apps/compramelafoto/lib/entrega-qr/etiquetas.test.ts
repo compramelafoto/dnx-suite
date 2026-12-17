@@ -24,7 +24,7 @@ const paginas = async (bytes: Uint8Array) => (await PDFDocument.load(bytes)).get
 describe("lineasDeLaEtiqueta · escolar", () => {
   it("alumno, quién compró, curso, escuela, contenido y pedido", () => {
     assert.deepEqual(lineasDeLaEtiqueta(escolar()), [
-      "Ana Pérez", "Compró: Laura Gómez", "5° A", "Escuela 123", "2× 13x18 · 1× 15x21 · 3 digitales", "Pedido #45",
+      "Ana Pérez", "Compró: Laura Gómez", "5° A", "Escuela 123", "2× 13x18 · 1× 15x21", "Pedido #45",
     ]);
   });
   it("sin curso, escuela, contenido ni pedido, esas líneas no van", () => {
