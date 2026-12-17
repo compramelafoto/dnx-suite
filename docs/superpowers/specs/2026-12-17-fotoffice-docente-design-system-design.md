@@ -87,6 +87,7 @@ Son variables CSS con el prefijo `--doc-*`. Se definen bajo una clase contenedor
 | Primario (verde agua) | `#0f766e` (botones, activo); claro `#14b8a6`; suave `#ccfbf1` |
 | Peligro (coral) | `#e11d48`; suave `#fff1f2`; acento `#fb7185` |
 | Aviso (ámbar) | `#b45309`; claro `#fbbf24`; suave `#fef3c7` |
+| Fondo del aviso (toast) | `#134e4a` (tomado de la maqueta aprobada) |
 | Información (celeste) | `#0369a1`; suave `#e0f2fe` |
 | Texto de botón secundario | `#44403c` (tomado de la maqueta aprobada) |
 | Piedra (etiqueta neutra) | `#57534e`; suave `#f5f5f4` (tomados de la maqueta aprobada) |

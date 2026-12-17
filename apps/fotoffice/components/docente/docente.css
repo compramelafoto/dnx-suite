@@ -30,6 +30,9 @@
   --doc-aviso-claro: #fbbf24;
   --doc-aviso-suave: #fef3c7;
 
+  /* Fondo del aviso (toast), tomado de la maqueta aprobada */
+  --doc-aviso-fondo: #134e4a;
+
   /* Información (celeste) */
   --doc-info: #0369a1;
   --doc-info-suave: #e0f2fe;

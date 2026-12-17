@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { Boton } from "./boton";
 
@@ -17,6 +17,7 @@ type Props = {
 export function ConfirmarBorrado({ abierto, titulo, detalle, pendiente = false, onConfirmar, onCancelar }: Props) {
   const dialogo = useRef<HTMLDialogElement>(null);
   const cancelar = useRef<HTMLButtonElement>(null);
+  const idTitulo = useId();
 
   useEffect(() => {
     const el = dialogo.current;
@@ -31,7 +32,7 @@ export function ConfirmarBorrado({ abierto, titulo, detalle, pendiente = false, 
   return (
     <dialog
       ref={dialogo}
-      aria-labelledby="confirmar-borrado-titulo"
+      aria-labelledby={idTitulo}
       // Escape dispara «cancel»: lo frenamos para que el cierre lo decida quien lo usa.
       onCancel={(e) => {
         e.preventDefault();
@@ -42,20 +43,14 @@ export function ConfirmarBorrado({ abierto, titulo, detalle, pendiente = false, 
       <div className="mb-2.5 flex size-10 items-center justify-center rounded-xl bg-[var(--doc-peligro-suave)] text-[var(--doc-peligro)]">
         <Trash2 aria-hidden className="size-5" />
       </div>
-      <h2 id="confirmar-borrado-titulo" className="text-[15px] font-bold">
+      <h2 id={idTitulo} className="text-[15px] font-bold">
         {titulo}
       </h2>
       {detalle ? <p className="mt-1.5 text-[12.5px] text-[var(--doc-texto-2)]">{detalle}</p> : null}
       <div className="mt-3.5 flex justify-end gap-2">
-        <button
-          ref={cancelar}
-          type="button"
-          disabled={pendiente}
-          onClick={onCancelar}
-          className="inline-flex min-h-10 items-center justify-center rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-3.5 py-2 text-[13px] font-semibold text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] motion-reduce:transition-none disabled:opacity-50 sm:min-h-0"
-        >
+        <Boton ref={cancelar} variante="secundario" disabled={pendiente} onClick={onCancelar}>
           Cancelar
-        </button>
+        </Boton>
         <Boton variante="peligro" disabled={pendiente} onClick={onConfirmar}>
           Borrar
         </Boton>

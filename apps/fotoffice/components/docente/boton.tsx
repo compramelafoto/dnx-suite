@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from "react";
+import type { ButtonHTMLAttributes, Ref } from "react";
 import type { LucideIcon } from "lucide-react";
 
 type Variante = "primario" | "secundario" | "peligro";
@@ -13,6 +13,8 @@ const VARIANTES: Record<Variante, string> = {
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variante: Variante;
   icono?: LucideIcon;
+  /** React 19: el ref llega como prop común. */
+  ref?: Ref<HTMLButtonElement>;
 };
 
 /** Botón con texto del design system docente. No usa fo-btn: trae su propia forma y color. */

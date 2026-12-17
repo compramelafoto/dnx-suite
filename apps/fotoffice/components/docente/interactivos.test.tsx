@@ -75,4 +75,17 @@ describe("BotonBorrar", () => {
   it("usa Borrar por defecto", () => {
     expect(html(<BotonBorrar pregunta="¿Borrar?" onConfirmar={noop} />)).toContain('aria-label="Borrar"');
   });
+
+  it("con conTexto dibuja el texto visible de la etiqueta con ícono", () => {
+    const h = html(<BotonBorrar conTexto etiqueta="Borrar la planificación" pregunta="¿Borrar la planificación?" onConfirmar={noop} />);
+    expect(h).toMatch(/>Borrar la planificación<\/button>/);
+    expect(h).toContain("<svg");
+    expect(h).not.toContain("aria-label");
+  });
+
+  it("el detalle llega al cuadro de confirmación", () => {
+    expect(
+      html(<ConfirmarBorrado abierto titulo="¿Borrar la planificación?" detalle="Se borran las unidades." onConfirmar={noop} onCancelar={noop} />),
+    ).toContain("Se borran las unidades.");
+  });
 });

@@ -50,7 +50,7 @@ export function AvisoProvider({ children }: { children: ReactNode }) {
         {aviso ? (
           <div
             key={aviso.id}
-            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-[#134e4a] px-3.5 py-2.5 text-[13px] text-white shadow-[var(--doc-sombra-dialogo)]"
+            className="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl bg-[var(--doc-aviso-fondo)] px-3.5 py-2.5 text-[13px] text-white shadow-[var(--doc-sombra-dialogo)]"
           >
             <Check aria-hidden className="size-4 shrink-0" />
             <span>{aviso.texto}</span>
