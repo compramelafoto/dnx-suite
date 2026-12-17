@@ -4,9 +4,9 @@ import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { fechaArgentina, resumirAsistencia } from "@/lib/registro-docente/asistencia";
-import { tpsDelCurso } from "@/lib/registro-docente/tp-servidor";
 import { claseDelDia } from "@/lib/registro-docente/avance-servidor";
 import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
+import { tpsDelCurso } from "@/lib/registro-docente/tp-servidor";
 import { Avisos } from "../../_componentes/avisos";
 import { CursoNav } from "../../_componentes/curso-nav";
 import { PegarPadron } from "../../_componentes/pegar-padron";
@@ -26,11 +26,11 @@ export default async function CursoPage({
   const { error, ok } = await searchParams;
   const curso = await obtenerCurso(workspace.id, id);
   if (!curso) notFound();
-  const [asistencia, tps, planes, hoy] = await Promise.all([
+  const [asistencia, planes, hoy, tps] = await Promise.all([
     asistenciaDelCurso(curso.id),
-    tpsDelCurso(workspace.id, curso.id),
     listarPlanificaciones(workspace.id),
     claseDelDia(workspace.id, curso.id, fechaArgentina()),
+    tpsDelCurso(workspace.id, curso.id),
   ]);
   const nombrePeriodo = new Map(curso.reglas.valores.periodos.map((p) => [p.clave, p.nombre]));
   const activos = curso.estudiantes.filter((e) => !e.bajaAt).length;
