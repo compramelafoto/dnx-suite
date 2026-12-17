@@ -1,0 +1,61 @@
+/*
+ * Design system docente «Cuaderno cálido».
+ * Los tokens --doc-* solo valen dentro de .fo-docente (layout de registro-docente).
+ */
+.fo-docente {
+  /* Fondo y superficies */
+  --doc-fondo: #fbf8f3;
+  --doc-superficie: #ffffff;
+  --doc-borde: #efe7da;
+  --doc-borde-campo: #e7dfd2;
+  --doc-barra: #f3ece1;
+
+  /* Texto */
+  --doc-texto: #1f2937;
+  --doc-texto-2: #78716c;
+  --doc-tenue: #a8a29e;
+
+  /* Primario (verde agua) */
+  --doc-primario: #0f766e;
+  --doc-primario-claro: #14b8a6;
+  --doc-primario-suave: #ccfbf1;
+
+  /* Peligro (coral) */
+  --doc-peligro: #e11d48;
+  --doc-peligro-suave: #fff1f2;
+  --doc-peligro-acento: #fb7185;
+
+  /* Aviso (ámbar) */
+  --doc-aviso: #b45309;
+  --doc-aviso-claro: #fbbf24;
+  --doc-aviso-suave: #fef3c7;
+
+  /* Información (celeste) */
+  --doc-info: #0369a1;
+  --doc-info-suave: #e0f2fe;
+
+  /* Etiqueta de TP (coral suave) */
+  --doc-tp-suave: #ffe4e6;
+  --doc-tp: #be123c;
+
+  /* Asistencia */
+  --doc-asist-presente: #14b8a6;
+  --doc-asist-tarde: #fbbf24;
+  --doc-asist-ausente: #fb7185;
+  --doc-asist-sin-dato: #e7dfd2;
+
+  /* Radios */
+  --doc-radio-tarjeta: 18px;
+  --doc-radio-campo: 10px;
+  --doc-radio-etiqueta: 999px;
+
+  /* Sombras (la tarjeta no lleva: solo borde) */
+  --doc-sombra-dialogo: 0 20px 50px -12px rgba(0, 0, 0, 0.25);
+  --doc-sombra-pestana: 0 1px 3px rgba(0, 0, 0, 0.08);
+
+  /* Separador de filas */
+  --doc-separador: 1px dashed #efe7da;
+
+  background: var(--doc-fondo);
+  color: var(--doc-texto);
+}
