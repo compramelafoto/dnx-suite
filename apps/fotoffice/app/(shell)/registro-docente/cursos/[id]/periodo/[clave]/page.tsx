@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { Pestanas } from "@/components/docente/pestanas";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { notasDelPeriodo, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { formatearNota } from "@/lib/registro-docente/notas";
@@ -92,6 +93,13 @@ export default async function PeriodoPage({
         }
       />
       <CursoNav cursoId={curso.id} activa="periodo" periodos={periodos} periodoActivo={clave} />
+      {/* «Trimestres» junta los períodos: acá se cambia de uno a otro. */}
+      {!esFinal && periodos.length > 1 ? (
+        <Pestanas
+          etiqueta="Períodos"
+          items={periodos.map((p) => ({ href: `${base}/periodo/${p.clave}`, texto: p.nombre, activa: p.clave === clave }))}
+        />
+      ) : null}
       <Avisos error={sp.error} ok={sp.ok} />
 
       {periodo && (periodo.desde || periodo.cargaDesde) ? (

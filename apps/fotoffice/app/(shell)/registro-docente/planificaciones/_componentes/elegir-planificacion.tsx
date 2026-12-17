@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Boton } from "@/components/docente/boton";
+import { Selector } from "@/components/docente/selector";
 import { engancharCursoAction } from "../planificacion-actions";
 import { MensajeError, useAccion } from "./usar-accion";
 
@@ -31,29 +33,27 @@ export function ElegirPlanificacion({
   );
   return (
     <form
-      className="flex flex-wrap items-end gap-2"
+      className="flex flex-wrap items-center gap-2"
       onSubmit={(e) => {
         e.preventDefault();
         correr(() => engancharCursoAction(cursoId, elegida || null));
       }}
     >
-      <label className="min-w-[16rem] flex-1">
-        <span className="fo-label">Planificación que sigue el curso</span>
-        <select value={elegida} onChange={(e) => setElegida(e.target.value)} className="fo-input w-full">
-          <option value="">Ninguna</option>
-          {parecidas.length && otras.length ? (
-            <>
-              <optgroup label="De la misma materia y año">{parecidas.map(opcion)}</optgroup>
-              <optgroup label="Otras">{otras.map(opcion)}</optgroup>
-            </>
-          ) : (
-            [...parecidas, ...otras].map(opcion)
-          )}
-        </select>
-      </label>
-      <button className="fo-btn fo-btn-secondary text-sm" disabled={pendiente || elegida === (actual ?? "")}>
+      {/* El título «Planificación que sigue el curso» ya lo pone la tarjeta. */}
+      <Selector aria-label="Planificación que sigue el curso" value={elegida} onChange={(e) => setElegida(e.target.value)}>
+        <option value="">Ninguna</option>
+        {parecidas.length && otras.length ? (
+          <>
+            <optgroup label="De la misma materia y año">{parecidas.map(opcion)}</optgroup>
+            <optgroup label="Otras">{otras.map(opcion)}</optgroup>
+          </>
+        ) : (
+          [...parecidas, ...otras].map(opcion)
+        )}
+      </Selector>
+      <Boton type="submit" variante="secundario" disabled={pendiente || elegida === (actual ?? "")}>
         {pendiente ? "Guardando…" : "Usar esta"}
-      </button>
+      </Boton>
       <div className="w-full">
         <MensajeError error={error} />
       </div>

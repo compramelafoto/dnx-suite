@@ -5,9 +5,10 @@ import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { asistenciaDelCurso, obtenerCurso } from "@/lib/registro-docente/servidor";
 import { resumirAsistencia, ESTADOS_ASISTENCIA, ESTADO_ETIQUETA } from "@/lib/registro-docente/asistencia";
 import { resolverReglas } from "@/lib/registro-docente/reglas";
-import { borrarEstudianteAction, editarEstudianteAction } from "../../../../actions";
+import { editarEstudianteAction } from "../../../../actions";
 import { Avisos } from "../../../../_componentes/avisos";
 import { ReglasEditor } from "../../../../_componentes/reglas-editor";
+import { BorrarDelPadron } from "../../fila-padron";
 
 export const dynamic = "force-dynamic";
 
@@ -106,11 +107,10 @@ export default async function EstudiantePage({
       </section>
 
       {puedeEditar ? (
-        <form action={borrarEstudianteAction} className="text-sm">
-          <input type="hidden" name="estudianteId" value={e.id} />
-          <input type="hidden" name="cursoId" value={curso.id} />
-          <button className="fo-btn fo-btn-danger-outline text-sm">Borrar del padrón (sólo si se cargó por error)</button>
-        </form>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <BorrarDelPadron cursoId={curso.id} estudianteId={e.id} nombre={`${e.apellido}${e.nombre ? `, ${e.nombre}` : ""}`} />
+          <span className="text-[var(--doc-texto-2)]">Sólo si se cargó por error.</span>
+        </div>
       ) : null}
     </div>
   );

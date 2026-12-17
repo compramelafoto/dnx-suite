@@ -1,7 +1,12 @@
-import Link from "next/link";
+import { Pestanas } from "@/components/docente/pestanas";
 import type { Periodo } from "@/lib/registro-docente/reglas";
 
-/** Pestañas de un curso. Server component: sólo enlaces. */
+/**
+ * Pestañas de un curso. Server component: sólo enlaces.
+ * Los períodos se juntan en «Trimestres» (lleva al primero; la página del período tiene sus propias
+ * pestañas chicas para cambiar de uno a otro). «Pasar lista» y «Libro de temas» van en la cabecera
+ * del curso.
+ */
 export function CursoNav({
   cursoId,
   activa,
@@ -14,21 +19,15 @@ export function CursoNav({
   periodoActivo?: string;
 }) {
   const base = `/registro-docente/cursos/${cursoId}`;
-  const tab = (on: boolean) =>
-    `rounded-full border px-3 py-1.5 text-sm ${on ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] font-medium text-[var(--fo-text)]" : "border-[var(--fo-border)] text-[var(--fo-muted)] hover:text-[var(--fo-text)]"}`;
-  return (
-    <nav aria-label="Secciones del curso" className="flex flex-wrap gap-2">
-      <Link href={base} className={tab(activa === "padron")}>Padrón</Link>
-      <Link href={`${base}/notas`} className={tab(activa === "notas")}>Planilla de notas</Link>
-      {periodos.map((p) => (
-        <Link key={p.clave} href={`${base}/periodo/${p.clave}`} className={tab(activa === "periodo" && periodoActivo === p.clave)}>
-          {p.nombre}
-        </Link>
-      ))}
-      <Link href={`${base}/periodo/FINAL`} className={tab(activa === "periodo" && periodoActivo === "FINAL")}>Nota final</Link>
-      <Link href={`${base}/reglas`} className={tab(activa === "reglas")}>Reglas</Link>
-      <Link href={`${base}/datos`} className={tab(activa === "datos")}>Datos del curso</Link>
-      <Link href="/registro-docente/asistencia" className={tab(false)}>Pasar lista ↗</Link>
-    </nav>
-  );
+  const enFinal = activa === "periodo" && periodoActivo === "FINAL";
+  const primero = periodos[0];
+  const items = [
+    { href: base, texto: "Padrón", activa: activa === "padron" },
+    { href: `${base}/notas`, texto: "Notas", activa: activa === "notas" },
+    ...(primero ? [{ href: `${base}/periodo/${primero.clave}`, texto: "Trimestres", activa: activa === "periodo" && !enFinal }] : []),
+    { href: `${base}/periodo/FINAL`, texto: "Nota final", activa: enFinal },
+    { href: `${base}/reglas`, texto: "Reglas", activa: activa === "reglas" },
+    { href: `${base}/datos`, texto: "Datos", activa: activa === "datos" },
+  ];
+  return <Pestanas etiqueta="Secciones del curso" items={items} />;
 }
