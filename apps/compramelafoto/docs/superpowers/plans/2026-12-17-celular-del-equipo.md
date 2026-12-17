@@ -160,9 +160,13 @@
 - Create: `apps/compramelafoto/app/equipo/vincular/[codigo]/page.tsx`.
 
 **Comportamiento (exacto):**
-- Sin vínculo (`GET /api/equipo/yo` → false): título «Este celular no está vinculado», texto «Pedile a quien tiene la sesión en la PC que abra Configuración → Celulares del equipo → Vincular un celular.», botón «Escanear código de vinculación». Si la app no está instalada (`!matchMedia("(display-mode: standalone)").matches && !navigator.standalone`), arriba un recuadro «Instalala primero» con los pasos: iPhone, «Compartir → Agregar a inicio»; Android, «⋮ → Instalar app».
+- Sin vínculo (`GET /api/equipo/yo` → false): título «Este celular no está vinculado», texto «Pedile a quien tiene la sesión en la PC que abra Configuración → Celulares del equipo → Vincular un celular.», botón «Escanear código de vinculación». En iPhone, si no está instalada, el texto agrega «Primero instalala: el vínculo se guarda en la app.».
 - Al leer: `tipoDeQrEscaneado`. Con VINCULO → `POST /api/equipo/vincular` → «Listo, <nombre>. Ya podés escanear sobres de <fotógrafo>.». Con SOBRE → `GET /api/e/<codigo>` y mostrar `<SobreQr vistaInicial={vista} />` dentro de la app, con botón fijo abajo «Escanear otro». Con OTRO → «Este QR no es de un sobre.» y sigue la cámara.
-- Vinculado: encabezado «<nombre> · <fotógrafo>» y la cámara abierta con «Escaneá un sobre».
+- **Aviso de instalación (pedido por Daniel, 17/12):** siempre que la app se abra fuera de la app instalada (no `standalone`), vinculada o no, arriba de todo aparece un recuadro «Instalá Sobres en tu teléfono»:
+  - Android/Chrome: escuchar `beforeinstallprompt`, guardar el evento y mostrar el botón «Instalar en el teléfono», que llama a `prompt()`. Si el evento no llega (otro navegador), mostrar «Menú ⋮ → Instalar app».
+  - iPhone: no hay instalación por botón. Texto «Tocá el botón Compartir (el cuadrado con la flecha para arriba) y después “Agregar a inicio”.», con el ícono de compartir dibujado en SVG.
+  - Se oculta al instalarse (evento `appinstalled`) y en modo `standalone`. Botón «Ahora no», que lo esconde por 7 días (`localStorage`).
+- Vinculado: encabezado «<nombre> · <fotógrafo>» y la cámara abierta con «Escaneá un sobre»
 - Sin permiso de cámara: «Necesito la cámara para leer los sobres. Habilitala en los ajustes del navegador.».
 - `/equipo/vincular/[codigo]`: si es la app instalada, o Android, hace el POST y redirige a `/equipo`. Si es iPhone fuera de la app: «Abrí la app Sobres y escaneá el código desde ahí.», **sin** gastar el código.
 
