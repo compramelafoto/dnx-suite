@@ -1,17 +1,17 @@
 import Link from "next/link";
-import { BookOpen, Plus, Save, Trash2 } from "lucide-react";
+import { BookOpen, Plus, Save } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Boton } from "@/components/docente/boton";
-import { BotonIcono } from "@/components/docente/boton-icono";
 import { Tarjeta } from "@/components/docente/tarjeta";
 import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { materiasDelEspacio } from "@/lib/registro-docente/servidor";
 import { CRITERIOS_FOTO, CRITERIOS_TP, MAX_CARACTERES_REGLA, MAX_REGLAS, type ClaveCriterio } from "@/lib/registro-docente/tp-ia";
 import { preferenciasDe, reglasDe } from "@/lib/registro-docente/tp-ia-aprendizaje";
+import { BorrarRegla } from "./borrar-regla";
 import { Avisos, type ConAvisos } from "../_componentes/avisos";
 import { AYUDA_CAMPO, CAMPO, CASILLA, ETIQUETA_CAMPO } from "../_componentes/campos";
-import { agregarReglaAction, borrarReglaAction, editarReglaAction, guardarPreferenciasAction } from "./actions";
+import { agregarReglaAction, editarReglaAction, guardarPreferenciasAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -22,19 +22,22 @@ const FILA_CRITERIO = "flex min-h-10 items-start gap-2 py-1 sm:min-h-0";
 
 /** Una regla guardada: se corrige el texto y «Guardar», o se borra con el cesto. */
 function FilaRegla({ regla, tipo }: { regla: { id: string; texto: string }; tipo?: "FOTOGRAFIA" }) {
+  // El cesto va fuera del formulario de edición: su formulario escondido no puede anidarse en él.
   return (
-    <form action={editarReglaAction} className="flex flex-wrap items-start gap-2">
-      {tipo ? <input type="hidden" name="tipo" value={tipo} /> : null}
-      <input type="hidden" name="id" value={regla.id} />
-      <label className="min-w-0 flex-1 basis-56">
-        <span className="sr-only">Regla</span>
-        <textarea name="texto" rows={2} maxLength={MAX_CARACTERES_REGLA} defaultValue={regla.texto} className={CAMPO} />
-      </label>
-      <Boton type="submit" variante="secundario" icono={Save}>
-        Guardar
-      </Boton>
-      <BotonIcono type="submit" formAction={borrarReglaAction} icono={Trash2} etiqueta="Borrar" peligro />
-    </form>
+    <div className="flex flex-wrap items-start gap-2">
+      <form action={editarReglaAction} className="flex min-w-0 flex-1 basis-56 flex-wrap items-start gap-2">
+        {tipo ? <input type="hidden" name="tipo" value={tipo} /> : null}
+        <input type="hidden" name="id" value={regla.id} />
+        <label className="min-w-0 flex-1 basis-56">
+          <span className="sr-only">Regla</span>
+          <textarea name="texto" rows={2} maxLength={MAX_CARACTERES_REGLA} defaultValue={regla.texto} className={CAMPO} />
+        </label>
+        <Boton type="submit" variante="secundario" icono={Save}>
+          Guardar
+        </Boton>
+      </form>
+      <BorrarRegla id={regla.id} tipo={tipo} />
+    </div>
   );
 }
 

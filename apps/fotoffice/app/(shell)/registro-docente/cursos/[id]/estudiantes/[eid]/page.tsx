@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/page-header";
 import { Ayuda } from "@/components/docente/ayuda";
 import { Boton } from "@/components/docente/boton";
 import { Etiqueta } from "@/components/docente/etiqueta";
-import { Selector } from "@/components/docente/selector";
 import { Tarjeta } from "@/components/docente/tarjeta";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { asistenciaDelCurso, obtenerCurso } from "@/lib/registro-docente/servidor";

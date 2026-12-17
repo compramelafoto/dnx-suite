@@ -108,7 +108,7 @@ export function itemsInstitucion({
     {
       href: "/workspace/configuracion/cobros",
       label: "Cobros",
-      description: "Cómo cobra la institución y en qué cuenta entra la plata.",
+      description: "Cómo cobra la institución y en qué cuenta entra el dinero.",
       icon: Wallet2,
       activeMatch: "under",
     },

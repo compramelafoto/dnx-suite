@@ -144,11 +144,11 @@ export default async function CuentasCursoPage({
                           <td className="p-2">
                             {e.estado === "INVITADO" || e.estado === "INVITACION_VENCIDA" || e.estado === "ENVIO_FALLIDO" ? (
                               <div className="flex flex-wrap justify-end gap-1.5 sm:flex-nowrap">
-                                <Boton type="submit" form="form-reenviar" name="reenviar" value={e.estudianteId} variante="secundario" icono={Send} title="Reenviar" className="px-2.5 sm:px-3.5">
+                                <Boton type="submit" form="form-reenviar" name="reenviar" value={e.estudianteId} variante="secundario" icono={Send} title="Reenviar" className="min-w-10 px-2.5 sm:min-w-0 sm:px-3.5">
                                   <span className={TEXTO_DE_FILA}>Reenviar</span>
                                 </Boton>
                                 {e.estado === "INVITADO" ? (
-                                  <Boton type="submit" form="form-anular" name="estudianteId" value={e.estudianteId} variante="secundario" icono={X} title="Anular" className="px-2.5 sm:px-3.5">
+                                  <Boton type="submit" form="form-anular" name="estudianteId" value={e.estudianteId} variante="secundario" icono={X} title="Anular" className="min-w-10 px-2.5 sm:min-w-0 sm:px-3.5">
                                     <span className={TEXTO_DE_FILA}>Anular</span>
                                   </Boton>
                                 ) : null}
