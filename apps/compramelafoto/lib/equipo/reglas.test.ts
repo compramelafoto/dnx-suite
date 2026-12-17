@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 
 import {
   COOKIE_EQUIPO,
+  NO_ES_UN_SOBRE,
+  esIphoneFueraDeLaApp,
+  queHacerConElQr,
   DURACION_VINCULO_DIAS,
   MAX_CELULARES,
   VIDA_CODIGO_MIN,
@@ -88,5 +91,35 @@ describe("tipoDeQrEscaneado", () => {
     assert.deepEqual(tipoDeQrEscaneado("hola"), { tipo: "OTRO" });
     assert.deepEqual(tipoDeQrEscaneado(""), { tipo: "OTRO" });
     assert.deepEqual(tipoDeQrEscaneado("https://compramelafoto.com/q/a/b"), { tipo: "OTRO" });
+  });
+});
+
+describe("esIphoneFueraDeLaApp", () => {
+  const IPHONE =
+    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1";
+  const IPAD = "Mozilla/5.0 (iPad; CPU OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148";
+  const ANDROID =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+  it("iPhone en Safari → true", () => assert.equal(esIphoneFueraDeLaApp(IPHONE, false), true));
+  it("iPad en Safari → true", () => assert.equal(esIphoneFueraDeLaApp(IPAD, false), true));
+  it("Android fuera de la app → false", () => assert.equal(esIphoneFueraDeLaApp(ANDROID, false), false));
+  it("iPhone dentro de la app → false", () => assert.equal(esIphoneFueraDeLaApp(IPHONE, true), false));
+  it("UA vacío → false", () => assert.equal(esIphoneFueraDeLaApp("", false), false));
+});
+
+describe("queHacerConElQr", () => {
+  const origen = "https://www.compramelafoto.com";
+  it("QR de otro sitio o texto: avisa y no abre nada", () => {
+    assert.equal(NO_ES_UN_SOBRE, "Este QR no es de un sobre.");
+    assert.deepEqual(queHacerConElQr("https://otro.com/q/abc", origen), { accion: "AVISAR", texto: NO_ES_UN_SOBRE });
+    assert.deepEqual(queHacerConElQr("WIFI:S:casa;P:1234;;", origen), { accion: "AVISAR", texto: NO_ES_UN_SOBRE });
+    assert.deepEqual(queHacerConElQr("https://www.compramelafoto.com/fotografo/pedidos", origen), {
+      accion: "AVISAR",
+      texto: NO_ES_UN_SOBRE,
+    });
+  });
+  it("sobre y vínculo", () => {
+    assert.deepEqual(queHacerConElQr(`${origen}/q/abc`, origen), { accion: "ABRIR_SOBRE", codigo: "abc" });
+    assert.deepEqual(queHacerConElQr(`${origen}/equipo/vincular/XYZ`, origen), { accion: "VINCULAR", codigo: "XYZ" });
   });
 });

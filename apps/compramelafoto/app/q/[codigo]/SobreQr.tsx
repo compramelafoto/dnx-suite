@@ -22,8 +22,11 @@ const SIN_DESCARGAS = "Las descargas de este pedido ya no están disponibles. Co
  * Pantalla única del QR de entrega. La página le pasa la vista ya armada para quien escanea (sin
  * efectos); al montar se vuelve a pedir `GET /api/e/<codigo>`, que es donde se registra «En poder de
  * la escuela» cuando abre un organizador con sesión. Las acciones las vuelve a autorizar la API.
+ *
+ * `enLaApp`: dentro de la app «Sobres» del celular del equipo, sin alto de pantalla completa y con
+ * lugar abajo para el botón fijo «Escanear otro». En `/q/` se ve igual que siempre.
  */
-export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre }) {
+export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicial: VistaDelSobre; enLaApp?: boolean }) {
   const [vista, setVista] = useState(vistaInicial);
   const [enviando, setEnviando] = useState<Accion | null>(null);
   const [mensaje, setMensaje] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
@@ -123,7 +126,7 @@ export default function SobreQr({ vistaInicial }: { vistaInicial: VistaDelSobre 
   const botones: Accion[] = enCurso ? vista.acciones : [];
 
   return (
-    <div className="min-h-screen bg-[#f9fafb] px-4 py-8">
+    <div className={enLaApp ? "px-4 pb-28 pt-4" : "min-h-screen bg-[#f9fafb] px-4 py-8"}>
       <div className="mx-auto max-w-lg rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
         <p className="mb-1 text-xs uppercase tracking-wide text-gray-500">{encabezado}</p>
         <h1 className="text-2xl font-bold text-gray-900">{titulo}</h1>

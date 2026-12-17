@@ -99,3 +99,31 @@ export function tipoDeQrEscaneado(texto: string, origen?: string): QrEscaneado {
   if (sobre) return { tipo: "SOBRE", codigo: sobre };
   return OTRO;
 }
+
+/**
+ * iPhone (o iPad/iPod) abierto en el navegador y no en la app instalada. Ahí las cookies de la app
+ * van aparte, así que vincular en Safari no serviría: hay que hacerlo desde la app.
+ */
+export function esIphoneFueraDeLaApp(ua: string, standalone: boolean): boolean {
+  if (standalone) return false;
+  return /\b(iPhone|iPad|iPod)\b/i.test(ua ?? "");
+}
+
+/** Aviso del lector de la app cuando el QR no es de un sobre ni de vinculación. */
+export const NO_ES_UN_SOBRE = "Este QR no es de un sobre.";
+
+export type QueHacerConElQr =
+  | { accion: "VINCULAR"; codigo: string }
+  | { accion: "ABRIR_SOBRE"; codigo: string }
+  | { accion: "AVISAR"; texto: string };
+
+/**
+ * Lo que hace la app con un QR leído. Lo que no es nuestro sólo se avisa: nunca se navega a un
+ * enlace ajeno (y la cámara sigue mirando).
+ */
+export function queHacerConElQr(texto: string, origen?: string): QueHacerConElQr {
+  const qr = tipoDeQrEscaneado(texto, origen);
+  if (qr.tipo === "VINCULO") return { accion: "VINCULAR", codigo: qr.codigo };
+  if (qr.tipo === "SOBRE") return { accion: "ABRIR_SOBRE", codigo: qr.codigo };
+  return { accion: "AVISAR", texto: NO_ES_UN_SOBRE };
+}
