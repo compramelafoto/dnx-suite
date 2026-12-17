@@ -10,32 +10,38 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical } from "lucide-react";
-import { posicionDestino } from "@/lib/registro-docente/ui";
+import { reordenar } from "@/lib/registro-docente/ui";
 
 type Props<T extends { id: string }> = {
   items: T[];
   /** false: sin manija y sin arrastre. */
   habilitada: boolean;
-  onMover(id: string, posicion: number): void;
+  /**
+   * Se llama al soltar con el id y la nueva posición. Si devuelve (o resuelve) `false`, o si la promesa
+   * se rechaza, se vuelve al orden que había antes de soltar.
+   */
+  onMover(id: string, posicion: number): void | boolean | Promise<boolean | void>;
   render(item: T, manija: ReactNode): ReactNode;
 };
 
 const ETIQUETA = "Arrastrar para reordenar";
+const SEPARADOR = "\u0000";
 
 /**
  * Lista que se reordena arrastrando desde una manija (o con el teclado). El orden se muestra enseguida
- * (optimista); cuando el padre vuelve a mandar `items` —por ejemplo para deshacer un error—, se
- * reemplaza por el que llega.
+ * (optimista). Se vuelve atrás si `onMover` devuelve `false` o falla (ver su contrato), y se toma el
+ * orden del padre cada vez que cambia la secuencia de ids de `items` (no su referencia).
  */
 export function ListaOrdenable<T extends { id: string }>({ items, habilitada, onMover, render }: Props<T>) {
-  const [orden, setOrden] = useState(items);
-  const [previos, setPrevios] = useState(items);
-  if (previos !== items) {
-    setPrevios(items);
-    setOrden(items);
+  const clave = items.map((i) => i.id).join(SEPARADOR);
+  const [ids, setIds] = useState(() => items.map((i) => i.id));
+  const [claveEntrante, setClaveEntrante] = useState(clave);
+  if (claveEntrante !== clave) {
+    setClaveEntrante(clave);
+    setIds(items.map((i) => i.id));
   }
 
   const sensors = useSensors(
@@ -43,24 +49,30 @@ export function ListaOrdenable<T extends { id: string }>({ items, habilitada, on
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  function alSoltar({ active, over }: DragEndEvent) {
+  async function alSoltar({ active, over }: DragEndEvent) {
     const id = String(active.id);
-    const p = posicionDestino(
-      orden.map((i) => i.id),
-      id,
-      over ? String(over.id) : null,
-    );
-    if (p === null) return;
-    const desde = orden.findIndex((i) => i.id === id);
-    setOrden(arrayMove(orden, desde, p));
-    onMover(id, p);
+    const r = reordenar(ids, id, over ? String(over.id) : null);
+    if (r === null) return;
+    const anterior = ids;
+    setIds(r.ids);
+    try {
+      if ((await onMover(id, r.posicion)) === false) setIds(anterior);
+    } catch {
+      setIds(anterior);
+    }
   }
+
+  const porId = new Map(items.map((i) => [i.id, i]));
+  const ordenados = ids.flatMap((id) => {
+    const item = porId.get(id);
+    return item ? [item] : [];
+  });
 
   return (
     <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={habilitada ? alSoltar : undefined}>
-      <SortableContext items={orden.map((i) => i.id)} strategy={verticalListSortingStrategy} disabled={!habilitada}>
+      <SortableContext items={ids} strategy={verticalListSortingStrategy} disabled={!habilitada}>
         <ul className="space-y-2">
-          {orden.map((item) => (
+          {ordenados.map((item) => (
             <Fila key={item.id} id={item.id} habilitada={habilitada}>
               {(manija) => render(item, manija)}
             </Fila>

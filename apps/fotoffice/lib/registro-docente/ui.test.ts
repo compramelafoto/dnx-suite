@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  reordenar,
   cercaDelLimite,
   colorAvatar,
   iniciales,
@@ -85,5 +86,24 @@ describe("posicionDestino", () => {
   it("devuelve null si algún id no está en la lista", () => {
     expect(posicionDestino(["a", "b"], "z", "a")).toBeNull();
     expect(posicionDestino(["a", "b"], "a", "z")).toBeNull();
+  });
+});
+
+describe("reordenar", () => {
+  const ids = ["a", "b", "c"];
+  it("soltar en el mismo lugar o fuera de la lista no hace nada", () => {
+    expect(reordenar(ids, "b", "b")).toBeNull();
+    expect(reordenar(ids, "b", null)).toBeNull();
+    expect(reordenar(ids, "x", "a")).toBeNull();
+  });
+  it("mover a sobre c deja b, c, a en la posición 2", () => {
+    expect(reordenar(ids, "a", "c")).toEqual({ ids: ["b", "c", "a"], posicion: 2 });
+  });
+  it("mover c sobre a deja c, a, b en la posición 0", () => {
+    expect(reordenar(ids, "c", "a")).toEqual({ ids: ["c", "a", "b"], posicion: 0 });
+  });
+  it("no modifica la lista original", () => {
+    reordenar(ids, "a", "c");
+    expect(ids).toEqual(["a", "b", "c"]);
   });
 });

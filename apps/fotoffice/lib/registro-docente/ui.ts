@@ -80,3 +80,19 @@ export function posicionDestino(
   if (origen < 0 || destino < 0) return null;
   return destino;
 }
+
+/**
+ * Lo que pasa al soltar un ítem arrastrado: la lista de ids ya reordenada y la posición final del ítem.
+ * Devuelve null si no hay nada que hacer (mismo lugar, fuera de la lista o ids desconocidos).
+ */
+export function reordenar(
+  ids: readonly string[],
+  desde: string,
+  hasta: string | null,
+): { ids: string[]; posicion: number } | null {
+  const posicion = posicionDestino(ids, desde, hasta);
+  if (posicion === null) return null;
+  const nuevos = ids.filter((id) => id !== desde);
+  nuevos.splice(posicion, 0, desde);
+  return { ids: nuevos, posicion };
+}
