@@ -7,6 +7,8 @@ import { resolveDownloadLinkDays } from "@/lib/digital-download/download-link-po
 import { getAppConfig } from "@/lib/services/settingsService";
 import { hashDeToken } from "@/lib/print-batches/codigos";
 import { nombreDeLaCookie, tokenConFormatoValido } from "@/lib/print-batches/puerta-del-lab";
+import { COOKIE_EQUIPO } from "@/lib/equipo/reglas";
+import { dispositivoDelToken } from "@/lib/equipo/servicio";
 import { resolverCodigo } from "./resolver";
 import { enEscuelaDe, registrarEnEscuela } from "./servicio";
 import {
@@ -79,6 +81,7 @@ async function depsReales(): Promise<DepsDeVista> {
     registrarEnEscuela,
     enEscuelaDe: async (tipo, id) => (await enEscuelaDe(tipo, [id])).get(id) ?? null,
     descargasDe: descargasDelCliente,
+    equipoDeLaCookie: () => dispositivoDelToken(jar.get(COOKIE_EQUIPO)?.value),
   };
 }
 
