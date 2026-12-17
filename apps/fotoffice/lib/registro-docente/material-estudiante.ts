@@ -60,6 +60,11 @@ async function cursosVinculados(userId: number, cursoId?: string) {
   return vigentes;
 }
 
+/** Ids de los cursos vigentes del estudiante que siguen una planificación (para mostrar «Material de estudio»). */
+export async function cursosConPlanificacion(userId: number): Promise<Set<string>> {
+  return new Set((await cursosVinculados(userId)).map((c) => c.id));
+}
+
 export async function avisosParaTraer(userId: number): Promise<Map<string, AvisoParaTraer>> {
   const avisos = new Map<string, AvisoParaTraer>();
   const cursos = await cursosVinculados(userId);

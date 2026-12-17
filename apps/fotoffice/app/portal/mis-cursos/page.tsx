@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requireAuth } from "@/lib/auth";
+import { avisosParaTraer, cursosConPlanificacion } from "@/lib/registro-docente/material-estudiante";
 import { formatearNota } from "@/lib/registro-docente/notas";
 import { tpsDeLaCuenta, type EstadoTpParaEstudiante } from "@/lib/registro-docente/tp-estudiante";
 
@@ -33,7 +34,11 @@ const dia = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice
  */
 export default async function MisCursosEstudiantePage() {
   const user = await requireAuth();
-  const estudiantes = await tpsDeLaCuenta(user.id);
+  const [estudiantes, avisos, conPlanificacion] = await Promise.all([
+    tpsDeLaCuenta(user.id),
+    avisosParaTraer(user.id),
+    cursosConPlanificacion(user.id),
+  ]);
 
   // Del ciclo lectivo más reciente al más viejo (ya vienen ordenados).
   const ciclos = new Map<number, typeof estudiantes>();
@@ -57,6 +62,18 @@ export default async function MisCursosEstudiantePage() {
                   <p className="font-medium">{c.curso}</p>
                   <p className="text-sm text-[var(--fo-muted)]">{c.escuela}</p>
                   <p className="text-xs text-[var(--fo-muted)]">Docente: {c.docente}</p>
+                  {avisos.get(c.cursoId) ? (
+                    <p className="mt-2 whitespace-pre-line rounded-lg border border-[var(--fo-warning)] p-3 text-sm">
+                      {`📌 Para la próxima clase (Clase ${avisos.get(c.cursoId)!.numero} · ${avisos.get(c.cursoId)!.titulo}) traé: ${avisos.get(c.cursoId)!.paraTraer}`}
+                    </p>
+                  ) : null}
+                  {conPlanificacion.has(c.cursoId) ? (
+                    <p className="pt-1 text-sm">
+                      <Link href={`/portal/mis-cursos/${c.cursoId}`} className="font-medium underline">
+                        Material de estudio
+                      </Link>
+                    </p>
+                  ) : null}
                   {c.tps.length === 0 ? (
                     <p className="pt-2 text-sm text-[var(--fo-muted)]">Todavía no hay trabajos prácticos publicados</p>
                   ) : (

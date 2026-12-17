@@ -61,7 +61,7 @@ vi.mock("./cuentas-servidor", () => ({ datosDeLaDocente: M.datos }));
 vi.mock("./plan-servidor", () => ({ obtenerPlanificacion: M.obtener }));
 vi.mock("./cuadernillo-servidor", async (orig) => ({ ...(await orig<typeof import("./cuadernillo-servidor")>()), cuadernilloListo: M.listo }));
 
-import { avisosParaTraer, cuadernilloParaCuenta, materialDelCursoParaCuenta, urlMaterialParaCuenta } from "./material-estudiante";
+import { avisosParaTraer, cuadernilloParaCuenta, cursosConPlanificacion, materialDelCursoParaCuenta, urlMaterialParaCuenta } from "./material-estudiante";
 
 const WS = "ws1";
 const USER = 7;
@@ -140,6 +140,17 @@ describe("avisosParaTraer", () => {
     const r = await avisosParaTraer(USER);
     expect([...r.keys()]).toEqual(["k1"]);
     expect(B.consultas.length).toBe(5);
+  });
+});
+
+describe("cursosConPlanificacion", () => {
+  it("sólo los cursos vigentes con planificación de la cuenta", async () => {
+    sembrar();
+    B.datos.docenteEstudiante!.push({ id: "e2", workspaceId: WS, cursoId: "k2", userId: USER, bajaAt: null });
+    B.datos.docenteCurso!.push({ id: "k2", workspaceId: WS, planificacionId: null, materia: "X", cicloLectivo: 2027, archivadoAt: null });
+    B.datos.docenteEstudiante!.push({ id: "e3", workspaceId: WS, cursoId: "k3", userId: 99, bajaAt: null });
+    B.datos.docenteCurso!.push({ id: "k3", workspaceId: WS, planificacionId: "p1", materia: "Y", cicloLectivo: 2027, archivadoAt: null });
+    expect([...(await cursosConPlanificacion(USER))]).toEqual(["k1"]);
   });
 });
 
