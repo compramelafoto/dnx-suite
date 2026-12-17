@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CRITERIOS_FOTO,
+  CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
+  CRITERIOS_GENERALES_POR_DEFECTO,
+  CRITERIOS_TP,
   MARCA_DUDOSA,
   MAX_BYTES_MATERIAL,
   MAX_BYTES_MATERIALES_TP,
@@ -11,7 +15,9 @@ import {
   megas,
   textoTopesMaterial,
   leerDecisiones,
+  criteriosDelTipo,
   resolverCriterios,
+  resolverCriteriosDe,
   turnoVencido,
   type EstadoConsigna,
 } from "./tp-ia";
@@ -110,5 +116,48 @@ describe("textos de los topes del material", () => {
       `Hasta ${MAX_MATERIALES_TP} archivos y ${MAX_PAGINAS_MATERIALES} páginas en total. Cada archivo puede pesar hasta ${megas(MAX_BYTES_MATERIAL)} MB y todo junto, hasta ${megas(MAX_BYTES_MATERIALES_TP)} MB.`,
     );
     expect(textoTopesMaterial()).toContain("14 MB");
+  });
+});
+
+describe("criterios por tipo de TP", () => {
+  it("criteriosDelTipo devuelve la lista de cada tipo", () => {
+    expect(criteriosDelTipo("ESCRITO")).toBe(CRITERIOS_TP);
+    expect(criteriosDelTipo("FOTOGRAFIA")).toBe(CRITERIOS_FOTO);
+  });
+
+  it("resolverCriteriosDe de FOTOGRAFIA sin nada da los valores por defecto del modo fotografía", () => {
+    expect(resolverCriteriosDe("FOTOGRAFIA", null, null)).toEqual({
+      tecnica: true,
+      composicion: true,
+      datosTomaVisibles: true,
+      edicion: false,
+      creatividad: false,
+    });
+  });
+
+  it("resolverCriteriosDe de FOTOGRAFIA ignora las claves del TP escrito", () => {
+    const r = resolverCriteriosDe("FOTOGRAFIA", { ortografiaBaja: true }, { ortografia: false, edicion: true });
+    expect(r).not.toHaveProperty("ortografia");
+    expect(r).not.toHaveProperty("ortografiaBaja");
+    expect(r.edicion).toBe(true);
+  });
+
+  it("resolverCriteriosDe de ESCRITO es resolverCriterios", () => {
+    expect(resolverCriteriosDe("ESCRITO", { ortografiaBaja: true }, { exigeVocabulario: false })).toEqual(
+      resolverCriterios({ ortografiaBaja: true }, { exigeVocabulario: false }),
+    );
+  });
+
+  it("los criterios generales del modo fotografía son los del brief y no se parecen a los escritos", () => {
+    expect(CRITERIOS_GENERALES_FOTO_POR_DEFECTO).toBe(
+      [
+        "Se corrige con una escala de 1 a 10 y se aprueba desde 7.",
+        "Se mira cada foto entera: qué se pidió, qué se ve y si los datos de toma explican el resultado.",
+        "La devolución es la de un profesor de taller para adultos: concreta, con un logro y una cosa para mejorar, y dice qué ajuste probar (por ejemplo, abrir el diafragma o subir el tiempo de exposición).",
+        "Si una foto no tiene datos de toma y la consigna no los pide, no se descuenta nada.",
+      ].join("\n"),
+    );
+    expect(CRITERIOS_GENERALES_FOTO_POR_DEFECTO).not.toContain("velocidad");
+    expect(CRITERIOS_GENERALES_FOTO_POR_DEFECTO).not.toBe(CRITERIOS_GENERALES_POR_DEFECTO);
   });
 });

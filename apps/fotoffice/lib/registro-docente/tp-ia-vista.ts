@@ -1,8 +1,7 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
-import { esClaveDeMaterial } from "./tp";
+import { esClaveDeMaterial, leerTipoTp, type TipoTp } from "./tp";
 import {
-  CRITERIOS_TP,
   ESTADOS_IA,
   MAX_BYTES_MATERIALES_TP,
   MAX_MATERIALES_TP,
@@ -11,8 +10,10 @@ import {
   consignasConFallaComun,
   megas,
   detenidaPorTope,
+  leerCriteriosDelTipo,
   leerDecisiones,
   type ClaveCriterio,
+  type ClaveCriterioFoto,
   type Decision,
   type EstadoConsigna,
   type EstadoIa,
@@ -65,10 +66,12 @@ export type MaterialTp = {
 };
 
 export type AjustesIaTp = {
+  /** Tipo del TP: decide qué criterios se muestran y se guardan. */
+  tipo: TipoTp;
   corregirConIa: boolean;
   expectativas: string | null;
   /** Sólo lo que el TP fija; lo que falta sale de los criterios de la docente. */
-  criterios: Partial<Record<ClaveCriterio, boolean>>;
+  criterios: Partial<Record<ClaveCriterio | ClaveCriterioFoto, boolean>>;
   docenteUserId: number | null;
   costoSugerirUsd: number;
   materiales: MaterialTp[];
@@ -97,16 +100,6 @@ const num = (d: Prisma.Decimal | number | null | undefined): number | null =>
 const estadoIa = (s: string): EstadoIa => ((ESTADOS_IA as readonly string[]).includes(s) ? (s as EstadoIa) : "PENDIENTE");
 
 const delEspacio = (workspaceId: string) => ({ evaluacion: { curso: { workspaceId } } });
-
-function leerCriteriosTp(v: unknown): Partial<Record<ClaveCriterio, boolean>> {
-  const out: Partial<Record<ClaveCriterio, boolean>> = {};
-  if (!v || typeof v !== "object" || Array.isArray(v)) return out;
-  for (const c of CRITERIOS_TP) {
-    const x = (v as Record<string, unknown>)[c.clave];
-    if (typeof x === "boolean") out[c.clave] = x;
-  }
-  return out;
-}
 
 const vistaMaterial = (m: MaterialTp): MaterialTp => ({
   id: m.id,
@@ -224,6 +217,12 @@ export async function guardarDecisionesFuera(entregaId: string, decisiones: Reco
 
 // ── Ajustes del TP ───────────────────────────────────────────────────────
 
+/** El tipo del TP si es de ese espacio (R19); null si no existe o es de otro. */
+async function tipoDelTp(workspaceId: string, tpId: string): Promise<TipoTp | null> {
+  const tp = await prisma.docenteTp.findFirst({ where: { id: tpId, ...delEspacio(workspaceId) }, select: { id: true, tipo: true } });
+  return tp ? leerTipoTp(tp.tipo) : null;
+}
+
 export async function tpEsDelEspacio(workspaceId: string, tpId: string): Promise<boolean> {
   const tp = await prisma.docenteTp.findFirst({ where: { id: tpId, ...delEspacio(workspaceId) }, select: { id: true } });
   return !!tp;
@@ -235,15 +234,17 @@ export async function tpEsDelEspacio(workspaceId: string, tpId: string): Promise
  */
 export async function ajustesIaDeTp(workspaceId: string, tpId: string): Promise<AjustesIaTp | null> {
   try {
-    if (!(await tpEsDelEspacio(workspaceId, tpId))) return null;
+    const tipo = await tipoDelTp(workspaceId, tpId);
+    if (!tipo) return null;
     const [fila, materiales] = await Promise.all([
       prisma.docenteTpIa.findFirst({ where: { tpId, tp: delEspacio(workspaceId) } }),
       prisma.docenteMaterial.findMany({ where: { tpId, tp: delEspacio(workspaceId) }, orderBy: { orden: "asc" } }),
     ]);
     return {
+      tipo,
       corregirConIa: fila?.corregirConIa ?? false,
       expectativas: fila?.expectativas ?? null,
-      criterios: leerCriteriosTp(fila?.criterios),
+      criterios: leerCriteriosDelTipo(tipo, fila?.criterios),
       docenteUserId: fila?.docenteUserId ?? null,
       costoSugerirUsd: num(fila?.costoSugerirUsd) ?? 0,
       materiales: materiales.map(vistaMaterial),
@@ -265,13 +266,14 @@ export async function guardarAjustesIaTp(
   a: { corregirConIa: boolean; expectativas: string | null; criterios: Record<string, boolean> },
 ): Promise<Resultado> {
   try {
-    if (!(await tpEsDelEspacio(workspaceId, tpId))) return { ok: false, error: NO_EXISTE_TP };
+    const tipo = await tipoDelTp(workspaceId, tpId);
+    if (!tipo) return { ok: false, error: NO_EXISTE_TP };
     const previa = await prisma.docenteTpIa.findUnique({ where: { tpId }, select: { docenteUserId: true } });
     const expectativas = (a.expectativas ?? "").trim().slice(0, MAX_EXPECTATIVAS) || null;
     const datos = {
       corregirConIa: a.corregirConIa === true,
       expectativas,
-      criterios: leerCriteriosTp(a.criterios) as Prisma.InputJsonValue,
+      criterios: leerCriteriosDelTipo(tipo, a.criterios) as Prisma.InputJsonValue,
       docenteUserId: previa?.docenteUserId ?? userId,
     };
     await prisma.docenteTpIa.upsert({ where: { tpId }, create: { tpId, ...datos }, update: datos });

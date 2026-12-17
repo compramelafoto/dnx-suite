@@ -175,7 +175,7 @@ import {
   similitud,
   type CandidatoEjemplo,
 } from "./tp-ia-aprendizaje";
-import { CRITERIOS_GENERALES_POR_DEFECTO, MAX_REGLAS, resolverCriterios } from "./tp-ia";
+import { CRITERIOS_GENERALES_FOTO_POR_DEFECTO, CRITERIOS_GENERALES_POR_DEFECTO, MAX_REGLAS, resolverCriterios, resolverCriteriosDe } from "./tp-ia";
 import type { PropuestaIa } from "./tp-ia-respuesta";
 
 beforeEach(() => B.vaciar());
@@ -504,5 +504,63 @@ describe("registrarDiferencia", () => {
       error.mockRestore();
       warn.mockRestore();
     }
+  });
+});
+
+describe("por tipo de TP", () => {
+  it("preferenciasDe de FOTOGRAFIA sin fila devuelve los criterios y el texto del modo fotografía", async () => {
+    expect(await preferenciasDe("w1", 1, "FOTOGRAFIA")).toEqual({
+      criterios: resolverCriteriosDe("FOTOGRAFIA", null, null),
+      criteriosGenerales: CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
+    });
+  });
+
+  it("las preferencias de cada tipo son independientes", async () => {
+    await guardarPreferencias("w1", 1, { criterios: { ortografiaBaja: true }, criteriosGenerales: "Escrito." });
+    await guardarPreferencias("w1", 1, { criterios: { edicion: true, ortografiaBaja: true }, criteriosGenerales: "Foto." }, "FOTOGRAFIA");
+    const e = await preferenciasDe("w1", 1);
+    const f = await preferenciasDe("w1", 1, "FOTOGRAFIA");
+    expect(e.criteriosGenerales).toBe("Escrito.");
+    expect(e.criterios.ortografiaBaja).toBe(true);
+    expect(f.criteriosGenerales).toBe("Foto.");
+    expect(f.criterios).toEqual({ ...resolverCriteriosDe("FOTOGRAFIA", null, null), edicion: true });
+    expect(B.datos.docentePreferenciaIa).toHaveLength(2);
+    expect(B.datos.docentePreferenciaIa!.map((x) => x.tipo).sort()).toEqual(["ESCRITO", "FOTOGRAFIA"]);
+  });
+
+  it("reglasDe sin tipo sigue pidiendo materia y tipo ESCRITO", async () => {
+    const orig = B.prisma.docenteReglaIa.findMany;
+    const espia = vi.fn(orig);
+    B.prisma.docenteReglaIa.findMany = espia;
+    try {
+      await reglasDe("w1", 1, "Historia");
+      expect(espia.mock.calls[0]![0]?.where).toEqual({ workspaceId: "w1", userId: 1, materia: "Historia", tipo: "ESCRITO" });
+    } finally {
+      B.prisma.docenteReglaIa.findMany = orig;
+    }
+  });
+
+  it("las reglas de fotografía no usan la materia y no se mezclan con las escritas", async () => {
+    await agregarRegla("w1", 1, "Historia", "Regla escrita");
+    expect(await agregarRegla("w1", 1, "Cualquiera", "Regla de foto", "FOTOGRAFIA")).toEqual({ ok: true });
+    expect(B.datos.docenteReglaIa!.find((x) => x.texto === "Regla de foto")).toMatchObject({ materia: "", tipo: "FOTOGRAFIA" });
+    expect(B.datos.docenteReglaIa!.find((x) => x.texto === "Regla escrita")).toMatchObject({ materia: "Historia", tipo: "ESCRITO" });
+    expect((await reglasDe("w1", 1, "Historia", "FOTOGRAFIA")).map((r) => r.texto)).toEqual(["Regla de foto"]);
+    expect((await reglasDe("w1", 1, "Historia")).map((r) => r.texto)).toEqual(["Regla escrita"]);
+  });
+
+  it("el tope de reglas de fotografía se cuenta por tipo, no por materia", async () => {
+    for (let i = 0; i < MAX_REGLAS; i++) expect(await agregarRegla("w1", 1, "A", `F${i}`, "FOTOGRAFIA")).toEqual({ ok: true });
+    expect(await agregarRegla("w1", 1, "B", "Una más", "FOTOGRAFIA")).toMatchObject({ ok: false });
+    expect(await agregarRegla("w1", 1, "A", "Escrita", "ESCRITO")).toEqual({ ok: true });
+  });
+
+  it("editar y borrar una regla de fotografía", async () => {
+    await agregarRegla("w1", 1, "", "Original", "FOTOGRAFIA");
+    const [r] = await reglasDe("w1", 1, "", "FOTOGRAFIA");
+    expect(await editarRegla("w1", 1, r!.id, "Cambiada", "FOTOGRAFIA")).toEqual({ ok: true });
+    expect(await reglasDe("w1", 1, "", "FOTOGRAFIA")).toEqual([{ id: r!.id, texto: "Cambiada" }]);
+    await borrarRegla("w1", 1, r!.id, "FOTOGRAFIA");
+    expect(await reglasDe("w1", 1, "", "FOTOGRAFIA")).toEqual([]);
   });
 });

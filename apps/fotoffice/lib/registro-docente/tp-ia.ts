@@ -3,6 +3,8 @@
  * criterios y funciones sin base de datos ni red.
  */
 
+import type { TipoTp } from "./tp";
+
 // ── Topes ────────────────────────────────────────────────────────────────
 export const MAX_MATERIALES_TP = 5;
 export const MAX_BYTES_MATERIAL = 15 * 1024 * 1024;
@@ -97,29 +99,92 @@ export const CRITERIOS_TP = [
 
 export type ClaveCriterio = (typeof CRITERIOS_TP)[number]["clave"];
 
-function leerBooleanos(v: unknown): Partial<Record<ClaveCriterio, boolean>> {
-  const salida: Partial<Record<ClaveCriterio, boolean>> = {};
+/** Criterios del modo fotografía: misma forma que `CRITERIOS_TP`, otras claves. */
+export const CRITERIOS_FOTO = [
+  {
+    clave: "tecnica",
+    pregunta: "¿Cuenta la exposición y el foco?",
+    porDefecto: true,
+    textoSi: "La exposición y el foco cuentan para el puntaje.",
+    textoNo: "La exposición y el foco no cuentan para el puntaje.",
+  },
+  {
+    clave: "composicion",
+    pregunta: "¿Cuenta la composición (encuadre, orden de los elementos, uso de la luz)?",
+    porDefecto: true,
+    textoSi: "La composición cuenta para el puntaje.",
+    textoNo: "La composición no cuenta para el puntaje.",
+  },
+  {
+    clave: "datosTomaVisibles",
+    pregunta: "¿Se exige que se vean los datos de toma pedidos?",
+    porDefecto: true,
+    textoSi: "Se exige que se vean los datos de toma pedidos en la consigna.",
+    textoNo: "No se exige que se vean los datos de toma: si faltan, no se descuenta.",
+  },
+  {
+    clave: "edicion",
+    pregunta: "¿Cuenta la edición y el revelado?",
+    porDefecto: false,
+    textoSi: "La edición y el revelado cuentan para el puntaje.",
+    textoNo: "La edición y el revelado no cuentan para el puntaje.",
+  },
+  {
+    clave: "creatividad",
+    pregunta: "¿Cuenta la creatividad y la mirada personal?",
+    porDefecto: false,
+    textoSi: "La creatividad y la mirada personal cuentan para el puntaje.",
+    textoNo: "La creatividad y la mirada personal no cuentan para el puntaje.",
+  },
+] as const;
+
+export type ClaveCriterioFoto = (typeof CRITERIOS_FOTO)[number]["clave"];
+
+type CriterioDef = { readonly clave: string; readonly porDefecto: boolean };
+
+/** La lista de criterios que corresponde al tipo de TP. */
+export function criteriosDelTipo(tipo: TipoTp): typeof CRITERIOS_TP | typeof CRITERIOS_FOTO {
+  return tipo === "FOTOGRAFIA" ? CRITERIOS_FOTO : CRITERIOS_TP;
+}
+
+function leerBooleanosDe(lista: readonly CriterioDef[], v: unknown): Record<string, boolean> {
+  const salida: Record<string, boolean> = {};
   if (!v || typeof v !== "object" || Array.isArray(v)) return salida;
   const obj = v as Record<string, unknown>;
-  for (const c of CRITERIOS_TP) {
+  for (const c of lista) {
     if (typeof obj[c.clave] === "boolean") salida[c.clave] = obj[c.clave] as boolean;
   }
   return salida;
 }
 
+/** Sólo las claves y los booleanos de los criterios de ese tipo de TP. */
+export function leerCriteriosDelTipo(tipo: TipoTp, v: unknown): Record<string, boolean> {
+  return leerBooleanosDe(criteriosDelTipo(tipo), v);
+}
+
 /** Sistema ← docente ← TP. Ignora claves desconocidas y valores que no son booleanos. */
 export function resolverCriterios(docente: unknown, tp: unknown): Record<ClaveCriterio, boolean> {
-  const base = Object.fromEntries(CRITERIOS_TP.map((c) => [c.clave, c.porDefecto])) as Record<
-    ClaveCriterio,
-    boolean
-  >;
-  return { ...base, ...leerBooleanos(docente), ...leerBooleanos(tp) };
+  return resolverCriteriosDe("ESCRITO", docente, tp) as Record<ClaveCriterio, boolean>;
+}
+
+/** Lo mismo que `resolverCriterios`, con los criterios del tipo de TP. */
+export function resolverCriteriosDe(tipo: TipoTp, docente: unknown, tp: unknown): Record<string, boolean> {
+  const lista = criteriosDelTipo(tipo);
+  const base = Object.fromEntries(lista.map((c) => [c.clave, c.porDefecto])) as Record<string, boolean>;
+  return { ...base, ...leerBooleanosDe(lista, docente), ...leerBooleanosDe(lista, tp) };
 }
 
 export const CRITERIOS_GENERALES_POR_DEFECTO = [
   "Se corrige con una escala de 1 a 10 y se aprueba desde 7.",
   "No se suman puntos sueltos ni se buscan palabras clave: se lee cada respuesta completa.",
   "Se valora que el estudiante comprenda el tema, que explique causas y consecuencias, que use el vocabulario de la materia, que aproveche el material del curso y que se vea su proceso de aprendizaje.",
+].join("\n");
+
+export const CRITERIOS_GENERALES_FOTO_POR_DEFECTO = [
+  "Se corrige con una escala de 1 a 10 y se aprueba desde 7.",
+  "Se mira cada foto entera: qué se pidió, qué se ve y si los datos de toma explican el resultado.",
+  "La devolución es la de un profesor de taller para adultos: concreta, con un logro y una cosa para mejorar, y dice qué ajuste probar (por ejemplo, abrir el diafragma o subir el tiempo de exposición).",
+  "Si una foto no tiene datos de toma y la consigna no los pide, no se descuenta nada.",
 ].join("\n");
 
 // ── Fallas comunes ───────────────────────────────────────────────────────

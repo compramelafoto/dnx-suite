@@ -5,7 +5,7 @@ import { conversar, MODELO_CLAUDE, type DepsClaude, type FallaClaude, type UsoCl
 import { costoUsd } from "../agentes/periodista/costo";
 import { presentarNota } from "./notas";
 import { obtenerCurso, reglasDeEstudiante } from "./servidor";
-import { esClaveDeEntrega, esClaveDeMaterial, notaPonderada } from "./tp";
+import { esClaveDeEntrega, esClaveDeMaterial, notaPonderada, type TipoTp } from "./tp";
 import {
   CRITERIOS_GENERALES_POR_DEFECTO,
   HASTA_CORRECCION_MS,
@@ -15,7 +15,7 @@ import {
   REINTENTO_ERROR_MS,
   TOPE_COSTO_AUTOMATICO_USD,
   TURNO_VENCE_MS,
-  resolverCriterios,
+  resolverCriteriosDe,
   type ClaveCriterio,
   type EstadoIa,
 } from "./tp-ia";
@@ -92,12 +92,17 @@ async function adjuntosSeguros(
   }
 }
 
-async function criteriosDeDocente(workspaceId: string, docenteUserId: number | null, criteriosTp: unknown) {
+async function criteriosDeDocente(
+  workspaceId: string,
+  docenteUserId: number | null,
+  criteriosTp: unknown,
+  tipo: TipoTp = "ESCRITO",
+) {
   const pref = docenteUserId
-    ? await preferenciasDe(workspaceId, docenteUserId)
+    ? await preferenciasDe(workspaceId, docenteUserId, tipo)
     : { criterios: null, criteriosGenerales: CRITERIOS_GENERALES_POR_DEFECTO };
   return {
-    criterios: resolverCriterios(pref.criterios, criteriosTp) as Record<ClaveCriterio, boolean>,
+    criterios: resolverCriteriosDe(tipo, pref.criterios, criteriosTp) as Record<ClaveCriterio, boolean>,
     criteriosGenerales: pref.criteriosGenerales,
   };
 }

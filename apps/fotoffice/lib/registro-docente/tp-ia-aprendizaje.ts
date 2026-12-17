@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, Prisma } from "@repo/db";
 import {
+  CRITERIOS_GENERALES_FOTO_POR_DEFECTO,
   CRITERIOS_GENERALES_POR_DEFECTO,
   MAX_CARACTERES_COMENTARIO_EJEMPLO,
   MAX_CARACTERES_REGLA,
@@ -8,9 +9,9 @@ import {
   MAX_EJEMPLOS,
   MAX_EJEMPLOS_POR_CONSIGNA,
   MAX_REGLAS,
-  resolverCriterios,
-  type ClaveCriterio,
+  resolverCriteriosDe,
 } from "./tp-ia";
+import type { TipoTp } from "./tp";
 import type { EjemploIa } from "./tp-ia-pedido";
 import type { PropuestaIa } from "./tp-ia-respuesta";
 
@@ -222,11 +223,15 @@ const num = (d: Prisma.Decimal | null | undefined): number | null =>
 export async function preferenciasDe(
   workspaceId: string,
   userId: number,
-): Promise<{ criterios: Record<ClaveCriterio, boolean>; criteriosGenerales: string }> {
-  const fila = await prisma.docentePreferenciaIa.findUnique({ where: { workspaceId_userId: { workspaceId, userId } } });
+  tipo: TipoTp = "ESCRITO",
+): Promise<{ criterios: Record<string, boolean>; criteriosGenerales: string }> {
+  const fila = await prisma.docentePreferenciaIa.findUnique({
+    where: { workspaceId_userId_tipo: { workspaceId, userId, tipo } },
+  });
+  const porDefecto = tipo === "FOTOGRAFIA" ? CRITERIOS_GENERALES_FOTO_POR_DEFECTO : CRITERIOS_GENERALES_POR_DEFECTO;
   return {
-    criterios: resolverCriterios(fila?.criterios ?? null, null),
-    criteriosGenerales: fila?.criteriosGenerales?.trim() || CRITERIOS_GENERALES_POR_DEFECTO,
+    criterios: resolverCriteriosDe(tipo, fila?.criterios ?? null, null),
+    criteriosGenerales: fila?.criteriosGenerales?.trim() || porDefecto,
   };
 }
 
@@ -234,22 +239,32 @@ export async function guardarPreferencias(
   workspaceId: string,
   userId: number,
   d: { criterios: Record<string, boolean>; criteriosGenerales: string | null },
+  tipo: TipoTp = "ESCRITO",
 ): Promise<void> {
-  // Sólo claves conocidas y booleanas.
-  const criterios = resolverCriterios(d.criterios, null) as Prisma.InputJsonValue;
+  // Sólo claves conocidas (del tipo) y booleanas.
+  const criterios = resolverCriteriosDe(tipo, d.criterios, null) as Prisma.InputJsonValue;
   const criteriosGenerales = d.criteriosGenerales?.trim() || null;
   await prisma.docentePreferenciaIa.upsert({
-    where: { workspaceId_userId: { workspaceId, userId } },
-    create: { workspaceId, userId, criterios, criteriosGenerales },
+    where: { workspaceId_userId_tipo: { workspaceId, userId, tipo } },
+    create: { workspaceId, userId, tipo, criterios, criteriosGenerales },
     update: { criterios, criteriosGenerales },
   });
 }
 
-// ── Reglas por materia ───────────────────────────────────────────────────
+// ── Reglas (por materia en los TP escritos; sin materia en los de fotografía) ────────────
 
-export async function reglasDe(workspaceId: string, userId: number, materia: string): Promise<{ id: string; texto: string }[]> {
+/** Los TP de fotografía no usan la materia: sus reglas se guardan con `materia: ""`. */
+const filtroDeReglas = (workspaceId: string, userId: number, materia: string, tipo: TipoTp) =>
+  tipo === "FOTOGRAFIA" ? { workspaceId, userId, tipo } : { workspaceId, userId, materia, tipo };
+
+export async function reglasDe(
+  workspaceId: string,
+  userId: number,
+  materia: string,
+  tipo: TipoTp = "ESCRITO",
+): Promise<{ id: string; texto: string }[]> {
   return prisma.docenteReglaIa.findMany({
-    where: { workspaceId, userId, materia },
+    where: filtroDeReglas(workspaceId, userId, materia, tipo),
     orderBy: { createdAt: "asc" },
     select: { id: true, texto: true },
   });
@@ -269,19 +284,22 @@ export async function agregarRegla(
   userId: number,
   materia: string,
   texto: string,
+  tipo: TipoTp = "ESCRITO",
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const v = validarRegla(texto);
   if (!v.ok) return v;
-  const ya = await prisma.docenteReglaIa.count({ where: { workspaceId, userId, materia } });
+  const ya = await prisma.docenteReglaIa.count({ where: filtroDeReglas(workspaceId, userId, materia, tipo) });
   if (ya >= MAX_REGLAS) {
-    return { ok: false, error: `Ya tenés ${MAX_REGLAS} reglas para esta materia. Borrá o cambiá alguna para sumar otra.` };
+    const donde = tipo === "FOTOGRAFIA" ? "los TP de fotografía" : "esta materia";
+    return { ok: false, error: `Ya tenés ${MAX_REGLAS} reglas para ${donde}. Borrá o cambiá alguna para sumar otra.` };
   }
-  await prisma.docenteReglaIa.create({ data: { workspaceId, userId, materia, texto: v.texto } });
+  const materiaGuardada = tipo === "FOTOGRAFIA" ? "" : materia;
+  await prisma.docenteReglaIa.create({ data: { workspaceId, userId, materia: materiaGuardada, tipo, texto: v.texto } });
   return { ok: true };
 }
 
-export async function borrarRegla(workspaceId: string, userId: number, id: string): Promise<void> {
-  await prisma.docenteReglaIa.deleteMany({ where: { id, workspaceId, userId } });
+export async function borrarRegla(workspaceId: string, userId: number, id: string, tipo: TipoTp = "ESCRITO"): Promise<void> {
+  await prisma.docenteReglaIa.deleteMany({ where: { id, workspaceId, userId, tipo } });
 }
 
 export async function editarRegla(
@@ -289,10 +307,11 @@ export async function editarRegla(
   userId: number,
   id: string,
   texto: string,
+  tipo: TipoTp = "ESCRITO",
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const v = validarRegla(texto);
   if (!v.ok) return v;
-  const r = await prisma.docenteReglaIa.updateMany({ where: { id, workspaceId, userId }, data: { texto: v.texto } });
+  const r = await prisma.docenteReglaIa.updateMany({ where: { id, workspaceId, userId, tipo }, data: { texto: v.texto } });
   if (r.count === 0) return { ok: false, error: "No encontramos esa regla. Puede que ya la hayas borrado." };
   return { ok: true };
 }

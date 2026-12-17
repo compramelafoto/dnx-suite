@@ -318,8 +318,21 @@ describe("ajustes del TP", () => {
     expect((await V.ajustesIaDeTp("ws-1", "tp-1"))?.criterios).toEqual({ ortografiaBaja: true });
   });
 
+  it("un TP de fotografía guarda y lee los criterios de fotografía, con su tipo", async () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+    await V.guardarAjustesIaTp("ws-1", "tp-1", 7, {
+      corregirConIa: true,
+      expectativas: null,
+      criterios: { edicion: true, ortografiaBaja: true, inventado: true },
+    });
+    const a = await V.ajustesIaDeTp("ws-1", "tp-1");
+    expect(a?.tipo).toBe("FOTOGRAFIA");
+    expect(a?.criterios).toEqual({ edicion: true });
+  });
+
   it("sin fila devuelve los valores por defecto; sin la tabla, null", async () => {
     expect(await V.ajustesIaDeTp("ws-1", "tp-1")).toEqual({
+      tipo: "ESCRITO",
       corregirConIa: false,
       expectativas: null,
       criterios: {},
