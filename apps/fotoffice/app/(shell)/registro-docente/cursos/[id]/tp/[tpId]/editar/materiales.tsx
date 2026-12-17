@@ -2,9 +2,16 @@
 
 import { useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Eye, FileText, Trash2, Upload } from "lucide-react";
+import { claseBoton } from "@/components/docente/boton";
+import { BotonIcono } from "@/components/docente/boton-icono";
+import { ConfirmarBorrado } from "@/components/docente/confirmar-borrado";
+import { Vacio } from "@/components/docente/vacio";
 import { achicarFoto } from "@/components/eventos/achicar-foto";
 import { MAX_MATERIALES_TP, TIPOS_MATERIAL, textoTopesMaterial } from "@/lib/registro-docente/tp-ia";
 import { borrarMaterialAction, confirmarMaterialAction, pedirSubidaMaterialAction } from "../../actions";
+import { Avisos } from "../../../../../_componentes/avisos";
+import { AYUDA_CAMPO } from "../../../../../_componentes/campos";
 
 export type MaterialEnPantalla = { id: string; titulo: string; tipo: string; tamano: number; paginas: number | null; url: string | null };
 
@@ -46,6 +53,8 @@ export function Materiales({ tpId, materiales }: { tpId: string; materiales: Mat
   const entrada = useRef<HTMLInputElement>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // El material que espera la confirmación de «Borrar» (un cuadro en la misma pantalla).
+  const [aBorrar, setABorrar] = useState<MaterialEnPantalla | null>(null);
 
   const lugar = Math.max(0, MAX_MATERIALES_TP - materiales.length);
 
@@ -67,7 +76,7 @@ export function Materiales({ tpId, materiales }: { tpId: string; materiales: Mat
   }
 
   async function borrar(m: MaterialEnPantalla) {
-    if (!window.confirm(`¿Borrar «${m.titulo}»?`)) return;
+    setABorrar(null);
     setError(null);
     setOcupado("Borrando…");
     const r = await borrarMaterialAction(tpId, m.id).catch((): Resultado => ({ ok: false, error: "No se pudo borrar. Probá de nuevo." }));
@@ -77,40 +86,39 @@ export function Materiales({ tpId, materiales }: { tpId: string; materiales: Mat
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 text-[13px] text-[var(--doc-texto)]">
       <div>
-        <h3 className="font-semibold">Material del TP</h3>
-        <p className="fo-helper">
+        <h3 className="text-[14px] font-bold">Material del TP</h3>
+        <p className={AYUDA_CAMPO}>
           El cuadernillo o el apunte que usaron, en PDF o en fotos de las hojas. No hace falta subrayarlo. {textoTopesMaterial()}
         </p>
       </div>
 
       {materiales.length ? (
-        <ul className="divide-y rounded border border-[var(--fo-border)]">
+        <ul className="rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]">
           {materiales.map((m) => (
-            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
-              <span className="min-w-0">
-                <span className="font-medium">{m.titulo}</span>
-                <span className="ml-2 text-sm text-[var(--fo-muted)]">
+            <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--doc-borde)] p-3 first:border-t-0">
+              <span className="min-w-0 break-words">
+                <span className="font-semibold">{m.titulo}</span>
+                <span className="ml-2 text-[var(--doc-texto-2)]">
                   {m.tipo === "application/pdf" ? "PDF" : "Foto"}
                   {m.paginas ? ` · ${m.paginas} ${m.paginas === 1 ? "página" : "páginas"}` : ""} · {peso(m.tamano)}
                 </span>
               </span>
-              <span className="flex gap-2">
+              <span className="flex items-center gap-2">
                 {m.url ? (
-                  <a href={m.url} target="_blank" rel="noreferrer" className="fo-btn fo-btn-ghost text-sm">
+                  <a href={m.url} target="_blank" rel="noreferrer" className={claseBoton("secundario")}>
+                    <Eye aria-hidden className="size-4 shrink-0" />
                     Ver
                   </a>
                 ) : null}
-                <button type="button" onClick={() => void borrar(m)} disabled={!!ocupado} className="fo-btn fo-btn-ghost text-sm">
-                  Borrar
-                </button>
+                <BotonIcono icono={Trash2} etiqueta="Borrar" peligro onClick={() => setABorrar(m)} disabled={!!ocupado} />
               </span>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--fo-muted)]">Todavía no subiste material.</p>
+        <Vacio icono={FileText} titulo="Todavía no subiste material." texto="Subí el cuadernillo en PDF o fotos de sus hojas." />
       )}
 
       {lugar > 0 ? (
@@ -125,14 +133,25 @@ export function Materiales({ tpId, materiales }: { tpId: string; materiales: Mat
             disabled={!!ocupado}
             onChange={(e) => void elegir(e.target.files)}
           />
-          <label htmlFor={idEntrada} aria-disabled={!!ocupado} className={`fo-btn fo-btn-secondary ${ocupado ? "pointer-events-none opacity-50" : "cursor-pointer"}`}>
+          <label htmlFor={idEntrada} aria-disabled={!!ocupado} className={claseBoton("secundario", ocupado ? "pointer-events-none opacity-50" : "cursor-pointer")}>
+            <Upload aria-hidden className="size-4 shrink-0" />
             Subir PDF o fotos
           </label>
         </div>
       ) : null}
 
-      {ocupado ? <p aria-live="polite" className="fo-helper">{ocupado}</p> : null}
-      {error ? <p className="fo-alert-error">{error}</p> : null}
+      {ocupado ? <p aria-live="polite" className={AYUDA_CAMPO}>{ocupado}</p> : null}
+      <Avisos error={error ?? undefined} />
+
+      <ConfirmarBorrado
+        abierto={aBorrar !== null}
+        titulo={aBorrar ? `¿Borrar «${aBorrar.titulo}»?` : ""}
+        pendiente={!!ocupado}
+        onCancelar={() => setABorrar(null)}
+        onConfirmar={() => {
+          if (aBorrar) void borrar(aBorrar);
+        }}
+      />
     </div>
   );
 }

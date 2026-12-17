@@ -1,3 +1,4 @@
+import { Etiqueta } from "@/components/docente/etiqueta";
 import { RenglonesToma } from "@/components/registro-docente/renglones-toma";
 import type { DatosToma, DatosTomaAlumno } from "@/lib/registro-docente/exif";
 import { escritosQueValen, sinDatosDeToma } from "@/lib/registro-docente/ficha-toma";
@@ -19,22 +20,24 @@ export function FichaFotoDocente({ foto }: { foto: FotoConFichaDocente }) {
   const sinDatos = sinDatosDeToma(foto.datosToma, foto.datosTomaAlumno);
 
   return (
-    <div className="space-y-2 text-sm">
+    <div className="space-y-2 text-[13px] text-[var(--doc-texto)]">
       <RenglonesToma datos={foto.datosToma} />
       {delAlumno.length > 0 ? (
-        <ul className="space-y-0.5 text-[var(--fo-muted)]">
+        <ul className="space-y-0.5 text-[var(--doc-texto-2)]">
           {delAlumno.map(({ etiqueta, valor }) => (
             <li key={etiqueta}>
               {etiqueta}: {valor}
-              <span className="ml-1 rounded bg-[var(--fo-muted-soft)] px-1.5 py-0.5 text-xs">escrito por el alumno</span>
+              <Etiqueta tono="piedra" className="ml-1">
+                escrito por el alumno
+              </Etiqueta>
             </li>
           ))}
         </ul>
       ) : null}
-      {sinDatos ? <p className="text-[var(--fo-muted)]">Sin datos de toma en el archivo.</p> : null}
+      {sinDatos ? <p className="text-[var(--doc-texto-2)]">Sin datos de toma en el archivo.</p> : null}
       {foto.epigrafe ? (
         <p>
-          <span className="font-medium">Epígrafe:</span> {foto.epigrafe}
+          <span className="font-semibold">Epígrafe:</span> {foto.epigrafe}
         </p>
       ) : null}
     </div>

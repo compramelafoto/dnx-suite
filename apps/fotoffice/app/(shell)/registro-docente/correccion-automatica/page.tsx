@@ -1,13 +1,59 @@
 import Link from "next/link";
+import { BookOpen, Plus, Save, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Boton } from "@/components/docente/boton";
+import { BotonIcono } from "@/components/docente/boton-icono";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { materiasDelEspacio } from "@/lib/registro-docente/servidor";
 import { CRITERIOS_FOTO, CRITERIOS_TP, MAX_CARACTERES_REGLA, MAX_REGLAS, type ClaveCriterio } from "@/lib/registro-docente/tp-ia";
 import { preferenciasDe, reglasDe } from "@/lib/registro-docente/tp-ia-aprendizaje";
 import { Avisos, type ConAvisos } from "../_componentes/avisos";
+import { AYUDA_CAMPO, CAMPO, CASILLA, ETIQUETA_CAMPO } from "../_componentes/campos";
 import { agregarReglaAction, borrarReglaAction, editarReglaAction, guardarPreferenciasAction } from "./actions";
 
 export const dynamic = "force-dynamic";
+
+/** Aviso ámbar del módulo docente: algo para tener en cuenta, no un error. */
+const AVISO = "rounded-[var(--doc-radio-campo)] bg-[var(--doc-aviso-suave)] px-3 py-2 text-[13px] text-[var(--doc-aviso)]";
+/** Una casilla con su pregunta: la fila entera se toca (40 px en el celular). */
+const FILA_CRITERIO = "flex min-h-10 items-start gap-2 py-1 sm:min-h-0";
+
+/** Una regla guardada: se corrige el texto y «Guardar», o se borra con el cesto. */
+function FilaRegla({ regla, tipo }: { regla: { id: string; texto: string }; tipo?: "FOTOGRAFIA" }) {
+  return (
+    <form action={editarReglaAction} className="flex flex-wrap items-start gap-2">
+      {tipo ? <input type="hidden" name="tipo" value={tipo} /> : null}
+      <input type="hidden" name="id" value={regla.id} />
+      <label className="min-w-0 flex-1 basis-56">
+        <span className="sr-only">Regla</span>
+        <textarea name="texto" rows={2} maxLength={MAX_CARACTERES_REGLA} defaultValue={regla.texto} className={CAMPO} />
+      </label>
+      <Boton type="submit" variante="secundario" icono={Save}>
+        Guardar
+      </Boton>
+      <BotonIcono type="submit" formAction={borrarReglaAction} icono={Trash2} etiqueta="Borrar" peligro />
+    </form>
+  );
+}
+
+/** Agregar una regla nueva (por materia o para fotografía). */
+function NuevaRegla({ materia, tipo, etiqueta }: { materia?: string; tipo?: "FOTOGRAFIA"; etiqueta: string }) {
+  return (
+    <form action={agregarReglaAction} className="flex flex-wrap items-start gap-2">
+      {materia !== undefined ? <input type="hidden" name="materia" value={materia} /> : null}
+      {tipo ? <input type="hidden" name="tipo" value={tipo} /> : null}
+      <label className="min-w-0 flex-1 basis-56">
+        <span className="sr-only">{etiqueta}</span>
+        <textarea name="texto" rows={2} required maxLength={MAX_CARACTERES_REGLA} placeholder="Escribí una regla nueva" className={CAMPO} />
+      </label>
+      <Boton type="submit" variante="primario" icono={Plus}>
+        Agregar
+      </Boton>
+    </form>
+  );
+}
 
 type Datos = {
   criterios: Record<ClaveCriterio, boolean>;
@@ -45,7 +91,7 @@ export default async function CorreccionAutomaticaPage({ searchParams }: ConAvis
 
   return (
     <div className="space-y-6">
-      <Link href="/registro-docente" className="text-sm text-[var(--fo-muted)]">
+      <Link href="/registro-docente" className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
         ← Registro docente
       </Link>
       <PageHeader
@@ -55,152 +101,115 @@ export default async function CorreccionAutomaticaPage({ searchParams }: ConAvis
       <Avisos error={error} ok={ok} />
 
       {!datos ? (
-        <p className="fo-alert-warning">La corrección automática no está disponible por ahora.</p>
+        <p className={AVISO}>La corrección automática no está disponible por ahora.</p>
       ) : (
         <>
-          <form action={guardarPreferenciasAction} className="fo-card space-y-4 p-5">
-            <div>
-              <h2 className="font-semibold">Tus criterios de siempre</h2>
-              <p className="fo-helper">Cada TP nuevo arranca con estas respuestas. En cada TP las podés cambiar.</p>
-            </div>
-            <ul className="space-y-2">
-              {CRITERIOS_TP.map((c) => (
-                <li key={c.clave}>
-                  <label className="flex items-start gap-2">
-                    <input type="checkbox" name={`criterio_${c.clave}`} value="1" defaultChecked={datos.criterios[c.clave]} className="mt-1" />
-                    <span>{c.pregunta}</span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-            <label className="block">
-              <span className="fo-label">Cómo corregís en general</span>
-              <textarea name="criteriosGenerales" rows={6} maxLength={4000} defaultValue={datos.criteriosGenerales} className="fo-input w-full" />
-              <span className="fo-helper">Contalo con tus palabras, como se lo explicarías a una colega.</span>
-            </label>
-            <button className="fo-btn fo-btn-primary">Guardar</button>
-          </form>
-
-          <section className="fo-card space-y-4 p-5">
-            <div>
-              <h2 className="font-semibold">Tus reglas por materia</h2>
-              <p className="fo-helper">
-                Estas reglas sólo las usa la corrección de tus trabajos. Por ejemplo: «Si nombra la fecha sin el siglo, igual vale». Hasta {MAX_REGLAS} por materia.
-              </p>
-            </div>
-            {datos.materias.length === 0 ? (
-              <p className="text-sm text-[var(--fo-muted)]">Todavía no tenés cursos. Cuando cargues uno, acá vas a ver su materia.</p>
-            ) : null}
-            {datos.materias.map(({ materia, reglas }) => (
-              <div key={materia} className="space-y-3 rounded border border-[var(--fo-border)] p-4">
-                <h3 className="font-semibold">{materia}</h3>
-                {reglas.length === 0 ? <p className="text-sm text-[var(--fo-muted)]">Sin reglas todavía.</p> : null}
-                <ul className="space-y-2">
-                  {reglas.map((r) => (
-                    <li key={r.id}>
-                      <form action={editarReglaAction} className="flex flex-wrap items-start gap-2">
-                        <input type="hidden" name="id" value={r.id} />
-                        <label className="min-w-64 flex-1">
-                          <span className="sr-only">Regla</span>
-                          <textarea name="texto" rows={2} maxLength={MAX_CARACTERES_REGLA} defaultValue={r.texto} className="fo-input w-full" />
-                        </label>
-                        <button className="fo-btn fo-btn-secondary text-sm">Guardar</button>
-                        <button formAction={borrarReglaAction} className="fo-btn fo-btn-ghost text-sm">
-                          Borrar
-                        </button>
-                      </form>
-                    </li>
-                  ))}
-                </ul>
-                {reglas.length < MAX_REGLAS ? (
-                  <form action={agregarReglaAction} className="flex flex-wrap items-start gap-2">
-                    <input type="hidden" name="materia" value={materia} />
-                    <label className="min-w-64 flex-1">
-                      <span className="sr-only">Nueva regla para {materia}</span>
-                      <textarea name="texto" rows={2} required maxLength={MAX_CARACTERES_REGLA} placeholder="Escribí una regla nueva" className="fo-input w-full" />
-                    </label>
-                    <button className="fo-btn fo-btn-primary text-sm">Agregar</button>
-                  </form>
-                ) : null}
-              </div>
-            ))}
-          </section>
-
-          <section className="space-y-6">
-            <div>
-              <h2 className="text-lg font-semibold">Para los TP de fotografía</h2>
-              <p className="fo-helper">
-                Los TP de fotografía se corrigen aparte, con sus propios criterios y sus propias reglas. No dependen de la materia.
-              </p>
-            </div>
-
-            <form action={guardarPreferenciasAction} className="fo-card space-y-4 p-5">
-              <input type="hidden" name="tipo" value="FOTOGRAFIA" />
-              <div>
-                <h3 className="font-semibold">Tus criterios de siempre</h3>
-                <p className="fo-helper">Cada TP de fotografía nuevo arranca con estas respuestas. En cada TP las podés cambiar.</p>
-              </div>
-              <ul className="space-y-2">
-                {CRITERIOS_FOTO.map((c) => (
+          <Tarjeta titulo="Tus criterios de siempre">
+            <form action={guardarPreferenciasAction} className="space-y-4 text-[13px] text-[var(--doc-texto)]">
+              <p className={AYUDA_CAMPO}>Cada TP nuevo arranca con estas respuestas. En cada TP las podés cambiar.</p>
+              <ul className="space-y-1">
+                {CRITERIOS_TP.map((c) => (
                   <li key={c.clave}>
-                    <label className="flex items-start gap-2">
-                      <input type="checkbox" name={`criterio_${c.clave}`} value="1" defaultChecked={datos.fotografia.criterios[c.clave]} className="mt-1" />
+                    <label className={FILA_CRITERIO}>
+                      <input type="checkbox" name={`criterio_${c.clave}`} value="1" defaultChecked={datos.criterios[c.clave]} className={`${CASILLA} mt-0.5`} />
                       <span>{c.pregunta}</span>
                     </label>
                   </li>
                 ))}
               </ul>
               <label className="block">
-                <span className="fo-label">Cómo corregís las fotos en general</span>
-                <textarea
-                  name="criteriosGenerales"
-                  rows={6}
-                  maxLength={4000}
-                  defaultValue={datos.fotografia.criteriosGenerales}
-                  className="fo-input w-full"
-                />
-                <span className="fo-helper">Contalo con tus palabras, como se lo explicarías a una colega.</span>
+                <span className={ETIQUETA_CAMPO}>Cómo corregís en general</span>
+                <textarea name="criteriosGenerales" rows={6} maxLength={4000} defaultValue={datos.criteriosGenerales} className={CAMPO} />
+                <span className={AYUDA_CAMPO}>Contalo con tus palabras, como se lo explicarías a una colega.</span>
               </label>
-              <button className="fo-btn fo-btn-primary">Guardar</button>
+              <Boton type="submit" variante="primario" icono={Save}>
+                Guardar
+              </Boton>
             </form>
+          </Tarjeta>
 
-            <div className="fo-card space-y-4 p-5">
-              <div>
-                <h3 className="font-semibold">Tus reglas para fotografía</h3>
-                <p className="fo-helper">
+          <Tarjeta titulo="Tus reglas por materia" punto="celeste">
+            <div className="space-y-4 text-[13px] text-[var(--doc-texto)]">
+              <p className={AYUDA_CAMPO}>
+                Estas reglas sólo las usa la corrección de tus trabajos. Por ejemplo: «Si nombra la fecha sin el siglo, igual vale». Hasta {MAX_REGLAS} por materia.
+              </p>
+              {datos.materias.length === 0 ? (
+                <Vacio icono={BookOpen} titulo="Todavía no tenés cursos." texto="Cuando cargues uno, acá vas a ver su materia." />
+              ) : null}
+              {datos.materias.map(({ materia, reglas }) => (
+                <div key={materia} className="space-y-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] p-4">
+                  <h3 className="break-words text-[14px] font-bold">{materia}</h3>
+                  {reglas.length === 0 ? <p className="text-[var(--doc-texto-2)]">Sin reglas todavía.</p> : null}
+                  <ul className="space-y-2">
+                    {reglas.map((r) => (
+                      <li key={r.id}>
+                        <FilaRegla regla={r} />
+                      </li>
+                    ))}
+                  </ul>
+                  {reglas.length < MAX_REGLAS ? <NuevaRegla materia={materia} etiqueta={`Nueva regla para ${materia}`} /> : null}
+                </div>
+              ))}
+            </div>
+          </Tarjeta>
+
+          <section className="space-y-6">
+            <div>
+              <h2 className="text-lg font-bold text-[var(--doc-texto)]">Para los TP de fotografía</h2>
+              <p className={AYUDA_CAMPO}>
+                Los TP de fotografía se corrigen aparte, con sus propios criterios y sus propias reglas. No dependen de la materia.
+              </p>
+            </div>
+
+            <Tarjeta titulo="Tus criterios de siempre" punto="coral">
+              <form action={guardarPreferenciasAction} className="space-y-4 text-[13px] text-[var(--doc-texto)]">
+                <input type="hidden" name="tipo" value="FOTOGRAFIA" />
+                <p className={AYUDA_CAMPO}>Cada TP de fotografía nuevo arranca con estas respuestas. En cada TP las podés cambiar.</p>
+                <ul className="space-y-1">
+                  {CRITERIOS_FOTO.map((c) => (
+                    <li key={c.clave}>
+                      <label className={FILA_CRITERIO}>
+                        <input type="checkbox" name={`criterio_${c.clave}`} value="1" defaultChecked={datos.fotografia.criterios[c.clave]} className={`${CASILLA} mt-0.5`} />
+                        <span>{c.pregunta}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+                <label className="block">
+                  <span className={ETIQUETA_CAMPO}>Cómo corregís las fotos en general</span>
+                  <textarea
+                    name="criteriosGenerales"
+                    rows={6}
+                    maxLength={4000}
+                    defaultValue={datos.fotografia.criteriosGenerales}
+                    className={CAMPO}
+                  />
+                  <span className={AYUDA_CAMPO}>Contalo con tus palabras, como se lo explicarías a una colega.</span>
+                </label>
+                <Boton type="submit" variante="primario" icono={Save}>
+                  Guardar
+                </Boton>
+              </form>
+            </Tarjeta>
+
+            <Tarjeta titulo="Tus reglas para fotografía" punto="coral">
+              <div className="space-y-4 text-[13px] text-[var(--doc-texto)]">
+                <p className={AYUDA_CAMPO}>
                   Estas reglas sólo las usa la corrección de tus TP de fotografía. Por ejemplo: «Una foto movida no es un error si se buscó el efecto». Hasta {MAX_REGLAS}.
                 </p>
+                {datos.fotografia.reglas.length === 0 ? <p className="text-[var(--doc-texto-2)]">Sin reglas todavía.</p> : null}
+                <ul className="space-y-2">
+                  {datos.fotografia.reglas.map((r) => (
+                    <li key={r.id}>
+                      <FilaRegla regla={r} tipo="FOTOGRAFIA" />
+                    </li>
+                  ))}
+                </ul>
+                {datos.fotografia.reglas.length < MAX_REGLAS ? (
+                  <NuevaRegla tipo="FOTOGRAFIA" etiqueta="Nueva regla para los TP de fotografía" />
+                ) : null}
               </div>
-              {datos.fotografia.reglas.length === 0 ? <p className="text-sm text-[var(--fo-muted)]">Sin reglas todavía.</p> : null}
-              <ul className="space-y-2">
-                {datos.fotografia.reglas.map((r) => (
-                  <li key={r.id}>
-                    <form action={editarReglaAction} className="flex flex-wrap items-start gap-2">
-                      <input type="hidden" name="tipo" value="FOTOGRAFIA" />
-                      <input type="hidden" name="id" value={r.id} />
-                      <label className="min-w-64 flex-1">
-                        <span className="sr-only">Regla</span>
-                        <textarea name="texto" rows={2} maxLength={MAX_CARACTERES_REGLA} defaultValue={r.texto} className="fo-input w-full" />
-                      </label>
-                      <button className="fo-btn fo-btn-secondary text-sm">Guardar</button>
-                      <button formAction={borrarReglaAction} className="fo-btn fo-btn-ghost text-sm">
-                        Borrar
-                      </button>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-              {datos.fotografia.reglas.length < MAX_REGLAS ? (
-                <form action={agregarReglaAction} className="flex flex-wrap items-start gap-2">
-                  <input type="hidden" name="tipo" value="FOTOGRAFIA" />
-                  <label className="min-w-64 flex-1">
-                    <span className="sr-only">Nueva regla para los TP de fotografía</span>
-                    <textarea name="texto" rows={2} required maxLength={MAX_CARACTERES_REGLA} placeholder="Escribí una regla nueva" className="fo-input w-full" />
-                  </label>
-                  <button className="fo-btn fo-btn-primary text-sm">Agregar</button>
-                </form>
-              ) : null}
-            </div>
+            </Tarjeta>
           </section>
         </>
       )}
