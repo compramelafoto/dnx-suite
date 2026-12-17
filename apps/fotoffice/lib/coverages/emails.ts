@@ -444,6 +444,10 @@ export function buildCallPublishedEmail(
       ...(roles.length > 0 ? ["Lo que hace falta:", ...roles.map(renglonDeRol)] : []),
       ...(cierre ? [`Te podés anotar hasta el ${fechaHoraArgentina(cierre)} hs.`] : []),
       "Si podés dar una mano, entrá y anotate al rol que te venga bien. Si esta vez no llegás, no pasa nada.",
+      // Que la salida existe se dice ACÁ, antes de anotarse, y no cuando ya es tarde. Quien duda
+      // porque falta un mes y no sabe cómo va a estar ese día necesita saber esto justo ahora:
+      // es la diferencia entre anotarse y dejarlo pasar.
+      "Y si te anotás y después se te complica, avisanos nomás desde el portal. Pasa seguido y no es ningún problema.",
     ],
     cta: { label: "Ver la convocatoria y anotarme", url: input.callUrl },
     notes: [
