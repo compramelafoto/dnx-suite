@@ -10,6 +10,7 @@ import {
   esTarde,
   generarCodigoTp,
   leerPuntaje,
+  leerTipoTp,
   notaPonderada,
   puedeEditarEntrega,
   repartirPesos,
@@ -126,5 +127,14 @@ describe("claves de material", () => {
   it("esClaveDeFotoTp ya no acepta una clave de material", () => {
     expect(esClaveDeFotoTp(claveDeMaterial("tp1", "m1", "image/jpeg"))).toBe(false);
     expect(esClaveDeFotoTp(claveDeFoto("tp1", "e1", "f1", "image/jpeg"))).toBe(true);
+  });
+});
+
+describe("leerTipoTp", () => {
+  it("reconoce FOTOGRAFIA y cualquier otra cosa es ESCRITO", () => {
+    expect(leerTipoTp("FOTOGRAFIA")).toBe("FOTOGRAFIA");
+    expect(leerTipoTp("x")).toBe("ESCRITO");
+    expect(leerTipoTp(null)).toBe("ESCRITO");
+    expect(leerTipoTp(undefined)).toBe("ESCRITO");
   });
 });

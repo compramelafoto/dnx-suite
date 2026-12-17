@@ -30008,6 +30008,8 @@ model DocenteTp {
   entregaHasta    DateTime?           @db.Date
   /// Código para que los estudiantes entren al TP.
   codigo          String              @unique
+  /// ESCRITO (el de siempre) o FOTOGRAFIA.
+  tipo            String              @default("ESCRITO")
   publicadoAt     DateTime?
   cerradoAt       DateTime?
   createdAt       DateTime            @default(now())
@@ -30060,6 +30062,11 @@ model DocenteEntregaArchivo {
   orden     Int
   tipo      String
   tamano    Int
+  /// Datos de toma leídos del archivo (sin GPS ni números de serie).
+  datosToma Json?
+  /// Tiempo, diafragma e ISO escritos por el alumno.
+  datosTomaAlumno Json?
+  epigrafe  String?
   createdAt DateTime       @default(now())
   entrega   DocenteEntrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
 
@@ -30150,10 +30157,12 @@ model DocentePreferenciaIa {
   userId             Int
   criterios          Json     @default("{}")
   criteriosGenerales String?
+  /// ESCRITO o FOTOGRAFIA: cada tipo de TP tiene sus propias preferencias.
+  tipo               String   @default("ESCRITO")
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
-  @@unique([workspaceId, userId])
+  @@unique([workspaceId, userId, tipo])
 }
 
 /// Reglas que cada docente le enseña a la corrección automática, por materia.
@@ -30165,9 +30174,12 @@ model DocenteReglaIa {
   texto       String
   /// MANUAL (la etapa 4 suma SUGERIDA).
   origen      String   @default("MANUAL")
+  /// ESCRITO o FOTOGRAFIA.
+  tipo        String   @default("ESCRITO")
   createdAt   DateTime @default(now())
 
   @@index([workspaceId, userId, materia])
+  @@index([workspaceId, userId, tipo])
 }
 
 model DocenteNota {

@@ -1,6 +1,22 @@
 import { ALFABETO_CODIGO } from "./cuentas";
 import { redondear2 } from "./notas";
 
+/** Tipo de TP: el escrito de siempre o el de fotografía (la entrega son fotos con datos de toma). */
+export const TIPOS_TP = ["ESCRITO", "FOTOGRAFIA"] as const;
+export type TipoTp = (typeof TIPOS_TP)[number];
+
+/** Cualquier valor que no sea «FOTOGRAFIA» es un TP escrito. */
+export function leerTipoTp(v: unknown): TipoTp {
+  return v === "FOTOGRAFIA" ? "FOTOGRAFIA" : "ESCRITO";
+}
+
+/** Largo máximo del epígrafe de cada foto. */
+export const MAX_EPIGRAFE = 200;
+/** Lado máximo (px) cuando el navegador achica una foto de un TP de fotografía. */
+export const LADO_MAX_FOTO_FOTOGRAFIA = 3000;
+/** Calidad JPEG al achicar una foto de un TP de fotografía. */
+export const CALIDAD_JPEG_FOTOGRAFIA = 0.92;
+
 /** Mismo alfabeto que el código de curso (sin letras ni números que se confunden). */
 export const ALFABETO_CODIGO_TP = ALFABETO_CODIGO;
 const LARGO_CODIGO_TP = 8;
