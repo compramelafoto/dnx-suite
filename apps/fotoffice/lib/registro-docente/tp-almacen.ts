@@ -87,6 +87,20 @@ export async function tamanoFoto(clave: string): Promise<number | null> {
   }
 }
 
+/** Pisa el archivo de una foto de entrega (la versión sin metadatos). Misma clave y mismo tipo. */
+export async function reemplazarFoto(clave: string, tipo: string, bytes: Uint8Array): Promise<void> {
+  claveSegura(clave);
+  if (!(TIPOS_FOTO as readonly string[]).includes(tipo)) {
+    throw new Error("Ese tipo de archivo no se puede subir. Usá JPG, PNG o WebP.");
+  }
+  if (!clave.endsWith(`.${extensionDeTipoFoto(tipo)}`)) {
+    throw new Error("La extensión de la clave no coincide con el tipo de archivo.");
+  }
+  await clienteR2Privado().send(
+    new PutObjectCommand({ Bucket: bucketR2Privado(), Key: clave, ContentType: tipo, Body: bytes }),
+  );
+}
+
 /** Idempotente: borrar algo que ya no está no es un error. */
 export async function borrarFoto(clave: string): Promise<void> {
   try {

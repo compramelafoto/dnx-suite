@@ -9,6 +9,7 @@ const M = vi.hoisted(() => ({
   pedirSubidaFoto: vi.fn(),
   confirmarFoto: vi.fn(),
   quitarFoto: vi.fn(),
+  guardarDatosFoto: vi.fn(),
   ordenarFotos: vi.fn(),
   entregar: vi.fn(),
   after: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("@/lib/registro-docente/tp-estudiante", () => ({
   pedirSubidaFoto: M.pedirSubidaFoto,
   confirmarFoto: M.confirmarFoto,
   quitarFoto: M.quitarFoto,
+  guardarDatosFoto: M.guardarDatosFoto,
   ordenarFotos: M.ordenarFotos,
   entregar: M.entregar,
 }));
@@ -42,6 +44,29 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.spyOn(console, "error").mockImplementation(() => {});
   M.getAuthUser.mockResolvedValue({ id: 9, email: "l@x.com" });
+});
+
+describe("guardarDatosFotoAction", () => {
+  it("pasa el userId de la sesión y arma los datos del alumno", async () => {
+    M.guardarDatosFoto.mockResolvedValue({ ok: true });
+    expect(await A.guardarDatosFotoAction(" abcd-2345 ", "f1", "Mi foto", "1/60", "f/2,8", "400")).toEqual({ ok: true });
+    expect(M.guardarDatosFoto).toHaveBeenCalledWith("ABCD2345", 9, "f1", {
+      epigrafe: "Mi foto",
+      datosTomaAlumno: { tiempo: "1/60", diafragma: "f/2,8", iso: "400" },
+    });
+  });
+
+  it("sin sesión no toca nada", async () => {
+    M.getAuthUser.mockResolvedValue(null);
+    expect(await A.guardarDatosFotoAction("ABCD2345", "f1", "x", "", "", "")).toMatchObject({ ok: false });
+    expect(M.guardarDatosFoto).not.toHaveBeenCalled();
+  });
+
+  it("rechaza argumentos que no son texto o un archivo vacío", async () => {
+    expect(await A.guardarDatosFotoAction("ABCD2345", "", "x", "", "", "")).toMatchObject({ ok: false });
+    expect(await A.guardarDatosFotoAction("ABCD2345", "f1", 5 as unknown as string, "", "", "")).toMatchObject({ ok: false });
+    expect(M.guardarDatosFoto).not.toHaveBeenCalled();
+  });
 });
 
 describe("la cuenta sale siempre de la sesión", () => {

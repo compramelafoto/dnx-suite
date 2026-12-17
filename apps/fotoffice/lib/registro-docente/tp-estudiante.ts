@@ -1,19 +1,24 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@repo/db";
+import { leerDatosTomaAlumno, type DatosToma, type DatosTomaAlumno } from "./exif";
 import { datosDeLaDocente, estudiantesDeLaCuenta } from "./cuentas-servidor";
 import {
   MAX_BYTES_FOTO,
+  MAX_EPIGRAFE,
   MAX_FOTOS_ENTREGA,
   TIPOS_FOTO,
   claveDeFoto,
   esClaveDeEntrega,
   esTarde,
   extensionDeTipoFoto,
+  leerTipoTp,
   puedeEditarEntrega,
   type EstadoEntrega,
+  type TipoTp,
 } from "./tp";
-import { borrarFoto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
+import { borrarFoto, leerObjeto, reemplazarFoto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
+import { limpiarFoto } from "./tp-foto-limpia";
 
 /**
  * TP con entrega en línea, del lado del estudiante (menor de edad). El estudiante SIEMPRE sale de
@@ -41,6 +46,7 @@ const ERR = {
   FOTO_NO_EXISTE: "No encontramos esa foto. Volvé a cargar la página.",
   ORDEN: "Las fotos cambiaron mientras ordenabas. Volvé a cargar la página.",
   SIN_FOTOS: "Subí al menos una foto antes de entregar.",
+  FOTO_ILEGIBLE: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG.",
 } as const;
 
 // ── Quién es y qué TP ────────────────────────────────────────────────────────────────────────
@@ -50,6 +56,7 @@ type Contexto = {
     id: string;
     evaluacionId: string;
     codigo: string;
+    tipo: TipoTp;
     consignaGeneral: string | null;
     entregaHasta: Date | null;
     cerradoAt: Date | null;
@@ -76,6 +83,7 @@ async function resolver(codigo: string, userId: number): Promise<{ estado: "NO_E
       id: tp.id,
       evaluacionId: tp.evaluacionId,
       codigo: tp.codigo,
+      tipo: leerTipoTp(tp.tipo),
       consignaGeneral: tp.consignaGeneral,
       entregaHasta: tp.entregaHasta,
       cerradoAt: tp.cerradoAt,
@@ -164,6 +172,7 @@ export type VistaTp =
       estado: "OK";
       tp: {
         codigo: string;
+        tipo: TipoTp;
         titulo: string;
         consignaGeneral: string | null;
         /** «AAAA-MM-DD». */
@@ -179,7 +188,15 @@ export type VistaTp =
         entregadaAt: string | null;
         tarde: boolean;
         reentregaHabilitada: boolean;
-        fotos: { id: string; url: string; orden: number }[];
+        fotos: {
+          id: string;
+          url: string;
+          orden: number;
+          epigrafe: string | null;
+          /** Sacados del archivo al subirlo; nunca GPS ni series. */
+          datosToma: DatosToma | null;
+          datosTomaAlumno: DatosTomaAlumno | null;
+        }[];
       } | null;
       /** Sólo con la entrega APROBADA. */
       correccion: {
@@ -221,7 +238,14 @@ export async function verTp(codigo: string, userId: number): Promise<VistaTp> {
       entregadaAt: entrega.entregadaAt?.toISOString() ?? null,
       tarde: entrega.tarde,
       reentregaHabilitada: entrega.reentregaHabilitada,
-      fotos: await Promise.all(archivos.map(async (a) => ({ id: a.id, orden: a.orden, url: await urlVistaFoto(a.clave) }))),
+      fotos: await Promise.all(archivos.map(async (a) => ({
+          id: a.id,
+          orden: a.orden,
+          url: await urlVistaFoto(a.clave),
+          epigrafe: a.epigrafe ?? null,
+          datosToma: (a.datosToma ?? null) as DatosToma | null,
+          datosTomaAlumno: leerDatosTomaAlumno(a.datosTomaAlumno),
+        }))),
     };
     if (entrega.estado === "APROBADA") {
       const c = await prisma.docenteCorreccion.findFirst({ where: { entregaId: entrega.id } });
@@ -244,6 +268,7 @@ export async function verTp(codigo: string, userId: number): Promise<VistaTp> {
     estado: "OK",
     tp: {
       codigo: tp.codigo,
+      tipo: tp.tipo,
       titulo: tp.titulo,
       consignaGeneral: tp.consignaGeneral,
       entregaHasta: fechaIso(tp.entregaHasta),
@@ -308,11 +333,41 @@ export async function confirmarFoto(codigo: string, userId: number, clave: strin
   }
   const tipo = TIPOS_FOTO.find((t) => clave.endsWith(`.${extensionDeTipoFoto(t)}`))!;
   const orden = fotos.reduce((m, f) => Math.max(m, f.orden), 0) + 1;
+  // TP de fotografía: se leen los datos de toma y el archivo se reescribe SIN metadatos (GPS,
+  // series, dueño). Pasa siempre, también con fotos que el navegador achicó: el injerto copia el
+  // APP1 entero. Si no se puede leer la foto, no se guarda.
+  let tamanoFinal = tamano;
+  let datosToma: DatosToma | null = null;
+  if (p.ctx.tp.tipo === "FOTOGRAFIA") {
+    try {
+      const limpia = await limpiarFoto(await leerObjeto(clave), tipo);
+      await reemplazarFoto(clave, tipo, limpia.bytes);
+      tamanoFinal = limpia.bytes.length;
+      datosToma = limpia.datosToma;
+    } catch (err) {
+      console.error("[registro-docente] no se pudo limpiar la foto", clave, err);
+      try {
+        await borrarFoto(clave);
+      } catch (e) {
+        console.error("[registro-docente] no se pudo borrar la foto del almacén", clave, e);
+      }
+      return { ok: false, error: ERR.FOTO_ILEGIBLE };
+    }
+  }
   let r: Resultado;
   try {
     r = await enTransaccion(async (tx) => {
       await marcarBorrador(tx, entrega.id);
-      await tx.docenteEntregaArchivo.create({ data: { entregaId: entrega.id, clave, orden, tipo, tamano } });
+      await tx.docenteEntregaArchivo.create({
+        data: {
+          entregaId: entrega.id,
+          clave,
+          orden,
+          tipo,
+          tamano: tamanoFinal,
+          ...(datosToma ? { datosToma: datosToma as Prisma.InputJsonObject } : {}),
+        },
+      });
     });
   } catch (e) {
     // Dos confirmaciones de la misma foto a la vez: la otra ya la guardó.
@@ -355,6 +410,30 @@ export async function quitarFoto(codigo: string, userId: number, archivoId: stri
     console.error("[registro-docente] no se pudo borrar la foto del almacén", archivo.clave, err);
   }
   return { ok: true };
+}
+
+/** Epígrafe y datos de toma escritos por el alumno, de una foto de SU entrega (mismas reglas que quitar). */
+export async function guardarDatosFoto(
+  codigo: string,
+  userId: number,
+  archivoId: string,
+  d: { epigrafe: string | null; datosTomaAlumno: unknown },
+): Promise<Resultado> {
+  const p = await paraEditar(codigo, userId);
+  if (!p.ok) return p;
+  const entrega = p.entrega;
+  if (!entrega) return { ok: false, error: ERR.FOTO_NO_EXISTE };
+  const archivo = await prisma.docenteEntregaArchivo.findFirst({ where: { id: archivoId, entregaId: entrega.id } });
+  if (!archivo) return { ok: false, error: ERR.FOTO_NO_EXISTE };
+  const epigrafe = (d.epigrafe ?? "").trim().slice(0, MAX_EPIGRAFE) || null;
+  const alumno = leerDatosTomaAlumno(d.datosTomaAlumno);
+  return enTransaccion(async (tx) => {
+    await marcarBorrador(tx, entrega.id);
+    await tx.docenteEntregaArchivo.update({
+      where: { id: archivo.id },
+      data: { epigrafe, datosTomaAlumno: alumno ? (alumno as Prisma.InputJsonObject) : Prisma.DbNull },
+    });
+  });
 }
 
 /** Recibe los ids de TODAS las fotos de su entrega, en el orden nuevo. */

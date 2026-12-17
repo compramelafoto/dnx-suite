@@ -62,6 +62,23 @@ export async function quitarFotoAction(codigo: string, archivoId: string): Promi
   return conSesion(codigo, (c, userId) => E.quitarFoto(c, userId, archivoId));
 }
 
+/** Epígrafe y datos de toma (tiempo, diafragma, ISO) que escribe el alumno de una foto. */
+export async function guardarDatosFotoAction(
+  codigo: string,
+  archivoId: string,
+  epigrafe: string,
+  tiempo: string,
+  diafragma: string,
+  iso: string,
+): Promise<Resultado> {
+  if (!esTexto(archivoId, 64) || [epigrafe, tiempo, diafragma, iso].some((v) => typeof v !== "string" || v.length > 1000)) {
+    return { ok: false, error: "No encontramos esa foto. Volvé a cargar la página." };
+  }
+  return conSesion(codigo, (c, userId) =>
+    E.guardarDatosFoto(c, userId, archivoId, { epigrafe, datosTomaAlumno: { tiempo, diafragma, iso } }),
+  );
+}
+
 export async function ordenarFotosAction(codigo: string, idsEnOrden: string[]): Promise<Resultado> {
   if (!Array.isArray(idsEnOrden) || idsEnOrden.length > 50 || !idsEnOrden.every((id) => esTexto(id, 64))) {
     return { ok: false, error: "Las fotos cambiaron mientras ordenabas. Volvé a cargar la página." };

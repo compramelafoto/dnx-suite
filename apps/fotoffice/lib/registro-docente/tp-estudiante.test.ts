@@ -135,6 +135,13 @@ vi.mock("./tp-almacen", () => ({
   borrarFoto: vi.fn(async (clave: string) => {
     B.bucket.delete(clave);
   }),
+  leerObjeto: vi.fn(async () => new Uint8Array([1, 2, 3])),
+  reemplazarFoto: vi.fn(async (clave: string, _tipo: string, bytes: Uint8Array) => {
+    B.bucket.set(clave, bytes.length);
+  }),
+}));
+vi.mock("./tp-foto-limpia", () => ({
+  limpiarFoto: vi.fn(async () => ({ bytes: new Uint8Array(40), datosToma: { camara: "Nikon D850", iso: 400 } })),
 }));
 vi.mock("./cuentas-servidor", () => ({
   datosDeLaDocente: vi.fn(async (workspaceId: string, cursoId: string) =>
@@ -158,6 +165,7 @@ vi.mock("./cuentas-servidor", () => ({
 }));
 
 const almacen = await import("./tp-almacen");
+const limpia = await import("./tp-foto-limpia");
 const S = await import("./tp-estudiante");
 
 const d = (nombre: string) => B.datos[nombre]!;
@@ -212,6 +220,9 @@ function sembrar() {
 beforeEach(() => {
   sembrar();
   vi.mocked(almacen.borrarFoto).mockClear();
+  vi.mocked(almacen.leerObjeto).mockClear();
+  vi.mocked(almacen.reemplazarFoto).mockClear();
+  vi.mocked(limpia.limpiarFoto).mockClear();
 });
 
 /** Entrega propia en tp-1 con `fotos` fotos ya confirmadas. */
@@ -268,6 +279,7 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.tp).toEqual({
       codigo: "LUZLUZLU",
+      tipo: "ESCRITO",
       titulo: "TP Luz",
       consignaGeneral: "Sacá fotos",
       entregaHasta: "2026-12-10",
@@ -293,8 +305,8 @@ describe("verTp", () => {
     if (v.estado !== "OK") throw new Error(v.estado);
     expect(v.entrega?.id).toBe("en-yo");
     expect(v.entrega?.fotos).toEqual([
-      { id: "f1", orden: 1, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f1.jpg" },
-      { id: "f2", orden: 2, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f2.jpg" },
+      { id: "f1", orden: 1, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f1.jpg", epigrafe: null, datosToma: null, datosTomaAlumno: null },
+      { id: "f2", orden: 2, url: "https://firmada.test/ver/registro-docente/tp/tp-1/en-yo/f2.jpg", epigrafe: null, datosToma: null, datosTomaAlumno: null },
     ]);
   });
 
@@ -516,6 +528,91 @@ describe("confirmarFoto", () => {
     B.bucket.set(clave, 100);
     expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toMatchObject({ ok: false });
     expect(B.escrituras).toEqual([]);
+  });
+});
+
+describe("confirmarFoto en un TP de fotografía", () => {
+  const ponerFotografia = () => {
+    d("docenteTp").find((t) => t.id === "tp-1")!.tipo = "FOTOGRAFIA";
+  };
+
+  it("limpia SIEMPRE el archivo, lo reemplaza y guarda los datos de toma y el tamaño nuevo", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(almacen.leerObjeto).toHaveBeenCalledWith(clave);
+    expect(limpia.limpiarFoto).toHaveBeenCalledWith(expect.any(Uint8Array), "image/jpeg");
+    expect(almacen.reemplazarFoto).toHaveBeenCalledWith(clave, "image/jpeg", expect.any(Uint8Array));
+    const fila = d("docenteEntregaArchivo").find((a) => a.clave === clave)!;
+    expect(fila).toMatchObject({ tamano: 40, datosToma: { camara: "Nikon D850", iso: 400 } });
+  });
+
+  it("si la limpieza falla, borra la foto y devuelve el error, sin guardar nada", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    vi.mocked(limpia.limpiarFoto).mockRejectedValueOnce(new Error("sharp"));
+    const r = await S.confirmarFoto("LUZLUZLU", USUARIO, clave);
+    expect(r).toEqual({ ok: false, error: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG." });
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+    expect(almacen.reemplazarFoto).not.toHaveBeenCalled();
+    expect(d("docenteEntregaArchivo")).toEqual([]);
+  });
+
+  it("un TP escrito no lee el objeto ni lo reemplaza, y no guarda datos de toma", async () => {
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
+    expect(almacen.leerObjeto).not.toHaveBeenCalled();
+    expect(almacen.reemplazarFoto).not.toHaveBeenCalled();
+    expect(limpia.limpiarFoto).not.toHaveBeenCalled();
+    const fila = d("docenteEntregaArchivo").find((a) => a.clave === clave)!;
+    expect(fila.tamano).toBe(700);
+    expect(fila.datosToma ?? null).toBeNull();
+  });
+
+  it("verTp muestra tipo, epígrafe y datos de toma de cada foto", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 1);
+    Object.assign(d("docenteEntregaArchivo")[0]!, { epigrafe: "Mi foto", datosToma: { iso: 100 }, datosTomaAlumno: { tiempo: "1/60" } });
+    const v = await S.verTp("LUZLUZLU", USUARIO);
+    if (v.estado !== "OK") throw new Error(v.estado);
+    expect(v.tp.tipo).toBe("FOTOGRAFIA");
+    expect(v.entrega?.fotos[0]).toMatchObject({ epigrafe: "Mi foto", datosToma: { iso: 100 }, datosTomaAlumno: { tiempo: "1/60" } });
+  });
+});
+
+describe("guardarDatosFoto", () => {
+  it("recorta el epígrafe a 200 y guarda los datos del alumno validados", async () => {
+    entregaConFotos("BORRADOR", 1);
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "x".repeat(300), datosTomaAlumno: { tiempo: "1/60", iso: "x".repeat(50), otro: "no" } });
+    expect(r).toEqual({ ok: true });
+    const fila = d("docenteEntregaArchivo")[0]!;
+    expect((fila.epigrafe as string).length).toBe(200);
+    expect(fila.datosTomaAlumno).toEqual({ tiempo: "1/60", iso: "x".repeat(20) });
+  });
+
+  it("epígrafe vacío o null queda null", async () => {
+    entregaConFotos("BORRADOR", 1);
+    await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "   ", datosTomaAlumno: null });
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBeNull();
+  });
+
+  it("rechaza un archivo de otra entrega y no escribe", async () => {
+    entregaConFotos("BORRADOR", 1);
+    d("docenteEntrega").push({ id: "en-compa", tpId: "tp-1", estudianteId: "e-compa", estado: "BORRADOR", entregadaAt: null, tarde: false, reentregaHabilitada: false });
+    d("docenteEntregaArchivo").push({ id: "ajena", entregaId: "en-compa", clave: "registro-docente/tp/tp-1/en-compa/x.jpg", orden: 1, tipo: "image/jpeg", tamano: 1 });
+    B.escrituras.length = 0;
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "ajena", { epigrafe: "hola", datosTomaAlumno: null });
+    expect(r).toMatchObject({ ok: false });
+    expect(B.escrituras).toEqual([]);
+    expect(d("docenteEntregaArchivo").find((a) => a.id === "ajena")!.epigrafe ?? null).toBeNull();
+  });
+
+  it("en una entrega aprobada no deja cambiar", async () => {
+    entregaConFotos("APROBADA", 1);
+    expect(await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: null })).toMatchObject({ ok: false });
   });
 });
 
