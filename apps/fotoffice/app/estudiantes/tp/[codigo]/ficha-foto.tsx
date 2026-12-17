@@ -4,6 +4,7 @@ import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { RenglonesToma } from "@/components/registro-docente/renglones-toma";
 import type { DatosToma, DatosTomaAlumno } from "@/lib/registro-docente/exif";
+import { DATOS_BASICOS, avisoDatosQueFaltan, datosQueFaltan, escritosQueValen, sinDatosDeToma, type DatoBasico } from "@/lib/registro-docente/ficha-toma";
 import { MAX_EPIGRAFE } from "@/lib/registro-docente/tp";
 import { guardarDatosFotoAction } from "./actions";
 
@@ -17,19 +18,21 @@ export type FotoConFicha = {
   datosTomaAlumno: DatosTomaAlumno | null;
 };
 
-/** El archivo no trajo tiempo, diafragma ni ISO: sin esos tres, el alumno los puede escribir. */
-function sinLosTres(d: DatosToma | null): boolean {
-  return !d || (d.tiempo === undefined && d.diafragma === undefined && d.iso === undefined);
-}
+/** Cómo se ve el campo de cada dato que el alumno puede escribir. */
+const CAMPO: Record<DatoBasico, { placeholder: string; inputMode?: "numeric" }> = {
+  tiempo: { placeholder: "1/250 s" },
+  diafragma: { placeholder: "f/2,8" },
+  iso: { placeholder: "400", inputMode: "numeric" },
+};
 
 const MARCA = (
   <span className="ml-1 rounded bg-[var(--fo-muted-soft)] px-1.5 py-0.5 text-xs text-[var(--fo-muted)]">escrito por vos</span>
 );
 
 /**
- * Debajo de cada foto de un TP de fotografía: los datos de toma que trae el archivo (o el aviso y
- * tres campos para escribirlos), el epígrafe y «Guardar». Todo lo que se ve vuelve del servidor:
- * después de guardar se recarga la pantalla.
+ * Debajo de cada foto de un TP de fotografía: los datos de toma que trae el archivo (renglones que
+ * no se editan), un campo por cada uno de tiempo, diafragma e ISO que el archivo no trae, el
+ * epígrafe y «Guardar». Todo lo que se ve vuelve del servidor: después de guardar se recarga.
  */
 export function FichaFoto({
   codigo,
@@ -48,7 +51,8 @@ export function FichaFoto({
 }) {
   const router = useRouter();
   const id = useId();
-  const faltan = sinLosTres(foto.datosToma);
+  // Un campo por cada dato que falta, aunque el archivo traiga los otros.
+  const faltan = datosQueFaltan(foto.datosToma);
   const [guardado, setGuardado] = useState({
     epigrafe: foto.epigrafe ?? "",
     tiempo: foto.datosTomaAlumno?.tiempo ?? "",
@@ -71,7 +75,9 @@ export function FichaFoto({
     setOcupado(true);
     setError(null);
     setListo(false);
-    const r = await guardarDatosFotoAction(codigo, foto.id, valores.epigrafe, valores.tiempo, valores.diafragma, valores.iso).catch(
+    // Sólo se mandan los datos que faltan en el archivo: el que trae el archivo no se escribe a mano.
+    const dato = (k: DatoBasico) => (faltan.includes(k) ? valores[k] : "");
+    const r = await guardarDatosFotoAction(codigo, foto.id, valores.epigrafe, dato("tiempo"), dato("diafragma"), dato("iso")).catch(
       () => ({ ok: false as const, error: "No pudimos guardar el cambio. Revisá la conexión y probá de nuevo." }),
     );
     setOcupado(false);
@@ -84,81 +90,50 @@ export function FichaFoto({
     router.refresh();
   }
 
-  const escritos: [string, string][] = [
-    ["Tiempo de exposición", guardado.tiempo],
-    ["Diafragma", guardado.diafragma],
-    ["ISO", guardado.iso],
-  ];
-  const hayEscritos = escritos.some(([, v]) => v.trim() !== "");
+  const escritos = escritosQueValen(foto.datosToma, guardado);
+  const sinDatos = sinDatosDeToma(foto.datosToma, guardado);
+  const aviso = avisoDatosQueFaltan(faltan);
 
   return (
     <div className="space-y-3 border-t border-[var(--fo-border)] pt-3 text-sm">
       <RenglonesToma datos={foto.datosToma} />
 
-      {faltan ? (
+      {faltan.length > 0 ? (
         editable ? (
           <div className="space-y-2">
-            <p>Esta foto no tiene los datos de toma. Si la consigna los pide, escribilos.</p>
+            <p>{aviso}</p>
             <div className="grid grid-cols-3 gap-2">
-              <label className="space-y-1">
-                <span className="block text-xs text-[var(--fo-muted)]">
-                  Tiempo de exposición
-                  {guardado.tiempo.trim() !== "" ? MARCA : null}
-                </span>
-                <input
-                  className="fo-input w-full"
-                  value={valores.tiempo}
-                  maxLength={MAX_DATO_ALUMNO}
-                  placeholder="1/250 s"
-                  disabled={ocupado || deshabilitado}
-                  onChange={(e) => poner("tiempo", e.target.value)}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="block text-xs text-[var(--fo-muted)]">
-                  Diafragma
-                  {guardado.diafragma.trim() !== "" ? MARCA : null}
-                </span>
-                <input
-                  className="fo-input w-full"
-                  value={valores.diafragma}
-                  maxLength={MAX_DATO_ALUMNO}
-                  placeholder="f/2,8"
-                  disabled={ocupado || deshabilitado}
-                  onChange={(e) => poner("diafragma", e.target.value)}
-                />
-              </label>
-              <label className="space-y-1">
-                <span className="block text-xs text-[var(--fo-muted)]">
-                  ISO
-                  {guardado.iso.trim() !== "" ? MARCA : null}
-                </span>
-                <input
-                  className="fo-input w-full"
-                  value={valores.iso}
-                  maxLength={MAX_DATO_ALUMNO}
-                  placeholder="400"
-                  inputMode="numeric"
-                  disabled={ocupado || deshabilitado}
-                  onChange={(e) => poner("iso", e.target.value)}
-                />
-              </label>
+              {DATOS_BASICOS.filter(({ clave }) => faltan.includes(clave)).map(({ clave, etiqueta }) => (
+                <label key={clave} className="space-y-1">
+                  <span className="block text-xs text-[var(--fo-muted)]">
+                    {etiqueta}
+                    {guardado[clave].trim() !== "" ? MARCA : null}
+                  </span>
+                  <input
+                    className="fo-input w-full"
+                    value={valores[clave]}
+                    maxLength={MAX_DATO_ALUMNO}
+                    placeholder={CAMPO[clave].placeholder}
+                    inputMode={CAMPO[clave].inputMode}
+                    disabled={ocupado || deshabilitado}
+                    onChange={(e) => poner(clave, e.target.value)}
+                  />
+                </label>
+              ))}
             </div>
           </div>
-        ) : hayEscritos ? (
+        ) : escritos.length > 0 ? (
           <ul className="space-y-0.5 text-[var(--fo-muted)]">
-            {escritos
-              .filter(([, v]) => v.trim() !== "")
-              .map(([etiqueta, v]) => (
-                <li key={etiqueta}>
-                  {etiqueta}: {v}
-                  {MARCA}
-                </li>
-              ))}
+            {escritos.map(({ etiqueta, valor }) => (
+              <li key={etiqueta}>
+                {etiqueta}: {valor}
+                {MARCA}
+              </li>
+            ))}
           </ul>
-        ) : (
+        ) : sinDatos ? (
           <p className="text-[var(--fo-muted)]">Esta foto no tiene los datos de toma.</p>
-        )
+        ) : null
       ) : null}
 
       {editable ? (

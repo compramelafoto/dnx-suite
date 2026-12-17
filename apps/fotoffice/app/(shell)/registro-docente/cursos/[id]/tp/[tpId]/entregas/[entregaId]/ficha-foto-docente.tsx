@@ -1,5 +1,6 @@
 import { RenglonesToma } from "@/components/registro-docente/renglones-toma";
 import type { DatosToma, DatosTomaAlumno } from "@/lib/registro-docente/exif";
+import { escritosQueValen, sinDatosDeToma } from "@/lib/registro-docente/ficha-toma";
 
 export type FotoConFichaDocente = {
   epigrafe: string | null;
@@ -7,33 +8,22 @@ export type FotoConFichaDocente = {
   datosTomaAlumno: DatosTomaAlumno | null;
 };
 
-/** El archivo no trajo tiempo, diafragma ni ISO: en ese caso valen los que escribió el alumno. */
-function sinLosTres(d: DatosToma | null): boolean {
-  return !d || (d.tiempo === undefined && d.diafragma === undefined && d.iso === undefined);
-}
-
 /**
  * Debajo de cada foto de un TP de fotografía, sólo lectura: los datos de toma del archivo (los
- * mismos renglones que ve el alumno), los que escribió el alumno si el archivo no trae ninguno de
- * los tres, y el epígrafe.
+ * mismos renglones que ve el alumno), los que escribió el alumno para los datos que el archivo no
+ * trae (tiempo, diafragma e ISO, cada uno por separado) y el epígrafe.
  */
 export function FichaFotoDocente({ foto }: { foto: FotoConFichaDocente }) {
-  const escritos: [string, string | undefined][] = sinLosTres(foto.datosToma)
-    ? [
-        ["Tiempo de exposición", foto.datosTomaAlumno?.tiempo],
-        ["Diafragma", foto.datosTomaAlumno?.diafragma],
-        ["ISO", foto.datosTomaAlumno?.iso],
-      ]
-    : [];
-  const delAlumno = escritos.filter((e): e is [string, string] => (e[1] ?? "").trim() !== "");
-  const sinDatos = !foto.datosToma && delAlumno.length === 0;
+  const delAlumno = escritosQueValen(foto.datosToma, foto.datosTomaAlumno);
+  // Por los renglones que se muestran, no por si hay objeto: uno sin ningún renglón también es «sin datos».
+  const sinDatos = sinDatosDeToma(foto.datosToma, foto.datosTomaAlumno);
 
   return (
     <div className="space-y-2 text-sm">
       <RenglonesToma datos={foto.datosToma} />
       {delAlumno.length > 0 ? (
         <ul className="space-y-0.5 text-[var(--fo-muted)]">
-          {delAlumno.map(([etiqueta, valor]) => (
+          {delAlumno.map(({ etiqueta, valor }) => (
             <li key={etiqueta}>
               {etiqueta}: {valor}
               <span className="ml-1 rounded bg-[var(--fo-muted-soft)] px-1.5 py-0.5 text-xs">escrito por el alumno</span>
