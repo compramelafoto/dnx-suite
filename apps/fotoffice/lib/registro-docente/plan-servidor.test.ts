@@ -301,6 +301,36 @@ describe("unidades y clases", () => {
     ]);
   });
 
+  it("moverClase a otra unidad lleva sus consignas a la unidad nueva (y sólo las de esa clase)", async () => {
+    const id = await S.crearPlanificacion(WS, DATOS);
+    const ua = filas("unidad")[0].id;
+    const ub = await S.guardarUnidad(WS, id, { titulo: "B", descripcion: null });
+    const a0 = await S.guardarClase(WS, ua, { ...CLASE, titulo: "a0" });
+    const a1 = await S.guardarClase(WS, ua, { ...CLASE, titulo: "a1" });
+    H.datos.consigna.push(
+      { id: "k1", planificacionId: id, unidadId: ua, claseId: a0, orden: 0 },
+      { id: "k2", planificacionId: id, unidadId: ua, claseId: a1, orden: 1 },
+      { id: "k3", planificacionId: id, unidadId: ua, claseId: null, orden: 2 },
+    );
+    await S.moverClase(WS, a0, { unidadId: ub, posicion: 0 });
+    const consigna = (k: string) => filas("consigna").find((c) => c.id === k)!;
+    expect(consigna("k1")).toEqual(expect.objectContaining({ unidadId: ub, claseId: a0 }));
+    // Lo que pide `guardarConsigna`: la clase de la consigna vive en la unidad de la consigna.
+    expect(filas("clase").find((c) => c.id === a0)!.unidadId).toBe(consigna("k1").unidadId);
+    expect(consigna("k2").unidadId).toBe(ua);
+    expect(consigna("k3").unidadId).toBe(ua);
+  });
+
+  it("moverClase dentro de la misma unidad no toca las consignas", async () => {
+    await S.crearPlanificacion(WS, DATOS);
+    const ua = filas("unidad")[0].id;
+    const a0 = await S.guardarClase(WS, ua, { ...CLASE, titulo: "a0" });
+    await S.guardarClase(WS, ua, { ...CLASE, titulo: "a1" });
+    H.datos.consigna.push({ id: "k1", planificacionId: filas("plan")[0].id, unidadId: ua, claseId: a0, orden: 0 });
+    await S.moverClase(WS, a0, { unidadId: ua, posicion: 1 });
+    expect(filas("consigna")[0].unidadId).toBe(ua);
+  });
+
   it("moverClase a una unidad de otra planificación → NO_EXISTE", async () => {
     await S.crearPlanificacion(WS, DATOS);
     await S.crearPlanificacion(WS, DATOS);

@@ -755,9 +755,21 @@ export async function moverClase(
   const llegada = destino.unidadId === clase.unidadId ? origen : await deUnidad(destino.unidadId);
   llegada.splice(Math.max(0, Math.min(Math.trunc(destino.posicion), llegada.length)), 0, claseId);
 
+  // Las consignas de la clase viajan con ella: si quedaran en la unidad vieja no se podrían
+  // guardar (la clase ya no está en esa unidad) y se borrarían con ella.
+  const consignas = (prisma as unknown as { docenteConsigna: { updateMany(a: unknown): Prisma.PrismaPromise<unknown> } })
+    .docenteConsigna;
   await prisma.$transaction([
     ...escribirOrdenClases(prisma, llegada, destino.unidadId),
-    ...(llegada !== origen ? escribirOrdenClases(prisma, origen) : []),
+    ...(llegada !== origen
+      ? [
+          ...escribirOrdenClases(prisma, origen),
+          consignas.updateMany({
+            where: { claseId, planificacionId: clase.planificacionId, planificacion: { workspaceId } },
+            data: { unidadId: destino.unidadId },
+          }),
+        ]
+      : []),
   ]);
 }
 
