@@ -541,12 +541,23 @@ export async function moverClase(
 
 /** Comprueba que la clase o la unidad sea del espacio y devuelve su planificación y el aviso del tope. */
 async function lugarDelEspacio(workspaceId: string, destino: DestinoMaterial) {
-  if ("unidadId" in destino) {
-    const unidad = await unidadDelEspacio(workspaceId, destino.unidadId);
-    return { planificacionId: unidad.planificacionId, mensajeTope: MENSAJE_TOPE_UNIDAD };
+  // El destino viene del navegador: se leen sólo estos dos campos, uno por vez, y nunca se
+  // esparce el objeto original en una consulta o escritura (podría traer campos de más).
+  const crudo = destino as unknown as Record<string, unknown> | null;
+  const claseId = crudo?.claseId;
+  const unidadId = crudo?.unidadId;
+  const valido = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+  const hayClase = claseId !== undefined && claseId !== null;
+  const hayUnidad = unidadId !== undefined && unidadId !== null;
+  if (hayClase === hayUnidad) noExiste();
+  if (hayUnidad) {
+    if (!valido(unidadId)) noExiste();
+    const unidad = await unidadDelEspacio(workspaceId, unidadId);
+    return { lugar: { unidadId: unidad.id } as DestinoMaterial, planificacionId: unidad.planificacionId, mensajeTope: MENSAJE_TOPE_UNIDAD };
   }
-  const clase = await claseDelEspacio(workspaceId, destino.claseId);
-  return { planificacionId: clase.planificacionId, mensajeTope: MENSAJE_TOPE_CLASE };
+  if (!valido(claseId)) noExiste();
+  const clase = await claseDelEspacio(workspaceId, claseId);
+  return { lugar: { claseId: clase.id } as DestinoMaterial, planificacionId: clase.planificacionId, mensajeTope: MENSAJE_TOPE_CLASE };
 }
 
 /** Crea el material ARCHIVO con su clave y devuelve la URL firmada para subirlo directo a R2. */
@@ -555,7 +566,7 @@ export async function pedirSubidaMaterial(
   destino: DestinoMaterial,
   a: { nombreArchivo: string; mime: string; tamano: number; titulo: string },
 ): Promise<{ ok: true; materialId: string; url: string } | { ok: false; error: string }> {
-  const { planificacionId, mensajeTope } = await lugarDelEspacio(workspaceId, destino);
+  const { lugar, planificacionId, mensajeTope } = await lugarDelEspacio(workspaceId, destino);
   const error = validarArchivoMaterial(a.mime, a.tamano);
   if (error) return { ok: false, error };
   if (!almacenPlanConfigurado()) return { ok: false, error: "El almacenamiento de archivos no está configurado." };
@@ -566,7 +577,7 @@ export async function pedirSubidaMaterial(
   // para el tope mientras pueden llegar, pero no lo ocupan para siempre.
   const limite = new Date(Date.now() - MINUTOS_SUBIDA_ABANDONADA * 60_000);
   const abandonadas = await prisma.docentePlanMaterial.findMany({
-    where: { ...destino, tipo: "ARCHIVO", tamano: null, createdAt: { lt: limite } },
+    where: { ...lugar, tipo: "ARCHIVO", tamano: null, createdAt: { lt: limite } },
     select: { id: true, clave: true },
   });
   if (abandonadas.length > 0) {
@@ -576,10 +587,10 @@ export async function pedirSubidaMaterial(
 
   // `tamano` queda en null hasta que se confirme la subida (ver `esMaterialListo`).
   const material = await prisma.$transaction(async (tx) => {
-    const orden = await siguienteOrdenMaterial(tx, destino);
+    const orden = await siguienteOrdenMaterial(tx, lugar);
     if (orden === null) return null;
     const m = await tx.docentePlanMaterial.create({
-      data: { ...destino, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: null },
+      data: { ...lugar, orden, tipo: "ARCHIVO", titulo, nombreArchivo, mime: a.mime, tamano: null },
     });
     const clave = claveMaterialPlan(planificacionId, m.id, a.mime);
     await tx.docentePlanMaterial.update({ where: { id: m.id }, data: { clave } });
@@ -627,7 +638,7 @@ export async function agregarMaterialTexto(
   destino: DestinoMaterial,
   d: { tipo: "ENLACE" | "REFERENCIA"; titulo: string; url?: string; referencia?: string },
 ): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const { mensajeTope } = await lugarDelEspacio(workspaceId, destino);
+  const { lugar, mensajeTope } = await lugarDelEspacio(workspaceId, destino);
   const titulo = d.titulo.trim();
   if (!titulo) return { ok: false, error: "Falta el título." };
   let campos: { url: string } | { referencia: string };
@@ -643,9 +654,9 @@ export async function agregarMaterialTexto(
     return { ok: false, error: "Tipo de material no válido." };
   }
   const creado = await prisma.$transaction(async (tx) => {
-    const orden = await siguienteOrdenMaterial(tx, destino);
+    const orden = await siguienteOrdenMaterial(tx, lugar);
     if (orden === null) return null;
-    return tx.docentePlanMaterial.create({ data: { ...destino, orden, tipo: d.tipo, titulo, ...campos } });
+    return tx.docentePlanMaterial.create({ data: { ...lugar, orden, tipo: d.tipo, titulo, ...campos } });
   });
   return creado ? { ok: true, id: creado.id } : { ok: false, error: mensajeTope };
 }

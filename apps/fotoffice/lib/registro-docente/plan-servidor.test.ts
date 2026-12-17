@@ -619,4 +619,31 @@ describe("material de la unidad", () => {
     expect(filas("material").map((m) => m.titulo)).toEqual(["Otra"]);
     expect(H.borrarArchivo.mock.calls.map((c) => (c as unknown[])[0]).sort()).toEqual([...claves].sort());
   });
+
+  it("un destino con campos de más no los lleva a la fila creada", async () => {
+    const { planId, unidadId, claseId } = await unaUnidad();
+    const ajeno = "registro-docente/plan/otra/x.pdf";
+    const sucio = (d: object) => d as never;
+    const r = await S.pedirSubidaMaterial(WS, sucio({ unidadId, clave: ajeno, planificacionId: "otra" }), { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "A" });
+    if (!r.ok) throw new Error(r.error);
+    const t = await S.agregarMaterialTexto(WS, sucio({ claseId, clave: ajeno, planificacionId: "otra" }), { tipo: "REFERENCIA", titulo: "R", referencia: "Libro" });
+    expect(t.ok).toBe(true);
+    const [a, b] = filas("material");
+    expect(a.clave).toBe(`registro-docente/plan/${planId}/${r.materialId}.pdf`);
+    expect(a.planificacionId).toBeUndefined();
+    expect(b.clave ?? null).toBeNull();
+    expect(b.planificacionId).toBeUndefined();
+    expect(b.unidadId ?? null).toBeNull();
+  });
+
+  it("un destino con claseId y unidadId a la vez, vacío o mal formado → NO_EXISTE", async () => {
+    const { unidadId, claseId } = await unaUnidad();
+    const m = { nombreArchivo: "a.pdf", mime: "application/pdf", tamano: 10, titulo: "A" };
+    const t = { tipo: "REFERENCIA" as const, titulo: "R", referencia: "Libro" };
+    for (const d of [{ claseId, unidadId }, {}, { unidadId: "" }, { claseId: 5 }, { unidadId: { in: [unidadId] } }]) {
+      await expect(S.pedirSubidaMaterial(WS, d as never, m)).rejects.toThrow("NO_EXISTE");
+      await expect(S.agregarMaterialTexto(WS, d as never, t)).rejects.toThrow("NO_EXISTE");
+    }
+    expect(filas("material")).toHaveLength(0);
+  });
 });
