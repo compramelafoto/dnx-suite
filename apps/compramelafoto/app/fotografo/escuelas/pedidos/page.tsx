@@ -1145,33 +1145,41 @@ export default function FotografoEscuelasPedidosPage() {
           <>
             {enCurso.length === 0 ? nota("No hay lotes en el laboratorio.") : null}
             {enCurso.length > 1 ? (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2">
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
-                  <input
-                    type="checkbox"
-                    checked={todosMarcados}
-                    onChange={(ev) => setLotesParaEtiquetas(ev.target.checked ? new Set(enCurso.map((l) => l.nombre)) : new Set())}
-                    className="h-4 w-4 accent-[#c27b3d]"
-                  />
-                  {marcadosParaEtiquetas.length
-                    ? `${marcadosParaEtiquetas.length} ${marcadosParaEtiquetas.length === 1 ? "lote marcado" : "lotes marcados"}`
-                    : "Marcá varios lotes para imprimir sus etiquetas juntas"}
-                </label>
-                {marcadosParaEtiquetas.length ? (
-                  <>
-                    <button
-                      type="button"
-                      className={btnPrincipal}
-                      onClick={() => etiquetasDeVariosLotes(marcadosParaEtiquetas)}
-                      title="Las etiquetas de los sobres de todos los lotes marcados, seguidas en un solo PDF (A4, 24 por hoja)"
-                    >
-                      Etiquetas de {marcadosParaEtiquetas.length} {marcadosParaEtiquetas.length === 1 ? "lote" : "lotes"} en un solo PDF
-                    </button>
+              <div className="space-y-2 rounded-xl border border-[#c27b3d]/40 bg-[#fdf6ef] px-3 py-2.5">
+                <p className="m-0 text-sm font-semibold text-gray-900">Imprimir etiquetas de varios lotes juntas</p>
+                <p className="m-0 text-xs text-gray-600">
+                  1. Marcá la casilla de cada lote (al lado de su nombre) o «Marcar todos». 2. Tocá el botón: sale un solo PDF con
+                  las etiquetas de los sobres de todos, lote tras lote, sin hojas a medio usar.
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-gray-800">
+                    <input
+                      type="checkbox"
+                      checked={todosMarcados}
+                      onChange={(ev) => setLotesParaEtiquetas(ev.target.checked ? new Set(enCurso.map((l) => l.nombre)) : new Set())}
+                      className="h-4 w-4 accent-[#c27b3d]"
+                    />
+                    {marcadosParaEtiquetas.length
+                      ? `${marcadosParaEtiquetas.length} de ${enCurso.length} lotes marcados`
+                      : `Marcar todos (${enCurso.length})`}
+                  </label>
+                  <button
+                    type="button"
+                    className={btnPrincipal}
+                    disabled={marcadosParaEtiquetas.length === 0}
+                    onClick={() => etiquetasDeVariosLotes(marcadosParaEtiquetas)}
+                    title="Las etiquetas de los sobres de todos los lotes marcados, seguidas en un solo PDF (A4, 24 por hoja)"
+                  >
+                    {marcadosParaEtiquetas.length
+                      ? `Etiquetas de ${marcadosParaEtiquetas.length} ${marcadosParaEtiquetas.length === 1 ? "lote" : "lotes"} en un solo PDF`
+                      : "Etiquetas en un solo PDF"}
+                  </button>
+                  {marcadosParaEtiquetas.length ? (
                     <button type="button" className="text-xs text-gray-500 hover:underline" onClick={() => setLotesParaEtiquetas(new Set())}>
                       Desmarcar
                     </button>
-                  </>
-                ) : null}
+                  ) : null}
+                </div>
               </div>
             ) : null}
             {gruposDeLotes(enCurso).map((g) => (

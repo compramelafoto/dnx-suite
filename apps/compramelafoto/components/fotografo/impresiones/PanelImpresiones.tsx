@@ -154,39 +154,45 @@ function BarraDeEtiquetas({
   const conEtiqueta = marcados.filter((l) => !l.porFuera).map((l) => l.id).join(",");
   const url = (tipo: "sobres" | "lote", lista: string) => `/api/fotografo/impresiones/lotes/etiquetas?tipo=${tipo}&ids=${lista}`;
   const todos = n === lotes.length;
+  const apagado = "pointer-events-none opacity-50";
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white px-3 py-2">
-      <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-gray-700">
-        <input type="checkbox" checked={todos} onChange={(ev) => onMarcarTodos(ev.target.checked)} className="h-4 w-4 accent-[#c27b3d]" />
-        {n === 0 ? "Marcá varios lotes para imprimir sus etiquetas juntas" : `${n} ${n === 1 ? "lote marcado" : "lotes marcados"}`}
-      </label>
-      {n > 0 ? (
-        <>
-          <a
-            href={url("sobres", ids)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={cn(ENLACE_PDF, "border-[#c27b3d] bg-[#c27b3d] text-white hover:bg-[#b06a2f]")}
-            title="Las etiquetas de los sobres de todos los lotes marcados, seguidas (A4, 24 por hoja)"
-          >
-            Sobres en un solo PDF
-          </a>
-          {conEtiqueta ? (
-            <a
-              href={url("lote", conEtiqueta)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={cn(ENLACE_PDF, "border-gray-300 bg-white text-gray-800 hover:bg-gray-50")}
-              title="La etiqueta de cada lote marcado, cuatro por hoja A4"
-            >
-              Etiquetas de lote en un solo PDF
-            </a>
-          ) : null}
+    <div className="space-y-2 rounded-xl border border-[#c27b3d]/40 bg-[#fdf6ef] px-3 py-2.5">
+      <p className="m-0 text-sm font-semibold text-gray-900">Imprimir etiquetas de varios lotes juntas</p>
+      <p className="m-0 text-xs text-gray-600">
+        1. Marcá la casilla de cada lote (al lado de su nombre) o «Marcar todos». 2. Tocá un botón: sale un solo PDF con las
+        etiquetas de todos, seguidas, sin hojas a medio usar.
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-gray-800">
+          <input type="checkbox" checked={todos} onChange={(ev) => onMarcarTodos(ev.target.checked)} className="h-4 w-4 accent-[#c27b3d]" />
+          {n === 0 ? `Marcar todos (${lotes.length})` : `${n} de ${lotes.length} ${lotes.length === 1 ? "lote marcado" : "lotes marcados"}`}
+        </label>
+        <a
+          href={n ? url("sobres", ids) : undefined}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-disabled={n === 0}
+          className={cn(ENLACE_PDF, "border-[#c27b3d] bg-[#c27b3d] text-white hover:bg-[#b06a2f]", n === 0 && apagado)}
+          title="Las etiquetas de los sobres de todos los lotes marcados, seguidas (A4, 24 por hoja)"
+        >
+          Sobres{n ? ` de ${n} ${n === 1 ? "lote" : "lotes"}` : ""} en un solo PDF
+        </a>
+        <a
+          href={conEtiqueta ? url("lote", conEtiqueta) : undefined}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-disabled={!conEtiqueta}
+          className={cn(ENLACE_PDF, "border-gray-300 bg-white text-gray-800 hover:bg-gray-50", !conEtiqueta && apagado)}
+          title="La etiqueta de cada lote marcado, cuatro por hoja A4"
+        >
+          Etiquetas de lote en un solo PDF
+        </a>
+        {n > 0 ? (
           <button type="button" onClick={() => onMarcarTodos(false)} className="text-xs text-gray-500 hover:underline">
             Desmarcar
           </button>
-        </>
-      ) : null}
+        ) : null}
+      </div>
     </div>
   );
 }
