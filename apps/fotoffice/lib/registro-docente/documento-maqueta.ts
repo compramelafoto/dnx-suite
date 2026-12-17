@@ -1,5 +1,6 @@
 import { admiteVersiones, llevaNota, NOMBRE_TIPO_DOCUMENTO } from "./banco";
 import type { DocumentoParaImprimir } from "./banco-servidor";
+import { esWinAnsi } from "./texto-pdf";
 import { armarVersion, type LetraVersion } from "./versiones";
 
 /**
@@ -46,8 +47,6 @@ const RENGLONES_JUSTIFICACION = 3;
 
 // ───────────────────────── Saneado ─────────────────────────
 
-// Caracteres de WinAnsi fuera de Latin-1 que Helvetica sí dibuja.
-const EXTRA_WINANSI = new Set("€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".split(""));
 const REEMPLAZOS: Record<string, string> = {
   "→": "->",
   "←": "<-",
@@ -72,24 +71,19 @@ const REEMPLAZOS: Record<string, string> = {
   " ": " ",
 };
 
-const dibujable = (ch: string) => {
-  const c = ch.codePointAt(0) ?? 0;
-  return ch === "\n" || (c >= 0x20 && c <= 0x7e) || (c >= 0xa1 && c <= 0xff) || EXTRA_WINANSI.has(ch);
-};
-
 /** Deja sólo lo que Helvetica (WinAnsi) dibuja: reemplaza flechas y símbolos, y saca emoji y demás. */
 export function sanearWinAnsi(t: string): string {
   const base = t.normalize("NFC").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
   let out = "";
   for (const ch of base) {
     const c = ch.codePointAt(0) ?? 0;
-    if (dibujable(ch)) out += ch;
+    if (esWinAnsi(ch)) out += ch;
     else if (REEMPLAZOS[ch] !== undefined) out += REEMPLAZOS[ch];
     else if (c >= 0x2000 && c <= 0x200a) out += " ";
     else {
       // Letras con signos que WinAnsi no tiene (ā, ő…) o ligaduras (ﬁ): se prueba la forma descompuesta.
       const simple = ch.normalize("NFKD").replace(/[̀-ͯ]/g, "");
-      if (simple && simple !== ch && [...simple].every(dibujable)) out += simple;
+      if (simple && simple !== ch && [...simple].every(esWinAnsi)) out += simple;
     }
   }
   return out
@@ -238,17 +232,20 @@ function filasDeConsigna(c: ItemConsigna, numero: number, orden: number[] | null
       const letra = String.fromCharCode(97 + lugar);
       const lineas = filasDeTexto(`${letra}) ${c.opciones![original]}`, MARGEN + SANGRIA_OPCION, ANCHO_UTIL - SANGRIA_OPCION, TAM_CUERPO, false, medir);
       const relleno = conClave && original === c.correcta;
-      cabeza.push({
-        alto: lineas.reduce((s, f) => s + f.alto, 0) + 2,
-        piezas: (arriba) => {
-          const p: Pieza[] = [{ tipo: "circulo", x: MARGEN + 16, y: centroCirculo(arriba), r: RADIO, relleno }];
-          let y = arriba;
-          for (const f of lineas) {
-            p.push(...f.piezas(y));
-            y -= f.alto;
-          }
-          return p;
-        },
+      // Cada línea es su propia fila, para que una opción larga pueda seguir en la hoja siguiente.
+      // El círculo para marcar va sólo en la primera línea.
+      lineas.forEach((f, i) => {
+        cabeza.push(
+          i === 0
+            ? {
+                alto: f.alto,
+                piezas: (arriba) => [
+                  { tipo: "circulo", x: MARGEN + 16, y: centroCirculo(arriba), r: RADIO, relleno },
+                  ...f.piezas(arriba),
+                ],
+              }
+            : f,
+        );
       });
     });
   }

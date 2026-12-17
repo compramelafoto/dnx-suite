@@ -14,6 +14,7 @@ import { armarVersion } from "./versiones";
 const medir = (t: string, tam: number) => t.length * tam * 0.5;
 const ANCHO_UTIL = 595.28 - 2 * 50;
 const ALTO_MAX = 791.89;
+const TAM = 11;
 
 type Item = DocumentoParaImprimir["items"][number];
 type ItemConsigna = Exclude<Item, { tipo: null }>;
@@ -223,6 +224,42 @@ describe("maquetarDocumento", () => {
     expect(ts.filter((t) => t.texto.includes("palabra")).length).toBeGreaterThan(10);
     for (const t of ts) expect(t.x - 50 + medir(t.texto, t.tamano)).toBeLessThanOrEqual(ANCHO_UTIL + 0.01);
     dentroDeLaHoja(ps);
+  });
+
+  for (const conClave of [false, true]) {
+    it(`una opción de 4.000 palabras sigue en la hoja siguiente sin salirse del margen (${conClave ? "con" : "sin"} clave)`, () => {
+      const larguisima = "palabra ".repeat(4000).trim();
+      const doc = documento({
+        items: [consigna("om", { tipo: "OPCION_MULTIPLE", opciones: ["corta", larguisima, "otra"], correcta: 1 })],
+      });
+      const ps = maquetarDocumento(doc, op({ conClave }), medir);
+      expect(ps.length).toBeGreaterThan(2);
+      dentroDeLaHoja(ps);
+      const circulos = ps.flatMap((p) => p.piezas).filter((x): x is Extract<Pieza, { tipo: "circulo" }> => x.tipo === "circulo");
+      expect(circulos).toHaveLength(3);
+      if (conClave) {
+        // La marca está en la hoja y a la altura de la primera línea de la opción correcta.
+        const hoja = ps.findIndex((p) => p.piezas.some((x) => x.tipo === "circulo" && x.relleno));
+        const primera = textos(ps[hoja]).find((t) => t.texto.startsWith("b) palabra"))!;
+        expect(primera).toBeDefined();
+        const marca = ps[hoja].piezas.find((x) => x.tipo === "circulo" && x.relleno) as Extract<Pieza, { tipo: "circulo" }>;
+        expect(Math.abs(marca.y - primera.y)).toBeLessThan(TAM);
+      }
+    });
+  }
+
+  it("el pie queda dentro del margen inferior", () => {
+    const ps = maquetarDocumento(documento(), op(), medir);
+    const pie = textos(ps[0]).find((t) => t.texto.startsWith("Hoja "))!;
+    expect(pie.y).toBeGreaterThanOrEqual(50);
+  });
+
+  it("un título muy largo no se cruza con el recuadro de nota", () => {
+    const ps = maquetarDocumento(documento({ titulo: "Título muy largo ".repeat(40) }), op(), medir);
+    const rect = ps[0].piezas.find((x) => x.tipo === "rect") as Extract<Pieza, { tipo: "rect" }>;
+    const lineasTitulo = textos(ps[0]).filter((t) => t.tamano === 14);
+    expect(lineasTitulo.length).toBeGreaterThan(1);
+    for (const t of lineasTitulo) expect(t.y + t.tamano).toBeLessThanOrEqual(rect.y);
   });
 
   it("respeta los saltos de línea y sanea el texto de las piezas", () => {
