@@ -728,6 +728,24 @@ describe("guardarDatosFoto", () => {
     expect(d("docenteEntregaArchivo").find((a) => a.id === "ajena")!.epigrafe ?? null).toBeNull();
   });
 
+  it("en una entrega enviada no la devuelve a borrador y pide volver a corregirla", async () => {
+    entregaConFotos("ENTREGADA", 1);
+    const en = d("docenteEntrega").find((e) => e.id === "en-yo")!;
+    en.updatedAt = new Date("2026-01-01T00:00:00Z");
+    const r = await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "Bici a 1/1000", datosTomaAlumno: null });
+    expect(r).toEqual({ ok: true, entregaIdACorregir: "en-yo" });
+    expect(en.estado).toBe("ENTREGADA");
+    // Se mueve la marca de modificación: la docente no aprueba la versión que tenía abierta.
+    expect((en.updatedAt as Date).getTime()).toBeGreaterThan(new Date("2026-01-01T00:00:00Z").getTime());
+    expect(d("docenteEntregaArchivo")[0]!.epigrafe).toBe("Bici a 1/1000");
+  });
+
+  it("en borrador queda en borrador y no pide corregir", async () => {
+    entregaConFotos("BORRADOR", 1);
+    expect(await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: null })).toEqual({ ok: true });
+    expect(d("docenteEntrega").find((e) => e.id === "en-yo")!.estado).toBe("BORRADOR");
+  });
+
   it("en una entrega aprobada no deja cambiar", async () => {
     entregaConFotos("APROBADA", 1);
     expect(await S.guardarDatosFoto("LUZLUZLU", USUARIO, "f1", { epigrafe: "hola", datosTomaAlumno: null })).toMatchObject({ ok: false });

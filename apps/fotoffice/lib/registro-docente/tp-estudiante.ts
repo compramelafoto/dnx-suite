@@ -152,6 +152,25 @@ async function marcarBorrador(tx: Prisma.TransactionClient, entregaId: string) {
   if (r.count === 0) throw new EntregaAprobada();
 }
 
+/**
+ * Dentro de la transacción de un cambio de TEXTO (epígrafe o datos de toma escritos): la entrega
+ * NO vuelve a BORRADOR, porque las fotos son las mismas y el alumno no tiene que acordarse de tocar
+ * «Entregar» otra vez para corregir un epígrafe. Sólo se mueve la marca de modificación: la
+ * docente que tenía abierta la versión anterior no puede aprobarla, y una corrección automática en
+ * marcha ve que la entrega cambió. Devuelve si la entrega sigue ENTREGADA (para volver a corregirla).
+ * Si la docente la aprobó entre la lectura y la escritura, lanza como `marcarBorrador`.
+ */
+async function marcarCambioDeTexto(tx: Prisma.TransactionClient, entregaId: string): Promise<boolean> {
+  const actual = await tx.docenteEntrega.findFirst({ where: { id: entregaId }, select: { estado: true } });
+  if (!actual || (actual.estado !== "BORRADOR" && actual.estado !== "ENTREGADA")) throw new EntregaAprobada();
+  const r = await tx.docenteEntrega.updateMany({
+    where: { id: entregaId, estado: actual.estado },
+    data: { updatedAt: new Date() },
+  });
+  if (r.count === 0) throw new EntregaAprobada();
+  return actual.estado === "ENTREGADA";
+}
+
 /** Corre la transacción; si la entrega quedó aprobada en el medio, devuelve el error para el estudiante. */
 async function enTransaccion(fn: (tx: Prisma.TransactionClient) => Promise<void>): Promise<Resultado> {
   try {
@@ -442,13 +461,18 @@ export async function quitarFoto(codigo: string, userId: number, archivoId: stri
   return { ok: true };
 }
 
-/** Epígrafe y datos de toma escritos por el alumno, de una foto de SU entrega (mismas reglas que quitar). */
+/**
+ * Epígrafe y datos de toma escritos por el alumno, de una foto de SU entrega (mismas reglas que
+ * quitar). A diferencia de quitar, agregar u ordenar fotos, NO devuelve la entrega a BORRADOR
+ * (`marcarCambioDeTexto`). Si la entrega estaba enviada, devuelve `entregaIdACorregir` para que la
+ * acción la vuelva a mandar a la corrección automática con el texto nuevo.
+ */
 export async function guardarDatosFoto(
   codigo: string,
   userId: number,
   archivoId: string,
   d: { epigrafe: string | null; datosTomaAlumno: unknown },
-): Promise<Resultado> {
+): Promise<{ ok: true; entregaIdACorregir?: string } | { ok: false; error: string }> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
   if (p.ctx.tp.tipo !== "FOTOGRAFIA") return { ok: false, error: ERR.NO_ES_FOTOGRAFIA };
@@ -459,13 +483,16 @@ export async function guardarDatosFoto(
   // Un texto larguísimo no falla: se recorta.
   const epigrafe = (typeof d.epigrafe === "string" ? d.epigrafe : "").trim().slice(0, MAX_EPIGRAFE) || null;
   const alumno = leerDatosTomaAlumno(d.datosTomaAlumno);
-  return enTransaccion(async (tx) => {
-    await marcarBorrador(tx, entrega.id);
+  let sigueEntregada = false;
+  const r = await enTransaccion(async (tx) => {
+    sigueEntregada = await marcarCambioDeTexto(tx, entrega.id);
     await tx.docenteEntregaArchivo.update({
       where: { id: archivo.id },
       data: { epigrafe, datosTomaAlumno: alumno ? (alumno as Prisma.InputJsonObject) : Prisma.DbNull },
     });
   });
+  if (!r.ok || !sigueEntregada) return r;
+  return { ok: true, entregaIdACorregir: entrega.id };
 }
 
 /** Recibe los ids de TODAS las fotos de su entrega, en el orden nuevo. */

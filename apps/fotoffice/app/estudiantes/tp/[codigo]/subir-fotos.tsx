@@ -222,7 +222,7 @@ export function SubirFotos({
               ) : null}
               </div>
               {tipo === "FOTOGRAFIA" ? (
-                <FichaFoto codigo={codigo} foto={f} editable={editable} yaEntregada={yaEntregada} deshabilitado={bloqueado} />
+                <FichaFoto codigo={codigo} foto={f} editable={editable} deshabilitado={bloqueado} />
               ) : null}
             </li>
           ))}
@@ -281,7 +281,7 @@ export function SubirFotos({
         <p className="text-xs text-[var(--fo-danger)]">Reintentá o descartá las fotos con error para poder entregar.</p>
       ) : null}
       {editable && yaEntregada ? (
-        <p className="text-xs text-[var(--fo-muted)]">Si cambiás las fotos, vas a tener que tocar «Entregar» otra vez.</p>
+        <p className="text-xs text-[var(--fo-muted)]">Si agregás, quitás u ordenás fotos, vas a tener que tocar «Entregar» otra vez. El epígrafe y los datos los podés corregir sin volver a entregar.</p>
       ) : null}
     </section>
   );

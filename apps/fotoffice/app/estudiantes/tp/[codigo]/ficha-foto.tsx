@@ -38,14 +38,11 @@ export function FichaFoto({
   codigo,
   foto,
   editable,
-  yaEntregada,
   deshabilitado,
 }: {
   codigo: string;
   foto: FotoConFicha;
   editable: boolean;
-  /** La entrega está enviada: corregir algo la vuelve a borrador, igual que quitar una foto. */
-  yaEntregada: boolean;
   /** Hay otra acción en curso (subir, ordenar, entregar). */
   deshabilitado: boolean;
 }) {
@@ -168,9 +165,6 @@ export function FichaFoto({
           >
             {ocupado ? "Guardando…" : "Guardar"}
           </button>
-          {yaEntregada ? (
-            <p className="text-xs text-[var(--fo-muted)]">Si ya habías entregado, vas a tener que volver a entregar.</p>
-          ) : null}
           {error ? (
             <p role="alert" className="text-xs text-[var(--fo-danger)]">
               {error}

@@ -168,7 +168,7 @@ export function FormularioTp({
         </fieldset>
         <label className="sm:col-span-2">
           <span className="fo-label">Título</span>
-          <input name="titulo" required maxLength={120} value={general.titulo} onChange={cambiarGeneral("titulo")} placeholder="TP: Revolución de Mayo" className="fo-input w-full" />
+          <input name="titulo" required maxLength={120} value={general.titulo} onChange={cambiarGeneral("titulo")} placeholder={esFoto ? "TP: Tiempo de exposición y movimiento" : "TP: Revolución de Mayo"} className="fo-input w-full" />
         </label>
         <label>
           <span className="fo-label">Período</span>
@@ -226,7 +226,7 @@ export function FormularioTp({
                     maxLength={4000}
                     value={f.texto}
                     onChange={(e) => cambiar(f.clave, "texto", e.target.value)}
-                    placeholder="¿Qué tiene que responder o hacer el estudiante?"
+                    placeholder={esFoto ? "¿Qué foto tiene que sacar el estudiante?" : "¿Qué tiene que responder o hacer el estudiante?"}
                     className="fo-input w-full"
                   />
                 </label>
@@ -322,7 +322,11 @@ export function FormularioTp({
                   maxLength={4000}
                   value={expectativas}
                   onChange={(e) => setExpectativas(e.target.value)}
-                  placeholder="Por ejemplo: que expliquen las causas de la Revolución de Mayo y las relacionen con lo que pasaba en Europa."
+                  placeholder={
+                    esFoto
+                      ? "Por ejemplo: que con un tiempo de exposición corto congelen el movimiento y con uno largo lo muestren barrido, y que el resto de la foto quede bien expuesto."
+                      : "Por ejemplo: que expliquen las causas de la Revolución de Mayo y las relacionen con lo que pasaba en Europa."
+                  }
                   className="fo-input w-full"
                 />
                 <span className="fo-helper">Qué querés que aprendan con este TP. La corrección lo tiene en cuenta.</span>

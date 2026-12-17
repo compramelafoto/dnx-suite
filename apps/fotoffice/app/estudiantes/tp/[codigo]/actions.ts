@@ -80,9 +80,14 @@ export async function guardarDatosFotoAction(
   if ([tiempo, diafragma, iso].some((v) => v.length > 1000)) {
     return { ok: false, error: "El tiempo, el diafragma y el ISO admiten hasta 20 caracteres cada uno." };
   }
-  return conSesion(codigo, (c, userId) =>
+  const inicio = Date.now();
+  const r = await conSesion(codigo, (c, userId) =>
     E.guardarDatosFoto(c, userId, archivoId, { epigrafe, datosTomaAlumno: { tiempo, diafragma, iso } }),
   );
+  if (!r.ok) return r;
+  // La entrega sigue enviada: se vuelve a corregir con el epígrafe o los datos nuevos.
+  if (r.entregaIdACorregir) await mandarACorregir(r.entregaIdACorregir, inicio + DURACION_FUNCION_MS);
+  return { ok: true };
 }
 
 export async function ordenarFotosAction(codigo: string, idsEnOrden: string[]): Promise<Resultado> {
