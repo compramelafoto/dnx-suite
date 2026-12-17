@@ -5,6 +5,7 @@ describe("mensajeDeErrorPlan", () => {
   it("traduce los códigos internos a un texto en castellano", () => {
     expect(mensajeDeErrorPlan(new Error("NO_EXISTE"))).toMatch(/ya no existe/);
     expect(mensajeDeErrorPlan(new Error("ULTIMA_UNIDAD"))).toMatch(/al menos una unidad/);
+    expect(mensajeDeErrorPlan(new Error("CONSIGNAS_EN_OTRA_UNIDAD"))).toMatch(/documentos de otras unidades/);
     expect(mensajeDeErrorPlan(new Error("ARCHIVADO"))).toMatch(/archivado/);
     expect(mensajeDeErrorPlan(new Error("NO_PERMITIDO"))).toMatch(/No tenés permiso para retirar/);
   });

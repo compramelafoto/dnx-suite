@@ -35,6 +35,7 @@ const RELACIONES: Record<string, Record<string, [Tabla, string]>> = {
   material: { clase: ["clase", "claseId"], unidad: ["unidad", "unidadId"] },
   consigna: { planificacion: ["plan", "planificacionId"] },
   documento: { planificacion: ["plan", "planificacionId"] },
+  item: { consigna: ["consigna", "consignaId"], documento: ["documento", "documentoId"] },
 };
 
 function coincide(tabla: Tabla, fila: Record<string, unknown>, where: Record<string, unknown> = {}): boolean {
@@ -811,5 +812,47 @@ describe("copiarPlanificacion con el banco de consignas", () => {
     expect(filas("clase").filter((c) => c.planificacionId === nuevo)).toHaveLength(1);
     expect(filas("consigna")).toHaveLength(0);
     expect(filas("documento")).toHaveLength(0);
+  });
+});
+
+describe("borrarUnidad con consignas en documentos", () => {
+  const CAMPOS = { renglones: 6, pideJustificacion: false, temas: "", semilla: "s" };
+
+  /** Dos unidades; la unidad B tiene una consigna `kB` y la A tiene un documento `dA`. */
+  async function dosUnidades() {
+    const planId = await S.crearPlanificacion(WS, DATOS);
+    const ua = filas("unidad")[0].id;
+    const ub = await S.guardarUnidad(WS, planId, { titulo: "B", descripcion: null });
+    H.datos.consigna.push({ id: "kB", planificacionId: planId, unidadId: ub, claseId: null, tipo: "DESARROLLO", enunciado: "De B", ...CAMPOS, puntaje: 1, orden: 0 });
+    H.datos.documento.push({ id: "dA", planificacionId: planId, unidadId: ua, tipo: "PRUEBA", titulo: "De A", instrucciones: null, versiones: 1, semilla: "x", orden: 0 });
+    return { planId, ua, ub };
+  }
+
+  it("si un documento de otra unidad usa una consigna suya, tira el error nuevo y no borra nada", async () => {
+    const { ub } = await dosUnidades();
+    H.datos.item.push({ id: "i1", documentoId: "dA", orden: 0, consignaId: "kB", texto: null, puntaje: null });
+    const antes = { unidad: filas("unidad").length, consigna: filas("consigna").length, documento: filas("documento").length, item: filas("item").length };
+    await expect(S.borrarUnidad(WS, ub)).rejects.toThrow("CONSIGNAS_EN_OTRA_UNIDAD");
+    expect({ unidad: filas("unidad").length, consigna: filas("consigna").length, documento: filas("documento").length, item: filas("item").length }).toEqual(antes);
+    expect(H.borrarArchivo).not.toHaveBeenCalled();
+  });
+
+  it("si un documento general (sin unidad) usa una consigna suya, también lo frena", async () => {
+    const { planId, ub } = await dosUnidades();
+    H.datos.documento.push({ id: "dG", planificacionId: planId, unidadId: null, tipo: "GUIA", titulo: "General", instrucciones: null, versiones: 1, semilla: "y", orden: 1 });
+    H.datos.item.push({ id: "i1", documentoId: "dG", orden: 0, consignaId: "kB", texto: null, puntaje: null });
+    await expect(S.borrarUnidad(WS, ub)).rejects.toThrow("CONSIGNAS_EN_OTRA_UNIDAD");
+    expect(filas("unidad")).toHaveLength(2);
+  });
+
+  it("si la consigna sólo la usa un documento de la misma unidad, se borra todo", async () => {
+    const { planId, ub } = await dosUnidades();
+    H.datos.documento.push({ id: "dB", planificacionId: planId, unidadId: ub, tipo: "PRUEBA", titulo: "De B", instrucciones: null, versiones: 1, semilla: "z", orden: 1 });
+    H.datos.item.push({ id: "i1", documentoId: "dB", orden: 0, consignaId: "kB", texto: null, puntaje: null });
+    await S.borrarUnidad(WS, ub);
+    expect(filas("unidad").map((u) => u.id)).not.toContain(ub);
+    expect(filas("consigna")).toHaveLength(0);
+    expect(filas("item")).toHaveLength(0);
+    expect(filas("documento").map((d) => d.id)).toEqual(["dA"]);
   });
 });

@@ -612,6 +612,14 @@ export async function borrarUnidad(workspaceId: string, unidadId: string): Promi
     orderBy: { orden: "asc" },
   });
   if (hermanas.length <= 1) throw new Error("ULTIMA_UNIDAD");
+  // El borrado en cascada se lleva los documentos de esta unidad y sus ítems, pero no los de otra
+  // unidad ni los generales: si alguno usa una consigna de esta unidad, la base rechazaría el borrado.
+  // (`OR` con null: en SQL `<> x` deja afuera los documentos sin unidad.)
+  const enOtroDocumento = await (prisma as unknown as { docenteDocumentoItem: { findFirst(a: unknown): Promise<unknown> } }).docenteDocumentoItem.findFirst({
+    where: { consigna: { unidadId }, documento: { OR: [{ unidadId: null }, { unidadId: { not: unidadId } }] } },
+    select: { id: true },
+  });
+  if (enOtroDocumento) throw new Error("CONSIGNAS_EN_OTRA_UNIDAD");
   const archivos = await prisma.docentePlanMaterial.findMany({
     where: { OR: [{ clase: { unidadId } }, { unidadId }], clave: { not: null } },
     select: { clave: true },

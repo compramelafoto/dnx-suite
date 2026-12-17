@@ -120,7 +120,7 @@ ALTER TABLE "DocentePlanDocumento" ADD CONSTRAINT "DocentePlanDocumento_unidadId
 ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_documentoId_fkey" FOREIGN KEY ("documentoId") REFERENCES "DocentePlanDocumento"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_consignaId_fkey" FOREIGN KEY ("consignaId") REFERENCES "DocenteConsigna"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_consignaId_fkey" FOREIGN KEY ("consignaId") REFERENCES "DocenteConsigna"("id") ON DELETE NO ACTION ON UPDATE CASCADE;
 
 -- Un material es de una clase o de una unidad entera, nunca de las dos ni de ninguna.
 -- Los materiales existentes tienen claseId, así que el CHECK se cumple.
