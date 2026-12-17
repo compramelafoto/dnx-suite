@@ -13,3 +13,4 @@ export { AvisoProvider, useAviso } from "./aviso";
 export { ConfirmarBorrado } from "./confirmar-borrado";
 export { MenuAcciones } from "./menu-acciones";
 export { Pestanas } from "./pestanas";
+export { ListaOrdenable } from "./lista-ordenable";
