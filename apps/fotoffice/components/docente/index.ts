@@ -9,3 +9,7 @@ export { Resumen } from "./resumen";
 export { Selector } from "./selector";
 export { Tarjeta } from "./tarjeta";
 export { Vacio } from "./vacio";
+export { AvisoProvider, useAviso } from "./aviso";
+export { ConfirmarBorrado } from "./confirmar-borrado";
+export { MenuAcciones } from "./menu-acciones";
+export { Pestanas } from "./pestanas";
