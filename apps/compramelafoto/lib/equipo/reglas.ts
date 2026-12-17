@@ -127,3 +127,27 @@ export function queHacerConElQr(texto: string, origen?: string): QueHacerConElQr
   if (qr.tipo === "SOBRE") return { accion: "ABRIR_SOBRE", codigo: qr.codigo };
   return { accion: "AVISAR", texto: NO_ES_UN_SOBRE };
 }
+
+/**
+ * Tras fallar al abrir un sobre (o al vincular), el mismo QR se ignora este tiempo: si no, la cámara
+ * lo vuelve a leer al instante y repite el pedido sin fin (y gasta el límite por IP de todo el estudio).
+ */
+export const IGNORAR_TRAS_FALLA_MS = 3000;
+
+/** ¿Se ignora esta lectura? Sólo si es el mismo texto que falló y todavía no pasó el plazo. */
+export function debeIgnorarLectura(
+  ignorada: { texto: string; hasta: number } | null,
+  texto: string,
+  ahora: number,
+): boolean {
+  return !!ignorada && ignorada.texto === texto && ahora < ignorada.hasta;
+}
+
+/**
+ * Chrome de Android: el único que comparte las cookies con la app instalada. Samsung Internet, Edge,
+ * Opera y Firefox también dicen «Chrome/» o son otro navegador: ahí no se canjea el código.
+ */
+export function esChromeDeAndroid(ua: string): boolean {
+  const u = ua ?? "";
+  return /\bAndroid\b/i.test(u) && /Chrome\//.test(u) && !/SamsungBrowser|Firefox|FxiOS|EdgA|OPR/.test(u);
+}

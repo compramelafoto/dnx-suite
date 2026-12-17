@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import LectorQr from "@/components/equipo/LectorQr";
 import SobreQr from "@/app/q/[codigo]/SobreQr";
 import type { VistaDelSobre } from "@/lib/entrega-qr/vista-nucleo";
-import { esIphoneFueraDeLaApp, queHacerConElQr } from "@/lib/equipo/reglas";
+import { IGNORAR_TRAS_FALLA_MS, debeIgnorarLectura, esIphoneFueraDeLaApp, queHacerConElQr } from "@/lib/equipo/reglas";
 import AvisoInstalar, { abiertaComoApp, esAppleMovil } from "./AvisoInstalar";
 
 type Yo = { vinculado: false } | { vinculado: true; nombre: string; fotografo: string };
@@ -25,6 +25,11 @@ export default function AppSobres() {
   const [pantalla, setPantalla] = useState<Pantalla>({ modo: "inicio" });
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [iphoneFuera, setIphoneFuera] = useState(false);
+  // QR que acaba de fallar: se ignora un rato para no repetir el pedido en cada cuadro.
+  const ignorada = useRef<{ texto: string; hasta: number } | null>(null);
+  const ignorarPorUnRato = (texto: string) => {
+    ignorada.current = { texto, hasta: Date.now() + IGNORAR_TRAS_FALLA_MS };
+  };
 
   useEffect(() => {
     const comoApp = abiertaComoApp();
@@ -45,7 +50,7 @@ export default function AppSobres() {
     };
   }, []);
 
-  const vincular = useCallback(async (codigo: string) => {
+  const vincular = useCallback(async (codigo: string, texto: string) => {
     setPantalla({ modo: "esperando", texto: "Vinculando…" });
     try {
       const r = await fetch("/api/equipo/vincular", {
@@ -60,12 +65,13 @@ export default function AppSobres() {
       setAviso({ tono: "ok", texto: `Listo, ${j.nombre}. Ya podés escanear sobres de ${j.fotografo ?? ""}.` });
       setPantalla({ modo: "camara" });
     } catch (e) {
+      ignorarPorUnRato(texto);
       setAviso({ tono: "error", texto: e instanceof Error && e.message !== "Failed to fetch" ? e.message : SIN_CONEXION });
       setPantalla({ modo: "inicio" });
     }
   }, []);
 
-  const abrirSobre = useCallback(async (codigo: string) => {
+  const abrirSobre = useCallback(async (codigo: string, texto: string) => {
     setPantalla({ modo: "esperando", texto: "Abriendo el sobre…" });
     try {
       const r = await fetch(`/api/e/${encodeURIComponent(codigo)}`, { credentials: "include", cache: "no-store" });
@@ -75,6 +81,7 @@ export default function AppSobres() {
       setPantalla({ modo: "sobre", vista: j.vista });
       window.scrollTo(0, 0);
     } catch (e) {
+      ignorarPorUnRato(texto);
       setAviso({ tono: "error", texto: e instanceof Error && e.message !== "Failed to fetch" ? e.message : SIN_CONEXION });
       setPantalla({ modo: "camara" });
     }
@@ -82,14 +89,16 @@ export default function AppSobres() {
 
   const alLeer = useCallback(
     (texto: string): boolean => {
+      // El mismo QR que recién falló: no se vuelve a pedir y el aviso de error queda a la vista.
+      if (debeIgnorarLectura(ignorada.current, texto, Date.now())) return false;
       const que = queHacerConElQr(texto, window.location.origin);
       if (que.accion === "AVISAR") {
         setAviso({ tono: "error", texto: que.texto });
         return false;
       }
       setAviso(null);
-      if (que.accion === "VINCULAR") void vincular(que.codigo);
-      else void abrirSobre(que.codigo);
+      if (que.accion === "VINCULAR") void vincular(que.codigo, texto);
+      else void abrirSobre(que.codigo, texto);
       return true;
     },
     [vincular, abrirSobre],

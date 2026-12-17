@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 
 import {
   COOKIE_EQUIPO,
+  IGNORAR_TRAS_FALLA_MS,
   NO_ES_UN_SOBRE,
+  debeIgnorarLectura,
+  esChromeDeAndroid,
   esIphoneFueraDeLaApp,
   queHacerConElQr,
   DURACION_VINCULO_DIAS,
@@ -121,5 +124,49 @@ describe("queHacerConElQr", () => {
   it("sobre y vínculo", () => {
     assert.deepEqual(queHacerConElQr(`${origen}/q/abc`, origen), { accion: "ABRIR_SOBRE", codigo: "abc" });
     assert.deepEqual(queHacerConElQr(`${origen}/equipo/vincular/XYZ`, origen), { accion: "VINCULAR", codigo: "XYZ" });
+  });
+});
+
+describe("debeIgnorarLectura", () => {
+  const t0 = 1_000_000;
+  const ignorada = { texto: "https://www.compramelafoto.com/q/abc", hasta: t0 + IGNORAR_TRAS_FALLA_MS };
+  it("ignora el mismo QR que falló durante ~3 s", () => {
+    assert.equal(IGNORAR_TRAS_FALLA_MS, 3000);
+    assert.equal(debeIgnorarLectura(ignorada, ignorada.texto, t0), true);
+    assert.equal(debeIgnorarLectura(ignorada, ignorada.texto, t0 + 2999), true);
+  });
+  it("vuelve a leerlo pasado el plazo", () => {
+    assert.equal(debeIgnorarLectura(ignorada, ignorada.texto, t0 + 3000), false);
+  });
+  it("otro QR o sin nada ignorado se lee", () => {
+    assert.equal(debeIgnorarLectura(ignorada, "https://www.compramelafoto.com/q/otro", t0), false);
+    assert.equal(debeIgnorarLectura(null, ignorada.texto, t0), false);
+  });
+});
+
+describe("esChromeDeAndroid", () => {
+  const CHROME =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
+  it("Chrome de Android → true", () => assert.equal(esChromeDeAndroid(CHROME), true));
+  it("Samsung Internet, Edge, Opera → false", () => {
+    assert.equal(
+      esChromeDeAndroid(
+        "Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/24.0 Chrome/117.0.0.0 Mobile Safari/537.36",
+      ),
+      false,
+    );
+    assert.equal(esChromeDeAndroid(`${CHROME} EdgA/126.0.0.0`), false);
+    assert.equal(esChromeDeAndroid(`${CHROME} OPR/80.0.0.0`), false);
+  });
+  it("Firefox de Android, iPhone y escritorio → false", () => {
+    assert.equal(esChromeDeAndroid("Mozilla/5.0 (Android 14; Mobile; rv:126.0) Gecko/126.0 Firefox/126.0"), false);
+    assert.equal(
+      esChromeDeAndroid("Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/126.0 Mobile/15E148 Safari/604.1"),
+      false,
+    );
+    assert.equal(
+      esChromeDeAndroid("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"),
+      false,
+    );
   });
 });

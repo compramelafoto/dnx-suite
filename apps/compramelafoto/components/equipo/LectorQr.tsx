@@ -23,7 +23,7 @@ type Props = {
 
 /**
  * Lector de QR con la cámara trasera (dentro de la página, para no salir de la app instalada).
- * Apaga la cámara al aceptar una lectura y al desmontarse.
+ * Apaga la cámara al aceptar una lectura, al desmontarse y mientras la página está oculta.
  */
 export default function LectorQr({ onLeido }: Props) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -40,6 +40,8 @@ export default function LectorQr({ onLeido }: Props) {
     let stream: MediaStream | null = null;
     let reloj: ReturnType<typeof setInterval> | null = null;
     let ultimoRechazado: { texto: string; at: number } | null = null;
+    // Cada encendido tiene su turno: si la página se ocultó mientras pedía la cámara, ese pedido se descarta.
+    let turno = 0;
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
 
@@ -74,6 +76,7 @@ export default function LectorQr({ onLeido }: Props) {
     }
 
     async function encender() {
+      const miTurno = ++turno;
       setError(null);
       if (!navigator.mediaDevices?.getUserMedia) {
         setError(SIN_CAMARA);
@@ -81,8 +84,8 @@ export default function LectorQr({ onLeido }: Props) {
       }
       try {
         const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
-        if (!vivo) {
-          // Se desmontó mientras pedía permiso: no dejar la cámara prendida.
+        if (!vivo || miTurno !== turno || document.hidden) {
+          // Se desmontó o se ocultó mientras pedía permiso: no dejar la cámara prendida.
           s.getTracks().forEach((t) => t.stop());
           return;
         }
@@ -93,15 +96,28 @@ export default function LectorQr({ onLeido }: Props) {
         await video.play().catch(() => {});
         reloj = setInterval(mirar, CADA_MS);
       } catch (e) {
-        if (!vivo) return;
+        if (!vivo || miTurno !== turno) return;
         const nombre = e instanceof DOMException ? e.name : "";
         setError(nombre === "NotAllowedError" || nombre === "SecurityError" ? SIN_PERMISO_DE_CAMARA : SIN_CAMARA);
       }
     }
 
-    void encender();
+    // Con la app en segundo plano (otra app, pantalla bloqueada) la cámara se apaga; al volver, se prende.
+    function alCambiarVisibilidad() {
+      if (!vivo) return;
+      if (document.hidden) {
+        turno++;
+        apagar();
+      } else if (!stream) {
+        void encender();
+      }
+    }
+
+    document.addEventListener("visibilitychange", alCambiarVisibilidad);
+    if (!document.hidden) void encender();
     return () => {
       vivo = false;
+      document.removeEventListener("visibilitychange", alCambiarVisibilidad);
       apagar();
     };
   }, [intento]);

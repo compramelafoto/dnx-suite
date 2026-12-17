@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { esIphoneFueraDeLaApp } from "@/lib/equipo/reglas";
+import { esChromeDeAndroid, esIphoneFueraDeLaApp } from "@/lib/equipo/reglas";
 import { abiertaComoApp, esAppleMovil } from "../../AvisoInstalar";
 
 const ABRI_LA_APP = "Abrí la app Sobres y escaneá el código desde ahí.";
 
 /**
- * Canjea el código sólo en la app instalada o en Android (Chrome comparte cookies con la app).
+ * Canjea el código sólo en la app instalada o en Chrome de Android (comparte cookies con la app).
  * En iPhone fuera de la app no lo gasta: el vínculo quedaría en Safari y no en la app.
  */
 export default function VincularDesdeEnlace({ codigo }: { codigo: string }) {
@@ -23,8 +23,8 @@ export default function VincularDesdeEnlace({ codigo }: { codigo: string }) {
     const comoApp = abiertaComoApp();
     const ua = navigator.userAgent;
     const iphoneFuera = esIphoneFueraDeLaApp(ua, comoApp) || (!comoApp && esAppleMovil());
-    const android = /\bAndroid\b/i.test(ua);
-    if (iphoneFuera || !(comoApp || android)) {
+    // Fuera de la app sólo Chrome de Android comparte las cookies con la app instalada.
+    if (iphoneFuera || !(comoApp || esChromeDeAndroid(ua))) {
       setEstado({ tipo: "abrir-app" });
       return;
     }

@@ -24,7 +24,8 @@ const SIN_DESCARGAS = "Las descargas de este pedido ya no están disponibles. Co
  * la escuela» cuando abre un organizador con sesión. Las acciones las vuelve a autorizar la API.
  *
  * `enLaApp`: dentro de la app «Sobres» del celular del equipo, sin alto de pantalla completa y con
- * lugar abajo para el botón fijo «Escanear otro». En `/q/` se ve igual que siempre.
+ * lugar abajo para el botón fijo «Escanear otro», y sin «Iniciar sesión» (en el iPhone sacaría de la
+ * app a Safari). En `/q/` se ve igual que siempre.
  */
 export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicial: VistaDelSobre; enLaApp?: boolean }) {
   const [vista, setVista] = useState(vistaInicial);
@@ -212,7 +213,11 @@ export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicia
           </div>
         ) : null}
 
-        {vista.actor === "ANONIMO" ? (
+        {vista.actor === "ANONIMO" && enLaApp ? (
+          <p className="mt-5 text-base font-semibold text-gray-700">Este celular no puede ver este sobre.</p>
+        ) : null}
+
+        {vista.actor === "ANONIMO" && !enLaApp ? (
           <div className="mt-5 space-y-3">
             <p className="text-sm text-gray-500">{mensajeParaAnonimo()}</p>
             <Link href={urlDeInicioDeSesion(codigo)} className={`${botonPrincipal} block text-center`}>
