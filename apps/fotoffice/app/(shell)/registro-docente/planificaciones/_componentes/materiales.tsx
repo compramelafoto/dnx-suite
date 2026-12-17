@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ExternalLink, Paperclip } from "lucide-react";
+import { ExternalLink, Paperclip, Plus, Upload } from "lucide-react";
 import { Boton, claseBoton } from "@/components/docente/boton";
 import { Etiqueta } from "@/components/docente/etiqueta";
 import { Tarjeta } from "@/components/docente/tarjeta";
 import { Vacio } from "@/components/docente/vacio";
 import { MAX_MATERIALES_POR_CLASE, validarArchivoMaterial } from "@/lib/registro-docente/planificacion";
+import { AYUDA_CAMPO, CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
 import {
   agregarMaterialTextoAction,
   borrarMaterialAction,
@@ -58,7 +59,7 @@ export function Materiales({ pid, claseId, materiales, puedeEditar }: { pid: str
       )}
       {puedeEditar ? (
         lleno ? (
-          <p className="fo-helper">Llegaste al máximo de {MAX_MATERIALES_POR_CLASE} materiales por clase.</p>
+          <p className={AYUDA_CAMPO}>Llegaste al máximo de {MAX_MATERIALES_POR_CLASE} materiales por clase.</p>
         ) : (
           <AgregarMaterial pid={pid} claseId={claseId} />
         )
@@ -186,53 +187,53 @@ function AgregarMaterial({ pid, claseId }: { pid: string; claseId: string }) {
       </div>
 
       <label>
-        <span className="fo-label">Título {modo === "ARCHIVO" ? "(opcional: si no, va el nombre del archivo)" : ""}</span>
+        <span className={ETIQUETA_CAMPO}>Título {modo === "ARCHIVO" ? "(opcional: si no, va el nombre del archivo)" : ""}</span>
         <input
           required={modo !== "ARCHIVO"}
           maxLength={160}
           value={titulo}
           onChange={(e) => setTitulo(e.target.value)}
           placeholder={modo === "REFERENCIA" ? "Manual de Historia" : "Línea de tiempo"}
-          className="fo-input w-full"
+          className={CAMPO}
         />
       </label>
 
       {modo === "ARCHIVO" ? (
         <label>
-          <span className="fo-label">Archivo</span>
+          <span className={ETIQUETA_CAMPO}>Archivo</span>
           <input
             ref={entrada}
             type="file"
             accept="application/pdf,image/jpeg,image/png,image/webp"
             onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm"
+            className="block min-h-10 w-full text-[13px] text-[var(--doc-texto-2)] file:mr-2 file:min-h-10 file:cursor-pointer file:rounded-[var(--doc-radio-campo)] file:border file:border-solid file:border-[var(--doc-borde-campo)] file:bg-[var(--doc-superficie)] file:px-3 file:text-[13px] file:font-semibold file:text-[var(--doc-texto-boton)] sm:min-h-0 sm:file:min-h-8"
           />
-          <span className="fo-helper">PDF hasta 20 MB o imagen (JPG, PNG, WebP) hasta 8 MB.</span>
+          <span className={`mt-1 block ${AYUDA_CAMPO}`}>PDF hasta 20 MB o imagen (JPG, PNG, WebP) hasta 8 MB.</span>
         </label>
       ) : modo === "ENLACE" ? (
         <label>
-          <span className="fo-label">Enlace</span>
-          <input required type="url" maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className="fo-input w-full" />
+          <span className={ETIQUETA_CAMPO}>Enlace</span>
+          <input required type="url" maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={CAMPO} />
         </label>
       ) : (
         <label>
-          <span className="fo-label">Referencia</span>
+          <span className={ETIQUETA_CAMPO}>Referencia</span>
           <input
             required
             maxLength={500}
             value={referencia}
             onChange={(e) => setReferencia(e.target.value)}
             placeholder="Manual Kapelusz 4°, págs. 92-93"
-            className="fo-input w-full"
+            className={CAMPO}
           />
         </label>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <Boton type="submit" variante="primario" disabled={pendiente}>
+        <Boton type="submit" variante="primario" icono={modo === "ARCHIVO" ? Upload : Plus} disabled={pendiente}>
           {pendiente ? "Guardando…" : modo === "ARCHIVO" ? "Subir" : "Agregar"}
         </Boton>
-        {estado ? <span className="text-sm text-[var(--doc-texto-2)]">{estado}</span> : null}
+        {estado ? <span className="text-[13px] text-[var(--doc-texto-2)]">{estado}</span> : null}
       </div>
       <MensajeError error={error} />
     </form>

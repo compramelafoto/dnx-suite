@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -13,6 +14,7 @@ vi.mock("../planificacion-actions", () => ({
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 
+import { CAMPO } from "../../_componentes/campos";
 import { EditorUnidades, ElegirUnidadDestino, type UnidadResumen } from "./editor-unidades";
 
 const clase = (id: string, numero: number, extra: Partial<UnidadResumen["clases"][number]> = {}) => ({
@@ -89,6 +91,15 @@ describe("EditorUnidades", () => {
     const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, clases: [clase("c1", 1, { titulo: largo })] }]);
     expect(h).toContain(`title="${largo}"`);
     expect(h).toContain("truncate");
+  });
+});
+
+describe("EditorUnidades con el kit", () => {
+  it("«Nueva clase» usa la clase de campo del kit y el archivo no usa fo-input, fo-label ni --fo-", () => {
+    const h = dibujar(true);
+    expect(h).toContain(`class="${CAMPO}"`);
+    expect(h).toMatch(/lucide-plus[^]*Agregar clase/);
+    expect(readFileSync(new URL("./editor-unidades.tsx", import.meta.url), "utf8")).not.toMatch(/\bfo-(btn|input|label|helper|alert)|--fo-/);
   });
 });
 

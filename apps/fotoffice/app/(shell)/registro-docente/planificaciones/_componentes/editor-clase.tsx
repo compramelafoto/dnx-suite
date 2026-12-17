@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, Save, X } from "lucide-react";
 import { Boton } from "@/components/docente/boton";
 import { BotonIcono } from "@/components/docente/boton-icono";
 import type { TpModelo } from "@/lib/registro-docente/planificacion";
+import { AYUDA_CAMPO, CAMPO, CASILLA, ETIQUETA_CAMPO, FILA_CASILLA } from "../../_componentes/campos";
 import { guardarClaseAction } from "../planificacion-actions";
 import { EstadoGuardado, useAutoguardado } from "./autoguardado";
 
@@ -96,44 +97,44 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
     <form onSubmit={enviar} className="space-y-4">
       <fieldset disabled={soloLectura} className={BLOQUE}>
         <label>
-          <span className="fo-label">Título</span>
-          <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} className="fo-input w-full" />
+          <span className={ETIQUETA_CAMPO}>Título</span>
+          <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} className={CAMPO} />
         </label>
         <label>
-          <span className="fo-label">Temas</span>
-          <textarea rows={4} maxLength={8000} value={temas} onChange={(e) => setTemas(e.target.value)} placeholder="Qué se da en esta clase." className="fo-input w-full" />
+          <span className={ETIQUETA_CAMPO}>Temas</span>
+          <textarea rows={4} maxLength={8000} value={temas} onChange={(e) => setTemas(e.target.value)} placeholder="Qué se da en esta clase." className={CAMPO} />
         </label>
       </fieldset>
 
       <fieldset disabled={soloLectura} className={BLOQUE}>
         <legend className={LEYENDA}>Para los alumnos</legend>
         <label>
-          <span className="fo-label">Tarea (opcional)</span>
-          <textarea rows={3} maxLength={8000} value={tarea} onChange={(e) => setTarea(e.target.value)} className="fo-input w-full" />
+          <span className={ETIQUETA_CAMPO}>Tarea (opcional)</span>
+          <textarea rows={3} maxLength={8000} value={tarea} onChange={(e) => setTarea(e.target.value)} className={CAMPO} />
         </label>
         <label>
-          <span className="fo-label">Materiales para traer a clase</span>
-          <textarea rows={2} maxLength={2000} value={paraTraer} onChange={(e) => setParaTraer(e.target.value)} className="fo-input w-full" />
-          <span className="fo-helper">Lo que cada estudiante tiene que llevar (se les avisa en su panel desde la clase anterior)</span>
+          <span className={ETIQUETA_CAMPO}>Materiales para traer a clase</span>
+          <textarea rows={2} maxLength={2000} value={paraTraer} onChange={(e) => setParaTraer(e.target.value)} className={CAMPO} />
+          <span className={`mt-1 block ${AYUDA_CAMPO}`}>Lo que cada estudiante tiene que llevar (se les avisa en su panel desde la clase anterior)</span>
         </label>
-        <label className="flex min-h-10 items-center gap-2 text-sm sm:min-h-0">
-          <input type="checkbox" checked={conTp} onChange={(e) => setConTp(e.target.checked)} />
+        <label className={`${FILA_CASILLA} text-[var(--doc-texto)]`}>
+          <input type="checkbox" checked={conTp} onChange={(e) => setConTp(e.target.checked)} className={CASILLA} />
           Esta clase tiene un TP modelo
         </label>
         {conTp ? (
           <div className="grid gap-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] p-3">
             <label>
-              <span className="fo-label">Título del TP</span>
-              <input required maxLength={160} value={tpTitulo} onChange={(e) => setTpTitulo(e.target.value)} className="fo-input w-full" />
+              <span className={ETIQUETA_CAMPO}>Título del TP</span>
+              <input required maxLength={160} value={tpTitulo} onChange={(e) => setTpTitulo(e.target.value)} className={CAMPO} />
             </label>
             {consignas.map((c, i) => (
               <div key={i} className="grid gap-2 sm:grid-cols-[1fr_7rem_auto] sm:items-end">
                 <label>
-                  <span className="fo-label">Consigna {i + 1}</span>
-                  <textarea rows={2} required maxLength={4000} value={c.texto} onChange={(e) => cambiarConsigna(i, "texto", e.target.value)} className="fo-input w-full" />
+                  <span className={ETIQUETA_CAMPO}>Consigna {i + 1}</span>
+                  <textarea rows={2} required maxLength={4000} value={c.texto} onChange={(e) => cambiarConsigna(i, "texto", e.target.value)} className={CAMPO} />
                 </label>
                 <label>
-                  <span className="fo-label">Peso (%)</span>
+                  <span className={ETIQUETA_CAMPO}>Peso (%)</span>
                   <input
                     type="number"
                     required
@@ -143,7 +144,7 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
                     inputMode="numeric"
                     value={c.peso}
                     onChange={(e) => cambiarConsigna(i, "peso", e.target.value)}
-                    className="fo-input w-full"
+                    className={CAMPO}
                   />
                 </label>
                 <BotonIcono
@@ -173,22 +174,22 @@ export function EditorClase({ pid, clase, puedeEditar }: { pid: string; clase: C
 
       <fieldset disabled={soloLectura} className="grid gap-2 rounded-[var(--doc-radio-tarjeta)] border border-dashed border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] p-4">
         <label>
-          <span className="fo-label">Mis notas (sólo vos las ves)</span>
+          <span className={ETIQUETA_CAMPO}>Mis notas (sólo vos las ves)</span>
           <textarea
             rows={3}
             maxLength={8000}
             value={notas}
             onChange={(e) => setNotas(e.target.value)}
             placeholder="Recordatorios para vos: qué funcionó, qué cambiar, qué llevar."
-            className="fo-input w-full"
+            className={CAMPO}
           />
         </label>
-        <p className="fo-helper">Sólo vos las ves: no se publican en la biblioteca.</p>
+        <p className={AYUDA_CAMPO}>Sólo vos las ves: no se publican en la biblioteca.</p>
       </fieldset>
 
       {puedeEditar ? (
         <div className="flex flex-wrap items-center gap-3">
-          <Boton type="submit" variante="secundario" disabled={estado === "guardando" || estado === "al-dia"}>
+          <Boton type="submit" variante="secundario" icono={Save} disabled={estado === "guardando" || estado === "al-dia"}>
             Guardar ahora
           </Boton>
           <EstadoGuardado estado={estado} error={error} onReintentar={() => void guardarYa()} />

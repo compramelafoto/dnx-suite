@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRightLeft, Copy, Layers, NotebookPen, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowRightLeft, Copy, Layers, NotebookPen, Pencil, Plus, Save, Trash2, X } from "lucide-react";
 import { Boton } from "@/components/docente/boton";
 import { BotonIcono } from "@/components/docente/boton-icono";
 import { ConfirmarBorrado } from "@/components/docente/confirmar-borrado";
@@ -14,6 +14,7 @@ import { Tarjeta } from "@/components/docente/tarjeta";
 import { Vacio } from "@/components/docente/vacio";
 import { useAviso } from "@/components/docente/aviso";
 import { tipoDeClase } from "@/lib/registro-docente/ui";
+import { CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
 import {
   agregarClaseAction,
   borrarClaseAction,
@@ -356,8 +357,8 @@ function AgregarClase({ pid, unidadId }: { pid: string; unidadId: string }) {
       }}
     >
       <label className="min-w-0 flex-1 basis-56">
-        <span className="fo-label">Nueva clase</span>
-        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="La Revolución de Mayo" className="fo-input w-full" />
+        <span className={ETIQUETA_CAMPO}>Nueva clase</span>
+        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="La Revolución de Mayo" className={CAMPO} />
       </label>
       <Boton type="submit" variante="secundario" icono={Plus} disabled={pendiente}>
         {pendiente ? "Agregando…" : "Agregar clase"}
@@ -393,15 +394,15 @@ function FormUnidad({ pid, unidad, alGuardar, alCancelar }: { pid: string; unida
       }}
     >
       <label>
-        <span className="fo-label">Título de la unidad</span>
-        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Unidad 2: La Argentina independiente" className="fo-input w-full" />
+        <span className={ETIQUETA_CAMPO}>Título de la unidad</span>
+        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Unidad 2: La Argentina independiente" className={CAMPO} />
       </label>
       <label>
-        <span className="fo-label">Contenidos y objetivos (opcional)</span>
-        <textarea rows={3} maxLength={4000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} className="fo-input w-full" />
+        <span className={ETIQUETA_CAMPO}>Contenidos y objetivos (opcional)</span>
+        <textarea rows={3} maxLength={4000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} className={CAMPO} />
       </label>
       <div className="flex flex-wrap gap-2">
-        <Boton type="submit" variante="primario" disabled={pendiente}>
+        <Boton type="submit" variante="primario" icono={unidad ? Save : Plus} disabled={pendiente}>
           {pendiente ? "Guardando…" : unidad ? "Guardar unidad" : "Agregar unidad"}
         </Boton>
         {alCancelar ? (
