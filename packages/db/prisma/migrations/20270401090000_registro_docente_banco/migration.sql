@@ -120,7 +120,11 @@ ALTER TABLE "DocentePlanDocumento" ADD CONSTRAINT "DocentePlanDocumento_unidadId
 ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_documentoId_fkey" FOREIGN KEY ("documentoId") REFERENCES "DocentePlanDocumento"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_consignaId_fkey" FOREIGN KEY ("consignaId") REFERENCES "DocenteConsigna"("id") ON DELETE NO ACTION ON UPDATE CASCADE;
+-- Esta FK es DEFERRABLE INITIALLY DEFERRED a propósito: se controla al final de la transacción, así el
+-- borrado en cascada de una planificación o unidad (que se lleva consignas y documentos juntos) pasa,
+-- y borrar una consigna suelta que está en uso sigue fallando. Prisma no sabe expresar "diferida":
+-- igual que los CHECK de abajo, si alguien regenera esta migración tiene que conservarla.
+ALTER TABLE "DocenteDocumentoItem" ADD CONSTRAINT "DocenteDocumentoItem_consignaId_fkey" FOREIGN KEY ("consignaId") REFERENCES "DocenteConsigna"("id") ON DELETE NO ACTION ON UPDATE CASCADE DEFERRABLE INITIALLY DEFERRED;
 
 -- Un material es de una clase o de una unidad entera, nunca de las dos ni de ninguna.
 -- Los materiales existentes tienen claseId, así que el CHECK se cumple.

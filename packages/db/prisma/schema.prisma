@@ -30230,6 +30230,7 @@ model DocenteDocumentoItem {
   /// Si es null se usa el puntaje de la consigna.
   puntaje     Decimal?             @db.Decimal(6, 2)
   documento   DocentePlanDocumento @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  /// En la base esta FK es DEFERRABLE INITIALLY DEFERRED (Prisma no lo puede expresar; está en la migración a mano).
   consigna    DocenteConsigna?     @relation(fields: [consignaId], references: [id], onDelete: NoAction)
 
   @@index([documentoId, orden])
