@@ -1,5 +1,5 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@repo/db";
 import { leerDatosTomaAlumno, type DatosToma, type DatosTomaAlumno } from "./exif";
 import { datosDeLaDocente, estudiantesDeLaCuenta } from "./cuentas-servidor";
@@ -17,7 +17,7 @@ import {
   type EstadoEntrega,
   type TipoTp,
 } from "./tp";
-import { borrarFoto, leerObjeto, reemplazarFoto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
+import { borrarFoto, guardarFotoLimpia, leerObjeto, tamanoFoto, urlSubidaFoto, urlVistaFoto } from "./tp-almacen";
 import { limpiarFoto } from "./tp-foto-limpia";
 
 /**
@@ -310,46 +310,62 @@ export async function pedirSubidaFoto(
  * Da por subida una foto: la clave tiene que ser de SU entrega, el objeto tiene que existir en el
  * almacén y pesar lo permitido (si no, se borra). Queda última en el orden.
  */
-export async function confirmarFoto(codigo: string, userId: number, clave: string): Promise<Resultado> {
+export async function confirmarFoto(codigo: string, userId: number, claveOriginal: string): Promise<Resultado> {
   const p = await paraEditar(codigo, userId);
   if (!p.ok) return p;
   const entrega = p.entrega;
   if (!entrega) return { ok: false, error: ERR.CLAVE_AJENA };
-  if (!esClaveDeEntrega(clave, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
+  if (!esClaveDeEntrega(claveOriginal, p.ctx.tp.id, entrega.id)) return { ok: false, error: ERR.CLAVE_AJENA };
 
-  const ya = await prisma.docenteEntregaArchivo.findFirst({ where: { clave } });
+  const ya = await prisma.docenteEntregaArchivo.findFirst({ where: { clave: claveOriginal } });
   if (ya) return ya.entregaId === entrega.id ? { ok: true } : { ok: false, error: ERR.CLAVE_AJENA };
 
-  const tamano = await tamanoFoto(clave);
+  const tamano = await tamanoFoto(claveOriginal);
   if (tamano === null) return { ok: false, error: ERR.NO_LLEGO };
   if (tamano <= 0 || tamano > MAX_BYTES_FOTO) {
-    await borrarFoto(clave);
+    await borrarFoto(claveOriginal);
     return { ok: false, error: tamano <= 0 ? ERR.NO_LLEGO : ERR.TAMANO };
   }
   const fotos = await fotosDe(entrega.id);
   if (fotos.length >= MAX_FOTOS_ENTREGA) {
-    await borrarFoto(clave);
+    await borrarFoto(claveOriginal);
     return { ok: false, error: ERR.MAXIMO };
   }
-  const tipo = TIPOS_FOTO.find((t) => clave.endsWith(`.${extensionDeTipoFoto(t)}`))!;
+  const tipo = TIPOS_FOTO.find((t) => claveOriginal.endsWith(`.${extensionDeTipoFoto(t)}`))!;
   const orden = fotos.reduce((m, f) => Math.max(m, f.orden), 0) + 1;
   // TP de fotografía: se leen los datos de toma y el archivo se reescribe SIN metadatos (GPS,
   // series, dueño). Pasa siempre, también con fotos que el navegador achicó: el injerto copia el
   // APP1 entero. Si no se puede leer la foto, no se guarda.
+  //
+  // La versión limpia va a una clave NUEVA y se borra la subida: la URL firmada de subida sigue
+  // valiendo 10 minutos sobre la clave original, y si la limpia se guardara ahí un PUT posterior
+  // (reintento o a propósito) la pisaría con el original con GPS. Con clave nueva, un PUT tardío
+  // deja un objeto suelto sin fila, que nadie ve ni firma. Consecuencia aceptada: reintentar
+  // `confirmarFoto` con la clave original después de un éxito responde «La foto no llegó»
+  // (el objeto ya no existe); el cliente confirma una sola vez después del PUT.
+  // La clave nueva se deriva de la original (no es al azar): dos confirmaciones a la vez llegan
+  // a la MISMA clave y la clave única de la fila deja pasar una sola (sin filas duplicadas).
+  let clave = claveOriginal;
   let tamanoFinal = tamano;
   let datosToma: DatosToma | null = null;
-  if (p.ctx.tp.tipo === "FOTOGRAFIA") {
+  const limpiar = p.ctx.tp.tipo === "FOTOGRAFIA";
+  if (limpiar) {
+    clave = claveDeFoto(p.ctx.tp.id, entrega.id, `l-${createHash("sha256").update(claveOriginal).digest("hex").slice(0, 32)}`, tipo);
     try {
-      const limpia = await limpiarFoto(await leerObjeto(clave), tipo);
-      await reemplazarFoto(clave, tipo, limpia.bytes);
+      const limpia = await limpiarFoto(await leerObjeto(claveOriginal), tipo);
+      await guardarFotoLimpia(clave, tipo, limpia.bytes);
       tamanoFinal = limpia.bytes.length;
       datosToma = limpia.datosToma;
     } catch (err) {
-      console.error("[registro-docente] no se pudo limpiar la foto", clave, err);
-      try {
-        await borrarFoto(clave);
-      } catch (e) {
-        console.error("[registro-docente] no se pudo borrar la foto del almacén", clave, e);
+      // Otra confirmación a la vez ya la dejó lista (la fila existe): no hay nada que deshacer.
+      if (await prisma.docenteEntregaArchivo.findFirst({ where: { clave } })) return { ok: true };
+      console.error("[registro-docente] no se pudo limpiar la foto", claveOriginal, err);
+      for (const k of [claveOriginal, clave]) {
+        try {
+          await borrarFoto(k);
+        } catch (e) {
+          console.error("[registro-docente] no se pudo borrar la foto del almacén", k, e);
+        }
       }
       return { ok: false, error: ERR.FOTO_ILEGIBLE };
     }
@@ -374,12 +390,15 @@ export async function confirmarFoto(codigo: string, userId: number, clave: strin
     if (esClaveRepetida(e)) return { ok: true };
     throw e;
   }
-  if (!r.ok) {
-    // Aprobada en el medio: la foto no se guardó, así que el archivo sobra.
+  // Aprobada en el medio: la foto no se guardó, así que el archivo (y la subida) sobran.
+  // Con la fila creada, sólo sobra la subida original (con metadatos): se borra.
+  const sobran = r.ok ? (limpiar ? [claveOriginal] : []) : limpiar ? [clave, claveOriginal] : [clave];
+  for (const k of sobran) {
     try {
-      await borrarFoto(clave);
+      await borrarFoto(k);
     } catch (err) {
-      console.error("[registro-docente] no se pudo borrar la foto del almacén", clave, err);
+      // Un objeto suelto en el bucket privado, sin fila: no se expone.
+      console.error("[registro-docente] no se pudo borrar la foto del almacén", k, err);
     }
   }
   return r;

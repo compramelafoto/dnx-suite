@@ -87,8 +87,8 @@ export async function tamanoFoto(clave: string): Promise<number | null> {
   }
 }
 
-/** Pisa el archivo de una foto de entrega (la versión sin metadatos). Misma clave y mismo tipo. */
-export async function reemplazarFoto(clave: string, tipo: string, bytes: Uint8Array): Promise<void> {
+/** Guarda la versión limpia (sin metadatos) de una foto de entrega, en una clave nueva. Mismas validaciones que la subida. */
+export async function guardarFotoLimpia(clave: string, tipo: string, bytes: Uint8Array): Promise<void> {
   claveSegura(clave);
   if (!(TIPOS_FOTO as readonly string[]).includes(tipo)) {
     throw new Error("Ese tipo de archivo no se puede subir. Usá JPG, PNG o WebP.");

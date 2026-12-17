@@ -56,6 +56,10 @@ const B = vi.hoisted(() => {
         t().filter((x) => cumple(nombre, x, a.where)).map((x) => conInclude(nombre, x, a.include)),
       count: async (a: { where?: Record<string, unknown> } = {}) => t().filter((x) => cumple(nombre, x, a.where)).length,
       create: async (a: { data: Fila }) => {
+        // Clave única de la foto, como en la base real.
+        if (nombre === "docenteEntregaArchivo" && t().some((x) => x.clave === a.data.clave)) {
+          throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
+        }
         anota("create");
         const f = { id: `${nombre}-${++n}`, ...a.data };
         t().push(f);
@@ -136,7 +140,7 @@ vi.mock("./tp-almacen", () => ({
     B.bucket.delete(clave);
   }),
   leerObjeto: vi.fn(async () => new Uint8Array([1, 2, 3])),
-  reemplazarFoto: vi.fn(async (clave: string, _tipo: string, bytes: Uint8Array) => {
+  guardarFotoLimpia: vi.fn(async (clave: string, _tipo: string, bytes: Uint8Array) => {
     B.bucket.set(clave, bytes.length);
   }),
 }));
@@ -221,7 +225,7 @@ beforeEach(() => {
   sembrar();
   vi.mocked(almacen.borrarFoto).mockClear();
   vi.mocked(almacen.leerObjeto).mockClear();
-  vi.mocked(almacen.reemplazarFoto).mockClear();
+  vi.mocked(almacen.guardarFotoLimpia).mockClear();
   vi.mocked(limpia.limpiarFoto).mockClear();
 });
 
@@ -543,9 +547,20 @@ describe("confirmarFoto en un TP de fotografía", () => {
     expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
     expect(almacen.leerObjeto).toHaveBeenCalledWith(clave);
     expect(limpia.limpiarFoto).toHaveBeenCalledWith(expect.any(Uint8Array), "image/jpeg");
-    expect(almacen.reemplazarFoto).toHaveBeenCalledWith(clave, "image/jpeg", expect.any(Uint8Array));
-    const fila = d("docenteEntregaArchivo").find((a) => a.clave === clave)!;
+    // La versión limpia va a una clave NUEVA y la subida original se borra.
+    expect(almacen.guardarFotoLimpia).toHaveBeenCalledWith(expect.not.stringMatching(clave), "image/jpeg", expect.any(Uint8Array));
+    expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
+    expect(B.bucket.has(clave)).toBe(false);
+    const filas = d("docenteEntregaArchivo");
+    expect(filas).toHaveLength(1);
+    const fila = filas[0]!;
+    expect(fila.clave).not.toBe(clave);
+    expect(fila.clave).toMatch(/^registro-docente\/tp\/tp-1\/en-yo\/.+\.jpg$/);
+    expect(B.bucket.has(fila.clave as string)).toBe(true);
     expect(fila).toMatchObject({ tamano: 40, datosToma: { camara: "Nikon D850", iso: 400 } });
+    // Reintentar con la clave original ya no encuentra el objeto: «no llegó», sin fila nueva.
+    expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toMatchObject({ ok: false });
+    expect(d("docenteEntregaArchivo")).toHaveLength(1);
   });
 
   it("si la limpieza falla, borra la foto y devuelve el error, sin guardar nada", async () => {
@@ -556,8 +571,17 @@ describe("confirmarFoto en un TP de fotografía", () => {
     const r = await S.confirmarFoto("LUZLUZLU", USUARIO, clave);
     expect(r).toEqual({ ok: false, error: "No pudimos leer esa foto. Probá exportarla de nuevo a JPG." });
     expect(almacen.borrarFoto).toHaveBeenCalledWith(clave);
-    expect(almacen.reemplazarFoto).not.toHaveBeenCalled();
+    expect(almacen.guardarFotoLimpia).not.toHaveBeenCalled();
     expect(d("docenteEntregaArchivo")).toEqual([]);
+  });
+
+  it("dos confirmaciones a la vez no dejan una fila duplicada", async () => {
+    ponerFotografia();
+    entregaConFotos("BORRADOR", 0);
+    const clave = await subir(700);
+    const [x, y] = await Promise.all([S.confirmarFoto("LUZLUZLU", USUARIO, clave), S.confirmarFoto("LUZLUZLU", USUARIO, clave)]);
+    expect([x.ok, y.ok].filter(Boolean).length).toBeGreaterThanOrEqual(1);
+    expect(d("docenteEntregaArchivo")).toHaveLength(1);
   });
 
   it("un TP escrito no lee el objeto ni lo reemplaza, y no guarda datos de toma", async () => {
@@ -565,7 +589,7 @@ describe("confirmarFoto en un TP de fotografía", () => {
     const clave = await subir(700);
     expect(await S.confirmarFoto("LUZLUZLU", USUARIO, clave)).toEqual({ ok: true });
     expect(almacen.leerObjeto).not.toHaveBeenCalled();
-    expect(almacen.reemplazarFoto).not.toHaveBeenCalled();
+    expect(almacen.guardarFotoLimpia).not.toHaveBeenCalled();
     expect(limpia.limpiarFoto).not.toHaveBeenCalled();
     const fila = d("docenteEntregaArchivo").find((a) => a.clave === clave)!;
     expect(fila.tamano).toBe(700);
