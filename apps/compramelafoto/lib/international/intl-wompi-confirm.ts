@@ -7,6 +7,12 @@
  * Si el pedido ya estaba pagado con OTRA transacción (otro intento de Wompi o Mercado Pago),
  * el intento queda DUPLICATE y se avisa al fotógrafo y al admin para que devuelvan el pago de más.
  *
+ * Bajo una misma referencia (intento) puede haber VARIAS transacciones: el comprador paga con
+ * tarjeta, se la rechazan y dentro del mismo widget paga por PSE. Por eso se decide por
+ * REFERENCIA y no por transacción: alguna aprobada → se confirma; si no, alguna pendiente → el
+ * intento sigue PENDING; sólo si TODAS fallaron el intento pasa a fallido. Un intento fallido de
+ * menos de 48 h se sigue revisando (el cron lo vuelve a consultar).
+ *
  * Nunca se loguean ni devuelven claves de Wompi.
  */
 import type { IntlPaymentsEnvironment } from "./collection-secret";
@@ -28,6 +34,25 @@ export function judgeWompiTransaction(
   if (tx.amountInCents !== attempt.amountInCents || tx.amountInCents !== order.totalCents) return "MISMATCH";
   return "APPROVED";
 }
+
+export type WompiReferenceVerdict = "APPROVED" | "PENDING" | "FAILED" | "NONE";
+
+/** Veredicto de una referencia según TODAS sus transacciones (ya filtradas por referencia). */
+export function judgeWompiReference(txs: ReadonlyArray<Pick<WompiTransaction, "status">>): WompiReferenceVerdict {
+  if (txs.length === 0) return "NONE";
+  if (txs.some((t) => t.status === "APPROVED")) return "APPROVED";
+  if (txs.some((t) => t.status === "PENDING")) return "PENDING";
+  return "FAILED";
+}
+
+/**
+ * Estados de un intento que todavía puede cambiar con lo que diga Wompi: los fallidos y los
+ * vencidos sin transacción se vuelven a mirar durante 48 h (puede entrar otra transacción con
+ * la misma referencia). APPROVED y DUPLICATE no se tocan nunca.
+ */
+export const REOPENABLE_ATTEMPT_STATUSES = ["PENDING", "DECLINED", "VOIDED", "ERROR", "EXPIRED"] as const;
+
+export type WompiAttemptCheckStatus = "PENDING" | "DECLINED" | "VOIDED" | "ERROR";
 
 export type WompiConfirmResult = "PAID" | "DUPLICATE" | "PENDING" | "FAILED" | "MISMATCH";
 
@@ -65,8 +90,11 @@ export type WompiConfirmDeps = {
     wompiTransactionId: string | null;
   } | null>;
   loadOrder: (orderId: number) => Promise<{ id: number; status: string; totalCents: number; currency: string } | null>;
-  /** Anota la consulta; con `failedStatus` pasa el intento de PENDING a ese estado (nunca pisa otro). */
-  recordCheck: (attemptId: string, failedStatus?: "DECLINED" | "VOIDED" | "ERROR") => Promise<void>;
+  /**
+   * Anota la consulta. Con `status` deja el intento en ese estado sólo si está en
+   * REOPENABLE_ATTEMPT_STATUSES (nunca pisa APPROVED ni DUPLICATE).
+   */
+  recordCheck: (attemptId: string, status?: WompiAttemptCheckStatus) => Promise<void>;
   /** Deja lista la entrega digital (idempotente), igual que Mercado Pago antes de marcar PAID. */
   prepareDelivery: (orderId: number) => Promise<void>;
   /**
@@ -103,21 +131,75 @@ function wompiAmountLabel(tx: WompiTransaction): string | null {
   }
 }
 
-export async function confirmWompiAttempt(
+/**
+ * Confirma un intento con TODAS las transacciones de su referencia (las que devuelve Wompi al
+ * buscar por referencia). Nunca marca el intento como fallido por una sola transacción si hay
+ * otra pendiente o aprobada.
+ */
+export async function confirmWompiReference(
   attemptId: string,
-  tx: WompiTransaction,
+  txs: ReadonlyArray<WompiTransaction>,
   deps?: WompiConfirmDeps,
 ): Promise<WompiConfirmResult> {
   const d = deps ?? (await defaultConfirmDeps());
   const attempt = await d.loadAttempt(attemptId);
   const order = attempt ? await d.loadOrder(attempt.orderId) : null;
   if (!attempt || !order) {
-    console.warn("[intl-wompi] intento o pedido inexistente", { attemptId, transactionId: tx.id });
+    console.warn("[intl-wompi] intento o pedido inexistente", { attemptId, transactionIds: txs.map((t) => t.id) });
     return "MISMATCH";
   }
 
+  const own = txs.filter((t) => t.reference === attempt.reference);
+  const foreign = txs.filter((t) => t.reference !== attempt.reference);
+  if (foreign.length > 0) {
+    console.warn("[intl-wompi] transacciones con otra referencia (no cuentan para el intento)", {
+      orderId: order.id,
+      reference: attempt.reference,
+      transactions: foreign.map((t) => ({ id: t.id, reference: t.reference, status: t.status })),
+    });
+  }
+  if (own.length === 0 && foreign.length > 0) return "MISMATCH";
+
+  const verdict = judgeWompiReference(own);
+  if (verdict === "APPROVED") {
+    let best: WompiConfirmResult | null = null;
+    for (const tx of own.filter((t) => t.status === "APPROVED")) {
+      const r = await confirmApprovedTransaction(attempt, order, tx, d);
+      best = pickResult(best, r);
+    }
+    return best ?? "MISMATCH";
+  }
+  if (verdict === "PENDING" || verdict === "NONE") {
+    // Sin transacciones todavía o alguna esperando al banco: el intento sigue (o vuelve a) PENDING.
+    await d.recordCheck(attempt.id, verdict === "PENDING" ? "PENDING" : undefined);
+    return "PENDING";
+  }
+  // Todas fallaron: el intento queda con el estado de la última que devolvió Wompi.
+  const last = own[own.length - 1];
+  const failed: WompiAttemptCheckStatus =
+    last.status === "VOIDED" || last.status === "ERROR" ? last.status : "DECLINED";
+  await d.recordCheck(attempt.id, failed);
+  return "FAILED";
+}
+
+const RESULT_RANK: Record<WompiConfirmResult, number> = { PAID: 4, DUPLICATE: 3, MISMATCH: 2, PENDING: 1, FAILED: 0 };
+
+function pickResult(a: WompiConfirmResult | null, b: WompiConfirmResult): WompiConfirmResult {
+  return a == null || RESULT_RANK[b] > RESULT_RANK[a] ? b : a;
+}
+
+type LoadedAttempt = NonNullable<Awaited<ReturnType<WompiConfirmDeps["loadAttempt"]>>>;
+type LoadedOrder = NonNullable<Awaited<ReturnType<WompiConfirmDeps["loadOrder"]>>>;
+
+/** Una transacción APROBADA de la referencia: paga el pedido (una sola vez) o se avisa como pago de más. */
+async function confirmApprovedTransaction(
+  attempt: LoadedAttempt,
+  order: LoadedOrder,
+  tx: WompiTransaction,
+  d: WompiConfirmDeps,
+): Promise<WompiConfirmResult> {
   const verdict = judgeWompiTransaction(order, attempt, tx);
-  if (verdict === "MISMATCH") {
+  if (verdict !== "APPROVED") {
     // El intento no pasa a APPROVED y el pedido no se toca: queda en el log para revisarlo.
     console.warn("[intl-wompi] la transacción no coincide con el intento", {
       orderId: order.id,
@@ -133,16 +215,9 @@ export async function confirmWompiAttempt(
     });
     return "MISMATCH";
   }
-  if (verdict === "PENDING") {
-    await d.recordCheck(attempt.id);
-    return "PENDING";
-  }
-  if (verdict === "FAILED") {
-    await d.recordCheck(attempt.id, tx.status as "DECLINED" | "VOIDED" | "ERROR");
-    return "FAILED";
-  }
 
-  if (isPayable(order.status)) await d.prepareDelivery(order.id);
+  const current = (await d.loadOrder(order.id)) ?? order;
+  if (isPayable(current.status)) await d.prepareDelivery(order.id);
   const won = await d.payOrderIfUnpaid({ orderId: order.id, attemptId: attempt.id, transactionId: tx.id });
   if (won) {
     await safely("no se pudo descontar la comisión del saldo", order.id, () => d.applyCommission(order.id));
@@ -197,7 +272,10 @@ export function mpApprovalOnPaidOrder(
 
 export type MpOnPaidIntlOrderDeps = {
   findPayingWompiTransaction: (orderId: number) => Promise<string | null>;
-  /** El pago de Mercado Pago aprobado y de ESTE pedido; null si no se pudo confirmar. */
+  /**
+   * El pago de Mercado Pago aprobado y de ESTE pedido; null si Mercado Pago dice que no lo es
+   * (no aprobado u otro pedido). Lanza si no se pudo LEER el pago: entonces se pide reintento.
+   */
   verifyMpPayment: () => Promise<{ amountStored: number; currency: string } | null>;
   notifyDuplicate: (notice: DuplicateNotice) => Promise<void>;
 };
@@ -205,7 +283,12 @@ export type MpOnPaidIntlOrderDeps = {
 export async function handleMpApprovalOnPaidIntlOrder(
   p: { orderId: number; paymentId: string; order: { mpPaymentId: string | null; checkoutPaymentSource: string } },
   d: MpOnPaidIntlOrderDeps,
-): Promise<{ kind: "SAME_PROVIDER" } | { kind: "DUPLICATE_OTHER_PROVIDER"; originalPaymentId: string; notified: boolean }> {
+): Promise<
+  | { kind: "SAME_PROVIDER" }
+  | { kind: "DUPLICATE_OTHER_PROVIDER"; originalPaymentId: string; notified: boolean }
+  /** No se pudo leer el pago en Mercado Pago: el webhook tiene que reintentar (si no, el pago de más no se avisa nunca). */
+  | { kind: "RETRY_LATER" }
+> {
   let paying: string | null;
   try {
     paying = await d.findPayingWompiTransaction(p.orderId);
@@ -221,7 +304,17 @@ export async function handleMpApprovalOnPaidIntlOrder(
   if (kind === "SAME_PROVIDER") return { kind };
   const originalPaymentId = paying ?? "wompi";
   // Sólo se avisa si Mercado Pago confirma que es un pago aprobado de este pedido.
-  const pay = await d.verifyMpPayment();
+  let pay: { amountStored: number; currency: string } | null;
+  try {
+    pay = await d.verifyMpPayment();
+  } catch (err) {
+    console.error("[duplicate-payment] no se pudo leer el pago en Mercado Pago; se pide reintento", {
+      orderId: p.orderId,
+      paymentId: p.paymentId,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return { kind: "RETRY_LATER" };
+  }
   if (!pay) return { kind, originalPaymentId, notified: false };
   let amountLabel: string | null = null;
   try {
@@ -435,19 +528,25 @@ export type CheckWompiReturnDeps = {
       wompiTransactionId: string | null;
       collectionAccountId: string;
       attemptNumber: number;
+      createdAt: Date;
     }>
   >;
   /** Estado actual del pedido, o null si no existe. */
   loadOrderStatus: (orderId: number) => Promise<string | null>;
   resolveCollector: (accountId: string) => Promise<{ env: IntlPaymentsEnvironment; privateKey: string } | null>;
-  getTransaction: (
-    id: string,
+  /** Todas las transacciones de una referencia (una sola consulta a Wompi). */
+  findTransactions: (
+    reference: string,
     creds: { env: IntlPaymentsEnvironment; privateKey: string },
-  ) => Promise<WompiTransaction | null>;
-  confirm: (attemptId: string, tx: WompiTransaction) => Promise<WompiConfirmResult>;
+  ) => Promise<WompiTransaction[]>;
+  confirm: (attemptId: string, txs: WompiTransaction[]) => Promise<WompiConfirmResult>;
+  now: () => Date;
 };
 
 const TX_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+
+/** Mismo plazo que el cron: un intento de más de 48 h ya no se consulta. */
+const RETURN_CHECK_MAX_AGE_MS = 48 * 60 * 60 * 1000;
 
 const STATE_FOR: Record<Exclude<WompiConfirmResult, "DUPLICATE">, WompiReturnState> = {
   PAID: "PAID",
@@ -465,9 +564,10 @@ function stateForUnappliedPayment(orderStatus: string | null): WompiReturnState 
 
 /**
  * Estado del pago con el que volvió el comprador. Es pública (cualquiera puede probar un número
- * de pedido), así que sólo consulta a Wompi —una vez, con la clave privada del fotógrafo— si el
- * pedido no está pagado y tiene un intento PENDING; si no, responde con lo que hay en la base.
- * Sólo confirma si la transacción tiene la referencia de un intento de ESTE pedido.
+ * de pedido), así que consulta a Wompi a lo sumo UNA vez por pedido —con la clave privada de la
+ * cuenta del intento— y sólo si el pedido no está pagado y tiene un intento de menos de 48 h que
+ * todavía puede cambiar (pendiente, fallido o vencido sin transacción). Juzga la REFERENCIA del
+ * último de esos intentos con todas sus transacciones (tarjeta rechazada + PSE en el mismo widget).
  * No devuelve el link de descarga: las fotos van por correo (el comprobante de siempre).
  */
 export async function checkWompiReturn(
@@ -484,34 +584,30 @@ export async function checkWompiReturn(
   if (known && (known.status === "APPROVED" || known.status === "DUPLICATE")) {
     return { state: stateForUnappliedPayment(orderStatus) };
   }
-  // Sin consultar a Wompi: ya pagado, o ningún intento esperando confirmación (lo demás lo ve el cron).
+  // Sin consultar a Wompi: ya pagado.
   if (orderStatus === "PAID") return { state: "PAID" };
-  if (!attempts.some((a) => a.status === "PENDING")) return { state: "FAILED" };
 
-  const latest = attempts.reduce((a, b) => (b.attemptNumber > a.attemptNumber ? b : a));
+  const nowMs = d.now().getTime();
+  const open = attempts.filter(
+    (a) =>
+      (REOPENABLE_ATTEMPT_STATUSES as readonly string[]).includes(a.status) &&
+      nowMs - a.createdAt.getTime() < RETURN_CHECK_MAX_AGE_MS,
+  );
+  if (open.length === 0) return { state: "FAILED" };
+
+  const latest = open.reduce((a, b) => (b.attemptNumber > a.attemptNumber ? b : a));
   const creds = await d.resolveCollector(latest.collectionAccountId);
   if (!creds) {
     console.warn("[intl-wompi] sin cuenta de Wompi para consultar la vuelta", { orderId });
     return { state: "PENDING" };
   }
-  const tx = await d.getTransaction(transactionId, creds);
-  if (!tx) return { state: "PENDING" };
-
-  const attempt = attempts.find((a) => a.reference === tx.reference);
-  if (!attempt) {
-    console.warn("[intl-wompi] la transacción de la vuelta no es de este pedido", {
-      orderId,
-      transactionId,
-      txReference: tx.reference,
-    });
-    return { state: "FAILED" };
-  }
-  if (attempt.collectionAccountId !== latest.collectionAccountId) {
-    // Se consultó con otra cuenta: no se confirma acá (lo revisa el cron con la cuenta del intento).
-    return { state: "PENDING" };
-  }
-  const result = await d.confirm(attempt.id, tx);
+  const txs = await d.findTransactions(latest.reference, creds);
+  const result = await d.confirm(latest.id, txs);
+  if (result === "PAID") return { state: "PAID" };
   if (result === "DUPLICATE") return { state: stateForUnappliedPayment(await d.loadOrderStatus(orderId)) };
+  // La transacción con la que volvió todavía no aparece en la referencia: se sigue esperando
+  // (nunca se le dice «rechazado» sin haberla visto).
+  if (!txs.some((t) => t.id === transactionId)) return { state: "PENDING" };
   return { state: STATE_FOR[result] };
 }
 
@@ -548,14 +644,14 @@ async function defaultConfirmDeps(): Promise<WompiConfirmDeps> {
         where: { id: orderId },
         select: { id: true, status: true, totalCents: true, currency: true },
       }),
-    recordCheck: async (attemptId, failedStatus) => {
-      if (failedStatus) {
+    recordCheck: async (attemptId, status) => {
+      if (status) {
         await prisma.clfWompiAttempt.updateMany({
-          where: { id: attemptId, status: "PENDING" },
-          data: { status: failedStatus, checkedAt: new Date() },
+          where: { id: attemptId, status: { in: [...REOPENABLE_ATTEMPT_STATUSES] } },
+          data: { status, checkedAt: new Date() },
         });
       } else {
-        await prisma.clfWompiAttempt.update({ where: { id: attemptId }, data: { checkedAt: new Date() } });
+        await prisma.clfWompiAttempt.updateMany({ where: { id: attemptId }, data: { checkedAt: new Date() } });
       }
     },
     prepareDelivery: async (orderId) => {
@@ -650,7 +746,7 @@ export async function findPayingWompiTransaction(orderId: number): Promise<strin
 }
 
 async function defaultReturnDeps(): Promise<CheckWompiReturnDeps> {
-  const [{ prisma }, { resolveWompiCollectorByAccountId }, { getWompiTransaction }] = await Promise.all([
+  const [{ prisma }, { resolveWompiCollectorByAccountId }, { findWompiTransactionsByReference }] = await Promise.all([
     import("@/lib/prisma"),
     import("./intl-collector-token"),
     import("./wompi"),
@@ -666,6 +762,7 @@ async function defaultReturnDeps(): Promise<CheckWompiReturnDeps> {
           wompiTransactionId: true,
           collectionAccountId: true,
           attemptNumber: true,
+          createdAt: true,
         },
       }),
     loadOrderStatus: async (orderId) =>
@@ -674,7 +771,8 @@ async function defaultReturnDeps(): Promise<CheckWompiReturnDeps> {
       const c = await resolveWompiCollectorByAccountId(accountId);
       return c ? { env: c.environment, privateKey: c.secret.privateKey } : null;
     },
-    getTransaction: (id, creds) => getWompiTransaction(id, creds),
-    confirm: (attemptId, tx) => confirmWompiAttempt(attemptId, tx),
+    findTransactions: (reference, creds) => findWompiTransactionsByReference(reference, creds),
+    confirm: (attemptId, txs) => confirmWompiReference(attemptId, txs),
+    now: () => new Date(),
   };
 }
