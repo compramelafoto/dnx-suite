@@ -31,6 +31,7 @@ import {
   parseAlbumPhotoListQuery,
 } from "@/lib/albums/album-photo-list-pagination";
 import { photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { firstPhotoDates } from "@/lib/album-cleanup/first-photo-dates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -460,7 +461,6 @@ export async function POST(
             select: {
               coverPhotoId: true,
               firstPhotoDate: true,
-              expiresAt: true,
               photos: { select: { id: true } },
             },
           });
@@ -472,16 +472,8 @@ export async function POST(
               updateData.coverPhotoId = photo.id;
             }
             
-            // Establecer firstPhotoDate si no está definida (es la primera foto)
-            if (!albumCheck.firstPhotoDate) {
-              updateData.firstPhotoDate = new Date();
-            }
-
-            if (!albumCheck.expiresAt) {
-              const expiresAt = new Date();
-              expiresAt.setDate(expiresAt.getDate() + 30);
-              updateData.expiresAt = expiresAt;
-            }
+            // Primera foto: fecha de la primera foto y vencimiento (30 días)
+            Object.assign(updateData, firstPhotoDates(albumCheck));
             
             if (Object.keys(updateData).length > 0) {
               try {
