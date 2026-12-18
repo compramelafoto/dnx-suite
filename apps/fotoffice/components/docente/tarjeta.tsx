@@ -23,16 +23,16 @@ export function Tarjeta({ titulo, punto = "verde", acciones, className = "", chi
       {...resto}
     >
       {titulo || acciones ? (
-        <header className="mb-2.5 flex items-center gap-2">
+        <header className="mb-2.5 flex flex-wrap items-center gap-2">
           {titulo ? (
-            <h3 className="flex min-w-0 flex-1 items-center gap-2 text-[14.5px] font-bold text-[var(--doc-texto)]">
+            <h3 className="flex min-w-0 flex-[1_1_12rem] items-center gap-2 text-[14.5px] font-bold text-[var(--doc-texto)]">
               <span aria-hidden className={`size-2.5 shrink-0 rounded-[4px] ${PUNTOS[punto]}`} />
               <span className="min-w-0 truncate">{titulo}</span>
             </h3>
           ) : (
             <div className="flex-1" />
           )}
-          {acciones ? <div className="flex shrink-0 items-center gap-1.5">{acciones}</div> : null}
+          {acciones ? <div className="flex max-w-full flex-wrap items-center gap-1.5">{acciones}</div> : null}
         </header>
       ) : null}
       {children}

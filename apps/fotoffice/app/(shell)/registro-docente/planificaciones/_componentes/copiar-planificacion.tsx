@@ -27,7 +27,7 @@ export function CopiarPlanificacion({ pid, titulo }: { pid: string; titulo: stri
   }
   return (
     <form
-      className="flex w-full flex-wrap items-end gap-2"
+      className="flex w-[min(100%,34rem)] flex-wrap items-end gap-2 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-3"
       onSubmit={(e) => {
         e.preventDefault();
         correr(() => copiarPlanificacionAction(pid, nuevo), (r) => router.push(`/registro-docente/planificaciones/${r.id}`));
