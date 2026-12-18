@@ -61,3 +61,40 @@ test("resolveIntlPaymentsEnvironment", () => {
   assert.equal(resolveIntlPaymentsEnvironment({ NODE_ENV: "production" }), "PROD");
   assert.equal(resolveIntlPaymentsEnvironment({}), "TEST");
 });
+
+const wompi = (o: Record<string, string> = {}) => ({
+  provider: "WOMPI_OWN" as const,
+  publicKey: "pub_prod_abc1234",
+  privateKey: "prv_prod_xyz",
+  integritySecret: "prod_integrity_z",
+  ...o,
+});
+
+test("cleanCollectionSecret recorta Wompi y exige las tres claves", () => {
+  assert.deepEqual(
+    cleanCollectionSecret({ provider: "WOMPI_OWN", publicKey: " pub_prod_x ", privateKey: "prv_prod_y\n", integritySecret: "\tprod_integrity_z" }),
+    { provider: "WOMPI_OWN", publicKey: "pub_prod_x", privateKey: "prv_prod_y", integritySecret: "prod_integrity_z" },
+  );
+  assert.equal(cleanCollectionSecret({ provider: "WOMPI_OWN", publicKey: "a", privateKey: "b", integritySecret: " " }), null);
+  assert.equal(cleanCollectionSecret({ provider: "WOMPI_OWN", publicKey: "a", privateKey: "b" }), null);
+  assert.equal(cleanCollectionSecret({ provider: "WOMPI_OWN", privateKey: "b", integritySecret: "c" }), null);
+});
+
+test("validateCollectionSecret Wompi: PROD rechaza claves de prueba y acepta reales", () => {
+  assert.match(validateCollectionSecret(wompi({ publicKey: "pub_test_abc" }), "PROD") ?? "", /clave de prueba/);
+  assert.match(validateCollectionSecret(wompi({ privateKey: "prv_test_abc" }), "PROD") ?? "", /clave de prueba/);
+  assert.equal(validateCollectionSecret(wompi(), "PROD"), null);
+});
+
+test("validateCollectionSecret Wompi: TEST acepta claves de prueba", () => {
+  assert.equal(validateCollectionSecret(wompi({ publicKey: "pub_test_abc", privateKey: "prv_test_xyz" }), "TEST"), null);
+});
+
+test("validateCollectionSecret Wompi: formato de la clave privada y la pública", () => {
+  assert.match(validateCollectionSecret(wompi({ privateKey: "xyz" }), "PROD") ?? "", /clave privada/);
+  assert.match(validateCollectionSecret(wompi({ publicKey: "xyz" }), "PROD") ?? "", /clave pública/);
+});
+
+test("collectionSecretLast4 Wompi usa la clave pública", () => {
+  assert.equal(collectionSecretLast4(wompi()), "1234");
+});
