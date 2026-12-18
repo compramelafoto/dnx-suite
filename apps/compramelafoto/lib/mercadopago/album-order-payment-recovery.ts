@@ -12,6 +12,7 @@ import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-p
 import { shouldUseIntlFlow, type IntlPaymentOption } from "@/lib/international/intl-order";
 import { intlPaymentOptionsForPhotographer } from "@/lib/international/intl-order-service";
 import {
+  autoSwitchIntlPaymentProviderIfUnavailable,
   switchIntlPaymentProvider,
   WOMPI_RETRY_BLOCKED_MESSAGE,
 } from "@/lib/international/intl-wompi-checkout";
@@ -280,6 +281,12 @@ export async function retryAlbumOrderPayment(
         code: switched.code,
       };
     }
+  }
+
+  // Reintento sin elegir medio en un pedido internacional: si su medio ya no está disponible
+  // (p. ej. el fotógrafo desconectó Wompi) y queda uno solo, se pasa a ese en vez de «venta pausada».
+  if (!options?.provider && shouldUseIntlFlow(order.currency)) {
+    await autoSwitchIntlPaymentProviderIfUnavailable(orderId);
   }
 
   const pref = await ensureAlbumOrderMpPreference(orderId, {

@@ -117,8 +117,9 @@ export async function POST(
       });
       if (!intl.ok) return NextResponse.json(intl.body, { status: intl.status });
       const pref = await ensureAlbumOrderMpPreference(intl.orderId);
-      if (!pref.ok && pref.code === "WOMPI_RETRY_BLOCKED") {
-        // Un pago anterior con Wompi todavía se está confirmando: no se abre otro.
+      if (!pref.ok && pref.httpStatus === 409) {
+        // No se puede abrir el pago ahora (un pago con Wompi todavía se está confirmando, venta
+        // pausada, …): se responde 409 con el mensaje para el comprador.
         return NextResponse.json({ id: intl.orderId, error: pref.error, code: pref.code }, { status: 409 });
       }
       if (!pref.ok) {

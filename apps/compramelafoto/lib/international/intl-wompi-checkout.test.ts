@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  decideAutoProviderSwitch,
   decideProviderSwitch,
+  wompiAttemptBlocksOrder,
+  wompiOrdersWaitingForBank,
   decideWompiCheckout,
   ensureIntlWompiCheckout,
   wompiBlocksAnyPayment,
@@ -253,4 +256,131 @@ test("cambiar de medio: ok, bloqueado, ya pagado o no disponible", () => {
     decideProviderSwitch({ orderStatus: "PENDING", attempts: [], options, provider: "PAYPAL_OWN", now: NOW }),
     { ok: false, code: "NOT_AVAILABLE" },
   );
+});
+
+// ── E: el medio del pedido ya no está disponible y queda una sola opción ──
+
+test("reintento sin elegir medio: pedido de Wompi y Wompi desconectado, queda sólo Mercado Pago → cambia a Mercado Pago", () => {
+  assert.deepEqual(
+    decideAutoProviderSwitch({
+      orderStatus: "FAILED",
+      currentSource: "WOMPI",
+      attempts: [{ attemptNumber: 1, status: "DECLINED", createdAt: ago(60) }],
+      options: [{ provider: "MERCADOPAGO_OWN" as const }],
+      now: NOW,
+    }),
+    { action: "SWITCH", provider: "MERCADOPAGO_OWN", source: "MERCADO_PAGO" },
+  );
+});
+
+test("reintento sin elegir medio: pedido de Mercado Pago y queda sólo Wompi → cambia a Wompi", () => {
+  assert.deepEqual(
+    decideAutoProviderSwitch({
+      orderStatus: "PENDING",
+      currentSource: "MERCADO_PAGO",
+      attempts: [],
+      options: [{ provider: "WOMPI_OWN" as const }],
+      now: NOW,
+    }),
+    { action: "SWITCH", provider: "WOMPI_OWN", source: "WOMPI" },
+  );
+});
+
+test("reintento sin elegir medio: el medio sigue disponible, hay varias opciones o ninguna → no cambia", () => {
+  const base = { orderStatus: "PENDING", attempts: [], now: NOW };
+  assert.deepEqual(
+    decideAutoProviderSwitch({ ...base, currentSource: "WOMPI", options: [{ provider: "WOMPI_OWN" as const }] }),
+    { action: "KEEP" },
+  );
+  assert.deepEqual(
+    decideAutoProviderSwitch({
+      ...base,
+      currentSource: "WOMPI",
+      options: [{ provider: "PAYPAL_OWN" as const }, { provider: "MERCADOPAGO_OWN" as const }],
+    }),
+    { action: "KEEP" },
+  );
+  assert.deepEqual(decideAutoProviderSwitch({ ...base, currentSource: "WOMPI", options: [] }), { action: "KEEP" });
+});
+
+test("reintento sin elegir medio: respeta el freno de 30 minutos y el pedido pagado", () => {
+  const options = [{ provider: "MERCADOPAGO_OWN" as const }];
+  assert.deepEqual(
+    decideAutoProviderSwitch({
+      orderStatus: "PENDING",
+      currentSource: "WOMPI",
+      attempts: [{ attemptNumber: 1, status: "PENDING", createdAt: ago(5) }],
+      options,
+      now: NOW,
+    }),
+    { action: "KEEP" },
+  );
+  assert.deepEqual(
+    decideAutoProviderSwitch({ orderStatus: "PAID", currentSource: "WOMPI", attempts: [], options, now: NOW }),
+    { action: "KEEP" },
+  );
+});
+
+// ── D: el freno del lado de Mercado Pago no puede romper el pago ──
+
+test("si no se pueden leer los intentos de Wompi, el freno no bloquea el pago con Mercado Pago", async () => {
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const blocked = await wompiAttemptBlocksOrder(77, {
+      listAttempts: async () => {
+        throw new Error('relation "ClfWompiAttempt" does not exist');
+      },
+      now: () => NOW,
+    });
+    assert.equal(blocked, false);
+  } finally {
+    console.error = err;
+  }
+  assert.equal(
+    await wompiAttemptBlocksOrder(77, {
+      listAttempts: async () => [{ attemptNumber: 1, status: "PENDING", createdAt: ago(5) }],
+      now: () => NOW,
+    }),
+    true,
+  );
+});
+
+// ── I: pedidos esperando al banco (no reciben «completá tu pago») ──
+
+test("wompiOrdersWaitingForBank: sólo pedidos con un intento PENDING de menos de 48 h", async () => {
+  let asked: { orderIds: number[]; since: Date } | null = null;
+  const waiting = await wompiOrdersWaitingForBank([1, 2, 3], NOW, {
+    findPendingOrderIds: async (orderIds, since) => {
+      asked = { orderIds, since };
+      return [2, 2];
+    },
+  });
+  assert.deepEqual([...waiting], [2]);
+  assert.deepEqual(asked!.orderIds, [1, 2, 3]);
+  assert.equal(asked!.since.getTime(), NOW.getTime() - 48 * 60 * 60 * 1000);
+});
+
+test("wompiOrdersWaitingForBank: sin candidatos no consulta; si la consulta falla, no excluye a nadie", async () => {
+  let calls = 0;
+  const none = await wompiOrdersWaitingForBank([], NOW, {
+    findPendingOrderIds: async () => {
+      calls++;
+      return [1];
+    },
+  });
+  assert.equal(none.size, 0);
+  assert.equal(calls, 0);
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const broken = await wompiOrdersWaitingForBank([1], NOW, {
+      findPendingOrderIds: async () => {
+        throw new Error('relation "ClfWompiAttempt" does not exist');
+      },
+    });
+    assert.equal(broken.size, 0);
+  } finally {
+    console.error = err;
+  }
 });
