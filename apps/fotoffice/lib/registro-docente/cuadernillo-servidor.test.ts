@@ -207,6 +207,22 @@ describe("cuadernilloDeLaDocente", () => {
     configurar(t("2027-03-01"), t("2027-01-01"));
     expect(await claveDe()).not.toBe(base);
   });
+  it("la clave de una clase suelta cambia si cambia su número, aunque su updatedAt sea el mismo", async () => {
+    P.clases.mockResolvedValue([
+      { id: "c1", unidadId: "u1", updatedAt: new Date("2027-01-01") },
+      { id: "c2", unidadId: "u1", updatedAt: new Date("2027-01-01") },
+    ]);
+    const claveDe = async () => {
+      H.tamano.mockClear();
+      await cuadernilloDeLaDocente("ws1", "p1", "c2");
+      return H.tamano.mock.calls[0][0];
+    };
+    const base = await claveDe();
+    const desplazado = plan();
+    desplazado.unidades[0].clases[1].numero = 3;
+    P.obtener.mockResolvedValue(desplazado);
+    expect(await claveDe()).not.toBe(base);
+  });
   it("nombres de descarga: completo y por clase", async () => {
     await cuadernilloDeLaDocente("ws1", "p1");
     expect(H.descarga).toHaveBeenLastCalledWith(expect.any(String), "Cuadernillo - Plan.pdf");

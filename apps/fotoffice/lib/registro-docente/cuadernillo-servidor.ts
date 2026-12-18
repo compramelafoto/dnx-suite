@@ -146,7 +146,8 @@ export async function cuadernilloDeLaDocente(
     const huella = [
       `plan:${cabecera.id}:${iso(cabecera.updatedAt)}`,
       ...unidadesHuella.map((u) => `u:${u.id}:${iso(u.updatedAt)}`),
-      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}`),
+      // El «Clase N» impreso depende de las clases anteriores: va en la huella de la clase suelta.
+      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}${claseId ? `:${entrada.unidades[0].clases[0].numero}` : ""}`),
       ...materiales.map((m) => `m:${m.id}:${iso(m.createdAt)}:${m.orden}:${m.titulo}:${m.clave ?? ""}:${m.tamano ?? ""}:${m.url ?? ""}:${m.referencia ?? ""}`),
       `portada:${portada.titulo}|${lineas.join("|")}`,
       `clase:${claseId ?? "todas"}`,
