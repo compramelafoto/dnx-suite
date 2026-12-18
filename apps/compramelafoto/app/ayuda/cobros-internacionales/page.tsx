@@ -113,14 +113,14 @@ export default function CobrosInternacionalesAyudaPage() {
               <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#374151]">
                 <li>
                   <span className="font-medium text-[#1a1a1a]">Pagos que el banco aún confirma:</span> Nequi o PSE pueden
-                  tardar unos minutos en confirmarse. Mientras un pago está en confirmación, tu cliente no puede iniciar
+                  demorar en confirmarse. Mientras un pago está en confirmación, tu cliente no puede iniciar
                   otro por el mismo pedido durante 30 minutos, para evitar cobros dobles. Si de todos modos entran dos
                   pagos, te avisamos por correo para que devuelvas el segundo.
                 </li>
                 <li>
                   <span className="font-medium text-[#1a1a1a]">Devoluciones:</span> se hacen desde tu panel de Wompi
-                  (comercios.wompi.co), no desde CompraMeLaFoto. Cuando devuelvas una venta, escríbenos a la mesa de
-                  ayuda para que la marquemos como devuelta y te reintegremos la comisión.
+                  (comercios.wompi.co), no desde CompraMeLaFoto. El sistema no se entera de las devoluciones hechas en
+                  Wompi: escríbenos a la mesa de ayuda y lo revisamos.
                 </li>
               </ul>
             </Card>
