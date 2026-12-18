@@ -28,3 +28,44 @@ describe("photographerHasMercadoPago", () => {
     assert.equal(await photographerHasMercadoPago(1, deps(false, false)), false);
   });
 });
+
+import { photographerCanCollect, photographerOffersWompi, type CollectDeps } from "./own-mp-account";
+
+function cdeps(o: { oauth?: boolean; own?: boolean; wompi?: boolean; country?: string | null; flag?: boolean; intl?: boolean }): CollectDeps {
+  return {
+    hasOauthToken: async () => o.oauth ?? false,
+    hasOwnIntlAccount: async () => o.own ?? false,
+    hasActiveWompiAccount: async () => o.wompi ?? false,
+    countryCode: async () => (o.country === undefined ? "CO" : o.country),
+    internationalEnabled: o.intl ?? true,
+    wompiEnabled: o.flag ?? true,
+  };
+}
+
+describe("photographerCanCollect", () => {
+  it("con Mercado Pago solo, sí (Argentina incluida)", async () => {
+    assert.equal(await photographerCanCollect(1, cdeps({ oauth: true, country: "AR" })), true);
+    assert.equal(await photographerCanCollect(1, cdeps({ own: true, country: "CO", flag: false })), true);
+  });
+  it("con Wompi solo, interruptor encendido y Colombia, sí", async () => {
+    assert.equal(await photographerCanCollect(1, cdeps({ wompi: true })), true);
+  });
+  it("con Wompi solo pero el interruptor apagado, no", async () => {
+    assert.equal(await photographerCanCollect(1, cdeps({ wompi: true, flag: false })), false);
+  });
+  it("con una cuenta Wompi en un país que no lo admite (AR, PE), no", async () => {
+    assert.equal(await photographerCanCollect(1, cdeps({ wompi: true, country: "AR" })), false);
+    assert.equal(await photographerCanCollect(1, cdeps({ wompi: true, country: "PE" })), false);
+  });
+  it("sin nada, no", async () => {
+    assert.equal(await photographerCanCollect(1, cdeps({})), false);
+  });
+});
+
+describe("photographerOffersWompi", () => {
+  it("sólo en Colombia con el interruptor encendido", async () => {
+    assert.equal(await photographerOffersWompi(1, cdeps({})), true);
+    assert.equal(await photographerOffersWompi(1, cdeps({ country: "PE" })), false);
+    assert.equal(await photographerOffersWompi(1, cdeps({ flag: false })), false);
+  });
+});
