@@ -128,7 +128,12 @@ export async function materialDelCursoParaCuenta(userId: number, cursoId: string
 export async function urlMaterialParaCuenta(userId: number, materialId: string): Promise<string | null> {
   const m = await prisma.docentePlanMaterial.findFirst({ where: { id: materialId } });
   if (!m || !esMaterialListo(m)) return null;
-  const clase = await prisma.docentePlanClase.findFirst({ where: { id: m.claseId }, select: { planificacionId: true } });
+  // El material puede ser de una clase o de una unidad entera: las dos llevan a su planificación.
+  const clase = m.claseId
+    ? await prisma.docentePlanClase.findFirst({ where: { id: m.claseId }, select: { planificacionId: true } })
+    : m.unidadId
+      ? await prisma.docentePlanUnidad.findFirst({ where: { id: m.unidadId }, select: { planificacionId: true } })
+      : null;
   if (!clase) return null;
   const cursos = await cursosVinculados(userId);
   const curso = cursos.find((c) => c.planificacionId === clase.planificacionId);
