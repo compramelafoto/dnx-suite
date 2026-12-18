@@ -54,7 +54,11 @@ export function validateCollectionSecret(
   }
   if (s.provider === "WOMPI_OWN") {
     if (env === "TEST") return null;
-    if (s.publicKey.startsWith("pub_test_") || s.privateKey.startsWith("prv_test_")) {
+    if (
+      s.publicKey.startsWith("pub_test_") ||
+      s.privateKey.startsWith("prv_test_") ||
+      s.integritySecret.startsWith("test_integrity_")
+    ) {
       return "Esa es una clave de prueba de Wompi. Pega las claves de producción, que empiezan con pub_prod_ y prv_prod_.";
     }
     if (!s.publicKey.startsWith("pub_prod_")) {

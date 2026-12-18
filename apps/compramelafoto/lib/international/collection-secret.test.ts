@@ -83,6 +83,7 @@ test("cleanCollectionSecret recorta Wompi y exige las tres claves", () => {
 test("validateCollectionSecret Wompi: PROD rechaza claves de prueba y acepta reales", () => {
   assert.match(validateCollectionSecret(wompi({ publicKey: "pub_test_abc" }), "PROD") ?? "", /clave de prueba/);
   assert.match(validateCollectionSecret(wompi({ privateKey: "prv_test_abc" }), "PROD") ?? "", /clave de prueba/);
+  assert.match(validateCollectionSecret(wompi({ integritySecret: "test_integrity_abc" }), "PROD") ?? "", /clave de prueba/);
   assert.equal(validateCollectionSecret(wompi(), "PROD"), null);
 });
 
