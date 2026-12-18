@@ -449,3 +449,56 @@ describe("cuotas de cargos extra en el reparto automático", () => {
     expect(imputacionesDe(r2.cobroId)).toEqual([[c.cuotaId, "15000.00"]]);
   });
 });
+
+describe("efectivo cobrado en un punto de recepción (pago automático a quien lo atiende)", () => {
+  const EVE = 1123;
+  function punto(datos: { reparto?: boolean; cuenta?: boolean } = {}) {
+    pedido("ped-lav", [["2026-10-07", 59000]], { puntoRecepcionId: "punto-lavalle" });
+    if (datos.reparto !== false) B.agregar("fotofficeRepartoPunto", { id: "rep-1", workspaceId: "ws-1", puntoId: "punto-lavalle", userId: EVE, porcentaje: "50", activa: true });
+    if (datos.cuenta !== false) B.agregar("fotofficeCuenta", { id: "cta-eve", workspaceId: "ws-1", userId: EVE, abiertaDesde: new Date("2026-10-01T03:00:00Z"), activa: true });
+  }
+  const pagosDeEve = () => B.datos.fotofficeCuentaMovimiento.filter((m) => m.userId === EVE && m.tipo === "PAGO");
+
+  it("anota un pago por todo lo cobrado (también el pendrive) y su egreso «Sueldos» en la misma caja", async () => {
+    punto();
+    const r = await cobrado("ped-lav", 59000);
+    const [pago] = pagosDeEve();
+    expect(pagosDeEve()).toHaveLength(1);
+    expect(pago).toMatchObject({ aPagarMinor: -5900000, deudaMinor: 0, origenRef: `efectivo:${r.cobroId}`, createdByUserId: 1 });
+    const egreso = movimientos().find((m) => m.id === pago!.cashMovementId)!;
+    expect(egreso).toMatchObject({ kind: "EGRESO", amountArs: "59000.00", accountId: "caja-diaria", sourceModule: "equipo-cuenta", sourceRef: pago!.id });
+    expect(B.datos.cashCategory.find((c) => c.id === egreso.categoryId)).toMatchObject({ name: "Sueldos", kind: "EGRESO" });
+    // La caja queda en cero: entró y salió lo mismo.
+    const ingreso = movimientos().find((m) => m.kind === "INGRESO")!;
+    expect(ingreso.accountId).toBe(egreso.accountId);
+  });
+
+  it("por Mercado Pago o transferencia no anota nada: ese dinero entra al estudio", async () => {
+    punto();
+    await cobrado("ped-lav", 20000, { medio: "TRANSFERENCIA" });
+    await cobrado("ped-lav", 10000, { medio: "MERCADO_PAGO" });
+    expect(pagosDeEve()).toHaveLength(0);
+  });
+
+  it("sin reparto activo, sin cuenta o en un pedido que no es del punto, no anota nada", async () => {
+    punto({ cuenta: false });
+    await cobrado("ped-lav", 1000);
+    await cobrado("ped-1", 1000);
+    expect(pagosDeEve()).toHaveLength(0);
+    expect(movimientos().filter((m) => m.kind === "EGRESO")).toHaveLength(0);
+  });
+
+  it("anular el cobro anula el pago: contramovimiento del egreso y corrección en la cuenta, una sola vez", async () => {
+    punto();
+    const r = await cobrado("ped-lav", 24000);
+    const [pago] = pagosDeEve();
+    expect((await CO.anularCobro(DUENO, r.cobroId, "Se cargó mal", deps)).ok).toBe(true);
+    const reverso = movimientos().find((m) => m.reversesMovementId === pago!.cashMovementId);
+    expect(reverso).toMatchObject({ kind: "INGRESO", amountArs: "24000.00", accountId: "caja-diaria" });
+    const correcciones = B.datos.fotofficeCuentaMovimiento.filter((m) => m.anulaId === pago!.id);
+    expect(correcciones).toHaveLength(1);
+    expect(correcciones[0]).toMatchObject({ tipo: "CORRECCION", aPagarMinor: 2400000, deudaMinor: 0 });
+    await CO.anularCobro(DUENO, r.cobroId, "Otra vez", deps);
+    expect(B.datos.fotofficeCuentaMovimiento.filter((m) => m.anulaId === pago!.id)).toHaveLength(1);
+  });
+});

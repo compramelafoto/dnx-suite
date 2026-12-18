@@ -99,6 +99,8 @@ const TABLAS = [
   "fotofficeTag", "fotofficeTagAssignment",
   // Agente Vendedor (2026-11-09).
   "dnxVendedorModelo", "dnxVendedorHilo", "dnxVendedorCorreo", "dnxVendedorGasto", "dnxVendedorBaja",
+  // Cuentas corrientes del equipo: el pago automático por efectivo cobrado en un punto.
+  "fotofficeRepartoPunto", "fotofficeCuenta", "fotofficeCuentaMovimiento",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
