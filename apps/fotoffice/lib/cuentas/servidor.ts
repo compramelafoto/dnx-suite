@@ -5,6 +5,7 @@ import { comisionesDelWorkspace } from "@/lib/comisiones/servidor";
 import { cobradoEnteroEl } from "@/lib/comisiones/calculo";
 import { recordCashMovement } from "@/lib/cash/record-movement";
 import { ensureCashCategory } from "@/lib/cash/collection";
+import { candadoCuenta, MODULO_CAJA_CUENTA } from "./efectivo-punto";
 import { baseDelReparto, planDeSincronizacion, saldos, type Anotado, type Esperado } from "./calculo";
 
 /**
@@ -28,7 +29,7 @@ export const ETIQUETA_TIPO: Record<TipoMovimiento, string> = {
   CORRECCION: "Corrección",
 };
 
-export const MODULO_CAJA_CUENTA = "equipo-cuenta" as const;
+export { MODULO_CAJA_CUENTA };
 /** Sin productos elegidos, cuentan para el reparto los de estos códigos (DIG-VHS, DIG-DVD, …). */
 const PREFIJO_SKU_GRABACION = "DIG-";
 
@@ -226,7 +227,7 @@ async function origenesValidos(workspaceId: string, origenes: readonly string[])
 // --- Sincronización ------------------------------------------------------------------------------
 
 async function candado(tx: Tx, workspaceId: string, userId: number) {
-  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cuenta:${workspaceId}:${userId}`}))`;
+  await candadoCuenta(tx, workspaceId, userId);
 }
 
 /** Lo anotado automáticamente, neto por origen, con la huella del último ANOTAR si sigue vigente. */
