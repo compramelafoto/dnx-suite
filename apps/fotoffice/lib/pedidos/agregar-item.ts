@@ -1,9 +1,7 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
 import { prisma, type Prisma } from "@repo/db";
 import { agendaEncendida, crearCitasDelPedido } from "@/lib/agenda/crear";
 import { validarItem, type ItemPresupuesto } from "@/lib/presupuestos/constantes";
-import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import { crearProyectosDelPedido, proyectosEncendidos } from "@/lib/proyectos/crear";
 import { MENSAJE_INSUMO_NO_SE_VENDE, esVendible } from "@/lib/sales/vendible";
 import { MENSAJES_PEDIDO, puedeGestionarPedidos, type CtxPedidos } from "./acceso";
@@ -11,9 +9,10 @@ import { ajustarTotales, hayLugarParaOtroItem } from "./cargos-puro";
 import { esEstadoPedido, OPCIONES_TRANSACCION_PEDIDO } from "./constantes";
 import { crearCuentasDelPedido } from "./cuentas-pagar";
 import { apartarStock } from "./pedidos";
-import { bloquearPedido, fechaParaBase, pesosDeBase, pesosParaBase } from "./plan";
+import { bloquearPedido, pesosDeBase, pesosParaBase } from "./plan";
 import { aCentavos, desdeCentavos, esFechaValida } from "./plan-cuotas";
 import { claveDeItemAgregado, itemsParaElAgregado, netoDelItem } from "./agregar-item-puro";
+import { ajustarPlanPorDiferencia, CorteEditar, quitarRenglonEnTx } from "./editar-item";
 
 /**
  * «Agregar producto» a un pedido ya tomado (pedido de Cami, 14/11/2026): la clienta trajo 2 VHS y
@@ -47,10 +46,15 @@ export type DatosAgregarItem = {
   /** "aaaa-mm-dd": la entrega prometida de los trabajos nuevos (opcional). */
   entrega?: unknown;
   clave: unknown;
+  /**
+   * «Cambiar por otro producto»: el id del renglón que se va. Se quita en la misma transacción
+   * (`quitarRenglonEnTx`) y el plan se acomoda a la diferencia entre los dos.
+   */
+  reemplaza?: unknown;
 };
 
 export type ResultadoAgregarItem =
-  | { ok: true; repetido: boolean; trabajos: number; saldoAgregadoArs: number }
+  | { ok: true; repetido: boolean; trabajos: number; saldoAgregadoArs: number; citasSueltas: number }
   | { ok: false; error: string };
 
 export const MENSAJES_AGREGAR = {
@@ -77,6 +81,8 @@ export async function agregarItemAlPedido(ctx: CtxPedidos, datos: DatosAgregarIt
   if (productId !== null && (typeof productId !== "string" || !ID.test(productId))) return { ok: false, error: MENSAJES_PEDIDO.producto };
   const entrega = datos.entrega === undefined || datos.entrega === null || datos.entrega === "" ? null : datos.entrega;
   if (entrega !== null && !esFechaValida(entrega)) return { ok: false, error: "La fecha de entrega no es válida." };
+  const reemplaza = datos.reemplaza === undefined || datos.reemplaza === null || datos.reemplaza === "" ? null : datos.reemplaza;
+  if (reemplaza !== null && (typeof reemplaza !== "string" || reemplaza.length > 120)) return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
 
   const v = validarItem({
     id: claveDeItemAgregado(datos.clave),
@@ -122,37 +128,34 @@ export async function agregarItemAlPedido(ctx: CtxPedidos, datos: DatosAgregarIt
       const actuales = Array.isArray(p.items) ? (p.items as unknown[]) : [];
       // La misma clave otra vez: el renglón ya está. No se escribe nada.
       if (actuales.some((i) => (i as { id?: unknown } | null)?.id === item.id)) {
-        return { ok: true, repetido: true, trabajos: 0, saldoAgregadoArs: 0 };
+        return { ok: true, repetido: true, trabajos: 0, saldoAgregadoArs: 0, citasSueltas: 0 };
       }
-      if (!hayLugarParaOtroItem(p.items)) throw new Corte(MENSAJES_AGREGAR.muchosItems);
-      const indice = actuales.length;
-      const items = [...(actuales as { opcional?: boolean }[]), item];
+      // «Cambiar por otro producto»: primero se va el viejo (devuelve su stock, cierra su trabajo y
+      // corre los índices); los ítems y totales que quedan son la base del agregado.
+      let base: unknown[] = actuales;
+      let totalsBase: unknown = p.totals;
+      let quitadoNeto = 0;
+      let citasSueltas = 0;
+      if (reemplaza !== null) {
+        const q = await quitarRenglonEnTx(tx, ctx, p, reemplaza as string);
+        base = q.items;
+        totalsBase = q.totals;
+        quitadoNeto = q.renglon.neto;
+        citasSueltas = q.citasSueltas;
+      }
+      if (!hayLugarParaOtroItem(base)) throw new Corte(MENSAJES_AGREGAR.muchosItems);
+      const indice = base.length;
+      const items = [...(base as { opcional?: boolean }[]), item];
+      const delta = desdeCentavos(aCentavos(neto) - aCentavos(quitadoNeto));
+      const total = desdeCentavos(aCentavos(pesosDeBase(p.totalArs)) + aCentavos(delta));
 
-      if (neto > 0) {
-        const ultima = await tx.fotofficePedidoCuota.findFirst({
-          where: { workspaceId, pedidoId: p.id },
-          orderBy: [{ position: "desc" }],
-          select: { position: true },
-        });
-        await tx.fotofficePedidoCuota.create({
-          data: {
-            id: randomUUID(),
-            workspaceId,
-            pedidoId: p.id,
-            position: (ultima?.position ?? 0) + 1,
-            dueDate: fechaParaBase(diaEnBuenosAires(ahora)),
-            amountArs: pesosParaBase(neto),
-            suggestedMethod: null,
-          },
-          select: { id: true },
-        });
-      }
+      await ajustarPlanPorDiferencia(tx, { workspaceId, pedidoId: p.id, items, deltaArs: delta, totalNuevoArs: total, ahora });
       await tx.fotofficePedido.update({
         where: { id: p.id },
         data: {
           items: items as unknown as Prisma.InputJsonValue,
-          totals: ajustarTotales(p.totals, item.id, neto, neto) as Prisma.InputJsonValue,
-          totalArs: pesosParaBase(desdeCentavos(aCentavos(pesosDeBase(p.totalArs)) + aCentavos(neto))),
+          totals: ajustarTotales(totalsBase, item.id, neto, neto) as Prisma.InputJsonValue,
+          totalArs: pesosParaBase(total),
         },
         select: { id: true },
       });
@@ -198,10 +201,10 @@ export async function agregarItemAlPedido(ctx: CtxPedidos, datos: DatosAgregarIt
         });
       }
       const despues = conProyectos ? await tx.fotofficeProyecto.count({ where: { workspaceId, pedidoId: p.id } }) : 0;
-      return { ok: true, repetido: false, trabajos: despues - antes, saldoAgregadoArs: neto };
+      return { ok: true, repetido: false, trabajos: despues - antes, saldoAgregadoArs: delta, citasSueltas };
     }, OPCIONES_TRANSACCION_PEDIDO);
   } catch (e) {
-    if (e instanceof Corte) return { ok: false, error: e.mensaje };
+    if (e instanceof Corte || e instanceof CorteEditar) return { ok: false, error: e.mensaje };
     const err = e as { code?: unknown } | null;
     console.error("[pedidos] agregarItemAlPedido falló", { codigo: typeof err?.code === "string" ? err.code : null });
     return { ok: false, error: MENSAJES_PEDIDO.fallo };

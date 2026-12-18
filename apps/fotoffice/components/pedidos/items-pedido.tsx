@@ -2,6 +2,12 @@ import type { Descuento } from "@/lib/presupuestos/constantes";
 import type { CostosVersion } from "@/lib/presupuestos/costos";
 import type { TotalesPresupuesto } from "@/lib/presupuestos/totales";
 import { pesosPedido } from "@/lib/pedidos/pantalla";
+import { esRenglonEditable } from "@/lib/pedidos/editar-item-puro";
+import type { ProductoParaEditor } from "@/lib/presupuestos/editor";
+import { EditarRenglon } from "./editar-renglon";
+
+/** Lo que hace falta para «Editar» cada renglón: sólo para quien gestiona y si el pedido sigue vivo. */
+export type EdicionDeItems = { pedidoId: string; total: number; cobrado: number; catalogo: ProductoParaEditor[] };
 
 /** Un renglón del pedido, sin datos internos. */
 export type ItemDePedido = {
@@ -35,10 +41,12 @@ export function ItemsPedido({
   items,
   totales,
   costos,
+  edicion = null,
 }: {
   items: readonly ItemDePedido[];
   totales: TotalesPresupuesto | null;
   costos: CostosVersion | null;
+  edicion?: EdicionDeItems | null;
 }) {
   return (
     <section aria-labelledby="items-titulo" className="fo-card space-y-3 overflow-x-auto">
@@ -56,11 +64,13 @@ export function ItemsPedido({
               <th className="py-1 pr-2 text-right font-medium">Neto</th>
               {costos ? <th className="py-1 pr-2 text-right font-medium">Costo</th> : null}
               {costos ? <th className="py-1 text-right font-medium">Margen</th> : null}
+              {edicion ? <th className="py-1 pl-2 font-medium"><span className="sr-only">Editar</span></th> : null}
             </tr>
           </thead>
           <tbody>
             {items.map((i) => {
               const c = costos?.porItem[i.id];
+              const neto = totales?.renglones[i.id]?.neto ?? i.precioUnitario * i.cantidad;
               return (
                 <tr key={i.id} className="border-t border-[var(--fo-border)] align-top">
                   <td className="py-2 pr-2">
@@ -70,9 +80,22 @@ export function ItemsPedido({
                   </td>
                   <td className="py-2 pr-2 text-right tabular-nums">{i.cantidad}</td>
                   <td className="py-2 pr-2 text-right tabular-nums">{pesosPedido(i.precioUnitario)}</td>
-                  <td className="py-2 pr-2 text-right tabular-nums">{pesosPedido(totales?.renglones[i.id]?.neto ?? i.precioUnitario * i.cantidad)}</td>
+                  <td className="py-2 pr-2 text-right tabular-nums">{pesosPedido(neto)}</td>
                   {costos ? <td className="py-2 pr-2 text-right tabular-nums">{c && c.costo !== null ? pesosPedido(c.costo) : "—"}</td> : null}
                   {costos ? <td className="py-2 text-right tabular-nums">{c && c.margen !== null ? pesosPedido(c.margen) : "—"}</td> : null}
+                  {edicion ? (
+                    <td className="py-1 pl-2 text-right">
+                      {esRenglonEditable(i) ? (
+                        <EditarRenglon
+                          pedidoId={edicion.pedidoId}
+                          renglon={{ id: i.id, nombre: i.nombre, cantidad: i.cantidad, precioUnitario: i.precioUnitario, descuento: i.descuento, neto }}
+                          total={edicion.total}
+                          cobrado={edicion.cobrado}
+                          catalogo={edicion.catalogo}
+                        />
+                      ) : null}
+                    </td>
+                  ) : null}
                 </tr>
               );
             })}

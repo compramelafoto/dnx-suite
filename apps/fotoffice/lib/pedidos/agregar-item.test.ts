@@ -56,7 +56,7 @@ describe("agregarItemAlPedido", () => {
     expect(B.datos.fotofficeProyecto).toHaveLength(1);
 
     const r = await agregar(id, { entrega: "2026-11-20" });
-    expect(r).toEqual({ ok: true, repetido: false, trabajos: 1, saldoAgregadoArs: 15000 });
+    expect(r).toEqual({ ok: true, repetido: false, trabajos: 1, saldoAgregadoArs: 15000, citasSueltas: 0 });
 
     const p = fila(id);
     const items = p.items as { id: string; nombre: string }[];
