@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Tarjeta } from "@/components/docente";
 import { BotonCuadernillo } from "@/components/registro-docente/boton-cuadernillo";
 import { requireAuth } from "@/lib/auth";
 import { materialDelCursoParaCuenta } from "@/lib/registro-docente/material-estudiante";
@@ -32,7 +33,7 @@ export default async function MaterialDelCursoPage({ params }: { params: Promise
       </p>
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold tracking-tight">{material.curso}</h1>
-        <p className="text-sm text-[var(--fo-muted)]">
+        <p className="text-sm text-[var(--doc-texto-2)]">
           {material.escuela} · Docente: {material.docente}
         </p>
         <div className="pt-2">
@@ -45,10 +46,8 @@ export default async function MaterialDelCursoPage({ params }: { params: Promise
           <h2 className="text-lg font-semibold">{u.titulo}</h2>
           <ul className="space-y-3">
             {u.clases.map((c) => (
-              <li key={c.id} className="fo-card space-y-2">
-                <p className="font-medium">
-                  Clase {c.numero} · {c.titulo}
-                </p>
+              <li key={c.id}>
+                <Tarjeta titulo={`Clase ${c.numero} · ${c.titulo}`} className="space-y-2">
                 {c.temas ? <p className="whitespace-pre-line text-sm">{c.temas}</p> : null}
                 {c.tarea ? (
                   <div className="text-sm">
@@ -69,7 +68,7 @@ export default async function MaterialDelCursoPage({ params }: { params: Promise
                         {m.tipo === "REFERENCIA" ? (
                           <span>
                             <span className="font-medium">{m.titulo}</span>
-                            <span className="block whitespace-pre-line text-[var(--fo-muted)]">{m.referencia}</span>
+                            <span className="block whitespace-pre-line text-[var(--doc-texto-2)]">{m.referencia}</span>
                           </span>
                         ) : (
                           <a href={`/estudiantes/material/${m.id}`} target="_blank" rel="noopener noreferrer" className="underline">
@@ -81,6 +80,7 @@ export default async function MaterialDelCursoPage({ params }: { params: Promise
                   </ul>
                 ) : null}
                 <BotonCuadernillo href={`${base}?clase=${c.id}`} texto="Descargar esta clase (PDF)" />
+                </Tarjeta>
               </li>
             ))}
           </ul>
