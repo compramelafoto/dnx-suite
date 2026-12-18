@@ -93,3 +93,16 @@ export function toCollectionAccountView(
     warning,
   };
 }
+
+/** De las cuentas ACTIVE, la más reciente del medio pedido (o null). */
+export function latestAccountOfProvider<T extends { provider: string; connectedAt: Date }>(
+  rows: readonly T[],
+  provider: IntlCollectionProvider,
+): T | null {
+  let best: T | null = null;
+  for (const row of rows) {
+    if (row.provider !== provider) continue;
+    if (!best || row.connectedAt.getTime() > best.connectedAt.getTime()) best = row;
+  }
+  return best;
+}

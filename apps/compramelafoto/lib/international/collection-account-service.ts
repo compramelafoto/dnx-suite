@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { isInternationalEnabled, isWompiEnabled } from "./flag";
 import {
   accountsToDeactivate,
+  latestAccountOfProvider,
   resolveCollectionAccess,
   toCollectionAccountView,
   toProvider,
@@ -50,6 +51,8 @@ function findActiveAccount(userId: number, provider?: IntlCollectionProvider) {
     orderBy: { connectedAt: "desc" },
   });
 }
+
+type ActiveRow = NonNullable<Awaited<ReturnType<typeof findActiveAccount>>>;
 
 function findActiveAccounts(userId: number) {
   return prisma.clfIntlCollectionAccount.findMany({
@@ -201,8 +204,8 @@ export async function getActiveCollectionAccounts(userId: number): Promise<
 }
 
 /**
- * Envoltorio para quien todavía espera una sola cuenta (cobro con Mercado Pago propio):
- * devuelve la de Mercado Pago o PayPal; la de Wompi se pide por separado.
+ * Envoltorio para quien todavía espera la cuenta propia de Mercado Pago (el cobro con
+ * Mercado Pago propio): devuelve la ACTIVA de Mercado Pago, nunca la de otro medio.
  */
 export async function getActiveCollectionAccount(userId: number): Promise<{
   id: string;
@@ -210,8 +213,14 @@ export async function getActiveCollectionAccount(userId: number): Promise<{
   environment: IntlPaymentsEnvironment;
   credentialId: string;
 } | null> {
-  const accounts = await getActiveCollectionAccounts(userId);
-  return accounts.find((a) => a.provider !== "WOMPI_OWN") ?? null;
+  const row = latestAccountOfProvider<ActiveRow>(await findActiveAccounts(userId), "MERCADOPAGO_OWN");
+  if (!row) return null;
+  return {
+    id: row.id,
+    provider: "MERCADOPAGO_OWN",
+    environment: toEnvironment(row.environment),
+    credentialId: row.credentialId,
+  };
 }
 
 /**

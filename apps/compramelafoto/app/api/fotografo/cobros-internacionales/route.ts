@@ -60,7 +60,7 @@ export async function DELETE(req: Request) {
     if (!user) return response;
     const requested = new URL(req.url).searchParams.get("provider");
     const provider = await resolveProviderForAction(user.id, requested);
-    if (!provider) return NextResponse.json({ error: "Indicá qué cuenta desconectar." }, { status: 400 });
+    if (!provider) return NextResponse.json({ error: "Indica qué cuenta desconectar." }, { status: 400 });
     const result = await disconnectCollectionAccount(user.id, provider);
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true });

@@ -22,7 +22,7 @@ export async function POST(req: Request) {
       if (body && typeof body.provider === "string") requested = body.provider;
     }
     const provider = await resolveProviderForAction(user.id, requested);
-    if (!provider) return NextResponse.json({ error: "Indicá qué cuenta comprobar." }, { status: 400 });
+    if (!provider) return NextResponse.json({ error: "Indica qué cuenta comprobar." }, { status: 400 });
     const result = await recheckCollectionAccount(user.id, provider);
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ account: result.account });

@@ -14,7 +14,13 @@ import {
 } from "@/lib/credits/store";
 import { ADVANCE_GIFT_LIMIT, ADVANCE_USD_CENTS } from "./pilot";
 import { userUsesIntlWallet } from "./intl-eligibility";
-import { advanceGiftDecision, computeWallet } from "./wallet";
+import {
+  advanceExternalRef,
+  advanceGiftDecision,
+  advanceOutcomeForExisting,
+  computeWallet,
+  pickAdvanceIdentity,
+} from "./wallet";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -28,37 +34,57 @@ export async function getWalletState(userId: number) {
   return { balanceUsdCents, advanceDebtUsdCents, last30DaysCommissionUsdCents, movements };
 }
 
-/** Da el adelanto de 25 USD una sola vez por cuenta de Mercado Pago. */
+/** Da el adelanto de 25 USD una sola vez por cuenta de cobro (Mercado Pago o Wompi). */
 export async function ensureAdvanceGranted(userId: number): Promise<"GRANTED" | "ALREADY" | "NOT_ELIGIBLE"> {
   if (!(await userUsesIntlWallet(userId))) return "NOT_ELIGIBLE";
   // La cuenta de Mercado Pago es la propia que pegó en «Cobros internacionales» (con la que cobra);
   // si no tiene, la de la conexión de siempre. El id de usuario de Mercado Pago es el mismo en las dos.
-  const [own, user] = await Promise.all([
+  // Sin Mercado Pago, la llave pública de su cuenta de Wompi.
+  const [own, user, wompi] = await Promise.all([
     prisma.clfIntlCollectionAccount.findFirst({
       where: { userId, status: "ACTIVE", provider: "MERCADOPAGO_OWN", accountId: { not: null } },
       orderBy: { connectedAt: "desc" },
       select: { accountId: true },
     }),
     prisma.user.findUnique({ where: { id: userId }, select: { mpUserId: true } }),
-  ]);
-  const mpUserId = own?.accountId ?? (user?.mpUserId ? String(user.mpUserId) : null);
-  if (!mpUserId) return "NOT_ELIGIBLE";
-  const [sameOauth, sameOwn] = await Promise.all([
-    prisma.user.findMany({ where: { mpUserId }, select: { id: true } }),
-    prisma.clfIntlCollectionAccount.findMany({
-      where: { provider: "MERCADOPAGO_OWN", accountId: mpUserId },
-      select: { userId: true },
+    prisma.clfIntlCollectionAccount.findFirst({
+      where: { userId, status: "ACTIVE", provider: "WOMPI_OWN", accountId: { not: null } },
+      orderBy: { connectedAt: "desc" },
+      select: { accountId: true },
     }),
   ]);
-  const sameAccount = [...new Set([userId, ...sameOauth.map((u) => u.id), ...sameOwn.map((a) => a.userId)])];
+  const identity = pickAdvanceIdentity({
+    mpOwnAccountId: own?.accountId ?? null,
+    mpOauthUserId: user?.mpUserId ? String(user.mpUserId) : null,
+    wompiPublicKey: wompi?.accountId ?? null,
+  });
+  if (!identity) return "NOT_ELIGIBLE";
+  let sameAccount: number[];
+  if (identity.provider === "mp") {
+    const [sameOauth, sameOwn] = await Promise.all([
+      prisma.user.findMany({ where: { mpUserId: identity.id }, select: { id: true } }),
+      prisma.clfIntlCollectionAccount.findMany({
+        where: { provider: "MERCADOPAGO_OWN", accountId: identity.id },
+        select: { userId: true },
+      }),
+    ]);
+    sameAccount = [...new Set([userId, ...sameOauth.map((u) => u.id), ...sameOwn.map((a) => a.userId)])];
+  } else {
+    const sameWompi = await prisma.clfIntlCollectionAccount.findMany({
+      where: { provider: "WOMPI_OWN", accountId: identity.id },
+      select: { userId: true },
+    });
+    sameAccount = [...new Set([userId, ...sameWompi.map((a) => a.userId)])];
+  }
   const existing = await findFirstCreditOfType(sameAccount, "ADVANCE");
-  if (existing) return existing.userId === userId ? "ALREADY" : "NOT_ELIGIBLE";
+  const outcome = advanceOutcomeForExisting(existing, userId);
+  if (outcome !== "GRANT") return outcome;
   const created = await addCreditMovement({
     userId,
     currency: "USD",
     type: "ADVANCE",
     amountMinor: ADVANCE_USD_CENTS,
-    externalRef: `advance:mp:${mpUserId}`,
+    externalRef: advanceExternalRef(identity),
     note: "Adelanto inicial del piloto",
   });
   return created ? "GRANTED" : "ALREADY";

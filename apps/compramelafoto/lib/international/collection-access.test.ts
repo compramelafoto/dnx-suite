@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   accountsToDeactivate,
+  latestAccountOfProvider,
   resolveCollectionAccess,
   toCollectionAccountView,
   type CollectionAccess,
@@ -113,4 +114,16 @@ test("al conectar Wompi solo se desactiva la cuenta del mismo medio", () => {
   assert.deepEqual(accountsToDeactivate(active, "WOMPI_OWN"), ["b"]);
   assert.deepEqual(accountsToDeactivate(active, "MERCADOPAGO_OWN"), ["a"]);
   assert.deepEqual(accountsToDeactivate(active, "PAYPAL_OWN"), []);
+});
+
+test("la cuenta de Mercado Pago se elige por medio y no por antigüedad", () => {
+  const rows = [
+    { id: "pp", provider: "PAYPAL_OWN", connectedAt: new Date("2026-01-01") },
+    { id: "mp1", provider: "MERCADOPAGO_OWN", connectedAt: new Date("2026-02-01") },
+    { id: "mp2", provider: "MERCADOPAGO_OWN", connectedAt: new Date("2026-03-01") },
+    { id: "wo", provider: "WOMPI_OWN", connectedAt: new Date("2026-04-01") },
+  ];
+  assert.equal(latestAccountOfProvider(rows, "MERCADOPAGO_OWN")?.id, "mp2");
+  assert.equal(latestAccountOfProvider(rows, "WOMPI_OWN")?.id, "wo");
+  assert.equal(latestAccountOfProvider([rows[0]], "MERCADOPAGO_OWN"), null);
 });
