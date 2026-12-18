@@ -180,10 +180,10 @@ export async function createIntlAlbumOrder(params: {
   const collectors = await resolveIntlCollectors(album.userId);
   const options = intlPaymentOptions(collectors, album.currency);
   const provider = pickIntlProvider(options, params.intlPaymentProvider ?? null);
-  if (options.length > 0 && provider == null) {
-    return { ok: false, status: 400, body: { error: INTL_CHOOSE_PROVIDER_MESSAGE, code: "INTL_PAYMENT_PROVIDER_REQUIRED" } };
-  }
-  const collector = collectors.find((c) => c.provider === provider) ?? null;
+  // Sin elección todavía, se revisa si se puede vender con el primer medio ofrecido: así, si la
+  // venta está pausada, el comprador ve eso y no se le pide elegir un medio para nada.
+  const checkProvider = provider ?? options[0]?.provider ?? null;
+  const collector = collectors.find((c) => c.provider === checkProvider) ?? null;
   const collectorConnected = options.length > 0;
   // Wompi cobra en pesos colombianos; la moneda de Mercado Pago depende del país de la cuenta.
   const collectorCurrency =
@@ -216,6 +216,9 @@ export async function createIntlAlbumOrder(params: {
     photoCount: digitalCount,
   });
   if (!check.ok) return paused(check.block);
+  if (provider == null) {
+    return { ok: false, status: 400, body: { error: INTL_CHOOSE_PROVIDER_MESSAGE, code: "INTL_PAYMENT_PROVIDER_REQUIRED" } };
+  }
 
   const videoItems = videoQuote?.items ?? [];
   const totals = computeIntlTotalsFromSubtotal(priced.subtotalStored + (videoQuote?.subtotalStored ?? 0), album.currency);

@@ -106,6 +106,8 @@ export async function POST(
         items: [],
         photoIdForFileKey: () => null,
         videoIds,
+        // Medio elegido por el comprador cuando el fotógrafo tiene más de uno (Wompi o Mercado Pago).
+        intlPaymentProvider: typeof body?.intlPaymentProvider === "string" ? body.intlPaymentProvider : null,
         buyer: {
           email: buyerEmail,
           userId: null,
@@ -115,6 +117,10 @@ export async function POST(
       });
       if (!intl.ok) return NextResponse.json(intl.body, { status: intl.status });
       const pref = await ensureAlbumOrderMpPreference(intl.orderId);
+      if (!pref.ok && pref.code === "WOMPI_RETRY_BLOCKED") {
+        // Un pago anterior con Wompi todavía se está confirmando: no se abre otro.
+        return NextResponse.json({ id: intl.orderId, error: pref.error, code: pref.code }, { status: 409 });
+      }
       if (!pref.ok) {
         console.error("[video-order] intl: no se pudo crear la preferencia", { orderId: intl.orderId, error: pref.error });
         return NextResponse.json(

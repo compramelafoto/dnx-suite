@@ -44,6 +44,13 @@ export default function IntlCheckoutClient(props: {
   const [terms, setTerms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const paymentOptions = props.intlPaymentOptions ?? [];
+  const needsProviderChoice = paymentOptions.length > 1;
+  const [provider, setProvider] = useState<string | null>(null);
+  // Medio con el que se va a pagar: el elegido o, si hay uno solo, ese.
+  const effectiveProvider = needsProviderChoice ? provider : paymentOptions[0]?.provider ?? null;
+  // Con Wompi (o sin elegir todavía) el botón no nombra a Mercado Pago.
+  const payGeneric = needsProviderChoice || effectiveProvider === "WOMPI_OWN";
   const [pickupId, setPickupId] = useState<number | null>(props.pickupPoints.length === 1 ? props.pickupPoints[0].id : null);
 
   const firstFormat: Line["format"] | null =
@@ -80,7 +87,10 @@ export default function IntlCheckoutClient(props: {
   const hasSomething = lines.length > 0 || props.videos.length > 0;
   const canBuy = hasSomething && props.unavailableVideos === 0 && (props.photos.length === 0 || firstFormat != null);
   const ready =
-    canBuy && !needsPickupChoice && email.trim() !== "" && phone.replace(/\D/g, "").length >= 8 && terms;
+    canBuy &&
+    !needsPickupChoice &&
+    (!needsProviderChoice || provider != null) &&
+    email.trim() !== "" && phone.replace(/\D/g, "").length >= 8 && terms;
 
   function update(key: number, patch: Partial<Line>) {
     setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
@@ -113,6 +123,7 @@ export default function IntlCheckoutClient(props: {
           buyerName: name.trim() || null,
           termsAccepted: true,
           videoIds: props.videos.map((v) => v.id),
+          ...(needsProviderChoice && provider ? { intlPaymentProvider: provider } : {}),
           ...(hasPrint && pickupId != null ? { pickupLabContactId: pickupId } : {}),
           items: lines.map((l) =>
             l.format === "digital"
@@ -301,6 +312,24 @@ export default function IntlCheckoutClient(props: {
           <Input id="intl-telefono" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
         </DsField>
         <CheckoutTermsAcceptance checked={terms} onChange={setTerms} disabled={busy} error={null} />
+        {needsProviderChoice ? (
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-medium text-[#1a1a1a]">¿Cómo quieres pagar?</legend>
+            {paymentOptions.map((o) => (
+              <label key={o.provider} className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]">
+                <input
+                  type="radio"
+                  name="intl-medio-de-pago"
+                  checked={provider === o.provider}
+                  onChange={() => setProvider(o.provider)}
+                  disabled={busy}
+                  className="mt-1"
+                />
+                <span className="min-w-0 break-words">{o.label}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
         {needsPickupChoice ? <p className="text-sm text-red-700">Elegí dónde retirar tus copias.</p> : null}
         {error ? <p className="text-sm text-red-700">{error}</p> : null}
         <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
@@ -308,7 +337,13 @@ export default function IntlCheckoutClient(props: {
             ← Volver al álbum
           </Button>
           <Button variant="primary" onClick={pagar} disabled={busy || !ready}>
-            {busy ? "Abriendo Mercado Pago…" : "Pagar con Mercado Pago"}
+            {payGeneric
+              ? busy
+                ? "Abriendo el pago…"
+                : "Ir a pagar"
+              : busy
+                ? "Abriendo Mercado Pago…"
+                : "Pagar con Mercado Pago"}
           </Button>
         </div>
       </Card>

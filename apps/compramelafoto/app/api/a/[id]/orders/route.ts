@@ -429,6 +429,10 @@ export async function POST(
       });
 
       const pref = await ensureAlbumOrderMpPreference(intl.orderId);
+      if (!pref.ok && pref.code === "WOMPI_RETRY_BLOCKED") {
+        // Un pago anterior con Wompi todavía se está confirmando: no se abre otro.
+        return NextResponse.json({ id: intl.orderId, error: pref.error, code: pref.code }, { status: 409 });
+      }
       if (!pref.ok) {
         console.error("[intl-order] no se pudo crear la preferencia", { orderId: intl.orderId, error: pref.error });
         return NextResponse.json(
