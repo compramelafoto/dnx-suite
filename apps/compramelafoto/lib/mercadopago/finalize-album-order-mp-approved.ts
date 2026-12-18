@@ -48,6 +48,12 @@ import {
   queueCrossProviderDuplicateNotice,
 } from "@/lib/international/intl-wompi-confirm";
 
+/**
+ * Error que pide reintento: un pago de Mercado Pago sobre un pedido ya pagado con Wompi que no se
+ * pudo leer en Mercado Pago. El webhook responde 503 y borra su marca de idempotencia.
+ */
+export const INTL_DUPLICATE_UNVERIFIED_ERROR = "intl_duplicate_unverified";
+
 export type FinalizeAlbumOrderMpResult =
   | { ok: true; skipped: "already_paid"; orderId: number; paymentId: string }
   /**
@@ -228,11 +234,8 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
               try {
                 pay = await getPaymentById(String(paymentId), { accessTokenOverride: collectorAccessToken });
               } catch {
-                try {
-                  pay = await getPaymentById(String(paymentId), {});
-                } catch (err: unknown) {
-                  console.error("[duplicate-payment] no se pudo leer el pago en Mercado Pago", { orderId, paymentId, err });
-                }
+                // Si tampoco se puede con el token por defecto, lanza: se pide reintento del webhook.
+                pay = await getPaymentById(String(paymentId), {});
               }
               if (!pay || pay.status !== "approved") return null;
               if (parseExternalReferenceOrderId(pay.external_reference) !== orderId) return null;
@@ -247,6 +250,11 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
           paymentId,
           err: err instanceof Error ? err.message : String(err),
         });
+      }
+      if (other.kind === "RETRY_LATER") {
+        // Pago de Mercado Pago sobre un pedido pagado con Wompi que no se pudo leer: no se da por
+        // resuelto (el cobro de más quedaría sin avisar); el webhook lo reintenta.
+        return { ok: false, orderId, paymentId, error: INTL_DUPLICATE_UNVERIFIED_ERROR };
       }
       if (other.kind === "DUPLICATE_OTHER_PROVIDER") {
         return other.notified
@@ -385,10 +393,16 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     status: "PAID";
     mpPaymentId: string;
     platformCommissionCents?: number;
+    checkoutPaymentSource?: "MERCADO_PAGO";
   } = {
     status: "PAID",
     mpPaymentId: String(paymentId),
   };
+  // El comprador cambió de Wompi a Mercado Pago y pagó con Mercado Pago: el pedido queda con el
+  // medio que de verdad lo pagó (para los informes).
+  if (isIntlOrder && String(order.checkoutPaymentSource) === "WOMPI") {
+    updateData.checkoutPaymentSource = "MERCADO_PAGO";
+  }
 
   const hasPrintItems = order.items.some((it) => it.productType === "PRINT");
   const percent = isIntlOrder
