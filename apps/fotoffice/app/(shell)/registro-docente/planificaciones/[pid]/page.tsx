@@ -7,7 +7,7 @@ import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
-import { BotonCuadernillo } from "../_componentes/boton-cuadernillo";
+import { BotonCuadernillo } from "@/components/registro-docente/boton-cuadernillo";
 import { BorrarPlanificacion } from "../_componentes/borrar-planificacion";
 import { CopiarPlanificacion } from "../_componentes/copiar-planificacion";
 import { DatosPlanificacion } from "../_componentes/datos-planificacion";
