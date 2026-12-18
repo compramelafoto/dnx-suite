@@ -7,7 +7,7 @@ import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
-import { BotonCuadernillo } from "../_componentes/boton-cuadernillo";
+import { ExportarPdf } from "../_componentes/exportar-pdf";
 import { BorrarPlanificacion } from "../_componentes/borrar-planificacion";
 import { CopiarPlanificacion } from "../_componentes/copiar-planificacion";
 import { DatosPlanificacion } from "../_componentes/datos-planificacion";
@@ -23,6 +23,19 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
   if (!plan) redirect("/registro-docente/planificaciones");
   const cursos = (await listarPlanificaciones(workspace.id)).find((p) => p.id === pid)?.cursos ?? [];
   const totalClases = plan.unidades.reduce((s, u) => s + u.clases.length, 0);
+  const todas = plan.unidades.flatMap((u) => u.clases);
+  // Sólo si cada sección tiene algo (nunca el texto): el diálogo avisa cuáles están vacías.
+  const conContenido = {
+    descripcionPlan: Boolean(plan.descripcion?.trim()),
+    descripcionUnidad: plan.unidades.some((u) => Boolean(u.descripcion?.trim())),
+    temas: todas.some((c) => Boolean(c.temas.trim())),
+    tarea: todas.some((c) => Boolean(c.tarea?.trim())),
+    paraTraer: todas.some((c) => Boolean(c.paraTraer?.trim())),
+    tpModelo: todas.some((c) => c.tpModelo !== null),
+    materiales: todas.some((c) => c.materiales.length > 0),
+    archivos: todas.some((c) => c.materiales.some((m) => m.tipo === "ARCHIVO")),
+    notasPrivadas: todas.some((c) => Boolean(c.notasPrivadas?.trim())),
+  };
 
   // Al cliente va sólo lo que muestra la lista (sin notas privadas ni claves de archivos).
   const unidades: UnidadResumen[] = plan.unidades.map((u) => ({
@@ -50,11 +63,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
         actions={
           <>
-            <BotonCuadernillo
-              href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`}
-              texto="Descargar cuadernillo completo (PDF)"
-              className={claseBoton("secundario")}
-            />
+            <ExportarPdf href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} conContenido={conContenido} />
             {puedeEditar ? (
               <>
                 <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>

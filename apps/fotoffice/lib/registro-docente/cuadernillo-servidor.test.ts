@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PlanCompleto } from "./plan-servidor";
 import type { EntradaCuadernillo } from "./cuadernillo";
+import { opcionesPorDefecto, seccionesSoloTitulos, type OpcionesExportar } from "./exportar-opciones";
 
 const H = vi.hoisted(() => ({
   tamano: vi.fn<(clave: string) => Promise<number | null>>(),
   leer: vi.fn<(clave: string) => Promise<Uint8Array>>(),
   guardar: vi.fn<(clave: string, bytes: Uint8Array, mime: string) => Promise<void>>(),
   descarga: vi.fn<(clave: string, nombre: string) => Promise<string>>(),
-  armar: vi.fn<(e: EntradaCuadernillo) => Promise<Uint8Array>>(),
+  armar: vi.fn<(e: EntradaCuadernillo, leer?: unknown, o?: OpcionesExportar) => Promise<Uint8Array>>(),
 }));
 
 const P = vi.hoisted(() => ({
@@ -223,5 +224,73 @@ describe("cuadernilloDeLaDocente", () => {
     await cuadernilloDeLaDocente("ws1", "p1");
     expect(P.cabecera.mock.invocationCallOrder[0]).toBeLessThan(P.obtener.mock.invocationCallOrder[0]);
     expect(P.materiales.mock.invocationCallOrder[0]).toBeLessThan(P.obtener.mock.invocationCallOrder[0]);
+  });
+});
+
+describe("exportar con opciones (diálogo)", () => {
+  const conOpciones = (o: Partial<OpcionesExportar["secciones"]>, estilo: OpcionesExportar["estilo"] = "calido"): OpcionesExportar => ({
+    estilo,
+    secciones: { ...opcionesPorDefecto().secciones, ...o },
+  });
+  const claveCon = async (o?: OpcionesExportar) => {
+    H.tamano.mockClear();
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, o);
+    return H.tamano.mock.calls[0][0];
+  };
+
+  it("cada estilo y cada juego de casillas es otro PDF guardado", async () => {
+    const claves = new Set([
+      await claveCon(),
+      await claveCon(conOpciones({})),
+      await claveCon(conOpciones({}, "clasico")),
+      await claveCon(conOpciones({ temas: false })),
+    ]);
+    expect(claves.size).toBe(4);
+    expect(await claveCon(conOpciones({}, "clasico"))).toBe(await claveCon(conOpciones({}, "clasico")));
+  });
+
+  it("pasa las opciones al armado y nombra el archivo «Planificación»", async () => {
+    const o = conOpciones({}, "minimalista");
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, o);
+    expect(H.armar.mock.calls[0][2]).toEqual(o);
+    expect(H.descarga).toHaveBeenLastCalledWith(expect.any(String), "Planificación - Plan.pdf");
+  });
+
+  it("el TP modelo y las notas privadas viajan sólo si se marcaron", async () => {
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, conOpciones({}));
+    let c = H.armar.mock.calls[0][0].unidades[0].clases[0];
+    expect(c.notasPrivadas ?? null).toBeNull();
+    expect(c.tpModelo ?? null).toBeNull();
+
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, conOpciones({ notasPrivadas: true }));
+    c = H.armar.mock.calls[1][0].unidades[0].clases[0];
+    expect(c.notasPrivadas).toBe("NOTA SECRETA");
+    expect(c.tpModelo ?? null).toBeNull();
+
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, conOpciones({ tpModelo: true }));
+    c = H.armar.mock.calls[2][0].unidades[0].clases[0];
+    expect(c.tpModelo).toMatchObject({ titulo: "SECRETO" });
+    expect(c.notasPrivadas ?? null).toBeNull();
+  });
+
+  it("sin los adjuntos no cuenta su peso para el tope de tamaño", async () => {
+    const p = plan();
+    p.unidades[0].clases[0].materiales = [
+      { id: "m9", orden: 0, tipo: "ARCHIVO", titulo: "Enorme", clave: "k", nombreArchivo: "e.pdf", mime: "application/pdf", tamano: MAX_BYTES_CUADERNILLO + 1, url: null, referencia: null },
+    ];
+    P.obtener.mockResolvedValue(p);
+    expect(await cuadernilloDeLaDocente("ws1", "p1", undefined, conOpciones({}))).toMatchObject({ ok: false, status: 413 });
+    expect(await cuadernilloDeLaDocente("ws1", "p1", undefined, { estilo: "compacto", secciones: { ...seccionesSoloTitulos(), materiales: true } })).toMatchObject({ ok: true });
+  });
+
+  it("la entrada lleva la presentación del plan y la descripción de cada unidad", async () => {
+    const p = plan();
+    (p as { descripcion: string | null }).descripcion = "Presentación";
+    p.unidades[0].descripcion = "Desc U1";
+    P.obtener.mockResolvedValue(p);
+    await cuadernilloDeLaDocente("ws1", "p1", undefined, conOpciones({ descripcionPlan: true, descripcionUnidad: true }));
+    const e = H.armar.mock.calls[0][0];
+    expect(e.presentacion).toBe("Presentación");
+    expect(e.unidades[0].descripcion).toBe("Desc U1");
   });
 });
