@@ -40,7 +40,20 @@ export type DuplicateNotice = {
   paymentId: string;
   /** Monto ya formateado, o null si no se conoce. */
   amountLabel: string | null;
+  /**
+   * Por qué sobra: el pedido ya estaba pagado (por defecto) o estaba cancelado/devuelto y no se
+   * entregó nada (`orderStatus` = CANCELED, REFUNDED, …).
+   */
+  reason?: "ALREADY_PAID" | "NOT_PAYABLE";
+  orderStatus?: string;
 };
+
+/** Estados en los que un pedido se puede pagar (igual que Mercado Pago: el resto es `order_not_payable`). */
+export const PAYABLE_ORDER_STATUSES = ["PENDING", "FAILED"] as const;
+
+function isPayable(status: string): boolean {
+  return (PAYABLE_ORDER_STATUSES as readonly string[]).includes(status);
+}
 
 export type WompiConfirmDeps = {
   loadAttempt: (attemptId: string) => Promise<{
@@ -57,7 +70,7 @@ export type WompiConfirmDeps = {
   /** Deja lista la entrega digital (idempotente), igual que Mercado Pago antes de marcar PAID. */
   prepareDelivery: (orderId: number) => Promise<void>;
   /**
-   * En una transacción: pasa el pedido a PAID sólo si no lo estaba y, si lo pasó, deja el intento
+   * En una transacción: pasa el pedido a PAID sólo si está PENDING o FAILED y, si lo pasó, deja el intento
    * APPROVED con esta transacción. true = esta llamada pagó el pedido.
    */
   payOrderIfUnpaid: (p: { orderId: number; attemptId: string; transactionId: string }) => Promise<boolean>;
@@ -129,7 +142,7 @@ export async function confirmWompiAttempt(
     return "FAILED";
   }
 
-  if (order.status !== "PAID") await d.prepareDelivery(order.id);
+  if (isPayable(order.status)) await d.prepareDelivery(order.id);
   const won = await d.payOrderIfUnpaid({ orderId: order.id, attemptId: attempt.id, transactionId: tx.id });
   if (won) {
     await safely("no se pudo descontar la comisión del saldo", order.id, () => d.applyCommission(order.id));
@@ -146,9 +159,19 @@ export async function confirmWompiAttempt(
     return "PAID";
   }
 
+  // No se entrega: o ya estaba pagado con otra transacción, o está cancelado/devuelto.
+  const now = await d.loadOrder(order.id);
+  const currentStatus = now?.status ?? order.status;
   await d.markDuplicate(attempt.id, tx.id);
   await safely("no se pudo avisar el pago de más", order.id, () =>
-    d.notifyDuplicate({ orderId: order.id, provider: "WOMPI", paymentId: tx.id, amountLabel: wompiAmountLabel(tx) }),
+    d.notifyDuplicate({
+      orderId: order.id,
+      provider: "WOMPI",
+      paymentId: tx.id,
+      amountLabel: wompiAmountLabel(tx),
+      reason: currentStatus === "PAID" ? "ALREADY_PAID" : "NOT_PAYABLE",
+      orderStatus: currentStatus,
+    }),
   );
   return "DUPLICATE";
 }
@@ -183,7 +206,17 @@ export async function handleMpApprovalOnPaidIntlOrder(
   p: { orderId: number; paymentId: string; order: { mpPaymentId: string | null; checkoutPaymentSource: string } },
   d: MpOnPaidIntlOrderDeps,
 ): Promise<{ kind: "SAME_PROVIDER" } | { kind: "DUPLICATE_OTHER_PROVIDER"; originalPaymentId: string; notified: boolean }> {
-  const paying = await d.findPayingWompiTransaction(p.orderId);
+  let paying: string | null;
+  try {
+    paying = await d.findPayingWompiTransaction(p.orderId);
+  } catch (err) {
+    // Sin poder leer los intentos de Wompi se sigue como siempre con Mercado Pago.
+    console.error("[intl-wompi] no se pudieron leer los intentos de Wompi del pedido", {
+      orderId: p.orderId,
+      err: err instanceof Error ? err.message : String(err),
+    });
+    return { kind: "SAME_PROVIDER" };
+  }
   const kind = mpApprovalOnPaidOrder({ ...p.order, payingWompiTransactionId: paying }, p.paymentId);
   if (kind === "SAME_PROVIDER") return { kind };
   const originalPaymentId = paying ?? "wompi";
@@ -196,7 +229,13 @@ export async function handleMpApprovalOnPaidIntlOrder(
   } catch {
     amountLabel = null;
   }
-  await d.notifyDuplicate({ orderId: p.orderId, provider: "MERCADO_PAGO", paymentId: p.paymentId, amountLabel });
+  await d.notifyDuplicate({
+    orderId: p.orderId,
+    provider: "MERCADO_PAGO",
+    paymentId: p.paymentId,
+    amountLabel,
+    reason: "ALREADY_PAID",
+  });
   return { kind, originalPaymentId, notified: true };
 }
 
@@ -229,7 +268,11 @@ export type CrossProviderDuplicateInput = {
   provider: DuplicateProvider;
   paymentId: string;
   amountLabel: string | null;
+  reason?: "ALREADY_PAID" | "NOT_PAYABLE";
+  orderStatus?: string;
 };
+
+const STATUS_LABEL: Record<string, string> = { CANCELED: "cancelado", REFUNDED: "devuelto" };
 
 export function buildCrossProviderDuplicateEmail(
   recipient: "admin" | "photographer",
@@ -238,11 +281,40 @@ export function buildCrossProviderDuplicateEmail(
 ): { subject: string; body: string } {
   const provider = PROVIDER_LABEL[input.provider];
   const album = input.albumTitle ? ` del álbum "${input.albumTitle}"` : "";
+  const notPayable = input.reason === "NOT_PAYABLE";
+  const statusLabel = STATUS_LABEL[input.orderStatus ?? ""] ?? "cancelado o devuelto";
+  const panel = input.provider === "WOMPI" ? "panel de Wompi" : "cuenta de Mercado Pago";
   const details =
     `Pedido: #${input.orderId}${album}\n` +
     `Pago de más: ${provider}, ${input.provider === "WOMPI" ? "transacción" : "pago"} ${input.paymentId}\n` +
     `Monto: ${input.amountLabel ?? "(monto no disponible)"}\n` +
     `Comprador: ${[input.buyerName, input.buyerEmail].filter(Boolean).join(" · ")}`;
+
+  if (notPayable) {
+    if (recipient === "admin") {
+      return {
+        subject: `[Pago a devolver] Pedido #${input.orderId} ${statusLabel}: entró un pago por ${provider}`,
+        body:
+          `Entró un pago por ${provider} para el pedido #${input.orderId}, que está ${statusLabel}. ` +
+          `No se entregaron fotos ni se marcó el pedido como pagado.\n\n` +
+          `${details}\n\n` +
+          `Qué hacer: el fotógrafo tiene que devolver ese pago desde su ${panel} (el dinero entró a su cuenta). ` +
+          `Le mandamos el mismo aviso.`,
+      };
+    }
+    return {
+      subject: `Entró un pago para el pedido #${input.orderId}, que está ${statusLabel}`,
+      body:
+        `Hola ${photographerName || "fotógrafo/a"},\n\n` +
+        `Entró un pago por ${provider} para el pedido #${input.orderId}${album}, que está ${statusLabel}. ` +
+        `No se entregaron las fotos.\n\n` +
+        `${details}\n\n` +
+        `Qué hacer: devuelve ese pago desde ${PROVIDER_PANEL[input.provider]}, buscando ` +
+        `${input.provider === "WOMPI" ? "la transacción" : "el pago"} ${input.paymentId}. ` +
+        `Si tienes dudas, responde este correo y te ayudamos.\n\n` +
+        `Saludos,\nComprameLaFoto`,
+    };
+  }
 
   if (recipient === "admin") {
     return {
@@ -276,6 +348,8 @@ export async function queueCrossProviderDuplicateNotice(notice: DuplicateNotice)
     provider: notice.provider,
     paymentId: notice.paymentId,
     amount: notice.amountLabel,
+    reason: notice.reason ?? "ALREADY_PAID",
+    orderStatus: notice.orderStatus,
   });
   try {
     const [{ prisma }, { queueEmail }, { registerAuditEvent }] = await Promise.all([
@@ -300,6 +374,8 @@ export async function queueCrossProviderDuplicateNotice(notice: DuplicateNotice)
       provider: notice.provider,
       paymentId: notice.paymentId,
       amountLabel: notice.amountLabel,
+      reason: notice.reason,
+      orderStatus: notice.orderStatus,
     };
     // Mismo destinatario que el aviso de pago duplicado de Mercado Pago.
     const adminEmail = process.env.ADMIN_EMAIL || "admin@compramelafoto.com";
@@ -317,7 +393,13 @@ export async function queueCrossProviderDuplicateNotice(notice: DuplicateNotice)
         targetOrderId: notice.orderId,
         targetAlbumId: order.albumId,
         eventType: "PAYMENT_DUPLICATE",
-        metadata: { provider: notice.provider, duplicatePaymentId: notice.paymentId, amount: notice.amountLabel },
+        metadata: {
+          provider: notice.provider,
+          duplicatePaymentId: notice.paymentId,
+          amount: notice.amountLabel,
+          reason: notice.reason ?? "ALREADY_PAID",
+          orderStatus: notice.orderStatus ?? null,
+        },
       });
     }
     const photographer = order?.album?.user;
@@ -355,6 +437,8 @@ export type CheckWompiReturnDeps = {
       attemptNumber: number;
     }>
   >;
+  /** Estado actual del pedido, o null si no existe. */
+  loadOrderStatus: (orderId: number) => Promise<string | null>;
   resolveCollector: (accountId: string) => Promise<{ env: IntlPaymentsEnvironment; privateKey: string } | null>;
   getTransaction: (
     id: string,
@@ -365,18 +449,25 @@ export type CheckWompiReturnDeps = {
 
 const TX_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
-const STATE_FOR: Record<WompiConfirmResult, WompiReturnState> = {
+const STATE_FOR: Record<Exclude<WompiConfirmResult, "DUPLICATE">, WompiReturnState> = {
   PAID: "PAID",
-  // El comprador pagó y el pedido está pagado: para él es «pago recibido» (el aviso va al fotógrafo).
-  DUPLICATE: "PAID",
   PENDING: "PENDING",
   FAILED: "FAILED",
-  MISMATCH: "FAILED",
+  // Sólo pasa con una transacción APROBADA (se cobró): no se le ofrece pagar otra vez; queda en el
+  // log para revisarlo.
+  MISMATCH: "PENDING",
 };
 
+/** Pago que entró pero no se aplicó: si el pedido está pagado es «pago recibido»; si no, queda en revisión. */
+function stateForUnappliedPayment(orderStatus: string | null): WompiReturnState {
+  return orderStatus === "PAID" ? "PAID" : "PENDING";
+}
+
 /**
- * Estado del pago con el que volvió el comprador. Hace a lo sumo UNA consulta a Wompi y sólo
- * confirma si la transacción tiene la referencia de un intento de ESTE pedido.
+ * Estado del pago con el que volvió el comprador. Es pública (cualquiera puede probar un número
+ * de pedido), así que sólo consulta a Wompi —una vez, con la clave privada del fotógrafo— si el
+ * pedido no está pagado y tiene un intento PENDING; si no, responde con lo que hay en la base.
+ * Sólo confirma si la transacción tiene la referencia de un intento de ESTE pedido.
  * No devuelve el link de descarga: las fotos van por correo (el comprobante de siempre).
  */
 export async function checkWompiReturn(
@@ -386,11 +477,16 @@ export async function checkWompiReturn(
 ): Promise<{ state: WompiReturnState; downloadUrl?: string }> {
   if (!Number.isInteger(orderId) || orderId <= 0 || !TX_ID_RE.test(transactionId)) return { state: "FAILED" };
   const d = deps ?? (await defaultReturnDeps());
-  const attempts = await d.loadAttempts(orderId);
-  if (attempts.length === 0) return { state: "FAILED" };
+  const [attempts, orderStatus] = await Promise.all([d.loadAttempts(orderId), d.loadOrderStatus(orderId)]);
+  if (attempts.length === 0 || orderStatus == null) return { state: "FAILED" };
 
   const known = attempts.find((a) => a.wompiTransactionId === transactionId);
-  if (known && (known.status === "APPROVED" || known.status === "DUPLICATE")) return { state: "PAID" };
+  if (known && (known.status === "APPROVED" || known.status === "DUPLICATE")) {
+    return { state: stateForUnappliedPayment(orderStatus) };
+  }
+  // Sin consultar a Wompi: ya pagado, o ningún intento esperando confirmación (lo demás lo ve el cron).
+  if (orderStatus === "PAID") return { state: "PAID" };
+  if (!attempts.some((a) => a.status === "PENDING")) return { state: "FAILED" };
 
   const latest = attempts.reduce((a, b) => (b.attemptNumber > a.attemptNumber ? b : a));
   const creds = await d.resolveCollector(latest.collectionAccountId);
@@ -414,7 +510,9 @@ export async function checkWompiReturn(
     // Se consultó con otra cuenta: no se confirma acá (lo revisa el cron con la cuenta del intento).
     return { state: "PENDING" };
   }
-  return { state: STATE_FOR[await d.confirm(attempt.id, tx)] };
+  const result = await d.confirm(attempt.id, tx);
+  if (result === "DUPLICATE") return { state: stateForUnappliedPayment(await d.loadOrderStatus(orderId)) };
+  return { state: STATE_FOR[result] };
 }
 
 // ── Dependencias reales ──────────────────────────────────────────────────
@@ -473,7 +571,7 @@ async function defaultConfirmDeps(): Promise<WompiConfirmDeps> {
         commissionForOrder(o?.pricingSnapshot)?.commissionStored ?? Number(o?.platformCommissionCents ?? 0);
       return prisma.$transaction(async (db) => {
         const res = await db.order.updateMany({
-          where: { id: orderId, status: { not: "PAID" } },
+          where: { id: orderId, status: { in: [...PAYABLE_ORDER_STATUSES] } },
           data: { status: "PAID", platformCommissionCents, checkoutPaymentSource: "WOMPI" },
         });
         if (res.count !== 1) return false;
@@ -570,6 +668,8 @@ async function defaultReturnDeps(): Promise<CheckWompiReturnDeps> {
           attemptNumber: true,
         },
       }),
+    loadOrderStatus: async (orderId) =>
+      (await prisma.order.findUnique({ where: { id: orderId }, select: { status: true } }))?.status ?? null,
     resolveCollector: async (accountId) => {
       const c = await resolveWompiCollectorByAccountId(accountId);
       return c ? { env: c.environment, privateKey: c.secret.privateKey } : null;

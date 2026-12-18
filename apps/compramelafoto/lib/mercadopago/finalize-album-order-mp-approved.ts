@@ -210,33 +210,44 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     // Pago doble entre medios: el pedido ya se pagó con Wompi y ahora aprueba Mercado Pago.
     // No se repite la entrega ni la comisión: se registra y se avisa para devolver el pago de más.
     if (shouldUseIntlFlow(order.currency)) {
-      const other = await handleMpApprovalOnPaidIntlOrder(
-        {
-          orderId,
-          paymentId: String(paymentId),
-          order: { mpPaymentId: order.mpPaymentId, checkoutPaymentSource: order.checkoutPaymentSource },
-        },
-        {
-          findPayingWompiTransaction,
-          notifyDuplicate: queueCrossProviderDuplicateNotice,
-          verifyMpPayment: async () => {
-            let pay: PaymentInfo | null = null;
-            try {
-              pay = await getPaymentById(String(paymentId), { accessTokenOverride: collectorAccessToken });
-            } catch {
-              try {
-                pay = await getPaymentById(String(paymentId), {});
-              } catch (err: unknown) {
-                console.error("[duplicate-payment] no se pudo leer el pago en Mercado Pago", { orderId, paymentId, err });
-              }
-            }
-            if (!pay || pay.status !== "approved") return null;
-            if (parseExternalReferenceOrderId(pay.external_reference) !== orderId) return null;
-            const currency = pay.currency_id || order.currency;
-            return { amountStored: mpAmountToStored(pay.transaction_amount, currency), currency };
+      // Si algo falla acá (p. ej. la tabla de intentos de Wompi todavía no existe), se sigue
+      // con la lógica de siempre de Mercado Pago: un reintento del webhook no puede romperse.
+      let other: Awaited<ReturnType<typeof handleMpApprovalOnPaidIntlOrder>> = { kind: "SAME_PROVIDER" };
+      try {
+        other = await handleMpApprovalOnPaidIntlOrder(
+          {
+            orderId,
+            paymentId: String(paymentId),
+            order: { mpPaymentId: order.mpPaymentId, checkoutPaymentSource: order.checkoutPaymentSource },
           },
-        },
-      );
+          {
+            findPayingWompiTransaction,
+            notifyDuplicate: queueCrossProviderDuplicateNotice,
+            verifyMpPayment: async () => {
+              let pay: PaymentInfo | null = null;
+              try {
+                pay = await getPaymentById(String(paymentId), { accessTokenOverride: collectorAccessToken });
+              } catch {
+                try {
+                  pay = await getPaymentById(String(paymentId), {});
+                } catch (err: unknown) {
+                  console.error("[duplicate-payment] no se pudo leer el pago en Mercado Pago", { orderId, paymentId, err });
+                }
+              }
+              if (!pay || pay.status !== "approved") return null;
+              if (parseExternalReferenceOrderId(pay.external_reference) !== orderId) return null;
+              const currency = pay.currency_id || order.currency;
+              return { amountStored: mpAmountToStored(pay.transaction_amount, currency), currency };
+            },
+          },
+        );
+      } catch (err: unknown) {
+        console.error("[intl-wompi] no se pudo revisar el pago doble entre medios", {
+          orderId,
+          paymentId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      }
       if (other.kind === "DUPLICATE_OTHER_PROVIDER") {
         return other.notified
           ? { ok: true, skipped: "duplicate_payment", orderId, paymentId, originalPaymentId: other.originalPaymentId }

@@ -66,7 +66,14 @@ function fakeStore() {
     { id: "a1", orderId: 77, reference: "clf-77-1", amountInCents: 5_000_000, status: "PENDING", wompiTransactionId: null, collectionAccountId: "acc-1" },
     { id: "a2", orderId: 77, reference: "clf-77-2", amountInCents: 5_000_000, status: "PENDING", wompiTransactionId: null, collectionAccountId: "acc-1" },
   ];
-  const calls = { effects: 0, commission: 0, referral: 0, delivery: 0, paid: 0, notices: [] as Array<{ paymentId: string; provider: string }> };
+  const calls = {
+    effects: 0,
+    commission: 0,
+    referral: 0,
+    delivery: 0,
+    paid: 0,
+    notices: [] as Array<{ paymentId: string; provider: string; reason?: string; orderStatus?: string }>,
+  };
   const deps: WompiConfirmDeps = {
     loadAttempt: async (id) => {
       const a = attempts.find((x) => x.id === id);
@@ -81,7 +88,7 @@ function fakeStore() {
       calls.delivery++;
     },
     payOrderIfUnpaid: async ({ attemptId, transactionId }) => {
-      if (order.status === "PAID") return false;
+      if (order.status !== "PENDING" && order.status !== "FAILED") return false;
       order.status = "PAID";
       calls.paid++;
       const a = attempts.find((x) => x.id === attemptId)!;
@@ -106,7 +113,7 @@ function fakeStore() {
       calls.effects++;
     },
     notifyDuplicate: async (n) => {
-      calls.notices.push({ paymentId: n.paymentId, provider: n.provider });
+      calls.notices.push({ paymentId: n.paymentId, provider: n.provider, reason: n.reason, orderStatus: n.orderStatus });
     },
   };
   return { order, attempts, calls, deps };
@@ -143,7 +150,9 @@ test("segundo aprobado del mismo pedido → DUPLICATE, sin efectos ni comisión,
   assert.equal(s.calls.referral, 1);
   assert.equal(s.attempts[1].status, "DUPLICATE");
   assert.equal(s.attempts[1].wompiTransactionId, second.id);
-  assert.deepEqual(s.calls.notices, [{ paymentId: second.id, provider: "WOMPI" }]);
+  assert.deepEqual(s.calls.notices, [
+    { paymentId: second.id, provider: "WOMPI", reason: "ALREADY_PAID", orderStatus: "PAID" },
+  ]);
 });
 
 test("pedido ya pagado con Mercado Pago y entra Wompi → DUPLICATE con aviso", async () => {
@@ -153,6 +162,53 @@ test("pedido ya pagado con Mercado Pago y entra Wompi → DUPLICATE con aviso", 
   assert.equal(s.calls.effects, 0);
   assert.equal(s.calls.commission, 0);
   assert.equal(s.calls.notices.length, 1);
+});
+
+for (const status of ["CANCELED", "REFUNDED"] as const) {
+  test(`pedido ${status} y Wompi aprueba → DUPLICATE, no se entrega y se avisa para devolver`, async () => {
+    const s = fakeStore();
+    s.order.status = status;
+    assert.equal(await confirmWompiAttempt("a1", tx(), s.deps), "DUPLICATE");
+    assert.equal(s.order.status, status);
+    assert.equal(s.calls.paid, 0);
+    assert.equal(s.calls.delivery, 0);
+    assert.equal(s.calls.effects, 0);
+    assert.equal(s.calls.commission, 0);
+    assert.equal(s.calls.referral, 0);
+    assert.equal(s.attempts[0].status, "DUPLICATE");
+    assert.deepEqual(s.calls.notices, [
+      { paymentId: tx().id, provider: "WOMPI", reason: "NOT_PAYABLE", orderStatus: status },
+    ]);
+  });
+}
+
+test("pedido FAILED (pago anterior rechazado) y Wompi aprueba → PAID", async () => {
+  const s = fakeStore();
+  s.order.status = "FAILED";
+  assert.equal(await confirmWompiAttempt("a1", tx(), s.deps), "PAID");
+  assert.equal(s.calls.effects, 1);
+});
+
+test("aviso para un pedido cancelado: dice que no se entregó y que se devuelva desde Wompi", () => {
+  const input = {
+    orderId: 77,
+    albumTitle: null,
+    buyerEmail: "c@example.com",
+    buyerName: null,
+    provider: "WOMPI" as const,
+    paymentId: "tx-9",
+    amountLabel: "$ 50.000,00 COP",
+    reason: "NOT_PAYABLE" as const,
+    orderStatus: "CANCELED",
+  };
+  const ph = buildCrossProviderDuplicateEmail("photographer", input, "Juan");
+  assert.match(ph.subject, /cancelado/);
+  assert.match(ph.body, /No se entregaron las fotos/);
+  assert.match(ph.body, /devuelve ese pago desde tu panel de Wompi/);
+  assert.match(ph.body, /tx-9/);
+  const ad = buildCrossProviderDuplicateEmail("admin", { ...input, orderStatus: "REFUNDED" });
+  assert.match(ad.subject, /devuelto/);
+  assert.match(ad.body, /panel de Wompi/);
 });
 
 test("MISMATCH no toca el pedido ni el intento", async () => {
@@ -260,6 +316,26 @@ test("aprobación de MP que no se puede confirmar en MP → corta igual pero no 
   assert.equal(notified, 0);
 });
 
+test("si no se pueden leer los intentos de Wompi, MP sigue como siempre (SAME_PROVIDER)", async () => {
+  const err = console.error;
+  console.error = () => {};
+  try {
+    const res = await handleMpApprovalOnPaidIntlOrder(
+      { orderId: 77, paymentId: "555", order: { mpPaymentId: null, checkoutPaymentSource: "WOMPI" } },
+      {
+        findPayingWompiTransaction: async () => {
+          throw new Error('relation "ClfWompiAttempt" does not exist');
+        },
+        verifyMpPayment: async () => ({ amountStored: 1, currency: "COP" }),
+        notifyDuplicate: async () => {},
+      },
+    );
+    assert.deepEqual(res, { kind: "SAME_PROVIDER" });
+  } finally {
+    console.error = err;
+  }
+});
+
 test("aprobación de MP sobre un pedido pagado con MP → SAME_PROVIDER sin avisar", async () => {
   let notified = 0;
   const res = await handleMpApprovalOnPaidIntlOrder(
@@ -326,6 +402,7 @@ function returnDeps(over: Partial<CheckWompiReturnDeps> = {}): CheckWompiReturnD
     loadAttempts: async () => [
       { id: "a1", reference: "clf-77-1", status: "PENDING", wompiTransactionId: null, collectionAccountId: "acc-1", attemptNumber: 1 },
     ],
+    loadOrderStatus: async () => "PENDING",
     resolveCollector: async () => ({ env: "TEST", privateKey: "prv_test_x" }),
     getTransaction: async (id) => {
       state.wompiCalls++;
@@ -364,6 +441,7 @@ test("checkWompiReturn no confirma una transacción de otro pedido", async () =>
 
 test("checkWompiReturn: transacción ya registrada como aprobada → PAID sin llamar a Wompi", async () => {
   const d = returnDeps({
+    loadOrderStatus: async () => "PAID",
     loadAttempts: async () => [
       { id: "a1", reference: "clf-77-1", status: "APPROVED", wompiTransactionId: "t-1", collectionAccountId: "acc-1", attemptNumber: 1 },
     ],
@@ -386,7 +464,42 @@ test("checkWompiReturn: Wompi todavía no la conoce (404) → PENDING", async ()
 });
 
 test("checkWompiReturn: DUPLICATE y PENDING se traducen para el comprador", async () => {
-  assert.deepEqual(await checkWompiReturn(77, "t-1", returnDeps({ confirm: async () => "DUPLICATE" })), { state: "PAID" });
+  // DUPLICATE: el pedido quedó pagado (por otra transacción) → pago recibido.
+  let reads = 0;
+  const dup = returnDeps({
+    confirm: async () => "DUPLICATE",
+    loadOrderStatus: async () => (reads++ === 0 ? "PENDING" : "PAID"),
+  });
+  assert.deepEqual(await checkWompiReturn(77, "t-1", dup), { state: "PAID" });
+  // DUPLICATE sobre un pedido cancelado: se cobró pero no se entregó → en revisión, no «pago recibido».
+  const canceled = returnDeps({ confirm: async () => "DUPLICATE", loadOrderStatus: async () => "CANCELED" });
+  assert.deepEqual(await checkWompiReturn(77, "t-1", canceled), { state: "PENDING" });
   assert.deepEqual(await checkWompiReturn(77, "t-1", returnDeps({ confirm: async () => "PENDING" })), { state: "PENDING" });
-  assert.deepEqual(await checkWompiReturn(77, "t-1", returnDeps({ confirm: async () => "MISMATCH" })), { state: "FAILED" });
+  // MISMATCH sólo pasa con una transacción aprobada (se cobró): no se invita a pagar de nuevo.
+  assert.deepEqual(await checkWompiReturn(77, "t-1", returnDeps({ confirm: async () => "MISMATCH" })), { state: "PENDING" });
+  assert.deepEqual(await checkWompiReturn(77, "t-1", returnDeps({ confirm: async () => "FAILED" })), { state: "FAILED" });
+});
+
+test("checkWompiReturn: pedido ya pagado → PAID desde la base, sin llamar a Wompi", async () => {
+  const d = returnDeps({ loadOrderStatus: async () => "PAID" });
+  assert.deepEqual(await checkWompiReturn(77, "desconocida-1", d), { state: "PAID" });
+  assert.equal(d.wompiCalls, 0);
+  assert.deepEqual(d.confirmed, []);
+});
+
+test("checkWompiReturn: ningún intento PENDING y transacción desconocida → sin llamar a Wompi", async () => {
+  const d = returnDeps({
+    loadAttempts: async () => [
+      { id: "a1", reference: "clf-77-1", status: "DECLINED", wompiTransactionId: null, collectionAccountId: "acc-1", attemptNumber: 1 },
+      { id: "a2", reference: "clf-77-2", status: "EXPIRED", wompiTransactionId: null, collectionAccountId: "acc-1", attemptNumber: 2 },
+    ],
+  });
+  assert.deepEqual(await checkWompiReturn(77, "desconocida-1", d), { state: "FAILED" });
+  assert.equal(d.wompiCalls, 0);
+});
+
+test("checkWompiReturn: pedido inexistente → FAILED sin llamar a Wompi", async () => {
+  const d = returnDeps({ loadOrderStatus: async () => null });
+  assert.deepEqual(await checkWompiReturn(77, "t-1", d), { state: "FAILED" });
+  assert.equal(d.wompiCalls, 0);
 });
