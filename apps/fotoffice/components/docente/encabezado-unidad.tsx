@@ -21,7 +21,7 @@ export function EncabezadoUnidad({ numero, titulo, clases, descripcion, acciones
         </h3>
         {descripcion ? <p className="truncate text-[12.5px] text-white/85">{descripcion}</p> : null}
       </div>
-      {acciones ? <div className="flex shrink-0 items-center gap-1.5 sm:self-center">{acciones}</div> : null}
+      {acciones ? <div className="flex max-w-full flex-wrap items-center gap-1.5 sm:shrink-0 sm:self-center">{acciones}</div> : null}
     </header>
   );
 }
