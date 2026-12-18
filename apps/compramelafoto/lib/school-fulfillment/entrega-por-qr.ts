@@ -9,6 +9,7 @@ import { nombreDelFotografo, nombreSinContacto } from "@/lib/print-batches/puert
 import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
 import { canjeDePreventas, itemsDeCanjes } from "@/lib/design-v2/contenido-escolar";
 import { nombreDeRespaldoDelAlumno } from "@/lib/entrega-qr/reglas";
+import { avanceDeCanjes, canjesDeTienda } from "@/lib/schools/canje-de-tienda-server";
 
 /**
  * Lo que abre el QR de la etiqueta de un pedido escolar (`/q/[codigo]`).
@@ -208,10 +209,14 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
   });
   if (!item?.order.album) return null;
   const d = item.designProject;
+  // Si la familia ya canjeó todos sus packs y el ítem no avanzó, sigue como su canje: igual que el panel.
+  const canjeCompleto = (await canjesDeTienda([item.order.id])).get(item.order.id) ?? null;
+  const avanceDelCanje = canjeCompleto != null ? ((await avanceDeCanjes([canjeCompleto])).get(canjeCompleto) ?? null) : null;
   const paso = ubicarPedido({
     kind: "TIENDA_ESCOLAR",
     orderStatus: String(item.order.status),
     items: [{ status: String(item.status), diseno: d ? { status: d.status, sentToPrintAt: d.sentToPrintAt, printedAt: d.printedAt, deliveredAt: d.deliveredAt } : null }],
+    canje: avanceDelCanje,
   });
   // En la tienda escolar las fotos que van son las del librito.
   // Lo mismo que dice la etiqueta: copias y digitales del canje asociado a la preventa, más el librito.

@@ -5,6 +5,7 @@ import { resolveDepositTarget } from "@/lib/cash/auto-deposit";
 import { CASH_MODULE_KEY } from "@/lib/cash/constants";
 import { recordCashMovement } from "@/lib/cash/record-movement";
 import { buildReversal } from "@/lib/cash/reverse";
+import { anularPagoPorEfectivo, pagoPorEfectivoDelPunto } from "@/lib/cuentas/efectivo-punto";
 import { notificarEvento } from "@/lib/circuitos/eventos";
 import { OPCIONES_TRANSACCION } from "@/lib/circuitos/recorridos";
 import { decimalArsToMinor, minorToDecimalString } from "@/lib/membership/money";
@@ -265,7 +266,7 @@ async function aplicarCobro(tx: Tx, e: EntradaCobro): Promise<{ cobroId: string;
   const { workspaceId, paidAt, claveEnlace } = e;
   const p = await tx.fotofficePedido.findFirst({
     where: { id: e.pedidoId, workspaceId },
-    select: { id: true, number: true, status: true, clientId: true, consultaLeadId: true, incomeCategoryId: true, totalArs: true, items: true },
+    select: { id: true, number: true, status: true, clientId: true, consultaLeadId: true, incomeCategoryId: true, totalArs: true, items: true, puntoRecepcionId: true },
   });
   if (!p || !esEstadoPedido(p.status)) throw new Corte(MENSAJES_PEDIDO.noExiste);
   if (p.status === "CANCELADO") throw new Corte(MENSAJES_COBRO.cancelado);
@@ -365,6 +366,13 @@ async function aplicarCobro(tx: Tx, e: EntradaCobro): Promise<{ cobroId: string;
     },
     select: { id: true },
   });
+  // Efectivo cobrado en un punto de recepción: quien lo atiende se queda con el dinero (`lib/cuentas/efectivo-punto.ts`).
+  if (e.medio === "EFECTIVO" && p.puntoRecepcionId) {
+    await pagoPorEfectivoDelPunto(tx, {
+      workspaceId, puntoId: p.puntoRecepcionId, cobroId, pedidoNumero: p.number, montoMinor: aCentavos(e.importe),
+      accountId: destino.accountId, fecha: paidAt, autorId: e.createdByUserId,
+    });
+  }
   await tx.fotofficeCobroImputacion.createMany({
     data: imp.imputaciones.map((i) => ({ workspaceId, cobroId, cuotaId: i.cuotaId, amountArs: pesosParaBase(i.amountArs) })),
   });
@@ -422,6 +430,7 @@ export async function registrarCobro(ctx: CtxPedidos, datos: DatosCobro, deps: D
   if (hecho.primero) await avisarSenaCobrada(workspaceId, v.pedidoId, hecho.consultaLeadId, hecho.cobroId);
   await cerrarEsperasPagas(workspaceId, v.pedidoId, hecho.cobroId, ahora);
   await aplicarEfectosDePago(workspaceId, v.pedidoId, ahora);
+  await sincronizarCuentasDelEquipo(workspaceId);
   return { ok: true, cobroId: hecho.cobroId, pedidoId: v.pedidoId, reciboNumero: hecho.numero, creado: true, primero: hecho.primero, importe: v.importe };
 }
 
@@ -601,6 +610,7 @@ export async function registrarCobroDelSistema(datos: DatosCobroDelSistema, deps
   if (hecho.primero) await avisarSenaCobrada(workspaceId, pedidoId, hecho.consultaLeadId, hecho.cobroId);
   await cerrarEsperasPagas(workspaceId, pedidoId, hecho.cobroId, ahora);
   await aplicarEfectosDePago(workspaceId, pedidoId, ahora);
+  await sincronizarCuentasDelEquipo(workspaceId);
   return { ok: true, cobroId: hecho.cobroId, pedidoId, reciboNumero: hecho.numero, creado: true, primero: hecho.primero };
 }
 
@@ -663,6 +673,9 @@ export async function anularCobro(ctx: CtxPedidos, cobroId: unknown, motivo: unk
       // Etapa B: la comisión de Mercado Pago del cobro (si la hubo) se anula con él.
       const comision = await tx.cashMovement.findFirst({ where: { workspaceId, sourceModule: MODULO_CAJA_COMISION, sourceRef: c.id }, select: { id: true } });
       if (comision) await contramovimiento(tx, workspaceId, comision.id, razon, ahora, ctx.userId);
+      // El pago automático a quien atiende el punto (cobro en efectivo) se anula con el cobro.
+      const egresoPago = await anularPagoPorEfectivo(tx, { workspaceId, cobroId: c.id, motivo: razon, ahora, autorId: ctx.userId });
+      if (egresoPago) await contramovimiento(tx, workspaceId, egresoPago, razon, ahora, ctx.userId);
 
       const r = await tx.fotofficeCobro.updateMany({
         where: { id: c.id, workspaceId, voidedAt: null },
@@ -685,8 +698,22 @@ export async function anularCobro(ctx: CtxPedidos, cobroId: unknown, motivo: unk
     } catch (e) {
       falla("revertirComisionDelCobro", e);
     }
+    await sincronizarCuentasDelEquipo(workspaceId);
   }
   return anulado;
+}
+
+/**
+ * Después del commit y sin lanzar: las cuentas corrientes del equipo (reparto del punto de recepción y
+ * comisiones) anotan lo que este cobro completó o deshizo. Import dinámico: `lib/cuentas` lee comisiones.
+ */
+async function sincronizarCuentasDelEquipo(workspaceId: string): Promise<void> {
+  try {
+    const { sincronizarDespuesDeCobro } = await import("@/lib/cuentas/servidor");
+    await sincronizarDespuesDeCobro(workspaceId);
+  } catch (e) {
+    falla("sincronizarCuentasDelEquipo", e);
+  }
 }
 
 /**

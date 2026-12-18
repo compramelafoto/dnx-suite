@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { claseBoton } from "@/components/docente";
 import { PageHeader } from "@/components/page-header";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { fechaArgentina } from "@/lib/registro-docente/asistencia";
@@ -46,56 +47,56 @@ export default async function ClaseDeHoyPage({
 
   return (
     <div className="space-y-6">
-      <Link href={base} className="text-sm text-[var(--fo-muted)]">
+      <Link href={base} className="text-sm text-[var(--doc-texto-2)]">
         ← {curso.nombre}
       </Link>
       <PageHeader
         title={fecha === hoy ? "Clase de hoy" : "Clase del día"}
         description={fechaLarga(fecha)}
         actions={
-          <Link href={`${base}/libro-de-temas`} className="fo-btn fo-btn-secondary text-sm">
+          <Link href={`${base}/libro-de-temas`} className={claseBoton("secundario")}>
             Libro de temas
           </Link>
         }
       />
 
       <nav aria-label="Elegir el día" className="flex flex-wrap items-center gap-2 text-sm">
-        <Link href={`${base}/clase?fecha=${sumarDias(fecha, -1)}`} className="fo-btn fo-btn-ghost text-sm">
+        <Link href={`${base}/clase?fecha=${sumarDias(fecha, -1)}`} className={claseBoton("secundario")}>
           ‹ Día anterior
         </Link>
         {fecha !== hoy ? (
-          <Link href={`${base}/clase`} className="fo-btn fo-btn-secondary text-sm">
+          <Link href={`${base}/clase`} className={claseBoton("secundario")}>
             Hoy
           </Link>
         ) : null}
-        <Link href={`${base}/clase?fecha=${sumarDias(fecha, 1)}`} className="fo-btn fo-btn-ghost text-sm">
+        <Link href={`${base}/clase?fecha=${sumarDias(fecha, 1)}`} className={claseBoton("secundario")}>
           Día siguiente ›
         </Link>
       </nav>
 
       {curso.archivado ? (
-        <p className="fo-alert-error text-sm">El curso está archivado: se puede ver lo que se dio, pero no marcar ni deshacer.</p>
+        <p className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-peligro-suave)] p-3 text-sm text-[var(--doc-peligro)]">El curso está archivado: se puede ver lo que se dio, pero no marcar ni deshacer.</p>
       ) : null}
 
       {!curso.planificacionId ? (
-        <div className="fo-card space-y-2 p-5 text-sm">
+        <div className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] space-y-2 p-5 text-sm">
           <p>Este curso no sigue ninguna planificación, así que no hay clase preparada para mostrar.</p>
-          <Link href={base} className="text-[var(--fo-accent)] hover:underline">
+          <Link href={base} className="text-[var(--doc-primario)] hover:underline">
             Elegí una planificación para el curso
           </Link>
         </div>
       ) : sinClase ? (
-        <div className="fo-card p-5 text-sm">
+        <div className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-5 text-sm">
           Este día está cargado sin clase{sinClase.motivo ? ` (${sinClase.motivo})` : ""}. No hay nada para marcar.
         </div>
       ) : !proxima ? (
-        <div className="fo-card p-5 text-sm">
+        <div className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-5 text-sm">
           {avance.total === 0 ? "La planificación todavía no tiene clases." : `Ya se dieron las ${avance.total} clases de la planificación.`}
         </div>
       ) : (
-        <section className="fo-card space-y-5 p-5">
+        <section className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] space-y-5 p-5">
           <div>
-            <p className="text-sm text-[var(--fo-muted)]">
+            <p className="text-sm text-[var(--doc-texto-2)]">
               Próxima clase · {proxima.numero} de {avance.total} · llevás {avance.dadas} {avance.dadas === 1 ? "dada" : "dadas"}
             </p>
             <h2 className="text-xl font-semibold">{proxima.titulo}</h2>
@@ -116,10 +117,10 @@ export default async function ClaseDeHoyPage({
                     <li key={m.id} className="flex flex-wrap items-center justify-between gap-2">
                       <span className="min-w-0">
                         <span className="font-medium">{m.titulo}</span>
-                        {m.tipo === "REFERENCIA" && m.referencia ? <span className="text-[var(--fo-muted)]"> · {m.referencia}</span> : null}
+                        {m.tipo === "REFERENCIA" && m.referencia ? <span className="text-[var(--doc-texto-2)]"> · {m.referencia}</span> : null}
                       </span>
                       {href ? (
-                        <a href={href} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-secondary text-xs">
+                        <a href={href} target="_blank" rel="noopener noreferrer" className={claseBoton("secundario")}>
                           Ver
                         </a>
                       ) : null}
@@ -141,7 +142,7 @@ export default async function ClaseDeHoyPage({
               <ol className="list-decimal space-y-1 pl-5">
                 {proxima.tpModelo.consignas.map((c, i) => (
                   <li key={i}>
-                    {c.texto} <span className="text-[var(--fo-muted)]">({c.peso} %)</span>
+                    {c.texto} <span className="text-[var(--doc-texto-2)]">({c.peso} %)</span>
                   </li>
                 ))}
               </ol>
@@ -159,14 +160,14 @@ export default async function ClaseDeHoyPage({
       )}
 
       {marcadasHoy.length ? (
-        <section className="fo-card space-y-3 p-5">
+        <section className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] space-y-3 p-5">
           <h2 className="text-lg font-semibold">Marcado este día</h2>
           <ul className="space-y-2 text-sm">
             {marcadasHoy.map((m) => (
-              <li key={m.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[var(--fo-border)] pt-2 first:border-t-0 first:pt-0">
+              <li key={m.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-[var(--doc-borde)] pt-2 first:border-t-0 first:pt-0">
                 <span className="min-w-0">
                   Clase {m.numero} · {m.titulo} — <strong>{ESTADO_AVANCE_ETIQUETA[m.estado]}</strong>
-                  {m.nota ? <span className="block text-[var(--fo-muted)]">Faltó: {m.nota}</span> : null}
+                  {m.nota ? <span className="block text-[var(--doc-texto-2)]">Faltó: {m.nota}</span> : null}
                 </span>
                 {curso.archivado ? null : <DeshacerMarca cursoId={curso.id} avanceId={m.id} />}
               </li>

@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BookOpen, CalendarDays } from "lucide-react";
+import { claseBoton } from "@/components/docente/boton";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { libroDeTemas } from "@/lib/registro-docente/avance-servidor";
 import { ESTADO_AVANCE_ETIQUETA } from "@/lib/registro-docente/planificacion";
@@ -29,11 +33,12 @@ export default async function LibroDeTemasPage({ params }: { params: Promise<{ i
   return (
     <div className="libro-de-temas space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-2 print:hidden">
-        <Link href={base} className="text-sm text-[var(--fo-muted)]">
+        <Link href={base} className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
           ← {curso.nombre}
         </Link>
-        <div className="flex gap-2">
-          <Link href={`${base}/clase`} className="fo-btn fo-btn-secondary text-sm">
+        <div className="flex flex-wrap gap-2">
+          <Link href={`${base}/clase`} className={claseBoton("secundario")}>
+            <CalendarDays aria-hidden className="size-4 shrink-0" />
             Clase de hoy
           </Link>
           <BotonImprimir />
@@ -41,50 +46,51 @@ export default async function LibroDeTemasPage({ params }: { params: Promise<{ i
       </div>
 
       <div className="space-y-1">
-        <h1 className="text-2xl font-semibold">Libro de temas</h1>
-        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        <h1 className="text-2xl font-semibold text-[var(--doc-texto)]">Libro de temas</h1>
+        <dl className="grid gap-x-6 gap-y-1 text-[13px] sm:grid-cols-2">
           <div>
-            <dt className="inline text-[var(--fo-muted)]">Escuela: </dt>
+            <dt className="inline text-[var(--doc-texto-2)]">Escuela: </dt>
             <dd className="inline">{curso.escuela || "—"}</dd>
           </div>
           <div>
-            <dt className="inline text-[var(--fo-muted)]">Curso: </dt>
+            <dt className="inline text-[var(--doc-texto-2)]">Curso: </dt>
             <dd className="inline">{curso.nombre}</dd>
           </div>
           <div>
-            <dt className="inline text-[var(--fo-muted)]">Ciclo lectivo: </dt>
+            <dt className="inline text-[var(--doc-texto-2)]">Ciclo lectivo: </dt>
             <dd className="inline">{curso.cicloLectivo}</dd>
           </div>
           <div>
-            <dt className="inline text-[var(--fo-muted)]">Planificación: </dt>
+            <dt className="inline text-[var(--doc-texto-2)]">Planificación: </dt>
             <dd className="inline">{curso.planificacion ?? "Sin planificación"}</dd>
           </div>
         </dl>
       </div>
 
       {curso.planificacion ? (
-        <section className="fo-card space-y-2 p-5 text-sm">
-          <h2 className="text-lg font-semibold">Avance</h2>
-          <p>
-            Dadas <strong>{avance.dadas}</strong> de {avance.total} clases{porcentaje(avance.dadas, avance.total)}.
-          </p>
-          {avance.porUnidad.length ? (
-            <ul className="space-y-1">
-              {avance.porUnidad.map((u, i) => (
-                <li key={i}>
-                  Unidad {i + 1}: {u.titulo} — {u.dadas} de {u.total}
-                  {porcentaje(u.dadas, u.total)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
+        <Tarjeta titulo="Avance">
+          <div className="space-y-2 text-[13px]">
+            <p>
+              Dadas <strong>{avance.dadas}</strong> de {avance.total} clases{porcentaje(avance.dadas, avance.total)}.
+            </p>
+            {avance.porUnidad.length ? (
+              <ul className="space-y-1">
+                {avance.porUnidad.map((u, i) => (
+                  <li key={i}>
+                    Unidad {i + 1}: {u.titulo} — {u.dadas} de {u.total}
+                    {porcentaje(u.dadas, u.total)}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        </Tarjeta>
       ) : null}
 
       {filas.length ? (
-        <div className="overflow-x-auto rounded border border-[var(--fo-border)]">
-          <table className="w-full text-sm">
-            <thead className="bg-[var(--fo-surface-muted)] text-left">
+        <div className="overflow-x-auto rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)]">
+          <table className="w-full text-[13px]">
+            <thead className="bg-[var(--doc-barra)] text-left text-xs text-[var(--doc-texto-2)]">
               <tr>
                 <th className="p-2">Fecha</th>
                 <th className="p-2">Clase</th>
@@ -95,22 +101,22 @@ export default async function LibroDeTemasPage({ params }: { params: Promise<{ i
             <tbody>
               {filas.map((f) =>
                 f.sinClase ? (
-                  <tr key={f.fecha} className="border-t border-[var(--fo-border)] bg-[var(--fo-surface-muted)] text-[var(--fo-muted)]">
+                  <tr key={f.fecha} className="border-t border-[var(--doc-borde)] bg-[var(--doc-fondo)] text-[var(--doc-texto-2)]">
                     <td className="p-2 align-top whitespace-nowrap">{fechaCorta(f.fecha)}</td>
                     <td className="p-2 align-top" colSpan={3}>
                       Sin clase{f.sinClase.motivo ? `: ${f.sinClase.motivo}` : ""}
                     </td>
                   </tr>
                 ) : f.marcas.length === 0 ? (
-                  <tr key={f.fecha} className="border-t border-[var(--fo-border)]">
+                  <tr key={f.fecha} className="border-t border-[var(--doc-borde)]">
                     <td className="p-2 align-top whitespace-nowrap">{fechaCorta(f.fecha)}</td>
-                    <td className="p-2 align-top text-[var(--fo-muted)]" colSpan={3}>
+                    <td className="p-2 align-top text-[var(--doc-texto-2)]" colSpan={3}>
                       Hubo clase; no se marcó qué se dio.
                     </td>
                   </tr>
                 ) : (
                   f.marcas.map((m, i) => (
-                    <tr key={`${f.fecha}-${i}`} className={i === 0 ? "border-t border-[var(--fo-border)]" : ""}>
+                    <tr key={`${f.fecha}-${i}`} className={i === 0 ? "border-t border-[var(--doc-borde)]" : ""}>
                       <td className="p-2 align-top whitespace-nowrap">{i === 0 ? fechaCorta(f.fecha) : ""}</td>
                       <td className="p-2 align-top">
                         {m.numero}. {m.titulo}
@@ -128,7 +134,7 @@ export default async function LibroDeTemasPage({ params }: { params: Promise<{ i
           </table>
         </div>
       ) : (
-        <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">Todavía no hay clases registradas en este curso.</div>
+        <Vacio icono={BookOpen} titulo="Todavía no hay clases registradas en este curso." texto="Cuando marques qué se dio en «Clase de hoy», aparece acá." />
       )}
     </div>
   );

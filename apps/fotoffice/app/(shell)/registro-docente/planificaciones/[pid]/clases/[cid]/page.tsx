@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
-import { BotonCuadernillo } from "../../../_componentes/boton-cuadernillo";
+import { BotonCuadernillo } from "@/components/registro-docente/boton-cuadernillo";
 import { EditorClase } from "../../../_componentes/editor-clase";
 import { Materiales } from "../../../_componentes/materiales";
 
@@ -25,7 +27,7 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
 
   return (
     <div className="space-y-6">
-      <Link href={base} className="text-sm text-[var(--fo-muted)]">
+      <Link href={base} className="text-sm text-[var(--doc-texto-2)]">
         ← {plan.titulo}
       </Link>
       <PageHeader
@@ -34,13 +36,15 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
         actions={
           <>
             {anterior ? (
-              <Link href={`${base}/clases/${anterior.id}`} className="fo-btn fo-btn-ghost text-sm">
-                ← Clase {anterior.numero}
+              <Link href={`${base}/clases/${anterior.id}`} className={claseBoton("secundario")}>
+                <ChevronLeft aria-hidden className="size-4 shrink-0" />
+                Clase {anterior.numero}
               </Link>
             ) : null}
             {siguiente ? (
-              <Link href={`${base}/clases/${siguiente.id}`} className="fo-btn fo-btn-ghost text-sm">
-                Clase {siguiente.numero} →
+              <Link href={`${base}/clases/${siguiente.id}`} className={claseBoton("secundario")}>
+                Clase {siguiente.numero}
+                <ChevronRight aria-hidden className="size-4 shrink-0" />
               </Link>
             ) : null}
           </>
@@ -65,7 +69,7 @@ export default async function ClasePlanificadaPage({ params }: { params: Promise
       />
 
       <div>
-        <BotonCuadernillo href={`${base}/cuadernillo?clase=${clase.id}`} texto="Descargar esta clase (PDF)" />
+        <BotonCuadernillo href={`${base}/cuadernillo?clase=${clase.id}`} texto="Descargar esta clase (PDF)" className={claseBoton("secundario")} />
       </div>
 
       <Materiales

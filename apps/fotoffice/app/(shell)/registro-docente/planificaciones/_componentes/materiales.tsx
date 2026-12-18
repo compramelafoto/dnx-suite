@@ -1,7 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ExternalLink, Paperclip, Plus, Upload } from "lucide-react";
+import { Boton, claseBoton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { MAX_MATERIALES_POR_LUGAR, validarArchivoMaterial, type DestinoMaterial } from "@/lib/registro-docente/planificacion";
+import { AYUDA_CAMPO, CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
 import {
   agregarMaterialTextoAction,
   borrarMaterialAction,
@@ -50,25 +56,28 @@ export function Materiales({
   const esUnidad = "unidadId" in destino;
   const lleno = materiales.length >= MAX_MATERIALES_POR_LUGAR;
   return (
-    <section className={esUnidad ? "space-y-3 rounded border border-[var(--fo-border)] p-3" : "fo-card space-y-4 p-5"}>
-      {esUnidad ? <h3 className="font-semibold">{titulo}</h3> : <h2 className="text-lg font-semibold">{titulo}</h2>}
+    <Tarjeta titulo={titulo} punto="celeste" className="space-y-3">
       {materiales.length ? (
-        <ul className="divide-y rounded border border-[var(--fo-border)]">
+        <ul className="divide-y divide-[var(--doc-borde)] rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)]">
           {materiales.map((m) => (
             <FilaMaterial key={m.id} pid={pid} destino={destino} material={m} puedeEditar={puedeEditar} />
           ))}
         </ul>
       ) : (
-        <p className="text-sm text-[var(--fo-muted)]">{esUnidad ? "Todavía no hay material en esta unidad." : "Todavía no hay material en esta clase."}</p>
+        <Vacio
+          icono={Paperclip}
+          titulo={esUnidad ? "Todavía no hay material en esta unidad" : "Todavía no hay material en esta clase"}
+          texto={puedeEditar ? "Subí un PDF o una imagen, o agregá un enlace o una referencia." : "Cuando se cargue, va a aparecer acá."}
+        />
       )}
       {puedeEditar ? (
         lleno ? (
-          <p className="fo-helper">Llegaste al máximo de {MAX_MATERIALES_POR_LUGAR} materiales por {esUnidad ? "unidad" : "clase"}.</p>
+          <p className={AYUDA_CAMPO}>Llegaste al máximo de {MAX_MATERIALES_POR_LUGAR} materiales por {esUnidad ? "unidad" : "clase"}.</p>
         ) : (
           <AgregarMaterial pid={pid} destino={destino} />
         )
       ) : null}
-    </section>
+    </Tarjeta>
   );
 }
 
@@ -80,13 +89,21 @@ function FilaMaterial({ pid, destino, material: m, puedeEditar }: { pid: string;
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <span className="mr-2 rounded bg-[var(--fo-surface-muted)] px-1.5 py-0.5 text-xs">{TIPO[m.tipo] ?? m.tipo}</span>
+          <Etiqueta tono="piedra" className="mr-2">
+            {TIPO[m.tipo] ?? m.tipo}
+          </Etiqueta>
           <span className="font-medium">{m.titulo}</span>
-          {detalle ? <span className="block break-words text-sm text-[var(--fo-muted)]">{detalle}</span> : null}
+          {detalle ? <span className="block break-words text-sm text-[var(--doc-texto-2)]">{detalle}</span> : null}
         </div>
         <div className="flex items-center gap-1">
           {href ? (
-            <a href={href} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-secondary text-xs">
+            <a
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={claseBoton("secundario")}
+            >
+              <ExternalLink aria-hidden className="size-4 shrink-0" />
               Ver
             </a>
           ) : null}
@@ -163,7 +180,7 @@ function AgregarMaterial({ pid, destino }: { pid: string; destino: DestinoMateri
   }
 
   return (
-    <form onSubmit={enviar} className="grid gap-3 rounded border border-[var(--fo-border)] p-3">
+    <form onSubmit={enviar} className="grid gap-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] p-3">
       <div role="radiogroup" aria-label="Tipo de material" className="flex flex-wrap gap-2">
         {(["ARCHIVO", "ENLACE", "REFERENCIA"] as const).map((t) => (
           <button
@@ -175,7 +192,7 @@ function AgregarMaterial({ pid, destino }: { pid: string; destino: DestinoMateri
               setModo(t);
               setError(null);
             }}
-            className={`rounded-full border px-3 py-1.5 text-sm ${modo === t ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] font-medium" : "border-[var(--fo-border)] text-[var(--fo-muted)]"}`}
+            className={`min-h-10 rounded-full border px-3 py-1.5 text-sm transition-colors duration-200 motion-reduce:transition-none sm:min-h-0 ${modo === t ? "border-[var(--doc-primario)] bg-[var(--doc-primario-suave)] font-semibold text-[var(--doc-primario)]" : "border-[var(--doc-borde-campo)] text-[var(--doc-texto-2)] hover:bg-[var(--doc-barra)]"}`}
           >
             {t === "ARCHIVO" ? "Subir un archivo" : t === "ENLACE" ? "Agregar un enlace" : "Agregar una referencia"}
           </button>
@@ -183,53 +200,53 @@ function AgregarMaterial({ pid, destino }: { pid: string; destino: DestinoMateri
       </div>
 
       <label>
-        <span className="fo-label">Título {modo === "ARCHIVO" ? "(opcional: si no, va el nombre del archivo)" : ""}</span>
+        <span className={ETIQUETA_CAMPO}>Título {modo === "ARCHIVO" ? "(opcional: si no, va el nombre del archivo)" : ""}</span>
         <input
           required={modo !== "ARCHIVO"}
           maxLength={160}
           value={titulo}
           onChange={(e) => setTitulo(e.target.value)}
           placeholder={modo === "REFERENCIA" ? "Manual de Historia" : "Línea de tiempo"}
-          className="fo-input w-full"
+          className={CAMPO}
         />
       </label>
 
       {modo === "ARCHIVO" ? (
         <label>
-          <span className="fo-label">Archivo</span>
+          <span className={ETIQUETA_CAMPO}>Archivo</span>
           <input
             ref={entrada}
             type="file"
             accept="application/pdf,image/jpeg,image/png,image/webp"
             onChange={(e) => elegirArchivo(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm"
+            className="block min-h-10 w-full text-[13px] text-[var(--doc-texto-2)] file:mr-2 file:min-h-10 file:cursor-pointer file:rounded-[var(--doc-radio-campo)] file:border file:border-solid file:border-[var(--doc-borde-campo)] file:bg-[var(--doc-superficie)] file:px-3 file:text-[13px] file:font-semibold file:text-[var(--doc-texto-boton)] sm:min-h-0 sm:file:min-h-8"
           />
-          <span className="fo-helper">PDF hasta 20 MB o imagen (JPG, PNG, WebP) hasta 8 MB.</span>
+          <span className={`mt-1 block ${AYUDA_CAMPO}`}>PDF hasta 20 MB o imagen (JPG, PNG, WebP) hasta 8 MB.</span>
         </label>
       ) : modo === "ENLACE" ? (
         <label>
-          <span className="fo-label">Enlace</span>
-          <input required type="url" maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className="fo-input w-full" />
+          <span className={ETIQUETA_CAMPO}>Enlace</span>
+          <input required type="url" maxLength={2000} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={CAMPO} />
         </label>
       ) : (
         <label>
-          <span className="fo-label">Referencia</span>
+          <span className={ETIQUETA_CAMPO}>Referencia</span>
           <input
             required
             maxLength={500}
             value={referencia}
             onChange={(e) => setReferencia(e.target.value)}
             placeholder="Manual Kapelusz 4°, págs. 92-93"
-            className="fo-input w-full"
+            className={CAMPO}
           />
         </label>
       )}
 
       <div className="flex flex-wrap items-center gap-3">
-        <button className="fo-btn fo-btn-primary text-sm" disabled={pendiente}>
+        <Boton type="submit" variante="primario" icono={modo === "ARCHIVO" ? Upload : Plus} disabled={pendiente}>
           {pendiente ? "Guardando…" : modo === "ARCHIVO" ? "Subir" : "Agregar"}
-        </button>
-        {estado ? <span className="text-sm text-[var(--fo-muted)]">{estado}</span> : null}
+        </Boton>
+        {estado ? <span className="text-[13px] text-[var(--doc-texto-2)]">{estado}</span> : null}
       </div>
       <MensajeError error={error} />
     </form>

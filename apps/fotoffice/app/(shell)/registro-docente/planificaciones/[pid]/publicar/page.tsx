@@ -1,6 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { FileX } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { Ayuda } from "@/components/docente/ayuda";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { versionesDeMiPlanificacion } from "@/lib/registro-docente/biblioteca-servidor";
@@ -36,33 +40,32 @@ export default async function PublicarPage({ params }: { params: Promise<{ pid: 
 
   return (
     <div className="space-y-6">
-      <Link href={`/registro-docente/planificaciones/${plan.id}`} className="text-sm text-[var(--fo-muted)]">
+      <Link href={`/registro-docente/planificaciones/${plan.id}`} className="text-sm text-[var(--doc-texto-2)]">
         ← {plan.titulo}
       </Link>
-      <PageHeader
-        title="Publicar en la biblioteca"
-        description="Se publica una foto de la planificación como está hoy: si después la cambiás, la versión publicada no cambia (podés publicar otra). Tus notas privadas nunca se publican."
-      />
+      <PageHeader title="Publicar en la biblioteca" />
+      <Ayuda resumen="Se publica una foto de la planificación como está hoy. Tus notas privadas nunca se publican.">
+        Si después la cambiás, la versión publicada no cambia: podés publicar otra cuando quieras.
+      </Ayuda>
 
       {totalClases === 0 ? (
-        <div className="fo-card p-5 text-sm text-[var(--fo-muted)]">La planificación todavía no tiene clases. Cargá al menos una antes de publicarla.</div>
+        <Vacio icono={FileX} titulo="La planificación todavía no tiene clases" texto="Cargá al menos una antes de publicarla." />
       ) : (
         <PublicarVersion pid={plan.id} autorInicial={user.name ?? ""} descripcionInicial={plan.descripcion ?? ""} archivos={archivos} />
       )}
 
-      <section className="fo-card space-y-3 p-5">
-        <h2 className="text-lg font-semibold">Versiones publicadas</h2>
+      <Tarjeta titulo="Versiones publicadas" punto="celeste">
         {versiones.length === 0 ? (
-          <p className="text-sm text-[var(--fo-muted)]">Todavía no publicaste ninguna versión de esta planificación.</p>
+          <p className="text-sm text-[var(--doc-texto-2)]">Todavía no publicaste ninguna versión de esta planificación.</p>
         ) : (
           <ul className="space-y-3">
             {versiones.map((v) => (
-              <li key={v.id} className="space-y-2 border-t border-[var(--fo-border)] pt-3 text-sm first:border-t-0 first:pt-0">
+              <li key={v.id} className="space-y-2 border-t border-[var(--doc-borde)] pt-3 text-sm first:border-t-0 first:pt-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     <strong>Versión {v.numero}</strong> · {fechaCorta(v.publicadaAt)} · {VISIBILIDAD[v.visibilidad] ?? v.visibilidad} · copiada {v.copias}{" "}
                     {v.copias === 1 ? "vez" : "veces"}
-                    {v.retiradaAt ? <span className="text-[var(--fo-muted)]"> · retirada el {fechaCorta(v.retiradaAt)}</span> : null}
+                    {v.retiradaAt ? <span className="text-[var(--doc-texto-2)]"> · retirada el {fechaCorta(v.retiradaAt)}</span> : null}
                   </span>
                   {v.retiradaAt ? null : <RetirarVersion versionId={v.id} pid={plan.id} />}
                 </div>
@@ -71,7 +74,7 @@ export default async function PublicarPage({ params }: { params: Promise<{ pid: 
             ))}
           </ul>
         )}
-      </section>
+      </Tarjeta>
     </div>
   );
 }

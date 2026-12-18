@@ -340,6 +340,20 @@ describe("resolveFotofficePostLoginDestination — estudiante que vuelve a su en
     expect(borrarContinuidadEstudianteMock).toHaveBeenCalled();
   });
 
+  it("el enlace de un TP (`next` o cookie) también lo devuelve ahí, aunque ya esté vinculado", async () => {
+    userFindUniqueMock.mockResolvedValueOnce(nueva);
+    workspaceMembershipFindManyMock.mockResolvedValue([]);
+    estudianteFindFirstMock.mockResolvedValue({ id: "e1" });
+    const conNext = await resolveFotofficePostLoginDestination({ userId: 6, next: "/estudiantes/tp/ABCD2345" });
+    expect(conNext).toEqual({ path: "/estudiantes/tp/ABCD2345", workspaceId: null });
+
+    userFindUniqueMock.mockResolvedValueOnce(nueva);
+    leerContinuidadEstudianteMock.mockResolvedValue("/estudiantes/tp/ABCD2345");
+    const conCookie = await resolveFotofficePostLoginDestination({ userId: 6 });
+    expect(conCookie).toEqual({ path: "/estudiantes/tp/ABCD2345", workspaceId: null });
+    expect(borrarContinuidadEstudianteMock).toHaveBeenCalled();
+  });
+
   it("un `next` inseguro se ignora y sigue el camino de siempre", async () => {
     for (const next of ["//evil.com", "/estudiantes/../workspace", "https://evil.com/estudiantes/x", "/estudiantes/%2e%2e/workspace"]) {
       userFindUniqueMock.mockResolvedValueOnce(nueva);

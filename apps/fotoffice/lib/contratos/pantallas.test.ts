@@ -89,10 +89,11 @@ describe("pantallas de Contratos: fuente", () => {
   });
 
   it("aparece en el menú de Configuración y en la página de Configuración con el módulo encendido", () => {
-    const nav = leer("components/shell/shell-nav.tsx");
+    // La sección Institución del menú sale de `lib/shell/items-institucion.ts`.
+    const nav = leer("lib/shell/items-institucion.ts");
     const i = nav.indexOf('"/workspace/configuracion/contratos"');
-    expect(i).toBeGreaterThan(nav.indexOf("const institucion"));
-    expect(nav.lastIndexOf("...(ve(CONTRACTS_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("const institucion"));
+    expect(i).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
+    expect(nav.lastIndexOf("...(ve(CONTRACTS_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
     const cfg = leer("app/workspace/configuracion/page.tsx");
     expect(cfg).toContain('"/workspace/configuracion/contratos"');
     expect(cfg).toContain("contratosVisible ?");

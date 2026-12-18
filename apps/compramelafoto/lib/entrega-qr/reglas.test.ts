@@ -7,6 +7,7 @@ import {
   efectoDeAbrir,
   nombreAbreviado,
   nombreDeRespaldoDelAlumno,
+  puedeVerDiseno,
   veDisenos,
   veFotos,
   type Actor,
@@ -22,6 +23,7 @@ function datos(parcial: Partial<DatosParaActor> = {}): DatosParaActor {
     schoolId: null,
     escuelasDeLaSesion: [],
     lab: { labId: null, cookieValida: false },
+    equipo: null,
     ...parcial,
   };
 }
@@ -193,5 +195,50 @@ describe("nombreDeRespaldoDelAlumno", () => {
     assert.equal(nombreDeRespaldoDelAlumno("+54 9 341 555 1234"), "");
     assert.equal(nombreDeRespaldoDelAlumno("  "), "");
     assert.equal(nombreDeRespaldoDelAlumno(null), "");
+  });
+});
+
+describe("actor EQUIPO (celular vinculado del estudio)", () => {
+  const comun = (statusComun: string): Reglas => ({
+    tipo: "COMUN", paso: "PREPARACION", pasoEscolar: null, retiraCliente: false, statusComun,
+  });
+  const escolar = (pasoEscolar: string): Reglas => ({
+    tipo: "ESCOLAR_TIENDA", paso: "PREPARACION", pasoEscolar, retiraCliente: false, statusComun: null,
+  });
+  it("celular del dueño sin sesión es EQUIPO", () => {
+    assert.equal(actorDelQr(datos({ sesion: null, duenoId: 7, equipo: { fotografoId: 7 } })), "EQUIPO");
+  });
+  it("celular de otro fotógrafo es anónimo", () => {
+    assert.equal(actorDelQr(datos({ sesion: null, duenoId: 7, equipo: { fotografoId: 8 } })), "ANONIMO");
+  });
+  it("la sesión del dueño gana al celular", () => {
+    assert.equal(actorDelQr(datos({ sesion: sesion(7), duenoId: 7, equipo: { fotografoId: 7 } })), "FOTOGRAFO");
+  });
+  it("EQUIPO gana a CLIENTE", () => {
+    assert.equal(actorDelQr(datos({ sesion: sesion(20), duenoId: 7, equipo: { fotografoId: 7 } })), "EQUIPO");
+  });
+  it("acciones EQUIPO en pedido común: sólo LISTO", () => {
+    assert.deepEqual(accionesPermitidas("EQUIPO", comun("READY")), ["LISTO"]);
+    assert.deepEqual(accionesPermitidas("EQUIPO", comun("READY_TO_PICKUP")), []);
+  });
+  it("acciones EQUIPO en pedido escolar: sólo LISTO", () => {
+    assert.deepEqual(accionesPermitidas("EQUIPO", escolar("PARA_IMPRIMIR")), ["LISTO"]);
+    assert.deepEqual(accionesPermitidas("EQUIPO", escolar("PARA_ENTREGAR")), []);
+  });
+  it("EQUIPO ve diseños y fotos", () => {
+    assert.equal(veDisenos("EQUIPO"), true);
+    assert.equal(veFotos("EQUIPO"), true);
+  });
+});
+
+describe("puedeVerDiseno", () => {
+  it("ADMIN, FOTOGRAFO y EQUIPO ven un diseño que va en el pedido", () => {
+    for (const a of ["ADMIN", "FOTOGRAFO", "EQUIPO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5, 9], 9), true);
+  });
+  it("un diseño ajeno al pedido no se ve", () => {
+    for (const a of ["ADMIN", "FOTOGRAFO", "EQUIPO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5, 9], 6), false);
+  });
+  it("LAB, ESCUELA, CLIENTE y ANONIMO no ven diseños", () => {
+    for (const a of ["LAB", "ESCUELA", "CLIENTE", "ANONIMO"] as Actor[]) assert.equal(puedeVerDiseno(a, [5], 5), false);
   });
 });

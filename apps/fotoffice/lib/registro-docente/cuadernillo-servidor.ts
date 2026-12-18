@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@repo/db";
 import { MAX_BYTES_CUADERNILLO, armarCuadernillo, bytesDeArchivos, type ClaseCuadernillo, type EntradaCuadernillo, type MaterialCuadernillo } from "./cuadernillo";
+import { firmaOpciones, type OpcionesExportar } from "./exportar-opciones";
 import { guardarArchivoMaterial, leerArchivoMaterial, tamanoMaterial, urlDescargaMaterial } from "./plan-almacen";
 import { obtenerPlanificacion, type PlanCompleto } from "./plan-servidor";
 
@@ -11,7 +12,7 @@ import { obtenerPlanificacion, type PlanCompleto } from "./plan-servidor";
  */
 
 /** Subir el número cuando cambie el diseño del PDF: invalida todo lo guardado. */
-const VERSION_FORMATO = "cuadernillo-v1";
+const VERSION_FORMATO = "cuadernillo-v2";
 
 const MENSAJE_GRANDE = "El cuadernillo completo es demasiado grande; bajalo clase por clase";
 const MENSAJE_ERROR = "No pudimos armar el cuadernillo. Probá de nuevo en un rato.";
@@ -51,9 +52,37 @@ export function entradaDesdePlan(plan: PlanCompleto, portada: EntradaCuadernillo
         materiales: c.materiales.map(materialParaCuadernillo).filter((m): m is MaterialCuadernillo => m !== null),
       }));
     if (claseId && clases.length === 0) continue;
-    unidades.push({ titulo: u.titulo, clases });
+    unidades.push({ titulo: u.titulo, descripcion: u.descripcion, clases });
   }
-  return { portada, unidades };
+  return { portada, presentacion: plan.descripcion, unidades };
+}
+
+/**
+ * Agrega a la entrada lo que sólo ve la docente (TP modelo y notas privadas), y únicamente si lo
+ * marcó en el diálogo. Con las casillas apagadas no viaja ni al armado del PDF.
+ */
+export function agregarPrivadoDeLaDocente(entrada: EntradaCuadernillo, plan: PlanCompleto, opciones: OpcionesExportar): EntradaCuadernillo {
+  const { tpModelo, notasPrivadas } = opciones.secciones;
+  if (!tpModelo && !notasPrivadas) return entrada;
+  type ClasePlan = PlanCompleto["unidades"][number]["clases"][number];
+  // El número de clase es único en todo el plan (ver `numerarClases`).
+  const porNumero = new Map<number, ClasePlan>();
+  for (const u of plan.unidades) for (const c of u.clases) porNumero.set(c.numero, c);
+  return {
+    ...entrada,
+    unidades: entrada.unidades.map((u) => ({
+      ...u,
+      clases: u.clases.map((c) => {
+        const origen = porNumero.get(c.numero);
+        if (!origen) return c;
+        return {
+          ...c,
+          tpModelo: tpModelo ? origen.tpModelo : null,
+          notasPrivadas: notasPrivadas ? origen.notasPrivadas : null,
+        };
+      }),
+    })),
+  };
 }
 
 export async function cuadernilloListo(
@@ -61,11 +90,12 @@ export async function cuadernilloListo(
   entrada: EntradaCuadernillo,
   huellaContenido: string[],
   nombreDescarga: string,
+  opciones?: OpcionesExportar,
 ): Promise<ResultadoCuadernillo> {
-  if (bytesDeArchivos(entrada) > MAX_BYTES_CUADERNILLO) return { ok: false, status: 413, error: MENSAJE_GRANDE };
-  const clave = claveCuadernillo(workspaceId, huellaCuadernillo([VERSION_FORMATO, ...huellaContenido]));
+  if (bytesDeArchivos(entrada, opciones) > MAX_BYTES_CUADERNILLO) return { ok: false, status: 413, error: MENSAJE_GRANDE };
+  const clave = claveCuadernillo(workspaceId, huellaCuadernillo([VERSION_FORMATO, ...huellaContenido, ...(opciones ? [`opciones:${firmaOpciones(opciones)}`] : [])]));
   if ((await tamanoMaterial(clave)) === null) {
-    const pdf = await armarCuadernillo(entrada, leerArchivoMaterial);
+    const pdf = await armarCuadernillo(entrada, leerArchivoMaterial, opciones);
     await guardarArchivoMaterial(clave, pdf, "application/pdf");
   }
   return { ok: true, url: await urlDescargaMaterial(clave, nombreDescarga) };
@@ -73,7 +103,16 @@ export async function cuadernilloListo(
 
 const iso = (d: Date) => d.toISOString();
 
-export async function cuadernilloDeLaDocente(workspaceId: string, planificacionId: string, claseId?: string): Promise<ResultadoCuadernillo> {
+/**
+ * `opciones` llega desde el diálogo «Exportar a PDF» (estilo y secciones). Sin opciones es la descarga
+ * de siempre (botón por clase): estilo y secciones por defecto.
+ */
+export async function cuadernilloDeLaDocente(
+  workspaceId: string,
+  planificacionId: string,
+  claseId?: string,
+  opciones?: OpcionesExportar,
+): Promise<ResultadoCuadernillo> {
   const noExiste: ResultadoCuadernillo = { ok: false, status: 404, error: "No encontramos la planificación" };
   try {
     // Primero la huella y después el contenido: si alguien edita en el medio, queda guardado contenido
@@ -100,24 +139,26 @@ export async function cuadernilloDeLaDocente(workspaceId: string, planificacionI
     const nombre = branding?.commercialName || espacio?.name || "";
     const lineas = [`${plan.materia} · ${plan.anio}`, ...(nombre ? [`Prof. ${nombre}`] : []), "Planificación"];
     const portada = { titulo: plan.titulo, lineas };
-    const entrada = entradaDesdePlan(plan, portada, claseId);
-    if (!entrada) return noExiste;
+    const base = entradaDesdePlan(plan, portada, claseId);
+    if (!base) return noExiste;
+    const entrada = opciones ? agregarPrivadoDeLaDocente(base, plan, opciones) : base;
 
     const huella = [
       `plan:${cabecera.id}:${iso(cabecera.updatedAt)}`,
       ...unidadesHuella.map((u) => `u:${u.id}:${iso(u.updatedAt)}`),
-      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}`),
+      // El «Clase N» impreso depende de las clases anteriores: va en la huella de la clase suelta.
+      ...clasesHuella.map((c) => `c:${c.id}:${iso(c.updatedAt)}${claseId ? `:${entrada.unidades[0].clases[0].numero}` : ""}`),
       ...materiales.map((m) => `m:${m.id}:${iso(m.createdAt)}:${m.orden}:${m.titulo}:${m.clave ?? ""}:${m.tamano ?? ""}:${m.url ?? ""}:${m.referencia ?? ""}`),
       `portada:${portada.titulo}|${lineas.join("|")}`,
       `clase:${claseId ?? "todas"}`,
     ];
 
-    let nombreDescarga = `Cuadernillo - ${plan.titulo}.pdf`;
+    let nombreDescarga = opciones ? `Planificación - ${plan.titulo}.pdf` : `Cuadernillo - ${plan.titulo}.pdf`;
     if (claseId) {
       const c = entrada.unidades[0].clases[0];
       nombreDescarga = `Clase ${c.numero} - ${c.titulo}.pdf`;
     }
-    return await cuadernilloListo(workspaceId, entrada, huella, nombreDescarga);
+    return await cuadernilloListo(workspaceId, entrada, huella, nombreDescarga, opciones);
   } catch (err) {
     console.error("[cuadernillo] no se pudo armar", err);
     return { ok: false, status: 500, error: MENSAJE_ERROR };

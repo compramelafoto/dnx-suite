@@ -454,8 +454,8 @@ export async function obtenerPlanificacion(workspaceId: string, id: string) {
   const plan = await prisma.docentePlanificacion.findFirst({ where: { id, workspaceId } });
   if (!plan) return null;
   const [unidades, clases] = await Promise.all([
-    prisma.docentePlanUnidad.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
-    prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
+    prisma.docentePlanUnidad.findMany({ where: { planificacionId: id }, orderBy: [{ orden: "asc" }, { id: "asc" }] }),
+    prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: [{ orden: "asc" }, { id: "asc" }] }),
   ]);
   const materiales = await prisma.docentePlanMaterial.findMany({
     where: { OR: [{ claseId: { in: clases.map((c) => c.id) } }, { unidadId: { in: unidades.map((u) => u.id) } }] },
@@ -506,8 +506,8 @@ export async function copiarPlanificacion(workspaceId: string, id: string, titul
   const plan = await planDelEspacio(workspaceId, id);
   const tituloNuevo = exigirTitulo(titulo);
   const [unidades, clases] = await Promise.all([
-    prisma.docentePlanUnidad.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
-    prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: { orden: "asc" } }),
+    prisma.docentePlanUnidad.findMany({ where: { planificacionId: id }, orderBy: [{ orden: "asc" }, { id: "asc" }] }),
+    prisma.docentePlanClase.findMany({ where: { planificacionId: id }, orderBy: [{ orden: "asc" }, { id: "asc" }] }),
   ]);
   const [materiales, bancoOriginal] = await Promise.all([
     prisma.docentePlanMaterial.findMany({

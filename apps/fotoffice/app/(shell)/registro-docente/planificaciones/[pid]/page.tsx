@@ -1,10 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Upload } from "lucide-react";
+import { Ayuda } from "@/components/docente/ayuda";
 import { PageHeader } from "@/components/page-header";
+import { claseBoton } from "@/components/docente/boton";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { listarPlanificaciones, obtenerPlanificacion } from "@/lib/registro-docente/plan-servidor";
 import { NOMBRE_NIVEL, type NivelEducativo } from "@/lib/registro-docente/planificacion";
-import { BotonCuadernillo } from "../_componentes/boton-cuadernillo";
+import { ExportarPdf } from "../_componentes/exportar-pdf";
 import { BorrarPlanificacion } from "../_componentes/borrar-planificacion";
 import { CopiarPlanificacion } from "../_componentes/copiar-planificacion";
 import { DatosPlanificacion } from "../_componentes/datos-planificacion";
@@ -20,6 +23,19 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
   if (!plan) redirect("/registro-docente/planificaciones");
   const cursos = (await listarPlanificaciones(workspace.id)).find((p) => p.id === pid)?.cursos ?? [];
   const totalClases = plan.unidades.reduce((s, u) => s + u.clases.length, 0);
+  const todas = plan.unidades.flatMap((u) => u.clases);
+  // Sólo si cada sección tiene algo (nunca el texto): el diálogo avisa cuáles están vacías.
+  const conContenido = {
+    descripcionPlan: Boolean(plan.descripcion?.trim()),
+    descripcionUnidad: plan.unidades.some((u) => Boolean(u.descripcion?.trim())),
+    temas: todas.some((c) => Boolean(c.temas.trim())),
+    tarea: todas.some((c) => Boolean(c.tarea?.trim())),
+    paraTraer: todas.some((c) => Boolean(c.paraTraer?.trim())),
+    tpModelo: todas.some((c) => c.tpModelo !== null),
+    materiales: todas.some((c) => c.materiales.length > 0),
+    archivos: todas.some((c) => c.materiales.some((m) => m.tipo === "ARCHIVO")),
+    notasPrivadas: todas.some((c) => Boolean(c.notasPrivadas?.trim())),
+  };
 
   // Al cliente va sólo lo que muestra la lista (sin notas privadas ni claves de archivos).
   const unidades: UnidadResumen[] = plan.unidades.map((u) => ({
@@ -49,7 +65,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <Link href="/registro-docente/planificaciones" className="text-sm text-[var(--fo-muted)]">
+      <Link href="/registro-docente/planificaciones" className="text-sm text-[var(--doc-texto-2)]">
         ← Planificaciones
       </Link>
       <PageHeader
@@ -57,16 +73,17 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
         actions={
           <>
-            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos`} className="fo-btn fo-btn-secondary text-sm">
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos`} className={claseBoton("secundario")}>
               Recursos
             </Link>
-            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos#banco`} className="fo-btn fo-btn-secondary text-sm">
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos#banco`} className={claseBoton("secundario")}>
               Banco de consignas
             </Link>
-            <BotonCuadernillo href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} texto="Descargar cuadernillo completo (PDF)" />
+            <ExportarPdf href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} conContenido={conContenido} />
             {puedeEditar ? (
               <>
-                <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className="fo-btn fo-btn-secondary text-sm">
+                <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>
+                  <Upload aria-hidden className="size-4 shrink-0" />
                   Publicar en la biblioteca
                 </Link>
                 <CopiarPlanificacion pid={plan.id} titulo={plan.titulo} />
@@ -78,7 +95,7 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
 
       {cursos.length ? (
         <p className="text-sm">
-          <span className="text-[var(--fo-muted)]">La siguen: </span>
+          <span className="text-[var(--doc-texto-2)]">La siguen: </span>
           {cursos.map((c, i) => (
             <span key={c.id}>
               {i ? ", " : ""}
@@ -91,8 +108,15 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
       ) : null}
 
       {puedeEditar ? (
-        <details className="fo-card p-5">
-          <summary className="cursor-pointer font-semibold">Datos de la planificación</summary>
+        <Ayuda resumen="Arrastrá desde la manija para reordenar unidades y clases. Todo se guarda solo.">
+          Para pasar una clase a otra unidad, abrí el ⋯ de la clase y elegí «Mover a otra unidad…»: queda al final de esa
+          unidad. Tocá el título de una clase para cargar sus temas, la tarea, el TP y el material.
+        </Ayuda>
+      ) : null}
+
+      {puedeEditar ? (
+        <details className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4">
+          <summary className="flex min-h-10 cursor-pointer items-center text-[14.5px] font-bold text-[var(--doc-texto)] sm:min-h-0">Datos de la planificación</summary>
           <div className="mt-3">
             <DatosPlanificacion
               pid={plan.id}

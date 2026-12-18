@@ -1,3 +1,8 @@
+import { BookOpen, ExternalLink } from "lucide-react";
+import { claseBoton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import type { verVersion } from "@/lib/registro-docente/biblioteca-servidor";
 import { NOMBRE_TIPO_DOCUMENTO, type TipoDocumento } from "@/lib/registro-docente/banco";
 import { tituloConTipo } from "@/lib/registro-docente/documento-maqueta";
@@ -100,31 +105,27 @@ export function aVista(v: Version): VersionVista {
 /** Contenido completo de una versión, sólo para leer. `baseArchivo` + `/n` abre el archivo n. */
 export function ContenidoVersion({ version, baseArchivo }: { version: VersionVista; baseArchivo: string }) {
   if (version.unidades.length === 0) {
-    return <div className="fo-card p-5 text-sm text-[var(--fo-muted)]">Esta versión no tiene unidades.</div>;
+    return <Vacio icono={BookOpen} titulo="Esta versión no tiene unidades." texto="Quien la publicó todavía no le cargó contenido." />;
   }
   return (
     <div className="space-y-4">
       {version.documentosGenerales.length ? (
-        <section className="fo-card space-y-2 p-5 text-sm">
-          <h2 className="text-lg font-semibold">Documentos de toda la planificación</h2>
+        <Tarjeta titulo="Documentos de toda la planificación" punto="celeste" className="text-[13px]">
           <ListaDocumentos titulos={version.documentosGenerales} />
-        </section>
+        </Tarjeta>
       ) : null}
       {version.unidades.map((u, i) => (
-        <section key={i} className="fo-card space-y-4 p-5">
-          <div>
-            <h2 className="text-lg font-semibold">{u.titulo}</h2>
-            {u.descripcion ? <p className="whitespace-pre-line text-sm text-[var(--fo-muted)]">{u.descripcion}</p> : null}
-          </div>
+        <Tarjeta key={i} titulo={u.titulo} punto={i % 2 ? "celeste" : "verde"}>
+          {u.descripcion ? <p className="mb-3 whitespace-pre-line text-[13px] text-[var(--doc-texto-2)]">{u.descripcion}</p> : null}
           {u.materiales.length ? (
-            <div className="text-sm">
+            <div className="mb-3 text-[13px]">
               <Bloque titulo="Material de la unidad">
                 <ListaMateriales materiales={u.materiales} baseArchivo={baseArchivo} />
               </Bloque>
             </div>
           ) : null}
           {u.cantidadConsignas || u.documentos.length ? (
-            <div className="space-y-2 text-sm">
+            <div className="mb-3 space-y-2 text-[13px]">
               {u.cantidadConsignas ? (
                 <p>
                   <span className="font-medium">Banco de consignas:</span>{" "}
@@ -138,11 +139,14 @@ export function ContenidoVersion({ version, baseArchivo }: { version: VersionVis
               ) : null}
             </div>
           ) : null}
-          {u.clases.length === 0 ? <p className="text-sm text-[var(--fo-muted)]">Sin clases.</p> : null}
+          {u.clases.length === 0 ? <p className="text-[13px] text-[var(--doc-texto-2)]">Sin clases.</p> : null}
           {u.clases.map((c) => (
-            <article key={c.numero} className="space-y-3 border-t border-[var(--fo-border)] pt-3 text-sm">
-              <h3 className="font-semibold">
-                Clase {c.numero} · {c.titulo}
+            <article key={c.numero} className="space-y-3 border-t border-dashed border-[var(--doc-borde)] py-3 text-[13px] first-of-type:border-t-0 first-of-type:pt-0">
+              <h3 className="flex min-w-0 items-center gap-2 font-semibold text-[var(--doc-texto)]">
+                <Etiqueta tono="verde" className="shrink-0">
+                  Clase {c.numero}
+                </Etiqueta>
+                <span className="min-w-0 break-words">{c.titulo}</span>
               </h3>
               {c.temas.trim() ? (
                 <Bloque titulo="Temas">
@@ -164,7 +168,7 @@ export function ContenidoVersion({ version, baseArchivo }: { version: VersionVis
                   <ol className="list-decimal space-y-1 pl-5">
                     {c.tpModelo.consignas.map((x, j) => (
                       <li key={j}>
-                        {x.texto} <span className="text-[var(--fo-muted)]">({x.peso} %)</span>
+                        {x.texto} <span className="text-[var(--doc-texto-2)]">({x.peso} %)</span>
                       </li>
                     ))}
                   </ol>
@@ -172,7 +176,7 @@ export function ContenidoVersion({ version, baseArchivo }: { version: VersionVis
               ) : null}
             </article>
           ))}
-        </section>
+        </Tarjeta>
       ))}
     </div>
   );
@@ -187,11 +191,12 @@ function ListaMateriales({ materiales, baseArchivo }: { materiales: MaterialVist
           <li key={k} className="flex flex-wrap items-center justify-between gap-2">
             <span className="min-w-0">
               <span className="font-medium">{m.titulo}</span>
-              {m.tipo === "REFERENCIA" && m.referencia ? <span className="text-[var(--fo-muted)]"> · {m.referencia}</span> : null}
-              {m.tipo === "ARCHIVO" && m.nombreArchivo ? <span className="text-[var(--fo-muted)]"> · {m.nombreArchivo}</span> : null}
+              {m.tipo === "REFERENCIA" && m.referencia ? <span className="text-[var(--doc-texto-2)]"> · {m.referencia}</span> : null}
+              {m.tipo === "ARCHIVO" && m.nombreArchivo ? <span className="text-[var(--doc-texto-2)]"> · {m.nombreArchivo}</span> : null}
             </span>
             {href ? (
-              <a href={href} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-secondary text-xs">
+              <a href={href} target="_blank" rel="noopener noreferrer" className={claseBoton("secundario")}>
+                <ExternalLink aria-hidden className="size-4 shrink-0" />
                 Ver
               </a>
             ) : null}
@@ -215,7 +220,7 @@ function ListaDocumentos({ titulos }: { titulos: string[] }) {
 function Bloque({ titulo, children }: { titulo: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1">
-      <h4 className="font-medium text-[var(--fo-muted)]">{titulo}</h4>
+      <h4 className="text-xs font-semibold text-[var(--doc-texto-2)]">{titulo}</h4>
       {children}
     </div>
   );

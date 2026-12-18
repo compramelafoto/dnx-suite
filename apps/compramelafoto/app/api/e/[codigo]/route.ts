@@ -69,7 +69,7 @@ export async function POST(req: NextRequest, ctx: Ctx) {
     if (!accionesPermitidas(c.actor, c.p.reglas).includes(accion)) {
       return responder({ ok: false, error: NO_PODES }, 403);
     }
-    const hecho = await ejecutarAccion(c.p, c.actor, accion, userIdParaElHistorial(c.actor, c.p, c.sesion));
+    const hecho = await ejecutarAccion(c.p, c.actor, accion, userIdParaElHistorial(c.actor, c.p, c.sesion), c.dispositivo);
     if (!hecho.ok) return responder({ ok: false, error: hecho.error }, 409);
 
     // Se vuelve a leer: devuelve el estado de ahora.

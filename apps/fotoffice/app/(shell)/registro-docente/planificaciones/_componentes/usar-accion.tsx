@@ -30,7 +30,7 @@ export function useAccion() {
 
 export function MensajeError({ error }: { error: string | null }) {
   return error ? (
-    <p role="alert" className="fo-alert-error text-sm">
+    <p role="alert" className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-peligro-suave)] px-3 py-2 text-[13px] text-[var(--doc-peligro)]">
       {error}
     </p>
   ) : null;

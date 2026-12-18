@@ -81,6 +81,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "invitacion",
   "login",
   "members",
+  // La cuenta corriente de cada persona del equipo (lib/cuentas).
+  "mi-cuenta",
   "onboarding",
   "pedidos",
   // Polaroid: el diseñador de polaroids (lib/polaroid).
