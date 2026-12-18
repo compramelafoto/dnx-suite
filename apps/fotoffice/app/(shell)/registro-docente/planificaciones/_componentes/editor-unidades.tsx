@@ -25,10 +25,11 @@ import {
   moverUnidadAction,
 } from "../planificacion-actions";
 import { useAvisoAlSalir, useBorrador } from "./autoguardado";
+import { Materiales, type MaterialVista } from "./materiales";
 import { MensajeError, useAccion } from "./usar-accion";
 
 export type ClaseResumen = { id: string; numero: number; titulo: string; temas: string; materiales: number; tieneTp: boolean; tieneTarea: boolean };
-export type UnidadResumen = { id: string; titulo: string; descripcion: string | null; clases: ClaseResumen[] };
+export type UnidadResumen = { id: string; titulo: string; descripcion: string | null; materiales: MaterialVista[]; clases: ClaseResumen[] };
 
 type Correr = ReturnType<typeof useAccion>["correr"];
 
@@ -194,6 +195,8 @@ function Unidad({
           accion={puedeEditar ? <AgregarClase pid={pid} unidadId={unidad.id} /> : null}
         />
       )}
+
+      <Materiales pid={pid} destino={{ unidadId: unidad.id }} materiales={unidad.materiales} puedeEditar={puedeEditar} titulo="Material de la unidad" />
     </section>
   );
 }

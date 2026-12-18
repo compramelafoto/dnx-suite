@@ -4,6 +4,8 @@
  * empaquetar para el navegador y las pantallas validan el archivo con `validarArchivoMaterial`.
  */
 
+import type { ConsignaValida, TipoDocumento } from "./banco";
+
 export const NIVELES = ["PRIMARIO", "SECUNDARIO", "TERCIARIO"] as const;
 export type NivelEducativo = (typeof NIVELES)[number];
 /** Nombre del nivel para mostrar. Vive acá (no en un componente cliente) para que lo usen también las páginas del servidor. */
@@ -14,7 +16,11 @@ export const NOMBRE_NIVEL: Record<NivelEducativo, string> = {
 };
 export const ESTADOS_AVANCE = ["COMPLETA", "PARCIAL", "SALTEADA"] as const;
 export const TIPOS_MATERIAL = ["ARCHIVO", "ENLACE", "REFERENCIA"] as const;
-export const MAX_MATERIALES_POR_CLASE = 20;
+/** Tope de materiales de una clase y también de una unidad. */
+export const MAX_MATERIALES_POR_LUGAR = 20;
+export const MAX_MATERIALES_POR_CLASE = MAX_MATERIALES_POR_LUGAR;
+/** Dónde cuelga un material: de una clase o de una unidad entera (nunca de las dos). */
+export type DestinoMaterial = { claseId: string } | { unidadId: string };
 
 export type EstadoAvance = (typeof ESTADOS_AVANCE)[number];
 export const ESTADO_AVANCE_ETIQUETA: Record<EstadoAvance, string> = {
@@ -118,16 +124,92 @@ export type MaterialPublicado =
   | { tipo: "ENLACE"; titulo: string; url: string }
   | { tipo: "REFERENCIA"; titulo: string; referencia: string };
 
+/**
+ * Dónde está un material dentro del contenido publicado: `n` es su posición en la lista de la unidad
+ * o de la clase (`clase` = posición de la clase dentro de su unidad). `unidad` (posición de la unidad)
+ * sólo aparece cuando el material es de otra unidad que la consigna que lo usa.
+ */
+export type MaterialRef = { lugar: "unidad"; n: number; unidad?: number } | { lugar: "clase"; clase: number; n: number; unidad?: number };
+
+/** Una consigna publicada, con su clave y sus respuestas esperadas (la biblioteca sólo la ven docentes). */
+export type ConsignaPublicada = ConsignaValida & {
+  /** Posición de la clase dentro de la unidad, o null si es de toda la unidad. */
+  clase: number | null;
+  materiales: { ref: MaterialRef; ubicacion: string | null }[];
+};
+
+/** `consigna` es la posición dentro de `consignas` de la misma unidad; `unidad` aparece sólo si la consigna es de otra. */
+export type ItemPublicado = { consigna: number; unidad?: number; puntaje: number | null } | { texto: string };
+/** En un documento de toda la planificación, cada consigna se busca por unidad y posición. */
+export type ItemGeneralPublicado = { unidad: number; consigna: number; puntaje: number | null } | { texto: string };
+
+/**
+ * `semilla` viaja para que la copia imprima las mismas versiones A a D que la autora. Es opcional:
+ * si falta, la copia sortea una nueva.
+ */
+export type DocumentoPublicado = {
+  tipo: TipoDocumento;
+  titulo: string;
+  instrucciones: string | null;
+  versiones: number;
+  semilla?: string;
+  items: ItemPublicado[];
+};
+export type DocumentoGeneralPublicado = Omit<DocumentoPublicado, "items"> & { items: ItemGeneralPublicado[] };
+
+/**
+ * Los campos del banco son opcionales: las versiones publicadas antes no los tienen y se siguen
+ * viendo y copiando igual (quien lee usa `?? []`).
+ */
 export type ContenidoVersion = {
   unidades: {
     titulo: string;
     descripcion: string | null;
     clases: { titulo: string; temas: string; tarea: string | null; paraTraer?: string | null; tpModelo: TpModelo | null; materiales: MaterialPublicado[] }[];
+    materiales?: MaterialPublicado[];
+    consignas?: ConsignaPublicada[];
+    documentos?: DocumentoPublicado[];
   }[];
+  documentosGenerales?: DocumentoGeneralPublicado[];
+};
+
+type MaterialDePlan = {
+  id: string;
+  orden: number;
+  tipo: string;
+  titulo: string;
+  clave: string | null;
+  nombreArchivo: string | null;
+  mime: string | null;
+  tamano: number | null;
+  url: string | null;
+  referencia: string | null;
+};
+
+/** Una consigna tal como sale de la base: los campos de `ConsignaValida` más dónde vive y sus enlaces. */
+export type ConsignaDePlan = ConsignaValida & {
+  id: string;
+  unidadId: string;
+  claseId: string | null;
+  orden: number;
+  archivadaAt: Date | null;
+  materiales: { materialId: string; ubicacion: string | null; orden: number }[];
+};
+
+export type DocumentoDePlan = {
+  id: string;
+  unidadId: string | null;
+  tipo: TipoDocumento;
+  titulo: string;
+  instrucciones: string | null;
+  versiones: number;
+  semilla: string;
+  orden: number;
+  items: { orden: number; consignaId: string | null; texto: string | null; puntaje: number | null }[];
 };
 
 export type PlanParaPublicar = {
-  unidades: { id: string; orden: number; titulo: string; descripcion: string | null }[];
+  unidades: { id: string; orden: number; titulo: string; descripcion: string | null; materiales?: MaterialDePlan[] }[];
   clases: {
     id: string;
     unidadId: string;
@@ -138,26 +220,39 @@ export type PlanParaPublicar = {
     paraTraer: string | null;
     tpModelo: unknown;
     notasPrivadas: string | null;
-    materiales: {
-      id: string;
-      orden: number;
-      tipo: string;
-      titulo: string;
-      clave: string | null;
-      nombreArchivo: string | null;
-      mime: string | null;
-      tamano: number | null;
-      url: string | null;
-      referencia: string | null;
-    }[];
+    materiales: MaterialDePlan[];
   }[];
+  consignas?: ConsignaDePlan[];
+  documentos?: DocumentoDePlan[];
 };
 
-type MaterialDePlan = PlanParaPublicar["clases"][number]["materiales"][number];
+const porOrden = <T extends { orden: number }>(xs: T[]): T[] => [...xs].sort((a, b) => a.orden - b.orden);
+
+/** Sólo los campos de `ConsignaValida`, uno por uno (nada de ids, fechas ni archivado). */
+function camposDeConsigna(c: ConsignaValida): ConsignaValida {
+  return {
+    tipo: c.tipo,
+    enunciado: c.enunciado,
+    puntaje: c.puntaje,
+    opciones: c.opciones ? [...c.opciones] : null,
+    correcta: c.correcta,
+    verdadera: c.verdadera,
+    pideJustificacion: c.pideJustificacion,
+    puntosJustificacion: c.puntosJustificacion,
+    respuestaJustificacion: c.respuestaJustificacion,
+    respuestaEsperada: c.respuestaEsperada,
+    renglones: c.renglones,
+    temas: c.temas,
+  };
+}
 
 /**
  * Arma la foto a publicar. `confirmados`: materialId → clave destino en la biblioteca. Un ARCHIVO no
  * confirmado pasa a REFERENCIA con `referencia = nombreArchivo ?? titulo`. Nunca incluye notasPrivadas.
+ *
+ * Consignas: se publican las no archivadas y, además, las archivadas que usa algún documento. Los
+ * enlaces y los ítems se escriben como posiciones dentro del contenido; si lo que apuntan no se
+ * publica (un enlace sin URL, un material que no existe), se descartan sin error.
  */
 export function armarContenidoVersion(
   plan: PlanParaPublicar,
@@ -183,28 +278,108 @@ export function armarContenidoVersion(
     return { tipo: "REFERENCIA", titulo: m.titulo, referencia: m.nombreArchivo ?? m.titulo };
   };
 
-  return {
-    unidades: [...plan.unidades]
-      .sort((a, b) => a.orden - b.orden)
-      .map((u) => ({
-        titulo: u.titulo,
-        descripcion: u.descripcion,
-        clases: plan.clases
-          .filter((c) => c.unidadId === u.id)
-          .sort((a, b) => a.orden - b.orden)
-          .map((c) => ({
-            titulo: c.titulo,
-            temas: c.temas,
-            tarea: c.tarea,
-            paraTraer: c.paraTraer,
-            tpModelo: leerTpModelo(c.tpModelo),
-            materiales: [...c.materiales]
-              .sort((a, b) => a.orden - b.orden)
-              .map(materialPublicado)
-              .filter((m): m is MaterialPublicado => m !== null),
-          })),
-      })),
+  const unidades = porOrden(plan.unidades);
+  const indiceUnidad = new Map(unidades.map((u, i) => [u.id, i]));
+  // Dónde quedó publicado cada material (materialId → unidad y lugar).
+  const lugarDeMaterial = new Map<string, { unidad: number; ref: MaterialRef }>();
+  const publicarLista = (materiales: MaterialDePlan[], ref: (n: number) => MaterialRef, unidad: number): MaterialPublicado[] => {
+    const salida: MaterialPublicado[] = [];
+    for (const m of porOrden(materiales)) {
+      const p = materialPublicado(m);
+      if (!p) continue;
+      lugarDeMaterial.set(m.id, { unidad, ref: ref(salida.length) });
+      salida.push(p);
+    }
+    return salida;
   };
+
+  const armadas = unidades.map((u, i) => {
+    const clases = porOrden(plan.clases.filter((c) => c.unidadId === u.id));
+    return {
+      unidad: u,
+      clases,
+      materiales: publicarLista(u.materiales ?? [], (n) => ({ lugar: "unidad", n }), i),
+      clasesPublicadas: clases.map((c, j) => ({
+        titulo: c.titulo,
+        temas: c.temas,
+        tarea: c.tarea,
+        paraTraer: c.paraTraer,
+        tpModelo: leerTpModelo(c.tpModelo),
+        materiales: publicarLista(c.materiales, (n) => ({ lugar: "clase", clase: j, n }), i),
+      })),
+    };
+  });
+
+  const documentos = porOrden(plan.documentos ?? []);
+  const usadas = new Set(documentos.flatMap((d) => d.items.flatMap((it) => (it.consignaId ? [it.consignaId] : []))));
+  // Dónde quedó publicada cada consigna (consignaId → unidad y posición).
+  const lugarDeConsigna = new Map<string, { unidad: number; consigna: number }>();
+  const consignasPorUnidad = armadas.map(({ unidad, clases }, i) => {
+    const publicadas: ConsignaPublicada[] = [];
+    for (const c of porOrden((plan.consignas ?? []).filter((c) => c.unidadId === unidad.id))) {
+      if (c.archivadaAt && !usadas.has(c.id)) continue;
+      const clase = c.claseId ? clases.findIndex((x) => x.id === c.claseId) : -1;
+      const materiales: ConsignaPublicada["materiales"] = [];
+      const vistos = new Set<string>();
+      for (const e of porOrden(c.materiales)) {
+        const lugar = lugarDeMaterial.get(e.materialId);
+        if (!lugar || vistos.has(e.materialId)) continue;
+        vistos.add(e.materialId);
+        const ref: MaterialRef = lugar.unidad === i ? lugar.ref : { ...lugar.ref, unidad: lugar.unidad };
+        materiales.push({ ref, ubicacion: e.ubicacion });
+      }
+      lugarDeConsigna.set(c.id, { unidad: i, consigna: publicadas.length });
+      publicadas.push({ ...camposDeConsigna(c), clase: clase >= 0 ? clase : null, materiales });
+    }
+    return publicadas;
+  });
+
+  const cabecera = (d: DocumentoDePlan) => ({ tipo: d.tipo, titulo: d.titulo, instrucciones: d.instrucciones, versiones: d.versiones, semilla: d.semilla });
+  const itemsDe = <T>(d: DocumentoDePlan, consigna: (l: { unidad: number; consigna: number }, puntaje: number | null) => T) => {
+    const items: (T | { texto: string })[] = [];
+    for (const it of porOrden(d.items)) {
+      if (it.consignaId) {
+        const l = lugarDeConsigna.get(it.consignaId);
+        if (l) items.push(consigna(l, it.puntaje));
+      } else if (it.texto !== null) {
+        items.push({ texto: it.texto });
+      }
+    }
+    return items;
+  };
+
+  return {
+    unidades: armadas.map(({ unidad, materiales, clasesPublicadas }, i) => ({
+      titulo: unidad.titulo,
+      descripcion: unidad.descripcion,
+      clases: clasesPublicadas,
+      materiales,
+      consignas: consignasPorUnidad[i],
+      documentos: documentos
+        .filter((d) => d.unidadId !== null && indiceUnidad.get(d.unidadId) === i)
+        .map((d) => ({
+          ...cabecera(d),
+          items: itemsDe(d, (l, puntaje): ItemPublicado =>
+            l.unidad === i ? { consigna: l.consigna, puntaje } : { consigna: l.consigna, unidad: l.unidad, puntaje },
+          ),
+        })),
+    })),
+    documentosGenerales: documentos
+      .filter((d) => d.unidadId === null)
+      .map((d) => ({ ...cabecera(d), items: itemsDe(d, (l, puntaje): ItemGeneralPublicado => ({ unidad: l.unidad, consigna: l.consigna, puntaje })) })),
+  };
+}
+
+export type ArchivoPublicado = Extract<MaterialPublicado, { tipo: "ARCHIVO" }>;
+
+/**
+ * Los archivos de una versión en orden de aparición: por unidad, primero los de la unidad y después
+ * los de sus clases. La pantalla los numera así (1, 2, 3…) y la ruta de «Ver» los busca igual.
+ */
+export function archivosDeContenido(c: ContenidoVersion): ArchivoPublicado[] {
+  return c.unidades.flatMap((u) =>
+    [...(u.materiales ?? []), ...u.clases.flatMap((cl) => cl.materiales)].filter((m): m is ArchivoPublicado => m.tipo === "ARCHIVO"),
+  );
 }
 
 /** Código largo y no adivinable para el enlace de una versión (24 caracteres seguros para una URL). */

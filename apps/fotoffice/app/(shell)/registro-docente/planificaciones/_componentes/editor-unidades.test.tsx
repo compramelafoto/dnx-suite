@@ -29,8 +29,8 @@ const clase = (id: string, numero: number, extra: Partial<UnidadResumen["clases"
 });
 
 const unidades: UnidadResumen[] = [
-  { id: "u1", titulo: "La Revolución", descripcion: null, clases: [clase("c1", 1), clase("c2", 2, { tieneTp: true })] },
-  { id: "u2", titulo: "Independencia", descripcion: "Objetivos", clases: [] },
+  { id: "u1", titulo: "La Revolución", descripcion: null, materiales: [], clases: [clase("c1", 1), clase("c2", 2, { tieneTp: true })] },
+  { id: "u2", titulo: "Independencia", descripcion: "Objetivos", materiales: [], clases: [] },
 ];
 
 const dibujar = (puedeEditar: boolean, us = unidades) => renderToStaticMarkup(<EditorUnidades pid="p1" unidades={us} puedeEditar={puedeEditar} />);
@@ -49,7 +49,7 @@ describe("EditorUnidades", () => {
   });
 
   it("en el celular Duplicar y Borrar se esconden (siguen visibles desde sm) y el ⋯ está siempre", () => {
-    const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, clases: [clase("c1", 1)] }]);
+    const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, materiales: [], clases: [clase("c1", 1)] }]);
     const contenedor = h.indexOf('class="hidden items-center gap-1 sm:flex"');
     expect(contenedor).toBeGreaterThan(-1);
     expect(h.indexOf('aria-label="Duplicar"')).toBeGreaterThan(contenedor);
@@ -88,7 +88,7 @@ describe("EditorUnidades", () => {
 
   it("un título de clase muy largo va en una línea con el texto completo en title", () => {
     const largo = "B".repeat(150);
-    const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, clases: [clase("c1", 1, { titulo: largo })] }]);
+    const h = dibujar(true, [{ id: "u1", titulo: "U", descripcion: null, materiales: [], clases: [clase("c1", 1, { titulo: largo })] }]);
     expect(h).toContain(`title="${largo}"`);
     expect(h).toContain("truncate");
   });

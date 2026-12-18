@@ -6,6 +6,7 @@ import { contextoRegistro } from "@/lib/registro-docente/contexto";
 import * as S from "@/lib/registro-docente/servidor";
 import { DEFINICIONES, MODELOS, resolverReglas, type ClaveRegla, type Nivel } from "@/lib/registro-docente/reglas";
 import { fechaOpcional, getterDe, leerValorRegla, opcional } from "@/lib/registro-docente/formulario";
+import { guardarLogoEscuela, quitarLogoEscuela } from "@/lib/registro-docente/escuela-logo-servidor";
 import { leerPadron } from "@/lib/registro-docente/padron";
 import { esEspecialPeriodo, esTipoEvaluacion, type EspecialPeriodo } from "@/lib/registro-docente/notas";
 
@@ -57,6 +58,36 @@ export async function editarEscuelaAction(fd: FormData) {
   if (!d.nombre) volver(`${BASE}/escuelas/${id}`, { error: "Poné el nombre de la escuela." });
   await S.editarEscuela(ctx.workspaceId, id, d);
   volver(`${BASE}/escuelas/${id}`, { ok: "Guardado." });
+}
+
+/** Sube o cambia el logo de la escuela. La validación mira los bytes del archivo, no lo que diga el navegador. */
+export async function subirLogoEscuelaAction(fd: FormData) {
+  const ctx = await ctxManage();
+  const id = getterDe(fd)("escuelaId");
+  const ruta = `${BASE}/escuelas/${id}`;
+  const archivo = fd.get("logo");
+  if (!(archivo instanceof File) || archivo.size === 0) volver(ruta, { error: "Elegí una imagen para el logo." });
+  let r;
+  try {
+    r = await guardarLogoEscuela(ctx.workspaceId, id, new Uint8Array(await archivo.arrayBuffer()));
+  } catch (e) {
+    if (e instanceof Error && e.message === "NO_EXISTE") volver(BASE, { error: "No encontramos esa escuela." });
+    volver(ruta, { error: "No pudimos guardar el logo. Probá de nuevo en un rato." });
+  }
+  if (!r.ok) volver(ruta, { error: r.error });
+  volver(ruta, { ok: "Logo guardado. Va a salir en los documentos de los cursos de esta escuela." });
+}
+
+export async function quitarLogoEscuelaAction(fd: FormData) {
+  const ctx = await ctxManage();
+  const id = getterDe(fd)("escuelaId");
+  try {
+    await quitarLogoEscuela(ctx.workspaceId, id);
+  } catch (e) {
+    if (e instanceof Error && e.message === "NO_EXISTE") volver(BASE, { error: "No encontramos esa escuela." });
+    volver(`${BASE}/escuelas/${id}`, { error: "No pudimos quitar el logo. Probá de nuevo en un rato." });
+  }
+  volver(`${BASE}/escuelas/${id}`, { ok: "Logo quitado." });
 }
 
 // ── Reglas en cascada ────────────────────────────────────────────────────────────────────────

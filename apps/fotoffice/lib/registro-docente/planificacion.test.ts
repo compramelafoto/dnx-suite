@@ -10,6 +10,7 @@ import {
   proximaClase,
   validarArchivoMaterial,
   validarUrl,
+  type ConsignaDePlan,
   type PlanParaPublicar,
 } from "./planificacion";
 
@@ -191,5 +192,169 @@ describe("esMaterialListo", () => {
     expect(esMaterialListo({ tipo: "ARCHIVO", clave: "registro-docente/plan/p/m.pdf", tamano: 10 })).toBe(true);
     expect(esMaterialListo({ tipo: "ENLACE", clave: null, tamano: null })).toBe(true);
     expect(esMaterialListo({ tipo: "REFERENCIA", clave: null, tamano: null })).toBe(true);
+  });
+});
+
+describe("armarContenidoVersion con el banco de consignas", () => {
+  const sinArchivo = { clave: null, nombreArchivo: null, mime: null, tamano: null, url: null, referencia: null };
+  const consigna = (extra: Partial<ConsignaDePlan> & Pick<ConsignaDePlan, "id" | "unidadId" | "orden">): ConsignaDePlan => ({
+    tipo: "DESARROLLO",
+    enunciado: "Explicá",
+    puntaje: 2,
+    opciones: null,
+    correcta: null,
+    verdadera: null,
+    pideJustificacion: false,
+    puntosJustificacion: null,
+    respuestaJustificacion: null,
+    respuestaEsperada: null,
+    renglones: 6,
+    temas: "",
+    claseId: null,
+    archivadaAt: null,
+    materiales: [],
+    ...extra,
+  });
+  const plan: PlanParaPublicar = {
+    unidades: [
+      {
+        id: "u1",
+        orden: 0,
+        titulo: "Luz",
+        descripcion: null,
+        materiales: [
+          { id: "um2", orden: 2, tipo: "ARCHIVO", titulo: "Cuadernillo", ...sinArchivo, clave: "registro-docente/plan/p/um2.pdf", nombreArchivo: "cuadernillo.pdf", mime: "application/pdf", tamano: 300 },
+          { id: "um1", orden: 1, tipo: "ENLACE", titulo: "Museo", ...sinArchivo, url: "https://museo.com" },
+        ],
+      },
+      { id: "u2", orden: 1, titulo: "Color", descripcion: null, materiales: [] },
+    ],
+    clases: [
+      {
+        id: "c1",
+        unidadId: "u1",
+        orden: 0,
+        titulo: "Luz natural",
+        temas: "",
+        tarea: null,
+        paraTraer: null,
+        tpModelo: null,
+        notasPrivadas: "SECRETO",
+        materiales: [
+          { id: "m1", orden: 0, tipo: "ARCHIVO", titulo: "Apunte", ...sinArchivo, clave: "registro-docente/plan/p/m1.pdf", nombreArchivo: "apunte.pdf", mime: "application/pdf", tamano: 100 },
+          { id: "m2", orden: 1, tipo: "ENLACE", titulo: "Roto", ...sinArchivo },
+        ],
+      },
+    ],
+    consignas: [
+      consigna({
+        id: "k1",
+        unidadId: "u1",
+        claseId: "c1",
+        orden: 1,
+        tipo: "OPCION_MULTIPLE",
+        enunciado: "¿Qué luz?",
+        opciones: ["Dura", "Suave"],
+        correcta: 1,
+        respuestaEsperada: "La suave",
+        materiales: [
+          { materialId: "m2", ubicacion: null, orden: 2 },
+          { materialId: "m1", ubicacion: null, orden: 1 },
+          { materialId: "um2", ubicacion: "Arriba", orden: 0 },
+          { materialId: "fantasma", ubicacion: null, orden: 3 },
+        ],
+      }),
+      consigna({ id: "k2", unidadId: "u1", orden: 0, tipo: "VERDADERO_FALSO", verdadera: true, archivadaAt: new Date("2027-01-01"), enunciado: "Archivada sin uso" }),
+      consigna({ id: "k3", unidadId: "u1", orden: 2, archivadaAt: new Date("2027-01-01"), enunciado: "Archivada en uso", respuestaEsperada: "Algo" }),
+      consigna({ id: "k4", unidadId: "u2", orden: 0, tipo: "VERDADERO_FALSO", verdadera: false, enunciado: "Otra unidad", materiales: [{ materialId: "m1", ubicacion: "Abajo", orden: 0 }] }),
+    ],
+    documentos: [
+      { id: "d3", unidadId: "u1", tipo: "GUIA", titulo: "Guía", instrucciones: null, versiones: 1, semilla: "s3", orden: 2, items: [
+        { orden: 1, consignaId: "k1", texto: null, puntaje: null },
+        { orden: 0, consignaId: null, texto: "Leé el cuadernillo", puntaje: null },
+      ] },
+      { id: "d1", unidadId: "u1", tipo: "PRUEBA", titulo: "Prueba 1", instrucciones: "Sin celular", versiones: 2, semilla: "s1", orden: 0, items: [
+        { orden: 0, consignaId: "k3", texto: null, puntaje: 5 },
+      ] },
+      { id: "d2", unidadId: null, tipo: "INTEGRADORA", titulo: "Integradora", instrucciones: null, versiones: 1, semilla: "s2", orden: 1, items: [
+        { orden: 0, consignaId: "k4", texto: null, puntaje: null },
+        { orden: 1, consignaId: "k1", texto: null, puntaje: 3 },
+      ] },
+      { id: "d4", unidadId: "u2", tipo: "TP", titulo: "TP mixto", instrucciones: null, versiones: 1, semilla: "s4", orden: 3, items: [
+        { orden: 0, consignaId: "k1", texto: null, puntaje: null },
+      ] },
+    ],
+  };
+  const r = armarContenidoVersion(plan, new Map(), { userId: 7, at: new Date("2027-03-01T10:00:00.000Z") });
+  const [u1, u2] = r.unidades;
+
+  it("publica el material de la unidad y un archivo no confirmado pasa a referencia", () => {
+    expect(u1.materiales).toEqual([
+      { tipo: "ENLACE", titulo: "Museo", url: "https://museo.com" },
+      { tipo: "REFERENCIA", titulo: "Cuadernillo", referencia: "cuadernillo.pdf" },
+    ]);
+  });
+
+  it("incluye las consignas con la clave y las respuestas esperadas, sin las archivadas que no se usan", () => {
+    expect(u1.consignas).toEqual([
+      {
+        tipo: "OPCION_MULTIPLE",
+        enunciado: "¿Qué luz?",
+        puntaje: 2,
+        opciones: ["Dura", "Suave"],
+        correcta: 1,
+        verdadera: null,
+        pideJustificacion: false,
+        puntosJustificacion: null,
+        respuestaJustificacion: null,
+        respuestaEsperada: "La suave",
+        renglones: 6,
+        temas: "",
+        clase: 0,
+        materiales: [
+          { ref: { lugar: "unidad", n: 1 }, ubicacion: "Arriba" },
+          { ref: { lugar: "clase", clase: 0, n: 0 }, ubicacion: null },
+        ],
+      },
+      expect.objectContaining({ enunciado: "Archivada en uso", respuestaEsperada: "Algo", clase: null, materiales: [] }),
+    ]);
+    expect(u2.consignas).toEqual([
+      expect.objectContaining({ enunciado: "Otra unidad", verdadera: false, materiales: [{ ref: { lugar: "clase", clase: 0, n: 0, unidad: 0 }, ubicacion: "Abajo" }] }),
+    ]);
+    expect(JSON.stringify(r)).not.toContain("Archivada sin uso");
+    expect(JSON.stringify(r)).not.toContain("archivada");
+  });
+
+  it("incluye los documentos de cada unidad y los generales, con su semilla", () => {
+    expect(u1.documentos).toEqual([
+      { tipo: "PRUEBA", titulo: "Prueba 1", instrucciones: "Sin celular", versiones: 2, semilla: "s1", items: [{ consigna: 1, puntaje: 5 }] },
+      { tipo: "GUIA", titulo: "Guía", instrucciones: null, versiones: 1, semilla: "s3", items: [{ texto: "Leé el cuadernillo" }, { consigna: 0, puntaje: null }] },
+    ]);
+    expect(u2.documentos).toEqual([
+      { tipo: "TP", titulo: "TP mixto", instrucciones: null, versiones: 1, semilla: "s4", items: [{ consigna: 0, unidad: 0, puntaje: null }] },
+    ]);
+    expect(r.documentosGenerales).toEqual([
+      {
+        tipo: "INTEGRADORA",
+        titulo: "Integradora",
+        instrucciones: null,
+        versiones: 1,
+        semilla: "s2",
+        items: [
+          { unidad: 1, consigna: 0, puntaje: null },
+          { unidad: 0, consigna: 0, puntaje: 3 },
+        ],
+      },
+    ]);
+  });
+
+  it("no publica ids internos ni notas privadas", () => {
+    const json = JSON.stringify(r);
+    for (const id of ["\"u1\"", "\"c1\"", "\"k1\"", "\"d1\"", "\"um2\"", "materialId", "consignaId", "SECRETO"]) expect(json).not.toContain(id);
+  });
+
+  it("un plan sin banco (como antes) arma listas vacías", () => {
+    const viejo = armarContenidoVersion({ unidades: [{ id: "u", orden: 0, titulo: "U", descripcion: null }], clases: [] }, new Map(), { userId: 1, at: new Date() });
+    expect(viejo).toEqual({ unidades: [{ titulo: "U", descripcion: null, clases: [], materiales: [], consignas: [], documentos: [] }], documentosGenerales: [] });
   });
 });

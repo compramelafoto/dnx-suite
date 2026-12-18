@@ -9,7 +9,8 @@ import { Tarjeta } from "@/components/docente/tarjeta";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { obtenerEscuela } from "@/lib/registro-docente/servidor";
 import { MODELOS } from "@/lib/registro-docente/reglas";
-import { editarEscuelaAction } from "../../actions";
+import { vistaLogoEscuela } from "@/lib/registro-docente/escuela-logo-servidor";
+import { editarEscuelaAction, quitarLogoEscuelaAction, subirLogoEscuelaAction } from "../../actions";
 import { Avisos } from "../../_componentes/avisos";
 import { ReglasEditor } from "../../_componentes/reglas-editor";
 import { CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
@@ -29,6 +30,9 @@ export default async function EscuelaPage({
   const e = await obtenerEscuela(workspace.id, id);
   if (!e) notFound();
   const ruta = `/registro-docente/escuelas/${e.id}`;
+  // El cliente de Prisma se regenera con la migración del banco: hasta entonces los tipos no traen estos campos.
+  const logoClave = (e as unknown as { logoClave?: string | null }).logoClave ?? null;
+  const logoUrl = await vistaLogoEscuela(logoClave);
 
   return (
     <div className="space-y-6">
@@ -82,6 +86,40 @@ export default async function EscuelaPage({
               </Boton>
             </div>
           </form>
+        </Tarjeta>
+      ) : null}
+
+      {puedeEditar ? (
+        <Tarjeta titulo="Logo de la escuela" punto="celeste" className="space-y-3">
+          <p className="text-[13px] text-[var(--doc-texto-2)]">
+            Sale en el encabezado de las pruebas, trabajos prácticos y guías que imprimís para los cursos de esta escuela. Imagen PNG o JPG, de hasta 1 MB.
+          </p>
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logoUrl} alt={`Logo de ${e.nombre}`} className="h-24 w-auto rounded border border-[var(--doc-borde)] bg-white p-1" />
+          ) : logoClave ? (
+            <p className="text-sm">Hay un logo cargado, pero ahora no lo podemos mostrar.</p>
+          ) : (
+            <p className="text-sm">Todavía no cargaste un logo.</p>
+          )}
+          <form action={subirLogoEscuelaAction} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="escuelaId" value={e.id} />
+            <label>
+              <span className={ETIQUETA_CAMPO}>{logoClave ? "Cambiar el logo" : "Subir el logo"}</span>
+              <input type="file" name="logo" accept="image/png,image/jpeg" required className={CAMPO} />
+            </label>
+            <Boton type="submit" variante="primario">
+              Guardar logo
+            </Boton>
+          </form>
+          {logoClave ? (
+            <form action={quitarLogoEscuelaAction}>
+              <input type="hidden" name="escuelaId" value={e.id} />
+              <Boton type="submit" variante="secundario">
+                Quitar el logo
+              </Boton>
+            </form>
+          ) : null}
         </Tarjeta>
       ) : null}
     </div>

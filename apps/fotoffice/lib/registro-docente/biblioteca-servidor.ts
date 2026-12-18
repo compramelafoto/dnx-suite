@@ -2,16 +2,24 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { prisma, Prisma } from "@repo/db";
 import {
+  archivosDeContenido,
   armarContenidoVersion,
   claveMaterialBiblioteca,
   claveMaterialPlan,
   esMaterialListo,
   generarTokenEnlace,
+  type ConsignaPublicada,
   type ContenidoVersion,
+  type DocumentoGeneralPublicado,
+  type DestinoMaterial,
+  type DocumentoPublicado,
+  type ItemGeneralPublicado,
+  type ItemPublicado,
   type MaterialPublicado,
 } from "./planificacion";
 import { borrarArchivoMaterial, copiarMaterial, esArchivoInexistente, urlVistaMaterial } from "./plan-almacen";
-import { obtenerPlanificacion } from "./plan-servidor";
+import { obtenerBancoParaPublicar, obtenerPlanificacion } from "./plan-servidor";
+import { generarSemilla } from "./versiones";
 
 /**
  * Biblioteca de planificaciones: cada publicación es una foto fija (`DocenteBibliotecaVersion`) con
@@ -112,25 +120,33 @@ export async function publicarVersion(
 
   // Sólo trae lo de este espacio, y ya sin las subidas sin confirmar.
   const plan = (await obtenerPlanificacion(workspaceId, a.planificacionId)) ?? noExiste();
+  const bancoDelPlan = (await obtenerBancoParaPublicar(workspaceId, plan.id)) ?? noExiste();
   const unidades = [...plan.unidades].sort((x, y) => x.orden - y.orden);
   const clases = unidades.flatMap((u) => [...u.clases].sort((x, y) => x.orden - y.orden));
 
-  // Los archivos que la autora confirmó como propios, numerados en el mismo orden en que aparecen.
+  // Los archivos que la autora confirmó como propios, numerados en el mismo orden en que aparecen
+  // (por unidad: primero los de la unidad, después los de sus clases; ver `archivosDeContenido`).
   const versionId = randomUUID();
   const pedidos = new Set(a.archivosConfirmados);
   const confirmados = new Map<string, string>();
   const copias: { origen: string; destino: string }[] = [];
-  for (const c of clases) {
-    for (const m of [...c.materiales].sort((x, y) => x.orden - y.orden)) {
-      if (m.tipo !== "ARCHIVO" || !pedidos.has(m.id) || !esMaterialListo(m) || !m.clave || !m.mime || !m.nombreArchivo) continue;
-      const destino = claveMaterialBiblioteca(versionId, copias.length + 1, m.mime);
-      confirmados.set(m.id, destino);
-      copias.push({ origen: m.clave, destino });
-    }
+  const enOrden = unidades.flatMap((u) => [
+    ...u.materiales,
+    ...[...u.clases].sort((x, y) => x.orden - y.orden).flatMap((c) => c.materiales),
+  ]);
+  for (const m of enOrden) {
+    if (m.tipo !== "ARCHIVO" || !pedidos.has(m.id) || !esMaterialListo(m) || !m.clave || !m.mime || !m.nombreArchivo) continue;
+    const destino = claveMaterialBiblioteca(versionId, copias.length + 1, m.mime);
+    confirmados.set(m.id, destino);
+    copias.push({ origen: m.clave, destino });
   }
 
   const ahora = new Date();
-  const contenido = armarContenidoVersion({ unidades, clases }, confirmados, { userId, at: ahora });
+  const contenido = armarContenidoVersion(
+    { unidades, clases, consignas: bancoDelPlan.consignas, documentos: bancoDelPlan.documentos },
+    confirmados,
+    { userId, at: ahora },
+  );
 
   // Primero los archivos: la versión no existe hasta que todos están en su lugar.
   const hechas: string[] = [];
@@ -293,33 +309,154 @@ export async function verVersion(
   };
 }
 
-function archivosDe(contenido: ContenidoVersion): Extract<MaterialPublicado, { tipo: "ARCHIVO" }>[] {
-  return contenido.unidades.flatMap((u) =>
-    u.clases.flatMap((c) => c.materiales.filter((m): m is Extract<MaterialPublicado, { tipo: "ARCHIVO" }> => m.tipo === "ARCHIVO")),
-  );
-}
-
 /** Enlace firmado de vista, sólo si la clave figura en el contenido de esa versión no retirada. */
 export async function urlArchivoDeVersion(versionId: string, clave: string): Promise<string | null> {
   const v = await prisma.docenteBibliotecaVersion.findFirst({ where: { id: versionId, retiradaAt: null } });
   if (!v) return null;
-  const archivo = archivosDe(contenidoDe(v)).find((m) => m.clave === clave);
+  const archivo = archivosDeContenido(contenidoDe(v)).find((m) => m.clave === clave);
   return archivo ? urlVistaMaterial(archivo.clave, archivo.nombreArchivo) : null;
 }
 
 // ── Copiar ──────────────────────────────────────────────────────────────────────────────────
 
+type CopiaArchivo = { origen: string; destino: string; materialId: string; referencia: string };
+
+/** Crea en la base el material publicado `m` en la clase o unidad `lugar`. Si es un archivo, anota la copia pendiente. */
+async function crearMaterialDeVersion(
+  tx: Tx,
+  planificacionId: string,
+  lugar: DestinoMaterial,
+  orden: number,
+  m: MaterialPublicado,
+  copias: CopiaArchivo[],
+): Promise<string> {
+  const base = { ...lugar, orden, titulo: m.titulo };
+  if (m.tipo === "ENLACE") return (await tx.docentePlanMaterial.create({ data: { ...base, tipo: "ENLACE", url: m.url } })).id;
+  if (m.tipo === "REFERENCIA") return (await tx.docentePlanMaterial.create({ data: { ...base, tipo: "REFERENCIA", referencia: m.referencia } })).id;
+  const nuevo = await tx.docentePlanMaterial.create({
+    data: { ...base, tipo: "ARCHIVO", nombreArchivo: m.nombreArchivo, mime: m.mime, tamano: m.tamano },
+  });
+  const destino = claveMaterialPlan(planificacionId, nuevo.id, m.mime);
+  await tx.docentePlanMaterial.update({ where: { id: nuevo.id }, data: { clave: destino } });
+  copias.push({ origen: m.clave, destino, materialId: nuevo.id, referencia: m.nombreArchivo || m.titulo });
+  return nuevo.id;
+}
+
+// El cliente de Prisma todavía no conoce los modelos del banco (se regenera con la migración).
+type BaseBanco = {
+  docenteConsigna: { create(a: unknown): Promise<{ id: string }> };
+  docenteConsignaMaterial: { create(a: unknown): Promise<unknown> };
+  docentePlanDocumento: { create(a: unknown): Promise<{ id: string }> };
+  docenteDocumentoItem: { create(a: unknown): Promise<unknown> };
+};
+
+/** Lo ya creado de la planificación nueva, por posición dentro del contenido. */
+type Creados = { unidades: string[]; clases: string[][]; materialesUnidad: string[][]; materialesClase: string[][][] };
+
 /**
- * Crea una planificación nueva en `workspaceId` a partir de la versión (sin notas privadas). Los
- * archivos se copian desde la biblioteca a claves del plan nuevo; si alguno ya no está, ese
- * material queda como referencia por nombre. Cualquier otro error deshace todo.
+ * Crea consignas, enlaces y documentos de la versión en la planificación nueva. Todo se resuelve por
+ * posición dentro del contenido; lo que apunta a algo que no está se descarta sin error. Ninguna
+ * consigna llega archivada; cada documento conserva su semilla (o recibe una nueva si no trae).
+ */
+async function crearBancoDeVersion(tx: Tx, planificacionId: string, contenido: ContenidoVersion, creados: Creados) {
+  const t = tx as unknown as BaseBanco;
+  const consignaNueva = new Map<string, string>(); // "unidad:posición" → id
+  for (const [i, u] of contenido.unidades.entries()) {
+    for (const [k, c] of (u.consignas ?? []).entries()) {
+      const id = await crearConsignaDeVersion(t, planificacionId, creados, i, k, c);
+      consignaNueva.set(`${i}:${k}`, id);
+    }
+  }
+  let orden = 0;
+  const crearDocumento = async (
+    unidadId: string | null,
+    d: DocumentoPublicado | DocumentoGeneralPublicado,
+    consigna: (it: { consigna: number; unidad?: number }) => string | undefined,
+  ) => {
+    const doc = await t.docentePlanDocumento.create({
+      data: {
+        planificacionId,
+        unidadId,
+        tipo: d.tipo,
+        titulo: d.titulo,
+        instrucciones: d.instrucciones ?? null,
+        versiones: d.versiones,
+        semilla: d.semilla || generarSemilla(),
+        orden: orden++,
+      },
+    });
+    let n = 0;
+    const items: (ItemPublicado | ItemGeneralPublicado)[] = d.items ?? [];
+    for (const it of items) {
+      if ("texto" in it) {
+        if (typeof it.texto !== "string") continue;
+        await t.docenteDocumentoItem.create({ data: { documentoId: doc.id, orden: n++, consignaId: null, texto: it.texto, puntaje: null } });
+        continue;
+      }
+      const consignaId = consigna(it);
+      if (!consignaId) continue;
+      await t.docenteDocumentoItem.create({ data: { documentoId: doc.id, orden: n++, consignaId, texto: null, puntaje: it.puntaje ?? null } });
+    }
+  };
+  for (const [i, u] of contenido.unidades.entries()) {
+    for (const d of u.documentos ?? []) {
+      await crearDocumento(creados.unidades[i], d, (it) => consignaNueva.get(`${it.unidad ?? i}:${it.consigna}`));
+    }
+  }
+  for (const d of contenido.documentosGenerales ?? []) {
+    await crearDocumento(null, d, (it) => consignaNueva.get(`${it.unidad}:${it.consigna}`));
+  }
+}
+
+async function crearConsignaDeVersion(t: BaseBanco, planificacionId: string, creados: Creados, i: number, k: number, c: ConsignaPublicada) {
+  const creada = await t.docenteConsigna.create({
+    data: {
+      planificacionId,
+      unidadId: creados.unidades[i],
+      claseId: c.clase === null || c.clase === undefined ? null : (creados.clases[i]?.[c.clase] ?? null),
+      tipo: c.tipo,
+      enunciado: c.enunciado,
+      opciones: Array.isArray(c.opciones) ? (c.opciones as Prisma.InputJsonValue) : Prisma.DbNull,
+      correcta: c.correcta ?? null,
+      verdadera: c.verdadera ?? null,
+      pideJustificacion: !!c.pideJustificacion,
+      puntosJustificacion: c.puntosJustificacion ?? null,
+      respuestaJustificacion: c.respuestaJustificacion ?? null,
+      respuestaEsperada: c.respuestaEsperada ?? null,
+      renglones: c.renglones,
+      puntaje: c.puntaje,
+      temas: c.temas ?? "",
+      orden: k,
+      archivadaAt: null,
+    },
+  });
+  const vistos = new Set<string>();
+  let orden = 0;
+  for (const e of c.materiales ?? []) {
+    const ref = e.ref;
+    const ui = ref.unidad ?? i;
+    const materialId = ref.lugar === "unidad" ? creados.materialesUnidad[ui]?.[ref.n] : creados.materialesClase[ui]?.[ref.clase]?.[ref.n];
+    if (!materialId || vistos.has(materialId)) continue;
+    vistos.add(materialId);
+    await t.docenteConsignaMaterial.create({ data: { consignaId: creada.id, materialId, ubicacion: e.ubicacion ?? null, orden: orden++ } });
+  }
+  return creada.id;
+}
+
+/**
+ * Crea una planificación nueva en `workspaceId` a partir de la versión (sin notas privadas), con el
+ * material de cada unidad, las consignas y los documentos. Los archivos se copian desde la
+ * biblioteca a claves del plan nuevo; si alguno ya no está, ese material queda como referencia por
+ * nombre (y las consignas lo siguen enlazando). Cualquier otro error deshace todo.
+ *
+ * Una versión publicada antes del banco no trae `materiales` de unidad, `consignas` ni
+ * `documentos`: se copia igual que siempre.
  */
 export async function copiarVersion(workspaceId: string, a: { id: string } | { token: string }): Promise<string> {
   const v = (await buscarVisible(a)) ?? noExiste();
   const contenido = contenidoDe(v);
   const unidades = contenido.unidades.length > 0 ? contenido.unidades : [{ titulo: "Unidad 1", descripcion: null, clases: [] }];
 
-  type Copia = { origen: string; destino: string; materialId: string; referencia: string };
   const { nuevoId, copias } = await prisma.$transaction(
     async (tx: Tx) => {
       const plan = await tx.docentePlanificacion.create({
@@ -333,11 +470,20 @@ export async function copiarVersion(workspaceId: string, a: { id: string } | { t
           copiadaDeVersionId: v.id,
         },
       });
-      const copias: Copia[] = [];
+      const copias: CopiaArchivo[] = [];
+      const creados: Creados = { unidades: [], clases: [], materialesUnidad: [], materialesClase: [] };
       for (const [i, u] of unidades.entries()) {
         const unidad = await tx.docentePlanUnidad.create({
           data: { planificacionId: plan.id, orden: i, titulo: u.titulo, descripcion: u.descripcion },
         });
+        creados.unidades.push(unidad.id);
+        const deUnidad: string[] = [];
+        for (const [k, m] of (u.materiales ?? []).entries()) {
+          deUnidad.push(await crearMaterialDeVersion(tx, plan.id, { unidadId: unidad.id }, k, m, copias));
+        }
+        creados.materialesUnidad.push(deUnidad);
+        const clasesNuevas: string[] = [];
+        const materialesDeClases: string[][] = [];
         for (const [j, c] of u.clases.entries()) {
           const clase = await tx.docentePlanClase.create({
             data: {
@@ -352,23 +498,18 @@ export async function copiarVersion(workspaceId: string, a: { id: string } | { t
               notasPrivadas: null,
             },
           });
+          clasesNuevas.push(clase.id);
+          const deClase: string[] = [];
           for (const [k, m] of c.materiales.entries()) {
-            const base = { claseId: clase.id, orden: k, titulo: m.titulo };
-            if (m.tipo === "ENLACE") {
-              await tx.docentePlanMaterial.create({ data: { ...base, tipo: "ENLACE", url: m.url } });
-            } else if (m.tipo === "REFERENCIA") {
-              await tx.docentePlanMaterial.create({ data: { ...base, tipo: "REFERENCIA", referencia: m.referencia } });
-            } else {
-              const nuevo = await tx.docentePlanMaterial.create({
-                data: { ...base, tipo: "ARCHIVO", nombreArchivo: m.nombreArchivo, mime: m.mime, tamano: m.tamano },
-              });
-              const destino = claveMaterialPlan(plan.id, nuevo.id, m.mime);
-              await tx.docentePlanMaterial.update({ where: { id: nuevo.id }, data: { clave: destino } });
-              copias.push({ origen: m.clave, destino, materialId: nuevo.id, referencia: m.nombreArchivo || m.titulo });
-            }
+            deClase.push(await crearMaterialDeVersion(tx, plan.id, { claseId: clase.id }, k, m, copias));
           }
+          materialesDeClases.push(deClase);
         }
+        creados.clases.push(clasesNuevas);
+        creados.materialesClase.push(materialesDeClases);
       }
+      // Si la versión vino sin unidades se creó una vacía: no hay banco que copiar.
+      if (contenido.unidades.length > 0) await crearBancoDeVersion(tx, plan.id, contenido, creados);
       return { nuevoId: plan.id, copias };
     },
     { timeout: 60_000 },

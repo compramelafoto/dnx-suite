@@ -5,10 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * `biblioteca-servidor.ts` y `obtenerPlanificacion`), así lo publicado y lo copiado se ve en los datos.
  */
 
-type Tabla = "plan" | "unidad" | "clase" | "material" | "curso" | "version";
+type Tabla = "plan" | "unidad" | "clase" | "material" | "curso" | "version" | "consigna" | "enlace" | "documento" | "item";
 
 const H = vi.hoisted(() => {
-  const datos: Record<string, Record<string, unknown>[]> = { plan: [], unidad: [], clase: [], material: [], curso: [], version: [] };
+  const datos: Record<string, Record<string, unknown>[]> = { plan: [], unidad: [], clase: [], material: [], curso: [], version: [], consigna: [], enlace: [], documento: [], item: [] };
   let seq = 0;
   return {
     datos,
@@ -28,6 +28,8 @@ const RELACIONES: Record<string, Record<string, [Tabla, string]>> = {
   unidad: { planificacion: ["plan", "planificacionId"] },
   clase: { planificacion: ["plan", "planificacionId"], unidad: ["unidad", "unidadId"] },
   material: { clase: ["clase", "claseId"] },
+  consigna: { planificacion: ["plan", "planificacionId"] },
+  documento: { planificacion: ["plan", "planificacionId"] },
 };
 
 function coincide(tabla: Tabla, fila: Record<string, unknown>, where: Record<string, unknown> = {}): boolean {
@@ -67,6 +69,14 @@ function ordenar(filas: Record<string, unknown>[], orderBy?: Record<string, "asc
 
 function borrarEnCascada(tabla: Tabla, fila: Record<string, unknown>) {
   H.datos[tabla] = H.datos[tabla].filter((f) => f !== fila);
+  if (tabla === "plan") {
+    for (const d of H.datos.documento.filter((d) => d.planificacionId === fila.id)) borrarEnCascada("documento", d);
+    for (const c of H.datos.consigna.filter((c) => c.planificacionId === fila.id)) borrarEnCascada("consigna", c);
+  }
+  if (tabla === "unidad") for (const m of H.datos.material.filter((m) => m.unidadId === fila.id)) borrarEnCascada("material", m);
+  if (tabla === "material") H.datos.enlace = H.datos.enlace.filter((e) => e.materialId !== fila.id);
+  if (tabla === "consigna") H.datos.enlace = H.datos.enlace.filter((e) => e.consignaId !== fila.id);
+  if (tabla === "documento") H.datos.item = H.datos.item.filter((i) => i.documentoId !== fila.id);
   if (tabla === "plan") {
     for (const u of H.datos.unidad.filter((u) => u.planificacionId === fila.id)) borrarEnCascada("unidad", u);
     for (const v of H.datos.version.filter((v) => v.planificacionId === fila.id)) v.planificacionId = null;
@@ -134,6 +144,10 @@ vi.mock("@repo/db", () => {
     docentePlanMaterial: delegado("material"),
     docenteCurso: delegado("curso"),
     docenteBibliotecaVersion: delegado("version"),
+    docenteConsigna: delegado("consigna"),
+    docenteConsignaMaterial: delegado("enlace"),
+    docentePlanDocumento: delegado("documento"),
+    docenteDocumentoItem: delegado("item"),
   };
   prisma.$transaction = async (arg: unknown) =>
     typeof arg === "function" ? (arg as (tx: unknown) => unknown)(prisma) : Promise.all(arg as Promise<unknown>[]);
@@ -498,5 +512,200 @@ describe("retirarVersion", () => {
     await B.retirarVersion(WS, { id: AUTORA, globalRole: "USER" }, v.id);
     expect(versiones()[0].retiradaPorUserId).toBe(AUTORA);
     await expect(B.retirarVersion(WS, { id: AUTORA, globalRole: "USER" }, "nada")).rejects.toThrow("NO_EXISTE");
+  });
+});
+
+describe("biblioteca con el banco de consignas", () => {
+  const CAMPOS = {
+    opciones: null,
+    correcta: null,
+    verdadera: null,
+    pideJustificacion: false,
+    puntosJustificacion: null,
+    respuestaJustificacion: null,
+    respuestaEsperada: null,
+    renglones: 6,
+    temas: "",
+    archivadaAt: null,
+  };
+
+  /** Agrega al plan de `sembrarPlan` material de unidad, tres consignas (dos archivadas) y dos documentos. */
+  function sembrarBanco(s: ReturnType<typeof sembrarPlan>) {
+    const manual = { id: H.nuevoId("mat"), unidadId: s.unidad.id, claseId: null, orden: 0, tipo: "ARCHIVO", titulo: "Manual", clave: `registro-docente/plan/${s.plan.id}/m.pdf`, nombreArchivo: "manual.pdf", mime: "application/pdf", tamano: 900, url: null, referencia: null };
+    H.datos.material.push(manual);
+    const base = { planificacionId: s.plan.id, unidadId: s.unidad.id, ...CAMPOS };
+    H.datos.consigna.push(
+      { ...base, id: "k1", claseId: s.clase.id, tipo: "OPCION_MULTIPLE", enunciado: "¿Qué luz?", opciones: ["Dura", "Suave"], correcta: 1, respuestaEsperada: "La suave", puntaje: 2, orden: 0 },
+      { ...base, id: "k2", claseId: null, tipo: "VERDADERO_FALSO", enunciado: "Archivada sin uso", verdadera: true, puntaje: 1, orden: 1, archivadaAt: new Date("2027-01-01") },
+      { ...base, id: "k3", claseId: null, tipo: "DESARROLLO", enunciado: "Archivada en uso", puntaje: 4, orden: 2, archivadaAt: new Date("2027-01-01") },
+    );
+    H.datos.enlace.push(
+      { consignaId: "k1", materialId: manual.id, ubicacion: "Página 3", orden: 0 },
+      { consignaId: "k1", materialId: s.pdf.id, ubicacion: null, orden: 1 },
+      { consignaId: "k1", materialId: s.foto.id, ubicacion: "Abajo", orden: 2 },
+      { consignaId: "k1", materialId: s.sinConfirmar.id, ubicacion: null, orden: 3 },
+    );
+    H.datos.documento.push(
+      { id: "d1", planificacionId: s.plan.id, unidadId: s.unidad.id, tipo: "PRUEBA", titulo: "Prueba 1", instrucciones: "Sin celular", versiones: 2, semilla: "semillaoriginal1", orden: 0 },
+      { id: "d2", planificacionId: s.plan.id, unidadId: null, tipo: "GUIA", titulo: "Guía general", instrucciones: null, versiones: 1, semilla: "semillaoriginal2", orden: 1 },
+    );
+    H.datos.item.push(
+      { id: "i1", documentoId: "d1", orden: 0, consignaId: "k1", texto: null, puntaje: 3 },
+      { id: "i2", documentoId: "d1", orden: 1, consignaId: "k3", texto: null, puntaje: null },
+      { id: "i3", documentoId: "d2", orden: 0, consignaId: null, texto: "Leé el manual", puntaje: null },
+      { id: "i4", documentoId: "d2", orden: 1, consignaId: "k1", texto: null, puntaje: null },
+    );
+    return { manual };
+  }
+
+  type Contenido = {
+    unidades: { materiales?: Record<string, unknown>[]; consignas?: Record<string, unknown>[]; documentos?: Record<string, unknown>[]; clases: Record<string, unknown>[] }[];
+    documentosGenerales?: Record<string, unknown>[];
+  };
+
+  it("publicarVersion publica material de unidad, consignas con su clave y documentos; el archivo sin confirmar pasa a referencia", async () => {
+    const s = sembrarPlan();
+    const { manual } = sembrarBanco(s);
+    const r = await publicar(s.plan.id, { archivosConfirmados: [s.pdf.id, manual.id] });
+
+    // Los archivos se numeran en orden de aparición: primero el de la unidad, después los de sus clases.
+    expect(H.copiar.mock.calls).toEqual([
+      [manual.clave, `registro-docente/biblioteca/${r.id}/1.pdf`],
+      [s.pdf.clave, `registro-docente/biblioteca/${r.id}/2.pdf`],
+    ]);
+    const c = versiones()[0].contenido as Contenido;
+    const u = c.unidades[0];
+    expect(u.materiales).toEqual([expect.objectContaining({ tipo: "ARCHIVO", titulo: "Manual", clave: `registro-docente/biblioteca/${r.id}/1.pdf` })]);
+    expect(u.consignas).toEqual([
+      expect.objectContaining({
+        tipo: "OPCION_MULTIPLE",
+        opciones: ["Dura", "Suave"],
+        correcta: 1,
+        respuestaEsperada: "La suave",
+        clase: 0,
+        materiales: [
+          { ref: { lugar: "unidad", n: 0 }, ubicacion: "Página 3" },
+          { ref: { lugar: "clase", clase: 0, n: 0 }, ubicacion: null },
+          // La foto no se confirmó como propia: se publica como referencia y el enlace la sigue.
+          { ref: { lugar: "clase", clase: 0, n: 1 }, ubicacion: "Abajo" },
+        ],
+      }),
+      expect.objectContaining({ enunciado: "Archivada en uso", clase: null }),
+    ]);
+    expect(u.clases[0].materiales).toContainEqual({ tipo: "REFERENCIA", titulo: "Ejemplo", referencia: "ejemplo.jpg" });
+    expect(u.documentos).toEqual([
+      { tipo: "PRUEBA", titulo: "Prueba 1", instrucciones: "Sin celular", versiones: 2, semilla: "semillaoriginal1", items: [{ consigna: 0, puntaje: 3 }, { consigna: 1, puntaje: null }] },
+    ]);
+    expect(c.documentosGenerales).toEqual([
+      { tipo: "GUIA", titulo: "Guía general", instrucciones: null, versiones: 1, semilla: "semillaoriginal2", items: [{ texto: "Leé el manual" }, { unidad: 0, consigna: 0, puntaje: null }] },
+    ]);
+    const json = JSON.stringify(versiones()[0]);
+    expect(json).not.toContain("Archivada sin uso");
+    expect(json).not.toContain("SECRETO");
+  });
+
+  it("urlArchivoDeVersion firma también el archivo del material de la unidad", async () => {
+    const s = sembrarPlan();
+    const { manual } = sembrarBanco(s);
+    const r = await publicar(s.plan.id, { archivosConfirmados: [manual.id] });
+    expect(await B.urlArchivoDeVersion(r.id, `registro-docente/biblioteca/${r.id}/1.pdf`)).toBe(`https://r2/ver/registro-docente/biblioteca/${r.id}/1.pdf`);
+  });
+
+  it("copiarVersion de una versión vieja (sin consignas, documentos ni material de unidad) funciona igual que antes", async () => {
+    const s = sembrarPlan();
+    sembrarBanco(s);
+    const v = await publicar(s.plan.id, { archivosConfirmados: [s.pdf.id] });
+    const guardada = versiones()[0].contenido as Contenido;
+    for (const u of guardada.unidades) {
+      delete u.materiales;
+      delete u.consignas;
+      delete u.documentos;
+    }
+    delete guardada.documentosGenerales;
+    H.copiar.mockClear();
+
+    const nuevoId = await B.copiarVersion(OTRO, { id: v.id });
+
+    const clases = H.datos.clase.filter((c) => c.planificacionId === nuevoId);
+    expect(clases).toHaveLength(1);
+    expect(H.datos.material.filter((m) => m.claseId === clases[0].id).map((m) => m.tipo)).toEqual(["ARCHIVO", "REFERENCIA", "ENLACE"]);
+    expect(H.copiar).toHaveBeenCalledTimes(1);
+    expect(H.datos.consigna.filter((c) => c.planificacionId === nuevoId)).toHaveLength(0);
+    expect(H.datos.documento.filter((d) => d.planificacionId === nuevoId)).toHaveLength(0);
+    expect(versiones()[0].copias).toBe(1);
+  });
+
+  it("copiarVersion de un contenido nuevo crea consignas, enlaces y documentos que apuntan a la planificación nueva", async () => {
+    const s = sembrarPlan();
+    const { manual } = sembrarBanco(s);
+    const v = await publicar(s.plan.id, { archivosConfirmados: [manual.id, s.pdf.id] });
+    // Un documento publicado sin semilla recibe una nueva.
+    delete (versiones()[0].contenido as Contenido).documentosGenerales![0].semilla;
+    H.copiar.mockClear();
+
+    const nuevoId = await B.copiarVersion(OTRO, { id: v.id });
+
+    const unidad = H.datos.unidad.find((u) => u.planificacionId === nuevoId)!;
+    const clase = H.datos.clase.find((c) => c.planificacionId === nuevoId)!;
+    const deUnidad = H.datos.material.filter((m) => m.unidadId === unidad.id);
+    expect(deUnidad).toEqual([expect.objectContaining({ tipo: "ARCHIVO", titulo: "Manual", clave: `registro-docente/plan/${nuevoId}/${deUnidad[0].id}.pdf` })]);
+    expect(H.copiar).toHaveBeenCalledWith(`registro-docente/biblioteca/${v.id}/1.pdf`, deUnidad[0].clave);
+    const deClase = H.datos.material.filter((m) => m.claseId === clase.id).sort((a, b) => (a.orden as number) - (b.orden as number));
+
+    const consignas = H.datos.consigna.filter((c) => c.planificacionId === nuevoId).sort((a, b) => (a.orden as number) - (b.orden as number));
+    expect(consignas).toEqual([
+      expect.objectContaining({ unidadId: unidad.id, claseId: clase.id, tipo: "OPCION_MULTIPLE", opciones: ["Dura", "Suave"], correcta: 1, respuestaEsperada: "La suave", puntaje: 2, archivadaAt: null }),
+      expect.objectContaining({ unidadId: unidad.id, claseId: null, enunciado: "Archivada en uso", archivadaAt: null }),
+    ]);
+    const [k1, k3] = consignas.map((c) => c.id);
+    expect(
+      H.datos.enlace
+        .filter((e) => e.consignaId === k1)
+        .sort((a, b) => (a.orden as number) - (b.orden as number))
+        .map((e) => [e.materialId, e.ubicacion]),
+    ).toEqual([
+      [deUnidad[0].id, "Página 3"],
+      [deClase[0].id, null],
+      [deClase[1].id, "Abajo"],
+    ]);
+
+    const docs = H.datos.documento.filter((d) => d.planificacionId === nuevoId).sort((a, b) => (a.orden as number) - (b.orden as number));
+    expect(docs).toEqual([
+      expect.objectContaining({ unidadId: unidad.id, tipo: "PRUEBA", titulo: "Prueba 1", instrucciones: "Sin celular", versiones: 2, semilla: "semillaoriginal1" }),
+      expect.objectContaining({ unidadId: null, tipo: "GUIA", titulo: "Guía general", semilla: expect.stringMatching(/^[a-z0-9]{16}$/) }),
+    ]);
+    const items = (id: unknown) =>
+      H.datos.item
+        .filter((i) => i.documentoId === id)
+        .sort((a, b) => (a.orden as number) - (b.orden as number))
+        .map((i) => [i.consignaId ?? null, i.texto ?? null, i.puntaje ?? null]);
+    expect(items(docs[0].id)).toEqual([
+      [k1, null, 3],
+      [k3, null, null],
+    ]);
+    expect(items(docs[1].id)).toEqual([
+      [null, "Leé el manual", null],
+      [k1, null, null],
+    ]);
+
+    // Nada de la copia apunta a filas de la planificación original.
+    const originales = new Set([s.plan.id, s.unidad.id, s.clase.id, s.pdf.id, s.foto.id, manual.id, "k1", "k2", "k3", "d1", "d2"]);
+    for (const f of [...consignas, ...docs, ...H.datos.enlace.filter((e) => [k1, k3].includes(e.consignaId as string))]) {
+      for (const k of ["planificacionId", "unidadId", "claseId", "materialId", "consignaId"]) expect(originales.has(f[k] as string)).toBe(false);
+    }
+  });
+
+  it("copiarVersion: un enlace o un ítem que apunta a algo que no está en el contenido se descarta sin error", async () => {
+    const s = sembrarPlan();
+    sembrarBanco(s);
+    const v = await publicar(s.plan.id);
+    const c = versiones()[0].contenido as Contenido;
+    (c.unidades[0].consignas![0].materiales as unknown[]).push({ ref: { lugar: "clase", clase: 9, n: 0 }, ubicacion: null });
+    (c.unidades[0].documentos![0].items as unknown[]).push({ consigna: 42, puntaje: null });
+    const nuevoId = await B.copiarVersion(OTRO, { id: v.id });
+    const k1 = H.datos.consigna.find((x) => x.planificacionId === nuevoId && x.enunciado === "¿Qué luz?")!.id;
+    expect(H.datos.enlace.filter((e) => e.consignaId === k1)).toHaveLength(3);
+    const doc = H.datos.documento.find((d) => d.planificacionId === nuevoId && d.titulo === "Prueba 1")!;
+    expect(H.datos.item.filter((i) => i.documentoId === doc.id)).toHaveLength(2);
   });
 });

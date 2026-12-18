@@ -28,6 +28,11 @@ import { validarArchivoMaterial } from "./planificacion";
 const SEGUNDOS_SUBIDA = 600;
 const SEGUNDOS_VISTA = 900;
 
+/** Clave del logo de una escuela (PNG o JPEG) en el bucket privado de la planificación. */
+export function claveLogoEscuela(escuelaId: string, mime: "image/png" | "image/jpeg"): string {
+  return `registro-docente/escuela/${escuelaId}/logo.${mime === "image/png" ? "png" : "jpg"}`;
+}
+
 export function almacenPlanConfigurado(): boolean {
   return adjuntosR2Configurado();
 }

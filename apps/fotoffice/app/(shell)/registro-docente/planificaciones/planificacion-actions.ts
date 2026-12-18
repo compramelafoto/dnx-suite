@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { contextoRegistro, type CtxRegistro } from "@/lib/registro-docente/contexto";
 import * as P from "@/lib/registro-docente/plan-servidor";
 import { mensajeDeErrorPlan } from "@/lib/registro-docente/plan-errores";
-import type { TpModelo } from "@/lib/registro-docente/planificacion";
+import type { DestinoMaterial, TpModelo } from "@/lib/registro-docente/planificacion";
 
 /**
  * Acciones de las pantallas de planificación. Todas piden permiso de edición del Registro docente,
@@ -20,6 +20,9 @@ const SIN_PERMISO = { ok: false as const, error: "No tenés permiso para cambiar
 
 const rutaPlan = (pid: string) => `${LISTA}/${pid}`;
 const rutaClase = (pid: string, cid: string) => `${LISTA}/${pid}/clases/${cid}`;
+/** El material de una clase se ve en su página; el de una unidad, en la planificación. */
+const rutasDeMaterial = (pid: string, destino: DestinoMaterial) =>
+  "claseId" in destino ? [rutaPlan(pid), rutaClase(pid, destino.claseId)] : [rutaPlan(pid)];
 
 /** Corre `fn` con el contexto de edición; traduce cualquier error a un mensaje para la pantalla. */
 async function conPermiso<T extends { ok: boolean }>(fn: (ctx: CtxRegistro) => Promise<T>): Promise<T | { ok: false; error: string }> {
@@ -158,38 +161,38 @@ export async function moverClaseAction(pid: string, claseId: string, destino: { 
 
 /** Primer paso de la subida directa: devuelve la URL firmada a la que el navegador manda el archivo. */
 export async function pedirSubidaMaterialAction(
-  claseId: string,
+  destino: DestinoMaterial,
   a: { nombreArchivo: string; mime: string; tamano: number; titulo: string },
 ): Promise<{ ok: true; materialId: string; url: string } | { ok: false; error: string }> {
-  return conPermiso((ctx) => P.pedirSubidaMaterial(ctx.workspaceId, claseId, a));
+  return conPermiso((ctx) => P.pedirSubidaMaterial(ctx.workspaceId, destino, a));
 }
 
 /** Último paso: el servidor mira que el archivo haya llegado y lo deja visible. */
-export async function confirmarSubidaMaterialAction(pid: string, claseId: string, materialId: string): Promise<Resultado> {
+export async function confirmarSubidaMaterialAction(pid: string, destino: DestinoMaterial, materialId: string): Promise<Resultado> {
   return conPermiso(async (ctx) => {
     const r = await P.confirmarSubidaMaterial(ctx.workspaceId, materialId);
-    refrescar(rutaClase(pid, claseId));
+    refrescar(...rutasDeMaterial(pid, destino));
     return r;
   });
 }
 
 export async function agregarMaterialTextoAction(
   pid: string,
-  claseId: string,
+  destino: DestinoMaterial,
   d: { tipo: "ENLACE" | "REFERENCIA"; titulo: string; url?: string; referencia?: string },
 ): Promise<Resultado> {
   return conPermiso(async (ctx) => {
-    const r = await P.agregarMaterialTexto(ctx.workspaceId, claseId, d);
+    const r = await P.agregarMaterialTexto(ctx.workspaceId, destino, d);
     if (!r.ok) return r;
-    refrescar(rutaClase(pid, claseId));
+    refrescar(...rutasDeMaterial(pid, destino));
     return { ok: true as const };
   });
 }
 
-export async function borrarMaterialAction(pid: string, claseId: string, materialId: string): Promise<Resultado> {
+export async function borrarMaterialAction(pid: string, destino: DestinoMaterial, materialId: string): Promise<Resultado> {
   return conPermiso(async (ctx) => {
     await P.borrarMaterial(ctx.workspaceId, materialId);
-    refrescar(rutaClase(pid, claseId));
+    refrescar(...rutasDeMaterial(pid, destino));
     return { ok: true as const };
   });
 }

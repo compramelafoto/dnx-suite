@@ -29838,6 +29838,9 @@ model DocenteEscuela {
   modelo      String
   /// Lo que la escuela cambia respecto del modelo: { [clave]: valor }.
   reglas      Json           @default("{}")
+  /// Logo de la escuela para los documentos imprimibles (clave en el almacenamiento).
+  logoClave   String?
+  logoMime    String?
   archivadaAt DateTime?
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
@@ -30272,20 +30275,25 @@ model DocentePlanificacion {
   clases             DocentePlanClase[]
   cursos             DocenteCurso[]
   versiones          DocenteBibliotecaVersion[]
+  consignas          DocenteConsigna[]
+  documentos         DocentePlanDocumento[]
 
   @@index([workspaceId])
 }
 
 model DocentePlanUnidad {
-  id              String               @id @default(cuid())
+  id              String                 @id @default(cuid())
   planificacionId String
   orden           Int
   titulo          String
   descripcion     String?
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  planificacion   DocentePlanificacion @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  planificacion   DocentePlanificacion   @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
   clases          DocentePlanClase[]
+  materiales      DocentePlanMaterial[]
+  consignas       DocenteConsigna[]
+  documentos      DocentePlanDocumento[]
 
   @@index([planificacionId])
 }
@@ -30310,14 +30318,17 @@ model DocentePlanClase {
   unidad          DocentePlanUnidad     @relation(fields: [unidadId], references: [id], onDelete: Cascade)
   materiales      DocentePlanMaterial[]
   avances         DocenteAvance[]
+  consignas       DocenteConsigna[]
 
   @@index([unidadId])
   @@index([planificacionId])
 }
 
+/// Material de una clase o de una unidad entera (exactamente uno de los dos: CHECK en la migración).
 model DocentePlanMaterial {
-  id            String           @id @default(cuid())
-  claseId       String
+  id            String                    @id @default(cuid())
+  claseId       String?
+  unidadId      String?
   orden         Int
   /// ARCHIVO, ENLACE o REFERENCIA.
   tipo          String
@@ -30330,10 +30341,106 @@ model DocentePlanMaterial {
   url           String?
   /// Texto libre («Libro X, pág. 40») para REFERENCIA.
   referencia    String?
-  createdAt     DateTime         @default(now())
-  clase         DocentePlanClase @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  createdAt     DateTime                  @default(now())
+  clase         DocentePlanClase?         @relation(fields: [claseId], references: [id], onDelete: Cascade)
+  unidad        DocentePlanUnidad?        @relation(fields: [unidadId], references: [id], onDelete: Cascade)
+  consignas     DocenteConsignaMaterial[]
 
   @@index([claseId])
+  @@index([unidadId])
+}
+
+/// Consigna del banco de una planificación: una pregunta que se reutiliza en varios documentos.
+model DocenteConsigna {
+  id                     String                    @id @default(cuid())
+  planificacionId        String
+  unidadId               String
+  /// Clase a la que se asocia; queda en null si la clase se borra.
+  claseId                String?
+  /// DESARROLLO, OPCION_MULTIPLE o VERDADERO_FALSO.
+  tipo                   String
+  enunciado              String
+  /// Opción múltiple: textos de las opciones (string[]; de 2 a 6).
+  opciones               Json?
+  /// Opción múltiple: índice de la correcta dentro de `opciones`.
+  correcta               Int?
+  /// Verdadero/falso: la respuesta correcta.
+  verdadera              Boolean?
+  pideJustificacion      Boolean                   @default(false)
+  puntosJustificacion    Decimal?                  @db.Decimal(6, 2)
+  respuestaJustificacion String?
+  respuestaEsperada      String?
+  renglones              Int                       @default(6)
+  puntaje                Decimal                   @db.Decimal(6, 2)
+  temas                  String                    @default("")
+  orden                  Int
+  /// Archivada: no se ofrece para documentos nuevos, pero los que ya la usan no cambian.
+  archivadaAt            DateTime?
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+  planificacion          DocentePlanificacion      @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
+  unidad                 DocentePlanUnidad         @relation(fields: [unidadId], references: [id], onDelete: Cascade)
+  clase                  DocentePlanClase?         @relation(fields: [claseId], references: [id], onDelete: SetNull)
+  materiales             DocenteConsignaMaterial[]
+  items                  DocenteDocumentoItem[]
+
+  @@index([planificacionId])
+  @@index([unidadId, orden])
+}
+
+/// Material de la misma planificación que acompaña a una consigna (un texto, una imagen, un mapa).
+model DocenteConsignaMaterial {
+  consignaId String
+  materialId String
+  /// Dónde va dentro de la consigna (texto libre).
+  ubicacion  String?
+  orden      Int
+  consigna   DocenteConsigna     @relation(fields: [consignaId], references: [id], onDelete: Cascade)
+  material   DocentePlanMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@id([consignaId, materialId])
+  @@index([materialId])
+}
+
+/// Documento imprimible (TP, prueba, guía, cuadernillo…) armado con consignas del banco.
+model DocentePlanDocumento {
+  id              String                 @id @default(cuid())
+  planificacionId String
+  /// null = de toda la planificación.
+  unidadId        String?
+  /// TP, PRUEBA, RECUPERATORIO, INTEGRADORA, GUIA o CUADERNILLO.
+  tipo            String
+  titulo          String
+  instrucciones   String?
+  /// Cantidad de versiones (1 a 4, letras A a D).
+  versiones       Int                    @default(1)
+  /// Semilla para mezclar el orden de cada versión de forma repetible.
+  semilla         String
+  orden           Int
+  createdAt       DateTime               @default(now())
+  updatedAt       DateTime               @updatedAt
+  planificacion   DocentePlanificacion   @relation(fields: [planificacionId], references: [id], onDelete: Cascade)
+  unidad          DocentePlanUnidad?     @relation(fields: [unidadId], references: [id], onDelete: Cascade)
+  items           DocenteDocumentoItem[]
+
+  @@index([planificacionId])
+}
+
+/// Un renglón del documento: una consigna del banco o un bloque de texto (exactamente uno: CHECK en la migración).
+model DocenteDocumentoItem {
+  id          String               @id @default(cuid())
+  documentoId String
+  orden       Int
+  consignaId  String?
+  texto       String?
+  /// Si es null se usa el puntaje de la consigna.
+  puntaje     Decimal?             @db.Decimal(6, 2)
+  documento   DocentePlanDocumento @relation(fields: [documentoId], references: [id], onDelete: Cascade)
+  /// En la base esta FK es DEFERRABLE INITIALLY DEFERRED (Prisma no lo puede expresar; está en la migración a mano).
+  consigna    DocenteConsigna?     @relation(fields: [consignaId], references: [id], onDelete: NoAction)
+
+  @@index([documentoId, orden])
+  @@index([consignaId])
 }
 
 /// Qué pasó con una clase del plan en un curso: se dio completa, a medias o se salteó.

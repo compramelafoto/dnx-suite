@@ -15,7 +15,7 @@ const VIEJO = /\bfo-(btn|input|label|helper|alert)|--fo-/;
 
 describe("Materiales", () => {
   it("el alta usa campos del kit, conserva el accept del archivo y «Subir» lleva su ícono", () => {
-    const h = renderToStaticMarkup(<Materiales pid="p1" claseId="c1" materiales={[]} puedeEditar />);
+    const h = renderToStaticMarkup(<Materiales pid="p1" destino={{ claseId: "c1" }} materiales={[]} puedeEditar />);
     expect(h).toContain('accept="application/pdf,image/jpeg,image/png,image/webp"');
     expect(h).toContain("PDF hasta 20 MB o imagen (JPG, PNG, WebP) hasta 8 MB.");
     expect(h).toMatch(/lucide-upload[^]*Subir/);
@@ -27,7 +27,7 @@ describe("Materiales", () => {
     const h = renderToStaticMarkup(
       <Materiales
         pid="p1"
-        claseId="c1"
+        destino={{ claseId: "c1" }}
         puedeEditar
         materiales={[{ id: "m1", tipo: "ENLACE", titulo: "Mapa", nombreArchivo: null, mime: null, tamano: null, url: "https://ejemplo.org", referencia: null }]}
       />,

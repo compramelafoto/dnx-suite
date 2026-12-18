@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { contextoRegistro } from "@/lib/registro-docente/contexto";
 import { urlArchivoDeVersion, verVersion } from "@/lib/registro-docente/biblioteca-servidor";
+import { archivosDeContenido } from "@/lib/registro-docente/planificacion";
 
 const texto = (cuerpo: string, status: number) =>
   new NextResponse(cuerpo, { status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
@@ -16,10 +17,9 @@ export async function abrirArchivoDeVersion(a: { id: string } | { token: string 
   if (!ctx) return texto("No tenés acceso a este archivo.", 403);
   const version = await verVersion(a);
   const indice = /^\d{1,4}$/.test(n) ? Number(n) : 0;
-  const archivo = version?.contenido.unidades
-    .flatMap((u) => u.clases.flatMap((c) => c.materiales))
-    .filter((m) => m.tipo === "ARCHIVO")[indice - 1];
-  if (!version || !archivo || archivo.tipo !== "ARCHIVO") return texto("Ese archivo ya no está disponible.", 404);
+  // Misma numeración que la pantalla: por unidad, primero el material de la unidad y después el de sus clases.
+  const archivo = version ? archivosDeContenido(version.contenido)[indice - 1] : undefined;
+  if (!version || !archivo) return texto("Ese archivo ya no está disponible.", 404);
   const url = await urlArchivoDeVersion(version.id, archivo.clave);
   if (!url) return texto("Ese archivo ya no está disponible.", 404);
   return NextResponse.redirect(url, 302);

@@ -42,6 +42,16 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
     id: u.id,
     titulo: u.titulo,
     descripcion: u.descripcion,
+    materiales: u.materiales.map((m) => ({
+      id: m.id,
+      tipo: m.tipo,
+      titulo: m.titulo,
+      nombreArchivo: m.nombreArchivo,
+      mime: m.mime,
+      tamano: m.tamano,
+      url: m.url,
+      referencia: m.referencia,
+    })),
     clases: u.clases.map((c) => ({
       id: c.id,
       numero: c.numero,
@@ -63,6 +73,12 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
         description={`${[plan.materia, plan.anio, NOMBRE_NIVEL[plan.nivel as NivelEducativo] ?? plan.nivel].filter(Boolean).join(" · ")} · ${plan.unidades.length} ${plan.unidades.length === 1 ? "unidad" : "unidades"} · ${totalClases} ${totalClases === 1 ? "clase" : "clases"}`}
         actions={
           <>
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos`} className={claseBoton("secundario")}>
+              Recursos
+            </Link>
+            <Link href={`/registro-docente/planificaciones/${plan.id}/recursos#banco`} className={claseBoton("secundario")}>
+              Banco de consignas
+            </Link>
             <ExportarPdf href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} conContenido={conContenido} />
             {puedeEditar ? (
               <>
