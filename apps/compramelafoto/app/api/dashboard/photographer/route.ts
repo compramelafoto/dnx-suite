@@ -7,7 +7,7 @@ import {
   canChargeWithMercadoPago,
   getMercadoPagoConnectionHealth,
 } from "@/lib/mercadopago/mp-connection-health";
-import { photographerCanCollect } from "@/lib/international/own-mp-account";
+import { hasOwnIntlAccount, photographerCanCollectWithWompi } from "@/lib/international/own-mp-account";
 import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 
 /**
@@ -73,7 +73,7 @@ export async function GET() {
       labType: null,
     });
     // Fuera de Argentina se cobra con la cuenta propia de «Cobros internacionales».
-    const ownIntl = canChargeWithMercadoPago(mpHealth.status) ? false : await photographerCanCollect(user.id);
+    const ownIntl = canChargeWithMercadoPago(mpHealth.status) ? false : ((await hasOwnIntlAccount(user.id)) || (await photographerCanCollectWithWompi(user.id)));
     return NextResponse.json({
       ...safePhotographer,
       mpConnected: canChargeWithMercadoPago(mpHealth.status) || ownIntl,

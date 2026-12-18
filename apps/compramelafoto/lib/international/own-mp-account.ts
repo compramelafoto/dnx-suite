@@ -74,13 +74,19 @@ async function defaultCollectDeps(): Promise<CollectDeps> {
 export async function photographerCanCollect(userId: number, deps?: CollectDeps): Promise<boolean> {
   const d = deps ?? (await defaultCollectDeps());
   if (await photographerHasMercadoPago(userId, d)) return true;
-  if (!d.wompiEnabled) return false;
-  const access = resolveCollectionAccess({
-    enabled: d.internationalEnabled,
-    countryCode: await d.countryCode(userId),
-    wompiEnabled: d.wompiEnabled,
-  });
-  if (!access.available || !access.providers.includes("WOMPI_OWN")) return false;
+  return photographerCanCollectWithWompi(userId, d);
+}
+
+/**
+ * Sólo la vía Wompi: flag encendido, país que lo admite y cuenta WOMPI_OWN activa. No mira el token de
+ * Mercado Pago, así que sirve cuando ese token está vencido y no debe contar como «conectado».
+ */
+export async function photographerCanCollectWithWompi(
+  userId: number,
+  deps?: Pick<CollectDeps, "hasActiveWompiAccount" | "countryCode" | "internationalEnabled" | "wompiEnabled">,
+): Promise<boolean> {
+  const d = deps ?? (await defaultCollectDeps());
+  if (!(await photographerOffersWompi(userId, d))) return false;
   return d.hasActiveWompiAccount(userId);
 }
 

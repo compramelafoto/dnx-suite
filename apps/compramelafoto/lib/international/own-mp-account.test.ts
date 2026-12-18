@@ -29,7 +29,7 @@ describe("photographerHasMercadoPago", () => {
   });
 });
 
-import { photographerCanCollect, photographerOffersWompi, type CollectDeps } from "./own-mp-account";
+import { photographerCanCollect, photographerCanCollectWithWompi, photographerOffersWompi, type CollectDeps } from "./own-mp-account";
 
 function cdeps(o: { oauth?: boolean; own?: boolean; wompi?: boolean; country?: string | null; flag?: boolean; intl?: boolean }): CollectDeps {
   return {
@@ -67,5 +67,16 @@ describe("photographerOffersWompi", () => {
     assert.equal(await photographerOffersWompi(1, cdeps({})), true);
     assert.equal(await photographerOffersWompi(1, cdeps({ country: "PE" })), false);
     assert.equal(await photographerOffersWompi(1, cdeps({ flag: false })), false);
+  });
+});
+
+describe("photographerCanCollectWithWompi (no mira el token de Mercado Pago)", () => {
+  it("token de Mercado Pago vencido y nada más: no cobra por esta vía", async () => {
+    assert.equal(await photographerCanCollectWithWompi(1, cdeps({ oauth: true, country: "AR" })), false);
+    assert.equal(await photographerCanCollectWithWompi(1, cdeps({ oauth: true })), false);
+  });
+  it("Wompi activo en Colombia con el interruptor encendido: sí", async () => {
+    assert.equal(await photographerCanCollectWithWompi(1, cdeps({ wompi: true })), true);
+    assert.equal(await photographerCanCollectWithWompi(1, cdeps({ wompi: true, flag: false })), false);
   });
 });
