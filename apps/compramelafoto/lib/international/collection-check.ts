@@ -5,6 +5,7 @@ import type {
   IntlPaymentsEnvironment,
 } from "./collection-secret";
 import { collectionSecretLast4 } from "./collection-secret";
+import { checkWompiPrivateKey, getWompiMerchant } from "./wompi";
 
 export type CollectionCheckResult =
   | { ok: true; accountId: string | null; accountLabel: string; accountCountryCode: string | null }
@@ -88,6 +89,24 @@ async function checkPayPal(
   };
 }
 
+async function checkWompi(
+  secret: Extract<IntlCollectionSecret, { provider: "WOMPI_OWN" }>,
+  environment: IntlPaymentsEnvironment,
+  fetchImpl: typeof fetch,
+): Promise<CollectionCheckResult> {
+  const merchant = await getWompiMerchant(secret.publicKey, environment, fetchImpl);
+  if (!merchant.ok) return fail(merchant.reason);
+  const privateKey = await checkWompiPrivateKey(secret.privateKey, environment, fetchImpl);
+  if (privateKey === "INVALID") return fail("INVALID_CREDENTIALS");
+  if (privateKey === "UNAVAILABLE") return fail("PROVIDER_UNAVAILABLE");
+  return {
+    ok: true,
+    accountId: secret.publicKey,
+    accountLabel: merchant.name,
+    accountCountryCode: "CO",
+  };
+}
+
 /** Comprueba las credenciales contra el proveedor. Nunca lanza ni expone el secreto. */
 export async function checkCollectionSecret(
   secret: IntlCollectionSecret,
@@ -95,9 +114,9 @@ export async function checkCollectionSecret(
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<CollectionCheckResult> {
   try {
-    return secret.provider === "MERCADOPAGO_OWN"
-      ? await checkMercadoPago(secret.accessToken, fetchImpl)
-      : await checkPayPal(secret, environment, fetchImpl);
+    if (secret.provider === "MERCADOPAGO_OWN") return await checkMercadoPago(secret.accessToken, fetchImpl);
+    if (secret.provider === "WOMPI_OWN") return await checkWompi(secret, environment, fetchImpl);
+    return await checkPayPal(secret, environment, fetchImpl);
   } catch {
     return fail("PROVIDER_UNAVAILABLE");
   }
@@ -117,6 +136,9 @@ export function countryMismatchMessage(
 export function checkFailureMessage(reason: FailureReason, provider: IntlCollectionProvider): string {
   if (reason === "PROVIDER_UNAVAILABLE") {
     return "No pudimos comprobar la conexión ahora. Probá de nuevo en unos minutos.";
+  }
+  if (provider === "WOMPI_OWN") {
+    return "Wompi rechazó esas credenciales. Revisa la llave pública, la llave privada y el secreto de integridad del ambiente de producción.";
   }
   return provider === "MERCADOPAGO_OWN"
     ? "Mercado Pago rechazó esas credenciales. Revisá que sea el Access Token de producción de tu aplicación."

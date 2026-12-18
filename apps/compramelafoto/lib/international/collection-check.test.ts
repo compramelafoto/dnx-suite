@@ -126,3 +126,56 @@ test("countryMismatchMessage", () => {
   assert.equal(countryMismatchMessage("MX", "MX"), null);
   assert.equal(countryMismatchMessage("MX", null), null);
 });
+
+const wompi = {
+  provider: "WOMPI_OWN" as const,
+  publicKey: "pub_prod_abc",
+  privateKey: "prv_prod_def",
+  integritySecret: "prod_integrity_ghi",
+};
+
+function routedFetch(merchantStatus: number, privateStatus: number): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.includes("/merchants/")) {
+      return new Response(JSON.stringify({ data: { name: "Foto Bogotá" } }), { status: merchantStatus });
+    }
+    return new Response(JSON.stringify({ data: [] }), { status: privateStatus });
+  }) as typeof fetch;
+}
+
+test("Wompi con comercio y clave privada válidos", async () => {
+  const r = await checkCollectionSecret(wompi, "PROD", routedFetch(200, 200));
+  assert.deepEqual(r, {
+    ok: true,
+    accountId: "pub_prod_abc",
+    accountLabel: "Foto Bogotá",
+    accountCountryCode: "CO",
+  });
+});
+test("Wompi con comercio rechazado es credenciales inválidas", async () => {
+  assert.deepEqual(await checkCollectionSecret(wompi, "PROD", routedFetch(401, 200)), {
+    ok: false,
+    reason: "INVALID_CREDENTIALS",
+  });
+});
+test("Wompi con clave privada inválida es credenciales inválidas", async () => {
+  assert.deepEqual(await checkCollectionSecret(wompi, "PROD", routedFetch(200, 401)), {
+    ok: false,
+    reason: "INVALID_CREDENTIALS",
+  });
+});
+test("Wompi caído es proveedor no disponible", async () => {
+  assert.deepEqual(await checkCollectionSecret(wompi, "PROD", routedFetch(500, 200)), {
+    ok: false,
+    reason: "PROVIDER_UNAVAILABLE",
+  });
+  assert.deepEqual(await checkCollectionSecret(wompi, "PROD", routedFetch(200, 500)), {
+    ok: false,
+    reason: "PROVIDER_UNAVAILABLE",
+  });
+});
+test("checkFailureMessage de Wompi", () => {
+  assert.match(checkFailureMessage("INVALID_CREDENTIALS", "WOMPI_OWN"), /Wompi/);
+  assert.doesNotMatch(checkFailureMessage("INVALID_CREDENTIALS", "WOMPI_OWN"), /PayPal/);
+});

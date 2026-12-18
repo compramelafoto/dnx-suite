@@ -45,7 +45,9 @@ export default function CobrosInternacionalesSection({
         if (cancelled) return;
         if (res.ok && data?.available === true && (data.provider === "MERCADOPAGO_OWN" || data.provider === "PAYPAL_OWN")) {
           setProvider(data.provider);
-          setAccount(data.account ?? null);
+          const accounts: CollectionAccountView[] = Array.isArray(data.accounts) ? data.accounts : [];
+          // Provisorio hasta la pantalla nueva: se muestra la cuenta del medio principal.
+          setAccount(accounts.find((a) => a.provider === data.provider) ?? null);
           setAvailable(true);
           onAvailabilityRef.current(true);
         } else {
@@ -106,13 +108,17 @@ export default function CobrosInternacionalesSection({
   }
 
   async function handleTest() {
-    const data = await request(`${API}/probar`, { method: "POST" }, "test");
+    const data = await request(
+      `${API}/probar`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ provider }) },
+      "test",
+    );
     if (data?.account) setAccount(data.account);
   }
 
   async function handleDelete() {
     if (!confirm("¿Desconectar esta cuenta? Tus álbumes no van a poder vender hasta que conectes otra.")) return;
-    const data = await request(API, { method: "DELETE" }, "delete");
+    const data = await request(`${API}?provider=${provider}`, { method: "DELETE" }, "delete");
     if (data?.ok) {
       setAccount(null);
       setEditing(false);

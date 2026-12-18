@@ -1,12 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveCollectionAccess, toCollectionAccountView, type CollectionAccess } from "./collection-access";
+import {
+  accountsToDeactivate,
+  resolveCollectionAccess,
+  toCollectionAccountView,
+  type CollectionAccess,
+} from "./collection-access";
 import { countryMismatchMessage } from "./collection-check";
 
 type Available = Extract<CollectionAccess, { available: true }>;
 
-function available(countryCode: string): Available {
-  const access = resolveCollectionAccess({ enabled: true, countryCode });
+function available(countryCode: string, wompiEnabled = false): Available {
+  const access = resolveCollectionAccess({ enabled: true, countryCode, wompiEnabled });
   assert.equal(access.available, true);
   return access as Available;
 }
@@ -33,6 +38,7 @@ test("México usa Mercado Pago propio", () => {
   assert.deepEqual(resolveCollectionAccess({ enabled: true, countryCode: "MX" }), {
     available: true,
     provider: "MERCADOPAGO_OWN",
+    providers: ["MERCADOPAGO_OWN"],
     countryCode: "MX",
     countryName: "México",
   });
@@ -72,4 +78,39 @@ test("la vista no expone secretos ni el id de credencial", () => {
   for (const forbidden of ["credentialId", "accessToken", "clientSecret"]) {
     assert.equal(keys.includes(forbidden), false, forbidden);
   }
+});
+
+test("medios disponibles por país", () => {
+  const providers = (countryCode: string, wompiEnabled?: boolean) => {
+    const a = resolveCollectionAccess({ enabled: true, countryCode, wompiEnabled });
+    return a.available ? a.providers : null;
+  };
+  assert.deepEqual(providers("CO", true), ["MERCADOPAGO_OWN", "WOMPI_OWN"]);
+  assert.deepEqual(providers("CO", false), ["MERCADOPAGO_OWN"]);
+  assert.deepEqual(providers("CO"), ["MERCADOPAGO_OWN"]);
+  assert.deepEqual(providers("PE", true), ["MERCADOPAGO_OWN"]);
+  assert.deepEqual(providers("ES", true), ["PAYPAL_OWN"]);
+});
+
+test("una cuenta de Wompi en Colombia no tiene aviso", () => {
+  const row = { ...mpRow, provider: "WOMPI_OWN", accountCountryCode: "CO" };
+  const view = toCollectionAccountView(row, available("CO", true));
+  assert.equal(view.provider, "WOMPI_OWN");
+  assert.equal(view.warning, null);
+});
+
+test("una cuenta de Wompi en Perú avisa que no corresponde", () => {
+  const row = { ...mpRow, provider: "WOMPI_OWN", accountCountryCode: "CO" };
+  const view = toCollectionAccountView(row, available("PE", true));
+  assert.match(view.warning ?? "", /no corresponde a Perú/);
+});
+
+test("al conectar Wompi solo se desactiva la cuenta del mismo medio", () => {
+  const active = [
+    { id: "a", provider: "MERCADOPAGO_OWN" },
+    { id: "b", provider: "WOMPI_OWN" },
+  ];
+  assert.deepEqual(accountsToDeactivate(active, "WOMPI_OWN"), ["b"]);
+  assert.deepEqual(accountsToDeactivate(active, "MERCADOPAGO_OWN"), ["a"]);
+  assert.deepEqual(accountsToDeactivate(active, "PAYPAL_OWN"), []);
 });
