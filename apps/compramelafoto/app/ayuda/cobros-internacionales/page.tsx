@@ -3,9 +3,11 @@ import Card from "@/components/ui/Card";
 import {
   INTL_HELP_NUMBERS,
   MP_CONNECT_STEPS,
+  WOMPI_CONNECT_STEPS,
   commissionExample,
   salesCovered,
 } from "@/lib/international/intl-help";
+import { isWompiEnabled } from "@/lib/international/flag";
 import { formatUsdCents } from "@/lib/international/wallet-labels";
 
 export const metadata: Metadata = {
@@ -21,6 +23,8 @@ export default function CobrosInternacionalesAyudaPage() {
   const n = INTL_HELP_NUMBERS;
   const ex = commissionExample(n.examplePriceUsdCents);
   const recargaEjemplo = 2500;
+  // Página estática: la variable se lee al compilar. Cambiarla exige un nuevo despliegue (igual que en Vercel).
+  const conWompi = isWompiEnabled();
 
   return (
     <section className="min-h-screen bg-gray-50 py-12 md:py-16">
@@ -83,6 +87,44 @@ export default function CobrosInternacionalesAyudaPage() {
               </p>
             </div>
           </Card>
+
+          {conWompi && (
+            <Card className="space-y-4" id="colombia">
+              <h2 className="text-lg font-medium text-[#1a1a1a]">Colombia: Mercado Pago o Wompi</h2>
+              <p className="text-sm leading-relaxed text-[#374151]">
+                Si vendes desde Colombia puedes conectar Mercado Pago, Wompi o las dos. Con Wompi tus clientes pagan con
+                Nequi, PSE, Bancolombia o tarjeta. Si conectas las dos, tu cliente elige cómo pagar. En cualquier caso, el
+                dinero de cada venta llega directo a tu cuenta: no pasa por CompraMeLaFoto.
+              </p>
+              <ol className="list-decimal space-y-3 pl-5 text-sm leading-relaxed text-[#374151]">
+                {WOMPI_CONNECT_STEPS.map((step) => (
+                  <li key={step.title}>
+                    <span className="font-medium text-[#1a1a1a]">{step.title}.</span> {step.detail}
+                  </li>
+                ))}
+              </ol>
+              <p className="text-sm text-[#374151]">
+                El lugar para pegarlas es{" "}
+                <a href={CONFIG_URL} className="font-medium underline">
+                  Configuración › Mercado Pago
+                </a>
+                .
+              </p>
+              <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#374151]">
+                <li>
+                  <span className="font-medium text-[#1a1a1a]">Pagos que el banco aún confirma:</span> Nequi o PSE pueden
+                  tardar unos minutos en confirmarse. Mientras un pago está en confirmación, tu cliente no puede iniciar
+                  otro por el mismo pedido durante 30 minutos, para evitar cobros dobles. Si de todos modos entran dos
+                  pagos, te avisamos por correo para que devuelvas el segundo.
+                </li>
+                <li>
+                  <span className="font-medium text-[#1a1a1a]">Devoluciones:</span> se hacen desde tu panel de Wompi
+                  (comercios.wompi.co), no desde CompraMeLaFoto. Cuando devuelvas una venta, escríbenos a la mesa de
+                  ayuda para que la marquemos como devuelta y te reintegremos la comisión.
+                </li>
+              </ul>
+            </Card>
+          )}
 
           <Card className="space-y-4" id="comision">
             <h2 className="text-lg font-medium text-[#1a1a1a]">Paso 2: cómo se reparte cada venta</h2>

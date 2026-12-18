@@ -7,6 +7,7 @@ import { toPilotMovement } from "@/lib/credits/pilot-compat";
 import { formatCredits } from "@/lib/credits/labels";
 import { intlMpCurrencies, latestFxRate } from "@/lib/international/fx-store";
 import { isStale } from "@/lib/international/fx";
+import { mediosDeCobroLabel } from "@/lib/international/intl-medio-label";
 import { formatUsdCents, movementLabel } from "@/lib/international/wallet-labels";
 import BonoCreditosForm from "./BonoCreditosForm";
 import AjusteSaldoForm from "./AjusteSaldoForm";
@@ -37,6 +38,15 @@ export default async function AdminClfInternacionalPage() {
         })
       : [];
   const wallets = await Promise.all(users.map(async (u) => ({ user: u, wallet: await getWalletState(u.id) })));
+  // Medios de cobro activos de todos los fotógrafos listados, en una sola consulta.
+  const accountRows = users.length
+    ? await prisma.clfIntlCollectionAccount.findMany({
+        where: { userId: { in: users.map((u) => u.id) }, status: "ACTIVE" },
+        select: { userId: true, provider: true },
+      })
+    : [];
+  const providersOf = new Map<number, string[]>();
+  for (const row of accountRows) providersOf.set(row.userId, [...(providersOf.get(row.userId) ?? []), row.provider]);
   const rates = await Promise.all(intlMpCurrencies().map(async (c) => ({ currency: c, rate: await latestFxRate(c) })));
   const topups = (await listRecentPurchases("USD", 100)).map(toPilotMovement);
   const arsPurchases = await listRecentPurchases("ARS", 100);
@@ -69,12 +79,13 @@ export default async function AdminClfInternacionalPage() {
           <p className="text-sm text-[#6b7280]">{openToAll ? "Todavía no hay fotógrafos de otros países." : `No hay nadie en ${PILOT_ENV_VAR}.`}
           </p>
         ) : (
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead>
               <tr className="text-left text-[#6b7280]">
                 <th className="py-2">Id</th>
                 <th>Nombre</th>
                 <th>País</th>
+                <th>Medio</th>
                 <th>Saldo</th>
                 <th>Adelanto a devolver</th>
                 <th>Comisión 30 días</th>
@@ -89,6 +100,7 @@ export default async function AdminClfInternacionalPage() {
                     <td className="py-2">{user.id}</td>
                     <td className="break-words">{user.name ?? user.email}</td>
                     <td>{user.countryCode ?? "—"}</td>
+                    <td>{mediosDeCobroLabel(providersOf.get(user.id) ?? [])}</td>
                     <td>{formatUsdCents(wallet.balanceUsdCents)}</td>
                     <td>{formatUsdCents(wallet.advanceDebtUsdCents)}</td>
                     <td>{formatUsdCents(wallet.last30DaysCommissionUsdCents)}</td>
