@@ -20,7 +20,7 @@ function dbDe(c: Cliente, enTransaccion: boolean): DbDeEventos {
     existeEvento: async (tipo, pedidoId, evento) =>
       (await c.entregaEvento.findFirst({ where: { tipoPedido: tipo, pedidoId, evento }, select: { id: true } })) != null,
     crearEvento: async (d) => {
-      await c.entregaEvento.create({ data: { tipoPedido: d.tipo, pedidoId: d.pedidoId, evento: d.evento, userId: d.userId, nota: d.nota } });
+      await c.entregaEvento.create({ data: { tipoPedido: d.tipo, pedidoId: d.pedidoId, evento: d.evento, userId: d.userId, nota: d.nota, dispositivoId: d.dispositivoId } });
     },
     moverAParaEntregar: (p) => moverAParaEntregar(c, p),
     transaccion: (fn) =>
@@ -75,6 +75,7 @@ export async function ejecutarAccion(
   actor: Actor,
   accion: Accion,
   userId: number | null,
+  dispositivo: { id: number; nombre: string } | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   return ejecutarAccionCon(
     {
@@ -87,6 +88,7 @@ export async function ejecutarAccion(
     actor,
     accion,
     userId,
+    dispositivo,
   );
 }
 

@@ -1,5 +1,8 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { Download } from "lucide-react";
+import { Boton, claseBoton, Tarjeta } from "@/components/docente";
+import { Pestanas } from "@/components/docente/pestanas";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { notasDelPeriodo, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { formatearNota } from "@/lib/registro-docente/notas";
@@ -92,10 +95,17 @@ export default async function PeriodoPage({
         }
       />
       <CursoNav cursoId={curso.id} activa="periodo" periodos={periodos} periodoActivo={clave} />
+      {/* «Trimestres» junta los períodos: acá se cambia de uno a otro. */}
+      {!esFinal && periodos.length > 1 ? (
+        <Pestanas
+          etiqueta="Períodos"
+          items={periodos.map((p) => ({ href: `${base}/periodo/${p.clave}`, texto: p.nombre, activa: p.clave === clave }))}
+        />
+      ) : null}
       <Avisos error={sp.error} ok={sp.ok} />
 
       {periodo && (periodo.desde || periodo.cargaDesde) ? (
-        <p className="text-sm text-[var(--fo-muted)]">
+        <p className="text-sm text-[var(--doc-texto-2)]">
           {periodo.desde ? `Del ${dmy(periodo.desde)} al ${dmy(periodo.hasta) ?? "—"}. ` : ""}
           {periodo.cargaDesde ? `Mi Escuela deja cargar del ${dmy(periodo.cargaDesde)} al ${dmy(periodo.cargaHasta) ?? "—"}` : ""}
           {cargaAbierta === true ? " (hoy está abierta)." : cargaAbierta === false ? " (hoy no está abierta)." : ""}
@@ -110,10 +120,11 @@ export default async function PeriodoPage({
           <form action={confirmarSugeridasAction}>
             <input type="hidden" name="cursoId" value={curso.id} />
             <input type="hidden" name="periodo" value={clave} />
-            <button className="fo-btn fo-btn-secondary text-sm min-h-9">Poner la sugerida a quienes no tienen nota</button>
+            <Boton type="submit" variante="secundario">Poner la sugerida a quienes no tienen nota</Boton>
           </form>
         ) : null}
-        <a href={`${base}/mi-escuela?periodo=${clave}`} className="fo-btn fo-btn-secondary text-sm min-h-9">
+        <a href={`${base}/mi-escuela?periodo=${clave}`} className={claseBoton("secundario")}>
+          <Download aria-hidden className="size-4 shrink-0" />
           {conMiEscuela ? "Bajar planilla para Mi Escuela (Excel)" : "Bajar planilla (Excel)"}
         </a>
       </div>
@@ -121,8 +132,7 @@ export default async function PeriodoPage({
       <TablaPeriodo cursoId={curso.id} periodo={clave} columnasDetalle={columnasDetalle} filas={tabla} conMiEscuela={conMiEscuela} puedeEditar={puedeEditar} />
 
       {conMiEscuela ? (
-        <section className="fo-card space-y-2 p-5 text-sm">
-          <h2 className="font-semibold">Cómo pasarlo a Mi Escuela</h2>
+        <Tarjeta titulo="Cómo pasarlo a Mi Escuela" className="space-y-2 text-sm">
           <ol className="list-decimal space-y-1 pl-5">
             <li>Entrá a Mi Escuela con tu ID Ciudadana (FOTOFFICE nunca te pide esa contraseña).</li>
             <li>Calificaciones → Estructura → Sección ({curso.anio} {curso.division ?? ""}) → Materia ({curso.materia}) → Ciclo {curso.cicloLectivo}.</li>
@@ -136,15 +146,15 @@ export default async function PeriodoPage({
               <input type="hidden" name="confirmado" value={confirmadoAt ? "0" : "1"} />
               {confirmadoAt ? (
                 <p className="flex flex-wrap items-center gap-2">
-                  <span className="fo-alert-success">Confirmado en Mi Escuela el {dmy(confirmadoAt)}.</span>
-                  <button className="fo-btn fo-btn-ghost text-sm">Quitar la marca</button>
+                  <span className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-primario-suave)] px-3 py-2 text-[13px] font-medium text-[var(--doc-primario)]">Confirmado en Mi Escuela el {dmy(confirmadoAt)}.</span>
+                  <Boton type="submit" variante="secundario">Quitar la marca</Boton>
                 </p>
               ) : (
-                <button className="fo-btn fo-btn-primary text-sm">Ya confirmé el período en Mi Escuela</button>
+                <Boton type="submit" variante="primario">Ya confirmé el período en Mi Escuela</Boton>
               )}
             </form>
           ) : null}
-        </section>
+        </Tarjeta>
       ) : null}
     </div>
   );

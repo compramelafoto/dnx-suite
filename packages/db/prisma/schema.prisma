@@ -35,6 +35,7 @@ datasource db {
 
 model User {
   botConversations BotConversation[] @relation("BotConversationUser")
+  dispositivosDeEquipo DispositivoDeEquipo[]
   docenteEstudiantes     DocenteEstudiante[]     @relation("DocenteEstudianteCuenta")
   docenteSolicitudesAlta DocenteSolicitudAlta[]  @relation("DocenteSolicitudAltaUsuario")
   clfIntlCollectionAccounts             ClfIntlCollectionAccount[]
@@ -4783,9 +4784,30 @@ model EntregaEvento {
   evento     String // "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO"
   userId     Int?
   nota       String?
+  /// Celular del equipo que registró el evento (sin relación, para no tocar borrados).
+  dispositivoId Int?
   createdAt  DateTime @default(now())
 
   @@index([tipoPedido, pedidoId])
+}
+
+/// Celular del equipo de un fotógrafo (CLF): se vincula con un código de un solo uso y después entra con un token.
+/// Sólo se guardan los hashes; el código y el token en claro nunca se persisten.
+model DispositivoDeEquipo {
+  id            Int       @id @default(autoincrement())
+  fotografoId   Int
+  fotografo     User      @relation(fields: [fotografoId], references: [id], onDelete: Cascade)
+  nombre        String
+  codigoHash    String?   @unique
+  codigoVenceAt DateTime?
+  tokenHash     String?   @unique
+  vinculadoAt   DateTime?
+  venceAt       DateTime?
+  ultimoUsoAt   DateTime?
+  bajaAt        DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([fotografoId])
 }
 
 /// Preventa escolar (CLF): quién elige las fotos del pack. Una fila por álbum; sin fila = FAMILY.
@@ -31397,4 +31419,74 @@ model ManualInterestNotice {
 model OrderReminderOptOut {
   email     String   @id
   createdAt DateTime @default(now())
+}
+
+/// Cuenta corriente de una persona del equipo (spec 2026-12-11-equipo-cuentas-corrientes-design.md).
+/// Lo automático (repartos, comisiones) entra desde `abiertaDesde`; lo anterior va en el saldo inicial.
+/// Sin claves foráneas, como las comisiones.
+model FotofficeCuenta {
+  id           String   @id @default(cuid())
+  workspaceId  String
+  userId       Int
+  abiertaDesde DateTime
+  activa       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([workspaceId, userId])
+}
+
+/// Un movimiento de la cuenta. NUNCA se modifica ni se borra: se corrige con otro (CORRECCION, `anulaId`).
+/// Importes en centavos, positivos a favor de la persona.
+model FotofficeCuentaMovimiento {
+  id              String   @id @default(cuid())
+  workspaceId     String
+  userId          Int
+  fecha           DateTime
+  /// SALDO_INICIAL | AJUSTE | REPARTO_PUNTO | COMISION | SUELDO | PAGO | ADELANTO | CORRECCION
+  tipo            String
+  /// Lo que hay que entregarle (suma = saldo a pagar).
+  aPagarMinor     Int      @default(0)
+  /// Deuda pactada (suma > 0: el estudio le debe; < 0: le debe al estudio).
+  deudaMinor      Int      @default(0)
+  descripcion     String
+  /// Origen de lo automático: `reparto:<pedidoId>`, `comision:PEDIDO:<id>`, `comision:VENTA:<id>`.
+  origenRef       String?
+  /// Qué se anotó (base/importe); si cambia, se corrige y se anota de nuevo.
+  huella          String?
+  /// El egreso de Caja de un pago o adelanto (uno por egreso).
+  cashMovementId  String?  @unique
+  /// El movimiento que esta corrección deja sin efecto.
+  anulaId         String?
+  createdByUserId Int?
+  createdAt       DateTime @default(now())
+
+  @@index([workspaceId, userId, fecha])
+  @@index([workspaceId, userId, origenRef])
+}
+
+/// Reparto de un punto de recepción: la persona gana `porcentaje` de las grabaciones de sus pedidos.
+model FotofficeRepartoPunto {
+  id          String   @id @default(cuid())
+  workspaceId String
+  puntoId     String
+  userId      Int
+  porcentaje  Decimal  @db.Decimal(5, 2)
+  desde       DateTime @default(now())
+  activa      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([workspaceId, puntoId])
+}
+
+/// Los productos que cuentan para el reparto de un punto. Sin filas, rigen los de código DIG-*.
+model FotofficeRepartoPuntoProducto {
+  id          String   @id @default(cuid())
+  workspaceId String
+  puntoId     String
+  productId   String
+  createdAt   DateTime @default(now())
+
+  @@unique([workspaceId, puntoId, productId])
 }

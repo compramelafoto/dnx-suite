@@ -23,6 +23,7 @@ export function ShellSidebar({
   bandejaDerivados = 0,
   logoPropio = null,
   logoNegativo = null,
+  soloDocente = false,
 }: {
   /**
    * Nombre de la organización activa. Antes acá decía "Venta de cursos", fijo en el código:
@@ -57,6 +58,8 @@ export function ShellSidebar({
    * `logoPropio` acá y sólo acá: esta barra es lo único oscuro del panel.
    */
   logoNegativo?: string | null;
+  /** Espacio que sólo usa el Registro docente: el menú reduce Institución a «Configuración». */
+  soloDocente?: boolean;
 }) {
   return (
     <aside className="min-h-full md:min-h-screen border-b md:border-b-0 md:border-r border-[var(--fo-border)] bg-[var(--fo-bg-elevated)] p-4 md:p-5">
@@ -101,6 +104,7 @@ export function ShellSidebar({
         openGroups={openGroups}
         bandejaNoLeidos={bandejaNoLeidos}
         bandejaDerivados={bandejaDerivados}
+        soloDocente={soloDocente}
       />
       {/* Al pie, a mano para todo el equipo: las guías paso a paso de cada pantalla y los cursos en video. */}
       <div className="mt-8 border-t border-[var(--fo-border)] pt-4">

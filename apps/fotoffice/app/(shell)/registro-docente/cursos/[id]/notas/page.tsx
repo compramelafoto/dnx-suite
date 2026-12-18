@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { Boton, Tarjeta } from "@/components/docente";
+import { Pestanas } from "@/components/docente/pestanas";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
 import { evaluacionesDelCurso, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
 import { CATEGORIA_DE_TIPO, TIPOS_EVALUACION, TIPO_ETIQUETA, formatearNota, textoDeCelda } from "@/lib/registro-docente/notas";
@@ -10,6 +12,9 @@ import { CursoNav } from "../../../_componentes/curso-nav";
 import { Planilla, type ColumnaPlanilla, type FilaPlanilla } from "./planilla";
 
 export const dynamic = "force-dynamic";
+
+const CAMPO = "min-h-10 w-full rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde-campo)] bg-[var(--doc-superficie)] px-2.5 py-1.5 text-[13px] text-[var(--doc-texto)] sm:min-h-0";
+const ETIQUETA = "mb-1 block text-xs font-semibold text-[var(--doc-texto-2)]";
 
 const corta = (iso: string | null) => (iso ? iso.slice(5).split("-").reverse().join("/") : "");
 
@@ -39,13 +44,18 @@ export default async function NotasPage({
     notaMaxima: e.notaMaxima,
     esRecuperatorio: Boolean(e.recuperaAId),
   }));
-  const filas: FilaPlanilla[] = curso.estudiantes.map((s) => ({
-    id: s.id,
-    nombre: `${s.apellido}${s.nombre ? `, ${s.nombre}` : ""}`,
-    baja: Boolean(s.bajaAt),
-    ppi: reglasDeEstudiante(curso, s).ppi,
-    celdas: Object.fromEntries(delPeriodo.map((e) => [e.id, textoDeCelda(e.notas.get(s.id))])),
-  }));
+  const filas: FilaPlanilla[] = curso.estudiantes.map((s) => {
+    const reglas = reglasDeEstudiante(curso, s);
+    return {
+      id: s.id,
+      nombre: `${s.apellido}${s.nombre ? `, ${s.nombre}` : ""}`,
+      baja: Boolean(s.bajaAt),
+      ppi: reglas.ppi,
+      aprobacion: reglas.notaAprobacion,
+      notaMaximaCurso: reglas.notaMaxima,
+      celdas: Object.fromEntries(delPeriodo.map((e) => [e.id, textoDeCelda(e.notas.get(s.id))])),
+    };
+  });
   const originales = delPeriodo.filter((e) => !e.recuperaAId);
 
   return (
@@ -57,33 +67,27 @@ export default async function NotasPage({
       <CursoNav cursoId={curso.id} activa="notas" periodos={periodos} />
       <Avisos error={sp.error} ok={sp.ok} />
 
-      <div className="flex flex-wrap gap-2" aria-label="Período">
-        {periodos.map((p) => (
-          <a
-            key={p.clave}
-            href={`/registro-docente/cursos/${curso.id}/notas?periodo=${p.clave}`}
-            className={`rounded border px-3 py-1.5 text-sm ${p.clave === periodo ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] font-medium" : "border-[var(--fo-border)]"}`}
-          >
-            {p.nombre}
-          </a>
-        ))}
-      </div>
+      <Pestanas
+        etiqueta="Período"
+        items={periodos.map((p) => ({ href: `/registro-docente/cursos/${curso.id}/notas?periodo=${p.clave}`, texto: p.nombre, activa: p.clave === periodo }))}
+      />
 
       <Planilla columnas={columnas} filas={filas} puedeEditar={puedeEditar} />
 
       {puedeEditar ? (
-        <form action={crearEvaluacionAction} className="fo-card grid gap-3 p-5 sm:grid-cols-6">
-          <h2 className="font-semibold sm:col-span-6">Nueva evaluación</h2>
+        <form action={crearEvaluacionAction}>
+          <Tarjeta titulo="Nueva evaluación">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(15rem,1.6fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.4fr)]">
           <input type="hidden" name="cursoId" value={curso.id} />
           <input type="hidden" name="volver" value={ruta} />
           <input type="hidden" name="periodo" value={periodo} />
-          <label className="sm:col-span-2">
-            <span className="fo-label">Nombre</span>
-            <input name="titulo" required maxLength={120} placeholder="Escrito: Revolución de Mayo" className="fo-input w-full" />
+          <label className="sm:col-span-2 lg:col-span-1">
+            <span className={ETIQUETA}>Nombre</span>
+            <input name="titulo" required maxLength={120} placeholder="Escrito: Revolución de Mayo" className={CAMPO} />
           </label>
           <label>
-            <span className="fo-label">Tipo</span>
-            <select name="tipo" className="fo-input w-full" defaultValue="escrito">
+            <span className={ETIQUETA}>Tipo</span>
+            <select name="tipo" className={CAMPO} defaultValue="escrito">
               {TIPOS_EVALUACION.map((t) => (
                 <option key={t} value={t}>
                   {TIPO_ETIQUETA[t]} ({CATEGORIA_ETIQUETA[CATEGORIA_DE_TIPO[t]]})
@@ -92,16 +96,16 @@ export default async function NotasPage({
             </select>
           </label>
           <label>
-            <span className="fo-label">Fecha</span>
-            <input type="date" name="fecha" className="fo-input w-full" />
+            <span className={ETIQUETA}>Fecha</span>
+            <input type="date" name="fecha" className={CAMPO} />
           </label>
           <label>
-            <span className="fo-label">Nota sobre</span>
-            <input name="notaMaxima" inputMode="decimal" defaultValue="10" className="fo-input w-full" />
+            <span className={ETIQUETA}>Nota sobre</span>
+            <input name="notaMaxima" inputMode="decimal" defaultValue="10" className={CAMPO} />
           </label>
           <label>
-            <span className="fo-label">¿Es recuperatorio de…?</span>
-            <select name="recuperaAId" className="fo-input w-full" defaultValue="">
+            <span className={ETIQUETA}>¿Es recuperatorio de…?</span>
+            <select name="recuperaAId" className={CAMPO} defaultValue="">
               <option value="">No</option>
               {originales.map((e) => (
                 <option key={e.id} value={e.id}>
@@ -110,38 +114,40 @@ export default async function NotasPage({
               ))}
             </select>
           </label>
-          <div className="sm:col-span-6">
-            <button className="fo-btn fo-btn-primary">Crear evaluación</button>
+          <div className="sm:col-span-2 lg:col-span-5">
+            <Boton type="submit" variante="primario">Crear evaluación</Boton>
           </div>
+          </div>
+          </Tarjeta>
         </form>
       ) : null}
 
       {puedeEditar && delPeriodo.length ? (
-        <details className="fo-card p-5">
-          <summary className="cursor-pointer font-semibold">Editar o borrar evaluaciones de este período</summary>
+        <details className="rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4">
+          <summary className="min-h-10 cursor-pointer text-[14.5px] font-bold text-[var(--doc-texto)] sm:min-h-0">Editar o borrar evaluaciones de este período</summary>
           <div className="mt-3 space-y-3">
             {delPeriodo.map((e) => (
-              <form key={e.id} action={editarEvaluacionAction} className="grid gap-2 border-t border-[var(--fo-border)] pt-3 sm:grid-cols-7">
+              <form key={e.id} action={editarEvaluacionAction} className="grid gap-2 border-t border-dashed border-[var(--doc-borde)] pt-3 sm:grid-cols-7">
                 <input type="hidden" name="evaluacionId" value={e.id} />
                 <input type="hidden" name="volver" value={ruta} />
-                <input name="titulo" required maxLength={120} defaultValue={e.titulo} className="fo-input sm:col-span-2" aria-label="Nombre" />
-                <select name="tipo" defaultValue={e.tipo} className="fo-input" aria-label="Tipo">
+                <input name="titulo" required maxLength={120} defaultValue={e.titulo} className={`${CAMPO} sm:col-span-2`} aria-label="Nombre" />
+                <select name="tipo" defaultValue={e.tipo} className={CAMPO} aria-label="Tipo">
                   {TIPOS_EVALUACION.map((t) => (
                     <option key={t} value={t}>
                       {TIPO_ETIQUETA[t]}
                     </option>
                   ))}
                 </select>
-                <input type="date" name="fecha" defaultValue={e.fecha ?? ""} className="fo-input" aria-label="Fecha" />
-                <select name="periodo" defaultValue={e.periodo} className="fo-input" aria-label="Período">
+                <input type="date" name="fecha" defaultValue={e.fecha ?? ""} className={CAMPO} aria-label="Fecha" />
+                <select name="periodo" defaultValue={e.periodo} className={CAMPO} aria-label="Período">
                   {periodos.map((p) => (
                     <option key={p.clave} value={p.clave}>
                       {p.nombre}
                     </option>
                   ))}
                 </select>
-                <input name="notaMaxima" inputMode="decimal" defaultValue={formatearNota(e.notaMaxima)} className="fo-input" aria-label="Nota sobre" />
-                <select name="recuperaAId" defaultValue={e.recuperaAId ?? ""} className="fo-input" aria-label="Recuperatorio de">
+                <input name="notaMaxima" inputMode="decimal" defaultValue={formatearNota(e.notaMaxima)} className={CAMPO} aria-label="Nota sobre" />
+                <select name="recuperaAId" defaultValue={e.recuperaAId ?? ""} className={CAMPO} aria-label="Recuperatorio de">
                   <option value="">No es recuperatorio</option>
                   {originales
                     .filter((o) => o.id !== e.id)
@@ -152,13 +158,13 @@ export default async function NotasPage({
                     ))}
                 </select>
                 <div className="flex gap-2 sm:col-span-7">
-                  <button className="fo-btn fo-btn-secondary text-sm">Guardar</button>
-                  <label className="flex items-center gap-1 text-xs text-[var(--fo-muted)]">
+                  <Boton type="submit" variante="secundario">Guardar</Boton>
+                  <label className="flex min-h-10 items-center gap-1.5 text-xs text-[var(--doc-texto-2)] sm:min-h-0">
                     <input type="checkbox" name="confirmarBorrado" /> Sí, borrarla
                   </label>
-                  <button name="borrar" value="1" className="fo-btn fo-btn-danger-outline text-sm">
+                  <Boton type="submit" name="borrar" value="1" variante="peligro">
                     Borrar (con sus notas)
-                  </button>
+                  </Boton>
                 </div>
               </form>
             ))}

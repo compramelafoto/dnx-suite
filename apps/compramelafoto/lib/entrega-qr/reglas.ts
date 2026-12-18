@@ -5,7 +5,7 @@
 import { nombreSinContacto } from "@/lib/orders/print-export/datos-del-cliente";
 
 export type TipoDePedido = "COMUN" | "ESCOLAR_TIENDA" | "ESCOLAR_CANJE";
-export type Actor = "ADMIN" | "FOTOGRAFO" | "LAB" | "ESCUELA" | "CLIENTE" | "ANONIMO";
+export type Actor = "ADMIN" | "FOTOGRAFO" | "EQUIPO" | "LAB" | "ESCUELA" | "CLIENTE" | "ANONIMO";
 /** Paso unificado. Común: mapea PrintOrder.status; escolar: UbicacionEnEmbudo. */
 export type Paso = "PREPARACION" | "PARA_IMPRIMIR" | "EN_LABORATORIO" | "PARA_ENTREGAR" | "ENTREGADO" | "CANCELADO";
 export type Accion = "LISTO" | "ENTREGADO" | "RECIBIDO";
@@ -19,6 +19,8 @@ export type DatosParaActor = {
   /** schoolIds donde la sesión es SchoolOrganizer ACTIVE. */
   escuelasDeLaSesion: number[];
   lab: { labId: number | null; cookieValida: boolean };
+  /** Celular vinculado del estudio (cookie válida); null si no hay o no es de este fotógrafo. */
+  equipo: { fotografoId: number } | null;
 };
 
 export type Reglas = {
@@ -33,11 +35,13 @@ function normalizarCorreo(correo: string | null | undefined): string {
   return (correo ?? "").trim().toLowerCase();
 }
 
-/** Quién es el que escanea, en orden: admin, dueño, laboratorio, escuela, cliente; si no, anónimo. */
+/** Quién es el que escanea, en orden: admin, dueño, celular del equipo, laboratorio, escuela, cliente; si no, anónimo. */
 export function actorDelQr(d: DatosParaActor): Actor {
   const s = d.sesion;
   if (s && (s.role === "ADMIN" || s.role === "SUPER_ADMIN")) return "ADMIN";
   if (s && s.id === d.duenoId) return "FOTOGRAFO";
+  // El celular del equipo sólo vale para los pedidos de su propio fotógrafo.
+  if (d.equipo && d.equipo.fotografoId === d.duenoId) return "EQUIPO";
   if (d.lab.cookieValida) return "LAB";
   if (s && d.lab.labId != null && s.labId === d.lab.labId) return "LAB";
   if (s && d.schoolId != null && d.escuelasDeLaSesion.includes(d.schoolId)) return "ESCUELA";
@@ -54,6 +58,11 @@ const COMUN_TERMINADOS = new Set(["DELIVERED", "CANCELED", "RETIRED"]);
 /** Estados desde los que se puede pasar a «Listo para retirar». */
 const COMUN_ANTES_DE_LISTO = new Set(["CREATED", "IN_PRODUCTION", "READY", "SHIPPED"]);
 
+/** El celular del equipo sólo marca «Listo para retirar»: lo que el fotógrafo puede, recortado a LISTO. */
+function soloListo(acciones: Accion[]): Accion[] {
+  return acciones.filter((a) => a === "LISTO");
+}
+
 function accionesComun(actor: Actor, r: Reglas): Accion[] {
   const status = r.statusComun ?? "";
   if (COMUN_TERMINADOS.has(status)) return [];
@@ -61,6 +70,8 @@ function accionesComun(actor: Actor, r: Reglas): Accion[] {
     case "ADMIN":
     case "FOTOGRAFO":
       return COMUN_ANTES_DE_LISTO.has(status) ? ["LISTO", "ENTREGADO"] : ["ENTREGADO"];
+    case "EQUIPO":
+      return soloListo(accionesComun("FOTOGRAFO", r));
     case "LAB":
       return r.retiraCliente ? ["ENTREGADO"] : [];
     case "CLIENTE":
@@ -81,6 +92,8 @@ function accionesEscolar(actor: Actor, r: Reglas): Accion[] {
       if (p === "EN_IMPRENTA" || p === "PARA_ENTREGAR") a.push("ENTREGADO");
       return a;
     }
+    case "EQUIPO":
+      return soloListo(accionesEscolar("FOTOGRAFO", r));
     case "LAB":
       return paraListo ? ["LISTO"] : [];
     case "ESCUELA":
@@ -102,9 +115,14 @@ export function veFotos(actor: Actor): boolean {
   return actor !== "ANONIMO";
 }
 
-/** Los diseños sólo los ven el administrador y el fotógrafo. */
+/** Los diseños sólo los ven el administrador, el fotógrafo y el celular del equipo. */
 export function veDisenos(actor: Actor): boolean {
-  return actor === "ADMIN" || actor === "FOTOGRAFO";
+  return actor === "ADMIN" || actor === "FOTOGRAFO" || actor === "EQUIPO";
+}
+
+/** Un diseño se ve sólo si el actor ve diseños y el diseño va en ese pedido. */
+export function puedeVerDiseno(actor: Actor, disenosDelPedido: number[], id: number): boolean {
+  return veDisenos(actor) && disenosDelPedido.includes(id);
 }
 
 /** «Juan Pérez» -> «Juan P.»; «María José Gómez» -> «María G.»; vacío -> «—»; con «@» -> «Cliente». */

@@ -1,8 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRightLeft, Copy, Layers, NotebookPen, Pencil, Plus, Save, Trash2, X } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { BotonIcono } from "@/components/docente/boton-icono";
+import { ConfirmarBorrado } from "@/components/docente/confirmar-borrado";
+import { EncabezadoUnidad } from "@/components/docente/encabezado-unidad";
+import { FichaClase } from "@/components/docente/ficha-clase";
+import { ListaOrdenable } from "@/components/docente/lista-ordenable";
+import { MenuAcciones } from "@/components/docente/menu-acciones";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
+import { useAviso } from "@/components/docente/aviso";
+import { tipoDeClase } from "@/lib/registro-docente/ui";
+import { CAMPO, ETIQUETA_CAMPO } from "../../_componentes/campos";
 import {
   agregarClaseAction,
   borrarClaseAction,
@@ -12,27 +24,87 @@ import {
   moverClaseAction,
   moverUnidadAction,
 } from "../planificacion-actions";
-import { BotonBorrar } from "./boton-borrar";
 import { useAvisoAlSalir, useBorrador } from "./autoguardado";
 import { MensajeError, useAccion } from "./usar-accion";
 
 export type ClaseResumen = { id: string; numero: number; titulo: string; temas: string; materiales: number; tieneTp: boolean; tieneTarea: boolean };
 export type UnidadResumen = { id: string; titulo: string; descripcion: string | null; clases: ClaseResumen[] };
 
-const BTN = "fo-btn fo-btn-ghost text-xs";
+type Correr = ReturnType<typeof useAccion>["correr"];
 
 /**
- * Unidades y clases de la planificación, numeradas de corrido. Mover arriba/abajo una clase que ya
- * está en el borde de su unidad la pasa al final de la unidad anterior o al principio de la
- * siguiente, así el número sigue la lista tal como se ve.
+ * Corre un movimiento con `correr` (que muestra el error al lado, como el resto de la pantalla) y
+ * avisa a ListaOrdenable si salió bien: `false` hace que la lista vuelva al orden anterior.
+ */
+function moverConLista(correr: Correr, fn: () => Promise<{ ok: true } | { ok: false; error: string }>): Promise<boolean> {
+  return new Promise((resolve) => {
+    correr(async () => {
+      try {
+        const r = await fn();
+        resolve(r.ok);
+        return r;
+      } catch (e) {
+        resolve(false);
+        throw e;
+      }
+    });
+  });
+}
+
+/**
+ * Unidades y clases de la planificación, numeradas de corrido. Las unidades y las clases de cada
+ * unidad se reordenan arrastrando desde la manija; para pasar una clase a otra unidad está el ⋯ de
+ * la clase, que la deja al final de la unidad elegida.
  */
 export function EditorUnidades({ pid, unidades, puedeEditar }: { pid: string; unidades: UnidadResumen[]; puedeEditar: boolean }) {
+  const { error, correr } = useAccion();
+  const [agregando, setAgregando] = useState(false);
+  const numero = unidades.length + 1;
+
+  const formNueva = agregando ? (
+    <Tarjeta titulo={`Unidad ${numero}`}>
+      <FormUnidad pid={pid} alGuardar={() => setAgregando(false)} alCancelar={() => setAgregando(false)} />
+    </Tarjeta>
+  ) : null;
+
+  if (unidades.length === 0) {
+    return (
+      <div className="space-y-4">
+        <Vacio
+          icono={Layers}
+          titulo="Todavía no hay unidades"
+          texto={puedeEditar ? "Agregá la primera unidad y después sus clases." : "Esta planificación todavía no tiene unidades."}
+          accion={
+            puedeEditar && !agregando ? (
+              <Boton variante="primario" icono={Plus} onClick={() => setAgregando(true)}>
+                Agregar unidad
+              </Boton>
+            ) : null
+          }
+        />
+        {formNueva}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4">
-      {unidades.map((u, i) => (
-        <Unidad key={u.id} pid={pid} unidad={u} indice={i} unidades={unidades} puedeEditar={puedeEditar} />
-      ))}
-      {puedeEditar ? <AgregarUnidad pid={pid} numero={unidades.length + 1} /> : null}
+    <div className="space-y-5">
+      <MensajeError error={error} />
+      <ListaOrdenable
+        items={unidades}
+        habilitada={puedeEditar}
+        onMover={(id, posicion) => moverConLista(correr, () => moverUnidadAction(pid, id, posicion))}
+        render={(u, manija) => (
+          <Unidad pid={pid} unidad={u} numero={unidades.findIndex((x) => x.id === u.id) + 1} unidades={unidades} puedeEditar={puedeEditar} manija={manija} />
+        )}
+      />
+      {puedeEditar ? (
+        formNueva ?? (
+          <Boton variante="secundario" icono={Plus} onClick={() => setAgregando(true)}>
+            Agregar la unidad {numero}
+          </Boton>
+        )
+      ) : null}
     </div>
   );
 }
@@ -40,80 +112,88 @@ export function EditorUnidades({ pid, unidades, puedeEditar }: { pid: string; un
 function Unidad({
   pid,
   unidad,
-  indice,
+  numero,
   unidades,
   puedeEditar,
+  manija,
 }: {
   pid: string;
   unidad: UnidadResumen;
-  indice: number;
+  numero: number;
   unidades: UnidadResumen[];
   puedeEditar: boolean;
+  manija: React.ReactNode;
 }) {
   const { pendiente, error, correr } = useAccion();
   const [editando, setEditando] = useState(false);
-  const total = unidades.length;
+  const [borrando, setBorrando] = useState(false);
+  const cantidad = unidad.clases.length;
+  // Como hoy: la última unidad que queda no se borra.
+  const sePuedeBorrar = unidades.length > 1;
 
   return (
-    <section className="fo-card space-y-3 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-xs uppercase tracking-wide text-[var(--fo-muted)]">Unidad {indice + 1}</p>
-          <h2 className="text-lg font-semibold">{unidad.titulo}</h2>
-          {unidad.descripcion ? <p className="whitespace-pre-line text-sm text-[var(--fo-muted)]">{unidad.descripcion}</p> : null}
-        </div>
-        {puedeEditar ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <button type="button" className={BTN} onClick={() => setEditando((x) => !x)}>
-              {editando ? "Cerrar" : "Editar"}
-            </button>
-            <button
-              type="button"
-              className={BTN}
-              aria-label="Subir la unidad"
-              disabled={pendiente || indice === 0}
-              onClick={() => correr(() => moverUnidadAction(pid, unidad.id, indice - 1))}
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              className={BTN}
-              aria-label="Bajar la unidad"
-              disabled={pendiente || indice === total - 1}
-              onClick={() => correr(() => moverUnidadAction(pid, unidad.id, indice + 1))}
-            >
-              ↓
-            </button>
-            {total > 1 ? (
-              <BotonBorrar
-                pregunta={
-                  unidad.clases.length
-                    ? `Se borra la unidad con sus ${unidad.clases.length} ${unidad.clases.length === 1 ? "clase" : "clases"} y su material. ¿Borrarla?`
-                    : "¿Borrar esta unidad?"
-                }
-                pendiente={pendiente}
-                onConfirmar={() => correr(() => borrarUnidadAction(pid, unidad.id))}
-              />
-            ) : null}
-          </div>
-        ) : null}
-      </div>
+    <section className="space-y-2 pb-3">
+      <EncabezadoUnidad
+        numero={numero}
+        titulo={unidad.titulo}
+        clases={cantidad}
+        descripcion={unidad.descripcion}
+        acciones={
+          puedeEditar ? (
+            // Pastilla blanca: los íconos grises se leen bien sobre el degradé.
+            <div className="flex items-center gap-0.5 rounded-[10px] bg-[var(--doc-superficie)] p-0.5">
+              {manija}
+              <BotonIcono icono={editando ? X : Pencil} etiqueta={editando ? "Cerrar la edición" : "Editar la unidad"} onClick={() => setEditando((x) => !x)} />
+              {sePuedeBorrar ? (
+                <MenuAcciones items={[{ texto: "Borrar unidad", icono: Trash2, peligro: true, onClick: () => setBorrando(true) }]} />
+              ) : null}
+            </div>
+          ) : null
+        }
+      />
+      {puedeEditar && sePuedeBorrar ? (
+        <ConfirmarBorrado
+          abierto={borrando}
+          titulo={`¿Borrar la unidad ${numero}?`}
+          detalle={
+            cantidad
+              ? `Se borra con sus ${cantidad} ${cantidad === 1 ? "clase" : "clases"} y su material. Lo que ya quedó en el libro de temas no se toca.`
+              : undefined
+          }
+          pendiente={pendiente}
+          onCancelar={() => setBorrando(false)}
+          onConfirmar={() => {
+            setBorrando(false);
+            correr(() => borrarUnidadAction(pid, unidad.id));
+          }}
+        />
+      ) : null}
       <MensajeError error={error} />
 
-      {editando ? <FormUnidad pid={pid} unidad={unidad} alGuardar={() => setEditando(false)} /> : null}
+      {editando ? (
+        <Tarjeta titulo={`Editar la unidad ${numero}`}>
+          <FormUnidad pid={pid} unidad={unidad} alGuardar={() => setEditando(false)} alCancelar={() => setEditando(false)} />
+        </Tarjeta>
+      ) : null}
 
-      {unidad.clases.length ? (
-        <ol className="divide-y rounded border border-[var(--fo-border)]">
-          {unidad.clases.map((c, j) => (
-            <FilaClase key={c.id} pid={pid} clase={c} posicion={j} indiceUnidad={indice} unidades={unidades} puedeEditar={puedeEditar} />
-          ))}
-        </ol>
+      {cantidad ? (
+        <>
+          <ListaOrdenable
+            items={unidad.clases}
+            habilitada={puedeEditar}
+            onMover={(id, posicion) => moverConLista(correr, () => moverClaseAction(pid, id, { unidadId: unidad.id, posicion }))}
+            render={(c, manijaClase) => <FilaClase pid={pid} clase={c} unidad={unidad} unidades={unidades} puedeEditar={puedeEditar} manija={manijaClase} />}
+          />
+          {puedeEditar ? <AgregarClase pid={pid} unidadId={unidad.id} /> : null}
+        </>
       ) : (
-        <p className="text-sm text-[var(--fo-muted)]">Esta unidad todavía no tiene clases.</p>
+        <Vacio
+          icono={NotebookPen}
+          titulo="Esta unidad todavía no tiene clases"
+          texto={puedeEditar ? "Escribí el título de la primera clase." : "Cuando se carguen, van a aparecer acá."}
+          accion={puedeEditar ? <AgregarClase pid={pid} unidadId={unidad.id} /> : null}
+        />
       )}
-
-      {puedeEditar ? <AgregarClase pid={pid} unidadId={unidad.id} /> : null}
     </section>
   );
 }
@@ -121,86 +201,145 @@ function Unidad({
 function FilaClase({
   pid,
   clase,
-  posicion,
-  indiceUnidad,
+  unidad,
   unidades,
   puedeEditar,
+  manija,
 }: {
   pid: string;
   clase: ClaseResumen;
-  posicion: number;
-  indiceUnidad: number;
+  unidad: UnidadResumen;
   unidades: UnidadResumen[];
   puedeEditar: boolean;
+  manija: React.ReactNode;
 }) {
   const { pendiente, error, correr } = useAccion();
-  const unidad = unidades[indiceUnidad];
-  const anterior = unidades[indiceUnidad - 1];
-  const siguiente = unidades[indiceUnidad + 1];
-  const esPrimera = posicion === 0;
-  const esUltima = posicion === unidad.clases.length - 1;
-  const mover = (unidadId: string, pos: number) => correr(() => moverClaseAction(pid, clase.id, { unidadId, posicion: pos }));
+  const { mostrar } = useAviso();
+  const [eligiendo, setEligiendo] = useState(false);
+  const [borrando, setBorrando] = useState(false);
+  const duplicar = () => correr(() => duplicarClaseAction(pid, clase.id), () => mostrar("Clase duplicada"));
 
-  const subir = () => (esPrimera ? anterior && mover(anterior.id, anterior.clases.length) : mover(unidad.id, posicion - 1));
-  const bajar = () => (esUltima ? siguiente && mover(siguiente.id, 0) : mover(unidad.id, posicion + 1));
-  const etiquetas = [
+  const subtitulo = [
+    clase.temas,
     clase.materiales ? `${clase.materiales} ${clase.materiales === 1 ? "material" : "materiales"}` : null,
-    clase.tieneTarea ? "tarea" : null,
-    clase.tieneTp ? "TP modelo" : null,
-  ].filter(Boolean);
+    // La etiqueta muestra sólo «TP» cuando hay los dos: la tarea se nombra acá.
+    clase.tieneTp && clase.tieneTarea ? "con tarea" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
-    <li className="space-y-2 p-3">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <Link href={`/registro-docente/planificaciones/${pid}/clases/${clase.id}`} className="min-w-0 flex-1 hover:underline">
-          <span className="font-medium">
-            Clase {clase.numero} · {clase.titulo}
-          </span>
-          {clase.temas ? <span className="block truncate text-sm text-[var(--fo-muted)]">{clase.temas}</span> : null}
-          {etiquetas.length ? <span className="block text-xs text-[var(--fo-muted)]">{etiquetas.join(" · ")}</span> : null}
-        </Link>
-        {puedeEditar ? (
-          <div className="flex flex-wrap items-center gap-1">
-            <button type="button" className={BTN} aria-label="Subir la clase" disabled={pendiente || (esPrimera && !anterior)} onClick={subir}>
-              ↑
-            </button>
-            <button type="button" className={BTN} aria-label="Bajar la clase" disabled={pendiente || (esUltima && !siguiente)} onClick={bajar}>
-              ↓
-            </button>
-            {unidades.length > 1 ? (
-              <select
-                aria-label="Mover a otra unidad"
-                className="fo-input py-1 text-xs"
-                value=""
-                disabled={pendiente}
-                onChange={(e) => {
-                  const destino = unidades.find((u) => u.id === e.target.value);
-                  if (destino) mover(destino.id, destino.clases.length);
-                }}
-              >
-                <option value="">Mover a…</option>
-                {unidades.map((u, k) =>
-                  u.id === unidad.id ? null : (
-                    <option key={u.id} value={u.id}>
-                      Unidad {k + 1}: {u.titulo}
-                    </option>
-                  ),
-                )}
-              </select>
-            ) : null}
-            <button type="button" className={BTN} disabled={pendiente} onClick={() => correr(() => duplicarClaseAction(pid, clase.id))}>
-              Duplicar
-            </button>
-            <BotonBorrar
-              pregunta={`¿Borrar la clase ${clase.numero} con su material? Lo que ya quedó en el libro de temas no se toca.`}
-              pendiente={pendiente}
-              onConfirmar={() => correr(() => borrarClaseAction(pid, clase.id))}
-            />
-          </div>
-        ) : null}
-      </div>
+    <div className="space-y-1.5">
+      <FichaClase
+        numero={clase.numero}
+        titulo={clase.titulo}
+        subtitulo={subtitulo || undefined}
+        tipo={tipoDeClase(clase)}
+        href={`/registro-docente/planificaciones/${pid}/clases/${clase.id}`}
+        manija={manija}
+        acciones={
+          puedeEditar ? (
+            <>
+              {/* En el celular no entran: Duplicar y Borrar quedan en el ⋯ para dejarle lugar al título. */}
+              <div className="hidden items-center gap-1 sm:flex">
+                <BotonIcono icono={Copy} etiqueta="Duplicar" disabled={pendiente} onClick={duplicar} />
+                <BotonIcono icono={Trash2} etiqueta="Borrar" peligro disabled={pendiente} onClick={() => setBorrando(true)} />
+              </div>
+              <MenuAcciones
+                items={[
+                  { texto: "Duplicar", icono: Copy, onClick: duplicar },
+                  ...(unidades.length > 1 ? [{ texto: "Mover a otra unidad…", icono: ArrowRightLeft, onClick: () => setEligiendo(true) }] : []),
+                  { texto: "Borrar", icono: Trash2, peligro: true, onClick: () => setBorrando(true) },
+                ]}
+              />
+            </>
+          ) : null
+        }
+      />
+      {puedeEditar ? (
+        // Fuera del contenedor que se esconde en el celular: el cuadro se abre desde el ⋯ o desde el cesto.
+        <ConfirmarBorrado
+          abierto={borrando}
+          titulo={`¿Borrar la clase ${clase.numero} con su material?`}
+          detalle="Lo que ya quedó en el libro de temas no se toca."
+          pendiente={pendiente}
+          onCancelar={() => setBorrando(false)}
+          onConfirmar={() => {
+            setBorrando(false);
+            correr(() => borrarClaseAction(pid, clase.id));
+          }}
+        />
+      ) : null}
+      {eligiendo ? (
+        <ElegirUnidadDestino
+          unidades={unidades}
+          actual={unidad.id}
+          deshabilitado={pendiente}
+          onCancelar={() => setEligiendo(false)}
+          onElegir={(destino) => {
+            setEligiendo(false);
+            // Al final de la unidad elegida.
+            correr(() => moverClaseAction(pid, clase.id, { unidadId: destino.id, posicion: destino.clases.length }));
+          }}
+        />
+      ) : null}
       <MensajeError error={error} />
-    </li>
+    </div>
+  );
+}
+
+/** Lista de las otras unidades para pasar una clase. Escape o «Cancelar» la cierran. */
+export function ElegirUnidadDestino({
+  unidades,
+  actual,
+  deshabilitado = false,
+  onElegir,
+  onCancelar,
+}: {
+  unidades: UnidadResumen[];
+  actual: string;
+  deshabilitado?: boolean;
+  onElegir: (destino: UnidadResumen) => void;
+  onCancelar: () => void;
+}) {
+  const primera = useRef<HTMLButtonElement>(null);
+  useEffect(() => primera.current?.focus(), []);
+  const otras = unidades.map((u, i) => ({ u, numero: i + 1 })).filter(({ u }) => u.id !== actual);
+
+  return (
+    <div
+      role="group"
+      aria-label="Mover a otra unidad"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancelar();
+      }}
+      className="ml-3 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-2"
+    >
+      <p className="px-1 pb-1 text-[12px] font-semibold text-[var(--doc-texto-2)]">Mover la clase al final de:</p>
+      <ul className="space-y-0.5">
+        {otras.map(({ u, numero }, i) => (
+          <li key={u.id}>
+            <button
+              ref={i === 0 ? primera : undefined}
+              type="button"
+              disabled={deshabilitado}
+              onClick={() => onElegir(u)}
+              title={u.titulo}
+              className="flex min-h-10 w-full items-center truncate rounded-lg px-2.5 text-left text-[13px] font-medium text-[var(--doc-texto-boton)] transition-colors duration-200 hover:bg-[var(--doc-barra)] disabled:opacity-50 motion-reduce:transition-none sm:min-h-8"
+            >
+              <span className="truncate">
+                Unidad {numero}: {u.titulo}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-1.5 flex justify-end">
+        <Boton variante="secundario" onClick={onCancelar}>
+          Cancelar
+        </Boton>
+      </div>
+    </div>
   );
 }
 
@@ -211,19 +350,19 @@ function AgregarClase({ pid, unidadId }: { pid: string; unidadId: string }) {
   useAvisoAlSalir(titulo.trim() !== "" && !pendiente);
   return (
     <form
-      className="flex flex-wrap items-end gap-2"
+      className="flex w-full flex-wrap items-end gap-2 text-left"
       onSubmit={(e) => {
         e.preventDefault();
         correr(() => agregarClaseAction(pid, unidadId, titulo), (r) => router.push(`/registro-docente/planificaciones/${pid}/clases/${r.id}`));
       }}
     >
-      <label className="min-w-[14rem] flex-1">
-        <span className="fo-label">Nueva clase</span>
-        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="La Revolución de Mayo" className="fo-input w-full" />
+      <label className="min-w-0 flex-1 basis-56">
+        <span className={ETIQUETA_CAMPO}>Nueva clase</span>
+        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="La Revolución de Mayo" className={CAMPO} />
       </label>
-      <button className="fo-btn fo-btn-secondary text-sm" disabled={pendiente}>
+      <Boton type="submit" variante="secundario" icono={Plus} disabled={pendiente}>
         {pendiente ? "Agregando…" : "Agregar clase"}
-      </button>
+      </Boton>
       <div className="w-full">
         <MensajeError error={error} />
       </div>
@@ -231,7 +370,7 @@ function AgregarClase({ pid, unidadId }: { pid: string; unidadId: string }) {
   );
 }
 
-function FormUnidad({ pid, unidad, alGuardar }: { pid: string; unidad?: UnidadResumen; alGuardar?: () => void }) {
+function FormUnidad({ pid, unidad, alGuardar, alCancelar }: { pid: string; unidad?: UnidadResumen; alGuardar?: () => void; alCancelar?: () => void }) {
   const { pendiente, error, correr } = useAccion();
   // lo escrito queda como borrador en este navegador hasta que se guarda
   const inicial = { titulo: unidad?.titulo ?? "", descripcion: unidad?.descripcion ?? "" };
@@ -255,30 +394,24 @@ function FormUnidad({ pid, unidad, alGuardar }: { pid: string; unidad?: UnidadRe
       }}
     >
       <label>
-        <span className="fo-label">Título de la unidad</span>
-        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Unidad 2: La Argentina independiente" className="fo-input w-full" />
+        <span className={ETIQUETA_CAMPO}>Título de la unidad</span>
+        <input required maxLength={160} value={titulo} onChange={(e) => setTitulo(e.target.value)} placeholder="Unidad 2: La Argentina independiente" className={CAMPO} />
       </label>
       <label>
-        <span className="fo-label">Contenidos y objetivos (opcional)</span>
-        <textarea rows={3} maxLength={4000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} className="fo-input w-full" />
+        <span className={ETIQUETA_CAMPO}>Contenidos y objetivos (opcional)</span>
+        <textarea rows={3} maxLength={4000} value={descripcion} onChange={(e) => setDescripcion(e.target.value)} className={CAMPO} />
       </label>
-      <div>
-        <button className="fo-btn fo-btn-primary text-sm" disabled={pendiente}>
+      <div className="flex flex-wrap gap-2">
+        <Boton type="submit" variante="primario" icono={unidad ? Save : Plus} disabled={pendiente}>
           {pendiente ? "Guardando…" : unidad ? "Guardar unidad" : "Agregar unidad"}
-        </button>
+        </Boton>
+        {alCancelar ? (
+          <Boton variante="secundario" disabled={pendiente} onClick={alCancelar}>
+            Cancelar
+          </Boton>
+        ) : null}
       </div>
       <MensajeError error={error} />
     </form>
-  );
-}
-
-function AgregarUnidad({ pid, numero }: { pid: string; numero: number }) {
-  return (
-    <details className="fo-card p-5">
-      <summary className="cursor-pointer text-sm text-[var(--fo-accent)]">Agregar la unidad {numero}</summary>
-      <div className="mt-3">
-        <FormUnidad pid={pid} />
-      </div>
-    </details>
   );
 }

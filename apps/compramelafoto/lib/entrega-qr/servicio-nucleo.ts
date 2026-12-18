@@ -2,6 +2,7 @@
  * QR único de entrega: lógica del servicio sin Prisma ni `server-only`, con la base y las acciones
  * inyectadas para poder probarla. `servicio.ts` la conecta con la base real.
  */
+import { notaDelEquipo } from "@/lib/equipo/reglas";
 import { accionesPermitidas, type Accion, type Actor, type TipoDePedido } from "./reglas";
 import type { PedidoDelSobre } from "./resolver";
 
@@ -10,7 +11,7 @@ export type EventoDeEntrega = "EN_ESCUELA" | "LISTO" | "ENTREGADO" | "RECIBIDO";
 /** Lo mínimo que se necesita de la base (dentro de una transacción). */
 export type DbDeEventos = {
   existeEvento(tipo: TipoDePedido, pedidoId: number, evento: EventoDeEntrega): Promise<boolean>;
-  crearEvento(d: { tipo: TipoDePedido; pedidoId: number; evento: EventoDeEntrega; userId: number | null; nota: string | null }): Promise<void>;
+  crearEvento(d: { tipo: TipoDePedido; pedidoId: number; evento: EventoDeEntrega; userId: number | null; nota: string | null; dispositivoId: number | null }): Promise<void>;
   /** Pasa el pedido escolar a «Para entregar» (marca impreso). */
   moverAParaEntregar(p: PedidoDelSobre): Promise<void>;
   /** Corre `fn` en una transacción: todo o nada. */
@@ -34,7 +35,7 @@ export async function registrarEnEscuelaCon(
   if (id == null || p.tipo === "COMUN") return { registrado: false };
   return db.transaccion(async (tx) => {
     if (await tx.existeEvento(p.tipo, id, "EN_ESCUELA")) return { registrado: false };
-    await tx.crearEvento({ tipo: p.tipo, pedidoId: id, evento: "EN_ESCUELA", userId, nota: null });
+    await tx.crearEvento({ tipo: p.tipo, pedidoId: id, evento: "EN_ESCUELA", userId, nota: null, dispositivoId: null });
     const vivo = p.reglas.paso !== "ENTREGADO" && p.reglas.paso !== "CANCELADO";
     if (mover && vivo) await tx.moverAParaEntregar(p);
     return { registrado: true };
@@ -50,7 +51,8 @@ export type AccionesReales = {
   crearEvento: DbDeEventos["crearEvento"];
 };
 
-function notaComun(actor: Actor, accion: Accion): string {
+function notaComun(actor: Actor, accion: Accion, dispositivo: { nombre: string } | null): string {
+  if (actor === "EQUIPO" && dispositivo && accion === "LISTO") return notaDelEquipo(dispositivo.nombre);
   if (accion === "RECIBIDO") return "Confirmado por el cliente";
   if (accion === "LISTO") return "Listo para retirar (QR del sobre, fotógrafo)";
   return actor === "LAB" ? "Entregado por el laboratorio (QR del sobre)" : "Entregado por el fotógrafo (QR del sobre)";
@@ -62,6 +64,7 @@ export async function ejecutarAccionCon(
   actor: Actor,
   accion: Accion,
   userId: number | null,
+  dispositivo: { id: number; nombre: string } | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!accionesPermitidas(actor, p.reglas).includes(accion)) {
     return { ok: false, error: "No podés hacer eso con este pedido." };
@@ -71,11 +74,13 @@ export async function ejecutarAccionCon(
   let nota: string | null = null;
   try {
     if (p.tipo === "COMUN") {
-      nota = notaComun(actor, accion);
+      nota = notaComun(actor, accion, dispositivo);
       const quien = { userId: userId ?? undefined, nota };
       if (accion === "LISTO") await a.listoComun(id, quien);
       else await a.entregadoComun(id, quien);
     } else {
+      // Escolar: sin dispositivo la nota sigue nula; con celular del equipo queda quién fue.
+      if (actor === "EQUIPO" && dispositivo && accion === "LISTO") nota = notaDelEquipo(dispositivo.nombre);
       const hecho = await a.marcarEscolar(p, accion === "LISTO" ? "LISTO" : "ENTREGADO");
       if (!hecho) return { ok: false, error: `El pedido está en «${p.textoDelEstado}»: no se puede marcar así.` };
     }
@@ -85,7 +90,7 @@ export async function ejecutarAccionCon(
   // El historial es complementario: la acción ya está hecha, así que si no se puede guardar
   // (tabla sin migrar, corte de base) no se la hace fallar: reintentar daría «No podés hacer eso».
   try {
-    await a.crearEvento({ tipo: p.tipo, pedidoId: id, evento: accion, userId, nota });
+    await a.crearEvento({ tipo: p.tipo, pedidoId: id, evento: accion, userId, nota, dispositivoId: dispositivo?.id ?? null });
   } catch (err) {
     console.warn("[entrega-qr] no se pudo guardar el evento del historial", err);
   }

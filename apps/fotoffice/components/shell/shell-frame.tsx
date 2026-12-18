@@ -56,12 +56,18 @@ function isWideScreen() {
 
 export function ShellFrame({
   navHidden,
+  navFija = false,
   sidebar,
   header,
   children,
 }: {
   /** Preferencia leída de la cookie en el servidor: evita el parpadeo del menú al cargar. */
   navHidden: boolean;
+  /**
+   * En pantalla grande, el menú queda fijo al costado mientras el contenido se desplaza, con su
+   * propio desplazamiento. Lo usa el espacio solo docente, de menú corto y páginas largas.
+   */
+  navFija?: boolean;
   sidebar: React.ReactNode;
   header: React.ReactNode;
   children: React.ReactNode;
@@ -138,7 +144,9 @@ export function ShellFrame({
             // Pantalla grande: columna fija al lado del contenido, o nada si está oculto.
             hidden
               ? "md:hidden"
-              : "md:static md:z-auto md:translate-x-0 md:w-72 md:max-w-none md:shrink-0 md:overflow-visible md:transition-none",
+              : navFija
+                ? "md:sticky md:top-0 md:h-screen md:overflow-y-auto md:z-auto md:translate-x-0 md:w-72 md:max-w-none md:shrink-0 md:transition-none"
+                : "md:static md:z-auto md:translate-x-0 md:w-72 md:max-w-none md:shrink-0 md:overflow-visible md:transition-none",
           ].join(" ")}
         >
           {sidebar}

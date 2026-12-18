@@ -72,9 +72,17 @@ export type DepsDeVista = {
   registrarEnEscuela(p: PedidoDelSobre, userId: number, mover: boolean): Promise<{ registrado: boolean }>;
   enEscuelaDe(tipo: TipoDePedido, id: number): Promise<{ nombre: string; at: Date } | null>;
   descargasDe(o: { orderId: number; albumId: number }): Promise<DescargasDelCliente>;
+  /** Celular del equipo de la cookie `equipo_cel`: vigente (sin baja ni vencido) o null. */
+  equipoDeLaCookie(): Promise<{ id: number; fotografoId: number; nombre: string } | null>;
 };
 
-export type ContextoDelSobre = { p: PedidoDelSobre; actor: Actor; sesion: SesionDelQr | null };
+export type ContextoDelSobre = {
+  p: PedidoDelSobre;
+  actor: Actor;
+  sesion: SesionDelQr | null;
+  /** Sólo cuando `actor === "EQUIPO"`: el celular que escaneó. */
+  dispositivo: { id: number; nombre: string } | null;
+};
 
 /** Resuelve el código y decide quién es el que escanea. No toca nada. */
 export async function contextoDelSobreCon(
@@ -88,6 +96,7 @@ export async function contextoDelSobreCon(
   const emailVerificado = sesion?.emailVerifiedAt != null;
   const escuelasDeLaSesion =
     sesion && r.schoolId != null ? await deps.escuelasOrganizadas(sesion.id, r.schoolId) : [];
+  const equipo = await deps.equipoDeLaCookie();
   const datos: DatosParaActor = {
     sesion: sesion
       ? { id: sesion.id, role: sesion.role, email: sesion.email, emailVerificado, labId: sesion.labId ?? null }
@@ -97,12 +106,18 @@ export async function contextoDelSobreCon(
     schoolId: r.schoolId,
     escuelasDeLaSesion,
     lab: { labId: r.interno.labId, cookieValida: deps.cookieDelLoteValida(r) },
+    equipo: equipo ? { fotografoId: equipo.fotografoId } : null,
   };
-  return { p: r, actor: actorDelQr(datos), sesion };
+  const actor = actorDelQr(datos);
+  // El celular sólo cuenta si fue lo que decidió el actor (no el de otro fotógrafo).
+  const dispositivo = actor === "EQUIPO" && equipo ? { id: equipo.id, nombre: equipo.nombre } : null;
+  return { p: r, actor, sesion, dispositivo };
 }
 
 /** Quién queda en el historial: la cuenta; el laboratorio con sólo el enlace y el cliente sin cuenta, nadie. */
 export function userIdParaElHistorial(actor: Actor, p: PedidoDelSobre, sesion: SesionDelQr | null): number | null {
+  // El celular del equipo no es ninguna cuenta: aunque haya otra sesión abierta, no queda su id.
+  if (actor === "EQUIPO") return null;
   if (!sesion) return null;
   if (actor === "LAB") return p.interno.labId != null && sesion.labId === p.interno.labId ? sesion.id : null;
   return sesion.id;

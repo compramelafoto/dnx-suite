@@ -2,6 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useState } from "react";
+import { ArrowRight, Check, Save, Sparkles } from "lucide-react";
+import { Boton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Tarjeta } from "@/components/docente/tarjeta";
 import { formatearNota, presentarNota } from "@/lib/registro-docente/notas";
 import type { Redondeo } from "@/lib/registro-docente/reglas";
 import { leerPuntaje, notaPonderada, type EstadoEntrega, type TipoTp } from "@/lib/registro-docente/tp";
@@ -17,15 +21,20 @@ import type { PropuestaIa } from "@/lib/registro-docente/tp-ia-respuesta";
 import type { VistaIa } from "@/lib/registro-docente/tp-ia-vista";
 import type { EntregaParaCorregir } from "@/lib/registro-docente/tp-servidor";
 import { corregirAction, type EstadoFormulario } from "../../../actions";
+import { Avisos } from "../../../../../../_componentes/avisos";
+import { AYUDA_CAMPO, CAMPO, CASILLA, ETIQUETA_CAMPO } from "../../../../../../_componentes/campos";
+
+/** Aviso ámbar del módulo docente: algo para tener en cuenta, no un error. */
+const AVISO = "rounded-[var(--doc-radio-campo)] bg-[var(--doc-aviso-suave)] px-3 py-2 text-[13px] text-[var(--doc-aviso)]";
 
 const inicial: EstadoFormulario = { error: null };
 const coma = (n: number) => String(n).replace(".", ",");
 
 const ESTADO_CONSIGNA: Record<EstadoConsigna, { texto: string; clase: string }> = {
-  BIEN: { texto: "Bien", clase: "text-[var(--fo-success)]" },
-  INCOMPLETA: { texto: "Incompleta", clase: "text-[var(--fo-warning)]" },
-  MAL: { texto: "Mal", clase: "text-[var(--fo-danger)]" },
-  SIN_RESPUESTA: { texto: "Sin respuesta", clase: "text-[var(--fo-muted)]" },
+  BIEN: { texto: "Bien", clase: "font-semibold text-[var(--doc-primario)]" },
+  INCOMPLETA: { texto: "Incompleta", clase: "font-semibold text-[var(--doc-aviso)]" },
+  MAL: { texto: "Mal", clase: "font-semibold text-[var(--doc-peligro)]" },
+  SIN_RESPUESTA: { texto: "Sin respuesta", clase: "text-[var(--doc-texto-2)]" },
 };
 const VEREDICTO: Record<PropuestaIa["fueraDelApunte"][number]["veredicto"], string> = {
   CORRECTA: "Parece correcta",
@@ -51,12 +60,12 @@ export function RefrescarCada10s() {
 /** Transcripción de la propuesta con las palabras dudosas resaltadas. */
 function Transcripcion({ texto }: { texto: string }) {
   const partes = partesTranscripcion(texto);
-  if (!partes.length) return <p className="text-sm text-[var(--fo-muted)]">(no escribió nada en esta consigna)</p>;
+  if (!partes.length) return <p className="text-[13px] text-[var(--doc-texto-2)]">(no escribió nada en esta consigna)</p>;
   return (
-    <p className="whitespace-pre-line rounded bg-[var(--fo-surface-muted)] p-2 text-sm">
+    <p className="whitespace-pre-line rounded-[var(--doc-radio-campo)] bg-[var(--doc-barra)] p-2 text-[13px]">
       {partes.map((p, i) =>
         p.dudosa ? (
-          <mark key={i} className="rounded bg-[var(--fo-warning-soft)] px-0.5" title="No se lee bien: fijate en la foto">
+          <mark key={i} className="rounded bg-[var(--doc-aviso-suave)] px-0.5 text-[var(--doc-texto)]" title="No se lee bien: fijate en la foto">
             {p.texto}
           </mark>
         ) : (
@@ -149,7 +158,7 @@ export function Correccion({
   const deConsigna = new Map((propuesta?.consignas ?? []).map((p) => [p.consignaId, p]));
 
   return (
-    <form action={accion} className="space-y-4">
+    <form action={accion} className="space-y-4 text-[13px] text-[var(--doc-texto)]">
       <input type="hidden" name="cursoId" value={cursoId} />
       <input type="hidden" name="tpId" value={tpId} />
       <input type="hidden" name="entregaId" value={entregaId} />
@@ -157,20 +166,18 @@ export function Correccion({
       {siguienteId ? <input type="hidden" name="siguienteId" value={siguienteId} /> : null}
 
       {aprobada ? (
-        <p className="fo-alert-success">
-          Aprobada. Si cambiás algo, tocá «Aprobar» de nuevo para que la planilla tenga la nota nueva.
-        </p>
+        <Avisos ok="Aprobada. Si cambiás algo, tocá «Aprobar» de nuevo para que la planilla tenga la nota nueva." />
       ) : null}
 
       {ofrecerPropuesta ? (
-        <div className="fo-alert-warning flex flex-wrap items-center justify-between gap-2">
+        <div className={`${AVISO} flex flex-wrap items-center justify-between gap-2`}>
           <span>Hay una propuesta nueva. Si la usás, cambia lo que está en pantalla (no se guarda hasta que toques un botón).</span>
-          <button type="button" onClick={usarPropuesta} className="fo-btn fo-btn-secondary text-sm">
+          <Boton variante="secundario" icono={Sparkles} onClick={usarPropuesta}>
             Usar la propuesta
-          </button>
+          </Boton>
         </div>
       ) : valores.desdePropuesta && cargada && !correccion ? (
-        <p className="fo-helper">Los puntajes y comentarios vienen de la propuesta: revisalos y cambiá lo que haga falta. El estudiante no ve nada hasta que apruebes.</p>
+        <p className={AYUDA_CAMPO}>Los puntajes y comentarios vienen de la propuesta: revisalos y cambiá lo que haga falta. El estudiante no ve nada hasta que apruebes.</p>
       ) : null}
 
       <ol className="space-y-3">
@@ -178,52 +185,54 @@ export function Correccion({
           const p = deConsigna.get(c.id);
           const fuera = (propuesta?.fueraDelApunte ?? []).filter((f) => f.consignaId === c.id);
           return (
-            <li key={c.id} className="fo-card space-y-2 p-4">
+            <li key={c.id} className="space-y-2 rounded-[var(--doc-radio-tarjeta)] border border-[var(--doc-borde)] bg-[var(--doc-superficie)] p-4">
               <div className="flex items-start justify-between gap-3">
-                <p className="whitespace-pre-line text-sm">
+                <p className="min-w-0 whitespace-pre-line break-words">
                   <strong>{c.orden}.</strong> {c.texto}
                 </p>
-                <span className="shrink-0 rounded bg-[var(--fo-surface-muted)] px-2 py-0.5 text-xs">{c.peso} %</span>
+                <Etiqueta tono="piedra" className="shrink-0">
+                  {c.peso} %
+                </Etiqueta>
               </div>
 
               {p ? (
                 <div className="space-y-2">
                   {tipo === "FOTOGRAFIA" && p.transcripcion.trim() === "" ? (
-                    <p className="fo-helper">
+                    <p className={AYUDA_CAMPO}>
                       Valoración de la propuesta · <span className={ESTADO_CONSIGNA[p.estado].clase}>{ESTADO_CONSIGNA[p.estado].texto}</span>
                     </p>
                   ) : (
                     <div>
-                      <p className="fo-helper">
-                        Lo que escribió <span className="text-[var(--fo-muted)]">(lo resaltado no se lee bien: fijate en la foto)</span> ·{" "}
+                      <p className={AYUDA_CAMPO}>
+                        Lo que escribió <span>(lo resaltado no se lee bien: fijate en la foto)</span> ·{" "}
                         <span className={ESTADO_CONSIGNA[p.estado].clase}>{ESTADO_CONSIGNA[p.estado].texto}</span>
                       </p>
                       <Transcripcion texto={p.transcripcion} />
                     </div>
                   )}
                   {tipo === "FOTOGRAFIA" && p.respuestaEsperadaUsada.trim() === "" ? null : (
-                    <p className="text-sm">
-                      <span className="fo-helper">Respuesta esperada{p.origenRespuesta === "MATERIAL" ? " (sacada del material)" : ""}:</span>{" "}
+                    <p>
+                      <span className={AYUDA_CAMPO}>Respuesta esperada{p.origenRespuesta === "MATERIAL" ? " (sacada del material)" : ""}:</span>{" "}
                       <span className="whitespace-pre-line">{p.respuestaEsperadaUsada}</span>
                     </p>
                   )}
                   {p.cita ? (
-                    <blockquote className="border-l-2 border-[var(--fo-border)] pl-2 text-sm italic">
-                      <span className="fo-helper not-italic">Del material: </span>«{p.cita}»
+                    <blockquote className="border-l-2 border-[var(--doc-borde-campo)] pl-2 italic">
+                      <span className={`${AYUDA_CAMPO} not-italic`}>Del material: </span>«{p.cita}»
                     </blockquote>
                   ) : null}
                   {fuera.length ? (
-                    <div className="space-y-2 rounded border border-[var(--fo-border)] p-2">
-                      <p className="text-sm font-medium">Información fuera del apunte</p>
+                    <div className="space-y-2 rounded-[var(--doc-radio-campo)] border border-[var(--doc-borde)] p-2">
+                      <p className="font-semibold">Información fuera del apunte</p>
                       {fuera.map((f) => (
                         <fieldset key={f.id} className="space-y-1">
-                          <legend className="text-sm">
+                          <legend>
                             «{f.texto}» · <strong>{VEREDICTO[f.veredicto]}</strong>
-                            {f.fuente ? <span className="fo-helper"> · Fuente: {f.fuente}</span> : null}
+                            {f.fuente ? <span className={AYUDA_CAMPO}> · Fuente: {f.fuente}</span> : null}
                           </legend>
-                          <div className="flex flex-wrap gap-3">
+                          <div className="flex flex-wrap gap-x-4">
                             {DECISIONES.map((d) => (
-                              <label key={d.valor} className="flex items-center gap-1 text-sm">
+                              <label key={d.valor} className="flex min-h-10 items-center gap-1.5 sm:min-h-0">
                                 <input
                                   type="radio"
                                   name={`fuera_${f.id}`}
@@ -231,6 +240,7 @@ export function Correccion({
                                   checked={decisiones[f.id] === d.valor}
                                   onChange={() => setDecisiones((v) => ({ ...v, [f.id]: d.valor }))}
                                   disabled={!puedeEditar}
+                                  className={CASILLA}
                                 />
                                 {d.texto}
                               </label>
@@ -238,7 +248,7 @@ export function Correccion({
                           </div>
                         </fieldset>
                       ))}
-                      <p className="fo-helper">Si suma o resta, ajustá el puntaje de la consigna.</p>
+                      <p className={AYUDA_CAMPO}>Si suma o resta, ajustá el puntaje de la consigna.</p>
                     </div>
                   ) : null}
                 </div>
@@ -246,7 +256,7 @@ export function Correccion({
 
               <div className="flex flex-wrap items-start gap-3">
                 <label className="w-24">
-                  <span className="fo-label">Puntaje</span>
+                  <span className={ETIQUETA_CAMPO}>Puntaje</span>
                   <input
                     name={`puntaje:${c.id}`}
                     inputMode="decimal"
@@ -255,40 +265,40 @@ export function Correccion({
                     onChange={(e) => setPuntajes((v) => ({ ...v, [c.id]: e.target.value }))}
                     disabled={!puedeEditar}
                     aria-invalid={!leido.ok}
-                    className="fo-input w-full text-right"
+                    className={`${CAMPO} text-right`}
                   />
                 </label>
-                <label className="min-w-48 flex-1">
-                  <span className="fo-label">Comentario (opcional)</span>
+                <label className="min-w-0 flex-1 basis-48">
+                  <span className={ETIQUETA_CAMPO}>Comentario (opcional)</span>
                   <input
                     name={`comentario:${c.id}`}
                     maxLength={4000}
                     value={comentarios[c.id] ?? ""}
                     onChange={(e) => setComentarios((v) => ({ ...v, [c.id]: e.target.value }))}
                     disabled={!puedeEditar}
-                    className="fo-input w-full"
+                    className={CAMPO}
                   />
                 </label>
               </div>
-              {!leido.ok ? <p className="text-sm text-[var(--fo-danger)]">{leido.error}</p> : null}
+              {!leido.ok ? <p className="text-[var(--doc-peligro)]">{leido.error}</p> : null}
             </li>
           );
         })}
       </ol>
 
-      <div className="fo-card space-y-3 p-4">
+      <Tarjeta className="space-y-3">
         <div>
-          <p className="fo-helper">Nota sugerida</p>
+          <p className={ETIQUETA_CAMPO}>Nota sugerida</p>
           {cuenta ? (
-            <p className="text-sm">
+            <p>
               {cuenta} <strong className="text-lg">{formatearNota(sugerida!)}</strong>
             </p>
           ) : (
-            <p className="text-sm text-[var(--fo-muted)]">Completá el puntaje de todas las consignas para ver la cuenta.</p>
+            <p className="text-[var(--doc-texto-2)]">Completá el puntaje de todas las consignas para ver la cuenta.</p>
           )}
         </div>
         <label className="block w-40">
-          <span className="fo-label">Nota final</span>
+          <span className={ETIQUETA_CAMPO}>Nota final</span>
           <input
             name="notaFinal"
             inputMode="decimal"
@@ -296,14 +306,14 @@ export function Correccion({
             value={notaFinal}
             onChange={(e) => setNotaFinal(e.target.value)}
             disabled={!puedeEditar}
-            className="fo-input w-full text-right"
+            className={`${CAMPO} text-right`}
           />
-          <span className="fo-helper">
+          <span className={AYUDA_CAMPO}>
             De {reglas.notaMinima} a {reglas.notaMaxima}. Si la dejás vacía, queda la sugerida.
           </span>
         </label>
         <label className="block">
-          <span className="fo-label">Devolución para el estudiante (opcional)</span>
+          <span className={ETIQUETA_CAMPO}>Devolución para el estudiante (opcional)</span>
           <textarea
             name="devolucion"
             rows={3}
@@ -311,27 +321,27 @@ export function Correccion({
             value={devolucion}
             onChange={(e) => setDevolucion(e.target.value)}
             disabled={!puedeEditar}
-            className="fo-input w-full"
+            className={CAMPO}
           />
         </label>
-      </div>
+      </Tarjeta>
 
-      {resultado.error ? <p className="fo-alert-error">{resultado.error}</p> : null}
+      <Avisos error={resultado.error ?? undefined} />
 
       {puedeEditar ? (
         <div className="flex flex-wrap gap-2">
           {!yaAprobadaAntes ? (
-            <button name="accion" value="guardar" disabled={enviando} className="fo-btn fo-btn-secondary">
+            <Boton type="submit" name="accion" value="guardar" disabled={enviando} variante="secundario" icono={Save}>
               Guardar
-            </button>
+            </Boton>
           ) : null}
-          <button name="accion" value="aprobar" disabled={enviando} className="fo-btn fo-btn-primary">
+          <Boton type="submit" name="accion" value="aprobar" disabled={enviando} variante="primario" icono={Check}>
             Aprobar
-          </button>
+          </Boton>
           {siguienteId ? (
-            <button name="accion" value="siguiente" disabled={enviando} className="fo-btn fo-btn-primary">
+            <Boton type="submit" name="accion" value="siguiente" disabled={enviando} variante="primario" icono={ArrowRight}>
               Aprobar y siguiente
-            </button>
+            </Boton>
           ) : null}
         </div>
       ) : null}

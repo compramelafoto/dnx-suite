@@ -1,8 +1,15 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { BookOpen, CalendarCheck, Plus, Users } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { BarraAvance } from "@/components/docente/barra-avance";
+import { claseBoton } from "@/components/docente/boton";
+import { Etiqueta } from "@/components/docente/etiqueta";
+import { Resumen } from "@/components/docente/resumen";
+import { Tarjeta } from "@/components/docente/tarjeta";
+import { Vacio } from "@/components/docente/vacio";
 import { requireRegistro } from "@/lib/registro-docente/contexto";
-import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante } from "@/lib/registro-docente/servidor";
+import { asistenciaDelCurso, obtenerCurso, reglasDeEstudiante, resumenCurso, ultimasAsistencias } from "@/lib/registro-docente/servidor";
 import { fechaArgentina, resumirAsistencia } from "@/lib/registro-docente/asistencia";
 import { claseDelDia } from "@/lib/registro-docente/avance-servidor";
 import { listarPlanificaciones } from "@/lib/registro-docente/plan-servidor";
@@ -11,8 +18,12 @@ import { Avisos } from "../../_componentes/avisos";
 import { CursoNav } from "../../_componentes/curso-nav";
 import { PegarPadron } from "../../_componentes/pegar-padron";
 import { ElegirPlanificacion, type OpcionPlan } from "../../planificaciones/_componentes/elegir-planificacion";
+import { FilaPadron, type DatosFilaPadron } from "./fila-padron";
 
 export const dynamic = "force-dynamic";
+
+/** Cuántas de las últimas clases se ven como cuadraditos en el padrón. */
+const ULTIMAS = 6;
 
 export default async function CursoPage({
   params,
@@ -26,24 +37,76 @@ export default async function CursoPage({
   const { error, ok } = await searchParams;
   const curso = await obtenerCurso(workspace.id, id);
   if (!curso) notFound();
-  const [asistencia, planes, hoy, tps] = await Promise.all([
+  const [asistencia, planes, hoy, resumen, ultimas, tps] = await Promise.all([
     asistenciaDelCurso(curso.id),
     listarPlanificaciones(workspace.id),
     claseDelDia(workspace.id, curso.id, fechaArgentina()),
+    resumenCurso(workspace.id, curso.id),
+    ultimasAsistencias(workspace.id, curso.id, ULTIMAS),
     tpsDelCurso(workspace.id, curso.id),
   ]);
   const nombrePeriodo = new Map(curso.reglas.valores.periodos.map((p) => [p.clave, p.nombre]));
   const activos = curso.estudiantes.filter((e) => !e.bajaAt).length;
+  const base = `/registro-docente/cursos/${curso.id}`;
+
+  const filas: DatosFilaPadron[] = curso.estudiantes.map((e) => {
+    const reglas = reglasDeEstudiante(curso, e);
+    const r = resumirAsistencia(asistencia.porEstudiante.get(e.id) ?? [], reglas);
+    return {
+      id: e.id,
+      orden: e.orden,
+      nombre: `${e.apellido}${e.nombre ? `, ${e.nombre}` : ""}`,
+      dni: e.dni ?? null,
+      condicion: e.condicion,
+      ppi: reglas.ppi,
+      baja: Boolean(e.bajaAt),
+      bajaMotivo: e.bajaMotivo ?? null,
+      faltas: r.faltas,
+      limiteFaltas: reglas.limiteFaltas,
+      porcentaje: r.porcentaje,
+      ultimas: ultimas.get(e.id) ?? [],
+    };
+  });
+  // Las columnas que en todo el curso saldrían con «—» no se muestran.
+  const columnas = { dni: filas.some((f) => f.dni), asistencia: filas.some((f) => f.porcentaje !== null) };
+  const th = "px-2 py-2 text-left text-xs font-semibold text-[var(--doc-texto-2)]";
+  const thSecundaria = `hidden sm:table-cell ${th}`;
 
   return (
-    <div className="space-y-6">
-      <Link href="/registro-docente" className="text-sm text-[var(--fo-muted)]">← {curso.escuela.nombre}{curso.escuela.numero ? ` N.° ${curso.escuela.numero}` : ""}</Link>
+    <div className="space-y-5">
+      <Link href="/registro-docente" className="text-sm text-[var(--doc-texto-2)] hover:text-[var(--doc-texto)]">
+        ← {curso.escuela.nombre}
+        {curso.escuela.numero ? ` N.° ${curso.escuela.numero}` : ""}
+      </Link>
       <PageHeader
         title={curso.nombre}
         description={`Ciclo ${curso.cicloLectivo} · ${activos} ${activos === 1 ? "estudiante" : "estudiantes"} · ${asistencia.clases} ${asistencia.clases === 1 ? "clase con asistencia" : "clases con asistencia"}`}
+        actions={
+          <>
+            {/* El libro de temas pide permiso de edición, como hoy. */}
+            {puedeEditar ? (
+              <Link href={`${base}/libro-de-temas`} className={claseBoton("secundario")}>
+                <BookOpen aria-hidden className="size-4 shrink-0" />
+                Libro de temas
+              </Link>
+            ) : null}
+            <Link href="/registro-docente/asistencia" className={claseBoton("primario")}>
+              <CalendarCheck aria-hidden className="size-4 shrink-0" />
+              Pasar lista
+            </Link>
+          </>
+        }
       />
       <CursoNav cursoId={curso.id} activa="padron" periodos={curso.reglas.valores.periodos} />
       <Avisos error={error} ok={ok} />
+
+      <Resumen
+        items={[
+          { valor: resumen.asistenciaPct === null ? "—" : `${resumen.asistenciaPct} %`, leyenda: "Asistencia del curso", tono: "verde" },
+          { valor: String(resumen.cercaDelLimite), leyenda: "En riesgo por faltas", tono: "ambar" },
+        ]}
+      />
+
       <SeccionPlanificacion
         cursoId={curso.id}
         curso={{ materia: curso.materia, anio: curso.anio }}
@@ -53,90 +116,88 @@ export default async function CursoPage({
         puedeEditar={puedeEditar}
       />
 
-      {curso.estudiantes.length ? (
-        <div className="overflow-x-auto rounded border border-[var(--fo-border)]">
-          <table className="w-full text-sm">
-            <thead className="bg-[var(--fo-surface-muted)] text-left">
+      {filas.length ? (
+        <Tarjeta titulo="Padrón" punto="coral">
+          <table className="w-full text-[13px]">
+            <thead>
               <tr>
-                <th className="p-2">#</th>
-                <th className="p-2">Estudiante</th>
-                <th className="p-2">DNI</th>
-                <th className="p-2">Cond.</th>
-                <th className="p-2 text-right">Faltas</th>
-                <th className="p-2 text-right">Asistencia</th>
+                <th className={thSecundaria}>#</th>
+                <th className={th}>Estudiante</th>
+                {columnas.dni ? <th className={thSecundaria}>DNI</th> : null}
+                <th className={thSecundaria}>Cond.</th>
+                <th className={`${th} text-right`}>Faltas</th>
+                {columnas.asistencia ? <th className={`${thSecundaria} text-right`}>Asistencia</th> : null}
+                <th className={thSecundaria}>Últimas</th>
+                {puedeEditar ? (
+                  <th className={th}>
+                    <span className="sr-only">Acciones</span>
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
-              {curso.estudiantes.map((e) => {
-                const reglas = reglasDeEstudiante(curso, e);
-                const r = resumirAsistencia(asistencia.porEstudiante.get(e.id) ?? [], reglas);
-                const baja = Boolean(e.bajaAt);
-                return (
-                  <tr key={e.id} className={`border-t border-[var(--fo-border)] ${baja ? "bg-[var(--fo-surface-muted)] text-[var(--fo-muted)]" : ""}`}>
-                    <td className="p-2">{e.orden}</td>
-                    <td className="p-2">
-                      <Link href={`/registro-docente/cursos/${curso.id}/estudiantes/${e.id}`} className="hover:underline">
-                        {e.apellido}
-                        {e.nombre ? `, ${e.nombre}` : ""}
-                      </Link>
-                      {reglas.ppi ? <span className="ml-2 rounded bg-[var(--fo-accent-soft)] px-1.5 py-0.5 text-xs">PPI</span> : null}
-                      {baja ? <span className="ml-2 text-xs">(baja{e.bajaMotivo ? `: ${e.bajaMotivo}` : ""})</span> : null}
-                    </td>
-                    <td className="p-2">{e.dni ?? "—"}</td>
-                    <td className="p-2">{e.condicion}</td>
-                    <td className={`p-2 text-right ${r.superaLimite ? "font-semibold text-[var(--fo-danger)]" : r.cercaDelLimite ? "text-[var(--fo-warning)]" : ""}`}>
-                      {String(r.faltas).replace(".", ",")}
-                      {reglas.limiteFaltas !== null ? ` / ${reglas.limiteFaltas}` : ""}
-                    </td>
-                    <td className="p-2 text-right">{r.porcentaje === null ? "—" : `${String(r.porcentaje).replace(".", ",")} %`}</td>
-                  </tr>
-                );
-              })}
+              {filas.map((f) => (
+                <FilaPadron key={f.id} cursoId={curso.id} datos={f} columnas={columnas} puedeEditar={puedeEditar} />
+              ))}
             </tbody>
           </table>
-        </div>
+        </Tarjeta>
       ) : (
-        <div className="fo-card p-6 text-sm text-[var(--fo-muted)]">El curso todavía no tiene estudiantes. Pegá el padrón acá abajo.</div>
+        <Vacio
+          icono={Users}
+          titulo="El curso todavía no tiene estudiantes"
+          texto={puedeEditar ? "Pegá el padrón acá abajo." : "Todavía no se cargó el padrón."}
+        />
       )}
 
-      <section className="fo-card space-y-3 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold">Trabajos prácticos</h2>
-          {puedeEditar ? (
-            <Link href={`/registro-docente/cursos/${curso.id}/tp/nuevo`} className="fo-btn fo-btn-primary">
+      <Tarjeta
+        titulo="Trabajos prácticos"
+        punto="coral"
+        acciones={
+          puedeEditar ? (
+            <Link href={`${base}/tp/nuevo`} className={claseBoton("primario")}>
+              <Plus aria-hidden className="size-4 shrink-0" />
               Nuevo TP
             </Link>
-          ) : null}
-        </div>
+          ) : null
+        }
+      >
         {tps.length ? (
-          <ul className="divide-y divide-[var(--fo-border)]">
+          <ul className="divide-y divide-[var(--doc-separador)] text-[13px]">
             {tps.map((tp) => (
               <li key={tp.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <div>
-                  <Link href={`/registro-docente/cursos/${curso.id}/tp/${tp.id}`} className="font-medium hover:underline">
+                <div className="min-w-0 space-y-0.5">
+                  <Link href={`${base}/tp/${tp.id}`} className="font-semibold text-[var(--doc-texto)] hover:underline">
                     {tp.titulo}
                   </Link>
-                  <p className="fo-helper">
-                    {nombrePeriodo.get(tp.periodo) ?? tp.periodo}
-                    {tp.entregaHasta ? ` · entrega ${tp.entregaHasta.slice(8, 10)}/${tp.entregaHasta.slice(5, 7)}` : ""}
-                    {" · "}
-                    {!tp.publicadoAt ? "sin publicar" : tp.cerradoAt ? "entregas cerradas" : "publicado"}
+                  <p className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--doc-texto-2)]">
+                    <span>
+                      {nombrePeriodo.get(tp.periodo) ?? tp.periodo}
+                      {tp.entregaHasta ? ` · entrega ${tp.entregaHasta.slice(8, 10)}/${tp.entregaHasta.slice(5, 7)}` : ""}
+                    </span>
+                    {!tp.publicadoAt ? (
+                      <Etiqueta tono="piedra">sin publicar</Etiqueta>
+                    ) : tp.cerradoAt ? (
+                      <Etiqueta tono="celeste">entregas cerradas</Etiqueta>
+                    ) : (
+                      <Etiqueta tono="verde">publicado</Etiqueta>
+                    )}
                   </p>
                 </div>
-                <p className="text-sm text-[var(--fo-muted)]">
+                <p className="text-xs text-[var(--doc-texto-2)]">
                   Entregaron {tp.entregadas} · faltan {tp.faltan} ·{" "}
-                  <span className={tp.porCorregir ? "font-medium text-[var(--fo-warning)]" : ""}>por corregir {tp.porCorregir}</span> · aprobadas{" "}
+                  <span className={tp.porCorregir ? "font-semibold text-[var(--doc-aviso)]" : ""}>por corregir {tp.porCorregir}</span> · aprobadas{" "}
                   {tp.aprobadas}
                 </p>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-[var(--fo-muted)]">
+          <p className="text-[13px] text-[var(--doc-texto-2)]">
             Todavía no hay trabajos prácticos. Con «Nuevo TP» escribís las consignas y los estudiantes entregan sacando fotos desde el celular.
           </p>
         )}
-      </section>
+      </Tarjeta>
 
       {puedeEditar ? <PegarPadron cursoId={curso.id} abierto={curso.estudiantes.length === 0} /> : null}
     </div>
@@ -172,62 +233,58 @@ function SeccionPlanificacion({
     detalle: [p.materia, p.anio, `${p.cantidadClases} ${p.cantidadClases === 1 ? "clase" : "clases"}`].filter(Boolean).join(" · "),
   });
   const base = `/registro-docente/cursos/${cursoId}`;
-  let progreso = "";
-  if (plan && avance) {
-    if (avance.total === 0) progreso = "La planificación todavía no tiene clases.";
-    else if (avance.proxima === null) progreso = `Ya dio las ${avance.total} clases.`;
-    else progreso = `Va por la clase ${avance.proxima} de ${avance.total}.`;
-  }
+  const conAvance = plan && avance && avance.total > 0 ? avance : null;
 
   return (
-    <section className="fo-card space-y-3 p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-lg font-semibold">Planificación</h2>
-          {plan ? (
-            <p className="text-sm">
-              {/* Planificación, clase de hoy y libro de temas piden permiso de edición. */}
-              {puedeEditar ? (
-                <Link href={`/registro-docente/planificaciones/${plan.id}`} className="font-medium hover:underline">
-                  {plan.titulo}
-                </Link>
-              ) : (
-                <span className="font-medium">{plan.titulo}</span>
-              )}
-              {progreso ? <span className="text-[var(--fo-muted)]"> · {progreso}</span> : null}
-            </p>
-          ) : (
-            <p className="text-sm text-[var(--fo-muted)]">
-              Este curso no sigue ninguna planificación.{" "}
-              {puedeEditar && planes.length === 0 ? (
-                <Link href="/registro-docente/planificaciones" className="text-[var(--fo-accent)] hover:underline">
-                  Armá la primera
-                </Link>
-              ) : null}
-            </p>
-          )}
-        </div>
-        {puedeEditar ? (
-          <div className="flex flex-wrap gap-2">
-            {plan ? (
-              <Link href={`${base}/clase`} className="fo-btn fo-btn-primary text-sm">
-                Clase de hoy
+    <Tarjeta
+      titulo="Planificación que sigue el curso"
+      acciones={
+        // Planificación, clase de hoy y libro de temas piden permiso de edición.
+        puedeEditar && plan ? (
+          <Link href={`${base}/clase`} className={claseBoton("secundario")}>
+            Clase de hoy
+          </Link>
+        ) : null
+      }
+    >
+      <div className="space-y-3 text-[13px]">
+        {plan ? (
+          <p>
+            {puedeEditar ? (
+              <Link href={`/registro-docente/planificaciones/${plan.id}`} className="font-semibold hover:underline">
+                {plan.titulo}
+              </Link>
+            ) : (
+              <span className="font-semibold">{plan.titulo}</span>
+            )}
+            {avance && avance.total === 0 ? <span className="text-[var(--doc-texto-2)]"> · La planificación todavía no tiene clases.</span> : null}
+          </p>
+        ) : (
+          <p className="text-[var(--doc-texto-2)]">
+            Este curso no sigue ninguna planificación.{" "}
+            {puedeEditar && planes.length === 0 ? (
+              <Link href="/registro-docente/planificaciones" className="font-semibold text-[var(--doc-primario)] hover:underline">
+                Armá la primera
               </Link>
             ) : null}
-            <Link href={`${base}/libro-de-temas`} className="fo-btn fo-btn-secondary text-sm">
-              Libro de temas
-            </Link>
-          </div>
+          </p>
+        )}
+        {conAvance ? (
+          <BarraAvance
+            actual={conAvance.proxima === null ? conAvance.total : conAvance.dadas}
+            total={conAvance.total}
+            leyenda={conAvance.proxima === null ? `Ya dio las ${conAvance.total} clases.` : `Va por la clase ${conAvance.proxima} de ${conAvance.total}`}
+          />
+        ) : null}
+        {puedeEditar && planes.length ? (
+          <ElegirPlanificacion
+            cursoId={cursoId}
+            actual={actual}
+            parecidas={planes.filter(parecida).map(opcion)}
+            otras={planes.filter((p) => !parecida(p)).map(opcion)}
+          />
         ) : null}
       </div>
-      {puedeEditar && planes.length ? (
-        <ElegirPlanificacion
-          cursoId={cursoId}
-          actual={actual}
-          parecidas={planes.filter(parecida).map(opcion)}
-          otras={planes.filter((p) => !parecida(p)).map(opcion)}
-        />
-      ) : null}
-    </section>
+    </Tarjeta>
   );
 }
