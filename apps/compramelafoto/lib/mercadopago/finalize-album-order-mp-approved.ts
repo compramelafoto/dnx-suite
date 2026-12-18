@@ -41,6 +41,12 @@ import { reportFirstSaleIfAny } from "@/lib/meta-capi";
 import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import { applyIntlCommission, checkIntlPayment, commissionForOrder } from "@/lib/international/intl-finalize";
 import { applyIntlReferralReward } from "@/lib/international/intl-referral";
+import {
+  findPayingWompiTransaction,
+  handleMpApprovalOnPaidIntlOrder,
+  mpAmountToStored,
+  queueCrossProviderDuplicateNotice,
+} from "@/lib/international/intl-wompi-confirm";
 
 export type FinalizeAlbumOrderMpResult =
   | { ok: true; skipped: "already_paid"; orderId: number; paymentId: string }
@@ -201,6 +207,42 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     (await resolveAlbumOrderMpAccessTokenByOrderId(orderId));
 
   if (order.status === "PAID") {
+    // Pago doble entre medios: el pedido ya se pagó con Wompi y ahora aprueba Mercado Pago.
+    // No se repite la entrega ni la comisión: se registra y se avisa para devolver el pago de más.
+    if (shouldUseIntlFlow(order.currency)) {
+      const other = await handleMpApprovalOnPaidIntlOrder(
+        {
+          orderId,
+          paymentId: String(paymentId),
+          order: { mpPaymentId: order.mpPaymentId, checkoutPaymentSource: order.checkoutPaymentSource },
+        },
+        {
+          findPayingWompiTransaction,
+          notifyDuplicate: queueCrossProviderDuplicateNotice,
+          verifyMpPayment: async () => {
+            let pay: PaymentInfo | null = null;
+            try {
+              pay = await getPaymentById(String(paymentId), { accessTokenOverride: collectorAccessToken });
+            } catch {
+              try {
+                pay = await getPaymentById(String(paymentId), {});
+              } catch (err: unknown) {
+                console.error("[duplicate-payment] no se pudo leer el pago en Mercado Pago", { orderId, paymentId, err });
+              }
+            }
+            if (!pay || pay.status !== "approved") return null;
+            if (parseExternalReferenceOrderId(pay.external_reference) !== orderId) return null;
+            const currency = pay.currency_id || order.currency;
+            return { amountStored: mpAmountToStored(pay.transaction_amount, currency), currency };
+          },
+        },
+      );
+      if (other.kind === "DUPLICATE_OTHER_PROVIDER") {
+        return other.notified
+          ? { ok: true, skipped: "duplicate_payment", orderId, paymentId, originalPaymentId: other.originalPaymentId }
+          : { ok: true, skipped: "already_paid", orderId, paymentId };
+      }
+    }
     // CLF internacional: si el descuento de comisión falló la vez anterior, se reintenta.
     // applyIntlCommission no descuenta dos veces (índice único por pedido).
     if (shouldUseIntlFlow(order.currency)) {
