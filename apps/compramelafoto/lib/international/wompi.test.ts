@@ -55,17 +55,31 @@ test("getWompiTransaction: 200 se mapea; 404 es null; red lanza", async () => {
     called = { url, auth: new Headers(init?.headers).get("authorization") };
     return new Response(JSON.stringify({ data: tx }), { status: 200 });
   }) as unknown as typeof fetch;
-  const ok = await getWompiTransaction("1-2-3", { env: "TEST", publicKey: "pub_test_x" }, spy);
+  const ok = await getWompiTransaction("1-2-3", { env: "TEST", privateKey: "prv_test_y" }, spy);
   assert.deepEqual(ok, { id: "1-2-3", reference: "R1", status: "APPROVED", amountInCents: 5000000, currency: "COP" });
   assert.equal(called!.url, "https://sandbox.wompi.co/v1/transactions/1-2-3");
-  assert.equal(called!.auth, "Bearer pub_test_x");
-  await getWompiTransaction("1-2-3", { env: "TEST", publicKey: "pub_test_x", privateKey: "prv_test_y" }, spy);
   assert.equal(called!.auth, "Bearer prv_test_y");
-  assert.equal(await getWompiTransaction("x", { env: "PROD", publicKey: "p" }, json(404, {})), null);
+  assert.equal(await getWompiTransaction("x", { env: "PROD", privateKey: "prv_prod_p" }, json(404, {})), null);
   await assert.rejects(
-    getWompiTransaction("x", { env: "PROD", publicKey: "p" }, (async () => { throw new Error("red"); }) as unknown as typeof fetch),
+    getWompiTransaction("x", { env: "PROD", privateKey: "prv_prod_p" }, (async () => { throw new Error("red"); }) as unknown as typeof fetch),
   );
-  await assert.rejects(getWompiTransaction("x", { env: "PROD", publicKey: "p" }, json(500, {})));
+  await assert.rejects(getWompiTransaction("x", { env: "PROD", privateKey: "prv_prod_p" }, json(500, {})));
+});
+
+test("getWompiTransaction: respuestas ilegibles o sin datos lanzan, 401 lanza", async () => {
+  const p = { env: "PROD" as const, privateKey: "prv_prod_p" };
+  const raw = (status: number, body: string) => (async () => new Response(body, { status })) as unknown as typeof fetch;
+  await assert.rejects(getWompiTransaction("x", p, raw(200, "<html>no es json</html>")));
+  await assert.rejects(getWompiTransaction("x", p, json(200, {})));
+  await assert.rejects(getWompiTransaction("x", p, json(401, {})));
+});
+
+test("findWompiTransactionsByReference: 200 sin datos o ilegible lanza", async () => {
+  const p = { env: "PROD" as const, privateKey: "prv_prod_p" };
+  await assert.rejects(findWompiTransactionsByReference("R", p, json(200, {})));
+  await assert.rejects(
+    findWompiTransactionsByReference("R", p, (async () => new Response("nope", { status: 200 })) as unknown as typeof fetch),
+  );
 });
 
 test("findWompiTransactionsByReference: lista con clave privada", async () => {
@@ -96,12 +110,19 @@ test("getWompiMerchant", async () => {
   );
 });
 
+test("checkWompiPrivateKey: una clave que no empieza con prv_ es INVALID sin llamar a la red", async () => {
+  let calls = 0;
+  const spy = (async () => { calls++; return new Response("{}", { status: 200 }); }) as unknown as typeof fetch;
+  assert.equal(await checkWompiPrivateKey("pub_test_x", "TEST", spy), "INVALID");
+  assert.equal(calls, 0);
+});
+
 test("checkWompiPrivateKey", async () => {
   assert.equal(await checkWompiPrivateKey("prv_test_x", "TEST", json(200, { data: [] })), "OK");
-  assert.equal(await checkWompiPrivateKey("k", "TEST", json(401, {})), "INVALID");
-  assert.equal(await checkWompiPrivateKey("k", "TEST", json(500, {})), "UNAVAILABLE");
+  assert.equal(await checkWompiPrivateKey("prv_test_k", "TEST", json(401, {})), "INVALID");
+  assert.equal(await checkWompiPrivateKey("prv_test_k", "TEST", json(500, {})), "UNAVAILABLE");
   assert.equal(
-    await checkWompiPrivateKey("k", "TEST", (async () => { throw new Error("x"); }) as unknown as typeof fetch),
+    await checkWompiPrivateKey("prv_test_k", "TEST", (async () => { throw new Error("x"); }) as unknown as typeof fetch),
     "UNAVAILABLE",
   );
 });

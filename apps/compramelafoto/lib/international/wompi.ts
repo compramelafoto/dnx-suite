@@ -104,27 +104,37 @@ function get(url: string, key: string, fetchImpl: typeof fetch): Promise<Respons
   });
 }
 
+/** Lee el JSON de una respuesta 2xx; si no se puede leer (o se cortó por el tiempo) lanza, nunca devuelve vacío. */
+async function readStrictJson(res: Response): Promise<Record<string, unknown>> {
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    throw new Error("Wompi devolvió una respuesta ilegible");
+  }
+  if (typeof data !== "object" || data === null) throw new Error("Wompi devolvió una respuesta inesperada");
+  return data as Record<string, unknown>;
+}
+
 /**
- * Consulta una transacción. Devuelve null si no existe (404). Lanza ante red caída o error del proveedor.
- * La doc actual pide la clave privada: pasala en `privateKey`; sin ella se usa la pública (puede dar 404).
+ * Consulta una transacción (clave PRIVADA obligatoria: con la pública Wompi responde 404).
+ * null sólo si Wompi responde 404. Lanza ante red caída, error del proveedor o respuesta ilegible.
  */
 export async function getWompiTransaction(
   id: string,
-  p: { env: IntlPaymentsEnvironment; publicKey: string; privateKey?: string },
+  p: { env: IntlPaymentsEnvironment; privateKey: string },
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<WompiTransaction | null> {
-  const res = await get(
-    `${wompiApiBase(p.env)}/transactions/${encodeURIComponent(id)}`,
-    p.privateKey ?? p.publicKey,
-    fetchImpl,
-  );
+  const res = await get(`${wompiApiBase(p.env)}/transactions/${encodeURIComponent(id)}`, p.privateKey, fetchImpl);
   if (res.status === 404) return null;
   if (res.status !== 200) throw new Error(`Wompi respondió ${res.status}`);
-  const body = await readJson(res);
-  return mapTransaction(body.data);
+  const body = await readStrictJson(res);
+  const tx = mapTransaction(body.data);
+  if (!tx) throw new Error("Wompi devolvió una transacción sin datos");
+  return tx;
 }
 
-/** Transacciones de una referencia (clave privada). Lanza ante error. */
+/** Transacciones de una referencia (clave privada). [] sólo si Wompi responde 404 o una lista vacía. Lanza ante cualquier otro problema. */
 export async function findWompiTransactionsByReference(
   reference: string,
   p: { env: IntlPaymentsEnvironment; privateKey: string },
@@ -137,9 +147,13 @@ export async function findWompiTransactionsByReference(
   );
   if (res.status === 404) return [];
   if (res.status !== 200) throw new Error(`Wompi respondió ${res.status}`);
-  const body = await readJson(res);
-  const list = Array.isArray(body.data) ? body.data : [];
-  return list.map(mapTransaction).filter((t): t is WompiTransaction => t !== null);
+  const body = await readStrictJson(res);
+  if (!Array.isArray(body.data)) throw new Error("Wompi devolvió una lista sin datos");
+  return body.data.map((raw) => {
+    const tx = mapTransaction(raw);
+    if (!tx) throw new Error("Wompi devolvió una transacción ilegible");
+    return tx;
+  });
 }
 
 /** Comprueba la clave pública y devuelve el nombre del comercio. Nunca lanza. */
@@ -169,6 +183,7 @@ export async function checkWompiPrivateKey(
   env: IntlPaymentsEnvironment,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<"OK" | "INVALID" | "UNAVAILABLE"> {
+  if (!privateKey.startsWith("prv_")) return "INVALID";
   try {
     const probe = `clf-check-${Math.random().toString(36).slice(2)}`;
     const res = await get(`${wompiApiBase(env)}/transactions?reference=${probe}`, privateKey, fetchImpl);
