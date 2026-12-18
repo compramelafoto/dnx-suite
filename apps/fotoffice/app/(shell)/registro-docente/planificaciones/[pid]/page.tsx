@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Upload } from "lucide-react";
+import { ListPlus, Upload } from "lucide-react";
 import { Ayuda } from "@/components/docente/ayuda";
 import { PageHeader } from "@/components/page-header";
 import { claseBoton } from "@/components/docente/boton";
@@ -15,9 +15,16 @@ import { EditorUnidades, type UnidadResumen } from "../_componentes/editor-unida
 
 export const dynamic = "force-dynamic";
 
-export default async function PlanificacionPage({ params }: { params: Promise<{ pid: string }> }) {
+export default async function PlanificacionPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ pid: string }>;
+  searchParams: Promise<{ cargadas?: string }>;
+}) {
   const { workspace, puedeEditar } = await requireRegistro("MANAGE");
   const { pid } = await params;
+  const cargadas = Number((await searchParams).cargadas) || 0;
   const plan = await obtenerPlanificacion(workspace.id, pid);
   // Si se borró (o no es de este espacio), se vuelve a la lista en vez de mostrar un error.
   if (!plan) redirect("/registro-docente/planificaciones");
@@ -82,6 +89,10 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
             <ExportarPdf href={`/registro-docente/planificaciones/${plan.id}/cuadernillo`} conContenido={conContenido} />
             {puedeEditar ? (
               <>
+                <Link href={`/registro-docente/planificaciones/${plan.id}/cargar`} className={claseBoton("primario")}>
+                  <ListPlus aria-hidden className="size-4 shrink-0" />
+                  Cargar muchas clases
+                </Link>
                 <Link href={`/registro-docente/planificaciones/${plan.id}/publicar`} className={claseBoton("secundario")}>
                   <Upload aria-hidden className="size-4 shrink-0" />
                   Publicar en la biblioteca
@@ -105,6 +116,26 @@ export default async function PlanificacionPage({ params }: { params: Promise<{ 
             </span>
           ))}
         </p>
+      ) : null}
+
+      {cargadas > 0 ? (
+        <p role="status" className="rounded-[var(--doc-radio-campo)] bg-[var(--doc-primario-claro)] px-3 py-2 text-sm">
+          ¡Listo! Se {cargadas === 1 ? "creó 1 clase" : `crearon ${cargadas} clases`}. Tocá cualquiera para completar sus temas, la tarea o el
+          material.
+        </p>
+      ) : null}
+
+      {puedeEditar && totalClases < 3 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-[var(--doc-radio-tarjeta)] border border-dashed border-[var(--doc-primario)] bg-[var(--doc-superficie)] p-4">
+          <p className="min-w-0 flex-[1_1_18rem] text-sm">
+            <strong>¿Tenés muchas clases para cargar?</strong> Escribilas todas juntas, una por renglón, o subí tu planificación en PDF y que
+            la IA las ordene. Se crean de una vez.
+          </p>
+          <Link href={`/registro-docente/planificaciones/${plan.id}/cargar`} className={claseBoton("primario")}>
+            <ListPlus aria-hidden className="size-4 shrink-0" />
+            Cargar muchas clases
+          </Link>
+        </div>
       ) : null}
 
       {puedeEditar ? (
