@@ -96,6 +96,12 @@ test("validateCollectionSecret Wompi: formato de la clave privada y la pública"
   assert.match(validateCollectionSecret(wompi({ publicKey: "xyz" }), "PROD") ?? "", /clave pública/);
 });
 
+test("validateCollectionSecret Wompi: en PROD el secreto de integridad tiene que empezar con prod_integrity_", () => {
+  assert.match(validateCollectionSecret(wompi({ integritySecret: "otra-cosa" }), "PROD") ?? "", /secreto de integridad/);
+  assert.match(validateCollectionSecret(wompi({ integritySecret: "otra-cosa" }), "PROD") ?? "", /prod_integrity_/);
+  assert.equal(validateCollectionSecret(wompi({ integritySecret: "otra-cosa" }), "TEST"), null);
+});
+
 test("collectionSecretLast4 Wompi usa la clave pública", () => {
   assert.equal(collectionSecretLast4(wompi()), "1234");
 });

@@ -67,6 +67,9 @@ export function validateCollectionSecret(
     if (!s.privateKey.startsWith("prv_prod_")) {
       return "La clave privada no tiene el formato de Wompi (empieza con prv_prod_).";
     }
+    if (!s.integritySecret.startsWith("prod_integrity_")) {
+      return "El secreto de integridad no tiene el formato de Wompi (empieza con prod_integrity_).";
+    }
     return null;
   }
   if (env === "TEST") return null;

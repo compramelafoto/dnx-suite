@@ -16,10 +16,11 @@ import type { PaginaComprador } from "./pagina";
  * Si una consulta falla, se omite su línea: la situación nunca corta el turno.
  */
 
-const RESULTADO_PAGO: Record<"failure" | "pending" | "success", string> = {
+const RESULTADO_PAGO: Record<"failure" | "pending" | "success" | "wompi", string> = {
   failure: "fallido",
   pending: "pendiente",
   success: "aprobado",
+  wompi: "vuelta de Wompi, Colombia; el banco puede estar confirmando",
 };
 
 type AlbumSituacion = { linea: string; titulo: string | null };

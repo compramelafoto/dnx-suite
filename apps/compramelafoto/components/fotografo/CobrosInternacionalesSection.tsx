@@ -144,18 +144,12 @@ function ProviderCard({
     if (data?.ok) {
       onAccountChange(null);
       setEditing(false);
+      clearFields();
     }
   }
 
-  return (
-    <div className="space-y-4 rounded-lg border border-[#e5e7eb] p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-medium text-[#1a1a1a]">{CARD_TITLES[provider]}</h3>
-        <span className={`text-sm ${account ? "font-medium text-emerald-700" : "text-[#6b7280]"}`}>
-          {account ? `Conectada · …${account.secretLast4}` : "Sin conectar"}
-        </span>
-      </div>
-
+  const body = (
+    <>
       {account ? (
         <div className="space-y-3 rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-4 text-[#1a1a1a]">
           {account.accountLabel ? <p className="break-words font-medium">{account.accountLabel}</p> : null}
@@ -299,6 +293,21 @@ function ProviderCard({
       ) : null}
 
       {account ? <IntlCollectionInstructions provider={provider} /> : null}
+    </>
+  );
+
+  // Único medio del país: se ve igual que antes de Wompi (sin recuadro, título ni estado propios).
+  if (alone) return body;
+
+  return (
+    <div className="space-y-4 rounded-lg border border-[#e5e7eb] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-base font-medium text-[#1a1a1a]">{CARD_TITLES[provider]}</h3>
+        <span className={`text-sm ${account ? "font-medium text-emerald-700" : "text-[#6b7280]"}`}>
+          {account ? `Conectada · …${account.secretLast4}` : "Sin conectar"}
+        </span>
+      </div>
+      {body}
     </div>
   );
 }
@@ -402,18 +411,28 @@ export default function CobrosInternacionalesSection({
         </p>
       ) : null}
 
-      <div className="space-y-4">
-        {providers.map((provider) => (
-          <ProviderCard
-            key={provider}
-            provider={provider}
-            account={accounts.find((a) => a.provider === provider) ?? null}
-            alone={!several}
-            hasPendingWompiPayments={hasPendingWompiPayments}
-            onAccountChange={(account) => setAccountFor(provider, account)}
-          />
-        ))}
-      </div>
+      {several ? (
+        <div className="space-y-4">
+          {providers.map((provider) => (
+            <ProviderCard
+              key={provider}
+              provider={provider}
+              account={accounts.find((a) => a.provider === provider) ?? null}
+              alone={false}
+              hasPendingWompiPayments={hasPendingWompiPayments}
+              onAccountChange={(account) => setAccountFor(provider, account)}
+            />
+          ))}
+        </div>
+      ) : (
+        <ProviderCard
+          provider={providers[0]}
+          account={accounts.find((a) => a.provider === providers[0]) ?? null}
+          alone
+          hasPendingWompiPayments={hasPendingWompiPayments}
+          onAccountChange={(account) => setAccountFor(providers[0], account)}
+        />
+      )}
     </Card>
   );
 }

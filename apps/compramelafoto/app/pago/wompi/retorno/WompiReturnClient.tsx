@@ -73,7 +73,7 @@ export default function WompiReturnClient({
             <h1 className="text-xl font-semibold text-[#111827]">Estamos esperando la confirmación del banco</h1>
             {gaveUp && (
               <p className="text-[#6b7280]">
-                Puedes cerrar esta página: cuando el banco confirme, te enviaremos las fotos por correo.
+                Puedes cerrar esta página: te avisaremos por correo cuando el banco confirme.
               </p>
             )}
           </>
