@@ -3,6 +3,7 @@ import { isInternationalEnabled, isWompiEnabled } from "./flag";
 import {
   accountsToDeactivate,
   latestAccountOfProvider,
+  pendingWompiCutoff,
   resolveCollectionAccess,
   toCollectionAccountView,
   toProvider,
@@ -75,13 +76,22 @@ function toEnvironment(value: string): IntlPaymentsEnvironment {
   return value === "PROD" ? "PROD" : "TEST";
 }
 
-export async function getCollectionState(
-  userId: number,
-): Promise<{ access: CollectionAccess; accounts: CollectionAccountView[] }> {
+export async function getCollectionState(userId: number): Promise<{
+  access: CollectionAccess;
+  accounts: CollectionAccountView[];
+  /** Hay intentos de Wompi PENDING de menos de 48 h en la cuenta activa (para avisar al desconectar). */
+  hasPendingWompiPayments: boolean;
+}> {
   const access = await resolveAccessForUser(userId);
-  if (!access.available) return { access, accounts: [] };
+  if (!access.available) return { access, accounts: [], hasPendingWompiPayments: false };
   const rows = await findActiveAccounts(userId);
-  return { access, accounts: rows.map((row) => toCollectionAccountView(row, access)) };
+  const wompi = rows.find((row) => row.provider === "WOMPI_OWN");
+  const hasPendingWompiPayments = wompi
+    ? (await prisma.clfWompiAttempt.count({
+        where: { collectionAccountId: wompi.id, status: "PENDING", createdAt: { gt: pendingWompiCutoff(new Date()) } },
+      })) > 0
+    : false;
+  return { access, accounts: rows.map((row) => toCollectionAccountView(row, access)), hasPendingWompiPayments };
 }
 
 export async function connectCollectionAccount(

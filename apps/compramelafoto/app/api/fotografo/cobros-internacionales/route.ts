@@ -24,9 +24,9 @@ export async function GET() {
   try {
     const { response, user } = await authenticate();
     if (!user) return response;
-    const { access, accounts } = await getCollectionState(user.id);
+    const { access, accounts, hasPendingWompiPayments } = await getCollectionState(user.id);
     if (!access.available) return NextResponse.json({ available: false });
-    return NextResponse.json({ ...access, accounts });
+    return NextResponse.json({ ...access, accounts, hasPendingWompiPayments });
   } catch {
     console.error("[cobros-internacionales] GET falló");
     return NextResponse.json({ error: "No pudimos cargar la cuenta. Probá de nuevo." }, { status: 500 });

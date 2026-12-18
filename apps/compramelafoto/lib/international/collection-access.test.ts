@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   accountsToDeactivate,
   latestAccountOfProvider,
+  pendingWompiCutoff,
   resolveCollectionAccess,
   toCollectionAccountView,
   type CollectionAccess,
@@ -126,4 +127,9 @@ test("la cuenta de Mercado Pago se elige por medio y no por antigüedad", () => 
   assert.equal(latestAccountOfProvider(rows, "MERCADOPAGO_OWN")?.id, "mp2");
   assert.equal(latestAccountOfProvider(rows, "WOMPI_OWN")?.id, "wo");
   assert.equal(latestAccountOfProvider([rows[0]], "MERCADOPAGO_OWN"), null);
+});
+
+test("los pagos de Wompi pendientes cuentan desde 48 horas atrás", () => {
+  const now = new Date("2026-12-17T12:00:00Z");
+  assert.equal(pendingWompiCutoff(now).toISOString(), "2026-12-15T12:00:00.000Z");
 });

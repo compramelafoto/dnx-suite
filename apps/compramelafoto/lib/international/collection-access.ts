@@ -106,3 +106,8 @@ export function latestAccountOfProvider<T extends { provider: string; connectedA
   }
   return best;
 }
+
+/** Los intentos de Wompi en PENDING más nuevos que esto todavía pueden confirmarse (48 h). */
+export function pendingWompiCutoff(now: Date): Date {
+  return new Date(now.getTime() - 48 * 60 * 60 * 1000);
+}
