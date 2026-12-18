@@ -90,14 +90,13 @@ export default async function EscuelaPage({
       ) : null}
 
       {puedeEditar ? (
-        <section className="fo-card space-y-3 p-5">
-          <h2 className="text-lg font-semibold">Logo de la escuela</h2>
-          <p className="text-sm text-[var(--fo-muted)]">
+        <Tarjeta titulo="Logo de la escuela" punto="celeste" className="space-y-3">
+          <p className="text-[13px] text-[var(--doc-texto-2)]">
             Sale en el encabezado de las pruebas, trabajos prácticos y guías que imprimís para los cursos de esta escuela. Imagen PNG o JPG, de hasta 1 MB.
           </p>
           {logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logoUrl} alt={`Logo de ${e.nombre}`} className="h-24 w-auto rounded border border-[var(--fo-border)] bg-white p-1" />
+            <img src={logoUrl} alt={`Logo de ${e.nombre}`} className="h-24 w-auto rounded border border-[var(--doc-borde)] bg-white p-1" />
           ) : logoClave ? (
             <p className="text-sm">Hay un logo cargado, pero ahora no lo podemos mostrar.</p>
           ) : (
@@ -106,18 +105,22 @@ export default async function EscuelaPage({
           <form action={subirLogoEscuelaAction} className="flex flex-wrap items-end gap-3">
             <input type="hidden" name="escuelaId" value={e.id} />
             <label>
-              <span className="fo-label">{logoClave ? "Cambiar el logo" : "Subir el logo"}</span>
-              <input type="file" name="logo" accept="image/png,image/jpeg" required className="fo-input" />
+              <span className={ETIQUETA_CAMPO}>{logoClave ? "Cambiar el logo" : "Subir el logo"}</span>
+              <input type="file" name="logo" accept="image/png,image/jpeg" required className={CAMPO} />
             </label>
-            <button className="fo-btn fo-btn-primary">Guardar logo</button>
+            <Boton type="submit" variante="primario">
+              Guardar logo
+            </Boton>
           </form>
           {logoClave ? (
             <form action={quitarLogoEscuelaAction}>
               <input type="hidden" name="escuelaId" value={e.id} />
-              <button className="fo-btn">Quitar el logo</button>
+              <Boton type="submit" variante="secundario">
+                Quitar el logo
+              </Boton>
             </form>
           ) : null}
-        </section>
+        </Tarjeta>
       ) : null}
     </div>
   );
