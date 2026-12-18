@@ -398,6 +398,8 @@ export async function POST(
         },
         items: normalizedItems,
         pickupLabContactId: body?.pickupLabContactId,
+        // Medio elegido por el comprador cuando el fotógrafo tiene más de uno (Wompi o Mercado Pago).
+        intlPaymentProvider: typeof body?.intlPaymentProvider === "string" ? body.intlPaymentProvider : null,
         photoIdForFileKey: (fileKey) => fileKeyToPhoto.get(fileKey)?.id ?? null,
         videoIds: isVideoMvpEnabled() ? parseVideoIdsFromBody(body?.videoIds) : [],
         buyer: {

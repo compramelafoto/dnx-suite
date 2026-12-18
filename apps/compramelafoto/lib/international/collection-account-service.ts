@@ -214,6 +214,28 @@ export async function getActiveCollectionAccounts(userId: number): Promise<
 }
 
 /**
+ * Para confirmar pagos ya iniciados: la cuenta por id, **aunque esté INACTIVE** (se cobró con
+ * ella antes de que el fotógrafo la desconectara). Nunca sale por una ruta.
+ */
+export async function getCollectionAccountById(accountId: string): Promise<{
+  id: string;
+  provider: IntlCollectionProvider;
+  environment: IntlPaymentsEnvironment;
+  credentialId: string;
+  status: string;
+} | null> {
+  const row = await prisma.clfIntlCollectionAccount.findUnique({ where: { id: accountId } });
+  if (!row) return null;
+  return {
+    id: row.id,
+    provider: toProvider(row.provider),
+    environment: toEnvironment(row.environment),
+    credentialId: row.credentialId,
+    status: row.status,
+  };
+}
+
+/**
  * Envoltorio para quien todavía espera la cuenta propia de Mercado Pago (el cobro con
  * Mercado Pago propio): devuelve la ACTIVA de Mercado Pago, nunca la de otro medio.
  */

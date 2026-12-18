@@ -35,6 +35,8 @@ export default function IntlCheckoutClient(props: {
   unavailableVideos: number;
   /** La URL ya traía `?videos=`: no hay que completarla con el carrito guardado. */
   videosInUrl: boolean;
+  /** Medios con los que puede pagar el comprador (Wompi primero). Con más de uno, tiene que elegir. */
+  intlPaymentOptions?: { provider: string; label: string }[];
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
