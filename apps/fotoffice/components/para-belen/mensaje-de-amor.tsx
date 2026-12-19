@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { responderAmorAction } from "@/app/actions/para-belen";
+import { MAX_RESPUESTA } from "@/lib/para-belen/respuestas";
 import {
   MENSAJES,
   anotarVisto,
@@ -55,6 +57,11 @@ export function MensajeDeAmor({
   const lista = useMemo(() => [...MENSAJES, ...picantes], [picantes]);
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
   const [tapado, setTapado] = useState(false);
+  const [escribiendo, setEscribiendo] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [particulas, setParticulas] = useState<Particula[]>([]);
   const [saliendo, setSaliendo] = useState(false);
 
@@ -95,6 +102,39 @@ export function MensajeDeAmor({
     setSaliendo(true);
     window.setTimeout(() => setMensaje(null), 450);
   }, []);
+
+  /** Le avisa a Daniel lo que tocó (y lo que escribió, si escribió). */
+  const contestar = useCallback(
+    async (boton: string, palabras?: string) => {
+      if (!mensaje) return { ok: false as const, error: "" };
+      return responderAmorAction({ frase: mensaje.texto, picante: Boolean(mensaje.picante), boton, texto: palabras });
+    },
+    [mensaje],
+  );
+
+  const tocarTeAmo = (boton: string) => {
+    void contestar(boton).catch(() => undefined);
+    cerrar();
+  };
+
+  const mandar = async () => {
+    if (!texto.trim() || enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await contestar("Te escribió ✍️", texto);
+      if (!r.ok) {
+        setError(r.error || "No se pudo mandar. Probá de nuevo.");
+        return;
+      }
+      setEnviado(true);
+      window.setTimeout(cerrar, 1600);
+    } catch {
+      setError("No se pudo mandar. Probá de nuevo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   useEffect(() => {
     if (!mensaje) return;
@@ -154,9 +194,45 @@ export function MensajeDeAmor({
             </div>
             <p className="fo-amor__texto">{mensaje.texto}</p>
             <p className="fo-amor__firma">{mensaje.picante ? "— Tu león 🦁" : "— Dani 💕"}</p>
-            <button type="button" className="fo-amor__boton" onClick={cerrar} autoFocus>
-              {mensaje.picante ? "Grrr… ¡yo también te amo! 🦁" : "Yo también te amo ❤️"}
-            </button>
+            {enviado ? (
+              <p className="fo-amor__listo">¡Le llegó! 💕</p>
+            ) : escribiendo ? (
+              <div className="fo-amor__escribir">
+                <textarea
+                  className="fo-amor__campo"
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  maxLength={MAX_RESPUESTA}
+                  rows={3}
+                  placeholder={mensaje.picante ? "Contestale a tu león… 😏" : "Escribile algo a Dani…"}
+                  aria-label="Tu respuesta"
+                  autoFocus
+                />
+                {error ? <p className="fo-amor__error">{error}</p> : null}
+                <button
+                  type="button"
+                  className="fo-amor__boton"
+                  onClick={mandar}
+                  disabled={!texto.trim() || enviando}
+                >
+                  {enviando ? "Mandando…" : "Mandárselo 💌"}
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="fo-amor__boton"
+                  onClick={() => tocarTeAmo(mensaje.picante ? "Grrr… ¡yo también te amo! 🦁" : "Yo también te amo ❤️")}
+                  autoFocus
+                >
+                  {mensaje.picante ? "Grrr… ¡yo también te amo! 🦁" : "Yo también te amo ❤️"}
+                </button>
+                <button type="button" className="fo-amor__otro" onClick={() => setEscribiendo(true)}>
+                  {mensaje.picante ? "Contestale algo picante ✍️" : "Escribile algo ✍️"}
+                </button>
+              </>
+            )}
           </>
         )}
       </div>
@@ -185,6 +261,13 @@ const ESTILOS = `
 .fo-amor__boton{border:0;cursor:pointer;border-radius:999px;padding:.75rem 1.5rem;font-size:1rem;font-weight:700;color:#fff;
   background:linear-gradient(90deg,#e0436b,#b51f4a);box-shadow:0 8px 20px rgba(181,31,74,.35);transition:transform .15s}
 .fo-amor__boton:hover{transform:scale(1.06)}
+.fo-amor__boton:disabled{opacity:.55;cursor:default;transform:none}
+.fo-amor__otro{display:block;margin:.85rem auto 0;border:0;background:none;cursor:pointer;color:#b51f4a;font-weight:600;font-size:.95rem;text-decoration:underline;text-underline-offset:3px}
+.fo-amor__escribir{display:flex;flex-direction:column;gap:.7rem}
+.fo-amor__campo{width:100%;resize:vertical;border-radius:1rem;border:2px solid #f3c1cc;padding:.75rem .9rem;font:inherit;font-size:1rem;color:#5a1620;background:#fff;outline:none}
+.fo-amor__campo:focus{border-color:#e0436b}
+.fo-amor__error{margin:0;color:#b51f4a;font-size:.9rem}
+.fo-amor__listo{margin:0;font-size:1.2rem;font-weight:700;color:#b51f4a}
 @keyframes fo-amor-entra{from{opacity:0}to{opacity:1}}
 @keyframes fo-amor-sale{from{opacity:1}to{opacity:0}}
 @keyframes fo-amor-carta{0%{opacity:0;transform:scale(.4) rotate(-8deg)}100%{opacity:1;transform:scale(1) rotate(0)}}

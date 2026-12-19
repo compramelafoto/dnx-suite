@@ -31597,3 +31597,26 @@ model FotofficeRepartoPuntoProducto {
 
   @@unique([workspaceId, puntoId, productId])
 }
+
+// ─── FOTOFFICE · Lo que Belén le contesta a Daniel desde el cartel de amor (2026-12-19) ──────────
+// Tabla suelta, sin relaciones: si el código llega antes que el SQL, el cartel sigue andando y la
+// bandeja de Daniel muestra que todavía no hay mensajes.
+model FotofficeMensajeDeBelen {
+  id        String    @id @default(cuid())
+  /// Quién lo mandó (Belén, o Daniel probando con ?amor).
+  userId    Int
+  /// BELEN | PRUEBA
+  deQuien   String
+  /// La frase que estaba leyendo.
+  frase     String
+  picante   Boolean   @default(false)
+  /// El botón que tocó («Yo también te amo ❤️»…).
+  boton     String
+  /// Lo que le escribió, si escribió algo.
+  texto     String?
+  leidoAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([leidoAt])
+}
