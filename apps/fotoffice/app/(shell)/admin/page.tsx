@@ -2,7 +2,8 @@ import Link from "next/link";
 import { prisma } from "@repo/db";
 import { requireAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/page-header";
-import { LayoutGrid, Settings, Shield, Users, Building2, UserCog, PlayCircle, Bot, BookUser } from "lucide-react";
+import { LayoutGrid, Settings, Shield, Users, Building2, UserCog, PlayCircle, Bot, BookUser, Heart } from "lucide-react";
+import { contarSinLeer, esDaniel } from "@/lib/para-belen/bandeja";
 
 export default async function AdminHubPage() {
   const sessionUser = await requireAuth();
@@ -10,6 +11,7 @@ export default async function AdminHubPage() {
     where: { id: sessionUser.id },
     select: { role: true, email: true, name: true },
   });
+  const deBelen = esDaniel(user?.email) ? await contarSinLeer() : null;
 
   return (
     <div className="space-y-10">
@@ -32,6 +34,31 @@ export default async function AdminHubPage() {
       </div>
 
       <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {deBelen !== null ? (
+          <li>
+            <Link
+              href="/admin/mensajes-de-belen"
+              className="fo-card flex gap-4 items-start h-full transition-colors hover:border-[var(--fo-accent)]/40 hover:bg-[var(--fo-surface-hover)]"
+            >
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-[var(--fo-accent-muted)] text-[var(--fo-accent)]">
+                <Heart className="size-5" aria-hidden />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <p className="font-semibold text-[var(--fo-text)]">
+                  Mensajes de Belén 💌
+                  {deBelen > 0 ? (
+                    <span className="ml-2 rounded-full bg-[var(--fo-accent)] px-2 py-0.5 text-xs text-white">
+                      {deBelen} {deBelen === 1 ? "nuevo" : "nuevos"}
+                    </span>
+                  ) : null}
+                </p>
+                <p className="text-sm text-[var(--fo-muted)] leading-relaxed">
+                  Lo que tu leona te contesta desde el cartel de frases.
+                </p>
+              </div>
+            </Link>
+          </li>
+        ) : null}
         <li>
           <Link
             href="/admin/workspaces"

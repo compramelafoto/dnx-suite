@@ -31,6 +31,7 @@ import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
 import { esEspacioSoloDocente } from "@/lib/registro-docente/espacio-docente";
 import { quienVe } from "@/lib/para-belen/mensajes";
 import { MensajeDeAmor } from "@/components/para-belen/mensaje-de-amor";
+import { MENSAJES_PICANTES } from "@/lib/para-belen/picantes";
 
 type PanelUser = {
   id: number;
@@ -179,7 +180,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
         }
       >
         {/* Un mensaje de amor de Daniel para Belén cada vez que entra (Daniel lo prueba con ?amor). */}
-        {quienVe(user.email) ? <MensajeDeAmor soloConPrueba={quienVe(user.email) === "prueba"} /> : null}
+        {quienVe(user.email) ? <MensajeDeAmor soloConPrueba={quienVe(user.email) === "prueba"} picantes={MENSAJES_PICANTES} /> : null}
         {avisoSalida ? <AvisoSalida fecha={avisoSalida.fecha} finMin={avisoSalida.finMin} /> : null}
         {children}
         {bot && <BurbujaDnxBot rutas={bot.rutas} />}

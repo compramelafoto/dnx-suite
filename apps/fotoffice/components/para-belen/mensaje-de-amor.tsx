@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { responderAmorAction } from "@/app/actions/para-belen";
+import { MAX_RESPUESTA } from "@/lib/para-belen/respuestas";
 import {
   MENSAJES,
   anotarVisto,
@@ -17,6 +19,8 @@ const PARTICULAS: Record<Animacion, { emojis: string[]; modo: "sube" | "cae" | "
   corazones: { emojis: ["❤️", "💕", "💖", "💗", "💞"], modo: "sube" },
   latido: { emojis: ["💓", "❤️", "💗"], modo: "sube" },
   besos: { emojis: ["💋", "😘", "💕"], modo: "sube" },
+  fuego: { emojis: ["🔥", "❤️‍🔥", "💋", "🦁", "🌶️"], modo: "sube" },
+  leones: { emojis: ["🦁", "👑", "🔥", "💛", "🦁"], modo: "cae" },
   lluvia: { emojis: ["🎉", "🎊", "✨", "💖", "🥳"], modo: "cae" },
   billetes: { emojis: ["💸", "💵", "💰", "🪙", "❤️"], modo: "cae" },
   flores: { emojis: ["🌸", "🌷", "🌹", "💐", "🌺"], modo: "cae" },
@@ -38,9 +42,26 @@ function leerVistos(): number[] {
  * Cartel con un mensaje de amor para Belén, una vez por cada vez que entra (sesión del
  * navegador). Para probarlo: `?amor` en la dirección (sólo para la cuenta de prueba, si
  * `soloConPrueba`). Si algo falla, no aparece y el panel sigue igual.
+ *
+ * `picantes` (los subidos de tono) los pasa el servidor sólo a Belén y a Daniel; van después de
+ * los tiernos para no correr los índices que ya tiene guardados como vistos. Llegan tapados:
+ * «tocá para ver», por si abre el panel con alumnos cerca.
  */
-export function MensajeDeAmor({ soloConPrueba = false }: { soloConPrueba?: boolean }) {
+export function MensajeDeAmor({
+  soloConPrueba = false,
+  picantes = [],
+}: {
+  soloConPrueba?: boolean;
+  picantes?: readonly Mensaje[];
+}) {
+  const lista = useMemo(() => [...MENSAJES, ...picantes], [picantes]);
   const [mensaje, setMensaje] = useState<Mensaje | null>(null);
+  const [tapado, setTapado] = useState(false);
+  const [escribiendo, setEscribiendo] = useState(false);
+  const [texto, setTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
+  const [enviado, setEnviado] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [particulas, setParticulas] = useState<Particula[]>([]);
   const [saliendo, setSaliendo] = useState(false);
 
@@ -52,11 +73,11 @@ export function MensajeDeAmor({ soloConPrueba = false }: { soloConPrueba?: boole
       sessionStorage.setItem(CLAVE_SESION, "1");
 
       const vistos = leerVistos();
-      const i = elegirMensaje(vistos, horaArgentina(new Date()));
-      localStorage.setItem(CLAVE_VISTOS, JSON.stringify(anotarVisto(vistos, i)));
-      const elegido = MENSAJES[i];
+      const i = elegirMensaje(vistos, horaArgentina(new Date()), Math.random, lista);
+      localStorage.setItem(CLAVE_VISTOS, JSON.stringify(anotarVisto(vistos, i, lista.length)));
+      const elegido = lista[i];
       const { emojis } = PARTICULAS[elegido.animacion];
-      const lista = Array.from({ length: 34 }, (_, id) => ({
+      const nubes = Array.from({ length: 34 }, (_, id) => ({
         id,
         emoji: emojis[id % emojis.length],
         x: Math.random() * 100,
@@ -67,19 +88,53 @@ export function MensajeDeAmor({ soloConPrueba = false }: { soloConPrueba?: boole
       }));
       // Se muestra un instante después de abrir el panel, para que se note.
       const t = window.setTimeout(() => {
-        setParticulas(lista);
+        setParticulas(nubes);
+        setTapado(Boolean(elegido.picante));
         setMensaje(elegido);
       }, 500);
       return () => window.clearTimeout(t);
     } catch {
       // Sin almacenamiento (modo privado estricto): no se muestra.
     }
-  }, [soloConPrueba]);
+  }, [soloConPrueba, lista]);
 
   const cerrar = useCallback(() => {
     setSaliendo(true);
     window.setTimeout(() => setMensaje(null), 450);
   }, []);
+
+  /** Le avisa a Daniel lo que tocó (y lo que escribió, si escribió). */
+  const contestar = useCallback(
+    async (boton: string, palabras?: string) => {
+      if (!mensaje) return { ok: false as const, error: "" };
+      return responderAmorAction({ frase: mensaje.texto, picante: Boolean(mensaje.picante), boton, texto: palabras });
+    },
+    [mensaje],
+  );
+
+  const tocarTeAmo = (boton: string) => {
+    void contestar(boton).catch(() => undefined);
+    cerrar();
+  };
+
+  const mandar = async () => {
+    if (!texto.trim() || enviando) return;
+    setEnviando(true);
+    setError(null);
+    try {
+      const r = await contestar("Te escribió ✍️", texto);
+      if (!r.ok) {
+        setError(r.error || "No se pudo mandar. Probá de nuevo.");
+        return;
+      }
+      setEnviado(true);
+      window.setTimeout(cerrar, 1600);
+    } catch {
+      setError("No se pudo mandar. Probá de nuevo.");
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   useEffect(() => {
     if (!mensaje) return;
@@ -121,14 +176,65 @@ export function MensajeDeAmor({ soloConPrueba = false }: { soloConPrueba?: boole
         className={`fo-amor__carta ${mensaje.animacion === "latido" ? "fo-amor__carta--latido" : ""}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="fo-amor__emoji" aria-hidden>
-          {mensaje.emoji}
-        </div>
-        <p className="fo-amor__texto">{mensaje.texto}</p>
-        <p className="fo-amor__firma">— Dani 💕</p>
-        <button type="button" className="fo-amor__boton" onClick={cerrar} autoFocus>
-          Yo también te amo ❤️
-        </button>
+        {tapado ? (
+          <>
+            <div className="fo-amor__emoji" aria-hidden>
+              🦁
+            </div>
+            <p className="fo-amor__texto">Tu león te dejó algo sólo para vos…</p>
+            <p className="fo-amor__aviso">Mirá que no haya nadie cerca 😏</p>
+            <button type="button" className="fo-amor__boton" onClick={() => setTapado(false)} autoFocus>
+              Tocá para ver 🔥
+            </button>
+          </>
+        ) : (
+          <>
+            <div className="fo-amor__emoji" aria-hidden>
+              {mensaje.emoji}
+            </div>
+            <p className="fo-amor__texto">{mensaje.texto}</p>
+            <p className="fo-amor__firma">{mensaje.picante ? "— Tu león 🦁" : "— Dani 💕"}</p>
+            {enviado ? (
+              <p className="fo-amor__listo">¡Le llegó! 💕</p>
+            ) : escribiendo ? (
+              <div className="fo-amor__escribir">
+                <textarea
+                  className="fo-amor__campo"
+                  value={texto}
+                  onChange={(e) => setTexto(e.target.value)}
+                  maxLength={MAX_RESPUESTA}
+                  rows={3}
+                  placeholder={mensaje.picante ? "Contestale a tu león… 😏" : "Escribile algo a Dani…"}
+                  aria-label="Tu respuesta"
+                  autoFocus
+                />
+                {error ? <p className="fo-amor__error">{error}</p> : null}
+                <button
+                  type="button"
+                  className="fo-amor__boton"
+                  onClick={mandar}
+                  disabled={!texto.trim() || enviando}
+                >
+                  {enviando ? "Mandando…" : "Mandárselo 💌"}
+                </button>
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="fo-amor__boton"
+                  onClick={() => tocarTeAmo(mensaje.picante ? "Grrr… ¡yo también te amo! 🦁" : "Yo también te amo ❤️")}
+                  autoFocus
+                >
+                  {mensaje.picante ? "Grrr… ¡yo también te amo! 🦁" : "Yo también te amo ❤️"}
+                </button>
+                <button type="button" className="fo-amor__otro" onClick={() => setEscribiendo(true)}>
+                  {mensaje.picante ? "Contestale algo picante ✍️" : "Escribile algo ✍️"}
+                </button>
+              </>
+            )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -150,10 +256,18 @@ const ESTILOS = `
 .fo-amor__carta--latido{animation:fo-amor-carta .7s cubic-bezier(.34,1.56,.64,1) both,fo-amor-late 1.1s ease-in-out .8s infinite}
 .fo-amor__emoji{font-size:4.5rem;line-height:1;margin-bottom:.75rem;display:inline-block;animation:fo-amor-salta 1.6s ease-in-out infinite}
 .fo-amor__texto{font-size:1.35rem;line-height:1.45;color:#5a1620;font-weight:600;margin:0}
+.fo-amor__aviso{margin:.6rem 0 1.25rem;color:#b0485a;font-size:.95rem}
 .fo-amor__firma{margin:.9rem 0 1.25rem;color:#b0485a;font-style:italic;font-size:1rem}
 .fo-amor__boton{border:0;cursor:pointer;border-radius:999px;padding:.75rem 1.5rem;font-size:1rem;font-weight:700;color:#fff;
   background:linear-gradient(90deg,#e0436b,#b51f4a);box-shadow:0 8px 20px rgba(181,31,74,.35);transition:transform .15s}
 .fo-amor__boton:hover{transform:scale(1.06)}
+.fo-amor__boton:disabled{opacity:.55;cursor:default;transform:none}
+.fo-amor__otro{display:block;margin:.85rem auto 0;border:0;background:none;cursor:pointer;color:#b51f4a;font-weight:600;font-size:.95rem;text-decoration:underline;text-underline-offset:3px}
+.fo-amor__escribir{display:flex;flex-direction:column;gap:.7rem}
+.fo-amor__campo{width:100%;resize:vertical;border-radius:1rem;border:2px solid #f3c1cc;padding:.75rem .9rem;font:inherit;font-size:1rem;color:#5a1620;background:#fff;outline:none}
+.fo-amor__campo:focus{border-color:#e0436b}
+.fo-amor__error{margin:0;color:#b51f4a;font-size:.9rem}
+.fo-amor__listo{margin:0;font-size:1.2rem;font-weight:700;color:#b51f4a}
 @keyframes fo-amor-entra{from{opacity:0}to{opacity:1}}
 @keyframes fo-amor-sale{from{opacity:1}to{opacity:0}}
 @keyframes fo-amor-carta{0%{opacity:0;transform:scale(.4) rotate(-8deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
