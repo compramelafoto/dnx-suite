@@ -310,7 +310,7 @@ export function HeroBlockView({ config, blockId, data }: { config: HeroBlockConf
           borderRadius: "var(--wsite-button-radius)",
           paddingInline: "var(--wsite-button-padding-x)",
           paddingBlock: "var(--wsite-button-padding-y)",
-          ...(variante === "solid" ? { backgroundColor: "var(--wsite-accent)", color: "#ffffff" } : { border: `2px solid ${contorno}`, color: contorno }),
+          ...(variante === "solid" ? { backgroundColor: "var(--wsite-accent)", color: "var(--wsite-on-accent, #ffffff)" } : { border: `2px solid ${contorno}`, color: contorno }),
         });
         return (
           <div

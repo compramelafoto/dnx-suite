@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { darkSiteThemeStyle, isDarkColor, readableTextOn } from "./site-theme";
+import { darkSiteThemeStyle, isDarkColor, readableTextOn, onAccentVars } from "./site-theme";
 
 describe("modo oscuro del sitio", () => {
   it("reconoce fondos oscuros y claros", () => {
@@ -38,5 +38,17 @@ describe("modo oscuro del sitio", () => {
     expect(readableTextOn("#113c50")).toBe("#ffffff");
     // El verde esmeralda de Gus Barbers lleva texto blanco.
     expect(readableTextOn("#1e7f55")).toBe("#ffffff");
+  });
+});
+
+describe("onAccentVars", () => {
+  it("letra oscura sobre un acento claro (amarillo) y blanca sobre uno oscuro", () => {
+    expect(onAccentVars("#e8b923")).toEqual({ "--wsite-on-accent": "#0a0c0b" });
+    expect(onAccentVars("#7a1f2b")).toEqual({ "--wsite-on-accent": "#ffffff" });
+  });
+
+  it("no cambia los acentos de tono medio que ya se veían con letra blanca", () => {
+    expect(onAccentVars("#0ea5e9")).toEqual({ "--wsite-on-accent": "#ffffff" });
+    expect(onAccentVars("#a8865a")).toEqual({ "--wsite-on-accent": "#ffffff" });
   });
 });

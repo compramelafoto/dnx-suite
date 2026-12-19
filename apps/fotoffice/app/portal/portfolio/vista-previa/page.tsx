@@ -10,6 +10,7 @@ import { PORTFOLIO_MODULE_KEY } from "@/lib/portfolio/constants";
 import { loadPortfolioPreview } from "@/lib/portfolio/public-queries";
 import { PortfolioShowcase } from "@/components/public/portfolio/portfolio-showcase";
 import type { CSSProperties } from "react";
+import { onAccentVars } from "@/lib/website/site-theme";
 
 export const metadata = { title: "Vista previa de mi portfolio" };
 export const dynamic = "force-dynamic";
@@ -65,6 +66,7 @@ export default async function PortfolioPreviewPage() {
         "--wsite-bg": site.colors.backgroundColor,
         "--wsite-text": site.colors.textColor,
         "--wsite-accent": site.colors.accentColor,
+        ...onAccentVars(site.colors.accentColor),
         ...websiteDesignCssVars(site.designPresets),
       } as CSSProperties)
     : ({} as CSSProperties);

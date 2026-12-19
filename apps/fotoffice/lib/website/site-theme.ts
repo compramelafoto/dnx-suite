@@ -94,3 +94,12 @@ export function darkSiteThemeStyle(colors: SiteColors): CSSProperties {
     "--fo-shadow-md": "0 4px 12px rgba(0, 0, 0, 0.35)",
   } as CSSProperties;
 }
+
+/**
+ * La letra de los botones pintados con el color de acento. Antes era blanca siempre, y sobre un
+ * acento claro (un amarillo) no se leía. Usa el mismo corte que `readableTextOn`: sólo los acentos
+ * claros pasan a letra oscura, así los sitios con acentos de tono medio se ven igual que antes.
+ */
+export function onAccentVars(accentHex: string): { "--wsite-on-accent": string } {
+  return { "--wsite-on-accent": readableTextOn(accentHex) };
+}
