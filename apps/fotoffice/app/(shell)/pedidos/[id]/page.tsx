@@ -17,6 +17,8 @@ import { ContratosDelPedido } from "@/components/contratos/contratos-del-pedido"
 import { TarjetaClf } from "@/components/clf/tarjeta-clf";
 import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
 import { aItemDePedido, ItemsPedido } from "@/components/pedidos/items-pedido";
+import { AgregarAlPedido } from "@/components/pedidos/agregar-al-pedido";
+import { catalogoParaEditor } from "@/lib/presupuestos/editor-datos";
 import { RegistrarCobro } from "@/components/pedidos/registrar-cobro";
 import { MarcarCompletado } from "@/components/pedidos/marcar-completado";
 import { ResumenDelPedido } from "@/components/pedidos/resumen-pedido";
@@ -137,6 +139,8 @@ export default async function PedidoPage({
 
   const gestiona = puedeGestionarPedidos(ctx);
   const cancelado = detalle.estado === "CANCELADO";
+  // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
+  const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;
   const hoy = diaEnBuenosAires(new Date());
   const costos = detalle.veCostos ? await costosDelPedido(ctx, detalle) : null;
   const costosYPagos = detalle.veCostos
@@ -569,7 +573,13 @@ export default async function PedidoPage({
             />
           ) : null}
 
-          <ItemsPedido items={detalle.items.map((i) => aItemDePedido(i))} totales={detalle.totals} costos={costos} />
+          <ItemsPedido
+            items={detalle.items.map((i) => aItemDePedido(i))}
+            totales={detalle.totals}
+            costos={costos}
+            edicion={catalogoEdicion ? { pedidoId: detalle.id, total: detalle.plan.total, cobrado: detalle.plan.cobrado, catalogo: catalogoEdicion } : null}
+          />
+          {catalogoEdicion ? <AgregarAlPedido pedidoId={detalle.id} numero={detalle.numero} catalogo={catalogoEdicion} /> : null}
 
           {costosYPagos ? (
             <Bloque id="costos" titulo="Costos y pagos" vacio={costosYPagos.cuentas.length === 0} detalle="Sin costos cargados">

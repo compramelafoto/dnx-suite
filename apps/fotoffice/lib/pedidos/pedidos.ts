@@ -551,13 +551,18 @@ export async function apartarStock(
  * Las devoluciones de insumos (`DEVOLUCION` con nota `consumo:item:…`) nunca se confunden con las
  * de productos: éstas se emparejan por la nota exacta `item:<id>`, y aquéllas por otro prefijo.
  */
-async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId: string; createdByUserId: number | null }): Promise<void> {
+export async function devolverStockApartado(
+  tx: Tx,
+  d: { workspaceId: string; pedidoId: string; createdByUserId: number | null; soloItemId?: string },
+): Promise<void> {
   const movimientos = await tx.stockMovement.findMany({
     where: { workspaceId: d.workspaceId, sourceModule: "pedidos", sourceRef: d.pedidoId, reason: { in: ["PEDIDO", "DEVOLUCION"] } },
     select: { productId: true, variantId: true, qty: true, reason: true, note: true },
   });
   const yaDevueltas = new Set(movimientos.filter((m) => m.reason === "DEVOLUCION").map((m) => m.note));
-  const apartados = movimientos.filter((m) => m.reason === "PEDIDO" && m.note !== null && !yaDevueltas.has(m.note));
+  // `soloItemId`: sólo el renglón que se quita del pedido (`./editar-item.ts`), no el pedido entero.
+  const delItem = (nota: string | null) => d.soloItemId === undefined || nota === `item:${d.soloItemId}`;
+  const apartados = movimientos.filter((m) => m.reason === "PEDIDO" && m.note !== null && !yaDevueltas.has(m.note) && delItem(m.note));
 
   const pedido = await tx.fotofficePedido.findFirst({ where: { id: d.pedidoId, workspaceId: d.workspaceId }, select: { items: true } });
   const items = itemsGuardados(pedido?.items);
@@ -574,7 +579,7 @@ async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId:
     workspaceId: d.workspaceId,
     sourceModule: "pedidos",
     sourceRef: d.pedidoId,
-    refs: new Set(items.filter((_, i) => !entregadas.has(i)).map((it) => it.id)),
+    refs: new Set(items.filter((it, i) => !entregadas.has(i) && (d.soloItemId === undefined || it.id === d.soloItemId)).map((it) => it.id)),
   });
   if (aDevolver.length === 0 && pendientes.length === 0) return;
 
@@ -608,7 +613,7 @@ async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId:
 }
 
 /** Posiciones de ítem del pedido cuyo trabajo ya se entregó (terminado, o en una etapa de entrega). */
-async function posicionesEntregadas(tx: Tx, workspaceId: string, pedidoId: string): Promise<Set<number>> {
+export async function posicionesEntregadas(tx: Tx, workspaceId: string, pedidoId: string): Promise<Set<number>> {
   const trabajos = await tx.fotofficeProyecto.findMany({
     where: { workspaceId, pedidoId, pedidoItemIndex: { not: null } },
     select: { id: true, pedidoItemIndex: true },
@@ -652,9 +657,15 @@ const MOTIVO_CANCELACION_PEDIDO = "Otro";
  * «Otro» si está, si no el primero activo. Sin ninguno, o si un recorrido cambió en el medio, el
  * trabajo queda abierto y se avisa en el log; la cancelación sigue. Los ya cerrados no se tocan.
  */
-async function cerrarTrabajosDelPedido(tx: Tx, d: { workspaceId: string; pedidoId: string; motivo: string }): Promise<void> {
+export async function cerrarTrabajosDelPedido(
+  tx: Tx,
+  d: { workspaceId: string; pedidoId: string; motivo: string; soloPosicion?: number; nota?: string },
+): Promise<void> {
   const { workspaceId, pedidoId } = d;
-  const trabajos = await tx.fotofficeProyecto.findMany({ where: { workspaceId, pedidoId }, select: { id: true } });
+  const trabajos = await tx.fotofficeProyecto.findMany({
+    where: { workspaceId, pedidoId, ...(d.soloPosicion === undefined ? {} : { pedidoItemIndex: d.soloPosicion }) },
+    select: { id: true },
+  });
   if (trabajos.length === 0) return;
   const abiertos = await tx.fotofficeJourney.findMany({
     where: { workspaceId, subjectType: "PROYECTO", subjectId: { in: trabajos.map((t) => t.id) }, kind: "TRABAJO", closedAt: null, stageId: { not: null } },
@@ -672,7 +683,7 @@ async function cerrarTrabajosDelPedido(tx: Tx, d: { workspaceId: string; pedidoI
 
   // El contexto de sistema del motor (`contextoDeSistema`), sin traer `acceso.ts` y su sesión.
   const ctx: CtxCircuitos = { workspaceId, userId: null, userLabel: "Sistema", role: null };
-  const nota = `Se canceló el pedido: ${d.motivo}`;
+  const nota = d.nota ?? `Se canceló el pedido: ${d.motivo}`;
   for (const j of abiertos) {
     try {
       await cerrarEnTransaccion(tx, ctx, j.id, SALIDAS.TRABAJO.fracaso, motivo.id, nota);
