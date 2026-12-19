@@ -43,9 +43,19 @@ function etiquetaDeArchivo(m: MensajeChat, ahora: Date | undefined): string | nu
 /** Un sticker es una reacción, como un emoji: no es una foto ni se imprime. */
 const STICKER = "[el cliente mandó un sticker: es una reacción, como un emoji, no una foto]";
 
+/** Un audio ya pasado a texto (bot de fotógrafos), o que se intentó y no se pudo. null = sin intentar. */
+function audioTranscripto(m: MensajeChat): string | null {
+  if (m.tipo !== "AUDIO" || !m.media || typeof m.media !== "object") return null;
+  const t = (m.media as { transcripcion?: unknown }).transcripcion;
+  if (typeof t !== "string") return null;
+  return t.trim() ? `[audio] ${t.trim()}` : "[el cliente mandó un audio que no se pudo escuchar: pedile que lo escriba]";
+}
+
 function textoDe(m: MensajeChat, ahora?: Date): string {
   const t = m.texto?.trim() ?? "";
   if (m.tipo === "TEXTO") return t;
+  const audio = audioTranscripto(m);
+  if (audio) return t ? `${audio} ${t}` : audio;
   if (esSticker(m.tipo, m.media)) return t ? `${STICKER} ${t}` : STICKER;
   const adjunto = etiquetaDeArchivo(m, ahora) ?? SIN_TEXTO[m.tipo] ?? "[el cliente mandó algo que no es texto]";
   return t ? `${adjunto} ${t}` : adjunto;

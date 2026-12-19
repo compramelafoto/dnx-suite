@@ -49,6 +49,12 @@ describe("historialParaElBot", () => {
     expect(r?.userText).toBe("[el cliente mandó una foto]\n[el cliente mandó una foto] esta foto en 15x21\n[el cliente mandó un audio]");
   });
 
+  it("un audio ya pasado a texto va con lo que dijo; si no se pudo, pide que lo escriba", () => {
+    const audio = (transcripcion: string) => ({ direccion: "ENTRANTE", autor: "CLIENTE", tipo: "AUDIO", texto: null, media: { id: "1", descarga: "LISTO", transcripcion } });
+    expect(historialParaElBot([audio("¿por qué no me aparecen las impresas?")])?.userText).toBe("[audio] ¿por qué no me aparecen las impresas?");
+    expect(historialParaElBot([audio("")])?.userText).toBe("[el cliente mandó un audio que no se pudo escuchar: pedile que lo escriba]");
+  });
+
   it("una foto bajada dice su resolución y hasta qué medida alcanza", () => {
     const foto = { direccion: "ENTRANTE", autor: "CLIENTE", tipo: "IMAGEN", texto: null, media: { id: "1", descarga: "LISTO", ancho: 1600, alto: 1200 } };
     expect(historialParaElBot([foto])?.userText).toBe(
