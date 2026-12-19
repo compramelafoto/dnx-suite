@@ -30,3 +30,8 @@ test("interruptor solo con 'true'", () => {
   for (const v of ["TRUE", "1", "", "yes"]) assert.equal(isInternationalEnabled({ CLF_INTERNATIONAL_ENABLED: v }), false);
   assert.equal(isInternationalEnabled({ CLF_INTERNATIONAL_ENABLED: "true" }), true);
 });
+
+test("Colombia ofrece Wompi como medio alternativo", () => {
+  assert.deepEqual(getCountry("CO")?.altProviders, ["WOMPI_OWN"]);
+  assert.equal(getCountry("PE")?.altProviders, undefined);
+});

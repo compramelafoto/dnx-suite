@@ -7,6 +7,9 @@ import {
   suggestTopUp,
   crossedLowBalance,
   splitTopUpPayment,
+  pickAdvanceIdentity,
+  advanceExternalRef,
+  advanceOutcomeForExisting,
 } from "./wallet";
 
 const at = new Date("2026-11-14T12:00:00Z");
@@ -58,4 +61,22 @@ test("reparto de lo pagado: primero el adelanto adeudado, el resto al saldo", ()
   assert.deepEqual(splitTopUpPayment(3500, 2500), { creditUsdCents: 1000, advanceRepaidUsdCents: 2500 });
   assert.deepEqual(splitTopUpPayment(3500, 0), { creditUsdCents: 3500, advanceRepaidUsdCents: 0 });
   assert.deepEqual(splitTopUpPayment(1000, 2500), { creditUsdCents: 0, advanceRepaidUsdCents: 1000 });
+});
+
+test("adelanto: Wompi solo usa la llave pública; Mercado Pago tiene prioridad", () => {
+  const none = { mpOwnAccountId: null, mpOauthUserId: null, wompiPublicKey: null };
+  assert.equal(pickAdvanceIdentity(none), null);
+  const wompiOnly = pickAdvanceIdentity({ ...none, wompiPublicKey: "pub_prod_x" });
+  assert.deepEqual(wompiOnly, { provider: "wompi", id: "pub_prod_x" });
+  assert.equal(advanceExternalRef(wompiOnly!), "advance:wompi:pub_prod_x");
+  const both = pickAdvanceIdentity({ mpOwnAccountId: "123", mpOauthUserId: "9", wompiPublicKey: "pub_prod_x" });
+  assert.deepEqual(both, { provider: "mp", id: "123" });
+  assert.equal(advanceExternalRef(both!), "advance:mp:123");
+  assert.deepEqual(pickAdvanceIdentity({ ...none, mpOauthUserId: "9" }), { provider: "mp", id: "9" });
+});
+
+test("adelanto: una sola vez por usuario y por cuenta", () => {
+  assert.equal(advanceOutcomeForExisting(null, 1), "GRANT");
+  assert.equal(advanceOutcomeForExisting({ userId: 1 }, 1), "ALREADY");
+  assert.equal(advanceOutcomeForExisting({ userId: 2 }, 1), "NOT_ELIGIBLE");
 });

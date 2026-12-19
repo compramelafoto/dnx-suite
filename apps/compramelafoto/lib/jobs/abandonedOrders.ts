@@ -9,6 +9,7 @@ import { isOrderSuperseded } from "@/lib/order-superseded";
 import { queueEmail, getOrCreateTemplate } from "@/lib/email-queue";
 import { leerMarcaGrupo } from "@/lib/split-1n-carrito-evento/marca";
 import { cobroPilotoEnCurso } from "@/lib/split-1n-piloto/snapshot";
+import { wompiOrdersWaitingForBank } from "@/lib/international/intl-wompi-checkout";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const EMAIL_TEMPLATE_KEY = "abandoned_order_reminder";
@@ -38,7 +39,18 @@ export async function processAbandonedOrders(): Promise<{
   let failed = 0;
   let skipped = 0;
 
+  // Pagos de Wompi (Colombia) esperando al banco (PSE): no se invita a pagar otra vez.
+  // Si la consulta falla, no excluye a nadie (como antes).
+  const waitingForBank = await wompiOrdersWaitingForBank(
+    orders.map((o: { id: number }) => o.id),
+    new Date(),
+  );
+
   for (const order of orders) {
+    if (waitingForBank.has(order.id)) {
+      skipped += 1;
+      continue;
+    }
     // Carrito de evento (Split 1:N): sus pedidos se pagan juntos y su cobro puede estar en
     // revisión; un "completá tu pago" por álbum invitaría a pagar dos veces.
     // Piloto Split 1:N con el cobro con tarjeta en curso o en revisión: lo mismo.

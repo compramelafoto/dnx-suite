@@ -8,7 +8,8 @@ export type PaginaComprador =
   | { tipo: "descarga"; token: string }
   | { tipo: "pack"; token: string }
   | { tipo: "recuperar_pack" }
-  | { tipo: "pago"; resultado: "failure" | "pending" | "success"; orderId: number | null }
+  /** `wompi`: vuelta del comprador desde Wompi (Colombia), /pago/wompi/retorno. */
+  | { tipo: "pago"; resultado: "failure" | "pending" | "success" | "wompi"; orderId: number | null }
   | { tipo: "mis_pedidos" }
   | { tipo: "soporte" }
   /** Link del mail de respuesta de soporte: el reclamo se sigue en el bot. */
@@ -68,6 +69,9 @@ export function contextoDePagina(pagePath: string): PaginaComprador | null {
     }
     case "pago": {
       const r = s[1];
+      if (s.length === 3 && r === "wompi" && s[2] === "retorno") {
+        return { tipo: "pago", resultado: "wompi", orderId: enteroPositivo(new URLSearchParams(search).get("orderId")) };
+      }
       if (s.length !== 2 || (r !== "failure" && r !== "pending" && r !== "success")) return null;
       return { tipo: "pago", resultado: r, orderId: enteroPositivo(new URLSearchParams(search).get("orderId")) };
     }
@@ -85,7 +89,7 @@ export function pagePathSeguro(p: PaginaComprador): string {
     case "album_id": return `/a/${p.albumId}`;
     case "descarga": return "/descargas/[token]";
     case "pack": return "/cliente/pack/[token]";
-    case "pago": return `/pago/${p.resultado}`;
+    case "pago": return p.resultado === "wompi" ? "/pago/wompi/retorno" : `/pago/${p.resultado}`;
     case "recuperar_pack": return "/cliente/recuperar-pack";
     case "mis_pedidos": return "/cliente/pedidos";
     case "soporte": return "/cliente/soporte";
