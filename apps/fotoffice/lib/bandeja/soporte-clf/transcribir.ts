@@ -1,23 +1,27 @@
 import "server-only";
 
 /**
- * Pasa a texto un audio de WhatsApp para el bot de fotógrafos. Usa ElevenLabs (`ELEVENLABS_API_KEY`)
- * o OpenAI (`OPENAI_API_KEY`), el que esté configurado; si están las dos, `BOT_FOTOGRAFOS_TRANSCRIPCION`
- * elige (`elevenlabs` | `openai`). Sin ninguna, devuelve null y el bot pide que lo escriba. Nunca lanza.
+ * Pasa a texto un audio de WhatsApp para el bot de fotógrafos. Usa Groq (`GROQ_API_KEY`, el más
+ * barato y con cupo gratis), ElevenLabs (`ELEVENLABS_API_KEY`) u OpenAI (`OPENAI_API_KEY`), en ese
+ * orden; `BOT_FOTOGRAFOS_TRANSCRIPCION` (`groq` | `elevenlabs` | `openai`) fuerza uno. Sin ninguno,
+ * devuelve null y el bot pide que lo escriba. Nunca lanza.
  */
 
 const TIEMPO_MS = 30_000;
 /** Un audio de WhatsApp de varios minutos pesa poco; más que esto no se manda. */
 export const MAX_BYTES_AUDIO = 20 * 1024 * 1024;
 
-export type Proveedor = { nombre: "elevenlabs" | "openai"; clave: string };
+export type Proveedor = { nombre: "groq" | "elevenlabs" | "openai"; clave: string };
 
 export function proveedorDeTranscripcion(env: Record<string, string | undefined> = process.env): Proveedor | null {
+  const groq = env.GROQ_API_KEY?.trim();
   const eleven = env.ELEVENLABS_API_KEY?.trim();
   const openai = env.OPENAI_API_KEY?.trim();
   const preferido = env.BOT_FOTOGRAFOS_TRANSCRIPCION?.trim().toLowerCase();
+  if (preferido === "groq" && groq) return { nombre: "groq", clave: groq };
   if (preferido === "openai" && openai) return { nombre: "openai", clave: openai };
   if (preferido === "elevenlabs" && eleven) return { nombre: "elevenlabs", clave: eleven };
+  if (groq) return { nombre: "groq", clave: groq };
   if (eleven) return { nombre: "elevenlabs", clave: eleven };
   if (openai) return { nombre: "openai", clave: openai };
   return null;
@@ -40,6 +44,12 @@ export async function transcribirAudio(
     headers = { "xi-api-key": p.clave };
     form.append("model_id", "scribe_v1");
     form.append("language_code", "spa");
+    form.append("file", archivo, "audio.ogg");
+  } else if (p.nombre === "groq") {
+    url = "https://api.groq.com/openai/v1/audio/transcriptions";
+    headers = { authorization: `Bearer ${p.clave}` };
+    form.append("model", "whisper-large-v3-turbo");
+    form.append("language", "es");
     form.append("file", archivo, "audio.ogg");
   } else {
     url = "https://api.openai.com/v1/audio/transcriptions";
