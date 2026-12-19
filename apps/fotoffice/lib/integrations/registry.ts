@@ -17,7 +17,7 @@
  * proveedor: la credencial cifrada de un transportista es usuario y clave, y mandarla a
  * Google sería filtrarla.
  */
-export type IntegrationProvider = "GOOGLE" | "CORREO_ARGENTINO" | "ANDREANI" | "ALBOOM" | "WHATSAPP" | "INSTAGRAM" | "TELEGRAM";
+export type IntegrationProvider = "GOOGLE" | "CORREO_ARGENTINO" | "ANDREANI" | "ALBOOM" | "WHATSAPP" | "INSTAGRAM" | "TELEGRAM" | "SMUGMUG";
 export type IntegrationStatus = "AVAILABLE" | "PLANNED";
 
 export type IntegrationDefinition = {
@@ -42,6 +42,7 @@ export const ALBOOM_INTEGRATION_KEY = "alboom-crm";
 export const WHATSAPP_INTEGRATION_KEY = "whatsapp";
 export const INSTAGRAM_INTEGRATION_KEY = "instagram";
 export const TELEGRAM_INTEGRATION_KEY = "telegram";
+export const SMUGMUG_INTEGRATION_KEY = "smugmug";
 
 export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
   {
@@ -150,6 +151,20 @@ export const INTEGRATION_REGISTRY: readonly IntegrationDefinition[] = [
     description:
       "Avisa al dueño por Telegram cuando hay una cotización armada sola para aprobar, con los botones Aprobar y enviar y Corregir.",
     // No es OAuth: el token del bot que da @BotFather se carga en Configuración → Telegram.
+    scopes: [],
+    requiredByModules: [],
+    status: "AVAILABLE",
+  },
+
+  {
+    key: SMUGMUG_INTEGRATION_KEY,
+    provider: "SMUGMUG",
+    label: "SmugMug",
+    description:
+      "Crea en la cuenta de SmugMug de la institución el álbum de cada cobertura y muestra sus fotos adentro de FotOffice.",
+    // Tampoco es OAuth 2: SmugMug usa OAuth 1.0a y sus permisos no son «scopes», sino dos
+    // parámetros propios que se piden al autorizar (`Access=Full`, `Permissions=Modify`). Se
+    // guardan en `grantedScopes` para que la pantalla pueda decir qué se otorgó.
     scopes: [],
     requiredByModules: [],
     status: "AVAILABLE",

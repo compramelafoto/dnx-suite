@@ -1,0 +1,107 @@
+/**
+ * Emparejar una entrega de galería con su álbum de SmugMug. Dependencias inyectadas: la base y la
+ * red entran por `deps`, así que la regla se prueba sin una ni otra.
+ *
+ * **Es la pieza que más se va a usar.** De las 476 entregas de Foto Positiva, 137 ya tienen su
+ * álbum —escritas a mano por SQL— y 339 son un enlace suelto que se abre en otra pestaña: 289
+ * apuntan a Google Fotos, que Google dio de baja, y 30 a una cuenta de SmugMug que ya no existe.
+ * Emparejarlas es lo que hace que esas galerías se vean adentro de FotOffice.
+ *
+ * **Se comprueba que el álbum exista en la cuenta conectada antes de guardarlo.** La clave viene
+ * de un campo del formulario: sin esta comprobación, una entrega podría quedar apuntando a un
+ * álbum que no existe —y la galería mostraría un aviso que nadie sabe arreglar— o, peor, a uno de
+ * otra cuenta.
+ */
+import type { AlbumDeSmugmug, Fallo } from "@/lib/integrations/smugmug/cuenta";
+
+/** Las claves de álbum de SmugMug son letras y números, nada más. */
+const FORMA_DE_CLAVE = /^[A-Za-z0-9]{3,32}$/;
+
+/**
+ * La clave del álbum de lo que alguien pegó en el campo.
+ *
+ * Acepta la clave pelada y la dirección de la API. **No acepta la dirección pública** de una
+ * galería (`https://fotopositiva.smugmug.com/...`): esa dirección no lleva la clave adentro —está
+ * en el HTML de la página, en `"AlbumKey":"..."`— y tomar el último tramo guardaría como clave un
+ * pedazo del nombre del álbum.
+ */
+export function claveDeLoQueEscribieron(texto: string): string | null {
+  const limpio = (texto ?? "").trim();
+  if (!limpio) return null;
+
+  const deLaApi = /\/api\/v2\/album\/([A-Za-z0-9]{3,32})\/?$/.exec(limpio);
+  if (deLaApi) return deLaApi[1]!;
+
+  return FORMA_DE_CLAVE.test(limpio) ? limpio : null;
+}
+
+export type DepsDeEmparejar = {
+  /** Lee el álbum de la cuenta conectada: es la comprobación de que existe y es de ella. */
+  leerAlbum: (albumKey: string) => Promise<{ ok: true; album: AlbumDeSmugmug } | Fallo>;
+  /** Escribe en la entrega. Devuelve cuántas filas tocó: 0 = no era de esta institución. */
+  guardar: (datos: {
+    workspaceId: string;
+    deliverableId: string;
+    externalProvider: string;
+    externalAlbumUri: string;
+    externalAlbumKey: string;
+  }) => Promise<number>;
+  anotar: (nota: string) => Promise<void>;
+};
+
+export type ResultadoDeEmparejar =
+  | { ok: true; album: AlbumDeSmugmug }
+  | { ok: false; error: string };
+
+/** Lo que se le dice a quien empareja cuando SmugMug no deja leer el álbum. */
+function avisoDeLectura(motivo: Fallo["motivo"]): string {
+  if (motivo === "NO_EXISTE") {
+    return "Ese álbum no está en la cuenta de SmugMug conectada. Revisá la clave, o buscalo en la lista de arriba.";
+  }
+  if (motivo === "SIN_PERMISO") {
+    return "SmugMug no aceptó la cuenta conectada. Hay que volver a conectar SmugMug desde Integraciones.";
+  }
+  return "SmugMug no contestó en este momento. Probá de nuevo en un rato.";
+}
+
+export async function emparejarAlbum(
+  ctx: {
+    workspaceId: string;
+    coverageId: string;
+    deliverableId: string;
+    userId: number | null;
+    actorLabel: string;
+  },
+  loEscrito: string,
+  deps: DepsDeEmparejar,
+): Promise<ResultadoDeEmparejar> {
+  if (!loEscrito?.trim()) return { ok: false, error: "Elegí un álbum de la lista o pegá su clave." };
+
+  const albumKey = claveDeLoQueEscribieron(loEscrito);
+  if (!albumKey) {
+    return {
+      ok: false,
+      error:
+        "Eso no tiene forma de clave de álbum. La clave son letras y números, como «AbCdEf»; la dirección pública de la galería no sirve.",
+    };
+  }
+
+  const leido = await deps.leerAlbum(albumKey);
+  if (!leido.ok) return { ok: false, error: avisoDeLectura(leido.motivo) };
+
+  const filas = await deps.guardar({
+    workspaceId: ctx.workspaceId,
+    deliverableId: ctx.deliverableId,
+    externalProvider: "SMUGMUG",
+    externalAlbumUri: leido.album.uri,
+    externalAlbumKey: leido.album.albumKey,
+  });
+  if (filas === 0) return { ok: false, error: "Esa entrega no se encontró." };
+
+  await deps.anotar(
+    `Emparejada con el álbum «${leido.album.nombre}» de SmugMug (${leido.album.albumKey}), ` +
+      `${leido.album.cantidadDeFotos} fotos.`,
+  );
+
+  return { ok: true, album: leido.album };
+}

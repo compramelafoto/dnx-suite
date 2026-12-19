@@ -31,8 +31,17 @@ export async function createOAuthState(input: {
   integrationKey: string;
   userId: number;
   redirectPath?: string;
+  /**
+   * El valor del estado, cuando no lo puede elegir FOTOFFICE.
+   *
+   * Google acepta un `state` propio y lo devuelve tal cual; **SmugMug no**: su pantalla de
+   * autorización es OAuth 1.0a y lo único que vuelve es el token temporal. Para esos casos el
+   * estado ES ese token, que también es único e irrepetible, y así este archivo sigue siendo la
+   * única puerta a la tabla.
+   */
+  state?: string;
 }): Promise<string> {
-  const state = randomBytes(STATE_BYTES).toString("base64url");
+  const state = input.state?.trim() || randomBytes(STATE_BYTES).toString("base64url");
   await prisma.workspaceIntegrationOAuthState.create({
     data: {
       state,

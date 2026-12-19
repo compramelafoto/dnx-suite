@@ -65,6 +65,7 @@ import { contextoDelPanelMensaje } from "@/lib/plantillas/ficha";
 import { WEBSITE_MODULE_KEY } from "@/lib/website/constants";
 import type { DatosAhora } from "@/lib/clients/ficha-360-puro";
 import { GALLERY_MODULE_KEY } from "@/lib/galerias/acceso";
+import { CarpetaDeSmugmug } from "@/components/clientes/carpeta-de-smugmug";
 import { linkClientToMemberAction } from "../actions";
 
 /** Cuántos movimientos recientes se muestran en la ficha: es un resumen, no el libro completo. */
@@ -368,6 +369,8 @@ export default async function ClientePage({
         }
         lateral={
           <>
+            {/* Sólo aparece si la institución conectó SmugMug: ver el componente. */}
+            <CarpetaDeSmugmug workspaceId={workspace.id} clientId={cliente.id} />
             <DatosFicha titulo="¿Es socio?">
               <p className="text-sm text-[var(--fo-muted)]">
                 {cliente.member ? (
