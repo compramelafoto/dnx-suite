@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
+  buildAlbumNotDeletedEmail,
   buildAssignmentConfirmedEmail,
   buildAssignmentInvitedEmail,
   buildAssignmentReminderEmail,
@@ -784,5 +785,41 @@ describe("buildAssignmentReminderEmail", () => {
   it("sin ciudad cargada no deja el renglón colgado", () => {
     const email = buildAssignmentReminderEmail({ ...base, city: null });
     expect(email.text).not.toContain("Dónde:");
+  });
+});
+
+describe("buildAlbumNotDeletedEmail", () => {
+  const base = {
+    coverageTitle: "Colecta de abrigos",
+    fechaLabel: "26.09.2026, 09:30",
+    cantidadDeFotos: 12,
+    albumUrl: "https://fotopositiva.smugmug.com/Colecta",
+    panelUrl: "https://fotoffice.com/coberturas/c/abc",
+  };
+
+  it("dice qué álbum quedó y por qué", () => {
+    const email = buildAlbumNotDeletedEmail(base);
+    expect(email.subject).toContain("Colecta de abrigos");
+    expect(email.text).toContain("12 fotos");
+    expect(email.text).toContain(base.albumUrl);
+  });
+
+  /** Borrar en SmugMug no tiene vuelta atrás: el aviso no puede sonar a trámite automático. */
+  it("deja claro que hay que mirarlo antes de borrar nada", () => {
+    const email = buildAlbumNotDeletedEmail(base);
+    expect(email.text.toLowerCase()).toContain("no se borró");
+    expect(email.text.toLowerCase()).toContain("a mano");
+  });
+
+  it("habla en singular cuando es una sola foto", () => {
+    const email = buildAlbumNotDeletedEmail({ ...base, cantidadDeFotos: 1 });
+    expect(email.text).toContain("1 foto");
+    expect(email.text).not.toContain("1 fotos");
+  });
+
+  it("sin dirección del álbum no deja un enlace roto", () => {
+    const email = buildAlbumNotDeletedEmail({ ...base, albumUrl: null });
+    expect(email.text).not.toContain("fotopositiva.smugmug.com");
+    expect(email.html).toContain(base.panelUrl);
   });
 });

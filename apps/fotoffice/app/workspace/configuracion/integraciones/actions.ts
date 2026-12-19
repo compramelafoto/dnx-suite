@@ -9,6 +9,7 @@ import { sanitizeError } from "@/lib/payments/connect/log";
 import { deleteIntegration } from "@/lib/integrations/store";
 import { revokeIntegrationToken } from "@/lib/integrations/google-oauth";
 import { getIntegrationDefinition } from "@/lib/integrations/registry";
+import { borrarCuentaDeSmugmug } from "@/lib/integrations/smugmug/credentials";
 
 const PANTALLA = "/workspace/configuracion/integraciones";
 
@@ -53,4 +54,38 @@ export async function disconnectIntegrationAction(formData: FormData): Promise<v
 
   revalidatePath(PANTALLA);
   redirect(`${PANTALLA}?ok=desconectado`);
+}
+
+/**
+ * Desconecta la cuenta de SmugMug.
+ *
+ * Acción aparte de la de Google y no un `if` adentro de aquélla: aquélla revoca el permiso
+ * contra Google con el refresh token, y la credencial de SmugMug no es un refresh token. Pasarla
+ * por ese camino sería mandarle a Google un secreto que no es suyo.
+ *
+ * **SmugMug no tiene punto de revocación.** Se borra la credencial de acá; quien además quiera
+ * cortar el permiso del otro lado lo hace desde la configuración de su cuenta de SmugMug. La
+ * pantalla lo dice.
+ *
+ * Los álbumes que ya se crearon **no se tocan**: son de la institución.
+ */
+export async function desconectarSmugmugAction(): Promise<void> {
+  const { user, workspace } = await requireActiveWorkspace();
+  if (!workspace) redirect("/workspace");
+
+  const role = await resolveWorkspaceRole(user.id, workspace.id);
+  if (!canManageWorkspaceSettings(role)) redirect(`${PANTALLA}?error=sin_permiso&de=smugmug`);
+
+  try {
+    await borrarCuentaDeSmugmug(workspace.id);
+  } catch (error) {
+    console.error("[fotoffice][integraciones] falló la desconexión de SmugMug", {
+      workspaceId: workspace.id,
+      detalle: sanitizeError(error),
+    });
+    redirect(`${PANTALLA}?error=no_se_pudo_desconectar&de=smugmug`);
+  }
+
+  revalidatePath(PANTALLA);
+  redirect(`${PANTALLA}?ok=desconectado&de=smugmug`);
 }

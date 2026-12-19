@@ -19,6 +19,10 @@ import {
 } from "@/lib/coverages/repository";
 import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
 import {
+  asegurarAlbumDeLaCobertura,
+  quizasBorrarElAlbum,
+} from "@/lib/coverages/album-del-evento-server";
+import {
   estadoDeLaBaja,
   horasHastaElEvento,
   textosDeLaBaja,
@@ -414,6 +418,22 @@ export async function responderInvitacionAction(
       personName: nombre,
       equipoCompleto: equipoQuedoConfirmado,
     });
+
+    /**
+     * Y acá nace el álbum de SmugMug del evento, si la institución lo tiene conectado.
+     *
+     * Va con los correos y por el mismo motivo: aceptar ya quedó escrito y cerrado, y nada de
+     * afuera puede voltearlo. Si SmugMug está caído, el álbum se crea cuando acepte el próximo
+     * voluntario, o desde la pantalla de emparejar; mientras tanto nadie se queda sin su lugar
+     * confirmado por una caída ajena. Es uno por evento: `asegurarAlbumDeLaCobertura` no crea un
+     * segundo cuando la entrega ya tiene el suyo.
+     */
+    await asegurarAlbumDeLaCobertura({
+      workspaceId: context.workspace.id,
+      coverageId: asignacion.coverageId,
+      actorUserId: user.id,
+      actorLabel: nombre,
+    });
   }
 
   /**
@@ -432,6 +452,15 @@ export async function responderInvitacionAction(
       roleName: asignacion.role.name,
       personName: nombre,
       motivo: null,
+    });
+
+    // Si ésta era la última persona del equipo, el álbum vacío no tiene por qué quedar. Con una
+    // foto adentro no se toca: ver `quizasBorrarElAlbum`.
+    await quizasBorrarElAlbum({
+      workspaceId: context.workspace.id,
+      coverageId: asignacion.coverageId,
+      actorUserId: user.id,
+      actorLabel: nombre,
     });
   }
 
@@ -740,6 +769,15 @@ export async function bajarmeDeLaActividadAction(
     roleName: asignacion.role.name,
     personName: nombre,
     motivo,
+  });
+
+  // Si con esta baja no quedó nadie, el álbum vacío se va. Con fotos adentro queda y le llega un
+  // aviso a la coordinación.
+  await quizasBorrarElAlbum({
+    workspaceId: context.workspace.id,
+    coverageId: asignacion.coverageId,
+    actorUserId: user.id,
+    actorLabel: nombre,
   });
 
   revalidatePath("/portal/coberturas");

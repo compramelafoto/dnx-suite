@@ -322,8 +322,15 @@ describe("el módulo de coberturas no puede filtrar entre workspaces", () => {
     // `workspaceId` de cada fila, y todo lo que pasa después —el correo, la firma, el evento— va
     // con el suyo. La consulta que la acompaña, la de a quién ya se le recordó, sí filtra por
     // institución: lleva los `workspaceId` de las filas candidatas.
+    //
+    // De 28 a 29 el 2026-12-19, por el álbum de SmugMug del evento. La nueva es el
+    // `coverageDeliverable.create` que escribe la entrega de galería cuando la cobertura todavía
+    // no tenía ninguna, del segundo tipo legítimo: `CoverageDeliverable` no tiene columna de
+    // institución —cuelga de la cobertura— y el `coverageId` que se le pasa viene del `findFirst`
+    // de arriba, que sí filtró por `workspaceId`. Las dos escrituras que la acompañan son
+    // `updateMany` con `coverage: { workspaceId }` y no necesitan declaración.
     const declaradas = consultas.filter((c) => !c.aisla && c.declarada);
-    expect(declaradas.length).toBeLessThanOrEqual(28);
+    expect(declaradas.length).toBeLessThanOrEqual(29);
   });
 
   it("la del enlace de seguimiento sigue siendo la excepción explicada", () => {
