@@ -7,6 +7,7 @@ import { extractCapturedAtFromBuffer } from "@/lib/photo-exif";
 import { incrementPhotosUploaded } from "@/lib/platform-metrics";
 import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { extractPhotoFacts, resolvePhotoLocation } from "@/lib/agencies/photo-facts";
+import { firstPhotoDates } from "@/lib/album-cleanup/first-photo-dates";
 
 export type FinalizeAlbumPhotoFromRawInput = {
   albumId: number;
@@ -183,7 +184,6 @@ export async function finalizeAlbumPhotoFromRaw(
       select: {
         coverPhotoId: true,
         firstPhotoDate: true,
-        expiresAt: true,
       },
     });
     if (albumCheck) {
@@ -191,14 +191,7 @@ export async function finalizeAlbumPhotoFromRaw(
       if (!albumCheck.coverPhotoId) {
         updateData.coverPhotoId = photo.id;
       }
-      if (!albumCheck.firstPhotoDate) {
-        updateData.firstPhotoDate = new Date();
-      }
-      if (!albumCheck.expiresAt) {
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 30);
-        updateData.expiresAt = expiresAt;
-      }
+      Object.assign(updateData, firstPhotoDates(albumCheck));
       if (Object.keys(updateData).length > 0) {
         try {
           await prisma.album.update({
