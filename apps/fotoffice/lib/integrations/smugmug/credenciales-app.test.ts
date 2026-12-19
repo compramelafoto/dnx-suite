@@ -7,19 +7,19 @@ describe("leerCredencialesDeLaApp", () => {
       leerCredencialesDeLaApp({
         SMUGMUG_API_KEY: " clave ",
         SMUGMUG_API_SECRET: " secreto ",
-      } as NodeJS.ProcessEnv),
+      }),
     ).toEqual({ consumerKey: "clave", consumerSecret: "secreto" });
   });
 
   it("sin el secreto no hay nada: con la clave sola no se puede firmar", () => {
     expect(
-      leerCredencialesDeLaApp({ SMUGMUG_API_KEY: "clave" } as NodeJS.ProcessEnv),
+      leerCredencialesDeLaApp({ SMUGMUG_API_KEY: "clave" }),
     ).toBeNull();
   });
 
   it("sin la clave tampoco", () => {
     expect(
-      leerCredencialesDeLaApp({ SMUGMUG_API_SECRET: "secreto" } as NodeJS.ProcessEnv),
+      leerCredencialesDeLaApp({ SMUGMUG_API_SECRET: "secreto" }),
     ).toBeNull();
   });
 
@@ -28,7 +28,7 @@ describe("leerCredencialesDeLaApp", () => {
       leerCredencialesDeLaApp({
         SMUGMUG_API_KEY: "   ",
         SMUGMUG_API_SECRET: "secreto",
-      } as NodeJS.ProcessEnv),
+      }),
     ).toBeNull();
   });
 });

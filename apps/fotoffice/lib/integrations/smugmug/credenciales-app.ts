@@ -19,9 +19,13 @@ export type CredencialesDeLaApp = { consumerKey: string; consumerSecret: string 
  * Las dos mitades o ninguna: con la clave sin el secreto se puede leer lo público, pero no
  * firmar. Devolver media credencial haría que el botón «Conectar» fallara con un error de
  * SmugMug que nadie puede diagnosticar mirando la pantalla.
+ *
+ * El entorno se recibe como un diccionario común y no como `NodeJS.ProcessEnv` para que la prueba
+ * pueda pasarle dos variables sueltas: el proyecto extiende ese tipo con las variables que
+ * siempre tienen que estar, así que un objeto con dos claves no sería asignable.
  */
 export function leerCredencialesDeLaApp(
-  env: NodeJS.ProcessEnv = process.env,
+  env: Record<string, string | undefined> = process.env,
 ): CredencialesDeLaApp | null {
   const consumerKey = env[SMUGMUG_API_KEY_ENV]?.trim();
   const consumerSecret = env[SMUGMUG_API_SECRET_ENV]?.trim();
