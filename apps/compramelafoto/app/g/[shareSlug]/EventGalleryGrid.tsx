@@ -152,9 +152,13 @@ export default function EventGalleryGrid({
                   <p className="text-sm sm:text-base text-[#6b7280]">
                     Seleccionaste {selectedCount} foto{selectedCount === 1 ? "" : "s"}.
                   </p>
-                  <p className="text-xs sm:text-sm text-[#6b7280]">
-                    Incluye fotos de distintos fotógrafos.
-                  </p>
+                  {selectedGroups.length > 1 && !carritoEvento ? (
+                    <p className="text-xs sm:text-sm text-[#6b7280]">
+                      Son fotos de {selectedGroups.length} fotógrafos distintos: cada uno cobra por
+                      separado, así que se pagan en {selectedGroups.length} compras. Tu selección queda
+                      guardada acá mientras completás cada una.
+                    </p>
+                  ) : null}
                 </div>
                 <button
                   type="button"
@@ -172,6 +176,33 @@ export default function EventGalleryGrid({
                     shareSlug={carritoEvento.shareSlug}
                     photoIds={normalizePhotoIdsForQuery(Array.from(selected))}
                   />
+                  <Button variant="secondary" onClick={() => setShowSummary(false)} className="px-5 py-2.5">
+                    Seguir eligiendo
+                  </Button>
+                </div>
+              ) : selectedGroups.length > 1 ? (
+                // Sin carrito de evento cada fotógrafo es una compra aparte. Antes un solo botón
+                // redirigía una vez por fotógrafo y sólo quedaba la última: se perdían fotos.
+                <div className="mt-8 space-y-3">
+                  {selectedGroups.map((group) => (
+                    <div
+                      key={group.albumId}
+                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e5e7eb] p-4"
+                    >
+                      <p className="text-sm text-[#1a1a1a]">
+                        {group.photoIds.length} foto{group.photoIds.length === 1 ? "" : "s"} de{" "}
+                        {group.photographerName || "un fotógrafo"}
+                      </p>
+                      <a
+                        href={buildCheckoutUrl(group.albumId, group.photoIds)}
+                        target="_blank"
+                        rel="noopener"
+                        className="inline-flex items-center rounded-xl bg-[#1a1a1a] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                      >
+                        Comprar {group.photoIds.length === 1 ? "esta foto" : `estas ${group.photoIds.length}`}
+                      </a>
+                    </div>
+                  ))}
                   <Button variant="secondary" onClick={() => setShowSummary(false)} className="px-5 py-2.5">
                     Seguir eligiendo
                   </Button>
