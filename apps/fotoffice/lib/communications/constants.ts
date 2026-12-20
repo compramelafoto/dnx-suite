@@ -162,6 +162,16 @@ export const COVERAGE_EMAIL_KEYS = {
    * aviso de equipo armado o con el de quién coordina, no se distingue.
    */
   GALLERY_ACCESS: "fotoffice.coverages.gallery-access",
+  /**
+   * El álbum de SmugMug de una cobertura que se cayó quedó sin borrar porque tiene fotos adentro.
+   * Sale a la coordinación.
+   *
+   * Clave propia: la pregunta que hay que poder contestar mirando `SentEmailLog` es «¿alguien se
+   * enteró de que ese álbum quedó dando vueltas?». Borrar en SmugMug no tiene vuelta atrás, así
+   * que el borrado automático se frena y lo decide una persona; si el aviso no sale, nadie se
+   * entera y el álbum queda para siempre.
+   */
+  ALBUM_NO_BORRADO: "fotoffice.coverages.album-not-deleted",
 } as const;
 
 /**
