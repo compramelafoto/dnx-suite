@@ -20,6 +20,7 @@ import {
   parsePrecompraRequest,
 } from "@/lib/preventa-canjeable/precompra-order-request-helpers";
 import { vincularPedidoConBot } from "@/lib/bot/comprador/vincular-pedido";
+import { resolverCursoEscolar } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
       schoolCourseId,
       studentFirstName,
       studentLastName,
+      studentCourseText,
       albumRosterEntryId,
       organizerReferralSchoolId,
       items,
@@ -131,8 +133,13 @@ export async function POST(req: NextRequest) {
 
     if (preventaReqs.requiresSchoolData) {
       if (useLegacySchoolFields) {
-        if (!schoolCourseId || !Number.isFinite(schoolCourseId)) {
-          return NextResponse.json({ error: "Seleccioná el curso/división del alumno" }, { status: 400 });
+        const curso = resolverCursoEscolar({
+          cursosDeLaEscuela: album.school?.courses ?? [],
+          schoolCourseId,
+          cursoEscrito: studentCourseText,
+        });
+        if (!curso.ok) {
+          return NextResponse.json({ error: curso.error }, { status: 400 });
         }
         if (!studentFirstName?.trim()) {
           return NextResponse.json({ error: "El nombre del alumno es requerido" }, { status: 400 });
@@ -140,11 +147,8 @@ export async function POST(req: NextRequest) {
         if (!studentLastName?.trim()) {
           return NextResponse.json({ error: "El apellido del alumno es requerido" }, { status: 400 });
         }
-        const courseExists = album.school?.courses.some((c) => c.id === schoolCourseId);
-        if (!courseExists) {
-          return NextResponse.json({ error: "Curso no válido para esta escuela" }, { status: 400 });
-        }
-        resolvedSchoolCourseId = schoolCourseId;
+        resolvedSchoolCourseId = curso.schoolCourseId;
+        resolvedCourseSnap = curso.cursoTexto;
         resolvedStudentFirstName = studentFirstName.trim();
         resolvedStudentLastName = studentLastName.trim();
       } else {

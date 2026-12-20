@@ -168,6 +168,8 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [schoolCourseId, setSchoolCourseId] = useState<number | null>(null);
+  /** Curso escrito a mano: sólo cuando la escuela no tiene cursos cargados. */
+  const [studentCourseText, setStudentCourseText] = useState("");
   const [studentFirstName, setStudentFirstName] = useState("");
   const [studentLastName, setStudentLastName] = useState("");
   const [quantities, setQuantities] = useState<Record<number, number>>({});
@@ -360,18 +362,13 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
           return;
         }
       } else {
-        if (!schoolCourseId) {
-          setError("Seleccioná el curso o división.");
+        if (courses.length === 0 ? !studentCourseText.trim() : !schoolCourseId) {
+          setError(courses.length === 0 ? "Escribí el curso o división." : "Seleccioná el curso o división.");
           setSubmitting(false);
           return;
         }
         if (!studentFirstName.trim() || !studentLastName.trim()) {
           setError("Completá nombre y apellido del alumno.");
-          setSubmitting(false);
-          return;
-        }
-        if (courses.length === 0) {
-          setError("Falta información del curso. Escribile al fotógrafo.");
           setSubmitting(false);
           return;
         }
@@ -390,7 +387,11 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
         if (identPlan.usesStudentIdentification) {
           body.albumRosterEntryId = albumRosterEntryId;
         } else {
-          body.schoolCourseId = schoolCourseId;
+          if (courses.length === 0) {
+            body.studentCourseText = studentCourseText.trim();
+          } else {
+            body.schoolCourseId = schoolCourseId;
+          }
           body.studentFirstName = studentFirstName.trim();
           body.studentLastName = studentLastName.trim();
         }
@@ -1155,20 +1156,30 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                     </div>
                     <div className="mt-3">
                       <label className="block text-sm font-medium text-[#374151] mb-1">Curso / división *</label>
-                      <select
-                        value={schoolCourseId ?? ""}
-                        onChange={(e) => setSchoolCourseId(e.target.value ? Number(e.target.value) : null)}
-                        required
-                        className="w-full px-4 py-3 border border-[#e5e7eb] rounded-xl text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-[#c27b3d]"
-                      >
-                        <option value="">Seleccionar…</option>
-                        {courses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                            {c.division ? ` ${c.division}` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      {courses.length === 0 ? (
+                        <Input
+                          value={studentCourseText}
+                          onChange={(e) => setStudentCourseText(e.target.value)}
+                          placeholder="Ej.: 7mo A"
+                          maxLength={60}
+                          required
+                        />
+                      ) : (
+                        <select
+                          value={schoolCourseId ?? ""}
+                          onChange={(e) => setSchoolCourseId(e.target.value ? Number(e.target.value) : null)}
+                          required
+                          className="w-full px-4 py-3 border border-[#e5e7eb] rounded-xl text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-[#c27b3d]"
+                        >
+                          <option value="">Seleccionar…</option>
+                          {courses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                              {c.division ? ` ${c.division}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
                 )}

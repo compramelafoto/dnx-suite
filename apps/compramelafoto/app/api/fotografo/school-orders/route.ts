@@ -17,6 +17,7 @@ import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-f
 import { canjesCompletosDeTienda } from "@/lib/schools/canje-de-tienda";
 import { avanceDeCanjes, packsDeTienda } from "@/lib/schools/canje-de-tienda-server";
 import { canjeDePreventas } from "@/lib/design-v2/contenido-escolar";
+import { cursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
 function inicioDelPack(p: { redemptionPaymentRefsJson: unknown }): Date | null {
@@ -156,8 +157,11 @@ export async function GET(req: NextRequest) {
           emptySlots: huecosTienda.get(d.id) ?? 0,
           ...produccion(d),
         }));
+      const curso = cursoDelPedido(o);
       return {
         ...orderRest,
+        // Si el padre escribió el curso a mano (escuela sin cursos), se muestra igual.
+        schoolCourse: o.schoolCourse ?? (curso ? { id: 0, name: curso.name, division: curso.division } : null),
         kind: "TIENDA_ESCOLAR",
         isDemo: false,
         paso: ubicarPedido({

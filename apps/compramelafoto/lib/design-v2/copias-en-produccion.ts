@@ -4,6 +4,7 @@ import { parseExternalPreventaRefs } from "@/lib/canje-externo/external-preventa
 import type { DesignActor } from "./projects";
 import { compradorParaEtiqueta, ordenDeImpresion, type LibritoEnProduccion } from "./produccion-reglas";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
+import { textoCursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 /**
  * Canjes escolares que son SÓLO copias impresas (sin librito): cómo entran en los lotes de
@@ -79,6 +80,8 @@ export async function cargarPedidosDeCopias(
           studentFirstName: true,
           studentLastName: true,
           schoolCourse: { select: { name: true, division: true } },
+          studentCourseSnapshot: true,
+          studentDivisionSnapshot: true,
         },
       })
     : [];
@@ -93,9 +96,7 @@ export async function cargarPedidosDeCopias(
     const refs = parseExternalPreventaRefs(p.redemptionPaymentRefsJson);
     const pc = preCompraDe.get(String(p.preCompraPaymentRef ?? "").trim());
     const alumnoTienda = pc ? [pc.studentFirstName, pc.studentLastName].filter(Boolean).join(" ").trim() : "";
-    const cursoTienda = pc?.schoolCourse
-      ? [pc.schoolCourse.name, pc.schoolCourse.division].filter(Boolean).join(" ").trim()
-      : "";
+    const cursoTienda = (pc ? textoCursoDelPedido(pc) : null) ?? "";
     const a = avancePorPedido.get(orderId);
     salida.push({
       id: orderId,
