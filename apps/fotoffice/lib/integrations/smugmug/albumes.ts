@@ -191,3 +191,35 @@ export async function borrarAlbumVacio(
   if (!r.ok) return r.motivo === "NO_EXISTE" ? { ok: true, borrado: true } : r;
   return { ok: true, borrado: true };
 }
+
+/**
+ * Le pone al álbum la clave con la que los voluntarios suben sus fotos.
+ *
+ * Es lo que en el panel de SmugMug se llama «Guest Uploading»: con esa clave puesta, el álbum
+ * queda alcanzable por una dirección de subida que no pide cuenta. Ver `subida-del-voluntario.ts`
+ * para por qué esto es mejor que subir desde nuestra pantalla.
+ *
+ * **Que falle no es grave.** El álbum ya está creado y sirve igual; lo único que se pierde es la
+ * comodidad de que el voluntario suba desde el enlace. Por eso devuelve el fallo en vez de tirar.
+ */
+export async function ponerClaveDeSubida(
+  albumKey: string,
+  uploadKey: string,
+  credencial: CredencialDeSmugmug,
+  deps: DepsDeApi = {},
+): Promise<{ ok: true; uploadKey: string } | Fallo> {
+  const clave = uploadKey?.trim();
+  if (!clave) return { ok: false, motivo: "RECHAZADO", detalle: null };
+
+  const r = await llamarApi<unknown>(
+    {
+      metodo: "PATCH",
+      ruta: `/album/${encodeURIComponent(albumKey)}`,
+      cuerpo: { UploadKey: clave },
+    },
+    credencial,
+    deps,
+  );
+  if (!r.ok) return r;
+  return { ok: true, uploadKey: clave };
+}

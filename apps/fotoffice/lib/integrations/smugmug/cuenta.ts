@@ -41,6 +41,8 @@ export type AlbumDeSmugmug = {
   urlPath: string | null;
   cantidadDeFotos: number;
   privacidad: string | null;
+  /** La clave de subida de invitados, cuando el álbum tiene una. Ver `subida-del-voluntario.ts`. */
+  uploadKey: string | null;
 };
 
 /**
@@ -136,6 +138,7 @@ type AlbumCrudo = {
   UrlPath?: string | null;
   ImageCount?: number | null;
   Privacy?: string | null;
+  UploadKey?: string | null;
 };
 
 type RespuestaDeAlbumes = { Response?: { Album?: AlbumCrudo[]; Pages?: { Total?: number } } };
@@ -151,6 +154,7 @@ export function aAlbum(a: AlbumCrudo): AlbumDeSmugmug | null {
     urlPath: a.UrlPath?.trim() || null,
     cantidadDeFotos: a.ImageCount ?? 0,
     privacidad: a.Privacy?.trim() || null,
+    uploadKey: a.UploadKey?.trim() || null,
   };
 }
 

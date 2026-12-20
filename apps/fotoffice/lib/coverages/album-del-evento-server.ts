@@ -3,7 +3,13 @@ import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
 import { COVERAGE_EMAIL_KEYS } from "@/lib/communications/constants";
 import { sendAndLogEmail } from "@/lib/communications/send-and-log";
-import { borrarAlbumVacio, crearAlbum, crearCarpeta } from "@/lib/integrations/smugmug/albumes";
+import {
+  borrarAlbumVacio,
+  crearAlbum,
+  crearCarpeta,
+  leerAlbum,
+  ponerClaveDeSubida,
+} from "@/lib/integrations/smugmug/albumes";
 import type { CuentaUsable } from "@/lib/integrations/smugmug/credentials";
 import { nombreDeAlbumDeCobertura } from "@/lib/integrations/smugmug/nombres";
 import {
@@ -18,6 +24,7 @@ import { buildAlbumNotDeletedEmail, destinatariosDeCoordinacion } from "./emails
 import { recordEvent } from "./events";
 import { fechaHoraArgentina } from "./format";
 import { loadSettings, loadWorkspaceContactEmail } from "./repository";
+import { claveDeSubida } from "./subida-del-voluntario";
 import { ASSIGNMENT_LIVE_STATUSES, ASSIGNMENT_COVERED_STATUSES } from "./states";
 
 /**
@@ -93,7 +100,16 @@ export async function asegurarAlbumDeLaCobertura(ctx: Contexto): Promise<Resulta
     carpetaDeLaOng: carpetaGuardada?.folderUrlPath ?? null,
     entregaDeGaleria: cobertura.deliverables[0] ?? null,
   });
-  if (!decision.crear) return { creado: false, motivo: decision.motivo };
+  if (!decision.crear) {
+    // El álbum ya está, pero puede ser de antes de que existiera la subida del voluntario: se le
+    // pone la clave ahora, así los álbumes viejos también sirven para subir sin tener que
+    // tocarlos uno por uno. Ver `asegurarClaveDeSubida`.
+    if (decision.motivo === "YA_TIENE" && cuenta) {
+      const albumKey = cobertura.deliverables[0]?.externalAlbumKey;
+      if (albumKey) await asegurarClaveDeSubida(albumKey, cuenta);
+    }
+    return { creado: false, motivo: decision.motivo };
+  }
   if (!cuenta) return { creado: false, motivo: "SIN_CUENTA" };
 
   // La carpeta de la ONG, si todavía no tiene: el álbum tiene que nacer adentro de algo.
@@ -119,6 +135,9 @@ export async function asegurarAlbumDeLaCobertura(ctx: Contexto): Promise<Resulta
   }
 
   const album = creado.album;
+  // La clave con la que el voluntario sube: se le pone al álbum apenas nace, para que el enlace
+  // esté listo cuando el voluntario abra su pantalla. Que falle no voltea nada.
+  await asegurarClaveDeSubida(album.albumKey, cuenta);
   const entregaId = decision.entregaId;
   const datosDelAlbum = {
     externalProvider: "SMUGMUG",
@@ -354,5 +373,30 @@ async function avisarQueElAlbumQuedo(
       templateKey: COVERAGE_EMAIL_KEYS.ALBUM_NO_BORRADO,
       body,
     });
+  }
+}
+
+/**
+ * Se asegura de que el álbum tenga clave de subida, sin pisar la que ya tenga.
+ *
+ * **No pisa la existente** porque el enlace puede estar repartido: si alguien ya les pasó la
+ * dirección a los voluntarios por WhatsApp, cambiarla la rompe. Sólo pone una cuando no hay.
+ *
+ * Que falle no es grave y por eso sólo queda en el registro: el álbum sirve igual, y lo único que
+ * pasa es que el voluntario no ve el enlace y sube como subía antes.
+ */
+async function asegurarClaveDeSubida(albumKey: string, cuenta: CuentaUsable): Promise<void> {
+  const leido = await leerAlbum(albumKey, cuenta.credencial);
+  if (!leido.ok) {
+    console.warn(`No se pudo leer el álbum ${albumKey} para ver su clave de subida.`);
+    return;
+  }
+  if (leido.album.uploadKey) return;
+
+  const puesta = await ponerClaveDeSubida(albumKey, claveDeSubida(), cuenta.credencial);
+  if (!puesta.ok) {
+    console.warn(
+      `No se pudo ponerle clave de subida al álbum ${albumKey}: ${puesta.motivo}. El álbum sirve igual.`,
+    );
   }
 }
