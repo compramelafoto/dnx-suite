@@ -9,6 +9,7 @@ import { emparejarAlbum } from "@/lib/coverages/emparejar-album";
 import { cuentaDeLaInstitucion } from "@/lib/coverages/carpeta-ong-server";
 import { rutasARevalidar } from "@/lib/coverages/galeria-panel-vista";
 import { recordEvent } from "@/lib/coverages/events";
+import { albumPorDireccion } from "@/lib/integrations/smugmug/cuenta";
 import { leerAlbum } from "@/lib/integrations/smugmug/albumes";
 
 /**
@@ -51,6 +52,7 @@ export async function emparejarAction(formData: FormData): Promise<void> {
     loEscrito,
     {
       leerAlbum: (albumKey) => leerAlbum(albumKey, cuenta.credencial),
+      albumPorDireccion: (direccion) => albumPorDireccion(direccion, cuenta.credencial),
       guardar: async (datos) => {
         const { count } = await prisma.coverageDeliverable.updateMany({
           where: { id: datos.deliverableId, coverage: { workspaceId: datos.workspaceId } },

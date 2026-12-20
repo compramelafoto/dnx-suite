@@ -268,10 +268,10 @@ export default async function EmparejarPage({
 
           <section className="fo-card space-y-3 p-5">
             <div className="space-y-1">
-              <h2 className="text-base font-semibold">O pegar la clave</h2>
+              <h2 className="text-base font-semibold">O pegar la dirección</h2>
               <p className="text-sm leading-relaxed text-[var(--fo-muted)]">
-                Si ya sabés cuál es, pegá su clave («AbCdEf») o su dirección de API. La dirección
-                pública de la galería no sirve: no lleva la clave adentro.
+                Si ya tenés la galería abierta, copiá la dirección de la barra del navegador y
+                pegala acá. También sirve la clave del álbum («AbCdEf»).
               </p>
             </div>
             <form action={emparejarAction} className="flex flex-wrap items-end gap-3">
@@ -279,9 +279,14 @@ export default async function EmparejarPage({
               <input type="hidden" name="deliverableId" value={deliverableId} />
               <div className="fo-field-stack min-w-56 flex-1">
                 <label className="fo-label" htmlFor="album">
-                  Clave del álbum
+                  Dirección o clave del álbum
                 </label>
-                <input id="album" name="album" className="fo-input" placeholder="AbCdEf" />
+                <input
+                  id="album"
+                  name="album"
+                  className="fo-input"
+                  placeholder="https://… o AbCdEf"
+                />
               </div>
               <button type="submit" className="fo-btn fo-btn-secondary inline-flex text-sm">
                 Emparejar

@@ -154,6 +154,41 @@ export function aAlbum(a: AlbumCrudo): AlbumDeSmugmug | null {
   };
 }
 
+type RespuestaDeBusqueda = {
+  Response?: { Locator?: string; Album?: AlbumCrudo };
+};
+
+/**
+ * El álbum que vive en una dirección pública de SmugMug.
+ *
+ * **Es lo que una persona copia del navegador.** Esa dirección no lleva la clave adentro, pero
+ * SmugMug la resuelve con `!weburilookup`, así que no hace falta pedirle a nadie que busque una
+ * clave que no sabe dónde está.
+ *
+ * Si la dirección es de una carpeta, de una foto o de cualquier otra cosa que no sea un álbum, se
+ * contesta `NO_EXISTE`: para quien empareja, el resultado es el mismo —ahí no hay álbum— y el
+ * aviso que ya existe le sirve igual.
+ */
+export async function albumPorDireccion(
+  direccion: string,
+  credencial: CredencialDeSmugmug,
+  deps: DepsDeApi = {},
+): Promise<{ ok: true; album: AlbumDeSmugmug } | Fallo> {
+  const r = await llamarApi<RespuestaDeBusqueda>(
+    { metodo: "GET", ruta: `!weburilookup?WebUri=${encodeURIComponent(direccion)}` },
+    credencial,
+    deps,
+  );
+  if (!r.ok) return r;
+
+  const cuerpo = r.cuerpo.Response;
+  if (cuerpo?.Locator !== "Album") return { ok: false, motivo: "NO_EXISTE", detalle: null };
+
+  const album = aAlbum(cuerpo.Album ?? {});
+  if (!album) return { ok: false, motivo: "RESPUESTA_RARA", detalle: null };
+  return { ok: true, album };
+}
+
 /** Los álbumes de una carpeta, para poder emparejar una entrega con el suyo. */
 export async function albumesDeCarpeta(
   nickName: string,

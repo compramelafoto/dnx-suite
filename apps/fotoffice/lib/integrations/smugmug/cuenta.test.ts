@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { albumesDeCarpeta, carpetasDe, cuentaConectada, rutaDeCarpeta } from "./cuenta";
+import { albumPorDireccion, albumesDeCarpeta, carpetasDe, cuentaConectada, rutaDeCarpeta } from "./cuenta";
 
 const CRED = {
   consumerKey: "clave-app",
@@ -173,5 +173,42 @@ describe("albumesDeCarpeta", () => {
       fetch: async () => json({ Response: {} }),
     });
     expect(r).toEqual({ ok: true, albumes: [], hayMas: false });
+  });
+});
+
+describe("albumPorDireccion", () => {
+  const DIRECCION = "https://fotopositiva.smugmug.com/Entregas/ALMA/20170918-Charla";
+
+  it("le pide a SmugMug que resuelva la dirección pública y devuelve el álbum", async () => {
+    let ruta = "";
+    const r = await albumPorDireccion(DIRECCION, CRED, {
+      fetch: async (url) => {
+        ruta = url;
+        return json({
+          Response: {
+            Locator: "Album",
+            Album: { AlbumKey: "8r7jQC", Name: "Charla", Uri: "/api/v2/album/8r7jQC", ImageCount: 72 },
+          },
+        });
+      },
+    });
+    expect(ruta).toContain("!weburilookup");
+    expect(ruta).toContain(encodeURIComponent(DIRECCION));
+    expect(r).toEqual({ ok: true, album: expect.objectContaining({ albumKey: "8r7jQC", cantidadDeFotos: 72 }) });
+  });
+
+  it("si la dirección es de una carpeta y no de un álbum, avisa que no existe ese álbum", async () => {
+    const r = await albumPorDireccion(DIRECCION, CRED, {
+      fetch: async () => json({ Response: { Locator: "Folder", Folder: { Name: "ALMA" } } }),
+    });
+    expect(r).toEqual({ ok: false, motivo: "NO_EXISTE", detalle: null });
+  });
+
+  it("una dirección que SmugMug no conoce es un álbum que no existe", async () => {
+    const r = await albumPorDireccion(DIRECCION, CRED, {
+      fetch: async () => json({ Code: 404, Message: "Not Found" }, 404),
+    });
+    expect(r.ok).toBe(false);
+    expect((r as { motivo: string }).motivo).toBe("NO_EXISTE");
   });
 });

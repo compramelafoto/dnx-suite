@@ -11,7 +11,9 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-ENV_LOCAL=".env.local"
+# Normalmente el `.env.local` de al lado. Corriendo desde un worktree, que no tiene uno, se le
+# puede pasar la ruta del checkout de verdad con FOTOFFICE_ENV_LOCAL.
+ENV_LOCAL="${FOTOFFICE_ENV_LOCAL:-.env.local}"
 
 echo "Claves de la aplicación de SmugMug para FotOffice."
 echo "Se sacan de https://api.smugmug.com/api/developer/apply (una sola vez)."
@@ -45,7 +47,7 @@ chmod 600 "$ENV_LOCAL"
 printf 'SMUGMUG_API_KEY=%s\n' "$CLAVE" >> "$ENV_LOCAL"
 printf 'SMUGMUG_API_SECRET=%s\n' "$SECRETO" >> "$ENV_LOCAL"
 echo
-echo "Guardadas en apps/fotoffice/$ENV_LOCAL (permisos 600)."
+echo "Guardadas en $ENV_LOCAL (permisos 600)."
 
 echo
 printf '¿Las subo también a Vercel (producción y preview)? [s/N]: '

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claveDeLoQueEscribieron, emparejarAlbum, type DepsDeEmparejar } from "./emparejar-album";
+import { claveDeLoQueEscribieron, loQueEscribieron, emparejarAlbum, type DepsDeEmparejar } from "./emparejar-album";
 
 const ALBUM = {
   albumKey: "AbCdEf",
@@ -14,6 +14,7 @@ const ALBUM = {
 function deps(sobre: Partial<DepsDeEmparejar> = {}): DepsDeEmparejar {
   return {
     leerAlbum: async () => ({ ok: true, album: ALBUM }),
+    albumPorDireccion: async () => ({ ok: true, album: ALBUM }),
     guardar: async () => 1,
     anotar: async () => undefined,
     ...sobre,
@@ -117,5 +118,72 @@ describe("emparejarAlbum", () => {
     const r = await emparejarAlbum(CTX, "AbCdEf", deps({ guardar: async () => 0 }));
     expect(r.ok).toBe(false);
     expect(r.ok === false && r.error).toContain("encontró");
+  });
+});
+
+describe("loQueEscribieron", () => {
+  it("reconoce la clave pelada", () => {
+    expect(loQueEscribieron("8r7jQC")).toEqual({ tipo: "clave", clave: "8r7jQC" });
+  });
+
+  it("reconoce la dirección de la API", () => {
+    expect(loQueEscribieron("/api/v2/album/8r7jQC")).toEqual({ tipo: "clave", clave: "8r7jQC" });
+  });
+
+  it("reconoce la dirección pública de la galería, que es la que una persona copia del navegador", () => {
+    const direccion = "https://fotopositiva.smugmug.com/Entregas/ALMA/20170918-Charla-Alzheimer";
+    expect(loQueEscribieron(direccion)).toEqual({ tipo: "direccion", direccion });
+  });
+
+  it("le saca lo que viene pegado atrás de la dirección", () => {
+    const r = loQueEscribieron("  https://fotopositiva.smugmug.com/Entregas/ALMA/algo?foo=1#x  ");
+    expect(r).toEqual({ tipo: "direccion", direccion: "https://fotopositiva.smugmug.com/Entregas/ALMA/algo" });
+  });
+
+  it("no toma una dirección que no sea de SmugMug", () => {
+    expect(loQueEscribieron("https://photos.google.com/share/AF1Qip")).toBeNull();
+  });
+
+  it("no se come un dominio que sólo termina parecido", () => {
+    expect(loQueEscribieron("https://nosmugmug.com/Entregas/x")).toBeNull();
+  });
+
+  it("no toma cualquier cosa", () => {
+    expect(loQueEscribieron("el álbum de la kermés")).toBeNull();
+    expect(loQueEscribieron("   ")).toBeNull();
+  });
+});
+
+describe("emparejarAlbum con la dirección pública", () => {
+  it("se la hace resolver a SmugMug y guarda el álbum que vuelve", async () => {
+    let pedida = "";
+    let guardado: { externalAlbumKey?: string } = {};
+    const r = await emparejarAlbum(CTX, "https://fotopositiva.smugmug.com/ONGs/Banco/Colecta-2019", deps({
+      leerAlbum: async () => {
+        throw new Error("con una dirección no se busca por clave");
+      },
+      albumPorDireccion: async (d) => {
+        pedida = d;
+        return { ok: true, album: ALBUM };
+      },
+      guardar: async (datos) => {
+        guardado = datos;
+        return 1;
+      },
+    }));
+    expect(pedida).toBe("https://fotopositiva.smugmug.com/ONGs/Banco/Colecta-2019");
+    expect(guardado.externalAlbumKey).toBe("AbCdEf");
+    expect(r).toEqual({ ok: true, album: ALBUM });
+  });
+
+  it("si en esa dirección no hay ningún álbum, lo dice sin hablar de claves", async () => {
+    const r = await emparejarAlbum(CTX, "https://fotopositiva.smugmug.com/ONGs/Banco", deps({
+      albumPorDireccion: async () => ({ ok: false, motivo: "NO_EXISTE", detalle: null }),
+    }));
+    expect(r.ok).toBe(false);
+    const error = (r as { error: string }).error;
+    expect(error).toContain("En esa dirección no hay ningún álbum");
+    // No se le habla de claves a quien pegó una dirección: no tiene ninguna clave que revisar.
+    expect(error).not.toContain("clave");
   });
 });
