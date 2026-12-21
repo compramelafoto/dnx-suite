@@ -20,6 +20,7 @@ import {
   isAlbumReadyToSellForCheckout,
 } from "@/lib/albums/album-sales-readiness-server";
 import { getAuthUser } from "@/lib/auth";
+import { loadCollaborativeEventPricingSnapshot } from "@/lib/events/collaborative-event-pricing-lock";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
 import { albumPhotoFileKey, stripCartCopySuffix } from "@/lib/album-photo-ref";
 import { buildAlbumOrderMercadoPagoCheckoutSplit } from "@/lib/event-organizer-commission-mp-checkout";
@@ -289,6 +290,9 @@ export async function POST(
       printPricingSource: album.printPricingSource,
       termsAcceptedAt: album.termsAcceptedAt,
       termsVersion: album.termsVersion,
+      // En un evento colaborativo con precio fijo del organizador el álbum no guarda precio
+      // digital propio: sin esto, el pedido se rechazaba aunque la galería dejaba elegir fotos.
+      eventCollaborativePhotoPricing: await loadCollaborativeEventPricingSnapshot(album.eventId),
     });
     if (!salesReady) {
       return albumSalesNotReadyResponse();
