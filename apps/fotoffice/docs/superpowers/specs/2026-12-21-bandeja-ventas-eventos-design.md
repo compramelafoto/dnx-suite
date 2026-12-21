@@ -134,19 +134,26 @@ eventos») y el curso de ventas con el que Daniel las capacita.
 
 ### 5. Quién vendió
 
-- Columna nueva `FotofficePedido.vendedorUserId Int?` (sin FK, como el resto de cuentas).
-- Al crear un pedido (todas las vías de `escribirPedido`: confirmación del presupuesto por el
-  cliente, por el sistema o manual), si el pedido tiene `clientId` y hay un chat del mismo
-  workspace y cliente con `motivoPase = EVENTO` y `asignadoUserId` no nulo, `vendedorUserId` toma
-  ese valor. Si hay más de uno, el de `tomadoEn` más reciente.
+Regla de Daniel (21/12): **la venta es de quien tomó la consulta si el cliente compra lo que pidió
+en esa consulta, aunque vuelva mucho después**. Una compra distinta del mismo cliente (un
+portarretrato, otra cosa del mostrador) no le da comisión. Por eso el vendedor/a va atado al
+**presupuesto**, no al cliente ni a un plazo.
 
-  Corrijo: la regla usa `FotofficeWaChat.vendedorUserId` (no `asignadoUserId`) y sólo vale si el
-  pedido **es de un evento** (tiene `eventDate`) y se crea **dentro de los 90 días** de `tomadoEn`.
-  Así, un portarretrato que el mismo cliente compra meses después no da comisión.
-- Al **Tomar**, se cambia también `ownerUserId` de los presupuestos abiertos (no aceptados ni
-  descartados) de ese cliente a quien tomó, para que el seguimiento y los avisos le lleguen a ella.
-- En la ficha del pedido, quien administra el workspace puede cambiar o quitar el vendedor/a
-  (para corregir casos raros). El cambio resincroniza las cuentas de los dos.
+- Columnas nuevas `FotofficePresupuesto.vendedorUserId Int?` y `FotofficePedido.vendedorUserId Int?`
+  (sin FK, como el resto de cuentas).
+- Al **Tomar** (o cuando otra persona la toma de Disponibles), los presupuestos del mismo cliente
+  que todavía no tienen pedido quedan con `vendedorUserId` = quien tomó, y su `ownerUserId` pasa a
+  ella para que le lleguen el seguimiento y los avisos.
+- Un presupuesto que se crea (por el bot o a mano) mientras el chat de evento de ese cliente tiene
+  `FotofficeWaChat.vendedorUserId`, nace con ese vendedor/a.
+- `vendedorUserId` del chat **no se borra al Resolver ni al Devolver al bot**; sólo cambia al
+  Soltar, al liberarse a las 24 h o si otra persona la toma de Disponibles. Un presupuesto que ya
+  tiene vendedor/a lo conserva aunque después el chat se libere (ya hizo el trabajo).
+- Al crear el pedido desde un presupuesto (todas las vías de `escribirPedido`), el pedido copia el
+  `vendedorUserId` del presupuesto. Sin plazo. Un pedido sin presupuesto (alta manual de mostrador)
+  no tiene vendedor/a.
+- En la ficha del pedido, quien administra puede cambiar o quitar el vendedor/a (casos raros). El
+  cambio resincroniza las cuentas de los dos.
 
 ### 6. Comisión
 
