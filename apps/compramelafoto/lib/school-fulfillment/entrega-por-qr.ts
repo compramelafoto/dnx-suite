@@ -10,6 +10,7 @@ import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
 import { canjeDePreventas, itemsDeCanjes } from "@/lib/design-v2/contenido-escolar";
 import { nombreDeRespaldoDelAlumno } from "@/lib/entrega-qr/reglas";
 import { avanceDeCanjes, canjesDeTienda } from "@/lib/schools/canje-de-tienda-server";
+import { cursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 /**
  * Lo que abre el QR de la etiqueta de un pedido escolar (`/q/[codigo]`).
@@ -184,6 +185,8 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
           buyerEmail: true,
           buyerUserId: true,
           schoolCourse: { select: { name: true, division: true } },
+          studentCourseSnapshot: true,
+          studentDivisionSnapshot: true,
           album: {
             select: {
               userId: true,
@@ -233,7 +236,10 @@ async function cargarItemDeTienda(token: string): Promise<EntregaPorQr | null> {
     albumId: item.order.albumId,
     fotografoId: item.order.album.userId,
     alumno: [item.order.studentFirstName, item.order.studentLastName].filter(Boolean).join(" ").trim() || "—",
-    curso: textoCurso(item.order.schoolCourse?.name, item.order.schoolCourse?.division),
+    curso: (() => {
+      const c = cursoDelPedido(item.order);
+      return textoCurso(c?.name, c?.division);
+    })(),
     escuela: item.order.album.school?.name?.trim() || null,
     paso,
     fotos: [...new Set(photoIds)].map((photoId) => ({ photoId, tipos: ["Librito"] })),
