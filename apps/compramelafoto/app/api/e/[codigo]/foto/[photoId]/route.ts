@@ -44,7 +44,7 @@ export async function GET(req: NextRequest, context: Ctx) {
   const guardada = await tryServePregeneratedVariant({
     photo,
     mode,
-    requireHighQuality: albumUsesHighQualityVariants(albumCreatedAt),
+    requireHighQuality: albumUsesHighQualityVariants(albumCreatedAt, photo.albumId),
   });
   if (guardada) {
     guardada.headers.set("Cache-Control", "private, max-age=86400");
@@ -58,7 +58,7 @@ export async function GET(req: NextRequest, context: Ctx) {
       originalKey: photo.originalKey,
     });
     const centerText = await loadCenterWatermarkTextForPhoto(prisma, { photoId: photo.id, albumId: photo.albumId });
-    const jpg = await renderPublicWatermarkedJpeg(buffer, mode, getPublicPhotoVariantConfigForAlbum(albumCreatedAt), centerText ? { centerText } : undefined);
+    const jpg = await renderPublicWatermarkedJpeg(buffer, mode, getPublicPhotoVariantConfigForAlbum(albumCreatedAt, photo.albumId), centerText ? { centerText } : undefined);
     return new Response(new Uint8Array(jpg), {
       headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" },
     });

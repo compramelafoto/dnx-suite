@@ -57,3 +57,22 @@ test("el corte se puede mover con PHOTO_VARIANT_HQ_FROM", () => {
     delete process.env.PHOTO_VARIANT_HQ_FROM;
   }
 });
+
+test("un álbum viejo elegido a mano (Playa 1806, Campamento 1710) sale nítido", () => {
+  assert.equal(albumUsesHighQualityVariants(ANTES, 1806), true);
+  assert.equal(albumUsesHighQualityVariants(ANTES, 1710), true);
+  assert.equal(getPublicPhotoVariantConfigForAlbum(ANTES, 1806).previewMaxSide >= 900, true);
+  assert.equal(albumUsesHighQualityVariants(ANTES, 1289), false);
+  assert.deepEqual(getPublicPhotoVariantConfigForAlbum(ANTES, 1289), getPublicPhotoVariantConfig());
+});
+
+test("se pueden sumar álbumes con PHOTO_VARIANT_HQ_ALBUM_IDS", () => {
+  process.env.PHOTO_VARIANT_HQ_ALBUM_IDS = " 42, x,77 ";
+  try {
+    assert.equal(albumUsesHighQualityVariants(ANTES, 42), true);
+    assert.equal(albumUsesHighQualityVariants(ANTES, 77), true);
+    assert.equal(albumUsesHighQualityVariants(ANTES, 43), false);
+  } finally {
+    delete process.env.PHOTO_VARIANT_HQ_ALBUM_IDS;
+  }
+});

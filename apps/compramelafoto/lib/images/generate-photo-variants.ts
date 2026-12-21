@@ -63,7 +63,7 @@ export async function loadVariantConfigForAlbum(albumId: number): Promise<Public
     where: { id: albumId },
     select: { createdAt: true },
   });
-  return getPublicPhotoVariantConfigForAlbum(album?.createdAt ?? null);
+  return getPublicPhotoVariantConfigForAlbum(album?.createdAt ?? null, albumId);
 }
 
 export async function generateAndUploadPhotoVariants(params: {
