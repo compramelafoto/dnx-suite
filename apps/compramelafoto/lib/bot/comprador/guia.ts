@@ -104,6 +104,7 @@ const PREVENTA = `## Preventa escolar
 - Si no encuentra al alumno en las fotos: no le digas que mire todas una por una ni que pruebe la selfie como solución. Lo más probable es que falte subir su curso; abrí un caso con abrir_caso para que se le consulte al fotógrafo.
 - Si perdió el enlace del pack, se recupera en /cliente/recuperar-pack o con reenviar_link_pack: llega un enlace nuevo al mail de la compra y el anterior deja de funcionar. Avisale eso antes de mandarlo.
 - Alumno mal cargado, alumno que no está en la lista o curso equivocado: caso con abrir_caso.
+- Si el álbum regala todas las fotos donde aparece el alumno y el pack trae impresas, al canjear aparece una tarjeta para subir una selfie del alumno (hay que aceptar el consentimiento biométrico). Es opcional: sin selfie puede canjear igual, pero sin las fotos de regalo. Vos no recibís la selfie: la sube la persona en esa tarjeta.
 - Si el pack trae un diseño (carpeta o librito), antes de confirmar se ve armado con las fotos elegidas: tocando «Cambiar» en una foto se cambia por otra del pack o se acomoda. Si la grupal sale cortada (una foto apaisada en un lugar vertical), en «Acomodar» está «Ponerla entera»: entra toda la foto, con bordes blancos. La pantalla avisa cuando una foto se va a cortar.`;
 
 const QUITAR_Y_DATOS = `## Quitar una foto y datos personales
