@@ -18,8 +18,7 @@ import {
   purgeAlbumHiddenSelfies,
   purgeAlbumGrowingPackFaces,
   purgePhotoStorageAndMetadata,
-  retireFacesForPhotos,
-  retryPendingFaces,
+  retirePendingFaces,
 } from "@/lib/album-cleanup/purge-photo-storage";
 import { forEachConcurrent } from "@/lib/album-cleanup/concurrency";
 import {
@@ -30,12 +29,10 @@ import {
 import { planPhotoBatch } from "@/lib/album-cleanup/resume-cursor";
 import type { AlbumBlockerReport, DestructiveAlbumDeleteAttempt } from "@/lib/album-cleanup/types";
 
-/** Fotos por grupo: las caras de todo el grupo se borran de Amazon en un solo pedido. */
+/** Fotos por grupo: después de cada uno se anota el avance y se mira el tiempo. */
 const PHOTO_CHUNK = 100;
 /** Fotos del grupo que se purgan a la vez. */
 const PHOTO_CONCURRENCY = 8;
-/** Caras viejas sin confirmar que se reintentan por corrida. */
-const PENDING_FACES_PER_RUN = 5000;
 
 export type AlbumCleanupRunLog = {
   startedAt: string;
@@ -151,6 +148,22 @@ export async function enqueueExpiredAlbums(
     enqueued += 1;
   }
   return enqueued;
+}
+
+/**
+ * Vuelve a la cola los álbumes sin ventas que se purgaron pero cuyas fotos no se pudieron
+ * borrar de la base porque esperaban a sus caras. Con las caras ya borradas, se termina.
+ */
+export async function requeueAlbumsWaitingForFaces(): Promise<number> {
+  const { count } = await prisma.album.updateMany({
+    where: {
+      cleanupStatus: "COMPLETED_WITH_REFERENCES",
+      cleanupLastError: { startsWith: "PHOTO_ROWS_REMAIN" },
+      photos: { none: { OR: [{ faceDetections: { some: {} } }, { items: { some: {} } }] } },
+    },
+    data: { cleanupStatus: "PENDING" },
+  });
+  return count;
 }
 
 async function finalizeAlbumCleanup(
@@ -307,6 +320,9 @@ export async function processAlbumCleanupBatch(
 
   log.hiddenAlbums = await hideExpiredAlbums(now);
   log.enqueuedAlbums = await enqueueExpiredAlbums(now, config.excludedAlbumIds);
+  if (config.destructiveDelete && !config.dryRun) {
+    log.enqueuedAlbums += await requeueAlbumsWaitingForFaces();
+  }
 
   const budget: Budget = {
     albumsRemaining: config.maxAlbumsPerRun,
@@ -442,20 +458,7 @@ export async function processAlbumCleanupBatch(
         if (budgetExhausted(budget) || outOfTime()) break;
         const chunk = photos.slice(start, start + Math.min(PHOTO_CHUNK, budget.photosRemaining));
 
-        /*
-          Caras que Amazon no confirmó borradas. Se avisa fuerte porque es plata: cada
-          una se factura todos los meses hasta que se borre, y si esto se repite día tras
-          día quiere decir que Rekognition no está respondiendo (cuenta suspendida,
-          credencial vencida o permiso faltante).
-        */
-        const faces = await retireFacesForPhotos(chunk.map((p) => p.id));
-        if (faces.pending > 0) {
-          console.warn(
-            "[album-cleanup] rekognition faces pending",
-            JSON.stringify({ albumId: album.id, pendingFaces: faces.pending, error: faces.error })
-          );
-        }
-        let chunkOps = faces.externalOps;
+        let chunkOps = 0;
 
         await forEachConcurrent(
           chunk,
@@ -673,16 +676,26 @@ export async function runAlbumCleanupCron(deadlineMs: number, now = new Date()) 
   // Primero lo corto: si va después de los álbumes, un corte por tiempo lo deja sin correr.
   const legacy = await runLegacyPrintAndEventCleanup(now);
   const config = getAlbumCleanupConfig();
-  const pendingFaces =
-    config.enabled && !config.dryRun ? await retryPendingFaces(PENDING_FACES_PER_RUN) : null;
-  if (pendingFaces && pendingFaces.pending > 0) {
-    console.warn("[album-cleanup] old rekognition faces still pending", JSON.stringify(pendingFaces));
-  }
-  const batch = await processAlbumCleanupBatch(now, deadlineMs);
+  let photosDone = false;
+  const [batch, faces] = await Promise.all([
+    processAlbumCleanupBatch(now, deadlineMs).finally(() => {
+      photosDone = true;
+    }),
+    config.enabled && !config.dryRun
+      ? retirePendingFaces(deadlineMs, () => !photosDone)
+      : null,
+  ]);
+  /*
+    Se avisa fuerte porque es plata: cada cara se factura todos los meses hasta que se borre,
+    y si esto se repite día tras día quiere decir que Rekognition no está respondiendo (cuenta
+    suspendida, credencial vencida o permiso faltante).
+  */
+  if (faces?.error) console.error("[album-cleanup] rekognition faces failed", JSON.stringify(faces));
+  else console.info("[album-cleanup] rekognition faces", JSON.stringify(faces));
   return {
     ok: true,
     ...batch,
-    pendingFaces,
+    faces,
     deletedEventCovers: legacy.deletedEventCovers,
     cleanedPrintOrders: legacy.cleanedPrintOrders,
     deletedPrintFiles: legacy.deletedPrintFiles,

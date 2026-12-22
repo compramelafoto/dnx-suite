@@ -6,9 +6,19 @@ import {
   faceRowsSafeToForget,
   type FaceDeletionOutcome,
 } from "@/lib/album-cleanup/face-rows-safe-to-forget";
+import {
+  createFacePacer,
+  isRekognitionThrottle,
+  PAUSE_BETWEEN_CALLS_MS,
+} from "@/lib/album-cleanup/face-pacer";
 import { deletePhotoR2AssetsOrThrow } from "@/lib/photo-r2-cleanup";
 import { deleteFromR2 } from "@/lib/r2-client";
 import { isPrismaFkViolation } from "@/lib/album-cleanup/destructive-delete";
+
+/** Espera cuando no quedan caras pendientes y la purga de fotos sigue corriendo. */
+const IDLE_WAIT_MS = 1000;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 export type PhotoPurgeSource = {
   id: number;
@@ -25,67 +35,94 @@ export type PhotoPurgeResult = {
   externalOps: number;
 };
 
+export type FaceCleanupResult = {
+  retired: number;
+  calls: number;
+  throttled: number;
+  /** Tamaño de pedido con el que terminó: muestra cuánto acepta Amazon. */
+  lastBatchSize: number;
+  /** Caras que Amazon no borró sin decir que no existen. */
+  unconfirmed: number;
+  /** Error que cortó el paso (Amazon caído, credencial vencida). Las caras quedan pendientes. */
+  error: string | null;
+};
+
 /**
- * Le pide a Amazon que borre, de a muchas, las caras de estas fotos y olvida de la base
- * **sólo** las que ya no están allá. Las que fallaron se quedan: su `rekognitionFaceId` es lo
- * único con lo que se puede volver a intentar.
+ * Borra de Amazon las caras de fotos ya purgadas y olvida de la base **sólo** las que ya no
+ * están allá: el `rekognitionFaceId` es lo único con lo que se puede volver a intentar.
+ *
+ * Corre a la par de la purga de fotos, que va dejando caras pendientes: termina en
+ * `deadlineMs`, o antes si no queda ninguna y `moreComing` dice que no vendrán más.
  */
-async function retireFaceRows(
-  rows: Array<{ id: number; rekognitionFaceId: string }>
-): Promise<{ externalOps: number; pending: number; error: string | null }> {
-  if (rows.length === 0) return { externalOps: 0, pending: 0, error: null };
-
-  const faceIds = rows.map((r) => r.rekognitionFaceId).filter((id) => id !== "");
-  let gone = new Set<string>();
+export async function retirePendingFaces(
+  deadlineMs: number,
+  moreComing: () => boolean
+): Promise<FaceCleanupResult> {
+  const pacer = createFacePacer();
+  const unconfirmed: number[] = [];
+  let retired = 0;
+  let calls = 0;
+  let throttled = 0;
   let error: string | null = null;
-  if (faceIds.length > 0) {
-    try {
-      gone = new Set(await deleteFacesInBatches(faceIds));
-    } catch (err: unknown) {
-      error = err instanceof Error ? err.message : String(err);
-    }
-  }
 
-  // Las filas sin `rekognitionFaceId` no tienen nada que borrar en Amazon.
-  const outcomes: FaceDeletionOutcome[] = rows.map((r) => ({
-    id: r.id,
-    faceId: r.rekognitionFaceId,
-    deleted: r.rekognitionFaceId === "" || gone.has(r.rekognitionFaceId),
-  }));
-  const forgettable = faceRowsSafeToForget(outcomes);
-  if (forgettable.length > 0) {
-    await prisma.faceDetection.deleteMany({ where: { id: { in: forgettable } } });
+  while (Date.now() < deadlineMs) {
+    const expectMore = moreComing();
+    const rows = await prisma.faceDetection.findMany({
+      where: {
+        photo: { storageCleanupStatus: { not: "ACTIVE" } },
+        ...(unconfirmed.length > 0 ? { id: { notIn: unconfirmed } } : {}),
+      },
+      orderBy: { id: "asc" },
+      take: pacer.batchSize,
+      select: { id: true, rekognitionFaceId: true },
+    });
+    if (rows.length === 0) {
+      if (!expectMore) break;
+      await sleep(IDLE_WAIT_MS);
+      continue;
+    }
+
+    // Las filas sin `rekognitionFaceId` no tienen nada que borrar en Amazon.
+    const faceIds = rows.map((r) => r.rekognitionFaceId).filter((id) => id !== "");
+    let gone = new Set<string>();
+    if (faceIds.length > 0) {
+      calls += 1;
+      try {
+        gone = new Set(await deleteFacesInBatches(faceIds));
+        pacer.onSuccess();
+      } catch (err: unknown) {
+        if (isRekognitionThrottle(err)) {
+          throttled += 1;
+          await sleep(pacer.onThrottle());
+          continue;
+        }
+        error = err instanceof Error ? err.message : String(err);
+        break;
+      }
+    }
+
+    const outcomes: FaceDeletionOutcome[] = rows.map((r) => ({
+      id: r.id,
+      faceId: r.rekognitionFaceId,
+      deleted: r.rekognitionFaceId === "" || gone.has(r.rekognitionFaceId),
+    }));
+    const forgettable = faceRowsSafeToForget(outcomes);
+    if (forgettable.length > 0) {
+      await prisma.faceDetection.deleteMany({ where: { id: { in: forgettable } } });
+    }
+    retired += forgettable.length;
+    unconfirmed.push(...outcomes.filter((o) => !o.deleted).map((o) => o.id));
+    await sleep(PAUSE_BETWEEN_CALLS_MS);
   }
 
   return {
-    externalOps: faceIds.length > 0 ? Math.ceil(faceIds.length / 1000) : 0,
-    pending: outcomes.length - forgettable.length,
+    retired,
+    calls,
+    throttled,
+    lastBatchSize: pacer.batchSize,
+    unconfirmed: unconfirmed.length,
     error,
   };
-}
-
-export async function retireFacesForPhotos(photoIds: number[]) {
-  const rows = await prisma.faceDetection.findMany({
-    where: { photoId: { in: photoIds } },
-    select: { id: true, rekognitionFaceId: true },
-  });
-  return retireFaceRows(rows);
-}
-
-/**
- * Caras de fotos que ya se purgaron pero que Amazon no confirmó en su momento (por ejemplo
- * durante la suspensión de la cuenta de octubre de 2026). El lote de álbumes sólo mira fotos
- * con archivos, así que sin este paso no se reintentaban nunca.
- */
-export async function retryPendingFaces(limit: number) {
-  const rows = await prisma.faceDetection.findMany({
-    where: { photo: { storageCleanupStatus: { not: "ACTIVE" } } },
-    orderBy: { id: "asc" },
-    take: limit,
-    select: { id: true, rekognitionFaceId: true },
-  });
-  const result = await retireFaceRows(rows);
-  return { ...result, retired: rows.length - result.pending };
 }
 
 function tombstoneKey(photoId: number, kind: "original" | "preview"): string {
@@ -93,8 +130,8 @@ function tombstoneKey(photoId: number, kind: "original" | "preview"): string {
 }
 
 /**
- * Borra los archivos y la metadata de una foto. Las caras van aparte, por lote
- * (`retireFacesForPhotos`). Si un archivo no se pudo borrar, falla y la foto queda ACTIVE:
+ * Borra los archivos y la metadata de una foto. Las caras van aparte
+ * (`retirePendingFaces`). Si un archivo no se pudo borrar, falla y la foto queda ACTIVE:
  * la próxima corrida la vuelve a intentar.
  */
 export async function purgePhotoStorageAndMetadata(
@@ -126,7 +163,7 @@ export async function purgePhotoStorageAndMetadata(
     : "STORAGE_PURGED";
 
   await prisma.$transaction([
-    // `faceDetection` NO se borra acá: lo hace `retireFacesForPhotos`, y sólo las que Amazon
+    // `faceDetection` NO se borra acá: lo hace `retirePendingFaces`, y sólo las que Amazon
     // confirmó. Borrarlas todas era lo que perdía los identificadores para siempre.
     prisma.ocrToken.deleteMany({ where: { photoId: photo.id } }),
     prisma.photoExifMetadata.deleteMany({ where: { photoId: photo.id } }),
