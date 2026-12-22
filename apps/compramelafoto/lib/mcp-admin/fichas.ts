@@ -7,7 +7,7 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { getStatusLabel } from "../admin/helpers";
 import { formatFechaAR, formatPesos } from "../mcp-tools/format";
-import { isSchoolAlbum } from "../preventa-canjeable/preventa-mode";
+import { esEscolar } from "./limpieza";
 import type { AdminToolsContext } from "./register-admin-tools";
 import { ANNOTATIONS, ESTADOS, fail, MOTIVOS, ok, OTRO_MOTIVO } from "./soporte";
 import { avisoOtraMoneda, enPedidos, fotografoSeguro, impresionesPagadas, tituloSeguro } from "./ventas";
@@ -243,6 +243,8 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           isPublic: true,
           isHidden: true,
           schoolId: true,
+          mode: true,
+          type: true,
         },
       });
       if (!a) return ok(`No encontré el álbum #${numero}.`);
@@ -262,7 +264,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           `Creado el ${fecha(a.createdAt)}.${a.deletedAt ? ` ELIMINADO el ${fecha(a.deletedAt)}.` : ""}`,
           `Seguridad por selfie: ${a.hiddenPhotosEnabled ? "encendida" : "apagada"}.`,
           `Vence: ${fecha(a.expiresAt)}.`,
-          `Visibilidad: ${visibilidad(a)}. De prueba: ${siNo(a.isTest)}. Escolar: ${siNo(isSchoolAlbum(a))}.`,
+          `Visibilidad: ${visibilidad(a)}. De prueba: ${siNo(a.isTest)}. ${esEscolar(a) ? "Escolar: sí" : "No está marcado como escolar"}.`,
           `Fotos: ${fotos}.`,
           `Ventas digitales: ${enPedidos(ventas._sum.totalCents ?? 0, ventas._count._all)}.`,
           ...avisoOtraMoneda(otraMoneda),

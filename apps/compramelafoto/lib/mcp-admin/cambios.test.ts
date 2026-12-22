@@ -47,8 +47,13 @@ const album = (id: number, cambios: Fila = {}): Fila => ({
   isHidden: false,
   expiresAt: enDias(5),
   schoolId: null,
+  mode: "SIMPLE",
+  type: null,
   deletedAt: null,
   cleanupStatus: "NONE",
+  firstPhotoDate: enDias(-60),
+  expirationExtensionDays: 0,
+  reactivatedAt: null,
   ...cambios,
 });
 
@@ -56,23 +61,27 @@ type Opciones = {
   albumes?: Fila[];
   usuarios?: Fila[];
   fotos?: Fila[];
+  pedidos?: Fila[];
+  descargas?: Fila[];
   encolarAnalisis?: (albumId: number) => Promise<number>;
   /** Corre justo antes de la transacción, o entre su lectura y su escritura. */
   antesDeLaTransaccion?: () => void;
-  antesDeEscribir?: () => void;
+  antesDeEscribir?: (registros: Fila[]) => void;
   fallaElHistorial?: boolean;
 };
 
 async function conectar(o: Opciones = {}) {
-  const { albumes = [], usuarios = [], fotos = [] } = o;
+  const { albumes = [], usuarios = [], fotos = [], pedidos = [], descargas = [] } = o;
   const escrituras: Fila[] = [];
   const historial: Fila[] = [];
+  /** Las filas de `AdminLog`, con id; `historial` tiene sólo lo que escribió la herramienta. */
+  const registros: Fila[] = [];
   const conRegistro = (filas: Fila[]) => {
     const t = tabla(filas);
     return {
       ...t,
       updateMany: async (q: Consulta & { data: Fila }) => {
-        o.antesDeEscribir?.();
+        o.antesDeEscribir?.(registros);
         const r = await t.updateMany(q);
         if (r.count > 0) escrituras.push(q.data);
         return r;
@@ -83,10 +92,14 @@ async function conectar(o: Opciones = {}) {
     album: conRegistro(albumes),
     user: conRegistro(usuarios),
     photo: tabla(fotos),
+    order: tabla(pedidos),
+    orderDownloadToken: tabla(descargas),
     adminLog: {
+      ...tabla(registros),
       create: async ({ data }: { data: Fila }) => {
         if (o.fallaElHistorial) throw new Error("no se pudo escribir el historial");
         historial.push(data);
+        registros.push({ id: registros.length + 1, ...data });
       },
     },
   };
@@ -94,11 +107,13 @@ async function conectar(o: Opciones = {}) {
     ...tablas,
     $transaction: async <T,>(fn: (tx: typeof tablas) => Promise<T>) => {
       o.antesDeLaTransaccion?.();
+      const escritas = escrituras.length;
       const copias = [...albumes, ...usuarios].map((f) => [f, { ...f }] as const);
       try {
         return await fn(tablas);
       } catch (err) {
         for (const [fila, copia] of copias) Object.assign(fila, copia);
+        escrituras.length = escritas;
         throw err;
       }
     },
@@ -233,6 +248,48 @@ describe("los dos pasos", () => {
     nadaEscrito(c);
   });
 
+  it("un código usado no revive aunque el cambio se deshaga", async () => {
+    const casos: Array<[string, Fila, string, Fila]> = [
+      ["cambiar_seguridad_selfie", { album: 5, encender: false }, "cambiar_seguridad_selfie", { album: 5, encender: true }],
+      ["marcar_album_de_prueba", { album: 5, de_prueba: true }, "marcar_album_de_prueba", { album: 5, de_prueba: false }],
+      ["bloquear_usuario", { usuario: 7 }, "desbloquear_usuario", { usuario: 7 }],
+    ];
+    for (const [nombre, args, contrario, argsContrario] of casos) {
+      const c = await conectar({ albumes: [album(5)], usuarios: [usuario(7)] });
+      const { codigo } = await c.llamar(nombre, args);
+      assert.match((await c.llamar(nombre, { ...args, confirmar: true, codigo })).texto, /^Listo/);
+      assert.match((await c.hacer(contrario, argsContrario)).texto, /^Listo/);
+      const r = await c.llamar(nombre, { ...args, confirmar: true, codigo });
+      assert.equal(r.error, true, nombre);
+      assert.match(r.texto, /No hice nada/, nombre);
+      assert.equal(c.escrituras.length, 2, nombre);
+      assert.equal(c.historial.length, 2, nombre);
+    }
+  });
+
+  it("si otro cambio se registra justo antes de escribir, se deshace", async () => {
+    const fila = album(5);
+    const c = await conectar({
+      albumes: [fila],
+      antesDeEscribir: (r) => void r.push({ id: 99, entity: "Album", entityId: 5, action: "MCP_ALBUM_PRUEBA" }),
+    });
+    assert.equal((await c.hacer("cambiar_seguridad_selfie", { album: 5, encender: false })).error, true);
+    assert.equal(fila.hiddenPhotosEnabled, true);
+    nadaEscrito(c);
+  });
+
+  it("los registros del panel y los de otras fichas no invalidan el código", async () => {
+    const c = await conectar({
+      usuarios: [usuario(7)],
+      antesDeEscribir: (r) =>
+        void r.push(
+          { id: 98, entity: "User", entityId: 7, action: "UPDATE_USER_FEE" },
+          { id: 99, entity: "Album", entityId: 7, action: "MCP_ALBUM_PRUEBA" },
+        ),
+    });
+    assert.match((await c.hacer(...BLOQUEAR)).texto, /^Listo/);
+  });
+
   it("si cambia mientras se está confirmando, tampoco", async () => {
     for (const momento of ["antesDeLaTransaccion", "antesDeEscribir"] as const) {
       const fila = album(5);
@@ -254,7 +311,7 @@ describe("cambiar_seguridad_selfie", () => {
     const { texto } = await c.llamar("cambiar_seguridad_selfie", APAGAR);
     assert.match(texto, /Torneo 5/);
     assert.match(texto, /2 fotos quedan a la vista/);
-    assert.match(texto, /No es un álbum escolar/);
+    assert.match(texto, /No está marcado como escolar/);
     assert.match((await c.hacer("cambiar_seguridad_selfie", APAGAR)).texto, /^Listo/);
     assert.deepEqual(c.escrituras, [{ hiddenPhotosEnabled: false }]);
     assert.deepEqual(c.encolados, []);
@@ -273,6 +330,50 @@ describe("cambiar_seguridad_selfie", () => {
     const r = await c.llamar("cambiar_seguridad_selfie", { ...APAGAR, confirmar: true, codigo: segundo.codigo });
     assert.match(r.texto, /^Listo/);
     assert.equal(c.escrituras.length, 1);
+  });
+
+  it("es escolar por escuela, por modo, por tipo o por estar en la lista revisada", async () => {
+    for (const cambios of [{ schoolId: 9 }, { mode: "SCHOOL" }, { type: "SCHOOL" }, { id: 104 }]) {
+      const fila = album(5, cambios);
+      const c = await conectar({ albumes: [fila] });
+      const pedido = { album: fila.id, encender: false };
+      assert.match((await c.llamar("cambiar_seguridad_selfie", pedido)).texto, /ES UN ÁLBUM ESCOLAR/);
+      assert.match((await c.hacer("cambiar_seguridad_selfie", pedido)).texto, /SEGUNDA CONFIRMACIÓN/);
+    }
+  });
+
+  it("si pasa a ser escolar en el medio, no alcanza la confirmación única", async () => {
+    const fila = album(5);
+    const c = await conectar({ albumes: [fila], antesDeEscribir: () => (fila.mode = "SCHOOL") });
+    assert.equal((await c.hacer("cambiar_seguridad_selfie", APAGAR)).error, true);
+    nadaEscrito(c);
+  });
+
+  it("al apagarla, el mensaje final dice cuántas fotos hay en ese momento", async () => {
+    const fotos = [...FOTOS];
+    const c = await conectar({ albumes: [album(5)], fotos });
+    const { codigo } = await c.llamar("cambiar_seguridad_selfie", APAGAR);
+    fotos.push({ id: 4, albumId: 5, isRemoved: false });
+    const r = await c.llamar("cambiar_seguridad_selfie", { ...APAGAR, confirmar: true, codigo });
+    assert.match(r.texto, /^Listo.*\n.*3 fotos quedan a la vista/);
+  });
+
+  it("si ya está encendida, pedirla de nuevo vuelve a encolar sin escribir ni registrar", async () => {
+    let falla = true;
+    const c = await conectar({
+      albumes: [album(5, { hiddenPhotosEnabled: false })],
+      encolarAnalisis: async () => {
+        if (falla) throw new Error("sin conexión");
+        return 3;
+      },
+    });
+    const encender = { album: 5, encender: true };
+    assert.match((await c.hacer("cambiar_seguridad_selfie", encender)).texto, /pedí encenderla otra vez/);
+    assert.match((await c.llamar("cambiar_seguridad_selfie", encender)).texto, /^Ya estaba así.*\n.*no se pudo encolar/);
+    falla = false;
+    assert.match((await c.llamar("cambiar_seguridad_selfie", encender)).texto, /^Ya estaba así.*\n.*encolaron 3 fotos/);
+    assert.equal(c.escrituras.length, 1);
+    assert.equal(c.historial.length, 1);
   });
 
   it("encenderla pide siempre una y encola el análisis después", async () => {
@@ -324,6 +425,59 @@ describe("extender_vencimiento_album", () => {
     assert.deepEqual(c.escrituras, [{ expiresAt: enDias(35) }]);
   });
 
+  const resumen = async (cambios: Fila, o: Opciones = {}) =>
+    (await (await conectar({ albumes: [album(5, cambios)], ...o })).llamar(...EXTENDER)).texto;
+
+  it("nunca promete que las fotos se conservan hasta el vencimiento", async () => {
+    const c = await conectar({ albumes: [album(5)] });
+    assert.doesNotMatch((await c.llamar(...EXTENDER)).texto, /se conservan hasta/);
+    assert.match((await c.hacer(...EXTENDER)).texto, /el vencimiento del álbum #5 quedó en el 26\/01\/2027/);
+  });
+
+  it("dice desde cuándo se podrían borrar, antes y después", async () => {
+    // Venció todo menos `expiresAt`: manda el vencimiento.
+    assert.match(await resumen({}), /podrían borrarse a partir del 27\/12\/2026.*no se borran antes del 26\/01\/2027/);
+  });
+
+  it("un álbum subido ayer: el plazo de 45 días es más largo y extender no cambia nada", async () => {
+    const t = await resumen({ expiresAt: enDias(-1), firstPhotoDate: enDias(-1) });
+    assert.match(t, /no se borran antes del 04\/02\/2027.*hoy no tiene efecto práctico/);
+  });
+
+  it("cuentan la extensión paga, una venta, una reactivación y un enlace de descarga vigente", async () => {
+    const sinEfecto = /no se borran antes del (\S+), .*no tiene efecto práctico/;
+    const fechaDe = async (cambios: Fila, o: Opciones = {}) => sinEfecto.exec(await resumen(cambios, o))?.[1];
+    const pedido = (cambios: Fila) => ({ id: 1, albumId: 5, status: "PAID", createdAt: enDias(-1), ...cambios });
+    const descarga = (cambios: Fila) => ({ id: 1, albumId: 5, type: "CLIENT_DIGITAL", expiresAt: enDias(44), ...cambios });
+    assert.equal(await fechaDe({ expirationExtensionDays: 59 }), "04/02/2027");
+    assert.equal(await fechaDe({ reactivatedAt: enDias(-1) }), "04/02/2027");
+    assert.equal(await fechaDe({}, { pedidos: [pedido({})] }), "04/02/2027");
+    assert.equal(await fechaDe({}, { descargas: [descarga({})] }), "04/02/2027");
+    assert.equal(await fechaDe({}, { pedidos: [pedido({ status: "PENDING" }), pedido({ albumId: 6 })] }), undefined);
+    assert.equal(await fechaDe({}, { descargas: [descarga({ type: "OTRO" }), descarga({ albumId: 6 })] }), undefined);
+  });
+
+  it("uno escolar no se borra por vencimiento, y lo dice", async () => {
+    for (const cambios of [{ schoolId: 9 }, { mode: "SCHOOL" }, { type: "SCHOOL" }]) {
+      assert.match(await resumen(cambios), /escolar.*no se borran por vencimiento.*no tiene efecto práctico/);
+    }
+  });
+
+  it("vencido y oculto: hoy se podrían borrar en cualquier momento", async () => {
+    const t = await resumen({ expiresAt: enDias(-10), isHidden: true });
+    assert.match(t, /podrían borrarse en cualquier momento.*no se borran antes del 21\/01\/2027/);
+    assert.match(t, /va a seguir oculto/);
+  });
+
+  it("sin una primera foto no hay fecha de borrado", async () => {
+    assert.match(await resumen({ firstPhotoDate: null }), /no tiene fecha de borrado/);
+  });
+
+  it("si una limpieza falló, avisa que pueden faltar fotos", async () => {
+    assert.match(await resumen({ cleanupStatus: "FAILED" }), /ya pueden haberse borrado/);
+    assert.doesNotMatch(await resumen({}), /haberse borrado/);
+  });
+
   it("si ya venció, suma desde hoy", async () => {
     const c = await conectar({ albumes: [album(5, { expiresAt: enDias(-10) })] });
     await c.hacer(...EXTENDER);
@@ -370,6 +524,13 @@ describe("usuarios", () => {
       { isBlocked: true, blockedAt: NOW, blockedReason: "Fraude, escribió desde [correo] [teléfono]" },
     ]);
     assert.doesNotMatch(JSON.stringify(c.historial), /gmail|1234/);
+  });
+
+  it("el resumen de bloquear avisa que un fotógrafo sale del directorio público", async () => {
+    const c = await conectar({ usuarios: [usuario(7), usuario(8, { role: "CUSTOMER" }), usuario(9, { role: "LAB" })] });
+    assert.match((await c.llamar("bloquear_usuario", { usuario: 7 })).texto, /deja de aparecer en el directorio público/);
+    // El directorio de laboratorios no mira el bloqueo de la cuenta.
+    for (const id of [8, 9]) assert.doesNotMatch((await c.llamar("bloquear_usuario", { usuario: id })).texto, /directorio/);
   });
 
   it("desbloquear limpia los tres campos", async () => {
@@ -463,7 +624,18 @@ describe("historial", () => {
   it("guarda el antes y el después, con las fechas como texto", async () => {
     const c = await conectar({ albumes: [album(5)] });
     await c.hacer("extender_vencimiento_album", { album: 5, dias: 30 });
-    const antes = { expiresAt: enDias(5).toISOString(), isHidden: false, deletedAt: null, cleanupStatus: "NONE" };
+    const antes = {
+      expiresAt: enDias(5).toISOString(),
+      firstPhotoDate: enDias(-60).toISOString(),
+      reactivatedAt: null,
+      expirationExtensionDays: 0,
+      isHidden: false,
+      deletedAt: null,
+      cleanupStatus: "NONE",
+      schoolId: null,
+      mode: "SIMPLE",
+      type: null,
+    };
     assert.deepEqual(c.historial[0].beforeData, antes);
     assert.deepEqual(c.historial[0].afterData, { ...antes, expiresAt: enDias(35).toISOString() });
   });

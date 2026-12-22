@@ -28,7 +28,7 @@ function proyectar(fila: Fila, select: unknown): Fila {
   return salida;
 }
 
-const OPERADORES = ["in", "notIn", "not", "gte", "gt", "lt", "contains", "equals", "mode", "path"];
+const OPERADORES = ["in", "notIn", "not", "gte", "gt", "lt", "contains", "startsWith", "equals", "mode", "path"];
 
 /** `LIKE` de Postgres: `%` y `_` son comodines salvo que vengan con `\` delante. Prisma no los escapa. */
 function like(texto: string, patron: string): boolean {
@@ -63,6 +63,7 @@ function cumple(fila: Fila, where: Fila = {}): boolean {
       if (op === "gt") return (v as Date) > (x as Date);
       if (op === "lt") return (v as Date) < (x as Date);
       if (op === "contains") return v != null && like(comparable(v), `%${comparable(x)}%`);
+      if (op === "startsWith") return v != null && like(comparable(v), `${comparable(x)}%`);
       // Sin distinguir mayúsculas Prisma usa `ILIKE`, así que también hay comodines.
       if (op === "equals") return v != null && (mode === "insensitive" ? like(comparable(v), comparable(x)) : v === x);
       throw new Error(`condición sin simular: ${op}`);
@@ -91,8 +92,8 @@ export function tabla(filas: Fila[]) {
       ordenar(filtrar(where), orderBy)
         .slice(0, take)
         .map((f) => proyectar(f, select)),
-    findFirst: async ({ where, select }: Consulta) => {
-      const f = filtrar(where)[0];
+    findFirst: async ({ where, select, orderBy }: Consulta) => {
+      const f = ordenar(filtrar(where), orderBy)[0];
       return f ? proyectar(f, select) : null;
     },
     findUnique: async ({ where, select }: Consulta) => {

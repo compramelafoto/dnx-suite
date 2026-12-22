@@ -6,8 +6,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
-import { isSchoolAlbum } from "../preventa-canjeable/preventa-mode";
 import { crearCodigo, textoEstable, verificarCodigo, VIGENCIA_CODIGO_MS, type Etapa } from "./confirmacion";
+import { esEscolar, otrosPlazosDeBorrado } from "./limpieza";
 import type { AdminToolsContext } from "./register-admin-tools";
 import { fail, ok } from "./soporte";
 import { taparDatos } from "./tapar";
@@ -35,7 +35,7 @@ export type Cambio<I> = {
   leer(i: I, db: Prisma.TransactionClient): Promise<Lectura>;
   /** Escribe sólo si la fila sigue como en `antes`; si no, lanza `CambioEnElMedio`. */
   aplicar(tx: Prisma.TransactionClient, i: I, antes: Estado): Promise<{ despues: Estado }>;
-  /** Después de guardar. Lo que devuelve se agrega al mensaje. */
+  /** Después de guardar, y también si ya estaba así. No lanza. Lo que devuelve se agrega al mensaje. */
   luego?(i: I): Promise<string | null>;
   mensaje(i: I, despues: Estado): string;
 };
@@ -68,11 +68,26 @@ const comoJson = (v: Estado): Prisma.InputJsonObject => JSON.parse(JSON.stringif
 function registrarCambio<I extends ConMotivo>(tool: McpServer["registerTool"], ctx: AdminToolsContext, cambio: Cambio<I>): void {
   const { prisma, admin, tokenId, now } = ctx;
 
-  const ejecutar = (i: I, antes: Estado) =>
+  /**
+   * El último cambio hecho por acá en la misma ficha. Entra en el código para que valga una sola vez:
+   * sin esto, deshacer un cambio volvía a habilitar el código ya usado.
+   */
+  const ultimoCambio = async (db: Prisma.TransactionClient, entityId: number) => {
+    const fila = await db.adminLog.findFirst({
+      where: { entity: cambio.entidad, entityId, action: { startsWith: "MCP_" } },
+      orderBy: { id: "desc" },
+      select: { id: true },
+    });
+    return fila?.id ?? null;
+  };
+
+  const ejecutar = (i: I, antes: Estado, ultimo: number | null) =>
     prisma.$transaction(async (tx) => {
       const actual = await cambio.leer(i, tx);
       if (!("antes" in actual) || textoEstable(actual.antes) !== textoEstable(antes)) throw new CambioEnElMedio();
       const { despues } = await cambio.aplicar(tx, i, antes);
+      // Recién ahora, con la fila tomada, ningún otro cambio puede registrarse en el medio.
+      if ((await ultimoCambio(tx, actual.id)) !== ultimo) throw new CambioEnElMedio();
       await tx.adminLog.create({
         data: {
           actorId: admin.id,
@@ -104,10 +119,15 @@ function registrarCambio<I extends ConMotivo>(tool: McpServer["registerTool"], c
 
       const lectura = await cambio.leer(i, prisma);
       if ("error" in lectura) return fail(`No hice nada: ${lectura.error}`);
-      if ("yaEstaba" in lectura) return ok(`Ya estaba así: ${lectura.yaEstaba} No cambié nada.`);
+      const conExtra = async (texto: string) => {
+        const extra = await cambio.luego?.(i);
+        return ok(extra ? `${texto}\n${extra}` : texto);
+      };
+      if ("yaEstaba" in lectura) return conExtra(`Ya estaba así: ${lectura.yaEstaba} No cambié nada.`);
       const { antes, resumen, dobleConfirmacion } = lectura;
 
-      const pedido = { herramienta: cambio.nombre, userId: admin.id, tokenId, datos: i, antes };
+      const ultimo = await ultimoCambio(prisma, lectura.id);
+      const pedido = { herramienta: cambio.nombre, userId: admin.id, tokenId, datos: i, antes: { ficha: antes, ultimo } };
       const codigoNuevo = (etapa: Etapa) => crearCodigo({ ...pedido, etapa, venceEn: now().getTime() + VIGENCIA_CODIGO_MS });
 
       if (confirmar !== true) {
@@ -139,14 +159,13 @@ function registrarCambio<I extends ConMotivo>(tool: McpServer["registerTool"], c
 
       let despues: Estado;
       try {
-        despues = await ejecutar(i, antes);
+        despues = await ejecutar(i, antes, ultimo);
       } catch (err) {
         if (err instanceof CambioEnElMedio) return fail(DISTINTO);
         console.error("[mcp-admin]", cambio.nombre, err);
         return fail(INCOMPLETO);
       }
-      const extra = await cambio.luego?.(i);
-      return ok([`Listo: ${cambio.mensaje(i, despues)}`, ...(extra ? [extra] : [])].join("\n"));
+      return conExtra(`Listo: ${cambio.mensaje(i, despues)}`);
     },
   );
 }
@@ -166,8 +185,13 @@ function leerAlbum(db: Prisma.TransactionClient, numero: number) {
       isHidden: true,
       expiresAt: true,
       schoolId: true,
+      mode: true,
+      type: true,
       deletedAt: true,
       cleanupStatus: true,
+      firstPhotoDate: true,
+      expirationExtensionDays: true,
+      reactivatedAt: true,
     },
   });
 }
@@ -190,6 +214,11 @@ const fecha = (d: Date) =>
     year: "numeric",
   }).format(d);
 
+async function fotosALaVista(db: Prisma.TransactionClient, albumId: number): Promise<string> {
+  const n = await db.photo.count({ where: { albumId, isRemoved: false } });
+  return `${n === 1 ? "1 foto queda" : `${n} fotos quedan`} a la vista de cualquiera que pueda abrir el álbum, sin selfie (y los videos, si tiene).`;
+}
+
 function seguridadSelfie(ctx: AdminToolsContext): Cambio<ConMotivo & { album: number; encender: boolean }> {
   return {
     nombre: "cambiar_seguridad_selfie",
@@ -206,35 +235,40 @@ function seguridadSelfie(ctx: AdminToolsContext): Cambio<ConMotivo & { album: nu
       if (a.hiddenPhotosEnabled === encender) {
         return { yaEstaba: `la seguridad por selfie del álbum #${album} está ${encender ? "encendida" : "apagada"}.` };
       }
-      const escolar = isSchoolAlbum(a);
+      const escolar = esEscolar(a);
       const renglones = [nombreDeAlbum(a), `Seguridad por selfie: ${encender ? "apagada → encendida" : "encendida → apagada"}.`];
       if (encender) {
         renglones.push("Los clientes van a tener que sacarse una selfie para ver sus fotos. Las que no estén analizadas se encolan.");
       } else {
-        const fotos = await db.photo.count({ where: { albumId: album, isRemoved: false } });
-        const cuantas = fotos === 1 ? "1 foto queda" : `${fotos} fotos quedan`;
         renglones.push(
-          `${cuantas} a la vista de cualquiera que pueda abrir el álbum, sin selfie (y los videos, si tiene).`,
-          escolar ? "ATENCIÓN: ES UN ÁLBUM ESCOLAR, con fotos de alumnos." : "No es un álbum escolar.",
+          await fotosALaVista(db, album),
+          escolar ? "ATENCIÓN: ES UN ÁLBUM ESCOLAR, con fotos de alumnos." : "No está marcado como escolar.",
         );
       }
       return {
         id: a.id,
-        antes: { hiddenPhotosEnabled: a.hiddenPhotosEnabled, schoolId: a.schoolId, deletedAt: a.deletedAt },
+        antes: {
+          hiddenPhotosEnabled: a.hiddenPhotosEnabled,
+          schoolId: a.schoolId,
+          mode: a.mode,
+          type: a.type,
+          deletedAt: a.deletedAt,
+        },
         dobleConfirmacion: escolar && !encender,
         resumen: renglones.join("\n"),
       };
     },
     aplicar: (tx, i, antes) => escribirAlbum(tx, i.album, antes, { hiddenPhotosEnabled: i.encender }),
     async luego({ album, encender }) {
-      if (!encender) return null;
+      // Se vuelven a contar: pueden haberse subido más después del resumen.
+      if (!encender) return fotosALaVista(ctx.prisma, album).catch(() => null);
       try {
         const n = await (ctx.encolarAnalisis ?? encolarAnalisisReal)(album);
-        if (n === 0) return null;
+        if (n === 0) return "No había fotos sin encolar para analizar.";
         return `Se ${n === 1 ? "encoló 1 foto" : `encolaron ${n} fotos`} para analizar las caras: hasta que termine, no aparecen al buscar con la selfie.`;
       } catch (err) {
         console.error("[mcp-admin] encolar análisis", err);
-        return "ATENCIÓN: no se pudo encolar el análisis de caras. Las fotos sin analizar no van a aparecer al buscar con la selfie; se vuelve a intentar al guardar los ajustes del álbum desde el panel del fotógrafo.";
+        return "ATENCIÓN: no se pudo encolar el análisis de caras. Las fotos sin analizar no van a aparecer al buscar con la selfie; para reintentar, pedí encenderla otra vez (no cambia nada más).";
       }
     },
     mensaje: ({ album, encender }) => `la seguridad por selfie del álbum #${album} quedó ${encender ? "encendida" : "apagada"}.`,
@@ -247,13 +281,24 @@ async function encolarAnalisisReal(albumId: number): Promise<number> {
   return ensureAlbumPhotosQueuedForHiddenMode(albumId);
 }
 
+/** Desde cuándo se podrían borrar las fotos, sin y con el vencimiento nuevo. */
+async function efectoDeExtender(db: Prisma.TransactionClient, a: Album, vence: Date, now: Date): Promise<string> {
+  if (esEscolar(a)) return "Es un álbum escolar: sus fotos no se borran por vencimiento, así que extenderlo no tiene efecto práctico.";
+  const otros = await otrosPlazosDeBorrado(db, a, now);
+  if (!otros) return "Hoy no tiene fecha de borrado, porque no registra una primera foto.";
+  if (otros >= vence) return `Las fotos no se borran antes del ${fecha(otros)}, con la extensión o sin ella: hoy no tiene efecto práctico.`;
+  const sinExtender = otros > a.expiresAt ? otros : a.expiresAt;
+  const cuando = sinExtender > now ? `a partir del ${fecha(sinExtender)}` : "en cualquier momento";
+  return `Sin extenderlo, las fotos podrían borrarse ${cuando}; con la extensión, no se borran antes del ${fecha(vence)}.`;
+}
+
 function vencimiento(ctx: AdminToolsContext): Cambio<ConMotivo & { album: number; dias: number }> {
   const nuevo = (actual: Date, dias: number) => new Date(Math.max(ctx.now().getTime(), actual.getTime()) + dias * DIA_MS);
   return {
     nombre: "extender_vencimiento_album",
     titulo: "Extender el vencimiento de un álbum",
     descripcion:
-      "Corre la fecha hasta la que se conservan las fotos de un álbum, por número: suma los días al vencimiento, o a hoy si ya venció. Sólo cambia esa fecha: no muestra un álbum oculto, no cambia cuándo se oculta la galería, no cobra recargo y no manda correos.",
+      "Corre el vencimiento de un álbum, por número: suma los días al vencimiento, o a hoy si ya venció. Las fotos no se borran antes de esa fecha, pero otras reglas ya pueden conservarlas más tiempo: el resumen dice si tiene efecto práctico. Sólo cambia esa fecha: no muestra un álbum oculto, no cambia cuándo se oculta la galería, no cobra recargo y no manda correos.",
     accion: "MCP_ALBUM_VENCIMIENTO",
     entidad: "Album",
     esquema: {
@@ -269,13 +314,29 @@ function vencimiento(ctx: AdminToolsContext): Cambio<ConMotivo & { album: number
       if (a.deletedAt || a.cleanupStatus.startsWith("COMPLETED")) {
         return { error: `el álbum #${album} está eliminado o sus fotos ya se borraron: extenderlo no las recupera.` };
       }
+      const vence = nuevo(a.expiresAt, dias);
       return {
         id: a.id,
-        antes: { expiresAt: a.expiresAt, isHidden: a.isHidden, deletedAt: a.deletedAt, cleanupStatus: a.cleanupStatus },
+        antes: {
+          expiresAt: a.expiresAt,
+          firstPhotoDate: a.firstPhotoDate,
+          reactivatedAt: a.reactivatedAt,
+          expirationExtensionDays: a.expirationExtensionDays,
+          isHidden: a.isHidden,
+          deletedAt: a.deletedAt,
+          cleanupStatus: a.cleanupStatus,
+          schoolId: a.schoolId,
+          mode: a.mode,
+          type: a.type,
+        },
         dobleConfirmacion: false,
         resumen: [
           nombreDeAlbum(a),
-          `Las fotos se conservan hasta: ${fecha(a.expiresAt)} → ${fecha(nuevo(a.expiresAt, dias))}.`,
+          `Vencimiento: ${fecha(a.expiresAt)} → ${fecha(vence)}.`,
+          await efectoDeExtender(db, a, vence, ctx.now()),
+          ...(a.cleanupStatus === "FAILED"
+            ? ["ATENCIÓN: una limpieza de este álbum empezó y falló: algunas fotos ya pueden haberse borrado, y esto no las recupera."]
+            : []),
           a.isHidden
             ? "El álbum está oculto y va a seguir oculto: esto no lo vuelve a mostrar."
             : "No cambia cuándo se oculta la galería.",
@@ -284,7 +345,7 @@ function vencimiento(ctx: AdminToolsContext): Cambio<ConMotivo & { album: number
       };
     },
     aplicar: (tx, i, antes) => escribirAlbum(tx, i.album, antes, { expiresAt: nuevo(antes.expiresAt as Date, i.dias) }),
-    mensaje: ({ album }, despues) => `las fotos del álbum #${album} se conservan hasta el ${fecha(despues.expiresAt as Date)}.`,
+    mensaje: ({ album }, despues) => `el vencimiento del álbum #${album} quedó en el ${fecha(despues.expiresAt as Date)}.`,
   };
 }
 
@@ -322,6 +383,7 @@ function albumDePrueba(): Cambio<ConMotivo & { album: number; de_prueba: boolean
 // Usuarios
 
 const ROLES_CON_NOMBRE = ["PHOTOGRAPHER", "LAB", "LAB_PHOTOGRAPHER"];
+const ROLES_EN_DIRECTORIO = ["PHOTOGRAPHER", "LAB_PHOTOGRAPHER"];
 const ROLES_ADMIN = ["ADMIN", "SUPER_ADMIN"];
 
 /** Lo que comparten bloquear y desbloquear. */
@@ -363,6 +425,7 @@ function bloqueo(ctx: AdminToolsContext, bloquear: boolean) {
           // El nombre de un cliente no se muestra.
           ROLES_CON_NOMBRE.includes(u.role) ? fotografoSeguro(u) : `Usuario #${u.id}`,
           `Bloqueado: ${bloquear ? "no → sí" : "sí → no"}.`,
+          ...(bloquear && ROLES_EN_DIRECTORIO.includes(u.role) ? ["También deja de aparecer en el directorio público de fotógrafos."] : []),
           bloquear
             ? "No va a poder usar su cuenta. Sus álbumes, si tiene, siguen publicados y a la venta."
             : "Va a poder volver a entrar. Se borran la fecha y el motivo del bloqueo.",

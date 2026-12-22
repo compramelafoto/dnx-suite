@@ -262,7 +262,7 @@ describe("fichas", () => {
 
   it("ver_album: configuración, fotos y ventas", async () => {
     const { llamar } = await conectar({
-      albumes: [album(1, { hiddenPhotosEnabled: true, isTest: true, isPublic: false, schoolId: 3 }), album(2, { isHidden: true })],
+      albumes: [album(1, { hiddenPhotosEnabled: true, isTest: true, isPublic: false, schoolId: 3 }), album(2, { isHidden: true }), album(3, { mode: "SCHOOL" })],
       fotos: [{ albumId: 1, isRemoved: false }, { albumId: 1, isRemoved: false }, { albumId: 1, isRemoved: true }],
       pedidos: [pedido(1), pedido(2), pedido(3, { status: "PENDING" }), pedido(4, { isTest: true })],
     });
@@ -277,7 +277,9 @@ describe("fichas", () => {
     const otro = (await llamar("ver_album", { numero: 2 })).texto;
     assert.match(otro, /Visibilidad: oculto/);
     assert.match(otro, /Seguridad por selfie: apagada/);
-    assert.match(otro, /Escolar: no/);
+    assert.match(otro, /No está marcado como escolar/);
+    // Escolar sin escuela vinculada.
+    assert.match((await llamar("ver_album", { numero: 3 })).texto, /Escolar: sí/);
   });
 
   it("buscar_fotografo: sólo fotógrafos, por nombre, estudio o número, y nunca por correo", async () => {
