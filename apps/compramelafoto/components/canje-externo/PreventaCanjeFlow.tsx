@@ -7,6 +7,8 @@ import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import type { PreventaPackSnapshotBenefitV1 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
 import {
   buildCanjeSlotPlan,
+  canjePermiteRepetir,
+  canjePhotoCopies,
   currentCanjeSlotIndex,
   photosForCanjeRole,
   type CanjePhotoInput,
@@ -16,6 +18,7 @@ import {
   packPermiteMismasFotos,
   nextCanjeCopySlot,
   removeCanjePhotoAt,
+  removeCanjePhotoEverywhere,
   removeCanjePhotoFromBenefit,
   repeatCanjePhotoCopy,
   toggleCanjePhoto,
@@ -48,6 +51,11 @@ import {
 import { corregirNombresEnValores, type CambioDeNombre } from "@/lib/design-v2/corregir-nombres";
 import { tituloDeLaRevision } from "@/lib/revision-de-impresion/autorizacion";
 import RevisionDelLibrito from "./RevisionDelLibrito";
+
+const BOTON_DESTACADO =
+  "min-h-12 rounded-xl bg-[#c27b3d] px-6 text-base font-semibold text-white hover:bg-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]";
+const BOTON_SECUNDARIO =
+  "min-h-12 rounded-xl border-2 border-[#c27b3d] px-6 text-base font-semibold text-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]";
 
 type Paso = "intro" | "elegir" | "librito" | "revisar" | "extras" | "listo";
 
@@ -141,7 +149,8 @@ function describirGrupo(
       ? `${g.photosPerUnit} fotos distintas · ${formato}`
       : `${g.units} × ${g.photosPerUnit} fotos distintas · ${formato}`;
   }
-  return `${g.units} ${g.units === 1 ? "foto" : "fotos"} · ${formato}${g.units === 1 ? "" : "s"}`;
+  const plural = g.kind === "DIGITAL" ? "digitales" : conDigital ? "impresas + su digital" : "impresas";
+  return `${g.units} ${g.units === 1 ? "foto" : "fotos"} · ${g.units === 1 ? formato : plural}`;
 }
 
 /**
@@ -226,6 +235,7 @@ export default function PreventaCanjeFlow({
   const total = plan.slots.length;
   const elegidas = filled.filter((x) => x != null) as number[];
   const completo = isCanjeComplete(filled);
+  const permiteRepetir = useMemo(() => canjePermiteRepetir(plan), [plan]);
   const alumno = pack.studentName;
   // Con el nombre separado no hay que adivinar cuál es el de pila.
   const alumnoCortoDelPack = pack.studentFirstName?.trim() || primerNombre(alumno);
@@ -322,13 +332,16 @@ export default function PreventaCanjeFlow({
       setFilled(r.filled);
       setDestino(null);
       setVerTodasParaGrupal(false);
-      if (r.repetida) setAviso("Sumaste esta foto también en otro formato. Para sacarla de un lugar, tocá la cruz.");
+      if (r.copia) setAviso("Sumaste otra copia igual de esta foto. Para sacar una, tocá su cruz.");
+      else if (r.repetida) setAviso("Sumaste esta foto también en otro formato. Para sacarla de un lugar, tocá la cruz.");
       return;
     }
     setAviso(
       r.reason === "lleno"
-        ? `Ya elegiste las ${total} fotos de tu pack. Para cambiar una, sacala tocándola.`
-        : "Esta foto no se puede usar en los lugares que te quedan (no se vende en ese formato). Elegí otra."
+        ? `Ya elegiste las ${total} fotos de tu pack. Para cambiar una, sacala con su cruz.`
+        : r.reason === "sin_lugar_para_copia"
+          ? "Ya no quedan impresas libres para otra copia de esta foto. Para sacar una, tocá su cruz."
+          : "Esta foto no se puede usar en los lugares que te quedan (no se vende en ese formato). Elegí otra."
     );
   }
 
@@ -638,18 +651,23 @@ export default function PreventaCanjeFlow({
                     ? `Compraste ${repetidas.cantidad} copias de «${repetidas.nombre}». ¿Son las ${repetidas.cantidad} de la misma foto?`
                     : `Compraste ${repetidas.cantidad} unidades de «${repetidas.nombre}». ¿Van todas con las mismas fotos?`}
                 </p>
-                <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-center">
+                {/* En copias sueltas lo común son fotos distintas: va primero y destacada. */}
+                <div
+                  className={`mt-4 flex gap-3 sm:justify-center ${
+                    repetidas.sueltas ? "flex-col-reverse sm:flex-row-reverse" : "flex-col sm:flex-row"
+                  }`}
+                >
                   <button
                     type="button"
                     onClick={() => elegirModo(true)}
-                    className="min-h-12 rounded-xl bg-[#c27b3d] px-6 text-base font-semibold text-white hover:bg-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
+                    className={repetidas.sueltas ? BOTON_SECUNDARIO : BOTON_DESTACADO}
                   >
                     {repetidas.sueltas ? `Sí, las ${repetidas.cantidad} iguales` : "Sí, todas con las mismas fotos"}
                   </button>
                   <button
                     type="button"
                     onClick={() => elegirModo(false)}
-                    className="min-h-12 rounded-xl border-2 border-[#c27b3d] px-6 text-base font-semibold text-[#a8652e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
+                    className={repetidas.sueltas ? BOTON_DESTACADO : BOTON_SECUNDARIO}
                   >
                     {repetidas.sueltas ? "No, fotos distintas" : "No, cada una con otras fotos"}
                   </button>
@@ -712,6 +730,16 @@ export default function PreventaCanjeFlow({
                     </>
                   ) : null}
                   <span className="block text-xs text-[#6b6f76]">Tocá otro lugar vacío para elegir esa foto primero.</span>
+                </p>
+              ) : null}
+              {permiteRepetir && !completo && !aviso ? (
+                <p className="m-0 mt-3 text-center text-xs text-[#6b6f76]">
+                  ¿Querés varias copias de una misma foto? Tocala otra vez y se suma otra igual.
+                </p>
+              ) : null}
+              {aviso ? (
+                <p role="status" className="m-0 mt-3 rounded-lg bg-[#fff4e5] px-3 py-2 text-center text-sm text-[#7a4a12]">
+                  {aviso}
                 </p>
               ) : null}
             </div>
@@ -824,6 +852,7 @@ export default function PreventaCanjeFlow({
               onZoom={setZoomId}
               thumbUrl={thumbUrl}
               full={completo}
+              copies={(id) => canjePhotoCopies(plan, filled, id)}
               accent="combo"
               onImgLoad={registrar}
             />
@@ -1005,7 +1034,7 @@ export default function PreventaCanjeFlow({
           </section>
         ) : null}
 
-        {aviso ? (
+        {aviso && paso !== "elegir" ? (
           <p role="status" className="mx-auto mt-4 max-w-xl rounded-lg bg-[#fff4e5] px-4 py-3 text-sm text-[#7a4a12]">
             {aviso}
           </p>
@@ -1085,7 +1114,13 @@ export default function PreventaCanjeFlow({
           photos={viewerPhotos}
           initialIndex={Math.max(0, visibles.indexOf(zoomId))}
           onClose={() => setZoomId(null)}
-          onPhotoSelect={(id) => tocar(Number(id))}
+          onPhotoSelect={(id) => {
+            // En grande el botón dice «Deseleccionar»: ahí una foto elegida se saca, no se repite.
+            const n = Number(id);
+            if (!filled.includes(n)) return tocar(n);
+            setAviso(null);
+            setFilled(removeCanjePhotoEverywhere(filled, n));
+          }}
           protectUnpurchased={album.scanProtection}
         />
       ) : null}

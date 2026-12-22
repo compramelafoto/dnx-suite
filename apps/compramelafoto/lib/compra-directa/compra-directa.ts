@@ -179,6 +179,15 @@ export function pedidoDeLaCompra(
     for (const i of g.slotIndexes) {
       const id = filled[i];
       if (id == null) continue;
+      // Copias iguales de una foto: un solo ítem con cantidad, como en el carrito de la galería.
+      const igual =
+        p.kind === "PHYSICAL"
+          ? items.find((x) => x.tipo === "impresa" && x.productId === p.productId && x.fileKey === albumPhotoFileKey(id))
+          : undefined;
+      if (igual) {
+        igual.quantity += 1;
+        continue;
+      }
       items.push(
         p.kind === "DIGITAL"
           ? {

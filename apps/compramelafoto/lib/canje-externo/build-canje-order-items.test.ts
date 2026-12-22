@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { buildCanjeOrderItems } from "./build-canje-order-items";
+import { buildCanjeOrderItems, tocarFotoDelCombo } from "./build-canje-order-items";
 
 const PRODUCTO = { productId: 582, name: "Foto impresa", size: "15x21 cm", finish: "mate" };
 
@@ -41,5 +41,32 @@ describe("buildCanjeOrderItems", () => {
     assert.equal(ultima.fileKey, "photo:7");
     assert.equal(ultima.tipo, "digital");
     assert.ok(!ultima.includedWithPrint);
+  });
+});
+
+describe("copias iguales en el combo", () => {
+  it("tocar de nuevo suma otra igual; lleno, no cambia nada", () => {
+    assert.deepEqual(tocarFotoDelCombo([1], 1, 3), { ids: [1, 1], resultado: "copia" });
+    assert.deepEqual(tocarFotoDelCombo([1, 1, 2], 1, 3), { ids: [1, 1, 2], resultado: "lleno" });
+    assert.deepEqual(tocarFotoDelCombo([1], 1, 1), { ids: [], resultado: "sacada" });
+  });
+
+  it("van en una sola impresa con cantidad y un solo digital, antes que las extras", () => {
+    const items = buildCanjeOrderItems(
+      { comboPhotoIds: [1, 2, 1], extras: [{ photoId: 1, format: "impresa" }] },
+      PRODUCTO,
+      true
+    );
+    assert.deepEqual(
+      items.map((i) => [i.fileKey, i.tipo, i.quantity]),
+      [
+        ["photo:1", "digital", 1],
+        ["photo:1", "impresa", 2],
+        ["photo:2", "digital", 1],
+        ["photo:2", "impresa", 1],
+        ["photo:1", "digital", 1],
+        ["photo:1", "impresa", 1],
+      ]
+    );
   });
 });

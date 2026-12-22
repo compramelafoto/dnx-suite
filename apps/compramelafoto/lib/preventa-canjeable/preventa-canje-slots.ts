@@ -185,8 +185,15 @@ export type ToggleResult =
       filled: Array<number | null>;
       /** La foto ya estaba elegida y además entró en otro beneficio (la impresa, también en digital). */
       repetida?: boolean;
+      /** Se sumó otra copia impresa igual de una foto que ya estaba elegida. */
+      copia?: boolean;
     }
-  | { ok: false; reason: "lleno" | "no_corresponde"; filled: Array<number | null> };
+  | {
+      ok: false;
+      /** `sin_lugar_para_copia`: ya está elegida y no quedan impresas libres para repetirla. */
+      reason: "lleno" | "no_corresponde" | "sin_lugar_para_copia";
+      filled: Array<number | null>;
+    };
 
 /** Dónde está la foto dentro de un beneficio, o -1. Ahí no se puede repetir: el servidor lo rechaza. */
 function indexInBenefit(plan: CanjeSlotPlan, filled: Array<number | null>, benefitKey: string, photoId: number): number {
@@ -196,8 +203,10 @@ function indexInBenefit(plan: CanjeSlotPlan, filled: Array<number | null>, benef
 /**
  * Tocar una foto: entra en el primer lugar libre que acepte su formato y de un beneficio donde
  * todavía no esté. Así la misma foto puede ir a la impresa y a la digital, que es lo que espera
- * la familia («quiero impresa y en digital la que sonríe»). Si ya no entra en ningún lado, tocarla
- * la saca del último lugar donde está. `filled[i]` es la foto del lugar `i` o `null`.
+ * la familia («quiero impresa y en digital la que sonríe»). Si ya está en todos los formatos y el
+ * producto trae varias copias impresas, tocarla de nuevo suma otra copia igual; para sacar una está
+ * la cruz de su lugar. Donde no se puede repetir (digitales, una sola copia, libritos), tocarla la
+ * saca del último lugar donde está. `filled[i]` es la foto del lugar `i` o `null`.
  */
 export function toggleCanjePhoto(
   plan: CanjeSlotPlan,
@@ -212,7 +221,12 @@ export function toggleCanjePhoto(
     if (!fits(plan.slots[targetIndex].kind, photo)) return { ok: false, reason: "no_corresponde", filled };
     const next = [...filled];
     // Si ya estaba en otro lugar del mismo beneficio, se muda al lugar que tocó la familia.
+    // Si ese producto trae varias copias impresas, no se muda: es otra copia igual.
     const mismo = indexInBenefit(plan, filled, plan.slots[targetIndex].benefitKey, photoId);
+    if (mismo >= 0 && esCopiaRepetible(plan, targetIndex)) {
+      next[targetIndex] = photoId;
+      return { ok: true, filled: next, copia: true };
+    }
     if (mismo >= 0) next[mismo] = null;
     next[targetIndex] = photoId;
     return { ok: true, filled: next, repetida: mismo < 0 && yaElegida };
@@ -224,6 +238,13 @@ export function toggleCanjePhoto(
     const next = [...filled];
     next[free] = photoId;
     return { ok: true, filled: next, repetida: yaElegida };
+  }
+  const enCopias = filled.findIndex((x, i) => x === photoId && esCopiaRepetible(plan, i));
+  if (enCopias >= 0) {
+    if (nextCanjeCopySlot(plan, filled, enCopias) == null) {
+      return { ok: false, reason: "sin_lugar_para_copia", filled };
+    }
+    return { ok: true, filled: repeatCanjePhotoCopy(plan, filled, enCopias), copia: true };
   }
   const at = filled.lastIndexOf(photoId);
   if (at >= 0) {
@@ -247,6 +268,29 @@ export function removeCanjePhotoFromBenefit(
   const next = [...filled];
   next[at] = null;
   return next;
+}
+
+/** ¿El lugar es de un producto con varias copias impresas de a una foto, que pueden ser iguales? */
+function esCopiaRepetible(plan: CanjeSlotPlan, slotIndex: number): boolean {
+  const slot = plan.slots[slotIndex];
+  if (!slot || slot.kind !== "PHYSICAL") return false;
+  const g = plan.groups.find((x) => x.benefitKey === slot.benefitKey);
+  return g != null && g.photosPerUnit === 1 && g.copias === 1 && g.units > 1;
+}
+
+/** ¿El pack trae algún producto donde se puede repetir una foto tocándola de nuevo? */
+export function canjePermiteRepetir(plan: CanjeSlotPlan): boolean {
+  return plan.slots.some((_, i) => esCopiaRepetible(plan, i));
+}
+
+/** Cuántas copias impresas iguales de la foto hay elegidas (0 si no está en un producto repetible). */
+export function canjePhotoCopies(plan: CanjeSlotPlan, filled: Array<number | null>, photoId: number): number {
+  return filled.filter((x, i) => x === photoId && esCopiaRepetible(plan, i)).length;
+}
+
+/** Sacar la foto de todos sus lugares («Deseleccionar» en la vista en grande). */
+export function removeCanjePhotoEverywhere(filled: Array<number | null>, photoId: number): Array<number | null> {
+  return filled.map((x) => (x === photoId ? null : x));
 }
 
 /**
