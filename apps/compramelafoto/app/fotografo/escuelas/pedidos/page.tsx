@@ -8,6 +8,7 @@ import { DsEmptyState } from "@/components/ui/DsEmptyState";
 import { DsDashboardInner, DsPageShell } from "@/components/ui/DsLayout";
 import PhotographerDashboardHeader from "@/components/photographer/PhotographerDashboardHeader";
 import BarraDePasos from "@/components/fotografo/BarraDePasos";
+import FiltroDeCursos from "@/components/fotografo/escolar/FiltroDeCursos";
 import QuienEligeEnPedidos from "@/components/fotografo/escolar/QuienEligeEnPedidos";
 import { albumParaLaRegla, albumesDeLosPedidos } from "@/lib/schools/albumes-de-pedidos";
 import RevisionDeCorrido, {
@@ -26,6 +27,7 @@ import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { comoNumeroONulo, comoTexto, useEstadoGuardado, useRefrescoAutomatico } from "@/hooks/usePanelVivo";
 import { coincideConLaBusqueda, indiceDeBusqueda, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
 import { COLA_ELEGIR_KEY, armarCola } from "@/lib/schools/cola-de-eleccion";
+import { comoListaDeCursos, nombrarCursos, ordenarCursos, pasaElFiltroDeCursos } from "@/lib/schools/filtro-de-cursos";
 import { MISMA_FOTO_KEY } from "@/lib/schools/misma-foto";
 import {
   INFO_FUERA,
@@ -220,7 +222,8 @@ export default function FotografoEscuelasPedidosPage() {
   const [photographer, setPhotographer] = useState<any>(null);
   // Los filtros se recuerdan en este navegador: al recargar la página vuelven los últimos.
   const [filterSchool, setFilterSchool, filtrosListos] = useEstadoGuardado<string>("pedidos-escolares:colegio", "", comoTexto);
-  const [filterCurso, setFilterCurso] = useEstadoGuardado<string>("pedidos-escolares:curso", "", comoTexto);
+  /** Cursos elegidos (vacío = todos). */
+  const [filterCursos, setFilterCursos] = useEstadoGuardado<string[]>("pedidos-escolares:curso", [], comoListaDeCursos);
   /** Palabra clave: busca en todos los datos del pedido (nombre, correo, teléfono, número, lote…). */
   const [busqueda, setBusqueda] = useEstadoGuardado<string>("pedidos-escolares:busqueda", "", comoTexto);
   /** Álbum del colegio elegido (la regla «¿Quién elige las fotos?» es por álbum). */
@@ -307,16 +310,13 @@ export default function FotografoEscuelasPedidosPage() {
   const albumDeLaRegla = albumParaLaRegla(Boolean(filterSchool), albumes, filterAlbum);
 
   const cursos = useMemo(
-    () =>
-      [...new Set(delAlbum.map((o) => textoCurso(o.schoolCourse)).filter((c): c is string => c != null))].sort((a, b) =>
-        a.localeCompare(b, "es", { numeric: true }),
-      ),
+    () => ordenarCursos(delAlbum.map((o) => textoCurso(o.schoolCourse)).filter((c): c is string => c != null)),
     [delAlbum],
   );
 
   const delCurso = useMemo(
-    () => (filterCurso ? delAlbum.filter((o) => textoCurso(o.schoolCourse) === filterCurso) : delAlbum),
-    [delAlbum, filterCurso],
+    () => delAlbum.filter((o) => pasaElFiltroDeCursos(filterCursos, textoCurso(o.schoolCourse))),
+    [delAlbum, filterCursos],
   );
   // Índice de búsqueda de cada pedido: se arma una vez por carga, no en cada letra que se escribe.
   const indices = useMemo(
@@ -418,7 +418,7 @@ export default function FotografoEscuelasPedidosPage() {
       cursos.length > 1 &&
       !window.confirm(
         `Marcaste pedidos de ${cursos.length} cursos (${cursos.slice(0, 4).join(", ")}${cursos.length > 4 ? "…" : ""}). ` +
-          "Se les va a poner a todos la misma foto. ¿Seguro? Si no, filtrá primero por curso."
+          "Se les va a poner a todos la misma foto. ¿Seguro? Si no, dejá un solo curso en el filtro."
       )
     ) {
       return;
@@ -479,9 +479,9 @@ export default function FotografoEscuelasPedidosPage() {
       const yaAvisadas = estados.some((e) => e?.ultimoAvisoAt);
       const ok = window.confirm(
         `Vamos a mandarle un correo a ${plural(pendientes, "familia", "familias")} de esta lista` +
-          (filterCurso ? ` (${filterCurso})` : "") +
+          (filterCursos.length ? ` (${nombrarCursos(filterCursos)})` : "") +
           " con su link para elegir las fotos del pack. Sólo a las de esta lista que todavía no canjearon." +
-          (filterCurso
+          (filterCursos.length
             ? ""
             : " Ojo: no elegiste un curso, así que les llega a todos los cursos de esta lista. Si todavía te faltan cursos por subir, filtrá primero por curso.") +
           (yaAvisadas ? " Si ya les avisaste antes, les va a llegar otro correo." : "") +
@@ -1457,7 +1457,7 @@ export default function FotografoEscuelasPedidosPage() {
             ) : null}
           </div>
 
-          <div className="flex flex-wrap gap-4">
+          <div className="relative flex flex-wrap gap-4">
             <div>
               <label className="block text-xs text-gray-600 mb-1" htmlFor="filtro-escuela">
                 Escuela
@@ -1468,7 +1468,7 @@ export default function FotografoEscuelasPedidosPage() {
                 onChange={(e) => {
                   setFilterSchool(e.target.value);
                   setFilterAlbum(null);
-                  setFilterCurso("");
+                  setFilterCursos([]);
                   setSeleccion(new Set());
                 }}
                 className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
@@ -1491,7 +1491,7 @@ export default function FotografoEscuelasPedidosPage() {
                   value={filterAlbum ?? ""}
                   onChange={(e) => {
                     setFilterAlbum(e.target.value ? Number(e.target.value) : null);
-                    setFilterCurso("");
+                    setFilterCursos([]);
                     setSeleccion(new Set());
                   }}
                   className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
@@ -1505,27 +1505,14 @@ export default function FotografoEscuelasPedidosPage() {
                 </select>
               </div>
             ) : null}
-            <div>
-              <label className="block text-xs text-gray-600 mb-1" htmlFor="filtro-curso">
-                Curso
-              </label>
-              <select
-                id="filtro-curso"
-                value={filterCurso}
-                onChange={(e) => {
-                  setFilterCurso(e.target.value);
-                  setSeleccion(new Set());
-                }}
-                className="px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white"
-              >
-                <option value="">Todos</option>
-                {cursos.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <FiltroDeCursos
+              cursos={cursos}
+              elegidos={filterCursos}
+              onCambiar={(elegidos) => {
+                setFilterCursos(elegidos);
+                setSeleccion(new Set());
+              }}
+            />
           </div>
 
           {albumDeLaRegla ? (
