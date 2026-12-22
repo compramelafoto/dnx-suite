@@ -191,6 +191,75 @@ describe("fichas", () => {
     assert.match(muchos, /Hay más/);
   });
 
+  it("el número o el código exacto va primero aunque haya muchos títulos más nuevos que coincidan", async () => {
+    const albumes = [
+      album(2026, { title: "Egresados" }),
+      album(5, { title: "Acto", publicSlug: "fiesta" }),
+      ...Array.from({ length: 12 }, (_, i) => album(3000 + i, { title: `Fiesta 2026 número ${i}` })),
+    ];
+    const usuarios = [
+      ...Array.from({ length: 12 }, (_, i) => ({ ...laura, id: 100 + i, name: `Foto 2026 ${i}` })),
+      { ...laura, id: 2026, name: "Marta" },
+    ];
+    const { llamar } = await conectar({ albumes, usuarios });
+    const renglones = async (name: string, texto: string) => (await llamar(name, { texto })).texto.split("\n");
+
+    const porNumero = await renglones("buscar_album", "2026");
+    assert.match(porNumero[0], /^#2026 · Egresados/);
+    assert.equal(porNumero.filter((l) => l.startsWith("#")).length, 10);
+    assert.match(porNumero.at(-1) ?? "", /Hay más/);
+
+    const porCodigo = await renglones("buscar_album", "fiesta");
+    assert.match(porCodigo[0], /^#5 · Acto/);
+
+    // Sin repetidos cuando el exacto también coincide por título.
+    const repetido = await renglones("buscar_album", "3000");
+    assert.equal(repetido.filter((l) => l.startsWith("#3000 ")).length, 1);
+
+    const fotografos = await renglones("buscar_fotografo", "2026");
+    assert.match(fotografos[0], /Marta .*#2026/);
+    assert.equal(fotografos.filter((l) => /#\d+/.test(l)).length, 10);
+    assert.match(fotografos.at(-1) ?? "", /Hay más/);
+  });
+
+  it("las búsquedas toman %, _ y \\ como texto y no como comodines", async () => {
+    const { llamar } = await conectar({
+      albumes: [
+        album(1, { title: "Promo 100% digital", publicSlug: "a_b" }),
+        album(2, { title: "Promo 100 fotos", publicSlug: "axb" }),
+        album(3, { title: "Carpeta C:\\fotos" }),
+      ],
+      usuarios: [{ ...laura, name: "Ana_Luz" }, { ...laura, id: 8, name: "AnaXLuz", companyName: null }],
+    });
+    const ids = async (name: string, texto: string) =>
+      // El número del renglón: en álbumes el del principio; en fotógrafos, el del nombre.
+      [...(await llamar(name, { texto })).texto.matchAll(name === "buscar_album" ? /^#(\d+)/gm : /#(\d+)/g)].map((m) => Number(m[1]));
+    assert.deepEqual(await ids("buscar_album", "100%"), [1]);
+    assert.deepEqual(await ids("buscar_album", "a_b"), [1]);
+    assert.deepEqual(await ids("buscar_album", "%"), [1]);
+    assert.deepEqual(await ids("buscar_album", "C:\\fotos"), [3]);
+    assert.deepEqual(await ids("buscar_fotografo", "a_l"), [7]);
+  });
+
+  it("las ventas en otra moneda se avisan en vez de mostrar sólo $0", async () => {
+    const usd = { currency: "USD" };
+    const { llamar } = await conectar({
+      albumes: [album(1)],
+      usuarios: [laura],
+      pedidos: [pedido(1, usd), pedido(2, usd)],
+      impresiones: [impresion(40, usd), impresion(41, { ...usd, tags: ["ALBUM_ORDER:1"] })],
+    });
+    const enAlbum = (await llamar("ver_album", { numero: 1 })).texto;
+    assert.match(enAlbum, /Ventas digitales: \$0 en 0 pedidos\.\nAdemás, 2 pedidos en otra moneda, fuera de los montos\./);
+    const enFotografo = (await llamar("ver_fotografo", { numero: 7 })).texto;
+    assert.match(enFotografo, /Impresiones: \$0 en 0 pedidos\.\nAdemás, 3 pedidos en otra moneda/);
+  });
+
+  it("un pedido de impresión retirado sale en castellano", async () => {
+    const { llamar } = await conectar({ impresiones: [impresion(40, { status: "RETIRED" })] });
+    assert.match((await llamar("ver_pedido", { numero: 40, tipo: "impresion" })).texto, /#40 · Retirado \(/);
+  });
+
   it("ver_album: configuración, fotos y ventas", async () => {
     const { llamar } = await conectar({
       albumes: [album(1, { hiddenPhotosEnabled: true, isTest: true, isPublic: false, schoolId: 3 }), album(2, { isHidden: true })],

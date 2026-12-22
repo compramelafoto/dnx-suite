@@ -111,9 +111,21 @@ describe("ventas_del_dia", () => {
     assert.ok(!texto.includes("18.000"), texto);
   });
 
+  it("cuenta aparte las impresiones en otra moneda", async () => {
+    const { llamar } = await conectar({
+      pedidos: [pedido("2026-12-22T10:00:00Z", 10, { currency: "USD" })],
+      impresiones: [impresion("2026-12-22T11:00:00Z", 20, { currency: "USD" })],
+    });
+    const { texto } = await llamar();
+    assert.match(texto, /Impresiones: \$0 en 0 pedidos/);
+    assert.match(texto, /Además, 2 pedidos en otra moneda/);
+  });
+
   it("hoy se compara con la semana anterior hasta la misma hora; un día cerrado, entero", async () => {
     const pedidos = [pedido("2026-12-15T14:00:00Z", 2000), pedido("2026-12-15T16:00:00Z", 5000)];
-    const hoy = (await (await conectar({ pedidos })).llamar()).texto;
+    const impresiones = [impresion("2026-12-15T14:00:00Z", 300), impresion("2026-12-15T16:00:00Z", 900)];
+    const hoy = (await (await conectar({ pedidos, impresiones })).llamar()).texto;
+    assert.match(hoy, /impresiones \$300 en 1 pedido\./);
     assert.match(hoy, /Hace una semana, hasta la misma hora: digitales \$2\.000 en 1 pedido;/);
     const cerrado = (await (await conectar({ pedidos })).llamar({ fecha: "2026-12-15" })).texto;
     assert.match(cerrado, /Digitales: \$7\.000 en 2 pedidos/);

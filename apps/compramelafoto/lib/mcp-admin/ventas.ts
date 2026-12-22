@@ -46,17 +46,27 @@ type Rango = { gte: Date; lt: Date };
 const digitalesPagados = (createdAt: Rango) =>
   ({ status: "PAID", isTest: false, currency: "ARS", createdAt }) satisfies Prisma.OrderWhereInput;
 
+/** Lo que no está en pesos no se suma ni se calla: se avisa cuántos pedidos son. */
+export const avisoOtraMoneda = (n: number) =>
+  n > 0 ? [`Además, ${n} ${n === 1 ? "pedido" : "pedidos"} en otra moneda, fuera de los montos.`] : [];
+
 /**
  * Impresiones pagadas, sin las copias de un pedido digital (etiqueta `ALBUM_ORDER:`): son la misma
- * venta. La base no filtra por el comienzo de una etiqueta, así que se descartan acá.
+ * venta. Prisma no filtra una lista de etiquetas por cómo empiezan, así que no se puede sumar en la
+ * base: se descartan acá.
  */
 export async function impresionesPagadas(prisma: PrismaClient, where: Prisma.PrintOrderWhereInput) {
   const filas = await prisma.printOrder.findMany({
-    where: { ...where, paymentStatus: "PAID", currency: "ARS" },
-    select: { total: true, tags: true },
+    where: { ...where, paymentStatus: "PAID" },
+    select: { total: true, currency: true, tags: true },
   });
   const propias = filas.filter((f) => !f.tags.some((t) => t.startsWith("ALBUM_ORDER:")));
-  return { monto: propias.reduce((n, f) => n + f.total, 0), cantidad: propias.length };
+  const enPesos = propias.filter((f) => f.currency === "ARS");
+  return {
+    monto: enPesos.reduce((n, f) => n + f.total, 0),
+    cantidad: enPesos.length,
+    otraMoneda: propias.length - enPesos.length,
+  };
 }
 
 type Venta = { monto: number; cantidad: number };
@@ -155,9 +165,7 @@ export function registrarVentas(tool: McpServer["registerTool"], ctx: AdminTools
           `Digitales: ${enPedidos(monto, cantidad)}.`,
           `Impresiones: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
           `Hace una semana${esHoy ? ", hasta la misma hora" : ""}: digitales ${enPedidos(antes._sum.totalCents ?? 0, antes._count._all)}; impresiones ${enPedidos(impresionesAntes.monto, impresionesAntes.cantidad)}.`,
-          ...(otraMoneda > 0
-            ? [`Además, ${otraMoneda} ${otraMoneda === 1 ? "pedido" : "pedidos"} en otra moneda, fuera de los montos.`]
-            : []),
+          ...avisoOtraMoneda(otraMoneda + impresiones.otraMoneda),
           ...(await principales(prisma, porAlbum)),
         ].join("\n"),
       );

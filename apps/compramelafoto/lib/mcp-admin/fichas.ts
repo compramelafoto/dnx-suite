@@ -10,7 +10,7 @@ import { formatFechaAR, formatPesos } from "../mcp-tools/format";
 import { isSchoolAlbum } from "../preventa-canjeable/preventa-mode";
 import type { AdminToolsContext } from "./register-admin-tools";
 import { ANNOTATIONS, ESTADOS, fail, MOTIVOS, ok, OTRO_MOTIVO } from "./soporte";
-import { enPedidos, fotografoSeguro, impresionesPagadas, tituloSeguro } from "./ventas";
+import { avisoOtraMoneda, enPedidos, fotografoSeguro, impresionesPagadas, tituloSeguro } from "./ventas";
 
 const MAX_RESULTADOS = 10;
 const ROLES_FOTOGRAFO = ["PHOTOGRAPHER", "LAB_PHOTOGRAPHER"] as const;
@@ -22,6 +22,8 @@ const ESTADOS_PEDIDO: Record<string, string> = {
   REFUNDED: "Reembolsado",
   FAILED: "Falló el pago",
 };
+// `getStatusLabel` no lo tiene.
+const ESTADOS_IMPRESION: Partial<Record<string, string>> = { RETIRED: "Retirado" };
 const ORIGENES: Partial<Record<string, string>> = {
   PREVENTA_PACK: "Es un pack de preventa.",
   PACK_REDEMPTION: "Es el canje de un pack de preventa.",
@@ -47,6 +49,9 @@ function comoNumero(texto: string): number | null {
   const m = /^#?(\d{1,9})$/.exec(texto);
   return m ? Number(m[1]) : null;
 }
+
+/** Prisma no escapa los comodines de `LIKE`: sin esto, «100%» o «a_b» encuentran de más. */
+const literal = (texto: string) => texto.replace(/[\\%_]/g, "\\$&");
 
 const cortar = (lineas: string[]) =>
   lineas.length > MAX_RESULTADOS
@@ -138,7 +143,7 @@ async function fichaImpresion(prisma: PrismaClient, numero: number): Promise<str
     : null;
   const copias = p.items.reduce((n, i) => n + i.quantity, 0);
   return [
-    `Pedido de impresión #${p.id} · ${getStatusLabel(p.status)} (desde el ${fecha(p.statusUpdatedAt)}) · ${monto(p.total, p.currency)}`,
+    `Pedido de impresión #${p.id} · ${ESTADOS_IMPRESION[p.status] ?? getStatusLabel(p.status)} (desde el ${fecha(p.statusUpdatedAt)}) · ${monto(p.total, p.currency)}`,
     `Hecho el ${fecha(p.createdAt)}. ${copias} ${copias === 1 ? "copia" : "copias"}.`,
     `Pago: ${getStatusLabel(p.paymentStatus)}${p.mpPaymentId ? ` (Mercado Pago, pago ${p.mpPaymentId})` : ""}.`,
     ...(origen ? [`Es la copia para imprimir del pedido digital #${origen}: no es otra venta.`] : []),
@@ -188,18 +193,25 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     },
     async ({ texto }) => {
       const id = comoNumero(texto);
-      const albumes = await prisma.album.findMany({
-        where: {
-          OR: [
-            { title: { contains: texto, mode: "insensitive" } },
-            { publicSlug: { equals: texto, mode: "insensitive" } },
-            ...(id === null ? [] : [{ id }]),
-          ],
+      const buscar = (where: Prisma.AlbumWhereInput, take: number) =>
+        prisma.album.findMany({
+          where,
+          orderBy: { id: "desc" },
+          take,
+          select: { ...SELECT_ALBUM_CORTO, createdAt: true, deletedAt: true },
+        });
+      // El número o el código exacto va aparte y primero: entre muchos títulos podría quedar afuera.
+      const exactos = await buscar(
+        {
+          OR: [{ publicSlug: { equals: literal(texto), mode: "insensitive" } }, ...(id === null ? [] : [{ id }])],
         },
-        orderBy: { id: "desc" },
-        take: MAX_RESULTADOS + 1,
-        select: { ...SELECT_ALBUM_CORTO, createdAt: true, deletedAt: true },
-      });
+        MAX_RESULTADOS,
+      );
+      const porTitulo = await buscar(
+        { title: { contains: literal(texto), mode: "insensitive" }, id: { notIn: exactos.map((a) => a.id) } },
+        MAX_RESULTADOS + 1 - exactos.length,
+      );
+      const albumes = [...exactos, ...porTitulo];
       if (albumes.length === 0) return ok("No encontré álbumes con ese texto.");
       const lineas = albumes.map(
         (a) =>
@@ -234,13 +246,15 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
         },
       });
       if (!a) return ok(`No encontré el álbum #${numero}.`);
-      const [fotos, ventas] = await Promise.all([
+      const pagados = { albumId: numero, status: "PAID", isTest: false } satisfies Prisma.OrderWhereInput;
+      const [fotos, ventas, otraMoneda] = await Promise.all([
         prisma.photo.count({ where: { albumId: numero, isRemoved: false } }),
         prisma.order.aggregate({
-          where: { albumId: numero, status: "PAID", isTest: false, currency: "ARS" },
+          where: { ...pagados, currency: "ARS" },
           _sum: { totalCents: true },
           _count: { _all: true },
         }),
+        prisma.order.count({ where: { ...pagados, currency: { not: "ARS" } } }),
       ]);
       return ok(
         [
@@ -251,6 +265,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           `Visibilidad: ${visibilidad(a)}. De prueba: ${siNo(a.isTest)}. Escolar: ${siNo(isSchoolAlbum(a))}.`,
           `Fotos: ${fotos}.`,
           `Ventas digitales: ${enPedidos(ventas._sum.totalCents ?? 0, ventas._count._all)}.`,
+          ...avisoOtraMoneda(otraMoneda),
         ].join("\n"),
       );
     },
@@ -267,19 +282,26 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     async ({ texto }) => {
       if (texto.includes("@")) return fail("No busco por correo. Probá con el nombre, el estudio o el número.");
       const id = comoNumero(texto);
-      const usuarios = await prisma.user.findMany({
-        where: {
-          role: { in: [...ROLES_FOTOGRAFO] },
+      const buscar = (where: Prisma.UserWhereInput, take: number) =>
+        prisma.user.findMany({
+          where: { role: { in: [...ROLES_FOTOGRAFO] }, ...where },
+          orderBy: { id: "asc" },
+          take,
+          select: { ...SELECT_FOTOGRAFO, isBlocked: true },
+        });
+      // El número exacto primero, como en `buscar_album`.
+      const exactos = id === null ? [] : await buscar({ id }, 1);
+      const porNombre = await buscar(
+        {
           OR: [
-            { name: { contains: texto, mode: "insensitive" } },
-            { companyName: { contains: texto, mode: "insensitive" } },
-            ...(id === null ? [] : [{ id }]),
+            { name: { contains: literal(texto), mode: "insensitive" } },
+            { companyName: { contains: literal(texto), mode: "insensitive" } },
           ],
+          id: { notIn: exactos.map((u) => u.id) },
         },
-        orderBy: { id: "asc" },
-        take: MAX_RESULTADOS + 1,
-        select: { ...SELECT_FOTOGRAFO, isBlocked: true },
-      });
+        MAX_RESULTADOS + 1 - exactos.length,
+      );
+      const usuarios = [...exactos, ...porNombre];
       if (usuarios.length === 0) return ok("No encontré fotógrafos con ese texto.");
       const lineas = usuarios.map((u) => `${fotografoSeguro(u)}${u.isBlocked ? " · bloqueado" : ""}`);
       return ok(cortar(lineas).join("\n"));
@@ -301,13 +323,15 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
         select: { ...SELECT_FOTOGRAFO, role: true, isBlocked: true, createdAt: true },
       });
       if (!u) return ok(`No encontré el fotógrafo #${numero}.`);
-      const [albumes, digitales, impresiones] = await Promise.all([
+      const pagados = { album: { userId: numero }, status: "PAID", isTest: false } satisfies Prisma.OrderWhereInput;
+      const [albumes, digitales, otraMoneda, impresiones] = await Promise.all([
         prisma.album.count({ where: { userId: numero, deletedAt: null } }),
         prisma.order.aggregate({
-          where: { album: { userId: numero }, status: "PAID", isTest: false, currency: "ARS" },
+          where: { ...pagados, currency: "ARS" },
           _sum: { totalCents: true },
           _count: { _all: true },
         }),
+        prisma.order.count({ where: { ...pagados, currency: { not: "ARS" } } }),
         impresionesPagadas(prisma, { photographerId: numero }),
       ]);
       return ok(
@@ -317,6 +341,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           `Álbumes: ${albumes}.`,
           `Ventas digitales: ${enPedidos(digitales._sum.totalCents ?? 0, digitales._count._all)}.`,
           `Impresiones: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
+          ...avisoOtraMoneda(otraMoneda + impresiones.otraMoneda),
         ].join("\n"),
       );
     },

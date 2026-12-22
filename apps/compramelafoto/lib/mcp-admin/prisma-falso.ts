@@ -28,7 +28,16 @@ function proyectar(fila: Fila, select: unknown): Fila {
   return salida;
 }
 
-const OPERADORES = ["in", "not", "gte", "gt", "lt", "contains", "equals", "mode", "path"];
+const OPERADORES = ["in", "notIn", "not", "gte", "gt", "lt", "contains", "equals", "mode", "path"];
+
+/** `LIKE` de Postgres: `%` y `_` son comodines salvo que vengan con `\` delante. Prisma no los escapa. */
+function like(texto: string, patron: string): boolean {
+  const regex = patron.replace(/\\(.)|([%_])|([.*+?^${}()|[\]\\])/g, (_, literal, comodin, especial) => {
+    if (comodin) return comodin === "%" ? ".*" : ".";
+    return (literal ?? especial).replace(/[.*+?^${}()|[\]\\]/, "\\$&");
+  });
+  return new RegExp(`^${regex}$`, "s").test(texto);
+}
 
 /**
  * Entiende las condiciones que usan las herramientas: igual, `in`, `not`, fechas, textos
@@ -48,11 +57,13 @@ function cumple(fila: Fila, where: Fila = {}): boolean {
     return Object.entries(condiciones).every(([op, x]) => {
       if (op === "in") return (x as unknown[]).includes(v);
       if (op === "not") return v !== x;
+      if (op === "notIn") return !(x as unknown[]).includes(v);
       if (op === "gte") return (v as Date) >= (x as Date);
       if (op === "gt") return (v as Date) > (x as Date);
       if (op === "lt") return (v as Date) < (x as Date);
-      if (op === "contains") return v != null && comparable(v).includes(comparable(x));
-      if (op === "equals") return v != null && comparable(v) === comparable(x);
+      if (op === "contains") return v != null && like(comparable(v), `%${comparable(x)}%`);
+      // Sin distinguir mayúsculas Prisma usa `ILIKE`, así que también hay comodines.
+      if (op === "equals") return v != null && (mode === "insensitive" ? like(comparable(v), comparable(x)) : v === x);
       throw new Error(`condición sin simular: ${op}`);
     });
   });
