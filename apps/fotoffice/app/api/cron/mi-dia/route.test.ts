@@ -1,0 +1,74 @@
+import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const H = vi.hoisted(() => ({
+  auth: vi.fn(),
+  espacios: [] as { workspaceId: string; encendido: boolean; encendidoDesde: Date | null }[],
+  sincronizar: vi.fn(),
+  enviar: vi.fn(),
+}));
+vi.mock("@/lib/security/cron-auth", () => ({ isAuthorizedCronRequest: H.auth }));
+vi.mock("@repo/db", () => ({ prisma: { fotofficeMiDiaAjustes: { findMany: async () => H.espacios } } }));
+vi.mock("@/lib/mi-dia/sincronizar", () => ({ sincronizarTareas: H.sincronizar }));
+vi.mock("@/lib/mi-dia/telegram", () => ({ enviarResumenes: H.enviar }));
+
+const R = await import("./route");
+const req = () => new Request("https://x.test/api/cron/mi-dia", { headers: { authorization: "Bearer s" } });
+const ENCENDIDO = new Date("2026-12-20T00:00:00.000Z");
+
+beforeEach(() => {
+  H.auth.mockReset().mockReturnValue(true);
+  H.espacios = [
+    { workspaceId: "ws-1", encendido: true, encendidoDesde: ENCENDIDO },
+    { workspaceId: "ws-2", encendido: true, encendidoDesde: ENCENDIDO },
+  ];
+  H.sincronizar.mockReset().mockResolvedValue({ creadas: 1, movidas: 0 });
+  H.enviar.mockReset().mockResolvedValue({ enviados: 1, fallidos: 0 });
+});
+
+describe("cron de «Mi día»", () => {
+  it("sin autorización: 401 y no toca nada", async () => {
+    H.auth.mockReturnValue(false);
+    expect((await R.GET(req())).status).toBe(401);
+    expect((await R.POST(req())).status).toBe(401);
+    expect(H.sincronizar).not.toHaveBeenCalled();
+    expect(H.enviar).not.toHaveBeenCalled();
+  });
+
+  it("acepta el secreto del cron de Vercel y el propio de FOTOFFICE", async () => {
+    await R.GET(req());
+    expect(H.auth.mock.calls[0]![0]).toMatchObject({ authorizationHeader: "Bearer s" });
+    expect(H.auth.mock.calls[0]![0].allowedSecrets).toHaveLength(2);
+  });
+
+  it("en cada espacio encendido sincroniza primero y después manda; devuelve sólo contadores", async () => {
+    const orden: string[] = [];
+    H.sincronizar.mockImplementation(async (ws: string) => (orden.push(`sync ${ws}`), { creadas: 1, movidas: 2 }));
+    H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
+    const r = await (await R.GET(req())).json();
+    expect(orden).toEqual(["sync ws-1", "enviar ws-1", "sync ws-2", "enviar ws-2"]);
+    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, errores: 0 });
+  });
+
+  it("un espacio que falla no frena a los demás", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    H.sincronizar.mockImplementation(async (ws: string) => {
+      if (ws === "ws-1") throw new Error("se cayó");
+      return { creadas: 0, movidas: 0 };
+    });
+    H.enviar.mockImplementation(async (ws: string) => {
+      if (ws === "ws-1") throw new Error("se cayó");
+      return { enviados: 3, fallidos: 1 };
+    });
+    const r = await (await R.GET(req())).json();
+    expect(r).toMatchObject({ ok: true, espacios: 2, enviados: 3, fallidos: 1, errores: 2 });
+    expect(H.enviar).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    log.mockRestore();
+  });
+
+  it("maxDuration 300 y está en vercel.json cada 15 minutos", () => {
+    expect(R.maxDuration).toBe(300);
+    const cfg = JSON.parse(readFileSync(new URL("../../../../vercel.json", import.meta.url), "utf8")) as { crons: { path: string; schedule: string }[] };
+    expect(cfg.crons.find((c) => c.path === "/api/cron/mi-dia")?.schedule).toBe("*/15 * * * *");
+  });
+});

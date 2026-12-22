@@ -10,6 +10,7 @@ const H = vi.hoisted(() => ({
   workspace: { id: "ws-1", name: "DNX" } as { id: string; name: string } | null,
   rol: "STAFF" as string | null,
   revalidadas: [] as string[],
+  enlace: vi.fn(),
 }));
 
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
@@ -17,8 +18,9 @@ vi.mock("next/cache", () => ({ revalidatePath: (ruta: string) => H.revalidadas.p
 vi.mock("@/lib/auth", () => ({ getAuthUser: async () => H.usuario }));
 vi.mock("@/lib/workspace", () => ({ resolveActiveWorkspace: async () => H.workspace }));
 vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: async () => H.rol }));
+vi.mock("@/lib/mi-dia/telegram", () => ({ generarEnlaceTelegram: H.enlace }));
 
-const { tildarDesdeMiDia, noAplicaDesdeMiDia } = await import("./acciones");
+const { tildarDesdeMiDia, noAplicaDesdeMiDia, conectarTelegram } = await import("./acciones");
 
 const WS = "ws-1";
 const YO = 7;
@@ -145,5 +147,28 @@ describe("noAplicaDesdeMiDia", () => {
     tarea("t1", { noAplicaAt: antes, noAplicaByUserId: OTRA });
     expect(await noAplicaDesdeMiDia("t1")).toEqual({ ok: true });
     expect(fila("t1")).toMatchObject({ noAplicaAt: antes, noAplicaByUserId: OTRA });
+  });
+});
+
+describe("conectarTelegram", () => {
+  it("prepara el enlace para quien está en sesión, en su espacio activo", async () => {
+    H.enlace.mockReset().mockResolvedValue("https://t.me/dnx_agentes_bot?start=ABCDEFGH23");
+    expect(await conectarTelegram()).toEqual({ ok: true, enlace: "https://t.me/dnx_agentes_bot?start=ABCDEFGH23" });
+    expect(H.enlace).toHaveBeenCalledWith(WS, YO);
+  });
+
+  it("sin sesión o con «Mi día» apagado no hay enlace", async () => {
+    H.enlace.mockReset();
+    H.usuario = null;
+    expect(await conectarTelegram()).toEqual({ ok: false, error: "No tenés permiso para hacer esto." });
+    H.usuario = { id: YO };
+    B.datos.fotofficeMiDiaAjustes[0]!.encendido = false;
+    expect(await conectarTelegram()).toEqual({ ok: false, error: "«Mi día» no está encendido." });
+    expect(H.enlace).not.toHaveBeenCalled();
+  });
+
+  it("sin bot de agentes conectado lo explica", async () => {
+    H.enlace.mockReset().mockResolvedValue(null);
+    expect(await conectarTelegram()).toMatchObject({ ok: false, error: expect.stringContaining("bot de Telegram") });
   });
 });

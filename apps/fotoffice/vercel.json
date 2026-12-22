@@ -151,6 +151,10 @@
     {
       "path": "/api/cron/registro-docente-ia",
       "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/mi-dia",
+      "schedule": "*/15 * * * *"
     }
   ]
 }

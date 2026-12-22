@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import type { ItemMiDia, MiDia } from "@/lib/mi-dia/vista";
-import { noAplicaDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { conectarTelegram, noAplicaDesdeMiDia, tildarDesdeMiDia } from "./acciones";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro) y las acciones de
 // servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
@@ -207,9 +207,62 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
           <section aria-label="Mis ventas del mes" className="fo-card">
             <p className="text-sm font-medium text-[var(--fo-text)]">{ventas}</p>
           </section>
+
+          <Telegram conectado={datos.telegramConectado} />
         </aside>
       </div>
     </div>
+  );
+}
+
+/** «Conectar Telegram»: pide un enlace al bot y lo ofrece para abrir (vale 30 minutos). */
+function Telegram({ conectado }: { conectado: boolean }) {
+  const [pendiente, iniciar] = useTransition();
+  const [enlace, setEnlace] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  if (conectado) {
+    return (
+      <section aria-label="Telegram" className="fo-card">
+        <p className="text-sm font-medium text-[var(--fo-text)]">Telegram conectado ✓</p>
+      </section>
+    );
+  }
+
+  function pedirEnlace() {
+    setError(null);
+    iniciar(async () => {
+      try {
+        const r = await conectarTelegram();
+        if (r.ok) setEnlace(r.enlace);
+        else setError(r.error);
+      } catch {
+        setError("No se pudo preparar el enlace de Telegram. Probá de nuevo.");
+      }
+    });
+  }
+
+  return (
+    <section aria-label="Telegram" className="fo-card space-y-2">
+      <p className="text-sm text-[var(--fo-text)]">Recibí tu resumen del día por Telegram cuando empieza tu horario.</p>
+      {enlace ? (
+        <>
+          <a href={enlace} target="_blank" rel="noopener noreferrer" className="fo-btn fo-btn-primary inline-block text-sm">
+            Abrir Telegram
+          </a>
+          <p className="text-xs text-[var(--fo-muted)]">En Telegram tocá «Iniciar». El enlace vale 30 minutos.</p>
+        </>
+      ) : (
+        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={pedirEnlace}>
+          Conectar Telegram
+        </button>
+      )}
+      {error ? (
+        <p role="alert" className="text-sm text-[var(--fo-danger)]">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

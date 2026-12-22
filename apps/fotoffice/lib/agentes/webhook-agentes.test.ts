@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@repo/db", () => ({ prisma: {} }));
+const P = vi.hoisted(() => ({ updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })) }));
+vi.mock("@repo/db", () => ({ prisma: { fotofficeTelegramPersona: { updateMany: P.updateMany } } }));
+vi.mock("@/lib/mi-dia/datos", () => ({ cargarMiDia: vi.fn() }));
 vi.mock("./periodista/flujo", () => ({
   correrPeriodista: vi.fn(),
   publicarPropuesta: vi.fn(),
@@ -108,6 +110,60 @@ describe("procesarUpdateAgentes", () => {
     const sinToken = deps();
     await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`), { ...sinToken.d, token: null });
     expect(sinToken.d.publicar).not.toHaveBeenCalled();
+  });
+
+  describe("/start de una persona («Mi día»)", () => {
+    const start = (codigo: string | null, chatPrivado = true) => ({ tipo: "START" as const, chatId: "777", chatPrivado, codigo, nombre: "Cami" });
+
+    it("con un código vigente de persona vincula a la persona y no toca el canal de agentes", async () => {
+      P.updateMany.mockReset().mockResolvedValueOnce({ count: 1 });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("PERS234567"), d);
+      expect(P.updateMany).toHaveBeenCalledOnce();
+      const arg = P.updateMany.mock.calls[0]![0] as { where: Record<string, unknown>; data: Record<string, unknown> };
+      // El código es de un solo uso: sólo se toma si sigue guardado y vigente, y se borra al vincular.
+      expect(arg.where).toMatchObject({ linkCode: "PERS234567", linkCodeExpiresAt: { gt: expect.any(Date) } });
+      expect(arg.data).toMatchObject({ chatId: "777", chatNombre: "Cami", linkCode: null, linkCodeExpiresAt: null });
+      expect(d.vincular).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["sendMessage"]);
+      expect(api.llamadas[0]!.cuerpo).toMatchObject({ chat_id: "777", text: "Listo, vas a recibir acá tu resumen de cada día." });
+    });
+
+    it("con el código del canal sigue vinculando el canal, como antes", async () => {
+      P.updateMany.mockReset().mockResolvedValueOnce({ count: 0 });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("CANAL23456"), d);
+      expect(d.vincular).toHaveBeenCalledOnce();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("un código vencido, usado o inventado no vincula a nadie", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("USADO23456"), d);
+      expect(api.llamadas).toHaveLength(0);
+      // Pasa al canal de agentes, que con un código que no es el suyo no hace nada.
+      expect(d.vincular).toHaveBeenCalledOnce();
+    });
+
+    it("en un grupo o sin código ni se busca la persona", async () => {
+      P.updateMany.mockReset();
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("PERS234567", false), d);
+      await procesarUpdateAgentes(canal, start(null), d);
+      expect(P.updateMany).not.toHaveBeenCalled();
+      expect(d.vincular).toHaveBeenCalledTimes(2);
+    });
+
+    it("si falla la base de las personas, el canal de agentes se vincula igual", async () => {
+      P.updateMany.mockReset().mockRejectedValueOnce(new Error("falta la tabla"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("CANAL23456"), d);
+      expect(d.vincular).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
+    });
   });
 
   describe("Vendedor (ve:)", () => {
