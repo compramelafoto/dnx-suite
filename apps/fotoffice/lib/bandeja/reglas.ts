@@ -201,11 +201,13 @@ export function esDisponible(chat: EstadoChat): boolean {
 /**
  * El bot marca una consulta de evento como disponible para el equipo y SIGUE atendiendo (cambio del
  * 21/12): el chat queda en `BOT`, sin asignado, y aparece en Disponibles hasta que alguien la tome.
- * Sólo si el bot la está atendiendo y todavía no estaba marcada; si no, `null` (nada que contar).
- * El llamador trunca `motivo` a 300.
+ * Sólo si el bot la está atendiendo; si no, `null`. Si ya estaba marcada no cambia nada del chat
+ * (parche vacío) pero deja «Pendiente para el equipo: <motivo>», así el equipo ve lo que quedó sin
+ * resolver. El llamador trunca `motivo` a 300.
  */
 export function alMarcarDisponible(chat: EstadoChat, motivo: string, ahora: Date): ResultadoRegla | null {
-  if (chat.motivoPase === "EVENTO" || chat.asignadoUserId !== null || !atiendeElBot(chat, ahora)) return null;
+  if (chat.asignadoUserId !== null || !atiendeElBot(chat, ahora)) return null;
+  if (chat.motivoPase === "EVENTO") return { parche: {}, sistema: { texto: `Pendiente para el equipo: ${motivo}` } };
   return {
     parche: { estado: "BOT", botPausadoHasta: null, motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null },
     sistema: { texto: `El bot marcó la consulta como disponible para el equipo: ${motivo}` },

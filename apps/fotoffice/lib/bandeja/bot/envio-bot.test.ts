@@ -127,10 +127,28 @@ describe("pasarAPersona", () => {
     expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona (Eve): retira su VHS en Lavalle");
   });
 
-  it("un pase común nunca queda como consulta de evento (borra un motivoPase viejo)", async () => {
-    const { chatId } = await escenario({ motivoPase: "EVENTO" });
-    await pasarAPersona("w1", chatId, "reclamo", AHORA, "atencion", { responsable: async () => null });
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, motivoPase: null });
+  it("un pase común nunca queda como consulta de evento", async () => {
+    const { chatId } = await escenario({ estado: "BOT" });
+    await pasarAPersona("w1", chatId, "reclamo", AHORA, "atencion", { responsable: async () => ({ userId: 3, nombre: "Ana" }) });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, motivoPase: null });
+  });
+
+  it("una consulta marcada en Disponibles (tope, falla del bot…) queda HUMANO sin asignar y sigue en Disponibles", async () => {
+    const { chatId } = await escenario({ estado: "BOT", motivoPase: "EVENTO" });
+    await pasarAPersona("w1", chatId, "el bot no pudo responder", AHORA, "atencion", { responsable: async () => ({ userId: 3, nombre: "Ana" }) });
+    const chat = chats()[0];
+    expect(chat).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO" });
+    expect(chat.derivadoSinVerUserId ?? null).toBeNull();
+    expect(esDisponible(chat as unknown as EstadoChat)).toBe(true);
+    expect(atiendeElBot(chat as unknown as EstadoChat, AHORA)).toBe(false);
+    expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona: el bot no pudo responder");
+  });
+
+  it("si mientras tanto alguien tomó el chat, no lo toca", async () => {
+    const { chatId } = await escenario({ estado: "HUMANO", asignadoUserId: 5, motivoPase: "EVENTO", vendedorUserId: 5, tomadoEn: hace(1) });
+    await pasarAPersona("w1", chatId, "el bot no pudo responder", AHORA, "atencion", { responsable: async () => ({ userId: 3, nombre: "Ana" }) });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 5, motivoPase: "EVENTO", vendedorUserId: 5 });
+    expect(mensajes().some((m) => m.direccion === "SISTEMA")).toBe(false);
   });
 });
 
@@ -167,13 +185,19 @@ describe("marcarDisponible", () => {
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
   });
 
-  it("si ya estaba marcada no hace nada: ni otro SISTEMA ni otro resumen", async () => {
+  it("si ya estaba marcada deja «Pendiente para el equipo» sin rehacer el resumen", async () => {
     const { chatId } = await escenario({ estado: "BOT", asignadoUserId: null });
     const resumir = vi.fn(async () => null);
     await marcarDisponible("w1", chatId, "boda", AHORA, { resumir });
-    await marcarDisponible("w1", chatId, "boda otra vez", new Date(AHORA.getTime() + 1000), { resumir });
-    expect(mensajes().filter((m) => m.direccion === "SISTEMA")).toHaveLength(1);
+    await marcarDisponible("w1", chatId, "y".repeat(400), new Date(AHORA.getTime() + 1000), { resumir });
+    const sis = mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => String(m.texto));
+    expect(sis).toHaveLength(2);
+    expect(sis[1].startsWith("Pendiente para el equipo: yyy")).toBe(true);
+    expect(sis[1].length).toBeLessThanOrEqual(300);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(resumir).toHaveBeenCalledTimes(1);
   });
 
   it("si mientras tanto la tomó una persona, no la toca", async () => {

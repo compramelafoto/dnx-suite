@@ -233,8 +233,8 @@ describe("consultas de eventos disponibles", () => {
     expect(atiendeElBot(despues, AHORA)).toBe(true);
   });
 
-  it("marcarla otra vez no hace nada (sin otro SISTEMA); tampoco si ya la tiene alguien o no la atiende el bot", () => {
-    expect(alMarcarDisponible(chat({ motivoPase: "EVENTO" }), "otra vez", AHORA)).toBeNull();
+  it("marcarla otra vez no cambia el chat pero deja «Pendiente para el equipo»; nada si ya la tiene alguien o no la atiende el bot", () => {
+    expect(alMarcarDisponible(chat({ motivoPase: "EVENTO" }), "pidió otra fecha", AHORA)).toEqual({ parche: {}, sistema: { texto: "Pendiente para el equipo: pidió otra fecha" } });
     expect(alMarcarDisponible(chat({ estado: "HUMANO", asignadoUserId: 4 }), "x", AHORA)).toBeNull();
     expect(alMarcarDisponible(chat({ estado: "HUMANO", botPausadoHasta: h(2) }), "x", AHORA)).toBeNull();
     expect(alMarcarDisponible(chat({ botExcluido: true }), "x", AHORA)).toBeNull();

@@ -144,7 +144,7 @@ export type PaseDelTurno = { persona: Vendedora | null; motivo: string; evento: 
  * 21/12): la sigue atendiendo él, sin avisarle nada al cliente (pedido de Daniel).
  */
 export const INSTRUCCION_SIGUE_EL_BOT =
-  "La consulta quedó anotada. Seguí atendiendo vos al cliente como siempre y respondé todo lo que puedas. No le digas que pasás o derivás la consulta, ni que le va a escribir otra persona.";
+  "La consulta quedó anotada. Seguí atendiendo vos al cliente como siempre y respondé todo lo que puedas. No le digas que pasás o derivás la consulta, ni que le va a escribir otra persona, ni le prometas que se lo confirmás más tarde. Si algo no lo podés responder, decíselo con naturalidad y seguí con lo que sí podés (por ejemplo, los datos del evento que falten).";
 
 export type DatosTransferencia = { alias: string | null; cbuCvu: string | null; titular: string | null; banco: string | null; cuit: string | null };
 
@@ -808,7 +808,7 @@ export function herramientasDeAtencion(
     defineTool({
       name: "pasar_a_persona",
       description:
-        "Deja el chat para que lo atienda una persona del estudio. Usala para cotizaciones de eventos cuando preparar_presupuesto no las arma; reclamos; facturas (con los datos ya pedidos); cuando el cliente pide hablar con alguien; o cuando no sabés la respuesta. Después de usarla, no le digas al cliente que lo derivás ni que le va a escribir otra persona: decile algo como \"Dejame chequearlo y te confirmo en un ratito.\"",
+        "Deja el chat para que lo atienda una persona del estudio. Usala para cotizaciones de eventos cuando preparar_presupuesto no las arma; reclamos; facturas (con los datos ya pedidos); cuando el cliente pide hablar con alguien; o cuando no sabés la respuesta. Después de usarla, no le digas al cliente que lo derivás ni que le va a escribir otra persona: decile algo como \"Dejame chequearlo y te confirmo en un ratito.\" (salvo que la herramienta te conteste que sigas atendiendo vos: entonces no prometas nada para más tarde).",
       input: z.object({
         motivo: z.string().min(3).max(200),
         evento: z.boolean().optional().describe("true si la charla es por la cobertura de un evento o una sesión (XV, boda, cumpleaños, bautismo, comunión, empresa, book)."),
@@ -840,7 +840,7 @@ export function herramientasDeAtencion(
         if (evento) {
           if (await quedanDisponibles()) {
             pase = { persona: null, motivo: motivo.trim(), evento: true };
-            return { ok: true, message: `Listo: ${INSTRUCCION_SIGUE_EL_BOT} Si hay algo que no podés resolver ahora, decile algo como "Dejame chequearlo y te confirmo en un ratito."` };
+            return { ok: true, message: `Listo: ${INSTRUCCION_SIGUE_EL_BOT}` };
           }
           const persona = await deps.vendedora(workspaceId).catch(() => null);
           if (persona) {

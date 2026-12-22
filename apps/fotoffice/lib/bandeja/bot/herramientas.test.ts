@@ -561,7 +561,8 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
     expect(ev.pedidoDePersona()).toBeNull();
     expect(r.message).toContain(INSTRUCCION_SIGUE_EL_BOT);
     expect(r.message).toContain("Seguí atendiendo vos al cliente");
-    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "pasa al equipo", "Giuli"]) {
+    expect(r.message).toContain("ni le prometas que se lo confirmás más tarde");
+    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "pasa al equipo", "Giuli", "te confirmo", "ratito"]) {
       expect(r.message).not.toContain(prohibido);
     }
 

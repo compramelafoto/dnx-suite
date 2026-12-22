@@ -229,3 +229,10 @@ pueda y que en cualquier momento el vendedor lo tome». Vale sólo para el modo 
   sin asignado, sin plazo y sin vendedora. Vuelve a Disponibles y el bot retoma.
 - **Resolver**, **Devolver al bot**, **Derivar al bot** y «#bot» desde el celular borran
   `motivoPase`: la sacan de Disponibles (aunque el bot ya la estuviera atendiendo).
+- **Marcar otra vez** una consulta ya marcada no cambia el chat ni rehace el resumen, pero deja el
+  SISTEMA «Pendiente para el equipo: <motivo>». El bot no le promete al cliente que alguien le
+  confirma o le escribe después: sigue ayudando con lo que puede.
+- **Otros pases del bot** (tope diario de respuestas, falla del bot, comprobante, «no es un cliente»,
+  pase común) sobre una consulta marcada y libre: queda `HUMANO`, sin asignar, sin pausa y con
+  `motivoPase = "EVENTO"` (sigue en Disponibles, con el bot callado). Si mientras tanto alguien tomó
+  el chat, no se toca.

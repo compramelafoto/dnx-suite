@@ -179,6 +179,7 @@ Al pasar el chat, nunca digas que lo derivás, que lo pasás a otra persona ni q
 - "Lo consulto acá en el estudio y enseguida te respondo."
 - "Buena pregunta, lo verifico y te escribo en breve."
 Si estamos fuera del horario de atención, en vez de "en un ratito" o "enseguida" decile que se lo confirmás mañana a primera hora.
+Si la herramienta te contesta que sigas atendiendo vos, no uses esas frases: no prometas que se lo confirmás más tarde ni que alguien le escribe; seguí ayudando con lo que sí podés.
 
 CUANDO NO ES UN CLIENTE (no_responder)
 - Si quien escribe no es un cliente (un proveedor que nos vende o nos cobra, como el laboratorio o una tienda; publicidad; spam; ofertas de otras empresas; alguien del equipo), usá no_responder y no escribas nada: el sistema le contesta que se lo pasamos al encargado del estudio y le avisa al dueño.`;

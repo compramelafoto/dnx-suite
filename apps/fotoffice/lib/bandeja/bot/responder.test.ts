@@ -185,7 +185,7 @@ describe("responderConBot", () => {
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
   });
 
-  it("consultas DISPONIBLES: con el chat ya marcado, el bot sigue contestando y marcarlo otra vez no deja otro SISTEMA", async () => {
+  it("consultas DISPONIBLES: con el chat ya marcado, el bot sigue contestando y marcarlo otra vez deja «Pendiente para el equipo»", async () => {
     const chatId = await chatCon(["Y el paquete Intermedio qué incluye?"]);
     await P.fotofficeWaChat.update({ where: { id: chatId }, data: { motivoPase: "EVENTO" } });
     const t = turnoQue("Incluye la cobertura completa. ¿Te paso la cotización?", [
@@ -194,8 +194,15 @@ describe("responderConBot", () => {
     const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const };
     expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir: vi.fn(async () => null) }))).toBe("respondio");
     expect(mensajes().filter((m) => m.autor === "BOT").map((m) => m.texto)).toEqual(["Incluye la cobertura completa. ¿Te paso la cotización?"]);
-    expect(mensajes().filter((m) => m.direccion === "SISTEMA")).toHaveLength(0);
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Pendiente para el equipo: sigue preguntando por la boda"]);
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
+  });
+
+  it("consultas DISPONIBLES: una marcada que llega al tope diario queda en Disponibles con el bot callado", async () => {
+    USO.actual = { mensajesHoyPersona: 60, gastoMesGlobal: 0, gastoMesWorkspace: 0 };
+    const chatId = await chatCon(["hola"], { estado: "BOT", motivoPase: "EVENTO" });
+    expect(await responderConBot(chatId, deps(turnoQue("¡Hola!").fn))).toBe("derivo");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO" });
   });
 
   it("el pase de CompraMeLaFoto va al dueño y no queda como consulta de evento", async () => {
