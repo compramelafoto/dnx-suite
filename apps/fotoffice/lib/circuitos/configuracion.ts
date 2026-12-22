@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
 import { puede } from "@/lib/access/policy";
+import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
 import { CLASES, ESTADOS_CAPTACION, EVENTOS, type Clase, type Evento } from "./constantes";
 import { esFaseDeGrupo, esGrupo, grupoDe, type Grupo } from "@/lib/proyectos/grupos-puro";
@@ -554,7 +555,7 @@ export async function guardarTareasModelo(ctx: CtxConfiguracion, stageId: string
 
     const existentes = await tx.fotofficeStageTaskTemplate.findMany({
       where: { stageId: etapa.id },
-      select: { id: true, rolUserId: true, rolParticipanteId: true },
+      select: { id: true, ancla: true, rolUserId: true, rolParticipanteId: true },
     });
     const existentePorId = new Map(existentes.map((t) => [t.id, t]));
     const usados = new Set<string>();
@@ -563,6 +564,17 @@ export async function guardarTareasModelo(ctx: CtxConfiguracion, stageId: string
       if (id) usados.add(id);
       return { ...f, id };
     });
+
+    // Con «Mi día» apagado nadie crea las ancladas a otra cosa que la etapa: no se puede elegir
+    // una (la tarea dejaría de crearse sin aviso). La que ya la tenía se guarda igual sin cambiarla.
+    const anclaNueva = conId.some((f) => f.tarea.ancla !== "ETAPA" && (f.id === null || (existentePorId.get(f.id)!.ancla ?? "ETAPA") !== f.tarea.ancla));
+    if (anclaNueva) {
+      const ajustes = await tx.fotofficeMiDiaAjustes.findUnique({
+        where: { workspaceId: ctx.workspaceId },
+        select: { encendido: true, encendidoDesde: true },
+      });
+      if (!estaEncendido(ajustes)) return falla(M.anclaSinMiDia);
+    }
 
     // La persona y el participante se eligen entre los del workspace; el que ya tenía la misma
     // tarea se acepta aunque ya no esté (guardar sin cambiarlo no bloquea la etapa).

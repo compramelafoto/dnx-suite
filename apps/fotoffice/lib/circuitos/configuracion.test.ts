@@ -359,6 +359,34 @@ describe("tareas modelo de «Mi día»: cuándo vence y quién la hace", () => {
     B.agregar("fotofficeProyectoRol", { id: "rol-foto", workspaceId: "ws-1", name: "Fotógrafo" });
     B.agregar("fotofficeProyectoRol", { id: "rol-ajeno", workspaceId: "ws-2", name: "Fotógrafo" });
   };
+  // Las anclas distintas de ETAPA sólo se pueden elegir con «Mi día» encendido (ver la prueba de apagado).
+  beforeEach(() => {
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: "ws-1", encendido: true, encendidoDesde: new Date("2026-12-22T00:00:00Z") });
+  });
+
+  it("con «Mi día» apagado no se puede elegir otro vencimiento que «al entrar a la etapa»", async () => {
+    const ajustes = B.datos.fotofficeMiDiaAjustes[0]!;
+    // Guardada con «Mi día» encendido, antes de apagarlo.
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", days: -7 }])).toEqual({ ok: true });
+    const id = modelos("w1")[0]!.id as string;
+    ajustes.encendido = false;
+    expect(M.anclaSinMiDia).toBe("Encendé «Mi día» en Equipo para usar este vencimiento.");
+    for (const ancla of ["EVENTO", "AL_CREAR", "ANUAL"]) {
+      expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla }]), ancla).toEqual({ ok: false, error: M.anclaSinMiDia });
+    }
+    // Cambiarle el ancla a la que ya la tenía tampoco.
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, id, ancla: "AL_CREAR" }])).toEqual({ ok: false, error: M.anclaSinMiDia });
+    expect(modelos("w1").map((t) => [t.id, t.ancla])).toEqual([[id, "EVENTO"]]);
+    // La que ya la tenía se guarda sin cambiarla, junto a una nueva de etapa.
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, id, ancla: "EVENTO", days: -7 }, { ...T, title: "Otra", ancla: "ETAPA" }])).toEqual({ ok: true });
+    expect(modelos("w1").map((t) => t.ancla)).toEqual(["EVENTO", "ETAPA"]);
+    // Sin fecha de encendido cuenta como apagado; sin ajustes, también.
+    Object.assign(ajustes, { encendido: true, encendidoDesde: null });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "AL_CREAR" }])).toEqual({ ok: false, error: M.anclaSinMiDia });
+    B.datos.fotofficeMiDiaAjustes.length = 0;
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "AL_CREAR" }])).toEqual({ ok: false, error: M.anclaSinMiDia });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "ETAPA" }])).toEqual({ ok: true });
+  });
 
   it("días antes del evento sólo con ancla EVENTO o SI_NO_HECHO", async () => {
     expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -7, ancla: "ETAPA" }])).toEqual({ ok: false, error: M.diasAntesDelEvento });

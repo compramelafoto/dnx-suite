@@ -481,10 +481,9 @@ function TareasModelo({ e, venta, equipo, participantes }: { e: EtapaConfig; ven
         </button>
       </div>
       <p className="text-xs text-[var(--fo-muted)]">
-        Cambiar esta lista no toca las tareas que ya se crearon.
         {venta
-          ? null
-          : " Las que vencen según el evento, un hecho o cada año las crea «Mi día» cuando está encendido. Dos tareas con la misma clave crean una sola por pedido."}
+          ? "Cambiar esta lista no toca las tareas que ya se crearon."
+          : "Cambiar esta lista no toca las tareas de etapa que ya se crearon. Las que vencen según el evento, un hecho o cada año las crea «Mi día» (hay que encenderlo en Equipo para elegirlas) y, mientras siguen abiertas, se les actualiza la fecha y quién las hace. Dos tareas con la misma clave crean una sola por pedido."}
       </p>
       <Mensaje estado={estado} />
     </form>

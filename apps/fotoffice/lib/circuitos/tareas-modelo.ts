@@ -44,6 +44,7 @@ export const MENSAJES_TAREA_MODELO = {
   diasAntesDelEvento: "Los días antes del evento sólo valen si vence según el evento.",
   ancla: "Elegí cuándo vence cada tarea.",
   anclaSoloTrabajo: "En los circuitos de venta las tareas vencen al entrar a la etapa.",
+  anclaSinMiDia: "Encendé «Mi día» en Equipo para usar este vencimiento.",
   hecho: "Elegí qué tiene que pasar para que venza la tarea.",
   rol: "Elegí quién hace cada tarea.",
   rolPersona: "Elegí la persona que hace la tarea.",
