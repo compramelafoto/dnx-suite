@@ -20,6 +20,10 @@ import { leTocaResumen, textoResumen } from "./resumen";
  */
 
 export const TEXTO_PERSONA_VINCULADA = "Listo, vas a recibir acá tu resumen de cada día.";
+export const TEXTO_CODIGO_VENCIDO = "Este enlace ya venció. Generá uno nuevo desde «Mi día» con el botón «Conectar Telegram».";
+
+/** La forma de `codigoDeVinculo()`: 10 caracteres sin letras que se confundan. */
+const FORMA_CODIGO = /^[A-HJ-NP-Z2-9]{10}$/;
 
 /**
  * Deja un código nuevo para la persona en ese espacio y devuelve el enlace al bot. Un código
@@ -43,7 +47,8 @@ export type DepsPersona = DepsTelegramApi & { token?: string | null };
 /**
  * `/start <código>` de una persona: vincula el chat si es privado y el código está vigente. El
  * código se toma y se borra en la misma escritura, así sirve una sola vez aunque lleguen dos avisos
- * juntos. Devuelve false si el código no es de ninguna persona (para que lo mire el canal de agentes).
+ * juntos. Con el código vencido de una persona le avisa que genere otro. Devuelve false si el
+ * código no es de ninguna persona (para que lo mire el canal de agentes).
  */
 export async function vincularPersona(
   update: { chatId: string; chatPrivado: boolean; codigo: string | null; chatNombre: string | null },
@@ -55,8 +60,16 @@ export async function vincularPersona(
     where: { linkCode: update.codigo, linkCodeExpiresAt: { gt: ahora } },
     data: { chatId: update.chatId, chatNombre: update.chatNombre, linkedAt: ahora, linkCode: null, linkCodeExpiresAt: null },
   });
-  if (r.count === 0) return false;
   const token = deps.token === undefined ? tokenAgentes() : deps.token;
+  if (r.count === 0) {
+    // ¿Es el código de una persona que ya venció? Se le avisa (sin vincular nada) y no pasa al
+    // canal de agentes. Un código usado ya no está guardado: ése sigue como siempre.
+    if (!FORMA_CODIGO.test(update.codigo)) return false;
+    const vencido = await prisma.fotofficeTelegramPersona.findFirst({ where: { linkCode: update.codigo }, select: { id: true } });
+    if (!vencido) return false;
+    if (token) await mandarMensaje(token, update.chatId, TEXTO_CODIGO_VENCIDO, null, deps);
+    return true;
+  }
   if (token) await mandarMensaje(token, update.chatId, TEXTO_PERSONA_VINCULADA, null, deps);
   return true;
 }
@@ -65,7 +78,8 @@ const esDuplicado = (e: unknown) => (e as { code?: unknown } | null)?.code === "
 
 /**
  * Manda el resumen a cada persona del espacio con Telegram vinculado a la que le toca (empezó su
- * horario y no se le mandó hoy). Primero reserva la fila del día (la clave única frena una corrida
+ * horario y no se le mandó hoy). Si no tiene nada, el día igual queda marcado y no se le manda nada
+ * más ese día. Primero reserva la fila del día (la clave única frena una corrida
  * doble); si Telegram no lo acepta, la borra para que se reintente en la próxima corrida. Una falla
  * con una persona no frena a las demás. Quien llama ya comprobó que «Mi día» está encendido.
  */
@@ -104,7 +118,6 @@ export async function enviarResumenes(workspaceId: string, ahora: Date, deps: De
       const atrasadas = dia.grupos.atrasadas.length;
       // En la etapa 1 no hay nada «para aprobar».
       const texto = textoResumen({ nombre: dia.nombre, aprobar: 0, tareas: atrasadas + dia.grupos.hoy.length, atrasadas, enlace });
-      if (!texto) continue;
 
       let reserva: { id: string };
       try {
@@ -113,6 +126,9 @@ export async function enviarResumenes(workspaceId: string, ahora: Date, deps: De
         if (esDuplicado(e)) continue; // otra corrida ya lo está mandando
         throw e;
       }
+      // Sin nada al empezar el horario, el día queda igual marcado: un «Buen día» a media tarde
+      // (porque apareció una tarea) no sirve.
+      if (!texto) continue;
       const envio = await mandarMensaje(token, persona.chatId, texto, null, deps).catch(() => ({ ok: false as const }));
       if (envio.ok) {
         resultado.enviados++;

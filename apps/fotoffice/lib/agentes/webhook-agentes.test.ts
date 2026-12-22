@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const P = vi.hoisted(() => ({ updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })) }));
-vi.mock("@repo/db", () => ({ prisma: { fotofficeTelegramPersona: { updateMany: P.updateMany } } }));
+const P = vi.hoisted(() => ({
+  updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })),
+  findFirst: vi.fn(async (_a: unknown): Promise<{ id: string } | null> => null),
+}));
+vi.mock("@repo/db", () => ({ prisma: { fotofficeTelegramPersona: { updateMany: P.updateMany, findFirst: P.findFirst } } }));
 vi.mock("@/lib/mi-dia/datos", () => ({ cargarMiDia: vi.fn() }));
 vi.mock("./periodista/flujo", () => ({
   correrPeriodista: vi.fn(),
@@ -137,8 +140,32 @@ describe("procesarUpdateAgentes", () => {
       expect(api.llamadas).toHaveLength(0);
     });
 
-    it("un código vencido, usado o inventado no vincula a nadie", async () => {
+    it("un código vencido de persona: le avisa que genere otro, no vincula y no pasa al canal", async () => {
       P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset().mockResolvedValueOnce({ id: "tp1" });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("VENC234567"), d);
+      expect(P.findFirst).toHaveBeenCalledWith({ where: { linkCode: "VENC234567" }, select: { id: true } });
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["sendMessage"]);
+      expect(api.llamadas[0]!.cuerpo).toMatchObject({
+        chat_id: "777",
+        text: "Este enlace ya venció. Generá uno nuevo desde «Mi día» con el botón «Conectar Telegram».",
+      });
+      expect(d.vincular).not.toHaveBeenCalled();
+    });
+
+    it("un código con otra forma ni se busca entre los vencidos", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset();
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("otro-codigo"), d);
+      expect(P.findFirst).not.toHaveBeenCalled();
+      expect(d.vincular).toHaveBeenCalledOnce();
+    });
+
+    it("un código usado o inventado no vincula a nadie", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset().mockResolvedValue(null);
       const { api, d } = deps();
       await procesarUpdateAgentes(canal, start("USADO23456"), d);
       expect(api.llamadas).toHaveLength(0);

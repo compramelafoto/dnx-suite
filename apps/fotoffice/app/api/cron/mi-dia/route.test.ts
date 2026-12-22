@@ -6,7 +6,9 @@ const H = vi.hoisted(() => ({
   espacios: [] as { workspaceId: string; encendido: boolean; encendidoDesde: Date | null }[],
   sincronizar: vi.fn(),
   enviar: vi.fn(),
+  url: "https://fotoffice.test",
 }));
+vi.mock("@/lib/app-url", () => ({ appUrl: () => H.url }));
 vi.mock("@/lib/security/cron-auth", () => ({ isAuthorizedCronRequest: H.auth }));
 vi.mock("@repo/db", () => ({ prisma: { fotofficeMiDiaAjustes: { findMany: async () => H.espacios } } }));
 vi.mock("@/lib/mi-dia/sincronizar", () => ({ sincronizarTareas: H.sincronizar }));
@@ -18,6 +20,7 @@ const ENCENDIDO = new Date("2026-12-20T00:00:00.000Z");
 
 beforeEach(() => {
   H.auth.mockReset().mockReturnValue(true);
+  H.url = "https://fotoffice.test";
   H.espacios = [
     { workspaceId: "ws-1", encendido: true, encendidoDesde: ENCENDIDO },
     { workspaceId: "ws-2", encendido: true, encendidoDesde: ENCENDIDO },
@@ -63,6 +66,18 @@ describe("cron de «Mi día»", () => {
     const r = await (await R.GET(req())).json();
     expect(r).toMatchObject({ ok: true, espacios: 2, enviados: 3, fallidos: 1, errores: 2 });
     expect(H.enviar).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    log.mockRestore();
+  });
+
+  it("sin la dirección de FOTOFFICE lo avisa una vez por corrida y lo devuelve", async () => {
+    H.url = "";
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const r = await (await R.GET(req())).json();
+    expect(log).toHaveBeenCalledOnce();
+    expect(String(log.mock.calls[0]![0])).toContain("NEXT_PUBLIC_APP_URL");
+    expect(r).toMatchObject({ ok: true, espacios: 2, aviso: expect.stringContaining("NEXT_PUBLIC_APP_URL") });
+    // Las tareas se sincronizan igual.
+    expect(H.sincronizar).toHaveBeenCalledTimes(2);
     log.mockRestore();
   });
 

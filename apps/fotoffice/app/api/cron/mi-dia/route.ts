@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
 import { enviarResumenes } from "@/lib/mi-dia/telegram";
@@ -8,6 +9,8 @@ import { sanitizeError } from "@/lib/payments/connect/log";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
+
+const AVISO_SIN_DIRECCION = "Falta NEXT_PUBLIC_APP_URL (o APP_URL): sin la dirección de FOTOFFICE no se mandan los resúmenes por Telegram.";
 
 function autorizado(request: Request): boolean {
   return isAuthorizedCronRequest({
@@ -27,6 +30,9 @@ export async function POST(request: Request) {
   }
   const ahora = new Date();
   const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, errores: 0 };
+  // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
+  const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
+  if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
   let espacios: { workspaceId: string; encendido: boolean; encendidoDesde: Date | null }[];
   try {
     espacios = await prisma.fotofficeMiDiaAjustes.findMany({
@@ -57,7 +63,7 @@ export async function POST(request: Request) {
       console.error("[fotoffice][mi-dia] fallaron los resúmenes de un espacio", { detalle: sanitizeError(error) });
     }
   }
-  return NextResponse.json({ ok: true, ...reporte });
+  return NextResponse.json({ ok: true, ...reporte, ...(aviso ? { aviso } : {}) });
 }
 
 /** Vercel Cron usa GET. */

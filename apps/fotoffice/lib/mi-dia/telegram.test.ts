@@ -16,7 +16,7 @@ vi.mock("@repo/db", () => ({
   prisma: {
     fotofficeTelegramPersona: { findMany: async () => H.personas, upsert: H.upsert },
     fotofficeMiDiaResumen: {
-      findMany: async () => H.yaEnviados,
+      findMany: async () => [...H.yaEnviados, ...H.reservas.map((r) => ({ userId: r.userId }))],
       create: async (a: { data: { userId: number } }) => {
         if (H.reservas.some((r) => r.userId === a.data.userId)) throw Object.assign(new Error("único"), { code: "P2002" });
         const r = { id: `r${H.reservas.length + 1}`, userId: a.data.userId };
@@ -77,12 +77,38 @@ describe("enviarResumenes", () => {
     expect(H.mandar).toHaveBeenCalledWith("TOKEN", "777", "Buen día Cami: hoy tenés 6 tareas, 2 atrasadas.\nhttps://fotoffice.test/mi-dia", null, {});
     expect(H.reservas).toHaveLength(1);
 
-    // Una segunda corrida que no vio la reserva (llegaron juntas) choca con la clave única.
+    // Una segunda corrida ya ve la fila del día.
     expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 0, fallidos: 0 });
     expect(H.mandar).toHaveBeenCalledOnce();
   });
 
-  it("no le manda a quien todavía no empezó, ya lo recibió hoy o no tiene nada", async () => {
+  it("dos corridas juntas: la que no vio la reserva choca con la clave única y no manda", async () => {
+    H.personas = [{ userId: 7, chatId: "777" }];
+    H.fichas.set(7, ficha(14 * 60, 19 * 60));
+    H.cargar.mockResolvedValue(dia("Cami", 0, 1));
+    H.reservas = [{ id: "r0", userId: 7 }];
+    H.yaEnviados = [];
+    const { prisma } = await import("@repo/db");
+    const findMany = vi.spyOn(prisma.fotofficeMiDiaResumen, "findMany").mockResolvedValueOnce([] as never);
+    expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 0, fallidos: 0 });
+    expect(H.mandar).not.toHaveBeenCalled();
+    findMany.mockRestore();
+  });
+
+  it("sin nada al empezar el horario no manda, y tampoco más tarde ese día aunque aparezca una tarea", async () => {
+    H.personas = [{ userId: 5, chatId: "555" }];
+    H.fichas.set(5, ficha(8 * 60, 19 * 60));
+    H.cargar.mockResolvedValue(dia("Sabi", 0, 0));
+    // 08:00 de Argentina.
+    expect(await enviarResumenes(WS, new Date("2026-12-22T11:00:00.000Z"))).toEqual({ enviados: 0, fallidos: 0 });
+    expect(H.reservas.map((r) => r.userId)).toEqual([5]);
+    // 15:00: le apareció una tarea para hoy.
+    H.cargar.mockResolvedValue(dia("Sabi", 0, 1));
+    expect(await enviarResumenes(WS, new Date("2026-12-22T18:00:00.000Z"))).toEqual({ enviados: 0, fallidos: 0 });
+    expect(H.mandar).not.toHaveBeenCalled();
+  });
+
+  it("no le manda a quien todavía no empezó, ya lo recibió hoy o no tiene nada (a ésta le marca el día)", async () => {
     H.personas = [
       { userId: 1, chatId: "1" },
       { userId: 2, chatId: "2" },
@@ -98,7 +124,7 @@ describe("enviarResumenes", () => {
     expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 0, fallidos: 0 });
     expect(H.cargar).toHaveBeenCalledOnce();
     expect(H.mandar).not.toHaveBeenCalled();
-    expect(H.reservas).toHaveLength(0);
+    expect(H.reservas.map((r) => r.userId)).toEqual([3]);
   });
 
   it("si Telegram no lo acepta, borra la reserva para reintentar; una falla no frena a las demás", async () => {
