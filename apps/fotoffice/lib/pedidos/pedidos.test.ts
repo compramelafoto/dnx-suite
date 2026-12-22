@@ -588,6 +588,31 @@ describe("rubro de ingreso", () => {
   });
 });
 
+describe("vendedor/a de la venta de evento", () => {
+  it("el pedido copia el vendedor/a del presupuesto", async () => {
+    B.datos.fotofficePresupuesto.find((p) => p.id === "pre-1")!.vendedorUserId = 2;
+    const { pedidoId } = await confirmado();
+    expect(pedido(pedidoId).vendedorUserId).toBe(2);
+  });
+
+  it("aunque el chat ya se haya liberado, el pedido conserva el vendedor/a del presupuesto", async () => {
+    B.datos.fotofficePresupuesto.find((p) => p.id === "pre-1")!.vendedorUserId = 2;
+    // El chat volvió a Disponibles: ya no tiene vendedor/a.
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-lead-1", estado: "HUMANO", ultimoMensajeEn: AHORA, motivoPase: "EVENTO", vendedorUserId: null, tomadoEn: null });
+    const { pedidoId } = await confirmado();
+    expect(pedido(pedidoId).vendedorUserId).toBe(2);
+  });
+
+  it("de un presupuesto sin vendedor/a, o cargado a mano, queda sin vendedor/a", async () => {
+    const { pedidoId } = await confirmado();
+    expect(pedido(pedidoId).vendedorUserId ?? null).toBeNull();
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000001", clientId: "cli-lead-1", estado: "HUMANO", ultimoMensajeEn: AHORA, vendedorUserId: 2, tomadoEn: AHORA });
+    const r = await P.crearPedidoManual(SABI, { clientId: "cli-lead-1", items: [item("x")], opcion: { tipo: "CONTADO" } }, deps);
+    if (!r.ok) throw new Error(r.error);
+    expect(pedido(r.pedidoId).vendedorUserId ?? null).toBeNull();
+  });
+});
+
 // --- Permisos y aislamiento --------------------------------------------------------------------
 
 describe("permisos Ver y Gestionar", () => {

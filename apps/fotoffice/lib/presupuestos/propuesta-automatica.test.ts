@@ -573,6 +573,14 @@ describe("presupuesto por horas (sin propuesta modelo)", () => {
     expect(items[0]!.precioUnitario).toBeGreaterThan(meta(lead).traslado as number);
   });
 
+  it("si alguien tomó la consulta de evento del cliente desde Disponibles, el borrador es suyo (vendedor/a y responsable)", async () => {
+    encender();
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "RESUELTO", ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
+    const lead = consulta("Cumpleaños Infantil", { horas: 3 });
+    expect(await PA.armarBorradorParaAprobar("ws-1", lead)).toMatchObject({ resultado: "ARMADO" });
+    expect(presupuestos().at(-1)).toMatchObject({ vendedorUserId: 8, ownerUserId: 8 });
+  });
+
   it("sin horas no arma y lo dice", async () => {
     encender();
     const lead = consulta("Cumpleaños Infantil");

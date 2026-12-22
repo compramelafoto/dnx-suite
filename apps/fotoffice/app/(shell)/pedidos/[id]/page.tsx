@@ -1,6 +1,6 @@
 import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
-import { prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
@@ -37,6 +37,8 @@ import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { claseDeColorEtiqueta, fechaHoraBA } from "@/lib/ficha/formato";
 import { puedeGestionarPedidos } from "@/lib/pedidos/acceso";
+import { normalizarRol } from "@/lib/access/roles";
+import { equipoDelWorkspace } from "@/lib/comisiones/servidor";
 import { leerChecklist } from "@/lib/pedidos/checklist";
 import { costosYPagosDelPedido, proveedoresParaCuentas, puedeGestionarCuentas, rubrosDeCosto } from "@/lib/pedidos/cuentas-pagar";
 import { ETIQUETA_ESTADO_CUOTA, ETIQUETA_ESTADO_PEDIDO, ETIQUETA_MEDIO_COBRO, esMedioCobro, type EstadoCuota } from "@/lib/pedidos/constantes";
@@ -138,6 +140,18 @@ export default async function PedidoPage({
   if (!detalle) notFound();
 
   const gestiona = puedeGestionarPedidos(ctx);
+  // Vendedor/a de la venta de evento: lo ve y lo cambia sólo el dueño o un administrador.
+  const rolCanonico = normalizarRol(ctx.role);
+  const eligeVendedor = gestiona && (rolCanonico === "OWNER" || rolCanonico === "ADMIN");
+  const [vendedores, vendedorActual] = eligeVendedor
+    ? await Promise.all([
+        equipoDelWorkspace(workspace.id).then((e) => e.map((m) => ({ userId: m.userId, nombre: m.nombre }))),
+        // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+        prisma.fotofficePedido
+          .findFirst({ where: { id: detalle.id, workspaceId: workspace.id }, select: { vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect })
+          .then((p) => ((p as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)),
+      ])
+    : [null, null];
   const cancelado = detalle.estado === "CANCELADO";
   // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
   const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;
@@ -372,6 +386,8 @@ export default async function PedidoPage({
           rubros={rubros}
           rubroActual={detalle.incomeCategoryId}
           cancelado={cancelado}
+          vendedores={vendedores}
+          vendedorActual={vendedorActual}
         />
       ) : null}
       {envio ? <EnviarPedido pedidoId={detalle.id} opciones={envio} /> : null}

@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { vendedorDelCliente } from "@/lib/bandeja/ventas/vendedor";
 import { moduloDeRegistroEncendido } from "@/lib/campos/modulos";
 import { leerAjustes as leerAjustesConsultas, type DepsAjustes } from "@/lib/consultas/ajustes";
 import { destinatarioDelAviso } from "@/lib/consultas/aviso";
@@ -144,10 +145,10 @@ export async function enviarPropuestaModelo(
       if (await yaRespondida(workspaceId, email, ahora, { cliente: tx, filtro })) return null;
       const p = await crearPresupuestoDelSistema(tx, { workspaceId, leadId, clientId: ficha.clientId, owner, ajustes, borrador: borrador.valor, ahora });
       const reserva = await reservarEnvioAutomatico(tx, { workspaceId, entityType: "CONSULTA", entityId: leadId, templateId: plantilla.id, toAddress: email });
-      return { presupuestoId: p.id, reserva };
+      return { presupuestoId: p.id, reserva, owner: p.owner };
     }, OPCIONES_TRANSACCION);
     if (!hecho) return "YA_RESPONDIDO";
-    creado = { ...hecho, owner };
+    creado = hecho;
 
     const r = await enviarPresupuestoDelSistema(workspaceId, hecho.presupuestoId, plantilla.id, deps, { registroId: hecho.reserva });
     if (r.ok && !r.repetido) return "ENVIADA";
@@ -156,7 +157,7 @@ export async function enviarPropuestaModelo(
       // puede reenviar desde la ficha.
       const intentado = await correoIntentado(workspaceId, hecho.reserva);
       if (!intentado) await liberarReserva(workspaceId, hecho.reserva);
-      await tareaDeRevision(workspaceId, leadId, hecho.presupuestoId, owner, ahora);
+      await tareaDeRevision(workspaceId, leadId, hecho.presupuestoId, hecho.owner, ahora);
       aviso(intentado ? "CORREO_RECHAZADO" : "CORREO_NO_SALIO");
       // Si el correo no se llegó a intentar, va la común (la persona no recibió nada); si el
       // proveedor lo rechazó, quedó registrado y la regla de 24 h frena la común.
@@ -255,21 +256,28 @@ async function normalizarYResponsable(
   return { ok: true, borrador, ajustes, owner };
 }
 
-/** Crea (dentro de la transacción) el presupuesto del sistema, sin usuario, con su versión 1. */
+/**
+ * Crea (dentro de la transacción) el presupuesto del sistema, sin usuario, con su versión 1.
+ * Devuelve también el responsable que quedó (el vendedor/a, si lo hay), para la tarea de revisión.
+ */
 async function crearPresupuestoDelSistema(
   tx: Prisma.TransactionClient,
   d: { workspaceId: string; leadId: string; clientId: string; owner: number | null; ajustes: Ajustes; borrador: BorradorNormalizado; ahora: Date },
-): Promise<{ id: string }> {
+): Promise<{ id: string; owner: number | null }> {
   const { workspaceId, borrador } = d;
+  // Como en `crearPresupuesto`: quien tomó la consulta de evento del cliente es vendedor/a y responsable.
+  const vendedor = await vendedorDelCliente(tx, workspaceId, d.clientId);
   const p = await tx.fotofficePresupuesto.create({
     data: {
       workspaceId,
       consultaLeadId: d.leadId,
       clientId: d.clientId,
       status: "BORRADOR",
-      ownerUserId: d.owner,
+      ownerUserId: vendedor ?? d.owner,
+      // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+      vendedorUserId: vendedor,
       validUntil: vencimientoDesde(d.ahora, d.ajustes.validezDias),
-    },
+    } as Prisma.FotofficePresupuestoUncheckedCreateInput,
     select: { id: true },
   });
   const v = await tx.fotofficePresupuestoVersion.create({
@@ -287,7 +295,7 @@ async function crearPresupuestoDelSistema(
     select: { id: true },
   });
   await tx.fotofficePresupuesto.update({ where: { id: p.id }, data: { currentVersionId: v.id }, select: { id: true } });
-  return p;
+  return { id: p.id, owner: vendedor ?? d.owner };
 }
 
 export type ResultadoBorradorDePropuesta = "ARMADO" | "NO_APLICA" | "YA_TIENE_PRESUPUESTO" | "FALLO" | "ERROR";
@@ -399,13 +407,13 @@ async function armarBorrador(
       const otro = await presupuestoDeLaConsulta(workspaceId, leadId, tx);
       if (otro) return { id: otro, nuevo: false };
       const p = await crearPresupuestoDelSistema(tx, { workspaceId, leadId, clientId: ficha.clientId, owner, ajustes, borrador: borrador.valor, ahora });
-      return { id: p.id, nuevo: true };
+      return { id: p.id, nuevo: true, owner: p.owner };
     }, OPCIONES_TRANSACCION);
     if (!creado.nuevo) return { resultado: "YA_TIENE_PRESUPUESTO", presupuestoId: paraAprobar ? creado.id : null };
 
     if (anotar) await guardarPorHorasDeConsulta(workspaceId, leadId, anotar).catch(() => undefined);
     const numeroConsulta = await numeroDeConsulta(workspaceId, leadId);
-    await tareaDeRevision(workspaceId, leadId, creado.id, owner, ahora, () => tituloDeBorrador(numeroConsulta));
+    await tareaDeRevision(workspaceId, leadId, creado.id, creado.owner ?? null, ahora, () => tituloDeBorrador(numeroConsulta));
     return { resultado: "ARMADO", presupuestoId: creado.id };
   } catch (e) {
     console.error("[presupuestos] falló el borrador automático", { codigo: (e as { code?: unknown })?.code ?? "desconocido" });

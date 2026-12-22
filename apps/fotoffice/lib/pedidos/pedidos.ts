@@ -15,6 +15,7 @@ import { crearProyectosDelPedido, proyectosEncendidos } from "@/lib/proyectos/cr
 import { lockStockRows } from "@/lib/sales/stock-lock";
 import { applyStockMovement } from "@/lib/sales/variant-stock";
 import { aplicarConsumo, consumosPendientesDeDevolver, devolverConsumos, planificarConsumo } from "@/lib/stock/consumo-servidor";
+import { normalizarRol } from "@/lib/access/roles";
 import { nombreDeContacto } from "./nombre-contacto";
 import { MENSAJES_PEDIDO, puedeGestionarPedidos, puedeVerPedidos, veCostosDePedido, type CtxPedidos } from "./acceso";
 import { rubroIngresoPorOmision } from "./ajustes";
@@ -151,6 +152,15 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
     entityId: id,
     fecha: d.ahora,
   });
+  // Venta de evento: el vendedor/a pasa del presupuesto al pedido (aunque el chat ya se haya
+  // liberado). Un pedido sin presupuesto no tiene. `vendedorUserId` es columna nueva: el cliente
+  // de Prisma generado puede no conocerla todavía.
+  const vendedorUserId = d.presupuestoId
+    ? (((await tx.fotofficePresupuesto.findFirst({
+        where: { id: d.presupuestoId, workspaceId: d.workspaceId },
+        select: { vendedorUserId: true } as unknown as Prisma.FotofficePresupuestoSelect,
+      })) as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)
+    : null;
   await tx.fotofficePedido.create({
     data: {
       id,
@@ -169,10 +179,11 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
       eventLabel: d.eventLabel,
       incomeCategoryId: d.incomeCategoryId,
       ownerUserId: d.ownerUserId,
+      vendedorUserId,
       createdByUserId: d.createdByUserId,
       altaKey: d.altaKey ?? null,
       ...(d.puntoRecepcionId ? { puntoRecepcionId: d.puntoRecepcionId } : {}),
-    },
+    } as Prisma.FotofficePedidoUncheckedCreateInput,
     select: { id: true },
   });
   await crearCuotas(tx, { workspaceId: d.workspaceId, pedidoId: id, cuotas: d.cuotas });
@@ -776,6 +787,52 @@ export async function cambiarRubro(ctx: CtxPedidos, pedidoId: unknown, categoryI
     });
   } catch (e) {
     falla("cambiarRubro", e);
+    return { ok: false, error: MENSAJES_PEDIDO.fallo };
+  }
+}
+
+// --- Vendedor/a ---------------------------------------------------------------------------------
+
+/** Dueño o administrador: los únicos que cambian quién vendió (de eso sale la comisión). */
+function esDuenoOAdministrador(ctx: CtxPedidos): boolean {
+  const rol = normalizarRol(ctx.role);
+  return rol === "OWNER" || rol === "ADMIN";
+}
+
+/**
+ * Cambia el vendedor/a de un pedido (venta de evento) o lo deja sin vendedor/a (`null`). Sólo el
+ * dueño o un administrador, y sólo por alguien del equipo. Después se sincronizan las cuentas del
+ * equipo, como al cobrar (la comisión depende de quién vendió).
+ */
+export async function cambiarVendedorDelPedido(ctx: CtxPedidos, pedidoId: string, userId: number | null): Promise<Resultado> {
+  if (!puedeGestionarPedidos(ctx) || !esDuenoOAdministrador(ctx)) return { ok: false, error: MENSAJES_PEDIDO.sinPermiso };
+  if (!idValido(pedidoId) || (userId !== null && (!Number.isInteger(userId) || userId <= 0))) {
+    return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+  }
+  const { workspaceId } = ctx;
+  try {
+    const hecho = await prisma.$transaction(async (tx): Promise<Resultado> => {
+      await bloquearPedido(tx, pedidoId);
+      const p = await tx.fotofficePedido.findFirst({ where: { id: pedidoId, workspaceId }, select: { id: true } });
+      if (!p) return { ok: false, error: MENSAJES_PEDIDO.noExiste };
+      if (userId !== null) {
+        const miembro = await tx.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { id: true } });
+        if (!miembro) return { ok: false, error: MENSAJES_PEDIDO.vendedor };
+      }
+      // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+      const r = await tx.fotofficePedido.updateMany({
+        where: { id: pedidoId, workspaceId },
+        data: { vendedorUserId: userId } as unknown as Prisma.FotofficePedidoUncheckedUpdateManyInput,
+      });
+      return r.count === 1 ? { ok: true } : { ok: false, error: MENSAJES_PEDIDO.cambio };
+    });
+    if (hecho.ok) {
+      const { sincronizarDespuesDeCobro } = await import("@/lib/cuentas/servidor");
+      await sincronizarDespuesDeCobro(workspaceId);
+    }
+    return hecho;
+  } catch (e) {
+    falla("cambiarVendedorDelPedido", e);
     return { ok: false, error: MENSAJES_PEDIDO.fallo };
   }
 }
