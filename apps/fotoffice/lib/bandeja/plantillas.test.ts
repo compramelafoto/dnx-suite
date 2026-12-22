@@ -131,3 +131,30 @@ describe("enviar una plantilla desde el panel", () => {
     expect(mensajes().at(-1)).toMatchObject({ estadoEnvio: "FALLO", errorCodigo: "132001" });
   });
 });
+
+describe("plantilla en consultas de eventos", () => {
+  const ok = vi.fn(async () => ({ ok: true as const, simulado: false as const, waMessageId: "wamid.e" }));
+  const entrada = { nombre: "retomar_consulta", idioma: "es_AR", valores: ["Martina", "los 15"] };
+  const chats = () => B.datos.fotofficeWaChat;
+
+  it("mandarla a una disponible es tomarla como venta; el plazo queda apagado", async () => {
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    const { id } = await chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", clientId: "c1" });
+    const r = await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e1", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA });
+    expect(r).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 2, vendedorUserId: 2, tomadoEn: new Date(AHORA), liberarSiSinRespuestaEn: null });
+    expect(B.datos.fotofficePresupuesto[0]).toMatchObject({ vendedorUserId: 2, ownerUserId: 2 });
+    expect(mensajes()[0]).toMatchObject({ direccion: "SISTEMA", texto: "Giuli tomó la consulta", autorUserId: 2 });
+  });
+
+  it("mandarla a una consulta de evento de otra persona no se la saca ni toca el plazo", async () => {
+    const plazo = new Date(AHORA + 3_600_000);
+    const { id } = await chatFueraDeVentana({
+      estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 5, vendedorUserId: 5, tomadoEn: new Date(AHORA - 3_600_000), liberarSiSinRespuestaEn: plazo,
+    });
+    const r = await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e2", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA });
+    expect(r).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: plazo });
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SALIENTE"]);
+  });
+});

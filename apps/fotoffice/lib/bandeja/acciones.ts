@@ -21,6 +21,7 @@ import {
   esDisponible,
   puedeResponderLibre,
   type EstadoChat,
+  type ParcheChat,
   type ResultadoRegla,
 } from "./reglas";
 import { clienteDelTelefono, detalleDeError } from "./registro";
@@ -137,14 +138,48 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
       if (chat.estado === "HUMANO" && chat.asignadoUserId === userId) return null;
       const estado = aEstado(chat);
       if (!seTomaComoVenta(estado)) return alTomar(estado, userId, ctx.userLabel);
-      const r = alTomarDisponible(estado, userId, ctx.userLabel, ahora, nombreDe);
-      return "error" in r ? r : { ...r, autorUserId: userId };
+      return reglaTomarComoVenta(estado, userId, ctx.userLabel, ahora, nombreDe);
     },
     ahora,
-    async (tx, chat, r) => {
-      if (r.parche.vendedorUserId === userId && chat.clientId) await asignarPresupuestosAbiertos(tx, ctx.workspaceId, chat.clientId, userId);
-    },
+    (tx, chat, r) => asignarSiTomoComoVenta(tx, ctx.workspaceId, chat, r, userId),
   );
+}
+
+/** Tomar como venta (desde Disponibles): la regla, con quien toma como persona del SISTEMA. */
+function reglaTomarComoVenta(estado: EstadoChat, userId: number, nombre: string, ahora: Date, nombreDe: (id: number) => string): ReglaConAutor | { error: string } {
+  const r = alTomarDisponible(estado, userId, nombre, ahora, nombreDe);
+  return "error" in r ? r : { ...r, autorUserId: userId };
+}
+
+/** Si la regla dejó a `userId` como vendedor/a, los presupuestos abiertos del cliente pasan a su nombre. */
+async function asignarSiTomoComoVenta(tx: Tx, workspaceId: string, chat: ChatFila, r: ReglaConAutor, userId: number): Promise<void> {
+  if (r.parche.vendedorUserId === userId && chat.clientId) await asignarPresupuestosAbiertos(tx, workspaceId, chat.clientId, userId);
+}
+
+/**
+ * Lo que pasa con el chat cuando una persona le escribe al cliente desde el panel (texto o plantilla),
+ * dentro de la transacción y con el candado ya tomado. Escribe el SISTEMA si corresponde y devuelve
+ * el parche a sumar al `update` del chat:
+ * - Consulta de evento libre en Disponibles: escribirle es tomarla como venta (igual que Tomar) y,
+ *   como ya contestó, el plazo queda apagado.
+ * - Consulta de evento de otra persona: el mensaje sale, pero no se la saca ni se toca su plazo.
+ * - Lo demás: como siempre (si no era suyo, lo toma); si es suyo, se apaga el plazo.
+ */
+export async function alEscribirDesdePanel(tx: Tx, workspaceId: string, chat: ChatFila, userId: number, nombre: string, ahora: Date): Promise<ParcheChat> {
+  const estado = aEstado(chat);
+  let regla: ReglaConAutor;
+  if (esDisponible(estado)) {
+    // Libre: no puede fallar por «ya la tomó» (no tiene a nadie asignado).
+    const r = reglaTomarComoVenta(estado, userId, nombre, ahora, () => "otra persona");
+    regla = "error" in r ? { parche: {} } : r;
+  } else if (estado.motivoPase === "EVENTO" && estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) {
+    regla = { parche: {} };
+  } else {
+    regla = alResponderDesdePanel(estado, userId, nombre);
+  }
+  if (regla.sistema) await escribirSistema(tx, workspaceId, chat.id, regla.sistema.texto, ahora, regla.autorUserId);
+  await asignarSiTomoComoVenta(tx, workspaceId, chat, regla, userId);
+  return { ...regla.parche, ...alResponderVendedora({ ...estado, ...regla.parche }, userId) };
 }
 
 /** Quien tomó una consulta de evento la suelta: vuelve a Disponibles. */
@@ -368,8 +403,7 @@ export async function responder(
       const repetido = await previo(tx, chat.id);
       if (repetido) return { ok: true, repetido: respuestaDe(repetido, canalDe(chat)) };
       if (!puedeResponderLibre(aEstado(chat), ahora)) return no(chat.canal === "INSTAGRAM" ? MENSAJES_BANDEJA.fueraDeVentanaInstagram : MENSAJES_BANDEJA.fueraDeVentana);
-      const regla = alResponderDesdePanel(aEstado(chat), userId, ctx.userLabel);
-      if (regla.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, regla.sistema.texto, ahora);
+      const parche = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId,
@@ -380,7 +414,7 @@ export async function responder(
       await tx.fotofficeWaChat.update({
         where: { id: chat.id },
         data: {
-          ...regla.parche, ...alResponderVendedora(aEstado(chat), userId), noLeidos: 0,
+          ...parche, noLeidos: 0,
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });

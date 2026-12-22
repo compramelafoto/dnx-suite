@@ -2,11 +2,10 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { leerTokenWhatsapp } from "@/lib/integrations/whatsapp/credentials";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
-import { aEstado, canalDe, chatBloqueado, escribirSistema, guardarResultadoDelEnvio, type Resultado, type RespuestaEnviada } from "./acciones";
+import { alEscribirDesdePanel, canalDe, chatBloqueado, guardarResultadoDelEnvio, type Resultado, type RespuestaEnviada } from "./acciones";
 import { leerConexion, type Conexion } from "./conexion";
 import { enviarPlantilla } from "./plantilla-meta";
 import { armarTexto, paraElegir, parsearPlantillas, validarValores, type DatosParaSugerir, type PlantillaDisponible, type PlantillaParaElegir } from "./plantillas-puro";
-import { alResponderDesdePanel, alResponderVendedora } from "./reglas";
 import { detalleDeError } from "./registro";
 import { vistaPreviaDe } from "./vista-previa";
 import { resolverClaveDeEnlace, tokenDeVersion } from "@/lib/presupuestos/enlace";
@@ -173,8 +172,7 @@ export async function enviarPlantillaDesdePanel(
       if (canalDe(chat) !== "WHATSAPP") return no(MENSAJES_PLANTILLAS.soloWhatsapp);
       const repetido = await tx.fotofficeWaMensaje.findFirst({ where: { chatId: chat.id, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true } });
       if (repetido) return { ok: true, repetido: { mensajeId: repetido.id, estadoEnvio: repetido.estadoEnvio } };
-      const regla = alResponderDesdePanel(aEstado(chat), userId, ctx.userLabel);
-      if (regla.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, regla.sistema.texto, ahora);
+      const parche = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId, autorLabel: ctx.userLabel,
@@ -186,7 +184,7 @@ export async function enviarPlantillaDesdePanel(
       await tx.fotofficeWaChat.update({
         where: { id: chat.id },
         data: {
-          ...regla.parche, ...alResponderVendedora(aEstado(chat), userId), noLeidos: 0,
+          ...parche, noLeidos: 0,
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });

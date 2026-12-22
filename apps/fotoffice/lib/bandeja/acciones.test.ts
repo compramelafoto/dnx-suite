@@ -584,4 +584,25 @@ describe("consultas de eventos Disponibles", () => {
     expect(await A.responder(CAMI, id, "Hola, te paso precios", "tok-v1", { ahora: AHORA })).toMatchObject({ ok: true });
     expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: null });
   });
+
+  it("responder a una disponible sin tomarla es tomarla como venta, y el plazo queda apagado porque ya contestó", async () => {
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    const { id } = await disponible({ clientId: "c1" });
+    expect(await A.responder(CAMI, id, "Hola!", "tok-d1", deps)).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 5, vendedorUserId: 5, tomadoEn: AHORA, liberarSiSinRespuestaEn: null });
+    expect(presupuestos()[0]).toMatchObject({ vendedorUserId: 5, ownerUserId: 5 });
+    const [sistema, saliente] = mensajes();
+    expect(sistema).toMatchObject({ direccion: "SISTEMA", texto: "Cami tomó la consulta", autorUserId: 5 });
+    expect(saliente).toMatchObject({ direccion: "SALIENTE", autorUserId: 5, texto: "Hola!" });
+  });
+
+  it("responder a una consulta de evento de otra persona manda el mensaje sin sacársela ni tocar el plazo", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    const plazo = chats()[0].liberarSiSinRespuestaEn;
+    expect(await A.responder(ANA, id, "Te ayudo yo", "tok-o1", deps)).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: plazo });
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA", "SALIENTE"]);
+    expect(mensajes()[1]).toMatchObject({ autorUserId: 2, texto: "Te ayudo yo" });
+  });
 });
