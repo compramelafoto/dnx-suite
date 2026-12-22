@@ -127,17 +127,17 @@ describe("alEco (respuesta desde el celular)", () => {
 describe("alTomar / alDevolver / alResolver", () => {
   it("tomar: HUMANO, asignado, sin pausa, y deja constancia con el nombre", () => {
     const r = alTomar(chat({ botPausadoHasta: h(2) }), 9, "Camila");
-    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 9, botPausadoHasta: null });
+    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 9, botPausadoHasta: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Camila tomó el chat");
   });
   it("devolver al bot: BOT, sin asignado ni pausa", () => {
     const r = alDevolver(9, "Camila");
-    expect(r.parche).toEqual({ estado: "BOT", asignadoUserId: null, botPausadoHasta: null });
+    expect(r.parche).toEqual({ estado: "BOT", asignadoUserId: null, botPausadoHasta: null, motivoPase: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Camila devolvió el chat al bot");
   });
   it("resolver: RESUELTO y suelta el chat, para que el próximo mensaje lo atienda el bot", () => {
     const r = alResolver(9, "Sabina");
-    expect(r.parche).toEqual({ estado: "RESUELTO", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: 9 });
+    expect(r.parche).toEqual({ estado: "RESUELTO", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: 9, motivoPase: null, liberarSiSinRespuestaEn: null });
     expect(alEntrante(chat({ ...r.parche }), AHORA).parche.estado).toBe("BOT");
     expect(r.sistema?.texto).toBe("Sabina marcó el chat como resuelto");
   });
@@ -146,7 +146,7 @@ describe("alTomar / alDevolver / alResolver", () => {
 describe("alResponderDesdePanel", () => {
   it("sin haberlo tomado lo toma automáticamente", () => {
     const r = alResponderDesdePanel(chat(), 9, "Camila");
-    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 9, botPausadoHasta: null });
+    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 9, botPausadoHasta: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Camila tomó el chat");
   });
   it("RESUELTO también se toma", () => {
@@ -180,7 +180,7 @@ describe("alDerivar", () => {
   const SABI = { tipo: "persona" as const, userId: 7, nombre: "Camila" };
   it("a una persona: HUMANO, asignado, sin pausa y el SISTEMA con quién y a quién", () => {
     const r = alDerivar(chat({ botPausadoHasta: h(1) }), SABI, "Sabina")!;
-    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 7, botPausadoHasta: null, resueltoPorUserId: null });
+    expect(r.parche).toEqual({ estado: "HUMANO", asignadoUserId: 7, botPausadoHasta: null, resueltoPorUserId: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Sabina se lo derivó a Camila");
   });
   it("a quien ya lo tiene: nada", () => {
@@ -191,7 +191,7 @@ describe("alDerivar", () => {
   });
   it("al bot: como devolver, con su SISTEMA", () => {
     const r = alDerivar(chat({ estado: "HUMANO", asignadoUserId: 7 }), { tipo: "bot" }, "Sabina")!;
-    expect(r.parche).toEqual({ estado: "BOT", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: null });
+    expect(r.parche).toEqual({ estado: "BOT", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: null, motivoPase: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Sabina se lo derivó al bot");
   });
   it("al bot si ya es del bot: nada; con el número excluido: nada", () => {
@@ -283,10 +283,33 @@ describe("consultas de eventos disponibles", () => {
     expect(alResponderVendedora(libre({ asignadoUserId: 9 }), 9)).toEqual({});
   });
 
-  it("resolver y devolver al bot no tocan vendedora ni motivo del pase", () => {
-    for (const r of [alResolver(9, "Sabina"), alDevolver(9, "Sabina")]) {
-      expect(r.parche).not.toHaveProperty("vendedorUserId");
-      expect(r.parche).not.toHaveProperty("motivoPase");
-    }
+  it("con pausa registrada (por ejemplo, un eco del celular) no está disponible", () => {
+    expect(esDisponible(libre({ botPausadoHasta: h(2) }))).toBe(false);
+    expect(esDisponible(libre({ botPausadoHasta: h(-2) }))).toBe(false);
+    expect(esDisponible(libre({ botPausadoHasta: null }))).toBe(true);
+    const eco = alEco(libre(), AHORA, "Hola, te contesto yo", 4);
+    expect(esDisponible({ ...libre(), ...eco.parche })).toBe(false);
+  });
+
+  const atencion = {
+    resolver: () => alResolver(9, "Sabina"),
+    "devolver al bot": () => alDevolver(9, "Sabina"),
+    "derivar al bot": () => alDerivar(tomada(), { tipo: "bot" }, "Sabina")!,
+    "derivar a una persona": () => alDerivar(tomada(), { tipo: "persona", userId: 7, nombre: "Camila" }, "Sabina")!,
+    tomar: () => alTomar(tomada(), 7, "Camila"),
+  };
+
+  it.each(Object.keys(atencion) as (keyof typeof atencion)[])("%s apaga el plazo y no toca a la vendedora", (accion) => {
+    const { parche } = atencion[accion]();
+    expect(parche.liberarSiSinRespuestaEn).toBeNull();
+    expect(parche).not.toHaveProperty("vendedorUserId");
+  });
+
+  it.each(["resolver", "devolver al bot", "derivar al bot"] as const)("%s borra el motivo del pase", (accion) => {
+    expect(atencion[accion]().parche.motivoPase).toBeNull();
+  });
+
+  it.each(["derivar a una persona", "tomar"] as const)("%s conserva el motivo del pase", (accion) => {
+    expect(atencion[accion]().parche).not.toHaveProperty("motivoPase");
   });
 });

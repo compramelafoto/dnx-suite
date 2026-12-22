@@ -102,7 +102,7 @@ export function alEco(chat: EstadoChat, ahora: Date, texto: string | null | unde
 /** §3 "Tomar (panel)": `HUMANO`, asignado a quien toma, sin pausa. `nombre` es la etiqueta del usuario. */
 export function alTomar(_chat: EstadoChat, userId: number, nombre: string): ResultadoRegla {
   return {
-    parche: { estado: "HUMANO", asignadoUserId: userId, botPausadoHasta: null },
+    parche: { estado: "HUMANO", asignadoUserId: userId, botPausadoHasta: null, liberarSiSinRespuestaEn: null },
     sistema: { texto: `${nombre} tomó el chat` },
   };
 }
@@ -110,7 +110,7 @@ export function alTomar(_chat: EstadoChat, userId: number, nombre: string): Resu
 /** §3 "Devolver al bot": `BOT`, sin asignado (y sin pausa pendiente). */
 export function alDevolver(_userId: number, nombre: string): ResultadoRegla {
   return {
-    parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null },
+    parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null, motivoPase: null, liberarSiSinRespuestaEn: null },
     sistema: { texto: `${nombre} devolvió el chat al bot` },
   };
 }
@@ -121,7 +121,10 @@ export function alDevolver(_userId: number, nombre: string): ResultadoRegla {
  * quien alguna vez se tomó el chat).
  */
 export function alResolver(userId: number, nombre: string): ResultadoRegla {
-  return { parche: { estado: "RESUELTO", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: userId }, sistema: { texto: `${nombre} marcó el chat como resuelto` } };
+  return {
+    parche: { estado: "RESUELTO", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: userId, motivoPase: null, liberarSiSinRespuestaEn: null },
+    sistema: { texto: `${nombre} marcó el chat como resuelto` },
+  };
 }
 
 /**
@@ -166,13 +169,13 @@ export function alDerivar(chat: EstadoChat, destino: DestinoDerivar, quien: stri
     if (chat.botExcluido) return null;
     if (chat.estado === "BOT" && chat.asignadoUserId === null) return null;
     return {
-      parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: null },
+      parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: null, motivoPase: null, liberarSiSinRespuestaEn: null },
       sistema: { texto: `${quien} se lo derivó al bot` },
     };
   }
   if (chat.estado === "HUMANO" && chat.asignadoUserId === destino.userId) return null;
   return {
-    parche: { estado: "HUMANO", asignadoUserId: destino.userId, botPausadoHasta: null, resueltoPorUserId: null },
+    parche: { estado: "HUMANO", asignadoUserId: destino.userId, botPausadoHasta: null, resueltoPorUserId: null, liberarSiSinRespuestaEn: null },
     sistema: { texto: `${quien} se lo derivó a ${destino.nombre}` },
   };
 }
@@ -183,9 +186,12 @@ export function alDerivar(chat: EstadoChat, destino: DestinoDerivar, quien: stri
 /** Horas que tiene quien toma una consulta para escribirle al cliente antes de que se libere. */
 export const HORAS_PARA_LIBERAR = 24;
 
-/** Libre para que la tome cualquiera: pase por evento, en HUMANO y sin asignado. */
+/**
+ * Libre para que la tome cualquiera: pase por evento, en HUMANO, sin asignado y sin pausa (con
+ * pausa registrada alguien contestó desde el celular, y al vencer vuelve el bot).
+ */
 export function esDisponible(chat: EstadoChat): boolean {
-  return chat.estado === "HUMANO" && chat.asignadoUserId === null && chat.motivoPase === "EVENTO";
+  return chat.estado === "HUMANO" && chat.asignadoUserId === null && chat.motivoPase === "EVENTO" && chat.botPausadoHasta == null;
 }
 
 /** El bot pasa una consulta de evento sin asignársela a nadie. El llamador trunca `motivo` a 300. */
