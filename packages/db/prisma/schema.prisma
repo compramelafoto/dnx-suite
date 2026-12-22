@@ -22196,6 +22196,10 @@ model FotofficeConsultaAjustes {
   createTask         Boolean  @default(true)
   /// Eventos que el estudio puede cubrir el mismo día (semáforo de fechas: rojo al llegar a este número). Entre 1 y 20.
   eventsPerDay       Int      @default(1)
+  /// Qué pasa con las consultas de eventos que deja el bot: RESPONSABLE (se asignan) o DISPONIBLES (las toma quien quiera).
+  consultasEventos   String   @default("RESPONSABLE")
+  /// Porcentaje del total del pedido que gana quien vendió el evento. Entre 0 y 50.
+  comisionVentaEventoPct Int  @default(10)
   updatedAt          DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -22417,6 +22421,8 @@ model FotofficePresupuesto {
   currentVersionId   String?   @unique
   acceptedVersionId  String?   @unique
   ownerUserId        Int?
+  /// Quién vendió: el vendedor/a de la consulta de evento (sin FK). El pedido lo copia.
+  vendedorUserId     Int?
   /// Último día de validez (fecha de Argentina).
   validUntil         DateTime? @db.Date
   /// Aceptado y todavía no convertido en pedido (etapa 3).
@@ -22622,6 +22628,8 @@ model FotofficePedido {
   eventLabel        String?
   incomeCategoryId  String?
   ownerUserId       Int?
+  /// Quién vendió (sin FK): copiado del presupuesto; sobre este pedido se calcula la comisión de venta.
+  vendedorUserId    Int?
   /// Clave de idempotencia del alta desde el Mostrador (la venta que lo originó); null en los demás.
   /// En el SQL: índice único parcial (workspaceId, altaKey) donde altaKey no es null.
   altaKey           String?
@@ -22656,6 +22664,7 @@ model FotofficePedido {
   @@index([workspaceId, clientId])
   @@index([workspaceId, consultaLeadId])
   @@index([workspaceId, eventDate])
+  @@index([workspaceId, vendedorUserId])
   /// Para el chequeo de las FKs al borrar una consulta, un contacto, una versión o un rubro.
   @@index([consultaLeadId])
   @@index([clientId])
@@ -27801,6 +27810,14 @@ model FotofficeWaChat {
   anuncioId        String?
   /// De qué marca es la charla, si no es del estudio: "CLF" (CompraMeLaFoto). null = el estudio. La pone el bot.
   marca            String?
+  /// Por qué el bot dejó el chat para una persona: "EVENTO" (consulta de XV, boda u otro evento) o null.
+  motivoPase       String?
+  /// Cuándo lo tomó desde «Disponibles» la persona que lo tiene.
+  tomadoEn         DateTime?
+  /// Si quien lo tomó no le escribe al cliente antes de esta hora, vuelve a «Disponibles». null = ya contestó.
+  liberarSiSinRespuestaEn DateTime?
+  /// Quién tomó la consulta desde «Disponibles» (sin FK). No se borra al resolver ni al devolver al bot.
+  vendedorUserId   Int?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -27813,6 +27830,8 @@ model FotofficeWaChat {
   @@index([workspaceId, asignadoUserId])
   @@index([clientId])
   @@index([workspaceId, anuncioId])
+  @@index([workspaceId, motivoPase, asignadoUserId])
+  @@index([liberarSiSinRespuestaEn])
 }
 
 /// Un mensaje de un chat. Las acciones (tomó, devolvió al bot, resolvió) quedan como SISTEMA.
