@@ -113,6 +113,13 @@ describe("guía del bot de atención", () => {
       expect(bloque).toContain("terminá tu mensaje con esa frase tal cual");
       expect(g).toContain('la única excepción es la frase "Te dejo con…" que te da una herramienta en XV Y BODAS');
     });
+
+    it("con consultas disponibles, la frase neutra del pase es la otra excepción: tal cual, sin nombre ni otro plazo", () => {
+      expect(g).toContain('"Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona."');
+      expect(g).toContain('sin nombrar a nadie y sin prometer otro plazo que "en breve"');
+      expect(g).toContain("Fuera de esas dos excepciones, usá una de estas frases");
+      expect(g).toContain("nunca digas que lo derivás");
+    });
   });
 
   it("no advierte sobre la calidad: da una sola vez el consejo de mandar las fotos como archivo", () => {

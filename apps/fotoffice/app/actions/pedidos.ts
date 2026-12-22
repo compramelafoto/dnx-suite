@@ -25,7 +25,7 @@ import {
   type ResultadoGenerar,
   type ResultadoPago,
 } from "@/lib/pedidos/cuentas-pagar";
-import { cambiarEstadoPedido, cambiarRubro, crearPedidoManual, type Resultado, type ResultadoAlta } from "@/lib/pedidos/pedidos";
+import { cambiarEstadoPedido, cambiarRubro, cambiarVendedorDelPedido, crearPedidoManual, type Resultado, type ResultadoAlta } from "@/lib/pedidos/pedidos";
 import { editarPlan } from "@/lib/pedidos/plan";
 import { agregarItemAlPedido, type ResultadoAgregarItem } from "@/lib/pedidos/agregar-item";
 import { cambiarItemDelPedido, quitarItemDelPedido, type ResultadoEditarItem } from "@/lib/pedidos/editar-item";
@@ -162,6 +162,16 @@ export async function cambiarRubroPedidoAction(datos: { pedidoId: string; catego
   const ctx = await contextoDePedidos("operar");
   if (!ctx) return SIN_ACCESO;
   const r = await cambiarRubro(ctx, datos.pedidoId, datos.categoryId);
+  if (r.ok) revalidar(datos.pedidoId);
+  return r;
+}
+
+/** Cambia el vendedor/a del pedido (venta de evento) o lo deja sin vendedor/a. Sólo dueño o administrador. */
+export async function cambiarVendedorPedidoAction(datos: { pedidoId: string; userId: number | null }): Promise<Resultado> {
+  if (!esObjeto(datos) || !esId(datos.pedidoId) || (datos.userId !== null && typeof datos.userId !== "number")) return INVALIDO;
+  const ctx = await contextoDePedidos("operar");
+  if (!ctx) return SIN_ACCESO;
+  const r = await cambiarVendedorDelPedido(ctx, datos.pedidoId, datos.userId);
   if (r.ok) revalidar(datos.pedidoId);
   return r;
 }

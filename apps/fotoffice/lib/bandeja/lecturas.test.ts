@@ -84,6 +84,20 @@ describe("listarChats", () => {
     expect(await ids({ quien: 2, canal: "INSTAGRAM" })).toEqual([]);
   });
 
+  it("disponibles: consultas de evento libres y sin pausa, del que más espera al que menos, con su resumen", async () => {
+    const reciente = await chat("5490000000001", { estado: "HUMANO", motivoPase: "EVENTO", ultimoEntranteEn: hace(1), resumen: "XV el 3/5" });
+    const vieja = await chat("5490000000002", { estado: "HUMANO", motivoPase: "EVENTO", ultimoEntranteEn: hace(9) });
+    await chat("5490000000003", { estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 2, ultimoEntranteEn: hace(20) }); // ya tomada
+    await chat("5490000000004", { estado: "HUMANO", motivoPase: "EVENTO", botPausadoHasta: hace(-1), ultimoEntranteEn: hace(20) }); // con pausa
+    await chat("5490000000005", { estado: "HUMANO", ultimoEntranteEn: hace(20) }); // no es de evento
+    await chat("5490000000006", { estado: "BOT", motivoPase: "EVENTO", ultimoEntranteEn: hace(20) });
+    const lista = (await L.listarChats(ANA, { quien: "disponibles", ahora: AHORA }))!;
+    expect(lista.map((c) => c.id)).toEqual([vieja.id, reciente.id]);
+    expect(lista[1]).toMatchObject({ disponible: true, resumen: "XV el 3/5" });
+    expect(await L.contarDisponibles("w1")).toBe(2);
+    expect(await L.contarDisponibles("w2")).toBe(0);
+  });
+
   it("esperando respuesta: el último mensaje es del cliente, del que más espera al que menos (7 días)", async () => {
     const reciente = await chat("5490000000001", { ultimoMensajeEn: hace(1), ultimoEntranteEn: hace(1) });
     const viejo = await chat("5490000000002", { estado: "HUMANO", asignadoUserId: 2, ultimoMensajeEn: hace(5), ultimoEntranteEn: hace(5) });

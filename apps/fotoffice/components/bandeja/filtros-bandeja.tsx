@@ -16,7 +16,8 @@ const CANALES = [
 /**
  * Filtros de la Bandeja en ejes separados (quién atiende, estado, canal y campaña) y el buscador.
  * Cada cambio va a la URL (`base` es la lista o el chat abierto, que queda abierto). Los filtros
- * activos se ven como chips que se quitan con ×.
+ * activos se ven como chips que se quitan con ×. `disponibles` es el contador de consultas de
+ * eventos libres; `null` esconde la pestaña (el workspace no las usa y no hay ninguna).
  */
 export function FiltrosBandeja({
   filtros,
@@ -24,12 +25,14 @@ export function FiltrosBandeja({
   personas,
   yo,
   campanas = [],
+  disponibles = null,
 }: {
   filtros: FiltrosBandeja;
   base: string;
   personas: OpcionPersona[];
   yo: number;
   campanas?: OpcionCampana[];
+  disponibles?: number | null;
 }) {
   const router = useRouter();
   const id = useId();
@@ -39,7 +42,7 @@ export function FiltrosBandeja({
   // La propia persona va primera, con «(vos)».
   const ordenadas = [...personas].sort((a, b) => (a.userId === yo ? -1 : b.userId === yo ? 1 : 0));
   const nombreDe = (v: FiltrosBandeja["quien"]) =>
-    v === "bot" ? "Bot" : v === "sin-asignar" ? "Sin asignar" : v === "todos" ? "" : (personas.find((p) => p.userId === v)?.nombre ?? "Otra persona");
+    v === "bot" ? "Bot" : v === "sin-asignar" ? "Sin asignar" : v === "disponibles" ? "Disponibles" : v === "todos" ? "" : (personas.find((p) => p.userId === v)?.nombre ?? "Otra persona");
 
   const chips: { clave: string; texto: string; quitar: Partial<FiltrosBandeja> }[] = [];
   if (filtros.quien !== "todos") chips.push({ clave: "quien", texto: nombreDe(filtros.quien), quitar: { quien: "todos" } });
@@ -49,8 +52,38 @@ export function FiltrosBandeja({
     chips.push({ clave: "campana", texto: campanas.find((c) => c.valor === filtros.campana)?.nombre ?? "Campaña", quitar: { campana: "todas" } });
   if (filtros.q) chips.push({ clave: "q", texto: `«${filtros.q}»`, quitar: { q: "" } });
 
+  const verDisponibles = disponibles !== null || filtros.quien === "disponibles";
+  const enDisponibles = filtros.quien === "disponibles";
+
   return (
     <div className="space-y-2">
+      {verDisponibles ? (
+        <div className="flex items-center gap-2" role="group" aria-label="Pestañas de la lista">
+          <button
+            type="button"
+            aria-pressed={!enDisponibles}
+            onClick={() => ir({ quien: "todos" })}
+            className={`rounded-full border px-3 py-1 text-sm font-medium ${!enDisponibles ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] text-[var(--fo-accent-hover)]" : "border-[var(--fo-border)] text-[var(--fo-text-secondary)] hover:bg-[var(--fo-surface-hover)]"}`}
+          >
+            Chats
+          </button>
+          <button
+            type="button"
+            aria-pressed={enDisponibles}
+            onClick={() => ir({ quien: "disponibles" })}
+            title="Consultas de eventos que el bot dejó para el equipo y todavía no tomó nadie"
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium ${enDisponibles ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)] text-[var(--fo-accent-hover)]" : "border-[var(--fo-border)] text-[var(--fo-text-secondary)] hover:bg-[var(--fo-surface-hover)]"}`}
+          >
+            Disponibles
+            {disponibles ? (
+              <span className="rounded-full bg-[var(--fo-success)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-white">
+                {disponibles > 99 ? "99+" : disponibles}
+                <span className="sr-only"> sin tomar</span>
+              </span>
+            ) : null}
+          </button>
+        </div>
+      ) : null}
       <form
         role="search"
         onSubmit={(e) => {
@@ -75,8 +108,20 @@ export function FiltrosBandeja({
       <div className="grid grid-cols-2 gap-2">
         <label className="min-w-0">
           <span className="sr-only">Quién atiende</span>
-          <select className="fo-input text-sm" value={String(filtros.quien)} onChange={(e) => ir({ quien: e.target.value === "todos" || e.target.value === "bot" || e.target.value === "sin-asignar" ? e.target.value : Number(e.target.value) })}>
+          <select
+            className="fo-input text-sm"
+            value={String(filtros.quien)}
+            onChange={(e) => {
+              const v = e.target.value;
+              ir({ quien: v === "todos" || v === "bot" || v === "sin-asignar" || v === "disponibles" ? v : Number(v) });
+            }}
+          >
             <option value="todos">Atiende: todos</option>
+            {verDisponibles ? (
+              <option value="disponibles">
+                Disponibles{disponibles ? ` · ${disponibles}` : ""}
+              </option>
+            ) : null}
             <option value="sin-asignar">Sin asignar</option>
             <option value="bot">Bot</option>
             {ordenadas.map((p) => (
