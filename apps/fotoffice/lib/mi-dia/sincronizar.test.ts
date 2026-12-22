@@ -174,6 +174,101 @@ describe("sincronizarTareas: tareas ancladas al evento", () => {
   });
 });
 
+describe("sincronizarTareas: otras anclas y recorridos cerrados", () => {
+  /** Un circuito «Bodas» con las tareas modelo dadas y un proyecto con su recorrido. */
+  function sembrarTrabajo(modelos: Record<string, unknown>[], proyecto: Record<string, unknown> = {}, recorrido: Record<string, unknown> = {}) {
+    sembrarBase();
+    B.agregar("fotofficeCircuit", { id: "c1", workspaceId: WS, name: "Bodas", kind: "TRABAJO" });
+    B.agregar("fotofficeStage", { id: "s1", circuitId: "c1", name: "Etapa", order: 0 });
+    for (const [i, m] of modelos.entries()) B.agregar("fotofficeStageTaskTemplate", { stageId: "s1", title: String(m.id), order: i, ...m });
+    B.agregar("fotofficeProyecto", { id: "pr1", workspaceId: WS, number: "1", name: "Boda", clientId: "cl1", circuitId: "c1", ...proyecto });
+    B.agregar("fotofficeJourney", {
+      id: "j1", workspaceId: WS, circuitId: "c1", kind: "TRABAJO", subjectType: "PROYECTO", subjectId: "pr1", stageId: "s1",
+      createdAt: ar("2026-12-22T10:00:00"), ownerUserId: 5, ...recorrido,
+    });
+  }
+  const vence = (titulo: string) => (tareas().find((t) => t.title === titulo)?.dueAt as Date | undefined)?.toISOString() ?? null;
+
+  it("AL_CREAR cuenta desde que nace el trabajo; sin rol es del dueño del recorrido", async () => {
+    sembrarTrabajo([{ id: "alCrear", ancla: "AL_CREAR", days: 3 }]);
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(tareas()[0]).toMatchObject({ origenKey: "tpl:alCrear:j1", dueAt: fin("2026-12-25"), assigneeUserId: 5, rol: null });
+  });
+
+  it("AL_CREAR ya vencido de un trabajo anterior al encendido no se crea", async () => {
+    sembrarTrabajo([{ id: "alCrear", ancla: "AL_CREAR", days: 2 }], {}, { createdAt: ar("2026-11-01T10:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+  });
+
+  it("HECHO aparece recién cuando ocurre el hecho, contado desde su día argentino", async () => {
+    sembrarTrabajo([{ id: "entrega", ancla: "HECHO", hecho: "SELECCION_ENVIADA", days: 3 }]);
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+    // 22/12 23:30 en Argentina ya es 23/12 en UTC: cuenta el 22.
+    B.agregar("fotofficeProcessedEvent", { journeyId: "j1", event: "SELECCION_ENVIADA", sourceRef: "a", createdAt: ar("2026-12-22T23:30:00") });
+    B.agregar("fotofficeProcessedEvent", { journeyId: "j1", event: "SELECCION_ENVIADA", sourceRef: "b", createdAt: ar("2026-12-23T09:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(vence("entrega")).toBe(fin("2026-12-25").toISOString());
+  });
+
+  it("SI_NO_HECHO aparece en su fecha sólo si el hecho no ocurrió", async () => {
+    const modelo = { id: "recordar", ancla: "SI_NO_HECHO", hecho: "SELECCION_ENVIADA", days: 12 };
+    sembrarTrabajo([modelo], { eventDate: dia("2026-12-11") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(vence("recordar")).toBe(fin("2026-12-23").toISOString());
+
+    B.vaciar();
+    sembrarTrabajo([modelo], { eventDate: dia("2026-12-11") });
+    B.agregar("fotofficeProcessedEvent", { journeyId: "j1", event: "SELECCION_ENVIADA", sourceRef: "a", createdAt: ar("2026-12-20T10:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+
+    B.vaciar();
+    sembrarTrabajo([modelo], { eventDate: dia("2026-12-12") }); // vence el 24: todavía no
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+  });
+
+  const anualYEvento = [
+    { id: "saludo", ancla: "ANUAL", rol: "POSTVENTA" },
+    { id: "ofrecer", ancla: "EVENTO", days: 20 },
+  ];
+
+  it("un trabajo terminado hace más de 400 días sólo recibe las tareas ANUAL", async () => {
+    // E+2200 cae en enero de 2027 (futura): a un recorrido reciente se le crearía; a este viejo, no.
+    sembrarTrabajo([anualYEvento[0], { id: "lejana", ancla: "EVENTO", days: 2200 }], { eventDate: dia("2020-12-27") }, {
+      createdAt: ar("2020-11-01T10:00:00"), stageId: null, outcome: "TERMINADO", closedAt: ar("2021-01-15T10:00:00"),
+    });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(tareas().map((t) => t.origenKey)).toEqual(["tpl:saludo:j1:2026"]);
+  });
+
+  it("un trabajo terminado hace poco sigue recibiendo sus tareas", async () => {
+    sembrarTrabajo(anualYEvento, { eventDate: dia("2026-12-20") }, { stageId: null, outcome: "TERMINADO", closedAt: ar("2026-12-22T18:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(tareas().map((t) => t.origenKey)).toEqual(["tpl:ofrecer:j1"]);
+  });
+
+  it("un trabajo cancelado no recibe nada, ni reciente ni viejo", async () => {
+    const todas = [
+      ...anualYEvento,
+      { id: "alCrear", ancla: "AL_CREAR", days: 3 },
+      { id: "recordar", ancla: "SI_NO_HECHO", hecho: "SELECCION_ENVIADA", days: 3 },
+    ];
+    // Control: abierto, este recorrido recibe las cuatro (el aniversario del 27/12 cae en la semana).
+    sembrarTrabajo(todas, { eventDate: dia("2025-12-27") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 4, movidas: 0 });
+
+    B.vaciar();
+    sembrarTrabajo(todas, { eventDate: dia("2025-12-27") }, { stageId: null, outcome: "CANCELADO", closedAt: ar("2026-12-22T18:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+
+    B.vaciar();
+    sembrarTrabajo(todas, { eventDate: dia("2020-12-27") }, {
+      createdAt: ar("2020-11-01T10:00:00"), stageId: null, outcome: "CANCELADO", closedAt: ar("2021-01-15T10:00:00"),
+    });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+    expect(tareas()).toHaveLength(0);
+  });
+});
+
 describe("sincronizarTareas: tareas fijas", () => {
   function sembrarFija() {
     sembrarBase();

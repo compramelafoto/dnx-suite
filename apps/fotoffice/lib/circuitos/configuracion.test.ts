@@ -229,6 +229,19 @@ describe("circuitos", () => {
     expect(B.datos.fotofficeJourney.filter((j) => j.circuitId === id)).toHaveLength(0);
     expect(await C.clonarCircuito(OTRO_WS, "c1", "Robado")).toEqual({ ok: false, error: M.circuitoNoEncontrado });
   });
+
+  it("clonar conserva el ancla, el hecho, el rol y la clave compartida de las tareas modelo («Mi día»)", async () => {
+    const mi = { ancla: "HECHO", hecho: "SELECCION_ENVIADA", rol: "PARTICIPANTE", rolUserId: 44, rolParticipanteId: "rol-foto", claveCompartida: "post:entrega" };
+    Object.assign(B.datos.fotofficeStageTaskTemplate.find((t) => t.id === "tt1")!, mi);
+    const r = await C.clonarCircuito(ADMIN, "c1", "Embudo 3");
+    const id = (r as { id: string }).id;
+    const etapa = B.datos.fotofficeStage.find((s) => s.circuitId === id && s.name === "Contactada")!;
+    const copias = B.datos.fotofficeStageTaskTemplate.filter((t) => t.stageId === etapa.id);
+    expect(copias.find((t) => t.title === "Llamar")).toMatchObject(mi);
+    expect(copias.find((t) => t.title === "Mandar correo")).toMatchObject({
+      ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null,
+    });
+  });
 });
 
 describe("etapas: crear y editar", () => {

@@ -280,7 +280,11 @@ export async function clonarCircuito(ctx: CtxConfiguracion, id: string, nuevoNom
         const tareas = await tx.fotofficeStageTaskTemplate.findMany({
           where: { stageId: e.id },
           orderBy: { order: "asc" },
-          select: { title: true, days: true, required: true, order: true },
+          select: {
+            title: true, days: true, required: true, order: true,
+            // Lo de «Mi día»: desde dónde se cuenta el plazo, quién la hace y la clave para no duplicar.
+            ancla: true, hecho: true, rol: true, rolUserId: true, rolParticipanteId: true, claveCompartida: true,
+          },
         });
         if (tareas.length) {
           await tx.fotofficeStageTaskTemplate.createMany({ data: tareas.map((t) => ({ ...t, stageId: nueva.id })) });

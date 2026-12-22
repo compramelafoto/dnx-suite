@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { SALIDAS } from "../circuitos/constantes";
 import { diaYMinuto, sumarDias } from "../equipo/fechas";
 import { debeCrearse, fechaAnclada, ocurrenciaSemanal, origenKey, type Ancla } from "./plazos";
 import { responsableDe, type Rol } from "./roles";
@@ -111,8 +112,14 @@ async function sincronizarTrabajos(c: Comunes, ahora: Date): Promise<{ creadas: 
   const seleccion = { id: true, circuitId: true, subjectId: true, ownerUserId: true, createdAt: true } as const;
   const base = { workspaceId: c.workspaceId, kind: "TRABAJO", subjectType: "PROYECTO" };
   const limiteCerrado = new Date(ahora.getTime() - DIAS_DE_CERRADO * UN_DIA_MS);
+  // Un trabajo cerrado sólo sigue recibiendo tareas si terminó bien: cancelado no recibe nada.
+  const terminado = SALIDAS.TRABAJO.exito;
   const recientes: Recorrido[] = await prisma.fotofficeJourney.findMany({
-    where: { ...base, circuitId: { in: [...modelosDe.keys()] }, OR: [{ closedAt: null }, { closedAt: { gte: limiteCerrado } }] },
+    where: {
+      ...base,
+      circuitId: { in: [...modelosDe.keys()] },
+      OR: [{ closedAt: null }, { closedAt: { gte: limiteCerrado }, outcome: terminado }],
+    },
     select: seleccion,
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
@@ -125,7 +132,7 @@ async function sincronizarTrabajos(c: Comunes, ahora: Date): Promise<{ creadas: 
     const cumplen = await proyectosQueCumplenAnios(c.workspaceId, c.hoy);
     if (cumplen.length > 0) {
       viejos = await prisma.fotofficeJourney.findMany({
-        where: { ...base, circuitId: { in: circuitosAnuales }, subjectId: { in: cumplen }, closedAt: { lt: limiteCerrado } },
+        where: { ...base, circuitId: { in: circuitosAnuales }, subjectId: { in: cumplen }, closedAt: { lt: limiteCerrado }, outcome: terminado },
         select: seleccion,
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       });
