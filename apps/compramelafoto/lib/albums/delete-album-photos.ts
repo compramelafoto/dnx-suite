@@ -15,7 +15,8 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import { deletePhotoR2Assets } from "@/lib/photo-r2-cleanup";
+import { forEachConcurrent } from "@/lib/album-cleanup/concurrency";
+import { deletePhotoR2AssetsOrThrow } from "@/lib/photo-r2-cleanup";
 
 export const PENDING_PURGE_REASON = "Eliminada por el fotógrafo; archivos pendientes de borrado";
 const ORDERED_REASON = "Retirada por el fotógrafo; no se borra porque figura en pedidos";
@@ -97,22 +98,6 @@ export async function markAlbumPhotosForDeletion(params: {
   };
 }
 
-/** Corre `worker` sobre `items` con a lo sumo `concurrency` en paralelo. */
-async function forEachConcurrent<T>(
-  items: T[],
-  concurrency: number,
-  worker: (item: T) => Promise<void>
-): Promise<void> {
-  let next = 0;
-  const runners = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-    while (next < items.length) {
-      const item = items[next++];
-      await worker(item);
-    }
-  });
-  await Promise.all(runners);
-}
-
 export type PurgeResult = { purged: number; failed: number; remaining: boolean };
 
 /**
@@ -156,7 +141,7 @@ export async function purgePhotosPendingDeletion(opts: {
     await forEachConcurrent(batch, concurrency, async (photo) => {
       if (Date.now() >= opts.deadlineMs) return;
       try {
-        await deletePhotoR2Assets(photo);
+        await deletePhotoR2AssetsOrThrow(photo);
         await prisma.removalRequest.deleteMany({ where: { photoId: photo.id } });
         await prisma.photo.delete({ where: { id: photo.id } });
         purged++;

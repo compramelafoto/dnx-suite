@@ -5,11 +5,12 @@ import { runAlbumCleanupCron } from "@/lib/album-cleanup/process-batch";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-// El corte real de cada corrida lo pone este tope, no ALBUM_CLEANUP_MAX_ALBUMS.
-// El pipeline es idempotente: si se corta por tiempo, retoma donde quedó.
 export const maxDuration = 800;
 
-const CLEANUP_BUILD_VERSION = "resume-cursor-fix-v3";
+/** Deja de empezar trabajo 100 s antes del corte de Vercel, para cerrar en orden. */
+const TIME_BUDGET_MS = (maxDuration - 100) * 1000;
+
+const CLEANUP_BUILD_VERSION = "lotes-y-exclusion-escolar-v4";
 
 /**
  * GET /api/cron/cleanup-expired-albums
@@ -17,6 +18,7 @@ const CLEANUP_BUILD_VERSION = "resume-cursor-fix-v3";
  * Pipeline por fases (ver lib/album-cleanup/):
  * - Día 30: isHidden
  * - Día 45+: cleanup PENDING → purga storage/metadata en lotes
+ * - Los álbumes escolares se ocultan pero no se purgan (ver purge-rules.ts)
  * - Por defecto NO borra filas Photo/Album (ALBUM_CLEANUP_DESTRUCTIVE_DELETE=true para hard delete)
  */
 export async function GET(req: NextRequest) {
@@ -27,7 +29,7 @@ export async function GET(req: NextRequest) {
   const config = getAlbumCleanupConfig();
 
   try {
-    const result = await runAlbumCleanupCron();
+    const result = await runAlbumCleanupCron(Date.now() + TIME_BUDGET_MS);
     return NextResponse.json({
       version: CLEANUP_BUILD_VERSION,
       destructiveDelete: config.destructiveDelete,
