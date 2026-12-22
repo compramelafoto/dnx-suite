@@ -763,7 +763,8 @@ export default function FotografoEscuelasPedidosPage() {
       CAMBIOS_PEDIDOS: " Se retira el pedido de cambios: el diseño vuelve a esperar tu revisión. A la familia no le llega ningún aviso.",
       PARA_IMPRIMIR:
         " Se des-aprueba el librito: lo revisás y lo aprobás de nuevo (se rehace el PDF). A la familia no le llega ningún aviso. Los pedidos de sólo copias no tienen paso anterior y quedan donde están.",
-      EN_IMPRENTA: " Salen del lote.",
+      EN_IMPRENTA:
+        " Salen del lote y el laboratorio deja de verlos. No le mandamos ningún aviso: si ya los descargó, avisale vos que no los imprima.",
       PARA_ENTREGAR: " Se borra la marca de impreso.",
       LISTO_PARA_RETIRAR: " Se borra el aviso de retiro. El correo que ya les llegó a las familias no se puede borrar.",
       ENTREGADO: " Se borra la marca de entregado.",
@@ -988,7 +989,7 @@ export default function FotografoEscuelasPedidosPage() {
       <div className="flex flex-wrap items-center gap-2 border-t border-gray-100 pt-2">
         <button
           type="button"
-          className="text-xs font-medium text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline disabled:cursor-not-allowed disabled:opacity-50 disabled:no-underline"
+          className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-gray-800 ring-1 ring-gray-300 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={!!ocupado || elegidas.length === 0}
           title={elegidas.length === 0 ? "Marcá los pedidos que querés volver" : undefined}
           onClick={() => void volverUnPaso(vistaEfectiva)}
@@ -997,7 +998,7 @@ export default function FotografoEscuelasPedidosPage() {
             ? "Volviendo…"
             : `← Volver a «${INFO_PASOS[anterior].titulo}»${elegidas.length ? ` (${elegidas.length})` : ""}`}
         </button>
-        {elegidas.length === 0 ? <span className="text-xs text-gray-400">Marcá los pedidos para volverlos un paso atrás.</span> : null}
+        {elegidas.length === 0 ? <span className="text-xs text-gray-600">Marcá los pedidos en la lista de abajo para volverlos un paso atrás.</span> : null}
       </div>
     );
   }
