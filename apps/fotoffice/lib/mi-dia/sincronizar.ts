@@ -225,8 +225,8 @@ async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[
 }
 
 /**
- * Crea las que faltan, reubica las ancladas al evento que siguen abiertas y vuelve a calcular quién
- * tiene cada anclada abierta (el fotógrafo o la vendedora pueden cargarse después de crearla).
+ * Crea las que faltan, reubica las ancladas al evento que siguen abiertas y le da su responsable a
+ * las abiertas que siguen en un reemplazo (el fotógrafo o la vendedora pueden cargarse después).
  *
  * Las ancladas nacen sin etapa (`stageId = null`): son del recorrido completo, no de una etapa, así
  * que no frenan el avance ni cuentan en la tarjeta del tablero (ahí se reconocen por `templateId`).
@@ -306,14 +306,18 @@ async function sincronizarRecorrido(
   }
   const creadas = nuevas.length ? (await tx.fotofficeTask.createMany({ data: nuevas, skipDuplicates: true })).count : 0;
 
-  // Quién la hace se recalcula en cada corrida, como la fecha: sólo las abiertas de este recorrido.
+  // Quién la hace se recalcula en cada corrida, como la fecha, pero sólo en las abiertas de este
+  // recorrido que siguen en un reemplazo (el respaldo, el dueño del recorrido o nadie): así la de
+  // participante llega al fotógrafo cuando se lo carga. Una que alguien pasó a otra persona a mano
+  // no se mueve más.
+  const enReemplazo = (quien: number | null) => quien === null || quien === c.respaldoUserId || quien === j.ownerUserId;
   for (const t of existentes) {
     if (t.templateId === null || t.doneAt !== null || t.noAplicaAt !== null) continue;
-    if (!responsable.has(t.templateId)) continue;
+    if (!responsable.has(t.templateId) || !enReemplazo(t.assigneeUserId)) continue;
     const quien = responsable.get(t.templateId) ?? null;
     if (t.assigneeUserId === quien) continue;
     await tx.fotofficeTask.updateMany({
-      where: { id: t.id, workspaceId: c.workspaceId, doneAt: null, noAplicaAt: null },
+      where: { id: t.id, workspaceId: c.workspaceId, doneAt: null, noAplicaAt: null, assigneeUserId: t.assigneeUserId },
       data: { assigneeUserId: quien },
     });
   }

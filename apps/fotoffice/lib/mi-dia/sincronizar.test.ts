@@ -341,10 +341,28 @@ describe("sincronizarTareas: las ancladas son del recorrido, no de una etapa", (
     expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
     expect([de("Copia en dos discos"), de("Ya hecha"), de("No aplica")]).toEqual([77, RESPALDO, RESPALDO]);
 
-    // Si cambia el fotógrafo, la abierta lo sigue.
+    // Ya con dueña, no se mueve aunque cambie el fotógrafo (puede haberla pasado alguien a mano).
     B.datos.fotofficeProyectoParticipante[0]!.userId = 78;
     await sincronizarTareas(WS, AHORA);
-    expect(de("Copia en dos discos")).toBe(78);
+    expect(de("Copia en dos discos")).toBe(77);
+  });
+
+  it("una reasignada a mano no se mueve; las que siguen en el respaldo, en el dueño o sin nadie, sí", async () => {
+    const participante = { ancla: "AL_CREAR", days: 5, rol: "PARTICIPANTE", rolParticipanteId: "rol-foto" };
+    sembrarTrabajo([
+      { id: "a-mano", title: "A mano", ...participante },
+      { id: "respaldo", title: "En el respaldo", ...participante },
+      { id: "dueno", title: "En el dueño", ...participante },
+      { id: "nadie", title: "Sin nadie", ...participante },
+    ]);
+    await sincronizarTareas(WS, AHORA);
+    const tarea = (t: string) => tareas().find((x) => x.title === t)!;
+    tarea("A mano").assigneeUserId = 44;
+    tarea("En el dueño").assigneeUserId = 5;
+    tarea("Sin nadie").assigneeUserId = null;
+    B.agregar("fotofficeProyectoParticipante", { id: "pp1", workspaceId: WS, proyectoId: "pr1", userId: 77, roleId: "rol-foto", createdAt: AHORA });
+    await sincronizarTareas(WS, AHORA);
+    expect(["A mano", "En el respaldo", "En el dueño", "Sin nadie"].map((t) => tarea(t).assigneeUserId)).toEqual([44, 77, 77, 77]);
   });
 });
 
