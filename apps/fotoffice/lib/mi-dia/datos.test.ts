@@ -179,19 +179,37 @@ describe("cargarMiDia: cuotas", () => {
 });
 
 describe("cargarMiDia: ventas, disponibles y Telegram", () => {
-  it("suma las ventas del mes argentino de la persona con la comisión redondeada a pesos", async () => {
+  /** Un cobro del pedido en el instante dado (hora argentina). */
+  function cobro(id: string, pedidoId: string, cuando: string, importe = "1000.00", anulado = false) {
+    B.agregar("fotofficeCobro", {
+      id, workspaceId: WS, pedidoId, receiptNumber: id, receiptTokenHash: id, paidAt: ar(cuando), amountArs: importe,
+      voidedAt: anulado ? AHORA : null,
+    });
+  }
+
+  it("cuenta las ventas como «Mis ventas»: por el mes argentino de la seña, aunque el pedido sea anterior", async () => {
     sembrarBase();
     B.agregar("fotofficeConsultaAjustes", { workspaceId: WS, comisionVentaEventoPct: 10 });
-    pedido("m1", { vendedorUserId: CAMI, totalArs: "500000.00" });
-    pedido("m2", { vendedorUserId: CAMI, totalArs: "350005.00", createdAt: ar("2026-12-01T00:00:00") });
-    pedido("antes", { vendedorUserId: CAMI, createdAt: ar("2026-11-30T23:59:00") });
+    pedido("del-mes-pasado", { vendedorUserId: CAMI, totalArs: "500000.00", createdAt: ar("2026-11-15T10:00:00") });
+    cobro("a", "del-mes-pasado", "2026-12-01T00:00:00");
+    pedido("nuevo", { vendedorUserId: CAMI, totalArs: "350005.00" });
+    cobro("b", "nuevo", "2026-12-12T10:00:00");
+    pedido("sin-sena", { vendedorUserId: CAMI });
+    pedido("cobro-anulado", { vendedorUserId: CAMI });
+    cobro("c", "cobro-anulado", "2026-12-12T10:00:00", "1000.00", true);
+    pedido("senado-antes", { vendedorUserId: CAMI });
+    cobro("d", "senado-antes", "2026-11-30T23:59:00");
+    cobro("e", "senado-antes", "2026-12-05T10:00:00");
     pedido("cancelado", { vendedorUserId: CAMI, status: "CANCELADO" });
+    cobro("f", "cancelado", "2026-12-12T10:00:00");
     pedido("ajeno", { vendedorUserId: EVE });
-    expect((await cargarMiDia(cami, AHORA)).ventasMes).toEqual({ cantidad: 2, comisionArs: 85_001 });
+    cobro("g", "ajeno", "2026-12-12T10:00:00");
+    expect((await cargarMiDia(cami, AHORA)).ventasMes).toEqual({ cantidad: 2, comisionArs: 85_000.5 });
   });
 
-  it("sin ventas no hay bloque de ventas", async () => {
+  it("un pedido sin seña no cuenta y sin ventas señadas no hay bloque", async () => {
     sembrarBase();
+    pedido("sin-sena", { vendedorUserId: CAMI });
     expect((await cargarMiDia(cami, AHORA)).ventasMes).toBeNull();
   });
 

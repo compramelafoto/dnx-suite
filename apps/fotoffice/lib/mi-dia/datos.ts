@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { contarDisponibles } from "../bandeja/lecturas";
-import { rangoDelMes } from "../bandeja/ventas/mis-ventas";
+import { rangoDelMes, resumirVentas } from "../bandeja/ventas/mis-ventas";
+import { pedidosVendidos } from "../bandeja/ventas/mis-ventas-servidor";
 import { adaptadorDe, type NombreDeSujeto } from "../circuitos/sujetos";
 import { leerAjustes as leerAjustesConsultas } from "../consultas/ajustes";
 import { diaYMinuto, medianocheArgentina, sumarDias } from "../equipo/fechas";
@@ -223,15 +224,19 @@ async function contarCuotasViejas(workspaceId: string, hoy: string, encendidoDes
   return pedidos.reduce((total, p) => total + p.cuotas.filter((q) => q.dueDate < encendidoDesde).length, 0);
 }
 
-/** Lo que vendió la persona en el mes de Argentina (sin cancelados) y su comisión, en pesos enteros. */
+/**
+ * Las señadas del mes y la comisión de la persona: la misma carga y la misma cuenta que «Mis ventas»
+ * de la Bandeja, para que las dos pantallas digan lo mismo.
+ */
 async function ventasDelMes(workspaceId: string, userId: number, ahora: Date): Promise<MiDia["ventasMes"]> {
   const { desde, hasta } = rangoDelMes(undefined, ahora);
-  const pedidos = await prisma.fotofficePedido.findMany({
-    where: { workspaceId, vendedorUserId: userId, status: { in: [...ESTADOS_VIVOS] }, createdAt: { gte: desde, lt: hasta } },
-    select: { totalArs: true },
+  const [pedidos, { comisionVentaEventoPct }] = await Promise.all([
+    pedidosVendidos(workspaceId, userId, desde, hasta),
+    leerAjustesConsultas(workspaceId),
+  ]);
+  const [fila] = resumirVentas({
+    tomas: [], liberaciones: [], pedidos, pct: comisionVentaEventoPct, desde, hasta, nombres: new Map(), incluir: [userId],
   });
-  if (pedidos.length === 0) return null;
-  const { comisionVentaEventoPct } = await leerAjustesConsultas(workspaceId);
-  const total = pedidos.reduce((suma, p) => suma + pesosDeBase(p.totalArs), 0);
-  return { cantidad: pedidos.length, comisionArs: Math.round((total * comisionVentaEventoPct) / 100) };
+  if (!fila || fila.senadas === 0) return null;
+  return { cantidad: fila.senadas, comisionArs: fila.comisionMinor / 100 };
 }

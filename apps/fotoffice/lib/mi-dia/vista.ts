@@ -24,7 +24,7 @@ export type MiDia = {
   hechasHoy: number;
   totalHoy: number;
   disponibles: number;
-  /** null si no vendió nada este mes. */
+  /** Pedidos señados este mes y su comisión, como «Mis ventas»; null si no hay ninguno. */
   ventasMes: { cantidad: number; comisionArs: number } | null;
   /** null para quien no es dueño ni administrador. */
   cuotasParaRevisar: { cantidad: number } | null;

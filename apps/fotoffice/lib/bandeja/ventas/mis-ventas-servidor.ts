@@ -27,60 +27,27 @@ export function veTodoElEquipo(role: string | null | undefined): boolean {
 }
 
 /**
- * «Mis ventas» del mes (spec §7). Sin "Ver" en la Bandeja: `null`.
- * - Tomadas y liberadas: los SISTEMA «… tomó la consulta» y «Volvió a Disponibles: …», contados a su
- *   `autorUserId` (nunca por el nombre del texto).
- * - Señadas, vendido y comisión: pedidos con `vendedorUserId` cuyo PRIMER cobro sin anular entró en el
- *   mes; la comisión con `comisionDelPedido` y el % de hoy.
- * Quien administra ve a todas las personas que operan la Bandeja (aunque estén en cero) y a cualquiera con
- * movimiento en el mes, tenga o no cuenta corriente.
+ * Los pedidos de `quien` que tuvieron algún cobro sin anular en [desde, hasta), con su PRIMER cobro
+ * de siempre: lo que `resumirVentas` necesita para contar señadas y comisión. También la usa «Mi día».
  */
-export async function leerMisVentas(ctx: CtxBandeja, mesPedido: string | undefined, deps: Deps = {}): Promise<MisVentas | null> {
-  const yo = ctx.userId;
-  if (yo === null || !puedeVerBandeja(ctx)) return null;
-  const { mes, desde, hasta } = rangoDelMes(mesPedido, deps.ahora ?? new Date());
-  const todos = veTodoElEquipo(ctx.role);
-  const { workspaceId } = ctx;
-  const quien = todos ? { not: null } : yo;
-
-  const [sistemas, cobrosDelMes, ajustes, personas] = await Promise.all([
-    prisma.fotofficeWaMensaje.findMany({
-      where: {
-        workspaceId,
-        direccion: "SISTEMA",
-        autorUserId: quien,
-        createdAt: { gte: desde, lt: hasta },
-        OR: [{ texto: { contains: SUFIJO_TOMA.trim() } }, { texto: { startsWith: PREFIJO_LIBERACION } }],
-      },
-      select: { autorUserId: true, texto: true, createdAt: true },
-    }) as Promise<{ autorUserId: number | null; texto: string | null; createdAt: Date }[]>,
-    // Los pedidos candidatos: los que tuvieron algún cobro sin anular en el mes.
-    prisma.fotofficeCobro.findMany({
-      where: { workspaceId, voidedAt: null, paidAt: { gte: desde, lt: hasta } },
-      select: { pedidoId: true },
-    }) as Promise<{ pedidoId: string }[]>,
-    leerAjustesConsultas(workspaceId),
-    todos ? (deps.personas ?? personasDeLaBandeja)(workspaceId).catch(() => [] as PersonaDeLaBandeja[]) : Promise.resolve([] as PersonaDeLaBandeja[]),
-  ]);
-
-  const tomas: { userId: number; fecha: Date }[] = [];
-  const liberaciones: { userId: number; fecha: Date }[] = [];
-  for (const m of sistemas) {
-    if (m.autorUserId === null) continue;
-    const tipo = clasificarSistema(m.texto);
-    if (tipo === "toma") tomas.push({ userId: m.autorUserId, fecha: m.createdAt });
-    else if (tipo === "liberacion") liberaciones.push({ userId: m.autorUserId, fecha: m.createdAt });
-  }
-
+export async function pedidosVendidos(
+  workspaceId: string,
+  quien: number | { not: null },
+  desde: Date,
+  hasta: Date,
+): Promise<{ vendedorUserId: number; totalMinor: number; primerCobro: Date | null; cancelado: boolean }[]> {
+  // Los pedidos candidatos: los que tuvieron algún cobro sin anular en el mes.
+  const cobrosDelMes = (await prisma.fotofficeCobro.findMany({
+    where: { workspaceId, voidedAt: null, paidAt: { gte: desde, lt: hasta } },
+    select: { pedidoId: true },
+  })) as { pedidoId: string }[];
   const candidatos = [...new Set(cobrosDelMes.map((c) => c.pedidoId))];
+  if (candidatos.length === 0) return [];
   // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
-  const pedidos =
-    candidatos.length === 0
-      ? []
-      : ((await prisma.fotofficePedido.findMany({
-          where: { workspaceId, id: { in: candidatos }, vendedorUserId: quien } as Prisma.FotofficePedidoWhereInput,
-          select: { id: true, status: true, totalArs: true, vendedorUserId: true } as Prisma.FotofficePedidoSelect,
-        })) as unknown as { id: string; status: string; totalArs: { toString(): string }; vendedorUserId: number | null }[]);
+  const pedidos = (await prisma.fotofficePedido.findMany({
+    where: { workspaceId, id: { in: candidatos }, vendedorUserId: quien } as Prisma.FotofficePedidoWhereInput,
+    select: { id: true, status: true, totalArs: true, vendedorUserId: true } as Prisma.FotofficePedidoSelect,
+  })) as unknown as { id: string; status: string; totalArs: { toString(): string }; vendedorUserId: number | null }[];
   // El primer cobro de cada pedido, mirando TODOS sus cobros sin anular (no sólo los del mes): si la seña
   // entró el mes anterior, el pedido no se cuenta como señado en este.
   const primerCobro = new Map<string, Date>();
@@ -97,11 +64,54 @@ export async function leerMisVentas(ctx: CtxBandeja, mesPedido: string | undefin
     }
   }
 
-  const ventas = pedidos.flatMap((p) =>
+  return pedidos.flatMap((p) =>
     p.vendedorUserId === null
       ? []
       : [{ vendedorUserId: p.vendedorUserId, totalMinor: decimalArsToMinor(p.totalArs), primerCobro: primerCobro.get(p.id) ?? null, cancelado: p.status === "CANCELADO" }],
   );
+}
+
+/**
+ * «Mis ventas» del mes (spec §7). Sin "Ver" en la Bandeja: `null`.
+ * - Tomadas y liberadas: los SISTEMA «… tomó la consulta» y «Volvió a Disponibles: …», contados a su
+ *   `autorUserId` (nunca por el nombre del texto).
+ * - Señadas, vendido y comisión: pedidos con `vendedorUserId` cuyo PRIMER cobro sin anular entró en el
+ *   mes; la comisión con `comisionDelPedido` y el % de hoy.
+ * Quien administra ve a todas las personas que operan la Bandeja (aunque estén en cero) y a cualquiera con
+ * movimiento en el mes, tenga o no cuenta corriente.
+ */
+export async function leerMisVentas(ctx: CtxBandeja, mesPedido: string | undefined, deps: Deps = {}): Promise<MisVentas | null> {
+  const yo = ctx.userId;
+  if (yo === null || !puedeVerBandeja(ctx)) return null;
+  const { mes, desde, hasta } = rangoDelMes(mesPedido, deps.ahora ?? new Date());
+  const todos = veTodoElEquipo(ctx.role);
+  const { workspaceId } = ctx;
+  const quien = todos ? { not: null } : yo;
+
+  const [sistemas, ventas, ajustes, personas] = await Promise.all([
+    prisma.fotofficeWaMensaje.findMany({
+      where: {
+        workspaceId,
+        direccion: "SISTEMA",
+        autorUserId: quien,
+        createdAt: { gte: desde, lt: hasta },
+        OR: [{ texto: { contains: SUFIJO_TOMA.trim() } }, { texto: { startsWith: PREFIJO_LIBERACION } }],
+      },
+      select: { autorUserId: true, texto: true, createdAt: true },
+    }) as Promise<{ autorUserId: number | null; texto: string | null; createdAt: Date }[]>,
+    pedidosVendidos(workspaceId, quien, desde, hasta),
+    leerAjustesConsultas(workspaceId),
+    todos ? (deps.personas ?? personasDeLaBandeja)(workspaceId).catch(() => [] as PersonaDeLaBandeja[]) : Promise.resolve([] as PersonaDeLaBandeja[]),
+  ]);
+
+  const tomas: { userId: number; fecha: Date }[] = [];
+  const liberaciones: { userId: number; fecha: Date }[] = [];
+  for (const m of sistemas) {
+    if (m.autorUserId === null) continue;
+    const tipo = clasificarSistema(m.texto);
+    if (tipo === "toma") tomas.push({ userId: m.autorUserId, fecha: m.createdAt });
+    else if (tipo === "liberacion") liberaciones.push({ userId: m.autorUserId, fecha: m.createdAt });
+  }
 
   const operan = personas.filter((p) => p.puedeOperar).map((p) => p.userId);
   const incluir = todos ? [...new Set([yo, ...operan])] : [yo];
