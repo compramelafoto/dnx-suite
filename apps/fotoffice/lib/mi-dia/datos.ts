@@ -1,0 +1,237 @@
+import "server-only";
+import { prisma } from "@repo/db";
+import { contarDisponibles } from "../bandeja/lecturas";
+import { rangoDelMes } from "../bandeja/ventas/mis-ventas";
+import { adaptadorDe, type NombreDeSujeto } from "../circuitos/sujetos";
+import { leerAjustes as leerAjustesConsultas } from "../consultas/ajustes";
+import { diaYMinuto, medianocheArgentina, sumarDias } from "../equipo/fechas";
+import { nombreParaSaludo } from "../equipo/ficha";
+import { resumenDePlan } from "../pedidos/estado";
+import { nombreDeContacto } from "../pedidos/nombre-contacto";
+import { fechaDeBase, fechaParaBase, pesosDeBase, planesDe } from "../pedidos/plan";
+import { suspendidosEntre } from "../proyectos/proyectos";
+import { responsableDeCuota } from "./roles";
+import { agrupar, textoCuota, type ItemMiDia, type MiDia } from "./vista";
+
+/**
+ * Junta lo que la pantalla «Mi día» le muestra a una persona: sus tareas, las cuotas que le toca
+ * cobrar y los contadores del costado. Sólo lee. Quien llama ya comprobó que la persona es del
+ * espacio y le pasa si lo administra.
+ */
+
+export type CtxMiDia = { workspaceId: string; userId: number; esAdmin: boolean };
+
+const LOTE = 1000;
+/** Los pedidos que siguen teniendo algo para cobrar. */
+const ESTADOS_VIVOS = ["CONFIRMADO", "EN_CURSO", "COMPLETADO"] as const;
+type EstadoVivo = (typeof ESTADOS_VIVOS)[number];
+
+export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
+  const { workspaceId, userId, esAdmin } = ctx;
+  const hoy = diaYMinuto(ahora).fecha;
+  const [ajustes, nombre] = await Promise.all([
+    prisma.fotofficeMiDiaAjustes.findUnique({
+      where: { workspaceId },
+      select: { encendido: true, encendidoDesde: true, respaldoUserId: true },
+    }),
+    nombreDe(workspaceId, userId),
+  ]);
+  if (!ajustes?.encendido || !ajustes.encendidoDesde) {
+    return {
+      encendido: false, nombre, grupos: agrupar([], hoy), hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
+      cuotasParaRevisar: null, telegramConectado: false,
+    };
+  }
+  const encendidoDesde = fechaDeBase(ajustes.encendidoDesde);
+
+  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram] = await Promise.all([
+    tareasAbiertas(workspaceId, userId, hoy),
+    contarHechasHoy(workspaceId, userId, hoy),
+    cuotasDeLaPersona(workspaceId, userId, { hoy, desde: encendidoDesde, respaldoUserId: ajustes.respaldoUserId }),
+    contarDisponibles(workspaceId),
+    ventasDelMes(workspaceId, userId, ahora),
+    esAdmin ? contarCuotasViejas(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
+    prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
+  ]);
+
+  return {
+    encendido: true,
+    nombre,
+    grupos: agrupar([...tareas, ...cuotas], hoy),
+    hechasHoy,
+    // Las tareas hechas hoy más las que vencen hoy y siguen abiertas: ninguna se cuenta dos veces.
+    totalHoy: hechasHoy + tareas.filter((t) => t.vence === hoy).length,
+    disponibles,
+    ventasMes,
+    cuotasParaRevisar: cuotasParaRevisar === null ? null : { cantidad: cuotasParaRevisar },
+    telegramConectado: telegram !== null,
+  };
+}
+
+async function nombreDe(workspaceId: string, userId: number): Promise<string> {
+  const [ficha, usuario] = await Promise.all([
+    prisma.fotofficeEquipoFicha.findFirst({ where: { workspaceId, userId }, select: { apodo: true } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
+  ]);
+  return nombreParaSaludo({ apodo: ficha?.apodo ?? null, name: usuario?.name ?? null, email: usuario?.email ?? "" });
+}
+
+/**
+ * Las abiertas que vencen hasta hoy + 7, también las de recorridos cerrados y las sueltas (a
+ * diferencia de `misTareas`). Sin las de proyectos suspendidos.
+ */
+async function tareasAbiertas(workspaceId: string, userId: number, hoy: string): Promise<ItemMiDia[]> {
+  const filas = await prisma.fotofficeTask.findMany({
+    where: {
+      workspaceId,
+      assigneeUserId: userId,
+      doneAt: null,
+      noAplicaAt: null,
+      dueAt: { not: null, lt: medianocheArgentina(sumarDias(hoy, 8)) },
+    },
+    select: { id: true, title: true, dueAt: true, required: true, subjectType: true, subjectId: true },
+    orderBy: [{ dueAt: "asc" }, { id: "asc" }],
+  });
+  const suspendidos = await suspendidosEntre(workspaceId, filas.filter((f) => f.subjectType === "PROYECTO").map((f) => f.subjectId));
+  const vivas = filas.filter((f) => f.subjectType !== "PROYECTO" || !suspendidos.has(f.subjectId));
+
+  const nombres = new Map<string, Map<string, NombreDeSujeto>>();
+  for (const tipo of new Set(vivas.map((f) => f.subjectType))) {
+    const adaptador = adaptadorDe(tipo);
+    if (!adaptador) continue;
+    nombres.set(tipo, await adaptador.nombre(workspaceId, vivas.filter((f) => f.subjectType === tipo).map((f) => f.subjectId)));
+  }
+
+  return vivas.map((f) => {
+    const sujeto = nombres.get(f.subjectType)?.get(f.subjectId);
+    return {
+      tipo: "TAREA",
+      id: f.id,
+      titulo: f.title,
+      detalle: sujeto?.titulo ?? null,
+      vence: diaYMinuto(f.dueAt!).fecha,
+      enlace: sujeto?.href ?? null,
+      obligatoria: f.required,
+      // El motor de etapas sigue esperando una obligatoria marcada «No aplica»: no se ofrece.
+      puedeNoAplica: !f.required,
+    };
+  });
+}
+
+/** Tareas que la persona tiene hechas hoy (día argentino). */
+async function contarHechasHoy(workspaceId: string, userId: number, hoy: string): Promise<number> {
+  return prisma.fotofficeTask.count({
+    where: {
+      workspaceId,
+      assigneeUserId: userId,
+      noAplicaAt: null,
+      doneAt: { gte: medianocheArgentina(hoy), lt: medianocheArgentina(sumarDias(hoy, 1)) },
+    },
+  });
+}
+
+type PedidoConSaldos = {
+  id: string;
+  number: string;
+  puntoRecepcionId: string | null;
+  cliente: string;
+  totalCuotas: number;
+  /** Sólo las cuotas que todavía deben algo. */
+  cuotas: { id: string; position: number; dueDate: string; saldo: number }[];
+};
+
+/** Los pedidos vivos entre los dados, con el saldo de cada cuota (como en los informes de Pedidos). */
+async function pedidosConSaldos(workspaceId: string, pedidoIds: readonly string[], hoy: string): Promise<PedidoConSaldos[]> {
+  const resultado: PedidoConSaldos[] = [];
+  for (let i = 0; i < pedidoIds.length; i += LOTE) {
+    const pedidos = await prisma.fotofficePedido.findMany({
+      where: { workspaceId, id: { in: pedidoIds.slice(i, i + LOTE) }, status: { in: [...ESTADOS_VIVOS] } },
+      select: { id: true, number: true, status: true, totalArs: true, puntoRecepcionId: true, clientId: true },
+    });
+    const clientes = await prisma.client.findMany({
+      where: { workspaceId, id: { in: pedidos.map((p) => p.clientId) } },
+      select: { id: true, firstName: true, lastName: true, businessName: true },
+    });
+    const clienteDe = new Map(clientes.map((c) => [c.id, c]));
+    const planes = await planesDe(workspaceId, pedidos.map((p) => p.id));
+    for (const p of pedidos) {
+      const plan = planes.get(p.id) ?? { cuotas: [], imputaciones: [] };
+      const r = resumenDePlan(plan.cuotas, plan.imputaciones, { hoy, estadoPedido: p.status as EstadoVivo, total: pesosDeBase(p.totalArs) });
+      resultado.push({
+        id: p.id,
+        number: p.number,
+        puntoRecepcionId: p.puntoRecepcionId,
+        cliente: nombreDeContacto(clienteDe.get(p.clientId)),
+        totalCuotas: r.cuotas.length,
+        cuotas: r.cuotas.filter((c) => c.saldo > 0).map((c) => ({ id: c.id, position: c.position, dueDate: c.dueDate, saldo: c.saldo })),
+      });
+    }
+  }
+  return resultado;
+}
+
+async function pedidosConCuotasQueVencen(workspaceId: string, dueDate: { gte?: Date; lte?: Date; lt?: Date }): Promise<string[]> {
+  const filas = await prisma.fotofficePedidoCuota.findMany({ where: { workspaceId, dueDate }, select: { pedidoId: true } });
+  return [...new Set(filas.map((f) => f.pedidoId))];
+}
+
+/** Las cuotas con saldo, desde el encendido hasta hoy + 7, que le toca cobrar a la persona. */
+async function cuotasDeLaPersona(
+  workspaceId: string,
+  userId: number,
+  c: { hoy: string; desde: string; respaldoUserId: number | null },
+): Promise<ItemMiDia[]> {
+  const hasta = sumarDias(c.hoy, 7);
+  const ids = await pedidosConCuotasQueVencen(workspaceId, { gte: fechaParaBase(c.desde), lte: fechaParaBase(hasta) });
+  if (ids.length === 0) return [];
+  const [pedidos, postventa, puntos] = await Promise.all([
+    pedidosConSaldos(workspaceId, ids, c.hoy),
+    prisma.fotofficeRolEquipo.findMany({ where: { workspaceId, rol: "POSTVENTA" }, select: { userId: true } }),
+    prisma.fotofficePuntoRecepcion.findMany({ where: { workspaceId }, select: { id: true, responsableUserId: true } }),
+  ]);
+  const delPunto = new Map(puntos.map((p) => [p.id, p.responsableUserId]));
+
+  const items: ItemMiDia[] = [];
+  for (const p of pedidos) {
+    const responsable = responsableDeCuota({
+      puntoResponsableUserId: p.puntoRecepcionId ? (delPunto.get(p.puntoRecepcionId) ?? null) : null,
+      postventaUserId: postventa[0]?.userId ?? null,
+      respaldoUserId: c.respaldoUserId,
+    });
+    if (responsable !== userId) continue;
+    for (const q of p.cuotas) {
+      if (q.dueDate < c.desde || q.dueDate > hasta) continue;
+      items.push({
+        tipo: "CUOTA",
+        id: q.id,
+        titulo: textoCuota({ numero: q.position, total: p.totalCuotas, cliente: p.cliente, saldo: q.saldo, vence: q.dueDate, hoy: c.hoy }),
+        detalle: `Pedido ${p.number}`,
+        vence: q.dueDate,
+        enlace: `/pedidos/${encodeURIComponent(p.id)}`,
+        obligatoria: true,
+        puedeNoAplica: false,
+      });
+    }
+  }
+  return items;
+}
+
+/** Cuántas cuotas con saldo vencieron antes de encender «Mi día» (van a «Cuotas para revisar»). */
+async function contarCuotasViejas(workspaceId: string, hoy: string, encendidoDesde: string): Promise<number> {
+  const ids = await pedidosConCuotasQueVencen(workspaceId, { lt: fechaParaBase(encendidoDesde) });
+  const pedidos = await pedidosConSaldos(workspaceId, ids, hoy);
+  return pedidos.reduce((total, p) => total + p.cuotas.filter((q) => q.dueDate < encendidoDesde).length, 0);
+}
+
+/** Lo que vendió la persona en el mes de Argentina (sin cancelados) y su comisión, en pesos enteros. */
+async function ventasDelMes(workspaceId: string, userId: number, ahora: Date): Promise<MiDia["ventasMes"]> {
+  const { desde, hasta } = rangoDelMes(undefined, ahora);
+  const pedidos = await prisma.fotofficePedido.findMany({
+    where: { workspaceId, vendedorUserId: userId, status: { in: [...ESTADOS_VIVOS] }, createdAt: { gte: desde, lt: hasta } },
+    select: { totalArs: true },
+  });
+  if (pedidos.length === 0) return null;
+  const { comisionVentaEventoPct } = await leerAjustesConsultas(workspaceId);
+  const total = pedidos.reduce((suma, p) => suma + pesosDeBase(p.totalArs), 0);
+  return { cantidad: pedidos.length, comisionArs: Math.round((total * comisionVentaEventoPct) / 100) };
+}

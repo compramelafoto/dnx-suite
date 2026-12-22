@@ -103,6 +103,8 @@ const TABLAS = [
   "fotofficeRepartoPunto", "fotofficeCuenta", "fotofficeCuentaMovimiento",
   // «Mi día» (etapa 1): ajustes, roles del equipo, tareas fijas y el punto de recepción del pedido.
   "fotofficeMiDiaAjustes", "fotofficeRolEquipo", "fotofficeTareaFija", "fotofficePuntoRecepcion",
+  // Lo que además lee la pantalla: cómo saludar a la persona y si conectó su Telegram.
+  "fotofficeEquipoFicha", "fotofficeTelegramPersona",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
