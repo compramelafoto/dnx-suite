@@ -152,10 +152,12 @@ describe("menú", () => {
     expect(f).toContain("badge: bandejaNoLeidos");
   });
 
-  it("el total de no leídos y los derivados sólo se consultan con Ver en el módulo", () => {
+  it("el total de no leídos, los derivados y los disponibles sólo se consultan con Ver en el módulo", () => {
     const f = leer("components/shell/admin-shell.tsx");
     expect(f).toMatch(/const veBandeja = workspace !== null && hasLevel\(levels\[BANDEJA_MODULE_KEY\] \?\? "NONE", "VIEW"\);/);
-    expect(f).toMatch(/veBandeja\s*\? await Promise\.all\(\[noLeidosDelWorkspace\(workspace\.id\), derivadosSinVer\(workspace\.id, user\.id\)\]\)\s*: \[0, 0\]/);
+    expect(f).toMatch(
+      /veBandeja\s*\? await Promise\.all\(\[noLeidosDelWorkspace\(workspace\.id\), derivadosSinVer\(workspace\.id, user\.id\), contarDisponibles\(workspace\.id\)\]\)\s*: \[0, 0, 0\]/,
+    );
   });
 });
 

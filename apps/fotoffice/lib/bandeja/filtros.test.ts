@@ -22,6 +22,9 @@ describe("leerFiltros", () => {
     expect(leerFiltros({ filtro: "sin-asignar" }, 4).quien).toBe("sin-asignar");
     expect(leerFiltros({ filtro: "resueltos" }, 4).estado).toBe("resueltos");
   });
+  it("acepta «disponibles» como quién atiende", () => {
+    expect(leerFiltros({ quien: "disponibles" }, 4).quien).toBe("disponibles");
+  });
   it("recorta la búsqueda a 80", () => expect(leerFiltros({ q: "a".repeat(100) }, 4).q).toHaveLength(80));
 });
 
@@ -29,6 +32,10 @@ describe("hrefBandeja", () => {
   it("omite lo que está por omisión y conserva el resto", () => {
     expect(hrefBandeja(leerFiltros({}, 4))).toBe("/bandeja");
     expect(hrefBandeja(leerFiltros({ quien: "7", q: "xv" }, 4), "/bandeja/abc")).toBe("/bandeja/abc?quien=7&q=xv");
+  });
+  it("conserva «disponibles» en el enlace", () => {
+    expect(hrefBandeja(leerFiltros({ quien: "disponibles" }, 4))).toBe("/bandeja?quien=disponibles");
+    expect(hrefBandeja(leerFiltros({ quien: "disponibles", canal: "WHATSAPP" }, 4), "/bandeja/abc")).toBe("/bandeja/abc?quien=disponibles&canal=WHATSAPP");
   });
 });
 

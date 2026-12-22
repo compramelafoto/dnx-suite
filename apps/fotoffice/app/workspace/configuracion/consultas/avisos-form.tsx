@@ -105,6 +105,7 @@ export function AvisosForm({ ajustes, responsables }: { ajustes: AjustesAvisos; 
             className="fo-input w-24"
           />
           <p className="text-xs text-[var(--fo-muted)]">Del total del contrato. Va de 0 a 50.</p>
+          <p className="text-xs text-[var(--fo-muted)]">Cambiar el porcentaje recalcula las comisiones de eventos ya anotadas.</p>
         </div>
         <p className="text-sm text-[var(--fo-muted)]">
           El texto del correo se edita en{" "}

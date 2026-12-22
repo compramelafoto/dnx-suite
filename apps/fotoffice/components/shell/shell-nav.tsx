@@ -125,6 +125,8 @@ type Item = {
   badge?: number;
   /** Segundo aviso, en otro color (ej. chats derivados a mí sin abrir). Se omite si es 0. */
   aviso?: { cantidad: number; texto: string };
+  /** Tercer aviso, en verde (ej. consultas de eventos disponibles para tomar). Se omite si es 0. */
+  libres?: { cantidad: number; texto: string };
 };
 
 function exact(href: string) {
@@ -259,6 +261,12 @@ function Section({
                     <span className="sr-only"> {item.aviso.texto}</span>
                   </span>
                 ) : null}
+                {item.libres && item.libres.cantidad > 0 ? (
+                  <span className="rounded-full bg-[var(--fo-success)] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white" title={item.libres.texto}>
+                    {item.libres.cantidad > 99 ? "99+" : item.libres.cantidad}
+                    <span className="sr-only"> {item.libres.texto}</span>
+                  </span>
+                ) : null}
               </Link>
             );
           })}
@@ -279,6 +287,7 @@ export function ShellNav({
   openGroups = [],
   bandejaNoLeidos = 0,
   bandejaDerivados = 0,
+  bandejaDisponibles = 0,
   soloDocente = false,
 }: {
   /** Nivel en cada módulo, de `getModuleLevels`. Un módulo apagado viene en NONE. */
@@ -299,6 +308,8 @@ export function ShellNav({
   bandejaNoLeidos?: number;
   /** Chats derivados a quien mira y todavía no abiertos (punto aparte del contador). */
   bandejaDerivados?: number;
+  /** Consultas de eventos libres en Disponibles (punto verde aparte). */
+  bandejaDisponibles?: number;
   /** Espacio que sólo usa el Registro docente: Institución se reduce a un único «Configuración». */
   soloDocente?: boolean;
 }) {
@@ -446,6 +457,7 @@ export function ShellNav({
           isActive: under("/bandeja"),
           badge: bandejaNoLeidos,
           aviso: { cantidad: bandejaDerivados, texto: "derivados a vos sin abrir" },
+          libres: { cantidad: bandejaDisponibles, texto: "consultas de eventos disponibles" },
         },
       ]
     : [];

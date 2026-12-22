@@ -14,7 +14,7 @@ import { ShellHeader } from "@/components/shell/shell-header";
 import { SHELL_NAV_COOKIE, parseShellNavPreference } from "@/lib/shell/nav-preference";
 import { NAV_GROUPS_COOKIE, parseOpenGroups } from "@/lib/shell/nav-groups";
 import { BANDEJA_MODULE_KEY } from "@/lib/bandeja/constantes";
-import { derivadosSinVer, noLeidosDelWorkspace } from "@/lib/bandeja/lecturas";
+import { contarDisponibles, derivadosSinVer, noLeidosDelWorkspace } from "@/lib/bandeja/lecturas";
 import { hasLevel } from "@/lib/permissions/levels";
 import { accountMenu, listUserProfiles, roleSelector } from "@/lib/portal/profiles";
 import { botEnPanel } from "@/lib/dnx-bot/panel";
@@ -69,9 +69,10 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
   const levels = workspace !== null ? await getModuleLevels(user.id, workspace.id) : {};
   // Mensajes sin leer de la Bandeja de WhatsApp: sólo se consultan con el módulo encendido y "Ver".
   const veBandeja = workspace !== null && hasLevel(levels[BANDEJA_MODULE_KEY] ?? "NONE", "VIEW");
-  const [bandejaNoLeidos, bandejaDerivados] = veBandeja
-    ? await Promise.all([noLeidosDelWorkspace(workspace.id), derivadosSinVer(workspace.id, user.id)])
-    : [0, 0];
+  // Disponibles: consultas de eventos libres para el equipo (sólo el contador, sin aviso push).
+  const [bandejaNoLeidos, bandejaDerivados, bandejaDisponibles] = veBandeja
+    ? await Promise.all([noLeidosDelWorkspace(workspace.id), derivadosSinVer(workspace.id, user.id), contarDisponibles(workspace.id)])
+    : [0, 0, 0];
   const canManageWorkspaceSettingsFlag = canManageWorkspaceSettings(activeRole);
   // Espacio que sólo usa el Registro docente: menú fijo al costado y Configuración en un solo ítem.
   const soloDocente = esEspacioSoloDocente(levels);
@@ -159,6 +160,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
             logoNegativo={colorPanel ? (branding?.logoDarkUrl ?? null) : null}
             bandejaNoLeidos={bandejaNoLeidos}
             bandejaDerivados={bandejaDerivados}
+            bandejaDisponibles={bandejaDisponibles}
             soloDocente={soloDocente}
           />
         }
