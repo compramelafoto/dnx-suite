@@ -105,6 +105,93 @@ describe("taparDatos", () => {
     eq(taparDatos("hola (Paz) y a.b", "Ana (Paz) a.+*[b"), "hola ([apellido]) y a.b");
   });
 
+  it("tapa teléfonos con guiones y espacios raros o invisibles", () => {
+    for (const t of [
+      "341 555\u20111234",
+      "\u202a+54 9 341 555\u20111234\u202c",
+      "341\u202f555\u202f1234",
+      "341\u2009555\u20091234",
+      "341\u200b5551234",
+      "341 \u2014 5551234",
+    ]) {
+      eq(taparDatos(`mi cel ${t}`), "mi cel [teléfono]", JSON.stringify(t));
+    }
+  });
+
+  it("tapa correos mal escritos", () => {
+    for (const t of [
+      "ana.perez@gmail",
+      "ana@hotmail",
+      "anaperez @gmail.com",
+      "anaperez@ gmail.com",
+      "anaperez@gmail,com",
+      "anaperez@gmail .com",
+    ]) {
+      eq(taparDatos(`es ${t}`), "es [correo]", t);
+    }
+    eq(taparDatos("es ana@gmail.com. Gracias, chau"), "es [correo]. Gracias, chau");
+  });
+
+  it("no deja el número local de un teléfono que sigue a un DNI", () => {
+    eq(taparDatos("DNI 30123456 341 5551234"), "DNI [documento] [teléfono]");
+    eq(taparDatos("dni 30.123.456 341 5551234"), "dni [documento] [teléfono]");
+    eq(taparDatos("DNI 30123456-341-5551234"), "DNI [documento]-[teléfono]");
+    eq(taparDatos("DNI: 30,123,456"), "DNI: [documento]");
+  });
+
+  it("tapa números cortos si tienen etiqueta", () => {
+    eq(taparDatos("tel 455-1234"), "tel [teléfono]");
+    eq(taparDatos("mi tel es 4551234"), "mi tel es [teléfono]");
+    eq(taparDatos("mi dni es 5123456"), "mi dni es [documento]");
+    eq(taparDatos("cel 341\n5551234"), "cel [teléfono]");
+    eq(taparDatos("Teléfono: es el 455 1234"), "Teléfono: es el [teléfono]");
+    eq(taparDatos("wsp número 455123"), "wsp número [teléfono]");
+  });
+
+  it("un monto no protege al teléfono pegado", () => {
+    eq(taparDatos("$45000,3415551234"), "$45000,[teléfono]");
+    eq(taparDatos("$45000.3415551234"), "$45000.[teléfono]");
+    sinDigitos(taparDatos("$1.250.000.3415551234").replace("$1.250.000", ""));
+  });
+
+  it("tapa teléfonos con otros separadores sin unir listas de pedidos", () => {
+    for (const t of ["341, 5551234", "341_555_1234", "341 | 5551234", "341* 5551234"]) {
+      eq(taparDatos(t), "[teléfono]", t);
+    }
+    eq(taparDatos("pedidos 8916, 8917"), "pedidos 8916, 8917");
+    eq(taparDatos("8916, 8917"), "8916, 8917");
+  });
+
+  it("tapa apellidos con cualquier apóstrofo o sin él", () => {
+    for (const t of ["D'Angelo", "D’Angelo", "D´Angelo", "D`Angelo", "D‘Angelo", "DAngelo"]) {
+      eq(taparDatos(`hola ${t}`, "Ana D'Angelo"), "hola [apellido]", t);
+    }
+  });
+
+  it("saca el apellido de un nombre guardado con punto", () => {
+    eq(taparDatos("soy Perez", "Ana.Perez"), "soy [apellido]");
+  });
+
+  it("corta el dominio del enlace en el primer carácter inválido", () => {
+    eq(taparDatos("https://x.com,anaperez"), "[enlace a x.com]");
+    eq(taparDatos("www.x.com|anaperez"), "[enlace a www.x.com]");
+  });
+
+  it("no toca los números que siguen a «pedido» o «álbum»", () => {
+    for (const t of [
+      "pedido 123456 15x21",
+      "pedidos 8916 - 8917",
+      "álbum 1901 - 1902",
+      "pedido #8916 1200 fotos",
+    ]) {
+      eq(taparDatos(t), t);
+    }
+    sinDigitos(taparDatos("pedido 341 5551234"));
+    sinDigitos(taparDatos("pedido 341 555-1234"));
+    eq(taparDatos("pedido 8916 341 555 1234").replace("pedido ", ""), "[teléfono]");
+    eq(taparDatos("pedido 8916 - 341 5551234"), "pedido 8916 - [teléfono]");
+  });
+
   it("termina rápido con textos enormes", () => {
     const inicio = Date.now();
     for (const t of [
@@ -114,6 +201,9 @@ describe("taparDatos", () => {
       "a".repeat(50_000),
       "a.".repeat(25_000),
       "$".repeat(50_000),
+      "www." + ".".repeat(50_000) + "a",
+      "a@".repeat(25_000),
+      "pedidos 1" + ", 1".repeat(16_000),
     ]) {
       taparDatos(t, "Ana Pérez");
     }
@@ -127,6 +217,9 @@ describe("nombreDePila", () => {
     eq(nombreDePila("ana@x.com"), null);
     eq(nombreDePila("Pérez, Ana"), null);
     eq(nombreDePila("Ana 3415551234"), null);
+    eq(nombreDePila("www.ana.com"), null);
+    eq(nombreDePila("Ana(at)gmail.com"), null);
+    eq(nombreDePila("María-José D'Angelo"), "María-José");
     eq(nombreDePila("  "), null);
     eq(nombreDePila(null), null);
   });
@@ -137,6 +230,13 @@ describe("nombreFotografo", () => {
     eq(nombreFotografo({ id: 7, name: "ana@x.com", companyName: null }), "Fotógrafo #7");
     eq(nombreFotografo({ id: 7, name: null, companyName: " " }), "Fotógrafo #7");
     eq(nombreFotografo({ id: 7, name: "3415551234", companyName: "luz@x.com" }), "Fotógrafo #7");
+  });
+
+  it("no descarta un nombre por un guion o un espacio tipográfico", () => {
+    eq(
+      nombreFotografo({ id: 7, name: "Ana\u00a0Pérez", companyName: "Luz \u2014 Estudio" }),
+      "Ana\u00a0Pérez (Luz \u2014 Estudio) #7",
+    );
   });
 
   it("arma nombre, estudio y número", () => {

@@ -7,15 +7,23 @@
 // Enlaces: con «http», con «www.» o dominio seguido de una ruta (wa.me/549…).
 const ENLACE =
   /(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.|(?=(?:[a-z0-9-]+\.)+[a-z]{2,}\/))[^\s<>"']+/giu;
+// También los mal escritos: sin «.com», con espacios junto a la «@» o coma por punto.
 // El «lookbehind» hace que se pruebe una sola vez por palabra (sin costo cuadrático).
 const CORREO =
-  /(?<![\p{L}\p{M}\p{N}._%+-])[\p{L}\p{M}\p{N}._%+-]+@[\p{L}\p{M}\p{N}-]+(?:\.[\p{L}\p{M}\p{N}-]+)+/gu;
+  /(?<![\p{L}\p{M}\p{N}._%+-])[\p{L}\p{M}\p{N}._%+-]+ {0,2}@ {0,2}[\p{L}\p{M}\p{N}-]+(?:(?: {1,2}[.,] {0,2}|[.,] {1,2})(?:com|net|org|ar)(?![\p{L}\p{N}])|[.,][\p{L}\p{M}\p{N}-]+)*/giu;
 
-// Montos con «$», fechas y horas: ninguna regla numérica los toca.
+// Lo que viene pegado a un número de pedido y en realidad es un teléfono.
+const NO_ES_TELEFONO = String.raw`(?!\d)(?![-. ]{0,3}(?:\d{6}|(?:\d{2,4}[-. ]){1,2}\d{4}(?!\d)))`;
+const NUMERO_DE_PEDIDO = String.raw`\d{1,7}${NO_ES_TELEFONO}`;
+
+// Montos con «$», números de pedido y álbum, fechas y horas: ninguna regla numérica los toca.
 const INTOCABLE = new RegExp(
   "(" +
     [
-      String.raw`\$[ \t\u00a0]{0,3}\d+(?:[.,]\d+)*`,
+      // Sólo miles con punto y centavos con coma: «$45000,3415551234» no protege el teléfono.
+      String.raw`\$ {0,3}(?:\d{1,3}(?:\.\d{3}(?!\d))+|\d+)(?:,\d{1,2}(?!\d))?`,
+      String.raw`(?<!\p{L})(?:pedidos?|[aá]lbum(?:es)?)(?!\p{L}) ?[#:]? ?(?:n(?:ro|[°º])\.? ?)?` +
+        `${NUMERO_DE_PEDIDO}(?:(?: ?[,/-] ?| y | e )${NUMERO_DE_PEDIDO})*`,
       String.raw`(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![-.]?\d)`,
       String.raw`(?<!\d)(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?(?!\d)`,
       // Con guiones sólo con año de cuatro cifras: «15-12-34-56» es un teléfono.
@@ -24,24 +32,42 @@ const INTOCABLE = new RegExp(
       String.raw`(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\d)`,
     ].join("|") +
     ")",
+  "iu",
 );
 
-const DOCUMENTO_CON_ETIQUETA =
-  /(?<!\p{L})((?:d\.n\.i\.|dni|documento|cuit|cuil)(?!\p{L})[ \t:.#°º-]{0,5}(?:n(?:ro|[°º])\.?[ \t:]{0,3})?)\d(?:[ .-]?\d){5,10}(?!\d)/giu;
-const CUIT = /(?<!\d)(?:20|23|24|27|30|33|34)[ .-]?\d{8}[ .-]?\d(?!\d)/g;
+// Entre la etiqueta y el número: puntuación y enlaces como «es», «es el» o «número».
+const CONECTOR = String.raw`[\s:.#°º-]{0,5}(?:(?:es(?: el)?|n[uú]mero|n(?:ro|[°º])\.?)(?!\p{L})[\s:.]{0,3}){0,3}`;
+// Formas exactas (CUIT o DNI), para no llevarse parte del teléfono que venga después.
+const DOCUMENTO_CON_ETIQUETA = new RegExp(
+  String.raw`(?<!\p{L})((?:d\.n\.i\.|dni|documento|cuit|cuil)(?!\p{L})${CONECTOR})` +
+    String.raw`(?:\d{2}[ .,-]?\d{8}[ .,-]?\d|\d{1,2}[ .,]\d{3}[ .,]\d{3}|\d{6,8})(?!\d)`,
+  "giu",
+);
+// Con etiqueta alcanza con 6 cifras, aunque estén en dos renglones.
+const TELEFONO_CON_ETIQUETA = new RegExp(
+  String.raw`(?<!\p{L})((?:tel[eé]fono|tel|celular|cel|whatsapp|wsp|fijo)(?!\p{L})${CONECTOR})` +
+    String.raw`\+?\(?\d(?:[\s().\/_-]{0,3}\d){5,}`,
+  "giu",
+);
+const CUIT = /(?<!\d)(?:20|23|24|27|30|33|34)[ .,-]?\d{8}[ .,-]?\d(?!\d)/g;
 const DNI_CON_PUNTOS = /(?<!\d|\d\.)\d{1,2}\.\d{3}\.\d{3}(?!\d|\.\d)/g;
+// «341, 5551234». La coma no se suma a `TANDA`: uniría listas como «8916, 8917».
+const AREA_COMA_NUMERO = /(?<!\d)\(?\d{2,4}\)? ?, ?\d{6,8}(?!\d)/g;
 // Tanda de cifras con los separadores típicos de un teléfono (sin saltos de línea).
-const TANDA = /\+?\(?\d(?:[ \t\u00a0.()/–-]*\d)*/g;
+const TANDA = /\+?\(?\d(?:[ .()/_|*-]*\d)*/g;
 
 function taparEnlace(enlace: string): string {
-  const cola = /[.,;:!?)\]}]*$/.exec(enlace)?.[0] ?? "";
-  const host = enlace
-    .slice(0, enlace.length - cola.length)
+  // Puntuación final: se recorre a mano porque con una regex el costo es cuadrático.
+  let fin = enlace.length;
+  while (fin > 0 && ".,;:!?)]}".includes(enlace[fin - 1])) fin--;
+  const autoridad = enlace
+    .slice(0, fin)
     .replace(/^https?:\/\//i, "")
     .split(/[/?#]/)[0]
     .split("@")
     .pop();
-  return `[enlace a ${host}]${cola}`;
+  const host = /^[\p{L}\p{M}\p{N}.-]*(?::\d+)?/u.exec(autoridad ?? "")?.[0];
+  return `[enlace a ${host}]${enlace.slice(fin)}`;
 }
 
 function taparTanda(tanda: string): string {
@@ -62,11 +88,22 @@ function taparNumeros(texto: string): string {
         ? parte
         : parte
             .replace(DOCUMENTO_CON_ETIQUETA, "$1[documento]")
+            .replace(TELEFONO_CON_ETIQUETA, "$1[teléfono]")
             .replace(CUIT, "[documento]")
             .replace(DNI_CON_PUNTOS, "[documento]")
+            .replace(AREA_COMA_NUMERO, "[teléfono]")
             .replace(TANDA, taparTanda),
     )
     .join("");
+}
+
+/** Guiones y espacios tipográficos a los comunes, y fuera los caracteres invisibles. */
+function unificar(texto: string): string {
+  return texto
+    .normalize("NFC")
+    .replace(/\p{Cf}/gu, "")
+    .replace(/[\p{Pd}\u2212]/gu, "-")
+    .replace(/\p{Zs}/gu, " ");
 }
 
 /** Minúsculas y sin tildes, recordando de qué posición del original salió cada letra. */
@@ -75,7 +112,7 @@ function normalizar(texto: string): { plano: string; origen: number[] } {
   const origen: number[] = [];
   let i = 0;
   for (const letra of texto) {
-    const base = letra.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace("’", "'");
+    const base = letra.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[’‘´`′ʼ]/g, "'");
     for (let j = 0; j < base.length; j++) origen.push(i);
     plano += base;
     i += letra.length;
@@ -90,9 +127,11 @@ const PARTICULAS = new Set(["del", "las", "los", "van", "von", "der"]);
 function apellidos(nombreCompleto: string): string[] {
   const { plano } = normalizar(nombreCompleto.trim());
   const coma = plano.indexOf(",");
-  const palabras = coma >= 0 ? plano.slice(0, coma).split(/\s+/) : plano.split(/\s+/).slice(1);
+  // «Ana.Perez» también son dos palabras.
+  const palabras = (coma >= 0 ? plano.slice(0, coma) : plano).split(/[^\p{L}'-]+/u).filter(Boolean);
+  if (coma < 0) palabras.shift();
   return palabras
-    .flatMap((p) => [p, ...p.split("-")])
+    .flatMap((p) => [p, ...p.split(/[-']/)])
     .map((p) => p.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, ""))
     .filter((p) => p.length >= 3 && !PARTICULAS.has(p));
 }
@@ -104,7 +143,8 @@ function taparApellidos(texto: string, nombreCompleto: string): string {
   // Los más largos primero: «garcia-lorca» antes que «garcia».
   const alternativas = buscados
     .sort((a, b) => b.length - a.length)
-    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    // El apóstrofo puede faltar: «DAngelo».
+    .map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, "'?"))
     .join("|");
   const patron = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternativas})(?![\\p{L}\\p{N}])`, "gu");
 
@@ -121,21 +161,26 @@ function taparApellidos(texto: string, nombreCompleto: string): string {
 /** `nombreCompleto` es el de la persona del caso: su apellido también se tapa. */
 export function taparDatos(texto: string | null, nombreCompleto?: string | null): string {
   if (!texto) return "";
-  const limpio = taparNumeros(texto.replace(ENLACE, taparEnlace).replace(CORREO, "[correo]"));
-  return nombreCompleto ? taparApellidos(limpio, nombreCompleto) : limpio;
+  const limpio = taparNumeros(
+    unificar(texto).replace(ENLACE, taparEnlace).replace(CORREO, "[correo]"),
+  );
+  return nombreCompleto ? taparApellidos(limpio, unificar(nombreCompleto)) : limpio;
 }
 
 /** Primer nombre, o `null` si no se puede saber cuál es sin arriesgar un dato. */
 export function nombreDePila(nombre: string | null): string | null {
   const limpio = nombre?.trim() ?? "";
   if (/[@,\d]/.test(limpio)) return null;
-  return limpio.split(/\s+/)[0] || null;
+  const primero = limpio.split(/\s+/)[0];
+  // Sólo letras, apóstrofo y guion: descarta «www.ana.com» o «Ana(at)gmail.com».
+  return /^\p{L}[\p{L}\p{M}'’-]*$/u.test(primero) ? primero : null;
 }
 
 /** El nombre o el estudio sólo sirven si no esconden un correo, teléfono o enlace. */
 function nombrePublicable(valor: string | null): string | null {
   const limpio = valor?.trim() ?? "";
-  if (!limpio || limpio.includes("@") || taparDatos(limpio) !== limpio) return null;
+  // Se compara ya unificado: un guion tipográfico no es un dato tapado.
+  if (!limpio || limpio.includes("@") || taparDatos(limpio) !== unificar(limpio)) return null;
   return limpio;
 }
 
