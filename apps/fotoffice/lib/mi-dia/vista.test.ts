@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agrupar, textoCuota, type ItemMiDia } from "./vista";
+import { agrupar, cuotaAtrasada, textoCuota, type ItemMiDia } from "./vista";
 
 const HOY = "2026-12-22";
 
@@ -24,6 +24,20 @@ describe("agrupar", () => {
     expect(g.semana.map((i) => i.id)).toEqual(["d", "e"]);
   });
 
+  it("una cuota pasa a atrasadas recién al tercer día de vencida; una tarea, al día siguiente", () => {
+    const cuota = (id: string, vence: string): ItemMiDia => ({ ...item(id, vence), tipo: "CUOTA" });
+    const g = agrupar([cuota("c0", "2026-12-22"), cuota("c1", "2026-12-21"), cuota("c2", "2026-12-20"), cuota("c3", "2026-12-19"), item("t1", "2026-12-21")], HOY);
+    expect(g.atrasadas.map((i) => i.id)).toEqual(["c3", "t1"]);
+    expect(g.hoy.map((i) => i.id)).toEqual(["c2", "c1", "c0"]);
+  });
+
+  it("cuotaAtrasada: desde el tercer día argentino después del vencimiento", () => {
+    expect([cuotaAtrasada("2026-12-22", HOY), cuotaAtrasada("2026-12-20", HOY), cuotaAtrasada("2026-12-19", HOY)]).toEqual([false, false, true]);
+    // Cruza el fin de mes.
+    expect(cuotaAtrasada("2026-11-29", "2026-12-01")).toBe(false);
+    expect(cuotaAtrasada("2026-11-28", "2026-12-01")).toBe(true);
+  });
+
   it("no cambia la lista que recibe", () => {
     const items = [item("b", "2026-12-21"), item("a", "2026-12-20")];
     agrupar(items, HOY);
@@ -37,7 +51,11 @@ describe("textoCuota", () => {
   it("vence hoy", () => {
     expect(cuota("2026-12-22")).toBe("Cuota 2 de 3 de Martina, $250.000, vence hoy");
   });
+  it("venció ayer", () => {
+    expect(cuota("2026-12-21")).toBe("Cuota 2 de 3 de Martina, $250.000, venció ayer");
+  });
   it("venció", () => {
+    expect(cuota("2026-12-20")).toBe("Cuota 2 de 3 de Martina, $250.000, venció el 20/12");
     expect(cuota("2026-12-18")).toBe("Cuota 2 de 3 de Martina, $250.000, venció el 18/12");
   });
   it("vence más adelante", () => {

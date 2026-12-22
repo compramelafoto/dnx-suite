@@ -10,10 +10,11 @@ import { nombreParaSaludo } from "../equipo/ficha";
 import { resumenDePlan } from "../pedidos/estado";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
 import { fechaDeBase, fechaParaBase, pesosDeBase, planesDe } from "../pedidos/plan";
+import { SALIDAS } from "../circuitos/constantes";
 import { suspendidosEntre } from "../proyectos/proyectos";
 import { estaEncendido } from "./encendido";
 import { responsableDeCuota } from "./roles";
-import { agrupar, textoCuota, type ItemMiDia, type MiDia } from "./vista";
+import { agrupar, DIAS_DE_GRACIA_CUOTA, textoCuota, type ItemMiDia, type MiDia } from "./vista";
 
 /**
  * Junta lo que la pantalla «Mi día» le muestra a una persona: sus tareas, las cuotas que le toca
@@ -52,7 +53,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     cuotasDeLaPersona(workspaceId, userId, { hoy, desde: encendidoDesde, respaldoUserId: ajustes.respaldoUserId }),
     contarDisponibles(workspaceId),
     ventasDelMes(workspaceId, userId, ahora),
-    esAdmin ? contarCuotasViejas(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
+    esAdmin ? cuotasParaRevisarDe(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
     prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
   ]);
 
@@ -65,7 +66,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     totalHoy: hechasHoy + tareas.filter((t) => t.vence === hoy).length,
     disponibles,
     ventasMes,
-    cuotasParaRevisar: cuotasParaRevisar === null ? null : { cantidad: cuotasParaRevisar },
+    cuotasParaRevisar,
     telegramConectado: telegram !== null,
   };
 }
@@ -79,8 +80,9 @@ async function nombreDe(workspaceId: string, userId: number): Promise<string> {
 }
 
 /**
- * Las abiertas que vencen hasta hoy + 7, también las de recorridos cerrados y las sueltas (a
- * diferencia de `misTareas`). Sin las de proyectos suspendidos.
+ * Las abiertas que vencen hasta hoy + 7, también las sueltas y las de recorridos cerrados con
+ * éxito (la reseña, el saludo, el ofrecimiento), a diferencia de `misTareas`. Sin las de
+ * recorridos cerrados sin éxito (perdidos o cancelados) ni las de proyectos suspendidos.
  */
 async function tareasAbiertas(workspaceId: string, userId: number, hoy: string): Promise<ItemMiDia[]> {
   const filas = await prisma.fotofficeTask.findMany({
@@ -90,6 +92,11 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
       doneAt: null,
       noAplicaAt: null,
       dueAt: { not: null, lt: medianocheArgentina(sumarDias(hoy, 8)) },
+      OR: [
+        { journeyId: null },
+        { journey: { closedAt: null } },
+        ...Object.entries(SALIDAS).map(([clase, s]) => ({ journey: { kind: clase, outcome: s.exito } })),
+      ],
     },
     select: { id: true, title: true, dueAt: true, required: true, subjectType: true, subjectId: true },
     orderBy: [{ dueAt: "asc" }, { id: "asc" }],
@@ -203,26 +210,49 @@ async function cuotasDeLaPersona(
     if (responsable !== userId) continue;
     for (const q of p.cuotas) {
       if (q.dueDate < c.desde || q.dueDate > hasta) continue;
-      items.push({
-        tipo: "CUOTA",
-        id: q.id,
-        titulo: textoCuota({ numero: q.position, total: p.totalCuotas, cliente: p.cliente, saldo: q.saldo, vence: q.dueDate, hoy: c.hoy }),
-        detalle: `Pedido ${p.number}`,
-        vence: q.dueDate,
-        enlace: `/pedidos/${encodeURIComponent(p.id)}`,
-        obligatoria: true,
-        puedeNoAplica: false,
-      });
+      items.push(itemDeCuota(p, q, c.hoy));
     }
   }
   return items;
 }
 
-/** Cuántas cuotas con saldo vencieron antes de encender «Mi día» (van a «Cuotas para revisar»). */
-async function contarCuotasViejas(workspaceId: string, hoy: string, encendidoDesde: string): Promise<number> {
-  const ids = await pedidosConCuotasQueVencen(workspaceId, { lt: fechaParaBase(encendidoDesde) });
-  const pedidos = await pedidosConSaldos(workspaceId, ids, hoy);
-  return pedidos.reduce((total, p) => total + p.cuotas.filter((q) => q.dueDate < encendidoDesde).length, 0);
+function itemDeCuota(p: PedidoConSaldos, q: PedidoConSaldos["cuotas"][number], hoy: string): ItemMiDia {
+  return {
+    tipo: "CUOTA",
+    id: q.id,
+    titulo: textoCuota({ numero: q.position, total: p.totalCuotas, cliente: p.cliente, saldo: q.saldo, vence: q.dueDate, hoy }),
+    detalle: `Pedido ${p.number}`,
+    vence: q.dueDate,
+    enlace: `/pedidos/${encodeURIComponent(p.id)}`,
+    obligatoria: true,
+    puedeNoAplica: false,
+  };
+}
+
+/**
+ * «Cuotas para revisar» (dueño o administrador): cuántas cuotas con saldo vencieron antes de
+ * encender «Mi día», y cuáles, desde el encendido, ya llevan 3 días o más sin cobrar (de quien
+ * sea que le toque cobrarlas).
+ */
+async function cuotasParaRevisarDe(workspaceId: string, hoy: string, encendidoDesde: string): Promise<NonNullable<MiDia["cuotasParaRevisar"]>> {
+  const ultimaAtrasada = sumarDias(hoy, -DIAS_DE_GRACIA_CUOTA);
+  const [viejas, recientes] = await Promise.all([
+    pedidosConCuotasQueVencen(workspaceId, { lt: fechaParaBase(encendidoDesde) }),
+    ultimaAtrasada >= encendidoDesde
+      ? pedidosConCuotasQueVencen(workspaceId, { gte: fechaParaBase(encendidoDesde), lte: fechaParaBase(ultimaAtrasada) })
+      : Promise.resolve([] as string[]),
+  ]);
+  const pedidos = await pedidosConSaldos(workspaceId, [...new Set([...viejas, ...recientes])], hoy);
+  let cantidad = 0;
+  const atrasadas: ItemMiDia[] = [];
+  for (const p of pedidos) {
+    for (const q of p.cuotas) {
+      if (q.dueDate < encendidoDesde) cantidad++;
+      else if (q.dueDate <= ultimaAtrasada) atrasadas.push(itemDeCuota(p, q, hoy));
+    }
+  }
+  atrasadas.sort((a, b) => a.vence.localeCompare(b.vence) || a.titulo.localeCompare(b.titulo, "es"));
+  return { cantidad, atrasadas };
 }
 
 /**

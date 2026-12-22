@@ -158,20 +158,41 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
             </section>
           ) : null}
 
-          {datos.cuotasParaRevisar && datos.cuotasParaRevisar.cantidad > 0 ? (
+          {datos.cuotasParaRevisar && (datos.cuotasParaRevisar.cantidad > 0 || datos.cuotasParaRevisar.atrasadas.length > 0) ? (
             <section aria-labelledby="mi-dia-cuotas" className="fo-card space-y-2">
               <h2 id="mi-dia-cuotas" className="text-base font-semibold text-[var(--fo-text)]">
                 Cuotas para revisar
               </h2>
-              <p className="text-sm text-[var(--fo-text)]">
-                {datos.cuotasParaRevisar.cantidad === 1
-                  ? "Hay 1 cuota vencida antes de encender Mi día para revisar"
-                  : `Hay ${datos.cuotasParaRevisar.cantidad} cuotas vencidas antes de encender Mi día para revisar`}
-                {" · "}
-                <Link href="/pedidos/informes" className="text-[var(--fo-accent)] underline">
-                  Ir a Pedidos → Informes
-                </Link>
-              </p>
+              {datos.cuotasParaRevisar.atrasadas.length > 0 ? (
+                <>
+                  <p className="text-sm text-[var(--fo-muted)]">Llevan 3 días o más sin cobrar:</p>
+                  <ul className="space-y-1 text-sm">
+                    {datos.cuotasParaRevisar.atrasadas.map((i) => (
+                      <li key={`revisar-${i.id}`} className="text-[var(--fo-text)]">
+                        {i.enlace ? (
+                          <Link href={i.enlace} className="hover:underline">
+                            {i.titulo}
+                          </Link>
+                        ) : (
+                          i.titulo
+                        )}
+                        {i.detalle ? <span className="text-[var(--fo-muted)]"> · {i.detalle}</span> : null}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {datos.cuotasParaRevisar.cantidad > 0 ? (
+                <p className="text-sm text-[var(--fo-text)]">
+                  {datos.cuotasParaRevisar.cantidad === 1
+                    ? "Hay 1 cuota vencida antes de encender Mi día para revisar"
+                    : `Hay ${datos.cuotasParaRevisar.cantidad} cuotas vencidas antes de encender Mi día para revisar`}
+                  {" · "}
+                  <Link href="/pedidos/informes" className="text-[var(--fo-accent)] underline">
+                    Ir a Pedidos → Informes
+                  </Link>
+                </p>
+              ) : null}
             </section>
           ) : null}
         </div>
