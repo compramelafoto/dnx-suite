@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { nombreDePila, nombreFotografo, taparDatos } from "./tapar";
+import { nombreDePila, nombreFotografo, taparDatos, taparDatosDeVarios } from "./tapar";
 
 const eq: typeof assert.equal = assert.equal;
 const sinDigitos = (s: string) => assert.ok(!/\d/.test(s), `quedaron dígitos: ${s}`);
@@ -272,6 +272,16 @@ describe("taparDatos", () => {
       taparDatos(t, "Ana Pérez");
     }
     assert.ok(Date.now() - inicio < 1000, "tardó demasiado");
+  });
+});
+
+describe("taparDatosDeVarios", () => {
+  it("tapa los apellidos de todos sin volver a tapar lo ya tapado", () => {
+    eq(
+      taparDatosDeVarios("Ana Pérez y Luis Gómez: www.ana.com, ana@x.com, 3415551234", ["Ana Pérez", "Luis Gómez"]),
+      "Ana [apellido] y Luis [apellido]: [enlace a www.ana.com], [correo], [teléfono]",
+    );
+    eq(taparDatosDeVarios("ana@x.com", []), "[correo]");
   });
 });
 

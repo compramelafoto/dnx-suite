@@ -3,13 +3,13 @@
  * en varias pantallas del panel. Cada fuente se lee por separado: si una falla, el resto sale igual.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { PrismaClient } from "@prisma/client";
+import type { Prisma, PrismaClient } from "@prisma/client";
 import type { IncidentsPort } from "@repo/ops-daily-report";
 import type { OrderAuditEventType } from "../antifraud/audit";
 import { formatHaceCuanto } from "../mcp-tools/format";
 import { MP_PAYMENT_ANOMALY_AUDIT_EVENT_TYPES } from "../mp-payment-anomaly-audit-types";
 import type { AdminToolsContext } from "./register-admin-tools";
-import { casosPorGravedad, ETIQUETA_GRAVEDAD, porGravedad, SON_DATOS, type Gravedad } from "./soporte";
+import { casosPorGravedad, ETIQUETA_GRAVEDAD, FALTAN_CASOS, porGravedad, SON_DATOS, type Gravedad } from "./soporte";
 
 const DIA_MS = 86_400_000;
 const MAX_CASOS = 10;
@@ -44,7 +44,8 @@ export async function conPlazo<T>(lectura: Promise<T>, ms: number): Promise<T> {
 const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
 
 async function urgenciasDeSoporte(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
-  const casos = (await casosPorGravedad(prisma, ["OPEN", "IN_PROGRESS"], now)).filter((c) => c.gravedad !== "normal");
+  const leidos = await casosPorGravedad(prisma, ["OPEN", "IN_PROGRESS"], now);
+  const casos = leidos.casos.filter((c) => c.gravedad !== "normal");
   const resto = casos.slice(MAX_CASOS);
   return [
     ...casos.slice(0, MAX_CASOS).map((c) => ({
@@ -61,6 +62,7 @@ async function urgenciasDeSoporte(prisma: PrismaClient, now: Date): Promise<Urge
             desde: null,
           },
         ]),
+    ...(leidos.faltan ? [{ gravedad: "atencion" as const, texto: FALTAN_CASOS, desde: null }] : []),
   ];
 }
 
@@ -76,11 +78,24 @@ const YA_CORREGIDOS: readonly OrderAuditEventType[] = [
   "MP_RECONCILIATION_ALBUM_FAILED_RECOVERED",
   "MP_RECONCILIATION_ALBUM_PAID_CORRECTED",
 ];
-const ANOMALIAS = MP_PAYMENT_ANOMALY_AUDIT_EVENT_TYPES.filter((t) => !YA_CORREGIDOS.includes(t));
+const PREVENTA_REVISADA: OrderAuditEventType = "MP_RECONCILIATION_PRECOMPRA_INSPECTED";
+const ANOMALIAS = MP_PAYMENT_ANOMALY_AUDIT_EVENT_TYPES.filter(
+  (t) => !YA_CORREGIDOS.includes(t) && t !== PREVENTA_REVISADA,
+);
+/**
+ * La conciliación registra «preventa revisada» en cada cambio. Con el pago aprobado es rutina y con
+ * el dinero devuelto la cancelación corresponde (si ya se había canjeado, sale además como «pago
+ * revertido»). Queda lo que ningún otro aviso cubre: canceló una preventa que figuraba paga porque
+ * el último pago está rechazado, cancelado o en disputa, sin que el dinero haya vuelto.
+ */
+const CANCELADA_SIN_DEVOLUCION: Prisma.OrderAuditLogWhereInput = {
+  eventType: PREVENTA_REVISADA,
+  AND: ["approved", "refunded", "charged_back"].map((estado) => ({ metadata: { path: ["mpStatus"], not: estado } })),
+};
 const TEXTO_ANOMALIA: Partial<Record<string, string>> = {
   REDEEM_BLOCKED_STALE_PAYMENT: "canje bloqueado porque el pago ya no es válido",
   PAYMENT_REVERSED_AFTER_REDEEM: "pago revertido después del canje",
-  MP_RECONCILIATION_PRECOMPRA_INSPECTED: "preventa revisada en la conciliación",
+  MP_RECONCILIATION_PRECOMPRA_INSPECTED: "preventa cancelada sin que figure devuelto el dinero",
   MP_RECONCILIATION_ENTITLEMENT_VOIDED: "derecho a canje anulado",
   MP_RECONCILIATION_PRECOMPRA_NO_MP_PAYMENT: "preventa sin pago encontrado en Mercado Pago",
 };
@@ -88,7 +103,10 @@ const TIPO_DE_PEDIDO: Partial<Record<string, string>> = { PRECOMPRA_ORDER: "prev
 
 async function anomaliasDeMercadoPago(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
   const eventos = await prisma.orderAuditLog.findMany({
-    where: { eventType: { in: ANOMALIAS }, createdAt: { gte: new Date(now.getTime() - 7 * DIA_MS) } },
+    where: {
+      createdAt: { gte: new Date(now.getTime() - 7 * DIA_MS) },
+      OR: [{ eventType: { in: ANOMALIAS } }, CANCELADA_SIN_DEVOLUCION],
+    },
     orderBy: { createdAt: "desc" },
     take: 1000,
     select: { eventType: true, targetOrderType: true, targetOrderId: true, createdAt: true },

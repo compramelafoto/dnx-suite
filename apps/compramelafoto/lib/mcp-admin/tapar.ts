@@ -212,11 +212,16 @@ function taparApellidos(texto: string, nombreCompleto: string): string {
 
 /** `nombreCompleto` es el de la persona del caso: su apellido también se tapa. */
 export function taparDatos(texto: string | null, nombreCompleto?: string | null): string {
+  return taparDatosDeVarios(texto, nombreCompleto ? [nombreCompleto] : []);
+}
+
+/** Como `taparDatos`, con los apellidos de varias personas. */
+export function taparDatosDeVarios(texto: string | null, nombresCompletos: string[]): string {
   if (!texto) return "";
   const limpio = taparNumeros(
     unificar(texto).replace(ENLACE, taparEnlace).replace(CORREO, "[correo]"),
   );
-  return nombreCompleto ? taparApellidos(limpio, unificar(nombreCompleto)) : limpio;
+  return nombresCompletos.reduce((t, nombre) => taparApellidos(t, unificar(nombre)), limpio);
 }
 
 /** Primer nombre, o `null` si no se puede saber cuál es sin arriesgar un dato. */

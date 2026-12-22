@@ -31,14 +31,16 @@ function proyectar(fila: Fila, select: unknown): Fila {
   return salida;
 }
 
-/** Entiende las condiciones que usan las herramientas: igual, `in`, `notIn`, `gte`, `gt` y `lt`. */
+/** Entiende las condiciones que usan las herramientas: igual, `in`, `not`, fechas, `AND`, `OR` y `path` de un JSON. */
 function cumple(fila: Fila, where: Fila = {}): boolean {
   return Object.entries(where).every(([k, w]) => {
-    const v = fila[k];
-    if (w === null || typeof w !== "object") return v === w;
-    return Object.entries(w).every(([op, x]) => {
+    if (k === "OR") return (w as Fila[]).some((x) => cumple(fila, x));
+    if (k === "AND") return (w as Fila[]).every((x) => cumple(fila, x));
+    if (w === null || typeof w !== "object") return fila[k] === w;
+    const { path, ...condiciones } = w as Fila;
+    const v = path ? (fila[k] as Fila)[(path as string[])[0]] : fila[k];
+    return Object.entries(condiciones).every(([op, x]) => {
       if (op === "in") return (x as unknown[]).includes(v);
-      if (op === "notIn") return !(x as unknown[]).includes(v);
       if (op === "not") return v !== x;
       if (op === "gte") return (v as Date) >= (x as Date);
       if (op === "gt") return (v as Date) > (x as Date);
@@ -117,12 +119,18 @@ const caso = (id: number, cambios: Fila = {}): Fila => ({
   ...cambios,
 });
 
-const evento = (eventType: string, targetOrderId: number, h: number, targetOrderType = "ALBUM_ORDER"): Fila => ({
+const evento = (
+  eventType: string,
+  targetOrderId: number,
+  h: number,
+  targetOrderType = "ALBUM_ORDER",
+  metadata: Fila = {},
+): Fila => ({
   eventType,
   targetOrderId,
   targetOrderType,
   createdAt: hace(h),
-  metadata: { message: "pagador ana.perez@gmail.com" },
+  metadata: { message: "pagador ana.perez@gmail.com", ...metadata },
 });
 
 describe("ordenarUrgencias", () => {
@@ -217,6 +225,19 @@ describe("herramientas de soporte y urgencias", () => {
     assert.ok(!texto.includes("r2.test"));
   });
 
+  it("ver_caso: si no se pueden leer los mensajes, muestra igual el caso", async (t: TestContext) => {
+    const registro = t.mock.method(console, "error", () => undefined);
+    const { llamar } = await conectar({ casos: [caso(7)] }, {}, async () => {
+      throw new Error("falló con ana.perez@gmail.com");
+    });
+    const { texto, error } = await llamar("ver_caso", { numero: 7 });
+    assert.equal(error, false);
+    assert.match(texto, /Consulta 7/);
+    assert.match(texto, /No pude leer los mensajes\./);
+    assert.ok(!texto.includes("ana.perez") && !texto.includes("Todavía no hay"));
+    assert.equal(registro.mock.callCount(), 1);
+  });
+
   it("ver_caso que no existe es un error claro", async () => {
     const { llamar } = await conectar();
     assert.deepEqual(await llamar("ver_caso", { numero: 99 }), { texto: "No encontré el caso #99.", error: true });
@@ -291,6 +312,30 @@ describe("que_necesita_atencion", () => {
     assert.equal(renglones.at(-1), informativos[0]);
   });
 
+  it("de las preventas revisadas sólo avisa las canceladas sin que el dinero haya vuelto", async () => {
+    const revisada = (id: number, mpStatus: string) =>
+      evento("MP_RECONCILIATION_PRECOMPRA_INSPECTED", id, 5, "PRECOMPRA_ORDER", { mpStatus });
+    const rutina = [revisada(21, "approved"), revisada(22, "refunded"), revisada(23, "charged_back")];
+    const sinProblemas = await conectar({ auditoria: rutina });
+    assert.equal((await sinProblemas.llamar("que_necesita_atencion")).texto, "No hay nada que necesite atención ahora.");
+
+    const { llamar } = await conectar({ auditoria: [...rutina, revisada(24, "rejected"), revisada(25, "in_mediation")] });
+    const { texto } = await llamar("que_necesita_atencion");
+    assert.match(texto, /ATENCIÓN · .*2 avisos.*preventa #24, preventa #25 /);
+    assert.doesNotMatch(texto, /#2[123]\b/);
+  });
+
+  it("si hay más casos sin resolver de los que se leen, los dos listados lo dicen", async () => {
+    const lista = (n: number) => Array.from({ length: n }, (_, i) => caso(i + 1));
+    for (const [cantidad, avisa] of [[300, false], [301, true]] as const) {
+      const { llamar } = await conectar({ casos: lista(cantidad) });
+      for (const nombre of ["casos_de_soporte", "que_necesita_atencion"]) {
+        const { texto } = await llamar(nombre);
+        assert.equal(/los 300 casos sin resolver más viejos/.test(texto), avisa, `${nombre} con ${cantidad}`);
+      }
+    }
+  });
+
   it("muestra hasta 10 casos y cuenta el resto", async () => {
     const casos = Array.from({ length: 14 }, (_, i) => caso(i + 1, { createdAt: hace(100 + i) }));
     const { llamar } = await conectar({ casos }, { openFraudAlerts: async () => ({ count: 2, oldestAt: hace(1) }) });
@@ -322,6 +367,34 @@ describe("que_necesita_atencion", () => {
 describe("prueba de fuga", () => {
   const SECRETOS = ["ana.perez@gmail.com", "ana.perez", "341 555-1234", "3415551234", "30.123.456", "30123456", "Pérez", "perez", "Gómez", "gomez"];
   const DATOS = "Soy Ana Pérez, ana.perez@gmail.com, 341 555-1234, DNI 30.123.456. Compró Luis Gómez.";
+
+  it("tampoco si el dato viene partido en varios renglones", async () => {
+    const partidos = ["llamame 341 555\n1234 gracias", "Mi número:\n341\n555 1234", "escribime a ana.perez\n@gmail.com"];
+    for (const dato of partidos) {
+      const { llamar } = await conectar(
+        {
+          casos: [
+            caso(1, {
+              createdAt: hace(100),
+              reason: dato,
+              description: dato,
+              internalNotes: dato,
+              resolutionNote: dato,
+              diagnostico: { estado: "LISTO", categoria: null, confianza: null, resumen: dato, hallazgos: dato },
+              messages: [{ isInternal: true, origen: null, message: dato, createdAt: hace(1), attachments: [] }],
+            }),
+          ],
+        },
+        {},
+        async () => ({ items: [{ rol: "usuario", texto: dato, autor: null, fecha: hace(1).toISOString() }] }),
+      );
+      for (const [nombre, args] of [["casos_de_soporte", {}], ["ver_caso", { numero: 1 }], ["que_necesita_atencion", {}]] as const) {
+        const { texto } = await llamar(nombre, args);
+        assert.match(texto, /\[(teléfono|correo)\]/, nombre);
+        assert.doesNotMatch(texto, /341|555|1234|ana\.|gmail/, `${nombre}:\n${texto}`);
+      }
+    }
+  });
 
   it("ninguna de las cuatro herramientas devuelve correo, teléfono, documento ni apellido", async () => {
     const sucio = (id: number, cambios: Fila = {}) =>

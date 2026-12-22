@@ -1,6 +1,6 @@
 /**
  * Casos de soporte para el conector de admin: reglas puras (gravedad y estadísticas), lecturas y
- * herramientas. Todo texto escrito por alguien pasa por `taparDatos` antes de salir, y siempre se
+ * herramientas. Todo texto escrito por alguien pasa por `tapador` antes de salir, y siempre se
  * tapa antes de recortar: un teléfono cortado por la mitad ya no se reconoce.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -11,7 +11,7 @@ import type { ItemCaso } from "../soporte/caso-bot";
 import { estadoReloj, type EstadoTicket } from "../soporte/estados";
 import { rolDe, tituloDe } from "../soporte/tablero-textos";
 import type { AdminToolsContext } from "./register-admin-tools";
-import { nombreDePila, taparDatos } from "./tapar";
+import { nombreDePila, taparDatosDeVarios } from "./tapar";
 
 const HORA_MS = 3_600_000;
 const DIA_MS = 24 * HORA_MS;
@@ -152,10 +152,13 @@ function formatHoras(horas: number | null): string {
   return `${n.toLocaleString("es-AR", { maximumFractionDigits: 1 })} ${unidad}`;
 }
 
-/** Tapa datos y los apellidos de todas las personas conocidas del caso, no sólo de quien lo abrió. */
+/**
+ * Tapa datos y los apellidos de todas las personas conocidas del caso, no sólo de quien lo abrió.
+ * Junta los renglones antes de tapar: si se juntan después, se rearma un teléfono partido en dos.
+ */
 function tapador(nombres: Array<string | null | undefined>): (texto: string | null) => string {
-  const conocidos = [...new Set(nombres.filter((n) => !!n?.trim()))];
-  return (texto) => (conocidos.length > 0 ? conocidos : [null]).reduce<string>((t, n) => taparDatos(t, n), texto ?? "");
+  const conocidos = [...new Set(nombres.flatMap((n) => (n?.trim() ? [n] : [])))];
+  return (texto) => taparDatosDeVarios((texto ?? "").replace(/\s+/g, " "), conocidos);
 }
 
 // ---------------------------------------------------------------------------
@@ -244,15 +247,26 @@ export function porGravedad<T>(items: T[], leer: (item: T) => { gravedad: Graved
   });
 }
 
-/** Casos con alguno de esos estados, primero los más graves. */
-export async function casosPorGravedad(prisma: PrismaClient, estados: EstadoTicket[], now: Date): Promise<Caso[]> {
+/** Aviso para cuando `casosPorGravedad` no llegó a leer todos. */
+export const FALTAN_CASOS = `Leí sólo los ${MAX_SIN_RESOLVER} casos sin resolver más viejos: puede haber otros más nuevos`;
+
+/** Casos con alguno de esos estados, primero los más graves. `faltan`: había más que el tope. */
+export async function casosPorGravedad(
+  prisma: PrismaClient,
+  estados: EstadoTicket[],
+  now: Date,
+): Promise<{ casos: Caso[]; faltan: boolean }> {
   const filas = await prisma.supportTicket.findMany({
     where: { status: { in: estados } },
     orderBy: { createdAt: "asc" },
-    take: MAX_SIN_RESOLVER,
+    take: MAX_SIN_RESOLVER + 1,
     select: SELECT_CASO,
   });
-  return porGravedad(await armarCasos(prisma, filas, now), (c) => ({ gravedad: c.gravedad, desde: c.esperaDesde }));
+  const casos = await armarCasos(prisma, filas.slice(0, MAX_SIN_RESOLVER), now);
+  return {
+    casos: porGravedad(casos, (c) => ({ gravedad: c.gravedad, desde: c.esperaDesde })),
+    faltan: filas.length > MAX_SIN_RESOLVER,
+  };
 }
 
 async function casosMasNuevos(
@@ -316,7 +330,8 @@ function renglonesDeCaso(c: Caso, now: Date): string {
   return [encabezado(c, now), `  ${c.asunto}`, ...(c.resumen ? [`  Resumen: ${c.resumen}`] : [])].join("\n");
 }
 
-function textoDetalle(f: FilaDetalle, c: Caso, historia: ItemCaso[], now: Date): string {
+/** `historia` es null si no se pudo leer. */
+function textoDetalle(f: FilaDetalle, c: Caso, historia: ItemCaso[] | null, now: Date): string {
   const { tapar } = c;
   const fecha = (d: Date) => formatFechaAR(d);
   const pago = (pagado: boolean) => (pagado ? "pagado" : "no figura como pagado");
@@ -345,10 +360,14 @@ function textoDetalle(f: FilaDetalle, c: Caso, historia: ItemCaso[], now: Date):
     lineas.push("", "El diagnóstico automático no está disponible.");
   }
 
-  const ultimos = historia.slice(-MAX_MENSAJES);
-  lineas.push("", historia.length > ultimos.length ? `Mensajes (últimos ${ultimos.length} de ${historia.length}):` : "Mensajes:");
-  if (ultimos.length === 0) lineas.push("- Todavía no hay.");
-  for (const i of ultimos) lineas.push(`- ${fecha(new Date(i.fecha))} ${quien[i.rol]}: ${enUnaLinea(tapar(i.texto), 500)}`);
+  if (historia) {
+    const ultimos = historia.slice(-MAX_MENSAJES);
+    lineas.push("", historia.length > ultimos.length ? `Mensajes (últimos ${ultimos.length} de ${historia.length}):` : "Mensajes:");
+    if (ultimos.length === 0) lineas.push("- Todavía no hay.");
+    for (const i of ultimos) lineas.push(`- ${fecha(new Date(i.fecha))} ${quien[i.rol]}: ${enUnaLinea(tapar(i.texto), 500)}`);
+  } else {
+    lineas.push("", "No pude leer los mensajes.");
+  }
 
   const notas = [
     ...(f.internalNotes ? [f.internalNotes] : []),
@@ -378,15 +397,21 @@ export function registrarSoporte(tool: McpServer["registerTool"], ctx: AdminTool
       const n = now();
       const where: Prisma.SupportTicketWhereInput =
         estado === "todos" ? {} : { status: { in: estado === "resueltos" ? TERMINADOS : SIN_RESOLVER } };
-      const [total, casos] = await Promise.all([
+      const [total, { casos, faltan }] = await Promise.all([
         prisma.supportTicket.count({ where }),
         estado === "sin_resolver"
-          ? casosPorGravedad(prisma, SIN_RESOLVER, n).then((c) => c.slice(0, limite))
-          : casosMasNuevos(prisma, where, limite, n),
+          ? casosPorGravedad(prisma, SIN_RESOLVER, n).then((r) => ({ ...r, casos: r.casos.slice(0, limite) }))
+          : casosMasNuevos(prisma, where, limite, n).then((c) => ({ casos: c, faltan: false })),
       ]);
       if (casos.length === 0) return ok("No hay casos de soporte con ese filtro.");
       const titulo = { sin_resolver: "Casos sin resolver", resueltos: "Casos resueltos", todos: "Casos" }[estado];
-      return ok([`${titulo}: ${casos.length} de ${total}.`, ...casos.map((c) => renglonesDeCaso(c, n))].join("\n"));
+      return ok(
+        [
+          `${titulo}: ${casos.length} de ${total}.`,
+          ...(faltan ? [`${FALTAN_CASOS}.`] : []),
+          ...casos.map((c) => renglonesDeCaso(c, n)),
+        ].join("\n"),
+      );
     },
   );
 
@@ -402,8 +427,14 @@ export function registrarSoporte(tool: McpServer["registerTool"], ctx: AdminTool
       const fila = await prisma.supportTicket.findUnique({ where: { id: numero }, select: SELECT_DETALLE });
       if (!fila) return fail(`No encontré el caso #${numero}.`);
       const n = now();
-      const [[caso], historia] = await Promise.all([armarCasos(prisma, [fila], n), historiaDeCaso(numero)]);
-      return ok(textoDetalle(fila, caso, historia.items, n));
+      const [[caso], historia] = await Promise.all([
+        armarCasos(prisma, [fila], n),
+        historiaDeCaso(numero).catch((err: unknown) => {
+          console.error("[mcp-admin] no se pudieron leer los mensajes del caso", numero, err);
+          return null;
+        }),
+      ]);
+      return ok(textoDetalle(fila, caso, historia?.items ?? null, n));
     },
   );
 
