@@ -1,0 +1,215 @@
+/**
+ * «Qué necesita atención»: un solo listado, de más a menos urgente, con lo que hoy hay que buscar
+ * en varias pantallas del panel. Cada fuente se lee por separado: si una falla, el resto sale igual.
+ */
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { PrismaClient } from "@prisma/client";
+import type { IncidentsPort } from "@repo/ops-daily-report";
+import type { OrderAuditEventType } from "../antifraud/audit";
+import { formatHaceCuanto } from "../mcp-tools/format";
+import { MP_PAYMENT_ANOMALY_AUDIT_EVENT_TYPES } from "../mp-payment-anomaly-audit-types";
+import type { AdminToolsContext } from "./register-admin-tools";
+import { casosPorGravedad, ETIQUETA_GRAVEDAD, porGravedad, SON_DATOS, type Gravedad } from "./soporte";
+
+const DIA_MS = 86_400_000;
+const MAX_CASOS = 10;
+const MAX_NUMEROS = 5;
+/** La ruta corta a los 30 s: entre las dos tandas de lecturas tiene que quedar margen. */
+const PLAZO_MS = 12_000;
+
+export type Urgencia = {
+  gravedad: Gravedad;
+  texto: string;
+  /** Desde cuándo pasa; null si no se sabe. */
+  desde: Date | null;
+};
+
+export function ordenarUrgencias(items: Urgencia[]): Urgencia[] {
+  return porGravedad(items, (i) => i);
+}
+
+/** Una lectura colgada cuenta como fallida, para que no arrastre a todo el listado. */
+export async function conPlazo<T>(lectura: Promise<T>, ms: number): Promise<T> {
+  let reloj: ReturnType<typeof setTimeout> | undefined;
+  const vencido = new Promise<never>((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(new Error(`La lectura tardó más de ${ms} ms`)), ms);
+  });
+  try {
+    return await Promise.race([lectura, vencido]);
+  } finally {
+    clearTimeout(reloj);
+  }
+}
+
+const cuantos = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno : varios}`;
+
+async function urgenciasDeSoporte(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
+  const casos = (await casosPorGravedad(prisma, ["OPEN", "IN_PROGRESS"], now)).filter((c) => c.gravedad !== "normal");
+  const resto = casos.slice(MAX_CASOS);
+  return [
+    ...casos.slice(0, MAX_CASOS).map((c) => ({
+      gravedad: c.gravedad,
+      texto: `Caso #${c.id}, ${c.motivo}: ${c.asunto}`,
+      desde: c.esperaDesde,
+    })),
+    ...(resto.length === 0
+      ? []
+      : [
+          {
+            gravedad: resto[0].gravedad,
+            texto: `Y ${cuantos(resto.length, "caso más", "casos más")} de soporte (se ven con casos_de_soporte)`,
+            desde: null,
+          },
+        ]),
+  ];
+}
+
+async function pedidosSinEntregar(incidentes: IncidentsPort): Promise<Urgencia[]> {
+  const { count, oldestAt } = await incidentes.unreconciledPaidOrders(24);
+  if (count === 0) return [];
+  const texto = `${cuantos(count, "pedido pagado", "pedidos pagados")} con fotos digitales sin entregar, de más de 24 horas`;
+  return [{ gravedad: "grave", texto, desde: oldestAt }];
+}
+
+// Éstos ya se arreglaron solos: no hay nada que atender.
+const YA_CORREGIDOS: readonly OrderAuditEventType[] = [
+  "MP_RECONCILIATION_ALBUM_FAILED_RECOVERED",
+  "MP_RECONCILIATION_ALBUM_PAID_CORRECTED",
+];
+const ANOMALIAS = MP_PAYMENT_ANOMALY_AUDIT_EVENT_TYPES.filter((t) => !YA_CORREGIDOS.includes(t));
+const TEXTO_ANOMALIA: Partial<Record<string, string>> = {
+  REDEEM_BLOCKED_STALE_PAYMENT: "canje bloqueado porque el pago ya no es válido",
+  PAYMENT_REVERSED_AFTER_REDEEM: "pago revertido después del canje",
+  MP_RECONCILIATION_PRECOMPRA_INSPECTED: "preventa revisada en la conciliación",
+  MP_RECONCILIATION_ENTITLEMENT_VOIDED: "derecho a canje anulado",
+  MP_RECONCILIATION_PRECOMPRA_NO_MP_PAYMENT: "preventa sin pago encontrado en Mercado Pago",
+};
+const TIPO_DE_PEDIDO: Partial<Record<string, string>> = { PRECOMPRA_ORDER: "preventa", PRINT_ORDER: "impresión" };
+
+async function anomaliasDeMercadoPago(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
+  const eventos = await prisma.orderAuditLog.findMany({
+    where: { eventType: { in: ANOMALIAS }, createdAt: { gte: new Date(now.getTime() - 7 * DIA_MS) } },
+    orderBy: { createdAt: "desc" },
+    take: 1000,
+    select: { eventType: true, targetOrderType: true, targetOrderId: true, createdAt: true },
+  });
+  // La conciliación repite el aviso en cada corrida: se cuenta un pedido una sola vez por tipo.
+  const porTipo = new Map<string, { pedidos: Set<string>; desde: Date }>();
+  for (const e of eventos) {
+    const grupo = porTipo.get(e.eventType) ?? { pedidos: new Set<string>(), desde: e.createdAt };
+    grupo.pedidos.add(`${TIPO_DE_PEDIDO[e.targetOrderType] ?? "pedido"} #${e.targetOrderId}`);
+    if (e.createdAt < grupo.desde) grupo.desde = e.createdAt;
+    porTipo.set(e.eventType, grupo);
+  }
+  return [...porTipo].map(([tipo, { pedidos, desde }]) => {
+    const numeros = [...pedidos].slice(0, MAX_NUMEROS).join(", ") + (pedidos.size > MAX_NUMEROS ? " y otros" : "");
+    return {
+      gravedad: tipo === "PAYMENT_REVERSED_AFTER_REDEEM" ? "grave" : "atencion",
+      texto: `Mercado Pago, ${cuantos(pedidos.size, "aviso", "avisos")} de ${TEXTO_ANOMALIA[tipo] ?? "anomalía de pago"}: ${numeros}`,
+      desde,
+    };
+  });
+}
+
+async function alertasDeFraude(incidentes: IncidentsPort): Promise<Urgencia[]> {
+  const { count, oldestAt } = await incidentes.openFraudAlerts();
+  if (count === 0) return [];
+  const texto = cuantos(count, "alerta de fraude sin revisar", "alertas de fraude sin revisar");
+  return [{ gravedad: "atencion", texto, desde: oldestAt }];
+}
+
+async function correosFallidos(incidentes: IncidentsPort): Promise<Urgencia[]> {
+  const { failed } = await incidentes.emailQueue();
+  if (failed === 0) return [];
+  const texto = `${cuantos(failed, "correo que no se pudo enviar", "correos que no se pudieron enviar")}, de cualquier fecha`;
+  return [{ gravedad: "atencion", texto, desde: null }];
+}
+
+async function trabajosTrabados(incidentes: IncidentsPort): Promise<Urgencia[]> {
+  const trabajos = await incidentes.jobHealth();
+  return trabajos
+    .filter((t) => t.stuck > 0)
+    .map((t) => ({ gravedad: "atencion", texto: `${t.label}: ${cuantos(t.stuck, "trabajo trabado", "trabajos trabados")}`, desde: null }));
+}
+
+/** Un solo renglón: hay muchas históricas sin actualizar y listarlas taparía lo importante. */
+async function impresionesSinMover(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
+  const cantidad = await prisma.printOrder.count({
+    where: {
+      status: "CREATED",
+      paymentStatus: "PAID",
+      orderType: { not: "DIGITAL" },
+      createdAt: { gte: new Date(now.getTime() - 60 * DIA_MS), lt: new Date(now.getTime() - 7 * DIA_MS) },
+    },
+  });
+  if (cantidad === 0) return [];
+  const texto = `${cuantos(cantidad, "impresión pagada sigue", "impresiones pagadas siguen")} en «Creado», de entre 7 y 60 días (puede faltar actualizar el estado)`;
+  return [{ gravedad: "normal", texto, desde: null }];
+}
+
+type Fuente = { nombre: string; leer: () => Promise<Urgencia[]> };
+
+/** Lee cada fuente por su lado; de la que falla sólo sale el nombre y el error queda en el servidor. */
+async function leerFuentes(fuentes: Fuente[]): Promise<{ items: Urgencia[]; fallas: string[] }> {
+  const items: Urgencia[] = [];
+  const fallas: string[] = [];
+  const lecturas = await Promise.allSettled(fuentes.map((f) => conPlazo(f.leer(), PLAZO_MS)));
+  lecturas.forEach((r, i) => {
+    if (r.status === "fulfilled") {
+      items.push(...r.value);
+    } else {
+      console.error("[mcp-admin] no se pudo leer:", fuentes[i].nombre, r.reason);
+      fallas.push(fuentes[i].nombre);
+    }
+  });
+  return { items, fallas };
+}
+
+function renglon(u: Urgencia, now: Date): string {
+  const etiqueta = u.gravedad === "normal" ? "Para saber" : ETIQUETA_GRAVEDAD[u.gravedad];
+  return `${etiqueta} · ${u.texto}${u.desde ? ` (desde ${formatHaceCuanto(u.desde, now)})` : ""}`;
+}
+
+export function registrarUrgente(tool: McpServer["registerTool"], ctx: AdminToolsContext): void {
+  const { prisma } = ctx;
+  // Se importa al usarse: arrastra la conexión real a la base, que las pruebas no necesitan.
+  const incidentes = async (): Promise<IncidentsPort> =>
+    ctx.incidentes ?? (await import("../daily-report/prisma-incidents-port")).createPrismaIncidentsPort(prisma);
+
+  tool(
+    "que_necesita_atencion",
+    {
+      title: "Qué necesita atención",
+      description: `Todo lo que hoy pide atención en ComprameLaFoto, de más a menos urgente: casos de soporte graves o vencidos, pedidos pagados sin entregar, avisos de Mercado Pago de los últimos 7 días, alertas de fraude, correos que fallaron y trabajos trabados. ${SON_DATOS}`,
+      annotations: { readOnlyHint: true, openWorldHint: false },
+    },
+    async () => {
+      const now = ctx.now();
+      const principales = await leerFuentes([
+        { nombre: "casos de soporte", leer: () => urgenciasDeSoporte(prisma, now) },
+        { nombre: "pedidos pagados sin entregar", leer: async () => pedidosSinEntregar(await incidentes()) },
+        { nombre: "avisos de Mercado Pago", leer: () => anomaliasDeMercadoPago(prisma, now) },
+        { nombre: "alertas de fraude", leer: async () => alertasDeFraude(await incidentes()) },
+        { nombre: "correos", leer: async () => correosFallidos(await incidentes()) },
+        { nombre: "impresiones", leer: () => impresionesSinMover(prisma, now) },
+      ]);
+      // Va aparte: hace decenas de consultas pesadas y dejaría a las demás sin conexiones.
+      const trabajos = await leerFuentes([
+        { nombre: "trabajos automáticos", leer: async () => trabajosTrabados(await incidentes()) },
+      ]);
+
+      const items = ordenarUrgencias([...principales.items, ...trabajos.items]);
+      const fallas = [...principales.fallas, ...trabajos.fallas];
+      const lineas = items.map((u) => renglon(u, now));
+      if (items.every((u) => u.gravedad === "normal")) {
+        lineas.unshift(
+          fallas.length === 0
+            ? "No hay nada que necesite atención ahora."
+            : "En lo que pude leer no hay nada que necesite atención.",
+        );
+      }
+      if (fallas.length > 0) lineas.push(`No pude leer: ${fallas.join(", ")}.`);
+      return { content: [{ type: "text" as const, text: lineas.join("\n") }] };
+    },
+  );
+}

@@ -1,7 +1,11 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient } from "@prisma/client";
+import type { IncidentsPort } from "@repo/ops-daily-report";
+import { wrapRegister } from "../mcp-tools/register-tools";
 import type { Consultar } from "./consulta";
 import type { AdminUser } from "./load-admin";
+import { registrarSoporte, type HistoriaDeCaso } from "./soporte";
+import { registrarUrgente } from "./urgente";
 
 export type AdminToolsContext = {
   prisma: PrismaClient;
@@ -11,13 +15,18 @@ export type AdminToolsContext = {
   now: () => Date;
   /** null si no hay conexión de sólo lectura configurada. */
   consultar: Consultar | null;
+  /** Para pruebas; por defecto se leen los incidentes del informe diario. */
+  incidentes?: IncidentsPort;
+  /** Para pruebas; por defecto se usa `historiaDeCaso` real. */
+  historiaDeCaso?: HistoriaDeCaso;
 };
 
 /**
- * Herramientas del conector de admin. Todavía no hay ninguna.
- * Se registran con `wrapRegister(server)`, para que un error no filtre datos al cliente.
+ * Herramientas del conector de admin. Se registran siempre con `wrapRegister`, para que un error
+ * no filtre datos al cliente.
  */
 export function registerAdminTools(server: McpServer, ctx: AdminToolsContext): void {
-  void server;
-  void ctx;
+  const tool = wrapRegister(server);
+  registrarSoporte(tool, ctx);
+  registrarUrgente(tool, ctx);
 }
