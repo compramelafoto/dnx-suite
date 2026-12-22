@@ -7,6 +7,8 @@
  * La que esconde filas (tiene `WHERE`) lleva `security_barrier`, para que una consulta no pueda
  * espiarlas antes del filtro. Las demás sólo esconden columnas y no lo necesitan.
  */
+import { LOOKS_LIKE_SCHOOL_ALBUM_IDS } from "@/lib/album-cleanup/purge-rules";
+
 export type Columna = { nombre: string; expr: string; descripcion: string };
 export type Vista = { nombre: string; descripcion: string; desde: string; columnas: Columna[] };
 
@@ -20,7 +22,11 @@ const enArgentina = (campo: string) => `(${campo} AT TIME ZONE 'UTC') AT TIME ZO
 const fecha = (nombre: string, campo: string, descripcion: string) => col(nombre, enArgentina(campo), descripcion);
 const creado = (descripcion = "creación") => fecha("creado_ar", '"createdAt"', descripcion);
 
-/** Los `*Cents` son pesos enteros sólo si la moneda es ARS; en otra son su unidad mínima y no se mezclan. */
+/**
+ * En ARS casi todos los montos se guardan en pesos enteros, aunque el campo termine en `Cents`; en otra
+ * moneda son su unidad mínima y no se mezclan. Excepciones, en centavos de verdad:
+ * `PreCompraOrder.totalCents` y `VideoAsset.priceCents`.
+ */
 const pesos = (nombre: string, campo: string, moneda: string, descripcion: string) =>
   col(nombre, `CASE WHEN ${moneda} = 'ARS' THEN ${campo} END`, `${descripcion} (vacío si no es en ARS)`);
 
@@ -29,15 +35,40 @@ const nombrePublico = (campo: string) =>
   `CASE WHEN "role" IN ('PHOTOGRAPHER', 'LAB', 'LAB_PHOTOGRAPHER') AND ${campo} NOT LIKE '%@%'` +
   ` AND length(regexp_replace(${campo}, '[^0-9]', '', 'g')) < 6 THEN ${campo} END`;
 
-/** Texto del fotógrafo sin correos ni teléfonos (10 cifras o más, para no llevarse las fechas). */
-const sinContacto = (campo: string) =>
-  `regexp_replace(regexp_replace(${campo}, '[^[:space:]]+@[^[:space:]]+', '[correo]', 'g'),` +
-  ` '[0-9]([ ().-]{0,3}[0-9]){9,}', '[número]', 'g')`;
+const DIA = "(0?[1-9]|[12][0-9]|3[01])";
+const MES = "(0?[1-9]|1[0-2])";
+/**
+ * Las fechas que respeta `tapar.ts`. Mientras se tapan los números, sus guiones pasan a ser el carácter
+ * de control 2, sus barras el 3 y los bordes el 1: así no se juntan con las cifras de al lado.
+ */
+const FECHAS: ReadonlyArray<[patron: string, reemplazo: string]> = [
+  ["(?<![0-9])((?:19|20)[0-9]{2})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])(?![-.]?[0-9])", String.raw`E'\x01\\1\x02\\2\x02\\3\x01'`],
+  [`(?<![0-9])${DIA}-${MES}-((?:19|20)[0-9]{2})(?![-.]?[0-9])`, String.raw`E'\x01\\1\x02\\2\x02\\3\x01'`],
+  [`(?<![0-9])${DIA}/${MES}/([0-9]{4}|[0-9]{2})(?![0-9])`, String.raw`E'\x01\\1\x03\\2\x03\\3\x01'`],
+  [`(?<![0-9])${DIA}/${MES}(?![0-9])`, String.raw`E'\x01\\1\x03\\2\x01'`],
+];
 
-/** El final al azar del código (`-xxxxxxxx`) no se tapa: junto con una fecha del título parece un teléfono. */
-const FINAL_DE_CODIGO = "'-[0-9a-f]{8}$'";
+/** Texto del fotógrafo sin correos ni teléfonos (8 cifras o más, como en `tapar.ts`, salvo las fechas). */
+const sinContacto = (campo: string) => {
+  const limpio = String.raw`translate(${campo}, E'\x01\x02\x03', '')`;
+  const sinCorreos = `regexp_replace(${limpio}, '[^[:space:]]+@[^[:space:]]+', '[correo]', 'g')`;
+  const conFechas = FECHAS.reduce((expr, [patron, reemplazo]) => `regexp_replace(${expr}, '${patron}', ${reemplazo}, 'g')`, sinCorreos);
+  const tapado = `regexp_replace(${conFechas}, '[0-9]([[:space:]()./-]{0,9}[0-9]){7,}', '[número]', 'g')`;
+  return String.raw`translate(${tapado}, E'\x02\x03\x01', '-/')`;
+};
+
+/**
+ * El final al azar del código (`-xxxxxxxx`) no se tapa: junto con una fecha del título parece un teléfono.
+ * Tiene que llevar alguna letra: 8 cifras solas pueden ser un teléfono de verdad.
+ */
+const FINAL_DE_CODIGO = "'-(?=[0-9]{0,7}[a-f])[0-9a-f]{8}$'";
 const codigoSinContacto = (campo: string) =>
   `${sinContacto(`regexp_replace(${campo}, ${FINAL_DE_CODIGO}, '')`)} || coalesce(substring(${campo} from ${FINAL_DE_CODIGO}), '')`;
+
+/** Igual que `esEscolar` de `limpieza.ts`. Si cambia la lista, hay que volver a aplicar las vistas. */
+const ES_ESCOLAR =
+  `coalesce("schoolId" IS NOT NULL OR "mode" = 'SCHOOL' OR "type" = 'SCHOOL'` +
+  ` OR "id" IN (${LOOKS_LIKE_SCHOOL_ALBUM_IDS.join(", ")}), false)`;
 
 const id = col("id", '"id"', "número");
 const albumId = col("album_id", '"albumId"', "albumes.id");
@@ -80,6 +111,7 @@ export const VISTAS: readonly Vista[] = [
       col("modo", '"mode"', "SIMPLE, EVENT, SCHOOL o COLLABORATIVE"),
       col("ciudad", '"city"', "ciudad"),
       col("escuela_id", '"schoolId"', "escuela vinculada"),
+      col("es_escolar", ES_ESCOLAR, "sí/no; también los que no tienen escuela vinculada"),
       col("evento_id", '"eventId"', "evento colaborativo vinculado"),
       col("es_publico", '"isPublic"', "sí/no"),
       col("oculto", '"isHidden"', "sí/no"),
@@ -102,6 +134,12 @@ export const VISTAS: readonly Vista[] = [
       pesos("recargo_extension_pesos", '"extensionSurchargeCents"', '"currency"', "recargo por álbum extendido"),
       col("moneda", '"currency"', "ARS u otra"),
       col("origen", '"origin"', "STANDARD_CHECKOUT, PREVENTA_PACK o PACK_REDEMPTION (canje de una preventa)"),
+      col(
+        "preventa_id",
+        // En los demás pedidos ese campo guarda otras referencias (un borrador, la clave del carrito).
+        `CASE WHEN "origin" = 'PREVENTA_PACK' AND "preCompraPaymentRef" ~ '^[0-9]{1,9}$' THEN "preCompraPaymentRef"::int END`,
+        "preventas.id, sólo en la compra de una preventa; no es un número de pedido",
+      ),
       prueba,
       creado("creación; no hay fecha de pago"),
       fecha("entregado_ar", '"digitalDeliveredAt"', "entrega de las digitales"),
@@ -124,7 +162,7 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "pedidos_impresion",
-    descripcion: "pedidos de impresión; algunos son copia de un pedido de álbum: no sumar con pedidos. No tiene es_prueba ni con qué unirla a pedidos: puede incluir pruebas",
+    descripcion: "pedidos de impresión. Algunos son copia de un pedido de álbum, la misma venta: para sumar ventas, excluilos (NOT es_copia_de_pedido). No tiene es_prueba ni con qué unirla a pedidos: puede incluir pruebas",
     desde: 'public."PrintOrder"',
     columnas: [
       id,
@@ -133,6 +171,8 @@ export const VISTAS: readonly Vista[] = [
       col("estado", '"status"', "CREATED, IN_PRODUCTION, READY, READY_TO_PICKUP, SHIPPED, DELIVERED, CANCELED o RETIRED"),
       col("estado_pago", '"paymentStatus"', "PENDING, PAID, FAILED o REFUNDED"),
       col("tipo", '"orderType"', "DIGITAL, PRINT o COMBO"),
+      // La misma regla que `impresionesPagadas` de `ventas.ts`.
+      col("es_copia_de_pedido", `EXISTS (SELECT 1 FROM unnest("tags") AS t WHERE starts_with(t, 'ALBUM_ORDER:'))`, "sí/no: copia para imprimir de un pedido de álbum"),
       pesos("total_pesos", '"total"', '"currency"', "total"),
       pesos("comision_plataforma_pesos", '"platformCommission"', '"currency"', "comisión de ComprameLaFoto"),
       col("moneda", '"currency"', "ARS u otra"),
@@ -142,13 +182,13 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "preventas",
-    descripcion: "compras de preventa",
+    descripcion: "compras de preventa. Cada una es la misma venta que su pedido: no sumar las dos (se unen por pedidos.preventa_id)",
     desde: 'public."PreCompraOrder" p LEFT JOIN public."Album" a ON a."id" = p."albumId"',
     columnas: [
       col("id", 'p."id"', "número"),
       col("album_id", 'p."albumId"', "albumes.id"),
       col("estado", 'p."status"', "CREATED (sin pagar), PAID_HELD (pagada) o CANCELED"),
-      pesos("total_pesos", 'p."totalCents"', 'a."currency"', "total"),
+      pesos("total_pesos", 'p."totalCents" / 100', 'a."currency"', "total"),
       col("es_prueba", 'p."isTest"', prueba.descripcion),
       fecha("creado_ar", 'p."createdAt"', "creación"),
     ],
@@ -170,8 +210,8 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "fotos_por_dia",
-    descripcion: "fotos subidas por álbum y día; conviene filtrar por album_id",
-    desde: 'public."Photo" GROUP BY 1, 2',
+    descripcion: "fotos subidas por álbum y día, sin contar las quitadas; conviene filtrar por album_id",
+    desde: 'public."Photo" WHERE NOT "isRemoved" GROUP BY 1, 2',
     columnas: [
       albumId,
       col("dia_ar", `(${enArgentina('"createdAt"')})::date`, "día de subida"),
@@ -187,7 +227,7 @@ export const VISTAS: readonly Vista[] = [
     columnas: [
       id,
       albumId,
-      col("precio_centavos", '"priceCents"', "precio base en CENTAVOS de peso: 1000000 = $10.000 (única excepción a los pesos enteros)"),
+      col("precio_centavos", '"priceCents"', "precio base en CENTAVOS, no en pesos: 1000000 = $10.000"),
       col("en_venta", '"sellEnabled"', "sí/no"),
       col("estado", '"processingStatus"', "PENDING, UPLOADED, PROCESSING, READY, FAILED o EXPIRED"),
       col("duracion_segundos", '"durationSeconds"', "duración"),

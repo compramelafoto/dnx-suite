@@ -44,6 +44,7 @@ const album = (id: number, cambios: Fila = {}): Fila => ({
   isHidden: false,
   schoolId: null,
   deletedAt: null,
+  cleanupStatus: "NONE",
   ...cambios,
 });
 
@@ -62,6 +63,7 @@ const pedido = (id: number, cambios: Fila = {}): Fila => ({
   albumId: 1,
   album: album(1),
   items: [{ quantity: 2, productType: "DIGITAL" }],
+  videoItems: [],
   ...PERSONALES,
   ...cambios,
 });
@@ -94,7 +96,7 @@ const caso = (id: number, cambios: Fila): Fila => ({
   ...cambios,
 });
 
-type Datos = { pedidos?: Fila[]; impresiones?: Fila[]; albumes?: Fila[]; usuarios?: Fila[]; casos?: Fila[]; fotos?: Fila[] };
+type Datos = { pedidos?: Fila[]; impresiones?: Fila[]; albumes?: Fila[]; usuarios?: Fila[]; casos?: Fila[]; fotos?: Fila[]; descargas?: Fila[] };
 
 async function conectar(datos: Datos = {}) {
   const prisma = {
@@ -104,11 +106,12 @@ async function conectar(datos: Datos = {}) {
     user: tabla(datos.usuarios ?? []),
     supportTicket: tabla(datos.casos ?? []),
     photo: tabla(datos.fotos ?? []),
+    orderDownloadToken: tabla(datos.descargas ?? []),
   };
   const server = new McpServer({ name: "test", version: "1" });
   registerAdminTools(server, {
     prisma: prisma as unknown as PrismaClient,
-    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    admin: { id: 1, role: "ADMIN" },
     tokenId: "t1",
     now: () => NOW,
     consultar: null,
@@ -135,7 +138,7 @@ describe("fichas", () => {
   it("un número que no existe lo dice claro, sin error", async () => {
     const { llamar } = await conectar();
     for (const [nombre, args, texto] of [
-      ["ver_pedido", { numero: 99 }, "No encontré el pedido digital #99."],
+      ["ver_pedido", { numero: 99 }, "No encontré el pedido de álbum #99."],
       ["ver_pedido", { numero: 99, tipo: "impresion" }, "No encontré el pedido de impresión #99."],
       ["ver_album", { numero: 99 }, "No encontré el álbum #99."],
       ["ver_fotografo", { numero: 99 }, "No encontré el fotógrafo #99."],
@@ -146,10 +149,10 @@ describe("fichas", () => {
     }
   });
 
-  it("ver_pedido digital: estado, monto, pago, entrega, álbum, fotógrafo y casos", async () => {
+  it("ver_pedido de álbum: estado, monto, pago, entrega, álbum, fotógrafo y casos", async () => {
     const { llamar } = await conectar({ pedidos: [pedido(100)], casos: [caso(3, { orderId: 100 }), caso(4, { orderId: 101 })] });
     const { texto } = await llamar("ver_pedido", { numero: 100 });
-    assert.match(texto, /Pedido digital #100 · Pagado · \$18\.000/);
+    assert.match(texto, /Pedido de álbum #100 · Pagado · \$18\.000/);
     assert.match(texto, /Hecho el 20\/12\/2026 10:30/);
     assert.match(texto, /Mercado Pago \(pago 998877\)/);
     assert.match(texto, /Entregado el 20\/12\/2026 10:40\. El enlace de descarga todavía no se abrió/);
@@ -159,7 +162,25 @@ describe("fichas", () => {
     assert.ok(!texto.includes("#4"));
   });
 
-  it("ver_pedido de impresión: distingue la copia de un pedido digital", async () => {
+  it("ver_pedido sólo habla de la entrega si hay fotos digitales o videos", async () => {
+    const sinEntrega = { digitalDeliveredAt: null };
+    const { llamar } = await conectar({
+      pedidos: [
+        pedido(1, { ...sinEntrega, items: [{ quantity: 3, productType: "PRINT" }] }),
+        pedido(2, { ...sinEntrega, items: [], origin: "PREVENTA_PACK" }),
+        pedido(3, { ...sinEntrega, items: [{ quantity: 1, productType: "PRINT" }, { quantity: 1, productType: "DIGITAL" }] }),
+        pedido(4, { items: [], videoItems: [{ id: 1 }, { id: 2 }] }),
+      ],
+    });
+    const ver = async (numero: number) => (await llamar("ver_pedido", { numero })).texto;
+    for (const n of [1, 2]) assert.doesNotMatch(await ver(n), /entregad|descarga/i);
+    assert.match(await ver(2), /pack de preventa/);
+    assert.match(await ver(3), /No figura como entregado\. El enlace de descarga/);
+    // Los videos se entregan por el mismo enlace y no son ítems de foto.
+    assert.match(await ver(4), /Videos: 2\.[\s\S]*Entregado el 20\/12\/2026/);
+  });
+
+  it("ver_pedido de impresión: distingue la copia de un pedido de álbum", async () => {
     const { llamar } = await conectar({
       pedidos: [pedido(100)],
       impresiones: [impresion(40), impresion(41, { tags: ["ALBUM_ORDER:100"] })],
@@ -171,7 +192,7 @@ describe("fichas", () => {
     assert.match(suelta, /3 copias/);
     assert.match(suelta, /#5 \(Nuevo, Otro motivo\)/);
     const espejo = (await llamar("ver_pedido", { numero: 41, tipo: "impresion" })).texto;
-    assert.match(espejo, /copia para imprimir del pedido digital #100/);
+    assert.match(espejo, /copia para imprimir del pedido de álbum #100/);
     assert.match(espejo, /Álbum #1: Álbum 1/);
   });
 
@@ -250,9 +271,9 @@ describe("fichas", () => {
       impresiones: [impresion(40, usd), impresion(41, { ...usd, tags: ["ALBUM_ORDER:1"] })],
     });
     const enAlbum = (await llamar("ver_album", { numero: 1 })).texto;
-    assert.match(enAlbum, /Ventas digitales: \$0 en 0 pedidos\.\nAdemás, 2 pedidos en otra moneda, fuera de los montos\./);
+    assert.match(enAlbum, /Pedidos de álbum \(digitales, impresiones y videos\): \$0 en 0 pedidos\.\nAdemás, 2 pedidos en otra moneda, fuera de los montos\./);
     const enFotografo = (await llamar("ver_fotografo", { numero: 7 })).texto;
-    assert.match(enFotografo, /Impresiones: \$0 en 0 pedidos\.\nAdemás, 3 pedidos en otra moneda/);
+    assert.match(enFotografo, /Pedidos de impresión sueltos: \$0 en 0 pedidos\.\nAdemás, 3 pedidos en otra moneda/);
   });
 
   it("un pedido de impresión retirado sale en castellano", async () => {
@@ -273,13 +294,44 @@ describe("fichas", () => {
     assert.match(texto, /Visibilidad: no listado/);
     assert.match(texto, /Escolar: sí/);
     assert.match(texto, /Fotos: 2/);
-    assert.match(texto, /Ventas digitales: \$36\.000 en 2 pedidos/);
+    assert.match(texto, /Pedidos de álbum \(digitales, impresiones y videos\): \$36\.000 en 2 pedidos/);
     const otro = (await llamar("ver_album", { numero: 2 })).texto;
     assert.match(otro, /Visibilidad: oculto/);
     assert.match(otro, /Seguridad por selfie: apagada/);
     assert.match(otro, /No está marcado como escolar/);
     // Escolar sin escuela vinculada.
     assert.match((await llamar("ver_album", { numero: 3 })).texto, /Escolar: sí/);
+  });
+
+  it("ver_album: junto al vencimiento dice cuándo podrían borrarse las fotos de verdad", async () => {
+    const dia = (texto: string) => new Date(`${texto}T15:00:00Z`);
+    const { llamar } = await conectar({
+      albumes: [
+        album(1, { firstPhotoDate: dia("2026-12-01") }), // 45 días desde la primera foto: 15/1
+        album(2, { firstPhotoDate: dia("2026-12-01"), expiresAt: dia("2026-12-10") }),
+        album(3, { firstPhotoDate: dia("2026-01-01"), expiresAt: dia("2026-03-01") }),
+        album(4, { firstPhotoDate: dia("2026-01-01"), mode: "SCHOOL" }),
+        album(5),
+        album(6, { firstPhotoDate: dia("2026-01-01"), cleanupStatus: "COMPLETED" }),
+        album(7, { firstPhotoDate: dia("2026-01-01"), expiresAt: dia("2026-03-01") }),
+      ],
+      pedidos: [pedido(1, { albumId: 7, createdAt: dia("2026-12-20") })],
+    });
+    const ver = async (numero: number) => (await llamar("ver_album", { numero })).texto;
+    assert.match(await ver(1), /Vence: 15\/1\/2027 12:00\. Las fotos podrían borrarse a partir del 15\/1\/2027 12:00\./);
+    assert.match(await ver(2), /Vence: 10\/12\/2026 12:00\. Las fotos podrían borrarse a partir del 15\/1\/2027/);
+    assert.match(await ver(3), /Las fotos podrían borrarse en cualquier momento\./);
+    assert.match(await ver(4), /Es escolar: sus fotos no se borran por vencimiento\./);
+    assert.match(await ver(5), /no tiene fecha de borrado/);
+    assert.match(await ver(6), /Las fotos ya se borraron/);
+    // Una venta reciente las conserva 45 días más.
+    assert.match(await ver(7), /a partir del 3\/2\/2027/);
+  });
+
+  it("buscar_album avisa en qué orden salen", async () => {
+    const { client } = await conectar();
+    const t = (await client.listTools()).tools.find((x) => x.name === "buscar_album");
+    assert.match(t?.description ?? "", /primero el exacto, después los más nuevos/);
   });
 
   it("buscar_fotografo: sólo fotógrafos, por nombre, estudio o número, y nunca por correo", async () => {
@@ -309,8 +361,8 @@ describe("fichas", () => {
     const { texto } = await llamar("ver_fotografo", { numero: 7 });
     assert.match(texto, /Rol: Fotógrafo · Sin bloqueo/);
     assert.match(texto, /Álbumes: 2/);
-    assert.match(texto, /Ventas digitales: \$18\.000 en 1 pedido\b/);
-    assert.match(texto, /Impresiones: \$9\.000 en 1 pedido\b/);
+    assert.match(texto, /Pedidos de álbum \(digitales, impresiones y videos\): \$18\.000 en 1 pedido\b/);
+    assert.match(texto, /Pedidos de impresión sueltos: \$9\.000 en 1 pedido\b/);
     assert.match((await llamar("ver_fotografo", { numero: 9 })).texto, /No encontré/);
   });
 

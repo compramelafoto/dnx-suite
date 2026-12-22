@@ -15,7 +15,7 @@ const hace = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
 
 const HERRAMIENTAS = ["casos_de_soporte", "estadisticas_de_soporte", "que_necesita_atencion", "ver_caso"];
 
-type Datos = { casos?: Fila[]; pedidos?: Fila[]; auditoria?: Fila[]; impresiones?: Fila[] };
+type Datos = { casos?: Fila[]; pedidos?: Fila[]; auditoria?: Fila[]; impresiones?: Fila[]; correos?: Fila[] };
 
 const TODO_BIEN: IncidentsPort = {
   emailQueue: async () => ({ pending: 0, failed: 0, oldestPendingAt: null }),
@@ -30,11 +30,12 @@ async function conectar(datos: Datos = {}, incidentes: Partial<IncidentsPort> = 
     order: tabla(datos.pedidos ?? []),
     orderAuditLog: tabla(datos.auditoria ?? []),
     printOrder: tabla(datos.impresiones ?? []),
+    emailQueue: tabla(datos.correos ?? []),
   };
   const server = new McpServer({ name: "test", version: "1" });
   registerAdminTools(server, {
     prisma: prisma as unknown as PrismaClient,
-    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    admin: { id: 1, role: "ADMIN" },
     tokenId: "t1",
     now: () => NOW,
     consultar: null,
@@ -252,8 +253,8 @@ describe("que_necesita_atencion", () => {
     assert.match(texto, /GRAVE · Caso #3/);
     assert.match(texto, /ATENCIÓN · Caso #2/);
     assert.ok(!texto.includes("Caso #1"));
-    assert.match(texto, /GRAVE · .*pedido #10 /);
-    assert.match(texto, /1 aviso.*preventa #14 /);
+    assert.match(texto, /GRAVE · .*pedido #10 \(desde/);
+    assert.match(texto, /1 aviso.*preventa #14 \(son números de preventa, no de pedido\)/);
     assert.doesNotMatch(texto, /#1[123]\b/);
     assert.match(texto, /1 alerta de fraude/);
     assert.match(texto, /4 correos/);
@@ -263,6 +264,27 @@ describe("que_necesita_atencion", () => {
     assert.equal(informativos.length, 1);
     assert.match(informativos[0], /2 impresiones/);
     assert.equal(renglones.at(-1), informativos[0]);
+  });
+
+  it("una cola de correos frenada es grave; los programados para más adelante no alarman", async () => {
+    const correo = (status: string, programado: number, intento: number | null = null): Fila => ({
+      status,
+      scheduledFor: hace(programado),
+      createdAt: hace(500),
+      lastAttemptAt: intento === null ? null : hace(intento),
+      to: "ana.perez@gmail.com",
+    });
+    const sanos = [correo("PENDING", -48), correo("PENDING", 1), correo("PROCESSING", 30, 1), correo("SENT", 90, 90)];
+    const sano = await conectar({ correos: sanos });
+    assert.equal((await sano.llamar("que_necesita_atencion")).texto, "No hay nada que necesite atención ahora.");
+
+    const { llamar } = await conectar({
+      correos: [...sanos, correo("PENDING", 3), correo("PENDING", 5), correo("PROCESSING", 90, 72)],
+    });
+    const { texto } = await llamar("que_necesita_atencion");
+    assert.match(texto, /GRAVE · 2 correos .*sin salir.*\(desde hace 5 h/);
+    assert.match(texto, /GRAVE · 1 correo .*a medio enviar.*\(desde hace 3 d/);
+    assert.ok(!texto.includes("ana.perez"));
   });
 
   it("de las preventas revisadas sólo avisa las canceladas sin que el dinero haya vuelto", async () => {

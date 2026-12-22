@@ -7,10 +7,18 @@ import type { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import { getStatusLabel } from "../admin/helpers";
 import { formatFechaAR, formatPesos } from "../mcp-tools/format";
-import { esEscolar } from "./limpieza";
+import { cuandoSeBorran, esEscolar } from "./limpieza";
 import type { AdminToolsContext } from "./register-admin-tools";
 import { ANNOTATIONS, ESTADOS, fail, MOTIVOS, ok, OTRO_MOTIVO } from "./soporte";
-import { avisoOtraMoneda, enPedidos, fotografoSeguro, impresionesPagadas, tituloSeguro } from "./ventas";
+import {
+  avisoOtraMoneda,
+  enPedidos,
+  fotografoSeguro,
+  IMPRESIONES_SUELTAS,
+  impresionesPagadas,
+  PEDIDOS_DE_ALBUM,
+  tituloSeguro,
+} from "./ventas";
 
 const MAX_RESULTADOS = 10;
 const ROLES_FOTOGRAFO = ["PHOTOGRAPHER", "LAB_PHOTOGRAPHER"] as const;
@@ -76,7 +84,7 @@ async function casosDe(prisma: PrismaClient, where: Prisma.SupportTicketWhereInp
 }
 
 /** null si no existe. */
-async function fichaDigital(prisma: PrismaClient, numero: number): Promise<string[] | null> {
+async function fichaDeAlbum(prisma: PrismaClient, numero: number): Promise<string[] | null> {
   const p = await prisma.order.findUnique({
     where: { id: numero },
     select: {
@@ -91,7 +99,8 @@ async function fichaDigital(prisma: PrismaClient, numero: number): Promise<strin
       digitalDeliveredAt: true,
       downloadLinkViewedAt: true,
       isTest: true,
-      items: { select: { quantity: true } },
+      items: { select: { quantity: true, productType: true } },
+      videoItems: { select: { id: true } },
       album: { select: SELECT_ALBUM_CORTO },
     },
   });
@@ -105,12 +114,16 @@ async function fichaDigital(prisma: PrismaClient, numero: number): Promise<strin
   const descarga = p.downloadLinkViewedAt
     ? `El enlace de descarga se abrió por primera vez el ${fecha(p.downloadLinkViewedAt)}.`
     : "El enlace de descarga todavía no se abrió.";
+  // Los videos se entregan por el mismo enlace. Sin nada digital (sólo impresiones, o una preventa sin
+  // canjear, que todavía no tiene ítems) no hay entrega de la que hablar.
+  const videos = p.videoItems.length;
+  const conEntrega = videos > 0 || p.items.some((i) => i.productType === "DIGITAL");
   const origen = ORIGENES[p.origin];
   return [
-    `Pedido digital #${p.id} · ${ESTADOS_PEDIDO[p.status]} · ${monto(p.totalCents, p.currency)}${p.isTest ? " · DE PRUEBA" : ""}`,
-    `Hecho el ${fecha(p.createdAt)}. Fotos o ítems: ${p.items.reduce((n, i) => n + i.quantity, 0)}.`,
+    `Pedido de álbum #${p.id} · ${ESTADOS_PEDIDO[p.status]} · ${monto(p.totalCents, p.currency)}${p.isTest ? " · DE PRUEBA" : ""}`,
+    `Hecho el ${fecha(p.createdAt)}. Fotos o ítems: ${p.items.reduce((n, i) => n + i.quantity, 0)}.${videos > 0 ? ` Videos: ${videos}.` : ""}`,
     `Pago: ${pago}.`,
-    `${entrega} ${descarga}`,
+    ...(conEntrega ? [`${entrega} ${descarga}`] : []),
     ...(origen ? [origen] : []),
     ...renglonesDeAlbum(p.album),
     await casosDe(prisma, { orderId: p.id }),
@@ -138,7 +151,7 @@ async function fichaImpresion(prisma: PrismaClient, numero: number): Promise<str
   if (!p) return null;
   // La copia para imprimir de un pedido de álbum: el álbum está en aquel pedido.
   const origen = p.tags.map((t) => /^ALBUM_ORDER:(\d+)$/.exec(t)?.[1]).find(Boolean);
-  const digital = origen
+  const original = origen
     ? await prisma.order.findUnique({ where: { id: Number(origen) }, select: { album: { select: SELECT_ALBUM_CORTO } } })
     : null;
   const copias = p.items.reduce((n, i) => n + i.quantity, 0);
@@ -146,9 +159,9 @@ async function fichaImpresion(prisma: PrismaClient, numero: number): Promise<str
     `Pedido de impresión #${p.id} · ${ESTADOS_IMPRESION[p.status] ?? getStatusLabel(p.status)} (desde el ${fecha(p.statusUpdatedAt)}) · ${monto(p.total, p.currency)}`,
     `Hecho el ${fecha(p.createdAt)}. ${copias} ${copias === 1 ? "copia" : "copias"}.`,
     `Pago: ${getStatusLabel(p.paymentStatus)}${p.mpPaymentId ? ` (Mercado Pago, pago ${p.mpPaymentId})` : ""}.`,
-    ...(origen ? [`Es la copia para imprimir del pedido digital #${origen}: no es otra venta.`] : []),
-    ...(digital
-      ? renglonesDeAlbum(digital.album)
+    ...(origen ? [`Es la copia para imprimir del pedido de álbum #${origen}: no es otra venta.`] : []),
+    ...(original
+      ? renglonesDeAlbum(original.album)
       : [`Fotógrafo: ${p.photographer ? fotografoSeguro(p.photographer) : "sin asignar"}`]),
     await casosDe(prisma, { printOrderId: p.id }),
   ];
@@ -172,13 +185,13 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     {
       title: "Ver un pedido",
       description:
-        "Ficha de un pedido por número: estado, monto, pago, entrega, álbum, fotógrafo y casos de soporte asociados, sin datos del comprador. «tipo» es «digital» (por defecto, pedidos de álbum) o «impresion»: cada uno numera por su cuenta.",
+        "Ficha de un pedido por número: estado, monto, pago, entrega (si tiene algo digital), álbum, fotógrafo y casos de soporte asociados, sin datos del comprador. «tipo» es «digital» (por defecto: pedidos de álbum, sean digitales, impresiones o videos) o «impresion» (pedidos de impresión): cada uno numera por su cuenta.",
       inputSchema: { numero, tipo: z.enum(["digital", "impresion"]).default("digital") },
       annotations: ANNOTATIONS,
     },
     async ({ numero, tipo }) => {
-      const ficha = await (tipo === "digital" ? fichaDigital : fichaImpresion)(prisma, numero);
-      if (!ficha) return ok(`No encontré el pedido ${tipo === "digital" ? "digital" : "de impresión"} #${numero}.`);
+      const ficha = await (tipo === "digital" ? fichaDeAlbum : fichaImpresion)(prisma, numero);
+      if (!ficha) return ok(`No encontré el pedido ${tipo === "digital" ? "de álbum" : "de impresión"} #${numero}.`);
       return ok(ficha.join("\n"));
     },
   );
@@ -187,7 +200,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     "buscar_album",
     {
       title: "Buscar álbum",
-      description: "Busca álbumes por título, código exacto (el del enlace) o número. Devuelve hasta 10, los más nuevos primero.",
+      description: "Busca álbumes por título, código exacto (el del enlace) o número. Devuelve hasta 10: primero el exacto, después los más nuevos.",
       inputSchema: { texto },
       annotations: ANNOTATIONS,
     },
@@ -226,7 +239,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     {
       title: "Ver un álbum",
       description:
-        "Ficha de un álbum por número: seguridad por selfie, vencimiento, si es de prueba, visibilidad, si es escolar, cantidad de fotos, fotógrafo y ventas digitales pagadas.",
+        "Ficha de un álbum por número: seguridad por selfie, vencimiento, cuándo podrían borrarse las fotos, si es de prueba, visibilidad, si es escolar, cantidad de fotos, fotógrafo y pedidos de álbum pagados (digitales, impresiones y videos).",
       inputSchema: { numero },
       annotations: ANNOTATIONS,
     },
@@ -245,11 +258,15 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           schoolId: true,
           mode: true,
           type: true,
+          cleanupStatus: true,
+          firstPhotoDate: true,
+          expirationExtensionDays: true,
+          reactivatedAt: true,
         },
       });
       if (!a) return ok(`No encontré el álbum #${numero}.`);
       const pagados = { albumId: numero, status: "PAID", isTest: false } satisfies Prisma.OrderWhereInput;
-      const [fotos, ventas, otraMoneda] = await Promise.all([
+      const [fotos, ventas, otraMoneda, borrado] = await Promise.all([
         prisma.photo.count({ where: { albumId: numero, isRemoved: false } }),
         prisma.order.aggregate({
           where: { ...pagados, currency: "ARS" },
@@ -257,16 +274,17 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           _count: { _all: true },
         }),
         prisma.order.count({ where: { ...pagados, currency: { not: "ARS" } } }),
+        cuandoSeBorran(prisma, a, ctx.now(), fecha),
       ]);
       return ok(
         [
           ...renglonesDeAlbum(a),
           `Creado el ${fecha(a.createdAt)}.${a.deletedAt ? ` ELIMINADO el ${fecha(a.deletedAt)}.` : ""}`,
           `Seguridad por selfie: ${a.hiddenPhotosEnabled ? "encendida" : "apagada"}.`,
-          `Vence: ${fecha(a.expiresAt)}.`,
+          `Vence: ${fecha(a.expiresAt)}. ${borrado}`,
           `Visibilidad: ${visibilidad(a)}. De prueba: ${siNo(a.isTest)}. ${esEscolar(a) ? "Escolar: sí" : "No está marcado como escolar"}.`,
           `Fotos: ${fotos}.`,
-          `Ventas digitales: ${enPedidos(ventas._sum.totalCents ?? 0, ventas._count._all)}.`,
+          `${PEDIDOS_DE_ALBUM}: ${enPedidos(ventas._sum.totalCents ?? 0, ventas._count._all)}.`,
           ...avisoOtraMoneda(otraMoneda),
         ].join("\n"),
       );
@@ -315,7 +333,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
     {
       title: "Ver un fotógrafo",
       description:
-        "Ficha de un fotógrafo por número: nombre y estudio, rol, bloqueo, cantidad de álbumes y ventas pagadas (digitales e impresiones por separado). Sin datos de contacto ni de cobro.",
+        "Ficha de un fotógrafo por número: nombre y estudio, rol, bloqueo, cantidad de álbumes y ventas pagadas (pedidos de álbum y pedidos de impresión sueltos). Sin datos de contacto ni de cobro.",
       inputSchema: { numero },
       annotations: ANNOTATIONS,
     },
@@ -326,7 +344,7 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
       });
       if (!u) return ok(`No encontré el fotógrafo #${numero}.`);
       const pagados = { album: { userId: numero }, status: "PAID", isTest: false } satisfies Prisma.OrderWhereInput;
-      const [albumes, digitales, otraMoneda, impresiones] = await Promise.all([
+      const [albumes, deAlbum, otraMoneda, impresiones] = await Promise.all([
         prisma.album.count({ where: { userId: numero, deletedAt: null } }),
         prisma.order.aggregate({
           where: { ...pagados, currency: "ARS" },
@@ -341,8 +359,8 @@ export function registrarFichas(tool: McpServer["registerTool"], ctx: AdminTools
           fotografoSeguro(u),
           `Rol: ${ROLES[u.role]} · ${u.isBlocked ? "BLOQUEADO" : "Sin bloqueo"} · Registrado el ${fecha(u.createdAt)}.`,
           `Álbumes: ${albumes}.`,
-          `Ventas digitales: ${enPedidos(digitales._sum.totalCents ?? 0, digitales._count._all)}.`,
-          `Impresiones: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
+          `${PEDIDOS_DE_ALBUM}: ${enPedidos(deAlbum._sum.totalCents ?? 0, deAlbum._count._all)}.`,
+          `${IMPRESIONES_SUELTAS}: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
           ...avisoOtraMoneda(otraMoneda + impresiones.otraMoneda),
         ].join("\n"),
       );

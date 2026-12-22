@@ -425,10 +425,10 @@ function bloqueo(ctx: AdminToolsContext, bloquear: boolean) {
           // El nombre de un cliente no se muestra.
           ROLES_CON_NOMBRE.includes(u.role) ? fotografoSeguro(u) : `Usuario #${u.id}`,
           `Bloqueado: ${bloquear ? "no → sí" : "sí → no"}.`,
-          ...(bloquear && ROLES_EN_DIRECTORIO.includes(u.role) ? ["También deja de aparecer en el directorio público de fotógrafos."] : []),
           bloquear
             ? "No va a poder usar su cuenta. Sus álbumes, si tiene, siguen publicados y a la venta."
             : "Va a poder volver a entrar. Se borran la fecha y el motivo del bloqueo.",
+          ...(bloquear && ROLES_EN_DIRECTORIO.includes(u.role) ? ["También deja de aparecer en el directorio público de fotógrafos."] : []),
         ].join("\n"),
       };
     },

@@ -52,7 +52,7 @@ async function setup(cambios: Partial<AdminUserRow> = {}) {
   const parFotografo = await fotografos.exchangeCode(canje(codeFotografo));
   assert.ok(!isOAuthError(parFotografo));
 
-  const row: AdminUserRow = { id: 1, role: "ADMIN", email: "admin@clf.test", isBlocked: false, ...cambios };
+  const row: AdminUserRow = { id: 1, role: "ADMIN", isBlocked: false, ...cambios };
   const deps = {
     service,
     loadAdmin: (id: number) => loadAdmin(id, async (buscado) => (buscado === row.id ? row : null)),
@@ -86,10 +86,10 @@ const bearer = (token: string) => post(`Bearer ${token}`);
 const METADATA = `resource_metadata="${ISSUER}/.well-known/oauth-protected-resource/api/mcp-admin"`;
 
 describe("loadAdmin", () => {
-  const fila = { id: 1, role: "SUPER_ADMIN", email: "a@clf.test", isBlocked: false };
+  const fila = { id: 1, role: "SUPER_ADMIN", isBlocked: false };
 
-  it("devuelve sólo id, rol y correo", async () => {
-    assert.deepEqual(await loadAdmin(1, async () => fila), { id: 1, role: "SUPER_ADMIN", email: "a@clf.test" });
+  it("devuelve sólo id y rol", async () => {
+    assert.deepEqual(await loadAdmin(1, async () => fila), { id: 1, role: "SUPER_ADMIN" });
   });
 
   it("null si no existe, está bloqueado, tiene otro rol o no está en la lista", async () => {

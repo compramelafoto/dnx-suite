@@ -20,7 +20,7 @@ Las rutas de este plan son relativas a `apps/compramelafoto/`, salvo que empiece
 - `CLF_ADMIN_MCP_RO_DATABASE_URL`: conexión de solo lectura. Nunca usar `DATABASE_URL` como reemplazo.
 - Nunca salen: correo, teléfono, documento o apellido de compradores; correo, teléfono, documento o datos de cobro de fotógrafos; nada de alumnos ni selfies.
 - `toPaidOrderRow` del informe diario usa **el correo** como nombre si falta el nombre. No usarlo acá.
-- Todos los `*Cents` y `PrintOrder.total` de CLF son **pesos enteros**. Nunca dividir por 100.
+- Los montos en ARS de CLF (`*Cents`, `PrintOrder.total`, `AlbumPack.price`, `OrganizerCommission.amount`) son **pesos enteros**: no se dividen por 100. Hay dos excepciones, en **centavos de verdad**: `PreCompraOrder.totalCents` (la vista `preventas` lo divide por 100) y `VideoAsset.priceCents` (la vista `videos` lo muestra como `precio_centavos`).
 - Fechas: Prisma guarda UTC sin zona; se muestran en `America/Argentina/Buenos_Aires` con `formatFechaAR`.
 - Textos en español rioplatense. «ComprameLaFoto», nunca «CLF», en lo que ve Daniel. «Dinero», nunca «plata».
 - Sin migraciones de Prisma. Sin correos ni mensajes. Sin mover dinero.
@@ -168,7 +168,7 @@ export function ordenarUrgencias(items: Urgencia[]): Urgencia[];
 
 - [ ] **Paso 1: pruebas que fallan.** `rangoDelDia("2026-12-22")` → `03:00Z` del 22 a `03:00Z` del 23; a las `2026-12-22T01:00Z`, «hoy» es el 21; fecha imposible → error claro. Si el día consultado es hoy, la comparación con la semana anterior corta a **la misma hora**. Los pedidos `isTest` y los impagos no suman.
 - [ ] **Paso 2:** correr → fallan. **Paso 3:** implementar y registrar:
-  - `ventas_del_dia({ fecha?: "AAAA-MM-DD" })`: monto, cantidad, comparación, 5 fotógrafos y 5 álbumes principales. Pedidos digitales (`Order`) e impresiones (`PrintOrder` pagados) van por separado y no se suman entre sí.
+  - `ventas_del_dia({ fecha?: "AAAA-MM-DD" })`: monto, cantidad, comparación, 5 fotógrafos y 5 álbumes principales. Muestra los pedidos de álbum (`Order`: digitales, impresiones y videos), los pedidos de impresión sueltos (`PrintOrder` pagados, sin las copias `ALBUM_ORDER:`) y el total: sin esas copias son ventas distintas.
   - `ver_pedido({ numero, tipo?: "digital" | "impresion" = "digital" })`: estado, monto, pago, entrega, álbum, fotógrafo y casos asociados. `select` explícito, sin `buyer*` ni `customer*`.
   - `buscar_album({ texto })`: título, código exacto o número; hasta 10. `ver_album({ numero })`: selfie, vencimiento, prueba, visibilidad, escolar, cantidad de fotos, fotógrafo y ventas.
   - `buscar_fotografo({ texto })`: por nombre, estudio o número, solo roles `PHOTOGRAPHER` y `LAB_PHOTOGRAPHER`; hasta 10. Un texto con `@` responde «No busco por correo». `ver_fotografo({ numero })`.

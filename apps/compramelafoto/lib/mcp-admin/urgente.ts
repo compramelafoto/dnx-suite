@@ -12,6 +12,8 @@ import type { AdminToolsContext } from "./register-admin-tools";
 import { casosPorGravedad, ETIQUETA_GRAVEDAD, FALTAN_CASOS, porGravedad, SON_DATOS, type Gravedad } from "./soporte";
 
 const DIA_MS = 86_400_000;
+/** El mismo plazo que usa el informe diario para dar por trabada la cola de correos. */
+const CORREO_TRABADO_MS = 2 * 3_600_000;
 const MAX_CASOS = 10;
 const MAX_NUMEROS = 5;
 /** La ruta corta a los 30 s: entre las dos tandas de lecturas tiene que quedar margen. */
@@ -120,7 +122,10 @@ async function anomaliasDeMercadoPago(prisma: PrismaClient, now: Date): Promise<
     porTipo.set(e.eventType, grupo);
   }
   return [...porTipo].map(([tipo, { pedidos, desde }]) => {
-    const numeros = [...pedidos].slice(0, MAX_NUMEROS).join(", ") + (pedidos.size > MAX_NUMEROS ? " y otros" : "");
+    const lista = [...pedidos];
+    // `ver_pedido` busca por número de pedido: con el de una preventa mostraría otra venta.
+    const aclaracion = lista.some((p) => p.startsWith("preventa")) ? " (son números de preventa, no de pedido)" : "";
+    const numeros = lista.slice(0, MAX_NUMEROS).join(", ") + (lista.length > MAX_NUMEROS ? " y otros" : "") + aclaracion;
     return {
       gravedad: tipo === "PAYMENT_REVERSED_AFTER_REDEEM" ? "grave" : "atencion",
       texto: `Mercado Pago, ${cuantos(pedidos.size, "aviso", "avisos")} de ${TEXTO_ANOMALIA[tipo] ?? "anomalía de pago"}: ${numeros}`,
@@ -141,6 +146,33 @@ async function correosFallidos(incidentes: IncidentsPort): Promise<Urgencia[]> {
   if (failed === 0) return [];
   const texto = `${cuantos(failed, "correo que no se pudo enviar", "correos que no se pudieron enviar")}, de cualquier fecha`;
   return [{ gravedad: "atencion", texto, desde: null }];
+}
+
+/**
+ * La cola se procesa cada minuto. Los `PENDING` se miran por la fecha en que tenían que salir: los
+ * programados para más adelante no cuentan. Uno en `PROCESSING` no lo retoma nadie: si pasó el plazo
+ * desde el intento, el envío se cortó por la mitad.
+ */
+async function correosTrabados(prisma: PrismaClient, now: Date): Promise<Urgencia[]> {
+  const limite = { lt: new Date(now.getTime() - CORREO_TRABADO_MS) };
+  const enEspera: Prisma.EmailQueueWhereInput = { status: "PENDING", scheduledFor: limite };
+  const aMedias: Prisma.EmailQueueWhereInput = { status: "PROCESSING", lastAttemptAt: limite };
+  const [esperan, masViejo, cortados, primerCorte] = await Promise.all([
+    prisma.emailQueue.count({ where: enEspera }),
+    prisma.emailQueue.findFirst({ where: enEspera, orderBy: { scheduledFor: "asc" }, select: { scheduledFor: true } }),
+    prisma.emailQueue.count({ where: aMedias }),
+    prisma.emailQueue.findFirst({ where: aMedias, orderBy: { lastAttemptAt: "asc" }, select: { lastAttemptAt: true } }),
+  ]);
+  const items: Urgencia[] = [];
+  if (esperan > 0) {
+    const texto = `${cuantos(esperan, "correo sigue", "correos siguen")} sin salir más de 2 horas después de lo previsto: la cola está trabada o muy atrasada`;
+    items.push({ gravedad: "grave", texto, desde: masViejo?.scheduledFor ?? null });
+  }
+  if (cortados > 0) {
+    const texto = `${cuantos(cortados, "correo quedó", "correos quedaron")} a medio enviar: la cola no los retoma y no se sabe si salieron`;
+    items.push({ gravedad: "grave", texto, desde: primerCorte?.lastAttemptAt ?? null });
+  }
+  return items;
 }
 
 async function trabajosTrabados(incidentes: IncidentsPort): Promise<Urgencia[]> {
@@ -198,7 +230,7 @@ export function registrarUrgente(tool: McpServer["registerTool"], ctx: AdminTool
     "que_necesita_atencion",
     {
       title: "Qué necesita atención",
-      description: `Todo lo que hoy pide atención en ComprameLaFoto, de más a menos urgente: casos de soporte graves o vencidos, pedidos pagados sin entregar, avisos de Mercado Pago de los últimos 7 días, alertas de fraude, correos que fallaron y trabajos trabados. ${SON_DATOS}`,
+      description: `Todo lo que hoy pide atención en ComprameLaFoto, de más a menos urgente: casos de soporte graves o vencidos, pedidos pagados sin entregar, avisos de Mercado Pago de los últimos 7 días, alertas de fraude, correos trabados o que fallaron y trabajos trabados. ${SON_DATOS}`,
       annotations: { readOnlyHint: true, openWorldHint: false },
     },
     async () => {
@@ -209,6 +241,7 @@ export function registrarUrgente(tool: McpServer["registerTool"], ctx: AdminTool
         { nombre: "avisos de Mercado Pago", leer: () => anomaliasDeMercadoPago(prisma, now) },
         { nombre: "alertas de fraude", leer: async () => alertasDeFraude(await incidentes()) },
         { nombre: "correos", leer: async () => correosFallidos(await incidentes()) },
+        { nombre: "cola de correos", leer: () => correosTrabados(prisma, now) },
         { nombre: "impresiones", leer: () => impresionesSinMover(prisma, now) },
       ]);
       // Va aparte: hace decenas de consultas pesadas y dejaría a las demás sin conexiones.

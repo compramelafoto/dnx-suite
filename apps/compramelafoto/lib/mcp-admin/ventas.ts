@@ -41,9 +41,14 @@ export function fotografoSeguro(u: { id: number; name: string | null; companyNam
 
 export const enPedidos = (monto: number, n: number) => `${formatPesos(monto)} en ${n} ${n === 1 ? "pedido" : "pedidos"}`;
 
+/** `Order`: todo lo que se compra en un álbum. */
+export const PEDIDOS_DE_ALBUM = "Pedidos de álbum (digitales, impresiones y videos)";
+/** `PrintOrder`, sin las copias de un pedido de álbum. */
+export const IMPRESIONES_SUELTAS = "Pedidos de impresión sueltos";
+
 type Rango = { gte: Date; lt: Date };
 
-const digitalesPagados = (createdAt: Rango) =>
+const deAlbumPagados = (createdAt: Rango) =>
   ({ status: "PAID", isTest: false, currency: "ARS", createdAt }) satisfies Prisma.OrderWhereInput;
 
 /** Lo que no está en pesos no se suma ni se calla: se avisa cuántos pedidos son. */
@@ -51,7 +56,7 @@ export const avisoOtraMoneda = (n: number) =>
   n > 0 ? [`Además, ${n} ${n === 1 ? "pedido" : "pedidos"} en otra moneda, fuera de los montos.`] : [];
 
 /**
- * Impresiones pagadas, sin las copias de un pedido digital (etiqueta `ALBUM_ORDER:`): son la misma
+ * Impresiones pagadas, sin las copias de un pedido de álbum (etiqueta `ALBUM_ORDER:`): son la misma
  * venta. Prisma no filtra una lista de etiquetas por cómo empiezan, así que no se puede sumar en la
  * base: se descartan acá.
  */
@@ -100,13 +105,13 @@ async function principales(prisma: PrismaClient, porAlbum: Array<Venta & { album
 
   return [
     "",
-    "Principales fotógrafos (digitales):",
+    "Principales fotógrafos (pedidos de álbum):",
     ...fotografos.map((f, i) => {
       const u = usuarioPorId.get(f.userId) ?? { id: f.userId, name: null, companyName: null };
       return `${i + 1}. ${fotografoSeguro(u)} · ${enPedidos(f.monto, f.cantidad)}`;
     }),
     "",
-    "Principales álbumes (digitales):",
+    "Principales álbumes:",
     ...masVendidos(porAlbum).map(
       (a, i) => `${i + 1}. #${a.albumId} ${tituloSeguro(porId.get(a.albumId)?.title ?? "")} · ${enPedidos(a.monto, a.cantidad)}`,
     ),
@@ -121,7 +126,7 @@ export function registrarVentas(tool: McpServer["registerTool"], ctx: AdminTools
     {
       title: "Ventas del día",
       description:
-        "Ventas pagadas de un día de Argentina (hoy si no se indica): monto y cantidad de pedidos digitales y, aparte, de impresiones (no se suman entre sí), comparación con el mismo día de la semana anterior (si es hoy, hasta la misma hora) y los 5 fotógrafos y álbumes que más vendieron en digital. Sin pedidos de prueba ni impagos.",
+        "Ventas pagadas de un día de Argentina (hoy si no se indica): monto y cantidad de los pedidos de álbum (digitales, impresiones y videos), de los pedidos de impresión sueltos y el total, comparación con el mismo día de la semana anterior (si es hoy, hasta la misma hora) y los 5 fotógrafos y álbumes que más vendieron en pedidos de álbum. Sin pedidos de prueba ni impagos.",
       inputSchema: { fecha: z.string().optional().describe("AAAA-MM-DD; sin esto, hoy") },
       annotations: ANNOTATIONS,
     },
@@ -141,15 +146,16 @@ export function registrarVentas(tool: McpServer["registerTool"], ctx: AdminTools
         lt: new Date((esHoy ? n : dia.end).getTime() - SEMANA_MS),
       };
 
-      const [grupos, antes, otraMoneda, impresiones, impresionesAntes] = await Promise.all([
+      const [grupos, antes, otraMoneda, otraMonedaAntes, impresiones, impresionesAntes] = await Promise.all([
         prisma.order.groupBy({
           by: ["albumId"],
-          where: digitalesPagados(actual),
+          where: deAlbumPagados(actual),
           _sum: { totalCents: true },
           _count: { _all: true },
         }),
-        prisma.order.aggregate({ where: digitalesPagados(anterior), _sum: { totalCents: true }, _count: { _all: true } }),
-        prisma.order.count({ where: { ...digitalesPagados(actual), currency: { not: "ARS" } } }),
+        prisma.order.aggregate({ where: deAlbumPagados(anterior), _sum: { totalCents: true }, _count: { _all: true } }),
+        prisma.order.count({ where: { ...deAlbumPagados(actual), currency: { not: "ARS" } } }),
+        prisma.order.count({ where: { ...deAlbumPagados(anterior), currency: { not: "ARS" } } }),
         impresionesPagadas(prisma, { createdAt: actual }),
         impresionesPagadas(prisma, { createdAt: anterior }),
       ]);
@@ -157,15 +163,22 @@ export function registrarVentas(tool: McpServer["registerTool"], ctx: AdminTools
       const porAlbum = grupos.map((g) => ({ albumId: g.albumId, monto: g._sum.totalCents ?? 0, cantidad: g._count._all }));
       const monto = porAlbum.reduce((t, a) => t + a.monto, 0);
       const cantidad = porAlbum.reduce((t, a) => t + a.cantidad, 0);
+      const montoAntes = antes._sum.totalCents ?? 0;
+      const cantidadAntes = antes._count._all;
       const fechaLarga = dia.start.toISOString().slice(0, 10).split("-").reverse().join("/");
 
       return ok(
         [
           `Ventas del ${fechaLarga}${esHoy ? ` (hoy, hasta las ${formatFechaAR(n).split(" ")[1]})` : ""}.`,
-          `Digitales: ${enPedidos(monto, cantidad)}.`,
-          `Impresiones: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
-          `Hace una semana${esHoy ? ", hasta la misma hora" : ""}: digitales ${enPedidos(antes._sum.totalCents ?? 0, antes._count._all)}; impresiones ${enPedidos(impresionesAntes.monto, impresionesAntes.cantidad)}.`,
+          `${PEDIDOS_DE_ALBUM}: ${enPedidos(monto, cantidad)}.`,
+          `${IMPRESIONES_SUELTAS}: ${enPedidos(impresiones.monto, impresiones.cantidad)}.`,
+          `Total: ${enPedidos(monto + impresiones.monto, cantidad + impresiones.cantidad)}.`,
           ...avisoOtraMoneda(otraMoneda + impresiones.otraMoneda),
+          [
+            `Hace una semana${esHoy ? ", hasta la misma hora" : ""}: ${enPedidos(montoAntes + impresionesAntes.monto, cantidadAntes + impresionesAntes.cantidad)}` +
+              ` (de álbum, ${enPedidos(montoAntes, cantidadAntes)}; de impresión sueltos, ${enPedidos(impresionesAntes.monto, impresionesAntes.cantidad)}).`,
+            ...avisoOtraMoneda(otraMonedaAntes + impresionesAntes.otraMoneda),
+          ].join(" "),
           ...(await principales(prisma, porAlbum)),
         ].join("\n"),
       );

@@ -123,7 +123,7 @@ async function conectar(o: Opciones = {}) {
   const server = new McpServer({ name: "test", version: "1" });
   registerAdminTools(server, {
     prisma: prisma as unknown as PrismaClient,
-    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    admin: { id: 1, role: "ADMIN" },
     tokenId: "tok-secreto",
     now: () => reloj.ahora,
     consultar: null,
@@ -528,7 +528,7 @@ describe("usuarios", () => {
 
   it("el resumen de bloquear avisa que un fotógrafo sale del directorio público", async () => {
     const c = await conectar({ usuarios: [usuario(7), usuario(8, { role: "CUSTOMER" }), usuario(9, { role: "LAB" })] });
-    assert.match((await c.llamar("bloquear_usuario", { usuario: 7 })).texto, /deja de aparecer en el directorio público/);
+    assert.match((await c.llamar("bloquear_usuario", { usuario: 7 })).texto, /siguen publicados y a la venta\.\nTambién deja de aparecer en el directorio público/);
     // El directorio de laboratorios no mira el bloqueo de la cuenta.
     for (const id of [8, 9]) assert.doesNotMatch((await c.llamar("bloquear_usuario", { usuario: id })).texto, /directorio/);
   });

@@ -1,8 +1,8 @@
 import { puedeUsarAdmin } from "./config";
 
-export type AdminUser = { id: number; role: "ADMIN" | "SUPER_ADMIN"; email: string };
+export type AdminUser = { id: number; role: "ADMIN" | "SUPER_ADMIN" };
 
-export type AdminUserRow = { id: number; role: unknown; email: string; isBlocked: boolean };
+export type AdminUserRow = { id: number; role: unknown; isBlocked: boolean };
 
 type FindUser = (userId: number) => Promise<AdminUserRow | null>;
 
@@ -11,7 +11,7 @@ const findUserReal: FindUser = async (userId) => {
   const { prisma } = await import("@/lib/prisma");
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, role: true, email: true, isBlocked: true },
+    select: { id: true, role: true, isBlocked: true },
   });
 };
 
@@ -22,5 +22,5 @@ const findUserReal: FindUser = async (userId) => {
 export async function loadAdmin(userId: number, findUser: FindUser = findUserReal): Promise<AdminUser | null> {
   const row = await findUser(userId);
   if (!row || row.isBlocked || !puedeUsarAdmin(row)) return null;
-  return { id: row.id, role: String(row.role) as AdminUser["role"], email: row.email };
+  return { id: row.id, role: String(row.role) as AdminUser["role"] };
 }

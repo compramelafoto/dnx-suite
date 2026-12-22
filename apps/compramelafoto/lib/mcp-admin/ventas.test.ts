@@ -40,7 +40,7 @@ async function conectar(datos: { pedidos?: Fila[]; impresiones?: Fila[]; albumes
   const server = new McpServer({ name: "test", version: "1" });
   registerAdminTools(server, {
     prisma: prisma as unknown as PrismaClient,
-    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    admin: { id: 1, role: "ADMIN" },
     tokenId: "t1",
     now: () => now,
     consultar: null,
@@ -79,13 +79,14 @@ const impresion = (fecha: string, total: number, cambios: Fila = {}): Fila => ({
 });
 
 describe("ventas_del_dia", () => {
-  it("es de sólo lectura", async () => {
+  it("es de sólo lectura y la descripción no dice que los montos no se suman", async () => {
     const { client } = await conectar({});
     const t = (await client.listTools()).tools.find((x) => x.name === "ventas_del_dia");
     assert.equal(t?.annotations?.readOnlyHint, true);
+    assert.doesNotMatch(t?.description ?? "", /no se suman/);
   });
 
-  it("suma sólo lo pagado y real, sin mezclar digitales con impresiones ni contar espejos", async () => {
+  it("suma sólo lo pagado y real, con el total del día y sin contar las copias", async () => {
     const { llamar } = await conectar({
       pedidos: [
         pedido("2026-12-22T04:00:00Z", 10000),
@@ -105,10 +106,10 @@ describe("ventas_del_dia", () => {
     });
     const { texto } = await llamar();
     assert.match(texto, /22\/12\/2026 \(hoy, hasta las 12:00\)/);
-    assert.match(texto, /Digitales: \$15\.000 en 2 pedidos/);
-    assert.match(texto, /Impresiones: \$3\.000 en 1 pedido\b/);
+    assert.match(texto, /Pedidos de álbum \(digitales, impresiones y videos\): \$15\.000 en 2 pedidos/);
+    assert.match(texto, /Pedidos de impresión sueltos: \$3\.000 en 1 pedido\b/);
+    assert.match(texto, /Total: \$18\.000 en 3 pedidos\./);
     assert.match(texto, /1 pedido en otra moneda/);
-    assert.ok(!texto.includes("18.000"), texto);
   });
 
   it("cuenta aparte las impresiones en otra moneda", async () => {
@@ -117,18 +118,30 @@ describe("ventas_del_dia", () => {
       impresiones: [impresion("2026-12-22T11:00:00Z", 20, { currency: "USD" })],
     });
     const { texto } = await llamar();
-    assert.match(texto, /Impresiones: \$0 en 0 pedidos/);
+    assert.match(texto, /sueltos: \$0 en 0 pedidos/);
     assert.match(texto, /Además, 2 pedidos en otra moneda/);
+  });
+
+  it("la comparación avisa los pedidos en otra moneda de la semana anterior", async () => {
+    const { llamar } = await conectar({
+      pedidos: [pedido("2026-12-15T10:00:00Z", 10, { currency: "USD" })],
+      impresiones: [impresion("2026-12-15T11:00:00Z", 20, { currency: "USD" })],
+    });
+    const { texto } = await llamar();
+    assert.match(texto, /Hace una semana.*Además, 2 pedidos en otra moneda/);
+    assert.equal(texto.match(/otra moneda/g)?.length, 1);
   });
 
   it("hoy se compara con la semana anterior hasta la misma hora; un día cerrado, entero", async () => {
     const pedidos = [pedido("2026-12-15T14:00:00Z", 2000), pedido("2026-12-15T16:00:00Z", 5000)];
     const impresiones = [impresion("2026-12-15T14:00:00Z", 300), impresion("2026-12-15T16:00:00Z", 900)];
     const hoy = (await (await conectar({ pedidos, impresiones })).llamar()).texto;
-    assert.match(hoy, /impresiones \$300 en 1 pedido\./);
-    assert.match(hoy, /Hace una semana, hasta la misma hora: digitales \$2\.000 en 1 pedido;/);
+    assert.match(
+      hoy,
+      /Hace una semana, hasta la misma hora: \$2\.300 en 2 pedidos \(de álbum, \$2\.000 en 1 pedido; de impresión sueltos, \$300 en 1 pedido\)\./,
+    );
     const cerrado = (await (await conectar({ pedidos })).llamar({ fecha: "2026-12-15" })).texto;
-    assert.match(cerrado, /Digitales: \$7\.000 en 2 pedidos/);
+    assert.match(cerrado, /Pedidos de álbum .*: \$7\.000 en 2 pedidos/);
     assert.ok(!cerrado.includes("hoy"));
   });
 
@@ -150,7 +163,7 @@ describe("ventas_del_dia", () => {
   it("sin ventas lo dice; una fecha imposible o futura es un error claro", async () => {
     const { llamar } = await conectar({});
     const vacio = await llamar();
-    assert.match(vacio.texto, /Digitales: \$0 en 0 pedidos/);
+    assert.match(vacio.texto, /Total: \$0 en 0 pedidos/);
     assert.deepEqual(await llamar({ fecha: "2026-02-30" }), { texto: "«2026-02-30» no es una fecha válida (usá AAAA-MM-DD).", error: true });
     assert.deepEqual(await llamar({ fecha: "2026-12-23" }), { texto: "Ese día todavía no llegó.", error: true });
   });

@@ -7,7 +7,7 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 import type { AdminToolsContext } from "./register-admin-tools";
 import { ANNOTATIONS, fail, ok } from "./soporte";
-import { ESQUEMA, VISTAS } from "./vistas";
+import { ESQUEMA, ROL, VISTAS } from "./vistas";
 
 export type Consultar = (sql: string) => Promise<{ filas: Record<string, unknown>[]; truncado: boolean }>;
 
@@ -28,6 +28,9 @@ export const TIEMPOS = { maxWait: 10_000, timeout: 15_000 };
 
 /** Su mensaje se le muestra a Claude: nunca lleva datos de la conexión. */
 class ErrorDeConsulta extends Error {}
+
+/** La variable apunta a otro usuario de la base, que podría leer de más. */
+class MalConfigurada extends Error {}
 
 /** Saca el «;» del final y lo que lo sigue (espacios o un comentario sin comillas). */
 export function limpiarSql(sql: string): string {
@@ -58,7 +61,8 @@ export function errorDePostgres(err: unknown): { codigo: string; mensaje: string
   return { codigo: String(meta?.code ?? ""), mensaje: String(meta?.message ?? "La consulta falló.") };
 }
 
-function errorParaMostrar(err: unknown): ErrorDeConsulta {
+function errorParaMostrar(err: unknown): ErrorDeConsulta | MalConfigurada {
+  if (err instanceof MalConfigurada) return err;
   const sql = errorDePostgres(err);
   if (sql?.codigo === "57014") {
     return new ErrorDeConsulta("La consulta tardó más de 10 segundos: acotala por fecha o por álbum");
@@ -69,6 +73,16 @@ function errorParaMostrar(err: unknown): ErrorDeConsulta {
   const { code, errorCode, name } = (err ?? {}) as { code?: unknown; errorCode?: unknown; name?: unknown };
   console.error("[mcp-admin] consulta: falló la conexión", String(sql?.codigo || (code ?? errorCode ?? name)));
   return new ErrorDeConsulta("No se pudo usar la base de consulta. Probá de nuevo en un rato.");
+}
+
+/** Con la dirección del dueño en la variable, la consulta podría leer toda la base: se corta antes. */
+async function exigirRol(tx: Transaccion): Promise<void> {
+  const [fila] = await tx.$queryRawUnsafe<{ correcto: boolean | null }[]>(
+    `SELECT current_user = '${ROL}' AND session_user = '${ROL}' AS correcto`,
+  );
+  if (fila?.correcto === true) return;
+  console.error(`[mcp-admin] consulta: CLF_ADMIN_MCP_RO_DATABASE_URL no entra como ${ROL}`);
+  throw new MalConfigurada("La consulta libre no está bien configurada");
 }
 
 /**
@@ -103,6 +117,7 @@ export function consultarCon(cliente: ClienteConsulta): Consultar {
       const filas = await cliente.$transaction(async (tx) => {
         await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
         await tx.$executeRawUnsafe("SET LOCAL statement_timeout = '10s'");
+        await exigirRol(tx);
         return consultarYSoltar(tx, envuelta);
       }, TIEMPOS);
       return { filas: filas.slice(0, MAX_FILAS).map(normalizarFila), truncado: filas.length > MAX_FILAS };
@@ -202,6 +217,7 @@ export function registrarConsulta(tool: McpServer["registerTool"], ctx: AdminToo
       try {
         return ok(textoDeFilas(await ctx.consultar(sql)));
       } catch (err) {
+        if (err instanceof MalConfigurada) return fail(err.message);
         if (err instanceof ErrorDeConsulta) return fail(`La consulta falló: ${err.message}`);
         throw err;
       }

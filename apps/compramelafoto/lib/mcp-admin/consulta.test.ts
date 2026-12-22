@@ -32,10 +32,11 @@ afterEach(() => {
   else process.env[VARIABLE] = previa;
 });
 
+const USUARIO = "SELECT current_user = 'clf_consulta_ro' AND session_user = 'clf_consulta_ro' AS correcto";
 const LIBERAR = "SELECT pg_advisory_unlock_all()";
 
 /** Anota lo que se ejecuta dentro de cada transacción. */
-function clienteFalso(respuesta: Fila[] | Error, fallaAlLiberar?: Error) {
+function clienteFalso(respuesta: Fila[] | Error, fallaAlLiberar?: Error, usuario: Fila[] = [{ correcto: true }]) {
   const transacciones: string[][] = [];
   const cliente: ClienteConsulta = {
     async $transaction(fn) {
@@ -49,6 +50,7 @@ function clienteFalso(respuesta: Fila[] | Error, fallaAlLiberar?: Error) {
         },
         $queryRawUnsafe: async <T,>(sql: string) => {
           sentencias.push(sql);
+          if (sql === USUARIO) return usuario as T;
           if (respuesta instanceof Error) throw respuesta;
           return respuesta as T;
         },
@@ -105,12 +107,26 @@ describe("consultarCon", () => {
       [
         "SET TRANSACTION READ ONLY",
         "SET LOCAL statement_timeout = '10s'",
+        USUARIO,
         "SAVEPOINT consulta",
         "SELECT * FROM (\nselect count(id) as n from clf_consulta.pedidos -- hoy\n) AS q LIMIT 201",
         "ROLLBACK TO SAVEPOINT consulta",
         LIBERAR,
       ],
     ]);
+  });
+
+  it("con otro usuario de la base no ejecuta nada y no lo muestra", async () => {
+    for (const usuario of [[{ correcto: false }], [{ correcto: null }], []]) {
+      registros.length = 0;
+      const { cliente, transacciones } = clienteFalso([{ n: 1 }], undefined, usuario);
+      const r = await (await conectar(consultarCon(cliente))).llamar("consultar", PEDIDO);
+      assert.deepEqual(r, { texto: "La consulta libre no está bien configurada", error: true });
+      assert.equal(transacciones[0].at(-1), USUARIO);
+      const errores = registros.filter(([que]) => String(que).includes("CLF_ADMIN_MCP_RO_DATABASE_URL"));
+      assert.equal(errores.length, 1);
+      assert.match(String(errores[0]), /no entra como clf_consulta_ro/);
+    }
   });
 
   it("200 filas entran enteras; con 201 se corta y se avisa", async () => {
@@ -192,7 +208,7 @@ async function conectar(consultar: Consultar | null) {
   const server = new McpServer({ name: "test", version: "1" });
   registerAdminTools(server, {
     prisma: {} as PrismaClient,
-    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    admin: { id: 1, role: "ADMIN" },
     tokenId: "t1",
     now: () => new Date("2026-12-22T15:00:00Z"),
     consultar,

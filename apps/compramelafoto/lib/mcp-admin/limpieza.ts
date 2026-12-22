@@ -43,3 +43,19 @@ export async function otrosPlazosDeBorrado(
     ),
   );
 }
+
+/** Una frase con lo que puede pasar de verdad con las fotos: `expiresAt` solo no lo dice. */
+export async function cuandoSeBorran(
+  db: Prisma.TransactionClient,
+  a: Parameters<typeof esEscolar>[0] & Parameters<typeof otrosPlazosDeBorrado>[1] & Pick<Album, "expiresAt">,
+  now: Date,
+  fecha: (d: Date) => string,
+): Promise<string> {
+  if (a.cleanupStatus.startsWith("COMPLETED")) return "Las fotos ya se borraron.";
+  if (a.cleanupStatus === "PROCESSING") return "Las fotos se están borrando.";
+  if (esEscolar(a)) return "Es escolar: sus fotos no se borran por vencimiento.";
+  const otros = await otrosPlazosDeBorrado(db, a, now);
+  if (!otros) return "Hoy no tiene fecha de borrado, porque no registra una primera foto.";
+  const desde = otros > a.expiresAt ? otros : a.expiresAt;
+  return `Las fotos podrían borrarse ${desde > now ? `a partir del ${fecha(desde)}` : "en cualquier momento"}.`;
+}
