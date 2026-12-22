@@ -121,7 +121,9 @@ export async function armarRecorrido(workspaceId: string, j: RecorridoCrudo, aho
     }),
     prisma.fotofficeTask.findMany({
       where: { workspaceId, journeyId: j.id, journey: { workspaceId } },
-      select: { id: true, title: true, dueAt: true, doneAt: true, required: true, stageId: true, assigneeUserId: true },
+      select: {
+        id: true, title: true, dueAt: true, doneAt: true, noAplicaAt: true, required: true, stageId: true, templateId: true, assigneeUserId: true,
+      },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
     }),
     j.lossReasonId

@@ -166,6 +166,18 @@ describe("piezas puras de la ficha", () => {
     const r = tareasVisibles([t("a", "s1", true), t("b", "s1", false), t("c", null, true)], null, new Map(), AHORA);
     expect(r.map((x) => x.id)).toEqual(["b", "c"]);
   });
+  it("«No aplica» se ve resuelta y no vencida; una anclada sin etapa no es agregada a mano", () => {
+    const antes = new Date(AHORA.getTime() - 86_400_000);
+    const t = { id: "na", title: "na", dueAt: antes, doneAt: null, noAplicaAt: AHORA, required: false, stageId: "s1" };
+    const anclada = { id: "an", title: "an", dueAt: antes, doneAt: null, required: false, stageId: null, templateId: "m1" };
+    const r = tareasVisibles([t, anclada], "s1", new Map([["s1", "Nueva"]]), AHORA);
+    expect(r.map((x) => [x.id, x.hecha, x.vencida, x.noAplica, x.suelta])).toEqual([
+      ["na", true, false, true, false],
+      ["an", false, true, false, false],
+    ]);
+    // De una etapa anterior, la «No aplica» se esconde como una hecha.
+    expect(tareasVisibles([t], "s2", new Map(), AHORA)).toEqual([]);
+  });
   it("fecha elegida: fin del día en Buenos Aires; inválida → null", () => {
     expect(finDelDiaElegido("2026-10-20")!.toISOString()).toBe("2026-10-21T02:59:59.999Z");
     expect(finDelDiaElegido("2026-02-31")).toBeNull();

@@ -193,6 +193,7 @@ export async function reasignarTareas(ctx: CtxProyectos, proyectoId: unknown, da
         subjectType: "PROYECTO",
         subjectId: p.id,
         doneAt: null,
+        noAplicaAt: null,
         ...(ids ? { id: { in: ids } } : {}),
         ...(desde !== undefined ? { assigneeUserId: desde } : {}),
       };
