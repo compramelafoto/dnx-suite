@@ -32,6 +32,7 @@ import { esEspacioSoloDocente } from "@/lib/registro-docente/espacio-docente";
 import { quienVe } from "@/lib/para-belen/mensajes";
 import { MensajeDeAmor } from "@/components/para-belen/mensaje-de-amor";
 import { MENSAJES_PICANTES } from "@/lib/para-belen/picantes";
+import { miDiaEncendido } from "@/lib/mi-dia/acceso";
 
 type PanelUser = {
   id: number;
@@ -78,12 +79,14 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
   const soloDocente = esEspacioSoloDocente(levels);
   // Las acciones sensibles que alguna entrada del menú exige. Se calculan acá, en el servidor:
   // el menú es un componente de cliente y sólo recibe la lista ya resuelta.
-  const [actions, platformAdmin, organizationType, usaBox] = await Promise.all([
+  const [actions, platformAdmin, organizationType, usaBox, miDia] = await Promise.all([
     workspace !== null ? getGrantedActions(user.id, workspace.id) : Promise.resolve([] as string[]),
     isFotofficePlatformAdmin(user.id),
     workspace !== null ? getOrganizationType(workspace.id) : Promise.resolve(null),
     // BOX mensual: sólo si la institución la usa. Nunca lanza.
     workspace !== null ? workspaceUsaBoxMensual(workspace.id) : Promise.resolve(false),
+    // «Mi día»: el enlace del menú sólo con el interruptor encendido. Nunca lanza.
+    workspace !== null ? miDiaEncendido(workspace.id) : Promise.resolve(false),
   ]);
   const features: string[] = usaBox ? [BOX_MENSUAL_FEATURE] : [];
   // Sin workspace activo (recién invitado, todavía sin `ensure`) no hay fila que leer: el
@@ -162,6 +165,7 @@ export async function AdminShell({ user, children }: { user: PanelUser; children
             bandejaDerivados={bandejaDerivados}
             bandejaDisponibles={bandejaDisponibles}
             soloDocente={soloDocente}
+            miDia={miDia}
           />
         }
         header={
