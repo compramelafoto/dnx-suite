@@ -1,3 +1,4 @@
+import { consultarDesdeEntorno } from "@/lib/mcp-admin/consulta";
 import { loadAdmin } from "@/lib/mcp-admin/load-admin";
 import { createAdminOAuthService } from "@/lib/mcp-admin/oauth";
 import {
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
     service: createAdminOAuthService(createPrismaOAuthStore(prisma), () => new Date()),
     loadAdmin,
     prisma,
-    consultar: null,
+    consultar: consultarDesdeEntorno(),
   });
 }
 

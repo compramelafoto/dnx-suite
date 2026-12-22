@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient } from "@prisma/client";
 import type { IncidentsPort } from "@repo/ops-daily-report";
 import { wrapRegister } from "../mcp-tools/register-tools";
-import type { Consultar } from "./consulta";
+import { registrarConsulta, type Consultar } from "./consulta";
 import { registrarFichas } from "./fichas";
 import type { AdminUser } from "./load-admin";
 import { registrarSoporte, type HistoriaDeCaso } from "./soporte";
@@ -33,4 +33,5 @@ export function registerAdminTools(server: McpServer, ctx: AdminToolsContext): v
   registrarUrgente(tool, ctx);
   registrarVentas(tool, ctx);
   registrarFichas(tool, ctx);
+  registrarConsulta(tool, ctx);
 }
