@@ -19,6 +19,7 @@ import { SALES_CATALOG_ACTION } from "@/lib/permissions/actions";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { moduleOffNotice } from "@/lib/dashboard/module-off-notice";
 import { esDuenoOAdministrador, miDiaEncendido } from "@/lib/mi-dia/acceso";
+import { inicioVaAMiDia } from "@/lib/mi-dia/encendido";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 
 export default async function DashboardPage({
@@ -36,7 +37,7 @@ export default async function DashboardPage({
   // Si una guarda rebotó con un aviso, se queda acá para mostrarlo.
   const miDia = workspace !== null && (await miDiaEncendido(workspace.id));
   const rolEnEspacio = miDia && workspace !== null ? await resolveWorkspaceRole(user.id, workspace.id) : null;
-  if (miDia && rolEnEspacio === "STAFF" && !avisoModuloApagado && !forbiddenAdmin) redirect("/mi-dia");
+  if (inicioVaAMiDia({ encendido: miDia, rol: rolEnEspacio, hayAviso: Boolean(avisoModuloApagado) || forbiddenAdmin })) redirect("/mi-dia");
   const verMiDia = miDia && esDuenoOAdministrador(rolEnEspacio);
 
   const memberships = await prisma.membership.count({ where: { userId: user.id } });

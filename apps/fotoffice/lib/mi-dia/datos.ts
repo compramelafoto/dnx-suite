@@ -11,6 +11,7 @@ import { resumenDePlan } from "../pedidos/estado";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
 import { fechaDeBase, fechaParaBase, pesosDeBase, planesDe } from "../pedidos/plan";
 import { suspendidosEntre } from "../proyectos/proyectos";
+import { estaEncendido } from "./encendido";
 import { responsableDeCuota } from "./roles";
 import { agrupar, textoCuota, type ItemMiDia, type MiDia } from "./vista";
 
@@ -37,7 +38,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     }),
     nombreDe(workspaceId, userId),
   ]);
-  if (!ajustes?.encendido || !ajustes.encendidoDesde) {
+  if (!estaEncendido(ajustes)) {
     return {
       encendido: false, nombre, grupos: agrupar([], hoy), hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
       cuotasParaRevisar: null, telegramConectado: false,

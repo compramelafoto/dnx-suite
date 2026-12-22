@@ -4,6 +4,7 @@ import { getAuthUser } from "@/lib/auth";
 import { resolveActiveWorkspace } from "@/lib/workspace";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import type { CtxMiDia } from "./datos";
+import { estaEncendido } from "./encendido";
 
 /**
  * Quién mira o toca «Mi día»: sesión, espacio activo y rol. Lo usan la pantalla, sus acciones,
@@ -26,13 +27,14 @@ export async function contextoDeMiDia(): Promise<(CtxMiDia & { role: string | nu
 }
 
 /**
- * Si el espacio tiene «Mi día» encendido. Ante cualquier error (por ejemplo, la tabla todavía no
- * existe en esa base) dice que no: el menú y el inicio nunca se rompen por esto.
+ * Si el espacio tiene «Mi día» encendido, con la misma regla que `cargarMiDia` (`estaEncendido`).
+ * Ante cualquier error (por ejemplo, la tabla todavía no existe en esa base) dice que no: el menú
+ * y el inicio nunca se rompen por esto.
  */
 export async function miDiaEncendido(workspaceId: string): Promise<boolean> {
   try {
-    const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { encendido: true } });
-    return ajustes?.encendido === true;
+    const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { encendido: true, encendidoDesde: true } });
+    return estaEncendido(ajustes);
   } catch {
     console.error("[mi-dia] no se pudo leer si «Mi día» está encendido");
     return false;

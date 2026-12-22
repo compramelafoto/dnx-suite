@@ -35,7 +35,7 @@ beforeEach(() => {
   H.workspace = { id: WS, name: "DNX" };
   H.rol = "STAFF";
   H.revalidadas = [];
-  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true });
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z") });
 });
 
 describe("tildarDesdeMiDia", () => {
@@ -89,6 +89,13 @@ describe("tildarDesdeMiDia", () => {
 
   it("con «Mi día» apagado no toca nada", async () => {
     B.datos.fotofficeMiDiaAjustes[0]!.encendido = false;
+    tarea("t1");
+    expect(await tildarDesdeMiDia("t1", true)).toEqual({ ok: false, error: "«Mi día» no está encendido." });
+    expect(fila("t1").doneAt).toBeNull();
+  });
+
+  it("encendido sin fecha de encendido cuenta como apagado: no toca nada", async () => {
+    B.datos.fotofficeMiDiaAjustes[0]!.encendidoDesde = null;
     tarea("t1");
     expect(await tildarDesdeMiDia("t1", true)).toEqual({ ok: false, error: "«Mi día» no está encendido." });
     expect(fila("t1").doneAt).toBeNull();

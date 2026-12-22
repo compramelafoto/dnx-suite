@@ -64,7 +64,7 @@ export function ShellSidebar({
   logoNegativo?: string | null;
   /** Espacio que sólo usa el Registro docente: el menú reduce Institución a «Configuración». */
   soloDocente?: boolean;
-  /** «Mi día» encendido en el espacio: el enlace a la pantalla de cada persona, arriba del menú. */
+  /** «Mi día» encendido en el espacio: el enlace a la pantalla de cada persona, al pie junto a «Instructivos». */
   miDia?: boolean;
 }) {
   return (
@@ -99,15 +99,6 @@ export function ShellSidebar({
       </div>
       {/* En el teléfono esto está dentro del cajón del menú, que ya contiene esta barra. */}
       <RoleSelector selector={roleSelector} className="mb-6" />
-      {miDia ? (
-        <Link
-          href="/mi-dia"
-          className="mb-4 flex items-center gap-2 rounded-[var(--fo-radius-sm)] px-2 py-2 text-sm font-medium text-[var(--fo-text)] hover:bg-[var(--fo-bg)]"
-        >
-          <CalendarCheck className="h-4 w-4" aria-hidden />
-          Mi día
-        </Link>
-      ) : null}
       <ShellNav
         levels={levels}
         actions={actions}
@@ -122,8 +113,17 @@ export function ShellSidebar({
         bandejaDisponibles={bandejaDisponibles}
         soloDocente={soloDocente}
       />
-      {/* Al pie, a mano para todo el equipo: las guías paso a paso de cada pantalla y los cursos en video. */}
+      {/* Al pie, a mano para todo el equipo: «Mi día» (si está encendido), las guías paso a paso de cada pantalla y los cursos en video. */}
       <div className="mt-8 border-t border-[var(--fo-border)] pt-4">
+        {miDia ? (
+          <Link
+            href="/mi-dia"
+            className="flex items-center gap-2 rounded-[var(--fo-radius-sm)] px-2 py-2 text-sm text-[var(--fo-muted)] hover:bg-[var(--fo-bg)] hover:text-[var(--fo-text)]"
+          >
+            <CalendarCheck className="h-4 w-4" aria-hidden />
+            Mi día
+          </Link>
+        ) : null}
         <Link
           href="/instructivos"
           className="flex items-center gap-2 rounded-[var(--fo-radius-sm)] px-2 py-2 text-sm text-[var(--fo-muted)] hover:bg-[var(--fo-bg)] hover:text-[var(--fo-text)]"
