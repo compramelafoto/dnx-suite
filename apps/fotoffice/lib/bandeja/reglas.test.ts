@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  HORAS_PARA_LIBERAR,
   VENTANA_HORAS,
+  alDejarDisponible,
   alDerivar,
   alDevolver,
+  alLiberarPorTiempo,
+  alResponderVendedora,
+  alSoltar,
+  alTomarDisponible,
+  esDisponible,
   alEco,
   alEntrante,
   alExcluirDelBot,
@@ -197,5 +204,89 @@ describe("resueltoPorUserId", () => {
   it("resolver lo guarda; un entrante que reabre lo borra", () => {
     expect(alResolver(9, "Sabina").parche.resueltoPorUserId).toBe(9);
     expect(alEntrante(chat({ estado: "RESUELTO", resueltoPorUserId: 9 }), AHORA).parche.resueltoPorUserId).toBeNull();
+  });
+});
+
+describe("consultas de eventos disponibles", () => {
+  const libre = (p: Partial<EstadoChat> = {}) => chat({ estado: "HUMANO", motivoPase: "EVENTO", ...p });
+  const nombreDe = (id: number) => (id === 4 ? "Cami" : `Usuario ${id}`);
+  const tomar = (c: EstadoChat, userId = 9) => alTomarDisponible(c, userId, "Sabina", AHORA, nombreDe);
+
+  it("esDisponible: HUMANO, sin asignado y con pase por evento", () => {
+    expect(esDisponible(libre())).toBe(true);
+    expect(esDisponible(libre({ estado: "BOT" }))).toBe(false);
+    expect(esDisponible(libre({ estado: "RESUELTO" }))).toBe(false);
+    expect(esDisponible(libre({ asignadoUserId: 4 }))).toBe(false);
+    expect(esDisponible(libre({ motivoPase: null }))).toBe(false);
+    expect(esDisponible(chat({ estado: "HUMANO" }))).toBe(false);
+  });
+
+  it("el bot la deja disponible: queda libre, callado y con la nota", () => {
+    const r = alDejarDisponible("XV en marzo, pidió precio");
+    expect(r.parche).toEqual({
+      estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null,
+      motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null,
+    });
+    expect(r.sistema?.texto).toBe("El bot dejó la consulta disponible para el equipo: XV en marzo, pidió precio");
+    const despues = chat({ asignadoUserId: 4, ...r.parche });
+    expect(esDisponible(despues)).toBe(true);
+    expect(atiendeElBot(despues, AHORA)).toBe(false);
+  });
+
+  it("tomar una libre: queda a su nombre, como vendedora y con 24 h para escribir", () => {
+    expect(HORAS_PARA_LIBERAR).toBe(24);
+    expect(tomar(libre())).toEqual({
+      parche: {
+        estado: "HUMANO", asignadoUserId: 9, botPausadoHasta: null, tomadoEn: AHORA,
+        vendedorUserId: 9, liberarSiSinRespuestaEn: new Date(AHORA.getTime() + 86_400_000),
+      },
+      sistema: { texto: "Sabina tomó la consulta" },
+    });
+  });
+
+  it("si ya la tomó otra persona, error con su nombre", () => {
+    expect(tomar(libre({ asignadoUserId: 4 }))).toEqual({ error: "Ya la tomó Cami" });
+  });
+
+  it("si ya es de quien la toma, no cambia nada (no estira el plazo)", () => {
+    expect(tomar(libre({ asignadoUserId: 9 }))).toEqual({ parche: {} });
+  });
+
+  const tomada = () => libre({
+    asignadoUserId: 9, vendedorUserId: 9, tomadoEn: h(-25), liberarSiSinRespuestaEn: h(-1), botPausadoHasta: h(2),
+  });
+  const vuelta = {
+    estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null,
+    tomadoEn: null, liberarSiSinRespuestaEn: null, vendedorUserId: null,
+  };
+
+  it("soltar la devuelve a disponibles", () => {
+    const r = alSoltar(9, "Sabina");
+    expect(r.parche).toEqual(vuelta);
+    expect(r.sistema?.texto).toBe("Sabina soltó la consulta");
+    expect(esDisponible({ ...tomada(), ...r.parche })).toBe(true);
+  });
+
+  it("liberar por tiempo la devuelve a disponibles", () => {
+    const r = alLiberarPorTiempo("Sabina");
+    expect(r.parche).toEqual(vuelta);
+    expect(r.sistema?.texto).toBe("Volvió a Disponibles: Sabina no le escribió en 24 h");
+    expect(esDisponible({ ...tomada(), ...r.parche })).toBe(true);
+  });
+
+  it("cuando la vendedora contesta se apaga el plazo", () => {
+    expect(alResponderVendedora(tomada(), 9)).toEqual({ liberarSiSinRespuestaEn: null });
+  });
+
+  it("si contesta otra persona o no hay plazo corriendo, no cambia nada", () => {
+    expect(alResponderVendedora(tomada(), 4)).toEqual({});
+    expect(alResponderVendedora(libre({ asignadoUserId: 9 }), 9)).toEqual({});
+  });
+
+  it("resolver y devolver al bot no tocan vendedora ni motivo del pase", () => {
+    for (const r of [alResolver(9, "Sabina"), alDevolver(9, "Sabina")]) {
+      expect(r.parche).not.toHaveProperty("vendedorUserId");
+      expect(r.parche).not.toHaveProperty("motivoPase");
+    }
   });
 });
