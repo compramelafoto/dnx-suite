@@ -123,4 +123,10 @@ describe("aislamiento con el conector de fotógrafos", () => {
       assert.ok(await s.fotografos.resolveAccessToken(par.access_token));
     }
   });
+  it("ponerle clfa_ adelante a un token de fotógrafo no lo convierte en uno de admin", async () => {
+    const s = await setup();
+    const par = ok(await s.fotografos.exchangeCode(s.canje(await s.codigoFotografo("clf.read clf.write"))));
+    assert.equal(await s.admin.resolveAccessToken(`${ADMIN_TOKEN_PREFIX}${par.access_token}`), null);
+    invalidGrant(await s.admin.refresh({ refreshToken: `${ADMIN_TOKEN_PREFIX}${par.refresh_token}`, clientId: s.clientId }));
+  });
 });

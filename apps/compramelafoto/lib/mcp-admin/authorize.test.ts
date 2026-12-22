@@ -66,4 +66,10 @@ describe("decideAdminAuthorize", () => {
     assert.equal(decideAdminAuthorize(params({ code_challenge_method: "plain" }), ADMIN, CLIENT).kind, "invalid");
     assert.equal(decideAdminAuthorize(params({ code_challenge: "" }), ADMIN, CLIENT).kind, "invalid");
   });
+  it("destino registrado que no es de Claude → invalid, aunque sea admin habilitado", () => {
+    for (const uri of ["https://evil.test/cb", "http://claude.ai/api/mcp/auth_callback", "https://claude.ai.evil.test/cb"]) {
+      const d = decideAdminAuthorize(params({ redirect_uri: uri }), ADMIN, { name: "Claude", redirectUris: [uri] });
+      assert.deepEqual(d, { kind: "invalid", message: "Este conector sólo se puede usar desde Claude." }, uri);
+    }
+  });
 });

@@ -1,5 +1,5 @@
 import type { AuthUser } from "@/lib/auth";
-import type { AuthorizeDecision } from "@/lib/mcp-oauth/authorize";
+import { isClaudeRedirectHost, type AuthorizeDecision } from "@/lib/mcp-oauth/authorize";
 import { ADMIN_SCOPE, puedeUsarAdmin } from "./config";
 
 export const ADMIN_AUTHORIZE_PATH = "/conectar/claude-admin";
@@ -23,6 +23,8 @@ export function decideAdminAuthorize(
   if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
     return invalid("La dirección de regreso no coincide con la registrada.");
   }
+  // Cualquiera puede registrar un cliente: acá no alcanza con avisar, sólo se vuelve a Claude.
+  if (!isClaudeRedirectHost(redirectUri)) return invalid("Este conector sólo se puede usar desde Claude.");
   if (params.get("response_type") !== "code") {
     return invalid("Tipo de respuesta no soportado.");
   }

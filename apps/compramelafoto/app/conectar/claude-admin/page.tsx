@@ -5,7 +5,6 @@ import { getAuthUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { decideAdminAuthorize } from "@/lib/mcp-admin/authorize";
 import { isAdminMcpEnabled } from "@/lib/mcp-admin/config";
-import { isClaudeRedirectHost } from "@/lib/mcp-oauth/authorize";
 import { createPrismaOAuthStore } from "@/lib/mcp-oauth/store";
 import { resolverAutorizacionAdmin } from "./actions";
 
@@ -92,11 +91,6 @@ export default async function ConectarClaudeAdminPage({ searchParams }: Props) {
         cambio te muestra un resumen y espera que digas que sí.
       </p>
       <p style={{ color: "#6b7280" }}>Vas a volver a: {new URL(decision.redirectUri).host}</p>
-      {!isClaudeRedirectHost(decision.redirectUri) && (
-        <p role="alert" style={{ color: "#b91c1c", fontWeight: 600 }}>
-          Atención: esta conexión no es de Claude. Permitila solo si sabés de dónde viene.
-        </p>
-      )}
       <form action={resolverAutorizacionAdmin} style={{ marginTop: 24 }}>
         <input type="hidden" name="query" value={params.toString()} />
         <div style={{ display: "flex", gap: 12 }}>
