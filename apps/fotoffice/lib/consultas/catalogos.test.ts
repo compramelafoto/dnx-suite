@@ -288,7 +288,7 @@ describe("ajustes del aviso", () => {
   });
 
   it("sin fila: los de fábrica (sin responsable, con correo y tarea)", async () => {
-    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: null, notificarCorreo: true, crearTarea: true, eventosPorDia: 1 });
+    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: null, notificarCorreo: true, crearTarea: true, eventosPorDia: 1, consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 10 });
   });
 
   it("guardar exige configurar y valida el responsable: del equipo y con Gestionar en Consultas", async () => {
@@ -300,10 +300,10 @@ describe("ajustes del aviso", () => {
     expect(await A.guardarAjustes(ADMIN, datos)).toEqual({ ok: false, error: A.MENSAJES_AJUSTES.responsable });
     expect(H.nivel).toHaveBeenLastCalledWith(5, "ws-1", "service-leads", "MANAGE");
     expect(await A.guardarAjustes(ADMIN, datos)).toEqual({ ok: true });
-    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: 5, notificarCorreo: false, crearTarea: true, eventosPorDia: 1 });
+    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: 5, notificarCorreo: false, crearTarea: true, eventosPorDia: 1, consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 10 });
     expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: false })).toEqual({ ok: true });
     expect(B.datos.fotofficeConsultaAjustes).toHaveLength(1);
-    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: null, notificarCorreo: true, crearTarea: false, eventosPorDia: 1 });
+    expect(await A.leerAjustes("ws-1")).toEqual({ responsableUserId: null, notificarCorreo: true, crearTarea: false, eventosPorDia: 1, consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 10 });
     expect(await A.leerAjustes("ws-2")).toEqual(A.AJUSTES_DE_FABRICA);
   });
 
@@ -315,6 +315,12 @@ describe("ajustes del aviso", () => {
     expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, eventosPorDia: 2.5 })).toMatchObject({ ok: false });
     expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, eventosPorDia: 2 })).toEqual({ ok: true });
     expect((await A.leerAjustes("ws-1")).eventosPorDia).toBe(2);
+    // Modo y comisión de las consultas de eventos: valores válidos o se rechaza sin tocar nada.
+    expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, consultasEventos: "OTRO" })).toMatchObject({ ok: false });
+    expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, comisionVentaEventoPct: 51 })).toMatchObject({ ok: false });
+    expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, comisionVentaEventoPct: 2.5 })).toMatchObject({ ok: false });
+    expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true, consultasEventos: "DISPONIBLES", comisionVentaEventoPct: 50 })).toEqual({ ok: true });
+    expect(await A.leerAjustes("ws-1")).toMatchObject({ consultasEventos: "DISPONIBLES", comisionVentaEventoPct: 50, eventosPorDia: 2 });
     expect(await A.guardarAjustes(ADMIN, { responsableUserId: null, notificarCorreo: true, crearTarea: true })).toEqual({ ok: true });
     expect((await A.leerAjustes("ws-1")).eventosPorDia).toBe(2);
   });

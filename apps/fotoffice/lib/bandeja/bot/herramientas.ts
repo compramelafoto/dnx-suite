@@ -25,6 +25,7 @@ import {
   type EventoConPortfolio,
 } from "./eventos-con-portfolio";
 import type { OcupacionDelDia, PaquetesDelEvento, Vendedora } from "./eventos-con-portfolio-servidor";
+import type { ModoEventos } from "@/lib/consultas/ajustes";
 
 /**
  * Herramientas del bot que atiende a los clientes por WhatsApp. Son de LECTURA salvo
@@ -122,6 +123,8 @@ export type DepsAtencion = {
   vendedora: (workspaceId: string) => Promise<Vendedora | null>;
   /** CompraMeLaFoto: lo que el bot no resuelve va al dueño (pedido de Daniel, 08/12/2026). */
   dueno: (workspaceId: string) => Promise<Vendedora | null>;
+  /** Consultas de eventos: se asignan a la responsable o quedan disponibles para el equipo (Configuración → Consultas). */
+  modoEventos: (workspaceId: string) => Promise<ModoEventos>;
   /** Los puntos de recepción activos (por ejemplo Lavalle 525), diseño 2026-12-07. */
   puntos: (workspaceId: string) => Promise<PuntoRecepcion[]>;
   /** El último pedido del chat con ese punto (sin los cancelados), o null. */
@@ -129,6 +132,15 @@ export type DepsAtencion = {
   /** Le pide el día y la hora al grupo de Telegram del punto (`pedirCoordinacion`). */
   coordinar: (workspaceId: string, chat: ChatAtencion, d: DatosCoordinacion) => Promise<ResultadoCoordinacion>;
 };
+
+/**
+ * El pase del turno. `persona: null` = consulta de evento que queda disponible para el equipo
+ * (modo DISPONIBLES). `evento: false` = no es una consulta de evento (CompraMeLaFoto).
+ */
+export type PaseDelTurno = { persona: Vendedora | null; motivo: string; evento: boolean };
+
+/** Lo que el bot le dice al cliente cuando la consulta queda disponible: sin nombre, no se sabe quién la toma. */
+export const FRASE_PASE_DISPONIBLE = "Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona.";
 
 export type DatosTransferencia = { alias: string | null; cbuCvu: string | null; titular: string | null; banco: string | null; cuit: string | null };
 
@@ -239,6 +251,7 @@ const DEPS: DepsAtencion = {
   paquetesDelEvento: async (workspaceId, evento) => (await import("./eventos-con-portfolio-servidor")).paquetesDelEvento(workspaceId, evento),
   vendedora: async (workspaceId) => (await import("./eventos-con-portfolio-servidor")).vendedoraDeConsultas(workspaceId),
   dueno: async (workspaceId) => (await import("./eventos-con-portfolio-servidor")).duenoDelEstudio(workspaceId),
+  modoEventos: async (workspaceId) => (await import("@/lib/consultas/ajustes")).leerAjustes(workspaceId).then((a) => a.consultasEventos),
   puntos: async (workspaceId) => (await import("@/lib/puntos/puntos")).puntosActivos(workspaceId),
   pedidoDelPunto: async (workspaceId, chat, puntoId) => {
     const p = await prisma.fotofficePedido.findFirst({
@@ -356,7 +369,7 @@ export function herramientasDeAtencion(
   destinoDePersona: () => Destino;
   pedidoDeSilencio: () => string | null;
   /** XV y bodas: a quién queda asignado el chat después de este turno (spec 2026-11-20). */
-  paseAVentas: () => { persona: Vendedora; motivo: string } | null;
+  paseAVentas: () => PaseDelTurno | null;
   /** La marca de la charla si en este turno habló de otra marca (CompraMeLaFoto). */
   marcaDelTurno: () => Marca | null;
 } {
@@ -364,13 +377,19 @@ export function herramientasDeAtencion(
   let motivoPersona: string | null = null;
   let destinoPersona: Destino = "atencion";
   let motivoSilencio: string | null = null;
-  let pase: { persona: Vendedora; motivo: string } | null = null;
+  let pase: PaseDelTurno | null = null;
   let marca: Marca | null = null;
+  /** ¿Las consultas de eventos quedan disponibles para el equipo? Si no se puede leer, como hoy (a la responsable). */
+  const quedanDisponibles = async () => (await deps.modoEventos(workspaceId).catch(() => "RESPONSABLE")) === "DISPONIBLES";
   /** Deja anotado el pase a ventas y devuelve la instrucción para el bot ("" si no hay a quién). */
   const pasarAVentas = async (motivo: string): Promise<string> => {
+    if (await quedanDisponibles()) {
+      pase = { persona: null, motivo, evento: true };
+      return `\n${instruccionDelPase(FRASE_PASE_DISPONIBLE)}`;
+    }
     const persona = await deps.vendedora(workspaceId).catch(() => null);
     if (!persona) return "";
-    pase = { persona, motivo };
+    pase = { persona, motivo, evento: true };
     return `\n${instruccionDelPase(fraseDelPase(persona.nombre, persona.esResponsable))}`;
   };
   const EVENTO = z.enum(["xv", "boda"]);
@@ -802,17 +821,22 @@ export function herramientasDeAtencion(
           marca = MARCA_CLF;
           const persona = await deps.dueno(workspaceId).catch(() => null);
           if (persona) {
-            pase = { persona, motivo: `CompraMeLaFoto: ${motivo.trim()}` };
+            pase = { persona, motivo: `CompraMeLaFoto: ${motivo.trim()}`, evento: false };
             return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona." };
           }
           motivoPersona = `CompraMeLaFoto: ${motivo.trim()}`;
           return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona." };
         }
-        // Una consulta de evento queda asignada a la persona de ventas, no "sin asignar" (pedido de Daniel, 20/11/2026).
+        // Una consulta de evento queda asignada a la persona de ventas, no "sin asignar" (pedido de Daniel, 20/11/2026),
+        // o, con consultas DISPONIBLES, libre para que la tome alguien del equipo (aunque no haya responsable).
         if (evento) {
+          if (await quedanDisponibles()) {
+            pase = { persona: null, motivo: motivo.trim(), evento: true };
+            return { ok: true, message: `Listo: cuando termines este mensaje el chat pasa al equipo de ventas.\n${instruccionDelPase(FRASE_PASE_DISPONIBLE)}` };
+          }
           const persona = await deps.vendedora(workspaceId).catch(() => null);
           if (persona) {
-            pase = { persona, motivo: motivo.trim() };
+            pase = { persona, motivo: motivo.trim(), evento: true };
             return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona del estudio." };
           }
         }

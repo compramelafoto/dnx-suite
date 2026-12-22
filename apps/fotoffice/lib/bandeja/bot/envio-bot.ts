@@ -1,10 +1,12 @@
 import "server-only";
-import { prisma } from "@repo/db";
+import { after } from "next/server";
+import { prisma, type Prisma } from "@repo/db";
 import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guardarResultadoDelEnvio } from "../acciones";
 import { leerConexion } from "../conexion";
 import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
-import { atiendeElBot, puedeResponderLibre } from "../reglas";
+import { alDejarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
+import { generarResumen } from "../resumen";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
 import { responsableDeDerivacion, type Destino } from "./derivacion";
 
@@ -94,11 +96,11 @@ async function enviarSiCorresponde(
   return !envio.ok ? "fallo" : envio.simulado ? "simulado" : "enviado";
 }
 
-/** El chat queda para una persona (HUMANO sin asignar: el bot no lo atiende hasta que alguien lo devuelva). */
 /**
  * El bot deja el chat a una persona: al responsable del destino (atención al público, el punto de
  * recepción o el dueño; ver `derivacion.ts`), que lo ve como «Nuevo para vos». Sin responsable,
- * queda sin asignar. Todos los que ven la Bandeja lo siguen viendo.
+ * queda sin asignar. Todos los que ven la Bandeja lo siguen viendo. No es una consulta de evento:
+ * `motivoPase` queda vacío para que nunca aparezca en Disponibles.
  */
 export async function pasarAPersona(
   workspaceId: string,
@@ -114,7 +116,9 @@ export async function pasarAPersona(
     if (!chat) return;
     await tx.fotofficeWaChat.update({
       where: { id: chat.id },
-      data: { estado: "HUMANO", asignadoUserId: persona?.userId ?? null, botPausadoHasta: null, derivadoSinVerUserId: persona?.userId ?? null },
+      data: {
+        estado: "HUMANO", asignadoUserId: persona?.userId ?? null, botPausadoHasta: null, derivadoSinVerUserId: persona?.userId ?? null, motivoPase: null,
+      } as Prisma.FotofficeWaChatUncheckedUpdateInput,
     });
     const quien = persona?.nombre ? ` (${persona.nombre})` : "";
     await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona${quien}: ${motivo}`, 300), new Date(ahora.getTime() + 2));
@@ -125,6 +129,8 @@ export async function pasarAPersona(
  * XV y bodas (spec 2026-11-20): el chat queda ASIGNADO a la persona de ventas (HUMANO con
  * asignado: el bot no lo vuelve a atender y los seguimientos automáticos no salen). El mensaje de
  * sistema dice "pasó el chat a una persona" para que el seguimiento de consulta lo reconozca.
+ * Una consulta de evento queda con `motivoPase = "EVENTO"` (sin vendedora: en modo RESPONSABLE no
+ * hay comisión); el pase de CompraMeLaFoto al dueño (`evento = false`) lo deja vacío.
  */
 export async function asignarAVentas(
   workspaceId: string,
@@ -132,12 +138,47 @@ export async function asignarAVentas(
   persona: { userId: number; nombre: string | null },
   motivo: string,
   ahora: Date = new Date(),
+  evento = true,
 ): Promise<void> {
   await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return;
-    await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: { estado: "HUMANO", asignadoUserId: persona.userId, botPausadoHasta: null } });
+    await tx.fotofficeWaChat.update({
+      where: { id: chat.id },
+      data: { estado: "HUMANO", asignadoUserId: persona.userId, botPausadoHasta: null, motivoPase: evento ? "EVENTO" : null } as Prisma.FotofficeWaChatUncheckedUpdateInput,
+    });
     const quien = persona.nombre ? ` (${persona.nombre})` : "";
     await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona${quien}: ${motivo}`, 300), new Date(ahora.getTime() + 2));
   });
+}
+
+/**
+ * Consultas de eventos en modo DISPONIBLES (spec 2026-12-21): el bot deja el chat sin asignar, para
+ * que lo tome cualquiera del equipo desde «Disponibles». Después arma el resumen de la charla en
+ * segundo plano, como al derivar a mano, para que quien la mire entienda de qué se trata.
+ */
+export async function dejarDisponible(
+  workspaceId: string,
+  chatId: string,
+  motivo: string,
+  ahora: Date = new Date(),
+  deps: { resumir?: (workspaceId: string, chatId: string) => Promise<string | null> } = {},
+): Promise<void> {
+  const dejado = await prisma.$transaction(async (tx) => {
+    const chat = await chatBloqueado(tx, workspaceId, chatId);
+    if (!chat) return false;
+    const r = alDejarDisponible(motivo);
+    await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
+    if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(r.sistema.texto, 300), new Date(ahora.getTime() + 2));
+    return true;
+  });
+  if (!dejado) return;
+  const resumir = deps.resumir ?? ((w: string, c: string) => generarResumen(w, c));
+  const correr = () => resumir(workspaceId, chatId).then(() => undefined, () => undefined);
+  // Fuera de una petición (no debería pasar) corre suelto, como `programarBot`.
+  try {
+    after(correr);
+  } catch {
+    void correr();
+  }
 }
