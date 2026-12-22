@@ -153,9 +153,14 @@ export default function FichaTicket({ ticketId, onCambio }: { ticketId: number; 
         {f.notas.length > 0 && (
           <details className="mt-3 text-sm">
             <summary className="cursor-pointer text-gray-600">Notas internas ({f.notas.length})</summary>
-            {f.notas.map((n, i) => (
-              <p key={i} className="mt-2 whitespace-pre-wrap rounded bg-yellow-50 p-2 text-gray-700"><span className="font-semibold">{n.autor ?? "Nota"}:</span> {n.texto}</p>
-            ))}
+            <div className="mt-2 max-h-96 space-y-2 overflow-y-auto">
+              {f.notas.map((n, i) => (
+                <div key={i} className="rounded bg-yellow-50 p-2 text-gray-700">
+                  <p className="text-xs text-gray-500"><span className="font-semibold text-gray-700">{n.autor ?? "Nota"}</span> · {fechaCorta(n.fecha)}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{n.texto}</p>
+                </div>
+              ))}
+            </div>
           </details>
         )}
         {f.acciones.length > 0 && (
