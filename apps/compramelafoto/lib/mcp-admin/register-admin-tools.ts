@@ -2,6 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient } from "@prisma/client";
 import type { IncidentsPort } from "@repo/ops-daily-report";
 import { wrapRegister } from "../mcp-tools/register-tools";
+import { registrarCambios } from "./cambios";
 import { registrarConsulta, type Consultar } from "./consulta";
 import { registrarFichas } from "./fichas";
 import type { AdminUser } from "./load-admin";
@@ -21,6 +22,8 @@ export type AdminToolsContext = {
   incidentes?: IncidentsPort;
   /** Para pruebas; por defecto se usa `historiaDeCaso` real. */
   historiaDeCaso?: HistoriaDeCaso;
+  /** Para pruebas; por defecto se usa `ensureAlbumPhotosQueuedForHiddenMode` real. */
+  encolarAnalisis?: (albumId: number) => Promise<number>;
 };
 
 /**
@@ -34,4 +37,5 @@ export function registerAdminTools(server: McpServer, ctx: AdminToolsContext): v
   registrarVentas(tool, ctx);
   registrarFichas(tool, ctx);
   registrarConsulta(tool, ctx);
+  registrarCambios(tool, ctx);
 }

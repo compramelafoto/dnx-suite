@@ -49,6 +49,7 @@ function cumple(fila: Fila, where: Fila = {}): boolean {
     if (k === "OR") return (w as Fila[]).some((x) => cumple(fila, x));
     if (k === "AND") return (w as Fila[]).every((x) => cumple(fila, x));
     if (w === null || typeof w !== "object") return fila[k] === w;
+    if (w instanceof Date) return fila[k] instanceof Date && fila[k].getTime() === w.getTime();
     // Sin operadores es un filtro sobre una relación.
     if (!Object.keys(w).some((op) => OPERADORES.includes(op))) return fila[k] != null && cumple(fila[k] as Fila, w as Fila);
     const { path, mode, ...condiciones } = w as Fila;
@@ -97,6 +98,11 @@ export function tabla(filas: Fila[]) {
     findUnique: async ({ where, select }: Consulta) => {
       const f = filtrar(where)[0];
       return f ? proyectar(f, select) : null;
+    },
+    updateMany: async ({ where, data }: Consulta & { data: Fila }) => {
+      const lista = filtrar(where);
+      for (const f of lista) Object.assign(f, data);
+      return { count: lista.length };
     },
     aggregate: async ({ where, _sum }: Consulta) => {
       const lista = filtrar(where);
