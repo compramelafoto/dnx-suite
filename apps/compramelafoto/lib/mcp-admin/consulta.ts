@@ -73,26 +73,25 @@ function errorParaMostrar(err: unknown): ErrorDeConsulta {
 
 /**
  * Un candado de sesión (`pg_advisory_lock`) sobrevive al fin de la transacción y la aplicación usa
- * candados en la misma base: se sueltan siempre. Va dentro de la transacción, con un punto al que
- * volver si la consulta falla, porque con el pooler de Neon lo que se ejecuta después puede salir por
- * otra conexión.
+ * candados en la misma base: se sueltan siempre. Va dentro de la transacción porque con el pooler de
+ * Neon lo que se ejecuta después puede salir por otra conexión. Antes se vuelve al punto de partida,
+ * haya fallado o no: así nada de lo que hizo la consulta llega a esa limpieza.
  */
 async function consultarYSoltar(tx: Transaccion, sql: string): Promise<Record<string, unknown>[]> {
-  const soltar = () => tx.$executeRawUnsafe("SELECT pg_advisory_unlock_all()");
+  const limpiar = async () => {
+    await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT consulta");
+    await tx.$executeRawUnsafe("SELECT pg_advisory_unlock_all()");
+  };
   await tx.$executeRawUnsafe("SAVEPOINT consulta");
   let filas: Record<string, unknown>[];
   try {
     filas = await tx.$queryRawUnsafe<Record<string, unknown>[]>(sql);
   } catch (err) {
-    try {
-      await tx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT consulta");
-      await soltar();
-    } catch {
-      // Sin conexión no quedan candados; lo que importa es el error de la consulta.
-    }
+    // Sin conexión no quedan candados; lo que importa es el error de la consulta.
+    await limpiar().catch(() => undefined);
     throw err;
   }
-  await soltar();
+  await limpiar();
   return filas;
 }
 

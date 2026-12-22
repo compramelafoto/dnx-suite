@@ -107,6 +107,7 @@ describe("consultarCon", () => {
         "SET LOCAL statement_timeout = '10s'",
         "SAVEPOINT consulta",
         "SELECT * FROM (\nselect count(id) as n from clf_consulta.pedidos -- hoy\n) AS q LIMIT 201",
+        "ROLLBACK TO SAVEPOINT consulta",
         LIBERAR,
       ],
     ]);

@@ -113,6 +113,14 @@ describe("textos escritos por fotógrafos", () => {
     }
   });
 
+  it("en el código se tapa sólo lo que va antes de las 8 letras y cifras finales, y la descripción avisa", () => {
+    const { expr, descripcion } = columna("albumes", "codigo");
+    const [antes, sufijo] = expr.split(" || ");
+    assert.match(antes, /regexp_replace\("publicSlug", '-\[0-9a-f\]\{8\}\$', ''\)/);
+    assert.equal(sufijo, `coalesce(substring("publicSlug" from '-[0-9a-f]{8}$'), '')`);
+    assert.match(descripcion, /tapad.*usá el id/);
+  });
+
   it("las vistas de ventas sin es_prueba lo avisan", () => {
     for (const nombre of ["pedido_items", "pedidos_impresion", "comisiones_organizador"]) {
       assert.match(VISTAS.find((v) => v.nombre === nombre)?.descripcion ?? "", /es_prueba/, nombre);

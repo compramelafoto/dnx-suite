@@ -34,6 +34,11 @@ const sinContacto = (campo: string) =>
   `regexp_replace(regexp_replace(${campo}, '[^[:space:]]+@[^[:space:]]+', '[correo]', 'g'),` +
   ` '[0-9]([ ().-]{0,3}[0-9]){9,}', '[número]', 'g')`;
 
+/** El final al azar del código (`-xxxxxxxx`) no se tapa: junto con una fecha del título parece un teléfono. */
+const FINAL_DE_CODIGO = "'-[0-9a-f]{8}$'";
+const codigoSinContacto = (campo: string) =>
+  `${sinContacto(`regexp_replace(${campo}, ${FINAL_DE_CODIGO}, '')`)} || coalesce(substring(${campo} from ${FINAL_DE_CODIGO}), '')`;
+
 const id = col("id", '"id"', "número");
 const albumId = col("album_id", '"albumId"', "albumes.id");
 const prueba = col("es_prueba", '"isTest"', "de prueba: excluir de los números");
@@ -66,7 +71,7 @@ export const VISTAS: readonly Vista[] = [
       id,
       col("fotografo_id", '"userId"', "usuarios.id del dueño"),
       col("titulo", sinContacto('"title"'), "escrito por el fotógrafo"),
-      col("codigo", sinContacto('"publicSlug"'), "código de la dirección pública"),
+      col("codigo", codigoSinContacto('"publicSlug"'), "código de la dirección pública; puede venir tapado en parte: para identificar un álbum usá el id"),
       creado(),
       fecha("evento_ar", '"eventDate"', "fecha del evento"),
       fecha("vence_ar", '"expiresAt"', "vencimiento"),
