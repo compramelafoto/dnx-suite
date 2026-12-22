@@ -7996,6 +7996,11 @@ model Workspace {
   fotofficeAlboomFinanzas        FotofficeAlboomFinanza[]
   fotofficeContratoAjustes       FotofficeContratoAjustes?
   fotofficeInformesAjustes       FotofficeInformesAjustes?
+  fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
+  fotofficeRolesEquipo           FotofficeRolEquipo[]
+  fotofficeTareasFijas           FotofficeTareaFija[]
+  fotofficeTelegramPersonas      FotofficeTelegramPersona[]
+  fotofficeMiDiaResumenes        FotofficeMiDiaResumen[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -21702,12 +21707,28 @@ model FotofficeStage {
 }
 
 model FotofficeStageTaskTemplate {
-  id       String  @id @default(cuid())
-  stageId  String
-  title    String
-  days     Int     @default(0)
-  required Boolean @default(false)
-  order    Int
+  id                String  @id @default(cuid())
+  stageId           String
+  title             String
+  days              Int     @default(0)
+  required          Boolean @default(false)
+  order             Int
+  /// Desde dónde se cuenta `days`: ETAPA (al entrar a la etapa, como siempre) | EVENTO (fecha del
+  /// evento; negativo = antes) | AL_CREAR (cuando nace el trabajo) | HECHO (después de `hecho`) |
+  /// SI_NO_HECHO (fecha del evento, sólo si `hecho` no ocurrió) | ANUAL (cada año en la fecha del evento).
+  ancla             String  @default("ETAPA")
+  /// El hecho del recorrido que miran HECHO y SI_NO_HECHO (p. ej. SELECCION_ENVIADA). Nulo en el resto.
+  hecho             String?
+  /// Quién la hace: VENDEDORA | POSTVENTA | ESTUDIO | PUNTO | PERSONA | PARTICIPANTE.
+  /// Nulo = el responsable del trabajo, como siempre.
+  rol               String?
+  /// La persona (User.id, sin relación) cuando `rol` es PERSONA.
+  rolUserId         Int?
+  /// El rol de participante del proyecto (fotógrafo, editor…) cuando `rol` es PARTICIPANTE.
+  rolParticipanteId String?
+  /// Para no duplicar: dos tareas modelo con la misma clave crean una sola tarea por pedido
+  /// (p. ej. «pre-evento:confirmar-horarios» en foto y en video). Nulo = no se comparte.
+  claveCompartida   String?
 
   stage FotofficeStage @relation(fields: [stageId], references: [id], onDelete: Cascade)
 
@@ -21814,20 +21835,32 @@ model FotofficeJourneyStep {
 }
 
 model FotofficeTask {
-  id              String    @id @default(cuid())
-  workspaceId     String
-  journeyId       String?
-  stageId         String?
-  subjectType     String
-  subjectId       String
-  title           String
-  dueAt           DateTime?
-  assigneeUserId  Int?
-  required        Boolean   @default(false)
-  doneAt          DateTime?
-  doneByUserId    Int?
-  createdByUserId Int?
-  createdAt       DateTime  @default(now())
+  id               String    @id @default(cuid())
+  workspaceId      String
+  journeyId        String?
+  stageId          String?
+  subjectType      String
+  subjectId        String
+  title            String
+  dueAt            DateTime?
+  assigneeUserId   Int?
+  required         Boolean   @default(false)
+  doneAt           DateTime?
+  doneByUserId     Int?
+  createdByUserId  Int?
+  createdAt        DateTime  @default(now())
+  /// La tarea modelo (FotofficeStageTaskTemplate.id, sin relación) de la que salió, si la creó «Mi día».
+  templateId       String?
+  /// Identifica qué creó la tarea para no crearla dos veces: «tpl:…», «clave:…» o «fija:…». Es única
+  /// por espacio cuando no es nula (índice único parcial en el SQL, que Prisma no sabe declarar).
+  origenKey        String?
+  /// Rol con el que se asignó: VENDEDORA | POSTVENTA | ESTUDIO | PUNTO | PERSONA | PARTICIPANTE.
+  /// Nulo = sin rol (tareas de siempre).
+  rol              String?
+  /// Cuándo se marcó «No aplica»: no cuenta como hecha ni como atrasada. Nulo = sí aplica.
+  noAplicaAt       DateTime?
+  /// Quién la marcó «No aplica» (User.id, sin relación).
+  noAplicaByUserId Int?
 
   workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   journey   FotofficeJourney? @relation(fields: [journeyId], references: [id], onDelete: Cascade)
@@ -21835,6 +21868,7 @@ model FotofficeTask {
 
   @@index([workspaceId, assigneeUserId, doneAt, dueAt])
   @@index([journeyId])
+  @@index([workspaceId, templateId])
 }
 
 model FotofficeProcessedEvent {
@@ -28578,6 +28612,9 @@ model FotofficePuntoRecepcion {
   localidad          String
   horaDesde          Int       @default(8)
   horaHasta          Int       @default(19)
+  /// Horario propio del sábado, en horas enteras (0 a 23). Nulos = el sábado usa `horaDesde` y `horaHasta`.
+  horaDesdeSabado    Int?
+  horaHastaSabado    Int?
   /// 0 = domingo … 6 = sábado.
   dias               Int[]     @default([1, 2, 3, 4, 5, 6])
   /// VHS | DVD | CD
@@ -31672,4 +31709,97 @@ model FotofficeMensajeDeBelen {
 
   @@index([createdAt])
   @@index([leidoAt])
+}
+
+// ─── FOTOFFICE · «Mi día», etapa 1 ──────────────────────────────────────────────────────────────
+// Qué tiene que hacer cada persona del equipo. Sin FK a usuarios, como el resto de las cuentas del
+// equipo. Los conjuntos cerrados son TEXT con CHECK en el SQL (las bases comparten el esquema).
+// Diseño: apps/fotoffice/docs/superpowers/specs/2026-12-22-mi-dia-equipo-agentes-design.md
+
+/// Ajustes de «Mi día», uno por espacio.
+model FotofficeMiDiaAjustes {
+  workspaceId    String    @unique
+  /// El interruptor. Apagado, todo se comporta como antes.
+  encendido      Boolean   @default(false)
+  /// El primer día en que se encendió (hora argentina): no se crea ni se muestra lo vencido antes.
+  encendidoDesde DateTime? @db.Date
+  /// A quién va lo que no tiene a nadie asignado (User.id, sin relación).
+  respaldoUserId Int?
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Qué persona cumple cada rol del equipo en un espacio.
+model FotofficeRolEquipo {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// POSTVENTA | ESTUDIO
+  rol         String
+  /// User.id, sin relación.
+  userId      Int
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, rol])
+}
+
+/// Una tarea que sale del calendario y no de un trabajo: cada semana crea una tarea nueva.
+model FotofficeTareaFija {
+  id          String   @id @default(cuid())
+  workspaceId String
+  title       String
+  /// 0 = lunes … 6 = domingo.
+  diaSemana   Int
+  /// Hora argentina en minutos desde la medianoche (15:00 = 900).
+  horaMin     Int
+  /// Desde qué fecha se empieza a crear.
+  desde       DateTime @db.Date
+  /// Quién la hace: VENDEDORA | POSTVENTA | ESTUDIO | PUNTO | PERSONA | PARTICIPANTE. Nulo = sin rol.
+  rol         String?
+  /// La persona (User.id, sin relación) cuando `rol` es PERSONA.
+  rolUserId   Int?
+  /// Falso = en pausa.
+  activa      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// El chat de Telegram de cada persona del equipo, donde recibe su resumen.
+model FotofficeTelegramPersona {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  /// User.id, sin relación.
+  userId            Int
+  /// Chat privado vinculado; nulo hasta vincular.
+  chatId            String?
+  /// Nombre de quien vinculó el chat (para mostrar).
+  chatNombre        String?
+  /// Código de un solo uso para vincular el chat, y su vencimiento.
+  linkCode          String?   @unique
+  linkCodeExpiresAt DateTime?
+  linkedAt          DateTime?
+  updatedAt         DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+/// Un resumen del día ya mandado: la clave única impide mandarlo dos veces.
+model FotofficeMiDiaResumen {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// User.id, sin relación.
+  userId      Int
+  /// El día del resumen (hora argentina).
+  fecha       DateTime @db.Date
+  sentAt      DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId, fecha])
 }
