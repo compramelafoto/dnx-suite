@@ -266,7 +266,7 @@ Todas piden además `motivo` (3 a 300 caracteres) y aceptan `confirmar` y `codig
 
 - [ ] **Paso 1:** `pnpm run test:mcp-admin && pnpm run test:mcp`, chequeo de tipos de la app y `git diff --stat origin/main`, que no debe listar archivos de las carpetas congeladas.
 - [ ] **Paso 2:** abrir el PR y esperar el CI verde.
-- [ ] **Paso 3 (con el OK de Daniel):** en la base de producción de CLF (`divine-hall-10689679`, rama `production`), crear por SQL el rol `clf_consulta_ro` con `LOGIN`, `NOINHERIT` y `CONNECTION LIMIT 5`, sin sumarlo a `neon_superuser`. La contraseña se genera localmente y no se muestra. Después `REVOKE TEMPORARY ON DATABASE` a `PUBLIC` (comprobando antes que ningún otro rol lo use) y ejecutar el SQL de las vistas.
+- [ ] **Paso 3 (con el OK de Daniel):** en la base de producción de CLF (`divine-hall-10689679`, rama `production`), crear por SQL el rol `clf_consulta_ro` con `LOGIN`, `NOINHERIT` y `CONNECTION LIMIT 5`, sin sumarlo a `neon_superuser`. La contraseña se genera localmente y no se muestra. Después ejecutar el SQL de las vistas. No se quita `TEMPORARY` a `PUBLIC`: la consulta libre no puede crear tablas y el cambio afectaría a otros roles.
 - [ ] **Paso 4:** `scripts/mcp-admin-probar-rol.ts` contra producción → todas las comprobaciones pasan. Si una falla, no seguir.
 - [ ] **Paso 5 (con el OK de Daniel):** cargar en Vercel, solo en producción: `CLF_ADMIN_MCP_RO_DATABASE_URL` (sensible), `CLF_ADMIN_MCP_USER_IDS=1` y `CLF_ADMIN_MCP_ENABLED=1`. Fusionar y publicar solo ComprameLaFoto.
 - [ ] **Paso 6:** comprobar en producción: `/api/mcp-admin` sin token → 401; los `.well-known` nuevos → 200; `/api/mcp` sigue igual.
