@@ -152,8 +152,8 @@ export async function mandarCopiasAImprimir(actor: DesignActor, pedidos: PedidoD
 /** Cambia las fechas de los pedidos elegidos (sólo los que ya tienen fila: los mandados a imprimir). */
 export async function actualizarCopias(
   orderIds: number[],
-  data: { printBatchName?: null; sentToPrintAt?: null; printedAt?: Date | null; deliveredAt?: Date | null },
-  donde: { printedAt?: null | { not: null }; deliveredAt?: null | { not: null }; sentToPrintAt?: { not: null } } = {},
+  data: { printedAt?: Date | null; deliveredAt?: Date | null },
+  donde: { printedAt?: null | { not: null }; deliveredAt?: null | { not: null } } = {},
 ): Promise<number> {
   if (orderIds.length === 0) return 0;
   const r = await prisma.schoolCopiesPrintJob.updateMany({ where: { orderId: { in: orderIds }, ...donde }, data });

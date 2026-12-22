@@ -18,6 +18,7 @@ import {
 import type { DesignActor } from "./projects";
 import { formatoDelLote } from "@/lib/print-batches/lote-escolar-reglas";
 import type { EstadoLote } from "@/lib/print-batches/reglas";
+import { sacarDeLotesEscolares } from "@/lib/print-batches/sacar-de-lotes-escolares";
 import {
   compradorParaEtiqueta,
   datosDelLibrito,
@@ -229,15 +230,11 @@ export async function marcarPaso(
       ? (await cargarPedidosDeCopias(actor, { copias: filtro.copias, lote: filtro.lote })).filter((p) => p.sentToPrintAt)
       : [];
   const ordenes = pedidos.map((p) => p.orderId);
+  if (paso === "VOLVER_A_IMPRIMIR") return sacarDelLote(actor, { disenos: { id: { in: ids } }, copias: { orderId: { in: ordenes } } });
   const ahora = new Date();
   let total = 0;
   if (ids.length) {
-    const data =
-      paso === "IMPRESO"
-        ? { printedAt: ahora }
-        : paso === "ENTREGADO"
-          ? { deliveredAt: ahora, printedAt: undefined }
-          : { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null };
+    const data = paso === "IMPRESO" ? { printedAt: ahora } : { deliveredAt: ahora, printedAt: undefined };
     const r = await prisma.designProject.updateMany({ where: { id: { in: ids }, ...propios(actor) }, data });
     total += r.count;
     // Entregar sin haber marcado impreso: se da por impreso en el mismo momento.
@@ -263,14 +260,37 @@ export async function marcarPaso(
   }
   if (ordenes.length) {
     if (paso === "IMPRESO") total += await actualizarCopias(ordenes, { printedAt: ahora });
-    else if (paso === "ENTREGADO") {
+    else {
       total += await actualizarCopias(ordenes, { deliveredAt: ahora });
       await actualizarCopias(ordenes, { printedAt: ahora }, { printedAt: null });
-    } else {
-      total += await actualizarCopias(ordenes, { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null });
     }
   }
   return total;
+}
+
+/**
+ * Devuelve a «Para imprimir» los libritos y pedidos de copias que cumplen el filtro y los saca del
+ * lote que ve el laboratorio, todo junto: o sale de los dos lados o de ninguno. `copias` tiene que
+ * venir ya limitado a los pedidos del fotógrafo.
+ */
+async function sacarDelLote(
+  actor: DesignActor,
+  filtro: { disenos: Prisma.DesignProjectWhereInput; copias: Prisma.SchoolCopiesPrintJobWhereInput },
+): Promise<number> {
+  const limpio = { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null };
+  return prisma.$transaction(async (tx) => {
+    const disenos = await tx.designProject.findMany({ where: { AND: [propios(actor), filtro.disenos] }, select: { id: true } });
+    const copias = await tx.schoolCopiesPrintJob.findMany({ where: filtro.copias, select: { orderId: true } });
+    const ids = disenos.map((d) => d.id);
+    const ordenes = copias.map((c) => c.orderId);
+    let total = 0;
+    if (ids.length) total += (await tx.designProject.updateMany({ where: { id: { in: ids } }, data: limpio })).count;
+    if (ordenes.length) {
+      total += (await tx.schoolCopiesPrintJob.updateMany({ where: { orderId: { in: ordenes } }, data: limpio })).count;
+    }
+    await sacarDeLotesEscolares(tx, { disenos: ids, ordenes }, new Date());
+    return total;
+  });
 }
 
 /** Pasos desde los que se puede volver uno atrás. */
@@ -284,7 +304,8 @@ export type PasoConVuelta = (typeof PASOS_CON_VUELTA)[number];
  * - Cambios pedidos → Revisar diseño: se retira el pedido de cambios (vuelve a esperar tu revisión).
  * - Para imprimir → Revisar diseño: se des-aprueba el librito. Al aprobarlo de nuevo se rehace el
  *   PDF. Los pedidos de sólo copias no tienen paso anterior (sería deshacer el canje).
- * - En imprenta → Para imprimir: sale del lote (lo mismo que «Sacar del lote»).
+ * - En imprenta → Para imprimir: sale del lote, también para el laboratorio. El lote que queda vacío
+ *   se anula.
  * - Para entregar → En imprenta: se borra la marca de impreso.
  * - Entregado → Para entregar: se borra la marca de entregado.
  *
@@ -333,29 +354,29 @@ export async function volverUnPaso(
     return r.count;
   }
 
-  const ahoraDisenos: { where: Prisma.DesignProjectWhereInput; data: Prisma.DesignProjectUpdateManyMutationInput } =
-    desde === "EN_IMPRENTA"
-      ? {
-          where: deDisenos({ status: aprobado, sentToPrintAt: { not: null }, printedAt: null }),
-          data: { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null },
-        }
-      : desde === "PARA_ENTREGAR"
-        ? { where: deDisenos({ status: aprobado, printedAt: { not: null }, deliveredAt: null }), data: { printedAt: null } }
-        : { where: deDisenos({ status: aprobado, deliveredAt: { not: null } }), data: { deliveredAt: null } };
-  if (disenos.length) total += (await prisma.designProject.updateMany(ahoraDisenos)).count;
-
-  if (copias.length) {
-    const propiosDeCopias = (await cargarPedidosDeCopias(actor, { copias })).map((p) => p.orderId);
-    total +=
-      desde === "EN_IMPRENTA"
-        ? await actualizarCopias(
-            propiosDeCopias,
-            { printBatchName: null, sentToPrintAt: null, printedAt: null, deliveredAt: null },
-            { sentToPrintAt: { not: null }, printedAt: null },
-          )
-        : desde === "PARA_ENTREGAR"
-          ? await actualizarCopias(propiosDeCopias, { printedAt: null }, { printedAt: { not: null }, deliveredAt: null })
-          : await actualizarCopias(propiosDeCopias, { deliveredAt: null }, { deliveredAt: { not: null } });
+  if (desde === "EN_IMPRENTA") {
+    if (disenos.length || copias.length) {
+      const ordenes = copias.length ? (await cargarPedidosDeCopias(actor, { copias })).map((p) => p.orderId) : [];
+      total += await sacarDelLote(actor, {
+        disenos: { id: { in: disenos }, status: aprobado, sentToPrintAt: { not: null }, printedAt: null },
+        copias: { orderId: { in: ordenes }, sentToPrintAt: { not: null }, printedAt: null },
+      });
+    }
+  } else {
+    if (disenos.length) {
+      const ahoraDisenos: { where: Prisma.DesignProjectWhereInput; data: Prisma.DesignProjectUpdateManyMutationInput } =
+        desde === "PARA_ENTREGAR"
+          ? { where: deDisenos({ status: aprobado, printedAt: { not: null }, deliveredAt: null }), data: { printedAt: null } }
+          : { where: deDisenos({ status: aprobado, deliveredAt: { not: null } }), data: { deliveredAt: null } };
+      total += (await prisma.designProject.updateMany(ahoraDisenos)).count;
+    }
+    if (copias.length) {
+      const ordenes = (await cargarPedidosDeCopias(actor, { copias })).map((p) => p.orderId);
+      total +=
+        desde === "PARA_ENTREGAR"
+          ? await actualizarCopias(ordenes, { printedAt: null }, { printedAt: { not: null }, deliveredAt: null })
+          : await actualizarCopias(ordenes, { deliveredAt: null }, { deliveredAt: { not: null } });
+    }
   }
 
   if (items.length) {
