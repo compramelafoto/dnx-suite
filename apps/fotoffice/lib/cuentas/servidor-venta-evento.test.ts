@@ -147,4 +147,55 @@ describe("sincronizarCuenta con ventas de eventos", () => {
     expect(await sincronizarCuenta(W, 7)).toBe(0);
     expect(aPagar(7)).toBe(8_500_000);
   });
+  it("modo apagado + cambio de %: corrige lo anotado y anota el importe nuevo (no queda en cero)", async () => {
+    await ajustes("DISPONIBLES");
+    const p = await pedido({ vendedorUserId: 7 });
+    await cobro(p.id, "200000.00");
+    await sincronizarCuenta(W, 7);
+    await ajustes("RESPONSABLE", 12);
+    expect(await sincronizarCuenta(W, 7)).toBe(2);
+    expect(movs(7).map((m) => m.tipo)).toEqual(["COMISION", "CORRECCION", "COMISION"]);
+    expect(movs(7)[2]!.origenRef).toBe(`venta-evento:${p.id}:7:10200000`);
+    expect(aPagar(7)).toBe(10_200_000);
+    // Y queda estable.
+    expect(await sincronizarCuenta(W, 7)).toBe(0);
+  });
+
+  it("modo apagado + pedido nuevo con vendedor/a: no anota nada", async () => {
+    await ajustes("RESPONSABLE");
+    const p = await pedido({ vendedorUserId: 7 });
+    await cobro(p.id, "200000.00");
+    expect(await sincronizarCuenta(W, 7)).toBe(0);
+    expect(movs(7)).toHaveLength(0);
+  });
+});
+
+describe("comisión de fotolibros de un pedido que después tiene vendedor/a", () => {
+  async function comisionFotolibroAnotada(pedidoId: string) {
+    await P.fotofficeCuentaMovimiento.create({
+      data: {
+        workspaceId: W, userId: 7, fecha: SENA, tipo: "COMISION", aPagarMinor: 500_000, deudaMinor: 0,
+        descripcion: "Pedido 2026-0100 · fotolibro", origenRef: `comision:PEDIDO:${pedidoId}`, huella: "C500000",
+      },
+    });
+  }
+
+  it("sin vendedor/a la comisión de fotolibros sigue valiendo", async () => {
+    await ajustes("RESPONSABLE");
+    const p = await pedido({ vendedorUserId: null });
+    await cobro(p.id, "850000.00");
+    await comisionFotolibroAnotada(p.id);
+    expect(await sincronizarCuenta(W, 7)).toBe(0);
+    expect(aPagar(7)).toBe(500_000);
+  });
+
+  it("con vendedor/a se corrige (no se paga dos veces el mismo pedido)", async () => {
+    await ajustes("RESPONSABLE");
+    const p = await pedido({ vendedorUserId: 9 });
+    await cobro(p.id, "850000.00");
+    await comisionFotolibroAnotada(p.id);
+    expect(await sincronizarCuenta(W, 7)).toBe(1);
+    expect(movs(7).map((m) => m.tipo)).toEqual(["COMISION", "CORRECCION"]);
+    expect(aPagar(7)).toBe(0);
+  });
 });
