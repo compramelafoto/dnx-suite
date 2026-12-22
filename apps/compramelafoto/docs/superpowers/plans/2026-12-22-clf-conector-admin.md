@@ -53,7 +53,7 @@ Las rutas de este plan son relativas a `apps/compramelafoto/`, salvo que empiece
 
 ---
 
-### Tarea 1: Conexión OAuth propia
+### Task 1: Conexión OAuth propia
 
 **Archivos:** crear `lib/mcp-admin/{config,oauth,authorize}.ts` y sus `.test.ts`; `app/conectar/claude-admin/{page.tsx,actions.ts}`; `app/api/mcp-admin/oauth/{register,token}/route.ts`; `app/.well-known/oauth-authorization-server/api/mcp-admin/route.ts`; `app/.well-known/oauth-protected-resource/api/mcp-admin/route.ts`. Modificar `package.json`, `next.config.ts:287`, `.github/workflows/chequeos.yml:283`.
 
@@ -93,7 +93,7 @@ export function decideAdminAuthorize(params, user, client): AuthorizeDecision; /
 - [ ] **Paso 6:** en `chequeos.yml`, después de «Pruebas de DNX Bot en CompraMeLaFoto», agregar un paso que corra `test:mcp` y `test:mcp-admin`. Hoy `test:mcp` no lo corre nadie en GitHub.
 - [ ] **Paso 7:** `pnpm run test:mcp-admin && pnpm run test:mcp` → todo pasa. Commit: `Conector de admin: conexión propia`.
 
-### Tarea 2: Endpoint y control de acceso
+### Task 2: Endpoint y control de acceso
 
 **Archivos:** crear `lib/mcp-admin/{load-admin,server}.ts`, `lib/mcp-admin/register-admin-tools.ts` (vacío), `app/api/mcp-admin/{route.ts,route.test.ts}`.
 
@@ -110,7 +110,7 @@ export function handleAdminMcpRequest(req: Request, deps): Promise<Response>;
 - [ ] **Paso 1: pruebas que fallan** (modelo: `app/api/mcp/route.test.ts`): apagado → 404 en POST, GET y OPTIONS; sin token → 401 y `WWW-Authenticate` con `/.well-known/oauth-protected-resource/api/mcp-admin`; token de fotógrafo → 401; admin fuera de la lista → 403; admin bloqueado → 403; quitarlo de la lista **después** de conectarse → 403 en el pedido siguiente; habilitado → `initialize` responde 200 con nombre `ComprameLaFoto Admin`.
 - [ ] **Paso 2:** correr → fallan. **Paso 3:** implementar; reutilizar `MCP_ENDPOINT_CORS` y `wrapRegister`. `maxDuration = 30`. **Paso 4:** correr → pasan. Commit: `Conector de admin: endpoint y acceso`.
 
-### Tarea 3: Tapar datos personales
+### Task 3: Tapar datos personales
 
 **Archivos:** crear `lib/mcp-admin/tapar.ts` y `tapar.test.ts`.
 
@@ -138,7 +138,7 @@ eq(nombreFotografo({ id: 7, name: "Ana Pérez", companyName: "Luz Estudio" }), "
 ```
 - [ ] **Paso 2:** correr → fallan. **Paso 3:** implementar en este orden: enlaces, correos, documentos, teléfonos (8 a 15 dígitos con separadores, sin `$` delante y que no sean fecha), apellidos de 3 letras o más. **Paso 4:** correr → pasan. Commit: `Conector de admin: tapar datos personales`.
 
-### Tarea 4: Soporte y «qué necesita atención»
+### Task 4: Soporte y «qué necesita atención»
 
 **Archivos:** crear `lib/mcp-admin/{soporte,urgente}.ts` y pruebas; modificar `register-admin-tools.ts`.
 
@@ -160,7 +160,7 @@ export function ordenarUrgencias(items: Urgencia[]): Urgencia[];
   - `que_necesita_atencion()`: casos graves y de atención; `unreconciledPaidOrders(24)`; anomalías de Mercado Pago de 7 días, **sin** `MP_RECONCILIATION_ALBUM_FAILED_RECOVERED` ni `MP_RECONCILIATION_ALBUM_PAID_CORRECTED`, que ya se arreglaron solas; alertas de fraude abiertas; correos `FAILED`; trabajos con `stuck > 0`. Las impresiones pagadas en `CREATED` de entre 7 y 60 días van como **un solo renglón informativo** con la cantidad: hay 209 históricas sin actualizar y listarlas taparía lo importante. Si una fuente falla, el listado sale igual y dice cuál no se pudo leer.
 - [ ] **Paso 4:** prueba de fuga: un caso con correo, teléfono, DNI y apellido en asunto, descripción, mensaje, nota y diagnóstico; ninguna de las cuatro herramientas devuelve esos valores. **Paso 5:** correr → pasan. Commit: `Conector de admin: soporte y urgencias`.
 
-### Tarea 5: Ventas del día y fichas
+### Task 5: Ventas del día y fichas
 
 **Archivos:** crear `lib/mcp-admin/{ventas,fichas}.ts` y pruebas; modificar `register-admin-tools.ts`.
 
@@ -174,7 +174,7 @@ export function ordenarUrgencias(items: Urgencia[]): Urgencia[];
   - `buscar_fotografo({ texto })`: por nombre, estudio o número, solo roles `PHOTOGRAPHER` y `LAB_PHOTOGRAPHER`; hasta 10. Un texto con `@` responde «No busco por correo». `ver_fotografo({ numero })`.
 - [ ] **Paso 4:** prueba de fuga: con filas falsas que traen `buyerEmail`, `email`, `phone`, `cuit` y `cbu`, ninguna respuesta los contiene. **Paso 5:** correr → pasan. Commit: `Conector de admin: ventas y fichas`.
 
-### Tarea 6: Consulta libre
+### Task 6: Consulta libre
 
 **Archivos:** crear `lib/mcp-admin/{vistas,consulta}.ts` y pruebas; `scripts/mcp-admin-vistas-sql.ts`; `scripts/mcp-admin-probar-rol.ts`; modificar `register-admin-tools.ts`.
 
@@ -223,7 +223,7 @@ Las columnas de dinero terminan en `_pesos`. Las de fecha terminan en `_ar` y us
 - [ ] **Paso 5:** `scripts/mcp-admin-vistas-sql.ts` imprime el SQL. `scripts/mcp-admin-probar-rol.ts` se conecta con `CLF_ADMIN_MCP_RO_DATABASE_URL` y sale con error si alguna de estas **no** falla: leer `public."User"`, `public."Order"` y `public."SupportTicket"`; `INSERT`, `UPDATE` y `DELETE` sobre una vista; `CREATE TABLE`; `CREATE TEMP TABLE`. Además lee una fila de cada vista.
 - [ ] **Paso 6:** correr → pasan. Commit: `Conector de admin: consulta libre de solo lectura`.
 
-### Tarea 7: Los cinco cambios
+### Task 7: Los cinco cambios
 
 **Archivos:** crear `lib/mcp-admin/{confirmacion,cambios}.ts` y pruebas; modificar `register-admin-tools.ts`.
 
@@ -262,7 +262,7 @@ Todas piden además `motivo` (3 a 300 caracteres) y aceptan `confirmar` y `codig
   - `AdminLog`: `actorId`, `actorRole`, `entity`, `entityId`, `action`, `beforeData`, `afterData`, `description` = `Desde Claude: ${motivo}` y `userAgent` = `Claude (conector de admin)`. Si falla el historial, **no** queda hecho el cambio.
 - [ ] **Paso 2:** correr → fallan. **Paso 3:** implementar. El cambio y `adminLog.create` van en un mismo `prisma.$transaction`, que vuelve a leer la fila y compara con `antes`. No usar `logAdminAction`. Registrar con `readOnlyHint: false, destructiveHint: true`. **Paso 4:** correr → pasan. Commit: `Conector de admin: cambios con confirmación`.
 
-### Tarea 8: Verificación y publicación
+### Task 8: Verificación y publicación
 
 - [ ] **Paso 1:** `pnpm run test:mcp-admin && pnpm run test:mcp`, chequeo de tipos de la app y `git diff --stat origin/main`, que no debe listar archivos de las carpetas congeladas.
 - [ ] **Paso 2:** abrir el PR y esperar el CI verde.
