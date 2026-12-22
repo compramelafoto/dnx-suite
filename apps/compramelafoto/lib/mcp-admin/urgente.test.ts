@@ -5,6 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { PrismaClient } from "@prisma/client";
 import type { IncidentsPort } from "@repo/ops-daily-report";
+import { tabla, type Fila } from "./prisma-falso";
 import { registerAdminTools } from "./register-admin-tools";
 import type { HistoriaDeCaso } from "./soporte";
 import { conPlazo, ordenarUrgencias, type Urgencia } from "./urgente";
@@ -13,54 +14,6 @@ const NOW = new Date("2026-12-22T15:00:00Z");
 const hace = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
 
 const HERRAMIENTAS = ["casos_de_soporte", "estadisticas_de_soporte", "que_necesita_atencion", "ver_caso"];
-
-type Fila = Record<string, unknown>;
-type Consulta = { where?: Fila; select?: Fila; take?: number };
-
-/** Devuelve sólo lo pedido en `select`, como Prisma; sin `select` falla. */
-function proyectar(fila: Fila, select: unknown): Fila {
-  assert.ok(select && typeof select === "object", "toda consulta lleva select");
-  const salida: Fila = {};
-  for (const [k, pedido] of Object.entries(select)) {
-    if (!pedido) continue;
-    const valor = fila[k];
-    const sub = typeof pedido === "object" ? (pedido as Consulta).select : undefined;
-    if (!sub || valor == null) salida[k] = valor ?? null;
-    else salida[k] = Array.isArray(valor) ? valor.map((v) => proyectar(v as Fila, sub)) : proyectar(valor as Fila, sub);
-  }
-  return salida;
-}
-
-/** Entiende las condiciones que usan las herramientas: igual, `in`, `not`, fechas, `AND`, `OR` y `path` de un JSON. */
-function cumple(fila: Fila, where: Fila = {}): boolean {
-  return Object.entries(where).every(([k, w]) => {
-    if (k === "OR") return (w as Fila[]).some((x) => cumple(fila, x));
-    if (k === "AND") return (w as Fila[]).every((x) => cumple(fila, x));
-    if (w === null || typeof w !== "object") return fila[k] === w;
-    const { path, ...condiciones } = w as Fila;
-    const v = path ? (fila[k] as Fila)[(path as string[])[0]] : fila[k];
-    return Object.entries(condiciones).every(([op, x]) => {
-      if (op === "in") return (x as unknown[]).includes(v);
-      if (op === "not") return v !== x;
-      if (op === "gte") return (v as Date) >= (x as Date);
-      if (op === "gt") return (v as Date) > (x as Date);
-      if (op === "lt") return (v as Date) < (x as Date);
-      throw new Error(`condición sin simular: ${op}`);
-    });
-  });
-}
-
-function tabla(filas: Fila[]) {
-  return {
-    count: async ({ where }: Consulta) => filas.filter((f) => cumple(f, where)).length,
-    findMany: async ({ where, select, take }: Consulta) =>
-      filas.filter((f) => cumple(f, where)).slice(0, take).map((f) => proyectar(f, select)),
-    findUnique: async ({ where, select }: Consulta) => {
-      const f = filas.find((x) => cumple(x, where));
-      return f ? proyectar(f, select) : null;
-    },
-  };
-}
 
 type Datos = { casos?: Fila[]; pedidos?: Fila[]; auditoria?: Fila[]; impresiones?: Fila[] };
 

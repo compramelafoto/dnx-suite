@@ -1,0 +1,271 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { PrismaClient } from "@prisma/client";
+import { tabla, type Fila } from "./prisma-falso";
+import { registerAdminTools } from "./register-admin-tools";
+
+const NOW = new Date("2026-12-22T15:00:00Z");
+const HERRAMIENTAS = ["ver_pedido", "buscar_album", "ver_album", "buscar_fotografo", "ver_fotografo"];
+const PERSONALES = {
+  buyerEmail: "ana.perez@gmail.com",
+  buyerName: "Ana Pérez",
+  buyerPhone: "3415551234",
+  customerEmail: "ana.perez@gmail.com",
+  customerName: "Ana Pérez",
+  customerPhone: "3415551234",
+};
+const DEL_FOTOGRAFO = {
+  email: "laura.foto@gmail.com",
+  phone: "3416667777",
+  whatsapp: "3416667777",
+  cuit: "27-28999888-3",
+  cbu: "2850590940090418135201",
+  payoutAlias: "laura.alias.mp",
+  address: "Calle Falsa 123",
+};
+const SECRETOS = ["ana.perez", "Pérez", "341555", "341666", "laura.foto", "28999888", "285059", "alias", "Calle Falsa"];
+
+const laura = { id: 7, name: "Laura Gómez", companyName: "Estudio Luz", role: "PHOTOGRAPHER", isBlocked: false, createdAt: new Date("2025-03-01T12:00:00Z"), ...DEL_FOTOGRAFO };
+
+const album = (id: number, cambios: Fila = {}): Fila => ({
+  id,
+  title: `Álbum ${id}`,
+  publicSlug: `slug-${id}`,
+  userId: 7,
+  user: laura,
+  hiddenPhotosEnabled: false,
+  expiresAt: new Date("2027-01-15T15:00:00Z"),
+  createdAt: new Date("2026-12-01T12:00:00Z"),
+  isTest: false,
+  isPublic: true,
+  isHidden: false,
+  schoolId: null,
+  deletedAt: null,
+  ...cambios,
+});
+
+const pedido = (id: number, cambios: Fila = {}): Fila => ({
+  id,
+  status: "PAID",
+  totalCents: 18000,
+  currency: "ARS",
+  createdAt: new Date("2026-12-20T13:30:00Z"),
+  origin: "STANDARD_CHECKOUT",
+  checkoutPaymentSource: "MERCADO_PAGO",
+  mpPaymentId: "998877",
+  digitalDeliveredAt: new Date("2026-12-20T13:40:00Z"),
+  downloadLinkViewedAt: null,
+  isTest: false,
+  albumId: 1,
+  album: album(1),
+  items: [{ quantity: 2, productType: "DIGITAL" }],
+  ...PERSONALES,
+  ...cambios,
+});
+
+const impresion = (id: number, cambios: Fila = {}): Fila => ({
+  id,
+  status: "IN_PRODUCTION",
+  statusUpdatedAt: new Date("2026-12-21T13:00:00Z"),
+  paymentStatus: "PAID",
+  total: 9000,
+  currency: "ARS",
+  createdAt: new Date("2026-12-20T13:30:00Z"),
+  mpPaymentId: null,
+  tags: [],
+  photographerId: 7,
+  photographer: laura,
+  items: [{ quantity: 3 }],
+  internalNotes: "Llamar a Ana Pérez al 3415551234",
+  ...PERSONALES,
+  ...cambios,
+});
+
+const caso = (id: number, cambios: Fila): Fila => ({
+  id,
+  status: "OPEN",
+  reason: "Ana Pérez 3415551234",
+  description: "Soy Ana Pérez, ana.perez@gmail.com",
+  orderId: null,
+  printOrderId: null,
+  ...cambios,
+});
+
+type Datos = { pedidos?: Fila[]; impresiones?: Fila[]; albumes?: Fila[]; usuarios?: Fila[]; casos?: Fila[]; fotos?: Fila[] };
+
+async function conectar(datos: Datos = {}) {
+  const prisma = {
+    order: tabla(datos.pedidos ?? []),
+    printOrder: tabla(datos.impresiones ?? []),
+    album: tabla(datos.albumes ?? []),
+    user: tabla(datos.usuarios ?? []),
+    supportTicket: tabla(datos.casos ?? []),
+    photo: tabla(datos.fotos ?? []),
+  };
+  const server = new McpServer({ name: "test", version: "1" });
+  registerAdminTools(server, {
+    prisma: prisma as unknown as PrismaClient,
+    admin: { id: 1, role: "ADMIN", email: "admin@clf.test" },
+    tokenId: "t1",
+    now: () => NOW,
+    consultar: null,
+  });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "c", version: "1" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  const llamar = async (name: string, args: Fila) => {
+    const r = (await client.callTool({ name, arguments: args })) as { content: Array<{ text: string }>; isError?: boolean };
+    return { texto: r.content.map((c) => c.text).join("\n"), error: r.isError === true };
+  };
+  return { client, llamar };
+}
+
+describe("fichas", () => {
+  it("son de sólo lectura", async () => {
+    const { client } = await conectar();
+    const { tools } = await client.listTools();
+    for (const nombre of HERRAMIENTAS) {
+      assert.equal(tools.find((x) => x.name === nombre)?.annotations?.readOnlyHint, true, nombre);
+    }
+  });
+
+  it("un número que no existe lo dice claro, sin error", async () => {
+    const { llamar } = await conectar();
+    for (const [nombre, args, texto] of [
+      ["ver_pedido", { numero: 99 }, "No encontré el pedido digital #99."],
+      ["ver_pedido", { numero: 99, tipo: "impresion" }, "No encontré el pedido de impresión #99."],
+      ["ver_album", { numero: 99 }, "No encontré el álbum #99."],
+      ["ver_fotografo", { numero: 99 }, "No encontré el fotógrafo #99."],
+      ["buscar_album", { texto: "nada" }, "No encontré álbumes con ese texto."],
+      ["buscar_fotografo", { texto: "nadie" }, "No encontré fotógrafos con ese texto."],
+    ] as const) {
+      assert.deepEqual(await llamar(nombre, args), { texto, error: false }, nombre);
+    }
+  });
+
+  it("ver_pedido digital: estado, monto, pago, entrega, álbum, fotógrafo y casos", async () => {
+    const { llamar } = await conectar({ pedidos: [pedido(100)], casos: [caso(3, { orderId: 100 }), caso(4, { orderId: 101 })] });
+    const { texto } = await llamar("ver_pedido", { numero: 100 });
+    assert.match(texto, /Pedido digital #100 · Pagado · \$18\.000/);
+    assert.match(texto, /Hecho el 20\/12\/2026 10:30/);
+    assert.match(texto, /Mercado Pago \(pago 998877\)/);
+    assert.match(texto, /Entregado el 20\/12\/2026 10:40\. El enlace de descarga todavía no se abrió/);
+    assert.match(texto, /Álbum #1: Álbum 1/);
+    assert.match(texto, /Laura Gómez \(Estudio Luz\) #7/);
+    assert.match(texto, /#3 \(Nuevo, Otro motivo\)/);
+    assert.ok(!texto.includes("#4"));
+  });
+
+  it("ver_pedido de impresión: distingue la copia de un pedido digital", async () => {
+    const { llamar } = await conectar({
+      pedidos: [pedido(100)],
+      impresiones: [impresion(40), impresion(41, { tags: ["ALBUM_ORDER:100"] })],
+      casos: [caso(5, { printOrderId: 40 })],
+    });
+    const suelta = (await llamar("ver_pedido", { numero: 40, tipo: "impresion" })).texto;
+    assert.match(suelta, /Pedido de impresión #40 · En Producción \(desde el 21\/12\/2026 10:00\) · \$9\.000/);
+    assert.match(suelta, /Pago: Pagado/);
+    assert.match(suelta, /3 copias/);
+    assert.match(suelta, /#5 \(Nuevo, Otro motivo\)/);
+    const espejo = (await llamar("ver_pedido", { numero: 41, tipo: "impresion" })).texto;
+    assert.match(espejo, /copia para imprimir del pedido digital #100/);
+    assert.match(espejo, /Álbum #1: Álbum 1/);
+  });
+
+  it("buscar_album: por título, código o número, hasta 10 y con el título tapado", async () => {
+    const albumes = [
+      album(1, { title: "Alburemonia 2026", publicSlug: "alburemonia2026" }),
+      album(2, { title: "Otro, llamar al 341 555\n1234", deletedAt: NOW }),
+      ...Array.from({ length: 12 }, (_, i) => album(20 + i, { title: `Torneo ${i}` })),
+    ];
+    const { llamar } = await conectar({ albumes });
+    const buscar = async (texto: string) => (await llamar("buscar_album", { texto })).texto;
+    assert.match(await buscar("ALBUREMONIA"), /^#1 · Alburemonia 2026 · Laura Gómez/);
+    assert.match(await buscar("Alburemonia2026"), /^#1 /);
+    assert.match(await buscar("#2"), /^#2 · Otro, llamar al \[teléfono\] .*eliminado/);
+    const muchos = await buscar("torneo");
+    assert.equal(muchos.split("\n").filter((l) => l.startsWith("#")).length, 10);
+    assert.match(muchos, /Hay más/);
+  });
+
+  it("ver_album: configuración, fotos y ventas", async () => {
+    const { llamar } = await conectar({
+      albumes: [album(1, { hiddenPhotosEnabled: true, isTest: true, isPublic: false, schoolId: 3 }), album(2, { isHidden: true })],
+      fotos: [{ albumId: 1, isRemoved: false }, { albumId: 1, isRemoved: false }, { albumId: 1, isRemoved: true }],
+      pedidos: [pedido(1), pedido(2), pedido(3, { status: "PENDING" }), pedido(4, { isTest: true })],
+    });
+    const { texto } = await llamar("ver_album", { numero: 1 });
+    assert.match(texto, /Seguridad por selfie: encendida/);
+    assert.match(texto, /Vence: 15\/1\/2027 12:00/);
+    assert.match(texto, /De prueba: sí/);
+    assert.match(texto, /Visibilidad: no listado/);
+    assert.match(texto, /Escolar: sí/);
+    assert.match(texto, /Fotos: 2/);
+    assert.match(texto, /Ventas digitales: \$36\.000 en 2 pedidos/);
+    const otro = (await llamar("ver_album", { numero: 2 })).texto;
+    assert.match(otro, /Visibilidad: oculto/);
+    assert.match(otro, /Seguridad por selfie: apagada/);
+    assert.match(otro, /Escolar: no/);
+  });
+
+  it("buscar_fotografo: sólo fotógrafos, por nombre, estudio o número, y nunca por correo", async () => {
+    const { llamar } = await conectar({
+      usuarios: [
+        laura,
+        { ...laura, id: 8, name: "Marta", companyName: "Luz de Día", role: "LAB_PHOTOGRAPHER", isBlocked: true },
+        { ...laura, id: 9, name: "Luz Clienta", role: "CUSTOMER" },
+      ],
+    });
+    const buscar = (texto: string) => llamar("buscar_fotografo", { texto });
+    const { texto } = await buscar("luz");
+    assert.match(texto, /Laura Gómez \(Estudio Luz\) #7/);
+    assert.match(texto, /Marta \(Luz de Día\) #8 · bloqueado/);
+    assert.ok(!texto.includes("#9"));
+    assert.match((await buscar("8")).texto, /#8/);
+    assert.deepEqual(await buscar("laura.foto@gmail.com"), { texto: "No busco por correo. Probá con el nombre, el estudio o el número.", error: true });
+  });
+
+  it("ver_fotografo: rol, bloqueo, álbumes y ventas sin contar dos veces las copias", async () => {
+    const { llamar } = await conectar({
+      usuarios: [laura, { ...laura, id: 9, role: "CUSTOMER" }],
+      albumes: [album(1), album(2), album(3, { deletedAt: NOW })],
+      pedidos: [pedido(1), pedido(2, { album: album(5, { userId: 8 }) })],
+      impresiones: [impresion(40), impresion(41, { tags: ["ALBUM_ORDER:1"] }), impresion(42, { paymentStatus: "PENDING" })],
+    });
+    const { texto } = await llamar("ver_fotografo", { numero: 7 });
+    assert.match(texto, /Rol: Fotógrafo · Sin bloqueo/);
+    assert.match(texto, /Álbumes: 2/);
+    assert.match(texto, /Ventas digitales: \$18\.000 en 1 pedido\b/);
+    assert.match(texto, /Impresiones: \$9\.000 en 1 pedido\b/);
+    assert.match((await llamar("ver_fotografo", { numero: 9 })).texto, /No encontré/);
+  });
+
+  it("prueba de fuga: ninguna ficha devuelve datos de compradores ni de fotógrafos", async () => {
+    const conDatos = { ...laura, name: "laura.foto@gmail.com", companyName: "Estudio 341 666 7777" };
+    const conAlbum = album(1, { title: "Álbum de laura.foto@gmail.com", user: conDatos });
+    const { llamar } = await conectar({
+      usuarios: [conDatos],
+      albumes: [conAlbum],
+      pedidos: [pedido(100, { album: conAlbum })],
+      impresiones: [impresion(40, { photographer: conDatos }), impresion(41, { tags: ["ALBUM_ORDER:100"] })],
+      casos: [caso(3, { orderId: 100 }), caso(5, { printOrderId: 40 })],
+    });
+    for (const [nombre, args] of [
+      ["ver_pedido", { numero: 100 }],
+      ["ver_pedido", { numero: 40, tipo: "impresion" }],
+      ["ver_pedido", { numero: 41, tipo: "impresion" }],
+      ["buscar_album", { texto: "álbum" }],
+      ["ver_album", { numero: 1 }],
+      ["buscar_fotografo", { texto: "estudio" }],
+      ["ver_fotografo", { numero: 7 }],
+    ] as const) {
+      const { texto, error } = await llamar(nombre, args);
+      assert.equal(error, false, texto);
+      assert.match(texto, /#\d/, `${nombre} no está mostrando nada:\n${texto}`);
+      for (const s of SECRETOS) assert.ok(!texto.toLowerCase().includes(s.toLowerCase()), `«${s}» en ${nombre}:\n${texto}`);
+    }
+  });
+});
