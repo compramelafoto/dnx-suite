@@ -12,7 +12,7 @@ type Tx = Prisma.TransactionClient;
  * mira acá). null si no hay.
  */
 export async function vendedorDelCliente(db: Tx | typeof prisma, workspaceId: string, clientId: string): Promise<number | null> {
-  // `vendedorUserId` y `tomadoEn` son columnas nuevas: el cliente de Prisma generado puede no conocerlas todavía.
+  // `vendedorUserId` y `tomadoEn` son columnas nuevas (cast por si el cliente de Prisma local está generado sin ellas); la migración tiene que estar aplicada antes del deploy.
   const chats = (await db.fotofficeWaChat.findMany({
     where: {
       workspaceId,

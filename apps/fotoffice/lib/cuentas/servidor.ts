@@ -199,7 +199,7 @@ async function cobrosSinAnular(workspaceId: string, pedidoIds: readonly string[]
   return out;
 }
 
-/** El pedido con su vendedor/a: `vendedorUserId` es columna nueva y el cliente de Prisma generado puede no conocerla. */
+/** El pedido con su vendedor/a: `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella; la migración tiene que estar aplicada antes del deploy). */
 type PedidoVentaEvento = { id: string; number: string; status: string; totalArs: { toString(): string }; vendedorUserId: number | null };
 const SELECT_VENTA_EVENTO = { id: true, number: true, status: true, totalArs: true, vendedorUserId: true } as Prisma.FotofficePedidoSelect;
 

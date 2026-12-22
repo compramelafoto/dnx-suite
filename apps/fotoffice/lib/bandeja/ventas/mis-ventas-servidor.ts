@@ -73,7 +73,7 @@ export async function leerMisVentas(ctx: CtxBandeja, mesPedido: string | undefin
   }
 
   const candidatos = [...new Set(cobrosDelMes.map((c) => c.pedidoId))];
-  // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla.
+  // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
   const pedidos =
     candidatos.length === 0
       ? []

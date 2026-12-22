@@ -274,7 +274,7 @@ async function crearPresupuestoDelSistema(
       clientId: d.clientId,
       status: "BORRADOR",
       ownerUserId: vendedor ?? d.owner,
-      // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+      // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
       vendedorUserId: vendedor,
       validUntil: vencimientoDesde(d.ahora, d.ajustes.validezDias),
     } as Prisma.FotofficePresupuestoUncheckedCreateInput,

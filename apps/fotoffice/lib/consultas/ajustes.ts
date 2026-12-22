@@ -59,7 +59,7 @@ type FilaAjustes = {
 };
 
 export async function leerAjustes(workspaceId: string): Promise<AjustesConsultas> {
-  // Las dos columnas de ventas de eventos son nuevas: el cliente de Prisma generado todavía no las conoce.
+  // Cast por las dos columnas de ventas de eventos (el cliente de Prisma local puede estar generado sin ellas); la migración tiene que estar aplicada antes del deploy.
   const f = (await prisma.fotofficeConsultaAjustes.findUnique({
     where: { workspaceId },
     select: { defaultOwnerUserId: true, notifyEmail: true, createTask: true, eventsPerDay: true, consultasEventos: true, comisionVentaEventoPct: true } as Prisma.FotofficeConsultaAjustesSelect,
@@ -119,7 +119,7 @@ export async function guardarAjustes(
   if (pct !== undefined && (typeof pct !== "number" || !Number.isInteger(pct) || pct < 0 || pct > COMISION_EVENTO_MAXIMA)) {
     return { ok: false, error: MENSAJES_AJUSTES.comisionVentaEventoPct };
   }
-  // Las columnas de ventas de eventos todavía no están en el cliente de Prisma generado.
+  // Cast por las columnas de ventas de eventos (el cliente de Prisma local puede estar generado sin ellas); la migración tiene que estar aplicada antes del deploy.
   const valores = {
     defaultOwnerUserId: responsable as number | null,
     notifyEmail: datos.notificarCorreo,

@@ -78,7 +78,7 @@ export async function comisionesDelWorkspace(workspaceId: string, soloUserId: nu
   const [pedidos, ventas] = await Promise.all([
     prisma.fotofficePedido.findMany({
       // Un pedido con vendedor/a es una venta de evento: tiene su propia comisión, no la de fotolibros.
-      // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+      // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
       where: { workspaceId, createdByUserId: { in: usuarios }, createdAt: { gte: desde }, vendedorUserId: null } as Prisma.FotofficePedidoWhereInput,
       select: {
         id: true,
