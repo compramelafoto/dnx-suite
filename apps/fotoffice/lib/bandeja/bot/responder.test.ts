@@ -179,7 +179,7 @@ describe("responderConBot", () => {
     expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir, avisarDerivacion }))).toBe("derivo");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null });
     expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot dejó la consulta disponible para el equipo: boda el 13/03, fecha completa");
-    expect(mensajes().some((m) => m.direccion === "SISTEMA" && m.texto?.startsWith("El bot pasó el chat"))).toBe(false);
+    expect(mensajes().some((m) => m.direccion === "SISTEMA" && String(m.texto ?? "").startsWith("El bot pasó el chat"))).toBe(false);
     expect(vendedora).not.toHaveBeenCalled();
     expect(avisarDerivacion).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));

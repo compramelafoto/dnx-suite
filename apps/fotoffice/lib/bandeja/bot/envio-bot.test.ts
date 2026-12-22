@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { EstadoChat } from "../reglas";
 
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
@@ -156,10 +157,11 @@ describe("dejarDisponible", () => {
     await dejarDisponible("w1", chatId, "x".repeat(400), AHORA, { resumir });
     const chat = chats()[0];
     expect(chat).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null });
-    expect(esDisponible(chat)).toBe(true);
+    expect(esDisponible(chat as unknown as EstadoChat)).toBe(true);
     const sis = mensajes().find((m) => m.direccion === "SISTEMA");
-    expect(sis?.texto.startsWith("El bot dejó la consulta disponible para el equipo: xxx")).toBe(true);
-    expect(sis?.texto.length).toBeLessThanOrEqual(300);
+    const textoSis = String(sis?.texto ?? "");
+    expect(textoSis.startsWith("El bot dejó la consulta disponible para el equipo: xxx")).toBe(true);
+    expect(textoSis.length).toBeLessThanOrEqual(300);
     expect(sis?.createdAt).toEqual(new Date(AHORA.getTime() + 2));
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
   });
