@@ -505,3 +505,83 @@ describe("Nuevo para vos", () => {
     expect(chats()[0].derivadoSinVerUserId).toBeNull();
   });
 });
+
+describe("consultas de eventos Disponibles", () => {
+  const CAMI = ctxDe(5, "Cami", { "whatsapp-inbox": "MANAGE", clients: "MANAGE" });
+  const personas = vi.fn(async () => [
+    { userId: 2, nombre: "Ana", puedeOperar: true },
+    { userId: 5, nombre: "Cami", puedeOperar: true },
+  ]);
+  const deps = { ahora: AHORA, personas };
+  const disponible = (p: Record<string, unknown> = {}) => chatNuevo({ estado: "HUMANO", motivoPase: "EVENTO", ...p });
+  const presupuestos = () => B.datos.fotofficePresupuesto;
+
+  it("tomar una disponible: asignada, con hora, vendedora, plazo y el SISTEMA a su nombre", async () => {
+    const { id } = await disponible();
+    expect(await A.tomar(CAMI, id, deps)).toEqual({ ok: true, cambio: true });
+    expect(chats()[0]).toMatchObject({
+      estado: "HUMANO", asignadoUserId: 5, vendedorUserId: 5, tomadoEn: AHORA, motivoPase: "EVENTO",
+      liberarSiSinRespuestaEn: new Date(AHORA.getTime() + 24 * 3_600_000),
+    });
+    expect(mensajes()).toHaveLength(1);
+    expect(mensajes()[0]).toMatchObject({ direccion: "SISTEMA", texto: "Cami tomó la consulta", autorUserId: 5 });
+  });
+
+  it("si otra persona ya la tomó, la segunda falla con su nombre y el chat no cambia", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    const antes = { ...chats()[0] };
+    expect(await A.tomar(ANA, id, deps)).toEqual({ ok: false, error: "Ya la tomó Cami" });
+    expect(chats()[0]).toEqual(antes);
+    expect(mensajes()).toHaveLength(1);
+  });
+
+  it("al tomarla, los presupuestos abiertos sin vendedora del cliente pasan a quien tomó; los demás quedan igual", async () => {
+    B.agregar("client", { id: "c1", workspaceId: "w1", firstName: "Lu" });
+    B.agregar("fotofficePresupuesto", { id: "p-libre", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    B.agregar("fotofficePresupuesto", { id: "p-ajeno", workspaceId: "w1", clientId: "c1", consultaLeadId: "l2", vendedorUserId: 2, ownerUserId: 2 });
+    B.agregar("fotofficePresupuesto", { id: "p-con-pedido", workspaceId: "w1", clientId: "c1", consultaLeadId: "l3", vendedorUserId: null, ownerUserId: 9 });
+    B.agregar("fotofficePresupuesto", { id: "p-otro-cliente", workspaceId: "w1", clientId: "c2", consultaLeadId: "l4", vendedorUserId: null, ownerUserId: 9 });
+    B.agregar("fotofficePedido", { id: "ped1", workspaceId: "w1", number: 1, clientId: "c1", presupuestoId: "p-con-pedido" });
+    const { id } = await disponible({ clientId: "c1" });
+    expect(await A.tomar(CAMI, id, deps)).toMatchObject({ ok: true });
+    const por = (pid: string) => presupuestos().find((p) => p.id === pid);
+    expect(por("p-libre")).toMatchObject({ vendedorUserId: 5, ownerUserId: 5 });
+    expect(por("p-ajeno")).toMatchObject({ vendedorUserId: 2, ownerUserId: 2 });
+    expect(por("p-con-pedido")).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+    expect(por("p-otro-cliente")).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+  });
+
+  it("tomar un chat común no toca presupuestos ni pone plazo", async () => {
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    const { id } = await chatNuevo({ clientId: "c1" });
+    await A.tomar(CAMI, id, deps);
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, liberarSiSinRespuestaEn: null });
+    expect(chats()[0].vendedorUserId ?? null).toBeNull();
+    expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+    expect(mensajes()[0].texto).toBe("Cami tomó el chat");
+  });
+
+  it("soltar: sólo quien la tomó; vuelve a Disponibles con el SISTEMA a su nombre", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    expect(await A.soltar(ANA, id, deps)).toEqual({ ok: false, error: "Sólo quien tomó la consulta puede soltarla" });
+    expect(chats()[0].asignadoUserId).toBe(5);
+    expect(await A.soltar(CAMI, id, deps)).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, motivoPase: "EVENTO" });
+    expect(mensajes().at(-1)).toMatchObject({ direccion: "SISTEMA", texto: "Cami soltó la consulta", autorUserId: 5 });
+  });
+
+  it("soltar un chat que no es de evento no se puede", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 5 });
+    expect(await A.soltar(CAMI, id, deps)).toEqual({ ok: false, error: "Sólo quien tomó la consulta puede soltarla" });
+  });
+
+  it("responder quien la tomó apaga el plazo", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    expect(chats()[0].liberarSiSinRespuestaEn).not.toBeNull();
+    expect(await A.responder(CAMI, id, "Hola, te paso precios", "tok-v1", { ahora: AHORA })).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: null });
+  });
+});

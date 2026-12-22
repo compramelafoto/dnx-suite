@@ -2,15 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { derivarAction, excluirDelBotAction, resolverAction, tomarAction } from "@/app/actions/bandeja";
+import { derivarAction, excluirDelBotAction, resolverAction, soltarAction, tomarAction } from "@/app/actions/bandeja";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 export type PersonaParaDerivar = { userId: number; nombre: string };
 
 /**
  * Acciones del encabezado del chat: Tomar (atajo para uno mismo), «Derivar a…» (una persona con
- * Gestionar o el bot), Resolver y el menú ⋯ (que el bot no atienda el número). Sólo se dibuja para
- * quien puede operar; el servidor lo vuelve a exigir.
+ * Gestionar o el bot), Soltar (quien tiene una consulta de evento la devuelve a Disponibles),
+ * Resolver y el menú ⋯ (que el bot no atienda el número). Sólo se dibuja para quien puede operar;
+ * el servidor lo vuelve a exigir.
  */
 export function BotonesDelChat({
   chatId,
@@ -19,6 +20,7 @@ export function BotonesDelChat({
   estado,
   atiendeElBot,
   botExcluido,
+  motivoPase,
   personas,
 }: {
   chatId: string;
@@ -27,6 +29,7 @@ export function BotonesDelChat({
   estado: "BOT" | "HUMANO" | "RESUELTO";
   atiendeElBot: boolean;
   botExcluido: boolean;
+  motivoPase: string | null;
   personas: PersonaParaDerivar[];
 }) {
   const router = useRouter();
@@ -84,6 +87,17 @@ export function BotonesDelChat({
             </button>
           </div>
         </details>
+        {esMio && motivoPase === "EVENTO" ? (
+          <button
+            type="button"
+            className="fo-btn fo-btn-secondary text-sm"
+            disabled={pendiente}
+            title="La consulta vuelve a Disponibles para que la tome otra persona"
+            onClick={() => correr(() => soltarAction(chatId))}
+          >
+            Soltar
+          </button>
+        ) : null}
         {estado !== "RESUELTO" ? (
           <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => correr(() => resolverAction(chatId))}>
             Resolver

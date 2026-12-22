@@ -119,6 +119,7 @@ export default async function ChatPage({
                 estado={chat.estado}
                 atiendeElBot={chat.atiendeElBot}
                 botExcluido={chat.botExcluido}
+                motivoPase={chat.motivoPase}
                 personas={personas.filter((p) => p.puedeOperar).map((p) => ({ userId: p.userId, nombre: p.nombre }))}
               />
             ) : null}

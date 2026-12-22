@@ -265,6 +265,8 @@ export type DetalleDeChat = {
   asignadoUserId: number | null;
   /** El bot nunca atiende este número. */
   botExcluido: boolean;
+  /** Por qué el bot lo pasó a una persona ("EVENTO": consulta de cobertura de un evento). */
+  motivoPase: string | null;
   asignadoNombre: string | null;
   noLeidos: number;
   ultimoEntranteEn: Date | null;
@@ -287,7 +289,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
   const c = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoEntranteEn: Date | null; ultimoMensajeEn: Date; noLeidos: number;
-    resumen: string | null; resumenEn: Date | null; marca?: string | null;
+    resumen: string | null; resumenEn: Date | null; marca?: string | null; motivoPase?: string | null;
   } | null;
   if (!c) return null;
 
@@ -327,6 +329,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
     atiendeElBot: atiendeElBot({ estado, asignadoUserId: c.asignadoUserId, botPausadoHasta: c.botPausadoHasta, ultimoEntranteEn: c.ultimoEntranteEn, botExcluido: c.botExcluido }, ahora),
     asignadoUserId: c.asignadoUserId,
     botExcluido: c.botExcluido,
+    motivoPase: c.motivoPase ?? null,
     asignadoNombre: c.asignadoUserId !== null ? (usuarios.get(c.asignadoUserId) ?? "Alguien del equipo") : null,
     noLeidos: c.noLeidos,
     ultimoEntranteEn: c.ultimoEntranteEn,

@@ -6,7 +6,7 @@ import { aEstado, canalDe, chatBloqueado, escribirSistema, guardarResultadoDelEn
 import { leerConexion, type Conexion } from "./conexion";
 import { enviarPlantilla } from "./plantilla-meta";
 import { armarTexto, paraElegir, parsearPlantillas, validarValores, type DatosParaSugerir, type PlantillaDisponible, type PlantillaParaElegir } from "./plantillas-puro";
-import { alResponderDesdePanel } from "./reglas";
+import { alResponderDesdePanel, alResponderVendedora } from "./reglas";
 import { detalleDeError } from "./registro";
 import { vistaPreviaDe } from "./vista-previa";
 import { resolverClaveDeEnlace, tokenDeVersion } from "@/lib/presupuestos/enlace";
@@ -186,7 +186,7 @@ export async function enviarPlantillaDesdePanel(
       await tx.fotofficeWaChat.update({
         where: { id: chat.id },
         data: {
-          ...regla.parche, noLeidos: 0,
+          ...regla.parche, ...alResponderVendedora(aEstado(chat), userId), noLeidos: 0,
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });

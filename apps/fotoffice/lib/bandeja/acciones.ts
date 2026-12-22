@@ -7,19 +7,24 @@ import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja 
 import { leerConexion } from "./conexion";
 import { CANALES, TEXTO_MAXIMO, type Canal } from "./constantes";
 import { enviarTexto, type ResultadoEnvio } from "./envio";
-import { personaQuePuedeAtender, type PersonaDeLaBandeja } from "./equipo";
+import { personaQuePuedeAtender, personasDeLaBandeja, type PersonaDeLaBandeja } from "./equipo";
 import {
   alDerivar,
   alDevolver,
   alExcluirDelBot,
   alResolver,
   alResponderDesdePanel,
+  alResponderVendedora,
+  alSoltar,
   alTomar,
+  alTomarDisponible,
+  esDisponible,
   puedeResponderLibre,
   type EstadoChat,
   type ResultadoRegla,
 } from "./reglas";
 import { clienteDelTelefono, detalleDeError } from "./registro";
+import { asignarPresupuestosAbiertos } from "./ventas/presupuestos-del-cliente";
 import { truncarSeguro, vistaPreviaDe } from "./vista-previa";
 
 /**
@@ -32,8 +37,10 @@ import { truncarSeguro, vistaPreviaDe } from "./vista-previa";
 
 export type Resultado<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-type Tx = Prisma.TransactionClient;
-type ChatFila = NonNullable<Awaited<ReturnType<Tx["fotofficeWaChat"]["findFirst"]>>>;
+export type Tx = Prisma.TransactionClient;
+/** Columnas de las ventas de eventos: el cliente de Prisma generado puede no conocerlas todavía. */
+type CamposDeVenta = { motivoPase?: string | null; vendedorUserId?: number | null; tomadoEn?: Date | null; liberarSiSinRespuestaEn?: Date | null };
+export type ChatFila = NonNullable<Awaited<ReturnType<Tx["fotofficeWaChat"]["findFirst"]>>> & CamposDeVenta;
 
 const no = (error: string): { ok: false; error: string } => ({ ok: false, error });
 
@@ -44,6 +51,10 @@ export const aEstado = (c: ChatFila): EstadoChat => ({
   ultimoEntranteEn: c.ultimoEntranteEn,
   botExcluido: c.botExcluido,
   resueltoPorUserId: c.resueltoPorUserId,
+  motivoPase: c.motivoPase ?? null,
+  vendedorUserId: c.vendedorUserId ?? null,
+  tomadoEn: c.tomadoEn ?? null,
+  liberarSiSinRespuestaEn: c.liberarSiSinRespuestaEn ?? null,
 });
 
 /** El chat del workspace, con la fila bloqueada y releída. `null` si no existe en este workspace. */
@@ -54,11 +65,15 @@ export async function chatBloqueado(tx: Tx, workspaceId: string, chatId: string)
   return (await tx.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId } })) ?? chat;
 }
 
-export async function escribirSistema(tx: Tx, workspaceId: string, chatId: string, texto: string, createdAt: Date) {
+/** `autorUserId`: la persona a la que se le cuenta el hecho (tomar, soltar o liberar una consulta). */
+export async function escribirSistema(tx: Tx, workspaceId: string, chatId: string, texto: string, createdAt: Date, autorUserId?: number) {
   await tx.fotofficeWaMensaje.create({
-    data: { workspaceId, chatId, direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto, createdAt },
+    data: { workspaceId, chatId, direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto, createdAt, ...(autorUserId !== undefined ? { autorUserId } : {}) },
   });
 }
+
+/** Una regla aplicada por `transicion`: puede nombrar a la persona del SISTEMA. */
+type ReglaConAutor = ResultadoRegla & { autorUserId?: number };
 
 /**
  * Aplica una regla de transición (tomar, devolver, resolver, derivar) con candado y deja el SISTEMA.
@@ -67,8 +82,10 @@ export async function escribirSistema(tx: Tx, workspaceId: string, chatId: strin
 async function transicion(
   ctx: CtxBandeja,
   chatId: string,
-  regla: (chat: ChatFila) => ResultadoRegla | null | { error: string },
+  regla: (chat: ChatFila) => ReglaConAutor | null | { error: string },
   ahora: Date,
+  /** Trabajo extra en la MISMA transacción, después de aplicar la regla. */
+  despues?: (tx: Tx, chat: ChatFila, r: ReglaConAutor) => Promise<void>,
 ): Promise<Resultado<{ cambio: boolean }>> {
   if (!puedeOperarBandeja(ctx)) return no(MENSAJES_BANDEJA.sinPermiso);
   try {
@@ -79,7 +96,8 @@ async function transicion(
       if (r && "error" in r) return no(r.error);
       if (!r) return { ok: true, cambio: false }; // ya estaba así: nada que contar
       await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche });
-      if (r.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, r.sistema.texto, ahora);
+      if (r.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, r.sistema.texto, ahora, r.autorUserId);
+      if (despues) await despues(tx, chat, r);
       return { ok: true, cambio: true };
     });
   } catch (e) {
@@ -88,15 +106,58 @@ async function transicion(
   }
 }
 
-type Deps = { ahora?: Date; enviar?: typeof enviarTexto };
+type Deps = { ahora?: Date; enviar?: typeof enviarTexto; personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> };
 
+/**
+ * Consulta de evento que se toma «como venta»: libre en Disponibles, o ya tomada de ahí por alguien
+ * (entonces otra persona no se la puede sacar con Tomar; para eso está Derivar).
+ */
+const seTomaComoVenta = (chat: EstadoChat): boolean =>
+  esDisponible(chat) || (chat.motivoPase === "EVENTO" && chat.estado === "HUMANO" && chat.asignadoUserId !== null && chat.tomadoEn != null);
+
+/**
+ * Tomar el chat. Si es una consulta de evento de Disponibles queda como venta de quien toma (plazo de
+ * 24 h para escribirle al cliente) y, en la misma transacción, los presupuestos abiertos del cliente
+ * pasan a su nombre. Si ya la tomó otra persona, falla con «Ya la tomó <nombre>».
+ */
 export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
+  const userId = ctx.userId;
+  if (userId === null || !puedeOperarBandeja(ctx)) return no(MENSAJES_BANDEJA.sinPermiso);
+  const ahora = deps.ahora ?? new Date();
+  // Los nombres del equipo se leen ANTES de la transacción y sólo si es una consulta de evento.
+  const previo = (await prisma.fotofficeWaChat
+    .findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } })
+    .catch(() => null)) as ChatFila | null;
+  const personas: PersonaDeLaBandeja[] = previo?.motivoPase === "EVENTO" ? await (deps.personas ?? personasDeLaBandeja)(ctx.workspaceId).catch(() => []) : [];
+  const nombreDe = (id: number) => personas.find((p) => p.userId === id)?.nombre ?? "otra persona";
+  return transicion(
+    ctx,
+    chatId,
+    (chat) => {
+      if (chat.estado === "HUMANO" && chat.asignadoUserId === userId) return null;
+      const estado = aEstado(chat);
+      if (!seTomaComoVenta(estado)) return alTomar(estado, userId, ctx.userLabel);
+      const r = alTomarDisponible(estado, userId, ctx.userLabel, ahora, nombreDe);
+      return "error" in r ? r : { ...r, autorUserId: userId };
+    },
+    ahora,
+    async (tx, chat, r) => {
+      if (r.parche.vendedorUserId === userId && chat.clientId) await asignarPresupuestosAbiertos(tx, ctx.workspaceId, chat.clientId, userId);
+    },
+  );
+}
+
+/** Quien tomó una consulta de evento la suelta: vuelve a Disponibles. */
+export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
   const userId = ctx.userId;
   if (userId === null) return no(MENSAJES_BANDEJA.sinPermiso);
   return transicion(
     ctx,
     chatId,
-    (chat) => (chat.estado === "HUMANO" && chat.asignadoUserId === userId ? null : alTomar(aEstado(chat), userId, ctx.userLabel)),
+    (chat) => {
+      if (chat.asignadoUserId !== userId || chat.motivoPase !== "EVENTO") return { error: "Sólo quien tomó la consulta puede soltarla" };
+      return { ...alSoltar(userId, ctx.userLabel), autorUserId: userId };
+    },
     deps.ahora ?? new Date(),
   );
 }
@@ -319,7 +380,7 @@ export async function responder(
       await tx.fotofficeWaChat.update({
         where: { id: chat.id },
         data: {
-          ...regla.parche, noLeidos: 0,
+          ...regla.parche, ...alResponderVendedora(aEstado(chat), userId), noLeidos: 0,
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });
