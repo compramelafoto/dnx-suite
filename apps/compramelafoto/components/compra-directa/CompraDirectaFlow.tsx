@@ -22,7 +22,13 @@ import {
   emptyCanjeFill,
   isCanjeComplete,
   photosForCanjeRole,
+  canjePermiteRepetir,
+  canjePhotoCopies,
+  nextCanjeCopySlot,
+  removeCanjePhotoAt,
+  removeCanjePhotoEverywhere,
   removeCanjePhotoFromBenefit,
+  repeatCanjePhotoCopy,
   toggleCanjePhoto,
 } from "@/lib/preventa-canjeable/preventa-canje-slots";
 import {
@@ -196,13 +202,16 @@ export default function CompraDirectaFlow({
     if (r.ok) {
       setFilled(r.filled);
       setDestino(null);
-      if (r.repetida) setAviso("Sumaste esta foto también en otro producto. Para sacarla de un lugar, tocá la cruz.");
+      if (r.copia) setAviso("Sumaste otra copia igual de esta foto. Para sacar una, tocá su cruz.");
+      else if (r.repetida) setAviso("Sumaste esta foto también en otro producto. Para sacarla de un lugar, tocá la cruz.");
       return;
     }
     setAviso(
       r.reason === "lleno"
-        ? `Ya elegiste las ${total_lugares} fotos. Para cambiar una, sacala tocándola.`
-        : "Esta foto no se vende en el formato de los lugares que te quedan. Elegí otra."
+        ? `Ya elegiste las ${total_lugares} fotos. Para cambiar una, sacala con su cruz.`
+        : r.reason === "sin_lugar_para_copia"
+          ? "Ya no quedan copias libres de esta foto. Para sacar una, tocá su cruz."
+          : "Esta foto no se vende en el formato de los lugares que te quedan. Elegí otra."
     );
   }
 
@@ -362,7 +371,9 @@ export default function CompraDirectaFlow({
               activeIndex={editable && actual != null ? g.slotIndexes.indexOf(actual) : -1}
               onPickEmpty={editable ? (pos) => setDestino(g.slotIndexes[pos] ?? null) : undefined}
               thumbUrl={thumbUrl}
-              onRemove={editable ? (id) => setFilled(removeCanjePhotoFromBenefit(plan, filled, g.benefitKey, id)) : undefined}
+              onRemoveAt={editable ? (pos) => setFilled(removeCanjePhotoAt(filled, g.slotIndexes[pos])) : undefined}
+              canRepeat={editable ? (pos) => nextCanjeCopySlot(plan, filled, g.slotIndexes[pos]) != null : undefined}
+              onRepeat={editable ? (pos) => setFilled(repeatCanjePhotoCopy(plan, filled, g.slotIndexes[pos])) : undefined}
               size={size}
               onImgLoad={registrar}
               caption={size === "lg" ? (id) => formatoDe(g.benefitKey, g.kind, id) : undefined}
@@ -530,6 +541,11 @@ export default function CompraDirectaFlow({
                   <span className="block text-xs text-[#6b6f76]">Tocá otro lugar vacío para elegir esa foto primero.</span>
                 </p>
               ) : null}
+              {canjePermiteRepetir(plan) && !completo && !aviso ? (
+                <p className="m-0 mt-2 text-center text-xs text-[#6b6f76]">
+                  ¿Querés varias copias de una misma foto? Tocala otra vez y se suma otra igual.
+                </p>
+              ) : null}
               {aviso ? <p className="m-0 mt-2 text-center text-sm text-[#7a4a12]">{aviso}</p> : null}
             </div>
             {photos.length === 0 ? (
@@ -544,6 +560,7 @@ export default function CompraDirectaFlow({
                 onZoom={setZoomId}
                 thumbUrl={thumbUrl}
                 full={completo}
+                copies={(id) => canjePhotoCopies(plan, filled, id)}
                 accent="combo"
                 onImgLoad={registrar}
               />
@@ -737,7 +754,13 @@ export default function CompraDirectaFlow({
           photos={viewerPhotos}
           initialIndex={Math.max(0, visibles.indexOf(zoomId))}
           onClose={() => setZoomId(null)}
-          onPhotoSelect={(id) => tocar(Number(id))}
+          onPhotoSelect={(id) => {
+            // En grande el botón dice «Deseleccionar»: ahí una foto elegida se saca, no se repite.
+            const n = Number(id);
+            if (!filled.includes(n)) return tocar(n);
+            setAviso(null);
+            setFilled(removeCanjePhotoEverywhere(filled, n));
+          }}
           protectUnpurchased
         />
       ) : null}

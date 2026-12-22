@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Grilla para elegir fotos. Tocar la foto la elige o la saca; la lupa la abre grande.
+ * Grilla para elegir fotos. Tocar la foto la elige o la saca; la lupa la abre grande. Con `copies`,
+ * tocar una ya elegida suma otra copia igual y la foto muestra cuántas van («×2»).
  * `badge` marca fotos con otro estado (p. ej. "En tu combo" en el paso de extras).
  *
  * Cada foto se ve entera en un cuadro: las horizontales a lo ancho y las verticales a lo alto.
@@ -18,6 +19,8 @@ type Props = {
   full?: boolean;
   badge?: (photoId: number) => string | null;
   accent?: "combo" | "extra";
+  /** Copias iguales elegidas de una foto que se puede repetir; 0 si no se puede. */
+  copies?: (photoId: number) => number;
   /** Avisa cuando carga cada miniatura, para medir la foto. */
   onImgLoad?: (photoId: number, img: HTMLImageElement | null) => void;
 };
@@ -31,6 +34,7 @@ export default function PhotoPickGrid({
   full = false,
   badge,
   accent = "combo",
+  copies,
   onImgLoad,
 }: Props) {
   const ring = accent === "combo" ? "ring-[#2f7d5b]" : "ring-[#c27b3d]";
@@ -42,13 +46,14 @@ export default function PhotoPickGrid({
         const isSel = pos >= 0;
         const dim = full && !isSel;
         const tag = badge?.(id) ?? null;
+        const iguales = isSel ? (copies?.(id) ?? 0) : 0;
         return (
           <li key={id} className="relative">
             <button
               type="button"
               onClick={() => onToggle(id)}
               aria-pressed={isSel}
-              aria-label={isSel ? `Sacar foto ${id}` : `Elegir foto ${id}`}
+              aria-label={iguales > 0 ? `Sumar otra copia de la foto ${id} (van ${iguales})` : isSel ? `Sacar foto ${id}` : `Elegir foto ${id}`}
               className={`block w-full overflow-hidden rounded-lg bg-[#efe9e2] transition-[opacity,box-shadow] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d] ${
                 isSel ? `ring-4 ${ring}` : "ring-1 ring-black/5"
               } ${dim ? "opacity-45" : ""}`}
@@ -67,7 +72,7 @@ export default function PhotoPickGrid({
               <span
                 className={`pointer-events-none absolute left-2 top-2 flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-sm font-semibold text-white shadow ${chip}`}
               >
-                {accent === "combo" ? pos + 1 : "✓"}
+                {iguales > 1 ? `×${iguales}` : accent === "combo" ? pos + 1 : "✓"}
               </span>
             ) : null}
             {tag ? (
