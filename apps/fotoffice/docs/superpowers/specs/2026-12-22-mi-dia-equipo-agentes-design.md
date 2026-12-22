@@ -1,6 +1,6 @@
 # «Mi día»: qué tiene que hacer cada persona del equipo, y quién aprueba a los agentes
 
-Fecha: 22/12/2026 · Espacio: DNX Estudio (`cmv5z6qxwwmmhf0q5gp8qja1j`) · Estado: diseño para aprobar
+Fecha: 22/12/2026 · Espacio: DNX Estudio (`cmv5z6qxwwmmhf0q5gp8qja1j`) · Estado: APROBADO por Daniel el 22/12/2026 (el anexo A sigue siendo borrador)
 
 ## Intención
 
@@ -138,6 +138,17 @@ los embudos de venta **no tienen tareas modelo**.
   día.
 - **Cuotas de Lavalle.** Las cuotas de los pedidos del circuito «Digitalización Lavalle» las cobra
   Eve (rol `PUNTO_LAVALLE`). Todas las demás, Cami (`POSTVENTA`).
+
+### Tareas fijas que se repiten (pedido de Daniel, 22/12)
+
+Algunas tareas no salen de ningún trabajo, sino del calendario. La primera es esta:
+- **«Pagarle los saldos a Eve»**: todos los viernes a las 15 a Cami (rol `POSTVENTA`). Es la
+  deuda del estudio hacia Eve por comisiones y cobros (ver cuentas corrientes de Equipo). Arranca
+  el **viernes 08/01/2027**, que es el primer viernes después de los 15 días que pidió Daniel.
+
+Hace falta una tarea modelo suelta, sin circuito, con frecuencia semanal (día y hora), una fecha
+de inicio y un rol. Cada semana se crea una tarea nueva. Si la de la semana anterior quedó sin
+hacer, queda atrasada y no se pisa con la nueva. Va en la etapa 1.
 
 ### Lo nuevo durante el día
 
