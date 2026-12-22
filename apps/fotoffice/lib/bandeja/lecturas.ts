@@ -114,7 +114,7 @@ const DONDE_SIN_ASIGNAR = (ahora: Date) => ({
 
 /**
  * "Disponibles": la misma regla que `esDisponible` (consulta de evento en HUMANO, sin asignado y sin
- * pausa). `motivoPase` es columna nueva: el cliente de Prisma generado puede no conocerla.
+ * pausa). `motivoPase` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
  */
 const DONDE_DISPONIBLE = { estado: "HUMANO", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null } as const;
 
@@ -282,6 +282,8 @@ export type DetalleDeChat = {
   botExcluido: boolean;
   /** Por qué el bot lo pasó a una persona ("EVENTO": consulta de cobertura de un evento). */
   motivoPase: string | null;
+  /** Consulta de evento tomada de Disponibles (tiene `tomadoEn`): se puede Soltar y no la contesta otra persona. */
+  tomadaDeDisponibles: boolean;
   asignadoNombre: string | null;
   noLeidos: number;
   ultimoEntranteEn: Date | null;
@@ -304,7 +306,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
   const c = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoEntranteEn: Date | null; ultimoMensajeEn: Date; noLeidos: number;
-    resumen: string | null; resumenEn: Date | null; marca?: string | null; motivoPase?: string | null;
+    resumen: string | null; resumenEn: Date | null; marca?: string | null; motivoPase?: string | null; tomadoEn?: Date | null;
   } | null;
   if (!c) return null;
 
@@ -345,6 +347,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
     asignadoUserId: c.asignadoUserId,
     botExcluido: c.botExcluido,
     motivoPase: c.motivoPase ?? null,
+    tomadaDeDisponibles: c.motivoPase === "EVENTO" && c.tomadoEn != null,
     asignadoNombre: c.asignadoUserId !== null ? (usuarios.get(c.asignadoUserId) ?? "Alguien del equipo") : null,
     noLeidos: c.noLeidos,
     ultimoEntranteEn: c.ultimoEntranteEn,

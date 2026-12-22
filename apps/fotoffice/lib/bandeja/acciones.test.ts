@@ -596,13 +596,78 @@ describe("consultas de eventos Disponibles", () => {
     expect(saliente).toMatchObject({ direccion: "SALIENTE", autorUserId: 5, texto: "Hola!" });
   });
 
-  it("responder a una consulta de evento de otra persona manda el mensaje sin sacársela ni tocar el plazo", async () => {
+  const DUENO = { workspaceId: "w1", userId: 1, userLabel: "Daniel", role: "WORKSPACE_OWNER", acceso: { role: "WORKSPACE_OWNER", levels: { "whatsapp-inbox": "MANAGE" } } as never };
+
+  it("I5: el dueño puede escribir en una consulta tomada por otra persona: sale el mensaje sin sacársela ni tocar el plazo", async () => {
     const { id } = await disponible();
     await A.tomar(CAMI, id, deps);
     const plazo = chats()[0].liberarSiSinRespuestaEn;
-    expect(await A.responder(ANA, id, "Te ayudo yo", "tok-o1", deps)).toMatchObject({ ok: true });
+    expect(await A.responder(DUENO, id, "Te ayudo yo", "tok-o1", deps)).toMatchObject({ ok: true });
     expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: plazo });
     expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA", "SALIENTE"]);
-    expect(mensajes()[1]).toMatchObject({ autorUserId: 2, texto: "Te ayudo yo" });
+    expect(mensajes()[1]).toMatchObject({ autorUserId: 1, texto: "Te ayudo yo" });
+  });
+
+  it("I5: alguien del equipo no puede escribir en una consulta tomada por otra persona: «Esta consulta la tiene Cami» y no sale nada", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    const antes = { ...chats()[0] };
+    const enviar = vi.fn();
+    expect(await A.responder(ANA, id, "Te ayudo yo", "tok-o2", { ...deps, enviar })).toEqual({ ok: false, error: "Esta consulta la tiene Cami" });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(chats()[0]).toEqual(antes);
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA"]);
+  });
+
+  it("I1: en modo RESPONSABLE (consulta de evento sin tomadoEn) responder la toma como siempre", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 5 });
+    expect(await A.responder(ANA, id, "Hola, te paso precios", "tok-r1", deps)).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 2 });
+    expect(chats()[0].vendedorUserId ?? null).toBeNull();
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA", "SALIENTE"]);
+    expect(mensajes()[0].texto).toBe("Ana tomó el chat");
+  });
+
+  it("I2: no se puede soltar una consulta de evento que no se tomó de Disponibles (modo RESPONSABLE)", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 5 });
+    expect(await A.soltar(CAMI, id, deps)).toEqual({ ok: false, error: "Sólo quien tomó la consulta puede soltarla" });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5 });
+    expect(mensajes()).toHaveLength(0);
+  });
+
+  it("I3: al soltar, los presupuestos sin pedido de esa venta quedan sin vendedor/a y los recibe quien la toma después", async () => {
+    B.agregar("client", { id: "c1", workspaceId: "w1", firstName: "Lu" });
+    B.agregar("fotofficePresupuesto", { id: "p-libre", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    B.agregar("fotofficePresupuesto", { id: "p-con-pedido", workspaceId: "w1", clientId: "c1", consultaLeadId: "l2", vendedorUserId: 5, ownerUserId: 5 });
+    B.agregar("fotofficePresupuesto", { id: "p-ajeno", workspaceId: "w1", clientId: "c1", consultaLeadId: "l3", vendedorUserId: 7, ownerUserId: 7 });
+    B.agregar("fotofficePedido", { id: "ped1", workspaceId: "w1", number: 1, clientId: "c1", presupuestoId: "p-con-pedido" });
+    const { id } = await disponible({ clientId: "c1" });
+    await A.tomar(CAMI, id, deps);
+    const por = (pid: string) => presupuestos().find((p) => p.id === pid);
+    expect(por("p-libre")).toMatchObject({ vendedorUserId: 5, ownerUserId: 5 });
+    expect(await A.soltar(CAMI, id, deps)).toMatchObject({ ok: true });
+    expect(por("p-libre")).toMatchObject({ vendedorUserId: null, ownerUserId: 5 });
+    expect(por("p-con-pedido")).toMatchObject({ vendedorUserId: 5, ownerUserId: 5 });
+    expect(por("p-ajeno")).toMatchObject({ vendedorUserId: 7, ownerUserId: 7 });
+    expect(await A.tomar(ANA, id, deps)).toMatchObject({ ok: true });
+    expect(por("p-libre")).toMatchObject({ vendedorUserId: 2, ownerUserId: 2 });
+  });
+
+  it("menor 1: si el envío falla, quien la tomó conserva el plazo", async () => {
+    const { id } = await disponible();
+    await A.tomar(CAMI, id, deps);
+    const plazo = chats()[0].liberarSiSinRespuestaEn;
+    expect(plazo).not.toBeNull();
+    const enviar = vi.fn(async () => ({ ok: false as const, codigo: "131047" }));
+    expect(await A.responder(CAMI, id, "Hola", "tok-f1", { ...deps, enviar })).toMatchObject({ ok: false });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, liberarSiSinRespuestaEn: plazo });
+    expect(mensajes().at(-1)).toMatchObject({ direccion: "SALIENTE", estadoEnvio: "FALLO" });
+  });
+
+  it("menor 1: escribirle a una disponible con un envío que falla la toma, pero con el plazo de 24 h corriendo", async () => {
+    const { id } = await disponible();
+    const enviar = vi.fn(async () => { throw new Error("sin red"); });
+    expect(await A.responder(CAMI, id, "Hola", "tok-f2", { ...deps, enviar })).toMatchObject({ ok: false });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, tomadoEn: AHORA, liberarSiSinRespuestaEn: new Date(AHORA.getTime() + 24 * 3_600_000) });
   });
 });

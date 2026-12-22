@@ -4,6 +4,7 @@ import { chatBloqueado, escribirSistema } from "../acciones";
 import { personasDeLaBandeja, type PersonaDeLaBandeja } from "../equipo";
 import { alLiberarPorTiempo } from "../reglas";
 import { detalleDeError } from "../registro";
+import { devolverPresupuestosSinPedido } from "./presupuestos-del-cliente";
 
 type Deps = { personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> };
 
@@ -12,10 +13,13 @@ type Deps = { personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> 
  * que quien la tomó le escribiera al cliente desde la Bandeja vuelven a Disponibles, con el SISTEMA
  * «Volvió a Disponibles: <nombre> no le escribió en 24 h». Cada una en su transacción, con el candado
  * de fila y las condiciones vueltas a mirar adentro (idempotente: una segunda corrida no hace nada).
+ * Los presupuestos del cliente sin pedido que eran de esa venta quedan sin vendedor/a en la misma
+ * transacción (nunca le escribió: no hizo la venta), así los recibe quien la tome después.
  * Una que falla no frena a las demás, y nunca lanza. Devuelve cuántas liberó.
  */
 export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<number> {
-  // Columnas nuevas: el cliente de Prisma generado puede no conocerlas todavía.
+  // Cast por las columnas nuevas (el cliente de Prisma local puede estar generado sin ellas). La migración
+  // tiene que estar aplicada antes del deploy.
   let vencidas: { id: string; workspaceId: string }[];
   try {
     vencidas = (await prisma.fotofficeWaChat.findMany({
@@ -23,7 +27,7 @@ export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<num
       select: { id: true, workspaceId: true },
     })) as { id: string; workspaceId: string }[];
   } catch (e) {
-    // No frena al resto del cron (por ejemplo, si la migración todavía no se aplicó).
+    // Nunca lanza: un error acá no frena al resto del cron.
     console.error("[fotoffice][bandeja] no se pudieron buscar las consultas vencidas", detalleDeError(e));
     return 0;
   }
@@ -50,6 +54,7 @@ export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<num
         const r = alLiberarPorTiempo(nombres.get(v.workspaceId)?.get(quien) ?? "quien la tomó");
         await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche });
         if (r.sistema) await escribirSistema(tx, v.workspaceId, chat.id, r.sistema.texto, ahora, quien);
+        if (chat.clientId) await devolverPresupuestosSinPedido(tx, v.workspaceId, chat.clientId, chat.vendedorUserId ?? quien);
         return true;
       });
       if (hecho) liberadas++;

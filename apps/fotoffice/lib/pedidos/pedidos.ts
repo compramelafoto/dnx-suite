@@ -16,6 +16,7 @@ import { lockStockRows } from "@/lib/sales/stock-lock";
 import { applyStockMovement } from "@/lib/sales/variant-stock";
 import { aplicarConsumo, consumosPendientesDeDevolver, devolverConsumos, planificarConsumo } from "@/lib/stock/consumo-servidor";
 import { normalizarRol } from "@/lib/access/roles";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { nombreDeContacto } from "./nombre-contacto";
 import { MENSAJES_PEDIDO, puedeGestionarPedidos, puedeVerPedidos, veCostosDePedido, type CtxPedidos } from "./acceso";
 import { rubroIngresoPorOmision } from "./ajustes";
@@ -153,8 +154,8 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
     fecha: d.ahora,
   });
   // Venta de evento: el vendedor/a pasa del presupuesto al pedido (aunque el chat ya se haya
-  // liberado). Un pedido sin presupuesto no tiene. `vendedorUserId` es columna nueva: el cliente
-  // de Prisma generado puede no conocerla todavía.
+  // liberado). Un pedido sin presupuesto no tiene. `vendedorUserId` es columna nueva (cast);
+  // la migración tiene que estar aplicada antes del deploy.
   const vendedorUserId = d.presupuestoId
     ? (((await tx.fotofficePresupuesto.findFirst({
         where: { id: d.presupuestoId, workspaceId: d.workspaceId },
@@ -802,7 +803,9 @@ function esDuenoOAdministrador(ctx: CtxPedidos): boolean {
 /**
  * Cambia el vendedor/a de un pedido (venta de evento) o lo deja sin vendedor/a (`null`). Sólo el
  * dueño o un administrador, y sólo por alguien del equipo. Después se sincronizan las cuentas del
- * equipo, como al cobrar (la comisión depende de quién vendió).
+ * equipo, como al cobrar (la comisión depende de quién vendió). Un pedido SIN vendedor/a sólo recibe
+ * uno si las consultas de eventos van a Disponibles: en modo RESPONSABLE elegirlo lo sacaría de la
+ * comisión de fotolibros sin darle la de evento. Uno que ya tiene se puede cambiar o quitar siempre.
  */
 export async function cambiarVendedorDelPedido(ctx: CtxPedidos, pedidoId: string, userId: number | null): Promise<Resultado> {
   if (!puedeGestionarPedidos(ctx) || !esDuenoOAdministrador(ctx)) return { ok: false, error: MENSAJES_PEDIDO.sinPermiso };
@@ -811,15 +814,20 @@ export async function cambiarVendedorDelPedido(ctx: CtxPedidos, pedidoId: string
   }
   const { workspaceId } = ctx;
   try {
+    const modoEventos = (await leerAjustesConsultas(workspaceId)).consultasEventos;
     const hecho = await prisma.$transaction(async (tx): Promise<Resultado> => {
       await bloquearPedido(tx, pedidoId);
-      const p = await tx.fotofficePedido.findFirst({ where: { id: pedidoId, workspaceId }, select: { id: true } });
+      const p = (await tx.fotofficePedido.findFirst({
+        where: { id: pedidoId, workspaceId },
+        select: { id: true, vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect,
+      })) as { id: string; vendedorUserId?: number | null } | null;
       if (!p) return { ok: false, error: MENSAJES_PEDIDO.noExiste };
+      if ((p.vendedorUserId ?? null) === null && modoEventos !== "DISPONIBLES") return { ok: false, error: MENSAJES_PEDIDO.vendedorSinDisponibles };
       if (userId !== null) {
         const miembro = await tx.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { id: true } });
         if (!miembro) return { ok: false, error: MENSAJES_PEDIDO.vendedor };
       }
-      // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+      // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
       const r = await tx.fotofficePedido.updateMany({
         where: { id: pedidoId, workspaceId },
         data: { vendedorUserId: userId } as unknown as Prisma.FotofficePedidoUncheckedUpdateManyInput,

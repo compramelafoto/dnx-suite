@@ -9,6 +9,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
 const { liberarVencidas } = await import("./liberar");
+const A = await import("../acciones");
 
 const AHORA = new Date("2026-12-21T15:00:00.000Z");
 const HORA = 3_600_000;
@@ -65,6 +66,23 @@ describe("liberarVencidas", () => {
     expect(await liberarVencidas(AHORA, deps)).toBe(1);
     expect(await liberarVencidas(AHORA, deps)).toBe(0);
     expect(mensajes()).toHaveLength(1);
+  });
+
+  it("I3: los presupuestos sin pedido de quien la tenía quedan sin vendedor/a y los recibe la siguiente que la toma", async () => {
+    B.agregar("client", { id: "c1", workspaceId: "w1", firstName: "Lu" });
+    B.agregar("fotofficePresupuesto", { id: "p-suyo", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: 5, ownerUserId: 5 });
+    B.agregar("fotofficePresupuesto", { id: "p-con-pedido", workspaceId: "w1", clientId: "c1", consultaLeadId: "l2", vendedorUserId: 5, ownerUserId: 5 });
+    B.agregar("fotofficePresupuesto", { id: "p-otro-cliente", workspaceId: "w1", clientId: "c2", consultaLeadId: "l3", vendedorUserId: 5, ownerUserId: 5 });
+    B.agregar("fotofficePedido", { id: "ped1", workspaceId: "w1", number: 1, clientId: "c1", presupuestoId: "p-con-pedido" });
+    const { id } = await tomada({ clientId: "c1", ultimoEntranteEn: new Date(AHORA.getTime() - HORA) });
+    expect(await liberarVencidas(AHORA, deps)).toBe(1);
+    const por = (pid: string) => B.datos.fotofficePresupuesto.find((p) => p.id === pid);
+    expect(por("p-suyo")).toMatchObject({ vendedorUserId: null, ownerUserId: 5 });
+    expect(por("p-con-pedido")).toMatchObject({ vendedorUserId: 5 });
+    expect(por("p-otro-cliente")).toMatchObject({ vendedorUserId: 5 });
+    const SABI = { workspaceId: "w1", userId: 6, userLabel: "Sabi", role: "STAFF", acceso: { role: "STAFF", levels: { "whatsapp-inbox": "MANAGE" } } as never };
+    expect(await A.tomar(SABI, id, { ahora: AHORA, personas })).toMatchObject({ ok: true });
+    expect(por("p-suyo")).toMatchObject({ vendedorUserId: 6, ownerUserId: 6 });
   });
 
   it("si no encuentra el nombre, igual la libera", async () => {

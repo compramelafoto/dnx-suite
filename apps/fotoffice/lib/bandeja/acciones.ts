@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
 import { puedeEnContexto } from "@/lib/access/policy";
+import { normalizarRol } from "@/lib/access/roles";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { findOrCreateClient } from "@/lib/clients/find-or-create";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
@@ -25,7 +26,7 @@ import {
   type ResultadoRegla,
 } from "./reglas";
 import { clienteDelTelefono, detalleDeError } from "./registro";
-import { asignarPresupuestosAbiertos } from "./ventas/presupuestos-del-cliente";
+import { asignarPresupuestosAbiertos, devolverPresupuestosSinPedido } from "./ventas/presupuestos-del-cliente";
 import { truncarSeguro, vistaPreviaDe } from "./vista-previa";
 
 /**
@@ -39,7 +40,11 @@ import { truncarSeguro, vistaPreviaDe } from "./vista-previa";
 export type Resultado<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
 export type Tx = Prisma.TransactionClient;
-/** Columnas de las ventas de eventos: el cliente de Prisma generado puede no conocerlas todavía. */
+/**
+ * Columnas de las ventas de eventos (tipo opcional sólo por si el cliente de Prisma local está generado sin
+ * ellas). La migración `20270404090000_fotoffice_bandeja_ventas_eventos` tiene que estar aplicada ANTES del
+ * deploy: sin ella fallan todas las lecturas del chat.
+ */
 type CamposDeVenta = { motivoPase?: string | null; vendedorUserId?: number | null; tomadoEn?: Date | null; liberarSiSinRespuestaEn?: Date | null };
 export type ChatFila = NonNullable<Awaited<ReturnType<Tx["fotofficeWaChat"]["findFirst"]>>> & CamposDeVenta;
 
@@ -156,33 +161,101 @@ async function asignarSiTomoComoVenta(tx: Tx, workspaceId: string, chat: ChatFil
   if (r.parche.vendedorUserId === userId && chat.clientId) await asignarPresupuestosAbiertos(tx, workspaceId, chat.clientId, userId);
 }
 
+/** Dueño o administrador del workspace. */
+export function esDuenoOAdministrador(ctx: CtxBandeja): boolean {
+  const rol = normalizarRol(ctx.role);
+  return rol === "OWNER" || rol === "ADMIN";
+}
+
+/** Consulta de evento tomada de Disponibles (`tomadoEn`) que hoy tiene otra persona, no `userId`. */
+export const tomadaPorOtraPersona = (chat: EstadoChat, userId: number): boolean =>
+  chat.motivoPase === "EVENTO" && chat.estado === "HUMANO" && chat.asignadoUserId !== null && chat.asignadoUserId !== userId && chat.tomadoEn != null;
+
+/** Lo que devuelve la transacción de un envío cuando la consulta es de otra persona y no se puede escribir. */
+export type ConsultaAjena = { ok: false; ajenaDe: number };
+
+/**
+ * Sobre una consulta tomada de Disponibles por otra persona, sólo el dueño o un administrador pueden
+ * escribirle al cliente (el mensaje sale y la consulta sigue de quien la tomó). El resto, no: así dos
+ * personas no le escriben al mismo cliente. `null` si se puede escribir.
+ */
+export function consultaAjena(ctx: CtxBandeja, chat: ChatFila, userId: number): ConsultaAjena | null {
+  const estado = aEstado(chat);
+  if (!tomadaPorOtraPersona(estado, userId) || esDuenoOAdministrador(ctx)) return null;
+  return { ok: false, ajenaDe: estado.asignadoUserId as number };
+}
+
+/** «Esta consulta la tiene <nombre>», con el nombre leído fuera de la transacción. */
+export async function rechazoPorConsultaAjena(
+  workspaceId: string,
+  asignadoUserId: number,
+  personas: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> = personasDeLaBandeja,
+): Promise<{ ok: false; error: string }> {
+  const lista = await personas(workspaceId).catch(() => [] as PersonaDeLaBandeja[]);
+  const nombre = lista.find((p) => p.userId === asignadoUserId)?.nombre ?? "otra persona";
+  return no(`Esta consulta la tiene ${nombre}`);
+}
+
 /**
  * Lo que pasa con el chat cuando una persona le escribe al cliente desde el panel (texto o plantilla),
  * dentro de la transacción y con el candado ya tomado. Escribe el SISTEMA si corresponde y devuelve
- * el parche a sumar al `update` del chat:
- * - Consulta de evento libre en Disponibles: escribirle es tomarla como venta (igual que Tomar) y,
- *   como ya contestó, el plazo queda apagado.
- * - Consulta de evento de otra persona: el mensaje sale, pero no se la saca ni se toca su plazo.
- * - Lo demás: como siempre (si no era suyo, lo toma); si es suyo, se apaga el plazo.
+ * el parche a sumar al `update` del chat, y si después del envío hay que apagar el plazo de 24 h:
+ * - Consulta de evento libre en Disponibles: escribirle es tomarla como venta (igual que Tomar).
+ * - Consulta de evento tomada de Disponibles por otra persona (sólo llega acá el dueño o un
+ *   administrador, ver `consultaAjena`): el mensaje sale, pero no se la saca ni se toca su plazo.
+ * - Lo demás (también una consulta de evento de la responsable en modo RESPONSABLE): como siempre,
+ *   si no era suyo, lo toma.
+ * El plazo NO se apaga acá: se apaga recién cuando el envío salió (`apagarPlazoAlEnviar`), así un
+ * envío que falla no deja la consulta tomada y sin plazo.
  */
-export async function alEscribirDesdePanel(tx: Tx, workspaceId: string, chat: ChatFila, userId: number, nombre: string, ahora: Date): Promise<ParcheChat> {
+export async function alEscribirDesdePanel(
+  tx: Tx,
+  workspaceId: string,
+  chat: ChatFila,
+  userId: number,
+  nombre: string,
+  ahora: Date,
+): Promise<{ parche: ParcheChat; apagarPlazo: boolean }> {
   const estado = aEstado(chat);
   let regla: ReglaConAutor;
   if (esDisponible(estado)) {
     // Libre: no puede fallar por «ya la tomó» (no tiene a nadie asignado).
     const r = reglaTomarComoVenta(estado, userId, nombre, ahora, () => "otra persona");
     regla = "error" in r ? { parche: {} } : r;
-  } else if (estado.motivoPase === "EVENTO" && estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) {
+  } else if (tomadaPorOtraPersona(estado, userId)) {
     regla = { parche: {} };
   } else {
     regla = alResponderDesdePanel(estado, userId, nombre);
   }
   if (regla.sistema) await escribirSistema(tx, workspaceId, chat.id, regla.sistema.texto, ahora, regla.autorUserId);
   await asignarSiTomoComoVenta(tx, workspaceId, chat, regla, userId);
-  return { ...regla.parche, ...alResponderVendedora({ ...estado, ...regla.parche }, userId) };
+  const apagarPlazo = Object.keys(alResponderVendedora({ ...estado, ...regla.parche }, userId)).length > 0;
+  return { parche: regla.parche, apagarPlazo };
 }
 
-/** Quien tomó una consulta de evento la suelta: vuelve a Disponibles. */
+/**
+ * Quien tiene la consulta le escribió al cliente y el envío salió (ENVIADO o SIMULADO): se apaga el
+ * plazo de 24 h. Con el candado de fila y el chat releído (si en el medio la liberó el cron o la
+ * tomó otra persona, no hace nada). Nunca lanza.
+ */
+export async function apagarPlazoAlEnviar(workspaceId: string, chatId: string, userId: number): Promise<void> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const chat = await chatBloqueado(tx, workspaceId, chatId);
+      if (!chat) return;
+      const parche = alResponderVendedora(aEstado(chat), userId);
+      if (Object.keys(parche).length > 0) await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: parche });
+    });
+  } catch (e) {
+    console.error("[fotoffice][bandeja] no se pudo apagar el plazo de la consulta", detalleDeError(e));
+  }
+}
+
+/**
+ * Quien tomó una consulta de evento DE DISPONIBLES (`tomadoEn`) y la tiene la suelta: vuelve a
+ * Disponibles. En la misma transacción, los presupuestos del cliente sin pedido que eran de esa
+ * venta quedan sin vendedor/a, así los recibe quien la tome después.
+ */
 export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
   const userId = ctx.userId;
   if (userId === null) return no(MENSAJES_BANDEJA.sinPermiso);
@@ -190,10 +263,13 @@ export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): 
     ctx,
     chatId,
     (chat) => {
-      if (chat.asignadoUserId !== userId || chat.motivoPase !== "EVENTO") return { error: "Sólo quien tomó la consulta puede soltarla" };
+      if (chat.asignadoUserId !== userId || chat.motivoPase !== "EVENTO" || chat.tomadoEn == null) return { error: "Sólo quien tomó la consulta puede soltarla" };
       return { ...alSoltar(userId, ctx.userLabel), autorUserId: userId };
     },
     deps.ahora ?? new Date(),
+    async (tx, chat) => {
+      if (chat.clientId) await devolverPresupuestosSinPedido(tx, ctx.workspaceId, chat.clientId, chat.vendedorUserId ?? userId);
+    },
   );
 }
 
@@ -395,15 +471,18 @@ export async function responder(
   const previo = (tx: Tx | typeof prisma, chat: string) =>
     tx.fotofficeWaMensaje.findFirst({ where: { chatId: chat, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true, errorCodigo: true } });
 
-  let guardado: { mensajeId: string; waId: string; canal: Canal };
+  let guardado: { mensajeId: string; waId: string; canal: Canal; apagarPlazo: boolean };
   try {
-    const r = await prisma.$transaction(async (tx): Promise<Resultado<{ mensajeId: string; waId: string; canal: Canal }> | { ok: true; repetido: Resultado<RespuestaEnviada> }> => {
+    type Paso = Resultado<{ mensajeId: string; waId: string; canal: Canal; apagarPlazo: boolean }> | { ok: true; repetido: Resultado<RespuestaEnviada> } | ConsultaAjena;
+    const r = await prisma.$transaction(async (tx): Promise<Paso> => {
       const chat = await chatBloqueado(tx, ctx.workspaceId, chatId);
       if (!chat) return no(MENSAJES_BANDEJA.noExiste);
       const repetido = await previo(tx, chat.id);
       if (repetido) return { ok: true, repetido: respuestaDe(repetido, canalDe(chat)) };
+      const ajena = consultaAjena(ctx, chat, userId);
+      if (ajena) return ajena;
       if (!puedeResponderLibre(aEstado(chat), ahora)) return no(chat.canal === "INSTAGRAM" ? MENSAJES_BANDEJA.fueraDeVentanaInstagram : MENSAJES_BANDEJA.fueraDeVentana);
-      const parche = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId,
@@ -418,9 +497,9 @@ export async function responder(
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });
-      return { ok: true, mensajeId: m.id, waId: chat.waId, canal: canalDe(chat) };
+      return { ok: true, mensajeId: m.id, waId: chat.waId, canal: canalDe(chat), apagarPlazo };
     });
-    if (!r.ok) return r;
+    if (!r.ok) return "ajenaDe" in r ? rechazoPorConsultaAjena(ctx.workspaceId, r.ajenaDe, deps.personas) : r;
     if ("repetido" in r) return r.repetido;
     guardado = r;
   } catch (e) {
@@ -444,6 +523,8 @@ export async function responder(
 
   // Se actualiza apenas vuelve la API: el aviso de estado de Meta puede llegar enseguida.
   const persistido = (await guardarResultadoDelEnvio(guardado.mensajeId, envio, "no se pudo registrar el resultado del envío")) ?? { estadoEnvio: "PENDIENTE", errorCodigo: null };
+  // El plazo de 24 h se apaga sólo si el mensaje salió: si falló, la consulta sigue con su plazo.
+  if (envio.ok && guardado.apagarPlazo) await apagarPlazoAlEnviar(ctx.workspaceId, chatId, userId);
   return respuestaDe({ id: guardado.mensajeId, ...persistido }, guardado.canal);
 }
 

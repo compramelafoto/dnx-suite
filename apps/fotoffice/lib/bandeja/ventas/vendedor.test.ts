@@ -79,13 +79,30 @@ describe("cambiarVendedorDelPedido", () => {
     B.agregar("workspaceMembership", { workspaceId: "w2", userId: 9, role: "WORKSPACE_OWNER" });
   });
 
+  const modoDisponibles = () => B.agregar("fotofficeConsultaAjustes", { workspaceId: "w1", notifyEmail: true, createTask: true, consultasEventos: "DISPONIBLES" });
+
   it("el dueño o un administrador lo cambian por alguien del equipo o lo dejan sin vendedor/a, y se sincronizan las cuentas", async () => {
+    modoDisponibles();
     expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", 4)).toEqual({ ok: true });
     expect(pedido().vendedorUserId).toBe(4);
     expect(H.sincronizar).toHaveBeenCalledWith("w1");
     expect(await P.cambiarVendedorDelPedido(ADMIN, "ped-1", null)).toEqual({ ok: true });
     expect(pedido().vendedorUserId).toBeNull();
     expect(H.sincronizar).toHaveBeenCalledTimes(2);
+  });
+
+  it("I2: en modo RESPONSABLE no se le pone vendedor/a a un pedido que no tiene", async () => {
+    expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", 4)).toEqual({ ok: false, error: M.vendedorSinDisponibles });
+    expect(pedido().vendedorUserId).toBeNull();
+    expect(H.sincronizar).not.toHaveBeenCalled();
+  });
+
+  it("I2: en modo RESPONSABLE uno que ya tiene vendedor/a se puede cambiar o quitar", async () => {
+    pedido().vendedorUserId = 3;
+    expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", 4)).toEqual({ ok: true });
+    expect(pedido().vendedorUserId).toBe(4);
+    expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", null)).toEqual({ ok: true });
+    expect(pedido().vendedorUserId).toBeNull();
   });
 
   it("el resto del equipo no puede, aunque gestione pedidos", async () => {
@@ -95,6 +112,7 @@ describe("cambiarVendedorDelPedido", () => {
   });
 
   it("alguien que no es del equipo, un id raro o un pedido de otra institución no se aceptan", async () => {
+    modoDisponibles();
     expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", 9)).toEqual({ ok: false, error: M.vendedor });
     expect(await P.cambiarVendedorDelPedido(DUENO, "ped-1", 1.5)).toEqual({ ok: false, error: M.datosInvalidos });
     expect(await P.cambiarVendedorDelPedido(OTRO, "ped-1", 9)).toEqual({ ok: false, error: M.noExiste });

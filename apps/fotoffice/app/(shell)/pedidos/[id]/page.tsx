@@ -65,6 +65,7 @@ import { decimalArsToMinor } from "@/lib/membership/money";
 import { DigitalizacionDelPedido } from "@/components/digitalizacion/desde-el-trabajo";
 import { DIGITALIZACION_MODULE_KEY } from "@/lib/digitalizacion/constants";
 import { leerAjustes } from "@/lib/digitalizacion/servidor/grabaciones";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { entregaDelPedido, trabajosDeDigitalizacionDelPedido } from "@/lib/digitalizacion/servidor/trabajo";
 import { getModuleLevel } from "@/lib/permissions/module-access";
 import { hasLevel } from "@/lib/permissions/levels";
@@ -140,18 +141,22 @@ export default async function PedidoPage({
   if (!detalle) notFound();
 
   const gestiona = puedeGestionarPedidos(ctx);
-  // Vendedor/a de la venta de evento: lo ve y lo cambia sólo el dueño o un administrador.
+  // Vendedor/a de la venta de evento: lo ve y lo cambia sólo el dueño o un administrador, y sólo si
+  // las consultas de eventos van a Disponibles o el pedido ya tiene vendedor/a (en modo RESPONSABLE,
+  // elegir uno lo sacaría de la comisión de fotolibros sin darle la de evento). El servidor lo vuelve a exigir.
   const rolCanonico = normalizarRol(ctx.role);
   const eligeVendedor = gestiona && (rolCanonico === "OWNER" || rolCanonico === "ADMIN");
-  const [vendedores, vendedorActual] = eligeVendedor
+  const [equipoVendedor, vendedorActual, modoEventos] = eligeVendedor
     ? await Promise.all([
         equipoDelWorkspace(workspace.id).then((e) => e.map((m) => ({ userId: m.userId, nombre: m.nombre }))),
-        // `vendedorUserId` es columna nueva: el cliente de Prisma generado puede no conocerla todavía.
+        // `vendedorUserId` es columna nueva (cast); la migración tiene que estar aplicada antes del deploy.
         prisma.fotofficePedido
           .findFirst({ where: { id: detalle.id, workspaceId: workspace.id }, select: { vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect })
           .then((p) => ((p as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)),
+        leerAjustesConsultas(workspace.id).then((a) => a.consultasEventos),
       ])
-    : [null, null];
+    : [null, null, null];
+  const vendedores = equipoVendedor && (modoEventos === "DISPONIBLES" || vendedorActual !== null) ? equipoVendedor : null;
   const cancelado = detalle.estado === "CANCELADO";
   // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
   const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;

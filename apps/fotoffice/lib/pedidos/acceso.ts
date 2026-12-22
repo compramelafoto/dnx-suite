@@ -56,6 +56,7 @@ export const MENSAJES_PEDIDO = {
   menosQueImputado: "Una cuota con cobros no puede quedar por debajo de lo cobrado.",
   rubro: "Elegí un rubro de ingreso de Caja.",
   vendedor: "Esa persona no es del equipo.",
+  vendedorSinDisponibles: "El vendedor/a sólo se elige si las consultas de eventos quedan disponibles para el equipo (Configuración → Consultas).",
   cambio: "El pedido cambió mientras tanto. Volvé a abrirlo.",
   fallo: "No se pudo guardar el pedido.",
 } as const;

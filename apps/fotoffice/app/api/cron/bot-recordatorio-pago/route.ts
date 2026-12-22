@@ -28,6 +28,9 @@ export async function POST(request: Request) {
   if (!autorizado(request)) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
+  // Bandeja: las consultas de evento tomadas y sin respuesta en 24 h vuelven a Disponibles. Va primero
+  // y fuera del `try` (nunca lanza): un error en otra tarea no puede dejar consultas tomadas para siempre.
+  const liberadas = await liberarVencidas(new Date());
   try {
     const reporte = await recordarPagosPendientes();
     const anuncios = await recordarConsultasDeAnuncio();
@@ -35,12 +38,10 @@ export async function POST(request: Request) {
     const campanas = await reintentarAnuncios();
     // Puntos de recepción: recordar al grupo las coordinaciones sin respuesta (nunca lanza).
     const puntos = await recordarCoordinaciones();
-    // Bandeja: las consultas de evento tomadas y sin respuesta en 24 h vuelven a Disponibles.
-    const liberadas = await liberarVencidas(new Date());
     return NextResponse.json({ ok: true, ...reporte, anuncios, campanas, puntos: puntos.recordadas, puntosFallidos: puntos.fallidas, liberadas });
   } catch (error) {
     console.error("[fotoffice][whatsapp] fallaron los recordatorios de pago", { detalle: sanitizeError(error) });
-    return NextResponse.json({ ok: false, error: "fallaron los recordatorios" }, { status: 500 });
+    return NextResponse.json({ ok: false, error: "fallaron los recordatorios", liberadas }, { status: 500 });
   }
 }
 

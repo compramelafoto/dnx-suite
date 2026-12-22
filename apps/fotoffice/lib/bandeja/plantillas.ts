@@ -2,8 +2,20 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { leerTokenWhatsapp } from "@/lib/integrations/whatsapp/credentials";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
-import { alEscribirDesdePanel, canalDe, chatBloqueado, guardarResultadoDelEnvio, type Resultado, type RespuestaEnviada } from "./acciones";
+import {
+  alEscribirDesdePanel,
+  apagarPlazoAlEnviar,
+  canalDe,
+  chatBloqueado,
+  consultaAjena,
+  guardarResultadoDelEnvio,
+  rechazoPorConsultaAjena,
+  type ConsultaAjena,
+  type Resultado,
+  type RespuestaEnviada,
+} from "./acciones";
 import { leerConexion, type Conexion } from "./conexion";
+import type { PersonaDeLaBandeja } from "./equipo";
 import { enviarPlantilla } from "./plantilla-meta";
 import { armarTexto, paraElegir, parsearPlantillas, validarValores, type DatosParaSugerir, type PlantillaDisponible, type PlantillaParaElegir } from "./plantillas-puro";
 import { detalleDeError } from "./registro";
@@ -122,13 +134,14 @@ export async function plantillasDelChat(ctx: CtxBandeja, chatId: string, deps: D
 
 export type EntradaPlantilla = { nombre: unknown; idioma: unknown; valores: unknown; boton?: unknown };
 
-type DepsEnvio = DepsLista & { enviar?: typeof enviarPlantilla; ahora?: number };
+type DepsEnvio = DepsLista & { enviar?: typeof enviarPlantilla; ahora?: number; personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> };
 
 /**
  * Manda una plantilla aprobada desde el panel. Sirve dentro y fuera de la ventana de 24 h (fuera es
  * la única forma de escribir). Valida que la plantilla siga aprobada y los valores, toma el chat
  * si hace falta (queda un SISTEMA), deja el mensaje PENDIENTE y recién afuera de la transacción
- * llama a Meta. Un reintento con el mismo `clientToken` no manda dos veces.
+ * llama a Meta. Sobre una consulta tomada de Disponibles por otra persona, sólo el dueño o un
+ * administrador pueden mandarla (ver `consultaAjena`). Un reintento con el mismo `clientToken` no manda dos veces.
  */
 export async function enviarPlantillaDesdePanel(
   ctx: CtxBandeja,
@@ -163,16 +176,18 @@ export async function enviarPlantillaDesdePanel(
   const previo = (chat: string) =>
     prisma.fotofficeWaMensaje.findFirst({ where: { chatId: chat, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true, errorCodigo: true } });
 
-  let guardado: { mensajeId: string; waId: string };
+  let guardado: { mensajeId: string; waId: string; apagarPlazo: boolean };
   try {
-    type Paso = { ok: false; error: string } | { ok: true; repetido: RespuestaEnviada } | { ok: true; mensajeId: string; waId: string };
+    type Paso = { ok: false; error: string } | ConsultaAjena | { ok: true; repetido: RespuestaEnviada } | { ok: true; mensajeId: string; waId: string; apagarPlazo: boolean };
     const r = await prisma.$transaction(async (tx): Promise<Paso> => {
       const chat = await chatBloqueado(tx, ctx.workspaceId, chatId);
       if (!chat) return no(MENSAJES_BANDEJA.noExiste);
       if (canalDe(chat) !== "WHATSAPP") return no(MENSAJES_PLANTILLAS.soloWhatsapp);
       const repetido = await tx.fotofficeWaMensaje.findFirst({ where: { chatId: chat.id, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true } });
       if (repetido) return { ok: true, repetido: { mensajeId: repetido.id, estadoEnvio: repetido.estadoEnvio } };
-      const parche = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
+      const ajena = consultaAjena(ctx, chat, userId);
+      if (ajena) return ajena;
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId, autorLabel: ctx.userLabel,
@@ -188,9 +203,9 @@ export async function enviarPlantillaDesdePanel(
           ...(ahora.getTime() > chat.ultimoMensajeEn.getTime() ? { ultimoMensajeEn: new Date(ahora.getTime() + 1), ...vistaPreviaDe(texto, "TEXTO") } : {}),
         },
       });
-      return { ok: true, mensajeId: m.id, waId: chat.waId };
+      return { ok: true, mensajeId: m.id, waId: chat.waId, apagarPlazo };
     });
-    if (!r.ok) return r;
+    if (!r.ok) return "ajenaDe" in r ? rechazoPorConsultaAjena(ctx.workspaceId, r.ajenaDe, deps.personas) : r;
     if ("repetido" in r) return { ok: true, ...r.repetido };
     guardado = r;
   } catch (e) {
@@ -209,6 +224,8 @@ export async function enviarPlantillaDesdePanel(
     envio = { ok: false as const, codigo: "INTERNO" };
   }
   const persistido = (await guardarResultadoDelEnvio(guardado.mensajeId, envio, "no se pudo registrar el resultado de la plantilla")) ?? { estadoEnvio: "PENDIENTE", errorCodigo: null };
+  // El plazo de 24 h se apaga sólo si la plantilla salió: si falló, la consulta sigue con su plazo.
+  if (envio.ok && guardado.apagarPlazo) await apagarPlazoAlEnviar(ctx.workspaceId, chatId, userId);
   if (persistido.estadoEnvio === "FALLO") return no(persistido.errorCodigo === "SIN_TOKEN" ? MENSAJES_BANDEJA.sinToken : MENSAJES_BANDEJA.falloEnvio);
   if (persistido.estadoEnvio === "PENDIENTE") return { ok: true, mensajeId: guardado.mensajeId, estadoEnvio: "PENDIENTE", aviso: MENSAJES_BANDEJA.noConfirmado };
   return { ok: true, mensajeId: guardado.mensajeId, estadoEnvio: persistido.estadoEnvio };

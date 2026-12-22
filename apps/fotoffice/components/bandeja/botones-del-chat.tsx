@@ -9,7 +9,7 @@ export type PersonaParaDerivar = { userId: number; nombre: string };
 
 /**
  * Acciones del encabezado del chat: Tomar (atajo para uno mismo), «Derivar a…» (una persona con
- * Gestionar o el bot), Soltar (quien tiene una consulta de evento la devuelve a Disponibles),
+ * Gestionar o el bot), Soltar (quien tomó de Disponibles una consulta de evento la devuelve ahí),
  * Resolver y el menú ⋯ (que el bot no atienda el número). Sólo se dibuja para quien puede operar;
  * el servidor lo vuelve a exigir.
  */
@@ -20,7 +20,7 @@ export function BotonesDelChat({
   estado,
   atiendeElBot,
   botExcluido,
-  motivoPase,
+  tomadaDeDisponibles,
   personas,
 }: {
   chatId: string;
@@ -29,7 +29,8 @@ export function BotonesDelChat({
   estado: "BOT" | "HUMANO" | "RESUELTO";
   atiendeElBot: boolean;
   botExcluido: boolean;
-  motivoPase: string | null;
+  /** Consulta de evento tomada de Disponibles: sólo ésas se pueden Soltar (en modo RESPONSABLE, no). */
+  tomadaDeDisponibles: boolean;
   personas: PersonaParaDerivar[];
 }) {
   const router = useRouter();
@@ -87,7 +88,7 @@ export function BotonesDelChat({
             </button>
           </div>
         </details>
-        {esMio && motivoPase === "EVENTO" ? (
+        {esMio && tomadaDeDisponibles ? (
           <button
             type="button"
             className="fo-btn fo-btn-secondary text-sm"
