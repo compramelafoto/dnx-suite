@@ -176,7 +176,8 @@ async function crearTareasDeEtapa(
   vencimiento?: (dias: number) => Date,
 ): Promise<void> {
   const modelos = await tx.fotofficeStageTaskTemplate.findMany({
-    where: { stageId, stage: { circuit: { workspaceId: ctx.workspaceId } } },
+    // Las ancladas a otra cosa (fecha del evento, aniversario…) las crea «Mi día» (`lib/mi-dia/sincronizar.ts`).
+    where: { stageId, ancla: "ETAPA", stage: { circuit: { workspaceId: ctx.workspaceId } } },
     select: { title: true, days: true, required: true },
     orderBy: { order: "asc" },
   });

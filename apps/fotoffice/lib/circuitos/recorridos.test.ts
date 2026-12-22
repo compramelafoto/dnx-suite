@@ -97,6 +97,12 @@ describe("iniciarRecorrido", () => {
     expect(B.transacciones.at(-1)?.opciones).toEqual({ timeout: 15_000 });
   });
 
+  it("al entrar a la etapa sólo crea las tareas modelo ancladas a la etapa («Mi día» crea las demás)", async () => {
+    B.agregar("fotofficeStageTaskTemplate", { id: "m-ev", stageId: "s1", title: "Confirmar horarios", days: -7, order: 2, ancla: "EVENTO" });
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, CONSULTA);
+    expect(tareas(journeyId).map((x) => x.title)).toEqual(["Llamar", "Mandar catálogo"]);
+  });
+
   it("es idempotente: dos veces devuelve el mismo recorrido sin duplicar nada", async () => {
     const a = await R.iniciarRecorrido(EQUIPO, CONSULTA);
     const b = await R.iniciarRecorrido(SISTEMA, CONSULTA);
