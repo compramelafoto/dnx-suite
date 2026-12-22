@@ -8,13 +8,37 @@
 const ENLACE =
   /(?<![\p{L}\p{N}@._-])(?:https?:\/\/|www\.|(?=(?:[a-z0-9-]+\.)+[a-z]{2,}\/))[^\s<>"']+/giu;
 // También los mal escritos: sin «.com», con espacios junto a la «@» o coma por punto.
+// Con espacios se exige la terminación («son 3 @ 500» no es un correo).
+const USUARIO = String.raw`[\p{L}\p{M}\p{N}._%+-]+`;
+const DOMINIO = String.raw`[\p{L}\p{M}\p{N}-]+`;
+const TERMINACION = String.raw`(?:(?:(?: {1,2}[.,] {0,2}|[.,] {1,2})(?:com|net|org|ar)(?![\p{L}\p{N}])|[.,]${DOMINIO}))`;
 // El «lookbehind» hace que se pruebe una sola vez por palabra (sin costo cuadrático).
-const CORREO =
-  /(?<![\p{L}\p{M}\p{N}._%+-])[\p{L}\p{M}\p{N}._%+-]+ {0,2}@ {0,2}[\p{L}\p{M}\p{N}-]+(?:(?: {1,2}[.,] {0,2}|[.,] {1,2})(?:com|net|org|ar)(?![\p{L}\p{N}])|[.,][\p{L}\p{M}\p{N}-]+)*/giu;
+const CORREO = new RegExp(
+  String.raw`(?<![\p{L}\p{M}\p{N}._%+-])${USUARIO}(?:@${DOMINIO}${TERMINACION}*` +
+    String.raw`|(?: {1,2}@ {0,2}| {0,2}@ {1,2})${DOMINIO}${TERMINACION}+)`,
+  "giu",
+);
 
-// Lo que viene pegado a un número de pedido y en realidad es un teléfono.
-const NO_ES_TELEFONO = String.raw`(?!\d)(?![-. ]{0,3}(?:\d{6}|(?:\d{2,4}[-. ]){1,2}\d{4}(?!\d)))`;
-const NUMERO_DE_PEDIDO = String.raw`\d{1,7}${NO_ES_TELEFONO}`;
+// Lo que puede haber entre los grupos de un teléfono.
+const SEPARADORES = String.raw`[ .()/_|*-]*`;
+// Exactamente `n` cifras o más a continuación, separadas como en un teléfono.
+const siguen = (n: number) => `(?:${SEPARADORES}\\d){${n}}`;
+// El número que sigue a «pedido» no se protege si junto con lo que viene arma un
+// teléfono (2 a 4 cifras primero y 8 o más en total).
+const NUMERO_SOLO =
+  "(?:" +
+  [
+    // Salvo que lo que viene sea una cantidad («1200 fotos») u otro número completo.
+    String.raw`\d{1,7}(?= \d{1,4} (?:fotos|copias)(?!\p{L}))`,
+    String.raw`\d{1,7}(?=(?: - | ?, ?| y | e )${siguen(8)})`,
+    String.raw`\d(?!\d)`,
+    String.raw`\d{5,7}(?!\d)`,
+    ...[2, 3, 4].map((n) => String.raw`\d{${n}}(?!\d|${siguen(8 - n)}| ?, ?\d{6})`),
+  ].join("|") +
+  ")";
+const ITEM = String.raw`\d{4,7}(?!\d)`;
+// Una lista sólo si todos tienen de 4 a 7 cifras; si no, un único número.
+const NUMEROS_DE_PEDIDO = String.raw`(?:${ITEM}(?:(?: ?, ?| y | e | - )${ITEM})+|${NUMERO_SOLO})`;
 
 // Montos con «$», números de pedido y álbum, fechas y horas: ninguna regla numérica los toca.
 const INTOCABLE = new RegExp(
@@ -23,7 +47,7 @@ const INTOCABLE = new RegExp(
       // Sólo miles con punto y centavos con coma: «$45000,3415551234» no protege el teléfono.
       String.raw`\$ {0,3}(?:\d{1,3}(?:\.\d{3}(?!\d))+|\d+)(?:,\d{1,2}(?!\d))?`,
       String.raw`(?<!\p{L})(?:pedidos?|[aá]lbum(?:es)?)(?!\p{L}) ?[#:]? ?(?:n(?:ro|[°º])\.? ?)?` +
-        `${NUMERO_DE_PEDIDO}(?:(?: ?[,/-] ?| y | e )${NUMERO_DE_PEDIDO})*`,
+        NUMEROS_DE_PEDIDO,
       String.raw`(?<!\d)(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])(?![-.]?\d)`,
       String.raw`(?<!\d)(?:0?[1-9]|[12]\d|3[01])\/(?:0?[1-9]|1[0-2])(?:\/(?:\d{4}|\d{2}))?(?!\d)`,
       // Con guiones sólo con año de cuatro cifras: «15-12-34-56» es un teléfono.
@@ -45,14 +69,15 @@ const DOCUMENTO_CON_ETIQUETA = new RegExp(
 );
 // Con etiqueta alcanza con 6 cifras, aunque estén en dos renglones.
 const TELEFONO_CON_ETIQUETA = new RegExp(
-  String.raw`(?<!\p{L})((?:tel[eé]fono|tel|celular|cel|whatsapp|wsp|fijo)(?!\p{L})${CONECTOR})` +
-    String.raw`\+?\(?\d(?:[\s().\/_-]{0,3}\d){5,}`,
+  String.raw`(?<!\p{L})((?:tel[eé]fono|tel|celular|celu|cel|whatsapp|whats|wsap|wsp|wpp|wa|fijo)(?!\p{L})${CONECTOR})` +
+    String.raw`\+?\(?\d(?:[\s().\/_|*-]{0,3}\d){5,}`,
   "giu",
 );
 const CUIT = /(?<!\d)(?:20|23|24|27|30|33|34)[ .,-]?\d{8}[ .,-]?\d(?!\d)/g;
 const DNI_CON_PUNTOS = /(?<!\d|\d\.)\d{1,2}\.\d{3}\.\d{3}(?!\d|\.\d)/g;
 // «341, 5551234». La coma no se suma a `TANDA`: uniría listas como «8916, 8917».
-const AREA_COMA_NUMERO = /(?<!\d)\(?\d{2,4}\)? ?, ?\d{6,8}(?!\d)/g;
+// No vale si el primero es un año o si lo que sigue son pesos.
+const AREA_COMA_NUMERO = /(?<!\d)(?!20\d\d ?,)\(?\d{2,4}\)? ?, ?\d{6,8}(?!\d| ?pesos)/gi;
 // Tanda de cifras con los separadores típicos de un teléfono (sin saltos de línea).
 const TANDA = /\+?\(?\d(?:[ .()/_|*-]*\d)*/g;
 
@@ -70,7 +95,33 @@ function taparEnlace(enlace: string): string {
   return `[enlace a ${host}]${enlace.slice(fin)}`;
 }
 
+/**
+ * «_», «|» y «*» también numeran archivos y fotos: sólo unen un teléfono si el
+ * primer grupo es como un área, el total da de 10 a 13 cifras y no es una fecha
+ * ni una lista de números del mismo largo.
+ */
+function unenTelefono(tanda: string): boolean {
+  const grupos: string[] = tanda.match(/\d+/g) ?? [];
+  const total = grupos.join("").length;
+  const parejos = grupos.every((g) => g.length === grupos[0].length);
+  return (
+    grupos[0].length >= 2 &&
+    grupos[0].length <= 4 &&
+    total >= 10 &&
+    total <= 13 &&
+    !parejos &&
+    !/^\D*20\d\d_/.test(tanda)
+  );
+}
+
 function taparTanda(tanda: string): string {
+  if (/[_|*]/.test(tanda) && !unenTelefono(tanda)) {
+    // Cada pedazo se mira por separado.
+    return tanda
+      .split(/([_|*]+)/)
+      .map((parte, i) => (i % 2 === 1 ? parte : parte.replace(TANDA, taparTanda)))
+      .join("");
+  }
   const cifras = tanda.replace(/\D/g, "").length;
   if (cifras < 8) return tanda;
   // Un «(» suelto es puntuación del texto, no parte del número.
@@ -101,6 +152,7 @@ function taparNumeros(texto: string): string {
 function unificar(texto: string): string {
   return texto
     .normalize("NFC")
+    .replace(/[\t\v\f]/g, " ")
     .replace(/\p{Cf}/gu, "")
     .replace(/[\p{Pd}\u2212]/gu, "-")
     .replace(/\p{Zs}/gu, " ");

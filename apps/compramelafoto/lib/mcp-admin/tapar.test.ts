@@ -192,6 +192,67 @@ describe("taparDatos", () => {
     eq(taparDatos("pedido 8916 - 341 5551234"), "pedido 8916 - [teléfono]");
   });
 
+  it("las tabulaciones también separan grupos de un teléfono", () => {
+    for (const t of ["341\t5551234", "341\t555\t1234", "+54\t9\t341\t5551234"]) {
+      eq(taparDatos(t), "[teléfono]", JSON.stringify(t));
+    }
+    eq(taparDatos("$\t45000000"), "$ 45000000");
+  });
+
+  it("«pedido» no protege un teléfono partido en grupos", () => {
+    for (const t of [
+      "341 - 555 - 1234",
+      "341/555/1234",
+      "341 (555) 1234",
+      "341 5551 234",
+      "341 5 551234",
+      "341, 5551234",
+    ]) {
+      eq(taparDatos(`pedido ${t}`), "pedido [teléfono]", t);
+    }
+  });
+
+  it("protege el número de pedido y las listas de números de 4 a 7 cifras", () => {
+    for (const t of [
+      "pedido 8916",
+      "pedido nº 8916",
+      "pedido 123456 15x21",
+      "pedidos 8916, 8917 y 8920",
+      "pedidos 8916 - 8917",
+      "pedidos 123456 - 123457",
+      "álbum 1901",
+      "pedido 8916 14/12/2026",
+    ]) {
+      eq(taparDatos(t), t);
+    }
+  });
+
+  it("una «@» suelta sin terminación no es un correo", () => {
+    for (const t of ["son 3 @ 500 c/u", "nos vemos @ 10hs", "precio @ foto"]) {
+      eq(taparDatos(t), t);
+    }
+  });
+
+  it("no une numeraciones de archivos o fotos con «_» o «|»", () => {
+    for (const t of ["fotos 4521_4522", "foto 4521 | 4522 | 4523", "el archivo 2026_12_14_001"]) {
+      eq(taparDatos(t), t);
+    }
+    eq(taparDatos("+54_9_341_5551234"), "[teléfono]");
+  });
+
+  it("no toma un año o un importe en pesos como área y número", () => {
+    for (const t of ["en 2026, 1250000 pesos", "se cobró 500, 1500000 pesos"]) {
+      eq(taparDatos(t), t);
+    }
+  });
+
+  it("reconoce más etiquetas de celular", () => {
+    for (const e of ["celu", "wpp", "wsap", "whats", "wa"]) {
+      eq(taparDatos(`mi ${e} es 4551234`), `mi ${e} es [teléfono]`, e);
+    }
+    eq(taparDatos("wpp 4551234"), "wpp [teléfono]");
+  });
+
   it("termina rápido con textos enormes", () => {
     const inicio = Date.now();
     for (const t of [
@@ -204,6 +265,9 @@ describe("taparDatos", () => {
       "www." + ".".repeat(50_000) + "a",
       "a@".repeat(25_000),
       "pedidos 1" + ", 1".repeat(16_000),
+      "pedidos 1234" + ", 1234".repeat(8_000),
+      "pedido 1234" + " ".repeat(50_000),
+      "1_".repeat(25_000),
     ]) {
       taparDatos(t, "Ana Pérez");
     }
