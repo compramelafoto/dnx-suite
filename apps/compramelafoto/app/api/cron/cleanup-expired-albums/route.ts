@@ -10,7 +10,7 @@ export const maxDuration = 800;
 /** Deja de empezar trabajo 100 s antes del corte de Vercel, para cerrar en orden. */
 const TIME_BUDGET_MS = (maxDuration - 100) * 1000;
 
-const CLEANUP_BUILD_VERSION = "caras-a-ritmo-de-amazon-v5";
+const CLEANUP_BUILD_VERSION = "caras-inexistentes-v6";
 
 /**
  * GET /api/cron/cleanup-expired-albums
