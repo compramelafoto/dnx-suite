@@ -19,16 +19,29 @@ test("la limpieza de impresiones borra lo que se subió sólo para imprimir", ()
   assert.equal(isPrintOnlyFileKey("print-orders/9/abc.jpg"), true);
 });
 
+const AHORA = new Date("2026-12-22T12:00:00Z");
+const HACE_45_DIAS = new Date("2026-11-07T12:00:00Z");
+
 test("un álbum escolar queda afuera por modo, por escuela o por tipo, y el tipo vacío no excluye", () => {
-  assert.deepEqual(purgeableAlbumWhere([]), {
-    mode: { not: "SCHOOL" },
-    schoolId: null,
-    OR: [{ type: null }, { type: { not: "SCHOOL" } }],
+  const where = purgeableAlbumWhere([], AHORA);
+  assert.deepEqual(where.mode, { not: "SCHOOL" });
+  assert.equal(where.schoolId, null);
+  assert.deepEqual(where.AND[0], { OR: [{ type: null }, { type: { not: "SCHOOL" } }] });
+});
+
+test("un álbum que todavía vende queda afuera: venta paga o reactivación reciente, o vencimiento futuro", () => {
+  const where = purgeableAlbumWhere([], AHORA);
+  assert.deepEqual(where.orders, {
+    none: { status: "PAID", createdAt: { gte: HACE_45_DIAS } },
   });
+  assert.deepEqual(where.AND[1], {
+    OR: [{ reactivatedAt: null }, { reactivatedAt: { lt: HACE_45_DIAS } }],
+  });
+  assert.deepEqual(where.expiresAt, { lte: AHORA });
 });
 
 test("los álbumes excluidos a mano quedan afuera", () => {
-  assert.deepEqual(purgeableAlbumWhere([104, 128]).id, { notIn: [104, 128] });
+  assert.deepEqual(purgeableAlbumWhere([104, 128], AHORA).id, { notIn: [104, 128] });
 });
 
 test("una cara que Amazon ya no tiene cuenta como borrada; una asociada a un usuario no", () => {

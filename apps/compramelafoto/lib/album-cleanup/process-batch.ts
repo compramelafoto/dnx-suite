@@ -114,7 +114,7 @@ export async function enqueueExpiredAlbums(
 ): Promise<number> {
   const albums = await prisma.album.findMany({
     where: {
-      ...purgeableAlbumWhere(excludedAlbumIds),
+      ...purgeableAlbumWhere(excludedAlbumIds, now),
       firstPhotoDate: { not: null },
       isHidden: true,
       // BLOCKED_PRINT vuelve a la cola: si el pedido de impresión sigue activo, se frena otra vez.
@@ -316,7 +316,7 @@ export async function processAlbumCleanupBatch(
 
   const candidates = await prisma.album.findMany({
     where: {
-      ...purgeableAlbumWhere(config.excludedAlbumIds),
+      ...purgeableAlbumWhere(config.excludedAlbumIds, now),
       cleanupStatus: { in: ["PENDING", "PROCESSING"] },
     },
     orderBy: [{ cleanupPendingAt: "asc" }, { id: "asc" }],

@@ -31,17 +31,27 @@ export const LOOKS_LIKE_SCHOOL_ALBUM_IDS: readonly number[] = [
   765, 852, 858, 878, 954, 955, 1001, 1052, 1124, 1205, 1211, 1228, 1241, 1250, 1276, 1288, 1290,
 ];
 
+/** Una venta paga o una reactivación dentro de este plazo indica que el álbum sigue vendiendo. */
+const STILL_SELLING_DAYS = 45;
+
 /**
- * Álbumes cuyos archivos se pueden purgar: ni escolares ni excluidos a mano.
+ * Álbumes cuyos archivos se pueden purgar: ni escolares, ni excluidos a mano, ni los que
+ * todavía están vendiendo.
  *
  * El tipo vacío se pide aparte porque en la base `NULL <> 'SCHOOL'` no es verdadero: sin
  * eso quedarían afuera casi todos los álbumes, que no tienen tipo.
  */
-export function purgeableAlbumWhere(excludedAlbumIds: readonly number[]) {
+export function purgeableAlbumWhere(excludedAlbumIds: readonly number[], now: Date) {
+  const sellingSince = new Date(now.getTime() - STILL_SELLING_DAYS * 86_400_000);
   return {
     mode: { not: "SCHOOL" as const },
     schoolId: null,
-    OR: [{ type: null }, { type: { not: "SCHOOL" as const } }],
+    expiresAt: { lte: now },
+    orders: { none: { status: "PAID" as const, createdAt: { gte: sellingSince } } },
+    AND: [
+      { OR: [{ type: null }, { type: { not: "SCHOOL" as const } }] },
+      { OR: [{ reactivatedAt: null }, { reactivatedAt: { lt: sellingSince } }] },
+    ],
     ...(excludedAlbumIds.length > 0 ? { id: { notIn: [...excludedAlbumIds] } } : {}),
   };
 }
