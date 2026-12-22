@@ -9,6 +9,7 @@ import { resolverEnlaceDeInvitacion } from "@/lib/coverages/acceso-por-enlace-se
 import { estadoDeLaBaja, textosDeLaBaja } from "@/lib/coverages/baja-voluntario";
 import { horarioDelRol } from "@/lib/coverages/convocatoria-en-palabras";
 import { loadMyAssignment } from "@/lib/coverages/repository";
+import { enlaceParaSubir } from "@/lib/coverages/subida-del-voluntario-server";
 import {
   ASSIGNMENT_LIVE_STATUSES,
   assignmentStatusLabel,
@@ -114,6 +115,18 @@ export default async function PortalInvitacionPage({
     coverageStatus: coverage.status,
     empieza,
     ahora: new Date(),
+  });
+
+  /**
+   * El enlace con el que sube sus fotos, si le corresponde.
+   *
+   * Va contra SmugMug, así que puede tardar o fallar; devuelve el motivo en vez de tirar, y la
+   * pantalla simplemente no muestra la sección. Ver `subida-del-voluntario-server.ts`.
+   */
+  const subida = await enlaceParaSubir({
+    workspaceId: enlace.workspaceId,
+    assignmentId: asignacion.id,
+    estadoDeLaAsignacion: asignacion.status,
   });
 
   const base = appUrl();
@@ -232,6 +245,35 @@ export default async function PortalInvitacionPage({
             enlaceGoogle={enlaceGoogleCalendar(evento)}
             enlaceIcs={`/portal/coberturas/asignacion/${asignacion.id}/calendario`}
           />
+        </section>
+      ) : null}
+
+      {/**
+       * Subir las fotos: el enlace va directo a SmugMug.
+       *
+       * No pasan por FotOffice a propósito. El navegador no puede subirle a SmugMug desde nuestra
+       * pantalla (lo rechaza antes de empezar), así que la alternativa sería guardarlas primero en
+       * nuestro depósito y mandarlas después: dos viajes por la red y lugar ocupado mientras
+       * esperan. Con el enlace de invitados de SmugMug la foto hace un solo viaje.
+       */}
+      {subida.mostrar ? (
+        <section className="fo-card space-y-3 p-5">
+          <h2 className="text-base font-semibold">Subí tus fotos</h2>
+          <p className="text-sm leading-relaxed">
+            Cuando las tengas listas, subilas desde acá. El enlace abre la galería de esta
+            actividad y no te pide usuario ni contraseña: entrás y arrastrás las fotos.
+          </p>
+          <a
+            className="fo-btn fo-btn-primary min-h-11 w-full text-sm"
+            href={subida.enlace}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Subir mis fotos
+          </a>
+          <p className="text-xs text-[var(--fo-muted)]">
+            Vas a poder agregar fotos. Las que subieron los demás no las ves ni las podés borrar.
+          </p>
         </section>
       ) : null}
 

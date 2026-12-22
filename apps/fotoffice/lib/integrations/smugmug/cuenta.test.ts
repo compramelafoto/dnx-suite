@@ -164,6 +164,7 @@ describe("albumesDeCarpeta", () => {
         urlPath: "/ONGs/Banco/Colecta-2019",
         cantidadDeFotos: 142,
         privacidad: "Unlisted",
+        uploadKey: null,
       },
     ]);
   });

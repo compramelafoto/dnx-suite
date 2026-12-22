@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { borrarAlbumVacio, crearAlbum, crearCarpeta, leerAlbum } from "./albumes";
+import {
+  borrarAlbumVacio,
+  crearAlbum,
+  crearCarpeta,
+  leerAlbum,
+  ponerClaveDeSubida,
+} from "./albumes";
 
 const CRED = {
   consumerKey: "clave-app",
@@ -138,6 +144,7 @@ describe("crearAlbum", () => {
       urlPath: "/ONGs/Banco/Jornada",
       cantidadDeFotos: 0,
       privacidad: "Unlisted",
+      uploadKey: null,
     });
   });
 
@@ -267,5 +274,51 @@ describe("borrarAlbumVacio", () => {
       fetch: async () => json({ Message: "caído" }, 500),
     });
     expect(r).toEqual({ ok: false, motivo: "SIN_CONEXION", detalle: "caído" });
+  });
+});
+
+describe("ponerClaveDeSubida", () => {
+  it("le pone la clave al álbum y la devuelve", async () => {
+    const pedidos: { metodo: string; url: string; cuerpo: unknown }[] = [];
+    const r = await ponerClaveDeSubida("AbCdEf", "hola1234hola1234", CRED, {
+      fetch: async (url, init) => {
+        pedidos.push({
+          metodo: String(init?.method),
+          url: String(url),
+          cuerpo: init?.body ? JSON.parse(String(init.body)) : null,
+        });
+        return json({ Response: { Album: { AlbumKey: "AbCdEf", UploadKey: "hola1234hola1234" } } });
+      },
+    });
+
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0].metodo).toBe("PATCH");
+    expect(pedidos[0].url).toContain("/album/AbCdEf");
+    expect(pedidos[0].cuerpo).toEqual({ UploadKey: "hola1234hola1234" });
+    expect(r).toEqual({ ok: true, uploadKey: "hola1234hola1234" });
+  });
+
+  /**
+   * Que SmugMug no deje poner la clave no puede voltear la creación del álbum: el álbum sirve
+   * igual, sólo que el voluntario sube por donde subía antes. Por eso devuelve el fallo en vez de
+   * tirar una excepción.
+   */
+  it("avisa el fallo sin romper cuando SmugMug lo rechaza", async () => {
+    const r = await ponerClaveDeSubida("AbCdEf", "clave", CRED, {
+      fetch: async () => json({ Message: "no" }, 400),
+    });
+    expect(r).toEqual({ ok: false, motivo: "RECHAZADO", detalle: "no" });
+  });
+
+  it("no manda nada si la clave viene vacía", async () => {
+    let llamadas = 0;
+    const r = await ponerClaveDeSubida("AbCdEf", "   ", CRED, {
+      fetch: async () => {
+        llamadas += 1;
+        return json({});
+      },
+    });
+    expect(llamadas).toBe(0);
+    expect(r).toEqual({ ok: false, motivo: "RECHAZADO", detalle: null });
   });
 });
