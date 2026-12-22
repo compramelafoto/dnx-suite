@@ -83,6 +83,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "members",
   // La cuenta corriente de cada persona del equipo (lib/cuentas).
   "mi-cuenta",
+  // «Mi día»: la pantalla de trabajo diario de cada persona del equipo (app/(shell)/mi-dia).
+  "mi-dia",
   "onboarding",
   "pedidos",
   // Polaroid: el diseñador de polaroids (lib/polaroid).
