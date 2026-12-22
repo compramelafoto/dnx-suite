@@ -15,6 +15,8 @@ import { crearProyectosDelPedido, proyectosEncendidos } from "@/lib/proyectos/cr
 import { lockStockRows } from "@/lib/sales/stock-lock";
 import { applyStockMovement } from "@/lib/sales/variant-stock";
 import { aplicarConsumo, consumosPendientesDeDevolver, devolverConsumos, planificarConsumo } from "@/lib/stock/consumo-servidor";
+import { normalizarRol } from "@/lib/access/roles";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { nombreDeContacto } from "./nombre-contacto";
 import { MENSAJES_PEDIDO, puedeGestionarPedidos, puedeVerPedidos, veCostosDePedido, type CtxPedidos } from "./acceso";
 import { rubroIngresoPorOmision } from "./ajustes";
@@ -151,6 +153,15 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
     entityId: id,
     fecha: d.ahora,
   });
+  // Venta de evento: el vendedor/a pasa del presupuesto al pedido (aunque el chat ya se haya
+  // liberado). Un pedido sin presupuesto no tiene. `vendedorUserId` es columna nueva (cast);
+  // la migración tiene que estar aplicada antes del deploy.
+  const vendedorUserId = d.presupuestoId
+    ? (((await tx.fotofficePresupuesto.findFirst({
+        where: { id: d.presupuestoId, workspaceId: d.workspaceId },
+        select: { vendedorUserId: true } as unknown as Prisma.FotofficePresupuestoSelect,
+      })) as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)
+    : null;
   await tx.fotofficePedido.create({
     data: {
       id,
@@ -169,10 +180,11 @@ export async function insertarPedido(tx: Tx, d: DatosPedidoNuevo): Promise<{ id:
       eventLabel: d.eventLabel,
       incomeCategoryId: d.incomeCategoryId,
       ownerUserId: d.ownerUserId,
+      vendedorUserId,
       createdByUserId: d.createdByUserId,
       altaKey: d.altaKey ?? null,
       ...(d.puntoRecepcionId ? { puntoRecepcionId: d.puntoRecepcionId } : {}),
-    },
+    } as Prisma.FotofficePedidoUncheckedCreateInput,
     select: { id: true },
   });
   await crearCuotas(tx, { workspaceId: d.workspaceId, pedidoId: id, cuotas: d.cuotas });
@@ -551,13 +563,18 @@ export async function apartarStock(
  * Las devoluciones de insumos (`DEVOLUCION` con nota `consumo:item:…`) nunca se confunden con las
  * de productos: éstas se emparejan por la nota exacta `item:<id>`, y aquéllas por otro prefijo.
  */
-async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId: string; createdByUserId: number | null }): Promise<void> {
+export async function devolverStockApartado(
+  tx: Tx,
+  d: { workspaceId: string; pedidoId: string; createdByUserId: number | null; soloItemId?: string },
+): Promise<void> {
   const movimientos = await tx.stockMovement.findMany({
     where: { workspaceId: d.workspaceId, sourceModule: "pedidos", sourceRef: d.pedidoId, reason: { in: ["PEDIDO", "DEVOLUCION"] } },
     select: { productId: true, variantId: true, qty: true, reason: true, note: true },
   });
   const yaDevueltas = new Set(movimientos.filter((m) => m.reason === "DEVOLUCION").map((m) => m.note));
-  const apartados = movimientos.filter((m) => m.reason === "PEDIDO" && m.note !== null && !yaDevueltas.has(m.note));
+  // `soloItemId`: sólo el renglón que se quita del pedido (`./editar-item.ts`), no el pedido entero.
+  const delItem = (nota: string | null) => d.soloItemId === undefined || nota === `item:${d.soloItemId}`;
+  const apartados = movimientos.filter((m) => m.reason === "PEDIDO" && m.note !== null && !yaDevueltas.has(m.note) && delItem(m.note));
 
   const pedido = await tx.fotofficePedido.findFirst({ where: { id: d.pedidoId, workspaceId: d.workspaceId }, select: { items: true } });
   const items = itemsGuardados(pedido?.items);
@@ -574,7 +591,7 @@ async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId:
     workspaceId: d.workspaceId,
     sourceModule: "pedidos",
     sourceRef: d.pedidoId,
-    refs: new Set(items.filter((_, i) => !entregadas.has(i)).map((it) => it.id)),
+    refs: new Set(items.filter((it, i) => !entregadas.has(i) && (d.soloItemId === undefined || it.id === d.soloItemId)).map((it) => it.id)),
   });
   if (aDevolver.length === 0 && pendientes.length === 0) return;
 
@@ -608,7 +625,7 @@ async function devolverStockApartado(tx: Tx, d: { workspaceId: string; pedidoId:
 }
 
 /** Posiciones de ítem del pedido cuyo trabajo ya se entregó (terminado, o en una etapa de entrega). */
-async function posicionesEntregadas(tx: Tx, workspaceId: string, pedidoId: string): Promise<Set<number>> {
+export async function posicionesEntregadas(tx: Tx, workspaceId: string, pedidoId: string): Promise<Set<number>> {
   const trabajos = await tx.fotofficeProyecto.findMany({
     where: { workspaceId, pedidoId, pedidoItemIndex: { not: null } },
     select: { id: true, pedidoItemIndex: true },
@@ -652,9 +669,15 @@ const MOTIVO_CANCELACION_PEDIDO = "Otro";
  * «Otro» si está, si no el primero activo. Sin ninguno, o si un recorrido cambió en el medio, el
  * trabajo queda abierto y se avisa en el log; la cancelación sigue. Los ya cerrados no se tocan.
  */
-async function cerrarTrabajosDelPedido(tx: Tx, d: { workspaceId: string; pedidoId: string; motivo: string }): Promise<void> {
+export async function cerrarTrabajosDelPedido(
+  tx: Tx,
+  d: { workspaceId: string; pedidoId: string; motivo: string; soloPosicion?: number; nota?: string },
+): Promise<void> {
   const { workspaceId, pedidoId } = d;
-  const trabajos = await tx.fotofficeProyecto.findMany({ where: { workspaceId, pedidoId }, select: { id: true } });
+  const trabajos = await tx.fotofficeProyecto.findMany({
+    where: { workspaceId, pedidoId, ...(d.soloPosicion === undefined ? {} : { pedidoItemIndex: d.soloPosicion }) },
+    select: { id: true },
+  });
   if (trabajos.length === 0) return;
   const abiertos = await tx.fotofficeJourney.findMany({
     where: { workspaceId, subjectType: "PROYECTO", subjectId: { in: trabajos.map((t) => t.id) }, kind: "TRABAJO", closedAt: null, stageId: { not: null } },
@@ -672,7 +695,7 @@ async function cerrarTrabajosDelPedido(tx: Tx, d: { workspaceId: string; pedidoI
 
   // El contexto de sistema del motor (`contextoDeSistema`), sin traer `acceso.ts` y su sesión.
   const ctx: CtxCircuitos = { workspaceId, userId: null, userLabel: "Sistema", role: null };
-  const nota = `Se canceló el pedido: ${d.motivo}`;
+  const nota = d.nota ?? `Se canceló el pedido: ${d.motivo}`;
   for (const j of abiertos) {
     try {
       await cerrarEnTransaccion(tx, ctx, j.id, SALIDAS.TRABAJO.fracaso, motivo.id, nota);
@@ -765,6 +788,59 @@ export async function cambiarRubro(ctx: CtxPedidos, pedidoId: unknown, categoryI
     });
   } catch (e) {
     falla("cambiarRubro", e);
+    return { ok: false, error: MENSAJES_PEDIDO.fallo };
+  }
+}
+
+// --- Vendedor/a ---------------------------------------------------------------------------------
+
+/** Dueño o administrador: los únicos que cambian quién vendió (de eso sale la comisión). */
+function esDuenoOAdministrador(ctx: CtxPedidos): boolean {
+  const rol = normalizarRol(ctx.role);
+  return rol === "OWNER" || rol === "ADMIN";
+}
+
+/**
+ * Cambia el vendedor/a de un pedido (venta de evento) o lo deja sin vendedor/a (`null`). Sólo el
+ * dueño o un administrador, y sólo por alguien del equipo. Después se sincronizan las cuentas del
+ * equipo, como al cobrar (la comisión depende de quién vendió). Un pedido SIN vendedor/a sólo recibe
+ * uno si las consultas de eventos van a Disponibles: en modo RESPONSABLE elegirlo lo sacaría de la
+ * comisión de fotolibros sin darle la de evento. Uno que ya tiene se puede cambiar o quitar siempre.
+ */
+export async function cambiarVendedorDelPedido(ctx: CtxPedidos, pedidoId: string, userId: number | null): Promise<Resultado> {
+  if (!puedeGestionarPedidos(ctx) || !esDuenoOAdministrador(ctx)) return { ok: false, error: MENSAJES_PEDIDO.sinPermiso };
+  if (!idValido(pedidoId) || (userId !== null && (!Number.isInteger(userId) || userId <= 0))) {
+    return { ok: false, error: MENSAJES_PEDIDO.datosInvalidos };
+  }
+  const { workspaceId } = ctx;
+  try {
+    const modoEventos = (await leerAjustesConsultas(workspaceId)).consultasEventos;
+    const hecho = await prisma.$transaction(async (tx): Promise<Resultado> => {
+      await bloquearPedido(tx, pedidoId);
+      const p = (await tx.fotofficePedido.findFirst({
+        where: { id: pedidoId, workspaceId },
+        select: { id: true, vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect,
+      })) as { id: string; vendedorUserId?: number | null } | null;
+      if (!p) return { ok: false, error: MENSAJES_PEDIDO.noExiste };
+      if ((p.vendedorUserId ?? null) === null && modoEventos !== "DISPONIBLES") return { ok: false, error: MENSAJES_PEDIDO.vendedorSinDisponibles };
+      if (userId !== null) {
+        const miembro = await tx.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { id: true } });
+        if (!miembro) return { ok: false, error: MENSAJES_PEDIDO.vendedor };
+      }
+      // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
+      const r = await tx.fotofficePedido.updateMany({
+        where: { id: pedidoId, workspaceId },
+        data: { vendedorUserId: userId } as unknown as Prisma.FotofficePedidoUncheckedUpdateManyInput,
+      });
+      return r.count === 1 ? { ok: true } : { ok: false, error: MENSAJES_PEDIDO.cambio };
+    });
+    if (hecho.ok) {
+      const { sincronizarDespuesDeCobro } = await import("@/lib/cuentas/servidor");
+      await sincronizarDespuesDeCobro(workspaceId);
+    }
+    return hecho;
+  } catch (e) {
+    falla("cambiarVendedorDelPedido", e);
     return { ok: false, error: MENSAJES_PEDIDO.fallo };
   }
 }

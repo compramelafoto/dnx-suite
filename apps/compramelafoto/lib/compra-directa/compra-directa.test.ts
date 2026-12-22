@@ -95,6 +95,12 @@ describe("compra directa", () => {
     ]);
   });
 
+  it("copias iguales de una foto van en un solo ítem con cantidad", () => {
+    const plan = buildCanjeSlotPlan(beneficiosDeLaCompra([impresa], { p585: 3 }));
+    const { items } = pedidoDeLaCompra([impresa], plan, [14, 15, 14]);
+    assert.deepEqual(items.map((i) => [i.fileKey, i.quantity]), [["photo:14", 2], ["photo:15", 1]]);
+  });
+
   describe("validación en el servidor", () => {
     const base = {
       albumPhotoIds: new Set([10, 11, 12]),

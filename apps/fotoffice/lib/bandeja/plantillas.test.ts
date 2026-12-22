@@ -131,3 +131,62 @@ describe("enviar una plantilla desde el panel", () => {
     expect(mensajes().at(-1)).toMatchObject({ estadoEnvio: "FALLO", errorCodigo: "132001" });
   });
 });
+
+describe("plantilla en consultas de eventos", () => {
+  const ok = vi.fn(async () => ({ ok: true as const, simulado: false as const, waMessageId: "wamid.e" }));
+  const entrada = { nombre: "retomar_consulta", idioma: "es_AR", valores: ["Martina", "los 15"] };
+  const chats = () => B.datos.fotofficeWaChat;
+
+  it("mandarla a una disponible es tomarla como venta; el plazo queda apagado", async () => {
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: null, ownerUserId: 9 });
+    const { id } = await chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", clientId: "c1" });
+    const r = await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e1", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA });
+    expect(r).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 2, vendedorUserId: 2, tomadoEn: new Date(AHORA), liberarSiSinRespuestaEn: null });
+    expect(B.datos.fotofficePresupuesto[0]).toMatchObject({ vendedorUserId: 2, ownerUserId: 2 });
+    expect(mensajes()[0]).toMatchObject({ direccion: "SISTEMA", texto: "Giuli tomó la consulta", autorUserId: 2 });
+  });
+
+  const DUENO = { workspaceId: "w1", userId: 1, userLabel: "Daniel", role: "WORKSPACE_OWNER", acceso: { role: "WORKSPACE_OWNER", levels: { "whatsapp-inbox": "MANAGE" } } as never };
+  const personas = vi.fn(async () => [{ userId: 5, nombre: "Sabi", puedeOperar: true }]);
+  const tomadaPorSabi = (plazo: Date) =>
+    chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 5, vendedorUserId: 5, tomadoEn: new Date(AHORA - 3_600_000), liberarSiSinRespuestaEn: plazo });
+
+  it("I5: el dueño puede mandarla a una consulta tomada por otra persona: no se la saca ni toca el plazo", async () => {
+    const plazo = new Date(AHORA + 3_600_000);
+    const { id } = await tomadaPorSabi(plazo);
+    const r = await T.enviarPlantillaDesdePanel(DUENO, id, entrada, "tok-e2", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA, personas });
+    expect(r).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: plazo });
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SALIENTE"]);
+  });
+
+  it("I5: alguien del equipo no puede mandarla a una consulta tomada por otra persona: «Esta consulta la tiene Sabi»", async () => {
+    const plazo = new Date(AHORA + 3_600_000);
+    const { id } = await tomadaPorSabi(plazo);
+    const enviar = vi.fn(ok);
+    const r = await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e3", { fetch: fetchMeta(), enviar, ahora: AHORA, personas });
+    expect(r).toEqual({ ok: false, error: "Esta consulta la tiene Sabi" });
+    expect(enviar).not.toHaveBeenCalled();
+    expect(mensajes()).toHaveLength(0);
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 5, liberarSiSinRespuestaEn: plazo });
+  });
+
+  it("I1: en modo RESPONSABLE (sin tomadoEn) mandarla a una consulta de evento de otra persona la toma como siempre", async () => {
+    const { id } = await chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 5 });
+    const r = await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e4", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA, personas });
+    expect(r).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 2 });
+    expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA", "SALIENTE"]);
+  });
+
+  it("menor 1: quien la tomó la manda, Meta la rechaza y el plazo sigue; si sale, se apaga", async () => {
+    const plazo = new Date(AHORA + 3_600_000);
+    const { id } = await chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 2, vendedorUserId: 2, tomadoEn: new Date(AHORA - 3_600_000), liberarSiSinRespuestaEn: plazo });
+    const falla = vi.fn(async () => ({ ok: false as const, codigo: "132001" }));
+    expect(await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e5", { fetch: fetchMeta(), enviar: falla, ahora: AHORA })).toMatchObject({ ok: false });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 2, liberarSiSinRespuestaEn: plazo });
+    expect(await T.enviarPlantillaDesdePanel(GIULI, id, entrada, "tok-e6", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA })).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ asignadoUserId: 2, liberarSiSinRespuestaEn: null });
+  });
+});

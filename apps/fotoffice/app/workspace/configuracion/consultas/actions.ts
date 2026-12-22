@@ -155,7 +155,10 @@ export async function borrarItemAction(_prev: EstadoConsultasConfig | undefined,
 
 // ─── Avisos ──────────────────────────────────────────────────────────────────
 
-/** Responsable ("" = el dueño), correo y tarea. El responsable se valida contra el equipo. */
+/**
+ * Responsable ("" = el dueño), correo, tarea, eventos por día y, para las consultas de eventos que
+ * deja el bot, el modo (a la responsable o disponibles) y la comisión por venta (0 a 50 %).
+ */
 export async function guardarAvisosAction(_prev: EstadoConsultasConfig | undefined, fd: FormData): Promise<EstadoConsultasConfig> {
   const ctx = await contexto();
   if (typeof ctx === "string") return rechazo(ctx);
@@ -172,12 +175,23 @@ export async function guardarAvisosAction(_prev: EstadoConsultasConfig | undefin
     if (typeof eventosCrudo !== "string" || !/^\d{1,2}$/.test(eventosCrudo.trim())) return DATOS_INVALIDOS;
     eventosPorDia = Number(eventosCrudo.trim());
   }
+  // Modo y comisión de las consultas de eventos: la librería valida el modo y el rango (0 a 50).
+  const modoCrudo = fd.get("consultasEventos");
+  if (modoCrudo !== null && typeof modoCrudo !== "string") return DATOS_INVALIDOS;
+  const comisionCruda = fd.get("comisionEvento");
+  let comisionVentaEventoPct: number | undefined;
+  if (comisionCruda !== null) {
+    if (typeof comisionCruda !== "string" || !/^\d{1,3}$/.test(comisionCruda.trim())) return DATOS_INVALIDOS;
+    comisionVentaEventoPct = Number(comisionCruda.trim());
+  }
   return resultado(
     await guardarAjustes(ctx, {
       responsableUserId,
       notificarCorreo: fd.get("correo") === "1",
       crearTarea: fd.get("tarea") === "1",
       eventosPorDia,
+      ...(modoCrudo !== null ? { consultasEventos: modoCrudo } : {}),
+      comisionVentaEventoPct,
     }),
     "Avisos guardados.",
   );

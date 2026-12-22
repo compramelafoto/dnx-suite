@@ -120,6 +120,12 @@ export default function FotografoEscuelasPage() {
                       <p className="text-sm text-gray-500 mt-1">
                         {s.coursesCount} curso{s.coursesCount !== 1 ? "s" : ""} · {s.albumsCount} álbum{s.albumsCount !== 1 ? "es" : ""} vinculado{s.albumsCount !== 1 ? "s" : ""}
                       </p>
+                      {s.coursesCount === 0 && s.albumsCount > 0 && (
+                        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mt-2">
+                          Esta escuela no tiene cursos cargados: al comprar, cada familia escribe el curso a mano. Cargalos
+                          en «Ver / Editar» para que elijan de una lista y los pedidos queden bien agrupados.
+                        </p>
+                      )}
                       </div>
                     </div>
                     <div className="flex gap-2">

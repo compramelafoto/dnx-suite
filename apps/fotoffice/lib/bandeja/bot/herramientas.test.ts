@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buscarEnCatalogo, herramientasDeAtencion, textoFotolibro, type ProductoAtencion } from "./herramientas";
+import { buscarEnCatalogo, herramientasDeAtencion, INSTRUCCION_SIGUE_EL_BOT, textoFotolibro, type ProductoAtencion } from "./herramientas";
 
 const P = (name: string, pesos: number, variantes: { name: string; pesos: number }[] = []): ProductoAtencion => ({
   name,
@@ -184,9 +184,9 @@ describe("herramientasDeAtencion", () => {
 
   it("pasar_a_persona con compramelafoto deja el chat asignado al dueño", async () => {
     const dueno = { userId: 7, nombre: "Daniel", esResponsable: false };
-    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => dueno, vendedora: async () => ({ userId: 9, nombre: "Giuli", esResponsable: true }) });
+    const h = herramientasDeAtencion("w1", { ...deps, dueno: async () => dueno, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => ({ userId: 9, nombre: "Giuli", esResponsable: true }) });
     await h.tools.find((x) => x.name === "pasar_a_persona")!.run({ motivo: "no le llegó la descarga", compramelafoto: true }, { userId: 0, role: "CLIENTE", email: "", name: null });
-    expect(h.paseAVentas()).toEqual({ persona: dueno, motivo: "CompraMeLaFoto: no le llegó la descarga" });
+    expect(h.paseAVentas()).toEqual({ persona: dueno, motivo: "CompraMeLaFoto: no le llegó la descarga", evento: false });
     expect(h.pedidoDePersona()).toBeNull();
     expect(h.marcaDelTurno()).toBe("CLF");
   });
@@ -430,7 +430,7 @@ describe("herramientasDeAtencion en un chat de Instagram", () => {
       recibidos.push(d);
       return { ok: true, message: "listo" };
     };
-    const t = herramientasDeAtencion("w1", { prepararPresupuesto, vendedora: async () => null }, IG).tools.find((x) => x.name === "preparar_presupuesto")!;
+    const t = herramientasDeAtencion("w1", { prepararPresupuesto, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => null }, IG).tools.find((x) => x.name === "preparar_presupuesto")!;
     const datos = { tipo: "15 años", nombre: "Sofía Rodríguez", horas: 5, whatsapp: "341 555-1234" };
     expect(t.input.safeParse(datos).success).toBe(true);
     expect(t.input.safeParse({ ...datos, whatsapp: "1".repeat(31) }).success).toBe(false);
@@ -487,7 +487,7 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
       "w1",
       {
         paquetesDelEvento: async () => PAQ,
-        vendedora: async () => GIULI,
+        modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI,
         enviarCotizacionDelPaquete: async (_w, _c, datos, paquete) => (enviados.push({ datos, paquete }), { ok: true, message: "Listo: salió." }),
       },
       CHAT,
@@ -501,13 +501,13 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
       paquete: { categoriaId: "cat-boda", categoria: "Boda", nombre: "Intermedio" },
     });
     expect(r.message).toContain("Te dejo con Giuli, de nuestro equipo de ventas, que te va a acompañar para cerrar todo 😊");
-    expect(h.paseAVentas()).toEqual({ persona: GIULI, motivo: "le salió la cotización del paquete Intermedio" });
+    expect(h.paseAVentas()).toEqual({ persona: GIULI, motivo: "le salió la cotización del paquete Intermedio", evento: true });
     expect(h.pedidoDePersona()).toBeNull();
   });
 
   it("con un paquete que no existe no manda nada ni pasa el chat", async () => {
     const enviar = vi.fn();
-    const h = herramientasDeAtencion("w1", { paquetesDelEvento: async () => PAQ, vendedora: async () => GIULI, enviarCotizacionDelPaquete: enviar }, CHAT);
+    const h = herramientasDeAtencion("w1", { paquetesDelEvento: async () => PAQ, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI, enviarCotizacionDelPaquete: enviar }, CHAT);
     const r = await herramienta(h, "enviar_cotizacion_del_paquete").run({ ...DATOS, paquete: "Gold" }, ACTOR);
     expect(r.message).toContain("Los paquetes son: Básico, Intermedio, Premium");
     expect(enviar).not.toHaveBeenCalled();
@@ -517,7 +517,7 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
   it("si la cotización del paquete no salió, el chat no pasa a ventas", async () => {
     const h = herramientasDeAtencion(
       "w1",
-      { paquetesDelEvento: async () => PAQ, vendedora: async () => GIULI, enviarCotizacionDelPaquete: async () => ({ ok: false, message: "usá pasar_a_persona" }) },
+      { paquetesDelEvento: async () => PAQ, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI, enviarCotizacionDelPaquete: async () => ({ ok: false, message: "usá pasar_a_persona" }) },
       CHAT,
     );
     await herramienta(h, "enviar_cotizacion_del_paquete").run(DATOS, ACTOR);
@@ -526,35 +526,69 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
 
   it("preparar_presupuesto de cualquier evento pasa a ventas (XV, boda, bautismo…)", async () => {
     const prepararPresupuesto = async () => ({ ok: true, message: "Listo, el estudio ya está armando la cotización." });
-    const xv = herramientasDeAtencion("w1", { prepararPresupuesto, vendedora: async () => ({ userId: 1, nombre: "Daniel", esResponsable: false }) }, CHAT);
+    const xv = herramientasDeAtencion("w1", { prepararPresupuesto, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => ({ userId: 1, nombre: "Daniel", esResponsable: false }) }, CHAT);
     const r = await herramienta(xv, "preparar_presupuesto").run({ tipo: "15 años", nombre: "Sofía Rodríguez", detalle: "Intermedio con video" }, ACTOR);
     expect(r.message).toContain("Te dejo con Daniel, que te va a acompañar para cerrar todo 😊");
     expect(xv.paseAVentas()).toMatchObject({ persona: { userId: 1 } });
 
-    const otro = herramientasDeAtencion("w1", { prepararPresupuesto, vendedora: async () => GIULI }, CHAT);
+    const otro = herramientasDeAtencion("w1", { prepararPresupuesto, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI }, CHAT);
     await herramienta(otro, "preparar_presupuesto").run({ tipo: "bautismo", nombre: "Ana Pérez" }, ACTOR);
     expect(otro.paseAVentas()).toMatchObject({ persona: GIULI, motivo: "cotización personalizada pedida (va a aprobación)" });
   });
 
   it("pasar_a_persona de un evento lo asigna a ventas; sin evento (o sin nadie de ventas) queda sin asignar", async () => {
-    const ev = herramientasDeAtencion("w1", { vendedora: async () => GIULI }, CHAT);
+    const ev = herramientasDeAtencion("w1", { modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI }, CHAT);
     await herramienta(ev, "pasar_a_persona").run({ motivo: "fecha completa", evento: true }, ACTOR);
-    expect(ev.paseAVentas()).toEqual({ persona: GIULI, motivo: "fecha completa" });
+    expect(ev.paseAVentas()).toEqual({ persona: GIULI, motivo: "fecha completa", evento: true });
     expect(ev.pedidoDePersona()).toBeNull();
 
-    const otro = herramientasDeAtencion("w1", { vendedora: async () => GIULI }, CHAT);
+    const otro = herramientasDeAtencion("w1", { modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI }, CHAT);
     await herramienta(otro, "pasar_a_persona").run({ motivo: "reclamo" }, ACTOR);
     expect(otro.paseAVentas()).toBeNull();
     expect(otro.pedidoDePersona()).toBe("reclamo");
 
-    const nadie = herramientasDeAtencion("w1", { vendedora: async () => null }, CHAT);
+    const nadie = herramientasDeAtencion("w1", { modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => null }, CHAT);
     await herramienta(nadie, "pasar_a_persona").run({ motivo: "fecha completa", evento: true }, ACTOR);
     expect(nadie.pedidoDePersona()).toBe("fecha completa");
   });
 
+  it("con consultas DISPONIBLES el pase de un evento sólo marca el chat: el bot sigue atendiendo y no le avisa nada al cliente", async () => {
+    const vendedora = vi.fn(async () => GIULI);
+    const disp = { modoEventos: async () => "DISPONIBLES" as const, vendedora };
+    const ev = herramientasDeAtencion("w1", disp, CHAT);
+    const r = await herramienta(ev, "pasar_a_persona").run({ motivo: "fecha completa", evento: true }, ACTOR);
+    expect(ev.paseAVentas()).toEqual({ persona: null, motivo: "fecha completa", evento: true });
+    expect(ev.pedidoDePersona()).toBeNull();
+    expect(r.message).toContain(INSTRUCCION_SIGUE_EL_BOT);
+    expect(r.message).toContain("Seguí atendiendo vos al cliente");
+    expect(r.message).toContain("ni le prometas que se lo confirmás más tarde");
+    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "pasa al equipo", "Giuli", "te confirmo", "ratito"]) {
+      expect(r.message).not.toContain(prohibido);
+    }
+
+    const prepararPresupuesto = async () => ({ ok: true, message: "Listo, el estudio ya está armando la cotización." });
+    const pp = herramientasDeAtencion("w1", { ...disp, prepararPresupuesto }, CHAT);
+    const r2 = await herramienta(pp, "preparar_presupuesto").run({ tipo: "bautismo", nombre: "Ana Pérez" }, ACTOR);
+    expect(pp.paseAVentas()).toEqual({ persona: null, motivo: "cotización personalizada pedida (va a aprobación)", evento: true });
+    expect(r2.message).toContain(INSTRUCCION_SIGUE_EL_BOT);
+    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "Giuli"]) {
+      expect(r2.message).not.toContain(prohibido);
+    }
+    expect(vendedora).not.toHaveBeenCalled();
+
+    // Sin evento sigue siendo un pase común; CompraMeLaFoto sigue yendo al dueño.
+    const otro = herramientasDeAtencion("w1", disp, CHAT);
+    await herramienta(otro, "pasar_a_persona").run({ motivo: "reclamo" }, ACTOR);
+    expect(otro.paseAVentas()).toBeNull();
+    const dueno = { userId: 1, nombre: "Daniel", esResponsable: false };
+    const clf = herramientasDeAtencion("w1", { ...disp, dueno: async () => dueno }, CHAT);
+    await herramienta(clf, "pasar_a_persona").run({ motivo: "no le llegó la descarga", compramelafoto: true, evento: true }, ACTOR);
+    expect(clf.paseAVentas()).toEqual({ persona: dueno, motivo: "CompraMeLaFoto: no le llegó la descarga", evento: false });
+  });
+
   it("si ya había una cotización en preparación no pasa el chat", async () => {
     const prepararPresupuesto = async () => ({ ok: true, message: "Ya hay una cotización en preparación para este cliente." });
-    const h = herramientasDeAtencion("w1", { prepararPresupuesto, vendedora: async () => GIULI }, CHAT);
+    const h = herramientasDeAtencion("w1", { prepararPresupuesto, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => GIULI }, CHAT);
     await herramienta(h, "preparar_presupuesto").run({ tipo: "boda", nombre: "Ana Pérez" }, ACTOR);
     expect(h.paseAVentas()).toBeNull();
   });

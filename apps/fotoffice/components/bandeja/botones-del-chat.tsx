@@ -2,15 +2,16 @@
 
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
-import { derivarAction, excluirDelBotAction, resolverAction, tomarAction } from "@/app/actions/bandeja";
+import { derivarAction, excluirDelBotAction, resolverAction, soltarAction, tomarAction } from "@/app/actions/bandeja";
 
 type Resultado = { ok: true } | { ok: false; error: string };
 export type PersonaParaDerivar = { userId: number; nombre: string };
 
 /**
  * Acciones del encabezado del chat: Tomar (atajo para uno mismo), «Derivar a…» (una persona con
- * Gestionar o el bot), Resolver y el menú ⋯ (que el bot no atienda el número). Sólo se dibuja para
- * quien puede operar; el servidor lo vuelve a exigir.
+ * Gestionar o el bot), Soltar (quien tomó de Disponibles una consulta de evento la devuelve ahí),
+ * Resolver y el menú ⋯ (que el bot no atienda el número). Sólo se dibuja para quien puede operar;
+ * el servidor lo vuelve a exigir.
  */
 export function BotonesDelChat({
   chatId,
@@ -19,6 +20,8 @@ export function BotonesDelChat({
   estado,
   atiendeElBot,
   botExcluido,
+  tomadaDeDisponibles,
+  enDisponibles = false,
   personas,
 }: {
   chatId: string;
@@ -27,6 +30,10 @@ export function BotonesDelChat({
   estado: "BOT" | "HUMANO" | "RESUELTO";
   atiendeElBot: boolean;
   botExcluido: boolean;
+  /** Consulta de evento tomada de Disponibles: sólo ésas se pueden Soltar (en modo RESPONSABLE, no). */
+  tomadaDeDisponibles: boolean;
+  /** Consulta de evento libre en Disponibles: derivarla al bot la saca de ahí (aunque ya la atienda el bot). */
+  enDisponibles?: boolean;
   personas: PersonaParaDerivar[];
 }) {
   const router = useRouter();
@@ -76,14 +83,25 @@ export function BotonesDelChat({
               type="button"
               role="menuitem"
               className={item}
-              disabled={pendiente || botExcluido || (estado === "BOT" && asignadoUserId === null)}
-              title={botExcluido ? "El bot no atiende este número" : undefined}
+              disabled={pendiente || botExcluido || (estado === "BOT" && asignadoUserId === null && !enDisponibles)}
+              title={botExcluido ? "El bot no atiende este número" : enDisponibles ? "La consulta sale de Disponibles y la sigue atendiendo el bot" : undefined}
               onClick={() => correr(() => derivarAction(chatId, "bot"))}
             >
-              Bot{botExcluido ? " · no atiende este número" : atiendeElBot ? " · ya lo atiende" : ""}
+              Bot{botExcluido ? " · no atiende este número" : enDisponibles ? " · sacar de Disponibles" : atiendeElBot ? " · ya lo atiende" : ""}
             </button>
           </div>
         </details>
+        {esMio && tomadaDeDisponibles ? (
+          <button
+            type="button"
+            className="fo-btn fo-btn-secondary text-sm"
+            disabled={pendiente}
+            title="La consulta vuelve a Disponibles para que la tome otra persona"
+            onClick={() => correr(() => soltarAction(chatId))}
+          >
+            Soltar
+          </button>
+        ) : null}
         {estado !== "RESUELTO" ? (
           <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => correr(() => resolverAction(chatId))}>
             Resolver

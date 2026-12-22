@@ -1,6 +1,7 @@
 /**
  * Mensajes de amor de Daniel para Belén: cada vez que ella entra al panel ve uno distinto,
- * con su animación. No se repite ninguno hasta haber visto los 100.
+ * con su animación. No se repite ninguno hasta haber visto todos (los 100 tiernos de acá más
+ * los 100 subidos de tono de `picantes.ts`, que el servidor le pasa sólo a ella).
  */
 
 /** Quién los recibe (se compara en minúsculas). */
@@ -8,7 +9,16 @@ export const CORREO_DE_BELEN = "belenfister@gmail.com";
 /** Quién puede verlos para probar, agregando ?amor a la dirección. */
 export const CORREO_DE_DANIEL = "dnxfotografia@gmail.com";
 
-export type Animacion = "corazones" | "lluvia" | "latido" | "billetes" | "estrellas" | "flores" | "besos";
+export type Animacion =
+  | "corazones"
+  | "lluvia"
+  | "latido"
+  | "billetes"
+  | "estrellas"
+  | "flores"
+  | "besos"
+  | "fuego"
+  | "leones";
 
 export type MensajeDeAmor = {
   texto: string;
@@ -17,6 +27,8 @@ export type MensajeDeAmor = {
   animacion: Animacion;
   /** Sólo tiene sentido a la mañana (los «buen día»). */
   soloManana?: true;
+  /** Subido de tono: llega tapado y se descubre al tocar. */
+  picante?: true;
 };
 
 const m = (emoji: string, animacion: Animacion, texto: string, soloManana?: true): MensajeDeAmor =>
@@ -151,12 +163,17 @@ export function horaArgentina(ahora: Date): number {
  * Elige el próximo mensaje: uno que todavía no vio, y de mañana sólo los «buen día» cuentan
  * hasta las 12:59. Cuando ya vio todos, vuelve a empezar. `azar` devuelve un número en [0, 1).
  */
-export function elegirMensaje(vistos: readonly number[], hora: number, azar: () => number = Math.random): number {
-  const yaVistos = new Set(vistos.filter((i) => Number.isInteger(i) && i >= 0 && i < MENSAJES.length));
+export function elegirMensaje(
+  vistos: readonly number[],
+  hora: number,
+  azar: () => number = Math.random,
+  lista: readonly MensajeDeAmor[] = MENSAJES,
+): number {
+  const yaVistos = new Set(vistos.filter((i) => Number.isInteger(i) && i >= 0 && i < lista.length));
   const esManana = hora >= 5 && hora < 13;
   const posibles = (ignorarVistos: boolean) =>
-    MENSAJES.map((_, i) => i).filter(
-      (i) => (ignorarVistos || !yaVistos.has(i)) && (esManana || !MENSAJES[i].soloManana),
+    lista.map((_, i) => i).filter(
+      (i) => (ignorarVistos || !yaVistos.has(i)) && (esManana || !lista[i].soloManana),
     );
   let candidatos = posibles(false);
   if (candidatos.length === 0) candidatos = posibles(true);
@@ -164,9 +181,9 @@ export function elegirMensaje(vistos: readonly number[], hora: number, azar: () 
 }
 
 /** Agrega el visto; si ya están todos, arranca la lista de nuevo con éste. */
-export function anotarVisto(vistos: readonly number[], indice: number): number[] {
-  const lista = [...new Set([...vistos, indice])].filter((i) => i >= 0 && i < MENSAJES.length);
-  return lista.length >= MENSAJES.length ? [indice] : lista;
+export function anotarVisto(vistos: readonly number[], indice: number, total: number = MENSAJES.length): number[] {
+  const lista = [...new Set([...vistos, indice])].filter((i) => i >= 0 && i < total);
+  return lista.length >= total ? [indice] : lista;
 }
 
 /** ¿Este usuario ve el cartel? Belén siempre; Daniel sólo para probar. */

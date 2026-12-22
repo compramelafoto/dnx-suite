@@ -21336,6 +21336,40 @@ model CoverageGalleryDownload {
   @@index([accessId, at])
 }
 
+/// Qué carpeta de SmugMug le corresponde a cada ONG. La elige el gestor una vez, de entre las
+/// que ya existen en la cuenta, y queda.
+///
+/// `workspaceId` y `clientId` van como columnas sueltas, sin relación, por lo mismo que en
+/// `CoverageGalleryAccess`: alcanzan para filtrar y evitan sumarle dos back-relations más a
+/// `Workspace` y `Client`, que son los dos modelos más cargados del esquema compartido.
+///
+/// Una sola carpeta por ONG y por institución: el álbum de cada cobertura se crea adentro de ésa.
+model CoverageGalleryFolder {
+  id          String @id @default(cuid())
+  workspaceId String
+  /// La ONG, en el padrón de clientes.
+  clientId    String
+
+  /// La ruta dentro de la cuenta, con barra adelante: "/ONGs/Banco-de-Alimentos".
+  folderUrlPath String
+  /// La dirección de la API, p. ej. "/api/v2/folder/user/fotopositiva/ONGs/Banco-de-Alimentos".
+  folderUri     String
+  /// Cómo se lee la carpeta en SmugMug.
+  folderName    String
+  /// `Public` | `Unlisted` | `Private`, tal como lo dice SmugMug. El álbum nuevo la hereda; nulo
+  /// = no se pudo leer y decide SmugMug, igual que cuando alguien crea un álbum a mano.
+  folderPrivacy String?
+
+  /// Quién la eligió. Sin relación a `User`, igual que `Coverage.coordinatorUserId`.
+  chosenByUserId Int?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([workspaceId, clientId])
+  @@index([workspaceId])
+}
+
 /// Lo propio del módulo para una persona del padrón. 1:1 con `Member`.
 ///
 /// Vive aparte y no dentro de `Member` a propósito: son campos que solo le sirven a este
@@ -22162,6 +22196,10 @@ model FotofficeConsultaAjustes {
   createTask         Boolean  @default(true)
   /// Eventos que el estudio puede cubrir el mismo día (semáforo de fechas: rojo al llegar a este número). Entre 1 y 20.
   eventsPerDay       Int      @default(1)
+  /// Qué pasa con las consultas de eventos que deja el bot: RESPONSABLE (se asignan) o DISPONIBLES (las toma quien quiera).
+  consultasEventos   String   @default("RESPONSABLE")
+  /// Porcentaje del total del pedido que gana quien vendió el evento. Entre 0 y 50.
+  comisionVentaEventoPct Int  @default(10)
   updatedAt          DateTime @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -22383,6 +22421,8 @@ model FotofficePresupuesto {
   currentVersionId   String?   @unique
   acceptedVersionId  String?   @unique
   ownerUserId        Int?
+  /// Quién vendió: el vendedor/a de la consulta de evento (sin FK). El pedido lo copia.
+  vendedorUserId     Int?
   /// Último día de validez (fecha de Argentina).
   validUntil         DateTime? @db.Date
   /// Aceptado y todavía no convertido en pedido (etapa 3).
@@ -22588,6 +22628,8 @@ model FotofficePedido {
   eventLabel        String?
   incomeCategoryId  String?
   ownerUserId       Int?
+  /// Quién vendió (sin FK): copiado del presupuesto; sobre este pedido se calcula la comisión de venta.
+  vendedorUserId    Int?
   /// Clave de idempotencia del alta desde el Mostrador (la venta que lo originó); null en los demás.
   /// En el SQL: índice único parcial (workspaceId, altaKey) donde altaKey no es null.
   altaKey           String?
@@ -22622,6 +22664,7 @@ model FotofficePedido {
   @@index([workspaceId, clientId])
   @@index([workspaceId, consultaLeadId])
   @@index([workspaceId, eventDate])
+  @@index([workspaceId, vendedorUserId])
   /// Para el chequeo de las FKs al borrar una consulta, un contacto, una versión o un rubro.
   @@index([consultaLeadId])
   @@index([clientId])
@@ -27767,6 +27810,14 @@ model FotofficeWaChat {
   anuncioId        String?
   /// De qué marca es la charla, si no es del estudio: "CLF" (CompraMeLaFoto). null = el estudio. La pone el bot.
   marca            String?
+  /// Por qué el bot dejó el chat para una persona: "EVENTO" (consulta de XV, boda u otro evento) o null.
+  motivoPase       String?
+  /// Cuándo lo tomó desde «Disponibles» la persona que lo tiene.
+  tomadoEn         DateTime?
+  /// Si quien lo tomó no le escribe al cliente antes de esta hora, vuelve a «Disponibles». null = ya contestó.
+  liberarSiSinRespuestaEn DateTime?
+  /// Quién tomó la consulta desde «Disponibles» (sin FK). No se borra al resolver ni al devolver al bot.
+  vendedorUserId   Int?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -27779,6 +27830,8 @@ model FotofficeWaChat {
   @@index([workspaceId, asignadoUserId])
   @@index([clientId])
   @@index([workspaceId, anuncioId])
+  @@index([workspaceId, motivoPase, asignadoUserId])
+  @@index([liberarSiSinRespuestaEn])
 }
 
 /// Un mensaje de un chat. Las acciones (tomó, devolvió al bot, resolvió) quedan como SISTEMA.
@@ -31596,4 +31649,27 @@ model FotofficeRepartoPuntoProducto {
   createdAt   DateTime @default(now())
 
   @@unique([workspaceId, puntoId, productId])
+}
+
+// ─── FOTOFFICE · Lo que Belén le contesta a Daniel desde el cartel de amor (2026-12-19) ──────────
+// Tabla suelta, sin relaciones: si el código llega antes que el SQL, el cartel sigue andando y la
+// bandeja de Daniel muestra que todavía no hay mensajes.
+model FotofficeMensajeDeBelen {
+  id        String    @id @default(cuid())
+  /// Quién lo mandó (Belén, o Daniel probando con ?amor).
+  userId    Int
+  /// BELEN | PRUEBA
+  deQuien   String
+  /// La frase que estaba leyendo.
+  frase     String
+  picante   Boolean   @default(false)
+  /// El botón que tocó («Yo también te amo ❤️»…).
+  boton     String
+  /// Lo que le escribió, si escribió algo.
+  texto     String?
+  leidoAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+  @@index([leidoAt])
 }

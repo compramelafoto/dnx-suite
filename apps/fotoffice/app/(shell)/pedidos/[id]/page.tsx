@@ -1,6 +1,6 @@
 import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
-import { prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
@@ -17,6 +17,8 @@ import { ContratosDelPedido } from "@/components/contratos/contratos-del-pedido"
 import { TarjetaClf } from "@/components/clf/tarjeta-clf";
 import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
 import { aItemDePedido, ItemsPedido } from "@/components/pedidos/items-pedido";
+import { AgregarAlPedido } from "@/components/pedidos/agregar-al-pedido";
+import { catalogoParaEditor } from "@/lib/presupuestos/editor-datos";
 import { RegistrarCobro } from "@/components/pedidos/registrar-cobro";
 import { MarcarCompletado } from "@/components/pedidos/marcar-completado";
 import { ResumenDelPedido } from "@/components/pedidos/resumen-pedido";
@@ -35,6 +37,8 @@ import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { claseDeColorEtiqueta, fechaHoraBA } from "@/lib/ficha/formato";
 import { puedeGestionarPedidos } from "@/lib/pedidos/acceso";
+import { normalizarRol } from "@/lib/access/roles";
+import { equipoDelWorkspace } from "@/lib/comisiones/servidor";
 import { leerChecklist } from "@/lib/pedidos/checklist";
 import { costosYPagosDelPedido, proveedoresParaCuentas, puedeGestionarCuentas, rubrosDeCosto } from "@/lib/pedidos/cuentas-pagar";
 import { ETIQUETA_ESTADO_CUOTA, ETIQUETA_ESTADO_PEDIDO, ETIQUETA_MEDIO_COBRO, esMedioCobro, type EstadoCuota } from "@/lib/pedidos/constantes";
@@ -61,6 +65,7 @@ import { decimalArsToMinor } from "@/lib/membership/money";
 import { DigitalizacionDelPedido } from "@/components/digitalizacion/desde-el-trabajo";
 import { DIGITALIZACION_MODULE_KEY } from "@/lib/digitalizacion/constants";
 import { leerAjustes } from "@/lib/digitalizacion/servidor/grabaciones";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { entregaDelPedido, trabajosDeDigitalizacionDelPedido } from "@/lib/digitalizacion/servidor/trabajo";
 import { getModuleLevel } from "@/lib/permissions/module-access";
 import { hasLevel } from "@/lib/permissions/levels";
@@ -136,7 +141,25 @@ export default async function PedidoPage({
   if (!detalle) notFound();
 
   const gestiona = puedeGestionarPedidos(ctx);
+  // Vendedor/a de la venta de evento: lo ve y lo cambia sólo el dueño o un administrador, y sólo si
+  // las consultas de eventos van a Disponibles o el pedido ya tiene vendedor/a (en modo RESPONSABLE,
+  // elegir uno lo sacaría de la comisión de fotolibros sin darle la de evento). El servidor lo vuelve a exigir.
+  const rolCanonico = normalizarRol(ctx.role);
+  const eligeVendedor = gestiona && (rolCanonico === "OWNER" || rolCanonico === "ADMIN");
+  const [equipoVendedor, vendedorActual, modoEventos] = eligeVendedor
+    ? await Promise.all([
+        equipoDelWorkspace(workspace.id).then((e) => e.map((m) => ({ userId: m.userId, nombre: m.nombre }))),
+        // `vendedorUserId` es columna nueva (cast); la migración tiene que estar aplicada antes del deploy.
+        prisma.fotofficePedido
+          .findFirst({ where: { id: detalle.id, workspaceId: workspace.id }, select: { vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect })
+          .then((p) => ((p as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)),
+        leerAjustesConsultas(workspace.id).then((a) => a.consultasEventos),
+      ])
+    : [null, null, null];
+  const vendedores = equipoVendedor && (modoEventos === "DISPONIBLES" || vendedorActual !== null) ? equipoVendedor : null;
   const cancelado = detalle.estado === "CANCELADO";
+  // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
+  const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;
   const hoy = diaEnBuenosAires(new Date());
   const costos = detalle.veCostos ? await costosDelPedido(ctx, detalle) : null;
   const costosYPagos = detalle.veCostos
@@ -368,6 +391,8 @@ export default async function PedidoPage({
           rubros={rubros}
           rubroActual={detalle.incomeCategoryId}
           cancelado={cancelado}
+          vendedores={vendedores}
+          vendedorActual={vendedorActual}
         />
       ) : null}
       {envio ? <EnviarPedido pedidoId={detalle.id} opciones={envio} /> : null}
@@ -569,7 +594,13 @@ export default async function PedidoPage({
             />
           ) : null}
 
-          <ItemsPedido items={detalle.items.map((i) => aItemDePedido(i))} totales={detalle.totals} costos={costos} />
+          <ItemsPedido
+            items={detalle.items.map((i) => aItemDePedido(i))}
+            totales={detalle.totals}
+            costos={costos}
+            edicion={catalogoEdicion ? { pedidoId: detalle.id, total: detalle.plan.total, cobrado: detalle.plan.cobrado, catalogo: catalogoEdicion } : null}
+          />
+          {catalogoEdicion ? <AgregarAlPedido pedidoId={detalle.id} numero={detalle.numero} catalogo={catalogoEdicion} /> : null}
 
           {costosYPagos ? (
             <Bloque id="costos" titulo="Costos y pagos" vacio={costosYPagos.cuentas.length === 0} detalle="Sin costos cargados">

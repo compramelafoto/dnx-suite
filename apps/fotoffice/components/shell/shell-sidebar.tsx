@@ -21,6 +21,7 @@ export function ShellSidebar({
   openGroups = [],
   bandejaNoLeidos = 0,
   bandejaDerivados = 0,
+  bandejaDisponibles = 0,
   logoPropio = null,
   logoNegativo = null,
   soloDocente = false,
@@ -51,6 +52,8 @@ export function ShellSidebar({
   bandejaNoLeidos?: number;
   /** Chats derivados a quien mira y todavía no abiertos. */
   bandejaDerivados?: number;
+  /** Consultas de eventos libres en Disponibles. */
+  bandejaDisponibles?: number;
   /** Con colores propios del panel, el logo del negocio va en lugar del de FOTOFFICE. */
   logoPropio?: string | null;
   /**
@@ -104,6 +107,7 @@ export function ShellSidebar({
         openGroups={openGroups}
         bandejaNoLeidos={bandejaNoLeidos}
         bandejaDerivados={bandejaDerivados}
+        bandejaDisponibles={bandejaDisponibles}
         soloDocente={soloDocente}
       />
       {/* Al pie, a mano para todo el equipo: las guías paso a paso de cada pantalla y los cursos en video. */}

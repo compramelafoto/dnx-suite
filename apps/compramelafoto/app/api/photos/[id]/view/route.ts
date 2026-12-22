@@ -338,7 +338,7 @@ export async function GET(
       const pregenerated = await tryServePregeneratedVariant({
         photo,
         mode,
-        requireHighQuality: albumUsesHighQualityVariants(photo.album.createdAt),
+        requireHighQuality: albumUsesHighQualityVariants(photo.album.createdAt, photo.albumId),
       });
       if (pregenerated) {
         if (mode === "thumb") {
@@ -486,7 +486,7 @@ export async function GET(
       : `VISITANTE:${viewerId.slice(0, 6)} IP:${maskIp(clientIp)}`;
     const timestamp = new Date().toISOString();
 
-    const variantConfig = getPublicPhotoVariantConfigForAlbum(photo.album.createdAt);
+    const variantConfig = getPublicPhotoVariantConfigForAlbum(photo.album.createdAt, photo.albumId);
     const applyBoughtWatermark = mode === "bought" && process.env.WATERMARK_BOUGHT_ENABLED === "true";
     const size =
       mode === "bought"

@@ -282,6 +282,13 @@ jobs:
       - name: Pruebas de DNX Bot en CompraMeLaFoto
         run: pnpm --filter compramelafoto test:bot
 
+      # Conectores de Claude (fotógrafos y admin): conexión OAuth, herramientas y permisos.
+      # Trabajan con dependencias simuladas, sin base de datos.
+      - name: Pruebas de los conectores de Claude en CompraMeLaFoto
+        run: |
+          pnpm --filter compramelafoto test:mcp
+          pnpm --filter compramelafoto test:mcp-admin
+
       # Todas las de FotoOffice: socios, cuotas, carnets, reservas, sorteos,
       # caja, coberturas, portal y el resto. Trabajan con la base simulada, así
       # que no necesitan DATABASE_URL ni tocan ninguna base real. Antes no las

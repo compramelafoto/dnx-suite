@@ -25,8 +25,10 @@ import {
   type ResultadoGenerar,
   type ResultadoPago,
 } from "@/lib/pedidos/cuentas-pagar";
-import { cambiarEstadoPedido, cambiarRubro, crearPedidoManual, type Resultado, type ResultadoAlta } from "@/lib/pedidos/pedidos";
+import { cambiarEstadoPedido, cambiarRubro, cambiarVendedorDelPedido, crearPedidoManual, type Resultado, type ResultadoAlta } from "@/lib/pedidos/pedidos";
 import { editarPlan } from "@/lib/pedidos/plan";
+import { agregarItemAlPedido, type ResultadoAgregarItem } from "@/lib/pedidos/agregar-item";
+import { cambiarItemDelPedido, quitarItemDelPedido, type ResultadoEditarItem } from "@/lib/pedidos/editar-item";
 
 // Archivo "use server": sólo exporta funciones async. Cada acción, en este orden: revisa la forma
 // de lo que llega, arma el contexto (sesión + workspace de la sesión + módulo `orders` encendido
@@ -160,6 +162,16 @@ export async function cambiarRubroPedidoAction(datos: { pedidoId: string; catego
   const ctx = await contextoDePedidos("operar");
   if (!ctx) return SIN_ACCESO;
   const r = await cambiarRubro(ctx, datos.pedidoId, datos.categoryId);
+  if (r.ok) revalidar(datos.pedidoId);
+  return r;
+}
+
+/** Cambia el vendedor/a del pedido (venta de evento) o lo deja sin vendedor/a. Sólo dueño o administrador. */
+export async function cambiarVendedorPedidoAction(datos: { pedidoId: string; userId: number | null }): Promise<Resultado> {
+  if (!esObjeto(datos) || !esId(datos.pedidoId) || (datos.userId !== null && typeof datos.userId !== "number")) return INVALIDO;
+  const ctx = await contextoDePedidos("operar");
+  if (!ctx) return SIN_ACCESO;
+  const r = await cambiarVendedorDelPedido(ctx, datos.pedidoId, datos.userId);
   if (r.ok) revalidar(datos.pedidoId);
   return r;
 }
@@ -395,5 +407,70 @@ export async function aplicarPlantillaAction(datos: { pedidoId: string; plantill
   if (!ctx) return SIN_ACCESO;
   const r = await aplicarPlantilla(ctx, datos.pedidoId, datos.plantilla);
   if (r.ok) revalidar(datos.pedidoId);
+  return r;
+}
+
+/**
+ * «Agregar producto» a un pedido ya tomado: suma el renglón, sube el saldo y crea sus trabajos
+ * (ver `lib/pedidos/agregar-item.ts`).
+ */
+export async function agregarItemAlPedidoAction(datos: {
+  pedidoId: string;
+  productId: string | null;
+  nombre: string;
+  cantidad: number;
+  precioUnitario: number;
+  entrega?: string | null;
+  clave: string;
+  /** «Cambiar por otro producto»: el renglón que se va. */
+  reemplaza?: string | null;
+}): Promise<ResultadoAgregarItem> {
+  if (!esObjeto(datos) || !esId(datos.pedidoId)) return INVALIDO;
+  const ctx = await contextoDePedidos("operar");
+  if (!ctx) return SIN_ACCESO;
+  const r = await agregarItemAlPedido(ctx, datos);
+  if (r.ok && !r.repetido) {
+    const workspaceId = ctx.workspaceId;
+    const pedidoId = datos.pedidoId;
+    after(() => empujarCitasDelPedido(workspaceId, pedidoId));
+    after(() => empujarEntregasDelPedido(workspaceId, pedidoId));
+    revalidatePath(`/pedidos/${pedidoId}`);
+    revalidatePath("/proyectos");
+  }
+  return r;
+}
+
+/** «Cambiar» la cantidad o el precio de un renglón del pedido (ver `lib/pedidos/editar-item.ts`). */
+export async function cambiarItemDelPedidoAction(datos: {
+  pedidoId: string;
+  itemId: string;
+  cantidad: number;
+  precioUnitario: number;
+}): Promise<ResultadoEditarItem> {
+  if (!esObjeto(datos) || !esId(datos.pedidoId)) return INVALIDO;
+  const ctx = await contextoDePedidos("operar");
+  if (!ctx) return SIN_ACCESO;
+  const r = await cambiarItemDelPedido(ctx, datos);
+  if (r.ok) {
+    revalidatePath(`/pedidos/${datos.pedidoId}`);
+    revalidatePath("/proyectos");
+  }
+  return r;
+}
+
+/** «Quitar del pedido» un renglón (ver `lib/pedidos/editar-item.ts`). */
+export async function quitarItemDelPedidoAction(datos: { pedidoId: string; itemId: string }): Promise<ResultadoEditarItem> {
+  if (!esObjeto(datos) || !esId(datos.pedidoId)) return INVALIDO;
+  const ctx = await contextoDePedidos("operar");
+  if (!ctx) return SIN_ACCESO;
+  const r = await quitarItemDelPedido(ctx, datos);
+  if (r.ok) {
+    const workspaceId = ctx.workspaceId;
+    const pedidoId = datos.pedidoId;
+    after(() => empujarCitasDelPedido(workspaceId, pedidoId));
+    after(() => empujarEntregasDelPedido(workspaceId, pedidoId));
+    revalidatePath(`/pedidos/${pedidoId}`);
+    revalidatePath("/proyectos");
+  }
   return r;
 }

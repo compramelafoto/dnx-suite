@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import { puedeEnContexto } from "@/lib/access/policy";
 import { clientDisplayName } from "@/lib/clients/display";
 import { soloDigitos } from "@/lib/clients/match";
@@ -9,7 +9,7 @@ import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
 import { archivoDeMensaje, type ArchivoDeMensaje } from "./archivo-de-mensaje";
 import { CANALES, type Autor, type Canal, type Direccion, type EstadoDelChat, type TipoMensaje } from "./constantes";
-import { atiendeElBot, estadoVisible, puedeResponderLibre } from "./reglas";
+import { atiendeElBot, esDisponible, estadoVisible, puedeResponderLibre } from "./reglas";
 import { fragmentoDe, textoDeVistaPrevia, truncarSeguro, type Fragmento } from "./vista-previa";
 import { anunciosDeCampana, etiquetasDeAnuncios } from "./campanas";
 import { etiquetaDeMarca } from "./bot/compramelafoto";
@@ -69,6 +69,10 @@ export type ChatDeLista = {
   ultimoEntranteEn: Date | null;
   /** Se lo derivaron a quien mira y todavía no lo abrió. */
   nuevoParaMi: boolean;
+  /** Consulta de evento libre en Disponibles (`esDisponible`): se puede tomar desde la lista. */
+  disponible: boolean;
+  /** Resumen de la charla que armó el bot (tipo de evento, fecha, lo que pidió). */
+  resumen: string | null;
   /** Campaña de Meta del último anuncio del que llegó (o el título del anuncio, si no se sabe la campaña). */
   campana: string | null;
   ultimoMensajeEn: Date;
@@ -108,6 +112,17 @@ const DONDE_SIN_ASIGNAR = (ahora: Date) => ({
   OR: [{ botExcluido: true }, { estado: "HUMANO", botPausadoHasta: null }, { estado: "HUMANO", botPausadoHasta: { gt: ahora } }],
 });
 
+/**
+ * "Disponibles": la misma regla que `esDisponible` (consulta de evento sin asignado, con el bot
+ * atendiendo, o en HUMANO sin pausa como antes del 21/12). `motivoPase` es columna nueva (cast por si
+ * el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
+ */
+const DONDE_DISPONIBLE = {
+  asignadoUserId: null,
+  motivoPase: "EVENTO",
+  OR: [{ estado: "BOT" }, { estado: "HUMANO", botPausadoHasta: null }],
+};
+
 /** Días hacia atrás que mira "Esperando respuesta" (un chat abandonado hace meses no es urgente). */
 export const DIAS_ESPERANDO = 7;
 const DIRECCIONES_BUSCABLES = ["ENTRANTE", "SALIENTE", "NOTA"];
@@ -125,7 +140,7 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
   const ahora = opciones.ahora ?? new Date();
   const f: FiltrosBandeja = { ...FILTROS_POR_OMISION };
   const quien = opciones.quien;
-  if (quien === "bot" || quien === "sin-asignar" || (typeof quien === "number" && Number.isInteger(quien) && quien > 0)) f.quien = quien;
+  if (quien === "bot" || quien === "sin-asignar" || quien === "disponibles" || (typeof quien === "number" && Number.isInteger(quien) && quien > 0)) f.quien = quien;
   if ((CANALES as readonly unknown[]).includes(opciones.canal)) f.canal = opciones.canal as Canal;
   if ((ESTADOS_FILTRO as readonly unknown[]).includes(opciones.estado)) f.estado = opciones.estado!;
 
@@ -133,6 +148,7 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
   condiciones.push(f.estado === "resueltos" ? { estado: "RESUELTO" } : { estado: { in: ["BOT", "HUMANO"] } });
   if (f.quien === "bot") condiciones.push(DONDE_BOT(ahora));
   else if (f.quien === "sin-asignar") condiciones.push(DONDE_SIN_ASIGNAR(ahora));
+  else if (f.quien === "disponibles") condiciones.push(DONDE_DISPONIBLE);
   // Entre los resueltos nadie queda asignado: "de Camila" son los que resolvió ella.
   else if (typeof f.quien === "number") condiciones.push(f.estado === "resueltos" ? { resueltoPorUserId: f.quien } : { asignadoUserId: f.quien });
   if (f.canal !== "todos") condiciones.push({ canal: f.canal });
@@ -184,12 +200,14 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
   let chats = (await prisma.fotofficeWaChat.findMany({
     where: { AND: condiciones },
     // "Esperando": del que más espera al que menos; se filtra después (compara dos columnas).
-    orderBy: esperando ? { ultimoEntranteEn: "asc" } : { ultimoMensajeEn: "desc" },
+    // "Disponibles": también el cliente que más espera primero.
+    orderBy: esperando || f.quien === "disponibles" ? { ultimoEntranteEn: "asc" } : { ultimoMensajeEn: "desc" },
     take: esperando ? MAXIMO_CHATS * 5 : MAXIMO_CHATS,
   })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoMensajeEn: Date; ultimoEntranteEn: Date | null; noLeidos: number;
     ultimoMensajeTexto: string | null; ultimoMensajeTipo: string | null; derivadoSinVerUserId: number | null; anuncioId: string | null; marca?: string | null;
+    motivoPase?: string | null; resumen?: string | null;
   }[];
   if (esperando) chats = chats.filter((c) => c.ultimoEntranteEn !== null && c.ultimoEntranteEn.getTime() >= c.ultimoMensajeEn.getTime()).slice(0, MAXIMO_CHATS);
 
@@ -219,6 +237,8 @@ export async function listarChats(ctx: CtxBandeja, opciones: OpcionesLista = {})
       fragmento: q ? fragmentoDe(porPalabra.get(c.id), q) : null,
       ultimoEntranteEn: c.ultimoEntranteEn,
       nuevoParaMi: c.derivadoSinVerUserId !== null && c.derivadoSinVerUserId === ctx.userId,
+      disponible: esDisponible({ estado, asignadoUserId: c.asignadoUserId, botPausadoHasta: c.botPausadoHasta, ultimoEntranteEn: c.ultimoEntranteEn, motivoPase: c.motivoPase ?? null }),
+      resumen: c.resumen ?? null,
       campana: c.anuncioId ? (campanas.get(c.anuncioId) ?? null) : null,
       ultimoMensajeEn: c.ultimoMensajeEn,
       noLeidos: c.noLeidos,
@@ -265,6 +285,10 @@ export type DetalleDeChat = {
   asignadoUserId: number | null;
   /** El bot nunca atiende este número. */
   botExcluido: boolean;
+  /** Por qué el bot lo pasó a una persona ("EVENTO": consulta de cobertura de un evento). */
+  motivoPase: string | null;
+  /** Consulta de evento tomada de Disponibles (tiene `tomadoEn`): se puede Soltar y no la contesta otra persona. */
+  tomadaDeDisponibles: boolean;
   asignadoNombre: string | null;
   noLeidos: number;
   ultimoEntranteEn: Date | null;
@@ -287,7 +311,7 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
   const c = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } })) as {
     id: string; waId: string; canal: string; usuarioInstagram: string | null; nombre: string | null; clientId: string | null; estado: string; asignadoUserId: number | null;
     botPausadoHasta: Date | null; botExcluido: boolean; ultimoEntranteEn: Date | null; ultimoMensajeEn: Date; noLeidos: number;
-    resumen: string | null; resumenEn: Date | null; marca?: string | null;
+    resumen: string | null; resumenEn: Date | null; marca?: string | null; motivoPase?: string | null; tomadoEn?: Date | null;
   } | null;
   if (!c) return null;
 
@@ -327,6 +351,8 @@ export async function detalleChat(ctx: CtxBandeja, chatId: string, ahora: Date =
     atiendeElBot: atiendeElBot({ estado, asignadoUserId: c.asignadoUserId, botPausadoHasta: c.botPausadoHasta, ultimoEntranteEn: c.ultimoEntranteEn, botExcluido: c.botExcluido }, ahora),
     asignadoUserId: c.asignadoUserId,
     botExcluido: c.botExcluido,
+    motivoPase: c.motivoPase ?? null,
+    tomadaDeDisponibles: c.motivoPase === "EVENTO" && c.tomadoEn != null,
     asignadoNombre: c.asignadoUserId !== null ? (usuarios.get(c.asignadoUserId) ?? "Alguien del equipo") : null,
     noLeidos: c.noLeidos,
     ultimoEntranteEn: c.ultimoEntranteEn,
@@ -358,6 +384,18 @@ export async function noLeidosDelWorkspace(workspaceId: string): Promise<number>
 export async function derivadosSinVer(workspaceId: string, userId: number): Promise<number> {
   try {
     return await prisma.fotofficeWaChat.count({ where: { workspaceId, derivadoSinVerUserId: userId, estado: { in: ["BOT", "HUMANO"] } } });
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Consultas de eventos libres en Disponibles (el contador del filtro y del menú; sin aviso push).
+ * Las ve cualquiera con "Ver" en la Bandeja: quien llama ya comprobó el permiso. Si falla, 0.
+ */
+export async function contarDisponibles(workspaceId: string): Promise<number> {
+  try {
+    return await prisma.fotofficeWaChat.count({ where: { workspaceId, ...DONDE_DISPONIBLE } as Prisma.FotofficeWaChatWhereInput });
   } catch {
     return 0;
   }

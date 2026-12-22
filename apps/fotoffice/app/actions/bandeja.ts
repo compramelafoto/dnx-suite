@@ -14,6 +14,7 @@ import {
   marcarLeido,
   resolver,
   responder,
+  soltar,
   tomar,
   vincularCliente,
   type Resultado,
@@ -64,6 +65,11 @@ export async function enviarPlantillaAction(
 
 export async function tomarAction(chatId: string) {
   return conOperar(chatId, (ctx, id) => tomar(ctx, id));
+}
+
+/** Quien tomó una consulta de evento la suelta: vuelve a Disponibles. */
+export async function soltarAction(chatId: string) {
+  return conOperar(chatId, (ctx, id) => soltar(ctx, id));
 }
 
 /**

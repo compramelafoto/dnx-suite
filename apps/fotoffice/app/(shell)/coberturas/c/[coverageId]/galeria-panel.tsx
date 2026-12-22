@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { GrillaDeGaleria } from "@/components/coberturas/galeria/grilla";
 import { listarAccesosDeEntrega } from "@/lib/coverages/galeria-acceso-server";
 import { rutasDeDescarga } from "@/lib/coverages/galeria-descarga";
@@ -64,6 +65,7 @@ export async function GaleriaPanel({
       return {
         entrega,
         vista,
+        emparejada: claveDeAlbum(deliverable) !== null,
         panel: vistaDelPanel({
           estado: entrega.status as EstadoEntrega,
           publico,
@@ -89,7 +91,7 @@ export async function GaleriaPanel({
         </p>
       </div>
 
-      {vistas.map(({ entrega, vista, panel }) => (
+      {vistas.map(({ entrega, vista, panel, emparejada }) => (
         <div key={entrega.id} className="space-y-3 border-t border-[var(--fo-border)] pt-4 first:border-0 first:pt-0">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h3 className="text-sm font-semibold">
@@ -116,6 +118,17 @@ export async function GaleriaPanel({
             >
               Abrir la galería guardada
             </a>
+          ) : null}
+
+          {/* Emparejar es lo que hace que las fotos se vean acá adentro en vez de en otra
+              pestaña. Sólo se le ofrece a quien coordina: es una decisión, no una consulta. */}
+          {!emparejada && vista.permisos.administrar ? (
+            <Link
+              href={`/coberturas/c/${encodeURIComponent(coverageId)}/emparejar/${encodeURIComponent(entrega.id)}`}
+              className="fo-btn fo-btn-secondary inline-flex text-sm"
+            >
+              Emparejar con su álbum de SmugMug
+            </Link>
           ) : null}
 
           {vista.permisos.elegirTamano ? (

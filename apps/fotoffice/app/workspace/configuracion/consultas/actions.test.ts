@@ -135,6 +135,21 @@ describe("Configuración → Consultas (acciones)", () => {
     expect((await A.guardarAvisosAction(undefined, fd({ responsable: "abc" }))).error).toBe("Los datos no son válidos.");
   });
 
+  it("avisos: consultas de eventos (responsable o disponibles) y comisión por venta de evento entre 0 y 50", async () => {
+    expect((await A.guardarAvisosAction(undefined, fd({ responsable: "", tarea: "1", consultasEventos: "DISPONIBLES", comisionEvento: "15" }))).ok).toBe("Avisos guardados.");
+    expect(B.datos.fotofficeConsultaAjustes[0]).toMatchObject({ consultasEventos: "DISPONIBLES", comisionVentaEventoPct: 15 });
+    expect((await A.guardarAvisosAction(undefined, fd({ responsable: "", consultasEventos: "RESPONSABLE", comisionEvento: "0" }))).ok).toBe("Avisos guardados.");
+    expect(B.datos.fotofficeConsultaAjustes[0]).toMatchObject({ consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 0 });
+    for (const malo of ["51", "-1", "7.5", "abc", ""]) {
+      expect((await A.guardarAvisosAction(undefined, fd({ responsable: "", comisionEvento: malo }))).error).toBeTruthy();
+    }
+    expect((await A.guardarAvisosAction(undefined, fd({ responsable: "", consultasEventos: "TODOS" }))).error).toMatch(/consultas de eventos/);
+    expect(B.datos.fotofficeConsultaAjustes[0]).toMatchObject({ consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 0 });
+    // Un formulario sin estos campos no los toca.
+    expect((await A.guardarAvisosAction(undefined, fd({ responsable: "", correo: "1" }))).ok).toBe("Avisos guardados.");
+    expect(B.datos.fotofficeConsultaAjustes[0]).toMatchObject({ consultasEventos: "RESPONSABLE", comisionVentaEventoPct: 0 });
+  });
+
   it("las semillas de otra organización usan los tipos viejos", () => {
     expect(categorias()).toHaveLength(K.CATEGORIAS_EQUIVALENTES.length);
   });

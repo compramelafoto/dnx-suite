@@ -112,7 +112,7 @@ describe("herramientas de perfil del conector", () => {
     }
     const t = estadoMercadoPagoTool(deps(null, "NOT_CONNECTED"));
     assert.equal(t.kind, "read");
-    assert.match(t.description, /no puede conectarla/);
+    assert.match(t.description, /no conecta la cuenta ni recibe claves/);
   });
 
   it("la guía va de a poco, empieza por Mercado Pago y prohíbe pedir claves", async () => {

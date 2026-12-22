@@ -28,7 +28,7 @@ Se carga en **claude.ai/directory/manage → «MCP connector»**. La tiene que h
 Consultá tus ventas y creá y configurá tus álbumes de ComprameLaFoto conversando.
 
 **Descripción larga:**
-ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. Si el fotógrafo lo autoriza, Claude además crea álbumes conversando (le pregunta lo necesario y le recomienda cómo venderlo), cambia precios, descuentos y vencimientos, activa promociones, arma packs, carga la escuela y sus cursos y lo guía para armar su perfil. Mercado Pago no lo conecta: le indica si falta y le da el enlace del panel para hacerlo él. Antes de cada cambio muestra un resumen y solo lo hace si el fotógrafo confirma. Nunca envía mensajes ni correos a los compradores por su cuenta ni muestra su correo o teléfono: los recordatorios para pedidos sin pagar los deja como borrador, y el fotógrafo los revisa y los envía desde su panel.
+ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos de sus eventos y de sus campañas escolares. Con este conector, el fotógrafo le pregunta a Claude cómo viene su negocio y recibe la respuesta con sus datos reales: cuánto vendió en el día, la semana, el mes o los últimos tres meses, qué parte de la gente que intentó comprar terminó comprando, qué álbumes vencen pronto y venden poco, qué pedidos quedaron sin pagar y cuáles fueron sus últimas ventas. Claude también le marca hasta cinco oportunidades concretas para vender más. Si el fotógrafo lo autoriza, Claude además crea álbumes conversando (le pregunta lo necesario y le recomienda cómo venderlo), cambia precios, descuentos y vencimientos, activa promociones, arma packs, carga la escuela y sus cursos y lo guía para armar su perfil. Mercado Pago no lo conecta: le indica si falta y le da el enlace del panel para hacerlo él. Las herramientas que hacen cambios funcionan en dos pasos: primero devuelven un resumen y después piden una segunda llamada de confirmación. Claude puede ver el nombre de pila de los compradores; las herramientas no muestran su correo ni su teléfono. Los recordatorios y los avisos especiales quedan como borrador y los envía el fotógrafo desde su panel. Excepción: extender el vencimiento de un álbum reinicia los correos automáticos de ComprameLaFoto a los interesados que todavía no compraron.
 
 **Ejemplos de uso (en español):**
 1. «¿Cuánto vendí en los últimos 30 días y cuánta gente abandonó la compra?»
@@ -59,7 +59,7 @@ ComprameLaFoto es la plataforma argentina donde los fotógrafos venden las fotos
 | `ver_progreso_escolar` | Progreso del armado escolar | Pasos hechos y pendientes de un álbum escolar (lectura) |
 | `crear_album` | Crear un álbum | Crea un álbum de evento o escolar con las reglas del panel |
 | `actualizar_album` | Cambiar datos y precios de un álbum | Nombre, lugar, fecha, público u oculto, precio digital, descuentos, selfie |
-| `extender_vencimiento` | Extender el vencimiento | Extiende el plazo de venta (no se puede deshacer) |
+| `extender_vencimiento` | Extender el vencimiento | Extiende el plazo de venta y reinicia los correos automáticos a los interesados que no compraron (no se puede deshacer) |
 | `regalo_por_impresa` | Promo: regalo por impresa | Activa o desactiva el regalo de las digitales con una impresa |
 | `configurar_venta_por_reconocimiento` | Vender «todas mis fotos» con selfie | Activa la venta de todas las fotos de una persona y su precio |
 | `crear_pack_digital` | Crear un pack de fotos digitales | Pack de N fotos a un precio |
@@ -105,3 +105,7 @@ Límites del formulario: nombre ≤ 100, una línea ≤ 200 y descripción ≤ 2
 ## Cuenta de prueba para la revisión de Anthropic
 
 La política la exige: «una cuenta de prueba estándar con datos de ejemplo». No va en el formulario; el revisor la pide por correo (escalaciones: mcp-review@anthropic.com). Conviene un fotógrafo de prueba, no una cuenta real, con un par de álbumes y algunos pedidos de ejemplo, pagados y sin pagar, para que las consultas no salgan vacías. Ojo: los pedidos marcados `isTest` no aparecen en el conector, así que los de ejemplo no pueden llevar esa marca, y hay que excluir esa cuenta de los informes de ventas de la plataforma. Pendiente: que Daniel autorice crearla en producción.
+
+## Revisión del 16/12/2026: cambios solicitados
+
+Motivo: «una afirmación de seguridad o privacidad que las herramientas contradicen». La ficha decía que Claude nunca les escribe a los compradores, pero `extender_vencimiento` reinicia los correos automáticos a los interesados. No volver a prometer «nunca les escribe» ni «sólo lo hace si el fotógrafo confirma»: el servidor exige dos llamadas, pero no puede comprobar que una persona aprobó.

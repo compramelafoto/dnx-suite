@@ -49,40 +49,40 @@ export async function tryDestructiveAlbumRowDelete(
 
     const photoIds = (
       await prisma.photo.findMany({
-        where: { albumId },
+        // Borrar la foto arrastra sus caras: si queda alguna sin confirmar en Amazon, se
+        // perdería el identificador con el que se reintenta.
+        where: { albumId, faceDetections: { none: {} } },
         select: { id: true },
       })
     ).map((p) => p.id);
 
-    if (photoIds.length > 0) {
-      const orderItemBlocked = await getPhotoOrderItemBlockers(photoIds);
-      const deletableIds = photoIds.filter((id) => !orderItemBlocked.has(id));
+    const orderItemBlocked = await getPhotoOrderItemBlockers(photoIds);
+    const deletableIds = photoIds.filter((id) => !orderItemBlocked.has(id));
 
-      if (deletableIds.length > 0) {
-        try {
-          const result = await prisma.photo.deleteMany({
-            where: { id: { in: deletableIds } },
-          });
-          base.photosDeleted = result.count;
-        } catch (err: unknown) {
-          if (isPrismaFkViolation(err)) {
-            return {
-              ...base,
-              error: err instanceof Error ? err.message : String(err),
-              errorCode: "P2003",
-            };
-          }
-          throw err;
+    if (deletableIds.length > 0) {
+      try {
+        const result = await prisma.photo.deleteMany({
+          where: { id: { in: deletableIds } },
+        });
+        base.photosDeleted = result.count;
+      } catch (err: unknown) {
+        if (isPrismaFkViolation(err)) {
+          return {
+            ...base,
+            error: err instanceof Error ? err.message : String(err),
+            errorCode: "P2003",
+          };
         }
+        throw err;
       }
+    }
 
-      const photosLeft = await prisma.photo.count({ where: { albumId } });
-      if (photosLeft > 0) {
-        return {
-          ...base,
-          error: `PHOTO_ROWS_REMAIN:${photosLeft}`,
-        };
-      }
+    const photosLeft = await prisma.photo.count({ where: { albumId } });
+    if (photosLeft > 0) {
+      return {
+        ...base,
+        error: `PHOTO_ROWS_REMAIN:${photosLeft}`,
+      };
     }
 
     try {

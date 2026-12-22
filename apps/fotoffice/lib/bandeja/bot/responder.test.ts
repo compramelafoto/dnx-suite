@@ -159,11 +159,60 @@ describe("responderConBot", () => {
     const t = turnoQue("¡Listo! Ahí te dejé la cotización para que reserves la fecha. Te dejo con Giuli, de nuestro equipo de ventas, que te va a acompañar para cerrar todo 😊", [
       { name: "enviar_cotizacion_del_paquete", input: { evento: "boda", paquete: "Intermedio", nombre: "Laura Gómez", fecha: "2027-03-13", lugar: "Salón, Funes", horario: "21 a 5" } },
     ]);
-    const herramientas = { ...CATALOGO, paquetesDelEvento: async () => PAQ, vendedora: async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }), enviarCotizacionDelPaquete };
+    const herramientas = { ...CATALOGO, paquetesDelEvento: async () => PAQ, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }), enviarCotizacionDelPaquete };
     expect(await responderConBot(chatId, deps(t.fn, { herramientas, ahora: () => new Date(AHORA.getTime() + 1000) }))).toBe("derivo");
     expect(mensajes().filter((m) => m.autor === "BOT").map((m) => m.texto)).toEqual([expect.stringContaining("propuesta"), expect.stringContaining("Te dejo con Giuli")]);
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 7 });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 7, motivoPase: "EVENTO" });
+    expect(chats()[0].vendedorUserId ?? null).toBeNull();
     expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona (Giuli): le salió la cotización del paquete Intermedio");
+  });
+
+  it("consultas DISPONIBLES: el pase de un evento sólo marca el chat; el bot sigue en BOT, no anuncia ningún pase y arma el resumen", async () => {
+    const chatId = await chatCon(["Quiero saber si tienen libre el 13 de marzo para mi boda"]);
+    const t = turnoQue("Dejame chequearlo y te confirmo en un ratito. ¿A qué hora sería la ceremonia?", [
+      { name: "pasar_a_persona", input: { motivo: "boda el 13/03, fecha completa", evento: true } },
+    ]);
+    const vendedora = vi.fn(async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }));
+    const resumir = vi.fn(async () => null);
+    const avisarDerivacion = vi.fn(async () => undefined);
+    const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const, vendedora };
+    expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir, avisarDerivacion }))).toBe("respondio");
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot marcó la consulta como disponible para el equipo: boda el 13/03, fecha completa");
+    expect(mensajes().some((m) => m.direccion === "SISTEMA" && String(m.texto ?? "").startsWith("El bot pasó el chat"))).toBe(false);
+    expect(vendedora).not.toHaveBeenCalled();
+    expect(avisarDerivacion).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
+  });
+
+  it("consultas DISPONIBLES: con el chat ya marcado, el bot sigue contestando y marcarlo otra vez deja «Pendiente para el equipo»", async () => {
+    const chatId = await chatCon(["Y el paquete Intermedio qué incluye?"]);
+    await P.fotofficeWaChat.update({ where: { id: chatId }, data: { motivoPase: "EVENTO" } });
+    const t = turnoQue("Incluye la cobertura completa. ¿Te paso la cotización?", [
+      { name: "pasar_a_persona", input: { motivo: "sigue preguntando por la boda", evento: true } },
+    ]);
+    const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const };
+    expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir: vi.fn(async () => null) }))).toBe("respondio");
+    expect(mensajes().filter((m) => m.autor === "BOT").map((m) => m.texto)).toEqual(["Incluye la cobertura completa. ¿Te paso la cotización?"]);
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Pendiente para el equipo: sigue preguntando por la boda"]);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
+  });
+
+  it("consultas DISPONIBLES: una marcada que llega al tope diario queda en Disponibles con el bot callado", async () => {
+    USO.actual = { mensajesHoyPersona: 60, gastoMesGlobal: 0, gastoMesWorkspace: 0 };
+    const chatId = await chatCon(["hola"], { estado: "BOT", motivoPase: "EVENTO" });
+    expect(await responderConBot(chatId, deps(turnoQue("¡Hola!").fn))).toBe("derivo");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO" });
+  });
+
+  it("el pase de CompraMeLaFoto va al dueño y no queda como consulta de evento", async () => {
+    const chatId = await chatCon(["No me llegó la descarga de CompraMeLaFoto"]);
+    const t = turnoQue("Dejame chequearlo y te confirmo en un ratito.", [
+      { name: "pasar_a_persona", input: { motivo: "no le llegó la descarga", compramelafoto: true, evento: true } },
+    ]);
+    const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const, dueno: async () => ({ userId: 1, nombre: "Daniel", esResponsable: false }) };
+    expect(await responderConBot(chatId, deps(t.fn, { herramientas }))).toBe("derivo");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 1, motivoPase: null });
   });
 
   it("XV y bodas: si el cliente escribió otra cosa mientras tanto, no contesta ni asigna (lo contesta el turno de ese mensaje)", async () => {
@@ -175,7 +224,7 @@ describe("responderConBot", () => {
       return { ok: true, message: "Listo: salió." };
     };
     const t = turnoQue("Te dejo con Giuli 😊", [{ name: "enviar_cotizacion_del_paquete", input: { evento: "boda", paquete: "Intermedio", nombre: "Laura Gómez", fecha: "2027-03-13" } }]);
-    const herramientas = { ...CATALOGO, paquetesDelEvento: async () => PAQ, vendedora: async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }), enviarCotizacionDelPaquete };
+    const herramientas = { ...CATALOGO, paquetesDelEvento: async () => PAQ, modoEventos: async () => "RESPONSABLE" as const, vendedora: async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }), enviarCotizacionDelPaquete };
     expect(await responderConBot(chatId, deps(t.fn, { herramientas, ahora: () => new Date(AHORA.getTime() + 1000) }))).toBe("nada");
     expect(mensajes().some((m) => m.texto === "Te dejo con Giuli 😊")).toBe(false);
   });

@@ -692,3 +692,34 @@ export function buildGalleryAccessEmail(input: {
     signature: input.context.signature,
   });
 }
+
+/**
+ * El aviso al gestor de que el álbum de una cobertura caída no se borró porque tiene fotos.
+ *
+ * Lleva la dirección del álbum para que se pueda mirar antes de decidir: el borrado a mano desde
+ * el panel pide confirmación escrita, pero nadie debería confirmar a ciegas. Y no dice «borralo»:
+ * las fotos pueden ser de alguien que subió desde SmugMug sin pasar por FotOffice, y ésa es
+ * justamente la razón por la que el borrado automático se frenó.
+ */
+export function buildAlbumNotDeletedEmail(input: {
+  coverageTitle: string;
+  fechaLabel: string;
+  cantidadDeFotos: number;
+  albumUrl: string | null;
+  panelUrl: string;
+}): EmailBody {
+  const fotos = input.cantidadDeFotos === 1 ? "1 foto" : `${input.cantidadDeFotos} fotos`;
+
+  return compose({
+    subject: `Quedó un álbum sin borrar: «${input.coverageTitle}»`,
+    paragraphs: [
+      `La cobertura «${input.coverageTitle}» (${input.fechaLabel}) se quedó sin equipo, así que su ` +
+        `álbum de SmugMug se iba a borrar solo. No se borró: tiene ${fotos} adentro.`,
+      `Puede que alguien haya subido directo desde SmugMug. Conviene mirarlo antes de decidir: si ` +
+        `esas fotos no sirven, el álbum se borra a mano desde el panel de la cobertura.`,
+      ...(input.albumUrl ? [`El álbum: ${input.albumUrl}`] : []),
+    ],
+    cta: { label: "Abrir la cobertura", url: input.panelUrl },
+    signature: null,
+  });
+}

@@ -14,6 +14,7 @@ import { PanelDeLista } from "@/components/bandeja/panel-de-lista";
 import { TarjetaResumen } from "@/components/bandeja/tarjeta-resumen";
 import { PanelDelCliente } from "@/components/bandeja/panel-del-cliente";
 import { RefrescoPeriodico } from "@/components/bandeja/refresco-periodico";
+import { esDuenoOAdministrador } from "@/lib/bandeja/acciones";
 import { personasDeLaBandeja } from "@/lib/bandeja/equipo";
 import { hrefBandeja, leerFiltros } from "@/lib/bandeja/filtros";
 import { detalleChat } from "@/lib/bandeja/lecturas";
@@ -53,6 +54,10 @@ export default async function ChatPage({
   if (!chat) notFound();
 
   const ultimo = chat.mensajes[chat.mensajes.length - 1];
+  // Consulta tomada de Disponibles por otra persona: sólo el dueño o un administrador le escriben al
+  // cliente (el servidor lo vuelve a exigir con «Esta consulta la tiene <nombre>»).
+  const consultaDeOtraPersona =
+    chat.tomadaDeDisponibles && chat.estado === "HUMANO" && chat.asignadoUserId !== null && chat.asignadoUserId !== ctx.userId && !esDuenoOAdministrador(ctx);
   // Plantillas aprobadas de Meta (sólo WhatsApp): fuera de las 24 h es la única forma de escribir.
   const [plantillas, personas, respuestas] = await Promise.all([
     puedeOperar && chat.canal !== "INSTAGRAM" ? plantillasDelChat(ctx, chat.id) : Promise.resolve([]),
@@ -119,6 +124,8 @@ export default async function ChatPage({
                 estado={chat.estado}
                 atiendeElBot={chat.atiendeElBot}
                 botExcluido={chat.botExcluido}
+                tomadaDeDisponibles={chat.tomadaDeDisponibles}
+                enDisponibles={chat.motivoPase === "EVENTO" && chat.asignadoUserId === null && chat.estado !== "RESUELTO"}
                 personas={personas.filter((p) => p.puedeOperar).map((p) => ({ userId: p.userId, nombre: p.nombre }))}
               />
             ) : null}
@@ -145,7 +152,11 @@ export default async function ChatPage({
 
         {/* El pie nunca pasa del 60 % del alto: si la plantilla es larga, el pie se desplaza solo y la conversación sigue a la vista. */}
         <footer className="max-h-[60%] shrink-0 space-y-2 overflow-y-auto border-t border-[var(--fo-border)] p-3 sm:p-4">
-          {puedeOperar ? (
+          {puedeOperar && consultaDeOtraPersona ? (
+            <p role="status" className="text-sm text-[var(--fo-muted)]">
+              Esta consulta la tiene {chat.asignadoNombre ?? "otra persona"}.
+            </p>
+          ) : puedeOperar ? (
             <>
               <CajaDeRespuesta
                 chatId={chat.id}

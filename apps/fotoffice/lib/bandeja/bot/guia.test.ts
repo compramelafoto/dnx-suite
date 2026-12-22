@@ -113,6 +113,12 @@ describe("guía del bot de atención", () => {
       expect(bloque).toContain("terminá tu mensaje con esa frase tal cual");
       expect(g).toContain('la única excepción es la frase "Te dejo con…" que te da una herramienta en XV Y BODAS');
     });
+
+    it("no tiene otra excepción para las consultas disponibles (el bot sigue atendiendo sin anunciar ningún pase)", () => {
+      expect(g).not.toContain("Le paso tu consulta");
+      expect(g).not.toContain("Otra excepción");
+      expect(g).toContain("Si la herramienta te contesta que sigas atendiendo vos, no uses esas frases: no prometas que se lo confirmás más tarde ni que alguien le escribe");
+    });
   });
 
   it("no advierte sobre la calidad: da una sola vez el consejo de mandar las fotos como archivo", () => {

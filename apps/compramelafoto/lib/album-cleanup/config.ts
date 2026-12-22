@@ -1,3 +1,5 @@
+import { LOOKS_LIKE_SCHOOL_ALBUM_IDS } from "@/lib/album-cleanup/purge-rules";
+
 export type AlbumCleanupConfig = {
   enabled: boolean;
   /** Si true, solo encola y reporta; no borra R2 ni metadata. */
@@ -9,10 +11,12 @@ export type AlbumCleanupConfig = {
   maxExternalOpsPerRun: number;
   retentionDays: number;
   hideAfterDays: number;
+  /** Álbumes que la purga no toca, además de los escolares. */
+  excludedAlbumIds: readonly number[];
 };
 
 // Los topes son altos a propósito: el corte real de cada corrida lo pone el
-// maxDuration de la ruta del cron, no estos números. El pipeline es idempotente
+// tiempo límite que recibe `runAlbumCleanupCron`, no estos números. El pipeline es idempotente
 // y retoma donde quedó, así que un corte por tiempo no deja nada a medio hacer.
 function clampInt(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.trunc(value)));
@@ -32,5 +36,6 @@ export function getAlbumCleanupConfig(): AlbumCleanupConfig {
     ),
     retentionDays: clampInt(Number(process.env.ALBUM_CLEANUP_RETENTION_DAYS ?? 45), 30, 365),
     hideAfterDays: clampInt(Number(process.env.ALBUM_CLEANUP_HIDE_DAYS ?? 30), 7, 120),
+    excludedAlbumIds: LOOKS_LIKE_SCHOOL_ALBUM_IDS,
   };
 }

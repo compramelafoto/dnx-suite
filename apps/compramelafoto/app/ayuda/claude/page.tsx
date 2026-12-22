@@ -115,14 +115,20 @@ export default function AyudaClaudePage() {
                 de pila solo si en tu configuración elegiste ver los datos de esos clientes; si no, ve «Pedido #número».
               </li>
               <li>
-                Antes de cada cambio te muestra un resumen y espera tu «sí». No borra álbumes ni fotos y no mueve dinero.
+                Los cambios se hacen en dos pasos: primero un resumen y después la confirmación. Leé el resumen antes de
+                decirle que sí. No borra álbumes ni fotos y no mueve dinero.
               </li>
               <li>
-                <strong>No les escribe a tus compradores por su cuenta.</strong> Los recordatorios quedan como borrador en{" "}
+                <strong>Los recordatorios y los avisos especiales los enviás vos.</strong> Quedan como borrador en{" "}
                 <Link href="/fotografo/recordatorios" className="text-[#c27b3d] hover:underline">
                   Recordatorios
                 </Link>{" "}
                 y salen recién cuando vos tocás «Enviar».
+              </li>
+              <li>
+                <strong>Extender un álbum reactiva sus correos automáticos.</strong> Si le pedís extender el vencimiento,
+                ComprameLaFoto vuelve a empezar la serie de correos a las personas anotadas en ese álbum que todavía no
+                compraron, igual que cuando lo extendés desde el panel.
               </li>
             </ul>
           </Card>

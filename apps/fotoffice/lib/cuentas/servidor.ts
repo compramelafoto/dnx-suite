@@ -7,6 +7,8 @@ import { recordCashMovement } from "@/lib/cash/record-movement";
 import { ensureCashCategory } from "@/lib/cash/collection";
 import { candadoCuenta, MODULO_CAJA_CUENTA } from "./efectivo-punto";
 import { baseDelReparto, planDeSincronizacion, saldos, type Anotado, type Esperado } from "./calculo";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
+import { comisionDelPedido, leerOrigenVentaEvento, origenVentaEvento, PREFIJO_VENTA_EVENTO } from "./venta-evento";
 
 /**
  * Cuentas corrientes del equipo (spec 2026-12-11-equipo-cuentas-corrientes-design.md).
@@ -181,9 +183,119 @@ async function comisionesEsperadas(workspaceId: string, userId: number, abiertaD
     }));
 }
 
+/** Los cobros sin anular de esos pedidos, en centavos, agrupados por pedido. */
+async function cobrosSinAnular(workspaceId: string, pedidoIds: readonly string[]): Promise<Map<string, { montoMinor: number; fecha: Date }[]>> {
+  const out = new Map<string, { montoMinor: number; fecha: Date }[]>();
+  if (pedidoIds.length === 0) return out;
+  const cobros = await prisma.fotofficeCobro.findMany({
+    where: { workspaceId, pedidoId: { in: [...pedidoIds] }, voidedAt: null },
+    select: { pedidoId: true, amountArs: true, paidAt: true },
+  });
+  for (const c of cobros) {
+    const lista = out.get(c.pedidoId) ?? [];
+    lista.push({ montoMinor: decimalArsToMinor(c.amountArs), fecha: c.paidAt });
+    out.set(c.pedidoId, lista);
+  }
+  return out;
+}
+
+/** El pedido con su vendedor/a: `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella; la migración tiene que estar aplicada antes del deploy). */
+type PedidoVentaEvento = { id: string; number: string; status: string; totalArs: { toString(): string }; vendedorUserId: number | null };
+const SELECT_VENTA_EVENTO = { id: true, number: true, status: true, totalArs: true, vendedorUserId: true } as Prisma.FotofficePedidoSelect;
+
+/** Los pedidos con una comisión `venta-evento:` vigente (su último movimiento es un ANOTAR) en la cuenta de esta persona. */
+async function pedidosConVentaEventoVigente(workspaceId: string, userId: number): Promise<string[]> {
+  const movs = await prisma.fotofficeCuentaMovimiento.findMany({
+    where: { workspaceId, userId, origenRef: { startsWith: PREFIJO_VENTA_EVENTO } },
+    select: { origenRef: true, aPagarMinor: true, deudaMinor: true, huella: true, tipo: true },
+    orderBy: [{ fecha: "asc" }, { createdAt: "asc" }],
+  });
+  const ids = new Set<string>();
+  for (const a of anotadosPorOrigen(movs)) {
+    const r = a.huella !== null ? leerOrigenVentaEvento(a.origenRef) : null;
+    if (r && r.userId === userId) ids.add(r.pedidoId);
+  }
+  return [...ids];
+}
+
+/**
+ * Comisiones por venta de evento (spec 2026-12-21-bandeja-ventas-eventos-design.md §6): sólo con las
+ * consultas de eventos en modo DISPONIBLES. El total y los cobros se pasan a centavos como en los repartos
+ * (`decimalArsToMinor`: `totalArs` y `amountArs` son pesos con dos decimales).
+ */
+async function ventasEventoEsperadas(workspaceId: string, userId: number, abiertaDesde: Date): Promise<Esperado[]> {
+  const ajustes = await leerAjustesConsultas(workspaceId);
+  const pct = ajustes.comisionVentaEventoPct;
+  const encendido = ajustes.consultasEventos === "DISPONIBLES";
+  // Con el modo apagado no se anotan ventas nuevas, pero los pedidos que esta persona YA tiene anotados
+  // (vigentes) siguen generando candidato: si cambia el %, el total o los cobros, lo corregido se vuelve
+  // a anotar con el importe nuevo en vez de quedar en cero (decisión 1 de la ronda de arreglos).
+  const yaAnotados = encendido ? null : await pedidosConVentaEventoVigente(workspaceId, userId);
+  if (yaAnotados !== null && yaAnotados.length === 0) return [];
+  const pedidos = (await prisma.fotofficePedido.findMany({
+    where: {
+      workspaceId,
+      vendedorUserId: userId,
+      status: { not: "CANCELADO" },
+      ...(yaAnotados !== null ? { id: { in: yaAnotados } } : {}),
+    } as Prisma.FotofficePedidoWhereInput,
+    select: SELECT_VENTA_EVENTO,
+  })) as unknown as PedidoVentaEvento[];
+  const cobros = await cobrosSinAnular(workspaceId, pedidos.map((p) => p.id));
+  const out: Esperado[] = [];
+  for (const p of pedidos) {
+    const totalMinor = decimalArsToMinor(p.totalArs);
+    const ganada = comisionDelPedido({ totalMinor, cobros: cobros.get(p.id) ?? [], cancelado: p.status === "CANCELADO" }, pct);
+    if (!ganada || ganada.fecha < abiertaDesde) continue;
+    out.push({
+      origenRef: origenVentaEvento(p.id, userId, ganada.comisionMinor),
+      fecha: ganada.fecha,
+      tipo: "COMISION",
+      descripcion: `Venta de evento · Pedido ${p.number} · ${pct} % de ${pesos(totalMinor)}`,
+      comisionMinor: ganada.comisionMinor,
+    });
+  }
+  return out;
+}
+
+/**
+ * Los orígenes `venta-evento:` que siguen valiendo: el pedido existe, sigue siendo de esa persona y su
+ * comisión de hoy (con el % de hoy) es la misma que la anotada.
+ *
+ * EXCEPCIÓN DELIBERADA al principio «lo anotado no se recalcula» (spec §6), sólo para este prefijo: el
+ * origen lleva la persona y el importe, así que si cambia el vendedor/a, el total o el porcentaje, lo
+ * anotado se corrige y se anota lo nuevo. Que un cambio de % recalcule también las comisiones ya ganadas
+ * es intencional (decisión 3 del registro de la tarea). En cambio, el modo (RESPONSABLE/DISPONIBLES) NO
+ * se mira acá: apagar las consultas disponibles no revierte lo ya ganado (decisión 2); el modo sólo decide
+ * si se anotan comisiones nuevas.
+ */
+async function ventasEventoValidas(workspaceId: string, origenes: readonly string[]): Promise<Set<string>> {
+  const refs = origenes.map((o) => ({ o, r: leerOrigenVentaEvento(o) })).filter((x) => x.r !== null);
+  if (refs.length === 0) return new Set();
+  const ids = [...new Set(refs.map((x) => x.r!.pedidoId))];
+  const [pedidos, cobros, ajustes] = await Promise.all([
+    prisma.fotofficePedido.findMany({ where: { workspaceId, id: { in: ids } }, select: SELECT_VENTA_EVENTO }) as unknown as Promise<PedidoVentaEvento[]>,
+    cobrosSinAnular(workspaceId, ids),
+    leerAjustesConsultas(workspaceId),
+  ]);
+  const porId = new Map(pedidos.map((p) => [p.id, p]));
+  const validos = new Set<string>();
+  for (const { o, r } of refs) {
+    const p = porId.get(r!.pedidoId);
+    if (!p || p.vendedorUserId !== r!.userId) continue;
+    const ganada = comisionDelPedido(
+      { totalMinor: decimalArsToMinor(p.totalArs), cobros: cobros.get(p.id) ?? [], cancelado: p.status === "CANCELADO" },
+      ajustes.comisionVentaEventoPct,
+    );
+    if (ganada?.comisionMinor === r!.comisionMinor) validos.add(o);
+  }
+  return validos;
+}
+
 /**
  * Los orígenes anotados cuyo pedido sigue sin cancelar y cobrado entero, o cuya venta sigue completa.
  * Lo ya ganado no depende de las reglas de hoy: solo de que el trabajo siga existiendo y pagado.
+ * Excepción: las ventas de eventos (`venta-evento:`), ver `ventasEventoValidas`.
  */
 async function origenesValidos(workspaceId: string, origenes: readonly string[]): Promise<Set<string>> {
   const pedidoIds = new Set<string>();
@@ -193,13 +305,14 @@ async function origenesValidos(workspaceId: string, origenes: readonly string[])
     else if (o.startsWith("comision:PEDIDO:")) pedidoIds.add(o.slice("comision:PEDIDO:".length));
     else if (o.startsWith("comision:VENTA:")) ventaIds.add(o.slice("comision:VENTA:".length));
   }
-  const [pedidos, ventas] = await Promise.all([
+  const [pedidos, cobrosPorPedido, ventas] = await Promise.all([
     pedidoIds.size === 0
       ? []
-      : prisma.fotofficePedido.findMany({
+      : (prisma.fotofficePedido.findMany({
           where: { workspaceId, id: { in: [...pedidoIds] } },
-          select: { id: true, status: true, totalArs: true, cobros: { where: { voidedAt: null }, select: { amountArs: true, paidAt: true } } },
-        }),
+          select: SELECT_VENTA_EVENTO,
+        }) as unknown as Promise<PedidoVentaEvento[]>),
+    cobrosSinAnular(workspaceId, [...pedidoIds]),
     ventaIds.size === 0
       ? []
       : prisma.sale.findMany({ where: { workspaceId, id: { in: [...ventaIds] }, status: "COMPLETADA", voidedAt: null }, select: { id: true } }),
@@ -208,16 +321,21 @@ async function origenesValidos(workspaceId: string, origenes: readonly string[])
     pedidos
       .filter((p) => {
         const total = decimalArsToMinor(p.totalArs);
-        const cobros = p.cobros.map((c) => ({ montoMinor: decimalArsToMinor(c.amountArs), fecha: c.paidAt }));
-        return p.status !== "CANCELADO" && total > 0 && cobradoEnteroEl(total, cobros) !== null;
+        return p.status !== "CANCELADO" && total > 0 && cobradoEnteroEl(total, cobrosPorPedido.get(p.id) ?? []) !== null;
       })
       .map((p) => p.id),
   );
+  // Un pedido con vendedor/a es una venta de evento: su comisión es la `venta-evento:`. Si ya tenía
+  // anotada la de fotolibros (`comision:PEDIDO:`) y después se le asignó vendedor/a, esa se corrige
+  // para no pagar dos veces el mismo pedido.
+  const pedidosConVendedor = new Set(pedidos.filter((p) => p.vendedorUserId !== null && p.vendedorUserId !== undefined).map((p) => p.id));
   const ventasOk = new Set(ventas.map((v) => v.id));
+  const ventasEventoOk = await ventasEventoValidas(workspaceId, origenes.filter((o) => o.startsWith(PREFIJO_VENTA_EVENTO)));
   return new Set(
     origenes.filter((o) => {
+      if (o.startsWith(PREFIJO_VENTA_EVENTO)) return ventasEventoOk.has(o);
       if (o.startsWith("reparto:")) return pedidosOk.has(o.slice(8));
-      if (o.startsWith("comision:PEDIDO:")) return pedidosOk.has(o.slice(16));
+      if (o.startsWith("comision:PEDIDO:")) return pedidosOk.has(o.slice(16)) && !pedidosConVendedor.has(o.slice(16));
       if (o.startsWith("comision:VENTA:")) return ventasOk.has(o.slice(15));
       return true;
     }),
@@ -229,6 +347,8 @@ async function origenesValidos(workspaceId: string, origenes: readonly string[])
 async function candado(tx: Tx, workspaceId: string, userId: number) {
   await candadoCuenta(tx, workspaceId, userId);
 }
+
+const MOTIVO_VENTA_EVENTO = "el pedido se canceló, se anularon sus cobros o cambió el vendedor/a, el total o el porcentaje";
 
 /** Lo anotado automáticamente, neto por origen, con la huella del último ANOTAR si sigue vigente. */
 function anotadosPorOrigen(
@@ -256,6 +376,7 @@ export async function sincronizarCuenta(workspaceId: string, userId: number): Pr
   const candidatos = [
     ...(await repartosEsperados(workspaceId, userId, cuenta.abiertaDesde)),
     ...(await comisionesEsperadas(workspaceId, userId, cuenta.abiertaDesde)),
+    ...(await ventasEventoEsperadas(workspaceId, userId, cuenta.abiertaDesde)),
   ];
   const conOrigen = await prisma.fotofficeCuentaMovimiento.findMany({
     where: { workspaceId, userId, origenRef: { not: null } },
@@ -314,7 +435,7 @@ export async function sincronizarCuenta(workspaceId: string, userId: number): Pr
               tipo: "CORRECCION",
               aPagarMinor: paso.efecto.aPagarMinor,
               deudaMinor: paso.efecto.deudaMinor,
-              descripcion: `Corrección (${paso.motivo}): ${ultimo?.descripcion ?? paso.origenRef}`,
+              descripcion: `Corrección (${paso.origenRef.startsWith(PREFIJO_VENTA_EVENTO) ? MOTIVO_VENTA_EVENTO : paso.motivo}): ${ultimo?.descripcion ?? paso.origenRef}`,
               origenRef: paso.origenRef,
               anulaId: ultimo?.id ?? null,
             },

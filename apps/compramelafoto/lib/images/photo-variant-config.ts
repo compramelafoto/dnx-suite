@@ -88,8 +88,30 @@ export function highQualityVariantsFrom(): Date {
   return new Date(HIGH_QUALITY_VARIANTS_FROM_DEFAULT);
 }
 
-/** ¿El álbum es de los nuevos, que muestran las fotos nítidas? Sin fecha, queda como estaba. */
-export function albumUsesHighQualityVariants(albumCreatedAt: Date | string | null | undefined): boolean {
+/**
+ * Álbumes viejos que igual muestran las fotos nítidas, elegidos a mano (21/12: Playa y Campamento
+ * de Fotoshow). Se suman otros con PHOTO_VARIANT_HQ_ALBUM_IDS (ids separados por coma).
+ */
+export const HIGH_QUALITY_ALBUM_IDS_DEFAULT: readonly number[] = [1806, 1710];
+
+export function highQualityAlbumIds(): Set<number> {
+  const ids = new Set<number>(HIGH_QUALITY_ALBUM_IDS_DEFAULT);
+  for (const part of (process.env.PHOTO_VARIANT_HQ_ALBUM_IDS ?? "").split(",")) {
+    const n = Number.parseInt(part.trim(), 10);
+    if (Number.isInteger(n) && n > 0) ids.add(n);
+  }
+  return ids;
+}
+
+/**
+ * ¿El álbum muestra las fotos nítidas? Sí si es de los nuevos o si está en la lista elegida a mano.
+ * Sin fecha y fuera de la lista, queda como estaba.
+ */
+export function albumUsesHighQualityVariants(
+  albumCreatedAt: Date | string | null | undefined,
+  albumId?: number | null
+): boolean {
+  if (albumId != null && highQualityAlbumIds().has(albumId)) return true;
   if (!albumCreatedAt) return false;
   const created = new Date(albumCreatedAt);
   if (!Number.isFinite(created.getTime())) return false;
@@ -101,10 +123,11 @@ export function albumUsesHighQualityVariants(albumCreatedAt: Date | string | nul
  * calidad 60); los viejos siguen con la config de siempre. Marca de agua y protección, iguales.
  */
 export function getPublicPhotoVariantConfigForAlbum(
-  albumCreatedAt: Date | string | null | undefined
+  albumCreatedAt: Date | string | null | undefined,
+  albumId?: number | null
 ): PublicPhotoVariantConfig {
   const base = getPublicPhotoVariantConfig();
-  if (!albumUsesHighQualityVariants(albumCreatedAt)) return base;
+  if (!albumUsesHighQualityVariants(albumCreatedAt, albumId)) return base;
   return {
     ...base,
     thumbMaxSide: parseIntEnv("PHOTO_VARIANT_HQ_THUMB_MAX_SIDE", 400, 300, 600),

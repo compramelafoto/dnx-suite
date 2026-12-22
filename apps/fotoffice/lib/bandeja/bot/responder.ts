@@ -10,7 +10,7 @@ import { incidenteDeTope } from "./aviso-tope";
 import type { enviarTexto } from "../envio";
 import { atiendeElBot, puedeResponderLibre } from "../reglas";
 import { cifrasRespaldadasEnAtencion } from "./cifras-atencion";
-import { asignarAVentas, enviarComoBot, pasarAPersona } from "./envio-bot";
+import { asignarAVentas, enviarComoBot, marcarDisponible, pasarAPersona } from "./envio-bot";
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 import { herramientasDeAtencion, type DepsAtencion } from "./herramientas";
 import { archivoDeMensaje, PENDIENTE_MAXIMO_MS } from "../archivo-de-mensaje";
@@ -64,6 +64,8 @@ export type DepsResponder = {
   avisarDerivacion?: (workspaceId: string, chatId: string, quien: { userId: number | null; nombre: string | null }) => Promise<void>;
   /** Bot de fotógrafos de CLF (número de Daniel): su configuración y sus dependencias. */
   soporte?: { config?: () => ConfigSoporteClf | null; deps?: DepsSoporte };
+  /** El resumen de la charla al marcar una consulta como disponible (por omisión, `generarResumen`). */
+  resumir?: (workspaceId: string, chatId: string) => Promise<string | null>;
 };
 
 export type SalidaBot = "respondio" | "derivo" | "nada";
@@ -326,7 +328,12 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (salida === "omitido") return "nada";
   if (salida === "fallo") await incidente("envio_fallo", "Meta rechazó el mensaje del bot");
   if (pase) {
-    await asignarAVentas(workspaceId, chatId, { userId: pase.persona.userId, nombre: pase.persona.nombre }, pase.motivo, ahora());
+    // Sin persona: consulta de evento en modo DISPONIBLES. Se marca para el equipo y el bot la sigue atendiendo.
+    if (pase.persona === null) {
+      await marcarDisponible(workspaceId, chatId, pase.motivo, ahora(), { resumir: deps.resumir });
+      return "respondio";
+    }
+    await asignarAVentas(workspaceId, chatId, { userId: pase.persona.userId, nombre: pase.persona.nombre }, pase.motivo, ahora(), pase.evento);
     return "derivo";
   }
   const motivo = pedidoDePersona();

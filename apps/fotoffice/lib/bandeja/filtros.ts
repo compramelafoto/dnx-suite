@@ -15,7 +15,8 @@ export const ETIQUETA_ESTADO: Record<EstadoFiltro, string> = {
   resueltos: "Resueltos",
 };
 
-export type QuienFiltro = "todos" | "sin-asignar" | "bot" | number;
+/** `disponibles`: consultas de eventos que el bot marcó (y sigue atendiendo) y todavía no tomó nadie (`esDisponible`). */
+export type QuienFiltro = "todos" | "sin-asignar" | "bot" | "disponibles" | number;
 
 export type FiltrosBandeja = {
   quien: QuienFiltro;
@@ -36,7 +37,7 @@ const valor = (v: string | string[] | undefined): string => ((Array.isArray(v) ?
 export function leerFiltros(params: Record<string, string | string[] | undefined>, yo: number | null): FiltrosBandeja {
   const f: FiltrosBandeja = { ...FILTROS_POR_OMISION };
   const quien = valor(params.quien);
-  if (quien === "sin-asignar" || quien === "bot") f.quien = quien;
+  if (quien === "sin-asignar" || quien === "bot" || quien === "disponibles") f.quien = quien;
   else if (/^[1-9][0-9]{0,9}$/.test(quien)) f.quien = Number(quien);
 
   // Enlaces viejos (un solo eje): no rompen favoritos.

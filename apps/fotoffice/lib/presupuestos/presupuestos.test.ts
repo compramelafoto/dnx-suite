@@ -117,6 +117,18 @@ describe("crear", () => {
     expect(versionesDe(r.presupuestoId)[0]).toMatchObject({ number: 1, sentAt: null, items: [] });
   });
 
+  it("con un chat del cliente tomado desde Disponibles: el vendedor/a queda puesto y también es responsable", async () => {
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-lead-1", estado: "HUMANO", asignadoUserId: 2, ultimoMensajeEn: AHORA, vendedorUserId: 2, tomadoEn: AHORA });
+    const p = presupuesto((await nuevo()).presupuestoId);
+    expect(p).toMatchObject({ vendedorUserId: 2, ownerUserId: 2 });
+  });
+
+  it("sin chat tomado no hay vendedor/a y el responsable es el de siempre", async () => {
+    const p = presupuesto((await nuevo()).presupuestoId);
+    expect(p.vendedorUserId ?? null).toBeNull();
+    expect(p.ownerUserId).toBe(1);
+  });
+
   it("la validez y los textos salen de los ajustes", async () => {
     expect(await A.guardarAjustes(DUENO, { validezDias: 30, condiciones: "Seña 30 %", propuestaPago: "Transferencia", seguimientoDias: 3, seguimientoActivo: false })).toEqual({ ok: true });
     const r = await nuevo();

@@ -7,6 +7,7 @@ import { baseAppUrl } from "@/lib/school-fulfillment/entrega-url";
 import { canjeDePreventas, textosDeContenido } from "@/lib/design-v2/contenido-escolar";
 import { pdfDeEtiquetas } from "@/lib/entrega-qr/etiquetas";
 import { urlDelSobre } from "@/lib/entrega-qr/presentacion";
+import { textoCursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,6 +38,8 @@ export async function GET(_req: Request, context: RouteCtx) {
       studentFirstName: true,
       studentLastName: true,
       schoolCourse: { select: { name: true, division: true } },
+      studentCourseSnapshot: true,
+      studentDivisionSnapshot: true,
       album: {
         select: {
           school: { select: { name: true } },
@@ -69,9 +72,7 @@ export async function GET(_req: Request, context: RouteCtx) {
   }
 
   const alumno = [order.studentFirstName, order.studentLastName].filter(Boolean).join(" ").trim();
-  const curso = order.schoolCourse
-    ? `${order.schoolCourse.name}${order.schoolCourse.division ? ` ${order.schoolCourse.division}` : ""}`
-    : null;
+  const curso = textoCursoDelPedido(order);
   const base = baseAppUrl();
 
   // Cada producto de la tienda escolar es un librito; además lleva las copias y los digitales del pedido.

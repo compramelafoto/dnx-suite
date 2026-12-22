@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { vendedorDelCliente } from "@/lib/bandeja/ventas/vendedor";
 import { altaDeConsulta, type DatosAlta } from "@/lib/consultas/alta";
 import type { DatosContacto } from "@/lib/consultas/contacto";
 import { puedeEnContexto } from "@/lib/access/policy";
@@ -203,15 +204,20 @@ export async function crearPresupuesto(
   const precargado = await precargarConPropuesta(workspaceId, consulta.leadId, ajustes, ahora);
   try {
     return await prisma.$transaction(async (tx) => {
+      // Si alguien tomó la consulta de evento del cliente desde «Disponibles», la venta es suya:
+      // queda como vendedor/a y también como responsable (le llegan el seguimiento y los avisos).
+      const vendedor = await vendedorDelCliente(tx, workspaceId, consulta.clientId);
       const p = await tx.fotofficePresupuesto.create({
         data: {
           workspaceId,
           consultaLeadId: consulta.leadId,
           clientId: consulta.clientId,
           status: "BORRADOR",
-          ownerUserId: owner,
+          ownerUserId: vendedor ?? owner,
+          // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
+          vendedorUserId: vendedor,
           validUntil: vencimientoDesde(ahora, ajustes.validezDias),
-        },
+        } as Prisma.FotofficePresupuestoUncheckedCreateInput,
         select: { id: true },
       });
       const v = await tx.fotofficePresupuestoVersion.create({
