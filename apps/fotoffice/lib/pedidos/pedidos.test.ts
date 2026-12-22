@@ -606,7 +606,7 @@ describe("vendedor/a de la venta de evento", () => {
   it("de un presupuesto sin vendedor/a, o cargado a mano, queda sin vendedor/a", async () => {
     const { pedidoId } = await confirmado();
     expect(pedido(pedidoId).vendedorUserId ?? null).toBeNull();
-    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000001", clientId: "cli-lead-1", estado: "HUMANO", ultimoMensajeEn: AHORA, vendedorUserId: 2, tomadoEn: AHORA });
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000001", clientId: "cli-lead-1", estado: "HUMANO", asignadoUserId: 2, ultimoMensajeEn: AHORA, vendedorUserId: 2, tomadoEn: AHORA });
     const r = await P.crearPedidoManual(SABI, { clientId: "cli-lead-1", items: [item("x")], opcion: { tipo: "CONTADO" } }, deps);
     if (!r.ok) throw new Error(r.error);
     expect(pedido(r.pedidoId).vendedorUserId ?? null).toBeNull();

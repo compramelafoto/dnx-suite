@@ -575,10 +575,22 @@ describe("presupuesto por horas (sin propuesta modelo)", () => {
 
   it("si alguien tomó la consulta de evento del cliente desde Disponibles, el borrador es suyo (vendedor/a y responsable)", async () => {
     encender();
-    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "RESUELTO", ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "HUMANO", asignadoUserId: 8, ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
     const lead = consulta("Cumpleaños Infantil", { horas: 3 });
     expect(await PA.armarBorradorParaAprobar("ws-1", lead)).toMatchObject({ resultado: "ARMADO" });
     expect(presupuestos().at(-1)).toMatchObject({ vendedorUserId: 8, ownerUserId: 8 });
+  });
+
+  it("la tarea de revisión del borrador va al vendedor/a, no al responsable de las consultas", async () => {
+    encender();
+    B.agregar("workspaceMembership", { workspaceId: "ws-1", userId: 8, role: "STAFF", createdAt: new Date("2025-03-01") });
+    B.agregar("fotofficeConsultaAjustes", { workspaceId: "ws-1", defaultOwnerUserId: 5 });
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "HUMANO", asignadoUserId: 8, ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
+    const lead = consulta("Cumpleaños Infantil", { horas: 3 });
+    expect(await PA.armarBorradorParaAprobar("ws-1", lead)).toMatchObject({ resultado: "ARMADO" });
+    const tarea = B.datos.fotofficeTask.find((t) => String(t.title).startsWith("Revisar y enviar la cotización"))!;
+    expect(tarea).toBeDefined();
+    expect(tarea.assigneeUserId).toBe(8);
   });
 
   it("sin horas no arma y lo dice", async () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
@@ -36,21 +36,31 @@ describe("vendedorDelCliente", () => {
     expect(await vendedorDelCliente(DB, "w1", "c1")).toBeNull();
   });
 
-  it("elige el chat tomado más recientemente", async () => {
-    chat({ vendedorUserId: 7, tomadoEn: hace(48), motivoPase: "EVENTO" });
-    chat({ vendedorUserId: 8, tomadoEn: hace(2), motivoPase: "EVENTO" });
-    chat({ vendedorUserId: 9, tomadoEn: hace(10), motivoPase: "EVENTO" });
-    expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(8);
-  });
-
-  it("un chat ya resuelto (sin motivo del pase) conserva a quien lo tomó", async () => {
-    chat({ vendedorUserId: 7, tomadoEn: hace(5), motivoPase: null, estado: "RESUELTO" });
+  it("con la atención en curso (HUMANO y asignado a quien la tomó) devuelve a esa persona", async () => {
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(5), motivoPase: "EVENTO" });
     expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(7);
   });
 
+  it("elige el chat en curso tomado más recientemente", async () => {
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(48), motivoPase: "EVENTO" });
+    chat({ vendedorUserId: 8, asignadoUserId: 8, tomadoEn: hace(2), motivoPase: "EVENTO" });
+    chat({ vendedorUserId: 9, asignadoUserId: 9, tomadoEn: hace(10), motivoPase: "EVENTO" });
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(8);
+  });
+
+  it("un chat resuelto (sin asignado, aunque conserve a quien lo tomó) no da vendedor/a", async () => {
+    chat({ vendedorUserId: 7, asignadoUserId: null, tomadoEn: hace(5), motivoPase: null, estado: "RESUELTO" });
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBeNull();
+  });
+
+  it("un chat derivado a otra persona no da vendedor/a", async () => {
+    chat({ vendedorUserId: 7, asignadoUserId: 4, tomadoEn: hace(5), motivoPase: "EVENTO" });
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBeNull();
+  });
+
   it("no mira chats de otro cliente ni de otra institución", async () => {
-    chat({ vendedorUserId: 7, tomadoEn: hace(5), clientId: "c2" });
-    chat({ vendedorUserId: 8, tomadoEn: hace(5), workspaceId: "w2" });
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(5), clientId: "c2" });
+    chat({ vendedorUserId: 8, asignadoUserId: 8, tomadoEn: hace(5), workspaceId: "w2" });
     expect(await vendedorDelCliente(DB, "w1", "c1")).toBeNull();
   });
 });
@@ -94,6 +104,11 @@ describe("cambiarVendedorDelPedido", () => {
 });
 
 describe("comisiones de fotolibros", () => {
+  // Las tablas de comisiones que se cuelgan sobre la base en memoria se sacan al terminar.
+  afterEach(() => {
+    for (const t of ["fotofficeComisionVendedor", "fotofficeComisionProducto", "sale"]) delete DB[t];
+  });
+
   it("un pedido con vendedor/a (venta de evento) no suma a la comisión de fotolibros", async () => {
     // Las tablas de comisiones no están en la base en memoria: se cuelgan acá, sólo para esta prueba.
     Object.assign(DB, {
