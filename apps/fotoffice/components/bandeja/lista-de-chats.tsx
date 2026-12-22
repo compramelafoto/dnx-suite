@@ -34,7 +34,7 @@ export function ChipMarca({ marca }: { marca: string }) {
   return <span className={`${CHIP} border-[var(--fo-border)] bg-[var(--fo-surface-hover)] text-[var(--fo-text-secondary)]`}>{marca}</span>;
 }
 
-/** «Espera hace 3 h»: desde el último mensaje del cliente (en Disponibles el bot ya le contestó). */
+/** «Espera hace 3 h»: desde el último mensaje del cliente (en Disponibles el bot le sigue contestando). */
 function esperaDisponible(c: ChatDeLista, ahora: Date): string | null {
   if (!c.ultimoEntranteEn) return null;
   const t = textoDeEspera(Math.max(0, Math.floor((ahora.getTime() - c.ultimoEntranteEn.getTime()) / 60_000)));
@@ -117,7 +117,11 @@ export function ListaDeChats({
                   <span className="inline-block rounded-full bg-[var(--fo-warning)] px-2 py-0.5 text-[11px] font-semibold text-white">Nuevo para vos</span>
                 ) : null}
                 {c.disponible ? (
-                  <span className={`${CHIP} border-[var(--fo-success-border)] bg-[var(--fo-success-soft)] text-[var(--fo-success)]`}>Disponible</span>
+                  <>
+                    <span className={`${CHIP} border-[var(--fo-success-border)] bg-[var(--fo-success-soft)] text-[var(--fo-success)]`}>Disponible</span>
+                    {/* Mientras nadie la toma, el bot la sigue atendiendo (cambio del 21/12). */}
+                    {c.atiendeElBot ? <ChipQuienAtiende chat={c} /> : null}
+                  </>
                 ) : (
                   <ChipQuienAtiende chat={c} />
                 )}

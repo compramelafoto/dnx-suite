@@ -21,6 +21,7 @@ export function BotonesDelChat({
   atiendeElBot,
   botExcluido,
   tomadaDeDisponibles,
+  enDisponibles = false,
   personas,
 }: {
   chatId: string;
@@ -31,6 +32,8 @@ export function BotonesDelChat({
   botExcluido: boolean;
   /** Consulta de evento tomada de Disponibles: sólo ésas se pueden Soltar (en modo RESPONSABLE, no). */
   tomadaDeDisponibles: boolean;
+  /** Consulta de evento libre en Disponibles: derivarla al bot la saca de ahí (aunque ya la atienda el bot). */
+  enDisponibles?: boolean;
   personas: PersonaParaDerivar[];
 }) {
   const router = useRouter();
@@ -80,11 +83,11 @@ export function BotonesDelChat({
               type="button"
               role="menuitem"
               className={item}
-              disabled={pendiente || botExcluido || (estado === "BOT" && asignadoUserId === null)}
-              title={botExcluido ? "El bot no atiende este número" : undefined}
+              disabled={pendiente || botExcluido || (estado === "BOT" && asignadoUserId === null && !enDisponibles)}
+              title={botExcluido ? "El bot no atiende este número" : enDisponibles ? "La consulta sale de Disponibles y la sigue atendiendo el bot" : undefined}
               onClick={() => correr(() => derivarAction(chatId, "bot"))}
             >
-              Bot{botExcluido ? " · no atiende este número" : atiendeElBot ? " · ya lo atiende" : ""}
+              Bot{botExcluido ? " · no atiende este número" : enDisponibles ? " · sacar de Disponibles" : atiendeElBot ? " · ya lo atiende" : ""}
             </button>
           </div>
         </details>

@@ -15,7 +15,7 @@ export const ETIQUETA_ESTADO: Record<EstadoFiltro, string> = {
   resueltos: "Resueltos",
 };
 
-/** `disponibles`: consultas de eventos que el bot dejó libres y todavía no tomó nadie (`esDisponible`). */
+/** `disponibles`: consultas de eventos que el bot marcó (y sigue atendiendo) y todavía no tomó nadie (`esDisponible`). */
 export type QuienFiltro = "todos" | "sin-asignar" | "bot" | "disponibles" | number;
 
 export type FiltrosBandeja = {

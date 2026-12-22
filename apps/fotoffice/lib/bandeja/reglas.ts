@@ -89,7 +89,8 @@ const COMANDO_BOT = /^#bot(\s|$)/i;
 export function alEco(chat: EstadoChat, ahora: Date, texto: string | null | undefined, pausaBotHoras: number): ResultadoRegla {
   if (texto && COMANDO_BOT.test(texto.trim())) {
     return {
-      parche: { estado: "BOT", botPausadoHasta: null, asignadoUserId: null },
+      // Como «Devolver al bot»: sale de Disponibles (si no, con el bot atendiendo volvería a aparecer ahí).
+      parche: { estado: "BOT", botPausadoHasta: null, asignadoUserId: null, motivoPase: null, liberarSiSinRespuestaEn: null },
       sistema: { texto: "Devuelto al bot desde el celular" },
     };
   }
@@ -167,7 +168,8 @@ export type DestinoDerivar = { tipo: "persona"; userId: number; nombre: string }
 export function alDerivar(chat: EstadoChat, destino: DestinoDerivar, quien: string): ResultadoRegla | null {
   if (destino.tipo === "bot") {
     if (chat.botExcluido) return null;
-    if (chat.estado === "BOT" && chat.asignadoUserId === null) return null;
+    // Una consulta en Disponibles ya la atiende el bot, pero derivarla al bot la saca de ahí.
+    if (chat.estado === "BOT" && chat.asignadoUserId === null && chat.motivoPase !== "EVENTO") return null;
     return {
       parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null, resueltoPorUserId: null, motivoPase: null, liberarSiSinRespuestaEn: null },
       sistema: { texto: `${quien} se lo derivó al bot` },
@@ -187,18 +189,28 @@ export function alDerivar(chat: EstadoChat, destino: DestinoDerivar, quien: stri
 export const HORAS_PARA_LIBERAR = 24;
 
 /**
- * Libre para que la tome cualquiera: pase por evento, en HUMANO, sin asignado y sin pausa (con
- * pausa registrada alguien contestó desde el celular, y al vencer vuelve el bot).
+ * Libre para que la tome cualquiera: pase por evento y sin asignado. Desde el 21/12 la marca el bot
+ * mientras sigue atendiendo (`BOT`); también cuenta la forma vieja (`HUMANO` sin pausa: con pausa
+ * registrada alguien contestó desde el celular, y al vencer vuelve el bot), así no desaparece nada.
  */
 export function esDisponible(chat: EstadoChat): boolean {
-  return chat.estado === "HUMANO" && chat.asignadoUserId === null && chat.motivoPase === "EVENTO" && chat.botPausadoHasta == null;
+  if (chat.motivoPase !== "EVENTO" || chat.asignadoUserId !== null) return false;
+  return chat.estado === "BOT" || (chat.estado === "HUMANO" && chat.botPausadoHasta == null);
 }
 
-/** El bot pasa una consulta de evento sin asignársela a nadie. El llamador trunca `motivo` a 300. */
-export function alDejarDisponible(motivo: string): ResultadoRegla {
+/**
+ * El bot marca una consulta de evento como disponible para el equipo y SIGUE atendiendo (cambio del
+ * 21/12): el chat queda en `BOT`, sin asignado, y aparece en Disponibles hasta que alguien la tome.
+ * Sólo si el bot la está atendiendo; si no, `null`. Si ya estaba marcada no cambia nada del chat
+ * (parche vacío) pero deja «Pendiente para el equipo: <motivo>», así el equipo ve lo que quedó sin
+ * resolver. El llamador trunca `motivo` a 300.
+ */
+export function alMarcarDisponible(chat: EstadoChat, motivo: string, ahora: Date): ResultadoRegla | null {
+  if (chat.asignadoUserId !== null || !atiendeElBot(chat, ahora)) return null;
+  if (chat.motivoPase === "EVENTO") return { parche: {}, sistema: { texto: `Pendiente para el equipo: ${motivo}` } };
   return {
-    parche: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null },
-    sistema: { texto: `El bot dejó la consulta disponible para el equipo: ${motivo}` },
+    parche: { estado: "BOT", botPausadoHasta: null, motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null },
+    sistema: { texto: `El bot marcó la consulta como disponible para el equipo: ${motivo}` },
   };
 }
 
@@ -226,10 +238,13 @@ export function alTomarDisponible(
   };
 }
 
-/** Vuelve a Disponibles: deja de ser de alguien (también como vendedora). `motivoPase` queda. */
+/**
+ * Vuelve a Disponibles: deja de ser de alguien (también como vendedora) y la vuelve a atender el bot
+ * mientras nadie la toma. `motivoPase` queda.
+ */
 function volverADisponible(texto: string): ResultadoRegla {
   return {
-    parche: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, tomadoEn: null, liberarSiSinRespuestaEn: null, vendedorUserId: null },
+    parche: { estado: "BOT", asignadoUserId: null, botPausadoHasta: null, tomadoEn: null, liberarSiSinRespuestaEn: null, vendedorUserId: null },
     sistema: { texto },
   };
 }

@@ -37,11 +37,11 @@ beforeEach(() => {
 });
 
 describe("liberarVencidas", () => {
-  it("libera la vencida sin respuesta, con el SISTEMA a nombre de quien la tenía", async () => {
+  it("libera la vencida sin respuesta (vuelve al bot y a Disponibles), con el SISTEMA a nombre de quien la tenía", async () => {
     const { id } = await tomada();
     expect(await liberarVencidas(AHORA, deps)).toBe(1);
     expect(chats().find((c) => c.id === id)).toMatchObject({
-      estado: "HUMANO", asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, motivoPase: "EVENTO",
+      estado: "BOT", botPausadoHasta: null, asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, motivoPase: "EVENTO",
     });
     expect(mensajes()).toHaveLength(1);
     expect(mensajes()[0]).toMatchObject({ chatId: id, direccion: "SISTEMA", texto: "Volvió a Disponibles: Cami no le escribió en 24 h", autorUserId: 5 });

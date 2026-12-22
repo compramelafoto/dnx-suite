@@ -206,3 +206,33 @@ portarretrato, otra cosa del mostrador) no le da comisión. Por eso el vendedor/
 - Dónde vive exactamente el ajuste (`FotofficeConsultaAjustes` o ajustes de la Bandeja).
 - Diseño visual de la fila «Disponibles» y de Mis ventas, siguiendo los componentes de la Bandeja.
 - Cómo se resuelve un cambio de `totalArs` en el motor de cuentas (punto 6).
+
+## Cambio 21/12: el bot sigue respondiendo
+
+Pedido de Daniel: «No quiero que al cliente le diga eso. Quiero que siga respondiendo todo lo que
+pueda y que en cualquier momento el vendedor lo tome». Vale sólo para el modo `DISPONIBLES`; el modo
+`RESPONSABLE` y el pase de CompraMeLaFoto al dueño quedan como estaban.
+
+- **El bot ya no pasa el chat: lo marca.** Cuando detecta una consulta de evento, el chat queda con
+  `motivoPase = "EVENTO"`, sigue en `BOT`, sin asignado y sin pausa, y se escribe el SISTEMA «El bot
+  marcó la consulta como disponible para el equipo: <motivo>» (hasta 300 caracteres) y el resumen,
+  como antes. Si ya estaba marcado no pasa nada (ni otro SISTEMA ni otro resumen). Al cliente no se
+  le dice nada: la herramienta le pide al bot que siga atendiendo como siempre, sin decir que pasa la
+  consulta ni que le va a escribir otra persona. Se quitó la frase «Le paso tu consulta…» y su
+  excepción en la guía del bot.
+- **Disponible** = `motivoPase = "EVENTO"`, sin asignado, y `BOT` o (`HUMANO` sin pausa: la forma
+  vieja, para que no desaparezca nada de lo que ya estaba así). La lista y el contador usan el mismo
+  filtro. En la fila se ve «Disponible» y, si lo atiende el bot, también «Bot».
+- **Tomar** (o responderle desde el panel) es igual que antes: `HUMANO`, a nombre de quien toma, el
+  bot callado, con `tomadoEn`, vendedora, plazo de 24 h y presupuestos.
+- **Soltar** y la **liberación a las 24 h** devuelven el chat al bot: `BOT`, `motivoPase = "EVENTO"`,
+  sin asignado, sin plazo y sin vendedora. Vuelve a Disponibles y el bot retoma.
+- **Resolver**, **Devolver al bot**, **Derivar al bot** y «#bot» desde el celular borran
+  `motivoPase`: la sacan de Disponibles (aunque el bot ya la estuviera atendiendo).
+- **Marcar otra vez** una consulta ya marcada no cambia el chat ni rehace el resumen, pero deja el
+  SISTEMA «Pendiente para el equipo: <motivo>». El bot no le promete al cliente que alguien le
+  confirma o le escribe después: sigue ayudando con lo que puede.
+- **Otros pases del bot** (tope diario de respuestas, falla del bot, comprobante, «no es un cliente»,
+  pase común) sobre una consulta marcada y libre: queda `HUMANO`, sin asignar, sin pausa y con
+  `motivoPase = "EVENTO"` (sigue en Disponibles, con el bot callado). Si mientras tanto alguien tomó
+  el chat, no se toca.

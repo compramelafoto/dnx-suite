@@ -253,7 +253,7 @@ export async function apagarPlazoAlEnviar(workspaceId: string, chatId: string, u
 
 /**
  * Quien tomó una consulta de evento DE DISPONIBLES (`tomadoEn`) y la tiene la suelta: vuelve a
- * Disponibles. En la misma transacción, los presupuestos del cliente sin pedido que eran de esa
+ * Disponibles y la vuelve a atender el bot. En la misma transacción, los presupuestos del cliente sin pedido que eran de esa
  * venta quedan sin vendedor/a, así los recibe quien la tome después.
  */
 export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
@@ -279,7 +279,8 @@ export async function devolverAlBot(ctx: CtxBandeja, chatId: string, deps: Deps 
   return transicion(
     ctx,
     chatId,
-    (chat) => (chat.estado === "BOT" && chat.asignadoUserId === null ? null : alDevolver(userId, ctx.userLabel)),
+    // Una consulta en Disponibles ya la atiende el bot, pero devolverla al bot la saca de ahí.
+    (chat) => (chat.estado === "BOT" && chat.asignadoUserId === null && chat.motivoPase !== "EVENTO" ? null : alDevolver(userId, ctx.userLabel)),
     deps.ahora ?? new Date(),
   );
 }

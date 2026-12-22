@@ -5,7 +5,7 @@ import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guard
 import { leerConexion } from "../conexion";
 import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
-import { alDejarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
+import { alMarcarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
 import { generarResumen } from "../resumen";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
 import { responsableDeDerivacion, type Destino } from "./derivacion";
@@ -101,6 +101,10 @@ async function enviarSiCorresponde(
  * recepción o el dueño; ver `derivacion.ts`), que lo ve como «Nuevo para vos». Sin responsable,
  * queda sin asignar. Todos los que ven la Bandeja lo siguen viendo. No es una consulta de evento:
  * `motivoPase` queda vacío para que nunca aparezca en Disponibles.
+ * Con la fila bloqueada se vuelve a mirar: si el bot ya no atiende el chat (alguien lo tomó) no hace
+ * nada. Si es una consulta de evento libre en Disponibles (el bot la marcó y la seguía atendiendo),
+ * queda en `HUMANO`, sin asignar y con `motivoPase = "EVENTO"`: sigue en Disponibles con el bot
+ * callado, así no se pierde la venta (tope de respuestas, falla del bot, comprobante, etc.).
  */
 export async function pasarAPersona(
   workspaceId: string,
@@ -114,6 +118,16 @@ export async function pasarAPersona(
   await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return;
+    const estado = aEstado(chat);
+    if (estado.asignadoUserId !== null || (estado.estado === "HUMANO" && !atiendeElBot(estado, ahora))) return;
+    if (estado.motivoPase === "EVENTO") {
+      await tx.fotofficeWaChat.update({
+        where: { id: chat.id },
+        data: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null } as Prisma.FotofficeWaChatUncheckedUpdateInput,
+      });
+      await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona: ${motivo}`, 300), new Date(ahora.getTime() + 2));
+      return;
+    }
     await tx.fotofficeWaChat.update({
       where: { id: chat.id },
       data: {
@@ -153,11 +167,13 @@ export async function asignarAVentas(
 }
 
 /**
- * Consultas de eventos en modo DISPONIBLES (spec 2026-12-21): el bot deja el chat sin asignar, para
- * que lo tome cualquiera del equipo desde «Disponibles». Después arma el resumen de la charla en
- * segundo plano, como al derivar a mano, para que quien la mire entienda de qué se trata.
+ * Consultas de eventos en modo DISPONIBLES (spec 2026-12-21, cambio del 21/12): el bot sólo MARCA el
+ * chat como consulta de evento (`motivoPase = "EVENTO"`) y lo sigue atendiendo; aparece en
+ * «Disponibles» para que lo tome cualquiera del equipo cuando quiera. Si ya estaba marcado sólo deja
+ * «Pendiente para el equipo: <motivo>» (sin rehacer el resumen). Al marcarlo arma el resumen de la charla en segundo plano,
+ * como al derivar a mano, para que quien la mire entienda de qué se trata.
  */
-export async function dejarDisponible(
+export async function marcarDisponible(
   workspaceId: string,
   chatId: string,
   motivo: string,
@@ -167,10 +183,12 @@ export async function dejarDisponible(
   const dejado = await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return false;
-    const r = alDejarDisponible(motivo);
-    await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
+    const r = alMarcarDisponible(aEstado(chat), motivo, ahora);
+    if (!r) return false;
+    const nueva = Object.keys(r.parche).length > 0;
+    if (nueva) await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
     if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(r.sistema.texto, 300), new Date(ahora.getTime() + 2));
-    return true;
+    return nueva;
   });
   if (!dejado) return;
   const resumir = deps.resumir ?? ((w: string, c: string) => generarResumen(w, c));

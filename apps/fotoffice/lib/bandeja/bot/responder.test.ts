@@ -167,22 +167,42 @@ describe("responderConBot", () => {
     expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot pasó el chat a una persona (Giuli): le salió la cotización del paquete Intermedio");
   });
 
-  it("consultas DISPONIBLES: el pase de un evento deja el chat disponible para el equipo (sin asignar) y arma el resumen", async () => {
+  it("consultas DISPONIBLES: el pase de un evento sólo marca el chat; el bot sigue en BOT, no anuncia ningún pase y arma el resumen", async () => {
     const chatId = await chatCon(["Quiero saber si tienen libre el 13 de marzo para mi boda"]);
-    const t = turnoQue("Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona.", [
+    const t = turnoQue("Dejame chequearlo y te confirmo en un ratito. ¿A qué hora sería la ceremonia?", [
       { name: "pasar_a_persona", input: { motivo: "boda el 13/03, fecha completa", evento: true } },
     ]);
     const vendedora = vi.fn(async () => ({ userId: 7, nombre: "Giuli", esResponsable: true }));
     const resumir = vi.fn(async () => null);
     const avisarDerivacion = vi.fn(async () => undefined);
     const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const, vendedora };
-    expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir, avisarDerivacion }))).toBe("derivo");
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null });
-    expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot dejó la consulta disponible para el equipo: boda el 13/03, fecha completa");
+    expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir, avisarDerivacion }))).toBe("respondio");
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(mensajes().find((m) => m.direccion === "SISTEMA")?.texto).toBe("El bot marcó la consulta como disponible para el equipo: boda el 13/03, fecha completa");
     expect(mensajes().some((m) => m.direccion === "SISTEMA" && String(m.texto ?? "").startsWith("El bot pasó el chat"))).toBe(false);
     expect(vendedora).not.toHaveBeenCalled();
     expect(avisarDerivacion).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
+  });
+
+  it("consultas DISPONIBLES: con el chat ya marcado, el bot sigue contestando y marcarlo otra vez deja «Pendiente para el equipo»", async () => {
+    const chatId = await chatCon(["Y el paquete Intermedio qué incluye?"]);
+    await P.fotofficeWaChat.update({ where: { id: chatId }, data: { motivoPase: "EVENTO" } });
+    const t = turnoQue("Incluye la cobertura completa. ¿Te paso la cotización?", [
+      { name: "pasar_a_persona", input: { motivo: "sigue preguntando por la boda", evento: true } },
+    ]);
+    const herramientas = { ...CATALOGO, modoEventos: async () => "DISPONIBLES" as const };
+    expect(await responderConBot(chatId, deps(t.fn, { herramientas, resumir: vi.fn(async () => null) }))).toBe("respondio");
+    expect(mensajes().filter((m) => m.autor === "BOT").map((m) => m.texto)).toEqual(["Incluye la cobertura completa. ¿Te paso la cotización?"]);
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Pendiente para el equipo: sigue preguntando por la boda"]);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
+  });
+
+  it("consultas DISPONIBLES: una marcada que llega al tope diario queda en Disponibles con el bot callado", async () => {
+    USO.actual = { mensajesHoyPersona: 60, gastoMesGlobal: 0, gastoMesWorkspace: 0 };
+    const chatId = await chatCon(["hola"], { estado: "BOT", motivoPase: "EVENTO" });
+    expect(await responderConBot(chatId, deps(turnoQue("¡Hola!").fn))).toBe("derivo");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null, motivoPase: "EVENTO" });
   });
 
   it("el pase de CompraMeLaFoto va al dueño y no queda como consulta de evento", async () => {

@@ -134,13 +134,17 @@ export type DepsAtencion = {
 };
 
 /**
- * El pase del turno. `persona: null` = consulta de evento que queda disponible para el equipo
- * (modo DISPONIBLES). `evento: false` = no es una consulta de evento (CompraMeLaFoto).
+ * El pase del turno. `persona: null` = consulta de evento que se marca como disponible para el equipo
+ * (modo DISPONIBLES: el bot la sigue atendiendo). `evento: false` = no es una consulta de evento (CompraMeLaFoto).
  */
 export type PaseDelTurno = { persona: Vendedora | null; motivo: string; evento: boolean };
 
-/** Lo que el bot le dice al cliente cuando la consulta queda disponible: sin nombre, no se sabe quién la toma. */
-export const FRASE_PASE_DISPONIBLE = "Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona.";
+/**
+ * Lo que lee el bot cuando marca una consulta de evento como disponible (modo DISPONIBLES, cambio del
+ * 21/12): la sigue atendiendo él, sin avisarle nada al cliente (pedido de Daniel).
+ */
+export const INSTRUCCION_SIGUE_EL_BOT =
+  "La consulta quedó anotada. Seguí atendiendo vos al cliente como siempre y respondé todo lo que puedas. No le digas que pasás o derivás la consulta, ni que le va a escribir otra persona, ni le prometas que se lo confirmás más tarde. Si algo no lo podés responder, decíselo con naturalidad y seguí con lo que sí podés (por ejemplo, los datos del evento que falten).";
 
 export type DatosTransferencia = { alias: string | null; cbuCvu: string | null; titular: string | null; banco: string | null; cuit: string | null };
 
@@ -381,11 +385,14 @@ export function herramientasDeAtencion(
   let marca: Marca | null = null;
   /** ¿Las consultas de eventos quedan disponibles para el equipo? Si no se puede leer, como hoy (a la responsable). */
   const quedanDisponibles = async () => (await deps.modoEventos(workspaceId).catch(() => "RESPONSABLE")) === "DISPONIBLES";
-  /** Deja anotado el pase a ventas y devuelve la instrucción para el bot ("" si no hay a quién). */
+  /**
+   * Deja anotado el pase a ventas y devuelve la instrucción para el bot ("" si no hay a quién). Con
+   * consultas DISPONIBLES sólo se marca el chat y el bot sigue atendiendo.
+   */
   const pasarAVentas = async (motivo: string): Promise<string> => {
     if (await quedanDisponibles()) {
       pase = { persona: null, motivo, evento: true };
-      return `\n${instruccionDelPase(FRASE_PASE_DISPONIBLE)}`;
+      return `\n${INSTRUCCION_SIGUE_EL_BOT}`;
     }
     const persona = await deps.vendedora(workspaceId).catch(() => null);
     if (!persona) return "";
@@ -801,7 +808,7 @@ export function herramientasDeAtencion(
     defineTool({
       name: "pasar_a_persona",
       description:
-        "Deja el chat para que lo atienda una persona del estudio. Usala para cotizaciones de eventos cuando preparar_presupuesto no las arma; reclamos; facturas (con los datos ya pedidos); cuando el cliente pide hablar con alguien; o cuando no sabés la respuesta. Después de usarla, no le digas al cliente que lo derivás ni que le va a escribir otra persona: decile algo como \"Dejame chequearlo y te confirmo en un ratito.\"",
+        "Deja el chat para que lo atienda una persona del estudio. Usala para cotizaciones de eventos cuando preparar_presupuesto no las arma; reclamos; facturas (con los datos ya pedidos); cuando el cliente pide hablar con alguien; o cuando no sabés la respuesta. Después de usarla, no le digas al cliente que lo derivás ni que le va a escribir otra persona: decile algo como \"Dejame chequearlo y te confirmo en un ratito.\" (salvo que la herramienta te conteste que sigas atendiendo vos: entonces no prometas nada para más tarde).",
       input: z.object({
         motivo: z.string().min(3).max(200),
         evento: z.boolean().optional().describe("true si la charla es por la cobertura de un evento o una sesión (XV, boda, cumpleaños, bautismo, comunión, empresa, book)."),
@@ -828,11 +835,12 @@ export function herramientasDeAtencion(
           return { ok: true, message: "Listo: cuando termines este mensaje el chat pasa a una persona." };
         }
         // Una consulta de evento queda asignada a la persona de ventas, no "sin asignar" (pedido de Daniel, 20/11/2026),
-        // o, con consultas DISPONIBLES, libre para que la tome alguien del equipo (aunque no haya responsable).
+        // o, con consultas DISPONIBLES, marcada para que la tome alguien del equipo mientras el bot la sigue
+        // atendiendo (cambio del 21/12: no se le dice nada al cliente).
         if (evento) {
           if (await quedanDisponibles()) {
             pase = { persona: null, motivo: motivo.trim(), evento: true };
-            return { ok: true, message: `Listo: cuando termines este mensaje el chat pasa al equipo de ventas.\n${instruccionDelPase(FRASE_PASE_DISPONIBLE)}` };
+            return { ok: true, message: `Listo: ${INSTRUCCION_SIGUE_EL_BOT}` };
           }
           const persona = await deps.vendedora(workspaceId).catch(() => null);
           if (persona) {
