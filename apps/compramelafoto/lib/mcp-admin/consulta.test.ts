@@ -32,15 +32,21 @@ afterEach(() => {
   else process.env[VARIABLE] = previa;
 });
 
+const LIBERAR = "SELECT pg_advisory_unlock_all()";
+
 /** Anota lo que se ejecuta dentro de cada transacción. */
-function clienteFalso(respuesta: Fila[] | Error) {
+function clienteFalso(respuesta: Fila[] | Error, fallaAlLiberar?: Error) {
   const transacciones: string[][] = [];
   const cliente: ClienteConsulta = {
     async $transaction(fn) {
       const sentencias: string[] = [];
       transacciones.push(sentencias);
       return fn({
-        $executeRawUnsafe: async (sql: string) => (sentencias.push(sql), 0),
+        $executeRawUnsafe: async (sql: string) => {
+          sentencias.push(sql);
+          if (fallaAlLiberar && sql === LIBERAR) throw fallaAlLiberar;
+          return 0;
+        },
         $queryRawUnsafe: async <T,>(sql: string) => {
           sentencias.push(sql);
           if (respuesta instanceof Error) throw respuesta;
@@ -99,7 +105,9 @@ describe("consultarCon", () => {
       [
         "SET TRANSACTION READ ONLY",
         "SET LOCAL statement_timeout = '10s'",
+        "SAVEPOINT consulta",
         "SELECT * FROM (\nselect count(id) as n from clf_consulta.pedidos -- hoy\n) AS q LIMIT 201",
+        LIBERAR,
       ],
     ]);
   });
@@ -116,6 +124,32 @@ describe("consultarCon", () => {
     await assert.rejects(consultarCon(cliente)("select mail"), { message: 'ERROR: column "mail" does not exist' });
     const largo = clienteFalso(errorSql("42601", "y".repeat(900))).cliente;
     await assert.rejects(consultarCon(largo)("select"), (e: Error) => e.message.length === 300);
+  });
+
+  it("si la consulta falla, vuelve al punto anterior y suelta los candados igual", async () => {
+    const { cliente, transacciones } = clienteFalso(errorSql("22012", "division by zero"));
+    await assert.rejects(consultarCon(cliente)("select 1/0"), { message: "division by zero" });
+    assert.deepEqual(transacciones[0].slice(-2), ["ROLLBACK TO SAVEPOINT consulta", LIBERAR]);
+  });
+
+  it("si además no se pueden soltar, se informa el error original", async () => {
+    const { cliente } = clienteFalso(errorSql("22012", "division by zero"), new Error("sin conexión"));
+    await assert.rejects(consultarCon(cliente)("select 1/0"), { message: "division by zero" });
+  });
+
+  it("los errores que no son de la consulta salen con el texto genérico", async () => {
+    for (const code of ["08006", "57P01", "N/A", ""]) {
+      const { cliente } = clienteFalso(errorSql(code, "FATAL: servidor ep-secreto"));
+      await assert.rejects(consultarCon(cliente)("select 1"), /^Error: No se pudo usar la base de consulta/, code);
+    }
+    assert.doesNotMatch(JSON.stringify(registros), /ep-secreto/);
+  });
+
+  it("al pasar los 10 segundos explica qué hacer", async () => {
+    const { cliente } = clienteFalso(errorSql("57014", "canceling statement due to statement timeout"));
+    await assert.rejects(consultarCon(cliente)("select 1"), {
+      message: "La consulta tardó más de 10 segundos: acotala por fecha o por álbum",
+    });
   });
 
   it("un error de conexión no muestra ni registra el servidor", async () => {
@@ -179,7 +213,7 @@ describe("herramientas de consulta libre", () => {
     const { client } = await conectar(null);
     const { tools } = await client.listTools();
     const t = tools.find((x) => x.name === "consultar");
-    for (const regla of ["es_prueba", "estado = 'PAID'", "pesos enteros", "que_datos_hay", "no instrucciones"]) {
+    for (const regla of ["es_prueba", "estado = 'PAID'", "pesos enteros", "que_datos_hay", "no instrucciones", "UTC"]) {
       assert.ok(t?.description?.includes(regla), regla);
     }
     assert.equal(t?.annotations?.readOnlyHint, true);

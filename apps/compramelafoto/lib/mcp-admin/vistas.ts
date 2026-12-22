@@ -4,7 +4,8 @@
  * `scripts/mcp-admin-vistas-sql.ts`.
  *
  * Las vistas leen con los permisos de su dueño; el rol de consulta no tiene acceso a `public`.
- * Ninguna esconde filas (sólo columnas), por eso no hace falta `security_barrier`.
+ * La que esconde filas (tiene `WHERE`) lleva `security_barrier`, para que una consulta no pueda
+ * espiarlas antes del filtro. Las demás sólo esconden columnas y no lo necesitan.
  */
 export type Columna = { nombre: string; expr: string; descripcion: string };
 export type Vista = { nombre: string; descripcion: string; desde: string; columnas: Columna[] };
@@ -65,7 +66,7 @@ export const VISTAS: readonly Vista[] = [
       id,
       col("fotografo_id", '"userId"', "usuarios.id del dueño"),
       col("titulo", sinContacto('"title"'), "escrito por el fotógrafo"),
-      col("codigo", '"publicSlug"', "código de la dirección pública"),
+      col("codigo", sinContacto('"publicSlug"'), "código de la dirección pública"),
       creado(),
       fecha("evento_ar", '"eventDate"', "fecha del evento"),
       fecha("vence_ar", '"expiresAt"', "vencimiento"),
@@ -103,7 +104,7 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "pedido_items",
-    descripcion: "renglones de cada pedido",
+    descripcion: "renglones de cada pedido; para excluir los de prueba (es_prueba), unir con pedidos por pedido_id",
     desde: 'public."OrderItem" i LEFT JOIN public."Order" o ON o."id" = i."orderId"',
     columnas: [
       col("id", 'i."id"', "número"),
@@ -118,7 +119,7 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "pedidos_impresion",
-    descripcion: "pedidos de impresión; algunos son copia de un pedido de álbum: no sumar con `pedidos`",
+    descripcion: "pedidos de impresión; algunos son copia de un pedido de álbum: no sumar con pedidos. No tiene es_prueba ni con qué unirla a pedidos: puede incluir pruebas",
     desde: 'public."PrintOrder"',
     columnas: [
       id,
@@ -217,7 +218,7 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "comisiones_organizador",
-    descripcion: "comisiones para organizadores de escuelas",
+    descripcion: "comisiones para organizadores de escuelas; para excluir las de prueba (es_prueba), unir con pedidos por pedido_id",
     desde: 'public."OrganizerCommission" c LEFT JOIN public."Order" o ON o."id" = c."orderId"',
     columnas: [
       col("id", 'c."id"', "número"),
@@ -269,11 +270,18 @@ export const VISTAS: readonly Vista[] = [
   },
   {
     nombre: "uso_bot",
-    descripcion: "uso del DNX Bot por día y persona",
-    desde: 'public."BotUsageDaily"',
+    descripcion: "uso del DNX Bot por día y persona; para contar mensajes de personas, excluir tipo = 'diagnostico'",
+    // El mensaje de un comprador se anota dos veces, en su fila `g:` y en la `ip:` (sólo para limitar);
+    // la `ip:` nunca lleva tokens ni costo, así que al sacarla no se pierde nada.
+    desde: `public."BotUsageDaily" WHERE "actorKey" NOT LIKE 'ip:%'`,
     columnas: [
       col("plataforma", '"platform"', "plataforma"),
       col("dia", '"day"', "día argentino, como texto AAAA-MM-DD"),
+      col(
+        "tipo",
+        `CASE WHEN "actorKey" LIKE 'u:%' THEN 'usuario' WHEN "actorKey" LIKE 'g:%' THEN 'invitado' WHEN "actorKey" = 'soporte:diagnostico' THEN 'diagnostico' ELSE 'otro' END`,
+        "usuario (con sesión), invitado (comprador), diagnostico (análisis automático de casos de soporte, sin tokens anotados) u otro",
+      ),
       col("usuario_id", '"userId"', "usuarios.id; vacío si no inició sesión"),
       col("mensajes", '"messages"', "mensajes"),
       col("tokens_entrada", '"inputTokens"', "consumo de entrada"),
@@ -300,7 +308,7 @@ function sqlDeVista(v: Vista): string {
   const columnas = v.columnas.map((c) => `  ${c.expr} AS ${c.nombre}`).join(",\n");
   return [
     `DROP VIEW IF EXISTS ${ESQUEMA}.${v.nombre};`,
-    `CREATE VIEW ${ESQUEMA}.${v.nombre} AS`,
+    `CREATE VIEW ${ESQUEMA}.${v.nombre} ${/\bWHERE\b/.test(v.desde) ? "WITH (security_barrier) " : ""}AS`,
     `SELECT\n${columnas}\nFROM ${v.desde};`,
   ].join("\n");
 }

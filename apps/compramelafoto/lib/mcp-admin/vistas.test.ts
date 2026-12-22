@@ -106,6 +106,35 @@ describe("VISTAS", () => {
   });
 });
 
+describe("textos escritos por fotógrafos", () => {
+  it("título, código y nombre de pack salen sin correos ni teléfonos", () => {
+    for (const [vista, nombre] of [["albumes", "titulo"], ["albumes", "codigo"], ["packs", "nombre"]]) {
+      assert.match(columna(vista, nombre).expr, /\[correo\].*\[número\]/, `${vista}.${nombre}`);
+    }
+  });
+
+  it("las vistas de ventas sin es_prueba lo avisan", () => {
+    for (const nombre of ["pedido_items", "pedidos_impresion", "comisiones_organizador"]) {
+      assert.match(VISTAS.find((v) => v.nombre === nombre)?.descripcion ?? "", /es_prueba/, nombre);
+    }
+  });
+});
+
+describe("uso_bot", () => {
+  const vista = VISTAS.find((v) => v.nombre === "uso_bot");
+
+  it("deja afuera las filas por IP, que repiten los mensajes del invitado", () => {
+    assert.ok(vista?.desde.endsWith(`WHERE "actorKey" NOT LIKE 'ip:%'`));
+  });
+
+  it("la clave sólo sale convertida en un tipo", () => {
+    const conClave = vista?.columnas.filter((c) => c.expr.includes("actorKey")) ?? [];
+    assert.deepEqual(conClave.map((c) => c.nombre), ["tipo"]);
+    assert.match(conClave[0].expr, /^CASE( WHEN "actorKey" (LIKE|=) '[a-z:]+%?' THEN '[a-z]+')+ ELSE 'otro' END$/);
+    for (const clave of ["'u:%'", "'g:%'", "'soporte:diagnostico'"]) assert.ok(conClave[0].expr.includes(clave), clave);
+  });
+});
+
 describe("generarSqlVistas", () => {
   const sql = generarSqlVistas();
 
@@ -115,7 +144,7 @@ describe("generarSqlVistas", () => {
     assert.ok(sql.includes(`CREATE SCHEMA IF NOT EXISTS ${ESQUEMA};`));
     for (const v of VISTAS) {
       const borrar = sql.indexOf(`DROP VIEW IF EXISTS ${ESQUEMA}.${v.nombre};`);
-      const crear = sql.indexOf(`CREATE VIEW ${ESQUEMA}.${v.nombre} AS`);
+      const crear = sql.indexOf(`CREATE VIEW ${ESQUEMA}.${v.nombre} `);
       assert.ok(borrar > 0 && crear > borrar, v.nombre);
     }
   });
@@ -128,6 +157,13 @@ describe("generarSqlVistas", () => {
     assert.equal(otorgados.length, VISTAS.length + 1);
     assert.doesNotMatch(sql, /ON SCHEMA public/i);
     assert.doesNotMatch(sql, /PASSWORD|CREATE ROLE/i);
+  });
+
+  it("la vista que esconde filas, y sólo ésa, lleva security_barrier", () => {
+    for (const v of VISTAS) {
+      const conBarrera = sql.includes(`CREATE VIEW ${ESQUEMA}.${v.nombre} WITH (security_barrier) AS`);
+      assert.equal(conBarrera, /\bWHERE\b/.test(v.desde), v.nombre);
+    }
   });
 
   it("saca los permisos viejos antes de dar los nuevos", () => {
