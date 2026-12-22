@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import {
-  facesConfirmedGone,
+  facesConfirmedGone, facesToDoubleCheck,
   isPrintOnlyFileKey,
   printOrderFileKeysForPhotos,
   purgeableAlbumWhere,
@@ -65,4 +65,16 @@ test("un pedido de impresión se reconoce por la clave del original y por photo:
     ]),
     ["photo:7", "albums/1/a.jpg", "photo:8"]
   );
+});
+
+test("las caras que Amazon no menciona se vuelven a consultar, no se dan por borradas", () => {
+  const response = {
+    DeletedFaces: ["a"],
+    UnsuccessfulFaceDeletions: [
+      { FaceId: "b", Reasons: ["FACE_NOT_FOUND"] },
+      { FaceId: "c", Reasons: ["ASSOCIATED_TO_AN_EXISTING_USER"] },
+    ],
+  };
+  assert.deepEqual(facesToDoubleCheck(["a", "b", "c", "d"], response), ["c", "d"]);
+  assert.deepEqual(facesToDoubleCheck(["a"], response), []);
 });

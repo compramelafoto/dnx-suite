@@ -69,3 +69,15 @@ export function facesConfirmedGone(response: {
   );
   return [...(response.DeletedFaces ?? []), ...missing];
 }
+
+/**
+ * Caras pedidas que Amazon no dio por borradas ni por inexistentes. El 2026-12-22 no
+ * confirmó miles que ya no estaban en la colección: hay que preguntarle si existen.
+ */
+export function facesToDoubleCheck(
+  requested: readonly string[],
+  response: Parameters<typeof facesConfirmedGone>[0]
+): string[] {
+  const gone = new Set(facesConfirmedGone(response));
+  return requested.filter((id) => !gone.has(id));
+}
