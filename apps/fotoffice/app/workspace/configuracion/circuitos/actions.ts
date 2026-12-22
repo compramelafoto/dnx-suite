@@ -181,7 +181,10 @@ export async function borrarEtapaAction(_prev: EstadoCircuitos | undefined, fd: 
   return resultado(await borrarEtapa(ctx, id), "Etapa borrada.");
 }
 
-/** Las tareas llegan como JSON `[{ title, days, required }]` desde el editor. */
+/**
+ * Las tareas llegan como JSON desde el editor: `[{ id?, title, days, required, ancla, hecho, rol,
+ * rolUserId, rolParticipanteId, claveCompartida }]` (el id, para conservar las que ya existían).
+ */
 export async function guardarTareasModeloAction(_prev: EstadoCircuitos | undefined, fd: FormData): Promise<EstadoCircuitos> {
   const ctx = await contexto();
   if (!ctx) return SIN_PERMISO;

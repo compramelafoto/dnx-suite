@@ -1,7 +1,16 @@
 // Horario de atención de un punto de recepción. Módulo PURO (sin base ni server-only).
 // La hora se lee en Buenos Aires (UTC−3, sin horario de verano), como `diaEnBuenosAires`.
 
-export type HorarioPunto = { horaDesde: number; horaHasta: number; dias: number[] };
+/** `horaDesdeSabado`/`horaHastaSabado`: horario propio del sábado; nulos = el sábado usa el de la semana. */
+export type HorarioPunto = { horaDesde: number; horaHasta: number; dias: number[]; horaDesdeSabado?: number | null; horaHastaSabado?: number | null };
+
+const SABADO = 6;
+
+/** La franja del día: la del sábado si el punto tiene una propia, si no la de la semana. */
+function franjaDelDia(p: HorarioPunto, dia: number): { desde: number; hasta: number } {
+  if (dia === SABADO && p.horaDesdeSabado != null && p.horaHastaSabado != null) return { desde: p.horaDesdeSabado, hasta: p.horaHastaSabado };
+  return { desde: p.horaDesde, hasta: p.horaHasta };
+}
 
 const HORA_MS = 3_600_000;
 
@@ -27,7 +36,8 @@ function diaYHoraBA(d: Date): { dia: number; hora: number } {
 export function dentroDelHorario(p: HorarioPunto, inicio: Date): boolean {
   const { dia, hora } = diaYHoraBA(inicio);
   const h = hora + (inicio.getUTCMinutes() / 60); // Buenos Aires tiene minutos iguales a UTC
-  return p.dias.includes(dia) && h >= p.horaDesde && h < p.horaHasta;
+  const { desde, hasta } = franjaDelDia(p, dia);
+  return p.dias.includes(dia) && h >= desde && h < hasta;
 }
 
 /**
@@ -43,7 +53,10 @@ export function horarioSugerido(p: HorarioPunto, pedido: Date, ahora: Date): Dat
   return pedido;
 }
 
-/** "de lunes a sábado, de 8 a 19 h" (o "lunes, miércoles y viernes, de 8 a 19 h"). */
+/**
+ * "de lunes a sábado, de 8 a 19 h" (o "lunes, miércoles y viernes, de 8 a 19 h"); con horario
+ * propio del sábado, "de lunes a sábado, de 8 a 19 h (el sábado, de 9 a 14 h)".
+ */
 export function textoDelHorario(p: HorarioPunto): string {
   const dias = [...new Set(p.dias)].filter((d) => d >= 0 && d <= 6).sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
   const horas = `de ${p.horaDesde} a ${p.horaHasta} h`;
@@ -57,5 +70,7 @@ export function textoDelHorario(p: HorarioPunto): string {
     const n = dias.map((d) => NOMBRES_DIAS[d]);
     texto = n.length === 1 ? n[0] : `${n.slice(0, -1).join(", ")} y ${n[n.length - 1]}`;
   }
-  return `${texto}, ${horas}`;
+  const sabado = franjaDelDia(p, SABADO);
+  const propioDelSabado = dias.includes(SABADO) && (sabado.desde !== p.horaDesde || sabado.hasta !== p.horaHasta);
+  return propioDelSabado ? `${texto}, ${horas} (el sábado, de ${sabado.desde} a ${sabado.hasta} h)` : `${texto}, ${horas}`;
 }

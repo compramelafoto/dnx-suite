@@ -339,11 +339,157 @@ describe("leerConfiguracion", () => {
     expect(conf.circuitos.map((c) => c.id).sort()).toEqual(["c1", "c2", "c3"]);
     const c1 = conf.circuitos.find((c) => c.id === "c1")!;
     expect(c1.etapas.map((e) => [e.id, e.archivada])).toEqual([["s1", false], ["s2", false], ["s3", false], ["s-arch", true]]);
+    const sinRol = { ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null };
     expect(c1.etapas[1]!.tareas).toEqual([
-      { title: "Llamar", days: 1, required: true },
-      { title: "Mandar correo", days: 0, required: false },
+      { id: "tt1", title: "Llamar", days: 1, required: true, ...sinRol },
+      { id: "tt2", title: "Mandar correo", days: 0, required: false, ...sinRol },
     ]);
     expect(c1.etapas[0]!.reglas).toEqual(["CONSULTA_RECIBIDA"]);
     expect(conf.motivos.map((m) => m.id)).toEqual(["m1", "m2"]);
+  });
+});
+
+describe("tareas modelo de «Mi día»: cuándo vence y quién la hace", () => {
+  const T = { title: "Confirmar horarios", days: 0, required: false };
+  const modelos = (stageId: string) =>
+    B.datos.fotofficeStageTaskTemplate.filter((t) => t.stageId === stageId).sort((a, b) => (a.order as number) - (b.order as number));
+  const conEquipo = () => {
+    B.agregar("workspaceMembership", { id: "wm-1", userId: 20, workspaceId: "ws-1", role: "STAFF" });
+    B.agregar("workspaceMembership", { id: "wm-2", userId: 40, workspaceId: "ws-2", role: "STAFF" });
+    B.agregar("fotofficeProyectoRol", { id: "rol-foto", workspaceId: "ws-1", name: "Fotógrafo" });
+    B.agregar("fotofficeProyectoRol", { id: "rol-ajeno", workspaceId: "ws-2", name: "Fotógrafo" });
+  };
+
+  it("días antes del evento sólo con ancla EVENTO o SI_NO_HECHO", async () => {
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -7, ancla: "ETAPA" }])).toEqual({ ok: false, error: M.diasAntesDelEvento });
+    expect(M.diasAntesDelEvento).toBe("Los días antes del evento sólo valen si vence según el evento.");
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -7 }])).toEqual({ ok: false, error: M.diasAntesDelEvento });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -7, ancla: "HECHO", hecho: "GALERIA_PUBLICADA" }])).toEqual({ ok: false, error: M.diasAntesDelEvento });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -7, ancla: "EVENTO" }])).toEqual({ ok: true });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -2, ancla: "SI_NO_HECHO", hecho: "SELECCION_ENVIADA" }])).toEqual({ ok: true });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: -366, ancla: "EVENTO" }])).toEqual({ ok: false, error: M.tareas });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "CUANDO_SEA" }])).toEqual({ ok: false, error: M.ancla });
+  });
+
+  it("HECHO y SI_NO_HECHO necesitan un hecho del circuito; en el resto se descarta", async () => {
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: 3, ancla: "HECHO" }])).toEqual({ ok: false, error: M.hecho });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "SI_NO_HECHO", hecho: null }])).toEqual({ ok: false, error: M.hecho });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "HECHO", hecho: "INVENTADO" }])).toEqual({ ok: false, error: M.hecho });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, days: 3, ancla: "HECHO", hecho: "GALERIA_PUBLICADA" }])).toEqual({ ok: true });
+    expect(modelos("w1")[0]).toMatchObject({ ancla: "HECHO", hecho: "GALERIA_PUBLICADA", days: 3 });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "AL_CREAR", hecho: "GALERIA_PUBLICADA" }])).toEqual({ ok: true });
+    expect(modelos("w1")[0]).toMatchObject({ ancla: "AL_CREAR", hecho: null });
+  });
+
+  it("quién la hace: PERSONA pide alguien del equipo y PARTICIPANTE un rol del workspace", async () => {
+    conEquipo();
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "JEFE" }])).toEqual({ ok: false, error: M.rol });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "PERSONA" }])).toEqual({ ok: false, error: M.rolPersona });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "PERSONA", rolUserId: 40 }])).toEqual({ ok: false, error: M.rolPersonaNoEsDelEquipo });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "PARTICIPANTE" }])).toEqual({ ok: false, error: M.rolParticipante });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "PARTICIPANTE", rolParticipanteId: "rol-ajeno" }])).toEqual({
+      ok: false,
+      error: M.rolParticipanteNoExiste,
+    });
+    expect(
+      await C.guardarTareasModelo(ADMIN, "w1", [
+        { ...T, ancla: "EVENTO", rol: "PERSONA", rolUserId: 20, rolParticipanteId: "rol-foto" },
+        { ...T, title: "Editar", ancla: "EVENTO", rol: "PARTICIPANTE", rolParticipanteId: "rol-foto", rolUserId: 20 },
+        { ...T, title: "Llamar", ancla: "EVENTO", rol: "VENDEDORA", rolUserId: 20 },
+      ]),
+    ).toEqual({ ok: true });
+    expect(modelos("w1").map((t) => [t.rol, t.rolUserId, t.rolParticipanteId])).toEqual([
+      ["PERSONA", 20, null],
+      ["PARTICIPANTE", null, "rol-foto"],
+      ["VENDEDORA", null, null],
+    ]);
+  });
+
+  it("la clave para no duplicar es opcional, en minúsculas con «:» o «-», hasta 80 caracteres", async () => {
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", claveCompartida: "pre-evento:confirmar-horarios" }])).toEqual({ ok: true });
+    expect(modelos("w1")[0]!.claveCompartida).toBe("pre-evento:confirmar-horarios");
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", claveCompartida: "  " }])).toEqual({ ok: true });
+    expect(modelos("w1")[0]!.claveCompartida).toBeNull();
+    for (const mala of ["Pre-Evento", "pre evento", "pre_evento", ":pre", "pre::evento", "a".repeat(81)]) {
+      expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", claveCompartida: mala }]), mala).toEqual({ ok: false, error: M.claveCompartida });
+    }
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", claveCompartida: "a".repeat(80) }])).toEqual({ ok: true });
+  });
+
+  it("en un circuito de venta las tareas sólo vencen al entrar a la etapa", async () => {
+    expect(await C.guardarTareasModelo(ADMIN, "s2", [{ ...T, ancla: "EVENTO" }])).toEqual({ ok: false, error: M.anclaSoloTrabajo });
+    expect(await C.guardarTareasModelo(ADMIN, "s2", [{ ...T, ancla: "ETAPA" }])).toEqual({ ok: true });
+  });
+
+  it("una tarea vieja sin los campos nuevos se lee como ETAPA sin rol", async () => {
+    const vieja = B.datos.fotofficeStageTaskTemplate.find((t) => t.id === "tt1")!;
+    for (const k of ["ancla", "hecho", "rol", "rolUserId", "rolParticipanteId", "claveCompartida"]) delete vieja[k];
+    const conf = (await C.leerConfiguracion(ADMIN))!;
+    const s2 = conf.circuitos.find((c) => c.id === "c1")!.etapas.find((e) => e.id === "s2")!;
+    expect(s2.tareas[0]).toEqual({
+      id: "tt1", title: "Llamar", days: 1, required: true,
+      ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null,
+    });
+  });
+
+  it("guardar dos veces conserva el id de cada tarea modelo y sus campos nuevos", async () => {
+    conEquipo();
+    const lista = [
+      { ...T, ancla: "EVENTO", days: -7, rol: "PERSONA", rolUserId: 20, claveCompartida: "pre-evento:horarios" },
+      { ...T, title: "Mandar galería", ancla: "HECHO", hecho: "FOTOS_SUBIDAS", days: 2, rol: "PARTICIPANTE", rolParticipanteId: "rol-foto" },
+    ];
+    expect(await C.guardarTareasModelo(ADMIN, "w1", lista)).toEqual({ ok: true });
+    const primeros = modelos("w1").map((t) => t.id as string);
+    expect(primeros).toHaveLength(2);
+    // La pantalla vuelve a mandar cada una con su id, con un cambio en la segunda.
+    const segunda = [{ ...lista[0], id: primeros[0] }, { ...lista[1], id: primeros[1], title: "Mandar la galería", days: 3 }];
+    expect(await C.guardarTareasModelo(ADMIN, "w1", segunda)).toEqual({ ok: true });
+    const despues = modelos("w1");
+    expect(despues.map((t) => t.id)).toEqual(primeros);
+    expect(despues[0]).toMatchObject({ ancla: "EVENTO", days: -7, rol: "PERSONA", rolUserId: 20, claveCompartida: "pre-evento:horarios", order: 0 });
+    expect(despues[1]).toMatchObject({ title: "Mandar la galería", ancla: "HECHO", hecho: "FOTOS_SUBIDAS", days: 3, rolParticipanteId: "rol-foto", order: 1 });
+    // Reordenar también conserva los ids.
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [segunda[1], segunda[0]])).toEqual({ ok: true });
+    expect(modelos("w1").map((t) => t.id)).toEqual([primeros[1], primeros[0]]);
+  });
+
+  it("quitar una tarea borra sólo esa; las nuevas se agregan", async () => {
+    const antes = modelos("s2").map((t) => t.id);
+    expect(antes).toEqual(["tt1", "tt2"]);
+    expect(await C.guardarTareasModelo(ADMIN, "s2", [{ id: "tt2", title: "Mandar correo", days: 0, required: false }, { ...T }])).toEqual({ ok: true });
+    const despues = modelos("s2");
+    expect(despues.map((t) => t.title)).toEqual(["Mandar correo", "Confirmar horarios"]);
+    expect(despues[0]!.id).toBe("tt2");
+    expect(despues[1]!.id).not.toBe("tt1");
+    expect(B.datos.fotofficeStageTaskTemplate.some((t) => t.id === "tt1")).toBe(false);
+  });
+
+  it("un id de otra etapa o de otro workspace no se toca: la fila se crea nueva en esta etapa", async () => {
+    B.agregar("fotofficeStageTaskTemplate", { id: "x-tt", stageId: "xs1", title: "Ajena", days: 0, required: false, order: 0 });
+    expect(
+      await C.guardarTareasModelo(ADMIN, "w1", [
+        { ...T, id: "tt1", title: "Robada" },
+        { ...T, id: "x-tt", title: "Robada ajena" },
+      ]),
+    ).toEqual({ ok: true });
+    expect(B.datos.fotofficeStageTaskTemplate.find((t) => t.id === "tt1")).toMatchObject({ stageId: "s2", title: "Llamar" });
+    expect(B.datos.fotofficeStageTaskTemplate.find((t) => t.id === "x-tt")).toMatchObject({ stageId: "xs1", title: "Ajena" });
+    const w1 = modelos("w1");
+    expect(w1.map((t) => t.title)).toEqual(["Robada", "Robada ajena"]);
+    expect(w1.every((t) => t.id !== "tt1" && t.id !== "x-tt")).toBe(true);
+  });
+
+  it("un id repetido en la lista sólo actualiza la primera; la otra se crea", async () => {
+    expect(await C.guardarTareasModelo(ADMIN, "s2", [{ ...T, id: "tt1" }, { ...T, id: "tt1", title: "Otra" }])).toEqual({ ok: true });
+    const s2 = modelos("s2");
+    expect(s2.map((t) => t.title)).toEqual(["Confirmar horarios", "Otra"]);
+    expect(s2[0]!.id).toBe("tt1");
+    expect(s2[1]!.id).not.toBe("tt1");
+  });
+
+  it("si la persona elegida ya no es del equipo, guardar sin cambiarla no bloquea la etapa", async () => {
+    Object.assign(B.datos.fotofficeStageTaskTemplate.find((t) => t.id === "tt1")!, { stageId: "w1", ancla: "EVENTO", rol: "PERSONA", rolUserId: 99 });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, id: "tt1", ancla: "EVENTO", rol: "PERSONA", rolUserId: 99 }])).toEqual({ ok: true });
+    expect(await C.guardarTareasModelo(ADMIN, "w1", [{ ...T, ancla: "EVENTO", rol: "PERSONA", rolUserId: 99 }])).toEqual({ ok: false, error: M.rolPersonaNoEsDelEquipo });
   });
 });

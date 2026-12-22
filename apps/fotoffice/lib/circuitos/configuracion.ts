@@ -4,6 +4,14 @@ import { puede } from "@/lib/access/policy";
 import { NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
 import { CLASES, ESTADOS_CAPTACION, EVENTOS, type Clase, type Evento } from "./constantes";
 import { esFaseDeGrupo, esGrupo, grupoDe, type Grupo } from "@/lib/proyectos/grupos-puro";
+import {
+  MAX_DIAS,
+  MAX_TITULO_TAREA,
+  MENSAJES_TAREA_MODELO,
+  leerTareaModelo,
+  validarTareaModelo,
+  type TareaModeloDatos,
+} from "./tareas-modelo";
 
 /**
  * Configuración → Circuitos: circuitos, etapas, tareas modelo, reglas de avance y motivos de
@@ -23,8 +31,7 @@ export type ResultadoConId = { ok: true; id: string } | { ok: false; error: stri
 export const MAX_NOMBRE_CIRCUITO = 60;
 export const MAX_NOMBRE_ETAPA = 40;
 export const MAX_NOMBRE_MOTIVO = 60;
-export const MAX_TITULO_TAREA = 120;
-export const MAX_DIAS = 365;
+export { MAX_DIAS, MAX_TITULO_TAREA };
 export const MAX_TAREAS_MODELO = 30;
 export const COLORES_ETAPA = Object.keys(NOMBRES_DE_COLOR);
 
@@ -50,7 +57,7 @@ export const MENSAJES_CONFIG = {
   ordenMotivosInvalido: "El orden no coincide con los motivos. Recargá la página y probá de nuevo.",
   unicaEtapa: "Es la única etapa activa del circuito: tiene que quedar al menos una.",
   etapaConRegistros: "Esta etapa tiene registros: archivala.",
-  tareas: `Revisá las tareas: cada una necesita un título de hasta ${MAX_TITULO_TAREA} caracteres y días de 0 a ${MAX_DIAS}.`,
+  ...MENSAJES_TAREA_MODELO,
   demasiadasTareas: `Hasta ${MAX_TAREAS_MODELO} tareas por etapa.`,
   evento: "Ese evento no existe.",
   ultimoMotivo: "Tiene que quedar al menos un motivo activo para poder cerrar como perdido.",
@@ -116,7 +123,8 @@ async function cantidadDeActivas(tx: Tx, circuitId: string): Promise<number> {
 
 // ─── Lectura para la pantalla ────────────────────────────────────────────────
 
-export type TareaModeloConfig = { title: string; days: number; required: boolean };
+/** Una tarea modelo en pantalla: su id viaja al guardar, para actualizarla en lugar de recrearla. */
+export type TareaModeloConfig = TareaModeloDatos & { id: string };
 export type EtapaConfig = {
   id: string;
   name: string;
@@ -169,7 +177,10 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
         prisma.fotofficeStageTaskTemplate.findMany({
           where: { stageId: { in: idsEtapas } },
           orderBy: { order: "asc" },
-          select: { stageId: true, title: true, days: true, required: true },
+          select: {
+            id: true, stageId: true, title: true, days: true, required: true,
+            ancla: true, hecho: true, rol: true, rolUserId: true, rolParticipanteId: true, claveCompartida: true,
+          },
         }),
         prisma.fotofficeStageRule.findMany({ where: { stageId: { in: idsEtapas } }, select: { stageId: true, event: true } }),
       ])
@@ -202,7 +213,7 @@ export async function leerConfiguracion(ctx: CtxConfiguracion): Promise<Configur
           retiraEnLocal: e.retiraEnLocal,
           responsableUserId: e.responsableUserId ?? null,
           archivada: e.archivedAt !== null,
-          tareas: tareas.filter((t) => t.stageId === e.id).map((t) => ({ title: t.title, days: t.days, required: t.required })),
+          tareas: tareas.filter((t) => t.stageId === e.id).map((t) => ({ id: t.id, ...leerTareaModelo(t) })),
           reglas: reglas.filter((r) => r.stageId === e.id).map((r) => r.event as Evento),
         })),
     })),
@@ -516,24 +527,69 @@ export async function borrarEtapa(ctx: CtxConfiguracion, id: string): Promise<Re
 
 // ─── Tareas modelo y reglas ──────────────────────────────────────────────────
 
-/** Reemplaza la lista de tareas modelo de la etapa (las tareas ya creadas no cambian). */
+/**
+ * Guarda la lista de tareas modelo de la etapa, en ese orden (las tareas ya creadas no cambian).
+ * Cada fila que trae el id de una tarea modelo de esta misma etapa la actualiza conservando su id:
+ * «Mi día» une cada tarea creada a su modelo por ese id, y recrearla duplicaría tareas. Una fila
+ * sin id (o con uno ajeno, o repetido) es nueva; las que ya no vienen se borran.
+ */
 export async function guardarTareasModelo(ctx: CtxConfiguracion, stageId: string, lista: unknown): Promise<Resultado> {
   if (!puedeConfigurar(ctx)) return NEGADO;
   if (!Array.isArray(lista)) return falla(M.tareas);
   if (lista.length > MAX_TAREAS_MODELO) return falla(M.demasiadasTareas);
-  const tareas: TareaModeloConfig[] = [];
-  for (const t of lista as { title?: unknown; days?: unknown; required?: unknown }[]) {
-    const title = limpiarNombre(t?.title, MAX_TITULO_TAREA);
-    const days = diasValidos(t?.days);
-    if (!title || days === null) return falla(M.tareas);
-    tareas.push({ title, days, required: t.required === true });
+  const filas: { idPedido: string | null; tarea: TareaModeloDatos }[] = [];
+  for (const crudo of lista as unknown[]) {
+    const v = validarTareaModelo(crudo);
+    if (!v.ok) return falla(v.error);
+    const id = (crudo as { id?: unknown }).id;
+    filas.push({ idPedido: typeof id === "string" && id.length > 0 && id.length <= 100 ? id : null, tarea: v.tarea });
   }
   return prisma.$transaction(async (tx) => {
     const etapa = await etapaDelWorkspace(tx, ctx, stageId);
     if (!etapa) return falla(M.etapaNoEncontrada);
-    await tx.fotofficeStageTaskTemplate.deleteMany({ where: { stageId: etapa.id } });
-    if (tareas.length) {
-      await tx.fotofficeStageTaskTemplate.createMany({ data: tareas.map((t, order) => ({ ...t, order, stageId: etapa.id })) });
+    const circuito = await circuitoDelWorkspace(tx, ctx, etapa.circuitId);
+    if (!circuito) return falla(M.etapaNoEncontrada);
+    // Las ancladas a otra cosa que la etapa sólo las crea «Mi día», y sólo en trabajos.
+    if (circuito.kind !== "TRABAJO" && filas.some((f) => f.tarea.ancla !== "ETAPA")) return falla(M.anclaSoloTrabajo);
+
+    const existentes = await tx.fotofficeStageTaskTemplate.findMany({
+      where: { stageId: etapa.id },
+      select: { id: true, rolUserId: true, rolParticipanteId: true },
+    });
+    const existentePorId = new Map(existentes.map((t) => [t.id, t]));
+    const usados = new Set<string>();
+    const conId = filas.map((f) => {
+      const id = f.idPedido !== null && existentePorId.has(f.idPedido) && !usados.has(f.idPedido) ? f.idPedido : null;
+      if (id) usados.add(id);
+      return { ...f, id };
+    });
+
+    // La persona y el participante se eligen entre los del workspace; el que ya tenía la misma
+    // tarea se acepta aunque ya no esté (guardar sin cambiarlo no bloquea la etapa).
+    const cambiados = <K extends "rolUserId" | "rolParticipanteId">(campo: K) => [
+      ...new Set(
+        conId.flatMap((f) => {
+          const v = f.tarea[campo];
+          return v !== null && v !== (f.id ? existentePorId.get(f.id)![campo] : null) ? [v as NonNullable<TareaModeloDatos[K]>] : [];
+        }),
+      ),
+    ];
+    const personas = cambiados("rolUserId");
+    if (personas.length) {
+      const miembros = await tx.workspaceMembership.findMany({ where: { workspaceId: ctx.workspaceId, userId: { in: personas } }, select: { userId: true } });
+      if (personas.some((p) => !miembros.some((m) => m.userId === p))) return falla(M.rolPersonaNoEsDelEquipo);
+    }
+    const participantes = cambiados("rolParticipanteId");
+    if (participantes.length) {
+      const roles = await tx.fotofficeProyectoRol.findMany({ where: { workspaceId: ctx.workspaceId, id: { in: participantes } }, select: { id: true } });
+      if (participantes.some((p) => !roles.some((r) => r.id === p))) return falla(M.rolParticipanteNoExiste);
+    }
+
+    await tx.fotofficeStageTaskTemplate.deleteMany({ where: { stageId: etapa.id, id: { notIn: [...usados] } } });
+    for (const [order, f] of conId.entries()) {
+      const datos = { ...f.tarea, order };
+      if (f.id) await tx.fotofficeStageTaskTemplate.updateMany({ where: { id: f.id, stageId: etapa.id }, data: datos });
+      else await tx.fotofficeStageTaskTemplate.create({ data: { ...datos, stageId: etapa.id }, select: { id: true } });
     }
     return { ok: true as const };
   });

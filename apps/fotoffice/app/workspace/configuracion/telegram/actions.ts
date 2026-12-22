@@ -172,6 +172,8 @@ export async function guardarPuntoAction(_prev: EstadoTelegramConfig | undefined
     localidad: texto(fd, "localidad"),
     horaDesde: numero(texto(fd, "horaDesde")),
     horaHasta: numero(texto(fd, "horaHasta")),
+    horaDesdeSabado: numero(texto(fd, "horaDesdeSabado")),
+    horaHastaSabado: numero(texto(fd, "horaHastaSabado")),
     dias: fd.getAll("dias").map((v) => Number(v)),
     medios: fd.getAll("medios").filter((v): v is string => typeof v === "string"),
     responsableUserId: numero(texto(fd, "responsableUserId")),
