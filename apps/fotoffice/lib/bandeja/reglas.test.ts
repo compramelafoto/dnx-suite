@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   HORAS_PARA_LIBERAR,
   VENTANA_HORAS,
-  alDejarDisponible,
+  alMarcarDisponible,
   alDerivar,
   alDevolver,
   alLiberarPorTiempo,
@@ -101,7 +101,7 @@ describe("alEco (respuesta desde el celular)", () => {
   });
   it("'#bot' devuelve al bot sin pausa y deja mensaje de sistema", () => {
     const r = alEco(chat({ estado: "HUMANO", botPausadoHasta: h(2) }), AHORA, "#bot", 4);
-    expect(r.parche).toEqual({ estado: "BOT", botPausadoHasta: null, asignadoUserId: null });
+    expect(r.parche).toEqual({ estado: "BOT", botPausadoHasta: null, asignadoUserId: null, motivoPase: null, liberarSiSinRespuestaEn: null });
     expect(r.sistema?.texto).toBe("Devuelto al bot desde el celular");
   });
   it("'#bot' tolera espacios y mayúsculas, y texto después", () => {
@@ -212,25 +212,32 @@ describe("consultas de eventos disponibles", () => {
   const nombreDe = (id: number) => (id === 4 ? "Cami" : `Usuario ${id}`);
   const tomar = (c: EstadoChat, userId = 9) => alTomarDisponible(c, userId, "Sabina", AHORA, nombreDe);
 
-  it("esDisponible: HUMANO, sin asignado y con pase por evento", () => {
+  it("esDisponible: pase por evento y sin asignado, con el bot atendiendo o en HUMANO sin pausa", () => {
     expect(esDisponible(libre())).toBe(true);
-    expect(esDisponible(libre({ estado: "BOT" }))).toBe(false);
+    expect(esDisponible(libre({ estado: "BOT" }))).toBe(true);
+    expect(esDisponible(libre({ estado: "BOT", asignadoUserId: 4 }))).toBe(false);
     expect(esDisponible(libre({ estado: "RESUELTO" }))).toBe(false);
     expect(esDisponible(libre({ asignadoUserId: 4 }))).toBe(false);
     expect(esDisponible(libre({ motivoPase: null }))).toBe(false);
+    expect(esDisponible(libre({ estado: "BOT", motivoPase: null }))).toBe(false);
     expect(esDisponible(chat({ estado: "HUMANO" }))).toBe(false);
   });
 
-  it("el bot la deja disponible: queda libre, callado y con la nota", () => {
-    const r = alDejarDisponible("XV en marzo, pidió precio");
-    expect(r.parche).toEqual({
-      estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null,
-      motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null,
-    });
-    expect(r.sistema?.texto).toBe("El bot dejó la consulta disponible para el equipo: XV en marzo, pidió precio");
-    const despues = chat({ asignadoUserId: 4, ...r.parche });
+  it("el bot la marca disponible: sigue en BOT, sin asignado, el bot la sigue atendiendo y queda la nota", () => {
+    const r = alMarcarDisponible(chat(), "XV en marzo, pidió precio", AHORA)!;
+    expect(r.parche).toEqual({ estado: "BOT", botPausadoHasta: null, motivoPase: "EVENTO", tomadoEn: null, liberarSiSinRespuestaEn: null });
+    expect(r.parche).not.toHaveProperty("asignadoUserId");
+    expect(r.sistema?.texto).toBe("El bot marcó la consulta como disponible para el equipo: XV en marzo, pidió precio");
+    const despues = chat({ ...r.parche });
     expect(esDisponible(despues)).toBe(true);
-    expect(atiendeElBot(despues, AHORA)).toBe(false);
+    expect(atiendeElBot(despues, AHORA)).toBe(true);
+  });
+
+  it("marcarla otra vez no hace nada (sin otro SISTEMA); tampoco si ya la tiene alguien o no la atiende el bot", () => {
+    expect(alMarcarDisponible(chat({ motivoPase: "EVENTO" }), "otra vez", AHORA)).toBeNull();
+    expect(alMarcarDisponible(chat({ estado: "HUMANO", asignadoUserId: 4 }), "x", AHORA)).toBeNull();
+    expect(alMarcarDisponible(chat({ estado: "HUMANO", botPausadoHasta: h(2) }), "x", AHORA)).toBeNull();
+    expect(alMarcarDisponible(chat({ botExcluido: true }), "x", AHORA)).toBeNull();
   });
 
   it("tomar una libre: queda a su nombre, como vendedora y con 24 h para escribir", () => {
@@ -256,15 +263,21 @@ describe("consultas de eventos disponibles", () => {
     asignadoUserId: 9, vendedorUserId: 9, tomadoEn: h(-25), liberarSiSinRespuestaEn: h(-1), botPausadoHasta: h(2),
   });
   const vuelta = {
-    estado: "HUMANO", asignadoUserId: null, botPausadoHasta: null,
+    estado: "BOT", asignadoUserId: null, botPausadoHasta: null,
     tomadoEn: null, liberarSiSinRespuestaEn: null, vendedorUserId: null,
   };
 
-  it("soltar la devuelve a disponibles", () => {
+  it("tomarla calla al bot", () => {
+    const r = tomar(libre({ estado: "BOT" }));
+    expect("parche" in r && atiendeElBot({ ...libre({ estado: "BOT" }), ...r.parche }, AHORA)).toBe(false);
+  });
+
+  it("soltar la devuelve a disponibles y la vuelve a atender el bot", () => {
     const r = alSoltar(9, "Sabina");
     expect(r.parche).toEqual(vuelta);
     expect(r.sistema?.texto).toBe("Sabina soltó la consulta");
     expect(esDisponible({ ...tomada(), ...r.parche })).toBe(true);
+    expect(atiendeElBot({ ...tomada(), ...r.parche }, AHORA)).toBe(true);
   });
 
   it("liberar por tiempo la devuelve a disponibles", () => {
@@ -272,6 +285,7 @@ describe("consultas de eventos disponibles", () => {
     expect(r.parche).toEqual(vuelta);
     expect(r.sistema?.texto).toBe("Volvió a Disponibles: Sabina no le escribió en 24 h");
     expect(esDisponible({ ...tomada(), ...r.parche })).toBe(true);
+    expect(atiendeElBot({ ...tomada(), ...r.parche }, AHORA)).toBe(true);
   });
 
   it("cuando la vendedora contesta se apaga el plazo", () => {
@@ -311,5 +325,14 @@ describe("consultas de eventos disponibles", () => {
 
   it.each(["derivar a una persona", "tomar"] as const)("%s conserva el motivo del pase", (accion) => {
     expect(atencion[accion]().parche).not.toHaveProperty("motivoPase");
+  });
+
+  it("derivar al bot o «#bot» desde el celular la sacan de Disponibles aunque ya la atienda el bot", () => {
+    const marcada = libre({ estado: "BOT" });
+    const r = alDerivar(marcada, { tipo: "bot" }, "Sabina");
+    expect(r?.parche.motivoPase).toBeNull();
+    expect(esDisponible({ ...marcada, ...r!.parche })).toBe(false);
+    const eco = alEco(tomada(), AHORA, "#bot", 4);
+    expect(esDisponible({ ...tomada(), ...eco.parche })).toBe(false);
   });
 });

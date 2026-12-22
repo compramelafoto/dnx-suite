@@ -10,7 +10,7 @@ import { incidenteDeTope } from "./aviso-tope";
 import type { enviarTexto } from "../envio";
 import { atiendeElBot, puedeResponderLibre } from "../reglas";
 import { cifrasRespaldadasEnAtencion } from "./cifras-atencion";
-import { asignarAVentas, dejarDisponible, enviarComoBot, pasarAPersona } from "./envio-bot";
+import { asignarAVentas, enviarComoBot, marcarDisponible, pasarAPersona } from "./envio-bot";
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 import { herramientasDeAtencion, type DepsAtencion } from "./herramientas";
 import { archivoDeMensaje, PENDIENTE_MAXIMO_MS } from "../archivo-de-mensaje";
@@ -60,7 +60,7 @@ export type DepsResponder = {
   retomar?: boolean;
   /** Tarjeta de Telegram al dueño cuando el bot le deja el chat (por omisión, la de la Bandeja). */
   avisarDerivacion?: (workspaceId: string, chatId: string, quien: { userId: number | null; nombre: string | null }) => Promise<void>;
-  /** El resumen de la charla al dejar una consulta disponible (por omisión, `generarResumen`). */
+  /** El resumen de la charla al marcar una consulta como disponible (por omisión, `generarResumen`). */
   resumir?: (workspaceId: string, chatId: string) => Promise<string | null>;
 };
 
@@ -305,9 +305,12 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (salida === "omitido") return "nada";
   if (salida === "fallo") await incidente("envio_fallo", "Meta rechazó el mensaje del bot");
   if (pase) {
-    // Sin persona: consulta de evento en modo DISPONIBLES, queda libre para el equipo.
-    if (pase.persona === null) await dejarDisponible(workspaceId, chatId, pase.motivo, ahora(), { resumir: deps.resumir });
-    else await asignarAVentas(workspaceId, chatId, { userId: pase.persona.userId, nombre: pase.persona.nombre }, pase.motivo, ahora(), pase.evento);
+    // Sin persona: consulta de evento en modo DISPONIBLES. Se marca para el equipo y el bot la sigue atendiendo.
+    if (pase.persona === null) {
+      await marcarDisponible(workspaceId, chatId, pase.motivo, ahora(), { resumir: deps.resumir });
+      return "respondio";
+    }
+    await asignarAVentas(workspaceId, chatId, { userId: pase.persona.userId, nombre: pase.persona.nombre }, pase.motivo, ahora(), pase.evento);
     return "derivo";
   }
   const motivo = pedidoDePersona();

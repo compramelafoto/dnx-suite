@@ -10,7 +10,7 @@ type Deps = { personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> 
 
 /**
  * Tarea del cron (cada 15 min): las consultas de evento tomadas de Disponibles cuyo plazo venció sin
- * que quien la tomó le escribiera al cliente desde la Bandeja vuelven a Disponibles, con el SISTEMA
+ * que quien la tomó le escribiera al cliente desde la Bandeja vuelven a Disponibles (y al bot), con el SISTEMA
  * «Volvió a Disponibles: <nombre> no le escribió en 24 h». Cada una en su transacción, con el candado
  * de fila y las condiciones vueltas a mirar adentro (idempotente: una segunda corrida no hace nada).
  * Los presupuestos del cliente sin pedido que eran de esa venta quedan sin vendedor/a en la misma
@@ -47,7 +47,7 @@ export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<num
         const chat = await chatBloqueado(tx, v.workspaceId, v.id);
         if (!chat) return false;
         const plazo = chat.liberarSiSinRespuestaEn ?? null;
-        // Un «#bot» desde el celular puede dejar la fecha en un chat que ya está en BOT: el estado lo cubre.
+        // Una tomada está en HUMANO con alguien asignado; un chat en BOT (marcado por el bot, o devuelto) no se libera.
         if (chat.estado !== "HUMANO" || chat.motivoPase !== "EVENTO" || chat.asignadoUserId === null) return false;
         if (plazo === null || plazo.getTime() > ahora.getTime()) return false;
         const quien = chat.asignadoUserId;

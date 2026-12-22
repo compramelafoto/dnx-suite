@@ -113,10 +113,15 @@ const DONDE_SIN_ASIGNAR = (ahora: Date) => ({
 });
 
 /**
- * "Disponibles": la misma regla que `esDisponible` (consulta de evento en HUMANO, sin asignado y sin
- * pausa). `motivoPase` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
+ * "Disponibles": la misma regla que `esDisponible` (consulta de evento sin asignado, con el bot
+ * atendiendo, o en HUMANO sin pausa como antes del 21/12). `motivoPase` es columna nueva (cast por si
+ * el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
  */
-const DONDE_DISPONIBLE = { estado: "HUMANO", asignadoUserId: null, motivoPase: "EVENTO", botPausadoHasta: null } as const;
+const DONDE_DISPONIBLE = {
+  asignadoUserId: null,
+  motivoPase: "EVENTO",
+  OR: [{ estado: "BOT" }, { estado: "HUMANO", botPausadoHasta: null }],
+};
 
 /** Días hacia atrás que mira "Esperando respuesta" (un chat abandonado hace meses no es urgente). */
 export const DIAS_ESPERANDO = 7;

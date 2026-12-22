@@ -9,7 +9,8 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
 const A = await import("./acciones");
-const { estadoVisible } = await import("./reglas");
+const { atiendeElBot, esDisponible, estadoVisible } = await import("./reglas");
+const { aEstado } = A;
 
 const AHORA = new Date("2026-10-09T15:00:00.000Z");
 const hace = (horas: number) => new Date(AHORA.getTime() - horas * 3_600_000);
@@ -568,8 +569,34 @@ describe("consultas de eventos Disponibles", () => {
     expect(await A.soltar(ANA, id, deps)).toEqual({ ok: false, error: "Sólo quien tomó la consulta puede soltarla" });
     expect(chats()[0].asignadoUserId).toBe(5);
     expect(await A.soltar(CAMI, id, deps)).toMatchObject({ ok: true });
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, motivoPase: "EVENTO" });
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, motivoPase: "EVENTO", botPausadoHasta: null });
     expect(mensajes().at(-1)).toMatchObject({ direccion: "SISTEMA", texto: "Cami soltó la consulta", autorUserId: 5 });
+    // Vuelve a Disponibles con el bot atendiendo.
+    expect(esDisponible(aEstado(chats()[0] as never))).toBe(true);
+    expect(atiendeElBot(aEstado(chats()[0] as never), AHORA)).toBe(true);
+  });
+
+  it("marcada por el bot (BOT + EVENTO): tomarla calla al bot y queda como venta de quien la toma", async () => {
+    const { id } = await disponible({ estado: "BOT" });
+    expect(await A.tomar(CAMI, id, deps)).toEqual({ ok: true, cambio: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 5, vendedorUserId: 5, tomadoEn: AHORA, botPausadoHasta: null, motivoPase: "EVENTO" });
+    expect(atiendeElBot(aEstado(chats()[0] as never), AHORA)).toBe(false);
+    expect(mensajes()[0]).toMatchObject({ direccion: "SISTEMA", texto: "Cami tomó la consulta" });
+  });
+
+  it("marcada por el bot: responderle desde el panel la toma como venta", async () => {
+    const { id } = await disponible({ estado: "BOT" });
+    expect(await A.responder(CAMI, id, "Hola, soy Cami", "tok-bot-ev", { ahora: AHORA })).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 5, vendedorUserId: 5, liberarSiSinRespuestaEn: null });
+  });
+
+  it("marcada por el bot: devolver al bot y resolver la sacan de Disponibles", async () => {
+    const { id } = await disponible({ estado: "BOT" });
+    expect(await A.devolverAlBot(CAMI, id, deps)).toEqual({ ok: true, cambio: true });
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: null });
+    const otra = await disponible({ estado: "BOT", waId: "5493410000999" });
+    expect(await A.resolver(CAMI, otra.id, deps)).toEqual({ ok: true, cambio: true });
+    expect(chats().find((c) => c.id === otra.id)).toMatchObject({ estado: "RESUELTO", motivoPase: null });
   });
 
   it("soltar un chat que no es de evento no se puede", async () => {

@@ -5,7 +5,7 @@ import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guard
 import { leerConexion } from "../conexion";
 import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
-import { alDejarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
+import { alMarcarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
 import { generarResumen } from "../resumen";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
 import { responsableDeDerivacion, type Destino } from "./derivacion";
@@ -153,11 +153,13 @@ export async function asignarAVentas(
 }
 
 /**
- * Consultas de eventos en modo DISPONIBLES (spec 2026-12-21): el bot deja el chat sin asignar, para
- * que lo tome cualquiera del equipo desde «Disponibles». Después arma el resumen de la charla en
- * segundo plano, como al derivar a mano, para que quien la mire entienda de qué se trata.
+ * Consultas de eventos en modo DISPONIBLES (spec 2026-12-21, cambio del 21/12): el bot sólo MARCA el
+ * chat como consulta de evento (`motivoPase = "EVENTO"`) y lo sigue atendiendo; aparece en
+ * «Disponibles» para que lo tome cualquiera del equipo cuando quiera. Si ya estaba marcado no hace
+ * nada (ni otro SISTEMA ni otro resumen). Al marcarlo arma el resumen de la charla en segundo plano,
+ * como al derivar a mano, para que quien la mire entienda de qué se trata.
  */
-export async function dejarDisponible(
+export async function marcarDisponible(
   workspaceId: string,
   chatId: string,
   motivo: string,
@@ -167,7 +169,8 @@ export async function dejarDisponible(
   const dejado = await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return false;
-    const r = alDejarDisponible(motivo);
+    const r = alMarcarDisponible(aEstado(chat), motivo, ahora);
+    if (!r) return false;
     await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
     if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(r.sistema.texto, 300), new Date(ahora.getTime() + 2));
     return true;

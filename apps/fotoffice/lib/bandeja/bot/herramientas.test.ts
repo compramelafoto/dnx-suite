@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { buscarEnCatalogo, herramientasDeAtencion, textoFotolibro, type ProductoAtencion } from "./herramientas";
+import { buscarEnCatalogo, herramientasDeAtencion, INSTRUCCION_SIGUE_EL_BOT, textoFotolibro, type ProductoAtencion } from "./herramientas";
 
 const P = (name: string, pesos: number, variantes: { name: string; pesos: number }[] = []): ProductoAtencion => ({
   name,
@@ -552,22 +552,27 @@ describe("XV y bodas: fecha, paquetes y pase a ventas (spec 2026-11-20)", () => 
     expect(nadie.pedidoDePersona()).toBe("fecha completa");
   });
 
-  it("con consultas DISPONIBLES el pase de un evento no nombra a nadie y no queda asignado", async () => {
+  it("con consultas DISPONIBLES el pase de un evento sólo marca el chat: el bot sigue atendiendo y no le avisa nada al cliente", async () => {
     const vendedora = vi.fn(async () => GIULI);
     const disp = { modoEventos: async () => "DISPONIBLES" as const, vendedora };
     const ev = herramientasDeAtencion("w1", disp, CHAT);
     const r = await herramienta(ev, "pasar_a_persona").run({ motivo: "fecha completa", evento: true }, ACTOR);
     expect(ev.paseAVentas()).toEqual({ persona: null, motivo: "fecha completa", evento: true });
     expect(ev.pedidoDePersona()).toBeNull();
-    expect(r.message).toContain("Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona.");
-    expect(r.message).not.toContain("Giuli");
+    expect(r.message).toContain(INSTRUCCION_SIGUE_EL_BOT);
+    expect(r.message).toContain("Seguí atendiendo vos al cliente");
+    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "pasa al equipo", "Giuli"]) {
+      expect(r.message).not.toContain(prohibido);
+    }
 
     const prepararPresupuesto = async () => ({ ok: true, message: "Listo, el estudio ya está armando la cotización." });
     const pp = herramientasDeAtencion("w1", { ...disp, prepararPresupuesto }, CHAT);
     const r2 = await herramienta(pp, "preparar_presupuesto").run({ tipo: "bautismo", nombre: "Ana Pérez" }, ACTOR);
     expect(pp.paseAVentas()).toEqual({ persona: null, motivo: "cotización personalizada pedida (va a aprobación)", evento: true });
-    expect(r2.message).toContain("Le paso tu consulta a nuestro equipo de ventas y en breve te escribe una persona.");
-    expect(r2.message).not.toContain("Giuli");
+    expect(r2.message).toContain(INSTRUCCION_SIGUE_EL_BOT);
+    for (const prohibido of ["Le paso tu consulta", "equipo de ventas", "te escribe una persona", "Terminá tu mensaje con esta frase", "Giuli"]) {
+      expect(r2.message).not.toContain(prohibido);
+    }
     expect(vendedora).not.toHaveBeenCalled();
 
     // Sin evento sigue siendo un pase común; CompraMeLaFoto sigue yendo al dueño.
