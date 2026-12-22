@@ -4,6 +4,7 @@ import { deleteFromR2, listObjectsByPrefix, urlToR2Key } from "@/lib/r2-client";
 import { getAlbumCleanupConfig, type AlbumCleanupConfig } from "@/lib/album-cleanup/config";
 import {
   detectAlbumDeleteBlockers,
+  getAlbumsWithLiveDownloads,
   getPhotoOrderItemBlockers,
   hasActivePrintOrdersForFileKeys,
 } from "@/lib/album-cleanup/blockers";
@@ -17,12 +18,24 @@ import {
   purgeAlbumHiddenSelfies,
   purgeAlbumGrowingPackFaces,
   purgePhotoStorageAndMetadata,
+  retireFacesForPhotos,
+  retryPendingFaces,
 } from "@/lib/album-cleanup/purge-photo-storage";
+import { forEachConcurrent } from "@/lib/album-cleanup/concurrency";
 import {
-  nextProcessedCount,
-  planPhotoBatch,
-} from "@/lib/album-cleanup/resume-cursor";
+  isPrintOnlyFileKey,
+  printOrderFileKeysForPhotos,
+  purgeableAlbumWhere,
+} from "@/lib/album-cleanup/purge-rules";
+import { planPhotoBatch } from "@/lib/album-cleanup/resume-cursor";
 import type { AlbumBlockerReport, DestructiveAlbumDeleteAttempt } from "@/lib/album-cleanup/types";
+
+/** Fotos por grupo: las caras de todo el grupo se borran de Amazon en un solo pedido. */
+const PHOTO_CHUNK = 100;
+/** Fotos del grupo que se purgan a la vez. */
+const PHOTO_CONCURRENCY = 8;
+/** Caras viejas sin confirmar que se reintentan por corrida. */
+const PENDING_FACES_PER_RUN = 5000;
 
 export type AlbumCleanupRunLog = {
   startedAt: string;
@@ -38,6 +51,7 @@ export type AlbumCleanupRunLog = {
     photosProcessed: number;
     photosPurged: number;
     photosDeleted: number;
+    photosFailed: number;
     externalOps: number;
     destructiveDelete: boolean;
     blockers?: string | null;
@@ -55,9 +69,8 @@ export type AlbumCleanupRunLog = {
     pendingAlbums: number;
     pendingPhotos: number;
   };
-  deletedEventCovers: number;
-  cleanedPrintOrders: number;
-  deletedPrintFiles: number;
+  /** Si la corrida cortó por tiempo y dejó álbumes para la próxima. */
+  stoppedByDeadline: boolean;
 };
 
 type Budget = {
@@ -95,12 +108,17 @@ export async function hideExpiredAlbums(now = new Date()): Promise<number> {
   return hidden;
 }
 
-export async function enqueueExpiredAlbums(now = new Date()): Promise<number> {
+export async function enqueueExpiredAlbums(
+  now = new Date(),
+  excludedAlbumIds: readonly number[] = []
+): Promise<number> {
   const albums = await prisma.album.findMany({
     where: {
+      ...purgeableAlbumWhere(excludedAlbumIds),
       firstPhotoDate: { not: null },
       isHidden: true,
-      cleanupStatus: { in: ["NONE", "FAILED"] },
+      // BLOCKED_PRINT vuelve a la cola: si el pedido de impresión sigue activo, se frena otra vez.
+      cleanupStatus: { in: ["NONE", "FAILED", "BLOCKED_PRINT"] },
     },
     select: {
       id: true,
@@ -230,10 +248,10 @@ async function purgeAlbumRawUploads(albumId: number): Promise<number> {
   try {
     const rawPrefix = `albums/${albumId}/raw/`;
     const rawObjects = await listObjectsByPrefix(rawPrefix);
-    for (const obj of rawObjects) {
+    await forEachConcurrent(rawObjects, PHOTO_CONCURRENCY, async (obj) => {
       await deleteFromR2(obj.Key).catch(() => {});
       deleted += 1;
-    }
+    });
   } catch {
     /* best-effort */
   }
@@ -245,10 +263,10 @@ async function purgeAlbumCovers(albumId: number): Promise<number> {
   let deleted = 0;
   try {
     const coverObjects = await listObjectsByPrefix(`album-covers/${albumId}/`);
-    for (const obj of coverObjects) {
+    await forEachConcurrent(coverObjects, PHOTO_CONCURRENCY, async (obj) => {
       await deleteFromR2(obj.Key).catch(() => {});
       deleted += 1;
-    }
+    });
   } catch {
     /* best-effort */
   }
@@ -256,7 +274,8 @@ async function purgeAlbumCovers(albumId: number): Promise<number> {
 }
 
 export async function processAlbumCleanupBatch(
-  now = new Date()
+  now: Date,
+  deadlineMs: number
 ): Promise<AlbumCleanupRunLog> {
   const started = Date.now();
   const config = getAlbumCleanupConfig();
@@ -278,9 +297,7 @@ export async function processAlbumCleanupBatch(
       pendingAlbums: 0,
       pendingPhotos: 0,
     },
-    deletedEventCovers: 0,
-    cleanedPrintOrders: 0,
-    deletedPrintFiles: 0,
+    stoppedByDeadline: false,
   };
 
   if (!config.enabled) {
@@ -289,7 +306,7 @@ export async function processAlbumCleanupBatch(
   }
 
   log.hiddenAlbums = await hideExpiredAlbums(now);
-  log.enqueuedAlbums = await enqueueExpiredAlbums(now);
+  log.enqueuedAlbums = await enqueueExpiredAlbums(now, config.excludedAlbumIds);
 
   const budget: Budget = {
     albumsRemaining: config.maxAlbumsPerRun,
@@ -298,7 +315,10 @@ export async function processAlbumCleanupBatch(
   };
 
   const candidates = await prisma.album.findMany({
-    where: { cleanupStatus: { in: ["PENDING", "PROCESSING"] } },
+    where: {
+      ...purgeableAlbumWhere(config.excludedAlbumIds),
+      cleanupStatus: { in: ["PENDING", "PROCESSING"] },
+    },
     orderBy: [{ cleanupPendingAt: "asc" }, { id: "asc" }],
     take: config.maxAlbumsPerRun,
     select: {
@@ -313,9 +333,15 @@ export async function processAlbumCleanupBatch(
   });
 
   log.selectedAlbumIds = candidates.map((a) => a.id);
+  const withLiveDownloads = await getAlbumsWithLiveDownloads(log.selectedAlbumIds, now);
+  const outOfTime = () => Date.now() >= deadlineMs;
 
   for (const album of candidates) {
-    if (budget.albumsRemaining <= 0) break;
+    if (outOfTime()) {
+      log.stoppedByDeadline = true;
+      break;
+    }
+    if (budgetExhausted(budget)) break;
 
     const albumLog = {
       albumId: album.id,
@@ -323,6 +349,7 @@ export async function processAlbumCleanupBatch(
       photosProcessed: 0,
       photosPurged: 0,
       photosDeleted: 0,
+      photosFailed: 0,
       externalOps: 0,
       destructiveDelete: config.destructiveDelete,
     };
@@ -330,6 +357,11 @@ export async function processAlbumCleanupBatch(
     try {
       if (!isAlbumPastPurgeDate(album, now)) {
         log.skippedAlbums.push({ albumId: album.id, reason: "NOT_YET_PURGE_DATE" });
+        continue;
+      }
+      if (withLiveDownloads.has(album.id)) {
+        // Un comprador todavía puede bajar sus fotos: se purga cuando venza el enlace.
+        log.skippedAlbums.push({ albumId: album.id, reason: "LIVE_DOWNLOAD_LINK" });
         continue;
       }
 
@@ -357,8 +389,8 @@ export async function processAlbumCleanupBatch(
         },
       });
 
-      const fileKeys = photos.map((p) => p.originalKey).filter((k) => !k.startsWith("purged/"));
-      if (fileKeys.length > 0 && (await hasActivePrintOrdersForFileKeys(fileKeys))) {
+      const fileKeys = printOrderFileKeysForPhotos(photos);
+      if (fileKeys.length > 0 && (await hasActivePrintOrdersForFileKeys(fileKeys, now))) {
         await prisma.album.update({
           where: { id: album.id },
           data: {
@@ -406,17 +438,9 @@ export async function processAlbumCleanupBatch(
       // acumulado histórico, nunca un índice (ver resume-cursor.ts).
       const batchPlan = planPhotoBatch(album.cleanupPhotosProcessed, photos.length);
 
-      for (let cursor = batchPlan.startIndex; cursor < photos.length; cursor += 1) {
-        if (budgetExhausted(budget)) break;
-        const photo = photos[cursor]!;
-        const hasOrderItem = orderItemBlocked.has(photo.id);
-
-        const purgeResult = await purgePhotoStorageAndMetadata(photo, { hasOrderItem });
-        albumLog.photosProcessed += 1;
-        albumLog.photosPurged += 1;
-        albumLog.externalOps += purgeResult.externalOps;
-        budget.photosRemaining -= 1;
-        budget.externalOpsRemaining -= purgeResult.externalOps;
+      for (let start = batchPlan.startIndex; start < photos.length; start += PHOTO_CHUNK) {
+        if (budgetExhausted(budget) || outOfTime()) break;
+        const chunk = photos.slice(start, start + Math.min(PHOTO_CHUNK, budget.photosRemaining));
 
         /*
           Caras que Amazon no confirmó borradas. Se avisa fuerte porque es plata: cada
@@ -424,40 +448,68 @@ export async function processAlbumCleanupBatch(
           día quiere decir que Rekognition no está respondiendo (cuenta suspendida,
           credencial vencida o permiso faltante).
         */
-        if (purgeResult.pendingFaces > 0) {
+        const faces = await retireFacesForPhotos(chunk.map((p) => p.id));
+        if (faces.pending > 0) {
           console.warn(
             "[album-cleanup] rekognition faces pending",
-            JSON.stringify({
-              albumId: album.id,
-              photoId: photo.id,
-              pendingFaces: purgeResult.pendingFaces,
-              errors: purgeResult.errors.filter((e) => e.startsWith("rekognition:")),
-            })
+            JSON.stringify({ albumId: album.id, pendingFaces: faces.pending, error: faces.error })
           );
         }
+        let chunkOps = faces.externalOps;
 
-        if (config.destructiveDelete && !hasOrderItem) {
-          const deleteResult = await deletePhotoRowIfAllowed(photo.id, false, {
-            destructiveDelete: true,
-          });
-          if (deleteResult.deleted) {
-            albumLog.photosDeleted += 1;
-          } else if (deleteResult.error) {
-            console.warn(
-              "[album-cleanup] photo row delete skipped",
-              JSON.stringify({
-                albumId: album.id,
-                photoId: photo.id,
-                reason: deleteResult.skippedReason ?? deleteResult.error,
-                errorCode: deleteResult.errorCode,
-              })
-            );
-          }
-        }
+        await forEachConcurrent(
+          chunk,
+          PHOTO_CONCURRENCY,
+          async (photo) => {
+            const hasOrderItem = orderItemBlocked.has(photo.id);
+            try {
+              const purgeResult = await purgePhotoStorageAndMetadata(photo, { hasOrderItem });
+              chunkOps += purgeResult.externalOps;
+            } catch (err: unknown) {
+              // La foto queda ACTIVE y se reintenta en la próxima corrida.
+              albumLog.photosFailed += 1;
+              console.error(
+                "[album-cleanup] photo purge failed",
+                JSON.stringify({
+                  albumId: album.id,
+                  photoId: photo.id,
+                  error: (err instanceof Error ? err.message : String(err)).slice(0, 500),
+                })
+              );
+              return;
+            }
+            albumLog.photosProcessed += 1;
+            albumLog.photosPurged += 1;
+
+            if (config.destructiveDelete && !hasOrderItem) {
+              const deleteResult = await deletePhotoRowIfAllowed(photo.id, false, {
+                destructiveDelete: true,
+              });
+              if (deleteResult.deleted) {
+                albumLog.photosDeleted += 1;
+              } else if (deleteResult.error) {
+                console.warn(
+                  "[album-cleanup] photo row delete skipped",
+                  JSON.stringify({
+                    albumId: album.id,
+                    photoId: photo.id,
+                    reason: deleteResult.skippedReason ?? deleteResult.error,
+                    errorCode: deleteResult.errorCode,
+                  })
+                );
+              }
+            }
+          },
+          outOfTime
+        );
+
+        albumLog.externalOps += chunkOps;
+        budget.photosRemaining -= chunk.length;
+        budget.externalOpsRemaining -= chunkOps;
 
         await prisma.album.update({
           where: { id: album.id },
-          data: { cleanupPhotosProcessed: nextProcessedCount(batchPlan, cursor) },
+          data: { cleanupPhotosProcessed: batchPlan.counterBase + albumLog.photosProcessed },
         });
       }
 
@@ -593,6 +645,7 @@ export async function runLegacyPrintAndEventCleanup(now = new Date()): Promise<{
       for (const item of order.items) {
         try {
           const key = urlToR2Key(item.fileKey);
+          if (!isPrintOnlyFileKey(key)) continue;
           await deleteFromR2(key).catch(() => {});
           deletedPrintFiles += 1;
         } catch {
@@ -615,12 +668,21 @@ export async function runLegacyPrintAndEventCleanup(now = new Date()): Promise<{
   return { deletedEventCovers, cleanedPrintOrders, deletedPrintFiles };
 }
 
-export async function runAlbumCleanupCron(now = new Date()) {
-  const batch = await processAlbumCleanupBatch(now);
+/** `deadlineMs`: hora (epoch) en la que deja de empezar trabajo nuevo y cierra en orden. */
+export async function runAlbumCleanupCron(deadlineMs: number, now = new Date()) {
+  // Primero lo corto: si va después de los álbumes, un corte por tiempo lo deja sin correr.
   const legacy = await runLegacyPrintAndEventCleanup(now);
+  const config = getAlbumCleanupConfig();
+  const pendingFaces =
+    config.enabled && !config.dryRun ? await retryPendingFaces(PENDING_FACES_PER_RUN) : null;
+  if (pendingFaces && pendingFaces.pending > 0) {
+    console.warn("[album-cleanup] old rekognition faces still pending", JSON.stringify(pendingFaces));
+  }
+  const batch = await processAlbumCleanupBatch(now, deadlineMs);
   return {
     ok: true,
     ...batch,
+    pendingFaces,
     deletedEventCovers: legacy.deletedEventCovers,
     cleanedPrintOrders: legacy.cleanedPrintOrders,
     deletedPrintFiles: legacy.deletedPrintFiles,

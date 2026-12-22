@@ -60,7 +60,7 @@
     },
     {
       "path": "/api/cron/cleanup-expired-albums",
-      "schedule": "0 2 * * *"
+      "schedule": "0 */2 * * *"
     },
     {
       "path": "/api/cron/purge-deleted-photos",

@@ -9,6 +9,7 @@ import {
   ListFacesCommand,
   DetectFacesCommand,
 } from "@aws-sdk/client-rekognition";
+import { facesConfirmedGone } from "@/lib/album-cleanup/purge-rules";
 import { prepareRekognitionImageBytes } from "./rekognition-image";
 import { normalizeFaceSearchLimits, type FaceSearchLimits } from "./face-search-limits";
 
@@ -251,7 +252,8 @@ export async function listAllFaceIds(
 const BORRADO_POR_LOTE = 1000;
 
 /**
- * Borra varias caras de una. Devuelve las que Amazon confirmó.
+ * Borra varias caras de una. Devuelve las que ya no están: las que Amazon confirmó y las
+ * que dice no tener.
  *
  * Importa quedarse con la lista confirmada y no suponer: si se pidió borrar mil y Amazon
  * borró novecientas, las cien restantes siguen facturándose.
@@ -271,7 +273,7 @@ export async function deleteFacesInBatches(
     const res = await rekognition.send(
       new DeleteFacesCommand({ CollectionId: collectionId, FaceIds: [...lote] })
     );
-    borradas.push(...(res.DeletedFaces ?? []));
+    borradas.push(...facesConfirmedGone(res));
     onBatch?.(borradas.length);
   }
 
