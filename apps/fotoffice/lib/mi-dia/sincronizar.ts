@@ -224,7 +224,13 @@ async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[
   return resultado;
 }
 
-/** Crea las que faltan y reubica las ancladas al evento que siguen abiertas. */
+/**
+ * Crea las que faltan, reubica las ancladas al evento que siguen abiertas y vuelve a calcular quién
+ * tiene cada anclada abierta (el fotógrafo o la vendedora pueden cargarse después de crearla).
+ *
+ * Las ancladas nacen sin etapa (`stageId = null`): son del recorrido completo, no de una etapa, así
+ * que no frenan el avance ni cuentan en la tarjeta del tablero (ahí se reconocen por `templateId`).
+ */
 async function sincronizarRecorrido(
   tx: Tx,
   c: Comunes,
@@ -232,7 +238,43 @@ async function sincronizarRecorrido(
   d: DatosDelTrabajo,
   modelos: Modelo[],
 ): Promise<{ creadas: number; movidas: number }> {
+  if (modelos.length === 0) return { creadas: 0, movidas: 0 };
   const creadoEn = diaYMinuto(j.createdAt).fecha;
+  const responsable = new Map(
+    modelos.map((m) => [
+      m.id,
+      responsableDe(m.rol, {
+        vendedorUserId: d.vendedorUserId,
+        rolesEquipo: c.rolesEquipo,
+        puntoResponsableUserId: d.puntoResponsableUserId,
+        rolUserId: m.rolUserId,
+        rolParticipanteId: m.rolParticipanteId,
+        participantes: d.participantes,
+        duenoDelRecorrido: j.ownerUserId,
+        respaldoUserId: c.respaldoUserId,
+      }),
+    ]),
+  );
+
+  // Lo que el recorrido ya tiene de estas tareas modelo, en cualquier estado: las ancladas (por
+  // `templateId`) y las de etapa con el mismo título en la etapa de la tarea modelo (las creó
+  // `crearTareasDeEtapa` antes de que la tarea modelo pasara a otra ancla).
+  const existentes = await tx.fotofficeTask.findMany({
+    where: {
+      workspaceId: c.workspaceId,
+      journeyId: j.id,
+      OR: [
+        { templateId: { in: modelos.map((m) => m.id) } },
+        { templateId: null, stageId: { in: [...new Set(modelos.map((m) => m.stageId))] }, title: { in: [...new Set(modelos.map((m) => m.title))] } },
+      ],
+    },
+    select: { id: true, templateId: true, stageId: true, title: true, assigneeUserId: true, doneAt: true, noAplicaAt: true },
+  });
+  // Las ANUAL crean una por año (la clave lleva el año): para ellas alcanza con `origenKey`.
+  const yaLaTiene = (m: Modelo) =>
+    m.ancla !== "ANUAL" &&
+    existentes.some((t) => t.templateId === m.id || (t.templateId === null && t.stageId === m.stageId && t.title === m.title));
+
   const nuevas: Prisma.FotofficeTaskCreateManyInput[] = [];
   /** origenKey → fecha recalculada de las ancladas al evento. */
   const delEvento = new Map<string, string>();
@@ -245,24 +287,16 @@ async function sincronizarRecorrido(
     const clave = origenKey({ templateId: m.id, journeyId: j.id, claveCompartida: m.claveCompartida, pedidoId: d.pedidoId, anio: plazo.anio });
     if (m.ancla === "EVENTO") delEvento.set(clave, plazo.fecha);
     if (!debeCrearse({ fecha: plazo.fecha, hoy: c.hoy, recorridoCreadoEn: creadoEn, encendidoDesde: c.encendidoDesde })) continue;
+    if (yaLaTiene(m)) continue;
     nuevas.push({
       workspaceId: c.workspaceId,
       journeyId: j.id,
-      stageId: m.stageId,
+      stageId: null,
       subjectType: "PROYECTO",
       subjectId: j.subjectId,
       title: m.title,
       dueAt: finDelDia(plazo.fecha),
-      assigneeUserId: responsableDe(m.rol, {
-        vendedorUserId: d.vendedorUserId,
-        rolesEquipo: c.rolesEquipo,
-        puntoResponsableUserId: d.puntoResponsableUserId,
-        rolUserId: m.rolUserId,
-        rolParticipanteId: m.rolParticipanteId,
-        participantes: d.participantes,
-        duenoDelRecorrido: j.ownerUserId,
-        respaldoUserId: c.respaldoUserId,
-      }),
+      assigneeUserId: responsable.get(m.id) ?? null,
       required: m.required,
       createdByUserId: null,
       templateId: m.id,
@@ -271,6 +305,18 @@ async function sincronizarRecorrido(
     });
   }
   const creadas = nuevas.length ? (await tx.fotofficeTask.createMany({ data: nuevas, skipDuplicates: true })).count : 0;
+
+  // Quién la hace se recalcula en cada corrida, como la fecha: sólo las abiertas de este recorrido.
+  for (const t of existentes) {
+    if (t.templateId === null || t.doneAt !== null || t.noAplicaAt !== null) continue;
+    if (!responsable.has(t.templateId)) continue;
+    const quien = responsable.get(t.templateId) ?? null;
+    if (t.assigneeUserId === quien) continue;
+    await tx.fotofficeTask.updateMany({
+      where: { id: t.id, workspaceId: c.workspaceId, doneAt: null, noAplicaAt: null },
+      data: { assigneeUserId: quien },
+    });
+  }
 
   let movidas = 0;
   if (delEvento.size > 0) {

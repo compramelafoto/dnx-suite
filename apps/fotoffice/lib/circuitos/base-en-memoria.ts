@@ -181,6 +181,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeTask: () => ({
     journeyId: null, stageId: null, dueAt: null, assigneeUserId: null, required: false, doneAt: null,
     doneByUserId: null, createdByUserId: null, createdAt: new Date(),
+    templateId: null, origenKey: null, rol: null, noAplicaAt: null, noAplicaByUserId: null,
   }),
   serviceSalesLead: () => ({ status: "NEW", eventDate: null, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeCustomField: () => ({ required: false, showInList: false, order: 0, archivedAt: null, createdAt: new Date() }),

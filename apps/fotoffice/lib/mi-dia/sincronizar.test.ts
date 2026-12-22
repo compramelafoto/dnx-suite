@@ -8,6 +8,7 @@ const B = await vi.hoisted(async () => {
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 
 const { sincronizarTareas } = await import("./sincronizar");
+const { mover } = await import("../circuitos/recorridos");
 
 const WS = "ws-1";
 /** Un instante en hora argentina. */
@@ -64,11 +65,11 @@ describe("sincronizarTareas: tareas ancladas al evento", () => {
     const compartidas = tareas().filter((t) => String(t.origenKey).startsWith("clave:"));
     expect(compartidas).toHaveLength(1);
     expect(compartidas[0]).toMatchObject({
-      origenKey: "clave:p1:pre-evento:confirmar-horarios", templateId: "cF-horarios", rol: "POSTVENTA", stageId: "sF",
+      origenKey: "clave:p1:pre-evento:confirmar-horarios", templateId: "cF-horarios", rol: "POSTVENTA", stageId: null,
       journeyId: "jF", subjectType: "PROYECTO", subjectId: "prF", title: "Confirmar horarios", dueAt: fin("2027-03-13"),
       assigneeUserId: POSTVENTA, required: true, createdByUserId: null,
     });
-    expect(porClave("tpl:cF-reunion:jF")).toMatchObject({ dueAt: fin("2027-02-18"), required: false, stageId: "sF" });
+    expect(porClave("tpl:cF-reunion:jF")).toMatchObject({ dueAt: fin("2027-02-18"), required: false, stageId: null });
     // La tarea de etapa no la crea la sincronización.
     expect(tareas().some((t) => t.title === "De etapa")).toBe(false);
   });
@@ -266,6 +267,84 @@ describe("sincronizarTareas: otras anclas y recorridos cerrados", () => {
     });
     expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
     expect(tareas()).toHaveLength(0);
+  });
+});
+
+describe("sincronizarTareas: las ancladas son del recorrido, no de una etapa", () => {
+  /** Un trabajo con tres etapas; la primera exige tareas completas. */
+  function sembrarTrabajo(modelos: Record<string, unknown>[], proyecto: Record<string, unknown> = {}) {
+    sembrarBase();
+    B.agregar("fotofficeCircuit", { id: "c1", workspaceId: WS, name: "Cobertura de foto", kind: "TRABAJO" });
+    B.agregar("fotofficeStage", { id: "s1", circuitId: "c1", name: "Reserva", order: 0, requireTasks: true });
+    B.agregar("fotofficeStage", { id: "s2", circuitId: "c1", name: "Previa", order: 1 });
+    B.agregar("fotofficeStage", { id: "s3", circuitId: "c1", name: "Entrega", order: 2 });
+    for (const [i, m] of modelos.entries()) B.agregar("fotofficeStageTaskTemplate", { stageId: "s1", title: String(m.id), order: i, ...m });
+    B.agregar("fotofficeProyecto", {
+      id: "pr1", workspaceId: WS, number: "1", name: "XV", clientId: "cl1", circuitId: "c1", eventDate: dia("2027-10-20"), ...proyecto,
+    });
+    B.agregar("fotofficeJourney", {
+      id: "j1", workspaceId: WS, circuitId: "c1", kind: "TRABAJO", subjectType: "PROYECTO", subjectId: "pr1", stageId: "s1",
+      enteredStageAt: ar("2026-12-22T10:00:00"), createdAt: ar("2026-12-22T10:00:00"), ownerUserId: 5,
+    });
+  }
+  const ADMIN = { workspaceId: WS, userId: 8, userLabel: "Beto", role: "STAFF" };
+
+  it("una obligatoria anclada al evento nace sin etapa y no frena el avance de la etapa", async () => {
+    sembrarTrabajo([{ id: "horarios", title: "Confirmar horarios", ancla: "EVENTO", days: -7, required: true, rol: "POSTVENTA" }]);
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(tareas()[0]).toMatchObject({ title: "Confirmar horarios", stageId: null, required: true, doneAt: null, templateId: "horarios" });
+    expect(await mover(ADMIN, "j1", "s2")).toEqual({ ok: true });
+    expect(B.datos.fotofficeJourney[0]!.stageId).toBe("s2");
+  });
+
+  it("control: una obligatoria de etapa pendiente sí frena", async () => {
+    sembrarTrabajo([]);
+    B.agregar("fotofficeTask", { id: "te", workspaceId: WS, journeyId: "j1", stageId: "s1", subjectType: "PROYECTO", subjectId: "pr1", title: "Seña", required: true });
+    expect(await mover(ADMIN, "j1", "s2")).toMatchObject({ ok: false, pendientes: ["Seña"] });
+  });
+
+  it("si ya tiene una tarea de esa tarea modelo, en cualquier estado, no crea otra", async () => {
+    sembrarTrabajo([{ id: "horarios", title: "Confirmar horarios", ancla: "EVENTO", days: -7 }]);
+    // Misma tarea modelo con otra clave (por ejemplo, antes de cambiar la clave compartida), ya hecha.
+    B.agregar("fotofficeTask", {
+      id: "vieja", workspaceId: WS, journeyId: "j1", stageId: null, subjectType: "PROYECTO", subjectId: "pr1", title: "Confirmar horarios",
+      templateId: "horarios", origenKey: "clave:otra", doneAt: AHORA,
+    });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+    expect(tareas()).toHaveLength(1);
+  });
+
+  it("si ya tiene la tarea de etapa con el mismo título (de antes de cambiar el ancla), no crea otra", async () => {
+    sembrarTrabajo([{ id: "aviso", title: "Avisar que está listo", ancla: "EVENTO", days: 2 }]);
+    B.agregar("fotofficeTask", {
+      id: "de-etapa", workspaceId: WS, journeyId: "j1", stageId: "s1", subjectType: "PROYECTO", subjectId: "pr1", title: "Avisar que está listo",
+    });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+    // Otro recorrido sin esa tarea de etapa sí la recibe, y una de etapa con otro título no cuenta.
+    B.datos.fotofficeTask[0]!.title = "Otra cosa";
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+  });
+
+  it("la de participante pasa al fotógrafo cuando se lo carga; las hechas y las «No aplica» no se tocan", async () => {
+    sembrarTrabajo([
+      { id: "copia", title: "Copia en dos discos", ancla: "AL_CREAR", days: 5, rol: "PARTICIPANTE", rolParticipanteId: "rol-foto" },
+      { id: "hecha", title: "Ya hecha", ancla: "AL_CREAR", days: 5, rol: "PARTICIPANTE", rolParticipanteId: "rol-foto" },
+      { id: "na", title: "No aplica", ancla: "AL_CREAR", days: 5, rol: "PARTICIPANTE", rolParticipanteId: "rol-foto" },
+    ]);
+    await sincronizarTareas(WS, AHORA);
+    const de = (t: string) => tareas().find((x) => x.title === t)?.assigneeUserId;
+    expect([de("Copia en dos discos"), de("Ya hecha"), de("No aplica")]).toEqual([RESPALDO, RESPALDO, RESPALDO]);
+    tareas().find((x) => x.title === "Ya hecha")!.doneAt = AHORA;
+    tareas().find((x) => x.title === "No aplica")!.noAplicaAt = AHORA;
+
+    B.agregar("fotofficeProyectoParticipante", { id: "pp1", workspaceId: WS, proyectoId: "pr1", userId: 77, roleId: "rol-foto", createdAt: AHORA });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+    expect([de("Copia en dos discos"), de("Ya hecha"), de("No aplica")]).toEqual([77, RESPALDO, RESPALDO]);
+
+    // Si cambia el fotógrafo, la abierta lo sigue.
+    B.datos.fotofficeProyectoParticipante[0]!.userId = 78;
+    await sincronizarTareas(WS, AHORA);
+    expect(de("Copia en dos discos")).toBe(78);
   });
 });
 
