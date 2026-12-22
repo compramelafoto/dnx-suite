@@ -282,15 +282,15 @@ const nextConfig: NextConfig = {
         source,
         headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }],
       })),
-      // Pantalla de consentimiento del conector de Claude: un clic autoriza, así que no puede mostrarse dentro de un marco ajeno.
-      {
-        source: "/conectar/claude",
+      // Pantallas de consentimiento de los conectores de Claude (fotógrafos y admin): un clic autoriza, así que no pueden mostrarse dentro de un marco ajeno.
+      ...["/conectar/claude", "/conectar/claude-admin"].map((source) => ({
+        source,
         headers: [
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: buildConsentCsp(csp) },
           { key: "Cache-Control", value: "no-store" },
         ],
-      },
+      })),
       // Enlace secreto del lote para el laboratorio, QR del sobre del pedido y código de vinculación del celular: el código va en la URL, que no se filtre ni se guarde.
       ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*", "/equipo/vincular/:path*"].map((source) => ({
         source,
