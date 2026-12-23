@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { GestionTurno } from "@/components/turnos/gestion-turno";
 import { ETIQUETA_MODALIDAD } from "@/lib/turnos/constantes";
 import { fechaLarga } from "@/lib/turnos/disponibilidad";
-import { turnoPorToken } from "@/lib/turnos/gestion";
+import { topeDelTurno, turnoPorToken } from "@/lib/turnos/gestion";
 import { horariosPublicos } from "@/lib/turnos/horarios";
 import { limiteParaGestionar, puedeGestionarse } from "@/lib/turnos/plazo";
 import { leerAjustesTurnos, negocioPorSlug, tipoPublicado } from "@/lib/turnos/publico";
@@ -32,7 +32,7 @@ export default async function GestionTurnoPage({ params, searchParams }: Props) 
   const [ajustes, tipo] = await Promise.all([leerAjustesTurnos(negocio.workspaceId), tipoPublicado(negocio.workspaceId, turno.typeId)]);
   const pasado = turno.startAt.getTime() < ahora.getTime();
   const enPlazo = puedeGestionarse(turno.startAt, ahora, ajustes.cancelWindowHours);
-  const horarios = !turno.cancelado && enPlazo && tipo ? await horariosPublicos(negocio, tipo, ajustes, ahora, turno.citaId) : null;
+  const horarios = !turno.cancelado && enPlazo && tipo ? await horariosPublicos(negocio, tipo, ajustes, ahora, turno.citaId, await topeDelTurno(turno)) : null;
 
   const titulo = turno.cancelado ? "Turno cancelado" : q.nuevo ? "¡Listo! Tu turno está confirmado" : q.reprogramado ? "Listo, cambiamos el horario" : "Tu turno";
 

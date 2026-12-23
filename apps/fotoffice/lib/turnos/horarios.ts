@@ -5,6 +5,7 @@ import type { AjustesTurnos } from "./constantes";
 import { agruparPorDia, horariosLibres, ventanaDeBusqueda, type DiaConHorarios } from "./disponibilidad";
 import { ocupadoEnGoogle } from "./google-ocupado";
 import { ocupadoEnAgenda, type NegocioPublico, type TipoPublicado } from "./publico";
+import { horariosHastaElTope } from "./trabajo-puro";
 
 /**
  * Lo que necesita la página pública: los horarios libres de un tipo, juntando Agenda y Google.
@@ -25,6 +26,8 @@ export async function horariosPublicos(
   ajustes: AjustesTurnos,
   ahora: Date,
   excluirCitaId: string | null = null,
+  /** Último día permitido (el del trabajo del enlace), o null. */
+  tope: string | null = null,
 ): Promise<HorariosPublicos> {
   const v = ventanaDeBusqueda(ahora, ajustes.maxAdvanceDays);
   const [google, agenda] = await Promise.all([
@@ -38,5 +41,5 @@ export async function horariosPublicos(
     ocupado: [...agenda, ...google.ocupado],
     ahora,
   });
-  return { ok: true, dias: agruparPorDia(libres), ocupadoGoogle: google.ocupado };
+  return { ok: true, dias: agruparPorDia(horariosHastaElTope(libres, tope)), ocupadoGoogle: google.ocupado };
 }

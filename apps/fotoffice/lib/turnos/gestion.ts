@@ -7,6 +7,8 @@ import { verificarHorario, ventanaDeBusqueda } from "./disponibilidad";
 import { puedeGestionarse } from "./plazo";
 import { ocupadoEnAgenda, type TipoPublicado } from "./publico";
 import { hashDeToken, tokenConForma } from "./token";
+import { datosDelTrabajo } from "./trabajo";
+import { entraEnElTope } from "./trabajo-puro";
 
 /**
  * Lo que el cliente hace con su enlace: ver, cancelar y reprogramar su turno, hasta `cancelWindowHours`
@@ -27,6 +29,8 @@ export type TurnoDeGestion = {
   contactPhone: string | null;
   /** CANCELADO por el cliente, o la cita anulada por el estudio. */
   cancelado: boolean;
+  /** El trabajo al que está unida la cita (vino por el enlace del trabajo, o el estudio la unió). */
+  proyectoId: string | null;
 };
 
 export async function turnoPorToken(token: unknown): Promise<TurnoDeGestion | null> {
@@ -35,12 +39,22 @@ export async function turnoPorToken(token: unknown): Promise<TurnoDeGestion | nu
     where: { manageTokenHash: hashDeToken(token) },
     select: {
       id: true, workspaceId: true, typeId: true, citaId: true, startAt: true, endAt: true, hostUserId: true, status: true,
-      contactName: true, contactEmail: true, contactPhone: true, cita: { select: { status: true } },
+      contactName: true, contactEmail: true, contactPhone: true, cita: { select: { status: true, proyectoId: true } },
     },
   });
   if (!t) return null;
-  const { cita, ...resto } = t as typeof t & { cita: { status: string } | null };
-  return { ...(resto as Omit<TurnoDeGestion, "cancelado">), cancelado: t.status === "CANCELADO" || cita?.status === "ANULADA" };
+  const { cita, ...resto } = t as typeof t & { cita: { status: string; proyectoId: string | null } | null };
+  return {
+    ...(resto as Omit<TurnoDeGestion, "cancelado" | "proyectoId">),
+    cancelado: t.status === "CANCELADO" || cita?.status === "ANULADA",
+    proyectoId: cita?.proyectoId ?? null,
+  };
+}
+
+/** El último día al que se puede mover el turno: el del trabajo de su cita, o null (sin tope). */
+export async function topeDelTurno(turno: Pick<TurnoDeGestion, "workspaceId" | "proyectoId">): Promise<string | null> {
+  if (!turno.proyectoId) return null;
+  return (await datosDelTrabajo(prisma, turno.workspaceId, turno.proyectoId))?.tope ?? null;
 }
 
 export type ResultadoGestion = { ok: true } | { ok: false; error: string };
@@ -80,6 +94,8 @@ export async function reprogramarTurno(
       ahora,
     });
     if (!check.ok) return { ok: false, error: check.reason === "OCUPADO" ? MENSAJES_TURNOS.ocupado : rejectionMessage(check.reason).replace("el espacio", "este turno").replace("este espacio", "este turno") };
+    const trabajo = turno.proyectoId ? await datosDelTrabajo(tx, turno.workspaceId, turno.proyectoId) : null;
+    if (trabajo && !entraEnElTope(inicio, trabajo.tope)) return { ok: false, error: MENSAJES_TURNOS.fueraDelTope };
     await tx.fotofficeTurno.updateMany({ where: { id: turno.id, workspaceId: turno.workspaceId }, data: { startAt: inicio, endAt: fin } });
     if (turno.citaId) await tx.fotofficeCita.updateMany({ where: { id: turno.citaId, workspaceId: turno.workspaceId }, data: { startAt: inicio, endAt: fin } });
     return { ok: true };

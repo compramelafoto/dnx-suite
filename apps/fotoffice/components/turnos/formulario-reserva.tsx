@@ -11,7 +11,9 @@ const INICIAL: EstadoAccionTurno = { error: null };
 /** Lo que se espera para que el evento salga antes de dejar la página. */
 const ESPERA_EVENTO_MS = 600;
 
-export function FormularioReserva({ workspaceSlug, tipoId, tipoNombre, dias }: { workspaceSlug: string; tipoId: string; tipoNombre: string; dias: DiaConHorarios[] }) {
+export function FormularioReserva({
+  workspaceSlug, tipoId, tipoNombre, dias, trabajo = null,
+}: { workspaceSlug: string; tipoId: string; tipoNombre: string; dias: DiaConHorarios[]; trabajo?: string | null }) {
   const [estado, accion, pendiente] = useActionState(reservarTurnoAction, INICIAL);
   const [inicio, setInicio] = useState<string | null>(null);
   const reservado = Boolean(estado.destino);
@@ -30,6 +32,7 @@ export function FormularioReserva({ workspaceSlug, tipoId, tipoNombre, dias }: {
     <form action={accion} className="space-y-6">
       <input type="hidden" name="workspaceSlug" value={workspaceSlug} />
       <input type="hidden" name="tipoId" value={tipoId} />
+      {trabajo ? <input type="hidden" name="trabajo" value={trabajo} /> : null}
       <div className="fo-card p-5">
         <SelectorHorario dias={dias} onElegir={setInicio} />
       </div>
