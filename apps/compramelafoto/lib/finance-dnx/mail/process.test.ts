@@ -192,3 +192,25 @@ test("I4: si se acaba el tiempo, corta el lote sin marcar a medias", async () =>
   assert.deepEqual(r, { loaded: 0, review: 0, ignored: 0 });
   assert.equal(f.marks.size, 0);
 });
+
+test("un recibo reciente que no se puede leer avisa una sola vez; uno viejo no avisa", async () => {
+  const f = fakes();
+  const ilegible = { bodyText: "Formato nuevo", receivedAt: new Date("2026-10-17T12:00:00Z") };
+  await processMessages([receipt(60, ilegible)], f.ports, NOW);
+  assert.equal(f.notified.length, 1);
+  assert.match(f.notified[0], /resend/);
+  assert.deepEqual(f.marks.get(60)?.alertedAt, NOW);
+  await processMessages([receipt(60, { ...ilegible, alertedAt: NOW }), receipt(61, { bodyText: "Formato nuevo" })], f.ports, NOW);
+  assert.equal(f.notified.length, 1);
+});
+
+test("dos recibos del mismo importe y mes, sin factura, son dos gastos", async () => {
+  const f = fakes();
+  const nuevo = (n: string) => ({
+    vendorKey: "anthropic",
+    fromAddress: "invoice+statements@mail.anthropic.com",
+    bodyText: `Receipt from Anthropic, PBC $90.00 Paid on October 21, 2026 with - 9325 Receipt #${n} Prepaid extra usage Total $90.00 Amount paid $90.00`,
+  });
+  await processMessages([receipt(70, nuevo("1111-1111")), receipt(71, nuevo("2222-2222"))], f.ports, NOW);
+  assert.equal(f.created.length, 2);
+});

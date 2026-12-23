@@ -8,6 +8,23 @@ function doc(partial: Omit<ParsedDoc, "currency" | "refunded" | "vendorKey"> & P
 /** AWS: "Invoice 2810533809 - Billing Date 2026-08-01 - Charge Amount: 106.72 USD", una línea por factura pagada. */
 export function readAws(mail: MailInput): ReadResult {
   const text = mail.bodyText;
+
+  // Falta de pago: "Período del estado de cuenta: November-2026 / Número de la factura: … / Monto: 131.72 USD".
+  const unpaidInvoice = text.match(/(?:N[uú]mero de la factura|Invoice Number): (\d+)/i)?.[1];
+  const unpaidAmount = text.match(new RegExp(`(?:Monto|Amount): ${NUM} USD`, "i"))?.[1];
+  const statement = text.match(/(?:Per[ií]odo del estado de cuenta|Statement Period): ([A-Z][a-z]+)-(\d{4})/i);
+  const statementStart = statement ? parseEnglishDate(`${statement[1]} 1, ${statement[2]}`) : null;
+  if (/No hemos recibido el pago|have not received payment/i.test(mail.subject) && unpaidInvoice && unpaidAmount && statementStart) {
+    // AWS factura el consumo de noviembre el 1 de diciembre: el gasto va en ese mes, igual que en los pagos.
+    const billing = new Date(Date.UTC(statementStart.getUTCFullYear(), statementStart.getUTCMonth() + 1, 1, 12));
+    return {
+      docs: [doc({ kind: "PAGO_FALLIDO", amount: parseAmount(unpaidAmount), invoiceNumber: unpaidInvoice, docDate: mail.receivedAt, paidAt: null, ...arPeriod(billing) })],
+    };
+  }
+  if (/past due/i.test(mail.subject)) {
+    return { ignore: "Aviso general de deuda de AWS (la factura llega en otro mail).", alert: "AWS avisa que hay facturas vencidas y puede suspender la cuenta." };
+  }
+
   const paidRaw = text.match(/intent[oó] pagar el (\d{4}-\d{2}-\d{2})/)?.[1] ?? text.match(/attempted to pay on (\d{4}-\d{2}-\d{2})/)?.[1];
   const paidAt = (paidRaw && parseIsoDate(paidRaw)) || mail.receivedAt;
   // Sólo la sección de cargos correctos: un mail de pago parcial también lista los fallidos con el mismo formato.
@@ -54,6 +71,9 @@ export function readCloudflare(mail: MailInput): ReadResult {
 
   if (/pague antes|paga antes|se cancelar[aá]|degradad/i.test(subject)) {
     return { ignore: "Recordatorio de pago de Cloudflare (la factura llega en otro mail)." };
+  }
+  if (/almacenamiento de Stream|suscripci[oó]n .*ha sido actualizada/i.test(subject)) {
+    return { ignore: "Aviso de Cloudflare sin cobro." };
   }
   if (/uso medido|metered usage|budget/i.test(subject)) {
     const total = text.match(new RegExp(`Total (?:actual|current)[^$\\d]*\\$?${NUM}`, "i"))?.[1];

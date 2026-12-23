@@ -298,3 +298,77 @@ test("I6: AWS sólo toma como pagadas las facturas de la sección de cargos corr
   );
   assert.deepEqual(r.map((d) => d.invoiceNumber), ["111"]);
 });
+
+test("Stripe: formato nuevo (desde el 20/10/2026), «Paid on … with» y sin número de factura", () => {
+  const [d] = docs(
+    readMail(
+      "anthropic",
+      mail(
+        '"Anthropic, PBC" <invoice+statements@mail.anthropic.com>',
+        "Your receipt from Anthropic, PBC #2926-3793-7939",
+        "Anthropic, PBC\r\n\r\nReceipt from Anthropic, PBC $200.00 Paid on December 22, 2026 with - 2780 (invoice illustration)\r\n\r\nReceipt #2926-3793-7939 Dec 22, 2026–Jan 22, 2027 Claude Ultra Qty 1 $200.00 Total $200.00 Amount paid $200.00 Download receipt Download invoice",
+        new Date("2026-12-23T02:41:20Z"),
+      ),
+    ),
+  );
+  assert.deepEqual(
+    [d.kind, d.amount, d.invoiceNumber, iso(d.paidAt), d.periodYear, d.periodMonth, d.vendorKey],
+    ["RECIBO", 200, "2926-3793-7939", "2026-12-22", 2026, 12, null],
+  );
+});
+
+test("Stripe: formato nuevo de Vercel, con número de recibo y total entre muchos renglones", () => {
+  const [d] = docs(
+    readMail(
+      "vercel",
+      mail(
+        '"Vercel Inc." <invoice+statements@vercel.com>',
+        "Your receipt from Vercel Inc. #2762-8837-8794",
+        "Receipt from Vercel Inc. $759.79 Paid on November 19, 2026 with - 2804 (invoice illustration) Receipt #2762-8837-8794 Oct 2–Nov 1, 2026 Build CPU Minutes (Qty. 214448) Qty 1 $641.68 Nov 2–Dec 1, 2026 Pro Qty 1 $20.00 Total $759.79 Amount paid $759.79",
+        new Date("2026-11-19T12:23:22Z"),
+      ),
+    ),
+  );
+  assert.deepEqual([d.amount, d.invoiceNumber, d.periodMonth], [759.79, "2762-8837-8794", 11]);
+});
+
+test("AWS: el aviso de falta de pago es una factura rechazada, en el mes de facturación", () => {
+  const [d] = docs(
+    readMail(
+      "aws",
+      mail(
+        "Amazon Web Services <payment@aws.com>",
+        "No hemos recibido el pago de November-2026 | We have not received payment for November-2026",
+        "Todavía no hemos recibido el siguiente pago.\r\n\r\nNúmero de cuenta: 783561175316\r\nPeríodo del estado de cuenta: November-2026\r\nNúmero de la factura: 2944297649\r\nMonto: 131.72 USD\r\n",
+        new Date("2026-12-12T03:48:26Z"),
+      ),
+    ),
+  );
+  assert.deepEqual(
+    [d.kind, d.amount, d.invoiceNumber, d.paidAt, d.periodYear, d.periodMonth],
+    ["PAGO_FALLIDO", 131.72, "2944297649", null, 2026, 12],
+  );
+});
+
+test("AWS: el aviso general de deuda no trae factura, se descarta pero avisa", () => {
+  const r = readMail(
+    "aws",
+    mail(
+      "Amazon Web Services <payment@aws.com>",
+      "Acción inmediata requerida: su cuenta de AWS 1 tiene cargos vencidos pendientes de pago. | Immediate action required - Your AWS account 1 is past due.",
+      "Su cuenta de AWS tiene un saldo vencido pendiente de pago.",
+    ),
+  );
+  assert.ok(r && "ignore" in r);
+  assert.match(r.alert ?? "", /AWS/);
+});
+
+test("Cloudflare: avisos de almacenamiento y de cambio de plan no son cobros", () => {
+  for (const subject of [
+    "[Alerta] La capacidad de almacenamiento de Stream se está agotando",
+    "[Confirmación] Su suscripción a Cloudflare Images + Stream ha sido actualizada",
+  ]) {
+    const r = readMail("cloudflare", mail("Cloudflare <noreply@notify.cloudflare.com>", subject, "Puede revisar los detalles en el panel"));
+    assert.ok(r && "ignore" in r, subject);
+  }
+});
