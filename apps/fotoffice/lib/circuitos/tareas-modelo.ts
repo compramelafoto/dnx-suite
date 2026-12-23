@@ -11,7 +11,7 @@ export const MAX_TITULO_TAREA = 120;
 export const MAX_DIAS = 365;
 export const MAX_CLAVE_COMPARTIDA = 80;
 
-export const ANCLAS = ["ETAPA", "EVENTO", "AL_CREAR", "HECHO", "SI_NO_HECHO", "ANUAL"] as const;
+export const ANCLAS = ["ETAPA", "EVENTO", "AL_CREAR", "HECHO", "SI_NO_HECHO", "ANUAL", "CITA"] as const;
 export type AnclaTarea = (typeof ANCLAS)[number];
 export const ETIQUETA_ANCLA: Record<AnclaTarea, string> = {
   ETAPA: "Al entrar a la etapa",
@@ -20,9 +20,10 @@ export const ETIQUETA_ANCLA: Record<AnclaTarea, string> = {
   HECHO: "Después de que pase algo",
   SI_NO_HECHO: "Si no pasó algo",
   ANUAL: "Cada año en la fecha del evento",
+  CITA: "Días antes o después de la cita del trabajo",
 };
-/** Las únicas que aceptan días negativos (= antes de la fecha del evento). */
-export const ANCLAS_CON_DIAS_ANTES: readonly AnclaTarea[] = ["EVENTO", "SI_NO_HECHO"];
+/** Las únicas que aceptan días negativos (= antes de la fecha del evento o de la cita). */
+export const ANCLAS_CON_DIAS_ANTES: readonly AnclaTarea[] = ["EVENTO", "SI_NO_HECHO", "CITA"];
 /** Las que miran un hecho del recorrido. */
 export const ANCLAS_CON_HECHO: readonly AnclaTarea[] = ["HECHO", "SI_NO_HECHO"];
 
