@@ -2,6 +2,7 @@
  * QR único de entrega: textos y formatos de la pantalla `/q/[codigo]` (puro, sin React ni base).
  * Todo lo que ve la gente va en español y la hora en Argentina.
  */
+import { esTamanoDeCopia } from "@/lib/orders/print-export/copias-fuera-del-diseno";
 import type { Accion, Paso, TipoDePedido } from "./reglas";
 
 const TEXTO_DE_ACCION: Record<Accion, string> = {
@@ -76,4 +77,19 @@ export function urlDeInicioDeSesion(codigo: string): string {
 
 export function mensajeParaAnonimo(): string {
   return "Iniciá sesión para ver el detalle del pedido y las acciones que te correspondan.";
+}
+
+type FotoConTipos = { photoId: number; tipos: string[] };
+
+/**
+ * En un pedido con librito, las copias sueltas («15x21 cm») aparte del resto. Suelen ser de una foto que
+ * también va en el librito: en una sola lista la copia pasaba desapercibida y el sobre salía sin ella.
+ * Sin librito no se separa nada (todo el sobre son copias).
+ */
+export function separarCopiasSueltas(fotos: FotoConTipos[]): { copias: FotoConTipos[]; resto: FotoConTipos[] } {
+  const conLibrito = fotos.some((f) => f.tipos.some((t) => !t.startsWith("Digital") && !esTamanoDeCopia(t)));
+  if (!conLibrito) return { copias: [], resto: fotos };
+  const quedarse = (cumple: (t: string) => boolean) =>
+    fotos.map((f) => ({ photoId: f.photoId, tipos: f.tipos.filter(cumple) })).filter((f) => f.tipos.length > 0);
+  return { copias: quedarse(esTamanoDeCopia), resto: quedarse((t) => !esTamanoDeCopia(t)) };
 }
