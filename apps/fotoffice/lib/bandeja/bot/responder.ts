@@ -22,6 +22,8 @@ import { archivosParaComprobante } from "../comprobante/auto-decision";
 import type { atenderComprobanteDelBot, SalidaAutoComprobante } from "../comprobante/auto-servidor";
 import { esPropuestaDelPunto, MARCA_PROPUESTA_PUNTO, MENSAJES_PARA_EL_TURNO } from "../constantes";
 import { bloqueParaElBot, type MetaFormulario } from "@/lib/meta-formularios/formulario";
+import { fotografoDelChat, leerConfigSoporte, type ConfigSoporteClf } from "../soporte-clf/config";
+import type { DepsSoporte } from "../soporte-clf/responder";
 
 /**
  * Un turno del bot en un chat de la Bandeja (etapa 3a). Lo dispara `after()` cuando entra un
@@ -60,6 +62,8 @@ export type DepsResponder = {
   retomar?: boolean;
   /** Tarjeta de Telegram al dueño cuando el bot le deja el chat (por omisión, la de la Bandeja). */
   avisarDerivacion?: (workspaceId: string, chatId: string, quien: { userId: number | null; nombre: string | null }) => Promise<void>;
+  /** Bot de fotógrafos de CLF (número de Daniel): su configuración y sus dependencias. */
+  soporte?: { config?: () => ConfigSoporteClf | null; deps?: DepsSoporte };
   /** El resumen de la charla al marcar una consulta como disponible (por omisión, `generarResumen`). */
   resumir?: (workspaceId: string, chatId: string) => Promise<string | null>;
 };
@@ -160,6 +164,12 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   if (!atiendeElBot(estado, ahora()) || !puedeResponderLibre(estado, ahora())) return "nada";
   if (!(await botEncendido(workspaceId))) return "nada";
 
+  // Número de Daniel (bot de fotógrafos de CLF): sólo se contesta a los fotógrafos que él marcó.
+  const soporte = (deps.soporte?.config ?? leerConfigSoporte)();
+  const enSoporte = soporte !== null && soporte.workspaceId === workspaceId;
+  const fotografo = enSoporte ? fotografoDelChat(soporte, chat.waId) : null;
+  if (enSoporte && (fotografo === null || canal !== "WHATSAPP")) return "nada";
+
   const antes = await ultimoMensaje(chatId);
   // Lo último tiene que ser del cliente, o la propuesta del grupo de un punto de recepción. Al retomar,
   // también vale el «Dejame chequearlo…» de una falla: se contesta lo que el cliente había escrito.
@@ -173,6 +183,19 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
     await (deps.esperar ?? dormir)(ESPERA_ARCHIVOS_PASO_MS);
   }
   if ((await ultimoMensaje(chatId))?.id !== antes.id) return "nada";
+
+  if (enSoporte && fotografo !== null) {
+    if (retomaFalla) return "nada";
+    const { responderSoporteClf } = await import("../soporte-clf/responder");
+    return responderSoporteClf({
+      chat: { id: chat.id, workspaceId, nombre: chat.nombre },
+      userId: fotografo,
+      ultimoMensajeId: antes.id,
+      ahora,
+      cfg: soporte!,
+      deps: { enviar: deps.enviar, avisarDerivacion: deps.avisarDerivacion, ...deps.soporte?.deps },
+    });
+  }
 
   const leidos = (await prisma.fotofficeWaMensaje.findMany({
     where: { chatId, workspaceId },

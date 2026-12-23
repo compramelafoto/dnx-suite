@@ -22,6 +22,11 @@ export type BotTurnInput = {
   actor: BotActor;
   history: unknown[];
   userText: string;
+  /**
+   * Opcional: el mensaje de la persona como bloques (texto + imágenes) en vez de sólo `userText`.
+   * Si viene, va al modelo tal cual; `userText` sigue siendo el resumen en texto de ese mensaje.
+   */
+  userContent?: unknown[];
   maxIterations: number;
   /** Momento límite (epoch ms). Pasado ese momento no se arranca otra vuelta: se corta con "iteration_cap". */
   deadlineMs?: number;
@@ -53,7 +58,7 @@ export class BotTurnError extends Error {
 export async function runBotTurn(i: BotTurnInput): Promise<BotTurnResult> {
   const toolDefs = i.tools.map((t) => ({ name: t.name, description: t.description, input_schema: toInputSchema(t.input) }));
   const byName = new Map(i.tools.map((t) => [t.name, t]));
-  const appended: Msg[] = [{ role: "user", content: i.userText }];
+  const appended: Msg[] = [{ role: "user", content: i.userContent && i.userContent.length > 0 ? i.userContent : i.userText }];
   const usage: BotUsage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   try {
     return await turnLoop(i, toolDefs, byName, appended, usage);

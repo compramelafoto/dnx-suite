@@ -18,6 +18,8 @@ export type MediaGuardada = {
   bytes?: number;
   ancho?: number;
   alto?: number;
+  /** Audios (bot de fotógrafos): lo que dijo, pasado a texto. `""` = se intentó y no se pudo. */
+  transcripcion?: string;
 };
 
 export type ArchivoDeMensaje = {
