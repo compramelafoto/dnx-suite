@@ -332,7 +332,7 @@ test("Stripe: formato nuevo de Vercel, con número de recibo y total entre mucho
   assert.deepEqual([d.amount, d.invoiceNumber, d.periodMonth], [759.79, "2762-8837-8794", 11]);
 });
 
-test("AWS: el aviso de falta de pago es una factura rechazada, en el mes de facturación", () => {
+test("AWS: el aviso de falta de pago es una factura rechazada, en el mes consumido", () => {
   const [d] = docs(
     readMail(
       "aws",
@@ -346,7 +346,7 @@ test("AWS: el aviso de falta de pago es una factura rechazada, en el mes de fact
   );
   assert.deepEqual(
     [d.kind, d.amount, d.invoiceNumber, d.paidAt, d.periodYear, d.periodMonth],
-    ["PAGO_FALLIDO", 131.72, "2944297649", null, 2026, 12],
+    ["PAGO_FALLIDO", 131.72, "2944297649", null, 2026, 11],
   );
 });
 
@@ -371,4 +371,19 @@ test("Cloudflare: avisos de almacenamiento y de cambio de plan no son cobros", (
     const r = readMail("cloudflare", mail("Cloudflare <noreply@notify.cloudflare.com>", subject, "Puede revisar los detalles en el panel"));
     assert.ok(r && "ignore" in r, subject);
   }
+});
+
+test("AWS: el resumen mensual es la factura del mes consumido", () => {
+  const [d] = docs(
+    readMail(
+      "aws",
+      mail(
+        "Amazon Web Services <invoicing@aws.com>",
+        "Amazon Web Services Billing Statement Available [Account: 783561175316]",
+        "Your account will be charged the following:\r\n\r\nTotal: $70.67\r\n\r\nThe credit card ending in 2780 is currently your default payment method\r\n\r\nhttps://console.aws.amazon.com/billing/home#/bills?year=2026&month=10\r\n",
+        new Date("2026-11-01T23:02:00Z"),
+      ),
+    ),
+  );
+  assert.deepEqual([d.kind, d.amount, d.invoiceNumber, d.periodYear, d.periodMonth, d.paidAt], ["FACTURA", 70.67, null, 2026, 10, null]);
 });

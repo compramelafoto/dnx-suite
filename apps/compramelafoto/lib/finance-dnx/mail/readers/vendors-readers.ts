@@ -9,16 +9,25 @@ function doc(partial: Omit<ParsedDoc, "currency" | "refunded" | "vendorKey"> & P
 export function readAws(mail: MailInput): ReadResult {
   const text = mail.bodyText;
 
+  // Resumen mensual (invoicing@aws.com): trae el total y el mes consumido en el enlace, sin número de factura.
+  if (/Billing Statement Available/i.test(mail.subject)) {
+    const total = text.match(new RegExp(`Total:\\s*\\$${NUM}`))?.[1];
+    const month = text.match(/bills\?year=(\d{4})&(?:amp;)?month=(\d{1,2})/);
+    const amount = total ? parseAmount(total) : null;
+    if (amount === null || !month) return null;
+    return {
+      docs: [doc({ kind: "FACTURA", amount, invoiceNumber: null, docDate: mail.receivedAt, paidAt: null, periodYear: Number(month[1]), periodMonth: Number(month[2]) })],
+    };
+  }
+
   // Falta de pago: "Período del estado de cuenta: November-2026 / Número de la factura: … / Monto: 131.72 USD".
   const unpaidInvoice = text.match(/(?:N[uú]mero de la factura|Invoice Number): (\d+)/i)?.[1];
   const unpaidAmount = text.match(new RegExp(`(?:Monto|Amount): ${NUM} USD`, "i"))?.[1];
   const statement = text.match(/(?:Per[ií]odo del estado de cuenta|Statement Period): ([A-Z][a-z]+)-(\d{4})/i);
   const statementStart = statement ? parseEnglishDate(`${statement[1]} 1, ${statement[2]}`) : null;
   if (/No hemos recibido el pago|have not received payment/i.test(mail.subject) && unpaidInvoice && unpaidAmount && statementStart) {
-    // AWS factura el consumo de noviembre el 1 de diciembre: el gasto va en ese mes, igual que en los pagos.
-    const billing = new Date(Date.UTC(statementStart.getUTCFullYear(), statementStart.getUTCMonth() + 1, 1, 12));
     return {
-      docs: [doc({ kind: "PAGO_FALLIDO", amount: parseAmount(unpaidAmount), invoiceNumber: unpaidInvoice, docDate: mail.receivedAt, paidAt: null, ...arPeriod(billing) })],
+      docs: [doc({ kind: "PAGO_FALLIDO", amount: parseAmount(unpaidAmount), invoiceNumber: unpaidInvoice, docDate: mail.receivedAt, paidAt: null, ...arPeriod(statementStart) })],
     };
   }
   if (/past due/i.test(mail.subject)) {

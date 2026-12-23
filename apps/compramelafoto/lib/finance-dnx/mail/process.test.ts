@@ -214,3 +214,42 @@ test("dos recibos del mismo importe y mes, sin factura, son dos gastos", async (
   await processMessages([receipt(70, nuevo("1111-1111")), receipt(71, nuevo("2222-2222"))], f.ports, NOW);
   assert.equal(f.created.length, 2);
 });
+
+const AWS = { vendorKey: "aws", fromAddress: "Amazon Web Services <invoicing@aws.com>" };
+const resumen = (total: string, month: number) => ({
+  ...AWS,
+  subject: "Amazon Web Services Billing Statement Available [Account: 1]",
+  bodyText: `Total: $${total}\n\nhttps://console.aws.amazon.com/billing/home#/bills?year=2026&month=${month}`,
+});
+
+test("AWS: el resumen y la falta de pago del mismo mes son un solo gasto rechazado", async () => {
+  const f = fakes({ vendors: { aws: [] } });
+  await processMessages(
+    [
+      receipt(80, { ...resumen("131.72", 11), receivedAt: new Date("2026-12-02T02:02:00Z") }),
+      receipt(81, {
+        ...AWS,
+        subject: "No hemos recibido el pago de November-2026 | We have not received payment for November-2026",
+        bodyText: "Período del estado de cuenta: November-2026\nNúmero de la factura: 2944297649\nMonto: 131.72 USD",
+        receivedAt: new Date("2026-12-04T02:39:00Z"),
+      }),
+    ],
+    f.ports,
+    NOW,
+  );
+  assert.equal(f.created.length, 1);
+  assert.equal(f.created[0].entry.periodMonth, 11);
+  assert.deepEqual(f.updated, [{ entryId: 100, changes: { status: "RECHAZADO", invoiceNumber: "2944297649" } }]);
+});
+
+test("AWS: el resumen de un mes ya pagado no duplica el gasto", async () => {
+  const pagado: EntryLite = {
+    id: 5, periodYear: 2026, periodMonth: 8, amountOriginal: 106.72, currency: "USD", status: "PAGADO", source: "MAIL",
+    invoiceNumber: "2810533809", notes: null, amountRefunded: null, paidAt: new Date("2026-10-18T12:00:00Z"),
+  };
+  const f = fakes({ vendors: { aws: [pagado] } });
+  await processMessages([receipt(82, resumen("106.72", 8))], f.ports, NOW);
+  assert.equal(f.created.length, 0);
+  assert.equal(f.updated.length, 0);
+  assert.equal(f.marks.get(82)?.entryId, 5);
+});
