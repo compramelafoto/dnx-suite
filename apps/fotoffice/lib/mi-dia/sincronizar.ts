@@ -55,6 +55,8 @@ type DatosDelTrabajo = {
   participantes: { userId: number | null; roleId: string | null }[];
   /** El primer momento (día argentino) de cada hecho del recorrido. */
   hechos: Map<string, string>;
+  /** El día (argentino) de la primera cita no anulada del trabajo, para las tareas CITA. */
+  citaEn: string | null;
 };
 
 /** Un `@db.Date` llega como medianoche UTC: su día es el de la fecha guardada. */
@@ -202,6 +204,17 @@ async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[
       })
     : [];
 
+  const conCita = modelos.some((m) => m.ancla === "CITA");
+  const citas = conCita && proyectos.length
+    ? await prisma.fotofficeCita.findMany({
+        where: { workspaceId, proyectoId: { in: proyectos.map((p) => p.id) }, status: { not: "ANULADA" } },
+        select: { proyectoId: true, startAt: true },
+        orderBy: [{ startAt: "asc" }, { id: "asc" }],
+      })
+    : [];
+  const citaDe = new Map<string, string>();
+  for (const ci of citas) if (ci.proyectoId && !citaDe.has(ci.proyectoId)) citaDe.set(ci.proyectoId, diaYMinuto(ci.startAt).fecha);
+
   const proyectoDe = new Map(proyectos.map((p) => [p.id, p]));
   const pedidoDe = new Map(pedidos.map((p) => [p.id, p]));
   const responsableDelPunto = new Map(puntos.map((p) => [p.id, p.responsableUserId]));
@@ -219,6 +232,7 @@ async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[
       puntoResponsableUserId: pedido?.puntoRecepcionId ? (responsableDelPunto.get(pedido.puntoRecepcionId) ?? null) : null,
       participantes: participantes.filter((x) => x.proyectoId === p.id).map((x) => ({ userId: x.userId, roleId: x.roleId })),
       hechos: primeros,
+      citaEn: citaDe.get(p.id) ?? null,
     });
   }
   return resultado;
@@ -276,16 +290,17 @@ async function sincronizarRecorrido(
     existentes.some((t) => t.templateId === m.id || (t.templateId === null && t.stageId === m.stageId && t.title === m.title));
 
   const nuevas: Prisma.FotofficeTaskCreateManyInput[] = [];
-  /** origenKey → fecha recalculada de las ancladas al evento. */
+  /** origenKey → fecha recalculada de las ancladas al evento o a la cita. */
   const delEvento = new Map<string, string>();
   for (const m of modelos) {
     const plazo = fechaAnclada(
       { ancla: m.ancla, days: m.days },
-      { eventDate: d.eventDate, creadoEn, hechoEn: m.hecho ? (d.hechos.get(m.hecho) ?? null) : null, hoy: c.hoy },
+      { eventDate: d.eventDate, creadoEn, hechoEn: m.hecho ? (d.hechos.get(m.hecho) ?? null) : null, hoy: c.hoy, citaEn: d.citaEn },
     );
     if (!plazo) continue;
     const clave = origenKey({ templateId: m.id, journeyId: j.id, claveCompartida: m.claveCompartida, pedidoId: d.pedidoId, anio: plazo.anio });
-    if (m.ancla === "EVENTO") delEvento.set(clave, plazo.fecha);
+    // Las del evento y las de la cita siguen a su fecha si cambia (o si se mueve la cita).
+    if (m.ancla === "EVENTO" || m.ancla === "CITA") delEvento.set(clave, plazo.fecha);
     if (!debeCrearse({ fecha: plazo.fecha, hoy: c.hoy, recorridoCreadoEn: creadoEn, encendidoDesde: c.encendidoDesde })) continue;
     if (yaLaTiene(m)) continue;
     nuevas.push({

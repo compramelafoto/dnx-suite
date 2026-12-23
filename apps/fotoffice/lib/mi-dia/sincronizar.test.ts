@@ -227,6 +227,35 @@ describe("sincronizarTareas: otras anclas y recorridos cerrados", () => {
     expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
   });
 
+  it("CITA espera la cita del trabajo, cuenta desde la primera no anulada y la sigue si se mueve", async () => {
+    // Sesión previa de un XV: el trabajo lleva la fecha de la fiesta, la sesión es otro día.
+    sembrarTrabajo([{ id: "coordinar", ancla: "CITA", days: -7, rol: "POSTVENTA" }, { id: "confirmar", ancla: "CITA", days: -2 }], { eventDate: dia("2027-03-20") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 0 });
+
+    const cita = { workspaceId: WS, title: "Sesión", proyectoId: "pr1" };
+    B.agregar("fotofficeCita", { ...cita, id: "ci0", status: "ANULADA", startAt: ar("2027-01-05T18:00:00"), endAt: ar("2027-01-05T20:00:00") });
+    B.agregar("fotofficeCita", { ...cita, id: "ci2", startAt: ar("2027-02-01T18:00:00"), endAt: ar("2027-02-01T20:00:00") });
+    B.agregar("fotofficeCita", { ...cita, id: "ci1", startAt: ar("2027-01-15T18:00:00"), endAt: ar("2027-01-15T20:00:00") });
+    B.agregar("fotofficeCita", { ...cita, id: "ajena", proyectoId: "otro", startAt: ar("2027-01-02T18:00:00"), endAt: ar("2027-01-02T20:00:00") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 2, movidas: 0 });
+    expect(vence("coordinar")).toBe(fin("2027-01-08").toISOString());
+    expect(vence("confirmar")).toBe(fin("2027-01-13").toISOString());
+    expect(tareas().find((t) => t.title === "coordinar")).toMatchObject({ assigneeUserId: POSTVENTA, stageId: null });
+
+    // Se reprograma la sesión: las abiertas van con ella.
+    const c1 = B.datos.fotofficeCita.find((c) => c.id === "ci1")!;
+    c1.startAt = ar("2027-01-22T18:00:00");
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 0, movidas: 2 });
+    expect(vence("coordinar")).toBe(fin("2027-01-15").toISOString());
+  });
+
+  it("CITA de todo el día cuenta el día argentino de la cita", async () => {
+    sembrarTrabajo([{ id: "confirmar", ancla: "CITA", days: -2 }]);
+    B.agregar("fotofficeCita", { id: "ci1", workspaceId: WS, title: "Sesión", proyectoId: "pr1", allDay: true, startAt: new Date("2027-01-15T03:00:00.000Z"), endAt: new Date("2027-01-16T03:00:00.000Z") });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+    expect(vence("confirmar")).toBe(fin("2027-01-13").toISOString());
+  });
+
   const anualYEvento = [
     { id: "saludo", ancla: "ANUAL", rol: "POSTVENTA" },
     { id: "ofrecer", ancla: "EVENTO", days: 20 },

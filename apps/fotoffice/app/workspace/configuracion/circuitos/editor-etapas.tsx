@@ -238,6 +238,8 @@ function textoDiasDeAncla(ancla: AnclaTarea): string {
       return "Días después";
     case "AL_CREAR":
       return "Días después de crearlo";
+    case "CITA":
+      return "Días desde la cita (negativo = antes)";
     default:
       return "Días";
   }

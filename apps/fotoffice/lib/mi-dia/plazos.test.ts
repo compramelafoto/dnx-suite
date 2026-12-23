@@ -9,6 +9,13 @@ describe("fechaAnclada", () => {
     expect(fechaAnclada({ ancla: "EVENTO", days: -7 }, { ...base, eventDate: null })).toBeNull();
   });
 
+  it("CITA cuenta desde la cita del trabajo, no desde el evento; sin cita espera", () => {
+    expect(fechaAnclada({ ancla: "CITA", days: -7 }, { ...base, citaEn: "2027-01-15" })).toEqual({ fecha: "2027-01-08" });
+    expect(fechaAnclada({ ancla: "CITA", days: 2 }, { ...base, citaEn: "2027-01-15" })).toEqual({ fecha: "2027-01-17" });
+    expect(fechaAnclada({ ancla: "CITA", days: -7 }, { ...base, citaEn: null })).toBeNull();
+    expect(fechaAnclada({ ancla: "CITA", days: -7 }, base)).toBeNull();
+  });
+
   it("ETAPA no se calcula acá", () => {
     expect(fechaAnclada({ ancla: "ETAPA", days: 3 }, base)).toBeNull();
   });
