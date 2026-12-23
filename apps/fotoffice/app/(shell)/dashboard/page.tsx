@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { prisma } from "@repo/db";
 import { requireActiveWorkspace, isCoursesSalesEnabledForWorkspace } from "@/lib/workspace";
 import { isMissingCoursesSalesSchemaError } from "@/lib/courses-sales/prisma-errors";
@@ -17,6 +18,9 @@ import { hasLevel } from "@/lib/permissions/levels";
 import { SALES_CATALOG_ACTION } from "@/lib/permissions/actions";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { moduleOffNotice } from "@/lib/dashboard/module-off-notice";
+import { esDuenoOAdministrador, miDiaEncendido } from "@/lib/mi-dia/acceso";
+import { inicioVaAMiDia } from "@/lib/mi-dia/encendido";
+import { resolveWorkspaceRole } from "@/lib/workspace-role";
 
 export default async function DashboardPage({
   searchParams,
@@ -28,6 +32,13 @@ export default async function DashboardPage({
   // Una guarda rebotó porque el módulo está apagado (cursos, socios, captación, evaluaciones).
   const avisoModuloApagado = moduleOffNotice(sp);
   const forbiddenAdmin = sp.forbidden === "admin";
+
+  // «Mi día» encendido: el equipo (STAFF) empieza ahí; dueño y administradores ven un enlace.
+  // Si una guarda rebotó con un aviso, se queda acá para mostrarlo.
+  const miDia = workspace !== null && (await miDiaEncendido(workspace.id));
+  const rolEnEspacio = miDia && workspace !== null ? await resolveWorkspaceRole(user.id, workspace.id) : null;
+  if (inicioVaAMiDia({ encendido: miDia, rol: rolEnEspacio, hayAviso: Boolean(avisoModuloApagado) || forbiddenAdmin })) redirect("/mi-dia");
+  const verMiDia = miDia && esDuenoOAdministrador(rolEnEspacio);
 
   const memberships = await prisma.membership.count({ where: { userId: user.id } });
   const coursesOn =
@@ -105,6 +116,14 @@ export default async function DashboardPage({
           activo.
         </p>
       </header>
+
+      {verMiDia ? (
+        <p className="text-sm">
+          <Link href="/mi-dia" className="fo-btn fo-btn-secondary">
+            Ver mi día
+          </Link>
+        </p>
+      ) : null}
 
       <AvisosListaLab avisos={avisosLab} />
 

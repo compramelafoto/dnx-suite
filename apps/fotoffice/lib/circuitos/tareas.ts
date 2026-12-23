@@ -42,14 +42,19 @@ function fechaValida(d: unknown): d is Date {
   return d instanceof Date && !Number.isNaN(d.getTime());
 }
 
-/** Tilda o destilda una tarea del workspace. Tildar una ya tildada no cambia quién ni cuándo. */
+/**
+ * Tilda o destilda una tarea del workspace. Tildar una ya tildada no cambia quién ni cuándo. Una
+ * marcada «No aplica» se ve tildada; destildarla la vuelve a dejar pendiente.
+ */
 export async function tildarTarea(ctx: CtxCircuitos, id: string, hecha: boolean): Promise<Resultado> {
-  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, doneAt: true } });
+  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, doneAt: true, noAplicaAt: true } });
   if (!t) return { ok: false, error: MENSAJES.noEncontrado };
-  if (hecha === (t.doneAt !== null)) return { ok: true };
+  if (hecha === (t.doneAt !== null || t.noAplicaAt !== null)) return { ok: true };
   await prisma.fotofficeTask.updateMany({
     where: { id: t.id, workspaceId: ctx.workspaceId },
-    data: hecha ? { doneAt: new Date(), doneByUserId: ctx.userId } : { doneAt: null, doneByUserId: null },
+    data: hecha
+      ? { doneAt: new Date(), doneByUserId: ctx.userId }
+      : { doneAt: null, doneByUserId: null, noAplicaAt: null, noAplicaByUserId: null },
   });
   return { ok: true };
 }
@@ -98,10 +103,11 @@ export async function crearTareaSuelta(
 
 /** Borra una tarea agregada a mano. Las que vienen de una etapa no se borran. */
 export async function borrarTareaSuelta(ctx: CtxCircuitos, id: string): Promise<Resultado> {
-  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, stageId: true } });
+  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, stageId: true, templateId: true } });
   if (!t) return { ok: false, error: MENSAJES.noEncontrado };
-  if (t.stageId !== null) return { ok: false, error: MENSAJE_NO_SUELTA };
-  await prisma.fotofficeTask.deleteMany({ where: { id: t.id, workspaceId: ctx.workspaceId, stageId: null } });
+  // Las ancladas de «Mi día» tampoco tienen etapa, pero vienen de una tarea modelo: no se borran.
+  if (t.stageId !== null || t.templateId !== null) return { ok: false, error: MENSAJE_NO_SUELTA };
+  await prisma.fotofficeTask.deleteMany({ where: { id: t.id, workspaceId: ctx.workspaceId, stageId: null, templateId: null } });
   return { ok: true };
 }
 
@@ -126,7 +132,7 @@ async function nombresDeEtapas(workspaceId: string, ids: (string | null)[]): Pro
 export async function tareasDeRecorrido(workspaceId: string, journeyId: string): Promise<TareaDeRecorrido[]> {
   const filas = await prisma.fotofficeTask.findMany({
     where: { workspaceId, journeyId, journey: { workspaceId } },
-    select: { id: true, title: true, dueAt: true, doneAt: true, required: true, stageId: true, assigneeUserId: true },
+    select: { id: true, title: true, dueAt: true, doneAt: true, noAplicaAt: true, required: true, stageId: true, templateId: true, assigneeUserId: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
   const etapas = await nombresDeEtapas(workspaceId, filas.map((f) => f.stageId));
@@ -134,10 +140,11 @@ export async function tareasDeRecorrido(workspaceId: string, journeyId: string):
     id: f.id,
     titulo: f.title,
     vence: f.dueAt,
-    hecha: f.doneAt !== null,
+    // «No aplica» cuenta como resuelta.
+    hecha: f.doneAt !== null || f.noAplicaAt !== null,
     obligatoria: f.required,
     etapa: f.stageId ? (etapas.get(f.stageId) ?? null) : null,
-    suelta: f.stageId === null,
+    suelta: f.stageId === null && f.templateId === null,
     responsableId: f.assigneeUserId,
   }));
 }
@@ -171,6 +178,7 @@ export async function misTareas(
       workspaceId: ctx.workspaceId,
       assigneeUserId: ctx.userId,
       doneAt: null,
+      noAplicaAt: null,
       ...(tipos ? { subjectType: { in: [...tipos] } } : {}),
       dueAt: { not: null, lt: limite },
       journey: { workspaceId: ctx.workspaceId, closedAt: null },

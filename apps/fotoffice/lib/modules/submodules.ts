@@ -693,6 +693,15 @@ const EQUIPO: SubmoduleItem[] = [
     activeMatch: "under",
   },
   {
+    href: "/equipo/mi-dia",
+    label: "Mi día",
+    icon: "CalendarCheck",
+    description: "Prender «Mi día», quién hace postventa y estudio, y las tareas fijas de cada semana.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+  {
     href: "/equipo/configuracion",
     label: "Configuración",
     icon: "Settings",

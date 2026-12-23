@@ -21,6 +21,8 @@ export const EVENTOS_DE_TRABAJO = [
 ] as const;
 export const EVENTOS = [...EVENTOS_DE_VENTA, ...EVENTOS_DE_TRABAJO] as const;
 export type Evento = (typeof EVENTOS)[number];
+/** Los hechos que guarda un recorrido (`FotofficeProcessedEvent.event`): los que puede mirar una tarea modelo HECHO o SI_NO_HECHO. */
+export const EVENTOS_DE_CIRCUITO: readonly Evento[] = EVENTOS;
 export type EventoDeTrabajo = (typeof EVENTOS_DE_TRABAJO)[number];
 export const ETIQUETA_EVENTO: Record<Evento, string> = {
   CONSULTA_RECIBIDA: "Llegó una consulta nueva",

@@ -142,7 +142,7 @@ export async function enviarResumenesDelDia(deps: DepsAvisosEquipo = {}): Promis
     take: TOPE_FILAS,
   });
   const tareas = await prisma.fotofficeTask.findMany({
-    where: { subjectType: "PROYECTO", doneAt: null, assigneeUserId: { not: null }, dueAt: { not: null, lte: finDeHoy } },
+    where: { subjectType: "PROYECTO", doneAt: null, noAplicaAt: null, assigneeUserId: { not: null }, dueAt: { not: null, lte: finDeHoy } },
     select: { id: true, workspaceId: true, assigneeUserId: true, subjectId: true, title: true, dueAt: true },
     orderBy: { dueAt: "asc" },
     take: TOPE_FILAS,

@@ -53,6 +53,15 @@ describe("tildarTarea", () => {
     expect(tarea("k1")).toMatchObject({ doneAt: null, doneByUserId: null });
   });
 
+  it("una marcada «No aplica» cuenta como tildada; destildarla la deja pendiente", async () => {
+    tarea("k1")!.noAplicaAt = AHORA;
+    tarea("k1")!.noAplicaByUserId = 8;
+    expect(await T.tildarTarea(EQUIPO, "k1", true)).toEqual({ ok: true });
+    expect(tarea("k1")).toMatchObject({ doneAt: null, noAplicaAt: AHORA });
+    expect(await T.tildarTarea(EQUIPO, "k1", false)).toEqual({ ok: true });
+    expect(tarea("k1")).toMatchObject({ doneAt: null, noAplicaAt: null, noAplicaByUserId: null });
+  });
+
   it("una tarea de otro workspace: no encontrado y sin tocar", async () => {
     expect(await T.tildarTarea(EQUIPO, "k-ajena", true)).toEqual({ ok: false, error: "No encontramos ese registro." });
     expect(await T.tildarTarea(OTRO_WS, "k1", true)).toEqual({ ok: false, error: "No encontramos ese registro." });
@@ -100,6 +109,15 @@ describe("borrarTareaSuelta", () => {
     expect(tarea(r.id)).toBeUndefined();
     expect(B.datos.fotofficeTask).toHaveLength(2);
   });
+
+  it("una anclada de «Mi día» no tiene etapa pero no se borra", async () => {
+    B.agregar("fotofficeTask", {
+      id: "anclada", workspaceId: "ws-1", journeyId: "j1", stageId: null, subjectType: "CAPTACION", subjectId: "lead-1", title: "Anclada",
+      templateId: "m1", origenKey: "tpl:m1:j1",
+    });
+    expect(await T.borrarTareaSuelta(EQUIPO, "anclada")).toEqual({ ok: false, error: "Sólo se pueden borrar las tareas agregadas a mano." });
+    expect(tarea("anclada")).toBeDefined();
+  });
 });
 
 describe("tareasDeRecorrido", () => {
@@ -112,6 +130,19 @@ describe("tareasDeRecorrido", () => {
     ]);
     expect(await T.tareasDeRecorrido("ws-1", "j-ajeno")).toEqual([]);
     expect(await T.tareasDeRecorrido("ws-2", "j1")).toEqual([]);
+  });
+
+  it("«No aplica» figura resuelta y una anclada no figura como agregada a mano", async () => {
+    tarea("k1")!.noAplicaAt = AHORA;
+    B.agregar("fotofficeTask", {
+      id: "anclada", workspaceId: "ws-1", journeyId: "j1", stageId: null, subjectType: "CAPTACION", subjectId: "lead-1", title: "Anclada",
+      templateId: "m1", origenKey: "tpl:m1:j1",
+    });
+    const lista = await T.tareasDeRecorrido("ws-1", "j1");
+    expect(lista.map((t) => [t.titulo, t.suelta, t.hecha])).toEqual([
+      ["Llamar", false, true],
+      ["Anclada", false, false],
+    ]);
   });
 });
 
@@ -161,6 +192,15 @@ describe("misTareas", () => {
     });
     expect(r.hoy[1]?.etapa).toBeNull();
     expect(await T.misTareas({ ...EQUIPO, userId: null }, AHORA)).toEqual({ vencidas: [], hoy: [], proximas: [] });
+  });
+
+  it("una marcada «No aplica» no figura como pendiente ni vencida", async () => {
+    tareaPara("vencida-no-aplica", ar("2026-10-10T10:00:00.000"), { noAplicaAt: AHORA });
+    tareaPara("hoy-no-aplica", ar("2026-10-15T10:00:00.000"), { noAplicaAt: AHORA });
+    tareaPara("vencida", ar("2026-10-10T10:00:00.000"));
+    const r = await T.misTareas(EQUIPO, AHORA);
+    expect(r.vencidas.map((t) => t.id)).toEqual(["vencida"]);
+    expect(r.hoy).toEqual([]);
   });
 
   it("con `tipos` sólo trae las tareas de esos tipos de registro (la lista vacía no trae nada)", async () => {

@@ -77,6 +77,10 @@ export type TareaCruda = {
   stageId: string | null;
   /** Quién la tiene a cargo (opcional: sólo lo leen las fichas que lo muestran). */
   assigneeUserId?: number | null;
+  /** Marcada «No aplica» en «Mi día»: cuenta como resuelta. */
+  noAplicaAt?: Date | null;
+  /** Viene de una tarea modelo anclada de «Mi día»: no tiene etapa, pero no es agregada a mano. */
+  templateId?: string | null;
 };
 
 export type TareaFicha = {
@@ -94,6 +98,8 @@ export type TareaFicha = {
   deEtapaAnterior: boolean;
   /** Quién la tiene a cargo; null = nadie. */
   responsableId: number | null;
+  /** Marcada «No aplica»: se muestra resuelta (`hecha`). */
+  noAplica: boolean;
 };
 
 /**
@@ -107,19 +113,22 @@ export function tareasVisibles(
   nombres: ReadonlyMap<string, string>,
   ahora: Date,
 ): TareaFicha[] {
+  // «No aplica» cuenta como resuelta, igual que una hecha.
+  const resuelta = (t: TareaCruda) => t.doneAt !== null || (t.noAplicaAt ?? null) !== null;
   return tareas
-    .filter((t) => t.stageId === null || t.stageId === etapaActualId || t.doneAt === null)
+    .filter((t) => t.stageId === null || t.stageId === etapaActualId || !resuelta(t))
     .map((t) => ({
       id: t.id,
       titulo: t.title,
       vence: t.dueAt ? t.dueAt.toISOString() : null,
-      vencida: t.doneAt === null && t.dueAt !== null && t.dueAt.getTime() < ahora.getTime(),
-      hecha: t.doneAt !== null,
+      vencida: !resuelta(t) && t.dueAt !== null && t.dueAt.getTime() < ahora.getTime(),
+      hecha: resuelta(t),
       obligatoria: t.required,
       etapa: t.stageId === null ? null : (nombres.get(t.stageId) ?? ETAPA_BORRADA),
-      suelta: t.stageId === null,
+      suelta: t.stageId === null && (t.templateId ?? null) === null,
       deEtapaAnterior: t.stageId !== null && t.stageId !== etapaActualId,
       responsableId: t.assigneeUserId ?? null,
+      noAplica: t.doneAt === null && (t.noAplicaAt ?? null) !== null,
     }));
 }
 

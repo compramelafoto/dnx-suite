@@ -32,4 +32,17 @@ describe("horario del punto de recepción", () => {
   it("describe el horario", () => {
     expect(textoDelHorario(LAVALLE)).toBe("de lunes a sábado, de 8 a 19 h");
   });
+  it("el sábado usa su propio horario si lo tiene; si no, el de la semana", () => {
+    const conSabado: HorarioPunto = { ...LAVALLE, horaDesdeSabado: 9, horaHastaSabado: 14 };
+    // Sábado 12/12/2026.
+    expect(dentroDelHorario(conSabado, new Date("2026-12-12T16:00:00Z"))).toBe(true); // 13 h
+    expect(dentroDelHorario(conSabado, new Date("2026-12-12T18:00:00Z"))).toBe(false); // 15 h
+    expect(dentroDelHorario(conSabado, new Date("2026-12-12T11:00:00Z"))).toBe(false); // 8 h
+    expect(dentroDelHorario(LAVALLE, new Date("2026-12-12T18:00:00Z"))).toBe(true); // 15 h, sin horario propio
+    expect(dentroDelHorario(conSabado, new Date("2026-12-10T21:30:00Z"))).toBe(true); // jueves 18:30, no cambia
+    // Pedido el sábado a las 16 h: el siguiente turno es el lunes a las 8.
+    expect(horarioSugerido(conSabado, new Date("2026-12-12T19:00:00Z"), new Date("2026-12-10T15:00:00Z")).toISOString()).toBe("2026-12-14T11:00:00.000Z");
+    expect(textoDelHorario(conSabado)).toBe("de lunes a sábado, de 8 a 19 h (el sábado, de 9 a 14 h)");
+    expect(textoDelHorario({ ...conSabado, dias: [1, 2, 3, 4, 5] })).toBe("de lunes a viernes, de 8 a 19 h");
+  });
 });

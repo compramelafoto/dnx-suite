@@ -284,18 +284,21 @@ export async function cargarTablero(
   const tareas = ids.length
     ? await prisma.fotofficeTask.findMany({
         where: { workspaceId, journeyId: { in: ids } },
-        select: { journeyId: true, stageId: true, doneAt: true },
+        select: { journeyId: true, stageId: true, doneAt: true, noAplicaAt: true, templateId: true },
       })
     : [];
   const etapaDe = new Map(recorridos.map((j) => [j.id, j.stageId]));
   const conteo = new Map<string, { hechas: number; total: number }>();
   for (const t of tareas) {
     if (!t.journeyId) continue;
+    // Las ancladas de «Mi día» (con `templateId`) son del recorrido completo, no de la etapa: no cuentan.
+    if (t.templateId !== null) continue;
     // Cuentan las tareas de la etapa actual y las sueltas (sin etapa); las de etapas anteriores, no.
     if (t.stageId !== null && t.stageId !== etapaDe.get(t.journeyId)) continue;
     const c = conteo.get(t.journeyId) ?? { hechas: 0, total: 0 };
     c.total++;
-    if (t.doneAt) c.hechas++;
+    // «No aplica» cuenta como resuelta.
+    if (t.doneAt || t.noAplicaAt) c.hechas++;
     conteo.set(t.journeyId, c);
   }
 

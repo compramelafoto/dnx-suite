@@ -101,6 +101,10 @@ const TABLAS = [
   "dnxVendedorModelo", "dnxVendedorHilo", "dnxVendedorCorreo", "dnxVendedorGasto", "dnxVendedorBaja",
   // Cuentas corrientes del equipo: el pago automático por efectivo cobrado en un punto.
   "fotofficeRepartoPunto", "fotofficeCuenta", "fotofficeCuentaMovimiento",
+  // «Mi día» (etapa 1): ajustes, roles del equipo, tareas fijas y el punto de recepción del pedido.
+  "fotofficeMiDiaAjustes", "fotofficeRolEquipo", "fotofficeTareaFija", "fotofficePuntoRecepcion",
+  // Lo que además lee la pantalla: cómo saludar a la persona y si conectó su Telegram.
+  "fotofficeEquipoFicha", "fotofficeTelegramPersona",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -158,8 +162,14 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   }),
   fotofficeCircuit: () => ({ isActive: true, isDefault: false, systemKey: null, createdAt: new Date() }),
   fotofficeStage: () => ({ color: "gris", days: 0, requireTasks: false, leadStatus: null, archivedAt: null }),
-  fotofficeStageTaskTemplate: () => ({ days: 0, required: false }),
+  fotofficeStageTaskTemplate: () => ({
+    days: 0, required: false, ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null,
+  }),
   fotofficeLossReason: () => ({ order: 0, isActive: true }),
+  fotofficeMiDiaAjustes: () => ({ encendido: false, encendidoDesde: null, respaldoUserId: null, updatedAt: new Date() }),
+  fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
+  fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
+  fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeJourney: () => ({
     stageId: null, outcome: null, lossReasonId: null, enteredStageAt: new Date(), stageDueAt: null,
     ownerUserId: null, closedAt: null, createdAt: new Date(),
@@ -171,6 +181,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeTask: () => ({
     journeyId: null, stageId: null, dueAt: null, assigneeUserId: null, required: false, doneAt: null,
     doneByUserId: null, createdByUserId: null, createdAt: new Date(),
+    templateId: null, origenKey: null, rol: null, noAplicaAt: null, noAplicaByUserId: null,
   }),
   serviceSalesLead: () => ({ status: "NEW", eventDate: null, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeCustomField: () => ({ required: false, showInList: false, order: 0, archivedAt: null, createdAt: new Date() }),
@@ -515,6 +526,10 @@ export function crearBaseEnMemoria() {
   const UNICOS: Partial<Record<Tabla, Unico[]>> = {
     fotofficeJourney: [{ columnas: ["workspaceId", "subjectType", "subjectId", "kind"], aplica: (f) => f.closedAt === null }],
     fotofficeProcessedEvent: [{ columnas: ["journeyId", "event", "sourceRef"] }],
+    // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
+    fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
+    fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.
@@ -897,6 +912,13 @@ export function crearBaseEnMemoria() {
     // El candado de la entrega de videos (acá no hay concurrencia: sólo lee).
     if (texto.includes("FOR UPDATE") && texto.includes('FROM "DigitalizacionEntrega"')) return [];
     if (texto.includes("numeracion-asignar")) return emularAsignacion(valores);
+    // «Mi día»: proyectos del workspace con fecha de evento cuyo mes y día está en la lista ("MM-DD").
+    if (texto.includes("mi-dia-aniversarios")) {
+      const [ws, mesesDias] = valores as [string, string[]];
+      return datos.fotofficeProyecto
+        .filter((p) => p.workspaceId === ws && p.eventDate instanceof Date && mesesDias.includes((p.eventDate as Date).toISOString().slice(5, 10)))
+        .map((p) => ({ id: p.id }));
+    }
     if (texto.includes("numeracion-candado")) return emularCandado(valores);
     if (texto.includes("numeracion-anio-anterior")) return emularAnioAnterior(valores);
     const workspaceId = valores[0];

@@ -69,6 +69,18 @@ describe("guardarPunto", () => {
     expect(f.creados).toHaveLength(0);
   });
 
+  it("el horario del sábado es opcional; si va, lleva las dos horas y la apertura antes del cierre", async () => {
+    const f = dbFalsa();
+    expect(await P.guardarPunto(DUENO, VALIDO, { db: f.db })).toEqual({ ok: true });
+    expect(f.creados[0]).toMatchObject({ horaDesdeSabado: null, horaHastaSabado: null });
+    expect(await P.guardarPunto(DUENO, { ...VALIDO, horaDesdeSabado: 9, horaHastaSabado: 14 }, { db: f.db })).toEqual({ ok: true });
+    expect(f.creados[1]).toMatchObject({ horaDesde: 9, horaHasta: 18, horaDesdeSabado: 9, horaHastaSabado: 14 });
+    for (const malo of [{ horaDesdeSabado: 9 }, { horaHastaSabado: 14 }, { horaDesdeSabado: 14, horaHastaSabado: 9 }, { horaDesdeSabado: 9, horaHastaSabado: 25 }]) {
+      expect(await P.guardarPunto(DUENO, { ...VALIDO, ...malo }, { db: f.db }), JSON.stringify(malo)).toEqual({ ok: false, error: P.MENSAJES_PUNTO.horarioSabado });
+    }
+    expect(f.creados).toHaveLength(2);
+  });
+
   it("el responsable tiene que ser del equipo y el circuito, uno activo del workspace", async () => {
     const f = dbFalsa({ equipo: [5], circuitos: ["c1"] });
     expect(await P.guardarPunto(DUENO, { ...VALIDO, responsableUserId: 9 }, { db: f.db })).toMatchObject({ ok: false, error: P.MENSAJES_PUNTO.responsable });

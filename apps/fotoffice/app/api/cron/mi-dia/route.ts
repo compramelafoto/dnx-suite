@@ -1,0 +1,72 @@
+import { NextResponse } from "next/server";
+import { prisma } from "@repo/db";
+import { appUrl } from "@/lib/app-url";
+import { estaEncendido } from "@/lib/mi-dia/encendido";
+import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
+import { enviarResumenes } from "@/lib/mi-dia/telegram";
+import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
+import { sanitizeError } from "@/lib/payments/connect/log";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
+const AVISO_SIN_DIRECCION = "Falta NEXT_PUBLIC_APP_URL (o APP_URL): sin la dirección de FOTOFFICE no se mandan los resúmenes por Telegram.";
+
+function autorizado(request: Request): boolean {
+  return isAuthorizedCronRequest({
+    authorizationHeader: request.headers.get("authorization"),
+    allowedSecrets: [process.env.CRON_SECRET, process.env.FOTOFFICE_CRON_SECRET],
+  });
+}
+
+/**
+ * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
+ * primero crea y reubica las tareas (`sincronizarTareas`) y después manda por Telegram el resumen a
+ * quien empezó su horario. Un espacio que falla no frena a los demás. Devuelve sólo contadores.
+ */
+export async function POST(request: Request) {
+  if (!autorizado(request)) {
+    return NextResponse.json({ error: "no autorizado" }, { status: 401 });
+  }
+  const ahora = new Date();
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, errores: 0 };
+  // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
+  const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
+  if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
+  let espacios: { workspaceId: string; encendido: boolean; encendidoDesde: Date | null }[];
+  try {
+    espacios = await prisma.fotofficeMiDiaAjustes.findMany({
+      where: { encendido: true, encendidoDesde: { not: null } },
+      select: { workspaceId: true, encendido: true, encendidoDesde: true },
+    });
+  } catch (error) {
+    console.error("[fotoffice][mi-dia] no se pudieron leer los espacios", { detalle: sanitizeError(error) });
+    return NextResponse.json({ ok: false, error: "falló «Mi día»" }, { status: 500 });
+  }
+
+  for (const espacio of espacios.filter((e) => estaEncendido(e))) {
+    reporte.espacios++;
+    try {
+      const s = await sincronizarTareas(espacio.workspaceId, ahora);
+      reporte.creadas += s.creadas;
+      reporte.movidas += s.movidas;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] falló la sincronización de tareas de un espacio", { detalle: sanitizeError(error) });
+    }
+    try {
+      const r = await enviarResumenes(espacio.workspaceId, ahora);
+      reporte.enviados += r.enviados;
+      reporte.fallidos += r.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los resúmenes de un espacio", { detalle: sanitizeError(error) });
+    }
+  }
+  return NextResponse.json({ ok: true, ...reporte, ...(aviso ? { aviso } : {}) });
+}
+
+/** Vercel Cron usa GET. */
+export async function GET(request: Request) {
+  return POST(request);
+}

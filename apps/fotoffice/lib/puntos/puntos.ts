@@ -20,6 +20,7 @@ export const MENSAJES_PUNTO = {
   nombre: "Poné el nombre del punto.",
   direccion: "Poné la dirección del punto.",
   horario: "El horario no es válido: la hora de apertura tiene que ser menor que la de cierre (entre 0 y 24).",
+  horarioSabado: "El horario del sábado no es válido: completá las dos horas (la de apertura menor que la de cierre, entre 0 y 24) o dejalas vacías.",
   dias: "Elegí al menos un día de atención.",
   medios: "Elegí al menos un medio: VHS, DVD o CD.",
   responsable: "Esa persona no forma parte del equipo.",
@@ -43,7 +44,7 @@ export type PuntoRecepcion = HorarioPunto & {
 };
 
 const SELECCION = {
-  id: true, workspaceId: true, nombre: true, direccion: true, localidad: true, horaDesde: true, horaHasta: true,
+  id: true, workspaceId: true, nombre: true, direccion: true, localidad: true, horaDesde: true, horaHasta: true, horaDesdeSabado: true, horaHastaSabado: true,
   dias: true, medios: true, responsableUserId: true, circuitId: true, telegramChatId: true, telegramChatNombre: true, activo: true,
 } as const;
 
@@ -158,6 +159,16 @@ export async function guardarPunto(ctx: CtxConsultas, datos: unknown, deps: Deps
   const horaDesde = entero(d.horaDesde);
   const horaHasta = entero(d.horaHasta);
   if (horaDesde === null || horaHasta === null || horaDesde < 0 || horaHasta > 24 || horaDesde >= horaHasta) return no(MENSAJES_PUNTO.horario);
+  // El sábado puede tener su propio horario (opcional): las dos horas o ninguna.
+  const sinSabado = (v: unknown) => v === undefined || v === null;
+  const horaDesdeSabado = sinSabado(d.horaDesdeSabado) ? null : entero(d.horaDesdeSabado);
+  const horaHastaSabado = sinSabado(d.horaHastaSabado) ? null : entero(d.horaHastaSabado);
+  if (sinSabado(d.horaDesdeSabado) !== sinSabado(d.horaHastaSabado)) return no(MENSAJES_PUNTO.horarioSabado);
+  if (!sinSabado(d.horaDesdeSabado)) {
+    if (horaDesdeSabado === null || horaHastaSabado === null || horaDesdeSabado < 0 || horaHastaSabado > 24 || horaDesdeSabado >= horaHastaSabado) {
+      return no(MENSAJES_PUNTO.horarioSabado);
+    }
+  }
 
   const diasCrudos = Array.isArray(d.dias) ? d.dias : [];
   if (diasCrudos.length === 0 || !diasCrudos.every((x) => Number.isInteger(x) && (x as number) >= 0 && (x as number) <= 6)) return no(MENSAJES_PUNTO.dias);
@@ -180,7 +191,7 @@ export async function guardarPunto(ctx: CtxConsultas, datos: unknown, deps: Deps
     if (responsableUserId !== null && !(await db.esDelEquipo(workspaceId, responsableUserId))) return no(MENSAJES_PUNTO.responsable);
     if (circuitId !== null && !(await db.circuitoActivo(workspaceId, circuitId))) return no(MENSAJES_PUNTO.circuito);
     const fila: DatosPunto = {
-      nombre, direccion, localidad: texto(d.localidad), horaDesde, horaHasta, dias, medios,
+      nombre, direccion, localidad: texto(d.localidad), horaDesde, horaHasta, horaDesdeSabado, horaHastaSabado, dias, medios,
       responsableUserId, circuitId, activo: d.activo === false ? false : true,
     };
     if (!id) {

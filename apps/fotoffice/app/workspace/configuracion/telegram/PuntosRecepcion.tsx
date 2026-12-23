@@ -81,6 +81,17 @@ function PuntoForm({ punto, equipo, circuitos }: { punto?: PuntoRecepcion; equip
       </div>
 
       <fieldset className="space-y-1">
+        <legend className="fo-label">Sábado (opcional, si tiene otro horario)</legend>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor={`pr-sab-desde-${p}`}>Sábado de</label>
+          <input id={`pr-sab-desde-${p}`} name="horaDesdeSabado" type="number" inputMode="numeric" min={0} max={23} step={1} defaultValue={punto?.horaDesdeSabado ?? ""} className="fo-input w-20" />
+          <label htmlFor={`pr-sab-hasta-${p}`}>a</label>
+          <input id={`pr-sab-hasta-${p}`} name="horaHastaSabado" type="number" inputMode="numeric" min={1} max={24} step={1} defaultValue={punto?.horaHastaSabado ?? ""} className="fo-input w-20" />
+          <span className="text-xs text-[var(--fo-muted)]">h. Vacío: el sábado atiende como el resto de la semana.</span>
+        </div>
+      </fieldset>
+
+      <fieldset className="space-y-1">
         <legend className="fo-label">Medios que recibe</legend>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {MEDIOS.map((m) => (

@@ -120,6 +120,16 @@ describe("cargarTablero", () => {
     expect(j2).toMatchObject({ diasEnEtapa: 3, vencida: false, tareas: { hechas: 0, total: 0 } });
   });
 
+  it("«No aplica» cuenta como hecha y las ancladas de «Mi día» (con tarea modelo) no cuentan", async () => {
+    const base = B.datos.fotofficeTask.find((x) => x.id === "k2")!;
+    base.noAplicaAt = new Date("2026-10-15T10:00:00Z");
+    const t = { ...base, noAplicaAt: null };
+    B.agregar("fotofficeTask", { ...t, id: "k5", stageId: null, title: "Anclada al evento", templateId: "m-evento", origenKey: "tpl:m-evento:j1" });
+    B.agregar("fotofficeTask", { ...t, id: "k6", stageId: "s1", title: "Anclada vieja", templateId: "m-otra", origenKey: "tpl:m-otra:j1" });
+    const tablero = await cargarTablero(CTX, null, {}, AHORA);
+    expect(tablero.columnas[0]!.tarjetas[0]!.tareas).toEqual({ hechas: 2, total: 3 });
+  });
+
   it("cada tarjeta lleva el número de su consulta (todos en una sola lectura); sin número, null", async () => {
     B.agregar("fotofficeRecordNumber", { workspaceId: "ws-1", sequenceKey: "CONSULTA", entityType: "CONSULTA", entityId: "l2", year: 2026, value: 42, display: "2026-0042" });
     // El mismo id con número de otro workspace no se muestra.

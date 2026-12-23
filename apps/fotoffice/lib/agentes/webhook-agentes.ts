@@ -1,4 +1,5 @@
 import "server-only";
+import { vincularPersona } from "@/lib/mi-dia/telegram";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import { cambiarBotones, contestarBoton, mandarMensaje, tokenAgentes, vincularChatAgentes, type DepsCanal } from "./canal";
 import { esDelChatVinculado, type CanalAgentes } from "./canal-reglas";
@@ -9,7 +10,8 @@ import { corregirVendedor, esMensajeDelVendedor, procesarBotonVendedor, type Dep
 
 /**
  * Lo que hace el webhook del canal de agentes con cada aviso ya verificado:
- * - `/start <código>` → vincula el chat (sólo con el código vigente);
+ * - `/start <código>` → si el código es de una persona («Mi día»), vincula su chat privado; si no,
+ *   vincula el chat del canal (sólo con el código vigente), como siempre;
  * - un botón de una propuesta del Periodista (`pe:` Publicar / Otra noticia / Descartar) o del
  *   Vendedor (`ve:` Aprobar / Descartar un modelo, Enviar / Lo contesto yo una respuesta);
  * - un texto que responde a un mensaje → corrección del Vendedor si el mensaje es suyo (un modelo
@@ -24,6 +26,7 @@ export type DepsWebhookAgentes = DepsCanal & {
   descartar?: typeof descartarPropuesta;
   corregir?: typeof corregirPropuesta;
   vincular?: typeof vincularChatAgentes;
+  vincularPersona?: typeof vincularPersona;
   vendedor?: {
     boton?: typeof procesarBotonVendedor;
     corregir?: typeof corregirVendedor;
@@ -31,6 +34,21 @@ export type DepsWebhookAgentes = DepsCanal & {
     modelos?: DepsModelos;
   };
 };
+
+/** Si falla (p. ej. la tabla de «Mi día» todavía no existe en esa base), el canal de agentes sigue como antes. */
+async function intentarPersona(update: Extract<UpdateTelegram, { tipo: "START" }>, token: string, deps: DepsWebhookAgentes): Promise<boolean> {
+  try {
+    const ahora = (deps.ahora ?? (() => new Date()))();
+    return await (deps.vincularPersona ?? vincularPersona)(
+      { chatId: update.chatId, chatPrivado: update.chatPrivado, codigo: update.codigo, chatNombre: update.nombre },
+      ahora,
+      { ...deps, token },
+    );
+  } catch {
+    console.error("[agentes] no se pudo vincular el Telegram de una persona", { codigo: "INTERNO" });
+    return false;
+  }
+}
 
 /** Si no se puede saber (p. ej. falta la tabla del Vendedor), la respuesta sigue yendo al Periodista. */
 async function esDelVendedor(messageId: string, deps: DepsWebhookAgentes): Promise<boolean> {
@@ -48,6 +66,7 @@ export async function procesarUpdateAgentes(canal: CanalAgentes, update: UpdateT
     if (!token) return;
 
     if (update.tipo === "START") {
+      if (await intentarPersona(update, token, deps)) return;
       await (deps.vincular ?? vincularChatAgentes)(canal, update, token, deps);
       return;
     }
