@@ -22,6 +22,9 @@ import { listarArchivos } from "@/lib/carpetas/carpeta";
 import { leerProveedorDelTrabajo } from "@/lib/proyectos/proveedor";
 import { ReasignarTareas } from "@/components/proyectos/reasignar-tareas";
 import { TarjetaCitas } from "@/components/agenda/tarjeta-citas";
+import { EnlaceTurnosDelTrabajo } from "@/components/turnos/enlace-turnos-del-trabajo";
+import { enlaceDeTurnosDelTrabajo, trabajoUsaCita } from "@/lib/turnos/trabajo";
+import { fechaLarga } from "@/lib/turnos/disponibilidad";
 import { TarjetaClf } from "@/components/clf/tarjeta-clf";
 import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
 import { TarjetaGaleriasProyecto } from "@/components/galerias/tarjeta-galerias-proyecto";
@@ -99,6 +102,11 @@ export default async function FichaProyectoPage({
   const ajustesDigitalizacion = digitalizacion ? await leerAjustes(workspace.id) : null;
 
   const puedeEditar = puedeEnContexto(ctx, "operar", PROJECTS_MODULE_KEY);
+  // Enlace de Turnos del trabajo: sólo si su circuito tiene tareas que cuentan desde la cita (la sesión).
+  const enlaceTurnos = citas && puedeEditar && (await trabajoUsaCita(workspace.id, ficha.id)) ? await enlaceDeTurnosDelTrabajo(workspace.id, ficha.id) : null;
+  const citaDeLaSesion = enlaceTurnos
+    ? [...citas!.recientes, ...citas!.proximas].sort((x, y) => x.inicio.localeCompare(y.inicio))[0] ?? null
+    : null;
   // Tarjeta "CompraMeLaFoto" (conexión con CLF, etapa 1): con pedido muestra el álbum del pedido; sin pedido, uno propio.
   const vinculoClf = await vinculoParaTarjeta(workspace.id, { proyectoId: ficha.id });
   const configura = puedeEnContexto(ctx, "configurar");
@@ -214,6 +222,7 @@ export default async function FichaProyectoPage({
             puedeElegirContactos={veContactos}
             puedeCrearRoles={configura}
           />
+          {enlaceTurnos ? <EnlaceTurnosDelTrabajo url={enlaceTurnos} agendada={citaDeLaSesion ? fechaLarga(new Date(citaDeLaSesion.inicio)) : null} /> : null}
           {citas ? <TarjetaCitas citas={citas} nueva={`proyecto=${encodeURIComponent(ficha.id)}`} vacio="Este proyecto todavía no tiene citas." /> : null}
           <MasDatos entityType="PROYECTO" entityId={ficha.id} />
         </div>

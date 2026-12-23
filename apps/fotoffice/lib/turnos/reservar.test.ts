@@ -83,7 +83,7 @@ describe("gestión por enlace", () => {
     const r = await reservarTurno(entrada());
     if (!r.ok) throw new Error("no reservó");
     const t = B.datos.fotofficeTurno[0];
-    return { id: t.id as string, workspaceId: "ws-1", typeId: "tipo-1", citaId: t.citaId as string, startAt: LUNES_10, endAt: t.endAt as Date, hostUserId: 4, status: "CONFIRMADO", contactName: "Ana Pérez", contactEmail: "ana@x.com", contactPhone: null, cancelado: false };
+    return { id: t.id as string, workspaceId: "ws-1", typeId: "tipo-1", citaId: t.citaId as string, startAt: LUNES_10, endAt: t.endAt as Date, hostUserId: 4, status: "CONFIRMADO", contactName: "Ana Pérez", contactEmail: "ana@x.com", contactPhone: null, cancelado: false, proyectoId: null };
   }
 
   it("cancela hasta 48 h antes y anula la cita; después ya no", async () => {
@@ -141,5 +141,59 @@ describe("configuración", () => {
     expect(await guardarAjustesTurnos(DUENO, { cancelWindowHours: 24, bufferMinutes: 15, minAdvanceHours: 12, maxAdvanceDays: 30, notifyEmail: "Yo@X.com" })).toEqual({ ok: true });
     expect(B.datos.fotofficeTurnosAjustes[0]).toMatchObject({ cancelWindowHours: 24, bufferMinutes: 15, notifyEmail: "yo@x.com" });
     expect((await guardarAjustesTurnos(DUENO, { cancelWindowHours: -1, bufferMinutes: 0, minAdvanceHours: 0, maxAdvanceDays: 30 })).ok).toBe(false);
+  });
+});
+
+describe("reservar la cita de un trabajo (enlace del trabajo)", () => {
+  /** Sesión previa de un XV del 30/11/2026, con una tarea a E+12 desde la cita: tope el 17/11. */
+  function sembrarTrabajo(proyecto: Record<string, unknown> = {}) {
+    B.agregar("fotofficeCircuit", { id: "c-sesion", workspaceId: "ws-1", name: "Sesión", kind: "TRABAJO" });
+    B.agregar("fotofficeStage", { id: "s-sesion", circuitId: "c-sesion", name: "Preparar", order: 0 });
+    B.agregar("fotofficeStageTaskTemplate", { id: "t1", stageId: "s-sesion", title: "Coordinar", days: -7, order: 0, ancla: "CITA" });
+    B.agregar("fotofficeStageTaskTemplate", { id: "t2", stageId: "s-sesion", title: "Recordar", days: 12, order: 1, ancla: "CITA" });
+    B.agregar("fotofficeStageTaskTemplate", { id: "t3", stageId: "s-sesion", title: "De etapa", days: 40, order: 2, ancla: "ETAPA" });
+    B.agregar("fotofficeProyecto", {
+      id: "pr-1", workspaceId: "ws-1", number: "1", name: "Sesión pre-XV", clientId: "cl1", circuitId: "c-sesion", pedidoId: "ped-1",
+      eventDate: new Date("2026-11-30T00:00:00.000Z"), ...proyecto,
+    });
+  }
+
+  it("une la cita al trabajo y a su pedido", async () => {
+    sembrarTrabajo();
+    const r = await reservarTurno(entrada({ proyectoId: "pr-1" }));
+    expect(r.ok).toBe(true);
+    expect(B.datos.fotofficeCita[0]).toMatchObject({ proyectoId: "pr-1", pedidoId: "ped-1" });
+  });
+
+  it("no deja un día que deja la última tarea fuera del evento", async () => {
+    sembrarTrabajo();
+    expect((await reservarTurno(entrada({ proyectoId: "pr-1", inicio: ar("2026-11-16T10:00") }))).ok).toBe(true);
+    B.vaciar();
+    sembrarTrabajo();
+    expect(await reservarTurno(entrada({ proyectoId: "pr-1", inicio: ar("2026-11-23T10:00") }))).toEqual({ ok: false, error: M.fueraDelTope });
+    expect(B.datos.fotofficeCita).toHaveLength(0);
+  });
+
+  it("si el trabajo ya tiene una cita activa, no reserva otra; una anulada no cuenta", async () => {
+    sembrarTrabajo();
+    B.datos.fotofficeCita.push({ id: "vieja", workspaceId: "ws-1", title: "x", status: "ANULADA", allDay: false, ownerUserId: 99, proyectoId: "pr-1", startAt: ar("2026-11-10T10:00"), endAt: ar("2026-11-10T11:00") });
+    expect((await reservarTurno(entrada({ proyectoId: "pr-1" }))).ok).toBe(true);
+    expect(await reservarTurno(entrada({ proyectoId: "pr-1", inicio: ar("2026-11-16T10:00"), datos: { ...DATOS, correo: "otra@x.com" } }))).toEqual({ ok: false, error: M.sesionYaAgendada });
+  });
+
+  it("un trabajo suspendido o de otro negocio no se puede agendar", async () => {
+    sembrarTrabajo({ suspendedAt: new Date() });
+    expect(await reservarTurno(entrada({ proyectoId: "pr-1" }))).toEqual({ ok: false, error: M.enlaceDelTrabajo });
+    expect(await reservarTurno(entrada({ proyectoId: "no-existe" }))).toEqual({ ok: false, error: M.enlaceDelTrabajo });
+  });
+
+  it("al reprogramar respeta el mismo tope", async () => {
+    sembrarTrabajo();
+    const r = await reservarTurno(entrada({ proyectoId: "pr-1" }));
+    if (!r.ok) throw new Error("no reservó");
+    const turno = { ...(B.datos.fotofficeTurno[0] as never as Parameters<typeof reprogramarTurno>[0]), cancelado: false, proyectoId: "pr-1" };
+    expect(await reprogramarTurno(turno, TIPO, AJUSTES_TURNOS_DE_FABRICA, ar("2026-11-23T10:00"), [], AHORA)).toEqual({ ok: false, error: M.fueraDelTope });
+    expect(await reprogramarTurno(turno, TIPO, AJUSTES_TURNOS_DE_FABRICA, ar("2026-11-16T10:00"), [], AHORA)).toEqual({ ok: true });
+    expect((B.datos.fotofficeCita[0].startAt as Date).toISOString()).toBe(ar("2026-11-16T10:00").toISOString());
   });
 });
