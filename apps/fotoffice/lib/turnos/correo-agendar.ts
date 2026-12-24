@@ -15,6 +15,8 @@ export type DatosCorreoAgendar = {
   recordatorio: boolean;
   /** "WhatsApp 341…" o null. */
   contacto: string | null;
+  /** Logo del estudio (https), arriba y centrado; null = sin logo. */
+  logoUrl?: string | null;
 };
 
 function escapar(t: string): string {
@@ -31,7 +33,9 @@ export function correoParaAgendar(d: DatosCorreoAgendar): { subject: string; tex
   const contacto = d.contacto ? `Cualquier duda, escribinos: ${d.contacto}.` : null;
 
   const text = [hola, "", intro, ...(tope ? ["", tope] : []), "", `Agendá acá: ${d.url}`, ...(contacto ? ["", contacto] : []), "", "¡Gracias!", d.estudio].join("\n");
+  const logo = d.logoUrl && /^https:\/\//.test(d.logoUrl) ? d.logoUrl : null;
   const html = [
+    logo ? `<p style="margin:0 0 20px;text-align:center"><img src="${escapar(logo)}" alt="${escapar(d.estudio)}" width="88" height="88" style="display:inline-block;width:88px;height:88px;border:0"></p>` : "",
     `<p style="margin:0 0 12px">${escapar(hola)}</p>`,
     `<p style="margin:0 0 12px">${escapar(intro)}</p>`,
     tope ? `<p style="margin:0 0 12px">${escapar(tope)}</p>` : "",

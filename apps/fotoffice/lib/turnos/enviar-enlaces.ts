@@ -63,7 +63,7 @@ export async function enviarEnlacesParaAgendar(workspaceId: string, ahora: Date,
   if (pendientes.length === 0) return { enviados: 0, fallidos: 0 };
 
   const [branding, sender] = await Promise.all([
-    prisma.fotofficeWorkspaceBranding.findUnique({ where: { workspaceId }, select: { commercialName: true, whatsapp: true, phone: true } }),
+    prisma.fotofficeWorkspaceBranding.findUnique({ where: { workspaceId }, select: { commercialName: true, whatsapp: true, phone: true, logoUrl: true } }),
     loadWorkspaceSender(workspaceId),
   ]);
   const workspace = branding?.commercialName?.trim() ? null : await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } });
@@ -90,7 +90,7 @@ export async function enviarEnlacesParaAgendar(workspaceId: string, ahora: Date,
       const marca = await prisma.fotofficeProcessedEvent.createMany({ data: [{ journeyId: j.id, event: hecho, sourceRef: "correo" }], skipDuplicates: true });
       if (marca.count === 0) continue;
       const nombre = (cliente.firstName as string | null)?.trim() || (cliente.businessName as string | null)?.trim() || "";
-      const correo = correoParaAgendar({ estudio, nombre, url, tope: trabajo.tope, recordatorio, contacto });
+      const correo = correoParaAgendar({ estudio, nombre, url, tope: trabajo.tope, recordatorio, contacto, logoUrl: (branding?.logoUrl as string | null | undefined) ?? null });
       const r = await mandar({ to: email, ...correo, sender, idempotencyKey: `agendar-sesion:${j.id}:${hecho}` });
       if (r.status === "SENT") {
         total.enviados++;

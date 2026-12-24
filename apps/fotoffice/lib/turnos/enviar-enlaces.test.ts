@@ -29,7 +29,7 @@ function cartero(estado: "SENT" | "FAILED" = "SENT") {
 
 /** Sesión pre-XV (fiesta 20/03/2027) creada el 25/12, cliente con correo. */
 function sembrar(over: { recorrido?: Record<string, unknown>; proyecto?: Record<string, unknown>; cliente?: Record<string, unknown> } = {}) {
-  B.agregar("fotofficeWorkspaceBranding", { id: "b1", workspaceId: WS, publicSlug: "dnx-estudio", commercialName: "DNX Estudio", whatsapp: "3415550000" });
+  B.agregar("fotofficeWorkspaceBranding", { id: "b1", workspaceId: WS, publicSlug: "dnx-estudio", commercialName: "DNX Estudio", whatsapp: "3415550000", logoUrl: "https://cdn.test/logo.png" });
   B.agregar("fotofficeCircuit", { id: "c1", workspaceId: WS, name: "Sesión", kind: "TRABAJO" });
   B.agregar("fotofficeStage", { id: "s1", circuitId: "c1", name: "Preparar", order: 0 });
   B.agregar("fotofficeStageTaskTemplate", { id: "t1", stageId: "s1", title: "Recordar", days: 12, order: 0, ancla: "CITA" });
@@ -53,6 +53,7 @@ describe("correo para agendar la sesión", () => {
     expect(c.enviados[0].text).toContain("hasta el domingo, 7 de marzo");
     expect(c.enviados[0].text).toMatch(/\/w\/dnx-estudio\/turnos\?trabajo=pr1\./);
     expect(c.enviados[0].text).toContain("WhatsApp 3415550000");
+    expect((c.enviados[0] as Correo & { html: string }).html).toContain('<img src="https://cdn.test/logo.png" alt="DNX Estudio"');
     expect(B.datos.fotofficeProcessedEvent).toMatchObject([{ journeyId: "j1", event: HECHO_ENLACE }]);
     expect(await enviarEnlacesParaAgendar(WS, AHORA, c.mandar)).toEqual({ enviados: 0, fallidos: 0 });
   });
