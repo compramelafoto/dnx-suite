@@ -86,6 +86,41 @@ describe("guardarVideosEnCarpeta", () => {
     expect(escritos.get("uno.mp4")).toBe("copia buena");
   });
 
+  describe("si el disco se llena, lo explica en español", () => {
+    const guardarSinLugar = async (bytes?: number) => {
+      vi.stubGlobal("fetch", vi.fn(async () => new Response("x", bytes ? { headers: { "content-length": String(bytes) } } : undefined)));
+      const carpeta: CarpetaDestino = {
+        name: "PENDRIVE",
+        async getFileHandle(_nombre, o) {
+          if (!o?.create) throw new DOMException("no está", "NotFoundError");
+          return {
+            async createWritable() {
+              return new WritableStream<Uint8Array>({
+                write() { throw new DOMException("The operation failed because it would cause the application to exceed its storage quota.", "QuotaExceededError"); },
+              }) as unknown as FileSystemWritableFileStream;
+            },
+          };
+        },
+      };
+      return (await guardarVideosEnCarpeta(carpeta, [{ id: "g1", nombre: "uno.mp4" }], async (id) => id, () => {})).fallidos[0].error;
+    };
+
+    it("un video de más de 4 GB: dice el peso y avisa del pendrive FAT32", async () => {
+      const error = await guardarSinLugar(6.5 * 1024 ** 3);
+      expect(error).toContain("no entró en el disco o pendrive: pesa 6,5 GB.");
+      expect(error).toContain("FAT32");
+      expect(error).not.toContain("quota");
+    });
+    it("un video chico: no menciona FAT32", async () => {
+      expect(await guardarSinLugar(1024 ** 3)).toBe("no entró en el disco o pendrive: pesa 1,0 GB. Liberá espacio o elegí otra carpeta.");
+    });
+    it("sin saber el peso, no lo inventa", async () => {
+      const error = await guardarSinLugar();
+      expect(error).toContain("no entró en el disco o pendrive. Liberá espacio");
+      expect(error).toContain("FAT32");
+    });
+  });
+
   it("los nombres repetidos no se pisan", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("x")));
     const { carpeta, escritos } = carpetaFalsa();

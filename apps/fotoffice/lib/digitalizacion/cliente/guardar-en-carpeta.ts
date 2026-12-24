@@ -28,6 +28,23 @@ export function nombresSinRepetir(nombres: readonly string[]): string[] {
   });
 }
 
+const GB = 1024 ** 3;
+
+/**
+ * El navegador avisa el disco lleno en inglés y sin decir qué hacer («exceed its storage quota»).
+ * Un pendrive FAT32 puede dar lo mismo aunque tenga lugar: no acepta archivos de más de 4 GB.
+ */
+function mensajeDeError(e: unknown, totalBytes: number | null): string {
+  if ((e as { name?: string } | null)?.name === "QuotaExceededError") {
+    const peso = totalBytes ? `: pesa ${(totalBytes / GB).toFixed(1).replace(".", ",")} GB` : "";
+    const fat32 = totalBytes === null || totalBytes >= 4 * GB
+      ? " Si es un pendrive con lugar de sobra, puede ser su formato: FAT32 no acepta archivos de más de 4 GB."
+      : "";
+    return `no entró en el disco o pendrive${peso}. Liberá espacio o elegí otra carpeta.${fat32}`;
+  }
+  return e instanceof Error ? e.message : "No se pudo guardar.";
+}
+
 export async function guardarVideosEnCarpeta(
   carpeta: CarpetaDestino,
   videos: readonly { id: string; nombre: string }[],
@@ -41,11 +58,12 @@ export async function guardarVideosEnCarpeta(
     let escritor: FileSystemWritableFileStream | null = null;
     // Si ya había un archivo con ese nombre (un reintento), una copia cortada no lo puede borrar.
     let existia = false;
+    let totalBytes: number | null = null;
     try {
       const res = await fetch(await urlDe(videos[i].id));
       if (!res.ok || !res.body) throw new Error(`El almacenamiento respondió ${res.status}.`);
       const largo = Number(res.headers.get("content-length"));
-      const totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
+      totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
       let bytes = 0;
       alAvance({ video: i + 1, total: videos.length, bytes, totalBytes });
       existia = await carpeta.getFileHandle(nombre).then(() => true, () => false);
@@ -66,7 +84,7 @@ export async function guardarVideosEnCarpeta(
         // vacío que creamos recién; una copia buena de una pasada anterior queda.
         if (!existia) { try { await carpeta.removeEntry?.(nombre); } catch { /* no se pudo: queda vacío */ } }
       }
-      r.fallidos.push({ nombre, error: e instanceof Error ? e.message : "No se pudo guardar." });
+      r.fallidos.push({ nombre, error: mensajeDeError(e, totalBytes) });
     }
   }
   return r;
