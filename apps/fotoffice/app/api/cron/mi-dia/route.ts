@@ -4,6 +4,7 @@ import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
 import { enviarResumenes } from "@/lib/mi-dia/telegram";
+import { enviarEnlacesParaAgendar } from "@/lib/turnos/enviar-enlaces";
 import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 import { sanitizeError } from "@/lib/payments/connect/log";
 
@@ -21,15 +22,15 @@ function autorizado(request: Request): boolean {
 
 /**
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
- * primero crea y reubica las tareas (`sincronizarTareas`) y después manda por Telegram el resumen a
- * quien empezó su horario. Un espacio que falla no frena a los demás. Devuelve sólo contadores.
+ * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
+ * clientes que todavía no la eligieron y después manda por Telegram el resumen a quien empezó su horario. Un espacio que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
   if (!autorizado(request)) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -53,6 +54,15 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] falló la sincronización de tareas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // El correo con el enlace para agendar la sesión (y el recordatorio), ver `lib/turnos/enviar-enlaces.ts`.
+    try {
+      const e = await enviarEnlacesParaAgendar(espacio.workspaceId, ahora);
+      reporte.enlaces += e.enviados;
+      reporte.fallidos += e.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los enlaces para agendar de un espacio", { detalle: sanitizeError(error) });
     }
     try {
       const r = await enviarResumenes(espacio.workspaceId, ahora);
