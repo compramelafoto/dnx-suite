@@ -3,13 +3,10 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import dynamic from "next/dynamic";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import Textarea from "@/components/ui/Textarea";
 import { renderTemplate } from "@/lib/email-marketing/render-template";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
 
 type Campaign = {
   id: number;
@@ -416,17 +413,18 @@ export default function CampaignEditPage() {
           </div>
 
           <div className="space-y-4">
-            <label className="block text-sm font-medium text-gray-700">
-              Editor HTML. Variables: firstName, lastName, email, workspaceName, role, referralCode, unsubscribeUrl (con doble llave)
-            </label>
-            <div className="border rounded-lg overflow-hidden" style={{ minHeight: 300 }}>
-              <MonacoEditor
-                height="300px"
-                defaultLanguage="html"
+            <div>
+              <label htmlFor="campaign-html" className="block text-sm font-medium text-gray-700 mb-1">
+                Editor HTML. Variables: firstName, lastName, email, workspaceName, role, referralCode, unsubscribeUrl (con doble llave)
+              </label>
+              {/* Cuadro común a propósito: Monaco se baja de un CDN que la CSP del sitio no permite y nunca cargaba. */}
+              <Textarea
+                id="campaign-html"
                 value={html}
-                onChange={(v) => setHtml(v ?? "")}
-                theme="vs-light"
-                options={{ minimap: { enabled: false } }}
+                onChange={(e) => setHtml(e.target.value)}
+                className="font-mono text-xs"
+                style={{ minHeight: 300 }}
+                spellCheck={false}
               />
             </div>
             <div>
