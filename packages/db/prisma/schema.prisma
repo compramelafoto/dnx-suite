@@ -7998,6 +7998,8 @@ model Workspace {
   fotofficeInformesAjustes       FotofficeInformesAjustes?
   fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
   fotofficeRolesEquipo           FotofficeRolEquipo[]
+  fotofficeTarjetasAjustes       FotofficeTarjetasAjustes?
+  fotofficeTarjetasArmados       FotofficeTarjetasArmado[]
   fotofficeTareasFijas           FotofficeTareaFija[]
   fotofficeTelegramPersonas      FotofficeTelegramPersona[]
   fotofficeMiDiaResumenes        FotofficeMiDiaResumen[]
@@ -23143,6 +23145,7 @@ model FotofficeProyecto {
   adjuntos      FotofficeProyectoAdjunto[]
   planes        FotofficeProyectoEtapaPlan[]
   citas         FotofficeCita[]
+  tarjetas      FotofficeTarjetasArmado?
   galerias      FotofficeGaleria[]
   preparacionesImpresion FotofficePreparacionImpresion[]
 
@@ -31802,4 +31805,49 @@ model FotofficeMiDiaResumen {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId, fecha])
+}
+
+/// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.
+model FotofficeTarjetasAjustes {
+  workspaceId String   @unique
+  /// Apagado, no se arma nada ni se muestra la tarjeta en la ficha del trabajo.
+  encendido   Boolean  @default(false)
+  /// El circuito de los trabajos de tarjetas (FotofficeCircuit.id, sin relación).
+  circuitId   String?
+  /// Quiénes pueden aprobar (User.id, sin relación): alcanza con uno.
+  aprobadores Int[]    @default([])
+  /// El laboratorio que se ofrece al enviar (FotofficeProveedor.id, sin relación).
+  proveedorId String?
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Un juego de 10 tarjetas souvenir de un trabajo: lo propone FOTOFFICE y lo aprueba una persona.
+model FotofficeTarjetasArmado {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  proyectoId        String    @unique
+  /// De qué selección salió (FotofficeGaleriaCliente.id, sin relación).
+  galeriaClienteId  String
+  /// Las fotos elegidas por el cliente al armarlo: si cambian, la pantalla avisa.
+  huella            String
+  /// `[{ fotoId, encuadre: { zoom, x, y }, revisar }]`: 10, en orden, dos por hoja.
+  piezas            Json
+  nombre            String?
+  cantidad          Int       @default(60)
+  /// PARA_APROBAR | APROBADO | ENVIANDO | ENVIADO (CHECK).
+  estado            String    @default("PARA_APROBAR")
+  /// Sube con cada cambio: se aprueba lo que se vio.
+  version           Int       @default(0)
+  aprobadoPorUserId Int?
+  aprobadoAt        DateTime?
+  enviadoAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proyecto  FotofficeProyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado])
 }
