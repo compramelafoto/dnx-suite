@@ -68,6 +68,7 @@ describe("mensajes para Belén", () => {
   it("solo Belén lo ve siempre; Daniel para probar; el resto nada", () => {
     expect(quienVe(" BelenFister@gmail.com ")).toBe("belen");
     expect(quienVe("dnxfotografia@gmail.com")).toBe("prueba");
+    expect(quienVe("Cuart.Daniel@gmail.com")).toBe("prueba");
     expect(quienVe("otra@gmail.com")).toBeNull();
     expect(quienVe(null)).toBeNull();
   });
