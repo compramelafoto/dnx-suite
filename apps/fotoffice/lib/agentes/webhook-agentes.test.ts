@@ -353,13 +353,13 @@ describe("procesarUpdateAgentes", () => {
       expect(api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "Esa nota ya no está pendiente (se publicó o se descartó)." }) }]);
     });
 
-    it("una respuesta a un mensaje que no está en el registro: «No encontré esa propuesta.»", async () => {
+    it("una respuesta de una persona a un mensaje que no está en el registro (p. ej. su resumen de «Mi día»): silencio", async () => {
       equipo();
       const { api, d } = conResponsable();
       await procesarUpdateAgentes(canal, responde("900", "78"), d);
       expect(d.corregirPorId).not.toHaveBeenCalled();
       expect(d.corregir).not.toHaveBeenCalled();
-      expect(api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "No encontré esa propuesta." }) }]);
+      expect(api.llamadas).toHaveLength(0);
     });
 
     it("Cami, que no es la responsable, toca «Publicar»: no hace nada y se lo dice", async () => {
@@ -389,18 +389,32 @@ describe("procesarUpdateAgentes", () => {
       expect(d.descartar).toHaveBeenCalledWith(ID);
     });
 
-    it("con el interruptor apagado o si Sabi ya no es del equipo, tampoco puede", async () => {
+    it("con el interruptor apagado, el chat de una persona queda en silencio total, como hoy", async () => {
       equipo({ encendido: false });
-      const apagado = conResponsable();
-      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), apagado.d);
-      expect(apagado.d.publicar).not.toHaveBeenCalled();
-      expect(String(apagado.api.llamadas[0]!.cuerpo.text)).toBe("Esto ya no está a tu cargo.");
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      await procesarUpdateAgentes(canal, responde("900", "78"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
 
-      B.vaciar();
+    it("si Sabi ya no es del equipo, no puede", async () => {
       equipo({ sabiMiembro: false });
-      const fuera = conResponsable();
-      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), fuera.d);
-      expect(fuera.d.publicar).not.toHaveBeenCalled();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(String(api.llamadas[0]!.cuerpo.text)).toBe("Esto ya no está a tu cargo.");
+    });
+
+    it("una respuesta sin remitente (deId null) desde el chat de una persona se ignora", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, { ...responde("900", "77"), deId: null }, d);
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
     });
 
     it("un chat que no es de nadie se ignora sin contestar", async () => {

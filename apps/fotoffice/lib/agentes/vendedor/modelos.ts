@@ -489,7 +489,7 @@ export async function loContestoYo(hiloId: string, deps: DepsModelos = {}): Prom
   const entranteId =
     propuesta?.entranteId ??
     (await prisma.dnxVendedorCorreo.findFirst({ where: { hiloId: h.id, direccion: "ENTRADA" }, orderBy: { creadoEn: "desc" }, select: { id: true } }))?.id;
-  if (!entranteId) return { ok: false, texto: "No encuentro el correo del contacto para reenviártelo." };
+  if (!entranteId) return { ok: false, texto: "No encuentro el correo del contacto para reenviarlo." };
 
   const toma = await prisma.dnxVendedorHilo.updateMany({
     where: { id: h.id, estado: "ESPERA_DANIEL" },
@@ -503,9 +503,9 @@ export async function loContestoYo(hiloId: string, deps: DepsModelos = {}): Prom
       where: { id: h.id, estado: "RESPONDIO", modoManual: true },
       data: { estado: "ESPERA_DANIEL", modoManual: false, propuesta: propuesta ?? Prisma.DbNull },
     });
-    return { ok: false, texto: "No pude reenviártelo a Gmail. Probá de nuevo en un rato." };
+    return { ok: false, texto: "No pude reenviarlo a Gmail. Probá de nuevo en un rato." };
   }
-  return { ok: true, texto: `🙋 Te lo reenvié a ${CASILLA_DANIEL}: contestá desde ahí. El hilo queda en manual.` };
+  return { ok: true, texto: `🙋 Lo reenvié a ${CASILLA_DANIEL}: se contesta desde ahí. El hilo queda en manual.` };
 }
 
 // --- Botones ----------------------------------------------------------------------------------

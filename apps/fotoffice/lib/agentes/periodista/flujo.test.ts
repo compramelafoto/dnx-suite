@@ -430,6 +430,19 @@ describe("corregirPropuestaPorId", () => {
     expect((await filas())[0]).toMatchObject({ correcciones: 1, telegramMessageId: "702" });
   });
 
+  it("si Telegram no acepta la versión nueva, se lo avisa al chat que pidió la corrección", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const base = d.fetch;
+    // Rechaza sólo el mensaje con botones (la versión nueva); los avisos sí salen.
+    const rechazaPropuesta = (async (url: string, init?: RequestInit) =>
+      String(init?.body ?? "").includes("reply_markup") ? new Response(JSON.stringify({ ok: false, description: "Bad Request" }), { status: 400 }) : base(url, init)) as typeof fetch;
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, fetch: rechazaPropuesta, chat: SABI });
+    expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje." });
+    const avisos = api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => [l.cuerpo.chat_id, String(l.cuerpo.text)]);
+    expect(avisos.at(-1)).toEqual(["900", "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje."]);
+  });
+
   it("sin chat (desde «Mi día») la versión nueva va a quien responde hoy, sin avisos intermedios", async () => {
     const id = await propuestaCreada();
     const { d, api } = deps([respuesta(reescrita)]);

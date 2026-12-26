@@ -1,4 +1,5 @@
 import "server-only";
+import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
 import { vincularPersona } from "@/lib/mi-dia/telegram";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import {
@@ -35,8 +36,10 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
- * una persona del equipo, sólo lo del agente del que hoy es responsable (si no, «Esto ya no está a
- * tu cargo.»). A cualquier otro chat, silencio. Toda respuesta va al chat que escribió. Nunca lanza.
+ * una persona del equipo, con el interruptor encendido, sólo lo del agente del que hoy es
+ * responsable (si no, «Esto ya no está a tu cargo.»); su respuesta a un mensaje que no es de un
+ * agente (p. ej. al resumen de «Mi día») se ignora. A cualquier otro chat, silencio. Toda respuesta
+ * va al chat que escribió. Nunca lanza.
  */
 
 /** Lo que tiene que poder hacer el agente de Saludos (llega en una tarea posterior: se inyecta). */
@@ -105,10 +108,12 @@ async function esDelVendedor(messageId: string, deps: DepsWebhookAgentes): Promi
 async function quienEscribe(canal: CanalAgentes, chatId: string | null, deId: string | null): Promise<Quien | null> {
   if (esDelChatVinculado(canal, chatId, deId)) return { esDaniel: true, userId: null };
   // Una persona escribe desde su chat privado: el chat es ella.
-  if (!chatId || (deId !== null && deId !== chatId)) return null;
+  if (!chatId || deId !== chatId) return null;
   try {
     const p = await personaDelChat(chatId);
-    return p ? { esDaniel: false, ...p } : null;
+    // Con el interruptor apagado, el chat de una persona sólo recibe su resumen de «Mi día»: silencio, como siempre.
+    if (!p || !(await leerAjustesMiDia(p.workspaceId)).agentesEncendido) return null;
+    return { esDaniel: false, ...p };
   } catch {
     console.error("[agentes] no se pudo saber de quién es un chat", { codigo: "INTERNO" });
     return null;
@@ -146,7 +151,8 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
   const decir = (texto: string) => mandarMensaje(chat.token, chat.chatId, escaparHtml(texto), null, deps);
   const reg = await registrado(chat.chatId, update.respondeA);
   if (!reg) {
-    if (!quien.esDaniel) return void (await decir(TEXTOS_WEBHOOK_AGENTES.sinRegistro));
+    // Una persona puede estar respondiendo a su resumen de «Mi día»: silencio.
+    if (!quien.esDaniel) return;
     // Mensajes de antes del registro, en el chat de Daniel: como siempre, por el número de mensaje.
     if (await esDelVendedor(update.respondeA, deps)) {
       await (deps.vendedor?.corregir ?? corregirVendedor)(update.respondeA, update.texto, deps.vendedor?.modelos);

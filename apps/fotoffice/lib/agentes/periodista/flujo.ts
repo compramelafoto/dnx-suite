@@ -666,7 +666,11 @@ export async function corregirPropuestaPorId(propuestaId: string, pedido: string
       },
     });
     if (messageId) return { ok: true, texto: `✍️ Versión ${version + 1} lista.` };
-    if (destino) return { ok: true, texto: "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje." };
+    if (destino) {
+      const texto = "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje.";
+      if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, texto, null, deps);
+      return { ok: true, texto };
+    }
     return { ok: true, texto: "Guardé la versión nueva en el borrador." };
   } catch (e) {
     registrar("corregirPropuesta", e);
