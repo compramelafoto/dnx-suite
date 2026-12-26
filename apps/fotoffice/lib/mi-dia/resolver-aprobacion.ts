@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
-import { tokenAgentes, cambiarBotones } from "../agentes/canal";
+import { cambiarBotones, chatDePersona, tokenAgentes } from "../agentes/canal";
 import { TEXTO_YA_RESUELTA, type Agente } from "../agentes/catalogo";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { corregirPropuestaPorId, descartarPropuesta, publicarPropuesta } from "../agentes/periodista/flujo";
@@ -10,6 +10,7 @@ import { corregirVendedorPorId, procesarBotonVendedor } from "../agentes/vendedo
 import type { ResolverSaludo } from "../agentes/webhook-agentes";
 import type { DepsTelegramApi } from "../telegram/api";
 import { aprobacionesDe, type QuienAprueba } from "./aprobaciones";
+import { nombreDe } from "./nombre";
 import type { ItemAprobacion } from "./vista";
 
 /**
@@ -81,22 +82,30 @@ async function sacarBotones(workspaceId: string, p: PedidoAprobacion, telegram: 
   }
 }
 
-async function ejecutar(userId: number, p: PedidoAprobacion, pedido: string, deps: DepsResolver): Promise<ResultadoAprobacion> {
+async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, deps: DepsResolver): Promise<ResultadoAprobacion> {
   const { id, accion } = p;
+  const { workspaceId, userId } = ctx;
+  // La versión corregida vuelve a quien corrige (su Telegram, o sólo «Mi día»), no a la responsable:
+  // quien corrige puede ser el respaldo, con lo vencido o lo que no tiene responsable.
+  const destino = () => chatDePersona(workspaceId, userId);
   switch (p.tipo) {
     case "NOTA":
-      if (accion === "CORREGIR") return (deps.corregirNota ?? corregirPropuestaPorId)(id, pedido);
+      if (accion === "CORREGIR") return (deps.corregirNota ?? corregirPropuestaPorId)(id, pedido, { destino });
       return accion === "APROBAR" ? (deps.publicar ?? publicarPropuesta)(id) : (deps.descartar ?? descartarPropuesta)(id);
     case "MODELO":
     case "RESPUESTA": {
       const esModelo = p.tipo === "MODELO";
-      if (accion === "CORREGIR") return (deps.corregirVendedor ?? corregirVendedorPorId)(esModelo ? "MODELO" : "HILO", id, pedido);
+      if (accion === "CORREGIR") return (deps.corregirVendedor ?? corregirVendedorPorId)(esModelo ? "MODELO" : "HILO", id, pedido, { destino });
+      if (esModelo && accion === "APROBAR") {
+        return (deps.botonVendedor ?? procesarBotonVendedor)({ accion: "APROBAR", id, aprobadoPor: await nombreDe(workspaceId, userId) });
+      }
       // En una respuesta, aprobar es «Enviar» y descartar es «Lo contesto yo».
-      const boton = accion === "APROBAR" ? (esModelo ? "APROBAR" : "ENVIAR") : esModelo ? "DESCARTAR" : "YO";
+      const boton = accion === "APROBAR" ? "ENVIAR" : esModelo ? "DESCARTAR" : "YO";
       return (deps.botonVendedor ?? procesarBotonVendedor)({ accion: boton, id });
     }
     case "SALUDO":
-      return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: accion === "CORREGIR" ? pedido : undefined });
+      if (accion === "CORREGIR") return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido }, { destino });
+      return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: undefined });
   }
 }
 
@@ -114,7 +123,7 @@ export async function resolverAprobacion(
   const pedido = p.pedido?.trim() ?? "";
   if (p.accion === "CORREGIR" && !pedido) return { ok: false, texto: FALTA_PEDIDO };
 
-  const r = await ejecutar(ctx.userId, p, pedido, deps);
+  const r = await ejecutar(ctx, p, pedido, deps);
   // Al corregir, los botones viejos los saca la corrección, que además manda la versión nueva.
   if (r.ok && p.accion !== "CORREGIR") await sacarBotones(ctx.workspaceId, p, deps.telegram ?? {});
   return r;

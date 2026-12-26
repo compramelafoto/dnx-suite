@@ -90,6 +90,27 @@ describe("resolverSaludo", () => {
     expect(B.datos.fotofficeAgenteMensaje).toContainEqual(expect.objectContaining({ refId: "s1", chatId: "901", messageId: 88, tipo: "PROPUESTA" }));
   });
 
+  it("corregir con `destino` (desde «Mi día»): la versión nueva va a ese chat y no al de la responsable", async () => {
+    const sinChat = { redactar, telegram: { fetch: api.f }, ahora: () => AHORA };
+    const r = await resolverSaludo("s1", "CORREGIR", { userId: 2, pedido: "más corto" }, { ...sinChat, destino: async () => ({ token: TOKEN, chatId: "555" }) });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.map((l) => [l.metodo, l.cuerpo.chat_id])).toEqual([["editMessageReplyMarkup", "901"], ["sendMessage", "555"]]);
+  });
+
+  it("corregir con `destino` null: la versión nueva queda sólo en «Mi día»", async () => {
+    // Sin `destino`, la versión iría al chat de siempre (el de Daniel).
+    const { escribirCanal, CLAVE_CANAL_AGENTES } = await import("../canal-reglas");
+    B.agregar("systemSettings", {
+      key: CLAVE_CANAL_AGENTES,
+      value: escribirCanal({ botId: "1", botUsername: "bot", chatId: "777", chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
+    });
+    const sinChat = { redactar, telegram: { fetch: api.f }, ahora: () => AHORA };
+    const r = await resolverSaludo("s1", "CORREGIR", { userId: 2, pedido: "más corto" }, { ...sinChat, destino: async () => null });
+    expect(r.ok).toBe(true);
+    expect(saludo()).toMatchObject({ texto: "¡Feliz cumple, Orne! Versión más corta.", correcciones: 1 });
+    expect(api.llamadas.map((l) => l.metodo)).toEqual(["editMessageReplyMarkup"]);
+  });
+
   it("corregir sin pedido no hace nada", async () => {
     expect(await resolverSaludo("s1", "CORREGIR", { userId: CAMI, pedido: "  " }, deps())).toMatchObject({ ok: false });
     expect(redactar).not.toHaveBeenCalled();

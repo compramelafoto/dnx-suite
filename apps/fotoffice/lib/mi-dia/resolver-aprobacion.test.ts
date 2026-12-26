@@ -24,6 +24,7 @@ vi.mock("@/lib/blog/admin-queries", () => ({
 vi.mock("@/lib/blog/storage", () => ({ uploadBlogImage: async () => ({ ok: false, error: "no se usa" }) }));
 
 const { resolverAprobacion } = await import("./resolver-aprobacion");
+const { resolverSaludo } = await import("../agentes/saludos/resolver");
 const { publicarPropuesta } = await import("../agentes/periodista/flujo");
 const { procesarUpdateAgentes } = await import("../agentes/webhook-agentes");
 
@@ -108,8 +109,30 @@ describe("resolverAprobacion: nota del Periodista", () => {
     nota();
     const corregirNota = vi.fn(async () => ({ ok: true, texto: "✍️ Versión 2 lista." }));
     expect(await resolver(pedirNota("CORREGIR", "  Más corta  "), SABI, { corregirNota })).toEqual({ ok: true, texto: "✍️ Versión 2 lista." });
-    expect(corregirNota).toHaveBeenCalledWith(NOTA, "Más corta");
+    expect(corregirNota).toHaveBeenCalledWith(NOTA, "Más corta", { destino: expect.any(Function) });
     expect(api.llamadas).toEqual([]);
+  });
+
+  it("si corrige el respaldo (nota vencida), la versión nueva va a su Telegram y no al de la responsable", async () => {
+    nota();
+    // Con 24 horas de plazo, la nota creada a las 14:00 del 22/12 está vencida al otro día.
+    const despues = new Date("2026-12-23T15:00:00.000Z");
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: DANIEL, chatId: "555" });
+    const corregirNota = vi.fn(async () => ({ ok: true, texto: "✍️ Versión 2 lista." }));
+    await resolverAprobacion(ctx(DANIEL), pedirNota("CORREGIR", "Más corta"), despues, { corregirNota, telegram: { fetch: api.f } });
+    const [, , deps] = corregirNota.mock.calls[0] as unknown as [string, string, { destino: () => Promise<unknown> }];
+    expect(await deps.destino()).toEqual({ token: TOKEN, chatId: "555" });
+  });
+
+  it("si el respaldo no tiene Telegram, la versión nueva queda sólo en «Mi día»", async () => {
+    nota();
+    const despues = new Date("2026-12-23T15:00:00.000Z");
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    const corregirNota = vi.fn(async () => ({ ok: true, texto: "✍️ Versión 2 lista." }));
+    await resolverAprobacion(ctx(DANIEL), pedirNota("CORREGIR", "Más corta"), despues, { corregirNota, telegram: { fetch: api.f } });
+    const [, , deps] = corregirNota.mock.calls[0] as unknown as [string, string, { destino: () => Promise<unknown> }];
+    expect(await deps.destino()).toBeNull();
   });
 
   it("publicada desde Telegram: «Ya estaba resuelta.» y no repite la acción", async () => {
@@ -179,7 +202,14 @@ describe("resolverAprobacion: Vendedor", () => {
     const botonVendedor = vi.fn(async () => ({ ok: true, texto: "ok" }));
     await resolver(pedir("MODELO", "APROBAR"), DANIEL, { botonVendedor });
     await resolver(pedir("MODELO", "DESCARTAR"), DANIEL, { botonVendedor });
-    expect(botonVendedor.mock.calls.map((c) => c[0 as never])).toEqual([{ accion: "APROBAR", id: "mo1" }, { accion: "DESCARTAR", id: "mo1" }]);
+    expect(botonVendedor.mock.calls.map((c) => c[0 as never])).toEqual([{ accion: "APROBAR", id: "mo1", aprobadoPor: "Daniel" }, { accion: "DESCARTAR", id: "mo1" }]);
+  });
+
+  it("aprobar un modelo desde «Mi día» guarda el nombre de quien lo aprobó, no siempre «DANIEL»", async () => {
+    B.agregar("fotofficeAgenteResponsable", { id: "r3", workspaceId: WS, agente: "VENDEDOR", userId: SABI, plazoHoras: null });
+    const r = await resolver(pedir("MODELO", "APROBAR"), SABI);
+    expect(r.ok).toBe(true);
+    expect(B.datos.dnxVendedorModelo.find((m) => m.id === "mo1")).toMatchObject({ estado: "APROBADO", aprobadoPor: "Sabina" });
   });
 
   it("respuesta: aprobar es «Enviar», descartar es «Lo contesto yo», y saca los botones del hilo", async () => {
@@ -194,7 +224,21 @@ describe("resolverAprobacion: Vendedor", () => {
     const corregirVendedor = vi.fn(async () => ({ ok: true, texto: "✍️ Versión nueva lista." }));
     await resolver(pedir("MODELO", "CORREGIR", "corto"), DANIEL, { corregirVendedor });
     await resolver(pedir("RESPUESTA", "CORREGIR", "amable"), DANIEL, { corregirVendedor });
-    expect(corregirVendedor.mock.calls).toEqual([["MODELO", "mo1", "corto"], ["HILO", "h1", "amable"]]);
+    expect(corregirVendedor.mock.calls).toEqual([
+      ["MODELO", "mo1", "corto", { destino: expect.any(Function) }],
+      ["HILO", "h1", "amable", { destino: expect.any(Function) }],
+    ]);
+  });
+
+  it("al corregir, la versión nueva va al Telegram de quien corrige (el respaldo), no al de la responsable", async () => {
+    B.agregar("fotofficeAgenteResponsable", { id: "r3", workspaceId: WS, agente: "VENDEDOR", userId: SABI, plazoHoras: null });
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: DANIEL, chatId: "555" });
+    const corregirVendedor = vi.fn(async () => ({ ok: true, texto: "✍️ Versión nueva lista." }));
+    // Con 48 horas de plazo, el modelo de hoy está vencido en tres días: ya le toca al respaldo.
+    await resolverAprobacion(ctx(DANIEL), pedir("MODELO", "CORREGIR", "corto"), new Date("2026-12-25T15:00:00.000Z"), { corregirVendedor, telegram: { fetch: api.f } });
+    const [, , , deps] = corregirVendedor.mock.calls[0] as unknown as [string, string, string, { destino: () => Promise<unknown> }];
+    expect(await deps.destino()).toEqual({ token: TOKEN, chatId: "555" });
   });
 
   it("modelo o respuesta ya resueltos: «Ya estaba resuelta.»", async () => {
@@ -234,6 +278,18 @@ describe("resolverAprobacion: Saludos", () => {
     const saludo = vi.fn(async () => ({ ok: true, texto: "Listo", abrir: "https://wa.me/54" }));
     expect(await resolver(pedir, CAMI, { saludo })).toEqual({ ok: true, texto: "Listo", abrir: "https://wa.me/54" });
     expect(saludo).toHaveBeenCalledWith("s1", "APROBAR", { userId: CAMI, pedido: undefined });
+  });
+
+  it("si el respaldo corrige un saludo vencido, la versión nueva va a su Telegram y no al de la responsable", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: CAMI, chatId: "901" });
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: DANIEL, chatId: "555" });
+    const redactar = vi.fn(async () => ({ ok: true as const, texto: "Feliz, más corto" }));
+    const saludo: NonNullable<Parameters<typeof resolver>[2]>["saludo"] = (id, accion, d, dd) =>
+      resolverSaludo(id, accion, d, { ...dd, redactar, telegram: { fetch: api.f } });
+    const despues = new Date("2026-12-23T15:00:00.000Z");
+    const r = await resolverAprobacion(ctx(DANIEL), { ...pedir, accion: "CORREGIR", pedido: "más corto" }, despues, { saludo, telegram: { fetch: api.f } });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => l.cuerpo.chat_id)).toEqual(["555"]);
   });
 
   it("saludo ya resuelto: «Ya estaba resuelta.»", async () => {

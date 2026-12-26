@@ -234,7 +234,7 @@ describe("procesarUpdateAgentes", () => {
     it("ve:a aprueba y no toca las propuestas del Periodista", async () => {
       const { api, d } = conVendedor();
       await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`), d);
-      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO }, undefined);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO, aprobadoPor: "DANIEL" }, undefined);
       expect(d.publicar).not.toHaveBeenCalled();
       expect(d.descartar).not.toHaveBeenCalled();
       expect(d.correr).not.toHaveBeenCalled();
@@ -311,6 +311,7 @@ describe("procesarUpdateAgentes", () => {
       });
       if (o.sabiMiembro ?? true) B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
       B.agregar("workspaceMembership", { userId: CAMI, workspaceId: WS });
+      B.agregar("user", { id: CAMI, name: "Camila", email: "cami@ejemplo.com" });
       B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
       B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: CAMI, chatId: "901" });
       B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: o.responsable === undefined ? SABI : o.responsable, plazoHoras: 24 });
@@ -476,7 +477,21 @@ describe("procesarUpdateAgentes", () => {
       await procesarUpdateAgentes(canal, responde("901", "30"), d);
       expect(d.vendedor.corregirPorId).toHaveBeenCalledWith("HILO", "h1", "más corto", { chat: { token: TOKEN, chatId: "901" } });
       await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
-      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO }, undefined);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO, aprobadoPor: "Camila" }, undefined);
+    });
+
+    it("quién aprueba un modelo: «DANIEL» desde su chat, el nombre de la responsable desde el suyo", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: CAMI, plazoHoras: 48 });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "555"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:d:${MODELO}`, "901"), d);
+      expect(d.vendedor.boton.mock.calls.map((c) => c[0 as never])).toEqual([
+        { accion: "APROBAR", id: MODELO, aprobadoPor: "DANIEL" },
+        { accion: "APROBAR", id: MODELO, aprobadoPor: "Camila" },
+        { accion: "DESCARTAR", id: MODELO },
+      ]);
     });
 
     it("Saludos (sa:): por omisión usa el agente de Saludos; si se inyecta otro, lo llama", async () => {

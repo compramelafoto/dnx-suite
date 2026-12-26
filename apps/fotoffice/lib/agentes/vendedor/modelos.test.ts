@@ -417,6 +417,32 @@ describe("con responsable («Mi día»)", () => {
     expect(telegram.mensajes.slice(1)).toEqual([expect.objectContaining({ chat: "900", html: expect.stringContaining("Asunto nuevo") })]);
   });
 
+  it("por id con `destino` (el respaldo desde «Mi día»): la versión nueva va a ese chat, no al de la responsable", async () => {
+    const id = await proponer();
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    modeloClaude("Asunto nuevo");
+    const r = await M.corregirVendedorPorId("MODELO", id, "más corto", { ...deps(), destino: async () => ({ token: "tok", chatId: "555" }) });
+    expect(r.ok).toBe(true);
+    expect(telegram.mensajes.slice(1)).toEqual([expect.objectContaining({ chat: "555", html: expect.stringContaining("Asunto nuevo") })]);
+  });
+
+  it("por id con `destino` null: la versión nueva queda sólo en «Mi día»", async () => {
+    const id = await proponer();
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    modeloClaude("Asunto nuevo");
+    const r = await M.corregirVendedorPorId("MODELO", id, "más corto", { ...deps(), destino: async () => null });
+    expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva." });
+    expect(telegram.mensajes.slice(1)).toEqual([]);
+    expect(modelo(id)).toMatchObject({ asunto: "Asunto nuevo", estado: "PROPUESTO" });
+  });
+
+  it("aprobar guarda quién lo aprobó (por omisión «DANIEL»)", async () => {
+    const id = await proponer();
+    const a = await M.procesarBotonVendedor({ accion: "APROBAR", id, aprobadoPor: "Sabina" }, deps());
+    expect(a.ok).toBe(true);
+    expect(modelo(id)).toMatchObject({ estado: "APROBADO", aprobadoPor: "Sabina" });
+  });
+
   it("por id: una respuesta (hilo) también se corrige y lo que no se puede se devuelve sin mandar", async () => {
     const h = esperaDaniel({ telegramMessageId: "900" });
     respuestasClaude.push({ clase: "DELICADA", resumen: "Pide precio", quiereCapacitarse: false, respuesta: "Los precios están en la página." });

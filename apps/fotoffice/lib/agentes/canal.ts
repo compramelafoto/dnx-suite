@@ -182,6 +182,19 @@ export async function responsableVigente(workspaceId: string, agente: Agente): P
   return userId;
 }
 
+/**
+ * El Telegram de una persona del equipo para mandarle algo de un agente (p. ej. la versión que
+ * corrigió desde «Mi día»). Null si no vinculó su chat, si falta el token o si no es el espacio de
+ * los agentes (el bot vive ahí).
+ */
+export async function chatDePersona(workspaceId: string, userId: number): Promise<{ token: string; chatId: string } | null> {
+  if (workspaceId !== espacioDeLosAgentes()) return null;
+  const token = tokenAgentes();
+  if (!token) return null;
+  const persona = await prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { chatId: true } });
+  return persona?.chatId ? { token, chatId: persona.chatId } : null;
+}
+
 /** La persona del equipo que vinculó este chat privado en el espacio de los agentes (o null). */
 export async function personaDelChat(chatId: string): Promise<{ workspaceId: string; userId: number } | null> {
   const workspaceId = espacioDeLosAgentes();

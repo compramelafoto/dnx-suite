@@ -32,6 +32,8 @@ export type ResultadoResolverSaludo = { ok: boolean; texto: string; abrir?: stri
 export type DepsResolverSaludo = DepsSaludos & {
   /** El chat que escribió (Telegram): ahí va la versión corregida. Si no, al de quien responde por Saludos. */
   chat?: { token: string; chatId: string };
+  /** Desde «Mi día»: a dónde va la versión corregida (el Telegram de quien corrige; null, sólo «Mi día»). */
+  destino?: () => Promise<{ token: string; chatId: string } | null>;
   ahora?: () => Date;
 };
 
@@ -90,7 +92,7 @@ async function corregir(s: Saludo, pedidoCrudo: string, deps: DepsResolverSaludo
   if (u.count === 0) return yaResuelta();
 
   await sacarBotonesViejos(s, deps);
-  const destino = deps.chat ?? (await destinoDeSaludos(s.workspaceId));
+  const destino = deps.chat ?? (deps.destino ? await deps.destino() : await destinoDeSaludos(s.workspaceId));
   await mandarSaludo({ id: s.id, workspaceId: s.workspaceId, texto: r.texto, correcciones: s.correcciones + 1 }, datos, destino, deps.telegram);
   return { ok: true, texto: TEXTOS_SALUDO.corregido };
 }

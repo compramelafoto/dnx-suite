@@ -1,5 +1,6 @@
 import "server-only";
 import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
+import { nombreDe } from "@/lib/mi-dia/nombre";
 import { vincularPersona } from "@/lib/mi-dia/telegram";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import {
@@ -48,7 +49,7 @@ export type ResolverSaludo = (
   id: string,
   accion: "APROBAR" | "CORREGIR" | "DESCARTAR",
   d: { userId: number | null; pedido?: string },
-  deps?: { chat?: { token: string; chatId: string } },
+  deps?: { chat?: { token: string; chatId: string }; destino?: () => Promise<{ token: string; chatId: string } | null> },
 ) => Promise<{ ok: boolean; texto: string; abrir?: string }>;
 
 export type DepsWebhookAgentes = DepsCanal & {
@@ -209,7 +210,12 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
   const botonVendedor = leerBotonVendedor(update.data);
   if (botonVendedor) {
     if (botonVendedor.accion === "CORREGIR") return void (await contestar("Respondé a este mensaje con lo que querés cambiar."));
-    await terminar(await (deps.vendedor?.boton ?? procesarBotonVendedor)(botonVendedor, deps.vendedor?.modelos));
+    // Quién aprueba un modelo: Daniel desde su chat; la responsable, con su nombre, desde el suyo.
+    const b =
+      botonVendedor.accion === "APROBAR"
+        ? { ...botonVendedor, aprobadoPor: quien.esDaniel ? "DANIEL" : await nombreDe(quien.workspaceId, quien.userId) }
+        : botonVendedor;
+    await terminar(await (deps.vendedor?.boton ?? procesarBotonVendedor)(b, deps.vendedor?.modelos));
     return;
   }
 

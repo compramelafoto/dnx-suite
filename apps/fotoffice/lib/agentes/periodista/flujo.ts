@@ -579,8 +579,9 @@ export type DepsCorreccion = DepsPeriodista & {
 
 /**
  * Corrección de una propuesta: reescribe con el pedido, actualiza el borrador y manda la versión
- * nueva con botones (al mensaje anterior se le sacan). La versión nueva va al chat del pedido o, si
- * se pidió desde «Mi día», a quien hoy responde por el Periodista. Lo que no se puede hacer se
+ * nueva con botones (al mensaje anterior se le sacan). La versión nueva va al chat del pedido, a
+ * `deps.destino` (desde «Mi día», el Telegram de quien corrige) o, si no, a quien hoy responde por
+ * el Periodista. Lo que no se puede hacer se
  * devuelve en `texto` (texto plano), sin mandarlo.
  */
 export async function corregirPropuestaPorId(propuestaId: string, pedido: string, deps: DepsCorreccion = {}): Promise<ResultadoAccion> {

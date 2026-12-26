@@ -138,7 +138,11 @@ export async function proponerModelo(
 
 class YaResuelto extends Error {}
 
-export async function aprobarModelo(id: string, deps: DepsModelos = {}): Promise<Resultado> {
+/**
+ * `aprobadoPor`: quién lo aprobó, texto libre. "DANIEL" desde su chat (y por omisión); desde «Mi día»
+ * o el Telegram de la responsable, el nombre de esa persona.
+ */
+export async function aprobarModelo(id: string, deps: DepsModelos = {}, aprobadoPor = "DANIEL"): Promise<Resultado> {
   const ahora = ahoraDe(deps);
   const m = await prisma.dnxVendedorModelo.findUnique({ where: { id }, select: { id: true, grupo: true, estado: true, asunto: true, cuerpo: true, contactoEjemploId: true } });
   if (!m) return { ok: false, texto: "No encontré ese modelo." };
@@ -156,7 +160,7 @@ export async function aprobarModelo(id: string, deps: DepsModelos = {}): Promise
       });
       const a = await tx.dnxVendedorModelo.updateMany({
         where: { id: m.id, estado: "PROPUESTO" },
-        data: { estado: "APROBADO", aprobadoPor: "DANIEL", aprobadoEn: ahora },
+        data: { estado: "APROBADO", aprobadoPor, aprobadoEn: ahora },
       });
       if (a.count !== 1) throw new YaResuelto();
     });
@@ -219,14 +223,16 @@ type Destino = { token: string; chatId: string };
 export type DepsCorreccionVendedor = DepsModelos & {
   /** El chat desde el que se pidió (Telegram): ahí van el aviso de que se está rehaciendo y la versión nueva. */
   chat?: Destino;
+  /** Desde «Mi día»: a dónde va la versión nueva (el Telegram de quien corrige; null, sólo «Mi día»). */
+  destino?: () => Promise<Destino | null>;
 };
 
 const no = (texto: string): Resultado => ({ ok: false, texto });
 
 /**
  * Corrección de un modelo propuesto o de una respuesta que espera: la rehace con el pedido y manda
- * la versión nueva con botones al chat del pedido o, si se pidió desde «Mi día», a quien hoy
- * responde por el Vendedor. Lo que no se puede hacer se devuelve en `texto` (texto plano), sin mandarlo.
+ * la versión nueva con botones al chat del pedido, a `deps.destino` (desde «Mi día», el Telegram de
+ * quien corrige) o, si no, a quien hoy responde por el Vendedor. Lo que no se puede hacer se devuelve en `texto` (texto plano), sin mandarlo.
  */
 export async function corregirVendedorPorId(tipo: "MODELO" | "HILO", id: string, pedido: string, deps: DepsCorreccionVendedor = {}): Promise<Resultado> {
   try {
@@ -274,9 +280,11 @@ async function avisarQueRehace(deps: DepsCorreccionVendedor, texto: string): Pro
   if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, texto, null, deps.telegram ?? {});
 }
 
-/** A dónde va la versión nueva: al chat del pedido o a quien hoy responde por el Vendedor. */
+/** A dónde va la versión nueva: al chat del pedido, al de quien corrigió desde «Mi día» o a quien hoy responde por el Vendedor. */
 async function destinoDeLaVersion(deps: DepsCorreccionVendedor): Promise<Destino | null> {
-  return deps.chat ?? (await rutaDelAgente("VENDEDOR")).destino;
+  if (deps.chat) return deps.chat;
+  if (deps.destino) return deps.destino();
+  return (await rutaDelAgente("VENDEDOR")).destino;
 }
 
 async function corregirModelo(m: DnxVendedorModelo, pedido: string, deps: DepsCorreccionVendedor): Promise<Resultado> {
@@ -510,11 +518,11 @@ export async function loContestoYo(hiloId: string, deps: DepsModelos = {}): Prom
 
 // --- Botones ----------------------------------------------------------------------------------
 
-export async function procesarBotonVendedor(b: { accion: AccionVendedor; id: string }, deps: DepsModelos = {}): Promise<Resultado> {
+export async function procesarBotonVendedor(b: { accion: AccionVendedor; id: string; aprobadoPor?: string }, deps: DepsModelos = {}): Promise<Resultado> {
   try {
     switch (b.accion) {
       case "APROBAR":
-        return await aprobarModelo(b.id, deps);
+        return await aprobarModelo(b.id, deps, b.aprobadoPor);
       case "DESCARTAR":
         return await descartarModelo(b.id);
       case "ENVIAR":
