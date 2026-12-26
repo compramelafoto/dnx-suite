@@ -50,6 +50,7 @@ import AlbumEventScheduleFields, {
 import AlbumSchoolCommissionSection from "@/components/dashboard/albums/AlbumSchoolCommissionSection";
 import AlbumWorkspaceNav from "@/components/dashboard/albums/AlbumWorkspaceNav";
 import AlbumVentasForm from "@/components/dashboard/albums/AlbumVentasForm";
+import AlbumVisitasSection from "@/components/dashboard/albums/AlbumVisitasSection";
 import AlbumSalesStatusBadge from "@/components/dashboard/albums/AlbumSalesStatusBadge";
 import { GuidedTour, TourHelpButton } from "@repo/guided-tour";
 import { ALBUM_TOUR, ALBUM_TOUR_ACCENT } from "@/components/dashboard/albums/album-tour";
@@ -2729,6 +2730,8 @@ export default function DashboardAlbumDetailPage() {
             uploadAlbumFolderId={uploadAlbumFolderId}
             onUploadAlbumFolderIdChange={setUploadAlbumFolderId}
           />
+
+          {album.hiddenPhotosEnabled ? <AlbumVisitasSection albumId={album.id} /> : null}
 
           {/* Interesados */}
           <Card className="ds-fill-width w-full min-w-0 p-5 sm:p-6">
