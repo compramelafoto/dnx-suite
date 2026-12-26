@@ -1,6 +1,7 @@
 /**
  * Lo que muestra la pantalla «Mi día». Módulo PURO: lo importan componentes cliente.
  */
+import type { Agente } from "../agentes/catalogo";
 import { sumarDias } from "../equipo/fechas";
 
 export type ItemMiDia = {
@@ -17,10 +18,27 @@ export type ItemMiDia = {
 
 export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: ItemMiDia[] };
 
+/** Algo que un agente propuso y espera que la persona lo apruebe, lo corrija o lo descarte. */
+export type ItemAprobacion = {
+  agente: Agente;
+  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO";
+  id: string;
+  titulo: string;
+  detalle: string | null;
+  /** Instantes en ISO. */
+  creadaEn: string;
+  venceEn: string;
+  vencida: boolean;
+  /** Null si el agente no tiene responsable (lo resuelve Daniel). */
+  responsableNombre: string | null;
+};
+
 export type MiDia = {
   encendido: boolean;
   nombre: string;
   grupos: GruposMiDia;
+  /** Vacía con el interruptor «Agentes con responsable» apagado. */
+  paraAprobar: ItemAprobacion[];
   hechasHoy: number;
   totalHoy: number;
   disponibles: number;

@@ -49,10 +49,11 @@ function ficha(inicioMin: number, finMin: number) {
   return { ficha: { franjas: [{ diaSemana: MARTES, inicioMin, finMin }], sabadosAlternados: false, sabadoReferencia: null, cambios: [] }, name: null, email: "x@x.test" };
 }
 const item = (id: string) => ({ tipo: "TAREA", id, titulo: id, detalle: null, vence: "2026-12-22", enlace: null, obligatoria: false, puedeNoAplica: true });
-function dia(nombre: string, atrasadas: number, hoy: number) {
+function dia(nombre: string, atrasadas: number, hoy: number, aprobar = 0) {
   return {
     encendido: true,
     nombre,
+    paraAprobar: Array.from({ length: aprobar }, (_, i) => ({ id: `p${i}` })),
     grupos: { atrasadas: Array.from({ length: atrasadas }, (_, i) => item(`a${i}`)), hoy: Array.from({ length: hoy }, (_, i) => item(`h${i}`)), semana: [] },
   };
 }
@@ -80,6 +81,14 @@ describe("enviarResumenes", () => {
     // Una segunda corrida ya ve la fila del día.
     expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 0, fallidos: 0 });
     expect(H.mandar).toHaveBeenCalledOnce();
+  });
+
+  it("cuenta lo que tiene para aprobar, aunque no tenga tareas", async () => {
+    H.personas = [{ userId: 7, chatId: "777" }];
+    H.fichas.set(7, ficha(14 * 60, 19 * 60));
+    H.cargar.mockResolvedValue(dia("Sabi", 0, 0, 1));
+    expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 1, fallidos: 0 });
+    expect(H.mandar).toHaveBeenCalledWith("TOKEN", "777", "Buen día Sabi: hoy tenés 1 para aprobar.\nhttps://fotoffice.test/mi-dia", null, {});
   });
 
   it("dos corridas juntas: la que no vio la reserva choca con la clave única y no manda", async () => {
