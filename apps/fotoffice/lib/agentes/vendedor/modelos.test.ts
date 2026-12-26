@@ -427,7 +427,7 @@ describe("con responsable («Mi día»)", () => {
     const antes = telegram.mensajes.length;
     expect(await M.corregirVendedorPorId("HILO", "no-existe", "hola", { ...deps(), chat: { token: "tok", chatId: "901" } })).toEqual({
       ok: false,
-      texto: "Ese mensaje ya no espera una corrección (se aprobó, se envió o se descartó).",
+      texto: "Ya estaba resuelta.",
     });
     const id = await proponer();
     modelo(id).correcciones = M.MAX_CORRECCIONES_VENDEDOR;

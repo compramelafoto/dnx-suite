@@ -4,6 +4,7 @@ import { Prisma, prisma } from "@repo/db";
 import type { sendTransactionalEmail } from "@/lib/communications/send-email";
 import type { DepsTelegramApi } from "@/lib/telegram/api";
 import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
+import { TEXTO_YA_RESUELTA } from "../catalogo";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
 import { inicioDelDiaArgentino } from "../periodista/horario";
@@ -141,7 +142,7 @@ export async function aprobarModelo(id: string, deps: DepsModelos = {}): Promise
   const ahora = ahoraDe(deps);
   const m = await prisma.dnxVendedorModelo.findUnique({ where: { id }, select: { id: true, grupo: true, estado: true, asunto: true, cuerpo: true, contactoEjemploId: true } });
   if (!m) return { ok: false, texto: "No encontré ese modelo." };
-  if (m.estado !== "PROPUESTO") return { ok: false, texto: "Ese modelo ya no está propuesto (se aprobó o se descartó)." };
+  if (m.estado !== "PROPUESTO") return { ok: false, texto: TEXTO_YA_RESUELTA };
   const ajustes = await leerAjustesVendedor();
   if (sinPaginaDeClubes(m.grupo, ajustes.paginaClubesPublicada)) return { ok: false, texto: TEXTO_CLUBES_SIN_PAGINA };
 
@@ -160,7 +161,7 @@ export async function aprobarModelo(id: string, deps: DepsModelos = {}): Promise
       if (a.count !== 1) throw new YaResuelto();
     });
   } catch (e) {
-    if (e instanceof YaResuelto) return { ok: false, texto: "Ese modelo ya no está propuesto (se aprobó o se descartó)." };
+    if (e instanceof YaResuelto) return { ok: false, texto: TEXTO_YA_RESUELTA };
     throw e;
   }
 
@@ -195,7 +196,7 @@ async function encolarEjemplo(m: { id: string; grupo: string; asunto: string; cu
 
 export async function descartarModelo(id: string): Promise<Resultado> {
   const d = await prisma.dnxVendedorModelo.updateMany({ where: { id, estado: "PROPUESTO" }, data: { estado: "DESCARTADO" } });
-  if (d.count !== 1) return { ok: false, texto: "Ese modelo ya no está propuesto (se aprobó o se descartó)." };
+  if (d.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
   return { ok: true, texto: "❌ Descartado. Mañana te propongo otro modelo para ese grupo." };
 }
 
@@ -221,7 +222,6 @@ export type DepsCorreccionVendedor = DepsModelos & {
 };
 
 const no = (texto: string): Resultado => ({ ok: false, texto });
-const TEXTO_YA_NO_ESPERA = "Ese mensaje ya no espera una corrección (se aprobó, se envió o se descartó).";
 
 /**
  * Corrección de un modelo propuesto o de una respuesta que espera: la rehace con el pedido y manda
@@ -232,13 +232,13 @@ export async function corregirVendedorPorId(tipo: "MODELO" | "HILO", id: string,
   try {
     if (tipo === "MODELO") {
       const modelo = await prisma.dnxVendedorModelo.findFirst({ where: { id, estado: "PROPUESTO" } });
-      return modelo ? await corregirModelo(modelo, pedido, deps) : no(TEXTO_YA_NO_ESPERA);
+      return modelo ? await corregirModelo(modelo, pedido, deps) : no(TEXTO_YA_RESUELTA);
     }
     const hilo = await prisma.dnxVendedorHilo.findFirst({
       where: { id, estado: "ESPERA_DANIEL" },
       select: { id: true, contactoId: true, grupo: true, propuesta: true, correcciones: true, telegramMessageId: true },
     });
-    return hilo ? await corregirRespuesta(hilo, pedido, deps) : no(TEXTO_YA_NO_ESPERA);
+    return hilo ? await corregirRespuesta(hilo, pedido, deps) : no(TEXTO_YA_RESUELTA);
   } catch (e) {
     console.error("[agentes][vendedor] no se pudo corregir", { detalle: e instanceof Error ? e.message : "error desconocido" });
     return no("No pude corregirlo por un error interno.");
@@ -258,7 +258,7 @@ export async function corregirVendedor(respondeA: string, pedido: string, deps: 
     const hilo = modelo
       ? null
       : await prisma.dnxVendedorHilo.findFirst({ where: { telegramMessageId: respondeA, estado: "ESPERA_DANIEL" }, select: { id: true } });
-    if (!modelo && !hilo) return void (await decir(TEXTO_YA_NO_ESPERA));
+    if (!modelo && !hilo) return void (await decir(TEXTO_YA_RESUELTA));
     const r = modelo
       ? await corregirVendedorPorId("MODELO", modelo.id, pedido, { ...deps, chat: destino })
       : await corregirVendedorPorId("HILO", hilo!.id, pedido, { ...deps, chat: destino });
@@ -436,7 +436,7 @@ export async function enviarRespuestaPropuesta(hiloId: string, deps: DepsModelos
     where: { id: hiloId },
     select: { id: true, contactoId: true, grupo: true, modeloId: true, token: true, estado: true, propuesta: true },
   });
-  if (!h || h.estado !== "ESPERA_DANIEL") return { ok: false, texto: "Esa respuesta ya no espera por vos." };
+  if (!h || h.estado !== "ESPERA_DANIEL") return { ok: false, texto: TEXTO_YA_RESUELTA };
   const propuesta = leerPropuesta(h.propuesta);
   if (!propuesta) return { ok: false, texto: "No hay una respuesta propuesta para enviar. Tocá «Lo contesto yo»." };
   if (!esGrupo(h.grupo)) return { ok: false, texto: "Ese hilo tiene un grupo que no conozco. Tocá «Lo contesto yo»." };
@@ -452,7 +452,7 @@ export async function enviarRespuestaPropuesta(hiloId: string, deps: DepsModelos
     where: { id: h.id, estado: "ESPERA_DANIEL" },
     data: { estado: "RESPONDIO", propuesta: Prisma.DbNull },
   });
-  if (toma.count !== 1) return { ok: false, texto: "Esa respuesta ya no espera por vos." };
+  if (toma.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
   const devolver = () =>
     prisma.dnxVendedorHilo.updateMany({
       where: { id: h.id, estado: "RESPONDIO" },
@@ -484,7 +484,7 @@ export async function enviarRespuestaPropuesta(hiloId: string, deps: DepsModelos
  */
 export async function loContestoYo(hiloId: string, deps: DepsModelos = {}): Promise<Resultado> {
   const h = await prisma.dnxVendedorHilo.findUnique({ where: { id: hiloId }, select: { id: true, estado: true, propuesta: true } });
-  if (!h || h.estado !== "ESPERA_DANIEL") return { ok: false, texto: "Esa respuesta ya no espera por vos." };
+  if (!h || h.estado !== "ESPERA_DANIEL") return { ok: false, texto: TEXTO_YA_RESUELTA };
   const propuesta = leerPropuesta(h.propuesta);
   const entranteId =
     propuesta?.entranteId ??
@@ -495,7 +495,7 @@ export async function loContestoYo(hiloId: string, deps: DepsModelos = {}): Prom
     where: { id: h.id, estado: "ESPERA_DANIEL" },
     data: { estado: "RESPONDIO", modoManual: true, propuesta: Prisma.DbNull },
   });
-  if (toma.count !== 1) return { ok: false, texto: "Esa respuesta ya no espera por vos." };
+  if (toma.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
   try {
     await reenviarADaniel(entranteId, { enviar: deps.enviar });
   } catch {

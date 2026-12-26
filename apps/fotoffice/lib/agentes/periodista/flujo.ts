@@ -8,6 +8,7 @@ import { blogWhere } from "@/lib/blog/scope";
 import { uploadBlogImage } from "@/lib/blog/storage";
 import { MAX_LEYENDA_FOTO, type DepsTelegramApi } from "@/lib/telegram/api";
 import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, mandarPropuesta, registrarMensaje, rutaDelAgente } from "../canal";
+import { TEXTO_YA_RESUELTA } from "../catalogo";
 import { espacioDeLosAgentes } from "../espacio";
 import { frasesCopiadas } from "./copia";
 import { costoUsd, juntarUsos, type UsoClaude } from "./costo";
@@ -491,20 +492,22 @@ async function propuestaPendiente(propuestaId: string): Promise<FilaPropuesta | 
   return prisma.fotofficeAgentePropuesta.findFirst({ where: { id: propuestaId, agente: AGENTE_PERIODISTA }, select: SELECCION });
 }
 
+const estaResuelta = (p: { estado: string }) => p.estado === "PUBLICADA" || p.estado === "DESCARTADA";
+
 /** Publicar: el borrador pasa a PUBLISHED con fecha hoy 11:00 AR (o ahora). Idempotente. */
 export async function publicarPropuesta(propuestaId: string, deps: { ahora?: () => Date } = {}): Promise<ResultadoAccion> {
   const ahora = (deps.ahora ?? (() => new Date()))();
   try {
     const p = await propuestaPendiente(propuestaId);
     if (!p) return { ok: false, texto: "No encontré esa propuesta." };
-    if (p.estado === "PUBLICADA") return { ok: false, texto: "Esa nota ya estaba aprobada." };
+    if (estaResuelta(p)) return { ok: false, texto: TEXTO_YA_RESUELTA };
     if (p.estado !== "PENDIENTE" || !p.blogPostId) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
     const d = datosDe(p);
     const reclamo = await prisma.fotofficeAgentePropuesta.updateMany({
       where: { id: p.id, estado: "PENDIENTE" },
       data: { estado: "PUBLICADA", resueltaEn: ahora, datos: { ...d, resultado: "PUBLICADA" } as object },
     });
-    if (reclamo.count !== 1) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
+    if (reclamo.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
     const cuando = horaDePublicacion(ahora);
     const cambios = soloLoQueCambia({ status: "PUBLISHED", publishedAt: cuando.toISOString() });
     const post = cambios ? await updateBlogPost(p.workspaceId, p.blogPostId, cambios).catch(() => null) : null;
@@ -528,13 +531,13 @@ export async function descartarPropuesta(propuestaId: string, deps: { ahora?: ()
   try {
     const p = await propuestaPendiente(propuestaId);
     if (!p) return { ok: false, texto: "No encontré esa propuesta." };
-    if (p.estado === "DESCARTADA") return { ok: false, texto: "Esa nota ya estaba descartada." };
+    if (estaResuelta(p)) return { ok: false, texto: TEXTO_YA_RESUELTA };
     const resultado: ResultadoPropuesta = deps.otra ? "OTRA" : "DESCARTADA";
     const reclamo = await prisma.fotofficeAgentePropuesta.updateMany({
       where: { id: p.id, estado: "PENDIENTE" },
       data: { estado: "DESCARTADA", resueltaEn: ahora, datos: { ...datosDe(p), resultado } as object },
     });
-    if (reclamo.count !== 1) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
+    if (reclamo.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
     if (p.blogPostId) {
       const borrador = await prisma.blogPost.findFirst({ where: { ...blogWhere(p.workspaceId), id: p.blogPostId, status: "DRAFT" }, select: { id: true } });
       if (borrador) await deleteBlogPost(p.workspaceId, borrador.id).catch((e) => registrar("borrar borrador", e));
@@ -585,7 +588,8 @@ export async function corregirPropuestaPorId(propuestaId: string, pedido: string
   try {
     const p = await propuestaPendiente(propuestaId);
     if (!p) return no("No encontré esa propuesta.");
-    if (p.estado !== "PENDIENTE" || !p.blogPostId) return no("Esa nota ya no está pendiente (se publicó o se descartó).");
+    if (estaResuelta(p)) return no(TEXTO_YA_RESUELTA);
+    if (p.estado !== "PENDIENTE" || !p.blogPostId) return no("Esa nota no está pendiente.");
     if (p.correcciones >= MAX_CORRECCIONES) return no(`Esa nota ya se corrigió ${MAX_CORRECCIONES} veces (es el tope). Editala directo en FOTOFFICE.`);
     const d = datosDe(p);
     if (!d.nota || !d.fuenteUrlOriginal) return no("No tengo guardada la nota para corregirla. Editala en FOTOFFICE.");

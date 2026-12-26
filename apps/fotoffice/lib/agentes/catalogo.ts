@@ -22,3 +22,6 @@ export function agenteDelBoton(data: string | null): Agente | null {
   const prefijo = data.slice(0, corte);
   return AGENTES.find((a) => INFO_AGENTE[a].prefijoBoton === prefijo) ?? null;
 }
+
+/** Lo que se contesta a quien quiere resolver algo que ya se resolvió (botón viejo, otra pestaña). */
+export const TEXTO_YA_RESUELTA = "Ya estaba resuelta.";

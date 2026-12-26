@@ -78,8 +78,8 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
 async function aprobacionesSinFrenar(d: QuienAprueba, ahora: Date): Promise<MiDia["paraAprobar"]> {
   try {
     return await aprobacionesDe(d, ahora);
-  } catch {
-    console.error("[mi-dia] no se pudo leer lo que hay para aprobar");
+  } catch (e) {
+    console.error("[mi-dia] no se pudo leer lo que hay para aprobar", e);
     return [];
   }
 }

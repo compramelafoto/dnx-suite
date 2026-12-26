@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const B = await vi.hoisted(async () => {
+  const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
+  return crearBaseEnMemoria();
+});
+const blog = vi.hoisted(() => ({ cambios: [] as number[], borrados: [] as number[] }));
+
+vi.mock("server-only", () => ({}));
+vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null, DbNull: null } }));
+// Trae el SDK de Claude, que no hace falta: acá nada redacta.
+vi.mock("@repo/dnx-bot", () => ({ Anthropic: class {} }));
+vi.mock("@/lib/blog/admin-queries", () => ({
+  createBlogPost: async () => ({ id: 1 }),
+  updateBlogPost: async (_ws: string, id: number) => {
+    blog.cambios.push(id);
+    return { id };
+  },
+  deleteBlogPost: async (_ws: string, id: number) => {
+    blog.borrados.push(id);
+    return true;
+  },
+}));
+vi.mock("@/lib/blog/storage", () => ({ uploadBlogImage: async () => ({ ok: false, error: "no se usa" }) }));
+
+const { resolverAprobacion } = await import("./resolver-aprobacion");
+const { publicarPropuesta } = await import("../agentes/periodista/flujo");
+const { procesarUpdateAgentes } = await import("../agentes/webhook-agentes");
+
+const WS = "ws-1";
+const AHORA = new Date("2026-12-22T15:00:00.000Z");
+const DANIEL = 2;
+const CAMI = 20;
+const SABI = 40;
+const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+const NOTA = "ckpropuesta00000000000001";
+
+function botApi() {
+  const llamadas: { metodo: string; cuerpo: Record<string, unknown> }[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    llamadas.push({ metodo: String(url).split("/").pop()!, cuerpo: JSON.parse(String(init?.body ?? "{}")) });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  }) as typeof fetch;
+  return { f, llamadas };
+}
+
+let api = botApi();
+
+beforeEach(() => {
+  B.vaciar();
+  blog.cambios = [];
+  blog.borrados = [];
+  api = botApi();
+  vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
+  vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", TOKEN);
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: DANIEL, agentesEncendido: true });
+  for (const [userId, name] of [[DANIEL, "Daniel"], [CAMI, "Camila"], [SABI, "Sabina"]] as const) {
+    B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId });
+    B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
+  }
+  B.agregar("fotofficeAgenteResponsable", { id: "r1", workspaceId: WS, agente: "PERIODISTA", userId: SABI, plazoHoras: null });
+});
+afterEach(() => vi.unstubAllEnvs());
+
+function nota(estado = "PENDIENTE") {
+  B.agregar("fotofficeAgentePropuesta", {
+    id: NOTA, agente: "PERIODISTA", estado, workspaceId: WS, blogPostId: 100, correcciones: 0,
+    creadaEn: new Date("2026-12-22T14:00:00.000Z"), datos: { motivo: "CRON", nota: { titulo: "Una nota" } },
+  });
+  B.agregar("fotofficeAgenteMensaje", { id: "am1", workspaceId: WS, agente: "PERIODISTA", refId: NOTA, chatId: "900", messageId: 77, tipo: "PROPUESTA" });
+}
+const estadoNota = () => B.datos.fotofficeAgentePropuesta[0]!.estado;
+const ctx = (userId = SABI) => ({ workspaceId: WS, userId, respaldoUserId: DANIEL });
+const pedirNota = (accion: "APROBAR" | "CORREGIR" | "DESCARTAR", pedido?: string) => ({ agente: "PERIODISTA" as const, tipo: "NOTA" as const, id: NOTA, accion, pedido });
+const resolver = (p: Parameters<typeof resolverAprobacion>[1], userId = SABI, deps: Parameters<typeof resolverAprobacion>[3] = {}) =>
+  resolverAprobacion(ctx(userId), p, AHORA, { telegram: { fetch: api.f }, ...deps });
+
+const SACA_BOTONES = { metodo: "editMessageReplyMarkup", cuerpo: { chat_id: "900", message_id: 77, reply_markup: { inline_keyboard: [] } } };
+
+describe("resolverAprobacion: nota del Periodista", () => {
+  it("aprobar la publica y le saca los botones al mensaje de Telegram", async () => {
+    nota();
+    const r = await resolver(pedirNota("APROBAR"));
+    expect(r.ok).toBe(true);
+    expect(r.texto).toContain("Aprobada");
+    expect(estadoNota()).toBe("PUBLICADA");
+    expect(blog.cambios).toEqual([100]);
+    expect(api.llamadas).toEqual([SACA_BOTONES]);
+  });
+
+  it("descartar la descarta", async () => {
+    nota();
+    expect((await resolver(pedirNota("DESCARTAR"))).ok).toBe(true);
+    expect(estadoNota()).toBe("DESCARTADA");
+    expect(api.llamadas).toEqual([SACA_BOTONES]);
+  });
+
+  it("corregir sin texto pide el texto y no llama a la corrección", async () => {
+    nota();
+    const corregirNota = vi.fn();
+    for (const pedido of [undefined, "", "   "]) {
+      expect(await resolver(pedirNota("CORREGIR", pedido), SABI, { corregirNota })).toEqual({ ok: false, texto: "Escribí qué querés cambiar." });
+    }
+    expect(corregirNota).not.toHaveBeenCalled();
+  });
+
+  it("corregir con texto llama a la corrección con ese pedido y no toca los botones (los maneja la corrección)", async () => {
+    nota();
+    const corregirNota = vi.fn(async () => ({ ok: true, texto: "✍️ Versión 2 lista." }));
+    expect(await resolver(pedirNota("CORREGIR", "  Más corta  "), SABI, { corregirNota })).toEqual({ ok: true, texto: "✍️ Versión 2 lista." });
+    expect(corregirNota).toHaveBeenCalledWith(NOTA, "Más corta");
+    expect(api.llamadas).toEqual([]);
+  });
+
+  it("publicada desde Telegram: «Ya estaba resuelta.» y no repite la acción", async () => {
+    nota();
+    expect((await publicarPropuesta(NOTA)).ok).toBe(true);
+    blog.cambios = [];
+    expect(await resolver(pedirNota("APROBAR"))).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+    expect(await resolver(pedirNota("DESCARTAR"))).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+    expect(blog.cambios).toEqual([]);
+    expect(blog.borrados).toEqual([]);
+    expect(estadoNota()).toBe("PUBLICADA");
+  });
+
+  it("el botón viejo de Telegram, después de resolver en pantalla, contesta «Ya estaba resuelta.»", async () => {
+    nota();
+    await resolver(pedirNota("APROBAR"));
+    blog.cambios = [];
+    const telegram = botApi();
+    const canal = { botId: "1", botUsername: "b", chatId: "555", chatNombre: "Daniel", webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null, linkedAt: "2026-11-07T12:00:00.000Z" };
+    for (const data of [`pe:p:${NOTA}`, `pe:d:${NOTA}`]) {
+      await procesarUpdateAgentes(canal, { tipo: "BOTON", callbackId: "cb", chatId: "555", deId: "555", messageId: "77", data }, { fetch: telegram.f, token: TOKEN });
+    }
+    expect(telegram.llamadas.map((l) => [l.metodo, l.cuerpo.text])).toEqual([
+      ["answerCallbackQuery", "Ya estaba resuelta."],
+      ["answerCallbackQuery", "Ya estaba resuelta."],
+    ]);
+    expect(blog.cambios).toEqual([]);
+  });
+
+  it("Cami no puede resolver la nota de Sabi", async () => {
+    nota();
+    expect(await resolver(pedirNota("APROBAR"), CAMI)).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+    expect(estadoNota()).toBe("PENDIENTE");
+    expect(api.llamadas).toEqual([]);
+  });
+
+  it("algo que no existe no está a su cargo", async () => {
+    expect(await resolver(pedirNota("APROBAR"))).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+  });
+});
+
+describe("resolverAprobacion: Vendedor", () => {
+  beforeEach(() => {
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club" });
+    B.agregar("dnxVendedorModelo", { id: "mo1", grupo: "FOTOCLUB", asunto: "Propuesta", cuerpo: "x", indicaciones: "", landing: "x", creadoEn: AHORA });
+    B.agregar("dnxVendedorHilo", { id: "h1", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", actualizadoEn: AHORA });
+    B.agregar("fotofficeAgenteMensaje", { id: "am2", workspaceId: WS, agente: "VENDEDOR", refId: "hilo:h1", chatId: "900", messageId: 77, tipo: "PROPUESTA" });
+  });
+  const pedir = (tipo: "MODELO" | "RESPUESTA", accion: "APROBAR" | "CORREGIR" | "DESCARTAR", pedido?: string) =>
+    ({ agente: "VENDEDOR" as const, tipo, id: tipo === "MODELO" ? "mo1" : "h1", accion, pedido });
+
+  it("modelo: aprobar y descartar van al botón del Vendedor", async () => {
+    const botonVendedor = vi.fn(async () => ({ ok: true, texto: "ok" }));
+    await resolver(pedir("MODELO", "APROBAR"), DANIEL, { botonVendedor });
+    await resolver(pedir("MODELO", "DESCARTAR"), DANIEL, { botonVendedor });
+    expect(botonVendedor.mock.calls.map((c) => c[0 as never])).toEqual([{ accion: "APROBAR", id: "mo1" }, { accion: "DESCARTAR", id: "mo1" }]);
+  });
+
+  it("respuesta: aprobar es «Enviar», descartar es «Lo contesto yo», y saca los botones del hilo", async () => {
+    const botonVendedor = vi.fn(async () => ({ ok: true, texto: "ok" }));
+    await resolver(pedir("RESPUESTA", "APROBAR"), DANIEL, { botonVendedor });
+    await resolver(pedir("RESPUESTA", "DESCARTAR"), DANIEL, { botonVendedor });
+    expect(botonVendedor.mock.calls.map((c) => c[0 as never])).toEqual([{ accion: "ENVIAR", id: "h1" }, { accion: "YO", id: "h1" }]);
+    expect(api.llamadas).toEqual([SACA_BOTONES, SACA_BOTONES]);
+  });
+
+  it("corregir llama a la corrección del modelo o del hilo", async () => {
+    const corregirVendedor = vi.fn(async () => ({ ok: true, texto: "✍️ Versión nueva lista." }));
+    await resolver(pedir("MODELO", "CORREGIR", "corto"), DANIEL, { corregirVendedor });
+    await resolver(pedir("RESPUESTA", "CORREGIR", "amable"), DANIEL, { corregirVendedor });
+    expect(corregirVendedor.mock.calls).toEqual([["MODELO", "mo1", "corto"], ["HILO", "h1", "amable"]]);
+  });
+
+  it("modelo o respuesta ya resueltos: «Ya estaba resuelta.»", async () => {
+    await B.prisma.dnxVendedorModelo.updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
+    await B.prisma.dnxVendedorHilo.updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
+    const botonVendedor = vi.fn();
+    for (const tipo of ["MODELO", "RESPUESTA"] as const) {
+      expect(await resolver(pedir(tipo, "APROBAR"), DANIEL, { botonVendedor })).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+    }
+    expect(botonVendedor).not.toHaveBeenCalled();
+  });
+
+  it("las funciones del Vendedor contestan «Ya estaba resuelta.» a un botón viejo", async () => {
+    await B.prisma.dnxVendedorModelo.updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
+    await B.prisma.dnxVendedorHilo.updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
+    const { procesarBotonVendedor } = await import("../agentes/vendedor/modelos");
+    for (const b of [{ accion: "APROBAR", id: "mo1" }, { accion: "DESCARTAR", id: "mo1" }, { accion: "ENVIAR", id: "h1" }, { accion: "YO", id: "h1" }] as const) {
+      expect(await procesarBotonVendedor(b)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+    }
+  });
+});
+
+describe("resolverAprobacion: Saludos", () => {
+  beforeEach(() => {
+    B.agregar("fotofficeAgenteResponsable", { id: "r2", workspaceId: WS, agente: "SALUDOS", userId: CAMI, plazoHoras: null });
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Martina", lastName: "Ruiz", businessName: null });
+    B.agregar("fotofficeSaludo", { id: "s1", workspaceId: WS, proyectoId: "p", clientId: "cl1", anio: 2026, tipo: "XV", texto: "Feliz", fechaEvento: AHORA, venceEn: new Date("2026-12-23T02:59:00.000Z"), creadoEn: AHORA, estado: "PENDIENTE" });
+  });
+  const pedir = { agente: "SALUDOS" as const, tipo: "SALUDO" as const, id: "s1", accion: "APROBAR" as const };
+
+  it("sin el agente todavía, «Todavía no disponible.»", async () => {
+    expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Todavía no disponible." });
+  });
+
+  it("con el agente, le pasa quién resolvió y devuelve el enlace para abrir", async () => {
+    const saludo = vi.fn(async () => ({ ok: true, texto: "Listo", abrir: "https://wa.me/54" }));
+    expect(await resolver(pedir, CAMI, { saludo })).toEqual({ ok: true, texto: "Listo", abrir: "https://wa.me/54" });
+    expect(saludo).toHaveBeenCalledWith("s1", "APROBAR", { userId: CAMI, pedido: undefined });
+  });
+
+  it("saludo ya resuelto: «Ya estaba resuelta.»", async () => {
+    await B.prisma.fotofficeSaludo.updateMany({ where: { id: "s1" }, data: { estado: "APROBADO" } });
+    expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+  });
+});

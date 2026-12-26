@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import type { ItemMiDia, MiDia } from "@/lib/mi-dia/vista";
-import { conectarTelegram, noAplicaDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { INFO_AGENTE } from "@/lib/agentes/catalogo";
+import type { ItemAprobacion, ItemMiDia, MiDia } from "@/lib/mi-dia/vista";
+import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
 
-// Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro) y las acciones de
-// servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
+// Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
+// (puro) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
 
 const MENSAJE_FALLA = "No se pudo guardar el cambio. Probá de nuevo.";
 
@@ -32,8 +33,23 @@ function diaCorto(dia: string): string {
 /** «20/12». */
 const diaYMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
+const formatoVence = new Intl.DateTimeFormat("es-AR", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** «vence el 23/12 a las 10:00», en hora argentina. */
+function textoVence(item: ItemAprobacion): string {
+  const p = Object.fromEntries(formatoVence.formatToParts(new Date(item.venceEn)).map((x) => [x.type, x.value]));
+  return `${item.vencida ? "venció" : "vence"} el ${p.day}/${p.month} a las ${p.hour}:${p.minute}`;
+}
+
 /**
- * La pantalla «Mi día»: lo atrasado y lo de hoy, con casilla para tildar y «No aplica» en las
+ * La pantalla «Mi día»: lo atrasado, lo que hay para aprobar y lo de hoy, con casilla para tildar y «No aplica» en las
  * tareas que no son obligatorias; lo nuevo, las cuotas para revisar (sólo quien administra), lo
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
@@ -43,6 +59,8 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
+  // Queda acá porque la tarjeta desaparece al resolverse.
+  const [resuelta, setResuelta] = useState<{ texto: string; abrir?: string } | null>(null);
 
   function actuar(item: ItemMiDia, accion: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setError(null);
@@ -73,6 +91,9 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
   const atrasadas = visibles(datos.grupos.atrasadas);
   const deHoy = visibles(datos.grupos.hoy);
   const semana = datos.grupos.semana;
+  const paraAprobar = datos.paraAprobar;
+  const vencidasParaAprobar = paraAprobar.filter((i) => i.vencida).length;
+  const totalAtrasadas = atrasadas.length + vencidasParaAprobar;
   const porcentaje = datos.totalHoy > 0 ? Math.round((datos.hechasHoy / datos.totalHoy) * 100) : 0;
 
   const fila = (item: ItemMiDia, fecha: string) => (
@@ -123,12 +144,46 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 flex-[999_1_36rem] space-y-5">
-          {atrasadas.length > 0 ? (
+          {totalAtrasadas > 0 ? (
             <section aria-labelledby="mi-dia-atrasadas" className="overflow-hidden rounded-[var(--fo-radius)] border border-red-200 bg-[var(--fo-surface)]">
               <h2 id="mi-dia-atrasadas" className="bg-red-50 px-4 py-3 text-base font-semibold text-red-800">
-                Atrasadas · {atrasadas.length}
+                Atrasadas · {totalAtrasadas}
               </h2>
               <ul>{atrasadas.map((i) => fila(i, `Venció el ${diaYMes(i.vence)}`))}</ul>
+              {vencidasParaAprobar > 0 ? (
+                <p className="border-t border-[var(--fo-border)] px-4 py-3 text-sm text-[var(--fo-text)]">
+                  <a href="#mi-dia-aprobar" className="text-[var(--fo-accent)] underline">
+                    {vencidasParaAprobar === 1 ? "1 vencida en «Para aprobar»" : `${vencidasParaAprobar} vencidas en «Para aprobar»`}
+                  </a>
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {resuelta ? (
+            <p role="status" className="fo-card text-sm text-[var(--fo-text)]">
+              {resuelta.texto}
+              {resuelta.abrir ? (
+                <>
+                  {" · "}
+                  <a href={resuelta.abrir} target="_blank" rel="noopener noreferrer" className="text-[var(--fo-accent)] underline">
+                    Abrir
+                  </a>
+                </>
+              ) : null}
+            </p>
+          ) : null}
+
+          {paraAprobar.length > 0 ? (
+            <section aria-labelledby="mi-dia-aprobar" className="overflow-hidden rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)]">
+              <h2 id="mi-dia-aprobar" className="px-4 py-3 text-base font-semibold text-[var(--fo-text)]">
+                Para aprobar · {paraAprobar.length}
+              </h2>
+              <ul>
+                {paraAprobar.map((i) => (
+                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onResuelta={setResuelta} />
+                ))}
+              </ul>
             </section>
           ) : null}
 
@@ -233,6 +288,88 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Una tarjeta de «Para aprobar». Corregir puede tardar: cada tarjeta espera por su cuenta. */
+function Aprobacion({ item, onResuelta }: { item: ItemAprobacion; onResuelta: (r: { texto: string; abrir?: string } | null) => void }) {
+  const router = useRouter();
+  const [pendiente, iniciar] = useTransition();
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [pedido, setPedido] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const esRespuesta = item.tipo === "RESPUESTA";
+
+  function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR") {
+    setError(null);
+    onResuelta(null);
+    iniciar(async () => {
+      try {
+        const r = await resolverDesdeMiDia({
+          agente: item.agente,
+          tipo: item.tipo,
+          id: item.id,
+          accion,
+          ...(accion === "CORREGIR" ? { pedido } : {}),
+        });
+        if (r.ok) {
+          onResuelta({ texto: r.texto, abrir: r.abrir });
+          setCorrigiendo(false);
+          setPedido("");
+        } else {
+          setError(r.texto);
+        }
+        router.refresh();
+      } catch {
+        setError(MENSAJE_FALLA);
+      }
+    });
+  }
+
+  return (
+    <li className="space-y-2 border-t border-[var(--fo-border)] px-4 py-3 text-sm">
+      <p className="text-xs text-[var(--fo-muted)]">{INFO_AGENTE[item.agente].nombre}</p>
+      <p className="font-medium text-[var(--fo-text)]">{item.titulo}</p>
+      {item.detalle ? <p className="whitespace-pre-line text-[var(--fo-muted)]">{item.detalle}</p> : null}
+      <p className="text-xs text-[var(--fo-muted)]">
+        {textoVence(item)}
+        {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("APROBAR")}>
+          {esRespuesta ? "Enviar" : "Aprobar"}
+        </button>
+        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
+          Corregir
+        </button>
+        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
+          {esRespuesta ? "Lo contesto yo" : "Descartar"}
+        </button>
+      </div>
+      {corrigiendo ? (
+        <div className="space-y-2">
+          <textarea
+            className="w-full rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+            rows={3}
+            maxLength={2000}
+            value={pedido}
+            disabled={pendiente}
+            aria-label={`Qué querés cambiar en ${item.titulo}`}
+            placeholder="Qué querés cambiar"
+            onChange={(e) => setPedido(e.target.value)}
+          />
+          <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("CORREGIR")}>
+            Mandar corrección
+          </button>
+        </div>
+      ) : null}
+      {pendiente ? <p className="text-xs text-[var(--fo-muted)]">Un momento… una corrección puede tardar un par de minutos.</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm text-[var(--fo-danger)]">
+          {error}
+        </p>
+      ) : null}
+    </li>
   );
 }
 

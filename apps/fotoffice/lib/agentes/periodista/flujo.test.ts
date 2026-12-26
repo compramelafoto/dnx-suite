@@ -461,7 +461,7 @@ describe("corregirPropuestaPorId", () => {
     expect(tope.ok).toBe(false);
     expect(tope.texto).toContain("tope");
     await B.tablas.fotofficeAgentePropuesta.updateMany({ where: {}, data: { estado: "PUBLICADA" } });
-    expect((await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI })).texto).toBe("Esa nota ya no está pendiente (se publicó o se descartó).");
+    expect((await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI })).texto).toBe("Ya estaba resuelta.");
     expect(c.pedidos).toHaveLength(0);
     expect(api.llamadas).toHaveLength(0);
   });

@@ -8,6 +8,8 @@ import { pesosPedido } from "@/lib/pedidos/pantalla";
 import { MiDiaCliente } from "./MiDiaCliente";
 
 export const dynamic = "force-dynamic";
+// Corregir desde «Para aprobar» espera a que el agente reescriba con Claude (puede tardar minutos).
+export const maxDuration = 300;
 
 const nombreDelMes = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", month: "long" });
 

@@ -11,6 +11,7 @@ const H = vi.hoisted(() => ({
   rol: "STAFF" as string | null,
   revalidadas: [] as string[],
   enlace: vi.fn(),
+  resolver: vi.fn(),
 }));
 
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
@@ -19,8 +20,10 @@ vi.mock("@/lib/auth", () => ({ getAuthUser: async () => H.usuario }));
 vi.mock("@/lib/workspace", () => ({ resolveActiveWorkspace: async () => H.workspace }));
 vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: async () => H.rol }));
 vi.mock("@/lib/mi-dia/telegram", () => ({ generarEnlaceTelegram: H.enlace }));
+// Arrastra a los agentes (y su SDK de Claude): tiene sus propias pruebas.
+vi.mock("@/lib/mi-dia/resolver-aprobacion", () => ({ resolverAprobacion: H.resolver }));
 
-const { tildarDesdeMiDia, noAplicaDesdeMiDia, conectarTelegram } = await import("./acciones");
+const { tildarDesdeMiDia, noAplicaDesdeMiDia, conectarTelegram, resolverDesdeMiDia } = await import("./acciones");
 
 const WS = "ws-1";
 const YO = 7;
@@ -170,5 +173,31 @@ describe("conectarTelegram", () => {
   it("sin bot de agentes conectado lo explica", async () => {
     H.enlace.mockReset().mockResolvedValue(null);
     expect(await conectarTelegram()).toMatchObject({ ok: false, error: expect.stringContaining("bot de Telegram") });
+  });
+});
+
+describe("resolverDesdeMiDia", () => {
+  const pedido = { agente: "PERIODISTA", tipo: "NOTA", id: "n1", accion: "APROBAR" } as const;
+
+  beforeEach(() => {
+    H.resolver.mockReset().mockResolvedValue({ ok: true, texto: "Aprobada" });
+  });
+
+  it("resuelve a nombre de quien está en sesión, con el respaldo del espacio, y refresca", async () => {
+    B.datos.fotofficeMiDiaAjustes[0]!.respaldoUserId = OTRA;
+    expect(await resolverDesdeMiDia(pedido)).toEqual({ ok: true, texto: "Aprobada" });
+    expect(H.resolver).toHaveBeenCalledWith({ workspaceId: WS, userId: YO, respaldoUserId: OTRA }, pedido, expect.any(Date));
+    expect(H.revalidadas).toEqual(["/mi-dia"]);
+  });
+
+  it("sin sesión, apagado o con datos raros no llama a nada", async () => {
+    expect((await resolverDesdeMiDia({ ...pedido, accion: "BORRAR" as never })).ok).toBe(false);
+    expect((await resolverDesdeMiDia({ ...pedido, id: "" })).ok).toBe(false);
+    H.usuario = null;
+    expect((await resolverDesdeMiDia(pedido)).ok).toBe(false);
+    H.usuario = { id: YO };
+    B.datos.fotofficeMiDiaAjustes[0]!.encendido = false;
+    expect(await resolverDesdeMiDia(pedido)).toEqual({ ok: false, texto: "«Mi día» no está encendido." });
+    expect(H.resolver).not.toHaveBeenCalled();
   });
 });
