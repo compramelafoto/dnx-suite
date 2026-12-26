@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { clasificarEvento, PALABRA_CIRCUITO_DE_EVENTOS } from "../agentes/saludos/clasificar";
 import { SALIDAS } from "../circuitos/constantes";
 import { diaYMinuto, sumarDias } from "../equipo/fechas";
 import { debeCrearse, fechaAnclada, ocurrenciaSemanal, origenKey, type Ancla } from "./plazos";
@@ -45,9 +46,13 @@ type Comunes = {
   encendidoDesde: string;
   respaldoUserId: number | null;
   rolesEquipo: ReadonlyMap<"POSTVENTA" | "ESTUDIO", number>;
+  /** Con los agentes encendidos, los aniversarios de XV y bodas de eventos los prepara el agente de Saludos. */
+  saludosPorAgente: boolean;
 };
 
 type DatosDelTrabajo = {
+  /** El nombre del trabajo (de él sale si es un XV o una boda). */
+  nombre: string;
   eventDate: string | null;
   pedidoId: string | null;
   vendedorUserId: number | null;
@@ -66,7 +71,7 @@ const finDelDia = (fecha: string) => new Date(`${fecha}T23:59:59.999-03:00`);
 export async function sincronizarTareas(workspaceId: string, ahora: Date): Promise<{ creadas: number; movidas: number }> {
   const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({
     where: { workspaceId },
-    select: { encendido: true, encendidoDesde: true, respaldoUserId: true },
+    select: { encendido: true, encendidoDesde: true, respaldoUserId: true, agentesEncendido: true },
   });
   if (!ajustes?.encendido || !ajustes.encendidoDesde) return { creadas: 0, movidas: 0 };
 
@@ -77,6 +82,7 @@ export async function sincronizarTareas(workspaceId: string, ahora: Date): Promi
     encendidoDesde: diaDeColumna(ajustes.encendidoDesde),
     respaldoUserId: ajustes.respaldoUserId,
     rolesEquipo: new Map(roles.filter((r) => r.rol === "POSTVENTA" || r.rol === "ESTUDIO").map((r) => [r.rol as "POSTVENTA" | "ESTUDIO", r.userId])),
+    saludosPorAgente: ajustes.agentesEncendido,
   };
 
   const total = { creadas: 0, movidas: 0 };
@@ -144,12 +150,17 @@ async function sincronizarTrabajos(c: Comunes, ahora: Date): Promise<{ creadas: 
   if (recorridos.length === 0) return { creadas: 0, movidas: 0 };
 
   const datos = await cargarDatosDeTrabajos(c.workspaceId, recorridos.map((r) => r.j), modelos);
+  const deEventos = c.saludosPorAgente ? await circuitosDeEventos(c.workspaceId, [...modelosDe.keys()]) : new Set<string>();
+  /** El aniversario de este trabajo lo saluda el agente de Saludos: no hace falta la tarea a mano. */
+  const loSaludaElAgente = (j: Recorrido, d: DatosDelTrabajo) => deEventos.has(j.circuitId) && clasificarEvento(d.nombre) !== null;
 
   const total = { creadas: 0, movidas: 0 };
   for (const { j, soloAnual } of recorridos) {
     const d = datos.get(j.id);
     if (!d) continue; // proyecto suspendido, para revisar o ajeno
-    const propios = (modelosDe.get(j.circuitId) ?? []).filter((m) => !soloAnual || m.ancla === "ANUAL");
+    const sinAnual = loSaludaElAgente(j, d);
+    const propios = (modelosDe.get(j.circuitId) ?? []).filter((m) => (m.ancla === "ANUAL" ? !sinAnual : !soloAnual));
+    if (propios.length === 0) continue;
     try {
       const r = await prisma.$transaction((tx) => sincronizarRecorrido(tx, c, j, d, propios));
       total.creadas += r.creadas;
@@ -161,11 +172,25 @@ async function sincronizarTrabajos(c: Comunes, ahora: Date): Promise<{ creadas: 
   return total;
 }
 
+/** Los circuitos de eventos (los que saluda el agente de Saludos) entre los dados. */
+async function circuitosDeEventos(workspaceId: string, ids: string[]): Promise<Set<string>> {
+  const filas = await prisma.fotofficeCircuit.findMany({
+    where: { workspaceId, id: { in: ids }, name: { contains: PALABRA_CIRCUITO_DE_EVENTOS, mode: "insensitive" } },
+    select: { id: true },
+  });
+  return new Set(filas.map((f) => f.id));
+}
+
 /** Ids de los proyectos con fecha de evento cuyo día y mes cae entre hoy y el fin del aviso. */
 async function proyectosQueCumplenAnios(workspaceId: string, hoy: string): Promise<string[]> {
   const mesesDias = Array.from({ length: DIAS_DE_AVISO_ANUAL + 1 }, (_, i) => sumarDias(hoy, i).slice(5));
   // Un evento del 29/02 se saluda el 28/02 de los años comunes (ver `fechaAnclada`).
   if (mesesDias.includes("02-28") && !mesesDias.includes("02-29")) mesesDias.push("02-29");
+  return proyectosConMesYDia(workspaceId, mesesDias);
+}
+
+/** Ids de los proyectos del espacio con fecha de evento cuyo "MM-DD" está en la lista (también los usa el agente de Saludos). */
+export async function proyectosConMesYDia(workspaceId: string, mesesDias: string[]): Promise<string[]> {
   const filas = await prisma.$queryRaw<{ id: string }[]>`/* mi-dia-aniversarios */
     SELECT "id" FROM "FotofficeProyecto"
     WHERE "workspaceId" = ${workspaceId}
@@ -178,7 +203,7 @@ async function proyectosQueCumplenAnios(workspaceId: string, hoy: string): Promi
 async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[], modelos: Modelo[]): Promise<Map<string, DatosDelTrabajo>> {
   const proyectos = await prisma.fotofficeProyecto.findMany({
     where: { workspaceId, id: { in: [...new Set(recorridos.map((j) => j.subjectId))] }, suspendedAt: null, revisarDesde: null },
-    select: { id: true, eventDate: true, pedidoId: true },
+    select: { id: true, name: true, eventDate: true, pedidoId: true },
   });
   const pedidoIds = [...new Set(proyectos.flatMap((p) => (p.pedidoId ? [p.pedidoId] : [])))];
   const pedidos = pedidoIds.length
@@ -226,6 +251,7 @@ async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[
     const primeros = new Map<string, string>();
     for (const h of hechos) if (h.journeyId === j.id && !primeros.has(h.event)) primeros.set(h.event, diaYMinuto(h.createdAt).fecha);
     resultado.set(j.id, {
+      nombre: p.name,
       eventDate: p.eventDate ? diaDeColumna(p.eventDate) : null,
       pedidoId: p.pedidoId,
       vendedorUserId: pedido?.vendedorUserId ?? null,

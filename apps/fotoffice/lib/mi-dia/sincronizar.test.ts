@@ -137,6 +137,38 @@ describe("sincronizarTareas: tareas ancladas al evento", () => {
     expect(tareas()[0]).toMatchObject({ origenKey: "tpl:tA:j1:2026", dueAt: fin("2026-12-27"), assigneeUserId: POSTVENTA, journeyId: "j1" });
   });
 
+  it("con los agentes encendidos, el aniversario de un XV o una boda de eventos lo cubre el agente de Saludos; el resto sigue a mano", async () => {
+    sembrarBase({ agentesEncendido: true });
+    B.agregar("fotofficeCircuit", { id: "c1", workspaceId: WS, name: "Eventos sociales", kind: "TRABAJO" });
+    B.agregar("fotofficeCircuit", { id: "c2", workspaceId: WS, name: "Mostrador", kind: "TRABAJO" });
+    for (const [s, c] of [["s1", "c1"], ["s2", "c2"]]) {
+      B.agregar("fotofficeStage", { id: s, circuitId: c, name: "Entrega", order: 0 });
+      B.agregar("fotofficeStageTaskTemplate", { id: `tA-${c}`, stageId: s, title: "Saludar", order: 0, ancla: "ANUAL", rol: "POSTVENTA" });
+    }
+    const proyecto = (id: string, name: string, circuitId: string) =>
+      B.agregar("fotofficeProyecto", { id, workspaceId: WS, number: id, name, clientId: id, circuitId, eventDate: dia("2020-12-27") });
+    proyecto("pXv", "XV de Orne · Proof 2018", "c1");
+    proyecto("pOtro", "Ffiesta sorpresa cumple de 78 años de una abuela", "c1");
+    // Un XV fuera de un circuito de eventos: el agente no lo saluda, así que la tarea sigue.
+    proyecto("pMostrador", "XV de Mía", "c2");
+    const cerrado = { workspaceId: WS, kind: "TRABAJO", subjectType: "PROYECTO", outcome: "TERMINADO", createdAt: ar("2020-11-01T10:00:00"), closedAt: ar("2021-01-15T10:00:00") };
+    B.agregar("fotofficeJourney", { ...cerrado, id: "jXv", circuitId: "c1", subjectId: "pXv" });
+    B.agregar("fotofficeJourney", { ...cerrado, id: "jOtro", circuitId: "c1", subjectId: "pOtro" });
+    B.agregar("fotofficeJourney", { ...cerrado, id: "jMostrador", circuitId: "c2", subjectId: "pMostrador" });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 2, movidas: 0 });
+    expect(tareas().map((t) => t.journeyId).sort()).toEqual(["jMostrador", "jOtro"]);
+  });
+
+  it("con los agentes apagados, el XV recibe su tarea anual como siempre", async () => {
+    sembrarBase({ agentesEncendido: false });
+    B.agregar("fotofficeCircuit", { id: "c1", workspaceId: WS, name: "Eventos sociales", kind: "TRABAJO" });
+    B.agregar("fotofficeStage", { id: "s1", circuitId: "c1", name: "Entrega", order: 0 });
+    B.agregar("fotofficeStageTaskTemplate", { id: "tA", stageId: "s1", title: "Saludar", order: 0, ancla: "ANUAL", rol: "POSTVENTA" });
+    B.agregar("fotofficeProyecto", { id: "pXv", workspaceId: WS, number: "1", name: "XV de Orne", clientId: "cl1", circuitId: "c1", eventDate: dia("2020-12-27") });
+    B.agregar("fotofficeJourney", { workspaceId: WS, kind: "TRABAJO", subjectType: "PROYECTO", outcome: "TERMINADO", createdAt: ar("2020-11-01T10:00:00"), closedAt: ar("2021-01-15T10:00:00"), id: "jXv", circuitId: "c1", subjectId: "pXv" });
+    expect(await sincronizarTareas(WS, AHORA)).toEqual({ creadas: 1, movidas: 0 });
+  });
+
   it("con el interruptor apagado no hace nada", async () => {
     sembrarXv();
     B.datos.fotofficeMiDiaAjustes[0].encendido = false;

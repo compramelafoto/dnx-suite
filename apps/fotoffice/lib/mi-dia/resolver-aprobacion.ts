@@ -4,6 +4,7 @@ import { tokenAgentes, cambiarBotones } from "../agentes/canal";
 import { TEXTO_YA_RESUELTA, type Agente } from "../agentes/catalogo";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { corregirPropuestaPorId, descartarPropuesta, publicarPropuesta } from "../agentes/periodista/flujo";
+import { resolverSaludo } from "../agentes/saludos/resolver";
 import { refHilo, refModelo } from "../agentes/vendedor/botones";
 import { corregirVendedorPorId, procesarBotonVendedor } from "../agentes/vendedor/modelos";
 import type { ResolverSaludo } from "../agentes/webhook-agentes";
@@ -33,14 +34,13 @@ export type DepsResolver = {
   corregirNota?: typeof corregirPropuestaPorId;
   botonVendedor?: typeof procesarBotonVendedor;
   corregirVendedor?: typeof corregirVendedorPorId;
-  /** El agente de Saludos (llega en una tarea posterior: se inyecta). */
+  /** El agente de Saludos (por omisión, `resolverSaludo`). */
   saludo?: ResolverSaludo;
   telegram?: DepsTelegramApi;
 };
 
 const NO_ES_TUYO = "Esto ya no está a tu cargo.";
 const FALTA_PEDIDO = "Escribí qué querés cambiar.";
-const SIN_SALUDOS = "Todavía no disponible.";
 
 /** Si lo que se quiere resolver ya se resolvió (por Telegram, por otra persona o en otra pestaña). */
 async function yaEstabaResuelta(workspaceId: string, tipo: ItemAprobacion["tipo"], id: string): Promise<boolean> {
@@ -96,8 +96,7 @@ async function ejecutar(userId: number, p: PedidoAprobacion, pedido: string, dep
       return (deps.botonVendedor ?? procesarBotonVendedor)({ accion: boton, id });
     }
     case "SALUDO":
-      if (!deps.saludo) return { ok: false, texto: SIN_SALUDOS };
-      return deps.saludo(id, accion, { userId, pedido: accion === "CORREGIR" ? pedido : undefined });
+      return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: accion === "CORREGIR" ? pedido : undefined });
   }
 }
 

@@ -25,6 +25,11 @@ vi.mock("./periodista/flujo", () => ({
   corregirPropuesta: vi.fn(),
   corregirPropuestaPorId: vi.fn(),
 }));
+// El agente de Saludos real (el que se usa si no se inyecta otro): se espía.
+const S = vi.hoisted(() => ({
+  resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string }>>(async () => ({ ok: false, texto: "No encontré ese saludo." })),
+}));
+vi.mock("./saludos/resolver", () => ({ resolverSaludo: S.resolver }));
 vi.mock("./vendedor/modelos", () => ({
   procesarBotonVendedor: vi.fn(),
   corregirVendedor: vi.fn(),
@@ -462,12 +467,14 @@ describe("procesarUpdateAgentes", () => {
       expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO }, undefined);
     });
 
-    it("Saludos (sa:): sin la función de Saludos contesta «Todavía no disponible.»; con ella, la llama", async () => {
+    it("Saludos (sa:): por omisión usa el agente de Saludos; si se inyecta otro, lo llama", async () => {
       equipo();
       B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "SALUDOS", userId: CAMI, plazoHoras: null });
+      S.resolver.mockClear();
       const sin = conResponsable();
       await procesarUpdateAgentes(canal, boton("sa:a:sal1", "901"), sin.d);
-      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Todavía no disponible." }) }]);
+      expect(S.resolver).toHaveBeenCalledWith("sal1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré ese saludo." }) }]);
 
       const con = conResponsable();
       const resolver = vi.fn(async () => ({ ok: true, texto: "✅ Aprobado.", abrir: "https://wa.me/5493415551234?text=Hola" }));

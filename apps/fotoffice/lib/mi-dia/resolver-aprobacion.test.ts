@@ -225,8 +225,9 @@ describe("resolverAprobacion: Saludos", () => {
   });
   const pedir = { agente: "SALUDOS" as const, tipo: "SALUDO" as const, id: "s1", accion: "APROBAR" as const };
 
-  it("sin el agente todavía, «Todavía no disponible.»", async () => {
-    expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Todavía no disponible." });
+  it("por omisión usa el agente de Saludos: aprueba (sin teléfono, avisa que va a mano)", async () => {
+    expect(await resolver(pedir, CAMI)).toEqual({ ok: true, texto: "No tiene teléfono cargado: copiá el saludo y mandalo a mano." });
+    expect(B.datos.fotofficeSaludo[0]).toMatchObject({ estado: "APROBADO", resueltoPor: CAMI });
   });
 
   it("con el agente, le pasa quién resolvió y devuelve el enlace para abrir", async () => {

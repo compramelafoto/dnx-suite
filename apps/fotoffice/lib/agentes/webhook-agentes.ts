@@ -25,6 +25,7 @@ import {
   type ResultadoAccion,
 } from "./periodista/flujo";
 import { escaparHtml, leerBoton } from "./periodista/mensaje";
+import { resolverSaludo } from "./saludos/resolver";
 import { leerBotonVendedor } from "./vendedor/botones";
 import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesarBotonVendedor, type DepsModelos } from "./vendedor/modelos";
 
@@ -42,7 +43,7 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  * va al chat que escribió. Nunca lanza.
  */
 
-/** Lo que tiene que poder hacer el agente de Saludos (llega en una tarea posterior: se inyecta). */
+/** Lo que hace el agente de Saludos (`saludos/resolver.ts`); las pruebas pueden inyectar otro. */
 export type ResolverSaludo = (
   id: string,
   accion: "APROBAR" | "CORREGIR" | "DESCARTAR",
@@ -72,7 +73,6 @@ export type DepsWebhookAgentes = DepsCanal & {
 export const TEXTOS_WEBHOOK_AGENTES = {
   noEsTuyo: "Esto ya no está a tu cargo.",
   sinRegistro: "No encontré esa propuesta.",
-  sinSaludos: "Todavía no disponible.",
   noEntendi: "No entendí ese botón.",
 } as const;
 
@@ -172,10 +172,7 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
       ? await (deps.vendedor?.corregirPorId ?? corregirVendedorPorId)(ref.tipo, ref.id, update.texto, { ...deps.vendedor?.modelos, chat })
       : { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinRegistro };
   } else {
-    const resolver = deps.saludos?.resolver;
-    r = resolver
-      ? await resolver(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat })
-      : { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinSaludos };
+    r = await (deps.saludos?.resolver ?? resolverSaludo)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   }
   // Si salió bien, la versión nueva ya llegó a este chat.
   if (!r.ok) await decir(r.texto);
@@ -203,9 +200,7 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
     const [, accion, id] = update.data.split(":");
     const cual = accion === "a" ? "APROBAR" : accion === "d" ? "DESCARTAR" : null;
     if (!cual || !id) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
-    const resolver = deps.saludos?.resolver;
-    if (!resolver) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.sinSaludos));
-    await terminar(await resolver(id, cual, { userId: quien.userId }, { chat }));
+    await terminar(await (deps.saludos?.resolver ?? resolverSaludo)(id, cual, { userId: quien.userId }, { chat }));
     return;
   }
 
