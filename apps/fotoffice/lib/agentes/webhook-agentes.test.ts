@@ -1,23 +1,43 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const B = await vi.hoisted(async () => {
+  const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
+  return crearBaseEnMemoria();
+});
 
 vi.mock("server-only", () => ({}));
+// El vínculo de personas se espía; el resto de la base (y la búsqueda de la persona) es la base en memoria.
 const P = vi.hoisted(() => ({
   updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })),
-  findFirst: vi.fn(async (_a: unknown): Promise<{ id: string } | null> => null),
+  findFirst: vi.fn(async (a: unknown): Promise<unknown> => B.prisma.fotofficeTelegramPersona.findFirst(a as never)),
 }));
-vi.mock("@repo/db", () => ({ prisma: { fotofficeTelegramPersona: { updateMany: P.updateMany, findFirst: P.findFirst } } }));
+vi.mock("@repo/db", () => ({
+  prisma: new Proxy(B.prisma, {
+    get: (base, k) =>
+      k === "fotofficeTelegramPersona" ? { ...Reflect.get(base, k), updateMany: P.updateMany, findFirst: P.findFirst } : Reflect.get(base, k),
+  }),
+}));
 vi.mock("@/lib/mi-dia/datos", () => ({ cargarMiDia: vi.fn() }));
 vi.mock("./periodista/flujo", () => ({
   correrPeriodista: vi.fn(),
   publicarPropuesta: vi.fn(),
   descartarPropuesta: vi.fn(),
   corregirPropuesta: vi.fn(),
+  corregirPropuestaPorId: vi.fn(),
 }));
 vi.mock("./vendedor/modelos", () => ({
   procesarBotonVendedor: vi.fn(),
   corregirVendedor: vi.fn(),
+  corregirVendedorPorId: vi.fn(),
   esMensajeDelVendedor: vi.fn(async () => false),
 }));
+
+beforeEach(() => {
+  B.vaciar();
+  // Vuelven a su comportamiento original (algunas pruebas les fijan una respuesta permanente).
+  P.updateMany.mockReset();
+  P.findFirst.mockReset();
+});
 
 const { procesarUpdateAgentes } = await import("./webhook-agentes");
 import type { CanalAgentes } from "./canal-reglas";
@@ -271,6 +291,187 @@ describe("procesarUpdateAgentes", () => {
       expect(d.vendedor.esDelVendedor).not.toHaveBeenCalled();
       expect(d.vendedor.corregir).not.toHaveBeenCalled();
       expect(api.llamadas).toHaveLength(0);
+    });
+  });
+
+  describe("la responsable desde su Telegram", () => {
+    const WS = "cmv5z6qxwwmmhf0q5gp8qja1j";
+    const SABI = 7;
+    const CAMI = 8;
+    const MODELO = "cmh7x2k9a0001qz8w3e5r6t7y";
+
+    function equipo(o: { encendido?: boolean; responsable?: number | null; sabiMiembro?: boolean } = {}) {
+      B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: o.encendido ?? true, encendido: true, encendidoDesde: null, respaldoUserId: null });
+      if (o.sabiMiembro ?? true) B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
+      B.agregar("workspaceMembership", { userId: CAMI, workspaceId: WS });
+      B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+      B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: CAMI, chatId: "901" });
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: o.responsable === undefined ? SABI : o.responsable, plazoHoras: 24 });
+      // La propuesta mandada a Sabi es el mensaje 77 de su chat.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: ID, chatId: "900", messageId: 77, tipo: "PROPUESTA" });
+    }
+
+    function conResponsable() {
+      const { api, d } = deps();
+      const extra = {
+        corregirPorId: vi.fn(async () => ({ ok: true, texto: "Versión nueva mandada." })),
+        vendedor: {
+          boton: vi.fn(async () => ({ ok: true, texto: "✅ Aprobado." })),
+          corregir: vi.fn(async () => undefined),
+          corregirPorId: vi.fn(async () => ({ ok: true, texto: "Versión nueva mandada." })),
+          esDelVendedor: vi.fn(async () => false),
+        },
+      };
+      return { api, d: { ...d, ...extra } };
+    }
+    const responde = (chat: string, respondeA: string, texto = "más corto") => ({ tipo: "RESPUESTA" as const, chatId: chat, chatPrivado: true, deId: chat, messageId: "5", respondeA, texto });
+    const chats = (api: ReturnType<typeof botApi>) => api.llamadas.filter((l) => l.metodo !== "answerCallbackQuery").map((l) => l.cuerpo.chat_id);
+
+    it("Sabi publica desde su chat y la confirmación le llega a ella", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      expect(d.publicar).toHaveBeenCalledWith(ID);
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(chats(api)).toEqual(["900", "900"]);
+    });
+
+    it("su respuesta a un mensaje registrado corrige esa propuesta y la versión nueva va a su chat", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "900" } });
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("si la corrección no sale, se lo cuenta en su chat", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      d.corregirPorId.mockResolvedValueOnce({ ok: false, texto: "Esa nota ya no está pendiente (se publicó o se descartó)." });
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "Esa nota ya no está pendiente (se publicó o se descartó)." }) }]);
+    });
+
+    it("una respuesta a un mensaje que no está en el registro: «No encontré esa propuesta.»", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("900", "78"), d);
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "No encontré esa propuesta." }) }]);
+    });
+
+    it("Cami, que no es la responsable, toca «Publicar»: no hace nada y se lo dice", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "901"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.vendedor.boton).not.toHaveBeenCalled();
+      expect(api.llamadas).toEqual([
+        { metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) },
+        { metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) },
+      ]);
+    });
+
+    it("después de pasarle el Periodista a Cami, el botón viejo de Sabi se rechaza y el de Cami anda", async () => {
+      equipo();
+      await B.prisma.fotofficeAgenteResponsable.updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => String(l.cuerpo.text))).toEqual(["Esto ya no está a tu cargo.", "Esto ya no está a tu cargo."]);
+
+      await procesarUpdateAgentes(canal, boton(`pe:d:${ID}`, "901"), d);
+      expect(d.descartar).toHaveBeenCalledWith(ID);
+    });
+
+    it("con el interruptor apagado o si Sabi ya no es del equipo, tampoco puede", async () => {
+      equipo({ encendido: false });
+      const apagado = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), apagado.d);
+      expect(apagado.d.publicar).not.toHaveBeenCalled();
+      expect(String(apagado.api.llamadas[0]!.cuerpo.text)).toBe("Esto ya no está a tu cargo.");
+
+      B.vaciar();
+      equipo({ sabiMiembro: false });
+      const fuera = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), fuera.d);
+      expect(fuera.d.publicar).not.toHaveBeenCalled();
+    });
+
+    it("un chat que no es de nadie se ignora sin contestar", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "666"), d);
+      await procesarUpdateAgentes(canal, responde("666", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("el chat de Daniel sigue pudiendo todo, aunque haya responsable", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: ID, chatId: "555", messageId: 90, tipo: "VENCIDA" });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "555"), d);
+      expect(d.publicar).toHaveBeenCalledWith(ID);
+      expect(chats(api)).toEqual(["555", "555"]);
+      await procesarUpdateAgentes(canal, responde("555", "90"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "555" } });
+    });
+
+    it("el mismo número de mensaje en dos chats no se confunde", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: null, plazoHoras: 48 });
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "VENDEDOR", refId: `modelo:${MODELO}`, chatId: "555", messageId: 77, tipo: "PROPUESTA" });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("555", "77", "sin vueltas"), d);
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledWith("MODELO", MODELO, "sin vueltas", { chat: { token: TOKEN, chatId: "555" } });
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "900" } });
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledOnce();
+    });
+
+    it("la responsable del Vendedor corrige una respuesta (hilo) desde su chat", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: CAMI, plazoHoras: 48 });
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "VENDEDOR", refId: "hilo:h1", chatId: "901", messageId: 30, tipo: "PROPUESTA" });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "30"), d);
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledWith("HILO", "h1", "más corto", { chat: { token: TOKEN, chatId: "901" } });
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO }, undefined);
+    });
+
+    it("Saludos (sa:): sin la función de Saludos contesta «Todavía no disponible.»; con ella, la llama", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "SALUDOS", userId: CAMI, plazoHoras: null });
+      const sin = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sa:a:sal1", "901"), sin.d);
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Todavía no disponible." }) }]);
+
+      const con = conResponsable();
+      const resolver = vi.fn(async () => ({ ok: true, texto: "✅ Aprobado.", abrir: "https://wa.me/5493415551234?text=Hola" }));
+      await procesarUpdateAgentes(canal, boton("sa:a:sal1", "901"), { ...con.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenCalledWith("sal1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(con.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(String(con.api.llamadas[2]!.cuerpo.text)).toContain("https://wa.me/5493415551234?text=Hola");
+
+      // Sabi no es la responsable de Saludos.
+      const sabi = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sa:d:sal1", "900"), { ...sabi.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenCalledOnce();
+
+      // Una respuesta a un saludo registrado es una corrección.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "SALUDOS", refId: "sal1", chatId: "901", messageId: 40, tipo: "PROPUESTA" });
+      const corr = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "40", "más cálido"), { ...corr.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("sal1", "CORREGIR", { userId: CAMI, pedido: "más cálido" }, { chat: { token: TOKEN, chatId: "901" } });
     });
   });
 });

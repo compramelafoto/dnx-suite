@@ -511,6 +511,11 @@ async function procesarUno(correoId: string, ahora: Date, hasta: number, deps: D
       deps,
       destino,
     );
+    // Si Telegram rechazó el chat de la responsable, el hilo la espera igual en su «Mi día».
+    if (!messageId && destino?.esDeDaniel === false) {
+      await prisma.dnxVendedorHilo.update({ where: { id: hilo.id }, data: { telegramMessageId: null } });
+      return;
+    }
     // Sin el aviso nadie se entera: el correo no se marca procesado y se reintenta en la próxima corrida.
     if (!messageId) throw new Error("Vendedor: no se pudo avisar a Daniel por Telegram de una respuesta que lo espera");
     if (destino) await anotarMensajeVendedor(refHilo(hilo.id), destino.chatId, messageId);

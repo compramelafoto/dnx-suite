@@ -21,7 +21,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null, DbNull: null } }));
 vi.mock("../canal", () => ({
   destinoAgentes: async () => telegram.destino,
-  rutaDelAgente: async () => (telegram.soloMiDia ? { destino: null, soloMiDia: true } : { destino: telegram.delVendedor ?? telegram.destino, soloMiDia: false }),
+  rutaDelAgente: async () =>
+    telegram.soloMiDia
+      ? { destino: null, soloMiDia: true }
+      : { destino: telegram.delVendedor ? { ...telegram.delVendedor, esDeDaniel: false } : telegram.destino && { ...telegram.destino, esDeDaniel: true }, soloMiDia: false },
   registrarMensaje: async (d: Record<string, unknown>) => void telegram.registrados.push(d),
   mandarMensaje: async (_t: string, _c: string, html: string, teclado: unknown) => {
     if (telegram.falla) return { ok: false };
@@ -812,6 +815,15 @@ describe("con responsable («Mi día»)", () => {
     telegram.soloMiDia = true;
     const s = await delicada();
     expect(telegram.mensajes).toEqual([]);
+    expect(telegram.registrados).toEqual([]);
+    expect(fila("dnxVendedorHilo", s.hiloId)).toMatchObject({ estado: "ESPERA_DANIEL", propuesta: { texto: "Lo consulto y te respondo." }, telegramMessageId: null });
+    expect(fila("dnxVendedorCorreo", s.correoId).procesadoEn).toBeTruthy();
+  });
+
+  it("si Telegram rechaza el mensaje a su chat, el hilo la espera en «Mi día» y el correo queda procesado", async () => {
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    telegram.falla = true;
+    const s = await delicada();
     expect(telegram.registrados).toEqual([]);
     expect(fila("dnxVendedorHilo", s.hiloId)).toMatchObject({ estado: "ESPERA_DANIEL", propuesta: { texto: "Lo consulto y te respondo." }, telegramMessageId: null });
     expect(fila("dnxVendedorCorreo", s.correoId).procesadoEn).toBeTruthy();

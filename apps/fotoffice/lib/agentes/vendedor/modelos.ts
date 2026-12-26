@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma, prisma } from "@repo/db";
 import type { sendTransactionalEmail } from "@/lib/communications/send-email";
 import type { DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
+import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
 import { inicioDelDiaArgentino } from "../periodista/horario";
@@ -122,6 +122,8 @@ export async function proponerModelo(
   const html = mensajeModelo({ grupo: rotulo(grupo), contacto, asunto: v.asunto, cuerpo: v.cuerpo, landing: v.landing, indicaciones: v.indicaciones });
   const enviado = await mandarMensaje(destino.token, destino.chatId, html, tecladoModelo(modeloId), deps.telegram ?? {}).catch(() => null);
   if (!enviado?.ok) {
+    // Si el chat era el de la responsable, lo aprueba desde «Mi día».
+    if (destino.esDeDaniel === false) return { ok: true, modeloId };
     // Sin mensaje nadie puede aprobarlo: se descarta para no trabar el grupo, y mañana se propone de nuevo.
     await prisma.dnxVendedorModelo.updateMany({ where: { id: modeloId, estado: "PROPUESTO" }, data: { estado: "DESCARTADO" } });
     return { ok: false, motivo: "SIN_TELEGRAM" };
@@ -213,65 +215,107 @@ export async function esMensajeDelVendedor(messageId: string): Promise<boolean> 
 
 type Destino = { token: string; chatId: string };
 
-/** Daniel respondió a un mensaje del Vendedor: rehace el modelo o la respuesta propuesta con su pedido. */
+export type DepsCorreccionVendedor = DepsModelos & {
+  /** El chat desde el que se pidió (Telegram): ahí van el aviso de que se está rehaciendo y la versión nueva. */
+  chat?: Destino;
+};
+
+const no = (texto: string): Resultado => ({ ok: false, texto });
+const TEXTO_YA_NO_ESPERA = "Ese mensaje ya no espera una corrección (se aprobó, se envió o se descartó).";
+
+/**
+ * Corrección de un modelo propuesto o de una respuesta que espera: la rehace con el pedido y manda
+ * la versión nueva con botones al chat del pedido o, si se pidió desde «Mi día», a quien hoy
+ * responde por el Vendedor. Lo que no se puede hacer se devuelve en `texto` (texto plano), sin mandarlo.
+ */
+export async function corregirVendedorPorId(tipo: "MODELO" | "HILO", id: string, pedido: string, deps: DepsCorreccionVendedor = {}): Promise<Resultado> {
+  try {
+    if (tipo === "MODELO") {
+      const modelo = await prisma.dnxVendedorModelo.findFirst({ where: { id, estado: "PROPUESTO" } });
+      return modelo ? await corregirModelo(modelo, pedido, deps) : no(TEXTO_YA_NO_ESPERA);
+    }
+    const hilo = await prisma.dnxVendedorHilo.findFirst({
+      where: { id, estado: "ESPERA_DANIEL" },
+      select: { id: true, contactoId: true, grupo: true, propuesta: true, correcciones: true, telegramMessageId: true },
+    });
+    return hilo ? await corregirRespuesta(hilo, pedido, deps) : no(TEXTO_YA_NO_ESPERA);
+  } catch (e) {
+    console.error("[agentes][vendedor] no se pudo corregir", { detalle: e instanceof Error ? e.message : "error desconocido" });
+    return no("No pude corregirlo por un error interno.");
+  }
+}
+
+/**
+ * Daniel respondió a un mensaje del Vendedor (mensajes anteriores al registro): busca el modelo o
+ * la respuesta de ese mensaje y lo corrige en ese mismo chat.
+ */
 export async function corregirVendedor(respondeA: string, pedido: string, deps: DepsModelos = {}): Promise<void> {
   const destino = await destinoAgentes();
   if (!destino) return;
-  const decir = (html: string) => mandarMensaje(destino.token, destino.chatId, html, null, deps.telegram ?? {});
+  const decir = (texto: string) => mandarMensaje(destino.token, destino.chatId, escaparHtml(texto), null, deps.telegram ?? {});
   try {
-    const modelo = await prisma.dnxVendedorModelo.findFirst({ where: { telegramMessageId: respondeA, estado: "PROPUESTO" } });
-    if (modelo) return void (await corregirModelo(modelo, pedido, destino, decir, deps));
-    const hilo = await prisma.dnxVendedorHilo.findFirst({
-      where: { telegramMessageId: respondeA, estado: "ESPERA_DANIEL" },
-      select: { id: true, contactoId: true, grupo: true, propuesta: true, correcciones: true, telegramMessageId: true },
-    });
-    if (hilo) return void (await corregirRespuesta(hilo, pedido, destino, decir, deps));
-    await decir("Ese mensaje ya no espera una corrección (se aprobó, se envió o se descartó).");
+    const modelo = await prisma.dnxVendedorModelo.findFirst({ where: { telegramMessageId: respondeA, estado: "PROPUESTO" }, select: { id: true } });
+    const hilo = modelo
+      ? null
+      : await prisma.dnxVendedorHilo.findFirst({ where: { telegramMessageId: respondeA, estado: "ESPERA_DANIEL" }, select: { id: true } });
+    if (!modelo && !hilo) return void (await decir(TEXTO_YA_NO_ESPERA));
+    const r = modelo
+      ? await corregirVendedorPorId("MODELO", modelo.id, pedido, { ...deps, chat: destino })
+      : await corregirVendedorPorId("HILO", hilo!.id, pedido, { ...deps, chat: destino });
+    if (!r.ok) await decir(r.texto);
   } catch (e) {
     console.error("[agentes][vendedor] no se pudo corregir", { detalle: e instanceof Error ? e.message : "error desconocido" });
     await decir("No pude corregirlo por un error interno.").catch(() => undefined);
   }
 }
 
-type Decir = (html: string) => Promise<unknown>;
+/** El aviso de que se está rehaciendo: sólo si se pidió desde un chat. */
+async function avisarQueRehace(deps: DepsCorreccionVendedor, texto: string): Promise<void> {
+  if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, texto, null, deps.telegram ?? {});
+}
 
-async function corregirModelo(m: DnxVendedorModelo, pedido: string, destino: Destino, decir: Decir, deps: DepsModelos): Promise<void> {
+/** A dónde va la versión nueva: al chat del pedido o a quien hoy responde por el Vendedor. */
+async function destinoDeLaVersion(deps: DepsCorreccionVendedor): Promise<Destino | null> {
+  return deps.chat ?? (await rutaDelAgente("VENDEDOR")).destino;
+}
+
+async function corregirModelo(m: DnxVendedorModelo, pedido: string, deps: DepsCorreccionVendedor): Promise<Resultado> {
   const ahora = ahoraDe(deps);
   if (m.correcciones >= MAX_CORRECCIONES_VENDEDOR) {
-    return void (await decir(`Ese modelo ya se corrigió ${MAX_CORRECCIONES_VENDEDOR} veces (es el tope). Descartalo y mañana te propongo otro.`));
+    return no(`Ese modelo ya se corrigió ${MAX_CORRECCIONES_VENDEDOR} veces (es el tope). Descartalo y mañana te propongo otro.`);
   }
-  if (!esGrupo(m.grupo)) return void (await decir("Ese modelo tiene un grupo que no conozco."));
+  if (!esGrupo(m.grupo)) return no("Ese modelo tiene un grupo que no conozco.");
   const contacto = m.contactoEjemploId
     ? await prisma.dnxContacto.findUnique({ where: { id: m.contactoEjemploId }, select: SELECCION_CONTACTO })
     : null;
-  if (!contacto) return void (await decir("No encuentro el contacto de ejemplo de ese modelo. Descartalo y mañana te propongo otro."));
-  if (!(await puedeGastar(ahora)).ok) return void (await decir("Llegué al tope de gasto de Claude del mes: no puedo corregirlo."));
+  if (!contacto) return no("No encuentro el contacto de ejemplo de ese modelo. Descartalo y mañana te propongo otro.");
+  if (!(await puedeGastar(ahora)).ok) return no("Llegué al tope de gasto de Claude del mes: no puedo corregirlo.");
   const conocimiento = await leerConocimiento();
-  if (!conocimiento) return void (await decir("Todavía no tengo cargado lo que sé de CompraMeLaFoto: no puedo corregirlo."));
+  if (!conocimiento) return no("Todavía no tengo cargado lo que sé de CompraMeLaFoto: no puedo corregirlo.");
 
   // Reclamo: si Telegram repite el aviso, la segunda vez no hace nada.
   const reclamo = await prisma.dnxVendedorModelo.updateMany({
     where: { id: m.id, estado: "PROPUESTO", correcciones: m.correcciones },
     data: { correcciones: m.correcciones + 1 },
   });
-  if (reclamo.count !== 1) return;
-  await decir("✍️ Rehaciendo el modelo con tu pedido…");
+  if (reclamo.count !== 1) return no("Ese modelo ya se está corrigiendo.");
+  await avisarQueRehace(deps, "✍️ Rehaciendo el modelo con tu pedido…");
 
   const r = await redactarModelo(
     { grupo: m.grupo, contacto: datosParaPrompt(contacto), conocimiento: conocimiento.texto, indicacion: pedido, anterior: { asunto: m.asunto, cuerpo: m.cuerpo } },
     { ...deps.claude, hasta: hastaDe(deps) },
   );
   await anotarGasto({ usd: r.uso.costoUsd ?? 0, motivo: "CORRECCION", modeloId: m.id });
-  if (!r.ok) return void (await decir(`No pude rehacerlo: ${escaparHtml(r.motivo)} Probá de nuevo respondiendo al mensaje.`));
+  if (!r.ok) return no(`No pude rehacerlo: ${r.motivo} Probá de nuevo respondiendo al mensaje.`);
   const v = r.valor;
   const cambio = await prisma.dnxVendedorModelo.updateMany({
     where: { id: m.id, estado: "PROPUESTO" },
     data: { asunto: v.asunto, cuerpo: v.cuerpo, indicaciones: v.indicaciones, landing: v.landing },
   });
-  if (cambio.count !== 1) return void (await decir("Mientras lo rehacía, el modelo se aprobó o se descartó: no cambié nada."));
+  if (cambio.count !== 1) return no("Mientras lo rehacía, el modelo se aprobó o se descartó: no cambié nada.");
 
   const html = mensajeModelo({ grupo: rotulo(m.grupo), contacto, asunto: v.asunto, cuerpo: v.cuerpo, landing: v.landing, indicaciones: v.indicaciones });
-  await mandarNuevo(destino, html, tecladoModelo(m.id), refModelo(m.id), m.telegramMessageId, deps, (messageId) =>
+  return mandarNuevo(await destinoDeLaVersion(deps), html, tecladoModelo(m.id), refModelo(m.id), m.telegramMessageId, deps, (messageId) =>
     prisma.dnxVendedorModelo.update({ where: { id: m.id }, data: { telegramMessageId: messageId } }),
   );
 }
@@ -286,30 +330,30 @@ function leerPropuesta(p: unknown): { texto: string; entranteId: string } | null
 
 const PASOS_CONVERSACION = ["PRIMERO", "RECORDATORIO", "RESPUESTA"];
 
-async function corregirRespuesta(h: HiloCorreccion, pedido: string, destino: Destino, decir: Decir, deps: DepsModelos): Promise<void> {
+async function corregirRespuesta(h: HiloCorreccion, pedido: string, deps: DepsCorreccionVendedor): Promise<Resultado> {
   const ahora = ahoraDe(deps);
   if (h.correcciones >= MAX_CORRECCIONES_VENDEDOR) {
-    return void (await decir(`Esa respuesta ya se corrigió ${MAX_CORRECCIONES_VENDEDOR} veces (es el tope). Tocá «Lo contesto yo» y contestala desde Gmail.`));
+    return no(`Esa respuesta ya se corrigió ${MAX_CORRECCIONES_VENDEDOR} veces (es el tope). Tocá «Lo contesto yo» y contestala desde Gmail.`);
   }
   const propuesta = leerPropuesta(h.propuesta);
-  if (!propuesta) return void (await decir("No tengo una respuesta propuesta para corregir. Tocá «Lo contesto yo» y contestala desde Gmail."));
-  if (!esGrupo(h.grupo)) return void (await decir("Ese hilo tiene un grupo que no conozco."));
+  if (!propuesta) return no("No tengo una respuesta propuesta para corregir. Tocá «Lo contesto yo» y contestala desde Gmail.");
+  if (!esGrupo(h.grupo)) return no("Ese hilo tiene un grupo que no conozco.");
   const grupo = h.grupo;
   const [contacto, entrante] = await Promise.all([
     prisma.dnxContacto.findUnique({ where: { id: h.contactoId }, select: SELECCION_CONTACTO }),
     prisma.dnxVendedorCorreo.findUnique({ where: { id: propuesta.entranteId }, select: { id: true, texto: true, de: true } }),
   ]);
-  if (!contacto || !entrante) return void (await decir("No encuentro el contacto o su correo. Tocá «Lo contesto yo»."));
-  if (!(await puedeGastar(ahora)).ok) return void (await decir("Llegué al tope de gasto de Claude del mes: no puedo corregirla."));
+  if (!contacto || !entrante) return no("No encuentro el contacto o su correo. Tocá «Lo contesto yo».");
+  if (!(await puedeGastar(ahora)).ok) return no("Llegué al tope de gasto de Claude del mes: no puedo corregirla.");
   const conocimiento = await leerConocimiento();
-  if (!conocimiento) return void (await decir("Todavía no tengo cargado lo que sé de CompraMeLaFoto: no puedo corregirla."));
+  if (!conocimiento) return no("Todavía no tengo cargado lo que sé de CompraMeLaFoto: no puedo corregirla.");
 
   const reclamo = await prisma.dnxVendedorHilo.updateMany({
     where: { id: h.id, estado: "ESPERA_DANIEL", correcciones: h.correcciones },
     data: { correcciones: h.correcciones + 1 },
   });
-  if (reclamo.count !== 1) return;
-  await decir("✍️ Rehaciendo la respuesta con tu pedido…");
+  if (reclamo.count !== 1) return no("Esa respuesta ya se está corrigiendo.");
+  await avisarQueRehace(deps, "✍️ Rehaciendo la respuesta con tu pedido…");
 
   const delHilo = await prisma.dnxVendedorCorreo.findMany({
     where: { hiloId: h.id },
@@ -330,16 +374,16 @@ async function corregirRespuesta(h: HiloCorreccion, pedido: string, destino: Des
     { ...deps.claude, hasta: hastaDe(deps) },
   );
   await anotarGasto({ usd: r.uso.costoUsd ?? 0, motivo: "CORRECCION", hiloId: h.id });
-  if (!r.ok) return void (await decir(`No pude rehacerla: ${escaparHtml(r.motivo)} Probá de nuevo respondiendo al mensaje.`));
+  if (!r.ok) return no(`No pude rehacerla: ${r.motivo} Probá de nuevo respondiendo al mensaje.`);
   const texto = r.valor.respuesta;
   if (texto === null) {
-    return void (await decir(`Con tu indicación la clasifiqué como ${r.valor.clase} y no tengo respuesta para proponerte. Tocá «Lo contesto yo».`));
+    return no(`Con tu indicación la clasifiqué como ${r.valor.clase} y no tengo respuesta para proponerte. Tocá «Lo contesto yo».`);
   }
   const cambio = await prisma.dnxVendedorHilo.updateMany({
     where: { id: h.id, estado: "ESPERA_DANIEL" },
     data: { propuesta: { texto, entranteId: entrante.id } },
   });
-  if (cambio.count !== 1) return void (await decir("Mientras la rehacía, el hilo dejó de esperarte: no cambié nada."));
+  if (cambio.count !== 1) return no("Mientras la rehacía, el hilo dejó de esperarte: no cambié nada.");
 
   const html = mensajeEsperaDaniel({
     nombre: contacto.nombre,
@@ -349,30 +393,39 @@ async function corregirRespuesta(h: HiloCorreccion, pedido: string, destino: Des
     propuesta: texto,
     motivo: `Versión corregida (${h.correcciones + 1} de ${MAX_CORRECCIONES_VENDEDOR}).`,
   });
-  await mandarNuevo(destino, html, tecladoRespuesta(h.id, { conPropuesta: true }), refHilo(h.id), h.telegramMessageId, deps, (messageId) =>
+  return mandarNuevo(await destinoDeLaVersion(deps), html, tecladoRespuesta(h.id, { conPropuesta: true }), refHilo(h.id), h.telegramMessageId, deps, (messageId) =>
     prisma.dnxVendedorHilo.update({ where: { id: h.id }, data: { telegramMessageId: messageId } }),
   );
 }
 
-/** Manda la versión nueva, le saca los botones a la anterior y guarda el id del mensaje nuevo. */
+/**
+ * Manda la versión nueva, le saca los botones a la anterior (en el chat donde quedó) y guarda el id
+ * del mensaje nuevo. Sin destino (la responsable no tiene Telegram), la versión queda en «Mi día».
+ */
 async function mandarNuevo(
-  destino: Destino,
+  destino: Destino | null,
   html: string,
   teclado: Parameters<typeof mandarMensaje>[3],
   refId: string,
   anterior: string | null,
-  deps: DepsModelos,
+  deps: DepsCorreccionVendedor,
   guardar: (messageId: string) => Promise<unknown>,
-): Promise<void> {
+): Promise<Resultado> {
+  if (!destino) return { ok: true, texto: "Guardé la versión nueva." };
   const t = deps.telegram ?? {};
   const m = await mandarMensaje(destino.token, destino.chatId, html, teclado, t);
   if (!m.ok) {
-    await mandarMensaje(destino.token, destino.chatId, "Guardé la versión nueva, pero Telegram no aceptó el mensaje. Respondé de nuevo al mensaje anterior.", null, t);
-    return;
+    const texto = "Guardé la versión nueva, pero Telegram no aceptó el mensaje. Respondé de nuevo al mensaje anterior.";
+    if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, texto, null, t);
+    return { ok: true, texto };
   }
   await anotarMensajeVendedor(refId, destino.chatId, m.resultado.messageId);
   await guardar(m.resultado.messageId);
-  if (anterior) await cambiarBotones(destino.token, destino.chatId, anterior, null, t).catch(() => undefined);
+  if (anterior) {
+    const chatAnterior = (await chatDelMensaje("VENDEDOR", refId, anterior)) ?? destino.chatId;
+    await cambiarBotones(destino.token, chatAnterior, anterior, null, t).catch(() => undefined);
+  }
+  return { ok: true, texto: "✍️ Versión nueva lista." };
 }
 
 // --- Respuestas que esperan a Daniel ----------------------------------------------------------

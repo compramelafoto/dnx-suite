@@ -413,6 +413,47 @@ describe("corregirPropuesta", () => {
   });
 });
 
+describe("corregirPropuestaPorId", () => {
+  const reescrita = { titulo: "Una cámara nueva que nombra a la SFPR", bajada: "La marca presentó un modelo con sensor de alta resolución y video 8K.", cuerpo: [parrafo(200, "sfpr"), parrafo(200, "otra")] };
+  const SABI = { token: DESTINO.token, chatId: "900" };
+
+  it("la versión nueva va al chat del pedido, se registra, y al mensaje anterior (en su chat) se le sacan los botones", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "nombrá a la SFPR", { ...d, chat: SABI });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => l.cuerpo.chat_id)).toEqual(["900", "900"]);
+    expect(String(api.llamadas[0]!.cuerpo.text)).toContain("Reescribiendo");
+    // El mensaje 701 se mandó al chat 555: ahí se le sacan los botones.
+    expect(api.llamadas.find((l) => l.metodo === "editMessageReplyMarkup")!.cuerpo).toMatchObject({ chat_id: "555", message_id: 701 });
+    expect(B.datos.fotofficeAgenteMensaje).toContainEqual(expect.objectContaining({ agente: "PERIODISTA", refId: id, chatId: "900", messageId: 702, tipo: "PROPUESTA" }));
+    expect((await filas())[0]).toMatchObject({ correcciones: 1, telegramMessageId: "702" });
+  });
+
+  it("sin chat (desde «Mi día») la versión nueva va a quien responde hoy, sin avisos intermedios", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", d);
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage")).toHaveLength(1);
+    expect(String(api.llamadas.find((l) => l.metodo === "sendMessage")!.cuerpo.text)).toContain("versión 2");
+  });
+
+  it("lo que no se puede corregir se devuelve, sin mandar nada", async () => {
+    const id = await propuestaCreada();
+    const { d, api, c } = deps([]);
+    expect(await F.corregirPropuestaPorId("no-existe", "hola", { ...d, chat: SABI })).toEqual({ ok: false, texto: "No encontré esa propuesta." });
+    await B.tablas.fotofficeAgentePropuesta.updateMany({ where: {}, data: { correcciones: 5 } });
+    const tope = await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI });
+    expect(tope.ok).toBe(false);
+    expect(tope.texto).toContain("tope");
+    await B.tablas.fotofficeAgentePropuesta.updateMany({ where: {}, data: { estado: "PUBLICADA" } });
+    expect((await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI })).texto).toBe("Esa nota ya no está pendiente (se publicó o se descartó).");
+    expect(c.pedidos).toHaveLength(0);
+    expect(api.llamadas).toHaveLength(0);
+  });
+});
+
 describe("página Agentes", () => {
   it("lista tema, categoría, foto y costo; resume gustos y suma el costo del mes", async () => {
     await propuestaCreada();
@@ -465,6 +506,16 @@ describe("con responsable («Mi día»)", () => {
     expect(B.datos.fotofficeAgenteMensaje).toEqual([
       expect.objectContaining({ workspaceId: WS, agente: "PERIODISTA", refId: r.propuestaId, chatId: "900", messageId: 701, tipo: "PROPUESTA" }),
     ]);
+  });
+
+  it("si Telegram rechaza el mensaje a su chat, la propuesta no se pierde: queda PENDIENTE para su «Mi día»", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    const { d } = conDestinoReal();
+    const rechaza = (async () => new Response(JSON.stringify({ ok: false, description: "Forbidden: bot was blocked by the user" }), { status: 403 })) as unknown as typeof fetch;
+    const r = await F.correrPeriodista({ motivo: "CRON" }, { ...d, fetch: rechaza });
+    expect(r.estado).toBe("CREADA");
+    expect(r.mensaje).toContain("«Mi día»");
+    expect(B.datos.fotofficeAgentePropuesta).toEqual([expect.objectContaining({ id: r.propuestaId, estado: "PENDIENTE", telegramMessageId: null })]);
   });
 
   it("sin Telegram vinculado no manda nada y la propuesta queda PENDIENTE igual", async () => {

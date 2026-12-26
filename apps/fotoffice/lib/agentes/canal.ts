@@ -15,7 +15,7 @@ import {
   VARIABLE_TOKEN_AGENTES,
   type CanalAgentes,
 } from "./canal-reglas";
-import type { Agente } from "./catalogo";
+import { AGENTES, type Agente } from "./catalogo";
 import { espacioDeLosAgentes } from "./espacio";
 import { responsableDe } from "./responsables";
 
@@ -171,6 +171,48 @@ export async function destinoAgentes(): Promise<{ token: string; chatId: string 
   return { token, chatId: canal.chatId };
 }
 
+/**
+ * Quién responde hoy por un agente: la responsable elegida, si el interruptor está encendido y
+ * sigue siendo del equipo. Si no, null (lo resuelve Daniel, como hasta hoy).
+ */
+export async function responsableVigente(workspaceId: string, agente: Agente): Promise<number | null> {
+  if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return null;
+  const { userId } = await responsableDe(workspaceId, agente);
+  if (userId === null || !(await esDelEspacio(workspaceId, userId))) return null;
+  return userId;
+}
+
+/** La persona del equipo que vinculó este chat privado en el espacio de los agentes (o null). */
+export async function personaDelChat(chatId: string): Promise<{ workspaceId: string; userId: number } | null> {
+  const workspaceId = espacioDeLosAgentes();
+  const p = await prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, chatId }, select: { userId: true } });
+  return p ? { workspaceId, userId: p.userId } : null;
+}
+
+/** A qué se refiere un mensaje mandado a ese chat (el mismo número de mensaje se repite entre chats). */
+export async function mensajeRegistrado(chatId: string, messageId: string): Promise<{ agente: Agente; refId: string } | null> {
+  const numero = Number(messageId);
+  if (!Number.isSafeInteger(numero)) return null;
+  const m = await prisma.fotofficeAgenteMensaje.findUnique({
+    where: { chatId_messageId: { chatId, messageId: numero } },
+    select: { agente: true, refId: true },
+  });
+  const agente = AGENTES.find((a) => a === m?.agente);
+  return m && agente ? { agente, refId: m.refId } : null;
+}
+
+/** En qué chat quedó un mensaje anotado de una propuesta (para sacarle los botones); null si no se sabe. */
+export async function chatDelMensaje(agente: Agente, refId: string, messageId: string): Promise<string | null> {
+  const numero = Number(messageId);
+  if (!Number.isSafeInteger(numero)) return null;
+  try {
+    const m = await prisma.fotofficeAgenteMensaje.findFirst({ where: { agente, refId, messageId: numero }, select: { chatId: true } });
+    return m?.chatId ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export type DestinoDelAgente = { token: string; chatId: string; esDeDaniel: boolean };
 
 export type RutaDelAgente = {
@@ -193,9 +235,8 @@ async function rutaDeDaniel(): Promise<RutaDelAgente> {
 export async function rutaDelAgente(agente: Agente): Promise<RutaDelAgente> {
   try {
     const workspaceId = espacioDeLosAgentes();
-    if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return await rutaDeDaniel();
-    const { userId } = await responsableDe(workspaceId, agente);
-    if (userId === null || !(await esDelEspacio(workspaceId, userId))) return await rutaDeDaniel();
+    const userId = await responsableVigente(workspaceId, agente);
+    if (userId === null) return await rutaDeDaniel();
     const persona = await prisma.fotofficeTelegramPersona.findFirst({
       where: { workspaceId, userId, chatId: { not: null } },
       select: { chatId: true },
