@@ -92,3 +92,41 @@ describe("registrarMensaje", () => {
     expect(B.datos.fotofficeAgenteMensaje).toEqual([expect.objectContaining(d)]);
   });
 });
+
+describe("sacarBotonesAnotados", () => {
+  function api() {
+    const llamadas: Record<string, unknown>[] = [];
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      llamadas.push(JSON.parse(String(init?.body ?? "{}")));
+      return Response.json({ ok: true, result: true });
+    }) as typeof globalThis.fetch;
+    return { llamadas, fetch };
+  }
+  const anotar = (chatId: string, messageId: number, refId = "p1") =>
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId, chatId, messageId, tipo: "PROPUESTA" });
+
+  it("les saca los botones a los mensajes anotados de esa propuesta, salvo los exceptuados", async () => {
+    anotar("900", 50);
+    anotar("555", 701);
+    anotar("333", 702);
+    anotar("900", 51, "otra");
+    const t = api();
+    await C.sacarBotonesAnotados("PERIODISTA", "p1", [{ chatId: "333", messageId: "702" }], { fetch: t.fetch });
+    expect(t.llamadas.map((l) => [l.chat_id, l.message_id])).toEqual([["900", 50], ["555", 701]]);
+  });
+
+  it("sin token no hace nada; si Telegram falla, sólo lo registra", async () => {
+    anotar("900", 50);
+    vi.stubEnv(VARIABLE_TOKEN_AGENTES, "");
+    const t = api();
+    await C.sacarBotonesAnotados("PERIODISTA", "p1", [], { fetch: t.fetch });
+    expect(t.llamadas).toEqual([]);
+    vi.stubEnv(VARIABLE_TOKEN_AGENTES, TOKEN);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const rota = (async () => {
+      throw new Error("sin red");
+    }) as unknown as typeof fetch;
+    await expect(C.sacarBotonesAnotados("PERIODISTA", "p1", [], { fetch: rota })).resolves.toBeUndefined();
+    log.mockRestore();
+  });
+});

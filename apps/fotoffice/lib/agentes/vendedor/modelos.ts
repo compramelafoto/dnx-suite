@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { Prisma, prisma } from "@repo/db";
 import type { sendTransactionalEmail } from "@/lib/communications/send-email";
 import type { DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
+import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, rutaDelAgente, sacarBotonesAnotados } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
@@ -407,8 +407,9 @@ async function corregirRespuesta(h: HiloCorreccion, pedido: string, deps: DepsCo
 }
 
 /**
- * Manda la versión nueva, le saca los botones a la anterior (en el chat donde quedó) y guarda el id
- * del mensaje nuevo. Sin destino (la responsable no tiene Telegram), la versión queda en «Mi día».
+ * Manda la versión nueva, le saca los botones a la anterior (en el chat donde quedó) y a los demás
+ * mensajes anotados (p. ej. el de la responsable, si corrigió el respaldo), y guarda el id del mensaje
+ * nuevo. Sin destino, la versión queda en «Mi día» y igual se sacan los botones viejos.
  */
 async function mandarNuevo(
   destino: Destino | null,
@@ -419,7 +420,10 @@ async function mandarNuevo(
   deps: DepsCorreccionVendedor,
   guardar: (messageId: string) => Promise<unknown>,
 ): Promise<Resultado> {
-  if (!destino) return { ok: true, texto: "Guardé la versión nueva." };
+  if (!destino) {
+    await sacarBotonesAnotados("VENDEDOR", refId, [], deps.telegram ?? {});
+    return { ok: true, texto: "Guardé la versión nueva." };
+  }
   const t = deps.telegram ?? {};
   const m = await mandarMensaje(destino.token, destino.chatId, html, teclado, t);
   if (!m.ok) {
@@ -429,10 +433,13 @@ async function mandarNuevo(
   }
   await anotarMensajeVendedor(refId, destino.chatId, m.resultado.messageId);
   await guardar(m.resultado.messageId);
+  const excepto = [{ chatId: destino.chatId, messageId: m.resultado.messageId }];
   if (anterior) {
     const chatAnterior = (await chatDelMensaje("VENDEDOR", refId, anterior)) ?? destino.chatId;
     await cambiarBotones(destino.token, chatAnterior, anterior, null, t).catch(() => undefined);
+    excepto.push({ chatId: chatAnterior, messageId: anterior });
   }
+  await sacarBotonesAnotados("VENDEDOR", refId, excepto, t);
   return { ok: true, texto: "✍️ Versión nueva lista." };
 }
 

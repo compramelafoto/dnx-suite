@@ -13,6 +13,7 @@ const telegram = vi.hoisted(() => ({
   mensajes: [] as Array<{ html: string; teclado: unknown; chat: string }>,
   sinBotones: [] as string[],
   sinBotonesEn: [] as string[],
+  anotadosSinBotones: [] as Array<{ agente: string; refId: string; excepto: unknown[] }>,
   destino: { token: "tok", chatId: "chat" } as { token: string; chatId: string } | null,
   falla: false,
 }));
@@ -33,6 +34,7 @@ vi.mock("../canal", () => ({
     telegram.mensajes.push({ html, teclado, chat });
     return { ok: true, resultado: { messageId: String(500 + telegram.mensajes.length) } };
   },
+  sacarBotonesAnotados: async (agente: string, refId: string, excepto: unknown[]) => void telegram.anotadosSinBotones.push({ agente, refId, excepto }),
   cambiarBotones: async (_t: string, chat: string, messageId: string) => {
     telegram.sinBotones.push(messageId);
     telegram.sinBotonesEn.push(chat);
@@ -144,6 +146,7 @@ beforeEach(async () => {
   telegram.mensajes = [];
   telegram.sinBotones = [];
   telegram.sinBotonesEn = [];
+  telegram.anotadosSinBotones = [];
   telegram.falla = false;
   telegram.destino = { token: "tok", chatId: "chat" };
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://fotoffice.com");
@@ -424,6 +427,10 @@ describe("con responsable («Mi día»)", () => {
     const r = await M.corregirVendedorPorId("MODELO", id, "más corto", { ...deps(), destino: async () => ({ token: "tok", chatId: "555" }) });
     expect(r.ok).toBe(true);
     expect(telegram.mensajes.slice(1)).toEqual([expect.objectContaining({ chat: "555", html: expect.stringContaining("Asunto nuevo") })]);
+    // Al mensaje de la responsable (y a cualquier otro anotado) se le sacan los botones; al nuevo y al ya resuelto, no se repite.
+    expect(telegram.anotadosSinBotones).toEqual([
+      { agente: "VENDEDOR", refId: `modelo:${id}`, excepto: [{ chatId: "555", messageId: "502" }, { chatId: "chat", messageId: "501" }] },
+    ]);
   });
 
   it("por id con `destino` null: la versión nueva queda sólo en «Mi día»", async () => {
@@ -433,6 +440,7 @@ describe("con responsable («Mi día»)", () => {
     const r = await M.corregirVendedorPorId("MODELO", id, "más corto", { ...deps(), destino: async () => null });
     expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva." });
     expect(telegram.mensajes.slice(1)).toEqual([]);
+    expect(telegram.anotadosSinBotones).toEqual([{ agente: "VENDEDOR", refId: `modelo:${id}`, excepto: [] }]);
     expect(modelo(id)).toMatchObject({ asunto: "Asunto nuevo", estado: "PROPUESTO" });
   });
 

@@ -7,7 +7,7 @@ import { absoluteUrl, BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format"
 import { blogWhere } from "@/lib/blog/scope";
 import { uploadBlogImage } from "@/lib/blog/storage";
 import { MAX_LEYENDA_FOTO, type DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, mandarPropuesta, registrarMensaje, rutaDelAgente } from "../canal";
+import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, mandarPropuesta, registrarMensaje, rutaDelAgente, sacarBotonesAnotados } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
 import { espacioDeLosAgentes } from "../espacio";
 import { frasesCopiadas } from "./copia";
@@ -652,11 +652,18 @@ export async function corregirPropuestaPorId(propuestaId: string, pedido: string
       : null;
     if (destino && messageId) {
       await anotarPropuesta(p.id, destino.chatId, messageId);
+      const excepto = [{ chatId: destino.chatId, messageId }];
       // El mensaje anterior puede estar en otro chat (el de la responsable anterior o el de Daniel).
       if (p.telegramMessageId) {
         const chatAnterior = (await chatDelMensaje(AGENTE_PERIODISTA, p.id, p.telegramMessageId)) ?? destino.chatId;
         await cambiarBotones(destino.token, chatAnterior, p.telegramMessageId, null, deps);
+        excepto.push({ chatId: chatAnterior, messageId: p.telegramMessageId });
       }
+      // Los demás mensajes anotados (p. ej. el de la responsable, si corrigió el respaldo) quedan sin botones.
+      await sacarBotonesAnotados(AGENTE_PERIODISTA, p.id, excepto, deps);
+    } else if (!destino) {
+      // La versión nueva queda sólo en «Mi día»: ningún mensaje viejo puede aprobarla sin verla.
+      await sacarBotonesAnotados(AGENTE_PERIODISTA, p.id, [], deps);
     }
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: p.id },

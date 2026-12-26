@@ -268,6 +268,32 @@ export async function destinoDelAgente(agente: Agente): Promise<DestinoDelAgente
 }
 
 /**
+ * Les saca los botones a los mensajes anotados de una propuesta, salvo los de `excepto` (el mensaje
+ * nuevo y el que ya se resolvió aparte). Sirve cuando la versión corregida va a otro chat o queda
+ * sólo en «Mi día»: así el mensaje viejo de la responsable no aprueba una versión que no vio. Si
+ * falla, sólo lo registra.
+ */
+export async function sacarBotonesAnotados(
+  agente: Agente,
+  refId: string,
+  excepto: { chatId: string; messageId: string }[],
+  deps: DepsTelegramApi = {},
+): Promise<void> {
+  try {
+    const token = tokenAgentes();
+    if (!token) return;
+    const mensajes = await prisma.fotofficeAgenteMensaje.findMany({ where: { agente, refId }, select: { chatId: true, messageId: true } });
+    const saltear = new Set(excepto.map((e) => `${e.chatId}|${e.messageId}`));
+    for (const m of mensajes) {
+      if (saltear.has(`${m.chatId}|${m.messageId}`)) continue;
+      await cambiarBotones(token, m.chatId, String(m.messageId), null, deps);
+    }
+  } catch {
+    console.error("[agentes] no se pudieron sacar los botones de los mensajes viejos", { agente });
+  }
+}
+
+/**
  * Anota un mensaje mandado sobre una propuesta, para saber después a qué se refiere un botón o una
  * respuesta. `refId`: en el Periodista, el id de la propuesta; en el Vendedor, `modelo:<id>` o
  * `hilo:<id>`. No falla si ya estaba anotado, ni frena al agente si no se puede anotar.

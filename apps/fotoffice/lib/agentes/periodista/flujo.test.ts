@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
@@ -416,6 +416,7 @@ describe("corregirPropuesta", () => {
 describe("corregirPropuestaPorId", () => {
   const reescrita = { titulo: "Una cámara nueva que nombra a la SFPR", bajada: "La marca presentó un modelo con sensor de alta resolución y video 8K.", cuerpo: [parrafo(200, "sfpr"), parrafo(200, "otra")] };
   const SABI = { token: DESTINO.token, chatId: "900" };
+  afterEach(() => vi.unstubAllEnvs());
 
   it("la versión nueva va al chat del pedido, se registra, y al mensaje anterior (en su chat) se le sacan los botones", async () => {
     const id = await propuestaCreada();
@@ -450,6 +451,31 @@ describe("corregirPropuestaPorId", () => {
     expect(r.ok).toBe(true);
     expect(api.llamadas.filter((l) => l.metodo === "sendMessage")).toHaveLength(1);
     expect(String(api.llamadas.find((l) => l.metodo === "sendMessage")!.cuerpo.text)).toContain("versión 2");
+  });
+
+  it("corregida por el respaldo desde «Mi día»: la versión va a su chat y el mensaje de la responsable queda sin botones", async () => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    const id = await propuestaCreada();
+    // La responsable tenía la propuesta en su chat (900).
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: id, chatId: "900", messageId: 50, tipo: "PROPUESTA" });
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, destino: async () => ({ token: DESTINO.token, chatId: "333" }) });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => l.cuerpo.chat_id)).toEqual(["333"]);
+    const sinBotones = api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => [l.cuerpo.chat_id, l.cuerpo.message_id]);
+    expect(sinBotones).toEqual([["555", 701], ["900", 50]]);
+  });
+
+  it("corregida desde «Mi día» por alguien sin Telegram: no se manda nada y los mensajes viejos quedan sin botones", async () => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    const id = await propuestaCreada();
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: id, chatId: "900", messageId: 50, tipo: "PROPUESTA" });
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, destino: async () => null });
+    expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva en el borrador." });
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage")).toEqual([]);
+    const sinBotones = api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => [l.cuerpo.chat_id, l.cuerpo.message_id]);
+    expect(sinBotones).toEqual([["555", 701], ["900", 50]]);
   });
 
   it("lo que no se puede corregir se devuelve, sin mandar nada", async () => {
