@@ -1,0 +1,144 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const B = await vi.hoisted(async () => {
+  const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
+  return crearBaseEnMemoria();
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null } }));
+
+const { avisarVencidas } = await import("./vencidas");
+const { mensajeRegistrado } = await import("./canal");
+const { escribirCanal, CLAVE_CANAL_AGENTES, VARIABLE_TOKEN_AGENTES } = await import("./canal-reglas");
+
+const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+const WS = "ws-1";
+const ar = (s: string) => new Date(`${s}-03:00`);
+// La nota se crea el 25/12 a las 14:00 y con 24 horas de plazo vence el 26/12 a las 14:00.
+const AHORA = ar("2026-12-26T18:00:00");
+const SABI = 40;
+const CAMI = 20;
+
+let enviados: { chat_id: string; text: string; reply_markup?: unknown }[] = [];
+let falla = false;
+const telegram = {
+  fetch: (async (_url: unknown, init: RequestInit) => {
+    if (falla) return Response.json({ ok: false, error_code: 400, description: "no" }, { status: 400 });
+    enviados.push(JSON.parse(String(init.body)));
+    return Response.json({ ok: true, result: { message_id: 100 + enviados.length } });
+  }) as unknown as typeof fetch,
+};
+const avisar = (ws = WS) => avisarVencidas(ws, AHORA, { telegram });
+
+function sembrar(agentesEncendido = true) {
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: 2, agentesEncendido });
+  for (const [userId, name] of [[SABI, "Sabina Gómez"], [CAMI, "Camila Pérez"]] as const) {
+    B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId });
+    B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
+  }
+  B.agregar("systemSettings", {
+    key: CLAVE_CANAL_AGENTES,
+    value: escribirCanal({ botId: "1", botUsername: "bot", chatId: "555", chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
+  });
+}
+const responsable = (agente: string, userId: number) => B.agregar("fotofficeAgenteResponsable", { id: `r-${agente}`, workspaceId: WS, agente, userId, plazoHoras: null });
+const nota = (id: string, creadaEn = ar("2026-12-25T14:00:00"), titulo = `Nota ${id}`) =>
+  B.agregar("fotofficeAgentePropuesta", { id, agente: "PERIODISTA", estado: "PENDIENTE", workspaceId: WS, creadaEn, datos: { nota: { titulo } } });
+
+beforeEach(() => {
+  B.vaciar();
+  enviados = [];
+  falla = false;
+  vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
+  vi.stubEnv(VARIABLE_TOKEN_AGENTES, TOKEN);
+});
+afterEach(() => vi.unstubAllEnvs());
+
+describe("avisarVencidas", () => {
+  it("una nota vencida de Sabi llega una vez a Daniel, con los botones del Periodista", async () => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1", undefined, "Fotos <nuevas> & más");
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]).toMatchObject({
+      chat_id: "555",
+      text: "⏰ Se venció sin aprobar: Fotos &lt;nuevas&gt; &amp; más (de Sabina, vencía el 26/12 a las 14:00).",
+    });
+    expect(JSON.stringify(enviados[0].reply_markup)).toContain("pe:p:propuesta1");
+    // Queda anotado: desde ese chat se entiende a qué nota se refiere (botones y respuestas).
+    expect(await mensajeRegistrado("555", "101")).toEqual({ agente: "PERIODISTA", refId: "propuesta1" });
+
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toHaveLength(1);
+  });
+
+  it("los botones son los de cada agente y cada uno se anota con su referencia", async () => {
+    sembrar();
+    responsable("VENDEDOR", SABI);
+    responsable("SALUDOS", CAMI);
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club Rosario" });
+    B.agregar("dnxVendedorModelo", { id: "modelo01", grupo: "FOTOCLUB", asunto: "Una propuesta", cuerpo: "x", indicaciones: "", landing: "x", creadoEn: ar("2026-12-01T10:00:00") });
+    B.agregar("dnxVendedorHilo", { id: "hilo0001", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", propuesta: null, actualizadoEn: ar("2026-12-02T10:00:00") });
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Martina", lastName: "Ruiz", businessName: null });
+    B.agregar("fotofficeSaludo", { id: "saludo01", workspaceId: WS, proyectoId: "p", clientId: "cl1", anio: 2026, tipo: "XV", texto: "¡Feliz!", fechaEvento: AHORA, venceEn: ar("2026-12-25T23:59:59") });
+
+    expect(await avisar()).toEqual({ avisadas: 3 });
+    const botones = enviados.map((e) => JSON.stringify(e.reply_markup)).join(" ");
+    expect(botones).toContain("ve:a:modelo01");
+    // Sin texto propuesto, sólo «Lo contesto yo».
+    expect(botones).toContain("ve:y:hilo0001");
+    expect(botones).not.toContain("ve:e:hilo0001");
+    expect(botones).toContain("sa:a:saludo01");
+    expect(B.datos.fotofficeAgenteMensaje.map((m) => [m.agente, m.refId, m.tipo]).sort()).toEqual([
+      ["SALUDOS", "saludo01", "VENCIDA"],
+      ["VENDEDOR", "hilo:hilo0001", "VENCIDA"],
+      ["VENDEDOR", "modelo:modelo01", "VENCIDA"],
+    ]);
+  });
+
+  it("lo que no venció no se avisa", async () => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1", ar("2026-12-26T10:00:00"));
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("lo de un agente sin responsable no se avisa: ya le llegó a Daniel", async () => {
+    sembrar();
+    nota("propuesta1");
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("con el interruptor apagado no hace nada", async () => {
+    sembrar(false);
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1");
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("fuera del espacio de los agentes no le escribe a nadie", async () => {
+    sembrar();
+    responsable("SALUDOS", CAMI);
+    B.agregar("fotofficeSaludo", { id: "saludo01", workspaceId: WS, proyectoId: "p", clientId: "cl1", anio: 2026, tipo: "XV", texto: "¡Feliz!", fechaEvento: AHORA, venceEn: ar("2026-12-25T23:59:59") });
+    vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", "otro");
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("si Telegram no lo acepta, no se anota y la corrida siguiente lo reintenta", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1");
+    falla = true;
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    falla = false;
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    log.mockRestore();
+  });
+});

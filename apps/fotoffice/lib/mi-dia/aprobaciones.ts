@@ -114,12 +114,10 @@ async function saludosPendientes(workspaceId: string): Promise<Pendiente[]> {
 }
 
 /**
- * Lo pendiente que le toca a la persona: lo de los agentes de los que es responsable y, si es el
- * respaldo, además lo de los agentes sin responsable y todo lo vencido. Primero lo vencido.
- * Con el interruptor «Agentes con responsable» apagado no hay nada.
+ * Todo lo que hoy espera una respuesta en el espacio, con quién responde por cada cosa (null: sin
+ * responsable). Con el interruptor «Agentes con responsable» apagado no hay nada.
  */
-export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<ItemAprobacion[]> {
-  const { workspaceId, userId } = d;
+async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{ item: ItemAprobacion; responsableUserId: number | null }[]> {
   if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return [];
 
   // El Periodista y el Vendedor son globales: sólo existen en el espacio de los agentes.
@@ -151,21 +149,39 @@ export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<Item
     ),
   );
 
-  const items: ItemAprobacion[] = [];
-  for (const p of pendientes) {
+  return pendientes.map((p) => {
     const responsable = aCargo.get(p.agente)!;
-    const vencida = estaVencida(p.venceEn, ahora);
-    const leToca = responsable.userId === userId || (d.respaldoUserId === userId && (responsable.userId === null || vencida));
-    if (!leToca) continue;
-    items.push({
-      ...p,
-      creadaEn: p.creadaEn.toISOString(),
-      venceEn: p.venceEn.toISOString(),
-      vencida,
-      responsableNombre: responsable.nombre,
-    });
-  }
-  return items.sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
+    return {
+      responsableUserId: responsable.userId,
+      item: {
+        ...p,
+        creadaEn: p.creadaEn.toISOString(),
+        venceEn: p.venceEn.toISOString(),
+        vencida: estaVencida(p.venceEn, ahora),
+        responsableNombre: responsable.nombre,
+      },
+    };
+  });
+}
+
+/**
+ * Lo pendiente que le toca a la persona: lo de los agentes de los que es responsable y, si es el
+ * respaldo, además lo de los agentes sin responsable y todo lo vencido. Primero lo vencido.
+ */
+export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<ItemAprobacion[]> {
+  const { workspaceId, userId } = d;
+  return (await pendientesDelEspacio(workspaceId, ahora))
+    .filter(({ item, responsableUserId }) => responsableUserId === userId || (d.respaldoUserId === userId && (responsableUserId === null || item.vencida)))
+    .map(({ item }) => item)
+    .sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
+}
+
+/** Lo vencido de los agentes que tienen responsable (con su nombre). */
+export async function aprobacionesVencidas(workspaceId: string, ahora: Date): Promise<ItemAprobacion[]> {
+  return (await pendientesDelEspacio(workspaceId, ahora))
+    .filter(({ item, responsableUserId }) => item.vencida && responsableUserId !== null)
+    .map(({ item }) => item)
+    .sort((a, b) => a.venceEn.localeCompare(b.venceEn));
 }
 
 export async function contarAprobaciones(d: QuienAprueba, ahora: Date): Promise<number> {
