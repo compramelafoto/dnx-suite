@@ -14,7 +14,48 @@ export type ItemMiDia = {
   enlace: string | null;
   obligatoria: boolean;
   puedeNoAplica: boolean;
+  /** Datos del trabajo o la consulta de la tarea, para la fila y la ficha lateral. */
+  ficha?: FichaTarea | null;
 };
+
+/** Lo que la ficha lateral de una tarea muestra de su proyecto o consulta. */
+export type FichaTarea = {
+  /** "Proyecto" o "Consulta". */
+  sujeto: string;
+  titulo: string;
+  numero: string | null;
+  href: string;
+  cliente: string | null;
+  telefono: string | null;
+  /** Número de WhatsApp listo para wa.me; null si el teléfono no sirve. */
+  whatsapp: string | null;
+  email: string | null;
+  /** Tipo de evento (consultas), p. ej. «Cumpleaños de 15». */
+  tipoEvento: string | null;
+  /** "AAAA-MM-DD". */
+  evento: string | null;
+  lugar: string | null;
+  /** "AAAA-MM-DD". */
+  entrega: string | null;
+  pedido: { numero: string; href: string } | null;
+  etapa: string | null;
+  responsable: string | null;
+  nota: string | null;
+};
+
+/** "2027-02-14" → "14/02/2027". */
+export function fechaCorta(fecha: string): string {
+  const [a, m, d] = fecha.split("-");
+  return a && m && d ? `${d}/${m}/${a}` : fecha;
+}
+
+/** La línea extra de la fila: cliente y fecha del evento, lo que más se busca de un vistazo. */
+export function resumenDeFicha(f: FichaTarea | null | undefined): string | null {
+  if (!f) return null;
+  const partes = [f.cliente && f.cliente !== f.titulo ? f.cliente : null, f.evento ? `Evento ${fechaCorta(f.evento)}` : null];
+  const texto = partes.filter((p): p is string => p !== null).join(" · ");
+  return texto.length > 0 ? texto : null;
+}
 
 export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: ItemMiDia[] };
 

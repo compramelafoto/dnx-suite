@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { agrupar, cuotaAtrasada, textoCuota, type ItemMiDia } from "./vista";
+import { agrupar, cuotaAtrasada, resumenDeFicha, textoCuota, type ItemMiDia } from "./vista";
 
 const HOY = "2026-12-22";
 
@@ -64,5 +64,23 @@ describe("textoCuota", () => {
   it("escribe el dinero con punto de miles y sin decimales", () => {
     expect(cuota("2026-12-22", 1500)).toContain("$1.500,");
     expect(cuota("2026-12-22", 1_083_333.33)).toContain("$1.083.333,");
+  });
+});
+
+describe("resumenDeFicha", () => {
+  const ficha = {
+    sujeto: "Proyecto", titulo: "XV de Uma", numero: "2026-0115", href: "/proyectos/p1", cliente: "Ileana Eberhardt", telefono: null,
+    whatsapp: null, email: null, tipoEvento: null, evento: "2027-03-14", lugar: null, entrega: null, pedido: null, etapa: null,
+    responsable: null, nota: null,
+  };
+  it("cliente y fecha del evento", () => {
+    expect(resumenDeFicha(ficha)).toBe("Ileana Eberhardt · Evento 14/03/2027");
+  });
+  it("sin fecha, sólo el cliente; sin ficha, nada", () => {
+    expect(resumenDeFicha({ ...ficha, evento: null })).toBe("Ileana Eberhardt");
+    expect(resumenDeFicha(null)).toBeNull();
+  });
+  it("una consulta cuyo nombre es el del cliente no lo repite", () => {
+    expect(resumenDeFicha({ ...ficha, titulo: "Ileana Eberhardt", evento: null })).toBeNull();
   });
 });
