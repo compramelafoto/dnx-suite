@@ -6,6 +6,7 @@ import { AGENTES } from "@/lib/agentes/catalogo";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
 import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
 import { resolverAprobacion, type PedidoAprobacion, type ResultadoAprobacion } from "@/lib/mi-dia/resolver-aprobacion";
+import { esTareaDeAprobacion } from "@/lib/tarjetas/reglas";
 import { generarEnlaceTelegram } from "@/lib/mi-dia/telegram";
 
 // Archivo "use server": sólo exporta funciones async. Cada acción mira la sesión y el espacio
@@ -20,6 +21,7 @@ const APAGADO = { ok: false, error: "«Mi día» no está encendido." } as const
 const NO_ENCONTRADA = { ok: false, error: "No se encontró la tarea." } as const;
 const OBLIGATORIA = { ok: false, error: "Una tarea obligatoria no se puede marcar «No aplica»." } as const;
 const YA_HECHA = { ok: false, error: "Esa tarea ya está hecha." } as const;
+const SE_APRUEBA = { ok: false, error: "Esta tarea se cierra sola al aprobar las tarjetas en la ficha del trabajo." } as const;
 const SIN_BOT = { ok: false, error: "Todavía no está conectado el bot de Telegram de FOTOFFICE. Avisale a quien administra." } as const;
 const FALLA_TELEGRAM = { ok: false, error: "No se pudo preparar el enlace de Telegram. Probá de nuevo." } as const;
 
@@ -27,7 +29,7 @@ function idValido(v: unknown): v is string {
   return typeof v === "string" && v.length > 0 && v.length <= 100;
 }
 
-type Tarea = { id: string; required: boolean; doneAt: Date | null; noAplicaAt: Date | null };
+type Tarea = { id: string; required: boolean; doneAt: Date | null; noAplicaAt: Date | null; origenKey: string | null };
 type Preparado = { workspaceId: string; userId: number; tarea: Tarea };
 
 /** Sesión, espacio, interruptor y que la tarea sea de la persona (o que administre el espacio). */
@@ -37,7 +39,7 @@ async function preparar(id: string): Promise<Preparado | { ok: false; error: str
   if (!(await miDiaEncendido(ctx.workspaceId))) return APAGADO;
   const tarea = await prisma.fotofficeTask.findFirst({
     where: { id, workspaceId: ctx.workspaceId },
-    select: { id: true, assigneeUserId: true, required: true, doneAt: true, noAplicaAt: true },
+    select: { id: true, assigneeUserId: true, required: true, doneAt: true, noAplicaAt: true, origenKey: true },
   });
   if (!tarea) return NO_ENCONTRADA;
   if (tarea.assigneeUserId !== ctx.userId && !ctx.esAdmin) return SIN_ACCESO;
@@ -50,6 +52,7 @@ export async function tildarDesdeMiDia(id: string, hecha: boolean): Promise<Resu
   const p = await preparar(id);
   if ("ok" in p) return p;
   if (hecha === (p.tarea.doneAt !== null)) return { ok: true };
+  if (esTareaDeAprobacion(p.tarea.origenKey)) return SE_APRUEBA;
   await prisma.fotofficeTask.updateMany({
     where: { id: p.tarea.id, workspaceId: p.workspaceId },
     data: hecha ? { doneAt: new Date(), doneByUserId: p.userId } : { doneAt: null, doneByUserId: null },

@@ -52,6 +52,14 @@ describe("tildarDesdeMiDia", () => {
     expect(H.revalidadas).toEqual(["/mi-dia"]);
   });
 
+  it("no deja tildar ni destildar a mano la aprobación de las tarjetas", async () => {
+    tarea("t1", { origenKey: "tarjetas:a1:7" });
+    tarea("t2", { origenKey: "tarjetas:a1:8", doneAt: new Date() });
+    expect(await tildarDesdeMiDia("t1", true)).toMatchObject({ ok: false });
+    expect(await tildarDesdeMiDia("t2", false)).toMatchObject({ ok: false });
+    expect(fila("t1").doneAt).toBeNull();
+  });
+
   it("destilda una tarea hecha", async () => {
     tarea("t1", { doneAt: new Date("2026-12-22T12:00:00Z"), doneByUserId: YO });
     expect(await tildarDesdeMiDia("t1", false)).toEqual({ ok: true });

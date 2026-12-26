@@ -109,6 +109,8 @@ const TABLAS = [
   "fotofficeEquipoFicha", "fotofficeTelegramPersona",
   // «Mi día» (etapa 3): agentes con persona responsable.
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
+  // Tarjetas souvenir automáticas.
+  "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -176,6 +178,12 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeSaludo: () => ({
     estado: "PENDIENTE", correcciones: 0, correccionesPedidas: [], creadoEn: new Date(), resueltoEn: null, resueltoPor: null,
   }),
+  fotofficeTarjetasAjustes: () => ({ encendido: false, circuitId: null, aprobadores: [], proveedorId: null, updatedAt: new Date() }),
+  fotofficeTarjetasArmado: () => ({
+    nombre: null, cantidad: 60, estado: "PARA_APROBAR", version: 0, aprobadoPorUserId: null, aprobadoAt: null, enviadoAt: null,
+    createdAt: new Date(), updatedAt: new Date(),
+  }),
+  fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
@@ -535,6 +543,7 @@ export function crearBaseEnMemoria() {
   const UNICOS: Partial<Record<Tabla, Unico[]>> = {
     fotofficeJourney: [{ columnas: ["workspaceId", "subjectType", "subjectId", "kind"], aplica: (f) => f.closedAt === null }],
     fotofficeProcessedEvent: [{ columnas: ["journeyId", "event", "sourceRef"] }],
+    fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],

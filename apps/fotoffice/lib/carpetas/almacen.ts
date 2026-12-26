@@ -58,3 +58,8 @@ export async function flujoDeArchivo(clave: string): Promise<AsyncIterable<Uint8
   }
 }
 
+
+/** Guarda un archivo armado por FOTOFFICE (los que sube una persona van directo con `urlDeSubidaArchivo`). */
+export async function guardarArchivoGenerado(clave: string, cuerpo: Buffer, tipo: string): Promise<void> {
+  await clienteR2Privado().send(new PutObjectCommand({ Bucket: bucketR2Privado(), Key: clave, Body: cuerpo, ContentType: tipo, ContentLength: cuerpo.length }));
+}

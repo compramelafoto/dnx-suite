@@ -6,6 +6,7 @@ import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
 import { enviarResumenes } from "@/lib/mi-dia/telegram";
+import { armarPendientes } from "@/lib/tarjetas/armar";
 import { enviarEnlacesParaAgendar } from "@/lib/turnos/enviar-enlaces";
 import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 import { sanitizeError } from "@/lib/payments/connect/log";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, vencidas: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, vencidas: 0, tarjetas: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -58,6 +59,13 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] falló la sincronización de tareas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Las tarjetas souvenir que el agente propone cuando el cliente manda su selección (`lib/tarjetas/armar.ts`).
+    try {
+      reporte.tarjetas += (await armarPendientes(espacio.workspaceId, ahora)).armados;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] falló el armado de tarjetas de un espacio", { detalle: sanitizeError(error) });
     }
     // El correo con el enlace para agendar la sesión (y el recordatorio), ver `lib/turnos/enviar-enlaces.ts`.
     try {

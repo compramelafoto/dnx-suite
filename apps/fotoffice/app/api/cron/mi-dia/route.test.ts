@@ -9,6 +9,7 @@ const H = vi.hoisted(() => ({
   enlaces: vi.fn(),
   saludos: vi.fn(),
   vencidas: vi.fn(),
+  tarjetas: vi.fn(),
   url: "https://fotoffice.test",
 }));
 vi.mock("@/lib/app-url", () => ({ appUrl: () => H.url }));
@@ -19,6 +20,8 @@ vi.mock("@/lib/mi-dia/telegram", () => ({ enviarResumenes: H.enviar }));
 vi.mock("@/lib/turnos/enviar-enlaces", () => ({ enviarEnlacesParaAgendar: H.enlaces }));
 vi.mock("@/lib/agentes/saludos/preparar", () => ({ prepararSaludos: H.saludos }));
 vi.mock("@/lib/agentes/vencidas", () => ({ avisarVencidas: H.vencidas }));
+
+vi.mock("@/lib/tarjetas/armar", () => ({ armarPendientes: H.tarjetas }));
 
 const R = await import("./route");
 const req = () => new Request("https://x.test/api/cron/mi-dia", { headers: { authorization: "Bearer s" } });
@@ -33,6 +36,7 @@ beforeEach(() => {
   ];
   H.sincronizar.mockReset().mockResolvedValue({ creadas: 1, movidas: 0 });
   H.enviar.mockReset().mockResolvedValue({ enviados: 1, fallidos: 0 });
+  H.tarjetas.mockReset().mockResolvedValue({ armados: 0, avisos: 0 });
   H.enlaces.mockReset().mockResolvedValue({ enviados: 0, fallidos: 0 });
   H.saludos.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0 });
   H.vencidas.mockReset().mockResolvedValue({ avisadas: 0 });
@@ -59,7 +63,7 @@ describe("cron de «Mi día»", () => {
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
     expect(orden).toEqual(["sync ws-1", "enviar ws-1", "sync ws-2", "enviar ws-2"]);
-    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, vencidas: 0, errores: 0 });
+    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, vencidas: 0, tarjetas: 0, errores: 0 });
   });
 
   it("prepara los saludos de cada espacio encendido antes de los resúmenes y los suma; si falla, sigue", async () => {
@@ -91,6 +95,13 @@ describe("cron de «Mi día»", () => {
     expect(H.vencidas).toHaveBeenCalledWith("ws-1", expect.any(Date));
     expect(orden).toEqual(["saludos ws-1", "vencidas ws-1", "saludos ws-2", "vencidas ws-2"]);
     expect(r).toMatchObject({ vencidas: 2, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("arma las tarjetas de cada espacio; si falla, sigue con lo demás", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    H.tarjetas.mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce({ armados: 2, avisos: 0 });
+    expect(await (await R.GET(req())).json()).toMatchObject({ tarjetas: 2, errores: 1, enviados: 2 });
     log.mockRestore();
   });
 
