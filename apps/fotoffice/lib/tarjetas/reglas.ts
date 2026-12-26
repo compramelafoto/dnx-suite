@@ -70,6 +70,13 @@ export function nombreSugerido(respuestas: unknown): string | null {
   return null;
 }
 
+/** «Sesión de Uma XV» o «XV de Uma» → «Uma». Cualquier otro nombre de galería no dice de quién es. */
+export function nombreDeGaleria(galeria: string): string | null {
+  const m = /^(?:.*\bde\s+)?(\S.*?)\s+XV$/i.exec(galeria.trim()) ?? /^XV\s+(?:de\s+)?(\S.*)$/i.exec(galeria.trim());
+  const nombre = m?.[1]?.replace(/\s+/g, " ").trim().slice(0, NOMBRE_MAX) ?? "";
+  return nombre && !/sesi[oó]n|fiesta|cumple/i.test(nombre) ? nombre : null;
+}
+
 export function huellaDeSeleccion(ids: readonly string[]): string {
   return [...ids].sort().join(",");
 }
