@@ -10,6 +10,7 @@ import { WebsitePageRenderer } from "@/components/website/render/website-page-re
 import { WebsiteHeaderView } from "@/components/website/render/website-header-view";
 import { SiteFrame } from "@/components/website/render/site-frame";
 import { DEVICE_WIDTHS, type DeviceWidth } from "./device-toggle";
+import { onAccentVars } from "@/lib/website/site-theme";
 
 /**
  * Centro del builder: las MISMAS piezas que renderizan el sitio real (`SiteFrame` +
@@ -57,6 +58,7 @@ export function LivePreview({
     "--wsite-bg": colors.backgroundColor,
     "--wsite-text": colors.textColor,
     "--wsite-accent": colors.accentColor,
+    ...onAccentVars(colors.accentColor),
     ...websiteDesignCssVars(designPresets),
   } as CSSProperties;
 
