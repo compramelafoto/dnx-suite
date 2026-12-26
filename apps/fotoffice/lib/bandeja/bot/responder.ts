@@ -14,7 +14,7 @@ import { asignarAVentas, enviarComoBot, marcarDisponible, pasarAPersona } from "
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 import { herramientasDeAtencion, type DepsAtencion } from "./herramientas";
 import { archivoDeMensaje, PENDIENTE_MAXIMO_MS } from "../archivo-de-mensaje";
-import { historialParaElBot, mensajeAnteriorALaPausa } from "./historial";
+import { historialParaElBot, mensajeAnteriorALaPausa, MENSAJES_QUE_LEE } from "./historial";
 import type { NoCliente } from "./aviso-no-cliente";
 import { botEncendido } from "./interruptor";
 import { registrarUsoWa, usoWa } from "./uso";
@@ -200,7 +200,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   const leidos = (await prisma.fotofficeWaMensaje.findMany({
     where: { chatId, workspaceId },
     orderBy: { createdAt: "desc" },
-    take: 60,
+    take: MENSAJES_QUE_LEE,
     select: { id: true, direccion: true, autor: true, tipo: true, texto: true, media: true, createdAt: true },
   })).filter((m) => !(retomaFalla && m.id === antes.id));
   // La última tanda del cliente (antes de dar vuelta la lista: `reverse` la cambia).

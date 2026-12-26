@@ -242,7 +242,7 @@ export function situacionDeAtencion(p: {
       : "No hay ninguna cotización en preparación para este cliente: si pide una, armala aunque antes en el chat se haya hablado de otra.",
     ...(p.formularioDeMeta ? [p.formularioDeMeta] : []),
     ...(p.mensajeAnterior
-      ? [`Lo último que le escribimos hace unos días (puede estar contestando a eso; si habla de otra cosa, no lo tengas en cuenta): «${p.mensajeAnterior}»`]
+      ? [`Lo que le escribimos nosotros antes de que contestara. Si responde a eso ("dale", "sí", "contame"), seguí desde ahí: no empieces de cero, no le preguntes en qué lo podés ayudar ni le ofrezcas la lista de servicios. Si habla de otra cosa, no lo tengas en cuenta: «${p.mensajeAnterior}»`]
       : []),
     ...(p.canal === "INSTAGRAM" ? [BLOQUE_INSTAGRAM] : []),
   ].join("\n");

@@ -83,15 +83,28 @@ export function charlaActual(mensajes: readonly MensajeChat[]): readonly Mensaje
 const RESPUESTA_TARDIA_MS = 30 * 24 * 3_600_000;
 const MAX_MENSAJE_ANTERIOR = 1_500;
 
+/** Cuántos mensajes del chat lee el bot: con tantos, el primero puede ser del medio de una charla. */
+export const MENSAJES_QUE_LEE = 60;
+
 /**
- * Lo último que le escribimos nosotros justo antes de una pausa de más de 24 h, si la charla actual
- * empieza con el cliente: probablemente contesta a eso ("sí, me interesa" dos días después de una
- * propuesta). `charlaActual` lo deja afuera. null si no hay, si el chat se marcó como resuelto en el
- * medio, si lo último lo había escrito el cliente o si pasaron más de 30 días.
+ * Lo que le escribimos nosotros y el cliente está contestando, cuando el historial lo deja afuera
+ * (siempre empieza con el cliente). Dos casos:
+ * - la charla actual la abrimos nosotros (una propuesta, y contesta "dale" a los minutos);
+ * - se lo escribimos justo antes de una pausa de más de 24 h y contesta después (`charlaActual` lo corta).
+ * null si no hay, si el chat se marcó como resuelto en el medio, si lo último lo había escrito el
+ * cliente, si pasaron más de 30 días o si no se leyó el principio de la charla.
  */
 export function mensajeAnteriorALaPausa(mensajes: readonly MensajeChat[]): string | null {
-  const corte = mensajes.length - charlaActual(mensajes).length;
-  const primero = mensajes.slice(corte).find((m) => m.direccion === "ENTRANTE" || m.direccion === "SALIENTE");
+  const actual = charlaActual(mensajes);
+  const corte = mensajes.length - actual.length;
+  const iCliente = actual.findIndex((m) => m.direccion === "ENTRANTE");
+  const apertura = actual
+    .slice(0, Math.max(iCliente, 0))
+    .flatMap((m) => (m.direccion === "SALIENTE" && m.autor !== "SISTEMA" && m.texto?.trim() ? [m.texto.trim()] : []));
+  if (apertura.length > 0) {
+    return corte === 0 && mensajes.length >= MENSAJES_QUE_LEE ? null : apertura.join("\n").slice(-MAX_MENSAJE_ANTERIOR);
+  }
+  const primero = actual.find((m) => m.direccion === "ENTRANTE" || m.direccion === "SALIENTE");
   if (corte === 0 || primero?.direccion !== "ENTRANTE") return null;
   const partes: string[] = [];
   let proximo = primero.createdAt;
