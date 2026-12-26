@@ -170,6 +170,14 @@ describe("prepararSaludos", () => {
     expect(redactar).not.toHaveBeenCalled();
   });
 
+  it("con agentes prendido pero «Mi día» apagado tampoco hace nada", async () => {
+    B.datos.fotofficeMiDiaAjustes[0]!.encendido = false;
+    trabajo("prF", { name: "XV de Orne", eventDate: "2020-12-25" });
+    expect(await prepararSaludos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+    expect(saludos()).toHaveLength(0);
+    expect(redactar).not.toHaveBeenCalled();
+  });
+
   it("como mucho diez por corrida", async () => {
     expect(SALUDOS_POR_CORRIDA).toBe(10);
     for (let i = 0; i < 12; i++) trabajo(`p${i}`, { name: `XV ${i}`, eventDate: "2020-12-25", clientId: `c${i}` });

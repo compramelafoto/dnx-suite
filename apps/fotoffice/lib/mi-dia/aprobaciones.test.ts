@@ -152,6 +152,14 @@ describe("aprobacionesDe", () => {
     expect(await ids(DANIEL)).toEqual([]);
   });
 
+  it("con agentes prendido pero «Mi día» apagado, lista vacía (nadie la vería)", async () => {
+    sembrar({ encendido: false });
+    responsable("PERIODISTA", SABI);
+    nota("n1", 30);
+    expect(await ids(SABI)).toEqual([]);
+    expect(await ids(DANIEL)).toEqual([]);
+  });
+
   it("contarAprobaciones cuenta con la misma regla", async () => {
     sembrar();
     responsable("PERIODISTA", SABI);

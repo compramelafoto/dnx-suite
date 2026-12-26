@@ -18,8 +18,9 @@ const SABI = 7;
 
 const DE_DANIEL = { token: TOKEN, chatId: "555", esDeDaniel: true };
 
-function encender(agentesEncendido = true) {
-  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido, encendido: true, encendidoDesde: null, respaldoUserId: null });
+function encender(agentesEncendido = true, o: { miDia?: boolean } = {}) {
+  const miDia = o.miDia ?? true;
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido, encendido: miDia, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: null });
 }
 function responsable(userId: number | null, o: { miembro?: boolean } = {}) {
   if (userId !== null && (o.miembro ?? true)) B.agregar("workspaceMembership", { userId, workspaceId: WS });
@@ -43,6 +44,14 @@ describe("destinoDelAgente", () => {
     responsable(SABI);
     vincular(SABI, "900");
     expect(await C.destinoDelAgente("PERIODISTA")).toEqual(DE_DANIEL);
+  });
+
+  it("con agentes prendido pero «Mi día» apagado, va al chat de Daniel aunque haya responsable", async () => {
+    encender(true, { miDia: false });
+    responsable(SABI);
+    vincular(SABI, "900");
+    expect(await C.destinoDelAgente("PERIODISTA")).toEqual(DE_DANIEL);
+    expect(await C.responsableVigente(WS, "PERIODISTA")).toBeNull();
   });
 
   it("encendido y sin responsable, al chat de Daniel", async () => {

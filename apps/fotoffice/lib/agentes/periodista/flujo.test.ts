@@ -499,7 +499,7 @@ describe("con responsable («Mi día»)", () => {
       key: "fotoffice_agentes_telegram",
       value: escribirCanal({ botId: "1", botUsername: "bot", chatId: DESTINO.chatId, chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
     });
-    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: true, encendido: true, encendidoDesde: null, respaldoUserId: null });
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: true, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: null });
     B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
     B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: SABI, plazoHoras: 24 });
     return () => vi.unstubAllEnvs();

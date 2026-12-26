@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
-import { esDelEspacio, leerAjustesMiDia } from "../mi-dia/ajustes";
+import { agentesVigentesEn, esDelEspacio } from "../mi-dia/ajustes";
 import { cambiarBotones, contestarBoton, datosDelBot, mandarFoto, mandarMensaje, MAX_LEYENDA_FOTO, registrarWebhook, type DepsTelegramApi, type TecladoTelegram } from "@/lib/telegram/api";
 import { codigoDeVinculo, hashDeSecreto, secretoNuevo } from "@/lib/telegram/webhook";
 import {
@@ -172,11 +172,11 @@ export async function destinoAgentes(): Promise<{ token: string; chatId: string 
 }
 
 /**
- * Quién responde hoy por un agente: la responsable elegida, si el interruptor está encendido y
- * sigue siendo del equipo. Si no, null (lo resuelve Daniel, como hasta hoy).
+ * Quién responde hoy por un agente: la responsable elegida, si los agentes con responsable valen
+ * (interruptor y «Mi día» encendidos, ver `agentesVigentes`) y sigue siendo del equipo. Si no, null (lo resuelve Daniel, como hasta hoy).
  */
 export async function responsableVigente(workspaceId: string, agente: Agente): Promise<number | null> {
-  if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return null;
+  if (!(await agentesVigentesEn(workspaceId))) return null;
   const { userId } = await responsableDe(workspaceId, agente);
   if (userId === null || !(await esDelEspacio(workspaceId, userId))) return null;
   return userId;

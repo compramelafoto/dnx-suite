@@ -7,7 +7,7 @@ const B = await vi.hoisted(async () => {
 
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 
-const { cambiarRol, guardarAjustesMiDia, guardarTareaFija, leerAjustesMiDia, listarTareasFijas } = await import("./ajustes");
+const { agentesVigentes, cambiarRol, guardarAjustesMiDia, guardarTareaFija, leerAjustesMiDia, listarTareasFijas } = await import("./ajustes");
 
 const WS = "ws-1";
 const CTX = { workspaceId: WS };
@@ -161,5 +161,15 @@ describe("guardarTareaFija y listarTareasFijas", () => {
     expect(await guardarTareaFija(CTX, { ...valida, id: "ajena" })).toEqual({ ok: false, error: "Esa tarea fija no existe." });
     expect(B.datos.fotofficeTareaFija.find((f) => f.id === "ajena")!.title).toBe("Ajena");
     expect(await listarTareasFijas(WS)).toEqual([]);
+  });
+});
+
+describe("agentesVigentes", () => {
+  it("sólo con el interruptor de agentes Y «Mi día» encendido (con su fecha)", () => {
+    const base = { encendido: true, encendidoDesde: "2026-12-20", agentesEncendido: true };
+    expect(agentesVigentes(base)).toBe(true);
+    expect(agentesVigentes({ ...base, agentesEncendido: false })).toBe(false);
+    expect(agentesVigentes({ ...base, encendido: false })).toBe(false);
+    expect(agentesVigentes({ ...base, encendidoDesde: null })).toBe(false);
   });
 });

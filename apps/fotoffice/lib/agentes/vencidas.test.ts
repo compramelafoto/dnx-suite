@@ -33,8 +33,8 @@ const telegram = {
 };
 const avisar = (ws = WS, ahora = AHORA) => avisarVencidas(ws, ahora, { telegram });
 
-function sembrar(agentesEncendido = true) {
-  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: 2, agentesEncendido });
+function sembrar(agentesEncendido = true, miDia = true) {
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: miDia, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: 2, agentesEncendido });
   for (const [userId, name] of [[SABI, "Sabina Gómez"], [CAMI, "Camila Pérez"]] as const) {
     B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId });
     B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
@@ -128,6 +128,14 @@ describe("avisarVencidas", () => {
     expect(enviados).toEqual([]);
   });
 
+  it("con agentes prendido pero «Mi día» apagado tampoco hace nada", async () => {
+    sembrar(true, false);
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1");
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
   it("fuera del espacio de los agentes no le escribe a nadie", async () => {
     sembrar();
     responsable("SALUDOS", CAMI);
@@ -175,6 +183,14 @@ describe("avisarVencidas", () => {
     nota("propuesta1");
     expect(await avisar(WS, ar(hora))).toEqual({ avisadas: 0 });
     expect(enviados).toEqual([]);
+  });
+
+  it.each(["2026-12-27T08:00:00", "2026-12-26T20:59:00"])("en el borde del horario (%s) sale", async (hora) => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1");
+    expect(await avisar(WS, ar(hora))).toEqual({ avisadas: 1 });
+    expect(enviados).toHaveLength(1);
   });
 
   it("lo que venció de noche sale a la mañana", async () => {

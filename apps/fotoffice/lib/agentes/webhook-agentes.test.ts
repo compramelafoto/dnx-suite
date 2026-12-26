@@ -305,8 +305,10 @@ describe("procesarUpdateAgentes", () => {
     const CAMI = 8;
     const MODELO = "cmh7x2k9a0001qz8w3e5r6t7y";
 
-    function equipo(o: { encendido?: boolean; responsable?: number | null; sabiMiembro?: boolean } = {}) {
-      B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: o.encendido ?? true, encendido: true, encendidoDesde: null, respaldoUserId: null });
+    function equipo(o: { encendido?: boolean; miDia?: boolean; responsable?: number | null; sabiMiembro?: boolean } = {}) {
+      B.agregar("fotofficeMiDiaAjustes", {
+        workspaceId: WS, agentesEncendido: o.encendido ?? true, encendido: o.miDia ?? true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: null,
+      });
       if (o.sabiMiembro ?? true) B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
       B.agregar("workspaceMembership", { userId: CAMI, workspaceId: WS });
       B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
@@ -403,6 +405,16 @@ describe("procesarUpdateAgentes", () => {
       expect(d.publicar).not.toHaveBeenCalled();
       expect(d.corregirPorId).not.toHaveBeenCalled();
       expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("con agentes prendido pero «Mi día» apagado, el chat de una persona también queda en silencio", async () => {
+      equipo({ miDia: false });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
       expect(api.llamadas).toHaveLength(0);
     });
 

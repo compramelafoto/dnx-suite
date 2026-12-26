@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { diaYMinuto, sumarDias } from "../../equipo/fechas";
-import { leerAjustesMiDia } from "../../mi-dia/ajustes";
+import { agentesVigentesEn } from "../../mi-dia/ajustes";
 import { PROYECTO_ACTIVO, proyectosConMesYDia, SALIDA_QUE_SIGUE } from "../../mi-dia/sincronizar";
 import { nombreDeContacto } from "../../pedidos/nombre-contacto";
 import type { DepsTelegramApi } from "../../telegram/api";
@@ -186,7 +186,7 @@ async function buscarCandidatos(workspaceId: string, hoy: string): Promise<Candi
 
 export async function prepararSaludos(workspaceId: string, ahora: Date, deps: DepsSaludos = {}): Promise<{ preparados: number; fallidos: number }> {
   const total = { preparados: 0, fallidos: 0 };
-  if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return total;
+  if (!(await agentesVigentesEn(workspaceId))) return total;
   await descartarViejos(workspaceId, ahora);
 
   const candidatos = await buscarCandidatos(workspaceId, diaYMinuto(ahora).fecha);

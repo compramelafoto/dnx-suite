@@ -90,6 +90,20 @@ export async function leerAjustesMiDia(workspaceId: string): Promise<AjustesMiDi
 }
 
 /**
+ * Si los agentes con responsable valen: el interruptor de agentes prendido Y «Mi día» encendido
+ * (con su fecha). Sin «Mi día» nadie ve «Para aprobar» ni corre su cron, así que las propuestas
+ * siguen yendo a Daniel. Es la única regla: la usan el canal, el webhook, «Para aprobar», Saludos
+ * y el aviso de lo vencido.
+ */
+export function agentesVigentes(a: Pick<AjustesMiDia, "encendido" | "encendidoDesde" | "agentesEncendido">): boolean {
+  return a.encendido && a.encendidoDesde !== null && a.agentesEncendido;
+}
+
+export async function agentesVigentesEn(workspaceId: string): Promise<boolean> {
+  return agentesVigentes(await leerAjustesMiDia(workspaceId));
+}
+
+/**
  * Guarda los interruptores y el respaldo; lo que no viene queda como estaba. La primera vez que se
  * prende «Mi día» fija `encendidoDesde` con el día argentino de hoy; después esa fecha no se toca
  * más (ni al apagar ni al volver a prender).

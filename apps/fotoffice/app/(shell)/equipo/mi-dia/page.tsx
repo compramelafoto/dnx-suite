@@ -124,6 +124,8 @@ export default async function MiDiaEquipoPage({ searchParams }: { searchParams: 
     leerResponsables(ctx.workspaceId),
   ]);
   const personas: Persona[] = miembros.map((m) => ({ userId: m.userId, nombre: m.nombre }));
+  // Los agentes con responsable sólo valen con «Mi día» encendido (ver `agentesVigentes`).
+  const miDiaEncendido = ajustes.encendido && ajustes.encendidoDesde !== null;
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -193,12 +195,15 @@ export default async function MiDiaEquipoPage({ searchParams }: { searchParams: 
         </div>
         <form action={guardarAgentesEncendidoAction} className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm font-medium">
-            <input type="checkbox" name="agentesEncendido" defaultChecked={ajustes.agentesEncendido} />
+            <input type="checkbox" name="agentesEncendido" defaultChecked={ajustes.agentesEncendido} disabled={!miDiaEncendido} />
             Agentes con responsable
           </label>
-          <button type="submit" className="fo-btn fo-btn-secondary text-sm">
+          <button type="submit" className="fo-btn fo-btn-secondary text-sm" disabled={!miDiaEncendido}>
             Guardar
           </button>
+          {miDiaEncendido ? null : (
+            <p className="w-full text-sm text-[var(--fo-muted)]">Los agentes con responsable funcionan solo con Mi día encendido.</p>
+          )}
         </form>
         {responsables.map((r) => (
           <form key={r.agente} action={cambiarResponsableAction} className="flex flex-wrap items-end gap-3">

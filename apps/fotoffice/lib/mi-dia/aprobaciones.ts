@@ -6,7 +6,7 @@ import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
-import { leerAjustesMiDia } from "./ajustes";
+import { agentesVigentesEn } from "./ajustes";
 import { estaVencida, venceLaAprobacion } from "./aprobaciones-puro";
 import { nombreDe } from "./nombre";
 import type { ItemAprobacion } from "./vista";
@@ -115,10 +115,10 @@ async function saludosPendientes(workspaceId: string): Promise<Pendiente[]> {
 
 /**
  * Todo lo que hoy espera una respuesta en el espacio, con quién responde por cada cosa (null: sin
- * responsable). Con el interruptor «Agentes con responsable» apagado no hay nada.
+ * responsable). Con los agentes con responsable apagados (o «Mi día» apagado) no hay nada.
  */
 async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{ item: ItemAprobacion; responsableUserId: number | null }[]> {
-  if (!(await leerAjustesMiDia(workspaceId)).agentesEncendido) return [];
+  if (!(await agentesVigentesEn(workspaceId))) return [];
 
   // El Periodista y el Vendedor son globales: sólo existen en el espacio de los agentes.
   const globales = workspaceId === espacioDeLosAgentes();

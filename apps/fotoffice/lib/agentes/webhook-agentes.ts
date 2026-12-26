@@ -1,5 +1,5 @@
 import "server-only";
-import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
+import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
 import { vincularPersona } from "@/lib/mi-dia/telegram";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import {
@@ -111,8 +111,9 @@ async function quienEscribe(canal: CanalAgentes, chatId: string | null, deId: st
   if (!chatId || deId !== chatId) return null;
   try {
     const p = await personaDelChat(chatId);
-    // Con el interruptor apagado, el chat de una persona sólo recibe su resumen de «Mi día»: silencio, como siempre.
-    if (!p || !(await leerAjustesMiDia(p.workspaceId)).agentesEncendido) return null;
+    // Con los agentes con responsable apagados (o «Mi día» apagado), el chat de una persona sólo
+    // recibe su resumen de «Mi día»: silencio, como siempre.
+    if (!p || !(await agentesVigentesEn(p.workspaceId))) return null;
     return { esDaniel: false, ...p };
   } catch {
     console.error("[agentes] no se pudo saber de quién es un chat", { codigo: "INTERNO" });
