@@ -106,6 +106,7 @@ export type SubirImagen = (input: { workspaceId: string; bytes: Uint8Array; tipo
 export type DepsPeriodista = DepsTelegramApi & {
   redactor?: DepsRedactor;
   ahora?: () => Date;
+  /** Pisa a dónde va lo que se manda: en pruebas, y al corregir desde «Mi día» (el Telegram de quien corrige). */
   destino?: () => Promise<{ token: string; chatId: string } | null>;
   subirImagen?: SubirImagen;
 };
