@@ -342,7 +342,8 @@ async function enviarComo(
         // se tocaron, las de la organización; sin ninguna, la de omisión (con la fecha del evento).
         // Etapa B: condiciones de cobro del perfil (IVA, seña, descuento por transferencia, política de
         // cancelación), congeladas junto a las opciones; las opciones van sobre el total con IVA.
-        const entradaPago = entradaGuardada(borrador.paymentOptions) ?? (soloFiesta ? PAGO_FIESTA_ELECCION : ajustes.opcionesPago);
+        // «Fiesta + Fotos a Elección» no las usa: un borrador hecho en el panel ya trae copiadas las de la organización.
+        const entradaPago = soloFiesta ? PAGO_FIESTA_ELECCION : (entradaGuardada(borrador.paymentOptions) ?? ajustes.opcionesPago);
         const congelarSobre = (totalSinIva: number, entrada = entradaPago) => {
           const cobro = condicionesDeCobro(extras, totalSinIva);
           return conCondicionesCobro(
