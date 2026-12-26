@@ -3,16 +3,17 @@ import { Prisma, prisma } from "@repo/db";
 import type { sendTransactionalEmail } from "@/lib/communications/send-email";
 import type { DepsTelegramApi, TecladoTelegram } from "@/lib/telegram/api";
 import { cambiarEstado } from "../buscador/contactos";
-import { destinoAgentes, mandarMensaje } from "../canal";
+import { destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
 import type { DepsClaude } from "../claude";
 import { anotarGasto, leerAjustesVendedor, puedeGastar } from "./ajustes";
 import { normalizarDireccion, registrarBajaDireccion } from "./bloqueos";
-import { tecladoRespuesta } from "./botones";
+import { refHilo, tecladoRespuesta } from "./botones";
 import { leerConocimiento } from "./clf";
 import { armarTexto, claveVendedor, enlaceSeguimiento, enviarCorreoVendedor, urlBajaVendedor, type ResultadoEnvio } from "./correo";
 import { mensajeEsperaDaniel, mensajeInteresado, mensajeSinEmparejar } from "./mensajes";
 import { datosParaPrompt } from "./prompts";
 import { clasificarYResponder } from "./redactor";
+import { anotarMensajeVendedor } from "./registro";
 import {
   AUTOR_VENDEDOR, CASILLA_DANIEL, CURSO_POR_GRUPO, GRUPOS, GRUPOS_SIEMPRE_A_DANIEL, LANDING_POR_GRUPO, RESPONDER_A, ROTULO_GRUPO,
   type Grupo,
@@ -379,9 +380,12 @@ export async function procesarEntrantes(o: { hasta: number }, deps: DepsEntrante
   return { procesados };
 }
 
-async function avisar(html: string, teclado: TecladoTelegram | null, deps: DepsEntrante): Promise<string | null> {
+type Destino = { token: string; chatId: string };
+
+/** `destino` sólo para lo que lleva botones; los avisos sin botones van al chat de siempre. */
+async function avisar(html: string, teclado: TecladoTelegram | null, deps: DepsEntrante, para?: Destino | null): Promise<string | null> {
   try {
-    const destino = await destinoAgentes();
+    const destino = para === undefined ? await destinoAgentes() : para;
     if (!destino) {
       console.error("[agentes][vendedor] no hay chat de Telegram vinculado para avisar de un correo entrante");
       return null;
@@ -495,13 +499,21 @@ async function procesarUno(correoId: string, ahora: Date, hasta: number, deps: D
       where: { id: hilo.id, estado: { notIn: ["BAJA", "CERRADO"] } },
       data: { estado: "ESPERA_DANIEL", propuesta: propuesta === null ? Prisma.DbNull : { texto: propuesta, entranteId: correo.id } },
     });
+    const { destino, soloMiDia } = await rutaDelAgente("VENDEDOR");
+    // Sin Telegram de la responsable: el hilo queda esperándola en «Mi día», sin mensaje.
+    if (soloMiDia) {
+      await prisma.dnxVendedorHilo.update({ where: { id: hilo.id }, data: { telegramMessageId: null } });
+      return;
+    }
     const messageId = await avisar(
       mensajeEsperaDaniel({ nombre: contacto.nombre, de: correo.de, grupo: rotulo, entrante: correo.texto, propuesta, motivo }),
       tecladoRespuesta(hilo.id, { conPropuesta: propuesta !== null }),
       deps,
+      destino,
     );
     // Sin el aviso nadie se entera: el correo no se marca procesado y se reintenta en la próxima corrida.
     if (!messageId) throw new Error("Vendedor: no se pudo avisar a Daniel por Telegram de una respuesta que lo espera");
+    if (destino) await anotarMensajeVendedor(refHilo(hilo.id), destino.chatId, messageId);
     await prisma.dnxVendedorHilo.update({ where: { id: hilo.id }, data: { telegramMessageId: messageId } });
   };
 
@@ -561,7 +573,8 @@ async function procesarUno(correoId: string, ahora: Date, hasta: number, deps: D
   const historial = conversacion.map((x) => ({ direccion: x.direccion === "SALIDA" ? ("SALIDA" as const) : ("ENTRADA" as const), texto: x.texto }));
 
   // Sin chat de Telegram no hay cómo pasarle nada a Daniel: no se gasta Claude y queda para después.
-  if (!(await destinoAgentes())) throw new Error("Vendedor: no hay chat de Telegram vinculado; la respuesta queda para la próxima corrida");
+  const ruta = await rutaDelAgente("VENDEDOR");
+  if (!ruta.destino && !ruta.soloMiDia) throw new Error("Vendedor: no hay chat de Telegram vinculado; la respuesta queda para la próxima corrida");
 
   const r = await clasificarYResponder(
     { contacto: datosParaPrompt(contacto), grupo, conocimiento: conocimiento.texto, historial, entrante: correo.texto },

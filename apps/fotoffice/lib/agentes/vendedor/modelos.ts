@@ -3,18 +3,19 @@ import { randomBytes } from "node:crypto";
 import { Prisma, prisma } from "@repo/db";
 import type { sendTransactionalEmail } from "@/lib/communications/send-email";
 import type { DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, destinoAgentes, mandarMensaje } from "../canal";
+import { cambiarBotones, destinoAgentes, mandarMensaje, rutaDelAgente } from "../canal";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
 import { inicioDelDiaArgentino } from "../periodista/horario";
 import { anotarGasto, leerAjustesVendedor, puedeGastar } from "./ajustes";
 import { sigueApto } from "./aptos";
-import { tecladoModelo, tecladoRespuesta, type AccionVendedor } from "./botones";
+import { refHilo, refModelo, tecladoModelo, tecladoRespuesta, type AccionVendedor } from "./botones";
 import { leerConocimiento } from "./clf";
 import { reenviarADaniel, responder } from "./entrante";
 import { mensajeEsperaDaniel, mensajeModelo } from "./mensajes";
 import { datosParaPrompt } from "./prompts";
 import { clasificarYResponder, redactarModelo } from "./redactor";
+import { anotarMensajeVendedor } from "./registro";
 import { CASILLA_DANIEL, GRUPOS, GRUPOS_DE_CLUBES, ROTULO_GRUPO, type Grupo } from "./tipos";
 
 /**
@@ -90,8 +91,8 @@ export async function proponerModelo(
   if (!gasto.ok) return { ok: false, motivo: "TOPE" };
   const conocimiento = await leerConocimiento();
   if (!conocimiento) return { ok: false, motivo: "SIN_CONOCIMIENTO" };
-  const destino = await destinoAgentes();
-  if (!destino) return { ok: false, motivo: "SIN_TELEGRAM" };
+  const { destino, soloMiDia } = await rutaDelAgente("VENDEDOR");
+  if (!destino && !soloMiDia) return { ok: false, motivo: "SIN_TELEGRAM" };
   const contacto = await prisma.dnxContacto.findUnique({ where: { id: contactoId }, select: SELECCION_CONTACTO });
   if (!contacto) throw new Error("Vendedor: el contacto de ejemplo del modelo no existe");
 
@@ -116,6 +117,8 @@ export async function proponerModelo(
   }
   await anotarGasto({ usd: r.uso.costoUsd ?? 0, motivo: "MODELO", modeloId });
 
+  // Sin Telegram de la responsable: el modelo queda propuesto y lo aprueba desde «Mi día».
+  if (!destino) return { ok: true, modeloId };
   const html = mensajeModelo({ grupo: rotulo(grupo), contacto, asunto: v.asunto, cuerpo: v.cuerpo, landing: v.landing, indicaciones: v.indicaciones });
   const enviado = await mandarMensaje(destino.token, destino.chatId, html, tecladoModelo(modeloId), deps.telegram ?? {}).catch(() => null);
   if (!enviado?.ok) {
@@ -123,6 +126,7 @@ export async function proponerModelo(
     await prisma.dnxVendedorModelo.updateMany({ where: { id: modeloId, estado: "PROPUESTO" }, data: { estado: "DESCARTADO" } });
     return { ok: false, motivo: "SIN_TELEGRAM" };
   }
+  await anotarMensajeVendedor(refModelo(modeloId), destino.chatId, enviado.resultado.messageId);
   await prisma.dnxVendedorModelo.update({ where: { id: modeloId }, data: { telegramMessageId: enviado.resultado.messageId } });
   return { ok: true, modeloId };
 }
@@ -267,7 +271,7 @@ async function corregirModelo(m: DnxVendedorModelo, pedido: string, destino: Des
   if (cambio.count !== 1) return void (await decir("Mientras lo rehacía, el modelo se aprobó o se descartó: no cambié nada."));
 
   const html = mensajeModelo({ grupo: rotulo(m.grupo), contacto, asunto: v.asunto, cuerpo: v.cuerpo, landing: v.landing, indicaciones: v.indicaciones });
-  await mandarNuevo(destino, html, tecladoModelo(m.id), m.telegramMessageId, deps, (messageId) =>
+  await mandarNuevo(destino, html, tecladoModelo(m.id), refModelo(m.id), m.telegramMessageId, deps, (messageId) =>
     prisma.dnxVendedorModelo.update({ where: { id: m.id }, data: { telegramMessageId: messageId } }),
   );
 }
@@ -345,7 +349,7 @@ async function corregirRespuesta(h: HiloCorreccion, pedido: string, destino: Des
     propuesta: texto,
     motivo: `Versión corregida (${h.correcciones + 1} de ${MAX_CORRECCIONES_VENDEDOR}).`,
   });
-  await mandarNuevo(destino, html, tecladoRespuesta(h.id, { conPropuesta: true }), h.telegramMessageId, deps, (messageId) =>
+  await mandarNuevo(destino, html, tecladoRespuesta(h.id, { conPropuesta: true }), refHilo(h.id), h.telegramMessageId, deps, (messageId) =>
     prisma.dnxVendedorHilo.update({ where: { id: h.id }, data: { telegramMessageId: messageId } }),
   );
 }
@@ -355,6 +359,7 @@ async function mandarNuevo(
   destino: Destino,
   html: string,
   teclado: Parameters<typeof mandarMensaje>[3],
+  refId: string,
   anterior: string | null,
   deps: DepsModelos,
   guardar: (messageId: string) => Promise<unknown>,
@@ -365,6 +370,7 @@ async function mandarNuevo(
     await mandarMensaje(destino.token, destino.chatId, "Guardé la versión nueva, pero Telegram no aceptó el mensaje. Respondé de nuevo al mensaje anterior.", null, t);
     return;
   }
+  await anotarMensajeVendedor(refId, destino.chatId, m.resultado.messageId);
   await guardar(m.resultado.messageId);
   if (anterior) await cambiarBotones(destino.token, destino.chatId, anterior, null, t).catch(() => undefined);
 }

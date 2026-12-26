@@ -7,6 +7,9 @@ const B = await vi.hoisted(async () => {
   return crearBaseEnMemoria();
 });
 const telegram = vi.hoisted(() => ({
+  soloMiDia: false,
+  delVendedor: null as { token: string; chatId: string } | null,
+  registrados: [] as Array<Record<string, unknown>>,
   mensajes: [] as Array<{ html: string; teclado: unknown }>,
   sinBotones: [] as string[],
   destino: { token: "tok", chatId: "chat" } as { token: string; chatId: string } | null,
@@ -16,6 +19,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null, DbNull: null } }));
 vi.mock("../canal", () => ({
   destinoAgentes: async () => telegram.destino,
+  rutaDelAgente: async () => (telegram.soloMiDia ? { destino: null, soloMiDia: true } : { destino: telegram.delVendedor ?? telegram.destino, soloMiDia: false }),
+  registrarMensaje: async (d: Record<string, unknown>) => void telegram.registrados.push(d),
   mandarMensaje: async (_t: string, _c: string, html: string, teclado: unknown) => {
     telegram.mensajes.push({ html, teclado });
     return { ok: true, resultado: { messageId: String(500 + telegram.mensajes.length) } };
@@ -120,6 +125,9 @@ function esperaDaniel(o: { propuesta?: string | null; telegramMessageId?: string
 }
 
 beforeEach(async () => {
+  telegram.soloMiDia = false;
+  telegram.delVendedor = null;
+  telegram.registrados = [];
   B.vaciar();
   enviados = [];
   respuestasClaude = [];
@@ -338,5 +346,32 @@ describe("modelos por grupo", () => {
     expect((await M.loContestoYo(sin.hiloId, deps())).ok).toBe(true);
     expect(enviados).toHaveLength(2);
     expect(hilos().find((x) => x.id === sin.hiloId)).toMatchObject({ estado: "RESPONDIO", modoManual: true });
+  });
+});
+
+describe("con responsable («Mi día»)", () => {
+  const WS = "cmv5z6qxwwmmhf0q5gp8qja1j";
+
+  it("el modelo propuesto va al chat de la responsable y queda registrado", async () => {
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    const id = await proponer();
+    expect(telegram.registrados).toEqual([{ workspaceId: WS, agente: "VENDEDOR", refId: `modelo:${id}`, chatId: "900", messageId: 501, tipo: "PROPUESTA" }]);
+  });
+
+  it("sin su Telegram no manda nada y el modelo queda propuesto", async () => {
+    telegram.soloMiDia = true;
+    const id = await proponer();
+    expect(telegram.mensajes).toEqual([]);
+    expect(telegram.registrados).toEqual([]);
+    expect(modelo(id)).toMatchObject({ estado: "PROPUESTO" });
+    expect(modelo(id).telegramMessageId ?? null).toBeNull();
+  });
+
+  it("la versión corregida va al chat desde donde se pidió y queda registrada", async () => {
+    const id = await proponer();
+    telegram.registrados = [];
+    modeloClaude("Asunto nuevo");
+    await M.corregirVendedor("501", "más corto", deps());
+    expect(telegram.registrados).toEqual([expect.objectContaining({ refId: `modelo:${id}`, chatId: "chat", tipo: "PROPUESTA" })]);
   });
 });

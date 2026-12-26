@@ -7,7 +7,8 @@ import { absoluteUrl, BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format"
 import { blogWhere } from "@/lib/blog/scope";
 import { uploadBlogImage } from "@/lib/blog/storage";
 import { MAX_LEYENDA_FOTO, type DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, destinoAgentes, mandarMensaje, mandarPropuesta } from "../canal";
+import { cambiarBotones, destinoAgentes, mandarMensaje, mandarPropuesta, registrarMensaje, rutaDelAgente } from "../canal";
+import { espacioDeLosAgentes } from "../espacio";
 import { frasesCopiadas } from "./copia";
 import { costoUsd, juntarUsos, type UsoClaude } from "./costo";
 import { resumenDeGustos, PROPUESTAS_PARA_GUSTOS, type CategoriaNota, type ResultadoPropuesta, type ResumenGustos } from "./gustos";
@@ -48,7 +49,7 @@ const ESTADOS_PROPUESTOS = ["PENDIENTE", "PUBLICADA", "DESCARTADA"];
 
 /** El workspace de DNX Estudio (su blog). */
 export function workspacePeriodista(): string {
-  return process.env.FOTOFFICE_PERIODISTA_WORKSPACE_ID?.trim() || "cmv5z6qxwwmmhf0q5gp8qja1j";
+  return espacioDeLosAgentes();
 }
 
 /** La foto de la nota: la imagen de la noticia copiada a nuestro almacenamiento. */
@@ -92,6 +93,11 @@ export type ResultadoCorrida = {
   mensaje: string;
   propuestaId?: string;
 };
+
+/** Deja anotado a qué propuesta corresponde el mensaje mandado. */
+async function anotarPropuesta(propuestaId: string, chatId: string, messageId: string): Promise<void> {
+  await registrarMensaje({ workspaceId: workspacePeriodista(), agente: AGENTE_PERIODISTA, refId: propuestaId, chatId, messageId: Number(messageId), tipo: "PROPUESTA" });
+}
 
 /** Sube la imagen a nuestro almacenamiento y devuelve su dirección (o null si no se pudo). */
 export type SubirImagen = (input: { workspaceId: string; bytes: Uint8Array; tipo: string; nombre: string; titulo: string; alt: string }) => Promise<string | null>;
@@ -313,8 +319,9 @@ function problemaDeEleccion(p: NotaPropuesta, excluidas: string[], temas: TemaPr
  */
 export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar?: boolean }, deps: DepsPeriodista = {}): Promise<ResultadoCorrida> {
   const ahora = deps.ahora ?? (() => new Date());
-  const destino = await (deps.destino ?? destinoAgentes)();
-  if (!destino) return { estado: "SIN_CANAL", mensaje: "El canal de Telegram de agentes no está listo (falta el token o vincular el chat)." };
+  // A quién va la nota: a la responsable, o al chat de siempre. `deps.destino` lo pisa en pruebas.
+  const { destino, soloMiDia } = deps.destino ? { destino: await deps.destino(), soloMiDia: false } : await rutaDelAgente(AGENTE_PERIODISTA);
+  if (!destino && !soloMiDia) return { estado: "SIN_CANAL", mensaje: "El canal de Telegram de agentes no está listo (falta el token o vincular el chat)." };
   const workspaceId = workspacePeriodista();
 
   let propuestaId: string;
@@ -350,7 +357,9 @@ export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar
   const fallar = async (motivo: string): Promise<ResultadoCorrida> => {
     if (usos.length) datos.uso = juntarUsos(...usos);
     await marcarFallo(propuestaId, datos, motivo, ahora());
-    await mandarMensaje(destino.token, destino.chatId, mensajeDeFallo(motivo), null, deps);
+    // Sin botones: los fallos le llegan siempre al chat de siempre.
+    const aviso = await (deps.destino ?? destinoAgentes)();
+    if (aviso) await mandarMensaje(aviso.token, aviso.chatId, mensajeDeFallo(motivo), null, deps);
     return { estado: "FALLO", mensaje: motivo, propuestaId };
   };
 
@@ -425,24 +434,30 @@ export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar
       editorUrl: editorDelBorrador(post.id),
       fotoCredito: foto?.credito.texto ?? null,
     };
-    const messageId = await mandarPropuesta(
-      destino,
-      { fotoUrl: foto?.url ?? null, leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO), texto: armarMensajePropuesta(datosMensaje, 4096), teclado: tecladoDePropuesta(propuestaId) },
-      deps,
-    );
+    const messageId = destino
+      ? await mandarPropuesta(
+          destino,
+          { fotoUrl: foto?.url ?? null, leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO), texto: armarMensajePropuesta(datosMensaje, 4096), teclado: tecladoDePropuesta(propuestaId) },
+          deps,
+        )
+      : null;
+    if (destino && messageId) await anotarPropuesta(propuestaId, destino.chatId, messageId);
+    // Sin Telegram de la responsable no hay mensaje, pero la nota queda pendiente en su «Mi día».
+    const quedaPendiente = Boolean(messageId) || soloMiDia;
     datos.mensajes = messageId ? [messageId] : [];
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: propuestaId },
       data: {
-        estado: messageId ? "PENDIENTE" : "FALLO",
+        estado: quedaPendiente ? "PENDIENTE" : "FALLO",
         fuenteUrl: propuesta.fuenteUrlNormalizada,
         blogPostId: post.id,
         telegramMessageId: messageId,
-        datos: (messageId ? datos : { ...datos, error: "Telegram no aceptó el mensaje" }) as object,
-        ...(messageId ? {} : { resueltaEn: ahora() }),
+        datos: (quedaPendiente ? datos : { ...datos, error: "Telegram no aceptó el mensaje" }) as object,
+        ...(quedaPendiente ? {} : { resueltaEn: ahora() }),
       },
     });
-    if (!messageId) return { estado: "FALLO", mensaje: "El borrador quedó creado, pero Telegram no aceptó el mensaje.", propuestaId };
+    if (!quedaPendiente) return { estado: "FALLO", mensaje: "El borrador quedó creado, pero Telegram no aceptó el mensaje.", propuestaId };
+    if (soloMiDia) return { estado: "CREADA", mensaje: `Propuesta lista en «Mi día» (quien la revisa no tiene Telegram vinculado): «${nota.titulo}».`, propuestaId };
     return { estado: "CREADA", mensaje: `Propuesta enviada: «${nota.titulo}».`, propuestaId };
   } catch (e) {
     registrar("correrPeriodista", e);
@@ -613,6 +628,7 @@ export async function corregirPropuesta(respondeA: string, pedido: string, deps:
       },
       deps,
     );
+    if (messageId) await anotarPropuesta(p.id, destino.chatId, messageId);
     if (messageId && p.telegramMessageId) await cambiarBotones(destino.token, destino.chatId, p.telegramMessageId, null, deps);
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: p.id },

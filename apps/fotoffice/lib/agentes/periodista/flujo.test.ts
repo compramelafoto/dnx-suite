@@ -33,6 +33,7 @@ vi.mock("@/lib/blog/storage", () => ({ uploadBlogImage: async () => ({ ok: false
 process.env.NEXT_PUBLIC_APP_URL = "https://fotoffice.test";
 
 const F = await import("./flujo");
+const { escribirCanal } = await import("../canal-reglas");
 import type { SubirImagen } from "./flujo";
 import type { ClientePeriodista } from "./redactor";
 
@@ -433,5 +434,46 @@ describe("página Agentes", () => {
     expect(mes.corridas).toBe(2);
     expect(mes.costoUsd).toBeGreaterThanOrEqual(2);
     expect(mes.costoUsd).toBeLessThan(2.01);
+  });
+});
+
+describe("con responsable («Mi día»)", () => {
+  const SABI = 7;
+  beforeEach(() => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    B.agregar("systemSettings", {
+      key: "fotoffice_agentes_telegram",
+      value: escribirCanal({ botId: "1", botUsername: "bot", chatId: DESTINO.chatId, chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
+    });
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: true, encendido: true, encendidoDesde: null, respaldoUserId: null });
+    B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
+    B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: SABI, plazoHoras: 24 });
+    return () => vi.unstubAllEnvs();
+  });
+  const conDestinoReal = () => {
+    const x = deps([respuesta(notaDeClaude())]);
+    const { destino: _sinUsar, ...d } = x.d;
+    return { ...x, d };
+  };
+
+  it("manda la propuesta a su chat y la registra como PROPUESTA", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    const { d, api } = conDestinoReal();
+    const r = await F.correrPeriodista({ motivo: "CRON" }, d);
+    expect(r.estado).toBe("CREADA");
+    expect(api.llamadas.map((l) => l.cuerpo.chat_id)).toEqual(["900"]);
+    expect(B.datos.fotofficeAgenteMensaje).toEqual([
+      expect.objectContaining({ workspaceId: WS, agente: "PERIODISTA", refId: r.propuestaId, chatId: "900", messageId: 701, tipo: "PROPUESTA" }),
+    ]);
+  });
+
+  it("sin Telegram vinculado no manda nada y la propuesta queda PENDIENTE igual", async () => {
+    const { d, api } = conDestinoReal();
+    const r = await F.correrPeriodista({ motivo: "CRON" }, d);
+    expect(r.estado).toBe("CREADA");
+    expect(r.mensaje).toContain("«Mi día»");
+    expect(api.llamadas).toEqual([]);
+    expect(B.datos.fotofficeAgentePropuesta).toEqual([expect.objectContaining({ id: r.propuestaId, estado: "PENDIENTE", telegramMessageId: null })]);
+    expect(B.datos.fotofficeAgenteMensaje ?? []).toEqual([]);
   });
 });
