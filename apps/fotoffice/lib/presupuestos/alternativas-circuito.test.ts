@@ -226,7 +226,7 @@ describe("Fiesta + Fotos a Elección", () => {
   });
 
   it("como una opción más: sólo ella va en un solo pago; las otras siguen con las de la organización", async () => {
-    const items = ITEMS.map((i) => (i.alternativaId === "basico" ? { ...i, nombre: ITEM_FIESTA_ELECCION } : i));
+    const items = ITEMS.map((i) => ((i as { alternativaId?: string }).alternativaId === "basico" ? { ...i, nombre: ITEM_FIESTA_ELECCION } : i));
     const { versionId } = await enviado({ items, alternativas: ALTERNATIVAS });
     const { porAlternativa } = version(versionId).paymentOptions as { porAlternativa: Record<string, { installmentPlans: unknown[] }> };
     expect(porAlternativa.basico!.installmentPlans).toEqual([]);
