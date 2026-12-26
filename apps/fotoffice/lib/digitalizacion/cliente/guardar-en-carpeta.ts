@@ -12,7 +12,10 @@ export type CarpetaDestino = {
 };
 
 export type AvanceGuardado = { video: number; total: number; bytes: number; totalBytes: number | null };
-export type ResultadoGuardado = { guardados: string[]; fallidos: { nombre: string; error: string }[] };
+/** Por qué no entró: el pendrive no acepta archivos de más de 4 GB, o no queda lugar. `null` = otro error. */
+export type CausaNoEntro = "FAT32" | "SIN_LUGAR" | null;
+export type VideoFallido = { nombre: string; error: string; causa: CausaNoEntro; totalBytes: number | null };
+export type ResultadoGuardado = { guardados: string[]; fallidos: VideoFallido[] };
 
 /** Windows y los pendrives (FAT) no distinguen mayúsculas: «a.mp4» y «A.MP4» serían el mismo archivo. */
 export function nombresSinRepetir(nombres: readonly string[]): string[] {
@@ -28,6 +31,21 @@ export function nombresSinRepetir(nombres: readonly string[]): string[] {
   });
 }
 
+const MB = 1024 ** 2;
+const LIMITE_FAT32 = 4 * 1024 * MB;
+
+/**
+ * El navegador da el mismo error (en inglés) con el disco lleno y con un FAT32, que no acepta archivos
+ * de más de 4 GB. Se distinguen por dónde se cortó: FAT32 corta justo en 4 GB. `bytes` cuenta lo que
+ * salió hacia el disco, que puede ir un poco adelantado a lo escrito: por eso el margen.
+ */
+export function causaNoEntro(e: unknown, bytes: number, totalBytes: number | null): CausaNoEntro {
+  if ((e as { name?: string } | null)?.name !== "QuotaExceededError") return null;
+  const superaElLimite = totalBytes === null || totalBytes >= LIMITE_FAT32;
+  const cortoEnElLimite = bytes >= LIMITE_FAT32 - 64 * MB && bytes <= LIMITE_FAT32 + 256 * MB;
+  return superaElLimite && cortoEnElLimite ? "FAT32" : "SIN_LUGAR";
+}
+
 export async function guardarVideosEnCarpeta(
   carpeta: CarpetaDestino,
   videos: readonly { id: string; nombre: string }[],
@@ -41,12 +59,13 @@ export async function guardarVideosEnCarpeta(
     let escritor: FileSystemWritableFileStream | null = null;
     // Si ya había un archivo con ese nombre (un reintento), una copia cortada no lo puede borrar.
     let existia = false;
+    let totalBytes: number | null = null;
+    let bytes = 0;
     try {
       const res = await fetch(await urlDe(videos[i].id));
       if (!res.ok || !res.body) throw new Error(`El almacenamiento respondió ${res.status}.`);
       const largo = Number(res.headers.get("content-length"));
-      const totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
-      let bytes = 0;
+      totalBytes = Number.isFinite(largo) && largo > 0 ? largo : null;
       alAvance({ video: i + 1, total: videos.length, bytes, totalBytes });
       existia = await carpeta.getFileHandle(nombre).then(() => true, () => false);
       escritor = await (await carpeta.getFileHandle(nombre, { create: true })).createWritable();
@@ -66,7 +85,9 @@ export async function guardarVideosEnCarpeta(
         // vacío que creamos recién; una copia buena de una pasada anterior queda.
         if (!existia) { try { await carpeta.removeEntry?.(nombre); } catch { /* no se pudo: queda vacío */ } }
       }
-      r.fallidos.push({ nombre, error: e instanceof Error ? e.message : "No se pudo guardar." });
+      const causa = causaNoEntro(e, bytes, totalBytes);
+      const error = causa ? "no entró en el disco o pendrive" : e instanceof Error ? e.message : "No se pudo guardar.";
+      r.fallidos.push({ nombre, error, causa, totalBytes });
     }
   }
   return r;
