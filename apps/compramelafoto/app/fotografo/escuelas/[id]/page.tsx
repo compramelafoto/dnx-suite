@@ -434,6 +434,8 @@ export default function FotografoEscuelaDetallePage() {
   const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
   /** Búsqueda local en tabla de alumnos (solo UI). */
   const [studentListQuery, setStudentListQuery] = useState("");
+  /** Alumno que se está dando de baja (para deshabilitar su botón mientras tanto). */
+  const [deletingStudentId, setDeletingStudentId] = useState<number | null>(null);
 
   const [designTemplatesLoading, setDesignTemplatesLoading] = useState(false);
   const [designTemplatesError, setDesignTemplatesError] = useState<string | null>(null);
@@ -818,6 +820,34 @@ export default function FotografoEscuelaDetallePage() {
       alert(err?.message || "Error al crear curso");
     } finally {
       setSavingCourse(false);
+    }
+  }
+
+  async function handleDeleteStudent(row: SchoolRosterAggregationRow) {
+    if (!school) return;
+    const label = `${row.snapshotLastName}, ${row.snapshotFirstName}`;
+    if (
+      !window.confirm(
+        `¿Eliminar a ${label}? Deja de aparecer en el listado de la escuela y en todos sus álbumes.`
+      )
+    ) {
+      return;
+    }
+    setDeletingStudentId(row.studentId);
+    try {
+      const res = await fetch(`/api/fotografo/schools/${school.id}/students/${row.studentId}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(typeof data?.error === "string" ? data.error : "No se pudo eliminar el alumno");
+      }
+      setSchoolRosterRows((prev) => prev.filter((r) => r.studentId !== row.studentId));
+    } catch (err: any) {
+      alert(err?.message || "No se pudo eliminar el alumno");
+    } finally {
+      setDeletingStudentId(null);
     }
   }
 
@@ -2087,25 +2117,28 @@ export default function FotografoEscuelaDetallePage() {
                               <th className="min-w-[9rem] whitespace-nowrap px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-gray-600">
                                 Estado
                               </th>
+                              <th className="whitespace-nowrap px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-gray-600">
+                                Acciones
+                              </th>
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-gray-100">
                             {schoolRosterLoading ? (
                               <tr>
-                                <td colSpan={10} className="px-4 py-5 text-gray-600">
+                                <td colSpan={11} className="px-4 py-5 text-gray-600">
                                   Cargando alumnos…
                                 </td>
                               </tr>
                             ) : schoolRosterRows.length === 0 ? (
                               <tr>
-                                <td colSpan={10} className="px-4 py-5 text-gray-600">
+                                <td colSpan={11} className="px-4 py-5 text-gray-600">
                                   Todavía no hay alumnos cargados para esta escuela. Importá un listado (pestaña
                                   Importaciones) o sumalos desde una sesión ya vinculada.
                                 </td>
                               </tr>
                             ) : filteredSchoolRosterRows.length === 0 ? (
                               <tr>
-                                <td colSpan={10} className="px-4 py-5 text-gray-600">
+                                <td colSpan={11} className="px-4 py-5 text-gray-600">
                                   No hay coincidencias con la búsqueda. Probá con otro nombre, DNI o matrícula.
                                 </td>
                               </tr>
@@ -2148,6 +2181,16 @@ export default function FotografoEscuelaDetallePage() {
                                           <InstitutionBadge tone="warning">Duplicado posible</InstitutionBadge>
                                         ) : null}
                                       </div>
+                                    </td>
+                                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteStudent(row)}
+                                        disabled={deletingStudentId === row.studentId}
+                                        className="rounded-md px-2 py-1 text-sm font-medium text-red-600 hover:bg-red-50 hover:text-red-700 disabled:opacity-50"
+                                      >
+                                        {deletingStudentId === row.studentId ? "Eliminando…" : "Eliminar"}
+                                      </button>
                                     </td>
                                   </tr>
                                 );
