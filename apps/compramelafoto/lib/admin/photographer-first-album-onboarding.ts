@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import { poIsNotAlbumCopySql } from "@/lib/reporting/print-order-album-copies";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const DEFAULT_LOOKBACK_DAYS = 90;
@@ -109,6 +110,7 @@ export async function computePhotographerFirstAlbumOnboarding(
           po."total"::bigint AS amount
         FROM "PrintOrder" po
         WHERE po."paymentStatus" = 'PAID'
+          AND ${poIsNotAlbumCopySql}
           AND po."photographerId" IS NOT NULL
           AND date_trunc('week', timezone(${TZ}, po."createdAt"))
             = date_trunc('week', timezone(${TZ}, now()))

@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { poIsNotAlbumCopySql, standalonePrintOrderWhere } from "@/lib/reporting/print-order-album-copies";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const DEFAULT_DAYS = 90;
@@ -41,6 +42,7 @@ export async function computePhotographerSalesRanking(
   const cutoff = new Date();
   cutoff.setUTCDate(cutoff.getUTCDate() - days);
 
+  const standalonePrints = await standalonePrintOrderWhere(prisma);
   const [albumBilling, printBilling] = await Promise.all([
     prisma.order.findMany({
       where: {
@@ -55,6 +57,7 @@ export async function computePhotographerSalesRanking(
     }),
     prisma.printOrder.findMany({
       where: {
+        ...standalonePrints,
         paymentStatus: "PAID",
         photographerId: { not: null },
         createdAt: { gte: cutoff },
@@ -152,6 +155,7 @@ export async function computePhotographerWeeklySales(
         COALESCE(SUM(po."total"), 0)::int AS amount
       FROM "PrintOrder" po
       WHERE po."paymentStatus" = 'PAID'
+        AND ${poIsNotAlbumCopySql}
         AND po."photographerId" = ${photographerId}
         AND po."createdAt" >= ${cutoff}
       GROUP BY 1
