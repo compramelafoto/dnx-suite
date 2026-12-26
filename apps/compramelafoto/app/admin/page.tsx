@@ -876,7 +876,7 @@ export default function AdminDashboardPage() {
                     <Line
                       type="monotone"
                       dataKey="albumAmount"
-                      name="Álbumes ($)"
+                      name="Álbumes, con sus impresiones ($)"
                       stroke="#059669"
                       strokeWidth={2}
                       dot={{ fill: "#059669", r: 3 }}
@@ -885,7 +885,7 @@ export default function AdminDashboardPage() {
                     <Line
                       type="monotone"
                       dataKey="printAmount"
-                      name="Impresiones ($)"
+                      name="Impresiones sueltas ($)"
                       stroke="#2563eb"
                       strokeWidth={2}
                       dot={{ fill: "#2563eb", r: 3 }}

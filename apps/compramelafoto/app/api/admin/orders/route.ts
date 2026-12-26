@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { standalonePrintOrderWhere } from "@/lib/reporting/print-order-album-copies";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
@@ -359,7 +360,7 @@ export async function GET(req: NextRequest) {
     };
 
     if (includeStandalonePrints) {
-      const printWhere = buildPrintWhere();
+      const printWhere = { ...buildPrintWhere(), ...(await standalonePrintOrderWhere(prisma)) };
       const [printSum, printPhotos] = await Promise.all([
         prisma.printOrder.aggregate({
           where: printWhere,

@@ -282,6 +282,10 @@ jobs:
       - name: Pruebas de DNX Bot en CompraMeLaFoto
         run: pnpm --filter compramelafoto test:bot
 
+      # Los informes de ventas del admin no cuentan dos veces los pedidos con impresiones.
+      - name: Pruebas de los informes de ventas de CompraMeLaFoto
+        run: pnpm --filter compramelafoto test:ventas-admin
+
       # Conectores de Claude (fotógrafos y admin): conexión OAuth, herramientas y permisos.
       # Trabajan con dependencias simuladas, sin base de datos.
       - name: Pruebas de los conectores de Claude en CompraMeLaFoto
