@@ -1,6 +1,7 @@
 # Tarjetas souvenir: las arma el agente Diseñador y las aprueba una persona
 
-Estado: BORRADOR, espera la aprobación de Daniel (26/12/2026).
+Estado: APROBADO por Daniel el 26/12/2026, con dos correcciones ya incorporadas (no se descartan fotos;
+aprueba Cami o Sabi).
 
 ## Para qué
 Cada XV con tarjetas pide lo mismo: elegir 10 fotos horizontales de las que el cliente marcó para el
@@ -20,16 +21,16 @@ fotolibro, armar 5 hojas de 13x18 con dos tarjetas cada una y poner el nombre. H
 1. **Arranque.** El cliente envía su selección y el pedido tiene un trabajo del circuito «Tarjetas tipo
    souvenir». Se usa la galería de selección del mismo pedido; si hay varias, la de la sesión. También hay
    un botón «Armar tarjetas» en el trabajo para hacerlo a mano.
-2. **Elección.** 10 horizontales, sin tomas casi iguales, muy oscuras ni con ojos cerrados. El agente mira
-   copias reducidas de las fotos con Claude. Si Claude falla, elige repartidas a lo largo de la sesión.
-   Si hay menos de 10 horizontales, completa con verticales recortadas y las marca «Revisar encuadre».
-   Si la selección tiene menos de 10 fotos, no arma nada y avisa.
+2. **Elección.** 10 horizontales repartidas a lo largo de la selección, en su orden. No se descarta ninguna por
+   calidad ni por parecido: ya son fotos elegidas por el cliente y editadas (Daniel, 26/12). Es una regla
+   fija: ninguna foto sale a un servicio externo. Si hay menos de 10 horizontales, completa con verticales
+   recortadas y las marca «Revisar encuadre». Si la selección tiene menos de 10 fotos, no arma nada y avisa.
 3. **Armado.** 5 hojas de 13x18 a 300 ppp, sRGB, dos tarjetas por hoja, con el diseño actual de Canva
    («UMA XV») copiado como plantilla fija. El texto va convertido en trazos.
 4. **Nombre.** El agente propone el de la quinceañera si está en el cuestionario o en el nombre del
    evento. Nunca usa el del contacto, que suele ser la mamá o el papá. Si no lo encuentra, queda vacío.
-5. **Aprobación.** Aparece la tarea «Aprobar las tarjetas souvenir» en «Mi día», a cargo del rol
-   POSTVENTA (hoy Cami). La pantalla muestra las 5 hojas en grande y permite cambiar una foto por otra de la
+5. **Aprobación.** Aparece la tarea «Aprobar las tarjetas souvenir» en «Mi día» de Cami y de Sabi; la aprueba
+   cualquiera de las dos y al aprobar una se cierra para ambas. La pantalla muestra las 5 hojas en grande y permite cambiar una foto por otra de la
    selección, mover el encuadre y corregir el nombre. Para aprobar es obligatorio **escribir o corregir el
    nombre y tildar «Confirmé el nombre con la familia»**. Queda guardado quién aprobó y cuándo.
 6. **Laboratorio.** Aprobar habilita «Enviar al laboratorio», con las copias calculadas
