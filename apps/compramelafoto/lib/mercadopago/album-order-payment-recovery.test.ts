@@ -31,6 +31,12 @@ describe("album-order-payment-recovery", () => {
     assert.equal(albumOrderCanRetryPayment({ ...baseOrder, pricingSnapshot: {} }), true);
   });
 
+  it("un pedido internacional cobrado con Wompi (Colombia) también se reintenta", () => {
+    const wompi = { ...baseOrder, checkoutPaymentSource: "WOMPI" as CheckoutPaymentSource };
+    assert.equal(albumOrderCanRetryPayment({ ...wompi, status: OrderStatus.FAILED }), true);
+    assert.equal(albumOrderCanRetryPayment({ ...wompi, status: OrderStatus.PAID }), false);
+  });
+
   it("canRetry true for PENDING and FAILED album orders", () => {
     assert.equal(albumOrderCanRetryPayment({ ...baseOrder, status: OrderStatus.PENDING }), true);
     assert.equal(albumOrderCanRetryPayment({ ...baseOrder, status: OrderStatus.FAILED }), true);

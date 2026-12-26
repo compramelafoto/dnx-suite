@@ -402,6 +402,8 @@ export async function POST(
         },
         items: normalizedItems,
         pickupLabContactId: body?.pickupLabContactId,
+        // Medio elegido por el comprador cuando el fotógrafo tiene más de uno (Wompi o Mercado Pago).
+        intlPaymentProvider: typeof body?.intlPaymentProvider === "string" ? body.intlPaymentProvider : null,
         photoIdForFileKey: (fileKey) => fileKeyToPhoto.get(fileKey)?.id ?? null,
         videoIds: isVideoMvpEnabled() ? parseVideoIdsFromBody(body?.videoIds) : [],
         buyer: {
@@ -431,6 +433,11 @@ export async function POST(
       });
 
       const pref = await ensureAlbumOrderMpPreference(intl.orderId);
+      if (!pref.ok && pref.httpStatus === 409) {
+        // No se puede abrir el pago ahora (un pago con Wompi todavía se está confirmando, venta
+        // pausada, …): se responde 409 con el mensaje para el comprador.
+        return NextResponse.json({ id: intl.orderId, error: pref.error, code: pref.code }, { status: 409 });
+      }
       if (!pref.ok) {
         console.error("[intl-order] no se pudo crear la preferencia", { orderId: intl.orderId, error: pref.error });
         return NextResponse.json(

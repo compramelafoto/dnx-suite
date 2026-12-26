@@ -9,6 +9,7 @@ import {
   decryptCollectionSecret,
   encryptCollectionSecret,
   isCollectionVaultConfigured,
+  credentialProviderFor,
 } from "./collection-vault";
 import type { IntlCollectionSecret } from "./collection-secret";
 
@@ -64,5 +65,26 @@ describe("collection-vault", () => {
       decryptCollectionSecret(credentialId, { store, env }),
       (e) => e instanceof CredentialVaultError && e.code === "CREDENTIAL_REVOKED",
     );
+  });
+});
+
+describe("credentialProviderFor", () => {
+  it("mapea cada medio de cobro a su proveedor", () => {
+    assert.equal(credentialProviderFor("WOMPI_OWN"), "WOMPI");
+    assert.equal(credentialProviderFor("PAYPAL_OWN"), "PAYPAL");
+    assert.equal(credentialProviderFor("MERCADOPAGO_OWN"), "MERCADOPAGO");
+  });
+
+  it("cifra y descifra un secreto de Wompi registrando provider WOMPI", async () => {
+    const store = createMemoryCredentialStore();
+    const wompi: IntlCollectionSecret = {
+      provider: "WOMPI_OWN",
+      publicKey: "pub_test_abc1234",
+      privateKey: "prv_test_xyz",
+      integritySecret: "test_integrity_z",
+    };
+    const { credentialId } = await encryptCollectionSecret(wompi, "TEST", { store, env });
+    assert.equal(store.records.get(credentialId)!.provider, "WOMPI");
+    assert.deepEqual(await decryptCollectionSecret(credentialId, { store, env }), wompi);
   });
 });

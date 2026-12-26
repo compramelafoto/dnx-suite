@@ -9,11 +9,19 @@ import {
 } from "@repo/payments/credential-vault";
 import {
   cleanCollectionSecret,
+  type IntlCollectionProvider,
   type IntlCollectionSecret,
   type IntlPaymentsEnvironment,
 } from "./collection-secret";
 
 const PURPOSE = "clf_intl_collection";
+
+/** Proveedor con el que se registra la credencial en la bóveda. */
+export function credentialProviderFor(p: IntlCollectionProvider): "MERCADOPAGO" | "PAYPAL" | "WOMPI" {
+  if (p === "PAYPAL_OWN") return "PAYPAL";
+  if (p === "WOMPI_OWN") return "WOMPI";
+  return "MERCADOPAGO";
+}
 
 export type CollectionVaultDeps = { store: CredentialRecordStore; env?: NodeJS.ProcessEnv };
 
@@ -29,7 +37,7 @@ export async function encryptCollectionSecret(
   const id = `dnxcred_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
   await deps.store.save({
     id,
-    provider: secret.provider === "PAYPAL_OWN" ? "PAYPAL" : "MERCADOPAGO",
+    provider: credentialProviderFor(secret.provider),
     environment,
     purpose: PURPOSE,
     ciphertext: parts.ciphertext,

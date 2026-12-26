@@ -1,6 +1,6 @@
 import { CheckoutPaymentSource } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { resolveIntlCollectorToken } from "./intl-collector-token";
+import { activeIntlProvidersForPhotographer, resolveIntlCollectors } from "./intl-collector-token";
 import { currencyForMpSite, INTL_COMMISSION_PERCENT, isIntlPilotUser } from "./pilot";
 import { ensureFxRate } from "./fx-store";
 import { isStale } from "./fx";
@@ -9,7 +9,12 @@ import {
   buildIntlSnapshot,
   canSellIntl,
   computeIntlTotalsFromSubtotal,
+  INTL_CHOOSE_PROVIDER_MESSAGE,
   intlBlockMessage,
+  intlPaymentOptions,
+  pickIntlProvider,
+  WOMPI_CURRENCY,
+  type IntlPaymentOption,
   type IntlSaleBlock,
 } from "./intl-order";
 import { loadCartVideos } from "@/lib/videos/create-video-order";
@@ -48,6 +53,20 @@ export async function mpAccountCurrency(
   }
 }
 
+/**
+ * Medios que ve el comprador en la compra internacional (sin claves y sin descifrar nada):
+ * los que el fotógrafo tiene activos en el entorno actual y cobran en la moneda del álbum.
+ */
+export async function intlPaymentOptionsForPhotographer(
+  userId: number,
+  albumCurrency: string,
+): Promise<IntlPaymentOption[]> {
+  return intlPaymentOptions(
+    (await activeIntlProvidersForPhotographer(userId)).map((provider) => ({ provider })),
+    albumCurrency,
+  );
+}
+
 export type IntlOrderItemInput = {
   fileKey: unknown;
   tipo?: unknown;
@@ -84,6 +103,8 @@ export async function createIntlAlbumOrder(params: {
   videoIds?: number[];
   /** Punto de retiro elegido por el cliente para las impresas (de la agenda del fotógrafo). */
   pickupLabContactId?: unknown;
+  /** Medio que eligió el comprador ("WOMPI_OWN" | "MERCADOPAGO_OWN"), si tenía más de uno. */
+  intlPaymentProvider?: string | null;
 }): Promise<CreateIntlOrderResult> {
   const { album } = params;
   const paused = (block: IntlSaleBlock): CreateIntlOrderResult => {
@@ -153,11 +174,24 @@ export async function createIntlAlbumOrder(params: {
   }
 
   await ensureAdvanceGranted(album.userId);
-  // La misma clave con la que se cobra: la de la aplicación propia de Mercado Pago del fotógrafo
-  // (la conexión de siempre es de la app argentina de DNX y Mercado Pago rechaza ese cobro).
-  const ownToken = await resolveIntlCollectorToken(album.userId);
-  const mpConnected = Boolean(ownToken);
-  const mpCurrency = ownToken ? await mpAccountCurrency(album.userId, ownToken) : null;
+  // Los medios con los que se cobra: las cuentas propias del fotógrafo (Mercado Pago de su
+  // aplicación propia —la conexión de siempre es de la app argentina de DNX y Mercado Pago
+  // rechaza ese cobro— y, en Colombia, Wompi).
+  const collectors = await resolveIntlCollectors(album.userId);
+  const options = intlPaymentOptions(collectors, album.currency);
+  const provider = pickIntlProvider(options, params.intlPaymentProvider ?? null);
+  // Sin elección todavía, se revisa si se puede vender con el primer medio ofrecido: así, si la
+  // venta está pausada, el comprador ve eso y no se le pide elegir un medio para nada.
+  const checkProvider = provider ?? options[0]?.provider ?? null;
+  const collector = collectors.find((c) => c.provider === checkProvider) ?? null;
+  const collectorConnected = options.length > 0;
+  // Wompi cobra en pesos colombianos; la moneda de Mercado Pago depende del país de la cuenta.
+  const collectorCurrency =
+    collector?.provider === "WOMPI_OWN"
+      ? WOMPI_CURRENCY
+      : collector?.provider === "MERCADOPAGO_OWN"
+        ? await mpAccountCurrency(album.userId, collector.accessToken)
+        : null;
   const wallet = await getWalletState(album.userId);
   // Si nunca se trajo la cotización de esta moneda, se trae ahora (antes la venta quedaba pausada).
   const fx = await ensureFxRate(album.currency).catch(() => null);
@@ -170,8 +204,8 @@ export async function createIntlAlbumOrder(params: {
 
   const check = canSellIntl({
     pilot,
-    mpConnected,
-    mpCurrency,
+    collectorConnected,
+    collectorCurrency,
     albumCurrency: album.currency,
     balanceUsdCents: wallet.balanceUsdCents,
     hasFx: fx != null,
@@ -182,6 +216,9 @@ export async function createIntlAlbumOrder(params: {
     photoCount: digitalCount,
   });
   if (!check.ok) return paused(check.block);
+  if (provider == null) {
+    return { ok: false, status: 400, body: { error: INTL_CHOOSE_PROVIDER_MESSAGE, code: "INTL_PAYMENT_PROVIDER_REQUIRED" } };
+  }
 
   const videoItems = videoQuote?.items ?? [];
   const totals = computeIntlTotalsFromSubtotal(priced.subtotalStored + (videoQuote?.subtotalStored ?? 0), album.currency);
@@ -212,7 +249,8 @@ export async function createIntlAlbumOrder(params: {
         currency: album.currency,
         platformCommissionCents: totals.commissionStored,
         status: "PENDING",
-        checkoutPaymentSource: CheckoutPaymentSource.MERCADO_PAGO,
+        checkoutPaymentSource:
+          provider === "WOMPI_OWN" ? CheckoutPaymentSource.WOMPI : CheckoutPaymentSource.MERCADO_PAGO,
         ...(pickupLabContactId != null ? { pickupLabContactId } : {}),
         pricingSnapshot: buildIntlSnapshot({
           currency: album.currency,

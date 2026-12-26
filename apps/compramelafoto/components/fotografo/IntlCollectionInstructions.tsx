@@ -1,15 +1,22 @@
 "use client";
 
-import { INTL_HELP_URL, MP_CONNECT_STEPS, PAYPAL_CONNECT_STEPS } from "@/lib/international/intl-help";
+import { INTL_HELP_URL, MP_CONNECT_STEPS, PAYPAL_CONNECT_STEPS, WOMPI_CONNECT_STEPS } from "@/lib/international/intl-help";
 
-type Provider = "MERCADOPAGO_OWN" | "PAYPAL_OWN";
+type Provider = "MERCADOPAGO_OWN" | "PAYPAL_OWN" | "WOMPI_OWN";
+
+const STEPS = { MERCADOPAGO_OWN: MP_CONNECT_STEPS, PAYPAL_OWN: PAYPAL_CONNECT_STEPS, WOMPI_OWN: WOMPI_CONNECT_STEPS };
+const TITLES = {
+  MERCADOPAGO_OWN: "Cómo conseguir el Access Token de Mercado Pago",
+  PAYPAL_OWN: "Cómo conseguir los datos de PayPal",
+  WOMPI_OWN: "Cómo conseguir tus llaves de Wompi",
+};
 
 export default function IntlCollectionInstructions({ provider, open = false }: { provider: Provider; open?: boolean }) {
-  const steps = provider === "PAYPAL_OWN" ? PAYPAL_CONNECT_STEPS : MP_CONNECT_STEPS;
+  const steps = STEPS[provider];
   return (
     <details open={open} className="rounded-lg border border-[#e5e7eb] bg-[#f9fafb] p-4 text-[#1a1a1a]">
       <summary className="cursor-pointer text-sm font-medium">
-        Cómo conseguir {provider === "PAYPAL_OWN" ? "los datos de PayPal" : "el Access Token de Mercado Pago"}
+        {TITLES[provider]}
       </summary>
       <ol className="mt-3 list-decimal space-y-3 pl-5 text-sm leading-relaxed text-[#374151] break-words">
         {steps.map((step) => (

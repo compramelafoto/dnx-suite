@@ -6,6 +6,7 @@ import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
+import { formatMoney } from "@/lib/international/money";
 
 type FailureContext = {
   orderId: number;
@@ -17,7 +18,16 @@ type FailureContext = {
   canRetry: boolean;
   backUrl: string;
   isPreventaPack: boolean;
+  /** Moneda del pedido (CLF internacional: la del álbum). */
+  currency?: string;
+  /** CLF internacional: medios para reintentar (Wompi primero). Con más de uno, el comprador elige. */
+  intlPaymentOptions?: { provider: string; label: string }[];
 };
+
+function formatTotal(total: number, currency: string | undefined): string {
+  if (currency && currency !== "ARS") return formatMoney(total, currency);
+  return formatTotalArs(total);
+}
 
 function formatTotalArs(total: number): string {
   return total.toLocaleString("es-AR", {
@@ -47,6 +57,7 @@ export default function FailureClient() {
   const [retrying, setRetrying] = useState(false);
   const [retryError, setRetryError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [intlProvider, setIntlProvider] = useState<string | null>(null);
 
   const loadContext = useCallback(
     async (emailForVerify?: string) => {
@@ -166,6 +177,9 @@ export default function FailureClient() {
         orderType: "ALBUM_ORDER",
         forceRegenerate,
       };
+      if (needsProviderChoice && intlProvider) {
+        body.provider = intlProvider;
+      }
       if (buyerEmail.trim()) {
         body.buyerEmail = buyerEmail.trim();
       }
@@ -213,6 +227,8 @@ export default function FailureClient() {
   const backUrl = context?.backUrl ?? "/";
   const canRetry = context?.canRetry ?? false;
   const alreadyPaid = context?.orderStatus === "PAID";
+  const intlOptions = context?.intlPaymentOptions ?? [];
+  const needsProviderChoice = intlOptions.length > 1;
 
   if (!isAlbumScope) {
     return (
@@ -299,7 +315,7 @@ export default function FailureClient() {
                 Pedido <strong>#{displayOrderId}</strong>
               </p>
               <p className="text-sm text-[#374151]">
-                Total: <strong>{formatTotalArs(context.total)}</strong>
+                Total: <strong>{formatTotal(context.total, context.currency)}</strong>
               </p>
               {context.albumTitle && (
                 <p className="text-sm text-[#6b7280]">{context.albumTitle}</p>
@@ -318,6 +334,25 @@ export default function FailureClient() {
               </p>
             )}
 
+            {canRetry && needsProviderChoice && (
+              <fieldset className="mt-6 space-y-2">
+                <legend className="text-sm font-medium text-[#111827]">¿Cómo quieres pagar?</legend>
+                {intlOptions.map((o) => (
+                  <label key={o.provider} className="flex cursor-pointer items-start gap-2 text-sm text-[#374151]">
+                    <input
+                      type="radio"
+                      name="intl-medio-reintento"
+                      checked={intlProvider === o.provider}
+                      onChange={() => setIntlProvider(o.provider)}
+                      disabled={retrying}
+                      className="mt-1"
+                    />
+                    <span className="min-w-0 break-words">{o.label}</span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
             {retryError && (
               <p className="text-sm text-red-600 mt-4" role="alert">
                 {retryError}
@@ -329,7 +364,7 @@ export default function FailureClient() {
                 <Button
                   variant="primary"
                   className="w-full"
-                  disabled={retrying || contextLoading}
+                  disabled={retrying || contextLoading || (needsProviderChoice && !intlProvider)}
                   onClick={() => void handleRetry()}
                 >
                   {retrying ? "Preparando pago…" : "Reintentar pago"}

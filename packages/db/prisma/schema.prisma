@@ -7456,6 +7456,8 @@ enum CheckoutPaymentSource {
   PREPAID_PACK
   /// Pago simulado (FASE 2 checkout TEST escolar); no Mercado Pago
   SIMULATED
+  /// CLF internacional: cobro con la cuenta Wompi propia del fotógrafo (Colombia)
+  WOMPI
 }
 
 enum OrderOrigin {
@@ -13011,6 +13013,7 @@ enum DnxPaymentProvider {
   TRANSFER
   MANUAL
   OTHER
+  WOMPI
 }
 
 enum DnxPaymentEnvironment {
@@ -29409,11 +29412,11 @@ model FotofficeEventoInscripto {
 }
 
 /// CLF internacional: cuenta de cobro propia del fotógrafo (MP de su país o PayPal). El secreto vive cifrado en DnxEncryptedCredential.
-/// El índice único parcial "ClfIntlCollectionAccount_one_active_per_user" (una sola fila ACTIVE por userId) vive solo en la migración SQL 20270127090000_clf_intl_collection_account porque Prisma no puede expresarlo: no lo elimines si `prisma migrate diff` lo propone.
+/// El índice único parcial "ClfIntlCollectionAccount_one_active_per_user_provider" (una sola fila ACTIVE por userId y provider) vive solo en la migración SQL 20270401090000_clf_intl_wompi (reemplaza al de 20270127090000_clf_intl_collection_account) porque Prisma no puede expresarlo: no lo elimines si `prisma migrate diff` lo propone.
 model ClfIntlCollectionAccount {
   id                 String    @id @default(cuid())
   userId             Int
-  /// "MERCADOPAGO_OWN" | "PAYPAL_OWN"
+  /// "MERCADOPAGO_OWN" | "PAYPAL_OWN" | "WOMPI_OWN"
   provider           String
   /// "TEST" | "PROD"
   environment        String
@@ -29434,6 +29437,24 @@ model ClfIntlCollectionAccount {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, status])
+}
+
+/// CLF internacional: intentos de cobro con Wompi (Colombia). Un pedido puede tener varios intentos; la referencia es única y la usa Wompi.
+/// status: PENDING | APPROVED | DECLINED | VOIDED | ERROR | DUPLICATE | EXPIRED. Sin relaciones Prisma (publicar el código antes del SQL no rompe otros modelos).
+model ClfWompiAttempt {
+  id                  String    @id @default(cuid())
+  orderId             Int
+  attemptNumber       Int
+  reference           String    @unique
+  amountInCents       Int
+  status              String    @default("PENDING")
+  wompiTransactionId  String?   @unique
+  collectionAccountId String
+  createdAt           DateTime  @default(now())
+  checkedAt           DateTime?
+
+  @@index([orderId])
+  @@index([status, createdAt])
 }
 
 /// CLF internacional (piloto): libro de movimientos del saldo en dólares del fotógrafo.

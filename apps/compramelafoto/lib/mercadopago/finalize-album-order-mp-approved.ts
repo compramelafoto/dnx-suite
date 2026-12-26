@@ -41,6 +41,18 @@ import { reportFirstSaleIfAny } from "@/lib/meta-capi";
 import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import { applyIntlCommission, checkIntlPayment, commissionForOrder } from "@/lib/international/intl-finalize";
 import { applyIntlReferralReward } from "@/lib/international/intl-referral";
+import {
+  findPayingWompiTransaction,
+  handleMpApprovalOnPaidIntlOrder,
+  mpAmountToStored,
+  queueCrossProviderDuplicateNotice,
+} from "@/lib/international/intl-wompi-confirm";
+
+/**
+ * Error que pide reintento: un pago de Mercado Pago sobre un pedido ya pagado con Wompi que no se
+ * pudo leer en Mercado Pago. El webhook responde 503 y borra su marca de idempotencia.
+ */
+export const INTL_DUPLICATE_UNVERIFIED_ERROR = "intl_duplicate_unverified";
 
 export type FinalizeAlbumOrderMpResult =
   | { ok: true; skipped: "already_paid"; orderId: number; paymentId: string }
@@ -201,6 +213,55 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     (await resolveAlbumOrderMpAccessTokenByOrderId(orderId));
 
   if (order.status === "PAID") {
+    // Pago doble entre medios: el pedido ya se pagó con Wompi y ahora aprueba Mercado Pago.
+    // No se repite la entrega ni la comisión: se registra y se avisa para devolver el pago de más.
+    if (shouldUseIntlFlow(order.currency)) {
+      // Si algo falla acá (p. ej. la tabla de intentos de Wompi todavía no existe), se sigue
+      // con la lógica de siempre de Mercado Pago: un reintento del webhook no puede romperse.
+      let other: Awaited<ReturnType<typeof handleMpApprovalOnPaidIntlOrder>> = { kind: "SAME_PROVIDER" };
+      try {
+        other = await handleMpApprovalOnPaidIntlOrder(
+          {
+            orderId,
+            paymentId: String(paymentId),
+            order: { mpPaymentId: order.mpPaymentId, checkoutPaymentSource: order.checkoutPaymentSource },
+          },
+          {
+            findPayingWompiTransaction,
+            notifyDuplicate: queueCrossProviderDuplicateNotice,
+            verifyMpPayment: async () => {
+              let pay: PaymentInfo | null = null;
+              try {
+                pay = await getPaymentById(String(paymentId), { accessTokenOverride: collectorAccessToken });
+              } catch {
+                // Si tampoco se puede con el token por defecto, lanza: se pide reintento del webhook.
+                pay = await getPaymentById(String(paymentId), {});
+              }
+              if (!pay || pay.status !== "approved") return null;
+              if (parseExternalReferenceOrderId(pay.external_reference) !== orderId) return null;
+              const currency = pay.currency_id || order.currency;
+              return { amountStored: mpAmountToStored(pay.transaction_amount, currency), currency };
+            },
+          },
+        );
+      } catch (err: unknown) {
+        console.error("[intl-wompi] no se pudo revisar el pago doble entre medios", {
+          orderId,
+          paymentId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      }
+      if (other.kind === "RETRY_LATER") {
+        // Pago de Mercado Pago sobre un pedido pagado con Wompi que no se pudo leer: no se da por
+        // resuelto (el cobro de más quedaría sin avisar); el webhook lo reintenta.
+        return { ok: false, orderId, paymentId, error: INTL_DUPLICATE_UNVERIFIED_ERROR };
+      }
+      if (other.kind === "DUPLICATE_OTHER_PROVIDER") {
+        return other.notified
+          ? { ok: true, skipped: "duplicate_payment", orderId, paymentId, originalPaymentId: other.originalPaymentId }
+          : { ok: true, skipped: "already_paid", orderId, paymentId };
+      }
+    }
     // CLF internacional: si el descuento de comisión falló la vez anterior, se reintenta.
     // applyIntlCommission no descuenta dos veces (índice único por pedido).
     if (shouldUseIntlFlow(order.currency)) {
@@ -332,10 +393,16 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     status: "PAID";
     mpPaymentId: string;
     platformCommissionCents?: number;
+    checkoutPaymentSource?: "MERCADO_PAGO";
   } = {
     status: "PAID",
     mpPaymentId: String(paymentId),
   };
+  // El comprador cambió de Wompi a Mercado Pago y pagó con Mercado Pago: el pedido queda con el
+  // medio que de verdad lo pagó (para los informes).
+  if (isIntlOrder && String(order.checkoutPaymentSource) === "WOMPI") {
+    updateData.checkoutPaymentSource = "MERCADO_PAGO";
+  }
 
   const hasPrintItems = order.items.some((it) => it.productType === "PRINT");
   const percent = isIntlOrder
