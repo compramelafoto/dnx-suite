@@ -7,7 +7,7 @@ const B = await vi.hoisted(async () => {
 
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 
-const { cambiarRol, guardarAjustesMiDia, guardarTareaFija, leerAjustesMiDia, listarTareasFijas } = await import("./ajustes");
+const { agentesVigentes, cambiarRol, guardarAjustesMiDia, guardarTareaFija, leerAjustesMiDia, listarTareasFijas } = await import("./ajustes");
 
 const WS = "ws-1";
 const CTX = { workspaceId: WS };
@@ -35,6 +35,7 @@ describe("guardarAjustesMiDia: el interruptor", () => {
       encendido: false,
       encendidoDesde: null,
       respaldoUserId: null,
+      agentesEncendido: false,
       roles: { POSTVENTA: null, ESTUDIO: null },
     });
   });
@@ -56,6 +57,14 @@ describe("guardarAjustesMiDia: el interruptor", () => {
   it("guardarlo apagado la primera vez no fija la fecha", async () => {
     await guardarAjustesMiDia(CTX, { encendido: false, respaldoUserId: 997 });
     expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: false, encendidoDesde: null, respaldoUserId: 997 });
+  });
+
+  it("guarda agentesEncendido sin tocar lo demás, y guardar lo demás no lo apaga", async () => {
+    await guardarAjustesMiDia(CTX, { encendido: true, respaldoUserId: 1 });
+    expect(await guardarAjustesMiDia(CTX, { agentesEncendido: true })).toEqual({ ok: true });
+    expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: true, encendidoDesde: "2026-12-22", respaldoUserId: 1, agentesEncendido: true });
+    await guardarAjustesMiDia(CTX, { encendido: false, respaldoUserId: null });
+    expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: false, agentesEncendido: true });
   });
 
   it("rechaza un respaldo que no es del espacio", async () => {
@@ -152,5 +161,15 @@ describe("guardarTareaFija y listarTareasFijas", () => {
     expect(await guardarTareaFija(CTX, { ...valida, id: "ajena" })).toEqual({ ok: false, error: "Esa tarea fija no existe." });
     expect(B.datos.fotofficeTareaFija.find((f) => f.id === "ajena")!.title).toBe("Ajena");
     expect(await listarTareasFijas(WS)).toEqual([]);
+  });
+});
+
+describe("agentesVigentes", () => {
+  it("sólo con el interruptor de agentes Y «Mi día» encendido (con su fecha)", () => {
+    const base = { encendido: true, encendidoDesde: "2026-12-20", agentesEncendido: true };
+    expect(agentesVigentes(base)).toBe(true);
+    expect(agentesVigentes({ ...base, agentesEncendido: false })).toBe(false);
+    expect(agentesVigentes({ ...base, encendido: false })).toBe(false);
+    expect(agentesVigentes({ ...base, encendidoDesde: null })).toBe(false);
   });
 });

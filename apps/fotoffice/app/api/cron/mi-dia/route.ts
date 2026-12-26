@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { prepararSaludos } from "@/lib/agentes/saludos/preparar";
+import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
@@ -24,14 +26,16 @@ function autorizado(request: Request): boolean {
 /**
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
  * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
- * clientes que todavía no la eligieron y después manda por Telegram el resumen a quien empezó su horario. Un espacio que falla no frena a los demás. Devuelve sólo contadores.
+ * clientes que todavía no la eligieron, prepara los saludos de aniversario y de XV (agente de Saludos, sólo
+ * con los agentes encendidos), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
+ * que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
   if (!autorizado(request)) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, tarjetas: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, vencidas: 0, tarjetas: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -71,6 +75,23 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] fallaron los enlaces para agendar de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Antes de los resúmenes, así el saludo de hoy ya aparece para aprobar.
+    try {
+      const s = await prepararSaludos(espacio.workspaceId, ahora);
+      reporte.saludos += s.preparados;
+      reporte.fallidos += s.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los saludos de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Lo que se venció sin aprobar le llega a Daniel (una sola vez).
+    try {
+      const v = await avisarVencidas(espacio.workspaceId, ahora);
+      reporte.vencidas += v.avisadas;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] falló el aviso de lo vencido de un espacio", { detalle: sanitizeError(error) });
     }
     try {
       const r = await enviarResumenes(espacio.workspaceId, ahora);

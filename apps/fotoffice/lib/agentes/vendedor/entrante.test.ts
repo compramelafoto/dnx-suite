@@ -9,6 +9,9 @@ const B = await vi.hoisted(async () => {
   return crearBaseEnMemoria();
 });
 const telegram = vi.hoisted(() => ({
+  soloMiDia: false,
+  delVendedor: null as { token: string; chatId: string } | null,
+  registrados: [] as Array<Record<string, unknown>>,
   mensajes: [] as Array<{ html: string; teclado: unknown }>,
   destino: { token: "tok", chatId: "chat" } as { token: string; chatId: string } | null,
   falla: false,
@@ -18,6 +21,11 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null, DbNull: null } }));
 vi.mock("../canal", () => ({
   destinoAgentes: async () => telegram.destino,
+  rutaDelAgente: async () =>
+    telegram.soloMiDia
+      ? { destino: null, soloMiDia: true }
+      : { destino: telegram.delVendedor ? { ...telegram.delVendedor, esDeDaniel: false } : telegram.destino && { ...telegram.destino, esDeDaniel: true }, soloMiDia: false },
+  registrarMensaje: async (d: Record<string, unknown>) => void telegram.registrados.push(d),
   mandarMensaje: async (_t: string, _c: string, html: string, teclado: unknown) => {
     if (telegram.falla) return { ok: false };
     telegram.mensajes.push({ html, teclado });
@@ -117,6 +125,9 @@ async function recibir(c: CorreoRecibido) {
 }
 
 beforeEach(async () => {
+  telegram.soloMiDia = false;
+  telegram.delVendedor = null;
+  telegram.registrados = [];
   B.vaciar();
   enviados = [];
   clasificaciones = [];
@@ -783,5 +794,38 @@ describe("llegoACasillaReenviable", () => {
     expect(E.llegoACasillaReenviable(["daniel@compramelafoto.com"])).toBe(true);
     expect(E.llegoACasillaReenviable("ventas@compramelafoto.com")).toBe(false);
     expect(E.llegoACasillaReenviable("noinfo@compramelafoto.com")).toBe(false);
+  });
+});
+
+describe("con responsable («Mi día»)", () => {
+  async function delicada() {
+    const s = sembrar();
+    clase("DELICADA", "Lo consulto y te respondo.");
+    const r = await recibir(correo({ inReplyTo: s.salida.messageId, texto: "¿Sos un robot?" }));
+    return { ...s, correoId: r.correoId };
+  }
+
+  it("la respuesta propuesta va al chat de la responsable y queda registrada", async () => {
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    const s = await delicada();
+    expect(telegram.registrados).toEqual([expect.objectContaining({ agente: "VENDEDOR", refId: `hilo:${s.hiloId}`, chatId: "900", messageId: 501, tipo: "PROPUESTA" })]);
+  });
+
+  it("sin su Telegram no manda nada, el hilo la espera y el correo queda procesado", async () => {
+    telegram.soloMiDia = true;
+    const s = await delicada();
+    expect(telegram.mensajes).toEqual([]);
+    expect(telegram.registrados).toEqual([]);
+    expect(fila("dnxVendedorHilo", s.hiloId)).toMatchObject({ estado: "ESPERA_DANIEL", propuesta: { texto: "Lo consulto y te respondo." }, telegramMessageId: null });
+    expect(fila("dnxVendedorCorreo", s.correoId).procesadoEn).toBeTruthy();
+  });
+
+  it("si Telegram rechaza el mensaje a su chat, el hilo la espera en «Mi día» y el correo queda procesado", async () => {
+    telegram.delVendedor = { token: "tok", chatId: "900" };
+    telegram.falla = true;
+    const s = await delicada();
+    expect(telegram.registrados).toEqual([]);
+    expect(fila("dnxVendedorHilo", s.hiloId)).toMatchObject({ estado: "ESPERA_DANIEL", propuesta: { texto: "Lo consulto y te respondo." }, telegramMessageId: null });
+    expect(fila("dnxVendedorCorreo", s.correoId).procesadoEn).toBeTruthy();
   });
 });

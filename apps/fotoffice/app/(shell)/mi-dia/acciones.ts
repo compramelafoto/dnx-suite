@@ -2,7 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@repo/db";
+import { AGENTES } from "@/lib/agentes/catalogo";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
+import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
+import { resolverAprobacion, type PedidoAprobacion, type ResultadoAprobacion } from "@/lib/mi-dia/resolver-aprobacion";
 import { esTareaDeAprobacion } from "@/lib/tarjetas/reglas";
 import { generarEnlaceTelegram } from "@/lib/mi-dia/telegram";
 
@@ -76,6 +79,47 @@ export async function noAplicaDesdeMiDia(id: string): Promise<Resultado> {
   });
   revalidatePath("/mi-dia");
   return { ok: true };
+}
+
+const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO"];
+const ACCIONES_DE_APROBACION = ["APROBAR", "CORREGIR", "DESCARTAR"];
+const MAX_PEDIDO = 2000;
+
+function pedidoValido(p: PedidoAprobacion): boolean {
+  return (
+    !!p &&
+    AGENTES.includes(p.agente) &&
+    TIPOS_DE_APROBACION.includes(p.tipo) &&
+    ACCIONES_DE_APROBACION.includes(p.accion) &&
+    idValido(p.id) &&
+    (p.pedido === undefined || (typeof p.pedido === "string" && p.pedido.length <= MAX_PEDIDO))
+  );
+}
+
+/**
+ * «Para aprobar»: aprobar, corregir o descartar lo que preparó un agente. Que le toque a quien
+ * está en sesión lo comprueba `resolverAprobacion`.
+ */
+export async function resolverDesdeMiDia(p: PedidoAprobacion): Promise<ResultadoAprobacion> {
+  if (!pedidoValido(p)) return { ok: false, texto: DATOS_INVALIDOS.error };
+  const ctx = await contextoDeMiDia();
+  if (!ctx) return { ok: false, texto: SIN_ACCESO.error };
+  if (!(await miDiaEncendido(ctx.workspaceId))) return { ok: false, texto: APAGADO.error };
+  try {
+    const { respaldoUserId } = await leerAjustesMiDia(ctx.workspaceId);
+    const { agente, tipo, id, accion, pedido } = p;
+    const r = await resolverAprobacion(
+      { workspaceId: ctx.workspaceId, userId: ctx.userId, respaldoUserId },
+      { agente, tipo, id, accion, pedido },
+      new Date(),
+    );
+    // También si no salió: lo que se mostraba puede haber quedado viejo.
+    revalidatePath("/mi-dia");
+    return r;
+  } catch (e) {
+    console.error("[mi-dia] no se pudo resolver una aprobación", e);
+    return { ok: false, texto: "No se pudo hacer. Probá de nuevo." };
+  }
 }
 
 /**

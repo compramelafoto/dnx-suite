@@ -41,5 +41,5 @@ export async function correrPeriodistaAction(): Promise<EstadoAccionAgentes> {
     const r = await correrPeriodista({ motivo: "MANUAL", forzar: true });
     if (r.estado !== "CREADA") console.warn("[agentes][periodista] corrida manual", { estado: r.estado });
   });
-  return { ok: true, mensaje: "El Periodista arrancó. En un par de minutos te llega la propuesta por Telegram (recargá para ver la lista)." };
+  return { ok: true, mensaje: "El Periodista arrancó. En un par de minutos la propuesta le llega a quien aprueba, por Telegram o en «Mi día» (recargá para ver la lista)." };
 }

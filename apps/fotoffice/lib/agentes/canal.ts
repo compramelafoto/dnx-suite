@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
+import { agentesVigentesEn, esDelEspacio } from "../mi-dia/ajustes";
 import { cambiarBotones, contestarBoton, datosDelBot, mandarFoto, mandarMensaje, MAX_LEYENDA_FOTO, registrarWebhook, type DepsTelegramApi, type TecladoTelegram } from "@/lib/telegram/api";
 import { codigoDeVinculo, hashDeSecreto, secretoNuevo } from "@/lib/telegram/webhook";
 import {
@@ -14,6 +15,9 @@ import {
   VARIABLE_TOKEN_AGENTES,
   type CanalAgentes,
 } from "./canal-reglas";
+import { AGENTES, type Agente } from "./catalogo";
+import { espacioDeLosAgentes } from "./espacio";
+import { responsableDe } from "./responsables";
 
 /**
  * El canal de Telegram de los agentes (lo que toca red y base). El token sale de la variable
@@ -168,6 +172,149 @@ export async function destinoAgentes(): Promise<{ token: string; chatId: string 
 }
 
 /**
+ * Quién responde hoy por un agente: la responsable elegida, si los agentes con responsable valen
+ * (interruptor y «Mi día» encendidos, ver `agentesVigentes`) y sigue siendo del equipo. Si no, null (lo resuelve Daniel, como hasta hoy).
+ */
+export async function responsableVigente(workspaceId: string, agente: Agente): Promise<number | null> {
+  if (!(await agentesVigentesEn(workspaceId))) return null;
+  const { userId } = await responsableDe(workspaceId, agente);
+  if (userId === null || !(await esDelEspacio(workspaceId, userId))) return null;
+  return userId;
+}
+
+/**
+ * El Telegram de una persona del equipo para mandarle algo de un agente (p. ej. la versión que
+ * corrigió desde «Mi día»). Null si no vinculó su chat, si falta el token o si no es el espacio de
+ * los agentes (el bot vive ahí).
+ */
+export async function chatDePersona(workspaceId: string, userId: number): Promise<{ token: string; chatId: string } | null> {
+  if (workspaceId !== espacioDeLosAgentes()) return null;
+  const token = tokenAgentes();
+  if (!token) return null;
+  const persona = await prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { chatId: true } });
+  return persona?.chatId ? { token, chatId: persona.chatId } : null;
+}
+
+/** La persona del equipo que vinculó este chat privado en el espacio de los agentes (o null). */
+export async function personaDelChat(chatId: string): Promise<{ workspaceId: string; userId: number } | null> {
+  const workspaceId = espacioDeLosAgentes();
+  const p = await prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, chatId }, select: { userId: true } });
+  return p ? { workspaceId, userId: p.userId } : null;
+}
+
+/** A qué se refiere un mensaje mandado a ese chat (el mismo número de mensaje se repite entre chats). */
+export async function mensajeRegistrado(chatId: string, messageId: string): Promise<{ agente: Agente; refId: string } | null> {
+  const numero = Number(messageId);
+  if (!Number.isSafeInteger(numero)) return null;
+  const m = await prisma.fotofficeAgenteMensaje.findUnique({
+    where: { chatId_messageId: { chatId, messageId: numero } },
+    select: { agente: true, refId: true },
+  });
+  const agente = AGENTES.find((a) => a === m?.agente);
+  return m && agente ? { agente, refId: m.refId } : null;
+}
+
+/** En qué chat quedó un mensaje anotado de una propuesta (para sacarle los botones); null si no se sabe. */
+export async function chatDelMensaje(agente: Agente, refId: string, messageId: string): Promise<string | null> {
+  const numero = Number(messageId);
+  if (!Number.isSafeInteger(numero)) return null;
+  try {
+    const m = await prisma.fotofficeAgenteMensaje.findFirst({ where: { agente, refId, messageId: numero }, select: { chatId: true } });
+    return m?.chatId ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type DestinoDelAgente = { token: string; chatId: string; esDeDaniel: boolean };
+
+export type RutaDelAgente = {
+  destino: DestinoDelAgente | null;
+  /** Hay responsable pero sin Telegram vinculado: lo que se proponga queda sólo en su «Mi día». */
+  soloMiDia: boolean;
+};
+
+async function rutaDeDaniel(): Promise<RutaDelAgente> {
+  const destino = await destinoAgentes();
+  return { destino: destino ? { ...destino, esDeDaniel: true } : null, soloMiDia: false };
+}
+
+/**
+ * A qué chat va lo que un agente propone (con botones). Interruptor apagado, sin responsable o con
+ * una responsable que ya no es del equipo: al chat de agentes de siempre. Con responsable: a su
+ * chat, y si no vinculó su Telegram, a ninguno (`soloMiDia`). Si no se puede leer la configuración
+ * (falta aplicar el SQL), sigue como hasta hoy.
+ */
+export async function rutaDelAgente(agente: Agente): Promise<RutaDelAgente> {
+  try {
+    const workspaceId = espacioDeLosAgentes();
+    const userId = await responsableVigente(workspaceId, agente);
+    if (userId === null) return await rutaDeDaniel();
+    const persona = await prisma.fotofficeTelegramPersona.findFirst({
+      where: { workspaceId, userId, chatId: { not: null } },
+      select: { chatId: true },
+    });
+    const token = tokenAgentes();
+    const destino = token && persona?.chatId ? { token, chatId: persona.chatId, esDeDaniel: false } : null;
+    return { destino, soloMiDia: !persona?.chatId };
+  } catch {
+    console.error("[agentes] no se pudo saber quién responde por el agente: va al chat de siempre");
+    return rutaDeDaniel();
+  }
+}
+
+export async function destinoDelAgente(agente: Agente): Promise<DestinoDelAgente | null> {
+  return (await rutaDelAgente(agente)).destino;
+}
+
+/**
+ * Les saca los botones a los mensajes anotados de una propuesta, salvo los de `excepto` (el mensaje
+ * nuevo y el que ya se resolvió aparte). Sirve cuando la versión corregida va a otro chat o queda
+ * sólo en «Mi día»: así el mensaje viejo de la responsable no aprueba una versión que no vio. Si
+ * falla, sólo lo registra.
+ */
+export async function sacarBotonesAnotados(
+  agente: Agente,
+  refId: string,
+  excepto: { chatId: string; messageId: string }[],
+  deps: DepsTelegramApi = {},
+): Promise<void> {
+  try {
+    const token = tokenAgentes();
+    if (!token) return;
+    const mensajes = await prisma.fotofficeAgenteMensaje.findMany({ where: { agente, refId }, select: { chatId: true, messageId: true } });
+    const saltear = new Set(excepto.map((e) => `${e.chatId}|${e.messageId}`));
+    for (const m of mensajes) {
+      if (saltear.has(`${m.chatId}|${m.messageId}`)) continue;
+      await cambiarBotones(token, m.chatId, String(m.messageId), null, deps);
+    }
+  } catch {
+    console.error("[agentes] no se pudieron sacar los botones de los mensajes viejos", { agente });
+  }
+}
+
+/**
+ * Anota un mensaje mandado sobre una propuesta, para saber después a qué se refiere un botón o una
+ * respuesta. `refId`: en el Periodista, el id de la propuesta; en el Vendedor, `modelo:<id>` o
+ * `hilo:<id>`. No falla si ya estaba anotado, ni frena al agente si no se puede anotar.
+ */
+export async function registrarMensaje(d: {
+  workspaceId: string;
+  agente: Agente;
+  refId: string;
+  chatId: string;
+  messageId: number;
+  tipo: "PROPUESTA" | "VENCIDA";
+}): Promise<void> {
+  try {
+    await prisma.fotofficeAgenteMensaje.create({ data: d });
+  } catch (e) {
+    if ((e as { code?: unknown } | null)?.code === "P2002") return;
+    console.error("[agentes] no se pudo anotar el mensaje de Telegram", { agente: d.agente });
+  }
+}
+
+/**
  * Manda una propuesta: con foto si hay (leyenda ≤ 1024) y, si Telegram no acepta la foto, el texto
  * solo. Devuelve el id del mensaje.
  */
@@ -184,4 +331,4 @@ export async function mandarPropuesta(
   return m.ok ? m.resultado.messageId : null;
 }
 
-export { cambiarBotones, contestarBoton, mandarMensaje };
+export { cambiarBotones, contestarBoton, espacioDeLosAgentes, mandarMensaje };

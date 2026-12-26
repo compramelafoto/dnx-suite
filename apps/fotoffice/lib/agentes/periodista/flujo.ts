@@ -7,7 +7,9 @@ import { absoluteUrl, BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format"
 import { blogWhere } from "@/lib/blog/scope";
 import { uploadBlogImage } from "@/lib/blog/storage";
 import { MAX_LEYENDA_FOTO, type DepsTelegramApi } from "@/lib/telegram/api";
-import { cambiarBotones, destinoAgentes, mandarMensaje, mandarPropuesta } from "../canal";
+import { cambiarBotones, chatDelMensaje, destinoAgentes, mandarMensaje, mandarPropuesta, registrarMensaje, rutaDelAgente, sacarBotonesAnotados } from "../canal";
+import { TEXTO_YA_RESUELTA } from "../catalogo";
+import { espacioDeLosAgentes } from "../espacio";
 import { frasesCopiadas } from "./copia";
 import { costoUsd, juntarUsos, type UsoClaude } from "./costo";
 import { resumenDeGustos, PROPUESTAS_PARA_GUSTOS, type CategoriaNota, type ResultadoPropuesta, type ResumenGustos } from "./gustos";
@@ -48,7 +50,7 @@ const ESTADOS_PROPUESTOS = ["PENDIENTE", "PUBLICADA", "DESCARTADA"];
 
 /** El workspace de DNX Estudio (su blog). */
 export function workspacePeriodista(): string {
-  return process.env.FOTOFFICE_PERIODISTA_WORKSPACE_ID?.trim() || "cmv5z6qxwwmmhf0q5gp8qja1j";
+  return espacioDeLosAgentes();
 }
 
 /** La foto de la nota: la imagen de la noticia copiada a nuestro almacenamiento. */
@@ -93,15 +95,27 @@ export type ResultadoCorrida = {
   propuestaId?: string;
 };
 
+/** Deja anotado a qué propuesta corresponde el mensaje mandado. */
+async function anotarPropuesta(propuestaId: string, chatId: string, messageId: string): Promise<void> {
+  await registrarMensaje({ workspaceId: workspacePeriodista(), agente: AGENTE_PERIODISTA, refId: propuestaId, chatId, messageId: Number(messageId), tipo: "PROPUESTA" });
+}
+
 /** Sube la imagen a nuestro almacenamiento y devuelve su dirección (o null si no se pudo). */
 export type SubirImagen = (input: { workspaceId: string; bytes: Uint8Array; tipo: string; nombre: string; titulo: string; alt: string }) => Promise<string | null>;
 
 export type DepsPeriodista = DepsTelegramApi & {
   redactor?: DepsRedactor;
   ahora?: () => Date;
+  /** Pisa a dónde va lo que se manda: en pruebas, y al corregir desde «Mi día» (el Telegram de quien corrige). */
   destino?: () => Promise<{ token: string; chatId: string } | null>;
   subirImagen?: SubirImagen;
 };
+
+/** `deps.destino` (pruebas) pisa la ruta: ese chat cuenta como el de Daniel. */
+async function rutaDePrueba(destino: NonNullable<DepsPeriodista["destino"]>) {
+  const d = await destino();
+  return { destino: d ? { ...d, esDeDaniel: true } : null, soloMiDia: false };
+}
 
 const esTablaFaltante = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2021";
 
@@ -313,8 +327,9 @@ function problemaDeEleccion(p: NotaPropuesta, excluidas: string[], temas: TemaPr
  */
 export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar?: boolean }, deps: DepsPeriodista = {}): Promise<ResultadoCorrida> {
   const ahora = deps.ahora ?? (() => new Date());
-  const destino = await (deps.destino ?? destinoAgentes)();
-  if (!destino) return { estado: "SIN_CANAL", mensaje: "El canal de Telegram de agentes no está listo (falta el token o vincular el chat)." };
+  // A quién va la nota: a la responsable, o al chat de siempre. `deps.destino` lo pisa en pruebas.
+  const { destino, soloMiDia } = deps.destino ? await rutaDePrueba(deps.destino) : await rutaDelAgente(AGENTE_PERIODISTA);
+  if (!destino && !soloMiDia) return { estado: "SIN_CANAL", mensaje: "El canal de Telegram de agentes no está listo (falta el token o vincular el chat)." };
   const workspaceId = workspacePeriodista();
 
   let propuestaId: string;
@@ -350,7 +365,9 @@ export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar
   const fallar = async (motivo: string): Promise<ResultadoCorrida> => {
     if (usos.length) datos.uso = juntarUsos(...usos);
     await marcarFallo(propuestaId, datos, motivo, ahora());
-    await mandarMensaje(destino.token, destino.chatId, mensajeDeFallo(motivo), null, deps);
+    // Sin botones: los fallos le llegan siempre al chat de siempre.
+    const aviso = await (deps.destino ?? destinoAgentes)();
+    if (aviso) await mandarMensaje(aviso.token, aviso.chatId, mensajeDeFallo(motivo), null, deps);
     return { estado: "FALLO", mensaje: motivo, propuestaId };
   };
 
@@ -425,24 +442,32 @@ export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar
       editorUrl: editorDelBorrador(post.id),
       fotoCredito: foto?.credito.texto ?? null,
     };
-    const messageId = await mandarPropuesta(
-      destino,
-      { fotoUrl: foto?.url ?? null, leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO), texto: armarMensajePropuesta(datosMensaje, 4096), teclado: tecladoDePropuesta(propuestaId) },
-      deps,
-    );
+    const messageId = destino
+      ? await mandarPropuesta(
+          destino,
+          { fotoUrl: foto?.url ?? null, leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO), texto: armarMensajePropuesta(datosMensaje, 4096), teclado: tecladoDePropuesta(propuestaId) },
+          deps,
+        )
+      : null;
+    if (destino && messageId) await anotarPropuesta(propuestaId, destino.chatId, messageId);
+    // Sin Telegram de la responsable (no lo vinculó, o lo rechazó) no hay mensaje, pero la nota
+    // queda pendiente en su «Mi día». Sólo el chat de Daniel sin mensaje es un fallo.
+    const enMiDia = !messageId && (soloMiDia || destino?.esDeDaniel === false);
+    const quedaPendiente = Boolean(messageId) || enMiDia;
     datos.mensajes = messageId ? [messageId] : [];
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: propuestaId },
       data: {
-        estado: messageId ? "PENDIENTE" : "FALLO",
+        estado: quedaPendiente ? "PENDIENTE" : "FALLO",
         fuenteUrl: propuesta.fuenteUrlNormalizada,
         blogPostId: post.id,
         telegramMessageId: messageId,
-        datos: (messageId ? datos : { ...datos, error: "Telegram no aceptó el mensaje" }) as object,
-        ...(messageId ? {} : { resueltaEn: ahora() }),
+        datos: (quedaPendiente ? datos : { ...datos, error: "Telegram no aceptó el mensaje" }) as object,
+        ...(quedaPendiente ? {} : { resueltaEn: ahora() }),
       },
     });
-    if (!messageId) return { estado: "FALLO", mensaje: "El borrador quedó creado, pero Telegram no aceptó el mensaje.", propuestaId };
+    if (!quedaPendiente) return { estado: "FALLO", mensaje: "El borrador quedó creado, pero Telegram no aceptó el mensaje.", propuestaId };
+    if (enMiDia) return { estado: "CREADA", mensaje: `Propuesta lista en «Mi día» (no le llegó por Telegram a quien la revisa): «${nota.titulo}».`, propuestaId };
     return { estado: "CREADA", mensaje: `Propuesta enviada: «${nota.titulo}».`, propuestaId };
   } catch (e) {
     registrar("correrPeriodista", e);
@@ -468,20 +493,22 @@ async function propuestaPendiente(propuestaId: string): Promise<FilaPropuesta | 
   return prisma.fotofficeAgentePropuesta.findFirst({ where: { id: propuestaId, agente: AGENTE_PERIODISTA }, select: SELECCION });
 }
 
+const estaResuelta = (p: { estado: string }) => p.estado === "PUBLICADA" || p.estado === "DESCARTADA";
+
 /** Publicar: el borrador pasa a PUBLISHED con fecha hoy 11:00 AR (o ahora). Idempotente. */
 export async function publicarPropuesta(propuestaId: string, deps: { ahora?: () => Date } = {}): Promise<ResultadoAccion> {
   const ahora = (deps.ahora ?? (() => new Date()))();
   try {
     const p = await propuestaPendiente(propuestaId);
     if (!p) return { ok: false, texto: "No encontré esa propuesta." };
-    if (p.estado === "PUBLICADA") return { ok: false, texto: "Esa nota ya estaba aprobada." };
+    if (estaResuelta(p)) return { ok: false, texto: TEXTO_YA_RESUELTA };
     if (p.estado !== "PENDIENTE" || !p.blogPostId) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
     const d = datosDe(p);
     const reclamo = await prisma.fotofficeAgentePropuesta.updateMany({
       where: { id: p.id, estado: "PENDIENTE" },
       data: { estado: "PUBLICADA", resueltaEn: ahora, datos: { ...d, resultado: "PUBLICADA" } as object },
     });
-    if (reclamo.count !== 1) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
+    if (reclamo.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
     const cuando = horaDePublicacion(ahora);
     const cambios = soloLoQueCambia({ status: "PUBLISHED", publishedAt: cuando.toISOString() });
     const post = cambios ? await updateBlogPost(p.workspaceId, p.blogPostId, cambios).catch(() => null) : null;
@@ -505,13 +532,13 @@ export async function descartarPropuesta(propuestaId: string, deps: { ahora?: ()
   try {
     const p = await propuestaPendiente(propuestaId);
     if (!p) return { ok: false, texto: "No encontré esa propuesta." };
-    if (p.estado === "DESCARTADA") return { ok: false, texto: "Esa nota ya estaba descartada." };
+    if (estaResuelta(p)) return { ok: false, texto: TEXTO_YA_RESUELTA };
     const resultado: ResultadoPropuesta = deps.otra ? "OTRA" : "DESCARTADA";
     const reclamo = await prisma.fotofficeAgentePropuesta.updateMany({
       where: { id: p.id, estado: "PENDIENTE" },
       data: { estado: "DESCARTADA", resueltaEn: ahora, datos: { ...datosDe(p), resultado } as object },
     });
-    if (reclamo.count !== 1) return { ok: false, texto: "Esa propuesta ya no está pendiente." };
+    if (reclamo.count !== 1) return { ok: false, texto: TEXTO_YA_RESUELTA };
     if (p.blogPostId) {
       const borrador = await prisma.blogPost.findFirst({ where: { ...blogWhere(p.workspaceId), id: p.blogPostId, status: "DRAFT" }, select: { id: true } });
       if (borrador) await deleteBlogPost(p.workspaceId, borrador.id).catch((e) => registrar("borrar borrador", e));
@@ -546,42 +573,49 @@ async function guardarUso(propuestaId: string, uso: UsoClaude): Promise<void> {
   }
 }
 
+export type DepsCorreccion = DepsPeriodista & {
+  /** El chat desde el que se pidió (Telegram): ahí van el aviso de que se está reescribiendo y la versión nueva. */
+  chat?: { token: string; chatId: string };
+};
+
 /**
- * Corrección: Daniel respondió al mensaje de una propuesta. Reescribe con su pedido, actualiza el
- * borrador y manda la versión nueva (al mensaje anterior se le sacan los botones).
+ * Corrección de una propuesta: reescribe con el pedido, actualiza el borrador y manda la versión
+ * nueva con botones (al mensaje anterior se le sacan). La versión nueva va al chat del pedido, a
+ * `deps.destino` (desde «Mi día», el Telegram de quien corrige) o, si no, a quien hoy responde por
+ * el Periodista. Lo que no se puede hacer se
+ * devuelve en `texto` (texto plano), sin mandarlo.
  */
-export async function corregirPropuesta(respondeA: string, pedido: string, deps: DepsPeriodista = {}): Promise<void> {
-  const destino = await (deps.destino ?? destinoAgentes)();
-  if (!destino) return;
-  const decir = (texto: string) => mandarMensaje(destino.token, destino.chatId, texto, null, deps);
+export async function corregirPropuestaPorId(propuestaId: string, pedido: string, deps: DepsCorreccion = {}): Promise<ResultadoAccion> {
+  const no = (texto: string): ResultadoAccion => ({ ok: false, texto });
   try {
-    const p = await propuestaDelMensaje(respondeA);
-    if (!p) return void (await decir("No encontré la propuesta de ese mensaje. Respondé al último mensaje de la nota."));
-    if (p.estado !== "PENDIENTE" || !p.blogPostId) return void (await decir("Esa nota ya no está pendiente (se publicó o se descartó)."));
-    if (p.correcciones >= MAX_CORRECCIONES) return void (await decir(`Esa nota ya se corrigió ${MAX_CORRECCIONES} veces (es el tope). Editala directo en FOTOFFICE.`));
+    const p = await propuestaPendiente(propuestaId);
+    if (!p) return no("No encontré esa propuesta.");
+    if (estaResuelta(p)) return no(TEXTO_YA_RESUELTA);
+    if (p.estado !== "PENDIENTE" || !p.blogPostId) return no("Esa nota no está pendiente.");
+    if (p.correcciones >= MAX_CORRECCIONES) return no(`Esa nota ya se corrigió ${MAX_CORRECCIONES} veces (es el tope). Editala directo en FOTOFFICE.`);
     const d = datosDe(p);
-    if (!d.nota || !d.fuenteUrlOriginal) return void (await decir("No tengo guardada la nota para corregirla. Editala en FOTOFFICE."));
+    if (!d.nota || !d.fuenteUrlOriginal) return no("No tengo guardada la nota para corregirla. Editala en FOTOFFICE.");
     // Reclamar la corrección (si Telegram repite el aviso, la segunda vez no hace nada).
     const reclamo = await prisma.fotofficeAgentePropuesta.updateMany({
       where: { id: p.id, estado: "PENDIENTE", correcciones: p.correcciones },
       data: { correcciones: p.correcciones + 1 },
     });
-    if (reclamo.count !== 1) return;
-    await decir("✍️ Reescribiendo la nota con tu pedido…");
+    if (reclamo.count !== 1) return no("Esa nota ya se está corrigiendo.");
+    if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, "✍️ Reescribiendo la nota con tu pedido…", null, deps);
 
     const hasta = Date.now() + PLAZO_CLAUDE_MS;
     const fuente = { titulo: d.fuenteTitulo ?? d.fuenteUrlOriginal, url: d.fuenteUrlOriginal };
     const r = await reescribir({ nota: d.nota, fuente, pedido, hasta }, deps.redactor);
     if (!r.ok) {
       await guardarUso(p.id, juntarUsos(d.uso, r.uso));
-      return void (await decir(`No pude reescribirla: ${escaparHtml(r.motivo)} Probá de nuevo respondiendo al mensaje.`));
+      return no(`No pude reescribirla: ${r.motivo} Probá de nuevo respondiendo al mensaje.`);
     }
     const limpia = await sinCopia(r.valor, fuente, d.extractos ?? [], hasta, deps);
     // Lo gastado en la corrección se suma a la propuesta aunque no se haya podido usar.
     const uso = juntarUsos(d.uso, r.uso, limpia.uso);
     if (!limpia.ok) {
       await guardarUso(p.id, uso);
-      return void (await decir(`No pude reescribirla: ${escaparHtml(limpia.motivo)}`));
+      return no(`No pude reescribirla: ${limpia.motivo}`);
     }
     const nota = limpia.nota;
 
@@ -589,9 +623,10 @@ export async function corregirPropuesta(respondeA: string, pedido: string, deps:
     const post = cambios ? await updateBlogPost(p.workspaceId, p.blogPostId, cambios).catch(() => null) : null;
     if (!post) {
       await guardarUso(p.id, uso);
-      return void (await decir("No pude guardar la versión nueva en el borrador (¿lo borraron del blog?)."));
+      return no("No pude guardar la versión nueva en el borrador (¿lo borraron del blog?).");
     }
 
+    const destino = deps.chat ?? (deps.destino ? await deps.destino() : (await rutaDelAgente(AGENTE_PERIODISTA)).destino);
     const version = p.correcciones + 1;
     const datosMensaje = {
       titulo: nota.titulo,
@@ -603,17 +638,33 @@ export async function corregirPropuesta(respondeA: string, pedido: string, deps:
       fotoCredito: d.foto?.credito.texto ?? null,
       version,
     };
-    const messageId = await mandarPropuesta(
-      destino,
-      {
-        fotoUrl: d.foto?.url ?? null,
-        leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO),
-        texto: armarMensajePropuesta(datosMensaje, 4096),
-        teclado: tecladoDePropuesta(p.id),
-      },
-      deps,
-    );
-    if (messageId && p.telegramMessageId) await cambiarBotones(destino.token, destino.chatId, p.telegramMessageId, null, deps);
+    const messageId = destino
+      ? await mandarPropuesta(
+          destino,
+          {
+            fotoUrl: d.foto?.url ?? null,
+            leyenda: armarMensajePropuesta(datosMensaje, MAX_LEYENDA_FOTO),
+            texto: armarMensajePropuesta(datosMensaje, 4096),
+            teclado: tecladoDePropuesta(p.id),
+          },
+          deps,
+        )
+      : null;
+    if (destino && messageId) {
+      await anotarPropuesta(p.id, destino.chatId, messageId);
+      const excepto = [{ chatId: destino.chatId, messageId }];
+      // El mensaje anterior puede estar en otro chat (el de la responsable anterior o el de Daniel).
+      if (p.telegramMessageId) {
+        const chatAnterior = (await chatDelMensaje(AGENTE_PERIODISTA, p.id, p.telegramMessageId)) ?? destino.chatId;
+        await cambiarBotones(destino.token, chatAnterior, p.telegramMessageId, null, deps);
+        excepto.push({ chatId: chatAnterior, messageId: p.telegramMessageId });
+      }
+      // Los demás mensajes anotados (p. ej. el de la responsable, si corrigió el respaldo) quedan sin botones.
+      await sacarBotonesAnotados(AGENTE_PERIODISTA, p.id, excepto, deps);
+    } else if (!destino) {
+      // La versión nueva queda sólo en «Mi día»: ningún mensaje viejo puede aprobarla sin verla.
+      await sacarBotonesAnotados(AGENTE_PERIODISTA, p.id, [], deps);
+    }
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: p.id },
       data: {
@@ -627,7 +678,32 @@ export async function corregirPropuesta(respondeA: string, pedido: string, deps:
         } as object,
       },
     });
-    if (!messageId) await decir("Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje.");
+    if (messageId) return { ok: true, texto: `✍️ Versión ${version + 1} lista.` };
+    if (destino) {
+      const texto = "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje.";
+      if (deps.chat) await mandarMensaje(deps.chat.token, deps.chat.chatId, texto, null, deps);
+      return { ok: true, texto };
+    }
+    return { ok: true, texto: "Guardé la versión nueva en el borrador." };
+  } catch (e) {
+    registrar("corregirPropuesta", e);
+    return no("No pude corregir la nota por un error interno.");
+  }
+}
+
+/**
+ * Corrección respondiendo a un mensaje (chat de Daniel, mensajes anteriores al registro): busca la
+ * propuesta de ese mensaje y la corrige en ese mismo chat.
+ */
+export async function corregirPropuesta(respondeA: string, pedido: string, deps: DepsPeriodista = {}): Promise<void> {
+  const destino = await (deps.destino ?? destinoAgentes)();
+  if (!destino) return;
+  const decir = (texto: string) => mandarMensaje(destino.token, destino.chatId, escaparHtml(texto), null, deps);
+  try {
+    const p = await propuestaDelMensaje(respondeA);
+    if (!p) return void (await decir("No encontré la propuesta de ese mensaje. Respondé al último mensaje de la nota."));
+    const r = await corregirPropuestaPorId(p.id, pedido, { ...deps, chat: destino });
+    if (!r.ok) await decir(r.texto);
   } catch (e) {
     registrar("corregirPropuesta", e);
     await decir("No pude corregir la nota por un error interno.").catch(() => undefined);
