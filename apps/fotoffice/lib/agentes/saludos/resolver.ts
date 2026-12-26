@@ -3,7 +3,7 @@ import { prisma } from "@repo/db";
 import { waIdDe } from "../../bandeja/telefono";
 import { cambiarBotones, tokenAgentes } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
-import { aprendidoDelEspacio, datosDelSaludo, destinoDeSaludos, listaDeTextos, mandarSaludo, type DepsSaludos } from "./preparar";
+import { aprendidoDelEspacio, datosDelSaludo, destinoDeSaludos, listaDeTextos, mandarSaludo, nombreDelEstudio, type DepsSaludos } from "./preparar";
 import { redactorDeClaude } from "./redactor";
 
 /**
@@ -18,6 +18,7 @@ const TIEMPO_DE_CORRECCION_MS = 90_000;
 
 export const TEXTOS_SALUDO = {
   noExiste: "No encontré ese saludo.",
+  cambio: "El saludo cambió mientras tanto (hay una versión corregida): revisala y aprobala de nuevo.",
   aprobado: "✅ Aprobado. Tocá el enlace para abrir WhatsApp con el saludo listo y mandalo.",
   sinTelefono: "No tiene teléfono cargado: copiá el saludo y mandalo a mano.",
   descartado: "❌ Descartado: este año no se manda.",
@@ -55,11 +56,15 @@ export async function resolverSaludo(
   if (s.estado !== "PENDIENTE") return yaResuelta();
   if (accion === "CORREGIR") return corregir(s, d.pedido ?? "", deps);
 
+  // Con la misma versión que se leyó: así el texto aprobado es el mismo que va en el enlace.
   const r = await prisma.fotofficeSaludo.updateMany({
-    where: { id, estado: "PENDIENTE" },
+    where: { id, estado: "PENDIENTE", correcciones: s.correcciones },
     data: { estado: accion === "APROBAR" ? "APROBADO" : "DESCARTADO", resueltoEn: ahora, resueltoPor: d.userId },
   });
-  if (r.count === 0) return yaResuelta();
+  if (r.count === 0) {
+    const ahoraEsta = await prisma.fotofficeSaludo.findUnique({ where: { id }, select: { estado: true } });
+    return ahoraEsta?.estado === "PENDIENTE" ? { ok: false, texto: TEXTOS_SALUDO.cambio } : yaResuelta();
+  }
   if (accion === "DESCARTAR") return { ok: true, texto: TEXTOS_SALUDO.descartado };
 
   const cliente = await prisma.client.findFirst({ where: { id: s.clientId, workspaceId: s.workspaceId }, select: { phone: true } });
@@ -73,9 +78,9 @@ async function corregir(s: Saludo, pedidoCrudo: string, deps: DepsResolverSaludo
   if (!pedido) return { ok: false, texto: TEXTOS_SALUDO.faltaPedido };
   if (s.correcciones >= MAX_CORRECCIONES_SALUDO) return { ok: false, texto: TEXTOS_SALUDO.tope };
 
-  const [datos, aprendido] = await Promise.all([datosDelSaludo(s), aprendidoDelEspacio(s.workspaceId)]);
+  const [datos, aprendido, estudio] = await Promise.all([datosDelSaludo(s), aprendidoDelEspacio(s.workspaceId), nombreDelEstudio(s.workspaceId)]);
   const redactar = deps.redactar ?? redactorDeClaude(deps.claude);
-  const r = await redactar({ datos, aprendido, correccion: { textoActual: s.texto, pedido } }, (deps.claude?.ahora ?? Date.now)() + TIEMPO_DE_CORRECCION_MS);
+  const r = await redactar({ estudio, datos, aprendido, correccion: { textoActual: s.texto, pedido } }, (deps.claude?.ahora ?? Date.now)() + TIEMPO_DE_CORRECCION_MS);
   if (!r.ok) return { ok: false, texto: `No pude reescribir el saludo (${r.motivo}). Probá de nuevo en un rato.` };
 
   const u = await prisma.fotofficeSaludo.updateMany({

@@ -16,6 +16,15 @@ describe("clasificarEvento (nombres reales de trabajos de DNX)", () => {
     expect(clasificarEvento("Civil de Pía y Tomás")).toBe("BODA");
   });
 
+  it("un 15 seguido de «de <mes>» o de «:» es una fecha o una hora, no un XV", () => {
+    expect(clasificarEvento("Casamiento Ana y Luis - 15 de noviembre")).toBe("BODA");
+    expect(clasificarEvento("Boda 15:00 hs")).toBe("BODA");
+    expect(clasificarEvento("Boda el 15 de Setiembre")).toBe("BODA");
+    expect(clasificarEvento("Cumpleaños de 15")).toBe("XV");
+    expect(clasificarEvento("XV de Orne")).toBe("XV");
+    expect(clasificarEvento("Fiesta de 15 de Lola")).toBe("XV");
+  });
+
   it("si están las dos, gana XV", () => {
     expect(clasificarEvento("Boda y XV en el mismo salón")).toBe("XV");
   });

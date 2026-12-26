@@ -64,6 +64,11 @@ type DatosDelTrabajo = {
   citaEn: string | null;
 };
 
+/** Un trabajo cerrado sólo sigue recibiendo tareas (y saludos) si terminó bien: cancelado no recibe nada. */
+export const SALIDA_QUE_SIGUE = SALIDAS.TRABAJO.exito;
+/** Los proyectos suspendidos o «para revisar» no reciben tareas (ni saludos). */
+export const PROYECTO_ACTIVO = { suspendedAt: null, revisarDesde: null } as const;
+
 /** Un `@db.Date` llega como medianoche UTC: su día es el de la fecha guardada. */
 const diaDeColumna = (d: Date) => d.toISOString().slice(0, 10);
 const finDelDia = (fecha: string) => new Date(`${fecha}T23:59:59.999-03:00`);
@@ -120,8 +125,7 @@ async function sincronizarTrabajos(c: Comunes, ahora: Date): Promise<{ creadas: 
   const seleccion = { id: true, circuitId: true, subjectId: true, ownerUserId: true, createdAt: true } as const;
   const base = { workspaceId: c.workspaceId, kind: "TRABAJO", subjectType: "PROYECTO" };
   const limiteCerrado = new Date(ahora.getTime() - DIAS_DE_CERRADO * UN_DIA_MS);
-  // Un trabajo cerrado sólo sigue recibiendo tareas si terminó bien: cancelado no recibe nada.
-  const terminado = SALIDAS.TRABAJO.exito;
+  const terminado = SALIDA_QUE_SIGUE;
   const recientes: Recorrido[] = await prisma.fotofficeJourney.findMany({
     where: {
       ...base,
@@ -202,7 +206,7 @@ export async function proyectosConMesYDia(workspaceId: string, mesesDias: string
 /** Lo que hace falta de cada trabajo para calcular fechas y responsables. Sin los suspendidos ni los para revisar. */
 async function cargarDatosDeTrabajos(workspaceId: string, recorridos: Recorrido[], modelos: Modelo[]): Promise<Map<string, DatosDelTrabajo>> {
   const proyectos = await prisma.fotofficeProyecto.findMany({
-    where: { workspaceId, id: { in: [...new Set(recorridos.map((j) => j.subjectId))] }, suspendedAt: null, revisarDesde: null },
+    where: { workspaceId, id: { in: [...new Set(recorridos.map((j) => j.subjectId))] }, ...PROYECTO_ACTIVO },
     select: { id: true, name: true, eventDate: true, pedidoId: true },
   });
   const pedidoIds = [...new Set(proyectos.flatMap((p) => (p.pedidoId ? [p.pedidoId] : [])))];

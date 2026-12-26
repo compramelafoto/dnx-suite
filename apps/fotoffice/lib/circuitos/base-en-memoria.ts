@@ -50,6 +50,8 @@ const TABLAS = [
   "fotofficePedido", "fotofficePedidoCuota", "fotofficeCobro", "fotofficeCobroImputacion",
   // Cuentas a pagar, recordatorios de cuotas, ajustes de pedidos y checklist (etapa 3, Entrega B1).
   "fotofficeCuentaPagar", "fotofficeCuotaRecordatorio", "fotofficePedidoAjustes", "fotofficePedidoTarea",
+  // El espacio (el agente de Saludos firma con su nombre si no tiene nombre comercial).
+  "workspace",
   // Proyectos (etapa 4, Entrega A).
   "fotofficeProyecto", "fotofficeProductoProyecto", "fotofficeProyectoRol", "fotofficeProyectoParticipante",
   "fotofficeProyectoNota", "fotofficeProyectoAdjunto", "fotofficeProyectoEtapaPlan",

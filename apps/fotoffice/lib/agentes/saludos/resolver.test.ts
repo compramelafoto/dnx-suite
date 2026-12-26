@@ -112,6 +112,24 @@ describe("resolverSaludo", () => {
     expect(saludo()).toMatchObject({ texto: TEXTO, correcciones: 0 });
   });
 
+  it("si el saludo se corrigió entre que se leyó y se aprueba, no aprueba un texto distinto del del enlace", async () => {
+    // Otra pestaña (o Telegram) corrige justo después de que esta lectura vio la versión 0.
+    const original = B.tablas.fotofficeSaludo.findUnique;
+    let primera = true;
+    B.tablas.fotofficeSaludo.findUnique = (async (a: never) => {
+      const fila = await original(a);
+      if (primera) {
+        primera = false;
+        Object.assign(saludo(), { texto: "Versión corregida", correcciones: 1 });
+      }
+      return fila;
+    }) as typeof original;
+    const r = await resolverSaludo("s1", "APROBAR", { userId: CAMI }, deps());
+    B.tablas.fotofficeSaludo.findUnique = original;
+    expect(r).toEqual({ ok: false, texto: "El saludo cambió mientras tanto (hay una versión corregida): revisala y aprobala de nuevo." });
+    expect(saludo()).toMatchObject({ estado: "PENDIENTE", texto: "Versión corregida" });
+  });
+
   it("resolver dos veces → «Ya estaba resuelta.»", async () => {
     await resolverSaludo("s1", "APROBAR", { userId: CAMI }, deps());
     expect(await resolverSaludo("s1", "DESCARTAR", { userId: CAMI }, deps())).toEqual({ ok: false, texto: "Ya estaba resuelta." });

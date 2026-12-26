@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { diaYMinuto, sumarDias } from "../../equipo/fechas";
 import { leerAjustesMiDia } from "../../mi-dia/ajustes";
-import { proyectosConMesYDia } from "../../mi-dia/sincronizar";
+import { PROYECTO_ACTIVO, proyectosConMesYDia, SALIDA_QUE_SIGUE } from "../../mi-dia/sincronizar";
 import { nombreDeContacto } from "../../pedidos/nombre-contacto";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { destinoDelAgente, espacioDeLosAgentes, mandarMensaje, registrarMensaje } from "../canal";
@@ -62,6 +62,15 @@ export async function aprendidoDelEspacio(workspaceId: string): Promise<Aprendid
     correcciones: corregidos.flatMap((s) => listaDeTextos(s.correccionesPedidas).reverse()).slice(0, 10),
     aprobados: aprobados.map((a) => a.texto),
   };
+}
+
+/** Con qué nombre firma el estudio: el nombre comercial del espacio o, si no hay, el nombre del espacio. */
+export async function nombreDelEstudio(workspaceId: string): Promise<string> {
+  const [marca, espacio] = await Promise.all([
+    prisma.fotofficeWorkspaceBranding.findUnique({ where: { workspaceId }, select: { commercialName: true } }),
+    prisma.workspace.findUnique({ where: { id: workspaceId }, select: { name: true } }),
+  ]);
+  return marca?.commercialName?.trim() || espacio?.name?.trim() || "el estudio";
 }
 
 type FilaSaludo = { workspaceId: string; proyectoId: string; clientId: string; fechaEvento: Date; anio: number; tipo: string };
@@ -124,7 +133,9 @@ type Candidato = { proyectoId: string; clientId: string; fechaEvento: string; an
 /**
  * Los trabajos de los circuitos de eventos cuyo saludo de este año cae hoy o mañana (día
  * argentino), de años anteriores, reconocidos por su nombre y todavía sin saludo. Foto y video del
- * mismo evento (mismo cliente y fecha) cuentan como uno. El trabajo puede estar cerrado.
+ * mismo evento (mismo cliente y fecha) cuentan como uno. Con el mismo criterio que las tareas
+ * anuales (`sincronizar.ts`): el trabajo puede estar cerrado si terminó bien, pero uno cancelado,
+ * suspendido o «para revisar» no se saluda.
  */
 async function buscarCandidatos(workspaceId: string, hoy: string): Promise<Candidato[]> {
   const dias = [hoy, sumarDias(hoy, 1)];
@@ -134,14 +145,24 @@ async function buscarCandidatos(workspaceId: string, hoy: string): Promise<Candi
   const ids = await proyectosConMesYDia(workspaceId, mesesDias);
   if (ids.length === 0) return [];
   const proyectos = await prisma.fotofficeProyecto.findMany({
-    where: { workspaceId, id: { in: ids }, eventDate: { not: null }, circuit: { name: { contains: PALABRA_CIRCUITO_DE_EVENTOS, mode: "insensitive" } } },
+    where: { workspaceId, id: { in: ids }, eventDate: { not: null }, ...PROYECTO_ACTIVO, circuit: { name: { contains: PALABRA_CIRCUITO_DE_EVENTOS, mode: "insensitive" } } },
     select: { id: true, name: true, clientId: true, eventDate: true },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });
+  if (proyectos.length === 0) return [];
+  const recorridos = await prisma.fotofficeJourney.findMany({
+    where: {
+      workspaceId, kind: "TRABAJO", subjectType: "PROYECTO", subjectId: { in: proyectos.map((p) => p.id) },
+      OR: [{ closedAt: null }, { outcome: SALIDA_QUE_SIGUE }],
+    },
+    select: { subjectId: true },
+  });
+  const vigentes = new Set(recorridos.map((r) => r.subjectId));
 
   const anios = [...new Set(dias.map((d) => Number(d.slice(0, 4))))];
   const porClave = new Map<string, Candidato>();
   for (const p of proyectos) {
+    if (!vigentes.has(p.id)) continue;
     const tipo = clasificarEvento(p.name);
     if (!tipo || !p.eventDate) continue;
     const fechaEvento = diaDeColumna(p.eventDate);
@@ -176,14 +197,14 @@ export async function prepararSaludos(workspaceId: string, ahora: Date, deps: De
     select: { id: true, firstName: true, lastName: true, businessName: true },
   });
   const nombreDe = new Map(clientes.map((c) => [c.id, nombreDeContacto(c)]));
-  const aprendido = await aprendidoDelEspacio(workspaceId);
+  const [aprendido, estudio] = await Promise.all([aprendidoDelEspacio(workspaceId), nombreDelEstudio(workspaceId)]);
   const redactar = deps.redactar ?? redactorDeClaude(deps.claude);
   const hasta = (deps.claude?.ahora ?? Date.now)() + TIEMPO_DE_REDACCION_MS;
   const destino = await destinoDeSaludos(workspaceId);
 
   for (const c of candidatos) {
     const datos: DatosSaludo = { tipo: c.tipo, numero: numeroDelSaludo(c.tipo, c.fechaEvento, c.anio), nombre: nombreDe.get(c.clientId) ?? nombreDeContacto(null), trabajo: c.trabajo, fecha: c.fecha };
-    const r = await redactar({ datos, aprendido }, hasta);
+    const r = await redactar({ estudio, datos, aprendido }, hasta);
     // Si Claude falla no se guarda nada: la corrida siguiente lo vuelve a intentar.
     if (!r.ok) {
       total.fallidos++;

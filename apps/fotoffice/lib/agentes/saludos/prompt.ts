@@ -14,24 +14,40 @@ export type DatosSaludo = { tipo: TipoSaludo; numero: number; nombre: string; tr
 export type Aprendido = { correcciones: string[]; aprobados: string[] };
 
 export type EntradaRedaccion = {
+  /** El nombre comercial del estudio (firma el saludo). */
+  estudio: string;
   datos: DatosSaludo;
   aprendido: Aprendido;
   /** Sólo al corregir: el texto de ahora y lo que pidió quien lo revisa. */
   correccion?: { textoActual: string; pedido: string };
 };
 
-export const SISTEMA_SALUDOS = [
-  "Sos quien escribe los saludos de DNX Estudio, un estudio de fotografía y video de Rosario, Argentina.",
-  "Cada año saludamos por WhatsApp a las parejas que casamos en su aniversario y a las chicas cuyo XV hicimos en su cumpleaños.",
-  "Escribí un mensaje de WhatsApp corto (2 a 4 oraciones, menos de 400 caracteres), cálido y cercano, en español rioplatense (vos, no tú).",
-  "Nombrá a quien saludás por su nombre de pila y el número (aniversario o años que cumple). Podés recordar con cariño el día que compartimos.",
-  "No vendas nada, no ofrezcas descuentos ni pongas enlaces. A lo sumo un emoji. Firmá al final: «DNX Estudio».",
-  'Contestá SOLO un bloque ```json con la forma {"texto": "…"}.',
-].join("\n");
+export function sistemaDeSaludos(estudio: string): string {
+  return [
+    `Sos quien escribe los saludos de ${estudio}, un estudio de fotografía y video de Argentina.`,
+    "Cada año saludamos por WhatsApp a las parejas cuya boda fotografiamos en su aniversario y a las chicas cuyo XV hicimos en su cumpleaños.",
+    "Escribí un mensaje de WhatsApp corto (2 a 4 oraciones, menos de 400 caracteres), cálido y cercano, en español rioplatense (vos, no tú).",
+    "Nombrá a quien saludás por su nombre de pila y el número (aniversario o años que cumple). Podés recordar con cariño el día que compartimos.",
+    `No vendas nada, no ofrezcas descuentos ni pongas enlaces. A lo sumo un emoji. Firmá al final: «${estudio}».`,
+    'Contestá SOLO un bloque ```json con la forma {"texto": "…"}.',
+  ].join("\n");
+}
 
 function contexto(d: DatosSaludo): string {
-  const que = d.tipo === "XV" ? `Cumpleaños de una chica a la que le hicimos el XV: ${motivoDelSaludo(d.tipo, d.numero)}.` : `Aniversario de casados de una pareja cuya boda hicimos: ${motivoDelSaludo(d.tipo, d.numero)}.`;
-  return [que, `Contacto: ${d.nombre}.`, `Nombre del trabajo en el estudio: ${d.trabajo}.`, `El día del saludo: ${fechaLegible(d.fecha)}.`].join("\n");
+  const lineas =
+    d.tipo === "XV"
+      ? [
+          `Cumpleaños de una chica a la que le hicimos el XV: ${motivoDelSaludo(d.tipo, d.numero)}.`,
+          `Contacto que tenemos cargado: ${d.nombre}. Puede ser ella o un familiar (casi siempre la mamá o el papá).`,
+          `Nombre del trabajo en el estudio: ${d.trabajo}. El nombre de la quinceañera suele estar ahí.`,
+          "Si el contacto no es ella, el saludo va dirigido a la familia, por el cumpleaños de ella (nombrala si sabés su nombre).",
+        ]
+      : [
+          `Aniversario de casados de una pareja cuya boda hicimos: ${motivoDelSaludo(d.tipo, d.numero)}.`,
+          `Contacto: ${d.nombre}.`,
+          `Nombre del trabajo en el estudio: ${d.trabajo}.`,
+        ];
+  return [...lineas, `El día del saludo: ${fechaLegible(d.fecha)}.`].join("\n");
 }
 
 function lecciones(a: Aprendido): string | null {

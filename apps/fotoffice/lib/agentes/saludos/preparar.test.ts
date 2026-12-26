@@ -36,11 +36,17 @@ let api = botApi();
 let redactar = vi.fn<Redactar>(async () => ({ ok: true, texto: "¡Feliz cumple, Orne! Te abrazamos desde DNX Estudio." }));
 const deps = () => ({ redactar, telegram: { fetch: api.f } });
 
-function trabajo(id: string, d: { name: string; clientId?: string; eventDate: string; circuitId?: string }) {
+/** Un trabajo con su recorrido (por omisión, abierto). */
+function trabajo(
+  id: string,
+  d: { name: string; clientId?: string; eventDate: string; circuitId?: string; recorrido?: Record<string, unknown>; proyecto?: Record<string, unknown> },
+) {
+  const circuitId = d.circuitId ?? "cE";
   B.agregar("fotofficeProyecto", {
-    id, workspaceId: WS, number: id, name: d.name, clientId: d.clientId ?? "cl1", circuitId: d.circuitId ?? "cE",
-    eventDate: dia(d.eventDate), baseDate: dia(d.eventDate),
+    id, workspaceId: WS, number: id, name: d.name, clientId: d.clientId ?? "cl1", circuitId,
+    eventDate: dia(d.eventDate), baseDate: dia(d.eventDate), ...d.proyecto,
   });
+  B.agregar("fotofficeJourney", { id: `j-${id}`, workspaceId: WS, circuitId, kind: "TRABAJO", subjectType: "PROYECTO", subjectId: id, ...d.recorrido });
 }
 
 beforeEach(() => {
@@ -56,6 +62,7 @@ beforeEach(() => {
   B.agregar("fotofficeCircuit", { id: "cE", workspaceId: WS, name: "Eventos sociales", kind: "TRABAJO" });
   B.agregar("fotofficeCircuit", { id: "cM", workspaceId: WS, name: "Mostrador", kind: "TRABAJO" });
   B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Orne", lastName: "Paz", businessName: null, phone: "341 555-1234" });
+  B.agregar("workspace", { id: WS, name: "Espacio DNX" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -132,6 +139,29 @@ describe("prepararSaludos", () => {
     expect(await prepararSaludos(WS, AHORA, deps())).toEqual({ preparados: 1, fallidos: 0 });
   });
 
+  it("como las tareas anuales: un trabajo cancelado, suspendido o «para revisar» no se saluda; uno terminado sí", async () => {
+    const cerrado = { closedAt: ar("2021-01-15T10:00:00") };
+    trabajo("pCancelado", { name: "XV de Lola", eventDate: "2020-12-25", clientId: "c1", recorrido: { ...cerrado, outcome: "CANCELADO" } });
+    trabajo("pSuspendido", { name: "XV de Mía", eventDate: "2020-12-25", clientId: "c2", proyecto: { suspendedAt: AHORA } });
+    trabajo("pRevisar", { name: "XV de Ana", eventDate: "2020-12-25", clientId: "c3", proyecto: { revisarDesde: AHORA } });
+    trabajo("pTerminado", { name: "XV de Orne", eventDate: "2020-12-25", recorrido: { ...cerrado, outcome: "TERMINADO" } });
+    expect(await prepararSaludos(WS, AHORA, deps())).toEqual({ preparados: 1, fallidos: 0 });
+    expect(saludos().map((s) => s.proyectoId)).toEqual(["pTerminado"]);
+  });
+
+  it("firma con el nombre comercial del espacio y, si no tiene, con el nombre del espacio", async () => {
+    trabajo("prF", { name: "XV de Orne", eventDate: "2020-12-25" });
+    await prepararSaludos(WS, AHORA, deps());
+    expect(redactar.mock.calls[0]![0].estudio).toBe("Espacio DNX");
+    B.vaciar();
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: dia("2026-12-20"), respaldoUserId: 2, agentesEncendido: true });
+    B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx", commercialName: "DNX Estudio" });
+    B.agregar("fotofficeCircuit", { id: "cE", workspaceId: WS, name: "Eventos sociales", kind: "TRABAJO" });
+    trabajo("prF", { name: "XV de Orne", eventDate: "2020-12-25" });
+    await prepararSaludos(WS, AHORA, deps());
+    expect(redactar.mock.calls[1]![0].estudio).toBe("DNX Estudio");
+  });
+
   it("con el interruptor de agentes apagado no hace nada", async () => {
     B.datos.fotofficeMiDiaAjustes[0]!.agentesEncendido = false;
     trabajo("prF", { name: "XV de Orne", eventDate: "2020-12-25" });
@@ -175,13 +205,16 @@ describe("prepararSaludos", () => {
   it("el pedido a Claude incluye las correcciones anteriores y los últimos textos aprobados", async () => {
     const base = { workspaceId: WS, proyectoId: "p", tipo: "BODA", fechaEvento: dia("2019-06-01"), venceEn: AHORA, creadoEn: ar("2026-06-01T10:00:00") };
     B.agregar("fotofficeSaludo", { ...base, id: "s1", clientId: "x", anio: 2026, texto: "Feliz aniversario, chicos.", estado: "APROBADO", resueltoEn: AHORA, correcciones: 2, correccionesPedidas: ["más corto", "sin emojis"] });
-    trabajo("prF", { name: "XV de Orne", eventDate: "2020-12-25" });
+    B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx", commercialName: "DNX Estudio" });
+    trabajo("prF", { name: "XV de Orne · Foto", eventDate: "2020-12-25" });
     const pedidos: unknown[] = [];
+    const sistemas: string[] = [];
     const cliente: ClienteClaude = {
       beta: {
         messages: {
           create: async (body) => {
             pedidos.push(body.messages[0]!.content);
+            sistemas.push(JSON.stringify(body.system));
             return { content: [{ type: "text", text: '```json\n{"texto":"¡Feliz cumple, Orne!"}\n```' }], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } } as never;
           },
         },
@@ -193,6 +226,11 @@ describe("prepararSaludos", () => {
     expect(pedido).toContain("sin emojis");
     expect(pedido).toContain("Feliz aniversario, chicos.");
     expect(pedido).toContain("21");
+    // XV: va el nombre del trabajo (ahí suele estar la quinceañera) y se aclara que el contacto puede ser la familia.
+    expect(pedido).toContain("XV de Orne · Foto");
+    expect(pedido).toContain("familiar");
+    expect(sistemas[0]).toContain("Firmá al final: «DNX Estudio»");
+    expect(sistemas[0]).not.toContain("Rosario");
     expect(saludos().find((s) => s.proyectoId === "prF")?.texto).toBe("¡Feliz cumple, Orne!");
   });
 });

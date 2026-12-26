@@ -1,6 +1,6 @@
 import "server-only";
 import { conversar, type DepsClaude } from "../claude";
-import { parsearSaludo, pedidoDeSaludo, SISTEMA_SALUDOS, type EntradaRedaccion } from "./prompt";
+import { parsearSaludo, pedidoDeSaludo, sistemaDeSaludos, type EntradaRedaccion } from "./prompt";
 
 /**
  * La llamada a Claude del agente de Saludos (sin búsqueda web). Las pruebas inyectan su propio
@@ -13,7 +13,7 @@ export type Redactar = (entrada: EntradaRedaccion, hasta: number) => Promise<Res
 
 export function redactorDeClaude(deps: DepsClaude = {}): Redactar {
   return async (entrada, hasta) => {
-    const r = await conversar({ sistema: SISTEMA_SALUDOS, pedido: pedidoDeSaludo(entrada), conBusqueda: false, parsear: parsearSaludo, hasta, deps });
+    const r = await conversar({ sistema: sistemaDeSaludos(entrada.estudio), pedido: pedidoDeSaludo(entrada), conBusqueda: false, parsear: parsearSaludo, hasta, deps });
     return r.ok ? { ok: true, texto: r.valor } : { ok: false, motivo: r.motivo };
   };
 }
