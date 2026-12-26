@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+// La base en memoria tipa sus tablas como unknown: lo que estas pruebas usan de ellas.
+type Modelo = { updateMany(a: unknown): Promise<unknown>; findFirst(a: unknown): Promise<unknown> };
+
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
   return crearBaseEnMemoria();
@@ -9,12 +12,12 @@ vi.mock("server-only", () => ({}));
 // El vínculo de personas se espía; el resto de la base (y la búsqueda de la persona) es la base en memoria.
 const P = vi.hoisted(() => ({
   updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })),
-  findFirst: vi.fn(async (a: unknown): Promise<unknown> => B.prisma.fotofficeTelegramPersona.findFirst(a as never)),
+  findFirst: vi.fn(async (a: unknown): Promise<unknown> => (B.prisma.fotofficeTelegramPersona as Modelo).findFirst(a as never)),
 }));
 vi.mock("@repo/db", () => ({
   prisma: new Proxy(B.prisma, {
     get: (base, k) =>
-      k === "fotofficeTelegramPersona" ? { ...Reflect.get(base, k), updateMany: P.updateMany, findFirst: P.findFirst } : Reflect.get(base, k),
+      k === "fotofficeTelegramPersona" ? { ...(Reflect.get(base, k) as object), updateMany: P.updateMany, findFirst: P.findFirst } : Reflect.get(base, k),
   }),
 }));
 vi.mock("@/lib/mi-dia/datos", () => ({ cargarMiDia: vi.fn() }));
@@ -385,7 +388,7 @@ describe("procesarUpdateAgentes", () => {
 
     it("después de pasarle el Periodista a Cami, el botón viejo de Sabi se rechaza y el de Cami anda", async () => {
       equipo();
-      await B.prisma.fotofficeAgenteResponsable.updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
+      await (B.prisma.fotofficeAgenteResponsable as Modelo).updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
       const { api, d } = conResponsable();
       await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
       await procesarUpdateAgentes(canal, responde("900", "77"), d);

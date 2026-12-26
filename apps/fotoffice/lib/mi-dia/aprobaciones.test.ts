@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// La base en memoria tipa sus tablas como unknown: lo que estas pruebas usan de ellas.
+type Modelo = { updateMany(a: unknown): Promise<unknown>; findFirst(a: unknown): Promise<unknown> };
+
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
   return crearBaseEnMemoria();
@@ -146,7 +149,7 @@ describe("aprobacionesDe", () => {
     nota("n1");
     expect(await ids(SABI)).toEqual(["n1"]);
     expect(await ids(CAMI)).toEqual([]);
-    await B.prisma.fotofficeAgenteResponsable.updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
+    await (B.prisma.fotofficeAgenteResponsable as Modelo).updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
     expect(await ids(SABI)).toEqual([]);
     expect(await ids(CAMI)).toEqual(["n1"]);
   });

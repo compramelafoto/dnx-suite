@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// La base en memoria tipa sus tablas como unknown: lo que estas pruebas usan de ellas.
+type Modelo = { updateMany(a: unknown): Promise<unknown>; findFirst(a: unknown): Promise<unknown> };
+
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
   return crearBaseEnMemoria();
@@ -242,8 +245,8 @@ describe("resolverAprobacion: Vendedor", () => {
   });
 
   it("modelo o respuesta ya resueltos: «Ya estaba resuelta.»", async () => {
-    await B.prisma.dnxVendedorModelo.updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
-    await B.prisma.dnxVendedorHilo.updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
+    await (B.prisma.dnxVendedorModelo as Modelo).updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
+    await (B.prisma.dnxVendedorHilo as Modelo).updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
     const botonVendedor = vi.fn();
     for (const tipo of ["MODELO", "RESPUESTA"] as const) {
       expect(await resolver(pedir(tipo, "APROBAR"), DANIEL, { botonVendedor })).toEqual({ ok: false, texto: "Ya estaba resuelta." });
@@ -252,8 +255,8 @@ describe("resolverAprobacion: Vendedor", () => {
   });
 
   it("las funciones del Vendedor contestan «Ya estaba resuelta.» a un botón viejo", async () => {
-    await B.prisma.dnxVendedorModelo.updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
-    await B.prisma.dnxVendedorHilo.updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
+    await (B.prisma.dnxVendedorModelo as Modelo).updateMany({ where: { id: "mo1" }, data: { estado: "DESCARTADO" } });
+    await (B.prisma.dnxVendedorHilo as Modelo).updateMany({ where: { id: "h1" }, data: { estado: "RESPONDIO" } });
     const { procesarBotonVendedor } = await import("../agentes/vendedor/modelos");
     for (const b of [{ accion: "APROBAR", id: "mo1" }, { accion: "DESCARTAR", id: "mo1" }, { accion: "ENVIAR", id: "h1" }, { accion: "YO", id: "h1" }] as const) {
       expect(await procesarBotonVendedor(b)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
@@ -293,7 +296,7 @@ describe("resolverAprobacion: Saludos", () => {
   });
 
   it("saludo ya resuelto: «Ya estaba resuelta.»", async () => {
-    await B.prisma.fotofficeSaludo.updateMany({ where: { id: "s1" }, data: { estado: "APROBADO" } });
+    await (B.prisma.fotofficeSaludo as Modelo).updateMany({ where: { id: "s1" }, data: { estado: "APROBADO" } });
     expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
   });
 });
