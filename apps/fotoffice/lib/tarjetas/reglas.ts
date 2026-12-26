@@ -11,6 +11,12 @@ export const CANTIDAD_MAX = 1000;
 export const NOMBRE_MAX = 40;
 const ZOOM_MAX = 3;
 
+/** Las tareas de «Aprobar las tarjetas souvenir»: se cierran al aprobar, no se tildan a mano. */
+export const PREFIJO_TAREA = "tarjetas:";
+export function esTareaDeAprobacion(origenKey: string | null): boolean {
+  return origenKey?.startsWith(PREFIJO_TAREA) ?? false;
+}
+
 export type FotoElegible = { id: string; width: number | null; height: number | null; order: number };
 /** Como en los fotolibros: `zoom` desde 1 (la foto justa en el marco); `x` e `y` de -1 a 1 (−1 muestra arriba o a la izquierda). */
 export type Encuadre = { zoom: number; x: number; y: number };

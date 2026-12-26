@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { hoyArgentina, medianocheArgentina, sumarDias } from "@/lib/equipo/fechas";
-import { elegirFotos, huellaDeSeleccion, nombreDeGaleria, nombreSugerido, TARJETAS_POR_JUEGO, type FotoElegible } from "./reglas";
+import { elegirFotos, huellaDeSeleccion, nombreDeGaleria, nombreSugerido, PREFIJO_TAREA, TARJETAS_POR_JUEGO, type FotoElegible } from "./reglas";
 
 /**
  * El agente Diseñador, su primera tarea: con la selección que el cliente mandó para el fotolibro propone el
@@ -10,7 +10,6 @@ import { elegirFotos, huellaDeSeleccion, nombreDeGaleria, nombreSugerido, TARJET
  */
 
 export const TITULO_TAREA = "Aprobar las tarjetas souvenir";
-export const PREFIJO_TAREA = "tarjetas:";
 export const CLAVE_TAREA = (armadoId: string, userId: number) => `${PREFIJO_TAREA}${armadoId}:${userId}`;
 
 export const SIN_SELECCION = "Todavía no hay una selección enviada por el cliente en este pedido.";
