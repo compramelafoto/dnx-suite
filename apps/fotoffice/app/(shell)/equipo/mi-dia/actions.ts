@@ -2,6 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { AGENTES, type Agente } from "@/lib/agentes/catalogo";
+import { cambiarResponsable } from "@/lib/agentes/responsables";
 import { contextoEquipo, type CtxEquipo } from "@/lib/equipo/acceso";
 import { leerHora } from "@/lib/equipo/fechas";
 import { contextoDeMiDia } from "@/lib/mi-dia/acceso";
@@ -49,6 +51,22 @@ export async function cambiarRolAction(fd: FormData): Promise<void> {
   const userId = leerPersona(fd.get("userId"));
   if (Number.isNaN(userId)) terminar(PERSONA_NO_VALIDA);
   terminar(await cambiarRol(ctx, String(fd.get("rol") ?? ""), userId));
+}
+
+export async function guardarAgentesEncendidoAction(fd: FormData): Promise<void> {
+  const ctx = await ctxOFuera();
+  terminar(await guardarAjustesMiDia(ctx, { agentesEncendido: fd.get("agentesEncendido") === "on" }));
+}
+
+export async function cambiarResponsableAction(fd: FormData): Promise<void> {
+  const ctx = await ctxOFuera();
+  const agente = String(fd.get("agente") ?? "");
+  if (!(AGENTES as readonly string[]).includes(agente)) terminar({ ok: false, error: "Ese agente no existe." });
+  const userId = leerPersona(fd.get("userId"));
+  if (Number.isNaN(userId)) terminar(PERSONA_NO_VALIDA);
+  // Vacío (o sin campo, como en Saludos) = el plazo del agente.
+  const plazo = String(fd.get("plazoHoras") ?? "").trim();
+  terminar(await cambiarResponsable(ctx, agente as Agente, userId, plazo === "" ? null : Number(plazo)));
 }
 
 /**

@@ -26,6 +26,8 @@ export type AjustesMiDia = {
   /** "AAAA-MM-DD" del primer encendido; no cambia al apagar y volver a prender. */
   encendidoDesde: string | null;
   respaldoUserId: number | null;
+  /** Interruptor «Agentes con responsable». */
+  agentesEncendido: boolean;
   roles: Record<RolDelEquipo, number | null>;
 };
 
@@ -51,7 +53,7 @@ export type DatosTareaFija = {
   activa: boolean;
 };
 
-const NO_ES_DEL_EQUIPO = "Esa persona no es del equipo.";
+export const NO_ES_DEL_EQUIPO = "Esa persona no es del equipo.";
 const TITULO_MAX = 200;
 
 /** Columna `@db.Date` ↔ "AAAA-MM-DD". */
@@ -61,7 +63,7 @@ const deColumna = (d: Date) => d.toISOString().slice(0, 10);
 const esRolDelEquipo = (r: string): r is RolDelEquipo => (ROLES_DEL_EQUIPO as readonly string[]).includes(r);
 const esRolDeTareaFija = (r: string): r is RolDeTareaFija => (ROLES_DE_TAREA_FIJA as readonly string[]).includes(r);
 
-async function esDelEspacio(workspaceId: string, userId: number): Promise<boolean> {
+export async function esDelEspacio(workspaceId: string, userId: number): Promise<boolean> {
   const m = await prisma.workspaceMembership.findUnique({
     where: { userId_workspaceId: { userId, workspaceId } },
     select: { id: true },
@@ -73,7 +75,7 @@ export async function leerAjustesMiDia(workspaceId: string): Promise<AjustesMiDi
   const [ajustes, roles] = await Promise.all([
     prisma.fotofficeMiDiaAjustes.findUnique({
       where: { workspaceId },
-      select: { encendido: true, encendidoDesde: true, respaldoUserId: true },
+      select: { encendido: true, encendidoDesde: true, respaldoUserId: true, agentesEncendido: true },
     }),
     prisma.fotofficeRolEquipo.findMany({ where: { workspaceId }, select: { rol: true, userId: true } }),
   ]);
@@ -82,29 +84,38 @@ export async function leerAjustesMiDia(workspaceId: string): Promise<AjustesMiDi
     encendido: ajustes?.encendido ?? false,
     encendidoDesde: ajustes?.encendidoDesde ? deColumna(ajustes.encendidoDesde) : null,
     respaldoUserId: ajustes?.respaldoUserId ?? null,
+    agentesEncendido: ajustes?.agentesEncendido ?? false,
     roles: { POSTVENTA: porRol.get("POSTVENTA") ?? null, ESTUDIO: porRol.get("ESTUDIO") ?? null },
   };
 }
 
 /**
- * Guarda el interruptor y el respaldo. La primera vez que se prende fija `encendidoDesde` con el
- * día argentino de hoy; después esa fecha no se toca más (ni al apagar ni al volver a prender).
+ * Guarda los interruptores y el respaldo; lo que no viene queda como estaba. La primera vez que se
+ * prende «Mi día» fija `encendidoDesde` con el día argentino de hoy; después esa fecha no se toca
+ * más (ni al apagar ni al volver a prender).
  */
 export async function guardarAjustesMiDia(
   ctx: CtxAjustesMiDia,
-  datos: { encendido: boolean; respaldoUserId: number | null },
+  datos: { encendido?: boolean; respaldoUserId?: number | null; agentesEncendido?: boolean },
 ): Promise<Resultado> {
   const { workspaceId } = ctx;
-  if (datos.respaldoUserId !== null && !(await esDelEspacio(workspaceId, datos.respaldoUserId))) {
+  const { encendido, respaldoUserId, agentesEncendido } = datos;
+  if (respaldoUserId != null && !(await esDelEspacio(workspaceId, respaldoUserId))) {
     return { ok: false, error: NO_ES_DEL_EQUIPO };
   }
   await prisma.$transaction(async (tx) => {
     const antes = await tx.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { encendidoDesde: true } });
-    const encendidoDesde = antes?.encendidoDesde ?? (datos.encendido ? aColumna(hoyArgentina()) : null);
+    const encendidoDesde = antes?.encendidoDesde ?? (encendido ? aColumna(hoyArgentina()) : null);
+    const cambios = {
+      encendidoDesde,
+      ...(encendido === undefined ? {} : { encendido }),
+      ...(respaldoUserId === undefined ? {} : { respaldoUserId }),
+      ...(agentesEncendido === undefined ? {} : { agentesEncendido }),
+    };
     await tx.fotofficeMiDiaAjustes.upsert({
       where: { workspaceId },
-      create: { workspaceId, encendido: datos.encendido, encendidoDesde, respaldoUserId: datos.respaldoUserId },
-      update: { encendido: datos.encendido, encendidoDesde, respaldoUserId: datos.respaldoUserId },
+      create: { workspaceId, ...cambios },
+      update: cambios,
     });
   });
   return { ok: true };

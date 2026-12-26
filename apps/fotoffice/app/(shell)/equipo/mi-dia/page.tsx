@@ -1,11 +1,19 @@
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { INFO_AGENTE } from "@/lib/agentes/catalogo";
+import { leerResponsables } from "@/lib/agentes/responsables";
 import { requireEquipo } from "@/lib/equipo/acceso";
 import { fechaLegible, horaParaCampo, hoyArgentina, NOMBRES_DIAS } from "@/lib/equipo/fechas";
 import { listarMiembros } from "@/lib/equipo/repositorio";
 import { contextoDeMiDia } from "@/lib/mi-dia/acceso";
 import { leerAjustesMiDia, listarTareasFijas, type TareaFija } from "@/lib/mi-dia/ajustes";
-import { cambiarRolAction, guardarAjustesMiDiaAction, guardarTareaFijaAction } from "./actions";
+import {
+  cambiarResponsableAction,
+  cambiarRolAction,
+  guardarAgentesEncendidoAction,
+  guardarAjustesMiDiaAction,
+  guardarTareaFijaAction,
+} from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -102,17 +110,18 @@ function CamposTareaFija({ t, personas, prefijo }: { t: Omit<TareaFija, "id"> & 
 
 /**
  * Equipo → «Mi día»: el interruptor, a quién va lo que no tiene a nadie, quién hace postventa y
- * estudio, y las tareas fijas de cada semana. Sólo dueño o administrador.
+ * estudio, el responsable de cada agente y las tareas fijas de cada semana. Sólo dueño o administrador.
  */
 export default async function MiDiaEquipoPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   const ctx = await requireEquipo();
   const miDia = await contextoDeMiDia();
   if (!miDia?.esAdmin || miDia.workspaceId !== ctx.workspaceId) redirect("/dashboard");
   const sp = await searchParams;
-  const [ajustes, tareas, miembros] = await Promise.all([
+  const [ajustes, tareas, miembros, responsables] = await Promise.all([
     leerAjustesMiDia(ctx.workspaceId),
     listarTareasFijas(ctx.workspaceId),
     listarMiembros(ctx.workspaceId),
+    leerResponsables(ctx.workspaceId),
   ]);
   const personas: Persona[] = miembros.map((m) => ({ userId: m.userId, nombre: m.nombre }));
 
@@ -170,6 +179,59 @@ export default async function MiDiaEquipoPage({ searchParams }: { searchParams: 
                 <OpcionesPersonas personas={personas} />
               </select>
             </div>
+            <button type="submit" className="fo-btn fo-btn-secondary text-sm">
+              Cambiar
+            </button>
+          </form>
+        ))}
+      </section>
+
+      <section className="fo-card space-y-4 p-5">
+        <div>
+          <h2 className="text-base font-semibold">Agentes</h2>
+          <p className="text-sm text-[var(--fo-muted)]">Quién responde por lo que propone cada agente y cuánto tiempo tiene para aprobarlo.</p>
+        </div>
+        <form action={guardarAgentesEncendidoAction} className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm font-medium">
+            <input type="checkbox" name="agentesEncendido" defaultChecked={ajustes.agentesEncendido} />
+            Agentes con responsable
+          </label>
+          <button type="submit" className="fo-btn fo-btn-secondary text-sm">
+            Guardar
+          </button>
+        </form>
+        {responsables.map((r) => (
+          <form key={r.agente} action={cambiarResponsableAction} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="agente" value={r.agente} />
+            <p className="min-w-64 text-sm font-medium">{INFO_AGENTE[r.agente].nombre}</p>
+            <div className="fo-field-stack">
+              <label className="fo-label" htmlFor={`agente-${r.agente}-persona`}>
+                Responsable
+              </label>
+              <select id={`agente-${r.agente}-persona`} name="userId" defaultValue={r.userId ?? ""} className="fo-input min-w-56">
+                <option value="">Daniel (como hoy)</option>
+                <OpcionesPersonas personas={personas} />
+              </select>
+            </div>
+            {r.agente === "SALUDOS" ? (
+              <p className="text-sm text-[var(--fo-muted)]">Vence el mismo día del saludo</p>
+            ) : (
+              <div className="fo-field-stack">
+                <label className="fo-label" htmlFor={`agente-${r.agente}-plazo`}>
+                  Plazo para aprobar (horas)
+                </label>
+                <input
+                  id={`agente-${r.agente}-plazo`}
+                  name="plazoHoras"
+                  type="number"
+                  min={1}
+                  max={168}
+                  step={1}
+                  defaultValue={r.plazoHoras ?? ""}
+                  className="fo-input w-32"
+                />
+              </div>
+            )}
             <button type="submit" className="fo-btn fo-btn-secondary text-sm">
               Cambiar
             </button>

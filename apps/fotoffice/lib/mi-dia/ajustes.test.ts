@@ -35,6 +35,7 @@ describe("guardarAjustesMiDia: el interruptor", () => {
       encendido: false,
       encendidoDesde: null,
       respaldoUserId: null,
+      agentesEncendido: false,
       roles: { POSTVENTA: null, ESTUDIO: null },
     });
   });
@@ -56,6 +57,14 @@ describe("guardarAjustesMiDia: el interruptor", () => {
   it("guardarlo apagado la primera vez no fija la fecha", async () => {
     await guardarAjustesMiDia(CTX, { encendido: false, respaldoUserId: 997 });
     expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: false, encendidoDesde: null, respaldoUserId: 997 });
+  });
+
+  it("guarda agentesEncendido sin tocar lo demás, y guardar lo demás no lo apaga", async () => {
+    await guardarAjustesMiDia(CTX, { encendido: true, respaldoUserId: 1 });
+    expect(await guardarAjustesMiDia(CTX, { agentesEncendido: true })).toEqual({ ok: true });
+    expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: true, encendidoDesde: "2026-12-22", respaldoUserId: 1, agentesEncendido: true });
+    await guardarAjustesMiDia(CTX, { encendido: false, respaldoUserId: null });
+    expect(await leerAjustesMiDia(WS)).toMatchObject({ encendido: false, agentesEncendido: true });
   });
 
   it("rechaza un respaldo que no es del espacio", async () => {
