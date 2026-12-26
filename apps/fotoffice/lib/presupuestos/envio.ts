@@ -28,6 +28,7 @@ import { resolverClaveDeEnlace, tokenDeVersion, urlDelPresupuesto, vencimientoDe
 import { diaEnBuenosAires, estadoEfectivo, textoDeFecha } from "./estados";
 import { fechaDelEvento } from "./evento";
 import { asegurarPlantillasPresupuesto } from "./plantillas";
+import { esFiestaEleccion, PAGO_FIESTA_ELECCION, vencimientoFiestaEleccion } from "./fiesta-eleccion";
 import { datosDeEnvio, numerarPresupuesto, pasarEstado } from "./presupuestos";
 import { sitioDelWorkspace, type SitioDelPresupuesto } from "./sitio";
 import { conCondicionesCobro, opcionesParaPresupuesto } from "@/lib/pedidos/opciones-pago";
@@ -332,17 +333,20 @@ async function enviarComo(
         const alternativas = alternativasGuardadas(borrador.totals);
         const vacia = alternativas.find((a) => itemsDeAlternativa(itemsDelBorrador, a.id).length === 0);
         if (vacia) throw new Corte(MENSAJES_ALTERNATIVAS.sinItems(vacia.nombre));
-        const envio = datosDeEnvio(ahora, ajustes);
+        // «Fiesta + Fotos a Elección»: un solo pago, hasta el vencimiento propio de ese paquete.
+        const soloFiesta = alternativas.length === 0 && esFiestaEleccion(itemsDelBorrador);
+        const venceFiesta = soloFiesta ? vencimientoFiestaEleccion(diaEnBuenosAires(ahora)) : null;
+        const envio = venceFiesta ? { validUntil: venceFiesta } : datosDeEnvio(ahora, ajustes);
         const token = tokenDeVersion(borrador.id, clave);
         // Opciones de pago congeladas sobre el total de la versión: las del presupuesto o, si nunca
         // se tocaron, las de la organización; sin ninguna, la de omisión (con la fecha del evento).
         // Etapa B: condiciones de cobro del perfil (IVA, seña, descuento por transferencia, política de
         // cancelación), congeladas junto a las opciones; las opciones van sobre el total con IVA.
-        const entradaPago = entradaGuardada(borrador.paymentOptions) ?? ajustes.opcionesPago;
-        const congelarSobre = (totalSinIva: number) => {
+        const entradaPago = entradaGuardada(borrador.paymentOptions) ?? (soloFiesta ? PAGO_FIESTA_ELECCION : ajustes.opcionesPago);
+        const congelarSobre = (totalSinIva: number, entrada = entradaPago) => {
           const cobro = condicionesDeCobro(extras, totalSinIva);
           return conCondicionesCobro(
-            opcionesParaPresupuesto({ paymentOptions: entradaPago }, cobro?.total ?? totalSinIva, fechaEvento, diaEnBuenosAires(ahora), ahora.toISOString()),
+            opcionesParaPresupuesto({ paymentOptions: entrada }, cobro?.total ?? totalSinIva, fechaEvento, diaEnBuenosAires(ahora), ahora.toISOString()),
             cobro,
           );
         };
@@ -350,7 +354,7 @@ async function enviarComo(
         // Con opciones: además, las de cada una sobre SU total (al aceptar se fija la elegida).
         const opciones =
           alternativas.length > 0
-            ? { ...congelarSobre(totalSinIva), porAlternativa: Object.fromEntries(alternativas.map((a) => [a.id, congelarSobre(a.totales.total)])) }
+            ? { ...congelarSobre(totalSinIva), porAlternativa: Object.fromEntries(alternativas.map((a) => [a.id, congelarSobre(a.totales.total, esFiestaEleccion(itemsDeAlternativa(itemsDelBorrador, a.id)) ? PAGO_FIESTA_ELECCION : entradaPago)])) }
             : congelarSobre(totalSinIva);
         const congelada = await congelarVersion(tx, {
           workspaceId, versionId: borrador.id, ahora, tokenHash: hashDeToken(token), tokenExpiresAt: vencimientoDelToken(envio.validUntil),

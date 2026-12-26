@@ -1,6 +1,7 @@
 import { defineTool, z, type BotTool } from "@repo/dnx-bot";
 import { DESTINOS, type Destino } from "./derivacion";
 import { prisma } from "@repo/db";
+import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import { precioDeLista } from "@/lib/presupuestos/lista-precios";
 import { listProducts } from "@/lib/sales/repository";
 import type { DatosPedidoBot, ResultadoPedidoBot } from "@/lib/impresiones/whatsapp-servidor";
@@ -22,6 +23,7 @@ import {
   instruccionDelPase,
   textoDeLaFecha,
   textoDePaquetes,
+  textoTodasLasFotos,
   type EventoConPortfolio,
 } from "./eventos-con-portfolio";
 import type { OcupacionDelDia, PaquetesDelEvento, Vendedora } from "./eventos-con-portfolio-servidor";
@@ -535,6 +537,17 @@ export function herramientasDeAtencion(
         const e = deEvento(evento);
         const p = await deps.paquetesDelEvento(workspaceId, e).catch(() => null);
         return { ok: true, message: textoDePaquetes(e, p?.paquetes ?? []) };
+      },
+    }),
+    defineTool({
+      name: "precio_de_todas_las_fotos",
+      description:
+        "XV y bodas, sólo para el paquete Fiesta + Fotos a Elección: cuánto sale comprar juntas TODAS las fotos de la fiesta en digital, además de las 40 incluidas. Depende de la fecha del evento (aaaa-mm-dd): si no la sabés, preguntala antes. No calcules vos ese precio.",
+      input: z.object({ evento: EVENTO, fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
+      kind: "read",
+      run: async ({ evento, fecha }) => {
+        const p = await deps.paquetesDelEvento(workspaceId, deEvento(evento)).catch(() => null);
+        return { ok: true, message: textoTodasLasFotos(p?.paquetes ?? [], fecha, diaEnBuenosAires(new Date())) };
       },
     }),
     defineTool({
