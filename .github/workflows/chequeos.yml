@@ -211,6 +211,9 @@ jobs:
       - name: Pruebas de los frenos de gasto en Amazon
         run: pnpm --filter compramelafoto test:aws-costos
 
+      - name: Pruebas de las visitas del álbum
+        run: pnpm --filter compramelafoto test:visitas-album
+
       - name: Pruebas de la bandeja de correos recibidos
         run: pnpm --filter compramelafoto test:correos-recibidos
 
