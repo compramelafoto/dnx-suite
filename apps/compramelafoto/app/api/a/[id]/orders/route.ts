@@ -55,6 +55,11 @@ import { desviarAlPilotoSiCorresponde } from "@/lib/split-1n-piloto/desvio";
 import { leerMarcaPiloto } from "@/lib/split-1n-piloto/snapshot";
 import { esPedidoDeCarrito, opcionesPedidoDeCarrito } from "@/lib/split-1n-carrito-evento/pedido-interno";
 import { leerMarcaGrupo } from "@/lib/split-1n-carrito-evento/marca";
+import {
+  avisarCompraSinCobro,
+  COMPRA_SIN_COBRO_ERROR,
+  puedeCobrarPorPiloto,
+} from "@/lib/mercadopago/aviso-compra-sin-cobro";
 import { shouldUseIntlFlow, intlBlockMessage } from "@/lib/international/intl-order";
 import { createIntlAlbumOrder } from "@/lib/international/intl-order-service";
 import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-preference";
@@ -708,6 +713,28 @@ export async function POST(
       eventId: album?.eventId ?? null,
     });
 
+    // Sin nadie que pueda cobrar no se arma el pedido: quedaba pendiente para siempre y el
+    // comprador volvía a intentarlo. El carrito de evento cobra aparte, en su propia página.
+    const frenarSiNadiePuedeCobrar = async (): Promise<NextResponse | null> => {
+      if (mpCredsPrecheck.ok || coveredByVoucher || pagoSimulado) return null;
+      const esOrganizador = mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED";
+      if (!esOrganizador) {
+        if (carritoEvento) return null;
+        if (await puedeCobrarPorPiloto(albumId, album?.userId ?? null)) return null;
+      }
+      await avisarCompraSinCobro({
+        albumId,
+        photographerUserId: album?.userId ?? null,
+        eventId: album?.eventId ?? null,
+        code: mpCredsPrecheck.code,
+        buyer: { email: normalizedBuyerEmail, name: trimmedBuyerName, phone: rawBuyerPhone || null },
+      });
+      return NextResponse.json(
+        { error: COMPRA_SIN_COBRO_ERROR, code: mpCredsPrecheck.code },
+        { status: 409 }
+      );
+    };
+
     const orderItemsSignature = buildOrderItemsSignature(orderItemsData);
     const recentThreshold = new Date(Date.now() - 10 * 60 * 1000);
     // Con canje no se reutiliza un pedido anterior: el combo se reserva para el pedido nuevo.
@@ -765,19 +792,8 @@ export async function POST(
       return candidateSignature === orderItemsSignature;
     });
     if (reusableOrder) {
-      if (
-        !reusableOrder.mpInitPoint &&
-        !mpCredsPrecheck.ok &&
-        mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED"
-      ) {
-        return NextResponse.json(
-          {
-            error: mpCredsPrecheck.error,
-            code: mpCredsPrecheck.code,
-          },
-          { status: 400 }
-        );
-      }
+      const frenado = reusableOrder.mpInitPoint ? null : await frenarSiNadiePuedeCobrar();
+      if (frenado) return frenado;
       await aplicarRegaloPorImpresa(req, {
         orderId: reusableOrder.id,
         albumId,
@@ -816,20 +832,8 @@ export async function POST(
       );
     }
 
-    if (
-      !coveredByVoucher &&
-      !pagoSimulado &&
-      !mpCredsPrecheck.ok &&
-      mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED"
-    ) {
-      return NextResponse.json(
-        {
-          error: mpCredsPrecheck.error,
-          code: mpCredsPrecheck.code,
-        },
-        { status: 400 }
-      );
-    }
+    const frenado = await frenarSiNadiePuedeCobrar();
+    if (frenado) return frenado;
 
     if (idempotencyKey) {
       baseData.preCompraPaymentRef = idempotencyKey;

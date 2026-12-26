@@ -18,6 +18,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: [
+      "lib/mercadopago/aviso-compra-sin-cobro.test.ts",
       "lib/album-packs/album-pack-order-payable.test.ts",
       "lib/album-packs/album-pack-cart-storage.test.ts",
       "lib/mercadopago/duplicate-album-order-payment-rules.test.ts",
