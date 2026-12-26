@@ -140,7 +140,8 @@ export function decide(doc: ParsedDoc, entries: EntryLite[]): Decision {
     if (estimate) return { type: "update", entryId: estimate.id, changes: changesFor(estimate, doc, { replaceAmount: true }) };
   }
 
-  const twin = samePeriod.find((e) => e.invoiceNumber === null && sameMoney(e, doc));
+  // El resumen mensual de AWS no trae número: si ese mes ya tiene un gasto del mismo importe, es ése.
+  const twin = samePeriod.find((e) => (e.invoiceNumber === null || (!inv && doc.kind === "FACTURA")) && sameMoney(e, doc));
   if (twin) return { type: "update", entryId: twin.id, changes: changesFor(twin, doc, { replaceAmount: false }) };
 
   const manual = samePeriod.find((e) => e.invoiceNumber === null && e.source !== "MAIL");
