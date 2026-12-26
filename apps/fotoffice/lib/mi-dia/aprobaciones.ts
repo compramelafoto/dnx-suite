@@ -176,12 +176,12 @@ export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<Item
     .sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
 }
 
-/** Lo vencido de los agentes que tienen responsable (con su nombre). */
+/** Lo vencido de los agentes que tienen responsable (con su nombre), lo que venció último primero. */
 export async function aprobacionesVencidas(workspaceId: string, ahora: Date): Promise<ItemAprobacion[]> {
   return (await pendientesDelEspacio(workspaceId, ahora))
     .filter(({ item, responsableUserId }) => item.vencida && responsableUserId !== null)
     .map(({ item }) => item)
-    .sort((a, b) => a.venceEn.localeCompare(b.venceEn));
+    .sort((a, b) => b.venceEn.localeCompare(a.venceEn));
 }
 
 export async function contarAprobaciones(d: QuienAprueba, ahora: Date): Promise<number> {

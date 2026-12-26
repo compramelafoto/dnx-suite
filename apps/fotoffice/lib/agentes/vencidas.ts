@@ -13,8 +13,15 @@ import { refHilo, refModelo, tecladoModelo, tecladoRespuesta } from "./vendedor/
 /**
  * Lo que se venció sin aprobar le llega a Daniel, una sola vez, con los mismos botones que tenía
  * la responsable. Lo de un agente sin responsable no se avisa: ya le había llegado a él.
- * Lo corre el cron de «Mi día».
+ * Para no mandar una ráfaga: sólo lo vencido en las últimas 24 horas (lo más viejo queda en su
+ * «Mi día»), hasta 5 por corrida y nunca de noche. Lo corre el cron de «Mi día».
  */
+
+const VENTANA_MS = 24 * 3_600_000;
+export const AVISOS_POR_CORRIDA = 5;
+/** Se avisa de 8:00 a 20:59, hora argentina (en minutos desde la medianoche). */
+const DESDE_MINUTO = 8 * 60;
+const HASTA_MINUTO = 21 * 60;
 
 /** Con qué `refId` se anota (el mismo de la propuesta) y qué botones lleva. */
 function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTelegram } {
@@ -40,14 +47,21 @@ export async function avisarVencidas(workspaceId: string, ahora: Date, deps: { t
   const total = { avisadas: 0 };
   // El bot de agentes vive en el espacio de los agentes: lo de otro espacio queda en su «Mi día».
   if (workspaceId !== espacioDeLosAgentes()) return total;
-  const vencidas = await aprobacionesVencidas(workspaceId, ahora);
+  const { minuto } = diaYMinuto(ahora);
+  if (minuto < DESDE_MINUTO || minuto >= HASTA_MINUTO) return total;
+  const vencidas = (await aprobacionesVencidas(workspaceId, ahora)).filter((i) => new Date(i.venceEn).getTime() > ahora.getTime() - VENTANA_MS);
   if (vencidas.length === 0) return total;
   const destino = await destinoAgentes();
   if (!destino) return total;
 
   for (const item of vencidas) {
+    if (total.avisadas >= AVISOS_POR_CORRIDA) break;
     const { refId, teclado } = deQuienEs(item);
-    const yaAvisada = await prisma.fotofficeAgenteMensaje.findFirst({ where: { agente: item.agente, refId, tipo: "VENCIDA" }, select: { id: true } });
+    // Un aviso anterior a lo que hoy espera (un hilo que volvió a esperar) no cuenta.
+    const yaAvisada = await prisma.fotofficeAgenteMensaje.findFirst({
+      where: { agente: item.agente, refId, tipo: "VENCIDA", creadoEn: { gt: new Date(item.creadaEn) } },
+      select: { id: true },
+    });
     if (yaAvisada) continue;
     const texto = `⏰ Se venció sin aprobar: ${escaparHtml(item.titulo)} (de ${escaparHtml(item.responsableNombre!)}, vencía el ${cuando(item.venceEn)}).`;
     const m = await mandarMensaje(destino.token, destino.chatId, texto, teclado, deps.telegram);

@@ -17,6 +17,8 @@ const WS = "ws-1";
 const ar = (s: string) => new Date(`${s}-03:00`);
 // La nota se crea el 25/12 a las 14:00 y con 24 horas de plazo vence el 26/12 a las 14:00.
 const AHORA = ar("2026-12-26T18:00:00");
+// Con las 48 horas del Vendedor, un hilo que espera desde acá vence el 26/12 a las 10:00.
+const HILO_ESPERA = ar("2026-12-24T10:00:00");
 const SABI = 40;
 const CAMI = 20;
 
@@ -29,7 +31,7 @@ const telegram = {
     return Response.json({ ok: true, result: { message_id: 100 + enviados.length } });
   }) as unknown as typeof fetch,
 };
-const avisar = (ws = WS) => avisarVencidas(ws, AHORA, { telegram });
+const avisar = (ws = WS, ahora = AHORA) => avisarVencidas(ws, ahora, { telegram });
 
 function sembrar(agentesEncendido = true) {
   B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: 2, agentesEncendido });
@@ -50,10 +52,15 @@ beforeEach(() => {
   B.vaciar();
   enviados = [];
   falla = false;
+  // El registro de cada aviso toma la hora del reloj: se fija para compararla con la de lo propuesto.
+  vi.useFakeTimers({ toFake: ["Date"], now: AHORA });
   vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
   vi.stubEnv(VARIABLE_TOKEN_AGENTES, TOKEN);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
 
 describe("avisarVencidas", () => {
   it("una nota vencida de Sabi llega una vez a Daniel, con los botones del Periodista", async () => {
@@ -79,8 +86,8 @@ describe("avisarVencidas", () => {
     responsable("VENDEDOR", SABI);
     responsable("SALUDOS", CAMI);
     B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club Rosario" });
-    B.agregar("dnxVendedorModelo", { id: "modelo01", grupo: "FOTOCLUB", asunto: "Una propuesta", cuerpo: "x", indicaciones: "", landing: "x", creadoEn: ar("2026-12-01T10:00:00") });
-    B.agregar("dnxVendedorHilo", { id: "hilo0001", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", propuesta: null, actualizadoEn: ar("2026-12-02T10:00:00") });
+    B.agregar("dnxVendedorModelo", { id: "modelo01", grupo: "FOTOCLUB", asunto: "Una propuesta", cuerpo: "x", indicaciones: "", landing: "x", creadoEn: ar("2026-12-24T11:00:00") });
+    B.agregar("dnxVendedorHilo", { id: "hilo0001", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", propuesta: null, actualizadoEn: HILO_ESPERA });
     B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Martina", lastName: "Ruiz", businessName: null });
     B.agregar("fotofficeSaludo", { id: "saludo01", workspaceId: WS, proyectoId: "p", clientId: "cl1", anio: 2026, tipo: "XV", texto: "¡Feliz!", fechaEvento: AHORA, venceEn: ar("2026-12-25T23:59:59") });
 
@@ -140,5 +147,52 @@ describe("avisarVencidas", () => {
     falla = false;
     expect(await avisar()).toEqual({ avisadas: 1 });
     log.mockRestore();
+  });
+
+  it("lo que venció hace más de 24 horas ya no se avisa (queda en el «Mi día» del respaldo)", async () => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    // Venció hace 30 horas.
+    nota("vieja001", ar("2026-12-24T12:00:00"));
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("manda hasta 5 por corrida, las que vencieron último primero, y el resto en la siguiente", async () => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    for (let h = 1; h <= 7; h++) nota(`propuesta${h}`, ar(`2026-12-25T0${h}:00:00`));
+    expect(await avisar()).toEqual({ avisadas: 5 });
+    expect(B.datos.fotofficeAgenteMensaje.map((m) => m.refId)).toEqual(["propuesta7", "propuesta6", "propuesta5", "propuesta4", "propuesta3"]);
+    expect(await avisar()).toEqual({ avisadas: 2 });
+    expect(B.datos.fotofficeAgenteMensaje.slice(5).map((m) => m.refId)).toEqual(["propuesta2", "propuesta1"]);
+    expect(await avisar()).toEqual({ avisadas: 0 });
+  });
+
+  it.each(["2026-12-26T21:00:00", "2026-12-26T23:00:00", "2026-12-27T07:59:00"])("de noche (%s) no sale nada", async (hora) => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    nota("propuesta1");
+    expect(await avisar(WS, ar(hora))).toEqual({ avisadas: 0 });
+    expect(enviados).toEqual([]);
+  });
+
+  it("lo que venció de noche sale a la mañana", async () => {
+    sembrar();
+    responsable("PERIODISTA", SABI);
+    // Vence el 26/12 a las 22:30.
+    nota("propuesta1", ar("2026-12-25T22:30:00"));
+    expect(await avisar(WS, ar("2026-12-26T23:00:00"))).toEqual({ avisadas: 0 });
+    expect(await avisar(WS, ar("2026-12-27T08:15:00"))).toEqual({ avisadas: 1 });
+  });
+
+  it("un hilo que se había avisado y volvió a esperar se avisa de nuevo", async () => {
+    sembrar();
+    responsable("VENDEDOR", SABI);
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "VENDEDOR", refId: "hilo:hilo0001", chatId: "555", messageId: 1, tipo: "VENCIDA", creadoEn: ar("2026-12-20T10:00:00") });
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club Rosario" });
+    B.agregar("dnxVendedorHilo", { id: "hilo0001", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", propuesta: { texto: "Hola" }, actualizadoEn: HILO_ESPERA });
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    expect(await avisar()).toEqual({ avisadas: 0 });
   });
 });
