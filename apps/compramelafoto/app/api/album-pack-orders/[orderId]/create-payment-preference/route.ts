@@ -16,6 +16,7 @@ import { scheduleCheckoutFeeShadowCompare } from "@/lib/pricing/checkout-fee-sha
 import { applyAndPersistSellerReferralDiscount } from "@/lib/referral/referral-marketplace-fee";
 import { buildAlbumOrderMercadoPagoMarketplaceFeeWithEventOrganizer } from "@/lib/event-organizer-commission-mp-checkout";
 import { resolveAlbumOrderMercadoPagoCredentials } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
+import { avisarCompraSinCobro, COMPRA_SIN_COBRO_ERROR } from "@/lib/mercadopago/aviso-compra-sin-cobro";
 import { buildMercadoPagoUnauthorizedRefresher } from "@/lib/mercadopago/mp-oauth-token-refresh";
 import { checkAlbumPackOrderPayable } from "@/lib/album-packs/album-pack-order-payable";
 import { readAlbumPackCartDraftIdsFromSnapshot } from "@/lib/album-packs/album-pack-cart-payment-ref";
@@ -191,8 +192,15 @@ export async function POST(
       eventId: album?.eventId ?? null,
     });
     if (!mpCreds.ok) {
+      await avisarCompraSinCobro({
+        albumId: order.albumId,
+        photographerUserId: album?.userId ?? null,
+        eventId: album?.eventId ?? null,
+        code: mpCreds.code,
+        buyer: { email: order.buyerEmail },
+      });
       return NextResponse.json(
-        { error: mpCreds.error, code: mpCreds.code },
+        { error: COMPRA_SIN_COBRO_ERROR, code: mpCreds.code },
         { status: 400 }
       );
     }
