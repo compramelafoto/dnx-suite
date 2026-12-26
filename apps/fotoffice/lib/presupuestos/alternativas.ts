@@ -24,7 +24,7 @@ import type { Descuento, ItemPresupuesto, ResultadoValidacion } from "./constant
 import { costosDeVersion, type CostoDeCatalogo, type CostosVersion } from "./costos";
 import { calcularTotales, type TotalesPresupuesto } from "./totales";
 
-export const MAX_ALTERNATIVAS = 4;
+export const MAX_ALTERNATIVAS = 5;
 export const MAX_NOMBRE_ALTERNATIVA = 60;
 export const MAX_DESCRIPCION_ALTERNATIVA = 300;
 const CLAVE_VALIDA = /^[A-Za-z0-9_-]{1,64}$/;

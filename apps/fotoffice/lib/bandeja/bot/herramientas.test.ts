@@ -420,7 +420,7 @@ describe("herramientasDeAtencion en un chat de Instagram", () => {
     const { tools } = herramientasDeAtencion("w1", {}, IG);
     expect(tools.map((t) => t.name)).toEqual([
       "buscar_productos", "info_compramelafoto", "cursos_del_estudio", "datos_del_estudio", "presentacion_xv", "preparar_presupuesto",
-      "fecha_disponible", "paquetes_del_evento", "enviar_cotizacion_del_paquete", "pasar_a_persona", "no_responder",
+      "fecha_disponible", "paquetes_del_evento", "precio_de_todas_las_fotos", "enviar_cotizacion_del_paquete", "pasar_a_persona", "no_responder",
     ]);
   });
 

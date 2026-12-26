@@ -49,9 +49,10 @@ describe("validar opciones", () => {
     expect(validarAlternativas([])).toEqual({ ok: true, valor: [] });
   });
 
-  it("hasta 4, con nombre, sin nombres repetidos y una sola «más elegida»", () => {
-    const cinco = [1, 2, 3, 4, 5].map((n) => ({ id: `a${n}`, nombre: `Opción ${n}` }));
-    expect(validarAlternativas(cinco)).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.maximo });
+  it("hasta 5, con nombre, sin nombres repetidos y una sola «más elegida»", () => {
+    const seis = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `a${n}`, nombre: `Opción ${n}` }));
+    expect(validarAlternativas(seis.slice(0, 5)).ok).toBe(true);
+    expect(validarAlternativas(seis)).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.maximo });
     expect(validarAlternativas([{ id: "a", nombre: "  " }])).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.nombre });
     expect(validarAlternativas([{ id: "a", nombre: "Básico" }, { id: "b", nombre: "básico" }])).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.repetida });
     expect(validarAlternativas([{ id: "a", nombre: "A", masElegida: true }, { id: "b", nombre: "B", masElegida: true }])).toEqual({
@@ -184,7 +185,7 @@ describe("operaciones del editor", () => {
   let n = 0;
   const clave = () => `k${++n}`;
 
-  it("la primera vez arma dos opciones: la 1 con lo que había y la 2 vacía; hasta 4", () => {
+  it("la primera vez arma dos opciones: la 1 con lo que había y la 2 vacía; hasta 5", () => {
     const e = agregarAlternativa({ alternativas: [], items: [item("a", 1)] }, clave);
     expect(e.alternativas.map((a) => a.nombre)).toEqual(["Opción 1", "Opción 2"]);
     expect(e.items[0]!.alternativaId).toBe(e.alternativas[0]!.id);
@@ -192,7 +193,9 @@ describe("operaciones del editor", () => {
     const tres = agregarAlternativa(e, clave);
     const cuatro = agregarAlternativa(tres, clave);
     expect(cuatro.alternativas.map((a) => a.nombre)).toEqual(["Opción 1", "Opción 2", "Opción 3", "Opción 4"]);
-    expect(agregarAlternativa(cuatro, clave).nueva).toBeNull();
+    const cinco = agregarAlternativa(cuatro, clave);
+    expect(cinco.alternativas).toHaveLength(5);
+    expect(agregarAlternativa(cinco, clave).nueva).toBeNull();
   });
 
   it("borrar una opción se lleva sus ítems; si queda una, vuelve a ser un presupuesto común", () => {

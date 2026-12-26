@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ITEM_FIESTA_ELECCION } from "./fiesta-eleccion";
 import type { OutboundEmail, SendOutcome } from "@/lib/communications/send-email";
 
 /**
@@ -212,6 +213,24 @@ describe("presupuesto con opciones, de punta a punta", () => {
     const v = B.datos.fotofficePresupuestoVersion.find((x) => x.presupuestoId === r.presupuestoId)!;
     expect((v.items as { id: string; alternativaId?: string }[]).find((i) => i.id === "bot")?.alternativaId).toBe("premium");
     expect((v.totals as { alternativas: unknown[] }).alternativas).toHaveLength(2);
+  });
+});
+
+describe("Fiesta + Fotos a Elección", () => {
+  it("la cotización sale con un solo pago, sin descuento ni cuotas, y vence el 15/01/2027", async () => {
+    const { versionId, presupuestoId } = await enviado({ items: [{ ...itemLista("f", 350_000), nombre: ITEM_FIESTA_ELECCION }] });
+    const pago = version(versionId).paymentOptions as { cash: { cashPrice: number; discountPercent: number }; installmentPlans: unknown[] };
+    expect(pago.cash).toMatchObject({ cashPrice: 350_000, discountPercent: 0 });
+    expect(pago.installmentPlans).toEqual([]);
+    expect(B.datos.fotofficePresupuesto.find((p) => p.id === presupuestoId)!.validUntil).toEqual(new Date("2027-01-15T00:00:00.000Z"));
+  });
+
+  it("como una opción más: sólo ella va en un solo pago; las otras siguen con las de la organización", async () => {
+    const items = ITEMS.map((i) => ((i as { alternativaId?: string }).alternativaId === "basico" ? { ...i, nombre: ITEM_FIESTA_ELECCION } : i));
+    const { versionId } = await enviado({ items, alternativas: ALTERNATIVAS });
+    const { porAlternativa } = version(versionId).paymentOptions as { porAlternativa: Record<string, { installmentPlans: unknown[] }> };
+    expect(porAlternativa.basico!.installmentPlans).toEqual([]);
+    expect(porAlternativa.premium!.installmentPlans.length).toBeGreaterThan(0);
   });
 });
 

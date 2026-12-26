@@ -14,7 +14,7 @@ import { asignarAVentas, enviarComoBot, marcarDisponible, pasarAPersona } from "
 import { guiaDeAtencion, situacionDeAtencion } from "./guia";
 import { herramientasDeAtencion, type DepsAtencion } from "./herramientas";
 import { archivoDeMensaje, PENDIENTE_MAXIMO_MS } from "../archivo-de-mensaje";
-import { historialParaElBot } from "./historial";
+import { historialParaElBot, mensajeAnteriorALaPausa } from "./historial";
 import type { NoCliente } from "./aviso-no-cliente";
 import { botEncendido } from "./interruptor";
 import { registrarUsoWa, usoWa } from "./uso";
@@ -207,6 +207,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   const posiblesComprobantes = archivosParaComprobante(leidos);
   const h = historialParaElBot(leidos.reverse(), undefined, ahora());
   if (!h) return "nada";
+  const mensajeAnterior = mensajeAnteriorALaPausa(leidos);
 
   const plataforma = plataformaDe(workspaceId);
   const ultimoMensajeId = antes.id;
@@ -274,7 +275,7 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
       model: cfg.model,
       effort: cfg.effort,
       systemGuide: guiaDeAtencion(),
-      situation: situacionDeAtencion({ estudio, cliente: chat.nombre, ahora: ahora(), presupuestoEnPreparacion: enPreparacion, formularioDeMeta, ...(canal === "INSTAGRAM" ? { canal } : {}) }),
+      situation: situacionDeAtencion({ estudio, cliente: chat.nombre, ahora: ahora(), presupuestoEnPreparacion: enPreparacion, formularioDeMeta, mensajeAnterior, ...(canal === "INSTAGRAM" ? { canal } : {}) }),
       tools,
       actor: { userId: 0, role: "CLIENTE_WHATSAPP", email: "", name: chat.nombre },
       history: h.history,
@@ -317,7 +318,9 @@ async function turno(chatId: string, deps: DepsResponder): Promise<SalidaBot> {
   const texto = textoFinal(result.appended);
   if (result.outcome !== "ok" || !texto) return fallar(`turno_${result.outcome}`, result.outcome);
 
-  const sueltas = cifrasNoRespaldadas(texto, cifrasRespaldadasEnAtencion(h.history, result.appended, texto));
+  // Los importes de ese mensaje anterior también valen: ya se los dijimos nosotros.
+  const dicho = mensajeAnterior ? [{ role: "assistant" as const, content: mensajeAnterior }, ...h.history] : h.history;
+  const sueltas = cifrasNoRespaldadas(texto, cifrasRespaldadasEnAtencion(dicho, result.appended, texto));
   if (sueltas.length > 0) return fallar("cifra_no_respaldada", sueltas.join(", "));
 
   const pase = paseAVentas();

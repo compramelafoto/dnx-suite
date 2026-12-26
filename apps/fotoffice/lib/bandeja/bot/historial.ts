@@ -79,6 +79,39 @@ export function charlaActual(mensajes: readonly MensajeChat[]): readonly Mensaje
   return mensajes.slice(desde);
 }
 
+/** Hasta cuándo una respuesta puede ser a lo último que le escribimos. */
+const RESPUESTA_TARDIA_MS = 30 * 24 * 3_600_000;
+const MAX_MENSAJE_ANTERIOR = 1_500;
+
+/**
+ * Lo último que le escribimos nosotros justo antes de una pausa de más de 24 h, si la charla actual
+ * empieza con el cliente: probablemente contesta a eso ("sí, me interesa" dos días después de una
+ * propuesta). `charlaActual` lo deja afuera. null si no hay, si el chat se marcó como resuelto en el
+ * medio, si lo último lo había escrito el cliente o si pasaron más de 30 días.
+ */
+export function mensajeAnteriorALaPausa(mensajes: readonly MensajeChat[]): string | null {
+  const corte = mensajes.length - charlaActual(mensajes).length;
+  const primero = mensajes.slice(corte).find((m) => m.direccion === "ENTRANTE" || m.direccion === "SALIENTE");
+  if (corte === 0 || primero?.direccion !== "ENTRANTE") return null;
+  const partes: string[] = [];
+  let proximo = primero.createdAt;
+  for (let i = corte - 1; i >= 0; i--) {
+    const m = mensajes[i];
+    if (m.direccion === "SISTEMA" || m.autor === "SISTEMA") {
+      if (/como resuelto/i.test(m.texto ?? "")) break;
+      continue;
+    }
+    if (m.direccion === "NOTA") continue;
+    if (m.direccion !== "SALIENTE" || !m.createdAt || !proximo) break;
+    const salto = proximo.getTime() - m.createdAt.getTime();
+    if (salto > (partes.length === 0 ? RESPUESTA_TARDIA_MS : PAUSA_CHARLA_NUEVA_MS)) break;
+    const t = m.texto?.trim();
+    if (t) partes.unshift(t);
+    proximo = m.createdAt;
+  }
+  return partes.length > 0 ? partes.join("\n").slice(-MAX_MENSAJE_ANTERIOR) : null;
+}
+
 /**
  * `userText`: el bloque final del cliente (lo que hay que responder). `history`: lo anterior, que
  * siempre empieza con el cliente y alterna. `null` si lo último no es del cliente.
