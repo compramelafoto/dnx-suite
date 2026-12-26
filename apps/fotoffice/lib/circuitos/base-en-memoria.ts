@@ -105,6 +105,8 @@ const TABLAS = [
   "fotofficeMiDiaAjustes", "fotofficeRolEquipo", "fotofficeTareaFija", "fotofficePuntoRecepcion",
   // Lo que además lee la pantalla: cómo saludar a la persona y si conectó su Telegram.
   "fotofficeEquipoFicha", "fotofficeTelegramPersona",
+  // «Mi día» (etapa 3): agentes con persona responsable.
+  "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -166,7 +168,12 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     days: 0, required: false, ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null,
   }),
   fotofficeLossReason: () => ({ order: 0, isActive: true }),
-  fotofficeMiDiaAjustes: () => ({ encendido: false, encendidoDesde: null, respaldoUserId: null, updatedAt: new Date() }),
+  fotofficeMiDiaAjustes: () => ({ encendido: false, encendidoDesde: null, respaldoUserId: null, agentesEncendido: false, updatedAt: new Date() }),
+  fotofficeAgenteResponsable: () => ({ userId: null, plazoHoras: null, updatedAt: new Date() }),
+  fotofficeAgenteMensaje: () => ({ creadoEn: new Date() }),
+  fotofficeSaludo: () => ({
+    estado: "PENDIENTE", correcciones: 0, correccionesPedidas: [], creadoEn: new Date(), resueltoEn: null, resueltoPor: null,
+  }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
@@ -530,6 +537,9 @@ export function crearBaseEnMemoria() {
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
     fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
+    fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
+    fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
+    fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.

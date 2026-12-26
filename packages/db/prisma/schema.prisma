@@ -8001,6 +8001,9 @@ model Workspace {
   fotofficeTareasFijas           FotofficeTareaFija[]
   fotofficeTelegramPersonas      FotofficeTelegramPersona[]
   fotofficeMiDiaResumenes        FotofficeMiDiaResumen[]
+  fotofficeAgentesResponsables   FotofficeAgenteResponsable[]
+  fotofficeAgentesMensajes       FotofficeAgenteMensaje[]
+  fotofficeSaludos               FotofficeSaludo[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -31725,6 +31728,8 @@ model FotofficeMiDiaAjustes {
   encendidoDesde DateTime? @db.Date
   /// A quién va lo que no tiene a nadie asignado (User.id, sin relación).
   respaldoUserId Int?
+  /// Interruptor de los agentes con persona responsable (etapa 3).
+  agentesEncendido Boolean @default(false)
   updatedAt      DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -31802,4 +31807,70 @@ model FotofficeMiDiaResumen {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId, fecha])
+}
+
+// ─── FOTOFFICE · «Mi día», etapa 3: agentes con persona responsable ─────────────────────────────
+
+/// Quién responde por cada agente en un espacio, y en cuánto tiempo.
+model FotofficeAgenteResponsable {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// PERIODISTA | VENDEDOR | SALUDOS
+  agente      String
+  /// User.id, sin relación. Nulo = sin responsable asignado.
+  userId      Int?
+  /// Horas para resolver; nulo = el plazo por omisión del agente.
+  plazoHoras  Int?
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, agente])
+}
+
+/// Cada mensaje de Telegram que mandó un agente, para saber de qué trata una respuesta citada.
+model FotofficeAgenteMensaje {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// PERIODISTA | VENDEDOR | SALUDOS
+  agente      String
+  /// Id de lo que se propone (sin relación: la tabla depende del agente).
+  refId       String
+  chatId      String
+  messageId   Int
+  /// PROPUESTA | VENCIDA
+  tipo        String
+  creadoEn    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, messageId])
+  @@index([agente, refId, tipo])
+}
+
+/// El saludo propuesto por un aniversario de boda o un cumpleaños de XV.
+model FotofficeSaludo {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  proyectoId          String
+  clientId            String
+  fechaEvento         DateTime  @db.Date
+  /// El año del saludo.
+  anio                Int
+  /// BODA | XV
+  tipo                String
+  texto               String
+  /// PENDIENTE | APROBADO | DESCARTADO
+  estado              String    @default("PENDIENTE")
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  venceEn             DateTime
+  creadoEn            DateTime  @default(now())
+  resueltoEn          DateTime?
+  /// User.id, sin relación.
+  resueltoPor         Int?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, clientId, fechaEvento, anio])
 }
