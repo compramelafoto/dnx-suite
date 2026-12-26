@@ -66,7 +66,7 @@ describe("aprobacionesDe", () => {
     nota("publicada", 1, { estado: "PUBLICADA" });
     expect(await de(SABI)).toEqual([
       {
-        agente: "PERIODISTA", tipo: "NOTA", id: "n1", titulo: "Nota n1", detalle: "Novedades", creadaEn: hace(1).toISOString(),
+        agente: "PERIODISTA", tipo: "NOTA", id: "n1", titulo: "Nota n1", detalle: "Novedades", contenido: null, enlace: null, creadaEn: hace(1).toISOString(),
         venceEn: new Date(hace(1).getTime() + 24 * HORA).toISOString(), vencida: false, responsableNombre: "Sabina",
       },
     ]);
@@ -158,6 +158,41 @@ describe("aprobacionesDe", () => {
     nota("n1");
     expect(await contarAprobaciones({ workspaceId: WS, userId: SABI, respaldoUserId: DANIEL }, AHORA)).toBe(1);
     expect(await contarAprobaciones({ workspaceId: WS, userId: CAMI, respaldoUserId: DANIEL }, AHORA)).toBe(0);
+  });
+});
+
+describe("aprobacionesDe: lo que de verdad va a salir", () => {
+  it("nota: la bajada y el enlace al borrador del blog", async () => {
+    sembrar();
+    nota("n1", 1, { blogPostId: 45, datos: { motivo: "CRON", nota: { titulo: "Nota", bajada: "El resumen de la nota." } } });
+    expect((await de(DANIEL))[0]).toMatchObject({ contenido: "El resumen de la nota.", enlace: "/website/blog/45" });
+  });
+
+  it("saludo: el texto del saludo", async () => {
+    sembrar();
+    responsable("SALUDOS", CAMI);
+    saludo("s1", ar("2026-12-22T23:59:59"));
+    expect((await de(CAMI))[0]).toMatchObject({ contenido: "¡Feliz aniversario!", enlace: null });
+  });
+
+  it("modelo: asunto y cuerpo; respuesta: el texto propuesto, con sus saltos de línea", async () => {
+    sembrar();
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club" });
+    B.agregar("dnxVendedorModelo", { id: "mo1", grupo: "FOTOCLUB", asunto: "Una propuesta", cuerpo: "Hola.\n\nTe cuento.", indicaciones: "", landing: "x", creadoEn: hace(1) });
+    B.agregar("dnxVendedorHilo", {
+      id: "h1", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", actualizadoEn: hace(3),
+      borrador: { asunto: "No es esto", cuerpo: "Tampoco" }, propuesta: { texto: "Gracias por escribir.\nSaludos.", entranteId: "e1" },
+    });
+    const porId = new Map((await de(DANIEL)).map((i) => [i.id, i]));
+    expect(porId.get("mo1")).toMatchObject({ contenido: "Asunto: Una propuesta\n\nHola.\n\nTe cuento.", enlace: null });
+    expect(porId.get("h1")).toMatchObject({ contenido: "Gracias por escribir.\nSaludos.", enlace: null });
+  });
+
+  it("respuesta sin texto propuesto: no hay contenido (no hay nada para enviar)", async () => {
+    sembrar();
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club" });
+    B.agregar("dnxVendedorHilo", { id: "h1", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", actualizadoEn: hace(3) });
+    expect((await de(DANIEL))[0]!.contenido).toBeNull();
   });
 });
 

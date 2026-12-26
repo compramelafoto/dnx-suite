@@ -146,6 +146,20 @@ describe("resolverAprobacion: nota del Periodista", () => {
     expect(api.llamadas).toEqual([]);
   });
 
+  it("pendiente y de otra persona: «no está a tu cargo», nunca «ya estaba resuelta»", async () => {
+    nota();
+    B.agregar("fotofficeAgenteResponsable", { id: "r3", workspaceId: WS, agente: "VENDEDOR", userId: SABI, plazoHoras: null });
+    B.agregar("fotofficeAgenteResponsable", { id: "r4", workspaceId: WS, agente: "SALUDOS", userId: SABI, plazoHoras: null });
+    B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club" });
+    B.agregar("dnxVendedorModelo", { id: "mo1", grupo: "FOTOCLUB", asunto: "P", cuerpo: "x", indicaciones: "", landing: "x", creadoEn: AHORA });
+    B.agregar("dnxVendedorHilo", { id: "h1", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", actualizadoEn: AHORA });
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Ana", lastName: "Ruiz", businessName: null });
+    B.agregar("fotofficeSaludo", { id: "s1", workspaceId: WS, proyectoId: "p", clientId: "cl1", anio: 2026, tipo: "XV", texto: "Feliz", fechaEvento: AHORA, venceEn: new Date("2026-12-23T02:59:00.000Z"), creadoEn: AHORA, estado: "PENDIENTE" });
+    for (const [agente, tipo, id] of [["PERIODISTA", "NOTA", NOTA], ["VENDEDOR", "MODELO", "mo1"], ["VENDEDOR", "RESPUESTA", "h1"], ["SALUDOS", "SALUDO", "s1"]] as const) {
+      expect(await resolver({ agente, tipo, id, accion: "APROBAR" }, CAMI)).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+    }
+  });
+
   it("algo que no existe no está a su cargo", async () => {
     expect(await resolver(pedirNota("APROBAR"))).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
   });

@@ -25,6 +25,10 @@ export type ItemAprobacion = {
   id: string;
   titulo: string;
   detalle: string | null;
+  /** Lo que de verdad va a salir si se aprueba (con sus saltos de línea); null si no hay texto. */
+  contenido: string | null;
+  /** Dónde ver el borrador completo (sólo las notas). */
+  enlace: string | null;
   /** Instantes en ISO. */
   creadaEn: string;
   venceEn: string;

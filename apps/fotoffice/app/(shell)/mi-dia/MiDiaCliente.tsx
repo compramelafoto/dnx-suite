@@ -59,8 +59,8 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
-  // Queda acá porque la tarjeta desaparece al resolverse.
-  const [resuelta, setResuelta] = useState<{ texto: string; abrir?: string } | null>(null);
+  // Queda acá porque la tarjeta puede desaparecer (se resolvió, acá o en otro lado) antes de leerlo.
+  const [aviso, setAviso] = useState<Aviso | null>(null);
 
   function actuar(item: ItemMiDia, accion: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setError(null);
@@ -160,13 +160,13 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
             </section>
           ) : null}
 
-          {resuelta ? (
-            <p role="status" className="fo-card text-sm text-[var(--fo-text)]">
-              {resuelta.texto}
-              {resuelta.abrir ? (
+          {aviso ? (
+            <p role={aviso.ok ? "status" : "alert"} className={`fo-card text-sm text-[var(--fo-text)]${aviso.ok ? "" : " fo-alert-error"}`}>
+              {aviso.texto}
+              {aviso.abrir ? (
                 <>
                   {" · "}
-                  <a href={resuelta.abrir} target="_blank" rel="noopener noreferrer" className="text-[var(--fo-accent)] underline">
+                  <a href={aviso.abrir} target="_blank" rel="noopener noreferrer" className="text-[var(--fo-accent)] underline">
                     Abrir
                   </a>
                 </>
@@ -181,7 +181,7 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
               </h2>
               <ul>
                 {paraAprobar.map((i) => (
-                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onResuelta={setResuelta} />
+                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
                 ))}
               </ul>
             </section>
@@ -291,18 +291,19 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
   );
 }
 
+/** Cómo salió lo último que se hizo en «Para aprobar». */
+type Aviso = { ok: boolean; texto: string; abrir?: string };
+
 /** Una tarjeta de «Para aprobar». Corregir puede tardar: cada tarjeta espera por su cuenta. */
-function Aprobacion({ item, onResuelta }: { item: ItemAprobacion; onResuelta: (r: { texto: string; abrir?: string } | null) => void }) {
+function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Aviso | null) => void }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [pedido, setPedido] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const esRespuesta = item.tipo === "RESPUESTA";
 
   function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR") {
-    setError(null);
-    onResuelta(null);
+    onAviso(null);
     iniciar(async () => {
       try {
         const r = await resolverDesdeMiDia({
@@ -312,16 +313,14 @@ function Aprobacion({ item, onResuelta }: { item: ItemAprobacion; onResuelta: (r
           accion,
           ...(accion === "CORREGIR" ? { pedido } : {}),
         });
+        onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir });
         if (r.ok) {
-          onResuelta({ texto: r.texto, abrir: r.abrir });
           setCorrigiendo(false);
           setPedido("");
-        } else {
-          setError(r.texto);
         }
         router.refresh();
       } catch {
-        setError(MENSAJE_FALLA);
+        onAviso({ ok: false, texto: MENSAJE_FALLA });
       }
     });
   }
@@ -330,7 +329,21 @@ function Aprobacion({ item, onResuelta }: { item: ItemAprobacion; onResuelta: (r
     <li className="space-y-2 border-t border-[var(--fo-border)] px-4 py-3 text-sm">
       <p className="text-xs text-[var(--fo-muted)]">{INFO_AGENTE[item.agente].nombre}</p>
       <p className="font-medium text-[var(--fo-text)]">{item.titulo}</p>
-      {item.detalle ? <p className="whitespace-pre-line text-[var(--fo-muted)]">{item.detalle}</p> : null}
+      {/* En un saludo el detalle es el texto mismo: se muestra una sola vez, abajo. */}
+      {item.detalle && item.detalle !== item.contenido ? <p className="text-[var(--fo-muted)]">{item.detalle}</p> : null}
+      {item.contenido ? (
+        <details open={item.tipo === "SALUDO" || esRespuesta}>
+          <summary className="cursor-pointer text-[var(--fo-accent)]">Ver texto</summary>
+          <p className="mt-1 whitespace-pre-wrap break-words rounded-[var(--fo-radius-sm)] bg-[var(--fo-bg)] p-3 text-[var(--fo-text)]">{item.contenido}</p>
+        </details>
+      ) : null}
+      {item.enlace ? (
+        <p>
+          <Link href={item.enlace} className="text-[var(--fo-accent)] underline">
+            Abrir el borrador
+          </Link>
+        </p>
+      ) : null}
       <p className="text-xs text-[var(--fo-muted)]">
         {textoVence(item)}
         {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
@@ -364,11 +377,6 @@ function Aprobacion({ item, onResuelta }: { item: ItemAprobacion; onResuelta: (r
         </div>
       ) : null}
       {pendiente ? <p className="text-xs text-[var(--fo-muted)]">Un momento… una corrección puede tardar un par de minutos.</p> : null}
-      {error ? (
-        <p role="alert" className="text-sm text-[var(--fo-danger)]">
-          {error}
-        </p>
-      ) : null}
     </li>
   );
 }

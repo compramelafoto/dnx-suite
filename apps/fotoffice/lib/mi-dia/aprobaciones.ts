@@ -19,7 +19,7 @@ import type { ItemAprobacion } from "./vista";
 
 export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null };
 
-type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle"> & { creadaEn: Date; venceEn: Date | null };
+type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace"> & { creadaEn: Date; venceEn: Date | null };
 
 type ConPlazo = Omit<Pendiente, "venceEn">;
 
@@ -29,10 +29,10 @@ const texto = (v: unknown) => (typeof v === "string" && v.trim() ? v : null);
 async function notasDelPeriodista(workspaceId: string): Promise<ConPlazo[]> {
   const filas = await prisma.fotofficeAgentePropuesta.findMany({
     where: { workspaceId, agente: "PERIODISTA", estado: "PENDIENTE" },
-    select: { id: true, datos: true, creadaEn: true },
+    select: { id: true, datos: true, creadaEn: true, blogPostId: true },
   });
   return filas.map((f) => {
-    const d = (f.datos ?? {}) as { nota?: { titulo?: unknown }; fuenteTitulo?: unknown; categoria?: unknown };
+    const d = (f.datos ?? {}) as { nota?: { titulo?: unknown; bajada?: unknown }; fuenteTitulo?: unknown; categoria?: unknown };
     return {
       agente: "PERIODISTA",
       tipo: "NOTA",
@@ -40,6 +40,8 @@ async function notasDelPeriodista(workspaceId: string): Promise<ConPlazo[]> {
       // El mismo título que muestra la página Agentes.
       titulo: texto(d.nota?.titulo) ?? texto(d.fuenteTitulo) ?? "(sin título)",
       detalle: texto(d.categoria),
+      contenido: texto(d.nota?.bajada),
+      enlace: f.blogPostId ? `/website/blog/${f.blogPostId}` : null,
       creadaEn: f.creadaEn,
     };
   });
@@ -48,16 +50,25 @@ async function notasDelPeriodista(workspaceId: string): Promise<ConPlazo[]> {
 async function modelosDelVendedor(): Promise<ConPlazo[]> {
   const filas = await prisma.dnxVendedorModelo.findMany({
     where: { estado: "PROPUESTO" },
-    select: { id: true, asunto: true, grupo: true, creadoEn: true },
+    select: { id: true, asunto: true, cuerpo: true, grupo: true, creadoEn: true },
   });
-  return filas.map((f) => ({ agente: "VENDEDOR", tipo: "MODELO", id: f.id, titulo: f.asunto, detalle: rotulo(f.grupo), creadaEn: f.creadoEn }));
+  return filas.map((f) => ({
+    agente: "VENDEDOR",
+    tipo: "MODELO",
+    id: f.id,
+    titulo: f.asunto,
+    detalle: rotulo(f.grupo),
+    contenido: `Asunto: ${f.asunto}\n\n${f.cuerpo}`,
+    enlace: null,
+    creadaEn: f.creadoEn,
+  }));
 }
 
 async function hilosDelVendedor(): Promise<ConPlazo[]> {
   const filas = await prisma.dnxVendedorHilo.findMany({
     where: { estado: "ESPERA_DANIEL" },
     // No hay columna del momento en que pasó a esperar: vale la última modificación.
-    select: { id: true, contactoId: true, grupo: true, actualizadoEn: true },
+    select: { id: true, contactoId: true, grupo: true, propuesta: true, actualizadoEn: true },
   });
   if (filas.length === 0) return [];
   const contactos = await prisma.dnxContacto.findMany({
@@ -71,6 +82,9 @@ async function hilosDelVendedor(): Promise<ConPlazo[]> {
     id: f.id,
     titulo: `Respuesta de ${nombres.get(f.contactoId) ?? "un contacto"}`,
     detalle: rotulo(f.grupo),
+    // Lo que manda «Enviar» es el texto propuesto.
+    contenido: texto((f.propuesta as { texto?: unknown } | null)?.texto),
+    enlace: null,
     creadaEn: f.actualizadoEn,
   }));
 }
@@ -92,6 +106,8 @@ async function saludosPendientes(workspaceId: string): Promise<Pendiente[]> {
     id: f.id,
     titulo: `Saludo de ${f.tipo === "BODA" ? "boda" : "XV"} para ${nombreDeContacto(porId.get(f.clientId))}`,
     detalle: f.texto,
+    contenido: f.texto,
+    enlace: null,
     creadaEn: f.creadoEn,
     venceEn: f.venceEn,
   }));
