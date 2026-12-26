@@ -185,7 +185,7 @@ describe("operaciones del editor", () => {
   let n = 0;
   const clave = () => `k${++n}`;
 
-  it("la primera vez arma dos opciones: la 1 con lo que había y la 2 vacía; hasta 4", () => {
+  it("la primera vez arma dos opciones: la 1 con lo que había y la 2 vacía; hasta 5", () => {
     const e = agregarAlternativa({ alternativas: [], items: [item("a", 1)] }, clave);
     expect(e.alternativas.map((a) => a.nombre)).toEqual(["Opción 1", "Opción 2"]);
     expect(e.items[0]!.alternativaId).toBe(e.alternativas[0]!.id);
@@ -193,7 +193,9 @@ describe("operaciones del editor", () => {
     const tres = agregarAlternativa(e, clave);
     const cuatro = agregarAlternativa(tres, clave);
     expect(cuatro.alternativas.map((a) => a.nombre)).toEqual(["Opción 1", "Opción 2", "Opción 3", "Opción 4"]);
-    expect(agregarAlternativa(cuatro, clave).nueva).toBeNull();
+    const cinco = agregarAlternativa(cuatro, clave);
+    expect(cinco.alternativas).toHaveLength(5);
+    expect(agregarAlternativa(cinco, clave).nueva).toBeNull();
   });
 
   it("borrar una opción se lleva sus ítems; si queda una, vuelve a ser un presupuesto común", () => {
