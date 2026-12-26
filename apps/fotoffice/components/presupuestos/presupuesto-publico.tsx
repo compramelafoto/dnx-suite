@@ -66,7 +66,7 @@ function Alternativas({ alternativas }: { alternativas: AlternativaDeLaVista[] }
   return (
     <section aria-label="Opciones de la cotización" className="space-y-4">
       <h2 className="text-lg font-semibold">Las {alternativas.length} opciones</h2>
-      <div className={`grid gap-6 pt-2 ${alternativas.length >= 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
+      <div className={`grid gap-6 pt-2 ${alternativas.length >= 5 ? "md:grid-cols-2 lg:grid-cols-3" : alternativas.length === 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
         {alternativas.map((a, i) => (
           <TarjetaAlternativa key={a.id} a={a} anterior={alternativas[i - 1]} />
         ))}

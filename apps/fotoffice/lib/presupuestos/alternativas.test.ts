@@ -49,9 +49,10 @@ describe("validar opciones", () => {
     expect(validarAlternativas([])).toEqual({ ok: true, valor: [] });
   });
 
-  it("hasta 4, con nombre, sin nombres repetidos y una sola «más elegida»", () => {
-    const cinco = [1, 2, 3, 4, 5].map((n) => ({ id: `a${n}`, nombre: `Opción ${n}` }));
-    expect(validarAlternativas(cinco)).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.maximo });
+  it("hasta 5, con nombre, sin nombres repetidos y una sola «más elegida»", () => {
+    const seis = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `a${n}`, nombre: `Opción ${n}` }));
+    expect(validarAlternativas(seis.slice(0, 5)).ok).toBe(true);
+    expect(validarAlternativas(seis)).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.maximo });
     expect(validarAlternativas([{ id: "a", nombre: "  " }])).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.nombre });
     expect(validarAlternativas([{ id: "a", nombre: "Básico" }, { id: "b", nombre: "básico" }])).toEqual({ ok: false, error: MENSAJES_ALTERNATIVAS.repetida });
     expect(validarAlternativas([{ id: "a", nombre: "A", masElegida: true }, { id: "b", nombre: "B", masElegida: true }])).toEqual({
