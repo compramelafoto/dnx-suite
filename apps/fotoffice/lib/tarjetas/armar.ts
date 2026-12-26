@@ -1,7 +1,8 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { hoyArgentina, medianocheArgentina, sumarDias } from "@/lib/equipo/fechas";
-import { elegirFotos, huellaDeSeleccion, nombreDeGaleria, nombreSugerido, PREFIJO_TAREA, TARJETAS_POR_JUEGO, type FotoElegible } from "./reglas";
+import { itemsGuardados } from "@/lib/presupuestos/versiones";
+import { cantidadDelPedido, elegirFotos, huellaDeSeleccion, nombreDeGaleria, nombreSugerido, PREFIJO_TAREA, TARJETAS_POR_JUEGO, type FotoElegible } from "./reglas";
 
 /**
  * El agente Diseñador, su primera tarea: con la selección que el cliente mandó para el fotolibro propone el
@@ -86,7 +87,7 @@ export async function armarTrabajo(workspaceId: string, proyectoId: string, ahor
   if (!ajustes) return { ok: false, error: "Las tarjetas automáticas no están encendidas." };
   const p = await prisma.fotofficeProyecto.findFirst({
     where: { id: proyectoId, workspaceId, circuitId: ajustes.circuitId, proveedorEnviadoAt: null },
-    select: { id: true, clientId: true, pedidoId: true },
+    select: { id: true, clientId: true, pedidoId: true, pedidoItemIndex: true },
   });
   if (!p?.pedidoId) return { ok: false, error: NO_ES_DE_TARJETAS };
   const seleccion = await seleccionDelPedido(workspaceId, p.pedidoId);
@@ -94,11 +95,13 @@ export async function armarTrabajo(workspaceId: string, proyectoId: string, ahor
   const piezas = elegirFotos(seleccion.fotos);
   if (!piezas) return { ok: false, error: POCAS_FOTOS };
   const nombre = await proponerNombre(workspaceId, p.clientId, seleccion.galeria);
+  const pedido = p.pedidoItemIndex === null ? null : await prisma.fotofficePedido.findFirst({ where: { id: p.pedidoId, workspaceId }, select: { items: true } });
+  const cantidad = cantidadDelPedido(pedido ? itemsGuardados(pedido.items)[p.pedidoItemIndex!]?.cantidad : null);
   const vence = new Date(medianocheArgentina(sumarDias(hoyArgentina(ahora), 2)).getTime() - 1);
   try {
     const armadoId = await prisma.$transaction(async (tx) => {
       const a = await tx.fotofficeTarjetasArmado.create({
-        data: { workspaceId, proyectoId, galeriaClienteId: seleccion.galeriaClienteId, huella: huellaDeSeleccion(seleccion.fotos.map((f) => f.id)), piezas, nombre },
+        data: { workspaceId, proyectoId, galeriaClienteId: seleccion.galeriaClienteId, huella: huellaDeSeleccion(seleccion.fotos.map((f) => f.id)), piezas, nombre, cantidad },
         select: { id: true },
       });
       for (const userId of new Set(ajustes.aprobadores)) {
@@ -118,11 +121,33 @@ export async function armarTrabajo(workspaceId: string, proyectoId: string, ahor
   }
 }
 
+/**
+ * Cierra las tareas de aprobar de los trabajos que ya se mandaron por otro lado o se cerraron: como no se tildan a
+ * mano, si no quedarían atrasadas para siempre en «Mi día».
+ */
+async function cerrarSinSentido(workspaceId: string, ahora: Date): Promise<void> {
+  const abiertas = await prisma.fotofficeTask.findMany({
+    where: { workspaceId, origenKey: { startsWith: PREFIJO_TAREA }, doneAt: null, noAplicaAt: null },
+    select: { id: true, subjectId: true },
+  });
+  if (abiertas.length === 0) return;
+  const ids = [...new Set(abiertas.map((t) => t.subjectId))];
+  const [pendientes, cerrados] = await Promise.all([
+    prisma.fotofficeProyecto.findMany({ where: { workspaceId, id: { in: ids }, proveedorEnviadoAt: null }, select: { id: true } }),
+    prisma.fotofficeJourney.findMany({ where: { workspaceId, subjectType: "PROYECTO", subjectId: { in: ids }, closedAt: { not: null } }, select: { subjectId: true } }),
+  ]);
+  const terminados = new Set(cerrados.map((j) => j.subjectId));
+  const vigentes = new Set(pendientes.map((p) => p.id).filter((id) => !terminados.has(id)));
+  const sobran = abiertas.filter((t) => !vigentes.has(t.subjectId)).map((t) => t.id);
+  if (sobran.length > 0) await prisma.fotofficeTask.updateMany({ where: { workspaceId, id: { in: sobran }, doneAt: null }, data: { noAplicaAt: ahora } });
+}
+
 /** Cron: arma los trabajos de tarjetas que ya tienen la selección del cliente. Uno que falla no frena a los demás. */
 export async function armarPendientes(workspaceId: string, ahora: Date): Promise<{ armados: number; avisos: number }> {
   const cuenta = { armados: 0, avisos: 0 };
   const ajustes = await ajustesEncendidos(workspaceId);
   if (!ajustes) return cuenta;
+  await cerrarSinSentido(workspaceId, ahora);
   const candidatos = await prisma.fotofficeProyecto.findMany({
     where: { workspaceId, circuitId: ajustes.circuitId, pedidoId: { not: null }, proveedorEnviadoAt: null, suspendedAt: null, revisarDesde: null },
     select: { id: true },

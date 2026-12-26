@@ -33,6 +33,7 @@ export const MENSAJES = {
   enviadas: "Este trabajo ya se mandó a imprimir.",
   otrosArchivos: "La carpeta del trabajo ya tiene otros archivos: el laboratorio los imprimiría también. Borralos y probá de nuevo.",
   dibujo: "No se pudieron preparar las hojas. No se mandó nada: probá de nuevo.",
+  incierto: "No se pudo confirmar si el correo le llegó al laboratorio. Preguntales; si no lo recibieron, mandalo de nuevo desde «Proveedor y entrega».",
   suspendido: "El trabajo está suspendido: reanudalo antes de mandarlo.",
 } as const;
 
@@ -79,9 +80,9 @@ async function borrarHojas(workspaceId: string, proyectoId: string, armadoId: st
 }
 
 /** Deja el armado para aprobar otra vez con lo nuevo. `false` si alguien lo cambió en el medio. */
-async function volverAAprobar(ctx: CtxProyectos, proyectoId: string, armado: { id: string; estado: string; version: number }, data: Prisma.FotofficeTarjetasArmadoUpdateManyMutationInput): Promise<boolean> {
+async function volverAAprobar(ctx: CtxProyectos, proyectoId: string, armado: { id: string; estado: string; version: number; updatedAt: Date }, data: Prisma.FotofficeTarjetasArmadoUpdateManyMutationInput): Promise<boolean> {
   const r = await prisma.fotofficeTarjetasArmado.updateMany({
-    where: { id: armado.id, workspaceId: ctx.workspaceId, version: armado.version, estado: armado.estado },
+    where: { id: armado.id, workspaceId: ctx.workspaceId, version: armado.version, estado: armado.estado, updatedAt: armado.updatedAt },
     data: { ...data, estado: "PARA_APROBAR", version: armado.version + 1, aprobadoPorUserId: null, aprobadoAt: null, updatedAt: new Date() },
   });
   if (r.count === 0) return false;
@@ -203,6 +204,8 @@ export async function enviar(ctx: CtxProyectos, proyectoId: string, d: { proveed
     await prisma.fotofficeTarjetasArmado.updateMany({ where: { id: armado.id, workspaceId, estado: "ENVIANDO" }, data: { estado: "APROBADO", updatedAt: new Date() } });
   };
 
+  /** Desde que se llama al envío, un error ya no asegura que el correo no haya salido. */
+  let pudoSalir = false;
   let r: Awaited<ReturnType<typeof enviarAlProveedor>>;
   try {
     await borrarHojas(workspaceId, proyectoId, armado.id);
@@ -242,16 +245,25 @@ export async function enviar(ctx: CtxProyectos, proyectoId: string, d: { proveed
     await prisma.fotofficeProyecto.updateMany({ where: { id: proyectoId, workspaceId }, data: { proveedorMensaje: notas } });
     // Las 5 juntas, cuando ya están todas dibujadas: nunca sale un juego incompleto.
     await prisma.fotofficeArchivoTrabajo.createMany({ data: filas });
-    r = await enviarAlProveedor(ctx, proyectoId, d.proveedorId, notas);
+    pudoSalir = true;
+    r = await enviarAlProveedor(ctx, proyectoId, d.proveedorId, notas, { notaSiFalla: false, sinCantidad: true });
   } catch (e) {
     console.error("[tarjetas] no se pudo mandar un juego", { proyectoId, error: e instanceof Error ? e.message : "desconocido" });
-    // Si el correo llegó a salir y falló algo después, no se toca nada: mandarlo otra vez lo duplicaría.
-    const salio = await prisma.fotofficeProyecto.count({ where: { id: proyectoId, workspaceId, proveedorEnviadoAt: { not: null } } });
-    if (salio === 0) {
+    if (!pudoSalir) {
       await soltar();
       return error(MENSAJES.dibujo);
     }
-    r = { ok: true, porCorreo: true, aviso: "Las tarjetas se mandaron al laboratorio." };
+    r = { ok: false, error: MENSAJES.incierto, incierto: true };
+  }
+  if (!r.ok && r.incierto) {
+    // El laboratorio pudo haber recibido el correo: las hojas quedan (su enlace las necesita) y el trabajo queda
+    // como enviado, para que el envío automático no lo mande por segunda vez.
+    await prisma.fotofficeProyecto.updateMany({
+      where: { id: proyectoId, workspaceId, proveedorEnviadoAt: null },
+      data: { proveedorId: d.proveedorId, proveedorEnviadoAt: new Date() },
+    });
+    await prisma.fotofficeProyectoNota.create({ data: { workspaceId, proyectoId, authorUserId: ctx.userId, body: MENSAJES.incierto } });
+    r = { ok: true, porCorreo: false, aviso: MENSAJES.incierto };
   }
   if (!r.ok) {
     await soltar();

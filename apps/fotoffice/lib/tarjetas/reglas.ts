@@ -54,6 +54,12 @@ export function elegirFotos(fotos: readonly FotoElegible[]): Pieza[] | null {
   return [...horizontales, ...resto].sort(porOrden).map(piezaDe);
 }
 
+/** La cantidad del renglón del pedido, si cuenta tarjetas («100»). Un «1» o un «2» son juegos: va la de siempre. */
+export function cantidadDelPedido(cantidad: unknown): number {
+  const n = typeof cantidad === "number" ? cantidad : NaN;
+  return Number.isInteger(n) && n >= TARJETAS_POR_JUEGO && n <= CANTIDAD_MAX ? n : CANTIDAD_POR_OMISION;
+}
+
 export function copiasPorHoja(cantidad: number): number {
   return Math.max(1, Math.ceil(cantidad / TARJETAS_POR_JUEGO));
 }

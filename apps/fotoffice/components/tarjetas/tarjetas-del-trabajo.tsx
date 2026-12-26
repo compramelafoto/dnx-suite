@@ -139,7 +139,7 @@ export function TarjetasDelTrabajo({
       ) : (
         <>
           {v.avisoCambio ? (
-            <div className="fo-alert-warning flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div className="fo-alert-warning flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
               <span>El cliente cambió su selección después del armado.</span>
               {v.editar ? (
                 <button type="button" className="fo-btn fo-btn-secondary gap-2 text-sm" disabled={ocupado} onClick={() => hacer(() => rearmarTarjetas(proyectoId), "Tarjetas armadas de nuevo.")}>
@@ -274,7 +274,7 @@ export function TarjetasDelTrabajo({
             <div className="space-y-3 border-t border-[var(--fo-border)] pt-3">
               <label className="flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-0.5" checked={confirmado} disabled={!texto} onChange={(e) => setConfirmado(e.target.checked)} />
-                <span>Confirmé con la familia que el nombre es {texto ? <strong>{texto}</strong> : "…"} y revisé las 5 hojas.</span>
+                <span>Confirmé con la familia que el nombre es {texto ? <strong>{texto}</strong> : "…"}, revisé las 5 hojas y son {datos.cantidad} tarjetas.</span>
               </label>
               <button
                 type="button"

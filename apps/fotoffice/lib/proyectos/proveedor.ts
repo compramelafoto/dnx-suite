@@ -102,7 +102,11 @@ export async function guardarProveedorDelTrabajo(ctx: CtxProyectos, proyectoId: 
   return r.count > 0 ? { ok: true } : { ok: false, error: MENSAJES_PROYECTO.noExiste };
 }
 
-export type ResultadoEnvio = { ok: true; porCorreo: boolean; aviso: string } | { ok: false; error: string };
+/** `incierto`: el correo se cortó sin respuesta, así que pudo haber salido igual. */
+export type ResultadoEnvio = { ok: true; porCorreo: boolean; aviso: string } | { ok: false; error: string; incierto?: boolean };
+
+/** `sinCantidad`: las indicaciones ya dicen cuánto imprimir (el renglón del pedido puede decir otra cosa). */
+type OpcionesEnvio = { notaSiFalla: boolean; sinCantidad?: boolean };
 
 export const MENSAJE_FALTAN_ARCHIVOS =
   "Falta subir los archivos. Subilos en la carpeta del trabajo (sale solo a los pocos minutos) o, si ya le llegaron por otro lado, usá «Marcar enviado».";
@@ -125,9 +129,15 @@ async function cantidadDelRenglon(workspaceId: string, pedidoId: string | null, 
  * material físico, ver `estado-envio.ts`) y no tiene ninguno, devuelve MENSAJE_FALTAN_ARCHIVOS y
  * no toca nada. Si el correo no sale, el trabajo sigue sin enviar (el botón «Enviar» sigue ahí).
  */
-export async function enviarAlProveedor(ctx: CtxProyectos, proyectoId: unknown, proveedorIdRaw: unknown, notasRaw: unknown): Promise<ResultadoEnvio> {
+export async function enviarAlProveedor(
+  ctx: CtxProyectos,
+  proyectoId: unknown,
+  proveedorIdRaw: unknown,
+  notasRaw: unknown,
+  opciones: OpcionesEnvio = { notaSiFalla: true },
+): Promise<ResultadoEnvio> {
   if (!puedeGestionarProyectos(ctx)) return { ok: false, error: MENSAJES_PROYECTO.sinPermiso };
-  return enviarSinPermiso(ctx, proyectoId, proveedorIdRaw, notasRaw, { notaSiFalla: true });
+  return enviarSinPermiso(ctx, proyectoId, proveedorIdRaw, notasRaw, opciones);
 }
 
 /** El envío en sí. Quien llama ya verificó el permiso (o es el sistema: cron, `after` del cobro). */
@@ -136,7 +146,7 @@ async function enviarSinPermiso(
   proyectoId: unknown,
   proveedorIdRaw: unknown,
   notasRaw: unknown,
-  opciones: { notaSiFalla: boolean },
+  opciones: OpcionesEnvio,
 ): Promise<ResultadoEnvio> {
   if (typeof proyectoId !== "string" || !ID.test(proyectoId)) return { ok: false, error: MENSAJES_PROYECTO.datosInvalidos };
   const proveedorId = texto(proveedorIdRaw, 64);
@@ -182,7 +192,7 @@ async function enviarSinPermiso(
       proveedor: proveedor.name,
       numeroTrabajo: p.number,
       producto: p.product?.name ?? p.name,
-      cantidad: await cantidadDelRenglon(ctx.workspaceId, p.pedidoId, p.pedidoItemIndex),
+      cantidad: opciones.sinCantidad ? null : await cantidadDelRenglon(ctx.workspaceId, p.pedidoId, p.pedidoItemIndex),
       cliente: nombreDeContacto(p.client),
       entregaDeseada: ymd(p.entregaPrometida),
       // Lo que se escribe al mandarlo a mano manda; si no, el mensaje que se dejó al armar el pedido.
@@ -204,7 +214,7 @@ async function enviarSinPermiso(
           },
         });
       }
-      return { ok: false, error: `El correo a ${proveedor.name} no salió: el trabajo sigue sin enviar. Probá de nuevo o avisale por otro medio.` };
+      return { ok: false, error: `El correo a ${proveedor.name} no salió: el trabajo sigue sin enviar. Probá de nuevo o avisale por otro medio.`, ...(r.status === "INTERNAL_ERROR" ? { incierto: true } : {}) };
     }
     aviso = `Pedido enviado por correo a ${proveedor.name} (${proveedor.email}).`;
   } else {

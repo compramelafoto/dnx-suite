@@ -52,6 +52,21 @@ describe("armarPendientes", () => {
     expect(await armarPendientes(WS, AHORA)).toEqual({ armados: 0, avisos: 0 });
     expect([armados().length, tareas().length]).toEqual([1, 2]);
   });
+  it("cierra la tarea de aprobar si el trabajo se mandó por otro lado o se cerró, y deja las demás", async () => {
+    sembrar(); galeria("g1", "prS", { horizontales: 12 });
+    await armarPendientes(WS, AHORA);
+    await armarPendientes(WS, AHORA);
+    expect(tareas().every((t) => t.noAplicaAt === null)).toBe(true);
+    const p = B.datos.fotofficeProyecto.find((x) => x.id === "prT")!;
+    p.proveedorEnviadoAt = AHORA;
+    await armarPendientes(WS, AHORA);
+    expect(tareas().every((t) => t.noAplicaAt instanceof Date)).toBe(true);
+    for (const t of tareas()) t.noAplicaAt = null;
+    p.proveedorEnviadoAt = null;
+    B.agregar("fotofficeJourney", { id: "j", workspaceId: WS, circuitId: "cT", kind: "TRABAJO", subjectType: "PROYECTO", subjectId: "prT", closedAt: AHORA });
+    await armarPendientes(WS, AHORA);
+    expect(tareas().every((t) => t.noAplicaAt instanceof Date)).toBe(true);
+  });
   it("apagado o sin ajustes no hace nada", async () => {
     sembrar({ encendido: false }); galeria("g1", "prS", { horizontales: 12 });
     expect(await armarPendientes(WS, AHORA)).toEqual({ armados: 0, avisos: 0 });

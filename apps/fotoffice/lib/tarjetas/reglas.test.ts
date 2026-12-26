@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  copiasPorHoja, elegirFotos, huellaDeSeleccion, indicaciones, leerPiezas, nombreDeGaleria, nombreSugerido, textoDeTarjeta,
+  copiasPorHoja, elegirFotos, huellaDeSeleccion, indicaciones, leerPiezas, nombreDeGaleria, nombreSugerido, cantidadDelPedido, textoDeTarjeta,
 } from "./reglas";
 
 const h = (n: number) => ({ id: `h${n}`, width: 3000, height: 2000, order: n });
@@ -62,6 +62,12 @@ describe("nombreSugerido", () => {
   });
   it("sin respuestas o con basura es null", () => {
     for (const x of [[], null, "hola", [null], [r("nombre", "Datos de la quinceañera", 5)]]) expect(nombreSugerido(x)).toBeNull();
+  });
+});
+
+describe("cantidadDelPedido", () => {
+  it("toma la del renglón sólo si cuenta tarjetas", () => {
+    expect([100, 10, 1, 2, null, 5000, 60.5].map(cantidadDelPedido)).toEqual([100, 10, 60, 60, 60, 60, 60]);
   });
 });
 

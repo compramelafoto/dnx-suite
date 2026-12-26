@@ -144,6 +144,22 @@ describe("enviar", () => {
     expect(proyecto().proveedorMensaje).toBe("Retira Cami");
     expect(await mandar()).toMatchObject({ ok: true });
   });
+  it("si no se sabe si el correo salió, conserva las hojas, queda enviado y lo avisa", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await ok();
+    for (const falla of ["incierto", "excepcion"]) {
+      proyecto().proveedorEnviadoAt = null;
+      armado().estado = "APROBADO";
+      if (falla === "incierto") H.enviar.mockResolvedValueOnce({ ok: false, error: "x", incierto: true });
+      else H.enviar.mockRejectedValueOnce(new Error("base"));
+      expect(await mandar()).toEqual({ ok: true, aviso: MENSAJES.incierto });
+      expect(archivos()).toHaveLength(5);
+      expect(proyecto()).toMatchObject({ proveedorId: "lab", proveedorEnviadoAt: expect.any(Date) });
+      expect(armado().estado).toBe("ENVIADO");
+    }
+    expect(B.datos.fotofficeProyectoNota).toHaveLength(2);
+    log.mockRestore();
+  });
   it("si falla el dibujo no manda nada", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     await ok();
