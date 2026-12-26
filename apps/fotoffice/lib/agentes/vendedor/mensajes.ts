@@ -84,6 +84,19 @@ export function mensajeReenvioRebotado(asunto: string): string {
 }
 
 /** El modelo del primer correo de un grupo, para que Daniel lo apruebe, lo corrija o lo descarte. */
+/**
+ * Lo que se cuenta de un modelo además del correo (texto plano, sin HTML): a dónde lleva, cómo se
+ * adapta a cada persona y que, aprobado, los correos salen solos. Lo usan el mensaje de Telegram y
+ * la tarjeta de «Mi día», para que digan lo mismo.
+ */
+export function lineasDelModelo(d: { landing: string; indicaciones: string }): string[] {
+  return [
+    `Lleva a: ${d.landing}`,
+    d.indicaciones.trim() ? `Cómo lo adapto a cada persona: ${d.indicaciones.trim()}` : null,
+    "Si lo aprobás, los correos de este grupo salen solos, adaptados a cada persona.",
+  ].filter((l): l is string => l !== null);
+}
+
 export function mensajeModelo(d: {
   grupo: string;
   contacto: { nombre: string; ciudad: string | null };
@@ -97,13 +110,9 @@ export function mensajeModelo(d: {
     `📝 Modelo de primer correo para <b>${escaparHtml(d.grupo)}</b>`,
     `Ejemplo para: ${escaparHtml(ejemplo)}`,
     `Asunto: <b>${escaparHtml(acotar(d.asunto, 300))}</b>\n<blockquote>${escaparHtml(acotar(d.cuerpo))}</blockquote>`,
-    `Lleva a: ${escaparHtml(d.landing)}`,
-    d.indicaciones.trim() ? `Cómo lo adapto a cada persona: ${escaparHtml(acotar(d.indicaciones, 500))}` : null,
-    "Si lo aprobás, los correos de este grupo salen solos, adaptados a cada persona.",
+    ...lineasDelModelo({ landing: d.landing, indicaciones: acotar(d.indicaciones, 500) }).map(escaparHtml),
     "Para corregir, respondé a este mensaje con lo que querés cambiar.",
-  ]
-    .filter((l): l is string => l !== null)
-    .join("\n\n");
+  ].join("\n\n");
 }
 
 /** Un contacto al que le escribió el Vendedor se registró en CompraMeLaFoto. */

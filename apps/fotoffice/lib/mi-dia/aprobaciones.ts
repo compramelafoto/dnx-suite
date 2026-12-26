@@ -4,6 +4,7 @@ import { responsableVigente } from "../agentes/canal";
 import { INFO_AGENTE, type Agente } from "../agentes/catalogo";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
+import { lineasDelModelo } from "../agentes/vendedor/mensajes";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
 import { agentesVigentesEn } from "./ajustes";
@@ -50,7 +51,7 @@ async function notasDelPeriodista(workspaceId: string): Promise<ConPlazo[]> {
 async function modelosDelVendedor(): Promise<ConPlazo[]> {
   const filas = await prisma.dnxVendedorModelo.findMany({
     where: { estado: "PROPUESTO" },
-    select: { id: true, asunto: true, cuerpo: true, grupo: true, creadoEn: true },
+    select: { id: true, asunto: true, cuerpo: true, grupo: true, landing: true, indicaciones: true, creadoEn: true },
   });
   return filas.map((f) => ({
     agente: "VENDEDOR",
@@ -58,7 +59,8 @@ async function modelosDelVendedor(): Promise<ConPlazo[]> {
     id: f.id,
     titulo: f.asunto,
     detalle: rotulo(f.grupo),
-    contenido: `Asunto: ${f.asunto}\n\n${f.cuerpo}`,
+    // Lo mismo que cuenta el mensaje de Telegram (`mensajeModelo`).
+    contenido: [`Asunto: ${f.asunto}`, f.cuerpo, ...lineasDelModelo(f)].join("\n\n"),
     enlace: null,
     creadaEn: f.creadoEn,
   }));

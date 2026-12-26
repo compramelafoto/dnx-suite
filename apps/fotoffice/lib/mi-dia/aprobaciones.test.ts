@@ -116,6 +116,30 @@ describe("aprobacionesDe", () => {
     expect(await ids(CAMI)).toEqual([]);
   });
 
+  it("la tarjeta de un modelo muestra lo mismo que Telegram: a dónde lleva, cómo se adapta y que los correos salen solos", async () => {
+    sembrar();
+    B.agregar("dnxVendedorModelo", {
+      id: "mo1", grupo: "FOTOCLUB", asunto: "Una propuesta", cuerpo: "Hola {{NOMBRE}}", indicaciones: "Nombrar su ciudad.", landing: "/land/fotoclubes", creadoEn: hace(1),
+    });
+    const [item] = await de(DANIEL);
+    expect(item.contenido).toBe(
+      [
+        "Asunto: Una propuesta",
+        "Hola {{NOMBRE}}",
+        "Lleva a: /land/fotoclubes",
+        "Cómo lo adapto a cada persona: Nombrar su ciudad.",
+        "Si lo aprobás, los correos de este grupo salen solos, adaptados a cada persona.",
+      ].join("\n\n"),
+    );
+  });
+
+  it("sin indicaciones, la tarjeta del modelo no muestra esa línea", async () => {
+    sembrar();
+    B.agregar("dnxVendedorModelo", { id: "mo1", grupo: "FOTOCLUB", asunto: "P", cuerpo: "x", indicaciones: "  ", landing: "/land/x", creadoEn: hace(1) });
+    const [item] = await de(DANIEL);
+    expect(item.contenido).toBe("Asunto: P\n\nx\n\nLleva a: /land/x\n\nSi lo aprobás, los correos de este grupo salen solos, adaptados a cada persona.");
+  });
+
   it("al cambiar la responsable del Periodista, la nota pasa de un «Mi día» al otro", async () => {
     sembrar();
     responsable("PERIODISTA", SABI);
@@ -192,7 +216,8 @@ describe("aprobacionesDe: lo que de verdad va a salir", () => {
       borrador: { asunto: "No es esto", cuerpo: "Tampoco" }, propuesta: { texto: "Gracias por escribir.\nSaludos.", entranteId: "e1" },
     });
     const porId = new Map((await de(DANIEL)).map((i) => [i.id, i]));
-    expect(porId.get("mo1")).toMatchObject({ contenido: "Asunto: Una propuesta\n\nHola.\n\nTe cuento.", enlace: null });
+    expect(porId.get("mo1")!.contenido).toMatch(/^Asunto: Una propuesta\n\nHola\.\n\nTe cuento\.\n\nLleva a: x/);
+    expect(porId.get("mo1")).toMatchObject({ enlace: null });
     expect(porId.get("h1")).toMatchObject({ contenido: "Gracias por escribir.\nSaludos.", enlace: null });
   });
 
