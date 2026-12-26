@@ -38,7 +38,7 @@ export const MENSAJES = {
 
 export const TAREA_DISENAR = "Diseñar las tarjetas souvenir y mandarlas a imprimir";
 /** Un envío que quedó a medias (se cortó el servidor) se puede retomar pasado este tiempo. */
-const ENVIO_CORTADO_MS = 10 * 60_000;
+export const ENVIO_CORTADO_MS = 10 * 60_000;
 
 const CAMPOS = { id: true, galeriaClienteId: true, huella: true, piezas: true, nombre: true, cantidad: true, estado: true, version: true, updatedAt: true } as const;
 
@@ -103,6 +103,8 @@ export async function guardar(ctx: CtxProyectos, proyectoId: string, d: { piezas
     return error(`La cantidad tiene que ser un número entre 1 y ${CANTIDAD_MAX}.`);
   }
   const validas = new Set((await fotosElegidas(ctx.workspaceId, p.armado.galeriaClienteId)).map((f) => f.id));
+  // Las que ya estaban se conservan aunque el cliente las haya sacado: la pantalla avisa y ofrece «Rearmar».
+  for (const x of leerPiezas(p.armado.piezas) ?? []) validas.add(x.fotoId);
   if (piezas.some((x) => !validas.has(x.fotoId))) return error(MENSAJES.foto);
   return (await volverAAprobar(ctx, proyectoId, p.armado, { piezas, nombre: nombre || null, cantidad })) ? { ok: true } : error(MENSAJES.cambio);
 }
