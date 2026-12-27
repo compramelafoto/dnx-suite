@@ -20,7 +20,7 @@ const PASOS: { titulo: string; texto?: ReactNode }[] = [
   { titulo: "En el salón ponemos un cartel con un QR" },
   { titulo: "Cada invitado lo escanea y se saca una selfie", texto: "Con esa selfie, el sistema le busca la cara y le muestra las fotos en las que aparece. No tiene que andar buscándose entre cientos." },
   { titulo: "Tus invitados también pueden comprar fotos", texto: `Cada una sale ${extra}. La paga el invitado y la foto le llega a él, no a vos. Nadie está obligado a comprar nada.` },
-  { titulo: `Vos elegís tus ${FOTOS_INCLUIDAS} fotos`, texto: "Ya están pagas: son tuyas, en digital y en la máxima calidad. Las fotos están listas en 24 horas." },
+  { titulo: `Vos elegís tus ${FOTOS_INCLUIDAS} fotos`, texto: `Ya están pagas: son tuyas, en digital y en la máxima calidad. Las fotos están listas en 24 horas. Si querés más, podés comprar las que quieras a ${extra} cada una.` },
 ];
 
 function Lista({ titulo, items, si }: { titulo: string; items: string[]; si: boolean }) {
