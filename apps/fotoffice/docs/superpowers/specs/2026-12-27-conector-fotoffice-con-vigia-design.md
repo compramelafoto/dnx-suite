@@ -36,9 +36,15 @@ de que venzan las 24 horas de WhatsApp y puede resolverlo con un toque.
 - La causa de los 73: `alEco` pasa el chat a `HUMANO` sin asignar y pausa el bot (`pausaBotHoras`). Si el
   cliente escribe durante la pausa, el bot no contesta. Al vencer, `atiendeElBot` vuelve a dar verdadero,
   pero el bot sólo actúa cuando entra **otro** mensaje. Y como `esperaDe` descarta lo que «atiende el
-  bot», la Bandeja tampoco lo muestra como pendiente. 75 de los 92 están así, con la pausa vencida.
+  bot», la Bandeja no les pone la etiqueta de espera (sólo salen en el filtro «Esperando respuesta», y
+  si son de los últimos 7 días). 75 de los 92 están así, con la pausa vencida.
+- **Hay unos 64 chats más** en `HUMANO` donde lo último fue un mensaje del bot (48 sin asignar, 9 de Cami,
+  4 de la cuenta de dueño, 2 de Sabi, 1 de Eve). Al derivar, el bot primero le escribe al cliente
+  («dejame chequearlo») y eso adelanta `ultimoMensajeEn`: el pase queda oculto. No están en los 134.
+- **El equipo contesta casi todo desde el celular:** en 30 días, 2.447 mensajes desde el celular y 9 desde
+  FOTOFFICE. Asignar un chat en la Bandeja, por sí solo, no hace que alguien se entere.
 - 16 chats están asignados a la cuenta de dueño, 14 hace más de una semana, aunque
-  `avisarDerivacion` ya avisa por Telegram: avisa una vez y no insiste.
+  Telegram ya avisa la derivación y cada mensaje nuevo: si se pasa, nada vuelve a recordarlo.
 - Daniel tiene dos cuentas: id 4 «DNX Owner» (dueño; recibe derivaciones y tiene el Telegram vinculado) e
   id 2 «Daniel Cuart» (administrador; tiene tareas y es el respaldo de «Mi día»).
 - Atención al público: Sabi (995) y Cami (997). Ninguna tiene Telegram vinculado.
@@ -74,8 +80,11 @@ Mariana», «¿cuánto vendimos en diciembre comparado con noviembre?».
 
 Tarea programada propia (`/api/cron/vigia`, cada 5 minutos), sólo en espacios con el vigía encendido.
 
-**Qué mira.** Chats de WhatsApp e Instagram no resueltos con `ultimoEntranteEn >= ultimoMensajeEn` y que
-no tengan al bot trabajando de verdad. `HUMANO` sin asignar y con la pausa vencida **cuenta como en
+**Qué mira.** Chats de WhatsApp e Instagram no resueltos que esperan a una persona, por cualquiera de dos
+motivos: (a) lo último es del cliente (`ultimoEntranteEn >= ultimoMensajeEn`), o (b) **el bot lo pasó a una
+persona o lo marcó disponible y desde entonces nadie del equipo le escribió**, aunque lo último sea del bot
+(se mira si hay un saliente `USUARIO` o `CELULAR` posterior al pase). El tiempo corre desde el último
+mensaje del cliente en (a) y desde el pase en (b); ese momento es la clave de los avisos. `HUMANO` sin asignar y con la pausa vencida **cuenta como en
 espera**. Los `BOT` normales no, salvo que pasen 60 minutos sin respuesta. Excluye `marca = "CLF"` y los
 marcados `botExcluido`. Esa regla va en un módulo puro nuevo; `esperaDe` se corrige para el mismo caso,
 así la Bandeja y el vigía muestran lo mismo.
@@ -89,11 +98,14 @@ así la Bandeja y el vigía muestran lo mismo.
    asignan, pero sí entran en el aviso del punto 4.
 3. *A los 60 minutos*, si es de Daniel (cualquiera de sus cuentas), le manda la tarjeta con la respuesta.
 4. *3 horas antes de que cierre la ventana*, avisa a Daniel sea de quien sea el chat, con el nombre del
-   responsable. Es el último aviso para ese mensaje.
+   responsable. Es el último aviso para ese mensaje. Si el chat no es suyo, la tarjeta **no lleva
+   «Enviar»**: ofrece «Abrir» y «Pasármelo». Así no le saca el chat a nadie ni toma una venta de
+   Disponibles sin querer (`responder` haría las dos cosas y afectaría comisiones).
 5. *Si la ventana ya cerró*, no propone texto libre. Lo pasa a la lista «para contactar», con la opción de
    usar una plantilla aprobada (paga) o de llamar.
 
-**Para no cansar.** Como máximo un aviso de cada tipo por mensaje del cliente. Avisos de 8 a 22, hora
+**Para no cansar.** Como máximo un aviso de cada tipo por espera. El reenvío al instante que ya existe
+sigue igual; la tarjeta del vigía sale sólo si a los 60 minutos sigue sin respuesta. Avisos de 8 a 22, hora
 argentina. Lo que vencería de noche se avisa a las 21; lo que entra de noche, a las 8. Si hay más de 5
 avisos en una corrida, van juntos en una sola lista.
 
@@ -106,18 +118,23 @@ cerrados», y Daniel aprueba en conjunto cuáles se marcan resueltos.
 dato, lo dejan marcado entre corchetes y el botón «Enviar» no aparece hasta corregirlo. Si se agotó el
 tope o falla la redacción, el aviso sale igual, sin propuesta.
 
+**Recordatorios.** Cuando llega la fecha y hora de un recordatorio (9:00 si no se dijo hora), avisa por
+Telegram, una vez. Se crean a nombre de la cuenta 2, donde Daniel ya tiene sus tareas.
+
 ## 6. Aprobación
 
 La controla FOTOFFICE, no Claude: Duet puede no preguntar en tareas programadas.
 
 | Tipo de cambio | Cómo se aprueba |
 |---|---|
-| Mensaje a un cliente, baja, cambio de precio o acción sobre varios | Botón en Telegram o en la pantalla «Para aprobar» de FOTOFFICE. **Claude no puede aprobarlo.** |
+| Mensaje a un cliente, baja, cambio de precio o acción sobre varios | Botón en Telegram o en la sección «Para aprobar» que ya tiene «Mi día» (se suma ahí, no hay otra pantalla). **Claude no puede aprobarlo.** |
 | Cambio interno que se puede deshacer (tarea, recordatorio, nota, asignar, resolver un chat) | Resumen en Claude y confirmación en el chat, como en el conector de administración de CompraMeLaFoto |
 | Consulta | No pide nada |
 
 - Aprobar no manda a ciegas. Si el cliente escribió de nuevo, alguien contestó o el chat cambió de
   responsable, no se envía y se arma otra propuesta.
+- Citar una tarjeta con un texto lo envía, como hoy: lo escribió Daniel, así que es su aprobación. Se hacen
+  los mismos controles y la propuesta anterior queda anulada.
 - Un doble toque no manda dos veces: el envío usa `clientToken` con el id de la propuesta.
 - Una propuesta vence al cerrar la ventana o a las 24 horas, lo que ocurra primero.
 - Se envía con las funciones de la Bandeja (`responder`), nunca directo a Meta.
@@ -127,8 +144,9 @@ La controla FOTOFFICE, no Claude: Duet puede no preguntar en tareas programadas.
 
 - Dirección: `/api/mcp` en FOTOFFICE. Se adapta la base de CompraMeLaFoto (`lib/mcp-oauth`,
   `lib/mcp-admin`): autorización con PKCE, registro del cliente y pantalla «Conectar con Claude».
-- Usa las tablas `McpOAuth*` que ya existen. Los tokens llevan un prefijo propio (`ffo_`) que entra en el
-  hash, y un permiso (`scope`) propio, así un token de CompraMeLaFoto no sirve acá ni al revés.
+- Usa las tablas `McpOAuth*`, que ya están en la base de FOTOFFICE (comprobado el 27/12). Los tokens llevan
+  un prefijo propio (`ffo_`) que entra en el hash y se exige siempre. CompraMeLaFoto usa otra base: los
+  tokens de un conector no existen en el otro. No se comparten las bases.
 - Sólo pueden conectar las cuentas de una lista (hoy 2 y 4) que además sean dueño o administrador del
   espacio. El rol se relee en cada pedido; perderlo corta el acceso.
 - Las dos cuentas se tratan como una persona al leer. Al actuar sobre un chat o tarea de cualquiera de las
@@ -166,7 +184,9 @@ La migración sólo agrega tablas. Se aplica antes de publicar y en todas las ba
 
 Por el bot de la institución (`FotofficeTelegramConexion`), que ya llega a Daniel y permite responder
 citando. Se registran en `FotofficeWaTelegramAviso` para que citar siga funcionando. «Corregir» pide el
-texto nuevo por esa misma vía. Sabi y Cami ven lo asignado en la Bandeja y en «Mi día».
+texto nuevo citando la tarjeta. A Sabi y Cami, lo que se les asigna les llega por su Telegram de «Mi día»
+(`FotofficeTelegramPersona`), con enlace al chat y sin botón de enviar. Hoy no lo tienen vinculado:
+vincularlo es un paso de la puesta en marcha. Mientras alguien no lo tenga, sus avisos van a Daniel.
 
 ## 10. Si algo falla
 
