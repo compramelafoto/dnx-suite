@@ -105,6 +105,31 @@ describe("avisarVencidas", () => {
     ]);
   });
 
+  it("un reclamo de cuota vencido lleva los botones de Cobranzas según su paso", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Ana", lastName: "Pérez", businessName: null, phone: null });
+    for (const id of ["pe1", "pe2"]) {
+      B.agregar("fotofficePedido", { id, workspaceId: WS, number: `N${id}`, clientId: "cl1", status: "CONFIRMADO", items: [], totals: {}, totalArs: "0", createdAt: ar("2026-10-01T10:00:00") });
+      B.agregar("fotofficePedidoCuota", { id: `q-${id}`, workspaceId: WS, pedidoId: id, position: 1, dueDate: new Date("2026-12-10T00:00:00.000Z"), amountArs: "150000.00", suggestedMethod: null });
+    }
+    const cobranza = (id: string, pedidoId: string, paso: number) =>
+      B.agregar("fotofficeCobranza", {
+        id, workspaceId: WS, pedidoId, cuotaIds: [`q-${pedidoId}`], montoArs: "150000.00", vencimientoBase: new Date("2026-12-10T00:00:00.000Z"), paso,
+        texto: "", estado: "PENDIENTE", venceEn: ar("2026-12-26T10:00:00"), creadaEn: ar("2026-12-24T10:00:00"),
+      });
+    cobranza("cob00001", "pe1", 1);
+    cobranza("cob00003", "pe2", 3);
+
+    expect(await avisar()).toEqual({ avisadas: 2 });
+    const porRef = new Map(B.datos.fotofficeAgenteMensaje.map((m, i) => [m.refId, JSON.stringify(enviados[i]!.reply_markup)]));
+    expect(porRef.get("cob00001")).toContain("co:a:cob00001");
+    expect(porRef.get("cob00001")).toContain("Aprobar y enviar");
+    expect(porRef.get("cob00003")).toContain("co:d:cob00003");
+    expect(porRef.get("cob00003")).toContain("Ya llamé");
+    expect(B.datos.fotofficeAgenteMensaje.every((m) => m.agente === "COBRANZAS" && m.tipo === "VENCIDA")).toBe(true);
+  });
+
   it("lo que no venció no se avisa", async () => {
     sembrar();
     responsable("PERIODISTA", SABI);

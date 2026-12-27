@@ -81,7 +81,7 @@ export async function noAplicaDesdeMiDia(id: string): Promise<Resultado> {
   return { ok: true };
 }
 
-const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO"];
+const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO", "COBRANZA"];
 const ACCIONES_DE_APROBACION = ["APROBAR", "CORREGIR", "DESCARTAR"];
 const MAX_PEDIDO = 2000;
 

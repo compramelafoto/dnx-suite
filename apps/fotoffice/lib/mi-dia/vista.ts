@@ -62,7 +62,7 @@ export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: It
 /** Algo que un agente propuso y espera que la persona lo apruebe, lo corrija o lo descarte. */
 export type ItemAprobacion = {
   agente: Agente;
-  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO";
+  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA";
   id: string;
   titulo: string;
   detalle: string | null;
@@ -76,6 +76,10 @@ export type ItemAprobacion = {
   vencida: boolean;
   /** Null si el agente no tiene responsable (lo resuelve Daniel). */
   responsableNombre: string | null;
+  /** Sólo Cobranzas: el paso de la escalera (el 3 es un llamado: «Ya llamé»). */
+  paso?: 1 | 2 | 3;
+  /** Sólo Cobranzas: un mensaje para copiar y mandar por otro lado. */
+  copiar?: string;
 };
 
 export type MiDia = {
@@ -84,6 +88,8 @@ export type MiDia = {
   grupos: GruposMiDia;
   /** Vacía con el interruptor «Agentes con responsable» apagado. */
   paraAprobar: ItemAprobacion[];
+  /** Lo que frena al agente de Cobranzas (faltan datos, esperando a Meta): sólo para su responsable. */
+  avisosCobranzas: string[];
   hechasHoy: number;
   totalHoy: number;
   disponibles: number;

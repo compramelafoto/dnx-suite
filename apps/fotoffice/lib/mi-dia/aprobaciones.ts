@@ -2,11 +2,15 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { responsableVigente } from "../agentes/canal";
 import { INFO_AGENTE, type Agente } from "../agentes/catalogo";
+import { montoCobranza } from "../agentes/cobranzas/mensaje";
+import { contextoDeCobranza } from "../agentes/cobranzas/preparar";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
 import { lineasDelModelo } from "../agentes/vendedor/mensajes";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
+import { diaYMinuto } from "../equipo/fechas";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
+import { fechaParaBase } from "../pedidos/plan";
 import { agentesVigentesEn } from "./ajustes";
 import { estaVencida, venceLaAprobacion } from "./aprobaciones-puro";
 import { nombreDe } from "./nombre";
@@ -20,7 +24,7 @@ import type { ItemAprobacion } from "./vista";
 
 export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null };
 
-type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace"> & { creadaEn: Date; venceEn: Date | null };
+type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso"> & { creadaEn: Date; venceEn: Date | null };
 
 type ConPlazo = Omit<Pendiente, "venceEn">;
 
@@ -115,6 +119,61 @@ async function saludosPendientes(workspaceId: string): Promise<Pendiente[]> {
   }));
 }
 
+/** Cómo se llama cada paso ya mandado en «Ya se le mandó: …». */
+const PASO_ENVIADO = { 1: "recordatorio", 2: "segundo aviso", 3: "llamado" } as const;
+
+/** «20/12», el día argentino de un instante. */
+const diaYMes = (d: Date) => {
+  const { fecha } = diaYMinuto(d);
+  return `${fecha.slice(8, 10)}/${fecha.slice(5, 7)}`;
+};
+
+/**
+ * Un reclamo de cuota con lo mismo que va a salir (el texto con el bloque de transferencia o la
+ * plantilla de Meta, según la ventana de 24 h). En el paso 3, el teléfono para llamar y lo que ya
+ * se le mandó por esa deuda. Null si el pedido ya no existe.
+ */
+async function itemDeCobranza(id: string, ahora: Date): Promise<Pendiente | null> {
+  const ctx = await contextoDeCobranza(id, ahora);
+  if (!ctx) return null;
+  const { fila, datos } = ctx;
+  let contenido = datos.contenido;
+  if (fila.paso === 3) {
+    const enviados = await prisma.fotofficeCobranza.findMany({
+      where: { workspaceId: fila.workspaceId, pedidoId: fila.pedidoId, vencimientoBase: fechaParaBase(fila.vencimientoBase), estado: "ENVIADA" },
+      select: { paso: true, resueltaEn: true },
+      orderBy: [{ paso: "asc" }],
+    });
+    const lista = enviados
+      .filter((e) => e.resueltaEn)
+      .map((e) => `${PASO_ENVIADO[e.paso === 2 ? 2 : e.paso === 3 ? 3 : 1]} el ${diaYMes(e.resueltaEn!)}`);
+    contenido = [
+      datos.telefono ? `Teléfono: ${datos.telefono}` : "Sin teléfono cargado",
+      lista.length > 0 ? `Ya se le mandó: ${lista.join(", ")}` : "Todavía no se le mandó ningún aviso",
+    ].join("\n");
+  }
+  const atraso = `${datos.diasDeAtraso} ${datos.diasDeAtraso === 1 ? "día" : "días"} de atraso`;
+  return {
+    agente: "COBRANZAS",
+    tipo: "COBRANZA",
+    id: fila.id,
+    paso: fila.paso,
+    titulo: fila.paso === 3 ? `Llamar a ${datos.nombre} por la cuota vencida` : `Reclamo de cuota a ${datos.nombre} (paso ${fila.paso})`,
+    detalle: `Debe ${montoCobranza(fila.montoArs)} · ${atraso}`,
+    contenido,
+    enlace: null,
+    creadaEn: fila.creadaEn,
+    venceEn: fila.venceEn,
+  };
+}
+
+async function cobranzasPendientes(workspaceId: string, ahora: Date): Promise<Pendiente[]> {
+  const filas = await prisma.fotofficeCobranza.findMany({ where: { workspaceId, estado: "PENDIENTE" }, select: { id: true } });
+  if (filas.length === 0) return [];
+  const items = await Promise.all(filas.map((f) => itemDeCobranza(f.id, ahora)));
+  return items.filter((i): i is Pendiente => i !== null);
+}
+
 /**
  * Todo lo que hoy espera una respuesta en el espacio, con quién responde por cada cosa (null: sin
  * responsable). Con los agentes con responsable apagados (o «Mi día» apagado) no hay nada.
@@ -124,11 +183,12 @@ async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{
 
   // El Periodista y el Vendedor son globales: sólo existen en el espacio de los agentes.
   const globales = workspaceId === espacioDeLosAgentes();
-  const [notas, modelos, hilos, saludos, responsables] = await Promise.all([
+  const [notas, modelos, hilos, saludos, cobranzas, responsables] = await Promise.all([
     globales ? notasDelPeriodista(workspaceId) : [],
     globales ? modelosDelVendedor() : [],
     globales ? hilosDelVendedor() : [],
     saludosPendientes(workspaceId),
+    cobranzasPendientes(workspaceId, ahora),
     leerResponsables(workspaceId),
   ]);
 
@@ -136,7 +196,8 @@ async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{
     responsables.find((r) => r.agente === agente)?.plazoHoras ?? INFO_AGENTE[agente].plazoHorasPorOmision!;
   const pendientes = [
     ...[...notas, ...modelos, ...hilos].map((p) => ({ ...p, venceEn: venceLaAprobacion(p.creadaEn, plazoDe(p.agente)) })),
-    ...saludos.map((s) => ({ ...s, venceEn: s.venceEn! })),
+    // Saludos y Cobranzas guardan su vencimiento en la fila.
+    ...[...saludos, ...cobranzas].map((s) => ({ ...s, venceEn: s.venceEn! })),
   ];
   if (pendientes.length === 0) return [];
 

@@ -33,6 +33,11 @@ const S = vi.hoisted(() => ({
   resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string }>>(async () => ({ ok: false, texto: "No encontré ese saludo." })),
 }));
 vi.mock("./saludos/resolver", () => ({ resolverSaludo: S.resolver }));
+// El agente de Cobranzas real (el que se usa si no se inyecta otro): se espía.
+const C = vi.hoisted(() => ({
+  resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string; copiar?: string }>>(async () => ({ ok: false, texto: "No encontré ese reclamo." })),
+}));
+vi.mock("./cobranzas/resolver", () => ({ resolverCobranza: C.resolver }));
 vi.mock("./vendedor/modelos", () => ({
   procesarBotonVendedor: vi.fn(),
   corregirVendedor: vi.fn(),
@@ -523,6 +528,39 @@ describe("procesarUpdateAgentes", () => {
       const corr = conResponsable();
       await procesarUpdateAgentes(canal, responde("901", "40", "más cálido"), { ...corr.d, saludos: { resolver } });
       expect(resolver).toHaveBeenLastCalledWith("sal1", "CORREGIR", { userId: CAMI, pedido: "más cálido" }, { chat: { token: TOKEN, chatId: "901" } });
+    });
+
+    it("Cobranzas (co:): aprobar, descartar y corregir respondiendo, con el agente de Cobranzas", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "COBRANZAS", userId: CAMI, plazoHoras: null });
+      C.resolver.mockClear();
+      const sin = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "901"), sin.d);
+      expect(C.resolver).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré ese reclamo." }) }]);
+
+      // Sin WhatsApp: el mensaje para copiar llega al chat.
+      const con = conResponsable();
+      const resolver = vi.fn(async () => ({ ok: true, texto: "No tiene WhatsApp cargado: copiá el mensaje y mandalo por otro lado.", copiar: "Hola Ana" }));
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "901"), { ...con.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(con.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(String(con.api.llamadas[2]!.cuerpo.text)).toContain("Hola Ana");
+
+      const desc = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:d:cob1", "901"), { ...desc.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("cob1", "DESCARTAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+
+      // Sabi no es la responsable de Cobranzas.
+      const sabi = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "900"), { ...sabi.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenCalledTimes(2);
+
+      // Una respuesta a un reclamo registrado es una corrección.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "COBRANZAS", refId: "cob1", chatId: "901", messageId: 41, tipo: "PROPUESTA" });
+      const corr = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "41", "más corto"), { ...corr.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("cob1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { chat: { token: TOKEN, chatId: "901" } });
     });
   });
 });

@@ -300,3 +300,44 @@ describe("resolverAprobacion: Saludos", () => {
     expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
   });
 });
+
+describe("resolverAprobacion: Cobranzas", () => {
+  beforeEach(() => {
+    B.agregar("fotofficeAgenteResponsable", { id: "r3", workspaceId: WS, agente: "COBRANZAS", userId: CAMI, plazoHoras: null });
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Ana", lastName: "Pérez", businessName: null, phone: null });
+    B.agregar("fotofficePedido", { id: "pe1", workspaceId: WS, number: "N1", clientId: "cl1", status: "CONFIRMADO", items: [], totals: {}, totalArs: "0", createdAt: AHORA });
+    B.agregar("fotofficePedidoCuota", { id: "q1", workspaceId: WS, pedidoId: "pe1", position: 1, dueDate: new Date("2026-12-10T00:00:00.000Z"), amountArs: "150000.00", suggestedMethod: null });
+    B.agregar("fotofficeCobroAjustes", { workspaceId: WS, alias: "dnx.estudio", cbuCvu: null, titular: "Daniel Cuart" });
+    B.agregar("fotofficeCobranza", {
+      id: "cob1", workspaceId: WS, pedidoId: "pe1", cuotaIds: ["q1"], montoArs: "150000.00", vencimientoBase: new Date("2026-12-10T00:00:00.000Z"), paso: 1,
+      texto: "", estado: "PENDIENTE", venceEn: new Date("2026-12-24T15:00:00.000Z"), creadaEn: AHORA,
+    });
+    B.agregar("fotofficeAgenteMensaje", { id: "am9", workspaceId: WS, agente: "COBRANZAS", refId: "cob1", chatId: "901", messageId: 78, tipo: "PROPUESTA" });
+  });
+  const pedir = { agente: "COBRANZAS" as const, tipo: "COBRANZA" as const, id: "cob1", accion: "APROBAR" as const };
+
+  it("por omisión usa el agente de Cobranzas: sin WhatsApp, queda enviada y trae el mensaje para copiar", async () => {
+    const r = await resolver(pedir, CAMI);
+    expect(r).toMatchObject({ ok: true, texto: "No tiene WhatsApp cargado: copiá el mensaje y mandalo por otro lado." });
+    expect(r.copiar).toMatch(/^Plantilla de Meta «recordatorio_cuota»/);
+    expect(B.datos.fotofficeCobranza[0]).toMatchObject({ estado: "ENVIADA", resueltaPor: CAMI });
+    expect(api.llamadas).toContainEqual({ metodo: "editMessageReplyMarkup", cuerpo: { chat_id: "901", message_id: 78, reply_markup: { inline_keyboard: [] } } });
+  });
+
+  it("con el agente, le pasa quién resolvió y el pedido de corrección; el texto para copiar pasa al resultado", async () => {
+    const cobranza = vi.fn(async () => ({ ok: true, texto: "Listo", copiar: "Hola Ana" }));
+    expect(await resolver(pedir, CAMI, { cobranza })).toEqual({ ok: true, texto: "Listo", copiar: "Hola Ana" });
+    expect(cobranza).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI, pedido: undefined });
+    await resolver({ ...pedir, accion: "CORREGIR", pedido: "más corto" }, CAMI, { cobranza });
+    expect(cobranza).toHaveBeenLastCalledWith("cob1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { destino: expect.any(Function) });
+  });
+
+  it("Sabi no puede resolver el reclamo de Cami", async () => {
+    expect(await resolver(pedir, SABI)).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+  });
+
+  it("reclamo ya resuelto: «Ya estaba resuelta.»", async () => {
+    await (B.prisma.fotofficeCobranza as Modelo).updateMany({ where: { id: "cob1" }, data: { estado: "DESCARTADA" } });
+    expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+  });
+});

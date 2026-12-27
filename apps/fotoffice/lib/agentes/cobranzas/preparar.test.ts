@@ -10,7 +10,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 // Trae el SDK de Claude, que no está instalado acá: las pruebas pasan un redactor falso.
 vi.mock("@repo/dnx-bot", () => ({ Anthropic: class {} }));
 
-const { prepararCobranzas, contextoDeCobranza, COBRANZAS_POR_CORRIDA, plantillasAprobadas } = await import("./preparar");
+const { prepararCobranzas, contextoDeCobranza, avisosDeCobranzas, COBRANZAS_POR_CORRIDA, plantillasAprobadas } = await import("./preparar");
 const { escribirCanal, CLAVE_CANAL_AGENTES } = await import("../canal-reglas");
 const { waIdDe } = await import("../../bandeja/telefono");
 import type { RedactarCobranza } from "./redactor";
@@ -141,6 +141,14 @@ describe("prepararCobranzas", () => {
 
   it("con los agentes apagados no hace nada", async () => {
     B.datos.fotofficeMiDiaAjustes[0]!.agentesEncendido = false;
+    pedido("pe1");
+    chat(2);
+    expect(await prepararCobranzas(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0, avisos: 0 });
+    expect(filas()).toHaveLength(0);
+  });
+
+  it("sin responsable de Cobranzas no hace nada", async () => {
+    B.datos.fotofficeAgenteResponsable[0]!.userId = null;
     pedido("pe1");
     chat(2);
     expect(await prepararCobranzas(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0, avisos: 0 });
@@ -356,6 +364,59 @@ describe("prepararCobranzas", () => {
     const textos = api.llamadas.map((l) => String(l.cuerpo.text));
     expect(textos.some((t) => t.includes("Trabajo: Sesión de fotos"))).toBe(true);
     expect(textos.some((t) => t.includes("Trabajo: Pedido N° Npb"))).toBe(true);
+  });
+});
+
+describe("avisosDeCobranzas", () => {
+  const ESPERANDO = "Esperando que Meta apruebe las plantillas de cobranza";
+  const SIN_DATOS = "Cargá los datos para transferir en Configuración → Presupuestos";
+
+  it("todo en orden: sin avisos", async () => {
+    pedido("pe1");
+    chat(2);
+    await prepararCobranzas(WS, AHORA, deps());
+    expect(await avisosDeCobranzas(WS)).toEqual([]);
+  });
+
+  it("sin alias ni CBU/CVU avisa que faltan los datos para transferir", async () => {
+    B.datos.fotofficeCobroAjustes[0]!.alias = null;
+    B.datos.fotofficeCobroAjustes[0]!.cbuCvu = null;
+    expect(await avisosDeCobranzas(WS)).toEqual([SIN_DATOS]);
+  });
+
+  it("sin plantillas aprobadas y con un pedido para reclamar sin propuesta (ventana cerrada), avisa que se espera a Meta", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: AHORA });
+    try {
+      pedido("pe1");
+      await prepararCobranzas(WS, AHORA, deps());
+      expect(filas()).toHaveLength(0);
+      expect(await avisosDeCobranzas(WS)).toEqual([ESPERANDO]);
+      // Con las plantillas aprobadas, nada que esperar.
+      vi.stubEnv("FOTOFFICE_COBRANZA_PLANTILLAS", "1");
+      expect(await avisosDeCobranzas(WS)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("con la propuesta ya armada (o sin cuotas para reclamar) no avisa que se espera a Meta", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: AHORA });
+    try {
+      expect(await avisosDeCobranzas(WS)).toEqual([]);
+      pedido("pe1");
+      cobranza("c1", { estado: "PENDIENTE", texto: "" });
+      expect(await avisosDeCobranzas(WS)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("con los agentes apagados, nada", async () => {
+    B.datos.fotofficeMiDiaAjustes[0]!.agentesEncendido = false;
+    B.datos.fotofficeCobroAjustes[0]!.alias = null;
+    B.datos.fotofficeCobroAjustes[0]!.cbuCvu = null;
+    pedido("pe1");
+    expect(await avisosDeCobranzas(WS)).toEqual([]);
   });
 });
 

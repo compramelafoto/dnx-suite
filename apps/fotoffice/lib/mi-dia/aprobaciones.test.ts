@@ -14,6 +14,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: {} }));
 const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
 const { cargarMiDia } = await import("./datos");
+const { waIdDe } = await import("../bandeja/telefono");
 
 const WS = "ws-1";
 const ar = (s: string) => new Date(`${s}-03:00`);
@@ -42,6 +43,20 @@ const saludo = (id: string, venceEn: Date) => {
   B.agregar("client", { id: `cl-${id}`, workspaceId: WS, firstName: "Martina", lastName: "Ruiz", businessName: null });
   B.agregar("fotofficeSaludo", { id, workspaceId: WS, proyectoId: "p", clientId: `cl-${id}`, anio: 2026, tipo: "XV", texto: "¡Feliz aniversario!", fechaEvento: venceEn, venceEn, creadoEn: hace(2) });
 };
+/** Un pedido de Ana Pérez con una cuota de $150.000 del 10/12 sin pagar y su reclamo pendiente. */
+const dia = (s: string) => new Date(`${s}T00:00:00.000Z`);
+function cobranza(id: string, d: Record<string, unknown> = {}, telefono: string | null = "341 555-1234") {
+  if (!B.datos.client.some((c) => c.id === "cl-ana")) {
+    B.agregar("client", { id: "cl-ana", workspaceId: WS, firstName: "Ana", lastName: "Pérez", businessName: null, phone: telefono });
+    B.agregar("fotofficePedido", { id: "pe1", workspaceId: WS, number: "2026-0100", clientId: "cl-ana", status: "CONFIRMADO", items: [], totals: {}, totalArs: "0", createdAt: hace(500) });
+    B.agregar("fotofficePedidoCuota", { id: "q1", workspaceId: WS, pedidoId: "pe1", position: 1, dueDate: dia("2026-12-10"), amountArs: "150000.00", suggestedMethod: null });
+    B.agregar("fotofficeCobroAjustes", { workspaceId: WS, alias: "dnx.estudio", cbuCvu: "0000003100010000000001", titular: "Daniel Cuart" });
+  }
+  B.agregar("fotofficeCobranza", {
+    id, workspaceId: WS, pedidoId: "pe1", cuotaIds: ["q1"], montoArs: "150000.00", vencimientoBase: dia("2026-12-10"), paso: 1, texto: "Hola Ana, te escribimos por la cuota.",
+    estado: "PENDIENTE", venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...d,
+  });
+}
 const de = (userId: number) => aprobacionesDe({ workspaceId: WS, userId, respaldoUserId: DANIEL }, AHORA);
 const ids = async (userId: number) => (await de(userId)).map((i) => i.id);
 
@@ -229,6 +244,78 @@ describe("aprobacionesDe: lo que de verdad va a salir", () => {
     B.agregar("dnxContacto", { id: "c1", nombre: "Foto Club" });
     B.agregar("dnxVendedorHilo", { id: "h1", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", actualizadoEn: hace(3) });
     expect((await de(DANIEL))[0]!.contenido).toBeNull();
+  });
+});
+
+describe("aprobacionesDe: Cobranzas", () => {
+  it("un reclamo pendiente lo ve la responsable de Cobranzas: título, deuda, atraso, la plantilla y el vencimiento de la fila", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    cobranza("cob-enviada", { estado: "ENVIADA", paso: 2 });
+    const items = await de(CAMI);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      agente: "COBRANZAS", tipo: "COBRANZA", id: "cob1", paso: 1, titulo: "Reclamo de cuota a Ana Pérez (paso 1)", detalle: "Debe $150.000 · 12 días de atraso",
+      enlace: null, venceEn: new Date(AHORA.getTime() + 30 * HORA).toISOString(), vencida: false, responsableNombre: "Camila",
+    });
+    // Sin chat de WhatsApp la ventana está cerrada: sale la plantilla de Meta.
+    expect(items[0]!.contenido).toMatch(/^Plantilla de Meta «recordatorio_cuota» con estos datos:\nNombre: Ana\n/);
+    expect(items[0]!.contenido).toContain("Saldo: $150.000");
+    expect(await ids(SABI)).toEqual([]);
+  });
+
+  it("con la ventana abierta, el texto a enviar con el bloque de transferencia", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe("341 555-1234")!, clientId: "cl-ana", ultimoEntranteEn: hace(1), ultimoMensajeEn: hace(1) });
+    const [item] = await de(CAMI);
+    expect(item!.contenido).toMatch(/^Hola Ana, te escribimos por la cuota\.\n\nMonto a transferir: \$150\.000\nAlias: dnx\.estudio/);
+  });
+
+  it("paso 3: llamar, con el teléfono y lo que ya se le mandó", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    const ahora = ar("2027-01-03T12:00:00");
+    cobranza("cob1", { paso: 1, estado: "ENVIADA", resueltaEn: ar("2026-12-20T10:00:00"), vencimientoBase: dia("2026-12-10") });
+    cobranza("cob2", { paso: 2, estado: "ENVIADA", resueltaEn: ar("2026-12-27T18:30:00") });
+    cobranza("cob-otra-base", { paso: 1, estado: "ENVIADA", resueltaEn: ar("2026-11-05T10:00:00"), vencimientoBase: dia("2026-11-01") });
+    cobranza("cob3", { paso: 3, texto: "", venceEn: new Date(ahora.getTime() + 48 * HORA), creadaEn: ahora });
+    const [item] = await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: DANIEL }, ahora);
+    expect(item).toMatchObject({ id: "cob3", paso: 3, titulo: "Llamar a Ana Pérez por la cuota vencida", detalle: "Debe $150.000 · 24 días de atraso" });
+    expect(item!.contenido).toBe("Teléfono: 341 555-1234\nYa se le mandó: recordatorio el 20/12, segundo aviso el 27/12");
+  });
+
+  it("paso 3 sin teléfono ni envíos anteriores", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob3", { paso: 3, texto: "" }, null);
+    const [item] = await de(CAMI);
+    expect(item!.contenido).toBe("Sin teléfono cargado\nTodavía no se le mandó ningún aviso");
+  });
+
+  it("1 día de atraso va en singular", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1", { vencimientoBase: dia("2026-12-21") });
+    expect((await de(CAMI))[0]!.detalle).toBe("Debe $150.000 · 1 día de atraso");
+  });
+});
+
+describe("cargarMiDia: avisos de Cobranzas", () => {
+  it("sin alias ni CBU, la responsable de Cobranzas ve el aviso; las demás, no", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    const r = await cargarMiDia({ workspaceId: WS, userId: CAMI, esAdmin: false }, AHORA);
+    expect(r.avisosCobranzas).toEqual(["Cargá los datos para transferir en Configuración → Presupuestos"]);
+    expect((await cargarMiDia({ workspaceId: WS, userId: SABI, esAdmin: false }, AHORA)).avisosCobranzas).toEqual([]);
+  });
+
+  it("con «Mi día» apagado, sin avisos", async () => {
+    sembrar({ encendido: false });
+    responsable("COBRANZAS", CAMI);
+    expect((await cargarMiDia({ workspaceId: WS, userId: CAMI, esAdmin: false }, AHORA)).avisosCobranzas).toEqual([]);
   });
 });
 

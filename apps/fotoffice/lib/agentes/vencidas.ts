@@ -5,6 +5,7 @@ import { aprobacionesVencidas } from "../mi-dia/aprobaciones";
 import type { ItemAprobacion } from "../mi-dia/vista";
 import type { DepsTelegramApi, TecladoTelegram } from "../telegram/api";
 import { destinoAgentes, mandarMensaje, registrarMensaje } from "./canal";
+import { tecladoDeCobranza } from "./cobranzas/mensaje";
 import { espacioDeLosAgentes } from "./espacio";
 import { escaparHtml, tecladoDePropuesta } from "./periodista/mensaje";
 import { tecladoDeSaludo } from "./saludos/mensaje";
@@ -34,6 +35,8 @@ function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTeleg
       return { refId: refHilo(item.id), teclado: tecladoRespuesta(item.id, { conPropuesta: item.contenido !== null }) };
     case "SALUDO":
       return { refId: item.id, teclado: tecladoDeSaludo(item.id) };
+    case "COBRANZA":
+      return { refId: item.id, teclado: tecladoDeCobranza(item.id, item.paso ?? 1) };
   }
 }
 

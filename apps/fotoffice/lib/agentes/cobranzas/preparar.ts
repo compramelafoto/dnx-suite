@@ -14,7 +14,7 @@ import { nombreDeContacto } from "../../pedidos/nombre-contacto";
 import { fechaDeBase, fechaParaBase, pesosDeBase, pesosParaBase, planesDe } from "../../pedidos/plan";
 import { aCentavos, desdeCentavos } from "../../pedidos/plan-cuotas";
 import type { DepsTelegramApi } from "../../telegram/api";
-import { destinoAgentes, destinoDelAgente, espacioDeLosAgentes, mandarMensaje, registrarMensaje } from "../canal";
+import { destinoAgentes, destinoDelAgente, espacioDeLosAgentes, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
 import { responsableDe } from "../responsables";
@@ -369,12 +369,72 @@ async function guardarPropuesta(d: {
   return f ? leerFila(f as FilaLeida) : null;
 }
 
+/** Los pedidos con alguna cuota vencida entre hoy − 90 días y ayer. */
+async function pedidosConCuotasVencidas(workspaceId: string, hoy: string): Promise<string[]> {
+  const cuotas = await prisma.fotofficePedidoCuota.findMany({
+    where: { workspaceId, dueDate: { gte: fechaParaBase(sumarDias(hoy, -DIAS_HACIA_ATRAS)), lt: fechaParaBase(hoy) } },
+    select: { pedidoId: true },
+  });
+  return [...new Set(cuotas.map((c) => c.pedidoId))];
+}
+
+/** Los pasos ya armados de cada pedido, para decidir el siguiente. */
+async function historialDe(workspaceId: string, pedidoIds: string[]): Promise<Map<string, PasoAnterior[]>> {
+  const leidos = await prisma.fotofficeCobranza.findMany({
+    where: { workspaceId, pedidoId: { in: pedidoIds } },
+    select: { id: true, pedidoId: true, paso: true, vencimientoBase: true, estado: true, resueltaEn: true, avisoDaniel: true },
+  });
+  const historial = new Map<string, PasoAnterior[]>();
+  for (const h of leidos) {
+    const lista = historial.get(h.pedidoId) ?? [];
+    lista.push({
+      id: h.id,
+      paso: h.paso === 2 ? 2 : h.paso === 3 ? 3 : 1,
+      vencimientoBase: fechaDeBase(h.vencimientoBase),
+      estado: h.estado,
+      resueltaEn: h.resueltaEn ? diaYMinuto(h.resueltaEn).fecha : null,
+      avisoDaniel: h.avisoDaniel !== null,
+    });
+    historial.set(h.pedidoId, lista);
+  }
+  return historial;
+}
+
+export const AVISOS_COBRANZAS = {
+  sinDatos: "Cargá los datos para transferir en Configuración → Presupuestos",
+  esperandoMeta: "Esperando que Meta apruebe las plantillas de cobranza",
+} as const;
+
+/**
+ * Lo que hoy frena al agente, para mostrárselo a quien responde por Cobranzas en «Mi día»: que
+ * faltan los datos para transferir, o que hay pedidos a los que les toca un recordatorio o un
+ * segundo aviso sin propuesta porque las plantillas de Meta todavía no están aprobadas. Nada con
+ * los agentes apagados.
+ */
+export async function avisosDeCobranzas(workspaceId: string): Promise<string[]> {
+  if (!(await agentesVigentesEn(workspaceId))) return [];
+  if (!datosTransferenciaPublicos(await leerAjustesCobro(workspaceId))) return [AVISOS_COBRANZAS.sinDatos];
+  if (plantillasAprobadas()) return [];
+  const hoy = diaYMinuto(new Date()).fecha;
+  const pedidos = await leerPedidos(workspaceId, await pedidosConCuotasVencidas(workspaceId, hoy));
+  if (pedidos.size === 0) return [];
+  const historial = await historialDe(workspaceId, [...pedidos.keys()]);
+  // El paso 3 (llamar) se propone siempre: lo que espera a Meta son los recordatorios por WhatsApp.
+  const esperando = [...pedidos.values()].some((p) => {
+    if (p.cancelado) return false;
+    const d = decidir(p.cuotas, historial.get(p.id) ?? [], hoy);
+    return d.accion === "PROPONER" && d.paso !== 3;
+  });
+  return esperando ? [AVISOS_COBRANZAS.esperandoMeta] : [];
+}
+
 type Propuesta = { pedido: PedidoParaCobrar; paso: 1 | 2 | 3; vencimientoBase: string; cuotaIds: string[]; montoArs: number; ventanaAbierta: boolean };
 
 export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: DepsCobranzas = {}): Promise<{ preparados: number; fallidos: number; avisos: number }> {
   const total = { preparados: 0, fallidos: 0, avisos: 0 };
-  // 1. Sólo con agentes encendidos, WhatsApp real y datos para transferir.
+  // 1. Sólo con agentes encendidos, alguien que responda por Cobranzas, WhatsApp real y datos para transferir.
   if (!(await agentesVigentesEn(workspaceId))) return total;
+  if ((await responsableVigente(workspaceId, "COBRANZAS")) === null) return total;
   if ((await leerConexion(workspaceId)).modo !== "REAL") return total;
   const transferencia = datosTransferenciaPublicos(await leerAjustesCobro(workspaceId));
   if (!transferencia) return total;
@@ -388,15 +448,12 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
   });
 
   // 3. Los pedidos con alguna cuota vencida en los últimos 90 días, y los que tienen un pendiente.
-  const [cuotas, pendientesLeidos] = await Promise.all([
-    prisma.fotofficePedidoCuota.findMany({
-      where: { workspaceId, dueDate: { gte: fechaParaBase(sumarDias(hoy, -DIAS_HACIA_ATRAS)), lt: fechaParaBase(hoy) } },
-      select: { pedidoId: true },
-    }),
+  const [conVencidas, pendientesLeidos] = await Promise.all([
+    pedidosConCuotasVencidas(workspaceId, hoy),
     prisma.fotofficeCobranza.findMany({ where: { workspaceId, estado: "PENDIENTE" }, select: SELECT_FILA }),
   ]);
   const pendientes = pendientesLeidos.map((f) => leerFila(f as FilaLeida));
-  const pedidos = await leerPedidos(workspaceId, [...new Set([...cuotas.map((c) => c.pedidoId), ...pendientes.map((f) => f.pedidoId)])]);
+  const pedidos = await leerPedidos(workspaceId, [...new Set([...conVencidas, ...pendientes.map((f) => f.pedidoId)])]);
 
   // 4. Los pendientes que ya no corresponden (se pagó, cambió la base o se canceló el pedido) se cierran.
   for (const f of pendientes) {
@@ -405,23 +462,7 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
     await prisma.fotofficeCobranza.updateMany({ where: { id: f.id, estado: "PENDIENTE" }, data: { estado: cierreDe(f, pedidos.get(f.pedidoId)), resueltaEn: ahora } });
   }
 
-  const historialLeido = await prisma.fotofficeCobranza.findMany({
-    where: { workspaceId, pedidoId: { in: [...pedidos.keys()] } },
-    select: { id: true, pedidoId: true, paso: true, vencimientoBase: true, estado: true, resueltaEn: true, avisoDaniel: true },
-  });
-  const historial = new Map<string, PasoAnterior[]>();
-  for (const h of historialLeido) {
-    const lista = historial.get(h.pedidoId) ?? [];
-    lista.push({
-      id: h.id,
-      paso: h.paso === 2 ? 2 : h.paso === 3 ? 3 : 1,
-      vencimientoBase: fechaDeBase(h.vencimientoBase),
-      estado: h.estado,
-      resueltaEn: h.resueltaEn ? diaYMinuto(h.resueltaEn).fecha : null,
-      avisoDaniel: h.avisoDaniel !== null,
-    });
-    historial.set(h.pedidoId, lista);
-  }
+  const historial = await historialDe(workspaceId, [...pedidos.keys()]);
 
   // 5. Qué le toca a cada pedido.
   const candidatas: Omit<Propuesta, "ventanaAbierta">[] = [];
