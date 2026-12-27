@@ -1,18 +1,15 @@
 import "server-only";
 import { prisma } from "@repo/db";
-import { resolverAcceso } from "@/lib/access/acceso";
-import { puede } from "@/lib/access/policy";
 import { appUrl } from "@/lib/app-url";
 import { clientDisplayName } from "@/lib/clients/display";
 import { leerTokenTelegram } from "@/lib/integrations/telegram/credentials";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
-import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
 import { cambiarBotones, contestarBoton, mandarMensaje, responderMensaje, type TecladoTelegram } from "@/lib/telegram/api";
 import { leerConexionTelegram, type ConexionTelegram } from "@/lib/telegram/conexion";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import { MENSAJES_BANDEJA, type CtxBandeja } from "./acceso";
 import { derivar, resolver, responder, tomar } from "./acciones";
-import { BANDEJA_MODULE_KEY } from "./constantes";
+import { ctxDeUsuario } from "./ctx-de-usuario";
 import { personasDeLaBandeja, type PersonaDeLaBandeja } from "./equipo";
 import { esperaDe } from "./espera";
 import { detalleDeError } from "./registro";
@@ -72,16 +69,7 @@ const registrarError = (donde: string, e: unknown) => console.error(`[fotoffice]
 
 /** El contexto de la Bandeja para el dueño del chat de Telegram: su rol y su acceso reales, con Gestionar. */
 export async function ctxDeConexion(conexion: ConexionTelegram): Promise<CtxBandeja | null> {
-  const userId = conexion.connectedByUserId;
-  if (userId === null) return null;
-  const [user, encendido] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, email: true } }),
-    isModuleEnabledForWorkspace(conexion.workspaceId, BANDEJA_MODULE_KEY),
-  ]);
-  if (!user || !encendido) return null;
-  const acceso = await resolverAcceso(userId, conexion.workspaceId);
-  if (!puede(acceso, "operar", BANDEJA_MODULE_KEY)) return null;
-  return { workspaceId: conexion.workspaceId, userId, userLabel: etiquetaDeUsuario(user), role: acceso.role, acceso } as CtxBandeja;
+  return conexion.connectedByUserId === null ? null : await ctxDeUsuario(conexion.workspaceId, conexion.connectedByUserId);
 }
 
 type ChatParaTelegram = {
