@@ -189,7 +189,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   }),
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
   fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
-  fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, createdAt: new Date() }),
+  fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, intentos: 0, createdAt: new Date() }),
   mcpOAuthClient: () => ({ createdAt: new Date() }),
   mcpOAuthCode: () => ({ usedAt: null }),
   mcpOAuthToken: () => ({ revokedAt: null, lastUsedAt: null, createdAt: new Date() }),

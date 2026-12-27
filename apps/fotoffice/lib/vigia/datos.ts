@@ -53,6 +53,35 @@ const masNuevo = (m: Map<string, Date>, id: string, d: Date) => {
   if (!previo || d.getTime() > previo.getTime()) m.set(id, d);
 };
 
+/** Los chats donde todo lo que se le mandó al cliente después de su último mensaje falló. */
+async function conEnvioFallido(workspaceId: string, filas: readonly FilaChat[]): Promise<Set<string>> {
+  const posteriores = filas.filter((c) => c.marca !== "CLF" && c.ultimoEntranteEn!.getTime() < c.ultimoMensajeEn.getTime());
+  if (posteriores.length === 0) return new Set();
+  const desde = new Map(posteriores.map((c) => [c.id, c.ultimoEntranteEn!.getTime()]));
+  const salientes = async (chatIds: string[], estadoEnvio: string | { not: string }) => {
+    if (chatIds.length === 0) return new Set<string>();
+    const filasMensaje = await prisma.fotofficeWaMensaje.findMany({
+      where: { workspaceId, chatId: { in: chatIds }, direccion: "SALIENTE", estadoEnvio, createdAt: { gte: new Date(Math.min(...chatIds.map((id) => desde.get(id)!))) } },
+      select: { chatId: true, createdAt: true },
+    });
+    return new Set(filasMensaje.filter((m) => m.createdAt.getTime() > desde.get(m.chatId)!).map((m) => m.chatId));
+  };
+  const fallidos = await salientes([...desde.keys()], "FALLO");
+  const llegaron = await salientes([...fallidos], { not: "FALLO" });
+  return new Set([...fallidos].filter((id) => !llegaron.has(id)));
+}
+
+/** De esos chats, los que el vigía clasificó como «cierre» en esta misma espera: no avisa, pero hay que poder revisarlos. */
+export async function parecenCerrados(workspaceId: string, chats: readonly Pick<EnEspera, "id" | "desde">[]): Promise<Set<string>> {
+  if (chats.length === 0) return new Set();
+  const avisos = await prisma.fotofficeVigiaAviso.findMany({
+    where: { workspaceId, clasificacion: "cierre", refId: { in: chats.map((c) => c.id) } },
+    select: { refId: true, momento: true },
+  });
+  const claves = new Set(avisos.map((a) => `${a.refId}|${a.momento.getTime()}`));
+  return new Set(chats.filter((c) => claves.has(`${c.id}|${c.desde.getTime()}`)).map((c) => c.id));
+}
+
 /** Los chats que esperan a una persona, primero el que más espera. `desde`: el último mensaje del cliente no es anterior. */
 export async function chatsEnEspera(workspaceId: string, ahora: Date, o: { desde?: Date } = {}): Promise<EnEspera[]> {
   const filas = (await prisma.fotofficeWaChat.findMany({
@@ -86,9 +115,11 @@ export async function chatsEnEspera(workspaceId: string, ahora: Date, o: { desde
     for (const m of equipo) masNuevo(personas, m.chatId, m.createdAt);
   }
 
+  const sinSalir = await conEnvioFallido(workspaceId, filas);
   const enEspera = filas.flatMap((f) => {
     const chat = { ...f, paseEn: pases.get(f.id) ?? null, ultimaPersonaEn: personas.get(f.id) ?? null };
-    const desde = esperaDesde(chat, ahora);
+    // Lo que no salió no es una respuesta: para la regla, lo último sigue siendo del cliente.
+    const desde = esperaDesde(sinSalir.has(f.id) ? { ...chat, ultimoMensajeEn: f.ultimoEntranteEn! } : chat, ahora);
     return desde ? [{ ...chat, desde, cierre: cierreDeVentana(f.ultimoEntranteEn) }] : [];
   });
   const nombres = await nombresDeChats(workspaceId, enEspera);

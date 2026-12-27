@@ -33,20 +33,24 @@ export type NuevaPropuesta = {
   pedidaPorUserId?: number;
   /** Qué necesita el cliente, para mostrarlo junto a la respuesta. */
   resumen?: string | null;
-  /** Desde cuándo se leyó la charla: una respuesta del equipo posterior la deja sin efecto. */
+  /** Cómo estaba el chat cuando se leyó la charla. Si ya cambió, la respuesta quedó vieja y no se guarda. */
+  visto?: { ultimoEntranteEn: Date | null; ultimoMensajeEn: Date };
   ahora: Date;
 };
 
-export async function crearPropuesta(p: NuevaPropuesta): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function crearPropuesta(p: NuevaPropuesta): Promise<{ ok: true; id: string } | { ok: false; error: string; /** El chat cambió desde que se leyó. */ cambio?: true }> {
   const no = (error: string) => ({ ok: false as const, error });
   const texto = p.texto.trim();
   if (!texto) return no("Falta el texto de la respuesta.");
   if (texto.length > TEXTO_MAXIMO) return no("La respuesta puede tener hasta 4096 caracteres.");
   const chat = await prisma.fotofficeWaChat.findFirst({
     where: { id: p.chatId, workspaceId: p.workspaceId },
-    select: { id: true, asignadoUserId: true, motivoPase: true, ultimoEntranteEn: true },
+    select: { id: true, asignadoUserId: true, motivoPase: true, ultimoEntranteEn: true, ultimoMensajeEn: true },
   });
   if (!chat) return no("No encontramos ese chat.");
+  if (p.visto && (p.visto.ultimoEntranteEn?.getTime() !== chat.ultimoEntranteEn?.getTime() || p.visto.ultimoMensajeEn.getTime() !== chat.ultimoMensajeEn.getTime())) {
+    return { ok: false, error: "Hubo mensajes nuevos en el chat.", cambio: true };
+  }
   const cierre = cierreDeVentana(chat.ultimoEntranteEn);
   if (!cierre || cierre.getTime() <= p.ahora.getTime()) {
     return no("Pasaron más de 24 horas desde el último mensaje del cliente: no se le puede escribir texto libre. Hay que llamarlo o usar una plantilla.");
@@ -63,7 +67,7 @@ export async function crearPropuesta(p: NuevaPropuesta): Promise<{ ok: true; id:
       data: {
         workspaceId: p.workspaceId, tipo: "MENSAJE", chatId: chat.id, texto, origen: p.origen, userId: p.userId,
         pedidaPorUserId: p.pedidaPorUserId ?? null, esperaDesde: chat.ultimoEntranteEn, createdAt: p.ahora,
-        datos: { resumen: p.resumen ?? null, asignadoUserId: chat.asignadoUserId },
+        datos: { resumen: p.resumen ?? null, asignadoUserId: chat.asignadoUserId, ultimoMensajeEn: chat.ultimoMensajeEn.toISOString() },
         venceEn: new Date(Math.min(cierre.getTime(), p.ahora.getTime() + DIA_MS)),
       },
       select: { id: true },
@@ -77,16 +81,26 @@ type Fila = NonNullable<Awaited<ReturnType<typeof prisma.fotofficePropuesta.find
 const datoDe = (p: Pick<Fila, "datos">, clave: string): unknown =>
   p.datos && typeof p.datos === "object" && !Array.isArray(p.datos) ? (p.datos as Record<string, unknown>)[clave] : undefined;
 
-/** Por qué ya no corresponde enviarla, o null si la charla sigue como cuando se redactó. */
-async function queCambio(p: Fila): Promise<string | null> {
-  const chat = p.chatId === null ? null : await prisma.fotofficeWaChat.findFirst({
-    where: { id: p.chatId, workspaceId: p.workspaceId },
-    select: { estado: true, asignadoUserId: true, ultimoEntranteEn: true },
-  });
-  if (!chat) return "No encontramos ese chat.";
+type ChatAhora = { estado: string; asignadoUserId: number | null; ultimoEntranteEn: Date | null; ultimoMensajeEn: Date };
+
+/** Por qué ya no corresponde enviarla según cómo está el chat ahora, o null si sigue igual. */
+function cambioDelChat(p: Fila, chat: ChatAhora): string | null {
   if (chat.estado === "RESUELTO") return "El chat ya está resuelto: no se envió.";
   if (chat.asignadoUserId !== (datoDe(p, "asignadoUserId") ?? null)) return "El chat cambió de responsable: no se envió.";
   if (chat.ultimoEntranteEn?.getTime() !== p.esperaDesde?.getTime()) return "El cliente escribió de nuevo: no se envió. Mirá el chat antes de contestar.";
+  // Cubre también una respuesta del celular que se registró tarde, con hora anterior a la propuesta.
+  if (chat.ultimoMensajeEn.toISOString() !== datoDe(p, "ultimoMensajeEn")) return "Ya hay otra respuesta en el chat: no se envió. Miralo antes de contestar.";
+  return null;
+}
+
+async function queCambio(p: Fila): Promise<string | null> {
+  const chat = p.chatId === null ? null : await prisma.fotofficeWaChat.findFirst({
+    where: { id: p.chatId, workspaceId: p.workspaceId },
+    select: { estado: true, asignadoUserId: true, ultimoEntranteEn: true, ultimoMensajeEn: true },
+  });
+  if (!chat) return "No encontramos ese chat.";
+  const cambio = cambioDelChat(p, chat);
+  if (cambio) return cambio;
   const respuesta = await prisma.fotofficeWaMensaje.findFirst({
     where: {
       workspaceId: p.workspaceId, chatId: p.chatId!, direccion: "SALIENTE", autor: { in: ["USUARIO", "CELULAR"] },
@@ -109,13 +123,14 @@ export async function resolverPropuesta(quien: Quien, id: string, accion: Accion
   if (p.estado !== "PENDIENTE") return no("Esta propuesta ya estaba resuelta.");
 
   /** Pasa de PENDIENTE a otro estado una sola vez, aunque lleguen dos toques juntos. */
-  const tomar = async (data: { estado: string; resultado?: string; texto?: string }) =>
+  const tomar = async (data: { estado: string; resultado?: string; texto?: string; aprobadaPorUserId?: number }) =>
     (await prisma.fotofficePropuesta.updateMany({ where: { id: p.id, estado: "PENDIENTE" }, data: { ...data, resueltaEn: ahora } })).count === 1;
   const cerrar = (estado: "HECHA" | "FALLO" | "VENCIDA", resultado: string) =>
     prisma.fotofficePropuesta.update({ where: { id: p.id }, data: { estado, resultado, aprobadaPorUserId: quien.userId, resueltaEn: ahora } });
 
   if (accion.tipo === "RECHAZAR") {
-    return (await tomar({ estado: "RECHAZADA", resultado: "No hacía falta." })) ? { ok: true, texto: "Listo, no se envía nada." } : no("Esta propuesta ya estaba resuelta.");
+    // Con quién la descartó: el vigía da por atendida esa espera (las reemplazadas no lo llevan).
+    return (await tomar({ estado: "RECHAZADA", resultado: "No hacía falta.", aprobadaPorUserId: quien.userId })) ? { ok: true, texto: "Listo, no se envía nada." } : no("Esta propuesta ya estaba resuelta.");
   }
   if (p.venceEn.getTime() <= ahora.getTime()) {
     await tomar({ estado: "VENCIDA", resultado: "Se venció el plazo para enviarla." });
@@ -175,12 +190,17 @@ export async function propuestasPendientes(workspaceId: string, userIds: readonl
   });
   const chats = await prisma.fotofficeWaChat.findMany({
     where: { workspaceId, id: { in: filas.flatMap((f) => (f.chatId ? [f.chatId] : [])) } },
-    select: { id: true, canal: true, waId: true, nombre: true, usuarioInstagram: true, clientId: true },
+    select: {
+      id: true, canal: true, waId: true, nombre: true, usuarioInstagram: true, clientId: true, estado: true, asignadoUserId: true, ultimoEntranteEn: true, ultimoMensajeEn: true,
+    },
   });
   const nombres = await nombresDeChats(workspaceId, chats);
+  const porId = new Map(chats.map((c) => [c.id, c]));
   return filas.flatMap((f) => {
-    const cliente = f.chatId ? nombres.get(f.chatId) : undefined;
-    if (!f.chatId || !cliente) return [];
+    const chat = f.chatId ? porId.get(f.chatId) : undefined;
+    // Ya contestado, resuelto o de otra persona: tocarla no enviaría nada, así que no se muestra.
+    if (!f.chatId || !chat || cambioDelChat(f, chat)) return [];
+    const cliente = nombres.get(f.chatId)!;
     const resumen = datoDe(f, "resumen");
     return [{
       id: f.id, chatId: f.chatId, cliente, texto: f.texto ?? "", resumen: typeof resumen === "string" ? resumen : null, origen: f.origen,
@@ -193,6 +213,15 @@ export async function propuestasPendientes(workspaceId: string, userIds: readonl
 export async function propuestaDeTarjeta(workspaceId: string, telegramChatId: string, telegramMessageId: string): Promise<string | null> {
   const p = await prisma.fotofficePropuesta.findFirst({ where: { workspaceId, telegramChatId, telegramMessageId, estado: "PENDIENTE" }, select: { id: true } });
   return p?.id ?? null;
+}
+
+/** Las esperas que una persona dio por atendidas con «No hace falta», como `chatId|último mensaje del cliente`. */
+export async function esperasDescartadas(workspaceId: string, chatIds: readonly string[]): Promise<Set<string>> {
+  const filas = await prisma.fotofficePropuesta.findMany({
+    where: { workspaceId, chatId: { in: [...chatIds] }, estado: "RECHAZADA", aprobadaPorUserId: { not: null } },
+    select: { chatId: true, esperaDesde: true },
+  });
+  return new Set(filas.flatMap((f) => (f.esperaDesde ? [`${f.chatId}|${f.esperaDesde.getTime()}`] : [])));
 }
 
 /** Daniel ya le escribió al cliente por otro lado (citó la tarjeta): lo pendiente de ese chat no se envía. */

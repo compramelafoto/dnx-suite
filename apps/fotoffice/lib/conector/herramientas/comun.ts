@@ -45,4 +45,10 @@ export function fechaYHora(d: Date): string {
   return `${fechaLegible(fecha)} ${horaLegible(minuto)}`;
 }
 
+/**
+ * Marca de cómo estaba un chat al leerlo. `proponer_respuesta` la exige: si entró o salió un mensaje
+ * después, ya no coincide y la respuesta no se guarda.
+ */
+export const marcaDeChat = (c: { ultimoEntranteEn: Date | null; ultimoMensajeEn: Date }): string => `${(c.ultimoEntranteEn?.getTime() ?? 0).toString(36)}-${c.ultimoMensajeEn.getTime().toString(36)}`;
+
 export const enlaceChat = (chatId: string): string => `${appUrl()}/bandeja/${chatId}`;

@@ -40,6 +40,7 @@ async function usar(nombre: string, args: Record<string, unknown> = {}, tokenId 
   await cliente.close();
   return { texto: r.content.map((c) => c.text).join("\n"), mal: r.isError === true };
 }
+const vistoDe = async (id: string) => /visto: (\S+)/.exec((await usar("ver_chat", { chat_id: id })).texto)?.[1] ?? "sin-marca";
 const codigoDe = (t: string) => /codigo: "([^"]+)"/.exec(t)![1];
 let n = 0;
 async function chat(p: Record<string, unknown> = {}) {
@@ -126,7 +127,7 @@ describe("leer", () => {
 describe("proponer_respuesta", () => {
   it("deja la propuesta y manda la tarjeta, sin enviar nada al cliente", async () => {
     const c = await chat({ asignadoUserId: 2 });
-    const r = await usar("proponer_respuesta", { chat_id: c.id, texto: "Hola 😊" });
+    const r = await usar("proponer_respuesta", { chat_id: c.id, texto: "Hola 😊", visto: await vistoDe(c.id) });
     expect(r.texto).toContain("Todavía no se envió nada");
     expect(B.datos.fotofficePropuesta).toMatchObject([{ chatId: c.id, texto: "Hola 😊", origen: "CLAUDE", estado: "PENDIENTE", userId: 2, pedidaPorUserId: 4 }]);
     expect(H.tarjeta).toHaveBeenCalledWith("w1", expect.objectContaining({ chatId: c.id, propuesta: "Hola 😊" }));
@@ -135,9 +136,48 @@ describe("proponer_respuesta", () => {
   });
   it("no en un chat de otra persona, ni cerrado, ni de otro espacio", async () => {
     for (const p of [{ asignadoUserId: 995 }, { ultimoEntranteEn: hace(25 * 60) }, { workspaceId: "w2" }]) {
-      expect((await usar("proponer_respuesta", { chat_id: (await chat(p)).id, texto: "Hola" })).mal).toBe(true);
+      const { id } = await chat(p);
+      expect((await usar("proponer_respuesta", { chat_id: id, texto: "Hola", visto: await vistoDe(id) })).mal).toBe(true);
     }
     expect(B.datos.fotofficePropuesta).toHaveLength(0);
+  });
+});
+
+describe("respuestas que quedaron viejas", () => {
+  it("si el chat cambió desde ver_chat, pide leerlo de nuevo y no guarda nada", async () => {
+    for (const cambio of [{ ultimoEntranteEn: hace(1), ultimoMensajeEn: hace(1) }, { ultimoMensajeEn: hace(1) }]) {
+      const c = await chat();
+      const visto = await vistoDe(c.id);
+      await P.fotofficeWaChat.update({ where: { id: c.id }, data: cambio });
+      const r = await usar("proponer_respuesta", { chat_id: c.id, texto: "Hola", visto });
+      expect(r.mal).toBe(true);
+      expect(r.texto).toContain("ver_chat");
+    }
+    expect(B.datos.fotofficePropuesta).toHaveLength(0);
+  });
+  it("sin la marca de ver_chat no propone", async () => {
+    const c = await chat();
+    expect((await usar("proponer_respuesta", { chat_id: c.id, texto: "Hola" })).mal).toBe(true);
+    expect((await usar("proponer_respuesta", { chat_id: c.id, texto: "Hola", visto: "inventada" })).mal).toBe(true);
+    expect(B.datos.fotofficePropuesta).toHaveLength(0);
+  });
+});
+
+describe("los que parecen cerrados y las listas largas", () => {
+  it("los que parecen cerrados van aparte y se pueden revisar", async () => {
+    const c = await chat({ nombre: "Agradece" });
+    await chat({ nombre: "Pregunta" });
+    await P.fotofficeVigiaAviso.create({ data: { workspaceId: "w1", refId: c.id, momento: hace(70), tipo: "ESPERA", clasificacion: "cierre" } });
+    expect((await usar("chats_pendientes")).texto).not.toContain("Agradece");
+    expect((await usar("chats_pendientes", { de: "parecen_cerrados" })).texto).toMatch(/Agradece/);
+    expect((await usar("que_necesita_atencion")).texto).toContain("Parecen cerrados y conviene revisar: 1");
+  });
+  it("se puede seguir después de los primeros 50", async () => {
+    for (let i = 0; i < 60; i++) await chat({ ultimoEntranteEn: hace(26 * 60 + i) });
+    const filas = (t: string) => t.split("\n").filter((l) => l.startsWith("- "));
+    const uno = filas((await usar("personas_para_contactar", { limite: 50 })).texto);
+    const dos = filas((await usar("personas_para_contactar", { limite: 50, saltear: 50 })).texto);
+    expect(new Set([...uno, ...dos]).size).toBe(60);
   });
 });
 

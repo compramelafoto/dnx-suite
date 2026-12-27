@@ -6,7 +6,7 @@ import { detalleDeError } from "@/lib/bandeja/registro";
 import { escapar } from "@/lib/bandeja/telegram-puro";
 import { esCuentaPropia, leerAjustes, type AjustesVigia } from "./ajustes";
 import { chatsEnEspera, type EnEspera } from "./datos";
-import { cerrarVencidas, crearPropuesta } from "./propuestas";
+import { cerrarVencidas, crearPropuesta, esperasDescartadas } from "./propuestas";
 import { redactar, type Redaccion } from "./redactar";
 import { avisoQueToca, enHorarioDeAvisos, type TipoAvisoChat } from "./reglas";
 import { cuando } from "./tarjetas";
@@ -25,6 +25,8 @@ export const MAXIMO_SUELTOS = 5;
 /** Chats por corrida: los demás entran en la siguiente (cada uno puede llevar una consulta a Claude). */
 const MAXIMO_POR_CORRIDA = 30;
 const A_LA_VEZ = 4;
+/** Pasado este tiempo no se le pide nada más a la IA: los avisos que faltan salen sin propuesta. */
+const PLAZO_IA_MS = 90_000;
 /** Una reserva sin mandar más vieja que esto es de una corrida que se cortó. */
 const MINUTOS_RESERVA = 10;
 export const PREFIJO_RECORDATORIO = "recordatorio:";
@@ -38,7 +40,7 @@ export type ReporteVigia = {
   detalle?: { chatId: string; cliente: string; tipo: TipoAvisoChat; para: string }[];
 };
 
-export type DepsCorrer = { soloContar?: boolean; redactar?: typeof redactar; telegram?: DepsVigiaTelegram };
+export type DepsCorrer = { soloContar?: boolean; redactar?: typeof redactar; telegram?: DepsVigiaTelegram; /** Para medir cuánto lleva la corrida. */ reloj?: () => number };
 
 /** A quién avisarle de un chat sin responsable: la misma de la vez anterior o la menos cargada. */
 export function elegirAvisada(candidatas: number[], abiertos: Map<number, number>, anterior: number | null): number | null {
@@ -75,10 +77,12 @@ async function queToca(ajustes: AjustesVigia, ahora: Date, soloContar: boolean):
   const previos = await prisma.fotofficeVigiaAviso.findMany({
     where: { workspaceId, refId: { in: chats.map((c) => c.id) } },
     orderBy: { createdAt: "asc" },
-    select: { refId: true, momento: true, tipo: true, clasificacion: true, avisadoUserId: true },
+    select: { refId: true, momento: true, tipo: true, clasificacion: true, avisadoUserId: true, enviadoEn: true, intentos: true },
   });
-  const hechos = new Set(previos.map((a) => `${clave(a.refId, a.momento)}|${a.tipo}`));
+  // Los que no salieron por una falla de Telegram se vuelven a intentar.
+  const hechos = new Set(previos.filter((a) => a.enviadoEn !== null || a.intentos === 0).map((a) => `${clave(a.refId, a.momento)}|${a.tipo}`));
   const cerrados = new Set(previos.filter((a) => a.clasificacion === "cierre").map((a) => clave(a.refId, a.momento)));
+  const descartadas = await esperasDescartadas(workspaceId, chats.map((c) => c.id));
   const avisada = new Map<string, number>();
   for (const a of previos) if (a.tipo === "ESPERA" && a.avisadoUserId !== null) avisada.set(a.refId, a.avisadoUserId);
 
@@ -93,7 +97,7 @@ async function queToca(ajustes: AjustesVigia, ahora: Date, soloContar: boolean):
     const tipo = avisoQueToca({ desde: chat.desde, cierre: chat.cierre, ahora });
     if (tipo !== "ESPERA" && tipo !== "CIERRE") continue;
     const k = clave(chat.id, chat.desde);
-    if (hechos.has(`${k}|${tipo}`) || cerrados.has(k)) continue;
+    if (hechos.has(`${k}|${tipo}`) || cerrados.has(k) || descartadas.has(clave(chat.id, chat.ultimoEntranteEn!))) continue;
     // Lo que está en Disponibles lo ve todo el equipo: sólo se avisa si está por vencer.
     if (tipo === "ESPERA" && chat.asignadoUserId === null && chat.motivoPase === "EVENTO") continue;
 
@@ -114,8 +118,9 @@ async function queToca(ajustes: AjustesVigia, ahora: Date, soloContar: boolean):
 const esDuplicado = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2002";
 
 /** Reserva el aviso y lee la charla con Claude. Null: lo tiene otra corrida o no hace falta avisar. */
-async function preparar(workspaceId: string, p: Pendiente, ahora: Date, d: DepsCorrer): Promise<Listo | "CERRADO" | null> {
+async function preparar(workspaceId: string, p: Pendiente, ahora: Date, d: DepsCorrer, conIA: boolean): Promise<Listo | "CERRADO" | null> {
   let avisoId: string;
+  let reintento = false;
   try {
     const aviso = await prisma.fotofficeVigiaAviso.create({
       data: { workspaceId, refId: p.chat.id, momento: p.chat.desde, tipo: p.tipo, avisadoUserId: p.destino.userId, createdAt: ahora },
@@ -123,8 +128,11 @@ async function preparar(workspaceId: string, p: Pendiente, ahora: Date, d: DepsC
     });
     avisoId = aviso.id;
   } catch (e) {
-    if (esDuplicado(e)) return null;
-    throw e;
+    if (!esDuplicado(e)) throw e;
+    const id = await retomar(p);
+    if (!id) return null;
+    avisoId = id;
+    reintento = true;
   }
   try {
     if (p.destino.clase === "PROPIA") {
@@ -138,6 +146,7 @@ async function preparar(workspaceId: string, p: Pendiente, ahora: Date, d: DepsC
         return { ...p, avisoId, propuesta: { id: previa.id, texto: previa.texto }, redaccion: { clase: "necesita_respuesta", resumen: typeof resumen === "string" ? resumen : "", respuesta: previa.texto } };
       }
     }
+    if (!conIA || reintento) return { ...p, avisoId, redaccion: null, propuesta: null };
     const redaccion = await (d.redactar ?? redactar)(workspaceId, p.chat.id, { ahora });
     if (redaccion?.clase === "cierre") {
       await prisma.fotofficeVigiaAviso.update({ where: { id: avisoId }, data: { clasificacion: "cierre", avisadoUserId: null } });
@@ -150,17 +159,35 @@ async function preparar(workspaceId: string, p: Pendiente, ahora: Date, d: DepsC
   }
 }
 
+/** Se queda con un aviso que no salió en otra corrida. Null: lo tiene otra, o ya se mandó. */
+async function retomar(p: Pendiente): Promise<string | null> {
+  const donde = { refId: p.chat.id, momento: p.chat.desde, tipo: p.tipo };
+  const r = await prisma.fotofficeVigiaAviso.updateMany({ where: { ...donde, enviadoEn: null, intentos: { gt: 0 } }, data: { intentos: 0, avisadoUserId: p.destino.userId } });
+  if (r.count !== 1) return null;
+  return (await prisma.fotofficeVigiaAviso.findFirst({ where: donde, select: { id: true } }))?.id ?? null;
+}
+
+/** No salió: queda para la corrida siguiente. */
+async function reintentarDespues(ids: string[], ahora: Date): Promise<void> {
+  await prisma.fotofficeVigiaAviso
+    .updateMany({ where: { id: { in: ids }, enviadoEn: null }, data: { intentos: 1, createdAt: ahora } })
+    .catch((e: unknown) => console.error("[vigia] no se pudo dejar un aviso para reintentar", detalleDeError(e)));
+}
+
 async function soltar(ids: string[]): Promise<void> {
   await prisma.fotofficeVigiaAviso.deleteMany({ where: { id: { in: ids }, enviadoEn: null } }).catch((e: unknown) => console.error("[vigia] no se pudo soltar un aviso", detalleDeError(e)));
 }
 
-/** Guarda la propuesta de un chat propio. Si no se puede, el aviso sale igual, sin propuesta. */
-async function conPropuesta(workspaceId: string, l: Listo, ahora: Date): Promise<Listo> {
+/** Guarda la propuesta de un chat propio. Si no se puede, el aviso sale igual, sin propuesta. Null: el chat cambió mientras se redactaba. */
+async function conPropuesta(workspaceId: string, l: Listo, ahora: Date): Promise<Listo | null> {
   if (l.destino.clase !== "PROPIA" || l.propuesta || !l.redaccion?.respuesta) return l;
   try {
     const { respuesta: texto, resumen } = l.redaccion;
-    const r = await crearPropuesta({ workspaceId, chatId: l.chat.id, texto, userId: l.destino.userId!, origen: "VIGIA", resumen, ahora });
-    return r.ok ? { ...l, propuesta: { id: r.id, texto } } : l;
+    const r = await crearPropuesta({ workspaceId, chatId: l.chat.id, texto, userId: l.destino.userId!, origen: "VIGIA", resumen, visto: l.chat, ahora });
+    if (r.ok) return { ...l, propuesta: { id: r.id, texto } };
+    if (!r.cambio) return l;
+    await soltar([l.avisoId]);
+    return null;
   } catch (e) {
     console.error("[vigia] no se pudo guardar una propuesta", detalleDeError(e));
     return l;
@@ -173,7 +200,8 @@ async function mandarUno(workspaceId: string, l: Listo, ahora: Date, nombres: Ma
     chatId: l.chat.id, nombre: l.chat.nombre, desde: l.chat.desde, cierre: l.chat.cierre, ahora, resumen: l.redaccion?.resumen || null, propuesta: respuesta, tipo: l.tipo,
   };
   if (l.destino.clase === "PROPIA") return mandarTarjetaPropia(workspaceId, { ...datos, propuestaId: l.propuesta?.id ?? null }, d);
-  if (l.destino.clase === "PERSONA") return mandarAvisoPersona(workspaceId, l.destino.userId!, datos, d);
+  // Si a esa persona no le llega (p. ej. bloqueó el bot), sigue de largo y le llega a Daniel.
+  if (l.destino.clase === "PERSONA" && (await mandarAvisoPersona(workspaceId, l.destino.userId!, datos, d).catch(() => false))) return true;
   const responsable = l.destino.userId === null ? null : (nombres.get(l.destino.userId) ?? null);
   return mandarAvisoAjeno(workspaceId, { ...datos, responsable, motivo: l.tipo === "CIERRE" ? "CIERRE" : "SIN_TELEGRAM" }, d);
 }
@@ -239,14 +267,20 @@ export async function correrVigia(workspaceId: string, ahora: Date, d: DepsCorre
 
   const pendientes = await queToca(ajustes, ahora, false);
   const listos: Listo[] = [];
+  const reloj = d.reloj ?? Date.now;
+  const limite = reloj() + PLAZO_IA_MS;
   for (let i = 0; i < pendientes.length; i += A_LA_VEZ) {
-    const tanda = await Promise.allSettled(pendientes.slice(i, i + A_LA_VEZ).map((p) => preparar(workspaceId, p, ahora, d)));
+    const conIA = reloj() < limite;
+    const tanda = await Promise.allSettled(pendientes.slice(i, i + A_LA_VEZ).map((p) => preparar(workspaceId, p, ahora, d, conIA)));
     for (const r of tanda) {
       if (r.status === "rejected") {
         reporte.fallidos++;
         console.error("[vigia] no se pudo preparar un aviso", detalleDeError(r.reason));
       } else if (r.value === "CERRADO") reporte.cerrados++;
-      else if (r.value) listos.push(await conPropuesta(workspaceId, r.value, ahora));
+      else if (r.value) {
+        const listo = await conPropuesta(workspaceId, r.value, ahora);
+        if (listo) listos.push(listo);
+      }
     }
   }
 
@@ -264,7 +298,7 @@ export async function correrVigia(workspaceId: string, ahora: Date, d: DepsCorre
       return false;
     });
     if (!salio) {
-      await soltar(ids);
+      await reintentarDespues(ids, ahora);
       reporte.fallidos += grupo.length;
       return;
     }
@@ -281,7 +315,12 @@ export async function correrVigia(workspaceId: string, ahora: Date, d: DepsCorre
         chatId: l.chat.id, nombre: l.chat.nombre, desde: l.chat.desde,
         detalle: l.tipo === "CIERRE" && l.chat.cierre ? `cierra ${cuando(l.chat.cierre, ahora)}` : l.redaccion?.resumen || null,
       }));
-      await terminar(grupo, () => mandarLista(workspaceId, quien, items, ahora, telegram));
+      await terminar(grupo, async () => {
+        if (await mandarLista(workspaceId, quien, items, ahora, telegram).catch(() => false)) return true;
+        if (quien === null) return false;
+        const deQuien = `le toca a ${nombres.get(quien) ?? "otra persona"}`;
+        return mandarLista(workspaceId, null, items.map((x) => ({ ...x, detalle: x.detalle ? `${deQuien}: ${x.detalle}` : deQuien })), ahora, telegram);
+      });
     } else {
       for (const l of grupo) await terminar([l], () => mandarUno(workspaceId, l, ahora, nombres, telegram));
     }

@@ -31962,6 +31962,8 @@ model FotofficeVigiaAviso {
   avisadoUserId Int?
   /// Cuándo salió el aviso. Nulo = reservado, o no hizo falta avisar.
   enviadoEn     DateTime?
+  /// Más de 0: no salió y hay que reintentarlo, sin volver a pagar la IA.
+  intentos      Int       @default(0)
   createdAt     DateTime  @default(now())
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)

@@ -58,6 +58,25 @@ describe("crearPropuesta", () => {
   });
 });
 
+describe("lo que se leyó de verdad", () => {
+  const VISTO = { ultimoEntranteEn: min(70), ultimoMensajeEn: min(70) };
+  it("si el cliente escribió después de leer el chat, no se guarda", async () => {
+    await cambiarChat({ ultimoEntranteEn: min(1), ultimoMensajeEn: min(1) });
+    expect(await crear({ visto: VISTO })).toMatchObject({ ok: false, cambio: true });
+  });
+  it("si alguien contestó después de leerlo, tampoco", async () => {
+    await cambiarChat({ ultimoMensajeEn: min(1) });
+    expect(await crear({ visto: VISTO })).toMatchObject({ ok: false, cambio: true });
+    expect(base.datos.fotofficePropuesta).toHaveLength(0);
+  });
+  it("una respuesta del celular que llega tarde, con hora anterior a la propuesta, también la frena", async () => {
+    const id = await nueva({ visto: VISTO });
+    await cambiarChat({ ultimoMensajeEn: min(2) });
+    expect((await resolverPropuesta(DANIEL, id, ENVIAR, d)).ok).toBe(false);
+    expect(responder).not.toHaveBeenCalled();
+  });
+});
+
 describe("resolverPropuesta: enviar", () => {
   it("envía con la cuenta que tiene el chat y un identificador propio", async () => {
     await cambiarChat({ asignadoUserId: 2 });
@@ -134,6 +153,16 @@ describe("listas y limpieza", () => {
     expect(await propuestasPendientes(WS, [4, 2], AHORA)).toMatchObject([{ id, chatId: "c1", cliente: "Mariana", texto: "Sale [precio]", resumen: "Pregunta el precio", faltanDatos: true }]);
     expect(await propuestasPendientes(WS, [995], AHORA)).toEqual([]);
     expect(await propuestasPendientes(WS, [4], new Date(AHORA.getTime() + 25 * 3_600_000))).toEqual([]);
+  });
+  it.each([
+    ["ya le contestaron", { ultimoMensajeEn: min(1) }],
+    ["escribió de nuevo", { ultimoEntranteEn: min(1), ultimoMensajeEn: min(1) }],
+    ["se resolvió", { estado: "RESUELTO" }],
+    ["lo tiene otra persona", { asignadoUserId: 995 }],
+  ])("no muestra la de un chat que cambió: %s", async (_n, cambio) => {
+    await nueva();
+    await cambiarChat(cambio);
+    expect(await propuestasPendientes(WS, [4, 2], AHORA)).toEqual([]);
   });
   it("cierra las vencidas y las que quedaron a medio enviar", async () => {
     const a = await nueva();

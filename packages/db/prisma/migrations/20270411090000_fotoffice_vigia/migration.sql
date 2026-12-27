@@ -23,6 +23,7 @@ CREATE TABLE IF NOT EXISTS "FotofficeVigiaAviso" (
     "clasificacion" TEXT,
     "avisadoUserId" INTEGER,
     "enviadoEn" TIMESTAMP(3),
+    "intentos" INTEGER NOT NULL DEFAULT 0,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT "FotofficeVigiaAviso_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "FotofficeVigiaAviso_tipo_check" CHECK ("tipo" IN ('ESPERA', 'CIERRE', 'RECORDATORIO')),

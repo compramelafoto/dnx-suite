@@ -54,7 +54,7 @@ export function tarjetaPropia(d: DatosTarjeta): string {
 /** Lo que Daniel recibe de un chat que no es suyo: el último aviso, o el de alguien sin Telegram. */
 export function tarjetaAjena(d: DatosTarjeta & { responsable: string | null; motivo: "CIERRE" | "SIN_TELEGRAM" }): string {
   const l = encabezado(d);
-  if (d.motivo === "SIN_TELEGRAM") l.push(`Le toca a ${escapar(d.responsable ?? "atención al público")}, que todavía no conectó su Telegram.`);
+  if (d.motivo === "SIN_TELEGRAM") l.push(`Le toca a ${escapar(d.responsable ?? "atención al público")}, pero no le pudimos avisar por Telegram.`);
   else l.push(d.responsable ? `Lo tiene ${escapar(d.responsable)}.` : "No lo tiene nadie.");
   if (d.propuesta) l.push(...paraCopiar(d.propuesta));
   return l.join("\n");

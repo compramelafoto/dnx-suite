@@ -254,7 +254,11 @@ export async function atenderRespuesta(conexion: ConexionTelegram, update: Updat
       return true;
     }
     // Citó una tarjeta del vigía con propuesta pendiente: su texto la reemplaza, con los mismos controles.
-    const propuestaId = await propuestaDeTarjeta(conexion.workspaceId, update.chatId, update.respondeA);
+    // Si no se puede mirar, se sigue por el camino de siempre: una respuesta citada no se puede perder.
+    const propuestaId = await propuestaDeTarjeta(conexion.workspaceId, update.chatId, update.respondeA).catch((e: unknown) => {
+      registrarError("no se pudo buscar la propuesta de una tarjeta", e);
+      return null;
+    });
     if (propuestaId && ctx.userId !== null) {
       const r = await resolverPropuesta({ workspaceId: conexion.workspaceId, userId: ctx.userId, via: "TELEGRAM" }, propuestaId, { tipo: "CORREGIR", texto: update.texto }, {
         ahora: d.ahora, responder: d.responder, ctxDe: d.ctxDeUsuario, clientToken: `tg-${conexion.id}-${update.messageId}`,

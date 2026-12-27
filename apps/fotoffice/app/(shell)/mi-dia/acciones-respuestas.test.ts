@@ -38,8 +38,8 @@ beforeEach(async () => {
 describe("respuestasParaAprobar", () => {
   it("Daniel ve las de sus dos cuentas desde cualquiera de ellas; otra persona no ve ninguna", async () => {
     for (const [id, userId] of [["c1", 4], ["c2", 2]] as const) {
-      await P.fotofficeWaChat.create({ data: { id, workspaceId: "w1", waId: `549${id}`, nombre: `Cliente ${id}`, asignadoUserId: userId } });
-      await P.fotofficePropuesta.create({ data: { workspaceId: "w1", tipo: "MENSAJE", chatId: id, texto: "Hola", userId, estado: "PENDIENTE", origen: "VIGIA", venceEn: new Date(AHORA.getTime() + 3_600_000) } });
+      await P.fotofficeWaChat.create({ data: { id, workspaceId: "w1", waId: `549${id}`, nombre: `Cliente ${id}`, asignadoUserId: userId, estado: "HUMANO", ultimoMensajeEn: AHORA } });
+      await P.fotofficePropuesta.create({ data: { workspaceId: "w1", tipo: "MENSAJE", chatId: id, texto: "Hola", userId, estado: "PENDIENTE", origen: "VIGIA", datos: { asignadoUserId: userId, ultimoMensajeEn: AHORA.toISOString() }, venceEn: new Date(AHORA.getTime() + 3_600_000) } });
     }
     for (const quien of [4, 2]) expect((await respuestasParaAprobar("w1", quien, AHORA)).map((r) => r.cliente)).toEqual(["Cliente c1", "Cliente c2"]);
     expect((await respuestasParaAprobar("w1", 2, AHORA))[0]).toMatchObject({ vence: "hoy a las 16:00", enlace: "/bandeja/c1" });

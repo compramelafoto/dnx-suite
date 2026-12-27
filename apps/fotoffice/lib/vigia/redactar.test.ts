@@ -5,6 +5,9 @@ const H = vi.hoisted(() => ({ prisma: {} as Record<string, unknown> }));
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ get prisma() { return H.prisma; } }));
 
+const A = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock("@/lib/dnx-bot/anthropic", () => ({ clienteAnthropic: () => ({ messages: { create: A.create } }) }));
+
 import { redactar, tieneHuecos, type DepsRedactar } from "./redactar";
 
 const WS = "ws1";
@@ -62,6 +65,17 @@ describe("redactar", () => {
     expect(llamar).not.toHaveBeenCalled();
     llamar.mockRejectedValue(new Error("red"));
     expect(await redactar(WS, "c1", deps())).toBeNull();
+  });
+  it("deja lugar para que el modelo razone, corta a los 20 segundos y avisa si la respuesta salió cortada", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    A.create.mockResolvedValue({ stop_reason: "max_tokens", content: [{ type: "text", text: '{"clase":"duda","resu' }], usage: USO });
+    expect(await redactar(WS, "c1", { ...deps(), llamar: undefined })).toBeNull();
+    const [pedido, opciones] = A.create.mock.calls[0];
+    expect(pedido.max_tokens).toBeGreaterThanOrEqual(4000);
+    expect(pedido.output_config).toEqual({ effort: "low" });
+    expect(opciones).toEqual({ timeout: 20_000, maxRetries: 0 });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("cortada"));
+    expect(registrarUso).toHaveBeenCalledOnce();
   });
   it("un chat de otro espacio no existe", async () => {
     expect(await redactar("otro", "c1", deps())).toBeNull();

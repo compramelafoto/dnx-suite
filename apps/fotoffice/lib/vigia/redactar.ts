@@ -20,6 +20,10 @@ export type Redaccion = { clase: Clase; resumen: string; respuesta: string | nul
 
 const CLASES: readonly string[] = ["necesita_respuesta", "cierre", "duda"];
 const MENSAJES = 40;
+/** El razonamiento del modelo sale de este mismo límite: con poco, la respuesta llega cortada. */
+const TOKENS_MAXIMO = 4000;
+/** Un aviso no puede esperar a una IA lenta: si no contesta, sale sin propuesta. */
+const ESPERA_MS = 20_000;
 const RESUMEN_MAXIMO = 300;
 const RESPUESTA_MAXIMA = 1500;
 
@@ -45,7 +49,11 @@ export type DepsRedactar = {
 
 async function llamarAClaude(pedido: string, cfg: Config): Promise<{ texto: string; usage: TokenUsage }> {
   const cliente = clienteAnthropic() as unknown as Anthropic;
-  const r = await cliente.messages.create({ model: cfg.model, max_tokens: 900, system: INSTRUCCIONES, messages: [{ role: "user", content: pedido }] });
+  const r = await cliente.messages.create(
+    { model: cfg.model, max_tokens: TOKENS_MAXIMO, output_config: { effort: "low" }, system: INSTRUCCIONES, messages: [{ role: "user", content: pedido }] },
+    { timeout: ESPERA_MS, maxRetries: 0 },
+  );
+  if (r.stop_reason === "max_tokens") console.error("[vigia] la respuesta de la IA salió cortada por el límite de largo");
   const texto = r.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("").trim();
   return { texto, usage: { input_tokens: r.usage.input_tokens, output_tokens: r.usage.output_tokens } };
 }

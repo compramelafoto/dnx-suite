@@ -11,6 +11,15 @@ vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: v
 vi.mock("@/lib/access/acceso", () => ({ resolverAcceso: vi.fn() }));
 vi.mock("@/lib/modules/gating", () => ({ isModuleEnabledForWorkspace: vi.fn(async () => true) }));
 
+const SIN_TABLAS = vi.hoisted(() => ({ activo: false }));
+vi.mock("./propuestas", async (original) => {
+  const real = await original<typeof import("./propuestas")>();
+  return { ...real, propuestaDeTarjeta: async (...a: Parameters<typeof real.propuestaDeTarjeta>) => {
+    if (SIN_TABLAS.activo) throw new Error("P2021");
+    return real.propuestaDeTarjeta(...a);
+  } };
+});
+
 const V = await import("./telegram");
 const { atenderRespuesta } = await import("../bandeja/telegram");
 const { crearPropuesta } = await import("./propuestas");
@@ -132,6 +141,15 @@ describe("citar la tarjeta", () => {
     expect(d.responder).not.toHaveBeenCalled();
     expect(await estado(id)).toBe("VENCIDA");
     expect(d.api.mandar.mock.calls.at(-1)![2]).toContain("escribió de nuevo");
+  });
+  it("sin las tablas del vigía, lo citado sale igual por el camino de siempre", async () => {
+    const d = deps();
+    const c = await chat();
+    await P.fotofficeWaTelegramAviso.create({ data: { workspaceId: "w1", conexionId: CONEXION.id, chatId: c.id, telegramChatId: TG, telegramMessageId: "100" } });
+    SIN_TABLAS.activo = true;
+    await atenderRespuesta(CONEXION, cita("Hola"), d as never);
+    SIN_TABLAS.activo = false;
+    expect(d.responder).toHaveBeenCalledOnce();
   });
   it("citar otro aviso del mismo chat también anula la propuesta pendiente", async () => {
     const d = deps();

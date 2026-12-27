@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ get prisma() { return H.prisma; } }));
 
 import { esCuentaPropia, leerAjustes } from "./ajustes";
-import { chatsEnEspera } from "./datos";
+import { chatsEnEspera, parecenCerrados } from "./datos";
 
 const WS = "ws1";
 const AHORA = new Date("2026-12-28T18:00:00.000Z");
@@ -44,6 +44,22 @@ describe("chatsEnEspera", () => {
     await mensaje("b", { direccion: "SISTEMA", autor: "SISTEMA", texto: "El bot pasó el chat a una persona: consulta", createdAt: min(198) });
     await mensaje("b", { autor: "USUARIO", createdAt: min(100), estadoEnvio: "FALLO" });
     expect((await chatsEnEspera(WS, AHORA)).map((x) => x.id)).toEqual(["b"]);
+  });
+  it.each([["HUMANO", "USUARIO"], ["BOT", "BOT"]])("si lo último que se le mandó falló, sigue esperando (%s)", async (estado, autor) => {
+    await chat("a", { estado, ultimoMensajeEn: min(30) });
+    await mensaje("a", { autor, createdAt: min(30), estadoEnvio: "FALLO" });
+    const [c] = await chatsEnEspera(WS, AHORA);
+    expect(c).toMatchObject({ id: "a", desde: min(70), ultimoMensajeEn: min(30) });
+    await mensaje("a", { autor, createdAt: min(20) });
+    expect(await chatsEnEspera(WS, AHORA)).toEqual([]);
+  });
+  it("parecenCerrados: sólo los clasificados como cierre en esa misma espera", async () => {
+    await chat("a");
+    await chat("b");
+    const aviso = (refId: string, momento: Date) => base.tablas.fotofficeVigiaAviso.create({ data: { workspaceId: WS, refId, momento, tipo: "ESPERA", clasificacion: "cierre" } });
+    await aviso("a", min(70));
+    await aviso("b", min(500));
+    expect([...(await parecenCerrados(WS, await chatsEnEspera(WS, AHORA)))]).toEqual(["a"]);
   });
   it("usa el nombre del cliente vinculado y `desde` limita qué tan atrás mira", async () => {
     await base.tablas.client.create({ data: { id: "cl1", workspaceId: WS, kind: "PERSONA", firstName: "Mariana", lastName: "López", businessName: null } });

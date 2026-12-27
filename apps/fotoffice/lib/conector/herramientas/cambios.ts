@@ -15,7 +15,7 @@ import { cuando } from "@/lib/vigia/tarjetas";
 import { mandarTarjetaPropia } from "@/lib/vigia/telegram";
 import { tieneHuecos } from "@/lib/vigia/textos";
 import { crearCodigo, verificarCodigo, VIGENCIA_CODIGO_MS } from "../confirmacion";
-import { ajeno, error, fechaYHora, limpio, ok, type CtxConector, type Registrar, type Salida } from "./comun";
+import { ajeno, error, fechaYHora, limpio, marcaDeChat, ok, type CtxConector, type Registrar, type Salida } from "./comun";
 
 /**
  * Lo que Claude puede cambiar. Un mensaje a un cliente sólo se PROPONE: lo aprueba la persona en
@@ -73,14 +73,20 @@ export function registrarCambios(tool: Registrar, ctx: CtxConector): void {
     title: "Proponer una respuesta",
     description:
       "Deja preparada una respuesta para un cliente. NO la envía: le llega a la persona por Telegram y a «Mi día», y sale sólo si ahí la aprueba. Reemplaza la que hubiera pendiente en ese chat. Antes leé el chat con ver_chat. No inventes precios, fechas ni disponibilidad: si falta un dato, dejalo entre corchetes, por ejemplo [precio].",
-    inputSchema: { chat_id: chatId, texto: z.string().trim().min(1).max(1500).describe("El mensaje para el cliente") },
+    inputSchema: {
+      chat_id: chatId,
+      texto: z.string().trim().min(1).max(1500).describe("El mensaje para el cliente"),
+      visto: z.string().min(1).max(40).describe("La marca «visto» que devolvió ver_chat al leer este chat"),
+    },
     annotations: { ...CAMBIA, openWorldHint: true },
-  }, async ({ chat_id, texto }) => {
+  }, async ({ chat_id, texto, visto }) => {
     const ahora = ctx.ahora();
     const l = await leerChat(workspaceId, chat_id);
     if (!l) return error(NO_EXISTE);
-    const r = await crearPropuesta({ workspaceId, chatId: chat_id, texto, userId: cuentaPara(l.chat.asignadoUserId), origen: "CLAUDE", pedidaPorUserId: userId, ahora });
-    if (!r.ok) return error(`No la preparé: ${r.error}`);
+    const VIEJA = "No la preparé: hubo mensajes nuevos desde que leíste el chat. Leelo de nuevo con ver_chat y fijate si la respuesta sigue sirviendo.";
+    if (visto !== marcaDeChat(l.chat)) return error(VIEJA);
+    const r = await crearPropuesta({ workspaceId, chatId: chat_id, texto, userId: cuentaPara(l.chat.asignadoUserId), origen: "CLAUDE", pedidaPorUserId: userId, visto: l.chat, ahora });
+    if (!r.ok) return error(r.cambio ? VIEJA : `No la preparé: ${r.error}`);
     const cierre = cierreDeVentana(l.chat.ultimoEntranteEn);
     const salio = await mandarTarjetaPropia(workspaceId, {
       chatId: chat_id, propuestaId: r.id, nombre: l.nombre, desde: l.chat.ultimoEntranteEn!, cierre, ahora, resumen: null, propuesta: texto, tipo: "ESPERA",

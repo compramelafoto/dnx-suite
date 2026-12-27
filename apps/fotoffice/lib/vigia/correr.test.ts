@@ -14,6 +14,7 @@ vi.mock("@/lib/bandeja/acciones", () => ({ responder: vi.fn() }));
 vi.mock("@/lib/bandeja/ctx-de-usuario", () => ({ ctxDeUsuario: vi.fn() }));
 
 const { correrVigia, elegirAvisada } = await import("./correr");
+const { resolverPropuesta } = await import("./propuestas");
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- la base en memoria tipa el cliente como mapa suelto
 const P = B.prisma as Record<string, any>;
 const W = "w1";
@@ -127,6 +128,64 @@ describe("chats del equipo", () => {
     expect(await correr()).toMatchObject({ avisos: 0 });
     await correr(luego(17 * 60 + 5 * 60));
     expect(T.mandarAvisoAjeno).toHaveBeenCalledOnce();
+  });
+});
+
+describe("cuando algo falla", () => {
+  it("si el cliente escribe mientras se redacta, no sale una respuesta vieja y se vuelve a mirar después", async () => {
+    const c = await chat();
+    redactar.mockImplementationOnce(async () => {
+      await P.fotofficeWaChat.update({ where: { id: c.id }, data: { ultimoEntranteEn: hace(1), ultimoMensajeEn: hace(1) } });
+      return { clase: "necesita_respuesta", resumen: "x", respuesta: "vieja" };
+    });
+    expect(await correr()).toMatchObject({ avisos: 0, fallidos: 0 });
+    expect(T.mandarTarjetaPropia).not.toHaveBeenCalled();
+    expect(B.datos.fotofficePropuesta).toHaveLength(0);
+    expect(await correr(luego(60))).toMatchObject({ avisos: 1 });
+  });
+  it("con la IA lenta, pasado el plazo avisa a todos igual, sin propuesta", async () => {
+    let t = 0;
+    redactar.mockImplementation(async () => {
+      t += 25_000;
+      return null;
+    });
+    for (let i = 0; i < 20; i++) await chat({ asignadoUserId: i % 2 ? 995 : 4 });
+    expect(await correr(AHORA, { reloj: () => t })).toMatchObject({ avisos: 20 });
+    expect(redactar.mock.calls.length).toBeLessThan(20);
+  });
+  it("si el Telegram de la persona falla, le llega a Daniel en la misma corrida", async () => {
+    T.mandarAvisoPersona.mockResolvedValue(false);
+    await chat({ asignadoUserId: 995 });
+    expect(await correr()).toMatchObject({ avisos: 1, fallidos: 0 });
+    expect(T.mandarAvisoAjeno).toHaveBeenCalledWith(W, expect.objectContaining({ responsable: "Sabi", motivo: "SIN_TELEGRAM", propuesta: "Hola 😊" }), expect.anything());
+  });
+  it("una lista que no le llega a la persona va a Daniel, diciendo de quién es", async () => {
+    T.mandarLista.mockResolvedValueOnce(false);
+    for (let i = 0; i < 6; i++) await chat({ asignadoUserId: 995 });
+    expect(await correr()).toMatchObject({ avisos: 6, fallidos: 0 });
+    expect(T.mandarLista.mock.calls.map((c) => c[1])).toEqual([995, null]);
+    expect(T.mandarLista.mock.calls[1][2][0].detalle).toContain("le toca a Sabi");
+  });
+  it("si Telegram está caído, los reintentos no vuelven a pagar la IA", async () => {
+    T.mandarAvisoPersona.mockResolvedValue(false);
+    T.mandarAvisoAjeno.mockResolvedValue(false);
+    await chat({ asignadoUserId: 995 });
+    for (const m of [0, 5, 10]) expect(await correr(luego(m))).toMatchObject({ avisos: 0, fallidos: 1 });
+    T.mandarAvisoAjeno.mockResolvedValue(true);
+    expect(await correr(luego(15))).toMatchObject({ avisos: 1 });
+    expect(await correr(luego(20))).toMatchObject({ avisos: 0 });
+    expect(redactar).toHaveBeenCalledOnce();
+  });
+  it("si Daniel dijo «No hace falta», no hay último aviso; si el cliente escribe de nuevo, sí hay otro", async () => {
+    const c = await chat({ ultimoEntranteEn: hace(300) });
+    await correr();
+    const [p] = B.datos.fotofficePropuesta;
+    await resolverPropuesta({ workspaceId: W, userId: 4, via: "TELEGRAM" }, p.id as string, { tipo: "RECHAZAR" }, { ahora: AHORA });
+    await correr(luego(17 * 60));
+    expect(T.mandarTarjetaPropia).toHaveBeenCalledOnce();
+    await P.fotofficeWaChat.update({ where: { id: c.id }, data: { ultimoEntranteEn: luego(17 * 60), ultimoMensajeEn: luego(17 * 60) } });
+    await correr(luego(18 * 60 + 1));
+    expect(T.mandarTarjetaPropia).toHaveBeenCalledTimes(2);
   });
 });
 
