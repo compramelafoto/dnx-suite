@@ -45,6 +45,7 @@ export async function GET(req: NextRequest, context: Ctx) {
     photo,
     mode,
     requireHighQuality: albumUsesHighQualityVariants(albumCreatedAt, photo.albumId),
+    albumId: photo.albumId,
   });
   if (guardada) {
     guardada.headers.set("Cache-Control", "private, max-age=86400");

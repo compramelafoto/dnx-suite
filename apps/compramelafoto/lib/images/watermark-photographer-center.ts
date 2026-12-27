@@ -43,10 +43,9 @@ export function resolvePhotographerWatermarkLabel(user: PhotographerWatermarkUse
   return sanitized.toUpperCase();
 }
 
+/** Sólo el nombre, sin «PH»: las familias no entendían la sigla. */
 export function buildPhotographerCenterWatermarkText(user: PhotographerWatermarkUser): string | null {
-  const label = resolvePhotographerWatermarkLabel(user);
-  if (!label) return null;
-  return `PH : ${label}`;
+  return resolvePhotographerWatermarkLabel(user);
 }
 
 /** Texto central del SVG; undefined = usar default (compramelafoto.com). */

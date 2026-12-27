@@ -339,6 +339,7 @@ export async function GET(
         photo,
         mode,
         requireHighQuality: albumUsesHighQualityVariants(photo.album.createdAt, photo.albumId),
+        albumId: photo.albumId,
       });
       if (pregenerated) {
         if (mode === "thumb") {
