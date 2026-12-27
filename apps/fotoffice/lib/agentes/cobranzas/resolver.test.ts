@@ -265,6 +265,23 @@ describe("resolverCobranza: aprobar", () => {
     sinEnvios();
   });
 
+  it("pedido cancelado entre la propuesta y la aprobación: se cierra DESCARTADA sin mandar nada", async () => {
+    cobranza();
+    chat(2);
+    B.datos.fotofficePedido[0]!.status = "CANCELADO";
+    expect(await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.cancelado });
+    expect(TEXTOS_COBRANZA.cancelado).toBe("El pedido se canceló: no se mandó nada.");
+    sinEnvios();
+    expect(fila()).toMatchObject({ estado: "DESCARTADA", resueltaPor: CAMI, resueltaEn: AHORA });
+  });
+
+  it("pedido cancelado con el paso 3: tampoco se anota el llamado", async () => {
+    cobranza({ paso: 3, texto: "" });
+    B.datos.fotofficePedido[0]!.status = "CANCELADO";
+    expect(await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps())).toMatchObject({ texto: TEXTOS_COBRANZA.cancelado });
+    expect(fila()).toMatchObject({ estado: "DESCARTADA" });
+  });
+
   it("un reclamo que no existe", async () => {
     expect(await resolverCobranza("nada", "APROBAR", { userId: CAMI }, deps())).toEqual({ ok: false, texto: TEXTOS_COBRANZA.noExiste });
   });
@@ -315,6 +332,17 @@ describe("resolverCobranza: corregir y descartar", () => {
     expect(String(envio.text)).toContain("Versión más corta.");
     expect(String(envio.text)).toContain("Monto a transferir: $150.000");
     expect(JSON.stringify(envio.reply_markup)).toContain("co:a:c1");
+  });
+
+  it("corregir un reclamo de un pedido cancelado: se cierra sin llamar al redactor", async () => {
+    cobranza();
+    chat(2);
+    B.datos.fotofficePedido[0]!.status = "CANCELADO";
+    expect(await resolverCobranza("c1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.cancelado });
+    expect(redactar).not.toHaveBeenCalled();
+    sinEnvios();
+    expect(api.llamadas).toHaveLength(0);
+    expect(fila()).toMatchObject({ estado: "DESCARTADA", resueltaPor: CAMI, resueltaEn: AHORA, texto: TEXTO_CLAUDE, correcciones: 0 });
   });
 
   it("descartar: queda DESCARTADA", async () => {

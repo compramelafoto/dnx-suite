@@ -281,6 +281,8 @@ export async function contextoDeCobranza(
   plantilla: Plantilla | null;
   /** Lo que se debe hoy de las cuotas del reclamo (puede ser menos que `fila.montoArs` si hubo un pago parcial). */
   saldoArs: number;
+  /** El pedido se canceló: no se le reclama nada. */
+  cancelado: boolean;
 } | null> {
   const leida = await prisma.fotofficeCobranza.findUnique({ where: { id }, select: SELECT_FILA });
   if (!leida) return null;
@@ -304,7 +306,7 @@ export async function contextoDeCobranza(
   // Una cuota que ya no está en el plan no se debe.
   const saldo = new Map(p.cuotas.map((q) => [q.id, q.saldo]));
   const saldoArs = desdeCentavos(fila.cuotaIds.reduce((s, id) => s + aCentavos(saldo.get(id) ?? 0), 0));
-  return { fila, datos, entrada, waId, ventanaAbierta, transferencia, plantilla, saldoArs };
+  return { fila, datos, entrada, waId, ventanaAbierta, transferencia, plantilla, saldoArs, cancelado: p.cancelado };
 }
 
 /**

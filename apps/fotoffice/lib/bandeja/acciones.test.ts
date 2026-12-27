@@ -132,6 +132,13 @@ describe("tomarDesdeElSistema", () => {
     expect(mensajes()).toHaveLength(0);
   });
 
+  it("consulta de evento en Disponibles: no se toma, pero queda la nota del reclamo", async () => {
+    const { id } = await chatNuevo({ motivoPase: "EVENTO", estado: "BOT", asignadoUserId: null });
+    await A.tomarDesdeElSistema("w1", id, 2, "Cami");
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
+    expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami"]]);
+  });
+
   it("chat de otro espacio: no lo toca", async () => {
     const { id } = await chatNuevo();
     await A.tomarDesdeElSistema("w2", id, 2, "Cami");

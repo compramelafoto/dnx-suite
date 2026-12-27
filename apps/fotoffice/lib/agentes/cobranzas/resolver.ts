@@ -29,6 +29,7 @@ const TIEMPO_DE_CORRECCION_MS = 90_000;
 export const TEXTOS_COBRANZA = {
   noExiste: "No encontré ese reclamo.",
   pagada: "Ya está paga, no se mandó nada.",
+  cancelado: "El pedido se canceló: no se mandó nada.",
   enviado: "✅ Enviado por WhatsApp desde el número del estudio.",
   enviadoPlantilla: "✅ Enviado por WhatsApp con el texto aprobado por Meta.",
   llamado: "📞 Anotado: ya llamaste.",
@@ -73,6 +74,11 @@ export async function resolverCobranza(
   const ctx = await contextoDeCobranza(id, ahora);
   if (!ctx) return no(TEXTOS_COBRANZA.noExiste);
   if (ctx.fila.estado !== "PENDIENTE") return no(TEXTO_YA_RESUELTA);
+  // A un pedido cancelado no se le reclama nada: el reclamo se cierra sin mandar ni redactar.
+  if (ctx.cancelado) {
+    const r = await prisma.fotofficeCobranza.updateMany({ where: { id, estado: "PENDIENTE" }, data: { estado: "DESCARTADA", resueltaEn: ahora, resueltaPor: d.userId } });
+    return r.count === 0 ? no(TEXTO_YA_RESUELTA) : si(TEXTOS_COBRANZA.cancelado);
+  }
   return accion === "APROBAR" ? aprobar(ctx, d.userId, deps, ahora) : corregir(ctx, d.pedido ?? "", deps);
 }
 

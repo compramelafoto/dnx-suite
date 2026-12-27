@@ -165,7 +165,8 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
  * El sistema le manda al cliente algo que aprobó una persona (un reclamo de cuota): la conversación
  * queda tomada por esa persona, con el bot en pausa, como `tomar` en el caso común, y con la nota
  * «Reclamo de cuota enviado por <nombre>». No pide sesión: lo llama el propio servidor. Si el chat
- * lo tiene otra persona, o es una consulta de evento que se toma como venta, no hace nada. Nunca lanza.
+ * lo tiene otra persona, no hace nada; si es una consulta de evento que se toma como venta, no lo
+ * toma pero deja la nota. Nunca lanza.
  */
 export async function tomarDesdeElSistema(workspaceId: string, chatId: string, userId: number, nombre: string): Promise<void> {
   const ahora = new Date();
@@ -175,7 +176,8 @@ export async function tomarDesdeElSistema(workspaceId: string, chatId: string, u
     (chat) => {
       const estado = aEstado(chat);
       if (estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) return null;
-      if (seTomaComoVenta(estado)) return null;
+      // Consulta de evento que se toma como venta: no se toma (la venta sigue su camino), pero queda la nota.
+      if (seTomaComoVenta(estado)) return { parche: {} };
       // Ya era suyo: no se repite el aviso de que lo tomó, pero sí queda la nota del reclamo.
       if (estado.estado === "HUMANO" && estado.asignadoUserId === userId) return { parche: {} };
       return alTomar(estado, userId, nombre);
