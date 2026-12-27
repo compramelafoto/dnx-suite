@@ -111,6 +111,8 @@ const TABLAS = [
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
+  // Vigía y propuestas para aprobar.
+  "fotofficeVigiaAjustes", "fotofficeVigiaAviso", "fotofficePropuesta",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -184,6 +186,12 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     createdAt: new Date(), updatedAt: new Date(),
   }),
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
+  fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
+  fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, createdAt: new Date() }),
+  fotofficePropuesta: () => ({
+    chatId: null, texto: null, datos: null, estado: "PENDIENTE", pedidaPorUserId: null, aprobadaPorUserId: null, esperaDesde: null,
+    resultado: null, telegramChatId: null, telegramMessageId: null, createdAt: new Date(), resueltaEn: null,
+  }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
