@@ -2,6 +2,7 @@ import { after, NextResponse } from "next/server";
 import { atenderBoton, atenderRespuesta } from "@/lib/bandeja/telegram";
 import { atenderBotonPunto, atenderRespuestaPunto } from "@/lib/puntos/coordinacion";
 import { procesarUpdateTelegram } from "@/lib/presupuesto-automatico/telegram-webhook";
+import { atenderBotonVigia } from "@/lib/vigia/telegram";
 import { conexionPorId } from "@/lib/telegram/conexion";
 import { ENCABEZADO_SECRETO, leerUpdate, secretoValido } from "@/lib/telegram/webhook";
 
@@ -47,6 +48,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ con
   // Bandeja de WhatsApp (diseño 2026-11-24 §7): responder citando y sus botones (`bj:`).
   if (update.tipo === "RESPUESTA_NO_TEXTO") {
     after(() => atenderRespuesta(conexion, update).then(() => undefined));
+    return NextResponse.json({ ok: true });
+  }
+  // Vigía (diseño 2026-12-27 §9): aprobar, descartar o tomar desde la tarjeta (`vg:`).
+  if (update.tipo === "BOTON" && update.data.startsWith("vg:")) {
+    after(() => atenderBotonVigia(conexion, update).then(() => undefined));
     return NextResponse.json({ ok: true });
   }
   if (update.tipo === "BOTON" && update.data.startsWith("bj:")) {

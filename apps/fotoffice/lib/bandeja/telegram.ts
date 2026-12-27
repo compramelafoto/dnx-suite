@@ -15,6 +15,7 @@ import { esperaDe } from "./espera";
 import { detalleDeError } from "./registro";
 import { VENTANA_HORAS } from "./reglas";
 import { generarResumen } from "./resumen";
+import { anularPendientesDelChat, propuestaDeTarjeta, resolverPropuesta } from "@/lib/vigia/propuestas";
 import { avisoDeMensaje, botonesDelChat, botonesDerivar, botonTomarYEnviar, escapar, leerBotonBandeja, tarjetaDeDerivacion, type UltimoMensaje } from "./telegram-puro";
 
 /**
@@ -53,6 +54,7 @@ export type DepsTelegramBandeja = {
   leerToken?: (workspaceId: string) => Promise<string | null>;
   conexionDe?: (workspaceId: string) => Promise<ConexionTelegram | null>;
   ctxDe?: (conexion: ConexionTelegram) => Promise<CtxBandeja | null>;
+  ctxDeUsuario?: typeof ctxDeUsuario;
   personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]>;
   responder?: typeof responder;
   derivar?: typeof derivar;
@@ -64,7 +66,8 @@ export type DepsTelegramBandeja = {
 };
 
 const api = (d: DepsTelegramBandeja): ApiBandejaTelegram => ({ ...API_REAL, ...d.api });
-const urlDelChat = (d: DepsTelegramBandeja, chatId: string) => `${d.origen ?? appUrl()}/bandeja/${chatId}`;
+export { api as telegramDe };
+export const urlDelChat = (d: DepsTelegramBandeja, chatId: string) => `${d.origen ?? appUrl()}/bandeja/${chatId}`;
 const registrarError = (donde: string, e: unknown) => console.error(`[fotoffice][bandeja][telegram] ${donde}`, detalleDeError(e));
 
 /** El contexto de la Bandeja para el dueño del chat de Telegram: su rol y su acceso reales, con Gestionar. */
@@ -95,7 +98,7 @@ async function tituloDe(workspaceId: string, c: ChatParaTelegram): Promise<strin
 }
 
 /** Manda al chat vinculado y deja el aviso atado al chat de la Bandeja. Devuelve el id del mensaje de Telegram. */
-async function mandarYRegistrar(
+export async function mandarYRegistrar(
   conexion: ConexionTelegram, token: string, chatId: string, html: string, teclado: TecladoTelegram | null, d: DepsTelegramBandeja, responderA?: string,
 ): Promise<string | null> {
   if (!conexion.chatId) return null;
@@ -108,7 +111,7 @@ async function mandarYRegistrar(
 }
 
 /** Conexión lista para la Bandeja de este workspace y su token, o `null`. */
-async function conexionLista(workspaceId: string, d: DepsTelegramBandeja): Promise<{ conexion: ConexionTelegram; token: string } | null> {
+export async function conexionLista(workspaceId: string, d: DepsTelegramBandeja): Promise<{ conexion: ConexionTelegram; token: string } | null> {
   const conexion = await (d.conexionDe ?? leerConexionTelegram)(workspaceId);
   if (!conexion || !conexion.chatId || !conexion.bandejaActiva || conexion.connectedByUserId === null) return null;
   const token = await (d.leerToken ?? leerTokenTelegram)(workspaceId);
@@ -190,7 +193,7 @@ export async function avisarEntrantes(lista: readonly { workspaceId: string; cha
 }
 
 /** ¿Viene del chat privado vinculado? Cualquier otro chat de Telegram se ignora. */
-const delChatVinculado = (conexion: ConexionTelegram, chatId: string | null, deId: string | null) =>
+export const delChatVinculado = (conexion: ConexionTelegram, chatId: string | null, deId: string | null) =>
   conexion.chatId !== null && chatId === conexion.chatId && deId === conexion.chatId;
 
 async function nombreDe(userId: number): Promise<string> {
@@ -205,6 +208,7 @@ async function enviarYContar(
   const r = await (d.responder ?? responder)(ctx, chat.id, texto, clientToken);
   const titulo = escapar(await tituloDe(conexion.workspaceId, chat));
   if (r.ok) {
+    await anularPendientesDelChat(conexion.workspaceId, chat.id, d.ahora ?? new Date()).catch((e: unknown) => registrarError("no se pudo anular una propuesta", e));
     const extra = r.aviso ? `\n${escapar(r.aviso)}` : r.estadoEnvio === "SIMULADO" ? "\n(modo de prueba: no salió a WhatsApp)" : "";
     await mandarYRegistrar(conexion, token, chat.id, `✅ Enviado a ${titulo}${extra}`, botonesDelChat(chat.id, urlDelChat(d, chat.id)), d, citar);
     return;
@@ -247,6 +251,18 @@ export async function atenderRespuesta(conexion: ConexionTelegram, update: Updat
     const chat = await chatDe(conexion.workspaceId, aviso.chatId);
     if (!chat) {
       await contar(escapar(MENSAJES_BANDEJA.noExiste));
+      return true;
+    }
+    // Citó una tarjeta del vigía con propuesta pendiente: su texto la reemplaza, con los mismos controles.
+    const propuestaId = await propuestaDeTarjeta(conexion.workspaceId, update.chatId, update.respondeA);
+    if (propuestaId && ctx.userId !== null) {
+      const r = await resolverPropuesta({ workspaceId: conexion.workspaceId, userId: ctx.userId, via: "TELEGRAM" }, propuestaId, { tipo: "CORREGIR", texto: update.texto }, {
+        ahora: d.ahora, responder: d.responder, ctxDe: d.ctxDeUsuario, clientToken: `tg-${conexion.id}-${update.messageId}`,
+      });
+      const titulo = escapar(await tituloDe(conexion.workspaceId, chat));
+      const teclado = botonesDelChat(chat.id, urlDelChat(d, chat.id));
+      await mandarYRegistrar(conexion, token, chat.id, r.ok ? `✅ Enviado a ${titulo}${r.texto === "Enviado." ? "" : `\n${escapar(r.texto)}`}` : `⚠️ ${titulo}: ${escapar(r.texto)}`, teclado, d, citar);
+      if (r.ok) await api(d).botones(token, conexion.chatId, update.respondeA, teclado);
       return true;
     }
     if (chat.estado === "HUMANO" && chat.asignadoUserId !== null && chat.asignadoUserId !== ctx.userId) {

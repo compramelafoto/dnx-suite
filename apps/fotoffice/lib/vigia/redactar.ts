@@ -50,10 +50,7 @@ async function llamarAClaude(pedido: string, cfg: Config): Promise<{ texto: stri
   return { texto, usage: { input_tokens: r.usage.input_tokens, output_tokens: r.usage.output_tokens } };
 }
 
-/** Lo que quedó entre corchetes es un dato que falta: así no se envía. */
-export function tieneHuecos(texto: string): boolean {
-  return /\[[^\]]+\]/.test(texto);
-}
+export { tieneHuecos } from "./textos";
 
 type Fila = { direccion: string; autor: string; tipo: string; texto: string | null };
 

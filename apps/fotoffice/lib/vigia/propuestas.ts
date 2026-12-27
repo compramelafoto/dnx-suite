@@ -5,8 +5,8 @@ import { ctxDeUsuario } from "@/lib/bandeja/ctx-de-usuario";
 import { detalleDeError } from "@/lib/bandeja/registro";
 import { leerAjustes, esCuentaPropia } from "./ajustes";
 import { nombresDeChats } from "./datos";
-import { tieneHuecos } from "./redactar";
 import { cierreDeVentana } from "./reglas";
+import { tieneHuecos } from "./textos";
 
 /**
  * Lo que espera la aprobación de una persona (§6 del diseño 2026-12-27). `resolverPropuesta` es el
@@ -97,7 +97,7 @@ async function queCambio(p: Fila): Promise<string | null> {
   return respuesta ? "Alguien del equipo ya le contestó: no se envió." : null;
 }
 
-export type DepsResolver = { ahora?: Date; responder?: typeof responder; ctxDe?: typeof ctxDeUsuario };
+export type DepsResolver = { ahora?: Date; responder?: typeof responder; ctxDe?: typeof ctxDeUsuario; clientToken?: string };
 
 export async function resolverPropuesta(quien: Quien, id: string, accion: AccionPropuesta, d: DepsResolver = {}): Promise<ResultadoPropuesta> {
   const ahora = d.ahora ?? new Date();
@@ -138,7 +138,7 @@ export async function resolverPropuesta(quien: Quien, id: string, accion: Accion
       await cerrar("FALLO", "La cuenta que tiene el chat no puede responder desde la Bandeja.");
       return no("La cuenta que tiene el chat no puede responder desde la Bandeja.");
     }
-    const r = await (d.responder ?? responder)(ctx, p.chatId!, texto, `prop-${p.id}`);
+    const r = await (d.responder ?? responder)(ctx, p.chatId!, texto, d.clientToken ?? `prop-${p.id}`);
     if (!r.ok) {
       await cerrar("FALLO", r.error);
       return no(r.error);
@@ -187,6 +187,12 @@ export async function propuestasPendientes(workspaceId: string, userIds: readonl
       faltanDatos: tieneHuecos(f.texto ?? ""), creadaEn: f.createdAt, venceEn: f.venceEn,
     }];
   });
+}
+
+/** La propuesta pendiente de la tarjeta de Telegram que se citó, si la hay. */
+export async function propuestaDeTarjeta(workspaceId: string, telegramChatId: string, telegramMessageId: string): Promise<string | null> {
+  const p = await prisma.fotofficePropuesta.findFirst({ where: { workspaceId, telegramChatId, telegramMessageId, estado: "PENDIENTE" }, select: { id: true } });
+  return p?.id ?? null;
 }
 
 /** Daniel ya le escribió al cliente por otro lado (citó la tarjeta): lo pendiente de ese chat no se envía. */
