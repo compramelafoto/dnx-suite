@@ -167,10 +167,26 @@ async function itemDeCobranza(id: string, ahora: Date): Promise<Pendiente | null
   };
 }
 
+/**
+ * Los reclamos pendientes. Aislado: si la tabla todavía no existe (migración sin aplicar) o un
+ * reclamo no se puede armar, los demás agentes (y los otros reclamos) se muestran igual.
+ */
 async function cobranzasPendientes(workspaceId: string, ahora: Date): Promise<Pendiente[]> {
-  const filas = await prisma.fotofficeCobranza.findMany({ where: { workspaceId, estado: "PENDIENTE" }, select: { id: true } });
-  if (filas.length === 0) return [];
-  const items = await Promise.all(filas.map((f) => itemDeCobranza(f.id, ahora)));
+  let filas: { id: string }[];
+  try {
+    filas = await prisma.fotofficeCobranza.findMany({ where: { workspaceId, estado: "PENDIENTE" }, select: { id: true } });
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer los reclamos de cuotas", e);
+    return [];
+  }
+  const items = await Promise.all(
+    filas.map((f) =>
+      itemDeCobranza(f.id, ahora).catch((e) => {
+        console.error("[mi-dia] no se pudo armar un reclamo de cuota", { id: f.id, error: e instanceof Error ? e.name : "?" });
+        return null;
+      }),
+    ),
+  );
   return items.filter((i): i is Pendiente => i !== null);
 }
 

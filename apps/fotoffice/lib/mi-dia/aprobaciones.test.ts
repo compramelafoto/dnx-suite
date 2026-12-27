@@ -9,7 +9,18 @@ const B = await vi.hoisted(async () => {
 });
 
 vi.mock("server-only", () => ({}));
-vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: {} }));
+// Las pruebas pueden cambiar métodos de `fotofficeCobranza` (para simular una tabla o una fila rota).
+const CO = vi.hoisted(() => ({ cambios: {} as Record<string, (a: unknown) => Promise<unknown>> }));
+vi.mock("@repo/db", () => ({
+  prisma: new Proxy(B.prisma, {
+    get: (base, k) => {
+      const real = Reflect.get(base, k) as Record<string, (a: unknown) => Promise<unknown>>;
+      if (k !== "fotofficeCobranza") return real;
+      return new Proxy(real, { get: (t, m) => CO.cambios[m as string] ?? Reflect.get(t, m) });
+    },
+  }),
+  Prisma: {},
+}));
 
 const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
@@ -62,6 +73,7 @@ const ids = async (userId: number) => (await de(userId)).map((i) => i.id);
 
 beforeEach(() => {
   B.vaciar();
+  CO.cambios = {};
   vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -300,6 +312,38 @@ describe("aprobacionesDe: Cobranzas", () => {
     responsable("COBRANZAS", CAMI);
     cobranza("cob1", { vencimientoBase: dia("2026-12-21") });
     expect((await de(CAMI))[0]!.detalle).toBe("Debe $150.000 · 1 día de atraso");
+  });
+});
+
+describe("aprobacionesDe: Cobranzas no tapa a los demás", () => {
+  it("si la tabla de cobranzas falla (migración sin aplicar), los saludos siguen apareciendo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sembrar();
+    responsable("SALUDOS", CAMI);
+    responsable("COBRANZAS", CAMI);
+    saludo("s1", ar("2026-12-22T23:59:59"));
+    CO.cambios.findMany = async () => {
+      throw new Error("no existe la tabla");
+    };
+    expect(await ids(CAMI)).toEqual(["s1"]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("un reclamo cuyo contexto falla no tapa a los otros", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob-mala");
+    cobranza("cob-buena", { paso: 2, vencimientoBase: dia("2026-12-11") });
+    const real = B.prisma.fotofficeCobranza as unknown as { findUnique(a: unknown): Promise<unknown> };
+    CO.cambios.findUnique = async (a: unknown) => {
+      if ((a as { where: { id: string } }).where.id === "cob-mala") throw new Error("fila rota");
+      return real.findUnique(a);
+    };
+    expect(await ids(CAMI)).toEqual(["cob-buena"]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });
 
