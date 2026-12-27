@@ -16,6 +16,8 @@ vi.mock("@/lib/bandeja/telegram", () => ({
   atenderRespuesta: async (_c: unknown, u: unknown) => (bandeja.respuestas.push(u), true),
   atenderBoton: async (_c: unknown, u: unknown) => (bandeja.botones.push(u), true),
 }));
+const vigia = vi.hoisted(() => ({ botones: [] as unknown[] }));
+vi.mock("@/lib/vigia/telegram", () => ({ atenderBotonVigia: async (_c: unknown, u: unknown) => (vigia.botones.push(u), true) }));
 const puntos = vi.hoisted(() => ({ botones: [] as unknown[], respuestas: [] as unknown[], esDelPunto: false }));
 vi.mock("@/lib/puntos/coordinacion", () => ({
   atenderBotonPunto: async (_c: unknown, u: unknown) => void puntos.botones.push(u),
@@ -79,6 +81,12 @@ describe("POST /api/webhooks/telegram/[conexionId]", () => {
     expect(bandeja.respuestas.at(-1)).toMatchObject({ tipo: "RESPUESTA", texto: "/más corto", respondeA: "1" });
   });
 
+  it("un botón «vg:» va al vigía y a nadie más", async () => {
+    const antes = [bandeja.botones.length, procesados.length];
+    await post({ ...boton, callback_query: { ...boton.callback_query, data: "vg:e:ckpropuesta00001" } });
+    expect(vigia.botones.at(-1)).toMatchObject({ tipo: "BOTON", data: "vg:e:ckpropuesta00001" });
+    expect([bandeja.botones.length, procesados.length]).toEqual(antes);
+  });
   it("un botón «bj:» va a la Bandeja; el de aprobar, a las cotizaciones", async () => {
     await post({ ...boton, callback_query: { ...boton.callback_query, data: "bj:r:ckchat0000000001" } });
     expect(bandeja.botones.at(-1)).toMatchObject({ tipo: "BOTON", data: "bj:r:ckchat0000000001" });
