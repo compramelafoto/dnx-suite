@@ -48,4 +48,9 @@ describe("«Mi día»: el componente de cliente no arrastra código de servidor"
     expect(malos).toEqual([]);
     expect(readFileSync(entrada, "utf8")).not.toMatch(/lib\/mi-dia\/datos/);
   });
+  it("RespuestasParaAprobar tampoco", () => {
+    const archivos = alcanzables(join(__dirname, "RespuestasParaAprobar.tsx"));
+    expect(archivos.map((a) => a.archivo)).toContain(join(__dirname, "acciones-respuestas.ts"));
+    expect(archivos.filter((a) => !/^\s*["']use server["']/.test(a.fuente) && PROHIBIDO.test(a.fuente))).toEqual([]);
+  });
 });
