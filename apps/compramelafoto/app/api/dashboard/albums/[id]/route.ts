@@ -810,6 +810,7 @@ export async function PUT(
         digitalDiscount5Plus: true,
         digitalDiscount10Plus: true,
         digitalDiscount20Plus: true,
+        digitalDiscount30Plus: true,
       },
     });
 
@@ -849,6 +850,7 @@ export async function PUT(
       digitalDiscount5Plus,
       digitalDiscount10Plus,
       digitalDiscount20Plus,
+      digitalDiscount30Plus,
       hiddenPhotosEnabled,
       hiddenSelfieRetentionDays,
       preCompraCloseAt,
@@ -989,6 +991,7 @@ export async function PUT(
       updateData.digitalDiscount5Plus = existingAlbum.digitalDiscount5Plus;
       updateData.digitalDiscount10Plus = existingAlbum.digitalDiscount10Plus;
       updateData.digitalDiscount20Plus = existingAlbum.digitalDiscount20Plus;
+      updateData.digitalDiscount30Plus = existingAlbum.digitalDiscount30Plus;
     } else {
       if (digitalDiscount5Plus !== undefined) {
         updateData.digitalDiscount5Plus =
@@ -1006,6 +1009,12 @@ export async function PUT(
         updateData.digitalDiscount20Plus =
           digitalDiscount20Plus !== null && digitalDiscount20Plus !== ""
             ? parseFloat(String(digitalDiscount20Plus))
+            : null;
+      }
+      if (digitalDiscount30Plus !== undefined) {
+        updateData.digitalDiscount30Plus =
+          digitalDiscount30Plus !== null && digitalDiscount30Plus !== ""
+            ? parseFloat(String(digitalDiscount30Plus))
             : null;
       }
     }
@@ -1071,6 +1080,7 @@ export async function PUT(
           digitalDiscount5Plus: true,
           digitalDiscount10Plus: true,
           digitalDiscount20Plus: true,
+          digitalDiscount30Plus: true,
           hiddenPhotosEnabled: true,
           hiddenSelfieRetentionDays: true,
           preCompraCloseAt: true,
@@ -1106,7 +1116,7 @@ export async function PUT(
           "digitalPhotoPriceCents", "selectedLabId", "pickupBy", "enablePrintedPhotos",
           "enableDigitalPhotos", "includeDigitalWithPrint", "digitalWithPrintDiscountPercent",
           "allowClientLabSelection", "showComingSoonMessage", "isPublic",
-          "termsAcceptedAt", "termsVersion", "digitalDiscount5Plus", "digitalDiscount10Plus", "digitalDiscount20Plus",
+          "termsAcceptedAt", "termsVersion", "digitalDiscount5Plus", "digitalDiscount10Plus", "digitalDiscount20Plus", "digitalDiscount30Plus",
           ...(missingHiddenColumns ? [] : ["hiddenPhotosEnabled", "hiddenSelfieRetentionDays"]),
         ];
         const safeUpdateData: any = {};
@@ -1138,6 +1148,7 @@ export async function PUT(
         if (safeUpdateData.digitalDiscount5Plus !== undefined) setParts.push(Prisma.sql`"digitalDiscount5Plus" = ${safeUpdateData.digitalDiscount5Plus}`);
         if (safeUpdateData.digitalDiscount10Plus !== undefined) setParts.push(Prisma.sql`"digitalDiscount10Plus" = ${safeUpdateData.digitalDiscount10Plus}`);
         if (safeUpdateData.digitalDiscount20Plus !== undefined) setParts.push(Prisma.sql`"digitalDiscount20Plus" = ${safeUpdateData.digitalDiscount20Plus}`);
+        if (safeUpdateData.digitalDiscount30Plus !== undefined) setParts.push(Prisma.sql`"digitalDiscount30Plus" = ${safeUpdateData.digitalDiscount30Plus}`);
         if (safeUpdateData.hiddenPhotosEnabled !== undefined) setParts.push(Prisma.sql`"hiddenPhotosEnabled" = ${safeUpdateData.hiddenPhotosEnabled}`);
         if (safeUpdateData.hiddenSelfieRetentionDays !== undefined) setParts.push(Prisma.sql`"hiddenSelfieRetentionDays" = ${safeUpdateData.hiddenSelfieRetentionDays}`);
         if (setParts.length > 0) {

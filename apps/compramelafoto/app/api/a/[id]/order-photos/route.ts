@@ -564,6 +564,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
     digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+    digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
     allowClientLabSelection: false,
     scanProtectionEnabled:
       (album as { scanProtectionEnabled?: boolean }).scanProtectionEnabled !== false,

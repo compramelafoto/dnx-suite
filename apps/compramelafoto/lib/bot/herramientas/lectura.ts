@@ -42,7 +42,7 @@ export const lecturaTools: BotTool[] = [
         select: {
           id: true, title: true, isPublic: true, location: true, eventDate: true, expiresAt: true,
           enableDigitalPhotos: true, enablePrintedPhotos: true, digitalPhotoPriceCents: true,
-          digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true,
+          digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true, digitalDiscount30Plus: true,
           termsAcceptedAt: true, termsVersion: true, albumProfitMarginPercent: true, selectedLabId: true,
           pickupBy: true, printPricingSource: true, hiddenPhotosEnabled: true, hiddenSelfieRetentionDays: true,
           packs: { select: { id: true, name: true, price: true, isActive: true, includedPhotoCount: true } },

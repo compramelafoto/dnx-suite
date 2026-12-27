@@ -21,6 +21,7 @@ export type AlbumRowForGalleryPricing = {
   digitalDiscount5Plus: number | null;
   digitalDiscount10Plus: number | null;
   digitalDiscount20Plus: number | null;
+  digitalDiscount30Plus: number | null;
   includeDigitalWithPrint: boolean | null;
   digitalWithPrintDiscountPercent: number | null;
   photos: GalleryPricingPhotoInput[];
@@ -85,6 +86,7 @@ export async function loadGalleryPricingSnapshot(
       digitalDiscount5Plus: album.digitalDiscount5Plus,
       digitalDiscount10Plus: album.digitalDiscount10Plus,
       digitalDiscount20Plus: album.digitalDiscount20Plus,
+      digitalDiscount30Plus: album.digitalDiscount30Plus,
       includeDigitalWithPrint: album.includeDigitalWithPrint,
       digitalWithPrintDiscountPercent: album.digitalWithPrintDiscountPercent,
       checkoutDigitalFeePercent,

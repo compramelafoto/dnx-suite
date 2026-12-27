@@ -37,6 +37,7 @@ export type GalleryPricingSnapshot =
       digitalDiscount5Plus?: number | null;
       digitalDiscount10Plus?: number | null;
       digitalDiscount20Plus?: number | null;
+      digitalDiscount30Plus?: number | null;
       /** CLF internacional: moneda de los montos. Ausente = pesos (ARS). */
       currency?: string;
     } & DigitalBulkDiscountInput)
@@ -62,6 +63,7 @@ export type GalleryPricingAlbumInput = AlbumSalesReadinessInput & {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   includeDigitalWithPrint?: boolean | null;
   digitalWithPrintDiscountPercent?: number | null;
   checkoutDigitalFeePercent: number;
@@ -226,5 +228,6 @@ export function buildGalleryPricingSnapshot(
     digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,
     digitalDiscount20Plus: album.digitalDiscount20Plus ?? null,
+    digitalDiscount30Plus: album.digitalDiscount30Plus ?? null,
   };
 }

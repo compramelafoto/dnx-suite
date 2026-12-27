@@ -327,7 +327,7 @@ jobs:
           exit 1
 
       - name: Pruebas de producción escolar y marca de agua
-        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua
+        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua && pnpm --filter compramelafoto test:pricing-digital
 
       - name: Pruebas del canje (packs del Excel, WhatsApp, pack de prueba)
         run: pnpm --filter compramelafoto test:canje-prueba

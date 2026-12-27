@@ -187,6 +187,7 @@ export default async function Page({
     digitalDiscount5Plus: true,
     digitalDiscount10Plus: true,
     digitalDiscount20Plus: true,
+    digitalDiscount30Plus: true,
     includeDigitalWithPrint: true,
     digitalWithPrintDiscountPercent: true,
     termsAcceptedAt: true,
@@ -785,6 +786,7 @@ export default async function Page({
       digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
       includeDigitalWithPrint: (album as { includeDigitalWithPrint?: boolean | null }).includeDigitalWithPrint ?? null,
       digitalWithPrintDiscountPercent:
         (album as { digitalWithPrintDiscountPercent?: number | null }).digitalWithPrintDiscountPercent ?? null,
