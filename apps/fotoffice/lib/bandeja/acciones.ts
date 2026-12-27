@@ -94,15 +94,26 @@ async function transicion(
   despues?: (tx: Tx, chat: ChatFila, r: ReglaConAutor) => Promise<void>,
 ): Promise<Resultado<{ cambio: boolean }>> {
   if (!puedeOperarBandeja(ctx)) return no(MENSAJES_BANDEJA.sinPermiso);
+  return transicionEn(ctx.workspaceId, chatId, regla, ahora, despues);
+}
+
+/** El mecanismo de `transicion`, sin revisar permisos: sólo para el propio sistema (ver `tomarDesdeElSistema`). */
+async function transicionEn(
+  workspaceId: string,
+  chatId: string,
+  regla: (chat: ChatFila) => ReglaConAutor | null | { error: string },
+  ahora: Date,
+  despues?: (tx: Tx, chat: ChatFila, r: ReglaConAutor) => Promise<void>,
+): Promise<Resultado<{ cambio: boolean }>> {
   try {
     return await prisma.$transaction(async (tx): Promise<Resultado<{ cambio: boolean }>> => {
-      const chat = await chatBloqueado(tx, ctx.workspaceId, chatId);
+      const chat = await chatBloqueado(tx, workspaceId, chatId);
       if (!chat) return no(MENSAJES_BANDEJA.noExiste);
       const r = regla(chat);
       if (r && "error" in r) return no(r.error);
       if (!r) return { ok: true, cambio: false }; // ya estaba así: nada que contar
       await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche });
-      if (r.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, r.sistema.texto, ahora, r.autorUserId);
+      if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, r.sistema.texto, ahora, r.autorUserId);
       if (despues) await despues(tx, chat, r);
       return { ok: true, cambio: true };
     });
@@ -147,6 +158,30 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
     },
     ahora,
     (tx, chat, r) => asignarSiTomoComoVenta(tx, ctx.workspaceId, chat, r, userId),
+  );
+}
+
+/**
+ * El sistema le manda al cliente algo que aprobó una persona (un reclamo de cuota): la conversación
+ * queda tomada por esa persona, con el bot en pausa, como `tomar` en el caso común, y con la nota
+ * «Reclamo de cuota enviado por <nombre>». No pide sesión: lo llama el propio servidor. Si el chat
+ * lo tiene otra persona, o es una consulta de evento que se toma como venta, no hace nada. Nunca lanza.
+ */
+export async function tomarDesdeElSistema(workspaceId: string, chatId: string, userId: number, nombre: string): Promise<void> {
+  const ahora = new Date();
+  await transicionEn(
+    workspaceId,
+    chatId,
+    (chat) => {
+      const estado = aEstado(chat);
+      if (estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) return null;
+      if (seTomaComoVenta(estado)) return null;
+      // Ya era suyo: no se repite el aviso de que lo tomó, pero sí queda la nota del reclamo.
+      if (estado.estado === "HUMANO" && estado.asignadoUserId === userId) return { parche: {} };
+      return alTomar(estado, userId, nombre);
+    },
+    ahora,
+    (tx, chat) => escribirSistema(tx, workspaceId, chat.id, `Reclamo de cuota enviado por ${nombre}`, ahora),
   );
 }
 

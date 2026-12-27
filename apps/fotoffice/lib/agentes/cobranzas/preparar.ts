@@ -275,7 +275,13 @@ async function ventanaAbiertaCon(workspaceId: string, waId: string | null, ahora
 export async function contextoDeCobranza(
   id: string,
   ahora: Date = new Date(),
-): Promise<{ fila: FilaCobranza; datos: DatosMensajeCobranza; entrada: EntradaCobranza | null; waId: string | null; ventanaAbierta: boolean; transferencia: DatosTransferencia } | null> {
+): Promise<{
+  fila: FilaCobranza; datos: DatosMensajeCobranza; entrada: EntradaCobranza | null; waId: string | null; ventanaAbierta: boolean; transferencia: DatosTransferencia;
+  /** La plantilla de Meta que saldría fuera de la ventana (null en el paso 3). */
+  plantilla: Plantilla | null;
+  /** Lo que se debe hoy de las cuotas del reclamo (puede ser menos que `fila.montoArs` si hubo un pago parcial). */
+  saldoArs: number;
+} | null> {
   const leida = await prisma.fotofficeCobranza.findUnique({ where: { id }, select: SELECT_FILA });
   if (!leida) return null;
   const fila = leerFila(leida as FilaLeida);
@@ -294,14 +300,18 @@ export async function contextoDeCobranza(
   const hoy = diaYMinuto(ahora).fecha;
   const datos = contenidoDe(p, { ...fila, ventanaAbierta, transferencia, hoy });
   const entrada = fila.paso === 3 ? null : entradaDe(p, fila.paso, fila.vencimientoBase, hoy, estudio, aprendido);
-  return { fila, datos, entrada, waId, ventanaAbierta, transferencia };
+  const plantilla = fila.paso === 3 ? null : plantillaDeCobranza(fila.paso, { nombre: p.nombreDePila, trabajo: p.trabajo, montoArs: fila.montoArs, datos: transferencia });
+  // Una cuota que ya no está en el plan no se debe.
+  const saldo = new Map(p.cuotas.map((q) => [q.id, q.saldo]));
+  const saldoArs = desdeCentavos(fila.cuotaIds.reduce((s, id) => s + aCentavos(saldo.get(id) ?? 0), 0));
+  return { fila, datos, entrada, waId, ventanaAbierta, transferencia, plantilla, saldoArs };
 }
 
 /**
  * A qué chat de Telegram va un reclamo. El bot de agentes y los Telegram del equipo viven en el
  * espacio de los agentes (DNX Estudio): los reclamos de otro espacio quedan sólo en su «Mi día».
  */
-async function destinoDeCobranzas(workspaceId: string): Promise<{ token: string; chatId: string } | null> {
+export async function destinoDeCobranzas(workspaceId: string): Promise<{ token: string; chatId: string } | null> {
   return workspaceId === espacioDeLosAgentes() ? destinoDelAgente("COBRANZAS") : null;
 }
 
