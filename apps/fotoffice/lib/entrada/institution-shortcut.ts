@@ -23,6 +23,8 @@
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Rutas reales de la aplicación.
+  // Los datos que Claude lee para conectarse (app/.well-known).
+  ".well-known",
   "actions",
   "admin",
   "agenda",
@@ -42,6 +44,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "clientes",
   "coberturas",
   "comunicacion",
+  // La pantalla para conectar Claude (app/conectar/claude).
+  "conectar",
   "consultas",
   "contratos",
   // El control remoto en el celular de la pantalla del sorteo (app/control-remoto/[id]).

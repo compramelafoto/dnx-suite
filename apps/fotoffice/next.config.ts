@@ -139,6 +139,8 @@ const nextConfig: NextConfig = {
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ];
     return [
+      // La pantalla que autoriza a Claude: ni se enmarca (clickjacking) ni manda su dirección a otro sitio.
+      { source: "/conectar/:path*", headers: [...noReferrer, ...sinMarco] },
       { source: "/w/:slug/insertar", headers: marcoLibre },
       { source: "/w/:slug/insertar/:form", headers: marcoLibre },
       // En el dominio propio de la institución las direcciones van sin `/w/<slug>`.
