@@ -13,7 +13,7 @@ Poder sacar estadísticas. Poder crear cosas nuevas o darlas de baja». Quiere h
 de que venzan las 24 horas de WhatsApp y puede resolverlo con un toque.
 
 ### Objetivos
-1. Detectar solo los chats que esperan respuesta, asignarlos y avisar con una respuesta redactada.
+1. Detectar solo los chats que esperan respuesta y avisarle a una persona concreta, con una respuesta redactada.
 2. Preguntarle a Claude qué falta y a quién contactar, y ordenarle cambios.
 3. Ver lo vendido (eventos, entregas, tareas, saldos) y las estadísticas.
 
@@ -93,9 +93,14 @@ así la Bandeja y el vigía muestran lo mismo.
 
 1. *Clasifica* con Claude: `necesita_respuesta`, `cierre` o `duda`. La duda se trata como que necesita
    respuesta. Un cierre no genera aviso: aparece en la lista «parecen cerrados».
-2. *A los 60 minutos*, si no tiene responsable, lo asigna con `responsableDeDerivacion(…, "atencion")`
-   (la de menos chats). Las consultas de evento (`motivoPase = "EVENTO"`) siguen en Disponibles: no se
-   asignan, pero sí entran en el aviso del punto 4.
+2. *A los 60 minutos*, si no es de Daniel, le avisa a quien corresponde:
+   - Si el chat está asignado, a esa persona.
+   - Si no tiene responsable, **a Sabi o a Cami**, que son quienes contestan desde el celular (lo dijo
+     Daniel). Se elige con el criterio de `menosCargada`, contando los avisos abiertos de cada una, y las
+     siguientes esperas de ese chat van a la misma.
+   - El vigía **no asigna el chat**: guarda a quién le avisó en `FotofficeVigiaAviso`. Asignarlo callaría
+     al bot hasta que alguien lo resuelva en FOTOFFICE, y el equipo trabaja desde el celular.
+   - Las consultas de evento en Disponibles no se reparten: sólo entran en el aviso del punto 4.
 3. *A los 60 minutos*, si es de Daniel (cualquiera de sus cuentas), le manda la tarjeta con la respuesta.
 4. *3 horas antes de que cierre la ventana*, avisa a Daniel sea de quien sea el chat, con el nombre del
    responsable. Es el último aviso para ese mensaje. Si el chat no es suyo, la tarjeta **no lleva
@@ -171,7 +176,7 @@ Cada etapa se publica y se usa antes de empezar la siguiente. **El vigía entra 
 ## 8. Datos nuevos
 
 - `FotofficeVigiaAjustes`: por espacio; `encendido`, `encendidoDesde`, `cuentasPropias Int[]`.
-- `FotofficeVigiaAviso`: `chatId`, `entranteEn`, tipo de aviso, clasificación y fecha. Clave única por los
+- `FotofficeVigiaAviso`: `chatId`, `entranteEn`, tipo de aviso, clasificación, a quién se avisó (`avisadoUserId`) y fecha. Clave única por los
   tres primeros, para no repetir aunque corran dos tareas a la vez.
 - `FotofficePropuesta`: tipo, datos, estado (`PENDIENTE`, `EJECUTANDO`, `HECHA`, `RECHAZADA`, `VENCIDA`,
   `FALLO`), origen (`VIGIA` o `CLAUDE`), quién pidió, quién aprobó, vencimiento y resultado.
@@ -185,7 +190,9 @@ La migración sólo agrega tablas. Se aplica antes de publicar y en todas las ba
 Por el bot de la institución (`FotofficeTelegramConexion`), que ya llega a Daniel y permite responder
 citando. Se registran en `FotofficeWaTelegramAviso` para que citar siga funcionando. «Corregir» pide el
 texto nuevo citando la tarjeta. A Sabi y Cami, lo que se les asigna les llega por su Telegram de «Mi día»
-(`FotofficeTelegramPersona`), con enlace al chat y sin botón de enviar. Hoy no lo tienen vinculado:
+(`FotofficeTelegramPersona`), con el resumen, la respuesta propuesta
+para copiar y el enlace al chat. No lleva botón de enviar: contestan ellas desde el celular, y el vigía lo
+detecta solo y da la espera por atendida. Hoy no lo tienen vinculado:
 vincularlo es un paso de la puesta en marcha. Mientras alguien no lo tenga, sus avisos van a Daniel.
 
 ## 10. Si algo falla
