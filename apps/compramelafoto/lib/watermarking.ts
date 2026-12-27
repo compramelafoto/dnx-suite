@@ -67,6 +67,13 @@ function resolveDynamicQuantity(params: {
   };
 }
 
+/**
+ * El nombre del centro se lee pero deja ver la foto: en blanco pleno tapaba las caras.
+ * La protección la da el mosaico de atrás, que no cambia.
+ */
+const CENTER_TEXT_FILL_OPACITY = 0.45;
+const CENTER_TEXT_STROKE_OPACITY = 0.3;
+
 export function buildTiledWatermarkSvg(params: {
   width: number;
   height: number;
@@ -154,7 +161,7 @@ export function buildTiledWatermarkSvg(params: {
           y: height / 2,
           anchor: "middle",
           baseline: "middle",
-          attrs: `fill="white" fill-opacity="1" stroke="black" stroke-width="${Math.max(2, Math.floor(centerFontSize * 0.08))}" stroke-opacity="0.7" paint-order="stroke fill"`,
+          attrs: `fill="white" fill-opacity="${CENTER_TEXT_FILL_OPACITY}" stroke="black" stroke-width="${Math.max(1, Math.floor(centerFontSize * 0.05))}" stroke-opacity="${CENTER_TEXT_STROKE_OPACITY}" paint-order="stroke fill"`,
         })}
       ` : ""}
     </svg>

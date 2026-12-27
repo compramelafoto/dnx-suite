@@ -23,7 +23,7 @@ type UserInfo = {
 };
 
 const ROLE_LABELS: Record<string, string> = {
-  photographer: "Fotógraf@",
+  photographer: "Fotógrafo",
   client: "Cliente",
   lab: "Laboratorio",
   admin: "Administrador",

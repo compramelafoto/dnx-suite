@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import sharp from "sharp";
 import { buildTiledWatermarkSvg } from "@/lib/watermarking";
+import { buildPhotographerCenterWatermarkText } from "@/lib/images/watermark-photographer-center";
 import { buildProtectedPreviewWatermarkSvg } from "@/lib/images/protected-preview-watermark";
 
 /**
@@ -27,6 +28,22 @@ test("la marca de agua en mosaico no usa <text> y dibuja letras", async () => {
   let claros = 0;
   for (let i = 0; i < data.length; i += 3) if (data[i]! > 200) claros++;
   assert.ok(claros > 500, "las letras no se dibujaron");
+});
+
+test("en el centro va sólo el nombre del estudio, sin «PH»", () => {
+  assert.equal(buildPhotographerCenterWatermarkText({ companyName: "Fotoshow Estudio" }), "FOTOSHOW ESTUDIO");
+  assert.equal(buildPhotographerCenterWatermarkText({}), null);
+});
+
+test("el nombre del centro no tapa la foto: nunca llega a blanco pleno", async () => {
+  const dibujar = async (centerText?: string) => {
+    const svg = buildTiledWatermarkSvg({ width: 1200, height: 800, text: ".", opacity: 0, fontSize: 24, centerText });
+    const { data } = await sharp(svg).flatten({ background: "#404040" }).raw().toBuffer({ resolveWithObject: true });
+    return data.reduce((max, v) => Math.max(max, v), 0);
+  };
+  const maximo = await dibujar("FOTOSHOW ESTUDIO");
+  assert.ok(maximo > 100, "el nombre tiene que leerse");
+  assert.ok(maximo < 190, `el nombre tapa la foto (${maximo})`);
 });
 
 test("la vista previa protegida tampoco usa <text>", () => {
