@@ -552,6 +552,8 @@ export function crearBaseEnMemoria() {
     fotofficeJourney: [{ columnas: ["workspaceId", "subjectType", "subjectId", "kind"], aplica: (f) => f.closedAt === null }],
     fotofficeProcessedEvent: [{ columnas: ["journeyId", "event", "sourceRef"] }],
     fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
+    fotofficeVigiaAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeVigiaAviso: [{ columnas: ["refId", "momento", "tipo"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
