@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FOTOS_INCLUIDAS, NOMBRE_FIESTA_ELECCION, PRECIO_FOTO_EXTRA } from "@/lib/presupuestos/fiesta-eleccion";
 import { pesos } from "@/lib/presupuestos/editor";
+import { CelularInvitado } from "@/components/presupuestos/celular-invitado";
 import type { OpcionEconomica } from "@/lib/presupuestos/opcion-economica";
 
 /**
@@ -14,11 +15,11 @@ const extra = pesos(PRECIO_FOTO_EXTRA);
 /** Cuántas fotos compra el invitado del ejemplo. */
 const FOTOS_EJEMPLO = 3;
 
-const PASOS: { titulo: string; texto: ReactNode }[] = [
+const PASOS: { titulo: string; texto?: ReactNode }[] = [
   { titulo: "Vamos a tu fiesta y sacamos las fotos", texto: "Igual que siempre. De eso no te tenés que ocupar." },
-  { titulo: "En el salón ponemos un cartel con un QR", texto: "El QR es ese cuadradito que se lee con la cámara del celular, como el de los menús de los bares." },
+  { titulo: "En el salón ponemos un cartel con un QR" },
   { titulo: "Cada invitado lo escanea y se saca una selfie", texto: "Con esa selfie, el sistema le busca la cara y le muestra las fotos en las que aparece. No tiene que andar buscándose entre cientos." },
-  { titulo: "El que quiere una foto, se la compra", texto: `Cada una sale ${extra} y la paga el que la compra. Nadie está obligado a comprar nada.` },
+  { titulo: "Tus invitados también pueden comprar fotos", texto: `Cada una sale ${extra}. La paga el invitado y la foto le llega a él, no a vos. Nadie está obligado a comprar nada.` },
   { titulo: `Vos elegís tus ${FOTOS_INCLUIDAS} fotos`, texto: "Ya están pagas: son tuyas, en digital y en la máxima calidad. Las fotos están listas en 24 horas." },
 ];
 
@@ -34,25 +35,6 @@ function Lista({ titulo, items, si }: { titulo: string; items: string[]; si: boo
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-/** El celular del invitado: lo que ve después de la selfie. Es un dibujo, no una captura. */
-function Celular() {
-  return (
-    <div aria-hidden className="mx-auto w-56 rounded-[2rem] bg-black p-2.5 shadow-2xl ring-1 ring-white/20">
-      <div className="rounded-[1.5rem] bg-white p-4 text-slate-900">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-slate-100 text-2xl">🤳</div>
-        <p className="mt-3 text-center text-sm font-semibold">¡Te encontramos!</p>
-        <p className="text-center text-xs text-slate-500">Estas son tus fotos</p>
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {["💃", "🥂", "🎂", "🕺"].map((e, i) => (
-            <div key={e} className={`flex h-16 items-center justify-center rounded-lg text-2xl ${i % 3 === 0 ? "bg-amber-100" : "bg-sky-100"}`}>{e}</div>
-          ))}
-        </div>
-        <div className="mt-3 rounded-lg bg-[var(--fo-accent)] py-2 text-center text-xs font-semibold text-[var(--fo-on-accent,#fff)]">Comprar esta foto · {extra}</div>
-      </div>
     </div>
   );
 }
@@ -105,7 +87,7 @@ export function ExplicacionQr({ opcion, nombrePila, hrefVolver, whatsappUrl, ema
               <a href="#como-funciona" className="py-2 text-center font-semibold underline underline-offset-4">Primero explicame cómo es</a>
             </div>
           </div>
-          <Celular />
+          <CelularInvitado precioFoto={extra} />
         </div>
       </section>
 
@@ -118,7 +100,7 @@ export function ExplicacionQr({ opcion, nombrePila, hrefVolver, whatsappUrl, ema
                 <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--fo-accent)] text-lg font-bold text-[var(--fo-on-accent,#fff)]">{i + 1}</span>
                 <div>
                   <h3 className="text-lg font-semibold">{p.titulo}</h3>
-                  <p className="mt-1">{p.texto}</p>
+                  {p.texto ? <p className="mt-1">{p.texto}</p> : null}
                 </div>
               </li>
             ))}
@@ -128,7 +110,7 @@ export function ExplicacionQr({ opcion, nombrePila, hrefVolver, whatsappUrl, ema
         <section className="rounded-2xl bg-[var(--fo-accent-soft)] p-6 md:p-8">
           <h2 className="text-xl font-semibold tracking-tight">Un ejemplo, con números</h2>
           <p className="mt-3">
-            Tu tía va a la fiesta, escanea el QR y se saca la selfie. Le aparecen las fotos donde está ella y le gustan {FOTOS_EJEMPLO}. Las compra y paga {pesos(PRECIO_FOTO_EXTRA * FOTOS_EJEMPLO)} de su bolsillo.
+            Tu tía va a la fiesta, escanea el QR y se saca la selfie. Le aparecen las fotos donde está ella y le gustan {FOTOS_EJEMPLO}. Las compra, paga {pesos(PRECIO_FOTO_EXTRA * FOTOS_EJEMPLO)} de su bolsillo y las fotos le llegan a ella.
           </p>
           <dl className="mt-5 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-[var(--fo-surface)] p-4">
