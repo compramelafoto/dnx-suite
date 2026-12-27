@@ -1,9 +1,9 @@
 /// <reference types="next/image-types/global" />
-import selfie from "./celular-invitado/selfie.webp";
-import bailando from "./celular-invitado/bailando.webp";
-import brindis from "./celular-invitado/brindis.webp";
-import mesa from "./celular-invitado/mesa.webp";
-import abrazo from "./celular-invitado/abrazo.webp";
+import selfie from "@/components/imagenes/celular-invitado/selfie.webp";
+import bailando from "@/components/imagenes/celular-invitado/bailando.webp";
+import brindis from "@/components/imagenes/celular-invitado/brindis.webp";
+import mesa from "@/components/imagenes/celular-invitado/mesa.webp";
+import abrazo from "@/components/imagenes/celular-invitado/abrazo.webp";
 
 /**
  * El celular de un invitado después de la selfie. La persona no existe: las fotos se generaron con
