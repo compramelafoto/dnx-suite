@@ -54,6 +54,10 @@ describe("bloqueTransferencia", () => {
 });
 
 describe("textoParaEnviar", () => {
+  it("sin texto de Claude (una fila vieja) queda sólo el bloque", () => {
+    expect(textoParaEnviar("", 150000, datos).startsWith("Monto a transferir: $150.000")).toBe(true);
+  });
+
   it("pega el bloque después del texto, con una línea en blanco", () => {
     expect(textoParaEnviar("Hola Ana, ¿cómo estás?", 150000, datos)).toBe(
       `Hola Ana, ¿cómo estás?\n\n${bloqueTransferencia(150000, datos)}`,
@@ -87,6 +91,13 @@ describe("tecladoDeCobranza", () => {
         { text: "❌ Descartar", callback_data: "co:d:x" },
       ]]);
     }
+  });
+
+  it("sin teléfono ofrece copiar el mensaje en lugar de enviarlo", () => {
+    expect(tecladoDeCobranza("x", 1, { copiar: true }).inline_keyboard).toEqual([[
+      { text: "📋 Copiar el mensaje", callback_data: "co:a:x" },
+      { text: "❌ Descartar", callback_data: "co:d:x" },
+    ]]);
   });
 
   it("en el paso 3 pide confirmar el llamado", () => {
@@ -129,6 +140,14 @@ describe("mensajeDeCobranza", () => {
     const m = mensajeDeCobranza({ ...base, paso: 2, via: "PLANTILLA" });
     expect(m).toContain("Sale con el texto fijo aprobado por Meta: no se puede corregir.");
     expect(m).not.toContain("Para corregir");
+  });
+
+  it("sin teléfono avisa que hay que copiarlo y se puede corregir", () => {
+    const m = mensajeDeCobranza({ ...base, via: "COPIAR" });
+    expect(m).toContain("Hola &lt;Ana&gt; &amp; familia");
+    expect(m).toContain("No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado.");
+    expect(m).toContain("Para corregir, respondé a este mensaje.");
+    expect(m).not.toContain("Meta");
   });
 
   it("en el paso 3 muestra el teléfono y la deuda, sin texto para enviar", () => {

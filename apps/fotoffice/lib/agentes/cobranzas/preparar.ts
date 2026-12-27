@@ -6,7 +6,7 @@ import { puedeResponderLibre } from "../../bandeja/reglas";
 import { whatsappDelCliente } from "../../bandeja/whatsapp-del-cliente";
 import { leerAjustesCobro } from "../../cobro-ajustes/ajustes";
 import { datosTransferenciaPublicos, type DatosTransferencia } from "../../cobro-ajustes/datos";
-import { diasEntre, diaYMinuto, sumarDias } from "../../equipo/fechas";
+import { diasEntre, diaYMinuto, medianocheArgentina, sumarDias } from "../../equipo/fechas";
 import { agentesVigentesEn } from "../../mi-dia/ajustes";
 import { cuotasDeCargo } from "../../pedidos/cargos-puro";
 import { imputadoPorCuota } from "../../pedidos/estado";
@@ -16,6 +16,7 @@ import { aCentavos, desdeCentavos } from "../../pedidos/plan-cuotas";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { destinoAgentes, destinoDelAgente, espacioDeLosAgentes, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
 import type { DepsClaude } from "../claude";
+import { enHorarioDeAvisos } from "../horario";
 import { escaparHtml } from "../periodista/mensaje";
 import { responsableDe } from "../responsables";
 import { listaDeTextos, nombreDelEstudio } from "../saludos/preparar";
@@ -32,6 +33,7 @@ import { redactorDeCobranzas, type RedactarCobranza } from "./redactor";
  * los agrega este código. Lo corre el cron de «Mi día».
  */
 
+/** Tope de propuestas nuevas por día (argentino) y espacio, sumando todas las corridas. */
 export const COBRANZAS_POR_CORRIDA = 10;
 /** Un pendiente con estos días de creado se da por vencido (no queda colgado para siempre). */
 const DIAS_PARA_VENCER = 7;
@@ -227,16 +229,23 @@ export function plantillaComoTexto(p: Plantilla): string {
   ].join("\n");
 }
 
-/** Por dónde saldría y qué se muestra: el texto con la ventana abierta, la plantilla fuera de ella. */
+/**
+ * Por dónde saldría y qué se muestra: el texto con la ventana abierta, la plantilla fuera de ella.
+ * Sin WhatsApp (`sinWhatsapp`), el texto para copiar y mandar por otro lado.
+ */
 function contenidoDe(
   p: PedidoParaCobrar,
-  x: { paso: 1 | 2 | 3; montoArs: number; vencimientoBase: string; texto: string; ventanaAbierta: boolean; transferencia: DatosTransferencia; hoy: string; correcciones: number },
+  x: {
+    paso: 1 | 2 | 3; montoArs: number; vencimientoBase: string; texto: string; ventanaAbierta: boolean; sinWhatsapp: boolean;
+    transferencia: DatosTransferencia; hoy: string; correcciones: number;
+  },
 ): DatosMensajeCobranza {
   const base = {
     paso: x.paso, nombre: p.nombre, trabajo: p.trabajo, telefono: p.telefono, montoArs: x.montoArs,
     diasDeAtraso: Math.max(0, diasEntre(x.vencimientoBase, x.hoy)), version: x.correcciones,
   };
   if (x.paso === 3) return { ...base, via: "LLAMADO", contenido: "" };
+  if (x.sinWhatsapp) return { ...base, via: "COPIAR", contenido: textoParaEnviar(x.texto, x.montoArs, x.transferencia) };
   if (x.ventanaAbierta && x.texto) return { ...base, via: "TEXTO", contenido: textoParaEnviar(x.texto, x.montoArs, x.transferencia) };
   const plantilla = plantillaDeCobranza(x.paso, { nombre: p.nombreDePila, trabajo: p.trabajo, montoArs: x.montoArs, datos: x.transferencia });
   return { ...base, via: "PLANTILLA", contenido: plantillaComoTexto(plantilla) };
@@ -269,8 +278,8 @@ async function ventanaAbiertaCon(workspaceId: string, waId: string | null, ahora
 
 /**
  * Todo lo que hace falta para mostrar, corregir o mandar un reclamo ya guardado. Null si no existe.
- * Con la ventana abierta y texto, sale como texto; si no, como plantilla. El paso 3 es un llamado y
- * no tiene entrada para Claude.
+ * Con la ventana abierta y texto, sale como texto; si no, como plantilla; sin WhatsApp, es para
+ * copiar. El paso 3 es un llamado y no tiene entrada para Claude.
  */
 export async function contextoDeCobranza(
   id: string,
@@ -279,7 +288,10 @@ export async function contextoDeCobranza(
   fila: FilaCobranza; datos: DatosMensajeCobranza; entrada: EntradaCobranza | null; waId: string | null; ventanaAbierta: boolean; transferencia: DatosTransferencia;
   /** La plantilla de Meta que saldría fuera de la ventana (null en el paso 3). */
   plantilla: Plantilla | null;
-  /** Lo que se debe hoy de las cuotas del reclamo (puede ser menos que `fila.montoArs` si hubo un pago parcial). */
+  /**
+   * Lo que se debe hoy de las cuotas del reclamo que ya vencieron (puede ser menos que `fila.montoArs`
+   * si hubo un pago parcial o si se reprogramó una cuota a futuro).
+   */
   saldoArs: number;
   /** El pedido se canceló: no se le reclama nada. */
   cancelado: boolean;
@@ -300,11 +312,11 @@ export async function contextoDeCobranza(
   const waId = await whatsappDelCliente(workspaceId, p.clientId, p.telefono);
   const ventanaAbierta = await ventanaAbiertaCon(workspaceId, waId, ahora);
   const hoy = diaYMinuto(ahora).fecha;
-  const datos = contenidoDe(p, { ...fila, ventanaAbierta, transferencia, hoy });
+  const datos = contenidoDe(p, { ...fila, ventanaAbierta, sinWhatsapp: waId === null, transferencia, hoy });
   const entrada = fila.paso === 3 ? null : entradaDe(p, fila.paso, fila.vencimientoBase, hoy, estudio, aprendido);
   const plantilla = fila.paso === 3 ? null : plantillaDeCobranza(fila.paso, { nombre: p.nombreDePila, trabajo: p.trabajo, montoArs: fila.montoArs, datos: transferencia });
-  // Una cuota que ya no está en el plan no se debe.
-  const saldo = new Map(p.cuotas.map((q) => [q.id, q.saldo]));
+  // Una cuota que ya no está en el plan no se debe, ni una que se reprogramó para hoy o más adelante.
+  const saldo = new Map(p.cuotas.filter((q) => q.dueDate < hoy).map((q) => [q.id, q.saldo]));
   const saldoArs = desdeCentavos(fila.cuotaIds.reduce((s, id) => s + aCentavos(saldo.get(id) ?? 0), 0));
   return { fila, datos, entrada, waId, ventanaAbierta, transferencia, plantilla, saldoArs, cancelado: p.cancelado };
 }
@@ -326,7 +338,7 @@ export async function mandarCobranza(
 ): Promise<void> {
   if (!destino) return; // sin Telegram vinculado: queda sólo en «Mi día»
   const html = mensajeDeCobranza({ ...datos, version: fila.correcciones });
-  const m = await mandarMensaje(destino.token, destino.chatId, html, tecladoDeCobranza(fila.id, fila.paso), telegram);
+  const m = await mandarMensaje(destino.token, destino.chatId, html, tecladoDeCobranza(fila.id, fila.paso, { copiar: datos.via === "COPIAR" }), telegram);
   if (!m.ok) {
     console.error("[cobranzas] Telegram no aceptó el reclamo", { codigo: m.codigo });
     return;
@@ -428,7 +440,14 @@ export async function avisosDeCobranzas(workspaceId: string): Promise<string[]> 
   return esperando ? [AVISOS_COBRANZAS.esperandoMeta] : [];
 }
 
-type Propuesta = { pedido: PedidoParaCobrar; paso: 1 | 2 | 3; vencimientoBase: string; cuotaIds: string[]; montoArs: number; ventanaAbierta: boolean };
+type Propuesta = {
+  pedido: PedidoParaCobrar; paso: 1 | 2 | 3; vencimientoBase: string; cuotaIds: string[]; montoArs: number; ventanaAbierta: boolean;
+  /** Sin WhatsApp: el texto (de Claude) se copia y se manda por otro lado. */
+  sinWhatsapp: boolean;
+};
+
+/** Lo escribe Claude: un recordatorio con la ventana abierta o uno para copiar (sin WhatsApp). */
+const loEscribeClaude = (p: Propuesta): p is Propuesta & { paso: 1 | 2 } => p.paso !== 3 && (p.ventanaAbierta || p.sinWhatsapp);
 
 export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: DepsCobranzas = {}): Promise<{ preparados: number; fallidos: number; avisos: number }> {
   const total = { preparados: 0, fallidos: 0, avisos: 0 };
@@ -464,8 +483,11 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
 
   const historial = await historialDe(workspaceId, [...pedidos.keys()]);
 
+  // De noche no se arma nada nuevo ni se le avisa a nadie (los cierres de arriba sí corren).
+  if (!enHorarioDeAvisos(ahora)) return total;
+
   // 5. Qué le toca a cada pedido.
-  const candidatas: Omit<Propuesta, "ventanaAbierta">[] = [];
+  const candidatas: Omit<Propuesta, "ventanaAbierta" | "sinWhatsapp">[] = [];
   const avisos: { pedido: PedidoParaCobrar; cobranzaId: string }[] = [];
   for (const p of pedidos.values()) {
     if (p.cancelado) continue;
@@ -475,18 +497,26 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
   }
   candidatas.sort((a, b) => a.vencimientoBase.localeCompare(b.vencimientoBase) || a.pedido.id.localeCompare(b.pedido.id));
 
-  // 6. Las propuestas: primero las más atrasadas. Fuera de la ventana sólo si Meta aprobó las
-  //    plantillas (las que no se pueden mandar no ocupan lugar de las que sí).
+  // 6. Las propuestas: primero las más atrasadas, hasta 10 por día contando las de corridas
+  //    anteriores. Fuera de la ventana sólo si Meta aprobó las plantillas (las que no se pueden
+  //    mandar no ocupan lugar de las que sí); sin WhatsApp, siempre (son para copiar).
+  const creadasHoy = await prisma.fotofficeCobranza.count({ where: { workspaceId, creadaEn: { gte: medianocheArgentina(hoy) } } });
+  const lugares = Math.max(0, COBRANZAS_POR_CORRIDA - creadasHoy);
   const propuestas: Propuesta[] = [];
   for (const c of candidatas) {
-    if (propuestas.length >= COBRANZAS_POR_CORRIDA) break;
-    const ventanaAbierta = c.paso === 3 ? false : await ventanaAbiertaCon(workspaceId, await whatsappDelCliente(workspaceId, c.pedido.clientId, c.pedido.telefono), ahora);
-    if (c.paso !== 3 && !ventanaAbierta && !conPlantillas) continue;
-    propuestas.push({ ...c, ventanaAbierta });
+    if (propuestas.length >= lugares) break;
+    if (c.paso === 3) {
+      propuestas.push({ ...c, ventanaAbierta: false, sinWhatsapp: false });
+      continue;
+    }
+    const waId = await whatsappDelCliente(workspaceId, c.pedido.clientId, c.pedido.telefono);
+    const ventanaAbierta = await ventanaAbiertaCon(workspaceId, waId, ahora);
+    if (waId !== null && !ventanaAbierta && !conPlantillas) continue;
+    propuestas.push({ ...c, ventanaAbierta, sinWhatsapp: waId === null });
   }
 
   if (propuestas.length > 0) {
-    const necesitaClaude = propuestas.some((p) => p.paso !== 3 && p.ventanaAbierta);
+    const necesitaClaude = propuestas.some(loEscribeClaude);
     const [estudio, aprendido, responsable] = await Promise.all([
       nombreDelEstudio(workspaceId),
       necesitaClaude ? aprendidoDeCobranzas(workspaceId) : Promise.resolve({ correcciones: [], aprobados: [] }),
@@ -499,7 +529,7 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
 
     for (const pr of propuestas) {
       let texto = "";
-      if (pr.paso !== 3 && pr.ventanaAbierta) {
+      if (loEscribeClaude(pr)) {
         const r = await redactar(entradaDe(pr.pedido, pr.paso, pr.vencimientoBase, hoy, estudio, aprendido), hasta);
         // Si Claude falla no se guarda nada: la corrida siguiente lo vuelve a intentar.
         if (!r.ok) {
@@ -522,7 +552,7 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
       }
       // Otra corrida lo guardó mientras tanto: ya está.
       if (!fila) continue;
-      const datos = contenidoDe(pr.pedido, { ...fila, ventanaAbierta: pr.ventanaAbierta, transferencia, hoy });
+      const datos = contenidoDe(pr.pedido, { ...fila, ventanaAbierta: pr.ventanaAbierta, sinWhatsapp: pr.sinWhatsapp, transferencia, hoy });
       await mandarCobranza(fila, datos, destino, deps.telegram);
       total.preparados++;
     }

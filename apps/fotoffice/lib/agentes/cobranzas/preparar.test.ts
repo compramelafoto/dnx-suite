@@ -186,6 +186,56 @@ describe("prepararCobranzas", () => {
     expect(texto).toContain("no se puede corregir");
   });
 
+  it("sin teléfono: igual se propone sin esperar a Meta, Claude lo escribe y Telegram lo muestra para copiar", async () => {
+    pedido("pe1");
+    B.datos.client[0]!.phone = null;
+    expect(await prepararCobranzas(WS, AHORA, deps({ plantillasAprobadas: false }))).toEqual({ preparados: 1, fallidos: 0, avisos: 0 });
+    expect(redactar).toHaveBeenCalledTimes(1);
+    expect(filas()[0]).toMatchObject({ texto: TEXTO_CLAUDE, paso: 1, estado: "PENDIENTE" });
+    const envio = api.llamadas[0]!.cuerpo;
+    const texto = String(envio.text);
+    expect(texto).toContain(TEXTO_CLAUDE);
+    expect(texto).toContain("Monto a transferir: $150.000");
+    expect(texto).not.toContain("Plantilla de Meta");
+    expect(texto).toContain("No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado.");
+    expect(texto).not.toContain("texto fijo aprobado por Meta");
+    expect(JSON.stringify(envio.reply_markup)).not.toContain("Aprobar y enviar");
+    expect(JSON.stringify(envio.reply_markup)).toContain(`co:a:${filas()[0]!.id}`);
+  });
+
+  it("a las 3 de la mañana no arma propuestas nuevas, pero cierra las que se pagaron", async () => {
+    const madrugada = ar("2026-12-27T03:00:00");
+    pedido("pe1");
+    pedido("pe2", { cuotas: [{ id: "q-pe2", dueDate: "2026-12-20", monto: 1000 }] });
+    chat(2);
+    cobranza("c1", { estado: "PENDIENTE", texto: TEXTO_CLAUDE, creadaEn: ar("2026-12-26T10:00:00") });
+    pagar("q-pe1", 150000);
+    expect(await prepararCobranzas(WS, madrugada, deps({ plantillasAprobadas: true }))).toEqual({ preparados: 0, fallidos: 0, avisos: 0 });
+    expect(filas()).toHaveLength(1);
+    expect(filas()[0]).toMatchObject({ id: "c1", estado: "PAGADA" });
+    expect(redactar).not.toHaveBeenCalled();
+    expect(api.llamadas).toHaveLength(0);
+    // A las 21 en punto ya es de noche; a las 8 en punto, ya se arma.
+    expect(await prepararCobranzas(WS, ar("2026-12-27T21:00:00"), deps({ plantillasAprobadas: true }))).toMatchObject({ preparados: 0 });
+    expect(await prepararCobranzas(WS, ar("2026-12-27T08:00:00"), deps({ plantillasAprobadas: true }))).toMatchObject({ preparados: 1 });
+  });
+
+  it("el tope de 10 es por día: con 7 armadas hoy, arma como mucho 3", async () => {
+    vi.stubEnv("FOTOFFICE_COBRANZA_PLANTILLAS", "1");
+    for (let i = 0; i < 7; i++) {
+      cobranza(`hoy${i}`, { pedidoId: `viejo${i}`, estado: "ENVIADA", creadaEn: ar(`2026-12-27T0${i}:30:00`) });
+    }
+    // Una de ayer no cuenta.
+    cobranza("ayer", { pedidoId: "viejo-ayer", estado: "ENVIADA", creadaEn: ar("2026-12-26T23:30:00") });
+    for (let i = 0; i < 6; i++) {
+      const d = String(10 + i).padStart(2, "0");
+      pedido(`p${d}`, { cuotas: [{ id: `q${d}`, dueDate: `2026-12-${d}`, monto: 1000 }] });
+    }
+    expect(await prepararCobranzas(WS, AHORA, deps())).toEqual({ preparados: 3, fallidos: 0, avisos: 0 });
+    // Ya llegó a 10 hoy: otra corrida no arma más.
+    expect(await prepararCobranzas(WS, new Date(AHORA.getTime() + HORA), deps())).toEqual({ preparados: 0, fallidos: 0, avisos: 0 });
+  });
+
   it("con el chat de hace más de 24 h la ventana está cerrada", async () => {
     pedido("pe1");
     chat(30);
@@ -435,6 +485,27 @@ describe("contextoDeCobranza", () => {
     expect(c.datos.contenido.startsWith(TEXTO_CLAUDE)).toBe(true);
     expect(c.datos.contenido).toContain("Monto a transferir: $150.000");
     expect(c.entrada).toMatchObject({ estudio: "DNX Estudio", datos: { paso: 1, cuotasPagadas: 1, cuotasTotales: 2 } });
+  });
+
+  it("el saldo a reclamar suma sólo las cuotas ya vencidas (una reprogramada a futuro no se reclama)", async () => {
+    pedido("pe1", { cuotas: [{ id: "q-pe1", dueDate: "2026-12-26", monto: 150000 }, { id: "q2", dueDate: "2027-01-10", monto: 80000 }] });
+    chat(2);
+    cobranza("c1", { texto: TEXTO_CLAUDE, cuotaIds: ["q-pe1", "q2"], montoArs: "230000.00" });
+    expect((await contextoDeCobranza("c1", AHORA))!.saldoArs).toBe(150000);
+    // Si la reprogramaron toda a futuro, hoy no se debe nada de ese reclamo.
+    B.datos.fotofficePedidoCuota.find((q) => q.id === "q-pe1")!.dueDate = dia("2027-01-05");
+    expect((await contextoDeCobranza("c1", AHORA))!.saldoArs).toBe(0);
+  });
+
+  it("sin teléfono el contenido es el texto para copiar", async () => {
+    pedido("pe1");
+    B.datos.client[0]!.phone = null;
+    cobranza("c1", { texto: TEXTO_CLAUDE });
+    const c = (await contextoDeCobranza("c1", AHORA))!;
+    expect(c.waId).toBeNull();
+    expect(c.datos.via).toBe("COPIAR");
+    expect(c.datos.contenido.startsWith(TEXTO_CLAUDE)).toBe(true);
+    expect(c.datos.contenido).toContain("Monto a transferir: $150.000");
   });
 
   it("con la ventana cerrada muestra la plantilla; el paso 3 va como llamado y sin entrada para Claude", async () => {

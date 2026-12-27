@@ -201,12 +201,80 @@ describe("resolverCobranza: aprobar", () => {
     expect(fila()).toMatchObject({ estado: "ENVIADA", via: null, resueltaPor: CAMI });
   });
 
-  it("sin teléfono y sin texto (plantilla): el mensaje para copiar es la plantilla armada", async () => {
+  it("sin teléfono: el aviso es el del diseño y no depende de las plantillas de Meta", async () => {
+    cobranza();
+    B.datos.client[0]!.phone = null;
+    const r = await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps({ plantillasAprobadas: false }));
+    expect(TEXTOS_COBRANZA.sinTelefono).toBe("No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado.");
+    expect(r).toMatchObject({ ok: true, texto: TEXTOS_COBRANZA.sinTelefono });
+    expect(r.copiar!.startsWith(TEXTO_CLAUDE)).toBe(true);
+  });
+
+  it("sin teléfono y una fila vieja sin texto: lo copiado es el bloque para transferir, nunca la descripción de la plantilla", async () => {
     cobranza({ texto: "" });
     B.datos.client[0]!.phone = null;
     const r = await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps());
-    expect(r.copiar).toContain("Plantilla de Meta «recordatorio_cuota»");
-    expect(r.copiar).toContain("Saldo: $150.000");
+    expect(r.copiar).not.toContain("Plantilla de Meta");
+    expect(r.copiar!.startsWith("Monto a transferir: $150.000")).toBe(true);
+    expect(r.copiar).toContain("Alias: dnx.estudio");
+  });
+
+  it("si guardar la plantilla en el chat falla después de que Meta la aceptó, igual cuenta como enviada (no se manda dos veces)", async () => {
+    cobranza({ texto: "" });
+    chat(30);
+    const chats = B.tablas.fotofficeWaChat;
+    const original = chats.findFirst;
+    chats.findFirst = async (a) => {
+      if (enviarPlantillaFalsa.mock.calls.length > 0) throw new Error("la base se cayó");
+      return original(a);
+    };
+    let r;
+    try {
+      r = await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps({ plantillasAprobadas: true }));
+    } finally {
+      chats.findFirst = original;
+    }
+    expect(r).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviadoPlantilla });
+    expect(enviarPlantillaFalsa).toHaveBeenCalledTimes(1);
+    expect(fila()).toMatchObject({ estado: "ENVIADA", via: "PLANTILLA", error: null });
+    // Reaprobar no manda otra vez.
+    expect(await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps({ plantillasAprobadas: true }))).toEqual({ ok: false, texto: TEXTO_YA_RESUELTA });
+    expect(enviarPlantillaFalsa).toHaveBeenCalledTimes(1);
+  });
+
+  it("si anotar la vía falla después de mandar el texto, igual cuenta como enviado", async () => {
+    cobranza();
+    chat(2);
+    const cobranzas = B.tablas.fotofficeCobranza;
+    const original = cobranzas.update;
+    cobranzas.update = async (a) => {
+      if (enviarTexto.mock.calls.length > 0) throw new Error("la base se cayó");
+      return original(a);
+    };
+    try {
+      expect(await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviado });
+    } finally {
+      cobranzas.update = original;
+    }
+    expect(fila()).toMatchObject({ estado: "ENVIADA", resueltaPor: CAMI });
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
+  });
+
+  it("aprobado desde Telegram por Daniel (sin usuario): el chat queda de la responsable de Cobranzas y la nota dice Daniel", async () => {
+    cobranza();
+    chat(2);
+    B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "COBRANZAS", userId: CAMI, plazoHoras: null });
+    expect(await resolverCobranza("c1", "APROBAR", { userId: null }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviado });
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
+    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Cami tomó el chat", "Reclamo de cuota enviado por Daniel"]);
+  });
+
+  it("aprobado por Daniel sin responsable de Cobranzas: sólo queda la nota", async () => {
+    cobranza();
+    chat(2);
+    expect(await resolverCobranza("c1", "APROBAR", { userId: null }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviado });
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
+    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel"]);
   });
 
   it("sin alias ni CBU/CVU: no se manda y queda pendiente", async () => {
@@ -301,6 +369,16 @@ describe("resolverCobranza: corregir y descartar", () => {
     cobranza();
     chat(30);
     expect(await resolverCobranza("c1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, deps())).toMatchObject({ texto: TEXTOS_COBRANZA.noSeCorrige });
+  });
+
+  it("sin teléfono se puede corregir: el texto es para copiar, no una plantilla", async () => {
+    cobranza();
+    B.datos.client[0]!.phone = null;
+    expect(await resolverCobranza("c1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.corregido });
+    expect(fila()).toMatchObject({ texto: TEXTO_NUEVO, correcciones: 1 });
+    const envio = String(api.llamadas.at(-1)!.cuerpo.text);
+    expect(envio).toContain("No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado.");
+    expect(JSON.stringify(api.llamadas.at(-1)!.cuerpo.reply_markup)).not.toContain("Aprobar y enviar");
   });
 
   it("con 5 correcciones llega al tope", async () => {

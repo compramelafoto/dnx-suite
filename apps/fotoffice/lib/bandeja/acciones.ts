@@ -163,18 +163,27 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
 
 /**
  * El sistema le manda al cliente algo que aprobó una persona (un reclamo de cuota): la conversación
- * queda tomada por esa persona, con el bot en pausa, como `tomar` en el caso común, y con la nota
- * «Reclamo de cuota enviado por <nombre>». No pide sesión: lo llama el propio servidor. Si el chat
+ * queda tomada por `quien` (quien aprobó o, si aprobó Daniel desde Telegram, la responsable), con el
+ * bot en pausa, como `tomar` en el caso común, y con la nota «Reclamo de cuota enviado por
+ * <enviadoPor>». Sin `quien`, sólo la nota. No pide sesión: lo llama el propio servidor. Si el chat
  * lo tiene otra persona, no hace nada; si es una consulta de evento que se toma como venta, no lo
  * toma pero deja la nota. Nunca lanza.
  */
-export async function tomarDesdeElSistema(workspaceId: string, chatId: string, userId: number, nombre: string): Promise<void> {
+export async function tomarDesdeElSistema(
+  workspaceId: string,
+  chatId: string,
+  quien: { userId: number; nombre: string } | null,
+  enviadoPor: string,
+): Promise<void> {
   const ahora = new Date();
   await transicionEn(
     workspaceId,
     chatId,
     (chat) => {
       const estado = aEstado(chat);
+      // Nadie a quien dárselo: sólo la nota.
+      if (quien === null) return { parche: {} };
+      const { userId, nombre } = quien;
       if (estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) return null;
       // Consulta de evento que se toma como venta: no se toma (la venta sigue su camino), pero queda la nota.
       if (seTomaComoVenta(estado)) return { parche: {} };
@@ -183,7 +192,7 @@ export async function tomarDesdeElSistema(workspaceId: string, chatId: string, u
       return alTomar(estado, userId, nombre);
     },
     ahora,
-    (tx, chat) => escribirSistema(tx, workspaceId, chat.id, `Reclamo de cuota enviado por ${nombre}`, ahora),
+    (tx, chat) => escribirSistema(tx, workspaceId, chat.id, `Reclamo de cuota enviado por ${enviadoPor}`, ahora),
   );
 }
 

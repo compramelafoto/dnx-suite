@@ -318,8 +318,9 @@ describe("resolverAprobacion: Cobranzas", () => {
 
   it("por omisión usa el agente de Cobranzas: sin WhatsApp, queda enviada y trae el mensaje para copiar", async () => {
     const r = await resolver(pedir, CAMI);
-    expect(r).toMatchObject({ ok: true, texto: "No tiene WhatsApp cargado: copiá el mensaje y mandalo por otro lado." });
-    expect(r.copiar).toMatch(/^Plantilla de Meta «recordatorio_cuota»/);
+    expect(r).toMatchObject({ ok: true, texto: "No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado." });
+    expect(r.copiar).toMatch(/^Monto a transferir: \$150\.000/);
+    expect(r.copiar).not.toContain("Plantilla de Meta");
     expect(B.datos.fotofficeCobranza[0]).toMatchObject({ estado: "ENVIADA", resueltaPor: CAMI });
     expect(api.llamadas).toContainEqual({ metodo: "editMessageReplyMarkup", cuerpo: { chat_id: "901", message_id: 78, reply_markup: { inline_keyboard: [] } } });
   });

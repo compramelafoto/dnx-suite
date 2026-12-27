@@ -124,7 +124,9 @@ describe("avisarVencidas", () => {
     expect(await avisar()).toEqual({ avisadas: 2 });
     const porRef = new Map(B.datos.fotofficeAgenteMensaje.map((m, i) => [m.refId, JSON.stringify(enviados[i]!.reply_markup)]));
     expect(porRef.get("cob00001")).toContain("co:a:cob00001");
-    expect(porRef.get("cob00001")).toContain("Aprobar y enviar");
+    // Ana no tiene teléfono: el reclamo es para copiar, no para «Aprobar y enviar».
+    expect(porRef.get("cob00001")).toContain("Copiar el mensaje");
+    expect(porRef.get("cob00001")).not.toContain("Aprobar y enviar");
     expect(porRef.get("cob00003")).toContain("co:d:cob00003");
     expect(porRef.get("cob00003")).toContain("Ya llamé");
     expect(B.datos.fotofficeAgenteMensaje.every((m) => m.agente === "COBRANZAS" && m.tipo === "VENCIDA")).toBe(true);

@@ -78,7 +78,7 @@ export type ItemAprobacion = {
   responsableNombre: string | null;
   /** Sólo Cobranzas: el paso de la escalera (el 3 es un llamado: «Ya llamé»). */
   paso?: 1 | 2 | 3;
-  /** Sólo Cobranzas: un mensaje para copiar y mandar por otro lado. */
+  /** Sólo Cobranzas: el cliente no tiene WhatsApp; el mensaje para copiar y mandar por otro lado. */
   copiar?: string;
 };
 

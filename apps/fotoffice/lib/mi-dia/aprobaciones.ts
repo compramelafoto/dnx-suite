@@ -24,7 +24,7 @@ import type { ItemAprobacion } from "./vista";
 
 export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null };
 
-type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso"> & { creadaEn: Date; venceEn: Date | null };
+type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso" | "copiar"> & { creadaEn: Date; venceEn: Date | null };
 
 type ConPlazo = Omit<Pendiente, "venceEn">;
 
@@ -130,7 +130,7 @@ const diaYMes = (d: Date) => {
 
 /**
  * Un reclamo de cuota con lo mismo que va a salir (el texto con el bloque de transferencia o la
- * plantilla de Meta, según la ventana de 24 h). En el paso 3, el teléfono para llamar y lo que ya
+ * plantilla de Meta, según la ventana de 24 h; sin WhatsApp, el texto para copiar). En el paso 3, el teléfono para llamar y lo que ya
  * se le mandó por esa deuda. Null si el pedido ya no existe.
  */
 async function itemDeCobranza(id: string, ahora: Date): Promise<Pendiente | null> {
@@ -162,6 +162,8 @@ async function itemDeCobranza(id: string, ahora: Date): Promise<Pendiente | null
     detalle: `Debe ${montoCobranza(fila.montoArs)} · ${atraso}`,
     contenido,
     enlace: null,
+    // Sin WhatsApp el reclamo no se envía: se copia (y copiarlo cuenta como aprobarlo).
+    ...(datos.via === "COPIAR" ? { copiar: contenido } : {}),
     creadaEn: fila.creadaEn,
     venceEn: fila.venceEn,
   };

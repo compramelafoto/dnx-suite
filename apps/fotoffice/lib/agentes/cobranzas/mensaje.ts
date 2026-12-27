@@ -7,7 +7,7 @@ import { escaparHtml } from "../periodista/mensaje";
  * Lo que dice un reclamo de cuotas: el bloque de transferencia, la plantilla de Meta y el mensaje de
  * Telegram con sus botones. Módulo PURO. Los montos y datos bancarios los arma siempre este código,
  * nunca Claude.
- * Botones: `co:a:<id>` Aprobar (o «Ya llamé») y `co:d:<id>` Descartar.
+ * Botones: `co:a:<id>` Aprobar (o «Ya llamé», o «Copiar el mensaje» sin WhatsApp) y `co:d:<id>` Descartar.
  */
 
 export function montoCobranza(pesos: number): string {
@@ -27,8 +27,13 @@ export function bloqueTransferencia(montoArs: number, d: DatosTransferencia): st
 }
 
 export function textoParaEnviar(textoClaude: string, montoArs: number, d: DatosTransferencia): string {
-  return `${textoClaude}\n\n${bloqueTransferencia(montoArs, d)}`;
+  const bloque = bloqueTransferencia(montoArs, d);
+  // Una fila vieja sin texto de Claude: queda sólo el bloque (nunca un renglón vacío arriba).
+  return textoClaude ? `${textoClaude}\n\n${bloque}` : bloque;
 }
+
+/** Cliente sin un teléfono que sirva para WhatsApp: el reclamo es para copiar y mandar por otro lado. */
+export const AVISO_SIN_TELEFONO = "No tiene teléfono cargado: copiá el mensaje y mandalo por otro lado.";
 
 export const PLANTILLAS_COBRANZA = { 1: "recordatorio_cuota", 2: "segundo_aviso_cuota" } as const;
 
@@ -52,9 +57,10 @@ export type DatosMensajeCobranza = {
   telefono: string | null;
   montoArs: number;
   diasDeAtraso: number;
-  /** El texto a enviar o la plantilla armada. Con `via: "LLAMADO"` no se muestra. */
+  /** El texto a enviar (o a copiar) o la plantilla armada. Con `via: "LLAMADO"` no se muestra. */
   contenido: string;
-  via: "TEXTO" | "PLANTILLA" | "LLAMADO";
+  /** `COPIAR`: el cliente no tiene WhatsApp; el texto se copia y se manda por otro lado. */
+  via: "TEXTO" | "PLANTILLA" | "LLAMADO" | "COPIAR";
   /** 0 = primera versión; 1, 2… = correcciones. */
   version?: number;
 };
@@ -74,9 +80,12 @@ export function mensajeDeCobranza(d: DatosMensajeCobranza): string {
       : [
           escaparHtml(d.contenido),
           "",
-          d.via === "PLANTILLA"
-            ? "<i>Sale con el texto fijo aprobado por Meta: no se puede corregir.</i>"
-            : "<i>Para corregir, respondé a este mensaje.</i>",
+          ...(d.via === "PLANTILLA"
+            ? ["<i>Sale con el texto fijo aprobado por Meta: no se puede corregir.</i>"]
+            : [
+                ...(d.via === "COPIAR" ? [`<b>${escaparHtml(AVISO_SIN_TELEFONO)}</b>`] : []),
+                "<i>Para corregir, respondé a este mensaje.</i>",
+              ]),
         ];
   return [
     `💰 <b>${titulo}</b>`,
@@ -88,10 +97,12 @@ export function mensajeDeCobranza(d: DatosMensajeCobranza): string {
   ].join("\n");
 }
 
-export function tecladoDeCobranza(id: string, paso: 1 | 2 | 3): TecladoTelegram {
+/** Con `copiar` (cliente sin WhatsApp) el botón de aprobar devuelve el mensaje para copiar: no envía nada. */
+export function tecladoDeCobranza(id: string, paso: 1 | 2 | 3, opciones: { copiar?: boolean } = {}): TecladoTelegram {
+  const aprobar = paso === 3 ? "📞 Ya llamé" : opciones.copiar ? "📋 Copiar el mensaje" : "✅ Aprobar y enviar";
   return {
     inline_keyboard: [[
-      { text: paso === 3 ? "📞 Ya llamé" : "✅ Aprobar y enviar", callback_data: `co:a:${id}` },
+      { text: aprobar, callback_data: `co:a:${id}` },
       { text: "❌ Descartar", callback_data: `co:d:${id}` },
     ]],
   };

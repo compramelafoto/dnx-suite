@@ -9,17 +9,18 @@ import { pesosParaBase } from "../../pedidos/plan";
 import { aCentavos } from "../../pedidos/plan-cuotas";
 import { cambiarBotones, tokenAgentes } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
-import { textoParaEnviar } from "./mensaje";
-import {
-  contextoDeCobranza, destinoDeCobranzas, mandarCobranza, plantillaComoTexto, plantillasAprobadas, type DepsCobranzas,
-} from "./preparar";
+import { responsableDe } from "../responsables";
+import { AVISO_SIN_TELEFONO, textoParaEnviar } from "./mensaje";
+import { contextoDeCobranza, destinoDeCobranzas, mandarCobranza, plantillasAprobadas, type DepsCobranzas } from "./preparar";
 import { redactorDeCobranzas } from "./redactor";
 
 /**
  * Aprobar, corregir o descartar un reclamo de cuota (desde los botones de Telegram, una respuesta al
  * mensaje o «Mi día»). Es el ÚNICO lugar desde el que se le manda algo al cliente: al aprobar sale
  * por la Bandeja (texto con la ventana de 24 h abierta, plantilla de Meta fuera de ella) y la
- * conversación queda tomada por quien aprobó. Nunca lanza por un reclamo ya resuelto: lo dice.
+ * conversación queda tomada por quien aprobó (si aprobó Daniel desde Telegram, por la responsable de
+ * Cobranzas). Sin WhatsApp no sale nada: se devuelve el texto para copiar. Nunca lanza por un
+ * reclamo ya resuelto: lo dice.
  */
 
 /** Como Saludos: después de 5 correcciones, se aprueba o se descarta. */
@@ -33,7 +34,7 @@ export const TEXTOS_COBRANZA = {
   enviado: "✅ Enviado por WhatsApp desde el número del estudio.",
   enviadoPlantilla: "✅ Enviado por WhatsApp con el texto aprobado por Meta.",
   llamado: "📞 Anotado: ya llamaste.",
-  sinTelefono: "No tiene WhatsApp cargado: copiá el mensaje y mandalo por otro lado.",
+  sinTelefono: AVISO_SIN_TELEFONO,
   fallo: "WhatsApp no aceptó el mensaje. Quedó pendiente para reintentar.",
   sinPlantillas: "Pasaron más de 24 horas desde que el cliente escribió y las plantillas todavía no están aprobadas: queda pendiente.",
   sinDatos: "Faltan los datos para transferir en Configuración → Presupuestos.",
@@ -136,17 +137,14 @@ async function aprobar(leido: Contexto, userId: number | null, deps: DepsResolve
   if (waId && !conTexto && !conPlantillas) return no(TEXTOS_COBRANZA.sinPlantillas);
   if (!(await marcar())) return cambioOResuelta(id);
 
-  // 4. Sin WhatsApp: el mensaje para copiar y mandar por otro lado.
-  if (!waId) {
-    const copiar = fila.texto ? textoParaEnviar(fila.texto, fila.montoArs, transferencia) : plantillaComoTexto(plantilla!);
-    return { ok: true, texto: TEXTOS_COBRANZA.sinTelefono, copiar };
-  }
+  // 4. Sin WhatsApp: el mensaje para copiar y mandar por otro lado (nunca la plantilla de Meta).
+  if (!waId) return { ok: true, texto: TEXTOS_COBRANZA.sinTelefono, copiar: textoParaEnviar(fila.texto, fila.montoArs, transferencia) };
 
   // 5. Con la ventana abierta, el texto por la Bandeja.
   if (conTexto) {
     const salida = await (deps.enviarTexto ?? enviarAvisoPorWhatsapp)(workspaceId, waId, textoParaEnviar(fila.texto, fila.montoArs, transferencia), { autor: "Cobranzas" });
     if (salida === "ENVIADO") {
-      await prisma.fotofficeCobranza.update({ where: { id }, data: { via: "TEXTO" } });
+      await anotarVia(id, "TEXTO");
       await tomarElChat(workspaceId, waId, userId);
       return si(TEXTOS_COBRANZA.enviado);
     }
@@ -167,14 +165,24 @@ async function aprobar(leido: Contexto, userId: number | null, deps: DepsResolve
     await devolver(r.codigo);
     return no(TEXTOS_COBRANZA.fallo);
   }
-  await prisma.fotofficeCobranza.update({ where: { id }, data: { via: "PLANTILLA" } });
+  await anotarVia(id, "PLANTILLA");
   await tomarElChat(workspaceId, waId, userId);
   return si(TEXTOS_COBRANZA.enviadoPlantilla);
 }
 
+/** Por dónde salió. El mensaje ya llegó (y la fila ya está ENVIADA): si esto falla, el envío igual cuenta. */
+async function anotarVia(id: string, via: "TEXTO" | "PLANTILLA"): Promise<void> {
+  try {
+    await prisma.fotofficeCobranza.update({ where: { id }, data: { via } });
+  } catch (e) {
+    console.error("[cobranzas] se mandó pero no se pudo anotar por dónde", { via, error: e instanceof Error ? e.name : "?" });
+  }
+}
+
 /**
  * La plantilla, y el mensaje en el chat de la Bandeja (si hay) como en el aviso de pedido listo.
- * Sólo cuenta si salió de verdad: en modo simulado no llegó nada. Nunca lanza.
+ * Sólo cuenta si salió de verdad: en modo simulado no llegó nada. Nunca lanza. Lo que pase al
+ * guardarla en el chat no cambia el resultado: si Meta la aceptó, salió (reintentar la mandaría dos veces).
  */
 async function mandarPlantilla(
   workspaceId: string,
@@ -183,39 +191,58 @@ async function mandarPlantilla(
   deps: DepsResolverCobranza,
   ahora: Date,
 ): Promise<{ ok: true } | { ok: false; codigo: string }> {
+  let r: Awaited<ReturnType<typeof enviarPlantilla>>;
   try {
     const conexion = await leerConexion(workspaceId);
-    const r = await (deps.enviarPlantilla ?? enviarPlantilla)(conexion, waId, plantilla);
-    const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, canal: "WHATSAPP", waId }, select: { id: true } });
-    if (chat) {
-      await prisma.fotofficeWaMensaje
-        .create({
-          data: {
-            workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "BOT", autorLabel: "Cobranzas", tipo: "PLANTILLA",
-            texto: `Plantilla «${plantilla.nombre}» (${plantilla.cuerpo.join(" · ")})`, estadoEnvio: r.ok ? (r.simulado ? "SIMULADO" : "ENVIADO") : "FALLO",
-            waMessageId: r.ok && !r.simulado ? r.waMessageId : null, errorCodigo: r.ok ? null : r.codigo, createdAt: ahora,
-          },
-        })
-        .catch((e) => console.warn("[cobranzas] no se pudo guardar la plantilla en el chat", { codigo: e instanceof Error ? e.name : "?" }));
-    }
-    if (!r.ok) {
-      console.warn("[cobranzas] la plantilla no salió", { codigo: r.codigo });
-      return { ok: false, codigo: r.codigo };
-    }
-    return r.simulado ? { ok: false, codigo: "SIMULADO" } : { ok: true };
+    r = await (deps.enviarPlantilla ?? enviarPlantilla)(conexion, waId, plantilla);
   } catch (e) {
     console.error("[cobranzas] falló la plantilla", { error: e instanceof Error ? e.name : "?" });
     return { ok: false, codigo: "INTERNO" };
   }
+  await guardarPlantillaEnElChat(workspaceId, waId, plantilla, r, ahora);
+  if (!r.ok) {
+    console.warn("[cobranzas] la plantilla no salió", { codigo: r.codigo });
+    return { ok: false, codigo: r.codigo };
+  }
+  return r.simulado ? { ok: false, codigo: "SIMULADO" } : { ok: true };
 }
 
-/** Después de un envío que salió: si hay chat, queda de quien aprobó (con el bot en pausa). Si falla, el envío igual cuenta. */
-async function tomarElChat(workspaceId: string, waId: string, userId: number | null): Promise<void> {
-  if (userId === null) return;
+/** El mensaje de la plantilla en el chat de la Bandeja, si hay chat. Nunca lanza. */
+async function guardarPlantillaEnElChat(
+  workspaceId: string,
+  waId: string,
+  plantilla: Plantilla,
+  r: Awaited<ReturnType<typeof enviarPlantilla>>,
+  ahora: Date,
+): Promise<void> {
   try {
     const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, canal: "WHATSAPP", waId }, select: { id: true } });
     if (!chat) return;
-    await tomarDesdeElSistema(workspaceId, chat.id, userId, await nombreDe(workspaceId, userId));
+    await prisma.fotofficeWaMensaje.create({
+      data: {
+        workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "BOT", autorLabel: "Cobranzas", tipo: "PLANTILLA",
+        texto: `Plantilla «${plantilla.nombre}» (${plantilla.cuerpo.join(" · ")})`, estadoEnvio: r.ok ? (r.simulado ? "SIMULADO" : "ENVIADO") : "FALLO",
+        waMessageId: r.ok && !r.simulado ? r.waMessageId : null, errorCodigo: r.ok ? null : r.codigo, createdAt: ahora,
+      },
+    });
+  } catch (e) {
+    console.error("[cobranzas] no se pudo guardar la plantilla en el chat", { error: e instanceof Error ? e.name : "?" });
+  }
+}
+
+/**
+ * Después de un envío que salió: si hay chat, queda de quien aprobó (con el bot en pausa). Si aprobó
+ * Daniel desde Telegram (sin usuario), queda de la responsable de Cobranzas y la nota dice «Daniel»;
+ * sin responsable, sólo la nota. Si falla, el envío igual cuenta.
+ */
+async function tomarElChat(workspaceId: string, waId: string, userId: number | null): Promise<void> {
+  try {
+    const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, canal: "WHATSAPP", waId }, select: { id: true } });
+    if (!chat) return;
+    const enviadoPor = userId === null ? "Daniel" : await nombreDe(workspaceId, userId);
+    const queda = userId ?? (await responsableDe(workspaceId, "COBRANZAS")).userId;
+    const quien = queda === null ? null : { userId: queda, nombre: queda === userId ? enviadoPor : await nombreDe(workspaceId, queda) };
+    await tomarDesdeElSistema(workspaceId, chat.id, quien, enviadoPor);
   } catch {
     console.error("[cobranzas] no se pudo tomar el chat después del envío");
   }
@@ -223,8 +250,9 @@ async function tomarElChat(workspaceId: string, waId: string, userId: number | n
 
 async function corregir(ctx: Contexto, pedidoCrudo: string, deps: DepsResolverCobranza): Promise<ResultadoResolverCobranza> {
   const { fila, entrada } = ctx;
-  // Fuera de la ventana (o sin texto) sale la plantilla, que tiene el texto fijo de Meta.
-  if (!entrada || fila.texto === "" || !ctx.ventanaAbierta) return no(TEXTOS_COBRANZA.noSeCorrige);
+  // Fuera de la ventana (o sin texto) sale la plantilla, que tiene el texto fijo de Meta. Sin
+  // WhatsApp el texto se copia: se corrige como con la ventana abierta.
+  if (!entrada || fila.texto === "" || (!ctx.ventanaAbierta && ctx.waId !== null)) return no(TEXTOS_COBRANZA.noSeCorrige);
   if (fila.correcciones >= MAX_CORRECCIONES_COBRANZA) return no(TEXTOS_COBRANZA.tope);
   const pedido = pedidoCrudo.trim().slice(0, 1000);
   if (!pedido) return no(TEXTOS_COBRANZA.faltaPedido);

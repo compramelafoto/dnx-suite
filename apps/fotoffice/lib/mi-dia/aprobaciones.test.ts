@@ -307,6 +307,23 @@ describe("aprobacionesDe: Cobranzas", () => {
     expect(item!.contenido).toBe("Sin teléfono cargado\nTodavía no se le mandó ningún aviso");
   });
 
+  it("sin teléfono el reclamo es para copiar: trae el texto con el bloque para transferir", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1", {}, null);
+    const [item] = await de(CAMI);
+    expect(item!.contenido!.startsWith("Hola Ana, te escribimos por la cuota.")).toBe(true);
+    expect(item!.contenido).toContain("Monto a transferir: $150.000");
+    expect(item!.copiar).toBe(item!.contenido);
+  });
+
+  it("con teléfono no es para copiar", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    expect((await de(CAMI))[0]!.copiar).toBeUndefined();
+  });
+
   it("1 día de atraso va en singular", async () => {
     sembrar();
     responsable("COBRANZAS", CAMI);
