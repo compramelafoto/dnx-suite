@@ -1,5 +1,6 @@
 "use client";
 
+import { getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
 import { readCanjeToken } from "@/lib/canje-externo/canje-token-storage";
@@ -89,6 +90,7 @@ type AlbumPricing = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   allowClientLabSelection?: boolean | null;
   scanProtectionEnabled?: boolean | null;
   extensionPricingActive?: boolean;
@@ -176,17 +178,6 @@ function getDiscountPercent(size: string, sizeQty: number, pricing: LabPricing):
   if (globalDiscounts.length > 0) {
     return pickDiscountFromThresholds(sizeQty, globalDiscounts.map((d) => ({ minQty: d.minQty, discountPercent: d.discountPercent })));
   }
-  return 0;
-}
-
-function getDigitalBulkDiscountPercent(qty: number, albumPricing: AlbumPricing | null): number {
-  if (!albumPricing || qty <= 0) return 0;
-  const d20 = Number(albumPricing.digitalDiscount20Plus ?? 0);
-  const d10 = Number(albumPricing.digitalDiscount10Plus ?? 0);
-  const d5 = Number(albumPricing.digitalDiscount5Plus ?? 0);
-  if (qty >= 20 && Number.isFinite(d20) && d20 > 0) return Math.min(100, Math.max(0, d20));
-  if (qty >= 10 && Number.isFinite(d10) && d10 > 0) return Math.min(100, Math.max(0, d10));
-  if (qty >= 5 && Number.isFinite(d5) && d5 > 0) return Math.min(100, Math.max(0, d5));
   return 0;
 }
 

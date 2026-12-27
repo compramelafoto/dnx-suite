@@ -211,6 +211,7 @@ type Album = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   includeDigitalWithPrint?: boolean;
   digitalWithPrintDiscountPercent?: number | null;
   enablePrintedPhotos?: boolean;
@@ -563,6 +564,7 @@ export default function DashboardAlbumDetailPage() {
       digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: album.digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: album.digitalDiscount30Plus ?? null,
       printPricingSource:
         album.printPricingSource === "LAB_PREFERRED" ? "LAB_PREFERRED" : "PHOTOGRAPHER",
       albumProfitMarginPercent: album.albumProfitMarginPercent ?? null,

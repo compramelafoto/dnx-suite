@@ -2316,6 +2316,7 @@ model Album {
   firstPhotoDate                  DateTime?
   digitalDiscount10Plus           Float?
   digitalDiscount20Plus           Float?
+  digitalDiscount30Plus           Float?
   digitalDiscount5Plus            Float?
   termsAcceptedAt                 DateTime?
   termsVersion                    String?

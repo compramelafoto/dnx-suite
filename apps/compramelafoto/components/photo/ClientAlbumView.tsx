@@ -130,6 +130,7 @@ type Album = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   /** CLF internacional (piloto): moneda del álbum. ARS o ausente = circuito de siempre. */
   currency?: string;
   /** % fee plataforma sobre base digital (servidor: `getPlatformFeePercent`). */

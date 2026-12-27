@@ -26,6 +26,7 @@ import {
 } from "@/lib/pricing/album-extension-surcharge";
 import { PriceMode } from "@/lib/prisma";
 import { expandAlbumCheckoutItemsWithPrintDigitalBundle } from "@/lib/pricing/album-checkout-print-digital-bundle";
+import { getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { resolveAlbumDigitalBasePesos } from "@/lib/pricing/album-digital-base-price";
 
 export type PricingMode =
@@ -88,12 +89,6 @@ type LabBasePrice = {
   unitPrice: number;
 };
 
-type AlbumDigitalDiscountConfig = {
-  digitalDiscount5Plus?: number | null;
-  digitalDiscount10Plus?: number | null;
-  digitalDiscount20Plus?: number | null;
-};
-
 function normalizeProductName(name: string) {
   return name.split(" - ")[0].trim().toLowerCase();
 }
@@ -130,31 +125,6 @@ function findBasePriceForSize(size: string | null | undefined, basePrices: LabBa
   if (!size) return 0;
   const base = basePrices.find((p) => p.size === size);
   return base?.unitPrice ?? 0;
-}
-
-function parseDiscountPercent(raw: unknown): number {
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return 0;
-  return Math.min(100, Math.max(0, value));
-}
-
-function resolveDigitalBulkDiscountPercent(
-  quantity: number,
-  config: AlbumDigitalDiscountConfig
-): number {
-  if (quantity >= 20) {
-    const discount = parseDiscountPercent(config.digitalDiscount20Plus);
-    if (discount > 0) return discount;
-  }
-  if (quantity >= 10) {
-    const discount = parseDiscountPercent(config.digitalDiscount10Plus);
-    if (discount > 0) return discount;
-  }
-  if (quantity >= 5) {
-    const discount = parseDiscountPercent(config.digitalDiscount5Plus);
-    if (discount > 0) return discount;
-  }
-  return 0;
 }
 
 /** Fee % de Mercado Pago / plataforma según tipo de checkout (igual que `computeCheckoutTotals`). */
@@ -470,7 +440,7 @@ export async function computeCheckoutTotals(params: {
       }
     }
 
-    const digitalBulkDiscountPercent = resolveDigitalBulkDiscountPercent(
+    const digitalBulkDiscountPercent = getDigitalBulkDiscountPercent(
       items.reduce((acc, item, index) => {
         const quantity = Math.max(1, Number(item.quantity ?? 1));
         const isDigital = item.tipo === "digital" || item.size === "DIGITAL";
@@ -485,6 +455,7 @@ export async function computeCheckoutTotals(params: {
         digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
         digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
         digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+        digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
       }
     );
 

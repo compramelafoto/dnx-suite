@@ -157,6 +157,7 @@ export async function POST(req: NextRequest) {
         digitalDiscount5Plus: albumFields.digitalDiscount5Plus ?? null,
         digitalDiscount10Plus: albumFields.digitalDiscount10Plus ?? null,
         digitalDiscount20Plus: albumFields.digitalDiscount20Plus ?? null,
+        digitalDiscount30Plus: albumFields.digitalDiscount30Plus ?? null,
         hiddenPhotosEnabled: Boolean(albumFields.hiddenPhotosEnabled),
         hiddenSelfieRetentionDays: parseHiddenSelfieRetentionDays(albumFields.hiddenSelfieRetentionDays),
         scanProtectionEnabled: pickDefaultScanProtectionEnabled(
@@ -280,6 +281,7 @@ export async function POST(req: NextRequest) {
       digitalDiscount5Plus: albumFields.digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: albumFields.digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: albumFields.digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: albumFields.digitalDiscount30Plus ?? null,
       hiddenPhotosEnabled: Boolean(albumFields.hiddenPhotosEnabled),
       hiddenSelfieRetentionDays: parseHiddenSelfieRetentionDays(albumFields.hiddenSelfieRetentionDays),
       scanProtectionEnabled: pickDefaultScanProtectionEnabled(

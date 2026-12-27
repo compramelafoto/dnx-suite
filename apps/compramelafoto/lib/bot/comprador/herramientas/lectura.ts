@@ -115,7 +115,7 @@ function verAlbum(a: CompradorActor): BotTool {
           id: true, title: true, isPublic: true, isHidden: true, deletedAt: true, cleanupStatus: true,
           firstPhotoDate: true, expirationExtensionDays: true,
           publicSlug: true, hiddenPhotosEnabled: true, enablePrintedPhotos: true,
-          digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true,
+          digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true, digitalDiscount30Plus: true,
           userId: true, selectedLabId: true,
           user: { select: { name: true, companyName: true } },
         },
@@ -186,7 +186,7 @@ function cotizarFotos(a: CompradorActor): BotTool {
     run: async ({ albumId: id, cantidad }) => {
       const album = await prisma.album.findFirst({
         where: { id, isTest: false },
-        select: { id: true, isPublic: true, isHidden: true, digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true },
+        select: { id: true, isPublic: true, isHidden: true, digitalDiscount5Plus: true, digitalDiscount10Plus: true, digitalDiscount20Plus: true, digitalDiscount30Plus: true },
       });
       if (!album || !albumVisiblePara(a, album)) return ALBUM_NO_ENCONTRADO;
       const fotos = await primerasFotos(id, cantidad);
