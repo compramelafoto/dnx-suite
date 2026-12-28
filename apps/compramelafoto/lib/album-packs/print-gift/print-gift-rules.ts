@@ -49,6 +49,30 @@ export function orderQualifiesForPrintGift(params: {
   return params.ruleEnabled && orderHasPrint(params.items);
 }
 
+/**
+ * ¿Falta la selfie para que el pedido reciba sus fotos de regalo? Sin ella no hay cómo saber en
+ * qué fotos aparece: la familia se quedaba sin digitales y sin enterarse. Se resuelve subiéndola,
+ * habiéndose verificado con selfie en el álbum oculto, o eligiendo seguir sin el regalo.
+ */
+export function printGiftSelfiePending(params: {
+  enabled: boolean;
+  hasPrint: boolean;
+  hasHiddenSelfie: boolean;
+  selfieSaved: boolean;
+  declined: boolean;
+}): boolean {
+  return (
+    params.enabled &&
+    params.hasPrint &&
+    !params.hasHiddenSelfie &&
+    !params.selfieSaved &&
+    !params.declined
+  );
+}
+
+export const PRINT_GIFT_SELFIE_PENDING_MESSAGE =
+  "Falta la selfie para buscar las fotos de regalo. Subila y tocá «Guardar selfie», o marcá que preferís seguir sin ellas.";
+
 /** `HiddenAlbumGrant.allowedPhotoIds` es JSON: sólo se quedan los ids enteros positivos. */
 export function parsePhotoIdList(value: unknown): number[] {
   if (!Array.isArray(value)) return [];

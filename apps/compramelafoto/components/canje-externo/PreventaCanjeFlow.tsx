@@ -2,6 +2,8 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { fotoParaTodos } from "@/lib/schools/misma-foto";
+import PrintGiftCard, { type GiftStatus } from "@/components/checkout/PrintGiftCard";
+import { PRINT_GIFT_SELFIE_PENDING_MESSAGE } from "@/lib/album-packs/print-gift/print-gift-rules";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import type { PreventaPackSnapshotBenefitV1 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
@@ -132,6 +134,8 @@ type Props = {
    * plantilla lo permite). Sin el curso propio.
    */
   cursosParaSumar?: CursoDelAlbum[];
+  /** «Con cualquier impresa, todas las fotos donde aparece»: hay que pedir la selfie del alumno. */
+  regaloPorImpresa?: GiftStatus | null;
 };
 
 function primerNombre(nombre: string | null): string | null {
@@ -172,6 +176,7 @@ export default function PreventaCanjeFlow({
   modoFotografo,
   grupalDelCurso = null,
   cursosParaSumar = [],
+  regaloPorImpresa = null,
 }: Props) {
   /** Varias carpetas (o libritos) en el mismo pedido: se pregunta si van con las mismas fotos. */
   const permiteMismas = useMemo(() => packPermiteMismasFotos(pack.benefits), [pack.benefits]);
@@ -215,6 +220,10 @@ export default function PreventaCanjeFlow({
   const [filtro, setFiltro] = useState<number[] | null>(null);
   const [buscando, setBuscando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+  /** Selfie del regalo por impresa: su llave viaja con el canje. */
+  const [selfieDelRegalo, setSelfieDelRegalo] = useState<string | null>(null);
+  const tarjetaRegaloRef = useRef<HTMLDivElement>(null);
+  const [faltaSelfieDelRegalo, setFaltaSelfieDelRegalo] = useState(false);
   const [resultado, setResultado] = useState<{ pedido: number; downloadUrl: string | null } | null>(null);
   const selfieInputRef = useRef<HTMLInputElement>(null);
   /** Modo fotógrafo: el próximo toque en la grilla busca al alumno en vez de elegir la foto. */
@@ -422,6 +431,11 @@ export default function PreventaCanjeFlow({
     if (hayLibrito && !autorizado) {
       return setError("Para confirmar, tildá que revisaste todos los datos y autorizás la impresión.");
     }
+    if (faltaSelfieDelRegalo && !modoFotografo && !modoPrueba) {
+      // En el celular el aviso queda abajo de todo: se lleva a la familia hasta la selfie.
+      tarjetaRegaloRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return setError(PRINT_GIFT_SELFIE_PENDING_MESSAGE);
+    }
     if (pedirContacto) {
       if (!nombre.trim()) return setError("Escribí tu nombre.");
       const errEmail = getCheckoutEmailValidationError(email);
@@ -450,6 +464,7 @@ export default function PreventaCanjeFlow({
             ? { contacto: { nombre: nombre.trim(), email: email.trim(), telefono: telefono.trim() } }
             : {}),
           ...(modoFotografo ? { comoFotografo: true } : {}),
+          ...(selfieDelRegalo ? { printGiftFaceKey: selfieDelRegalo } : {}),
           // La grupal se recuerda para el curso (la de una familia, sólo si es la primera).
           ...(grupalElegida != null ? { grupalElegida } : {}),
           ...(hayLibrito
@@ -929,6 +944,21 @@ export default function PreventaCanjeFlow({
                     setNombresCorregidos(c);
                     setAutorizado(false);
                   }}
+                />
+              </div>
+            ) : null}
+            {regaloPorImpresa?.enabled && !modoFotografo ? (
+              <div ref={tarjetaRegaloRef} className="mt-7 text-left">
+                <PrintGiftCard
+                  albumId={album.id}
+                  mode="checkout"
+                  canje
+                  hasPrint={hayImpresas}
+                  disabled={enviando}
+                  initialStatus={regaloPorImpresa}
+                  initialSaved={selfieDelRegalo != null}
+                  onFaceKeyChange={setSelfieDelRegalo}
+                  onPendingChange={setFaltaSelfieDelRegalo}
                 />
               </div>
             ) : null}
