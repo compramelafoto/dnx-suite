@@ -87,7 +87,7 @@ export default function RegistroFiesta({
   }
 
   return (
-    <main className="min-h-screen bg-stone-950 pb-10">
+    <main className="min-h-screen bg-stone-950 pb-48">
       <div className="mx-auto w-full max-w-lg">
         <header className="relative">
           {portadaUrl ? (
