@@ -12,7 +12,7 @@ vi.mock("@/lib/fiesta-gratis/album", () => ({ albumRegalaFotosAInvitados: (...a:
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     album: { findUnique: (...a: unknown[]) => m.album(...a) },
-    albumInterest: { upsert: (...a: unknown[]) => m.interest(...a) },
+    albumInterest: { upsert: (...a: unknown[]) => m.interest(...a), updateMany: vi.fn() },
     albumNotification: { upsert: (...a: unknown[]) => m.notif(...a) },
   },
 }));

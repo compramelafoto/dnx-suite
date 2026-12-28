@@ -196,6 +196,11 @@ export async function POST(
         expiresAt,
       });
 
+      // Si alguien se registra de nuevo con otra selfie, hay que volver a buscarlo.
+      if (fiestaGratis) {
+        await prisma.albumInterest.updateMany({ where: { id: interest.id }, data: { lastNotifiedAt: null } });
+      }
+
       return NextResponse.json({
         ok: true,
         message: selfieFile && faceId
