@@ -114,7 +114,7 @@ const QUITAR_Y_DATOS = `## Quitar una foto y datos personales
 - Borrar los datos de la selfie: /delete-biometric.`;
 
 const CUENTA = `## Cuenta
-- Con una cuenta de cliente (se entra en /login), la persona ve sus pedidos en /cliente/pedidos sin pedir código.
+- Con una cuenta de cliente (se entra en /login), la persona ve sus pedidos en /cliente/pedidos sin pedir código: impresiones, compras de álbumes, preventas y canjes, con las fotos elegidas y el botón para ver las digitales (también las de regalo). Si compró antes de crear la cuenta, tiene que confirmar su correo para verlos.
 - Si algo no está en esta guía ni lo trae una herramienta, decí que no lo sabés y ofrecé abrir un caso. No lo inventes.`;
 
 export const CONOCIMIENTO_COMPRADOR = [
