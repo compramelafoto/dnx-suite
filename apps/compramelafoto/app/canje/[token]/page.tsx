@@ -249,6 +249,7 @@ export default async function CanjePage({ params }: { params: Promise<{ token: s
         }}
         product={product}
         photos={photos}
+        reconocidas={visible.recognizedPhotoIds}
       />
     </ProtectedAlbumWrapper>
   );

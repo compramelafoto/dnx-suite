@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
+import { useSoloMisFotos } from "@/components/photo/useSoloMisFotos";
 import HiddenAlbumVerificationGate from "@/components/photo/HiddenAlbumVerificationGate";
 import CheckoutTermsAcceptance from "@/components/checkout/CheckoutTermsAcceptance";
 import CheckoutMpPreparingOverlay from "@/components/checkout/CheckoutMpPreparingOverlay";
@@ -64,6 +65,8 @@ type Props = {
   /** La selfie no encontró a nadie: se vuelve a pedir, con el porqué. */
   selfieSinFotos: boolean;
   photos: Array<{ id: number; sellPrint: boolean; sellDigital: boolean }>;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
   designs: Array<{ benefitKey: string; template: DesignTemplatePayload }>;
   cursos: string[];
   comprador: { nombre: string; email: string };
@@ -110,6 +113,7 @@ export default function CompraDirectaFlow({
   conPermiso,
   selfieSinFotos,
   photos,
+  reconocidas = null,
   designs,
   cursos,
   comprador,
@@ -191,9 +195,11 @@ export default function CompraDirectaFlow({
   const completo = filled.length === total_lugares && isCanjeComplete(filled);
   const actual = currentCanjeSlotIndex(filled, destino);
   const lugarActual = actual != null ? plan.slots[actual] : null;
+  const idsDelAlbum = useMemo(() => photos.map((p) => p.id), [photos]);
+  const { filtrar, boton: botonSoloMisFotos } = useSoloMisFotos(idsDelAlbum, reconocidas);
   const visibles = useMemo(
-    () => photosForCanjeRole(photos.map((p) => p.id), new Map(), lugarActual?.role).ids,
-    [photos, lugarActual?.role]
+    () => photosForCanjeRole(filtrar(idsDelAlbum), new Map(), lugarActual?.role).ids,
+    [filtrar, idsDelAlbum, lugarActual?.role]
   );
 
   function tocar(id: number) {
@@ -548,6 +554,7 @@ export default function CompraDirectaFlow({
               ) : null}
               {aviso ? <p className="m-0 mt-2 text-center text-sm text-[#7a4a12]">{aviso}</p> : null}
             </div>
+            {botonSoloMisFotos}
             {photos.length === 0 ? (
               <p className="m-0 rounded-xl bg-white p-4 text-[#4b4f56]">
                 Todavía no vemos fotos para vos. Volvé a verificar con la selfie.

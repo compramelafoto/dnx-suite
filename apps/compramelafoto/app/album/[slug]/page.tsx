@@ -818,6 +818,7 @@ export default async function AlbumPublicPage({
             tertiaryColor={photographer?.tertiaryColor}
             isAccessBlocked={isAccessBlocked}
             initialHasGrant={initialHasGrant}
+            reconocidas={hiddenVisitorPhotos.recognizedPhotoIds}
             simulateClientView={simulateClientView}
             photographerBypassGrant={photographerBypassGrant}
             albumPackPayButtonEnabled={albumPackPayButtonEnabled}

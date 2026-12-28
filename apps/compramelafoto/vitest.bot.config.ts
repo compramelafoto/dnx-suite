@@ -13,6 +13,7 @@ export default defineConfig({
     include: [
       "lib/cron/send-album-notifications.test.ts",
       "lib/fiesta-gratis/avisos.test.ts",
+      "lib/hidden-album/solo-mis-fotos.test.ts",
       "components/blog/admin/blog-admin-constants.test.ts",
       "lib/preventa-canjeable/fecha-maxima-compra.test.ts",
       "lib/preventa-canjeable/cursos-publicados-reglas.test.ts",
