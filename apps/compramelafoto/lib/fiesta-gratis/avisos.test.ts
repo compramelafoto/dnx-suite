@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   listos: vi.fn(), invitados: vi.fn(), reservar: vi.fn(), devolver: vi.fn(), detecciones: vi.fn(),
   avisadas: vi.fn(), guardar: vi.fn(), borrar: vi.fn(), buscar: vi.fn(), correo: vi.fn(),
-  invitado: vi.fn(), ajustes: vi.fn(), fotos: vi.fn(),
+  invitado: vi.fn(), album: vi.fn(), ajustes: vi.fn(), fotos: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -12,6 +12,7 @@ vi.mock("@/lib/prisma", () => ({
     faceMatchEvent: { findMany: m.avisadas, createMany: m.guardar, deleteMany: m.borrar },
     albumSalesSettings: { findUnique: m.ajustes },
     photo: { findMany: m.fotos },
+    album: { findFirst: m.album },
   },
 }));
 vi.mock("@/lib/analysis/album-analysis-readiness", () => ({ getAlbumsReadiness: m.listos }));
@@ -21,7 +22,7 @@ vi.mock("@/lib/r2-client", () => ({ fileExistsInR2: vi.fn() }));
 vi.mock("@/lib/digital-delivery-r2-key", () => ({ digitalDeliveryOriginalR2KeyCandidates: vi.fn() }));
 
 import { avisarFiestasGratis } from "./avisos";
-import { fotosDelInvitado } from "./mis-fotos";
+import { fotosDelInvitado, fotosParaEtiquetar } from "./mis-fotos";
 import { FOTOS_GRATIS_INVITADOS } from "./regla";
 import { generateFacePhotosToken } from "@/lib/face-matching/face-photos-token";
 
@@ -91,5 +92,23 @@ describe("fotosDelInvitado", () => {
       isRemoved: false,
       faceMatchEvents: { some: { albumInterestId: 5, notifiedAt: { not: null } } },
     });
+  });
+});
+
+describe("fotosParaEtiquetar", () => {
+  it("sólo responde al dueño del álbum", async () => {
+    m.album.mockResolvedValue(null);
+    expect(await fotosParaEtiquetar(2047, 1)).toBeNull();
+    expect(m.album.mock.calls[0][0].where).toMatchObject({ id: 2047, userId: 1 });
+    expect(m.fotos).not.toHaveBeenCalled();
+  });
+  it("junta los usuarios de cada foto y nombra a quien no lo dejó", async () => {
+    m.album.mockResolvedValue({ title: "XV" });
+    const p = (instagram: string | null, name: string) => ({ albumInterest: { instagram, name, lastName: null } });
+    m.fotos.mockResolvedValue([
+      { id: 1, originalKey: "a", previewUrl: "b", faceMatchEvents: [p("juana", "Juana"), p("juana", "Juana"), p(null, "Pedro")] },
+    ]);
+    const datos = await fotosParaEtiquetar(2047, 79);
+    expect(datos?.fotos[0]).toMatchObject({ usuarios: ["juana"], sinInstagram: ["Pedro"] });
   });
 });

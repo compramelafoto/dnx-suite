@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import DejarInstagram from "@/components/fiesta-gratis/DejarInstagram";
 import { fotosDelInvitado } from "@/lib/fiesta-gratis/mis-fotos";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,11 @@ export default async function MisFotosPage({ params }: { params: Promise<{ token
             </li>
           ))}
         </ul>
+        {!datos.instagram && (
+          <div className="mt-10 text-center">
+            <DejarInstagram token={token} />
+          </div>
+        )}
       </div>
     </main>
   );

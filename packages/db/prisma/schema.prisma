@@ -5753,6 +5753,8 @@ model AlbumInterest {
   biometricConsentAt DateTime?
   biometricDeletedAt DateTime?
   selfieKey          String?          @unique
+  /// Usuario de Instagram, sin arroba: lo deja el invitado para que lo etiqueten.
+  instagram          String?
   faceId             String?          @unique
   expiresAt          DateTime?
   album              Album            @relation(fields: [albumId], references: [id], onDelete: Cascade)
