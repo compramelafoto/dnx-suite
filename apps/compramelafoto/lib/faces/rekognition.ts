@@ -78,6 +78,8 @@ export async function ensureCollectionExists(): Promise<void> {
 export async function indexFaces(params: {
   imageBytes: Uint8Array;
   externalImageId?: string;
+  /** Tope de caras a guardar: Amazon se queda con las más grandes. Sin tope, guarda todas. */
+  maxFaces?: number;
 }): Promise<FaceIndexResult[]> {
   const rekognition = getRekognitionClient();
   const collectionId = getCollectionId();
@@ -91,6 +93,7 @@ export async function indexFaces(params: {
       Image: { Bytes: imageBytes },
       DetectionAttributes: [],
       QualityFilter: "AUTO",
+      ...(params.maxFaces ? { MaxFaces: params.maxFaces } : {}),
     })
   );
 

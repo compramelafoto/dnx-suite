@@ -39,6 +39,8 @@ import PhotographerFooter from "@/components/photographer/PhotographerFooter";
 import { ClfAlbumPartnerWelcome } from "@/components/partners/ClfAlbumPartnerWelcome";
 import PreventaPage from "@/app/album/[slug]/preventa/PreventaPage";
 import AlbumNotifyForm from "./AlbumNotifyForm";
+import RegistroFiesta from "@/components/fiesta-gratis/RegistroFiesta";
+import { albumRegalaFotosAInvitados } from "@/lib/fiesta-gratis/album";
 import {
   albumHasPublicReadyVideos,
   listPublicReadyVideosForAlbum,
@@ -353,6 +355,27 @@ export default async function AlbumPublicPage({
   // para que un álbum despublicado no siga vendiendo ni juntando datos.
   if (album.isHidden === true && !isOwner && !isAdmin) {
     return <HiddenAlbumNotice albumRef={album.publicSlug || album.id} />;
+  }
+
+  // Fiesta con fotos gratis: el QR siempre lleva al registro con selfie, haya o no fotos subidas.
+  // El enlace del correo (`?fotos=1&t=…`) sigue de largo hacia las fotos.
+  if (
+    ((!isOwner && !isAdmin) || simulateClientView) &&
+    resolvedSearchParams.fotos !== "1" &&
+    (await albumRegalaFotosAInvitados(album.id))
+  ) {
+    return (
+      <RegistroFiesta
+        albumId={album.id}
+        titulo={album.title}
+        portadaUrl={resolveAlbumStandaloneCoverUrl({
+          id: album.id,
+          coverPhotoId: album.coverPhotoId ?? null,
+          coverThumbnailKey: album.coverThumbnailKey ?? null,
+        })}
+        fotografo={album.user?.name ?? null}
+      />
+    );
   }
 
   // Fotos publicadas en DB (no removidas) — mismo criterio que usa el listado en galería.
