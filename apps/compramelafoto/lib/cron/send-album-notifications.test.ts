@@ -20,6 +20,7 @@ vi.mock("@/lib/preventa-canjeable/cursos-publicados", () => ({
   packsConCurso: (...a: unknown[]) => packsConCurso(...a),
   marcasDeCurso: (...a: unknown[]) => marcasDeCurso(...a),
 }));
+vi.mock("@/lib/fiesta-gratis/album", () => ({ albumesQueRegalanFotos: async () => new Set([2047]) }));
 vi.mock("@/lib/email-queue", () => ({ queueEmail: (...a: unknown[]) => queueEmail(...a) }));
 vi.mock("@/lib/analysis/album-analysis-readiness", () => ({
   getAlbumsReadiness: (...a: unknown[]) => getAlbumsReadiness(...a),

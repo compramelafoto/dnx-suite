@@ -4,6 +4,7 @@ import { getAlbumsReadiness } from "@/lib/analysis/album-analysis-readiness";
 import { computeAlbumHideAt } from "@/lib/album-cleanup/eligibility";
 import { getAlbumCleanupConfig } from "@/lib/album-cleanup/config";
 import { marcasDeCurso, packsConCurso } from "@/lib/preventa-canjeable/cursos-publicados";
+import { albumesQueRegalanFotos } from "@/lib/fiesta-gratis/album";
 import { anotadosEsperan } from "@/lib/preventa-canjeable/cursos-publicados-reglas";
 
 type RunOptions = {
@@ -98,9 +99,13 @@ export async function runSendAlbumNotifications(options: RunOptions = {}): Promi
   let skipped = 0;
   let failed = 0;
 
+  // Las fiestas con fotos gratis avisan por su cuenta: acá todo habla de comprar.
+  const regalanFotos = await albumesQueRegalanFotos();
+
   // 1. NOTIFICAR CUANDO SE SUBEN LAS PRIMERAS FOTOS (solo álbumes con suscriptores pendientes)
   const albumsWithNewPhotos = await prisma.album.findMany({
     where: {
+      id: { notIn: [...regalanFotos] },
       isHidden: false,
       photos: { some: {} },
       notifications: {
@@ -210,6 +215,7 @@ export async function runSendAlbumNotifications(options: RunOptions = {}): Promi
 
     const candidatos = await prisma.album.findMany({
       where: {
+        id: { notIn: [...regalanFotos] },
         isHidden: false,
         deletedAt: null,
         notifications: { some: pendientes },
@@ -304,7 +310,7 @@ export async function runSendAlbumNotifications(options: RunOptions = {}): Promi
 
   for (const extension of extensionsAt15Days) {
     const album = extension.album;
-    if (!album) continue;
+    if (!album || regalanFotos.has(album.id)) continue;
     const albumUrl = `${appUrl}/a/${album.publicSlug || album.id}`;
 
     for (const notif of album.notifications) {
@@ -364,7 +370,7 @@ export async function runSendAlbumNotifications(options: RunOptions = {}): Promi
 
   for (const extension of extensionsAt29Days) {
     const album = extension.album;
-    if (!album) continue;
+    if (!album || regalanFotos.has(album.id)) continue;
     const albumUrl = `${appUrl}/a/${album.publicSlug || album.id}`;
 
     for (const notif of album.notifications) {
