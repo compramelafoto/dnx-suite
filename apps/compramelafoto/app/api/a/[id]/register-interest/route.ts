@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { getAuthUser } from "@/lib/auth";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
 import { guardarInteresEnAlbum } from "@/lib/albums/registrar-interes";
+import { usuarioDeInstagram } from "@/lib/fiesta-gratis/instagram";
 import { albumRegalaFotosAInvitados } from "@/lib/fiesta-gratis/album";
 
 export const runtime = "nodejs";
@@ -87,6 +88,12 @@ export async function POST(
     }
     if (!termsAccepted) {
       return NextResponse.json({ error: "Debés aceptar los Términos y Condiciones" }, { status: 400 });
+    }
+
+    const instagramTexto = formData.get("instagram")?.toString()?.trim() || "";
+    const instagram = usuarioDeInstagram(instagramTexto);
+    if (fiestaGratis && instagramTexto && !instagram) {
+      return NextResponse.json({ error: "Revisá tu Instagram: escribí sólo tu usuario, por ejemplo @juanaperez." }, { status: 400 });
     }
 
     if (fiestaGratis && !selfieFile) {
@@ -192,6 +199,7 @@ export async function POST(
         name,
         lastName: lastName || null,
         whatsapp: whatsapp || null,
+        ...(fiestaGratis ? { instagram } : {}),
         biometrico: selfieFile && biometricConsent ? { selfieKey, faceId, consentAt: now } : null,
         expiresAt,
       });

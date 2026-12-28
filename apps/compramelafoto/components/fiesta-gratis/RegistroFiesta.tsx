@@ -39,6 +39,7 @@ export default function RegistroFiesta({
   const [vista, setVista] = useState<string | null>(null);
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
+  const [instagram, setInstagram] = useState("");
   const [acepta, setAcepta] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export default function RegistroFiesta({
       fd.append("name", partes[0] ?? "");
       fd.append("lastName", partes.slice(1).join(" "));
       fd.append("email", email.trim());
+      fd.append("instagram", instagram.trim());
       fd.append("selfie", await achicarSelfie(selfie));
       fd.append("termsAccepted", "true");
       fd.append("biometricConsent", "true");
@@ -82,6 +84,7 @@ export default function RegistroFiesta({
     setSelfie(null);
     setNombre("");
     setEmail("");
+    setInstagram("");
     setAcepta(false);
     setListo(false);
   }
@@ -157,6 +160,10 @@ export default function RegistroFiesta({
 
               <input required className={campo} placeholder="Nombre y apellido" aria-label="Nombre y apellido" autoComplete="name" value={nombre} onChange={(e) => setNombre(e.target.value)} />
               <input required type="email" inputMode="email" className={campo} placeholder="Tu correo" aria-label="Tu correo" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+              <div className="space-y-2">
+                <input className={campo} placeholder="Tu Instagram (opcional)" aria-label="Tu Instagram (opcional)" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={instagram} onChange={(e) => setInstagram(e.target.value)} />
+                <p className="m-0 text-sm text-stone-600">Si lo dejás, podemos publicar tus fotos de la fiesta en historias y etiquetarte.</p>
+              </div>
 
               <label className="flex items-start gap-3 text-sm text-stone-700">
                 <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />

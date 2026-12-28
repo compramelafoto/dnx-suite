@@ -172,6 +172,17 @@ describe("POST /api/a/[id]/register-interest (fiesta con fotos gratis)", () => {
     expect(m.index.mock.calls[0][0].maxFaces).toBe(1);
     expect(m.interest.mock.calls[0][0].create).toMatchObject({ faceId: "cara-1", whatsapp: null });
   });
+  it("guarda el Instagram sin arroba, y avisa si está mal escrito", async () => {
+    m.index.mockResolvedValue([{ rekognitionFaceId: "cara-1" }]);
+    const bien = conSelfie();
+    bien.set("instagram", "@Juana.Perez");
+    expect((await POST(req(bien), params())).status).toBe(200);
+    expect(m.interest.mock.calls[0][0].create.instagram).toBe("juana.perez");
+    const mal = conSelfie();
+    mal.set("instagram", "juana perez");
+    expect((await POST(req(mal), params())).status).toBe(400);
+    expect(m.interest).toHaveBeenCalledTimes(1);
+  });
   it("sin selfie, o si no se ve la cara, pide otra y no registra", async () => {
     expect((await POST(req(campos({ whatsapp: "" })), params())).status).toBe(400);
     m.index.mockResolvedValue([]);

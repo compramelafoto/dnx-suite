@@ -8,7 +8,7 @@ export type DatosBiometricosInteres = { selfieKey: string | null; faceId: string
  *
  * `lastName` y `whatsapp`: `undefined` = no tocar el dato guardado (el bot puede no tenerlo);
  * `null` = guardarlo vacío, como hace hoy el formulario. En `AlbumInterest.update`, `whatsapp`
- * sólo se setea si viene con valor. Los campos biométricos sólo se tocan si `biometrico` no es null.
+ * sólo se setea si viene con valor (igual que `instagram`). Los campos biométricos sólo se tocan si `biometrico` no es null.
  */
 export async function guardarInteresEnAlbum(p: {
   albumId: number;
@@ -16,10 +16,11 @@ export async function guardarInteresEnAlbum(p: {
   name: string;
   lastName?: string | null;
   whatsapp?: string | null;
+  instagram?: string | null;
   biometrico: DatosBiometricosInteres | null;
   expiresAt: Date;
 }): Promise<{ id: number }> {
-  const { albumId, email, name, lastName, whatsapp, biometrico, expiresAt } = p;
+  const { albumId, email, name, lastName, whatsapp, instagram, biometrico, expiresAt } = p;
 
   const interest = await prisma.albumInterest.upsert({
     where: { albumId_email: { albumId, email } },
@@ -28,6 +29,7 @@ export async function guardarInteresEnAlbum(p: {
       firstName: name,
       ...(lastName !== undefined ? { lastName } : {}),
       ...(whatsapp ? { whatsapp } : {}),
+      ...(instagram ? { instagram } : {}),
       ...(biometrico
         ? {
             biometricConsent: true,
@@ -46,6 +48,7 @@ export async function guardarInteresEnAlbum(p: {
       firstName: name,
       lastName: lastName ?? null,
       whatsapp: whatsapp ?? null,
+      ...(instagram ? { instagram } : {}),
       biometricConsent: biometrico ? true : false,
       biometricConsentAt: biometrico ? biometrico.consentAt : null,
       selfieKey: biometrico ? biometrico.selfieKey : null,
