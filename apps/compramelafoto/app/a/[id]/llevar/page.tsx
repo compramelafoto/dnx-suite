@@ -173,6 +173,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         conPermiso={conPermiso}
         selfieSinFotos={album.hiddenPhotosEnabled && visible.initialHasGrant && visible.photos.length === 0}
         photos={photos}
+        reconocidas={visible.recognizedPhotoIds}
         designs={designs}
         cursos={cursos}
         comprador={{ nombre: viewer?.name ?? "", email: viewer?.email ?? "" }}

@@ -578,6 +578,7 @@ export default async function PreventaCanjePage({
           studentFirstName: designValues["student.firstName"]?.trim() || null,
         }}
         photos={photos.map((p) => ({ ...p, faces: facesById.get(p.id) ?? null }))}
+        reconocidas={visible.recognizedPhotoIds}
         designs={designs}
         designValues={designValues}
         pedirContacto={!modoFotografo && isPlaceholderEmail(order.buyerEmail)}

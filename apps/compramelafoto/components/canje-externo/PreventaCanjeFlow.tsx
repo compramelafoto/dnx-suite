@@ -5,6 +5,7 @@ import { fotoParaTodos } from "@/lib/schools/misma-foto";
 import PrintGiftCard, { type GiftStatus } from "@/components/checkout/PrintGiftCard";
 import { PRINT_GIFT_SELFIE_PENDING_MESSAGE } from "@/lib/album-packs/print-gift/print-gift-rules";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
+import { useSoloMisFotos } from "@/components/photo/useSoloMisFotos";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import type { PreventaPackSnapshotBenefitV1 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
 import {
@@ -105,6 +106,8 @@ type Props = {
   pedirContacto?: boolean;
   /** `faces`: rostros detectados; `null` si la foto todavía no se analizó. */
   photos: Array<{ id: number; sellPrint: boolean; sellDigital: boolean; faces?: number | null }>;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
   /** Beneficios con diseño (el librito): se muestran armados antes de confirmar. */
   designs?: Array<{ benefitKey: string; template: DesignTemplatePayload }>;
   /** Textos del diseño: alumno, curso, escuela, listado del curso. */
@@ -167,6 +170,7 @@ export default function PreventaCanjeFlow({
   album,
   pack,
   photos,
+  reconocidas = null,
   pedirContacto = false,
   designs = [],
   designValues = {},
@@ -259,11 +263,13 @@ export default function PreventaCanjeFlow({
   const lugarActual = actual != null ? plan.slots[actual] : null;
   const [verTodasParaGrupal, setVerTodasParaGrupal] = useState(false);
   const facesById = useMemo(() => new Map(photos.map((p) => [p.id, p.faces ?? null])), [photos]);
+  const idsDelAlbum = useMemo(() => photos.map((p) => p.id), [photos]);
+  const { filtrar, boton: botonSoloMisFotos } = useSoloMisFotos(idsDelAlbum, reconocidas);
   const paraElLugar = useMemo(() => {
-    const base = (filtro ? photos.filter((p) => filtro.includes(p.id)) : photos).map((p) => p.id);
+    const base = filtrar(filtro ? idsDelAlbum.filter((id) => filtro.includes(id)) : idsDelAlbum);
     if (verTodasParaGrupal) return { ids: base, filtered: false };
     return photosForCanjeRole(base, facesById, lugarActual?.role);
-  }, [photos, filtro, facesById, lugarActual?.role, verTodasParaGrupal]);
+  }, [filtrar, idsDelAlbum, filtro, facesById, lugarActual?.role, verTodasParaGrupal]);
   const visibles = paraElLugar.ids;
   const hayImpresas = plan.groups.some((g) => g.kind === "PHYSICAL");
   const impresas = plan.slots.filter((s) => s.kind === "PHYSICAL").length;
@@ -860,6 +866,7 @@ export default function PreventaCanjeFlow({
                 />
               </div>
             ) : null}
+            {botonSoloMisFotos}
             <PhotoPickGrid
               photoIds={visibles}
               selected={elegidas}
