@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { getAuthUser } from "@/lib/auth";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
 import { guardarInteresEnAlbum } from "@/lib/albums/registrar-interes";
+import { albumRegalaFotosAInvitados } from "@/lib/fiesta-gratis/album";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -52,8 +53,11 @@ export async function POST(
       return NextResponse.json({ error: "ID de álbum inválido" }, { status: 400 });
     }
 
+    // Fiesta con fotos gratis: alcanza con selfie y correo, y muchos invitados comparten el wifi.
+    const fiestaGratis = await albumRegalaFotosAInvitados(albumId);
+
     const ip = getClientIp(req);
-    const rate = checkRateLimit({ key: `register-interest:${albumId}:${ip}`, limit: 10, windowMs: 60 * 1000 });
+    const rate = checkRateLimit({ key: `register-interest:${albumId}:${ip}`, limit: fiestaGratis ? 60 : 10, windowMs: 60 * 1000 });
     if (!rate.allowed) {
       return NextResponse.json({ error: "Demasiados intentos. Intentá de nuevo en un minuto." }, { status: 429 });
     }
@@ -72,7 +76,7 @@ export async function POST(
     if (!name) {
       return NextResponse.json({ error: "Nombre es requerido" }, { status: 400 });
     }
-    if (!whatsapp) {
+    if (!whatsapp && !fiestaGratis) {
       return NextResponse.json({ error: "WhatsApp es requerido" }, { status: 400 });
     }
     if (!email) {
@@ -83,6 +87,10 @@ export async function POST(
     }
     if (!termsAccepted) {
       return NextResponse.json({ error: "Debés aceptar los Términos y Condiciones" }, { status: 400 });
+    }
+
+    if (fiestaGratis && !selfieFile) {
+      return NextResponse.json({ error: "Falta tu selfie: es la que usamos para encontrar tus fotos." }, { status: 400 });
     }
 
     // Si hay selfie, validar consentimiento biométrico
@@ -150,6 +158,8 @@ export async function POST(
         const faceResults = await indexFaces({
           imageBytes: new Uint8Array(selfieBuffer),
           externalImageId,
+          // En la fiesta siempre hay gente atrás: sólo se guarda la cara más grande, la de quien se registra.
+          ...(fiestaGratis ? { maxFaces: 1 } : {}),
         });
 
         const firstFace = faceResults[0];
@@ -163,6 +173,15 @@ export async function POST(
         // No fallar: registrar interesado sin biometría; selfie queda en R2 para revisión manual
         faceId = null;
       }
+
+      // Sin cara reconocida no podríamos mandarle sus fotos: mejor que repita la selfie ahora.
+      if (fiestaGratis && !faceId) {
+        await deleteFromR2(selfieKey).catch(() => {});
+        return NextResponse.json(
+          { error: "No pudimos ver bien tu cara. Sacate otra selfie, más de cerca y con luz." },
+          { status: 400 }
+        );
+      }
     }
 
     // Crear o actualizar AlbumInterest
@@ -172,7 +191,7 @@ export async function POST(
         email,
         name,
         lastName: lastName || null,
-        whatsapp,
+        whatsapp: whatsapp || null,
         biometrico: selfieFile && biometricConsent ? { selfieKey, faceId, consentAt: now } : null,
         expiresAt,
       });
