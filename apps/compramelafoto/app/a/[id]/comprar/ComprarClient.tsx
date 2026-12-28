@@ -10,6 +10,7 @@ import OrderItem from "@/components/order/OrderItem";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import PrintGiftCard from "@/components/checkout/PrintGiftCard";
+import { PRINT_GIFT_SELFIE_PENDING_MESSAGE } from "@/lib/album-packs/print-gift/print-gift-rules";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import PhotographerHeader from "@/components/photographer/PhotographerHeader";
@@ -306,6 +307,7 @@ export default function ComprarClient() {
   const redeemMode = preventaPackOrderIdParam != null || preventaPackTokenParam != null;
   /** Selfie del regalo «todas las fotos donde aparece» subida al canjear (si el álbum lo tiene). */
   const [redeemGiftFaceKey, setRedeemGiftFaceKey] = useState<string | null>(null);
+  const [redeemGiftPending, setRedeemGiftPending] = useState(false);
 
   /** Galería en modo canje: ahí se eligen las fotos del pack. */
   const albumGalleryHref = useMemo(() => {
@@ -1505,6 +1507,10 @@ export default function ComprarClient() {
     if (!redeemMode || (!preventaPackOrderIdParam && !preventaPackTokenParam) || !redeemPackMeta) {
       return;
     }
+    if (redeemGiftPending) {
+      setError(PRINT_GIFT_SELFIE_PENDING_MESSAGE);
+      return;
+    }
     setRedeemSubmitting(true);
     setError(null);
     try {
@@ -1961,6 +1967,8 @@ export default function ComprarClient() {
               hasPrint={redeemPackMeta.snapshotBenefits.some((b) => b.kind === "PHYSICAL")}
               disabled={redeemSubmitting}
               onFaceKeyChange={setRedeemGiftFaceKey}
+              canje
+              onPendingChange={setRedeemGiftPending}
             />
           ) : null}
 
