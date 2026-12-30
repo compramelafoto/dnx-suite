@@ -29,6 +29,29 @@ export function getBulkExportableOrders(orders: PhotographerOrderRow[]): Photogr
   });
 }
 
+/**
+ * Los que se pueden mandar al laboratorio desde los paneles de impresión: pedidos de álbum pagados
+ * con copias. Las impresiones directas (`PRINT_ORDER`) y las pruebas DEMO no aparecen en esos paneles.
+ */
+export function getBulkLabOrders(orders: PhotographerOrderRow[]): PhotographerOrderRow[] {
+  return getBulkExportableOrders(orders).filter((o) => o.source === "ALBUM_ORDER" && !o.isDemo);
+}
+
+/** Los dos paneles desde donde se manda al laboratorio. */
+export const PANELES_DE_IMPRESION = [
+  {
+    href: "/fotografo/escuelas/pedidos?paso=PARA_IMPRIMIR",
+    titulo: "Pedidos de colegios",
+    detalle:
+      "Packs, carpetas y copias de álbumes escolares. En «Pedidos escolares», paso 4 «Para imprimir», tocá «Mandar al laboratorio».",
+  },
+  {
+    href: "/fotografo/impresiones",
+    titulo: "Eventos, deportes y otros álbumes",
+    detalle: "En «Impresiones», marcá los pedidos, tocá «Armar lote» y después «Enviar».",
+  },
+] as const;
+
 export function getBulkDeliverableOrders(orders: PhotographerOrderRow[]): PhotographerOrderRow[] {
   return orders.filter(
     (o) =>

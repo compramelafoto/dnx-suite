@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
-import { tomarDesdeElSistema } from "../../bandeja/acciones";
+import { pausarDesdeElSistema } from "../../bandeja/acciones";
 import { enviarAvisoPorWhatsapp } from "../../bandeja/aviso-sistema";
 import { leerConexion } from "../../bandeja/conexion";
 import { enviarPlantilla, type Plantilla } from "../../bandeja/plantilla-meta";
@@ -9,7 +9,6 @@ import { pesosParaBase } from "../../pedidos/plan";
 import { aCentavos } from "../../pedidos/plan-cuotas";
 import { cambiarBotones, tokenAgentes } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
-import { responsableDe } from "../responsables";
 import { AVISO_SIN_TELEFONO, textoParaEnviar } from "./mensaje";
 import { contextoDeCobranza, destinoDeCobranzas, mandarCobranza, plantillasAprobadas, type DepsCobranzas } from "./preparar";
 import { redactorDeCobranzas } from "./redactor";
@@ -17,9 +16,8 @@ import { redactorDeCobranzas } from "./redactor";
 /**
  * Aprobar, corregir o descartar un reclamo de cuota (desde los botones de Telegram, una respuesta al
  * mensaje o «Mi día»). Es el ÚNICO lugar desde el que se le manda algo al cliente: al aprobar sale
- * por la Bandeja (texto con la ventana de 24 h abierta, plantilla de Meta fuera de ella) y la
- * conversación queda tomada por quien aprobó (si aprobó Daniel desde Telegram, por la responsable de
- * Cobranzas). Sin WhatsApp no sale nada: se devuelve el texto para copiar. Nunca lanza por un
+ * por la Bandeja (texto con la ventana de 24 h abierta, plantilla de Meta fuera de ella) y el bot
+ * de esa conversación se pausa las horas de la conexión; después vuelve a atender solo. Sin WhatsApp no sale nada: se devuelve el texto para copiar. Nunca lanza por un
  * reclamo ya resuelto: lo dice.
  */
 
@@ -231,20 +229,18 @@ async function guardarPlantillaEnElChat(
 }
 
 /**
- * Después de un envío que salió: si hay chat, queda de quien aprobó (con el bot en pausa). Si aprobó
- * Daniel desde Telegram (sin usuario), queda de la responsable de Cobranzas y la nota dice «Daniel»;
- * sin responsable, sólo la nota. Si falla, el envío igual cuenta.
+ * Después de un envío que salió: si hay chat, el bot se pausa unas horas (las de la conexión) y
+ * después vuelve a atender solo. La nota dice quién lo mandó («Daniel» si aprobó desde Telegram).
+ * Si falla, el envío igual cuenta.
  */
 async function tomarElChat(workspaceId: string, waId: string, userId: number | null): Promise<void> {
   try {
     const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, canal: "WHATSAPP", waId }, select: { id: true } });
     if (!chat) return;
     const enviadoPor = userId === null ? "Daniel" : await nombreDe(workspaceId, userId);
-    const queda = userId ?? (await responsableDe(workspaceId, "COBRANZAS")).userId;
-    const quien = queda === null ? null : { userId: queda, nombre: queda === userId ? enviadoPor : await nombreDe(workspaceId, queda) };
-    await tomarDesdeElSistema(workspaceId, chat.id, quien, enviadoPor);
+    await pausarDesdeElSistema(workspaceId, chat.id, enviadoPor);
   } catch {
-    console.error("[cobranzas] no se pudo tomar el chat después del envío");
+    console.error("[cobranzas] no se pudo pausar el bot después del envío");
   }
 }
 
