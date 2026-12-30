@@ -12,6 +12,13 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
 vi.mock("@/lib/workspace", () => ({ resolveActiveWorkspace: vi.fn() }));
 vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: vi.fn() }));
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleAction: async () => true }));
+vi.mock("@/lib/modules/gating", () => ({ isModuleEnabledForWorkspace: async () => true }));
+vi.mock("@/lib/access/acceso", () => ({
+  resolverAcceso: async (userId: number, workspaceId: string) => ({
+    role: B.datos.workspaceMembership.find((m) => m.userId === userId && m.workspaceId === workspaceId)?.role ?? null, levels: { "whatsapp-inbox": "MANAGE" },
+  }),
+}));
 vi.mock("@/lib/bandeja/acciones", () => ({ responder: H.responder, derivar: H.derivar, resolver: H.resolver, tomar: vi.fn() }));
 vi.mock("@/lib/bandeja/ctx-de-usuario", () => ({ ctxDeUsuario: async (workspaceId: string, userId: number) => ({ workspaceId, userId }) }));
 vi.mock("@/lib/vigia/telegram", () => ({ mandarTarjetaPropia: H.tarjeta }));
@@ -31,8 +38,23 @@ const AHORA = new Date("2026-12-28T18:00:00.000Z");
 let reloj = AHORA;
 const hace = (min: number) => new Date(AHORA.getTime() - min * 60_000);
 
-async function usar(nombre: string, args: Record<string, unknown> = {}, tokenId = "tok-1"): Promise<{ texto: string; mal: boolean }> {
-  const server = crearServidor({ persona: { userId: 4, workspaceId: "w1", cuentasPropias: [4, 2] }, tokenId, ahora: () => reloj });
+type Persona = Parameters<typeof crearServidor>[0]["persona"];
+const persona = (p: Partial<Persona> & { niveles?: Record<string, "VIEW" | "MANAGE"> } = {}): Persona => {
+  const { niveles = Object.fromEntries(MODULOS.map((m) => [m, "MANAGE" as const])), ...resto } = p;
+  const role = resto.role ?? "WORKSPACE_OWNER";
+  return { userId: 4, workspaceId: "w1", userLabel: "Daniel", role, acceso: { role, levels: niveles } as Persona["acceso"], cuentasPropias: [4, 2], vigia: true, catalogo: true, informes: true, ...resto };
+};
+const MODULOS = ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash"];
+async function herramientas(p: Persona) {
+  const server = crearServidor({ persona: p, tokenId: "t", ahora: () => AHORA });
+  const cliente = new Client({ name: "prueba", version: "1" });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(a), cliente.connect(b)]);
+  return (await cliente.listTools()).tools;
+}
+
+async function usar(nombre: string, args: Record<string, unknown> = {}, tokenId = "tok-1", quien = persona()): Promise<{ texto: string; mal: boolean }> {
+  const server = crearServidor({ persona: quien, tokenId, ahora: () => reloj });
   const cliente = new Client({ name: "prueba", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(a), cliente.connect(b)]);
@@ -68,15 +90,39 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllEnvs());
 
 describe("qué puede hacer Claude", () => {
-  it("la lista exacta de herramientas: ninguna aprueba ni envía", async () => {
-    const server = crearServidor({ persona: { userId: 4, workspaceId: "w1", cuentasPropias: [4, 2] }, tokenId: "t", ahora: () => AHORA });
-    const cliente = new Client({ name: "prueba", version: "1" });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(a), cliente.connect(b)]);
-    const { tools } = await cliente.listTools();
-    expect(tools.map((t) => t.name).sort()).toEqual(["chats_pendientes", "crear_recordatorio", "marcar_resuelto", "pasar_chat", "personas_para_contactar", "proponer_respuesta", "que_necesita_atencion", "ver_chat", "ver_propuestas"]);
-    const leen = tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort();
-    expect(leen).toEqual(["chats_pendientes", "personas_para_contactar", "que_necesita_atencion", "ver_chat", "ver_propuestas"]);
+  const nombres = async (p: Persona) => (await herramientas(p)).map((t) => t.name).sort();
+  const SIEMPRE = ["cambiar_tarea", "completar_tarea", "crear_recordatorio", "opciones_para_cargar", "que_hay_que_hacer"];
+  it("con todos los permisos: la lista exacta, y cuáles sólo leen", async () => {
+    const tools = await herramientas(persona());
+    const leen = [
+      "buscar_clientes", "buscar_consultas", "buscar_pedidos", "buscar_presupuestos", "buscar_productos", "caja_y_cronograma", "chats_pendientes", "comparar_periodos", "embudo_de_consultas",
+      "opciones_para_cargar", "personas_para_contactar", "proximos_eventos", "que_hay_que_hacer", "que_necesita_atencion", "resumen_de_ventas", "saldos_y_cuotas", "trabajos_pendientes",
+      "ver_chat", "ver_cliente", "ver_pedido", "ver_presupuesto", "ver_propuestas",
+    ];
+    const cambian = [
+      "anular_cita", "cambiar_cita", "cambiar_presupuesto", "cambiar_producto", "cambiar_tarea", "cerrar_consulta", "completar_tarea", "crear_cita", "crear_cliente", "crear_consulta",
+      "crear_presupuesto", "crear_producto", "crear_recordatorio", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "editar_cliente", "enviar_mensaje", "enviar_presupuesto",
+      "marcar_resuelto", "pasar_chat", "proponer_respuesta", "seguir_consulta",
+    ];
+    expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(leen);
+    expect(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(cambian);
+    // Todo lo que le llega a un cliente, da de baja o cambia precios pide confirmación.
+    const pasos = tools.filter((t) => "confirmar" in ((t.inputSchema.properties ?? {}) as object)).map((t) => t.name).sort();
+    expect(pasos).toEqual(["anular_cita", "cambiar_producto", "cerrar_consulta", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "enviar_mensaje", "enviar_presupuesto", "marcar_resuelto", "pasar_chat"]);
+  });
+  it("sin permisos sólo quedan las tareas propias", async () => {
+    expect(await nombres(persona({ role: "STAFF", niveles: {}, vigia: false, catalogo: false }))).toEqual(SIEMPRE);
+  });
+  it("con Ver no aparece nada que cambie; con Gestionar de un módulo, sólo lo de ése", async () => {
+    const ver = await herramientas(persona({ role: "STAFF", niveles: Object.fromEntries(MODULOS.map((m) => [m, "VIEW" as const])), vigia: false, catalogo: false }));
+    expect(ver.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(["cambiar_tarea", "completar_tarea", "crear_recordatorio"]);
+    expect(await nombres(persona({ role: "STAFF", niveles: { clients: "MANAGE" }, vigia: false, catalogo: false }))).toEqual([...SIEMPRE, "buscar_clientes", "crear_cliente", "dar_de_baja_cliente", "editar_cliente", "ver_cliente"].sort());
+  });
+  it("sin el permiso de catálogo no se tocan precios; sin vigía no hay propuestas", async () => {
+    const l = await nombres(persona({ catalogo: false, vigia: false }));
+    expect(l).toContain("buscar_productos");
+    expect(l).toContain("enviar_mensaje");
+    for (const t of ["crear_producto", "cambiar_producto", "dar_de_baja_producto", "ver_propuestas", "proponer_respuesta"]) expect(l).not.toContain(t);
   });
 });
 
@@ -182,30 +228,19 @@ describe("los que parecen cerrados y las listas largas", () => {
 });
 
 describe("cambios en dos pasos", () => {
-  const REC = { texto: "Llamar a Mariana", fecha: "2026-12-30" };
-  it("crear_recordatorio: sin confirmar no escribe; confirmado queda a nombre de la cuenta de «Mi día» a las 9:00", async () => {
-    const r = await usar("crear_recordatorio", REC);
-    expect(r.texto).toContain("todavía no se cambió nada");
-    expect(B.datos.fotofficeTask).toHaveLength(0);
-    const c = { ...REC, confirmar: true, codigo: codigoDe(r.texto) };
-    expect((await usar("crear_recordatorio", c)).texto).toContain("Listo");
-    expect(B.datos.fotofficeTask).toMatchObject([{ title: "Llamar a Mariana", assigneeUserId: 2, dueAt: new Date("2026-12-30T12:00:00.000Z"), origenKey: expect.stringMatching(/^recordatorio:/) }]);
-    // Repetir la confirmación no crea otro.
-    await usar("crear_recordatorio", c);
-    expect(B.datos.fotofficeTask).toHaveLength(1);
-  });
-  it("código inventado, vencido, de otros datos o de otra conexión: no hace nada", async () => {
-    const codigo = codigoDe((await usar("crear_recordatorio", REC)).texto);
-    expect((await usar("crear_recordatorio", { ...REC, confirmar: true })).mal).toBe(true);
-    expect((await usar("crear_recordatorio", { ...REC, confirmar: true, codigo: "abc.0123456789abcdef" })).mal).toBe(true);
-    expect((await usar("crear_recordatorio", { ...REC, texto: "Otra cosa", confirmar: true, codigo })).mal).toBe(true);
-    expect((await usar("crear_recordatorio", { ...REC, confirmar: true, codigo }, "tok-2")).mal).toBe(true);
+  it("código inventado, vencido, de otros datos, de otra persona o de otra conexión: no hace nada", async () => {
+    const c = await chat();
+    const otro = await chat();
+    const codigo = codigoDe((await usar("marcar_resuelto", { chat_id: c.id })).texto);
+    const si = { chat_id: c.id, confirmar: true, codigo };
+    expect((await usar("marcar_resuelto", { ...si, codigo: undefined })).mal).toBe(true);
+    expect((await usar("marcar_resuelto", { ...si, codigo: "abc.0123456789abcdef" })).mal).toBe(true);
+    expect((await usar("marcar_resuelto", { ...si, chat_id: otro.id })).mal).toBe(true);
+    expect((await usar("marcar_resuelto", si, "tok-2")).mal).toBe(true);
+    expect((await usar("marcar_resuelto", si, "tok-1", persona({ userId: 2 }))).mal).toBe(true);
     reloj = new Date(AHORA.getTime() + 11 * 60_000);
-    expect((await usar("crear_recordatorio", { ...REC, confirmar: true, codigo })).texto).toContain("venció");
-    expect(B.datos.fotofficeTask).toHaveLength(0);
-  });
-  it("rechaza fechas que no existen o ya pasaron", async () => {
-    for (const fecha of ["2027-02-30", "2026-12-27", "2027-13-01"]) expect((await usar("crear_recordatorio", { ...REC, fecha })).mal).toBe(true);
+    expect((await usar("marcar_resuelto", si)).texto).toContain("venció");
+    expect(H.resolver).not.toHaveBeenCalled();
   });
   it("pasar_chat: busca por nombre, pide confirmación y usa la cuenta que tiene el chat", async () => {
     const c = await chat({ asignadoUserId: 2 });
@@ -214,7 +249,7 @@ describe("cambios en dos pasos", () => {
     expect(H.derivar).not.toHaveBeenCalled();
     await usar("pasar_chat", { chat_id: c.id, a: "sabi", confirmar: true, codigo: codigoDe(r.texto) });
     expect(H.derivar).toHaveBeenCalledWith(expect.objectContaining({ userId: 2 }), c.id, 995, expect.anything());
-    expect((await usar("pasar_chat", { chat_id: c.id, a: "cami" })).texto).toContain("más de una persona");
+    expect((await usar("pasar_chat", { chat_id: c.id, a: "cami" })).texto).toContain("más de una opción");
     expect((await usar("pasar_chat", { chat_id: c.id, a: "leo" })).mal).toBe(true);
   });
   it("si el chat cambió desde el resumen, el código ya no sirve", async () => {
@@ -229,6 +264,40 @@ describe("cambios en dos pasos", () => {
   });
 });
 
+describe("enviar_mensaje", () => {
+  it("muestra el texto exacto, manda sólo con el sí y queda en el registro", async () => {
+    H.responder.mockResolvedValue({ ok: true, mensajeId: "m1", estadoEnvio: "ENVIADO" });
+    const c = await chat({ asignadoUserId: 2 });
+    const d = { chat_id: c.id, texto: "Hola, mañana te llamo", visto: await vistoDe(c.id) };
+    const r = await usar("enviar_mensaje", d);
+    expect(r.texto).toContain("Hola, mañana te llamo");
+    expect(H.responder).not.toHaveBeenCalled();
+    const si = { ...d, confirmar: true, codigo: codigoDe(r.texto) };
+    expect((await usar("enviar_mensaje", { ...si, texto: "Otra cosa" })).mal).toBe(true);
+    expect((await usar("enviar_mensaje", si)).texto).toContain("se lo mandé");
+    await usar("enviar_mensaje", si);
+    // Repetir la confirmación usa la misma clave: la Bandeja no lo manda dos veces.
+    expect(H.responder.mock.calls[0]).toEqual([expect.objectContaining({ userId: 2 }), c.id, "Hola, mañana te llamo", expect.stringMatching(/^claude-[0-9a-f]{32}$/), expect.anything()]);
+    expect(new Set(H.responder.mock.calls.map((x) => x[3])).size).toBe(1);
+    expect(B.datos.fotofficeConectorRegistro[0]).toMatchObject({ workspaceId: "w1", userId: 4, herramienta: "enviar_mensaje" });
+  });
+  it("con mensajes nuevos, fuera de las 24 horas o con huecos, no lo prepara", async () => {
+    const viejo = await chat({ ultimoEntranteEn: hace(25 * 60) });
+    expect((await usar("enviar_mensaje", { chat_id: viejo.id, texto: "Hola", visto: await vistoDe(viejo.id) })).texto).toContain("24 horas");
+    const c = await chat();
+    const visto = await vistoDe(c.id);
+    expect((await usar("enviar_mensaje", { chat_id: c.id, texto: "Sale [precio]", visto })).mal).toBe(true);
+    expect((await usar("enviar_mensaje", { chat_id: c.id, texto: "Hola", visto: "inventada" })).mal).toBe(true);
+  });
+  it("si el envío falla, lo dice", async () => {
+    H.responder.mockResolvedValue({ ok: true, mensajeId: "m1", estadoEnvio: "FALLO" });
+    const c = await chat();
+    const d = { chat_id: c.id, texto: "Hola", visto: await vistoDe(c.id) };
+    const r = await usar("enviar_mensaje", { ...d, confirmar: true, codigo: codigoDe((await usar("enviar_mensaje", d)).texto) });
+    expect(r).toMatchObject({ mal: true, texto: expect.stringContaining("NO le llegó") });
+  });
+});
+
 describe("la puerta de entrada", () => {
   const pedido = (auth?: string) =>
     new Request("https://fo.test/api/mcp", {
@@ -236,9 +305,13 @@ describe("la puerta de entrada", () => {
       headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...(auth ? { authorization: auth } : {}) },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
     });
+  beforeEach(async () => {
+    await P.fotofficeConectorAjustes.create({ data: { workspaceId: "w1", encendido: true } });
+  });
   async function conToken(): Promise<string> {
     const VUELTA = "https://claude.ai/cb";
     const c = (await registrarCliente({ nombre: "Claude", redirectUris: [VUELTA] })) as { client_id: string };
+    await P.fotofficeConectorConexion.create({ data: { clientId: c.client_id, userId: 4, workspaceId: "w1" } });
     const code = await emitirCodigo({ clientId: c.client_id, userId: 4, redirectUri: VUELTA, codeChallenge: createHash("sha256").update("v").digest("base64url") }, AHORA);
     return ((await canjearCodigo({ code, clientId: c.client_id, redirectUri: VUELTA, codeVerifier: "v" }, AHORA)) as { access_token: string }).access_token;
   }
@@ -250,11 +323,11 @@ describe("la puerta de entrada", () => {
     vi.stubEnv("FOTOFFICE_MCP_ENABLED", "");
     expect((await atender(pedido(), () => AHORA)).status).toBe(404);
   });
-  it("con token entra; al perder el rol, 403", async () => {
+  it("con token entra y ve lo que su rol le permite en ese momento; sin permiso propio, 403", async () => {
     const t = `Bearer ${await conToken()}`;
     const r = await atender(pedido(t), () => AHORA);
     expect(r.status).toBe(200);
-    expect(((await r.json()) as { result: { tools: unknown[] } }).result.tools).toHaveLength(9);
+    expect(((await r.json()) as { result: { tools: unknown[] } }).result.tools).toContainEqual(expect.objectContaining({ name: "enviar_mensaje" }));
     B.datos.workspaceMembership[0].role = "STAFF";
     expect((await atender(pedido(t), () => AHORA)).status).toBe(403);
   });

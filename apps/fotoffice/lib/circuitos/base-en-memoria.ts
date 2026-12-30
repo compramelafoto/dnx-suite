@@ -117,6 +117,7 @@ const TABLAS = [
   "fotofficeVigiaAjustes", "fotofficeVigiaAviso", "fotofficePropuesta",
   // Conexión del conector con Claude.
   "mcpOAuthClient", "mcpOAuthCode", "mcpOAuthToken",
+  "fotofficeConectorAjustes", "fotofficeConectorPersona", "fotofficeConectorConexion", "fotofficeConectorRegistro",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -196,6 +197,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
   fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
   fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, intentos: 0, createdAt: new Date() }),
+  fotofficeConectorAjustes: () => ({ encendido: false, updatedAt: new Date() }),
+  fotofficeConectorPersona: () => ({ habilitada: false, updatedAt: new Date() }),
+  fotofficeConectorConexion: () => ({ createdAt: new Date() }),
+  fotofficeConectorRegistro: () => ({ createdAt: new Date() }),
   mcpOAuthClient: () => ({ createdAt: new Date() }),
   mcpOAuthCode: () => ({ usedAt: null }),
   mcpOAuthToken: () => ({ revokedAt: null, lastUsedAt: null, createdAt: new Date() }),
@@ -565,6 +570,9 @@ export function crearBaseEnMemoria() {
     fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
     fotofficeVigiaAjustes: [{ columnas: ["workspaceId"] }],
     mcpOAuthCode: [{ columnas: ["codeHash"] }],
+    fotofficeConectorAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeConectorPersona: [{ columnas: ["workspaceId", "userId"] }],
+    fotofficeConectorConexion: [{ columnas: ["clientId", "userId"] }],
     fotofficeVigiaAviso: [{ columnas: ["refId", "momento", "tipo"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
