@@ -62,3 +62,13 @@ Como `lib/conector/herramientas/herramientas.test.ts`: servicios reales sobre la
 ## Publicación
 
 Un PR por tanda. Revisión independiente antes de cada uno.
+
+## Cambios al construir la tanda 1
+
+- `cerrar_trabajo` pasó a llamarse `que_falta_para_cerrar`: no cierra nada, sólo revisa.
+- Se sumó `agregar_cliente_a_galeria`: sin eso, una galería creada desde Claude no se podía mandar.
+- El vencimiento de una galería no existe en FOTOFFICE: `cambiar_galeria` sólo cambia el nombre o publica.
+- Los eventos propios se cubren con participantes del trabajo; el módulo Coberturas invita a socios de una institución. `asignar_cobertura` maneja los dos caminos, cada uno con su permiso.
+- `registrar_cobro` manda el recibo automático si el estudio lo tiene encendido, igual que la pantalla; el resumen lo avisa.
+- `crear_pedido` parte siempre de un presupuesto aceptado.
+- Un pedido de mostrador guarda su día de entrega como fecha del evento, con la etiqueta «Entrega»: los resúmenes lo muestran aparte.

@@ -16,6 +16,29 @@ import { contiene, id, limite, saltear, SOLO_LEE, tramo } from "./pasos";
 
 /** Lo vendido: pedidos, lo que falta cobrar y los trabajos por entregar. Sólo lectura. */
 
+/** Los trabajos en curso de los tres tableros (eventos, diseño y mostrador), cada uno una sola vez. */
+export async function trabajosAbiertos(ctx: CtxConector, hoy: string) {
+  const { persona } = ctx;
+  const { workspaceId } = persona;
+  const [mostrador, eventos, diseno, abiertos] = await Promise.all([
+    cargarTrabajosEnCurso(persona, ctx.ahora()),
+    cargarTableroDeGrupo(persona, "EVENTOS", ctx.ahora(), hoy),
+    cargarTableroDeGrupo(persona, "DISENO", ctx.ahora(), hoy),
+    prisma.fotofficeJourney.count({ where: { workspaceId, subjectType: "PROYECTO", stageId: { not: null } } }),
+  ]);
+  // Un evento listo para retirar figura también en Mostrador: vale la ficha de su propio tablero.
+  const deGrupo = [...eventos.map((t) => ({ t, tipo: "evento" })), ...diseno.map((t) => ({ t, tipo: "diseño" }))];
+  const vistos = new Set(deGrupo.map((x) => x.t.proyectoId));
+  const trabajos = [
+    ...deGrupo.map(({ t, tipo }) => ({ id: t.proyectoId, tipo, numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: null, etapa: t.etapa?.nombre, vence: t.vence, evento: t.evento, quien: t.responsable, debe: 0, cerrado: t.cerrado })),
+    ...mostrador.filter((t) => !vistos.has(t.proyectoId)).map((t) => ({
+      id: t.proyectoId, tipo: "mostrador", numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: t.producto, etapa: t.etapas.find((e) => e.id === t.etapaActualId)?.name,
+      vence: t.entrega?.slice(0, 10) ?? null, evento: null, quien: t.proveedor, debe: t.pedido?.saldoMinor ?? 0, cerrado: t.cerrado,
+    })),
+  ];
+  return { trabajos: trabajos.filter((t) => !t.cerrado), abiertos };
+}
+
 export function registrarVendido(tool: Registrar, ctx: CtxConector): void {
   const { persona } = ctx;
   const { workspaceId } = persona;
@@ -59,7 +82,7 @@ export function registrarVendido(tool: Registrar, ctx: CtxConector): void {
         ...(p.cancelReason ? [`Motivo de la cancelación: ${ajeno(p.cancelReason)}`] : []),
         `Total ${pesos(p.plan.total)} · cobrado ${pesos(p.plan.cobrado)} · falta cobrar ${pesos(p.plan.aCobrar)}${p.plan.vencido > 0 ? ` · VENCIDO ${pesos(p.plan.vencido)}` : ""}`,
         "", "Incluye:", ...p.items.map((i) => `- ${ajeno(i.nombre)} · ${i.cantidad} × ${pesos(i.precioUnitario)}${i.opcional ? " · opcional" : ""}`),
-        ...(p.plan.cuotas.length > 0 ? ["", "Cuotas:", ...p.plan.cuotas.map((c) => `- ${fechaLegible(c.dueDate)} · ${pesos(c.amountArs)} · ${c.estado.toLowerCase()}${c.saldo > 0 && c.saldo < c.amountArs ? ` · falta ${pesos(c.saldo)}` : ""}`)] : []),
+        ...(p.plan.cuotas.length > 0 ? ["", "Cuotas:", ...p.plan.cuotas.map((c) => `- Cuota ${c.position} · ${fechaLegible(c.dueDate)} · ${pesos(c.amountArs)} · ${c.estado.toLowerCase()}${c.saldo > 0 && c.saldo < c.amountArs ? ` · falta ${pesos(c.saldo)}` : ""}`)] : []),
         ...(p.cobros.length > 0 ? ["", "Cobros:", ...p.cobros.map((c) => `- ${fechaLegible(diaYMinuto(new Date(c.paidAt)).fecha)} · ${pesos(c.amountArs)} · ${c.method}${c.receiptNumber ? ` · recibo ${c.receiptNumber}` : ""}${c.voidedAt ? " · ANULADO" : ""}`)] : []),
         "", `${appUrl()}/pedidos/${p.id}`,
       ].join("\n"));
@@ -93,25 +116,10 @@ export function registrarVendido(tool: Registrar, ctx: CtxConector): void {
       annotations: SOLO_LEE,
     }, async ({ texto, atrasados, limite: cuantos, saltear: desde }) => {
       const hoy = diaYMinuto(ctx.ahora()).fecha;
-      const [mostrador, eventos, diseno, abiertos] = await Promise.all([
-        cargarTrabajosEnCurso(persona, ctx.ahora()),
-        cargarTableroDeGrupo(persona, "EVENTOS", ctx.ahora(), hoy),
-        cargarTableroDeGrupo(persona, "DISENO", ctx.ahora(), hoy),
-        prisma.fotofficeJourney.count({ where: { workspaceId, subjectType: "PROYECTO", stageId: { not: null } } }),
-      ]);
-      // Un evento listo para retirar figura también en Mostrador: vale la ficha de su propio tablero.
-      const deGrupo = [...eventos.map((t) => ({ t, tipo: "evento" })), ...diseno.map((t) => ({ t, tipo: "diseño" }))];
-      const vistos = new Set(deGrupo.map((x) => x.t.proyectoId));
-      const todos = [
-        ...deGrupo.map(({ t, tipo }) => ({ id: t.proyectoId, tipo, numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: null, etapa: t.etapa?.nombre, vence: t.vence, evento: t.evento, quien: t.responsable, debe: 0, cerrado: t.cerrado })),
-        ...mostrador.filter((t) => !vistos.has(t.proyectoId)).map((t) => ({
-          id: t.proyectoId, tipo: "mostrador", numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: t.producto, etapa: t.etapas.find((e) => e.id === t.etapaActualId)?.name,
-          vence: t.entrega?.slice(0, 10) ?? null, evento: null, quien: t.proveedor, debe: t.pedido?.saldoMinor ?? 0, cerrado: t.cerrado,
-        })),
-      ];
+      const { trabajos: todos, abiertos } = await trabajosAbiertos(ctx, hoy);
       const tarde = (t: { vence: string | null }) => t.vence !== null && t.vence < hoy;
       const filas = todos
-        .filter((t) => !t.cerrado && (!atrasados || tarde(t)) && (!texto || contiene(`${t.cliente} ${t.nombre} ${t.numero} ${t.producto ?? ""}`, texto)))
+        .filter((t) => (!atrasados || tarde(t)) && (!texto || contiene(`${t.cliente} ${t.nombre} ${t.numero} ${t.producto ?? ""}`, texto)))
         .sort((a, b) => (a.vence ?? "9999").localeCompare(b.vence ?? "9999"));
       const corte = abiertos > 600 ? [`Hay ${abiertos} trabajos abiertos y puede faltar alguno en esta lista: mirá los tableros en FOTOFFICE.`] : [];
       if (filas.length === 0) return ok(["No hay trabajos así en curso.", ...corte].join(" "));

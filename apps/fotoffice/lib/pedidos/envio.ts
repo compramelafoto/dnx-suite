@@ -2,12 +2,16 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { normalizeWhatsappNumber } from "@/lib/contact/whatsapp";
 import { CANALES, MAX_ASUNTO, type Canal } from "@/lib/plantillas/constantes";
-import { correoValido, destinoDe } from "@/lib/plantillas/contexto";
+import { correoValido, destinoDe, type ContextoMensaje } from "@/lib/plantillas/contexto";
 import { listarPlantillas, plantillaParaUsar } from "@/lib/plantillas/definiciones";
 import { abrirWhatsapp, completarTextos, enviarCorreo, MENSAJES_ENVIO, type CtxEnvio, type DepsEnvio } from "@/lib/plantillas/envio";
 import { tieneMarcadorSinCompletar } from "@/lib/plantillas/motor";
 import { MENSAJES_PEDIDO, ORDERS_MODULE_KEY, puedeGestionarPedidos, type CtxPedidos } from "./acceso";
 import { MENSAJES_ENLACE, type DepsEnlace } from "./enlace";
+import { imputadoPorCuota } from "./estado";
+import { fechaCorta, pesosConCentavos } from "./pantalla";
+import { planesDe } from "./plan";
+import { aCentavos, desdeCentavos } from "./plan-cuotas";
 import { asegurarPlantillasPedido } from "./plantillas";
 import { conEnlaceDelRecibo, contextoDeMensajePedido } from "./recibos";
 
@@ -33,6 +37,8 @@ export type DatosMensajePedido = {
   cuerpo?: unknown;
   /** El cobro cuyo recibo se manda (opcional). */
   cobroId?: unknown;
+  /** La cuota de la que habla el mensaje (opcional): completa `[cuota_vence]` y `[cuota_importe]`. */
+  cuotaId?: unknown;
 };
 
 export type ResultadoMensajePedido = { ok: true; whatsappUrl: string | null } | { ok: false; error: string; registrado?: boolean };
@@ -42,6 +48,7 @@ export const MENSAJES_MENSAJE_PEDIDO = {
   sinTexto: "Elegí una plantilla o escribí el mensaje.",
   cobro: "No encontramos ese cobro.",
   anulado: "Ese cobro está anulado: su recibo no se envía.",
+  cuota: "No encontramos esa cuota con saldo pendiente.",
 } as const;
 
 type Falla = { ok: false; error: string };
@@ -53,6 +60,16 @@ function idValido(v: unknown): v is string {
 
 function ctxDeEnvio(ctx: CtxPedidos): CtxEnvio {
   return { workspaceId: ctx.workspaceId, userId: ctx.userId, userLabel: ctx.userLabel, role: ctx.role, acceso: ctx.acceso };
+}
+
+/** El contexto con los datos de una cuota que todavía tiene saldo (como el recordatorio automático), o null. */
+async function conCuota(contexto: ContextoMensaje, workspaceId: string, pedidoId: string, cuotaId: string): Promise<ContextoMensaje | null> {
+  const plan = (await planesDe(workspaceId, [pedidoId])).get(pedidoId);
+  const c = plan?.cuotas.find((x) => x.id === cuotaId);
+  const saldo = c ? aCentavos(c.amountArs) - (imputadoPorCuota(plan!.imputaciones).get(c.id) ?? 0) : 0;
+  if (!c || saldo <= 0) return null;
+  const cuota = { ...contexto.variables.cuota, vence: fechaCorta(c.dueDate), importe: pesosConCentavos(desdeCentavos(saldo)) };
+  return { ...contexto, variables: { ...contexto.variables, cuota } };
 }
 
 export async function enviarMensajePedido(
@@ -67,6 +84,8 @@ export async function enviarMensajePedido(
   const canal = datos.canal as Canal;
   const cobroId = datos.cobroId === undefined || datos.cobroId === null || datos.cobroId === "" ? null : datos.cobroId;
   if (cobroId !== null && !idValido(cobroId)) return no(MENSAJES_MENSAJE_PEDIDO.cobro);
+  const cuotaId = datos.cuotaId === undefined || datos.cuotaId === null || datos.cuotaId === "" ? null : datos.cuotaId;
+  if (cuotaId !== null && !idValido(cuotaId)) return no(MENSAJES_MENSAJE_PEDIDO.cuota);
   const { workspaceId } = ctx;
   const ahora = (deps.ahora ?? (() => new Date()))();
 
@@ -101,11 +120,13 @@ export async function enviarMensajePedido(
   const leido = await contextoDeMensajePedido(
     workspaceId,
     pedidoId,
-    { cobroId, usuario: { nombre: ctx.userLabel ?? null, email: null }, ahora, textos: [asunto, cuerpo] },
+    { cobroId, cuotaId, usuario: { nombre: ctx.userLabel ?? null, email: null }, ahora, textos: [asunto, cuerpo] },
     deps,
   );
   if (!leido.ok) return no(leido.codigo === "SIN_ENLACE" ? MENSAJES_ENLACE.sinSitio : cobroId ? MENSAJES_MENSAJE_PEDIDO.cobro : MENSAJES_PEDIDO.noExiste);
-  const textos = completarTextos(leido.contexto, "PEDIDO", canal === "EMAIL" ? asunto : null, cuerpo);
+  const contexto = cuotaId ? await conCuota(leido.contexto, workspaceId, pedidoId, cuotaId) : leido.contexto;
+  if (!contexto) return no(MENSAJES_MENSAJE_PEDIDO.cuota);
+  const textos = completarTextos(contexto, "PEDIDO", canal === "EMAIL" ? asunto : null, cuerpo);
   if (!textos.ok) return textos;
   const final = leido.enlaceRecibo ? conEnlaceDelRecibo(textos.cuerpo, leido.enlaceRecibo) : textos.cuerpo;
   if (canal === "EMAIL" && (!textos.asunto || textos.asunto.length > MAX_ASUNTO)) return no(MENSAJES_ENVIO.asunto);
@@ -124,6 +145,39 @@ export async function enviarMensajePedido(
   }
   const r = await abrirWhatsapp(ctxDeEnvio(ctx), { entityType: "CLIENTE", entityId: leido.clientId, templateId, cuerpo: final, registrarEn }, opciones);
   return r.ok ? { ok: true, whatsappUrl: r.url } : r;
+}
+
+/**
+ * Cómo va a quedar el mensaje, sin mandar ni escribir nada: el enlace del pedido se crea recién al
+ * enviar (crearlo guarda su hash), así que acá va nombrado. Con "Gestionar".
+ */
+export async function vistaPreviaMensajePedido(
+  ctx: CtxPedidos,
+  pedidoId: string,
+  d: { asunto: string | null; cuerpo: string; cobroId?: string | null; cuotaId?: string | null },
+  deps: DepsEnvio & DepsEnlace = {},
+): Promise<{ ok: true; asunto: string; cuerpo: string } | Falla> {
+  if (!puedeGestionarPedidos(ctx)) return no(MENSAJES_PEDIDO.sinPermiso);
+  const { workspaceId } = ctx;
+  // Sin nombrar el enlace del pedido en los textos, `contextoDeMensajePedido` no lo crea.
+  const textos = [d.asunto, d.cuerpo].map((t) => t?.replace(/pedido_enlace|cuota_link_pago/g, "") ?? null);
+  const leido = await contextoDeMensajePedido(
+    workspaceId, pedidoId,
+    { cobroId: d.cobroId, usuario: { nombre: ctx.userLabel ?? null, email: null }, ahora: (deps.ahora ?? (() => new Date()))(), textos },
+    deps,
+  );
+  if (!leido.ok) return no(leido.codigo === "SIN_ENLACE" ? MENSAJES_ENLACE.sinSitio : d.cobroId ? MENSAJES_MENSAJE_PEDIDO.cobro : MENSAJES_PEDIDO.noExiste);
+  const { variables } = leido.contexto;
+  const base: ContextoMensaje = {
+    ...leido.contexto,
+    variables: { ...variables, pedido: { ...variables.pedido!, enlace: "(enlace a su pedido)", cuotaLinkPago: "(enlace para pagar la cuota)" } },
+  };
+  const contexto = d.cuotaId ? await conCuota(base, workspaceId, pedidoId, d.cuotaId) : base;
+  if (!contexto) return no(MENSAJES_MENSAJE_PEDIDO.cuota);
+  const r = completarTextos(contexto, "PEDIDO", d.asunto, d.cuerpo);
+  if (!r.ok) return r;
+  if (tieneMarcadorSinCompletar(r.asunto) || tieneMarcadorSinCompletar(r.cuerpo)) return no(MENSAJES_ENVIO.marcadorSinCompletar);
+  return { ok: true, asunto: r.asunto, cuerpo: leido.enlaceRecibo ? conEnlaceDelRecibo(r.cuerpo, leido.enlaceRecibo) : r.cuerpo };
 }
 
 // --- Lo que necesita la pantalla -----------------------------------------------------------------

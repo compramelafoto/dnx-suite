@@ -118,6 +118,8 @@ const TABLAS = [
   // Conexión del conector con Claude.
   "mcpOAuthClient", "mcpOAuthCode", "mcpOAuthToken",
   "fotofficeConectorAjustes", "fotofficeConectorPersona", "fotofficeConectorConexion", "fotofficeConectorRegistro",
+  // Coberturas de una institución (el conector busca, muestra e invita).
+  "coverage", "coverageRole", "coverageAssignment", "coverageApplication", "coverageCall", "coverageEvent", "coverageCollaboratorProfile",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -132,6 +134,9 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
   entrega: { columna: "entregaId", tabla: "digitalizacionEntrega" },
   // El ítem de un pedido de impresión (otras tablas tienen una columna `order` numérica: ver `cumple`).
   order: { columna: "orderId", tabla: "fotofficePrintOrder" },
+  coverage: { columna: "coverageId", tabla: "coverage" },
+  call: { columna: "callId", tabla: "coverageCall" },
+  coverageProfile: { columna: "coverageProfileId", tabla: "coverageCollaboratorProfile" },
 };
 
 const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
@@ -209,6 +214,9 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     resultado: null, telegramChatId: null, telegramMessageId: null, createdAt: new Date(), resueltaEn: null,
   }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
+  coverage: () => ({ status: "PLANIFICADA", addressLine: null, city: null, instructions: null, coordinatorUserId: null }),
+  coverageRole: () => ({ vacancies: 1, startsAt: null, endsAt: null, createdAt: new Date() }),
+  coverageAssignment: () => ({ respondBy: null, criteria: null, createdAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeJourney: () => ({
@@ -578,6 +586,7 @@ export function crearBaseEnMemoria() {
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
     fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
+    coverageAssignment: [{ columnas: ["coverageId", "memberId"] }],
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
     fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
     fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],

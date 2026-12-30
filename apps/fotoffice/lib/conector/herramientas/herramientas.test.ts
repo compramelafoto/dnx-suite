@@ -7,7 +7,7 @@ const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
   return crearBaseEnMemoria();
 });
-const MODULOS = vi.hoisted(() => ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash"]);
+const MODULOS = vi.hoisted(() => ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash", "contracts", "gallery", "website"]);
 const H = vi.hoisted(() => ({ notificar: vi.fn(), enviar: vi.fn(), opciones: vi.fn(), google: vi.fn(), cobros: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ after: (f: () => unknown) => f() }));
@@ -314,4 +314,72 @@ describe("lo vendido y las estadísticas", () => {
     expect(t).toContain("vence 20/12/2026 ATRASADO");
   });
   it("nada de lo que sólo lee deja registro de cambios", () => expect(registro()).toEqual([]));
+});
+
+describe("resúmenes", () => {
+  const d = (x: string) => new Date(`${x}T00:00:00.000Z`);
+  beforeEach(() => {
+    H.cobros.mockResolvedValue({ cobros: [{ importe: 100000, fecha: "2026-12-10" }, { importe: 5000, fecha: "2019-05-30" }], demasiados: false });
+    B.agregar("fotofficePedido", { id: "ped", workspaceId: "w1", number: "2026-0100", clientId: "cli", status: "CONFIRMADO", items: [{ id: "i", nombre: "Cobertura", cantidad: 1, precioUnitario: 300000, opcional: false, descuento: null }], totals: { subtotal: 300000, descuentoGlobal: 0, total: 300000 }, totalArs: "300000", eventDate: d("2027-01-02"), eventLabel: "XV de Mora", createdAt: new Date("2026-12-27T15:00:00Z"), client: { firstName: "Laura", lastName: "Pérez", businessName: null } });
+    B.agregar("fotofficePedidoCuota", { id: "q1", workspaceId: "w1", pedidoId: "ped", position: 1, dueDate: d("2026-12-10"), amountArs: 300000 });
+    B.agregar("fotofficeCircuit", { id: "ev", workspaceId: "w1", name: "XV", kind: "TRABAJO", grupo: "EVENTOS" });
+    B.agregar("fotofficeStage", { id: "ed", workspaceId: "w1", circuitId: "ev", name: "Preparación", order: 1, fase: null });
+    B.agregar("fotofficeProyecto", { id: "pro", workspaceId: "w1", number: "77", name: "XV de Mora", clientId: "cli", pedidoId: "ped", suspendedAt: null, revisarDesde: null, eventDate: d("2027-01-02"), entregaPrometida: d("2026-12-20"), finalDueDate: null, ownerUserId: null });
+    B.agregar("fotofficeJourney", { workspaceId: "w1", subjectType: "PROYECTO", subjectId: "pro", circuitId: "ev", stageId: "ed", enteredStageAt: AHORA, stageDueAt: null, closedAt: null });
+    B.agregar("fotofficeTask", { workspaceId: "w1", subjectType: "PROYECTO", subjectId: "pro", title: "Cargar baterías", doneAt: null, noAplicaAt: null, dueAt: null, assigneeUserId: null });
+    B.agregar("fotofficeCita", { workspaceId: "w1", title: "Cobertura XV", status: "AGENDADA", startAt: new Date("2027-01-03T00:00:00Z"), endAt: new Date("2027-01-03T07:00:00Z"), allDay: false, location: "Salón Los Robles", notes: null, ownerUserId: null, clientId: "cli", proyectoId: "pro", pedidoId: null, participantes: [] });
+  });
+  it("prepara el día: horario argentino, lugar y todo lo que falta, sin repetir el evento", async () => {
+    const t = await bien("preparar_dia", { fecha: "2027-01-02" });
+    expect(t).toContain("02/01/2027: 1 eventos y 0 citas más");
+    expect(t).toMatch(/21:00 a 0?4:00 del 03\/01\/2027/);
+    expect(t).toContain("Salón Los Robles");
+    expect(t).toMatch(/cobrar \$\s?300\.000 \(vencido/);
+    expect(t).toContain("no tiene contrato");
+    expect(t).toContain("Cargar baterías");
+    expect(await bien("preparar_dia", { fecha: "2027-01-09" })).toContain("No hay eventos ni citas");
+    expect((await usar("preparar_dia", { fecha: "2027-02-31" })).mal).toBe(true);
+  });
+  it("una entrega de mostrador no es un evento, y lo cancelado no aparece", async () => {
+    const base = { workspaceId: "w1", clientId: "cli", items: [], totals: { total: 1 }, totalArs: "1", eventDate: d("2027-01-02"), createdAt: new Date("2026-01-01T00:00:00Z"), client: { firstName: "Laura", lastName: "Pérez", businessName: null } };
+    B.agregar("fotofficePedido", { ...base, id: "ent", number: "2026-0119", status: "EN_CURSO", eventLabel: "Entrega" });
+    B.agregar("fotofficePedido", { ...base, id: "baja", number: "2026-0090", status: "CANCELADO", eventLabel: "Boda" });
+    for (const [id, pedidoId, name] of [["p2", "ent", "Ampliación"], ["p3", "baja", "Boda caída"]]) B.agregar("fotofficeProyecto", { id, workspaceId: "w1", number: id, name, clientId: "cli", pedidoId, suspendedAt: null, revisarDesde: null, eventDate: d("2027-01-02") });
+    const t = await bien("preparar_dia", { fecha: "2027-01-02" });
+    expect(t).toContain("1 eventos, 1 pedidos para entregar y 0 citas más");
+    expect(t).toMatch(/Pedidos para entregar ese día:\n- pedido 2026-0119/);
+    expect(t).not.toContain("Boda caída");
+    expect(await bien("resumen_de_la_semana")).not.toContain("pedido 2026-0119");
+  });
+  it("avisa cuando la cita quedó en otra fecha que el evento, desde los dos días", async () => {
+    Object.assign(B.datos.fotofficeCita[0], { startAt: new Date("2026-12-30T03:00:00Z"), endAt: new Date("2026-12-30T11:00:00Z"), pedidoId: "ped" });
+    expect(await bien("preparar_dia", { fecha: "2027-01-02" })).toMatch(/no tiene horario ni lugar[^]*En la agenda figura el 30\/12\/2026/);
+    expect(await bien("preparar_dia", { fecha: "2026-12-30" })).toContain("OJO: el evento del pedido 2026-0100 es el 02/01/2027");
+  });
+  it("lo que la persona no puede ver no sale, y se avisa que no se revisó", async () => {
+    const sinPedidos = persona({ role: "STAFF", acceso: { role: "STAFF", levels: { agenda: "VIEW", projects: "VIEW" } } as Persona["acceso"] });
+    const t = await bien("preparar_dia", { fecha: "2027-01-02" }, sinPedidos);
+    expect(t).not.toMatch(/300\.000|tel\./);
+    expect(t).toMatch(/no ve: los pedidos y saldos, los contratos/);
+    expect((await usar("que_falta_para_cerrar", { pedido_id: "ped" }, sinPedidos)).mal).toBe(true);
+  });
+  it("qué falta para cerrar, por pedido o por trabajo; lo de otro estudio no existe", async () => {
+    B.agregar("fotofficeContrato", { id: "con", workspaceId: "w1", pedidoId: "ped", clientId: "cli", number: "5", status: "ENVIADO" });
+    for (const a of [{ pedido_id: "2026-0100" }, { proyecto_id: "77" }]) {
+      const t = await bien("que_falta_para_cerrar", a);
+      expect(t).toContain("contrato 5 sin firmar (enviado)");
+      expect(t).toContain("está en «Preparación»");
+      expect(t).toContain("pedirle la reseña");
+    }
+    expect((await usar("que_falta_para_cerrar", {})).mal).toBe(true);
+    B.agregar("fotofficePedido", { id: "ajeno", workspaceId: "w2", number: "9", clientId: "x", status: "CONFIRMADO", items: [], totals: {}, totalArs: "1" });
+    expect((await usar("que_falta_para_cerrar", { pedido_id: "ajeno" })).mal).toBe(true);
+  });
+  it("resumen de la semana", async () => {
+    const t = await bien("resumen_de_la_semana");
+    expect(t).toMatch(/Vendido: \$\s?300\.000 en 1 pedidos/);
+    expect(t).toMatch(/Cuotas vencidas: 2, por \$\s?105\.000\. De los últimos 90 días: 1, por \$\s?100\.000/);
+    expect(t).toContain("Trabajos atrasados: 1");
+    expect(t).toContain("XV de Mora");
+  });
 });

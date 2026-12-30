@@ -44,7 +44,7 @@ const persona = (p: Partial<Persona> & { niveles?: Record<string, "VIEW" | "MANA
   const role = resto.role ?? "WORKSPACE_OWNER";
   return { userId: 4, workspaceId: "w1", userLabel: "Daniel", role, acceso: { role, levels: niveles } as Persona["acceso"], cuentasPropias: [4, 2], vigia: true, catalogo: true, informes: true, ...resto };
 };
-const MODULOS = ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash"];
+const MODULOS = ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash", "contracts", "gallery", "coverages", "website"];
 async function herramientas(p: Persona) {
   const server = crearServidor({ persona: p, tokenId: "t", ahora: () => AHORA });
   const cliente = new Client({ name: "prueba", version: "1" });
@@ -95,20 +95,27 @@ describe("qué puede hacer Claude", () => {
   it("con todos los permisos: la lista exacta, y cuáles sólo leen", async () => {
     const tools = await herramientas(persona());
     const leen = [
-      "buscar_clientes", "buscar_consultas", "buscar_pedidos", "buscar_presupuestos", "buscar_productos", "caja_y_cronograma", "chats_pendientes", "comparar_periodos", "embudo_de_consultas",
-      "opciones_para_cargar", "personas_para_contactar", "proximos_eventos", "que_hay_que_hacer", "que_necesita_atencion", "resumen_de_ventas", "saldos_y_cuotas", "trabajos_pendientes",
-      "ver_chat", "ver_cliente", "ver_pedido", "ver_presupuesto", "ver_propuestas",
+      "buscar_clientes", "buscar_coberturas", "buscar_consultas", "buscar_contratos", "buscar_galerias", "buscar_pedidos", "buscar_presupuestos", "buscar_productos", "caja_y_cronograma",
+      "chats_pendientes", "comparar_periodos", "deudas_con_proveedores", "embudo_de_consultas", "opciones_para_cargar", "personas_para_contactar", "preparar_dia", "proximos_eventos", "que_falta_para_cerrar",
+      "que_hay_que_hacer", "que_necesita_atencion", "quien_esta_libre", "resumen_de_la_semana", "resumen_de_ventas", "saldos_y_cuotas", "stock_bajo", "trabajos_pendientes", "trabajos_trabados",
+      "ver_chat", "ver_cliente", "ver_cobertura", "ver_galeria", "ver_pedido", "ver_presupuesto", "ver_propuestas", "ver_trabajo",
     ];
     const cambian = [
-      "anular_cita", "cambiar_cita", "cambiar_presupuesto", "cambiar_producto", "cambiar_tarea", "cerrar_consulta", "completar_tarea", "crear_cita", "crear_cliente", "crear_consulta",
-      "crear_presupuesto", "crear_producto", "crear_recordatorio", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "editar_cliente", "enviar_mensaje", "enviar_presupuesto",
-      "marcar_resuelto", "pasar_chat", "proponer_respuesta", "seguir_consulta",
+      "agregar_cliente_a_galeria", "anotar_en_trabajo", "anular_cita", "anular_contrato", "asignar_cobertura", "avisar_listo", "cambiar_cita", "cambiar_cuotas", "cambiar_estado_pedido",
+      "cambiar_galeria", "cambiar_presupuesto", "cambiar_producto", "cambiar_tarea", "cerrar_consulta", "completar_tarea", "crear_cita", "crear_cliente", "crear_consulta",
+      "crear_contrato", "crear_galeria", "crear_pedido", "crear_presupuesto", "crear_producto", "crear_recordatorio", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto",
+      "editar_cliente", "enviar_contrato", "enviar_galeria", "enviar_mensaje", "enviar_mensaje_pedido", "enviar_presupuesto", "marcar_resuelto", "mover_trabajo", "pasar_chat",
+      "proponer_respuesta", "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_pago_a_proveedor", "seguir_consulta",
     ];
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(leen);
     expect(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(cambian);
     // Todo lo que le llega a un cliente, da de baja o cambia precios pide confirmación.
     const pasos = tools.filter((t) => "confirmar" in ((t.inputSchema.properties ?? {}) as object)).map((t) => t.name).sort();
-    expect(pasos).toEqual(["anular_cita", "cambiar_producto", "cerrar_consulta", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "enviar_mensaje", "enviar_presupuesto", "marcar_resuelto", "pasar_chat"]);
+    expect(pasos).toEqual([
+      "anular_cita", "anular_contrato", "asignar_cobertura", "avisar_listo", "cambiar_cuotas", "cambiar_estado_pedido", "cambiar_galeria", "cambiar_producto", "cerrar_consulta",
+      "crear_pedido", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "enviar_contrato", "enviar_galeria", "enviar_mensaje", "enviar_mensaje_pedido", "enviar_presupuesto",
+      "marcar_resuelto", "mover_trabajo", "pasar_chat", "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_pago_a_proveedor",
+    ]);
   });
   it("sin permisos sólo quedan las tareas propias", async () => {
     expect(await nombres(persona({ role: "STAFF", niveles: {}, vigia: false, catalogo: false }))).toEqual(SIEMPRE);
