@@ -79,6 +79,52 @@ export function charlaActual(mensajes: readonly MensajeChat[]): readonly Mensaje
   return mensajes.slice(desde);
 }
 
+/** Hasta cuándo una respuesta puede ser a lo último que le escribimos. */
+const RESPUESTA_TARDIA_MS = 30 * 24 * 3_600_000;
+const MAX_MENSAJE_ANTERIOR = 1_500;
+
+/** Cuántos mensajes del chat lee el bot: con tantos, el primero puede ser del medio de una charla. */
+export const MENSAJES_QUE_LEE = 60;
+
+/**
+ * Lo que le escribimos nosotros y el cliente está contestando, cuando el historial lo deja afuera
+ * (siempre empieza con el cliente). Dos casos:
+ * - la charla actual la abrimos nosotros (una propuesta, y contesta "dale" a los minutos);
+ * - se lo escribimos justo antes de una pausa de más de 24 h y contesta después (`charlaActual` lo corta).
+ * null si no hay, si el chat se marcó como resuelto en el medio, si lo último lo había escrito el
+ * cliente, si pasaron más de 30 días o si no se leyó el principio de la charla.
+ */
+export function mensajeAnteriorALaPausa(mensajes: readonly MensajeChat[]): string | null {
+  const actual = charlaActual(mensajes);
+  const corte = mensajes.length - actual.length;
+  const iCliente = actual.findIndex((m) => m.direccion === "ENTRANTE");
+  const apertura = actual
+    .slice(0, Math.max(iCliente, 0))
+    .flatMap((m) => (m.direccion === "SALIENTE" && m.autor !== "SISTEMA" && m.texto?.trim() ? [m.texto.trim()] : []));
+  if (apertura.length > 0) {
+    return corte === 0 && mensajes.length >= MENSAJES_QUE_LEE ? null : apertura.join("\n").slice(-MAX_MENSAJE_ANTERIOR);
+  }
+  const primero = actual.find((m) => m.direccion === "ENTRANTE" || m.direccion === "SALIENTE");
+  if (corte === 0 || primero?.direccion !== "ENTRANTE") return null;
+  const partes: string[] = [];
+  let proximo = primero.createdAt;
+  for (let i = corte - 1; i >= 0; i--) {
+    const m = mensajes[i];
+    if (m.direccion === "SISTEMA" || m.autor === "SISTEMA") {
+      if (/como resuelto/i.test(m.texto ?? "")) break;
+      continue;
+    }
+    if (m.direccion === "NOTA") continue;
+    if (m.direccion !== "SALIENTE" || !m.createdAt || !proximo) break;
+    const salto = proximo.getTime() - m.createdAt.getTime();
+    if (salto > (partes.length === 0 ? RESPUESTA_TARDIA_MS : PAUSA_CHARLA_NUEVA_MS)) break;
+    const t = m.texto?.trim();
+    if (t) partes.unshift(t);
+    proximo = m.createdAt;
+  }
+  return partes.length > 0 ? partes.join("\n").slice(-MAX_MENSAJE_ANTERIOR) : null;
+}
+
 /**
  * `userText`: el bloque final del cliente (lo que hay que responder). `history`: lo anterior, que
  * siempre empieza con el cliente y alterna. `null` si lo último no es del cliente.

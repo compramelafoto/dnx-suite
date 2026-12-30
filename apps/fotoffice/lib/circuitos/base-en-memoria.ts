@@ -111,6 +111,10 @@ const TABLAS = [
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
+  // Vigía y propuestas para aprobar.
+  "fotofficeVigiaAjustes", "fotofficeVigiaAviso", "fotofficePropuesta",
+  // Conexión del conector con Claude.
+  "mcpOAuthClient", "mcpOAuthCode", "mcpOAuthToken",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -184,6 +188,15 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     createdAt: new Date(), updatedAt: new Date(),
   }),
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
+  fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
+  fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, intentos: 0, createdAt: new Date() }),
+  mcpOAuthClient: () => ({ createdAt: new Date() }),
+  mcpOAuthCode: () => ({ usedAt: null }),
+  mcpOAuthToken: () => ({ revokedAt: null, lastUsedAt: null, createdAt: new Date() }),
+  fotofficePropuesta: () => ({
+    chatId: null, texto: null, datos: null, estado: "PENDIENTE", pedidaPorUserId: null, aprobadaPorUserId: null, esperaDesde: null,
+    resultado: null, telegramChatId: null, telegramMessageId: null, createdAt: new Date(), resueltaEn: null,
+  }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
@@ -544,6 +557,9 @@ export function crearBaseEnMemoria() {
     fotofficeJourney: [{ columnas: ["workspaceId", "subjectType", "subjectId", "kind"], aplica: (f) => f.closedAt === null }],
     fotofficeProcessedEvent: [{ columnas: ["journeyId", "event", "sourceRef"] }],
     fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
+    fotofficeVigiaAjustes: [{ columnas: ["workspaceId"] }],
+    mcpOAuthCode: [{ columnas: ["codeHash"] }],
+    fotofficeVigiaAviso: [{ columnas: ["refId", "momento", "tipo"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],

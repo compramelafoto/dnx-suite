@@ -280,6 +280,7 @@ function buildAlbumCreateBody(params: {
     digitalDiscount5Plus: null,
     digitalDiscount10Plus: null,
     digitalDiscount20Plus: null,
+    digitalDiscount30Plus: null,
     ...(params.mode === "SCHOOL" && params.schoolId != null ? { schoolId: params.schoolId } : {}),
     ...(params.mode === "SCHOOL" && params.schoolId != null && params.academicYearId != null
       ? { academicYearId: params.academicYearId }

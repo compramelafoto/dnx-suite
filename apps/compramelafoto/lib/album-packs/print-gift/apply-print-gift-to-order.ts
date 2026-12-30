@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { parseGrantCookie } from "@/lib/hidden-album-audit";
+import { photoIdsWithFaceInAlbum } from "@/lib/hidden-album/photo-ids-with-face";
 import { isPrintGiftEnabled } from "./print-gift-config";
 import {
   canLinkPrintGiftFace,
@@ -68,17 +69,6 @@ export async function findBuyerHiddenGrant(
     select: { id: true, allowedPhotoIds: true },
   });
   return latest ?? null;
-}
-
-/** Fotos del álbum (sin borrar) que tienen al menos una cara, de entre estas. */
-async function photoIdsWithFaceInAlbum(albumId: number, photoIds: number[]): Promise<number[]> {
-  if (photoIds.length === 0) return [];
-  const rows = await prisma.faceDetection.findMany({
-    where: { photoId: { in: photoIds }, photo: { albumId, isRemoved: false } },
-    select: { photoId: true },
-    distinct: ["photoId"],
-  });
-  return rows.map((r) => r.photoId);
 }
 
 /**

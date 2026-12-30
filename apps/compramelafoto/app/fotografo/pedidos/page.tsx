@@ -123,6 +123,7 @@ export default function PhotographerPedidosPage() {
     _dataProtected: o._dataProtected,
     downloadLinkViewedAt: o.downloadLinkViewedAt,
     photographerInstagram: o.photographerInstagram ?? null,
+    agencyName: o.agencyName ?? null,
     photographerReceivedAmount: o.photographerReceivedAmount,
     clientPaidAmount: o.clientPaidAmount,
     eventOrganizerSale: o.eventOrganizerSale ?? null,

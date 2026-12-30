@@ -37,6 +37,7 @@ const cambiosSchema = z.strictObject({
   digitalDiscount5Plus: pct.optional(),
   digitalDiscount10Plus: pct.optional(),
   digitalDiscount20Plus: pct.optional(),
+  digitalDiscount30Plus: pct.optional(),
   hiddenPhotosEnabled: z.boolean().optional().describe("Reconocimiento facial: el comprador busca sus fotos con una selfie"),
   hiddenSelfieRetentionDays: z.number().int().min(1).max(90).nullable().optional(),
 });
@@ -45,6 +46,7 @@ const DISCOUNT_KEYS = [
   ["digitalDiscount5Plus", 5],
   ["digitalDiscount10Plus", 10],
   ["digitalDiscount20Plus", 20],
+  ["digitalDiscount30Plus", 30],
 ] as const;
 
 function fechaAr(iso: string): string {

@@ -36,7 +36,18 @@ Trabajo cubriendo distintos tipos de eventos y sesiones, así que si en algún m
 
 ¡Gracias nuevamente!`;
 
-function buildWhatsAppMessage(data: { clientName: string; photographerInstagram: string }): string {
+/** Agencias: sólo agradece, sin ofrecer servicios (el comprador ya las conoció en la playa o el evento). */
+const agencyMessageTemplate = (clientName: string, agencyName: string) =>
+  `¡Hola${clientName ? ` ${clientName}` : ""}! 😊
+
+Gracias por elegir nuestras fotos. ¡Ojalá las disfruten mucho!
+
+Cualquier cosa que necesites, escribinos por acá.
+
+${agencyName}`;
+
+function buildWhatsAppMessage(data: { clientName: string; photographerInstagram: string; agencyName: string }): string {
+  if (data.agencyName) return encodeURIComponent(agencyMessageTemplate(data.clientName, data.agencyName));
   const cleanInstagram = sanitizeInstagram(data.photographerInstagram);
   const message = messageTemplate({
     clientName: data.clientName,
@@ -48,13 +59,15 @@ function buildWhatsAppMessage(data: { clientName: string; photographerInstagram:
 export function buildCustomerWhatsappUrl(
   phone: string | null | undefined,
   customerName: string | null | undefined,
-  photographerInstagram: string | null | undefined
+  photographerInstagram: string | null | undefined,
+  agencyName?: string | null
 ): string | null {
   if (!hasCallablePhone(phone)) return null;
   const cleanPhone = sanitizePhone(phone);
   const message = buildWhatsAppMessage({
     clientName: customerName && !customerName.includes("Protegido") ? customerName : "",
     photographerInstagram: photographerInstagram ?? "",
+    agencyName: agencyName?.trim() ?? "",
   });
   return `https://web.whatsapp.com/send?phone=${cleanPhone}&text=${message}`;
 }

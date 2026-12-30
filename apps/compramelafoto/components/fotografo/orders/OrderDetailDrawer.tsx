@@ -109,7 +109,7 @@ export default function OrderDetailDrawer({
   const protectedData = isDataProtected(order);
   const paid = isOrderPaid(order);
   const whatsappUrl = !protectedData
-    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram)
+    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName)
     : null;
   const products = buildOrderProductLines(order);
   const timeline = buildOrderTimeline(order);

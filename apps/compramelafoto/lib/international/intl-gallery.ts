@@ -19,6 +19,7 @@ export function buildIntlGalleryPricing(unitPriceStored: number | null, currency
     digitalDiscount5Plus: null,
     digitalDiscount10Plus: null,
     digitalDiscount20Plus: null,
+    digitalDiscount30Plus: null,
     currency,
   };
 }

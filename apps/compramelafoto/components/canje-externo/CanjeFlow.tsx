@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
+import { useSoloMisFotos } from "@/components/photo/useSoloMisFotos";
 import CheckoutTermsAcceptance from "@/components/checkout/CheckoutTermsAcceptance";
 import CheckoutMpPreparingOverlay from "@/components/checkout/CheckoutMpPreparingOverlay";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
@@ -49,6 +50,8 @@ type Props = {
   };
   product: ComboPrintProduct;
   photos: Array<{ id: number; sellPrint: boolean; sellDigital: boolean }>;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
 };
 
 const ARS = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -67,7 +70,7 @@ function primerNombre(nombre: string | null): string | null {
  * después la pregunta de si quiere sumar más, y recién ahí la compra de extras. Separar
  * los dos momentos es el punto: la familia nunca tiene que adivinar qué se paga.
  */
-export default function CanjeFlow({ token, album, combo, product, photos }: Props) {
+export default function CanjeFlow({ token, album, combo, product, photos, reconocidas = null }: Props) {
   const [paso, setPaso] = useState<Paso>("intro");
   const [comboIds, setComboIds] = useState<number[]>([]);
   const [extras, setExtras] = useState<Array<{ photoId: number; format: CanjeExtraFormat }>>([]);
@@ -111,9 +114,11 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
     (id: number) => `/api/photos/${id}/view?albumId=${album.id}&mode=thumb`,
     [album.id]
   );
+  const idsDelAlbum = useMemo(() => photos.map((p) => p.id), [photos]);
+  const { filtrar, boton: botonSoloMisFotos } = useSoloMisFotos(idsDelAlbum, reconocidas);
   const visibles = useMemo(
-    () => (filtro ? photos.filter((p) => filtro.includes(p.id)) : photos).map((p) => p.id),
-    [photos, filtro]
+    () => filtrar(filtro ? idsDelAlbum.filter((id) => filtro.includes(id)) : idsDelAlbum),
+    [filtrar, idsDelAlbum, filtro]
   );
   const comboCompleto = comboIds.length >= n;
   const stepKey: CanjeStepKey =
@@ -474,6 +479,7 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
               ) : null}
             </div>
             {selfieBox}
+            {botonSoloMisFotos}
             <PhotoPickGrid
               photoIds={visibles}
               selected={comboIds}
@@ -554,6 +560,7 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
               </p>
             </div>
             {selfieBox}
+            {botonSoloMisFotos}
             <PhotoPickGrid
               photoIds={visibles}
               selected={extras.map((e) => e.photoId)}

@@ -32,6 +32,7 @@ export function AccionesPublicas({
   alternativas = [],
   pedidoAutomatico = false,
   condiciones = null,
+  economica = null,
 }: {
   slug: string;
   token: string;
@@ -49,6 +50,8 @@ export function AccionesPublicas({
   pedidoAutomatico?: boolean;
   /** Las condiciones del presupuesto (del servidor): van antes de confirmar, para leerlas antes de aceptarlas. */
   condiciones?: ReactNode;
+  /** El aviso «Quiero una opción más económica», o null: va apenas el cliente vio los precios. */
+  economica?: ReactNode;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -139,7 +142,7 @@ export function AccionesPublicas({
           {alternativas.length > 1 ? (
             <section aria-labelledby="paso-opcion" className="space-y-6">
               <Titulo id="paso-opcion" n={1} titulo="Elegí tu opción" bajada="Tocá «Elegir» en la que más te guste. Podés cambiarla cuando quieras." />
-              <div className={`grid gap-6 pt-2 ${alternativas.length >= 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
+              <div className={`grid gap-6 pt-2 ${alternativas.length >= 5 ? "md:grid-cols-2 lg:grid-cols-3" : alternativas.length === 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
                 {alternativas.map((a, i) => (
                   <TarjetaAlternativa key={a.id} a={a} anterior={alternativas[i - 1]} seleccionada={a.id === alternativa} onElegir={() => elegirAlternativa(a.id)} />
                 ))}
@@ -150,6 +153,8 @@ export function AccionesPublicas({
               <TarjetaAlternativa a={alternativas[0]!} />
             </div>
           ) : null}
+
+          {economica}
 
           {formasDePago.length > 0 || faltaOpcion ? (
             <section ref={pasoPago} aria-labelledby="paso-pago" className="scroll-mt-6 space-y-6">
@@ -258,6 +263,7 @@ export function AccionesPublicas({
           )}
         </div>
       ) : null}
+      {estado === "VENCIDO" ? economica : null}
 
       <div className="flex flex-wrap gap-2">
         {dudas}

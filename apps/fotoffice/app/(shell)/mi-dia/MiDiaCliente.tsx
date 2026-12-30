@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
-import type { ItemAprobacion, ItemMiDia, MiDia } from "@/lib/mi-dia/vista";
+import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { FichaLateral } from "./FichaLateral";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
 // (puro) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
@@ -54,13 +55,14 @@ function textoVence(item: ItemAprobacion): string {
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
  */
-export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string; ventas: string }) {
+export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia; hoy: string; ventas: string; respuestas?: ReactNode }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
   // Queda acá porque la tarjeta puede desaparecer (se resolvió, acá o en otro lado) antes de leerlo.
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [abierta, setAbierta] = useState<ItemMiDia | null>(null);
 
   function actuar(item: ItemMiDia, accion: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setError(null);
@@ -104,6 +106,7 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
       deshabilitada={pendiente}
       onTildar={() => actuar(item, () => tildarDesdeMiDia(item.id, true))}
       onNoAplica={() => actuar(item, () => noAplicaDesdeMiDia(item.id))}
+      onAbrir={() => setAbierta(item)}
     />
   );
 
@@ -159,6 +162,8 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
               ) : null}
             </section>
           ) : null}
+
+          {respuestas}
 
           {aviso ? (
             <p role={aviso.ok ? "status" : "alert"} className={`fo-card text-sm text-[var(--fo-text)]${aviso.ok ? "" : " fo-alert-error"}`}>
@@ -287,6 +292,18 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
           <Telegram conectado={datos.telegramConectado} />
         </aside>
       </div>
+      {abierta ? (
+        <FichaLateral
+          key={abierta.id}
+          item={abierta}
+          deshabilitada={pendiente}
+          onCerrar={() => setAbierta(null)}
+          onTildar={() => {
+            setAbierta(null);
+            actuar(abierta, () => tildarDesdeMiDia(abierta.id, true));
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -438,14 +455,17 @@ function Fila({
   deshabilitada,
   onTildar,
   onNoAplica,
+  onAbrir,
 }: {
   item: ItemMiDia;
   fecha: string;
   deshabilitada: boolean;
   onTildar: () => void;
   onNoAplica: () => void;
+  onAbrir: () => void;
 }) {
   const esTarea = item.tipo === "TAREA";
+  const resumen = resumenDeFicha(item.ficha);
   return (
     <li className="flex flex-wrap items-center gap-3 border-t border-[var(--fo-border)] px-4 py-3 text-sm">
       {esTarea ? (
@@ -460,7 +480,11 @@ function Fila({
       ) : null}
       <div className="min-w-0 flex-[1_1_16rem]">
         <p className="font-medium text-[var(--fo-text)]">
-          {item.enlace ? (
+          {item.ficha ? (
+            <button type="button" className="text-left hover:underline" onClick={onAbrir} aria-haspopup="dialog">
+              {item.titulo}
+            </button>
+          ) : item.enlace ? (
             <Link href={item.enlace} className="hover:underline">
               {item.titulo}
             </Link>
@@ -469,6 +493,7 @@ function Fila({
           )}
           {esTarea && item.obligatoria ? <span className="ml-1 text-xs text-[var(--fo-danger)]">(obligatoria)</span> : null}
         </p>
+        {resumen ? <p className="mt-0.5 text-sm text-[var(--fo-text)]">{resumen}</p> : null}
         {item.detalle ? <p className="mt-0.5 text-xs text-[var(--fo-muted)]">{item.detalle}</p> : null}
       </div>
       {/* El texto de una cuota ya dice cuándo vence. */}

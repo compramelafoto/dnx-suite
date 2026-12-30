@@ -121,6 +121,24 @@ describe("guía del bot de atención", () => {
     });
   });
 
+  it("paquete Fiesta + Fotos a Elección: qué incluye, 24 horas, selfie; precios sólo de la herramienta y sin prometer lo no definido", () => {
+    const g = guiaDeAtencion();
+    const bloque = g.slice(g.indexOf('PAQUETE "FIESTA + FOTOS A ELECCIÓN"'), g.indexOf("COTIZACIONES DE EVENTOS (preparar_presupuesto)"));
+    expect(bloque).toContain("40 fotos digitales en máxima calidad");
+    expect(bloque).toContain("listas en 24 horas");
+    expect(bloque).toContain("se saca una selfie");
+    expect(bloque).toContain("la familia no paga lo que compran los invitados");
+    expect(bloque).toContain("Lo que no está definido no lo inventes ni lo prometas");
+    expect(bloque).not.toMatch(/\$\s?\d/);
+    expect(bloque.length).toBeGreaterThan(500);
+  });
+
+  it("la situación trae lo último que le escribimos sólo si lo hay", () => {
+    const base = { estudio: "E", cliente: null, ahora: new Date("2026-12-28T14:00:00Z") };
+    expect(situacionDeAtencion({ ...base, mensajeAnterior: "Nueva propuesta" })).toContain("«Nueva propuesta»");
+    expect(situacionDeAtencion(base)).not.toContain("Lo último que le escribimos");
+  });
+
   it("no advierte sobre la calidad: da una sola vez el consejo de mandar las fotos como archivo", () => {
     const g = guiaDeAtencion();
     expect(g).toContain("no adviertas sobre la calidad");

@@ -3,6 +3,7 @@
  *
  * Regla (la misma que muestra `/api/a/[id]/order-photos` en la pantalla de compra):
  * - Foto del dueño del álbum y el álbum tiene precio cargado (> 0) → manda `Album.digitalPhotoPriceCents`.
+ * - Álbum de agencia con precio cargado → siempre el precio del álbum, la haya subido quien la haya subido.
  * - Foto de otro fotógrafo (álbum colaborativo) → su `defaultDigitalPhotoPrice` (o el mínimo de plataforma).
  * - Sin dato del que subió → precio normalizado del álbum (álbum → default del dueño → mínimo).
  * - Si todo da 0 → `photographerDigitalFallback`.
@@ -18,6 +19,8 @@ export function resolveAlbumDigitalBasePesos(params: {
   uploaderDigitalMap: Map<number, number>;
   albumDigitalNormalizedFallback: number;
   photographerDigitalFallback: number | null;
+  /** Álbum de agencia: el precio lo pone la agencia y vale para las fotos de todo su equipo. */
+  esAlbumDeAgencia?: boolean;
 }): number {
   const raw = params.albumDigitalStoredRaw;
   const albumHasStoredPrice =
@@ -28,9 +31,9 @@ export function resolveAlbumDigitalBasePesos(params: {
   const uid = params.uploaderId;
   let legacy = 0;
   if (
-    uid != null &&
-    uid === params.albumOwnerUserId &&
-    albumHasStoredPrice
+    albumHasStoredPrice &&
+    (params.esAlbumDeAgencia === true ||
+      (uid != null && uid === params.albumOwnerUserId))
   ) {
     legacy = Math.round(Number(raw));
   } else if (uid != null && params.uploaderDigitalMap.has(uid)) {

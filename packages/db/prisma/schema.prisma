@@ -2316,6 +2316,7 @@ model Album {
   firstPhotoDate                  DateTime?
   digitalDiscount10Plus           Float?
   digitalDiscount20Plus           Float?
+  digitalDiscount30Plus           Float?
   digitalDiscount5Plus            Float?
   termsAcceptedAt                 DateTime?
   termsVersion                    String?
@@ -5752,6 +5753,8 @@ model AlbumInterest {
   biometricConsentAt DateTime?
   biometricDeletedAt DateTime?
   selfieKey          String?          @unique
+  /// Usuario de Instagram, sin arroba: lo deja el invitado para que lo etiqueten.
+  instagram          String?
   faceId             String?          @unique
   expiresAt          DateTime?
   album              Album            @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -7996,6 +7999,9 @@ model Workspace {
   fotofficeAlboomFinanzas        FotofficeAlboomFinanza[]
   fotofficeContratoAjustes       FotofficeContratoAjustes?
   fotofficeInformesAjustes       FotofficeInformesAjustes?
+  fotofficeVigiaAjustes          FotofficeVigiaAjustes?
+  fotofficeVigiaAvisos           FotofficeVigiaAviso[]
+  fotofficePropuestas            FotofficePropuesta[]
   fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
   fotofficeRolesEquipo           FotofficeRolEquipo[]
   fotofficeTarjetasAjustes       FotofficeTarjetasAjustes?
@@ -31921,4 +31927,83 @@ model FotofficeTarjetasArmado {
   proyecto  FotofficeProyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
 
   @@index([workspaceId, estado])
+}
+
+// ─── FOTOFFICE · Vigía y conector con Claude, etapa 1 ───────────────────────────────────────────
+// Avisa a una persona cuando un cliente espera respuesta y guarda lo que hay que aprobar. Sin FK a
+// usuarios. Los conjuntos cerrados son TEXT con CHECK en el SQL (las bases comparten el esquema).
+// Diseño: apps/fotoffice/docs/superpowers/specs/2026-12-27-conector-fotoffice-con-vigia-design.md
+
+/// Ajustes del vigía, uno por espacio.
+model FotofficeVigiaAjustes {
+  workspaceId    String    @unique
+  /// El interruptor. Apagado, no avisa nada.
+  encendido      Boolean   @default(false)
+  /// Las esperas que empezaron antes de este momento no generan avisos (van a una lista).
+  encendidoDesde DateTime?
+  /// Las cuentas del dueño, que se tratan como una sola persona (User.id, sin relación).
+  cuentasPropias Int[]     @default([])
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Un aviso ya mandado (o reservado): la clave única impide repetirlo aunque corran dos tareas a la vez.
+model FotofficeVigiaAviso {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  /// El chat (ESPERA, CIERRE) o la tarea (RECORDATORIO).
+  refId         String
+  /// Desde cuándo espera el cliente, o cuándo vence el recordatorio.
+  momento       DateTime
+  /// ESPERA | CIERRE | RECORDATORIO
+  tipo          String
+  /// necesita_respuesta | cierre | duda
+  clasificacion String?
+  /// A quién se le avisó (User.id, sin relación).
+  avisadoUserId Int?
+  /// Cuándo salió el aviso. Nulo = reservado, o no hizo falta avisar.
+  enviadoEn     DateTime?
+  /// Más de 0: no salió y hay que reintentarlo, sin volver a pagar la IA.
+  intentos      Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([refId, momento, tipo])
+  @@index([workspaceId, createdAt])
+}
+
+/// Algo que espera la aprobación de una persona. Claude puede pedirla, nunca aprobarla.
+model FotofficePropuesta {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  /// MENSAJE (responderle a un cliente).
+  tipo              String
+  chatId            String?
+  texto             String?
+  datos             Json?
+  /// PENDIENTE | EJECUTANDO | HECHA | RECHAZADA | VENCIDA | FALLO
+  estado            String    @default("PENDIENTE")
+  /// VIGIA | CLAUDE
+  origen            String
+  /// La cuenta que la ejecuta (User.id, sin relación).
+  userId            Int
+  pedidaPorUserId   Int?
+  aprobadaPorUserId Int?
+  /// El último mensaje del cliente al redactarla: si después escribió otro, no se envía.
+  esperaDesde       DateTime?
+  venceEn           DateTime
+  /// Qué pasó, en palabras simples.
+  resultado         String?
+  /// La tarjeta de Telegram, para sacarle los botones al resolverla.
+  telegramChatId    String?
+  telegramMessageId String?
+  createdAt         DateTime  @default(now())
+  resueltaEn        DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado, venceEn])
+  @@index([chatId, estado])
 }

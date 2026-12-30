@@ -11,9 +11,13 @@ export function formatAlbumPriceArs(n: number): string {
 
 export function getDigitalDiscountPercent(
   qty: number,
-  discounts: { d5?: string; d10?: string; d20?: string }
+  discounts: { d5?: string; d10?: string; d20?: string; d30?: string }
 ): number {
   const parse = (v?: string) => (v && !isNaN(parseFloat(v)) ? parseFloat(v) : null);
+  if (qty >= 30) {
+    const d = parse(discounts.d30);
+    if (d != null) return d;
+  }
   if (qty >= 20) {
     const d = parse(discounts.d20);
     if (d != null) return d;
@@ -34,7 +38,7 @@ export function computeDigitalPricePreview(params: {
   quantity: number;
   minPrice: number;
   platformFeePct: number;
-  discounts: { d5?: string; d10?: string; d20?: string };
+  discounts: { d5?: string; d10?: string; d20?: string; d30?: string };
 }) {
   if (!params.priceInput || isNaN(parseFloat(params.priceInput))) return null;
   const price = parseFloat(params.priceInput);

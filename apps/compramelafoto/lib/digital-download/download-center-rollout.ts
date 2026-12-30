@@ -68,12 +68,15 @@ export function resolveClientDigitalDownloadLinks(params: {
   accessToken: string;
   baseUrl: string;
   context: string;
+  /** El panel del fotógrafo ofrece el centro de descargas para cualquier pedido, no sólo los recientes. */
+  siempreCentro?: boolean;
 }): ClientDigitalDownloadLinks {
-  const rolloutActive = logDownloadCenterRolloutDecision({
+  const reciente = logDownloadCenterRolloutDecision({
     orderId: params.orderId,
     orderCreatedAt: params.orderCreatedAt,
     context: params.context,
   });
+  const rolloutActive = reciente || params.siempreCentro === true;
   const legacyDownloadUrl = buildZipDownloadApiUrl(params.accessToken, params.baseUrl);
   const downloadCenterUrl = rolloutActive
     ? buildDownloadCenterUrl(params.accessToken, params.baseUrl)

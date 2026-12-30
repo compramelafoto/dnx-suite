@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { isDarkColor, readableTextOn } from "@/lib/website/site-theme";
 import type { OpcionPublica } from "@/lib/presupuestos/opciones-pago";
 import type { VistaPublica } from "@/lib/presupuestos/vista-publica";
+import { TEXTO_OPCION_ECONOMICA } from "@/lib/presupuestos/opcion-economica";
 import { totalDeAlternativa } from "./tarjeta-alternativa";
 
 /**
@@ -62,7 +63,7 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode })
   );
 }
 
-export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
+export function PortadaPresupuesto({ vista, hrefEconomica = null }: { vista: VistaPublica; /** La página del paquete con QR; null si no corresponde ofrecerlo. */ hrefEconomica?: string | null }) {
   const opciones = vista.alternativas.length;
   const activo = vista.estado === "ACTIVO";
   const ficha = vista.ficha;
@@ -180,6 +181,15 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
               </li>
             ))}
           </ol>
+        ) : null}
+
+        {hrefEconomica ? (
+          <a
+            href={hrefEconomica}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-center text-base font-semibold text-slate-900 transition-opacity hover:opacity-90 sm:inline-flex sm:w-auto"
+          >
+            {TEXTO_OPCION_ECONOMICA} <span aria-hidden>→</span>
+          </a>
         ) : null}
       </div>
     </section>

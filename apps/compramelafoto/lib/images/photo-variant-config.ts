@@ -144,11 +144,18 @@ export function isHighQualityVariantKey(key: string): boolean {
 }
 
 /**
- * Cómo se dibuja la marca: «t1», con el texto en trazos. Las vistas guardadas antes tenían las
+ * Cómo se dibuja la marca hoy: «t2», con el nombre del centro más suave y sin «PH».
+ * «t1» fue la primera con el texto en trazos. Las vistas guardadas antes tenían las
  * letras como cuadraditos (el servidor no tiene tipografías); no se sirven más y se vuelven a
  * dibujar al pedirlas. Va en el código para no depender de la variable de entorno.
  */
-export const VARIANT_WATERMARK_DRAWING = "t1";
+export const VARIANT_WATERMARK_DRAWING = "t2";
+
+/** Dibujos anteriores que se siguen sirviendo: se ven bien y rehacerlos en todos los álbumes sale caro. */
+const ACCEPTED_PREVIOUS_DRAWINGS: readonly string[] = ["t1"];
+
+/** Álbumes donde las vistas ya guardadas se redibujan con la marca de hoy (27/12: Playa de Fotoshow). */
+export const REDRAW_WATERMARK_ALBUM_IDS: readonly number[] = [1806];
 
 export function thumbVariantR2Key(photoId: number, fileVersion: string): string {
   return `photo-variants/${photoId}/thumb_wm_${fileVersion}-${VARIANT_WATERMARK_DRAWING}.jpg`;
@@ -158,7 +165,9 @@ export function previewVariantR2Key(photoId: number, fileVersion: string): strin
   return `photo-variants/${photoId}/preview_wm_${fileVersion}-${VARIANT_WATERMARK_DRAWING}.jpg`;
 }
 
-/** ¿La vista guardada se generó con la marca actual? Las anteriores se dibujan de nuevo. */
-export function isCurrentWatermarkVariantKey(key: string): boolean {
-  return key.endsWith(`-${VARIANT_WATERMARK_DRAWING}.jpg`);
+/** ¿Se puede servir la vista guardada? Si no, se dibuja de nuevo al pedirla. */
+export function isCurrentWatermarkVariantKey(key: string, albumId?: number | null): boolean {
+  if (key.endsWith(`-${VARIANT_WATERMARK_DRAWING}.jpg`)) return true;
+  if (albumId != null && REDRAW_WATERMARK_ALBUM_IDS.includes(albumId)) return false;
+  return ACCEPTED_PREVIOUS_DRAWINGS.some((drawing) => key.endsWith(`-${drawing}.jpg`));
 }

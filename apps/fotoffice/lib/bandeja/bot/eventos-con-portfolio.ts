@@ -3,6 +3,8 @@
  * portfolio y paquetes, si la fecha está tomada, qué paquete eligió el cliente y los textos que
  * lee el bot. Sin base ni servidor: lo usan las herramientas, el servidor y las pruebas.
  */
+import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
+import { NOMBRE_FIESTA_ELECCION, NOMBRE_PAQUETE_BASE, precioTodasLasFotos, VENCE_FIESTA_ELECCION } from "@/lib/presupuestos/fiesta-eleccion";
 import { ENLACE_PORTFOLIO_XV, esCategoriaXv, pesosConPunto } from "./presentacion-xv";
 
 export type EventoConPortfolio = "XV" | "BODA";
@@ -85,8 +87,26 @@ export function elegirPaquete(paquetes: readonly Paquete[], pedido: string): Paq
   return { ok: false, motivo: iguales.length > 1 ? "AMBIGUO" : "NO_ESTA" };
 }
 
+/** Cómo se paga «Fiesta + Fotos a Elección»: no tiene las cuotas ni el descuento de los demás. */
+function textoDelPagoFiestaEleccion(hoy: string): string {
+  const [a, m, d] = VENCE_FIESTA_ELECCION.split("-");
+  const plazo = hoy <= VENCE_FIESTA_ELECCION ? `hasta el ${d}/${m}/${a}, que es cuando vence la cotización` : "hasta el día que vence la cotización";
+  return `Cómo se paga ${NOMBRE_FIESTA_ELECCION}: en un solo pago, ${plazo}. No tiene cuotas ni descuento.`;
+}
+
+/**
+ * Lo que lee el bot de `precio_de_todas_las_fotos`: comprar juntas todas las fotos de la fiesta en
+ * «Fiesta + Fotos a Elección». Sin los dos precios o sin una fecha que sirva, no da ninguno.
+ */
+export function textoTodasLasFotos(paquetes: readonly Paquete[], fechaEvento: string, hoy: string): string {
+  const total = (nombre: string) => paquetes.find((p) => p.nombre === nombre)?.total ?? 0;
+  const precio = precioTodasLasFotos({ base: total(NOMBRE_PAQUETE_BASE), paquete: total(NOMBRE_FIESTA_ELECCION), hoy, fechaEvento });
+  if (precio === null) return "No puedo calcular ese precio. No digas ninguno: confirmá la fecha del evento y, si está bien, usá pasar_a_persona con evento: true.";
+  return `Todas las fotos de la fiesta en digital, para un evento del ${fechaEvento.split("-").reverse().join("/")}: ${pesosConPunto(precio)}, aparte de la cobertura. Es un precio estimado para esa fecha: decilo así. No expliques la cuenta.`;
+}
+
 /** Lo que lee el bot de `paquetes_del_evento`. Los precios, en pesos enteros con punto de miles. */
-export function textoDePaquetes(evento: EventoConPortfolio, paquetes: readonly Paquete[]): string {
+export function textoDePaquetes(evento: EventoConPortfolio, paquetes: readonly Paquete[], hoy: string = diaEnBuenosAires(new Date())): string {
   const validos = paquetes.filter((p) => Number.isFinite(p.total) && p.total > 0);
   const enlace = PORTFOLIO_DE_EVENTOS[evento].enlace;
   if (validos.length === 0) {
@@ -100,6 +120,7 @@ export function textoDePaquetes(evento: EventoConPortfolio, paquetes: readonly P
     `Paquetes: ${validos.map((p) => p.nombre).join(", ")}.`,
     "Precios vigentes del estudio (ya aprobados; no los digas hasta que elija uno, y entonces sólo el de ese):",
     ...validos.map((p) => `- ${p.nombre}: ${pesosConPunto(p.total)}${p.descripcion?.trim() ? `. Incluye: ${p.descripcion.trim()}` : ""}`),
+    ...(validos.some((p) => p.nombre === NOMBRE_FIESTA_ELECCION) ? [textoDelPagoFiestaEleccion(hoy)] : []),
     "Si te pregunta qué incluye un paquete o cómo se paga, contestale con lo de arriba (corto, con tus palabras). Cuando digas el precio de un paquete que tiene condiciones de pago propias (por ejemplo, sólo en cuotas), decíselas junto con el precio.",
     "Cuando elija uno, decile su precio y ofrecele pasarle la cotización para que pueda reservar la fecha (sin hablar de botones). Si dice que sí, usá enviar_cotizacion_del_paquete. Si lo quiere con agregados o cambios, usá preparar_presupuesto con el paquete y los cambios en detalle.",
   ].join("\n");

@@ -13,9 +13,10 @@ import { SALIDAS } from "../circuitos/constantes";
 import { suspendidosEntre } from "../proyectos/proyectos";
 import { aprobacionesDe, type QuienAprueba } from "./aprobaciones";
 import { estaEncendido } from "./encendido";
+import { fichasDeSujetos } from "./fichas";
 import { nombreDe } from "./nombre";
 import { responsableDeCuota } from "./roles";
-import { agrupar, DIAS_DE_GRACIA_CUOTA, textoCuota, type ItemMiDia, type MiDia } from "./vista";
+import { agrupar, DIAS_DE_GRACIA_CUOTA, textoCuota, type FichaTarea, type ItemMiDia, type MiDia } from "./vista";
 
 /**
  * Junta lo que la pantalla «Mi día» le muestra a una persona: sus tareas, las cuotas que le toca
@@ -115,6 +116,11 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
     if (!adaptador) continue;
     nombres.set(tipo, await adaptador.nombre(workspaceId, vivas.filter((f) => f.subjectType === tipo).map((f) => f.subjectId)));
   }
+  // Si falla, las filas se muestran igual, sin cliente ni ficha lateral.
+  const fichas: Map<string, FichaTarea> = await fichasDeSujetos(workspaceId, vivas).catch((e: unknown) => {
+    console.error("[mi-dia] no se pudieron leer los datos de las tareas", e);
+    return new Map();
+  });
 
   return vivas.map((f) => {
     const sujeto = nombres.get(f.subjectType)?.get(f.subjectId);
@@ -128,6 +134,7 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
       obligatoria: f.required,
       // El motor de etapas sigue esperando una obligatoria marcada «No aplica»: no se ofrece.
       puedeNoAplica: !f.required,
+      ficha: fichas.get(`${f.subjectType}:${f.subjectId}`) ?? null,
     };
   });
 }

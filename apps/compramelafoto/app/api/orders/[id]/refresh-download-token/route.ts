@@ -52,6 +52,11 @@ export async function POST(
         buyerUserId: true,
         buyerEmail: true,
         status: true,
+        addedPhotos: {
+          where: { removedByClientAt: null },
+          select: { id: true },
+          take: 1,
+        },
       },
     });
 
@@ -102,11 +107,13 @@ export async function POST(
       (typeof req.url === "string" ? req.url.split("/api")[0] : "") ||
       "";
     const downloadUrl = buildZipDownloadApiUrl(token, baseUrl);
-    const rolloutActive = logDownloadCenterRolloutDecision({
-      orderId: order.id,
-      orderCreatedAt: order.createdAt,
-      context: "refresh_download_token",
-    });
+    // Con fotos de regalo o sumadas, siempre la página de fotos: es la que las muestra.
+    const rolloutActive =
+      logDownloadCenterRolloutDecision({
+        orderId: order.id,
+        orderCreatedAt: order.createdAt,
+        context: "refresh_download_token",
+      }) || order.addedPhotos.length > 0;
     const downloadCenterUrl = rolloutActive
       ? buildDownloadCenterUrl(token, baseUrl)
       : null;

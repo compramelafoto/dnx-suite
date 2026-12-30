@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { historialParaElBot, type MensajeChat } from "./historial";
+import { historialParaElBot, mensajeAnteriorALaPausa, type MensajeChat } from "./historial";
 
 const cli = (texto: string | null, tipo = "TEXTO"): MensajeChat => ({ direccion: "ENTRANTE", autor: "CLIENTE", tipo, texto });
 const bot = (texto: string): MensajeChat => ({ direccion: "SALIENTE", autor: "BOT", tipo: "TEXTO", texto });
@@ -138,5 +138,53 @@ describe("notas internas", () => {
       { role: "assistant", content: "¡Hola!" },
     ]);
     expect(JSON.stringify(r)).not.toContain("cliente viejo");
+  });
+});
+
+describe("mensajeAnteriorALaPausa", () => {
+  const en = (iso: string, m: MensajeChat): MensajeChat => ({ ...m, createdAt: new Date(iso) });
+  const equipo = (texto: string): MensajeChat => ({ direccion: "SALIENTE", autor: "USUARIO", tipo: "TEXTO", texto });
+  const sistema = (texto: string): MensajeChat => ({ direccion: "SISTEMA", autor: "SISTEMA", tipo: "TEXTO", texto });
+
+  it("trae la propuesta que le mandamos si contesta días después, y sólo eso", () => {
+    const m = [
+      en("2026-11-20T10:00:00Z", cli("info de XV")),
+      en("2026-11-20T10:01:00Z", bot("¿Para qué fecha?")),
+      en("2026-12-26T13:00:00Z", equipo("Nueva propuesta")),
+      en("2026-12-26T13:01:00Z", sistema("Devolvió el chat al bot")),
+      en("2026-12-28T10:00:00Z", cli("me interesa")),
+    ];
+    expect(historialParaElBot(m)?.history).toEqual([]);
+    expect(mensajeAnteriorALaPausa(m)).toBe("Nueva propuesta");
+  });
+
+  it("también la trae si contesta a los minutos, y la sigue recordando en los turnos siguientes", () => {
+    const m = [
+      en("2026-12-07T21:28:00Z", cli("En cuanto pueda lo miro bien")),
+      en("2026-12-07T21:28:16Z", bot("Tomate tu tiempo")),
+      en("2026-12-26T13:56:37Z", equipo("Nueva propuesta. ¿Te gustaría que te cuente más?")),
+      en("2026-12-26T13:56:49Z", sistema("Ana se lo derivó al bot")),
+      en("2026-12-26T13:58:27Z", cli("Hola, dale!")),
+    ];
+    expect(historialParaElBot(m)?.history).toEqual([]);
+    expect(mensajeAnteriorALaPausa(m)).toBe("Nueva propuesta. ¿Te gustaría que te cuente más?");
+    const sigue = [...m, en("2026-12-26T13:58:40Z", bot("¡Genial!")), en("2026-12-26T13:59:00Z", cli("¿y el QR?"))];
+    expect(mensajeAnteriorALaPausa(sigue)).toBe("Nueva propuesta. ¿Te gustaría que te cuente más?");
+  });
+
+  it("si nosotros abrimos la charla, también", () => {
+    expect(mensajeAnteriorALaPausa([en("2026-12-26T13:00:00Z", equipo("Nueva propuesta")), en("2026-12-26T14:00:00Z", cli("hola"))])).toBe("Nueva propuesta");
+  });
+
+  it("no toma un pedazo de una charla larga leída por la mitad", () => {
+    const larga = Array.from({ length: 60 }, (_, i) => en(new Date(Date.UTC(2026, 11, 26, 10, i)).toISOString(), i % 2 ? cli(`c${i}`) : bot(`b${i}`)));
+    expect(mensajeAnteriorALaPausa(larga)).toBeNull();
+  });
+
+  it("no trae nada si se resolvió, si lo último era del cliente o si pasó más de un mes", () => {
+    const propuesta = en("2026-12-26T13:00:00Z", equipo("Nueva propuesta"));
+    expect(mensajeAnteriorALaPausa([propuesta, en("2026-12-26T15:00:00Z", sistema("Ana marcó el chat como resuelto")), en("2026-12-28T10:00:00Z", cli("hola"))])).toBeNull();
+    expect(mensajeAnteriorALaPausa([propuesta, en("2026-12-26T14:00:00Z", cli("gracias")), en("2026-12-28T10:00:00Z", cli("hola"))])).toBeNull();
+    expect(mensajeAnteriorALaPausa([propuesta, en("2027-02-10T10:00:00Z", cli("hola"))])).toBeNull();
   });
 });

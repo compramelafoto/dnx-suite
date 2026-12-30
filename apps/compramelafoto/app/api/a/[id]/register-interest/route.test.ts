@@ -5,17 +5,20 @@ const m = vi.hoisted(() => ({
   notif: vi.fn(),
   rl: vi.fn(),
   deny: vi.fn(),
+  gratis: vi.fn(),
+  index: vi.fn(),
 }));
+vi.mock("@/lib/fiesta-gratis/album", () => ({ albumRegalaFotosAInvitados: (...a: unknown[]) => m.gratis(...a) }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     album: { findUnique: (...a: unknown[]) => m.album(...a) },
-    albumInterest: { upsert: (...a: unknown[]) => m.interest(...a) },
+    albumInterest: { upsert: (...a: unknown[]) => m.interest(...a), updateMany: vi.fn() },
     albumNotification: { upsert: (...a: unknown[]) => m.notif(...a) },
   },
 }));
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: (...a: unknown[]) => m.rl(...a) }));
-vi.mock("@/lib/r2-client", () => ({ uploadToR2: vi.fn(), generateR2Key: vi.fn(), deleteFromR2: vi.fn() }));
-vi.mock("@/lib/faces/rekognition", () => ({ indexFaces: vi.fn() }));
+vi.mock("@/lib/r2-client", () => ({ uploadToR2: vi.fn(), generateR2Key: vi.fn(), deleteFromR2: vi.fn(async () => {}) }));
+vi.mock("@/lib/faces/rekognition", () => ({ indexFaces: (...a: unknown[]) => m.index(...a) }));
 vi.mock("sharp", () => ({ default: vi.fn() }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: async () => null }));
 vi.mock("@/lib/public-album-test-access", () => ({
@@ -51,6 +54,9 @@ beforeEach(() => {
   m.notif.mockReset();
   m.rl.mockReset();
   m.deny.mockReset();
+  m.gratis.mockReset();
+  m.gratis.mockResolvedValue(false);
+  m.index.mockReset();
   m.rl.mockReturnValue({ allowed: true });
   m.deny.mockResolvedValue(null);
   m.album.mockResolvedValue({ id: 10, userId: 7, isTest: false });
@@ -148,5 +154,39 @@ describe("POST /api/a/[id]/register-interest (sin selfie)", () => {
     expect(r.status).toBe(500);
     expect(await r.json()).toEqual({ error: "db caída" });
     spy.mockRestore();
+  });
+});
+
+describe("POST /api/a/[id]/register-interest (fiesta con fotos gratis)", () => {
+  const conSelfie = () => {
+    const fd = campos({ whatsapp: "", biometricConsent: "true" });
+    fd.set("selfie", new File([new Uint8Array([1, 2, 3])], "selfie.jpg", { type: "image/jpeg" }));
+    return fd;
+  };
+  beforeEach(() => m.gratis.mockResolvedValue(true));
+
+  it("no pide WhatsApp y guarda sólo la cara más grande", async () => {
+    m.index.mockResolvedValue([{ rekognitionFaceId: "cara-1" }]);
+    const r = await POST(req(conSelfie()), params());
+    expect(r.status).toBe(200);
+    expect(m.index.mock.calls[0][0].maxFaces).toBe(1);
+    expect(m.interest.mock.calls[0][0].create).toMatchObject({ faceId: "cara-1", whatsapp: null });
+  });
+  it("guarda el Instagram sin arroba, y avisa si está mal escrito", async () => {
+    m.index.mockResolvedValue([{ rekognitionFaceId: "cara-1" }]);
+    const bien = conSelfie();
+    bien.set("instagram", "@Juana.Perez");
+    expect((await POST(req(bien), params())).status).toBe(200);
+    expect(m.interest.mock.calls[0][0].create.instagram).toBe("juana.perez");
+    const mal = conSelfie();
+    mal.set("instagram", "juana perez");
+    expect((await POST(req(mal), params())).status).toBe(400);
+    expect(m.interest).toHaveBeenCalledTimes(1);
+  });
+  it("sin selfie, o si no se ve la cara, pide otra y no registra", async () => {
+    expect((await POST(req(campos({ whatsapp: "" })), params())).status).toBe(400);
+    m.index.mockResolvedValue([]);
+    expect((await POST(req(conSelfie()), params())).status).toBe(400);
+    expect(m.interest).not.toHaveBeenCalled();
   });
 });
