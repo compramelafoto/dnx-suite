@@ -20,6 +20,13 @@ export function getPregeneratedKeyForMode(
   return key || null;
 }
 
+/**
+ * Siempre `private`: el permiso se mira por visitante (álbum oculto, selfie, foto retirada) y Vercel
+ * guarda y reparte a cualquiera lo que sale como `public`. Una hora alcanza para no volver a pedir
+ * la foto mientras se recorre el álbum, y una foto retirada deja de verse, a más tardar, en ese plazo.
+ */
+const PREGENERATED_CACHE_CONTROL = "private, max-age=3600";
+
 export async function servePregeneratedVariantResponse(
   r2Key: string,
   mode: "thumb" | "preview"
@@ -28,7 +35,7 @@ export async function servePregeneratedVariantResponse(
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "image/jpeg",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": PREGENERATED_CACHE_CONTROL,
       "X-Photo-Variant": mode,
       "X-Photo-Variant-Source": "pregenerated",
     },
