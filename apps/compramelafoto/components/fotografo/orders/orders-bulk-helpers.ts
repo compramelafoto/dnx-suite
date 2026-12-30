@@ -44,12 +44,12 @@ export function getBulkWhatsappOrder(orders: PhotographerOrderRow[]): Photograph
   const eligible = orders.filter(
     (o) =>
       !isDataProtected(o) &&
-      buildCustomerWhatsappUrl(o.customerPhone, o.customerName, o.photographerInstagram)
+      buildCustomerWhatsappUrl(o.customerPhone, o.customerName, o.photographerInstagram, o.agencyName)
   );
   return eligible.length === 1 ? eligible[0]! : null;
 }
 
 export function getBulkWhatsappUrl(order: PhotographerOrderRow): string | null {
   if (isDataProtected(order)) return null;
-  return buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram);
+  return buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName);
 }

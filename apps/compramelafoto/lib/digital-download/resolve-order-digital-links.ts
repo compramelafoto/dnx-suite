@@ -53,6 +53,7 @@ export async function resolveOrderDigitalDownloadLinks(
     accessToken,
     baseUrl,
     context,
+    siempreCentro: true,
   });
 
   return {

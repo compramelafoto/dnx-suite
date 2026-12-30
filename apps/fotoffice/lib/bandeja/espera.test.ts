@@ -13,10 +13,13 @@ describe("esperaDe", () => {
     expect(esperaDe(chat({ ultimoEntranteEn: min(61), ultimoMensajeEn: min(61) }), AHORA)?.nivel).toBe("urgente");
   });
   it("no espera: lo atiende el bot, está resuelto, ya se le respondió o nunca escribió", () => {
-    expect(esperaDe(chat({ atiendeElBot: true }), AHORA)).toBeNull();
+    expect(esperaDe(chat({ estado: "BOT", atiendeElBot: true }), AHORA)).toBeNull();
     expect(esperaDe(chat({ estado: "RESUELTO" }), AHORA)).toBeNull();
     expect(esperaDe(chat({ ultimoEntranteEn: min(20), ultimoMensajeEn: min(5) }), AHORA)).toBeNull();
     expect(esperaDe(chat({ ultimoEntranteEn: null }), AHORA)).toBeNull();
+  });
+  it("contestado desde el celular y con la pausa del bot vencida: el cliente que volvió a escribir espera", () => {
+    expect(esperaDe(chat({ estado: "HUMANO", atiendeElBot: true }), AHORA)).toEqual({ minutos: 10, nivel: "normal" });
   });
 });
 

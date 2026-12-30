@@ -250,6 +250,7 @@ export async function computeCheckoutTotals(params: {
       where: { id: albumId! },
       include: {
         photos: { select: { id: true, originalKey: true, userId: true } },
+        agencyAlbum: { select: { id: true } },
         user: { select: { id: true, profitMarginPercent: true, defaultDigitalPhotoPrice: true } },
         selectedLab: { select: { id: true, labType: true, usePriceForPhotographerOrders: true } },
       },
@@ -487,6 +488,7 @@ export async function computeCheckoutTotals(params: {
           uploaderDigitalMap,
           albumDigitalNormalizedFallback: albumDigitalPriceCents,
           photographerDigitalFallback,
+          esAlbumDeAgencia: album.agencyAlbum != null,
         });
         const digitalBaseDefault = legacyServerRounded;
 

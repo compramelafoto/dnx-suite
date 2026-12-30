@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
+import ClientAlbumOrderCard from "@/components/client/ClientAlbumOrderCard";
+import type { ClientAlbumOrderRow } from "@/lib/client-panel/album-orders";
+import type { ClientPreventaPackRow } from "@/lib/preventa-canjeable/client-panel-packs";
 
 // Helper para formatear moneda ARS
 function formatARS(n: number): string {
@@ -46,6 +49,10 @@ export default function ClientPedidosPage() {
   const router = useRouter();
   const [client, setClient] = useState<any>(null);
   const [orders, setOrders] = useState<Order[]>([]);
+  const [albumOrders, setAlbumOrders] = useState<ClientAlbumOrderRow[]>([]);
+  const [preventaPacks, setPreventaPacks] = useState<ClientPreventaPackRow[]>([]);
+  const [awaitingVerification, setAwaitingVerification] = useState(0);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -76,19 +83,26 @@ export default function ClientPedidosPage() {
     const clientData = userParam ? JSON.parse(userParam) : JSON.parse(saved!);
     setClient(clientData);
 
-    fetch(`/api/cliente/pedidos?clientId=${clientData.id}`)
+    const cargarImpresiones = fetch(`/api/cliente/pedidos?clientId=${clientData.id}`)
       .then((res) => res.json())
       .then((data) => {
-        if (data.error) {
-          console.error(data.error);
-          setOrders([]);
-        } else {
-          setOrders(data);
-        }
-      })
-      .catch((err) => {
-        console.error("Error cargando pedidos:", err);
-        setOrders([]);
+        if (data.error) throw new Error(data.error);
+        setOrders(data);
+      });
+    const cargarAlbumes = fetch("/api/cliente/pedidos/album")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.error) throw new Error(data.error);
+        setAlbumOrders(data.albumOrders || []);
+        setPreventaPacks(data.preventaPacks || []);
+        setAwaitingVerification(data.purchasesAwaitingVerification || 0);
+      });
+
+    Promise.allSettled([cargarImpresiones, cargarAlbumes])
+      .then((results) => {
+        const failed = results.filter((r) => r.status === "rejected");
+        failed.forEach((r) => console.error("Error cargando pedidos:", r.reason));
+        setLoadFailed(failed.length > 0);
       })
       .finally(() => setLoading(false));
   }, [router]);
@@ -190,7 +204,61 @@ export default function ClientPedidosPage() {
             </button>
           </div>
 
+          {loadFailed ? (
+            <Card className="p-5 border-red-200 bg-red-50">
+              <p className="text-sm text-red-800">
+                No pudimos cargar todos tus pedidos. Recargá la página o probá de nuevo en un rato.
+              </p>
+            </Card>
+          ) : null}
+
+          {awaitingVerification > 0 ? (
+            <Card className="p-5 border-amber-200 bg-amber-50">
+              <p className="font-semibold text-amber-900">
+                {awaitingVerification === 1
+                  ? "Tenés 1 compra hecha con tu correo que todavía no aparece acá."
+                  : `Tenés ${awaitingVerification} compras hechas con tu correo que todavía no aparecen acá.`}
+              </p>
+              <p className="mt-1 text-sm text-amber-900/80">
+                Para verlas, confirmá tu correo con el link que te mandamos.{" "}
+                <Link href="/cliente/dashboard" className="underline">
+                  Pedir el correo de nuevo
+                </Link>
+              </p>
+            </Card>
+          ) : null}
+
+          {preventaPacks.map((pack) => (
+            <Card key={`pack-${pack.orderId}`} className="p-6">
+              <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
+                <div className="space-y-1 text-sm text-[#6b7280]">
+                  <h3 className="text-lg font-medium text-[#1a1a1a]">{pack.packName}</h3>
+                  <p>
+                    <span className="font-medium">Álbum:</span> {pack.albumTitle}
+                  </p>
+                  <p>Pedido #{pack.orderId} · Preventa pagada, falta elegir las fotos</p>
+                </div>
+                <div className="flex flex-col gap-3 md:items-end">
+                  <p className="text-2xl font-medium text-[#1a1a1a]">{formatARS(pack.totalArs)}</p>
+                  <Link href={pack.href}>
+                    <Button variant="primary" size="md" className="w-full whitespace-nowrap">
+                      Ver mi pack
+                    </Button>
+                  </Link>
+                </div>
+              </div>
+            </Card>
+          ))}
+
+          {albumOrders.map((order) => (
+            <ClientAlbumOrderCard key={`album-${order.orderId}`} order={order} />
+          ))}
+
           {orders.length === 0 ? (
+            albumOrders.length > 0 ||
+            preventaPacks.length > 0 ||
+            awaitingVerification > 0 ||
+            loadFailed ? null : (
             <Card className="text-center py-12">
               <p className="text-[#6b7280] mb-4">
                 Aún no tenés pedidos.{" "}
@@ -204,6 +272,7 @@ export default function ClientPedidosPage() {
                 </Link>
               </div>
             </Card>
+            )
           ) : (
             <div className="space-y-4">
               {orders.map((order) => (

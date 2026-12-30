@@ -236,6 +236,7 @@ export async function GET(
       select: {
         id: true,
         albumId: true,
+        userId: true,
         isRemoved: true,
         previewUrl: true,
         originalKey: true,
@@ -321,7 +322,9 @@ export async function GET(
 
     // Álbum con fotos ocultas: sin acceso privado requiere grant vigente que incluya esta foto
     const albumWithHidden = photo.album as { hiddenPhotosEnabled?: boolean };
-    if (albumWithHidden.hiddenPhotosEnabled && !canViewPrivateAlbum) {
+    // Quien sacó la foto ve la suya (con marca de agua), aunque el álbum sea de la agencia.
+    const esAutor = authUser != null && photo.userId === authUser.id && (mode === "thumb" || mode === "preview");
+    if (albumWithHidden.hiddenPhotosEnabled && !canViewPrivateAlbum && !esAutor) {
       const grantCookie = req.cookies.get(HIDDEN_ALBUM_GRANT_COOKIE)?.value ?? null;
       const allowed = await validateHiddenAlbumPhotoAccess(
         photo.albumId,

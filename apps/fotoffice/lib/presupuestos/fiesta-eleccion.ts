@@ -17,6 +17,10 @@ export const ITEM_FIESTA_ELECCION = "Cobertura de la fiesta + 40 fotos digitales
 /** El paquete con el que se compara para calcular todas las fotos. */
 export const NOMBRE_PAQUETE_BASE = "Extra Base";
 
+/** Lo que trae el paquete y lo que sale cada foto de más, en pesos (lo que explica la página del QR). */
+export const FOTOS_INCLUIDAS = 40;
+export const PRECIO_FOTO_EXTRA = 10_000;
+
 /** Último día para pagar ("aaaa-mm-dd"). */
 export const VENCE_FIESTA_ELECCION = "2027-01-15";
 

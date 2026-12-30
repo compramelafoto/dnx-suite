@@ -18,6 +18,7 @@ import PhotoGrid from "./PhotoGrid";
 import PrintGiftCard from "@/components/checkout/PrintGiftCard";
 import PhotoSlideViewer from "./PhotoSlideViewer";
 import HiddenAlbumVerificationGate from "./HiddenAlbumVerificationGate";
+import { useSoloMisFotos } from "./useSoloMisFotos";
 import AlbumReactivationBanner from "./AlbumReactivationBanner";
 import PendingOrderAlbumBanner from "./PendingOrderAlbumBanner";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
@@ -459,6 +460,7 @@ function resolveFaceBulkPackTargetIds(
 export default function ClientAlbumView({
   album,
   galleryPricing,
+  invitarPorPromociones = false,
   enablePrintedPhotos = false,
   publicSlug,
   hasPublicReadyVideos = false,
@@ -467,6 +469,7 @@ export default function ClientAlbumView({
   tertiaryColor,
   isAccessBlocked,
   initialHasGrant,
+  reconocidas = null,
   simulateClientView = false,
   photographerBypassGrant = false,
   albumPackPayButtonEnabled = false,
@@ -478,6 +481,8 @@ export default function ClientAlbumView({
   album: Album;
   /** Snapshot de pricing para banda comercial en galería (servidor). */
   galleryPricing?: GalleryPricingSnapshot | null;
+  /** Álbum de agencia: la selfie invita a ver las promociones, sin mostrar precios. */
+  invitarPorPromociones?: boolean;
   /** Si el álbum permite impresiones (copy de selección; no afecta precios). */
   enablePrintedPhotos?: boolean;
   /** Slug público del álbum (`/album/[slug]`) para listar videos READY. */
@@ -492,6 +497,8 @@ export default function ClientAlbumView({
   isAccessBlocked?: boolean;
   /** Si es true (ej. dueño o admin), no se muestra el gate ni loading; se muestran las fotos de entrada */
   initialHasGrant?: boolean;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
   /** Vista simulada de cliente (?vista=cliente) para el fotógrafo dueño */
   simulateClientView?: boolean;
   /** Dueño/admin con bypass de grant (para banner de prueba) */
@@ -598,6 +605,12 @@ export default function ClientAlbumView({
   );
   /** IDs de fotos que el usuario puede ver tras selfie; null = ver todas (dueño/admin o álbum sin ocultas) */
   const [allowedPhotoIds, setAllowedPhotoIds] = useState<number[] | null>(null);
+  const idsDelAlbum = useMemo(() => album.photos.map((p) => p.id), [album.photos]);
+  const {
+    filtrar: filtrarSoloMisFotos,
+    activo: soloMisFotosActivo,
+    boton: botonSoloMisFotos,
+  } = useSoloMisFotos(idsDelAlbum, reconocidas);
 
   useEffect(() => {
     if (!album.hiddenPhotosEnabled) {
@@ -1955,6 +1968,9 @@ export default function ClientAlbumView({
           albumId={album.id}
           albumTitle={album.title}
           tertiaryColor={tertiaryColor}
+          invitarPorPromociones={
+            invitarPorPromociones && galleryPricing?.kind === "DIGITAL_UNIFORM" && Boolean(galleryPricing.discountLabel)
+          }
         />
         </div>
       </main>
@@ -1980,10 +1996,12 @@ export default function ClientAlbumView({
   }
 
   // Con fotos ocultas y grant por selfie: solo mostrar las autorizadas para ese rostro (no las demás ni como "dañadas")
-  const photosToShow =
+  const photosAllowed =
     album.hiddenPhotosEnabled && hasGrant && allowedPhotoIds !== null
       ? album.photos.filter((p) => allowedPhotoIds.includes(p.id))
       : album.photos;
+  const idsAMostrar = new Set(filtrarSoloMisFotos(photosAllowed.map((p) => p.id)));
+  const photosToShow = photosAllowed.filter((p) => idsAMostrar.has(p.id));
 
   const photos = photosToShow.map((p) => {
     // Normalización defensiva en el cliente
@@ -2872,7 +2890,7 @@ export default function ClientAlbumView({
       {album.photos.length > 0 ? (
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-medium text-[#1a1a1a]">
-            Fotos ({album.photos.length})
+            Fotos ({soloMisFotosActivo ? photosToShow.length : album.photos.length})
           </h2>
         </div>
       ) : null}
@@ -3344,6 +3362,7 @@ export default function ClientAlbumView({
                 ? "Explorá las fotos o elegí un pack arriba para comprar."
                 : "Explorá las fotos del álbum. La compra se habilitará cuando el fotógrafo active las ventas."}
           </p>
+          {botonSoloMisFotos}
           <PhotoGrid
             photos={photos}
             onPhotoSelect={canSelectPhotosForPurchase ? toggle : undefined}

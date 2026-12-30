@@ -7,6 +7,7 @@ import {
   orderQualifiesForPrintGift,
   pickGiftPhotoIdsFromGrant,
   PRINT_GIFT_PACK_MARKER,
+  printGiftSelfiePending,
 } from "./print-gift-rules";
 
 describe("orderQualifiesForPrintGift", () => {
@@ -155,5 +156,19 @@ describe("canLinkPrintGiftFace", () => {
         orderId: 10,
       })
     ).toBe(true);
+  });
+});
+
+describe("printGiftSelfiePending", () => {
+  const falta = { enabled: true, hasPrint: true, hasHiddenSelfie: false, selfieSaved: false, declined: false };
+  it("frena la confirmación si nadie pidió la selfie ni la rechazó", () => {
+    expect(printGiftSelfiePending(falta)).toBe(true);
+  });
+  it("no frena con selfie, con verificación previa, si la rechazó o si no hay regalo", () => {
+    expect(printGiftSelfiePending({ ...falta, selfieSaved: true })).toBe(false);
+    expect(printGiftSelfiePending({ ...falta, hasHiddenSelfie: true })).toBe(false);
+    expect(printGiftSelfiePending({ ...falta, declined: true })).toBe(false);
+    expect(printGiftSelfiePending({ ...falta, enabled: false })).toBe(false);
+    expect(printGiftSelfiePending({ ...falta, hasPrint: false })).toBe(false);
   });
 });

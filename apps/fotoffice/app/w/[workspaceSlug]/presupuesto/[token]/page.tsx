@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { AccionesPublicas } from "@/components/presupuestos/acciones-publicas";
 import { coloresDelEstudio, ESTILO_SIN_MENU, PortadaPresupuesto } from "@/components/presupuestos/portada-presupuesto";
+import { AvisoOpcionEconomica } from "@/components/presupuestos/aviso-opcion-economica";
 import { PortfolioPublico } from "@/components/presupuestos/portfolio-publico";
 import { leerAjustesCobro } from "@/lib/cobro-ajustes/ajustes";
 import { portfolioDelEnlace } from "@/lib/presupuesto-automatico/portfolio";
 import { ESTILO_IMPRESION, PresupuestoPublico } from "@/components/presupuestos/presupuesto-publico";
+import { SEGMENTO_OPCION_ECONOMICA } from "@/lib/presupuestos/opcion-economica";
+import { opcionEconomicaDelEnlace } from "@/lib/presupuestos/opcion-economica-servidor";
 import { abrirPresupuestoPublico } from "@/lib/presupuestos/publico";
 import { workspaceDelSlug } from "@/lib/presupuestos/sitio";
 import { loadPublicSite } from "@/lib/website/public-site";
@@ -70,6 +73,11 @@ export default async function PresupuestoPublicoPage({ params }: Props) {
   // El portfolio del tipo de evento de la consulta (spec 2026-10-25): sólo mientras se puede aceptar.
   const portfolio = vista.estado === "ACTIVO" ? await portfolioDelEnlace(workspaceId, token) : null;
 
+  // «Quiero una opción más económica»: sólo si el paquete con QR existe y sale menos que lo cotizado.
+  const economica = await opcionEconomicaDelEnlace(workspaceId, token, vista);
+  // Relativo, como el de imprimir: sirve igual en `/w/<slug>` y en el dominio propio.
+  const hrefEconomica = economica ? `${encodeURIComponent(token)}/${SEGMENTO_OPCION_ECONOMICA}` : null;
+
   const activo = vista.estado === "ACTIVO";
   const pedidoAutomatico = activo ? (await leerAjustesCobro(workspaceId)).autoConfirmarPedido : false;
 
@@ -79,7 +87,7 @@ export default async function PresupuestoPublicoPage({ params }: Props) {
   return (
     <div style={sitio ? coloresDelEstudio(sitio.colors) : undefined}>
       <style>{ESTILO_IMPRESION + ESTILO_SIN_MENU}</style>
-      <PortadaPresupuesto vista={vista} />
+      <PortadaPresupuesto vista={vista} hrefEconomica={hrefEconomica} />
       <main className={`mx-auto ${activo || vista.alternativas.length >= 3 ? "max-w-6xl" : "max-w-3xl"} space-y-12 px-4 pb-32 pt-10 md:px-8 md:pt-14`}>
         <Aviso vista={vista} />
         {portfolio ? <PortfolioPublico portfolio={portfolio} /> : null}
@@ -106,6 +114,7 @@ export default async function PresupuestoPublicoPage({ params }: Props) {
           total={vista.cobro && vista.cobro.iva > 0 ? vista.cobro.totalConIva : vista.totales.total}
           alternativas={vista.alternativas}
           pedidoAutomatico={pedidoAutomatico}
+          economica={hrefEconomica ? <AvisoOpcionEconomica href={hrefEconomica} /> : null}
           condiciones={
             vista.condiciones || vista.propuestaPago || vista.cobro?.politicaCancelacion || (vista.cobro?.descuentoTransferencia ?? 0) > 0 ? (
               <section className="rounded-2xl border border-[var(--fo-border)] bg-[var(--fo-surface-hover)] p-6 md:p-8">

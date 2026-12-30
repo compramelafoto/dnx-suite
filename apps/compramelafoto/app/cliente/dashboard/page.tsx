@@ -7,6 +7,8 @@ import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Tabs from "@/components/ui/Tabs";
 import { cn } from "@/lib/utils";
+import ClientAlbumOrderCard from "@/components/client/ClientAlbumOrderCard";
+import type { ClientAlbumOrderRow } from "@/lib/client-panel/album-orders";
 import type { ClientPreventaPackRow } from "@/lib/preventa-canjeable/client-panel-packs";
 
 type DigitalDownloadOrder = {
@@ -74,6 +76,7 @@ export default function ClientDashboardPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [digitalDownloads, setDigitalDownloads] = useState<DigitalDownloadOrder[]>([]);
   const [preventaPacks, setPreventaPacks] = useState<ClientPreventaPackRow[]>([]);
+  const [albumOrders, setAlbumOrders] = useState<ClientAlbumOrderRow[]>([]);
   const [purchasesAwaitingVerification, setPurchasesAwaitingVerification] = useState(0);
   const [verifyState, setVerifyState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [visitedAlbums, setVisitedAlbums] = useState<any[]>([]);
@@ -112,6 +115,7 @@ export default function ClientDashboardPage() {
       setOrders(data.orders || []);
       setDigitalDownloads(data.digitalDownloads || []);
       setPreventaPacks(data.preventaPacks || []);
+      setAlbumOrders(data.albumOrders || []);
       setPurchasesAwaitingVerification(data.purchasesAwaitingVerification || 0);
       setVisitedAlbums(data.visitedAlbums || []);
     } catch (error) {
@@ -355,7 +359,10 @@ export default function ClientDashboardPage() {
                   </div>
                 </Card>
               ))}
-              {orders.length === 0 && preventaPacks.length === 0 ? (
+              {albumOrders.map((order) => (
+                <ClientAlbumOrderCard key={`album-${order.orderId}`} order={order} />
+              ))}
+              {orders.length === 0 && preventaPacks.length === 0 && albumOrders.length === 0 ? (
                 <Card className="text-center py-12">
                   <p className="text-[#6b7280] mb-4">
                     Aún no tenés pedidos.{" "}

@@ -32,6 +32,7 @@ export function AccionesPublicas({
   alternativas = [],
   pedidoAutomatico = false,
   condiciones = null,
+  economica = null,
 }: {
   slug: string;
   token: string;
@@ -49,6 +50,8 @@ export function AccionesPublicas({
   pedidoAutomatico?: boolean;
   /** Las condiciones del presupuesto (del servidor): van antes de confirmar, para leerlas antes de aceptarlas. */
   condiciones?: ReactNode;
+  /** El aviso «Quiero una opción más económica», o null: va apenas el cliente vio los precios. */
+  economica?: ReactNode;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -150,6 +153,8 @@ export function AccionesPublicas({
               <TarjetaAlternativa a={alternativas[0]!} />
             </div>
           ) : null}
+
+          {economica}
 
           {formasDePago.length > 0 || faltaOpcion ? (
             <section ref={pasoPago} aria-labelledby="paso-pago" className="scroll-mt-6 space-y-6">
@@ -258,6 +263,7 @@ export function AccionesPublicas({
           )}
         </div>
       ) : null}
+      {estado === "VENCIDO" ? economica : null}
 
       <div className="flex flex-wrap gap-2">
         {dudas}

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type ReactNode } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
 import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
 import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
@@ -56,7 +56,7 @@ function textoVence(item: ItemAprobacion): string {
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
  */
-export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string; ventas: string }) {
+export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia; hoy: string; ventas: string; respuestas?: ReactNode }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
@@ -163,6 +163,8 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
               ) : null}
             </section>
           ) : null}
+
+          {respuestas}
 
           {aviso ? (
             <p role={aviso.ok ? "status" : "alert"} className={`fo-card text-sm text-[var(--fo-text)]${aviso.ok ? "" : " fo-alert-error"}`}>

@@ -16,6 +16,7 @@ import {
 import { getAlbumOrderFulfillmentFromItems } from "@/lib/order-fulfillment";
 import { formatBuyerContactForPhotographer } from "@/lib/orders/resolve-album-order-buyer-contact";
 import { buildPreventaPackAccessEmailContent } from "@/lib/preventa-canjeable/pack-access-email-content";
+import { isPrintGiftFace } from "@/lib/album-packs/print-gift/print-gift-rules";
 import { leerRegla } from "@/lib/schools/quien-elige-las-fotos";
 
 /** ¿La preventa del álbum dice que elige el fotógrafo? (sin fila o con error: no). */
@@ -63,6 +64,12 @@ const MULTI_DIGITAL_ZIP_PENDING_TEXT =
 const MULTI_DIGITAL_ZIP_PENDING_HTML =
   "<p>Estamos preparando tu archivo ZIP con todas las fotos. Te enviaremos un segundo email automáticamente cuando la descarga esté lista.</p>";
 
+const GIFT_READY_TEXT =
+  "De regalo, en ese mismo enlace tenés en digital las fotos donde aparece tu hijo o hija. No hace falta crear una cuenta.";
+
+const GIFT_SEARCHING_TEXT =
+  "De regalo te sumamos en digital las fotos donde aparece tu hijo o hija. Las estamos buscando con la selfie que subiste: van a aparecer en ese mismo enlace y te avisamos por correo. No hace falta crear una cuenta.";
+
 /**
  * Encola el email de confirmación para un pedido de álbum ya pagado.
  * Incluye: a qué fotógrafo le compró, si tiene fotos impresas dónde se imprimen,
@@ -103,6 +110,9 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
       items: {
         select: { productType: true },
       },
+      // Fotos de regalo («con cualquier impresa, todas donde aparece»): no son líneas del pedido.
+      addedPhotos: { where: { removedByClientAt: null }, select: { id: true } },
+      growingPackFace: { select: { albumPackId: true } },
     },
   });
 
@@ -121,6 +131,9 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
   const hasPrintItems = order.items.some((i) => i.productType === "PRINT");
   const digitalItemCount = order.items.filter((i) => i.productType === "DIGITAL").length;
   const hasDigitalItems = digitalItemCount > 0;
+  const giftCount = order.addedPhotos.length;
+  const waitingForGift = giftCount === 0 && isPrintGiftFace(order.growingPackFace);
+  const hasGift = giftCount > 0 || waitingForGift;
   let printInfo = "";
   if (hasPrintItems && order.album.selectedLab?.name) {
     printInfo = `Las fotos impresas se imprimen en: ${order.album.selectedLab.name}. El laboratorio o el fotógrafo te contactará para coordinar entrega o retiro.`;
@@ -143,7 +156,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
   let downloadPendingSectionText = "";
   let downloadPendingSectionHtml = "";
 
-  if (hasDigitalItems) {
+  if (hasDigitalItems || hasGift) {
     const tokens = await getOrderDownloadTokens(order.id);
     const clientToken = tokens.find((t) => t.type === "CLIENT_DIGITAL" && !t.photoId);
     if (clientToken) {
@@ -152,7 +165,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
         orderCreatedAt: order.createdAt,
         context: "order_confirmation_email",
       });
-      if (rolloutActive) {
+      if (rolloutActive || hasGift) {
         downloadCenterUrl = buildDownloadCenterUrl(clientToken.token);
       } else if (digitalItemCount === 1) {
         legacyDownloadUrl = buildZipDownloadApiUrl(clientToken.token, APP_URL);
@@ -161,6 +174,11 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
     if (digitalItemCount >= 2) {
       downloadPendingSectionText = `\n${MULTI_DIGITAL_ZIP_PENDING_TEXT}\n\n`;
       downloadPendingSectionHtml = MULTI_DIGITAL_ZIP_PENDING_HTML;
+    }
+    if (hasGift && downloadCenterUrl) {
+      const giftText = waitingForGift ? GIFT_SEARCHING_TEXT : GIFT_READY_TEXT;
+      downloadPendingSectionText += `\n${giftText}\n\n`;
+      downloadPendingSectionHtml += `<p>${giftText}</p>`;
     }
   }
 

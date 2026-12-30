@@ -152,7 +152,7 @@ export function getEventQuickActions(
   }
 
   const whatsappUrl = !isDataProtected(order)
-    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram)
+    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName)
     : null;
   const mailtoDownload = buildDownloadReminderMailto(order);
   const mailtoPending = buildPendingReminderMailto(order);
@@ -247,7 +247,7 @@ export function getOrderDrawerQuickActions(
   const protectedData = isDataProtected(order);
 
   const whatsappUrl = !protectedData
-    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram)
+    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName)
     : null;
 
   if (whatsappUrl) {

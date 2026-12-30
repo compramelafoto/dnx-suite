@@ -10,7 +10,7 @@ import { AGENCY_SECTIONS } from "@/lib/agencies/sections";
 type Item = {
   agencyId: number; name: string; status: "ACTIVE" | "REQUESTED"; commissionLabel: string; needsTerms: boolean;
   terms: string; albums: Array<{ albumId: number; title: string; publicSlug: string }>; myPhotosCount: number;
-  mySales: { photosSold: number; orders: number; payableCents: number } | null;
+  mySales: { photosSold: number; orders: number; payableCents: number; autoPaidCents: number; pendingCents: number } | null;
 };
 
 const pesos = (n: number) => n.toLocaleString("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -39,8 +39,8 @@ export default function MisAgenciasPage() {
             <h2 className="text-lg font-medium">Mercado Pago</h2>
             <p className="text-sm text-[#6b7280]">
               {data.mpConnected
-                ? "Tu Mercado Pago está conectado. Por ahora la agencia te paga tu parte; cuando se active el reparto automático, te va a llegar directo ahí."
-                : "Conectá tu Mercado Pago: cuando se active el reparto automático, tu parte de cada venta te va a llegar directo a tu cuenta."}
+                ? "Tu Mercado Pago está conectado. Si aceptaste el cobro dividido al instante, tu parte de cada venta te llega directo ahí."
+                : "Conectá tu Mercado Pago y aceptá el cobro dividido al instante para que tu parte de cada venta te llegue directo a tu cuenta."}
             </p>
             <Link href="/fotografo/configuracion?tab=mercadopago">
               <Button size="sm" variant={data.mpConnected ? "outline" : "primary"}>
@@ -73,7 +73,10 @@ export default function MisAgenciasPage() {
                       <p>
                         Fotos vendidas: {a.mySales.photosSold} · Pedidos: {a.mySales.orders} · Te corresponde: <strong>{pesos(a.mySales.payableCents)}</strong>
                       </p>
-                      <p className="text-xs text-[#6b7280]">Es tu porcentaje sobre tus fotos digitales vendidas, antes de la comisión de Mercado Pago. La agencia te lo paga.</p>
+                      <p>
+                        Ya enviado por Mercado Pago a tu cuenta: <strong>{pesos(a.mySales.autoPaidCents)}</strong> · Te lo paga la agencia: <strong>{pesos(a.mySales.pendingCents)}</strong>
+                      </p>
+                      <p className="text-xs text-[#6b7280]">Es tu porcentaje sobre tus fotos digitales vendidas, antes de la comisión de Mercado Pago. Si no ves el dinero disponible, buscalo en Mercado Pago como dinero a liberar.</p>
                     </div>
                   )}
                   {a.albums.length > 0 && (
@@ -85,6 +88,9 @@ export default function MisAgenciasPage() {
                       ))}
                     </ul>
                   )}
+                  <Link href={`/fotografo/agencias/mis-agencias/${a.agencyId}/mis-fotos`}>
+                    <Button size="sm" variant="outline">Ver mis fotos y ventas</Button>
+                  </Link>
                   <Link href={`/fotografo/agencias/mis-agencias/${a.agencyId}/subir`}>
                     <Button size="sm">Subir fotos</Button>
                   </Link>
