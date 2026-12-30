@@ -104,7 +104,8 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
   // Copias que una familia escolar compró aparte: salen con el canje de su alumno, en
   // «Pedidos escolares». Si también se ofrecieran acá se imprimirían dos veces.
   const extrasEscolares = await pedidosQueVanConElCanje(
-    vivos.map((o) => ({
+    // Las que ya están en un lote de «Impresiones» siguen por ahí (igual que `comprasAparteEscolares`).
+    vivos.filter((o) => o.printBatchEntries.length === 0).map((o) => ({
       id: o.id, albumId: o.albumId, buyerEmail: o.buyerEmail, createdAt: o.createdAt,
       origin: o.origin, redeemsOrderId: o.redeemsOrderId, items: o.items,
     })),
