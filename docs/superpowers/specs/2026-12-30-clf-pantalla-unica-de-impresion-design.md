@@ -144,7 +144,7 @@ Cada etapa se publica por separado y se aprueba antes de seguir.
 
 | Riesgo | Cómo se cuida |
 |---|---|
-| Imprimir dos veces | El servidor vuelve a revisar cada pedido al mandar y aparta los que ya están en un lote. En comunes ya hay una traba en la base; **en colegios hay que construirla antes de la etapa 2** (ver sección 10) |
+| Imprimir dos veces | El servidor vuelve a revisar cada pedido al mandar y aparta los que ya están en un lote. En comunes ya hay una traba en la base; en colegios la agrega el PR 1503 |
 | Correos que nadie esperaba | La ventana dice a cuántas personas les llega antes de confirmar. En la etapa 1 no hay botones |
 | Números que no coinciden con las pantallas viejas | Etapa 1 dedicada a comparar. Las diferencias esperadas (pedidos viejos a la vista) se anotan |
 | Etiquetas ya impresas con QR | `/fotografo/impresiones?lote=…` sigue funcionando para siempre |
@@ -186,7 +186,7 @@ Todo en `apps/compramelafoto`.
 
 **Es nuevo**
 
-- La traba contra envíos simultáneos en `enviarLoteEscolar`. Hoy revisa `sentToPrintAt` antes de la transacción; adentro no controla cuántas filas cambió y crea las entradas igual. Dos envíos a la vez podrían dar dos lotes y dos correos. Se leyó en el código, no se reprodujo.
+- La traba contra envíos simultáneos en `enviarLoteEscolar`: hecha aparte, en el [PR 1503](https://github.com/compramelafoto/dnx-suite/pull/1503). Tiene que estar en producción antes de la etapa 2.
 - La fecha del aviso en comunes, para distinguir «Falta avisarles». Es un dato nuevo en la base (migración que sólo agrega) y una acción para avisar después.
 - Deshacer una entrega en comunes: hoy `puedeMover` sólo avanza y un lote `CERRADO` no se toca. Se deshace el pedido y, si el lote se había cerrado, se reabre.
 - Una lectura que junta las dos fuentes en una sola forma de fila, con la escuela agregada a los comunes.
