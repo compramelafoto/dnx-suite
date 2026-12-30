@@ -4,6 +4,7 @@ import { normalizeWhatsappNumber } from "@/lib/contact/whatsapp";
 import { contextoDe, correoValido, type ContextoMensaje } from "@/lib/plantillas/contexto";
 import { abrirWhatsapp, completarTextos, enviarCorreo, MENSAJES_ENVIO, type CtxEnvio, type ResultadoEnvio, type ResultadoWhatsapp } from "@/lib/plantillas/envio";
 import { asegurarPlantillaTestimonio, TESTIMONIO_INVITACION_INICIAL } from "@/lib/plantillas/semillas";
+import { sitioDelWorkspace } from "@/lib/presupuestos/sitio";
 import { TESTIMONIO_FORM_SEGMENT } from "@/lib/website/constants";
 import { AVISO_TABLAS_TESTIMONIOS, esCheckViolado, esTablaFaltante } from "./dominio";
 import { crearInvitacion, hashDeTokenDeInvitacion, MENSAJE_FICHA_AJENA, MENSAJE_SIN_SITIO } from "./invitaciones";
@@ -28,6 +29,7 @@ export const MENSAJES_PEDIDO = {
   sinCanal: "Este cliente no tiene correo ni un teléfono válido para WhatsApp: cargá uno para pedirle el testimonio.",
   invitacionVencida: "Ese pedido ya no sirve. Volvé a tocar «Pedir testimonio».",
   falla: "No pudimos preparar el pedido. Probá de nuevo.",
+  repetido: "Ese pedido ya se estaba mandando: no mandamos otro.",
 } as const;
 
 /** Marca con la que queda el enlace personal en el historial de mensajes. */
@@ -63,12 +65,14 @@ export function canalesDelPedido(destino: ContextoMensaje["destino"]): CanalesDe
  * crea apagada si falta) y `[link_testimonio]` ya reemplazado en `contexto` (con la marca o con el
  * enlace real). Si la plantilla quedó con variables que no sirven, sale el texto inicial y
  * `templateId` queda en null. Null si ni así se pueden armar. Lo usan el pedido a mano y el automático.
+ * Con `soloLeer` (la vista previa) no crea la plantilla que falta: el texto es el mismo.
  */
 export async function textosDelCorreo(
   workspaceId: string,
   contexto: ContextoMensaje,
+  soloLeer = false,
 ): Promise<{ templateId: string | null; asunto: string; cuerpo: string } | null> {
-  await asegurarPlantillaTestimonio(workspaceId);
+  if (!soloLeer) await asegurarPlantillaTestimonio(workspaceId);
   const plantilla = await prisma.fotofficeMessageTemplate.findFirst({
     where: { workspaceId, systemKey: "TESTIMONIO_INVITACION", channel: "EMAIL", archivedAt: null },
     select: { id: true, subject: true, body: true },
@@ -105,10 +109,17 @@ async function proyectoDelCliente(workspaceId: string, clientId: string, proyect
   return p ? { nombre: p.name } : null;
 }
 
-export async function prepararPedidoTestimonio(
-  ctx: CtxEnvio,
-  datos: { clientId: string; proyectoId?: string | null },
-): Promise<PedidoPreparado | Falla> {
+/** Los textos de cada canal, con `MARCA_ENLACE` en lugar del enlace. Todavía no hay invitación. */
+type PedidoArmado = {
+  ok: true;
+  contexto: ContextoMensaje;
+  proyecto: { nombre: string } | null;
+  canales: CanalesDelPedido;
+  correo: PedidoPreparado["correo"];
+  whatsapp: PedidoPreparado["whatsapp"];
+};
+
+async function armarPedido(ctx: CtxEnvio, datos: { clientId: string; proyectoId?: string | null }, soloLeer: boolean): Promise<PedidoArmado | Falla> {
   const contexto = await contextoDe(ctx.workspaceId, "CLIENTE", datos.clientId, usuarioDe(ctx));
   if (!contexto) return { ok: false, error: MENSAJES_ENVIO.noEncontrado };
   const proyecto = datos.proyectoId ? await proyectoDelCliente(ctx.workspaceId, datos.clientId, datos.proyectoId) : null;
@@ -125,7 +136,7 @@ export async function prepararPedidoTestimonio(
   if (canales.correo) {
     let t: Awaited<ReturnType<typeof textosDelCorreo>>;
     try {
-      t = await textosDelCorreo(ctx.workspaceId, conMarca);
+      t = await textosDelCorreo(ctx.workspaceId, conMarca, soloLeer);
     } catch (err) {
       // Sin el SQL de Testimonios aplicado, el CHECK viejo de plantillas rechaza el tipo TESTIMONIO.
       if (esTablaFaltante(err) || esCheckViolado(err)) return { ok: false, error: AVISO_TABLAS_TESTIMONIOS };
@@ -141,6 +152,44 @@ export async function prepararPedidoTestimonio(
   }
 
   if (!correo && !whatsapp) return { ok: false, error: MENSAJES_PEDIDO.falla };
+  return { ok: true, contexto, proyecto, canales, correo, whatsapp };
+}
+
+/**
+ * El correo que saldría, con el enlace personal tapado y sin escribir nada: ni invitación, ni
+ * plantilla. Lo usa el conector para mostrarlo antes de mandarlo. `correo` es null si no hay adónde.
+ */
+export async function vistaPreviaPedidoTestimonio(
+  ctx: CtxEnvio,
+  datos: { clientId: string; proyectoId?: string | null },
+): Promise<{ ok: true; nombre: string | null; proyecto: string | null; correo: { destino: string; asunto: string; cuerpo: string } | null } | Falla> {
+  const armado = await armarPedido(ctx, datos, true);
+  if (!armado.ok) return armado;
+  const sitio = await sitioDelWorkspace(ctx.workspaceId);
+  if (!sitio?.slug && !sitio?.customDomain) return { ok: false, error: MENSAJE_SIN_SITIO };
+  const tapado = (t: string) => t.split(MARCA_ENLACE).join(ENLACE_TAPADO);
+  const { correo, contexto, proyecto } = armado;
+  return {
+    ok: true,
+    nombre: contexto.variables.persona.nombreCompleto,
+    proyecto: proyecto?.nombre ?? null,
+    correo: correo && { destino: correo.destino, asunto: tapado(correo.asunto), cuerpo: tapado(correo.cuerpo) },
+  };
+}
+
+/**
+ * Con `claveIdempotencia` (el conector) nace una invitación propia de esa confirmación: si la misma
+ * confirmación llega dos veces, la segunda choca con el único de la base y no manda nada.
+ */
+export async function prepararPedidoTestimonio(
+  ctx: CtxEnvio,
+  datos: { clientId: string; proyectoId?: string | null },
+  claveIdempotencia: string | null = null,
+): Promise<PedidoPreparado | Falla> {
+  const armado = await armarPedido(ctx, datos, false);
+  if (!armado.ok) return armado;
+  const { contexto, proyecto, canales } = armado;
+  let { correo, whatsapp } = armado;
 
   let invitacion: { invitacionId: string; enlace: string };
   try {
@@ -152,10 +201,12 @@ export async function prepararPedidoTestimonio(
       detalleSugerido: proyecto?.nombre ?? null,
       userId: ctx.userId,
       // Un pedido que se abrió y se canceló no deja una invitación por clic: se reusa con token nuevo.
-      reusarSinEnviar: true,
+      reusarSinEnviar: claveIdempotencia === null,
+      claveIdempotencia,
     });
   } catch (err) {
     if (esTablaFaltante(err)) return { ok: false, error: AVISO_TABLAS_TESTIMONIOS };
+    if (claveIdempotencia && (err as { code?: unknown })?.code === "P2002") return { ok: false, error: MENSAJES_PEDIDO.repetido };
     const m = (err as { message?: unknown })?.message;
     if (m === MENSAJE_SIN_SITIO || m === MENSAJE_FICHA_AJENA) return { ok: false, error: m };
     console.error("[testimonios] no se pudo crear la invitación", { codigo: (err as { code?: unknown })?.code ?? "desconocido" });

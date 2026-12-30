@@ -7,19 +7,14 @@ import { requireActiveWorkspace } from "@/lib/workspace";
 import { getModuleLevel } from "@/lib/permissions/module-access";
 import { hasLevel } from "@/lib/permissions/levels";
 import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
-import { sendAndLogEmail } from "@/lib/communications/send-and-log";
-import { parseMessageForm, readyToSend } from "@/lib/mailing/message-form";
-import { buildCustomEmail } from "@/lib/mailing/custom-email";
-import { loadMailingContext } from "@/lib/mailing/context";
-import { MAILING_TEST_TEMPLATE_KEY } from "@/lib/mailing/constants";
+import { parseMessageForm } from "@/lib/mailing/message-form";
+import { sendMessageTrial } from "@/lib/mailing/message-trial";
 import {
-  MESSAGE_TOPIC,
   approveMessage,
   backToDraft,
   createDraft,
   deleteDraft,
   getMessage,
-  linkedPostWarningFor,
   saveDraft,
   submitMessage,
 } from "@/lib/mailing/messages";
@@ -111,30 +106,8 @@ export async function testMessageAction(formData: FormData): Promise<void> {
   const id = idDe(formData);
   const m = await getMessage(workspace.id, id);
   if (!m) volver(LISTA, { error: "Esa campaña no existe." });
-  const falta = readyToSend(m);
-  if (falta) volver(editor(id), { error: `${falta} Guardá el borrador y probá de nuevo.` });
-  const persona = await prisma.user.findUnique({ where: { id: user.id }, select: { email: true, name: true } });
-  const to = persona?.email?.trim();
-  if (!to) volver(editor(id), { error: "Tu usuario no tiene correo cargado." });
-  const ctx = await loadMailingContext(workspace.id);
-  if (!ctx.unsubscribe) volver(editor(id), { error: "Falta configuración del sistema para el enlace de baja." });
-  const body = buildCustomEmail({
-    brand: ctx.brand,
-    content: m,
-    vars: { nombre: persona?.name?.trim().split(/\s+/)[0] ?? null, institucion: ctx.brand.name },
-    signature: ctx.signature,
-    footer: { reason: ctx.reason, unsubscribeUrl: ctx.unsubscribe(to, MESSAGE_TOPIC).pageUrl },
-  });
-  const salida = await sendAndLogEmail({
-    to,
-    templateKey: MAILING_TEST_TEMPLATE_KEY,
-    body: { ...body, subject: `[Prueba] ${body.subject}` },
-    userId: user.id,
-    workspaceId: workspace.id,
-  });
-  if (salida.status !== "SENT") volver(editor(id), { error: "No se pudo enviar la prueba. Quedó registrado para revisarlo." });
-  // La prueba sale igual, pero avisando si el botón lleva a un artículo que todavía no se ve.
-  const aviso = await linkedPostWarningFor(workspace.id, m, new Date(), { test: true }).catch(() => null);
-  const listo = `Te mandamos la prueba a ${to} con lo último que guardaste.`;
-  volver(editor(id), aviso ? { ok: listo, aviso } : { ok: listo });
+  const r = await sendMessageTrial(workspace.id, m, user.id);
+  if (!r.ok) volver(editor(id), { error: r.error });
+  const listo = `Te mandamos la prueba a ${r.to} con lo último que guardaste.`;
+  volver(editor(id), r.aviso ? { ok: listo, aviso: r.aviso } : { ok: listo });
 }

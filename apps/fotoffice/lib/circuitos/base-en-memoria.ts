@@ -120,6 +120,15 @@ const TABLAS = [
   "fotofficeConectorAjustes", "fotofficeConectorPersona", "fotofficeConectorConexion", "fotofficeConectorRegistro",
   // Coberturas de una institución (el conector busca, muestra e invita).
   "coverage", "coverageRole", "coverageAssignment", "coverageApplication", "coverageCall", "coverageEvent", "coverageCollaboratorProfile",
+  // Caja y facturación (el conector): pases, conteos de billetes, comprobantes, perfil fiscal, ventas y el tope del monotributo.
+  "cashTransfer", "cashCount", "fotofficeInvoice", "fotofficeFiscalProfile", "fotofficeArcaCredential", "sale", "fotofficeInformesAjustes",
+  // Sitio web desde el conector: blog, portfolio y visitas.
+  "blogTag", "blogPostTag", "blogAuthor", "fotofficeTrabajoFoto", "fotofficeSitioVisita", "fotofficeWorkspaceWebsite",
+  // Correo a socios: campañas libres, sus envíos y las bajas (el conector las prepara y las manda).
+  "fotofficeMailingMessage", "fotofficeMailingSettings", "fotofficeEmailCampaign", "fotofficeEmailDelivery", "fotofficeEmailOptOut",
+  "fotofficeWorkspaceDomain", "memberCategory",
+  // Equipo, digitalización y cursos (el conector): comisiones de venta, descargas de videos y cursos con sus inscriptos.
+  "fotofficeComisionVendedor", "fotofficeComisionProducto", "digitalizacionDescarga", "course", "courseInstance", "courseEnrollment",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -476,6 +485,19 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     clientId: null, proyectoId: null, correo: null, nombreSugerido: null, detalleSugerido: null, estado: "ENVIADA", canal: null,
     enviadaAt: new Date(), respondidaAt: null, claveIdempotencia: null, createdByUserId: null,
   }),
+  fotofficeMailingMessage: () => ({
+    imageUrl: null, ctaLabel: null, ctaUrl: null, categoryIds: [], specialties: [], status: "DRAFT", scheduledAt: null, createdByUserId: null,
+    approvalRequestedAt: null, approvedByUserId: null, approvedAt: null, campaignId: null, sentAt: null, createdAt: new Date(), updatedAt: new Date(),
+  }),
+  fotofficeMailingSettings: () => ({ bulkEnabled: false, weeklyBlogDigest: false, requireApproval: false }),
+  fotofficeEmailCampaign: () => ({
+    status: "SENDING", recipientsTotal: 0, sentCount: 0, failedCount: 0, optedOutCount: 0, messageId: null, createdAt: new Date(), finishedAt: null,
+  }),
+  fotofficeEmailDelivery: () => ({
+    memberId: null, firstName: null, status: "PENDING", claimedAt: null, resendId: null, error: null, sentAt: null, deliveredAt: null,
+    openedAt: null, clickedAt: null, bouncedAt: null, complainedAt: null, createdAt: new Date(),
+  }),
+  memberCategory: () => ({ isActive: true, order: 0 }),
   fotofficeTestimonioAjustes: () => ({ automaticoEncendido: false, diasDespues: 7, encendidoAt: null, avisarAlEquipo: true, updatedAt: new Date() }),
 };
 
@@ -535,6 +557,7 @@ export function crearBaseEnMemoria() {
           if (op === "startsWith") return String(v).startsWith(String(x));
           // Como Prisma en una columna de lista (`String[]`): `{ has: x }` = la lista contiene x.
           if (op === "has") return Array.isArray(v) && v.some((y) => igual(y, x));
+          if (op === "hasSome") return Array.isArray(v) && (x as unknown[]).some((y) => v.some((w) => igual(w, y)));
           if (op === "contains") {
             const a = String(v), b = String(x);
             return c.mode === "insensitive" ? a.toLowerCase().includes(b.toLowerCase()) : a.includes(b);
@@ -765,6 +788,10 @@ export function crearBaseEnMemoria() {
       { columnas: ["claveIdempotencia"], aplica: (f) => f.claveIdempotencia !== null && f.claveIdempotencia !== undefined },
     ],
     fotofficeTestimonioAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeMailingSettings: [{ columnas: ["workspaceId"] }],
+    fotofficeEmailCampaign: [{ columnas: ["dedupeKey"] }],
+    fotofficeEmailDelivery: [{ columnas: ["campaignId", "email"] }],
+    fotofficeEmailOptOut: [{ columnas: ["workspaceId", "email", "topic"] }],
     fotofficeWaMensaje: [
       { columnas: ["workspaceId", "waMessageId"], aplica: (f) => f.waMessageId !== null && f.waMessageId !== undefined },
       { columnas: ["chatId", "clientToken"], aplica: (f) => f.clientToken !== null && f.clientToken !== undefined },
@@ -815,6 +842,11 @@ export function crearBaseEnMemoria() {
         const f = ordenar(datos[tabla].filter((x) => cumple(x, a.where)), a.orderBy)[0];
         return f ? elegir(f, a.select) : null;
       },
+      findFirstOrThrow: async (a: { where?: Where; select?: Record<string, boolean> } = {}) => {
+        const f = datos[tabla].find((x) => cumple(x, a.where));
+        if (!f) throw Object.assign(new Error("No record was found"), { code: "P2025" });
+        return elegir(f, a.select);
+      },
       findMany: async (a: { where?: Where; select?: Record<string, boolean>; orderBy?: Orden | Orden[]; take?: number; skip?: number } = {}) =>
         ordenar(datos[tabla].filter((x) => cumple(x, a.where)), a.orderBy).slice(a.skip ?? 0, (a.skip ?? 0) + (a.take ?? Infinity)).map((x) => elegir(x, a.select)),
       count: async (a: { where?: Where } = {}) => datos[tabla].filter((x) => cumple(x, a.where)).length,
@@ -850,13 +882,18 @@ export function crearBaseEnMemoria() {
         verificarUnicidad(tabla, f);
         return elegir(f, a.select);
       },
-      /** Mínimo: agrupa por columnas y sólo admite `_count: true` o `{ _all: true }` (cantidad de filas por grupo). */
-      groupBy: async (a: { by: string[]; where?: Where; _count?: true | { _all: true }; _sum?: Record<string, true> }) => {
+      /** Mínimo: agrupa por columnas; `_count` es `true`, `{ _all: true }` o `{ columna: true }` (las filas donde no es null). */
+      groupBy: async (a: { by: string[]; where?: Where; _count?: true | Record<string, true>; _sum?: Record<string, true> }) => {
         const grupos = new Map<string, Fila>();
+        const columnas = typeof a._count === "object" ? Object.keys(a._count).filter((c) => c !== "_all") : [];
+        const noNulas = new Map<string, Record<string, number>>();
         for (const x of datos[tabla].filter((f) => cumple(f, a.where))) {
           const clave = JSON.stringify(a.by.map((c) => x[c] ?? null));
           const g = grupos.get(clave) ?? { ...Object.fromEntries(a.by.map((c) => [c, x[c] ?? null])), _count: 0 };
           g._count = (g._count as number) + 1;
+          const nn = noNulas.get(clave) ?? Object.fromEntries(columnas.map((c) => [c, 0]));
+          for (const c of columnas) if (x[c] !== null && x[c] !== undefined) nn[c]! += 1;
+          noNulas.set(clave, nn);
           if (a._sum) {
             const suma = (g._sum ?? {}) as Record<string, number>;
             for (const c of Object.keys(a._sum)) suma[c] = (suma[c] ?? 0) + Number(x[c] ?? 0);
@@ -865,7 +902,7 @@ export function crearBaseEnMemoria() {
           grupos.set(clave, g);
         }
         // Como Prisma: `_count: true` da un número; `_count: { _all: true }`, un objeto.
-        return [...grupos.values()].map((g) => (typeof a._count === "object" ? { ...g, _count: { _all: g._count } } : g));
+        return [...grupos.entries()].map(([k, g]) => (typeof a._count === "object" ? { ...g, _count: { ...(a._count._all ? { _all: g._count } : {}), ...noNulas.get(k) } } : g));
       },
       /** Mínimo: sólo `_max` de columnas numéricas (null si no hay filas). */
       /** Mínimo: `_max` y `_sum` de columnas numéricas (null si no hay filas, como Prisma). */
