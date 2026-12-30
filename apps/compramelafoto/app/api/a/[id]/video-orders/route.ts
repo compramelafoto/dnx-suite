@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createPreference } from "@/lib/mercadopago";
 import { resolveAlbumOrderMercadoPagoCredentials } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
+import { avisarCompraSinCobro, COMPRA_SIN_COBRO_ERROR } from "@/lib/mercadopago/aviso-compra-sin-cobro";
 import { resolveClientMarketplaceFeePercent } from "@/lib/pricing/client-price";
 import { isAlbumOpenByLink } from "@/lib/album-helpers";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
@@ -157,8 +158,19 @@ export async function POST(
       eventId: album.eventId ?? null,
     });
     if (!mpCreds.ok) {
+      await avisarCompraSinCobro({
+        albumId,
+        photographerUserId: album.userId ?? null,
+        eventId: album.eventId ?? null,
+        code: mpCreds.code,
+        buyer: {
+          email: buyerEmail,
+          name: body?.buyerName ? String(body.buyerName) : null,
+          phone: buyerPhone,
+        },
+      });
       return NextResponse.json(
-        { error: mpCreds.error || "El vendedor todavía no conectó Mercado Pago", code: mpCreds.code },
+        { error: COMPRA_SIN_COBRO_ERROR, code: mpCreds.code },
         { status: 409 }
       );
     }
