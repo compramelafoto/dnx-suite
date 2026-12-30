@@ -232,7 +232,7 @@ Diferencias esperadas: pedidos de más de 60 días; entregados de un lote abiert
 ### Tarea 7: revisar y publicar
 
 - [ ] **Paso 1:** correr `test:imprimir-y-entregar`, `test:lotes-impresion`, `test:embudo-escolar`, `test:produccion-escolar`, `test:entrega-qr` y el control de estilo de los archivos tocados.
-- [ ] **Paso 2:** abrir el PR y esperar los controles de GitHub (ahí corre el control de tipos). **No fusionar sin el sí de Daniel.**
+- [ ] **Paso 2:** abrir el PR y esperar los controles de GitHub (ahí corre el control de tipos). La descripción lleva la línea «Bot: no cambia: pantalla en prueba, visible sólo en una cuenta», que exige el control `guia-del-bot`. **No fusionar sin el sí de Daniel.**
 - [ ] **Paso 3:** publicado, y con el sí de Daniel para ese cambio en producción, crear el ajuste `clf_imprimir_y_entregar_access` con su número de usuario.
 - [ ] **Paso 4:** abrir la comparación en su cuenta. Investigar cada diferencia sin explicar; revisar también si algún pedido de prueba se colaba en «mandar todo».
 - [ ] **Paso 5:** Daniel la usa para mirar. La etapa 2 se planifica recién cuando no queden diferencias sin explicar y la apruebe.
