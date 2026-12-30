@@ -1,5 +1,6 @@
 import {
   ArrowDownToLine,
+  Bot,
   Calculator,
   ClipboardList,
   FileText,
@@ -103,6 +104,13 @@ export function itemsInstitucion({
       label: "Telegram",
       description: "Avisos y aprobaciones por Telegram.",
       icon: Send,
+      activeMatch: "under",
+    },
+    {
+      href: "/workspace/configuracion/claude",
+      label: "Claude",
+      description: "Quiénes del equipo pueden usar FOTOFFICE desde Claude y qué cambió cada uno.",
+      icon: Bot,
       activeMatch: "under",
     },
     {

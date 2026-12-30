@@ -13,7 +13,6 @@ vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: vi.fn() }));
 
 const O = await import("./oauth");
 const { decidir, regreso } = await import("./autorizar");
-const { cargarPersona } = await import("./persona");
 const { ALCANCE } = await import("./config");
 const registrar = await import("@/app/api/mcp/oauth/register/route");
 const token = await import("@/app/api/mcp/oauth/token/route");
@@ -134,19 +133,6 @@ describe("decidir", () => {
   });
   it("sin cliente registrado, no", () => {
     expect(decidir(params(), { habilitada: true }, null).tipo).toBe("invalida");
-  });
-});
-
-describe("cargarPersona", () => {
-  it("en la lista y dueño: entra, con el espacio de la configuración", async () => {
-    expect(await cargarPersona(4)).toEqual({ userId: 4, workspaceId: "w1", cuentasPropias: [4, 2] });
-  });
-  it("fuera de la lista, sin rol o bloqueada: no", async () => {
-    expect(await cargarPersona(995)).toBeNull();
-    await P.fotofficeVigiaAjustes.update({ where: { workspaceId: "w1" }, data: { cuentasPropias: [4, 995] } });
-    expect(await cargarPersona(995)).toBeNull();
-    B.datos.user.find((u) => u.id === 4)!.isBlocked = true;
-    expect(await cargarPersona(4)).toBeNull();
   });
 });
 

@@ -8002,6 +8002,10 @@ model Workspace {
   fotofficeVigiaAjustes          FotofficeVigiaAjustes?
   fotofficeVigiaAvisos           FotofficeVigiaAviso[]
   fotofficePropuestas            FotofficePropuesta[]
+  fotofficeConectorAjustes       FotofficeConectorAjustes?
+  fotofficeConectorPersonas      FotofficeConectorPersona[]
+  fotofficeConectorConexiones    FotofficeConectorConexion[]
+  fotofficeConectorRegistros     FotofficeConectorRegistro[]
   fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
   fotofficeRolesEquipo           FotofficeRolEquipo[]
   fotofficeTarjetasAjustes       FotofficeTarjetasAjustes?
@@ -31983,6 +31987,59 @@ model FotofficeVigiaAjustes {
   updatedAt      DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Conector de FOTOFFICE para Claude: el interruptor del estudio (lo cambia dueño o administrador).
+model FotofficeConectorAjustes {
+  workspaceId String   @unique
+  encendido   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Quiénes del equipo pueden usar Claude. Dueño y administradores no necesitan fila.
+model FotofficeConectorPersona {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// User.id, sin relación.
+  userId      Int
+  habilitada  Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+/// Con qué estudio trabaja cada conexión de Claude (programa + persona). Las tablas McpOAuth* son
+/// compartidas con otras aplicaciones y no saben de estudios.
+model FotofficeConectorConexion {
+  id          String   @id @default(cuid())
+  /// McpOAuthClient.id y User.id, sin relación.
+  clientId    String
+  userId      Int
+  workspaceId String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, userId])
+  @@index([workspaceId])
+}
+
+/// Qué cambió cada persona desde Claude. Las consultas no se registran.
+model FotofficeConectorRegistro {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      Int
+  herramienta String
+  detalle     String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }
 
 /// Un aviso ya mandado (o reservado): la clave única impide repetirlo aunque corran dos tareas a la vez.

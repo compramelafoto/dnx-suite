@@ -7,10 +7,10 @@ import { chatsEnEspera, nombresDeChats, parecenCerrados, type EnEspera } from "@
 import { propuestasPendientes } from "@/lib/vigia/propuestas";
 import { cuando } from "@/lib/vigia/tarjetas";
 import { ajeno, AVISO_AJENO, enlaceChat, error, fechaYHora, limpio, marcaDeChat, ok, TOPE, type CtxConector, type Registrar } from "./comun";
+import { limite, saltear, SOLO_LEE, tramo } from "./pasos";
 
-/** Herramientas de sólo lectura del conector: nada de lo que hay acá escribe en la base. */
+/** Bandeja, lectura: nada de lo que hay acá escribe en la base. */
 
-const SOLO_LEE = { readOnlyHint: true, openWorldHint: false } as const;
 const HORA_MS = 3_600_000;
 const MENSAJES = 40;
 const LARGO_MENSAJE = 1000;
@@ -30,12 +30,8 @@ function renglon(c: EnEspera, ahora: Date, de: (u: number | null) => string): st
   return `- ${ajeno(c.nombre)} · ${espera} · ${quien} · ${plazo} · chat_id ${c.id}${c.resumen ? ` · ${ajeno(c.resumen)}` : ""}`;
 }
 
-const limite = z.number().int().min(1).max(TOPE).default(20).describe(`Cuántas filas (hasta ${TOPE})`);
-const saltear = z.number().int().min(0).default(0).describe("Cuántas filas saltear, para ver las siguientes");
-const tramo = (total: number, cuantos: number, desde: number) => (total > cuantos ? `, muestro de la ${desde + 1} a la ${Math.min(desde + cuantos, total)} (con saltear ves las demás)` : "");
-
 export function registrarLectura(tool: Registrar, ctx: CtxConector): void {
-  const { workspaceId, cuentasPropias } = ctx.persona;
+  const { workspaceId, cuentasPropias, vigia } = ctx.persona;
 
   tool("que_necesita_atencion", {
     title: "Qué necesita atención",
@@ -63,7 +59,7 @@ export function registrarLectura(tool: Registrar, ctx: CtxConector): void {
       `Esperan respuesta y todavía se les puede escribir: ${vivos.length} (tuyos ${mios.length}, del equipo ${vivos.length - mios.length - libres.length}, sin responsable ${libres.length}).`,
       `Para llamar o contactar de nuevo, porque pasaron más de 24 horas: ${chats.filter((c) => !abierta(c, ahora) && !cerrados.has(c.id)).length} (ver personas_para_contactar).`,
       ...(cerrados.size > 0 ? [`Parecen cerrados y conviene revisar: ${cerrados.size} (ver chats_pendientes, parecen_cerrados).`] : []),
-      `Respuestas listas para que las apruebes: ${propuestas.length}.`,
+      ...(vigia ? [`Respuestas listas para que las apruebes: ${propuestas.length}.`] : []),
       ...(porCerrar.length > 0 ? ["", "Se pierden en menos de 3 horas:", ...porCerrar.slice(0, 10).map((c) => renglon(c, ahora, de))] : []),
       ...(mios.length > 0 ? ["", "Tuyos, primero el que más espera:", ...mios.slice(0, 10).map((c) => renglon(c, ahora, de))] : []),
       ...(recordatorios.length > 0 ? ["", "Recordatorios vencidos:", ...recordatorios.map((r) => `- ${limpio(r.title)} (${fechaYHora(r.dueAt!)})`)] : []),
@@ -107,7 +103,7 @@ export function registrarLectura(tool: Registrar, ctx: CtxConector): void {
 
   tool("ver_chat", {
     title: "Ver un chat",
-    description: `Los últimos ${MENSAJES} mensajes de un chat, con las notas del equipo. Leelo siempre antes de proponer una respuesta.`,
+    description: `Los últimos ${MENSAJES} mensajes de un chat, con las notas del equipo. Leelo siempre antes de preparar o mandar una respuesta.`,
     inputSchema: { chat_id: z.string().min(1).max(60) },
     annotations: SOLO_LEE,
   }, async ({ chat_id }) => {
@@ -133,7 +129,7 @@ export function registrarLectura(tool: Registrar, ctx: CtxConector): void {
       `Chat con ${ajeno(nombres.get(chat.id)!)} · ${chat.estado === "RESUELTO" ? "resuelto" : chat.estado === "BOT" ? "lo atiende el bot" : "lo atiende una persona"} · ${de(chat.asignadoUserId)}`,
       cierre && cierre.getTime() > ahora.getTime() ? `Se le puede escribir hasta ${cuando(cierre, ahora)}.` : "Pasaron más de 24 horas: no se le puede escribir texto libre, hay que llamarlo.",
       enlaceChat(chat.id),
-      `Para proponer una respuesta, usá esta marca en visto: ${marcaDeChat(chat)}`, "",
+      `Para preparar o mandar una respuesta, usá esta marca en visto: ${marcaDeChat(chat)}`, "",
       ...mensajes.reverse().map((m) => {
         const texto = (m.texto ?? "").slice(0, LARGO_MENSAJE) || `(${m.tipo.toLowerCase()})`;
         return `[${fechaYHora(m.createdAt)}] ${quien(m)}${m.estadoEnvio === "FALLO" ? " (no se pudo enviar)" : ""}: ${ajeno(texto)}`;
@@ -141,9 +137,12 @@ export function registrarLectura(tool: Registrar, ctx: CtxConector): void {
     ].join("\n"));
   });
 
+  // Las propuestas viven en el Telegram y en «Mi día» de quien recibe los avisos del vigía.
+  if (!vigia) return;
+
   tool("ver_propuestas", {
     title: "Respuestas para aprobar",
-    description: "Las respuestas preparadas que esperan la aprobación de la persona en Telegram o en «Mi día». Desde acá no se pueden aprobar ni enviar.",
+    description: "Las respuestas preparadas que esperan la aprobación de la persona en Telegram o en «Mi día». Se aprueban ahí, no desde acá.",
     inputSchema: {},
     annotations: SOLO_LEE,
   }, async () => {

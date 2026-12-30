@@ -96,10 +96,10 @@ export async function renovar(p: { refreshToken: string; clientId: string }, aho
   return anulado.count === 1 ? emitir(t.clientId, t.userId, ahora) : NO_VALE;
 }
 
-export async function leerAcceso(token: string, ahora: Date): Promise<{ userId: number; tokenId: string } | null> {
+export async function leerAcceso(token: string, ahora: Date): Promise<{ userId: number; clientId: string; tokenId: string } | null> {
   if (!token.startsWith(PREFIJO_TOKEN)) return null;
   const t = await prisma.mcpOAuthToken.findUnique({ where: { accessHash: hashOpaqueToken(token) } });
   if (!t || t.revokedAt || t.accessExpiresAt.getTime() < ahora.getTime()) return null;
   await prisma.mcpOAuthToken.updateMany({ where: { id: t.id }, data: { lastUsedAt: ahora } });
-  return { userId: t.userId, tokenId: t.id };
+  return { userId: t.userId, clientId: t.clientId, tokenId: t.id };
 }
