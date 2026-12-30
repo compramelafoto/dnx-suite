@@ -23,6 +23,10 @@ async function yaAnotado(workspaceId: string, sourceRef: string): Promise<Result
   return m ? { ok: true, id: m.id, creado: false } : null;
 }
 
+/** Si con esa clave ya se anotó un movimiento o un pase. */
+export const claveYaUsada = async (workspaceId: string, clave: string): Promise<boolean> =>
+  (await yaAnotado(workspaceId, clave)) !== null || (await yaAnotado(workspaceId, refDeSalida(clave))) !== null;
+
 export async function cargarMovimiento(
   ctx: CtxCarga & { userLabel: string },
   v: MovementFormValues,

@@ -112,6 +112,9 @@ describe("preparar una factura", () => {
     const { texto } = await usar("preparar_factura", { pedido_id: "pedemp" });
     expect(texto).toContain("CUIT");
     expect(texto).toContain("no tiene documento cargado");
+    // Sin documento, la pantalla la emite a consumidor final: por eso no es algo que la trabe.
+    expect(texto).toContain("Comprador: Consumidor final sin identificar\n");
+    expect(texto).toContain("No falta ningún dato fiscal");
     B.datos.fotofficeArcaCredential[0]!.certExpiresAt = new Date("2026-01-01T00:00:00Z");
     expect((await usar("preparar_factura", { pedido_id: "ped" })).texto).toContain("vencido");
     B.datos.fotofficeFiscalProfile = [];

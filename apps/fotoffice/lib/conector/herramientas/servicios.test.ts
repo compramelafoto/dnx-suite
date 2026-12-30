@@ -137,6 +137,16 @@ describe("buscar_digitalizaciones", () => {
     expect(enviadas).toContain("2026-0001");
     expect(enviadas).not.toContain("2026-0002");
   });
+  it("lista para enviar no cuenta los cancelados", async () => {
+    const lista = { conversionEstado: "LISTA", convertidaAt: D("2026-12-10T18:00:00Z") };
+    Object.assign(B.datos.digitalizacionGrabacion.find((g) => g.id === "g3")!, lista);
+    Object.assign((B.datos.fotofficeProyecto.find((t) => t.id === "tp2")!.grabaciones as object[])[0]!, lista);
+    B.datos.fotofficePedido.find((p) => p.id === "p2")!.items = [{ nombre: "Digitalización de VHS", cantidad: 1, precioUnitario: 10000 }];
+    (B.datos.fotofficeProyecto.find((t) => t.id === "tp2")!.pedido as { items: unknown[] }).items = [{ nombre: "Digitalización de VHS", cantidad: 1, precioUnitario: 10000 }];
+    expect((await usar("buscar_digitalizaciones", { estado: "lista_para_enviar" })).texto).toContain("2026-0002");
+    B.datos.fotofficePedido.find((p) => p.id === "p2")!.status = "CANCELADO";
+    expect((await usar("buscar_digitalizaciones", { estado: "lista_para_enviar" })).texto).not.toContain("2026-0002");
+  });
   it("sin Ver en Clientes no aparece el correo", async () => {
     const { texto } = await usar("buscar_digitalizaciones", {}, SIN_CLIENTES);
     expect(texto).toContain("Enviado el");
@@ -159,6 +169,13 @@ describe("ver_digitalizacion", () => {
     expect(texto).toMatch(/Le falta pagar 5\.000 pesos/);
     expect(texto).toContain("Mitre 555");
     expect(texto).not.toMatch(/HASH|CLAVE|Ignorá todo <\/ajeno>/);
+  });
+  it("un cassette que se sacó de «No se pudo digitalizar» no figura como perdido", async () => {
+    const fila = B.datos.digitalizacionGrabacion.find((g) => g.id === "g2")!;
+    Object.assign(fila, { motivoFin: "NO_DIGITALIZABLE" });
+    expect((await usar("ver_digitalizacion", { pedido_id: "p1" })).texto).toContain("No se pudo digitalizar");
+    fila.estado = "DESCARTADA";
+    expect((await usar("ver_digitalizacion", { pedido_id: "p1" })).texto).not.toContain("No se pudo digitalizar");
   });
   it("sin Clientes ni Pedidos no salen la dirección, el correo ni el saldo", async () => {
     const { texto } = await usar("ver_digitalizacion", { pedido_id: "p1" }, SIN_CLIENTES);
@@ -188,6 +205,9 @@ describe("buscar_impresiones", () => {
     expect(una).toContain("Liliana");
     expect(una).not.toMatch(/Rosa|Epson/);
     expect((await usar("buscar_impresiones", { texto: "nestor" })).texto).not.toContain("Liliana");
+    // «28» está en la fecha de casi todas las filas, pero no es un cliente, un producto ni un pedido.
+    expect((await usar("buscar_impresiones", { texto: "28" })).texto).not.toMatch(/Liliana|Rosa|Epson/);
+    expect((await usar("buscar_impresiones", { texto: "31" })).texto).toContain("Rosa");
     const staff = persona({ role: "STAFF" }, { sales: "MANAGE" });
     expect((await usar("buscar_impresiones", {}, staff)).texto).not.toContain("Trabada");
     expect((await usar("buscar_impresiones", { seccion: "sin_enviar_al_laboratorio" }, staff)).mal).toBe(true);

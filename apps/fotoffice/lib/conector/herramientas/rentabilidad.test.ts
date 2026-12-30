@@ -96,6 +96,7 @@ describe("ganancia_por_evento", () => {
     expect(renglonDe(t, "Boda a")).toMatch(/\$ 500\.000.*\$ 200\.000.*\$ 300\.000 \(60 %\)/);
     expect(renglonDe(t, "Boda b")).toContain("sin costos cargados");
     expect(t).toContain("1 no tiene ningún costo cargado");
+    expect(t).toContain("no incluyen el costo de catálogo");
     for (const x of ["Entrega", "Boda c", "Boda cancelada", "Boda ajeno"]) expect(t).not.toContain(x);
   });
   it("otro período, varios meses, orden y búsqueda", async () => {
@@ -146,6 +147,7 @@ describe("ganancia_por_producto", () => {
     expect(renglonDe(t, "Producto p3")).toContain("sin costo cargado");
     expect(renglonDe(t, "Producto p2")).toBe("");
     expect(t).toMatch(/Vendido \$ 19\.000,00/);
+    expect(t).toContain("descuentos generales del mostrador");
     expect(await bien("ganancia_por_producto", { periodo: "2026-01..2026-01" })).toContain("No se vendió");
   });
 });

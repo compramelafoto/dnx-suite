@@ -95,7 +95,7 @@ export function registrarServicios(tool: Registrar, ctx: CtxConector): void {
       const [todos, ajustes] = await Promise.all([pedidosConGrabaciones(), leerAjustes(workspaceId)]);
       const ids = todos.filter((p) => !texto || contiene(`${p.number} ${nombreCliente(p.client) ?? ""}`, texto)).map((p) => p.id);
       const cortada = estado !== undefined && ids.length > TOPE_POR_ESTADO;
-      const elegidos = estado ? (await resumenes(ids.slice(0, TOPE_POR_ESTADO))).filter((r) => ESTADOS[estado].includes(estadoDe(r, ahora))) : null;
+      const elegidos = estado ? (await resumenes(ids.slice(0, TOPE_POR_ESTADO))).filter((r) => ESTADOS[estado].includes(estadoDe(r, ahora)) && (estado !== "lista_para_enviar" || (!r.cancelado && r.cassettes.faltan === 0))) : null;
       const total = elegidos?.length ?? ids.length;
       const aviso = cortada ? ` Revisé sólo los ${TOPE_POR_ESTADO} pedidos más nuevos de ${ids.length}: puede haber más. Para uno viejo, buscá por cliente o número.` : "";
       if (total === 0) return ok(`No hay digitalizaciones así.${aviso}`);
@@ -124,7 +124,9 @@ export function registrarServicios(tool: Registrar, ctx: CtxConector): void {
       const r = e.resumen;
       const estado = estadoDe(r, ahora);
       const videos = new Map(e.videos.map((v) => [v.id, v]));
-      const grabaciones = (await Promise.all(trabajos.map((t) => grabacionesDelTrabajo(workspaceId, t.id)))).flat();
+      const grabaciones = (await Promise.all(trabajos.map((t) => grabacionesDelTrabajo(workspaceId, t.id)))).flat()
+        // «Quitar» un cassette de los que no se pudieron digitalizar deja la fila, con su motivo.
+        .filter((g) => !(g.estado === "DESCARTADA" && esNoDigitalizable(g)));
       // El saldo se ve en la ficha del pedido y en la del trabajo, no en la pantalla de Digitalización.
       const saldo = (puedeVerPedidos(persona) || puedeVerProyectos(persona)) && !r.cancelado && estado !== "BORRADA" ? textoDeSaldo(e.saldoMinor) : null;
       return ok([
@@ -175,29 +177,32 @@ export function registrarServicios(tool: Registrar, ctx: CtxConector): void {
         pide("instantaneas") ? instantaneasPorImprimir(workspaceId, ahora) : null,
         administra && pide("sin_enviar_al_laboratorio") ? pedidosPagadosSinEnviar(workspaceId) : null,
       ]);
+      const producto = (f: FilaCola) => f.producto ?? (f.fotos > 0 ? "Copias" : "Foto carnet");
+      const deCola = (f: FilaCola) => `${producto(f)} ${f.cliente ?? ""}`;
       const cola = (f: FilaCola) => [
-        `- ${ajeno(f.producto ?? (f.fotos > 0 ? "Copias" : "Foto carnet"))}`, f.fotos > 0 && `${f.fotos} ${f.fotos === 1 ? "foto" : "fotos"}`, f.cliente ? ajeno(f.cliente) : "sin cliente",
+        `- ${ajeno(producto(f))}`, f.fotos > 0 && `${f.fotos} ${f.fotos === 1 ? "foto" : "fotos"}`, f.cliente ? ajeno(f.cliente) : "sin cliente",
         f.estado === "IMPRESA" ? "impresa" : f.estado === "LISTA" ? "lista" : "a medio preparar", fechaYHora(new Date(f.creada)),
       ].filter(Boolean).join(" · ");
       const partes: string[] = [];
-      const seccionDe = (titulo: string, filas: string[], nota = "") => {
-        const suyas = texto ? filas.filter((f) => contiene(f.replace(/<\/?ajeno>/g, ""), texto)) : filas;
-        partes.push("", `${titulo} (${suyas.length})${tramo(suyas.length, cuantos, salto)}:${nota}`, ...(suyas.length === 0 ? ["Nada."] : suyas.slice(salto, salto + cuantos)));
+      /** `datos`: en qué se busca el texto. En el renglón entero, un «12» coincidiría con la fecha. */
+      const seccionDe = <T,>(titulo: string, filas: readonly T[], datos: (f: T) => string, renglon: (f: T) => string, nota = "") => {
+        const suyas = texto ? filas.filter((f) => contiene(datos(f), texto)) : filas;
+        partes.push("", `${titulo} (${suyas.length})${tramo(suyas.length, cuantos, salto)}:${nota}`, ...(suyas.length === 0 ? ["Nada."] : suyas.slice(salto, salto + cuantos).map(renglon)));
       };
       const topeado = (n: number) => (n >= TOPE_IMPRESIONES ? ` Leí sólo los ${TOPE_IMPRESIONES} más viejos: puede haber más.` : "");
-      if (c && pide("para_imprimir")) seccionDe("Para imprimir", c.paraImprimir.map(cola));
+      if (c && pide("para_imprimir")) seccionDe("Para imprimir", c.paraImprimir, deCola, cola);
       if (instantaneas) {
-        seccionDe("Instantáneas pagadas en los últimos 30 días, sin imprimir", instantaneas.map((i) =>
-          [`- Pedido N° ${i.numero}`, ajeno(i.cliente), i.copias.map((x) => `${x.cantidad} ${x.tamano} ${x.papel}`).join(", "), i.pagadoEl && `pagado ${fechaYHora(i.pagadoEl)}`, !i.zipListo && "preparando las fotos"].filter(Boolean).join(" · ")),
+        seccionDe("Instantáneas pagadas en los últimos 30 días, sin imprimir", instantaneas, (i) => `${i.numero} ${i.cliente}`, (i) =>
+          [`- Pedido N° ${i.numero}`, ajeno(i.cliente), i.copias.map((x) => `${x.cantidad} ${x.tamano} ${x.papel}`).join(", "), i.pagadoEl && `pagado ${fechaYHora(i.pagadoEl)}`, !i.zipListo && "preparando las fotos"].filter(Boolean).join(" · "),
         " Se revisan los 50 pedidos más viejos de ese plazo.");
       }
-      if (c && pide("sin_cobrar")) seccionDe("Preparado sin cobrar", c.sinCobrar.map(cola));
+      if (c && pide("sin_cobrar")) seccionDe("Preparado sin cobrar", c.sinCobrar, deCola, cola);
       if (c && pide("impreso_hoy")) {
-        seccionDe("Impreso hoy", c.impresoHoy.map((r) =>
-          `- ${ajeno(r.salida)} · ${ajeno(r.tamano)} · ${r.hojas} ${r.hojas === 1 ? "hoja" : "hojas"}${r.motivo === "DESCARTADA" ? " · descartada" : r.motivo === "PRUEBA" ? " · prueba" : ""} · ${fechaYHora(new Date(r.hora))}`));
+        seccionDe("Impreso hoy", c.impresoHoy, (r) => `${r.salida} ${r.tamano}`, (r) =>
+          `- ${ajeno(r.salida)} · ${ajeno(r.tamano)} · ${r.hojas} ${r.hojas === 1 ? "hoja" : "hojas"}${r.motivo === "DESCARTADA" ? " · descartada" : r.motivo === "PRUEBA" ? " · prueba" : ""} · ${fechaYHora(new Date(r.hora))}`);
       }
       if (trabados) {
-        seccionDe("Pagados que no salieron al laboratorio", trabados.map((p) => [`- Pedido N° ${p.numero}`, ajeno(p.cliente), p.pagadoEl && `pagado ${fechaYHora(p.pagadoEl)}`, pesos(p.totalCents)].filter(Boolean).join(" · ")), topeado(trabados.length));
+        seccionDe("Pagados que no salieron al laboratorio", trabados, (p) => `${p.numero} ${p.cliente}`, (p) => [`- Pedido N° ${p.numero}`, ajeno(p.cliente), p.pagadoEl && `pagado ${fechaYHora(p.pagadoEl)}`, pesos(p.totalCents)].filter(Boolean).join(" · "), topeado(trabados.length));
       }
       return ok([AVISO_AJENO, ...partes, "", `Se manejan desde ${appUrl()}/ventas/impresiones${trabados?.length ? `; lo del laboratorio, desde ${appUrl()}/workspace/configuracion/impresiones` : ""}`].join("\n"));
     });

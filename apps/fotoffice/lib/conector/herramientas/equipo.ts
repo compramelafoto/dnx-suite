@@ -17,7 +17,7 @@ import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { ajeno, AVISO_AJENO, error, limpio, ok, type CtxConector, type Registrar } from "./comun";
 import { diaExiste, elegir, FECHA, limite, normal, saltear, SOLO_LEE, tramo } from "./pasos";
 
-/** El equipo y las comisiones. Sólo lee. Los sueldos y el valor de la jornada no salen nunca por acá. */
+/** El equipo y las comisiones. Sólo lee. `ver_equipo` no muestra sueldos ni el valor de la jornada; en `comisiones`, los pagos de la cuenta pueden incluir los del sueldo. */
 
 const ROL: Record<string, string> = { WORKSPACE_OWNER: "Dueño", WORKSPACE_ADMIN: "Administrador", STAFF: "Equipo", COLLABORATOR: "Colaborador" };
 const pesos = formatMinorArs;

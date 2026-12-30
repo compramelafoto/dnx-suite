@@ -129,6 +129,7 @@ export function registrarRentabilidad(tool: Registrar, ctx: CtxConector): void {
         `En total: vendido ${pesos(t.vendido)}, costos ${pesos(t.costos)}, ganancia prevista ${pesos(t.gananciaPrevista)}${porcentaje(t.gananciaPrevista, t.vendido, " de lo vendido")}.`,
         `Hasta hoy se cobró ${pesos(t.cobrado)} y se pagó ${pesos(t.pagado)}.`,
         ...(sinCostos > 0 ? [`Ojo: ${sinCostos} ${sinCostos === 1 ? "no tiene" : "no tienen"} ningún costo cargado, así que su ganancia puede ser menor que la que se ve.`] : []),
+        "Los costos son las cuentas a pagar cargadas en cada pedido: no incluyen el costo de catálogo de los productos.",
         ...avisos, "",
         ...pagina.flatMap(({ dinero: d, ...f }) => [
           [
@@ -201,7 +202,7 @@ export function registrarRentabilidad(tool: Registrar, ctx: CtxConector): void {
       AVISO_AJENO, "", `${per.etiqueta}: ${filas.length} productos${tramo(filas.length, cuantos, desde)}.`,
       `Vendido ${formatMinorArs(t.revenueMinor)}, costo conocido ${formatMinorArs(t.costMinor)}, diferencia ${formatMinorArs(t.marginMinor)}.`,
       ...(t.withoutCostCount > 0 ? [`Ojo: ${t.withoutCostCount} de ${elegidos.length} renglones vendidos no tienen costo conocido, así que la ganancia real es menor que esa diferencia.`] : []),
-      "Lo vendido en el mostrador va con el costo del día de la venta; lo de los pedidos, con el costo de hoy.", AVISO_DESCUENTO_GLOBAL, ...(per.aviso ? [per.aviso] : []), "",
+      "Lo vendido en el mostrador va con el costo del día de la venta; lo de los pedidos, con el costo de hoy.", AVISO_DESCUENTO_GLOBAL, "Tampoco están restados los descuentos generales del mostrador: si los hubo, la ganancia real es menor.", ...(per.aviso ? [per.aviso] : []), "",
       ...filas.slice(desde, desde + cuantos).map((f) => [
         `- ${ajeno(nombre(f))}`, `${String(f.qty).replace(".", ",")} ${f.qty === 1 ? "unidad" : "unidades"}`, `vendido ${formatMinorArs(f.revenueMinor)}`,
         ...(nada(f) ? ["sin costo cargado"] : [

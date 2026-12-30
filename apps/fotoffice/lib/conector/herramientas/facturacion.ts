@@ -155,8 +155,10 @@ export function registrarFacturacion(tool: Registrar, ctx: CtxConector): void {
       }
 
       const [cliente, emisor, credenciales] = await Promise.all([clienteFiscal(workspaceId, que.clientId), emisorListo(workspaceId), leerCredenciales(workspaceId)]);
-      const receptor = receptorSugerido(cliente);
-      const anonimo = receptor.docTipo === DOC_TIPO.SIN_IDENTIFICAR;
+      const sugerido = receptorSugerido(cliente);
+      const anonimo = sugerido.docTipo === DOC_TIPO.SIN_IDENTIFICAR;
+      // Como la pantalla: sin documento propone consumidor final sin identificar, sin sus datos.
+      const receptor = anonimo ? receptorSugerido(null) : sugerido;
       const hoy = diaYMinuto(ctx.ahora()).fecha;
       const fecha = fechaArca(ctx.ahora());
       const servicio = que.concepto === CONCEPTOS.SERVICIOS ? que.servicio ?? hoy : null;
@@ -174,7 +176,7 @@ export function registrarFacturacion(tool: Registrar, ctx: CtxConector): void {
         AVISO_AJENO, "", `Así quedaría la factura para ${que.titulo}. No se emitió nada ni se guardó nada.`,
         `Factura C${emisor.ok ? ` · punto de venta ${emisor.ptoVta} · ambiente: ${ENVIRONMENT_LABELS[emisor.environment]}${emisor.environment === "PRODUCCION" ? "" : ", no vale como factura real"}` : ""} · fecha ${fechaLegible(hoy)}`,
         `Comprador: ${anonimo ? "Consumidor final sin identificar" : `${ajeno(receptor.nombre)} · ${DOC_TIPO_LABELS[receptor.docTipo]} ${receptor.docNro} · ${CONDICION_IVA_LABELS[receptor.ivaCondition]}`}${receptor.domicilio ? ` · ${ajeno(receptor.domicilio)}` : ""}`,
-        ...(anonimo && cliente ? [`${ajeno(cliente.nombre)} no tiene documento cargado (${CONDICION_IVA_LABELS[receptor.ivaCondition]}): para que la factura salga a su nombre hacen falta su DNI o CUIT.`] : []),
+        ...(anonimo && cliente ? [`${ajeno(cliente.nombre)} no tiene documento cargado (${CONDICION_IVA_LABELS[sugerido.ivaCondition]}): para que la factura salga a su nombre hacen falta su DNI o CUIT.`] : []),
         `Concepto: ${CONCEPTO_LABELS[que.concepto]}${servicio ? ` · servicio del ${fechaLegible(servicio)} · vence el pago el ${fechaLegible(hoy)}` : ""}`,
         "Detalle:", ...que.renglones, `Total: ${pesos(que.total)}`, ...que.notas, "",
         ...(faltan.length > 0 ? ["Falta resolver antes de emitir:", ...faltan.map((f) => `- ${f}`)] : ["No falta ningún dato fiscal."]),

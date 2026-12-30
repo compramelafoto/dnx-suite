@@ -29,7 +29,7 @@ export const MENSAJES_PEDIDO = {
   sinCanal: "Este cliente no tiene correo ni un teléfono válido para WhatsApp: cargá uno para pedirle el testimonio.",
   invitacionVencida: "Ese pedido ya no sirve. Volvé a tocar «Pedir testimonio».",
   falla: "No pudimos preparar el pedido. Probá de nuevo.",
-  repetido: "Ese pedido ya se estaba mandando: no mandamos otro.",
+  repetido: "Esa confirmación ya se usó: no mandamos otro. Fijate si salió y, si no, volvé a pedirlo desde el principio.",
 } as const;
 
 /** Marca con la que queda el enlace personal en el historial de mensajes. */

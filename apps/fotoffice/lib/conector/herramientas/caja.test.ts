@@ -136,7 +136,10 @@ describe("anotar un movimiento", () => {
     const r = await usar("registrar_movimiento_caja", si);
     expect(r.texto).toContain("Listo");
     expect(nuevos()).toMatchObject([{ workspaceId: "w1", accountId: "mostrador", shiftId: "abierto", kind: "EGRESO", amountArs: "1500.50", categoryId: "limpieza", paymentMethod: "EFECTIVO", description: "Lavandina", sourceModule: "manual", occurredAt: AHORA }]);
-    expect((await usar("registrar_movimiento_caja", si)).mal).toBe(true);
+    // La respuesta pudo perderse: al repetir el mismo «sí» se entera de que ya quedó, y no lo vuelve a pedir.
+    const otra = await usar("registrar_movimiento_caja", si);
+    expect(otra.texto).toContain("ya estaba anotado");
+    expect(otra.texto).not.toContain("No hice nada");
     expect(nuevos()).toHaveLength(1);
     expect(registro()).toEqual(["registrar_movimiento_caja"]);
   });
@@ -205,7 +208,7 @@ describe("anotar un pase entre cuentas", () => {
     expect(B.datos.cashTransfer).toHaveLength(1);
     expect(nuevos()).toMatchObject([{ kind: "EGRESO", accountId: "mostrador", shiftId: "abierto" }, { kind: "INGRESO", accountId: "fuerte", shiftId: null }]);
     expect([saldo("mostrador"), saldo("fuerte")]).toEqual([1999.5, 6000]);
-    await usar("registrar_movimiento_caja", si);
+    expect((await usar("registrar_movimiento_caja", si)).texto).toContain("ya estaba anotado");
     expect(B.datos.cashTransfer).toHaveLength(1);
   });
   it("no pasa más de lo que hay, ni a la misma cuenta, ni sin destino, ni con rubro", async () => {

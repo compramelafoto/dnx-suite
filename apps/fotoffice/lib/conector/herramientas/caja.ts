@@ -3,7 +3,7 @@ import { prisma, type Prisma } from "@repo/db";
 import { z } from "zod";
 import { puede } from "@/lib/access/policy";
 import { balancesByAccountMinor, periodSummary, totalsByCategory } from "@/lib/cash/balance";
-import { cargarMovimiento, pasarEntreCuentas, saldoDeCuenta } from "@/lib/cash/carga-manual";
+import { cargarMovimiento, claveYaUsada, pasarEntreCuentas, saldoDeCuenta } from "@/lib/cash/carga-manual";
 import { CASH_MODULE_KEY, MOVEMENT_KINDS, PAYMENT_METHODS } from "@/lib/cash/constants";
 import { ultimosConteos } from "@/lib/cash/conteos";
 import { listAccounts, listCategories, movementSelect, movementsForBalance, movementsForReport, openShiftFor, toMovementRow, type CashAccountRow } from "@/lib/cash/repository";
@@ -21,6 +21,8 @@ import { importe } from "./pedidos";
 const MAX_DIAS = 366;
 const DOS_DIAS_MS = 2 * 86_400_000;
 const nombreCuenta = z.string().trim().min(2).max(100);
+const claveDe = (codigo: string) => `conector-${codigo.replace(".", "-")}`;
+const YA_ANOTADO = "Ese movimiento ya estaba anotado. No anoté otro.";
 const lado = (kind: string) => (kind === "EGRESO" ? "egreso" : "ingreso");
 const medioLegible = (m: string) => (esMedioCobro(m) ? ETIQUETA_MEDIO_COBRO[m] : m);
 
@@ -129,6 +131,8 @@ export function registrarCaja(tool: Registrar, ctx: CtxConector): void {
       },
       annotations: CAMBIA,
     }, async ({ tipo, importe: monto, cuenta, hacia, descripcion, rubro, medio, comprobante, fecha, hora, confirmar, codigo }) => {
+      // Si la respuesta anterior se perdió, el saldo ya cambió y el código no serviría: sin esto diría que no se anotó.
+      if (confirmar && codigo && (await claveYaUsada(workspaceId, claveDe(codigo)))) return ok(YA_ANOTADO);
       const esPase = tipo === "PASE";
       if (esPase ? !hacia : !!hacia) return error(esPase ? "Falta a qué cuenta pasó (`hacia`)." : "`hacia` sólo va en un PASE.");
       if (esPase && (rubro || medio || comprobante)) return error("Un pase entre cuentas no lleva rubro, medio ni comprobante.");
@@ -190,7 +194,7 @@ export function registrarCaja(tool: Registrar, ctx: CtxConector): void {
         ].join("\n"),
         hacer: async (usado) => {
           // El mismo código no anota dos movimientos aunque lleguen dos «sí» juntos.
-          const clave = `conector-${usado.replace(".", "-")}`;
+          const clave = claveDe(usado);
           const g = tipo === "PASE"
             // La salida va al turno abierto de esa caja: si no, el arqueo daría un faltante.
             ? await pasarEntreCuentas(persona, { fromAccountId: desde.id, toAccountId: destino!.id, amountMinor: centavos, note: descripcion ?? null, fromShiftId: turno?.id ?? null, occurredAt: momento }, clave)
@@ -198,7 +202,7 @@ export function registrarCaja(tool: Registrar, ctx: CtxConector): void {
               kind: tipo, amountMinor: centavos, occurredAt: momento, accountId: desde.id, categoryId: r?.valor.id ?? null, paymentMethod: forma!, clientId: null, description: descripcion!, receiptRef: comprobante ?? null,
             }, { idempotencyKey: clave });
           if (!g.ok) return error(`No lo anoté: ${g.error}`);
-          if (!g.creado) return ok("Ese movimiento ya estaba anotado. No anoté otro.");
+          if (!g.creado) return ok(YA_ANOTADO);
           return hecho(
             `Listo: anoté el ${esPase ? "pase" : lado(tipo)} de ${pesos(centavos)}.`,
             `${esPase ? "Pase" : tipo === "INGRESO" ? "Ingreso" : "Egreso"} de ${pesos(centavos)} en Caja: ${limpio(desde.name)}${destino ? ` a ${limpio(destino.name)}` : ""}${descripcion ? ` · ${limpio(descripcion)}` : ""}`,
