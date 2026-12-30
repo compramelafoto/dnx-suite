@@ -6,8 +6,8 @@ import { prisma, Prisma } from "@repo/db";
 import { parseClientForm } from "@/lib/clients/client-form";
 import { crearClienteConNumero } from "@/lib/clients/alta";
 import { requireClientsEditor } from "@/lib/clients/access";
-import { CAMPOS_AUDITADOS_CLIENTE } from "@/lib/clients/audit";
-import { diffCampos, registrarEventoPersona, type Actor } from "@/lib/ficha/eventos";
+import { guardarCliente } from "@/lib/clients/edicion";
+import { registrarEventoPersona, type Actor } from "@/lib/ficha/eventos";
 import { mudarPiezasDelSocioAlCliente } from "@/lib/ficha/mudanza";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 
@@ -34,27 +34,7 @@ export async function saveClientAction(formData: FormData): Promise<void> {
   const actor: Actor = { userId: user.id, label: etiquetaDeUsuario(user) };
 
   if (clientId) {
-    // El `where` de un update tiene que ser único, así que el workspace se verifica leyendo
-    // antes, en la misma transacción que el update y el historial.
-    const existia = await prisma.$transaction(async (tx) => {
-      const antes = await tx.client.findFirst({ where: { id: clientId, workspaceId: workspace.id } });
-      if (!antes) return false;
-      await tx.client.update({ where: { id: clientId }, data: v });
-      const cambios = diffCampos(antes, v, CAMPOS_AUDITADOS_CLIENTE);
-      if (Object.keys(cambios).length > 0) {
-        await tx.clientAudit.create({
-          data: {
-            workspaceId: workspace.id,
-            clientId,
-            action: "UPDATED",
-            actorUserId: actor.userId,
-            actorLabel: actor.label,
-            changesJson: cambios as Prisma.InputJsonValue,
-          },
-        });
-      }
-      return true;
-    });
+    const existia = await guardarCliente(workspace.id, clientId, v, actor);
     if (!existia) redirect(`${LISTA}?error=${encodeURIComponent("Ese cliente no existe.")}`);
     revalidatePath(LISTA);
     redirect(`${LISTA}/${clientId}?ok=1`);

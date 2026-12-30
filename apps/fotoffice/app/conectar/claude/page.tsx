@@ -5,7 +5,7 @@ import { getAuthUser } from "@/lib/auth";
 import { decidir } from "@/lib/conector/autorizar";
 import { conectorEncendido, RUTA_AUTORIZAR } from "@/lib/conector/config";
 import { clienteOAuth } from "@/lib/conector/oauth";
-import { cargarPersona } from "@/lib/conector/persona";
+import { espaciosHabilitados } from "@/lib/conector/persona";
 import { resolverConexion } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -30,8 +30,8 @@ export default async function ConectarClaudePage({ searchParams }: { searchParam
     if (typeof valor === "string") params.set(k, valor);
   }
   const user = await getAuthUser();
-  const [persona, cliente] = await Promise.all([user ? cargarPersona(user.id) : null, clienteOAuth(params.get("client_id")?.trim() ?? "")]);
-  const d = decidir(params, user ? { habilitada: persona !== null } : null, cliente);
+  const [espacios, cliente] = await Promise.all([user ? espaciosHabilitados(user.id) : [], clienteOAuth(params.get("client_id")?.trim() ?? "")]);
+  const d = decidir(params, user ? { habilitada: espacios.length > 0 } : null, cliente);
 
   if (d.tipo === "invalida") {
     return (
@@ -60,27 +60,49 @@ export default async function ConectarClaudePage({ searchParams }: { searchParam
   if (d.tipo === "sin_permiso") {
     return (
       <Marco>
-        <p>La cuenta {user?.email} no está habilitada para conectar Claude con el estudio.</p>
+        <p>La cuenta {user?.email} todavía no puede conectar Claude.</p>
+        <p>El dueño o un administrador del estudio lo enciende en FOTOFFICE, en Configuración → Claude. Si trabajás en el equipo, ahí mismo te habilita a vos.</p>
       </Marco>
     );
   }
   return (
     <Marco>
-      <p>Claude va a poder:</p>
+      <p>Claude va a poder hacer lo mismo que vos en FOTOFFICE, y nada que tu cuenta no pueda:</p>
       <ul className="list-disc space-y-1 pl-5">
-        <li>Ver los chats que esperan respuesta y las personas para contactar.</li>
-        <li>Preparar respuestas. Salen sólo cuando vos las aprobás en Telegram o en «Mi día».</li>
-        <li>Crear recordatorios, pasar un chat o marcarlo como resuelto, después de mostrarte un resumen y que digas que sí.</li>
+        <li>Consultar chats, clientes, consultas, agenda, presupuestos, productos, ventas y estadísticas.</li>
+        <li>Crear y cambiar tareas, clientes, consultas, citas, presupuestos y productos.</li>
+        <li>Mandar un mensaje o un presupuesto, dar algo de baja o cambiar un precio: siempre te muestra antes un resumen y espera tu sí.</li>
       </ul>
+      <p>Lo que cambies desde Claude queda registrado a tu nombre en el estudio.</p>
       <p className="text-[var(--fo-muted)]">
         Entraste como {user?.email}. Vas a volver a {new URL(d.redirectUri).host}.
       </p>
-      <form action={resolverConexion} className="flex flex-wrap gap-3">
+      <form action={resolverConexion} className="flex flex-wrap items-end gap-3">
         <input type="hidden" name="query" value={params.toString()} />
+        {espacios.length === 1 ? (
+          <p className="w-full">
+            <input type="hidden" name="espacio" value={espacios[0].id} />
+            Estudio: <strong>{espacios[0].nombre}</strong>
+          </p>
+        ) : (
+          <label className="w-full space-y-1">
+            <span className="block">¿Con qué estudio va a trabajar Claude?</span>
+            <select name="espacio" required defaultValue="" className="fo-input w-full">
+              <option value="" disabled>
+                Elegí un estudio
+              </option>
+              {espacios.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="submit" name="choice" value="allow" className="fo-btn fo-btn-primary">
           Permitir
         </button>
-        <button type="submit" name="choice" value="deny" className="fo-btn fo-btn-secondary">
+        <button type="submit" name="choice" value="deny" formNoValidate className="fo-btn fo-btn-secondary">
           Cancelar
         </button>
       </form>

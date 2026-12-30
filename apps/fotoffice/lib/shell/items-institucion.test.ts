@@ -12,6 +12,7 @@ const HREFS_DE_HOY = [
   "/workspace/configuracion/integraciones",
   "/workspace/configuracion/whatsapp",
   "/workspace/configuracion/telegram",
+  "/workspace/configuracion/claude",
   "/workspace/configuracion/cobros",
   "/workspace/configuracion/modulos",
   "/workspace/configuracion/ficha",
