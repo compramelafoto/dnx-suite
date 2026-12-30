@@ -41,6 +41,7 @@ import { guia as trabajosRetiroYSaldo } from "./guias/trabajos-retiro-y-saldo";
 import { guia as trabajosTableroEnCurso } from "./guias/trabajos-tablero-en-curso";
 import { guia as trabajosEnviarAlProveedor } from "./guias/trabajos-enviar-al-proveedor";
 import { guia as trabajosFichaYEtapas } from "./guias/trabajos-ficha-y-etapas";
+import { guia as digitalizacionLavallePasoAPaso } from "./guias/digitalizacion-lavalle-paso-a-paso";
 import { guia as digitalizacionGrabarCassette } from "./guias/digitalizacion-grabar-cassette";
 import { guia as digitalizacionEntregarVideos } from "./guias/digitalizacion-entregar-videos";
 import { guia as digitalizacionConfiguracionYProblemas } from "./guias/digitalizacion-configuracion-y-problemas";
@@ -79,6 +80,7 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   trabajosFichaYEtapas,
   trabajosRetiroYSaldo,
   // Digitalización de VHS y DVD, en el orden del circuito: grabar, entregar, resolver
+  digitalizacionLavallePasoAPaso,
   digitalizacionGrabarCassette,
   digitalizacionEntregarVideos,
   digitalizacionConfiguracionYProblemas,
