@@ -21,7 +21,7 @@ export async function leerImpresiones(completo: boolean): Promise<DatosDelPanel>
 export async function leerTodo(): Promise<Resultado> {
   const [comunes, escolares, lotes] = await Promise.allSettled([
     leerImpresiones(true),
-    pedir("/api/fotografo/school-orders"),
+    pedir("/api/fotografo/school-orders?completo=1"),
     pedir("/api/fotografo/escolar/lotes"),
   ]);
   if (comunes.status === "rejected" || escolares.status === "rejected" || lotes.status === "rejected") {

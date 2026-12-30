@@ -138,7 +138,7 @@ test("el mismo pedido en las dos fuentes sale una vez, como escolar", () => {
   const { filas, repetidos } = juntar({ para: [comun({ albumOrderId: 200 })], escolares: [escolar()] });
   assert.equal(filas.length, 1);
   assert.equal(filas[0]!.origen, "ESCOLAR");
-  assert.deepEqual(repetidos, [200]);
+  assert.deepEqual(repetidos, [{ pedidoId: 200, coincide: true }]);
 });
 
 test("si el escolar está cancelado, el pedido común no se pierde", () => {
@@ -174,7 +174,7 @@ test("un pedido escolar sin álbum igual se muestra", () => {
 test("la antigüedad escolar corre desde la última aprobación del diseño", () => {
   const disenos = ["2026-12-10T00:00:00.000Z", "2026-12-12T00:00:00.000Z"].map((approvedAt, id) => ({ id, approvedAt, ...PIEZA }));
   assert.equal(una({ escolares: [escolar({ disenos })] }).desde, "2026-12-12T00:00:00.000Z");
-  assert.equal(una({ escolares: [escolar()] }).desde, FECHA);
+  assert.equal(una({ escolares: [escolar({ canjeadoAt: FECHA })] }).desde, FECHA);
 });
 
 test("nombre, curso, prueba y claves que no se pisan", () => {
@@ -183,4 +183,33 @@ test("nombre, curso, prueba y claves que no se pisan", () => {
   assert.equal(una({ escolares: [escolar({ studentFirstName: null, studentLastName: null })] }).nombre, "Familia");
   const { filas } = juntar({ para: [comun({ albumOrderId: 100 })], escolares: [escolar(), escolar({ kind: "TIENDA_ESCOLAR", redemptionOrderId: null })] });
   assert.equal(new Set(filas.map((x) => x.clave)).size, 3);
+});
+
+test("un canje recién elegido espera desde que se eligió, no desde que se pagó el pack", () => {
+  const f = una({ escolares: [escolar({ createdAt: "2026-06-01T12:00:00.000Z", canjeadoAt: FECHA, disenos: [], copias: PIEZA })] });
+  assert.equal(f.desde, FECHA);
+  assert.equal(una({ escolares: [escolar({ disenos: [], copias: PIEZA })] }).desde, null);
+});
+
+test("una preventa de prueba de la tienda es un pedido de prueba", () => {
+  assert.equal(una({ escolares: [escolar({ kind: "TIENDA_ESCOLAR", isDemo: false, isTest: true })] }).esPrueba, true);
+});
+
+test("si el pedido repetido está en otro paso, lo marca una sola vez", () => {
+  const { repetidos } = juntar({
+    lotes: [lote({ entradas: [entrada({ albumOrderId: 200 }), entrada({ id: 2, albumOrderId: 200 })] })], escolares: [escolar()],
+  });
+  assert.deepEqual(repetidos, [{ pedidoId: 200, coincide: false }]);
+  assert.deepEqual(juntar({ para: [comun({ albumOrderId: 200 })], escolares: [escolar({ paso: "REVISAR_DISENO" })] }).repetidos, [{ pedidoId: 200, coincide: false }]);
+});
+
+test("con un librito mandado y otro sin mandar, está para imprimir y no dentro del lote", () => {
+  const disenos = [
+    { id: 1, approvedAt: FECHA, ...PIEZA, printBatchName: "Lote 1", sentToPrintAt: FECHA, printedAt: FECHA },
+    { id: 2, approvedAt: FECHA, ...PIEZA },
+  ];
+  const f = una({ escolares: [escolar({ disenos })] });
+  assert.equal(f.lote, null);
+  assert.equal(f.detalle, "2 libritos · una parte ya fue en Lote 1");
+  assert.ok(f.buscable.includes("Lote 1"));
 });

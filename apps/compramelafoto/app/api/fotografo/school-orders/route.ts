@@ -17,6 +17,7 @@ import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-f
 import { canjesCompletosDeTienda } from "@/lib/schools/canje-de-tienda";
 import { avanceDeCanjes, packsDeTienda } from "@/lib/schools/canje-de-tienda-server";
 import { canjeDePreventas } from "@/lib/design-v2/contenido-escolar";
+import { escolaresSegunModo } from "@/lib/imprimir-y-entregar/modo-completo";
 import { cursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 /** Desde cuándo la familia pudo elegir: el aviso «ya están las fotos». Sin aviso, `null` (no corre el plazo). */
@@ -541,8 +542,16 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // «Imprimir y entregar» avisa si hay más pedidos de los leídos; el cuerpo sigue siendo la lista.
-    return NextResponse.json(payload, recortado ? { headers: { "X-Recortado": "1" } } : undefined);
+    // `?completo=1` («Imprimir y entregar»): suma cuándo se aprobó cada diseño y cuándo se eligieron las fotos.
+    let canjeadoEl: Map<number, Date> | null = null;
+    if (searchParams.get("completo") === "1") {
+      const ids = [...new Set(payload.map((f) => f.redemptionOrderId).filter((id): id is number => typeof id === "number"))];
+      const canjes = ids.length ? await prisma.order.findMany({ where: { id: { in: ids } }, select: { id: true, createdAt: true } }) : [];
+      canjeadoEl = new Map(canjes.map((c) => [c.id, c.createdAt]));
+    }
+
+    // Avisa si hay más pedidos de los leídos; el cuerpo sigue siendo la lista.
+    return NextResponse.json(escolaresSegunModo(payload, canjeadoEl), recortado ? { headers: { "X-Recortado": "1" } } : undefined);
   } catch (err: any) {
     console.error("GET /api/fotografo/school-orders:", err);
     return NextResponse.json({ error: "Error listando pedidos" }, { status: 500 });

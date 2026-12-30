@@ -38,8 +38,8 @@ export type FilaUnica = {
   /** Pedido de la tienda sin nada que el sistema pueda mandar: se imprime aparte. */
   aparte: boolean;
   esPrueba: boolean;
-  /** Desde cuándo está para imprimir (texto ISO). */
-  desde: string;
+  /** Desde cuándo está para imprimir (texto ISO); null si no se sabe, y entonces nunca se oculta por viejo. */
+  desde: string | null;
   buscable: string[];
 };
 
@@ -56,7 +56,11 @@ export type PedidoEscolar = {
   studentFirstName: string | null;
   studentLastName: string | null;
   createdAt: string;
+  /** Cuándo se eligieron las fotos (el pedido del canje); sólo con `?completo=1`. */
+  canjeadoAt?: string | null;
   isDemo?: boolean;
+  /** Preventa de prueba de la tienda escolar. */
+  isTest?: boolean;
   paso: UbicacionEnEmbudo;
   disenos: Array<Avance & { id: number; approvedAt?: string | null }>;
   copias?: Avance | null;
@@ -119,16 +123,21 @@ function filaEscolar(o: PedidoEscolar, lotes: ReadonlyMap<string, LoteEscolar>):
   const nombre = [o.studentFirstName, o.studentLastName].filter(Boolean).join(" ").trim() || o.buyerName || o.buyerEmail || "Sin nombre";
   const lugar = lugarDelEscolar(o.album);
   const curso = textoCurso(o.schoolCourse);
-  const lote = loteDelEscolar(o, lotes);
+  const loteDeAlgunaPieza = loteDelEscolar(o, lotes);
+  // Con piezas ya mandadas y otras sin mandar, el pedido espera afuera del lote: adentro no se vería.
+  const lote = paso === "PARA_IMPRIMIR" ? null : loteDeAlgunaPieza;
+  const yaFue = paso === "PARA_IMPRIMIR" && loteDeAlgunaPieza ? `una parte ya fue en ${loteDeAlgunaPieza.nombre}` : null;
   const aprobados = o.disenos.map((d) => d.approvedAt).filter((d): d is string => Boolean(d)).sort();
   return {
     clave: `${o.kind}-${o.id}`, origen: "ESCOLAR", pedidoId: o.redemptionOrderId ?? null, nombre, lugar,
     album: { id: o.album?.id ?? null, titulo: o.album?.title ?? "" },
-    curso, detalle: detalleDelEscolar(o), paso, previo,
+    curso, detalle: textos(detalleDelEscolar(o), yaFue).join(" · "), paso, previo,
     avisado: o.paso === "LISTO_PARA_RETIRAR", lote, motivo: null,
     aparte: o.kind === "TIENDA_ESCOLAR" && paso === "PARA_IMPRIMIR" && o.disenos.length === 0 && !o.copias,
-    esPrueba: Boolean(o.isDemo), desde: aprobados.at(-1) ?? o.createdAt,
-    buscable: textos(nombre, o.buyerName, o.buyerEmail, o.buyerPhone, o.id, o.redemptionOrderId, lugar.nombre, o.album?.title, curso, lote?.nombre, lote?.laboratorio),
+    esPrueba: Boolean(o.isDemo || o.isTest),
+    // Nunca la fecha del pack: una preventa puede pagarse meses antes de elegir.
+    desde: aprobados.at(-1) ?? o.canjeadoAt ?? null,
+    buscable: textos(nombre, o.buyerName, o.buyerEmail, o.buyerPhone, o.id, o.redemptionOrderId, lugar.nombre, o.album?.title, curso, loteDeAlgunaPieza?.nombre, loteDeAlgunaPieza?.laboratorio),
   };
 }
 
@@ -138,21 +147,27 @@ function lugarDelComun(album: string, info: AlbumDelPedido | null | undefined, d
   return conocido ?? { clave: info ? `album-${info.id}` : `titulo-${album}`, nombre: album, tipo: "EVENTO" };
 }
 
-/** Las dos fuentes en una lista. `repetidos`: los `Order.id` que llegaron por las dos (queda el escolar). */
+/** Un pedido que llegó por las dos fuentes. `coincide`: las dos lo tienen en el mismo paso. */
+export type Repetido = { pedidoId: number; coincide: boolean };
+
+/** Las dos fuentes en una lista. De los repetidos queda el escolar. */
 export function juntarFilas(f: {
   comunes: DatosDelPanel;
   escolares: PedidoEscolar[];
   lotesEscolares: LoteEscolar[];
-}): { filas: FilaUnica[]; repetidos: number[] } {
+}): { filas: FilaUnica[]; repetidos: Repetido[] } {
   const lotes = new Map(f.lotesEscolares.map((l) => [l.nombre, l]));
   const filas = f.escolares.map((o) => filaEscolar(o, lotes)).filter((x): x is FilaUnica => x != null);
-  const yaEstan = new Set(filas.map((x) => x.pedidoId).filter((id): id is number => id != null));
+  const pasosEscolares = new Map<number, Array<PasoUnico | null>>();
+  for (const x of filas) if (x.pedidoId != null) pasosEscolares.set(x.pedidoId, [...(pasosEscolares.get(x.pedidoId) ?? []), x.paso]);
   const delColegio = new Map(filas.flatMap((x) => (x.album.id != null ? [[x.album.id, x.lugar] as const] : [])));
-  const repetidos: number[] = [];
+  const repetidos = new Map<number, Repetido>();
 
   const sumar = (p: PedidoDelPanel | EntradaDelPanel, clave: string, propio: Pick<FilaUnica, "paso" | "avisado" | "lote" | "motivo" | "desde">, extra: string[]) => {
-    if (p.albumOrderId != null && yaEstan.has(p.albumOrderId)) {
-      repetidos.push(p.albumOrderId);
+    const enColegios = p.albumOrderId != null ? pasosEscolares.get(p.albumOrderId) : undefined;
+    if (p.albumOrderId != null && enColegios) {
+      const coincide = enColegios.includes(propio.paso) && (repetidos.get(p.albumOrderId)?.coincide ?? true);
+      repetidos.set(p.albumOrderId, { pedidoId: p.albumOrderId, coincide });
       return;
     }
     const lugar = lugarDelComun(p.album, p.albumInfo, delColegio);
@@ -179,7 +194,7 @@ export function juntarFilas(f: {
       }, []);
     }
   }
-  return { filas, repetidos };
+  return { filas, repetidos: [...repetidos.values()] };
 }
 
 function loteDelComun(l: LoteDelPanel): LoteDeLaFila {

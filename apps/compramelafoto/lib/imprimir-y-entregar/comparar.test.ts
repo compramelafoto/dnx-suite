@@ -46,7 +46,7 @@ test("sin diferencias da cero en los cuatro pasos", () => {
 });
 
 test("explica los viejos escolares, que ahora se ocultan", () => {
-  const ls = correr({ hoy: datos([]), escolares: [escolar(1, { createdAt: hace(90) })] });
+  const ls = correr({ hoy: datos([]), escolares: [escolar(1, { canjeadoAt: hace(90) })] });
   assert.deepEqual(linea(ls, "PARA_IMPRIMIR").explicadas.map((e) => e.cantidad), [-1]);
   sinDudas(ls);
 });
@@ -91,4 +91,10 @@ test("explica los que la pantalla actual no llega a mostrar por su tope", () => 
 test("una fila perdida queda sin explicar", () => {
   assert.equal(linea(correr({ hoy: datos([comun(1), comun(2)]), perder: 1 }), "PARA_IMPRIMIR").sinExplicar, -1);
   assert.equal(linea(correr({ hoy: datos([]), escolares: [escolar(1), escolar(2)], perder: 1 }), "PARA_IMPRIMIR").sinExplicar, -1);
+});
+
+test("un repetido en pasos distintos queda sin explicar", () => {
+  const enLote = datos([], [lote(1, "ENVIADO", [entrada(1, { albumOrderId: 5001 })])]);
+  assert.equal(linea(correr({ hoy: enLote, escolares: [escolar(1)] }), "EN_LABORATORIO").sinExplicar, -1);
+  assert.equal(linea(correr({ hoy: datos([comun(5001)]), escolares: [escolar(1, { paso: "REVISAR_DISENO" })] }), "PARA_IMPRIMIR").sinExplicar, -1);
 });

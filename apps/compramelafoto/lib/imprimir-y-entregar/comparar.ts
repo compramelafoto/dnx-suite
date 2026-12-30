@@ -48,17 +48,20 @@ export function comparar(f: {
   }
 
   // Pedidos de «Impresiones»: repetidos con colegios, y entregados que hoy no suman en ningún paso.
+  // Un repetido sólo se explica si las dos pantallas lo tienen en el mismo paso: si no, hay que mirarlo.
   const deColegio = new Set(f.filas.flatMap((x) => (x.origen === "ESCOLAR" && x.pedidoId != null ? [x.pedidoId] : [])));
+  const conPaso = new Set(f.filas.flatMap((x) => (x.origen === "ESCOLAR" && x.pedidoId != null ? [`${x.pedidoId}-${x.paso}`] : [])));
   const esRepetido = (id: number | null) => id != null && deColegio.has(id);
+  const mismoPaso = (id: number | null, paso: PasoUnico) => conPaso.has(`${id}-${paso}`);
   const REPETIDO = "Estaban en las dos pantallas: ahora suman una vez";
   for (const p of f.impresiones.paraImprimir) {
-    if (p.motivo == null && esRepetido(p.albumOrderId)) sumar("PARA_IMPRIMIR", REPETIDO, -1);
+    if (p.motivo == null && mismoPaso(p.albumOrderId, "PARA_IMPRIMIR")) sumar("PARA_IMPRIMIR", REPETIDO, -1);
   }
   for (const l of f.impresiones.lotes) {
     if (l.estado === "ANULADO") continue;
     for (const e of l.entradas) {
       const paso = pasoDeLaEntrada(l, e);
-      if (paso && esRepetido(e.albumOrderId)) sumar(paso, REPETIDO, -1);
+      if (paso && mismoPaso(e.albumOrderId, paso)) sumar(paso, REPETIDO, -1);
       if (!paso && !esRepetido(e.albumOrderId)) sumar("ENTREGADOS", "Ya entregados de un lote que sigue abierto", 1);
     }
   }

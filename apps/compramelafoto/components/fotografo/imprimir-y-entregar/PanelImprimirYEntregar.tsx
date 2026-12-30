@@ -88,6 +88,8 @@ export default function PanelImprimirYEntregar() {
   }
 
   const { filtros, visibles, pasos, previos } = vista;
+  const enDosPasos = junto.repetidos.filter((r) => !r.coincide).map((r) => `#${r.pedidoId}`);
+  const enLasDos = junto.repetidos.filter((r) => r.coincide).map((r) => `#${r.pedidoId}`);
   const paso = pasoElegido ?? pasoInicialDelPanel(pasos);
   const delPaso = visibles.filter((f) => f.paso === paso);
   const barra = PASOS.map((p) => ({ ...p, cantidad: pasos[p.clave] }));
@@ -149,6 +151,17 @@ export default function PanelImprimirYEntregar() {
         </p>
       ) : null}
 
+      {enDosPasos.length ? (
+        <p role="alert" className="m-0 break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+          «Impresiones» y «Pedidos escolares» no coinciden en qué paso {enDosPasos.length === 1 ? "está el pedido" : "están los pedidos"} {enDosPasos.join(", ")}. Revisalo antes de mandarlo a imprimir, para no imprimirlo dos veces.
+        </p>
+      ) : null}
+      {enLasDos.length ? (
+        <p role="status" className="m-0 break-words rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+          {enLasDos.length === 1 ? "Este pedido está" : "Estos pedidos están"} en «Impresiones» y también en «Pedidos escolares»: {enLasDos.join(", ")}. Acá se {enLasDos.length === 1 ? "cuenta" : "cuentan"} una sola vez.
+        </p>
+      ) : null}
+
       {PREVIOS.some((p) => previos[p.clave] > 0) ? (
         <section className="rounded-xl bg-blue-50 p-4">
           <h2 className="m-0 mb-2 text-sm font-bold text-gray-900">Antes de imprimir</h2>
@@ -177,6 +190,13 @@ export default function PanelImprimirYEntregar() {
         ))}
       </nav>
 
+      {paso === "PARA_IMPRIMIR" && (vista.viejosOcultos > 0 || verViejos) ? (
+        <Oculto
+          texto={verViejos ? `Estás viendo también los de más de ${DIAS_VIEJO} días.` : `Hay ${plural(vista.viejosOcultos, "pedido", "pedidos")} de más de ${DIAS_VIEJO} días sin mandar.`}
+          abierto={verViejos} onCambiar={setVerViejos}
+        />
+      ) : null}
+
       <div key={cual} className="flex flex-col gap-6">
         {delPaso.length === 0 ? (
           <p className="m-0 rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-600">
@@ -202,12 +222,6 @@ export default function PanelImprimirYEntregar() {
         {paso === "ENTREGADOS" && delPaso.length ? <ListaDeFilas filas={delPaso} /> : null}
       </div>
 
-      {vista.viejosOcultos > 0 || verViejos ? (
-        <Oculto
-          texto={verViejos ? `Estás viendo también los de más de ${DIAS_VIEJO} días.` : `Hay ${plural(vista.viejosOcultos, "pedido", "pedidos")} de más de ${DIAS_VIEJO} días sin mandar.`}
-          abierto={verViejos} onCambiar={setVerViejos}
-        />
-      ) : null}
       {vista.pruebasOcultas > 0 || verPruebas ? (
         <Oculto
           texto={verPruebas ? "Estás viendo también los pedidos de prueba." : `Hay ${plural(vista.pruebasOcultas, "pedido de prueba", "pedidos de prueba")}.`}

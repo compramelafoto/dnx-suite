@@ -50,7 +50,7 @@ export function filtrosValidos(f: Filtros, filas: readonly FilaUnica[]): Filtros
 }
 
 export function esViejo(f: Pick<FilaUnica, "paso" | "lote" | "desde">, ahora: Date): boolean {
-  return f.paso === "PARA_IMPRIMIR" && f.lote == null && ahora.getTime() - new Date(f.desde).getTime() > DIAS_VIEJO * 86_400_000;
+  return f.paso === "PARA_IMPRIMIR" && f.lote == null && f.desde != null && ahora.getTime() - new Date(f.desde).getTime() > DIAS_VIEJO * 86_400_000;
 }
 
 /** Lo que se ve con esos filtros, y cuánto quedó oculto por viejo o por ser de prueba. */

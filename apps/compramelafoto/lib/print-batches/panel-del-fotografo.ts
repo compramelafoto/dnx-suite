@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { codigoDeEntregaDePedido } from "./codigos";
+import { impresionesSegunModo } from "@/lib/imprimir-y-entregar/modo-completo";
 import { leerResumen } from "./puerta-del-lab";
 import { listarParaImprimir } from "./servicio";
 import { DIAS_DE_ENTREGADOS, DIAS_DE_ENTREGADOS_COMPLETO, esImpresoPorFuera, textoDeImpresion, type DatosDelPanel, type EntradaDelPanel, type LoteDelPanel } from "./panel";
@@ -50,7 +51,7 @@ export async function datosDelPanel(photographerId: number, ahora = new Date(), 
     }),
   ]);
 
-  return {
+  return impresionesSegunModo({
     paraImprimir: paraImprimir.map((p) => ({
       albumOrderId: p.albumOrderId, cliente: p.cliente, album: p.album, copias: p.copias, totalCopias: p.totalCopias,
       retiraCliente: p.retiraCliente, pickupLabContactId: p.pickupLabContactId, pagadoAt: p.pagadoAt.toISOString(), motivo: p.motivo,
@@ -80,7 +81,7 @@ export async function datosDelPanel(photographerId: number, ahora = new Date(), 
     })),
     laboratorios,
     recortado,
-  };
+  }, Boolean(opciones.completo));
 }
 
 /** Estado de impresión de un pedido de álbum del fotógrafo («Enviado al laboratorio · Lote 3»), o null. */
