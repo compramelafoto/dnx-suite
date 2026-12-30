@@ -21,6 +21,7 @@ import { trabajosAbiertos } from "./vendido";
 /** Los trabajos ya vendidos, uno por uno: cómo vienen, moverlos de etapa, anotar y avisar que están listos. */
 
 const TRABAJO = { trabajo: id("El id del trabajo (el final del enlace de trabajos_pendientes) o su número") };
+const CON_ARCHIVOS = "El aviso lleva también el enlace para ver y descargar los archivos de la carpeta del trabajo.";
 const NO_ESTA = "No encontré ese trabajo.";
 const GRUPO_LEGIBLE = { evento: "Eventos", diseño: "Diseño", mostrador: "Mostrador" } as Record<string, string>;
 
@@ -156,7 +157,7 @@ export function registrarTrabajos(tool: Registrar, ctx: CtxConector): void {
     if (!v.ok) return error(v.error);
     const { plan } = v;
     const faltan = plan.pendientes.length > 0;
-    if (faltan && !puede(persona.role, "configurar")) return error(`Faltan tareas obligatorias: ${plan.pendientes.join(", ")}. Hay que hacerlas antes, o que lo pase alguien que administra.`);
+    if (faltan && !puede(persona.role, "configurar")) return error(`Faltan tareas obligatorias: ${plan.pendientes.map(ajeno).join(", ")}. Hay que hacerlas antes, o que lo pase alguien que administra.`);
 
     const { antes, despues } = plan.responsable;
     // El motor no manda «Te toca» si quien lo recibe es quien lo movió.
@@ -191,6 +192,8 @@ export function registrarTrabajos(tool: Registrar, ctx: CtxConector): void {
         ...(cliente ? [canales.length > 0
           ? `AL CLIENTE LE LLEGA el aviso de que ya puede retirar ${canales.join(" y ")}${cliente.saldoMinor > 0 ? `, con el saldo que debe (${importeSinCentavos(cliente.saldoMinor)}) y cómo pagarlo` : ""}.`
           : "El cliente no tiene correo ni WhatsApp para avisarle: hay que avisarle a mano."] : []),
+        ...(cliente?.conArchivos && canales.length > 0 ? [CON_ARCHIVOS] : []),
+        ...(cliente?.whatsapp ? ["Si hace más de 24 horas que no escribe, el WhatsApp sale con una plantilla de Meta, que se cobra."] : []),
         ...(pasaA ? [`Queda a cargo de ${ajeno(pasaA.name || pasaA.email)}${leToca ? `, y le llega un correo a ${ajeno(leToca.email)}` : ""}.`] : []),
         ...(entrega ? [destino === null ? "Sale de los tableros como trabajo terminado." : "Queda como entregado."] : []),
         ...(faltan ? [`OJO: faltan tareas obligatorias y se saltean: ${plan.pendientes.map(ajeno).join(", ")}.`] : []),
@@ -222,10 +225,11 @@ export function registrarTrabajos(tool: Registrar, ctx: CtxConector): void {
     if (!destino.email) return error("El cliente no tiene correo cargado: avisale por otro lado, o cargáselo primero.");
     return enDosPasos(ctx, "avisar_listo", { confirmar, codigo }, {
       datos: { p: p.id },
-      antes: { etapa: actual.id, email: destino.email, saldo: destino.saldoMinor, avisos: previos.length },
+      antes: { etapa: actual.id, email: destino.email, saldo: destino.saldoMinor, conArchivos: destino.conArchivos, avisos: previos.length },
       resumen: [
         `Trabajo ${p.number} · ${ajeno(p.name)}, en «${actual.name}».`,
         `Le llega un correo a ${ajeno(destino.email)} con que ya puede retirarlo${destino.saldoMinor > 0 ? `, que debe ${importeSinCentavos(destino.saldoMinor)} y cómo pagarlo` : ""}.`,
+        ...(destino.conArchivos ? [CON_ARCHIVOS] : []),
         ...(previos.length > 0 ? [`Ya se le avisó ${previos.length === 1 ? "una vez" : `${previos.length} veces`}; la última, el ${fechaYHora(previos[0].createdAt)}.`] : []),
       ].join("\n"),
       hacer: async () => {

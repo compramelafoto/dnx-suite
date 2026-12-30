@@ -105,6 +105,37 @@ beforeEach(() => {
     B.agregar("fotofficePedidoCuota", { id, workspaceId: "w1", pedidoId: "ped", position: i + 1, dueDate: new Date(`${vence}T00:00:00Z`), amountArs: importe, suggestedMethod: i === 1 ? "TRANSFERENCIA" : null }));
 });
 
+describe("lo que el resumen no puede callar", () => {
+  const reparto = (activa = true) => {
+    B.datos.fotofficePedido[0]!.puntoRecepcionId = "lavalle";
+    B.agregar("user", { id: 7, name: "Eve", email: "eve@x.com" });
+    B.agregar("fotofficeRepartoPunto", { workspaceId: "w1", puntoId: "lavalle", userId: 7, porcentaje: "50", activa });
+    B.agregar("fotofficeCuenta", { workspaceId: "w1", userId: 7, abiertaDesde: AHORA, activa: true });
+  };
+  const COBRO = { pedido_id: "ped", medio: "EFECTIVO", importe: 1000 };
+  it("el efectivo de un punto con reparto queda como pago a quien lo atiende, y se dice antes", async () => {
+    reparto();
+    const { resumen } = await resumir("registrar_cobro", COBRO);
+    expect(resumen).toMatch(/Eve/);
+    expect(resumen).toMatch(/Sueldos/);
+    expect((await resumir("registrar_cobro", { ...COBRO, medio: "TRANSFERENCIA" })).resumen).not.toContain("Eve");
+  });
+  it("sin reparto activo no se menciona, y si se activa antes del sí el código no sirve", async () => {
+    reparto(false);
+    const { resumen, si } = await resumir("registrar_cobro", COBRO);
+    expect(resumen).not.toContain("Eve");
+    B.datos.fotofficeRepartoPunto[0]!.activa = true;
+    expect((await usar("registrar_cobro", si)).mal).toBe(true);
+    expect(B.datos.fotofficeCobro).toHaveLength(0);
+  });
+  it("el enlace personal del recibo no aparece en el resumen, pero sí en el correo", async () => {
+    await confirmado("registrar_cobro", COBRO);
+    const { resumen } = await confirmado("enviar_mensaje_pedido", { pedido_id: "ped", canal: "EMAIL", mensaje: "recibo" });
+    expect(resumen).not.toContain("/recibo/");
+    expect(H.correo.mock.calls.at(-1)![0].text).toContain("/recibo/");
+  });
+});
+
 describe("permisos", () => {
   it("sin «Gestionar» en Pedidos no aparece ninguna, aunque pueda verlos", async () => {
     const { cliente } = await conectar(persona());

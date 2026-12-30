@@ -5,6 +5,7 @@ import { z } from "zod";
 import { empujarCitasDelPedido } from "@/lib/agenda/crear";
 import { empujarEntregasDelPedido } from "@/lib/agenda/google/empuje";
 import { clientDisplayName } from "@/lib/clients/display";
+import { quienSeQuedaElEfectivo } from "@/lib/cuentas/efectivo-punto";
 import { normalizeWhatsappNumber } from "@/lib/contact/whatsapp";
 import { diaYMinuto, fechaLegible } from "@/lib/equipo/fechas";
 import { TEXTO_RECORDATORIO_WHATSAPP } from "@/lib/informes/recordatorio-whatsapp";
@@ -144,16 +145,21 @@ export function registrarPedidos(tool: Registrar, ctx: CtxConector): void {
     const caja = await destinoDeCaja(workspaceId, medio);
     if (!caja.ok) return error(caja.motivo === "SIN_CAJA" ? MENSAJES_COBRO.sinCaja : MENSAJES_COBRO.sinCuenta);
 
+    // En un punto con reparto, el efectivo se lo queda quien lo atiende: el cobro anota además ese pago.
+    const punto = medio === "EFECTIVO" ? (await prisma.fotofficePedido.findFirst({ where: { id: p.id, workspaceId }, select: { puntoRecepcionId: true } }))?.puntoRecepcionId : null;
+    const seLoQueda = punto ? await quienSeQuedaElEfectivo(workspaceId, punto) : null;
+    const quien = seLoQueda === null ? null : await prisma.user.findUnique({ where: { id: seLoQueda }, select: { name: true, email: true } });
     // La plantilla del recibo nace encendida la primera vez que hace falta.
     const [recibo, destino] = await Promise.all([leerAutomatico(workspaceId, "RECIBO_DE_PAGO"), destinoDe(workspaceId, "CLIENTE", p.clientId)]);
     const correo = destino && correoValido(destino.email) && (recibo?.enabled ?? true) ? destino.email : null;
     const queda = desdeCentavos(aCentavos(p.plan.saldo) - aCentavos(monto));
     return enDosPasos(ctx, "registrar_cobro", { confirmar, codigo }, {
       datos: { pedido: p.id, monto, medio, dia, reparto: reparto.imputaciones },
-      antes: { ...foto(p), caja: caja.id, correo },
+      antes: { ...foto(p), caja: caja.id, correo, seLoQueda },
       resumen: [
         `Anotar un cobro de ${pesos(monto)} en el ${quienEs(p)}.`,
         `Medio: ${ETIQUETA_MEDIO_COBRO[medio]} · día ${fechaLegible(dia)} · entra en Caja en «${caja.nombre}»`,
+        ...(seLoQueda !== null ? [`OJO: ese efectivo se lo queda ${ajeno(quien?.name || quien?.email || "quien atiende el punto")}. En el mismo momento se anota como un pago a esa persona y sale de la caja como «Sueldos»: la caja queda igual que antes.`] : []),
         "Se descuenta de:",
         ...reparto.imputaciones.map((i) => {
           const c = p.plan.cuotas.find((x) => x.id === i.cuotaId)!;
@@ -162,6 +168,7 @@ export function registrarPedidos(tool: Registrar, ctx: CtxConector): void {
         }),
         `Antes faltaba ${pesos(p.plan.saldo)}; después va a faltar ${pesos(queda)}.`,
         ...(p.estado === "CONFIRMADO" ? ["El pedido pasa a «En curso»."] : []),
+        ...(p.plan.cobrado <= 0 ? ["Es el primer cobro: si el estudio tiene una regla para la seña, la consulta y los trabajos pueden cambiar de etapa solos."] : []),
         correo ? `Le llega el recibo por correo a ${ajeno(correo)}.` : "No se le manda el recibo por correo.",
       ].join("\n"),
       hacer: async (usado) => {
@@ -244,6 +251,7 @@ export function registrarPedidos(tool: Registrar, ctx: CtxConector): void {
           ? [
               `Motivo: ${limpio(motivo!)}`,
               `Se deja de cobrar lo que falta (${pesos(p.plan.aCobrar)}), vuelve el stock apartado sin entregar y se cierran sus trabajos abiertos.`,
+              "Se recalculan las comisiones y las cuentas del equipo por este pedido.",
               ...(p.plan.cobrado > 0 ? [`Ya cobraste ${pesos(p.plan.cobrado)}: queda anotado y no se devuelve solo.`] : []),
             ]
           : p.plan.aCobrar > 0 ? [`Todavía falta cobrar ${pesos(p.plan.aCobrar)}.`] : []),

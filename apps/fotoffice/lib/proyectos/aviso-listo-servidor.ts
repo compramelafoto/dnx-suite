@@ -146,19 +146,20 @@ async function avisarPorWhatsapp(workspaceId: string, waId: string, d: DatosList
   }
 }
 
-/** A quién le llegaría el aviso de «Listo para retirar» y qué saldo le mostraría. Sólo lee: es lo que ve quien confirma. */
-export async function destinoDelAvisoListo(workspaceId: string, proyectoId: string): Promise<{ email: string | null; whatsapp: string | null; saldoMinor: number }> {
+/** A quién le llegaría el aviso de «Listo para retirar», qué saldo le mostraría y si lleva el enlace a los archivos. Sólo lee: es lo que ve quien confirma. */
+export async function destinoDelAvisoListo(workspaceId: string, proyectoId: string): Promise<{ email: string | null; whatsapp: string | null; saldoMinor: number; conArchivos: boolean }> {
   const p = await prisma.fotofficeProyecto.findFirst({
     where: { id: proyectoId, workspaceId },
     select: { pedidoId: true, clientId: true, client: { select: { email: true, phone: true } } },
   });
-  if (!p) return { email: null, whatsapp: null, saldoMinor: 0 };
-  const [conexion, waId, saldo] = await Promise.all([
+  if (!p) return { email: null, whatsapp: null, saldoMinor: 0, conArchivos: false };
+  const [conexion, waId, saldo, conArchivos] = await Promise.all([
     leerConexion(workspaceId),
     whatsappDelCliente(workspaceId, p.clientId, p.client?.phone ?? null),
     p.pedidoId ? saldoDelPedido(prisma, workspaceId, p.pedidoId) : null,
+    carpetaTieneArchivos(workspaceId, proyectoId),
   ]);
-  return { email: p.client?.email?.trim() || null, whatsapp: conexion.modo === "REAL" ? waId : null, saldoMinor: saldo?.saldoMinor ?? 0 };
+  return { email: p.client?.email?.trim() || null, whatsapp: conexion.modo === "REAL" ? waId : null, saldoMinor: saldo?.saldoMinor ?? 0, conArchivos };
 }
 
 /** Después de mover un trabajo: si quedó en "Listo para retirar", avisa solo (por correo y/o WhatsApp). Devuelve cómo salió, o null si no quedó en esa etapa. */

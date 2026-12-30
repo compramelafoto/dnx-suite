@@ -149,7 +149,7 @@ export async function enviarMensajePedido(
 
 /**
  * Cómo va a quedar el mensaje, sin mandar ni escribir nada: el enlace del pedido se crea recién al
- * enviar (crearlo guarda su hash), así que acá va nombrado. Con "Gestionar".
+ * enviar (crearlo guarda su hash) y el del recibo es personal, así que acá van nombrados. Con "Gestionar".
  */
 export async function vistaPreviaMensajePedido(
   ctx: CtxPedidos,
@@ -168,16 +168,22 @@ export async function vistaPreviaMensajePedido(
   );
   if (!leido.ok) return no(leido.codigo === "SIN_ENLACE" ? MENSAJES_ENLACE.sinSitio : d.cobroId ? MENSAJES_MENSAJE_PEDIDO.cobro : MENSAJES_PEDIDO.noExiste);
   const { variables } = leido.contexto;
+  const hayCuotas = variables.pedido!.saldo !== null && (await prisma.fotofficePedidoCuota.count({ where: { workspaceId, pedidoId } })) > 0;
+  const enlaceRecibo = "(enlace al recibo)";
   const base: ContextoMensaje = {
     ...leido.contexto,
-    variables: { ...variables, pedido: { ...variables.pedido!, enlace: "(enlace a su pedido)", cuotaLinkPago: "(enlace para pagar la cuota)" } },
+    variables: {
+      ...variables,
+      pedido: { ...variables.pedido!, enlace: "(enlace a su pedido)", cuotaLinkPago: hayCuotas ? "(enlace para pagar la cuota)" : null },
+      ...(variables.recibo ? { recibo: { ...variables.recibo, enlace: enlaceRecibo } } : {}),
+    },
   };
   const contexto = d.cuotaId ? await conCuota(base, workspaceId, pedidoId, d.cuotaId) : base;
   if (!contexto) return no(MENSAJES_MENSAJE_PEDIDO.cuota);
   const r = completarTextos(contexto, "PEDIDO", d.asunto, d.cuerpo);
   if (!r.ok) return r;
   if (tieneMarcadorSinCompletar(r.asunto) || tieneMarcadorSinCompletar(r.cuerpo)) return no(MENSAJES_ENVIO.marcadorSinCompletar);
-  return { ok: true, asunto: r.asunto, cuerpo: leido.enlaceRecibo ? conEnlaceDelRecibo(r.cuerpo, leido.enlaceRecibo) : r.cuerpo };
+  return { ok: true, asunto: r.asunto, cuerpo: leido.enlaceRecibo ? conEnlaceDelRecibo(r.cuerpo, enlaceRecibo) : r.cuerpo };
 }
 
 // --- Lo que necesita la pantalla -----------------------------------------------------------------

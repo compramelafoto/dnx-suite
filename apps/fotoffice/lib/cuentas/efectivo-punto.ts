@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import { recordCashMovement } from "@/lib/cash/record-movement";
 import { ensureCashCategory } from "@/lib/cash/collection";
 
@@ -27,6 +27,14 @@ export async function candadoCuenta(tx: Tx, workspaceId: string, userId: number)
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`cuenta:${workspaceId}:${userId}`}))`;
 }
 
+/** Quién se queda con el efectivo cobrado en ese punto: el del reparto activo, si su cuenta está activa. */
+export async function quienSeQuedaElEfectivo(workspaceId: string, puntoId: string, db: Pick<Tx, "fotofficeRepartoPunto" | "fotofficeCuenta"> = prisma): Promise<number | null> {
+  const regla = await db.fotofficeRepartoPunto.findFirst({ where: { workspaceId, puntoId, activa: true }, select: { userId: true } });
+  if (!regla) return null;
+  const cuenta = await db.fotofficeCuenta.findFirst({ where: { workspaceId, userId: regla.userId, activa: true }, select: { id: true } });
+  return cuenta ? regla.userId : null;
+}
+
 export async function pagoPorEfectivoDelPunto(
   tx: Tx,
   e: {
@@ -41,18 +49,10 @@ export async function pagoPorEfectivoDelPunto(
   },
 ): Promise<boolean> {
   if (!Number.isInteger(e.montoMinor) || e.montoMinor <= 0) return false;
-  const regla = await tx.fotofficeRepartoPunto.findFirst({
-    where: { workspaceId: e.workspaceId, puntoId: e.puntoId, activa: true },
-    select: { userId: true },
-  });
-  if (!regla) return false;
-  const cuenta = await tx.fotofficeCuenta.findFirst({
-    where: { workspaceId: e.workspaceId, userId: regla.userId, activa: true },
-    select: { id: true },
-  });
-  if (!cuenta) return false;
+  const userId = await quienSeQuedaElEfectivo(e.workspaceId, e.puntoId, tx);
+  if (userId === null) return false;
 
-  await candadoCuenta(tx, e.workspaceId, regla.userId);
+  await candadoCuenta(tx, e.workspaceId, userId);
   const origenRef = `${ORIGEN_EFECTIVO_PUNTO}${e.cobroId}`;
   const ya = await tx.fotofficeCuentaMovimiento.findFirst({ where: { workspaceId: e.workspaceId, origenRef }, select: { id: true } });
   if (ya) return false;
@@ -61,7 +61,7 @@ export async function pagoPorEfectivoDelPunto(
   const mov = await tx.fotofficeCuentaMovimiento.create({
     data: {
       workspaceId: e.workspaceId,
-      userId: regla.userId,
+      userId,
       fecha: e.fecha,
       tipo: "PAGO",
       aPagarMinor: -e.montoMinor,

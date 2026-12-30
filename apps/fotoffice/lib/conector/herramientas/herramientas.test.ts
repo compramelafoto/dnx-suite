@@ -351,6 +351,18 @@ describe("resúmenes", () => {
     expect(t).not.toContain("Boda caída");
     expect(await bien("resumen_de_la_semana")).not.toContain("pedido 2026-0119");
   });
+  it("un trabajo cancelado, con pedido o suelto, no se prepara ni tiene nada para cerrar", async () => {
+    B.agregar("fotofficeProyecto", { id: "sol", workspaceId: "w1", number: "88", name: "Bautismo suelto", clientId: "cli", pedidoId: null, suspendedAt: null, revisarDesde: null, eventDate: d("2027-01-02") });
+    B.agregar("fotofficeJourney", { id: "jsol", workspaceId: "w1", subjectType: "PROYECTO", subjectId: "sol", circuitId: "ev", stageId: "ed", enteredStageAt: AHORA, outcome: null });
+    expect(await bien("preparar_dia", { fecha: "2027-01-02" })).toContain("Bautismo suelto");
+    expect(await bien("resumen_de_la_semana")).toContain("Bautismo suelto");
+    Object.assign(B.datos.fotofficeJourney.find((j) => j.id === "jsol")!, { stageId: null, outcome: "CANCELADO" });
+    expect(await bien("preparar_dia", { fecha: "2027-01-02" })).not.toContain("Bautismo suelto");
+    expect(await bien("resumen_de_la_semana")).not.toContain("Bautismo suelto");
+    expect(await bien("que_falta_para_cerrar", { proyecto_id: "88" })).toContain("cancelado");
+    B.datos.fotofficePedido[0]!.status = "CANCELADO";
+    expect(await bien("que_falta_para_cerrar", { proyecto_id: "77" })).toContain("cancelado");
+  });
   it("avisa cuando la cita quedó en otra fecha que el evento, desde los dos días", async () => {
     Object.assign(B.datos.fotofficeCita[0], { startAt: new Date("2026-12-30T03:00:00Z"), endAt: new Date("2026-12-30T11:00:00Z"), pedidoId: "ped" });
     expect(await bien("preparar_dia", { fecha: "2027-01-02" })).toMatch(/no tiene horario ni lugar[^]*En la agenda figura el 30\/12\/2026/);

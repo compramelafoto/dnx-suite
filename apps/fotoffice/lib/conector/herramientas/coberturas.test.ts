@@ -96,6 +96,24 @@ beforeEach(() => {
   }
 });
 
+describe("sin mostrar de más ni dar por cubierto lo que no está", () => {
+  it("quien ve Coberturas pero no coordina no recibe la lista de colaboradores", async () => {
+    H.accion.mockResolvedValue(false);
+    const t = await bien("quien_esta_libre", { fecha: DIA }, SOLO_INSTITUCION);
+    expect(t).not.toMatch(/Ana|Bea/);
+    expect(t).toContain("coordina");
+    expect(await bien("quien_esta_libre", { fecha: DIA }, persona({ coverages: "VIEW" }, "STAFF"))).not.toMatch(/Ana|Bea/);
+  });
+  it("un evento con sólo diseñador sigue sin fotógrafo", async () => {
+    B.agregar("fotofficeProyectoRol", { id: "dis", workspaceId: "w1", name: "Diseño" });
+    B.agregar("fotofficeProyectoParticipante", { workspaceId: "w1", proyectoId: "xv-w1", userId: 7, roleId: "dis" });
+    const t = await bien("buscar_coberturas", { sin_cubrir: true });
+    expect(t).toMatch(/XV de Mora.*Eve.*Diseño.*SIN FOTÓGRAFO/);
+    B.agregar("fotofficeProyectoParticipante", { workspaceId: "w1", proyectoId: "xv-w1", userId: 995, roleId: "fot-w1" });
+    expect(await bien("buscar_coberturas", { sin_cubrir: true })).not.toContain("XV de Mora");
+  });
+});
+
 describe("permisos y aislamiento", () => {
   const nombres = async (q: Ctx["persona"]) => (await (await conectar(q)).listTools()).tools.map((t) => t.name).sort();
   it("sólo mirar no deja asignar; sin ninguno de los dos módulos no hay herramientas", async () => {

@@ -52,10 +52,11 @@ async function eventosEntre(workspaceId: string, desde: string, hasta: string | 
   const ids = filas.map((p) => p.id);
   const [cancelados, participantes] = await Promise.all([
     prisma.fotofficeJourney.findMany({ where: { workspaceId, subjectType: "PROYECTO", subjectId: { in: ids }, outcome: "CANCELADO" }, select: { subjectId: true } }),
-    prisma.fotofficeProyectoParticipante.findMany({ where: { workspaceId, proyectoId: { in: ids }, userId: { not: null } }, select: { proyectoId: true, userId: true } }),
+    prisma.fotofficeProyectoParticipante.findMany({ where: { workspaceId, proyectoId: { in: ids }, userId: { not: null } }, select: { proyectoId: true, userId: true, roleId: true } }),
   ]);
+  const roles = new Map((await prisma.fotofficeProyectoRol.findMany({ where: { workspaceId, id: { in: participantes.flatMap((x) => x.roleId ?? []) } }, select: { id: true, name: true } })).map((r) => [r.id, r.name]));
   const fuera = new Set(cancelados.map((j) => j.subjectId));
-  return filas.filter((p) => !fuera.has(p.id)).map((p) => ({ ...p, usuarios: participantes.filter((x) => x.proyectoId === p.id).map((x) => x.userId as number) }));
+  return filas.filter((p) => !fuera.has(p.id)).map((p) => ({ ...p, van: participantes.filter((x) => x.proyectoId === p.id).map((x) => ({ userId: x.userId as number, rol: x.roleId ? (roles.get(x.roleId) ?? null) : null })) }));
 }
 
 /** Con qué está ocupada cada persona ese día, por cuenta y por ficha de socio. */
@@ -85,7 +86,7 @@ async function ocupadosEl(ctx: CtxConector, dia: string, salvo?: string) {
   const porSocio = new Map<string, Set<string>>();
   const anotar = <K>(m: Map<K, Set<string>>, k: K, que: string) => m.set(k, (m.get(k) ?? new Set()).add(que));
   // Se cuenta igual aunque no pueda ver el detalle: lo que no se dice es con qué.
-  for (const e of eventos) if (e.id !== salvo) for (const u of e.usuarios) anotar(porCuenta, u, veEventos ? `evento ${ajeno(e.name)}` : "un evento");
+  for (const e of eventos) if (e.id !== salvo) for (const u of e.van) anotar(porCuenta, u.userId, veEventos ? `evento ${ajeno(e.name)}` : "un evento");
   for (const c of citas) {
     if (salvo && c.proyectoId === salvo) continue;
     const que = veAgenda ? `${ajeno(c.title)}${c.allDay ? "" : ` (${fechaYHora(c.startAt)})`}` : "algo agendado";
@@ -110,6 +111,8 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
   const veEventos = puedeVerProyectos(persona);
   const veCoberturas = puede(persona.acceso, "ver", COVERAGES_MODULE_KEY);
   if (!veEventos && !veCoberturas) return;
+  /** Armar el equipo de una cobertura, y ver a los colaboradores, es de quien coordina. */
+  const coordina = async () => puede(persona.acceso, "operar", COVERAGES_MODULE_KEY) && (await hasModuleAction(persona.userId, workspaceId, COVERAGES_MODULE_KEY, COVERAGES_COORDINATE_ACTION));
 
   tool("buscar_coberturas", {
     title: "Buscar coberturas",
@@ -119,7 +122,7 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
       desde: FECHA.optional().describe("Por defecto, hoy"),
       hasta: FECHA.optional(),
       estado: z.enum(COVERAGE_STATUSES).optional().describe("Sólo coberturas de la institución en ese estado (los eventos del estudio no lo tienen)"),
-      sin_cubrir: z.boolean().optional().describe("Sólo las que no tienen a nadie o les faltan puestos"),
+      sin_cubrir: z.boolean().optional().describe("Sólo los eventos sin fotógrafo y las coberturas a las que les faltan puestos"),
       limite, saltear,
     },
     annotations: SOLO_LEE,
@@ -145,11 +148,13 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
     const filas = [
       ...eventos.map((e) => {
         const cliente = nombreDeContacto(e.client);
-        const van = [...new Set(e.usuarios)].map((u) => ajeno(nombre.get(u) ?? "alguien que ya no está en el equipo"));
+        const van = e.van.map((u) => `${ajeno(nombre.get(u.userId) ?? "alguien que ya no está en el equipo")}${u.rol ? ` (${ajeno(u.rol)})` : ""}`);
+        // Quien figura sin rol puede ser el fotógrafo: sólo se marca cuando todos tienen otro.
+        const sinFotografo = e.van.every((u) => u.rol !== null && !contiene(u.rol, "fotograf"));
         const dia = diaGuardado(e.eventDate) as string;
         return {
-          orden: dia, falta: van.length === 0, buscable: `${e.name} ${cliente} ${e.number}`,
-          linea: [`- ${fechaLegible(dia)} · evento del estudio · ${ajeno(e.name)} · ${ajeno(cliente)}`, `trabajo ${e.number}`, van.length ? `va ${van.join(", ")}` : "SIN NADIE ASIGNADO", `cobertura ${e.id}`].join(" · "),
+          orden: dia, falta: sinFotografo, buscable: `${e.name} ${cliente} ${e.number}`,
+          linea: [`- ${fechaLegible(dia)} · evento del estudio · ${ajeno(e.name)} · ${ajeno(cliente)}`, `trabajo ${e.number}`, van.length ? `va ${van.join(", ")}${sinFotografo ? " · SIN FOTÓGRAFO" : ""}` : "SIN NADIE ASIGNADO", `cobertura ${e.id}`].join(" · "),
         };
       }),
       ...coberturas.map((c) => {
@@ -227,7 +232,7 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
     const [ocupados, equipo, socios] = await Promise.all([
       ocupadosEl(ctx, fecha),
       veEventos ? responsablesDe(workspaceId) : null,
-      veCoberturas ? listActiveCollaborators({ workspaceId }) : null,
+      veCoberturas && (await coordina()) ? listActiveCollaborators({ workspaceId }) : null,
     ]);
     const grupo = (titulo: string, gente: { nombre: string; con: string[] }[]) => {
       const libres = gente.filter((g) => g.con.length === 0);
@@ -238,6 +243,7 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
       AVISO_AJENO, "", `El ${fechaLegible(fecha)}:`,
       ...(equipo ? grupo("Equipo del estudio", equipo.map((m) => ({ nombre: m.nombre, con: ocupados.cuenta(m.id) }))) : []),
       ...(socios?.length || (socios && !equipo) ? grupo("Colaboradores de la institución", socios.map((s) => ({ nombre: nombreDe(s), con: ocupados.socio(s.id) }))) : []),
+      ...(veCoberturas && !socios ? ["", "A los colaboradores de la institución los ve quien coordina las coberturas: tu cuenta no tiene ese permiso."] : []),
     ].join("\n"));
   });
 
@@ -258,15 +264,14 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
   }, async ({ cobertura, persona: quien, puesto, nota, confirmar, codigo }) => {
     const c = veCoberturas ? await loadCoverage({ workspaceId, coverageId: cobertura }) : null;
     if (c) {
-      const coordina = puede(persona.acceso, "operar", COVERAGES_MODULE_KEY) && (await hasModuleAction(persona.userId, workspaceId, COVERAGES_MODULE_KEY, COVERAGES_COORDINATE_ACTION));
-      if (!coordina) return error("Tu cuenta no tiene permiso para armar el equipo de una cobertura: lo hace quien coordina.");
+      if (!(await coordina())) return error("Tu cuenta no tiene permiso para armar el equipo de una cobertura: lo hace quien coordina.");
       const roles = c.roles.map((r) => ({ id: r.id, nombre: r.name, vacancies: r.vacancies, vivas: r.assignments.filter((a) => vivo(a.status)).length }));
       const conLugar = roles.filter((r) => r.vacancies > r.vivas);
-      if (!puesto && conLugar.length !== 1 && roles.length !== 1) return error(roles.length === 0 ? "Esa cobertura todavía no tiene puestos cargados." : `Decime para qué puesto. Opciones: ${(conLugar.length ? conLugar : roles).map((r) => r.nombre).join(", ")}.`);
+      if (!puesto && conLugar.length !== 1 && roles.length !== 1) return error(roles.length === 0 ? "Esa cobertura todavía no tiene puestos cargados." : `Decime para qué puesto. Opciones: ${(conLugar.length ? conLugar : roles).map((r) => ajeno(r.nombre)).join(", ")}.`);
       const rol = puesto ? elegir(roles, puesto, "el puesto") : { ok: true as const, valor: conLugar[0] ?? roles[0] };
-      if (!rol.ok) return error(rol.error);
+      if (!rol.ok) return error(ajeno(rol.error));
       const socio = elegir((await listActiveCollaborators({ workspaceId })).map((m) => ({ id: m.id, nombre: `${nombreDe(m)} (socio ${m.memberNumber})` })), quien, "el colaborador");
-      if (!socio.ok) return error(socio.error);
+      if (!socio.ok) return error(ajeno(socio.error));
       const r = rol.valor;
       const s = socio.valor;
       const plan = planInvitacionDirecta({
@@ -290,7 +295,7 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
         ].join("\n"),
         hacer: async () => {
           const h = await invitarDirecto({ workspaceId, userId: persona.userId, actorLabel: persona.userLabel }, { roleId: r.id, memberId: s.id, criteria: nota ?? null });
-          return h.ok ? hecho(`Listo: ${ajeno(s.nombre)} quedó como invitada a cubrir ${ajeno(c.title)}. ${h.warn ?? "Le salió el correo; ahora esperamos su respuesta."}`, `Invitó a ${s.nombre} a la cobertura «${c.title}»`) : error(h.error);
+          return h.ok ? hecho(`Listo: la invitación a ${ajeno(s.nombre)} para cubrir ${ajeno(c.title)} quedó hecha. ${h.warn ?? "Le salió el correo; ahora esperamos su respuesta."}`, `Invitó a ${s.nombre} a la cobertura «${c.title}»`) : error(h.error);
         },
       });
     }
@@ -300,14 +305,14 @@ export function registrarCoberturas(tool: Registrar, ctx: CtxConector): void {
     if (!puedeGestionarProyectos(persona)) return error("Tu cuenta no tiene permiso para cambiar quién va a un evento.");
     const [equipo, roles, actuales] = await Promise.all([responsablesDe(workspaceId), listarRoles(persona), listarParticipantes(persona, p.id)]);
     const m = elegir(equipo, quien, "la persona del equipo");
-    if (!m.ok) return error(m.error);
+    if (!m.ok) return error(ajeno(m.error));
     const opciones = roles.map((r) => ({ id: r.id, nombre: r.name }));
     // Sin rol, las tareas de «Mi día» que van al fotógrafo del evento no lo encontrarían.
     if (!puesto && opciones.length > 0) return error(`Decime con qué rol va. Opciones: ${opciones.map((r) => r.nombre).join(", ")}.`);
     const rol = puesto ? elegir(opciones, puesto, "el rol") : null;
     if (rol && !rol.ok) return error(rol.error);
     const roleId = rol?.valor.id ?? null;
-    if (actuales.some((x) => x.userId === m.valor.id && x.roleId === roleId)) return error(`${m.valor.nombre} ya está en ese evento con ese rol.`);
+    if (actuales.some((x) => x.userId === m.valor.id && x.roleId === roleId)) return error(`${ajeno(m.valor.nombre)} ya está en ese evento con ese rol.`);
     const dia = diaGuardado(p.eventDate);
     const con = dia ? (await ocupadosEl(ctx, dia, p.id)).cuenta(m.valor.id) : [];
     const como = rol ? ` como ${ajeno(rol.valor.nombre)}` : "";

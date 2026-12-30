@@ -46,6 +46,9 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
   };
   const leerProyectos = (where: { pedidoId?: string; id?: string }) =>
     prisma.fotofficeProyecto.findMany({ where: { workspaceId, ...where }, select: { id: true, number: true, name: true, clientId: true, pedidoId: true, suspendedAt: true }, orderBy: { createdAt: "asc" }, take: 50 });
+  /** Los trabajos dados de baja: no se preparan ni se cierran. */
+  const cancelados = async (ids: string[]) =>
+    new Set(ids.length === 0 ? [] : (await prisma.fotofficeJourney.findMany({ where: { workspaceId, subjectType: "PROYECTO", subjectId: { in: ids }, outcome: "CANCELADO" }, select: { subjectId: true } })).map((j) => j.subjectId));
   type Proyecto = Awaited<ReturnType<typeof leerProyectos>>[number];
 
   /** Todo lo de una venta: qué incluye, quiénes van y qué falta. */
@@ -118,12 +121,13 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
       const idsDePedido = [...new Set([...pedidos.map((p) => p.id), ...directos.flatMap((p) => p.pedidoId ?? []), ...citas.flatMap((c) => c.pedidoId ?? [])])];
       const delPedido = new Map((await prisma.fotofficePedido.findMany({ where: { workspaceId, id: { in: idsDePedido } }, select: { id: true, number: true, status: true, eventLabel: true, eventDate: true } })).map((p) => [p.id, p]));
       const esEntrega = (pedidoId: string | null) => pedidoId !== null && delPedido.get(pedidoId)?.eventLabel === ENTREGA;
+      const bajas = await cancelados(directos.map((p) => p.id));
       const entregas = pedidos.filter((p) => esEntrega(p.id));
       // Un evento es un pedido con sus trabajos, o un trabajo suelto.
       const eventos = new Map<string, { pedidoId: string | null; clientId: string; titulo: string; proyectos: Proyecto[] }>();
       for (const p of pedidos) if (!esEntrega(p.id)) eventos.set(p.id, { pedidoId: p.id, clientId: p.clientId, titulo: p.eventLabel ?? "Evento", proyectos: [] });
       for (const p of directos) {
-        if (esEntrega(p.pedidoId) || (p.pedidoId && delPedido.get(p.pedidoId)?.status === "CANCELADO")) continue;
+        if (bajas.has(p.id) || esEntrega(p.pedidoId) || (p.pedidoId && delPedido.get(p.pedidoId)?.status === "CANCELADO")) continue;
         const clave = p.pedidoId ?? p.id;
         const e = eventos.get(clave) ?? { pedidoId: p.pedidoId, clientId: p.clientId, titulo: p.name, proyectos: [] };
         e.proyectos.push(p);
@@ -175,7 +179,7 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
         AVISO_AJENO, "", `${fechaLegible(fecha)}: ${eventos.size} eventos${eventos.size > lista.length ? ` (muestro ${lista.length})` : ""}${entregas.length > 0 ? `, ${entregas.length} pedidos para entregar` : ""} y ${sueltas.length} citas más.`, ...bloques.flat(),
         ...(sueltas.length > 0 ? ["", "Otras citas:", ...sueltas.map((c) => `- ${cita(c)}${contacto(c.clientId) ? ` · ${contacto(c.clientId)}` : ""}${otraFecha(c)}`)] : []),
         ...(entregas.length > 0 ? ["", "Pedidos para entregar ese día:", ...entregas.map((p) => `- pedido ${delPedido.get(p.id)?.number} · ${contacto(p.clientId) ?? "Sin nombre"}`)] : []),
-        ...sinVer({ agenda: "la agenda", pedidos: "los pedidos y saldos", proyectos: "los trabajos y el equipo", contratos: "los contratos" }),
+        ...sinVer({ agenda: "la agenda", pedidos: "los pedidos y saldos", proyectos: "los trabajos y el equipo", contratos: "los contratos", galerias: "las galerías" }),
       ].join("\n"));
     });
   }
@@ -195,6 +199,8 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
         if (!ve.proyectos) return error("Tu cuenta no puede ver los trabajos.");
         const p = (await prisma.fotofficeProyecto.findFirst({ where: { workspaceId, id: proyecto_id }, select: { id: true, clientId: true, pedidoId: true } })) ?? (await prisma.fotofficeProyecto.findFirst({ where: { workspaceId, number: proyecto_id }, select: { id: true, clientId: true, pedidoId: true } }));
         if (!p) return error("No encontré ese trabajo.");
+        const suPedido = p.pedidoId ? await prisma.fotofficePedido.findFirst({ where: { workspaceId, id: p.pedidoId }, select: { status: true } }) : null;
+        if (suPedido?.status === "CANCELADO" || (await cancelados([p.id])).has(p.id)) return ok("Ese trabajo está cancelado: no hay nada para cerrar.");
         [pedidoId, clientId] = [p.pedidoId, p.clientId];
         proyectos = await leerProyectos(p.pedidoId ? { pedidoId: p.pedidoId } : { id: p.id });
       } else {
@@ -205,6 +211,8 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
         [pedidoId, clientId] = [p.id, p.clientId];
         proyectos = await leerProyectos({ pedidoId: p.id });
       }
+      const bajas = await cancelados(proyectos.map((p) => p.id));
+      proyectos = proyectos.filter((p) => !bajas.has(p.id));
       const [c, s, resena] = await Promise.all([
         prisma.client.findFirst({ where: { workspaceId, id: clientId }, select: CONTACTO }),
         responsablesDe(workspaceId).then((equipo) => situacion({ pedidoId, proyectos, clientId: clientId! }, equipo)),
@@ -228,14 +236,20 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
       const ahora = ctx.ahora();
       const hoy = diaYMinuto(ahora).fecha;
       const desde = inicioDelDia(sumarDias(hoy, -6));
-      const [vendidos, cobros, vencidas, abiertos, consultas, vienen] = await Promise.all([
+      const [vendidos, cobros, vencidas, abiertos, consultas, conPedido, sueltos] = await Promise.all([
         ve.pedidos ? prisma.fotofficePedido.findMany({ where: { workspaceId, createdAt: { gte: desde, lte: ahora }, status: { not: "CANCELADO" } }, select: { totalArs: true } }) : null,
         ve.pedidos ? prisma.fotofficeCobro.findMany({ where: { workspaceId, paidAt: { gte: desde, lte: ahora }, voidedAt: null }, select: { amountArs: true } }) : null,
         ve.pedidos ? leerCobrosPendientes(workspaceId, hoy, sumarDias(hoy, -1)) : null,
         ve.proyectos ? trabajosAbiertos(ctx, hoy) : null,
         ve.consultas ? prisma.serviceSalesLead.count({ where: { workspaceId, createdAt: { gte: desde, lte: ahora } } }) : null,
-        ve.pedidos ? prisma.fotofficePedido.findMany({ where: { workspaceId, status: { not: "CANCELADO" }, OR: [{ eventLabel: null }, { eventLabel: { not: ENTREGA } }], eventDate: { gte: fechaParaBase(hoy), lte: fechaParaBase(sumarDias(hoy, 7)) } }, select: { number: true, eventDate: true, eventLabel: true, client: { select: CONTACTO } }, orderBy: { eventDate: "asc" }, take: 40 }) : null,
+        ve.pedidos ? prisma.fotofficePedido.findMany({ where: { workspaceId, status: { not: "CANCELADO" }, OR: [{ eventLabel: null }, { eventLabel: { not: ENTREGA } }], eventDate: { gte: fechaParaBase(hoy), lte: fechaParaBase(sumarDias(hoy, 7)) } }, select: { number: true, eventDate: true, eventLabel: true, client: { select: CONTACTO } }, orderBy: { eventDate: "asc" }, take: 200 }) : null,
+        ve.proyectos ? prisma.fotofficeProyecto.findMany({ where: { workspaceId, pedidoId: null, revisarDesde: null, eventDate: { gte: fechaParaBase(hoy), lte: fechaParaBase(sumarDias(hoy, 7)) } }, select: { id: true, number: true, name: true, eventDate: true }, orderBy: { eventDate: "asc" }, take: 200 }) : null,
       ]);
+      const bajas = await cancelados(sueltos?.map((p) => p.id) ?? []);
+      const vienen = !conPedido && !sueltos ? null : [
+        ...(conPedido ?? []).map((p) => ({ dia: fechaDeBase(p.eventDate!), que: `${ajeno(p.eventLabel ?? nombreDeContacto(p.client))} · ${ajeno(nombreDeContacto(p.client))} · pedido ${p.number}` })),
+        ...(sueltos ?? []).filter((p) => !bajas.has(p.id)).map((p) => ({ dia: fechaDeBase(p.eventDate!), que: `${ajeno(p.name)} · trabajo ${p.number}, sin pedido` })),
+      ].sort((a, b) => a.dia.localeCompare(b.dia));
       // Las de hace mucho suelen venir de otro sistema: se cuentan aparte para que no tapen lo de ahora.
       const corte = sumarDias(hoy, -90);
       const recientes = vencidas?.cobros.filter((c) => c.fecha >= corte) ?? [];
@@ -248,7 +262,7 @@ export function registrarResumenes(tool: Registrar, ctx: CtxConector): void {
         ...(cobros ? [`- Cobrado de pedidos: ${suma(cobros.map((c) => pesosDeBase(c.amountArs)))} en ${cobros.length} pagos`] : []),
         ...(vencidas ? ["", `Cuotas vencidas: ${vencidas.cobros.length}, por ${suma(vencidas.cobros.map((c) => c.importe))}${vencidas.demasiados ? " (hay más)" : ""}. De los últimos 90 días: ${recientes.length}, por ${suma(recientes.map((c) => c.importe))}. El detalle está en saldos_y_cuotas.`] : []),
         ...(atrasados ? ["", `Trabajos atrasados: ${atrasados.length}${atrasados.length > 10 ? ", los 10 más viejos" : ""}`, ...atrasados.slice(0, 10).map((t) => `- ${t.numero} · ${ajeno(t.nombre)} · venció el ${fechaLegible(t.vence!)}`)] : []),
-        ...(vienen ? ["", vienen.length > 0 ? "Eventos de los próximos 7 días:" : "No hay eventos vendidos para los próximos 7 días.", ...vienen.map((p) => `- ${fechaLegible(fechaDeBase(p.eventDate!))} · ${ajeno(p.eventLabel ?? nombreDeContacto(p.client))} · ${ajeno(nombreDeContacto(p.client))} · pedido ${p.number}`)] : []),
+        ...(vienen ? ["", vienen.length > 0 ? "Eventos de los próximos 7 días:" : "No hay eventos cargados para los próximos 7 días.", ...vienen.slice(0, 40).map((e) => `- ${fechaLegible(e.dia)} · ${e.que}`), ...(vienen.length > 40 ? [`y ${vienen.length - 40} más.`] : [])] : []),
         ...sinVer({ pedidos: "los pedidos y cobros", proyectos: "los trabajos", consultas: "las consultas" }),
       ].join("\n"));
     });

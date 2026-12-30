@@ -222,6 +222,17 @@ describe("trabados", () => {
 
 describe("avisar que está listo", () => {
   const a = { trabajo: "p1" };
+  it("si la carpeta tiene archivos, se dice que recibe el enlace; y si aparecen después, el código no sirve", async () => {
+    recorrido().stageId = "w1-lis";
+    const antes = await bien("avisar_listo", a);
+    expect(antes).not.toContain("archivos");
+    B.agregar("fotofficeArchivoTrabajo", { workspaceId: "w1", proyectoId: "p1", estado: "LISTO" });
+    expect((await usar("avisar_listo", conSi(a, antes))).mal).toBe(true);
+    expect(await bien("avisar_listo", a)).toMatch(/enlace para ver y descargar los archivos/);
+    recorrido().stageId = "w1-edi";
+    expect(await bien("mover_trabajo", { ...a, etapa: "Listo para retirar" })).toMatch(/enlace para ver y descargar los archivos/);
+    expect(H.correo).not.toHaveBeenCalled();
+  });
   it("sólo si está para retirar; dos pasos y una sola vez", async () => {
     expect((await usar("avisar_listo", a)).texto).toContain("Recibido");
     recorrido().stageId = "w1-lis";
