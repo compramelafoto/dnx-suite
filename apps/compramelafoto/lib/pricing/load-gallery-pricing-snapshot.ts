@@ -8,6 +8,8 @@ import {
 
 export type AlbumRowForGalleryPricing = {
   userId: number;
+  /** Álbum de agencia: todas las fotos del equipo llevan el precio del álbum. */
+  esAlbumDeAgencia: boolean;
   eventId: number | null;
   enableDigitalPhotos: boolean;
   enablePrintedPhotos: boolean;
@@ -79,6 +81,7 @@ export async function loadGalleryPricingSnapshot(
   return buildGalleryPricingSnapshot(
     {
       userId: album.userId,
+      esAlbumDeAgencia: album.esAlbumDeAgencia,
       eventId: album.eventId,
       enableDigitalPhotos: album.enableDigitalPhotos,
       enablePrintedPhotos: album.enablePrintedPhotos,

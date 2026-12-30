@@ -74,13 +74,17 @@ export default function HiddenAlbumVerificationGate({
   albumTitle,
   tertiaryColor,
   afterVerifyHref,
+  invitarPorPromociones = false,
 }: {
   albumId: number;
   albumTitle: string;
   tertiaryColor?: string | null;
   /** A dónde ir al verificar. Sin esto recarga la página (lo de siempre). */
   afterVerifyHref?: string;
+  /** Álbum con descuentos por cantidad: el título invita a ver las promociones, sin mostrar precios. */
+  invitarPorPromociones?: boolean;
 }) {
+  const titulo = invitarPorPromociones ? "Encontrá tus fotos y accedé a las promociones" : "Galería con fotos ocultas";
   const irALasFotos = () => {
     if (afterVerifyHref) window.location.assign(afterVerifyHref);
     else window.location.reload();
@@ -404,7 +408,7 @@ export default function HiddenAlbumVerificationGate({
             </div>
           </div>
           <h2 className="text-lg font-semibold text-slate-800 text-center mb-3">
-            Galería con fotos ocultas
+            {titulo}
           </h2>
           <div className="text-sm text-slate-600 text-center space-y-2 mb-6 px-1">
             <p>
@@ -509,7 +513,7 @@ export default function HiddenAlbumVerificationGate({
           </div>
         </div>
         <h2 className="text-lg font-semibold text-slate-800 mb-3">
-          Galería con fotos ocultas
+          {titulo}
         </h2>
         <div className="text-sm text-slate-600 text-center space-y-2 mb-6 px-1">
           <p>

@@ -50,9 +50,10 @@ export async function GET(req: Request) {
     const canRevealClientBeforePaid = user.allowUnpaidOrderClientData === true;
     const photographerProfile = await prisma.user.findUnique({
       where: { id },
-      select: { instagram: true },
+      select: { instagram: true, ownedAgency: { select: { name: true } } },
     });
     const photographerInstagram = photographerProfile?.instagram ?? null;
+    const agencyName = photographerProfile?.ownedAgency?.name ?? null;
     const url = new URL(req.url);
     const debugMode = url.searchParams.get("debug") === "1";
     // Sin tope: el listado y las estadísticas traen todos los pedidos. Antes el listado se cortaba
@@ -127,6 +128,7 @@ export async function GET(req: Request) {
           downloadLinkViewedAt: null as string | null,
           _dataProtected: !reveal,
           photographerInstagram,
+          agencyName,
         };
       });
 
@@ -313,6 +315,7 @@ export async function GET(req: Request) {
         downloadLinkViewedAt: o.downloadLinkViewedAt?.toISOString() ?? null,
         _dataProtected: !reveal,
         photographerInstagram,
+        agencyName,
         isDemo,
         designProjectIds: designsByOrderId.get(o.id) ?? [],
       };

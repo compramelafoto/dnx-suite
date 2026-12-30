@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { Prisma, Role } from "@/lib/prisma";
 import { debeEmpezarPorLosProductos } from "@/lib/compra-directa/empezar-por-productos";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
@@ -755,6 +756,7 @@ export default async function Page({
     prismaClient: prisma,
   });
   const albumSaleCurrency = (album as { currency?: string | null }).currency || "ARS";
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(album.id)) != null;
   // Fotos ocultas hasta la selfie: se empieza por «¿Qué querés llevar?» (productos → selfie → fotos).
   if (
     debeEmpezarPorLosProductos({
@@ -764,6 +766,7 @@ export default async function Page({
       singlesPurchaseReady,
       isAccessBlocked,
       intl: shouldUseIntlFlow(albumSaleCurrency),
+      esAlbumDeAgencia,
       searchParams: resolvedSearchParams,
     })
   ) {
@@ -773,6 +776,7 @@ export default async function Page({
     prisma,
     {
       userId: album.userId,
+      esAlbumDeAgencia,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -845,6 +849,7 @@ export default async function Page({
               fixedPricePer30DaysArs: extensionSalesPricing.fixedPricePer30DaysArs,
             }}
             galleryPricing={galleryPricing}
+            invitarPorPromociones={esAlbumDeAgencia}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? null}
             hasPublicReadyVideos={hasPublicReadyVideos}

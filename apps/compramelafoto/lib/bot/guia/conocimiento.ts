@@ -163,7 +163,10 @@ Peso máximo de cada foto del álbum: 10 MB (el límite es por foto). Formatos a
 - Quien no es miembro activo (o fue dado de baja) no puede subir al álbum de la agencia.
 - Si la agencia espera al filtro de fotos, lo subido aparece recién cuando el filtro lo aprueba.
 - Ventas por fotógrafo (sólo el dueño, en Mi agencia, /fotografo/agencias/mi-agencia): para un período «Desde»/«Hasta», por fotógrafo muestra fotos subidas y vendidas, pedidos, lo que pagaron los clientes, «Le corresponde», «Ya cobró por Mercado Pago» y «Falta pagarle», con la lista de ventas y «Descargar planilla». La parte del fotógrafo es su porcentaje sobre sus fotos digitales; las impresiones cuentan como vendidas pero no suman, y las fotos del dueño no generan pago.
-- Cada fotógrafo del equipo ve en Mis agencias «Tus ventas de los últimos 30 días» (fotos vendidas, pedidos y «Te corresponde»).
+- Cada fotógrafo del equipo ve en Mis agencias «Tus ventas de los últimos 30 días»: fotos vendidas, pedidos, «Te corresponde», lo que ya le envió Mercado Pago y lo que le paga la agencia.
+- «Ver mis fotos y ventas» (Mis agencias): el fotógrafo del equipo mira las fotos que subió, cuáles se vendieron y cuánto le corresponde por cada venta. Es sólo para mirar: desde ahí no puede borrar ni cambiar nada, y no ve datos del comprador ni fotos de los demás.
+- En un álbum de agencia con precio cargado, todas las fotos se venden al precio del álbum, las haya subido quien las haya subido. Los precios por defecto de cada fotógrafo del equipo no se usan ahí.
+- En un álbum de agencia con fotos ocultas, la persona entra directo a la selfie: no ve precios hasta encontrar sus fotos.
 - «Backup del día» (Mi agencia): se elige un día y se bajan los originales sin marca de agua que subió el equipo a los álbumes de la agencia, un bloque por álbum, una carpeta por fotógrafo, en ZIP de a 100 fotos.
 - El pago automático de su parte a cada fotógrafo del equipo (cobro dividido por fotógrafo) todavía no está abierto: hoy la agencia le paga a mano lo que figura en «Falta pagarle».
 

@@ -43,7 +43,7 @@ export async function GET(req?: Request) {
   // Sus ventas del período: sólo su fila del reporte, nunca datos de clientes ni de otros fotógrafos.
   const url = new URL(req?.url ?? "http://localhost");
   const range = parseArgentinaDateRange(url.searchParams.get("desde"), url.searchParams.get("hasta"));
-  const mySales = new Map<number, { photosSold: number; orders: number; payableCents: number }>();
+  const mySales = new Map<number, { photosSold: number; orders: number; payableCents: number; autoPaidCents: number; pendingCents: number }>();
   for (const m of memberships) {
     if (m.status !== "ACTIVE") continue;
     try {
@@ -52,7 +52,13 @@ export async function GET(req?: Request) {
         range
       );
       const row = report.rows.find((r) => r.userId === user.id);
-      mySales.set(m.agencyId, { photosSold: row?.photosSold ?? 0, orders: row?.orders ?? 0, payableCents: row?.payableCents ?? 0 });
+      mySales.set(m.agencyId, {
+        photosSold: row?.photosSold ?? 0,
+        orders: row?.orders ?? 0,
+        payableCents: row?.payableCents ?? 0,
+        autoPaidCents: row?.autoPaidCents ?? 0,
+        pendingCents: row?.pendingCents ?? 0,
+      });
     } catch (err) {
       console.warn("[mis-agencias] no se pudo armar el reporte", m.agencyId, err);
     }
