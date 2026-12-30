@@ -109,6 +109,8 @@ const TABLAS = [
   "fotofficeEquipoFicha", "fotofficeTelegramPersona",
   // «Mi día» (etapa 3): agentes con persona responsable.
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
+  // Agente de Cobranzas.
+  "fotofficeCobranza",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
   // Vigía y propuestas para aprobar.
@@ -181,6 +183,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeAgenteMensaje: () => ({ creadoEn: new Date() }),
   fotofficeSaludo: () => ({
     estado: "PENDIENTE", correcciones: 0, correccionesPedidas: [], creadoEn: new Date(), resueltoEn: null, resueltoPor: null,
+  }),
+  fotofficeCobranza: () => ({
+    via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
+    resueltaEn: null, resueltaPor: null, avisoDaniel: null,
   }),
   fotofficeTarjetasAjustes: () => ({ encendido: false, circuitId: null, aprobadores: [], proveedorId: null, updatedAt: new Date() }),
   fotofficeTarjetasArmado: () => ({
@@ -567,6 +573,7 @@ export function crearBaseEnMemoria() {
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
     fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
     fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],
+    fotofficeCobranza: [{ columnas: ["pedidoId", "vencimientoBase", "paso"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.

@@ -8012,6 +8012,7 @@ model Workspace {
   fotofficeAgentesResponsables   FotofficeAgenteResponsable[]
   fotofficeAgentesMensajes       FotofficeAgenteMensaje[]
   fotofficeSaludos               FotofficeSaludo[]
+  fotofficeCobranzas             FotofficeCobranza[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -22703,6 +22704,7 @@ model FotofficePedido {
   digitalizacionEntrega DigitalizacionEntrega?
   digitalizacionCargos  DigitalizacionCargo[]
   clfVinculo            FotofficeClfVinculo?
+  cobranzas             FotofficeCobranza[]
 
   @@unique([workspaceId, number])
   @@index([workspaceId, status])
@@ -31824,7 +31826,7 @@ model FotofficeMiDiaResumen {
 model FotofficeAgenteResponsable {
   id          String   @id @default(cuid())
   workspaceId String
-  /// PERIODISTA | VENDEDOR | SALUDOS
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
   agente      String
   /// User.id, sin relación. Nulo = sin responsable asignado.
   userId      Int?
@@ -31841,7 +31843,7 @@ model FotofficeAgenteResponsable {
 model FotofficeAgenteMensaje {
   id          String   @id @default(cuid())
   workspaceId String
-  /// PERIODISTA | VENDEDOR | SALUDOS
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
   agente      String
   /// Id de lo que se propone (sin relación: la tabla depende del agente).
   refId       String
@@ -31882,6 +31884,41 @@ model FotofficeSaludo {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, clientId, fechaEvento, anio])
+}
+
+/// El aviso de cobranza propuesto por las cuotas vencidas de un pedido (agente de Cobranzas).
+model FotofficeCobranza {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  pedidoId            String
+  /// Ids de las cuotas vencidas que entran en el aviso.
+  cuotaIds            Json
+  montoArs            Decimal   @db.Decimal(12, 2)
+  /// Vencimiento (fecha de Argentina) desde el que se cuentan los pasos.
+  vencimientoBase     DateTime  @db.Date
+  /// 1 recordatorio | 2 segundo aviso | 3 llamado
+  paso                Int
+  /// TEXTO | PLANTILLA (cómo salió; null mientras no salió)
+  via                 String?
+  texto               String    @default("")
+  /// PENDIENTE | ENVIADA | DESCARTADA | PAGADA | VENCIDA
+  estado              String    @default("PENDIENTE")
+  error               String?
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  venceEn             DateTime
+  creadaEn            DateTime  @default(now())
+  resueltaEn          DateTime?
+  /// User.id, sin relación.
+  resueltaPor         Int?
+  /// Cuándo se le avisó a Daniel; null si no hizo falta o todavía no.
+  avisoDaniel         DateTime?
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pedido    FotofficePedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@unique([pedidoId, vencimientoBase, paso])
+  @@index([workspaceId, estado])
 }
 
 /// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.

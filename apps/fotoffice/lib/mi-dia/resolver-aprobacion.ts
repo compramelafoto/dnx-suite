@@ -2,12 +2,13 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { cambiarBotones, chatDePersona, tokenAgentes } from "../agentes/canal";
 import { TEXTO_YA_RESUELTA, type Agente } from "../agentes/catalogo";
+import { resolverCobranza } from "../agentes/cobranzas/resolver";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { corregirPropuestaPorId, descartarPropuesta, publicarPropuesta } from "../agentes/periodista/flujo";
 import { resolverSaludo } from "../agentes/saludos/resolver";
 import { refHilo, refModelo } from "../agentes/vendedor/botones";
 import { corregirVendedorPorId, procesarBotonVendedor } from "../agentes/vendedor/modelos";
-import type { ResolverSaludo } from "../agentes/webhook-agentes";
+import type { ResolverCobranza, ResolverSaludo } from "../agentes/webhook-agentes";
 import type { DepsTelegramApi } from "../telegram/api";
 import { aprobacionesDe, type QuienAprueba } from "./aprobaciones";
 import { nombreDe } from "./nombre";
@@ -27,7 +28,8 @@ export type PedidoAprobacion = {
   pedido?: string;
 };
 
-export type ResultadoAprobacion = { ok: boolean; texto: string; abrir?: string };
+/** `copiar`: el mensaje para mandar por otro lado (un reclamo de cuota a alguien sin WhatsApp). */
+export type ResultadoAprobacion = { ok: boolean; texto: string; abrir?: string; copiar?: string };
 
 export type DepsResolver = {
   publicar?: typeof publicarPropuesta;
@@ -37,6 +39,8 @@ export type DepsResolver = {
   corregirVendedor?: typeof corregirVendedorPorId;
   /** El agente de Saludos (por omisión, `resolverSaludo`). */
   saludo?: ResolverSaludo;
+  /** El agente de Cobranzas (por omisión, `resolverCobranza`). */
+  cobranza?: ResolverCobranza;
   telegram?: DepsTelegramApi;
 };
 
@@ -48,6 +52,10 @@ async function yaEstabaResuelta(workspaceId: string, tipo: ItemAprobacion["tipo"
   if (tipo === "SALUDO") {
     const s = await prisma.fotofficeSaludo.findFirst({ where: { id, workspaceId }, select: { estado: true } });
     return s !== null && s.estado !== "PENDIENTE";
+  }
+  if (tipo === "COBRANZA") {
+    const c = await prisma.fotofficeCobranza.findFirst({ where: { id, workspaceId }, select: { estado: true } });
+    return c !== null && c.estado !== "PENDIENTE";
   }
   // El Periodista y el Vendedor sólo existen en el espacio de los agentes.
   if (workspaceId !== espacioDeLosAgentes()) return false;
@@ -106,6 +114,9 @@ async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, 
     case "SALUDO":
       if (accion === "CORREGIR") return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido }, { destino });
       return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: undefined });
+    case "COBRANZA":
+      if (accion === "CORREGIR") return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido }, { destino });
+      return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido: undefined });
   }
 }
 
