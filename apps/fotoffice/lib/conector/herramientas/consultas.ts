@@ -6,6 +6,7 @@ import { puede } from "@/lib/access/policy";
 import { finDelDiaElegido } from "@/lib/circuitos/ficha-vista";
 import { asignarResponsable, cambiarVencimiento, cerrar } from "@/lib/circuitos/recorridos";
 import { responsablesDe } from "@/lib/circuitos/tablero";
+import { grupoPide } from "@/lib/consultas/constantes";
 import { crearConsultaManual } from "@/lib/consultas/edicion";
 import { opcionesDeConsulta, responsablesDeConsultas } from "@/lib/consultas/ficha";
 import { diaYMinuto, fechaLegible } from "@/lib/equipo/fechas";
@@ -40,6 +41,7 @@ export function registrarConsultas(tool: Registrar, ctx: CtxConector): void {
     annotations: SOLO_LEE,
   }, async ({ texto, estado, limite: cuantos, saltear: desde }) => {
     let ids: string[] | null = null;
+    let corte: string[] = [];
     if (texto) {
       const digitos = texto.replace(/\D/g, "");
       const leads = await prisma.serviceSalesLead.findMany({
@@ -55,6 +57,7 @@ export function registrarConsultas(tool: Registrar, ctx: CtxConector): void {
       });
       if (leads.length === 0) return ok("No encontré ninguna consulta con eso.");
       ids = leads.map((l) => l.id);
+      if (leads.length >= POR_BUSQUEDA) corte = [`Hay muchísimas con eso y miré las ${POR_BUSQUEDA} más nuevas: buscá con más datos.`];
     }
     const where = {
       workspaceId, subjectType: "CAPTACION", ...(ids ? { subjectId: { in: ids } } : {}),
@@ -77,7 +80,7 @@ export function registrarConsultas(tool: Registrar, ctx: CtxConector): void {
     ]);
     const lead = new Map(leads.map((l) => [l.id, l]));
     const categoria = new Map(consultas.map((c) => [c.leadId, categorias.find((x) => x.id === c.categoryId)?.nombre]));
-    return ok([AVISO_AJENO, "", `${total} consultas${tramo(total, cuantos, desde)}:`, ...js.flatMap((j) => {
+    return ok([AVISO_AJENO, "", `${total} consultas${tramo(total, cuantos, desde)}:`, ...corte, ...js.flatMap((j) => {
       const l = lead.get(j.subjectId);
       if (!l) return [];
       return [[
@@ -103,7 +106,7 @@ export function registrarConsultas(tool: Registrar, ctx: CtxConector): void {
       categoria: z.string().trim().min(2).max(100).describe("El nombre de la categoría: 15 años, boda…"),
       origen: z.string().trim().max(100).optional().describe("Cómo llegó"),
       evento_fecha: FECHA.optional(), evento_hora: HORA.optional(),
-      lugar: z.string().trim().max(200).optional(), ciudad: z.string().trim().max(100).optional(),
+      lugar: z.string().trim().max(200).optional().describe("En una boda, el salón o lugar de la recepción"), ciudad: z.string().trim().max(100).optional(),
       invitados: z.number().int().min(1).max(100000).optional(),
       valor_estimado: z.number().min(0).max(999_999_999).optional().describe("En pesos"),
       responsable: z.string().trim().max(60).optional(),
@@ -120,18 +123,28 @@ export function registrarConsultas(tool: Registrar, ctx: CtxConector): void {
     if (origen && !origen.ok) return error(origen.error);
     const resp = d.responsable ? elegir(await responsablesDeConsultas(workspaceId), d.responsable, "a la persona") : null;
     if (resp && !resp.ok) return error(resp.error);
+    // Cada categoría guarda sólo sus datos: lo que no tiene casillero va a la nota, para no perderlo.
+    const { grupo } = categoria.valor;
+    const boda = grupo === "BODA";
+    const sobran = [
+      ...(d.evento_fecha && !grupoPide(grupo, "fechaHora") ? [`Fecha: ${fechaLegible(d.evento_fecha)}${d.evento_hora ? ` ${d.evento_hora}` : ""}`] : []),
+      ...(d.lugar && !boda && !grupoPide(grupo, "lugar") ? [`Lugar: ${d.lugar}`] : []),
+      ...(d.ciudad && !grupoPide(grupo, "ciudad") ? [`Ciudad: ${d.ciudad}`] : []),
+      ...(d.invitados && !grupoPide(grupo, "invitados") ? [`Invitados: ${d.invitados}`] : []),
+    ];
     const r = await crearConsultaManual(persona, {
       contacto: d.cliente_id ? { clientId: d.cliente_id } : { nombre: d.nombre!, email: d.correo ?? "", telefono: d.telefono ?? "" },
       categoriaId: categoria.valor.id, origenId: origen?.valor.id ?? null,
-      evento: { fecha: d.evento_fecha, hora: d.evento_hora, lugar: d.lugar, ciudad: d.ciudad, invitados: d.invitados?.toString() },
+      evento: { fecha: d.evento_fecha, hora: d.evento_hora, ...(boda ? { recepcion: d.lugar } : { lugar: d.lugar }), ciudad: d.ciudad, invitados: d.invitados?.toString() },
       ...(d.valor_estimado !== undefined ? { valor: String(d.valor_estimado).replace(".", ",") } : {}),
-      ...(resp ? { responsableUserId: resp.valor.id } : {}), nota: d.nota,
+      ...(resp ? { responsableUserId: resp.valor.id } : {}), nota: [d.nota, ...sobran].filter(Boolean).join("\n") || undefined,
     });
     if (!r.ok) return error(`No la creé: ${r.error}`);
     const lead = await prisma.serviceSalesLead.findFirst({ where: { id: r.leadId, workspaceId }, select: { name: true } });
     const nombre = lead?.name ?? d.nombre ?? "cliente";
     return hecho([
       `Listo: quedó la consulta de ${ajeno(nombre)} (${categoria.valor.nombre}). consulta_id ${r.leadId}`,
+      ...(sobran.length > 0 ? [`Esa categoría no tiene casillero para esto, lo dejé en la nota: ${sobran.join(", ")}.`] : []),
       ...(r.avisos.fechaSuperpuesta?.length ? ["Ojo: ya hay otra consulta abierta para ese mismo día."] : []),
       ...(r.avisos.duplicados?.length || r.avisos.posibleDuplicado ? ["Ojo: hay otro contacto con el mismo teléfono o correo."] : []),
       enlace(r.leadId),

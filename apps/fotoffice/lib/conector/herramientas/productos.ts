@@ -4,6 +4,7 @@ import { z } from "zod";
 import { appUrl } from "@/lib/app-url";
 import { puede } from "@/lib/access/policy";
 import { decimalArsToMinor, formatMinorArs, minorToDecimalString } from "@/lib/membership/money";
+import { puedeGestionarPresupuestos } from "@/lib/presupuestos/acceso";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { activarProducto, guardarProducto } from "@/lib/sales/guardar-producto";
 import { parseProductForm } from "@/lib/sales/product-form";
@@ -24,8 +25,9 @@ const deBase = (d: { toString(): string } | null) => (d === null ? "" : minorToD
 export function registrarProductos(tool: Registrar, ctx: CtxConector): void {
   const { persona } = ctx;
   const { workspaceId } = persona;
-  // Igual que las pantallas de Ventas, que piden Gestionar para entrar.
-  if (!puede(persona.acceso, "operar", SALES_MODULE_KEY)) return;
+  // Como en la web: las pantallas de Ventas piden Gestionar, y el editor de presupuestos muestra el catálogo.
+  const ventas = puede(persona.acceso, "operar", SALES_MODULE_KEY);
+  if (!ventas && !puedeGestionarPresupuestos(persona)) return;
 
   const categorias = async () => (await prisma.productCategory.findMany({ where: { workspaceId, isActive: true }, select: { id: true, name: true } })).map((c) => ({ id: c.id, nombre: c.name }));
 
@@ -35,15 +37,15 @@ export function registrarProductos(tool: Registrar, ctx: CtxConector): void {
     inputSchema: { texto: z.string().trim().max(100).optional(), incluir_dados_de_baja: z.boolean().optional(), limite, saltear },
     annotations: SOLO_LEE,
   }, async ({ texto, incluir_dados_de_baja, limite: cuantos, saltear: desde }) => {
-    const filas = await listProducts(workspaceId, { search: texto, onlyActive: !incluir_dados_de_baja });
+    const filas = (await listProducts(workspaceId, { search: texto, onlyActive: !ventas || !incluir_dados_de_baja })).filter((p) => ventas || p.kind !== "INSUMO");
     if (filas.length === 0) return ok("No encontré productos con eso.");
     return ok([`${filas.length}${filas.length >= 200 ? " o más" : ""} productos${tramo(filas.length, cuantos, desde)}:`, ...filas.slice(desde, desde + cuantos).map((p) => [
       `- ${limpio(p.name)}`, p.kind === "INSUMO" ? "insumo" : formatMinorArs(p.priceMinor), p.categoryName && limpio(p.categoryName), p.sku && `código ${limpio(p.sku)}`,
-      p.tracksStock ? `stock ${p.stockQty}` : null, p.isActive ? null : "DADO DE BAJA", ...p.variants.map((v) => `${limpio(v.name)} ${formatMinorArs(v.priceMinor)}`), `producto_id ${p.id}`,
+      ventas && p.tracksStock ? `stock ${p.stockQty}` : null, p.isActive ? null : "DADO DE BAJA", ...p.variants.map((v) => `${limpio(v.name)} ${formatMinorArs(v.priceMinor)}`), `producto_id ${p.id}`,
     ].filter(Boolean).join(" · "))].join("\n"));
   });
 
-  if (!persona.catalogo) return;
+  if (!ventas || !persona.catalogo) return;
 
   tool("crear_producto", {
     title: "Crear un producto o servicio",

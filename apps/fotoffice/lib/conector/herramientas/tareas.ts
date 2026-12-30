@@ -107,7 +107,7 @@ export function registrarTareas(tool: Registrar, ctx: CtxConector): void {
       creada = await crear(randomUUID().replaceAll("-", ""));
     }
     return hecho(
-      `Listo: ${q.nombre ? `le quedó a ${q.nombre}` : "te quedó"} para el ${fechaYHora(vence)}.${ctx.persona.vigia && !q.nombre ? " Te aviso por Telegram a esa hora." : ""} tarea_id ${creada.id}`,
+      `Listo: ${q.nombre ? `le quedó a ${q.nombre}` : "te quedó"} para el ${fechaYHora(vence)}.${ctx.persona.vigia && !q.nombre ? " Te aviso por Telegram a esa hora (los avisos salen de 8 a 22)." : ""} tarea_id ${creada.id}`,
       `Recordatorio «${title}» para el ${fechaYHora(vence)}${q.nombre ? `, a cargo de ${q.nombre}` : ""}`,
     );
   });

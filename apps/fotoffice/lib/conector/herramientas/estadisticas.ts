@@ -55,7 +55,7 @@ export function registrarEstadisticas(tool: Registrar, ctx: CtxConector): void {
     const e = await cargarEmbudo(persona, { periodo: p, agrupar }, ctx.ahora());
     if (!e) return error(SIN_PERMISO);
     if (!e.tabla) return error([DEMASIADO, ...e.avisos].join(" "));
-    return ok([`Consultas de ${e.periodo.etiqueta}: ${embudoEnTexto(e.tabla.total)}.`, ...e.avisos, "", ...e.tabla.filas.slice(0, FILAS).map((f) => `- ${f.etiqueta}: ${embudoEnTexto(f)}`)].join("\n"));
+    return ok([`Consultas de ${e.periodo.etiqueta}: ${embudoEnTexto(e.tabla.total)}.`, ...e.avisos, "", ...(e.tabla.filas.length > FILAS ? [`Muestro ${FILAS} de ${e.tabla.filas.length}:`] : []), ...e.tabla.filas.slice(0, FILAS).map((f) => `- ${f.etiqueta}: ${embudoEnTexto(f)}`)].join("\n"));
   });
 
   tool("caja_y_cronograma", {

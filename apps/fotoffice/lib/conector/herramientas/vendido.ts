@@ -10,6 +10,7 @@ import { leerPedido, listarPedidos } from "@/lib/pedidos/pedidos";
 import { pesos } from "@/lib/presupuestos/editor";
 import { puedeVerProyectos } from "@/lib/proyectos/acceso";
 import { cargarTrabajosEnCurso } from "@/lib/proyectos/en-curso";
+import { cargarTableroDeGrupo } from "@/lib/proyectos/grupo-tablero";
 import { ajeno, AVISO_AJENO, error, ok, type CtxConector, type Registrar } from "./comun";
 import { contiene, id, limite, saltear, SOLO_LEE, tramo } from "./pasos";
 
@@ -31,12 +32,15 @@ export function registrarVendido(tool: Registrar, ctx: CtxConector): void {
       const filas = todos.filter((p) => (!texto || contiene(`${p.contacto} ${p.numero} ${p.eventLabel ?? ""}`, texto)) && (!estado || p.estado === estado) && (!deben || p.aCobrar > 0));
       const corte = todos.length >= 500 ? ["Miré los 500 pedidos más nuevos: para uno más viejo, buscá primero al cliente."] : [];
       if (filas.length === 0) return ok(["No encontré pedidos así.", ...corte].join(" "));
-      const suma = (k: "total" | "aCobrar" | "vencido") => pesos(filas.reduce((a, p) => a + p[k], 0));
+      // Un cancelado no es una venta: se lista, pero no suma.
+      const valen = filas.filter((p) => p.estado !== "CANCELADO");
+      const suma = (k: "total" | "aCobrar" | "vencido") => pesos(valen.reduce((a, p) => a + p[k], 0));
+      const cancelados = filas.length - valen.length;
       return ok([
-        AVISO_AJENO, "", `${filas.length} pedidos${tramo(filas.length, cuantos, desde)}. Entre todos: vendido ${suma("total")}, falta cobrar ${suma("aCobrar")}, vencido ${suma("vencido")}.`, ...corte,
+        AVISO_AJENO, "", `${filas.length} pedidos${tramo(filas.length, cuantos, desde)}. Entre todos: vendido ${suma("total")}, falta cobrar ${suma("aCobrar")}, vencido ${suma("vencido")}.${cancelados > 0 ? ` No sumé ${cancelados} cancelados.` : ""}`, ...corte,
         ...filas.slice(desde, desde + cuantos).map((p) => [
           `- ${p.numero} · ${ajeno(p.contacto)}`, ETIQUETA_ESTADO_PEDIDO[p.estado], p.eventLabel && ajeno(p.eventLabel), p.eventDate && `evento ${fechaLegible(p.eventDate)}`,
-          `total ${pesos(p.total)}`, `cobrado ${pesos(p.cobrado)}`, p.aCobrar > 0 ? `falta ${pesos(p.aCobrar)}` : "pagado", p.vencido > 0 ? `VENCIDO ${pesos(p.vencido)}` : null, `pedido_id ${p.id}`,
+          `total ${pesos(p.total)}`, `cobrado ${pesos(p.cobrado)}`, p.aCobrar > 0 ? `falta ${pesos(p.aCobrar)}` : p.estado === "CANCELADO" ? null : "pagado", p.vencido > 0 ? `VENCIDO ${pesos(p.vencido)}` : null, `pedido_id ${p.id}`,
         ].filter(Boolean).join(" · ")),
       ].join("\n"));
     });
@@ -84,24 +88,40 @@ export function registrarVendido(tool: Registrar, ctx: CtxConector): void {
   if (puedeVerProyectos(persona)) {
     tool("trabajos_pendientes", {
       title: "Trabajos por entregar",
-      description: "Los trabajos en curso de lo que ya se vendió: en qué etapa está cada uno, cuándo hay que entregarlo y si está atrasado.",
+      description: "Los trabajos en curso de lo que ya se vendió (eventos, diseño y mostrador): en qué etapa está cada uno, cuándo vence y si está atrasado.",
       inputSchema: { texto: z.string().trim().min(2).max(100).optional().describe("Cliente, trabajo o producto"), atrasados: z.boolean().optional(), limite, saltear },
       annotations: SOLO_LEE,
     }, async ({ texto, atrasados, limite: cuantos, saltear: desde }) => {
       const hoy = diaYMinuto(ctx.ahora()).fecha;
-      const dia = (e: string | null) => e?.slice(0, 10) ?? null;
-      const tarde = (e: string | null) => e !== null && dia(e)! < hoy;
-      const filas = (await cargarTrabajosEnCurso(persona, ctx.ahora()))
-        .filter((t) => !t.cerrado && (!atrasados || tarde(t.entrega)) && (!texto || contiene(`${t.cliente} ${t.nombre} ${t.numero} ${t.producto ?? ""}`, texto)))
-        .sort((a, b) => (a.entrega ?? "9999").localeCompare(b.entrega ?? "9999"));
-      if (filas.length === 0) return ok("No hay trabajos así en curso.");
+      const [mostrador, eventos, diseno, abiertos] = await Promise.all([
+        cargarTrabajosEnCurso(persona, ctx.ahora()),
+        cargarTableroDeGrupo(persona, "EVENTOS", ctx.ahora(), hoy),
+        cargarTableroDeGrupo(persona, "DISENO", ctx.ahora(), hoy),
+        prisma.fotofficeJourney.count({ where: { workspaceId, subjectType: "PROYECTO", stageId: { not: null } } }),
+      ]);
+      // Un evento listo para retirar figura también en Mostrador: vale la ficha de su propio tablero.
+      const deGrupo = [...eventos.map((t) => ({ t, tipo: "evento" })), ...diseno.map((t) => ({ t, tipo: "diseño" }))];
+      const vistos = new Set(deGrupo.map((x) => x.t.proyectoId));
+      const todos = [
+        ...deGrupo.map(({ t, tipo }) => ({ id: t.proyectoId, tipo, numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: null, etapa: t.etapa?.nombre, vence: t.vence, evento: t.evento, quien: t.responsable, debe: 0, cerrado: t.cerrado })),
+        ...mostrador.filter((t) => !vistos.has(t.proyectoId)).map((t) => ({
+          id: t.proyectoId, tipo: "mostrador", numero: t.numero, nombre: t.nombre, cliente: t.cliente, producto: t.producto, etapa: t.etapas.find((e) => e.id === t.etapaActualId)?.name,
+          vence: t.entrega?.slice(0, 10) ?? null, evento: null, quien: t.proveedor, debe: t.pedido?.saldoMinor ?? 0, cerrado: t.cerrado,
+        })),
+      ];
+      const tarde = (t: { vence: string | null }) => t.vence !== null && t.vence < hoy;
+      const filas = todos
+        .filter((t) => !t.cerrado && (!atrasados || tarde(t)) && (!texto || contiene(`${t.cliente} ${t.nombre} ${t.numero} ${t.producto ?? ""}`, texto)))
+        .sort((a, b) => (a.vence ?? "9999").localeCompare(b.vence ?? "9999"));
+      const corte = abiertos > 600 ? [`Hay ${abiertos} trabajos abiertos y puede faltar alguno en esta lista: mirá los tableros en FOTOFFICE.`] : [];
+      if (filas.length === 0) return ok(["No hay trabajos así en curso.", ...corte].join(" "));
       return ok([
-        AVISO_AJENO, "", `${filas.length} trabajos en curso, ${filas.filter((t) => tarde(t.entrega)).length} atrasados${tramo(filas.length, cuantos, desde)}:`,
+        AVISO_AJENO, "", `${filas.length} trabajos en curso, ${filas.filter(tarde).length} atrasados${tramo(filas.length, cuantos, desde)}:`, ...corte,
         ...filas.slice(desde, desde + cuantos).map((t) => [
-          `- ${t.numero} · ${ajeno(t.nombre)} · ${ajeno(t.cliente)}`, t.producto && ajeno(t.producto), `etapa ${t.etapas.find((e) => e.id === t.etapaActualId)?.name ?? "sin etapa"}`,
-          t.entrega ? `entrega ${fechaLegible(dia(t.entrega)!)}${tarde(t.entrega) ? " ATRASADO" : ""}` : "sin fecha de entrega", t.proveedor && `en ${ajeno(t.proveedor)}`,
+          `- ${t.numero} · ${ajeno(t.nombre)} · ${ajeno(t.cliente)}`, t.tipo, t.producto && ajeno(t.producto), `etapa ${t.etapa ?? "sin etapa"}`, t.evento && `evento ${fechaLegible(t.evento)}`,
+          t.vence ? `vence ${fechaLegible(t.vence)}${tarde(t) ? " ATRASADO" : ""}` : "sin fecha de entrega", t.quien && `a cargo de ${ajeno(t.quien)}`,
           // El saldo es de Pedidos: sólo lo ve quien puede ver ese módulo.
-          vePedidos && t.pedido && t.pedido.saldoMinor > 0 ? `debe ${pesos(t.pedido.saldoMinor / 100)}` : null, `${appUrl()}/proyectos/${t.proyectoId}`,
+          vePedidos && t.debe > 0 ? `debe ${pesos(t.debe / 100)}` : null, `${appUrl()}/proyectos/${t.id}`,
         ].filter(Boolean).join(" · ")),
       ].join("\n"));
     });

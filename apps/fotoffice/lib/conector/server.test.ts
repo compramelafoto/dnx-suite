@@ -6,7 +6,7 @@ const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
   return crearBaseEnMemoria();
 });
-const H = vi.hoisted(() => ({ responder: vi.fn(), derivar: vi.fn(), resolver: vi.fn(), tarjeta: vi.fn(), acceso: vi.fn() }));
+const H = vi.hoisted(() => ({ responder: vi.fn(), derivar: vi.fn(), resolver: vi.fn(), tarjeta: vi.fn(), tomar: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/auth", () => ({ getAuthUser: vi.fn() }));
@@ -19,7 +19,7 @@ vi.mock("@/lib/access/acceso", () => ({
     role: B.datos.workspaceMembership.find((m) => m.userId === userId && m.workspaceId === workspaceId)?.role ?? null, levels: { "whatsapp-inbox": "MANAGE" },
   }),
 }));
-vi.mock("@/lib/bandeja/acciones", () => ({ responder: H.responder, derivar: H.derivar, resolver: H.resolver, tomar: vi.fn() }));
+vi.mock("@/lib/bandeja/acciones", () => ({ responder: H.responder, derivar: H.derivar, resolver: H.resolver, tomar: H.tomar }));
 vi.mock("@/lib/bandeja/ctx-de-usuario", () => ({ ctxDeUsuario: async (workspaceId: string, userId: number) => ({ workspaceId, userId }) }));
 vi.mock("@/lib/vigia/telegram", () => ({ mandarTarjetaPropia: H.tarjeta }));
 vi.mock("@/lib/bandeja/equipo", () => ({
@@ -251,6 +251,14 @@ describe("cambios en dos pasos", () => {
     expect(H.derivar).toHaveBeenCalledWith(expect.objectContaining({ userId: 2 }), c.id, 995, expect.anything());
     expect((await usar("pasar_chat", { chat_id: c.id, a: "cami" })).texto).toContain("más de una opción");
     expect((await usar("pasar_chat", { chat_id: c.id, a: "leo" })).mal).toBe(true);
+  });
+  it("«pasámelo a mí» lo toma, para que una consulta de Disponibles quede como venta", async () => {
+    H.tomar.mockResolvedValue({ ok: true, cambio: true });
+    const c = await chat({ asignadoUserId: null, estado: "DERIVADO" });
+    const codigo = codigoDe((await usar("pasar_chat", { chat_id: c.id, a: "yo" })).texto);
+    expect((await usar("pasar_chat", { chat_id: c.id, a: "yo", confirmar: true, codigo })).mal).toBe(false);
+    expect(H.tomar).toHaveBeenCalledWith(expect.objectContaining({ userId: 4 }), c.id, expect.anything());
+    expect(H.derivar).not.toHaveBeenCalled();
   });
   it("si el chat cambió desde el resumen, el código ya no sirve", async () => {
     const c = await chat();

@@ -4,12 +4,14 @@ import { appUrl } from "@/lib/app-url";
 import { opcionesDeConsulta } from "@/lib/consultas/ficha";
 import { fechaLegible } from "@/lib/equipo/fechas";
 import { puedeGestionarPresupuestos, puedeVerPresupuestos, veCostos } from "@/lib/presupuestos/acceso";
-import { alternativasGuardadas, definicionDe } from "@/lib/presupuestos/alternativas";
+import { alternativasGuardadas, definicionDe, itemsDeAlternativa } from "@/lib/presupuestos/alternativas";
+import { condicionesDeCobro } from "@/lib/presupuestos/cobro";
 import { ESTADOS_PRESUPUESTO, ETIQUETA_ESTADO, type Descuento, type ItemPresupuesto } from "@/lib/presupuestos/constantes";
 import { ajustadosIniciales, firmaDelBorrador, itemDesdeProducto, itemLibre, itemsParaGuardar, nuevaClave, pesos } from "@/lib/presupuestos/editor";
 import { catalogoParaEditor } from "@/lib/presupuestos/editor-datos";
 import { enviarPresupuesto, opcionesDeEnvio } from "@/lib/presupuestos/envio";
 import { crearPresupuesto, guardarBorrador, leerPresupuesto, listarPresupuestos, rechazarPresupuesto, type DetallePresupuesto } from "@/lib/presupuestos/presupuestos";
+import { extrasDelWorkspace } from "@/lib/presupuestos/perfil-cobro";
 import { crearNuevaVersion } from "@/lib/presupuestos/versiones";
 import { ajeno, AVISO_AJENO, error, hecho, limpio, ok, type CtxConector, type Registrar } from "./comun";
 import { CAMBIA, CONFIRMAR, contiene, DA_DE_BAJA, DIRECTO, elegir, enDosPasos, id, LE_LLEGA_AL_CLIENTE, limite, PASOS, saltear, SOLO_LEE, tramo } from "./pasos";
@@ -30,9 +32,11 @@ const ITEM = z.object({
   opcion: z.string().trim().max(100).optional().describe("Si el presupuesto tiene opciones (Básico, Premium…), a cuál pertenece"),
 });
 type Item = z.infer<typeof ITEM>;
+/** Uno nuevo no tiene opciones todavía. */
+const ITEM_NUEVO = ITEM.omit({ opcion: true });
 
 const TEXTOS = {
-  condiciones: z.string().trim().max(8000).optional(),
+  condiciones: z.string().trim().max(4000).optional(),
   forma_de_pago: z.string().trim().max(4000).optional(),
   descuento: z.object({ tipo: z.enum(["PORCENTAJE", "MONTO"]), valor: z.number().min(0) }).nullable().optional().describe("Descuento sobre el total; null lo quita"),
 };
@@ -111,7 +115,7 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     return { ok: true, items };
   }
 
-  type Cambios = { items: (actuales: ItemPresupuesto[], ajustados: Set<string>, opciones: { id: string; nombre: string }[]) => Promise<{ ok: true; items: ItemPresupuesto[] } | { ok: false; error: string }>; condiciones?: string; forma_de_pago?: string; descuento?: Descuento | null };
+  type Cambios = { items: (actuales: ItemPresupuesto[], ajustados: Set<string>, opciones: { id: string; nombre: string }[]) => Promise<{ ok: true; items: ItemPresupuesto[] } | { ok: false; error: string }>; condiciones?: string; forma_de_pago?: string; descuento?: Descuento | null; sinOpciones?: boolean };
   /** Guarda sobre el borrador, con el mismo control que el editor para no pisar lo que cambió otra persona. */
   async function guardar(p: DetallePresupuesto, c: Cambios): Promise<{ ok: true; p: DetallePresupuesto } | { ok: false; error: string }> {
     const b = p.borrador;
@@ -124,6 +128,7 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     const g = await guardarBorrador(persona, p.id, {
       items: itemsParaGuardar(r.items, veCostos(persona), ajustados),
       descuento: c.descuento === undefined ? b.totals.descuento : c.descuento, condiciones: c.condiciones ?? b.terms, propuestaPago: c.forma_de_pago ?? b.paymentProposal,
+      ...(c.sinOpciones ? { alternativas: [] } : {}),
     }, { ahora: ctx.ahora }, { version: p.updatedAt, firma: firmaDelBorrador(actuales, b.terms, b.paymentProposal, b.totals.descuento, opciones.map(definicionDe)) });
     if (!g.ok) return g;
     const nuevo = await leerPresupuesto(persona, p.id, { ahora: ctx.ahora });
@@ -138,7 +143,7 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
       cliente_id: id("El cliente_id, si es cliente y no hay consulta").optional(),
       nombre: z.string().trim().min(2).max(120).optional().describe("Si es alguien nuevo"), telefono: z.string().trim().max(40).optional(), correo: z.string().trim().max(200).optional(),
       categoria: z.string().trim().max(100).optional().describe("Obligatoria si no hay consulta_id: 15 años, boda…"),
-      items: z.array(ITEM).max(60).optional(), ...TEXTOS,
+      items: z.array(ITEM_NUEVO).max(60).optional(), ...TEXTOS,
     },
     annotations: CAMBIA,
   }, async (d) => {
@@ -159,7 +164,7 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     if (!p) return error(NO_EXISTE);
     const registro = `Presupuesto ${p.numero ?? ""} en borrador para ${limpio(p.contacto)}`;
     if (items || d.condiciones !== undefined || d.forma_de_pago !== undefined || d.descuento !== undefined) {
-      const g = await guardar(p, { ...d, items: async (actuales) => ({ ok: true, items: items ? items.items : actuales }) });
+      const g = await guardar(p, { condiciones: d.condiciones, forma_de_pago: d.forma_de_pago, descuento: d.descuento, sinOpciones: items !== null, items: async (actuales) => ({ ok: true, items: items ? items.items : actuales }) });
       if (!g.ok) return { ...hecho(`Creé el borrador ${p.numero ?? ""} pero no pude cargarle los datos: ${g.error}. Seguí con cambiar_presupuesto, sin crear otro. presupuesto_id ${p.id}`, `${registro} (sin los ítems)`), isError: true };
       p = g.p;
     }
@@ -190,7 +195,8 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     if (falta) return error(`No hay un ítem con la clave ${limpio(falta)}. Mirá las claves de nuevo con ver_presupuesto.`);
     const nuevos = await armarItems(agregar, alternativasGuardadas((p.borrador ?? p.vigente)?.totals));
     if (!nuevos.ok) return error(nuevos.error);
-    if (!p.borrador) {
+    const abierta = !p.borrador;
+    if (abierta) {
       const v = await crearNuevaVersion(persona, p.id);
       if (!v.ok) return error(`No lo cambié: ${v.error}`);
       p = await leerPresupuesto(persona, p.id, { ahora: ctx.ahora });
@@ -212,7 +218,7 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
         ],
       }),
     });
-    if (!g.ok) return error(`No lo cambié: ${g.error}`);
+    if (!g.ok) return error(`No lo cambié: ${g.error}${abierta ? " Quedó abierta una versión nueva igual a la enviada; el cliente no la ve." : ""}`);
     return hecho(`Listo: lo cambié. El cliente no ve los cambios hasta que se lo mandes.\n\n${AVISO_AJENO}\n\n${detalle(g.p)}`, `Presupuesto ${g.p.numero ?? ""} de ${limpio(g.p.contacto)} cambiado`);
   });
 
@@ -234,12 +240,19 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     const t = plantilla ? elegir(lista, plantilla, "la plantilla") : lista.length === 1 ? { ok: true as const, valor: lista[0] } : { ok: false as const, error: `Elegí una plantilla: ${lista.map((x) => x.nombre).join(", ") || "no hay ninguna para ese canal, cargala en FOTOFFICE"}.` };
     if (!t.ok) return error(t.error);
     const v = p.borrador ?? p.vigente;
-    const total = v ? pesos(v.totals.total) : "sin total";
+    // Lo que ve el cliente: cada opción con su total y, si el estudio es responsable inscripto, con IVA.
+    const extras = await extrasDelWorkspace(workspaceId);
+    const conIva = (n: number) => pesos(condicionesDeCobro(extras, n)?.total ?? n);
+    const items = (v?.items ?? []) as ItemPresupuesto[];
+    const opciones = alternativasGuardadas(v?.totals);
+    const nombres = (l: ItemPresupuesto[]) => l.map((i) => `${ajeno(i.nombre)}${i.opcional ? " (opcional)" : ""}`).join(", ");
     return enDosPasos(ctx, "enviar_presupuesto", { confirmar, codigo }, {
-      datos: { presupuesto_id, canal, plantilla: t.valor.id, reenviar }, antes: { estado: p.estado, version: v?.id ?? null, borrador: o.hayBorrador, cambio: p.updatedAt.toISOString(), texto: [t.valor.asunto, t.valor.cuerpo] },
+      datos: { presupuesto_id, canal, plantilla: t.valor.id, reenviar }, antes: { estado: p.estado, version: v?.id ?? null, borrador: o.hayBorrador, cambio: p.updatedAt.toISOString(), texto: [t.valor.asunto, t.valor.cuerpo], total: conIva(v?.totals.total ?? 0) },
       resumen: [
-        `${o.hayBorrador ? "Mandarle" : "Volver a mandarle"} a ${ajeno(p.contacto)} el presupuesto ${p.numero ?? ""} por ${canal === "EMAIL" ? "correo" : "WhatsApp"}. Total: ${total}.`,
-        `Ítems: ${(v?.items ?? []).map((i) => ajeno(i.nombre)).join(", ")}`,
+        `${o.hayBorrador ? "Mandarle" : "Volver a mandarle"} a ${ajeno(p.contacto)} el presupuesto ${p.numero ?? ""} por ${canal === "EMAIL" ? "correo" : "WhatsApp"}.`,
+        ...(opciones.length > 0
+          ? opciones.map((o) => `Opción ${limpio(o.nombre)}: ${conIva(o.totales.total)} · ${nombres(itemsDeAlternativa(items, o.id))}`)
+          : [`Total: ${conIva(v?.totals.total ?? 0)}`, `Ítems: ${nombres(items)}`]),
         `Plantilla «${t.valor.nombre}» (los datos entre llaves se completan solos):`, ...(t.valor.asunto ? [`Asunto: ${t.valor.asunto}`] : []), t.valor.cuerpo,
       ].join("\n"),
       hacer: async () => {

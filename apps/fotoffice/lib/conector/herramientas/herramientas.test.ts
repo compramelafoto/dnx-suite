@@ -128,6 +128,15 @@ describe("tareas", () => {
   });
 });
 
+describe("no aplica", () => {
+  it("se puede deshacer", async () => {
+    const id = idDe("tarea_id", await bien("crear_recordatorio", { texto: "Llamar a Mariana", fecha: "2026-12-30" }));
+    await bien("completar_tarea", { tarea_id: id, como: "no_aplica" });
+    expect(await bien("completar_tarea", { tarea_id: id, como: "pendiente" })).toContain("de nuevo pendiente");
+    expect(B.datos.fotofficeTask[0]).toMatchObject({ noAplicaAt: null, doneAt: null });
+  });
+});
+
 describe("clientes", () => {
   it("crear avisa si ya existe, editar toca sólo lo pedido y la baja pide el sí", async () => {
     expect((await usar("crear_cliente", { nombre: "laura", apellido: "perez" })).texto).toContain("ya hay");
@@ -165,6 +174,34 @@ describe("de la consulta al presupuesto", () => {
     const { final } = await confirmado("cerrar_consulta", { consulta_id: id, resultado: "perdida", motivo: "precio" });
     expect(final.texto).toContain("quedó perdida");
     expect((await usar("seguir_consulta", { consulta_id: id, nota: "tarde" })).mal).toBe(true);
+  });
+  it("los datos del evento que la categoría no guarda no se pierden", async () => {
+    await bien("crear_consulta", { nombre: "Ana Ruiz", telefono: "3417770000", categoria: "boda", evento_fecha: "2027-03-14", lugar: "Los Robles" });
+    expect(B.datos.fotofficeConsulta.at(-1)).toMatchObject({ receptionVenue: "Los Robles" });
+    const sinFecha = B.datos.fotofficeConsultaCategoria.find((c) => c.group === "TRABAJO_SIN_FECHA")!;
+    expect(await bien("crear_consulta", { nombre: "Leo Sosa", telefono: "3418880000", categoria: sinFecha.name as string, lugar: "Funes" })).toContain("Lugar: Funes");
+  });
+  it("con ítems lleva sólo ésos; sin ítems, la propuesta modelo con sus opciones", async () => {
+    const lead = await consulta();
+    B.agregar("product", { id: "prod", workspaceId: "w1", name: "Álbum", description: null, priceArs: "1000" });
+    const item = (id: string, alternativaId: string) => ({ id, productId: "prod", nombre: "Álbum", descripcion: null, cantidad: 1, precioUnitario: 1000, descuento: null, modoPrecio: "LISTA", calculo: null, seccion: null, opcional: false, alternativaId });
+    const alternativas = [{ id: "a", nombre: "Básico", descripcion: null, principal: true, masElegida: true }, { id: "b", nombre: "Premium", descripcion: null, principal: false, masElegida: false }];
+    B.agregar("fotofficePropuestaModelo", { workspaceId: "w1", categoryId: B.datos.fotofficeConsulta.at(-1)!.categoryId, items: { items: [item("1", "a"), item("2", "b")], alternativas }, terms: null, autoSendOnWeb: false });
+    expect(await bien("crear_presupuesto", { consulta_id: lead })).toContain("Total de la opción Premium");
+    const t = await bien("crear_presupuesto", { consulta_id: lead, items: [{ nombre: "Cobertura", precio: 500000 }] });
+    expect(t).toMatch(/Total: \$\s?500\.000/);
+    expect(t).not.toMatch(/opción|Álbum/);
+  });
+  it("al mandar uno con opciones, el resumen muestra el total de cada una", async () => {
+    const id = idDe("presupuesto_id", await bien("crear_presupuesto", { consulta_id: await consulta(), items: [{ nombre: "Base", precio: 1 }] }));
+    const v = B.datos.fotofficePresupuestoVersion[0];
+    const opcion = (o: string, nombre: string, total: number) => ({ id: o, nombre, descripcion: null, principal: o === "a", masElegida: o === "a", totales: { subtotal: total, descuentoGlobal: 0, total } });
+    v.totals = { ...(v.totals as object), alternativas: [opcion("a", "Básico", 400000), opcion("b", "Premium", 900000)] };
+    v.items = [{ ...(v.items as object[])[0], alternativaId: "a" }, { ...(v.items as object[])[0], id: "z", nombre: "Todo", alternativaId: "b" }];
+    H.opciones.mockResolvedValue({ plantillas: [{ id: "p1", nombre: "Envío", canal: "EMAIL", asunto: null, cuerpo: "Hola" }], destino: { correo: "m@x.com", whatsapp: null }, enlace: null, hayBorrador: true, puedeReenviar: false, bloqueo: null });
+    const t = await bien("enviar_presupuesto", { presupuesto_id: id, canal: "EMAIL" });
+    expect(t).toMatch(/Básico: \$\s?400\.000/);
+    expect(t).toMatch(/Premium: \$\s?900\.000/);
   });
   it("arma el borrador con sus ítems, lo cambia por clave y nunca muestra costos", async () => {
     const lead = await consulta();
@@ -251,6 +288,11 @@ describe("lo vendido y las estadísticas", () => {
     B.agregar("fotofficePedido", { id: "ped", workspaceId: "w1", number: "2026-0100", clientId: "cli", status: "CONFIRMADO", items: [{ id: "i", nombre: "Cobertura", cantidad: 1, precioUnitario: 300000, opcional: false, descuento: null }], totals: { subtotal: 300000, descuentoGlobal: 0, total: 300000 }, totalArs: "300000", eventDate: d("2027-02-10"), eventLabel: "XV de Mora", createdAt: d("2026-12-01"), client: { kind: "PERSONA", firstName: "Laura", lastName: "Pérez", businessName: null } });
     B.agregar("fotofficePedidoCuota", { id: "q1", workspaceId: "w1", pedidoId: "ped", position: 1, dueDate: d("2026-12-10"), amountArs: 100000 });
     B.agregar("fotofficePedidoCuota", { id: "q2", workspaceId: "w1", pedidoId: "ped", position: 2, dueDate: d("2027-01-10"), amountArs: 200000 });
+    B.agregar("fotofficePedido", { id: "can", workspaceId: "w1", number: "2026-0099", clientId: "cli", status: "CANCELADO", items: [], totals: { total: 800000 }, totalArs: "800000", createdAt: d("2026-12-01") });
+    const conCancelado = await bien("buscar_pedidos");
+    expect(conCancelado).toMatch(/vendido \$\s?300\.000/);
+    expect(conCancelado).toContain("No sumé 1 cancelados");
+    expect(conCancelado).not.toMatch(/Cancelado.*pagado/i);
     const t = await bien("buscar_pedidos", { deben: true });
     expect(t).toContain("2026-0100");
     expect(t).toMatch(/VENCIDO \$\s?100\.000/);
@@ -261,6 +303,15 @@ describe("lo vendido y las estadísticas", () => {
     expect(H.cobros).toHaveBeenLastCalledWith("w1", "2026-12-28", "2027-01-27");
     await bien("saldos_y_cuotas", { solo_vencidas: true });
     expect(H.cobros).toHaveBeenLastCalledWith("w1", "2026-12-28", "2026-12-27");
+  });
+  it("trabajos_pendientes incluye los eventos", async () => {
+    B.agregar("fotofficeCircuit", { id: "ev", workspaceId: "w1", name: "Boda", kind: "TRABAJO", grupo: "EVENTOS" });
+    B.agregar("fotofficeStage", { id: "ed", workspaceId: "w1", circuitId: "ev", name: "Edición", order: 1, fase: null });
+    B.agregar("fotofficeProyecto", { id: "pro", workspaceId: "w1", number: "77", name: "Boda de Ana", clientId: "cli", suspendedAt: null, revisarDesde: null, eventDate: new Date("2026-11-01T00:00:00Z"), entregaPrometida: new Date("2026-12-20T00:00:00Z"), finalDueDate: null, ownerUserId: null });
+    B.agregar("fotofficeJourney", { workspaceId: "w1", subjectType: "PROYECTO", subjectId: "pro", circuitId: "ev", stageId: "ed", enteredStageAt: AHORA, stageDueAt: null, closedAt: null });
+    const t = await bien("trabajos_pendientes", { atrasados: true });
+    expect(t).toContain("Boda de Ana");
+    expect(t).toContain("vence 20/12/2026 ATRASADO");
   });
   it("nada de lo que sólo lee deja registro de cambios", () => expect(registro()).toEqual([]));
 });

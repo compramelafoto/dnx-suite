@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { prisma } from "@repo/db";
 import { z } from "zod";
 import { appUrl } from "@/lib/app-url";
-import { derivar, resolver, responder } from "@/lib/bandeja/acciones";
+import { derivar, resolver, responder, tomar } from "@/lib/bandeja/acciones";
 import { ctxDeUsuario } from "@/lib/bandeja/ctx-de-usuario";
 import { personasDeLaBandeja } from "@/lib/bandeja/equipo";
 import { nombresDeChats } from "@/lib/vigia/datos";
@@ -92,13 +92,15 @@ export function registrarCambios(tool: Registrar, ctx: CtxConector): void {
     if (!e.ok) return error(e.error);
     const destino = e.valor;
     if (l.chat.asignadoUserId === destino.userId && l.chat.estado === "HUMANO") return ok(`Ese chat ya lo tiene ${destino.nombre}. No cambié nada.`);
+    const paraMi = destino.userId === cuentaPara(l.chat.asignadoUserId);
     return enDosPasos(ctx, "pasar_chat", { confirmar, codigo }, {
       datos: { chat_id, destino: destino.userId }, antes: l.antes,
-      resumen: `Pasar el chat con ${ajeno(l.nombre)} a ${destino.nombre}.`,
+      resumen: paraMi ? `Tomar el chat con ${ajeno(l.nombre)}. Si es una consulta de «Disponibles», queda como venta tuya.` : `Pasar el chat con ${ajeno(l.nombre)} a ${destino.nombre}.`,
       hacer: async () => {
         const quien = await ctxDeUsuario(workspaceId, cuentaPara(l.chat.asignadoUserId));
         if (!quien) return error(SIN_PERMISO);
-        const r = await derivar(quien, chat_id, destino.userId, { ahora: ctx.ahora() });
+        // Tomarlo no es lo mismo que pasárselo: una consulta de «Disponibles» queda como venta de quien la toma.
+        const r = paraMi ? await tomar(quien, chat_id, { ahora: ctx.ahora() }) : await derivar(quien, chat_id, destino.userId, { ahora: ctx.ahora() });
         return r.ok ? hecho(`Listo: ahora lo tiene ${destino.nombre}.`, `Chat con ${limpio(l.nombre)} pasado a ${destino.nombre}`) : error(`No se pudo: ${r.error}`);
       },
     });

@@ -37,11 +37,12 @@ export async function resolverTarea(ctx: CtxTareas, id: string, como: ComoQueda,
     return { ok: true, titulo: t.title, cambio: r.count > 0 };
   }
   const hecha = como === "hecha";
-  if (hecha === (t.doneAt !== null)) return { ok: true, titulo: t.title, cambio: false };
+  // «Pendiente» también deshace un «No aplica».
+  if (hecha ? t.doneAt !== null : t.doneAt === null && t.noAplicaAt === null) return { ok: true, titulo: t.title, cambio: false };
   if (esTareaDeAprobacion(t.origenKey)) return no(MENSAJES_TAREA.seAprueba);
   await prisma.fotofficeTask.updateMany({
     where: { id: t.id, workspaceId },
-    data: hecha ? { doneAt: ahora, doneByUserId: userId } : { doneAt: null, doneByUserId: null },
+    data: hecha ? { doneAt: ahora, doneByUserId: userId } : { doneAt: null, doneByUserId: null, noAplicaAt: null, noAplicaByUserId: null },
   });
   return { ok: true, titulo: t.title, cambio: true };
 }

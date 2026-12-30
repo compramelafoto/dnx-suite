@@ -96,8 +96,8 @@ export function registrarClientes(tool: Registrar, ctx: CtxConector): void {
       AVISO_AJENO, "", `${ajeno(clientDisplayName(c))} · ${c.status === "INACTIVO" ? "dado de baja" : "activo"} · cliente_id ${c.id}`,
       ...dato("Teléfono", c.phone), ...dato("Correo", c.email), ...dato("Dirección", [c.address, c.city].filter(Boolean).join(", ") || null),
       ...dato("Documento", c.docNumber ? `${c.docType} ${c.docNumber}` : null), enlace(c.id),
-      ...(presupuestos.length > 0 ? ["", `Presupuestos (${presupuestos.length}):`, ...presupuestos.slice(0, 15).map((p) => `- ${p.numero ?? "sin número"} · ${ETIQUETA_ESTADO[p.estado]} · ${pesos(p.total)} · presupuesto_id ${p.id}`)] : []),
-      ...(pedidos.length > 0 ? ["", `Pedidos (${pedidos.length}):`, ...pedidos.slice(0, 15).map((p) => `- ${p.numero} · ${ETIQUETA_ESTADO_PEDIDO[p.estado]} · total ${pesos(p.total)} · falta cobrar ${pesos(p.aCobrar)} · pedido_id ${p.id}`)] : []),
+      ...(presupuestos.length > 0 ? ["", `Presupuestos (${presupuestos.length}${presupuestos.length > 15 ? ", muestro 15; los demás con buscar_presupuestos" : ""}):`, ...presupuestos.slice(0, 15).map((p) => `- ${p.numero ?? "sin número"} · ${ETIQUETA_ESTADO[p.estado]} · ${pesos(p.total)} · presupuesto_id ${p.id}`)] : []),
+      ...(pedidos.length > 0 ? ["", `Pedidos (${pedidos.length}${pedidos.length > 15 ? ", muestro 15; los demás con buscar_pedidos" : ""}):`, ...pedidos.slice(0, 15).map((p) => `- ${p.numero} · ${ETIQUETA_ESTADO_PEDIDO[p.estado]} · total ${pesos(p.total)} · falta cobrar ${pesos(p.aCobrar)} · pedido_id ${p.id}`)] : []),
     ].join("\n"));
   });
 
