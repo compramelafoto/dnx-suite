@@ -1,6 +1,6 @@
 # CompraMeLaFoto: una sola pantalla para imprimir y entregar
 
-**Estado: propuesta. Falta la aprobación de Daniel. No hay nada programado.**
+**Estado: aprobada por Daniel el 30/12/2026, con las cuatro recomendaciones de la sección 8. No hay nada programado todavía.**
 
 Boceto para tocar: [abrir el boceto](2026-12-30-clf-pantalla-unica-de-impresion-boceto.html) (datos inventados).
 
@@ -151,7 +151,9 @@ Cada etapa se publica por separado y se aprueba antes de seguir.
 | Lentitud con cientos de pedidos (el que más tiene llega a 497) | Pedir los datos por paso y por páginas; los contadores se calculan aparte |
 | Se manda una parte y otra no | Queda dicho en pantalla y se termina con un botón |
 
-## 8. Lo que tiene que decidir Daniel
+## 8. Lo que decidió Daniel
+
+El 30/12/2026 aprobó las cuatro recomendaciones.
 
 1. **¿Camino A y nombre «Imprimir y entregar»?** Recomendación: sí a los dos.
 2. **¿Los avisos quedan como hoy?** Automático en eventos y manual en colegios. Recomendación: sí, dicho con claridad en la pantalla.
