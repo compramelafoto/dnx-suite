@@ -9,7 +9,7 @@ const prisma = {
 } as unknown as Parameters<typeof loadGalleryPricingSnapshot>[0];
 
 const album = {
-  userId: 1, esAlbumDeAgencia: true, eventId: null, enableDigitalPhotos: true, enablePrintedPhotos: false,
+  userId: 1, esAlbumDeAgencia: true, ventaConRecargo: false, eventId: null, enableDigitalPhotos: true, enablePrintedPhotos: false,
   digitalPhotoPriceCents: 8261, digitalDiscount5Plus: 18.95, digitalDiscount10Plus: 37.9,
   digitalDiscount20Plus: 52.63, digitalDiscount30Plus: 63.16,
   termsAcceptedAt: new Date("2026-12-05"), termsVersion: TERMS_VERSION, user: { defaultDigitalPhotoPrice: 5000 },
@@ -28,5 +28,21 @@ describe("descuentos en la galería de una agencia", () => {
   });
   it("sin términos aceptados sigue sin mostrar precios", async () => {
     expect((await loadGalleryPricingSnapshot(prisma, { ...album, termsAcceptedAt: null }, 15)).showBand).toBe(false);
+  });
+});
+
+describe("descuentos en la galería de cualquier fotógrafo", () => {
+  const propio = {
+    ...album, esAlbumDeAgencia: false,
+    photos: [{ id: 10, userId: 1, sellDigital: true, sellPrint: true }, { id: 11, userId: 1, sellDigital: true, sellPrint: true }],
+  } as AlbumRowForGalleryPricing;
+  it("se muestran el precio y los descuentos", async () => {
+    const r = await loadGalleryPricingSnapshot(prisma, propio, 15);
+    expect(r).toMatchObject({ kind: "DIGITAL_UNIFORM", showBand: true, digitalUnitPriceArs: 9500 });
+    expect(r.kind === "DIGITAL_UNIFORM" && r.discountLabel).toContain("30+ fotos: 63% OFF");
+  });
+  it("sin términos o con recargo por plazo extendido no se muestra el precio", async () => {
+    expect((await loadGalleryPricingSnapshot(prisma, { ...propio, termsAcceptedAt: null }, 15)).showBand).toBe(false);
+    expect((await loadGalleryPricingSnapshot(prisma, { ...propio, ventaConRecargo: true }, 15)).showBand).toBe(false);
   });
 });

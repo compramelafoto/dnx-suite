@@ -685,6 +685,7 @@ export default async function AlbumPublicPage({
     {
       userId: album.userId,
       esAlbumDeAgencia,
+      ventaConRecargo: extensionSalesPricing.active,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
