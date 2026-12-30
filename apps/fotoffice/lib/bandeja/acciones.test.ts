@@ -106,56 +106,61 @@ describe("tomar, devolver, resolver", () => {
   });
 });
 
-describe("tomarDesdeElSistema", () => {
-  it("chat del bot: queda HUMANO asignado a quien aprobó, con el aviso y la nota del reclamo", async () => {
+describe("pausarDesdeElSistema", () => {
+  const pausaDe = (horas: number) => {
+    const hasta = (chats()[0]!.botPausadoHasta as Date).getTime() - Date.now();
+    expect(Math.abs(hasta - horas * 3_600_000)).toBeLessThan(60_000);
+  };
+
+  it("chat del bot: el bot se pausa las horas de la conexión, sin asignar a nadie, y queda la nota", async () => {
+    B.agregar("fotofficeWaConexion", { ...conexionReal, pausaBotHoras: 6 });
     const { id } = await chatNuevo();
-    await A.tomarDesdeElSistema("w1", id, { userId: 2, nombre: "Cami" }, "Cami");
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 2, botPausadoHasta: null });
-    expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([
-      ["SISTEMA", "Cami tomó el chat"],
-      ["SISTEMA", "Reclamo de cuota enviado por Cami"],
-    ]);
-    expect(B.sql.some((s) => s.texto.includes("FOR UPDATE"))).toBe(true);
+    await A.pausarDesdeElSistema("w1", id, "Cami");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+    pausaDe(6);
+    expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami. El bot vuelve a atender en 6 h."]]);
   });
 
-  it("si ya era suyo no repite el aviso de que lo tomó, pero deja la nota", async () => {
-    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 2 });
-    await A.tomarDesdeElSistema("w1", id, { userId: 2, nombre: "Cami" }, "Cami");
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 2 });
+  it("sin conexión guardada: usa la pausa por omisión (4 h)", async () => {
+    const { id } = await chatNuevo();
+    await A.pausarDesdeElSistema("w1", id, "Daniel");
+    pausaDe(4);
+    expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel. El bot vuelve a atender en 4 h."]);
+  });
+
+  it("vencida la pausa, el bot vuelve a atender solo", async () => {
+    const { id } = await chatNuevo();
+    await A.pausarDesdeElSistema("w1", id, "Cami");
+    const chat = chats()[0]!;
+    const { atiendeElBot } = await import("./reglas");
+    const estado = { estado: chat.estado, asignadoUserId: chat.asignadoUserId, botPausadoHasta: chat.botPausadoHasta, ultimoEntranteEn: null, botExcluido: false } as Parameters<typeof atiendeElBot>[0];
+    expect(atiendeElBot(estado, new Date())).toBe(false);
+    expect(atiendeElBot(estado, new Date(Date.now() + 5 * 3_600_000))).toBe(true);
+  });
+
+  it("chat cerrado: se reabre en pausa", async () => {
+    const { id } = await chatNuevo({ estado: "RESUELTO" });
+    await A.pausarDesdeElSistema("w1", id, "Cami");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+  });
+
+  it("chat que ya atiende una persona: no se toca, sólo queda la nota", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
+    await A.pausarDesdeElSistema("w1", id, "Cami");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, botPausadoHasta: null });
     expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Cami"]);
   });
 
-  it("chat de otra persona: sin cambios ni notas", async () => {
-    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
-    await A.tomarDesdeElSistema("w1", id, { userId: 2, nombre: "Cami" }, "Cami");
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3 });
-    expect(mensajes()).toHaveLength(0);
-  });
-
-  it("consulta de evento en Disponibles: no se toma, pero queda la nota del reclamo", async () => {
+  it("consulta de evento en Disponibles: no se pausa, pero queda la nota del reclamo", async () => {
     const { id } = await chatNuevo({ motivoPase: "EVENTO", estado: "BOT", asignadoUserId: null });
-    await A.tomarDesdeElSistema("w1", id, { userId: 2, nombre: "Cami" }, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
     expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami"]]);
   });
 
-  it("aprobado por otra persona (Daniel): el chat queda de la responsable y la nota dice quién lo mandó", async () => {
-    const { id } = await chatNuevo();
-    await A.tomarDesdeElSistema("w1", id, { userId: 2, nombre: "Cami" }, "Daniel");
-    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 2 });
-    expect(mensajes().map((m) => m.texto)).toEqual(["Cami tomó el chat", "Reclamo de cuota enviado por Daniel"]);
-  });
-
-  it("sin nadie a quien dárselo: no lo toma, sólo deja la nota", async () => {
-    const { id } = await chatNuevo();
-    await A.tomarDesdeElSistema("w1", id, null, "Daniel");
-    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
-    expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Daniel"]]);
-  });
-
   it("chat de otro espacio: no lo toca", async () => {
     const { id } = await chatNuevo();
-    await A.tomarDesdeElSistema("w2", id, { userId: 2, nombre: "Cami" }, "Cami");
+    await A.pausarDesdeElSistema("w2", id, "Cami");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
     expect(mensajes()).toHaveLength(0);
   });

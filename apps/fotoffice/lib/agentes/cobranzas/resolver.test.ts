@@ -108,7 +108,7 @@ const sinEnvios = () => {
 };
 
 describe("resolverCobranza: aprobar", () => {
-  it("con la ventana abierta: manda el texto con el bloque de transferencia por la Bandeja y el chat queda de quien aprobó", async () => {
+  it("con la ventana abierta: manda el texto con el bloque de transferencia por la Bandeja y el bot queda en pausa", async () => {
     cobranza();
     chat(2);
     const r = await resolverCobranza("c1", "APROBAR", { userId: CAMI }, deps());
@@ -123,8 +123,9 @@ describe("resolverCobranza: aprobar", () => {
     expect(enviarPlantillaFalsa).not.toHaveBeenCalled();
 
     expect(fila()).toMatchObject({ estado: "ENVIADA", via: "TEXTO", resueltaPor: CAMI, resueltaEn: AHORA, error: null });
-    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
-    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Cami tomó el chat", "Reclamo de cuota enviado por Cami"]);
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+    expect(B.datos.fotofficeWaChat[0]!.botPausadoHasta).toBeInstanceOf(Date);
+    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Cami. El bot vuelve a atender en 4 h."]);
   });
 
   it("pago parcial entre la propuesta y la aprobación: se pide sólo el saldo nuevo", async () => {
@@ -159,7 +160,7 @@ describe("resolverCobranza: aprobar", () => {
       }),
     );
     expect(fila()).toMatchObject({ estado: "ENVIADA", via: "PLANTILLA", resueltaPor: CAMI });
-    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
   });
 
   it("si el aviso de texto encuentra la ventana ya cerrada, sale con la plantilla", async () => {
@@ -257,24 +258,15 @@ describe("resolverCobranza: aprobar", () => {
       cobranzas.update = original;
     }
     expect(fila()).toMatchObject({ estado: "ENVIADA", resueltaPor: CAMI });
-    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
   });
 
-  it("aprobado desde Telegram por Daniel (sin usuario): el chat queda de la responsable de Cobranzas y la nota dice Daniel", async () => {
-    cobranza();
-    chat(2);
-    B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "COBRANZAS", userId: CAMI, plazoHoras: null });
-    expect(await resolverCobranza("c1", "APROBAR", { userId: null }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviado });
-    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: CAMI });
-    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Cami tomó el chat", "Reclamo de cuota enviado por Daniel"]);
-  });
-
-  it("aprobado por Daniel sin responsable de Cobranzas: sólo queda la nota", async () => {
+  it("aprobado desde Telegram por Daniel (sin usuario): el bot queda en pausa y la nota dice Daniel", async () => {
     cobranza();
     chat(2);
     expect(await resolverCobranza("c1", "APROBAR", { userId: null }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.enviado });
-    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
-    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel"]);
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+    expect(B.datos.fotofficeWaMensaje.map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel. El bot vuelve a atender en 4 h."]);
   });
 
   it("sin alias ni CBU/CVU: no se manda y queda pendiente", async () => {
