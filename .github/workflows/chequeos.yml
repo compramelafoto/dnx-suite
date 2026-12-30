@@ -227,6 +227,9 @@ jobs:
       - name: Pruebas de los lotes de impresión
         run: pnpm --filter compramelafoto test:lotes-impresion
 
+      - name: Pruebas de «Imprimir y entregar»
+        run: pnpm --filter compramelafoto test:imprimir-y-entregar
+
       # Pack contra fotos sueltas: el ahorro que se muestra y el pack que se le ofrece al cliente.
       - name: Pruebas de packs contra fotos sueltas
         run: pnpm --filter compramelafoto test:packs-vs-sueltas
