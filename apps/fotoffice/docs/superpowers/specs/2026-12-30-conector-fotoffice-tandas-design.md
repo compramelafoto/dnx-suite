@@ -81,3 +81,10 @@ Un PR por tanda. Revisión independiente antes de cada uno.
 - `enviar_campana` respeta la aprobación de otra persona y no deja que alguien apruebe lo suyo con otra de sus cuentas.
 - `pedir_resena` sale sólo por correo: por WhatsApp habría que mostrar el enlace personal del cliente.
 - `precios_viejos` estima la antigüedad del precio: FOTOFFICE no guarda la fecha de cada cambio.
+
+## Cambios al construir la tanda 3
+
+- `preparar_factura` sólo lee y muestra qué se facturaría: en FOTOFFICE no hay una etapa de borrador, aparece recién si falla la emisión.
+- `estado_monotributo` mide lo cobrado según Caja, igual que Informes; lo facturado va aparte.
+- `ver_equipo` es de dueño y administradores. En `comisiones` cada persona ve sólo lo suyo; dueño y administradores, todo.
+- Los nombres de los inscriptos a un curso los ven dueño y administradores; el resto, las cantidades.
