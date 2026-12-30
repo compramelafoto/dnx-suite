@@ -23,10 +23,12 @@ import {
 } from "@/components/fotografo/orders/orders-quick-automation-helpers";
 import { pollOrderZipDownloadUrl } from "@/lib/digital-download/poll-order-zip-download";
 import AppModal from "@/components/ui/AppModal";
+import MandarAlLaboratorioModal from "@/components/fotografo/orders/MandarAlLaboratorioModal";
 import {
   getBulkDeliverableOrders,
   getBulkDownloadableOrders,
   getBulkExportableOrders,
+  getBulkLabOrders,
   getBulkWhatsappOrder,
   getBulkWhatsappUrl,
   resolveSelectedOrders,
@@ -79,6 +81,7 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
   const [bulkSelectedKeys, setBulkSelectedKeys] = useState<Set<string>>(() => new Set());
   const [mobileSelectionMode, setMobileSelectionMode] = useState(false);
   // Pedidos ya validados que esperan que el fotógrafo elija cómo ordenar el ZIP.
+  const [labOpen, setLabOpen] = useState(false);
   const [exportPending, setExportPending] = useState<PhotographerOrderRow[] | null>(null);
   const [bulkLoading, setBulkLoading] = useState<BulkLoadingState>({
     download: false,
@@ -383,7 +386,7 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
 
     if (eligible.length > 15) {
       alert(
-        `Elegiste ${eligible.length} pedidos con impresiones. Se pueden bajar hasta 15 juntos: elegí menos y descargá en tandas.`
+        `Elegiste ${eligible.length} pedidos con impresiones. Se pueden bajar hasta 15 juntos: elegí menos y descargá en tandas. Para mandar todos juntos sin descargar, usá «Mandar al laboratorio».`
       );
       return;
     }
@@ -450,10 +453,12 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
 
   const bulkActions = buildDefaultBulkActions({
     canDownload: getBulkDownloadableOrders(bulkSelectedOrders).length > 0,
+    canSendToLab: getBulkLabOrders(bulkSelectedOrders).length > 0,
     canExport: getBulkExportableOrders(bulkSelectedOrders).length > 0,
     canMarkDelivered: getBulkDeliverableOrders(bulkSelectedOrders).length > 0,
     canWhatsApp: getBulkWhatsappOrder(bulkSelectedOrders) !== null,
     onDownload: handleBulkDownload,
+    onSendToLab: () => setLabOpen(true),
     onExport: handleBulkExport,
     onMarkDelivered: handleBulkMarkDelivered,
     onWhatsApp: handleBulkWhatsApp,
@@ -662,6 +667,8 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
         onClear={clearBulkSelection}
         actions={bulkActions}
       />
+
+      <MandarAlLaboratorioModal open={labOpen} onClose={() => setLabOpen(false)} />
 
       <AppModal
         open={exportPending !== null}
