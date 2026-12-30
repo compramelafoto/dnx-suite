@@ -336,7 +336,7 @@ export function registrarSitio(tool: Registrar, ctx: CtxConector): void {
     ]);
     const reciente = (dias: number) => sale.getTime() >= ahora.getTime() - dias * 86_400_000;
     // Un correo ya programado cuyo botón lleva a esta nota espera a que se vea: publicarla lo suelta.
-    const sueltas: typeof mensajes = [];
+    const sueltas: { id: string; subject: string; ctaUrl: string | null; scheduledAt: Date | null }[] = [];
     if (correo.bulkEnabled) for (const m of mensajes) if ((await loadLinkedPost(workspaceId, m.ctaUrl))?.slug === p.slug) sueltas.push(m);
     const enResumen = correo.bulkEnabled && correo.weeklyBlogDigest && reciente(7);
     const enPortal = conSocios && reciente(NOTICE_WINDOW_DAYS);
@@ -359,7 +359,7 @@ export function registrarSitio(tool: Registrar, ctx: CtxConector): void {
         const r = cambio ? await updateBlogPost(workspaceId, p.id, cambio) : null;
         if (!r) return error("No la publiqué: no pude guardar el cambio.");
         const que = programada ? `programada para el ${fechaYHora(programada)}` : "publicada";
-        return hecho(`Listo: la nota quedó ${que}. No le mandé ningún correo a nadie.\n${enlace ?? editor(p.id)}`, `Nota del blog «${limpio(p.title)}» ${que}`);
+        return hecho(`Listo: la nota quedó ${que}. ${sueltas.length > 0 ? "El correo a los socios que la esperaba sale como te avisé." : "No le mandé ningún correo a nadie."}\n${enlace ?? editor(p.id)}`, `Nota del blog «${limpio(p.title)}» ${que}`);
       },
     });
   });
