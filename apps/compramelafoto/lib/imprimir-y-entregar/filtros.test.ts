@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { SIN_FILTROS, contar, filtrar, filtrosValidos, opciones, type Filtros } from "./filtros";
+import { SIN_FILTROS, agruparPorLote, contar, filtrar, filtrosValidos, opciones, type Filtros } from "./filtros";
 import type { FilaUnica, Lugar } from "./filas";
 
 const AHORA = new Date("2026-12-30T12:00:00.000Z");
@@ -99,4 +99,19 @@ test("las opciones salen ordenadas y sin repetir", () => {
   assert.deepEqual(o.albumes, [{ id: 8, titulo: "Acto" }, { id: 7, titulo: "Egresados" }]);
   assert.deepEqual(o.cursos, ["2° A", "10° A"]);
   assert.deepEqual([opciones(filas, null).albumes, opciones(filas, null).cursos], [[], []]);
+});
+
+test("agrupar por lote: con un filtro dice cuántos del lote entero se están viendo", () => {
+  const enLote = { ...LOTE, armadoSinMandar: false };
+  const mia = fila({ lugar: ESCUELA, paso: "EN_LABORATORIO", lote: enLote });
+  const lista = fila({ lugar: ESCUELA, paso: "LISTOS", lote: enLote });
+  const ajena = fila({ paso: "EN_LABORATORIO", lote: enLote });
+  const [g, ...resto] = agruparPorLote("EN_LABORATORIO", [mia, lista], [mia, lista, ajena, fila()]);
+  assert.equal(resto.length, 0);
+  assert.deepEqual([g!.lote, g!.filas, g!.visibles, g!.total], [enLote, [mia], 2, 3]);
+});
+
+test("agrupar por lote: lo que no tiene lote no se pierde", () => {
+  const f = fila({ paso: "EN_LABORATORIO" });
+  assert.deepEqual(agruparPorLote("EN_LABORATORIO", [f], [f]), [{ lote: null, filas: [f], visibles: 1, total: 1 }]);
 });

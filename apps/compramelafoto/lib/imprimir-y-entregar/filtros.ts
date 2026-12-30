@@ -1,7 +1,7 @@
 /** Filtros y contadores de «Imprimir y entregar». Funciones puras: corren en el navegador. */
 import { coincideConLaBusqueda, indiceDeBusqueda, palabrasDe } from "@/lib/busqueda/buscar-en-todo";
 import { ordenarCursos, pasaElFiltroDeCursos } from "@/lib/schools/filtro-de-cursos";
-import type { FilaUnica, Lugar, PasoUnico, Previo } from "./filas";
+import type { FilaUnica, LoteDeLaFila, Lugar, PasoUnico, Previo } from "./filas";
 
 /** Pasados estos días sin mandarse, un pedido se oculta con un aviso: no se pierde. */
 export const DIAS_VIEJO = 60;
@@ -82,4 +82,31 @@ export function contar(visibles: readonly FilaUnica[]): { pasos: Record<PasoUnic
     else if (f.paso && cuentaEnSuPaso(f)) pasos[f.paso] += 1;
   }
   return { pasos, previos };
+}
+
+export type GrupoDeLote = {
+  lote: LoteDeLaFila | null;
+  /** Los pedidos de ese paso. */
+  filas: FilaUnica[];
+  /** Cuántos del lote pasan los filtros y cuántos tiene en total, en cualquier paso. */
+  visibles: number;
+  total: number;
+};
+
+/** Los pedidos visibles de un paso, por lote, en el orden en que aparecen. */
+export function agruparPorLote(paso: PasoUnico, visibles: readonly FilaUnica[], todas: readonly FilaUnica[]): GrupoDeLote[] {
+  const grupos = new Map<string | null, GrupoDeLote>();
+  for (const f of visibles) {
+    if (f.paso !== paso) continue;
+    const clave = f.lote?.clave ?? null;
+    const g = grupos.get(clave) ?? { lote: f.lote, filas: [], visibles: 0, total: 0 };
+    g.filas.push(f);
+    grupos.set(clave, g);
+  }
+  for (const [clave, g] of grupos) {
+    const delLote = (x: FilaUnica) => (clave == null ? x.lote == null && x.paso === paso : x.lote?.clave === clave);
+    g.visibles = visibles.filter(delLote).length;
+    g.total = todas.filter(delLote).length;
+  }
+  return [...grupos.values()];
 }
