@@ -35,6 +35,7 @@ import {
   PASOS_EMBUDO,
   contarPorPaso,
   disenosParaRevisar,
+  pedidosParaMandar,
   esPasoEmbudo,
   packsPendientesPorAlbum,
   separarPorCanjear,
@@ -670,7 +671,7 @@ export default function FotografoEscuelasPedidosPage() {
 
   /** Para imprimir · principal: abre el envío al laboratorio (elige laboratorio y formato). */
   function crearLote() {
-    const base = elegidas.length ? elegidas : filas;
+    const base = pedidosParaMandar(elegidas, filas);
     const ids = disenosDe(base, (d) => APROBADO.has(d.status) && !d.sentToPrintAt);
     const copias = copiasDe(base, (c) => !c.sentToPrintAt);
     if (ids.length === 0 && copias.length === 0) return;
@@ -1116,7 +1117,7 @@ export default function FotografoEscuelasPedidosPage() {
       case "CAMBIOS_PEDIDOS":
         return nota("Le pediste algo a cada familia. Cuando te responda, abrí el diseño, corregilo y aprobalo.");
       case "PARA_IMPRIMIR": {
-        const base = elegidas.length ? elegidas : filas;
+        const base = pedidosParaMandar(elegidas, filas);
         const paraLote = disenosDe(base, (d) => APROBADO.has(d.status) && !d.sentToPrintAt);
         // Pedidos de sólo copias impresas (sin librito): también entran en el lote y en los ZIP.
         const copiasParaLote = copiasDe(base, (c) => !c.sentToPrintAt);
@@ -1129,7 +1130,7 @@ export default function FotografoEscuelasPedidosPage() {
               </button>
             </div>
             {nota(
-              (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso. ") +
+              (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso, menos los pedidos de prueba. ") +
                 `Se arma un lote y se le manda al laboratorio desde acá, en JPG o PDF: los archivos finales van en orden de impresión (colegio, curso y alumno) y en la carpeta «Copias sueltas» van las copias que las familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: en JPG entran hasta ${MAX_ZIP_JPG} libritos (un JPG de 300 dpi por cara) y en PDF hasta 60.`,
             )}
           </>

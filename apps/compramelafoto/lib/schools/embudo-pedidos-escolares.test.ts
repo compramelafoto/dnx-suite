@@ -13,6 +13,7 @@ import {
   pasoDeEstadoDiseno,
   pasoDeItemTienda,
   pasoMasAtrasado,
+  pedidosParaMandar,
   packsPendientesPorAlbum,
   separarPorCanjear,
   textoCurso,
@@ -358,5 +359,16 @@ describe("packsPendientesPorAlbum no avisa a quien no elige", () => {
       { id: 2, kind: "PACK_EXTERNO", isDemo: false, redemptionOrderId: null, album: { id: 7 }, eligeQuien: "FAMILIA" as const },
     ];
     assert.deepEqual(packsPendientesPorAlbum(filas).get(7), [2]);
+  });
+});
+
+describe("pedidos para mandar al laboratorio", () => {
+  const real = { id: 1 };
+  const prueba = { id: 2, isDemo: true };
+  it("sin marcar nada van todos menos los de prueba", () => {
+    assert.deepEqual(pedidosParaMandar([], [real, prueba]), [real]);
+  });
+  it("uno de prueba marcado a mano sí va", () => {
+    assert.deepEqual(pedidosParaMandar([prueba], [real, prueba]), [prueba]);
   });
 });
