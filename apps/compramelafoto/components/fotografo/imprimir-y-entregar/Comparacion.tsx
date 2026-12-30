@@ -35,7 +35,7 @@ export default function Comparacion() {
   return (
     <details className="rounded-xl border border-gray-200 bg-white p-4" onToggle={(e) => e.currentTarget.open && void calcular()}>
       <summary className="flex min-h-[44px] cursor-pointer items-center text-sm font-semibold text-gray-800">Comparar con las pantallas actuales</summary>
-      <div className="space-y-4 pt-2" aria-live="polite">
+      <div className="flex flex-col gap-4 pt-2" aria-live="polite">
         <p className="m-0 text-sm text-gray-600">Compara todos tus pedidos, sin los filtros de arriba.</p>
         {cargando ? <p className="m-0 text-sm text-gray-600">Comparando…</p> : null}
         {error ? (

@@ -11,11 +11,11 @@ export default function ListaDeFilas({ filas, apagadas = false }: { filas: reado
   const [hasta, setHasta] = useState(DE_A);
   return (
     <div>
-      <ul className="m-0 list-none space-y-2 p-0 md:space-y-0 md:divide-y md:divide-gray-200">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0 md:gap-0">
         {filas.slice(0, hasta).map((f) => (
           <li
             key={f.clave}
-            className={`grid gap-x-4 gap-y-1 rounded-lg border border-gray-200 p-3 md:grid-cols-[1.4fr_1.5fr_1.6fr] md:items-center md:rounded-none md:border-0 md:px-1 ${apagadas ? "bg-gray-50" : "bg-white"}`}
+            className={`grid gap-x-4 gap-y-1 rounded-lg border border-gray-200 p-3 md:grid-cols-[1.4fr_1.5fr_1.6fr] md:items-center md:rounded-none md:border-0 md:border-b md:px-3 ${apagadas ? "bg-gray-50" : "bg-white"}`}
           >
             <div className="min-w-0">
               <p className={`m-0 break-words font-semibold ${apagadas ? "text-gray-600" : "text-gray-900"}`}>{f.nombre}</p>
@@ -55,7 +55,7 @@ export default function ListaDeFilas({ filas, apagadas = false }: { filas: reado
 
 export function Grupo({ titulo, cantidad, nota, children }: { titulo: string; cantidad: number; nota?: string; children: ReactNode }) {
   return (
-    <section className="space-y-2">
+    <section className="flex flex-col gap-2">
       <h2 className="m-0 text-base font-bold text-gray-900">
         {titulo} <span className="font-normal text-gray-600">({cantidad})</span>
       </h2>
@@ -69,9 +69,12 @@ export function Grupo({ titulo, cantidad, nota, children }: { titulo: string; ca
 export function TarjetaDeLoteUnico({ grupo, filtrando }: { grupo: GrupoDeLote; filtrando: string | null }) {
   const { lote, filas, visibles, total } = grupo;
   return (
-    <article className="space-y-3 rounded-xl border border-gray-200 bg-white p-4">
-      <header className="space-y-0.5">
-        <h3 className="m-0 break-words text-base font-bold text-gray-900">{lote?.nombre ?? "Sin lote registrado"}</h3>
+    <article className="flex flex-col gap-3 rounded-xl border border-gray-200 bg-white p-4">
+      <header className="flex flex-col gap-0.5">
+        <h3 className="m-0 break-words text-base font-bold text-gray-900">{lote?.nombre ?? "Sin lote registrado"}{" "}
+          {/* Los lotes de eventos y los de colegios se numeran por separado: puede haber dos «Lote 3». */}
+          <span className="font-normal text-gray-600">{filas[0]?.origen === "ESCOLAR" ? "de colegios" : "de eventos"}</span>
+        </h3>
         {lote ? (
           <p className="m-0 text-sm text-gray-700">{[lote.armadoSinMandar ? "Armado, sin mandar" : lote.fase, lote.laboratorio].filter(Boolean).join(" · ")}</p>
         ) : null}

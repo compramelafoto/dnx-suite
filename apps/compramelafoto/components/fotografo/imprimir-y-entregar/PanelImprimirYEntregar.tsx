@@ -84,7 +84,7 @@ export default function PanelImprimirYEntregar() {
   ) : null;
 
   if (!vista || !junto || !datos) {
-    return <div className="space-y-4"><EnPrueba />{aviso ?? <p className="m-0 text-gray-600">Cargando tus pedidos…</p>}</div>;
+    return <div className="flex flex-col gap-4"><EnPrueba />{aviso ?? <p className="m-0 text-gray-600">Cargando tus pedidos…</p>}</div>;
   }
 
   const { filtros, visibles, pasos, previos } = vista;
@@ -106,7 +106,7 @@ export default function PanelImprimirYEntregar() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <EnPrueba />
       {aviso}
 
@@ -177,7 +177,7 @@ export default function PanelImprimirYEntregar() {
         ))}
       </nav>
 
-      <div key={cual} className="space-y-6">
+      <div key={cual} className="flex flex-col gap-6">
         {delPaso.length === 0 ? (
           <p className="m-0 rounded-xl border border-dashed border-gray-300 p-8 text-center text-gray-600">
             {hayFiltros ? "No hay pedidos en este paso con lo que elegiste arriba." : VACIO[paso]}
