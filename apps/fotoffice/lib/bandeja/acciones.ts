@@ -97,7 +97,7 @@ async function transicion(
   return transicionEn(ctx.workspaceId, chatId, regla, ahora, despues);
 }
 
-/** El mecanismo de `transicion`, sin revisar permisos: sólo para el propio sistema (ver `tomarDesdeElSistema`). */
+/** El mecanismo de `transicion`, sin revisar permisos: sólo para el propio sistema (ver `pausarDesdeElSistema`). */
 async function transicionEn(
   workspaceId: string,
   chatId: string,
@@ -162,37 +162,34 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
 }
 
 /**
- * El sistema le manda al cliente algo que aprobó una persona (un reclamo de cuota): la conversación
- * queda tomada por `quien` (quien aprobó o, si aprobó Daniel desde Telegram, la responsable), con el
- * bot en pausa, como `tomar` en el caso común, y con la nota «Reclamo de cuota enviado por
- * <enviadoPor>». Sin `quien`, sólo la nota. No pide sesión: lo llama el propio servidor. Si el chat
- * lo tiene otra persona, no hace nada; si es una consulta de evento que se toma como venta, no lo
- * toma pero deja la nota. Nunca lanza.
+ * Después de un reclamo de cuota: el bot se calla durante la pausa de la conexión (`pausaBotHoras`,
+ * como cuando alguien contesta desde el celular) y después vuelve a atender solo. El chat queda en
+ * «Sin asignar» mientras dure la pausa, así el equipo ve la respuesta o el comprobante. Si una persona
+ * ya lo atiende, o es una consulta de evento que sigue como venta, no se toca: sólo queda la nota.
  */
-export async function tomarDesdeElSistema(
-  workspaceId: string,
-  chatId: string,
-  quien: { userId: number; nombre: string } | null,
-  enviadoPor: string,
-): Promise<void> {
+export async function pausarDesdeElSistema(workspaceId: string, chatId: string, enviadoPor: string): Promise<void> {
   const ahora = new Date();
+  const horas = (await leerConexion(workspaceId)).pausaBotHoras;
+  let pausado = false;
   await transicionEn(
     workspaceId,
     chatId,
     (chat) => {
       const estado = aEstado(chat);
-      // Nadie a quien dárselo: sólo la nota.
-      if (quien === null) return { parche: {} };
-      const { userId, nombre } = quien;
-      if (estado.estado === "HUMANO" && estado.asignadoUserId !== null && estado.asignadoUserId !== userId) return null;
-      // Consulta de evento que se toma como venta: no se toma (la venta sigue su camino), pero queda la nota.
+      if (estado.estado === "HUMANO" && estado.asignadoUserId !== null) return { parche: {} };
       if (seTomaComoVenta(estado)) return { parche: {} };
-      // Ya era suyo: no se repite el aviso de que lo tomó, pero sí queda la nota del reclamo.
-      if (estado.estado === "HUMANO" && estado.asignadoUserId === userId) return { parche: {} };
-      return alTomar(estado, userId, nombre);
+      pausado = true;
+      return { parche: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: new Date(ahora.getTime() + horas * 3_600_000) } };
     },
     ahora,
-    (tx, chat) => escribirSistema(tx, workspaceId, chat.id, `Reclamo de cuota enviado por ${enviadoPor}`, ahora),
+    (tx, chat) =>
+      escribirSistema(
+        tx,
+        workspaceId,
+        chat.id,
+        pausado ? `Reclamo de cuota enviado por ${enviadoPor}. El bot vuelve a atender en ${horas} h.` : `Reclamo de cuota enviado por ${enviadoPor}`,
+        ahora,
+      ),
   );
 }
 

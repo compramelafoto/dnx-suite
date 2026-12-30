@@ -103,7 +103,7 @@ Funciona como en Saludos: desde Telegram (botones `co:a:<id>` y `co:d:<id>`; par
 
 - **Aprobar.** El agente vuelve a leer el saldo:
   - Si ya está pago, contesta «Ya está paga, no se mandó nada» y cierra la propuesta como `PAGADA`.
-  - Si no, vuelve a mirar la ventana de 24 horas y manda texto libre o plantilla, según corresponda, desde la conexión de DNX. El mensaje queda en la conversación de la Bandeja como enviado por Cami, y la conversación queda tomada por ella, con el bot en pausa durante el tiempo de `pausaBotHoras`. Así el comprobante lo ve una persona.
+  - Si no, vuelve a mirar la ventana de 24 horas y manda texto libre o plantilla, según corresponda, desde la conexión de DNX. El mensaje queda en la conversación de la Bandeja, con la nota de quién lo mandó. El bot se pausa durante `pausaBotHoras` (el chat queda en «Sin asignar», así el equipo ve la respuesta o el comprobante) y después vuelve a atender solo; si una persona ya atendía el chat, no se toca (decidido por Daniel el 30/12/2026).
   - Si Meta rechaza el envío, la propuesta vuelve a `PENDIENTE` con el error a la vista.
 - **Corregir.** Solo se puede dentro de la ventana. Claude reescribe su parte y el bloque fijo no cambia. El tope es de 5 correcciones.
 - **Descartar.** No se manda este paso.
