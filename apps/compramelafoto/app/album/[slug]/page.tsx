@@ -14,6 +14,7 @@ import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
 import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
@@ -663,6 +664,7 @@ export default async function AlbumPublicPage({
     prismaClient: prisma,
   });
   const albumSaleCurrency = (album as { currency?: string | null }).currency || "ARS";
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(album.id)) != null;
   // Fotos ocultas hasta la selfie: se empieza por «¿Qué querés llevar?» (productos → selfie → fotos).
   if (
     debeEmpezarPorLosProductos({
@@ -672,6 +674,7 @@ export default async function AlbumPublicPage({
       singlesPurchaseReady,
       isAccessBlocked,
       intl: shouldUseIntlFlow(albumSaleCurrency),
+      esAlbumDeAgencia,
       searchParams: resolvedSearchParams,
     })
   ) {
@@ -681,6 +684,7 @@ export default async function AlbumPublicPage({
     prisma,
     {
       userId: album.userId,
+      esAlbumDeAgencia,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -777,6 +781,7 @@ export default async function AlbumPublicPage({
               fixedPricePer30DaysArs: extensionSalesPricing.fixedPricePer30DaysArs,
             }}
             galleryPricing={galleryPricing}
+            invitarPorPromociones={esAlbumDeAgencia}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? slug}
             hasPublicReadyVideos={hasPublicReadyVideos}

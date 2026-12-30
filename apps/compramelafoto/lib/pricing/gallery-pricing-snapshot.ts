@@ -56,6 +56,8 @@ export type GalleryPricingPhotoInput = {
 
 export type GalleryPricingAlbumInput = AlbumSalesReadinessInput & {
   userId: number;
+  /** Álbum de agencia: todas las fotos del equipo llevan el precio del álbum. */
+  esAlbumDeAgencia?: boolean;
   eventId?: number | null;
   enableDigitalPhotos?: boolean | null;
   enablePrintedPhotos?: boolean | null;
@@ -93,11 +95,12 @@ function resolveLegacyDigitalBaseArs(params: {
   ownerDefaultDigitalPriceArs: number | null | undefined;
   uploaderDefaultDigitalPriceArs: number | null | undefined;
   platformMinDigitalPriceArs: number;
+  esAlbumDeAgencia?: boolean;
 }): number {
   const albumHasPrice = positiveArs(params.albumDigitalPriceCents) != null;
   const platformMin = positiveArs(params.platformMinDigitalPriceArs) ?? 0;
 
-  if (params.uploaderId === params.albumOwnerId && albumHasPrice) {
+  if ((params.esAlbumDeAgencia || params.uploaderId === params.albumOwnerId) && albumHasPrice) {
     return positiveArs(params.albumDigitalPriceCents) ?? platformMin;
   }
 
@@ -126,6 +129,7 @@ function resolvePhotoDigitalBaseArs(
     ownerDefaultDigitalPriceArs: album.ownerDefaultDigitalPriceArs,
     uploaderDefaultDigitalPriceArs: uploaderDefault,
     platformMinDigitalPriceArs: album.platformMinDigitalPriceArs,
+    esAlbumDeAgencia: album.esAlbumDeAgencia,
   });
 
   if (album.event && album.eventId != null && album.eventId > 0) {
