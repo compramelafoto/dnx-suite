@@ -30,6 +30,8 @@ type DisenoFila = {
   id: number;
   status: string;
   reviewNote: string | null;
+  /** Cuándo se aprobó: desde ahí espera para imprimirse. */
+  approvedAt: Date | null;
   /** Huecos sin foto (sólo se calcula para los que esperan revisión). */
   emptySlots: number;
   /** Producción: lote de impresión y fechas de enviado, impreso y entregado. */
@@ -38,6 +40,10 @@ type DisenoFila = {
   printedAt: Date | null;
   deliveredAt: Date | null;
 };
+
+/** Lo que se lee como mucho de la tienda escolar y de los packs. */
+const TOPE_TIENDA = 200;
+const TOPE_PACKS = 1000;
 
 const PRODUCCION = { printBatchName: true, sentToPrintAt: true, printedAt: true, deliveredAt: true } as const;
 
@@ -116,6 +122,7 @@ export async function GET(req: NextRequest) {
                 id: true,
                 status: true,
                 reviewNote: true,
+                approvedAt: true,
                 ...PRODUCCION,
               },
             },
@@ -123,9 +130,10 @@ export async function GET(req: NextRequest) {
         },
       },
       orderBy: { createdAt: "desc" },
-      take: 200,
+      take: TOPE_TIENDA,
     });
 
+    let recortado = orders.length === TOPE_TIENDA;
     const pendientesTienda = orders.flatMap((o) =>
       o.items
         .map((i) => i.designProject)
@@ -154,6 +162,7 @@ export async function GET(req: NextRequest) {
           id: d.id,
           status: d.status,
           reviewNote: d.reviewNote,
+          approvedAt: d.approvedAt,
           emptySlots: huecosTienda.get(d.id) ?? 0,
           ...produccion(d),
         }));
@@ -225,7 +234,7 @@ export async function GET(req: NextRequest) {
         if (delCanje.length) {
           fila.disenos = [
             ...((fila.disenos as DisenoFila[]) ?? []),
-            ...delCanje.map((d): DisenoFila => ({ id: d.id, status: d.status, reviewNote: d.reviewNote, emptySlots: 0, ...produccion(d) })),
+            ...delCanje.map((d): DisenoFila => ({ id: d.id, status: d.status, reviewNote: d.reviewNote, approvedAt: d.approvedAt, emptySlots: 0, ...produccion(d) })),
           ];
         }
       }
@@ -280,14 +289,15 @@ export async function GET(req: NextRequest) {
           album: { select: { id: true, title: true, publicSlug: true, schoolId: true, school: { select: { id: true, name: true } } } },
         },
         orderBy: { createdAt: "desc" },
-        take: 1000,
+        take: TOPE_PACKS,
       });
+      recortado ||= packs.length === TOPE_PACKS;
       const canjes = packs.map((p) => p.redemptionOrderId).filter((id): id is number => id != null);
       const [disenos, conCopias, avancesDeCopias] = canjes.length
         ? await Promise.all([
             prisma.designProject.findMany({
               where: { albumOrderId: { in: canjes } },
-              select: { id: true, status: true, albumOrderId: true, reviewNote: true, ...PRODUCCION },
+              select: { id: true, status: true, albumOrderId: true, reviewNote: true, approvedAt: true, ...PRODUCCION },
               orderBy: { id: "asc" },
             }),
             // Canjes con copias impresas o cuadros: sin librito, igual hay algo para imprimir.
@@ -368,6 +378,7 @@ export async function GET(req: NextRequest) {
               id: d.id,
               status: d.status,
               reviewNote: d.reviewNote,
+              approvedAt: d.approvedAt,
               emptySlots: huecosPacks.get(d.id) ?? 0,
               ...produccion(d),
             }),
@@ -530,7 +541,8 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    return NextResponse.json(payload);
+    // «Imprimir y entregar» avisa si hay más pedidos de los leídos; el cuerpo sigue siendo la lista.
+    return NextResponse.json(payload, recortado ? { headers: { "X-Recortado": "1" } } : undefined);
   } catch (err: any) {
     console.error("GET /api/fotografo/school-orders:", err);
     return NextResponse.json({ error: "Error listando pedidos" }, { status: 500 });
