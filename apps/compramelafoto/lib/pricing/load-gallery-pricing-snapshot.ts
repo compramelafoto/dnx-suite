@@ -82,6 +82,9 @@ export async function loadGalleryPricingSnapshot(
     {
       userId: album.userId,
       esAlbumDeAgencia: album.esAlbumDeAgencia,
+      // Sin los términos el álbum figura «no a la venta» y la galería no muestra precios ni descuentos.
+      // Por ahora sólo se pasan en los álbumes de agencia: en el resto, la banda nunca se mostró.
+      ...(album.esAlbumDeAgencia ? { termsAcceptedAt: album.termsAcceptedAt, termsVersion: album.termsVersion } : {}),
       eventId: album.eventId,
       enableDigitalPhotos: album.enableDigitalPhotos,
       enablePrintedPhotos: album.enablePrintedPhotos,
@@ -98,6 +101,9 @@ export async function loadGalleryPricingSnapshot(
       event,
       uploaderDefaultDigitalPriceArsByUserId,
     },
-    album.photos
+    // Una foto suelta fuera de la venta digital no esconde los descuentos de todo el álbum de la agencia.
+    album.esAlbumDeAgencia && album.enablePrintedPhotos === false
+      ? album.photos.filter((p) => p.sellDigital !== false)
+      : album.photos
   );
 }
