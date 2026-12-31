@@ -754,7 +754,7 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
     await preparar({ chat: { estado: "RESUELTO", resueltoPorUserId: 7 } });
     await aplicarEventos([entrante()], AHORA);
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: DUENA, resueltoPorUserId: null });
-    expect([...sistema()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((m) => m.texto)).toEqual(["Se reabrió con un mensaje nuevo", notaDeContesto("Lucía Gómez", "Sabi")]);
+    expect([...sistema()].sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime()).map((m) => m.texto)).toEqual(["Se reabrió con un mensaje nuevo", notaDeContesto("Lucía Gómez", "Sabi")]);
   });
 
   it("sólo el primer mensaje: si la dueña lo devuelve al bot, el siguiente no lo vuelve a pasar", async () => {

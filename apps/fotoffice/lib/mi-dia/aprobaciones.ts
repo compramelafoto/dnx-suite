@@ -332,7 +332,7 @@ async function pendientesDelEspacio(
   );
 
   return pendientes.map(({ duenaUserId, ...p }) => {
-    const responsable = duenaUserId === undefined ? aCargo.get(p.agente)! : { userId: duenaUserId, nombre: duenas.get(duenaUserId)! };
+    const responsable = duenaUserId === undefined ? aCargo.get(p.agente as Exclude<Agente, "SEGUIMIENTO">)! : { userId: duenaUserId, nombre: duenas.get(duenaUserId)! };
     return {
       responsableUserId: responsable.userId,
       item: {

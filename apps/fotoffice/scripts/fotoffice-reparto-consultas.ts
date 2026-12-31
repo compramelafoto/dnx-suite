@@ -8,6 +8,8 @@
  *
  * No se usa DATABASE_URL porque @repo/db puede cargar packages/db/.env, que apunta a otra base.
  */
+export {};
+
 const USO = "Uso: consultas:reparto <workspaceId> [--aplicar]";
 
 function salir(mensaje: string): never {

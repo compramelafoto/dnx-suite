@@ -124,7 +124,7 @@ describe("tomarConsulta", () => {
   it("si otra la tomó justo antes de escribir, no la pisa", async () => {
     consulta("a");
     const original = B.tablas.fotofficeConsulta.updateMany;
-    B.tablas.fotofficeConsulta.updateMany = async (a: never) => {
+    B.tablas.fotofficeConsulta.updateMany = async (a: Parameters<typeof original>[0]) => {
       B.tablas.fotofficeConsulta.updateMany = original;
       fila("fotofficeConsulta", "consulta-a").vendedoraUserId = 997;
       return original(a);
