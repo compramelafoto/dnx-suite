@@ -20,7 +20,7 @@ export function AjustesFotolibro({ marginPct, configurado, medidas }: { marginPc
     const porHoja: Record<string, number> = {};
     for (const [medida, t] of Object.entries(fotos)) {
       const n = Number(t);
-      if (!Number.isInteger(n) || n <= 0 || n > 200) return setAviso(`Las fotos por hoja de ${medida} no se entienden.`);
+      if (!Number.isInteger(n) || n <= 0 || n > 200) return setAviso(`Las fotos por pliego de ${medida} no se entienden.`);
       porHoja[medida] = n;
     }
     startTransition(async () => {
@@ -34,8 +34,9 @@ export function AjustesFotolibro({ marginPct, configurado, medidas }: { marginPc
       <div className="space-y-1">
         <h2 className="text-base font-semibold">Fotolibros</h2>
         <p className="fo-helper">
-          El precio de un fotolibro es (tapa + hoja × hojas + caja) de la última lista del proveedor, con este margen y el
-          redondeo de abajo. Las fotos por hoja sirven para sugerir cuántas hojas lleva según la cantidad de fotos.
+          El precio de un fotolibro es (tapa + pliego × cantidad de pliegos + caja) de la última lista del proveedor, con este margen y el
+          redondeo de abajo. El pliego es la hoja a libro abierto (2 páginas).
+          Las fotos por pliego sirven para sugerir cuántos lleva según la cantidad de fotos.
         </p>
       </div>
       <label className="flex flex-wrap items-center gap-2 text-sm">
@@ -55,9 +56,9 @@ export function AjustesFotolibro({ marginPct, configurado, medidas }: { marginPc
                 inputMode="numeric"
                 value={fotos[m] ?? ""}
                 onChange={(e) => setFotos((p) => ({ ...p, [m]: e.target.value.replace(/\D/g, "") }))}
-                aria-label={`Fotos por hoja en ${m}`}
+                aria-label={`Fotos por pliego en ${m}`}
               />
-              <span className="fo-helper">fotos/hoja</span>
+              <span className="fo-helper">fotos/pliego</span>
             </label>
           ))}
         </div>
