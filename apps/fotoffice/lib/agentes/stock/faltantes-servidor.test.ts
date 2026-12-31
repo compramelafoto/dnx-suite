@@ -19,7 +19,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(ar("2026-12-31T10:00:00"));
   B.agregar("product", { id: "sobre", workspaceId: WS, name: "Sobre 19x24", kind: "INSUMO" });
-  B.agregar("product", { id: "album", workspaceId: WS, name: "Album con sobre" });
+  B.agregar("product", { id: "album", workspaceId: WS, name: "Álbum con sobre" });
   B.agregar("product", { id: "bolsa", workspaceId: WS, name: "Bolsa y sobre" });
   B.agregar("product", { id: "viejo", workspaceId: WS, name: "Sobre viejo", isActive: false });
   B.agregar("product", { id: "ajeno", workspaceId: "ws-2", name: "Sobre ajeno" });
@@ -44,6 +44,25 @@ describe("anotarFaltante", () => {
     expect(B.datos.fotofficeFaltante[0]).toMatchObject({ productId: null, texto: "Marco negro" });
   });
 
+  it("al repetir suma el comentario nuevo al que había, sin duplicarlo", async () => {
+    const datos = { ...base, productId: "sobre" };
+    await anotarFaltante(WS, datos);
+    for (const comentario of ["quedan dos", "quedan dos", "  ", "pedir del grande", "quedan dos"]) {
+      expect(await anotarFaltante(WS, { ...datos, comentario })).toMatchObject({ ok: true, repetido: true });
+    }
+    expect(B.datos.fotofficeFaltante).toHaveLength(1);
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ comentario: "quedan dos · pedir del grande" });
+  });
+
+  it("acepta un comentario de 280 letras y rechaza uno más largo", async () => {
+    expect(await anotarFaltante(WS, { ...base, productId: "sobre", comentario: ` ${"x".repeat(280)} ` })).toMatchObject({ ok: true });
+    expect(await anotarFaltante(WS, { ...base, productId: "album", comentario: "x".repeat(281) })).toEqual({
+      ok: false,
+      error: "El comentario es muy largo (máximo 280 caracteres).",
+    });
+    expect(B.datos.fotofficeFaltante).toHaveLength(1);
+  });
+
   it("al otro día vuelve a anotar", async () => {
     await anotarFaltante(WS, { ...base, productId: "sobre" });
     vi.setSystemTime(ar("2027-01-01T00:05:00"));
@@ -65,6 +84,13 @@ describe("candidatos", () => {
     expect(hallados.map((p) => p.id)).toEqual(["sobre", "album", "bolsa"]);
     expect(hallados[0]).toEqual({ id: "sobre", name: "Sobre 19x24" });
     expect(await candidatos(WS, "sobre", 1)).toEqual([{ id: "sobre", name: "Sobre 19x24" }]);
+  });
+
+  it("no le importan los espacios de más ni los acentos", async () => {
+    B.agregar("product", { id: "album20", workspaceId: WS, name: "Álbum 20x30" });
+    expect((await candidatos(WS, "sobre  19x24")).map((p) => p.id)).toEqual(["sobre"]);
+    expect((await candidatos(WS, "album")).map((p) => p.id)).toEqual(["album20", "album"]);
+    expect((await candidatos(WS, "19X24 sobre")).map((p) => p.id)).toEqual(["sobre"]);
   });
 
   it("con menos de dos letras no busca", async () => {
