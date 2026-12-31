@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null } }));
 vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: (userId: number) => H.nivel(userId) }));
 
+const { devolverPresupuestosSinPedido } = await import("../bandeja/ventas/presupuestos-del-cliente");
 const { MENSAJES_DUENA, consultaAbiertaDelCliente, duenaDe, ponerDuenaEn, puedeSerDuena } = await import("./duena");
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- la base en memoria tipa el cliente como mapa suelto
@@ -143,6 +144,33 @@ describe("ponerDuenaEn", () => {
     await poner("a", 995);
     expect(fila("fotofficeWaChat", "chat")).toMatchObject({ estado: "BOT", asignadoUserId: null, botPausadoHasta: pausa, vendedorUserId: 995 });
     expect(fila("fotofficeWaChat", "de-otro").vendedorUserId ?? null).toBeNull();
+  });
+
+  it("un chat con toma activa no se toca", async () => {
+    B.agregar("fotofficeWaChat", { id: "tomado", workspaceId: "w1", waId: "5493", clientId: "c1", estado: "HUMANO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: new Date(), ultimoMensajeEn: new Date() });
+    await poner("a", 995);
+    expect(fila("fotofficeWaChat", "tomado")).toMatchObject({ estado: "HUMANO", asignadoUserId: 997, vendedorUserId: 997 });
+  });
+
+  it("sólo los chats de WhatsApp ganan la vendedora", async () => {
+    B.agregar("fotofficeWaChat", { id: "ig", workspaceId: "w1", canal: "INSTAGRAM", waId: "ig1", clientId: "c1", ultimoMensajeEn: new Date() });
+    await poner("a", 995);
+    expect(fila("fotofficeWaChat", "ig").vendedorUserId ?? null).toBeNull();
+  });
+
+  it("al sacar la dueña, los chats no se tocan", async () => {
+    B.agregar("fotofficeWaChat", { id: "chat", workspaceId: "w1", waId: "5493", clientId: "c1", vendedorUserId: 997, ultimoMensajeEn: new Date() });
+    await poner("a", null);
+    expect(fila("fotofficeWaChat", "chat").vendedorUserId).toBe(997);
+  });
+
+  it("si la dueña suelta el chat, los presupuestos de su consulta la conservan como vendedora", async () => {
+    presupuesto("pa", "a");
+    presupuesto("pb", "b", { vendedorUserId: 995 });
+    await poner("a", 995);
+    expect(await DB.$transaction((tx: never) => devolverPresupuestosSinPedido(tx, "w1", "c1", 995))).toBe(1);
+    expect(fila("fotofficePresupuesto", "pa").vendedorUserId).toBe(995);
+    expect(fila("fotofficePresupuesto", "pb").vendedorUserId).toBeNull();
   });
 
   function seguimiento(id: string, consultaLeadId: string, estado = "PENDIENTE") {

@@ -80,6 +80,25 @@ describe("vendedorDelCliente", () => {
     B.datos.fotofficeConsulta[0].vendedoraUserId = 1;
     expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(7);
   });
+  function abierta(leadId: string, vendedoraUserId: number | null, createdAt: Date) {
+    B.agregar("serviceSalesLead", { id: leadId, workspaceId: "w1", status: "QUOTED" });
+    B.agregar("fotofficeConsulta", { workspaceId: "w1", leadId, clientId: "c1", vendedoraUserId, createdAt });
+  }
+
+  it("con dos consultas abiertas, cada presupuesto recibe la dueña de la suya", async () => {
+    abierta("la", 7, hace(48));
+    abierta("lb", 8, hace(2));
+    expect(await vendedorDelCliente(DB, "w1", "c1", "la")).toBe(7);
+    expect(await vendedorDelCliente(DB, "w1", "c1", "lb")).toBe(8);
+  });
+
+  it("si sólo la otra consulta tiene dueña, no la toma: vale la regla del chat", async () => {
+    abierta("la", null, hace(48));
+    abierta("lb", 8, hace(2));
+    expect(await vendedorDelCliente(DB, "w1", "c1", "la")).toBeNull();
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(5) });
+    expect(await vendedorDelCliente(DB, "w1", "c1", "la")).toBe(7);
+  });
 });
 
 describe("cambiarVendedorDelPedido", () => {

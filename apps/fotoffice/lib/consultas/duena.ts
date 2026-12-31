@@ -42,7 +42,8 @@ export async function duenaDe(db: Tx | typeof prisma, workspaceId: string, leadI
 /**
  * Pone, cambia o saca (`null`) la dueña, dentro de la transacción del llamador: sus presupuestos
  * sin pedido, sin aceptar y sin rechazar pasan a ella como vendedora (`ownerUserId` no se toca),
- * el chat del cliente sólo gana la vendedora (no cambia de estado: el bot sigue atendiendo) y las
+ * los chats de WhatsApp del cliente sólo ganan la vendedora (no cambian de estado: el bot sigue
+ * atendiendo). Un chat con toma activa (`tomadoEn`) no se toca, ni se les escribe `null`. Las
  * propuestas de seguimiento pendientes pasan a la dueña nueva, o vencen si queda sin dueña.
  * No valida permisos: eso lo hace quien llama. Devuelve cuántos presupuestos cambió.
  */
@@ -60,7 +61,13 @@ export async function ponerDuenaEn(tx: Tx, workspaceId: string, leadId: string, 
     presupuestos = r.count;
   }
 
-  await tx.fotofficeWaChat.updateMany({ where: { workspaceId, clientId: consulta.clientId }, data: { vendedorUserId: userId } });
+  // La venta tomada desde Disponibles exige `asignadoUserId === vendedorUserId`: pisarla la rompe.
+  if (userId !== null) {
+    await tx.fotofficeWaChat.updateMany({
+      where: { workspaceId, clientId: consulta.clientId, canal: "WHATSAPP", tomadoEn: null },
+      data: { vendedorUserId: userId },
+    });
+  }
 
   await tx.fotofficeSeguimiento.updateMany({
     where: { workspaceId, consultaLeadId: leadId, estado: "PENDIENTE" },
