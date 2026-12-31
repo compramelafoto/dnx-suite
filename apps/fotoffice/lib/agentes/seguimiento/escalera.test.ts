@@ -65,6 +65,16 @@ describe("decidir: pasos 2 y 3", () => {
     expect(decidir(caso(), pospuesto("2027-01-04"), hoy)).toEqual(NADA);
   });
 
+  it("el 3 vencido sin decisión vuelve a los 7 días", () => {
+    const vencido = (resueltaEn: string) => [paso(1), paso(2), paso(3, { estado: "VENCIDA", resueltaEn })];
+    expect(decidir(caso(), vencido("2027-01-03"), hoy)).toEqual(proponer(3));
+    expect(decidir(caso(), vencido("2027-01-04"), hoy)).toEqual(NADA);
+  });
+
+  it.each(["DESCARTADA", "ENVIADA"])("el 3 %s corta la escalera", (estado) => {
+    expect(decidir(caso(), [paso(1), paso(2), paso(3, { estado })], hoy)).toEqual(NADA);
+  });
+
   it("entre varios pasos 3 cuenta el resuelto más tarde", () => {
     const historial = [
       paso(3, { id: "a", estado: "POSPUESTA", resueltaEn: "2027-01-01" }),

@@ -62,6 +62,6 @@ export function decidir(caso: CasoSeguimiento, historial: PasoAnterior[], hoy: s
   }
   if (ultimo.paso === 1) return siYaToca(2, ultimo.resueltaEn, DIAS_PASO2, hoy);
   if (ultimo.paso === 2) return siYaToca(3, ultimo.resueltaEn, DIAS_PASO3, hoy);
-  // El paso 3 sólo se repite si se pidió «Seguir 7 días más».
-  return ultimo.estado === "POSPUESTA" ? siYaToca(3, ultimo.resueltaEn, DIAS_POSPONER, hoy) : NADA;
+  // El paso 3 se repite si se pidió «Seguir 7 días más» o si venció sin que nadie decidiera.
+  return ultimo.estado === "POSPUESTA" || ultimo.estado === "VENCIDA" ? siYaToca(3, ultimo.resueltaEn, DIAS_POSPONER, hoy) : NADA;
 }
