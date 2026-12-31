@@ -1,14 +1,16 @@
 import "server-only";
+import { prisma } from "@repo/db";
 import { notaDeContesto } from "@/lib/agentes/seguimiento/mensaje";
 import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
 import { duenaDe, nombreDePersona } from "@/lib/consultas/duena";
 import { nombreDeContacto } from "@/lib/pedidos/nombre-contacto";
-import { escribirSistema, type ChatFila, type Tx } from "../acciones";
+import { chatBloqueado, escribirSistema, type ChatFila, type Tx } from "../acciones";
 import type { ParcheChat } from "../reglas";
 
 /**
  * Cuando el cliente contesta un seguimiento del agente, su chat de WhatsApp pasa directo a la dueña
- * de la consulta (con una nota del sistema, que es la que arma el aviso de «Mi día»).
+ * de la consulta (con una nota del sistema, que es la que arma el aviso de «Mi día»). Sólo con el primer
+ * mensaje del cliente después del seguimiento.
  */
 
 const DIAS_PARA_CONTESTAR = 30;
@@ -17,9 +19,10 @@ const DIA_MS = 86_400_000;
 /**
  * Para un mensaje ENTRANTE: devuelve el parche que se suma al de `alEntrante` (vacío si no
  * corresponde) y, si cambia algo, deja la nota. Sólo cuentan los seguimientos que salieron por el
- * chat (TEXTO o PLANTILLA). Un chat que ya tiene alguien, sea la dueña u otra persona, no se toca.
+ * chat (TEXTO o PLANTILLA). Un chat que ya tiene alguien, sea la dueña u otra persona (asignado o con
+ * una toma activa), no se toca. `mensajeId`: el mensaje que se está procesando.
  */
-export async function pasarALaDuenaSiContesta(tx: Tx, workspaceId: string, chat: ChatFila, cuando: Date): Promise<ParcheChat> {
+export async function pasarALaDuenaSiContesta(tx: Tx, workspaceId: string, chat: ChatFila, mensajeId: string, cuando: Date): Promise<ParcheChat> {
   if (chat.canal !== "WHATSAPP" || !chat.clientId || chat.asignadoUserId !== null) return {};
   const consultas = await tx.fotofficeConsulta.findMany({ where: { workspaceId, clientId: chat.clientId }, select: { leadId: true } });
   if (consultas.length === 0) return {};
@@ -37,10 +40,16 @@ export async function pasarALaDuenaSiContesta(tx: Tx, workspaceId: string, chat:
       resueltaEn: { gte: new Date(cuando.getTime() - DIAS_PARA_CONTESTAR * DIA_MS), lte: cuando },
     },
     orderBy: { resueltaEn: "desc" },
-    select: { consultaLeadId: true, duenaUserId: true },
+    select: { consultaLeadId: true, duenaUserId: true, resueltaEn: true },
   });
   for (const s of enviados) {
     if ((await duenaDe(tx, workspaceId, s.consultaLeadId)) !== s.duenaUserId) continue;
+    if (chat.tomadoEn != null && chat.vendedorUserId !== s.duenaUserId) return {};
+    const yaHabiaContestado = await tx.fotofficeWaMensaje.findFirst({
+      where: { workspaceId, chatId: chat.id, direccion: "ENTRANTE", createdAt: { gt: s.resueltaEn! }, id: { not: mensajeId } },
+      select: { id: true },
+    });
+    if (yaHabiaContestado) return {};
     const cliente = await tx.client.findFirst({
       where: { id: chat.clientId, workspaceId },
       select: { firstName: true, lastName: true, businessName: true },
@@ -52,4 +61,19 @@ export async function pasarALaDuenaSiContesta(tx: Tx, workspaceId: string, chat:
     return { estado: "HUMANO", asignadoUserId: s.duenaUserId, derivadoSinVerUserId: s.duenaUserId, botPausadoHasta: null };
   }
   return {};
+}
+
+/**
+ * El pase en su propia transacción, con el candado del chat: se corre DESPUÉS de guardar el mensaje,
+ * para que una falla acá no lo deshaga. Devuelve si el chat pasó a la dueña.
+ */
+export async function aplicarPaseALaDuena(workspaceId: string, chatId: string, mensajeId: string, cuando: Date): Promise<boolean> {
+  return prisma.$transaction(async (tx) => {
+    const chat = await chatBloqueado(tx, workspaceId, chatId);
+    if (!chat) return false;
+    const parche = await pasarALaDuenaSiContesta(tx, workspaceId, chat, mensajeId, cuando);
+    if (Object.keys(parche).length === 0) return false;
+    await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: parche });
+    return true;
+  });
 }

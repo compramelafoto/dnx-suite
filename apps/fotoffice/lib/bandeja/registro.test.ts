@@ -752,6 +752,35 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
     expect([...sistema()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((m) => m.texto)).toEqual(["Se reabrió con un mensaje nuevo", notaDeContesto("Lucía Gómez", "Sabi")]);
   });
 
+  it("sólo el primer mensaje: si la dueña lo devuelve al bot, el siguiente no lo vuelve a pasar", async () => {
+    await preparar();
+    await aplicarEventos([entrante()], AHORA);
+    Object.assign(chats()[0], { estado: "BOT", asignadoUserId: null, derivadoSinVerUserId: null });
+    const r = await aplicarEventos([entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
+    expect(sistema()).toHaveLength(1);
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+  });
+
+  it("si el pase falla, el mensaje entrante igual queda guardado y lo atiende quien correspondía", async () => {
+    await preparar();
+    const original = B.tablas.fotofficeSeguimiento.findMany;
+    B.tablas.fotofficeSeguimiento.findMany = async () => {
+      throw new Error("sin tabla");
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r = await aplicarEventos([entrante()], AHORA);
+      expect(r).toMatchObject({ aplicados: 1, fallidos: 0, paraElBot: [chats()[0].id] });
+      expect(mensajes().map((m) => m.waMessageId)).toEqual(["wamid.1"]);
+      expect(chats()[0]).toMatchObject({ estado: "BOT", noLeidos: 1 });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("pasar el chat a la dueña"), expect.objectContaining({ workspaceId: WS, chatId: chats()[0].id }));
+    } finally {
+      B.tablas.fotofficeSeguimiento.findMany = original;
+      log.mockRestore();
+    }
+  });
+
   it("el segundo mensaje no repite la nota", async () => {
     await preparar();
     await aplicarEventos([entrante(), entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
@@ -768,6 +797,7 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
     ["sigue pendiente", { seguimiento: { estado: "PENDIENTE", via: null, resueltaEn: null } }],
     ["la consulta está cerrada", { lead: "LOST" }],
     ["la dueña cambió", { vendedora: 996 }],
+    ["otra persona tiene una toma activa sin asignar", { chat: { estado: "HUMANO", tomadoEn: min(-60), vendedorUserId: 997 } }],
   ] as const)("sin cambios si %s", async (_, caso) => {
     await preparar(caso as Parameters<typeof preparar>[0]);
     const antes = { estado: chats()[0].estado, asignadoUserId: chats()[0].asignadoUserId ?? null };
