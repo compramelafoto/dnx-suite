@@ -303,7 +303,7 @@ export async function rechazoPorConsultaAjena(
  * - Consulta de evento tomada de Disponibles por otra persona (sólo llega acá el dueño o un
  *   administrador, ver `consultaAjena`): el mensaje sale, pero no se la saca ni se toca su plazo.
  * - Libre en Disponibles pero con la consulta a nombre de otra dueña: el dueño o un administrador
- *   (`manda`) le escriben sin tomarla; a los demás se les rechaza (`ConsultaConDuena`).
+ *   (`manda`) lo atienden sin venta; a los demás se les rechaza (`ConsultaConDuena`).
  * - Lo demás (también una consulta de evento de la responsable en modo RESPONSABLE): como siempre,
  *   si no era suyo, lo toma.
  * El plazo NO se apaga acá: se apaga recién cuando el envío salió (`apagarPlazoAlEnviar`), así un
@@ -324,7 +324,9 @@ export async function alEscribirDesdePanel(
   const estado = aEstado(chat);
   let regla: ReglaConAutor;
   if (esDisponible(estado) && manda && chat.clientId && (await consultaDeQuienToma(tx, workspaceId, chat.clientId, userId)).otra !== null) {
-    regla = { parche: {} };
+    // Lo atiende quien escribe (el bot se calla) y sale de Disponibles, sin `tomadoEn` ni vendedora: no es una venta.
+    const r = alResponderDesdePanel(estado, userId, nombre);
+    regla = { ...r, parche: { ...r.parche, motivoPase: null } };
   } else if (esDisponible(estado)) {
     // Libre: no puede fallar por «ya la tomó» (no tiene a nadie asignado).
     const r = reglaTomarComoVenta(estado, userId, nombre, ahora, () => "otra persona");

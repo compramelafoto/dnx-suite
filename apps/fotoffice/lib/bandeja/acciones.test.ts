@@ -834,8 +834,12 @@ describe("consultas de eventos Disponibles", () => {
       it("el dueño del espacio le puede escribir, sin tomarla", async () => {
         const { id } = await conDuena();
         expect(await A.responder(DUENO, id, "Te ayudo", "tok-x2", deps)).toMatchObject({ ok: true });
-        expect(chats()[0]).toMatchObject({ asignadoUserId: null, motivoPase: "EVENTO" });
-        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null });
+        // Queda a su cargo (el bot no le contesta encima) y sale de Disponibles, sin venta.
+        expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 1, motivoPase: null });
+        expect(chats()[0].vendedorUserId ?? null).toBeNull();
+        expect(chats()[0].tomadoEn ?? null).toBeNull();
+        expect(atiendeElBot(aEstado(chats()[0] as never), AHORA)).toBe(false);
+        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
         expect(duenas()).toEqual({ vieja: null, nueva: 2 });
       });
 
