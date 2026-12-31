@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@repo/db";
+import { prisma, type Prisma } from "@repo/db";
 import { appUrl } from "../../app-url";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { chatDePersona, destinoAgentes, espacioDeLosAgentes, mandarMensaje, registrarMensaje, responsableVigente, sacarBotonesAnotados } from "../canal";
@@ -60,6 +60,28 @@ export async function puedeRevisarCompra(ws: string, quien: QuienRevisa, estado:
   return (await responsableVigente(ws, "STOCK")) === quien.userId;
 }
 
+type Tx = Pick<Prisma.TransactionClient, "$queryRaw">;
+
+/**
+ * Bloquea (`FOR UPDATE`) la propuesta del espacio al empezar la transacción y devuelve su estado
+ * (null si no existe). Así «Mandar a Daniel» y un cambio de Sabi no se cruzan: el segundo espera y
+ * vuelve a mirar el estado ya confirmado.
+ */
+async function bloquearPropuesta(tx: Tx, ws: string, propuestaId: string): Promise<string | null> {
+  const filas = await tx.$queryRaw<{ id: string; estado: string }[]>`
+    SELECT "id", "estado" FROM "FotofficePropuestaCompra"
+    WHERE "id" = ${propuestaId} AND "workspaceId" = ${ws}
+    FOR UPDATE`;
+  return filas[0]?.estado ?? null;
+}
+
+/** Con la propuesta bloqueada: null si sigue en revisión de Sabi; si no, por qué no se puede. */
+async function bloquearEnRevision(tx: Tx, ws: string, propuestaId: string): Promise<ResultadoCompra | null> {
+  const estado = await bloquearPropuesta(tx, ws, propuestaId);
+  if (estado === null) return no(TEXTOS_COMPRA.noExiste);
+  return estado === "PENDIENTE_SABI" ? null : no(TEXTOS_COMPRA.noSePuedeCambiar);
+}
+
 /** La propuesta del espacio, para cambiarla en la revisión de Sabi (con quién puede). */
 async function propuestaEnRevision(ws: string, propuestaId: string, quien: QuienRevisa): Promise<ResultadoCompra | null> {
   const p = await prisma.fotofficePropuestaCompra.findFirst({ where: { id: propuestaId, workspaceId: ws }, select: { estado: true } });
@@ -88,15 +110,19 @@ export async function editarRenglon(
   if (!r) return no(TEXTOS_COMPRA.noExiste);
   const frenada = await propuestaEnRevision(ws, r.propuestaId, quien);
   if (frenada) return frenada;
-  const u = await prisma.fotofficePropuestaCompraRenglon.updateMany({
-    // La condición sobre la propuesta va en la misma escritura: si Sabi la mandó un instante antes, no se toca.
-    where: { id: renglonId, propuestaId: r.propuestaId, propuesta: { workspaceId: ws, estado: "PENDIENTE_SABI" } },
-    data: {
-      ...(cambio.cantidad !== undefined ? { cantidad: cambio.cantidad } : {}),
-      ...(cambio.sacar !== undefined ? { estado: cambio.sacar ? "SACADO" : "PROPUESTO" } : {}),
-    },
+  return prisma.$transaction(async (tx) => {
+    // Bloqueada la propuesta, se vuelve a mirar: si Sabi la mandó un instante antes, no se toca.
+    const frenadaAhora = await bloquearEnRevision(tx, ws, r.propuestaId);
+    if (frenadaAhora) return frenadaAhora;
+    const u = await tx.fotofficePropuestaCompraRenglon.updateMany({
+      where: { id: renglonId, propuestaId: r.propuestaId },
+      data: {
+        ...(cambio.cantidad !== undefined ? { cantidad: cambio.cantidad } : {}),
+        ...(cambio.sacar !== undefined ? { estado: cambio.sacar ? "SACADO" : "PROPUESTO" } : {}),
+      },
+    });
+    return u.count === 0 ? no(TEXTOS_COMPRA.noExiste) : si(TEXTOS_COMPRA.cambiado);
   });
-  return u.count === 0 ? no(TEXTOS_COMPRA.noSePuedeCambiar) : si(TEXTOS_COMPRA.cambiado);
 }
 
 /**
@@ -115,8 +141,8 @@ export async function agregarRenglon(ws: string, propuestaId: string, productId:
   if (!producto) return no(TEXTOS_COMPRA.productoInvalido);
 
   return prisma.$transaction(async (tx) => {
-    const p = await tx.fotofficePropuestaCompra.findFirst({ where: { id: propuestaId, workspaceId: ws, estado: "PENDIENTE_SABI" }, select: { id: true } });
-    if (!p) return no(TEXTOS_COMPRA.noSePuedeCambiar);
+    const frenadaAhora = await bloquearEnRevision(tx, ws, propuestaId);
+    if (frenadaAhora) return frenadaAhora;
     const ya = await tx.fotofficePropuestaCompraRenglon.findFirst({ where: { propuestaId, productId }, select: { id: true } });
     if (ya) {
       await tx.fotofficePropuestaCompraRenglon.update({ where: { id: ya.id }, data: { cantidad, estado: "PROPUESTO" } });
@@ -191,6 +217,8 @@ export async function mandarADaniel(ws: string, propuestaId: string, quien: Quie
   if (frenada) return frenada;
   const venceEn = new Date(ahora.getTime() + (await plazoMs(ws)));
   const r = await prisma.$transaction(async (tx) => {
+    const frenadaAhora = await bloquearEnRevision(tx, ws, propuestaId);
+    if (frenadaAhora) return frenadaAhora;
     const quedan = await tx.fotofficePropuestaCompraRenglon.count({ where: { propuestaId, estado: "PROPUESTO" } });
     if (quedan === 0) return no(TEXTOS_COMPRA.sinRenglones);
     const u = await tx.fotofficePropuestaCompra.updateMany({

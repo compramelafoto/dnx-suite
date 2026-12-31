@@ -178,6 +178,48 @@ describe("revisión de Sabi", () => {
   });
 });
 
+describe("candado de la propuesta", () => {
+  /** Simula que otra transacción la cambió y confirmó justo antes de que esta tome el candado. */
+  function alBloquear(cambiar: () => void) {
+    B.ganchos.alEjecutarSql = (texto) => {
+      if (texto.includes("FOR UPDATE") && texto.includes('"FotofficePropuestaCompra"')) cambiar();
+    };
+  }
+  afterEach(() => {
+    B.ganchos.alEjecutarSql = null;
+  });
+
+  it("editar, agregar y mandar bloquean la propuesta (id y espacio) antes de escribir", async () => {
+    propuesta();
+    renglon("r1", "sobres", 200);
+    B.sql.length = 0;
+    await R.editarRenglon(WS, "r1", { cantidad: 5 }, SABI_QUIEN);
+    await R.agregarRenglon(WS, "pc1", "ribbon", 2, SABI_QUIEN);
+    await R.mandarADaniel(WS, "pc1", SABI_QUIEN, deps());
+    const candados = B.sql.filter((q) => q.texto.includes("FOR UPDATE") && q.texto.includes('"FotofficePropuestaCompra"'));
+    expect(candados.map((q) => q.valores)).toEqual([["pc1", WS], ["pc1", WS], ["pc1", WS]]);
+  });
+
+  it("si la mandaron a Daniel mientras tanto, el cambio de Sabi no se aplica", async () => {
+    propuesta();
+    renglon("r1", "sobres", 200);
+    alBloquear(() => (fila().estado = "PENDIENTE_DANIEL"));
+    expect(await R.editarRenglon(WS, "r1", { cantidad: 5 }, SABI_QUIEN)).toEqual({ ok: false, texto: TEXTOS_COMPRA.noSePuedeCambiar });
+    expect(await R.agregarRenglon(WS, "pc1", "ribbon", 2, SABI_QUIEN)).toEqual({ ok: false, texto: TEXTOS_COMPRA.noSePuedeCambiar });
+    expect(renglonDe("r1").cantidad).toBe(200);
+    expect(B.datos.fotofficePropuestaCompraRenglon).toHaveLength(1);
+  });
+
+  it("si la descartaron mientras tanto, no se manda a Daniel", async () => {
+    propuesta();
+    renglon("r1", "sobres", 200);
+    alBloquear(() => (fila().estado = "DESCARTADA"));
+    expect(await R.mandarADaniel(WS, "pc1", SABI_QUIEN, deps())).toEqual({ ok: false, texto: TEXTOS_COMPRA.noSePuedeCambiar });
+    expect(fila().estado).toBe("DESCARTADA");
+    expect(api.llamadas).toHaveLength(0);
+  });
+});
+
 describe("mandarADaniel", () => {
   it("pasa a PENDIENTE_DANIEL y le llega a Daniel con la lista, el total y los botones, anotado como compra:<id>", async () => {
     propuesta();

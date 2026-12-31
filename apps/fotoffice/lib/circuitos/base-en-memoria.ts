@@ -1036,6 +1036,11 @@ export function crearBaseEnMemoria() {
     }
     // `lockStockRows`: el `FOR UPDATE` de productos y talles acá no bloquea nada.
     if (texto.includes("FOR UPDATE") && /FROM "(Product|ProductVariant)"/.test(texto)) return [];
+    // El candado de la propuesta de compra (Stock): acá no bloquea, sólo devuelve la fila (id y espacio).
+    if (texto.includes("FOR UPDATE") && texto.includes('FROM "FotofficePropuestaCompra"')) {
+      const [id, ws] = valores;
+      return datos.fotofficePropuestaCompra.filter((p) => p.id === id && p.workspaceId === ws).map((p) => ({ id: p.id, estado: p.estado }));
+    }
     // El candado de la entrega de videos (acá no hay concurrencia: sólo lee).
     if (texto.includes("FOR UPDATE") && texto.includes('FROM "DigitalizacionEntrega"')) return [];
     if (texto.includes("numeracion-asignar")) return emularAsignacion(valores);
