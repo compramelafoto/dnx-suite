@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { AGENTES } from "@/lib/agentes/catalogo";
+import type { MotivoFaltante } from "@/lib/agentes/stock/faltantes";
+import { anotarFaltante, candidatos } from "@/lib/agentes/stock/faltantes-servidor";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
 import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
 import { resolverAprobacion, type PedidoAprobacion, type ResultadoAprobacion } from "@/lib/mi-dia/resolver-aprobacion";
@@ -109,5 +111,48 @@ export async function conectarTelegram(): Promise<{ ok: true; enlace: string } |
   } catch {
     console.error("[mi-dia] no se pudo preparar el enlace de Telegram", { codigo: "INTERNO" });
     return FALLA_TELEGRAM;
+  }
+}
+
+/** Lo mismo que admite el texto libre de una anotación. */
+const MAX_BUSQUEDA = 80;
+const MAX_RESULTADOS = 6;
+const FALLA_ANOTAR = { ok: false, error: "No se pudo anotar. Probá de nuevo." } as const;
+const FALLA_BUSCAR = { ok: false, error: "No se pudo buscar. Probá de nuevo." } as const;
+
+const textoOpcional = (v: unknown) => v === undefined || typeof v === "string";
+
+export type FormularioFaltante = { productId?: string; texto?: string; motivo: MotivoFaltante; comentario?: string };
+
+/**
+ * «Falta algo»: anota lo que falta a nombre de quien está en sesión. Cualquiera del equipo puede;
+ * el motivo, los largos y que el producto sea del espacio los valida `anotarFaltante`.
+ */
+export async function anotarFaltanteAccion(form: FormularioFaltante): Promise<{ ok: true; repetido: boolean } | { ok: false; error: string }> {
+  if (!form || !textoOpcional(form.productId) || !textoOpcional(form.texto) || !textoOpcional(form.comentario)) return DATOS_INVALIDOS;
+  const ctx = await contextoDeMiDia();
+  if (!ctx) return SIN_ACCESO;
+  if (!(await miDiaEncendido(ctx.workspaceId))) return APAGADO;
+  try {
+    const { productId, texto, motivo, comentario } = form;
+    const r = await anotarFaltante(ctx.workspaceId, { productId, texto, motivo, comentario, userId: ctx.userId, origen: "MI_DIA" });
+    return r.ok ? { ok: true, repetido: r.repetido } : r;
+  } catch (e) {
+    console.error("[mi-dia] no se pudo anotar un faltante", e);
+    return FALLA_ANOTAR;
+  }
+}
+
+/** El buscador de «¿Qué falta?»: productos e insumos del espacio de la sesión. */
+export async function buscarParaFaltante(texto: string): Promise<{ ok: true; productos: { id: string; name: string }[] } | { ok: false; error: string }> {
+  if (typeof texto !== "string" || texto.length > MAX_BUSQUEDA) return DATOS_INVALIDOS;
+  const ctx = await contextoDeMiDia();
+  if (!ctx) return SIN_ACCESO;
+  if (!(await miDiaEncendido(ctx.workspaceId))) return APAGADO;
+  try {
+    return { ok: true, productos: await candidatos(ctx.workspaceId, texto, MAX_RESULTADOS) };
+  } catch (e) {
+    console.error("[mi-dia] no se pudo buscar para un faltante", e);
+    return FALLA_BUSCAR;
   }
 }

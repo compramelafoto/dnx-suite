@@ -7,6 +7,7 @@ import { INFO_AGENTE } from "@/lib/agentes/catalogo";
 import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
 import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { FaltaAlgo } from "./FaltaAlgo";
 import { FichaLateral } from "./FichaLateral";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
@@ -56,7 +57,19 @@ function textoVence(item: ItemAprobacion): string {
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
  */
-export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia; hoy: string; ventas: string; respuestas?: ReactNode }) {
+export function MiDiaCliente({
+  datos,
+  hoy,
+  ventas,
+  respuestas,
+  faltaAlgo = false,
+}: {
+  datos: MiDia;
+  hoy: string;
+  ventas: string;
+  respuestas?: ReactNode;
+  faltaAlgo?: boolean;
+}) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
@@ -118,6 +131,7 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
           <p className="text-sm text-[var(--fo-muted)]">{diaLargo(hoy)}</p>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--fo-text)]">Buen día, {datos.nombre}</h1>
         </div>
+        {faltaAlgo ? <FaltaAlgo /> : null}
         <div className="min-w-[16rem] space-y-1.5">
           <div className="flex justify-between text-sm">
             <span className="font-medium text-[var(--fo-text)]">
