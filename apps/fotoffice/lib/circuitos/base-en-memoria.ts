@@ -87,6 +87,8 @@ const TABLAS = [
   "fotofficeWaConexion", "fotofficeWaChat", "fotofficeWaMensaje", "fotofficeWaRespuestaRapida", "fotofficeWaTelegramAviso", "fotofficeMetaAnuncio",
   // Stock (la seña de un pedido aparta unidades con `applyStockMovement`).
   "productVariant", "stockMovement",
+  // Agente de Stock y compras: lo que el equipo anota que falta.
+  "fotofficeFaltante",
   // Digitalización: entregas de videos y cargos extra (spec 2026-10-22, E6).
   "digitalizacionEntrega", "digitalizacionGrabacion", "digitalizacionCargo", "digitalizacionAjustes",
   // Comisión de plataforma (F1): el libro, la tasa por módulo y la marca de los cobros de digitalización.
@@ -284,6 +286,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeConsultaParticipante: () => ({ note: null, createdAt: new Date() }),
   fotofficeConsultaAjustes: () => ({ defaultOwnerUserId: null, notifyEmail: true, createTask: true, eventsPerDay: 1, updatedAt: new Date() }),
   product: () => ({ kind: "PRODUCTO", categoryId: null, isActive: true, costArs: null, createdAt: new Date(), updatedAt: new Date() }),
+  fotofficeFaltante: () => ({ productId: null, texto: null, comentario: null, creadoPorUserId: null, creadoEn: new Date() }),
   productCategory: () => ({ order: 0, isActive: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeProductoCatalogo: () => ({
     inPriceList: false, incomeLabel: null, incomeCategoryId: null, isCombo: false, createdAt: new Date(), updatedAt: new Date(),

@@ -1,0 +1,73 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const B = await vi.hoisted(async () => {
+  const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
+  return crearBaseEnMemoria();
+});
+
+vi.mock("server-only", () => ({}));
+vi.mock("@repo/db", () => ({ prisma: B.prisma }));
+
+const { anotarFaltante, candidatos } = await import("./faltantes-servidor");
+
+const WS = "ws-1";
+const ar = (s: string) => new Date(`${s}-03:00`);
+const base = { motivo: "AGOTADO" as const, userId: 20, origen: "MI_DIA" as const };
+
+beforeEach(() => {
+  B.vaciar();
+  vi.useFakeTimers();
+  vi.setSystemTime(ar("2026-12-31T10:00:00"));
+  B.agregar("product", { id: "sobre", workspaceId: WS, name: "Sobre 19x24", kind: "INSUMO" });
+  B.agregar("product", { id: "album", workspaceId: WS, name: "Album con sobre" });
+  B.agregar("product", { id: "bolsa", workspaceId: WS, name: "Bolsa y sobre" });
+  B.agregar("product", { id: "viejo", workspaceId: WS, name: "Sobre viejo", isActive: false });
+  B.agregar("product", { id: "ajeno", workspaceId: "ws-2", name: "Sobre ajeno" });
+});
+
+afterEach(() => vi.useRealTimers());
+
+describe("anotarFaltante", () => {
+  it("guarda el producto del espacio", async () => {
+    const r = await anotarFaltante(WS, { ...base, productId: "sobre", comentario: "  quedan dos  " });
+    expect(r).toMatchObject({ ok: true, repetido: false });
+    expect(B.datos.fotofficeFaltante).toMatchObject([
+      { workspaceId: WS, productId: "sobre", texto: null, motivo: "AGOTADO", origen: "MI_DIA", comentario: "quedan dos", creadoPorUserId: 20 },
+    ]);
+  });
+
+  it("si ya se anotó hoy devuelve el mismo id y no escribe otro", async () => {
+    const uno = await anotarFaltante(WS, { ...base, texto: "Marco  negro" });
+    const dos = await anotarFaltante(WS, { ...base, texto: "marco negro" });
+    expect(uno.ok && dos.ok && dos.id === uno.id && dos.repetido).toBe(true);
+    expect(B.datos.fotofficeFaltante).toHaveLength(1);
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ productId: null, texto: "Marco negro" });
+  });
+
+  it("al otro día vuelve a anotar", async () => {
+    await anotarFaltante(WS, { ...base, productId: "sobre" });
+    vi.setSystemTime(ar("2027-01-01T00:05:00"));
+    expect(await anotarFaltante(WS, { ...base, productId: "sobre" })).toMatchObject({ ok: true, repetido: false });
+    expect(B.datos.fotofficeFaltante).toHaveLength(2);
+  });
+
+  it("rechaza un texto inválido, un producto de otro espacio y que no venga nada", async () => {
+    for (const datos of [{ texto: "a" }, { texto: "x".repeat(81) }, { texto: "   " }, { productId: "ajeno" }, {}]) {
+      expect(await anotarFaltante(WS, { ...base, ...datos })).toMatchObject({ ok: false, error: expect.any(String) });
+    }
+    expect(B.datos.fotofficeFaltante).toHaveLength(0);
+  });
+});
+
+describe("candidatos", () => {
+  it("trae los activos del espacio que contienen el texto, insumos primero y después por nombre", async () => {
+    const hallados = await candidatos(WS, "SOBRE");
+    expect(hallados.map((p) => p.id)).toEqual(["sobre", "album", "bolsa"]);
+    expect(hallados[0]).toEqual({ id: "sobre", name: "Sobre 19x24" });
+    expect(await candidatos(WS, "sobre", 1)).toEqual([{ id: "sobre", name: "Sobre 19x24" }]);
+  });
+
+  it("con menos de dos letras no busca", async () => {
+    expect(await candidatos(WS, " s ")).toEqual([]);
+  });
+});
