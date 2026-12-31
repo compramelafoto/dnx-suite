@@ -44,6 +44,8 @@ export const MENSAJES_AJUSTES = {
 export type DepsAjustes = {
   /** ¿Tiene "Gestionar" en Consultas? Inyectable en las pruebas; por omisión, los niveles de main. */
   tieneGestionar?: (userId: number, workspaceId: string) => Promise<boolean>;
+  /** Dentro de una transacción, su `tx` (para leer el equipo con ella). */
+  db?: Prisma.TransactionClient | typeof prisma;
 };
 
 const tieneGestionarPorDefecto = (userId: number, workspaceId: string) =>
@@ -78,7 +80,7 @@ export async function leerAjustes(workspaceId: string): Promise<AjustesConsultas
 /** ¿Puede ser responsable de consultas? Del equipo del workspace y con "Gestionar" en Consultas. */
 export async function puedeSerResponsable(workspaceId: string, userId: unknown, deps: DepsAjustes = {}): Promise<boolean> {
   if (typeof userId !== "number" || !Number.isSafeInteger(userId) || userId <= 0) return false;
-  const miembro = await prisma.workspaceMembership.findFirst({ where: { userId, workspaceId }, select: { id: true } });
+  const miembro = await (deps.db ?? prisma).workspaceMembership.findFirst({ where: { userId, workspaceId }, select: { id: true } });
   if (!miembro) return false;
   return (deps.tieneGestionar ?? tieneGestionarPorDefecto)(userId, workspaceId);
 }

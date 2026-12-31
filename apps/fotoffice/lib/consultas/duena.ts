@@ -39,10 +39,13 @@ async function esDuenoDelEspacio(db: Tx | typeof prisma, workspaceId: string, us
   return m !== null;
 }
 
-/** ¿Puede ser dueña de consultas? Puede ser responsable de ellas y no es el dueño del espacio. */
-export async function puedeSerDuena(workspaceId: string, userId: number): Promise<boolean> {
-  if (!(await puedeSerResponsable(workspaceId, userId))) return false;
-  return !(await esDuenoDelEspacio(prisma, workspaceId, userId));
+/**
+ * ¿Puede ser dueña de consultas? Puede ser responsable de ellas y no es el dueño del espacio.
+ * Dentro de una transacción, pasarle su `tx`.
+ */
+export async function puedeSerDuena(workspaceId: string, userId: number, db: Tx | typeof prisma = prisma): Promise<boolean> {
+  if (!(await puedeSerResponsable(workspaceId, userId, { db }))) return false;
+  return !(await esDuenoDelEspacio(db, workspaceId, userId));
 }
 
 /** La dueña de la consulta; null si no tiene (o si está a nombre del dueño del espacio). */

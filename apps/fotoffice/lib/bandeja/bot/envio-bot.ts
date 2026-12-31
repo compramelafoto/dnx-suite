@@ -1,11 +1,11 @@
 import "server-only";
 import { after } from "next/server";
 import { prisma, type Prisma } from "@repo/db";
-import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guardarResultadoDelEnvio } from "../acciones";
+import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guardarResultadoDelEnvio, type Tx } from "../acciones";
 import { leerConexion } from "../conexion";
 import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
-import { consultaAbiertaDelCliente, duenaDe } from "@/lib/consultas/duena";
+import { consultaAbiertaDelCliente, duenaDe, nombreDePersona, puedeSerDuena } from "@/lib/consultas/duena";
 import { alMarcarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
 import { generarResumen } from "../resumen";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
@@ -158,13 +158,26 @@ export async function asignarAVentas(
   await prisma.$transaction(async (tx) => {
     const chat = await chatBloqueado(tx, workspaceId, chatId);
     if (!chat) return;
-    await tx.fotofficeWaChat.update({
-      where: { id: chat.id },
-      data: { estado: "HUMANO", asignadoUserId: persona.userId, botPausadoHasta: null, motivoPase: evento ? "EVENTO" : null } as Prisma.FotofficeWaChatUncheckedUpdateInput,
-    });
-    const quien = persona.nombre ? ` (${persona.nombre})` : "";
-    await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(`El bot pasó el chat a una persona${quien}: ${motivo}`, 300), new Date(ahora.getTime() + 2));
+    await asignarAVentasEn(tx, workspaceId, chat.id, persona, motivo, ahora, evento);
   });
+}
+
+/** El pase a ventas dentro de la transacción del llamador, con el chat ya bloqueado. */
+async function asignarAVentasEn(
+  tx: Tx,
+  workspaceId: string,
+  chatId: string,
+  persona: { userId: number; nombre: string | null },
+  motivo: string,
+  ahora: Date,
+  evento: boolean,
+): Promise<void> {
+  await tx.fotofficeWaChat.update({
+    where: { id: chatId },
+    data: { estado: "HUMANO", asignadoUserId: persona.userId, botPausadoHasta: null, motivoPase: evento ? "EVENTO" : null } as Prisma.FotofficeWaChatUncheckedUpdateInput,
+  });
+  const quien = persona.nombre ? ` (${persona.nombre})` : "";
+  await escribirSistema(tx, workspaceId, chatId, truncarSeguro(`El bot pasó el chat a una persona${quien}: ${motivo}`, 300), new Date(ahora.getTime() + 2));
 }
 
 /**
@@ -186,14 +199,15 @@ export async function marcarDisponible(
     if (!chat) return false;
     const r = alMarcarDisponible(aEstado(chat), motivo, ahora);
     if (!r) return false;
-    let nueva = Object.keys(r.parche).length > 0;
-    // Una consulta que ya tiene dueña no va a Disponibles: queda sólo lo pendiente.
+    const nueva = Object.keys(r.parche).length > 0;
+    // Una consulta que ya tiene dueña no va a Disponibles: el chat pasa a ella como un pase a ventas
+    // (Ruling 22). Si la dueña ya no puede serlo, sigue como un Disponible normal.
     if (nueva && chat.clientId) {
       const leadId = await consultaAbiertaDelCliente(tx, workspaceId, chat.clientId);
-      if (leadId && (await duenaDe(tx, workspaceId, leadId)) !== null) {
-        nueva = false;
-        r.parche = {};
-        r.sistema = { texto: `Pendiente para el equipo: ${motivo}` };
+      const duena = leadId ? await duenaDe(tx, workspaceId, leadId) : null;
+      if (duena !== null && (await puedeSerDuena(workspaceId, duena, tx))) {
+        await asignarAVentasEn(tx, workspaceId, chat.id, { userId: duena, nombre: await nombreDePersona(duena, tx) }, motivo, ahora, true);
+        return false;
       }
     }
     if (nueva) await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
