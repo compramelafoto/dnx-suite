@@ -102,6 +102,20 @@ describe("planDeReparto", () => {
     expect((await planDeReparto("w1", AHORA)).map((f) => f.leadId).sort()).toEqual(["del-dueno", "justa"]);
   });
 
+  it("toma activa de otra persona en Instagram: la consulta va a esa persona", async () => {
+    consulta("a");
+    chat("wa", "cli-a", { resueltoPorUserId: 995 });
+    chat("ig", "cli-a", { canal: "INSTAGRAM", tomadoEn: haceDias(1), asignadoUserId: 997, vendedorUserId: 997, ultimoMensajeEn: haceDias(3) });
+    expect(await duenaPlaneada("a")).toMatchObject({ duena: 997, motivo: "CHAT_TOMADO" });
+  });
+
+  it("toma activa de alguien que no puede ser dueña: queda en Disponibles, nunca a otra persona", async () => {
+    consulta("a");
+    chat("wa", "cli-a", { resueltoPorUserId: 995 });
+    chat("ig", "cli-a", { canal: "INSTAGRAM", tomadoEn: haceDias(1), asignadoUserId: DUENO, vendedorUserId: DUENO });
+    expect(await duenaPlaneada("a")).toMatchObject({ duena: null, motivo: "DISPONIBLES" });
+  });
+
   it("no escribe nada", async () => {
     consulta("a");
     chat("ch", "cli-a", { resueltoPorUserId: 997 });
@@ -126,6 +140,27 @@ describe("aplicarReparto", () => {
     expect(fila("fotofficePresupuesto", "pa").vendedorUserId).toBe(997);
     expect(fila("fotofficePresupuesto", "pa-ok").vendedorUserId).toBeNull();
     expect(fila("fotofficePresupuesto", "pb").vendedorUserId).toBeNull();
+  });
+
+  it("al poner la dueña saca de Disponibles de la Bandeja el chat del cliente, como «Me la quedo»", async () => {
+    consulta("a");
+    B.agregar("user", { id: 997, name: "Sabi" });
+    chat("ch", "cli-a", { resueltoPorUserId: 997, estado: "BOT", motivoPase: "EVENTO", asignadoUserId: null });
+    expect(await aplicarReparto("w1", await planDeReparto("w1", AHORA))).toEqual({ asignadas: 1 });
+    expect(fila("fotofficeWaChat", "ch")).toMatchObject({ vendedorUserId: 997, motivoPase: null, estado: "BOT" });
+    expect(B.datos.fotofficeWaMensaje.filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual([
+      "La consulta quedó a nombre de Sabi (reparto inicial)",
+    ]);
+  });
+
+  it("si entre el plan y la escritura otra persona tomó el chat (cualquier canal), no se la asigna a otra", async () => {
+    consulta("a");
+    chat("wa", "cli-a", { resueltoPorUserId: 995 });
+    const filas = await planDeReparto("w1", AHORA);
+    expect(filas[0]).toMatchObject({ duena: 995 });
+    chat("ig", "cli-a", { canal: "INSTAGRAM", tomadoEn: haceDias(0), asignadoUserId: 997, vendedorUserId: 997 });
+    expect(await aplicarReparto("w1", filas)).toEqual({ asignadas: 0 });
+    expect(fila("fotofficeConsulta", "consulta-a").vendedoraUserId).toBeNull();
   });
 
   it("saltea la que entre el plan y la escritura consiguió dueña o se cerró", async () => {

@@ -2,8 +2,9 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
 import { OPCIONES_TRANSACCION } from "@/lib/circuitos/recorridos";
-import { chatsBloqueados, DIAS_DISPONIBLES, duenosDelEspacio } from "./disponibles";
-import { bloquearConsulta, duenaDe, ponerDuenaEn, puedeSerDuena } from "./duena";
+import { escribirSistema } from "@/lib/bandeja/acciones";
+import { chatsBloqueados, DIAS_DISPONIBLES, duenosDelEspacio, tomasActivas } from "./disponibles";
+import { bloquearConsulta, duenaDe, nombreDePersona, ponerDuenaEn, puedeSerDuena } from "./duena";
 
 /**
  * Reparto inicial (agente de Seguimiento): se corre una vez, a mano, para ponerle dueña a las
@@ -21,6 +22,21 @@ type Chat = {
   asignadoUserId: number | null;
   resueltoPorUserId: number | null;
 };
+
+/**
+ * Si alguien tiene una toma activa del cliente en la Bandeja (cualquier canal), la consulta es de esa
+ * persona; si no puede ser dueña (o hay tomas de más de una persona), queda en Disponibles: nunca va
+ * a otra. Sin tomas, null (decide el chat de WhatsApp).
+ */
+async function segunLaToma(
+  quienes: Set<number> | undefined,
+  puede: (userId: number) => Promise<boolean>,
+): Promise<{ duena: number | null; motivo: MotivoReparto } | null> {
+  if (!quienes || quienes.size === 0) return null;
+  const [unica] = [...quienes];
+  if (quienes.size === 1 && (await puede(unica!))) return { duena: unica!, motivo: "CHAT_TOMADO" };
+  return { duena: null, motivo: "DISPONIBLES" };
+}
 
 /** Qué dueña le toca según el chat: primero quien lo tomó, después quien lo tiene o lo resolvió. */
 async function segunElChat(chat: Chat | undefined, puede: (userId: number) => Promise<boolean>): Promise<{ duena: number | null; motivo: MotivoReparto }> {
@@ -61,6 +77,13 @@ export async function planDeReparto(workspaceId: string, ahora: Date): Promise<F
       select: { clientId: true, vendedorUserId: true, tomadoEn: true, asignadoUserId: true, resueltoPorUserId: true },
     }),
   ]);
+  // Tomas activas en la Bandeja, de cualquier canal (Instagram incluido): mandan sobre todo lo demás.
+  const tomas = new Map<string, Set<number>>();
+  for (const t of await tomasActivas(prisma, workspaceId, clientIds)) {
+    const quienes = tomas.get(t.clientId) ?? new Set<number>();
+    quienes.add(t.userId);
+    tomas.set(t.clientId, quienes);
+  }
   const abiertas = new Map(leads.map((l) => [l.id, l.name]));
   const nombres = new Map(
     clientes.map((c) => [c.id, c.businessName?.trim() || [c.firstName, c.lastName].filter(Boolean).join(" ").trim()]),
@@ -80,15 +103,17 @@ export async function planDeReparto(workspaceId: string, ahora: Date): Promise<F
   for (const c of consultas) {
     if (!abiertas.has(c.leadId)) continue;
     const cliente = nombres.get(c.clientId) || abiertas.get(c.leadId) || "Sin nombre";
-    filas.push({ leadId: c.leadId, cliente, ...(await segunElChat(ultimoChat.get(c.clientId), puede)) });
+    filas.push({ leadId: c.leadId, cliente, ...(await segunLaToma(tomas.get(c.clientId), puede) ?? (await segunElChat(ultimoChat.get(c.clientId), puede))) });
   }
   return filas;
 }
 
 /**
  * Pone las dueñas del plan, una transacción por consulta y con los mismos candados que la Bandeja
- * (chats y después consulta). La que entretanto se cerró o consiguió dueña se saltea, así que se
- * puede volver a correr. Las de Disponibles no se tocan.
+ * (chats y después consulta). La que entretanto se cerró, consiguió dueña o cuyo chat tomó otra
+ * persona en la Bandeja (cualquier canal) se saltea, así que se puede volver a correr. Como «Me la
+ * quedo», el chat del cliente que estaba en Disponibles sale de ahí con la vendedora puesta. Las de
+ * Disponibles no se tocan.
  */
 export async function aplicarReparto(workspaceId: string, filas: FilaReparto[]): Promise<{ asignadas: number }> {
   let asignadas = 0;
@@ -96,13 +121,21 @@ export async function aplicarReparto(workspaceId: string, filas: FilaReparto[]):
     if (duena === null) continue;
     const consulta = await prisma.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { clientId: true } });
     if (!consulta) continue;
+    const nombre = await nombreDePersona(duena);
     const puesta = await prisma.$transaction(async (tx) => {
-      await chatsBloqueados(tx, workspaceId, consulta.clientId);
+      const chats = await chatsBloqueados(tx, workspaceId, consulta.clientId);
       await bloquearConsulta(tx, workspaceId, leadId);
       const lead = await tx.serviceSalesLead.findFirst({ where: { id: leadId, workspaceId }, select: { status: true } });
       if (!lead || !(ESTADOS_CAPTACION as readonly string[]).includes(lead.status)) return false;
       if ((await duenaDe(tx, workspaceId, leadId)) !== null) return false;
+      if ((await tomasActivas(tx, workspaceId, [consulta.clientId])).some((t) => t.userId !== duena)) return false;
       await ponerDuenaEn(tx, workspaceId, leadId, duena);
+      const ahora = new Date();
+      for (const chat of chats) {
+        if (chat.motivoPase !== "EVENTO" || chat.asignadoUserId !== null) continue;
+        await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: { vendedorUserId: duena, motivoPase: null } });
+        await escribirSistema(tx, workspaceId, chat.id, `La consulta quedó a nombre de ${nombre} (reparto inicial)`, ahora);
+      }
       return true;
     }, OPCIONES_TRANSACCION);
     if (puesta) asignadas += 1;

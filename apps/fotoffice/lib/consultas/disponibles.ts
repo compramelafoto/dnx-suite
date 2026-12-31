@@ -43,7 +43,7 @@ export async function duenosDelEspacio(workspaceId: string): Promise<number[]> {
  * Ventas tomadas en la Bandeja (`tomadoEn` y quien la tiene es la vendedora): cliente y persona. Las
  * tomas anteriores a la dueña de la consulta no la dejaron escrita, así que se miran en el chat.
  */
-async function tomasActivas(db: Tx | typeof prisma, workspaceId: string, clientIds: string[]): Promise<{ clientId: string; userId: number }[]> {
+export async function tomasActivas(db: Tx | typeof prisma, workspaceId: string, clientIds: string[]): Promise<{ clientId: string; userId: number }[]> {
   const chats = (await db.fotofficeWaChat.findMany({
     where: { workspaceId, clientId: { in: clientIds }, tomadoEn: { not: null } },
     select: { clientId: true, asignadoUserId: true, vendedorUserId: true },
