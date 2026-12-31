@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEMORA_POR_OMISION,
+  FACTOR_ESTACIONAL_MAX,
   armarRenglones,
   cantidadSugerida,
   consumoDia,
@@ -47,6 +48,13 @@ describe("hayQueComprar", () => {
   it("compra el kit que alcanza 8 días con demora 3", () => {
     expect(consumoDia(kit)).toBe(33);
     expect(hayQueComprar(kit)).toBe(true);
+  });
+
+  it("no pierde un día de cobertura por los decimales", () => {
+    // 9 × 28 / 18 = 14 días exactos: con demora 7 no hay que comprar.
+    const i = item({ stockQty: 9, consumo28: 18, demoraDias: 7 });
+    expect(hayQueComprar(i)).toBe(false);
+    expect(porqueBase({ ...i, demoraDias: 8 })).toBe("Te alcanza para 14 días y el proveedor tarda 8.");
   });
 
   it("no compra con cobertura 30 y sin faltante", () => {
@@ -150,6 +158,13 @@ describe("factorEstacional", () => {
 
   it("el doble que el mes anterior da 2", () => {
     expect(factorEstacional(i, true)).toBe(2);
+  });
+
+  it("nunca pasa del triple", () => {
+    const raro = item({ stockQty: 1, consumo28: 28, consumoMesAnterior: 1, consumoMismoMesAnioPasado: 40 });
+    expect(FACTOR_ESTACIONAL_MAX).toBe(3);
+    expect(factorEstacional(raro, true)).toBe(3);
+    expect(porqueBase(raro, true)).toContain("El año pasado en este mes se gastó el triple.");
   });
 
   it("hasta 30 % más, o sin datos, es 1", () => {

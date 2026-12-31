@@ -1,5 +1,3 @@
-import { diasDeCobertura } from "@/lib/stock/avisos";
-
 /**
  * Propuesta de compra del agente STOCK (spec 2026-12-31-agente-stock-y-compras). Módulo PURO:
  * las cantidades y los días los calcula este código, nunca Claude. Toda cantidad está en
@@ -7,6 +5,8 @@ import { diasDeCobertura } from "@/lib/stock/avisos";
  */
 
 export const DEMORA_POR_OMISION = 3;
+/** Un mes raro del año pasado no puede multiplicar la compra sin límite. */
+export const FACTOR_ESTACIONAL_MAX = 3;
 
 /** El consumo por día es el promedio de las últimas 4 semanas. */
 const DIAS_DE_CONSUMO = 28;
@@ -54,9 +54,14 @@ function demora(i: ItemCompra): number {
   return i.demoraDias ?? DEMORA_POR_OMISION;
 }
 
-/** Sin consumo la cobertura es infinita. */
+/**
+ * La misma fórmula de lib/stock/avisos.ts, pero multiplicando antes de dividir: con el consumo
+ * por día ya dividido, los decimales pueden comerse un día. Sin consumo la cobertura es infinita.
+ */
 function cobertura(i: ItemCompra): number {
-  return diasDeCobertura(i.stockQty, consumoDia(i)) ?? Number.POSITIVE_INFINITY;
+  if (i.consumo28 <= 0) return Number.POSITIVE_INFINITY;
+  if (i.stockQty <= 0) return 0;
+  return Math.floor((i.stockQty * DIAS_DE_CONSUMO) / i.consumo28);
 }
 
 function bajoMinimo(i: ItemCompra): boolean {
@@ -81,7 +86,7 @@ export function factorEstacional(i: ItemCompra, hayAnio: boolean): number {
   const anioPasado = i.consumoMismoMesAnioPasado ?? 0;
   if (!hayAnio || anterior <= 0 || anioPasado <= 0) return 1;
   const razon = anioPasado / anterior;
-  return razon > UMBRAL_ESTACIONAL ? razon : 1;
+  return razon > UMBRAL_ESTACIONAL ? Math.min(razon, FACTOR_ESTACIONAL_MAX) : 1;
 }
 
 export function cantidadSugerida(i: ItemCompra, conEstacionalidad: boolean): number {
@@ -110,7 +115,8 @@ export function cantidadSugerida(i: ItemCompra, conEstacionalidad: boolean): num
 
 function fraseEstacional(factor: number): string {
   const porciento = Math.round((factor - 1) * 100);
-  const cuanto = porciento === 100 ? "el doble" : `un ${porciento} % más`;
+  const cuanto =
+    porciento === 100 ? "el doble" : porciento === 200 ? "el triple" : `un ${porciento} % más`;
   return `El año pasado en este mes se gastó ${cuanto}.`;
 }
 
