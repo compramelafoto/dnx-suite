@@ -9,7 +9,7 @@ const datos = (botones: { text: string; callback_data?: string }[][]) => botones
 describe("responderFalta", () => {
   it("sin texto pide qué falta y no trae botones", () => {
     expect(responderFalta("", [])).toEqual({ texto: "Escribí qué falta, por ejemplo: /falta sobres 19x24", botones: [] });
-    expect(responderFalta("   ", [a]).texto).toBe(TEXTOS_FALTA.sinTexto);
+    expect(responderFalta("   ", [a], F).texto).toBe(TEXTOS_FALTA.sinTexto);
   });
 
   it("con dos parecidos: un botón por producto, «Ninguno» y los tres motivos", () => {
@@ -24,6 +24,11 @@ describe("responderFalta", () => {
       ["Un cliente lo pidió y no había", `st:fm:${F}:C`],
     ]);
     for (const fila of r.botones) for (const x of fila) expect(Buffer.byteLength("callback_data" in x ? x.callback_data : "")).toBeLessThanOrEqual(64);
+  });
+
+  it("con texto y sin id de la anotación lanza: nunca arma «st:fm::P»", () => {
+    expect(() => responderFalta("sobre", [a], "")).toThrow();
+    expect(() => (responderFalta as (x: string, c: unknown[]) => unknown)("sobre", [])).toThrow();
   });
 
   it("con un solo parecido queda unido a ese producto: sólo los motivos", () => {
@@ -41,15 +46,22 @@ describe("responderFalta", () => {
 
 describe("leerBotonFalta", () => {
   it("lee los tres botones", () => {
-    expect(leerBotonFalta(`st:fm:${F}:A`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "AGOTADO" });
-    expect(leerBotonFalta(`st:fm:${F}:P`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "POCO" });
-    expect(leerBotonFalta(`st:fm:${F}:C`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "PEDIDO_SIN_STOCK" });
-    expect(leerBotonFalta(`st:fp:${F}:${a.id}`)).toEqual({ accion: "PRODUCTO", faltanteId: F, productId: a.id });
-    expect(leerBotonFalta(`st:fn:${F}`)).toEqual({ accion: "NINGUNO", faltanteId: F });
+    expect(leerBotonFalta(`st:fm:${F}:A`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "AGOTADO", ultimo: false });
+    expect(leerBotonFalta(`st:fm:${F}:P`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "POCO", ultimo: false });
+    expect(leerBotonFalta(`st:fm:${F}:C`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "PEDIDO_SIN_STOCK", ultimo: false });
+    expect(leerBotonFalta(`st:fp:${F}:${a.id}`)).toEqual({ accion: "PRODUCTO", faltanteId: F, productId: a.id, ultimo: false });
+    expect(leerBotonFalta(`st:fn:${F}`)).toEqual({ accion: "NINGUNO", faltanteId: F, ultimo: false });
+  });
+
+  it("la marca «:1» dice que la otra elección ya se hizo", () => {
+    expect(leerBotonFalta(`st:fm:${F}:A:1`)).toEqual({ accion: "MOTIVO", faltanteId: F, motivo: "AGOTADO", ultimo: true });
+    expect(leerBotonFalta(`st:fp:${F}:${a.id}:1`)).toEqual({ accion: "PRODUCTO", faltanteId: F, productId: a.id, ultimo: true });
+    expect(leerBotonFalta(`st:fn:${F}:1`)).toEqual({ accion: "NINGUNO", faltanteId: F, ultimo: true });
+    expect(Buffer.byteLength(`st:fp:${F}:${a.id}:1`)).toBeLessThanOrEqual(64);
   });
 
   it("lo que no es de /falta: null", () => {
-    for (const d of [`st:fm:${F}:X`, `st:fm:${F}`, `st:fp:${F}`, `st:fn:${F}:x`, `st:xx:${F}`, `co:fm:${F}:A`, "st:fm::A", `st:fm:${F}:A:extra`]) {
+    for (const d of [`st:fm:${F}:X`, `st:fm:${F}`, `st:fp:${F}`, `st:fn:${F}:x`, `st:xx:${F}`, `co:fm:${F}:A`, "st:fm::A", `st:fm:${F}:A:extra`, `st:fm:${F}:A:1:1`, `st:fn:${F}:2`]) {
       expect(leerBotonFalta(d)).toBeNull();
     }
   });

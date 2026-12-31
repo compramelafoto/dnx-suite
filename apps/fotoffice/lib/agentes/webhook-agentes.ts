@@ -34,6 +34,7 @@ import { resolverSeguimiento } from "./seguimiento/resolver";
 import { anotarFaltante, cambiarMotivoFaltante, candidatos, elegirProductoFaltante, faltanteDelEspacio } from "./stock/faltantes-servidor";
 import {
   botonesDeMotivo,
+  botonesDeProducto,
   COMANDO_FALTA,
   confirmacionFalta,
   leerBotonFalta,
@@ -252,7 +253,11 @@ async function procesarComando(update: Extract<UpdateTelegram, { tipo: "COMANDO"
   }
 }
 
-/** Un botón de lo anotado con `/falta`: lo cambia, confirma en el mismo mensaje y saca los botones. */
+/**
+ * Un botón de lo anotado con `/falta`: lo cambia y lo confirma en el mismo mensaje. Hay dos
+ * elecciones, el motivo y el producto (si quedó sin unir y hay parecidos): después de una se ofrece
+ * la otra, y después de las dos el mensaje queda sin botones.
+ */
 async function botonFalta(falta: BotonFalta, messageId: string | null, quien: Quien, chat: Chat & { callbackId: string }, deps: DepsWebhookAgentes): Promise<void> {
   const contestar = (texto: string) => contestarBoton(chat.token, chat.callbackId, texto, deps);
   const ws = espacioDe(quien);
@@ -270,14 +275,26 @@ async function botonFalta(falta: BotonFalta, messageId: string | null, quien: Qu
     const confirmacion = confirmacionFalta(r.nombre, r.motivo);
     await contestar(confirmacion);
     if (!messageId) return;
-    // Elegido el producto, todavía se puede cambiar el motivo; elegido el motivo, queda listo.
-    const conMotivos = falta.accion !== "MOTIVO";
+    let pregunta = "";
+    let botones: ReturnType<typeof botonesDeMotivo> = [];
+    if (!falta.ultimo && falta.accion !== "MOTIVO") {
+      // Elegido el producto, todavía se puede cambiar el motivo.
+      pregunta = TEXTOS_FALTA.cambiar;
+      botones = botonesDeMotivo(r.id, true);
+    } else if (!falta.ultimo && !r.productId && r.texto) {
+      // Elegido el motivo y sin producto: se siguen ofreciendo los parecidos (si hay).
+      const parecidos = await candidatos(ws, r.texto);
+      if (parecidos.length > 0) {
+        pregunta = TEXTOS_FALTA.elegir;
+        botones = botonesDeProducto(r.id, parecidos, true);
+      }
+    }
     await editarMensaje(
       chat.token,
       chat.chatId,
       messageId,
-      escaparHtml(conMotivos ? `${confirmacion}\n${TEXTOS_FALTA.cambiar}` : confirmacion),
-      conMotivos ? { inline_keyboard: botonesDeMotivo(r.id) } : null,
+      escaparHtml(pregunta ? `${confirmacion}\n${pregunta}` : confirmacion),
+      botones.length > 0 ? { inline_keyboard: botones } : null,
       deps,
     );
   } catch {

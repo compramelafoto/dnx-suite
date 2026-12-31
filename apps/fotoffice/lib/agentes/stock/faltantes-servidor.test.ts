@@ -125,6 +125,23 @@ describe("cambiar una anotación desde Telegram", () => {
     expect(await cambiarMotivoFaltante(WS, id, "OTRO" as never)).toBeNull();
   });
 
+  it("cambiarMotivoFaltante junta con lo mismo ya anotado ese día con el motivo nuevo", async () => {
+    const agotado = await anotarFaltante(WS, { ...base, motivo: "AGOTADO", texto: "Marco negro", comentario: "lo pidió Ana" });
+    const poco = await anotarFaltante(WS, { ...base, motivo: "POCO", texto: "marco  negro", comentario: "quedan dos" });
+    if (!agotado.ok || !poco.ok) throw new Error("no anotó");
+    expect(await cambiarMotivoFaltante(WS, poco.id, "AGOTADO")).toMatchObject({ id: agotado.id, motivo: "AGOTADO", nombre: "Marco negro" });
+    expect(B.datos.fotofficeFaltante).toHaveLength(1);
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ id: agotado.id, comentario: "lo pidió Ana · quedan dos" });
+  });
+
+  it("cambiarMotivoFaltante no junta con lo de otra persona ni con otro producto", async () => {
+    await anotarFaltante(WS, { ...base, motivo: "AGOTADO", userId: 21, productId: "sobre" });
+    await anotarFaltante(WS, { ...base, motivo: "AGOTADO", productId: "album" });
+    const id = await anotada({ productId: "sobre" });
+    expect(await cambiarMotivoFaltante(WS, id, "AGOTADO")).toMatchObject({ id, motivo: "AGOTADO" });
+    expect(B.datos.fotofficeFaltante).toHaveLength(3);
+  });
+
   it("elegirProductoFaltante une el producto y conserva el texto", async () => {
     const id = await anotada({ texto: "sobre" });
     expect(await elegirProductoFaltante(WS, id, "album")).toMatchObject({ id, productId: "album", texto: "sobre", nombre: "Álbum con sobre" });

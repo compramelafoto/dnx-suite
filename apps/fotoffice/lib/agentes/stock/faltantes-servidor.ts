@@ -135,12 +135,48 @@ export async function faltanteDelEspacio(ws: string, id: string): Promise<Faltan
   };
 }
 
-/** Cambia qué pasa (queda poco, se terminó, un cliente lo pidió). Null si no es del espacio. */
+/**
+ * Cambia qué pasa (queda poco, se terminó, un cliente lo pidió). Null si no es del espacio. Si esa
+ * persona ya había anotado lo mismo ese día con el motivo nuevo, se juntan: el comentario se suma a
+ * esa anotación, esta se borra y se devuelve aquella (como al anotar algo repetido).
+ */
 export async function cambiarMotivoFaltante(ws: string, id: string, motivo: MotivoFaltante): Promise<FaltanteResumido | null> {
   if (!MOTIVOS.includes(motivo)) return null;
   const f = await faltanteDelEspacio(ws, id);
   if (!f) return null;
-  if (f.motivo !== motivo) await prisma.fotofficeFaltante.update({ where: { id: f.id }, data: { motivo } });
+  if (f.motivo === motivo) return f;
+
+  const actual = await prisma.fotofficeFaltante.findFirst({ where: { id: f.id, workspaceId: ws }, select: { comentario: true, creadoEn: true } });
+  const creadoEn = actual?.creadoEn ?? new Date();
+  const delDia = await prisma.fotofficeFaltante.findMany({
+    where: {
+      workspaceId: ws,
+      motivo,
+      creadoPorUserId: f.creadoPorUserId,
+      creadoEn: { gte: medianocheArgentina(hoyArgentina(creadoEn)) },
+      id: { not: f.id },
+    },
+    select: { id: true, productId: true, texto: true, comentario: true, creadoEn: true },
+  });
+  const repetido = buscarRepetido(
+    { productId: f.productId, texto: f.texto, motivo, userId: f.creadoPorUserId },
+    delDia.filter((d) => d.id !== f.id).map((d) => ({ ...d, motivo, userId: f.creadoPorUserId })),
+    creadoEn,
+  );
+  if (repetido?.id) {
+    const otro = delDia.find((d) => d.id === repetido.id);
+    const comentario = actual?.comentario?.trim();
+    if (comentario && !otro?.comentario?.split(SEPARADOR).includes(comentario)) {
+      await prisma.fotofficeFaltante.update({
+        where: { id: repetido.id },
+        data: { comentario: otro?.comentario ? `${otro.comentario}${SEPARADOR}${comentario}` : comentario },
+      });
+    }
+    await prisma.fotofficeFaltante.deleteMany({ where: { id: f.id, workspaceId: ws } });
+    return faltanteDelEspacio(ws, repetido.id);
+  }
+
+  await prisma.fotofficeFaltante.update({ where: { id: f.id }, data: { motivo } });
   return { ...f, motivo };
 }
 

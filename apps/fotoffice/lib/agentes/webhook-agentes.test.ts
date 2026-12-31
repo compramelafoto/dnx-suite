@@ -648,18 +648,47 @@ describe("procesarUpdateAgentes", () => {
         return faltantes()[0]!.id as string;
       }
 
-      it("«Se terminó»: cambia el motivo, confirma en el mismo mensaje y saca los botones", async () => {
+      it("«Se terminó» con el producto ya unido: cambia el motivo, confirma en el mismo mensaje y saca los botones", async () => {
         equipo();
         productos();
-        const id = await anotadoPorSabi();
+        const id = await anotadoPorSabi("ribbon");
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`, "900"), d);
         expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO" });
         expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageText"]);
-        expect(api.llamadas[0]!.cuerpo).toMatchObject({ text: "Anotado: sobre · Se terminó" });
-        expect(api.llamadas[1]!.cuerpo).toMatchObject({ chat_id: "900", message_id: 77, text: "Anotado: sobre · Se terminó", reply_markup: { inline_keyboard: [] } });
+        expect(api.llamadas[0]!.cuerpo).toMatchObject({ text: "Anotado: Ribbon Kodak 6x8 · Se terminó" });
+        expect(api.llamadas[1]!.cuerpo).toMatchObject({ chat_id: "900", message_id: 77, text: "Anotado: Ribbon Kodak 6x8 · Se terminó", reply_markup: { inline_keyboard: [] } });
         await procesarUpdateAgentes(canal, boton(`st:fm:${id}:C`, "900"), d);
         expect(faltantes()[0]).toMatchObject({ motivo: "PEDIDO_SIN_STOCK" });
+      });
+
+      it("motivo primero sin producto: sigue ofreciendo los parecidos; al elegir uno, queda sin botones", async () => {
+        equipo();
+        productos();
+        const id = await anotadoPorSabi();
+        const motivo = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`, "900"), motivo.d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO", productId: null });
+        expect(motivo.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: sobre · Se terminó\n¿Es alguno de estos?" });
+        expect(datosDe(motivo.api.llamadas[1]!.cuerpo)).toEqual([`st:fp:${id}:sobre13:1`, `st:fp:${id}:sobre19:1`, `st:fn:${id}:1`]);
+
+        const producto = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fp:${id}:sobre19:1`, "900"), producto.d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO", productId: "sobre19", texto: "sobre" });
+        expect(producto.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: Sobre 19x24 · Se terminó", reply_markup: { inline_keyboard: [] } });
+
+        const ninguno = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fn:${id}:1`, "900"), ninguno.d);
+        expect(ninguno.api.llamadas[1]!.cuerpo).toMatchObject({ reply_markup: { inline_keyboard: [] } });
+      });
+
+      it("algo que no se vende: al elegir el motivo queda sin botones", async () => {
+        equipo();
+        productos();
+        const id = await anotadoPorSabi("cuadro VGO");
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:C`, "900"), d);
+        expect(api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: cuadro VGO · Un cliente lo pidió y no había", reply_markup: { inline_keyboard: [] } });
       });
 
       it("elegir el producto lo une y conserva el texto; «Ninguno» lo deja así; los dos siguen ofreciendo el motivo", async () => {
@@ -670,7 +699,11 @@ describe("procesarUpdateAgentes", () => {
         await procesarUpdateAgentes(canal, boton(`st:fp:${id}:sobre13`, "900"), elegir.d);
         expect(faltantes()[0]).toMatchObject({ productId: "sobre13", texto: "sobre", motivo: "POCO" });
         expect(elegir.api.llamadas[1]!.cuerpo).toMatchObject({ text: expect.stringContaining("Anotado: Sobre 13x18 · Queda poco") });
-        expect(datosDe(elegir.api.llamadas[1]!.cuerpo)).toEqual([`st:fm:${id}:P`, `st:fm:${id}:A`, `st:fm:${id}:C`]);
+        expect(datosDe(elegir.api.llamadas[1]!.cuerpo)).toEqual([`st:fm:${id}:P:1`, `st:fm:${id}:A:1`, `st:fm:${id}:C:1`]);
+        // Elegido el motivo después del producto: queda sin botones.
+        const fin = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A:1`, "900"), fin.d);
+        expect(fin.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: Sobre 13x18 · Se terminó", reply_markup: { inline_keyboard: [] } });
 
         const ninguno = deps();
         await procesarUpdateAgentes(canal, boton(`st:fn:${id}`, "900"), ninguno.d);
