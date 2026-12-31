@@ -271,10 +271,10 @@ que usa hoy DNX Estudio (los precios de esa planilla no se usan; la lógica sí)
 
 - El usuario indica **cuántas fotos** quiere imprimir.
 - Cada medida tiene un dato **"fotos por hoja (aprox.)"**, configurable por workspace. Valores
-  iniciales de la planilla: 15x30 → 8, 20x40 → 4, 30x45 → 10, 30x60 → 5.
+  iniciales (corregidos el 31/12/2026, por pliego abierto): 15x30 → 5, 20x40 → 8, 30x45 → 10, 30x60 → 10.
 - **Hojas sugeridas = fotos ÷ fotos por hoja, redondeado hacia arriba**, con un mínimo de 2 hojas
-  (el mínimo que usa la planilla). Ejemplo con 100 fotos: 15x30 → 13 hojas, 30x45 → 10,
-  30x60 → 20.
+  (el mínimo que usa la planilla). Ejemplo con 100 fotos: 15x30 → 20 hojas, 30x45 → 10,
+  30x60 → 10.
 - Se muestra para **todas las medidas a la vez** (medida, hojas sugeridas, precio), así el cliente
   compara. Es **sólo una sugerencia**: la cantidad de hojas se puede cambiar libremente.
 - **Tapa flexible:** en la planilla, la tapa flexible cuesta lo mismo que **una hoja más** de esa

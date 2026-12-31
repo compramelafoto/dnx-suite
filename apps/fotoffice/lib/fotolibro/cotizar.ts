@@ -35,8 +35,12 @@ export type CatalogoFotolibro = {
 
 /** ×3 al público, como DNX Estudio hoy. */
 export const MARGEN_FOTOLIBRO_POR_OMISION = 200;
-/** De la planilla de cálculo de DNX Estudio. */
-export const FOTOS_POR_HOJA_POR_OMISION: Record<string, number> = { "15x30": 8, "20x40": 4, "30x45": 10, "30x60": 5 };
+/**
+ * Una "hoja" es un PLIEGO: la medida a libro abierto, dos páginas, tal como lo cobra el proveedor.
+ * Con fotos de entre 8x10 y 10x15 cm y un 15 % de aire (Daniel, 31/12/2026). Los 5 de 30x60 y 4 de
+ * 20x40 de la planilla vieja duplicaban los pliegos y el precio.
+ */
+export const FOTOS_POR_HOJA_POR_OMISION: Record<string, number> = { "15x30": 5, "20x40": 8, "30x45": 10, "30x60": 10 };
 export const MINIMO_HOJAS = 2;
 export const MAXIMO_HOJAS = 100;
 /** Sin tapa en la lista: la tapa flexible cuesta lo mismo que una hoja más (planilla de DNX). */
