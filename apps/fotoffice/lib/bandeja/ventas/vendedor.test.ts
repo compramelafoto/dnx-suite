@@ -63,6 +63,23 @@ describe("vendedorDelCliente", () => {
     chat({ vendedorUserId: 8, asignadoUserId: 8, tomadoEn: hace(5), workspaceId: "w2" });
     expect(await vendedorDelCliente(DB, "w1", "c1")).toBeNull();
   });
+  it("si la consulta abierta del cliente tiene dueña, es ella, aunque el chat lo haya tomado otra persona", async () => {
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "QUOTED" });
+    B.agregar("fotofficeConsulta", { workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 9 });
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(5) });
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(9);
+  });
+
+  it("con la consulta cerrada, o a nombre del dueño del espacio, vale la regla del chat tomado", async () => {
+    B.agregar("workspaceMembership", { workspaceId: "w1", userId: 1, role: "WORKSPACE_OWNER" });
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "LOST" });
+    B.agregar("fotofficeConsulta", { workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 9 });
+    chat({ vendedorUserId: 7, asignadoUserId: 7, tomadoEn: hace(5) });
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(7);
+    B.datos.serviceSalesLead[0].status = "NEW";
+    B.datos.fotofficeConsulta[0].vendedoraUserId = 1;
+    expect(await vendedorDelCliente(DB, "w1", "c1")).toBe(7);
+  });
 });
 
 describe("cambiarVendedorDelPedido", () => {

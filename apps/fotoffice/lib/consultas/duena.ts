@@ -1,0 +1,86 @@
+import "server-only";
+import { prisma, type Prisma } from "@repo/db";
+import { sinPedido } from "@/lib/bandeja/ventas/presupuestos-del-cliente";
+import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
+import { puedeSerResponsable } from "./ajustes";
+
+/**
+ * La dueña de una consulta (agente de Seguimiento): quien la vende y cobra la comisión. Es
+ * `FotofficeConsulta.vendedoraUserId` y nunca es el dueño del espacio: una consulta a su nombre
+ * cuenta como «sin dueña».
+ */
+
+type Tx = Prisma.TransactionClient;
+
+export const MENSAJES_DUENA = {
+  noPuede: "Esa persona no puede vender consultas.",
+  /** `<nombre>` lo reemplaza quien muestra el mensaje. */
+  yaTiene: "Esta consulta ya la tiene <nombre>.",
+  noExiste: "No encontré esa consulta.",
+  cerrada: "La consulta ya está cerrada.",
+} as const;
+
+async function esDuenoDelEspacio(db: Tx | typeof prisma, workspaceId: string, userId: number): Promise<boolean> {
+  const m = await db.workspaceMembership.findFirst({ where: { workspaceId, userId, role: "WORKSPACE_OWNER" }, select: { userId: true } });
+  return m !== null;
+}
+
+/** ¿Puede ser dueña de consultas? Puede ser responsable de ellas y no es el dueño del espacio. */
+export async function puedeSerDuena(workspaceId: string, userId: number): Promise<boolean> {
+  if (!(await puedeSerResponsable(workspaceId, userId))) return false;
+  return !(await esDuenoDelEspacio(prisma, workspaceId, userId));
+}
+
+/** La dueña de la consulta; null si no tiene (o si está a nombre del dueño del espacio). */
+export async function duenaDe(db: Tx | typeof prisma, workspaceId: string, leadId: string): Promise<number | null> {
+  const c = await db.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { vendedoraUserId: true } });
+  const userId = c?.vendedoraUserId ?? null;
+  if (userId === null) return null;
+  return (await esDuenoDelEspacio(db, workspaceId, userId)) ? null : userId;
+}
+
+/**
+ * Pone, cambia o saca (`null`) la dueña, dentro de la transacción del llamador: sus presupuestos
+ * sin pedido, sin aceptar y sin rechazar pasan a ella como vendedora (`ownerUserId` no se toca),
+ * el chat del cliente sólo gana la vendedora (no cambia de estado: el bot sigue atendiendo) y las
+ * propuestas de seguimiento pendientes pasan a la dueña nueva, o vencen si queda sin dueña.
+ * No valida permisos: eso lo hace quien llama. Devuelve cuántos presupuestos cambió.
+ */
+export async function ponerDuenaEn(tx: Tx, workspaceId: string, leadId: string, userId: number | null): Promise<{ presupuestos: number }> {
+  const consulta = await tx.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { clientId: true } });
+  if (!consulta) return { presupuestos: 0 };
+  await tx.fotofficeConsulta.updateMany({ where: { workspaceId, leadId }, data: { vendedoraUserId: userId } });
+
+  const abiertos = { workspaceId, consultaLeadId: leadId, status: { notIn: ["ACEPTADO", "RECHAZADO"] } };
+  const candidatos = await tx.fotofficePresupuesto.findMany({ where: abiertos, select: { id: true } });
+  const libres = await sinPedido(tx, workspaceId, candidatos.map((p) => p.id));
+  let presupuestos = 0;
+  if (libres.length > 0) {
+    const r = await tx.fotofficePresupuesto.updateMany({ where: { ...abiertos, id: { in: libres } }, data: { vendedorUserId: userId } });
+    presupuestos = r.count;
+  }
+
+  await tx.fotofficeWaChat.updateMany({ where: { workspaceId, clientId: consulta.clientId }, data: { vendedorUserId: userId } });
+
+  await tx.fotofficeSeguimiento.updateMany({
+    where: { workspaceId, consultaLeadId: leadId, estado: "PENDIENTE" },
+    data: userId === null ? { estado: "VENCIDA", resueltaEn: new Date() } : { duenaUserId: userId },
+  });
+  return { presupuestos };
+}
+
+/** El `leadId` de la consulta abierta más reciente del cliente; null si no tiene ninguna. */
+export async function consultaAbiertaDelCliente(db: Tx | typeof prisma, workspaceId: string, clientId: string): Promise<string | null> {
+  const consultas = await db.fotofficeConsulta.findMany({
+    where: { workspaceId, clientId },
+    orderBy: { createdAt: "desc" },
+    select: { leadId: true },
+  });
+  if (consultas.length === 0) return null;
+  const abiertos = await db.serviceSalesLead.findMany({
+    where: { workspaceId, id: { in: consultas.map((c) => c.leadId) }, status: { in: [...ESTADOS_CAPTACION] } },
+    select: { id: true },
+  });
+  const ids = new Set(abiertos.map((l) => l.id));
+  return consultas.find((c) => ids.has(c.leadId))?.leadId ?? null;
+}
