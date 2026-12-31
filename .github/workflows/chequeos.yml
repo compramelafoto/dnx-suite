@@ -92,6 +92,10 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=8192
 
+      # Todas las de FotoOffice: socios, cuotas, carnets, reservas, sorteos,
+      # caja, coberturas, portal y el resto. Trabajan con la base simulada, así
+      # que no necesitan DATABASE_URL ni tocan ninguna base real. Antes no las
+      # corría nadie en los PR.
       - name: Pruebas de FOTOFFICE
         run: pnpm --filter fotoffice test
 
@@ -294,13 +298,6 @@ jobs:
         run: |
           pnpm --filter compramelafoto test:mcp
           pnpm --filter compramelafoto test:mcp-admin
-
-      # Todas las de FotoOffice: socios, cuotas, carnets, reservas, sorteos,
-      # caja, coberturas, portal y el resto. Trabajan con la base simulada, así
-      # que no necesitan DATABASE_URL ni tocan ninguna base real. Antes no las
-      # corría nadie en los PR.
-      - name: Pruebas de FotoOffice
-        run: pnpm --filter fotoffice test
 
       # El motor que arma los PDF y el editor de plantillas. Antes no las corría nadie: un
       # texto girado salía fuera de la hoja y ninguna prueba avisaba. Incluyen que cada
