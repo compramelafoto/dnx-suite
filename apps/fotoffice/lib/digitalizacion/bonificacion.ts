@@ -14,9 +14,10 @@
  *   (`(neto + bonificaciones previas) / cantidad`): el segundo cassette que falla se descuenta igual
  *   que el primero.
  * - **Las cuotas:** el total baja y el plan tiene que seguir sumando el total. La diferencia se
- *   saca de las cuotas libres (sin ningún cobro imputado, sin transferencia anunciada y que no son
- *   de un cargo extra), de la última hacia atrás. Si no alcanza (el cliente ya pagó), no se toca el
- *   dinero: el equipo lo resuelve a mano y queda una tarea en el pedido.
+ *   saca de lo que falta cobrar, de la última cuota hacia atrás: una cuota pagada en parte baja sólo
+ *   hasta lo ya cobrado (`repartirBaja`, el mismo reparto de «Editar» un renglón). No se tocan las de
+ *   un cargo extra ni las que tienen una transferencia anunciada. Si no alcanza (el cliente ya pagó),
+ *   no se toca el dinero: el equipo lo resuelve a mano y queda una tarea en el pedido.
  */
 
 type Objeto = Record<string, unknown>;
@@ -118,26 +119,6 @@ export function totalesConBonificacion(totals: unknown, itemId: string, seccion:
     t.secciones = (t.secciones as unknown[]).map((s) => (esObjeto(s) && (s.seccion ?? null) === seccion ? { ...s, subtotal: mover(s.subtotal, -1) } : s));
   }
   return t;
-}
-
-export type CuotaParaRepartir = { id: string; position: number; montoMinor: number; libre: boolean };
-export type CambioDeCuota = { id: string; montoMinor: number };
-
-/**
- * De dónde sale la bonificación: de las cuotas libres, de la última hacia atrás. `montoMinor` 0 =
- * la cuota se borra. null si las cuotas libres no alcanzan (no se toca nada).
- */
-export function repartirBonificacion(cuotas: readonly CuotaParaRepartir[], bonificacionMinor: number): CambioDeCuota[] | null {
-  let falta = bonificacionMinor;
-  const cambios: CambioDeCuota[] = [];
-  for (const c of [...cuotas].sort((a, b) => b.position - a.position)) {
-    if (falta <= 0) break;
-    if (!c.libre || c.montoMinor <= 0) continue;
-    const saco = Math.min(c.montoMinor, falta);
-    cambios.push({ id: c.id, montoMinor: c.montoMinor - saco });
-    falta -= saco;
-  }
-  return falta > 0 ? null : cambios;
 }
 
 /** «2.000 pesos», «1.500,50 pesos». Nunca con «$». */
