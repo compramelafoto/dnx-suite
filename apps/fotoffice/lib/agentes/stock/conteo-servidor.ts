@@ -5,6 +5,7 @@ import { diaDeSemana, diaYMinuto, medianocheArgentina, sumarDias } from "../../e
 import { nombreDe } from "../../mi-dia/nombre";
 import { lockStockRows } from "../../sales/stock-lock";
 import { applyStockMovement } from "../../sales/variant-stock";
+import { consumo28PorProducto, SOURCE_MODULE_CONTEO } from "../../stock/avisos-servidor";
 import { confirmar, crearBorrador, descartar, guardarEncabezado, guardarLinea, leerRecepcion } from "../../stock/recepcion-servidor";
 import type { DepsTelegramApi, TecladoTelegram } from "../../telegram/api";
 import { chatDePersona, destinoAgentes, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
@@ -33,12 +34,11 @@ const DESDE_LAS_8 = 8 * 60;
 const DESDE_LAS_10 = 10 * 60;
 const MARTES = 1;
 const MIERCOLES = 2;
-const DIAS_MAS_MOVIDOS = 28;
 const DIAS_CON_MOVIMIENTO = 60;
 /** Sin conteo anterior, los faltantes de la última semana. */
 const DIAS_FALTANTES_SIN_CONTEO = 7;
 
-export const SOURCE_MODULE_CONTEO = "conteo-stock";
+export { SOURCE_MODULE_CONTEO };
 export const SOURCE_MODULE_DESHACER = "conteo-stock-deshacer";
 export const TITULO_TAREA_CONTEO = "Contar stock (unos 2 minutos)";
 const NOTA_AJUSTE = "Conteo semanal";
@@ -104,20 +104,6 @@ async function conteoAnterior(ws: string, semana: Date) {
   });
 }
 
-/** Los renglones con el ajuste deshecho de los conteos desde esa fecha (una semana antes, por el conteo que la cruza). */
-async function renglonesDeshechosDesde(ws: string, desde: Date): Promise<string[]> {
-  const conteos = await prisma.fotofficeConteoStock.findMany({
-    where: { workspaceId: ws, semana: { gte: new Date(desde.getTime() - 7 * UN_DIA_MS) } },
-    select: { id: true },
-  });
-  if (conteos.length === 0) return [];
-  const renglones = await prisma.fotofficeConteoStockRenglon.findMany({
-    where: { conteoId: { in: conteos.map((c) => c.id) }, deshecho: true },
-    select: { id: true },
-  });
-  return renglones.map((r) => r.id);
-}
-
 /**
  * Qué productos se cuentan esta semana (ver `renglonesDelConteo`): sólo los activos que llevan
  * stock y no tienen talles (el ajuste va sin talle).
@@ -173,23 +159,10 @@ export async function productosParaContar(ws: string, ahora: Date): Promise<{ id
 
   // Las salidas de las últimas 4 semanas: ventas, consumo, apartados y lo que faltó en los conteos
   // (menos los ajustes que Daniel deshizo; su inverso es positivo y tampoco cuenta).
-  const desdeMovidos = new Date(ahora.getTime() - DIAS_MAS_MOVIDOS * UN_DIA_MS);
-  const deshechos = await renglonesDeshechosDesde(ws, desdeMovidos);
-  const salidas = await prisma.stockMovement.groupBy({
-    by: ["productId"],
-    where: {
-      workspaceId: ws,
-      createdAt: { gte: desdeMovidos },
-      qty: { lt: 0 },
-      OR: [{ reason: { in: ["VENTA", "CONSUMO", "PEDIDO"] } }, { reason: "AJUSTE", sourceModule: SOURCE_MODULE_CONTEO, sourceRef: { notIn: deshechos } }],
-    },
-    _sum: { qty: true },
-  });
-  const masMovidos = salidas
-    .map((s) => ({ id: s.productId, salida: -(s._sum?.qty ?? 0) }))
-    .filter((s) => s.salida > 0)
-    .sort((a, b) => b.salida - a.salida)
-    .map((s) => s.id)
+  const salidas = await consumo28PorProducto(ws, ahora);
+  const masMovidos = [...salidas]
+    .sort((a, b) => b[1] - a[1])
+    .map(([id]) => id)
     .filter(valido);
 
   const movidos60 = await prisma.stockMovement.groupBy({
