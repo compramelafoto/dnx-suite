@@ -41,7 +41,7 @@ export function getPhotographerSidebarItems(icons: {
   analytics?: ReactNode;
   lab?: ReactNode;
   sales?: ReactNode;
-}, opts: { campaigns?: boolean; mcp?: boolean } = {}): SidebarNavItem[] {
+}, opts: { campaigns?: boolean; mcp?: boolean; imprimirYEntregar?: boolean } = {}): SidebarNavItem[] {
   const ventasChildren: SidebarNavItem["children"] = [
     {
       id: "v-config-ventas",
@@ -83,6 +83,10 @@ export function getPhotographerSidebarItems(icons: {
   return [
     { id: "inicio", label: "Inicio", path: "/fotografo/dashboard", icon: icons.home },
     { id: "pedidos", label: "Pedidos", path: "/fotografo/pedidos", icon: icons.orders },
+    // En prueba: visible sólo si el servidor habilita a este fotógrafo.
+    ...(opts.imprimirYEntregar
+      ? [{ id: "imprimir-y-entregar", label: "Imprimir y entregar", path: "/fotografo/imprimir-y-entregar", icon: icons.lab ?? icons.orders }]
+      : []),
     {
       id: "impresiones",
       label: "Impresiones",

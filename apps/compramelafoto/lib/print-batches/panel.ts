@@ -9,6 +9,9 @@ import { ESTADOS_DEL_PEDIDO } from "./entrega-del-pedido";
 
 export type CopiaDelPanel = { medida: string; acabado: string; cantidad: number };
 
+/** El álbum de un pedido, con su escuela si la tiene (lo usa «Imprimir y entregar» para filtrar). */
+export type AlbumDelPedido = { id: number; escuela: { id: number; nombre: string } | null };
+
 /** Un pedido de «Para imprimir» (fechas como texto ISO: viajan en JSON). */
 export type PedidoDelPanel = {
   albumOrderId: number;
@@ -23,6 +26,7 @@ export type PedidoDelPanel = {
   /** Del cliente: sólo para buscar (el fotógrafo ya los ve en el detalle del pedido). */
   email?: string | null;
   telefono?: string | null;
+  albumInfo?: AlbumDelPedido | null;
 };
 
 /** Un pedido dentro de un lote. `codigoQr` es el del sobre (para abrir /q/<codigo>). */
@@ -38,6 +42,7 @@ export type EntradaDelPanel = {
   estadoPedido: string | null;
   entregadoAt: string | null;
   codigoQr: string | null;
+  albumInfo?: AlbumDelPedido | null;
 };
 
 export type LoteDelPanel = {
@@ -64,7 +69,7 @@ export type LoteDelPanel = {
 
 export type LaboratorioDelPanel = { id: number; nombre: string; esPredeterminado: boolean; puntoDeRetiro: boolean };
 
-export type DatosDelPanel = { paraImprimir: PedidoDelPanel[]; lotes: LoteDelPanel[]; laboratorios: LaboratorioDelPanel[] };
+export type DatosDelPanel = { paraImprimir: PedidoDelPanel[]; lotes: LoteDelPanel[]; laboratorios: LaboratorioDelPanel[]; /** Hay más pedidos de los que entraron en la lectura. */ recortado?: boolean };
 
 /** Días que se muestran los lotes cerrados en «Entregados». */
 export const DIAS_DE_ENTREGADOS = 30;
@@ -73,6 +78,10 @@ export const DIAS_DE_ENTREGADOS = 30;
 export const DIAS_PARA_IMPRIMIR = 60;
 /** Tope de pedidos en «Para imprimir», del más nuevo al más viejo. */
 export const MAX_PARA_IMPRIMIR = 300;
+/** «Imprimir y entregar» lee sin la ventana de días y hasta este tope; si lo alcanza, avisa. */
+export const MAX_COMPLETO = 1000;
+/** Días de lotes cerrados que lee «Imprimir y entregar». */
+export const DIAS_DE_ENTREGADOS_COMPLETO = 365;
 export const NOTA_PARA_IMPRIMIR = `Se muestran los pedidos pagados de los últimos ${DIAS_PARA_IMPRIMIR} días.`;
 
 export type Columna = "PARA_IMPRIMIR" | "EN_LABORATORIO" | "LISTOS" | "ENTREGADOS";

@@ -239,6 +239,16 @@ test("conteoDelPanel: cuenta pedidos por paso, sin contar dos veces el mismo", (
     laboratorios: [],
   };
   assert.deepEqual(conteoDelPanel(datos), { PARA_IMPRIMIR: 2, EN_LABORATORIO: 1, LISTOS: 1, ENTREGADOS: 2 });
+  // Los datos que suma «Imprimir y entregar» no cambian lo que cuenta esta pantalla.
+  const albumInfo = { id: 5, escuela: { id: 9, nombre: "Escuela" } };
+  assert.deepEqual(
+    conteoDelPanel({
+      ...datos, recortado: true,
+      paraImprimir: datos.paraImprimir.map((p) => ({ ...p, albumInfo })),
+      lotes: datos.lotes.map((l) => ({ ...l, entradas: l.entradas.map((e) => ({ ...e, albumInfo })) })),
+    } as DatosDelPanel),
+    conteoDelPanel(datos),
+  );
 });
 
 test("pasoInicialDelPanel: el primer paso con pedidos, sin abrir en «Entregados»", () => {
