@@ -217,6 +217,31 @@ describe("soltarConsulta", () => {
     expect(duenaDe("a")).toBe(995);
   });
 
+  const chatTomado = (asignado: number) =>
+    B.agregar("fotofficeWaChat", {
+      id: "ch1", workspaceId: "w1", canal: "WHATSAPP", waId: "549341", clientId: "c1", estado: "HUMANO", motivoPase: "EVENTO",
+      asignadoUserId: asignado, vendedorUserId: asignado, tomadoEn: haceDias(1), liberarSiSinRespuestaEn: haceDias(-1),
+    });
+
+  it("con la toma viva de la dueña en la Bandeja, la suelta también: el chat vuelve a Disponibles con el bot", async () => {
+    consulta("a", { vendedoraUserId: 995 });
+    chatTomado(995);
+    expect(await soltarConsulta(CAMI, "a")).toEqual({ ok: true });
+    expect(duenaDe("a")).toBeNull();
+    expect(fila("fotofficeWaChat", "ch1")).toMatchObject({
+      estado: "BOT", asignadoUserId: null, vendedorUserId: null, tomadoEn: null, liberarSiSinRespuestaEn: null, botPausadoHasta: null, motivoPase: "EVENTO",
+    });
+    expect(B.datos.fotofficeWaMensaje.filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Cami soltó la consulta"]);
+  });
+
+  it("si el chat lo tiene tomado otra persona en la Bandeja, no se suelta y lo dice", async () => {
+    consulta("a", { vendedoraUserId: 995 });
+    chatTomado(997);
+    expect(await soltarConsulta(ADMIN, "a")).toEqual({ ok: false, error: "Este chat lo tiene Sabi en la Bandeja: soltalo desde ahí." });
+    expect(duenaDe("a")).toBe(995);
+    expect(fila("fotofficeWaChat", "ch1")).toMatchObject({ asignadoUserId: 997, tomadoEn: haceDias(1) });
+  });
+
   it("una cerrada no se suelta", async () => {
     consulta("g", { status: "WON", vendedoraUserId: 995 });
     expect(await soltarConsulta(CAMI, "g")).toEqual({ ok: false, error: "La consulta ya está cerrada." });

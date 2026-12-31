@@ -21,6 +21,8 @@ export const MENSAJES_DUENA = {
   cerrada: "La consulta ya está cerrada.",
   fallo: "No se pudo guardar el cambio. Probá de nuevo.",
   noSoltar: "Sólo la dueña de la consulta, el dueño o un administrador pueden soltarla.",
+  /** `<nombre>` lo reemplaza quien muestra el mensaje. */
+  tomadaEnLaBandeja: "Este chat lo tiene <nombre> en la Bandeja: soltalo desde ahí.",
 } as const;
 
 /** El nombre de una persona para los mensajes. Dentro de una transacción, pasarle su `tx`. */

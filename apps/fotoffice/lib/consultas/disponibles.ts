@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { normalizarRol } from "@/lib/access/roles";
 import { chatBloqueado, escribirSistema, type Tx } from "@/lib/bandeja/acciones";
+import { alSoltar } from "@/lib/bandeja/reglas";
 import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
 import { OPCIONES_TRANSACCION } from "@/lib/circuitos/recorridos";
 import { numeroDe } from "@/lib/numeracion/asignar";
@@ -197,7 +198,12 @@ export async function tomarConsulta(ctx: Ctx, leadId: string): Promise<Resultado
   });
 }
 
-/** Deja la consulta sin dueña: lo puede hacer la dueña, el dueño del espacio o un administrador. */
+/**
+ * Deja la consulta sin dueña: lo puede hacer la dueña, el dueño del espacio o un administrador. Si la
+ * dueña tiene tomado el chat del cliente en la Bandeja, esa toma se suelta en la misma transacción
+ * (como «Soltar» de la Bandeja: vuelve a Disponibles y lo atiende el bot, Ruling 23). Si lo tiene
+ * tomado otra persona, no se suelta nada: se suelta desde la Bandeja.
+ */
 export async function soltarConsulta(ctx: Ctx, leadId: string): Promise<Resultado> {
   const { workspaceId, userId } = ctx;
   return sinLanzar(async () => {
@@ -207,15 +213,28 @@ export async function soltarConsulta(ctx: Ctx, leadId: string): Promise<Resultad
     if (!miembro) return no(MENSAJES_DUENA.noSoltar);
     const rol = normalizarRol(miembro.role);
     const manda = rol === "OWNER" || rol === "ADMIN";
-    const hecho = await prisma.$transaction(async (tx) => {
-      await chatsBloqueados(tx, workspaceId, consulta.clientId);
+    const nombre = await nombreDePersona(userId);
+    const r = await prisma.$transaction(async (tx): Promise<"ok" | "noSoltar" | { tomada: number }> => {
+      // Candados: primero los chats, después la consulta (mismo orden que la Bandeja).
+      const chats = await chatsBloqueados(tx, workspaceId, consulta.clientId);
       await bloquearConsulta(tx, workspaceId, leadId);
       const duena = await duenaDe(tx, workspaceId, leadId);
-      if (duena === null) return true;
-      if (duena !== userId && !manda) return false;
+      if (duena === null) return "ok";
+      if (duena !== userId && !manda) return "noSoltar";
+      const tomados = chats.filter((c) => c.tomadoEn != null && c.asignadoUserId !== null);
+      const ajeno = tomados.find((c) => c.asignadoUserId !== duena);
+      if (ajeno) return { tomada: ajeno.asignadoUserId! };
       await ponerDuenaEn(tx, workspaceId, leadId, null);
-      return true;
+      const ahora = new Date();
+      for (const chat of tomados) {
+        const regla = alSoltar(userId, nombre);
+        await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: regla.parche });
+        if (regla.sistema) await escribirSistema(tx, workspaceId, chat.id, regla.sistema.texto, ahora, userId);
+      }
+      return "ok";
     }, OPCIONES_TRANSACCION);
-    return hecho ? { ok: true } : no(MENSAJES_DUENA.noSoltar);
+    if (r === "ok") return { ok: true };
+    if (r === "noSoltar") return no(MENSAJES_DUENA.noSoltar);
+    return no(MENSAJES_DUENA.tomadaEnLaBandeja.replace("<nombre>", await nombreDePersona(r.tomada)));
   });
 }
