@@ -291,9 +291,12 @@ export function disenosParaRevisar(
 }
 
 /**
- * Los packs cobrados por fuera que todavía no se canjearon, agrupados por álbum, para el aviso
- * "ya están las fotos" de la lista que se ve (los marcados o los del curso filtrado). Las pruebas
- * DEMO no van: nunca reciben correos.
+ * Los packs de preventa que todavía no se canjearon, agrupados por álbum, para el aviso "ya están
+ * las fotos" (o reenviar el link) de la lista que se ve: los marcados o los del curso filtrado.
+ *
+ * Van tanto los pagados en la web como los cobrados por fuera. En los de la web el `id` de la fila
+ * es la pre-compra, no el pack: el pack viaja en `packOrderIds`. Las pruebas DEMO no van: nunca
+ * reciben correos.
  */
 export function packsPendientesPorAlbum(
   filas: Array<{
@@ -301,18 +304,19 @@ export function packsPendientesPorAlbum(
     kind?: string;
     isDemo?: boolean;
     redemptionOrderId?: number | null;
+    packOrderIds?: number[];
     album: { id: number } | null;
     eligeQuien?: ResponsablePorCanjear | null;
   }>,
 ): Map<number, number[]> {
   const out = new Map<number, number[]>();
   for (const f of filas) {
-    if (f.kind !== "PACK_EXTERNO" || f.isDemo || !f.album || f.redemptionOrderId != null) continue;
+    if (f.isDemo || !f.album || f.redemptionOrderId != null) continue;
     // Los packs que elige el fotógrafo no reciben el aviso «ya podés elegir».
     if (f.eligeQuien === "FOTOGRAFO") continue;
-    const ids = out.get(f.album.id) ?? [];
-    if (!ids.includes(f.id)) ids.push(f.id);
-    out.set(f.album.id, ids);
+    const packs = f.packOrderIds ?? (f.kind === "PACK_EXTERNO" ? [f.id] : []);
+    if (packs.length === 0) continue;
+    out.set(f.album.id, [...new Set([...(out.get(f.album.id) ?? []), ...packs])]);
   }
   return out;
 }
@@ -334,6 +338,14 @@ export function separarPorCanjear<T extends { paso: string; eligeQuien?: Respons
     (f.eligeQuien === "FOTOGRAFO" ? fotografo : familia).push(f);
   }
   return { familia, fotografo };
+}
+
+/**
+ * Los pedidos que van en «Mandar al laboratorio»: los marcados o, sin marcar nada, todos los de la
+ * lista menos los de prueba. Uno de prueba sólo se manda si se lo marca a mano.
+ */
+export function pedidosParaMandar<T extends { isDemo?: boolean }>(elegidas: T[], filas: T[]): T[] {
+  return elegidas.length ? elegidas : filas.filter((f) => !f.isDemo);
 }
 
 /** Texto del curso como se muestra ("5° A"). */

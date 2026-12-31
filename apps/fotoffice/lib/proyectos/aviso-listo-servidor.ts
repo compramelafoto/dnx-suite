@@ -9,6 +9,7 @@ import { enviarAvisoPorWhatsapp } from "@/lib/bandeja/aviso-sistema";
 import { enviarPlantilla } from "@/lib/bandeja/plantilla-meta";
 import { puedeResponderLibre } from "@/lib/bandeja/reglas";
 import { whatsappDelCliente } from "@/lib/bandeja/whatsapp-del-cliente";
+import { saldoDelPedido } from "@/lib/pedidos/candado-saldo";
 import { enlaceDelPedidoDelSistema } from "@/lib/pedidos/enlace";
 import { avisoListoParaRetirar } from "./aviso-listo";
 import { botonDelPedido, plantillaListo, resumenDelAviso, textoListoWhatsapp, type DatosListoWhatsapp } from "./aviso-listo-whatsapp";
@@ -145,26 +146,43 @@ async function avisarPorWhatsapp(workspaceId: string, waId: string, d: DatosList
   }
 }
 
-/** Después de mover un trabajo: si quedó en "Listo para retirar", avisa solo (por correo y/o WhatsApp). */
-export async function avisarSiQuedoListo(workspaceId: string, proyectoId: string, autorUserId: number | null): Promise<void> {
+/** A quién le llegaría el aviso de «Listo para retirar», qué saldo le mostraría y si lleva el enlace a los archivos. Sólo lee: es lo que ve quien confirma. */
+export async function destinoDelAvisoListo(workspaceId: string, proyectoId: string): Promise<{ email: string | null; whatsapp: string | null; saldoMinor: number; conArchivos: boolean }> {
+  const p = await prisma.fotofficeProyecto.findFirst({
+    where: { id: proyectoId, workspaceId },
+    select: { pedidoId: true, clientId: true, client: { select: { email: true, phone: true } } },
+  });
+  if (!p) return { email: null, whatsapp: null, saldoMinor: 0, conArchivos: false };
+  const [conexion, waId, saldo, conArchivos] = await Promise.all([
+    leerConexion(workspaceId),
+    whatsappDelCliente(workspaceId, p.clientId, p.client?.phone ?? null),
+    p.pedidoId ? saldoDelPedido(prisma, workspaceId, p.pedidoId) : null,
+    carpetaTieneArchivos(workspaceId, proyectoId),
+  ]);
+  return { email: p.client?.email?.trim() || null, whatsapp: conexion.modo === "REAL" ? waId : null, saldoMinor: saldo?.saldoMinor ?? 0, conArchivos };
+}
+
+/** Después de mover un trabajo: si quedó en "Listo para retirar", avisa solo (por correo y/o WhatsApp). Devuelve cómo salió, o null si no quedó en esa etapa. */
+export async function avisarSiQuedoListo(workspaceId: string, proyectoId: string, autorUserId: number | null): Promise<ResultadoAviso | null> {
   try {
     const j = await prisma.fotofficeJourney.findFirst({
       where: { workspaceId, subjectType: "PROYECTO", subjectId: proyectoId, stageId: { not: null } },
       select: { circuitId: true, stageId: true },
     });
-    if (!j?.stageId) return;
+    if (!j?.stageId) return null;
     const etapas = await prisma.fotofficeStage.findMany({
       where: { circuitId: j.circuitId, archivedAt: null },
       orderBy: { order: "asc" },
       select: { id: true, name: true, color: true, order: true },
     });
     const actual = etapas.find((e) => e.id === j.stageId);
-    if (!actual) return;
+    if (!actual) return null;
     const fase = faseDeEtapa({ name: actual.name, color: actual.color, order: actual.order, esUltima: etapas.at(-1)?.id === actual.id });
-    if (fase !== "LISTO") return;
-    await avisarListoParaRetirar(workspaceId, proyectoId, autorUserId);
+    if (fase !== "LISTO") return null;
+    return await avisarListoParaRetirar(workspaceId, proyectoId, autorUserId);
   } catch (e) {
     console.error("[proyectos][aviso-listo] falló el aviso automático", { error: e instanceof Error ? e.name : "?" });
+    return { ok: false, error: "El aviso no salió: avisale a mano." };
   }
 }
 

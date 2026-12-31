@@ -127,6 +127,12 @@ describe("compartir el enlace", () => {
     expect(await C.pedirEnvioPorCorreo(GESTIONA, b, DEPS)).toEqual({ ok: false, error: M.publicarPrimero });
     expect(await C.enlaceDeCliente(GESTIONA, a, DEPS)).toEqual({ ok: false, error: M.galeriaArchivada });
   });
+  it("con enviosPrevios, si ya hubo otro envío en el medio no registra uno más", async () => {
+    const id = await agregar({ clientId: "c1" });
+    expect((await C.pedirEnvioPorCorreo(GESTIONA, id, { ...DEPS, enviosPrevios: 0 })).ok).toBe(true);
+    expect(await C.pedirEnvioPorCorreo(GESTIONA, id, { ...DEPS, enviosPrevios: 0 })).toEqual({ ok: false, error: M.carrera });
+    expect(eventos().filter((e) => e === "CORREO_PEDIDO")).toHaveLength(1);
+  });
   it("anulado: no se comparte", async () => {
     const id = await agregar({ clientId: "c1" });
     await C.anularEnlace(GESTIONA, id, AHORA);

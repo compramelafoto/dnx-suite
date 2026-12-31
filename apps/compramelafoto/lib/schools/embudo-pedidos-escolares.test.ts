@@ -13,6 +13,7 @@ import {
   pasoDeEstadoDiseno,
   pasoDeItemTienda,
   pasoMasAtrasado,
+  pedidosParaMandar,
   packsPendientesPorAlbum,
   separarPorCanjear,
   textoCurso,
@@ -326,6 +327,26 @@ describe("packsPendientesPorAlbum (aviso a un curso)", () => {
       ],
     );
   });
+  it("incluye los packs pagados en la web, con el id del pack y no el de la pre-compra (álbum 1901)", () => {
+    const web = (id: number, packOrderIds: number[], extra: Record<string, unknown> = {}) => ({
+      id,
+      kind: "TIENDA_ESCOLAR",
+      isDemo: false,
+      packOrderIds,
+      album: { id: 1901 },
+      eligeQuien: "FAMILIA" as const,
+      ...extra,
+    });
+    const r = packsPendientesPorAlbum([
+      web(883, [8633]),
+      web(884, [8634, 8635]),
+      web(885, [8636], { redemptionOrderId: 9000 }),
+      web(886, [8637], { eligeQuien: "FOTOGRAFO" }),
+      web(887, []),
+      { ...pack(8700, 1901), packOrderIds: [8700] },
+    ]);
+    assert.deepEqual([...r.entries()], [[1901, [8633, 8634, 8635, 8700]]]);
+  });
   it("lista vacía → nada que avisar", () => {
     assert.equal(packsPendientesPorAlbum([]).size, 0);
   });
@@ -358,5 +379,16 @@ describe("packsPendientesPorAlbum no avisa a quien no elige", () => {
       { id: 2, kind: "PACK_EXTERNO", isDemo: false, redemptionOrderId: null, album: { id: 7 }, eligeQuien: "FAMILIA" as const },
     ];
     assert.deepEqual(packsPendientesPorAlbum(filas).get(7), [2]);
+  });
+});
+
+describe("pedidos para mandar al laboratorio", () => {
+  const real = { id: 1 };
+  const prueba = { id: 2, isDemo: true };
+  it("sin marcar nada van todos menos los de prueba", () => {
+    assert.deepEqual(pedidosParaMandar([], [real, prueba]), [real]);
+  });
+  it("uno de prueba marcado a mano sí va", () => {
+    assert.deepEqual(pedidosParaMandar([prueba], [real, prueba]), [prueba]);
   });
 });

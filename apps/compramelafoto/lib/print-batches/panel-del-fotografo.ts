@@ -2,24 +2,25 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { secretoDeEntrega } from "@/lib/school-fulfillment/codigo-de-canje";
 import { codigoDeEntregaDePedido } from "./codigos";
+import { impresionesSegunModo } from "@/lib/imprimir-y-entregar/modo-completo";
 import { leerResumen } from "./puerta-del-lab";
 import { listarParaImprimir } from "./servicio";
-import { DIAS_DE_ENTREGADOS, esImpresoPorFuera, textoDeImpresion, type DatosDelPanel, type EntradaDelPanel, type LoteDelPanel } from "./panel";
+import { DIAS_DE_ENTREGADOS, DIAS_DE_ENTREGADOS_COMPLETO, esImpresoPorFuera, textoDeImpresion, type DatosDelPanel, type EntradaDelPanel, type LoteDelPanel } from "./panel";
 import type { EstadoLote } from "./reglas";
 
 /**
  * Datos del panel «Impresiones» del fotógrafo: para imprimir, sus lotes (sin anulados; los cerrados,
- * sólo los últimos 30 días) y sus laboratorios activos. Tres consultas en paralelo más las de
+ * sólo los últimos 30 días; un año con `completo`) y sus laboratorios activos. Tres consultas en paralelo más las de
  * `listarParaImprimir`; nada por pedido. Nunca devuelve el `tokenHash` ni el token del lote.
  */
 
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
-export async function datosDelPanel(photographerId: number, ahora = new Date()): Promise<DatosDelPanel> {
-  const desde = new Date(ahora.getTime() - DIAS_DE_ENTREGADOS * 24 * 60 * 60 * 1000);
+export async function datosDelPanel(photographerId: number, ahora = new Date(), opciones: { completo?: boolean } = {}): Promise<DatosDelPanel> {
+  const desde = new Date(ahora.getTime() - (opciones.completo ? DIAS_DE_ENTREGADOS_COMPLETO : DIAS_DE_ENTREGADOS) * 24 * 60 * 60 * 1000);
   const secreto = secretoDeEntrega();
-  const [paraImprimir, lotes, laboratorios] = await Promise.all([
-    listarParaImprimir(photographerId),
+  const [{ pedidos: paraImprimir, recortado }, lotes, laboratorios] = await Promise.all([
+    listarParaImprimir(photographerId, opciones),
     prisma.printBatch.findMany({
       where: {
         photographerId,
@@ -38,6 +39,7 @@ export async function datosDelPanel(photographerId: number, ahora = new Date()):
           select: {
             id: true, albumOrderId: true, printOrderId: true, retiraCliente: true, pickupLabContactId: true,
             resumen: true, entregadoAt: true, printOrder: { select: { status: true } },
+            albumOrder: { select: { album: { select: { id: true, school: { select: { id: true, name: true } } } } } },
           },
         },
       },
@@ -49,11 +51,11 @@ export async function datosDelPanel(photographerId: number, ahora = new Date()):
     }),
   ]);
 
-  return {
+  return impresionesSegunModo({
     paraImprimir: paraImprimir.map((p) => ({
       albumOrderId: p.albumOrderId, cliente: p.cliente, album: p.album, copias: p.copias, totalCopias: p.totalCopias,
       retiraCliente: p.retiraCliente, pickupLabContactId: p.pickupLabContactId, pagadoAt: p.pagadoAt.toISOString(), motivo: p.motivo,
-      email: p.email, telefono: p.telefono,
+      email: p.email, telefono: p.telefono, albumInfo: p.albumInfo,
     })),
     lotes: lotes.map((b): LoteDelPanel => ({
       id: b.id, nombre: b.nombre, estado: b.estado as EstadoLote, entregaPreferida: b.entregaPreferida,
@@ -68,15 +70,18 @@ export async function datosDelPanel(photographerId: number, ahora = new Date()):
         const crudo = (e.resumen as { cliente?: unknown } | null)?.cliente;
         const cliente = typeof crudo === "string" && crudo.trim() ? crudo.trim() : r.cliente;
         const conQr = b.estado !== "ARMADO" && e.printOrderId != null && e.entregadoAt == null && secreto != null;
+        const alb = e.albumOrder?.album;
         return {
           id: e.id, albumOrderId: e.albumOrderId, cliente, album: r.album, copias: r.copias, totalCopias: r.totalCopias,
           retiraCliente: e.retiraCliente, pickupLabContactId: e.pickupLabContactId, estadoPedido: e.printOrder?.status ?? null,
           entregadoAt: iso(e.entregadoAt), codigoQr: conQr ? codigoDeEntregaDePedido(e.printOrderId!, secreto!) : null,
+          albumInfo: alb ? { id: alb.id, escuela: alb.school ? { id: alb.school.id, nombre: alb.school.name } : null } : null,
         };
       }),
     })),
     laboratorios,
-  };
+    recortado,
+  }, Boolean(opciones.completo));
 }
 
 /** Estado de impresión de un pedido de álbum del fotógrafo («Enviado al laboratorio · Lote 3»), o null. */

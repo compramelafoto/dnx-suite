@@ -9,10 +9,7 @@ import { esSinReparto } from "@/lib/course-marketplace/beneficiarios";
 import { slugify } from "@/lib/slug";
 import { leerCamposDeVenta, leerFechaDeEstreno } from "./course-sale-fields";
 import { logCourseEvent } from "@/lib/presential-courses/log";
-import {
-  computeAvailableSpots,
-  getApprovedEnrollmentCountsByInstanceIds,
-} from "@/lib/presential-courses/availability";
+import { conLugares, cursosDelWorkspace } from "@/lib/presential-courses/listado";
 
 const courseStatusSchema = z.enum(["DRAFT", "PUBLISHED", "UPCOMING", "HIDDEN"]);
 const deliveryModeSchema = z.enum(["PRESENCIAL", "LIVE", "RECORDED"]);
@@ -154,36 +151,7 @@ async function assertWorkspaceCourseInstance(
 
 export async function listWorkspaceCourses() {
   const { workspace } = await requireCoursesSalesContext();
-  const courses = await prisma.course.findMany({
-    where: { workspaceId: workspace.id },
-    select: {
-      id: true,
-      title: true,
-      slug: true,
-      status: true,
-      createdAt: true,
-      updatedAt: true,
-      _count: {
-        select: {
-          instances: true,
-        },
-      },
-    },
-    orderBy: { updatedAt: "desc" },
-  });
-  const approvedCounts = await prisma.courseEnrollment.groupBy({
-    by: ["courseId"],
-    where: {
-      workspaceId: workspace.id,
-      paymentStatus: "APPROVED",
-    },
-    _count: { _all: true },
-  });
-  const approvedMap = new Map(approvedCounts.map((row) => [row.courseId, row._count._all]));
-  return courses.map((course) => ({
-    ...course,
-    approvedEnrollments: approvedMap.get(course.id) ?? 0,
-  }));
+  return cursosDelWorkspace(workspace.id);
 }
 
 export async function createCourse(input: z.input<typeof courseSchema>) {
@@ -376,17 +344,7 @@ export async function listCourseInstances(courseId: string) {
 }
 
 export async function getCourseInstancesWithAvailability(courseId: string) {
-  const instances = await listCourseInstances(courseId);
-  const approvedByInstance = await getApprovedEnrollmentCountsByInstanceIds(instances.map((i) => i.id));
-  return instances.map((instance) => {
-    const approvedEnrollments = approvedByInstance.get(instance.id) ?? 0;
-    const availableSpots = computeAvailableSpots(instance.capacity, approvedEnrollments);
-    return {
-      ...instance,
-      approvedEnrollments,
-      availableSpots,
-    };
-  });
+  return conLugares(await listCourseInstances(courseId));
 }
 
 export type PresentialCourseActionState = { error: string | null; ok?: boolean };

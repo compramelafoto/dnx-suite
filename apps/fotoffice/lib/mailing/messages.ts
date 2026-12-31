@@ -151,7 +151,8 @@ export async function linkedPostWarningFor(
 
 export type Outcome = { ok: true; message: string } | { ok: false; error: string };
 
-async function precondiciones(workspaceId: string, m: { subject: string; body: string }): Promise<string | null> {
+/** Por qué no se puede enviar ahora (texto incompleto, envíos apagados, sin enlace de baja). null = se puede. */
+export async function precondiciones(workspaceId: string, m: { subject: string; body: string }): Promise<string | null> {
   const falta = readyToSend(m);
   if (falta) return falta;
   const settings = await getMailingSettings(workspaceId);

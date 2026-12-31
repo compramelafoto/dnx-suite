@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { formatContentValidationError, parseContentPostUpdate } from "@repo/content";
 import { parseRouteId, requireBlogEditorApi } from "@/lib/blog/access";
 import { handleBlogApiError, idInvalido, validacionFallida } from "@/lib/blog/admin-errors";
 import {
@@ -8,8 +7,7 @@ import {
   mapContentPostResponse,
   updateBlogPost,
 } from "@/lib/blog/admin-queries";
-import { stripClientScope } from "@/lib/blog/admin-utils";
-import { BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format";
+import { validarCambioDeArticulo } from "@/lib/blog/articulos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,16 +38,11 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
   const postId = parseRouteId((await params).id);
   if (!postId) return idInvalido();
 
-  const parsed = parseContentPostUpdate(stripClientScope(await req.json().catch(() => ({}))));
-  if (!parsed.success) return validacionFallida(formatContentValidationError(parsed.error));
-  // "categoria", "tag" y "rss" son direcciones del propio blog: un artículo con ese nombre
-  // quedaría tapado por ellas y nadie podría abrirlo.
-  if (parsed.data.slug !== undefined && BLOG_RESERVED_POST_SLUGS.has(parsed.data.slug)) {
-    return validacionFallida(`La dirección "${parsed.data.slug}" está reservada por el blog. Elegí otra.`);
-  }
+  const v = validarCambioDeArticulo(await req.json().catch(() => ({})));
+  if (!v.ok) return validacionFallida(v.error);
 
   try {
-    const post = await updateBlogPost(ctx.workspace.id, postId, parsed.data);
+    const post = await updateBlogPost(ctx.workspace.id, postId, v.datos);
     return post ? NextResponse.json({ post: mapContentPostResponse(post) }) : noEncontrado();
   } catch (err) {
     return handleBlogApiError(err, "el artículo");

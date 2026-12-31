@@ -1,3 +1,5 @@
+import { acabadoQueSeVende } from "@/lib/pricing/acabado-que-se-vende";
+import { productsForAlbum } from "@/lib/pricing/album-scoped-products";
 import { NextRequest, NextResponse } from "next/server";
 import { applyPrintGiftToOrder } from "@/lib/album-packs/print-gift/apply-print-gift-to-order";
 import { HIDDEN_ALBUM_GRANT_COOKIE, readHiddenAlbumGuestId } from "@/lib/hidden-album-audit";
@@ -384,6 +386,34 @@ export async function POST(
       uploaderId: item.uploaderId ?? null,
       uploaderDigitalPriceCents: item.uploaderDigitalPriceCents ?? null,
     }));
+
+    // El acabado de cada copia sale de lo que vende el fotógrafo, no del navegador. Con precios
+    // de laboratorio (o laboratorio a elección del cliente) los productos son otros: no se toca.
+    const origenDeProductos = await prisma.album.findUnique({
+      where: { id: albumId },
+      select: { printPricingSource: true, allowClientLabSelection: true },
+    });
+    if (origenDeProductos?.printPricingSource === "PHOTOGRAPHER" && !origenDeProductos.allowClientLabSelection) {
+      const esImpresa = (it: { tipo?: unknown; size?: unknown; includedWithPrint?: boolean }) =>
+        it.tipo !== "digital" && it.size !== "DIGITAL" && !it.includedWithPrint;
+      const vendedorDe = (it: { fileKey?: unknown }) =>
+        fileKeyToPhoto.get(String(it.fileKey ?? ""))?.uploaderId ?? album.userId;
+      const vendedores = Array.from(
+        new Set(normalizedItems.filter(esImpresa).map(vendedorDe))
+      ) as number[];
+      const productos = vendedores.length
+        ? await prisma.photographerProduct.findMany({
+            where: { userId: { in: vendedores }, isActive: true },
+            select: { id: true, userId: true, name: true, size: true, acabado: true, albumId: true },
+            orderBy: [{ name: "asc" }, { size: "asc" }],
+          })
+        : [];
+      for (const it of normalizedItems) {
+        if (!esImpresa(it)) continue;
+        const delVendedor = productos.filter((p) => p.userId === vendedorDe(it));
+        it.finish = acabadoQueSeVende(it, productsForAlbum(delVendedor, albumId));
+      }
+    }
 
     // CLF internacional (piloto): un álbum en otra moneda no pasa por el motor de precios argentino.
     // Fotos digitales, impresas y videos: precio del fotógrafo + 15 %, cobro con su propio Mercado Pago.

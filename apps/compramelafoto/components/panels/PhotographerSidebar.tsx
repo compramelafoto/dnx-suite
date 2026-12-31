@@ -11,12 +11,12 @@ import { isGlobalProductsCatalogPhase1EnabledClient } from "@/lib/catalog-produc
 
 const CLF_LOGO = "/LOGO CLF.png";
 
-/** Campañas de correo: el servidor dice si este fotógrafo está habilitado (piloto o todos). */
-function useCampaignsMenu(): boolean {
+/** El servidor dice si este fotógrafo ve una parte del menú (campañas, «Imprimir y entregar»). */
+function useAcceso(ruta: string): boolean {
   const [enabled, setEnabled] = useState(false);
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/fotografo/campanias/acceso", { cache: "no-store", credentials: "include" })
+    fetch(ruta, { cache: "no-store", credentials: "include" })
       .then((res) => (res.ok ? res.json() : { enabled: false }))
       .then((data: { enabled?: boolean }) => {
         if (!cancelled) setEnabled(Boolean(data.enabled));
@@ -25,12 +25,13 @@ function useCampaignsMenu(): boolean {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [ruta]);
   return enabled;
 }
 
 function usePhotographerMenuItems(catalogProductsEnabled: boolean, mcp = false): SidebarItem[] {
-  const campaigns = useCampaignsMenu();
+  const campaigns = useAcceso("/api/fotografo/campanias/acceso");
+  const imprimirYEntregar = useAcceso("/api/fotografo/imprimir-y-entregar/acceso");
   return useMemo(() => {
     const items = getPhotographerSidebarItems({
       home: PanelIcons.home,
@@ -47,7 +48,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean, mcp = false):
       analytics: PanelIcons.analytics,
       sales: PanelIcons.prices,
       lab: PanelIcons.lab,
-    }, { campaigns, mcp });
+    }, { campaigns, mcp, imprimirYEntregar });
     if (catalogProductsEnabled) return items;
     return items.map((item) =>
       item.id === "ventas" && item.children
@@ -57,7 +58,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean, mcp = false):
           }
         : item
     );
-  }, [catalogProductsEnabled, campaigns, mcp]);
+  }, [catalogProductsEnabled, campaigns, mcp, imprimirYEntregar]);
 }
 
 /** Segunda barra superior (logo de la empresa o ComprameLaFoto + tipo de usuario). No muestra logo hasta saber si hay uno propio para evitar parpadeo. */

@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "@repo/db";
-import { normalizeContentSlug, parseContentPostCreate, parseContentPostUpdate, type ContentPostUpdateInput } from "@repo/content";
+import { parseContentPostCreate } from "@repo/content";
 import { appUrl } from "@/lib/app-url";
 import { createBlogPost, deleteBlogPost, updateBlogPost } from "@/lib/blog/admin-queries";
-import { absoluteUrl, BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format";
+import { slugLibre, soloLoQueCambia } from "@/lib/blog/articulos";
+import { absoluteUrl } from "@/lib/blog/public-format";
 import { blogWhere } from "@/lib/blog/scope";
 import { uploadBlogImage } from "@/lib/blog/storage";
 import { MAX_LEYENDA_FOTO, type DepsTelegramApi } from "@/lib/telegram/api";
@@ -198,30 +199,6 @@ async function categoriaNoticias(workspaceId: string): Promise<number | null> {
     if (!otra) registrar("categoriaNoticias", e);
     return otra?.id ?? null;
   }
-}
-
-/** Un slug libre en el blog: el del título (≤ 55), y si ya existe, con la fecha o un sufijo. */
-async function slugLibre(workspaceId: string, titulo: string, dia: string): Promise<string> {
-  const base = normalizeContentSlug(titulo).slice(0, 55).replace(/-+$/, "") || "nota";
-  const candidatos = [base, `${base.slice(0, 48).replace(/-+$/, "")}-${dia.replace(/-/g, "")}`];
-  for (const c of candidatos) {
-    if (BLOG_RESERVED_POST_SLUGS.has(c)) continue;
-    const existe = await prisma.blogPost.findFirst({ where: { ...blogWhere(workspaceId), slug: c }, select: { id: true } });
-    if (!existe) return c;
-  }
-  return `${base.slice(0, 50).replace(/-+$/, "")}-${Math.random().toString(36).slice(2, 7)}`;
-}
-
-/**
- * Valida un cambio al artículo y se queda SÓLO con los campos enviados. `parseContentPostUpdate`
- * completa con vacío lo que no recibe (foto, resumen, textos para Google, etiquetas): pasarle
- * sólo el estado al publicar borraba la foto de la nota. null = no pasó la validación.
- */
-export function soloLoQueCambia(cambio: Record<string, unknown>): ContentPostUpdateInput | null {
-  const r = parseContentPostUpdate(cambio);
-  if (!r.success) return null;
-  const enviados = new Set(Object.keys(cambio));
-  return Object.fromEntries(Object.entries(r.data).filter(([k]) => enviados.has(k))) as ContentPostUpdateInput;
 }
 
 function contenidoDelBorrador(nota: NotaReescrita, fuente: { url: string; titulo: string; medio?: string | null }, foto: FotoDeLaNota | null | undefined) {

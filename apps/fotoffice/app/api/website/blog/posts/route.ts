@@ -1,15 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  formatContentValidationError,
-  parseContentPostCreate,
-  parseContentPostStatusFilter,
-  parseContentPostTypeFilter,
-} from "@repo/content";
+import { parseContentPostStatusFilter, parseContentPostTypeFilter } from "@repo/content";
 import { requireBlogEditorApi } from "@/lib/blog/access";
 import { handleBlogApiError, validacionFallida } from "@/lib/blog/admin-errors";
 import { createBlogPost, listBlogAdminPosts, mapContentPostResponse } from "@/lib/blog/admin-queries";
-import { stripClientScope } from "@/lib/blog/admin-utils";
-import { BLOG_RESERVED_POST_SLUGS } from "@/lib/blog/public-format";
+import { validarArticuloNuevo } from "@/lib/blog/articulos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,16 +31,11 @@ export async function POST(req: NextRequest) {
   const { ctx, response } = await requireBlogEditorApi();
   if (!ctx) return response;
 
-  const parsed = parseContentPostCreate(stripClientScope(await req.json().catch(() => ({}))));
-  if (!parsed.success) return validacionFallida(formatContentValidationError(parsed.error));
-  // "categoria", "tag" y "rss" son direcciones del propio blog: un artículo con ese nombre
-  // quedaría tapado por ellas y nadie podría abrirlo.
-  if (parsed.data.slug !== undefined && BLOG_RESERVED_POST_SLUGS.has(parsed.data.slug)) {
-    return validacionFallida(`La dirección "${parsed.data.slug}" está reservada por el blog. Elegí otra.`);
-  }
+  const v = validarArticuloNuevo(await req.json().catch(() => ({})));
+  if (!v.ok) return validacionFallida(v.error);
 
   try {
-    const post = await createBlogPost(ctx.workspace.id, parsed.data);
+    const post = await createBlogPost(ctx.workspace.id, v.datos);
     return NextResponse.json({ post: mapContentPostResponse(post) }, { status: 201 });
   } catch (err) {
     return handleBlogApiError(err, "el artículo");

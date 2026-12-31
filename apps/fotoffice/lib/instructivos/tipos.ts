@@ -56,6 +56,8 @@ export type Instructivo = {
   accion?: string;
   /** Sólo para dueño y administradores: la pantalla que explica no la abre nadie más. */
   soloAdministracion?: boolean;
+  /** Guía propia de un estudio: nadie más la ve, ni con la URL directa. */
+  soloWorkspaceId?: string;
   /** Minutos aproximados de lectura y práctica. */
   minutos: number;
   pasos: PasoInstructivo[];

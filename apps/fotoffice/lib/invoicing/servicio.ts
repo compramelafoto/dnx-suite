@@ -236,7 +236,8 @@ export async function probarConexion(workspaceId: string, environment: ArcaEnvir
 
 // --- Borradores -------------------------------------------------------------------------------
 
-async function emisorListo(workspaceId: string): Promise<Resultado<{ perfil: NonNullable<Awaited<ReturnType<typeof leerPerfil>>>; environment: ArcaEnvironment; ptoVta: number }>> {
+/** Si están los datos para emitir (no abre el certificado: sólo mira si está cargado). */
+export async function emisorListo(workspaceId: string): Promise<Resultado<{ perfil: NonNullable<Awaited<ReturnType<typeof leerPerfil>>>; environment: ArcaEnvironment; ptoVta: number }>> {
   const perfil = await leerPerfil(workspaceId);
   if (!perfil) return { ok: false, error: "Faltan los datos fiscales. Completalos en Configuración → Facturación electrónica." };
   if (!perfil.defaultPointOfSale) return { ok: false, error: "Falta el punto de venta en Configuración → Facturación electrónica." };

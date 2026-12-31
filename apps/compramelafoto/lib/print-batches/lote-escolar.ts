@@ -9,6 +9,7 @@ import { nuevoTokenDeLote } from "./codigos";
 import { correoDeLoteEscolar, type FormatoEscolar } from "./correos";
 import { nombreDelFotografo } from "./puerta-del-lab";
 import { resumenEscolar } from "./lote-escolar-reglas";
+import { tomarParaElLote, YaEnOtroLoteError } from "./tomar-para-el-lote";
 
 /**
  * Mandar a imprimir un lote escolar es mandarlo al laboratorio, siempre desde el sistema: el
@@ -20,9 +21,12 @@ import { resumenEscolar } from "./lote-escolar-reglas";
  * 3. se encola el correo al laboratorio con el enlace (`/lab/lote/<token>`), donde ve el lote y baja
  *    el ZIP en el formato elegido.
  *
- * Todo en una transacción: o queda el lote enviado con su correo en la cola, o no cambia nada.
+ * Todo en una transacción: o queda el lote enviado con su correo en la cola, o no cambia nada. Si otro
+ * envío se llevó alguno de los trabajos mientras tanto, tampoco (ver `tomarParaElLote`).
  */
 
+const ERROR_YA_MANDADO =
+  "Alguno de estos pedidos se acaba de mandar en otro lote, así que éste no salió. Actualizá la página y mandá los que falten.";
 const ERROR_CORREO_LAB = "No se pudo mandar el correo al laboratorio. Probá de nuevo.";
 
 function appUrl(): string {
@@ -101,25 +105,18 @@ export async function enviarLoteEscolar(actor: DesignActor, envio: EnvioEscolar)
           },
           select: { id: true },
         });
-        if (libros.length) {
-          await tx.designProject.updateMany({
-            where: { id: { in: libros.map((l) => l.id) }, photographerUserId: actor.id, sentToPrintAt: null },
-            data: { printBatchName: nombre, sentToPrintAt: ahora, printedAt: null, deliveredAt: null },
-          });
-        }
-        const trabajos: Array<{ designProjectId?: number; schoolCopiesJobId?: number; resumen: object }> = libros.map((l) => ({
-          designProjectId: l.id,
-          resumen: resumenEscolar(l, "LIBRITO", envio.formato),
-        }));
-        for (const p of pedidos) {
-          const job = await tx.schoolCopiesPrintJob.upsert({
-            where: { orderId: p.orderId },
-            create: { orderId: p.orderId, photographerUserId: actor.id, printBatchName: nombre, sentToPrintAt: ahora },
-            update: { printBatchName: nombre, sentToPrintAt: ahora, printedAt: null, deliveredAt: null },
-            select: { id: true },
-          });
-          trabajos.push({ schoolCopiesJobId: job.id, resumen: resumenEscolar(p, "COPIAS", envio.formato) });
-        }
+        const copiasDelLote = await tomarParaElLote(
+          tx,
+          { disenos: libros.map((l) => l.id), ordenes: pedidos.map((p) => p.orderId) },
+          { photographerId: actor.id, nombre, ahora },
+        );
+        const trabajos: Array<{ designProjectId?: number; schoolCopiesJobId?: number; resumen: object }> = [
+          ...libros.map((l) => ({ designProjectId: l.id, resumen: resumenEscolar(l, "LIBRITO", envio.formato) })),
+          ...pedidos.map((p) => ({
+            schoolCopiesJobId: copiasDelLote.get(p.orderId)!,
+            resumen: resumenEscolar(p, "COPIAS", envio.formato),
+          })),
+        ];
         await tx.printBatchEntry.createMany({ data: trabajos.map((t) => ({ batchId: batch.id, ...t })) });
         const encolado = await queueEmail(
           {
@@ -138,6 +135,10 @@ export async function enviarLoteEscolar(actor: DesignActor, envio: EnvioEscolar)
     );
   } catch (e) {
     if (e instanceof ProduccionError) throw e;
+    // P2034: la base cortó este envío porque chocó con otro que tomaba los mismos trabajos.
+    if (e instanceof YaEnOtroLoteError || (e as { code?: string })?.code === "P2034") {
+      throw new ProduccionError(ERROR_YA_MANDADO, 409);
+    }
     console.error("[lote escolar] No se pudo enviar el lote", nombre, e);
     throw new ProduccionError(ERROR_CORREO_LAB, 500);
   }
