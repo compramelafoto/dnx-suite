@@ -2,6 +2,7 @@
 
 import { after } from "next/server";
 import { alFirmarContrato, firmar, MENSAJES_FIRMA, rechazar, solicitarCodigo, verificarCodigo } from "@/lib/contratos/firma";
+import { enviarCuestionarioAlFirmar } from "@/lib/cuestionarios/al-firmar";
 import { workspaceDelSlug } from "@/lib/presupuestos/sitio";
 import { visitanteDeAccion } from "./visitante";
 
@@ -43,7 +44,11 @@ export async function firmarAction(slug: unknown, token: unknown, nombre: unknow
   const r = await firmar(e.workspaceId, token, { nombre, png }, { ipHash: e.v.ipHash, userAgent: e.v.userAgent });
   if (!r.ok) return r;
   // El PDF (tarea 6) se arma después de responder, y sólo cuando firmaron todos.
-  if (r.completo) after(() => alFirmarContrato(r.contratoId));
+  if (r.completo) {
+    after(() => alFirmarContrato(r.contratoId));
+    // Si es un XV o una boda, al cliente le llega solo el cuestionario de su evento.
+    after(() => enviarCuestionarioAlFirmar(r.contratoId));
+  }
   return { ok: true };
 }
 

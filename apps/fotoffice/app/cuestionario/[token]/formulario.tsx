@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { personalizarDefinicion } from "@/lib/cuestionarios/nombres";
 import { LARGO_MAXIMO } from "@/lib/cuestionarios/respuestas";
 import type { DefinicionCuestionario, Pregunta } from "@/lib/cuestionarios/tipos";
 import { enviarRespuestasAction } from "./actions";
@@ -61,6 +62,8 @@ export function FormularioCuestionario({ token, definicion, inicial, yaRespondid
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [pendiente, iniciar] = useTransition();
   const cargado = useRef(false);
+  // Las preguntas que usan un nombre ya escrito («WhatsApp de Laura») se actualizan mientras se escribe.
+  const conNombres = useMemo(() => personalizarDefinicion(definicion, valores), [definicion, valores]);
 
   // El borrador del navegador sólo se recupera si todavía no se había respondido.
   useEffect(() => {
@@ -116,7 +119,7 @@ export function FormularioCuestionario({ token, definicion, inicial, yaRespondid
 
   return (
     <form className="space-y-6" onSubmit={enviar} noValidate>
-      {definicion.secciones.map((s) => (
+      {conNombres.secciones.map((s) => (
         <fieldset key={s.id} className="fo-card space-y-5 p-5 sm:p-6">
           <legend className="sr-only">{s.titulo}</legend>
           <div className="space-y-1">
