@@ -104,6 +104,20 @@ async function conteoAnterior(ws: string, semana: Date) {
   });
 }
 
+/** Los renglones con el ajuste deshecho de los conteos desde esa fecha (una semana antes, por el conteo que la cruza). */
+async function renglonesDeshechosDesde(ws: string, desde: Date): Promise<string[]> {
+  const conteos = await prisma.fotofficeConteoStock.findMany({
+    where: { workspaceId: ws, semana: { gte: new Date(desde.getTime() - 7 * UN_DIA_MS) } },
+    select: { id: true },
+  });
+  if (conteos.length === 0) return [];
+  const renglones = await prisma.fotofficeConteoStockRenglon.findMany({
+    where: { conteoId: { in: conteos.map((c) => c.id) }, deshecho: true },
+    select: { id: true },
+  });
+  return renglones.map((r) => r.id);
+}
+
 /**
  * Qué productos se cuentan esta semana (ver `renglonesDelConteo`): sólo los activos que llevan
  * stock y no tienen talles (el ajuste va sin talle).
@@ -145,7 +159,8 @@ export async function productosParaContar(ws: string, ahora: Date): Promise<{ id
   const renglonesAnteriores =
     anterior?.estado === "HECHO"
       ? await prisma.fotofficeConteoStockRenglon.findMany({
-          where: { conteoId: anterior.id, contado: { not: null } },
+          // Un ajuste deshecho no fue una diferencia real.
+          where: { conteoId: anterior.id, contado: { not: null }, deshecho: false },
           select: { productId: true, sistema: true, contado: true },
         })
       : [];
@@ -156,14 +171,17 @@ export async function productosParaContar(ws: string, ahora: Date): Promise<{ id
     .map((r) => r.id)
     .filter(valido);
 
-  // Las salidas de las últimas 4 semanas: ventas, consumo, apartados y lo que faltó en los conteos.
+  // Las salidas de las últimas 4 semanas: ventas, consumo, apartados y lo que faltó en los conteos
+  // (menos los ajustes que Daniel deshizo; su inverso es positivo y tampoco cuenta).
+  const desdeMovidos = new Date(ahora.getTime() - DIAS_MAS_MOVIDOS * UN_DIA_MS);
+  const deshechos = await renglonesDeshechosDesde(ws, desdeMovidos);
   const salidas = await prisma.stockMovement.groupBy({
     by: ["productId"],
     where: {
       workspaceId: ws,
-      createdAt: { gte: new Date(ahora.getTime() - DIAS_MAS_MOVIDOS * UN_DIA_MS) },
+      createdAt: { gte: desdeMovidos },
       qty: { lt: 0 },
-      OR: [{ reason: { in: ["VENTA", "CONSUMO", "PEDIDO"] } }, { reason: "AJUSTE", sourceModule: SOURCE_MODULE_CONTEO }],
+      OR: [{ reason: { in: ["VENTA", "CONSUMO", "PEDIDO"] } }, { reason: "AJUSTE", sourceModule: SOURCE_MODULE_CONTEO, sourceRef: { notIn: deshechos } }],
     },
     _sum: { qty: true },
   });
@@ -390,31 +408,64 @@ export async function guardarConteo(
     lista.push({ renglonId: c.id, productId: c.productId, cantidad: l.cantidad });
     porProveedor.set(c.proveedorId, lista);
   }
-  for (const [proveedorId, lineas] of porProveedor) {
-    let recepcionId: string | null = null;
-    try {
+  const proveedorIds = [...porProveedor.keys()].filter((x): x is string => x !== null);
+  const nombreProveedor = new Map(
+    proveedorIds.length
+      ? (await prisma.fotofficeProveedor.findMany({ where: { workspaceId: ws, id: { in: proveedorIds } }, select: { id: true, name: true } })).map((p) => [p.id, p.name])
+      : [],
+  );
+  const deQuien = (id: string | null) => (id ? (nombreProveedor.get(id) ?? "un proveedor") : "sin proveedor");
+  const registrados: string[] = [];
+  let enCurso: { proveedorId: string | null; reservados: string[]; recepcionId: string | null } | null = null;
+  try {
+    for (const [proveedorId, lineas] of porProveedor) {
+      // Se reserva cada compra ANTES de recibirla: otro guardado no la puede recibir dos veces.
+      const reservadas: typeof lineas = [];
+      enCurso = { proveedorId, reservados: [], recepcionId: null };
+      for (const l of lineas) {
+        const r = await prisma.fotofficePropuestaCompraRenglon.updateMany({
+          where: { id: l.renglonId, estado: "PEDIDO" },
+          data: { estado: "RECIBIDO", recibidoEn: ahora },
+        });
+        if (r.count === 0) continue;
+        reservadas.push(l);
+        enCurso.reservados.push(l.renglonId);
+      }
+      if (reservadas.length === 0) {
+        enCurso = null;
+        continue;
+      }
       const r = await crearBorrador(ws, userId);
-      recepcionId = r.id;
+      enCurso.recepcionId = r.id;
       const comprobante = `Conteo semanal ${nombreDeLaSemana(conteo.semana)}`;
       const enc = await guardarEncabezado(ws, r.id, { proveedorId, fecha: ahora, comprobante, preciosConIva: true });
       if (!enc.ok) throw new ErrorDeRecepcion(enc.error);
-      for (const l of lineas) {
+      for (const l of reservadas) {
         const g = await guardarLinea(ws, r.id, { productId: l.productId, cantidad: l.cantidad, enUnidadDeCompra: false, origen: "MANUAL" });
         if (!g.ok) throw new ErrorDeRecepcion(g.error);
       }
       const c = await confirmar(ws, r.id, userId);
       if (!c.ok) throw new ErrorDeRecepcion(c.error);
-    } catch (e) {
-      if (recepcionId) await descartar(ws, recepcionId).catch(() => undefined);
-      await reabrir();
-      if (e instanceof ErrorDeRecepcion) return { ok: false, error: `No se pudo registrar lo que llegó: ${e.message}` };
-      console.error("[stock] falló la recepción del conteo");
-      return { ok: false, error: TEXTOS_CONTEO.fallo };
+      registrados.push(deQuien(proveedorId));
+      enCurso = null;
     }
-    await prisma.fotofficePropuestaCompraRenglon.updateMany({
-      where: { id: { in: lineas.map((l) => l.renglonId) }, estado: "PEDIDO" },
-      data: { estado: "RECIBIDO", recibidoEn: ahora },
-    });
+  } catch (e) {
+    // Lo del proveedor que falló vuelve a quedar pedido; lo ya registrado de otros proveedores queda (ya movió stock).
+    const fallido = enCurso;
+    if (fallido?.recepcionId) await descartar(ws, fallido.recepcionId).catch(() => undefined);
+    if (fallido && fallido.reservados.length > 0) {
+      await prisma.fotofficePropuestaCompraRenglon
+        .updateMany({ where: { id: { in: fallido.reservados }, estado: "RECIBIDO" }, data: { estado: "PEDIDO", recibidoEn: null } })
+        .catch(() => console.error("[stock] no se pudieron volver a dejar pedidas las compras del conteo"));
+    }
+    await reabrir();
+    const antes = registrados.length ? `Se registró lo de ${registrados.join(", ")}; ` : "";
+    const cual = fallido ? deQuien(fallido.proveedorId) : "un proveedor";
+    const deRecepcion = e instanceof ErrorDeRecepcion;
+    if (!deRecepcion) console.error("[stock] falló la recepción del conteo");
+    if (!deRecepcion && !antes) return { ok: false, error: TEXTOS_CONTEO.fallo };
+    const motivo = deRecepcion ? `: ${e.message}` : ". Probá de nuevo en un rato.";
+    return { ok: false, error: antes ? `${antes}falló lo de ${cual}${motivo}` : `No se pudo registrar lo que llegó de ${cual}${motivo}` };
   }
 
   // --- (3) Ajustes contra el stock de ahora (ya con lo que llegó).

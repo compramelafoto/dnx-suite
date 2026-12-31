@@ -12,6 +12,8 @@ const B = await vi.hoisted(async () => {
 const R = vi.hoisted(() => ({
   recepciones: new Map<string, { proveedorId: string | null; comprobante: string | null; lineas: { productId: string; cantidad: number }[]; estado: string }>(),
   fallarConfirmar: false,
+  /** Falla sólo la recepción de este proveedor. */
+  fallarProveedor: null as string | null,
   n: 0,
 }));
 
@@ -33,7 +35,7 @@ vi.mock("../../stock/recepcion-servidor", () => ({
     return { ok: true };
   },
   confirmar: async (ws: string, id: string) => {
-    if (R.fallarConfirmar) return { ok: false, error: "Hay productos que ya no existen o están dados de baja: revisá las líneas." };
+    if (R.fallarConfirmar || (R.fallarProveedor && R.recepciones.get(id)!.proveedorId === R.fallarProveedor)) return { ok: false, error: "Hay productos que ya no existen o están dados de baja: revisá las líneas." };
     const r = R.recepciones.get(id)!;
     for (const l of r.lineas) {
       B.agregar("stockMovement", { workspaceId: ws, productId: l.productId, qty: l.cantidad, reason: "ENTRADA", sourceModule: "stock-recepcion", sourceRef: id, createdAt: new Date() });
@@ -87,11 +89,11 @@ function conteo(renglones: { id: string; productId: string; sistema: number }[],
 }
 
 /** Una compra marcada «Pedido» y sin recibir. */
-function compraPedida(id: string, productId: string, cantidad: number) {
+function compraPedida(id: string, productId: string, cantidad: number, proveedorId = "prov1") {
   if (!B.datos.fotofficePropuestaCompra.some((p) => p.id === "pc1")) {
     B.agregar("fotofficePropuestaCompra", { id: "pc1", workspaceId: WS, semana: dia("2026-12-28"), estado: "APROBADA", urgente: false, resumen: "", venceEn: LUNES });
   }
-  B.agregar("fotofficePropuestaCompraRenglon", { id, propuestaId: "pc1", productId, cantidad, proveedorId: "prov1", estado: "PEDIDO", pedidoEn: ar("2026-12-29T10:00:00") });
+  B.agregar("fotofficePropuestaCompraRenglon", { id, propuestaId: "pc1", productId, cantidad, proveedorId, estado: "PEDIDO", pedidoEn: ar("2026-12-29T10:00:00") });
 }
 
 const ajustes = () => B.datos.stockMovement.filter((m) => m.reason === "AJUSTE");
@@ -102,6 +104,7 @@ beforeEach(() => {
   api = botApi();
   R.recepciones.clear();
   R.fallarConfirmar = false;
+  R.fallarProveedor = null;
   R.n = 0;
   vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
   vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", TOKEN);
@@ -177,6 +180,21 @@ describe("crearConteoSemanal", () => {
 
     const ids = (await S.productosParaContar(WS, LUNES)).map((p) => p.id);
     expect(ids).toEqual(["kodak", "sobres", "bolsa", "album", "pendrive"]);
+  });
+});
+
+describe("productosParaContar: ajustes deshechos", () => {
+  it("un ajuste que Daniel deshizo no cuenta como lo más movido ni como diferencia anterior", async () => {
+    producto("bolsa", "Bolsa 20x30", 50);
+    producto("album", "Álbum 20x30", 4, { kind: "PRODUCTO" });
+    // En el conteo anterior la bolsa dio -40 y el álbum -2; el de la bolsa se deshizo.
+    B.agregar("fotofficeConteoStockRenglon", { id: "r-bolsa", conteoId: "c0", productId: "bolsa", sistema: 90, contado: 50, orden: 0, deshecho: true, movimientoId: "m1" });
+    B.agregar("fotofficeConteoStockRenglon", { id: "r-album", conteoId: "c0", productId: "album", sistema: 6, contado: 4, orden: 1 });
+    movimiento("bolsa", -40, "AJUSTE", ar("2026-12-28T11:00:00"), { id: "m1", sourceModule: "conteo-stock", sourceRef: "r-bolsa" });
+    movimiento("bolsa", 40, "AJUSTE", ar("2026-12-28T12:00:00"), { sourceModule: "conteo-stock-deshacer", sourceRef: "r-bolsa" });
+    movimiento("album", -2, "AJUSTE", ar("2026-12-28T11:00:00"), { sourceModule: "conteo-stock", sourceRef: "r-album" });
+    const ids = (await S.productosParaContar(WS, LUNES)).map((p) => p.id);
+    expect(ids).toEqual(["kodak", "sobres", "album"]);
   });
 });
 
@@ -268,6 +286,30 @@ describe("guardarConteo", () => {
     expect(B.datos.stockMovement).toHaveLength(0);
     expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "k1")).toMatchObject({ estado: "PEDIDO" });
     expect([...R.recepciones.values()][0]!.estado).toBe("DESCARTADA");
+  });
+
+  it("si falla el segundo proveedor: dice qué se registró, eso queda recibido, lo otro vuelve a pedido y al reintentar no se repite", async () => {
+    kodakYSobres();
+    B.agregar("fotofficeProveedor", { id: "prov1", workspaceId: WS, name: "Kodak Rosario" });
+    B.agregar("fotofficeProveedor", { id: "prov2", workspaceId: WS, name: "Papelera Sur" });
+    compraPedida("k1", "kodak", 640, "prov1");
+    compraPedida("s1", "sobres", 100, "prov2");
+    R.fallarProveedor = "prov2";
+    const datos = {
+      llegaron: [{ renglonCompraId: "k1", cantidad: 640 }, { renglonCompraId: "s1", cantidad: 100 }],
+      renglones: [{ renglonId: "rk", detalle: { rollos: 3, copias: 130 } }, { renglonId: "rs", detalle: { paquetes: 4, sueltos: 40 } }],
+    };
+    const r = await S.guardarConteo(WS, "c1", SABI, datos, deps());
+    expect(r).toEqual({ ok: false, error: expect.stringMatching(/^Se registró lo de Kodak Rosario; falló lo de Papelera Sur: /) });
+    expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "k1")!.estado).toBe("RECIBIDO");
+    expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "s1")).toMatchObject({ estado: "PEDIDO", recibidoEn: null });
+    expect(B.datos.fotofficeConteoStock.find((x) => x.id === "c1")!.estado).toBe("PENDIENTE");
+    expect(ajustes()).toHaveLength(0);
+
+    R.fallarProveedor = null;
+    expect(await S.guardarConteo(WS, "c1", SABI, datos, deps())).toEqual({ ok: true, diferenciasGrandes: 0 });
+    expect(B.datos.stockMovement.map((m) => [m.productId, m.qty, m.reason])).toEqual([["kodak", 640, "ENTRADA"], ["sobres", 100, "ENTRADA"]]);
+    expect(ajustes()).toHaveLength(0);
   });
 
   it("rechaza una compra que no está pedida y un renglón de otro conteo, sin cerrar el conteo", async () => {
