@@ -32089,6 +32089,7 @@ model FotofficeConteoStockRenglon {
   conteo  FotofficeConteoStock @relation(fields: [conteoId], references: [id], onDelete: Cascade)
   product Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
 
+  @@unique([conteoId, productId])
   @@index([conteoId])
   @@index([productId])
 }
@@ -32141,6 +32142,7 @@ model FotofficePropuestaCompraRenglon {
   product   Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
   proveedor FotofficeProveedor?      @relation(fields: [proveedorId], references: [id], onDelete: SetNull)
 
+  @@unique([propuestaId, productId])
   @@index([propuestaId])
   @@index([productId])
   @@index([proveedorId])
