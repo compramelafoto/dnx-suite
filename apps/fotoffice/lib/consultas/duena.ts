@@ -18,6 +18,7 @@ export const MENSAJES_DUENA = {
   yaTiene: "Esta consulta ya la tiene <nombre>.",
   noExiste: "No encontré esa consulta.",
   cerrada: "La consulta ya está cerrada.",
+  noSoltar: "Sólo la dueña de la consulta, el dueño o un administrador pueden soltarla.",
 } as const;
 
 async function esDuenoDelEspacio(db: Tx | typeof prisma, workspaceId: string, userId: number): Promise<boolean> {
@@ -90,4 +91,15 @@ export async function consultaAbiertaDelCliente(db: Tx | typeof prisma, workspac
   });
   const ids = new Set(abiertos.map((l) => l.id));
   return consultas.find((c) => ids.has(c.leadId))?.leadId ?? null;
+}
+
+/**
+ * Un chat que vuelve a Disponibles (lo sueltan o vence el plazo) deja sin dueña la consulta abierta
+ * más reciente del cliente, sólo si la dueña era quien lo tenía. Las demás consultas no se tocan.
+ */
+export async function sacarDuenaDelCliente(tx: Tx, workspaceId: string, clientId: string, userId: number): Promise<void> {
+  const leadId = await consultaAbiertaDelCliente(tx, workspaceId, clientId);
+  if (!leadId) return;
+  const c = await tx.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { vendedoraUserId: true } });
+  if (c?.vendedoraUserId === userId) await ponerDuenaEn(tx, workspaceId, leadId, null);
 }

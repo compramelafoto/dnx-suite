@@ -4,6 +4,7 @@ import { puedeEnContexto } from "@/lib/access/policy";
 import { normalizarRol } from "@/lib/access/roles";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { findOrCreateClient } from "@/lib/clients/find-or-create";
+import { consultaAbiertaDelCliente, ponerDuenaEn, puedeSerDuena, sacarDuenaDelCliente } from "@/lib/consultas/duena";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
 import { leerConexion } from "./conexion";
 import { CANALES, TEXTO_MAXIMO, type Canal } from "./constantes";
@@ -135,7 +136,8 @@ const seTomaComoVenta = (chat: EstadoChat): boolean =>
 /**
  * Tomar el chat. Si es una consulta de evento de Disponibles queda como venta de quien toma (plazo de
  * 24 h para escribirle al cliente) y, en la misma transacción, los presupuestos abiertos del cliente
- * pasan a su nombre. Si ya la tomó otra persona, falla con «Ya la tomó <nombre>».
+ * pasan a su nombre y queda como dueña de la consulta abierta más reciente (si puede serlo). Si ya la
+ * tomó otra persona, falla con «Ya la tomó <nombre>».
  */
 export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
   const userId = ctx.userId;
@@ -147,6 +149,7 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
     .catch(() => null)) as ChatFila | null;
   const personas: PersonaDeLaBandeja[] = previo?.motivoPase === "EVENTO" ? await (deps.personas ?? personasDeLaBandeja)(ctx.workspaceId).catch(() => []) : [];
   const nombreDe = (id: number) => personas.find((p) => p.userId === id)?.nombre ?? "otra persona";
+  const comoDuena = await puedeQuedarseConLaConsulta(ctx.workspaceId, previo, userId);
   return transicion(
     ctx,
     chatId,
@@ -157,7 +160,7 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
       return reglaTomarComoVenta(estado, userId, ctx.userLabel, ahora, nombreDe);
     },
     ahora,
-    (tx, chat, r) => asignarSiTomoComoVenta(tx, ctx.workspaceId, chat, r, userId),
+    (tx, chat, r) => asignarSiTomoComoVenta(tx, ctx.workspaceId, chat, r, userId, comoDuena),
   );
 }
 
@@ -199,9 +202,28 @@ function reglaTomarComoVenta(estado: EstadoChat, userId: number, nombre: string,
   return "error" in r ? r : { ...r, autorUserId: userId };
 }
 
-/** Si la regla dejó a `userId` como vendedor/a, los presupuestos abiertos del cliente pasan a su nombre. */
-async function asignarSiTomoComoVenta(tx: Tx, workspaceId: string, chat: ChatFila, r: ReglaConAutor, userId: number): Promise<void> {
-  if (r.parche.vendedorUserId === userId && chat.clientId) await asignarPresupuestosAbiertos(tx, workspaceId, chat.clientId, userId);
+/**
+ * ¿Quedarse con este chat deja a `userId` como dueña de la consulta? Sólo en consultas de evento y si
+ * puede ser dueña. Se mira ANTES de la transacción (lee los permisos con el `prisma` global). Nunca lanza.
+ */
+export async function puedeQuedarseConLaConsulta(workspaceId: string, chat: { motivoPase?: string | null } | null, userId: number): Promise<boolean> {
+  if (chat?.motivoPase !== "EVENTO") return false;
+  return puedeSerDuena(workspaceId, userId).catch((e) => {
+    console.error("[fotoffice][bandeja] no se pudo saber si puede ser dueña de la consulta", detalleDeError(e));
+    return false;
+  });
+}
+
+/**
+ * Si la regla dejó a `userId` como vendedor/a, los presupuestos abiertos del cliente pasan a su nombre
+ * y, con `comoDuena`, queda como dueña de su consulta abierta más reciente.
+ */
+async function asignarSiTomoComoVenta(tx: Tx, workspaceId: string, chat: ChatFila, r: ReglaConAutor, userId: number, comoDuena: boolean): Promise<void> {
+  if (r.parche.vendedorUserId !== userId || !chat.clientId) return;
+  await asignarPresupuestosAbiertos(tx, workspaceId, chat.clientId, userId);
+  if (!comoDuena) return;
+  const leadId = await consultaAbiertaDelCliente(tx, workspaceId, chat.clientId);
+  if (leadId) await ponerDuenaEn(tx, workspaceId, leadId, userId);
 }
 
 /** Dueño o administrador del workspace. */
@@ -258,6 +280,8 @@ export async function alEscribirDesdePanel(
   userId: number,
   nombre: string,
   ahora: Date,
+  /** Lo de `puedeQuedarseConLaConsulta`, mirado antes de abrir la transacción. */
+  comoDuena: boolean,
 ): Promise<{ parche: ParcheChat; apagarPlazo: boolean }> {
   const estado = aEstado(chat);
   let regla: ReglaConAutor;
@@ -271,7 +295,7 @@ export async function alEscribirDesdePanel(
     regla = alResponderDesdePanel(estado, userId, nombre);
   }
   if (regla.sistema) await escribirSistema(tx, workspaceId, chat.id, regla.sistema.texto, ahora, regla.autorUserId);
-  await asignarSiTomoComoVenta(tx, workspaceId, chat, regla, userId);
+  await asignarSiTomoComoVenta(tx, workspaceId, chat, regla, userId, comoDuena);
   const apagarPlazo = Object.keys(alResponderVendedora({ ...estado, ...regla.parche }, userId)).length > 0;
   return { parche: regla.parche, apagarPlazo };
 }
@@ -297,7 +321,8 @@ export async function apagarPlazoAlEnviar(workspaceId: string, chatId: string, u
 /**
  * Quien tomó una consulta de evento DE DISPONIBLES (`tomadoEn`) y la tiene la suelta: vuelve a
  * Disponibles y la vuelve a atender el bot. En la misma transacción, los presupuestos del cliente sin pedido que eran de esa
- * venta quedan sin vendedor/a, así los recibe quien la tome después.
+ * venta quedan sin vendedor/a, así los recibe quien la tome después, y la consulta abierta más
+ * reciente deja de tenerlo como dueño.
  */
 export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): Promise<Resultado> {
   const userId = ctx.userId;
@@ -311,7 +336,11 @@ export async function soltar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): 
     },
     deps.ahora ?? new Date(),
     async (tx, chat) => {
-      if (chat.clientId) await devolverPresupuestosSinPedido(tx, ctx.workspaceId, chat.clientId, chat.vendedorUserId ?? userId);
+      if (!chat.clientId) return;
+      const vendia = chat.vendedorUserId ?? userId;
+      // Primero la consulta: los presupuestos de una consulta con dueña no se devuelven.
+      await sacarDuenaDelCliente(tx, ctx.workspaceId, chat.clientId, vendia);
+      await devolverPresupuestosSinPedido(tx, ctx.workspaceId, chat.clientId, vendia);
     },
   );
 }
@@ -512,6 +541,9 @@ export async function responder(
   if (texto.length > TEXTO_MAXIMO) return no(MENSAJES_BANDEJA.textoLargo);
   const ahora = deps.ahora ?? new Date();
 
+  const antes = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } }).catch(() => null)) as ChatFila | null;
+  const comoDuena = await puedeQuedarseConLaConsulta(ctx.workspaceId, antes, userId);
+
   const previo = (tx: Tx | typeof prisma, chat: string) =>
     tx.fotofficeWaMensaje.findFirst({ where: { chatId: chat, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true, errorCodigo: true } });
 
@@ -526,7 +558,7 @@ export async function responder(
       const ajena = consultaAjena(ctx, chat, userId);
       if (ajena) return ajena;
       if (!puedeResponderLibre(aEstado(chat), ahora)) return no(chat.canal === "INSTAGRAM" ? MENSAJES_BANDEJA.fueraDeVentanaInstagram : MENSAJES_BANDEJA.fueraDeVentana);
-      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora, comoDuena);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId,

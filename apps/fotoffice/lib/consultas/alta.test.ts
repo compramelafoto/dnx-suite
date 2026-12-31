@@ -509,3 +509,40 @@ describe("formulario de un teléfono que ya tiene una cotización en preparació
     expect(H.enPreparacion).not.toHaveBeenCalled();
   });
 });
+
+describe("altaDeConsulta: la dueña", () => {
+  const DUENO = 1;
+  beforeEach(() => {
+    B.agregar("workspaceMembership", { workspaceId: "ws-1", userId: DUENO, role: "WORKSPACE_OWNER" });
+    B.agregar("workspaceMembership", { workspaceId: "ws-1", userId: 995, role: "STAFF" });
+  });
+  const configurar = (defaultOwnerUserId: number | null, consultasEventos = "RESPONSABLE") =>
+    B.agregar("fotofficeConsultaAjustes", { workspaceId: "ws-1", defaultOwnerUserId, consultasEventos });
+
+  it("nace con dueña si el responsable elegido puede serlo", async () => {
+    await A.altaDeConsulta(EQUIPO, { ...ENTRADA, responsableUserId: 995 }, MANUAL);
+    expect(consultas()[0].vendedoraUserId).toBe(995);
+  });
+
+  it("nace con dueña con el responsable de la configuración en modo RESPONSABLE", async () => {
+    configurar(995);
+    await A.altaDeConsulta(SISTEMA, ENTRADA, WEB);
+    expect(consultas()[0].vendedoraUserId).toBe(995);
+  });
+
+  it.each([
+    ["el responsable es el dueño del espacio", DUENO, "RESPONSABLE"],
+    ["no hay responsable", null, "RESPONSABLE"],
+    ["la configuración está en modo DISPONIBLES", 995, "DISPONIBLES"],
+  ])("queda sin dueña si %s", async (_n, responsable, modo) => {
+    configurar(responsable, modo);
+    await A.altaDeConsulta(SISTEMA, ENTRADA, WEB);
+    expect(consultas()[0].vendedoraUserId).toBeNull();
+  });
+
+  it("la importación no reparte las consultas al responsable de la configuración", async () => {
+    configurar(995);
+    await A.altaDeConsulta(SISTEMA, ENTRADA, { origenDelAlta: "IMPORTACION" });
+    expect(consultas()[0].vendedoraUserId).toBeNull();
+  });
+});

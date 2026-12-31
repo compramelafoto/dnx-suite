@@ -4,6 +4,8 @@ import { leerTokenWhatsapp } from "@/lib/integrations/whatsapp/credentials";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
 import {
   alEscribirDesdePanel,
+  type ChatFila,
+  puedeQuedarseConLaConsulta,
   apagarPlazoAlEnviar,
   canalDe,
   chatBloqueado,
@@ -176,6 +178,9 @@ export async function enviarPlantillaDesdePanel(
   const previo = (chat: string) =>
     prisma.fotofficeWaMensaje.findFirst({ where: { chatId: chat, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true, errorCodigo: true } });
 
+  const antes = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } }).catch(() => null)) as ChatFila | null;
+  const comoDuena = await puedeQuedarseConLaConsulta(ctx.workspaceId, antes, userId);
+
   let guardado: { mensajeId: string; waId: string; apagarPlazo: boolean };
   try {
     type Paso = { ok: false; error: string } | ConsultaAjena | { ok: true; repetido: RespuestaEnviada } | { ok: true; mensajeId: string; waId: string; apagarPlazo: boolean };
@@ -187,7 +192,7 @@ export async function enviarPlantillaDesdePanel(
       if (repetido) return { ok: true, repetido: { mensajeId: repetido.id, estadoEnvio: repetido.estadoEnvio } };
       const ajena = consultaAjena(ctx, chat, userId);
       if (ajena) return ajena;
-      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora, comoDuena);
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId, autorLabel: ctx.userLabel,
