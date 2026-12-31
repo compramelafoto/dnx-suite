@@ -37,6 +37,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
+  // Plazo común de la corrida: los agentes que redactan con Claude dejan de hacerlo cuando queda poco.
+  const limite = ahora.getTime() + maxDuration * 1000;
   const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
@@ -80,7 +82,7 @@ export async function POST(request: Request) {
     }
     // Antes de los resúmenes, así el saludo de hoy ya aparece para aprobar.
     try {
-      const s = await prepararSaludos(espacio.workspaceId, ahora);
+      const s = await prepararSaludos(espacio.workspaceId, ahora, { limite });
       reporte.saludos += s.preparados;
       reporte.fallidos += s.fallidos;
     } catch (error) {
@@ -89,7 +91,7 @@ export async function POST(request: Request) {
     }
     // Los reclamos de cuotas vencidas (`lib/agentes/cobranzas/preparar.ts`): nada sale sin aprobación.
     try {
-      const c = await prepararCobranzas(espacio.workspaceId, ahora);
+      const c = await prepararCobranzas(espacio.workspaceId, ahora, { limite });
       reporte.cobranzas += c.preparados;
       reporte.fallidos += c.fallidos;
     } catch (error) {
@@ -98,7 +100,7 @@ export async function POST(request: Request) {
     }
     // Los seguimientos de consultas sin respuesta (`lib/agentes/seguimiento/preparar.ts`): nada sale sin aprobación.
     try {
-      const s = await prepararSeguimientos(espacio.workspaceId, ahora);
+      const s = await prepararSeguimientos(espacio.workspaceId, ahora, { limite });
       reporte.seguimientos += s.preparados;
       reporte.fallidos += s.fallidos;
     } catch (error) {

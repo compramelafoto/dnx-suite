@@ -320,6 +320,30 @@ describe("prepararSeguimientos", () => {
   });
 });
 
+describe("prepararSeguimientos: el plazo de la corrida", () => {
+  const T = 1_000_000;
+  const con = (quedan: number) => ({ ...deps(), limite: T + quedan, claude: { ahora: () => T } });
+
+  it("con menos de 60 s no redacta: lo de la ventana abierta queda para la corrida siguiente y el resto se arma", async () => {
+    consulta(1);
+    chat(1, 2);
+    consulta(2);
+    expect(await prepararSeguimientos(WS, AHORA, con(59_000))).toEqual({ preparados: 1, fallidos: 0 });
+    expect(redactar).not.toHaveBeenCalled();
+    expect(filas().map((f) => f.consultaLeadId)).toEqual(["l2"]);
+
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 1, fallidos: 0 });
+    expect(filas().map((f) => f.consultaLeadId).sort()).toEqual(["l1", "l2"]);
+  });
+
+  it("con tiempo, redacta sin pasarse del plazo", async () => {
+    consulta(1);
+    chat(1, 2);
+    expect(await prepararSeguimientos(WS, AHORA, con(70_000))).toEqual({ preparados: 1, fallidos: 0 });
+    expect(redactar.mock.calls[0]![1]).toBe(T + 40_000);
+  });
+});
+
 describe("contextoDeSeguimiento", () => {
   it("trae las vistas y la opción más elegida para Claude, y lo vigente de la consulta", async () => {
     consulta(1);

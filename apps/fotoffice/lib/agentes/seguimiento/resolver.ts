@@ -9,6 +9,7 @@ import { contextoDeSistema } from "../../circuitos/acceso";
 import { ESTADOS_CAPTACION, SALIDAS } from "../../circuitos/constantes";
 import { engancharConsultas } from "../../circuitos/eventos";
 import { cerrar } from "../../circuitos/recorridos";
+import { estaVencida } from "../../mi-dia/aprobaciones-puro";
 import { nombreDe } from "../../mi-dia/nombre";
 import { leerAjustes } from "../../presupuestos/ajustes";
 import { esEstadoPresupuesto } from "../../presupuestos/constantes";
@@ -25,8 +26,8 @@ import { redactorDeSeguimiento } from "./redactor";
  * Lo que pasa cuando la dueña aprieta un botón de un seguimiento (Telegram, una respuesta al mensaje o
  * «Mi día»): aprobar, corregir, descartar, posponer o marcar perdida. Es el ÚNICO lugar desde el que
  * el agente le manda algo al cliente: al aprobar sale por la Bandeja (texto con la ventana de 24 h
- * abierta, plantilla de Meta fuera de ella), por correo si no tiene WhatsApp o, sin los dos, se
- * devuelve el texto para copiar. Si el presupuesto venció, primero se renueva. Nunca lanza por una
+ * abierta, plantilla de Meta fuera de ella), por correo si no tiene WhatsApp o, sin los dos, lo manda
+ * la dueña a mano y aprobar sólo lo anota. Si el presupuesto venció, primero se renueva. Nunca lanza por una
  * propuesta ya resuelta: lo dice.
  */
 
@@ -43,7 +44,7 @@ export const TEXTOS_SEGUIMIENTO = {
   enviadoPlantilla: "✅ Enviado por WhatsApp con el texto aprobado por Meta.",
   renovadoYEnviado: "🔁 Renovado 15 días y enviado.",
   porCorreo: "✉️ No tiene WhatsApp: salió por correo.",
-  sinTelefono: "No tiene WhatsApp ni correo: copiá el mensaje y mandalo por otro lado.",
+  anotadoAMano: "✅ Listo, quedó anotado como enviado a mano.",
   fallo: "WhatsApp no aceptó el mensaje. Quedó pendiente para reintentar.",
   sinPlantilla2:
     "Pasaron más de 24 horas desde que el cliente escribió y la plantilla del segundo seguimiento todavía no está aprobada: queda pendiente.",
@@ -62,7 +63,7 @@ export const TEXTOS_SEGUIMIENTO = {
   pasoSinEnvio: "Este paso no manda nada: elegí «Seguir 7 días más», marcala como perdida o descartala.",
   noSeCerro: "No pude cerrar la consulta. Probá de nuevo o cerrala desde Consultas.",
   correoApagado: "El correo automático está apagado: copiá el mensaje y mandalo por otro lado.",
-  /** Se suma a la respuesta de la vía COPIA cuando el presupuesto se renovó. */
+  /** Se suma a la respuesta cuando no sale solo y el presupuesto se renovó. */
   quedoRenovado: "El presupuesto quedó renovado 15 días.",
 } as const;
 
@@ -94,10 +95,10 @@ export async function resolverSeguimiento(
   deps: DepsResolverSeguimiento = {},
 ): Promise<ResultadoResolverSeguimiento> {
   const ahora = (deps.ahora ?? (() => new Date()))();
-  const f = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: { workspaceId: true, duenaUserId: true, paso: true, estado: true } });
+  const f = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: { workspaceId: true, duenaUserId: true, paso: true, estado: true, venceEn: true } });
   if (!f) return no(TEXTOS_SEGUIMIENTO.noExiste);
   if (f.estado !== "PENDIENTE") return no(TEXTO_YA_RESUELTA);
-  if (!(await puedeResolver(f.workspaceId, f.duenaUserId, d.userId))) return no(TEXTOS_SEGUIMIENTO.noEsTuya);
+  if (!(await puedeResolver(f.workspaceId, f.duenaUserId, d.userId, estaVencida(f.venceEn, ahora)))) return no(TEXTOS_SEGUIMIENTO.noEsTuya);
   const resuelta = { resueltaEn: ahora, resueltaPor: d.userId };
 
   switch (accion) {
@@ -119,9 +120,16 @@ export async function resolverSeguimiento(
   }
 }
 
-/** La dueña, el dueño o un administrador del espacio, o Daniel desde su Telegram (`null`). */
-async function puedeResolver(workspaceId: string, duenaUserId: number, userId: number | null): Promise<boolean> {
+/**
+ * La dueña, el dueño o un administrador del espacio, Daniel desde su Telegram (`null`) y, si ya está
+ * vencida, el respaldo de «Mi día» (que la ve en su pantalla).
+ */
+async function puedeResolver(workspaceId: string, duenaUserId: number, userId: number | null, vencida: boolean): Promise<boolean> {
   if (userId === null || userId === duenaUserId) return true;
+  if (vencida) {
+    const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { respaldoUserId: true } });
+    if (ajustes?.respaldoUserId === userId) return true;
+  }
   const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { role: true } });
   const rol = normalizarRol(m?.role);
   return rol === "OWNER" || rol === "ADMIN";
@@ -251,13 +259,15 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
   const renovado = ctx.vencido ? await renovar(workspaceId, fila.presupuestoId, userId, nombre, ahora) : false;
   const listo = (texto: string) => si(renovado ? TEXTOS_SEGUIMIENTO.renovadoYEnviado : texto);
 
-  // 5. Sin WhatsApp: por correo o, sin correo, para copiar.
+  // 5. Sin WhatsApp: por correo o, sin correo, a mano.
+  const conRenovacion = (texto: string) => (renovado ? `${texto} ${TEXTOS_SEGUIMIENTO.quedoRenovado}` : texto);
   const paraCopiar = (texto: string): ResultadoResolverSeguimiento => ({
-    ok: true, texto: renovado ? `${texto} ${TEXTOS_SEGUIMIENTO.quedoRenovado}` : texto, copiar: ctx.paraCopiar,
+    ok: true, texto: conRenovacion(texto), copiar: ctx.paraCopiar,
   });
   if (via === "COPIA") {
     await anotarVia(id, "COPIA");
-    return paraCopiar(TEXTOS_SEGUIMIENTO.sinTelefono);
+    // «Ya lo mandé yo»: no se le devuelve el texto, para que no lo mande dos veces.
+    return si(conRenovacion(TEXTOS_SEGUIMIENTO.anotadoAMano));
   }
   if (via === "CORREO") {
     const r = await (deps.enviarCorreo ?? enviarCorreoDeSeguimiento)(workspaceId, fila.presupuestoId, 0).catch(() => "FALLO" as const);

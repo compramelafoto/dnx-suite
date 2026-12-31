@@ -379,7 +379,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
   // Sin WhatsApp el reclamo no se envía: se copia, y copiarlo cuenta como aprobarlo.
   const paraCopiar = esCobranza && item.copiar !== undefined;
   const textoAprobar = esSeguimiento
-    ? item.botonPrincipal
+    ? item.botonPrincipal || "Aprobar"
     : esCobranza
     ? item.paso === 3 ? "Ya llamé" : paraCopiar ? "Copiar el mensaje" : "Aprobar y enviar"
     : esRespuesta ? "Enviar" : "Aprobar";

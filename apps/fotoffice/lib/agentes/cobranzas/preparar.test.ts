@@ -417,6 +417,17 @@ describe("prepararCobranzas", () => {
   });
 });
 
+describe("prepararCobranzas: el plazo de la corrida", () => {
+  it("con menos de 60 s no redacta ni guarda el reclamo sin texto", async () => {
+    pedido("pe1");
+    chat(2);
+    const T = 1_000_000;
+    expect(await prepararCobranzas(WS, AHORA, { ...deps(), limite: T + 59_000, claude: { ahora: () => T } })).toEqual({ preparados: 0, fallidos: 0, avisos: 0 });
+    expect(redactar).not.toHaveBeenCalled();
+    expect(filas()).toHaveLength(0);
+  });
+});
+
 describe("avisosDeCobranzas", () => {
   const ESPERANDO = "Esperando que Meta apruebe las plantillas de cobranza";
   const SIN_DATOS = "Cargá los datos para transferir en Configuración → Presupuestos";

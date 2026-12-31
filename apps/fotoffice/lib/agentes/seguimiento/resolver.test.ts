@@ -269,7 +269,7 @@ describe("resolverSeguimiento: aprobar", () => {
     consulta({ telefono: null, validUntil: dia("2027-01-05") });
     seguimiento({ texto: "" });
     const r = await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps());
-    expect(r.texto).toBe(`${TEXTOS_SEGUIMIENTO.sinTelefono} El presupuesto quedó renovado 15 días.`);
+    expect(r).toEqual({ ok: true, texto: "✅ Listo, quedó anotado como enviado a mano. El presupuesto quedó renovado 15 días." });
     expect(presupuesto()).toMatchObject({ validUntil: dia("2027-01-25") });
   });
 
@@ -277,8 +277,8 @@ describe("resolverSeguimiento: aprobar", () => {
     consulta({ telefono: null });
     seguimiento({ texto: "" });
     const r = await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps());
-    expect(r).toMatchObject({ ok: true, texto: TEXTOS_SEGUIMIENTO.sinTelefono });
-    expect(r.copiar!.startsWith(`Hola Laura, te dejo el presupuesto: ${URL_PRESUPUESTO}`)).toBe(true);
+    // Ya lo mandó ella: no se le devuelve el texto, para que no salga dos veces.
+    expect(r).toEqual({ ok: true, texto: "✅ Listo, quedó anotado como enviado a mano." });
     expect(fila()).toMatchObject({ estado: "ENVIADA", via: "COPIA" });
     sinEnvios();
   });
@@ -290,6 +290,18 @@ describe("resolverSeguimiento: aprobar", () => {
     expect(await resolverSeguimiento("s1", "APROBAR", { userId: OTRA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noEsTuya });
     expect(fila()).toMatchObject({ estado: "PENDIENTE" });
     sinEnvios();
+  });
+
+  it("el respaldo de «Mi día» puede con lo vencido, y no con lo que todavía está en plazo", async () => {
+    consulta();
+    chat(2);
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, respaldoUserId: OTRA, agentesEncendido: true });
+    seguimiento();
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: OTRA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noEsTuya });
+    sinEnvios();
+    fila().venceEn = new Date(AHORA.getTime() - HORA);
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: OTRA }, deps())).toEqual({ ok: true, texto: TEXTOS_SEGUIMIENTO.enviado });
+    expect(fila()).toMatchObject({ estado: "ENVIADA", resueltaPor: OTRA });
   });
 
   it("el dueño del espacio y Daniel desde su Telegram sí pueden", async () => {

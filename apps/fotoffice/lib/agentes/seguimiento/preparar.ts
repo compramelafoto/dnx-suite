@@ -16,7 +16,7 @@ import { textoDeFecha, vencio } from "../../presupuestos/estados";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { chatDePersona, mandarMensaje, registrarMensaje } from "../canal";
 import type { DepsClaude } from "../claude";
-import { enHorarioDeAvisos } from "../horario";
+import { enHorarioDeAvisos, finDeRedaccion, hayTiempoParaRedactar } from "../horario";
 import { responsableDe } from "../responsables";
 import { listaDeTextos, nombreDelEstudio } from "../saludos/preparar";
 import { decidir, DIAS_HACIA_ATRAS, DIAS_PARA_VENCER, type PasoAnterior } from "./escalera";
@@ -50,6 +50,8 @@ export type DepsAgenteSeguimiento = {
   redactar?: RedactarSeguimiento;
   claude?: DepsClaude;
   telegram?: DepsTelegramApi;
+  /** El momento (ms) en que termina la corrida del cron, compartido por los agentes. */
+  limite?: number;
   /** Por omisión, `plantilla2Aprobada()`. */
   plantilla2Aprobada?: boolean;
 };
@@ -551,11 +553,14 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
   ]);
   const plazoMs = (responsable.plazoHoras ?? PLAZO_HORAS_POR_OMISION) * HORA_MS;
   const redactar = deps.redactar ?? redactorDeSeguimiento(deps.claude);
-  const hasta = (deps.claude?.ahora ?? Date.now)() + TIEMPO_DE_REDACCION_MS;
+  const reloj = deps.claude?.ahora ?? Date.now;
+  const hasta = finDeRedaccion(deps.limite, reloj(), TIEMPO_DE_REDACCION_MS);
 
   for (const pr of propuestas) {
     let texto = "";
     if (loEscribeClaude(pr)) {
+      // Sin tiempo no se crea sin texto: queda para la corrida siguiente.
+      if (!hayTiempoParaRedactar(deps.limite, reloj())) continue;
       const r = await redactar(entradaDe(pr.caso, pr.paso as 1 | 2, estudio, aprendido), hasta);
       // Si Claude falla no se guarda nada: la corrida siguiente lo vuelve a intentar.
       if (!r.ok) {

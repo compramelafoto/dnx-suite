@@ -82,7 +82,7 @@ describe("cron de «Mi día»", () => {
     });
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
-    expect(H.saludos).toHaveBeenCalledWith("ws-1", expect.any(Date));
+    expect(H.saludos).toHaveBeenCalledWith("ws-1", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["saludos ws-1", "enviar ws-1", "saludos ws-2", "enviar ws-2"]);
     expect(r).toMatchObject({ saludos: 2, fallidos: 1, enviados: 2, errores: 1 });
     log.mockRestore();
@@ -99,7 +99,7 @@ describe("cron de «Mi día»", () => {
     });
     H.vencidas.mockImplementation(async (ws: string) => (orden.push(`vencidas ${ws}`), { avisadas: 0 }));
     const r = await (await R.GET(req())).json();
-    expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["saludos ws-1", "cobranzas ws-1", "vencidas ws-1", "saludos ws-2", "cobranzas ws-2", "vencidas ws-2"]);
     expect(r).toMatchObject({ cobranzas: 3, fallidos: 1, enviados: 2, errores: 1 });
     log.mockRestore();
@@ -116,10 +116,24 @@ describe("cron de «Mi día»", () => {
     });
     H.vencidas.mockImplementation(async (ws: string) => (orden.push(`vencidas ${ws}`), { avisadas: 0 }));
     const r = await (await R.GET(req())).json();
-    expect(H.seguimientos).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    expect(H.seguimientos).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "vencidas ws-1", "cobranzas ws-2", "seguimientos ws-2", "vencidas ws-2"]);
     expect(r).toMatchObject({ seguimientos: 4, fallidos: 1, enviados: 2, errores: 1 });
     log.mockRestore();
+  });
+
+  it("los tres agentes comparten el plazo de la corrida: 300 s desde que empezó", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00.000Z") });
+    H.sincronizar.mockImplementation(async () => {
+      vi.advanceTimersByTime(100_000);
+      return { creadas: 0, movidas: 0 };
+    });
+    await R.GET(req());
+    const limite = new Date("2026-12-22T12:05:00.000Z").getTime();
+    for (const agente of [H.saludos, H.cobranzas, H.seguimientos]) {
+      expect(agente.mock.calls.map((c) => c[2])).toEqual([{ limite }, { limite }]);
+    }
+    vi.useRealTimers();
   });
 
   it("avisa lo vencido de cada espacio después de los saludos y lo cuenta; si falla, sigue", async () => {

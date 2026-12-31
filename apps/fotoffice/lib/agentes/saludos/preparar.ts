@@ -4,6 +4,7 @@ import { diaYMinuto, sumarDias } from "../../equipo/fechas";
 import { agentesVigentesEn } from "../../mi-dia/ajustes";
 import { PROYECTO_ACTIVO, proyectosConMesYDia, SALIDA_QUE_SIGUE } from "../../mi-dia/sincronizar";
 import { nombreDeContacto } from "../../pedidos/nombre-contacto";
+import { finDeRedaccion, hayTiempoParaRedactar } from "../horario";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { destinoDelAgente, espacioDeLosAgentes, mandarMensaje, registrarMensaje } from "../canal";
 import type { DepsClaude } from "../claude";
@@ -31,6 +32,8 @@ export type DepsSaludos = {
   redactar?: Redactar;
   claude?: DepsClaude;
   telegram?: DepsTelegramApi;
+  /** El momento (ms) en que termina la corrida del cron, compartido por los agentes. */
+  limite?: number;
 };
 
 /** Un `@db.Date` llega como medianoche UTC: su día es el de la fecha guardada. */
@@ -199,11 +202,14 @@ export async function prepararSaludos(workspaceId: string, ahora: Date, deps: De
   const nombreDe = new Map(clientes.map((c) => [c.id, nombreDeContacto(c)]));
   const [aprendido, estudio] = await Promise.all([aprendidoDelEspacio(workspaceId), nombreDelEstudio(workspaceId)]);
   const redactar = deps.redactar ?? redactorDeClaude(deps.claude);
-  const hasta = (deps.claude?.ahora ?? Date.now)() + TIEMPO_DE_REDACCION_MS;
+  const reloj = deps.claude?.ahora ?? Date.now;
+  const hasta = finDeRedaccion(deps.limite, reloj(), TIEMPO_DE_REDACCION_MS);
   const destino = await destinoDeSaludos(workspaceId);
 
   for (const c of candidatos) {
     const datos: DatosSaludo = { tipo: c.tipo, numero: numeroDelSaludo(c.tipo, c.fechaEvento, c.anio), nombre: nombreDe.get(c.clientId) ?? nombreDeContacto(null), trabajo: c.trabajo, fecha: c.fecha };
+    // Sin tiempo, los que faltan quedan para la corrida siguiente.
+    if (!hayTiempoParaRedactar(deps.limite, reloj())) break;
     const r = await redactar({ estudio, datos, aprendido }, hasta);
     // Si Claude falla no se guarda nada: la corrida siguiente lo vuelve a intentar.
     if (!r.ok) {
