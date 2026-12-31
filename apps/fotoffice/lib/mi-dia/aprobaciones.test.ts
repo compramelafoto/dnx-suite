@@ -449,6 +449,14 @@ describe("aprobacionesDe: seguimiento de consultas", () => {
     expect(await ids(OTRA_DUENA)).toEqual(["seg1"]);
   });
 
+  it("una consulta sin dueña: la ve la responsable del agente, con «Consulta sin dueña» en el título", async () => {
+    seguimientoDeLaura({ duenaUserId: SABI });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const [item] = await de(SABI);
+    expect(item).toMatchObject({ id: "seg1", titulo: "Consulta sin dueña · Seguimiento a Laura Gómez (paso 1)" });
+    expect(await ids(DUENA)).toEqual([]);
+  });
+
   it("lo de otra dueña no se arma: sólo se lee la lista, no el contexto de cada seguimiento", async () => {
     seguimientoDeLaura();
     const original = B.tablas.fotofficeSeguimiento.findUnique;

@@ -229,11 +229,68 @@ describe("prepararSeguimientos", () => {
     expect(api.llamadas).toHaveLength(0);
   });
 
-  it("consulta sin dueña o a nombre del dueño del espacio: sin filas", async () => {
+  it("consulta sin dueña o a nombre del dueño del espacio, con 2 días o más: la propuesta va a la responsable del agente y la consulta sigue sin dueña", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: OTRA, chatId: "9970" });
     consulta(1, { duena: null });
     consulta(2, { duena: DUENO });
+    chat(1, 30);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 2, fallidos: 0 });
+    expect(filas().map((f) => [f.consultaLeadId, f.duenaUserId, f.paso, f.estado]).sort()).toEqual([
+      ["l1", OTRA, 1, "PENDIENTE"],
+      ["l2", OTRA, 1, "PENDIENTE"],
+    ]);
+    expect(B.datos.fotofficeConsulta.map((c) => c.vendedoraUserId)).toEqual([null, DUENO]);
+    expect(api.llamadas.map((l) => l.cuerpo.chat_id)).toEqual(["9970", "9970"]);
+    const texto = String(api.llamadas.find((l) => String(l.cuerpo.text).includes("Laura Gómez1"))!.cuerpo.text);
+    expect(texto).toContain("Consulta sin dueña");
+    // El cliente no recibe el nombre de ninguna vendedora: la plantilla lleva su nombre y el tipo de evento.
+    expect(texto).toContain("Plantilla de Meta «seguimiento_cotizacion»");
+    expect(texto).toContain("Nombre: Laura");
+    expect(texto).not.toMatch(/Cami|Sabi/);
+  });
+
+  it("sin dueña con el chat abierto: Claude escribe firmado por el estudio, sin vendedora", async () => {
+    consulta(1, { duena: null });
+    chat(1, 2);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 1, fallidos: 0 });
+    expect(redactar.mock.calls[0]![0]).toMatchObject({ estudio: "DNX Estudio" });
+    expect(JSON.stringify(redactar.mock.calls[0]![0])).not.toMatch(/Cami|Sabi/);
+  });
+
+  it("sin dueña: no la sigue con menos de 2 días, con una venta tomada en la Bandeja, ni con el agente apagado", async () => {
+    consulta(1, { duena: null, creada: new Date(AHORA.getTime() - 1.5 * DIA_MS), enviado: new Date(AHORA.getTime() - 1.4 * DIA_MS), vista: null });
+    consulta(2, { duena: null });
+    B.agregar("fotofficeWaChat", {
+      id: "ch2", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe(telefonoDe(2))!, clientId: "c2", estado: "HUMANO", asignadoUserId: OTRA, vendedorUserId: OTRA,
+      tomadoEn: AHORA, ultimoMensajeEn: AHORA,
+    });
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+    B.datos.fotofficeWaChat.length = 0;
+    B.datos.fotofficeAgenteResponsable.length = 0;
     expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
     expect(filas()).toHaveLength(0);
+  });
+
+  it("el tope de 15 es compartido: primero las que tienen dueña y después las sin dueña", async () => {
+    for (let n = 1; n <= 14; n++) consulta(n, { duena: null, vista: null });
+    consulta(15, { enviado: ar("2027-01-06T10:00:00"), vista: null });
+    consulta(16, { enviado: ar("2027-01-06T10:00:00"), vista: null });
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 15, fallidos: 0 });
+    const ids = filas().map((f) => f.consultaLeadId as string);
+    expect(ids).toContain("l15");
+    expect(ids).toContain("l16");
+    expect(filas().filter((f) => f.duenaUserId === OTRA)).toHaveLength(13);
+  });
+
+  it("una pendiente sin dueña que alguien tomó en la Bandeja ya no hace falta", async () => {
+    consulta(1, { duena: null });
+    seguimiento("s1", { duenaUserId: OTRA, creadaEn: new Date(AHORA.getTime() - DIA_MS), dia: dia("2027-01-09") });
+    B.agregar("fotofficeWaChat", {
+      id: "ch1", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe(telefonoDe(1))!, clientId: "c1", estado: "HUMANO", asignadoUserId: DUENA, vendedorUserId: DUENA,
+      tomadoEn: AHORA, ultimoMensajeEn: AHORA,
+    });
+    await prepararSeguimientos(WS, AHORA, deps());
+    expect(filas()[0]).toMatchObject({ id: "s1", estado: "YA_NO_HACE_FALTA" });
   });
 
   it("presupuesto vencido por validUntil: igual se propone y el mensaje lo avisa", async () => {

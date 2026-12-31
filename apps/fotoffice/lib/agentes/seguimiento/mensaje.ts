@@ -50,6 +50,8 @@ export type DatosMensajeSeguimiento = {
   via: ViaSeguimiento;
   /** 0 = primera versión; 1, 2… = correcciones. */
   version?: number;
+  /** La consulta no tiene dueña: la aprueba la responsable del agente y aprobarla no se la asigna a nadie. */
+  sinDuena?: boolean;
 };
 
 const TITULOS = {
@@ -65,6 +67,9 @@ const PIES: Record<Exclude<DatosMensajeSeguimiento["via"], "PREGUNTA">, string> 
   COPIA: "No sale solo: copiá el mensaje y mandalo por otro lado.",
 };
 
+/** La marca de las propuestas de consultas que nadie tomó (Telegram y «Mi día»). */
+export const CONSULTA_SIN_DUENA = "Consulta sin dueña";
+
 /** "AAAA-MM-DD" → "dd/mm". Se corta el texto: pasarlo por `Date` podría correr el día. */
 const diaMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
@@ -73,6 +78,7 @@ export function mensajeDeSeguimiento(d: DatosMensajeSeguimiento): string {
   const cierre = d.via === "PREGUNTA" ? [] : ["", escaparHtml(d.contenido), "", `<i>${PIES[d.via]}</i>`];
   return [
     `📨 <b>${titulo}</b>`,
+    ...(d.sinDuena ? [`<b>${CONSULTA_SIN_DUENA}</b> · nadie la tomó todavía: sigue disponible para quien la quiera`] : []),
     escaparHtml(d.nombre),
     `${escaparHtml(d.categoria)}${d.fechaEvento ? ` · ${diaMes(d.fechaEvento)}` : ""}`,
     d.vio ? "Ya vio el presupuesto" : "Todavía no abrió el presupuesto",
@@ -103,4 +109,9 @@ export function tecladoDeSeguimiento(id: string, paso: 1 | 2 | 3, opciones: { ve
 /** La nota que deja el chat cuando el cliente contesta: la tarea 7 la reconoce y la 9 la escribe. */
 export function notaDeContesto(cliente: string, duena: string): string {
   return `${cliente} contestó el seguimiento: pasa a ${duena}`;
+}
+
+/** La nota cuando el cliente contesta el seguimiento de una consulta sin dueña: no pasa a nadie. */
+export function notaDeContestoSinDuena(cliente: string): string {
+  return `${cliente} respondió el seguimiento: la consulta está disponible para tomar`;
 }

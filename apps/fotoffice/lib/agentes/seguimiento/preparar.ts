@@ -6,14 +6,14 @@ import { puedeResponderLibre } from "../../bandeja/reglas";
 import { whatsappDelCliente } from "../../bandeja/whatsapp-del-cliente";
 import { ESTADOS_CAPTACION } from "../../circuitos/constantes";
 import { puedeSerResponsable } from "../../consultas/ajustes";
-import { contarDisponibles } from "../../consultas/disponibles";
-import { nombreDePersona, puedeSerDuena } from "../../consultas/duena";
+import { contarDisponibles, sinTomarParaSeguir, tomasActivas } from "../../consultas/disponibles";
+import { duenaDe, nombreDePersona, puedeSerDuena } from "../../consultas/duena";
 import { diaYMinuto } from "../../equipo/fechas";
 import { nombreDeContacto } from "../../pedidos/nombre-contacto";
 import { resolverClaveDeEnlace, tokenDeVersion, urlDelPresupuesto } from "../../presupuestos/enlace";
 import { textoDeFecha, vencio } from "../../presupuestos/estados";
 import type { DepsTelegramApi } from "../../telegram/api";
-import { chatDePersona, mandarMensaje, registrarMensaje } from "../canal";
+import { chatDePersona, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
 import type { DepsClaude } from "../claude";
 import { enHorarioDeAvisos, finDeRedaccion, hayTiempoParaRedactar } from "../horario";
 import { responsableDe } from "../responsables";
@@ -29,6 +29,9 @@ import { redactorDeSeguimiento, type RedactarSeguimiento } from "./redactor";
  * presupuesto enviado sin respuesta, el paso de la escalera que le toca (seguimiento, segundo
  * seguimiento o «¿la damos por perdida?») y se lo pasa por Telegram a la dueña de esa consulta (o
  * queda en su «Mi día»). Nada sale solo: al aprobarlo se manda por la Bandeja (ver `resolver.ts`).
+ * Las consultas sin dueña que nadie tomó en `DIAS_SIN_TOMAR` días entran en la misma escalera: la
+ * propuesta va a la responsable del agente (su userId queda en `duenaUserId`) y la consulta sigue
+ * sin dueña, para que cualquiera pueda tomarla. No se reparten.
  * Claude escribe sólo con la ventana de 24 h abierta; el enlace al presupuesto lo agrega este código.
  * Lo corre el cron de «Mi día».
  */
@@ -260,15 +263,36 @@ async function leerCasos(workspaceId: string, ahora: Date, filtro: { leadIds?: s
   return casos;
 }
 
-/** Una consulta que el agente sigue. */
-type Seguida = Caso & { duenaUserId: number; presupuesto: PresupuestoDelCaso };
+/**
+ * Una consulta que el agente sigue. `duenaUserId`: a quién se le propone (la dueña o, si no tiene,
+ * la responsable del agente); `sinDuena`: la consulta no tiene dueña.
+ */
+type Seguida = Caso & { duenaUserId: number; presupuesto: PresupuestoDelCaso; sinDuena: boolean };
 
-/** ¿La sigue el agente? (ver Global Constraints del plan). */
-function sigue(c: Caso, hoy: string): c is Seguida {
+/** Todo lo de la escalera menos la dueña: abierta, reciente, evento por venir y presupuesto sin respuesta. */
+function seguible(c: Caso, hoy: string): c is Caso & { presupuesto: PresupuestoDelCaso } {
   return (
-    c.duenaUserId !== null && c.abierta && c.reciente && (c.fechaEvento === null || c.fechaEvento >= hoy) && c.presupuesto !== null &&
+    c.abierta && c.reciente && (c.fechaEvento === null || c.fechaEvento >= hoy) && c.presupuesto !== null &&
     ESTADOS_SEGUIDOS.has(c.presupuesto.status) && !c.presupuesto.senado && !c.respondio
   );
+}
+
+/** ¿La sigue el agente con su dueña? (ver Global Constraints del plan). */
+function sigue(c: Caso, hoy: string): c is Seguida {
+  return c.duenaUserId !== null && seguible(c, hoy);
+}
+
+/**
+ * ¿Quién tiene la consulta de una propuesta? `sinDuena`: no tiene dueña; `tomada`: ya la tomó
+ * alguien que no es a quien se le propuso (otra dueña o, si sigue sin dueña, una venta tomada en la
+ * Bandeja). Una propuesta tomada ya no vale: la dueña nueva recibe las suyas por el camino normal.
+ */
+export async function quienTieneLaConsulta(workspaceId: string, leadId: string, propuestaA: number): Promise<{ sinDuena: boolean; tomada: boolean }> {
+  const duena = await duenaDe(prisma, workspaceId, leadId);
+  if (duena !== null) return { sinDuena: false, tomada: duena !== propuestaA };
+  const c = await prisma.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { clientId: true } });
+  const tomada = c ? (await tomasActivas(prisma, workspaceId, [c.clientId])).length > 0 : false;
+  return { sinDuena: true, tomada };
 }
 
 /** Los pasos ya armados de cada consulta, para decidir el siguiente (días en hora argentina). */
@@ -356,10 +380,13 @@ export function textoParaCopiar(nombreDePila: string | null, url: string): strin
  */
 function contenidoDe(
   c: Caso & { presupuesto: PresupuestoDelCaso },
-  x: { paso: 1 | 2 | 3; texto: string; ventanaAbierta: boolean; waId: string | null; enlaces: Enlaces; ahora: Date; version: number },
+  x: { paso: 1 | 2 | 3; texto: string; ventanaAbierta: boolean; waId: string | null; enlaces: Enlaces; ahora: Date; version: number; sinDuena: boolean },
 ): DatosMensajeSeguimiento {
   const vencidoEl = vencio(c.presupuesto.validUntil, x.ahora) ? textoDeFecha(c.presupuesto.validUntil) : null;
-  const base = { paso: x.paso, nombre: c.nombre, categoria: c.categoria, fechaEvento: c.fechaEvento, vio: c.presupuesto.primeraVista !== null, vencidoEl, version: x.version };
+  const base = {
+    paso: x.paso, nombre: c.nombre, categoria: c.categoria, fechaEvento: c.fechaEvento, vio: c.presupuesto.primeraVista !== null, vencidoEl, version: x.version,
+    ...(x.sinDuena ? { sinDuena: true } : {}),
+  };
   if (x.paso === 3) return { ...base, via: "PREGUNTA", contenido: "" };
   if (x.ventanaAbierta && x.texto) return { ...base, via: "TEXTO", contenido: textoParaEnviar(x.texto, x.enlaces.url) };
   const plantilla = plantillaDeSeguimiento(x.paso, { nombre: c.nombreDePila, categoria: c.categoria, rutaPresupuesto: x.enlaces.ruta });
@@ -411,7 +438,11 @@ export async function contextoDeSeguimiento(
   ahora: Date = new Date(),
 ): Promise<{
   fila: FilaSeguimiento; datos: DatosMensajeSeguimiento; entrada: EntradaSeguimiento | null; waId: string | null; correo: string | null; ventanaAbierta: boolean;
-  vencido: boolean; urlPresupuesto: string; rutaPresupuesto: string; vigente: { abierta: boolean; respondio: boolean; senada: boolean };
+  vencido: boolean; urlPresupuesto: string; rutaPresupuesto: string;
+  /** `tomada`: la consulta ya la tiene otra persona (ver `quienTieneLaConsulta`): la propuesta ya no vale. */
+  vigente: { abierta: boolean; respondio: boolean; senada: boolean; tomada: boolean };
+  /** La consulta no tiene dueña: la propuesta es de la responsable del agente. */
+  sinDuena: boolean;
   /** La plantilla de Meta del paso (null en el paso 3 o si falta el nombre). */
   plantilla: Plantilla | null;
   /** Lo que se copia si no sale solo: el texto de Claude con el enlace, o el texto fijo. */
@@ -431,7 +462,8 @@ export async function contextoDeSeguimiento(
   const enlaces = armar(fila.versionId);
   const waId = await whatsappDelCliente(workspaceId, caso.clientId, caso.telefono);
   const ventanaAbierta = await ventanaAbiertaCon(workspaceId, waId, ahora);
-  const datos = contenidoDe(caso, { paso: fila.paso, texto: fila.texto, ventanaAbierta, waId, enlaces, ahora, version: fila.correcciones });
+  const quien = await quienTieneLaConsulta(workspaceId, fila.consultaLeadId, fila.duenaUserId);
+  const datos = contenidoDe(caso, { paso: fila.paso, texto: fila.texto, ventanaAbierta, waId, enlaces, ahora, version: fila.correcciones, sinDuena: quien.sinDuena });
   let entrada: EntradaSeguimiento | null = null;
   if (fila.paso !== 3) {
     const [estudio, aprendido] = await Promise.all([nombreDelEstudio(workspaceId), aprendidoDeSeguimiento(workspaceId)]);
@@ -441,11 +473,12 @@ export async function contextoDeSeguimiento(
   const paraCopiar = fila.texto ? textoParaEnviar(fila.texto, enlaces.url) : textoParaCopiar(caso.nombreDePila, enlaces.url);
   return {
     fila, datos, entrada, waId, correo: caso.correo, ventanaAbierta, vencido: datos.vencidoEl !== null, urlPresupuesto: enlaces.url, rutaPresupuesto: enlaces.ruta,
-    plantilla, paraCopiar,
+    plantilla, paraCopiar, sinDuena: quien.sinDuena,
     vigente: {
       abierta: leido.abierta && leido.presupuesto?.versionId === fila.versionId && ESTADOS_SEGUIDOS.has(leido.presupuesto.status),
       respondio: leido.respondio,
       senada: leido.presupuesto?.senado ?? false,
+      tomada: quien.tomada,
     },
   };
 }
@@ -501,8 +534,10 @@ function ordenDePropuesta(a: Caso & { presupuesto: PresupuestoDelCaso }, b: Caso
 
 export async function prepararSeguimientos(workspaceId: string, ahora: Date, deps: DepsAgenteSeguimiento = {}): Promise<{ preparados: number; fallidos: number }> {
   const total = { preparados: 0, fallidos: 0 };
-  // 1. Sólo con el agente encendido (su responsable vigente, Ruling 21) y WhatsApp real.
-  if (!(await seguimientoEncendido(workspaceId))) return total;
+  // 1. Sólo con el agente encendido (su responsable vigente, Ruling 21) y WhatsApp real. La
+  //    responsable es también quien aprueba los seguimientos de las consultas sin dueña.
+  const responsableId = await responsableVigente(workspaceId, "SEGUIMIENTO");
+  if (responsableId === null) return total;
   if ((await leerConexion(workspaceId)).modo !== "REAL") return total;
   const armar = await armadorDeEnlaces(workspaceId);
   if (!armar) {
@@ -517,12 +552,19 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
     where: { workspaceId, estado: "PENDIENTE", creadaEn: { lte: new Date(ahora.getTime() - DIAS_PARA_VENCER * UN_DIA_MS) } },
     data: { estado: "VENCIDA", resueltaEn: ahora },
   });
-  const pendientes = await prisma.fotofficeSeguimiento.findMany({ where: { workspaceId, estado: "PENDIENTE" }, select: { id: true, consultaLeadId: true, versionId: true } });
+  const pendientes = await prisma.fotofficeSeguimiento.findMany({
+    where: { workspaceId, estado: "PENDIENTE" },
+    select: { id: true, consultaLeadId: true, versionId: true, duenaUserId: true },
+  });
+  // Las sin dueña que el agente sigue (2 días o más, sin venta tomada en la Bandeja).
+  const sinTomar = new Set(await sinTomarParaSeguir(workspaceId, ahora));
   if (pendientes.length > 0) {
     const deLosPendientes = await leerCasos(workspaceId, ahora, { leadIds: [...new Set(pendientes.map((p) => p.consultaLeadId))] });
     for (const f of pendientes) {
       const c = deLosPendientes.get(f.consultaLeadId);
-      if (c && sigue(c, hoy) && c.presupuesto.versionId === f.versionId) continue;
+      // Con dueña: sigue siendo de quien se le propuso. Sin dueña: nadie la tomó (si la tomaron, ya no vale).
+      const vale = c && (c.duenaUserId !== null ? sigue(c, hoy) && c.duenaUserId === f.duenaUserId : seguible(c, hoy) && sinTomar.has(c.leadId));
+      if (c && vale && c.presupuesto?.versionId === f.versionId) continue;
       await prisma.fotofficeSeguimiento.updateMany({ where: { id: f.id, estado: "PENDIENTE" }, data: { estado: "YA_NO_HACE_FALTA", resueltaEn: ahora } });
     }
   }
@@ -531,17 +573,25 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
   if (!enHorarioDeAvisos(ahora)) return total;
 
   // 3. Las consultas que sigue el agente y el paso que le toca a cada una.
-  const siguen = [...(await leerCasos(workspaceId, ahora)).values()].filter((c): c is Seguida => sigue(c, hoy));
+  const siguen = [...(await leerCasos(workspaceId, ahora)).values()].filter((c): c is Seguida => sigue(c, hoy)).map((c): Seguida => ({ ...c, sinDuena: false }));
   // Una dueña que ya no puede serlo (se fue del equipo o perdió el permiso) no recibe propuestas.
   const puede = new Map<number, boolean>();
   for (const userId of new Set(siguen.map((c) => c.duenaUserId))) puede.set(userId, await puedeSerDuena(workspaceId, userId));
-  const candidatas = siguen.filter((c) => puede.get(c.duenaUserId));
+  // Las sin dueña se le proponen a la responsable del agente; la consulta sigue sin dueña.
+  const sinDuena: Seguida[] =
+    sinTomar.size === 0
+      ? []
+      : [...(await leerCasos(workspaceId, ahora, { leadIds: [...sinTomar] })).values()]
+          .filter((c) => c.duenaUserId === null && seguible(c, hoy))
+          .map((c) => ({ ...c, presupuesto: c.presupuesto!, duenaUserId: responsableId, sinDuena: true }));
+  const candidatas = [...siguen.filter((c) => puede.get(c.duenaUserId)), ...sinDuena];
   if (candidatas.length === 0) return total;
   const historial = await historialDe(workspaceId, candidatas.map((c) => c.leadId));
+  // Dentro del tope, primero las que tienen dueña (son la venta de alguien) y después las sin dueña.
   const conPaso = candidatas
     .map((caso) => ({ caso, paso: pasoQueToca(caso, historial.get(caso.leadId) ?? [], hoy) }))
     .filter((x): x is { caso: Seguida; paso: 1 | 2 | 3 } => x.paso !== null)
-    .sort((a, b) => ordenDePropuesta(a.caso, b.caso));
+    .sort((a, b) => Number(a.caso.sinDuena) - Number(b.caso.sinDuena) || ordenDePropuesta(a.caso, b.caso));
 
   // 4. Hasta 15 por día contando las de corridas anteriores. El paso 2 que saldría por plantilla sin
   //    la plantilla aprobada no ocupa lugar.
@@ -600,7 +650,9 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
       console.error("[seguimiento] no se pudo guardar un seguimiento", { codigo: (e as { code?: unknown } | null)?.code ?? "desconocido" });
       continue;
     }
-    const datos = contenidoDe(pr.caso, { paso: pr.paso, texto, ventanaAbierta: pr.ventanaAbierta, waId: pr.waId, enlaces: armar(fila.versionId), ahora, version: 0 });
+    const datos = contenidoDe(pr.caso, {
+      paso: pr.paso, texto, ventanaAbierta: pr.ventanaAbierta, waId: pr.waId, enlaces: armar(fila.versionId), ahora, version: 0, sinDuena: pr.caso.sinDuena,
+    });
     await mandarSeguimiento(fila, datos, await chatDePersona(workspaceId, fila.duenaUserId), deps.telegram);
     total.preparados++;
   }
