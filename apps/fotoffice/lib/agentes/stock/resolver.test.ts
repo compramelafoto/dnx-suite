@@ -352,8 +352,9 @@ describe("cantidad con la unidad de compra", () => {
   it("primero las unidades de stock y, si se compra por kit, cuántos kits", async () => {
     const { cantidadConUnidad } = await import("./mensaje");
     expect(cantidadConUnidad(640, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("640 unidades (1 kit)");
-    expect(cantidadConUnidad(960, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("960 unidades (1,5 kit)");
-    expect(cantidadConUnidad(100, { unidadesPorCompra: 3, unidadCompra: "paquete" })).toBe("100 unidades (33,3 paquete)");
+    expect(cantidadConUnidad(960, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("960 unidades (1,5 kits)");
+    expect(cantidadConUnidad(100, { unidadesPorCompra: 3, unidadCompra: "paquete" })).toBe("100 unidades (33,3 paquetes)");
+    expect(cantidadConUnidad(1280, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("1280 unidades (2 kits)");
     expect(cantidadConUnidad(1)).toBe("1 unidad");
     expect(cantidadConUnidad(5, { unidadesPorCompra: 1, unidadCompra: "rollo" })).toBe("5 unidades");
     expect(cantidadConUnidad(5, { unidadesPorCompra: 10, unidadCompra: null })).toBe("5 unidades");
@@ -366,6 +367,15 @@ describe("cantidad con la unidad de compra", () => {
     renglon("r1", "kodak", 640);
     await R.mandarADaniel(WS, "pc1", SABI_QUIEN, deps());
     expect(String(mensajes("555")[0]!.cuerpo.text)).toContain("• Kit Kodak 305: 640 unidades (1 kit)");
+  });
+});
+
+describe("plural de la unidad de compra", () => {
+  it("kit, paquete y caja; si no, «s» tras vocal y «es» tras consonante; sólo la primera palabra", async () => {
+    const { pluralUnidadCompra } = await import("./mensaje");
+    expect(["kit", "paquete", "caja", "rollo", "pack", "Kit", "paquete de 100"].map(pluralUnidadCompra)).toEqual([
+      "kits", "paquetes", "cajas", "rollos", "packes", "Kits", "paquetes de 100",
+    ]);
   });
 });
 

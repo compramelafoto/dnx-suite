@@ -5,13 +5,14 @@ import { diaDeSemana, diaYMinuto, hoyArgentina, medianocheArgentina, NOMBRES_DIA
 import { nombreDe } from "../../mi-dia/nombre";
 import { consumo28PorProducto, salidasPorProducto } from "../../stock/avisos-servidor";
 import type { DepsTelegramApi, TecladoTelegram } from "../../telegram/api";
-import { chatDePersona, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
+import { chatDePersona, mandarMensaje, registrarMensaje, responsableVigente, sacarBotonesAnotados } from "../canal";
 import { INFO_AGENTE } from "../catalogo";
 import type { DepsClaude } from "../claude";
 import { escaparHtml } from "../periodista/mensaje";
 import { responsableDe } from "../responsables";
 import { armarRenglones, esUrgente, type ItemCompra, type RenglonCalculado } from "./compra";
 import { esSiempre, lunesDe } from "./conteo";
+import { refCompra } from "./mensaje";
 import { demandaSinCargar, type FaltanteCorto, type MotivoFaltante } from "./faltantes";
 import { resumenFinal, textosDeRespaldo, type DemandaSinCargar, type RenglonParaRedactar } from "./prompt";
 import { redactorDeCompras, type RedactarCompra } from "./redactor";
@@ -42,16 +43,8 @@ const MAX_FALTANTES_SEMANA = 20;
 /** Tiempo para Claude si el cron no pasa su plazo. */
 const PLAZO_REDACCION_MS = 120_000;
 
+/** Una propuesta abierta (vencida o no): frena otra y sus productos no se vuelven a proponer. */
 export const ESTADOS_ABIERTOS = ["PENDIENTE_SABI", "PENDIENTE_DANIEL"] as const;
-
-/**
- * Las propuestas abiertas que frenan otra (y cuyos productos no se vuelven a proponer): la que tiene
- * Sabi y la que tiene Daniel sin vencer. La de Daniel ya vencida no frena: se le recuerda una vez y
- * después queda VENCIDA (`seguirComprasDeDaniel`), y mientras tanto la urgente tiene que poder salir.
- */
-export function abiertaQueFrena(ahora: Date) {
-  return { OR: [{ estado: "PENDIENTE_SABI" }, { estado: "PENDIENTE_DANIEL", venceEn: { gt: ahora } }] };
-}
 /** La compra ya se hizo (o llegó): un faltante anterior quedó resuelto. */
 const ESTADOS_COMPRADO = ["PEDIDO", "RECIBIDO"];
 const FUERZA_FALTANTE: Record<MotivoFaltante, number> = { AGOTADO: 3, PEDIDO_SIN_STOCK: 2, POCO: 1 };
@@ -98,7 +91,8 @@ type Contexto = {
   proveedores: Map<string, string>;
 };
 
-async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise<Contexto> {
+/** `liberadas`: propuestas abiertas que se van a cerrar (la de Daniel vencida, antes de la urgente): sus productos no cuentan. */
+async function armarContexto(ws: string, ahora: Date, hayAnio: boolean, liberadas: string[] = []): Promise<Contexto> {
   const productos = await prisma.product.findMany({
     where: { workspaceId: ws, isActive: true, tracksStock: true },
     orderBy: { name: "asc" },
@@ -120,7 +114,10 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
     }),
     // Lo que ya está en una propuesta sin resolver no se propone otra vez.
     prisma.fotofficePropuestaCompraRenglon.findMany({
-      where: { propuesta: { workspaceId: ws, ...abiertaQueFrena(ahora) } },
+      where: {
+        propuesta: { workspaceId: ws, estado: { in: [...ESTADOS_ABIERTOS] } },
+        ...(liberadas.length ? { propuestaId: { notIn: liberadas } } : {}),
+      },
       select: { productId: true },
     }),
   ]);
@@ -297,25 +294,35 @@ export async function prepararPropuestaCompra(ws: string, ahora: Date, deps: Dep
   if ((await responsableVigente(ws, "STOCK")) === null) return nada;
   const semana = lunesDe(ahora);
 
-  const [semanal, abierta, conteo] = await Promise.all([
+  const [semanal, abiertas, conteo] = await Promise.all([
     prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, semana, urgente: false }, select: { id: true } }),
-    prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, ...abiertaQueFrena(ahora) }, select: { id: true } }),
+    prisma.fotofficePropuestaCompra.findMany({ where: { workspaceId: ws, estado: { in: [...ESTADOS_ABIERTOS] } }, select: { id: true, estado: true, venceEn: true } }),
     prisma.fotofficeConteoStock.findFirst({ where: { workspaceId: ws, semana }, select: { estado: true } }),
   ]);
+  // La de Daniel ya vencida es la única abierta que la urgente puede cerrar (la pasa a VENCIDA antes de crearse).
+  const vencidaDeDaniel = (a: (typeof abiertas)[number]) => a.estado === "PENDIENTE_DANIEL" && a.venceEn.getTime() <= ahora.getTime();
+  const liberables = abiertas.every(vencidaDeDaniel) ? abiertas.map((a) => a.id) : [];
+  const frenaLaUrgente = abiertas.length > 0 && liberables.length === 0;
   const momento = tocaLaSemanal(ahora, conteo?.estado === "HECHO");
   const intentarSemanal = !semanal && momento.toca;
   // La urgente sólo si no hay otra abierta (la semanal recién armada ya lleva lo urgente primero).
-  if (!intentarSemanal && abierta) return nada;
+  if (!intentarSemanal && frenaLaUrgente) return nada;
 
   const hayAnio = await hayUnAnioDeHistorial(ws, ahora);
-  const contexto = await armarContexto(ws, ahora, hayAnio);
-  const candidatos = contexto.items.filter((i) => !contexto.yaPedidos.has(i.productId));
+  // La semanal deja afuera lo de toda propuesta abierta, vencida o no.
+  let contexto = await armarContexto(ws, ahora, hayAnio);
+  let candidatos = contexto.items.filter((i) => !contexto.yaPedidos.has(i.productId));
 
   let urgente = false;
   let renglones = intentarSemanal ? armarRenglones(candidatos, hayAnio) : [];
   if (renglones.length === 0) {
-    if (abierta) return nada;
+    if (frenaLaUrgente) return nada;
     urgente = true;
+    if (liberables.length > 0) {
+      // Los productos de la de Daniel vencida quedan libres: se cierra antes de crear la urgente.
+      contexto = await armarContexto(ws, ahora, hayAnio, liberables);
+      candidatos = contexto.items.filter((i) => !contexto.yaPedidos.has(i.productId));
+    }
     renglones = armarRenglones(candidatos.filter(esUrgente), hayAnio);
   }
   if (renglones.length === 0) return nada;
@@ -323,6 +330,19 @@ export async function prepararPropuestaCompra(ws: string, ahora: Date, deps: Dep
 
   // Si ya existe la urgente de esta semana, no se llama a Claude para nada.
   if (urgente && (await prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, semana, urgente: true }, select: { id: true } }))) return nada;
+
+  // Nunca dos propuestas abiertas con el mismo producto: la de Daniel vencida pasa a VENCIDA (sin tocar sus renglones).
+  if (urgente && liberables.length > 0) {
+    for (const id of liberables) {
+      const u = await prisma.fotofficePropuestaCompra.updateMany({
+        where: { id, workspaceId: ws, estado: "PENDIENTE_DANIEL", venceEn: { lte: ahora } },
+        data: { estado: "VENCIDA", resueltaEn: ahora },
+      });
+      // La resolvió alguien recién (o le dieron otro plazo): se vuelve a mirar en la próxima corrida.
+      if (u.count === 0) return nada;
+      await sacarBotonesAnotados("STOCK", refCompra(id), [], deps.telegram);
+    }
+  }
 
   const nombres = new Map(contexto.items.map((i) => [i.productId, i.nombre]));
   const eventos = await eventosProximos(ws, ahora);

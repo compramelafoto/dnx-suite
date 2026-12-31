@@ -189,9 +189,28 @@ describe("prepararPropuestaCompra: urgente", () => {
   it("una en manos de Daniel ya vencida no frena la urgente, y sus productos se pueden volver a proponer", async () => {
     B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(LUNES.getTime() - 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
     B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "kodak", cantidad: 640 });
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "compra:vieja", chatId: "555", messageId: 60, tipo: "PROPUESTA" });
     expect(await S.prepararPropuestaCompra(WS, LUNES, deps())).toEqual({ creada: true, urgente: true });
+    expect(api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => l.cuerpo.message_id)).toEqual([60]);
     const p = propuestas().find((x) => x.id !== "vieja")!;
     expect(renglonesDe(p.id).map((r) => r.productId)).toContain("kodak");
+    // Antes de crear la urgente, la vieja quedó VENCIDA (sus renglones, como estaban): nunca dos abiertas con Kodak.
+    expect(propuestas().find((x) => x.id === "vieja")).toMatchObject({ estado: "VENCIDA", resueltaEn: LUNES });
+    expect(renglonesDe("vieja").map((r) => r.estado ?? "PROPUESTO")).toEqual(["PROPUESTO"]);
+  });
+
+  it("si no sale la urgente, la de Daniel vencida no se toca", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: true, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(LUNES.getTime() - 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompra", { id: "esta", workspaceId: WS, semana: SEMANA, urgente: true, estado: "DESCARTADA", resumen: "", venceEn: LUNES, creadaEn: LUNES });
+    expect((await S.prepararPropuestaCompra(WS, LUNES, deps())).creada).toBe(false);
+    expect(propuestas().find((x) => x.id === "vieja")!.estado).toBe("PENDIENTE_DANIEL");
+  });
+
+  it("con otra abierta en manos de Sabi, la de Daniel vencida no se cierra ni sale la urgente", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(LUNES.getTime() - 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompra", { id: "sabi", workspaceId: WS, semana: dia("2026-12-21"), urgente: true, estado: "PENDIENTE_SABI", resumen: "", venceEn: new Date(LUNES.getTime() + 3_600_000), creadaEn: ar("2026-12-22T12:30:00") });
+    expect((await S.prepararPropuestaCompra(WS, LUNES, deps())).creada).toBe(false);
+    expect(propuestas().find((x) => x.id === "vieja")!.estado).toBe("PENDIENTE_DANIEL");
   });
 
   it("una VENCIDA no frena la urgente", async () => {
@@ -220,6 +239,15 @@ describe("prepararPropuestaCompra: lo que ya está en una propuesta abierta", ()
     expect(await S.prepararPropuestaCompra(WS, MARTES_1230, deps())).toEqual({ creada: true, urgente: false });
     const p = propuestas().find((x) => x.id !== "pasada")!;
     expect(renglonesDe(p.id).map((r) => r.productId)).toEqual(["sobres"]);
+  });
+
+  it("con la de Daniel ya vencida con Kodak, la semanal igual deja Kodak afuera (y no la cierra)", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "pasada", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(MARTES_1230.getTime() - 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "pasada", productId: "kodak", cantidad: 640 });
+    expect(await S.prepararPropuestaCompra(WS, MARTES_1230, deps())).toEqual({ creada: true, urgente: false });
+    const p = propuestas().find((x) => x.id !== "pasada")!;
+    expect(renglonesDe(p.id).map((r) => r.productId)).toEqual(["sobres"]);
+    expect(propuestas().find((x) => x.id === "pasada")!.estado).toBe("PENDIENTE_DANIEL");
   });
 
   it("con una urgente abierta con Kodak, la semanal la deja afuera", async () => {

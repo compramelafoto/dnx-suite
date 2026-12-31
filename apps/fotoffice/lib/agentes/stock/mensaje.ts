@@ -64,23 +64,39 @@ export const PORQUE_DE_SABI = "Lo agregó Sabi";
 /** Cómo se compra el producto: cuántas unidades de stock trae cada unidad de compra («kit»). */
 export type PresentacionCompra = { unidadesPorCompra?: number | null; unidadCompra?: string | null };
 
-/** «1,5» o «2»: las unidades de compra, con un decimal si no es exacto. */
-function enUnidadesDeCompra(cantidad: number, porCompra: number): string {
+const PLURALES: Record<string, string> = { kit: "kits", paquete: "paquetes", caja: "cajas" };
+
+/**
+ * «kit» → «kits», «rollo» → «rollos», «sobre» → «sobres», «pack» → «packes» (regla simple: «s» si
+ * termina en vocal, «es» si no). Sólo la primera palabra: «paquete de 100» → «paquetes de 100».
+ */
+export function pluralUnidadCompra(rotulo: string): string {
+  const [primera = "", ...resto] = rotulo.split(" ");
+  const conocido = PLURALES[primera.toLowerCase()];
+  let plural: string;
+  if (!conocido) plural = /[aeiouáéíóú]$/i.test(primera) ? `${primera}s` : `${primera}es`;
+  // «Kit» → «Kits»: se respeta la mayúscula inicial.
+  else plural = primera === primera.toLowerCase() ? conocido : conocido.charAt(0).toUpperCase() + conocido.slice(1);
+  return [plural, ...resto].join(" ");
+}
+
+/** «1,5 kits» o «1 kit»: las unidades de compra, con un decimal si no es exacto. */
+function enUnidadesDeCompra(cantidad: number, porCompra: number, rotulo: string): string {
   const n = Math.round((cantidad / porCompra) * 10) / 10;
-  return String(n).replace(".", ",");
+  return `${String(n).replace(".", ",")} ${n === 1 ? rotulo : pluralUnidadCompra(rotulo)}`;
 }
 
 /**
  * «1 unidad», «640 unidades» (siempre en unidades de stock). Si el producto se compra por kit o
  * paquete (`unidadesPorCompra` mayor que 1 y un rótulo), lo agrega entre paréntesis:
- * «640 unidades (1 kit)», «960 unidades (1,5 kit)».
+ * «640 unidades (1 kit)», «960 unidades (1,5 kits)».
  */
 export function cantidadConUnidad(cantidad: number, presentacion: PresentacionCompra = {}): string {
   const base = `${cantidad} ${cantidad === 1 ? "unidad" : "unidades"}`;
   const porCompra = presentacion.unidadesPorCompra ?? null;
   const rotulo = presentacion.unidadCompra?.trim();
   if (porCompra === null || !Number.isFinite(porCompra) || porCompra <= 1 || !rotulo) return base;
-  return `${base} (${enUnidadesDeCompra(cantidad, porCompra)} ${rotulo})`;
+  return `${base} (${enUnidadesDeCompra(cantidad, porCompra, rotulo)})`;
 }
 
 export type RenglonParaTotal = { cantidad: number; costoArs: number | null; estado?: string };
