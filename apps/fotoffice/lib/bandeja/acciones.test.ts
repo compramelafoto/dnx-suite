@@ -8,6 +8,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: vi.fn(async () => true) }));
+
 const A = await import("./acciones");
 const { atiendeElBot, esDisponible, estadoVisible } = await import("./reglas");
 const { aEstado } = A;
@@ -115,7 +117,7 @@ describe("pausarDesdeElSistema", () => {
   it("chat del bot: el bot se pausa las horas de la conexión, sin asignar a nadie, y queda la nota", async () => {
     B.agregar("fotofficeWaConexion", { ...conexionReal, pausaBotHoras: 6 });
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
     pausaDe(6);
     expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami. El bot vuelve a atender en 6 h."]]);
@@ -123,14 +125,14 @@ describe("pausarDesdeElSistema", () => {
 
   it("sin conexión guardada: usa la pausa por omisión (4 h)", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Daniel");
+    await A.pausarDesdeElSistema("w1", id, "Daniel", "COBRANZA");
     pausaDe(4);
     expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel. El bot vuelve a atender en 4 h."]);
   });
 
   it("vencida la pausa, el bot vuelve a atender solo", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     const chat = chats()[0]!;
     const { atiendeElBot } = await import("./reglas");
     const estado = { estado: chat.estado, asignadoUserId: chat.asignadoUserId, botPausadoHasta: chat.botPausadoHasta, ultimoEntranteEn: null, botExcluido: false } as Parameters<typeof atiendeElBot>[0];
@@ -140,27 +142,42 @@ describe("pausarDesdeElSistema", () => {
 
   it("chat cerrado: se reabre en pausa", async () => {
     const { id } = await chatNuevo({ estado: "RESUELTO" });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
   });
 
   it("chat que ya atiende una persona: no se toca, sólo queda la nota", async () => {
     const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, botPausadoHasta: null });
     expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Cami"]);
   });
 
   it("consulta de evento en Disponibles: no se pausa, pero queda la nota del reclamo", async () => {
     const { id } = await chatNuevo({ motivoPase: "EVENTO", estado: "BOT", asignadoUserId: null });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
     expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami"]]);
   });
 
+  it("seguimiento de consulta: la misma pausa, con la nota del seguimiento", async () => {
+    const { id } = await chatNuevo();
+    await A.pausarDesdeElSistema("w1", id, "Sabi", "SEGUIMIENTO");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+    pausaDe(4);
+    expect(mensajes().map((m) => m.texto)).toEqual(["Seguimiento enviado por Sabi. El bot vuelve a atender en 4 h."]);
+  });
+
+  it("seguimiento en un chat que ya atiende una persona: sólo la nota", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
+    await A.pausarDesdeElSistema("w1", id, "Sabi", "SEGUIMIENTO");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, botPausadoHasta: null });
+    expect(mensajes().map((m) => m.texto)).toEqual(["Seguimiento enviado por Sabi"]);
+  });
+
   it("chat de otro espacio: no lo toca", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w2", id, "Cami");
+    await A.pausarDesdeElSistema("w2", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
     expect(mensajes()).toHaveLength(0);
   });
@@ -756,5 +773,105 @@ describe("consultas de eventos Disponibles", () => {
     const enviar = vi.fn(async () => { throw new Error("sin red"); });
     expect(await A.responder(CAMI, id, "Hola", "tok-f2", { ...deps, enviar })).toMatchObject({ ok: false });
     expect(chats()[0]).toMatchObject({ asignadoUserId: 5, vendedorUserId: 5, tomadoEn: AHORA, liberarSiSinRespuestaEn: new Date(AHORA.getTime() + 24 * 3_600_000) });
+  });
+
+  describe("la dueña de la consulta", () => {
+    const consulta = (leadId: string, vendedoraUserId: number | null, createdAt: Date) => {
+      B.agregar("serviceSalesLead", { id: leadId, workspaceId: "w1", status: "QUOTED" });
+      B.agregar("fotofficeConsulta", { id: `consulta-${leadId}`, workspaceId: "w1", leadId, clientId: "c1", vendedoraUserId, createdAt });
+    };
+    const duenas = () => Object.fromEntries(B.datos.fotofficeConsulta.map((c) => [c.leadId, c.vendedoraUserId]));
+    beforeEach(() => {
+      B.agregar("workspaceMembership", { workspaceId: "w1", userId: 1, role: "WORKSPACE_OWNER" });
+      B.agregar("workspaceMembership", { workspaceId: "w1", userId: 5, role: "STAFF" });
+      B.agregar("client", { id: "c1", workspaceId: "w1", firstName: "Lu" });
+      consulta("vieja", null, hace(100));
+      consulta("nueva", null, hace(2));
+      B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "nueva", status: "ENVIADO", vendedorUserId: null, ownerUserId: 9 });
+    });
+
+    it("tomar una disponible deja como dueña de la consulta abierta más reciente a quien tomó", async () => {
+      const { id } = await disponible({ clientId: "c1" });
+      expect(await A.tomar(CAMI, id, deps)).toMatchObject({ ok: true });
+      expect(duenas()).toEqual({ vieja: null, nueva: 5 });
+    });
+
+    it("responderle a una disponible también la deja como dueña", async () => {
+      const { id } = await disponible({ clientId: "c1" });
+      expect(await A.responder(CAMI, id, "Hola!", "tok-du1", deps)).toMatchObject({ ok: true });
+      expect(duenas()).toEqual({ vieja: null, nueva: 5 });
+    });
+
+    it("el dueño del espacio toma el chat pero no queda como dueña de la consulta", async () => {
+      const { id } = await disponible({ clientId: "c1" });
+      expect(await A.tomar(DUENO, id, deps)).toMatchObject({ ok: true });
+      expect(duenas()).toEqual({ vieja: null, nueva: null });
+    });
+
+    it("soltar deja la consulta sin dueña y sus presupuestos sin vendedora", async () => {
+      const { id } = await disponible({ clientId: "c1" });
+      await A.tomar(CAMI, id, deps);
+      expect(await A.soltar(CAMI, id, deps)).toMatchObject({ ok: true });
+      expect(duenas()).toEqual({ vieja: null, nueva: null });
+      expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null });
+    });
+
+    describe("la consulta ya tiene otra dueña", () => {
+      const conDuena = async () => {
+        B.agregar("user", { id: 2, name: "Ana" });
+        B.datos.fotofficeConsulta.find((c) => c.leadId === "nueva")!.vendedoraUserId = 2;
+        return disponible({ clientId: "c1" });
+      };
+      const sinCambios = (antes: unknown) => {
+        expect(chats()[0]).toEqual(antes);
+        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+        expect(duenas()).toEqual({ vieja: null, nueva: 2 });
+        expect(mensajes()).toHaveLength(0);
+      };
+      const rechazo = { ok: false, error: "Esta consulta ya la tiene Ana." };
+
+      it("tomar se rechaza y no cambia nada", async () => {
+        const { id } = await conDuena();
+        const antes = { ...chats()[0] };
+        expect(await A.tomar(CAMI, id, deps)).toEqual(rechazo);
+        sinCambios(antes);
+      });
+
+      it("tampoco se la queda respondiendo: no sale el mensaje", async () => {
+        const { id } = await conDuena();
+        const antes = { ...chats()[0] };
+        const enviar = vi.fn();
+        expect(await A.responder(CAMI, id, "Hola", "tok-x1", { ...deps, enviar })).toEqual(rechazo);
+        expect(enviar).not.toHaveBeenCalled();
+        sinCambios(antes);
+      });
+
+      it("el dueño del espacio le puede escribir, sin tomarla", async () => {
+        const { id } = await conDuena();
+        expect(await A.responder(DUENO, id, "Te ayudo", "tok-x2", deps)).toMatchObject({ ok: true });
+        // Queda a su cargo (el bot no le contesta encima) y sale de Disponibles, sin venta.
+        expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 1, motivoPase: null });
+        expect(chats()[0].vendedorUserId ?? null).toBeNull();
+        expect(chats()[0].tomadoEn ?? null).toBeNull();
+        expect(atiendeElBot(aEstado(chats()[0] as never), AHORA)).toBe(false);
+        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+        expect(duenas()).toEqual({ vieja: null, nueva: 2 });
+      });
+
+      it("la dueña sí puede tomar su chat", async () => {
+        const { id } = await conDuena();
+        B.datos.fotofficeConsulta.find((c) => c.leadId === "nueva")!.vendedoraUserId = 5;
+        expect(await A.tomar(CAMI, id, deps)).toMatchObject({ ok: true });
+        expect(chats()[0]).toMatchObject({ asignadoUserId: 5 });
+      });
+    });
+
+    it("soltar no le saca la consulta a otra dueña", async () => {
+      const { id } = await disponible({ clientId: "c1" });
+      await A.tomar(CAMI, id, deps);
+      B.datos.fotofficeConsulta.find((c) => c.leadId === "nueva")!.vendedoraUserId = 2;
+      expect(await A.soltar(CAMI, id, deps)).toMatchObject({ ok: true });
+      expect(duenas()).toEqual({ vieja: null, nueva: 2 });
+    });
   });
 });

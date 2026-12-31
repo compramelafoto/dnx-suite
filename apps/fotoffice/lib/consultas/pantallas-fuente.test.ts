@@ -147,3 +147,14 @@ describe("páginas", () => {
     expect(leer("components", "captacion", "armazon.tsx")).toContain('href="/consultas/nueva"');
   });
 });
+
+describe("Disponibles de Consultas", () => {
+  it("las acciones son «use server», sólo exportan funciones async y piden «operar»", () => {
+    const fuente = leer("app", "(shell)", "consultas", "disponibles", "acciones.ts");
+    expect(fuente.startsWith('"use server";')).toBe(true);
+    expect([...fuente.matchAll(/^export\s+(?!async function)(\S+)/gm)]).toEqual([]);
+    const guarda = fuente.indexOf('await contextoDeConsultas("operar")');
+    expect(guarda).toBeGreaterThan(0);
+    expect(fuente.indexOf("await accion(")).toBeGreaterThan(guarda);
+  });
+});

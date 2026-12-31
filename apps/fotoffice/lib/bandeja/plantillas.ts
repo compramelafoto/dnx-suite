@@ -4,6 +4,10 @@ import { leerTokenWhatsapp } from "@/lib/integrations/whatsapp/credentials";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
 import {
   alEscribirDesdePanel,
+  esDuenoOAdministrador,
+  rechazoPorDuena,
+  type ChatFila,
+  puedeQuedarseConLaConsulta,
   apagarPlazoAlEnviar,
   canalDe,
   chatBloqueado,
@@ -176,6 +180,9 @@ export async function enviarPlantillaDesdePanel(
   const previo = (chat: string) =>
     prisma.fotofficeWaMensaje.findFirst({ where: { chatId: chat, workspaceId: ctx.workspaceId, clientToken }, select: { id: true, estadoEnvio: true, errorCodigo: true } });
 
+  const antes = (await prisma.fotofficeWaChat.findFirst({ where: { id: chatId, workspaceId: ctx.workspaceId } }).catch(() => null)) as ChatFila | null;
+  const comoDuena = await puedeQuedarseConLaConsulta(ctx.workspaceId, antes, userId);
+
   let guardado: { mensajeId: string; waId: string; apagarPlazo: boolean };
   try {
     type Paso = { ok: false; error: string } | ConsultaAjena | { ok: true; repetido: RespuestaEnviada } | { ok: true; mensajeId: string; waId: string; apagarPlazo: boolean };
@@ -187,7 +194,7 @@ export async function enviarPlantillaDesdePanel(
       if (repetido) return { ok: true, repetido: { mensajeId: repetido.id, estadoEnvio: repetido.estadoEnvio } };
       const ajena = consultaAjena(ctx, chat, userId);
       if (ajena) return ajena;
-      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora);
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora, comoDuena, esDuenoOAdministrador(ctx));
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId, autorLabel: ctx.userLabel,
@@ -209,6 +216,8 @@ export async function enviarPlantillaDesdePanel(
     if ("repetido" in r) return { ok: true, ...r.repetido };
     guardado = r;
   } catch (e) {
+    const rechazo = await rechazoPorDuena(e);
+    if (rechazo) return rechazo;
     if ((e as { code?: unknown } | null)?.code === "P2002") {
       const ganador = await previo(chatId).catch(() => null);
       if (ganador) return { ok: true, mensajeId: ganador.id, estadoEnvio: ganador.estadoEnvio };

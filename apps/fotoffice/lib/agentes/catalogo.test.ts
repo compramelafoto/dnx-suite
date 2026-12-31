@@ -7,6 +7,7 @@ describe("agenteDelBoton", () => {
     expect(agenteDelBoton("ve:a:x")).toBe("VENDEDOR");
     expect(agenteDelBoton("sa:a:x")).toBe("SALUDOS");
     expect(agenteDelBoton("co:a:abc")).toBe("COBRANZAS");
+    expect(agenteDelBoton("sc:a:abc")).toBe("SEGUIMIENTO");
   });
 
   it("devuelve null si el botón no es de un agente o no hay dato", () => {
@@ -18,8 +19,8 @@ describe("agenteDelBoton", () => {
 });
 
 describe("catálogo de agentes", () => {
-  it("tiene los cuatro, cada uno con un prefijo de botón distinto", () => {
-    expect([...AGENTES]).toEqual(["PERIODISTA", "VENDEDOR", "SALUDOS", "COBRANZAS"]);
+  it("tiene los cinco, cada uno con un prefijo de botón distinto", () => {
+    expect([...AGENTES]).toEqual(["PERIODISTA", "VENDEDOR", "SALUDOS", "COBRANZAS", "SEGUIMIENTO"]);
     const prefijos = AGENTES.map((a) => INFO_AGENTE[a].prefijoBoton);
     expect(new Set(prefijos).size).toBe(AGENTES.length);
   });
@@ -30,7 +31,9 @@ describe("catálogo de agentes", () => {
       VENDEDOR: { nombre: "Vendedor (correos a contactos)", plazoHorasPorOmision: 48, prefijoBoton: "ve" },
       SALUDOS: { nombre: "Saludos (aniversarios y cumpleaños)", plazoHorasPorOmision: null, prefijoBoton: "sa" },
       COBRANZAS: { nombre: "Cobranzas (cuotas vencidas)", plazoHorasPorOmision: 48, prefijoBoton: "co" },
+      SEGUIMIENTO: { nombre: "Seguimiento de consultas", plazoHorasPorOmision: 48, prefijoBoton: "sc" },
     });
+    expect(INFO_AGENTE.SEGUIMIENTO).toEqual({ nombre: "Seguimiento de consultas", plazoHorasPorOmision: 48, prefijoBoton: "sc" });
     expect(INFO_AGENTE.COBRANZAS).toEqual({ nombre: "Cobranzas (cuotas vencidas)", plazoHorasPorOmision: 48, prefijoBoton: "co" });
   });
 });

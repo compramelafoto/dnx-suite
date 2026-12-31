@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/page-header";
 export const PESTANAS_CAPTACION = [
   { clave: "tablero", texto: "Tablero", href: "/consultas" },
   { clave: "lista", texto: "Lista", href: "/consultas/lista" },
+  { clave: "disponibles", texto: "Disponibles", href: "/consultas/disponibles" },
   { clave: "informe", texto: "Informe", href: "/consultas/informe" },
 ] as const;
 export type PestanaCaptacion = (typeof PESTANAS_CAPTACION)[number]["clave"];

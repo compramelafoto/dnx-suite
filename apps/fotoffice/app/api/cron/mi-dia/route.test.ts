@@ -9,8 +9,10 @@ const H = vi.hoisted(() => ({
   enlaces: vi.fn(),
   saludos: vi.fn(),
   cobranzas: vi.fn(),
+  seguimientos: vi.fn(),
   vencidas: vi.fn(),
   tarjetas: vi.fn(),
+  resumen: vi.fn(),
   url: "https://fotoffice.test",
 }));
 vi.mock("@/lib/app-url", () => ({ appUrl: () => H.url }));
@@ -21,6 +23,9 @@ vi.mock("@/lib/mi-dia/telegram", () => ({ enviarResumenes: H.enviar }));
 vi.mock("@/lib/turnos/enviar-enlaces", () => ({ enviarEnlacesParaAgendar: H.enlaces }));
 vi.mock("@/lib/agentes/saludos/preparar", () => ({ prepararSaludos: H.saludos }));
 vi.mock("@/lib/agentes/cobranzas/preparar", () => ({ prepararCobranzas: H.cobranzas }));
+vi.mock("@/lib/agentes/seguimiento/preparar", () => ({ prepararSeguimientos: H.seguimientos }));
+vi.mock("@/lib/agentes/seguimiento/resumen", () => ({ mandarResumenSemanal: H.resumen }));
+vi.mock("@/lib/agentes/espacio", () => ({ espacioDeLosAgentes: () => "ws-2" }));
 vi.mock("@/lib/agentes/vencidas", () => ({ avisarVencidas: H.vencidas }));
 
 vi.mock("@/lib/tarjetas/armar", () => ({ armarPendientes: H.tarjetas }));
@@ -42,7 +47,9 @@ beforeEach(() => {
   H.enlaces.mockReset().mockResolvedValue({ enviados: 0, fallidos: 0 });
   H.saludos.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0 });
   H.cobranzas.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0, avisos: 0 });
+  H.seguimientos.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0 });
   H.vencidas.mockReset().mockResolvedValue({ avisadas: 0 });
+  H.resumen.mockReset().mockResolvedValue(false);
 });
 
 describe("cron de «Mi día»", () => {
@@ -66,7 +73,7 @@ describe("cron de «Mi día»", () => {
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
     expect(orden).toEqual(["sync ws-1", "enviar ws-1", "sync ws-2", "enviar ws-2"]);
-    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, vencidas: 0, tarjetas: 0, errores: 0 });
+    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 });
   });
 
   it("prepara los saludos de cada espacio encendido antes de los resúmenes y los suma; si falla, sigue", async () => {
@@ -79,7 +86,7 @@ describe("cron de «Mi día»", () => {
     });
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
-    expect(H.saludos).toHaveBeenCalledWith("ws-1", expect.any(Date));
+    expect(H.saludos).toHaveBeenCalledWith("ws-1", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["saludos ws-1", "enviar ws-1", "saludos ws-2", "enviar ws-2"]);
     expect(r).toMatchObject({ saludos: 2, fallidos: 1, enviados: 2, errores: 1 });
     log.mockRestore();
@@ -96,10 +103,54 @@ describe("cron de «Mi día»", () => {
     });
     H.vencidas.mockImplementation(async (ws: string) => (orden.push(`vencidas ${ws}`), { avisadas: 0 }));
     const r = await (await R.GET(req())).json();
-    expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["saludos ws-1", "cobranzas ws-1", "vencidas ws-1", "saludos ws-2", "cobranzas ws-2", "vencidas ws-2"]);
     expect(r).toMatchObject({ cobranzas: 3, fallidos: 1, enviados: 2, errores: 1 });
     log.mockRestore();
+  });
+
+  it("prepara los seguimientos de cada espacio después de las cobranzas y los suma; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.cobranzas.mockImplementation(async (ws: string) => (orden.push(`cobranzas ${ws}`), { preparados: 0, fallidos: 0, avisos: 0 }));
+    H.seguimientos.mockImplementation(async (ws: string) => {
+      orden.push(`seguimientos ${ws}`);
+      if (ws === "ws-1") throw new Error("sin Claude");
+      return { preparados: 4, fallidos: 1 };
+    });
+    H.vencidas.mockImplementation(async (ws: string) => (orden.push(`vencidas ${ws}`), { avisadas: 0 }));
+    const r = await (await R.GET(req())).json();
+    expect(H.seguimientos).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "vencidas ws-1", "cobranzas ws-2", "seguimientos ws-2", "vencidas ws-2"]);
+    expect(r).toMatchObject({ seguimientos: 4, fallidos: 1, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("manda el resumen semanal sólo en el espacio de los agentes, después de los seguimientos; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.seguimientos.mockImplementation(async (ws: string) => (orden.push(`seguimientos ${ws}`), { preparados: 0, fallidos: 0 }));
+    H.resumen.mockImplementation(async (ws: string) => (orden.push(`resumen ${ws}`), true));
+    expect(await (await R.GET(req())).json()).toMatchObject({ resumenes: 1, errores: 0 });
+    expect(orden).toEqual(["seguimientos ws-1", "seguimientos ws-2", "resumen ws-2"]);
+    expect(H.resumen).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    H.resumen.mockRejectedValue(new Error("x"));
+    expect(await (await R.GET(req())).json()).toMatchObject({ resumenes: 0, errores: 1, enviados: 2 });
+    log.mockRestore();
+  });
+
+  it("los tres agentes comparten el plazo de la corrida: 300 s desde que empezó", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-22T12:00:00.000Z") });
+    H.sincronizar.mockImplementation(async () => {
+      vi.advanceTimersByTime(100_000);
+      return { creadas: 0, movidas: 0 };
+    });
+    await R.GET(req());
+    const limite = new Date("2026-12-22T12:05:00.000Z").getTime();
+    for (const agente of [H.saludos, H.cobranzas, H.seguimientos]) {
+      expect(agente.mock.calls.map((c) => c[2])).toEqual([{ limite }, { limite }]);
+    }
+    vi.useRealTimers();
   });
 
   it("avisa lo vencido de cada espacio después de los saludos y lo cuenta; si falla, sigue", async () => {

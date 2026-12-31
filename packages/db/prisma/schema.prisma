@@ -8017,6 +8017,7 @@ model Workspace {
   fotofficeAgentesMensajes       FotofficeAgenteMensaje[]
   fotofficeSaludos               FotofficeSaludo[]
   fotofficeCobranzas             FotofficeCobranza[]
+  fotofficeSeguimientos          FotofficeSeguimiento[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -22124,6 +22125,8 @@ model FotofficeConsulta {
   guests            Int?
   partnerOneName    String?
   partnerTwoName    String?
+  /// La dueña de la consulta: quien la vende y cobra la comisión (agente de Seguimiento). Sin FK.
+  vendedoraUserId   Int?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -22139,6 +22142,7 @@ model FotofficeConsulta {
   @@index([workspaceId, categoryId])
   @@index([workspaceId, originId])
   @@index([workspaceId, eventStartsAt])
+  @@index([workspaceId, vendedoraUserId])
 }
 
 /// Categoría de consulta de una organización. group: BODA | EVENTO | TRABAJO_CON_FECHA | TRABAJO_SIN_FECHA (CHECK en el SQL).
@@ -22487,6 +22491,7 @@ model FotofficePresupuesto {
   acceptedVersion FotofficePresupuestoVersion?  @relation("FotofficePresupuestoAceptado", fields: [acceptedVersionId], references: [id], onDelete: SetNull)
   versions        FotofficePresupuestoVersion[] @relation("FotofficePresupuestoVersiones")
   pedido          FotofficePedido?
+  seguimientos    FotofficeSeguimiento[]
 
   @@index([workspaceId, status])
   @@index([workspaceId, consultaLeadId])
@@ -31923,6 +31928,40 @@ model FotofficeCobranza {
 
   @@unique([pedidoId, vencimientoBase, paso])
   @@index([workspaceId, estado])
+}
+
+/// El seguimiento propuesto para una consulta con un presupuesto sin respuesta (agente de Seguimiento).
+model FotofficeSeguimiento {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  consultaLeadId      String
+  presupuestoId       String
+  versionId           String
+  duenaUserId         Int
+  /// 1 seguimiento | 2 segundo seguimiento | 3 ¿perdida?
+  paso                Int
+  /// TEXTO | PLANTILLA | CORREO | COPIA (cómo salió; null mientras no salió o en el paso 3)
+  via                 String?
+  texto               String    @default("")
+  /// PENDIENTE | ENVIADA | DESCARTADA | PERDIDA | POSPUESTA | YA_NO_HACE_FALTA | VENCIDA
+  estado              String    @default("PENDIENTE")
+  error               String?
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  /// Día argentino de creación: con versionId y paso evita dos propuestas iguales el mismo día.
+  dia                 DateTime  @db.Date
+  venceEn             DateTime
+  creadaEn            DateTime  @default(now())
+  resueltaEn          DateTime?
+  /// User.id, sin relación.
+  resueltaPor         Int?
+
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  presupuesto FotofficePresupuesto @relation(fields: [presupuestoId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, paso, dia])
+  @@index([workspaceId, estado])
+  @@index([workspaceId, consultaLeadId])
 }
 
 /// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.

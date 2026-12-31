@@ -51,8 +51,10 @@ export async function noAplicaDesdeMiDia(id: string): Promise<Resultado> {
   return resolver(id, "no_aplica");
 }
 
-const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO", "COBRANZA"];
+const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO", "COBRANZA", "SEGUIMIENTO"];
 const ACCIONES_DE_APROBACION = ["APROBAR", "CORREGIR", "DESCARTAR"];
+/** Sólo para Seguimiento de consultas (paso 3). */
+const ACCIONES_DE_SEGUIMIENTO = ["POSPONER", "PERDIDA"];
 const MAX_PEDIDO = 2000;
 
 function pedidoValido(p: PedidoAprobacion): boolean {
@@ -60,7 +62,8 @@ function pedidoValido(p: PedidoAprobacion): boolean {
     !!p &&
     AGENTES.includes(p.agente) &&
     TIPOS_DE_APROBACION.includes(p.tipo) &&
-    ACCIONES_DE_APROBACION.includes(p.accion) &&
+    (ACCIONES_DE_APROBACION.includes(p.accion) || (p.tipo === "SEGUIMIENTO" && ACCIONES_DE_SEGUIMIENTO.includes(p.accion))) &&
+    (p.motivoId === undefined || idValido(p.motivoId)) &&
     idValido(p.id) &&
     (p.pedido === undefined || (typeof p.pedido === "string" && p.pedido.length <= MAX_PEDIDO))
   );
@@ -77,10 +80,10 @@ export async function resolverDesdeMiDia(p: PedidoAprobacion): Promise<Resultado
   if (!(await miDiaEncendido(ctx.workspaceId))) return { ok: false, texto: APAGADO.error };
   try {
     const { respaldoUserId } = await leerAjustesMiDia(ctx.workspaceId);
-    const { agente, tipo, id, accion, pedido } = p;
+    const { agente, tipo, id, accion, pedido, motivoId } = p;
     const r = await resolverAprobacion(
       { workspaceId: ctx.workspaceId, userId: ctx.userId, respaldoUserId },
-      { agente, tipo, id, accion, pedido },
+      { agente, tipo, id, accion, pedido, ...(motivoId === undefined ? {} : { motivoId }) },
       new Date(),
     );
     // También si no salió: lo que se mostraba puede haber quedado viejo.

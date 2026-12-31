@@ -9,11 +9,12 @@ import type { ResultadoPropuestaAutomatica } from "@/lib/presupuestos/propuesta-
 import { waIdDe } from "@/lib/bandeja/telefono";
 import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { numerarConsultaNueva } from "@/lib/service-leads/numero";
-import { puedeSerResponsable, type DepsAjustes } from "./ajustes";
+import { leerAjustes, puedeSerResponsable, type DepsAjustes } from "./ajustes";
 import { avisarConsultaNueva } from "./aviso";
 import type { CtxConsultas } from "./catalogo";
 import { categoriaActiva, categoriaParaEventType } from "./categorias";
 import { contactoParaConsulta, MAX_NOMBRE_CONTACTO, type DatosContacto } from "./contacto";
+import { ponerDuenaEn, puedeSerDuena } from "./duena";
 import { diaDeCalendario, fechasSuperpuestas, type ConsultaSuperpuesta } from "./fechas";
 import { asegurarCatalogosDelWorkspace } from "./semillas";
 
@@ -29,7 +30,8 @@ import { asegurarCatalogosDelWorkspace } from "./semillas";
  * los demás corren), en este orden:
  *   1. número (0.5);
  *   2. circuito (0.4): entra a la primera etapa del circuito predeterminado (la importación,
- *      sin las tareas automáticas de la etapa);
+ *      sin las tareas automáticas de la etapa); y la dueña: el responsable, si puede serlo, queda
+ *      como vendedora de la consulta (agente de Seguimiento). Sin dueña, queda en Disponibles;
  *   3. aviso al equipo y tarea "Responder consulta" (salvo en la importación);
  *   4. respuesta automática a la persona (0.6), SÓLO desde el formulario web: la propuesta modelo
  *      de la categoría si sale sola (etapa 2, Entrega B) o, si no salió, la común; nunca las dos.
@@ -474,6 +476,22 @@ export async function altaDeConsulta(
     }
   } catch (error) {
     registrarFalla("circuito", error);
+  }
+
+  // La dueña: el responsable elegido o, en modo RESPONSABLE, el de Configuración → Consultas (la
+  // importación no: repartiría de golpe las consultas viejas).
+  try {
+    let responsable = v.responsableUserId;
+    if (responsable === null && origenDelAlta !== "IMPORTACION") {
+      const ajustes = await leerAjustes(workspaceId);
+      if (ajustes.consultasEventos === "RESPONSABLE") responsable = ajustes.responsableUserId;
+    }
+    if (responsable !== null && (await puedeSerDuena(workspaceId, responsable))) {
+      const duena = responsable;
+      await prisma.$transaction((tx) => ponerDuenaEn(tx, workspaceId, leadId, duena), OPCIONES_TRANSACCION);
+    }
+  } catch (error) {
+    registrarFalla("duena", error);
   }
 
   // 3. Aviso al equipo y tarea (la importación de consultas viejas no avisa).

@@ -191,6 +191,16 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
             </section>
           ) : null}
 
+          {datos.avisosSeguimiento.length > 0 ? (
+            <section aria-label="Avisos de consultas" className="fo-card space-y-1">
+              {datos.avisosSeguimiento.map((a) => (
+                <p key={a} className="text-sm text-[var(--fo-text)]">
+                  📨 {a}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
           {paraAprobar.length > 0 ? (
             <section aria-labelledby="mi-dia-aprobar" className="overflow-hidden rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)]">
               <h2 id="mi-dia-aprobar" className="px-4 py-3 text-base font-semibold text-[var(--fo-text)]">
@@ -357,13 +367,20 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
   const [pendiente, iniciar] = useTransition();
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [pedido, setPedido] = useState("");
+  const [motivoId, setMotivoId] = useState("");
   const esRespuesta = item.tipo === "RESPUESTA";
   const esCobranza = item.tipo === "COBRANZA";
+  const esSeguimiento = item.tipo === "SEGUIMIENTO";
+  // El paso 3 de Seguimiento no manda nada: se sigue esperando o se marca como perdida.
+  const preguntaPerdida = esSeguimiento && item.paso === 3;
   // La plantilla de Meta sale con su texto fijo y el llamado no tiene texto: no se corrigen.
-  const seCorrige = !esCobranza || (item.paso !== 3 && !item.contenido?.startsWith("Plantilla de Meta"));
+  // De un seguimiento sólo se corrige el texto libre.
+  const seCorrige = esSeguimiento ? item.via === "TEXTO" : !esCobranza || (item.paso !== 3 && !item.contenido?.startsWith("Plantilla de Meta"));
   // Sin WhatsApp el reclamo no se envía: se copia, y copiarlo cuenta como aprobarlo.
   const paraCopiar = esCobranza && item.copiar !== undefined;
-  const textoAprobar = esCobranza
+  const textoAprobar = esSeguimiento
+    ? item.botonPrincipal || "Aprobar"
+    : esCobranza
     ? item.paso === 3 ? "Ya llamé" : paraCopiar ? "Copiar el mensaje" : "Aprobar y enviar"
     : esRespuesta ? "Enviar" : "Aprobar";
 
@@ -371,10 +388,10 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
     // Se copia en el mismo clic (el navegador no deja copiar después de esperar al servidor). Si no
     // se puede, el mensaje igual aparece arriba con su botón «Copiar».
     if (paraCopiar) navigator.clipboard?.writeText(item.copiar!).catch(() => undefined);
-    resolver("APROBAR");
+    resolver(preguntaPerdida ? "POSPONER" : "APROBAR");
   }
 
-  function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR") {
+  function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR" | "POSPONER" | "PERDIDA") {
     onAviso(null);
     iniciar(async () => {
       try {
@@ -384,6 +401,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
           id: item.id,
           accion,
           ...(accion === "CORREGIR" ? { pedido } : {}),
+          ...(accion === "PERDIDA" ? { motivoId } : {}),
         });
         onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir, copiar: r.copiar });
         if (r.ok) {
@@ -404,7 +422,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
       {/* En un saludo el detalle es el texto mismo: se muestra una sola vez, abajo. */}
       {item.detalle && item.detalle !== item.contenido ? <p className="text-[var(--fo-muted)]">{item.detalle}</p> : null}
       {item.contenido ? (
-        <details open={item.tipo === "SALUDO" || esRespuesta || esCobranza}>
+        <details open={item.tipo === "SALUDO" || esRespuesta || esCobranza || esSeguimiento}>
           <summary className="cursor-pointer text-[var(--fo-accent)]">Ver texto</summary>
           <p className="mt-1 whitespace-pre-wrap break-words rounded-[var(--fo-radius-sm)] bg-[var(--fo-bg)] p-3 text-[var(--fo-text)]">{item.contenido}</p>
         </details>
@@ -434,6 +452,29 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
           {esRespuesta ? "Lo contesto yo" : "Descartar"}
         </button>
       </div>
+      {preguntaPerdida ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className="rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+            value={motivoId}
+            required
+            disabled={pendiente}
+            aria-label={`Motivo de la pérdida: ${item.titulo}`}
+            onChange={(e) => setMotivoId(e.target.value)}
+          >
+            <option value="">Elegí el motivo</option>
+            {item.motivos?.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente || !motivoId} onClick={() => resolver("PERDIDA")}>
+            Marcar como perdida
+          </button>
+          {item.motivos?.length === 0 ? <span className="text-xs text-[var(--fo-muted)]">No hay motivos de pérdida cargados.</span> : null}
+        </div>
+      ) : null}
       {corrigiendo && seCorrige ? (
         <div className="space-y-2">
           <textarea

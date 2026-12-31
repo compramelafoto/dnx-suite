@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
 import { chatBloqueado, escribirSistema } from "../acciones";
+import { sacarDuenaDelCliente } from "@/lib/consultas/duena";
 import { personasDeLaBandeja, type PersonaDeLaBandeja } from "../equipo";
 import { alLiberarPorTiempo } from "../reglas";
 import { detalleDeError } from "../registro";
@@ -14,7 +15,8 @@ type Deps = { personas?: (workspaceId: string) => Promise<PersonaDeLaBandeja[]> 
  * «Volvió a Disponibles: <nombre> no le escribió en 24 h». Cada una en su transacción, con el candado
  * de fila y las condiciones vueltas a mirar adentro (idempotente: una segunda corrida no hace nada).
  * Los presupuestos del cliente sin pedido que eran de esa venta quedan sin vendedor/a en la misma
- * transacción (nunca le escribió: no hizo la venta), así los recibe quien la tome después.
+ * transacción (nunca le escribió: no hizo la venta), así los recibe quien la tome después, y la
+ * consulta abierta más reciente deja de tenerlo como dueño.
  * Una que falla no frena a las demás, y nunca lanza. Devuelve cuántas liberó.
  */
 export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<number> {
@@ -54,7 +56,12 @@ export async function liberarVencidas(ahora: Date, deps: Deps = {}): Promise<num
         const r = alLiberarPorTiempo(nombres.get(v.workspaceId)?.get(quien) ?? "quien la tomó");
         await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche });
         if (r.sistema) await escribirSistema(tx, v.workspaceId, chat.id, r.sistema.texto, ahora, quien);
-        if (chat.clientId) await devolverPresupuestosSinPedido(tx, v.workspaceId, chat.clientId, chat.vendedorUserId ?? quien);
+        if (chat.clientId) {
+          const vendia = chat.vendedorUserId ?? quien;
+          // Primero la consulta: los presupuestos de una consulta con dueña no se devuelven.
+          await sacarDuenaDelCliente(tx, v.workspaceId, chat.clientId, vendia);
+          await devolverPresupuestosSinPedido(tx, v.workspaceId, chat.clientId, vendia);
+        }
         return true;
       });
       if (hecho) liberadas++;

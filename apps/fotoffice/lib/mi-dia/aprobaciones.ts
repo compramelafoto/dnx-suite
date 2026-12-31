@@ -6,6 +6,8 @@ import { montoCobranza } from "../agentes/cobranzas/mensaje";
 import { contextoDeCobranza } from "../agentes/cobranzas/preparar";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
+import { botonAprobar } from "../agentes/seguimiento/mensaje";
+import { contextoDeSeguimiento } from "../agentes/seguimiento/preparar";
 import { lineasDelModelo } from "../agentes/vendedor/mensajes";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
 import { diaYMinuto } from "../equipo/fechas";
@@ -19,12 +21,18 @@ import type { ItemAprobacion } from "./vista";
 /**
  * Lo que cada persona tiene «para aprobar»: lo que los agentes propusieron y espera una respuesta.
  * Sólo lee. A quién le toca se decide en el momento con la responsable de hoy, así que al cambiarla
- * lo pendiente pasa solo de un «Mi día» al otro.
+ * lo pendiente pasa solo de un «Mi día» al otro. Seguimiento de consultas no tiene responsable: cada
+ * propuesta es de su dueña (`duenaUserId` de la fila).
  */
 
 export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null };
 
-type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso" | "copiar"> & { creadaEn: Date; venceEn: Date | null };
+type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso" | "copiar" | "botonPrincipal" | "via" | "presupuestoVencido" | "motivos"> & {
+  creadaEn: Date;
+  venceEn: Date | null;
+  /** Sólo Seguimiento: a quién le toca esta fila. */
+  duenaUserId?: number;
+};
 
 type ConPlazo = Omit<Pendiente, "venceEn">;
 
@@ -193,33 +201,120 @@ async function cobranzasPendientes(workspaceId: string, ahora: Date): Promise<Pe
 }
 
 /**
+ * Un seguimiento de consulta con lo mismo que va a salir (el texto con el enlace, la plantilla de Meta,
+ * el correo o el texto para copiar, según cómo esté hoy). En el paso 3 no hay mensaje: se pregunta si
+ * se da por perdida, con los motivos para elegir. Null si ya no se puede armar.
+ */
+async function itemDeSeguimiento(id: string, creadaEn: Date, ahora: Date, motivos: () => Promise<NonNullable<ItemAprobacion["motivos"]>>): Promise<Pendiente | null> {
+  const ctx = await contextoDeSeguimiento(id, ahora);
+  if (!ctx) return null;
+  const { fila, datos } = ctx;
+  const vistas = await prisma.fotofficePresupuestoVista.count({ where: { workspaceId: fila.workspaceId, versionId: fila.versionId } });
+  const detalle = [
+    datos.categoria,
+    ...(datos.fechaEvento ? [`evento el ${datos.fechaEvento.slice(8, 10)}/${datos.fechaEvento.slice(5, 7)}`] : []),
+    vistas === 0 ? "no abrió el presupuesto" : `vio el presupuesto ${vistas} ${vistas === 1 ? "vez" : "veces"}`,
+  ].join(" · ");
+  return {
+    agente: "SEGUIMIENTO",
+    tipo: "SEGUIMIENTO",
+    id: fila.id,
+    paso: fila.paso,
+    titulo: fila.paso === 3 ? `¿Damos por perdida la consulta de ${datos.nombre}?` : `Seguimiento a ${datos.nombre} (paso ${fila.paso})`,
+    detalle,
+    contenido: datos.contenido || null,
+    enlace: null,
+    via: datos.via,
+    presupuestoVencido: ctx.vencido,
+    botonPrincipal: botonAprobar(fila.paso, ctx.vencido, datos.via),
+    ...(fila.paso === 3 ? { motivos: await motivos() } : {}),
+    creadaEn,
+    venceEn: fila.venceEn,
+    duenaUserId: fila.duenaUserId,
+  };
+}
+
+/** Cuántos seguimientos se arman a la vez (cada uno lee la consulta, el presupuesto y el chat). */
+const SEGUIMIENTOS_POR_TANDA = 5;
+
+/**
+ * Qué seguimientos hace falta armar: los de una persona (los suyos y, si es el respaldo, los
+ * vencidos), sólo los vencidos, o todos (sin filtro).
+ */
+type FiltroSeguimientos = { userId: number; respaldo: boolean } | "vencidas";
+
+/**
+ * Los seguimientos pendientes, aislados como los reclamos de cuotas. Se filtra por dueña (o
+ * vencimiento) ANTES de armar el contexto de cada uno, y se arman de a tandas.
+ */
+async function seguimientosPendientes(workspaceId: string, ahora: Date, filtro?: FiltroSeguimientos): Promise<Pendiente[]> {
+  let filas: { id: string; creadaEn: Date; duenaUserId: number; venceEn: Date }[];
+  try {
+    filas = await prisma.fotofficeSeguimiento.findMany({
+      where: { workspaceId, estado: "PENDIENTE" },
+      select: { id: true, creadaEn: true, duenaUserId: true, venceEn: true },
+    });
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer los seguimientos de consultas", e);
+    return [];
+  }
+  if (filtro === "vencidas") filas = filas.filter((f) => estaVencida(f.venceEn, ahora));
+  else if (filtro) filas = filas.filter((f) => f.duenaUserId === filtro.userId || (filtro.respaldo && estaVencida(f.venceEn, ahora)));
+  let leidos: Promise<NonNullable<ItemAprobacion["motivos"]>> | null = null;
+  const motivos = () =>
+    (leidos ??= prisma.fotofficeLossReason
+      .findMany({ where: { workspaceId, isActive: true }, orderBy: { order: "asc" }, select: { id: true, name: true } })
+      .then((ms) => ms.map((m) => ({ id: m.id, nombre: m.name }))));
+  const items: (Pendiente | null)[] = [];
+  for (let i = 0; i < filas.length; i += SEGUIMIENTOS_POR_TANDA) {
+    const tanda = filas.slice(i, i + SEGUIMIENTOS_POR_TANDA);
+    items.push(
+      ...(await Promise.all(
+        tanda.map((f) =>
+          itemDeSeguimiento(f.id, f.creadaEn, ahora, motivos).catch((e) => {
+            console.error("[mi-dia] no se pudo armar un seguimiento", { id: f.id, error: e instanceof Error ? e.name : "?" });
+            return null;
+          }),
+        ),
+      )),
+    );
+  }
+  return items.filter((i): i is Pendiente => i !== null);
+}
+
+/**
  * Todo lo que hoy espera una respuesta en el espacio, con quién responde por cada cosa (null: sin
  * responsable). Con los agentes con responsable apagados (o «Mi día» apagado) no hay nada.
  */
-async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{ item: ItemAprobacion; responsableUserId: number | null }[]> {
+async function pendientesDelEspacio(
+  workspaceId: string,
+  ahora: Date,
+  filtroSeguimientos?: FiltroSeguimientos,
+): Promise<{ item: ItemAprobacion; responsableUserId: number | null }[]> {
   if (!(await agentesVigentesEn(workspaceId))) return [];
 
   // El Periodista y el Vendedor son globales: sólo existen en el espacio de los agentes.
   const globales = workspaceId === espacioDeLosAgentes();
-  const [notas, modelos, hilos, saludos, cobranzas, responsables] = await Promise.all([
+  const [notas, modelos, hilos, saludos, cobranzas, seguimientos, responsables] = await Promise.all([
     globales ? notasDelPeriodista(workspaceId) : [],
     globales ? modelosDelVendedor() : [],
     globales ? hilosDelVendedor() : [],
     saludosPendientes(workspaceId),
     cobranzasPendientes(workspaceId, ahora),
+    seguimientosPendientes(workspaceId, ahora, filtroSeguimientos),
     leerResponsables(workspaceId),
   ]);
 
   const plazoDe = (agente: Agente) =>
     responsables.find((r) => r.agente === agente)?.plazoHoras ?? INFO_AGENTE[agente].plazoHorasPorOmision!;
-  const pendientes = [
+  const pendientes: Pendiente[] = [
     ...[...notas, ...modelos, ...hilos].map((p) => ({ ...p, venceEn: venceLaAprobacion(p.creadaEn, plazoDe(p.agente)) })),
-    // Saludos y Cobranzas guardan su vencimiento en la fila.
-    ...[...saludos, ...cobranzas].map((s) => ({ ...s, venceEn: s.venceEn! })),
+    // Saludos, Cobranzas y Seguimiento guardan su vencimiento en la fila.
+    ...[...saludos, ...cobranzas, ...seguimientos].map((s) => ({ ...s, venceEn: s.venceEn! })),
   ];
   if (pendientes.length === 0) return [];
 
-  const agentes = [...new Set(pendientes.map((p) => p.agente))];
+  const agentes = [...new Set(pendientes.map((p) => p.agente))].filter((a) => a !== "SEGUIMIENTO");
   const aCargo = new Map(
     await Promise.all(
       agentes.map(async (agente) => {
@@ -230,15 +325,21 @@ async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{
     ),
   );
 
-  return pendientes.map((p) => {
-    const responsable = aCargo.get(p.agente)!;
+  const duenas = new Map(
+    await Promise.all(
+      [...new Set(pendientes.flatMap((p) => p.duenaUserId ?? []))].map(async (userId) => [userId, await nombreDe(workspaceId, userId)] as const),
+    ),
+  );
+
+  return pendientes.map(({ duenaUserId, ...p }) => {
+    const responsable = duenaUserId === undefined ? aCargo.get(p.agente as Exclude<Agente, "SEGUIMIENTO">)! : { userId: duenaUserId, nombre: duenas.get(duenaUserId)! };
     return {
       responsableUserId: responsable.userId,
       item: {
         ...p,
         creadaEn: p.creadaEn.toISOString(),
-        venceEn: p.venceEn.toISOString(),
-        vencida: estaVencida(p.venceEn, ahora),
+        venceEn: p.venceEn!.toISOString(),
+        vencida: estaVencida(p.venceEn!, ahora),
         responsableNombre: responsable.nombre,
       },
     };
@@ -251,7 +352,7 @@ async function pendientesDelEspacio(workspaceId: string, ahora: Date): Promise<{
  */
 export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<ItemAprobacion[]> {
   const { workspaceId, userId } = d;
-  return (await pendientesDelEspacio(workspaceId, ahora))
+  return (await pendientesDelEspacio(workspaceId, ahora, { userId, respaldo: d.respaldoUserId === userId }))
     .filter(({ item, responsableUserId }) => responsableUserId === userId || (d.respaldoUserId === userId && (responsableUserId === null || item.vencida)))
     .map(({ item }) => item)
     .sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
@@ -259,7 +360,7 @@ export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<Item
 
 /** Lo vencido de los agentes que tienen responsable (con su nombre), lo que venció último primero. */
 export async function aprobacionesVencidas(workspaceId: string, ahora: Date): Promise<ItemAprobacion[]> {
-  return (await pendientesDelEspacio(workspaceId, ahora))
+  return (await pendientesDelEspacio(workspaceId, ahora, "vencidas"))
     .filter(({ item, responsableUserId }) => item.vencida && responsableUserId !== null)
     .map(({ item }) => item)
     .sort((a, b) => b.venceEn.localeCompare(a.venceEn));

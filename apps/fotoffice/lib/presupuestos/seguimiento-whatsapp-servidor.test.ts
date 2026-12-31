@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: {} }));
+const agente = vi.hoisted(() => ({ sigue: vi.fn(async () => false) }));
+// El criterio real (agente encendido, ≤ 90 días, dueña que puede serlo) se prueba en encendido.test.ts.
+vi.mock("@/lib/agentes/seguimiento/encendido", () => ({ agenteSigueLaConsulta: agente.sigue }));
 
 const { seguirCotizacionesPorWhatsapp } = await import("./seguimiento-whatsapp-servidor");
 type Deps = NonNullable<Parameters<typeof seguirCotizacionesPorWhatsapp>[0]>;
@@ -116,5 +119,23 @@ describe("seguirCotizacionesPorWhatsapp", () => {
     const { d, marcar } = deps({ correo: async () => "SALTEADO" as const });
     expect(await seguirCotizacionesPorWhatsapp(d)).toEqual({ revisadas: 1, enviadas: 0, fallidas: 0 });
     expect(marcar).not.toHaveBeenCalled();
+  });
+
+  it("si el agente sigue la consulta no manda el correo ni crea el chat", async () => {
+    agente.sigue.mockResolvedValue(true);
+    const { d, correo, marcar, chatNuevo } = deps({ candidatos: async () => [CAND, { ...CAND, chat: null }] });
+    expect(await seguirCotizacionesPorWhatsapp(d)).toEqual({ revisadas: 2, enviadas: 0, fallidas: 0 });
+    expect(agente.sigue).toHaveBeenCalledWith("w1", "l1", AHORA);
+    expect(correo).not.toHaveBeenCalled();
+    expect(marcar).not.toHaveBeenCalled();
+    expect(chatNuevo).not.toHaveBeenCalled();
+    agente.sigue.mockResolvedValue(false);
+  });
+
+  it("si el agente no la seguiría (apagado, sin dueña, dueña ex integrante o de más de 90 días), el correo sale como siempre", async () => {
+    agente.sigue.mockResolvedValue(false);
+    const { d, correo } = deps();
+    await seguirCotizacionesPorWhatsapp(d);
+    expect(correo).toHaveBeenCalledWith("w1", "p1", 0);
   });
 });

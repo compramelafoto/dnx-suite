@@ -180,6 +180,20 @@ describe("plantilla en consultas de eventos", () => {
     expect(mensajes().map((m) => m.direccion)).toEqual(["SISTEMA", "SALIENTE"]);
   });
 
+  it("el dueño la manda a una disponible cuya consulta tiene otra dueña: la atiende él, sin venta", async () => {
+    B.agregar("workspaceMembership", { workspaceId: "w1", userId: 1, role: "WORKSPACE_OWNER" });
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "QUOTED" });
+    B.agregar("fotofficeConsulta", { id: "co1", workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 5 });
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", vendedorUserId: 5, ownerUserId: 9 });
+    const { id } = await chatFueraDeVentana({ estado: "BOT", motivoPase: "EVENTO", clientId: "c1" });
+    expect(await T.enviarPlantillaDesdePanel(DUENO, id, entrada, "tok-d1", { fetch: fetchMeta(), enviar: vi.fn(ok), ahora: AHORA, personas })).toMatchObject({ ok: true });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 1, motivoPase: null });
+    expect(chats()[0].vendedorUserId ?? null).toBeNull();
+    expect(chats()[0].tomadoEn ?? null).toBeNull();
+    expect(B.datos.fotofficeConsulta[0].vendedoraUserId).toBe(5);
+    expect(B.datos.fotofficePresupuesto[0]).toMatchObject({ vendedorUserId: 5, ownerUserId: 9 });
+  });
+
   it("menor 1: quien la tomó la manda, Meta la rechaza y el plazo sigue; si sale, se apaga", async () => {
     const plazo = new Date(AHORA + 3_600_000);
     const { id } = await chatFueraDeVentana({ estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 2, vendedorUserId: 2, tomadoEn: new Date(AHORA - 3_600_000), liberarSiSinRespuestaEn: plazo });

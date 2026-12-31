@@ -111,6 +111,8 @@ const TABLAS = [
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
   // Agente de Cobranzas.
   "fotofficeCobranza",
+  // Agente de Seguimiento de consultas.
+  "fotofficeSeguimiento",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
   // Vigía y propuestas para aprobar.
@@ -203,6 +205,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
     resueltaEn: null, resueltaPor: null, avisoDaniel: null,
   }),
+  fotofficeSeguimiento: () => ({
+    via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
+    resueltaEn: null, resueltaPor: null,
+  }),
   fotofficeTarjetasAjustes: () => ({ encendido: false, circuitId: null, aprobadores: [], proveedorId: null, updatedAt: new Date() }),
   fotofficeTarjetasArmado: () => ({
     nombre: null, cantidad: 60, estado: "PARA_APROBAR", version: 0, aprobadoPorUserId: null, aprobadoAt: null, enviadoAt: null,
@@ -268,7 +274,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeConsulta: () => ({
     originId: null, referrerClientId: null, estimatedValue: null, expectedCloseDate: null, eventStartsAt: null,
     eventTimeKnown: false, venue: null, ceremonyVenue: null, receptionVenue: null, city: null, guests: null,
-    partnerOneName: null, partnerTwoName: null, createdAt: new Date(), updatedAt: new Date(),
+    partnerOneName: null, partnerTwoName: null, vendedoraUserId: null, createdAt: new Date(), updatedAt: new Date(),
   }),
   fotofficeConsultaCategoria: () => ({ order: 0, archivedAt: null, legacyEventType: null, createdAt: new Date() }),
   fotofficeOrigen: () => ({ order: 0, archivedAt: null, createdAt: new Date() }),
@@ -614,6 +620,7 @@ export function crearBaseEnMemoria() {
     fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
     fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],
     fotofficeCobranza: [{ columnas: ["pedidoId", "vencimientoBase", "paso"] }],
+    fotofficeSeguimiento: [{ columnas: ["versionId", "paso", "dia"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.
