@@ -26,6 +26,8 @@ export const TEXTOS_COMPRA = {
   aprobadaParaSabi: "Daniel aprobó la compra: hacé el pedido",
   pidioCambios: (nota: string) => `Daniel pidió cambios en la compra: ${nota}`,
   vencidaParaDaniel: "Sabi no la revisó a tiempo: te llega tal cual.",
+  recordatorioParaDaniel: "La compra sigue esperando tu respuesta.",
+  descartadaPorSabi: "Sabi descartó la compra de esta semana.",
   comoCorregir: "Para corregir, respondé este mensaje con lo que hay que cambiar.",
   noExiste: "No encontré esa compra.",
   yaResuelta: "Esta compra ya se resolvió.",
@@ -59,9 +61,26 @@ export const avisoPedidoSinLlegar = (producto: string, fecha: string) => `${prod
 /** Lo agregado a mano por Sabi lleva este porqué. */
 export const PORQUE_DE_SABI = "Lo agregó Sabi";
 
-/** «1 unidad», «12 unidades» (siempre en unidades de stock). */
-export function cantidadConUnidad(cantidad: number): string {
-  return `${cantidad} ${cantidad === 1 ? "unidad" : "unidades"}`;
+/** Cómo se compra el producto: cuántas unidades de stock trae cada unidad de compra («kit»). */
+export type PresentacionCompra = { unidadesPorCompra?: number | null; unidadCompra?: string | null };
+
+/** «1,5» o «2»: las unidades de compra, con un decimal si no es exacto. */
+function enUnidadesDeCompra(cantidad: number, porCompra: number): string {
+  const n = Math.round((cantidad / porCompra) * 10) / 10;
+  return String(n).replace(".", ",");
+}
+
+/**
+ * «1 unidad», «640 unidades» (siempre en unidades de stock). Si el producto se compra por kit o
+ * paquete (`unidadesPorCompra` mayor que 1 y un rótulo), lo agrega entre paréntesis:
+ * «640 unidades (1 kit)», «960 unidades (1,5 kit)».
+ */
+export function cantidadConUnidad(cantidad: number, presentacion: PresentacionCompra = {}): string {
+  const base = `${cantidad} ${cantidad === 1 ? "unidad" : "unidades"}`;
+  const porCompra = presentacion.unidadesPorCompra ?? null;
+  const rotulo = presentacion.unidadCompra?.trim();
+  if (porCompra === null || !Number.isFinite(porCompra) || porCompra <= 1 || !rotulo) return base;
+  return `${base} (${enUnidadesDeCompra(cantidad, porCompra)} ${rotulo})`;
 }
 
 export type RenglonParaTotal = { cantidad: number; costoArs: number | null; estado?: string };
@@ -91,19 +110,27 @@ export function textoTotal(t: { pesos: number; sinCosto: number }): string {
 
 export type DatosMensajeCompra = {
   urgente: boolean;
-  renglones: { nombre: string; cantidad: number; costoArs: number | null }[];
+  renglones: ({ nombre: string; cantidad: number; costoArs: number | null } & PresentacionCompra)[];
   /** Sabi no la mandó en su plazo: le llega a Daniel tal cual. */
   vencida?: boolean;
+  /** Venció en manos de Daniel: se le recuerda una vez. */
+  recordatorio?: boolean;
 };
+
+/** «• Kit Kodak 305: 640 unidades (1 kit)», una línea por renglón (HTML escapado). */
+export function lineasDeCompra(renglones: DatosMensajeCompra["renglones"]): string[] {
+  return renglones.map((r) => `• ${escaparHtml(r.nombre)}: ${escaparHtml(cantidadConUnidad(r.cantidad, r))}`);
+}
 
 /** El mensaje de Telegram a Daniel con lo que queda para comprar (sólo los renglones PROPUESTO). */
 export function mensajeCompraParaDaniel(d: DatosMensajeCompra): string {
   const titulo = d.urgente ? "🚨 <b>Compra urgente para aprobar</b>" : "🛒 <b>Propuesta de compra para aprobar</b>";
   return [
     ...(d.vencida ? [TEXTOS_COMPRA.vencidaParaDaniel, ""] : []),
+    ...(d.recordatorio ? [TEXTOS_COMPRA.recordatorioParaDaniel, ""] : []),
     titulo,
     "",
-    ...d.renglones.map((r) => `• ${escaparHtml(r.nombre)}: ${cantidadConUnidad(r.cantidad)}`),
+    ...lineasDeCompra(d.renglones),
     "",
     textoTotal(totalEstimado(d.renglones)),
     "",

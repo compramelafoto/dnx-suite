@@ -150,7 +150,13 @@ async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, 
     case "COMPRA":
       // Quién la ve ya lo decidió `aprobacionesDe` (la de Daniel, sólo el dueño y los administradores);
       // aprobar y corregir desde `PENDIENTE_SABI` los rechaza `resolverCompra`.
-      return (deps.compra ?? resolverCompra)(id, accion, { userId, workspaceId, ...(accion === "CORREGIR" ? { nota: pedido } : {}) }, { telegram: deps.telegram });
+      // `esAdmin`: si descarta la responsable de Stock (no Daniel), a Daniel le llega el aviso.
+      return (deps.compra ?? resolverCompra)(
+        id,
+        accion,
+        { userId, workspaceId, esAdmin: ctx.esAdmin === true, ...(accion === "CORREGIR" ? { nota: pedido } : {}) },
+        { telegram: deps.telegram },
+      );
   }
 }
 

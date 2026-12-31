@@ -1,11 +1,11 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { hoyArgentina, medianocheArgentina } from "../../equipo/fechas";
-import { buscarRepetido, normalizarTexto, type MotivoFaltante } from "./faltantes";
+import { buscarRepetido, MAX_TEXTO_FALTANTE, normalizarTexto, type MotivoFaltante } from "./faltantes";
 
 const MOTIVOS: MotivoFaltante[] = ["POCO", "AGOTADO", "PEDIDO_SIN_STOCK"];
 const LARGO_MINIMO = 2;
-const LARGO_MAXIMO = 80;
+const LARGO_MAXIMO = MAX_TEXTO_FALTANTE;
 const COMENTARIO_MAXIMO = 280;
 const SEPARADOR = " · ";
 

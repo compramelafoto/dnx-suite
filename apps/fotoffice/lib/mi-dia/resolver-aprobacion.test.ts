@@ -444,6 +444,16 @@ describe("resolverAprobacion: propuesta de compra (Stock)", () => {
     expect(estado()).toBe("DESCARTADA");
   });
 
+  it("le dice a `resolverCompra` si quien descarta es Daniel (para avisarle sólo cuando descarta Sabi)", async () => {
+    compra("PENDIENTE_SABI");
+    const resolverCompra = vi.fn(async () => ({ ok: true, texto: "listo" }));
+    await resolverAprobacion(ctx(SABI), pedir("DESCARTAR"), AHORA, { telegram: { fetch: api.f }, compra: resolverCompra });
+    expect(resolverCompra).toHaveBeenLastCalledWith("pc1", "DESCARTAR", { userId: SABI, workspaceId: WS, esAdmin: false }, { telegram: { fetch: api.f } });
+    B.datos.fotofficePropuestaCompra[0]!.estado = "PENDIENTE_DANIEL";
+    await resolverAprobacion({ ...ctx(DANIEL), esAdmin: true }, pedir("DESCARTAR"), AHORA, { telegram: { fetch: api.f }, compra: resolverCompra });
+    expect(resolverCompra).toHaveBeenLastCalledWith("pc1", "DESCARTAR", { userId: DANIEL, workspaceId: WS, esAdmin: true }, { telegram: { fetch: api.f } });
+  });
+
   it("Cami no puede tocarla; ya resuelta lo dice", async () => {
     compra("PENDIENTE_SABI");
     expect(await resolverAprobacion(ctx(CAMI), pedir("DESCARTAR"), AHORA, { telegram: { fetch: api.f } })).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });

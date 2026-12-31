@@ -181,9 +181,36 @@ export async function productosParaContar(ws: string, ahora: Date): Promise<{ id
 }
 
 /**
+ * Con el conteo de esta semana ya armado, lo de las semanas anteriores deja de pedirse: los conteos
+ * que siguen PENDIENTE quedan VENCIDO (se pueden guardar igual desde su enlace) y sus tareas «Contar
+ * stock» abiertas se cierran como «no aplica» (la de un conteo HECHO que no se tildó, como hecha).
+ * Así no se acumula una tarea atrasada por semana.
+ */
+async function cerrarConteosAnteriores(ws: string, semana: Date, conteoId: string, ahora: Date): Promise<void> {
+  await prisma.fotofficeConteoStock.updateMany({ where: { workspaceId: ws, semana: { lt: semana }, estado: "PENDIENTE" }, data: { estado: "VENCIDO" } });
+  const tareas = await prisma.fotofficeTask.findMany({
+    where: { workspaceId: ws, subjectType: SUJETO_CONTEO, subjectId: { not: conteoId }, doneAt: null, noAplicaAt: null },
+    select: { id: true, subjectId: true },
+  });
+  if (tareas.length === 0) return;
+  const hechos = new Set(
+    (
+      await prisma.fotofficeConteoStock.findMany({
+        where: { workspaceId: ws, id: { in: tareas.map((t) => t.subjectId) }, estado: "HECHO" },
+        select: { id: true },
+      })
+    ).map((c) => c.id),
+  );
+  const [hechas, noAplican] = [tareas.filter((t) => hechos.has(t.subjectId)), tareas.filter((t) => !hechos.has(t.subjectId))];
+  if (hechas.length) await prisma.fotofficeTask.updateMany({ where: { id: { in: hechas.map((t) => t.id) }, doneAt: null, noAplicaAt: null }, data: { doneAt: ahora } });
+  if (noAplican.length) await prisma.fotofficeTask.updateMany({ where: { id: { in: noAplican.map((t) => t.id) }, doneAt: null, noAplicaAt: null }, data: { noAplicaAt: ahora } });
+}
+
+/**
  * Los lunes desde las 8:00 (hora argentina) arma el conteo de la semana con lo que dice el sistema,
  * la tarea «Contar stock» de la responsable de Stock en «Mi día» y le avisa por Telegram. Una sola
- * vez por semana: el conteo es único por espacio y semana, y la tarea por `origenKey`.
+ * vez por semana: el conteo es único por espacio y semana, y la tarea por `origenKey`. Al armarlo,
+ * cierra lo pendiente de las semanas anteriores (`cerrarConteosAnteriores`).
  */
 export async function crearConteoSemanal(ws: string, ahora: Date, deps: DepsConteo = {}): Promise<{ creado: boolean; conteoId?: string }> {
   const { fecha: hoy, minuto } = diaYMinuto(ahora);
@@ -224,6 +251,12 @@ export async function crearConteoSemanal(ws: string, ahora: Date, deps: DepsCont
     // Otra corrida lo creó un instante antes.
     if (esUnico(e)) return { creado: false };
     throw e;
+  }
+
+  try {
+    await cerrarConteosAnteriores(ws, semana, conteoId, ahora);
+  } catch {
+    console.error("[stock] no se pudieron cerrar los conteos de las semanas anteriores");
   }
 
   try {

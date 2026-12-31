@@ -116,7 +116,7 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
           <ul className="space-y-1">
             {yaPedidos.map((r) => (
               <li key={r.id} className="text-[var(--fo-muted)]">
-                ✓ {r.nombre}: {cantidadConUnidad(r.cantidad)}
+                ✓ {r.nombre}: {cantidadConUnidad(r.cantidad, r)}
                 {r.estado === "RECIBIDO" ? " (llegó)" : ""}
               </li>
             ))}
@@ -137,7 +137,7 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
             {sacados.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-2 text-[var(--fo-muted)]">
                 <span className="line-through">
-                  {r.nombre}: {cantidadConUnidad(r.cantidad)}
+                  {r.nombre}: {cantidadConUnidad(r.cantidad, r)}
                 </span>
                 <button type="button" className="text-[var(--fo-accent)] underline disabled:opacity-50" disabled={pendiente} onClick={() => hacer(() => editarRenglonCompra(r.id, { sacar: false }))}>
                   Volver a poner
@@ -262,7 +262,7 @@ function Renglon({
           </form>
         ) : pedir ? (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad)}</span>
+            <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad, renglon)}</span>
             <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={deshabilitado} onClick={pedir.onPedido}>
               Pedido
             </button>
@@ -271,7 +271,7 @@ function Renglon({
             </button>
           </div>
         ) : (
-          <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad)}</span>
+          <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad, renglon)}</span>
         )}
       </div>
       {renglon.porque ? <p className="break-words text-xs text-[var(--fo-muted)]">{renglon.porque}</p> : null}

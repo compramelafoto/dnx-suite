@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS "FotofficePropuestaCompraRenglon" (
 );
 
 ALTER TABLE "FotofficeInsumo" ADD COLUMN IF NOT EXISTS "demoraDias" INTEGER;
+ALTER TABLE "FotofficePropuestaCompra" ADD COLUMN IF NOT EXISTS "recordadaDanielEn" TIMESTAMP(3);
 
 CREATE INDEX IF NOT EXISTS "FotofficeFaltante_workspaceId_creadoEn_idx" ON "FotofficeFaltante"("workspaceId", "creadoEn");
 CREATE INDEX IF NOT EXISTS "FotofficeFaltante_productId_idx" ON "FotofficeFaltante"("productId");

@@ -9,6 +9,7 @@ import { mandarResumenSemanal } from "@/lib/agentes/seguimiento/resumen";
 import { prepararPropuestaCompra } from "@/lib/agentes/stock/compra-servidor";
 import { crearConteoSemanal, recordarConteos } from "@/lib/agentes/stock/conteo-servidor";
 import { seguirPedidos } from "@/lib/agentes/stock/recepcion";
+import { seguirComprasDeDaniel } from "@/lib/agentes/stock/resolver";
 import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
@@ -133,6 +134,13 @@ export async function POST(request: Request) {
       } catch (error) {
         reporte.errores++;
         console.error("[fotoffice][mi-dia] falló la propuesta de compra de un espacio", { detalle: sanitizeError(error) });
+      }
+      // La compra que vence en manos de Daniel: un recordatorio y, si vuelve a vencer, VENCIDA (`lib/agentes/stock/resolver.ts`).
+      try {
+        await seguirComprasDeDaniel(espacio.workspaceId, ahora);
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el seguimiento de las compras en manos de Daniel", { detalle: sanitizeError(error) });
       }
       // Lo pedido que no llega: la tarea «Preguntar si llegó» para Sabi y, después, el aviso a Daniel (`lib/agentes/stock/recepcion.ts`).
       try {

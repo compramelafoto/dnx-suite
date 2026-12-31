@@ -181,9 +181,23 @@ describe("prepararPropuestaCompra: urgente", () => {
   });
 
   it("con una propuesta abierta no arma la urgente", async () => {
-    B.agregar("fotofficePropuestaCompra", { workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: LUNES, creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompra", { workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(LUNES.getTime() + 48 * 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
     expect((await S.prepararPropuestaCompra(WS, LUNES, deps())).creada).toBe(false);
     expect(falla.llamadas).toHaveLength(0);
+  });
+
+  it("una en manos de Daniel ya vencida no frena la urgente, y sus productos se pueden volver a proponer", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(LUNES.getTime() - 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "kodak", cantidad: 640 });
+    expect(await S.prepararPropuestaCompra(WS, LUNES, deps())).toEqual({ creada: true, urgente: true });
+    const p = propuestas().find((x) => x.id !== "vieja")!;
+    expect(renglonesDe(p.id).map((r) => r.productId)).toContain("kodak");
+  });
+
+  it("una VENCIDA no frena la urgente", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "VENCIDA", resumen: "", venceEn: new Date(LUNES.getTime() + 48 * 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "kodak", cantidad: 640 });
+    expect(await S.prepararPropuestaCompra(WS, LUNES, deps())).toEqual({ creada: true, urgente: true });
   });
 
   it("lo que ya está pedido y no llegó no se vuelve a proponer", async () => {
@@ -201,7 +215,7 @@ describe("prepararPropuestaCompra: urgente", () => {
 
 describe("prepararPropuestaCompra: lo que ya está en una propuesta abierta", () => {
   it("con la de la semana pasada en PENDIENTE_DANIEL con Kodak, la semanal del martes no lleva Kodak", async () => {
-    B.agregar("fotofficePropuestaCompra", { id: "pasada", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: LUNES, creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompra", { id: "pasada", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: new Date(MARTES_1230.getTime() + 48 * 3_600_000), creadaEn: ar("2026-12-29T12:30:00") });
     B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "pasada", productId: "kodak", cantidad: 640 });
     expect(await S.prepararPropuestaCompra(WS, MARTES_1230, deps())).toEqual({ creada: true, urgente: false });
     const p = propuestas().find((x) => x.id !== "pasada")!;

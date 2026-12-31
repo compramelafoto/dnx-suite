@@ -347,3 +347,117 @@ describe("pasarVencidaADaniel", () => {
     expect(fila().estado).toBe("PENDIENTE_SABI");
   });
 });
+
+describe("cantidad con la unidad de compra", () => {
+  it("primero las unidades de stock y, si se compra por kit, cuántos kits", async () => {
+    const { cantidadConUnidad } = await import("./mensaje");
+    expect(cantidadConUnidad(640, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("640 unidades (1 kit)");
+    expect(cantidadConUnidad(960, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("960 unidades (1,5 kit)");
+    expect(cantidadConUnidad(100, { unidadesPorCompra: 3, unidadCompra: "paquete" })).toBe("100 unidades (33,3 paquete)");
+    expect(cantidadConUnidad(1)).toBe("1 unidad");
+    expect(cantidadConUnidad(5, { unidadesPorCompra: 1, unidadCompra: "rollo" })).toBe("5 unidades");
+    expect(cantidadConUnidad(5, { unidadesPorCompra: 10, unidadCompra: null })).toBe("5 unidades");
+  });
+
+  it("el Telegram a Daniel lleva los kits del insumo", async () => {
+    producto("kodak", "Kit Kodak 305");
+    B.agregar("fotofficeInsumo", { workspaceId: WS, productId: "kodak", unidadCompra: "kit", unidadesPorCompra: 640 });
+    propuesta();
+    renglon("r1", "kodak", 640);
+    await R.mandarADaniel(WS, "pc1", SABI_QUIEN, deps());
+    expect(String(mensajes("555")[0]!.cuerpo.text)).toContain("• Kit Kodak 305: 640 unidades (1 kit)");
+  });
+});
+
+describe("descarte de Sabi", () => {
+  it("si la descarta la responsable de Stock, a Daniel le llega con la lista", async () => {
+    propuesta("PENDIENTE_SABI");
+    renglon("r1", "sobres", 200);
+    expect((await R.resolverCompra("pc1", "DESCARTAR", { userId: SABI, workspaceId: WS, esAdmin: false }, deps())).ok).toBe(true);
+    const texto = String(mensajes("555")[0]!.cuerpo.text);
+    expect(texto.split("\n")[0]).toBe(TEXTOS_COMPRA.descartadaPorSabi);
+    expect(texto).toContain("• Sobres 19x24: 200 unidades");
+  });
+
+  it("si la descarta Daniel (administrador o su chat), no se le avisa a él mismo", async () => {
+    propuesta("PENDIENTE_DANIEL");
+    await R.resolverCompra("pc1", "DESCARTAR", { userId: DANIEL, workspaceId: WS, esAdmin: true }, deps());
+    expect(mensajes("555")).toHaveLength(0);
+  });
+
+  it("desde su chat de agentes (sin usuario) tampoco", async () => {
+    propuesta("PENDIENTE_DANIEL");
+    await R.resolverCompra("pc1", "DESCARTAR", { userId: null, workspaceId: WS }, deps());
+    expect(mensajes("555")).toHaveLength(0);
+  });
+
+  it("si Telegram falla, igual queda descartada", async () => {
+    propuesta("PENDIENTE_SABI");
+    renglon("r1", "sobres", 200);
+    const caido = (async () => new Response("{}", { status: 500 })) as unknown as typeof fetch;
+    expect((await R.resolverCompra("pc1", "DESCARTAR", { userId: SABI, workspaceId: WS }, { telegram: { fetch: caido }, ahora: () => AHORA })).ok).toBe(true);
+    expect(fila().estado).toBe("DESCARTADA");
+  });
+});
+
+describe("seguirComprasDeDaniel", () => {
+  const vencida = { venceEn: new Date(AHORA.getTime() - HORA) };
+
+  it("la primera vez que vence en manos de Daniel le llega un solo recordatorio, con la lista y los botones, y 5 días más", async () => {
+    propuesta("PENDIENTE_DANIEL", vencida);
+    renglon("r1", "sobres", 200);
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, deps())).toEqual({ recordadas: 1, vencidas: 0 });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE_DANIEL", recordadaDanielEn: AHORA, venceEn: new Date(AHORA.getTime() + 5 * 24 * HORA) });
+    const [m] = mensajes("555");
+    const texto = String(m!.cuerpo.text);
+    expect(texto.split("\n")[0]).toBe("La compra sigue esperando tu respuesta.");
+    expect(texto).toContain("• Sobres 19x24: 200 unidades");
+    expect(JSON.stringify(m!.cuerpo.reply_markup)).toContain("st:a:pc1");
+    expect(await mensajeRegistrado("555", String(70 + api.llamadas.length))).toEqual({ agente: "STOCK", refId: "compra:pc1" });
+
+    // Otra corrida antes de los 5 días no hace nada.
+    expect(await R.seguirComprasDeDaniel(WS, new Date(AHORA.getTime() + HORA), deps())).toEqual({ recordadas: 0, vencidas: 0 });
+    expect(mensajes("555")).toHaveLength(1);
+  });
+
+  it("si vuelve a vencer después del recordatorio, queda VENCIDA sin tocar los renglones y sin botones", async () => {
+    propuesta("PENDIENTE_DANIEL", { ...vencida, recordadaDanielEn: new Date(AHORA.getTime() - 6 * 24 * HORA) });
+    renglon("r1", "sobres", 200);
+    B.agregar("fotofficeAgenteMensaje", { id: "am1", workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "555", messageId: 60, tipo: "PROPUESTA" });
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, deps())).toEqual({ recordadas: 0, vencidas: 1 });
+    expect(fila()).toMatchObject({ estado: "VENCIDA", resueltaEn: AHORA });
+    expect(renglonDe("r1").estado).toBe("PROPUESTO");
+    expect(mensajes("555")).toHaveLength(0);
+    expect(api.llamadas.some((l) => l.metodo === "editMessageReplyMarkup")).toBe(true);
+    // Cerrada: ya no se puede aprobar.
+    expect(await R.resolverCompra("pc1", "APROBAR", { userId: null }, deps())).toEqual({ ok: false, texto: TEXTOS_COMPRA.yaResuelta });
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, deps())).toEqual({ recordadas: 0, vencidas: 0 });
+  });
+
+  it("no toca lo que no venció, lo que tiene Sabi, ni corre de noche", async () => {
+    propuesta("PENDIENTE_DANIEL");
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, deps())).toEqual({ recordadas: 0, vencidas: 0 });
+    B.datos.fotofficePropuestaCompra[0]!.estado = "PENDIENTE_SABI";
+    B.datos.fotofficePropuestaCompra[0]!.venceEn = vencida.venceEn;
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, deps())).toEqual({ recordadas: 0, vencidas: 0 });
+    B.datos.fotofficePropuestaCompra[0]!.estado = "PENDIENTE_DANIEL";
+    expect(await R.seguirComprasDeDaniel(WS, ar("2027-01-05T23:30:00"), deps())).toEqual({ recordadas: 0, vencidas: 0 });
+    expect(fila().recordadaDanielEn).toBeNull();
+    expect(mensajes("555")).toHaveLength(0);
+  });
+
+  it("si Telegram falla, igual queda marcado (no se repite) y el plazo corre", async () => {
+    propuesta("PENDIENTE_DANIEL", vencida);
+    renglon("r1", "sobres", 200);
+    const caido = (async () => new Response("{}", { status: 500 })) as unknown as typeof fetch;
+    expect(await R.seguirComprasDeDaniel(WS, AHORA, { telegram: { fetch: caido } })).toEqual({ recordadas: 1, vencidas: 0 });
+    expect(fila().recordadaDanielEn).toEqual(AHORA);
+  });
+
+  it("mandarla otra vez a Daniel (después de corregir) vuelve a dar un recordatorio", async () => {
+    propuesta("PENDIENTE_SABI", { recordadaDanielEn: new Date(AHORA.getTime() - 24 * HORA) });
+    renglon("r1", "sobres", 200);
+    await R.mandarADaniel(WS, "pc1", SABI_QUIEN, deps());
+    expect(fila()).toMatchObject({ estado: "PENDIENTE_DANIEL", recordadaDanielEn: null });
+  });
+});

@@ -32,6 +32,7 @@ import { escaparHtml, leerBoton } from "./periodista/mensaje";
 import { resolverSaludo } from "./saludos/resolver";
 import { resolverSeguimiento } from "./seguimiento/resolver";
 import { deshacerAjuste } from "./stock/conteo-servidor";
+import { MAX_TEXTO_FALTANTE } from "./stock/faltantes";
 import { anotarFaltante, cambiarMotivoFaltante, candidatos, elegirProductoFaltante, faltanteDelEspacio } from "./stock/faltantes-servidor";
 import { idDeRefCompra, leerBotonCompra, TEXTOS_COMPRA } from "./stock/mensaje";
 import { resolverCompra } from "./stock/resolver";
@@ -247,25 +248,37 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
 /** El espacio de quien escribe: el de la persona o, para Daniel, el de los agentes. */
 const espacioDe = (quien: Quien) => (quien.esDaniel ? espacioDeLosAgentes() : quien.workspaceId);
 
-/** `/falta sobres`: lo anota enseguida como «Queda poco» y ofrece cambiar el motivo (y elegir el producto). */
+/**
+ * `/falta sobres`: lo anota enseguida como «Queda poco» y ofrece cambiar el motivo (y elegir el
+ * producto). Como el botón «Falta algo» de «Mi día», sólo con una responsable de Stock vigente. Un
+ * texto más largo que el de «Falta algo» se recorta, no se rechaza.
+ */
 async function procesarComando(update: Extract<UpdateTelegram, { tipo: "COMANDO" }>, quien: Quien, chat: Chat, deps: DepsWebhookAgentes): Promise<void> {
   if (update.comando !== COMANDO_FALTA) return;
   const ws = espacioDe(quien);
   // Las personas ya pasaron por `agentesVigentesEn`; el chat de Daniel, también tiene que valer.
   if (quien.esDaniel && !(await agentesVigentesEn(ws))) return;
   const decir = (texto: string, botones: Parameters<typeof mandarMensaje>[3] = null) => mandarMensaje(chat.token, chat.chatId, escaparHtml(texto), botones, deps);
-  if (!update.argumento) return void (await decir(TEXTOS_FALTA.sinTexto));
   try {
-    const parecidos = await candidatos(ws, update.argumento);
+    // Lo anotado sólo sirve si alguien se va a ocupar.
+    if ((await responsableVigente(ws, "STOCK")) === null) return void (await decir(TEXTOS_FALTA.sinResponsable));
+  } catch {
+    console.error("[agentes] no se pudo saber quién está a cargo de Stock", { codigo: "INTERNO" });
+    return void (await decir(TEXTOS_FALTA.fallo));
+  }
+  const texto = update.argumento.slice(0, MAX_TEXTO_FALTANTE).trim();
+  if (!texto) return void (await decir(TEXTOS_FALTA.sinTexto));
+  try {
+    const parecidos = await candidatos(ws, texto);
     const r = await anotarFaltante(ws, {
       productId: parecidos.length === 1 ? parecidos[0]!.id : undefined,
-      texto: update.argumento,
+      texto,
       motivo: "POCO",
       userId: quien.userId,
       origen: "TELEGRAM",
     });
     if (!r.ok) return void (await decir(r.error));
-    const respuesta = responderFalta(update.argumento, parecidos, r.id);
+    const respuesta = responderFalta(texto, parecidos, r.id);
     await decir(respuesta.texto, { inline_keyboard: respuesta.botones });
   } catch {
     console.error("[agentes] no se pudo anotar lo que falta", { codigo: "INTERNO" });

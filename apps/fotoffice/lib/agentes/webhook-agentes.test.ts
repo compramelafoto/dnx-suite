@@ -578,6 +578,12 @@ describe("procesarUpdateAgentes", () => {
       const datosDe = (cuerpo: Record<string, unknown>) =>
         ((cuerpo.reply_markup as { inline_keyboard: { callback_data: string }[][] } | undefined)?.inline_keyboard ?? []).flat().map((b) => b.callback_data);
 
+      /** El equipo, con Sabi a cargo de Stock (sin responsable, `/falta` no anota). */
+      function equipoConStock(o: Parameters<typeof equipo>[0] = {}) {
+        equipo(o);
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+      }
+
       function productos() {
         B.agregar("product", { id: "sobre19", workspaceId: WS, name: "Sobre 19x24", kind: "INSUMO" });
         B.agregar("product", { id: "sobre13", workspaceId: WS, name: "Sobre 13x18", kind: "INSUMO" });
@@ -585,7 +591,7 @@ describe("procesarUpdateAgentes", () => {
       }
 
       it("Sabi anota «sobre»: queda con el texto, y le ofrece los dos sobres, «Ninguno» y los motivos", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
@@ -599,7 +605,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("con un solo parecido queda unido al producto; sin texto, pide qué falta", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, comando("901", "/falta ribbón kodak"), d);
@@ -611,19 +617,35 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("algo que no se vende queda con el texto; un texto inválido se explica", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, comando("900", "/falta cuadro VGO 30x40"), d);
         expect(faltantes()).toEqual([expect.objectContaining({ productId: null, texto: "cuadro VGO 30x40" })]);
         expect(String(enviados(api)[0]!.cuerpo.text)).toContain("no está cargado como producto");
-        await procesarUpdateAgentes(canal, comando("900", `/falta ${"x".repeat(90)}`), d);
+        await procesarUpdateAgentes(canal, comando("900", "/falta x"), d);
         expect(String(enviados(api)[1]!.cuerpo.text)).toContain("Escribí qué falta, entre 2 y 80 letras.");
         expect(faltantes()).toHaveLength(1);
       });
 
-      it("Daniel anota desde su chat (sin persona); otro comando, otro chat o el interruptor apagado: silencio", async () => {
+      it("un texto más largo que el de «Falta algo» se recorta a 80 letras (no da error)", async () => {
+        equipoConStock();
+        const { d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", `/falta ${"x".repeat(150)}`), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ texto: "x".repeat(80) })]);
+      });
+
+      it("sin nadie a cargo de Stock no anota: lo dice", async () => {
         equipo();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
+        await procesarUpdateAgentes(canal, comando("555", "/falta sobre"), d);
+        expect(faltantes()).toHaveLength(0);
+        expect(enviados(api).map((m) => m.cuerpo.text)).toEqual(["Todavía no hay nadie a cargo de Stock.", "Todavía no hay nadie a cargo de Stock."]);
+      });
+
+      it("Daniel anota desde su chat (sin persona); otro comando, otro chat o el interruptor apagado: silencio", async () => {
+        equipoConStock();
         productos();
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, comando("555", "/falta sobre 19"), d);
@@ -635,7 +657,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("con los agentes apagados no anota nada, ni para Daniel", async () => {
-        equipo({ encendido: false });
+        equipoConStock({ encendido: false });
         const { api, d } = deps();
         await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
         await procesarUpdateAgentes(canal, comando("555", "/falta sobre"), d);
@@ -649,7 +671,7 @@ describe("procesarUpdateAgentes", () => {
       }
 
       it("«Se terminó» con el producto ya unido: cambia el motivo, confirma en el mismo mensaje y saca los botones", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const id = await anotadoPorSabi("ribbon");
         const { api, d } = deps();
@@ -663,7 +685,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("motivo primero sin producto: sigue ofreciendo los parecidos; al elegir uno, queda sin botones", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const id = await anotadoPorSabi();
         const motivo = deps();
@@ -683,7 +705,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("algo que no se vende: al elegir el motivo queda sin botones", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const id = await anotadoPorSabi("cuadro VGO");
         const { api, d } = deps();
@@ -692,7 +714,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("elegir el producto lo une y conserva el texto; «Ninguno» lo deja así; los dos siguen ofreciendo el motivo", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const id = await anotadoPorSabi();
         const elegir = deps();
@@ -712,7 +734,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("un producto de otro espacio no se une", async () => {
-        equipo();
+        equipoConStock();
         productos();
         B.agregar("product", { id: "ajeno", workspaceId: "otro-espacio", name: "Sobre ajeno" });
         const id = await anotadoPorSabi();
@@ -723,7 +745,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("Cami no puede cambiar lo que anotó Sabi; Daniel sí", async () => {
-        equipo();
+        equipoConStock();
         productos();
         const id = await anotadoPorSabi();
         const cami = deps();
@@ -736,7 +758,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("«Deshacer el ajuste» (st:u:) del conteo: sólo Daniel; Sabi no puede", async () => {
-        equipo();
+        equipoConStock();
         const deshacer = vi.fn(async () => ({ ok: true, texto: "Listo: deshice el ajuste de Kit Kodak 305 (+238)." }));
         const sabi = deps();
         await procesarUpdateAgentes(canal, boton("st:u:rk1", "900"), { ...sabi.d, stock: { deshacer } });
@@ -804,7 +826,7 @@ describe("procesarUpdateAgentes", () => {
       });
 
       it("una anotación de otro espacio o un botón de Stock que no es de /falta no hace nada", async () => {
-        equipo();
+        equipoConStock();
         B.agregar("fotofficeFaltante", { id: "ajena", workspaceId: "otro-espacio", motivo: "POCO", origen: "TELEGRAM", texto: "x", creadoPorUserId: SABI });
         const ajena = deps();
         await procesarUpdateAgentes(canal, boton("st:fm:ajena:A", "900"), ajena.d);

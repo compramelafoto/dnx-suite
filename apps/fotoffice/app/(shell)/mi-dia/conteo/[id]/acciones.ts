@@ -2,7 +2,7 @@
 
 import { prisma } from "@repo/db";
 import { revalidatePath } from "next/cache";
-import { responsableDe } from "@/lib/agentes/responsables";
+import { responsableVigente } from "@/lib/agentes/canal";
 import { enlaceDelConteo, SUJETO_CONTEO } from "@/lib/agentes/stock/conteo";
 import { guardarConteo, TEXTOS_CONTEO, type Detalle } from "@/lib/agentes/stock/conteo-servidor";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
@@ -83,7 +83,8 @@ export async function guardarConteoAccion(conteoId: string, datos: unknown): Pro
   if (!ctx) return SIN_ACCESO;
   if (!(await miDiaEncendido(ctx.workspaceId))) return APAGADO;
   try {
-    if (!ctx.esAdmin && (await responsableDe(ctx.workspaceId, "STOCK")).userId !== ctx.userId) return SIN_ACCESO;
+    // La responsable de hoy (sigue en el espacio y los agentes están vigentes), como en el resto de Stock.
+    if (!ctx.esAdmin && (await responsableVigente(ctx.workspaceId, "STOCK")) !== ctx.userId) return SIN_ACCESO;
     if (!(await cubreElConteo(ctx.workspaceId, conteoId, leidos))) return FALTAN_RENGLONES;
     const r = await guardarConteo(ctx.workspaceId, conteoId, ctx.userId, leidos);
     if (r.ok) await cerrarTarea(ctx.workspaceId, ctx.userId, conteoId);

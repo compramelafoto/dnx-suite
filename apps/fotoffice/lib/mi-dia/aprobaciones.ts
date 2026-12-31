@@ -314,10 +314,15 @@ async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
       where: { propuestaId: { in: filas.map((f) => f.id) }, estado: { in: [...ESTADOS_RENGLON] } },
       select: { id: true, propuestaId: true, productId: true, cantidad: true, unidadCompra: true, porque: true, origen: true, estado: true },
     });
-    const productos = renglones.length
-      ? await prisma.product.findMany({ where: { workspaceId, id: { in: [...new Set(renglones.map((r) => r.productId))] } }, select: { id: true, name: true, costArs: true } })
-      : [];
+    const ids = [...new Set(renglones.map((r) => r.productId))];
+    const [productos, insumos] = await Promise.all([
+      ids.length ? prisma.product.findMany({ where: { workspaceId, id: { in: ids } }, select: { id: true, name: true, costArs: true } }) : [],
+      ids.length
+        ? prisma.fotofficeInsumo.findMany({ where: { workspaceId, productId: { in: ids } }, select: { productId: true, unidadCompra: true, unidadesPorCompra: true } })
+        : [],
+    ]);
     const porId = new Map(productos.map((p) => [p.id, p]));
+    const insumoDe = new Map(insumos.map((i) => [i.productId, i]));
     return filas.map((f) => {
       const aprobada = f.estado === "APROBADA";
       const propios: RenglonCompraVista[] = renglones
@@ -325,12 +330,14 @@ async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
         .filter((r) => r.propuestaId === f.id && (aprobada || r.estado === "PROPUESTO" || r.estado === "SACADO"))
         .map((r) => {
           const p = porId.get(r.productId);
+          const insumo = insumoDe.get(r.productId);
           return {
             id: r.id,
             productId: r.productId,
             nombre: p?.name ?? "Producto",
             cantidad: r.cantidad,
-            unidadCompra: r.unidadCompra,
+            unidadCompra: r.unidadCompra ?? insumo?.unidadCompra ?? null,
+            unidadesPorCompra: insumo?.unidadesPorCompra ?? null,
             porque: r.porque,
             origen: r.origen,
             estado: estadoRenglon(r.estado),

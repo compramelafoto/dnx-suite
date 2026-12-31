@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({ revalidatePath: (ruta: string) => H.revalidadas.p
 vi.mock("@/lib/auth", () => ({ getAuthUser: async () => H.usuario }));
 vi.mock("@/lib/workspace", () => ({ resolveActiveWorkspace: async () => ({ id: "ws-1", name: "DNX" }) }));
 vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: async () => H.rol }));
-vi.mock("@/lib/agentes/responsables", () => ({ responsableDe: async () => ({ agente: "STOCK", userId: H.responsable }) }));
+vi.mock("@/lib/agentes/canal", () => ({ responsableVigente: async (_ws: string, agente: string) => (agente === "STOCK" ? H.responsable : null) }));
 vi.mock("@/lib/agentes/stock/conteo-servidor", () => ({ guardarConteo: H.guardar, TEXTOS_CONTEO: { fallo: "falló" } }));
 vi.mock("@/lib/mi-dia/tareas", () => ({ resolverTarea: H.resolver }));
 
@@ -63,6 +63,12 @@ describe("guardarConteoAccion", () => {
       H.rol = rol;
       expect((await guardarConteoAccion("con1", datos)).ok).toBe(true);
     }
+  });
+
+  it("sin responsable vigente (se fue del espacio o los agentes no están vigentes) no guarda quien no administra", async () => {
+    H.responsable = null;
+    expect(await guardarConteoAccion("con1", datos)).toEqual({ ok: false, error: "No tenés permiso para hacer esto." });
+    expect(H.guardar).not.toHaveBeenCalled();
   });
 
   it("rechaza un conteo con renglones de menos, de más o repetidos", async () => {

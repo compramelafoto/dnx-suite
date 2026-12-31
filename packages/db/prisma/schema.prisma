@@ -32112,6 +32112,8 @@ model FotofficePropuestaCompra {
   resueltaEn  DateTime?
   /// User.id, sin relación.
   resueltaPor Int?
+  /// Cuándo se le recordó a Daniel la compra que vencía en sus manos (una sola vez).
+  recordadaDanielEn DateTime?
 
   workspace Workspace                         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   renglones FotofficePropuestaCompraRenglon[]

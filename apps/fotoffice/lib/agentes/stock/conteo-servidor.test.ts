@@ -165,6 +165,33 @@ describe("crearConteoSemanal", () => {
     expect(mensajes("901")).toHaveLength(1);
   });
 
+  it("al armar el de esta semana, cierra lo de las anteriores: el pendiente queda VENCIDO y sus tareas dejan de pedirse", async () => {
+    B.agregar("fotofficeConteoStock", { id: "c-1", workspaceId: WS, semana: dia("2026-12-21"), estado: "PENDIENTE" });
+    B.agregar("fotofficeConteoStock", { id: "c-2", workspaceId: WS, semana: dia("2026-12-14"), estado: "VENCIDO" });
+    B.agregar("fotofficeConteoStock", { id: "c-otro", workspaceId: "ws-otro", semana: dia("2026-12-21"), estado: "PENDIENTE" });
+    const tarea = (id: string, subjectId: string, workspaceId = WS) =>
+      B.agregar("fotofficeTask", { id, workspaceId, subjectType: "CONTEO_STOCK", subjectId, title: "Contar stock (unos 2 minutos)", assigneeUserId: SABI });
+    tarea("t-1", "c-1");
+    tarea("t-2", "c-2");
+    tarea("t-0", "c0");
+    tarea("t-otro", "c-otro", "ws-otro");
+    const r = await S.crearConteoSemanal(WS, LUNES, deps());
+    expect(r.creado).toBe(true);
+    const conteo = (id: string) => B.datos.fotofficeConteoStock.find((x) => x.id === id)!;
+    expect(conteo("c-1").estado).toBe("VENCIDO");
+    expect(conteo("c-2").estado).toBe("VENCIDO");
+    expect(conteo("c0").estado).toBe("HECHO");
+    expect(conteo("c-otro").estado).toBe("PENDIENTE");
+    const t = (id: string) => B.datos.fotofficeTask.find((x) => x.id === id)!;
+    expect(t("t-1")).toMatchObject({ doneAt: null, noAplicaAt: LUNES });
+    expect(t("t-2")).toMatchObject({ doneAt: null, noAplicaAt: LUNES });
+    // La de un conteo hecho que no se tildó queda hecha.
+    expect(t("t-0")).toMatchObject({ doneAt: LUNES, noAplicaAt: null });
+    expect(t("t-otro")).toMatchObject({ doneAt: null, noAplicaAt: null });
+    // La de esta semana queda abierta.
+    expect(B.datos.fotofficeTask.find((x) => x.subjectId === r.conteoId)).toMatchObject({ doneAt: null, noAplicaAt: null });
+  });
+
   it("el domingo y el lunes antes de las 8:00 no crea", async () => {
     expect(await S.crearConteoSemanal(WS, ar("2027-01-03T09:00:00"), deps())).toEqual({ creado: false });
     expect(await S.crearConteoSemanal(WS, ar("2027-01-04T07:59:00"), deps())).toEqual({ creado: false });

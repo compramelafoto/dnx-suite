@@ -6,6 +6,9 @@ import { hoyArgentina, sumarDias } from "../../equipo/fechas";
 
 export type MotivoFaltante = "POCO" | "AGOTADO" | "PEDIDO_SIN_STOCK";
 
+/** El texto libre de lo que falta, como mucho (en «Falta algo» y en `/falta`, que lo recorta). */
+export const MAX_TEXTO_FALTANTE = 80;
+
 export type FaltanteCorto = {
   id?: string;
   productId?: string | null;

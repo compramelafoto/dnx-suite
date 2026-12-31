@@ -27,6 +27,7 @@ export const TEXTOS_FALTA = {
   noEsTuya: "Esto lo anotó otra persona.",
   noEncontre: "No encontré esa anotación.",
   fallo: "No pude anotarlo. Probá de nuevo en un rato.",
+  sinResponsable: "Todavía no hay nadie a cargo de Stock.",
 } as const;
 
 export const ETIQUETA_MOTIVO: Record<MotivoFaltante, string> = {

@@ -1,6 +1,6 @@
 import { prisma } from "@repo/db";
 import { notFound, redirect } from "next/navigation";
-import { responsableDe } from "@/lib/agentes/responsables";
+import { responsableVigente } from "@/lib/agentes/canal";
 import { resumenContado, tipoDeRenglon, unidadDeStock } from "@/lib/agentes/stock/conteo-formulario";
 import { pendientesDeRecibir } from "@/lib/agentes/stock/conteo-servidor";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
@@ -28,7 +28,7 @@ export default async function ConteoPage({ params }: { params: Promise<{ id: str
   });
   const productIds = renglones.map((r) => r.productId);
   const hecho = conteo.estado === "HECHO";
-  const [pendientes, responsable] = await Promise.all([hecho ? [] : pendientesDeRecibir(workspaceId), responsableDe(workspaceId, "STOCK")]);
+  const [pendientes, responsable] = await Promise.all([hecho ? [] : pendientesDeRecibir(workspaceId), responsableVigente(workspaceId, "STOCK")]);
   // Las compras pedidas pueden ser de productos que no se cuentan esta semana.
   const idsInsumos = [...new Set([...productIds, ...pendientes.map((p) => p.productId)])];
   const [productos, insumos] = await Promise.all([
@@ -44,7 +44,7 @@ export default async function ConteoPage({ params }: { params: Promise<{ id: str
     <ConteoCliente
       conteoId={conteo.id}
       titulo={`Contar stock · ${dia}`}
-      puedeCargar={ctx.esAdmin || responsable.userId === ctx.userId}
+      puedeCargar={ctx.esAdmin || (responsable !== null && responsable === ctx.userId)}
       renglones={renglones.map((r) => {
         const n = nombre.get(r.productId) ?? "";
         return { id: r.id, nombre: n, ...tipoDeRenglon(n, insumoDe.get(r.productId)?.unidadesPorCompra ?? null) };

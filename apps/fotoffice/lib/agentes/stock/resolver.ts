@@ -4,11 +4,14 @@ import { appUrl } from "../../app-url";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { chatDePersona, destinoAgentes, espacioDeLosAgentes, mandarMensaje, registrarMensaje, responsableVigente, sacarBotonesAnotados } from "../canal";
 import { INFO_AGENTE } from "../catalogo";
+import { enHorarioDeAvisos } from "../horario";
 import { escaparHtml } from "../periodista/mensaje";
 import { responsableDe } from "../responsables";
 import {
   ESTADOS_COMPRA_ABIERTOS,
+  lineasDeCompra,
   mensajeCompraParaDaniel,
+  type PresentacionCompra,
   PORQUE_DE_SABI,
   refCompra,
   tecladoDeCompra,
@@ -39,6 +42,8 @@ const no = (texto: string): ResultadoCompra => ({ ok: false, texto });
 const si = (texto: string): ResultadoCompra => ({ ok: true, texto });
 
 const HORA_MS = 3_600_000;
+/** Después del recordatorio, Daniel tiene 5 días más antes de que la compra venza del todo. */
+const DIAS_DESPUES_DEL_RECORDATORIO = 5;
 const MAX_NOTA = 1000;
 const MAX_CANTIDAD = 1_000_000;
 
@@ -155,20 +160,34 @@ export async function agregarRenglon(ws: string, propuestaId: string, productId:
   });
 }
 
-/** Lo que queda para comprar, con el nombre y el costo cargado de cada producto. */
-async function renglonesParaComprar(propuestaId: string): Promise<{ nombre: string; cantidad: number; costoArs: number | null }[]> {
+type RenglonParaComprar = { nombre: string; cantidad: number; costoArs: number | null } & PresentacionCompra;
+
+/** Lo que queda para comprar, con el nombre, el costo cargado y cómo se compra cada producto. */
+async function renglonesParaComprar(ws: string, propuestaId: string): Promise<RenglonParaComprar[]> {
   const renglones = await prisma.fotofficePropuestaCompraRenglon.findMany({
     where: { propuestaId, estado: "PROPUESTO" },
-    select: { productId: true, cantidad: true },
+    select: { productId: true, cantidad: true, unidadCompra: true },
   });
   if (renglones.length === 0) return [];
-  const productos = await prisma.product.findMany({ where: { id: { in: renglones.map((r) => r.productId) } }, select: { id: true, name: true, costArs: true } });
+  const ids = renglones.map((r) => r.productId);
+  const [productos, insumos] = await Promise.all([
+    prisma.product.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, costArs: true } }),
+    prisma.fotofficeInsumo.findMany({ where: { workspaceId: ws, productId: { in: ids } }, select: { productId: true, unidadCompra: true, unidadesPorCompra: true } }),
+  ]);
   const porId = new Map(productos.map((p) => [p.id, p]));
+  const insumoDe = new Map(insumos.map((i) => [i.productId, i]));
   return renglones
     .map((r) => {
       const p = porId.get(r.productId);
+      const insumo = insumoDe.get(r.productId);
       const costo = p?.costArs === null || p?.costArs === undefined ? null : Number(p.costArs);
-      return { nombre: p?.name ?? "Producto", cantidad: r.cantidad, costoArs: costo };
+      return {
+        nombre: p?.name ?? "Producto",
+        cantidad: r.cantidad,
+        costoArs: costo,
+        unidadCompra: r.unidadCompra ?? insumo?.unidadCompra ?? null,
+        unidadesPorCompra: insumo?.unidadesPorCompra ?? null,
+      };
     })
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 }
@@ -178,15 +197,20 @@ async function renglonesParaComprar(propuestaId: string): Promise<{ nombre: stri
  * y lo anota con `compra:<id>` para entender su respuesta. Sólo desde el espacio de los agentes (el
  * bot vive ahí). Nunca lanza: si falla, la propuesta igual está en su «Mi día».
  */
-export async function avisarADaniel(ws: string, propuestaId: string, opciones: { vencida?: boolean } = {}, deps: DepsCompraResolver = {}): Promise<boolean> {
+export async function avisarADaniel(
+  ws: string,
+  propuestaId: string,
+  opciones: { vencida?: boolean; recordatorio?: boolean } = {},
+  deps: DepsCompraResolver = {},
+): Promise<boolean> {
   try {
     if (ws !== espacioDeLosAgentes()) return false;
     const destino = await destinoAgentes();
     if (!destino) return false;
     const p = await prisma.fotofficePropuestaCompra.findFirst({ where: { id: propuestaId, workspaceId: ws }, select: { urgente: true } });
     if (!p) return false;
-    const renglones = await renglonesParaComprar(propuestaId);
-    const texto = mensajeCompraParaDaniel({ urgente: p.urgente, renglones, vencida: opciones.vencida });
+    const renglones = await renglonesParaComprar(ws, propuestaId);
+    const texto = mensajeCompraParaDaniel({ urgente: p.urgente, renglones, vencida: opciones.vencida, recordatorio: opciones.recordatorio });
     const m = await mandarMensaje(destino.token, destino.chatId, texto, tecladoDeCompra(propuestaId), deps.telegram);
     if (!m.ok) {
       console.error("[stock] Telegram no aceptó la compra para Daniel", { codigo: m.codigo });
@@ -198,7 +222,7 @@ export async function avisarADaniel(ws: string, propuestaId: string, opciones: {
       refId: refCompra(propuestaId),
       chatId: destino.chatId,
       messageId: Number(m.resultado.messageId),
-      tipo: opciones.vencida ? "VENCIDA" : "PROPUESTA",
+      tipo: opciones.vencida || opciones.recordatorio ? "VENCIDA" : "PROPUESTA",
     });
     return true;
   } catch {
@@ -223,7 +247,8 @@ export async function mandarADaniel(ws: string, propuestaId: string, quien: Quie
     if (quedan === 0) return no(TEXTOS_COMPRA.sinRenglones);
     const u = await tx.fotofficePropuestaCompra.updateMany({
       where: { id: propuestaId, workspaceId: ws, estado: "PENDIENTE_SABI" },
-      data: { estado: "PENDIENTE_DANIEL", venceEn },
+      // Una vuelta nueva en manos de Daniel: si vence, se le vuelve a recordar una vez.
+      data: { estado: "PENDIENTE_DANIEL", venceEn, recordadaDanielEn: null },
     });
     return u.count === 0 ? no(TEXTOS_COMPRA.noSePuedeCambiar) : si(TEXTOS_COMPRA.mandada);
   });
@@ -245,14 +270,33 @@ async function avisarASabi(ws: string, texto: string, deps: DepsCompraResolver):
 }
 
 /**
+ * «Sabi descartó la compra de esta semana.» con la lista que había, al chat de agentes de Daniel.
+ * Nunca lanza: lo descartado queda descartado.
+ */
+async function avisarDescarteADaniel(ws: string, propuestaId: string, deps: DepsCompraResolver): Promise<void> {
+  try {
+    if (ws !== espacioDeLosAgentes()) return;
+    const destino = await destinoAgentes();
+    if (!destino) return;
+    const renglones = await renglonesParaComprar(ws, propuestaId);
+    const texto = [TEXTOS_COMPRA.descartadaPorSabi, ...(renglones.length ? ["", ...lineasDeCompra(renglones)] : [])].join("\n");
+    const m = await mandarMensaje(destino.token, destino.chatId, texto, null, deps.telegram);
+    if (!m.ok) console.error("[stock] Telegram no aceptó el aviso del descarte a Daniel", { codigo: m.codigo });
+  } catch {
+    console.error("[stock] no se pudo avisar a Daniel que Sabi descartó la compra");
+  }
+}
+
+/**
  * Daniel aprueba, corrige o descarta la propuesta (botones de Telegram, una respuesta al mensaje o
  * «Mi día»). Aprobar y corregir, sólo desde `PENDIENTE_DANIEL`; descartar, desde cualquier estado
- * pendiente. Los renglones no se tocan. Con `workspaceId`, sólo una propuesta de ese espacio.
+ * pendiente. Los renglones no se tocan. Con `workspaceId`, sólo una propuesta de ese espacio. Si la
+ * descarta la responsable de Stock (no Daniel), a Daniel le llega por Telegram.
  */
 export async function resolverCompra(
   id: string,
   accion: "APROBAR" | "CORREGIR" | "DESCARTAR",
-  d: { userId: number | null; nota?: string; workspaceId?: string },
+  d: { userId: number | null; nota?: string; workspaceId?: string; esAdmin?: boolean },
   deps: DepsCompraResolver = {},
 ): Promise<ResultadoCompra> {
   const ahora = (deps.ahora ?? (() => new Date()))();
@@ -302,6 +346,13 @@ export async function resolverCompra(
   await sacarBotonesAnotados("STOCK", refCompra(id), [], deps.telegram);
   if (accion === "APROBAR") await avisarASabi(ws, TEXTOS_COMPRA.aprobadaParaSabi, deps);
   if (accion === "CORREGIR") await avisarASabi(ws, TEXTOS_COMPRA.pidioCambios((d.nota ?? "").trim().slice(0, MAX_NOTA)), deps);
+  if (accion === "DESCARTAR" && d.userId !== null && d.esAdmin !== true) {
+    try {
+      if ((await responsableVigente(ws, "STOCK")) === d.userId) await avisarDescarteADaniel(ws, id, deps);
+    } catch {
+      console.error("[stock] no se pudo saber quién descartó la compra");
+    }
+  }
   return r;
 }
 
@@ -313,10 +364,56 @@ export async function pasarVencidaADaniel(ws: string, propuestaId: string, ahora
   const venceEn = new Date(ahora.getTime() + (await plazoMs(ws)));
   const u = await prisma.fotofficePropuestaCompra.updateMany({
     where: { id: propuestaId, workspaceId: ws, estado: "PENDIENTE_SABI", venceEn: { lte: ahora } },
-    data: { estado: "PENDIENTE_DANIEL", venceEn },
+    data: { estado: "PENDIENTE_DANIEL", venceEn, recordadaDanielEn: null },
   });
   if (u.count === 0) return { pasada: false, avisada: false };
   return { pasada: true, avisada: await avisarADaniel(ws, propuestaId, { vencida: true }, deps) };
+}
+
+export type ResultadoComprasDeDaniel = { recordadas: number; vencidas: number };
+
+/**
+ * La compra que vence en manos de Daniel (`PENDIENTE_DANIEL`) sin respuesta: la primera vez se le
+ * recuerda una sola vez («La compra sigue esperando tu respuesta.», con la lista y los botones) y
+ * tiene 5 días más; si vence de nuevo, queda VENCIDA (cerrada: los renglones no se tocan y sus
+ * productos se pueden volver a proponer). Sólo de 8 a 21 (hora argentina). Cada paso es un
+ * `updateMany` sobre el estado, el vencimiento y la marca: dos corridas a la vez lo hacen una vez.
+ * El Telegram sale después de guardar; si no sale, el plazo igual corre (está en su «Mi día»).
+ * Lo corre el cron de «Mi día».
+ */
+export async function seguirComprasDeDaniel(ws: string, ahora: Date, deps: DepsCompraResolver = {}): Promise<ResultadoComprasDeDaniel> {
+  const total: ResultadoComprasDeDaniel = { recordadas: 0, vencidas: 0 };
+  if (!enHorarioDeAvisos(ahora)) return total;
+  const vencidas = await prisma.fotofficePropuestaCompra.findMany({
+    where: { workspaceId: ws, estado: "PENDIENTE_DANIEL", venceEn: { lte: ahora } },
+    select: { id: true, recordadaDanielEn: true },
+    orderBy: { venceEn: "asc" },
+  });
+  for (const p of vencidas) {
+    try {
+      if (p.recordadaDanielEn === null) {
+        const u = await prisma.fotofficePropuestaCompra.updateMany({
+          where: { id: p.id, workspaceId: ws, estado: "PENDIENTE_DANIEL", venceEn: { lte: ahora }, recordadaDanielEn: null },
+          data: { recordadaDanielEn: ahora, venceEn: new Date(ahora.getTime() + DIAS_DESPUES_DEL_RECORDATORIO * 24 * HORA_MS) },
+        });
+        if (u.count === 0) continue;
+        total.recordadas++;
+        await avisarADaniel(ws, p.id, { recordatorio: true }, deps);
+      } else {
+        const u = await prisma.fotofficePropuestaCompra.updateMany({
+          where: { id: p.id, workspaceId: ws, estado: "PENDIENTE_DANIEL", venceEn: { lte: ahora }, recordadaDanielEn: { not: null } },
+          data: { estado: "VENCIDA", resueltaEn: ahora },
+        });
+        if (u.count === 0) continue;
+        total.vencidas++;
+        // Ya no se puede aprobar: a los mensajes de Daniel se les sacan los botones.
+        await sacarBotonesAnotados("STOCK", refCompra(p.id), [], deps.telegram);
+      }
+    } catch {
+      console.error("[stock] falló el seguimiento de una compra en manos de Daniel");
+    }
+  }
+  return total;
 }
 
 /**

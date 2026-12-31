@@ -576,12 +576,26 @@ describe("aprobacionesDe: propuesta de compra (Stock)", () => {
     expect(await deAdmin(DANIEL, false)).toEqual([]);
   });
 
-  it("lo descartado no aparece", async () => {
+  it("lo descartado y lo VENCIDO no aparecen", async () => {
     sembrar();
     responsable("STOCK", SABI);
     compra("DESCARTADA");
     expect(await deAdmin(SABI, false)).toEqual([]);
     expect(await deAdmin(DANIEL, true)).toEqual([]);
+    B.datos.fotofficePropuestaCompra[0]!.estado = "VENCIDA";
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
+  });
+
+  it("cada renglón trae cómo se compra (del insumo, si el renglón no lo tiene)", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("PENDIENTE_SABI");
+    B.agregar("fotofficeInsumo", { workspaceId: WS, productId: "sobres", unidadCompra: "paquete", unidadesPorCompra: 100 });
+    const [item] = await deAdmin(SABI, false);
+    const sobres = item!.compra!.renglones.find((r) => r.id === "r1")!;
+    expect(sobres).toMatchObject({ unidadCompra: "paquete", unidadesPorCompra: 100 });
+    expect(item!.compra!.renglones.find((r) => r.id === "r2")).toMatchObject({ unidadCompra: null, unidadesPorCompra: null });
   });
 
   it("aprobada, Sabi la sigue viendo para marcar lo pedido (sin vencer); Daniel la ve sin botones", async () => {

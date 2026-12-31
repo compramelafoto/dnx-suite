@@ -43,6 +43,15 @@ const MAX_FALTANTES_SEMANA = 20;
 const PLAZO_REDACCION_MS = 120_000;
 
 export const ESTADOS_ABIERTOS = ["PENDIENTE_SABI", "PENDIENTE_DANIEL"] as const;
+
+/**
+ * Las propuestas abiertas que frenan otra (y cuyos productos no se vuelven a proponer): la que tiene
+ * Sabi y la que tiene Daniel sin vencer. La de Daniel ya vencida no frena: se le recuerda una vez y
+ * después queda VENCIDA (`seguirComprasDeDaniel`), y mientras tanto la urgente tiene que poder salir.
+ */
+export function abiertaQueFrena(ahora: Date) {
+  return { OR: [{ estado: "PENDIENTE_SABI" }, { estado: "PENDIENTE_DANIEL", venceEn: { gt: ahora } }] };
+}
 /** La compra ya se hizo (o llegó): un faltante anterior quedó resuelto. */
 const ESTADOS_COMPRADO = ["PEDIDO", "RECIBIDO"];
 const FUERZA_FALTANTE: Record<MotivoFaltante, number> = { AGOTADO: 3, PEDIDO_SIN_STOCK: 2, POCO: 1 };
@@ -111,7 +120,7 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
     }),
     // Lo que ya está en una propuesta sin resolver no se propone otra vez.
     prisma.fotofficePropuestaCompraRenglon.findMany({
-      where: { propuesta: { workspaceId: ws, estado: { in: [...ESTADOS_ABIERTOS] } } },
+      where: { propuesta: { workspaceId: ws, ...abiertaQueFrena(ahora) } },
       select: { productId: true },
     }),
   ]);
@@ -290,7 +299,7 @@ export async function prepararPropuestaCompra(ws: string, ahora: Date, deps: Dep
 
   const [semanal, abierta, conteo] = await Promise.all([
     prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, semana, urgente: false }, select: { id: true } }),
-    prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, estado: { in: [...ESTADOS_ABIERTOS] } }, select: { id: true } }),
+    prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws, ...abiertaQueFrena(ahora) }, select: { id: true } }),
     prisma.fotofficeConteoStock.findFirst({ where: { workspaceId: ws, semana }, select: { estado: true } }),
   ]);
   const momento = tocaLaSemanal(ahora, conteo?.estado === "HECHO");

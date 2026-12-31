@@ -159,6 +159,7 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
 const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeConteoStock: () => ({ estado: "PENDIENTE", hechoPorUserId: null, hechoEn: null, recordadoEn: null, pasadoADanielEn: null }),
   fotofficeConteoStockRenglon: () => ({ contado: null, detalle: null, movimientoId: null, diferenciaGrande: false, deshecho: false }),
+  fotofficePropuestaCompra: () => ({ recordadaDanielEn: null }),
   fotofficePropuestaCompraRenglon: () => ({
     unidadCompra: null, proveedorId: null, porque: "", origen: "AGENTE", estado: "PROPUESTO", pedidoEn: null, recibidoEn: null, recordadoEn: null, avisoDanielEn: null,
   }),
