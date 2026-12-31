@@ -51,7 +51,7 @@
 
 ## Etapa 1 · Embalaje (PR propio)
 
-### Tarea 1: Traer el PR 888 al `main` actual
+### Task 1 (Tarea 1): Traer el PR 888 al `main` actual
 
 **Archivos:** la rama `origin/feat/fotoffice-stock-embalaje` (37 archivos). Conflictos conocidos:
 - `app/(shell)/ventas/actions.ts` (1 bloque);
@@ -76,7 +76,7 @@
 
 ## Etapas 2 a 5 · Agente (rama `feat/fotoffice-agente-stock`, desde `origin/main` después de fusionar la etapa 1)
 
-### Tarea 2: Datos nuevos y alta del agente
+### Task 2 (Tarea 2): Datos nuevos y alta del agente
 
 **Archivos:**
 - Modificar: `packages/db/prisma/schema.prisma` y `apps/fotoffice/lib/agentes/catalogo.ts`.
@@ -113,7 +113,7 @@
 - [ ] **Paso 3:** la prueba pasa. Hay que corregir también los `switch` exhaustivos que el compilador marque por el agente nuevo (por ejemplo `deQuienEs` en `vencidas.ts`). Por ahora se agrega `"STOCK"` con el mismo trato que `COBRANZAS`, y la Tarea 11 lo completa.
 - [ ] **Paso 4:** commit «Datos del agente de Stock y compras».
 
-### Tarea 3: Faltantes (cálculos puros y servidor)
+### Task 3 (Tarea 3): Faltantes (cálculos puros y servidor)
 
 **Archivos:**
 - Crear: `lib/agentes/stock/faltantes.ts` y `faltantes.test.ts`;
@@ -135,7 +135,7 @@
 - [ ] **Paso 2:** implementar y hacer que las pruebas pasen.
 - [ ] **Paso 3:** commit «Anotar lo que falta».
 
-### Tarea 4: Botón «Falta algo» en Mi día
+### Task 4 (Tarea 4): Botón «Falta algo» en Mi día
 
 **Archivos:**
 - Modificar: `app/(shell)/mi-dia/MiDiaCliente.tsx` (en el `<header>`, ~línea 116) y `app/(shell)/mi-dia/acciones.ts`.
@@ -152,7 +152,7 @@
 - [ ] **Paso 3:** probarlo en el navegador integrado contra el servidor local, con un espacio de prueba (no con DNX). Anotar uno de cada motivo y revisar las filas.
 - [ ] **Paso 4:** commit «Botón Falta algo en Mi día».
 
-### Tarea 5: `/falta` por Telegram
+### Task 5 (Tarea 5): `/falta` por Telegram
 
 **Archivos:**
 - Modificar: `lib/telegram/webhook.ts` (`leerUpdate`: nuevo `{tipo: "COMANDO"; comando: string; argumento: string; chatId; messageId}` para textos que empiezan con `/`, salvo `/start`, que sigue como START), `lib/agentes/webhook-agentes.ts` y `lib/telegram/api.ts`.
@@ -174,7 +174,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 3:** las pruebas pasan, junto con `webhook-agentes.test.ts` completo.
 - [ ] **Paso 4:** commit «Anotar lo que falta por Telegram».
 
-### Tarea 6: Conteo (cálculos puros)
+### Task 6 (Tarea 6): Conteo (cálculos puros)
 
 **Archivos:** crear `lib/agentes/stock/conteo.ts` y `conteo.test.ts`.
 
@@ -197,7 +197,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 2:** implementar y hacer que las pruebas pasen.
 - [ ] **Paso 3:** commit «Reglas del conteo semanal».
 
-### Tarea 7: Conteo (servidor y cron)
+### Task 7 (Tarea 7): Conteo (servidor y cron)
 
 **Archivos:**
 - Crear: `lib/agentes/stock/conteo-servidor.ts` y `conteo-servidor.test.ts` (con Prisma de mentira, como en `cobranzas/preparar.test.ts`).
@@ -233,7 +233,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 3:** en `webhook-agentes.ts`, rama STOCK, `st:u:<id>` solo lo puede tocar Daniel.
 - [ ] **Paso 4:** las pruebas pasan. Commit «Conteo semanal de stock».
 
-### Tarea 8: Pantalla del conteo
+### Task 8 (Tarea 8): Pantalla del conteo
 
 **Archivos:** crear `app/(shell)/mi-dia/conteo/[id]/page.tsx`, `ConteoCliente.tsx` y `acciones.ts`.
 
@@ -249,7 +249,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 3:** probar en el navegador integrado contra el servidor local con datos de prueba: un conteo con Kodak y sobres, y revisar los `StockMovement` creados.
 - [ ] **Paso 4:** commit «Pantalla del conteo de stock».
 
-### Tarea 9: Propuesta de compra (cálculos puros)
+### Task 9 (Tarea 9): Propuesta de compra (cálculos puros)
 
 **Archivos:** crear `lib/agentes/stock/compra.ts` y `compra.test.ts`.
 
@@ -273,7 +273,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 2:** implementar y hacer que las pruebas pasen.
 - [ ] **Paso 3:** commit «Reglas de la propuesta de compra».
 
-### Tarea 10: Propuesta de compra (servidor y Claude)
+### Task 10 (Tarea 10): Propuesta de compra (servidor y Claude)
 
 **Archivos:**
 - Crear: `lib/agentes/stock/compra-servidor.ts`, `prompt.ts` + `prompt.test.ts`, `redactor.ts`.
@@ -303,7 +303,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 2:** implementar y sumar al cron, después de `recordarConteos`.
 - [ ] **Paso 3:** commit «Propuesta de compra semanal».
 
-### Tarea 11: Revisión de Sabi, aprobación de Daniel y vencidas
+### Task 11 (Tarea 11): Revisión de Sabi, aprobación de Daniel y vencidas
 
 **Archivos:**
 - Modificar: `lib/mi-dia/vista.ts` (tipo `"COMPRA"`), `lib/mi-dia/aprobaciones.ts` (`comprasPendientes`), `lib/mi-dia/resolver-aprobacion.ts`, `app/(shell)/mi-dia/acciones.ts`, `app/(shell)/mi-dia/MiDiaCliente.tsx`, `lib/agentes/vencidas.ts` y `lib/agentes/webhook-agentes.ts`.
@@ -335,7 +335,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 3:** en Telegram, la rama STOCK en `procesarBoton` atiende `st:a` y `st:d`, y en `procesarRespuesta` la respuesta de Daniel es CORREGIR con la nota. El último `else` ya no puede caer en Saludos para STOCK.
 - [ ] **Paso 4:** las pruebas pasan, junto con todo `lib/mi-dia` y `lib/agentes`. Commit «Revisión y aprobación de la compra».
 
-### Tarea 12: Pedido y recepción
+### Task 12 (Tarea 12): Pedido y recepción
 
 **Archivos:**
 - Modificar: `lib/agentes/stock/resolver.ts`, `TarjetaCompra.tsx` y `app/api/cron/mi-dia/route.ts`.
@@ -356,7 +356,7 @@ Flujo: `/falta sobres` anota enseguida un faltante. Si hay exactamente 1 candida
 - [ ] **Paso 2:** la tarjeta aprobada tiene el botón «Pedido» por renglón, y queda visible hasta que todos estén PEDIDO, RECIBIDO o SACADO. Implementar y sumar `seguirPedidos` al cron.
 - [ ] **Paso 3:** commit «Seguimiento de lo pedido hasta que llega».
 
-### Tarea 13: Instructivo y cierre
+### Task 13 (Tarea 13): Instructivo y cierre
 
 **Archivos:** el instructivo nuevo en `lib/tutoriales/` (ver cómo está armado `mostrador-pedidos-a-proveedores`), visible con `sales.catalog`.
 
