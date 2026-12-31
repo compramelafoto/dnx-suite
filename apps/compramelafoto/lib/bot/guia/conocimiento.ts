@@ -170,6 +170,8 @@ Peso máximo de cada foto del álbum: 10 MB (el límite es por foto). Formatos a
 - «Ver mis fotos y ventas» (Mis agencias): el fotógrafo del equipo mira las fotos que subió, cuáles se vendieron y cuánto le corresponde por cada venta. Es sólo para mirar: desde ahí no puede borrar ni cambiar nada, y no ve datos del comprador ni fotos de los demás.
 - En un álbum de agencia con precio cargado, todas las fotos se venden al precio del álbum, las haya subido quien las haya subido. Los precios por defecto de cada fotógrafo del equipo no se usan ahí.
 - En un álbum de agencia con fotos ocultas, la persona entra directo a la selfie: no ve precios hasta encontrar sus fotos.
+- En algunos álbumes de agencia (los habilita CLF, no hay un botón en el panel) la persona, además de sacarse la selfie, puede tocar «Subir una foto guardada» y elegir de su celular una foto con una sola cara, propia o de su familia. Sirve para buscar a alguien que no está en ese momento.
+- En un álbum de agencia con el cobro dividido, el comprador paga con tarjeta y no aparece «Pagar con Mercado Pago»: con tarjeta el dinero se reparte entre la agencia y los fotógrafos del equipo que ya lo autorizaron; con ese botón iría todo a la agencia. Vuelve cuando también pueda repartir.
 - «Backup del día» (Mi agencia): se elige un día y se bajan los originales sin marca de agua que subió el equipo a los álbumes de la agencia, un bloque por álbum, una carpeta por fotógrafo, en ZIP de a 100 fotos.
 - El pago automático de su parte a cada fotógrafo del equipo (cobro dividido por fotógrafo) todavía no está abierto: hoy la agencia le paga a mano lo que figura en «Falta pagarle».
 

@@ -461,6 +461,7 @@ export default function ClientAlbumView({
   album,
   galleryPricing,
   invitarPorPromociones = false,
+  permitirSubirFoto = false,
   enablePrintedPhotos = false,
   publicSlug,
   hasPublicReadyVideos = false,
@@ -483,6 +484,8 @@ export default function ClientAlbumView({
   galleryPricing?: GalleryPricingSnapshot | null;
   /** Álbum de agencia: la selfie invita a ver las promociones, sin mostrar precios. */
   invitarPorPromociones?: boolean;
+  /** Fotos ocultas: además de la cámara, ofrecer subir una foto guardada. */
+  permitirSubirFoto?: boolean;
   /** Si el álbum permite impresiones (copy de selección; no afecta precios). */
   enablePrintedPhotos?: boolean;
   /** Slug público del álbum (`/album/[slug]`) para listar videos READY. */
@@ -1968,6 +1971,7 @@ export default function ClientAlbumView({
           albumId={album.id}
           albumTitle={album.title}
           tertiaryColor={tertiaryColor}
+          permitirSubirFoto={permitirSubirFoto}
           invitarPorPromociones={
             invitarPorPromociones && galleryPricing?.kind === "DIGITAL_UNIFORM" && Boolean(galleryPricing.discountLabel)
           }

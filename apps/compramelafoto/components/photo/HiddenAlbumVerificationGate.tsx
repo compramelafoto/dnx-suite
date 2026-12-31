@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import Button from "@/components/ui/Button";
 import QRCode from "qrcode";
 import HiddenAlbumAvisame from "./HiddenAlbumAvisame";
+import { achicarSelfie } from "@/lib/photo/achicar-selfie";
 import {
   BIOMETRIC_CONSENT_FIELD,
   BIOMETRIC_CONSENT_REQUIRED_MESSAGE,
@@ -75,6 +76,7 @@ export default function HiddenAlbumVerificationGate({
   tertiaryColor,
   afterVerifyHref,
   invitarPorPromociones = false,
+  permitirSubirFoto = false,
 }: {
   albumId: number;
   albumTitle: string;
@@ -83,6 +85,8 @@ export default function HiddenAlbumVerificationGate({
   afterVerifyHref?: string;
   /** Álbum con descuentos por cantidad: el título invita a ver las promociones, sin mostrar precios. */
   invitarPorPromociones?: boolean;
+  /** Ofrecer «Subir una foto guardada» además de la cámara. */
+  permitirSubirFoto?: boolean;
 }) {
   const titulo = invitarPorPromociones ? "Encontrá tus fotos y accedé a las promociones" : "Galería con fotos ocultas";
   const irALasFotos = () => {
@@ -105,6 +109,7 @@ export default function HiddenAlbumVerificationGate({
   const [deletingSelfie, setDeletingSelfie] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const fotoGuardadaRef = useRef<HTMLInputElement>(null);
   /** La selfie no encontró fotos: ofrecemos avisarle por correo cuando aparezcan. */
   const [avisame, setAvisame] = useState<{ procesando: boolean; puedeVerAlbum: boolean } | null>(null);
   /** Enlace del correo «encontramos tus fotos» (?fotos=1&t=…): abre el álbum sin otra selfie. */
@@ -446,6 +451,23 @@ export default function HiddenAlbumVerificationGate({
                 if (f && f.type.startsWith("image/")) setSelfieFile(f);
               }}
             />
+            {permitirSubirFoto ? (
+              <input
+                ref={fotoGuardadaRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                data-testid="foto-guardada-input"
+                onChange={async (e) => {
+                  const f = e.target.files?.[0];
+                  // Vaciar el campo permite volver a elegir la misma foto después de quitarla.
+                  e.target.value = "";
+                  if (!f || !f.type.startsWith("image/")) return;
+                  setError(null);
+                  setSelfieFile(await achicarSelfie(f));
+                }}
+              />
+            ) : null}
             {selfiePreview ? (
               <div className="space-y-3">
                 <div className="relative rounded-xl overflow-hidden bg-slate-200 aspect-square max-h-44">
@@ -490,6 +512,22 @@ export default function HiddenAlbumVerificationGate({
                 Reconocimiento facial para ver mis fotos
               </Button>
             )}
+            {permitirSubirFoto && !selfiePreview ? (
+              <div className="space-y-2 text-center">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="w-full py-4 text-base font-semibold"
+                  disabled={!consentAccepted}
+                  onClick={() => fotoGuardadaRef.current?.click()}
+                >
+                  Subir una foto guardada
+                </Button>
+                <p className="text-xs text-slate-500">
+                  Tiene que verse una sola cara, de frente. Usá una foto tuya o de alguien de tu familia.
+                </p>
+              </div>
+            ) : null}
 
             {error && (
               <p className="text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2 text-center">{error}</p>
