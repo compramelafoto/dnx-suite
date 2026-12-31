@@ -11,7 +11,8 @@ export type CampoConteo = keyof Detalle;
 
 /** Un producto a contar. `porPaquete` sólo cuando el tipo es PAQUETES. */
 export type RenglonFormulario = { id: string; nombre: string; tipo: TipoRenglon; porPaquete: number | null };
-export type PendienteFormulario = { id: string; nombre: string; cantidad: number; proveedorNombre: string | null };
+/** Una compra pedida. `cantidad` va en unidades de stock; `unidad` es cómo se llaman. */
+export type PendienteFormulario = { id: string; nombre: string; cantidad: number; proveedorNombre: string | null; unidad: string; porPaquete: number | null };
 
 export type EstadoFormulario = {
   renglones: Record<string, Partial<Record<CampoConteo, string>>>;
@@ -37,6 +38,19 @@ export function etiquetaDeCampo(campo: CampoConteo, porPaquete: number | null): 
   if (campo === "copias") return "La impresora marca … copias";
   if (campo === "paquetes") return `Paquetes de ${porPaquete}`;
   return porPaquete ? "Sueltos" : "Unidades";
+}
+
+/** La unidad de stock de un producto, como en los avisos de diferencias. */
+export function unidadDeStock(nombre: string, unidad: string | null): string {
+  return esKodak305(nombre) ? "copias" : unidad?.trim() || "unidades";
+}
+
+/** «200 sobres (= 2 paquetes de 100)»: lo pedido de una compra. */
+export function textoPedido(cantidad: number, unidad: string, porPaquete: number | null): string {
+  const base = `${cantidad} ${unidad}`;
+  if (!porPaquete || porPaquete <= 1) return base;
+  const paquetes = cantidad / porPaquete;
+  return `${base} (= ${paquetes.toLocaleString("es-AR", { maximumFractionDigits: 2 })} ${paquetes === 1 ? "paquete" : "paquetes"} de ${porPaquete})`;
 }
 
 /** Entero de cero en adelante, o null si está vacío o no lo es. */

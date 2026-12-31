@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { armarDatos, etiquetaDeCampo, resumenContado, textoGuardado, tipoDeRenglon, type RenglonFormulario } from "./conteo-formulario";
+import { armarDatos, etiquetaDeCampo, resumenContado, textoGuardado, textoPedido, tipoDeRenglon, unidadDeStock, type RenglonFormulario } from "./conteo-formulario";
 
 const renglones: RenglonFormulario[] = [
   { id: "k", nombre: "Kit Kodak 305", tipo: "KODAK", porPaquete: null },
@@ -7,8 +7,8 @@ const renglones: RenglonFormulario[] = [
   { id: "p", nombre: "Pendrive", tipo: "UNIDADES", porPaquete: null },
 ];
 const pendientes = [
-  { id: "c1", nombre: "Kit Kodak 305", cantidad: 640, proveedorNombre: null },
-  { id: "c2", nombre: "Sobres 19x24", cantidad: 200, proveedorNombre: "VGO" },
+  { id: "c1", nombre: "Kit Kodak 305", cantidad: 640, proveedorNombre: null, unidad: "copias", porPaquete: 640 },
+  { id: "c2", nombre: "Sobres 19x24", cantidad: 200, proveedorNombre: "VGO", unidad: "sobres", porPaquete: 100 },
 ];
 const completo = { k: { rollos: "1", copias: "212" }, s: { paquetes: "3", sueltos: "40" }, p: { sueltos: "0" } };
 
@@ -40,6 +40,14 @@ describe("formulario del conteo", () => {
       llegaron: { c2: { llego: true, cantidad: "0" } },
     });
     expect(r.faltan).toEqual(["Sobres 19x24: cantidad que llegó", "Kit Kodak 305: la impresora marca", "Pendrive: unidades"]);
+  });
+
+  it("lo pedido va en unidades de stock, con los paquetes si vienen así", () => {
+    expect(textoPedido(200, "sobres", 100)).toBe("200 sobres (= 2 paquetes de 100)");
+    expect(textoPedido(250, "sobres", 100)).toBe("250 sobres (= 2,5 paquetes de 100)");
+    expect(textoPedido(100, "sobres", 100)).toBe("100 sobres (= 1 paquete de 100)");
+    expect(textoPedido(3, "unidades", null)).toBe("3 unidades");
+    expect([unidadDeStock("Kit Kodak 305", null), unidadDeStock("Sobres 19x24", " sobres "), unidadDeStock("Pendrive", null)]).toEqual(["copias", "sobres", "unidades"]);
   });
 
   it("textos de guardado y de lo contado", () => {

@@ -19,6 +19,7 @@ const SIN_ACCESO = { ok: false, error: "No tenés permiso para hacer esto." } as
 const APAGADO = { ok: false, error: "«Mi día» no está encendido." } as const;
 const CAMPOS = ["rollos", "copias", "paquetes", "sueltos"] as const;
 const MAX_FILAS = 100;
+const FALTAN_RENGLONES = { ok: false, error: "Faltan renglones por contar." } as const;
 
 const idValido = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 100;
 const esObjeto = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -64,6 +65,16 @@ async function cerrarTarea(workspaceId: string, userId: number, conteoId: string
   }
 }
 
+/** Si lo que llega cubre justo los renglones del conteo: guardar lo cierra, no puede quedar a medias. */
+async function cubreElConteo(workspaceId: string, conteoId: string, datos: Datos): Promise<boolean> {
+  const conteo = await prisma.fotofficeConteoStock.findFirst({ where: { id: conteoId, workspaceId }, select: { id: true } });
+  // Si no existe, lo dice `guardarConteo`.
+  if (!conteo) return true;
+  const renglones = await prisma.fotofficeConteoStockRenglon.findMany({ where: { conteoId }, select: { id: true } });
+  const enviados = new Set(datos.renglones.map((r) => r.renglonId));
+  return datos.renglones.length === renglones.length && enviados.size === renglones.length && renglones.every((r) => enviados.has(r.id));
+}
+
 /** «Listo» en la pantalla del conteo. */
 export async function guardarConteoAccion(conteoId: string, datos: unknown): Promise<Resultado> {
   const leidos = leerDatos(datos);
@@ -73,6 +84,7 @@ export async function guardarConteoAccion(conteoId: string, datos: unknown): Pro
   if (!(await miDiaEncendido(ctx.workspaceId))) return APAGADO;
   try {
     if (!ctx.esAdmin && (await responsableDe(ctx.workspaceId, "STOCK")).userId !== ctx.userId) return SIN_ACCESO;
+    if (!(await cubreElConteo(ctx.workspaceId, conteoId, leidos))) return FALTAN_RENGLONES;
     const r = await guardarConteo(ctx.workspaceId, conteoId, ctx.userId, leidos);
     if (r.ok) await cerrarTarea(ctx.workspaceId, ctx.userId, conteoId);
     // También si no salió: parte de lo que llegó puede haber quedado registrada.

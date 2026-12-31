@@ -40,6 +40,8 @@ beforeEach(() => {
   H.resolver.mockReset().mockResolvedValue({ ok: true, titulo: "Contar stock", cambio: true });
   B.agregar("fotofficeMiDiaAjustes", { workspaceId: "ws-1", encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00Z") });
   B.agregar("fotofficeTask", { id: "t1", workspaceId: "ws-1", subjectType: "CONTEO_STOCK", subjectId: "con1" });
+  B.agregar("fotofficeConteoStock", { id: "con1", workspaceId: "ws-1" });
+  B.agregar("fotofficeConteoStockRenglon", { id: "r1", conteoId: "con1", productId: "prod1" });
 });
 
 describe("guardarConteoAccion", () => {
@@ -61,6 +63,16 @@ describe("guardarConteoAccion", () => {
       H.rol = rol;
       expect((await guardarConteoAccion("con1", datos)).ok).toBe(true);
     }
+  });
+
+  it("rechaza un conteo con renglones de menos, de más o repetidos", async () => {
+    B.agregar("fotofficeConteoStockRenglon", { id: "r2", conteoId: "con1", productId: "prod2" });
+    const r = (id: string) => ({ renglonId: id, detalle: { sueltos: 1 } });
+    for (const renglones of [[], [r("r1")], [r("r1"), r("r1")], [r("r1"), r("ajeno")], [r("r1"), r("r2"), r("ajeno")]]) {
+      expect(await guardarConteoAccion("con1", { llegaron: [], renglones })).toEqual({ ok: false, error: "Faltan renglones por contar." });
+    }
+    expect(H.guardar).not.toHaveBeenCalled();
+    expect((await guardarConteoAccion("con1", { llegaron: [], renglones: [r("r2"), r("r1")] })).ok).toBe(true);
   });
 
   it("si no se pudo guardar no tilda la tarea", async () => {

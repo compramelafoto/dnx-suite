@@ -6,6 +6,7 @@ import {
   CAMPOS,
   etiquetaDeCampo,
   textoGuardado,
+  textoPedido,
   type CampoConteo,
   type EstadoFormulario,
   type PendienteFormulario,
@@ -62,6 +63,13 @@ export function ConteoCliente({ conteoId, titulo, puedeCargar, renglones, pendie
         </p>
       ) : null}
 
+      {/* Fuera del formulario: sigue a la vista si la página se refresca ya sin él. */}
+      {error ? (
+        <p role="alert" className="text-sm text-red-600">
+          {error}
+        </p>
+      ) : null}
+
       {contado ? (
         <ul className="space-y-2">
           {contado.map((r) => (
@@ -98,13 +106,13 @@ export function ConteoCliente({ conteoId, titulo, puedeCargar, renglones, pendie
                     <label className="flex items-center gap-3 text-sm text-[var(--fo-text)]">
                       <input type="checkbox" className="h-6 w-6" checked={marca?.llego ?? false} onChange={(e) => marcar(p.id, { llego: e.target.checked })} />
                       <span className="break-words">
-                        {p.nombre} ({p.cantidad}
-                        {p.proveedorNombre ? `, ${p.proveedorNombre}` : ""})
+                        {p.nombre}: {textoPedido(p.cantidad, p.unidad, p.porPaquete)}
+                        {p.proveedorNombre ? ` · ${p.proveedorNombre}` : ""}
                       </span>
                     </label>
                     {marca?.llego ? (
                       <label className="block text-sm text-[var(--fo-text)]">
-                        Cantidad que llegó
+                        Cantidad que llegó (en {p.unidad})
                         <input
                           className={CLASE_NUMERO}
                           inputMode="numeric"
@@ -143,11 +151,6 @@ export function ConteoCliente({ conteoId, titulo, puedeCargar, renglones, pendie
           ))}
 
           {faltan.length > 0 ? <p className="text-sm text-[var(--fo-text)]">Falta completar: {faltan.join("; ")}.</p> : null}
-          {error ? (
-            <p role="alert" className="text-sm text-red-600">
-              {error}
-            </p>
-          ) : null}
           <button type="submit" className="fo-btn fo-btn-primary w-full py-3 text-base" disabled={faltan.length > 0 || guardando}>
             {guardando ? "Guardando…" : "Listo"}
           </button>

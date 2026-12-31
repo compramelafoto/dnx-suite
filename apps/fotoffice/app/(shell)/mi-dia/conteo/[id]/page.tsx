@@ -1,7 +1,7 @@
 import { prisma } from "@repo/db";
 import { notFound, redirect } from "next/navigation";
 import { responsableDe } from "@/lib/agentes/responsables";
-import { resumenContado, tipoDeRenglon } from "@/lib/agentes/stock/conteo-formulario";
+import { resumenContado, tipoDeRenglon, unidadDeStock } from "@/lib/agentes/stock/conteo-formulario";
 import { pendientesDeRecibir } from "@/lib/agentes/stock/conteo-servidor";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
 import { textoDelTope } from "@/lib/turnos/trabajo-puro";
@@ -28,14 +28,15 @@ export default async function ConteoPage({ params }: { params: Promise<{ id: str
   });
   const productIds = renglones.map((r) => r.productId);
   const hecho = conteo.estado === "HECHO";
-  const [productos, insumos, pendientes, responsable] = await Promise.all([
+  const [pendientes, responsable] = await Promise.all([hecho ? [] : pendientesDeRecibir(workspaceId), responsableDe(workspaceId, "STOCK")]);
+  // Las compras pedidas pueden ser de productos que no se cuentan esta semana.
+  const idsInsumos = [...new Set([...productIds, ...pendientes.map((p) => p.productId)])];
+  const [productos, insumos] = await Promise.all([
     prisma.product.findMany({ where: { workspaceId, id: { in: productIds } }, select: { id: true, name: true } }),
-    prisma.fotofficeInsumo.findMany({ where: { workspaceId, productId: { in: productIds } }, select: { productId: true, unidadesPorCompra: true } }),
-    hecho ? [] : pendientesDeRecibir(workspaceId),
-    responsableDe(workspaceId, "STOCK"),
+    prisma.fotofficeInsumo.findMany({ where: { workspaceId, productId: { in: idsInsumos } }, select: { productId: true, unidad: true, unidadesPorCompra: true } }),
   ]);
   const nombre = new Map(productos.map((p) => [p.id, p.name]));
-  const porCompra = new Map(insumos.map((i) => [i.productId, i.unidadesPorCompra]));
+  const insumoDe = new Map(insumos.map((i) => [i.productId, i]));
   // `semana` es una fecha sin hora (medianoche UTC): se escribe tal cual, sin pasarla de zona.
   const dia = textoDelTope(conteo.semana.toISOString().slice(0, 10)).replace(",", "");
 
@@ -46,9 +47,16 @@ export default async function ConteoPage({ params }: { params: Promise<{ id: str
       puedeCargar={ctx.esAdmin || responsable.userId === ctx.userId}
       renglones={renglones.map((r) => {
         const n = nombre.get(r.productId) ?? "";
-        return { id: r.id, nombre: n, ...tipoDeRenglon(n, porCompra.get(r.productId) ?? null) };
+        return { id: r.id, nombre: n, ...tipoDeRenglon(n, insumoDe.get(r.productId)?.unidadesPorCompra ?? null) };
       })}
-      pendientes={pendientes.map((p) => ({ id: p.id, nombre: p.nombre, cantidad: p.cantidad, proveedorNombre: p.proveedorNombre }))}
+      pendientes={pendientes.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        cantidad: p.cantidad,
+        proveedorNombre: p.proveedorNombre,
+        unidad: unidadDeStock(p.nombre, insumoDe.get(p.productId)?.unidad ?? null),
+        porPaquete: insumoDe.get(p.productId)?.unidadesPorCompra ?? null,
+      }))}
       contado={
         hecho
           ? renglones.map((r) => ({ id: r.id, nombre: nombre.get(r.productId) ?? "", resumen: resumenContado(r.contado, r.detalle) }))
