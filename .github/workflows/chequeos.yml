@@ -332,6 +332,11 @@ jobs:
       - name: Pruebas de producción escolar y marca de agua
         run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua && pnpm --filter compramelafoto test:pricing-digital
 
+      # Las fotos se entregan según el permiso de cada visitante: si la respuesta sale marcada como
+      # pública, Vercel la guarda y se la da a cualquiera (también las de álbumes ocultos).
+      - name: Pruebas de la entrega de fotos (permisos y caché)
+        run: pnpm --filter compramelafoto test:vistas-foto
+
       - name: Pruebas del canje (packs del Excel, WhatsApp, pack de prueba)
         run: pnpm --filter compramelafoto test:canje-prueba
 
