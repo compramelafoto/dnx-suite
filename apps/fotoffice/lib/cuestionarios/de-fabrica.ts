@@ -96,6 +96,81 @@ export const CUESTIONARIO_XV: CuestionarioDeFabrica = {
   },
 };
 
+/**
+ * La definición de bodas tal como salió de fábrica hasta el 31/12/2026 («novia» y «novio»). Sirve sólo
+ * para reconocer las copias que ningún estudio editó y pasarlas a la versión con los nombres de la pareja.
+ */
+export const DEFINICION_BODAS_V1: DefinicionCuestionario = {
+  secciones: [
+    {
+      id: "novios",
+      titulo: "Los novios",
+      preguntas: [
+        p("novia_nombre", "Nombre de la novia"),
+        p("novia_whatsapp", "Número de WhatsApp de la novia", "telefono"),
+        p("novia_instagram", "Instagram de la novia"),
+        p("novio_nombre", "Nombre del novio"),
+        p("novio_whatsapp", "Número de WhatsApp del novio", "telefono"),
+        p("novio_instagram", "Instagram del novio"),
+      ],
+    },
+    {
+      id: "boda",
+      titulo: "La boda",
+      preguntas: [
+        p("civil", "Fecha, hora y lugar del casamiento por civil"),
+        p("ceremonia", "Fecha, hora y lugar de la ceremonia", "largo"),
+        p("fiesta", "Fecha, hora y lugar de la fiesta", "largo"),
+      ],
+    },
+    {
+      id: "pareja",
+      titulo: "Sobre la pareja",
+      preguntas: [
+        p("como_se_conocieron", "¿Cómo se conocieron?", "largo"),
+        p("hobbies", "¿Cuáles son sus hobbies o actividades preferidas como pareja?", "largo"),
+        p("lugar_especial", "¿Tienen algún lugar especial que quisieran incluir en la sesión de fotos?", "largo"),
+        p("musica", "¿Qué tipo de música les gusta?", "largo"),
+        p("detalle_personal", "¿Hay algún detalle personal que les gustaría que incluyamos en la sesión o en las fotos de la fiesta?", "largo"),
+        p("relacion", "¿Cómo describirían su relación?", "largo"),
+        p("expectativas", "¿Qué expectativas tienen para su sesión de fotos, si la contrataron?", "largo"),
+        p("tradicion", "¿Hay alguna tradición familiar que les gustaría incluir en la boda?", "largo"),
+        p("sesion_previa", "¿Alguna vez tuvieron una sesión fotográfica profesional juntos?", "largo"),
+      ],
+    },
+    {
+      id: "familia",
+      titulo: "Invitados y familia",
+      preguntas: [
+        p("padres_novia", "Nombres del padre y la madre de la novia"),
+        p("hermanos_novia", "Hermanos de la novia"),
+        p("padres_novio", "Nombres del padre y la madre del novio"),
+        p("hermanos_novio", "Hermanos del novio"),
+        p("personas_cercanas", "Las personas más cercanas e importantes de la fiesta: familiares cercanos, amigos íntimos, etc.", "largo"),
+      ],
+    },
+    {
+      id: "preparativos",
+      titulo: "Los preparativos",
+      preguntas: [
+        p("prepara_novia", "¿Dónde se prepara la novia? Lugar, horario aproximado y quiénes la acompañan", "largo"),
+        p("prepara_novio", "¿Dónde se prepara el novio? Lugar, horario aproximado y quiénes lo acompañan", "largo"),
+      ],
+    },
+    {
+      id: "proveedores",
+      titulo: "Proveedores de la fiesta",
+      descripcion: "Pongan el Instagram o el teléfono de contacto de los proveedores de la fiesta.",
+      preguntas: proveedores("Vestido, modista, traje", "Wedding planner"),
+    },
+  ],
+};
+
+/**
+ * Bodas sin suponer quién es novia y quién novio: primero se piden los dos nombres y después cada
+ * pregunta usa el de la persona (`nombres.ts`). Los ids siguen siendo `novia_*` y `novio_*` porque con
+ * ellos se recuperan las respuestas viejas; son sólo «primera» y «segunda» persona.
+ */
 export const CUESTIONARIO_BODAS: CuestionarioDeFabrica = {
   clave: "bodas",
   nombre: "Cuestionario para bodas",
@@ -106,14 +181,15 @@ export const CUESTIONARIO_BODAS: CuestionarioDeFabrica = {
     secciones: [
       {
         id: "novios",
-        titulo: "Los novios",
+        titulo: "Ustedes",
+        descripcion: "Empiecen por sus nombres: el resto del cuestionario los va a usar.",
         preguntas: [
-          p("novia_nombre", "Nombre de la novia"),
-          p("novia_whatsapp", "Número de WhatsApp de la novia", "telefono"),
-          p("novia_instagram", "Instagram de la novia"),
-          p("novio_nombre", "Nombre del novio"),
-          p("novio_whatsapp", "Número de WhatsApp del novio", "telefono"),
-          p("novio_instagram", "Instagram del novio"),
+          p("novia_nombre", "Nombre y apellido de uno de ustedes"),
+          p("novio_nombre", "Nombre y apellido de la otra persona"),
+          p("novia_whatsapp", "Número de WhatsApp de {novia_nombre|la primera persona}", "telefono"),
+          p("novia_instagram", "Instagram de {novia_nombre|la primera persona}"),
+          p("novio_whatsapp", "Número de WhatsApp de {novio_nombre|la segunda persona}", "telefono"),
+          p("novio_instagram", "Instagram de {novio_nombre|la segunda persona}"),
         ],
       },
       {
@@ -144,10 +220,10 @@ export const CUESTIONARIO_BODAS: CuestionarioDeFabrica = {
         id: "familia",
         titulo: "Invitados y familia",
         preguntas: [
-          p("padres_novia", "Nombres del padre y la madre de la novia"),
-          p("hermanos_novia", "Hermanos de la novia"),
-          p("padres_novio", "Nombres del padre y la madre del novio"),
-          p("hermanos_novio", "Hermanos del novio"),
+          p("padres_novia", "Nombres de los padres de {novia_nombre|la primera persona}"),
+          p("hermanos_novia", "Hermanos de {novia_nombre|la primera persona}"),
+          p("padres_novio", "Nombres de los padres de {novio_nombre|la segunda persona}"),
+          p("hermanos_novio", "Hermanos de {novio_nombre|la segunda persona}"),
           p("personas_cercanas", "Las personas más cercanas e importantes de la fiesta: familiares cercanos, amigos íntimos, etc.", "largo"),
         ],
       },
@@ -155,8 +231,8 @@ export const CUESTIONARIO_BODAS: CuestionarioDeFabrica = {
         id: "preparativos",
         titulo: "Los preparativos",
         preguntas: [
-          p("prepara_novia", "¿Dónde se prepara la novia? Lugar, horario aproximado y quiénes la acompañan", "largo"),
-          p("prepara_novio", "¿Dónde se prepara el novio? Lugar, horario aproximado y quiénes lo acompañan", "largo"),
+          p("prepara_novia", "¿Dónde se prepara {novia_nombre|la primera persona}? Lugar, horario aproximado y quiénes acompañan", "largo"),
+          p("prepara_novio", "¿Dónde se prepara {novio_nombre|la segunda persona}? Lugar, horario aproximado y quiénes acompañan", "largo"),
         ],
       },
       {
@@ -175,4 +251,69 @@ export const CUESTIONARIOS_DE_FABRICA: readonly CuestionarioDeFabrica[] = [CUEST
 export function faltantesDeFabrica(clavesExistentes: Iterable<string>): CuestionarioDeFabrica[] {
   const hay = new Set(clavesExistentes);
   return CUESTIONARIOS_DE_FABRICA.filter((c) => !hay.has(c.clave));
+}
+
+/** Versiones viejas de fábrica que se pasan solas a la nueva, por clave. */
+const VERSIONES_VIEJAS: Record<string, { vieja: DefinicionCuestionario; nueva: DefinicionCuestionario }> = {
+  bodas: { vieja: DEFINICION_BODAS_V1, nueva: CUESTIONARIO_BODAS.definicion },
+};
+
+/**
+ * Pasa una copia guardada a la versión nueva de fábrica SIN pisar lo que el estudio editó: sólo cambia
+ * los textos que siguen exactamente como en la versión vieja (pregunta por pregunta y sección por
+ * sección) y, si la primera sección conserva el orden viejo, la reordena (los nombres primero).
+ * Devuelve `null` si no hay nada que cambiar.
+ */
+export function actualizarCopia(clave: string, definicion: DefinicionCuestionario): DefinicionCuestionario | null {
+  const v = VERSIONES_VIEJAS[clave];
+  if (!v) return null;
+  const viejaSec = new Map(v.vieja.secciones.map((s) => [s.id, s]));
+  const nuevaSec = new Map(v.nueva.secciones.map((s) => [s.id, s]));
+  let cambio = false;
+
+  const secciones = definicion.secciones.map((s) => {
+    const vs = viejaSec.get(s.id);
+    const ns = nuevaSec.get(s.id);
+    if (!vs || !ns) return s;
+    const salida = { ...s };
+    if (s.titulo === vs.titulo && ns.titulo !== vs.titulo) {
+      salida.titulo = ns.titulo;
+      cambio = true;
+    }
+    if ((s.descripcion ?? "") === (vs.descripcion ?? "") && (ns.descripcion ?? "") !== (vs.descripcion ?? "")) {
+      if (ns.descripcion) salida.descripcion = ns.descripcion;
+      else delete salida.descripcion;
+      cambio = true;
+    }
+    const viejaP = new Map(vs.preguntas.map((p) => [p.id, p]));
+    const nuevaP = new Map(ns.preguntas.map((p) => [p.id, p]));
+    let preguntas = s.preguntas.map((p) => {
+      const vp = viejaP.get(p.id);
+      const np = nuevaP.get(p.id);
+      if (!vp || !np || p.etiqueta !== vp.etiqueta || np.etiqueta === vp.etiqueta) return p;
+      cambio = true;
+      return { ...p, etiqueta: np.etiqueta };
+    });
+    const orden = (lista: { id: string }[]) => lista.map((p) => p.id).join(",");
+    if (orden(s.preguntas) === orden(vs.preguntas) && orden(ns.preguntas) !== orden(vs.preguntas)) {
+      const porId = new Map(preguntas.map((p) => [p.id, p]));
+      preguntas = ns.preguntas.map((p) => porId.get(p.id)!);
+      cambio = true;
+    }
+    salida.preguntas = preguntas;
+    return salida;
+  });
+  return cambio ? { secciones } : null;
+}
+
+/** Las copias de un workspace que hay que pasar a la versión nueva de fábrica (ver `actualizarCopia`). */
+export function copiasParaActualizar(
+  existentes: Iterable<{ id: string; clave: string; definicion: DefinicionCuestionario }>,
+): { id: string; definicion: DefinicionCuestionario }[] {
+  const salida: { id: string; definicion: DefinicionCuestionario }[] = [];
+  for (const e of existentes) {
+    const nueva = actualizarCopia(e.clave, e.definicion);
+    if (nueva) salida.push({ id: e.id, definicion: nueva });
+  }
+  return salida;
 }

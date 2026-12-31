@@ -1,3 +1,4 @@
+import { personalizarDefinicion } from "./nombres";
 import type { DefinicionCuestionario, RespuestaGuardada, TipoPregunta } from "./tipos";
 
 /**
@@ -59,8 +60,12 @@ export function normalizarRespuestas(definicion: DefinicionCuestionario, crudo: 
   const entrada = crudo && typeof crudo === "object" && !Array.isArray(crudo) ? (crudo as Record<string, unknown>) : {};
   const respuestas: RespuestaGuardada[] = [];
   const errores: ErrorDeRespuesta[] = [];
+  // Las etiquetas se guardan como las vio el cliente: «WhatsApp de Laura», no «WhatsApp de {novia_nombre|…}».
+  const textos: Record<string, string> = {};
+  for (const [k, v] of Object.entries(entrada)) if (typeof v === "string") textos[k] = v;
+  const vista = personalizarDefinicion(definicion, textos);
 
-  for (const seccion of definicion.secciones) {
+  for (const seccion of vista.secciones) {
     for (const p of seccion.preguntas) {
       const bruto = entrada[p.id];
       if (typeof bruto !== "string") continue;
