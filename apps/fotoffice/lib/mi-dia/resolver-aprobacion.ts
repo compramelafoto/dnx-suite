@@ -162,10 +162,13 @@ export async function resolverAprobacion(
 ): Promise<ResultadoAprobacion> {
   if (p.tipo !== "SEGUIMIENTO" && (p.accion === "POSPONER" || p.accion === "PERDIDA")) return { ok: false, texto: NO_VALIDO };
   const pendientes = await aprobacionesDe(ctx, ahora);
-  if (!pendientes.some((i) => i.agente === p.agente && i.tipo === p.tipo && i.id === p.id)) {
+  const item = pendientes.find((i) => i.agente === p.agente && i.tipo === p.tipo && i.id === p.id);
+  if (!item) {
     const resuelta = await yaEstabaResuelta(ctx.workspaceId, p.tipo, p.id);
     return { ok: false, texto: resuelta ? TEXTO_YA_RESUELTA : NO_ES_TUYO };
   }
+  // La compra aprobada sigue a la vista para marcar lo pedido, pero ya no se aprueba ni se descarta.
+  if (item.compra?.estado === "APROBADA") return { ok: false, texto: TEXTO_YA_RESUELTA };
   const pedido = p.pedido?.trim() ?? "";
   if (p.accion === "CORREGIR" && !pedido) return { ok: false, texto: FALTA_PEDIDO };
 

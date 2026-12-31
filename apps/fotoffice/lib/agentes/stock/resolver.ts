@@ -318,3 +318,56 @@ export async function pasarVencidaADaniel(ws: string, propuestaId: string, ahora
   if (u.count === 0) return { pasada: false, avisada: false };
   return { pasada: true, avisada: await avisarADaniel(ws, propuestaId, { vencida: true }, deps) };
 }
+
+/**
+ * ¿Puede marcar lo que se pidió de una compra aprobada? La responsable de Stock de hoy, o Daniel
+ * (dueño o administrador).
+ */
+export async function puedeMarcarPedido(ws: string, quien: QuienRevisa): Promise<boolean> {
+  if (quien.esAdmin) return true;
+  return (await responsableVigente(ws, "STOCK")) === quien.userId;
+}
+
+/** Ya no estaba PROPUESTO: por qué (según cómo quedó). */
+function yaNoEstaParaPedir(estado: string | undefined): ResultadoCompra {
+  if (estado === "PEDIDO") return no(TEXTOS_COMPRA.yaPedido);
+  if (estado === "RECIBIDO") return no(TEXTOS_COMPRA.yaLlego);
+  if (estado === "SACADO") return no(TEXTOS_COMPRA.yaNoSePedia);
+  return no(TEXTOS_COMPRA.noExiste);
+}
+
+/**
+ * Un renglón de una compra APROBADA pasa de PROPUESTO a PEDIDO (con `pedidoEn`) o, con
+ * `noSePide`, a SACADO. Con la propuesta bloqueada (`FOR UPDATE`) se vuelve a mirar que siga
+ * aprobada, y la escritura va sobre el estado PROPUESTO: el segundo toque no cambia nada y lo dice.
+ */
+async function cerrarRenglonAprobado(ws: string, renglonId: string, quien: QuienRevisa, destino: "PEDIDO" | "SACADO", ahora: Date): Promise<ResultadoCompra> {
+  const r = await prisma.fotofficePropuestaCompraRenglon.findFirst({
+    where: { id: renglonId, propuesta: { workspaceId: ws } },
+    select: { propuestaId: true },
+  });
+  if (!r) return no(TEXTOS_COMPRA.noExiste);
+  if (!(await puedeMarcarPedido(ws, quien))) return no(TEXTOS_COMPRA.noEsTuya);
+  return prisma.$transaction(async (tx) => {
+    const estado = await bloquearPropuesta(tx, ws, r.propuestaId);
+    if (estado === null) return no(TEXTOS_COMPRA.noExiste);
+    if (estado !== "APROBADA") return no(TEXTOS_COMPRA.noAprobada);
+    const u = await tx.fotofficePropuestaCompraRenglon.updateMany({
+      where: { id: renglonId, propuestaId: r.propuestaId, estado: "PROPUESTO" },
+      data: destino === "PEDIDO" ? { estado: "PEDIDO", pedidoEn: ahora } : { estado: "SACADO" },
+    });
+    if (u.count > 0) return si(destino === "PEDIDO" ? TEXTOS_COMPRA.pedidoMarcado : TEXTOS_COMPRA.noSePide);
+    const ahoraEsta = await tx.fotofficePropuestaCompraRenglon.findFirst({ where: { id: renglonId }, select: { estado: true } });
+    return yaNoEstaParaPedir(ahoraEsta?.estado);
+  });
+}
+
+/** «Pedido»: Sabi (o Daniel) encargó este renglón de la compra aprobada. */
+export async function marcarPedido(ws: string, renglonId: string, quien: QuienRevisa, deps: DepsCompraResolver = {}): Promise<ResultadoCompra> {
+  return cerrarRenglonAprobado(ws, renglonId, quien, "PEDIDO", (deps.ahora ?? (() => new Date()))());
+}
+
+/** «No se pide»: este renglón de la compra aprobada no se encarga (así la tarjeta puede terminarse). */
+export async function marcarNoSePide(ws: string, renglonId: string, quien: QuienRevisa, deps: DepsCompraResolver = {}): Promise<ResultadoCompra> {
+  return cerrarRenglonAprobado(ws, renglonId, quien, "SACADO", (deps.ahora ?? (() => new Date()))());
+}

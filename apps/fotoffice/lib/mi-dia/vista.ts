@@ -104,22 +104,27 @@ export type RenglonCompraVista = {
   porque: string;
   /** AGENTE | SABI */
   origen: string;
-  estado: "PROPUESTO" | "SACADO";
+  /** PEDIDO y RECIBIDO sólo en la compra ya aprobada. */
+  estado: "PROPUESTO" | "SACADO" | "PEDIDO" | "RECIBIDO";
   costoArs: number | null;
 };
 
 /**
  * La propuesta de compra en «Para aprobar». Con `PENDIENTE_SABI` la revisa Sabi (cantidades,
- * sacar, agregar, «Mandar a Daniel»); con `PENDIENTE_DANIEL`, Daniel aprueba, corrige o descarta.
+ * sacar, agregar, «Mandar a Daniel»); con `PENDIENTE_DANIEL`, Daniel aprueba, corrige o descarta;
+ * con `APROBADA`, Sabi marca cada renglón «Pedido» o «No se pide» (sigue a la vista mientras quede
+ * alguno sin marcar).
  */
 export type CompraVista = {
-  estado: "PENDIENTE_SABI" | "PENDIENTE_DANIEL";
+  estado: "PENDIENTE_SABI" | "PENDIENTE_DANIEL" | "APROBADA";
+  /** Sólo la aprobada: quien la mira no marca los renglones (Daniel, con una responsable de Stock a cargo). */
+  soloMirar?: boolean;
   urgente: boolean;
   sinConteo: boolean;
   resumen: string;
   notaDaniel: string | null;
   renglones: RenglonCompraVista[];
-  /** De los renglones PROPUESTO. */
+  /** De los renglones PROPUESTO (en la aprobada, de todo lo que no se sacó). */
   total: { pesos: number; sinCosto: number };
 };
 

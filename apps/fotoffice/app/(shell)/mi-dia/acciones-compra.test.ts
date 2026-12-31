@@ -9,6 +9,8 @@ const H = vi.hoisted(() => ({
   editar: vi.fn(),
   agregar: vi.fn(),
   mandar: vi.fn(),
+  pedido: vi.fn(),
+  noSePide: vi.fn(),
 }));
 
 vi.mock("@repo/db", () => ({
@@ -25,9 +27,9 @@ vi.mock("@/lib/workspace-role", () => ({ resolveWorkspaceRole: async () => H.rol
 vi.mock("@/lib/mi-dia/telegram", () => ({ generarEnlaceTelegram: vi.fn() }));
 vi.mock("@/lib/mi-dia/resolver-aprobacion", () => ({ resolverAprobacion: vi.fn() }));
 vi.mock("@/lib/agentes/stock/faltantes-servidor", () => ({ anotarFaltante: vi.fn(), candidatos: vi.fn() }));
-vi.mock("@/lib/agentes/stock/resolver", () => ({ editarRenglon: H.editar, agregarRenglon: H.agregar, mandarADaniel: H.mandar }));
+vi.mock("@/lib/agentes/stock/resolver", () => ({ editarRenglon: H.editar, agregarRenglon: H.agregar, mandarADaniel: H.mandar, marcarPedido: H.pedido, marcarNoSePide: H.noSePide }));
 
-const { editarRenglonCompra, agregarRenglonCompra, mandarCompraADaniel } = await import("./acciones");
+const { editarRenglonCompra, agregarRenglonCompra, mandarCompraADaniel, marcarRenglonPedido, marcarRenglonNoSePide } = await import("./acciones");
 
 const LISTO = { ok: true, texto: "Listo." };
 
@@ -37,7 +39,7 @@ beforeEach(() => {
   H.rol = "STAFF";
   H.encendido = true;
   H.revalidadas = [];
-  for (const f of [H.editar, H.agregar, H.mandar]) f.mockReset().mockResolvedValue(LISTO);
+  for (const f of [H.editar, H.agregar, H.mandar, H.pedido, H.noSePide]) f.mockReset().mockResolvedValue(LISTO);
 });
 
 describe("acciones de la propuesta de compra", () => {
@@ -77,5 +79,16 @@ describe("acciones de la propuesta de compra", () => {
     H.mandar.mockRejectedValue(new Error("base caída"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(await mandarCompraADaniel("pc1")).toEqual({ ok: false, texto: "No se pudo hacer. Probá de nuevo." });
+  });
+
+  it("«Pedido» y «No se pide» pasan el espacio y quién toca; con un id raro no llaman a nada", async () => {
+    expect(await marcarRenglonPedido("r1")).toEqual(LISTO);
+    expect(H.pedido).toHaveBeenCalledExactlyOnceWith("ws-1", "r1", { userId: 20, esAdmin: false });
+    expect(await marcarRenglonNoSePide("r2")).toEqual(LISTO);
+    expect(H.noSePide).toHaveBeenCalledExactlyOnceWith("ws-1", "r2", { userId: 20, esAdmin: false });
+    expect((await marcarRenglonPedido("")).ok).toBe(false);
+    expect((await marcarRenglonNoSePide(3 as never)).ok).toBe(false);
+    expect(H.pedido).toHaveBeenCalledTimes(1);
+    expect(H.noSePide).toHaveBeenCalledTimes(1);
   });
 });

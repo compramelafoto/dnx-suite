@@ -5,7 +5,7 @@ import { useEffect, useState, useTransition } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
 import { cantidadConUnidad, textoTotal } from "@/lib/agentes/stock/mensaje";
 import type { ItemAprobacion, RenglonCompraVista } from "@/lib/mi-dia/vista";
-import { agregarRenglonCompra, buscarParaFaltante, editarRenglonCompra, mandarCompraADaniel, resolverDesdeMiDia } from "./acciones";
+import { agregarRenglonCompra, buscarParaFaltante, editarRenglonCompra, mandarCompraADaniel, marcarRenglonNoSePide, marcarRenglonPedido, resolverDesdeMiDia } from "./acciones";
 
 // Componente de cliente: sólo tipos y textos puros (vista, catálogo, mensaje de Stock) y las acciones de servidor.
 
@@ -29,6 +29,7 @@ function enteroValido(texto: string): number | null {
  * La propuesta de compra en «Para aprobar». En manos de Sabi (`PENDIENTE_SABI`): cambiar
  * cantidades, sacar o volver a poner renglones, agregar productos, «Mandar a Daniel» y «Descartar».
  * En manos de Daniel (`PENDIENTE_DANIEL`): «Aprobar», «Corregir» (con su nota) y «Descartar».
+ * Aprobada (`APROBADA`): «Pedido» o «No se pide» por renglón, hasta marcarlos todos (Daniel la ve sin botones).
  */
 export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; vence: string; onAviso: (a: Aviso | null) => void }) {
   const router = useRouter();
@@ -37,6 +38,8 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
   const [nota, setNota] = useState("");
   const compra = item.compra!;
   const deSabi = compra.estado === "PENDIENTE_SABI";
+  const aprobada = compra.estado === "APROBADA";
+  const yaPedidos = compra.renglones.filter((r) => r.estado === "PEDIDO" || r.estado === "RECIBIDO");
   const paraComprar = compra.renglones.filter((r) => r.estado === "PROPUESTO");
   const sacados = compra.renglones.filter((r) => r.estado === "SACADO");
 
@@ -77,7 +80,7 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
         {compra.resumen ? <p className="whitespace-pre-wrap break-words text-[var(--fo-text)]">{compra.resumen}</p> : null}
       </div>
 
-      {compra.notaDaniel ? (
+      {compra.notaDaniel && !aprobada ? (
         <div className="rounded-[var(--fo-radius-sm)] border border-amber-300 bg-amber-50 p-3 text-amber-900">
           <p className="text-xs font-semibold">Lo que pidió cambiar Daniel</p>
           <p className="whitespace-pre-wrap break-words">{compra.notaDaniel}</p>
@@ -95,12 +98,37 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
               deshabilitado={pendiente}
               onCantidad={(cantidad) => hacer(() => editarRenglonCompra(r.id, { cantidad }))}
               onSacar={() => hacer(() => editarRenglonCompra(r.id, { sacar: true }))}
+              pedir={
+                aprobada && !compra.soloMirar
+                  ? { onPedido: () => hacer(() => marcarRenglonPedido(r.id)), onNoSePide: () => hacer(() => marcarRenglonNoSePide(r.id)) }
+                  : undefined
+              }
             />
           ))}
         </ul>
       ) : (
         <p className="text-[var(--fo-muted)]">No quedan renglones para comprar.</p>
       )}
+
+      {aprobada && yaPedidos.length > 0 ? (
+        <div className="space-y-1">
+          <p className="text-xs text-[var(--fo-muted)]">Ya pedidos:</p>
+          <ul className="space-y-1">
+            {yaPedidos.map((r) => (
+              <li key={r.id} className="text-[var(--fo-muted)]">
+                ✓ {r.nombre}: {cantidadConUnidad(r.cantidad)}
+                {r.estado === "RECIBIDO" ? " (llegó)" : ""}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {aprobada && compra.soloMirar ? (
+        <p className="text-xs text-[var(--fo-muted)]">
+          {item.responsableNombre ? `Lo marca ${item.responsableNombre} cuando hace el pedido.` : "Lo marca la responsable de Stock cuando hace el pedido."}
+        </p>
+      ) : null}
 
       {deSabi && sacados.length > 0 ? (
         <div className="space-y-1">
@@ -124,30 +152,34 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
 
       {deSabi ? <AgregarProducto deshabilitado={pendiente} onAgregar={(productId, cantidad, listo) => hacer(() => agregarRenglonCompra(item.id, productId, cantidad), listo)} /> : null}
 
-      <p className="text-xs text-[var(--fo-muted)]">
-        {vence}
-        {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
-      </p>
+      {aprobada ? null : (
+        <>
+          <p className="text-xs text-[var(--fo-muted)]">
+            {vence}
+            {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
+          </p>
 
-      <div className="flex flex-wrap gap-2">
-        {deSabi ? (
-          <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente || paraComprar.length === 0} onClick={() => hacer(() => mandarCompraADaniel(item.id), () => undefined)}>
-            Mandar a Daniel
-          </button>
-        ) : (
-          <>
-            <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("APROBAR")}>
-              Aprobar
+          <div className="flex flex-wrap gap-2">
+            {deSabi ? (
+              <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente || paraComprar.length === 0} onClick={() => hacer(() => mandarCompraADaniel(item.id), () => undefined)}>
+                Mandar a Daniel
+              </button>
+            ) : (
+              <>
+                <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("APROBAR")}>
+                  Aprobar
+                </button>
+                <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
+                  Corregir
+                </button>
+              </>
+            )}
+            <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
+              Descartar
             </button>
-            <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
-              Corregir
-            </button>
-          </>
-        )}
-        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
-          Descartar
-        </button>
-      </div>
+          </div>
+        </>
+      )}
 
       {corrigiendo && !deSabi ? (
         <div className="space-y-2">
@@ -171,19 +203,21 @@ export function TarjetaCompra({ item, vence, onAviso }: { item: ItemAprobacion; 
   );
 }
 
-/** Un renglón para comprar: nombre, porqué y cantidad (editable con Sabi). */
+/** Un renglón para comprar: nombre, porqué y cantidad (editable con Sabi; con la compra aprobada, «Pedido» y «No se pide»). */
 function Renglon({
   renglon,
   editable,
   deshabilitado,
   onCantidad,
   onSacar,
+  pedir,
 }: {
   renglon: RenglonCompraVista;
   editable: boolean;
   deshabilitado: boolean;
   onCantidad: (cantidad: number) => void;
   onSacar: () => void;
+  pedir?: { onPedido: () => void; onNoSePide: () => void };
 }) {
   const [texto, setTexto] = useState(String(renglon.cantidad));
   const valor = enteroValido(texto);
@@ -226,6 +260,16 @@ function Renglon({
               Sacar
             </button>
           </form>
+        ) : pedir ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad)}</span>
+            <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={deshabilitado} onClick={pedir.onPedido}>
+              Pedido
+            </button>
+            <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={deshabilitado} onClick={pedir.onNoSePide}>
+              No se pide
+            </button>
+          </div>
         ) : (
           <span className="text-[var(--fo-text)]">{cantidadConUnidad(renglon.cantidad)}</span>
         )}

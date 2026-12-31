@@ -286,21 +286,32 @@ async function seguimientosPendientes(workspaceId: string, ahora: Date, filtro?:
 
 const cuantosRenglones = (n: number) => `${n} ${n === 1 ? "renglón" : "renglones"}`;
 
+type EstadoCompraVista = EstadoCompraAbierta | "APROBADA";
+const ESTADOS_RENGLON = ["PROPUESTO", "SACADO", "PEDIDO", "RECIBIDO"] as const;
+const estadoRenglon = (e: string): RenglonCompraVista["estado"] => ((ESTADOS_RENGLON as readonly string[]).includes(e) ? (e as RenglonCompraVista["estado"]) : "SACADO");
+
 /**
- * Las propuestas de compra en revisión (agente STOCK), con sus renglones, el nombre y el costo
- * cargado de cada producto. Aisladas como los reclamos: si la tabla todavía no existe, los demás
- * agentes se muestran igual.
+ * Las propuestas de compra en revisión (agente STOCK) y las aprobadas a las que les queda algún
+ * renglón sin marcar «Pedido» o «No se pide», con sus renglones, el nombre y el costo cargado de
+ * cada producto. Aisladas como los reclamos: si la tabla todavía no existe, los demás agentes se
+ * muestran igual.
  */
 async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
   try {
+    // Una aprobada sigue a la vista sólo mientras le quede algo para pedir (no hay un estado aparte).
+    const paraPedir = await prisma.fotofficePropuestaCompraRenglon.findMany({
+      where: { estado: "PROPUESTO", propuesta: { workspaceId, estado: "APROBADA" } },
+      select: { propuestaId: true },
+    });
+    const aprobadas = [...new Set(paraPedir.map((r) => r.propuestaId))];
     const filas = await prisma.fotofficePropuestaCompra.findMany({
-      where: { workspaceId, estado: { in: [...ESTADOS_COMPRA_ABIERTOS] } },
+      where: { workspaceId, OR: [{ estado: { in: [...ESTADOS_COMPRA_ABIERTOS] } }, ...(aprobadas.length ? [{ id: { in: aprobadas }, estado: "APROBADA" }] : [])] },
       select: { id: true, estado: true, urgente: true, sinConteo: true, resumen: true, notaDaniel: true, venceEn: true, creadaEn: true },
       orderBy: { creadaEn: "asc" },
     });
     if (filas.length === 0) return [];
     const renglones = await prisma.fotofficePropuestaCompraRenglon.findMany({
-      where: { propuestaId: { in: filas.map((f) => f.id) }, estado: { in: ["PROPUESTO", "SACADO"] } },
+      where: { propuestaId: { in: filas.map((f) => f.id) }, estado: { in: [...ESTADOS_RENGLON] } },
       select: { id: true, propuestaId: true, productId: true, cantidad: true, unidadCompra: true, porque: true, origen: true, estado: true },
     });
     const productos = renglones.length
@@ -308,8 +319,10 @@ async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
       : [];
     const porId = new Map(productos.map((p) => [p.id, p]));
     return filas.map((f) => {
+      const aprobada = f.estado === "APROBADA";
       const propios: RenglonCompraVista[] = renglones
-        .filter((r) => r.propuestaId === f.id)
+        // En revisión sólo cuentan lo propuesto y lo sacado; aprobada, también lo pedido y lo recibido.
+        .filter((r) => r.propuestaId === f.id && (aprobada || r.estado === "PROPUESTO" || r.estado === "SACADO"))
         .map((r) => {
           const p = porId.get(r.productId);
           return {
@@ -320,21 +333,32 @@ async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
             unidadCompra: r.unidadCompra,
             porque: r.porque,
             origen: r.origen,
-            estado: r.estado === "SACADO" ? "SACADO" : "PROPUESTO",
+            estado: estadoRenglon(r.estado),
             costoArs: p?.costArs === null || p?.costArs === undefined ? null : Number(p.costArs),
           };
         })
         .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-      const estado = f.estado as EstadoCompraAbierta;
-      const total = totalEstimado(propios);
+      const estado = f.estado as EstadoCompraVista;
+      // En revisión, ya pedidos o recibidos no hay: el total es lo PROPUESTO. Aprobada, todo lo que no se sacó.
+      const total = totalEstimado(aprobada ? propios.map((r) => ({ ...r, estado: r.estado === "SACADO" ? "SACADO" : "PROPUESTO" })) : propios);
       const paraComprar = propios.filter((r) => r.estado === "PROPUESTO").length;
-      const titulo = estado === "PENDIENTE_DANIEL" ? (f.urgente ? "Compra urgente para aprobar" : "Compra para aprobar") : f.urgente ? "Compra urgente para revisar" : "Propuesta de compra de la semana";
+      const titulo = aprobada
+        ? f.urgente
+          ? "Compra urgente aprobada: hacer el pedido"
+          : "Compra aprobada: hacer el pedido"
+        : estado === "PENDIENTE_DANIEL"
+          ? f.urgente
+            ? "Compra urgente para aprobar"
+            : "Compra para aprobar"
+          : f.urgente
+            ? "Compra urgente para revisar"
+            : "Propuesta de compra de la semana";
       return {
         agente: "STOCK",
         tipo: "COMPRA",
         id: f.id,
         titulo,
-        detalle: cuantosRenglones(paraComprar),
+        detalle: aprobada ? `${paraComprar} para pedir` : cuantosRenglones(paraComprar),
         contenido: f.resumen,
         enlace: null,
         compra: { estado, urgente: f.urgente, sinConteo: f.sinConteo, resumen: f.resumen, notaDaniel: f.notaDaniel, renglones: propios, total },
@@ -413,7 +437,8 @@ async function pendientesDelEspacio(
         ...p,
         creadaEn: p.creadaEn.toISOString(),
         venceEn: p.venceEn!.toISOString(),
-        vencida: estaVencida(p.venceEn!, ahora),
+        // La aprobada ya no espera una respuesta: no vence (ni pasa a Daniel como vencida).
+        vencida: p.compra?.estado === "APROBADA" ? false : estaVencida(p.venceEn!, ahora),
         responsableNombre: responsable.nombre,
       },
     };
@@ -426,6 +451,8 @@ function leToca(d: QuienAprueba, p: { item: ItemAprobacion; responsableUserId: n
   // Compra: la de Daniel, sólo al dueño y los administradores; la de Sabi, a la responsable de Stock
   // y, si venció o no hay responsable, también a Daniel (nunca a un respaldo que no puede tocarla).
   if (p.soloDaniel) return d.esAdmin === true;
+  // La aprobada: la responsable de Stock marca lo pedido; Daniel la ve también.
+  if (item.compra?.estado === "APROBADA") return responsableUserId === d.userId || d.esAdmin === true;
   if (item.tipo === "COMPRA") return responsableUserId === d.userId || (d.esAdmin === true && (responsableUserId === null || item.vencida));
   return responsableUserId === d.userId || (d.respaldoUserId === d.userId && (responsableUserId === null || item.vencida));
 }
@@ -438,7 +465,10 @@ export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<Item
   const { workspaceId, userId } = d;
   return (await pendientesDelEspacio(workspaceId, ahora, { userId, respaldo: d.respaldoUserId === userId }))
     .filter((p) => leToca(d, p))
-    .map(({ item }) => item)
+    .map(({ item, responsableUserId }) =>
+      // La aprobada la marca la responsable de Stock; Daniel, sólo si no hay ninguna a cargo.
+      item.compra?.estado === "APROBADA" ? { ...item, compra: { ...item.compra, soloMirar: responsableUserId !== d.userId && responsableUserId !== null } } : item,
+    )
     .sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
 }
 

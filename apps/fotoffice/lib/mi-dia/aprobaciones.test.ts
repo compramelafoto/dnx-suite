@@ -25,7 +25,7 @@ vi.mock("@repo/db", () => ({
 // Quién puede tomar consultas (avisos de Seguimiento): nadie, los permisos tienen sus propias pruebas.
 vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async () => false }));
 
-const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
+const { aprobacionesDe, aprobacionesVencidas, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
 const { cargarMiDia } = await import("./datos");
 const { waIdDe } = await import("../bandeja/telefono");
@@ -576,10 +576,47 @@ describe("aprobacionesDe: propuesta de compra (Stock)", () => {
     expect(await deAdmin(DANIEL, false)).toEqual([]);
   });
 
-  it("lo aprobado o descartado no aparece", async () => {
+  it("lo descartado no aparece", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("DESCARTADA");
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
+  });
+
+  it("aprobada, Sabi la sigue viendo para marcar lo pedido (sin vencer); Daniel la ve sin botones", async () => {
+    sembrar({ respaldoUserId: CAMI });
+    responsable("STOCK", SABI);
+    // Aunque el plazo de la revisión ya pasó: la aprobada no vence.
+    compra("APROBADA", { venceEn: hace(5), notaDaniel: "vieja" });
+    const [item] = await deAdmin(SABI, false);
+    expect(item).toMatchObject({ tipo: "COMPRA", titulo: "Compra aprobada: hacer el pedido", detalle: "2 para pedir", vencida: false, responsableNombre: "Sabina" });
+    expect(item!.compra).toMatchObject({ estado: "APROBADA", soloMirar: false, total: { pesos: 30000, sinCosto: 2 } });
+    expect(item!.compra!.renglones.map((r) => [r.id, r.estado])).toEqual([
+      ["r3", "PEDIDO"],
+      ["r2", "PROPUESTO"],
+      ["r1", "PROPUESTO"],
+    ]);
+    const [deDaniel] = await aprobacionesDe({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA);
+    expect(deDaniel!.compra).toMatchObject({ estado: "APROBADA", soloMirar: true });
+    expect(await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toEqual([]);
+    // No pasa como vencida a Daniel.
+    expect(await aprobacionesVencidas(WS, AHORA)).toEqual([]);
+  });
+
+  it("sin responsable de Stock, Daniel la puede marcar", async () => {
+    sembrar();
+    compra("APROBADA");
+    const [item] = await deAdmin(DANIEL, true);
+    expect(item!.compra).toMatchObject({ estado: "APROBADA", soloMirar: false });
+  });
+
+  it("aprobada con todo PEDIDO, RECIBIDO o SACADO ya no aparece", async () => {
     sembrar();
     responsable("STOCK", SABI);
     compra("APROBADA");
+    B.datos.fotofficePropuestaCompraRenglon.find((r) => r.id === "r1")!.estado = "RECIBIDO";
+    B.datos.fotofficePropuestaCompraRenglon.find((r) => r.id === "r2")!.estado = "SACADO";
     expect(await deAdmin(SABI, false)).toEqual([]);
     expect(await deAdmin(DANIEL, true)).toEqual([]);
   });

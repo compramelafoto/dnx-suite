@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { AGENTES } from "@/lib/agentes/catalogo";
 import type { MotivoFaltante } from "@/lib/agentes/stock/faltantes";
 import { anotarFaltante, candidatos } from "@/lib/agentes/stock/faltantes-servidor";
-import { agregarRenglon, editarRenglon, mandarADaniel, type ResultadoCompra } from "@/lib/agentes/stock/resolver";
+import { agregarRenglon, editarRenglon, mandarADaniel, marcarNoSePide, marcarPedido, type ResultadoCompra } from "@/lib/agentes/stock/resolver";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
 import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
 import { resolverAprobacion, type PedidoAprobacion, type ResultadoAprobacion } from "@/lib/mi-dia/resolver-aprobacion";
@@ -198,4 +198,16 @@ export async function agregarRenglonCompra(propuestaId: string, productId: strin
 export async function mandarCompraADaniel(propuestaId: string): Promise<ResultadoCompra> {
   if (!idValido(propuestaId)) return { ok: false, texto: DATOS_INVALIDOS.error };
   return conCompra(({ workspaceId, quien }) => mandarADaniel(workspaceId, propuestaId, quien));
+}
+
+/** Compra aprobada: «Pedido» (el renglón ya se encargó). */
+export async function marcarRenglonPedido(renglonId: string): Promise<ResultadoCompra> {
+  if (!idValido(renglonId)) return { ok: false, texto: DATOS_INVALIDOS.error };
+  return conCompra(({ workspaceId, quien }) => marcarPedido(workspaceId, renglonId, quien));
+}
+
+/** Compra aprobada: «No se pide» (el renglón no se encarga). */
+export async function marcarRenglonNoSePide(renglonId: string): Promise<ResultadoCompra> {
+  if (!idValido(renglonId)) return { ok: false, texto: DATOS_INVALIDOS.error };
+  return conCompra(({ workspaceId, quien }) => marcarNoSePide(workspaceId, renglonId, quien));
 }

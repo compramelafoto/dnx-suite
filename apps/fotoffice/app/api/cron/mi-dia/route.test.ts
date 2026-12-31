@@ -16,6 +16,7 @@ const H = vi.hoisted(() => ({
   conteo: vi.fn(),
   recordar: vi.fn(),
   compra: vi.fn(),
+  pedidos: vi.fn(),
   vigentes: vi.fn(),
   responsable: vi.fn(),
   url: "https://fotoffice.test",
@@ -34,6 +35,7 @@ vi.mock("@/lib/agentes/espacio", () => ({ espacioDeLosAgentes: () => "ws-2" }));
 vi.mock("@/lib/agentes/vencidas", () => ({ avisarVencidas: H.vencidas }));
 vi.mock("@/lib/agentes/stock/compra-servidor", () => ({ prepararPropuestaCompra: H.compra }));
 vi.mock("@/lib/agentes/stock/conteo-servidor", () => ({ crearConteoSemanal: H.conteo, recordarConteos: H.recordar }));
+vi.mock("@/lib/agentes/stock/recepcion", () => ({ seguirPedidos: H.pedidos }));
 vi.mock("@/lib/mi-dia/ajustes", () => ({ agentesVigentesEn: H.vigentes }));
 vi.mock("@/lib/agentes/canal", () => ({ responsableVigente: H.responsable }));
 
@@ -62,6 +64,7 @@ beforeEach(() => {
   H.conteo.mockReset().mockResolvedValue({ creado: false });
   H.recordar.mockReset().mockResolvedValue({ recordados: 0, pasados: 0 });
   H.compra.mockReset().mockResolvedValue({ creada: false, urgente: false });
+  H.pedidos.mockReset().mockResolvedValue({ recordados: 0, avisados: 0, cerrados: 0 });
   H.vigentes.mockReset().mockResolvedValue(false);
   H.responsable.mockReset().mockResolvedValue(null);
 });
@@ -134,8 +137,10 @@ describe("cron de «Mi día»", () => {
     H.conteo.mockImplementation(async (ws: string) => (orden.push(`conteo ${ws}`), { creado: true, conteoId: "c1" }));
     H.recordar.mockImplementation(async (ws: string) => (orden.push(`recordar ${ws}`), { recordados: 0, pasados: 0 }));
     H.compra.mockImplementation(async (ws: string) => (orden.push(`compra ${ws}`), { creada: true, urgente: false }));
+    H.pedidos.mockImplementation(async (ws: string) => (orden.push(`pedidos ${ws}`), { recordados: 0, avisados: 0, cerrados: 0 }));
     let r = await (await R.GET(req())).json();
-    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "conteo ws-2", "recordar ws-2", "compra ws-2", "seguimientos ws-2"]);
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "conteo ws-2", "recordar ws-2", "compra ws-2", "pedidos ws-2", "seguimientos ws-2"]);
+    expect(H.pedidos).toHaveBeenCalledWith("ws-2", expect.any(Date));
     expect(H.conteo).toHaveBeenCalledWith("ws-2", expect.any(Date));
     expect(H.compra).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
     expect(r).toMatchObject({ conteos: 1, compras: 1, errores: 0 });
@@ -144,7 +149,7 @@ describe("cron de «Mi día»", () => {
     orden.length = 0;
     H.conteo.mockRejectedValue(new Error("x"));
     r = await (await R.GET(req())).json();
-    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "compra ws-2", "seguimientos ws-2"]);
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "compra ws-2", "pedidos ws-2", "seguimientos ws-2"]);
     expect(r).toMatchObject({ conteos: 0, errores: 1, enviados: 2 });
 
     // Si la compra falla, sigue con lo demás.
@@ -152,18 +157,28 @@ describe("cron de «Mi día»", () => {
     H.conteo.mockResolvedValue({ creado: false });
     H.compra.mockRejectedValue(new Error("x"));
     r = await (await R.GET(req())).json();
-    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "seguimientos ws-2"]);
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "pedidos ws-2", "seguimientos ws-2"]);
     expect(r).toMatchObject({ compras: 0, errores: 1, enviados: 2 });
+
+    // Si el seguimiento de lo pedido falla, sigue con lo demás.
+    orden.length = 0;
+    H.compra.mockResolvedValue({ creada: false });
+    H.pedidos.mockRejectedValue(new Error("x"));
+    r = await (await R.GET(req())).json();
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "seguimientos ws-2"]);
+    expect(r).toMatchObject({ errores: 1, enviados: 2 });
 
     // Con los agentes apagados no se pregunta por la responsable ni se arma nada.
     H.vigentes.mockResolvedValue(false);
     H.responsable.mockClear();
     H.conteo.mockClear();
     H.compra.mockClear();
+    H.pedidos.mockClear();
     await R.GET(req());
     expect(H.responsable).not.toHaveBeenCalled();
     expect(H.conteo).not.toHaveBeenCalled();
     expect(H.compra).not.toHaveBeenCalled();
+    expect(H.pedidos).not.toHaveBeenCalled();
     log.mockRestore();
   });
 

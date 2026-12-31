@@ -42,7 +42,19 @@ export const TEXTOS_COMPRA = {
   mandada: "Listo: se la mandé a Daniel.",
   cambiado: "Listo.",
   respondeSabi: "Para cambiar la compra, entrá a tu «Mi día».",
+  noAprobada: "La compra todavía no está aprobada: no se puede marcar como pedida.",
+  pedidoMarcado: "Listo: quedó como pedido.",
+  yaPedido: "Ya estaba marcado como pedido.",
+  noSePide: "Listo: ése no se pide.",
+  yaNoSePedia: "Ya estaba marcado que no se pide.",
+  yaLlego: "Eso ya llegó.",
 } as const;
+
+/** La tarea de «Mi día» para la responsable de Stock cuando lo pedido no llegó a tiempo. */
+export const tituloRecordarPedido = (producto: string, fecha: string) => `Preguntar si llegó: ${producto} (pedido el ${fecha})`;
+
+/** El aviso a Daniel cuando, después del recordatorio, sigue sin llegar (texto plano: hay que escaparlo para HTML). */
+export const avisoPedidoSinLlegar = (producto: string, fecha: string) => `${producto} se pidió el ${fecha} y todavía no llegó.`;
 
 /** Lo agregado a mano por Sabi lleva este porqué. */
 export const PORQUE_DE_SABI = "Lo agregó Sabi";

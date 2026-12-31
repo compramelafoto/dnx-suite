@@ -8,6 +8,7 @@ import { prepararSeguimientos } from "@/lib/agentes/seguimiento/preparar";
 import { mandarResumenSemanal } from "@/lib/agentes/seguimiento/resumen";
 import { prepararPropuestaCompra } from "@/lib/agentes/stock/compra-servidor";
 import { crearConteoSemanal, recordarConteos } from "@/lib/agentes/stock/conteo-servidor";
+import { seguirPedidos } from "@/lib/agentes/stock/recepcion";
 import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
@@ -132,6 +133,13 @@ export async function POST(request: Request) {
       } catch (error) {
         reporte.errores++;
         console.error("[fotoffice][mi-dia] falló la propuesta de compra de un espacio", { detalle: sanitizeError(error) });
+      }
+      // Lo pedido que no llega: la tarea «Preguntar si llegó» para Sabi y, después, el aviso a Daniel (`lib/agentes/stock/recepcion.ts`).
+      try {
+        await seguirPedidos(espacio.workspaceId, ahora);
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el seguimiento de lo pedido de un espacio", { detalle: sanitizeError(error) });
       }
     }
     // Los seguimientos de consultas sin respuesta (`lib/agentes/seguimiento/preparar.ts`): nada sale sin aprobación.
