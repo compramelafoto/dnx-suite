@@ -178,6 +178,7 @@ describe("ponerDuenaEn", () => {
   }
 
   it("las propuestas pendientes de la consulta pasan a la dueña nueva", async () => {
+    fila("fotofficeConsulta", "consulta-a").vendedoraUserId = 997;
     seguimiento("s1", "a");
     seguimiento("s2", "b");
     seguimiento("s3", "a", "ENVIADA");
@@ -185,6 +186,26 @@ describe("ponerDuenaEn", () => {
     expect(fila("fotofficeSeguimiento", "s1")).toMatchObject({ duenaUserId: 995, estado: "PENDIENTE" });
     expect(fila("fotofficeSeguimiento", "s2").duenaUserId).toBe(997);
     expect(fila("fotofficeSeguimiento", "s3").duenaUserId).toBe(997);
+  });
+
+  it("una consulta sin dueña que alguien toma: sus propuestas «sin dueña» ya no hacen falta (no pasan a la nueva)", async () => {
+    seguimiento("s1", "a");
+    seguimiento("s2", "a", "ENVIADA");
+    await poner("a", 995);
+    expect(fila("fotofficeSeguimiento", "s1")).toMatchObject({ estado: "YA_NO_HACE_FALTA", duenaUserId: 997 });
+    expect(fila("fotofficeSeguimiento", "s1").resueltaEn).toBeInstanceOf(Date);
+    expect(fila("fotofficeSeguimiento", "s2")).toMatchObject({ estado: "ENVIADA", duenaUserId: 997 });
+  });
+
+  it("lo mismo si estaba a nombre del dueño del espacio, o si quien llama ya escribió la dueña y avisa que antes no tenía", async () => {
+    fila("fotofficeConsulta", "consulta-a").vendedoraUserId = DUENO;
+    seguimiento("s1", "a");
+    await poner("a", 995);
+    expect(fila("fotofficeSeguimiento", "s1").estado).toBe("YA_NO_HACE_FALTA");
+    fila("fotofficeConsulta", "consulta-b").vendedoraUserId = 995;
+    seguimiento("s2", "b");
+    await DB.$transaction((tx: never) => ponerDuenaEn(tx, "w1", "b", 995, { antes: null }));
+    expect(fila("fotofficeSeguimiento", "s2").estado).toBe("YA_NO_HACE_FALTA");
   });
 
   it("si la consulta queda sin dueña, las pendientes vencen", async () => {

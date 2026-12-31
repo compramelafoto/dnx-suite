@@ -11,7 +11,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null } }));
 vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: (userId: number) => H.nivel(userId) }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
-const { consultasDisponibles, contarDisponibles, tomarConsulta, soltarConsulta } = await import("./disponibles");
+const { consultasDisponibles, contarDisponibles, tomarConsulta, soltarConsulta, sinTomarParaSeguir, DIAS_SIN_TOMAR } = await import("./disponibles");
 
 const AHORA = new Date("2026-12-31T15:00:00.000Z");
 const haceDias = (d: number) => new Date(AHORA.getTime() - d * 86_400_000);
@@ -76,6 +76,49 @@ describe("consultasDisponibles", () => {
     B.agregar("fotofficeWaChat", { workspaceId: "w1", waId: "549341", clientId: "c1" });
     const [c] = await consultasDisponibles("w1", AHORA);
     expect(c).toMatchObject({ numero: "2026-0007", presupuesto: { estado: "ENVIADO", vencido: true }, tieneChat: true });
+  });
+});
+
+describe("consultasDisponibles: «Respondió» (el cliente contestó un seguimiento sin dueña)", () => {
+  function enviado(leadId: string, resueltaEn: Date) {
+    B.agregar("fotofficeSeguimiento", {
+      id: `s-${leadId}`, workspaceId: "w1", consultaLeadId: leadId, presupuestoId: "p", versionId: "v", duenaUserId: 997, paso: 1,
+      estado: "ENVIADA", via: "PLANTILLA", resueltaEn, dia: resueltaEn,
+    });
+  }
+
+  it("con un seguimiento enviado y un mensaje del cliente después: va primero y con la marca", async () => {
+    consulta("vieja", { createdAt: haceDias(20), clientId: "c2" });
+    consulta("nueva", { createdAt: haceDias(5) });
+    B.agregar("client", { id: "c2", workspaceId: "w1", firstName: "Ana", lastName: "Sol" });
+    B.agregar("fotofficeWaChat", { id: "ch2", workspaceId: "w1", waId: "2", clientId: "c2" });
+    enviado("vieja", haceDias(3));
+    B.agregar("fotofficeWaMensaje", { id: "m1", workspaceId: "w1", chatId: "ch2", direccion: "ENTRANTE", createdAt: haceDias(2) });
+    const r = await consultasDisponibles("w1", AHORA);
+    expect(r.map((c) => [c.leadId, c.respondio])).toEqual([["vieja", true], ["nueva", false]]);
+  });
+
+  it("sin mensaje del cliente después del último seguimiento enviado (o con uno anterior): sin marca", async () => {
+    consulta("a");
+    B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: "w1", waId: "1", clientId: "c1" });
+    enviado("a", haceDias(2));
+    B.agregar("fotofficeWaMensaje", { id: "m1", workspaceId: "w1", chatId: "ch1", direccion: "ENTRANTE", createdAt: haceDias(3) });
+    B.agregar("fotofficeWaMensaje", { id: "m2", workspaceId: "w1", chatId: "ch1", direccion: "SALIENTE", createdAt: haceDias(1) });
+    const [c] = await consultasDisponibles("w1", AHORA);
+    expect(c!.respondio).toBe(false);
+  });
+});
+
+describe("sinTomarParaSeguir", () => {
+  it("las disponibles con 2 días o más: no las más nuevas, ni las tomadas en la Bandeja", async () => {
+    expect(DIAS_SIN_TOMAR).toBe(2);
+    consulta("dos-dias", { createdAt: haceDias(2) });
+    consulta("un-dia", { createdAt: haceDias(1.5) });
+    consulta("con-duena", { vendedoraUserId: 995, createdAt: haceDias(5) });
+    consulta("tomada", { createdAt: haceDias(5), clientId: "c3" });
+    B.agregar("fotofficeWaChat", { workspaceId: "w1", waId: "3", clientId: "c3", estado: "HUMANO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: AHORA });
+    consulta("del-dueno", { vendedoraUserId: DUENO, createdAt: haceDias(10) });
+    expect((await sinTomarParaSeguir("w1", AHORA)).sort()).toEqual(["del-dueno", "dos-dias"]);
   });
 });
 
