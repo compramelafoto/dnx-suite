@@ -33,7 +33,7 @@ type Resultado = { ok: true } | { ok: false; error: string };
 const no = (error: string): Resultado => ({ ok: false, error });
 const abierta = (status: string) => (ESTADOS_CAPTACION as readonly string[]).includes(status);
 
-async function duenosDelEspacio(workspaceId: string): Promise<number[]> {
+export async function duenosDelEspacio(workspaceId: string): Promise<number[]> {
   const filas = await prisma.workspaceMembership.findMany({ where: { workspaceId, role: "WORKSPACE_OWNER" }, select: { userId: true } });
   return filas.map((f) => f.userId);
 }
@@ -135,7 +135,7 @@ async function consultaAbierta(workspaceId: string, leadId: string): Promise<{ c
 }
 
 /** Los chats del cliente, bloqueados y releídos. Siempre ANTES de bloquear la consulta, como la Bandeja. */
-async function chatsBloqueados(tx: Tx, workspaceId: string, clientId: string) {
+export async function chatsBloqueados(tx: Tx, workspaceId: string, clientId: string) {
   const ids = await tx.fotofficeWaChat.findMany({ where: { workspaceId, clientId }, orderBy: { id: "asc" }, select: { id: true } });
   const chats = [];
   for (const { id } of ids) {
