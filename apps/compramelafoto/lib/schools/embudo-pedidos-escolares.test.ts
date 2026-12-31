@@ -326,6 +326,26 @@ describe("packsPendientesPorAlbum (aviso a un curso)", () => {
       ],
     );
   });
+  it("incluye los packs pagados en la web, con el id del pack y no el de la pre-compra (álbum 1901)", () => {
+    const web = (id: number, packOrderIds: number[], extra: Record<string, unknown> = {}) => ({
+      id,
+      kind: "TIENDA_ESCOLAR",
+      isDemo: false,
+      packOrderIds,
+      album: { id: 1901 },
+      eligeQuien: "FAMILIA" as const,
+      ...extra,
+    });
+    const r = packsPendientesPorAlbum([
+      web(883, [8633]),
+      web(884, [8634, 8635]),
+      web(885, [8636], { redemptionOrderId: 9000 }),
+      web(886, [8637], { eligeQuien: "FOTOGRAFO" }),
+      web(887, []),
+      { ...pack(8700, 1901), packOrderIds: [8700] },
+    ]);
+    assert.deepEqual([...r.entries()], [[1901, [8633, 8634, 8635, 8700]]]);
+  });
   it("lista vacía → nada que avisar", () => {
     assert.equal(packsPendientesPorAlbum([]).size, 0);
   });

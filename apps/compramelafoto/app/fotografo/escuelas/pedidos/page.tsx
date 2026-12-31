@@ -518,7 +518,7 @@ export default function FotografoEscuelasPedidosPage() {
 
   /** Por canjear · secundaria: el link personal de nuevo, a cada familia elegida. */
   async function reenviarLink() {
-    const packs = elegidas.filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo);
+    const packs = [...packsPendientesPorAlbum(elegidas).values()].flat();
     const demos = elegidas.filter((o) => o.isDemo).length;
     if (packs.length === 0) return;
     const ok = window.confirm(
@@ -535,7 +535,7 @@ export default function FotografoEscuelasPedidosPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderIds: packs.map((o) => o.id) }),
+        body: JSON.stringify({ orderIds: packs }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(mensajeDeError(d, r, "No se pudo reenviar."));
@@ -1067,12 +1067,8 @@ export default function FotografoEscuelasPedidosPage() {
             </>
           );
         }
-        const albumes = new Set(
-          (elegidas.length ? elegidas : filas)
-            .filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo && o.album)
-            .map((o) => o.album!.id),
-        ).size;
-        const reenviables = elegidas.filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo).length;
+        const albumes = packsPendientesPorAlbum(elegidas.length ? elegidas : filas).size;
+        const reenviables = [...packsPendientesPorAlbum(elegidas).values()].flat().length;
         return (
           <>
             {pestanas}
@@ -1087,7 +1083,7 @@ export default function FotografoEscuelasPedidosPage() {
             </div>
             {nota(
               albumes === 0
-                ? "El aviso por correo es para los packs cobrados por fuera; las pruebas DEMO nunca reciben correos."
+                ? "No hay familias con un pack pago para avisar en esta lista. Las pruebas DEMO nunca reciben correos."
                 : "«Avisar» les manda a las familias que no canjearon su link para elegir fotos. Para reenviarle el link a alguien puntual, marcalo y tocá «Reenviar link».",
             )}
           </>
