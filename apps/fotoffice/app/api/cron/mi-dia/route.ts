@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
 import { prepararCobranzas } from "@/lib/agentes/cobranzas/preparar";
 import { prepararSaludos } from "@/lib/agentes/saludos/preparar";
+import { prepararSeguimientos } from "@/lib/agentes/seguimiento/preparar";
 import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
@@ -28,7 +29,7 @@ function autorizado(request: Request): boolean {
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
  * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
  * clientes que todavía no la eligieron, prepara los saludos de aniversario y de XV (agente de Saludos, sólo
- * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
+ * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), arma los seguimientos de consultas de cada dueña (agente de Seguimiento), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
  * que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, vencidas: 0, tarjetas: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -94,6 +95,15 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] fallaron los reclamos de cuotas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Los seguimientos de consultas sin respuesta (`lib/agentes/seguimiento/preparar.ts`): nada sale sin aprobación.
+    try {
+      const s = await prepararSeguimientos(espacio.workspaceId, ahora);
+      reporte.seguimientos += s.preparados;
+      reporte.fallidos += s.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los seguimientos de consultas de un espacio", { detalle: sanitizeError(error) });
     }
     // Lo que se venció sin aprobar le llega a Daniel (una sola vez).
     try {

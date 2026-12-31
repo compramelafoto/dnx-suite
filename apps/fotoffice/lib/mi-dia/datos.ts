@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { responsableVigente } from "../agentes/canal";
 import { avisosDeCobranzas } from "../agentes/cobranzas/preparar";
+import { avisosDeSeguimiento } from "../agentes/seguimiento/preparar";
 import { contarDisponibles } from "../bandeja/lecturas";
 import { rangoDelMes, resumirVentas } from "../bandeja/ventas/mis-ventas";
 import { pedidosVendidos } from "../bandeja/ventas/mis-ventas-servidor";
@@ -45,13 +46,13 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
   ]);
   if (!estaEncendido(ajustes)) {
     return {
-      encendido: false, nombre, grupos: agrupar([], hoy), paraAprobar: [], avisosCobranzas: [], hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
+      encendido: false, nombre, grupos: agrupar([], hoy), paraAprobar: [], avisosCobranzas: [], avisosSeguimiento: [], hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
       cuotasParaRevisar: null, telegramConectado: false,
     };
   }
   const encendidoDesde = fechaDeBase(ajustes.encendidoDesde);
 
-  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram, paraAprobar, avisosCobranzas] = await Promise.all([
+  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram, paraAprobar, avisosCobranzas, avisosSeguimiento] = await Promise.all([
     tareasAbiertas(workspaceId, userId, hoy),
     contarHechasHoy(workspaceId, userId, hoy),
     cuotasDeLaPersona(workspaceId, userId, { hoy, desde: encendidoDesde, respaldoUserId: ajustes.respaldoUserId }),
@@ -61,6 +62,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
     aprobacionesSinFrenar({ workspaceId, userId, respaldoUserId: ajustes.respaldoUserId }, ahora),
     avisosParaQuienCobra(workspaceId, userId),
+    avisosDeConsultas(workspaceId, userId, ahora),
   ]);
 
   return {
@@ -69,6 +71,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     grupos: agrupar([...tareas, ...cuotas], hoy),
     paraAprobar,
     avisosCobranzas,
+    avisosSeguimiento,
     hechasHoy,
     // Las tareas hechas hoy más las que vencen hoy y siguen abiertas: ninguna se cuenta dos veces.
     totalHoy: hechasHoy + tareas.filter((t) => t.vence === hoy).length,
@@ -96,6 +99,16 @@ async function avisosParaQuienCobra(workspaceId: string, userId: number): Promis
     return await avisosDeCobranzas(workspaceId);
   } catch (e) {
     console.error("[mi-dia] no se pudieron leer los avisos de Cobranzas", e);
+    return [];
+  }
+}
+
+/** Los avisos del agente de Seguimiento sobre las consultas de esta persona. Si falla, sin avisos. */
+async function avisosDeConsultas(workspaceId: string, userId: number, ahora: Date): Promise<string[]> {
+  try {
+    return await avisosDeSeguimiento(workspaceId, userId, ahora);
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer los avisos de Seguimiento", e);
     return [];
   }
 }

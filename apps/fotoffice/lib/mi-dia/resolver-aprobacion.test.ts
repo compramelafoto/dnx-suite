@@ -342,3 +342,63 @@ describe("resolverAprobacion: Cobranzas", () => {
     expect(await resolver(pedir, CAMI)).toEqual({ ok: false, texto: "Ya estaba resuelta." });
   });
 });
+
+describe("resolverAprobacion: seguimiento de consultas", () => {
+  const AHORA_S = AHORA;
+  beforeEach(() => {
+    B.agregar("client", { id: "cl9", workspaceId: WS, firstName: "Laura", lastName: "Gómez", businessName: null, phone: null });
+    B.agregar("serviceSalesLead", { id: "l9", workspaceId: WS, name: "L", status: "QUOTED", createdAt: AHORA_S });
+    B.agregar("fotofficeConsulta", { id: "fc9", workspaceId: WS, leadId: "l9", clientId: "cl9", categoryId: "c", createdAt: AHORA_S, vendedoraUserId: CAMI });
+    B.agregar("fotofficePresupuesto", { id: "p9", workspaceId: WS, consultaLeadId: "l9", clientId: "cl9", status: "ENVIADO", currentVersionId: "v9", acceptedVersionId: null, validUntil: null, createdAt: AHORA_S });
+    B.agregar("fotofficePresupuestoVersion", { id: "v9", workspaceId: WS, presupuestoId: "p9", number: 1, items: [], totals: {}, sentAt: new Date("2026-12-18T15:00:00.000Z") });
+    B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx" });
+    B.agregar("fotofficeSeguimiento", {
+      id: "seg1", workspaceId: WS, consultaLeadId: "l9", presupuestoId: "p9", versionId: "v9", duenaUserId: CAMI, paso: 3, texto: "",
+      dia: new Date("2026-12-22T00:00:00.000Z"), venceEn: new Date("2026-12-24T15:00:00.000Z"), creadaEn: AHORA_S,
+    });
+    B.agregar("fotofficeAgenteMensaje", { id: "am10", workspaceId: WS, agente: "SEGUIMIENTO", refId: "seg1", chatId: "901", messageId: 79, tipo: "PROPUESTA" });
+    vi.stubEnv("PRESUPUESTO_TOKEN_SECRET", "clave-de-prueba");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.fotoffice.test");
+  });
+  const pedir = { agente: "SEGUIMIENTO" as const, tipo: "SEGUIMIENTO" as const, id: "seg1" };
+  const SACA = { metodo: "editMessageReplyMarkup", cuerpo: { chat_id: "901", message_id: 79, reply_markup: { inline_keyboard: [] } } };
+
+  it("delega en el agente, con el motivo para «perdida», y saca los botones", async () => {
+    const seguimiento = vi.fn(async () => ({ ok: true, texto: "Marcada como perdida." }));
+    expect(await resolver({ ...pedir, accion: "PERDIDA", motivoId: "m1" }, CAMI, { seguimiento })).toEqual({ ok: true, texto: "Marcada como perdida." });
+    expect(seguimiento).toHaveBeenCalledWith("seg1", "PERDIDA", { userId: CAMI, pedido: undefined, motivoId: "m1" }, {});
+    expect(api.llamadas).toEqual([SACA]);
+  });
+
+  it("al corregir pasa el pedido y el chat de quien corrige, sin tocar los botones", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: CAMI, chatId: "901" });
+    const seguimiento = vi.fn(async () => ({ ok: true, texto: "Listo" }));
+    await resolver({ ...pedir, accion: "CORREGIR", pedido: "más corto" }, CAMI, { seguimiento });
+    expect(seguimiento).toHaveBeenCalledWith("seg1", "CORREGIR", { userId: CAMI, pedido: "más corto", motivoId: undefined }, { chat: { token: TOKEN, chatId: "901" } });
+    expect(api.llamadas).toEqual([]);
+  });
+
+  it("por omisión usa el agente de Seguimiento (posponer)", async () => {
+    const r = await resolver({ ...pedir, accion: "POSPONER" }, CAMI);
+    expect(r.ok).toBe(true);
+    expect(B.datos.fotofficeSeguimiento[0]).toMatchObject({ estado: "POSPUESTA", resueltaPor: CAMI });
+  });
+
+  it("de otra persona: no; ya resuelta: lo dice", async () => {
+    const seguimiento = vi.fn();
+    expect(await resolver({ ...pedir, accion: "POSPONER" }, SABI, { seguimiento })).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+    await (B.prisma.fotofficeSeguimiento as Modelo).updateMany({ where: { id: "seg1" }, data: { estado: "DESCARTADA" } });
+    expect(await resolver({ ...pedir, accion: "POSPONER" }, CAMI, { seguimiento })).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+    expect(seguimiento).not.toHaveBeenCalled();
+  });
+
+  it("«posponer» y «perdida» no existen para los demás agentes: no hacen nada", async () => {
+    nota();
+    const descartar = vi.fn();
+    for (const accion of ["POSPONER", "PERDIDA"] as const) {
+      expect((await resolver({ agente: "PERIODISTA", tipo: "NOTA", id: NOTA, accion }, SABI, { descartar })).ok).toBe(false);
+    }
+    expect(descartar).not.toHaveBeenCalled();
+    expect(estadoNota()).toBe("PENDIENTE");
+  });
+});

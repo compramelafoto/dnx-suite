@@ -463,7 +463,7 @@ export async function mandarSeguimiento(
 ): Promise<void> {
   if (!destino) return; // sin Telegram vinculado: queda sólo en «Mi día»
   const html = mensajeDeSeguimiento({ ...datos, version: fila.correcciones });
-  const m = await mandarMensaje(destino.token, destino.chatId, html, tecladoDeSeguimiento(fila.id, fila.paso, { vencido: datos.vencidoEl !== null }), telegram);
+  const m = await mandarMensaje(destino.token, destino.chatId, html, tecladoDeSeguimiento(fila.id, fila.paso, { vencido: datos.vencidoEl !== null, via: datos.via }), telegram);
   if (!m.ok) {
     console.error("[seguimiento] Telegram no aceptó el seguimiento", { codigo: m.codigo });
     return;

@@ -10,11 +10,12 @@ import { espacioDeLosAgentes } from "./espacio";
 import { enHorarioDeAvisos } from "./horario";
 import { escaparHtml, tecladoDePropuesta } from "./periodista/mensaje";
 import { tecladoDeSaludo } from "./saludos/mensaje";
+import { tecladoDeSeguimiento } from "./seguimiento/mensaje";
 import { refHilo, refModelo, tecladoModelo, tecladoRespuesta } from "./vendedor/botones";
 
 /**
  * Lo que se venció sin aprobar le llega a Daniel, una sola vez, con los mismos botones que tenía
- * la responsable. Lo de un agente sin responsable no se avisa: ya le había llegado a él.
+ * la responsable (o la dueña de la consulta, en Seguimiento). Lo de un agente sin responsable no se avisa: ya le había llegado a él.
  * Para no mandar una ráfaga: sólo lo vencido en las últimas 24 horas (lo más viejo queda en su
  * «Mi día»), hasta 5 por corrida y nunca de noche. Lo corre el cron de «Mi día».
  */
@@ -35,6 +36,8 @@ function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTeleg
       return { refId: item.id, teclado: tecladoDeSaludo(item.id) };
     case "COBRANZA":
       return { refId: item.id, teclado: tecladoDeCobranza(item.id, item.paso ?? 1, { copiar: item.copiar !== undefined }) };
+    case "SEGUIMIENTO":
+      return { refId: item.id, teclado: tecladoDeSeguimiento(item.id, item.paso ?? 1, { vencido: item.presupuestoVencido ?? false, via: item.via ?? "TEXTO" }) };
   }
 }
 

@@ -239,3 +239,31 @@ describe("avisarVencidas", () => {
     expect(await avisar()).toEqual({ avisadas: 0 });
   });
 });
+
+describe("avisarVencidas: seguimiento de consultas", () => {
+  it("un seguimiento vencido le llega a Daniel con los botones de su dueña, según por dónde sale", async () => {
+    sembrar();
+    vi.stubEnv("PRESUPUESTO_TOKEN_SECRET", "clave-de-prueba");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.fotoffice.test");
+    const creada = ar("2026-12-10T10:00:00");
+    B.agregar("client", { id: "c1", workspaceId: WS, firstName: "Laura", lastName: "Gómez", businessName: null, phone: null, email: null });
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: WS, name: "Lead 1", status: "QUOTED", createdAt: creada });
+    B.agregar("fotofficeConsulta", { id: "fc1", workspaceId: WS, leadId: "l1", clientId: "c1", categoryId: "cat1", createdAt: creada, vendedoraUserId: SABI });
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: WS, consultaLeadId: "l1", clientId: "c1", status: "ENVIADO", currentVersionId: "v1", acceptedVersionId: null, validUntil: null, createdAt: creada });
+    B.agregar("fotofficePresupuestoVersion", { id: "v1", workspaceId: WS, presupuestoId: "p1", number: 1, items: [], totals: {}, sentAt: ar("2026-12-15T10:00:00") });
+    B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx" });
+    B.agregar("fotofficeSeguimiento", {
+      id: "seg1", workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: SABI, paso: 1, texto: "",
+      dia: new Date("2026-12-24T00:00:00.000Z"), venceEn: ar("2026-12-26T10:00:00"), creadaEn: ar("2026-12-24T10:00:00"),
+    });
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    expect(enviados[0]!.text).toBe("⏰ Se venció sin aprobar: Seguimiento a Laura Gómez (paso 1) (de Sabina, vencía el 26/12 a las 10:00).");
+    expect(enviados[0]!.reply_markup).toEqual({
+      inline_keyboard: [[
+        { text: "✅ Ya lo mandé yo", callback_data: "sc:a:seg1" },
+        { text: "❌ Descartar", callback_data: "sc:d:seg1" },
+      ]],
+    });
+    expect(await mensajeRegistrado("555", "101")).toEqual({ agente: "SEGUIMIENTO", refId: "seg1" });
+  });
+});

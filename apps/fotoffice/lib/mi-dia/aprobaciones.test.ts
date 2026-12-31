@@ -22,6 +22,9 @@ vi.mock("@repo/db", () => ({
   Prisma: {},
 }));
 
+// Quién puede tomar consultas (avisos de Seguimiento): nadie, los permisos tienen sus propias pruebas.
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async () => false }));
+
 const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
 const { cargarMiDia } = await import("./datos");
@@ -392,5 +395,90 @@ describe("cargarMiDia: para aprobar", () => {
     sembrar({ encendido: false });
     nota("n1");
     expect((await cargarMiDia({ workspaceId: WS, userId: DANIEL, esAdmin: false }, AHORA)).paraAprobar).toEqual([]);
+  });
+});
+
+const DUENA = 995;
+const OTRA_DUENA = 997;
+/** La consulta de Laura Gómez (XV, 14/03) con su presupuesto visto 3 veces y la propuesta «seg1» de la dueña 995. */
+function seguimientoDeLaura(d: Record<string, unknown> = {}, conChatAbierto = true) {
+  sembrar();
+  for (const [userId, name] of [[DUENA, "Sabi"], [OTRA_DUENA, "Cami"]] as const) {
+    B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId, role: "WORKSPACE_MEMBER" });
+    B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
+  }
+  const creada = ar("2026-12-10T10:00:00");
+  B.agregar("client", { id: "c1", workspaceId: WS, firstName: "Laura", lastName: "Gómez", businessName: null, phone: "341 555-1001", email: null });
+  B.agregar("serviceSalesLead", { id: "l1", workspaceId: WS, name: "Lead 1", status: "QUOTED", createdAt: creada });
+  B.agregar("fotofficeConsulta", { id: "fc1", workspaceId: WS, leadId: "l1", clientId: "c1", categoryId: "cat1", createdAt: creada, vendedoraUserId: DUENA, eventStartsAt: ar("2027-03-14T21:00:00") });
+  B.agregar("fotofficeConsultaCategoria", { id: "cat1", workspaceId: WS, name: "XV", group: "Eventos" });
+  B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: WS, consultaLeadId: "l1", clientId: "c1", status: "VISTO", currentVersionId: "v1", acceptedVersionId: null, validUntil: dia("2027-01-20"), createdAt: creada });
+  B.agregar("fotofficePresupuestoVersion", { id: "v1", workspaceId: WS, presupuestoId: "p1", number: 1, items: [], totals: {}, sentAt: ar("2026-12-15T10:00:00") });
+  for (const n of [1, 2, 3]) B.agregar("fotofficePresupuestoVista", { id: `vi${n}`, workspaceId: WS, versionId: "v1", viewedAt: ar(`2026-12-1${5 + n}T15:00:00`) });
+  B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx", commercialName: "DNX Estudio" });
+  if (conChatAbierto) B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe("341 555-1001"), clientId: "c1", estado: "BOT", ultimoEntranteEn: hace(2), ultimoMensajeEn: hace(2) });
+  B.agregar("fotofficeSeguimiento", {
+    id: "seg1", workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1, texto: "Hola Laura, ¿cómo estás?",
+    dia: dia("2026-12-22"), venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...d,
+  });
+}
+
+describe("aprobacionesDe: seguimiento de consultas", () => {
+  beforeEach(() => {
+    vi.stubEnv("PRESUPUESTO_TOKEN_SECRET", "clave-de-prueba");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.fotoffice.test");
+  });
+
+  it("la ve su dueña (no otra), y al cambiar la dueña pasa a la nueva", async () => {
+    seguimientoDeLaura();
+    const [item] = await de(DUENA);
+    expect(item).toMatchObject({
+      agente: "SEGUIMIENTO", tipo: "SEGUIMIENTO", id: "seg1", paso: 1, titulo: "Seguimiento a Laura Gómez (paso 1)",
+      detalle: "XV · evento el 14/03 · vio el presupuesto 3 veces", botonPrincipal: "✅ Aprobar y enviar", via: "TEXTO", presupuestoVencido: false,
+      enlace: null, vencida: false, responsableNombre: "Sabi", creadaEn: hace(2).toISOString(),
+    });
+    expect(item!.contenido).toContain("Hola Laura, ¿cómo estás?\n\nhttps://app.fotoffice.test/w/dnx/presupuesto/");
+    expect(item!.motivos).toBeUndefined();
+    expect(await ids(OTRA_DUENA)).toEqual([]);
+    expect(await ids(DANIEL)).toEqual([]);
+
+    await (B.prisma.fotofficeSeguimiento as Modelo).updateMany({ where: { id: "seg1" }, data: { duenaUserId: OTRA_DUENA } });
+    expect(await ids(DUENA)).toEqual([]);
+    expect(await ids(OTRA_DUENA)).toEqual(["seg1"]);
+  });
+
+  it("vencida sin resolver, la ve también el respaldo", async () => {
+    seguimientoDeLaura({ venceEn: hace(1) });
+    expect((await de(DANIEL)).map((i) => [i.id, i.vencida, i.responsableNombre])).toEqual([["seg1", true, "Sabi"]]);
+  });
+
+  it("con la ventana cerrada muestra la plantilla de Meta", async () => {
+    seguimientoDeLaura({}, false);
+    const [item] = await de(DUENA);
+    expect(item!.via).toBe("PLANTILLA");
+    expect(item!.contenido).toMatch(/^Plantilla de Meta/);
+  });
+
+  it("el paso 3 pregunta si se da por perdida y trae los motivos activos del espacio", async () => {
+    seguimientoDeLaura({ paso: 3, texto: "" });
+    B.agregar("fotofficeLossReason", { id: "mr2", workspaceId: WS, name: "Fecha ocupada", order: 2 });
+    B.agregar("fotofficeLossReason", { id: "mr1", workspaceId: WS, name: "Precio", order: 1 });
+    B.agregar("fotofficeLossReason", { id: "mr3", workspaceId: WS, name: "Viejo", order: 3, isActive: false });
+    B.agregar("fotofficeLossReason", { id: "mr4", workspaceId: "otro", name: "Ajeno", order: 0 });
+    const [item] = await de(DUENA);
+    expect(item).toMatchObject({
+      titulo: "¿Damos por perdida la consulta de Laura Gómez?", contenido: null, botonPrincipal: "🗓 Seguir 7 días más",
+      motivos: [{ id: "mr1", nombre: "Precio" }, { id: "mr2", nombre: "Fecha ocupada" }],
+    });
+  });
+
+  it("cargarMiDia suma sus avisos de consultas, para cada persona", async () => {
+    seguimientoDeLaura();
+    B.agregar("client", { id: "c2", workspaceId: WS, firstName: "Juan", lastName: "Paz", businessName: null });
+    B.agregar("serviceSalesLead", { id: "l2", workspaceId: WS, name: "Lead 2", status: "NEW", createdAt: ar("2026-12-18T10:00:00") });
+    B.agregar("fotofficeConsulta", { id: "fc2", workspaceId: WS, leadId: "l2", clientId: "c2", categoryId: "cat1", createdAt: ar("2026-12-18T10:00:00"), vendedoraUserId: DUENA });
+    const suya = await cargarMiDia({ workspaceId: WS, userId: DUENA, esAdmin: false }, AHORA);
+    expect(suya.avisosSeguimiento).toEqual(["Mandale presupuesto a Juan Paz (consulta del 18/12)"]);
+    expect((await cargarMiDia({ workspaceId: WS, userId: OTRA_DUENA, esAdmin: false }, AHORA)).avisosSeguimiento).toEqual([]);
   });
 });

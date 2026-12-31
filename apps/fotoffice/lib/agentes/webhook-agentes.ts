@@ -28,6 +28,7 @@ import {
 } from "./periodista/flujo";
 import { escaparHtml, leerBoton } from "./periodista/mensaje";
 import { resolverSaludo } from "./saludos/resolver";
+import { resolverSeguimiento } from "./seguimiento/resolver";
 import { leerBotonVendedor } from "./vendedor/botones";
 import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesarBotonVendedor, type DepsModelos } from "./vendedor/modelos";
 
@@ -35,13 +36,14 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  * Lo que hace el webhook del canal de agentes con cada aviso ya verificado:
  * - `/start <código>` → si el código es de una persona («Mi día»), vincula su chat privado; si no,
  *   vincula el chat del canal (sólo con el código vigente), como siempre;
- * - un botón de una propuesta del Periodista (`pe:`), del Vendedor (`ve:`), de Saludos (`sa:`) o de
- *   Cobranzas (`co:`);
+ * - un botón de una propuesta del Periodista (`pe:`), del Vendedor (`ve:`), de Saludos (`sa:`), de
+ *   Cobranzas (`co:`) o de Seguimiento de consultas (`sc:`);
  * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
  * una persona del equipo, con el interruptor encendido, sólo lo del agente del que hoy es
- * responsable (si no, «Esto ya no está a tu cargo.»); su respuesta a un mensaje que no es de un
+ * responsable (si no, «Esto ya no está a tu cargo.»; en Seguimiento cada propuesta tiene su dueña y
+ * eso lo comprueba su resolver); su respuesta a un mensaje que no es de un
  * agente (p. ej. al resumen de «Mi día») se ignora. A cualquier otro chat, silencio. Toda respuesta
  * va al chat que escribió. Nunca lanza.
  */
@@ -80,6 +82,7 @@ export type DepsWebhookAgentes = DepsCanal & {
   };
   saludos?: { resolver?: ResolverSaludo };
   cobranzas?: { resolver?: ResolverCobranza };
+  seguimiento?: { resolver?: typeof resolverSeguimiento };
 };
 
 export const TEXTOS_WEBHOOK_AGENTES = {
@@ -143,6 +146,14 @@ async function aCargo(quien: Quien, agente: Agente): Promise<boolean> {
   }
 }
 
+/**
+ * ¿Puede quien escribe tocar lo de ese agente? Seguimiento no tiene una responsable: cada propuesta es
+ * de la dueña de la consulta, y su resolver rechaza a cualquier otra persona.
+ */
+async function puedeTocar(quien: Quien, agente: Agente): Promise<boolean> {
+  return agente === "SEGUIMIENTO" || aCargo(quien, agente);
+}
+
 async function registrado(chatId: string, messageId: string): Promise<{ agente: Agente; refId: string } | null> {
   try {
     return await mensajeRegistrado(chatId, messageId);
@@ -176,7 +187,7 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
     await (deps.corregir ?? corregirPropuesta)(update.respondeA, update.texto, deps.periodista);
     return;
   }
-  if (!(await aCargo(quien, reg.agente))) return void (await decir(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+  if (!(await puedeTocar(quien, reg.agente))) return void (await decir(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
 
   let r: ResultadoAccion;
   if (reg.agente === "PERIODISTA") {
@@ -188,6 +199,8 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
       : { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinRegistro };
   } else if (reg.agente === "COBRANZAS") {
     r = await (deps.cobranzas?.resolver ?? resolverCobranza)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
+  } else if (reg.agente === "SEGUIMIENTO") {
+    r = await (deps.seguimiento?.resolver ?? resolverSeguimiento)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   } else {
     r = await (deps.saludos?.resolver ?? resolverSaludo)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   }
@@ -210,7 +223,7 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
 
   const agente = agenteDelBoton(update.data);
   if (!agente) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
-  if (!(await aCargo(quien, agente))) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+  if (!(await puedeTocar(quien, agente))) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
 
   // Saludos: `sa:a:<id>` Aprobar, `sa:d:<id>` Descartar (para corregir se responde al mensaje).
   if (agente === "SALUDOS") {
@@ -227,6 +240,16 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
     const cual = accion === "a" ? "APROBAR" : accion === "d" ? "DESCARTAR" : null;
     if (!cual || !id) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
     await terminar(await (deps.cobranzas?.resolver ?? resolverCobranza)(id, cual, { userId: quien.userId }, { chat }));
+    return;
+  }
+
+  // Seguimiento: `sc:a:<id>` Aprobar, `sc:p:<id>` Seguir 7 días más, `sc:d:<id>` Descartar (para corregir se responde al mensaje;
+  // «perdida» sólo se marca desde «Mi día», que pide el motivo).
+  if (agente === "SEGUIMIENTO") {
+    const [, accion, id] = update.data.split(":");
+    const cual = accion === "a" ? "APROBAR" : accion === "d" ? "DESCARTAR" : accion === "p" ? "POSPONER" : null;
+    if (!cual || !id) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
+    await terminar(await (deps.seguimiento?.resolver ?? resolverSeguimiento)(id, cual, { userId: quien.userId }, { chat }));
     return;
   }
 

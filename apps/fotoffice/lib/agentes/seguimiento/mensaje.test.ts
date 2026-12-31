@@ -122,21 +122,29 @@ describe("mensajeDeSeguimiento", () => {
 
 describe("botones", () => {
   it("el botón de aprobar cambia si el presupuesto venció", () => {
-    expect(botonAprobar(1, false)).toBe("✅ Aprobar y enviar");
-    expect(botonAprobar(2, true)).toBe("🔁 Renovar 15 días y mandar");
-    expect(botonAprobar(3, true)).toBe("🗓 Seguir 7 días más");
+    expect(botonAprobar(1, false, "TEXTO")).toBe("✅ Aprobar y enviar");
+    expect(botonAprobar(1, false, "PLANTILLA")).toBe("✅ Aprobar y enviar");
+    expect(botonAprobar(2, true, "PLANTILLA")).toBe("🔁 Renovar 15 días y mandar");
+    expect(botonAprobar(3, true, "PREGUNTA")).toBe("🗓 Seguir 7 días más");
+  });
+  it("sin WhatsApp el botón dice por dónde: a mano o por correo", () => {
+    expect(botonAprobar(1, false, "COPIA")).toBe("✅ Ya lo mandé yo");
+    expect(botonAprobar(2, true, "COPIA")).toBe("🔁 Renovar 15 días · ya lo mandé yo");
+    expect(botonAprobar(1, false, "CORREO")).toBe("✅ Aprobar y mandar por correo");
+    expect(botonAprobar(1, true, "CORREO")).toBe("🔁 Renovar 15 días y mandar por correo");
+    expect(tecladoDeSeguimiento("x", 1, { vencido: false, via: "COPIA" }).inline_keyboard[0]![0]).toEqual({ text: "✅ Ya lo mandé yo", callback_data: "sc:a:x" });
   });
   it("pasos 1 y 2: aprobar y descartar", () => {
-    expect(tecladoDeSeguimiento("x", 1, { vencido: false })).toEqual({
+    expect(tecladoDeSeguimiento("x", 1, { vencido: false, via: "TEXTO" })).toEqual({
       inline_keyboard: [[
         { text: "✅ Aprobar y enviar", callback_data: "sc:a:x" },
         { text: "❌ Descartar", callback_data: "sc:d:x" },
       ]],
     });
-    expect(tecladoDeSeguimiento("x", 2, { vencido: true }).inline_keyboard[0]![0]).toEqual({ text: "🔁 Renovar 15 días y mandar", callback_data: "sc:a:x" });
+    expect(tecladoDeSeguimiento("x", 2, { vencido: true, via: "PLANTILLA" }).inline_keyboard[0]![0]).toEqual({ text: "🔁 Renovar 15 días y mandar", callback_data: "sc:a:x" });
   });
   it("paso 3: posponer y descartar, sin botón de perdida", () => {
-    expect(tecladoDeSeguimiento("x", 3, { vencido: false })).toEqual({
+    expect(tecladoDeSeguimiento("x", 3, { vencido: false, via: "PREGUNTA" })).toEqual({
       inline_keyboard: [[
         { text: "🗓 Seguir 7 días más", callback_data: "sc:p:x" },
         { text: "❌ Descartar", callback_data: "sc:d:x" },

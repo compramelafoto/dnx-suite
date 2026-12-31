@@ -1,6 +1,7 @@
 /**
  * Lo que muestra la pantalla «Mi día». Módulo PURO: lo importan componentes cliente.
  */
+import type { ViaSeguimiento } from "../agentes/seguimiento/mensaje";
 import type { Agente } from "../agentes/catalogo";
 import { sumarDias } from "../equipo/fechas";
 
@@ -62,7 +63,7 @@ export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: It
 /** Algo que un agente propuso y espera que la persona lo apruebe, lo corrija o lo descarte. */
 export type ItemAprobacion = {
   agente: Agente;
-  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA";
+  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA" | "SEGUIMIENTO";
   id: string;
   titulo: string;
   detalle: string | null;
@@ -76,10 +77,18 @@ export type ItemAprobacion = {
   vencida: boolean;
   /** Null si el agente no tiene responsable (lo resuelve Daniel). */
   responsableNombre: string | null;
-  /** Sólo Cobranzas: el paso de la escalera (el 3 es un llamado: «Ya llamé»). */
+  /** Cobranzas y Seguimiento: el paso de la escalera (el 3 es un llamado, «Ya llamé», o «¿la damos por perdida?»). */
   paso?: 1 | 2 | 3;
   /** Sólo Cobranzas: el cliente no tiene WhatsApp; el mensaje para copiar y mandar por otro lado. */
   copiar?: string;
+  /** Sólo Seguimiento: el texto del botón principal (cambia según por dónde sale y si venció). */
+  botonPrincipal?: string;
+  /** Sólo Seguimiento: por dónde saldría. Sólo el texto libre (`TEXTO`) se corrige. */
+  via?: ViaSeguimiento;
+  /** Sólo Seguimiento: el presupuesto venció (aprobar lo renueva). */
+  presupuestoVencido?: boolean;
+  /** Sólo el paso 3 de Seguimiento: los motivos de pérdida activos del espacio. */
+  motivos?: { id: string; nombre: string }[];
 };
 
 export type MiDia = {
@@ -90,6 +99,8 @@ export type MiDia = {
   paraAprobar: ItemAprobacion[];
   /** Lo que frena al agente de Cobranzas (faltan datos, esperando a Meta): sólo para su responsable. */
   avisosCobranzas: string[];
+  /** Consultas sin dueña, sin presupuesto, clientes que contestaron…: para cada persona, las suyas. */
+  avisosSeguimiento: string[];
   hechasHoy: number;
   totalHoy: number;
   disponibles: number;

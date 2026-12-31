@@ -33,6 +33,9 @@ export function textoParaEnviar(textoClaude: string, urlPresupuesto: string): st
   return textoClaude ? `${textoClaude}\n\n${urlPresupuesto}` : urlPresupuesto;
 }
 
+/** Por dónde saldría: texto libre, plantilla de Meta, correo, copiar a mano o (paso 3) una pregunta. */
+export type ViaSeguimiento = "TEXTO" | "PLANTILLA" | "CORREO" | "COPIA" | "PREGUNTA";
+
 export type DatosMensajeSeguimiento = {
   paso: 1 | 2 | 3;
   nombre: string;
@@ -44,7 +47,7 @@ export type DatosMensajeSeguimiento = {
   vencidoEl: string | null;
   /** El texto a enviar (o a copiar) o la plantilla armada. Con `via: "PREGUNTA"` no se muestra. */
   contenido: string;
-  via: "TEXTO" | "PLANTILLA" | "CORREO" | "COPIA" | "PREGUNTA";
+  via: ViaSeguimiento;
   /** 0 = primera versión; 1, 2… = correcciones. */
   version?: number;
 };
@@ -80,15 +83,18 @@ export function mensajeDeSeguimiento(d: DatosMensajeSeguimiento): string {
 }
 
 /** En el paso 3 no hay nada que enviar: el botón principal pospone. */
-export function botonAprobar(paso: 1 | 2 | 3, vencido: boolean): string {
+export function botonAprobar(paso: 1 | 2 | 3, vencido: boolean, via: ViaSeguimiento): string {
   if (paso === 3) return "🗓 Seguir 7 días más";
+  // Sin WhatsApp el botón dice por dónde sale: a mano (aprobar sólo lo anota) o por correo.
+  if (via === "COPIA") return vencido ? "🔁 Renovar 15 días · ya lo mandé yo" : "✅ Ya lo mandé yo";
+  if (via === "CORREO") return vencido ? "🔁 Renovar 15 días y mandar por correo" : "✅ Aprobar y mandar por correo";
   return vencido ? "🔁 Renovar 15 días y mandar" : "✅ Aprobar y enviar";
 }
 
-export function tecladoDeSeguimiento(id: string, paso: 1 | 2 | 3, opciones: { vencido: boolean }): TecladoTelegram {
+export function tecladoDeSeguimiento(id: string, paso: 1 | 2 | 3, opciones: { vencido: boolean; via: ViaSeguimiento }): TecladoTelegram {
   return {
     inline_keyboard: [[
-      { text: botonAprobar(paso, opciones.vencido), callback_data: `sc:${paso === 3 ? "p" : "a"}:${id}` },
+      { text: botonAprobar(paso, opciones.vencido, opciones.via), callback_data: `sc:${paso === 3 ? "p" : "a"}:${id}` },
       { text: "❌ Descartar", callback_data: `sc:d:${id}` },
     ]],
   };
