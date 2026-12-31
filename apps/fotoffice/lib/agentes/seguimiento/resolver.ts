@@ -6,7 +6,8 @@ import { enviarAvisoPorWhatsapp } from "../../bandeja/aviso-sistema";
 import { leerConexion } from "../../bandeja/conexion";
 import { enviarPlantilla, type Plantilla } from "../../bandeja/plantilla-meta";
 import { contextoDeSistema } from "../../circuitos/acceso";
-import { SALIDAS } from "../../circuitos/constantes";
+import { ESTADOS_CAPTACION, SALIDAS } from "../../circuitos/constantes";
+import { engancharConsultas } from "../../circuitos/eventos";
 import { cerrar } from "../../circuitos/recorridos";
 import { nombreDe } from "../../mi-dia/nombre";
 import { leerAjustes } from "../../presupuestos/ajustes";
@@ -59,6 +60,10 @@ export const TEXTOS_SEGUIMIENTO = {
   cambio: "El seguimiento cambió mientras tanto: revisalo y aprobalo de nuevo.",
   soloPaso3: "Esto sólo se puede hacer cuando se pregunta si la damos por perdida.",
   pasoSinEnvio: "Este paso no manda nada: elegí «Seguir 7 días más», marcala como perdida o descartala.",
+  noSeCerro: "No pude cerrar la consulta. Probá de nuevo o cerrala desde Consultas.",
+  correoApagado: "El correo automático está apagado: copiá el mensaje y mandalo por otro lado.",
+  /** Se suma a la respuesta de la vía COPIA cuando el presupuesto se renovó. */
+  quedoRenovado: "El presupuesto quedó renovado 15 días.",
 } as const;
 
 export type AccionSeguimiento = "APROBAR" | "CORREGIR" | "DESCARTAR" | "POSPONER" | "PERDIDA";
@@ -72,6 +77,8 @@ export type DepsResolverSeguimiento = DepsAgenteSeguimiento & {
   enviarTexto?: typeof enviarAvisoPorWhatsapp;
   enviarPlantilla?: typeof enviarPlantilla;
   enviarCorreo?: typeof enviarCorreoDeSeguimiento;
+  /** Por omisión, `engancharConsultas` (le crea el recorrido a la consulta que no lo tiene). */
+  enganchar?: (workspaceId: string) => Promise<unknown>;
 };
 
 type Contexto = NonNullable<Awaited<ReturnType<typeof contextoDeSeguimiento>>>;
@@ -101,7 +108,7 @@ export async function resolverSeguimiento(
       return cerrarFila(id, "POSPUESTA", resuelta, TEXTOS_SEGUIMIENTO.pospuesto);
     case "PERDIDA":
       if (f.paso !== 3) return no(TEXTOS_SEGUIMIENTO.soloPaso3);
-      return marcarPerdida(id, f.workspaceId, d, resuelta);
+      return marcarPerdida(id, f.workspaceId, d, resuelta, deps);
     case "CORREGIR":
     case "APROBAR": {
       const ctx = await contextoDeSeguimiento(id, ahora);
@@ -154,36 +161,61 @@ async function descartar(
 }
 
 /**
- * Perdida (sólo paso 3): el recorrido de venta abierto de la consulta se cierra con el fracaso y ese
- * motivo (el motor pasa la consulta a LOST y deja el paso en su historial). Sin recorrido abierto,
- * sólo queda la propuesta marcada.
+ * Perdida (sólo paso 3). Si la consulta ya no está abierta, ya no hace falta. Si no, se reclama la
+ * fila y se cierra el recorrido de venta abierto de la consulta con el fracaso y ese motivo (el motor
+ * pasa la consulta a LOST y deja el paso en su historial). Sin recorrido, se engancha la consulta al
+ * circuito y se vuelve a buscar. Nunca queda la fila PERDIDA con la consulta abierta: si no se pudo
+ * cerrar, la fila vuelve a PENDIENTE.
  */
 async function marcarPerdida(
   id: string,
   workspaceId: string,
   d: { userId: number | null; motivoId?: string },
   resuelta: { resueltaEn: Date; resueltaPor: number | null },
+  deps: DepsResolverSeguimiento,
 ): Promise<ResultadoResolverSeguimiento> {
   const motivoId = d.motivoId?.trim();
   if (!motivoId) return no(TEXTOS_SEGUIMIENTO.faltaMotivo);
   const fila = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: { consultaLeadId: true } });
   if (!fila) return no(TEXTOS_SEGUIMIENTO.noExiste);
-  const recorrido = await prisma.fotofficeJourney.findFirst({
-    where: { workspaceId, subjectType: "CAPTACION", subjectId: fila.consultaLeadId, kind: "VENTA", closedAt: null },
+  const leadId = fila.consultaLeadId;
+
+  const lead = await prisma.serviceSalesLead.findFirst({ where: { id: leadId, workspaceId }, select: { status: true } });
+  if (!lead || !(ESTADOS_CAPTACION as readonly string[]).includes(lead.status)) {
+    return cerrarFila(id, "YA_NO_HACE_FALTA", { resueltaEn: resuelta.resueltaEn, resueltaPor: null }, TEXTOS_SEGUIMIENTO.yaNoAbierta);
+  }
+
+  // Se reclama ANTES de cerrar el recorrido: dos «perdida» a la vez no cierran dos veces.
+  const reclamada = await prisma.fotofficeSeguimiento.updateMany({ where: { id, estado: "PENDIENTE" }, data: { estado: "PERDIDA", ...resuelta } });
+  if (reclamada.count === 0) return no(TEXTO_YA_RESUELTA);
+  const devolver = async (texto: string) => {
+    await prisma.fotofficeSeguimiento.updateMany({ where: { id, estado: "PERDIDA" }, data: { estado: "PENDIENTE", resueltaEn: null, resueltaPor: null } });
+    return no(texto);
+  };
+
+  try {
+    let recorrido = await recorridoDeVenta(workspaceId, leadId);
+    if (!recorrido) {
+      await (deps.enganchar ?? engancharConsultas)(workspaceId);
+      recorrido = await recorridoDeVenta(workspaceId, leadId);
+    }
+    if (!recorrido) return devolver(TEXTOS_SEGUIMIENTO.noSeCerro);
+    const quien = d.userId === null ? "Daniel" : await nombreDe(workspaceId, d.userId).catch(() => "alguien del equipo");
+    const r = await cerrar(contextoDeSistema(workspaceId), recorrido.id, SALIDAS.VENTA.fracaso, motivoId, `Marcada como perdida por ${quien} desde el seguimiento de consultas`);
+    if (!r.ok) return devolver(r.error);
+  } catch (e) {
+    console.error("[seguimiento] no se pudo cerrar la consulta como perdida", { error: e instanceof Error ? e.name : "?" });
+    return devolver(TEXTOS_SEGUIMIENTO.noSeCerro);
+  }
+  return si(TEXTOS_SEGUIMIENTO.perdida);
+}
+
+/** El recorrido de venta abierto de la consulta (como `cerrar_consulta` del conector). */
+async function recorridoDeVenta(workspaceId: string, leadId: string): Promise<{ id: string } | null> {
+  return prisma.fotofficeJourney.findFirst({
+    where: { workspaceId, subjectType: "CAPTACION", subjectId: leadId, kind: "VENTA", closedAt: null },
     select: { id: true },
   });
-  if (recorrido) {
-    const quien = d.userId === null ? "Daniel" : await nombreDe(workspaceId, d.userId);
-    const r = await cerrar(contextoDeSistema(workspaceId), recorrido.id, SALIDAS.VENTA.fracaso, motivoId, `Marcada como perdida por ${quien} desde el seguimiento de consultas`);
-    if (!r.ok) {
-      const ahora = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: { estado: true } });
-      return no(ahora?.estado !== "PENDIENTE" ? TEXTO_YA_RESUELTA : r.error);
-    }
-  } else {
-    const motivo = await prisma.fotofficeLossReason.findFirst({ where: { id: motivoId, workspaceId, isActive: true }, select: { id: true } });
-    if (!motivo) return no(TEXTOS_SEGUIMIENTO.faltaMotivo);
-  }
-  return cerrarFila(id, "PERDIDA", resuelta, TEXTOS_SEGUIMIENTO.perdida);
 }
 
 // --- Aprobar -----------------------------------------------------------------------------------------
@@ -220,9 +252,12 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
   const listo = (texto: string) => si(renovado ? TEXTOS_SEGUIMIENTO.renovadoYEnviado : texto);
 
   // 5. Sin WhatsApp: por correo o, sin correo, para copiar.
+  const paraCopiar = (texto: string): ResultadoResolverSeguimiento => ({
+    ok: true, texto: renovado ? `${texto} ${TEXTOS_SEGUIMIENTO.quedoRenovado}` : texto, copiar: ctx.paraCopiar,
+  });
   if (via === "COPIA") {
     await anotarVia(id, "COPIA");
-    return { ok: true, texto: TEXTOS_SEGUIMIENTO.sinTelefono, copiar: ctx.paraCopiar };
+    return paraCopiar(TEXTOS_SEGUIMIENTO.sinTelefono);
   }
   if (via === "CORREO") {
     const r = await (deps.enviarCorreo ?? enviarCorreoDeSeguimiento)(workspaceId, fila.presupuestoId, 0).catch(() => "FALLO" as const);
@@ -233,7 +268,7 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
     if (r === "SALTEADO") {
       // El correo automático de presupuestos está apagado o sin configurar: queda para copiar.
       await anotarVia(id, "COPIA");
-      return { ok: true, texto: TEXTOS_SEGUIMIENTO.sinTelefono, copiar: ctx.paraCopiar };
+      return paraCopiar(TEXTOS_SEGUIMIENTO.correoApagado);
     }
     await devolver("CORREO_FALLO");
     return no(TEXTOS_SEGUIMIENTO.falloCorreo);

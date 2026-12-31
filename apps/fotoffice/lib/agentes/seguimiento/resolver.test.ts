@@ -52,7 +52,7 @@ let enviarTexto = vi.fn<typeof enviarAvisoPorWhatsapp>(async () => "ENVIADO");
 let enviarPlantillaFalsa = vi.fn<typeof enviarPlantilla>(async () => ({ ok: true, simulado: false, waMessageId: "wamid.1" }));
 let enviarCorreo = vi.fn<typeof enviarCorreoDeSeguimiento>(async () => "ENVIADO");
 const chatTelegram = { token: TOKEN, chatId: "9950" };
-const deps = (extra: { plantilla2Aprobada?: boolean } = {}) => ({
+const deps = (extra: { plantilla2Aprobada?: boolean; enganchar?: (ws: string) => Promise<unknown> } = {}) => ({
   redactar, telegram: { fetch: api.f }, chat: chatTelegram, ahora: () => AHORA, enviarTexto, enviarPlantilla: enviarPlantillaFalsa, enviarCorreo, ...extra,
 });
 
@@ -255,6 +255,24 @@ describe("resolverSeguimiento: aprobar", () => {
     expect(fila()).toMatchObject({ estado: "ENVIADA", via: "CORREO" });
   });
 
+  it("sin WhatsApp, con correo, pero el correo automático apagado: el texto para copiar, diciendo por qué", async () => {
+    consulta({ telefono: null, email: "laura@example.com" });
+    seguimiento({ texto: "" });
+    enviarCorreo = vi.fn<typeof enviarCorreoDeSeguimiento>(async () => "SALTEADO");
+    const r = await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps());
+    expect(r).toMatchObject({ ok: true, texto: TEXTOS_SEGUIMIENTO.correoApagado });
+    expect(r.copiar).toContain(URL_PRESUPUESTO);
+    expect(fila()).toMatchObject({ estado: "ENVIADA", via: "COPIA" });
+  });
+
+  it("para copiar con el presupuesto vencido: la respuesta dice que quedó renovado", async () => {
+    consulta({ telefono: null, validUntil: dia("2027-01-05") });
+    seguimiento({ texto: "" });
+    const r = await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps());
+    expect(r.texto).toBe(`${TEXTOS_SEGUIMIENTO.sinTelefono} El presupuesto quedó renovado 15 días.`);
+    expect(presupuesto()).toMatchObject({ validUntil: dia("2027-01-25") });
+  });
+
   it("sin WhatsApp ni correo: el texto para copiar", async () => {
     consulta({ telefono: null });
     seguimiento({ texto: "" });
@@ -303,6 +321,14 @@ describe("resolverSeguimiento: aprobar", () => {
   });
 });
 
+/** El circuito de venta con una etapa y un motivo de pérdida; con `recorrido`, la consulta ya enganchada. */
+function circuito(recorrido: boolean) {
+  B.agregar("fotofficeCircuit", { id: "circ", workspaceId: WS, name: "Ventas", kind: "VENTA" });
+  B.agregar("fotofficeStage", { id: "e1", circuitId: "circ", name: "Presupuesto enviado", order: 1 });
+  B.agregar("fotofficeLossReason", { id: "mot1", workspaceId: WS, name: "Eligió otro estudio" });
+  if (recorrido) B.agregar("fotofficeJourney", { id: "j1", workspaceId: WS, subjectType: "CAPTACION", subjectId: "l1", kind: "VENTA", circuitId: "circ", stageId: "e1" });
+}
+
 describe("resolverSeguimiento: paso 3, descartar", () => {
   it("posponer el paso 3", async () => {
     consulta();
@@ -321,16 +347,50 @@ describe("resolverSeguimiento: paso 3, descartar", () => {
   it("marcar perdida con motivo: cierra el recorrido de venta con ese motivo y la consulta queda perdida", async () => {
     consulta();
     seguimiento({ paso: 3, texto: "" });
-    B.agregar("fotofficeCircuit", { id: "circ", workspaceId: WS, name: "Ventas", kind: "VENTA" });
-    B.agregar("fotofficeStage", { id: "e1", circuitId: "circ", name: "Presupuesto enviado", order: 1 });
-    B.agregar("fotofficeLossReason", { id: "mot1", workspaceId: WS, name: "Eligió otro estudio" });
-    B.agregar("fotofficeJourney", { id: "j1", workspaceId: WS, subjectType: "CAPTACION", subjectId: "l1", kind: "VENTA", circuitId: "circ", stageId: "e1" });
+    circuito(true);
     const r = await resolverSeguimiento("s1", "PERDIDA", { userId: DUENA, motivoId: "mot1" }, deps());
     expect(r).toEqual({ ok: true, texto: TEXTOS_SEGUIMIENTO.perdida });
     expect(B.datos.fotofficeJourney[0]).toMatchObject({ outcome: "PERDIDA", lossReasonId: "mot1", stageId: null });
     expect(B.datos.fotofficeJourney[0]!.closedAt).toBeInstanceOf(Date);
     expect(B.datos.serviceSalesLead[0]).toMatchObject({ status: "LOST" });
     expect(fila()).toMatchObject({ estado: "PERDIDA", resueltaPor: DUENA });
+  });
+
+  it("perdida con la consulta ya cerrada (ganada): ya no hace falta y no se toca el recorrido", async () => {
+    consulta({ status: "WON" });
+    seguimiento({ paso: 3, texto: "" });
+    circuito(false);
+    const enganchar = vi.fn(async () => undefined);
+    const r = await resolverSeguimiento("s1", "PERDIDA", { userId: DUENA, motivoId: "mot1" }, deps({ enganchar }));
+    expect(r).toEqual({ ok: true, texto: TEXTOS_SEGUIMIENTO.yaNoAbierta });
+    expect(fila()).toMatchObject({ estado: "YA_NO_HACE_FALTA" });
+    expect(B.datos.serviceSalesLead[0]).toMatchObject({ status: "WON" });
+    expect(enganchar).not.toHaveBeenCalled();
+  });
+
+  it("perdida sin recorrido abierto: engancha la consulta, cierra el recorrido nuevo y queda perdida", async () => {
+    consulta();
+    seguimiento({ paso: 3, texto: "" });
+    circuito(false);
+    const enganchar = vi.fn(async () => {
+      B.agregar("fotofficeJourney", { id: "j2", workspaceId: WS, subjectType: "CAPTACION", subjectId: "l1", kind: "VENTA", circuitId: "circ", stageId: "e1" });
+    });
+    const r = await resolverSeguimiento("s1", "PERDIDA", { userId: DUENA, motivoId: "mot1" }, deps({ enganchar }));
+    expect(r).toEqual({ ok: true, texto: TEXTOS_SEGUIMIENTO.perdida });
+    expect(enganchar).toHaveBeenCalledWith(WS);
+    expect(B.datos.fotofficeJourney[0]).toMatchObject({ id: "j2", outcome: "PERDIDA", lossReasonId: "mot1" });
+    expect(B.datos.serviceSalesLead[0]).toMatchObject({ status: "LOST" });
+    expect(fila()).toMatchObject({ estado: "PERDIDA" });
+  });
+
+  it("perdida sin recorrido ni aun enganchando: la fila vuelve a pendiente con un error entendible", async () => {
+    consulta();
+    seguimiento({ paso: 3, texto: "" });
+    circuito(false);
+    const r = await resolverSeguimiento("s1", "PERDIDA", { userId: DUENA, motivoId: "mot1" }, deps({ enganchar: async () => undefined }));
+    expect(r).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noSeCerro });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE", resueltaEn: null, resueltaPor: null });
+    expect(B.datos.serviceSalesLead[0]).toMatchObject({ status: "QUOTED" });
   });
 
   it("perdida y posponer sólo en el paso 3", async () => {
