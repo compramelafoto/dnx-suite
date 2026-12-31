@@ -1,0 +1,96 @@
+import type { Plantilla } from "@/lib/bandeja/plantilla-meta";
+import { nombreDePila, tipoDeEvento } from "@/lib/presupuestos/seguimiento-whatsapp";
+import type { TecladoTelegram } from "@/lib/telegram/api";
+import { escaparHtml } from "../periodista/mensaje";
+
+/**
+ * Lo que dice un seguimiento de consulta: la plantilla de Meta, el texto con el enlace y el mensaje de
+ * Telegram para la vendedora. Módulo PURO. El enlace al presupuesto lo agrega siempre este código,
+ * nunca Claude.
+ * Botones: `sc:a:<id>` Aprobar, `sc:p:<id>` Seguir 7 días más (paso 3) y `sc:d:<id>` Descartar.
+ */
+
+export const PLANTILLAS_SEGUIMIENTO = { 1: "seguimiento_cotizacion", 2: "segundo_seguimiento_cotizacion" } as const;
+
+export function plantillaDeSeguimiento(
+  paso: 1 | 2,
+  x: { nombre: string | null; categoria: string | null; rutaPresupuesto: string },
+): Plantilla {
+  return {
+    nombre: PLANTILLAS_SEGUIMIENTO[paso],
+    idioma: "es_AR",
+    // Meta no acepta un valor vacío: sin nombre va el saludo.
+    cuerpo: [nombreDePila(x.nombre) || "¡hola!", tipoDeEvento(x.categoria)],
+    boton: x.rutaPresupuesto,
+  };
+}
+
+export function textoParaEnviar(textoClaude: string, urlPresupuesto: string): string {
+  return textoClaude ? `${textoClaude}\n\n${urlPresupuesto}` : urlPresupuesto;
+}
+
+export type DatosMensajeSeguimiento = {
+  paso: 1 | 2 | 3;
+  nombre: string;
+  categoria: string;
+  /** "AAAA-MM-DD". */
+  fechaEvento: string | null;
+  vio: boolean;
+  /** Día argentino "AAAA-MM-DD" en que venció el presupuesto; null si sigue vigente. */
+  vencidoEl: string | null;
+  /** El texto a enviar (o a copiar) o la plantilla armada. Con `via: "PREGUNTA"` no se muestra. */
+  contenido: string;
+  via: "TEXTO" | "PLANTILLA" | "CORREO" | "COPIA" | "PREGUNTA";
+  /** 0 = primera versión; 1, 2… = correcciones. */
+  version?: number;
+};
+
+const TITULOS = {
+  1: "Seguimiento para aprobar",
+  2: "Segundo seguimiento para aprobar",
+  3: "Presupuesto sin respuesta",
+};
+
+const PIES: Record<Exclude<DatosMensajeSeguimiento["via"], "PREGUNTA">, string> = {
+  TEXTO: "Para corregir, respondé a este mensaje.",
+  PLANTILLA: "Sale con el texto fijo aprobado por Meta: no se puede corregir.",
+  CORREO: "Sale por correo: no se puede corregir.",
+  COPIA: "No sale solo: copiá el mensaje y mandalo por otro lado.",
+};
+
+/** "AAAA-MM-DD" → "dd/mm". Se corta el texto: pasarlo por `Date` podría correr el día. */
+const diaMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
+
+export function mensajeDeSeguimiento(d: DatosMensajeSeguimiento): string {
+  const titulo = d.version ? `Seguimiento · versión ${d.version + 1}` : TITULOS[d.paso];
+  const cierre = d.via === "PREGUNTA" ? [] : ["", escaparHtml(d.contenido), "", `<i>${PIES[d.via]}</i>`];
+  return [
+    `📨 <b>${titulo}</b>`,
+    escaparHtml(d.nombre),
+    `${escaparHtml(d.categoria)}${d.fechaEvento ? ` · ${diaMes(d.fechaEvento)}` : ""}`,
+    d.vio ? "Ya vio el presupuesto" : "Todavía no abrió el presupuesto",
+    ...(d.vencidoEl ? [`<b>El presupuesto venció el ${diaMes(d.vencidoEl)}</b>`] : []),
+    ...cierre,
+    ...(d.paso === 3 ? ["", "¿La damos por perdida?", "<i>Para marcarla como perdida, entrá a «Mi día» (pide el motivo).</i>"] : []),
+  ].join("\n");
+}
+
+/** En el paso 3 no hay nada que enviar: el botón principal pospone. */
+export function botonAprobar(paso: 1 | 2 | 3, vencido: boolean): string {
+  if (paso === 3) return "🗓 Seguir 7 días más";
+  return vencido ? "🔁 Renovar 15 días y mandar" : "✅ Aprobar y enviar";
+}
+
+export function tecladoDeSeguimiento(id: string, paso: 1 | 2 | 3, opciones: { vencido: boolean }): TecladoTelegram {
+  return {
+    inline_keyboard: [[
+      { text: botonAprobar(paso, opciones.vencido), callback_data: `sc:${paso === 3 ? "p" : "a"}:${id}` },
+      { text: "❌ Descartar", callback_data: `sc:d:${id}` },
+    ]],
+  };
+}
+
+/** La nota que deja el chat cuando el cliente contesta: la tarea 7 la reconoce y la 9 la escribe. */
+export function notaDeContesto(cliente: string, duena: string): string {
+  return `${cliente} contestó el seguimiento: pasa a ${duena}`;
+}
