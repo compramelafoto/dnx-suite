@@ -24,6 +24,8 @@ vi.mock("@/lib/blog/admin-queries", () => ({
     return true;
   },
 }));
+// La dueña de un seguimiento tiene que seguir pudiendo vender consultas para resolverlo.
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async () => true }));
 vi.mock("@/lib/blog/storage", () => ({ uploadBlogImage: async () => ({ ok: false, error: "no se usa" }) }));
 
 const { resolverAprobacion } = await import("./resolver-aprobacion");

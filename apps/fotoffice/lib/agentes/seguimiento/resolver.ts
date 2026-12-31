@@ -9,6 +9,7 @@ import { contextoDeSistema } from "../../circuitos/acceso";
 import { ESTADOS_CAPTACION, SALIDAS } from "../../circuitos/constantes";
 import { engancharConsultas } from "../../circuitos/eventos";
 import { cerrar } from "../../circuitos/recorridos";
+import { puedeSerDuena } from "../../consultas/duena";
 import { estaVencida } from "../../mi-dia/aprobaciones-puro";
 import { nombreDe } from "../../mi-dia/nombre";
 import { leerAjustes } from "../../presupuestos/ajustes";
@@ -121,11 +122,12 @@ export async function resolverSeguimiento(
 }
 
 /**
- * La dueña, el dueño o un administrador del espacio, Daniel desde su Telegram (`null`) y, si ya está
- * vencida, el respaldo de «Mi día» (que la ve en su pantalla).
+ * La dueña (mientras siga pudiendo serlo: del equipo y con permiso), el dueño o un administrador del
+ * espacio, Daniel desde su Telegram (`null`) y, si ya está vencida, el respaldo de «Mi día» (que la ve en su pantalla).
  */
 async function puedeResolver(workspaceId: string, duenaUserId: number, userId: number | null, vencida: boolean): Promise<boolean> {
-  if (userId === null || userId === duenaUserId) return true;
+  if (userId === null) return true;
+  if (userId === duenaUserId && (await puedeSerDuena(workspaceId, userId))) return true;
   if (vencida) {
     const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { respaldoUserId: true } });
     if (ajustes?.respaldoUserId === userId) return true;

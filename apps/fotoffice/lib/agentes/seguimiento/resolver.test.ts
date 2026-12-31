@@ -292,6 +292,19 @@ describe("resolverSeguimiento: aprobar", () => {
     sinEnvios();
   });
 
+  it("una dueña que ya no puede serlo (se fue del equipo o perdió el permiso) no puede resolver", async () => {
+    consulta();
+    seguimiento();
+    chat(2);
+    H.conPermiso.delete(DUENA);
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noEsTuya });
+    H.conPermiso.add(DUENA);
+    B.datos.workspaceMembership.splice(B.datos.workspaceMembership.findIndex((m) => m.userId === DUENA), 1);
+    expect(await resolverSeguimiento("s1", "DESCARTAR", { userId: DUENA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noEsTuya });
+    expect(fila()).toMatchObject({ estado: "PENDIENTE" });
+    sinEnvios();
+  });
+
   it("el respaldo de «Mi día» puede con lo vencido, y no con lo que todavía está en plazo", async () => {
     consulta();
     chat(2);
