@@ -113,3 +113,44 @@ describe("agregarItemAlPedido", () => {
     expect(B.datos.product.find((x) => x.id === "prod-marco")!.stockQty).toBe(5);
   });
 });
+
+describe("agregarItemAlPedido — embalaje (un sobre por cliente que se lleva copias de menos de 15x20)", () => {
+  beforeEach(() => {
+    B.agregar("product", { id: "sobre", workspaceId: "ws-1", name: "Sobre", kind: "INSUMO", tracksStock: true, stockQty: 100 });
+    B.agregar("fotofficeEmbalaje", {
+      id: "emb-sobre", workspaceId: "ws-1", insumoId: "sobre", tipo: "SOBRE", admiteAnchoCm: 15, admiteAltoCm: 20, piezasPorUnidad: null,
+    });
+    B.agregar("product", { id: "prod-copia", workspaceId: "ws-1", name: "Copia 10x15", kind: "PRODUCTO", tracksStock: false, stockQty: 0 });
+    B.agregar("fotofficeProductoEntrega", { id: "ent-copia", workspaceId: "ws-1", productId: "prod-copia", forma: "PIEZA_SUELTA", anchoCm: 10, altoCm: 15 });
+  });
+
+  const sobresDescontados = (pedidoId: string) =>
+    B.datos.stockMovement
+      .filter((m) => m.sourceRef === pedidoId && m.note === "consumo:embalaje")
+      .reduce((n, m) => n - (m.qty as number), 0);
+  const copias = (pedidoId: string, clave: string) =>
+    agregar(pedidoId, { productId: "prod-copia", nombre: "Copia 10x15", cantidad: 10, precioUnitario: 1000, clave });
+
+  it("pedido sin embalaje (sólo un servicio) + copias 10x15 → descuenta 1 sobre", async () => {
+    const id = await pedidoBase();
+    expect(sobresDescontados(id)).toBe(0);
+
+    expect((await copias(id, "clave-copias-0001")).ok).toBe(true);
+    expect(sobresDescontados(id)).toBe(1);
+    expect(B.datos.product.find((x) => x.id === "sobre")!.stockQty).toBe(99);
+  });
+
+  it("pedido que ya tenía su sobre + más copias 10x15 → no descuenta otro", async () => {
+    const r = await P.crearPedidoManual(
+      DUENO,
+      { clientId: "cli-1", items: [{ ...ITEM, productId: "prod-copia", cantidad: 5 }], opcion: { tipo: "CONTADO" }, paraRetirar: ["m1"] },
+      { ahora: () => AHORA },
+    );
+    if (!r.ok) throw new Error(r.error);
+    expect(sobresDescontados(r.pedidoId)).toBe(1);
+
+    expect((await copias(r.pedidoId, "clave-copias-0002")).ok).toBe(true);
+    expect(sobresDescontados(r.pedidoId)).toBe(1);
+    expect(B.datos.product.find((x) => x.id === "sobre")!.stockQty).toBe(99);
+  });
+});
