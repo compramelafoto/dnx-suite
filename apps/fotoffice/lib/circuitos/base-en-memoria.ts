@@ -109,12 +109,15 @@ const TABLAS = [
   "fotofficeEquipoFicha", "fotofficeTelegramPersona",
   // «Mi día» (etapa 3): agentes con persona responsable.
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
+  // Agente de Cobranzas.
+  "fotofficeCobranza",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
   // Vigía y propuestas para aprobar.
   "fotofficeVigiaAjustes", "fotofficeVigiaAviso", "fotofficePropuesta",
   // Conexión del conector con Claude.
   "mcpOAuthClient", "mcpOAuthCode", "mcpOAuthToken",
+  "fotofficeConectorAjustes", "fotofficeConectorPersona", "fotofficeConectorConexion", "fotofficeConectorRegistro",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -182,6 +185,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeSaludo: () => ({
     estado: "PENDIENTE", correcciones: 0, correccionesPedidas: [], creadoEn: new Date(), resueltoEn: null, resueltoPor: null,
   }),
+  fotofficeCobranza: () => ({
+    via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
+    resueltaEn: null, resueltaPor: null, avisoDaniel: null,
+  }),
   fotofficeTarjetasAjustes: () => ({ encendido: false, circuitId: null, aprobadores: [], proveedorId: null, updatedAt: new Date() }),
   fotofficeTarjetasArmado: () => ({
     nombre: null, cantidad: 60, estado: "PARA_APROBAR", version: 0, aprobadoPorUserId: null, aprobadoAt: null, enviadoAt: null,
@@ -190,6 +197,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
   fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
   fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, intentos: 0, createdAt: new Date() }),
+  fotofficeConectorAjustes: () => ({ encendido: false, updatedAt: new Date() }),
+  fotofficeConectorPersona: () => ({ habilitada: false, updatedAt: new Date() }),
+  fotofficeConectorConexion: () => ({ createdAt: new Date() }),
+  fotofficeConectorRegistro: () => ({ createdAt: new Date() }),
   mcpOAuthClient: () => ({ createdAt: new Date() }),
   mcpOAuthCode: () => ({ usedAt: null }),
   mcpOAuthToken: () => ({ revokedAt: null, lastUsedAt: null, createdAt: new Date() }),
@@ -559,6 +570,9 @@ export function crearBaseEnMemoria() {
     fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
     fotofficeVigiaAjustes: [{ columnas: ["workspaceId"] }],
     mcpOAuthCode: [{ columnas: ["codeHash"] }],
+    fotofficeConectorAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeConectorPersona: [{ columnas: ["workspaceId", "userId"] }],
+    fotofficeConectorConexion: [{ columnas: ["clientId", "userId"] }],
     fotofficeVigiaAviso: [{ columnas: ["refId", "momento", "tipo"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
@@ -567,6 +581,7 @@ export function crearBaseEnMemoria() {
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
     fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
     fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],
+    fotofficeCobranza: [{ columnas: ["pedidoId", "vencimientoBase", "paso"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.

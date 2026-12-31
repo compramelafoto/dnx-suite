@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
-import { alumnoDesdeRefs } from "./alumno-del-pedido";
+import { alumnosDePacks } from "./alumno-de-packs";
 import { asignarExtrasACanjes, esTamanoDeCopia, normalizarEmail } from "./extras-de-la-familia-reglas";
 
 /**
@@ -16,14 +16,15 @@ import { asignarExtrasACanjes, esTamanoDeCopia, normalizarEmail } from "./extras
 
 type Compra = { id: number; albumId: number | null; buyerEmail: string | null; createdAt: Date };
 
-/** Canjes escolares (packs del Excel con alumno) de esos álbumes, con el correo de quien canjeó. */
+/** Canjes escolares (packs con alumno, del Excel o de la tienda) de esos álbumes, con el correo de quien canjeó. */
 async function canjesEscolares(albumIds: number[]) {
   if (albumIds.length === 0) return [];
   const packs = await prisma.order.findMany({
     where: { albumId: { in: albumIds }, redemptionOrderId: { not: null } },
-    select: { redemptionOrderId: true, redemptionPaymentRefsJson: true },
+    select: { redemptionOrderId: true, redemptionPaymentRefsJson: true, preCompraPaymentRef: true },
   });
-  const ids = packs.filter((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).map((p) => p.redemptionOrderId!);
+  const alumnos = await alumnosDePacks(packs);
+  const ids = packs.filter((_, i) => alumnos[i]).map((p) => p.redemptionOrderId!);
   if (ids.length === 0) return [];
   const canjes = await prisma.order.findMany({
     where: { id: { in: ids }, status: "PAID" },
@@ -132,9 +133,11 @@ export async function comprasAparteEscolares(filtro: {
   const packs = canjeIds.length
     ? await prisma.order.findMany({
         where: { redemptionOrderId: { in: canjeIds } },
-        select: { redemptionOrderId: true, redemptionPaymentRefsJson: true },
+        select: { redemptionOrderId: true, redemptionPaymentRefsJson: true, preCompraPaymentRef: true },
       })
     : [];
+  const alumnos = await alumnosDePacks(packs);
+  const alumnoDe = new Map(packs.map((p, i) => [p.redemptionOrderId!, alumnos[i]]));
   const refsDe = new Map(packs.map((p) => [p.redemptionOrderId!, p.redemptionPaymentRefsJson]));
 
   const salida: CompraAparte[] = [];
@@ -142,7 +145,7 @@ export async function comprasAparteEscolares(filtro: {
     const canjeId = asignadas.get(p.id);
     if (canjeId == null) continue;
     const refs = refsDe.get(canjeId);
-    const alumno = alumnoDesdeRefs(refs);
+    const alumno = alumnoDe.get(canjeId);
     if (!alumno) continue;
     const escuelaRefs = refs && typeof refs === "object" ? (refs as Record<string, unknown>).schoolName : null;
     salida.push({

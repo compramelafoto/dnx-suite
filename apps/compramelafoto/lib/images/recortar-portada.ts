@@ -7,7 +7,7 @@ export type ZonaDeRecorte = { x: number; y: number; width: number; height: numbe
  * Medidas de la foto ya derecha. `metadata()` devuelve siempre las del archivo guardado, aunque
  * se le haya pedido `rotate()`: en una foto vertical de cámara o celular vienen intercambiadas.
  */
-async function medidasYaDerecha(raw: Buffer): Promise<{ width: number; height: number }> {
+export async function medidasYaDerecha(raw: Buffer): Promise<{ width: number; height: number }> {
   const meta = await sharp(raw).metadata();
   const width = meta.width || 0;
   const height = meta.height || 0;

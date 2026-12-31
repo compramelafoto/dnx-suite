@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
+import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
 import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
 import { FichaLateral } from "./FichaLateral";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
-// (puro) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
+// y los textos de Cobranzas (puros) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
 
 const MENSAJE_FALLA = "No se pudo guardar el cambio. Probá de nuevo.";
 
@@ -176,7 +177,18 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
                   </a>
                 </>
               ) : null}
+              {aviso.copiar ? <ParaCopiar texto={aviso.copiar} /> : null}
             </p>
+          ) : null}
+
+          {datos.avisosCobranzas.length > 0 ? (
+            <section aria-label="Avisos de Cobranzas" className="fo-card space-y-1">
+              {datos.avisosCobranzas.map((a) => (
+                <p key={a} className="text-sm text-[var(--fo-text)]">
+                  💰 {a}
+                </p>
+              ))}
+            </section>
           ) : null}
 
           {paraAprobar.length > 0 ? (
@@ -309,7 +321,35 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
 }
 
 /** Cómo salió lo último que se hizo en «Para aprobar». */
-type Aviso = { ok: boolean; texto: string; abrir?: string };
+type Aviso = { ok: boolean; texto: string; abrir?: string; copiar?: string };
+
+/** Un mensaje para mandar por otro lado (un reclamo de cuota a alguien sin WhatsApp), con su botón «Copiar». */
+function ParaCopiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <span className="mt-2 block space-y-2">
+      <textarea
+        readOnly
+        className="w-full rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+        rows={6}
+        value={texto}
+        aria-label="Mensaje para copiar"
+      />
+      <button
+        type="button"
+        className="fo-btn fo-btn-secondary text-sm"
+        onClick={() => {
+          navigator.clipboard
+            .writeText(texto)
+            .then(() => setCopiado(true))
+            .catch(() => setCopiado(false));
+        }}
+      >
+        {copiado ? "Copiado ✓" : "Copiar"}
+      </button>
+    </span>
+  );
+}
 
 /** Una tarjeta de «Para aprobar». Corregir puede tardar: cada tarjeta espera por su cuenta. */
 function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Aviso | null) => void }) {
@@ -318,6 +358,21 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [pedido, setPedido] = useState("");
   const esRespuesta = item.tipo === "RESPUESTA";
+  const esCobranza = item.tipo === "COBRANZA";
+  // La plantilla de Meta sale con su texto fijo y el llamado no tiene texto: no se corrigen.
+  const seCorrige = !esCobranza || (item.paso !== 3 && !item.contenido?.startsWith("Plantilla de Meta"));
+  // Sin WhatsApp el reclamo no se envía: se copia, y copiarlo cuenta como aprobarlo.
+  const paraCopiar = esCobranza && item.copiar !== undefined;
+  const textoAprobar = esCobranza
+    ? item.paso === 3 ? "Ya llamé" : paraCopiar ? "Copiar el mensaje" : "Aprobar y enviar"
+    : esRespuesta ? "Enviar" : "Aprobar";
+
+  function aprobar() {
+    // Se copia en el mismo clic (el navegador no deja copiar después de esperar al servidor). Si no
+    // se puede, el mensaje igual aparece arriba con su botón «Copiar».
+    if (paraCopiar) navigator.clipboard?.writeText(item.copiar!).catch(() => undefined);
+    resolver("APROBAR");
+  }
 
   function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR") {
     onAviso(null);
@@ -330,7 +385,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
           accion,
           ...(accion === "CORREGIR" ? { pedido } : {}),
         });
-        onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir });
+        onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir, copiar: r.copiar });
         if (r.ok) {
           setCorrigiendo(false);
           setPedido("");
@@ -349,7 +404,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
       {/* En un saludo el detalle es el texto mismo: se muestra una sola vez, abajo. */}
       {item.detalle && item.detalle !== item.contenido ? <p className="text-[var(--fo-muted)]">{item.detalle}</p> : null}
       {item.contenido ? (
-        <details open={item.tipo === "SALUDO" || esRespuesta}>
+        <details open={item.tipo === "SALUDO" || esRespuesta || esCobranza}>
           <summary className="cursor-pointer text-[var(--fo-accent)]">Ver texto</summary>
           <p className="mt-1 whitespace-pre-wrap break-words rounded-[var(--fo-radius-sm)] bg-[var(--fo-bg)] p-3 text-[var(--fo-text)]">{item.contenido}</p>
         </details>
@@ -361,22 +416,25 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
           </Link>
         </p>
       ) : null}
+      {paraCopiar ? <p className="font-medium text-[var(--fo-text)]">{AVISO_SIN_TELEFONO}</p> : null}
       <p className="text-xs text-[var(--fo-muted)]">
         {textoVence(item)}
         {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
       </p>
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("APROBAR")}>
-          {esRespuesta ? "Enviar" : "Aprobar"}
+        <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={aprobar}>
+          {textoAprobar}
         </button>
-        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
-          Corregir
-        </button>
+        {seCorrige ? (
+          <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
+            Corregir
+          </button>
+        ) : null}
         <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
           {esRespuesta ? "Lo contesto yo" : "Descartar"}
         </button>
       </div>
-      {corrigiendo ? (
+      {corrigiendo && seCorrige ? (
         <div className="space-y-2">
           <textarea
             className="w-full rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"

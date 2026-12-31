@@ -17,6 +17,6 @@ export default defineConfig({
   },
   test: {
     environment: "node",
-    include: ["lib/analysis/**/*.test.ts"],
+    include: ["lib/analysis/**/*.test.ts", "lib/image-processing.original-intacto.test.ts"],
   },
 });

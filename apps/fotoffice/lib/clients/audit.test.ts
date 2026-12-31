@@ -19,8 +19,9 @@ describe("campos auditados del cliente", () => {
   });
 });
 
-describe("clientes/actions.ts", () => {
-  const fuente = readFileSync(join(__dirname, "..", "..", "app/(shell)/clientes/actions.ts"), "utf8");
+describe("clientes/actions.ts y lib/clients/edicion.ts", () => {
+  const fuente = ["app/(shell)/clientes/actions.ts", "lib/clients/edicion.ts"]
+    .map((r) => readFileSync(join(__dirname, "..", "..", r), "utf8")).join("\n");
 
   /** Texto de cada callback de `$transaction(async (tx) => { ... })`, por conteo de llaves. */
   function transacciones(src: string): string[] {

@@ -94,15 +94,26 @@ async function transicion(
   despues?: (tx: Tx, chat: ChatFila, r: ReglaConAutor) => Promise<void>,
 ): Promise<Resultado<{ cambio: boolean }>> {
   if (!puedeOperarBandeja(ctx)) return no(MENSAJES_BANDEJA.sinPermiso);
+  return transicionEn(ctx.workspaceId, chatId, regla, ahora, despues);
+}
+
+/** El mecanismo de `transicion`, sin revisar permisos: sólo para el propio sistema (ver `pausarDesdeElSistema`). */
+async function transicionEn(
+  workspaceId: string,
+  chatId: string,
+  regla: (chat: ChatFila) => ReglaConAutor | null | { error: string },
+  ahora: Date,
+  despues?: (tx: Tx, chat: ChatFila, r: ReglaConAutor) => Promise<void>,
+): Promise<Resultado<{ cambio: boolean }>> {
   try {
     return await prisma.$transaction(async (tx): Promise<Resultado<{ cambio: boolean }>> => {
-      const chat = await chatBloqueado(tx, ctx.workspaceId, chatId);
+      const chat = await chatBloqueado(tx, workspaceId, chatId);
       if (!chat) return no(MENSAJES_BANDEJA.noExiste);
       const r = regla(chat);
       if (r && "error" in r) return no(r.error);
       if (!r) return { ok: true, cambio: false }; // ya estaba así: nada que contar
       await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche });
-      if (r.sistema) await escribirSistema(tx, ctx.workspaceId, chat.id, r.sistema.texto, ahora, r.autorUserId);
+      if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, r.sistema.texto, ahora, r.autorUserId);
       if (despues) await despues(tx, chat, r);
       return { ok: true, cambio: true };
     });
@@ -147,6 +158,38 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
     },
     ahora,
     (tx, chat, r) => asignarSiTomoComoVenta(tx, ctx.workspaceId, chat, r, userId),
+  );
+}
+
+/**
+ * Después de un reclamo de cuota: el bot se calla durante la pausa de la conexión (`pausaBotHoras`,
+ * como cuando alguien contesta desde el celular) y después vuelve a atender solo. El chat queda en
+ * «Sin asignar» mientras dure la pausa, así el equipo ve la respuesta o el comprobante. Si una persona
+ * ya lo atiende, o es una consulta de evento que sigue como venta, no se toca: sólo queda la nota.
+ */
+export async function pausarDesdeElSistema(workspaceId: string, chatId: string, enviadoPor: string): Promise<void> {
+  const ahora = new Date();
+  const horas = (await leerConexion(workspaceId)).pausaBotHoras;
+  let pausado = false;
+  await transicionEn(
+    workspaceId,
+    chatId,
+    (chat) => {
+      const estado = aEstado(chat);
+      if (estado.estado === "HUMANO" && estado.asignadoUserId !== null) return { parche: {} };
+      if (seTomaComoVenta(estado)) return { parche: {} };
+      pausado = true;
+      return { parche: { estado: "HUMANO", asignadoUserId: null, botPausadoHasta: new Date(ahora.getTime() + horas * 3_600_000) } };
+    },
+    ahora,
+    (tx, chat) =>
+      escribirSistema(
+        tx,
+        workspaceId,
+        chat.id,
+        pausado ? `Reclamo de cuota enviado por ${enviadoPor}. El bot vuelve a atender en ${horas} h.` : `Reclamo de cuota enviado por ${enviadoPor}`,
+        ahora,
+      ),
   );
 }
 

@@ -1,5 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
+import { responsableVigente } from "../agentes/canal";
+import { avisosDeCobranzas } from "../agentes/cobranzas/preparar";
 import { contarDisponibles } from "../bandeja/lecturas";
 import { rangoDelMes, resumirVentas } from "../bandeja/ventas/mis-ventas";
 import { pedidosVendidos } from "../bandeja/ventas/mis-ventas-servidor";
@@ -43,13 +45,13 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
   ]);
   if (!estaEncendido(ajustes)) {
     return {
-      encendido: false, nombre, grupos: agrupar([], hoy), paraAprobar: [], hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
+      encendido: false, nombre, grupos: agrupar([], hoy), paraAprobar: [], avisosCobranzas: [], hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
       cuotasParaRevisar: null, telegramConectado: false,
     };
   }
   const encendidoDesde = fechaDeBase(ajustes.encendidoDesde);
 
-  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram, paraAprobar] = await Promise.all([
+  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram, paraAprobar, avisosCobranzas] = await Promise.all([
     tareasAbiertas(workspaceId, userId, hoy),
     contarHechasHoy(workspaceId, userId, hoy),
     cuotasDeLaPersona(workspaceId, userId, { hoy, desde: encendidoDesde, respaldoUserId: ajustes.respaldoUserId }),
@@ -58,6 +60,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     esAdmin ? cuotasParaRevisarDe(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
     prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
     aprobacionesSinFrenar({ workspaceId, userId, respaldoUserId: ajustes.respaldoUserId }, ahora),
+    avisosParaQuienCobra(workspaceId, userId),
   ]);
 
   return {
@@ -65,6 +68,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     nombre,
     grupos: agrupar([...tareas, ...cuotas], hoy),
     paraAprobar,
+    avisosCobranzas,
     hechasHoy,
     // Las tareas hechas hoy más las que vencen hoy y siguen abiertas: ninguna se cuenta dos veces.
     totalHoy: hechasHoy + tareas.filter((t) => t.vence === hoy).length,
@@ -81,6 +85,17 @@ async function aprobacionesSinFrenar(d: QuienAprueba, ahora: Date): Promise<MiDi
     return await aprobacionesDe(d, ahora);
   } catch (e) {
     console.error("[mi-dia] no se pudo leer lo que hay para aprobar", e);
+    return [];
+  }
+}
+
+/** Lo que frena al agente de Cobranzas, sólo para quien hoy responde por él. Si falla, sin avisos. */
+async function avisosParaQuienCobra(workspaceId: string, userId: number): Promise<string[]> {
+  try {
+    if ((await responsableVigente(workspaceId, "COBRANZAS")) !== userId) return [];
+    return await avisosDeCobranzas(workspaceId);
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer los avisos de Cobranzas", e);
     return [];
   }
 }

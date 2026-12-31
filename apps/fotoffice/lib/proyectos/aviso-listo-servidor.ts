@@ -8,7 +8,7 @@ import { leerConexion } from "@/lib/bandeja/conexion";
 import { enviarAvisoPorWhatsapp } from "@/lib/bandeja/aviso-sistema";
 import { enviarPlantilla } from "@/lib/bandeja/plantilla-meta";
 import { puedeResponderLibre } from "@/lib/bandeja/reglas";
-import { waIdDe } from "@/lib/bandeja/telefono";
+import { whatsappDelCliente } from "@/lib/bandeja/whatsapp-del-cliente";
 import { enlaceDelPedidoDelSistema } from "@/lib/pedidos/enlace";
 import { avisoListoParaRetirar } from "./aviso-listo";
 import { botonDelPedido, plantillaListo, resumenDelAviso, textoListoWhatsapp, type DatosListoWhatsapp } from "./aviso-listo-whatsapp";
@@ -107,15 +107,6 @@ export async function avisarListoParaRetirar(
     data: { workspaceId, proyectoId, authorUserId: autorUserId, body: `Aviso de «Listo para retirar»: ${resumen.replace(/^Se le avisó/, "enviado")}` },
   });
   return { ok: true, email: correoSalio ? email : null, whatsapp: whatsappSalio, resumen };
-}
-
-/** El WhatsApp del cliente: el de su chat en la Bandeja (el más reciente) o, si no hay, el de su teléfono. */
-async function whatsappDelCliente(workspaceId: string, clientId: string | null, telefono: string | null): Promise<string | null> {
-  if (clientId) {
-    const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, clientId, canal: "WHATSAPP" }, orderBy: { ultimoMensajeEn: "desc" }, select: { waId: true } });
-    if (chat) return chat.waId;
-  }
-  return waIdDe(telefono);
 }
 
 /**

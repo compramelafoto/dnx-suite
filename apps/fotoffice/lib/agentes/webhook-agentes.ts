@@ -16,6 +16,7 @@ import {
 } from "./canal";
 import { esDelChatVinculado, type CanalAgentes } from "./canal-reglas";
 import { agenteDelBoton, type Agente } from "./catalogo";
+import { resolverCobranza } from "./cobranzas/resolver";
 import {
   corregirPropuesta,
   corregirPropuestaPorId,
@@ -34,7 +35,8 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  * Lo que hace el webhook del canal de agentes con cada aviso ya verificado:
  * - `/start <código>` → si el código es de una persona («Mi día»), vincula su chat privado; si no,
  *   vincula el chat del canal (sólo con el código vigente), como siempre;
- * - un botón de una propuesta del Periodista (`pe:`), del Vendedor (`ve:`) o de Saludos (`sa:`);
+ * - un botón de una propuesta del Periodista (`pe:`), del Vendedor (`ve:`), de Saludos (`sa:`) o de
+ *   Cobranzas (`co:`);
  * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
@@ -51,6 +53,14 @@ export type ResolverSaludo = (
   d: { userId: number | null; pedido?: string },
   deps?: { chat?: { token: string; chatId: string }; destino?: () => Promise<{ token: string; chatId: string } | null> },
 ) => Promise<{ ok: boolean; texto: string; abrir?: string }>;
+
+/** Lo que hace el agente de Cobranzas (`cobranzas/resolver.ts`); las pruebas pueden inyectar otro. */
+export type ResolverCobranza = (
+  id: string,
+  accion: "APROBAR" | "CORREGIR" | "DESCARTAR",
+  d: { userId: number | null; pedido?: string },
+  deps?: { chat?: { token: string; chatId: string }; destino?: () => Promise<{ token: string; chatId: string } | null> },
+) => Promise<{ ok: boolean; texto: string; copiar?: string }>;
 
 export type DepsWebhookAgentes = DepsCanal & {
   periodista?: DepsPeriodista;
@@ -69,6 +79,7 @@ export type DepsWebhookAgentes = DepsCanal & {
     modelos?: DepsModelos;
   };
   saludos?: { resolver?: ResolverSaludo };
+  cobranzas?: { resolver?: ResolverCobranza };
 };
 
 export const TEXTOS_WEBHOOK_AGENTES = {
@@ -147,7 +158,9 @@ function refVendedor(refId: string): { tipo: "MODELO" | "HILO"; id: string } | n
   return tipo === "modelo" ? { tipo: "MODELO", id } : tipo === "hilo" ? { tipo: "HILO", id } : null;
 }
 
-const conEnlace = (r: { texto: string; abrir?: string }) => (r.abrir ? `${escaparHtml(r.texto)}\n${escaparHtml(r.abrir)}` : escaparHtml(r.texto));
+/** La confirmación, con el enlace para abrir (Saludos) o el mensaje para copiar (Cobranzas sin WhatsApp). */
+const conEnlace = (r: { texto: string; abrir?: string; copiar?: string }) =>
+  escaparHtml(r.texto) + (r.abrir ? `\n${escaparHtml(r.abrir)}` : "") + (r.copiar ? `\n\n${escaparHtml(r.copiar)}` : "");
 
 async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUESTA" }>, quien: Quien, chat: Chat, deps: DepsWebhookAgentes): Promise<void> {
   const decir = (texto: string) => mandarMensaje(chat.token, chat.chatId, escaparHtml(texto), null, deps);
@@ -173,6 +186,8 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
     r = ref
       ? await (deps.vendedor?.corregirPorId ?? corregirVendedorPorId)(ref.tipo, ref.id, update.texto, { ...deps.vendedor?.modelos, chat })
       : { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinRegistro };
+  } else if (reg.agente === "COBRANZAS") {
+    r = await (deps.cobranzas?.resolver ?? resolverCobranza)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   } else {
     r = await (deps.saludos?.resolver ?? resolverSaludo)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   }
@@ -185,7 +200,7 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
   const contestar = (texto: string) => contestarBoton(token, update.callbackId, texto, deps);
   const sacarBotones = () => (update.messageId ? cambiarBotones(token, chatId, update.messageId, null, deps) : Promise.resolve(null));
   /** Contesta el botón y, si salió bien, saca los botones y lo confirma en el chat. */
-  const terminar = async (r: { ok: boolean; texto: string; abrir?: string }) => {
+  const terminar = async (r: { ok: boolean; texto: string; abrir?: string; copiar?: string }) => {
     await contestar(r.texto);
     if (r.ok) {
       await sacarBotones();
@@ -203,6 +218,15 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
     const cual = accion === "a" ? "APROBAR" : accion === "d" ? "DESCARTAR" : null;
     if (!cual || !id) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
     await terminar(await (deps.saludos?.resolver ?? resolverSaludo)(id, cual, { userId: quien.userId }, { chat }));
+    return;
+  }
+
+  // Cobranzas: `co:a:<id>` Aprobar (o «Ya llamé» en el paso 3), `co:d:<id>` Descartar (para corregir se responde al mensaje).
+  if (agente === "COBRANZAS") {
+    const [, accion, id] = update.data.split(":");
+    const cual = accion === "a" ? "APROBAR" : accion === "d" ? "DESCARTAR" : null;
+    if (!cual || !id) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
+    await terminar(await (deps.cobranzas?.resolver ?? resolverCobranza)(id, cual, { userId: quien.userId }, { chat }));
     return;
   }
 

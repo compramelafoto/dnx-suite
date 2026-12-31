@@ -5,6 +5,7 @@ import { parseDesignV2Data } from "@/lib/design-v2/design-data";
 import { INFO_PASOS, ubicarPedido, type UbicacionEnEmbudo } from "@/lib/schools/embudo-pedidos-escolares";
 import { leerCodigoDeCanje, secretoDeEntrega } from "./codigo-de-canje";
 import { comprasAparteEscolares } from "@/lib/orders/print-export/extras-de-la-familia";
+import { alumnosDePacks } from "@/lib/orders/print-export/alumno-de-packs";
 import { nombreDelFotografo, nombreSinContacto } from "@/lib/print-batches/puerta-del-lab";
 import type { ItemDeContenido } from "@/lib/entrega-qr/contenido";
 import { canjeDePreventas, itemsDeCanjes } from "@/lib/design-v2/contenido-escolar";
@@ -100,7 +101,7 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     // El pack cobrado por fuera es el pedido de preventa; éste es su canje.
     prisma.order.findFirst({
       where: { redemptionOrderId: orderId },
-      select: { buyerName: true, buyerUserId: true, buyerEmail: true, redemptionPaymentRefsJson: true },
+      select: { buyerName: true, buyerUserId: true, buyerEmail: true, redemptionPaymentRefsJson: true, preCompraPaymentRef: true },
     }),
     prisma.designProject.findMany({
       where: { albumOrderId: orderId },
@@ -114,6 +115,8 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
   const compraAparte = pack ? null : (await comprasAparteEscolares({ orderIds: [orderId] }))[0] ?? null;
   if (!pack && !compraAparte) return null;
   const externo = pack ? parseExternalPreventaRefs(pack.redemptionPaymentRefsJson) : null;
+
+  const alumnoDelPack = pack ? (await alumnosDePacks([pack]))[0] : null;
 
   const porFoto = new Map<number, string[]>();
   for (const it of pedido.items) {
@@ -146,8 +149,8 @@ async function cargarCanje(orderId: number): Promise<EntregaPorQr | null> {
     id: orderId,
     albumId: pedido.albumId,
     fotografoId: pedido.album.userId,
-    alumno: externo?.studentName?.trim() || compraAparte?.alumno || nombreDeRespaldoDelAlumno(pack?.buyerName) || "—",
-    curso: textoCurso(externo?.courseName ?? compraAparte?.curso),
+    alumno: alumnoDelPack?.alumno || compraAparte?.alumno || nombreDeRespaldoDelAlumno(pack?.buyerName) || "—",
+    curso: textoCurso(alumnoDelPack?.curso ?? compraAparte?.curso),
     escuela: pedido.album.school?.name?.trim() || externo?.schoolName?.trim() || compraAparte?.escuela || null,
     paso,
     fotos: [...porFoto.entries()].map(([photoId, tipos]) => ({ photoId, tipos })),
