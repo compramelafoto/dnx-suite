@@ -5,7 +5,7 @@ import { diaDeSemana, diaYMinuto, medianocheArgentina, sumarDias } from "../../e
 import { nombreDe } from "../../mi-dia/nombre";
 import { lockStockRows } from "../../sales/stock-lock";
 import { applyStockMovement } from "../../sales/variant-stock";
-import { confirmar, crearBorrador, descartar, guardarEncabezado, guardarLinea } from "../../stock/recepcion-servidor";
+import { confirmar, crearBorrador, descartar, guardarEncabezado, guardarLinea, leerRecepcion } from "../../stock/recepcion-servidor";
 import type { DepsTelegramApi, TecladoTelegram } from "../../telegram/api";
 import { chatDePersona, destinoAgentes, mandarMensaje, registrarMensaje, responsableVigente } from "../canal";
 import { espacioDeLosAgentes } from "../espacio";
@@ -386,20 +386,7 @@ export async function guardarConteo(
     return { ok: false, error: TEXTOS_CONTEO.compraAjena };
   }
 
-  // --- (1) Cerrar: el segundo toque (u otra pantalla) no actualiza nada.
-  const estadoAnterior = conteo.estado;
-  const cerrado = await prisma.fotofficeConteoStock.updateMany({
-    where: { id: conteoId, workspaceId: ws, estado: { in: ["PENDIENTE", "VENCIDO"] } },
-    data: { estado: "HECHO", hechoPorUserId: userId, hechoEn: ahora },
-  });
-  if (cerrado.count === 0) return { ok: false, error: TEXTOS_CONTEO.yaGuardado };
-  const reabrir = () =>
-    prisma.fotofficeConteoStock.updateMany({
-      where: { id: conteoId, workspaceId: ws, estado: "HECHO", hechoPorUserId: userId },
-      data: { estado: estadoAnterior, hechoPorUserId: null, hechoEn: null },
-    });
-
-  // --- (2) Lo que llegó: una recepción confirmada por proveedor. Lo ya recibido (un intento anterior) no se repite.
+  // Todo lo que se puede leer se lee antes de cerrar: después, cualquier falla reabre el conteo.
   const porProveedor = new Map<string | null, { renglonId: string; productId: string; cantidad: number }[]>();
   for (const l of datos.llegaron) {
     const c = compraDe.get(l.renglonCompraId)!;
@@ -415,6 +402,27 @@ export async function guardarConteo(
       : [],
   );
   const deQuien = (id: string | null) => (id ? (nombreProveedor.get(id) ?? "un proveedor") : "sin proveedor");
+
+  // --- (1) Cerrar: el segundo toque (u otra pantalla) no actualiza nada.
+  const estadoAnterior = conteo.estado;
+  const cerrado = await prisma.fotofficeConteoStock.updateMany({
+    where: { id: conteoId, workspaceId: ws, estado: { in: ["PENDIENTE", "VENCIDO"] } },
+    data: { estado: "HECHO", hechoPorUserId: userId, hechoEn: ahora },
+  });
+  if (cerrado.count === 0) return { ok: false, error: TEXTOS_CONTEO.yaGuardado };
+  /** Vuelve a abrir el conteo. Si falla, lo registra: el error que se muestra es el original. */
+  const reabrir = async () => {
+    try {
+      await prisma.fotofficeConteoStock.updateMany({
+        where: { id: conteoId, workspaceId: ws, estado: "HECHO", hechoPorUserId: userId },
+        data: { estado: estadoAnterior, hechoPorUserId: null, hechoEn: null },
+      });
+    } catch {
+      console.error("[stock] no se pudo volver a abrir el conteo", { conteoId });
+    }
+  };
+
+  // --- (2) Lo que llegó: una recepción confirmada por proveedor. Lo ya recibido (un intento anterior) no se repite.
   const registrados: string[] = [];
   let enCurso: { proveedorId: string | null; reservados: string[]; recepcionId: string | null } | null = null;
   try {
@@ -452,14 +460,24 @@ export async function guardarConteo(
   } catch (e) {
     // Lo del proveedor que falló vuelve a quedar pedido; lo ya registrado de otros proveedores queda (ya movió stock).
     const fallido = enCurso;
-    if (fallido?.recepcionId) await descartar(ws, fallido.recepcionId).catch(() => undefined);
-    if (fallido && fallido.reservados.length > 0) {
+    // Si la recepción llegó a confirmarse (falló algo después), lo de ese proveedor ya está registrado.
+    const estadoRecepcion = fallido?.recepcionId ? ((await leerRecepcion(ws, fallido.recepcionId).catch(() => null))?.estado ?? null) : null;
+    if (fallido && estadoRecepcion === "CONFIRMADA") {
+      registrados.push(deQuien(fallido.proveedorId));
+    } else if (fallido?.recepcionId) {
+      await descartar(ws, fallido.recepcionId).catch(() => undefined);
+    }
+    if (fallido && estadoRecepcion !== "CONFIRMADA" && fallido.reservados.length > 0) {
       await prisma.fotofficePropuestaCompraRenglon
         .updateMany({ where: { id: { in: fallido.reservados }, estado: "RECIBIDO" }, data: { estado: "PEDIDO", recibidoEn: null } })
         .catch(() => console.error("[stock] no se pudieron volver a dejar pedidas las compras del conteo"));
     }
     await reabrir();
     const antes = registrados.length ? `Se registró lo de ${registrados.join(", ")}; ` : "";
+    if (fallido && estadoRecepcion === "CONFIRMADA") {
+      console.error("[stock] falló el conteo después de confirmar una recepción");
+      return { ok: false, error: `Se registró lo de ${registrados.join(", ")}; falló lo demás. Probá de nuevo en un rato.` };
+    }
     const cual = fallido ? deQuien(fallido.proveedorId) : "un proveedor";
     const deRecepcion = e instanceof ErrorDeRecepcion;
     if (!deRecepcion) console.error("[stock] falló la recepción del conteo");

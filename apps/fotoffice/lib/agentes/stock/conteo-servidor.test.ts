@@ -12,6 +12,9 @@ const B = await vi.hoisted(async () => {
 const R = vi.hoisted(() => ({
   recepciones: new Map<string, { proveedorId: string | null; comprobante: string | null; lineas: { productId: string; cantidad: number }[]; estado: string }>(),
   fallarConfirmar: false,
+  /** Confirma (mueve stock) y después lanza, como si se cortara la conexión al volver. */
+  lanzarDespuesDeConfirmar: false,
+  crearLanza: false,
   /** Falla sólo la recepción de este proveedor. */
   fallarProveedor: null as string | null,
   n: 0,
@@ -22,6 +25,7 @@ vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { sql: (strings: readonly
 vi.mock("@repo/dnx-bot", () => ({ Anthropic: class {} }));
 vi.mock("../../stock/recepcion-servidor", () => ({
   crearBorrador: async () => {
+    if (R.crearLanza) throw new Error("se cortó la base");
     const id = `rec-${++R.n}`;
     R.recepciones.set(id, { proveedorId: null, comprobante: null, lineas: [], estado: "BORRADOR" });
     return { id, numero: R.n };
@@ -43,7 +47,12 @@ vi.mock("../../stock/recepcion-servidor", () => ({
       p.stockQty = (p.stockQty as number) + l.cantidad;
     }
     r.estado = "CONFIRMADA";
+    if (R.lanzarDespuesDeConfirmar) throw new Error("se cortó al volver");
     return { ok: true, movimientos: r.lineas.length };
+  },
+  leerRecepcion: async (_ws: string, id: string) => {
+    const r = R.recepciones.get(id);
+    return r ? { id, estado: r.estado } : null;
   },
   descartar: async (_ws: string, id: string) => {
     R.recepciones.get(id)!.estado = "DESCARTADA";
@@ -105,6 +114,8 @@ beforeEach(() => {
   R.recepciones.clear();
   R.fallarConfirmar = false;
   R.fallarProveedor = null;
+  R.lanzarDespuesDeConfirmar = false;
+  R.crearLanza = false;
   R.n = 0;
   vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
   vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", TOKEN);
@@ -310,6 +321,71 @@ describe("guardarConteo", () => {
     expect(await S.guardarConteo(WS, "c1", SABI, datos, deps())).toEqual({ ok: true, diferenciasGrandes: 0 });
     expect(B.datos.stockMovement.map((m) => [m.productId, m.qty, m.reason])).toEqual([["kodak", 640, "ENTRADA"], ["sobres", 100, "ENTRADA"]]);
     expect(ajustes()).toHaveLength(0);
+  });
+
+  it("si falla la lectura de los proveedores, el conteo queda como estaba (se lee antes de cerrar)", async () => {
+    conteo([{ id: "rk", productId: "kodak", sistema: 450 }], { estado: "VENCIDO" });
+    compraPedida("k1", "kodak", 640);
+    const original = B.tablas.fotofficeProveedor.findMany;
+    B.tablas.fotofficeProveedor.findMany = async () => {
+      throw new Error("se cortó la base");
+    };
+    try {
+      await expect(
+        S.guardarConteo(WS, "c1", SABI, { llegaron: [{ renglonCompraId: "k1", cantidad: 640 }], renglones: [{ renglonId: "rk", detalle: { copias: 212 } }] }, deps()),
+      ).rejects.toThrow("se cortó la base");
+    } finally {
+      B.tablas.fotofficeProveedor.findMany = original;
+    }
+    expect(B.datos.fotofficeConteoStock.find((x) => x.id === "c1")).toMatchObject({ estado: "VENCIDO", hechoPorUserId: null });
+    expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "k1")!.estado).toBe("PEDIDO");
+    expect(B.datos.stockMovement).toHaveLength(0);
+  });
+
+  it("cualquier falla después de cerrar reabre el conteo, y si reabrir falla se muestra el error original", async () => {
+    kodakYSobres();
+    compraPedida("k1", "kodak", 640);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    R.crearLanza = true;
+    const datos = { llegaron: [{ renglonCompraId: "k1", cantidad: 640 }], renglones: [{ renglonId: "rk", detalle: { copias: 212 } }] };
+    expect(await S.guardarConteo(WS, "c1", SABI, datos, deps())).toEqual({ ok: false, error: "No se pudo guardar el conteo. Probá de nuevo en un rato." });
+    expect(B.datos.fotofficeConteoStock.find((x) => x.id === "c1")!.estado).toBe("PENDIENTE");
+    expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "k1")!.estado).toBe("PEDIDO");
+
+    // Ahora además falla el reabrir: el mensaje es el mismo y queda registrado.
+    const original = B.tablas.fotofficeConteoStock.updateMany;
+    B.tablas.fotofficeConteoStock.updateMany = async (a: { where?: Record<string, unknown>; data: Record<string, unknown> }) => {
+      if (a.data.estado !== "HECHO") throw new Error("se cortó la base");
+      return original(a);
+    };
+    try {
+      expect(await S.guardarConteo(WS, "c1", SABI, datos, deps())).toEqual({ ok: false, error: "No se pudo guardar el conteo. Probá de nuevo en un rato." });
+    } finally {
+      B.tablas.fotofficeConteoStock.updateMany = original;
+    }
+    expect(log).toHaveBeenCalledWith("[stock] no se pudo volver a abrir el conteo", { conteoId: "c1" });
+    log.mockRestore();
+  });
+
+  it("si la recepción se confirmó y después algo lanza, esas compras quedan recibidas y se dice que se registró", async () => {
+    kodakYSobres();
+    B.agregar("fotofficeProveedor", { id: "prov1", workspaceId: WS, name: "Kodak Rosario" });
+    compraPedida("k1", "kodak", 640);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    R.lanzarDespuesDeConfirmar = true;
+    const datos = { llegaron: [{ renglonCompraId: "k1", cantidad: 640 }], renglones: [{ renglonId: "rk", detalle: { rollos: 3, copias: 130 } }] };
+    const r = await S.guardarConteo(WS, "c1", SABI, datos, deps());
+    expect(r).toEqual({ ok: false, error: "Se registró lo de Kodak Rosario; falló lo demás. Probá de nuevo en un rato." });
+    expect(B.datos.fotofficePropuestaCompraRenglon.find((x) => x.id === "k1")!.estado).toBe("RECIBIDO");
+    expect([...R.recepciones.values()][0]!.estado).toBe("CONFIRMADA");
+    expect(B.datos.fotofficeConteoStock.find((x) => x.id === "c1")!.estado).toBe("PENDIENTE");
+
+    // Al reintentar no se recibe de nuevo y no queda diferencia.
+    R.lanzarDespuesDeConfirmar = false;
+    expect(await S.guardarConteo(WS, "c1", SABI, datos, deps())).toEqual({ ok: true, diferenciasGrandes: 0 });
+    expect(B.datos.stockMovement.filter((m) => m.reason === "ENTRADA")).toHaveLength(1);
+    expect(ajustes()).toHaveLength(0);
+    log.mockRestore();
   });
 
   it("rechaza una compra que no está pedida y un renglón de otro conteo, sin cerrar el conteo", async () => {
