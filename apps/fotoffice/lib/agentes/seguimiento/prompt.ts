@@ -80,14 +80,24 @@ export function pedidoDeSeguimiento(e: EntradaSeguimiento): string {
   return partes.filter((p): p is string => Boolean(p)).join("\n\n");
 }
 
-/** Un precio ("$ 500"), un porcentaje o un enlace. */
-const PROHIBIDO = /\$\s*\d|%|http/i;
+/**
+ * Un precio ("$ 500", "U$S 900", "150 mil", "90k", "150.000"), un porcentaje o un enlace
+ * ("http", "www.", un dominio .com/.ar/.net). Las fechas ("15/01", "14.03.2027") y las horas
+ * ("18 h") pasan: el separador de miles exige grupos de exactamente tres cifras.
+ */
+const PROHIBIDOS = [
+  /\$\s*\d|%|http/i,
+  /U\$S|US\$|\bUSD\b/i,
+  /\d+\s*(?:mil|pesos|lucas|k)\b/i,
+  /\b\d{1,3}(?:\.\d{3})+\b/,
+  /www\.|\.(?:com|ar|net)\b/i,
+];
 
 export function parsearSeguimiento(texto: string): ResultadoParseo<string> {
   const json = extraerJson(texto) as { texto?: unknown } | undefined;
   const mensaje = typeof json?.texto === "string" ? json.texto.trim() : "";
   if (!mensaje) return { ok: false, error: 'falta el campo "texto"' };
   if (mensaje.length > MAX_LARGO_SEGUIMIENTO) return { ok: false, error: `el mensaje pasa de ${MAX_LARGO_SEGUIMIENTO} caracteres` };
-  if (PROHIBIDO.test(mensaje)) return { ok: false, error: "El texto no puede traer precios, descuentos ni enlaces" };
+  if (PROHIBIDOS.some((r) => r.test(mensaje))) return { ok: false, error: "El texto no puede traer precios, descuentos ni enlaces" };
   return { ok: true, valor: mensaje };
 }

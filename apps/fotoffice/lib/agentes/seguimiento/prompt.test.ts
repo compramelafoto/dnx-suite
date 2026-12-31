@@ -80,6 +80,24 @@ describe("parsearSeguimiento", () => {
     expect(parsearSeguimiento(bloque("a".repeat(501))).ok).toBe(false);
   });
 
+  it.each([
+    "Hola Marta, ¿pudiste mirar la propuesta para el 15/01? DNX Estudio",
+    "Te esperamos el sábado a las 18 h para charlar de tus XV. DNX Estudio",
+    "Sigue en pie la fecha del 14.03.2027 para tus 15 años. DNX Estudio",
+    "Quedamos atentos a lo que necesites, Marta. DNX Estudio",
+  ])("deja pasar un texto normal (fechas y horas incluidas): %s", (texto) => {
+    expect(parsearSeguimiento(bloque(texto))).toEqual({ ok: true, valor: texto });
+  });
+
+  it.each([
+    "Queda en U$S 900", "Queda en US$900", "Son 900 USD", "Son u$s 900",
+    "Te queda en 150 mil", "Son 300 pesos", "Son 200 lucas", "Sale 90k", "Sale 90 K",
+    "El total es 150.000", "El total es 1.250.000",
+    "Miralo en www.dnxestudio", "Miralo en dnxestudio.com", "Miralo en dnx.com.ar", "Miralo en dnx.net",
+  ])("rechaza montos en otras formas y dominios: %s", (texto) => {
+    expect(parsearSeguimiento(bloque(texto))).toEqual({ ok: false, error: prohibido });
+  });
+
   it.each(["Queda en $150.000", "Queda en $ 500", "Te hacemos un 10% menos", "Miralo en http://ejemplo.test", "Miralo en HTTPS://ejemplo.test"])(
     "rechaza precios, descuentos y enlaces: %s",
     (texto) => {
