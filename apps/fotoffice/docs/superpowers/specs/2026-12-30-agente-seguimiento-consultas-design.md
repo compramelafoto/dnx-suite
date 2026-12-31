@@ -211,8 +211,6 @@ Además:
 ## Decisiones tomadas en el diseño (para que Daniel las revise)
 
 1. La dueña es una columna nueva de la consulta (no el responsable del circuito); la vendedora de sus presupuestos abiertos se iguala a ella, aun si tenían otra; los pedidos ya creados no cambian.
-10. Tener dueña no calla al bot; el chat pasa a la dueña cuando el cliente contesta un seguimiento.
-11. Aprobar o descartar un seguimiento apaga el plazo de 24 horas de Disponibles; el reparto inicial y la toma desde Consultas no tienen plazo.
 2. La cuenta del dueño no cuenta como vendedora: sus consultas recientes van a Disponibles.
 3. Hay una vista «Disponibles» nueva en Consultas para las consultas que no tienen chat.
 4. Dos mensajes (a los 2 o 3 días y 4 días después) y después la pregunta «¿perdida?», que la dueña confirma.
@@ -221,5 +219,7 @@ Además:
 7. Los correos automáticos de los 2, 7 y 12 días no salen para las consultas que sigue el agente.
 8. Si el cliente contesta, el chat va directo a su dueña.
 9. Resumen semanal para Daniel los lunes.
+10. Tener dueña no calla al bot; el chat pasa a la dueña cuando el cliente contesta un seguimiento.
+11. Aprobar o descartar un seguimiento apaga el plazo de 24 horas de Disponibles; el reparto inicial y la toma desde Consultas no tienen plazo.
 12. (Daniel) Presupuesto vencido: se renueva con un toque, a los mismos precios, al aprobar el seguimiento.
 13. (Daniel) Entran todas las categorías y la comisión del 10 % rige para todas las ventas con vendedora.
