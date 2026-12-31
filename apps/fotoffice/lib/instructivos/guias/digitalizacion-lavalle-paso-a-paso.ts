@@ -10,7 +10,7 @@ export const guia: Instructivo = {
   moduleKey: DIGITALIZACION_MODULE_KEY,
   // DNX Estudio.
   soloWorkspaceId: "cmv5z6qxwwmmhf0q5gp8qja1j",
-  minutos: 6,
+  minutos: 8,
   pasos: [
     {
       titulo: "Recibí el material",
@@ -45,9 +45,29 @@ export const guia: Instructivo = {
         "Cuando la cinta termina, se corta sola después de 5 minutos sin imagen. También podés tocar «Detener».",
         "Repetí con cada cassette.",
         "Si es un DVD de video, en la misma pantalla abrí la pestaña «DVD y CD», elegí el trabajo y tocá «Elegir la carpeta del DVD». Se sube solo.",
-        "Si un cassette no funciona, en el trabajo tocá «Registrar cassette que no se pudo digitalizar» y elegí el motivo. Si no lo registrás, el sistema lo sigue esperando y no manda los videos.",
+        "Si un cassette no funciona, seguí los pasos de «Si uno o varios cassettes no se pueden grabar», más abajo.",
       ],
       nota: "Esperá a leer «Grabación terminada y subida» antes de cerrar la página o apagar la computadora.",
+    },
+    {
+      titulo: "Si uno o varios cassettes no se pueden grabar",
+      texto: [
+        "Hay que registrarlos en el sistema, de a uno. Si no, los sigue esperando y no manda los videos.",
+        "Probá en la casetera un cassette que ya haya andado bien. Si ése tampoco anda, el problema es la casetera o un cable: no registres nada y avisale a Daniel.",
+        "Separá los que fallan, con su número en la etiqueta. Se le devuelven al cliente.",
+        "Abrí el pedido y entrá al trabajo de digitalización. Si ese número ya tiene una grabación de prueba que salió mal, tocá «Descartar» en esa grabación. Se borra y no se recupera.",
+        "Tocá «Registrar cassette que no se pudo digitalizar». Revisá el «Tipo» y el «N.°», elegí el «Motivo» y tocá «Registrar».",
+        "Leé el mensaje que aparece al lado del botón. Si dice «se descontaron … del pedido», el precio ya se corrigió solo.",
+        "Si dice «Quedó una tarea en el pedido para resolverlo a mano», el cassette quedó registrado pero el precio no bajó. No lo registres de nuevo: destildá «Enviar automáticamente», avisale a Daniel y no cobres el resto hasta que lo corrija.",
+        "Si dice «ya está registrado en este trabajo», ese número ya está en la lista. Si lo ves como «No se pudo digitalizar», ya está hecho. Si es una grabación fallida, descartala y registralo otra vez.",
+        "Repetí con cada cassette que falló. Al final la cuenta tiene que dar completa: por ejemplo, 4 grabados y 3 que no se pudieron son 7 de 7.",
+        "Si te equivocaste, tocá «Quitar» al lado de ese cassette.",
+      ],
+      sistema: [
+        "Un cassette que no se pudo grabar se cobra 2.000 pesos, no el precio completo.",
+        "El cliente ve en su página y en el correo qué cassettes no se pudieron y por qué.",
+      ],
+      nota: "Si no se pudo grabar ninguno, registralos igual y avisale a Daniel. Como no hay videos, al cliente no le llega ningún correo: hay que escribirle.",
     },
     {
       titulo: "Mandale los videos al cliente",
