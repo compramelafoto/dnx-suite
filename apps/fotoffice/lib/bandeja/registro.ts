@@ -235,20 +235,25 @@ type Escrito = {
 };
 
 /**
- * Si el cliente contesta un seguimiento, su chat pasa a la dueña de la consulta. Va aparte y con el
+ * Si el cliente contesta un seguimiento, su chat pasa a la dueña de la consulta (sin dueña: queda en
+ * Disponibles y lo contesta el bot). Va aparte y con el
  * mensaje ya guardado: si falla, se registra el error y el mensaje queda como cualquier otro. Con el
  * agente de Seguimiento apagado (sin responsable, Ruling 21) no se intenta: ni la transacción del pase.
  */
 async function conPaseALaDuena(workspaceId: string, escrito: Escrito): Promise<Escrito> {
   const p = escrito.paraPasar;
   if (!p) return escrito;
+  let pase: Awaited<ReturnType<typeof aplicarPaseALaDuena>>;
   try {
     if (!(await seguimientoEncendido(workspaceId))) return escrito;
-    if (!(await aplicarPaseALaDuena(workspaceId, p.chatId, p.mensajeId, p.cuando))) return escrito;
+    pase = await aplicarPaseALaDuena(workspaceId, p.chatId, p.mensajeId, p.cuando);
+    if (pase === null) return escrito;
   } catch (error) {
     console.error("[fotoffice][whatsapp] no se pudo pasar el chat a la dueña de la consulta", { workspaceId, chatId: p.chatId, ...detalleDeError(error) });
     return escrito;
   }
+  // Consulta sin dueña: el chat quedó en Disponibles con el bot atendiendo, que contesta este mensaje.
+  if (pase === "DISPONIBLE") return { ...escrito, paraElBot: p.chatId, paraTelegram: null };
   // Ya es de una persona: el bot no contesta y el mensaje se le reenvía a ella.
   return { ...escrito, paraElBot: null, paraTelegram: { chatId: p.chatId, mensajeId: p.mensajeId } };
 }
