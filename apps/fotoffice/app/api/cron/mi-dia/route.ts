@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { espacioDeLosAgentes } from "@/lib/agentes/espacio";
 import { prepararCobranzas } from "@/lib/agentes/cobranzas/preparar";
 import { prepararSaludos } from "@/lib/agentes/saludos/preparar";
 import { prepararSeguimientos } from "@/lib/agentes/seguimiento/preparar";
+import { mandarResumenSemanal } from "@/lib/agentes/seguimiento/resumen";
 import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
@@ -29,7 +31,7 @@ function autorizado(request: Request): boolean {
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
  * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
  * clientes que todavía no la eligieron, prepara los saludos de aniversario y de XV (agente de Saludos, sólo
- * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), arma los seguimientos de consultas de cada dueña (agente de Seguimiento), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
+ * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), arma los seguimientos de consultas de cada dueña (agente de Seguimiento) y los lunes le manda a Daniel el resumen de la semana (sólo en el espacio de los agentes), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
  * que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
@@ -39,7 +41,7 @@ export async function POST(request: Request) {
   const ahora = new Date();
   // Plazo común de la corrida: los agentes que redactan con Claude dejan de hacerlo cuando queda poco.
   const limite = ahora.getTime() + maxDuration * 1000;
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -106,6 +108,15 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] fallaron los seguimientos de consultas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Los lunes, el resumen del seguimiento de consultas para Daniel (`lib/agentes/seguimiento/resumen.ts`).
+    if (espacio.workspaceId === espacioDeLosAgentes()) {
+      try {
+        if (await mandarResumenSemanal(espacio.workspaceId, ahora)) reporte.resumenes++;
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el resumen semanal de seguimiento", { detalle: sanitizeError(error) });
+      }
     }
     // Lo que se venció sin aprobar le llega a Daniel (una sola vez).
     try {
