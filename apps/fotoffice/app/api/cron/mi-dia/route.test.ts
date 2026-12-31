@@ -13,6 +13,10 @@ const H = vi.hoisted(() => ({
   vencidas: vi.fn(),
   tarjetas: vi.fn(),
   resumen: vi.fn(),
+  conteo: vi.fn(),
+  recordar: vi.fn(),
+  vigentes: vi.fn(),
+  responsable: vi.fn(),
   url: "https://fotoffice.test",
 }));
 vi.mock("@/lib/app-url", () => ({ appUrl: () => H.url }));
@@ -27,6 +31,9 @@ vi.mock("@/lib/agentes/seguimiento/preparar", () => ({ prepararSeguimientos: H.s
 vi.mock("@/lib/agentes/seguimiento/resumen", () => ({ mandarResumenSemanal: H.resumen }));
 vi.mock("@/lib/agentes/espacio", () => ({ espacioDeLosAgentes: () => "ws-2" }));
 vi.mock("@/lib/agentes/vencidas", () => ({ avisarVencidas: H.vencidas }));
+vi.mock("@/lib/agentes/stock/conteo-servidor", () => ({ crearConteoSemanal: H.conteo, recordarConteos: H.recordar }));
+vi.mock("@/lib/mi-dia/ajustes", () => ({ agentesVigentesEn: H.vigentes }));
+vi.mock("@/lib/agentes/canal", () => ({ responsableVigente: H.responsable }));
 
 vi.mock("@/lib/tarjetas/armar", () => ({ armarPendientes: H.tarjetas }));
 
@@ -50,6 +57,10 @@ beforeEach(() => {
   H.seguimientos.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0 });
   H.vencidas.mockReset().mockResolvedValue({ avisadas: 0 });
   H.resumen.mockReset().mockResolvedValue(false);
+  H.conteo.mockReset().mockResolvedValue({ creado: false });
+  H.recordar.mockReset().mockResolvedValue({ recordados: 0, pasados: 0 });
+  H.vigentes.mockReset().mockResolvedValue(false);
+  H.responsable.mockReset().mockResolvedValue(null);
 });
 
 describe("cron de «Mi día»", () => {
@@ -73,7 +84,7 @@ describe("cron de «Mi día»", () => {
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
     expect(orden).toEqual(["sync ws-1", "enviar ws-1", "sync ws-2", "enviar ws-2"]);
-    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 });
+    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, conteos: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 });
   });
 
   it("prepara los saludos de cada espacio encendido antes de los resúmenes y los suma; si falla, sigue", async () => {
@@ -106,6 +117,38 @@ describe("cron de «Mi día»", () => {
     expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date), { limite: expect.any(Number) });
     expect(orden).toEqual(["saludos ws-1", "cobranzas ws-1", "vencidas ws-1", "saludos ws-2", "cobranzas ws-2", "vencidas ws-2"]);
     expect(r).toMatchObject({ cobranzas: 3, fallidos: 1, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("después de las cobranzas arma el conteo de stock y lo recuerda, sólo con los agentes vigentes y responsable de Stock; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.cobranzas.mockImplementation(async (ws: string) => (orden.push(`cobranzas ${ws}`), { preparados: 0, fallidos: 0, avisos: 0 }));
+    H.seguimientos.mockImplementation(async (ws: string) => (orden.push(`seguimientos ${ws}`), { preparados: 0, fallidos: 0 }));
+    H.vigentes.mockImplementation(async (ws: string) => ws === "ws-2" || ws === "ws-1");
+    // En ws-1 no hay responsable de Stock: no se arma nada.
+    H.responsable.mockImplementation(async (ws: string, agente: string) => (ws === "ws-2" && agente === "STOCK" ? 20 : null));
+    H.conteo.mockImplementation(async (ws: string) => (orden.push(`conteo ${ws}`), { creado: true, conteoId: "c1" }));
+    H.recordar.mockImplementation(async (ws: string) => (orden.push(`recordar ${ws}`), { recordados: 0, pasados: 0 }));
+    let r = await (await R.GET(req())).json();
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "conteo ws-2", "recordar ws-2", "seguimientos ws-2"]);
+    expect(H.conteo).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    expect(r).toMatchObject({ conteos: 1, errores: 0 });
+
+    // Si el conteo falla, igual se recuerda y sigue con lo demás.
+    orden.length = 0;
+    H.conteo.mockRejectedValue(new Error("x"));
+    r = await (await R.GET(req())).json();
+    expect(orden).toEqual(["cobranzas ws-1", "seguimientos ws-1", "cobranzas ws-2", "recordar ws-2", "seguimientos ws-2"]);
+    expect(r).toMatchObject({ conteos: 0, errores: 1, enviados: 2 });
+
+    // Con los agentes apagados no se pregunta por la responsable ni se arma nada.
+    H.vigentes.mockResolvedValue(false);
+    H.responsable.mockClear();
+    H.conteo.mockClear();
+    await R.GET(req());
+    expect(H.responsable).not.toHaveBeenCalled();
+    expect(H.conteo).not.toHaveBeenCalled();
     log.mockRestore();
   });
 

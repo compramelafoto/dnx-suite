@@ -9,6 +9,27 @@ export const ROLLO_KODAK = 320;
 
 const MAX_RENGLONES = 6;
 
+const KODAK_305 = /kodak\s*305/i;
+const SOBRE_19X24 = /sobre.*19\s*x\s*24/i;
+
+/** El ribbon de la Kodak 305: se cuenta en rollos sin abrir y copias del rollo puesto. */
+export function esKodak305(nombre: string): boolean {
+  return KODAK_305.test(nombre);
+}
+
+/** Los insumos que entran siempre al conteo (y a la compra urgente): el kit Kodak 305 y los sobres 19x24. */
+export function esSiempre(nombre: string): boolean {
+  return KODAK_305.test(nombre) || SOBRE_19X24.test(nombre);
+}
+
+/** `subjectType` de la tarea «Contar stock» de «Mi día»: su `subjectId` es el conteo. */
+export const SUJETO_CONTEO = "CONTEO_STOCK";
+
+/** La pantalla del conteo en «Mi día». */
+export function enlaceDelConteo(conteoId: string): string {
+  return `/mi-dia/conteo/${encodeURIComponent(conteoId)}`;
+}
+
 /** Rollos sin abrir más lo que marca la impresora del rollo puesto, en copias. */
 export function copiasKodak(rollos: number, copiasRolloPuesto: number): number {
   return rollos * ROLLO_KODAK + copiasRolloPuesto;

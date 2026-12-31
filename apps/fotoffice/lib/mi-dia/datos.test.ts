@@ -290,6 +290,13 @@ describe("cargarMiDia: ficha de la tarea", () => {
     });
   });
 
+  it("la tarea «Contar stock» lleva a la pantalla del conteo", async () => {
+    sembrarBase();
+    tarea("conteo", { subjectType: "CONTEO_STOCK", subjectId: "c1", title: "Contar stock (unos 2 minutos)" });
+    const r = await cargarMiDia(cami, AHORA);
+    expect(r.grupos.hoy.find((i) => i.id === "conteo")).toMatchObject({ enlace: "/mi-dia/conteo/c1" });
+  });
+
   it("una tarea sin proyecto ni consulta no tiene ficha", async () => {
     sembrarBase();
     tarea("t1", { required: false });

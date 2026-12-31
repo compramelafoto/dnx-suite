@@ -3,6 +3,7 @@ import { prisma } from "@repo/db";
 import { responsableVigente } from "../agentes/canal";
 import { avisosDeCobranzas } from "../agentes/cobranzas/preparar";
 import { avisosDeSeguimiento } from "../agentes/seguimiento/preparar";
+import { enlaceDelConteo, SUJETO_CONTEO } from "../agentes/stock/conteo";
 import { contarDisponibles } from "../bandeja/lecturas";
 import { rangoDelMes, resumirVentas } from "../bandeja/ventas/mis-ventas";
 import { pedidosVendidos } from "../bandeja/ventas/mis-ventas-servidor";
@@ -158,7 +159,8 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
       titulo: f.title,
       detalle: sujeto?.titulo ?? null,
       vence: diaYMinuto(f.dueAt!).fecha,
-      enlace: sujeto?.href ?? null,
+      // La tarea «Contar stock» del agente de Stock lleva a su pantalla (no tiene adaptador de circuito).
+      enlace: sujeto?.href ?? (f.subjectType === SUJETO_CONTEO ? enlaceDelConteo(f.subjectId) : null),
       obligatoria: f.required,
       // El motor de etapas sigue esperando una obligatoria marcada «No aplica»: no se ofrece.
       puedeNoAplica: !f.required,

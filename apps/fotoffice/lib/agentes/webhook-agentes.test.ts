@@ -735,6 +735,26 @@ describe("procesarUpdateAgentes", () => {
         expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO" });
       });
 
+      it("«Deshacer el ajuste» (st:u:) del conteo: sólo Daniel; Sabi no puede", async () => {
+        equipo();
+        const deshacer = vi.fn(async () => ({ ok: true, texto: "Listo: deshice el ajuste de Kit Kodak 305 (+238)." }));
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1", "900"), { ...sabi.d, stock: { deshacer } });
+        expect(deshacer).not.toHaveBeenCalled();
+        expect(sabi.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) }]);
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1"), { ...daniel.d, stock: { deshacer } });
+        expect(deshacer).toHaveBeenCalledWith(WS, "rk1", null);
+        expect(daniel.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+
+        // La segunda vez el ajuste ya se deshizo: lo dice y deja el mensaje como está.
+        deshacer.mockResolvedValueOnce({ ok: false, texto: "Ese ajuste ya se deshizo." });
+        const otra = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1"), { ...otra.d, stock: { deshacer } });
+        expect(otra.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Ese ajuste ya se deshizo." }) }]);
+      });
+
       it("una anotación de otro espacio o un botón de Stock que no es de /falta no hace nada", async () => {
         equipo();
         B.agregar("fotofficeFaltante", { id: "ajena", workspaceId: "otro-espacio", motivo: "POCO", origen: "TELEGRAM", texto: "x", creadoPorUserId: SABI });

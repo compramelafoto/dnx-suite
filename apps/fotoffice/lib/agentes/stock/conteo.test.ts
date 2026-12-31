@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   ROLLO_KODAK,
   copiasKodak,
+  enlaceDelConteo,
   esDiferenciaGrande,
+  esKodak305,
+  esSiempre,
   lunesDe,
   renglonesDelConteo,
   unidadesContadas,
@@ -112,5 +115,28 @@ describe("lunesDe", () => {
 
   it("usa la hora argentina aunque en UTC ya sea lunes", () => {
     expect(lunes("2027-01-04T02:00:00Z")).toBe("2026-12-28T00:00:00.000Z");
+  });
+});
+
+describe("esSiempre y esKodak305", () => {
+  it("reconoce el kit Kodak 305 y los sobres 19x24 por el nombre", () => {
+    expect(esSiempre("Kit Kodak 305 6R")).toBe(true);
+    expect(esSiempre("Ribbon KODAK305")).toBe(true);
+    expect(esSiempre("Sobre 19 x 24")).toBe(true);
+    expect(esSiempre("Sobres papel madera 19x24 cm")).toBe(true);
+    expect(esSiempre("Pendrive 64 GB")).toBe(false);
+    expect(esSiempre("Kodak Gold 200")).toBe(false);
+    expect(esSiempre("Sobre 13x18")).toBe(false);
+  });
+
+  it("sólo el ribbon de la Kodak 305 se cuenta en rollos y copias", () => {
+    expect(esKodak305("Kit Kodak 305 6R")).toBe(true);
+    expect(esKodak305("Sobre 19x24")).toBe(false);
+  });
+});
+
+describe("enlaceDelConteo", () => {
+  it("lleva a la pantalla del conteo en «Mi día»", () => {
+    expect(enlaceDelConteo("c1")).toBe("/mi-dia/conteo/c1");
   });
 });

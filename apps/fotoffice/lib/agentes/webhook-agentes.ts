@@ -31,6 +31,7 @@ import {
 import { escaparHtml, leerBoton } from "./periodista/mensaje";
 import { resolverSaludo } from "./saludos/resolver";
 import { resolverSeguimiento } from "./seguimiento/resolver";
+import { deshacerAjuste } from "./stock/conteo-servidor";
 import { anotarFaltante, cambiarMotivoFaltante, candidatos, elegirProductoFaltante, faltanteDelEspacio } from "./stock/faltantes-servidor";
 import {
   botonesDeMotivo,
@@ -54,7 +55,8 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  *   Cobranzas (`co:`) o de Seguimiento de consultas (`sc:`);
  * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso;
  * - `/falta <qué>` → anota que algo falta (agente de Stock), y sus botones (`st:fm`, `st:fp`,
- *   `st:fn`) los puede tocar quien lo anotó o Daniel. Sólo con los agentes vigentes en el espacio.
+ *   `st:fn`) los puede tocar quien lo anotó o Daniel. Sólo con los agentes vigentes en el espacio;
+ * - `st:u:<renglonId>` → deshace el ajuste de una diferencia grande del conteo semanal. Sólo Daniel.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
  * una persona del equipo, con el interruptor encendido, sólo lo del agente del que hoy es
@@ -99,6 +101,7 @@ export type DepsWebhookAgentes = DepsCanal & {
   saludos?: { resolver?: ResolverSaludo };
   cobranzas?: { resolver?: ResolverCobranza };
   seguimiento?: { resolver?: typeof resolverSeguimiento };
+  stock?: { deshacer?: typeof deshacerAjuste };
 };
 
 export const TEXTOS_WEBHOOK_AGENTES = {
@@ -303,6 +306,9 @@ async function botonFalta(falta: BotonFalta, messageId: string | null, quien: Qu
   }
 }
 
+const PREFIJO_DESHACER = "st:u:";
+const ID_RENGLON = /^[A-Za-z0-9_-]{1,40}$/;
+
 async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>, quien: Quien, chat: Chat, deps: DepsWebhookAgentes): Promise<void> {
   const { token, chatId } = chat;
   const contestar = (texto: string) => contestarBoton(token, update.callbackId, texto, deps);
@@ -318,6 +324,14 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
 
   const agente = agenteDelBoton(update.data);
   if (!agente) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
+  // Stock: `st:u:<renglonId>` deshace el ajuste de un conteo. Le llega sólo a Daniel y sólo él lo toca.
+  if (agente === "STOCK" && update.data.startsWith(PREFIJO_DESHACER)) {
+    if (!quien.esDaniel) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+    const renglonId = update.data.slice(PREFIJO_DESHACER.length);
+    if (!ID_RENGLON.test(renglonId)) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
+    await terminar(await (deps.stock?.deshacer ?? deshacerAjuste)(espacioDeLosAgentes(), renglonId, null));
+    return;
+  }
   // Lo anotado con `/falta` no es de la responsable: lo cambia quien lo anotó (o Daniel).
   const falta = agente === "STOCK" ? leerBotonFalta(update.data) : null;
   if (!falta && !(await puedeTocar(quien, agente))) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));

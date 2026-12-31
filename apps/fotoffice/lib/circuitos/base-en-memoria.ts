@@ -87,8 +87,8 @@ const TABLAS = [
   "fotofficeWaConexion", "fotofficeWaChat", "fotofficeWaMensaje", "fotofficeWaRespuestaRapida", "fotofficeWaTelegramAviso", "fotofficeMetaAnuncio",
   // Stock (la seña de un pedido aparta unidades con `applyStockMovement`).
   "productVariant", "stockMovement",
-  // Agente de Stock y compras: lo que el equipo anota que falta.
-  "fotofficeFaltante",
+  // Agente de Stock y compras: lo que el equipo anota que falta, el conteo de los lunes y las compras.
+  "fotofficeFaltante", "fotofficeConteoStock", "fotofficeConteoStockRenglon", "fotofficePropuestaCompra", "fotofficePropuestaCompraRenglon",
   // Digitalización: entregas de videos y cargos extra (spec 2026-10-22, E6).
   "digitalizacionEntrega", "digitalizacionGrabacion", "digitalizacionCargo", "digitalizacionAjustes",
   // Comisión de plataforma (F1): el libro, la tasa por módulo y la marca de los cobros de digitalización.
@@ -155,6 +155,11 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
 };
 
 const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
+  fotofficeConteoStock: () => ({ estado: "PENDIENTE", hechoPorUserId: null, hechoEn: null, recordadoEn: null, pasadoADanielEn: null }),
+  fotofficeConteoStockRenglon: () => ({ contado: null, detalle: null, movimientoId: null, diferenciaGrande: false, deshecho: false }),
+  fotofficePropuestaCompraRenglon: () => ({
+    unidadCompra: null, proveedorId: null, porque: "", origen: "AGENTE", estado: "PROPUESTO", pedidoEn: null, recibidoEn: null, recordadoEn: null, avisoDanielEn: null,
+  }),
   dnxContacto: () => ({
     nichos: [], plataformas: [], ciudad: null, provincia: null, region: null, lat: null, lng: null, web: null,
     instagram: null, facebook: null, email: null, telefono: null, whatsapp: null, googlePlaceId: null,
@@ -621,6 +626,11 @@ export function crearBaseEnMemoria() {
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
+    // Agente de Stock y compras: un conteo por semana y un renglón por producto.
+    fotofficeConteoStock: [{ columnas: ["workspaceId", "semana"] }],
+    fotofficeConteoStockRenglon: [{ columnas: ["conteoId", "productId"] }],
+    fotofficePropuestaCompra: [{ columnas: ["workspaceId", "semana", "urgente"] }],
+    fotofficePropuestaCompraRenglon: [{ columnas: ["propuestaId", "productId"] }],
     fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
     coverageAssignment: [{ columnas: ["coverageId", "memberId"] }],
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
