@@ -340,6 +340,14 @@ export function separarPorCanjear<T extends { paso: string; eligeQuien?: Respons
   return { familia, fotografo };
 }
 
+/**
+ * Los pedidos que van en «Mandar al laboratorio»: los marcados o, sin marcar nada, todos los de la
+ * lista menos los de prueba. Uno de prueba sólo se manda si se lo marca a mano.
+ */
+export function pedidosParaMandar<T extends { isDemo?: boolean }>(elegidas: T[], filas: T[]): T[] {
+  return elegidas.length ? elegidas : filas.filter((f) => !f.isDemo);
+}
+
 /** Texto del curso como se muestra ("5° A"). */
 export function textoCurso(curso: { name: string; division: string | null } | null | undefined): string | null {
   if (!curso?.name?.trim()) return null;
