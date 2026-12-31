@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: {} }));
+const agente = vi.hoisted(() => ({ vigentes: vi.fn(async () => false), duena: vi.fn(async (): Promise<number | null> => null) }));
+vi.mock("@/lib/mi-dia/ajustes", () => ({ agentesVigentesEn: agente.vigentes }));
+vi.mock("@/lib/consultas/duena", () => ({ duenaDe: agente.duena }));
 
 const { seguirCotizacionesPorWhatsapp } = await import("./seguimiento-whatsapp-servidor");
 type Deps = NonNullable<Parameters<typeof seguirCotizacionesPorWhatsapp>[0]>;
@@ -116,5 +119,31 @@ describe("seguirCotizacionesPorWhatsapp", () => {
     const { d, marcar } = deps({ correo: async () => "SALTEADO" as const });
     expect(await seguirCotizacionesPorWhatsapp(d)).toEqual({ revisadas: 1, enviadas: 0, fallidas: 0 });
     expect(marcar).not.toHaveBeenCalled();
+  });
+
+  it("con dueña y agentes encendidos no manda el correo ni crea el chat: lo sigue el agente", async () => {
+    agente.vigentes.mockResolvedValue(true);
+    agente.duena.mockResolvedValue(995);
+    const { d, correo, marcar, chatNuevo } = deps({ candidatos: async () => [CAND, { ...CAND, chat: null }] });
+    expect(await seguirCotizacionesPorWhatsapp(d)).toEqual({ revisadas: 2, enviadas: 0, fallidas: 0 });
+    expect(agente.duena).toHaveBeenCalledWith(expect.anything(), "w1", "l1");
+    expect(correo).not.toHaveBeenCalled();
+    expect(marcar).not.toHaveBeenCalled();
+    expect(chatNuevo).not.toHaveBeenCalled();
+    agente.vigentes.mockResolvedValue(false);
+    agente.duena.mockResolvedValue(null);
+  });
+
+  it("con agentes encendidos y sin dueña, o con dueña y agentes apagados, el correo sale como siempre", async () => {
+    agente.vigentes.mockResolvedValue(true);
+    const sinDuena = deps();
+    await seguirCotizacionesPorWhatsapp(sinDuena.d);
+    expect(sinDuena.correo).toHaveBeenCalledWith("w1", "p1", 0);
+    agente.vigentes.mockResolvedValue(false);
+    agente.duena.mockResolvedValue(995);
+    const apagado = deps();
+    await seguirCotizacionesPorWhatsapp(apagado.d);
+    expect(apagado.correo).toHaveBeenCalledWith("w1", "p1", 0);
+    agente.duena.mockResolvedValue(null);
   });
 });

@@ -23,9 +23,9 @@ export const MENSAJES_DUENA = {
   noSoltar: "Sólo la dueña de la consulta, el dueño o un administrador pueden soltarla.",
 } as const;
 
-/** El nombre de una persona para los mensajes. */
-export async function nombreDePersona(userId: number): Promise<string> {
-  const u = await prisma.user.findFirst({ where: { id: userId }, select: { id: true, name: true, email: true } }).catch(() => null);
+/** El nombre de una persona para los mensajes. Dentro de una transacción, pasarle su `tx`. */
+export async function nombreDePersona(userId: number, db: Tx | typeof prisma = prisma): Promise<string> {
+  const u = await db.user.findFirst({ where: { id: userId }, select: { id: true, name: true, email: true } }).catch(() => null);
   return u ? etiquetaDeUsuario(u) : "otra persona";
 }
 

@@ -1,6 +1,8 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { waIdDe } from "@/lib/bandeja/telefono";
+import { duenaDe } from "@/lib/consultas/duena";
+import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
 import { entroPorElBot } from "@/lib/presupuesto-automatico/flujo";
 import { resolverClaveDeEnlace, tokenDeVersion, urlDelPresupuesto } from "./enlace";
 import { sitioDelWorkspace } from "./sitio";
@@ -19,7 +21,8 @@ import {
  * del equipo le escribió ni le cargó una cita). Ya no sale ninguna plantilla de WhatsApp: a los 2 días
  * la ventana de 24 h sólo puede estar abierta si el cliente escribió después de recibir la
  * cotización, y en ese caso ya no corresponde insistir. Si Meta la rechaza (por ejemplo, todavía no está
- * aprobada) no se anota y se vuelve a intentar al día siguiente. Cada envío deja un mensaje del
+ * aprobada) no se anota y se vuelve a intentar al día siguiente. Con los agentes encendidos, las
+ * consultas con dueña no reciben estos correos: las sigue el agente. Cada envío deja un mensaje del
  * sistema en el chat, que es lo que cuenta cuántos salieron.
  *
  * Consultas que armó el bot (WhatsApp o Instagram, spec 2026-11-18 §5.4): si el cliente dio un
@@ -181,6 +184,8 @@ export async function seguirCotizacionesPorWhatsapp(deps: DepsSeguimientoWa = {}
         });
       let numero = decidir(c.chat ?? { estado: "BOT", ultimoEntranteEn: null });
       if (!numero) continue;
+      // Consulta con dueña y agentes encendidos: la sigue el agente, el correo automático la duplicaría.
+      if ((await agentesVigentesEn(c.workspaceId)) && (await duenaDe(prisma, c.workspaceId, c.leadId)) !== null) continue;
       if (deps.prueba) {
         prueba.push({ aprobacionId: c.aprobacionId, numero });
         continue;

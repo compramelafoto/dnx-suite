@@ -6,6 +6,7 @@ import { partirPorBytes } from "./instagram/partir";
 import { perfilInstagram, type PerfilInstagram } from "./instagram/perfil";
 import { alEco, alEntrante, atiendeElBot, MINUTOS_PENDIENTE_INCIERTO, type EstadoChat, type ParcheChat, type ResultadoRegla } from "./reglas";
 import { mismoTelefono, ultimos6 } from "./telefono";
+import { pasarALaDuenaSiContesta } from "./ventas/pasar-a-la-duena";
 import { vistaPreviaDe } from "./vista-previa";
 import { mismoTextoSeguro, type EventoEco, type EventoEntrante, type EventoEstado, type EventoWa } from "./webhook";
 
@@ -308,6 +309,12 @@ async function escribir(
     const clientId = await clienteDelTelefono(workspaceId, ev.waId, tx);
     if (clientId) parche.clientId = clientId;
   }
+  // Si contesta un seguimiento, pisa lo de `alEntrante`: el chat pasa a la dueña de la consulta.
+  const aLaDuena = entrante
+    ? await pasarALaDuenaSiContesta(tx, workspaceId, { ...chat, clientId: (parche.clientId as string | undefined) ?? chat.clientId }, cuando)
+    : {};
+  Object.assign(parche, aLaDuena);
+  const cambio: ParcheChat = { ...regla.parche, ...aLaDuena };
   await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: parche });
 
   if (regla.sistema) {
@@ -319,12 +326,12 @@ async function escribir(
     });
   }
   return {
-    paraElBot: entrante && atiendeElBot({ ...estado, ...regla.parche }, ahora) ? chat.id : null,
+    paraElBot: entrante && atiendeElBot({ ...estado, ...cambio }, ahora) ? chat.id : null,
     // WhatsApp trae el id del archivo en Meta; Instagram, su dirección.
     mensajeConMedio: entrante && (ev.media?.id || ev.media?.url) ? creado.id : null,
     // Un entrante en un chat que atiende una persona: si esa persona usa Telegram, se le reenvía.
     anuncio: adId ? { adId, titulo: anuncio?.titulo ?? null } : null,
-    paraTelegram: entrante && chat.asignadoUserId !== null && (regla.parche.estado ?? chat.estado) === "HUMANO" ? { chatId: chat.id, mensajeId: creado.id } : null,
+    paraTelegram: entrante && (cambio.asignadoUserId ?? chat.asignadoUserId) !== null && (cambio.estado ?? chat.estado) === "HUMANO" ? { chatId: chat.id, mensajeId: creado.id } : null,
   };
 }
 
