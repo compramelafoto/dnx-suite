@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { resolvePilotoConfig } from "@/lib/split-1n-piloto/config";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { ocultarMercadoPagoEnAgencia } from "@/lib/split-1n-piloto/agencia-sin-mercado-pago";
+import { cargarConfigPiloto } from "@/lib/split-1n-piloto/receptores-clf";
 import { finalizarPedidoPiloto } from "@/lib/split-1n-piloto/finalizar";
 import { ocultarCorreo } from "@/lib/split-1n-piloto/mensajes";
 import { leerMarcaPiloto } from "@/lib/split-1n-piloto/snapshot";
@@ -20,11 +22,10 @@ export default async function PagarPage({ params }: { params: Promise<{ orderId:
   const orderId = Number(raw);
   if (!Number.isInteger(orderId) || orderId <= 0) notFound();
 
-  const config = resolvePilotoConfig();
+  const config = await cargarConfigPiloto();
   // Con el piloto apagado (o sin clave pública) la página sigue atendiendo los pedidos que ya
   // tienen la marca: sin tarjeta, su única salida es «Pagar con Mercado Pago».
   const conTarjeta = config.enabled && config.publicKey != null;
-  const conPlanB = config.planB || !conTarjeta;
 
   const cargarPedido = () => prisma.order.findUnique({
     where: { id: orderId },
@@ -42,6 +43,11 @@ export default async function PagarPage({ params }: { params: Promise<{ orderId:
   let order = await cargarPedido();
   const marcaInicial = order ? leerMarcaPiloto(order.pricingSnapshot) : null;
   if (!order || !marcaInicial) notFound();
+
+  const agencia = await findAgencyAlbumGate(order.albumId);
+  const conPlanB =
+    !conTarjeta ||
+    (config.planB && !ocultarMercadoPagoEnAgencia({ config, agenciaOwnerUserId: agencia?.ownerUserId ?? null }));
 
   // Conciliación al visitar: si ya hay una orden de Mercado Pago y el pedido no figura pagado
   // (el comprador cerró la página o el aviso no llegó), se verifica y se confirma acá.

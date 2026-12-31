@@ -3,9 +3,11 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-preference";
-import { resolvePilotoConfig } from "./config";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { ocultarMercadoPagoEnAgencia } from "./agencia-sin-mercado-pago";
 import { decidirPlanB } from "./plan-b-decidir";
 import { intentarCheckoutSplit } from "./plan-b-split-real";
+import { cargarConfigPiloto } from "./receptores-clf";
 import { leerMarcaPiloto, marcarSnapshotPiloto } from "./snapshot";
 
 export type PlanBResult = { ok: true; initPoint: string } | { ok: false; mensaje: string };
@@ -15,6 +17,7 @@ const MENSAJES = {
     "Ya hay un pago con tarjeta en curso para esta compra. Esperá unos minutos y recargá la página: no pagues de nuevo.",
   ya_pagado: "Esta compra ya está pagada.",
   no_disponible: "El pago con Mercado Pago no está disponible para esta compra.",
+  solo_tarjeta: "En este álbum el pago es con tarjeta. Recargá la página para completarlo.",
   no_es_piloto: "No encontramos esta compra. Volvé al álbum para empezar de nuevo.",
   error: "No pudimos abrir Mercado Pago. Probá de nuevo en unos minutos o pagá con tarjeta.",
 } as const;
@@ -37,8 +40,8 @@ export async function pasarPedidoACheckoutPro(input: { pedidoId: number }): Prom
   // Con la tarjeta disponible, el plan B depende de su interruptor; con el piloto apagado es la
   // única salida de los pedidos que quedaron con la marca.
   // Un pedido que ya eligió Mercado Pago (con o sin reparto) siempre puede continuar.
-  const config = resolvePilotoConfig();
-  const previo = await prisma.order.findUnique({ where: { id: pedidoId }, select: { pricingSnapshot: true } });
+  const config = await cargarConfigPiloto();
+  const previo = await prisma.order.findUnique({ where: { id: pedidoId }, select: { pricingSnapshot: true, albumId: true } });
   const estadoPrevio = previo ? leerMarcaPiloto(previo.pricingSnapshot)?.estado : null;
   if (
     config.enabled &&
@@ -48,6 +51,15 @@ export async function pasarPedidoACheckoutPro(input: { pedidoId: number }): Prom
     estadoPrevio !== "CHECKOUT_SPLIT"
   ) {
     return { ok: false, mensaje: MENSAJES.no_disponible };
+  }
+
+  // Álbum de agencia: sin reparto, este cobro iría entero a la agencia (la página ya no lo ofrece;
+  // esto cubre una pestaña vieja). Quien ya eligió Mercado Pago puede terminar de pagar.
+  if (previo && estadoPrevio === "PENDIENTE") {
+    const agencia = await findAgencyAlbumGate(previo.albumId);
+    if (ocultarMercadoPagoEnAgencia({ config, agenciaOwnerUserId: agencia?.ownerUserId ?? null })) {
+      return { ok: false, mensaje: MENSAJES.solo_tarjeta };
+    }
   }
 
   // Primero, el Checkout Pro con reparto (si está encendido, o si ya hay una orden con reparto).
