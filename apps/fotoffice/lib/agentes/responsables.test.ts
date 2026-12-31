@@ -40,13 +40,14 @@ beforeEach(() => {
 });
 
 describe("leerResponsables y responsableDe", () => {
-  it("sin filas devuelve los cinco agentes sin persona y con el plazo por omisión", async () => {
+  it("sin filas devuelve los seis agentes sin persona y con el plazo por omisión", async () => {
     expect(await leerResponsables(WS)).toEqual([
       { agente: "PERIODISTA", userId: null, plazoHoras: 24 },
       { agente: "VENDEDOR", userId: null, plazoHoras: 48 },
       { agente: "SALUDOS", userId: null, plazoHoras: null },
       { agente: "COBRANZAS", userId: null, plazoHoras: 48 },
       { agente: "SEGUIMIENTO", userId: null, plazoHoras: 48 },
+      { agente: "STOCK", userId: null, plazoHoras: 48 },
     ]);
   });
 
