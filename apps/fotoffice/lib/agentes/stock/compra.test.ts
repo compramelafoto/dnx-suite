@@ -110,6 +110,16 @@ describe("cantidadSugerida", () => {
     expect(cantidadSugerida(i, false)).toBe(50);
   });
 
+  it("si 2 meses no llegan al mínimo, completa el mínimo", () => {
+    expect(cantidadSugerida(item({ stockQty: 5, minStockQty: 10, consumo28: 3 }), false)).toBe(5);
+  });
+
+  it("el tope no recorta por debajo del mínimo", () => {
+    // 1 por día: tope 90, pero para llegar a 200 faltan 195, en unidades de 50.
+    const i = item({ stockQty: 5, minStockQty: 200, consumo28: 28, unidadesPorCompra: 50 });
+    expect(cantidadSugerida(i, false)).toBe(200);
+  });
+
   it("sin consumo y con AGOTADO: una unidad de compra", () => {
     const sobres = item({ stockQty: 0, unidadesPorCompra: 100, faltanteAbierto: "AGOTADO" });
     expect(cantidadSugerida(sobres, false)).toBe(100);

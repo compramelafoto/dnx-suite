@@ -88,23 +88,24 @@ export function cantidadSugerida(i: ItemCompra, conEstacionalidad: boolean): num
   const unidad = i.unidadesPorCompra && i.unidadesPorCompra > 0 ? i.unidadesPorCompra : 1;
   const haciaArriba = (n: number) => Math.ceil(n / unidad - EPSILON) * unidad;
 
+  // Lo que falta para el mínimo: la sugerencia nunca deja al producto por debajo.
+  const paraElMinimo = i.minStockQty === null ? 0 : Math.max(0, i.minStockQty - i.stockQty);
+
   if (i.consumo28 > 0) {
     const gasto = (dias: number) =>
       (dias * i.consumo28 * factorEstacional(i, conEstacionalidad)) / DIAS_DE_CONSUMO;
-    const base = Math.ceil(gasto(DIAS_A_CUBRIR) - i.stockQty - EPSILON);
+    const base = Math.max(Math.ceil(gasto(DIAS_A_CUBRIR) - i.stockQty - EPSILON), paraElMinimo);
     if (base > 0) {
       const redondeada = haciaArriba(base);
       const tope = gasto(DIAS_TOPE);
       if (redondeada <= tope + EPSILON) return redondeada;
-      return Math.max(Math.floor(tope / unidad + EPSILON) * unidad, unidad);
+      // El tope recorta, pero no por debajo del mínimo ni de una unidad de compra.
+      return Math.max(Math.floor(tope / unidad + EPSILON) * unidad, haciaArriba(paraElMinimo), unidad);
     }
   }
 
   // Sin consumo, o con los dos meses ya cubiertos: completar el mínimo, o una unidad de compra.
-  if (i.minStockQty !== null && i.stockQty < i.minStockQty) {
-    return haciaArriba(i.minStockQty - i.stockQty);
-  }
-  return unidad;
+  return paraElMinimo > 0 ? haciaArriba(paraElMinimo) : unidad;
 }
 
 function fraseEstacional(factor: number): string {
