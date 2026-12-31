@@ -4,7 +4,16 @@ import { puedeEnContexto } from "@/lib/access/policy";
 import { normalizarRol } from "@/lib/access/roles";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { findOrCreateClient } from "@/lib/clients/find-or-create";
-import { consultaAbiertaDelCliente, ponerDuenaEn, puedeSerDuena, sacarDuenaDelCliente } from "@/lib/consultas/duena";
+import {
+  bloquearConsulta,
+  consultaAbiertaDelCliente,
+  duenaDe,
+  MENSAJES_DUENA,
+  nombreDePersona,
+  ponerDuenaEn,
+  puedeSerDuena,
+  sacarDuenaDelCliente,
+} from "@/lib/consultas/duena";
 import { MENSAJES_BANDEJA, puedeOperarBandeja, puedeVerBandeja, type CtxBandeja } from "./acceso";
 import { leerConexion } from "./conexion";
 import { CANALES, TEXTO_MAXIMO, type Canal } from "./constantes";
@@ -50,6 +59,28 @@ type CamposDeVenta = { motivoPase?: string | null; vendedorUserId?: number | nul
 export type ChatFila = NonNullable<Awaited<ReturnType<Tx["fotofficeWaChat"]["findFirst"]>>> & CamposDeVenta;
 
 const no = (error: string): { ok: false; error: string } => ({ ok: false, error });
+
+/** Se lanza dentro de la transacción para deshacer una toma: la consulta ya es de otra persona. */
+class ConsultaConDuena extends Error {
+  constructor(readonly duenaUserId: number) {
+    super("la consulta ya tiene dueña");
+  }
+}
+
+/** La respuesta para una toma deshecha por tener dueña, o `null` si `e` es otra falla. */
+export async function rechazoPorDuena(e: unknown): Promise<{ ok: false; error: string } | null> {
+  if (!(e instanceof ConsultaConDuena)) return null;
+  return no(MENSAJES_DUENA.yaTiene.replace("<nombre>", await nombreDePersona(e.duenaUserId)));
+}
+
+/** La consulta abierta más reciente del cliente, bloqueada, y si es de otra persona que `userId`. */
+async function consultaDeQuienToma(tx: Tx, workspaceId: string, clientId: string, userId: number): Promise<{ leadId: string | null; otra: number | null }> {
+  const leadId = await consultaAbiertaDelCliente(tx, workspaceId, clientId);
+  if (!leadId) return { leadId: null, otra: null };
+  await bloquearConsulta(tx, workspaceId, leadId);
+  const duena = await duenaDe(tx, workspaceId, leadId);
+  return { leadId, otra: duena !== null && duena !== userId ? duena : null };
+}
 
 export const aEstado = (c: ChatFila): EstadoChat => ({
   estado: c.estado as EstadoChat["estado"],
@@ -119,6 +150,8 @@ async function transicionEn(
       return { ok: true, cambio: true };
     });
   } catch (e) {
+    const rechazo = await rechazoPorDuena(e);
+    if (rechazo) return rechazo;
     console.error("[fotoffice][whatsapp] falló una acción de la bandeja", detalleDeError(e));
     return no(MENSAJES_BANDEJA.fallo);
   }
@@ -216,14 +249,15 @@ export async function puedeQuedarseConLaConsulta(workspaceId: string, chat: { mo
 
 /**
  * Si la regla dejó a `userId` como vendedor/a, los presupuestos abiertos del cliente pasan a su nombre
- * y, con `comoDuena`, queda como dueña de su consulta abierta más reciente.
+ * y, con `comoDuena`, queda como dueña de su consulta abierta más reciente. Si esa consulta ya es de
+ * otra persona, lanza `ConsultaConDuena` y se deshace toda la toma.
  */
 async function asignarSiTomoComoVenta(tx: Tx, workspaceId: string, chat: ChatFila, r: ReglaConAutor, userId: number, comoDuena: boolean): Promise<void> {
   if (r.parche.vendedorUserId !== userId || !chat.clientId) return;
+  const { leadId, otra } = await consultaDeQuienToma(tx, workspaceId, chat.clientId, userId);
+  if (otra !== null) throw new ConsultaConDuena(otra);
   await asignarPresupuestosAbiertos(tx, workspaceId, chat.clientId, userId);
-  if (!comoDuena) return;
-  const leadId = await consultaAbiertaDelCliente(tx, workspaceId, chat.clientId);
-  if (leadId) await ponerDuenaEn(tx, workspaceId, leadId, userId);
+  if (leadId && comoDuena) await ponerDuenaEn(tx, workspaceId, leadId, userId);
 }
 
 /** Dueño o administrador del workspace. */
@@ -268,6 +302,8 @@ export async function rechazoPorConsultaAjena(
  * - Consulta de evento libre en Disponibles: escribirle es tomarla como venta (igual que Tomar).
  * - Consulta de evento tomada de Disponibles por otra persona (sólo llega acá el dueño o un
  *   administrador, ver `consultaAjena`): el mensaje sale, pero no se la saca ni se toca su plazo.
+ * - Libre en Disponibles pero con la consulta a nombre de otra dueña: el dueño o un administrador
+ *   (`manda`) le escriben sin tomarla; a los demás se les rechaza (`ConsultaConDuena`).
  * - Lo demás (también una consulta de evento de la responsable en modo RESPONSABLE): como siempre,
  *   si no era suyo, lo toma.
  * El plazo NO se apaga acá: se apaga recién cuando el envío salió (`apagarPlazoAlEnviar`), así un
@@ -282,10 +318,14 @@ export async function alEscribirDesdePanel(
   ahora: Date,
   /** Lo de `puedeQuedarseConLaConsulta`, mirado antes de abrir la transacción. */
   comoDuena: boolean,
+  /** Quien escribe es el dueño del espacio o un administrador. */
+  manda: boolean,
 ): Promise<{ parche: ParcheChat; apagarPlazo: boolean }> {
   const estado = aEstado(chat);
   let regla: ReglaConAutor;
-  if (esDisponible(estado)) {
+  if (esDisponible(estado) && manda && chat.clientId && (await consultaDeQuienToma(tx, workspaceId, chat.clientId, userId)).otra !== null) {
+    regla = { parche: {} };
+  } else if (esDisponible(estado)) {
     // Libre: no puede fallar por «ya la tomó» (no tiene a nadie asignado).
     const r = reglaTomarComoVenta(estado, userId, nombre, ahora, () => "otra persona");
     regla = "error" in r ? { parche: {} } : r;
@@ -558,7 +598,7 @@ export async function responder(
       const ajena = consultaAjena(ctx, chat, userId);
       if (ajena) return ajena;
       if (!puedeResponderLibre(aEstado(chat), ahora)) return no(chat.canal === "INSTAGRAM" ? MENSAJES_BANDEJA.fueraDeVentanaInstagram : MENSAJES_BANDEJA.fueraDeVentana);
-      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora, comoDuena);
+      const { parche, apagarPlazo } = await alEscribirDesdePanel(tx, ctx.workspaceId, chat, userId, ctx.userLabel, ahora, comoDuena, esDuenoOAdministrador(ctx));
       const m = await tx.fotofficeWaMensaje.create({
         data: {
           workspaceId: ctx.workspaceId, chatId: chat.id, direccion: "SALIENTE", autor: "USUARIO", autorUserId: userId,
@@ -579,6 +619,8 @@ export async function responder(
     if ("repetido" in r) return r.repetido;
     guardado = r;
   } catch (e) {
+    const rechazo = await rechazoPorDuena(e);
+    if (rechazo) return rechazo;
     // Otra petición con el mismo token ganó la carrera: se devuelve su estado, sin enviar.
     if (esChoqueDeUnico(e)) {
       const ganador = await previo(prisma, chatId).catch(() => null);

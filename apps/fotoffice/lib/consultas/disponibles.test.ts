@@ -79,6 +79,17 @@ describe("consultasDisponibles", () => {
   });
 });
 
+describe("consultasDisponibles y las ventas tomadas en la Bandeja", () => {
+  it("no ofrece la consulta de un cliente con una toma activa (ni la cuenta)", async () => {
+    consulta("tomada-en-bandeja");
+    consulta("chat-sin-toma", { clientId: "c2" });
+    B.agregar("fotofficeWaChat", { workspaceId: "w1", waId: "1", clientId: "c1", estado: "HUMANO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: AHORA });
+    B.agregar("fotofficeWaChat", { workspaceId: "w1", waId: "2", clientId: "c2", estado: "HUMANO", asignadoUserId: 997, vendedorUserId: null, tomadoEn: null });
+    expect((await consultasDisponibles("w1", AHORA)).map((c) => c.leadId)).toEqual(["chat-sin-toma"]);
+    expect(await contarDisponibles("w1", AHORA)).toBe(1);
+  });
+});
+
 describe("tomarConsulta", () => {
   it("la deja a nombre de quien la toma, con sus presupuestos", async () => {
     consulta("a");
@@ -130,11 +141,54 @@ describe("tomarConsulta", () => {
     expect(B.datos.fotofficeWaMensaje[0]).toMatchObject({ chatId: "ch1", direccion: "SISTEMA", texto: "Cami tomó la consulta desde Consultas", autorUserId: 995 });
   });
 
+  const toma = (p: Record<string, unknown> = {}) =>
+    B.agregar("fotofficeWaChat", { id: "ch-toma", workspaceId: "w1", waId: "549342", clientId: "c1", estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: AHORA, ...p });
+
+  it("si otra persona tiene la venta tomada en la Bandeja, se rechaza y no cambia nada", async () => {
+    consulta("a");
+    presupuesto("p1", "a");
+    toma();
+    expect(await tomarConsulta(CAMI, "a")).toEqual({ ok: false, error: "Esta consulta ya la tiene Sabi." });
+    expect(duenaDe("a")).toBeNull();
+    expect(fila("fotofficePresupuesto", "p1").vendedorUserId).toBeNull();
+    expect(B.datos.fotofficeWaMensaje).toHaveLength(0);
+  });
+
+  it("quien tiene la toma en la Bandeja sí puede tomar la consulta", async () => {
+    consulta("a");
+    toma();
+    expect(await tomarConsulta(SABI, "a")).toEqual({ ok: true });
+    expect(duenaDe("a")).toBe(997);
+  });
+
+  it("un chat de Instagram en Disponibles también sale de ahí", async () => {
+    consulta("a");
+    B.agregar("fotofficeWaChat", { id: "ig1", workspaceId: "w1", canal: "INSTAGRAM", waId: "178", clientId: "c1", estado: "BOT", motivoPase: "EVENTO", vendedorUserId: null, tomadoEn: null, ultimoMensajeEn: AHORA });
+    expect(await tomarConsulta(CAMI, "a")).toEqual({ ok: true });
+    expect(fila("fotofficeWaChat", "ig1")).toMatchObject({ vendedorUserId: 995, motivoPase: null });
+  });
+
+  it("si la base falla devuelve un error entendible y no lanza", async () => {
+    consulta("a", { vendedoraUserId: null });
+    const original = B.tablas.fotofficeConsulta.updateMany;
+    B.tablas.fotofficeConsulta.updateMany = async () => {
+      throw new Error("sin base");
+    };
+    try {
+      expect(await tomarConsulta(CAMI, "a")).toEqual({ ok: false, error: "No se pudo guardar el cambio. Probá de nuevo." });
+      fila("fotofficeConsulta", "consulta-a").vendedoraUserId = 995;
+      expect(await soltarConsulta(CAMI, "a")).toEqual({ ok: false, error: "No se pudo guardar el cambio. Probá de nuevo." });
+    } finally {
+      B.tablas.fotofficeConsulta.updateMany = original;
+    }
+  });
+
   it("no toca un chat que ya atiende una persona", async () => {
     consulta("a");
-    B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: "w1", waId: "549341", clientId: "c1", estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: AHORA });
+    B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: "w1", waId: "549341", clientId: "c1", estado: "HUMANO", motivoPase: "EVENTO", asignadoUserId: 997, vendedorUserId: 997, tomadoEn: null });
     await tomarConsulta(CAMI, "a");
-    expect(fila("fotofficeWaChat", "ch1")).toMatchObject({ asignadoUserId: 997, vendedorUserId: 997, motivoPase: "EVENTO" });
+    // No sale de la Bandeja; como cualquier chat sin toma, sólo gana la vendedora.
+    expect(fila("fotofficeWaChat", "ch1")).toMatchObject({ asignadoUserId: 997, vendedorUserId: 995, estado: "HUMANO", motivoPase: "EVENTO" });
     expect(B.datos.fotofficeWaMensaje).toHaveLength(0);
   });
 

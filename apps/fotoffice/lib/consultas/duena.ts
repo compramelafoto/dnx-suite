@@ -2,6 +2,7 @@ import "server-only";
 import { prisma, type Prisma } from "@repo/db";
 import { sinPedido } from "@/lib/bandeja/ventas/presupuestos-del-cliente";
 import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
+import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { puedeSerResponsable } from "./ajustes";
 
 /**
@@ -18,8 +19,20 @@ export const MENSAJES_DUENA = {
   yaTiene: "Esta consulta ya la tiene <nombre>.",
   noExiste: "No encontré esa consulta.",
   cerrada: "La consulta ya está cerrada.",
+  fallo: "No se pudo guardar el cambio. Probá de nuevo.",
   noSoltar: "Sólo la dueña de la consulta, el dueño o un administrador pueden soltarla.",
 } as const;
+
+/** El nombre de una persona para los mensajes. */
+export async function nombreDePersona(userId: number): Promise<string> {
+  const u = await prisma.user.findFirst({ where: { id: userId }, select: { id: true, name: true, email: true } }).catch(() => null);
+  return u ? etiquetaDeUsuario(u) : "otra persona";
+}
+
+/** Bloquea la fila de la consulta. Siempre DESPUÉS de los chats (mismo orden en todos lados). */
+export async function bloquearConsulta(tx: Tx, workspaceId: string, leadId: string): Promise<void> {
+  await tx.$executeRaw`SELECT 1 FROM "FotofficeConsulta" WHERE "workspaceId" = ${workspaceId} AND "leadId" = ${leadId} FOR UPDATE`;
+}
 
 async function esDuenoDelEspacio(db: Tx | typeof prisma, workspaceId: string, userId: number): Promise<boolean> {
   const m = await db.workspaceMembership.findFirst({ where: { workspaceId, userId, role: "WORKSPACE_OWNER" }, select: { userId: true } });

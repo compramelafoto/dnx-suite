@@ -801,6 +801,52 @@ describe("consultas de eventos Disponibles", () => {
       expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null });
     });
 
+    describe("la consulta ya tiene otra dueña", () => {
+      const conDuena = async () => {
+        B.agregar("user", { id: 2, name: "Ana" });
+        B.datos.fotofficeConsulta.find((c) => c.leadId === "nueva")!.vendedoraUserId = 2;
+        return disponible({ clientId: "c1" });
+      };
+      const sinCambios = (antes: unknown) => {
+        expect(chats()[0]).toEqual(antes);
+        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null, ownerUserId: 9 });
+        expect(duenas()).toEqual({ vieja: null, nueva: 2 });
+        expect(mensajes()).toHaveLength(0);
+      };
+      const rechazo = { ok: false, error: "Esta consulta ya la tiene Ana." };
+
+      it("tomar se rechaza y no cambia nada", async () => {
+        const { id } = await conDuena();
+        const antes = { ...chats()[0] };
+        expect(await A.tomar(CAMI, id, deps)).toEqual(rechazo);
+        sinCambios(antes);
+      });
+
+      it("tampoco se la queda respondiendo: no sale el mensaje", async () => {
+        const { id } = await conDuena();
+        const antes = { ...chats()[0] };
+        const enviar = vi.fn();
+        expect(await A.responder(CAMI, id, "Hola", "tok-x1", { ...deps, enviar })).toEqual(rechazo);
+        expect(enviar).not.toHaveBeenCalled();
+        sinCambios(antes);
+      });
+
+      it("el dueño del espacio le puede escribir, sin tomarla", async () => {
+        const { id } = await conDuena();
+        expect(await A.responder(DUENO, id, "Te ayudo", "tok-x2", deps)).toMatchObject({ ok: true });
+        expect(chats()[0]).toMatchObject({ asignadoUserId: null, motivoPase: "EVENTO" });
+        expect(presupuestos()[0]).toMatchObject({ vendedorUserId: null });
+        expect(duenas()).toEqual({ vieja: null, nueva: 2 });
+      });
+
+      it("la dueña sí puede tomar su chat", async () => {
+        const { id } = await conDuena();
+        B.datos.fotofficeConsulta.find((c) => c.leadId === "nueva")!.vendedoraUserId = 5;
+        expect(await A.tomar(CAMI, id, deps)).toMatchObject({ ok: true });
+        expect(chats()[0]).toMatchObject({ asignadoUserId: 5 });
+      });
+    });
+
     it("soltar no le saca la consulta a otra dueña", async () => {
       const { id } = await disponible({ clientId: "c1" });
       await A.tomar(CAMI, id, deps);

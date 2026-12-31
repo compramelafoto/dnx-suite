@@ -1,13 +1,13 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { normalizarRol } from "@/lib/access/roles";
-import { chatBloqueado, escribirSistema } from "@/lib/bandeja/acciones";
+import { chatBloqueado, escribirSistema, type Tx } from "@/lib/bandeja/acciones";
 import { ESTADOS_CAPTACION } from "@/lib/circuitos/constantes";
-import { etiquetaDeUsuario } from "@/lib/listado/acceso";
+import { OPCIONES_TRANSACCION } from "@/lib/circuitos/recorridos";
 import { numeroDe } from "@/lib/numeracion/asignar";
 import { vencio } from "@/lib/presupuestos/estados";
 import { TIPO_CONSULTA } from "@/lib/service-leads/numero";
-import { duenaDe, MENSAJES_DUENA, ponerDuenaEn, puedeSerDuena } from "./duena";
+import { bloquearConsulta, duenaDe, MENSAJES_DUENA, nombreDePersona, ponerDuenaEn, puedeSerDuena } from "./duena";
 
 /**
  * Las consultas sin dueña («Disponibles» de Consultas) y las acciones para tomarlas y soltarlas.
@@ -38,7 +38,21 @@ async function duenosDelEspacio(workspaceId: string): Promise<number[]> {
   return filas.map((f) => f.userId);
 }
 
-/** Consultas abiertas, de hasta 90 días y sin dueña; la más nueva primero. */
+/**
+ * Ventas tomadas en la Bandeja (`tomadoEn` y quien la tiene es la vendedora): cliente y persona. Las
+ * tomas anteriores a la dueña de la consulta no la dejaron escrita, así que se miran en el chat.
+ */
+async function tomasActivas(db: Tx | typeof prisma, workspaceId: string, clientIds: string[]): Promise<{ clientId: string; userId: number }[]> {
+  const chats = (await db.fotofficeWaChat.findMany({
+    where: { workspaceId, clientId: { in: clientIds }, tomadoEn: { not: null } },
+    select: { clientId: true, asignadoUserId: true, vendedorUserId: true },
+  })) as { clientId: string | null; asignadoUserId: number | null; vendedorUserId: number | null }[];
+  return chats.flatMap((c) =>
+    c.clientId && c.asignadoUserId !== null && c.asignadoUserId === c.vendedorUserId ? [{ clientId: c.clientId, userId: c.asignadoUserId }] : [],
+  );
+}
+
+/** Consultas abiertas, de hasta 90 días, sin dueña y sin venta tomada en la Bandeja; la más nueva primero. */
 async function sinDuena(workspaceId: string, ahora: Date) {
   const duenos = await duenosDelEspacio(workspaceId);
   const consultas = await prisma.fotofficeConsulta.findMany({
@@ -56,8 +70,9 @@ async function sinDuena(workspaceId: string, ahora: Date) {
     select: { id: true, name: true, eventDate: true },
   });
   const porId = new Map(leads.map((l) => [l.id, l]));
+  const tomados = new Set((await tomasActivas(prisma, workspaceId, consultas.map((c) => c.clientId))).map((t) => t.clientId));
   return consultas.flatMap((c) => {
-    const lead = porId.get(c.leadId);
+    const lead = tomados.has(c.clientId) ? undefined : porId.get(c.leadId);
     return lead ? [{ ...c, lead }] : [];
   });
 }
@@ -104,15 +119,10 @@ export async function consultasDisponibles(workspaceId: string, ahora: Date): Pr
   });
 }
 
-async function nombreDe(userId: number): Promise<string> {
-  const u = await prisma.user.findFirst({ where: { id: userId }, select: { id: true, name: true, email: true } });
-  return u ? etiquetaDeUsuario(u) : "otra persona";
-}
-
 /** La dueña para mostrar en la ficha; null si la consulta no tiene. */
 export async function duenaDeLaFicha(workspaceId: string, leadId: string): Promise<{ userId: number; nombre: string } | null> {
   const userId = await duenaDe(prisma, workspaceId, leadId);
-  return userId === null ? null : { userId, nombre: await nombreDe(userId) };
+  return userId === null ? null : { userId, nombre: await nombreDePersona(userId) };
 }
 
 /** La consulta del espacio con su estado, o el mensaje de por qué no se puede tocar. */
@@ -124,63 +134,88 @@ async function consultaAbierta(workspaceId: string, leadId: string): Promise<{ c
   return abierta(lead.status) ? consulta : { error: MENSAJES_DUENA.cerrada };
 }
 
+/** Los chats del cliente, bloqueados y releídos. Siempre ANTES de bloquear la consulta, como la Bandeja. */
+async function chatsBloqueados(tx: Tx, workspaceId: string, clientId: string) {
+  const ids = await tx.fotofficeWaChat.findMany({ where: { workspaceId, clientId }, orderBy: { id: "asc" }, select: { id: true } });
+  const chats = [];
+  for (const { id } of ids) {
+    const chat = await chatBloqueado(tx, workspaceId, id);
+    if (chat) chats.push(chat);
+  }
+  return chats;
+}
+
+/** Corre una acción y convierte cualquier falla en un mensaje entendible. */
+async function sinLanzar(accion: () => Promise<Resultado>): Promise<Resultado> {
+  try {
+    return await accion();
+  } catch (e) {
+    console.error("[fotoffice][consultas] falló una acción sobre la dueña", { error: (e as Error | null)?.name ?? "desconocido" });
+    return no(MENSAJES_DUENA.fallo);
+  }
+}
+
 /**
  * «Me la quedo». Con candado de fila y la escritura condicionada a que siga sin dueña: de dos
- * personas a la vez, una sola se la lleva. Si el chat del cliente estaba en Disponibles de la Bandeja
- * sale de ahí, con la vendedora puesta, sin plazo de 24 h y sin cambiar de estado.
+ * personas a la vez, una sola se la lleva. Si otra persona tiene la venta tomada en la Bandeja, no se
+ * puede. Si el chat del cliente estaba en Disponibles sale de ahí, con la vendedora puesta, sin plazo
+ * de 24 h y sin cambiar de estado.
  */
 export async function tomarConsulta(ctx: Ctx, leadId: string): Promise<Resultado> {
   const { workspaceId, userId } = ctx;
-  if (!(await puedeSerDuena(workspaceId, userId))) return no(MENSAJES_DUENA.noPuede);
-  const consulta = await consultaAbierta(workspaceId, leadId);
-  if ("error" in consulta) return no(consulta.error);
-  const [duenos, nombre] = await Promise.all([duenosDelEspacio(workspaceId), nombreDe(userId)]);
+  return sinLanzar(async () => {
+    if (!(await puedeSerDuena(workspaceId, userId))) return no(MENSAJES_DUENA.noPuede);
+    const consulta = await consultaAbierta(workspaceId, leadId);
+    if ("error" in consulta) return no(consulta.error);
+    const [duenos, nombre] = await Promise.all([duenosDelEspacio(workspaceId), nombreDePersona(userId)]);
 
-  const otra = await prisma.$transaction(async (tx): Promise<number | null> => {
-    await tx.$executeRaw`SELECT 1 FROM "FotofficeConsulta" WHERE "workspaceId" = ${workspaceId} AND "leadId" = ${leadId} FOR UPDATE`;
-    const antes = await duenaDe(tx, workspaceId, leadId);
-    if (antes === userId) return null;
-    if (antes !== null) return antes;
-    const r = await tx.fotofficeConsulta.updateMany({
-      where: { workspaceId, leadId, OR: [{ vendedoraUserId: null }, { vendedoraUserId: { in: duenos } }] },
-      data: { vendedoraUserId: userId },
-    });
-    if (r.count === 0) return (await duenaDe(tx, workspaceId, leadId)) ?? 0;
-    await ponerDuenaEn(tx, workspaceId, leadId, userId);
+    const otra = await prisma.$transaction(async (tx): Promise<number | null> => {
+      const chats = await chatsBloqueados(tx, workspaceId, consulta.clientId);
+      await bloquearConsulta(tx, workspaceId, leadId);
+      const tomada = (await tomasActivas(tx, workspaceId, [consulta.clientId])).find((t) => t.userId !== userId);
+      if (tomada) return tomada.userId;
+      const antes = await duenaDe(tx, workspaceId, leadId);
+      if (antes === userId) return null;
+      if (antes !== null) return antes;
+      const r = await tx.fotofficeConsulta.updateMany({
+        where: { workspaceId, leadId, OR: [{ vendedoraUserId: null }, { vendedoraUserId: { in: duenos } }] },
+        data: { vendedoraUserId: userId },
+      });
+      if (r.count === 0) return (await duenaDe(tx, workspaceId, leadId)) ?? 0;
+      await ponerDuenaEn(tx, workspaceId, leadId, userId);
 
-    const disponibles = await tx.fotofficeWaChat.findMany({
-      where: { workspaceId, clientId: consulta.clientId, canal: "WHATSAPP", motivoPase: "EVENTO", asignadoUserId: null },
-      select: { id: true },
-    });
-    const ahora = new Date();
-    for (const { id } of disponibles) {
-      const chat = await chatBloqueado(tx, workspaceId, id);
-      if (!chat || chat.motivoPase !== "EVENTO" || chat.asignadoUserId !== null) continue;
-      await tx.fotofficeWaChat.update({ where: { id }, data: { vendedorUserId: userId, motivoPase: null } });
-      await escribirSistema(tx, workspaceId, id, `${nombre} tomó la consulta desde Consultas`, ahora, userId);
-    }
-    return null;
+      const ahora = new Date();
+      for (const chat of chats) {
+        if (chat.motivoPase !== "EVENTO" || chat.asignadoUserId !== null) continue;
+        await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: { vendedorUserId: userId, motivoPase: null } });
+        await escribirSistema(tx, workspaceId, chat.id, `${nombre} tomó la consulta desde Consultas`, ahora, userId);
+      }
+      return null;
+    }, OPCIONES_TRANSACCION);
+    if (otra === null) return { ok: true };
+    return no(MENSAJES_DUENA.yaTiene.replace("<nombre>", await nombreDePersona(otra)));
   });
-  if (otra === null) return { ok: true };
-  return no(MENSAJES_DUENA.yaTiene.replace("<nombre>", await nombreDe(otra)));
 }
 
 /** Deja la consulta sin dueña: lo puede hacer la dueña, el dueño del espacio o un administrador. */
 export async function soltarConsulta(ctx: Ctx, leadId: string): Promise<Resultado> {
   const { workspaceId, userId } = ctx;
-  const consulta = await consultaAbierta(workspaceId, leadId);
-  if ("error" in consulta) return no(consulta.error);
-  const miembro = await prisma.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { role: true } });
-  if (!miembro) return no(MENSAJES_DUENA.noSoltar);
-  const rol = normalizarRol(miembro.role);
-  const manda = rol === "OWNER" || rol === "ADMIN";
-  const hecho = await prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT 1 FROM "FotofficeConsulta" WHERE "workspaceId" = ${workspaceId} AND "leadId" = ${leadId} FOR UPDATE`;
-    const duena = await duenaDe(tx, workspaceId, leadId);
-    if (duena === null) return true;
-    if (duena !== userId && !manda) return false;
-    await ponerDuenaEn(tx, workspaceId, leadId, null);
-    return true;
+  return sinLanzar(async () => {
+    const consulta = await consultaAbierta(workspaceId, leadId);
+    if ("error" in consulta) return no(consulta.error);
+    const miembro = await prisma.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { role: true } });
+    if (!miembro) return no(MENSAJES_DUENA.noSoltar);
+    const rol = normalizarRol(miembro.role);
+    const manda = rol === "OWNER" || rol === "ADMIN";
+    const hecho = await prisma.$transaction(async (tx) => {
+      await chatsBloqueados(tx, workspaceId, consulta.clientId);
+      await bloquearConsulta(tx, workspaceId, leadId);
+      const duena = await duenaDe(tx, workspaceId, leadId);
+      if (duena === null) return true;
+      if (duena !== userId && !manda) return false;
+      await ponerDuenaEn(tx, workspaceId, leadId, null);
+      return true;
+    }, OPCIONES_TRANSACCION);
+    return hecho ? { ok: true } : no(MENSAJES_DUENA.noSoltar);
   });
-  return hecho ? { ok: true } : no(MENSAJES_DUENA.noSoltar);
 }

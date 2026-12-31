@@ -200,6 +200,17 @@ describe("marcarDisponible", () => {
     expect(resumir).toHaveBeenCalledTimes(1);
   });
 
+  it("si la consulta abierta del cliente ya tiene dueña no la marca: sólo deja lo pendiente", async () => {
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "NEW" });
+    B.agregar("fotofficeConsulta", { id: "co1", workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 4 });
+    const { chatId } = await escenario({ estado: "BOT", asignadoUserId: null, clientId: "c1" });
+    const resumir = vi.fn(async () => null);
+    await marcarDisponible("w1", chatId, "boda", AHORA, { resumir });
+    expect(chats()[0].motivoPase ?? null).toBeNull();
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["Pendiente para el equipo: boda"]);
+    expect(resumir).not.toHaveBeenCalled();
+  });
+
   it("si mientras tanto la tomó una persona, no la toca", async () => {
     const { chatId } = await escenario({ estado: "HUMANO", asignadoUserId: 4 });
     const resumir = vi.fn(async () => null);

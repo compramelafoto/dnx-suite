@@ -5,6 +5,7 @@ import { aEstado, canalDe, chatBloqueado, enviarPorCanal, escribirSistema, guard
 import { leerConexion } from "../conexion";
 import { MENSAJES_PARA_EL_TURNO, TEXTO_MAXIMO } from "../constantes";
 import { enviarTexto, type ResultadoEnvio } from "../envio";
+import { consultaAbiertaDelCliente, duenaDe } from "@/lib/consultas/duena";
 import { alMarcarDisponible, atiendeElBot, puedeResponderLibre } from "../reglas";
 import { generarResumen } from "../resumen";
 import { truncarSeguro, vistaPreviaDe } from "../vista-previa";
@@ -185,7 +186,16 @@ export async function marcarDisponible(
     if (!chat) return false;
     const r = alMarcarDisponible(aEstado(chat), motivo, ahora);
     if (!r) return false;
-    const nueva = Object.keys(r.parche).length > 0;
+    let nueva = Object.keys(r.parche).length > 0;
+    // Una consulta que ya tiene dueña no va a Disponibles: queda sólo lo pendiente.
+    if (nueva && chat.clientId) {
+      const leadId = await consultaAbiertaDelCliente(tx, workspaceId, chat.clientId);
+      if (leadId && (await duenaDe(tx, workspaceId, leadId)) !== null) {
+        nueva = false;
+        r.parche = {};
+        r.sistema = { texto: `Pendiente para el equipo: ${motivo}` };
+      }
+    }
     if (nueva) await tx.fotofficeWaChat.update({ where: { id: chat.id }, data: r.parche as Prisma.FotofficeWaChatUncheckedUpdateInput });
     if (r.sistema) await escribirSistema(tx, workspaceId, chat.id, truncarSeguro(r.sistema.texto, 300), new Date(ahora.getTime() + 2));
     return nueva;
