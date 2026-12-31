@@ -163,6 +163,14 @@ export function cuotaAtrasada(vence: string, hoy: string): boolean {
  * Atrasadas, hoy y los siete días siguientes. Lo que vence más adelante no entra. Una cuota
  * vencida hace 1 o 2 días sigue en «hoy»: recién al tercer día pasa a atrasadas.
  */
+/**
+ * Cuántas cosas esperan de verdad una respuesta de la persona. La compra aprobada que sólo mira
+ * (Daniel, con la responsable de Stock a cargo) se muestra pero no cuenta.
+ */
+export function cuantasParaAprobar(items: readonly Pick<ItemAprobacion, "compra">[]): number {
+  return items.filter((i) => !i.compra?.soloMirar).length;
+}
+
 export function agrupar(items: readonly ItemMiDia[], hoy: string): GruposMiDia {
   const finDeSemana = sumarDias(hoy, 7);
   const ordenados = [...items].sort((a, b) => a.vence.localeCompare(b.vence) || a.titulo.localeCompare(b.titulo, "es"));

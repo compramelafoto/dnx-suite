@@ -91,8 +91,6 @@ function diaMes(d: Date): string {
 export type DepsSeguirPedidos = { telegram?: DepsTelegramApi };
 export type ResultadoSeguir = { recordados: number; avisados: number; cerrados: number };
 
-const esUnico = (e: unknown) => (e as { code?: unknown } | null)?.code === "P2002";
-
 /**
  * Aplica `renglonesParaRecordar` a lo pedido del espacio, sólo de 8 a 21 (hora argentina). Cada
  * escritura va con `updateMany` sobre el campo todavía vacío (y el estado PEDIDO): dos corridas a
@@ -153,7 +151,8 @@ export async function seguirPedidos(ws: string, ahora: Date, deps: DepsSeguirPed
         } else if (a.tipo === "RECORDAR") {
           if (responsable === null || !f.pedidoEn) continue;
           const pedidoEn = f.pedidoEn;
-          // La marca y la tarea juntas: o quedan las dos o ninguna.
+          // La marca y la tarea juntas: o quedan las dos o ninguna. Lo que evita repetirla es el
+          // `updateMany` sobre `recordadoEn: null` (otra corrida espera el candado de la fila y no escribe nada).
           const hecho = await prisma.$transaction(async (tx) => {
             const u = await tx.fotofficePropuestaCompraRenglon.updateMany({
               where: { id: a.renglonId, estado: "PEDIDO", recordadoEn: null },
@@ -191,9 +190,7 @@ export async function seguirPedidos(ws: string, ahora: Date, deps: DepsSeguirPed
           const m = await mandarMensaje(destino.token, destino.chatId, escaparHtml(avisoPedidoSinLlegar(nombre, diaMes(f.pedidoEn))), null, deps.telegram);
           if (!m.ok) console.error("[stock] Telegram no aceptó el aviso de lo pedido sin llegar", { codigo: m.codigo });
         }
-      } catch (e) {
-        // La tarea ya existía (otra corrida): la marca no quedó, la próxima vuelta no la repite.
-        if (esUnico(e)) continue;
+      } catch {
         console.error("[stock] falló el seguimiento de un renglón pedido", { tipo: a.tipo });
       }
     }

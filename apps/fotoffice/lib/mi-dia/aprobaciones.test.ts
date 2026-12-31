@@ -599,6 +599,9 @@ describe("aprobacionesDe: propuesta de compra (Stock)", () => {
     ]);
     const [deDaniel] = await aprobacionesDe({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA);
     expect(deDaniel!.compra).toMatchObject({ estado: "APROBADA", soloMirar: true });
+    // La ve, pero no le cuenta como «para aprobar» (ni en el número ni en el resumen de Telegram).
+    expect(await contarAprobaciones({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA)).toBe(0);
+    expect(await contarAprobaciones({ workspaceId: WS, userId: SABI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toBe(1);
     expect(await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toEqual([]);
     // No pasa como vencida a Daniel.
     expect(await aprobacionesVencidas(WS, AHORA)).toEqual([]);

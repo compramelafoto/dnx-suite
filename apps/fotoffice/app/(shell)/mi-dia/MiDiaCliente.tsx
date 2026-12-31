@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
 import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
-import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
+import { cuantasParaAprobar, resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
 import { FaltaAlgo } from "./FaltaAlgo";
 import { FichaLateral } from "./FichaLateral";
@@ -221,7 +221,7 @@ export function MiDiaCliente({
           {paraAprobar.length > 0 ? (
             <section aria-labelledby="mi-dia-aprobar" className="overflow-hidden rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)]">
               <h2 id="mi-dia-aprobar" className="px-4 py-3 text-base font-semibold text-[var(--fo-text)]">
-                Para aprobar · {paraAprobar.length}
+                Para aprobar · {cuantasParaAprobar(paraAprobar)}
               </h2>
               <ul>
                 {paraAprobar.map((i) =>

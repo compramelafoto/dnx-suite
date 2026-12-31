@@ -17,7 +17,7 @@ import { fechaParaBase } from "../pedidos/plan";
 import { agentesVigentesEn } from "./ajustes";
 import { estaVencida, venceLaAprobacion } from "./aprobaciones-puro";
 import { nombreDe } from "./nombre";
-import type { ItemAprobacion, RenglonCompraVista } from "./vista";
+import { cuantasParaAprobar, type ItemAprobacion, type RenglonCompraVista } from "./vista";
 
 /**
  * Lo que cada persona tiene «para aprobar»: lo que los agentes propusieron y espera una respuesta.
@@ -481,5 +481,5 @@ export async function aprobacionesVencidas(workspaceId: string, ahora: Date): Pr
 }
 
 export async function contarAprobaciones(d: QuienAprueba, ahora: Date): Promise<number> {
-  return (await aprobacionesDe(d, ahora)).length;
+  return cuantasParaAprobar(await aprobacionesDe(d, ahora));
 }
