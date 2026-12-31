@@ -1,5 +1,6 @@
 "use client";
 
+import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -27,6 +28,8 @@ export function PanelDelCliente({
   puedeCrearContacto,
   nombrePerfil,
   waId,
+  canal = "WHATSAPP",
+  usuarioInstagram = null,
 }: {
   chatId: string;
   cliente: ClienteDelPanel | null;
@@ -36,7 +39,12 @@ export function PanelDelCliente({
   puedeCrearContacto: boolean;
   nombrePerfil: string | null;
   waId: string;
+  /** En Instagram `waId` es el IGSID: no se muestra ni se ofrece crear la ficha con él. */
+  canal?: "WHATSAPP" | "INSTAGRAM";
+  usuarioInstagram?: string | null;
 }) {
+  const instagram = canal === "INSTAGRAM";
+  const contacto = instagram ? (usuarioInstagram ? `Instagram @${usuarioInstagram}` : "Instagram") : `+${waId}`;
   const router = useRouter();
   const idBusqueda = useId();
   const [q, setQ] = useState("");
@@ -87,18 +95,20 @@ export function PanelDelCliente({
       </h2>
       {cliente ? (
         <div className="space-y-1 text-sm">
-          <p className="break-words font-medium text-[var(--fo-text)]">{cliente.nombre}</p>
+          <p className="break-words font-medium text-[var(--fo-text)]">
+            <EnlaceCliente clientId={cliente.id}>{cliente.nombre}</EnlaceCliente>
+          </p>
           <Link href={cliente.href} className="text-[var(--fo-accent-hover)] underline">
             Abrir la ficha
           </Link>
           {cliente.consultas !== null ? <p className="text-[var(--fo-muted)]">Consultas: {cliente.consultas}</p> : null}
-          {cliente.presupuestos !== null ? <p className="text-[var(--fo-muted)]">Presupuestos: {cliente.presupuestos}</p> : null}
+          {cliente.presupuestos !== null ? <p className="text-[var(--fo-muted)]">Cotizaciones: {cliente.presupuestos}</p> : null}
         </div>
       ) : clienteOculto ? (
         <p className="text-sm text-[var(--fo-muted)]">Este chat está vinculado a un cliente, pero no tenés permiso para ver Clientes.</p>
       ) : (
         <p className="text-sm text-[var(--fo-muted)]">
-          {nombrePerfil ? `${nombrePerfil} · ` : ""}+{waId}. Todavía no está vinculado a un cliente.
+          {nombrePerfil ? `${nombrePerfil} · ` : ""}{contacto}. Todavía no está vinculado a un cliente.
         </p>
       )}
 
@@ -151,7 +161,7 @@ export function PanelDelCliente({
           {puedeCrearContacto ? (
           <div>
               <button type="button" className="fo-btn fo-btn-ghost text-sm" disabled={ocupado} onClick={() => correr(() => crearContactoDesdeChatAction(chatId, nombrePerfil ?? undefined))}>
-                Crear contacto con este número
+                {instagram ? "Crear ficha" : "Crear contacto con este número"}
               </button>
             </div>
           ) : null}

@@ -19,6 +19,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/members/carnets": ["credencial", "tarjeta", "identificacion", "imprimir"],
   "/members/disenador": ["diseño", "plantilla", "placas", "editor"],
   "/members/categories": ["profesional", "estudiante", "honorario", "tipos de socio"],
+  "/members/box": ["caja", "cajas", "kit", "materiales", "envio", "envios", "correo", "seguimiento", "beneficio"],
   "/members/cuotas/configuracion": ["valor", "precio", "monto", "vencimiento", "calendario", "aumento"],
 
   // Sorteos
@@ -44,6 +45,7 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/coberturas/colaboradores": ["fotografos", "voluntarios", "habilitados"],
 
   // Cursos
+  "/capacitaciones": ["estudiar", "manual", "curso interno", "entrenamiento", "ventas", "escuchar"],
   "/dashboard/courses": ["capacitacion", "talleres", "clases", "ediciones", "workshop"],
   "/dashboard/mercado-de-cursos": ["reventa", "revender", "otros cursos", "acuerdos"],
   "/dashboard/cobros-de-cursos": ["plata", "comision", "liquidacion", "ganancias"],
@@ -51,20 +53,27 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/courses/teachers": ["profesores", "instructores", "dictan"],
   "/courses/leads": ["alumnos", "anotados", "interesados", "inscriptos"],
   "/evaluaciones": ["notas", "calificaciones", "examenes", "trabajos practicos"],
+  "/registro-docente": ["escuela", "curso", "asistencia", "lista", "notas", "mi escuela", "estudiantes", "trimestre"],
   "/courses/settings": ["ajustes", "moneda", "comision"],
 
   "/ventas/analisis": ["análisis", "analisis", "estadísticas", "horas pico", "mejores días", "más vendidos", "ranking", "informe de ventas"],
   "/ventas/comisiones": ["comisión", "comision", "comisiones", "incentivo", "ganancia del equipo", "vendedora"],
   "/ventas/costos": ["costos", "costo", "margen", "ganancia", "proveedor", "lista de precios", "listas", "la isla", "fotolag", "roman", "redondeo", "actualizar precios"],
   "/foto-carnet": ["foto carnet", "fotocarnet", "recortar", "recorte", "encuadrar", "dni", "pasaporte", "plancha", "4x4", "imprimir"],
+  "/probador/marcos": ["marcos del probador", "modelos de marco", "foto de frente", "vgo", "portarretratos"],
   "/probador": ["probador", "cuadro", "cuadros", "díptico", "diptico", "tríptico", "triptico", "pared", "marco", "paspartú", "living", "galería"],
+  "/recuperacion": ["recuperar", "recuperación", "tarjeta", "tarjetas", "memoria", "sd", "borradas", "formateada", "rescatar", "fotos perdidas"],
+  "/eventos": ["eventos", "inscriptos", "congreso", "entradas", "acreditación", "asistentes", "jornada", "workshop"],
+  "/en-vivo": ["vivo", "en vivo", "transmitir", "transmision", "transmisión", "live", "obs", "streaming", "youtube", "instagram", "tiktok", "grabacion", "clase en vivo"],
   "/polaroid": ["polaroid", "polaroids", "instax", "marco", "textura", "plancha", "imprimir", "foto con texto"],
   "/ventas/impresiones": ["imprimir", "impresion", "cola", "para imprimir", "kodak", "epson", "carnet", "reimprimir"],
   "/fotolibros": ["fotolibro", "fotolibros", "album", "libro", "pliego", "pliegos", "diseñar", "maquetar", "la isla", "roman", "copy express"],
   "/ventas/impresion/configuracion": ["impresoras", "kodak", "epson", "nitidez", "hojas", "tamanos", "papel"],
 
   // Informes
-  "/informes": ["tablero", "resumen", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes": ["tablero", "resumen", "informes", "por cobrar", "por pagar", "saldo", "finanzas", "dinero", "balance"],
+  "/informes/eventos": ["eventos", "por evento", "ingresos", "egresos", "ganancia", "costos", "cobrar", "pagar", "margen", "rentabilidad", "bodas", "quince", "cuanto gane"],
+  "/informes/cronograma": ["cronograma", "calendario de pagos", "cobros", "pagos", "vencimientos", "semana", "a cobrar", "a pagar", "proveedores", "deudas"],
   "/informes/resultados": ["ganancia", "perdida", "ingresos", "costos", "gastos", "rubros", "meses", "balance", "estado de resultados", "devengado", "percibido"],
   "/informes/ventas": ["ventas", "vendido", "facturado", "pedidos", "productos", "clientes", "vendedor", "categoria", "origen", "por producto", "ranking"],
   "/informes/embudo": ["embudo", "consultas", "conversion", "ganadas", "perdidas", "abiertas", "leads", "captacion", "por categoria", "por origen", "cierre"],
@@ -82,17 +91,18 @@ export const NAV_KEYWORDS: Record<string, string[]> = {
   "/agenda": ["calendario", "citas", "reunion", "sesion", "evento", "turno", "semana", "mes", "recordatorio", "cumpleanos", "vencimientos"],
 
   // Consultas (antes Captación)
-  "/dashboard/service-leads/forms": ["presupuesto", "contacto", "formulario"],
-  "/consultas": ["captacion", "bandeja", "tablero", "contactos", "interesados", "consultas", "presupuestos"],
+  "/dashboard/service-leads/forms": ["cotizacion", "presupuesto", "contacto", "formulario"],
+  "/consultas": ["captacion", "bandeja", "tablero", "contactos", "interesados", "consultas", "cotizaciones", "presupuestos"],
   "/presupuestos": ["cotizacion", "cotizar", "precio", "cuanto cobro", "propuesta", "vencidos"],
   "/pedidos": ["pedido", "cobro", "cobrar", "cuotas", "recibo", "saldo", "seña", "sena"],
   "/contratos": ["contrato", "firma", "firmar", "firmado", "firmante", "pdf", "enviar contrato", "papel", "anular"],
   "/galerias": ["galeria", "galerias", "fotos", "seleccion", "elegir", "fotolibro", "subir fotos", "enlace", "cliente elige", "proof", "lightroom"],
-  "/proyectos/en-curso": ["proyecto", "trabajo", "entrega", "entregas", "tablero", "etapas", "tareas", "equipo", "atraso", "suspendido"],
+  "/proyectos/inicio": ["proyecto", "trabajo", "entrega", "entregas", "tablero", "etapas", "tareas", "equipo", "atraso", "suspendido"],
 
   // Presencia pública
   "/website": ["web", "pagina", "sitio", "portal", "home publica", "constructor", "menu"],
   "/website/blog": ["articulos", "notas", "noticias", "publicar", "novedades"],
+  "/website/testimonios": ["opiniones", "resenas", "comentarios", "reseñas", "moderar", "clientes", "alumnos"],
   "/website/dominio": ["dominio propio", "url", "direccion web", "dns"],
 
   // Institución

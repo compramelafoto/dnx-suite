@@ -129,8 +129,8 @@ export function CalculadoraFotolibro({
               <thead className="text-xs text-[var(--fo-muted)]">
                 <tr>
                   <th className="py-1 pr-3 font-semibold">Medida</th>
-                  <th className="py-1 pr-3 font-semibold">Fotos por hoja</th>
-                  <th className="py-1 pr-3 font-semibold">Hojas</th>
+                  <th className="py-1 pr-3 font-semibold">Fotos por pliego</th>
+                  <th className="py-1 pr-3 font-semibold">Pliegos</th>
                   <th className="py-1 font-semibold">Precio</th>
                 </tr>
               </thead>
@@ -165,14 +165,14 @@ export function CalculadoraFotolibro({
           </select>
         </label>
         <label className="fo-field-stack">
-          <span className="fo-label">Hojas {hojasTexto === null && fotos > 0 ? "(sugeridas)" : ""}</span>
+          <span className="fo-label">Pliegos (libro abierto) {hojasTexto === null && fotos > 0 ? "(sugeridas)" : ""}</span>
           <input
             className="fo-input tabular-nums"
             inputMode="numeric"
             value={hojasTexto ?? String(sugeridas)}
             onChange={(e) => setHojasTexto(e.target.value.replace(/\D/g, ""))}
-            aria-label="Cantidad de hojas"
-            title={`1 hoja = 2 páginas. Máximo ${MAXIMO_HOJAS}.`}
+            aria-label="Cantidad de pliegos (libro abierto)"
+            title={`1 pliego = 1 hoja a libro abierto = 2 páginas. Máximo ${MAXIMO_HOJAS}.`}
           />
         </label>
         <label className={`flex items-center gap-2 pt-6 ${cajaPosible ? "" : "opacity-50"}`}>

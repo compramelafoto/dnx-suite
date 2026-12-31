@@ -16,10 +16,14 @@ import { describe, expect, it } from "vitest";
  * `lib/coverages/aislamiento.test.ts` y `lib/coverages/emails.test.ts`).
  */
 describe("el candado del rol sigue en su lugar", () => {
-  const fuente = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), "actions.ts"),
-    "utf8",
-  );
+  const aca = dirname(fileURLToPath(import.meta.url));
+  // Elegir una postulación vive en la acción; invitar directo, en `lib/coverages`, porque también
+  // la usa el conector. Se miran las dos juntas: son todas las formas de asignar gente.
+  const partes = [
+    readFileSync(join(aca, "actions.ts"), "utf8"),
+    readFileSync(join(aca, "../../../../../lib/coverages/invitacion-directa.ts"), "utf8"),
+  ];
+  const fuente = partes.join("\n");
 
   it("existe una función que toma el candado sobre la fila del rol", () => {
     expect(fuente).toMatch(/FOR UPDATE/);
@@ -31,6 +35,12 @@ describe("el candado del rol sigue en su lugar", () => {
     // bloquea, este número deja de coincidir y el test lo dice.
     const llamadas = fuente.match(/await bloquearRol\(tx, /g) ?? [];
     expect(llamadas).toHaveLength(2);
+    // Una en cada archivo, así el candado de uno no puede tapar que falte el del otro.
+    for (const parte of partes) {
+      expect(parte.match(/await bloquearRol\(tx, /g) ?? []).toHaveLength(1);
+      expect(parte.match(/await contarAsignadasVivas\(tx, /g) ?? []).toHaveLength(1);
+      expect(parte.indexOf("await bloquearRol(tx, ")).toBeLessThan(parte.indexOf("await contarAsignadasVivas(tx, "));
+    }
   });
 
   it("en las dos, el candado va antes del recuento de asignaciones vivas", () => {

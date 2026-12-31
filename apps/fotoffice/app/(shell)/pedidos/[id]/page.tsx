@@ -1,4 +1,6 @@
-import { prisma } from "@repo/db";
+import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
+import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
+import { prisma, type Prisma } from "@repo/db";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
@@ -12,8 +14,17 @@ import { EnviarPedido } from "@/components/pedidos/enviar-pedido";
 import { ProyectosDelPedido } from "@/components/pedidos/proyectos-del-pedido";
 import { ContratantesDelPedido } from "@/components/contratos/contratantes-del-pedido";
 import { ContratosDelPedido } from "@/components/contratos/contratos-del-pedido";
+import { TarjetaClf } from "@/components/clf/tarjeta-clf";
+import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
 import { aItemDePedido, ItemsPedido } from "@/components/pedidos/items-pedido";
+import { AgregarAlPedido } from "@/components/pedidos/agregar-al-pedido";
+import { catalogoParaEditor } from "@/lib/presupuestos/editor-datos";
 import { RegistrarCobro } from "@/components/pedidos/registrar-cobro";
+import { MarcarCompletado } from "@/components/pedidos/marcar-completado";
+import { ResumenDelPedido } from "@/components/pedidos/resumen-pedido";
+import { EntraYSale } from "@/components/finanzas/entra-y-sale";
+import { dineroDelEvento } from "@/lib/informes/por-evento";
+import { Desplegable } from "@/components/ficha/desplegable";
 import { TarjetaCitas } from "@/components/agenda/tarjeta-citas";
 import { puedeEnContexto } from "@/lib/access/policy";
 import { citasDeOrigen } from "@/lib/agenda/de-origen";
@@ -28,6 +39,8 @@ import { claseDeColorEtiqueta, fechaHoraBA } from "@/lib/ficha/formato";
 import { puedeGestionarPedidos } from "@/lib/pedidos/acceso";
 import { EmbalajeDelPedido } from "@/components/pedidos/embalaje-del-pedido";
 import { leerEmbalajeDe } from "@/lib/stock/embalaje-servidor";
+import { normalizarRol } from "@/lib/access/roles";
+import { equipoDelWorkspace } from "@/lib/comisiones/servidor";
 import { leerChecklist } from "@/lib/pedidos/checklist";
 import { costosYPagosDelPedido, proveedoresParaCuentas, puedeGestionarCuentas, rubrosDeCosto } from "@/lib/pedidos/cuentas-pagar";
 import { ETIQUETA_ESTADO_CUOTA, ETIQUETA_ESTADO_PEDIDO, ETIQUETA_MEDIO_COBRO, esMedioCobro, type EstadoCuota } from "@/lib/pedidos/constantes";
@@ -38,6 +51,8 @@ import { claseDeEstadoPedido } from "@/lib/pedidos/listado";
 import { requirePedidos } from "@/lib/pedidos/pagina";
 import { ajustePorFormaDePago, fechaCorta, pesosConSigno, pesosPedido } from "@/lib/pedidos/pantalla";
 import { leerPedido } from "@/lib/pedidos/pedidos";
+import { resumenDelPedido } from "@/lib/pedidos/resumen";
+import { trabajosDePedidos } from "@/lib/pedidos/trabajos-lista";
 import { QUOTES_MODULE_KEY } from "@/lib/presupuestos/acceso";
 import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import { puedeGestionarProyectos, puedeVerProyectos } from "@/lib/proyectos/acceso";
@@ -52,9 +67,11 @@ import { decimalArsToMinor } from "@/lib/membership/money";
 import { DigitalizacionDelPedido } from "@/components/digitalizacion/desde-el-trabajo";
 import { DIGITALIZACION_MODULE_KEY } from "@/lib/digitalizacion/constants";
 import { leerAjustes } from "@/lib/digitalizacion/servidor/grabaciones";
+import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { entregaDelPedido, trabajosDeDigitalizacionDelPedido } from "@/lib/digitalizacion/servidor/trabajo";
 import { getModuleLevel } from "@/lib/permissions/module-access";
 import { hasLevel } from "@/lib/permissions/levels";
+import type { ReactNode } from "react";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +88,30 @@ const COLOR_CUOTA: Record<EstadoCuota, string> = {
 type Hito = { clave: string; fecha: string; texto: string };
 
 /**
+ * Un bloque de la ficha: con contenido, una tarjeta con su título; vacío, una línea plegada (como en
+ * la ficha del cliente) para que lo de todos los días quede a la vista.
+ */
+function Bloque({ id, titulo, vacio, detalle, children }: { id: string; titulo: string; vacio: boolean; detalle?: string; children: ReactNode }) {
+  if (vacio) {
+    return (
+      <div id={id}>
+        <Desplegable titulo={titulo} detalle={detalle}>
+          {children}
+        </Desplegable>
+      </div>
+    );
+  }
+  return (
+    <section id={id} aria-labelledby={`${id}-titulo`} className="fo-card space-y-3">
+      <h2 id={`${id}-titulo`} className="text-base font-semibold text-[var(--fo-text)]">
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/**
  * Ficha del pedido (0.3): evento, ítems, plan de cuotas con su estado, cobros con su recibo e
  * historial (los mensajes registrados en el pedido y los cobros). Con "Gestionar": registrar y
  * anular cobros, editar el plan, cambiar el estado y el rubro, copiar el enlace del cliente y
@@ -81,7 +122,20 @@ type Hito = { clave: string; fecha: string; texto: string };
  * quien no lo tiene no le llega ningún costo. Lo mismo "Costos y pagos" (cuentas a pagar, margen
  * previsto y margen real, Entrega B1): sólo se lee y se monta con `detalle.veCostos`.
  */
-export default async function PedidoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PedidoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ vista?: string | string[] }>;
+}) {
+  // Adentro de la ficha del cliente (`?vista=ficha`): sin los botones para volver al listado.
+  // En el panel lateral de la lista (`?vista=panel`): igual que en la ficha del cliente, y todo en
+  // una columna (el panel es angosto aunque la pantalla sea ancha).
+  const vista = await searchParams;
+  const enPanel = esVistaPanel(vista);
+  const enFicha = esVistaFicha(vista);
+  const incrustada = enFicha || enPanel;
   const { user, workspace, ctx } = await requirePedidos("ver");
   const { id } = await params;
   if (!ID_VALIDO.test(id)) notFound();
@@ -89,8 +143,26 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   if (!detalle) notFound();
 
   const gestiona = puedeGestionarPedidos(ctx);
+  // Vendedor/a de la venta de evento: lo ve y lo cambia sólo el dueño o un administrador, y sólo si
+  // las consultas de eventos van a Disponibles o el pedido ya tiene vendedor/a (en modo RESPONSABLE,
+  // elegir uno lo sacaría de la comisión de fotolibros sin darle la de evento). El servidor lo vuelve a exigir.
+  const rolCanonico = normalizarRol(ctx.role);
+  const eligeVendedor = gestiona && (rolCanonico === "OWNER" || rolCanonico === "ADMIN");
+  const [equipoVendedor, vendedorActual, modoEventos] = eligeVendedor
+    ? await Promise.all([
+        equipoDelWorkspace(workspace.id).then((e) => e.map((m) => ({ userId: m.userId, nombre: m.nombre }))),
+        // `vendedorUserId` es columna nueva (cast); la migración tiene que estar aplicada antes del deploy.
+        prisma.fotofficePedido
+          .findFirst({ where: { id: detalle.id, workspaceId: workspace.id }, select: { vendedorUserId: true } as unknown as Prisma.FotofficePedidoSelect })
+          .then((p) => ((p as { vendedorUserId?: number | null } | null)?.vendedorUserId ?? null)),
+        leerAjustesConsultas(workspace.id).then((a) => a.consultasEventos),
+      ])
+    : [null, null, null];
+  const vendedores = equipoVendedor && (modoEventos === "DISPONIBLES" || vendedorActual !== null) ? equipoVendedor : null;
   const cancelado = detalle.estado === "CANCELADO";
   const embalaje = await leerEmbalajeDe(workspace.id, { sourceModule: "pedidos", sourceRef: detalle.id }, prisma);
+  // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
+  const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;
   const hoy = diaEnBuenosAires(new Date());
   const costos = detalle.veCostos ? await costosDelPedido(ctx, detalle) : null;
   const costosYPagos = detalle.veCostos
@@ -136,6 +208,8 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
         gestionaContratos ? listarPlantillas(ctx) : Promise.resolve([]),
       ])
     : [null, []];
+  // Tarjeta "CompraMeLaFoto" (conexión con CLF, etapa 1): el álbum de CLF vinculado al pedido.
+  const vinculoClf = await vinculoParaTarjeta(workspace.id, { pedidoId: detalle.id });
   const [mensajes, comprobantes, envio, rubros] = await Promise.all([
     mensajesDePedido(workspace.id, detalle.id),
     comprobantesDeCobros(workspace.id, detalle.cobros.map((c) => c.id)),
@@ -169,7 +243,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   }));
 
   const hitos: Hito[] = [
-    { clave: "alta", fecha: detalle.createdAt.toISOString(), texto: detalle.presupuestoId ? "Pedido confirmado desde el presupuesto." : "Pedido creado." },
+    { clave: "alta", fecha: detalle.createdAt.toISOString(), texto: detalle.presupuestoId ? "Pedido confirmado desde la cotización." : "Pedido creado." },
     ...detalle.cobros.flatMap((c): Hito[] => [
       { clave: `cobro-${c.id}`, fecha: c.paidAt.toISOString(), texto: `Cobro de ${pesosPedido(c.amountArs)} · recibo N° ${c.receiptNumber}.` },
       ...(c.voidedAt ? [{ clave: `anulado-${c.id}`, fecha: c.voidedAt.toISOString(), texto: `Recibo N° ${c.receiptNumber} anulado.` }] : []),
@@ -191,21 +265,72 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
   const vePresupuesto = detalle.presupuestoId !== null && puedeEnContexto(ctx, "ver", QUOTES_MODULE_KEY);
   const veConsulta = detalle.consultaLeadId !== null && puedeEnContexto(ctx, "ver", SERVICE_LEADS_MODULE_KEY);
 
+  // Resumen de arriba: qué compró, para cuándo, cobrado, lo que falta y el próximo paso.
+  const trabajosMapa = await trabajosDePedidos(ctx, [detalle.id]);
+  const trabajos = trabajosMapa ? (trabajosMapa.get(detalle.id) ?? { abiertos: [], cerrados: 0 }) : null;
+  const resumen = resumenDelPedido(
+    {
+      estado: detalle.estado,
+      eventDate: detalle.eventDate,
+      eventLabel: detalle.eventLabel,
+      presupuestoId: detalle.presupuestoId,
+      items: detalle.items,
+      total: plan.total,
+      cobrado: plan.cobrado,
+      saldo: plan.saldo,
+      vencido: plan.vencido,
+      cuotas: plan.cuotas,
+    },
+    trabajos,
+    hoy,
+  );
+  const fechaDeEntrega = resumen.etiquetaFecha === "Fecha de entrega";
+  // «Entra y sale» (Finanzas › Por evento, el mismo bloque): sólo para quien ve costos. En una
+  // entrega del mostrador sólo si tiene costos cargados (si no, repite el resumen de arriba).
+  const dineroEvento =
+    costosYPagos && (!fechaDeEntrega || costosYPagos.cuentas.length > 0)
+      ? dineroDelEvento(
+          {
+            vendido: plan.total,
+            cobrado: plan.cobrado,
+            cancelado,
+            cuotas: plan.cuotas,
+            cuentas: costosYPagos.cuentas.map((c) => ({
+              id: c.id,
+              concepto: c.concepto,
+              proveedor: c.proveedor,
+              importe: c.importe,
+              vence: c.vence,
+              pagada: c.estado === "PAGADA",
+            })),
+          },
+          hoy,
+        )
+      : null;
+  const sinCitas = citas ? citas.proximas.length + citas.recientes.length === 0 : true;
+
   return (
     <div className="space-y-6">
-      <PageHeader
+      <PageHeader entidad="pedido"
+        nivel={incrustada ? "h2" : "h1"}
         title={`Pedido N° ${detalle.numero}`}
-        description={[detalle.contacto, detalle.eventLabel].filter(Boolean).join(" · ")}
+        description={
+          <>
+            <EnlaceCliente clientId={veContacto ? detalle.clientId : null}>{detalle.contacto}</EnlaceCliente>
+            {detalle.eventLabel ? ` · ${detalle.eventLabel}` : null}
+          </>
+        }
         actions={
           <div className="flex flex-wrap gap-2">
-            {veContacto ? (
+            {/* En la ficha del cliente ya estamos en el contacto; en el panel sirve para ir. */}
+            {veContacto && !enFicha ? (
               <Link href={`/clientes/${encodeURIComponent(detalle.clientId)}`} className="fo-btn fo-btn-secondary text-sm">
                 Ver el contacto
               </Link>
             ) : null}
             {vePresupuesto ? (
               <Link href={`/presupuestos/${encodeURIComponent(detalle.presupuestoId!)}`} className="fo-btn fo-btn-secondary text-sm">
-                Ver el presupuesto
+                Ver la cotización
               </Link>
             ) : null}
             {veConsulta ? (
@@ -213,9 +338,11 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                 Ver la consulta
               </Link>
             ) : null}
-            <Link href="/pedidos" className="fo-btn fo-btn-secondary text-sm">
-              Volver a Pedidos
-            </Link>
+            {incrustada ? null : (
+              <Link href="/pedidos" className="fo-btn fo-btn-secondary text-sm">
+                Volver a Pedidos
+              </Link>
+            )}
           </div>
         }
       />
@@ -228,56 +355,101 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
         ) : null}
       </div>
 
+      <ResumenDelPedido
+        resumen={resumen}
+        columnas={enPanel ? 2 : 4}
+        accion={
+          <span className="flex flex-wrap items-center gap-2">
+            {/* «Registrar cobro» siempre montado acá (con Gestionar): si el cobro salda el pedido,
+                la vista del recibo no desaparece al refrescar la ficha. El botón sólo sale sin
+                cancelar y con saldo. */}
+            {gestiona ? (
+              <RegistrarCobro
+                pedidoId={detalle.id}
+                clientId={detalle.clientId}
+                cuotas={cuotasConSaldo}
+                saldoPedido={plan.saldo}
+                hoy={hoy}
+                puedeAdjuntar={puedeEnContexto(ctx, "operar", CLIENTS_MODULE_KEY)}
+                envio={envio}
+                puedeCobrar={!cancelado && plan.saldo > 0}
+              />
+            ) : null}
+            {resumen.paso.accion === "completar" && gestiona && estadosSiguientes(detalle.estado).includes("COMPLETADO") ? (
+              <MarcarCompletado pedidoId={detalle.id} />
+            ) : null}
+            {resumen.paso.accion === "proyectos" && verProyectos ? (
+              <a href="#proyectos" className="fo-btn fo-btn-secondary text-sm">
+                Ver los proyectos
+              </a>
+            ) : null}
+          </span>
+        }
+      />
+
       {gestiona ? (
-        <div className="flex flex-wrap items-start gap-2">
-          {/* Siempre montado (con Gestionar): si el cobro salda el pedido, la vista del recibo
-              no desaparece al refrescar la ficha. El botón sólo sale sin cancelar y con saldo. */}
-          <RegistrarCobro
-            pedidoId={detalle.id}
-            clientId={detalle.clientId}
-            cuotas={cuotasConSaldo}
-            saldoPedido={plan.saldo}
-            hoy={hoy}
-            puedeAdjuntar={puedeEnContexto(ctx, "operar", CLIENTS_MODULE_KEY)}
-            envio={envio}
-            puedeCobrar={!cancelado && plan.saldo > 0}
-          />
-          <AccionesPedido
-            pedidoId={detalle.id}
-            siguientes={estadosSiguientes(detalle.estado)}
-            rubros={rubros}
-            rubroActual={detalle.incomeCategoryId}
-            cancelado={cancelado}
-          />
-        </div>
+        <AccionesPedido
+          pedidoId={detalle.id}
+          siguientes={estadosSiguientes(detalle.estado)}
+          rubros={rubros}
+          rubroActual={detalle.incomeCategoryId}
+          cancelado={cancelado}
+          vendedores={vendedores}
+          vendedorActual={vendedorActual}
+        />
       ) : null}
       {envio ? <EnviarPedido pedidoId={detalle.id} opciones={envio} /> : null}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      {dineroEvento ? (
+        <Bloque id="entra-y-sale" titulo={fechaDeEntrega ? "Entra y sale" : "Entra y sale del evento"} vacio={false}>
+          <EntraYSale
+            dinero={dineroEvento}
+            angosto={enPanel}
+            pieEntra={
+              plan.cuotas.length > 0 ? (
+                <a href="#plan" className="fo-btn fo-btn-ghost text-xs">
+                  Ver el plan de cuotas
+                </a>
+              ) : null
+            }
+            pieSale={
+              <a href="#costos" className="fo-btn fo-btn-ghost text-xs">
+                {gestionaCuentas && !cancelado ? "Cargar o pagar costos" : "Ver los costos"}
+              </a>
+            }
+          />
+        </Bloque>
+      ) : null}
+
+      <div className={enPanel ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
         <div className="min-w-0 space-y-4 self-start">
           <section aria-labelledby="evento-titulo" className="fo-card space-y-3">
             <h2 id="evento-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-              Evento y pago
+              {fechaDeEntrega ? "Entrega y pago" : "Evento y pago"}
             </h2>
             <dl className="space-y-2 text-sm">
               <div>
-                <dt className="text-xs text-[var(--fo-muted)]">Fecha del evento</dt>
+                <dt className="text-xs text-[var(--fo-muted)]">{resumen.etiquetaFecha}</dt>
                 <dd>{fechaCorta(detalle.eventDate)}</dd>
               </div>
-              <div>
-                <dt className="text-xs text-[var(--fo-muted)]">Evento</dt>
-                <dd>{detalle.eventLabel || "—"}</dd>
-              </div>
+              {/* En una entrega de mostrador la etiqueta es «Entrega»: no suma nada repetirla. */}
+              {fechaDeEntrega ? null : (
+                <div>
+                  <dt className="text-xs text-[var(--fo-muted)]">Evento</dt>
+                  <dd>{detalle.eventLabel || "—"}</dd>
+                </div>
+              )}
               <div>
                 <dt className="text-xs text-[var(--fo-muted)]">Opción de pago</dt>
-                <dd>
-                  {detalle.paymentOption?.etiqueta ?? "—"}
-                </dd>
+                <dd>{detalle.paymentOption?.etiqueta ?? "—"}</dd>
               </div>
-              <div>
-                <dt className="text-xs text-[var(--fo-muted)]">Rubro de ingreso</dt>
-                <dd>{detalle.rubro ?? "Sin rubro"}</dd>
-              </div>
+              {/* Con Gestionar el rubro se ve (y se cambia) en las acciones de arriba. */}
+              {gestiona ? null : (
+                <div>
+                  <dt className="text-xs text-[var(--fo-muted)]">Rubro de ingreso</dt>
+                  <dd>{detalle.rubro ?? "Sin rubro"}</dd>
+                </div>
+              )}
             </dl>
             <dl className="space-y-1 border-t border-[var(--fo-border)] pt-3 text-sm">
               {ajuste ? (
@@ -313,11 +485,12 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
             </dl>
           </section>
 
+          <Bloque id="cobros" titulo="Cobros y recibos" vacio={cobros.length === 0} detalle="Sin cobros">
+            <CobrosDelPedido pedidoId={detalle.id} cobros={cobros} gestiona={gestiona} envio={envio} />
+          </Bloque>
+
           {fact ? (
-            <section aria-labelledby="facturas-titulo" className="fo-card space-y-3">
-              <h2 id="facturas-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Facturas
-              </h2>
+            <Bloque id="facturas" titulo="Facturas" vacio={facturas.length === 0} detalle="Sin facturas">
               {facturas.length === 0 ? <p className="text-sm text-[var(--fo-muted)]">Todavía no se facturó.</p> : null}
               <ul className="space-y-1 text-sm">
                 {facturas.map((f) => (
@@ -342,22 +515,12 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                   </Link>
                 ) : null}
               </div>
-            </section>
+            </Bloque>
           ) : null}
-
-          <section aria-labelledby="cobros-titulo" className="fo-card space-y-3">
-            <h2 id="cobros-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-              Cobros y recibos
-            </h2>
-            <CobrosDelPedido pedidoId={detalle.id} cobros={cobros} gestiona={gestiona} envio={envio} />
-          </section>
         </div>
 
         <div className="min-w-0 space-y-6">
-          <section aria-labelledby="plan-titulo" className="fo-card space-y-3">
-            <h2 id="plan-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-              Plan de cuotas
-            </h2>
+          <Bloque id="plan" titulo="Plan de cuotas" vacio={plan.cuotas.length === 0 && !(gestiona && !cancelado)} detalle="Sin cuotas">
             {plan.cuotas.length === 0 ? (
               <p className="text-sm text-[var(--fo-muted)]">El pedido no tiene cuotas.</p>
             ) : (
@@ -377,7 +540,9 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                   <tbody>
                     {plan.cuotas.map((c) => (
                       <tr key={c.id} className="border-t border-[var(--fo-border)]">
-                        <td className="py-2 pr-2 tabular-nums">{c.position}</td>
+                        <td className="py-2 pr-2 tabular-nums">
+                          {c.position} de {plan.cuotas.length}
+                        </td>
                         <td className="py-2 pr-2">{fechaCorta(c.dueDate)}</td>
                         <td className="py-2 pr-2 text-right tabular-nums">{pesosPedido(c.amountArs)}</td>
                         <td className="py-2 pr-2 text-right tabular-nums">{pesosPedido(c.imputado)}</td>
@@ -408,41 +573,18 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                 }))}
               />
             ) : null}
-          </section>
+          </Bloque>
 
-          {costosYPagos ? (
-            <section id="costos" aria-labelledby="costos-pagos-titulo" className="fo-card space-y-3">
-              <h2 id="costos-pagos-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Costos y pagos
-              </h2>
-              <CostosYPagos
+          {verProyectos ? (
+            <Bloque id="proyectos" titulo="Proyectos" vacio={proyectos.length === 0 && !gestionaProyectos} detalle="Sin proyectos">
+              <ProyectosDelPedido
                 pedidoId={detalle.id}
-                cuentas={costosYPagos.cuentas}
-                margenes={costosYPagos.margenes}
-                gestiona={gestionaCuentas}
-                puedeAdjuntar={puedeEnContexto(ctx, "operar", CLIENTS_MODULE_KEY)}
-                cancelado={cancelado}
-                proveedores={proveedores}
-                rubros={rubrosCosto}
-                hoy={hoy}
+                proyectos={proyectos}
+                flujos={opcionesProyecto.circuitos}
+                equipo={opcionesProyecto.equipo}
+                puedeAgregar={gestionaProyectos}
               />
-            </section>
-          ) : null}
-
-          <section id="checklist" aria-labelledby="checklist-titulo" className="fo-card space-y-3">
-            <h2 id="checklist-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-              Checklist
-            </h2>
-            <ChecklistDelPedido pedidoId={detalle.id} tareas={tareasVista} plantillas={checklist?.plantillas ?? []} puedeEditar={gestiona && !cancelado} />
-          </section>
-
-          {embalaje.opciones.length > 0 || embalaje.actual.length > 0 ? (
-            <section aria-labelledby="embalaje-titulo" className="fo-card space-y-3">
-              <h2 id="embalaje-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Embalaje
-              </h2>
-              <EmbalajeDelPedido pedidoId={detalle.id} actual={embalaje.actual} opciones={embalaje.opciones} puedeEditar={gestiona && !cancelado} />
-            </section>
+            </Bloque>
           ) : null}
 
           {trabajosDigitalizacion.length > 0 ? (
@@ -455,26 +597,42 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
             />
           ) : null}
 
-          {verProyectos ? (
-            <section id="proyectos" aria-labelledby="proyectos-titulo" className="fo-card space-y-3">
-              <h2 id="proyectos-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Proyectos
-              </h2>
-              <ProyectosDelPedido
+          <ItemsPedido
+            items={detalle.items.map((i) => aItemDePedido(i))}
+            totales={detalle.totals}
+            costos={costos}
+            edicion={catalogoEdicion ? { pedidoId: detalle.id, total: detalle.plan.total, cobrado: detalle.plan.cobrado, catalogo: catalogoEdicion } : null}
+          />
+          {catalogoEdicion ? <AgregarAlPedido pedidoId={detalle.id} numero={detalle.numero} catalogo={catalogoEdicion} /> : null}
+
+          {costosYPagos ? (
+            <Bloque id="costos" titulo="Costos y pagos" vacio={costosYPagos.cuentas.length === 0} detalle="Sin costos cargados">
+              <CostosYPagos
                 pedidoId={detalle.id}
-                proyectos={proyectos}
-                flujos={opcionesProyecto.circuitos}
-                equipo={opcionesProyecto.equipo}
-                puedeAgregar={gestionaProyectos}
+                cuentas={costosYPagos.cuentas}
+                margenes={costosYPagos.margenes}
+                gestiona={gestionaCuentas}
+                puedeAdjuntar={puedeEnContexto(ctx, "operar", CLIENTS_MODULE_KEY)}
+                cancelado={cancelado}
+                proveedores={proveedores}
+                rubros={rubrosCosto}
+                hoy={hoy}
               />
-            </section>
+            </Bloque>
+          ) : null}
+
+          <Bloque id="checklist" titulo="Checklist" vacio={tareasVista.length === 0} detalle="Sin tareas">
+            <ChecklistDelPedido pedidoId={detalle.id} tareas={tareasVista} plantillas={checklist?.plantillas ?? []} puedeEditar={gestiona && !cancelado} />
+          </Bloque>
+
+          {embalaje.opciones.length > 0 || embalaje.actual.length > 0 ? (
+            <Bloque id="embalaje" titulo="Embalaje" vacio={embalaje.actual.length === 0} detalle="Sin embalaje">
+              <EmbalajeDelPedido pedidoId={detalle.id} actual={embalaje.actual} opciones={embalaje.opciones} puedeEditar={gestiona && !cancelado} />
+            </Bloque>
           ) : null}
 
           {contratantes ? (
-            <section id="contratantes" aria-labelledby="contratantes-titulo" className="fo-card space-y-3">
-              <h2 id="contratantes-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Contratantes
-              </h2>
+            <Bloque id="contratantes" titulo="Contratantes" vacio={contratantes.length === 0} detalle="Sin contratantes">
               <ContratantesDelPedido
                 pedidoId={detalle.id}
                 contratantes={contratantes.map((c) => ({
@@ -484,31 +642,39 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                 puedeBuscar={puedeEnContexto(ctx, "ver", CLIENTS_MODULE_KEY)}
                 puedeVerContactos={puedeEnContexto(ctx, "ver", CLIENTS_MODULE_KEY)}
               />
-            </section>
+            </Bloque>
           ) : null}
 
           {contratosDelPedido ? (
-            <section id="contratos" aria-labelledby="contratos-titulo" className="fo-card space-y-3">
-              <h2 id="contratos-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-                Contratos
-              </h2>
+            <Bloque id="contratos" titulo="Contratos" vacio={contratosDelPedido.length === 0} detalle="Sin contratos">
               <ContratosDelPedido
                 pedidoId={detalle.id}
                 contratos={contratosDelPedido}
                 plantillas={plantillasContrato.filter((p) => p.isActive).map((p) => ({ id: p.id, nombre: p.name }))}
                 puedeGenerar={gestionaContratos}
               />
-            </section>
+            </Bloque>
           ) : null}
 
-          {citas ? <TarjetaCitas citas={citas} nueva={`pedido=${encodeURIComponent(detalle.id)}`} vacio="Este pedido todavía no tiene citas." /> : null}
+          {vinculoClf ? (
+            <TarjetaClf destino={{ pedidoId: detalle.id }} vinculo={vinculoClf} puedeEditar={gestiona && !cancelado} sujeto="Este pedido" />
+          ) : (
+            <Desplegable titulo="CompraMeLaFoto" detalle="Sin álbum vinculado">
+              <TarjetaClf destino={{ pedidoId: detalle.id }} vinculo={null} puedeEditar={gestiona && !cancelado} sujeto="Este pedido" />
+            </Desplegable>
+          )}
 
-          <ItemsPedido items={detalle.items.map((i) => aItemDePedido(i))} totales={detalle.totals} costos={costos} />
+          {citas ? (
+            sinCitas ? (
+              <Desplegable titulo="Citas" detalle="Sin citas">
+                <TarjetaCitas citas={citas} nueva={`pedido=${encodeURIComponent(detalle.id)}`} vacio="Este pedido todavía no tiene citas." />
+              </Desplegable>
+            ) : (
+              <TarjetaCitas citas={citas} nueva={`pedido=${encodeURIComponent(detalle.id)}`} vacio="Este pedido todavía no tiene citas." />
+            )
+          ) : null}
 
-          <section aria-labelledby="historial-titulo" className="fo-card space-y-3">
-            <h2 id="historial-titulo" className="text-base font-semibold text-[var(--fo-text)]">
-              Historial
-            </h2>
+          <Desplegable titulo="Historial" detalle={`${historial.length} ${historial.length === 1 ? "movimiento" : "movimientos"}`}>
             <ul className="space-y-4 text-sm">
               {historial.map((e) =>
                 e.tipo === "hito" ? (
@@ -525,7 +691,7 @@ export default async function PedidoPage({ params }: { params: Promise<{ id: str
                 ),
               )}
             </ul>
-          </section>
+          </Desplegable>
         </div>
       </div>
     </div>

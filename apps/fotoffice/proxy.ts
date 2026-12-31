@@ -4,6 +4,13 @@ import { hostWithoutPort } from "@/lib/website/domain/normalize";
 import { decideCustomDomainRoute, isFotofficeHost } from "@/lib/website/domain/routing";
 import { lookupCustomDomain, lookupCustomDomainSlug } from "@/lib/website/domain/proxy-lookup";
 import { rutaInternaInsertada } from "@/lib/service-leads/insertar";
+import { rutaInternaGaleria } from "@/lib/galerias/ruta-interna";
+import { PORTAL_PATHNAME_HEADER } from "@/lib/portal/enlace-de-correo";
+import {
+  SUITE_REFERRAL_COOKIE,
+  buildSuiteReferralSetCookie,
+  suiteReferralCodeToStore,
+} from "@repo/auth/suite-referral";
 
 // Next 16 renombró `middleware.ts` a `proxy.ts`. No carga Prisma: para resolver un dominio
 // propio le pregunta a `/api/dominio-propio` (ver `lib/website/domain/proxy-lookup.ts`).
@@ -28,6 +35,25 @@ const PROTECTED_PREFIXES = [
 const FOTOFFICE_ORIGIN = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || "").trim().replace(/\/+$/, "");
 
 export async function proxy(req: NextRequest) {
+  const response = await routeRequest(req);
+  return withSuiteReferralCookie(req, response);
+}
+
+/**
+ * Referidos de DNX Suite: si la visita trae `?dnx_ref=CODIGO`, se guarda en la cookie `dnx_ref`
+ * para avisarle a CompraMeLaFoto cuando la persona cree su cuenta (`lib/suite-referral/alta.ts`).
+ * Va en TODAS las respuestas —también redirects y rewrites— para no perder el código si la
+ * primera visita rebota a otra dirección. El primer link gana: una cookie válida no se pisa.
+ */
+function withSuiteReferralCookie(req: NextRequest, response: NextResponse): NextResponse {
+  const code = suiteReferralCodeToStore(req.nextUrl, req.cookies.get(SUITE_REFERRAL_COOKIE)?.value);
+  if (code) {
+    response.headers.append("Set-Cookie", buildSuiteReferralSetCookie(code, req.nextUrl.protocol === "https:"));
+  }
+  return response;
+}
+
+async function routeRequest(req: NextRequest): Promise<NextResponse> {
   const host = hostWithoutPort(req.headers.get("x-forwarded-host") ?? req.headers.get("host") ?? "");
 
   if (!isFotofficeHost(host, FOTOFFICE_ORIGIN)) {
@@ -39,6 +65,11 @@ export async function proxy(req: NextRequest) {
   // se dibuja en una ruta sin el encabezado ni el pie del sitio. Ver lib/service-leads/insertar.ts.
   const insertado = rutaInternaInsertada(req.nextUrl.pathname);
   if (insertado) return NextResponse.rewrite(new URL(`${insertado}${req.nextUrl.search}`, req.url));
+
+  // El enlace de una galería (`/w/<slug>/galeria/<token>[/...]`): la página del cliente, también sin
+  // el encabezado ni el pie del sitio. Ver lib/galerias/ruta-interna.ts.
+  const galeria = rutaInternaGaleria(req.nextUrl.pathname);
+  if (galeria) return NextResponse.rewrite(new URL(`${galeria}${req.nextUrl.search}`, req.url));
 
   return protectPanel(req);
 }
@@ -83,7 +114,7 @@ async function handleCustomDomain(req: NextRequest, host: string): Promise<NextR
   }
 }
 
-function protectPanel(req: NextRequest) {
+function protectPanel(req: NextRequest): NextResponse {
   const { pathname } = req.nextUrl;
 
   /*
@@ -107,7 +138,30 @@ function protectPanel(req: NextRequest) {
     return NextResponse.redirect(login);
   }
 
-  return NextResponse.next();
+  return conLaRutaPedida(req, pathname);
+}
+
+/**
+ * Le pasa la dirección pedida a los Server Components, en una cabecera de la petición.
+ *
+ * Un layout de esta versión de Next no recibe la ruta —no hay forma de saber desde
+ * `app/portal/layout.tsx` qué pantalla cuelga de él— y el layout del portal necesita saberlo para
+ * una cosa: no echar en silencio a quien abre uno de los dos enlaces de coberturas que viajan por
+ * correo, y dejar que esa pantalla le explique qué pasó. Ver `lib/portal/enlace-de-correo.ts`.
+ *
+ * Se escribe en TODAS las peticiones protegidas y no sólo en esas dos rutas: una cabecera que
+ * aparece a veces es una trampa para quien la lea desde otro lado más adelante. Y se escribe
+ * siempre desde acá, así que una cabecera con el mismo nombre que venga del navegador queda
+ * pisada antes de llegar a ningún componente.
+ *
+ * `NextResponse.next({ request: { headers } })` y no `NextResponse.next({ headers })`: el primero
+ * agrega la cabecera a la petición que sigue hacia adentro, el segundo se la manda al navegador
+ * (ver `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/proxy.md`).
+ */
+function conLaRutaPedida(req: NextRequest, pathname: string): NextResponse {
+  const headers = new Headers(req.headers);
+  headers.set(PORTAL_PATHNAME_HEADER, pathname);
+  return NextResponse.next({ request: { headers } });
 }
 
 export const config = {

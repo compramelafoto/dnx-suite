@@ -8,10 +8,10 @@ import type { CtxConsultas } from "@/lib/consultas/catalogo";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { editarPortfolio, guardarAcuse, guardarAprobacionTelegram, MENSAJES_AJUSTES_AUTO } from "@/lib/presupuesto-automatico/ajustes";
 import type { CambioPortfolio } from "@/lib/presupuesto-automatico/portfolio-items";
-import { aprobarYEnviar } from "@/lib/presupuesto-automatico/flujo";
+import { codigoDeGrupo, guardarPunto } from "@/lib/puntos/puntos";
 import { guardarAjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas";
 import { subirFotoAlPortfolio } from "@/lib/presupuesto-automatico/portfolio";
-import { avisarPorTelegram, conectarTelegram, desconectarTelegram, MENSAJES_TELEGRAM, nuevoCodigoTelegram } from "@/lib/telegram/conexion";
+import { avisarPorTelegram, cambiarBandejaTelegram, conectarTelegram, desconectarTelegram, MENSAJES_TELEGRAM, nuevoCodigoTelegram } from "@/lib/telegram/conexion";
 
 /** Estado de los formularios de Configuración → Telegram (`useActionState`). Nunca lleva el token. */
 export type EstadoTelegramConfig = { error: string | null; ok?: string };
@@ -65,7 +65,7 @@ export async function desconectarTelegramAction(_prev: EstadoTelegramConfig | un
 export async function probarTelegramAction(_prev: EstadoTelegramConfig | undefined, _fd: FormData): Promise<EstadoTelegramConfig> {
   const ctx = await contexto();
   if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
-  const r = await avisarPorTelegram(ctx.workspaceId, "👋 <b>Prueba de FOTOFFICE.</b> Si ves esto, los avisos de presupuestos te van a llegar acá.", null);
+  const r = await avisarPorTelegram(ctx.workspaceId, "👋 <b>Prueba de FOTOFFICE.</b> Si ves esto, los avisos de cotizaciones te van a llegar acá.", null);
   return r.ok ? { error: null, ok: "Mensaje de prueba enviado: fijate en Telegram." } : { error: `No se pudo mandar el mensaje de prueba (código ${r.codigo}).` };
 }
 
@@ -86,17 +86,6 @@ export async function guardarAcuseAction(_prev: EstadoTelegramConfig | undefined
   if (!r.ok) return { error: r.error };
   revalidatePath(RUTA);
   return { error: null, ok: "Acuse guardado." };
-}
-
-/** "Aprobar y enviar" desde FOTOFFICE (lo mismo que el botón de Telegram, igual de idempotente). */
-export async function aprobarDesdePanelAction(_prev: EstadoTelegramConfig | undefined, fd: FormData): Promise<EstadoTelegramConfig> {
-  const ctx = await contexto();
-  if (!ctx || ctx.userId === null) return { error: MENSAJES_AJUSTES_AUTO.sinPermiso };
-  const id = texto(fd, "aprobacionId");
-  if (!id || id.length > 64) return { error: MENSAJES_AJUSTES_AUTO.datosInvalidos };
-  const r = await aprobarYEnviar(ctx.workspaceId, id, { tipo: "PANEL", userId: ctx.userId });
-  revalidatePath(RUTA);
-  return r.ok ? { error: null, ok: r.texto } : { error: r.texto };
 }
 
 // --- Portfolio de una categoría -------------------------------------------------------------------
@@ -156,4 +145,54 @@ export async function guardarPorHorasAction(_prev: EstadoTelegramConfig | undefi
   if (!r.ok) return { error: r.error };
   revalidatePath(RUTA);
   return { error: null, ok: "Guardado." };
+}
+
+/** Bandeja de WhatsApp: mandar (o no) por Telegram los chats asignados a quien conectó el bot. */
+export async function cambiarBandejaTelegramAction(_prev: EstadoTelegramConfig | undefined, fd: FormData): Promise<EstadoTelegramConfig> {
+  const ctx = await contexto();
+  if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
+  const encendido = texto(fd, "encendido") === "1";
+  const r = await cambiarBandejaTelegram(ctx, encendido);
+  if (!r.ok) return { error: r.error };
+  revalidatePath(RUTA);
+  return { error: null, ok: encendido ? "Listo: te van a llegar los chats de la Bandeja asignados a vos." : "Listo: ya no te llegan los chats de la Bandeja." };
+}
+
+// --- Puntos de recepción --------------------------------------------------------------------------
+
+/** Alta o edición de un punto de recepción (con `id` oculto, edita; sin él, crea). */
+export async function guardarPuntoAction(_prev: EstadoTelegramConfig | undefined, fd: FormData): Promise<EstadoTelegramConfig> {
+  const ctx = await contexto();
+  if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
+  const numero = (v: string | undefined) => (v === undefined || v.trim() === "" ? null : Number(v));
+  const r = await guardarPunto(ctx, {
+    id: texto(fd, "id"),
+    nombre: texto(fd, "nombre"),
+    direccion: texto(fd, "direccion"),
+    localidad: texto(fd, "localidad"),
+    horaDesde: numero(texto(fd, "horaDesde")),
+    horaHasta: numero(texto(fd, "horaHasta")),
+    horaDesdeSabado: numero(texto(fd, "horaDesdeSabado")),
+    horaHastaSabado: numero(texto(fd, "horaHastaSabado")),
+    dias: fd.getAll("dias").map((v) => Number(v)),
+    medios: fd.getAll("medios").filter((v): v is string => typeof v === "string"),
+    responsableUserId: numero(texto(fd, "responsableUserId")),
+    circuitId: texto(fd, "circuitId") ?? null,
+    activo: texto(fd, "activo") === "1",
+  });
+  if (!r.ok) return { error: r.error };
+  revalidatePath(RUTA);
+  return { error: null, ok: "Punto guardado." };
+}
+
+/** Estado de «Vincular grupo»: el enlace que agrega el bot al grupo del punto. */
+export type EstadoVinculoGrupo = EstadoTelegramConfig & { enlace?: string };
+
+export async function vincularGrupoAction(_prev: EstadoVinculoGrupo | undefined, fd: FormData): Promise<EstadoVinculoGrupo> {
+  const ctx = await contexto();
+  if (!ctx) return { error: MENSAJES_TELEGRAM.sinPermiso };
+  const r = await codigoDeGrupo(ctx, texto(fd, "puntoId") ?? "");
+  if (!r.ok) return { error: r.error };
+  revalidatePath(RUTA);
+  return { error: null, enlace: r.enlace };
 }

@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
+import { reportPhotographerSignup } from "@/lib/meta-capi";
 import { prisma } from "@/lib/prisma";
 import { setAuthCookieOnResponse } from "@/lib/auth";
 import { Role, LabApprovalStatus, TokenPurpose } from "@/lib/prisma";
@@ -10,6 +11,8 @@ import { buildVerifyEmail } from "@/emails/templates/auth";
 import { getPostLoginDestination } from "@/lib/auth/post-login-destination";
 import { registrarUltimoIngreso } from "@/lib/auth/registrar-ultimo-ingreso";
 import { decodeGoogleOAuthState } from "@/lib/auth/google-oauth-state";
+import { guardarAtribucionVendedor } from "@/lib/vendedor/atribucion";
+import { guardarOrigenEnUsuario } from "@/lib/origen-campania";
 import { tryCreateReferralAttributionOnSignup } from "@/lib/referral/referral-signup-attribution";
 import { inferReferralProgramForReferredUserRole } from "@/lib/referral/referral-program";
 import {
@@ -144,9 +147,15 @@ export async function GET(req: Request) {
     }
 
     // 3. Buscar usuario existente
-    let user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
-    });
+    // Primero por la cuenta de Google ya vinculada: si la persona cambió su email en CLF,
+    // entrar con Google la sigue llevando a la misma cuenta.
+    let user =
+      (googleId
+        ? await prisma.user.findUnique({ where: { googleId: String(googleId) } })
+        : null) ??
+      (await prisma.user.findUnique({
+        where: { email: email.toLowerCase() },
+      }));
     let isNewUser = false;
 
     if (!user) {
@@ -265,6 +274,13 @@ export async function GET(req: Request) {
       } catch (emailErr) {
         console.error("GOOGLE CALLBACK: error enviando verificación", emailErr);
       }
+
+      await guardarAtribucionVendedor({ req, userId: user.id, rol: String(user.role) });
+      await guardarOrigenEnUsuario({ req, userId: user.id });
+
+      // Campañas de Meta: fotógrafo registrado con Google (sale después de responder).
+      const signedUp = { id: user.id, email: user.email, role: String(user.role) };
+      after(() => reportPhotographerSignup({ user: signedUp, req, method: "google" }));
 
       // Atribución de referido: state OAuth gana; si no, cookie clf_ref (middleware).
       if (user.role === Role.PHOTOGRAPHER || user.role === Role.ORGANIZER) {

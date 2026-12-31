@@ -102,4 +102,84 @@ describe("valoresDelPackExternoDesdePacks", () => {
     assert.match(v["course.mosaic"]!, /Gómez/);
     assert.doesNotMatch(v["course.mosaic"]!, /Pérez/);
   });
+  it("con padrón del curso, el listado es el curso entero y marca al alumno aunque el Excel lo abrevie", () => {
+    const fila = (id: number, nombre: string, apellido: string) => ({
+      id,
+      snapshotFirstName: nombre,
+      snapshotLastName: apellido,
+      mosaicPhotoId: null,
+      mosaicPhotoAspect: null,
+      mosaicPhotoCrop: null,
+      urlDeVista: null,
+    });
+    const v = valoresDelPackExternoDesdePacks({
+      externo: pack("Bessone Julia"),
+      packsDelAlbum: [pack("Bessone Julia"), pack("Comba Felipe")],
+      schoolName: null,
+      schoolLogoUrl: null,
+      buyerName: null,
+      photographerName: null,
+      padronDelCurso: [fila(1, "Julia Ema", "Bessone"), fila(2, "Felipe", "Comba"), fila(3, "Felipe", "L'Abbate Del Zotto")],
+    });
+    const listado = JSON.parse(v["course.studentList"]!) as { g: Array<{ s: Array<{ f: string; l: string; o?: number }> }> };
+    const lista = listado.g[0]!.s;
+    assert.equal(lista.length, 3);
+    assert.deepEqual(
+      lista.filter((a) => a.o === 1).map((a) => `${a.f} ${a.l}`),
+      ["Julia Ema Bessone"],
+    );
+  });
+
+  const filaSimple = (id: number, nombre: string, apellido: string) => ({
+    id,
+    snapshotFirstName: nombre,
+    snapshotLastName: apellido,
+    mosaicPhotoId: null,
+    mosaicPhotoAspect: null,
+    mosaicPhotoCrop: null,
+    urlDeVista: null,
+  });
+
+  it("toma nombre y apellido del padrón, con el nombre primero", () => {
+    const v = valoresDelPackExternoDesdePacks({
+      externo: pack("Carranza Saroli Delfina", "7° Grado A"),
+      packsDelAlbum: [],
+      schoolName: null,
+      schoolLogoUrl: null,
+      buyerName: null,
+      photographerName: null,
+      padronDelCurso: [filaSimple(1, "Delfina", "Carranza Saroli"), filaSimple(2, "Camila", "Bilesio")],
+    });
+    assert.equal(v["student.firstName"], "Delfina");
+    assert.equal(v["student.lastName"], "Carranza Saroli");
+    assert.equal(v["student.fullName"], "Delfina Carranza Saroli");
+    assert.equal(v["student.lastNameFirst"], "Carranza Saroli, Delfina");
+  });
+
+  it("reconoce al alumno aunque el Excel tenga un apellido de más que el padrón", () => {
+    const v = valoresDelPackExternoDesdePacks({
+      externo: pack("Carranza Saroli Delfina", "7° Grado A"),
+      packsDelAlbum: [],
+      schoolName: null,
+      schoolLogoUrl: null,
+      buyerName: null,
+      photographerName: null,
+      padronDelCurso: [filaSimple(1, "Delfina", "Carranza"), filaSimple(2, "Camila", "Bilesio")],
+    });
+    assert.equal(v["student.fullName"], "Delfina Carranza");
+    assert.equal(v["student.firstName"], "Delfina");
+  });
+
+  it("sin padrón, el nombre completo va con el nombre primero", () => {
+    const v = valoresDelPackExternoDesdePacks({
+      externo: pack("Salinas Sofía", "1° Grado A"),
+      packsDelAlbum: [],
+      schoolName: null,
+      schoolLogoUrl: null,
+      buyerName: null,
+      photographerName: null,
+    });
+    assert.equal(v["student.fullName"], "Sofía Salinas");
+    assert.equal(v["student.firstName"], "Sofía");
+  });
 });

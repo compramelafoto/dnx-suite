@@ -16,7 +16,21 @@ export const maxDuration = 300;
  *
  * **Nunca falla por Google.** Si una institución no conectó su cuenta, o el permiso fue
  * revocado, esa institución se saltea con su motivo y las demás siguen.
+ *
+ * **Y nunca se queda sin terminar.** Pasado el presupuesto de tiempo no se empieza otra
+ * institución: la corrida termina sola y contesta cuántas quedaron, en vez de que Vercel corte
+ * la función a los 300 segundos en medio de una escritura. Eso último es lo que pasaba, y tiene
+ * un síntoma engañoso: no hay error en ninguna parte, simplemente las instituciones del final de
+ * la lista no se sincronizan nunca. Las atiende por orden de atraso (ver
+ * `listWorkspacesWithContactSync`), así que la que hoy no entró es la primera de mañana.
  */
+/**
+ * Pasado este tiempo no se empieza otra institución. `maxDuration` es 300 s y una sola
+ * institución grande puede tardar más de dos minutos: el margen es para que la que ya empezó
+ * pueda terminar y para que la respuesta salga.
+ */
+const PRESUPUESTO_MS = 210_000;
+
 function autorizado(request: Request): boolean {
   return isAuthorizedCronRequest({
     authorizationHeader: request.headers.get("authorization"),
@@ -33,7 +47,13 @@ export async function POST(request: Request) {
     const workspaces = await listWorkspacesWithContactSync();
 
     const reportes = [];
+    const inicio = Date.now();
+    let sinAtender = 0;
     for (const workspaceId of workspaces) {
+      if (Date.now() - inicio >= PRESUPUESTO_MS) {
+        sinAtender += 1;
+        continue;
+      }
       try {
         const r = await syncWorkspaceContacts(workspaceId);
         reportes.push({ workspaceId, ...r });
@@ -52,7 +72,7 @@ export async function POST(request: Request) {
     // Un `motivo` (institución que no conectó Google, permiso revocado, etc.)
     // no es falla del cron: es el caso esperado de instituciones sin contactos activados.
     const ok = !reportes.some(r => r.ok === false);
-    return NextResponse.json({ ok, workspaces: reportes.length, reportes });
+    return NextResponse.json({ ok, workspaces: reportes.length, sinAtender, reportes });
   } catch (error) {
     console.error("[fotoffice][contactos] falló la corrida de sincronización", {
       detalle: sanitizeError(error),

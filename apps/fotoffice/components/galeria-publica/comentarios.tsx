@@ -41,7 +41,7 @@ export function PanelComentarios({
       ) : (
         <ul className="min-h-0 space-y-2 overflow-y-auto" aria-label="Comentarios de esta foto">
           {comentarios.map((c) => (
-            <li key={c.id} className={`rounded-lg px-3 py-2 text-sm ${c.autor === "CLIENTE" ? "bg-white/10" : "bg-sky-500/20"}`}>
+            <li key={c.id} className={`border px-3 py-2 text-sm ${c.autor === "CLIENTE" ? "border-[var(--gal-line)] bg-[var(--gal-relleno)]" : "border-[var(--gal-line-fuerte)]"}`}>
               <p className="text-xs opacity-70">
                 {c.autor === "CLIENTE" ? "Vos" : nombreEstudio || "El estudio"} · {c.fecha}
               </p>
@@ -63,15 +63,15 @@ export function PanelComentarios({
             maxLength={MAX_COMENTARIO}
             rows={3}
             placeholder="Escribí lo que quieras contarnos de esta foto"
-            className="w-full rounded-lg border border-white/30 bg-black/40 p-2 text-base text-white placeholder:text-white/50"
+            className="fo-gal-campo w-full p-2 text-base"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs opacity-60">{texto.length}/{MAX_COMENTARIO}</span>
-            <button type="submit" disabled={enviando || texto.trim() === ""} className="fo-btn fo-btn-primary">
+            <button type="submit" disabled={enviando || texto.trim() === ""} className="fo-gal-btn fo-gal-btn-lleno">
               {enviando ? "Enviando…" : "Dejar comentario"}
             </button>
           </div>
-          {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
+          {error ? <p role="alert" className="fo-gal-error-texto text-sm">{error}</p> : null}
         </form>
       ) : null}
     </div>

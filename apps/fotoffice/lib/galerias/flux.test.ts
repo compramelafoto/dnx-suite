@@ -9,6 +9,7 @@ const H = vi.hoisted(() => ({
   galerias: [] as Record<string, unknown>[],
   fotos: [] as Record<string, unknown>[],
   eventos: [] as Record<string, unknown>[],
+  ajustes: null as Record<string, unknown> | null,
   modulo: { encendido: true },
   seq: 0,
   tamano: vi.fn(), leer: vi.fn(), guardar: vi.fn(), borrar: vi.fn(), subida: vi.fn(), variantes: vi.fn(),
@@ -80,6 +81,7 @@ vi.mock("@repo/db", () => {
       findFirst: async ({ where }: { where: Fila }) => filtrar(H.galerias, where)[0] ?? null,
       create: async ({ data }: { data: Fila }) => nuevo(H.galerias, data),
     },
+    fotofficeGaleriaAjustes: { findUnique: async () => H.ajustes },
     fotofficeGaleriaEvento: { create: async ({ data }: { data: Fila }) => nuevo(H.eventos, data) },
     fotofficeGaleriaFoto: {
       findFirst: async ({ where }: { where: Fila }) => filtrar(H.fotos, where)[0] ?? null,
@@ -139,7 +141,7 @@ const req = (path: string, init: { method?: string; body?: unknown; clave?: stri
 const ctxId = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(() => {
-  H.dispositivos = []; H.proyectos = []; H.pedidos = []; H.galerias = []; H.fotos = []; H.eventos = [];
+  H.dispositivos = []; H.proyectos = []; H.pedidos = []; H.galerias = []; H.fotos = []; H.eventos = []; H.ajustes = null;
   H.modulo.encendido = true;
   for (const f of [H.tamano, H.leer, H.guardar, H.borrar, H.subida, H.variantes]) f.mockReset();
   H.subida.mockImplementation(async (k: string) => `https://r2.test/put/${k}`);
@@ -248,6 +250,16 @@ describe("POST galerias", () => {
     const g = H.galerias[0];
     expect(g).toMatchObject({ kind: "ENTREGA", status: "BORRADOR", name: "Entrega boda", workspaceId: WS, proyectoId: "p1", createdByUserId: null });
     expect(H.eventos[0]).toMatchObject({ type: "GALERIA_CREADA", actorUserId: null, data: { tipo: "ENTREGA", dispositivoId } });
+  });
+  it("portada y grilla: las predeterminadas del estudio; sin ajustes guardados, las de fábrica", async () => {
+    await crearGaleria("p1");
+    expect(H.galerias[0]).toMatchObject({ coverStyle: "TAPA", gridStyle: "JUSTIFICADA" });
+    H.ajustes = {
+      defaultMessage: null, defaultSelectionMode: "LIBRE", defaultAllowComments: true, defaultDownloadMode: "VISTA", defaultIncomeCategoryId: null,
+      defaultCoverStyle: "NOCHE", defaultGridStyle: "RELATO",
+    };
+    await crearGaleria("p2");
+    expect(H.galerias[1]).toMatchObject({ proyectoId: "p2", coverStyle: "NOCHE", gridStyle: "RELATO" });
   });
   it("es idempotente: la segunda vez devuelve la misma y usa el nombre del proyecto si no hay nombre", async () => {
     const a = await crearGaleria();

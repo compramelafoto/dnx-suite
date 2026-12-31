@@ -7,6 +7,7 @@ const RESERVED_PHOTOGRAPHER_ROOTS = new Set([
   "cliente",
   "cuenta",
   "dashboard",
+  "equipo",
   "demo-ui",
   "f",
   "fotografo",

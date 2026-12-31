@@ -65,9 +65,9 @@ describe("Configuración → Consultas", () => {
   });
 
   it("aparece en los tres menús de Configuración, sólo con Consultas encendido", () => {
-    const nav = leer("components", "shell", "shell-nav.tsx");
+    const nav = leer("lib", "shell", "items-institucion.ts");
     expect(nav).toContain('"/workspace/configuracion/consultas"');
-    expect(nav.indexOf('"/workspace/configuracion/consultas"')).toBeGreaterThan(nav.indexOf("...(ve(SERVICE_LEADS_MODULE_KEY)", nav.indexOf("const institucion")));
+    expect(nav.indexOf('"/workspace/configuracion/consultas"')).toBeGreaterThan(nav.indexOf("...(ve(SERVICE_LEADS_MODULE_KEY)", nav.indexOf("export function itemsInstitucion")));
     expect(leer("app", "workspace", "layout.tsx")).toContain("<AdminShell");
     const config = leer("app", "workspace", "configuracion", "page.tsx");
     expect(config).toContain('"/workspace/configuracion/consultas"');

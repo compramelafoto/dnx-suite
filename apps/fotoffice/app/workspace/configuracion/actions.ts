@@ -150,6 +150,7 @@ export async function updateWorkspaceSettingsAction(
     formData.get("shortDescription")?.toString()?.replace(/\s+/g, " ").trim() || null;
   const activityType = formData.get("activityType")?.toString()?.trim() || "";
   const logoUrl = formData.get("logoUrl")?.toString()?.trim() || null;
+  const logoDarkUrl = formData.get("logoDarkUrl")?.toString()?.trim() || null;
   const coverImageUrl = formData.get("coverImageUrl")?.toString()?.trim() || null;
   const specialties = formData
     .getAll("specialties")
@@ -198,6 +199,7 @@ export async function updateWorkspaceSettingsAction(
       activityType,
       specialties,
       logoUrl,
+      logoDarkUrl,
       coverImageUrl,
     },
   });

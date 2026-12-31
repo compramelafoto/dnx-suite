@@ -187,6 +187,22 @@ describe("PARTNERS", () => {
     expect(html).toContain("grayscale");
     expect(PartnersBlockView({ config: { ...c, items: [] }, data: publico })).toBeNull();
   });
+  it("sin opciones nuevas queda como antes: tamaño md y sin banner", () => {
+    const c = parse("PARTNERS", { items: [{ id: "1", imageUrl: "https://cdn/x.png", name: "Clog" }], logoSize: "gigante", marquee: "si" });
+    expect(c.logoSize).toBe("md");
+    expect(c.marquee).toBe(false);
+    const html = renderToStaticMarkup(createElement(PartnersBlockView, { config: c, data: publico }));
+    expect(html).not.toContain("wsite-marquee");
+  });
+  it("en banner duplica la tira: la copia queda oculta para lectores de pantalla y sin foco", () => {
+    const c = parse("PARTNERS", { items: [{ id: "1", imageUrl: "https://cdn/x.png", name: "Clog", url: "https://clog.com.ar" }], marquee: true, logoSize: "lg" });
+    const html = renderToStaticMarkup(createElement(PartnersBlockView, { config: c, data: publico }));
+    expect(html).toContain("wsite-marquee-track");
+    expect(html).toContain('aria-hidden="true"');
+    expect(html.match(/alt="Clog"/g)).toHaveLength(1);
+    expect(html).toContain('tabindex="-1"');
+    expect(html).toContain("h-24");
+  });
 });
 
 describe("FEATURES", () => {
@@ -242,5 +258,57 @@ describe("PAYMENT_BUTTON", () => {
     expect(html).toMatch(/\$\s25\.000/);
     expect(html).toContain('href="https://mpago.la/x" target="_blank" rel="noopener noreferrer"');
     expect(PaymentButtonBlockView({ config: parse("PAYMENT_BUTTON", {}), data: publico })).toBeNull();
+  });
+});
+
+describe("CARDS (tarjetas con foto)", () => {
+  it("parsea tolerante y conserva los campos de cada tarjeta", () => {
+    const c = websiteBlockSchema.parse({
+      id: "b1",
+      type: "CARDS",
+      visible: true,
+      order: 0,
+      config: { title: "Cursos", items: [{ id: "1", imageUrl: "https://cdn/x.jpg", badge: "Gratis", title: "Curso", text: "Texto", buttonLabel: "Ver", buttonUrl: "/w/x/cursos/y" }, "roto"] },
+    }).config as Extract<WebsiteBlock, { type: "CARDS" }>["config"];
+    expect(c.intro).toBe("");
+    expect(c.items).toHaveLength(1);
+    expect(c.items[0]).toMatchObject({ badge: "Gratis", buttonUrl: "/w/x/cursos/y" });
+  });
+
+  it("dibuja portada, etiqueta y botón; el enlace inválido no genera botón; sin tarjetas no se dibuja en el sitio", async () => {
+    const { CardsBlockView } = await import("@/components/website/render/blocks/cards-block-view");
+    const base = { title: "", intro: "", items: [] as never[] };
+    const item = { id: "1", imageUrl: "https://cdn/x.jpg", badge: "Próximamente", title: "Inicial", text: "Básico", buttonLabel: "Avisame", buttonUrl: "#avisame" };
+    const html = renderToStaticMarkup(createElement(CardsBlockView, { config: { ...base, items: [item, { ...item, id: "2", buttonUrl: "javascript:alert(1)" }] }, data: publico }));
+    expect(html).toContain('src="https://cdn/x.jpg"');
+    expect(html).toContain("Próximamente");
+    expect(html.match(/href="#avisame"/g)).toHaveLength(1);
+    expect(html).not.toContain("javascript:");
+    expect(renderToStaticMarkup(createElement(CardsBlockView, { config: base, data: publico }))).toBe("");
+  });
+});
+
+describe("cardHref", () => {
+  it("acepta páginas del sitio, anclas y http/https; rechaza lo demás", async () => {
+    const { cardHref } = await import("./blocks-extra");
+    expect(cardHref("/w/dnx/cursos")).toBe("/w/dnx/cursos");
+    expect(cardHref("#avisame")).toBe("#avisame");
+    expect(cardHref("https://ejemplo.com")).toBeTruthy();
+    expect(cardHref("//otro.com")).toBeUndefined();
+    expect(cardHref("javascript:alert(1)")).toBeUndefined();
+    expect(cardHref("")).toBeUndefined();
+  });
+});
+
+describe("CARDS destacadas y encuadre", () => {
+  it("la forma destacada dibuja tarjetas horizontales y el encuadre «arriba» sube la foto", async () => {
+    const { CardsBlockView } = await import("@/components/website/render/blocks/cards-block-view");
+    const item = { id: "1", imageUrl: "https://cdn/x.jpg", badge: "", title: "Curso", text: "", buttonLabel: "Ver", buttonUrl: "/w/x", imagePosition: "top" as const };
+    const html = renderToStaticMarkup(createElement(CardsBlockView, { config: { title: "", intro: "", items: [item], variant: "featured" }, data: publico }));
+    expect(html).toContain("md:flex-row");
+    expect(html).toContain("object-[50%_15%]");
+    const grilla = renderToStaticMarkup(createElement(CardsBlockView, { config: { title: "", intro: "", items: [{ ...item, imagePosition: undefined }] }, data: publico }));
+    expect(grilla).not.toContain("md:flex-row");
+    expect(grilla).toContain("object-center");
   });
 });

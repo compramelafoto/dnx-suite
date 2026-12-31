@@ -3,9 +3,9 @@ import { prisma, type Prisma } from "@repo/db";
 import { puede } from "@/lib/access/policy";
 import { fechaBA } from "@/lib/ficha/formato";
 import { SALIDAS, type Clase, type TipoSujeto } from "./constantes";
-import { esRetroceso, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
+import { esRetroceso, responsableAlEntrar, validarMovimiento, vencimientoDeEtapa, vencimientoDeTarea } from "./calculos";
 import { vencimientoDeTarea as vencimientoPlanificado } from "@/lib/proyectos/fechas";
-import { esEtapaDeEntrega } from "@/lib/proyectos/en-curso-puro";
+import { esEtapaDeEntrega, faseDeEtapa } from "@/lib/proyectos/en-curso-puro";
 import { exigirPedidoPagado } from "@/lib/pedidos/candado-saldo";
 import { adaptadorDe, type Sujeto } from "./sujetos";
 import type { CtxCircuitos } from "./acceso";
@@ -137,6 +137,40 @@ function finDelDiaDe(fecha: string): Date {
 }
 
 /**
+ * Pone a cargo del recorrido a quien corresponde al entrar a `stageId` (ver `responsableAlEntrar`)
+ * y devuelve el recorrido con ese responsable, para que las tareas de la etapa nazcan asignadas a él.
+ */
+async function entrarConResponsable<J extends { id: string; subjectType: string; subjectId: string; ownerUserId: number | null }>(
+  tx: Tx,
+  ctx: CtxCircuitos,
+  j: J,
+  stageId: string,
+): Promise<J> {
+  const { workspaceId } = ctx;
+  const nuevo = await responsableQueLoRecibe(tx, workspaceId, j, stageId);
+  if (nuevo === j.ownerUserId) return j;
+  await tx.fotofficeJourney.updateMany({ where: { id: j.id, workspaceId }, data: { ownerUserId: nuevo } });
+  return { ...j, ownerUserId: nuevo };
+}
+
+/** Quién quedaría a cargo al entrar a esa etapa. Sólo lee. */
+async function responsableQueLoRecibe(
+  tx: Tx,
+  workspaceId: string,
+  j: { subjectType: string; subjectId: string; ownerUserId: number | null },
+  stageId: string,
+): Promise<number | null> {
+  const etapa = await tx.fotofficeStage.findFirst({ where: { id: stageId, circuit: { workspaceId } }, select: { responsableUserId: true } });
+  const deEtapa = etapa?.responsableUserId ?? null;
+  const base = (await adaptadorDe(j.subjectType)?.responsableBase?.(tx, workspaceId, j.subjectId)) ?? null;
+  const candidatos = [deEtapa, base].filter((n): n is number => n !== null);
+  if (candidatos.length === 0) return j.ownerUserId;
+  const miembros = await tx.workspaceMembership.findMany({ where: { workspaceId, userId: { in: candidatos } }, select: { userId: true } });
+  const delEquipo = new Set(miembros.map((m) => m.userId));
+  return responsableAlEntrar({ deEtapa, base, actual: j.ownerUserId, esDelEquipo: (id) => delEquipo.has(id) });
+}
+
+/**
  * Crea como tareas reales las tareas modelo de la etapa en la que se acaba de entrar.
  *
  * `vencimiento` (opcional) reemplaza el cálculo de la fecha de cada tarea a partir de sus días. Si
@@ -152,7 +186,8 @@ async function crearTareasDeEtapa(
   vencimiento?: (dias: number) => Date,
 ): Promise<void> {
   const modelos = await tx.fotofficeStageTaskTemplate.findMany({
-    where: { stageId, stage: { circuit: { workspaceId: ctx.workspaceId } } },
+    // Las ancladas a otra cosa (fecha del evento, aniversario…) las crea «Mi día» (`lib/mi-dia/sincronizar.ts`).
+    where: { stageId, ancla: "ETAPA", stage: { circuit: { workspaceId: ctx.workspaceId } } },
     select: { title: true, days: true, required: true },
     orderBy: { order: "asc" },
   });
@@ -247,7 +282,8 @@ export async function iniciarEnTransaccion(
       createdAt: entrada,
     },
   });
-  if (!opcionesEntrada.sinTareas) await crearTareasDeEtapa(tx, ctx, j, primera.id, ahora);
+  const aCargo = await entrarConResponsable(tx, ctx, j, primera.id);
+  if (!opcionesEntrada.sinTareas) await crearTareasDeEtapa(tx, ctx, aCargo, primera.id, ahora);
   return { journeyId: j.id };
 }
 
@@ -373,7 +409,8 @@ export async function moverEnTransaccion(
     },
   });
   // `sinTareas`: ver `OpcionesDeEntrada` (sólo la importación CSV de consultas).
-  if (!opts.sinTareas) await crearTareasDeEtapa(tx, ctx, j, etapaDestino.id, ahora);
+  const aCargo = await entrarConResponsable(tx, ctx, j, etapaDestino.id);
+  if (!opts.sinTareas) await crearTareasDeEtapa(tx, ctx, aCargo, etapaDestino.id, ahora);
   await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: etapaDestino.leadStatus }, null);
   return { ok: true as const };
 }
@@ -543,7 +580,7 @@ export async function reabrir(
           createdAt: ahora,
         },
       });
-      await crearTareasDeEtapa(tx, ctx, j, destino.id, ahora);
+      await crearTareasDeEtapa(tx, ctx, await entrarConResponsable(tx, ctx, j, destino.id), destino.id, ahora);
       await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: destino.leadStatus }, null);
       return { ok: true as const };
     });
@@ -683,13 +720,57 @@ export async function cambiarDeCircuito(
         createdAt: ahora,
       },
     });
-    await crearTareasDeEtapa(tx, ctx, j, primera.id, ahora);
+    await crearTareasDeEtapa(tx, ctx, await entrarConResponsable(tx, ctx, j, primera.id), primera.id, ahora);
     await adaptadorDe(j.subjectType)?.alCambiarEtapa?.(tx, workspaceId, j.subjectId, { leadStatus: primera.leadStatus }, null);
     return { ok: true as const };
   });
 }
 
-/** El registro que recorre este recorrido del workspace (null si no existe o es ajeno). */
+export type PlanDeMovimiento = {
+  /** Cuándo entró a la etapa actual: va como `esperado` al mover o cerrar. */
+  esperado: Date;
+  actual: { id: string; nombre: string };
+  retroceso: boolean;
+  /** Llega por primera vez a «Listo para retirar»: al moverlo le sale el aviso al cliente. */
+  avisaAlCliente: boolean;
+  /** Obligatorias sin hacer que frenan el movimiento (sólo las saltea quien puede configurar). */
+  pendientes: string[];
+  responsable: { antes: number | null; despues: number | null };
+};
+
+/**
+ * Qué pasaría al mover un recorrido a `destinoId` (o al terminarlo, con `null`), con las reglas de
+ * `mover` y `cerrar` y sin cambiar nada: para mostrarlo antes de pedir el «sí». Quien decide de
+ * verdad sigue siendo el motor, que vuelve a mirar todo al ejecutar.
+ */
+export async function planDeMovimiento(ctx: CtxCircuitos, journeyId: string, destinoId: string | null): Promise<{ ok: true; plan: PlanDeMovimiento } | { ok: false; error: string }> {
+  const { workspaceId } = ctx;
+  return enTransaccion(async (tx) => {
+    const j = await recorridoAbierto(tx, workspaceId, journeyId);
+    const etapas = await tx.fotofficeStage.findMany({
+      where: { circuitId: j.circuitId, circuit: { workspaceId } },
+      select: { id: true, name: true, color: true, order: true, days: true, archivedAt: true, requireTasks: true },
+    });
+    const activas = etapas.filter((e) => e.archivedAt === null);
+    const actual = etapas.find((e) => e.id === j.stageId);
+    const destino = destinoId === null ? null : activas.find((e) => e.id === destinoId);
+    if (destino === undefined) throw new Rechazo(MENSAJES.otroCircuito);
+    if (destino?.id === j.stageId) throw new Rechazo(MENSAJES.mismaEtapa);
+    if (destino === null || esEtapaDeEntrega(destino, activas)) await exigirSaldoCobrado(tx, workspaceId, j);
+    const retroceso = destino !== null && esRetroceso(etapas, j.stageId, destino.id);
+    const esUltima = destino?.order === Math.max(...activas.map((e) => e.order));
+    const plan: PlanDeMovimiento = {
+      esperado: j.enteredStageAt,
+      actual: { id: j.stageId, nombre: actual?.name ?? "sin etapa" },
+      retroceso,
+      avisaAlCliente: j.subjectType === "PROYECTO" && destino !== null && !retroceso && faseDeEtapa({ ...destino, esUltima }) === "LISTO",
+      pendientes: actual?.requireTasks && !retroceso ? await obligatoriasPendientes(tx, workspaceId, j.id, j.stageId) : [],
+      responsable: { antes: j.ownerUserId, despues: destino === null ? j.ownerUserId : await responsableQueLoRecibe(tx, workspaceId, j, destino.id) },
+    };
+    return { ok: true as const, plan };
+  });
+}
+
 /** Si mover el recorrido a `destinoId` es volver a una etapa anterior (o a la misma). */
 export async function esRetrocesoDelRecorrido(workspaceId: string, journeyId: string, destinoId: string): Promise<boolean> {
   const j = await prisma.fotofficeJourney.findFirst({ where: { id: journeyId, workspaceId }, select: { stageId: true, circuitId: true } });
@@ -701,6 +782,7 @@ export async function esRetrocesoDelRecorrido(workspaceId: string, journeyId: st
   return esRetroceso(etapas, j.stageId, destinoId);
 }
 
+/** El registro que recorre este recorrido del workspace (null si no existe o es ajeno). */
 export async function sujetoDeRecorrido(workspaceId: string, journeyId: string): Promise<Sujeto | null> {
   const j = await prisma.fotofficeJourney.findFirst({ where: { id: journeyId, workspaceId }, select: { subjectType: true, subjectId: true } });
   return j ? { tipo: j.subjectType as TipoSujeto, id: j.subjectId } : null;

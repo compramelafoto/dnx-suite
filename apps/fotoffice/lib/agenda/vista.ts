@@ -251,6 +251,7 @@ export async function cargarVistaAgenda(ctx: CtxAgenda, opciones: OpcionesVista)
           where: {
             workspaceId,
             doneAt: null,
+            noAplicaAt: null,
             subjectType: { in: tiposDeTarea },
             dueAt: { gte: rango.desde, lt: rango.hasta },
             journey: { workspaceId, closedAt: null },

@@ -14,6 +14,7 @@ function candidatoElegible(): CandidatoAConvocatoria {
     yaEstaAsignado: false,
     convocatoriaStatus: "PUBLICADA",
     cierreDePostulaciones: null,
+    leCorresponde: true,
   };
 }
 
@@ -78,6 +79,7 @@ describe("puedePostularse", () => {
         yaEstaAsignado: true,
         convocatoriaStatus: "BORRADOR",
         cierreDePostulaciones: new Date("2026-01-01T00:00:00Z"),
+        leCorresponde: false,
       };
     }
 
@@ -133,9 +135,10 @@ describe("puedePostularse", () => {
       expect(r).toEqual({ puede: false, motivo: "Ya te anotaste." });
     });
 
-    it("6) resueltas las cinco, puede postularse", () => {
+    it("6) resuelto lo anterior, aparece que la convocatoria es para otro grupo", () => {
       const r = puedePostularse(
         {
+          ...candidatoConTodoRoto(),
           tienePerfilActivo: true,
           convocatoriaStatus: "PUBLICADA",
           cierreDePostulaciones: null,
@@ -144,7 +147,63 @@ describe("puedePostularse", () => {
         },
         AHORA,
       );
+      expect(r).toEqual({
+        puede: false,
+        motivo: "Esta convocatoria es para otras zonas o especialidades que las de tu perfil.",
+      });
+    });
+
+    it("7) resueltas las seis, puede postularse", () => {
+      const r = puedePostularse(
+        {
+          tienePerfilActivo: true,
+          convocatoriaStatus: "PUBLICADA",
+          cierreDePostulaciones: null,
+          yaEstaAsignado: false,
+          yaSePostulo: false,
+          leCorresponde: true,
+        },
+        AHORA,
+      );
       expect(r).toEqual({ puede: true });
     });
+  });
+});
+
+/**
+ * El orden entre «ya estás en el equipo» / «ya te anotaste» y «no te corresponde» no es un
+ * detalle de estilo: una invitación directa puede caer fuera del filtro de la convocatoria —se
+ * invita a dedo justamente a quien no entra en la regla general— y esa persona tiene que poder
+ * abrir su convocatoria y leer que ya está en el equipo, no que no es para ella.
+ */
+describe("una invitación directa sobrevive al filtro de visibilidad", () => {
+  it("quien ya está asignada lee eso, aunque la convocatoria no le corresponda", () => {
+    const r = puedePostularse(
+      {
+        tienePerfilActivo: true,
+        convocatoriaStatus: "PUBLICADA",
+        cierreDePostulaciones: null,
+        yaEstaAsignado: true,
+        yaSePostulo: false,
+        leCorresponde: false,
+      },
+      AHORA,
+    );
+    expect(r).toEqual({ puede: false, motivo: "Ya estás en el equipo de esta cobertura." });
+  });
+
+  it("quien ya se anotó lee eso, aunque la convocatoria no le corresponda", () => {
+    const r = puedePostularse(
+      {
+        tienePerfilActivo: true,
+        convocatoriaStatus: "PUBLICADA",
+        cierreDePostulaciones: null,
+        yaEstaAsignado: false,
+        yaSePostulo: true,
+        leCorresponde: false,
+      },
+      AHORA,
+    );
+    expect(r).toEqual({ puede: false, motivo: "Ya te anotaste." });
   });
 });

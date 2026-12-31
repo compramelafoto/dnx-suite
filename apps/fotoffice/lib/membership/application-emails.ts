@@ -160,14 +160,38 @@ export function buildApplicationApprovedEmail(input: {
   totalLabel: string;
   /** Cuántas cuotas de ingreso se generaron. */
   duesCount: number;
-  /** Fecha límite, legible. */
-  deadlineLabel: string;
+  /** Fecha límite, legible. `null` si no hay nada que pagar. */
+  deadlineLabel: string | null;
   /** Si además pagó la credencial impresa al asociarse. */
   includesPrintedCard: boolean;
   /** Plazo del enlace de activación, en palabras. */
   activationTtlLabel: string;
   signature: RenderedEmailSignature | null;
 }): EmailBody {
+  /*
+   * Sin cuotas y sin credencial impresa el ingreso ya terminó: no quedó un solo cargo.
+   *
+   * Es el caso de una institución gratuita (Foto Positiva: voluntarios, sin cuota). Mandarle
+   * el correo de siempre le pediría pagar "$0 en total" antes de una fecha límite que no
+   * existe, y la haría creer que le falta un paso cuando ya está adentro.
+   */
+  if (input.duesCount === 0 && !input.includesPrintedCard) {
+    return compose({
+      subject: `Tu solicitud fue aprobada — ${input.institution}`,
+      greetingName: input.firstName,
+      paragraphs: [
+        `${input.institution} aprobó tu solicitud. Tu número es el ${input.memberNumber}.`,
+        "No tenés nada que abonar: ya estás adentro.",
+        "Activá tu cuenta con el botón de acá abajo y vas a poder entrar a tu portal.",
+      ],
+      cta: { label: "Activar mi cuenta", url: input.activationUrl },
+      notes: [
+        `El enlace vence en ${input.activationTtlLabel}. Si se te pasa, escribinos y te mandamos uno nuevo.`,
+      ],
+      signature: input.signature,
+    });
+  }
+
   const cuotas =
     input.duesCount === 1 ? "tu primera cuota" : `tus primeras ${input.duesCount} cuotas`;
   const detalle = input.includesPrintedCard
@@ -203,7 +227,8 @@ export function buildSelfEnrollmentAccessEmail(input: {
   /** "VIP", o la palabra de la institución si no hay categoría. */
   membershipName: string;
   activationUrl: string;
-  totalLabel: string;
+  /** Lo que quedó por pagar, ya formateado. `null` si no hay nada que pagar. */
+  totalLabel: string | null;
   activationTtlLabel: string;
   signature: RenderedEmailSignature | null;
 }): EmailBody {
@@ -213,7 +238,11 @@ export function buildSelfEnrollmentAccessEmail(input: {
     paragraphs: [
       `Gracias por sumarte a ${input.membershipName} de ${input.institution}.`,
       "Con el botón de acá abajo activás tu portal: ahí ves lo que tenés incluido, reservás tus turnos y renovás cuando quieras.",
-      `Si todavía no terminaste el pago de ${input.totalLabel}, también lo podés hacer desde el portal.`,
+      // En una institución gratuita no hay pago pendiente: nombrarlo haría creer que falta un
+      // paso, y además diría "$0".
+      ...(input.totalLabel
+        ? [`Si todavía no terminaste el pago de ${input.totalLabel}, también lo podés hacer desde el portal.`]
+        : []),
     ],
     cta: { label: "Activar mi portal", url: input.activationUrl },
     notes: [`El enlace vence en ${input.activationTtlLabel}. Si se te pasa, escribinos y te mandamos uno nuevo.`],

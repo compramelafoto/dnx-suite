@@ -393,6 +393,55 @@ describe("crear un trabajo del sistema (pagos automáticos)", () => {
   });
 });
 
+describe("circuitoForzado: el flujo del punto de recepción", () => {
+  const items = (...extra: Record<string, unknown>[]) => [item("m0", { productId: "prod-album" }), item("m1", { productId: "prod-cobertura" }), ...extra];
+  const crear = (itemsPedido: unknown[], extra: Record<string, unknown>) =>
+    (B.prisma as unknown as { $transaction: (f: (tx: never) => Promise<unknown>) => Promise<{ creados: number; salteados: string[] }> }).$transaction((tx: never) =>
+      K.crearProyectosDelPedido(tx, DUENO, {
+        pedidoId: "ped-x", clientId: "cli-lead-1", items: itemsPedido, fechaEvento: null, eventLabel: null,
+        numeroPedido: "2026-0009", ownerUserId: 7, confirmadoEn: AHORA, ...extra,
+      }),
+    );
+
+  beforeEach(() => {
+    B.agregar("fotofficeCircuit", { id: "c-lavalle", workspaceId: "ws-1", name: "Lavalle 525", kind: "TRABAJO" });
+    B.agregar("fotofficeStage", { id: "lv1", circuitId: "c-lavalle", name: "Recibido", order: 0, days: 2 });
+  });
+
+  it("un producto con regla al flujo del estudio sale en el flujo del punto", async () => {
+    regla("r1", "prod-album", "ct-album");
+    await crear(items(), { circuitoForzado: "c-lavalle" });
+    expect(delPedido("ped-x").map((p) => p.circuitId)).toEqual(["c-lavalle"]);
+  });
+
+  it("con varias reglas de un mismo ítem abre un solo trabajo y sin el responsable de la regla", async () => {
+    regla("r1", "prod-album", "ct-album", { ownerUserId: 8 });
+    regla("r2", "prod-album", "ct-retoque");
+    await crear(items(), { circuitoForzado: "c-lavalle" });
+    const ps = delPedido("ped-x");
+    expect(ps.map((p) => p.circuitId)).toEqual(["c-lavalle"]);
+    expect(ps[0]!.ownerUserId).toBe(7);
+  });
+
+  it("lo marcado «para retirar» sin regla también abre en el flujo del punto, no en el estándar", async () => {
+    await crear(items(), { circuitoForzado: "c-lavalle", paraRetirar: new Set([0]) });
+    expect(delPedido("ped-x").map((p) => p.circuitId)).toEqual(["c-lavalle"]);
+    expect(B.datos.fotofficeCircuit.find((c) => c.systemKey === "PARA_RETIRAR")).toBeUndefined();
+  });
+
+  it("si el flujo del punto ya no sirve, «para retirar» vuelve al estándar", async () => {
+    await crear(items(), { circuitoForzado: "c-ajeno", paraRetirar: new Set([0]) });
+    const estandar = B.datos.fotofficeCircuit.find((c) => c.systemKey === "PARA_RETIRAR");
+    expect(delPedido("ped-x").map((p) => p.circuitId)).toEqual([estandar!.id]);
+  });
+
+  it("sin circuitoForzado todo sigue igual", async () => {
+    regla("r1", "prod-album", "ct-album");
+    await crear(items(), {});
+    expect(delPedido("ped-x").map((p) => p.circuitId)).toEqual(["ct-album"]);
+  });
+});
+
 describe("trabajos de las líneas «para retirar»", () => {
   const items = (...extra: Record<string, unknown>[]) => [item("m0", { productId: "prod-album" }), item("m1"), ...extra];
   const crear = (itemsPedido: unknown[], paraRetirar?: Set<number>) =>

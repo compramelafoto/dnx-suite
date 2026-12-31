@@ -19,7 +19,7 @@ import { WebsiteMenuOverlay } from "./website-menu-overlay";
  * Server Component: el logo, el botón de login y el marco se dibujan acá, sin JavaScript. Lo que
  * cruza al navegador son los enlaces (necesitan saber la página actual) y el panel que se abre.
  *
- * El botón para entrar ("Ingresar") está siempre, a la derecha de todo: es la puerta de los
+ * El botón para entrar ("Iniciar sesión") está siempre, a la derecha de todo: es la puerta de los
  * socios a su panel. Lleva a `loginHref`, que arma quien llama (en el sitio, la puerta de la
  * institución, `/w/<slug>/entrar`) — nunca a una URL que el usuario escriba: evita convertirlo
  * sin querer en un vector de phishing.
@@ -42,7 +42,7 @@ export function WebsiteHeaderView({
   designPresets: WebsiteDesignPresets;
   /** A dónde lleva el logo. En la vista previa del panel no hay sitio público al que ir. */
   homeHref: string;
-  /** A dónde lleva el botón "Ingresar". En la vista previa del panel, a ningún lado ("#"). */
+  /** A dónde lleva el botón "Iniciar sesión". En la vista previa del panel, a ningún lado ("#"). */
   loginHref: string;
 }) {
   const layout = designPresets.menuLayout;
@@ -55,10 +55,12 @@ export function WebsiteHeaderView({
   const minimal = layout === "topbar" && preset === "minimal";
 
   // Los ítems del menú toman el color de su nivel; sobre la portada (barra transparente), blanco.
-  const colorTexto = overlay ? "#ffffff" : "var(--wsite-menu-color)";
+  // Con la barra transparente, el color sale de `--wsite-header-ink`: blanco sobre el banner, y el del
+  // menú cuando la página no empieza con un banner (ver `REGLA_ENCABEZADO_TRANSPARENTE`).
+  const colorTexto = overlay ? "var(--wsite-header-ink, #ffffff)" : "var(--wsite-menu-color)";
 
   const logo = (
-    <a href={homeHref} className="flex shrink-0 items-center gap-2" style={{ color: overlay ? "#ffffff" : "var(--wsite-text)" }}>
+    <a href={homeHref} className="flex shrink-0 items-center gap-2" style={{ color: overlay ? "var(--wsite-header-logo-ink, #ffffff)" : "var(--wsite-text)" }}>
       {logoUrl ? (
         // En el teléfono se limita al 18% del ancho: un logo de 160 px taparía media pantalla.
         // eslint-disable-next-line @next/next/no-img-element -- el logo vive en R2
@@ -140,10 +142,10 @@ export function WebsiteHeaderView({
   const wrapperStyle = overlay ? undefined : { backgroundColor: "var(--wsite-bg)", borderBottom: floating ? undefined : borde };
 
   return (
-    <header className={wrapperClass} style={wrapperStyle}>
+    <header className={wrapperClass} style={wrapperStyle} data-header-transparente={overlay ? "" : undefined}>
       <div className={`mx-auto flex max-w-6xl items-center gap-4 px-6 py-4 ${centered ? "flex-col text-center" : "justify-between"}`}>
         {logo}
-        <div data-sitio-menu className={`flex items-center gap-4 ${centered ? "flex-col" : ""}`}>
+        <div data-sitio-menu className={`flex items-center gap-4 ${centered ? "flex-col" : "min-w-0 flex-1 justify-end"}`}>
           <WebsiteHeaderNavClient navItems={navItems} colorTexto={colorTexto} minimal={minimal} centered={centered} />
           {botonLogin}
           <WebsiteMenuOverlay navItems={navItems} variant="drawer" side={side} colorTexto={colorTexto} triggerClassName="@3xl:hidden" />

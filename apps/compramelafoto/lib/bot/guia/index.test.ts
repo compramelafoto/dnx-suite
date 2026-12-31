@@ -38,6 +38,35 @@ describe("buildSystemGuide", () => {
     expect(g).not.toMatch(/descarga gratuita/i);
     expect(g).not.toMatch(/selfie escolar/i);
   });
+  it("para imprimir manda a los dos paneles, no a descargar cada pedido", () => {
+    const g = buildSystemGuide();
+    expect(g).toContain("## Mandar a imprimir los pedidos");
+    expect(g).toContain("NUNCA recomiendes como primer paso descargar cada pedido");
+    expect(g).toContain("/fotografo/impresiones");
+    expect(g).toContain("/fotografo/escuelas/pedidos");
+    expect(g).toContain("Mandar al laboratorio");
+    expect(g).toContain("Armar lote");
+    expect(g).not.toMatch(/descargue las fotos elegidas y diseñe e imprima/);
+  });
+  it("conoce las funciones de escolar, ventas y cuenta del último mes", () => {
+    const g = buildSystemGuide();
+    for (const t of [
+      "«Misma foto para todos»",
+      "«Corregir nombres»",
+      "«Copia comprada aparte»",
+      "«＋ otra copia»",
+      "Subir las fotos NO cierra los packs",
+      "«Eliminar escuela»",
+      "«Ver pedido» abre una ficha",
+      "Este evento dura varios días",
+      "«Con cualquier impresa, todas las fotos donde aparece van de regalo»",
+      "«Álbum no disponible»",
+      "/cuenta/cambiar-email",
+      "«Backup del día»",
+      "todavía no están abiertos para todos",
+    ])
+      expect(g).toContain(t);
+  });
   it("ofrece aprender fotografía escolar una sola vez a quien no la hace", () => {
     expect(buildSystemGuide()).toContain(
       "Si el fotógrafo no hace fotografía escolar (la situación de la cuenta lo dice), cuando termines de resolver su consulta ofrecele en una línea aprender a vender fotografía escolar. Una sola vez por conversación; si dice que no, no insistas."

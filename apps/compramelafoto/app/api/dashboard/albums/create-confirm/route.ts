@@ -1,11 +1,13 @@
 import { parseHiddenSelfieRetentionDays } from "@/lib/albums/hidden-selfie-retention";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
+import { reportFirstAlbumIfAny } from "@/lib/meta-capi";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import crypto from "crypto";
 import { TERMS_VERSION } from "@/lib/terms/photographerTerms";
 import { encodeGeohash } from "@/lib/geo";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 import { eventPhotographerAlbumVisibilityForEventJoin } from "@/lib/events/event-photographer-album-visibility";
 import {
   LAST_ALBUM_SCAN_PROTECTION_QUERY,
@@ -16,6 +18,7 @@ import {
   parseAlbumEventScheduleInput,
   validateAlbumEventSchedule,
 } from "@/lib/albums/album-event-datetime";
+import { MP_SETTINGS_URL, photographerHasMercadoPago } from "@/lib/international/own-mp-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,13 +42,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: error || "No autorizado" }, { status: 401 });
     }
 
-    const mpUser = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { mpAccessToken: true },
-    });
-    if (!mpUser?.mpAccessToken) {
+    // Conexión de siempre o, fuera de Argentina, la cuenta propia de «Cobros internacionales».
+    if (!(await photographerHasMercadoPago(user.id))) {
       return NextResponse.json(
-        { error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.", redirectUrl: "/fotografo/configuracion?tab=laboratorio" },
+        { error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.", redirectUrl: MP_SETTINGS_URL },
         { status: 403 }
       );
     }
@@ -124,6 +124,7 @@ export async function POST(req: NextRequest) {
       const eventAlbumVisibility = eventPhotographerAlbumVisibilityForEventJoin();
 
       const albumData: any = {
+        currency: await resolveNewAlbumCurrency(user.id),
         userId: user.id,
         creatorId: user.id,
         eventId: event.id,
@@ -156,6 +157,7 @@ export async function POST(req: NextRequest) {
         digitalDiscount5Plus: albumFields.digitalDiscount5Plus ?? null,
         digitalDiscount10Plus: albumFields.digitalDiscount10Plus ?? null,
         digitalDiscount20Plus: albumFields.digitalDiscount20Plus ?? null,
+        digitalDiscount30Plus: albumFields.digitalDiscount30Plus ?? null,
         hiddenPhotosEnabled: Boolean(albumFields.hiddenPhotosEnabled),
         hiddenSelfieRetentionDays: parseHiddenSelfieRetentionDays(albumFields.hiddenSelfieRetentionDays),
         scanProtectionEnabled: pickDefaultScanProtectionEnabled(
@@ -172,6 +174,7 @@ export async function POST(req: NextRequest) {
         include: { photos: { select: { id: true } } },
       });
 
+      after(() => reportFirstAlbumIfAny({ userId: user.id, albumId: album.id, req }));
       return NextResponse.json({ ...album, photosCount: album.photos.length });
     }
 
@@ -247,6 +250,7 @@ export async function POST(req: NextRequest) {
     const eventSchedule = parseAlbumEventScheduleInput(scheduleInput);
 
     const albumData: any = {
+      currency: await resolveNewAlbumCurrency(user.id),
       userId: user.id,
       creatorId: user.id,
       title,
@@ -277,6 +281,7 @@ export async function POST(req: NextRequest) {
       digitalDiscount5Plus: albumFields.digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: albumFields.digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: albumFields.digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: albumFields.digitalDiscount30Plus ?? null,
       hiddenPhotosEnabled: Boolean(albumFields.hiddenPhotosEnabled),
       hiddenSelfieRetentionDays: parseHiddenSelfieRetentionDays(albumFields.hiddenSelfieRetentionDays),
       scanProtectionEnabled: pickDefaultScanProtectionEnabled(
@@ -293,6 +298,8 @@ export async function POST(req: NextRequest) {
       include: { photos: { select: { id: true } } },
     });
 
+    // Campañas de Meta: si es su primer álbum real, se avisa (después de responder).
+    after(() => reportFirstAlbumIfAny({ userId: user.id, albumId: album.id, req }));
     return NextResponse.json({ ...album, photosCount: album.photos.length });
   } catch (err: any) {
     console.error("POST /api/dashboard/albums/create-confirm ERROR >>>", err);

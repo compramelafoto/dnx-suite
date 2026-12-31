@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PhotoSlideViewer from "@/components/photo/PhotoSlideViewer";
+import { useSoloMisFotos } from "@/components/photo/useSoloMisFotos";
 import CheckoutTermsAcceptance from "@/components/checkout/CheckoutTermsAcceptance";
 import CheckoutMpPreparingOverlay from "@/components/checkout/CheckoutMpPreparingOverlay";
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
@@ -9,6 +10,7 @@ import { savePendingOrderSession } from "@/lib/checkout/pending-order-session";
 import { redirectToMercadoPago } from "@/lib/checkout/mp-redirect";
 import {
   buildCanjeOrderItems,
+  tocarFotoDelCombo,
   type CanjeExtraFormat,
 } from "@/lib/canje-externo/build-canje-order-items";
 import type { ComboPrintProduct } from "@/lib/canje-externo/combo-print-product";
@@ -43,9 +45,13 @@ type Props = {
     includesDigital: boolean;
     parentName: string | null;
     studentName: string | null;
+    /** Regalo del link compartido: no se dice "ya está pago". */
+    isGift?: boolean;
   };
   product: ComboPrintProduct;
   photos: Array<{ id: number; sellPrint: boolean; sellDigital: boolean }>;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
 };
 
 const ARS = new Intl.NumberFormat("es-AR", { style: "currency", currency: "ARS", maximumFractionDigits: 0 });
@@ -64,7 +70,7 @@ function primerNombre(nombre: string | null): string | null {
  * después la pregunta de si quiere sumar más, y recién ahí la compra de extras. Separar
  * los dos momentos es el punto: la familia nunca tiene que adivinar qué se paga.
  */
-export default function CanjeFlow({ token, album, combo, product, photos }: Props) {
+export default function CanjeFlow({ token, album, combo, product, photos, reconocidas = null }: Props) {
   const [paso, setPaso] = useState<Paso>("intro");
   const [comboIds, setComboIds] = useState<number[]>([]);
   const [extras, setExtras] = useState<Array<{ photoId: number; format: CanjeExtraFormat }>>([]);
@@ -108,9 +114,11 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
     (id: number) => `/api/photos/${id}/view?albumId=${album.id}&mode=thumb`,
     [album.id]
   );
+  const idsDelAlbum = useMemo(() => photos.map((p) => p.id), [photos]);
+  const { filtrar, boton: botonSoloMisFotos } = useSoloMisFotos(idsDelAlbum, reconocidas);
   const visibles = useMemo(
-    () => (filtro ? photos.filter((p) => filtro.includes(p.id)) : photos).map((p) => p.id),
-    [photos, filtro]
+    () => filtrar(filtro ? idsDelAlbum.filter((id) => filtro.includes(id)) : idsDelAlbum),
+    [filtrar, idsDelAlbum, filtro]
   );
   const comboCompleto = comboIds.length >= n;
   const stepKey: CanjeStepKey =
@@ -202,14 +210,10 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
       setAviso("Esta foto no se vende impresa, así que no puede ir en el combo. Elegí otra.");
       return;
     }
-    setComboIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= n) {
-        setAviso(`Ya elegiste las ${n} fotos del combo. Para cambiar una, sacala tocándola.`);
-        return prev;
-      }
-      return [...prev, id];
-    });
+    const r = tocarFotoDelCombo(comboIds, id, n);
+    setComboIds(r.ids);
+    if (r.resultado === "lleno") setAviso(`Ya elegiste las ${n} fotos del combo. Para cambiar una, sacala con su cruz.`);
+    if (r.resultado === "copia") setAviso("Sumaste otra copia igual de esta foto. Para sacar una, tocá su cruz.");
   }
 
   function toggleExtra(id: number) {
@@ -397,7 +401,11 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
               {combo.parentName ? `Hola, ${primerNombre(combo.parentName)}` : "Hola"}
             </h1>
             <p className="m-0 mt-2 text-lg text-[#2f7d5b]">
-              {alumno ? `El combo de ${alumno} ya está pago` : "Tu combo ya está pago"}
+              {combo.isGift
+                ? `Tenés ${n} fotos de regalo`
+                : alumno
+                  ? `El combo de ${alumno} ya está pago`
+                  : "Tu combo ya está pago"}
             </p>
             <div className="my-7">
               <ComboFrames slots={n} photoIds={[]} thumbUrl={thumbUrl} size="lg" />
@@ -412,8 +420,8 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
                   1
                 </span>
                 <span>
-                  <strong>Ahora elegí las {n} fotos de tu combo.</strong> Ya están pagas: no vas a pagar nada por
-                  ellas.
+                  <strong>Ahora elegí las {n} fotos de tu combo.</strong> {combo.isGift ? "Son de regalo" : "Ya están pagas"}: no vas a pagar
+                  nada por ellas.
                 </span>
               </li>
               <li className="flex gap-3">
@@ -451,13 +459,27 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
                   slots={n}
                   photoIds={comboIds}
                   thumbUrl={thumbUrl}
-                  onRemove={toggleCombo}
+                  onRemoveAt={(pos) => {
+                    setAviso(null);
+                    setComboIds(comboIds.filter((_, i) => i !== pos));
+                  }}
                   size="sm"
                   onImgLoad={registrar}
                 />
               </div>
+              {n > 1 && !comboCompleto && !aviso ? (
+                <p className="m-0 mt-2 text-xs text-[#6b6f76]">
+                  ¿Querés varias copias de una misma foto? Tocala otra vez y se suma otra igual.
+                </p>
+              ) : null}
+              {aviso ? (
+                <p role="status" className="m-0 mt-2 rounded-lg bg-[#fff4e5] px-3 py-2 text-sm text-[#7a4a12]">
+                  {aviso}
+                </p>
+              ) : null}
             </div>
             {selfieBox}
+            {botonSoloMisFotos}
             <PhotoPickGrid
               photoIds={visibles}
               selected={comboIds}
@@ -465,6 +487,7 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
               onZoom={setZoomId}
               thumbUrl={thumbUrl}
               full={comboCompleto}
+              copies={n > 1 ? (id) => comboIds.filter((x) => x === id).length : undefined}
               badge={(id) => (byId.get(id)?.sellPrint ? null : "Sólo digital")}
               accent="combo"
               onImgLoad={registrar}
@@ -537,6 +560,7 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
               </p>
             </div>
             {selfieBox}
+            {botonSoloMisFotos}
             <PhotoPickGrid
               photoIds={visibles}
               selected={extras.map((e) => e.photoId)}
@@ -751,7 +775,7 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
           </section>
         ) : null}
 
-        {aviso ? (
+        {aviso && paso !== "combo" ? (
           <p role="status" className="mx-auto mt-4 max-w-xl rounded-lg bg-[#fff4e5] px-4 py-3 text-sm text-[#7a4a12]">
             {aviso}
           </p>
@@ -819,7 +843,14 @@ export default function CanjeFlow({ token, album, combo, product, photos }: Prop
           photos={viewerPhotos}
           initialIndex={Math.max(0, visibles.indexOf(zoomId))}
           onClose={() => setZoomId(null)}
-          onPhotoSelect={(id) => (paso === "extras" ? toggleExtra(Number(id)) : toggleCombo(Number(id)))}
+          onPhotoSelect={(id) => {
+            const foto = Number(id);
+            if (paso === "extras") return toggleExtra(foto);
+            if (!comboIds.includes(foto)) return toggleCombo(foto);
+            // En grande el botón dice «Deseleccionar»: ahí una foto elegida se saca, no se repite.
+            setAviso(null);
+            setComboIds(comboIds.filter((x) => x !== foto));
+          }}
           protectUnpurchased={album.scanProtection}
         />
       ) : null}

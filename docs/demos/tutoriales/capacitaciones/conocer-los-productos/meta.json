@@ -1,0 +1,172 @@
+{
+  "slug": "conocer-los-productos",
+  "titulo": "Conocer los productos: lo que vendemos y cómo se hace",
+  "titulo_html": "Conocer los <mark>productos</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Qué vendemos en el local, cómo se hace cada producto y cómo saber si la foto del cliente alcanza. Para recomendar con seguridad y explicarlo sin palabras raras.",
+  "descripcion": "Copias, fotolibros, cuadros, foto carnet, digitalización y regalos: qué es cada producto y cómo revisar un pedido. 7 módulos, 28 clases.",
+  "saltear": [
+    "Mapa del curso"
+  ],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y 28 clases cortas: cada una se lee en 3 a 5 minutos. Arranca por lo más básico (qué es un píxel) y termina en cómo revisar un pedido antes de mandarlo a imprimir. Conviene hacerlo en orden, porque lo del módulo 1 se usa en todos los demás.",
+    "Al final de cada módulo hay tareas para hacer en el local, que corrige Daniel, y una mini evaluación que se corrige sola. Los nombres de los clientes y los números de los ejemplos son inventados: los precios reales están siempre en FOTOFFICE."
+  ],
+  "recorrido": [
+    {
+      "t": "La foto",
+      "s": "cuántos píxeles tiene y de dónde viene"
+    },
+    {
+      "t": "El producto",
+      "s": "copia, fotolibro, cuadro, carnet o regalo"
+    },
+    {
+      "t": "El tamaño justo",
+      "s": "lo que pide el cliente y lo que banca la foto",
+      "hl": true
+    },
+    {
+      "t": "La revisión",
+      "s": "la lista de control antes de imprimir",
+      "hl": true
+    },
+    {
+      "t": "La explicación",
+      "s": "sin tecnicismos y siempre con una salida"
+    }
+  ],
+  "recorrido_pie": "El recorrido de cualquier pedido: de la foto que trae el cliente al producto bien hecho.",
+  "plan": {
+    "columnas": [
+      "Semana",
+      "Qué estudiás",
+      "Qué practicás en el local"
+    ],
+    "filas": [
+      [
+        "1",
+        "Módulos 1 y 2",
+        "Mirar los píxeles de las fotos que llegan y preguntar «¿para cuándo?» en cada pedido de copias"
+      ],
+      [
+        "2",
+        "Módulos 3 y 4",
+        "Abrir Fotolibros y el probador de cuadros; revisar los portarretratos del catálogo"
+      ],
+      [
+        "3",
+        "Módulos 5 y 6",
+        "Hacer fotos carnet con la lista; explicar digitalización y recuperación a una compañera"
+      ],
+      [
+        "4",
+        "Módulo 7",
+        "Usar la lista de control en cada pedido y explicar los problemas sin tecnicismos"
+      ]
+    ]
+  },
+  "glosario": [
+    [
+      "Píxel",
+      "Cada cuadradito de color que forma una foto digital."
+    ],
+    [
+      "Megapíxeles (MP)",
+      "Millones de píxeles de una foto. Una foto de 12 MP tiene unos 4.000 × 3.000 píxeles."
+    ],
+    [
+      "Resolución (ppp)",
+      "Cuántos píxeles entran en cada pulgada (2,54 cm) de papel. 300 ppp es buena calidad."
+    ],
+    [
+      "Archivo original",
+      "La foto tal como salió del celular o la cámara, sin pasar por WhatsApp ni redes."
+    ],
+    [
+      "Proporción",
+      "La forma de la foto: cuánto más larga es que ancha. 10x15 es 3:2; el celular saca en 4:3."
+    ],
+    [
+      "Recortar",
+      "Llenar el papel con la foto, perdiendo un poco de los bordes."
+    ],
+    [
+      "Encajar",
+      "Poner la foto entera en el papel, con bordes blancos."
+    ],
+    [
+      "Instantánea",
+      "Copia que se imprime en el local, en el momento."
+    ],
+    [
+      "Revelado",
+      "Copia hecha en laboratorio sobre papel fotográfico."
+    ],
+    [
+      "Brillo y mate",
+      "Acabado del papel: el brillo resalta colores y refleja; el mate no refleja."
+    ],
+    [
+      "Fotolibro",
+      "Libro con las fotos impresas en las hojas, con diseño de página."
+    ],
+    [
+      "Canvas",
+      "Foto impresa en tela, estirada sobre un bastidor de madera."
+    ],
+    [
+      "Paspartú",
+      "Cartón con una ventana que rodea la foto dentro del marco."
+    ],
+    [
+      "Plancha",
+      "Hoja con varias fotos carnet iguales, para recortar."
+    ],
+    [
+      "Digitalizar",
+      "Pasar un video de cassette o disco a un archivo digital."
+    ]
+  ],
+  "recordar": {
+    "m1": [
+      "Píxel es el cuadradito; resolución es cuántos entran por pulgada de papel; 300 ppp es buena calidad.",
+      "Píxeles del lado largo ÷ 118 = centímetros a buena calidad.",
+      "Para un cuadro o una ampliación, siempre pedí el original: por WhatsApp llega achicada."
+    ],
+    "m2": [
+      "Anotá la medida exacta: 15x20 no es 15x21.",
+      "El celular saca en 4:3 y el 10x15 es 3:2: se recorta un poco. Mirá los bordes y ofrecé encajar o 15x20.",
+      "Preguntá «¿para cuándo?»: instantánea, para mañana o para la próxima semana."
+    ],
+    "m3": [
+      "El precio del fotolibro sale de la medida, la tapa y las hojas: la calculadora hace la cuenta.",
+      "El plazo del laboratorio corre desde que el cliente aprueba el diseño.",
+      "Ninguna cara en el centro del libro ni pegada a los bordes."
+    ],
+    "m4": [
+      "Recomendá el tamaño más chico entre lo que pide la pared y lo que banca la foto.",
+      "El canvas pierde los bordes en los cantos del bastidor.",
+      "El portarretratos se nombra por la medida de la foto; el paspartú achica lo visible."
+    ],
+    "m5": [
+      "Primero el trámite, después la medida.",
+      "Fondo liso, luz pareja, mirada al frente; la cabeza ocupa unos tres cuartos de la foto.",
+      "Se cobra por hoja y el original queda en la ficha del cliente."
+    ],
+    "m6": [
+      "El VHS se graba en tiempo real; el enlace dura 30 días y cada video se descarga 3 veces.",
+      "Tarjeta borrada: no usarla más. Nunca prometer el 100 %.",
+      "La polaroid se cobra como la copia de su hoja, con la misma entrega."
+    ],
+    "m7": [
+      "Un minuto de revisión ahorra una reimpresión: usá la lista de control.",
+      "Traducí: «es una foto chiquita para ese tamaño» en vez de «poca resolución».",
+      "Nunca termines en «no se puede»: avisá, proponé y dejalo por escrito."
+    ]
+  },
+  "figuras": {},
+  "categoria": "Productos",
+  "etiquetas": ["Impresión", "Mostrador", "Ventas"]
+}

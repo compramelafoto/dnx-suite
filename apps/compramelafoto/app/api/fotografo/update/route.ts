@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 
 const POLAROID_SIZES = ["7.5x10", "9x13", "10x15"];
 const POLAROID_FINISHES = ["BRILLO", "MATE"];
@@ -7,6 +8,8 @@ const CARNET_NAMES = ["Fotos Carnet", "Foto Carnet"];
 const POLAROID_NAMES = ["Polaroid", "Polaroids"];
 
 async function ensurePhotographerPrintProducts(userId: number, options: { carnet: boolean; polaroids: boolean }) {
+  // En la moneda con la que vende (la de su país si es de afuera), para que aparezcan en sus álbumes.
+  const currency = await resolveNewAlbumCurrency(userId);
   if (options.carnet) {
     const existing = await prisma.photographerProduct.findFirst({
       where: { userId, name: { in: CARNET_NAMES }, size: "10x15", acabado: "BRILLO" },
@@ -20,7 +23,7 @@ async function ensurePhotographerPrintProducts(userId: number, options: { carnet
           size: "10x15",
           acabado: "BRILLO",
           retailPrice: 0,
-          currency: "ARS",
+          currency,
           isActive: true,
         },
       });
@@ -42,7 +45,7 @@ async function ensurePhotographerPrintProducts(userId: number, options: { carnet
               size,
               acabado,
               retailPrice: 0,
-              currency: "ARS",
+              currency,
               isActive: true,
             },
           });
@@ -54,6 +57,7 @@ async function ensurePhotographerPrintProducts(userId: number, options: { carnet
 import { getAppConfig } from "@/lib/services/settingsService";
 import { getAuthUser } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
+import { hasCountryCodeRequest, resolveProfileCountryUpdate } from "@/lib/international/profile-country";
 import { normalizeWorkingCoverageRadiusKm } from "@/lib/photographer/working-coverage-radius";
 import {
   normalizeDefaultDigitalPrice,
@@ -110,7 +114,21 @@ export async function PATCH(req: Request) {
       updateData.province = body.province?.toString().trim() || null;
     }
 
-    if (body.country !== undefined) {
+    if (hasCountryCodeRequest(body.countryCode)) {
+      // País con código ISO: valida contra los países soportados y bloquea el cambio con álbumes creados.
+      const countryRow = await prisma.user.findUnique({ where: { id }, select: { countryCode: true } });
+      const albumCount = await prisma.album.count({ where: { userId: id } });
+      const countryResult = resolveProfileCountryUpdate({
+        requestedCode: String(body.countryCode).trim(),
+        currentCode: countryRow?.countryCode ?? null,
+        albumCount,
+      });
+      if (!countryResult.ok) {
+        return NextResponse.json({ error: countryResult.error }, { status: countryResult.status });
+      }
+      updateData.countryCode = countryResult.countryCode;
+      updateData.country = countryResult.countryName;
+    } else if (body.country !== undefined) {
       updateData.country = body.country?.toString().trim() || null;
     }
 

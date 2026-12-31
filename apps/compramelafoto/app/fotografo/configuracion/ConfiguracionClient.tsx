@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import PreferenciaNovedadesCard from "@/components/fotografo/PreferenciaNovedadesCard";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -13,11 +14,17 @@ import StatusOverlay from "@/components/layout/StatusOverlay";
 import { ensurePhotographerSession } from "@/lib/photographer-session-client";
 import { feeFromBase } from "@/lib/pricing/fee-formula";
 import MercadoPagoIntegration from "@/components/mercadopago/MercadoPagoIntegration";
+import CobroDivididoCard from "@/components/mercadopago/CobroDivididoCard";
+import CobrosInternacionalesSection from "@/components/fotografo/CobrosInternacionalesSection";
+import { currencyForCountry, isInternationalCountry } from "@/lib/international/countries";
+import SaldoInternacionalSection from "@/components/fotografo/SaldoInternacionalSection";
+import MisCreditosSection from "@/components/fotografo/MisCreditosSection";
 import ReferidosTab from "@/components/referrals/ReferidosTab";
 import ConfigLegacyTabNotice, { isConfigLegacyTab } from "@/components/fotografo/ConfigLegacyTabNotice";
 import PreferenciasMarcaSection from "@/components/fotografo/PreferenciasMarcaSection";
 import PerfilDatosSection from "@/components/fotografo/PerfilDatosSection";
 import { userHasWorkLocation } from "@/lib/photographer/work-location";
+import { normalizeCountryInput } from "@/lib/international/countries";
 import {
   joinTitularName,
   pickContactPhone,
@@ -29,6 +36,7 @@ import {
   serializeWorkingCoverageRadiusForApi,
   WORKING_COVERAGE_DEFAULT_KM,
 } from "@/lib/photographer/working-coverage-radius";
+import CountryPromptBanner from "@/components/photographer/workspace/CountryPromptBanner";
 
 type PhotographerData = {
   id: number;
@@ -159,6 +167,9 @@ export default function ConfiguracionClient({
   const searchParams = useSearchParams();
   const [photographer, setPhotographer] = useState<PhotographerData | null>(null);
   const [activeTab, setActiveTab] = useState(defaultTab || "datos");
+  const [intlAvailable, setIntlAvailable] = useState(false);
+  /** Al elegir país se vuelve a montar «Cobros internacionales» para que lo tome. */
+  const [cobrosKey, setCobrosKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -177,6 +188,9 @@ export default function ConfiguracionClient({
   const [city, setCity] = useState("");
   const [province, setProvince] = useState("");
   const [country, setCountry] = useState("");
+  // País ISO elegido y el que había al cargar: solo se manda si el fotógrafo lo cambió.
+  const [countryCode, setCountryCode] = useState("");
+  const [initialCountryCode, setInitialCountryCode] = useState("");
   const [address, setAddress] = useState("");
   const [latitude, setLatitude] = useState("");
   const [longitude, setLongitude] = useState("");
@@ -305,24 +319,6 @@ export default function ConfiguracionClient({
     return () => clearTimeout(t);
   }, [error]);
 
-  // Mantener marketing y reconocimiento facial siempre activos (sin opción de desactivar)
-  useEffect(() => {
-    if (!photographer?.id || marketingOptIn) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const res = await fetch("/api/users/me/marketing-opt-in", {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ marketingOptIn: true, source: "profile" }),
-        });
-        if (res.ok && !cancelled) setMarketingOptIn(true);
-      } catch (_err) {
-        // silent
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [photographer?.id, marketingOptIn]);
 
   useEffect(() => {
     // Verificar si hay datos en query params (de Google OAuth)
@@ -608,6 +604,9 @@ export default function ConfiguracionClient({
         setCity(data.city || "");
         setProvince(data.province || "");
         setCountry(data.country || "");
+        const loadedCountryCode = data.countryCode || normalizeCountryInput(data.country || "") || "";
+        setCountryCode(loadedCountryCode);
+        setInitialCountryCode(loadedCountryCode);
         setAddress(data.address || "");
         setLatitude(data.latitude != null ? String(data.latitude) : "");
         setLongitude(data.longitude != null ? String(data.longitude) : "");
@@ -784,6 +783,11 @@ export default function ConfiguracionClient({
         workingCoverageRadiusKm: serializeWorkingCoverageRadiusForApi(coverageRadiusKm),
       };
 
+      // Si ya tenía país y deja la opción vacía, no se manda (el servidor lo rechazaría).
+      if (countryCode !== initialCountryCode && countryCode) {
+        updateData.countryCode = countryCode;
+      }
+
       console.log("Enviando datos de actualización:", updateData);
 
       const res = await fetch("/api/fotografo/update", {
@@ -806,6 +810,9 @@ export default function ConfiguracionClient({
       setTitularLastName(savedTitular.lastName);
       setName(data.name || "");
       setContactPhone(pickContactPhone(data.phone, data.whatsapp));
+      if (countryCode) setInitialCountryCode(countryCode);
+      // Si se guardó un país nuevo, el texto `country` pasa a ser el nombre que guardó el servidor.
+      if (updateData.countryCode) setCountry(data.country || "");
       setSuccess("Datos guardados correctamente");
       setTimeout(() => setSuccess(null), 3000);
       if (userHasWorkLocation(data.latitude, data.longitude)) {
@@ -843,6 +850,7 @@ export default function ConfiguracionClient({
       { id: "laboratorio", label: "Lab preferido y márgenes" },
       { id: "productos", label: "Mis Productos Impresos" },
       { id: "mercadopago", label: "Mercado Pago" },
+      { id: "saldo", label: "Saldo" },
       { id: "upselling", label: "Adicionales" },
       { id: "referidos", label: "Referidos" },
     ],
@@ -914,6 +922,20 @@ export default function ConfiguracionClient({
             <p className="text-gray-600">
               {pageSubtitle}
             </p>
+            <p className="mt-2 text-sm text-gray-600">
+              Claude:{" "}
+              <Link href="/fotografo/configuracion/conexiones" className="text-[#c27b3d] hover:underline">
+                Conexiones
+              </Link>
+              {" · "}
+              <Link href="/fotografo/recordatorios" className="text-[#c27b3d] hover:underline">
+                Recordatorios
+              </Link>
+              {" · "}
+              <Link href="/fotografo/configuracion/equipo" className="text-[#c27b3d] hover:underline">
+                Celulares del equipo
+              </Link>
+            </p>
           </div>
 
           {isConfigLegacyTab(activeTab) && (
@@ -966,6 +988,8 @@ export default function ConfiguracionClient({
                 setProvince={setProvince}
                 country={country}
                 setCountry={setCountry}
+                countryCode={countryCode}
+                setCountryCode={setCountryCode}
                 latitude={latitude}
                 setLatitude={setLatitude}
                 longitude={longitude}
@@ -976,6 +1000,12 @@ export default function ConfiguracionClient({
                 coverageRadiusKm={coverageRadiusKm}
                 setCoverageRadiusKm={setCoverageRadiusKm}
                 highlightWorkLocation={highlightWorkLocation}
+              />
+            )}
+            {activeTab === "datos" && photographer && (
+              <PreferenciaNovedadesCard
+                marketingOptIn={marketingOptIn}
+                onChange={setMarketingOptIn}
               />
             )}
 
@@ -1654,7 +1684,32 @@ export default function ConfiguracionClient({
             )}
 
             {/* Tab: Mercado Pago */}
-            {activeTab === "mercadopago" && (
+            {(activeTab === "mercadopago" || activeTab === "saldo") && (
+              <>
+              {/* En «Mercado Pago» primero se conecta la cuenta; en «Saldo», primero el saldo. */}
+              {/* Sin país (p. ej. registro con Google) no se sabe si cobra en Argentina o afuera: se pregunta acá. */}
+              {activeTab === "mercadopago" && photographer && !initialCountryCode ? (
+                <CountryPromptBanner
+                  currentCountryText={(photographer as { country?: string | null }).country ?? null}
+                  onSaved={(code) => {
+                    setInitialCountryCode(code);
+                    setCountryCode(code);
+                    setCobrosKey((k) => k + 1);
+                  }}
+                />
+              ) : null}
+              {activeTab === "mercadopago" && (
+                <CobrosInternacionalesSection key={cobrosKey} onAvailability={setIntlAvailable} />
+              )}
+              <SaldoInternacionalSection resultadoRecarga={searchParams?.get("recarga") ?? null} />
+              {activeTab === "saldo" && (
+                <MisCreditosSection
+                  compra={searchParams?.get("compra") ?? null}
+                  paymentId={searchParams?.get("payment_id") ?? null}
+                />
+              )}
+              {activeTab === "saldo" && <CobrosInternacionalesSection onAvailability={setIntlAvailable} />}
+              {!intlAvailable && (
               <Card className="space-y-6">
                 <h2 className="text-xl font-medium text-[#1a1a1a]">Mercado Pago</h2>
                 <MercadoPagoIntegration
@@ -1668,7 +1723,10 @@ export default function ConfiguracionClient({
                   onError={setError}
                   onSuccess={setSuccess}
                 />
+                <CobroDivididoCard />
               </Card>
+              )}
+              </>
             )}
 
             {/* Tab: Upselling */}
@@ -1792,7 +1850,11 @@ export default function ConfiguracionClient({
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Nombre</th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Tamaño</th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Acabado</th>
-                          <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Precio al Público (ARS)</th>
+                          <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">
+                            {isInternationalCountry(initialCountryCode || null)
+                              ? `Tu precio (${currencyForCountry(initialCountryCode || null)}) · el cliente paga + 15 %`
+                              : "Precio al Público (ARS)"}
+                          </th>
                           <th className="text-left py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Activo</th>
                           <th className="text-center py-3 px-4 border-b-2 border-[#e5e7eb] font-semibold text-sm text-[#1a1a1a]">Acciones</th>
                         </tr>

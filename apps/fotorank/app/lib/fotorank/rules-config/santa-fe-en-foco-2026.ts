@@ -22,10 +22,10 @@ const PIPELINE_EXT = ["jpg", "jpeg", "png", "webp"] as const;
  */
 export function buildSantaFeEnFoco2026Configuration(): ContestRulesConfiguration {
   const regOpen = art("2026-08-01T00:00:00");
-  const closeExclusive = art("2026-11-01T00:00:00");
+  const closeExclusive = art("2026-12-07T00:00:00");
   // Evaluación y premiación: informativas, al mediodía para que ningún huso las corra de día.
-  const judgingStarts = art("2026-11-01T12:00:00");
-  const judgingEnds = art("2026-11-30T12:00:00");
+  const judgingStarts = art("2026-12-07T12:00:00");
+  const judgingEnds = art("2026-12-09T12:00:00");
   const awards = art("2026-12-10T12:00:00");
 
   return {
@@ -66,7 +66,7 @@ export function buildSantaFeEnFoco2026Configuration(): ContestRulesConfiguration
       captureWindowEndsExclusiveAt: closeExclusive,
       timezone: TZ,
       publicScheduleNote:
-        "Inscripción y carga desde el 1 de agosto de 2026 hasta el 31 de octubre de 2026 inclusive (cierre exclusivo 1 de noviembre 00:00 ART). Evaluación durante noviembre de 2026. Presentación de premios: 10 de diciembre de 2026.",
+        "Inscripción y carga desde el 1 de agosto de 2026 hasta el 6 de diciembre de 2026 inclusive (cierre exclusivo 7 de diciembre 00:00 ART). Evaluación del 7 al 9 de diciembre de 2026. Presentación de premios: 10 de diciembre de 2026.",
     },
     participation: {
       pricingMode: "FREE",
@@ -89,7 +89,7 @@ export function buildSantaFeEnFoco2026Configuration(): ContestRulesConfiguration
     theme: {
       summary: "Deporte santafesino con mirada documental, cultural, social, territorial o humana.",
       geographicScope: "Provincia de Santa Fe",
-      temporalScopeNote: "Fotografías tomadas entre el 1 de agosto y el 31 de octubre de 2026 inclusive.",
+      temporalScopeNote: "Fotografías tomadas entre el 1 de agosto y el 6 de diciembre de 2026 inclusive.",
       subjectNotes: [
         "Participación abierta sin requisito de residencia del participante.",
         "La fotografía debe haberse tomado dentro de la Provincia de Santa Fe.",

@@ -1,0 +1,663 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Para qué sirve una buena foto de producto",
+    "tareas": [
+      {
+        "id": "fp-m1-t1",
+        "tipo": "texto",
+        "consigna": "Hacé una lista de cinco productos del local que los clientes consultan seguido por WhatsApp o Instagram y que todavía no tienen una buena foto (FP02 y FP03). Al lado de cada uno, anotá qué foto haría falta: de frente, una escena, un detalle o un video.",
+        "ayuda": "Pensá en cuadros, fotolibros, portarretratos, Polaroid y copias. Si no sabés cuáles se consultan más, preguntale a una compañera."
+      },
+      {
+        "id": "fp-m1-t2",
+        "tipo": "texto",
+        "consigna": "Buscá en el celular del estudio o en tu memoria una foto de producto que se haya mandado a un cliente y que no estaba bien. Contá qué tenía de malo y qué habrías cambiado según lo que vimos en FP01.",
+        "ayuda": "No hace falta nombrar al cliente. Fijate en la luz, el fondo, si estaba derecha y si se entendía el tamaño."
+      },
+      {
+        "id": "fp-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estas cosas te cuesta más hoy al sacar fotos de producto?",
+        "opciones": [
+          "Encontrar un rato tranquilo para sacarlas",
+          "Que salgan nítidas y bien iluminadas",
+          "Armar un fondo o una escena linda",
+          "Animarme a pedirle permiso al cliente",
+          "Acordarme de pasárselas a Daniel"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué decimos que la foto vende antes de que el cliente venga?",
+        "opciones": [
+          "Porque el cliente ya no necesita venir al local",
+          "Porque muchos clientes ven primero la foto del producto en Instagram o WhatsApp y deciden desde ahí",
+          "Porque las fotos lindas permiten cobrar más caro",
+          "Porque la foto reemplaza la atención en el mostrador"
+        ],
+        "correcta": 1,
+        "explicacion": "Lo primero que ve el cliente de un producto suele ser su foto; si está mal, el producto parece peor de lo que es (FP01)."
+      },
+      {
+        "pregunta": "¿Qué tiene que lograr una buena foto de producto?",
+        "opciones": [
+          "Que el producto ocupe todo el cuadro, sin nada alrededor",
+          "Que se entienda qué es, se vea el tamaño, los colores sean reales y dé ganas",
+          "Que parezca sacada con una cámara profesional",
+          "Que tenga un filtro lindo y muchos efectos"
+        ],
+        "correcta": 1,
+        "explicacion": "Las cuatro cosas de FP01: que se entienda, el tamaño, los colores reales y que dé ganas."
+      },
+      {
+        "pregunta": "Un cliente pregunta por un portarretratos que no tenemos en el local para fotografiar. ¿Qué hacés?",
+        "opciones": [
+          "Le mandás una foto de otro portarretratos y le decís que es ese",
+          "Bajás la foto de la página del proveedor y se la mandás",
+          "Le decís con honestidad que no lo tenemos para mostrar",
+          "Le mandás la foto de otro estudio que tiene uno parecido"
+        ],
+        "correcta": 2,
+        "explicacion": "Siempre se fotografía el producto real del local; nunca se manda una foto de internet como si fuera nuestra (FP02)."
+      },
+      {
+        "pregunta": "¿Qué formato conviene para una publicación de Instagram?",
+        "opciones": [
+          "Una foto horizontal, para que entre todo",
+          "Una foto cuadrada con flash",
+          "Un video de un minuto",
+          "Una escena linda, vertical 4:5"
+        ],
+        "correcta": 3,
+        "explicacion": "Las publicaciones de Instagram usan vertical 4:5; las historias y reels, 9:16 (FP02)."
+      },
+      {
+        "pregunta": "Sacaste una foto de un fotolibro que quedó hermosa. ¿Qué hacés?",
+        "opciones": [
+          "Se la mandás a Daniel con una línea que explique qué es",
+          "La subís ya mismo al perfil del estudio",
+          "La guardás para vos hasta tener más",
+          "La promocionás para que la vea más gente"
+        ],
+        "correcta": 0,
+        "explicacion": "Vos sacás y entregás; Daniel decide qué se publica y maneja los anuncios (FP03)."
+      },
+      {
+        "pregunta": "¿Quién maneja los anuncios pagos y las publicaciones promocionadas del estudio?",
+        "opciones": [
+          "El bot de WhatsApp",
+          "Cualquiera del equipo con acceso a Instagram",
+          "Daniel",
+          "La vendedora que sacó la foto"
+        ],
+        "correcta": 2,
+        "explicacion": "Los anuncios y el botón de promocionar los maneja Daniel; vos no los tocás (FP03)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · El celular, bien usado",
+    "tareas": [
+      {
+        "id": "fp-m2-t1",
+        "tipo": "texto",
+        "consigna": "Limpiá la lente de tu celular con un paño suave y activá la cuadrícula de la cámara (FP04). Después elegí un producto del local y sacalo dos veces en vertical: una en 4:5 para publicación y otra en 9:16 para historia (FP07). Contá cómo te fue y adjuntá las fotos si podés.",
+        "ayuda": "Dejá aire arriba y abajo. Si no encontrás la cuadrícula o la proporción, contá qué buscaste y dónde."
+      },
+      {
+        "id": "fp-m2-t2",
+        "tipo": "texto",
+        "consigna": "Fotografiá un portarretratos blanco o muy claro. Sacá una foto sin tocar nada y otra tocando la pantalla sobre el marco y bajando un poco la exposición (FP05). Contá qué diferencia viste.",
+        "ayuda": "Ampliá las dos fotos con dos dedos para comparar los detalles del marco."
+      },
+      {
+        "id": "fp-m2-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué hacías hasta ahora para acercarte a un producto en la foto?",
+        "opciones": [
+          "Pellizcaba la pantalla (zoom digital)",
+          "Usaba los botones 2x o 3x de la cámara",
+          "Me acercaba con el celular",
+          "Recortaba después",
+          "Nunca lo había pensado"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Todas tus fotos salen como con niebla y un brillo alrededor de las luces. ¿Qué es lo primero que revisás?",
+        "opciones": [
+          "Que el HDR esté prendido",
+          "Que el flash esté activado",
+          "Que el celular tenga batería",
+          "Que la lente esté limpia"
+        ],
+        "correcta": 3,
+        "explicacion": "La foto lechosa casi siempre es una lente sucia; se limpia con un paño suave, sin la remera ni alcohol (FP04)."
+      },
+      {
+        "pregunta": "¿Qué modo de la cámara conviene para sacar un producto?",
+        "opciones": [
+          "Retrato, para desenfocar el fondo",
+          "Noche, siempre",
+          "Panorámica, para que entre todo",
+          "Foto, el modo normal"
+        ],
+        "correcta": 3,
+        "explicacion": "El modo Retrato desenfoca de forma artificial y suele borronear bordes del producto; se usa Foto (FP04)."
+      },
+      {
+        "pregunta": "¿Para qué tocás la pantalla sobre el producto antes de sacar?",
+        "opciones": [
+          "Para hacer zoom sobre el producto",
+          "Para que el celular enfoque ahí y ajuste la luz para ese lugar",
+          "Para activar el flash",
+          "Para sacar varias fotos seguidas"
+        ],
+        "correcta": 1,
+        "explicacion": "Al tocar, el celular enfoca y mide la luz donde está el producto; después podés subir o bajar la exposición (FP05)."
+      },
+      {
+        "pregunta": "Querés que un fotolibro se vea más grande en la foto. ¿Qué hacés?",
+        "opciones": [
+          "Usás el gran angular 0,5x",
+          "Pellizcás la pantalla para hacer zoom",
+          "Te acercás con el celular",
+          "Lo agrandás después en la edición todo lo que haga falta"
+        ],
+        "correcta": 2,
+        "explicacion": "El zoom digital recorta y estira la foto y pierde calidad; si lo querés más grande, acercá el celular (FP06)."
+      },
+      {
+        "pregunta": "¿Cuándo hay que tener cuidado con el HDR?",
+        "opciones": [
+          "Cuando la foto es para WhatsApp",
+          "Cuando hay mucho contraste entre claros y oscuros",
+          "Cuando el producto o vos se mueven, porque puede salir con bordes dobles",
+          "Cuando hay luz de ventana"
+        ],
+        "correcta": 2,
+        "explicacion": "El HDR junta varias fotos; si algo se mueve, salen bordes dobles. Además conviene comparar los colores con y sin HDR (FP06)."
+      },
+      {
+        "pregunta": "¿Por qué conviene dejar aire alrededor del producto al sacar la foto vertical?",
+        "opciones": [
+          "Para que la misma foto sirva recortada en 4:5 y en 9:16 sin cortar el producto",
+          "Para poder escribir el precio encima",
+          "Porque Instagram no acepta fotos ajustadas",
+          "Para que el producto se vea más chico y elegante"
+        ],
+        "correcta": 0,
+        "explicacion": "Con aire alrededor, Daniel puede recortar para publicación o historia sin cortar el producto (FP07)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · La luz",
+    "tareas": [
+      {
+        "id": "fp-m3-t1",
+        "tipo": "texto",
+        "consigna": "Elegí un fotolibro o un portarretratos oscuro. Ponelo junto a una ventana, con la luz de costado, y sacá dos fotos: una sin nada y otra con un cartón blanco del lado contrario a la ventana (FP08 y FP09). Contá qué cambió entre las dos.",
+        "ayuda": "Probá acercar y alejar el cartón mirando la pantalla."
+      },
+      {
+        "id": "fp-m3-t2",
+        "tipo": "texto",
+        "consigna": "Observá durante una semana a qué hora entra la mejor luz al local para fotografiar: pareja y sin sol directo (FP08). Anotá la hora y el lugar para que lo sepan tus compañeras.",
+        "ayuda": "Si en algún momento entra sol directo, anotá también a qué hora conviene evitar."
+      },
+      {
+        "id": "fp-m3-t3",
+        "tipo": "texto",
+        "consigna": "Fotografiá un portarretratos con vidrio una vez con el flash del celular y otra sin flash, con la mejor luz que tengas (FP10). Describí las dos fotos y cuál mandarías a un cliente."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Desde dónde conviene que la luz de la ventana le llegue al producto?",
+        "opciones": [
+          "De costado, para marcar volumen y textura",
+          "De atrás del producto, para que quede recortado",
+          "De frente, con la ventana detrás de la cámara, siempre",
+          "Desde arriba, con las luces del techo"
+        ],
+        "correcta": 0,
+        "explicacion": "La luz de costado marca el volumen y la textura; es la que más usamos (FP08)."
+      },
+      {
+        "pregunta": "Entra sol directo por la ventana y la foto sale con sombras negras y brillos. ¿Qué hacés?",
+        "opciones": [
+          "Prendés el flash para compensar",
+          "Tapás el vidrio con una cortina fina o un papel manteca, o esperás a que el sol se corra",
+          "Subís la exposición al máximo",
+          "Sacás igual y lo arreglás con un filtro"
+        ],
+        "correcta": 1,
+        "explicacion": "El sol directo da una luz dura; se suaviza con una cortina fina o papel manteca, o se busca otra ventana o momento (FP08)."
+      },
+      {
+        "pregunta": "¿Para qué sirve el cartón blanco del lado contrario a la ventana?",
+        "opciones": [
+          "Para darle un tono cálido al producto",
+          "Para tapar la luz de la ventana",
+          "Para rebotar la luz y aclarar la sombra sin dejar el producto chato",
+          "Para que el fondo quede blanco"
+        ],
+        "correcta": 2,
+        "explicacion": "La luz rebota en el cartón y aclara el lado oscuro; sigue habiendo un lado más luminoso, así que hay volumen (FP09)."
+      },
+      {
+        "pregunta": "¿Por qué el cartón para rebotar tiene que ser blanco?",
+        "opciones": [
+          "Porque uno de color tiñe el producto con ese color",
+          "Porque el de color refleja menos",
+          "Porque el blanco es más barato",
+          "Da igual el color mientras sea cartón"
+        ],
+        "correcta": 0,
+        "explicacion": "Un cartón amarillo, por ejemplo, le da un tono amarillento a todo lo que toca (FP09)."
+      },
+      {
+        "pregunta": "¿Qué pasa si el producto recibe luz de la ventana de un lado y de una lámpara cálida del otro?",
+        "opciones": [
+          "La foto sale más luminosa y mejor",
+          "Una parte sale azulada y otra amarilla, y es muy difícil corregirlo después",
+          "El celular elige solo el color correcto",
+          "No pasa nada si el HDR está prendido"
+        ],
+        "correcta": 1,
+        "explicacion": "Es la luz mezclada: no hay un solo color para corregir. Hay que elegir una sola fuente de luz (FP10)."
+      },
+      {
+        "pregunta": "Es de noche y un cliente pide una foto del canvas. La foto no sale bien. ¿Qué hacés?",
+        "opciones": [
+          "Usás el flash del celular, que para eso está",
+          "Le mandás una foto del mismo canvas de internet",
+          "Mandás una para que se dé una idea y le avisás que mañana le mandás una con luz de día",
+          "No le contestás hasta el día siguiente"
+        ],
+        "correcta": 2,
+        "explicacion": "Es preferible avisar y mandar una mejor después antes que mostrar el producto peor de lo que es (FP10)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Fondo y escena",
+    "tareas": [
+      {
+        "id": "fp-m4-t1",
+        "tipo": "texto",
+        "consigna": "Proponé dónde podría estar la mesa de producto en el local: qué lugar, cerca de qué ventana y qué cosas tendría a mano (FP11). Si podés, armala y sacale una foto.",
+        "ayuda": "Pensá en la cartulina en curva, el cartón blanco, el paño de la lente y dos o tres objetos para escenas."
+      },
+      {
+        "id": "fp-m4-t2",
+        "tipo": "texto",
+        "consigna": "Armá una escena con un producto del local: un cuadro colgado, portarretratos en un estante, un fotolibro abierto con manos o Polaroid sobre la mesa (FP12 y FP13). Contá qué pusiste, qué sacaste y por qué.",
+        "ayuda": "Recordá: menos es más, y las fotos de adentro tienen que ser de muestra o con permiso."
+      },
+      {
+        "id": "fp-m4-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué escena te gustaría aprender a armar mejor?",
+        "opciones": [
+          "Cuadros colgados en la pared",
+          "Portarretratos en un estante",
+          "Fotolibro abierto con manos",
+          "Polaroid sobre una mesa"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué hacés antes de sacar una foto de producto sobre el mostrador?",
+        "opciones": [
+          "Sacás de muy cerca para que no se vea nada más",
+          "Ponés un filtro para que el fondo no se note",
+          "Nada, el fondo no importa si el producto está bien",
+          "Mirás la pantalla de borde a borde y sacás todo lo que no sea el producto o la escena"
+        ],
+        "correcta": 3,
+        "explicacion": "El fondo tiene que acompañar, no competir: cajas, cables o sobres con datos de clientes, afuera (FP11)."
+      },
+      {
+        "pregunta": "¿Qué fondo conviene para fotografiar un portarretratos blanco?",
+        "opciones": [
+          "Negro brillante",
+          "Cualquiera con muchos colores",
+          "Blanco, para que combine",
+          "Gris claro o madera, para que no desaparezca"
+        ],
+        "correcta": 3,
+        "explicacion": "Un producto claro sobre un fondo blanco se pierde; gris claro o madera lo hacen resaltar (FP11)."
+      },
+      {
+        "pregunta": "Vas a fotografiar un cuadro colgado. ¿Desde dónde sacás?",
+        "opciones": [
+          "De costado, siempre",
+          "De frente, con el celular a la altura del centro del cuadro",
+          "Desde arriba, subida a una silla",
+          "Desde abajo, para que se vea imponente"
+        ],
+        "correcta": 1,
+        "explicacion": "Si se saca desde abajo, el cuadro sale deformado, más ancho arriba que abajo (FP12)."
+      },
+      {
+        "pregunta": "¿Qué diferencia hay entre la foto de un cuadro en una escena y el Probador de cuadros?",
+        "opciones": [
+          "La foto sirve para cobrar y el probador para publicar",
+          "La foto muestra un cuadro real terminado y da ganas; el probador deja ver un cuadro en la pared del propio cliente",
+          "El probador es solo para el personal del local",
+          "Son lo mismo, se usa uno u otro"
+        ],
+        "correcta": 1,
+        "explicacion": "Cumplen papeles distintos y conviene ofrecer las dos cosas (FP12)."
+      },
+      {
+        "pregunta": "¿Cómo tienen que estar las manos en la foto de un fotolibro abierto?",
+        "opciones": [
+          "Mejor sin manos, siempre",
+          "Con anillos y pulseras para que se vea elegante",
+          "Limpias, sin anillos llamativos, sosteniendo los bordes sin tapar las fotos",
+          "Tapando parte de las páginas para darle misterio"
+        ],
+        "correcta": 2,
+        "explicacion": "Las manos dan tamaño y vida, pero no pueden tapar las fotos ni llamar la atención (FP13)."
+      },
+      {
+        "pregunta": "¿Qué fotos pueden ir adentro de los portarretratos, fotolibros o Polaroid que se fotografían?",
+        "opciones": [
+          "Fotos de muestra o de un cliente que dio permiso",
+          "Las fotos de los clientes más lindas",
+          "Fotos bajadas de internet",
+          "Cualquier foto que haya en el local"
+        ],
+        "correcta": 0,
+        "explicacion": "Las fotos de adentro tienen que ser de muestra o con permiso del cliente (FP12 y FP13)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Ángulos, detalles y fotos de clientes",
+    "tareas": [
+      {
+        "id": "fp-m5-t1",
+        "tipo": "texto",
+        "consigna": "Elegí un producto del local y sacale la serie completa: de frente, de tres cuartos y un detalle (FP14 y FP15). Contá qué detalle elegiste y por qué muestra la calidad del producto.",
+        "ayuda": "Para el detalle, usá la luz de la ventana bien de costado."
+      },
+      {
+        "id": "fp-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje que le mandarías por WhatsApp a un cliente para pedirle permiso de fotografiar su cuadro y mostrarlo en el Instagram del estudio. Después escribí la nota que dejarías en su ficha si dice que sí, con una condición (FP16 y FP17).",
+        "ayuda": "Que diga qué se va a ver, dónde se usa y que puede decir que no. La nota lleva la fecha y lo que aceptó."
+      },
+      {
+        "id": "fp-m5-t3",
+        "tipo": "texto",
+        "consigna": "Pensá en un trabajo de cliente que quedó muy lindo y del que no tenemos permiso. Contá qué foto podrías sacar sin mostrar sus fotos (FP16)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué tres fotos forman la serie básica de cada producto?",
+        "opciones": [
+          "Con flash, sin flash y con filtro",
+          "De frente, tres cuartos y detalle",
+          "De frente, de atrás y desde arriba",
+          "Tres de frente con distinta luz"
+        ],
+        "correcta": 1,
+        "explicacion": "Con esas tres el cliente entiende qué es, cómo es de profundo y cómo está hecho (FP14)."
+      },
+      {
+        "pregunta": "Un cliente pregunta si el canvas viene con marco. ¿Qué foto le ayuda a entenderlo?",
+        "opciones": [
+          "La de frente, bien de cerca",
+          "La de tres cuartos, donde se ve que la tela envuelve el bastidor",
+          "Una desde arriba",
+          "Una con flash"
+        ],
+        "correcta": 1,
+        "explicacion": "La foto de tres cuartos muestra el frente y un costado a la vez, y deja ver el grosor (FP14)."
+      },
+      {
+        "pregunta": "¿Cómo se saca un buen detalle de la textura de un canvas?",
+        "opciones": [
+          "Con flash, para que se vea todo",
+          "Con el zoom digital al máximo desde lejos",
+          "Con el modo Retrato",
+          "Acercándote sin zoom digital, tocando para enfocar y con la luz de la ventana bien de costado"
+        ],
+        "correcta": 3,
+        "explicacion": "La luz casi rasante hace aparecer el relieve de la tela o del papel (FP15)."
+      },
+      {
+        "pregunta": "Un fotolibro de cliente quedó hermoso y no hay permiso. ¿Qué podés hacer?",
+        "opciones": [
+          "Esperar a preguntarle al retirar, o fotografiar un detalle que no muestre sus fotos",
+          "Mandárselo a Daniel y que él decida si hace falta permiso",
+          "Publicarlo sin el nombre del cliente",
+          "Sacarle la foto igual, porque lo imprimimos nosotros"
+        ],
+        "correcta": 0,
+        "explicacion": "Sin permiso no se fotografía para mostrar ni se publica nada del cliente; hay alternativas (FP16)."
+      },
+      {
+        "pregunta": "Una clienta dijo que sí a una historia con su cuadro. Ahora se quiere usar la foto en otra publicación. ¿Qué hacés?",
+        "opciones": [
+          "Le volvés a preguntar, porque el permiso fue para algo concreto",
+          "Le avisás después de publicarla",
+          "La usás, porque ya dijo que sí",
+          "La usás si no se ve su cara"
+        ],
+        "correcta": 0,
+        "explicacion": "El permiso es para un uso concreto; para otro uso se vuelve a preguntar (FP16)."
+      },
+      {
+        "pregunta": "¿Dónde se anota el permiso del cliente en FOTOFFICE?",
+        "opciones": [
+          "No hace falta anotarlo si dijo que sí",
+          "En la ficha del cliente, en Notas, con la fecha y lo que aceptó",
+          "En un papel pegado en el mostrador",
+          "En el chat de WhatsApp, nada más"
+        ],
+        "correcta": 1,
+        "explicacion": "En la ficha, en Notas; si dijo que no, también se anota. La foto que mandó puede ir a Archivos (FP17)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Editar en el celular",
+    "tareas": [
+      {
+        "id": "fp-m6-t1",
+        "tipo": "texto",
+        "consigna": "Elegí una foto de producto que hayas sacado en este curso y editala con el editor del celular: recortá, enderezá, ajustá el brillo y el balance de blancos, sin filtros (FP18 a FP20). Contá qué ajustes usaste y adjuntá el antes y el después si podés.",
+        "ayuda": "Compará la foto con el producto real que tenés en la mano."
+      },
+      {
+        "id": "fp-m6-t2",
+        "tipo": "texto",
+        "consigna": "Sacá una foto de un portarretratos de madera con la luz del local y corregí la calidez hasta que el color se parezca al real (FP19). Contá hacia dónde moviste el control y cuánto."
+      },
+      {
+        "id": "fp-m6-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te resulta más difícil al editar?",
+        "opciones": [
+          "Enderezar sin cortar el producto",
+          "Saber cuánto subir el brillo",
+          "Lograr que el color se parezca al real",
+          "Resistir las ganas de poner un filtro"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué dos ajustes mejoran casi toda foto de producto?",
+        "opciones": [
+          "Poner un filtro y subir la saturación",
+          "Agregar texto y música",
+          "Recortar lo que sobra y enderezar lo torcido",
+          "Desenfocar el fondo y oscurecer las esquinas"
+        ],
+        "correcta": 2,
+        "explicacion": "Recortar y enderezar se hacen con el editor del celular, sin aplicaciones especiales (FP18)."
+      },
+      {
+        "pregunta": "Un cuadro colgado salió como un trapecio. ¿Qué herramienta del editor te puede ayudar?",
+        "opciones": [
+          "La corrección de perspectiva, usada con suavidad",
+          "El filtro vintage",
+          "El zoom",
+          "El ajuste de calidez"
+        ],
+        "correcta": 0,
+        "explicacion": "Algunos editores corrigen la perspectiva vertical u horizontal; sirve cuando un cuadro salió como trapecio (FP18)."
+      },
+      {
+        "pregunta": "En la edición, ¿qué es el balance de blancos?",
+        "opciones": [
+          "Un filtro que aclara la foto",
+          "El ajuste que hace que lo blanco se vea blanco, sin tinte",
+          "El brillo general de la foto",
+          "La cantidad de blanco que hay en el fondo"
+        ],
+        "correcta": 1,
+        "explicacion": "Si la foto quedó amarillenta o azulada, se corrige con Calidez o Temperatura (FP19)."
+      },
+      {
+        "pregunta": "La foto de un portarretratos salió amarillenta por la luz cálida del local. ¿Qué hacés?",
+        "opciones": [
+          "Le ponés un filtro frío",
+          "Bajás la calidez mirando el producto real hasta que el tono se parezca",
+          "Subís el brillo al máximo",
+          "La mandás así, el cliente lo va a ver en el local"
+        ],
+        "correcta": 1,
+        "explicacion": "Se compara con el producto real: el cliente tiene que recibir lo que vio en la foto (FP19)."
+      },
+      {
+        "pregunta": "¿Cuál de estos cambios NO se hace en una foto de producto?",
+        "opciones": [
+          "Ajustar brillo, luces y sombras",
+          "Sacar una pelusa del fondo",
+          "Corregir el balance de blancos para que el color sea el real",
+          "Saturar los colores para que resalten"
+        ],
+        "correcta": 3,
+        "explicacion": "Los filtros y la saturación cambian el color del producto y el cliente ve algo que no va a recibir (FP20)."
+      },
+      {
+        "pregunta": "El producto tiene un raspón. ¿Qué hacés?",
+        "opciones": [
+          "Fotografiás otro o se arregla el producto; no se borra en la edición",
+          "Lo borrás con el editor del celular",
+          "Ponés un filtro que lo disimule",
+          "Lo sacás desde un ángulo que lo esconda y no avisás"
+        ],
+        "correcta": 0,
+        "explicacion": "La foto tiene que mostrar lo que el cliente va a recibir; si no, trae reclamos (FP20)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Videos cortos y entrega",
+    "tareas": [
+      {
+        "id": "fp-m7-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el guion de un reel de 10 a 15 segundos con un producto del local que no sea los dos de la clase (FP22): qué se ve en cada tramo de segundos. Después grabalo tres veces y contá cuál toma elegiste y por qué.",
+        "ayuda": "Ideas: sacar un portarretratos de su caja, poner Polaroid en fila, el antes y después de una pared."
+      },
+      {
+        "id": "fp-m7-t2",
+        "tipo": "texto",
+        "consigna": "Prepará una entrega completa para Daniel con las fotos que sacaste en el curso: elegí las mejores, pasalas por la lista de control (FP23) y escribí la nota con qué es cada cosa, para qué sirve y el permiso (FP24).",
+        "ayuda": "Preguntale antes a Daniel por dónde quiere recibirlas."
+      },
+      {
+        "id": "fp-m7-t3",
+        "tipo": "opcion",
+        "consigna": "Después de este curso, ¿cada cuánto pensás que podés sacar material para Daniel?",
+        "opciones": [
+          "Una vez por semana, en un rato tranquilo",
+          "Dos o tres veces por semana",
+          "Cada vez que entra un producto nuevo",
+          "Solo cuando Daniel me lo pida"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuánto tiene que durar un reel de producto?",
+        "opciones": [
+          "Lo que dure, mientras tenga música",
+          "Entre 10 y 15 segundos, con una sola idea",
+          "Más de un minuto, para mostrar todo",
+          "Menos de 3 segundos"
+        ],
+        "correcta": 1,
+        "explicacion": "Si dura más, la gente se va antes de terminar (FP21)."
+      },
+      {
+        "pregunta": "Al grabar un reel, ¿qué se tiene que mover?",
+        "opciones": [
+          "Las dos cosas, rápido",
+          "La cámara, con zoom mientras grabás",
+          "El producto o las manos, no la cámara",
+          "Nada: el video es una foto quieta"
+        ],
+        "correcta": 2,
+        "explicacion": "Apoyá el celular o sostenelo firme; si hay un movimiento de cámara, que sea lento y parejo (FP21)."
+      },
+      {
+        "pregunta": "¿Por qué conviene empezar a grabar dos o tres segundos antes de la acción?",
+        "opciones": [
+          "Para que el celular enfoque solo",
+          "Para que el video dure más",
+          "Para tener margen para recortar",
+          "Porque Instagram lo exige"
+        ],
+        "correcta": 2,
+        "explicacion": "Grabar de más deja margen para recortar; y conviene grabar la misma acción varias veces (FP21)."
+      },
+      {
+        "pregunta": "¿Qué le entregás a Daniel con el video?",
+        "opciones": [
+          "El video limpio, sin textos, música ni efectos",
+          "El video con música de moda ya puesta",
+          "El video publicado en tu historia",
+          "El video con stickers y texto"
+        ],
+        "correcta": 0,
+        "explicacion": "Daniel arma la publicación; vos se lo pasás limpio (FP21)."
+      },
+      {
+        "pregunta": "¿Qué va en la lista de control antes de entregar las fotos?",
+        "opciones": [
+          "Nítida, derecha, color real, fondo limpio y permiso anotado si es de un cliente",
+          "Que sean por lo menos cuarenta fotos",
+          "Que tenga filtro, música y texto",
+          "Que estén todas sin editar"
+        ],
+        "correcta": 0,
+        "explicacion": "Son las cinco preguntas de la lista de control de FP23."
+      },
+      {
+        "pregunta": "Mandás las fotos a Daniel por WhatsApp. ¿Cómo conviene enviarlas?",
+        "opciones": [
+          "Como foto común, es más rápido",
+          "Como documento o en calidad alta, para que no pierdan calidad",
+          "Con captura de pantalla de la galería",
+          "En un audio explicando cada una"
+        ],
+        "correcta": 1,
+        "explicacion": "Como foto común, WhatsApp las achica y pierden calidad (FP24)."
+      }
+    ]
+  }
+}

@@ -4,6 +4,8 @@ import {
   type ResolvedEventPaymentCollector,
 } from "@/lib/events/resolve-event-payment-collector";
 import { resolveUserMpAccessTokenDualRead } from "@/lib/mercadopago/financial-identity-dual-read";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { resolveIntlCollectorToken } from "@/lib/international/intl-collector-token";
 
 export type { ResolvedEventPaymentCollector };
 
@@ -57,21 +59,43 @@ export async function resolveAlbumOrderMercadoPagoCredentials(params: {
   });
 }
 
-/** Token OAuth del cobrador MP para un pedido de álbum (webhook, confirm, finalize). */
+/** Token del cobrador MP para un pedido de álbum (webhook, confirm, finalize). */
 export async function resolveAlbumOrderMpAccessTokenByOrderId(
   orderId: number
 ): Promise<string | undefined> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     select: {
+      currency: true,
       album: { select: { userId: true, eventId: true } },
     },
   });
   if (!order?.album) return undefined;
+
+  // CLF internacional: el pago se hizo con la aplicación propia de Mercado Pago del fotógrafo,
+  // así que solo esa clave puede leerlo.
+  if (shouldUseIntlFlow(order.currency)) {
+    return (await resolveIntlCollectorToken(order.album.userId)) ?? undefined;
+  }
 
   const creds = await resolveAlbumOrderMercadoPagoCredentials({
     photographerUserId: order.album.userId,
     eventId: order.album.eventId,
   });
   return creds.ok ? creds.accessToken : undefined;
+}
+
+/**
+ * Pedido en otra moneda (CLF internacional): la clave propia del fotógrafo con la que se cobró.
+ * Para pedidos en pesos devuelve `{ intl: false }` y cada proceso sigue con su clave de siempre.
+ */
+export async function intlAlbumOrderAccessToken(
+  orderId: number
+): Promise<{ intl: false } | { intl: true; token: string | undefined }> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { currency: true, album: { select: { userId: true } } },
+  });
+  if (!order || !shouldUseIntlFlow(order.currency)) return { intl: false };
+  return { intl: true, token: (await resolveIntlCollectorToken(order.album?.userId ?? null)) ?? undefined };
 }

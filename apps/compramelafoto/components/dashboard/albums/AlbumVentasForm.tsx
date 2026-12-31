@@ -25,6 +25,10 @@ import {
 } from "@/lib/pricing/album-sales-calculator";
 import { TERMS_VERSION, TERMS_TEXT } from "@/lib/terms/photographerTerms";
 import type { AlbumSalesFormState } from "@/lib/albums/album-sales-form-state";
+import { majorToStored, storedToMajor } from "@/lib/international/money";
+import { mpRequiresWholeUnits } from "@/lib/international/intl-order";
+import PrintGiftToggle from "./PrintGiftToggle";
+import { parsePriceInput } from "@/lib/international/money";
 
 type LabOption = { id: number; name: string; city?: string | null; province?: string | null };
 
@@ -56,6 +60,8 @@ export type AlbumVentasFormProps = {
     albumPackPayEnabled?: boolean;
     termsAcceptedAt?: string | null;
     termsVersion?: string | null;
+    /** CLF internacional (piloto): moneda del álbum. ARS o ausente = pesos, como siempre. */
+    currency?: string | null;
   };
   albumSales: AlbumSalesState | null;
   albumSalesLoading: boolean;
@@ -84,6 +90,13 @@ const AUTOSAVE_DEBOUNCE_MS = 750;
 function numToInput(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "";
   return String(value);
+}
+
+/** Precio guardado → texto del campo. En pesos es idéntico a `numToInput`. */
+function priceToInput(stored: number | null | undefined, currency: string): string {
+  if (currency === "ARS") return numToInput(stored);
+  if (stored == null || !Number.isFinite(stored)) return "";
+  return String(storedToMajor(stored, currency));
 }
 
 function useDebounced<T>(value: T, delay: number): T {
@@ -145,11 +158,14 @@ export default function AlbumVentasForm({
   canShareWithClients = true,
   shareBlockReasons = [],
 }: AlbumVentasFormProps) {
+  const albumCurrency = album.currency && album.currency.trim() !== "" ? album.currency : "ARS";
+  const isIntlAlbum = albumCurrency !== "ARS";
 
   const [digitalPrice, setDigitalPrice] = useState("");
   const [discount5, setDiscount5] = useState("");
   const [discount10, setDiscount10] = useState("");
   const [discount20, setDiscount20] = useState("");
+  const [discount30, setDiscount30] = useState("");
   const [digitalCalculatorQty, setDigitalCalculatorQty] = useState(1);
 
   const [printPricingSource, setPrintPricingSource] = useState<"PHOTOGRAPHER" | "LAB_PREFERRED">(
@@ -211,6 +227,7 @@ export default function AlbumVentasForm({
       discount5: string;
       discount10: string;
       discount20: string;
+      discount30: string;
     }) => JSON.stringify(fields),
     []
   );
@@ -231,15 +248,17 @@ export default function AlbumVentasForm({
   useEffect(() => {
     formHydratedRef.current = false;
     const digitalFields = {
-      digitalPrice: numToInput(album.digitalPhotoPriceCents),
+      digitalPrice: priceToInput(album.digitalPhotoPriceCents, albumCurrency),
       discount5: numToInput(album.digitalDiscount5Plus),
       discount10: numToInput(album.digitalDiscount10Plus),
       discount20: numToInput(album.digitalDiscount20Plus),
+      discount30: numToInput(album.digitalDiscount30Plus),
     };
     setDigitalPrice(digitalFields.digitalPrice);
     setDiscount5(digitalFields.discount5);
     setDiscount10(digitalFields.discount10);
     setDiscount20(digitalFields.discount20);
+    setDiscount30(digitalFields.discount30);
     setPrintPricingSource(album.printPricingSource ?? "PHOTOGRAPHER");
     setMarginPercent(numToInput(album.albumProfitMarginPercent));
     setSelectedLabId(album.selectedLabId);
@@ -301,6 +320,8 @@ export default function AlbumVentasForm({
           const activeProducts = products.filter(
             (p: PhotographerProduct) =>
               p.isActive !== false &&
+              // En un álbum en otra moneda sólo sirven los productos cargados en esa moneda.
+              ((p as { currency?: string | null }).currency || "ARS") === albumCurrency &&
               typeof p.retailPrice === "number" &&
               p.retailPrice > 0 &&
               Boolean(p.size?.trim())
@@ -404,9 +425,9 @@ export default function AlbumVentasForm({
         quantity: digitalCalculatorQty,
         minPrice: minDigitalPhotoPrice ?? 5000,
         platformFeePct,
-        discounts: { d5: discount5, d10: discount10, d20: discount20 },
+        discounts: { d5: discount5, d10: discount10, d20: discount20, d30: discount30 },
       }),
-    [digitalPrice, digitalCalculatorQty, minDigitalPhotoPrice, platformFeePct, discount5, discount10, discount20]
+    [digitalPrice, digitalCalculatorQty, minDigitalPhotoPrice, platformFeePct, discount5, discount10, discount20, discount30]
   );
 
   const printBreakdown = useMemo(() => {
@@ -607,7 +628,16 @@ export default function AlbumVentasForm({
       const trimmed = digitalPrice.trim().replace(",", ".");
       let parsed: number | null = null;
       if (trimmed) {
-        parsed = Math.round(parseFloat(trimmed));
+        // En otra moneda se entiende el punto de miles («15.000» CLP no es 15).
+        const intlMajor = isIntlAlbum ? parsePriceInput(digitalPrice, albumCurrency) : null;
+        parsed = isIntlAlbum
+          ? intlMajor == null
+            ? NaN
+            : majorToStored(
+                mpRequiresWholeUnits(albumCurrency) ? Math.round(intlMajor) : intlMajor,
+                albumCurrency,
+              )
+          : Math.round(parseFloat(trimmed));
         if (!Number.isFinite(parsed) || parsed <= 0) {
           if (!options?.silent) {
             showToast("Ingresá un precio válido.", "error");
@@ -615,7 +645,7 @@ export default function AlbumVentasForm({
           return false;
         }
         const min = minDigitalPhotoPrice ?? 5000;
-        if (parsed < min) {
+        if (!isIntlAlbum && parsed < min) {
           if (!options?.silent) {
             showToast(`El precio mínimo es $${min.toLocaleString("es-AR")}.`, "error");
           }
@@ -640,6 +670,7 @@ export default function AlbumVentasForm({
             digitalDiscount5Plus: discount5.trim() === "" ? null : parseFloat(discount5),
             digitalDiscount10Plus: discount10.trim() === "" ? null : parseFloat(discount10),
             digitalDiscount20Plus: discount20.trim() === "" ? null : parseFloat(discount20),
+            digitalDiscount30Plus: discount30.trim() === "" ? null : parseFloat(discount30),
           }),
         });
         const data = await res.json().catch(() => ({}));
@@ -651,12 +682,14 @@ export default function AlbumVentasForm({
           digitalDiscount5Plus: data.digitalDiscount5Plus ?? null,
           digitalDiscount10Plus: data.digitalDiscount10Plus ?? null,
           digitalDiscount20Plus: data.digitalDiscount20Plus ?? null,
+          digitalDiscount30Plus: data.digitalDiscount30Plus ?? null,
         });
         lastSavedDigitalKeyRef.current = buildDigitalKey({
           digitalPrice,
           discount5,
           discount10,
           discount20,
+          discount30,
         });
         flashDigitalSaved();
         if (!options?.silent) showToast("Precio digital guardado.");
@@ -673,10 +706,13 @@ export default function AlbumVentasForm({
     },
     [
       organizerLocksAlbumDigitalPricing,
+      isIntlAlbum,
+      albumCurrency,
       digitalPrice,
       discount5,
       discount10,
       discount20,
+      discount30,
       minDigitalPhotoPrice,
       albumId,
       onPricingSaved,
@@ -816,7 +852,7 @@ export default function AlbumVentasForm({
   );
 
   const debouncedDigitalKey = useDebounced(
-    buildDigitalKey({ digitalPrice, discount5, discount10, discount20 }),
+    buildDigitalKey({ digitalPrice, discount5, discount10, discount20, discount30 }),
     AUTOSAVE_DEBOUNCE_MS
   );
 
@@ -872,6 +908,7 @@ export default function AlbumVentasForm({
   }
 
   const salesReadiness = evaluateAlbumSalesReadiness({
+    currency: albumCurrency,
     enableDigitalPhotos: sellDigital,
     enablePrintedPhotos: sellPrints,
     digitalPhotoPriceCents: album.digitalPhotoPriceCents,
@@ -938,7 +975,7 @@ export default function AlbumVentasForm({
         </Card>
       ) : null}
 
-      <div className="ds-stack-section w-full min-w-0 gap-4">
+      <div className="ds-stack-section w-full min-w-0 gap-4" data-tour="album-venta-productos">
         <AlbumSaleProductCard
           id="album-ventas-digitales"
           active={sellDigital}
@@ -955,12 +992,13 @@ export default function AlbumVentasForm({
             <div className="ds-form-stack w-full gap-4">
               <div className="w-full min-w-0 space-y-2">
                 <label className="block text-sm font-medium text-[#1a1a1a]">
-                  Precio por foto digital (ARS)
+                  Precio por foto digital ({albumCurrency})
                 </label>
                 <Input
-                  type="number"
-                  min={minDigitalPhotoPrice ?? 0}
-                  step="1"
+                  type={isIntlAlbum ? "text" : "number"}
+                  inputMode={isIntlAlbum ? "decimal" : undefined}
+                  min={isIntlAlbum ? 0 : minDigitalPhotoPrice ?? 0}
+                  step={isIntlAlbum && !mpRequiresWholeUnits(albumCurrency) ? "any" : "1"}
                   value={digitalPrice}
                   onChange={(e) => {
                     setDigitalPrice(e.target.value);
@@ -969,11 +1007,19 @@ export default function AlbumVentasForm({
                   className="w-full"
                 />
               </div>
-              <div className="grid gap-3 sm:grid-cols-3">
+              {isIntlAlbum ? (
+                <p className="ds-readable-text text-sm text-[#374151] m-0 rounded-lg border border-[#bfdbfe] bg-[#f0f9ff] px-4 py-3">
+                  El cliente paga este precio más 15 % de comisión; vos recibís el total en tu Mercado Pago. La
+                  comisión se descuenta de tu saldo en dólares.
+                </p>
+              ) : (
+              <>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   { label: "Descuento 5+ fotos (%)", value: discount5, set: setDiscount5 },
                   { label: "Descuento 10+ fotos (%)", value: discount10, set: setDiscount10 },
                   { label: "Descuento 20+ fotos (%)", value: discount20, set: setDiscount20 },
+                  { label: "Descuento 30+ fotos (%)", value: discount30, set: setDiscount30 },
                 ].map((field) => (
                   <div key={field.label} className="space-y-2">
                     <label className="block text-sm font-medium text-[#374151]">{field.label}</label>
@@ -1046,6 +1092,8 @@ export default function AlbumVentasForm({
                   ) : null}
                 </div>
               ) : null}
+              </>
+              )}
 
               <AutosaveStatus state={digitalAutosave} errorMessage={digitalAutosaveError} />
             </div>
@@ -1061,6 +1109,25 @@ export default function AlbumVentasForm({
           description="El cliente puede pedir copias impresas con los tamaños que configures."
         >
           <div className="ds-form-stack w-full gap-4">
+            {isIntlAlbum ? (
+              <div className="space-y-2 text-sm text-[#374151]">
+                <p className="m-0">
+                  Tus clientes eligen entre los productos impresos que cargaste en{" "}
+                  <strong>Configuración › Mis Productos Impresos</strong>, con tus precios en {albumCurrency}.
+                  Cobras el total en tu Mercado Pago y le pagas tú a tu laboratorio.
+                </p>
+                {hasActivePrintProducts ? (
+                  <p className="m-0 text-[#6b7280]">
+                    Productos activos en {albumCurrency}: {photographerProducts.length}.
+                  </p>
+                ) : (
+                  <p className="m-0 font-medium text-amber-800">
+                    Todavía no cargaste productos en {albumCurrency}: agrega al menos uno para vender impresas.
+                  </p>
+                )}
+              </div>
+            ) : (
+            <>
             <div className="space-y-2">
               <p className="text-sm font-medium text-[#1a1a1a] m-0">Origen de precios</p>
               <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-[#e5e7eb] px-4 py-3">
@@ -1247,6 +1314,8 @@ export default function AlbumVentasForm({
               ) : null}
             </div>
 
+            <PrintGiftToggle albumId={albumId} />
+
             {(printPricingSource === "PHOTOGRAPHER" && photographerProducts.length > 0) ||
             (printPricingSource === "LAB_PREFERRED" &&
               labPricing?.basePrices &&
@@ -1349,6 +1418,8 @@ export default function AlbumVentasForm({
                 ) : null}
               </div>
             ) : null}
+            </>
+            )}
 
             <div className="flex flex-col gap-2">
               <AutosaveStatus state={printsAutosave} errorMessage={printsAutosaveError} />
@@ -1364,7 +1435,10 @@ export default function AlbumVentasForm({
         </AlbumSaleProductCard>
       </div>
 
-      <Card className="ds-fill-width w-full min-w-0 p-5 sm:p-6 border border-[#e5e7eb] bg-[#fafafa]">
+      <Card
+        className="ds-fill-width w-full min-w-0 p-5 sm:p-6 border border-[#e5e7eb] bg-[#fafafa]"
+        data-tour="album-venta-estado"
+      >
         <div className="ds-form-stack w-full max-w-[60rem] gap-4">
           <div className="flex flex-wrap items-center gap-3">
             <h2 className="text-lg font-semibold text-[#1a1a1a] m-0">Estado de ventas</h2>

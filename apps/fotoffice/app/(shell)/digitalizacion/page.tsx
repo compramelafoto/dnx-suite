@@ -1,9 +1,11 @@
 // apps/fotoffice/app/(shell)/digitalizacion/page.tsx
+import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import { vistaPreviaAgotada } from "@/lib/digitalizacion/hls";
 import { PageHeader } from "@/components/page-header";
 import { AccionesGrabacion, AjusteMinutos } from "@/components/digitalizacion/acciones-grabacion";
+import { GuardarEnCarpeta } from "@/components/digitalizacion/guardar-en-carpeta";
 import { AccionesEntrega, AjustesEntrega, EnvioYCargos, VerComoCliente } from "@/components/digitalizacion/entregas";
-import { QuitarNoDigitalizable } from "@/components/digitalizacion/no-digitalizable";
+import { AjustePrecioNoDigitalizable, QuitarNoDigitalizable } from "@/components/digitalizacion/no-digitalizable";
 import { esNoDigitalizable, textoNoDigitalizable } from "@/lib/digitalizacion/no-digitalizable";
 import { confirmacionEnvioIncompleto, textoDeCassettes } from "@/lib/digitalizacion/cassettes";
 import { estadoVisibleDeEntrega, pesos } from "@/lib/digitalizacion/entrega";
@@ -65,6 +67,7 @@ export default async function DigitalizacionPage() {
           <div className="mt-3 space-y-4">
             <AjusteMinutos minutos={ajustes.minutosSinSenal} />
             <AjustesEntrega envioAutomatico={ajustes.envioAutomatico} franjas={ajustes.franjas} />
+            <AjustePrecioNoDigitalizable precio={ajustes.precioNoDigitalizableArs} />
           </div>
         </details>
       ) : null}
@@ -80,12 +83,21 @@ export default async function DigitalizacionPage() {
               return (
                 <li key={r.pedidoId} className="space-y-2 p-4">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-semibold">Pedido {r.pedidoNumero}{r.cliente ? ` · ${r.cliente}` : ""}</p>
+                    <p className="font-semibold">
+                      Pedido {r.pedidoNumero}
+                      {r.cliente ? (
+                        <>
+                          {" · "}
+                          <EnlaceCliente clientId={r.clientId}>{r.cliente}</EnlaceCliente>
+                        </>
+                      ) : null}
+                    </p>
                     <span className="text-xs text-gray-600">
                       {textoDeCassettes(r.cassettes)} · {r.videos === 1 ? "1 video listo" : `${r.videos} videos listos`}
                     </span>
                   </div>
                   <p className={estado === "CON_ERROR" ? "fo-alert-warning px-2 text-sm" : "text-sm"}>{textoDeEntrega(estado, datosTextoEntrega(r, ajustes.envioAutomatico), ahora)}</p>
+                  {puedeGrabar && r.videos > 0 ? <GuardarEnCarpeta filtro={{ pedidoId: r.pedidoId }} /> : null}
                   <EnvioYCargos entregaId={r.entrega?.id ?? null} envio={r.envio} cargos={r.cargosPendientes} aRevisar={r.cargosARevisar} puedeGestionar={puedeGrabar} />
                   {puedeGrabar && !r.cancelado ? (
                     <AccionesEntrega

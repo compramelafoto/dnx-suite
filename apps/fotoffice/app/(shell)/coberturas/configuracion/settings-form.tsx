@@ -58,7 +58,7 @@ export function SettingsForm({ settings }: { settings: CoverageSettingsShape }) 
           </select>
         </label>
         <Tilde name="requiresApproval" label="Un pedido necesita aprobación antes de convertirse en trabajo" valor={settings.requiresApproval} />
-        <Tilde name="requiresCoordinatorConfirmation" label="Postularse no alcanza: un coordinador confirma quién queda" valor={settings.requiresCoordinatorConfirmation} />
+        <Tilde name="requiresCoordinatorConfirmation" label="Postularse no alcanza: quien gestiona el evento confirma quién queda" valor={settings.requiresCoordinatorConfirmation} />
         <Numero name="reinforcementThresholdMinutes" label="A partir de cuántos minutos conviene sumar gente" valor={settings.reinforcementThresholdMinutes} min={30} max={1440} />
         <Numero name="recommendedCollaborators" label="Cuántas personas recomendar cuando se supera" valor={settings.recommendedCollaborators} min={1} max={20} />
       </fieldset>

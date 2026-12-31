@@ -61,6 +61,13 @@ describe("Mis cursos", () => {
     expect(grupos[0].cursos[0].origin).toBe("MEMBER_BENEFIT");
   });
 
+  it("un curso compartido gratis se mide y se agrupa por el espacio que lo dio, no por el dueño", () => {
+    const dadoPorOtra = acceso({ id: "compartido", origin: "MEMBER_BENEFIT", expiresAt: null, otorgadoPor: otra });
+    expect(agruparMisCursos([dadoPorOtra], new Set(["ws-1"]), ahora)).toEqual([]);
+    const grupos = agruparMisCursos([dadoPorOtra], new Set(["ws-2"]), ahora);
+    expect(grupos.map((g) => g.workspace.name)).toEqual(["Otra"]);
+  });
+
   it("con todo visto, la clase que sigue es la primera (para volver a ver)", () => {
     const grupos = agruparMisCursos(
       [
@@ -76,5 +83,21 @@ describe("Mis cursos", () => {
       ahora,
     );
     expect(grupos[0].cursos[0]).toMatchObject({ porcentaje: 100, siguienteClaseId: "c1" });
+  });
+
+  it("antes del estreno muestra el curso con su fecha, sin clase para empezar", () => {
+    const estreno = new Date(Date.UTC(2026, 11, 4, 13));
+    const [grupo] = agruparMisCursos(
+      [acceso({ id: "nuevo", course: { ...acceso({ id: "nuevo" }).course, releaseAt: estreno } })],
+      new Set(),
+      ahora,
+    );
+    expect(grupo.cursos[0]).toMatchObject({ siguienteClaseId: null, estrenaEl: estreno });
+    const [despues] = agruparMisCursos(
+      [acceso({ id: "nuevo", course: { ...acceso({ id: "nuevo" }).course, releaseAt: estreno } })],
+      new Set(),
+      estreno,
+    );
+    expect(despues.cursos[0]).toMatchObject({ siguienteClaseId: "c1", estrenaEl: null });
   });
 });

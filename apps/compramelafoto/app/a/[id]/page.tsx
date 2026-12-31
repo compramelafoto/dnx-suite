@@ -2,8 +2,11 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { albumPermiteSubirFoto } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { Prisma, Role } from "@/lib/prisma";
-import { notFound, permanentRedirect } from "next/navigation";
+import { debeEmpezarPorLosProductos } from "@/lib/compra-directa/empezar-por-productos";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { getR2PublicUrl, urlToR2Key } from "@/lib/r2-client";
 import ProtectedAlbumWrapper from "@/components/photo/ProtectedAlbumWrapper";
 import ClientAlbumView from "@/components/photo/ClientAlbumView";
@@ -24,6 +27,8 @@ import {
   listPublicReadyVideosForAlbum,
 } from "@/lib/videos/public-ready-videos";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { buildIntlGalleryPricing } from "@/lib/international/intl-gallery";
 
 function normalizeLogoUrl(logoUrl: string | null | undefined): string | null {
   if (!logoUrl) return null;
@@ -180,9 +185,11 @@ export default async function Page({
     albumProfitMarginPercent: true,
     pickupBy: true,
     digitalPhotoPriceCents: true,
+    currency: true,
     digitalDiscount5Plus: true,
     digitalDiscount10Plus: true,
     digitalDiscount20Plus: true,
+    digitalDiscount30Plus: true,
     includeDigitalWithPrint: true,
     digitalWithPrintDiscountPercent: true,
     termsAcceptedAt: true,
@@ -726,6 +733,7 @@ export default async function Page({
     labId: (album as { selectedLabId?: number | null }).selectedLabId ?? null,
   });
   const albumSalesReadinessInput = {
+    currency: (album as { currency?: string | null }).currency ?? null,
     enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos,
     enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos,
     digitalPhotoPriceCents: (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
@@ -748,10 +756,28 @@ export default async function Page({
     clientSubtotalArs: 0,
     prismaClient: prisma,
   });
-  const galleryPricing = await loadGalleryPricingSnapshot(
+  const albumSaleCurrency = (album as { currency?: string | null }).currency || "ARS";
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(album.id)) != null;
+  // Fotos ocultas hasta la selfie: se empieza por «¿Qué querés llevar?» (productos → selfie → fotos).
+  if (
+    debeEmpezarPorLosProductos({
+      hiddenPhotosEnabled,
+      initialHasGrant,
+      photographerBypassGrant,
+      singlesPurchaseReady,
+      isAccessBlocked,
+      intl: shouldUseIntlFlow(albumSaleCurrency),
+      esAlbumDeAgencia,
+      searchParams: resolvedSearchParams,
+    })
+  ) {
+    redirect(`/a/${album.id}/llevar`);
+  }
+  const galleryPricingBase = await loadGalleryPricingSnapshot(
     prisma,
     {
       userId: album.userId,
+      esAlbumDeAgencia,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -765,6 +791,7 @@ export default async function Page({
       digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
       includeDigitalWithPrint: (album as { includeDigitalWithPrint?: boolean | null }).includeDigitalWithPrint ?? null,
       digitalWithPrintDiscountPercent:
         (album as { digitalWithPrintDiscountPercent?: number | null }).digitalWithPrintDiscountPercent ?? null,
@@ -780,6 +807,13 @@ export default async function Page({
     },
     checkoutDigitalFeePercent
   );
+  // CLF internacional (piloto): precio por foto en la moneda del álbum, + 15 %.
+  const galleryPricing = shouldUseIntlFlow(albumSaleCurrency)
+    ? buildIntlGalleryPricing(
+        (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
+        albumSaleCurrency,
+      )
+    : galleryPricingBase;
   const publicVideosEnabled = isVideoMvpEnabled();
   const hasPublicReadyVideos = publicVideosEnabled
     ? await albumHasPublicReadyVideos(prisma, album.id)
@@ -816,6 +850,8 @@ export default async function Page({
               fixedPricePer30DaysArs: extensionSalesPricing.fixedPricePer30DaysArs,
             }}
             galleryPricing={galleryPricing}
+            invitarPorPromociones={esAlbumDeAgencia}
+            permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? null}
             hasPublicReadyVideos={hasPublicReadyVideos}
@@ -823,6 +859,7 @@ export default async function Page({
             initialPublicVideos={initialPublicVideos}
             album={{
               id: album.id,
+              currency: albumSaleCurrency,
               title: album.title,
               location: album.location,
               eventDate: album.eventDate ? album.eventDate.toISOString() : null,
@@ -850,6 +887,7 @@ export default async function Page({
             tertiaryColor={photographer?.tertiaryColor}
             isAccessBlocked={isAccessBlocked}
             initialHasGrant={initialHasGrant}
+            reconocidas={hiddenVisitorPhotos.recognizedPhotoIds}
             simulateClientView={simulateClientView}
             photographerBypassGrant={photographerBypassGrant}
           />

@@ -9,6 +9,7 @@ type Clase = {
   description: string | null;
   durationSeconds: number | null;
   isPreview: boolean;
+  thumbnailUrl?: string | null;
 };
 
 /**
@@ -32,6 +33,7 @@ export function RecordedCourseSection({
   dueno,
   precioSocios,
   cursoDe,
+  gratuito = false,
 }: {
   workspaceSlug: string;
   courseSlug: string;
@@ -50,13 +52,16 @@ export function RecordedCourseSection({
   precioSocios: { institucion: string; amountArs: string } | null;
   /** Nombre del dueño cuando el curso es de otro negocio: "Un curso de …". */
   cursoDe: string | null;
+  /** Grabado sin precio: todas las clases se ven sin registrarse. */
+  gratuito?: boolean;
 }) {
   const montos = precioArs
     ? montosDeCompraSinReparto({ listaArs: precioArs, comisionPlataformaBps: cargoServicioBps, owner: dueno })
     : null;
   const total = clases.reduce((s, c) => s + (c.durationSeconds ?? 0), 0);
-  const plazo =
-    accessMonths === 0 ? "cuando quieras, sin vencimiento" : accessMonths === 1 ? "durante 1 mes" : `durante ${accessMonths} meses`;
+  const plazo = gratuito
+    ? "gratis y sin registrarte"
+    : accessMonths === 0 ? "cuando quieras, sin vencimiento" : accessMonths === 1 ? "durante 1 mes" : `durante ${accessMonths} meses`;
   return (
     <section className="fo-card space-y-4">
       {cursoDe ? <p className="text-xs text-[var(--fo-muted)]">Un curso de {cursoDe}</p> : null}
@@ -66,12 +71,35 @@ export function RecordedCourseSection({
         {total > 0 ? ` · ${duracionLegible(total)} en total` : ""} · Lo mirás a tu ritmo, {plazo}.
       </p>
       <ol className="space-y-2">
-        {clases.map((clase, i) => (
+        {clases.map((clase, i) => {
+          const verHref =
+            (clase.isPreview || gratuito) && publicado && appUrl
+              ? `${appUrl}/w/${workspaceSlug}/cursos/${courseSlug}/muestra/${clase.id}`
+              : null;
+          const miniatura = clase.thumbnailUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={clase.thumbnailUrl}
+              alt=""
+              loading="lazy"
+              className="aspect-video w-20 shrink-0 rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] object-cover"
+            />
+          ) : null;
+          return (
           <li
             key={clase.id}
             className="flex items-start justify-between gap-3 rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] p-3"
           >
-            <div className="min-w-0">
+            {miniatura ? (
+              verHref ? (
+                <a href={verHref} aria-label={`Ver ${clase.title}`} className="shrink-0">
+                  {miniatura}
+                </a>
+              ) : (
+                miniatura
+              )
+            ) : null}
+            <div className="min-w-0 flex-1">
               <p className="font-medium">
                 {i + 1}. {clase.title}
               </p>
@@ -81,19 +109,29 @@ export function RecordedCourseSection({
             </div>
             <div className="shrink-0 text-right text-sm text-[var(--fo-muted)]">
               <p>{duracionLegible(clase.durationSeconds)}</p>
-              {clase.isPreview && publicado && appUrl ? (
-                <a
-                  href={`${appUrl}/w/${workspaceSlug}/cursos/${courseSlug}/muestra/${clase.id}`}
-                  className="text-[var(--fo-accent)] underline"
-                >
-                  Ver gratis
+              {verHref ? (
+                <a href={verHref} className="text-[var(--fo-accent)] underline">
+                  {gratuito ? "Ver clase" : "Ver gratis"}
                 </a>
               ) : null}
             </div>
           </li>
-        ))}
+          );
+        })}
       </ol>
-      {gratisParaSocios && publicado ? (
+      {gratuito && publicado && clases[0] ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-[var(--fo-radius-sm)] border border-[var(--fo-accent)]/40 p-3 text-sm">
+          <strong>Curso gratuito.</strong>
+          <span className="text-[var(--fo-muted)]">Mirá todas las clases sin registrarte ni pagar.</span>
+          <a
+            href={`${appUrl}/w/${workspaceSlug}/cursos/${courseSlug}/muestra/${clases[0].id}`}
+            className="fo-btn fo-btn-primary text-sm"
+          >
+            Empezar el curso
+          </a>
+        </div>
+      ) : null}
+      {gratisParaSocios && publicado && !gratuito ? (
         <p className="rounded-[var(--fo-radius-sm)] border border-[var(--fo-accent)]/40 p-3 text-sm">
           <strong>Gratis para socios de {gratisParaSocios.institucion}.</strong>{" "}
           <a href={`${appUrl}/login?next=/portal/cursos`} className="text-[var(--fo-accent)] underline">
@@ -102,7 +140,7 @@ export function RecordedCourseSection({
           y anotate sin pagar.
         </p>
       ) : null}
-      {precioArs ? (
+      {precioArs && !gratuito ? (
         montos?.ok && Number(montos.platformFeeArs) > 0 ? (
           <p className="text-lg">
             <strong>{formatMoney(Number(montos.listPriceArs), "ARS")}</strong> +{" "}
@@ -122,12 +160,12 @@ export function RecordedCourseSection({
           para comprarlo con tu descuento.
         </p>
       ) : null}
-      {publicado && precioArs && !aLaVenta ? (
+      {publicado && precioArs && !gratuito && !aLaVenta ? (
         <p className="rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] p-3 text-sm font-medium">
           Disponible próximamente
         </p>
       ) : null}
-      {publicado && precioArs && aLaVenta ? (
+      {publicado && precioArs && !gratuito && aLaVenta ? (
         <details id="comprar" className="scroll-mt-6 pt-2" open>
           <summary className="cursor-pointer text-sm text-[var(--fo-accent)]">Comprar el curso</summary>
           <div className="pt-3">

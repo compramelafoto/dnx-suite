@@ -7,6 +7,7 @@ import { guardarAjustesPedidosAction, type EstadoPedidosConfig } from "./actions
 export type AjustesPedidosVista = {
   recordatorioDias: number;
   recordatorioActivo: boolean;
+  recordatorioVencidaDias: number | null;
   rubroIngresoId: string | null;
 };
 
@@ -59,6 +60,28 @@ export function AjustesPedidosForm({ ajustes, rubros }: { ajustes: AjustesPedido
           <input type="checkbox" name="recordatorioActivo" value="1" defaultChecked={ajustes.recordatorioActivo} />
           Activar el recordatorio de cuotas
         </label>
+        <div className="fo-field-stack max-w-xs border-t border-[var(--fo-border)] pt-4">
+          <label className="fo-label" htmlFor="pedidos-recordatorio-vencida">
+            Si no pagó, volver a avisar a los … días del vencimiento
+          </label>
+          <input
+            id="pedidos-recordatorio-vencida"
+            name="recordatorioVencidaDias"
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={60}
+            step={1}
+            defaultValue={ajustes.recordatorioVencidaDias ?? ""}
+            placeholder="3"
+            className="fo-input"
+            aria-describedby="pedidos-recordatorio-vencida-ayuda"
+          />
+          <p id="pedidos-recordatorio-vencida-ayuda" className="text-xs text-[var(--fo-muted)]">
+            De 1 a 60. Vacío: no se avisa. Sale una sola vez por cuota, con el saldo que falta y el enlace del pedido,
+            sólo si el recordatorio de cuotas está activado.
+          </p>
+        </div>
       </section>
 
       <section className="fo-card space-y-4 p-5" aria-labelledby="rubro-ingreso-titulo">

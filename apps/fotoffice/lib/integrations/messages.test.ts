@@ -42,3 +42,32 @@ describe("mensajes de la pantalla de integraciones", () => {
     }
   });
 });
+
+describe("el mismo mensaje para otro proveedor", () => {
+  it("nombra a SmugMug y no a Google cuando la vuelta es de SmugMug", () => {
+    const mensaje = integrationErrorMessage("cancelado", "SmugMug")!;
+    expect(mensaje).toContain("SmugMug");
+    expect(mensaje).not.toContain("Google");
+  });
+
+  it("sin decir de quién, sigue hablando de Google, como siempre", () => {
+    expect(integrationErrorMessage("cancelado")).toContain("Google");
+  });
+
+  it("no queda ningún marcador sin reemplazar en ningún mensaje", () => {
+    for (const code of [
+      "sin_permiso",
+      "integracion_desconocida",
+      "falta_configuracion",
+      "cancelado",
+      "respuesta_incompleta",
+      "estado_vencido",
+      "permisos_incompletos",
+      "no_se_pudo_conectar",
+      "no_se_pudo_desconectar",
+      "algo_raro_123",
+    ]) {
+      expect(integrationErrorMessage(code, "SmugMug"), code).not.toContain("{");
+    }
+  });
+});

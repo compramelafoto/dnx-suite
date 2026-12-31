@@ -27,7 +27,7 @@ export function Conversacion({ comentarios, nombreEstudio }: { comentarios: read
   return (
     <ul className="space-y-2">
       {comentarios.map((c) => (
-        <li key={c.id} className={`rounded-lg px-3 py-2 text-sm ${c.autor === "ESTUDIO" ? "bg-sky-50 text-neutral-900" : "bg-neutral-100 text-neutral-900"}`}>
+        <li key={c.id} className={`border px-3 py-2 text-sm ${c.autor === "ESTUDIO" ? "border-[var(--gal-line-fuerte)]" : "border-[var(--gal-line)] bg-[var(--gal-relleno)]"}`}>
           <p className="text-xs font-medium opacity-70">
             {c.autor === "ESTUDIO" ? nombreEstudio || "El estudio" : "Vos"} · {c.fecha}
           </p>
@@ -125,7 +125,7 @@ export function AlbumVisor(p: PropsVisor) {
   return (
     <div
       ref={caja}
-      className={`relative h-[62dvh] min-h-[300px] w-full overflow-hidden rounded-xl bg-neutral-900 md:h-[70dvh] ${p.puedeComentar ? "cursor-crosshair" : ""}`}
+      className={`relative h-[62dvh] min-h-[300px] w-full overflow-hidden bg-[#1a1a1a] md:h-[70dvh] ${p.puedeComentar ? "cursor-crosshair" : ""}`}
       onClick={tocar}
       onTouchStart={empezar}
       onTouchEnd={terminar}
@@ -174,7 +174,7 @@ export function AlbumVisor(p: PropsVisor) {
             aria-label={`Ver el comentario ${pin.numero}`}
             aria-expanded={abierto}
             style={{ left: pos.left, top: pos.top }}
-            className={`absolute z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-sm font-semibold shadow-lg ${abierto ? "border-white bg-white text-neutral-900" : "border-white bg-[var(--fo-accent)] text-[var(--fo-on-accent,#fff)]"}`}
+            className={`absolute z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 text-sm font-semibold shadow-lg ${abierto ? "border-[var(--gal-lleno-bg)] bg-[var(--gal-lleno-text)] text-[var(--gal-lleno-bg)]" : "border-[var(--gal-lleno-text)] bg-[var(--gal-lleno-bg)] text-[var(--gal-lleno-text)]"}`}
           >
             {pin.numero}
           </button>
@@ -187,7 +187,7 @@ export function AlbumVisor(p: PropsVisor) {
           <span
             data-no-toque
             style={{ left: pos.left, top: pos.top }}
-            className="pointer-events-none absolute z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-white bg-[var(--fo-accent)]/80 text-sm font-semibold text-[var(--fo-on-accent,#fff)] shadow-lg"
+            className="pointer-events-none absolute z-10 flex h-8 w-8 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-dashed border-[var(--gal-lleno-text)] bg-[var(--gal-lleno-bg)]/80 text-sm font-semibold text-[var(--gal-lleno-text)] shadow-lg"
           >
             {proximoPin(p.comentarios)}
           </span>
@@ -199,10 +199,10 @@ export function AlbumVisor(p: PropsVisor) {
         <CajaNueva key={`${lamina.id}`} estilo={estiloCaja} textoInicial={p.textoBorrador} onTexto={p.onTextoBorrador} numero={proximoPin(p.comentarios)} onCancelar={p.onCerrarCaja} onGuardar={(t) => p.onComentarPin(t, p.borrador!)} />
       ) : null}
       {estiloCaja && !p.borrador && p.pinAbierto !== null ? (
-        <div data-no-toque style={estiloCaja} className="absolute z-20 max-h-[85%] cursor-default overflow-y-auto rounded-xl bg-white p-3 text-neutral-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div data-no-toque style={estiloCaja} className="fo-gal-panel absolute z-20 max-h-[85%] cursor-default overflow-y-auto p-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-sm font-semibold">Comentario {p.pinAbierto}</p>
-            <button type="button" onClick={p.onCerrarCaja} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-neutral-100">
+            <button type="button" onClick={p.onCerrarCaja} aria-label="Cerrar" className="flex h-9 w-9 items-center justify-center rounded-full hover:bg-[var(--gal-relleno)]">
               <IconoCerrar width={18} height={18} />
             </button>
           </div>
@@ -240,7 +240,7 @@ function CajaNueva({ estilo, numero, textoInicial, onTexto, onCancelar, onGuarda
     if (e) setError(e);
   }
   return (
-    <div data-no-toque style={estilo} className="absolute z-20 max-h-[90%] cursor-default overflow-y-auto rounded-xl bg-white p-3 text-neutral-900 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+    <div data-no-toque style={estilo} className="fo-gal-panel absolute z-20 max-h-[90%] cursor-default overflow-y-auto p-3 shadow-2xl" onClick={(e) => e.stopPropagation()}>
       <label htmlFor="album-comentario-pin" className="mb-1 block text-sm font-semibold">
         Comentario {numero}
       </label>
@@ -255,14 +255,14 @@ function CajaNueva({ estilo, numero, textoInicial, onTexto, onCancelar, onGuarda
         maxLength={MAX_COMENTARIO}
         rows={3}
         placeholder="¿Qué querés cambiar en este punto?"
-        className="w-full resize-none rounded-md border border-neutral-300 p-2 text-base text-neutral-900"
+        className="fo-gal-campo w-full resize-none p-2 text-base"
       />
-      {error ? <p role="alert" className="mt-1 text-sm text-red-700">{error}</p> : null}
+      {error ? <p role="alert" className="fo-gal-error-texto mt-1 text-sm">{error}</p> : null}
       <div className="mt-2 flex justify-end gap-2">
-        <button type="button" onClick={onCancelar} className="fo-btn fo-btn-secondary">
+        <button type="button" onClick={onCancelar} className="fo-gal-btn">
           Cancelar
         </button>
-        <button type="button" onClick={guardar} disabled={enviando} className="fo-btn fo-btn-primary">
+        <button type="button" onClick={guardar} disabled={enviando} className="fo-gal-btn fo-gal-btn-lleno">
           {enviando ? "Guardando…" : "Dejar comentario"}
         </button>
       </div>

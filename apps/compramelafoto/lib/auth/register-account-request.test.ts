@@ -37,6 +37,26 @@ describe("buildRegisterAccountRequest", () => {
     });
     assert.equal(req.endpoint, "/api/auth/register-photographer");
     assert.equal(req.body.ref, "SQZW2CCT");
+  });
+
+  it("sin la casilla marcada no hay permiso de novedades", () => {
+    const req = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+    });
+    assert.equal(req.body.marketingOptIn, false);
+  });
+
+  it("con la casilla marcada manda el permiso", () => {
+    const req = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+      marketingOptIn: true,
+    });
     assert.equal(req.body.marketingOptIn, true);
   });
 
@@ -70,6 +90,53 @@ describe("buildRegisterAccountRequest", () => {
     });
     assert.equal(req.body.sourceType, "TRAINING");
     assert.equal(req.body.sourceEntityId, 4);
+  });
+
+  it("manda origen sólo si viene y sólo en el alta de fotógrafo", () => {
+    const withOrigen = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+      origen: "claude",
+    });
+    assert.equal(withOrigen.body.origen, "claude");
+    const without = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+    });
+    assert.equal("origen" in without.body, false);
+  });
+
+  it("el fotógrafo manda el país y el cliente no", () => {
+    const photographer = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+      countryCode: "MX",
+    });
+    assert.equal(photographer.body.countryCode, "MX");
+    const customer = buildRegisterAccountRequest({
+      ...base,
+      accountType: "CUSTOMER",
+      refCode: null,
+      trainingMeta: null,
+      countryCode: "MX",
+    });
+    assert.equal("countryCode" in customer.body, false);
+  });
+
+  it("sin país no agrega el campo", () => {
+    const req = buildRegisterAccountRequest({
+      ...base,
+      accountType: "PHOTOGRAPHER",
+      refCode: null,
+      trainingMeta: null,
+    });
+    assert.equal("countryCode" in req.body, false);
   });
 });
 

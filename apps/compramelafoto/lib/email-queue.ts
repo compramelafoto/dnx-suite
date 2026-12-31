@@ -2,8 +2,9 @@
  * Sistema de cola de emails con templates e idempotency
  */
 
-import { prisma } from "@/lib/prisma";
+import { prisma, type Prisma } from "@/lib/prisma";
 import { randomBytes } from "crypto";
+import { conResponderA } from "@/lib/email-reply-to";
 
 export type EmailTemplateKey =
   | "album_ready"
@@ -26,7 +27,8 @@ export interface EmailTemplateData {
 }
 
 /**
- * Agrega un email a la cola
+ * Agrega un email a la cola. `db` permite encolarlo dentro de una transacción
+ * (si la transacción se deshace, el correo tampoco queda); por defecto, el cliente común.
  */
 export async function queueEmail(params: {
   to: string;
@@ -38,7 +40,9 @@ export async function queueEmail(params: {
   priority?: number; // 1-10, menor = mayor prioridad
   scheduledFor?: Date;
   idempotencyKey?: string; // Para evitar duplicados
-}): Promise<{ id: number; queued: boolean }> {
+  /** A quién le llega si el destinatario toca "Responder" (p. ej. el fotógrafo). */
+  replyTo?: string | null;
+}, db: Pick<Prisma.TransactionClient, "emailQueue"> = prisma): Promise<{ id: number; queued: boolean }> {
   const {
     to,
     subject,
@@ -49,7 +53,9 @@ export async function queueEmail(params: {
     priority = 5,
     scheduledFor = new Date(),
     idempotencyKey,
+    replyTo,
   } = params;
+  const datos = conResponderA(templateData, replyTo);
 
   // Generar idempotency key si no se proporciona
   const finalIdempotencyKey =
@@ -57,7 +63,7 @@ export async function queueEmail(params: {
 
   // Verificar si ya existe un email con esta key
   if (idempotencyKey) {
-    const existing = await prisma.emailQueue.findUnique({
+    const existing = await db.emailQueue.findUnique({
       where: { idempotencyKey: finalIdempotencyKey },
     });
 
@@ -66,14 +72,14 @@ export async function queueEmail(params: {
     }
   }
 
-  const email = await prisma.emailQueue.create({
+  const email = await db.emailQueue.create({
     data: {
       to,
       subject,
       body,
       htmlBody,
       templateId,
-      templateData: templateData ? (templateData as any) : null,
+      templateData: datos ? (datos as any) : null,
       priority,
       scheduledFor,
       idempotencyKey: finalIdempotencyKey,

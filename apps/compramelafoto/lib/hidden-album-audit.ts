@@ -35,6 +35,12 @@ export function getOrCreateGuestId(req: NextRequest): string {
   return newId;
 }
 
+/** guestId del visitante si ya tiene la cookie (no genera uno nuevo). */
+export function readHiddenAlbumGuestId(req: NextRequest): string | null {
+  const cookie = req.cookies.get(GUEST_ID_COOKIE)?.value;
+  return cookie && /^[0-9a-f-]{36}$/i.test(cookie) ? cookie : null;
+}
+
 /**
  * Headers para setear la cookie guestId en la respuesta (opcional).
  */
@@ -77,6 +83,13 @@ export function truncateUserAgent(ua: string | null): string | null {
 }
 
 export const HIDDEN_ALBUM_GRANT_COOKIE = "hidden_album_grant";
+
+/** Valor de la cookie del permiso: lo que lee `parseGrantCookie`. */
+export function signHiddenAlbumGrantToken(secret: string, grantId: string, albumId: number, expiresAt: number): string {
+  const payload = `${grantId}:${albumId}:${expiresAt}`;
+  const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
+  return Buffer.from(`${payload}:${sig}`).toString("base64url");
+}
 
 /**
  * Parsea y valida el token de la cookie de grant (el valor de la cookie).

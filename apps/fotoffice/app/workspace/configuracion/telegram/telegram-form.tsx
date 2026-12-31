@@ -4,7 +4,7 @@ import { useActionState } from "react";
 import { InputMoneda } from "@/components/campos/input-moneda";
 import type { AjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas-puro";
 import {
-  aprobarDesdePanelAction,
+  cambiarBandejaTelegramAction,
   cambiarCategoriaAction,
   conectarTelegramAction,
   desconectarTelegramAction,
@@ -88,7 +88,7 @@ export function DesconectarForm() {
     <form
       action={desconectar}
       onSubmit={(e) => {
-        if (!window.confirm("¿Desconectar Telegram? Dejan de llegarte los avisos de presupuestos para aprobar.")) e.preventDefault();
+        if (!window.confirm("¿Desconectar Telegram? Dejan de llegarte los avisos de cotizaciones para aprobar.")) e.preventDefault();
       }}
       className="space-y-2"
     >
@@ -96,6 +96,27 @@ export function DesconectarForm() {
       <button type="submit" disabled={desconectando} className="fo-btn fo-btn-secondary text-sm">
         {desconectando ? "Desconectando…" : "Desconectar Telegram"}
       </button>
+    </form>
+  );
+}
+
+/** Bandeja de WhatsApp: recibir por Telegram los chats asignados y responderlos citando. */
+export function BandejaTelegramForm({ encendido }: { encendido: boolean }) {
+  const [estado, cambiar, cambiando] = useActionState(cambiarBandejaTelegramAction, INICIAL);
+  return (
+    <form action={cambiar} className="space-y-1">
+      <input type="hidden" name="encendido" value={encendido ? "0" : "1"} />
+      <button
+        type="submit"
+        disabled={cambiando}
+        role="switch"
+        aria-checked={encendido}
+        aria-label="Mandarme por Telegram los chats de la Bandeja asignados a mí"
+        className={`fo-btn text-sm ${encendido ? "fo-btn-primary" : "fo-btn-secondary"}`}
+      >
+        {cambiando ? "Guardando…" : encendido ? "Encendido" : "Apagado"}
+      </button>
+      <Mensaje estado={estado} />
     </form>
   );
 }
@@ -141,23 +162,6 @@ export function AcuseForm({ encendido, texto, porOmision }: { encendido: boolean
   );
 }
 
-export function AprobarForm({ aprobacionId, cliente }: { aprobacionId: string; cliente: string }) {
-  const [estado, aprobar, aprobando] = useActionState(aprobarDesdePanelAction, INICIAL);
-  return (
-    <form
-      action={aprobar}
-      onSubmit={(e) => {
-        if (!window.confirm(`¿Enviarle el presupuesto a ${cliente}?`)) e.preventDefault();
-      }}
-      className="space-y-1"
-    >
-      <input type="hidden" name="aprobacionId" value={aprobacionId} />
-      <button type="submit" disabled={aprobando} className="fo-btn fo-btn-primary text-sm">{aprobando ? "Enviando…" : "Aprobar y enviar"}</button>
-      <Mensaje estado={estado} />
-    </form>
-  );
-}
-
 /** Presupuesto por horas: reglas del estudio para los eventos y sesiones sin propuesta modelo. */
 export function PorHorasForm({ ajustes: a, categorias }: { ajustes: AjustesPorHoras; categorias: { categoriaId: string; nombre: string }[] }) {
   const [estado, guardar, guardando] = useActionState(guardarPorHorasAction, INICIAL);
@@ -172,7 +176,7 @@ export function PorHorasForm({ ajustes: a, categorias }: { ajustes: AjustesPorHo
     <form action={guardar} className="space-y-4">
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="porHorasEncendido" value="1" defaultChecked={a.encendido} />
-        Armar solo el presupuesto de los eventos y sesiones que no tienen propuesta modelo
+        Armar sola la cotización de los eventos y sesiones que no tienen propuesta modelo
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
         {numero("edicionPorHora", "Horas de edición por cada hora de cobertura", a.edicionPorHora, undefined, 0.5)}

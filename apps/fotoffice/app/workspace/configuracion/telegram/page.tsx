@@ -6,37 +6,20 @@ import { appUrl } from "@/lib/app-url";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { ajustesPorCategoria, leerAcuse } from "@/lib/presupuesto-automatico/ajustes";
 import { ACUSE_POR_OMISION } from "@/lib/presupuesto-automatico/canales";
-import { pendientesDeAprobar } from "@/lib/presupuesto-automatico/flujo";
 import { leerAjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas";
+import { opcionesDePunto, puntosDelWorkspace } from "@/lib/puntos/puntos";
 import { listarPropuestasModelo } from "@/lib/presupuestos/propuestas-modelo";
 import { estadoTelegram } from "@/lib/telegram/conexion";
-import { AcuseForm, AprobarForm, CategoriaForm, ConectarForm, DesconectarForm, PorHorasForm, VincularForm } from "./telegram-form";
+import { PuntosRecepcion } from "./PuntosRecepcion";
+import { AcuseForm, BandejaTelegramForm, CategoriaForm, ConectarForm, DesconectarForm, PorHorasForm, VincularForm } from "./telegram-form";
 
 export const dynamic = "force-dynamic";
-/** "Aprobar y enviar" desde acá manda el correo y el WhatsApp en la misma acción. */
 export const maxDuration = 60;
-
-const ESTADOS: Record<string, string> = {
-  AVISADO: "Esperando tu aprobación",
-  AVISO_FALLIDO: "Esperando tu aprobación (no se pudo avisar por Telegram)",
-  SIN_PROPUESTA: "Sin propuesta modelo: respondé a mano",
-  ENVIANDO: "Enviando…",
-  FALLO: "El envío falló: revisá el presupuesto",
-};
-
-const fecha = new Intl.DateTimeFormat("es-AR", {
-  timeZone: "America/Argentina/Buenos_Aires",
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
 
 /**
  * Configuración → Telegram (spec 2026-10-25): conectar el bot de @BotFather, vincular el chat,
- * elegir qué categorías esperan la aprobación por Telegram, el acuse por WhatsApp y lo que está
- * esperando aprobación. Permiso: `configurar`, antes de cualquier lectura. El token NUNCA se lee
+ * elegir qué categorías esperan la aprobación por Telegram, el acuse por WhatsApp; lo que espera
+ * aprobación está en Cotizaciones → Por aprobar. Permiso: `configurar`, antes de cualquier lectura. El token NUNCA se lee
  * hacia la pantalla: `estadoTelegram` sólo dice si hay uno.
  */
 export default async function ConfiguracionTelegramPage() {
@@ -50,13 +33,14 @@ export default async function ConfiguracionTelegramPage() {
     );
   }
   const ctx = { workspaceId: workspace.id, userId: user.id, userLabel: etiquetaDeUsuario(user), role };
-  const [estado, categorias, ajustes, acuse, pendientes, porHoras] = await Promise.all([
+  const [estado, categorias, ajustes, acuse, porHoras, puntos, opcionesPunto] = await Promise.all([
     estadoTelegram(workspace.id),
     listarPropuestasModelo(ctx).then((c) => c ?? []),
     ajustesPorCategoria(workspace.id),
     leerAcuse(workspace.id),
-    pendientesDeAprobar(workspace.id),
     leerAjustesPorHoras(workspace.id),
+    puntosDelWorkspace(workspace.id),
+    opcionesDePunto(workspace.id),
   ]);
   const sinTablas = ajustes === null;
   const sinDireccion = !appUrl();
@@ -65,7 +49,7 @@ export default async function ConfiguracionTelegramPage() {
     <div className="max-w-3xl space-y-6">
       <PageHeader
         title="Telegram"
-        description="Cuando entra una consulta, FOTOFFICE arma el presupuesto solo y te lo manda a Telegram para que lo apruebes con un toque."
+        description="Cuando entra una consulta, FOTOFFICE arma la cotización sola y te la manda a Telegram para que lo apruebes con un toque."
       />
 
       {sinTablas ? (
@@ -79,7 +63,7 @@ export default async function ConfiguracionTelegramPage() {
         <ol className="list-decimal space-y-1 pl-5 text-[var(--fo-muted)]">
           <li>Entra una consulta por el formulario de tu web o por el WhatsApp del estudio.</li>
           <li>Al cliente le llega enseguida un «recibimos tu consulta, en un rato te mandamos la propuesta».</li>
-          <li>FOTOFFICE arma el presupuesto con la propuesta modelo de esa categoría (los precios de hoy y ¿Cuánto Cobro?).</li>
+          <li>FOTOFFICE arma la cotización con la propuesta modelo de esa categoría (los precios de hoy y ¿Cuánto Cobro?).</li>
           <li>Te llega a Telegram un resumen: quién es, qué evento, qué incluye, el precio y cómo se calculó.</li>
           <li>Tocás <strong>Aprobar y enviar</strong> y al cliente le llega por correo (y por WhatsApp, si se puede) el enlace a su página, con fotos de tus trabajos y el botón para aceptar y pagar la seña. Si querés cambiar algo, tocás <strong>Corregir</strong>.</li>
         </ol>
@@ -90,7 +74,7 @@ export default async function ConfiguracionTelegramPage() {
         <ol className="list-decimal space-y-1 pl-5">
           <li>En Telegram, buscá <strong>@BotFather</strong> (tiene el tilde azul) y abrí el chat.</li>
           <li>Escribile <code>/newbot</code>.</li>
-          <li>Te pide un nombre: poné, por ejemplo, <em>Presupuestos {workspace.name}</em>.</li>
+          <li>Te pide un nombre: poné, por ejemplo, <em>Cotizaciones {workspace.name}</em>.</li>
           <li>Te pide un usuario que termine en <em>bot</em>, por ejemplo <em>dnxestudio_presupuestos_bot</em>.</li>
           <li>Te contesta con un mensaje que trae el <strong>token</strong>: una línea con números, dos puntos y letras. Copiala entera.</li>
         </ol>
@@ -128,11 +112,22 @@ export default async function ConfiguracionTelegramPage() {
         )}
       </section>
 
+      {estado.vinculado ? (
+        <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-bandeja-titulo">
+          <h2 id="tg-bandeja-titulo" className="text-base font-semibold">Bandeja de WhatsApp</h2>
+          <p className="text-[var(--fo-muted)]">
+            Mandarme por Telegram los chats de la Bandeja asignados a mí (a quien conectó este bot): te llega una tarjeta con un resumen y cada mensaje nuevo
+            del cliente. Para responderle, citá el mensaje y escribí. También podés derivar o resolver desde los botones.
+          </p>
+          <BandejaTelegramForm encendido={estado.bandejaActiva} />
+        </section>
+      ) : null}
+
       <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-cat-titulo">
         <h2 id="tg-cat-titulo" className="text-base font-semibold">Paso 4 · Qué consultas te llegan para aprobar</h2>
         <p className="text-[var(--fo-muted)]">
           Encendelo en las categorías que quieras (vienen apagadas). En esas categorías la propuesta modelo ya no sale sola: siempre espera tu aprobación.
-          El portfolio es lo que ve el cliente arriba del presupuesto.
+          El portfolio es lo que ve el cliente arriba de la cotización.
         </p>
         {categorias.length === 0 ? (
           <p className="text-[var(--fo-muted)]">Todavía no hay categorías de consulta activas.</p>
@@ -167,11 +162,11 @@ export default async function ConfiguracionTelegramPage() {
       </section>
 
       <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-horas-titulo">
-        <h2 id="tg-horas-titulo" className="text-base font-semibold">Presupuesto por horas (eventos sin propuesta modelo)</h2>
+        <h2 id="tg-horas-titulo" className="text-base font-semibold">Cotización por horas (eventos sin propuesta modelo)</h2>
         <p className="text-[var(--fo-muted)]">
-          Para los eventos y sesiones que no tienen propuesta modelo (cumpleaños, bautismos, eventos de empresa…), el presupuesto se arma solo con las horas
+          Para los eventos y sesiones que no tienen propuesta modelo (cumpleaños, bautismos, eventos de empresa…), la cotización se arma sola con las horas
           que dura: cobertura + edición, con el precio de ¿Cuánto cobro? y el traslado sumado. Te llega acá para aprobar, como los demás. En bodas y con
-          muchos invitados suma la opción de un segundo fotógrafo. Las horas las pregunta el bot por WhatsApp y el formulario de presupuesto del sitio.
+          muchos invitados suma la opción de un segundo fotógrafo. Las horas las pregunta el bot por WhatsApp y el formulario de cotización del sitio.
         </p>
         <PorHorasForm ajustes={porHoras} categorias={categorias.map((c) => ({ categoriaId: c.categoriaId, nombre: c.nombre }))} />
       </section>
@@ -186,42 +181,21 @@ export default async function ConfiguracionTelegramPage() {
         <AcuseForm encendido={acuse.encendido} texto={acuse.configurado ?? ""} porOmision={ACUSE_POR_OMISION} />
       </section>
 
-      <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-pend-titulo">
+      <section className="fo-card space-y-2 p-5 text-sm" aria-labelledby="tg-pend-titulo">
         <h2 id="tg-pend-titulo" className="text-base font-semibold">Esperando aprobación</h2>
-        {pendientes.length === 0 ? (
-          <p className="text-[var(--fo-muted)]">No hay presupuestos esperando.</p>
-        ) : (
-          <ul className="divide-y divide-[var(--fo-border)]">
-            {pendientes.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-start justify-between gap-3 py-3">
-                <div>
-                  <p className="font-medium text-[var(--fo-text)]">
-                    {p.cliente}
-                    {p.categoria ? ` · ${p.categoria}` : ""}
-                  </p>
-                  <p className="text-xs text-[var(--fo-muted)]">
-                    {fecha.format(p.creada)} · {p.origen === "WHATSAPP" ? "WhatsApp" : "Web"} · {ESTADOS[p.status] ?? p.status}
-                    {p.errorCode === "SIN_CANAL" ? " · no dejó correo y no se le puede escribir por WhatsApp" : ""}
-                  </p>
-                  {p.precios.length > 0 ? (
-                    <ul className="mt-1 space-y-0.5 text-xs tabular-nums text-[var(--fo-text)]">
-                      {p.precios.map((linea) => (
-                        <li key={linea}>{linea}</li>
-                      ))}
-                    </ul>
-                  ) : null}
-                  <p className="mt-1 flex flex-wrap gap-3 text-xs">
-                    {p.presupuestoId ? (
-                      <Link href={`/presupuestos/${encodeURIComponent(p.presupuestoId)}`} className="text-[var(--fo-accent)] hover:underline">Ver o corregir el presupuesto</Link>
-                    ) : null}
-                    <Link href={`/consultas/${encodeURIComponent(p.leadId)}`} className="text-[var(--fo-accent)] hover:underline">Abrir la consulta</Link>
-                  </p>
-                </div>
-                {p.presupuestoId && (p.status === "AVISADO" || p.status === "AVISO_FALLIDO") ? <AprobarForm aprobacionId={p.id} cliente={p.cliente} /> : null}
-              </li>
-            ))}
-          </ul>
-        )}
+        <p className="text-[var(--fo-muted)]">Las cotizaciones que esperan tu aprobación están en Cotizaciones, con su botón para aprobar, abrir o descartar.</p>
+        <Link href="/presupuestos/por-aprobar" className="text-[var(--fo-accent)] hover:underline">
+          Ver las cotizaciones por aprobar
+        </Link>
+      </section>
+
+      <section className="fo-card space-y-3 p-5 text-sm" aria-labelledby="tg-puntos-titulo">
+        <h2 id="tg-puntos-titulo" className="text-base font-semibold">Puntos de recepción</h2>
+        <p className="text-[var(--fo-muted)]">
+          Los lugares donde se reciben y entregan trabajos (por ejemplo, VHS, DVD y CD). Cada punto tiene su horario, su responsable y un grupo de Telegram
+          donde se coordinan las entregas y los retiros.
+        </p>
+        <PuntosRecepcion puntos={puntos} equipo={opcionesPunto.equipo} circuitos={opcionesPunto.circuitos} botConectado={estado.conectado} />
       </section>
 
       {estado.conectado ? (

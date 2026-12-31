@@ -36,6 +36,7 @@ const nextConfig: NextConfig = {
   // webpack el motor nativo no llega al bundle y toda consulta falla en runtime.
   transpilePackages: [
     "@repo/quick-search",
+    "@repo/guided-tour",
     "@repo/auth",
     "@repo/auth-ui",
     // El blog de cada institución: el motor compartido y su editor (los mismos de CLF y Clickatón).
@@ -138,6 +139,8 @@ const nextConfig: NextConfig = {
       { key: "X-Robots-Tag", value: "noindex, nofollow" },
     ];
     return [
+      // La pantalla que autoriza a Claude: ni se enmarca (clickjacking) ni manda su dirección a otro sitio.
+      { source: "/conectar/:path*", headers: [...noReferrer, ...sinMarco] },
       { source: "/w/:slug/insertar", headers: marcoLibre },
       { source: "/w/:slug/insertar/:form", headers: marcoLibre },
       // En el dominio propio de la institución las direcciones van sin `/w/<slug>`.
@@ -171,6 +174,8 @@ const nextConfig: NextConfig = {
       // selección (clickjacking) y fotos de un evento privado: ni se enmarca ni manda la dirección a otro sitio.
       { source: "/w/:slug/galeria/:path*", headers: [...noReferrer, ...sinMarco] },
       { source: "/galeria/:path*", headers: [...noReferrer, ...sinMarco] },
+      // La ruta interna a la que el proxy reescribe las dos anteriores (lib/galerias/ruta-interna.ts).
+      { source: "/galeria-cliente/:path*", headers: [...noReferrer, ...sinMarco] },
     ];
   },
   images: {

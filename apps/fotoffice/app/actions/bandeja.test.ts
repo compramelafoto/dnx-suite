@@ -3,13 +3,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const H = vi.hoisted(() => ({
   contexto: vi.fn(), revalidate: vi.fn(), refrescar: vi.fn(),
   responder: vi.fn(), tomar: vi.fn(), marcarLeido: vi.fn(), buscarClientes: vi.fn(),
+  derivar: vi.fn(), after: vi.fn(), responderConBot: vi.fn(),
 }));
+vi.mock("next/server", () => ({ after: H.after }));
+vi.mock("@/lib/bandeja/bot/responder", () => ({ responderConBot: H.responderConBot }));
+vi.mock("@/lib/bandeja/resumen", () => ({ generarResumen: vi.fn() }));
+vi.mock("@/lib/bandeja/telegram", () => ({ avisarDerivacion: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: H.revalidate, refresh: H.refrescar }));
 vi.mock("@/lib/bandeja/contexto", () => ({ contextoDeBandeja: H.contexto }));
 vi.mock("@/lib/bandeja/acciones", () => ({
   responder: H.responder, tomar: H.tomar, marcarLeido: H.marcarLeido,
-  devolverAlBot: vi.fn(), resolver: vi.fn(), vincularCliente: vi.fn(), crearContactoDesdeChat: vi.fn(),
+  devolverAlBot: vi.fn(), resolver: vi.fn(), derivar: H.derivar, vincularCliente: vi.fn(), crearContactoDesdeChat: vi.fn(),
 }));
 vi.mock("@/lib/bandeja/lecturas", () => ({ buscarClientes: H.buscarClientes }));
 
@@ -58,6 +63,26 @@ describe("server actions de la Bandeja", () => {
   it("un chatId que no es texto se rechaza antes de llegar a la acción", async () => {
     expect(await A.tomarAction(undefined as never)).toMatchObject({ ok: false });
     expect(H.tomar).not.toHaveBeenCalled();
+  });
+});
+
+describe("derivarAction al bot", () => {
+  it("el bot retoma lo pendiente, aunque el chat ya estuviera en el bot", async () => {
+    H.derivar.mockResolvedValue({ ok: true, cambio: false });
+    await A.derivarAction("c1", "bot");
+    expect(H.after).toHaveBeenCalledTimes(1);
+    await H.after.mock.calls[0][0]();
+    expect(H.responderConBot).toHaveBeenCalledWith("c1", { retomar: true });
+  });
+
+  it("a una persona no dispara al bot; si falla, tampoco", async () => {
+    H.derivar.mockResolvedValue({ ok: false, error: "x" });
+    await A.derivarAction("c1", "bot");
+    expect(H.responderConBot).not.toHaveBeenCalled();
+    H.derivar.mockResolvedValue({ ok: true, cambio: true });
+    await A.derivarAction("c1", 9);
+    for (const [fn] of H.after.mock.calls) void fn;
+    expect(H.responderConBot).not.toHaveBeenCalled();
   });
 });
 

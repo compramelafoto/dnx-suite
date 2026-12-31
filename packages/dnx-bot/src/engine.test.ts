@@ -44,6 +44,29 @@ const base = {
 };
 
 describe("runBotTurn", () => {
+  it("con userContent manda los bloques (texto + imagen) en vez del texto", async () => {
+    const client = fakeClient([{ stop_reason: "end_turn", usage, content: [{ type: "text", text: "Veo la captura" }] }]);
+    const bloques = [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: "AAAA" } },
+      { type: "text", text: "¿qué es esto?" },
+    ];
+    const r = await runBotTurn({
+      ...base, client, tools: [], userText: "¿qué es esto?", userContent: bloques,
+      onText: vi.fn(), proposeWrite: vi.fn(), onProposal: vi.fn(),
+    });
+    expect(client.calls[0].messages.at(-1)).toEqual({ role: "user", content: bloques });
+    expect(r.appended[0]).toEqual({ role: "user", content: bloques });
+  });
+
+  it("con userContent vacío usa el texto", async () => {
+    const client = fakeClient([{ stop_reason: "end_turn", usage, content: [{ type: "text", text: "ok" }] }]);
+    await runBotTurn({
+      ...base, client, tools: [], userText: "hola", userContent: [],
+      onText: vi.fn(), proposeWrite: vi.fn(), onProposal: vi.fn(),
+    });
+    expect(client.calls[0].messages.at(-1)).toEqual({ role: "user", content: "hola" });
+  });
+
   it("corre herramientas de lectura y devuelve el texto final", async () => {
     const client = fakeClient([
       { stop_reason: "tool_use", usage, content: [{ type: "tool_use", id: "t1", name: "ver_album", input: { albumId: 3 } }] },

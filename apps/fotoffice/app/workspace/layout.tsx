@@ -3,7 +3,7 @@ import { prisma } from "@repo/db";
 import { AdminShell } from "@/components/shell/admin-shell";
 import { hasAppAccess, requireAuth } from "@/lib/auth";
 import { requireOwnWorkspace } from "@/lib/entrada/require-own-workspace";
-import { PORTAL_HOME } from "@/lib/portal/destination";
+import { PORTAL_HOME, destinoDelEstudianteDocente } from "@/lib/portal/destination";
 import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { canManageWorkspaceSettings } from "@/lib/workspace-settings-access";
 
@@ -12,7 +12,11 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
 
   // Frontera con el portal del socio, ANTES de `ensure`: esa función le crearía una
   // institución propia —con rol de dueño— a quien solo es socio de otra.
-  if ((await resolveFotofficeUserKind(user.id)) === "MEMBER") redirect(PORTAL_HOME);
+  const kind = await resolveFotofficeUserKind(user.id);
+  if (kind === "MEMBER") redirect(PORTAL_HOME);
+  // Un estudiante del registro docente (menor) nunca llega al panel ni a crearse una institución.
+  const destinoEstudiante = destinoDelEstudianteDocente(kind);
+  if (destinoEstudiante) redirect(destinoEstudiante);
 
   const ensured = await requireOwnWorkspace(user);
 

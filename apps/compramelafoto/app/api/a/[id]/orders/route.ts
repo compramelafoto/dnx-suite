@@ -1,8 +1,13 @@
+import { acabadoQueSeVende } from "@/lib/pricing/acabado-que-se-vende";
+import { productsForAlbum } from "@/lib/pricing/album-scoped-products";
 import { NextRequest, NextResponse } from "next/server";
+import { applyPrintGiftToOrder } from "@/lib/album-packs/print-gift/apply-print-gift-to-order";
+import { HIDDEN_ALBUM_GRANT_COOKIE, readHiddenAlbumGuestId } from "@/lib/hidden-album-audit";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { loadCartVideos } from "@/lib/videos/create-video-order";
 import { quoteVideoCart } from "@/lib/videos/video-cart";
 import { addVideosToOrderTotals } from "@/lib/videos/mixed-order-totals";
+import { parseVideoIdsFromBody } from "@/lib/videos/video-ids";
 import { prisma } from "@/lib/prisma";
 import { CheckoutPaymentSource, OrderOrigin, Prisma } from "@prisma/client";
 import { computeCheckoutTotals } from "@/lib/pricing/pricing-engine";
@@ -11,12 +16,13 @@ import {
   buildStandardLinesFromAlbumCheckout,
   mergeStandardAlbumCheckoutPricingSnapshotV1,
 } from "@/lib/preventa-canjeable/pricing-snapshot-v1";
-import { isAlbumPubliclyAccessible } from "@/lib/album-helpers";
+import { isAlbumOpenByLink } from "@/lib/album-helpers";
 import {
   albumSalesNotReadyResponse,
   isAlbumReadyToSellForCheckout,
 } from "@/lib/albums/album-sales-readiness-server";
 import { getAuthUser } from "@/lib/auth";
+import { loadCollaborativeEventPricingSnapshot } from "@/lib/events/collaborative-event-pricing-lock";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
 import { albumPhotoFileKey, stripCartCopySuffix } from "@/lib/album-photo-ref";
 import { buildAlbumOrderMercadoPagoCheckoutSplit } from "@/lib/event-organizer-commission-mp-checkout";
@@ -45,6 +51,28 @@ import {
 } from "@/lib/canje-externo/external-voucher";
 import { completePrepaidAlbumOrder } from "@/lib/canje-externo/complete-prepaid-order";
 import { vincularPedidoConBot } from "@/lib/bot/comprador/vincular-pedido";
+import { getDemoActiva } from "@/lib/demos/sesion-demo";
+import { actorPuedeUsarPagoSimulado, albumUsaPagoSimulado } from "@/lib/demos/pago-simulado-galeria";
+import { desviarAlPilotoSiCorresponde } from "@/lib/split-1n-piloto/desvio";
+import { leerMarcaPiloto } from "@/lib/split-1n-piloto/snapshot";
+import { esPedidoDeCarrito, opcionesPedidoDeCarrito } from "@/lib/split-1n-carrito-evento/pedido-interno";
+import { leerMarcaGrupo } from "@/lib/split-1n-carrito-evento/marca";
+import {
+  avisarCompraSinCobro,
+  COMPRA_SIN_COBRO_ERROR,
+  puedeCobrarPorPiloto,
+} from "@/lib/mercadopago/aviso-compra-sin-cobro";
+import { shouldUseIntlFlow, intlBlockMessage } from "@/lib/international/intl-order";
+import { createIntlAlbumOrder } from "@/lib/international/intl-order-service";
+import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-preference";
+import {
+  PRODUCT_DESIGNS_SNAPSHOT_KEY,
+  validarDisenosDelPedido,
+  type ProductDesignSnapshotV1,
+} from "@/lib/compra-directa/compra-directa";
+import { plantillasCargadasDelAlbum } from "@/lib/compra-directa/productos-del-album";
+import { consultaPuntosDeRetiro, elegirPuntoDeRetiro, puntosDeRetiroDelAlbum, retiraElCliente, type PuntoDeRetiro } from "@/lib/print-batches/puntos-de-retiro";
+import { recordPhotographerNewsConsent } from "@/lib/email-marketing/photographer-news-consent";
 
 function normalizePercent(value: unknown): number | null {
   const parsed = Number(value);
@@ -88,9 +116,48 @@ function buildOrderItemsSignature(
 
 
 /**
+ * «Con cualquier impresa, todas las fotos donde aparece van de regalo»: si el álbum lo tiene y el
+ * pedido trae una impresa, ata la selfie del comprador y suma las fotos ya reconocidas.
+ * Nunca frena la compra: si algo falla, el pedido sigue igual (sin regalo) y queda en el log.
+ */
+async function aplicarRegaloPorImpresa(
+  req: NextRequest,
+  params: {
+    orderId: number;
+    albumId: number;
+    items: Array<{ productType: string; quantity?: number | null; photoId?: number | null }>;
+    faceKey: unknown;
+    userId: number | null;
+  }
+): Promise<void> {
+  try {
+    const result = await applyPrintGiftToOrder({
+      orderId: params.orderId,
+      albumId: params.albumId,
+      items: params.items,
+      faceKey: params.faceKey,
+      buyer: {
+        grantCookie: req.cookies.get(HIDDEN_ALBUM_GRANT_COOKIE)?.value ?? null,
+        guestId: readHiddenAlbumGuestId(req),
+        userId: params.userId,
+      },
+    });
+    if (result.applied) {
+      console.info("[order] regalo por impresa", { orderId: params.orderId, ...result });
+    }
+  } catch (err) {
+    console.error("[order] no se pudo aplicar el regalo por impresa", {
+      orderId: params.orderId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
  * POST /api/a/[id]/orders
  * Crea un pedido de álbum con fotos digitales e impresas.
  * Body: { buyerEmail, buyerName?, buyerPhone?, items: [{ fileKey, tipo, size?, finish?, quantity?, priceCents }] } (pesos)
+ * `printGiftFaceKey?`: selfie para el regalo por impresa (ver `aplicarRegaloPorImpresa`).
  */
 export async function POST(
   req: NextRequest,
@@ -105,10 +172,14 @@ export async function POST(
 
     const body = await req.json().catch(() => ({}));
     const { buyerName, buyerPhone, items } = body;
-    const idempotencyKey =
-      normalizeIdempotencyKey(req.headers.get("x-idempotency-key")) ??
-      normalizeIdempotencyKey(body?.idempotencyKey);
-    const rawPack = body.faceBulkPackPhotoIds;
+    // Pedido de un carrito de evento (Split 1:N): mismo armado, pero sólo fotos y sin cobro acá.
+    // Sólo lo puede marcar el carrito desde el servidor; para cualquier otro pedido es `false`.
+    const carritoEvento = esPedidoDeCarrito(req);
+    const idempotencyKey = carritoEvento
+      ? null
+      : normalizeIdempotencyKey(req.headers.get("x-idempotency-key")) ??
+        normalizeIdempotencyKey(body?.idempotencyKey);
+    const rawPack = carritoEvento ? undefined : body.faceBulkPackPhotoIds;
     const faceBulkPackPhotoIds = Array.isArray(rawPack)
       ? rawPack
           .map((n: unknown) => parseInt(String(n), 10))
@@ -162,6 +233,7 @@ export async function POST(
           albumProfitMarginPercent: true,
           pickupBy: true,
           digitalPhotoPriceCents: true,
+          currency: true,
           termsAcceptedAt: true,
           termsVersion: true,
           photos: {
@@ -188,6 +260,7 @@ export async function POST(
             albumProfitMarginPercent: true,
             pickupBy: true,
             digitalPhotoPriceCents: true,
+            currency: true,
             termsAcceptedAt: true,
             termsVersion: true,
             photos: {
@@ -224,6 +297,9 @@ export async function POST(
       printPricingSource: album.printPricingSource,
       termsAcceptedAt: album.termsAcceptedAt,
       termsVersion: album.termsVersion,
+      // En un evento colaborativo con precio fijo del organizador el álbum no guarda precio
+      // digital propio: sin esto, el pedido se rechazaba aunque la galería dejaba elegir fotos.
+      eventCollaborativePhotoPricing: await loadCollaborativeEventPricingSnapshot(album.eventId),
     });
     if (!salesReady) {
       return albumSalesNotReadyResponse();
@@ -231,9 +307,32 @@ export async function POST(
 
     const authUser = await getAuthUser();
 
+    // Demos grabables: el álbum de un usuario demo nunca cobra por Mercado Pago. El pedido queda
+    // `isTest` y va al pago simulado. Solo lo compra su dueño o quien tiene la demo activa.
+    const albumOwner = album.userId
+      ? await prisma.user.findUnique({ where: { id: album.userId }, select: { id: true, tags: true } })
+      : null;
+    const pagoSimulado = albumUsaPagoSimulado(albumOwner);
+    if (pagoSimulado && carritoEvento) {
+      return NextResponse.json(
+        { error: "Este es un álbum de demostración: sus fotos no están a la venta.", code: "ALBUM_DEMO" },
+        { status: 409 }
+      );
+    }
+    if (pagoSimulado) {
+      const demoActiva = (await getDemoActiva()) != null;
+      if (!actorPuedeUsarPagoSimulado(albumOwner, { userId: authUser?.id ?? null, demoActiva })) {
+        return NextResponse.json(
+          { error: "Este es un álbum de demostración: sus fotos no están a la venta.", code: "ALBUM_DEMO" },
+          { status: 403 }
+        );
+      }
+    }
+
     // El link de canje lo da el fotógrafo: alcanza para comprar aunque el álbum no esté
     // listado (si no, la familia que entra con su link quedaba en "Álbum no disponible").
-    const canjeToken = typeof body.canjeToken === "string" ? body.canjeToken.trim() : "";
+    const canjeToken =
+      !carritoEvento && typeof body.canjeToken === "string" ? body.canjeToken.trim() : "";
     let canjeVoucher: ExternalVoucher | null = null;
     if (canjeToken) {
       const lookup = await loadExternalVoucherByToken(canjeToken, albumId);
@@ -252,7 +351,7 @@ export async function POST(
       canjeVoucher = lookup.voucher;
     }
 
-    if (!isAlbumPubliclyAccessible(album) && !canjeVoucher) {
+    if (!isAlbumOpenByLink(album) && !canjeVoucher) {
       const isOwner = authUser?.id === album.userId;
       const hasAccess = authUser
         ? await prisma.albumAccess.findUnique({
@@ -288,11 +387,105 @@ export async function POST(
       uploaderDigitalPriceCents: item.uploaderDigitalPriceCents ?? null,
     }));
 
+    // El acabado de cada copia sale de lo que vende el fotógrafo, no del navegador. Con precios
+    // de laboratorio (o laboratorio a elección del cliente) los productos son otros: no se toca.
+    const origenDeProductos = await prisma.album.findUnique({
+      where: { id: albumId },
+      select: { printPricingSource: true, allowClientLabSelection: true },
+    });
+    if (origenDeProductos?.printPricingSource === "PHOTOGRAPHER" && !origenDeProductos.allowClientLabSelection) {
+      const esImpresa = (it: { tipo?: unknown; size?: unknown; includedWithPrint?: boolean }) =>
+        it.tipo !== "digital" && it.size !== "DIGITAL" && !it.includedWithPrint;
+      const vendedorDe = (it: { fileKey?: unknown }) =>
+        fileKeyToPhoto.get(String(it.fileKey ?? ""))?.uploaderId ?? album.userId;
+      const vendedores = Array.from(
+        new Set(normalizedItems.filter(esImpresa).map(vendedorDe))
+      ) as number[];
+      const productos = vendedores.length
+        ? await prisma.photographerProduct.findMany({
+            where: { userId: { in: vendedores }, isActive: true },
+            select: { id: true, userId: true, name: true, size: true, acabado: true, albumId: true },
+            orderBy: [{ name: "asc" }, { size: "asc" }],
+          })
+        : [];
+      for (const it of normalizedItems) {
+        if (!esImpresa(it)) continue;
+        const delVendedor = productos.filter((p) => p.userId === vendedorDe(it));
+        it.finish = acabadoQueSeVende(it, productsForAlbum(delVendedor, albumId));
+      }
+    }
+
+    // CLF internacional (piloto): un álbum en otra moneda no pasa por el motor de precios argentino.
+    // Fotos digitales, impresas y videos: precio del fotógrafo + 15 %, cobro con su propio Mercado Pago.
+    if (shouldUseIntlFlow(album.currency)) {
+      if (carritoEvento || canjeVoucher || pagoSimulado) {
+        return NextResponse.json(
+          { error: intlBlockMessage("NOT_DIGITAL_ONLY"), code: "INTL_SALE_PAUSED" },
+          { status: 409 }
+        );
+      }
+      const intl = await createIntlAlbumOrder({
+        album: {
+          id: album.id,
+          userId: album.userId,
+          currency: album.currency,
+          digitalPhotoPriceCents: album.digitalPhotoPriceCents ?? null,
+          eventId: album.eventId ?? null,
+          enableDigitalPhotos: album.enableDigitalPhotos,
+          enablePrintedPhotos: album.enablePrintedPhotos,
+          pickupBy: album.pickupBy ?? null,
+        },
+        items: normalizedItems,
+        pickupLabContactId: body?.pickupLabContactId,
+        photoIdForFileKey: (fileKey) => fileKeyToPhoto.get(fileKey)?.id ?? null,
+        videoIds: isVideoMvpEnabled() ? parseVideoIdsFromBody(body?.videoIds) : [],
+        buyer: {
+          email: normalizedBuyerEmail,
+          userId: authUser?.id ?? null,
+          name: trimmedBuyerName,
+          phone: rawBuyerPhone || null,
+        },
+      });
+      if (!intl.ok) return NextResponse.json(intl.body, { status: intl.status });
+
+      await vincularPedidoConBot(intl.orderId, req.headers.get("cookie"));
+      const intlMeta = getRequestMetadata(req);
+      await registerAuditEvent({
+        actorUserId: authUser?.id ?? null,
+        actorRole: authUser?.role ?? "GUEST",
+        targetOrderType: "ALBUM_ORDER",
+        targetOrderId: intl.orderId,
+        targetAlbumId: albumId,
+        eventType: "TERMS_ACCEPTED",
+        ipAddress: intlMeta.ipAddress,
+        userAgent: intlMeta.userAgent,
+        metadata: {
+          ...buildCheckoutTermsAcceptanceMetadata(new Date()),
+          buyerEmail: normalizedBuyerEmail,
+        },
+      });
+
+      const pref = await ensureAlbumOrderMpPreference(intl.orderId);
+      if (!pref.ok) {
+        console.error("[intl-order] no se pudo crear la preferencia", { orderId: intl.orderId, error: pref.error });
+        return NextResponse.json(
+          { id: intl.orderId, totalCents: intl.totalStored, error: pref.error, code: pref.code },
+          { status: 201 }
+        );
+      }
+      return NextResponse.json(
+        { id: intl.orderId, totalCents: intl.totalStored, initPoint: pref.initPoint },
+        { status: 201 }
+      );
+    }
+
     let totals = await computeCheckoutTotals({
       flow: "ALBUM_ORDER",
       albumId,
       items: normalizedItems,
       faceBulkPackPhotoIds,
+      // Carrito de evento: packs del evento repartidos por foto (sólo lo pone el servidor).
+      digitalBasePesosPorFoto: carritoEvento ? opcionesPedidoDeCarrito(req)?.basePorFoto ?? null : null,
     });
 
     // Canje de un combo cobrado por fuera (link único de la familia): las impresas del
@@ -300,7 +493,9 @@ export async function POST(
     let voucher: ExternalVoucher | null = null;
     if (canjeVoucher) {
       const applied = applyPrepaidPrintCredit(totals, normalizedItems, canjeVoucher.refs);
-      if (applied.creditedPrintUnits > 0) {
+      // Un combo de impresas aplica si cubrió alguna impresa; el regalo de "todas las
+      // digitales" (allDigital) no cubre impresas, así que alcanza con que descuente algo.
+      if (applied.creditedPrintUnits > 0 || (canjeVoucher.refs.allDigital === true && applied.discountArs > 0)) {
         voucher = canjeVoucher;
         totals = applied.totals;
       }
@@ -380,6 +575,69 @@ export async function POST(
       });
     });
 
+    // Compra directa con librito (`/a/[id]/llevar`): cada librito se cobra como un ítem impreso de
+    // su producto y viaja con las fotos de sus lugares. Se valida acá y se guarda en el pedido
+    // para armar el diseño al aprobarse el pago. Sin `productDesigns`, nada cambia.
+    let productDesigns: ProductDesignSnapshotV1[] = [];
+    if (body?.productDesigns != null && !carritoEvento && !canjeVoucher) {
+      const pedidosConDiseno = Array.isArray(body.productDesigns)
+        ? (body.productDesigns as Array<{ productId?: unknown }>)
+            .map((d) => Number(d?.productId))
+            .filter((n) => Number.isInteger(n) && n > 0)
+        : [];
+      const plantillas =
+        pedidosConDiseno.length > 0 && productNameById.size > 0
+          ? await plantillasCargadasDelAlbum(
+              albumId,
+              pedidosConDiseno.filter((n) => productNameById.has(n))
+            )
+          : new Map();
+      const validacion = validarDisenosDelPedido({
+        raw: body.productDesigns,
+        alumno: body.alumno,
+        items: orderItemsData.map((it) => {
+          const meta = (it.metadata ?? null) as { productId?: unknown } | null;
+          const pid = Number(meta?.productId);
+          return {
+            photoId: it.photoId,
+            productId: Number.isInteger(pid) && pid > 0 ? pid : null,
+            quantity: it.quantity,
+            tipo: it.productType === "DIGITAL" ? ("digital" as const) : ("impresa" as const),
+          };
+        }),
+        albumPhotoIds: new Set(album.photos.map((ph: { id: number }) => ph.id)),
+        plantillas,
+      });
+      if (!validacion.ok) {
+        return NextResponse.json({ error: validacion.error, code: "PRODUCT_DESIGN_INVALID" }, { status: 400 });
+      }
+      productDesigns = validacion.designs;
+    }
+
+    // Dónde retira el cliente sus copias (diseño §4.2): sólo la compra común con impresas en un
+    // álbum donde retira el cliente. Canje y carrito de evento no lo guardan; sin puntos, nada cambia.
+    // El servidor nunca devuelve error por esto (p. ej. CanjeExtrasStep no manda la elección).
+    let pickupLabContactId: number | null = null;
+    const pickupByAlbum = album.pickupBy ?? null;
+    if (
+      !carritoEvento &&
+      !canjeVoucher &&
+      retiraElCliente(pickupByAlbum) &&
+      album.userId &&
+      orderItemsData.some((it) => it.productType === "PRINT")
+    ) {
+      let puntos: PuntoDeRetiro[] = [];
+      try {
+        const contactos = await prisma.photographerLabContact.findMany(consultaPuntosDeRetiro(album.userId));
+        puntos = puntosDeRetiroDelAlbum(pickupByAlbum, contactos);
+      } catch (err) {
+        // Si la consulta falla no se frena la venta: el pedido queda sin punto elegido.
+        console.error("[order] puntos de retiro", err);
+      }
+      // Nunca frena la venta: sin una elección válida queda nulo y el lote usa el predeterminado.
+      pickupLabContactId = elegirPuntoDeRetiro(puntos, body?.pickupLabContactId).id;
+    }
+
     const marketplaceFeeCents = Math.round(Number(totals.marketplaceFeeCents) || 0);
     const engineSnapshot = totals.snapshot as Record<string, unknown>;
     let pricingSnapshotForOrder: Prisma.InputJsonValue =
@@ -404,6 +662,14 @@ export async function POST(
       orderV1Fields.origin = OrderOrigin.STANDARD_CHECKOUT;
       orderV1Fields.checkoutPaymentSource = CheckoutPaymentSource.MERCADO_PAGO;
     }
+    if (productDesigns.length > 0) {
+      pricingSnapshotForOrder = {
+        ...((pricingSnapshotForOrder && typeof pricingSnapshotForOrder === "object"
+          ? pricingSnapshotForOrder
+          : {}) as Record<string, unknown>),
+        [PRODUCT_DESIGNS_SNAPSHOT_KEY]: productDesigns,
+      } as Prisma.InputJsonValue;
+    }
     if (voucher) {
       // Origen y tipo de pago explícitos aunque el flag de preventa esté apagado: el
       // panel y las reconciliaciones los leen para saber que esto no es un cobro de MP.
@@ -416,11 +682,7 @@ export async function POST(
     //
     // Sin videoIds, todo lo que sigue devuelve los mismos números que antes:
     // addVideosToOrderTotals tiene un test que lo garantiza.
-    const requestedVideoIds = Array.isArray(body?.videoIds)
-      ? body.videoIds
-          .map((n: unknown) => parseInt(String(n), 10))
-          .filter((n: number) => Number.isFinite(n) && n > 0)
-      : [];
+    const requestedVideoIds = !carritoEvento ? parseVideoIdsFromBody(body?.videoIds) : [];
 
     let videoQuote: Awaited<ReturnType<typeof quoteVideoCart>> | null = null;
     let videoFeePercent = 0;
@@ -469,16 +731,47 @@ export async function POST(
     if (extensionSurchargeCents > 0) {
       baseData.extensionSurchargeCents = extensionSurchargeCents;
     }
+    if (pagoSimulado) {
+      baseData.isTest = true;
+    }
+    if (pickupLabContactId != null) {
+      baseData.pickupLabContactId = pickupLabContactId;
+    }
 
     const mpCredsPrecheck = await resolveAlbumOrderMercadoPagoCredentials({
       photographerUserId: album?.userId ?? null,
       eventId: album?.eventId ?? null,
     });
 
+    // Sin nadie que pueda cobrar no se arma el pedido: quedaba pendiente para siempre y el
+    // comprador volvía a intentarlo. El carrito de evento cobra aparte, en su propia página.
+    const frenarSiNadiePuedeCobrar = async (): Promise<NextResponse | null> => {
+      if (mpCredsPrecheck.ok || coveredByVoucher || pagoSimulado) return null;
+      const esOrganizador = mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED";
+      if (!esOrganizador) {
+        if (carritoEvento) return null;
+        if (await puedeCobrarPorPiloto(albumId, album?.userId ?? null)) return null;
+      }
+      await avisarCompraSinCobro({
+        albumId,
+        photographerUserId: album?.userId ?? null,
+        eventId: album?.eventId ?? null,
+        code: mpCredsPrecheck.code,
+        buyer: { email: normalizedBuyerEmail, name: trimmedBuyerName, phone: rawBuyerPhone || null },
+      });
+      return NextResponse.json(
+        { error: COMPRA_SIN_COBRO_ERROR, code: mpCredsPrecheck.code },
+        { status: 409 }
+      );
+    };
+
     const orderItemsSignature = buildOrderItemsSignature(orderItemsData);
     const recentThreshold = new Date(Date.now() - 10 * 60 * 1000);
     // Con canje no se reutiliza un pedido anterior: el combo se reserva para el pedido nuevo.
-    const recentCandidates = voucher ? [] : await prisma.order.findMany({
+    // Pago simulado: tampoco, cada compra de la demo arranca un pedido de prueba nuevo.
+    // Carrito de evento: tampoco, cada carrito arma su grupo de pedidos nuevo.
+    // Con libritos tampoco: el pedido anterior puede tener otras fotos en la tapa o la contratapa.
+    const recentCandidates = voucher || pagoSimulado || carritoEvento || productDesigns.length > 0 ? [] : await prisma.order.findMany({
       where: {
         albumId,
         buyerEmail: normalizedBuyerEmail,
@@ -495,6 +788,7 @@ export async function POST(
         totalCents: true,
         mpInitPoint: true,
         mpPreferenceId: true,
+        pricingSnapshot: true,
         items: {
           select: {
             photoId: true,
@@ -509,6 +803,11 @@ export async function POST(
       },
     });
     const reusableOrder = recentCandidates.find((candidate) => {
+      // Un pedido del piloto Split 1:N no se reutiliza: si el piloto se apagó o ya no aplica,
+      // la compra nueva se vuelve a evaluar y puede ir por Checkout Pro.
+      if (leerMarcaPiloto(candidate.pricingSnapshot)) return false;
+      // Tampoco uno de un carrito de evento: se paga sólo junto con su grupo.
+      if (leerMarcaGrupo(candidate.pricingSnapshot)) return false;
       const candidateSignature = buildOrderItemsSignature(
         candidate.items.map((item) => ({
           photoId: item.photoId,
@@ -523,25 +822,22 @@ export async function POST(
       return candidateSignature === orderItemsSignature;
     });
     if (reusableOrder) {
-      if (
-        !reusableOrder.mpInitPoint &&
-        !mpCredsPrecheck.ok &&
-        mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED"
-      ) {
-        return NextResponse.json(
-          {
-            error: mpCredsPrecheck.error,
-            code: mpCredsPrecheck.code,
-          },
-          { status: 400 }
-        );
-      }
+      const frenado = reusableOrder.mpInitPoint ? null : await frenarSiNadiePuedeCobrar();
+      if (frenado) return frenado;
+      await aplicarRegaloPorImpresa(req, {
+        orderId: reusableOrder.id,
+        albumId,
+        items: reusableOrder.items,
+        faceKey: body?.printGiftFaceKey,
+        userId: authUser?.id ?? null,
+      });
       await prisma.order.update({
         where: { id: reusableOrder.id },
         data: {
           buyerEmail: normalizedBuyerEmail,
           buyerPhone: rawBuyerPhone || null,
           buyerName: trimmedBuyerName,
+          ...(pickupLabContactId != null ? { pickupLabContactId } : {}),
         },
       });
       try {
@@ -566,19 +862,8 @@ export async function POST(
       );
     }
 
-    if (
-      !coveredByVoucher &&
-      !mpCredsPrecheck.ok &&
-      mpCredsPrecheck.code === "ORGANIZER_MP_NOT_CONNECTED"
-    ) {
-      return NextResponse.json(
-        {
-          error: mpCredsPrecheck.error,
-          code: mpCredsPrecheck.code,
-        },
-        { status: 400 }
-      );
-    }
+    const frenado = await frenarSiNadiePuedeCobrar();
+    if (frenado) return frenado;
 
     if (idempotencyKey) {
       baseData.preCompraPaymentRef = idempotencyKey;
@@ -625,6 +910,18 @@ export async function POST(
     // Medición de DNX Bot: nunca lanza y sin la cookie del bot no consulta la base.
     await vincularPedidoConBot(order.id, req.headers.get("cookie"));
 
+    // Permiso opcional de novedades de este fotógrafo (casilla sin marcar). Nunca lanza.
+    if (!carritoEvento) {
+      await recordPhotographerNewsConsent(prisma, {
+        optIn: body?.photographerNewsOptIn,
+        photographerId: album.userId,
+        email: normalizedBuyerEmail,
+        userId: authUser?.id ?? null,
+        albumId,
+        orderId: order.id,
+      });
+    }
+
     if (voucher) {
       try {
         await attachVoucherToOrder(voucher, order.id);
@@ -665,6 +962,17 @@ export async function POST(
           error: videoErr instanceof Error ? videoErr.message : String(videoErr),
         });
       }
+    }
+
+    // Regalo por impresa (sólo pedidos del comprador: el carrito de evento no trae sus cookies).
+    if (!carritoEvento) {
+      await aplicarRegaloPorImpresa(req, {
+        orderId: order.id,
+        albumId,
+        items: order.items,
+        faceKey: body?.printGiftFaceKey,
+        userId: authUser?.id ?? null,
+      });
     }
 
     // Si hay ítems impresos, crear un PrintOrder espejo para el flujo de impresión
@@ -724,6 +1032,15 @@ export async function POST(
       },
     });
 
+    // El carrito de evento cobra todos sus pedidos juntos en su propia página: acá no se crea
+    // ningún cobro (ni Checkout Pro, ni piloto, ni pago simulado).
+    if (carritoEvento) {
+      return NextResponse.json(
+        { id: order.id, totalCents: order.totalCents, carritoEvento: true },
+        { status: 201 }
+      );
+    }
+
     if (coveredByVoucher && voucher) {
       await prisma.order.update({
         where: { id: order.id },
@@ -733,6 +1050,35 @@ export async function POST(
       const { downloadUrl } = await completePrepaidAlbumOrder(order.id, voucher.orderId, baseUrl);
       return NextResponse.json(
         { id: order.id, totalCents: 0, paid: true, coveredByVoucher: true, downloadUrl },
+        { status: 201 }
+      );
+    }
+
+    if (pagoSimulado) {
+      // La pantalla de compra sigue igual que con Mercado Pago: va a `initPoint`, que acá es la
+      // pantalla del pago simulado (`/pago-simulado/[orderId]`).
+      const simulatedInitPoint = `/pago-simulado/${order.id}`;
+      console.info("[DEMO] pedido de galería con pago simulado", { orderId: order.id, albumId });
+      return NextResponse.json(
+        { id: order.id, totalCents: order.totalCents, initPoint: simulatedInitPoint, simulated: true },
+        { status: 201 }
+      );
+    }
+
+    // Piloto Split 1:N: un álbum de la lista cobra con tarjeta y reparto en el momento, en su
+    // propia página. Si no corresponde o algo falla, sigue Checkout Pro como siempre.
+    const urlPiloto = await desviarAlPilotoSiCorresponde({
+      order,
+      photographerUserId: album.userId ?? null,
+      eventId: album.eventId ?? null,
+      items: totals.items.map((it) => ({ productType: it.component })),
+      tieneVideos: Boolean(videoQuote && videoQuote.items.length > 0),
+      esCanje: voucher != null,
+      esPagoSimulado: pagoSimulado,
+    });
+    if (urlPiloto) {
+      return NextResponse.json(
+        { id: order.id, totalCents: order.totalCents, initPoint: urlPiloto, split1nPiloto: true },
         { status: 201 }
       );
     }

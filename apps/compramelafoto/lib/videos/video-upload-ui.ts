@@ -107,7 +107,8 @@ export function queueCategoryLabel(category: VideoCategoryId): string {
 export type BatchUploadDefaults = {
   category: VideoCategoryId;
   description: string;
-  priceCents: number;
+  /** null = sin precio (álbum internacional sin precio cargado: el servidor lo deja en 0). */
+  priceCents: number | null;
   eventFolderId: string;
 };
 

@@ -18,6 +18,7 @@ import {
   parsePrecompraRequest,
 } from "@/lib/preventa-canjeable/precompra-order-request-helpers";
 import { isAlbumTestOwnerPhotographer } from "@/lib/public-album-test-access";
+import { resolverCursoEscolar } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 
 export type ResultadoPedidoSimulado =
@@ -42,6 +43,7 @@ export async function crearPedidoPreventaSimulado(
     schoolCourseId,
     studentFirstName,
     studentLastName,
+    studentCourseText,
     albumRosterEntryId,
     organizerReferralSchoolId,
     items,
@@ -103,8 +105,13 @@ export async function crearPedidoPreventaSimulado(
 
   if (preventaReqs.requiresSchoolData) {
     if (useLegacySchoolFields) {
-      if (!schoolCourseId || !Number.isFinite(schoolCourseId)) {
-        return { ok: false, status: 400, error: "Seleccioná el curso/división del alumno" };
+      const curso = resolverCursoEscolar({
+        cursosDeLaEscuela: album.school?.courses ?? [],
+        schoolCourseId,
+        cursoEscrito: studentCourseText,
+      });
+      if (!curso.ok) {
+        return { ok: false, status: 400, error: curso.error };
       }
       if (!studentFirstName?.trim()) {
         return { ok: false, status: 400, error: "El nombre del alumno es requerido" };
@@ -112,11 +119,8 @@ export async function crearPedidoPreventaSimulado(
       if (!studentLastName?.trim()) {
         return { ok: false, status: 400, error: "El apellido del alumno es requerido" };
       }
-      const courseExists = album.school?.courses.some((c) => c.id === schoolCourseId);
-      if (!courseExists) {
-        return { ok: false, status: 400, error: "Curso no válido para esta escuela" };
-      }
-      resolvedSchoolCourseId = schoolCourseId;
+      resolvedSchoolCourseId = curso.schoolCourseId;
+      resolvedCourseSnap = curso.cursoTexto;
       resolvedStudentFirstName = studentFirstName.trim();
       resolvedStudentLastName = studentLastName.trim();
     } else {

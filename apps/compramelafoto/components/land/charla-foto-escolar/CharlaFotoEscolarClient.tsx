@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import Button from "@/components/ui/Button";
 import { campaignFromSearch } from "@/lib/public/talk-lead-source";
+import { metaTrack } from "@/lib/meta-pixel";
 
 type TalkData = {
   id: number;
@@ -145,8 +146,13 @@ export default function CharlaFotoEscolarClient({
       if (!res.ok) {
         throw new Error(data?.error || "No pudimos registrar tus datos.");
       }
-      setLeadId(Number(data?.id) || null);
+      const newLeadId = Number(data?.id) || null;
+      setLeadId(newLeadId);
       setSubmitted(true);
+      // Campañas de Meta: mismo event_id que el aviso del servidor, para no contarlo dos veces.
+      if (newLeadId) {
+        metaTrack("Lead", { content_name: talkSlug, content_category: "charla" }, `charla-lead-${newLeadId}`);
+      }
     } catch (err: any) {
       setErrors((prev) => ({ ...prev, form: err?.message || "Error enviando el formulario." }));
     } finally {
@@ -379,6 +385,15 @@ export default function CharlaFotoEscolarClient({
                     <Button variant="primary" className="w-full py-4 text-base" disabled={submitting}>
                       {submitting ? "Enviando..." : "Continuar y agendar"}
                     </Button>
+                    <p className="text-xs leading-relaxed text-[#6b7280]">
+                      Usamos tus datos para darte el acceso a la charla, avisarte de próximas charlas y
+                      medir y mostrar nuestros anuncios en Facebook e Instagram (tu email viaja cifrado).
+                      Podés pedir la baja cuando quieras. Ver la{" "}
+                      <Link href="/privacidad#publicidad" className="text-[#9a5c2a] hover:underline">
+                        Política de Privacidad
+                      </Link>
+                      .
+                    </p>
                   </form>
                 </>
               ) : (

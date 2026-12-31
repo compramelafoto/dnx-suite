@@ -24,7 +24,7 @@ import type { Descuento, ItemPresupuesto, ResultadoValidacion } from "./constant
 import { costosDeVersion, type CostoDeCatalogo, type CostosVersion } from "./costos";
 import { calcularTotales, type TotalesPresupuesto } from "./totales";
 
-export const MAX_ALTERNATIVAS = 4;
+export const MAX_ALTERNATIVAS = 5;
 export const MAX_NOMBRE_ALTERNATIVA = 60;
 export const MAX_DESCRIPCION_ALTERNATIVA = 300;
 const CLAVE_VALIDA = /^[A-Za-z0-9_-]{1,64}$/;
@@ -43,14 +43,14 @@ export type Alternativa = {
 export type AlternativaConTotales = Alternativa & { totales: TotalesPresupuesto };
 
 export const MENSAJES_ALTERNATIVAS = {
-  invalidas: "Las opciones del presupuesto no son válidas.",
-  maximo: `Un presupuesto puede tener hasta ${MAX_ALTERNATIVAS} opciones.`,
+  invalidas: "Las opciones de la cotización no son válidas.",
+  maximo: `Una cotización puede tener hasta ${MAX_ALTERNATIVAS} opciones.`,
   nombre: `Cada opción necesita un nombre de hasta ${MAX_NOMBRE_ALTERNATIVA} caracteres.`,
   descripcion: `La descripción de cada opción puede tener hasta ${MAX_DESCRIPCION_ALTERNATIVA} caracteres.`,
   repetida: "Hay dos opciones con el mismo nombre.",
   masElegida: "Sólo una opción puede ser «la más elegida».",
   sinItems: (nombre: string) => `La opción «${nombre}» no tiene ítems: agregale alguno o borrala.`,
-  elegir: "Elegí una de las opciones del presupuesto.",
+  elegir: "Elegí una de las opciones de la cotización.",
 } as const;
 
 // --- Validación -----------------------------------------------------------------------------------
@@ -110,6 +110,23 @@ export function asignarItems(items: readonly ItemPresupuesto[], alternativas: re
 
 export function itemsDeAlternativa<T extends { alternativaId?: string | null }>(items: readonly T[], alternativaId: string): T[] {
   return items.filter((i) => i.alternativaId === alternativaId);
+}
+
+const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+/**
+ * Una sola opción de la propuesta como cotización sin opciones (el paquete estándar que eligió el
+ * cliente por el bot, spec 2026-11-20): los ítems de esa opción, sin `alternativaId`. La opción se
+ * busca por nombre, sin tildes ni mayúsculas. null si no hay opciones o ninguna se llama así.
+ */
+export function soloLaAlternativa(items: readonly ItemPresupuesto[], alternativas: readonly Alternativa[], nombre: string): ItemPresupuesto[] | null {
+  const buscado = sinTildes(nombre);
+  const elegida = buscado ? alternativas.find((a) => sinTildes(a.nombre) === buscado) : undefined;
+  if (!elegida) return null;
+  return itemsDeAlternativa(asignarItems(items, alternativas), elegida.id).map((i) => {
+    const { alternativaId: _fuera, ...resto } = i;
+    return resto;
+  });
 }
 
 // --- Totales y costos --------------------------------------------------------------------------------

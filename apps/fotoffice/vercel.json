@@ -2,7 +2,7 @@
   "installCommand": "cd ../.. && pnpm install",
   "buildCommand": "cd ../.. && pnpm --filter fotoffice build",
   "framework": "nextjs",
-  "ignoreCommand": "cd ../.. && if [ \"$VERCEL_ENV\" = \"production\" ]; then exit 1; else npx turbo-ignore fotoffice --fallback=HEAD^1; fi",
+  "ignoreCommand": "node ../../scripts/vercel-ignore-build.mjs fotoffice",
   "crons": [
     {
       "path": "/api/cron/conciliar-cuotas",
@@ -35,6 +35,14 @@
     {
       "path": "/api/cron/agenda-google-sync",
       "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/coberturas-calendar-sync",
+      "schedule": "*/10 * * * *"
+    },
+    {
+      "path": "/api/cron/coberturas-recordatorios",
+      "schedule": "0 12 * * *"
     },
     {
       "path": "/api/cron/agenda-recordatorios",
@@ -105,12 +113,52 @@
       "schedule": "0 13 * * *"
     },
     {
+      "path": "/api/cron/proyectos-resumen",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/cron/finanzas-pagos",
+      "schedule": "5 11 * * *"
+    },
+    {
       "path": "/api/cron/mp-sync",
       "schedule": "40 9 * * *"
     },
     {
       "path": "/api/cron/testimonios-invitaciones",
       "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/cron/agente-periodista",
+      "schedule": "0 12 * * 1,3,5"
+    },
+    {
+      "path": "/api/cron/agente-buscador",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/agente-vendedor",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/presupuestos-seguimiento-whatsapp",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/cron/labs-compartidos",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/cron/registro-docente-ia",
+      "schedule": "*/5 * * * *"
+    },
+    {
+      "path": "/api/cron/mi-dia",
+      "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/cron/vigia",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

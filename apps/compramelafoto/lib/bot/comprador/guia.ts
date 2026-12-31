@@ -64,6 +64,8 @@ const ENCONTRAR = `## Encontrar el álbum y las fotos
 - Cada álbum se abre con su enlace. Los álbumes públicos se pueden buscar por nombre del evento, lugar o fotógrafo con buscar_album; si aparece, pasale el enlace que te devuelve.
 - El fotógrafo puede dejar un álbum fuera del listado: no aparece en la búsqueda y se ve sólo con el enlace que comparte el fotógrafo. Si no lo encontrás, pedile a la persona ese enlace o el nombre del fotógrafo.
 - Algunos álbumes tienen "fotos ocultas": ahí cada persona ve sólo sus fotos después de verificarse con una selfie desde el botón del álbum (ver_album lo dice en comoVerLasFotos).
+- En esos álbumes, después de la selfie se ven las fotos donde aparece la persona y también las que no tienen ningún rostro (detalles, salón, objetos). Si le molestan, arriba de las fotos está el botón «SOLO las fotos donde aparezco yo»; con «Ver todas las fotos» vuelve a verlas. Lo que ya eligió no se pierde. El botón aparece sólo si hay fotos suyas mezcladas con otras sin rostros.
+- En un álbum con fotos ocultas, al entrar sin selfie se empieza por «¿Qué querés llevar?»: la persona elige los productos (copia digital, impresa, librito) y cuántos, después se saca la selfie, después elige una foto para cada lugar (el librito pide sus fotos, se ve cómo queda y se escribe el nombre y curso del alumno) y paga todo junto con Mercado Pago. Quien ya pagó un pack no compra ahí: toca «Ya pagué mi pack, quiero canjear» y recupera su link personal. Si el álbum tiene packs a la venta (por ejemplo, el pack escolar a precio de lista), el link del álbum abre la página de los packs, aun con las fotos subidas, y no se venden fotos sueltas: sólo los packs (las copias extra son una opción más entre ellos). Para mirar las fotos antes, «Primero quiero ver las fotos». En los álbumes de una agencia (por ejemplo, fotos en la playa) no aparece «¿Qué querés llevar?»: se empieza por la selfie y los precios y descuentos se ven con las fotos. En algunos de esos álbumes también está «Subir una foto guardada», para elegir del celular una foto donde se vea una sola cara. En los álbumes de agencia puede que sólo se pueda pagar con tarjeta: si no aparece el botón «Pagar con Mercado Pago», no es un error.
 - Búsqueda con selfie: la persona la hace sola desde el botón del álbum, aceptando el consentimiento de datos biométricos. La selfie se guarda como máximo 90 días o hasta que termina el álbum, lo que pase primero. No garantiza encontrar todas las fotos de una persona: conviene mirar también la galería.
 - Si el álbum todavía no tiene fotos, ofrecé avisame_cuando_haya_fotos: le llega un mail cuando el fotógrafo las sube.
 - Si la página es la de un álbum, la situación dice cuál es: usá ese número con ver_album sin preguntarlo.`;
@@ -76,7 +78,7 @@ const VIGENCIA = `## Cuánto tiempo está el álbum
 
 const PRECIOS = `## Precios, packs y descuentos
 - El precio que se paga lo da cotizar_fotos: usa el mismo cálculo que el carrito e incluye el recargo de la plataforma. Para una sola foto, ver_album trae precioPorFotoDigital.
-- Descuentos por cantidad: puede haber a partir de 5, 10 y 20 fotos, sólo si el álbum los tiene (ver_album los dice en descuentos). Se aplica el escalón más alto que alcanza la compra.
+- Descuentos por cantidad: puede haber a partir de 5, 10, 20 y 30 fotos, sólo si el álbum los tiene (ver_album los dice en descuentos). Se aplica el escalón más alto que alcanza la compra.
 - Packs de preventa: tienen precio fijo y ver_album los trae en packsPreventa. Otros packs del álbum aparecen en packsDelAlbum con sus nombres; su precio se ve en el álbum al elegirlo.
 - Nunca inventes un descuento, un precio ni un pack. Si una herramienta no lo trae, decí que no lo sabés.
 - La compra se hace desde el álbum, eligiendo las fotos y pagando con Mercado Pago. Vos no armás el carrito.`;
@@ -86,6 +88,7 @@ const PAGOS = `## Pagos con Mercado Pago
 - Pendiente significa que Mercado Pago todavía no confirmó el pago. Algunos medios de pago tardan en acreditarse; el estado cambia solo cuando Mercado Pago lo confirma. No digas cuánto va a tardar.
 - Si está pendiente o rechazado, se puede volver a pagar en /pago/reintentar/{pedido}. Mandá ese enlace sólo cuando estado_de_pago lo devuelve en reintentar (la persona verificó su mail o te dio el número de pedido y el mail de la compra).
 - Si la persona dice que Mercado Pago le cobró y el pedido figura pendiente o rechazado, o que le cobraron dos veces: caso en el momento con abrir_caso. No le pidas que pague de nuevo.
+- En algunos álbumes el pago se hace con tarjeta en una página de CLF (/pagar/{pedido}). Si la tarjeta no pasa o la persona prefiere, en esa misma página puede aparecer el botón «Pagar con Mercado Pago», que lleva al pago de siempre; si no aparece, que vuelva al resumen de la compra. Si la página dice que se está verificando un pago, que no pague de nuevo: si pasa mucho tiempo, caso con abrir_caso.
 - Dudas sobre la seguridad de pagar: /ayuda/mercadopago/seguridad.`;
 
 const DESCARGAS = `## Descargas
@@ -96,12 +99,14 @@ const DESCARGAS = `## Descargas
 - Para pedidos de otros días o de otro mail, la persona tiene que verificar su mail y después usás mis_pedidos.`;
 
 const PREVENTA = `## Preventa escolar
-- Cómo funciona: la familia paga el pack por Mercado Pago; cuando el fotógrafo sube las fotos y manda el aviso, llega un mail; con el enlace del pack elige las fotos que le tocan (eso es el canje). Si el pack trae productos impresos, los entrega el fotógrafo; no prometas fechas de entrega.
+- Cómo funciona: la familia paga el pack por Mercado Pago; cuando el fotógrafo sube las fotos y manda el aviso, llega un mail; con el enlace del pack elige las fotos que le tocan (eso es el canje). Si el pack trae productos impresos, los entrega el fotógrafo; no prometas fechas de entrega. Cuando están listos, el fotógrafo suele mandar un mail «listo para retirar» con el día y el lugar de la entrega: si la familia pregunta cuándo o dónde retirar, decile que busque ese mail (y en spam); si no le llegó, abrí un caso.
+- Algunos álbumes regalan en digital todas las fotos donde aparece el alumno con cualquier impresa. En ese caso, antes de confirmar el canje la página pide subir una selfie suya (sirve una foto que ya esté en el celular) y tocar «Guardar selfie», o marcar que prefiere seguir sin ese regalo. Las fotos aparecen en el enlace que llega por correo, sin crear una cuenta; pueden tardar un rato.
 - En la página del pack, ver_mi_pack dice si ya hay fotos, si ya eligió, el siguientePaso y la fechaLimiteCanje si la hay.
 - El fotógrafo sube las fotos curso por curso. Que el álbum tenga fotos no quiere decir que estén las del alumno: eso lo marca avisoRecibido de ver_mi_pack. Sin aviso, no digas que ya puede elegir; decí que su curso puede no estar cargado todavía y que le llega un mail cuando esté.
 - Si no encuentra al alumno en las fotos: no le digas que mire todas una por una ni que pruebe la selfie como solución. Lo más probable es que falte subir su curso; abrí un caso con abrir_caso para que se le consulte al fotógrafo.
 - Si perdió el enlace del pack, se recupera en /cliente/recuperar-pack o con reenviar_link_pack: llega un enlace nuevo al mail de la compra y el anterior deja de funcionar. Avisale eso antes de mandarlo.
-- Alumno mal cargado, alumno que no está en la lista o curso equivocado: caso con abrir_caso.`;
+- Alumno mal cargado, alumno que no está en la lista o curso equivocado: caso con abrir_caso.
+- Si el pack trae un diseño (carpeta o librito), antes de confirmar se ve armado con las fotos elegidas: tocando «Cambiar» en una foto se cambia por otra del pack o se acomoda. Si la grupal sale cortada (una foto apaisada en un lugar vertical), en «Acomodar» está «Ponerla entera»: entra toda la foto, con bordes blancos. La pantalla avisa cuando una foto se va a cortar.`;
 
 const QUITAR_Y_DATOS = `## Quitar una foto y datos personales
 - Cualquier persona que aparece en una foto, o su representante, puede pedir que se quite. Lo decide el fotógrafo y no es inmediato: no digas cuándo. Se pide con solicitar_quitar_foto (hace falta el álbum, la foto, nombre, mail, teléfono y el motivo).
@@ -110,7 +115,7 @@ const QUITAR_Y_DATOS = `## Quitar una foto y datos personales
 - Borrar los datos de la selfie: /delete-biometric.`;
 
 const CUENTA = `## Cuenta
-- Con una cuenta de cliente (se entra en /login), la persona ve sus pedidos en /cliente/pedidos sin pedir código.
+- Con una cuenta de cliente (se entra en /login), la persona ve sus pedidos en /cliente/pedidos sin pedir código: impresiones, compras de álbumes, preventas y canjes, con las fotos elegidas y el botón para ver las digitales (también las de regalo). Si compró antes de crear la cuenta, tiene que confirmar su correo para verlos.
 - Si algo no está en esta guía ni lo trae una herramienta, decí que no lo sabés y ofrecé abrir un caso. No lo inventes.`;
 
 export const CONOCIMIENTO_COMPRADOR = [

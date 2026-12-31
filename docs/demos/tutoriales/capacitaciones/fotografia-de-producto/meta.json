@@ -1,0 +1,86 @@
+{
+  "slug": "fotografia-de-producto",
+  "titulo": "Fotografía de producto con el celular",
+  "titulo_html": "Fotografía de <mark>producto</mark> con el celular",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo sacar con el celular fotos y videos cortos de cuadros, fotolibros, portarretratos y Polaroid que vendan por WhatsApp e Instagram, y cómo entregárselos a Daniel listos para publicar.",
+  "descripcion": "Fotos y videos de producto con el celular: lente, exposición, luz de ventana, fondo y escena, ángulos, permiso del cliente, edición, reels y entrega. 7 módulos, 24 clases.",
+  "categoria": "Fotografía",
+  "etiquetas": ["Fotografía", "Instagram"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y sigue el camino de una foto de producto: para qué sirve, cómo preparar el celular, dónde buscar la luz, cómo armar el fondo y la escena, desde qué ángulos sacar, cómo editar sin cambiar los colores, cómo grabar un video corto y cómo entregarle todo a Daniel. Cada clase se lee en 3 a 5 minutos.",
+    "Al final de cada módulo hay tareas para hacer en el local con tu celular (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres y las situaciones de los ejemplos son inventados. Los anuncios pagos no forman parte del curso: los maneja Daniel."
+  ],
+  "recorrido": [
+    {"t": "Preparar", "s": "lente limpia, modo Foto, vertical"},
+    {"t": "Iluminar", "s": "ventana de costado y cartón blanco", "hl": true},
+    {"t": "Ordenar", "s": "fondo limpio o una escena simple"},
+    {"t": "Sacar", "s": "frente, tres cuartos y detalle"},
+    {"t": "Editar", "s": "recortar, enderezar, color real, sin filtros"},
+    {"t": "Entregar", "s": "elegidas, ordenadas y con nota para Daniel", "hl": true}
+  ],
+  "recorrido_pie": "El camino de una foto de producto en el local. Los dos pasos resaltados son los que más cambian el resultado y los que más se olvidan.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "La lista de productos sin foto; limpiar la lente y sacar un producto en 4:5 y 9:16"],
+      ["2", "Módulos 3 y 4", "Encontrar la hora buena de luz, usar el cartón blanco y armar la mesa de producto y una escena"],
+      ["3", "Módulo 5", "La serie frente, tres cuartos y detalle; pedir un permiso y anotarlo en la ficha"],
+      ["4", "Módulos 6 y 7", "Editar sin filtros, grabar un reel con guion y preparar la primera entrega para Daniel"]
+    ]
+  },
+  "glosario": [
+    ["Foto de producto", "Una foto que muestra algo que vendemos (un cuadro, un fotolibro, un portarretratos) para que el cliente lo entienda y le den ganas de comprarlo."],
+    ["Exposición", "Cuánta luz junta la foto. Poca: sale oscura. Mucha: sale quemada. En el celular se sube o se baja después de tocar la pantalla."],
+    ["Zoom digital", "Agrandar la imagen pellizcando la pantalla. Recorta y estira la foto, y pierde calidad. Para producto no se usa."],
+    ["HDR", "El celular saca varias fotos con distinta luz y las junta en una, para que se vean a la vez las partes claras y las oscuras."],
+    ["Proporción 4:5 y 9:16", "La relación entre el ancho y el alto. 4:5 es para publicaciones de Instagram; 9:16, pantalla completa, para historias y reels."],
+    ["Rebotar la luz", "Usar un cartón blanco del lado contrario a la ventana para que la luz rebote y aclare la sombra del producto."],
+    ["Luz mezclada", "Cuando el producto recibe luces de distinto color a la vez (ventana y lámpara). Da colores raros difíciles de corregir."],
+    ["Mesa de producto", "Un rincón fijo del local, cerca de la ventana, con fondo limpio y lo necesario para sacar fotos rápido."],
+    ["Escena", "Una foto que muestra el producto en uso: un cuadro colgado, portarretratos en un estante, un fotolibro abierto con manos."],
+    ["Tres cuartos", "La foto desde un costado, a mitad de camino entre el frente y el perfil. Muestra el grosor del producto."],
+    ["Balance de blancos", "El ajuste que hace que lo blanco se vea blanco, sin tinte amarillo ni azul. En el editor aparece como Calidez o Temperatura."],
+    ["Reel", "Un video vertical corto de Instagram. Para producto, de 10 a 15 segundos y con una sola idea."]
+  ],
+  "recordar": {
+    "m1": [
+      "La foto vende antes de que el cliente venga.",
+      "Producto real del local, nunca una foto de internet.",
+      "Vos sacás y entregás; Daniel publica y maneja los anuncios."
+    ],
+    "m2": [
+      "Lente limpia, modo Foto y celular firme.",
+      "Tocá sobre el producto y ajustá la exposición.",
+      "Sin zoom digital, en vertical y con aire alrededor."
+    ],
+    "m3": [
+      "Luz de ventana de costado, sin sol directo.",
+      "Un cartón blanco aclara la sombra.",
+      "Una sola fuente de luz y el flash apagado."
+    ],
+    "m4": [
+      "Fondo limpio: el producto es el protagonista.",
+      "La escena ayuda a imaginarlo en casa; menos es más.",
+      "Las fotos de adentro, de muestra o con permiso."
+    ],
+    "m5": [
+      "Frente, tres cuartos y detalle.",
+      "El detalle muestra la calidad, con luz de costado.",
+      "Sin permiso no se muestra; con permiso, se anota en Notas de la ficha."
+    ],
+    "m6": [
+      "Recortar y enderezar primero.",
+      "Brillo y balance de blancos, comparando con el producto real.",
+      "Sin filtros y sin esconder defectos."
+    ],
+    "m7": [
+      "Reels de 10 a 15 segundos, una idea, cámara quieta.",
+      "Elegí las mejores y pasalas por la lista de control.",
+      "Entregá con una nota: qué es, para qué sirve y el permiso."
+    ]
+  },
+  "figuras": {}
+}

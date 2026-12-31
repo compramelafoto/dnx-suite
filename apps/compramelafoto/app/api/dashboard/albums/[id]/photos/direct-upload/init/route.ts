@@ -76,7 +76,7 @@ export async function POST(
 
     if (size > MAX_BYTES) {
       return NextResponse.json(
-        { error: `El archivo supera el límite de ${MAX_MB}MB.` },
+        { error: `La foto pesa más de ${MAX_MB} MB, el máximo permitido por foto. Exportala más liviana y volvé a subirla.` },
         { status: 400 }
       );
     }

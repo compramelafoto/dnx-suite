@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma, type Prisma } from "@repo/db";
+import { vendedorDelCliente } from "@/lib/bandeja/ventas/vendedor";
 import { moduloDeRegistroEncendido } from "@/lib/campos/modulos";
 import { leerAjustes as leerAjustesConsultas, type DepsAjustes } from "@/lib/consultas/ajustes";
 import { destinatarioDelAviso } from "@/lib/consultas/aviso";
@@ -35,6 +36,7 @@ import { geocodificarLugar, guardarPorHorasDeConsulta, leerAjustesPorHoras, leer
 import { kmDeDistancia, llevaSegundoFotografo, porHorasAplica, recetaPorHoras, type AjustesPorHoras } from "@/lib/presupuesto-automatico/por-horas-puro";
 import { itemsPorHoras, segundoFotografoOpcional, valorHoraDeDaniel } from "./borrador-por-horas";
 import type { ItemPresupuesto } from "./constantes";
+import { soloLaAlternativa } from "./alternativas";
 
 /**
  * La consulta web recibe su propuesta modelo sola (etapa 2, Entrega B, spec §2 B.13): el "tercer
@@ -143,10 +145,10 @@ export async function enviarPropuestaModelo(
       if (await yaRespondida(workspaceId, email, ahora, { cliente: tx, filtro })) return null;
       const p = await crearPresupuestoDelSistema(tx, { workspaceId, leadId, clientId: ficha.clientId, owner, ajustes, borrador: borrador.valor, ahora });
       const reserva = await reservarEnvioAutomatico(tx, { workspaceId, entityType: "CONSULTA", entityId: leadId, templateId: plantilla.id, toAddress: email });
-      return { presupuestoId: p.id, reserva };
+      return { presupuestoId: p.id, reserva, owner: p.owner };
     }, OPCIONES_TRANSACCION);
     if (!hecho) return "YA_RESPONDIDO";
-    creado = { ...hecho, owner };
+    creado = hecho;
 
     const r = await enviarPresupuestoDelSistema(workspaceId, hecho.presupuestoId, plantilla.id, deps, { registroId: hecho.reserva });
     if (r.ok && !r.repetido) return "ENVIADA";
@@ -155,7 +157,7 @@ export async function enviarPropuestaModelo(
       // puede reenviar desde la ficha.
       const intentado = await correoIntentado(workspaceId, hecho.reserva);
       if (!intentado) await liberarReserva(workspaceId, hecho.reserva);
-      await tareaDeRevision(workspaceId, leadId, hecho.presupuestoId, owner, ahora);
+      await tareaDeRevision(workspaceId, leadId, hecho.presupuestoId, hecho.owner, ahora);
       aviso(intentado ? "CORREO_RECHAZADO" : "CORREO_NO_SALIO");
       // Si el correo no se llegó a intentar, va la común (la persona no recibió nada); si el
       // proveedor lo rechazó, quedó registrado y la regla de 24 h frena la común.
@@ -201,6 +203,8 @@ async function armarBorradorBase(
   deps: DepsPropuestaAutomatica,
   /** Presupuesto por horas: suma el segundo fotógrafo opcional a los ítems ya instanciados. */
   agregar?: (items: ItemPresupuesto[]) => ItemPresupuesto[],
+  /** El paquete estándar que eligió el cliente por el bot: sólo esa opción, sin las otras. */
+  soloAlternativa?: string,
 ): Promise<{ ok: true; borrador: { valor: BorradorNormalizado }; ajustes: Ajustes; owner: number | null } | { ok: false }> {
   const instanciada = await itemsDeLaPropuesta(workspaceId, propuesta.items, ahora);
   if (!instanciada.ok) {
@@ -208,8 +212,17 @@ async function armarBorradorBase(
     aviso(instanciada.motivo === "PRODUCTO_INACTIVO" ? "PRODUCTO_FUERA_DEL_CATALOGO" : instanciada.motivo);
     return { ok: false };
   }
+  const items = agregar ? agregar(instanciada.items) : instanciada.items;
+  if (soloAlternativa !== undefined) {
+    const delPaquete = soloLaAlternativa(items, propuesta.alternativas, soloAlternativa);
+    if (!delPaquete || delPaquete.length === 0) {
+      aviso("PAQUETE_NO_ESTA");
+      return { ok: false };
+    }
+    return normalizarYResponsable(workspaceId, { items: delPaquete, alternativas: [], condiciones: propuesta.condiciones }, ahora, deps);
+  }
   return normalizarYResponsable(workspaceId, {
-    items: agregar ? agregar(instanciada.items) : instanciada.items,
+    items,
     alternativas: propuesta.alternativas,
     condiciones: propuesta.condiciones,
   }, ahora, deps);
@@ -243,21 +256,28 @@ async function normalizarYResponsable(
   return { ok: true, borrador, ajustes, owner };
 }
 
-/** Crea (dentro de la transacción) el presupuesto del sistema, sin usuario, con su versión 1. */
+/**
+ * Crea (dentro de la transacción) el presupuesto del sistema, sin usuario, con su versión 1.
+ * Devuelve también el responsable que quedó (el vendedor/a, si lo hay), para la tarea de revisión.
+ */
 async function crearPresupuestoDelSistema(
   tx: Prisma.TransactionClient,
   d: { workspaceId: string; leadId: string; clientId: string; owner: number | null; ajustes: Ajustes; borrador: BorradorNormalizado; ahora: Date },
-): Promise<{ id: string }> {
+): Promise<{ id: string; owner: number | null }> {
   const { workspaceId, borrador } = d;
+  // Como en `crearPresupuesto`: quien tomó la consulta de evento del cliente es vendedor/a y responsable.
+  const vendedor = await vendedorDelCliente(tx, workspaceId, d.clientId, d.leadId);
   const p = await tx.fotofficePresupuesto.create({
     data: {
       workspaceId,
       consultaLeadId: d.leadId,
       clientId: d.clientId,
       status: "BORRADOR",
-      ownerUserId: d.owner,
+      ownerUserId: vendedor ?? d.owner,
+      // `vendedorUserId` es columna nueva (cast por si el cliente de Prisma local está generado sin ella); la migración tiene que estar aplicada antes del deploy.
+      vendedorUserId: vendedor,
       validUntil: vencimientoDesde(d.ahora, d.ajustes.validezDias),
-    },
+    } as Prisma.FotofficePresupuestoUncheckedCreateInput,
     select: { id: true },
   });
   const v = await tx.fotofficePresupuestoVersion.create({
@@ -275,7 +295,7 @@ async function crearPresupuestoDelSistema(
     select: { id: true },
   });
   await tx.fotofficePresupuesto.update({ where: { id: p.id }, data: { currentVersionId: v.id }, select: { id: true } });
-  return p;
+  return { id: p.id, owner: vendedor ?? d.owner };
 }
 
 export type ResultadoBorradorDePropuesta = "ARMADO" | "NO_APLICA" | "YA_TIENE_PRESUPUESTO" | "FALLO" | "ERROR";
@@ -311,8 +331,10 @@ export async function armarBorradorParaAprobar(
   workspaceId: string,
   leadId: string,
   deps: DepsPropuestaAutomatica = {},
+  /** `soloAlternativa`: el paquete estándar que eligió el cliente (sólo esa opción de la propuesta). */
+  opciones: { soloAlternativa?: string } = {},
 ): Promise<ResultadoBorradorParaAprobar> {
-  return armarBorrador(workspaceId, leadId, deps, true);
+  return armarBorrador(workspaceId, leadId, deps, true, opciones.soloAlternativa);
 }
 
 async function armarBorrador(
@@ -320,6 +342,7 @@ async function armarBorrador(
   leadId: string,
   deps: DepsPropuestaAutomatica,
   paraAprobar: boolean,
+  soloAlternativa?: string,
 ): Promise<ResultadoBorradorParaAprobar> {
   const sin = (resultado: ResultadoBorradorParaAprobar["resultado"]): ResultadoBorradorParaAprobar => ({ resultado, presupuestoId: null });
   try {
@@ -336,6 +359,8 @@ async function armarBorrador(
     // Presupuesto por horas (spec 2026-10-28): sólo en el camino con aprobación por Telegram.
     const porHoras = paraAprobar ? await leerAjustesPorHoras(workspaceId) : null;
     if (sinPropuesta && !(porHoras && porHorasAplica(porHoras, ficha.categoryId))) return sin(paraAprobar ? "SIN_PROPUESTA" : "NO_APLICA");
+    // El paquete estándar sale de la propuesta modelo: sin propuesta no hay paquete que armar.
+    if (sinPropuesta && soloAlternativa !== undefined) return sin("SIN_PROPUESTA");
     const previo = await presupuestoDeLaConsulta(workspaceId, leadId);
     if (previo) return { resultado: "YA_TIENE_PRESUPUESTO", presupuestoId: paraAprobar ? previo : null };
 
@@ -370,7 +395,7 @@ async function armarBorrador(
     } else {
       const valorHora = segundo ? await valorHoraDelSistema(workspaceId) : null;
       const agregar = segundo ? (items: ItemPresupuesto[]) => segundoFotografoOpcional(items, propuesta!.alternativas, valorHora, porHoras!.segundoFotografoPct) : undefined;
-      armado = await armarBorradorBase(workspaceId, propuesta!, ahora, deps, agregar);
+      armado = await armarBorradorBase(workspaceId, propuesta!, ahora, deps, agregar, soloAlternativa);
     }
     if (!armado.ok) return sin("FALLO");
     const { borrador, ajustes, owner } = armado;
@@ -382,13 +407,13 @@ async function armarBorrador(
       const otro = await presupuestoDeLaConsulta(workspaceId, leadId, tx);
       if (otro) return { id: otro, nuevo: false };
       const p = await crearPresupuestoDelSistema(tx, { workspaceId, leadId, clientId: ficha.clientId, owner, ajustes, borrador: borrador.valor, ahora });
-      return { id: p.id, nuevo: true };
+      return { id: p.id, nuevo: true, owner: p.owner };
     }, OPCIONES_TRANSACCION);
     if (!creado.nuevo) return { resultado: "YA_TIENE_PRESUPUESTO", presupuestoId: paraAprobar ? creado.id : null };
 
     if (anotar) await guardarPorHorasDeConsulta(workspaceId, leadId, anotar).catch(() => undefined);
     const numeroConsulta = await numeroDeConsulta(workspaceId, leadId);
-    await tareaDeRevision(workspaceId, leadId, creado.id, owner, ahora, () => tituloDeBorrador(numeroConsulta));
+    await tareaDeRevision(workspaceId, leadId, creado.id, creado.owner ?? null, ahora, () => tituloDeBorrador(numeroConsulta));
     return { resultado: "ARMADO", presupuestoId: creado.id };
   } catch (e) {
     console.error("[presupuestos] falló el borrador automático", { codigo: (e as { code?: unknown })?.code ?? "desconocido" });
@@ -465,12 +490,12 @@ async function tareaDeRevision(
 
 /** PURO. Título de la tarea cuando la propuesta quedó enviada pero el correo no llegó. */
 export function tituloDeRevision(numero: string | null): string {
-  return `Revisar envío del presupuesto ${numero ? `N° ${numero}` : "sin número"}`;
+  return `Revisar envío de la cotización ${numero ? `N° ${numero}` : "sin número"}`;
 }
 
 /** PURO. Título de la tarea del borrador automático; `numero` es el de la CONSULTA (el presupuesto aún no tiene). */
 export function tituloDeBorrador(numero: string | null): string {
-  return numero ? `Revisar y enviar el presupuesto de la consulta N° ${numero}` : "Revisar y enviar el presupuesto armado";
+  return numero ? `Revisar y enviar la cotización de la consulta N° ${numero}` : "Revisar y enviar la cotización armada";
 }
 
 /** Borra el presupuesto que creó el sistema SÓLO si sigue en borrador (nunca uno enviado). Nunca lanza. */

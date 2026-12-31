@@ -1,15 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { prisma, Prisma } from "@repo/db";
+import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
 import { COVERAGE_EMAIL_KEYS } from "@/lib/communications/constants";
 import { loadWorkspaceEmailContext } from "@/lib/communications/load-workspace-signature";
 import { sendAndLogEmail } from "@/lib/communications/send-and-log";
 import { direccionesConEnvioExitoso } from "@/lib/communications/sent-log";
 import { requireCoveragesCoordinator } from "@/lib/coverages/access";
+import type { AlcanceDeConvocatoria } from "@/lib/coverages/alcance";
 import { enTandas, pendientesDeAviso } from "@/lib/coverages/avisos";
-import { participaDeCoberturas } from "@/lib/coverages/colaboradores";
 import { CALL_NOTICE_BATCH_SIZE } from "@/lib/coverages/constants";
 import type { EstadoDeRol } from "@/lib/coverages/cupos";
 import {
@@ -19,21 +19,27 @@ import {
 } from "@/lib/coverages/convocatoria";
 import {
   ConflictoDeEquipo,
-  planInvitacionDirecta,
   planSeleccionarPostulacion,
 } from "@/lib/coverages/equipo";
 import {
-  buildAssignmentInvitedEmail,
   buildCallPublishedEmail,
   destinatariosDeColaboradores,
+  type ConvocatoriaParaVoluntario,
 } from "@/lib/coverages/emails";
 import { aplicarEfectosSobreLaBusqueda } from "@/lib/coverages/equipo-server";
-import { recordEvent } from "@/lib/coverages/events";
-import { fechaArgentina, fechaHoraArgentina } from "@/lib/coverages/format";
 import {
-  countActiveCollaboratorEmails,
-  listActiveCollaboratorEmails,
-} from "@/lib/coverages/repository";
+  avisarInvitacion,
+  bloquearRol,
+  contarAsignadasVivas,
+  errorAlArmarElEquipo,
+  invitarDirecto,
+  yaEstaEnElEquipo,
+  type DatosDeInvitacion,
+} from "@/lib/coverages/invitacion-directa";
+import { recordEvent } from "@/lib/coverages/events";
+import { leerHoraLocal } from "@/lib/coverages/hora-local";
+import { listCollaboratorsForCallNotice } from "@/lib/coverages/repository";
+import { rolesParaElAviso } from "@/lib/coverages/convocatoria-en-palabras";
 import { ASSIGNMENT_LIVE_STATUSES } from "@/lib/coverages/states";
 
 /**
@@ -73,11 +79,13 @@ function parseCamposConvocatoria(formData: FormData) {
   const urgencyRaw = formData.get("urgency")?.toString() ?? "NORMAL";
   const urgency = URGENCY_OPTIONS.has(urgencyRaw) ? urgencyRaw : "NORMAL";
 
+  // El cierre también es hora de reloj argentina: se escribe en un `datetime-local`, se guarda
+  // sin zona y se vuelve a sugerir con `datetimeLocalValue`. Ver `lib/coverages/hora-local.ts`.
   const closeRaw = formData.get("applicationsCloseAt")?.toString();
   let applicationsCloseAt: Date | null = null;
-  if (closeRaw) {
-    const d = new Date(closeRaw);
-    if (Number.isNaN(d.getTime())) return { ok: false as const, error: "Esa fecha de cierre no es válida." };
+  if (closeRaw?.trim()) {
+    const d = leerHoraLocal(closeRaw);
+    if (!d) return { ok: false as const, error: "Esa fecha de cierre no es válida." };
     applicationsCloseAt = d;
   }
 
@@ -182,11 +190,31 @@ export async function publicarConvocatoriaAction(
       coverage: {
         select: {
           status: true,
-          // Para el correo a los colaboradores: qué actividad es, cuándo y dónde.
+          // Para el correo a los colaboradores: qué actividad es, cuándo, hasta qué hora, dónde
+          // —la dirección completa, no sólo la ciudad— y qué roles hacen falta con sus
+          // requisitos. Con menos que esto la persona tiene que entrar al sistema para saber si
+          // siquiera le da el día (ver `buildCallPublishedEmail`).
           title: true,
           startsAt: true,
+          endsAt: true,
+          addressLine: true,
           city: true,
-          roles: { select: { vacancies: true, assignments: { select: { status: true } } } },
+          // `eventDescription` y `keyMoments` son de la solicitud: los escribió la organización
+          // que pidió la cobertura, no la coordinación.
+          request: { select: { eventDescription: true, keyMoments: true } },
+          roles: {
+            select: {
+              name: true,
+              vacancies: true,
+              requirements: true,
+              minExperience: true,
+              equipmentRequired: true,
+              // El horario propio del rol: sólo se imprime cuando no es el del evento entero.
+              startsAt: true,
+              endsAt: true,
+              assignments: { select: { status: true } },
+            },
+          },
         },
       },
     },
@@ -254,11 +282,23 @@ export async function publicarConvocatoriaAction(
     workspaceId: workspace.id,
     callId: call.id,
     callTitle: call.title,
-    publicSummary: call.publicSummary,
     coverageTitle: call.coverage.title,
-    startsAt: call.coverage.startsAt,
-    city: call.coverage.city,
+    detalle: {
+      startsAt: call.coverage.startsAt,
+      endsAt: call.coverage.endsAt,
+      addressLine: call.coverage.addressLine,
+      city: call.coverage.city,
+      publicSummary: call.publicSummary,
+      eventDescription: call.coverage.request.eventDescription,
+      keyMoments: call.coverage.request.keyMoments,
+      applicationsCloseAt: call.applicationsCloseAt,
+      roles: rolesParaElAviso(call.coverage.roles, {
+        startsAt: call.coverage.startsAt,
+        endsAt: call.coverage.endsAt,
+      }),
+    },
     desde: publishedAt,
+    alcance: call,
     // En la publicación no hay nada previo que saltear, y preguntarlo sería una consulta de
     // gusto. El reenvío es el que necesita saber qué ya salió.
     omitirYaAvisados: false,
@@ -296,20 +336,9 @@ export async function reenviarAvisoConvocatoriaAction(
   const { workspace } = await requireCoveragesCoordinator();
   const callId = formData.get("callId")?.toString() ?? "";
 
-  const call = await prisma.coverageCall.findFirst({
-    where: { id: callId, workspaceId: workspace.id },
-    select: {
-      id: true,
-      title: true,
-      publicSummary: true,
-      status: true,
-      publishedAt: true,
-      createdAt: true,
-      coverageId: true,
-      coverage: { select: { title: true, startsAt: true, city: true } },
-    },
-  });
-  if (!call) return { error: "No encontramos esa convocatoria.", ok: null };
+  const cargada = await cargarConvocatoriaParaElAviso({ callId, workspaceId: workspace.id });
+  if (!cargada) return { error: "No encontramos esa convocatoria.", ok: null };
+  const { call, detalle } = cargada;
   if (call.status !== "PUBLICADA") {
     return { error: "El aviso se reenvía mientras la convocatoria está publicada.", ok: null };
   }
@@ -318,10 +347,9 @@ export async function reenviarAvisoConvocatoriaAction(
     workspaceId: workspace.id,
     callId: call.id,
     callTitle: call.title,
-    publicSummary: call.publicSummary,
     coverageTitle: call.coverage.title,
-    startsAt: call.coverage.startsAt,
-    city: call.coverage.city,
+    detalle,
+    alcance: call,
     // `publishedAt` es lo que acota la búsqueda en el registro a los envíos de ESTA corrida de
     // avisos. Si faltara —una convocatoria publicada antes de que se guardara esa fecha—, la
     // fecha de creación es el límite más viejo posible y sigue siendo correcto: nunca hubo un
@@ -348,16 +376,242 @@ export async function reenviarAvisoConvocatoriaAction(
   };
 }
 
+/**
+ * Lee de la base todo lo que necesita el correo de una convocatoria, y lo deja armado.
+ *
+ * Lo usan el reenvío y la prueba. Son el MISMO correo —esa es la gracia de los dos— y tenerlo
+ * en un solo lugar es lo que garantiza que lo siga siendo: una consulta copiada se desincroniza
+ * el día que alguien agrega un dato al correo y actualiza una sola de las copias.
+ *
+ * Los lugares libres se recalculan en cada llamada, que es lo correcto: entre la publicación y
+ * el reenvío ya puede haberse anotado gente.
+ */
+async function cargarConvocatoriaParaElAviso(input: { callId: string; workspaceId: string }) {
+  const call = await prisma.coverageCall.findFirst({
+    where: { id: input.callId, workspaceId: input.workspaceId },
+    select: {
+      id: true,
+      title: true,
+      publicSummary: true,
+      applicationsCloseAt: true,
+      status: true,
+      publishedAt: true,
+      createdAt: true,
+      coverageId: true,
+      visibility: true,
+      visibilityValues: true,
+      coverage: {
+        select: {
+          title: true,
+          startsAt: true,
+          endsAt: true,
+          addressLine: true,
+          city: true,
+          request: { select: { eventDescription: true, keyMoments: true } },
+          roles: {
+            select: {
+              name: true,
+              vacancies: true,
+              requirements: true,
+              minExperience: true,
+              equipmentRequired: true,
+              // El horario propio del rol: sólo se imprime cuando no es el del evento entero.
+              startsAt: true,
+              endsAt: true,
+              assignments: { select: { status: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!call) return null;
+
+  const detalle: ConvocatoriaParaVoluntario = {
+    startsAt: call.coverage.startsAt,
+    endsAt: call.coverage.endsAt,
+    addressLine: call.coverage.addressLine,
+    city: call.coverage.city,
+    publicSummary: call.publicSummary,
+    eventDescription: call.coverage.request.eventDescription,
+    keyMoments: call.coverage.request.keyMoments,
+    applicationsCloseAt: call.applicationsCloseAt,
+    roles: rolesParaElAviso(call.coverage.roles, {
+      startsAt: call.coverage.startsAt,
+      endsAt: call.coverage.endsAt,
+    }),
+  };
+
+  return { call, detalle };
+}
+
+/**
+ * «Mandármela a mí primero»: el correo de la convocatoria, tal cual lo va a recibir un
+ * voluntario, a la casilla de quien lo pide.
+ *
+ * Existe porque el aviso de verdad no se podía ensayar. El reenvío le escribe sólo a quien
+ * todavía no lo recibió —y hace bien—, así que la única forma de volver a ver el correo era
+ * mandárselo a voluntarios reales, con una convocatoria de prueba en la casilla de gente que no
+ * tiene nada que ver.
+ *
+ * Tres decisiones, y cada una tiene su motivo:
+ *
+ * - **Un solo destinatario: el de la sesión.** No hay campo para escribir otra dirección. Lo que
+ *   se prueba acá es cómo se ve el correo, y para eso alcanza la casilla propia; un campo libre
+ *   convertiría este botón en una forma de mandarle el aviso a cualquiera, salteando el padrón.
+ *
+ * - **Se registra con su propia clave** (`CALL_PUBLISHED_PRUEBA`). Es la pieza que hace que esto
+ *   no rompa nada: el reenvío saltea a quien ya tiene un envío exitoso de `CALL_PUBLISHED`, así
+ *   que anotar la prueba con esa misma clave dejaría a quien la pidió marcado como ya avisado, y
+ *   el aviso de verdad no le llegaría nunca.
+ *
+ * - **Funciona con la convocatoria en borrador**, que es justo cuando sirve: verla antes de que
+ *   salga. Manda lo que está GUARDADO, no lo que haya escrito a medias en el formulario, y la
+ *   pantalla lo aclara.
+ */
+export async function enviarmeElAvisoDePruebaAction(
+  _prev: ConvocatoriaState | undefined,
+  formData: FormData,
+): Promise<ConvocatoriaState> {
+  const { workspace, user } = await requireCoveragesCoordinator();
+  const callId = formData.get("callId")?.toString() ?? "";
+
+  const destino = user.email?.trim();
+  if (!destino) {
+    return { error: "Tu cuenta no tiene una dirección de correo donde mandártela.", ok: null };
+  }
+
+  const cargada = await cargarConvocatoriaParaElAviso({ callId, workspaceId: workspace.id });
+  if (!cargada) return { error: "No encontramos esa convocatoria.", ok: null };
+  const { call, detalle } = cargada;
+
+  const contexto = await loadWorkspaceEmailContext(workspace.id);
+  const base = appUrl();
+  const cuerpo = buildCallPublishedEmail({
+    context: contexto,
+    // El nombre de pila, igual que en el aviso real: el saludo es parte de lo que se está
+    // mirando. Sin nombre cargado el correo saluda sin nombre, que también es lo que vería un
+    // colaborador en esa situación.
+    greetingName: user.name?.trim().split(/\s+/)[0] ?? null,
+    callTitle: call.title,
+    coverageTitle: call.coverage.title,
+    callUrl: base ? `${base}/portal/coberturas/${call.id}` : "",
+    ...detalle,
+  });
+
+  const resultado = await sendAndLogEmail({
+    workspaceId: workspace.id,
+    to: destino,
+    templateKey: COVERAGE_EMAIL_KEYS.CALL_PUBLISHED_PRUEBA,
+    body: cuerpo,
+    userId: user.id,
+  });
+
+  if (resultado.status !== "SENT") {
+    return { error: `No se pudo mandar la prueba a ${destino}.`, ok: null };
+  }
+  return {
+    error: null,
+    ok: `Te la mandamos a ${destino}. Si no aparece, mirá en correo no deseado.`,
+  };
+}
+
 /** Lo que dejó una corrida de avisos, para que quien llama lo cuente con sus palabras. */
 type ResultadoDeAvisos = {
-  /** Cuántos colaboradores activos con correo hay en el padrón, sin el techo del módulo. */
-  enElPadron: number;
-  /** A cuántos alcanzaba esta corrida: el padrón, recortado por `CALL_NOTICE_MAX_RECIPIENTS`. */
+  /**
+   * A cuántos colaboradores activos con correo les corresponde ESTA convocatoria, sin el techo
+   * del módulo. Antes era "cuántos hay en el padrón": desde que la visibilidad se respeta, el
+   * padrón entero ya no es la referencia correcta — comparar contra él daría un aviso amarillo
+   * cada vez que alguien publica a propósito para una sola zona.
+   */
+  correspondeA: number;
+  /** A cuántos se les escribe: los de arriba, recortados por `CALL_NOTICE_MAX_RECIPIENTS`. */
   alcanzados: number;
   /** A cuántos se les escribió ahora (los que faltaban, si se pidió omitir a los ya avisados). */
   intentados: number;
   fallaron: number;
 };
+
+/**
+ * Qué hace falta para un rol: qué llevar, cuánta experiencia, y cualquier otro requisito.
+ *
+ * **Los tres campos existían hace meses y no había dónde escribirlos.** El correo a los
+ * voluntarios ya sabía mostrarlos —«Hace falta llevar: flash», «Experiencia: …»— y el comentario
+ * de `emails.ts` decía con todas las letras que venían siempre vacíos «porque todavía no hay
+ * pantalla que los escriba». Esta es esa pantalla.
+ *
+ * No es un detalle de completitud: «es en un lugar cerrado, traigan flash o un lente luminoso»
+ * es la diferencia entre un voluntario que llega con el equipo que sirve y uno que llega y no
+ * puede trabajar. Hasta hoy eso se escribía a mano en el grupo de WhatsApp, por fuera del
+ * sistema, y quien se anotaba desde el correo nunca se enteraba.
+ *
+ * **Se puede editar con la convocatoria publicada, a propósito.** Es justo cuando se descubre lo
+ * que falta —alguien pregunta «¿hace falta trípode?»— y obligar a cerrar la convocatoria para
+ * contestarlo sería el callejón sin salida de siempre. Lo que ya salió por correo no se
+ * reescribe: el aviso viejo sigue diciendo lo que decía, y por eso el cambio queda en el
+ * historial con el nombre de quien lo hizo.
+ */
+export async function editarRequisitosDeRolAction(
+  _prev: EquipoState | undefined,
+  formData: FormData,
+): Promise<EquipoState> {
+  const { workspace, user } = await requireCoveragesCoordinator();
+  const roleId = formData.get("roleId")?.toString() ?? "";
+
+  const limpio = (campo: string) => {
+    const valor = formData.get(campo)?.toString().trim();
+    // Vacío es `null`, no `""`: el correo y la pantalla preguntan "¿hay dato?", y una cadena
+    // vacía contestaría que sí y dejaría un renglón «Hace falta llevar: » colgado.
+    return valor ? valor : null;
+  };
+
+  // aislamiento: el rol se busca POR su cobertura, y la cobertura por `workspaceId`. Un roleId
+  // de otra institución no encuentra fila y no se toca nada.
+  const rol = await prisma.coverageRole.findFirst({
+    where: { id: roleId, coverage: { workspaceId: workspace.id } },
+    select: { id: true, name: true, coverageId: true },
+  });
+  if (!rol) return { error: "No encontramos ese rol.", ok: null };
+
+  // El horario de ESTE rol. `leerHoraLocal` porque son horas de reloj argentinas sin zona, como
+  // el resto del módulo: `new Date(texto)` las correría tres horas según dónde corra el servidor.
+  const desde = leerHoraLocal(formData.get("startsAt")?.toString());
+  const hasta = leerHoraLocal(formData.get("endsAt")?.toString());
+  if (desde && hasta && hasta.getTime() <= desde.getTime()) {
+    return { error: "El horario de este rol termina antes de empezar.", ok: null };
+  }
+
+  await prisma.$transaction(async (tx) => {
+    // aislamiento: `rol.id` salió del `findFirst` de arriba, que filtra por
+    // `coverage.workspaceId`. Un rol de otra institución no llega hasta acá: la acción ya
+    // devolvió "No encontramos ese rol".
+    await tx.coverageRole.update({
+      where: { id: rol.id },
+      data: {
+        equipmentRequired: limpio("equipmentRequired"),
+        minExperience: limpio("minExperience"),
+        requirements: limpio("requirements"),
+        startsAt: desde,
+        endsAt: hasta,
+      },
+    });
+    await recordEvent(tx, {
+      workspaceId: workspace.id,
+      entityType: "COVERAGE",
+      entityId: rol.coverageId,
+      type: "NOTA",
+      actorUserId: user.id,
+      actorLabel: user.name ?? user.email,
+      note: `Se actualizó qué hace falta para el rol «${rol.name}».`,
+    });
+  });
+
+  revalidatePath(`/coberturas/c/${rol.coverageId}`);
+  return {
+    error: null,
+    ok: "Guardado. Lo van a ver en la convocatoria quienes todavía no se anotaron.",
+  };
+}
 
 /**
  * El aviso a los colaboradores activos de que hay una convocatoria nueva.
@@ -383,23 +637,27 @@ async function avisarConvocatoriaPublicada(input: {
   workspaceId: string;
   callId: string;
   callTitle: string;
-  publicSummary: string | null;
   coverageTitle: string;
-  startsAt: Date;
-  city: string | null;
+  /**
+   * Con qué decide el voluntario: cuándo, hasta qué hora, dónde, de qué se trata y qué roles
+   * hacen falta. Va junto en un solo objeto porque es lo que el correo necesita entero, y
+   * porque el tipo deja afuera —a propósito— el briefing privado de la convocatoria.
+   */
+  detalle: ConvocatoriaParaVoluntario;
   /** Desde cuándo cuentan los envíos ya registrados. La fecha de publicación de esta convocatoria. */
   desde: Date;
+  /** Quiénes pueden verla: `visibility` y `visibilityValues` de la convocatoria. */
+  alcance: AlcanceDeConvocatoria;
   /** `true` en el reenvío: saltea a quien ya tiene un envío exitoso registrado. */
   omitirYaAvisados: boolean;
 }): Promise<ResultadoDeAvisos> {
-  const [contexto, colaboradores, enElPadron] = await Promise.all([
+  const [contexto, { destinatarios: colaboradores, correspondeA }] = await Promise.all([
     loadWorkspaceEmailContext(input.workspaceId),
-    listActiveCollaboratorEmails({ workspaceId: input.workspaceId }),
-    countActiveCollaboratorEmails({ workspaceId: input.workspaceId }),
+    listCollaboratorsForCallNotice({ workspaceId: input.workspaceId, alcance: input.alcance }),
   ]);
 
   const destinatarios = destinatariosDeColaboradores(colaboradores);
-  const vacio = { enElPadron, alcanzados: destinatarios.length, intentados: 0, fallaron: 0 };
+  const vacio = { correspondeA, alcanzados: destinatarios.length, intentados: 0, fallaron: 0 };
   if (destinatarios.length === 0) return vacio;
 
   // El nombre de pila para saludar a cada uno. La clave es el correo en minúsculas porque es
@@ -419,10 +677,8 @@ async function avisarConvocatoriaPublicada(input: {
       greetingName: nombrePorEmail.get(destino.toLowerCase()) ?? null,
       callTitle: input.callTitle,
       coverageTitle: input.coverageTitle,
-      fechaLabel: fechaHoraArgentina(input.startsAt),
-      city: input.city,
-      publicSummary: input.publicSummary,
       callUrl,
+      ...input.detalle,
     });
 
   // El asunto no depende de a quién se le escribe —lleva el título de la convocatoria y el
@@ -456,7 +712,7 @@ async function avisarConvocatoriaPublicada(input: {
   }
 
   return {
-    enElPadron,
+    correspondeA,
     alcanzados: destinatarios.length,
     intentados: pendientes.length,
     fallaron,
@@ -480,9 +736,9 @@ function avisoDeAvisosQueFaltan(r: ResultadoDeAvisos, prefijo: string): string |
         : `${r.fallaron} de los ${r.intentados} avisos no salieron`,
     );
   }
-  if (r.enElPadron > r.alcanzados) {
+  if (r.correspondeA > r.alcanzados) {
     partes.push(
-      `el aviso alcanza a ${r.alcanzados} colaboradores y hay ${r.enElPadron} con correo cargado`,
+      `el aviso salió a ${r.alcanzados} colaboradores y la convocatoria le corresponde a ${r.correspondeA}`,
     );
   }
   if (partes.length === 0) return null;
@@ -494,174 +750,6 @@ function avisoDeAvisosQueFaltan(r: ResultadoDeAvisos, prefijo: string): string |
 
 /** Mismo tercer canal que `ConvocatoriaState`: la invitación se creó, pero el correo no salió. */
 export type EquipoState = { error: string | null; ok: string | null; warn?: string | null };
-
-/**
- * Lo que hace falta para escribirle a quien acaba de quedar invitada.
- *
- * Se arma DENTRO de la transacción —es ahí donde nace la asignación y donde ya se leyó todo lo
- * demás— y se usa DESPUÉS, cuando la transacción cerró. Nunca al revés: un correo mandado
- * adentro de una transacción que después se revierte le avisa a una persona de una invitación
- * que no existe.
- */
-type DatosDeInvitacion = {
-  assignmentId: string;
-  /** `null` cuando esa persona no tiene correo cargado en el padrón. */
-  destinatario: string | null;
-  greetingName: string | null;
-  coverageTitle: string;
-  roleName: string;
-  startsAt: Date;
-  city: string | null;
-  respondBy: Date | null;
-};
-
-/**
- * El correo a quien quedó invitada, sea porque se la seleccionó de las postulaciones o porque
- * se la invitó directo. Es el mismo aviso: lo que sigue es su respuesta.
- *
- * Devuelve el aviso para la coordinación si no salió, o `null` si salió o si no había a dónde
- * mandarlo. Que falle no vuelve atrás nada: la persona ya está invitada y la puede ver en su
- * portal; `sendAndLogEmail` no lanza y deja registrado el intento.
- */
-async function avisarInvitacion(
-  workspaceId: string,
-  datos: DatosDeInvitacion | null,
-): Promise<string | null> {
-  if (!datos) return null;
-  if (!datos.destinatario) {
-    // No es un fallo del envío: esa persona no tiene correo en el padrón. La coordinación
-    // necesita saberlo para avisarle por otro lado, o no la va a esperar nunca.
-    return "La invitación quedó hecha, pero esa persona no tiene correo cargado: avisale vos.";
-  }
-
-  const contexto = await loadWorkspaceEmailContext(workspaceId);
-  const base = appUrl();
-
-  const r = await sendAndLogEmail({
-    workspaceId: workspaceId,
-    to: datos.destinatario,
-    templateKey: COVERAGE_EMAIL_KEYS.ASSIGNMENT_INVITED,
-    body: buildAssignmentInvitedEmail({
-      context: contexto,
-      greetingName: datos.greetingName,
-      coverageTitle: datos.coverageTitle,
-      roleName: datos.roleName,
-      fechaLabel: fechaHoraArgentina(datos.startsAt),
-      city: datos.city,
-      // Directo a la pantalla donde contesta: abre el correo en el teléfono y tiene que poder
-      // responder en dos toques.
-      assignmentUrl: base ? `${base}/portal/coberturas/asignacion/${datos.assignmentId}` : "",
-      respondByLabel: datos.respondBy ? fechaArgentina(datos.respondBy) : null,
-    }),
-  });
-
-  return r.status === "SENT"
-    ? null
-    : "La invitación quedó hecha, pero el correo no salió. Está registrado: avisale por otro lado.";
-}
-
-/**
- * **NO BORRAR: es lo que impide que dos coordinadores llenen la misma vacante.**
- *
- * Parece una consulta inútil —lee una fila y tira el resultado— y no lo es: `FOR UPDATE` toma el
- * candado de esa fila hasta que la transacción confirma. Mientras tanto, cualquier otra
- * transacción que intente tomarlo sobre el MISMO rol espera.
- *
- * Sin esto, el caso es este: un rol de una vacante, dos personas anotadas, dos coordinadores que
- * aprietan «Sumar al equipo» sobre postulantes DISTINTOS en el mismo instante. Postgres corre las
- * transacciones de Prisma en `READ COMMITTED`: las dos cuentan cero asignaciones vivas antes de
- * que ninguna escriba, las dos pasan el control de cupo y las dos escriben. El índice único
- * `(coverageId, memberId)` no frena nada, porque son dos personas diferentes. Resultado: dos
- * voluntarios invitados a un solo lugar, los dos confirman, y a la organización solicitante se le
- * avisa que el equipo está completo.
- *
- * Con el candado, la segunda transacción espera a que la primera confirme y recién ahí cuenta —
- * ya con la asignación nueva a la vista—, así que ve el rol lleno y sale por `ROL_YA_LLENO`, que
- * es justo lo que esa frase quiere decir.
- *
- * Va SIEMPRE antes del recuento y dentro de la misma transacción que escribe. Tomarlo después de
- * contar no sirve de nada, y tomarlo en una transacción distinta de la que escribe tampoco: el
- * candado se suelta al confirmar.
- *
- * No necesita migración ni índice nuevo: `CoverageRole.id` es la clave primaria.
- */
-async function bloquearRol(tx: Prisma.TransactionClient, roleId: string): Promise<void> {
-  // aislamiento: no lee ningún dato, sólo toma el candado; quien lo usa filtra por workspace.
-  await tx.$executeRaw`SELECT id FROM "CoverageRole" WHERE id = ${roleId} FOR UPDATE`;
-}
-
-/**
- * Cuántas asignaciones vivas tiene este rol, contadas contra la base en este instante.
- *
- * **Una vacante no se puede asignar dos veces.** Dos coordinadores con la misma pantalla
- * abierta es un caso real, y lo que uno ve pintado en su navegador puede tener minutos de
- * viejo. Por eso el cupo se cuenta ADENTRO de la transacción y no se confía en lo que trajo la
- * pantalla.
- *
- * El recuento solo dice la verdad si nadie más puede estar contando lo mismo al mismo tiempo, y
- * de eso se ocupa `bloquearRol`, que las dos acciones llaman antes. Detrás quedan las otras dos
- * barreras, cada una para lo suyo: `@@unique([coverageId, memberId])` impide que la misma
- * persona entre dos veces a la misma cobertura, y `planSeleccionarPostulacion` /
- * `planInvitacionDirecta` deciden, con este número, si todavía queda lugar.
- */
-async function contarAsignadasVivas(
-  tx: Prisma.TransactionClient,
-  input: { workspaceId: string; roleId: string },
-): Promise<number> {
-  return tx.coverageAssignment.count({
-    where: {
-      roleId: input.roleId,
-      status: { in: [...ASSIGNMENT_LIVE_STATUSES] },
-      coverage: { workspaceId: input.workspaceId },
-    },
-  });
-}
-
-/**
- * Qué decirle a la coordinación cuando la transacción de armar equipo se cayó por algo que no es
- * un conflicto previsto.
- *
- * **Solo el choque del índice único significa "ya está en el equipo".** Antes los dos `catch`
- * eran ciegos: cualquier fallo —la base caída un segundo, un timeout— le decía a la coordinación
- * «Esa persona ya está en el equipo de esta cobertura», que es información falsa sobre el estado
- * del equipo y la lleva a no reintentar y a buscar a otro. Un mensaje amable que afirma algo
- * falso es peor que un error.
- *
- * P2002 es `@@unique([coverageId, memberId])`: esa persona entró al equipo desde otra pantalla
- * entre el recuento y la escritura. Es la carrera que el recuento no llega a cubrir —el candado
- * del rol serializa el cupo, no a la misma persona entrando por dos roles distintos— y se traduce
- * al aviso legible. Lo demás se registra y se pide reintentar.
- */
-function errorAlArmarElEquipo(
-  error: unknown,
-  contexto: Record<string, string>,
-): EquipoState {
-  if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-    return { error: "Esa persona ya está en el equipo de esta cobertura.", ok: null };
-  }
-  console.error("[fotoffice][coberturas] no se pudo armar el equipo", {
-    ...contexto,
-    detalle: error instanceof Error ? error.message : "error desconocido",
-  });
-  return { error: "No pudimos guardarlo. Probá de nuevo.", ok: null };
-}
-
-/** Si esta persona ya tiene una asignación viva en esta cobertura, en cualquiera de sus roles. */
-async function yaEstaEnElEquipo(
-  tx: Prisma.TransactionClient,
-  input: { workspaceId: string; coverageId: string; memberId: string },
-): Promise<boolean> {
-  const fila = await tx.coverageAssignment.findFirst({
-    where: {
-      coverageId: input.coverageId,
-      memberId: input.memberId,
-      status: { in: [...ASSIGNMENT_LIVE_STATUSES] },
-      coverage: { workspaceId: input.workspaceId },
-    },
-    select: { id: true },
-  });
-  return fila !== null;
-}
 
 /**
  * Seleccionar una postulación: la persona queda invitada y ahora espera su respuesta.
@@ -797,7 +885,7 @@ export async function seleccionarPostulacionAction(
     });
   } catch (error) {
     if (error instanceof ConflictoDeEquipo) return { error: error.message, ok: null };
-    return errorAlArmarElEquipo(error, { accion: "seleccionar la postulación", applicationId });
+    return { ...errorAlArmarElEquipo(error, { accion: "seleccionar la postulación", applicationId }), ok: null };
   }
 
   const warn = await avisarInvitacion(workspace.id, invitacion);
@@ -821,125 +909,15 @@ export async function invitarDirectoAction(
   const roleId = formData.get("roleId")?.toString() ?? "";
   const memberId = formData.get("memberId")?.toString() ?? "";
   const criteria = formData.get("criteria")?.toString().trim() || null;
-  const actorLabel = user.name ?? user.email;
 
   if (!memberId) return { error: "Elegí a quién querés invitar.", ok: null };
 
-  let coverageIdParaRevalidar = "";
-  let invitacion: DatosDeInvitacion | null = null;
+  const r = await invitarDirecto(
+    { workspaceId: workspace.id, userId: user.id, actorLabel: user.name ?? user.email },
+    { roleId, memberId, criteria },
+  );
+  if (!r.ok) return { error: r.error, ok: null };
 
-  try {
-    await prisma.$transaction(async (tx) => {
-      // Primera sentencia de la transacción: acá el rol llega derecho del formulario, así que el
-      // candado se puede tomar antes que nada. Ver `bloquearRol` — es lo que impide que dos
-      // coordinadores llenen la misma vacante al mismo tiempo. No es un chequeo de permisos: un
-      // `roleId` ajeno bloquea una fila que después no aparece en la consulta de abajo.
-      await bloquearRol(tx, roleId);
-
-      // El rol tiene que ser de una cobertura de ESTE workspace, y el filtro va en la consulta
-      // y no en un chequeo posterior: un `roleId` ajeno llegado a mano en el `FormData`
-      // simplemente no aparece.
-      const rol = await tx.coverageRole.findFirst({
-        where: { id: roleId, coverage: { workspaceId: workspace.id } },
-        select: {
-          id: true,
-          name: true,
-          vacancies: true,
-          coverageId: true,
-          coverage: { select: { status: true, title: true, startsAt: true, city: true } },
-        },
-      });
-      if (!rol) throw new ConflictoDeEquipo("No encontramos ese rol.");
-      coverageIdParaRevalidar = rol.coverageId;
-
-      // El socio también tiene que ser de este workspace y tener perfil de colaborador activo.
-      // Un `memberId` de otra institución vuelve `null` acá y cae en el mismo mensaje que
-      // alguien sin perfil: la pantalla ofrece solo los colaboradores activos del propio
-      // padrón, pero eso es cortesía, no el control.
-      const socio = await tx.member.findFirst({
-        where: { id: memberId, workspaceId: workspace.id },
-        // El correo y el nombre son para el aviso; el perfil, para el control de más abajo.
-        select: {
-          id: true,
-          email: true,
-          firstName: true,
-          status: true,
-          coverageProfile: { select: { active: true } },
-        },
-      });
-
-      const asignadasVivas = await contarAsignadasVivas(tx, {
-        workspaceId: workspace.id,
-        roleId: rol.id,
-      });
-      const yaEstaAsignado = socio
-        ? await yaEstaEnElEquipo(tx, {
-            workspaceId: workspace.id,
-            coverageId: rol.coverageId,
-            memberId: socio.id,
-          })
-        : false;
-
-      const plan = planInvitacionDirecta({
-        coverageStatus: rol.coverage.status,
-        tienePerfilActivo: participaDeCoberturas({
-          estadoEnElPadron: socio?.status,
-          perfil: socio?.coverageProfile,
-        }),
-        yaEstaAsignado,
-        rol: { vacancies: rol.vacancies, asignadasVivas, asignadasAceptadas: 0 },
-      });
-      if (!plan.ok) throw new ConflictoDeEquipo(plan.error);
-
-      // aislamiento: `CoverageAssignment` no tiene columna de workspace; la cuelga `coverageId`,
-      // que sale del rol ya verificado contra este workspace.
-      const asignacion = await tx.coverageAssignment.create({
-        data: {
-          coverageId: rol.coverageId,
-          roleId: rol.id,
-          memberId,
-          origin: "INVITACION_DIRECTA",
-          assignedByUserId: user.id,
-          criteria,
-          status: "INVITADA",
-        },
-      });
-      await recordEvent(tx, {
-        workspaceId: workspace.id,
-        entityType: "ASSIGNMENT",
-        entityId: asignacion.id,
-        type: "CREADA",
-        toStatus: "INVITADA",
-        actorUserId: user.id,
-        actorLabel,
-        note: criteria,
-      });
-
-      invitacion = {
-        assignmentId: asignacion.id,
-        destinatario: socio?.email ?? null,
-        greetingName: socio?.firstName ?? null,
-        coverageTitle: rol.coverage.title,
-        roleName: rol.name,
-        startsAt: rol.coverage.startsAt,
-        city: rol.coverage.city,
-        respondBy: asignacion.respondBy,
-      };
-
-      await aplicarEfectosSobreLaBusqueda(tx, {
-        workspaceId: workspace.id,
-        coverageId: rol.coverageId,
-        actorUserId: user.id,
-        actorLabel,
-      });
-    });
-  } catch (error) {
-    if (error instanceof ConflictoDeEquipo) return { error: error.message, ok: null };
-    return errorAlArmarElEquipo(error, { accion: "invitar directo", roleId, memberId });
-  }
-
-  const warn = await avisarInvitacion(workspace.id, invitacion);
-
-  revalidatePath(`/coberturas/c/${coverageIdParaRevalidar}`);
-  return { error: null, ok: "La invitamos. Ahora esperamos su respuesta.", warn };
+  revalidatePath(`/coberturas/c/${r.coverageId}`);
+  return { error: null, ok: "La invitamos. Ahora esperamos su respuesta.", warn: r.warn };
 }

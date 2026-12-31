@@ -1,0 +1,82 @@
+{
+  "slug": "seguridad-y-cuidado",
+  "titulo": "Seguridad y cuidado del local",
+  "titulo_html": "Seguridad y <mark>cuidado</mark> del local",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo cuidar los equipos, el material y los datos de los clientes, el dinero, a vos misma y los archivos que no se pueden perder, con hábitos simples de todos los días.",
+  "descripcion": "Equipos, material de los clientes, datos y estafas, dinero y robos, clientes agresivos y respaldo de archivos. 6 módulos, 22 clases.",
+  "categoria": "Gestión del local",
+  "etiquetas": ["Seguridad", "Caja", "Equipo"],
+  "saltear": ["Mapa del curso"],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 6 módulos y va de lo que se cuida todos los días (los equipos, el material y los datos de los clientes) a lo que se espera que no pase nunca (un robo, un cliente violento, un archivo perdido). Cada clase se lee en 3 a 5 minutos. No es para asustarse: casi todo se resuelve con hábitos simples y avisando a tiempo.",
+    "Al final de cada módulo hay tareas para hacer en el local (las corrige Daniel) y una mini evaluación que se corrige sola. Los nombres y montos de los ejemplos son inventados: las cantidades reales, como el efectivo que queda en la caja, las define Daniel."
+  ],
+  "recorrido": [
+    {"t": "Cuidar", "s": "equipos e insumos limpios y en su lugar"},
+    {"t": "Rotular", "s": "cada original dice de quién es", "hl": true},
+    {"t": "Cerrar", "s": "la sesión y la pantalla al levantarte"},
+    {"t": "Verificar", "s": "que el dinero llegó, siempre", "hl": true},
+    {"t": "Pedir ayuda", "s": "compañera, Daniel o 911"},
+    {"t": "Respaldar", "s": "lo importante en dos lugares"}
+  ],
+  "recorrido_pie": "Los seis hábitos del curso. Los dos resaltados son los que evitan los problemas más caros: un original perdido y un comprobante falso.",
+  "plan": {
+    "columnas": ["Semana", "Qué estudiás", "Qué practicás en el local"],
+    "filas": [
+      ["1", "Módulos 1 y 2", "La lista de equipos, la revisión de insumos y cómo está guardado el material de los clientes"],
+      ["2", "Módulo 3", "Bloquear la pantalla, cerrar la sesión, limpiar tu celular y responder un mensaje sospechoso"],
+      ["3", "Módulos 4 y 5", "Tu lista de apertura y cierre segura, y la práctica con una compañera ante un cliente agresivo"],
+      ["4", "Módulo 6", "Revisar las carpetas de la compu sin borrar nada y el mensaje de los videos al cliente"]
+    ]
+  },
+  "glosario": [
+    ["Original", "Lo que el cliente trae y se lleva de vuelta: cintas, fotos en papel, álbumes, pendrives, tarjetas. No tiene reemplazo."],
+    ["Rótulo", "La etiqueta con nombre, número de pedido y cantidad («2 de 8») que va en cada pieza o en su sobre."],
+    ["Atasco", "Cuando el papel se traba en la impresora. Si no sale suave, no se fuerza: se avisa."],
+    ["Insumos", "Papel, tinta y material de impresión. Se guardan cerrados, secos y lejos del calor."],
+    ["Cerrar sesión", "Salir de FOTOFFICE desde el menú de tu cuenta, para que nadie trabaje con tu usuario."],
+    ["Bloquear la pantalla", "Dejar la compu pidiendo contraseña al levantarte: Windows + L o, en Mac, Control + Comando + Q."],
+    ["Comprobante falso", "Una captura de transferencia armada o de otro pago. Por eso se verifica que el dinero llegó."],
+    ["Código de verificación", "El número que llega por SMS o WhatsApp para entrar a una cuenta. No se le dicta a nadie."],
+    ["Caja Fuerte", "La cuenta de FOTOFFICE (y el lugar) donde va el efectivo que sobra en el cajón."],
+    ["Número de serie", "El código único de cada equipo, que figura en una etiqueta o en la factura. Sirve para una denuncia."],
+    ["Nota interna", "Un mensaje en un chat de la Bandeja que solo ve el equipo, nunca el cliente."],
+    ["Respaldo", "Una segunda copia de un archivo guardada en otro lugar."],
+    ["Formatear", "Borrar todo el contenido de un pendrive, disco o tarjeta. Nunca se hace con lo de un cliente."]
+  ],
+  "recordar": {
+    "m1": [
+      "Cuidar, no forzar y avisar.",
+      "Limpieza por fuera, con paño seco; lo de adentro lo ve Daniel.",
+      "Un equipo fuera de uso lleva un cartel con la fecha."
+    ],
+    "m2": [
+      "Nunca se pierde un original.",
+      "Se cuenta delante del cliente al recibir y al devolver.",
+      "Cada pieza rotulada, cada pedido en su bolsa, nada suelto."
+    ],
+    "m3": [
+      "Tu usuario y tu contraseña son tuyos: no se prestan.",
+      "Si te levantás, se bloquea la pantalla.",
+      "Si apura y pide dinero, un código o un enlace, frená. Una imagen no es dinero."
+    ],
+    "m4": [
+      "En el cajón, solo el cambio que define Daniel.",
+      "El dinero se cuenta sin público.",
+      "Ante un robo, primero vos: no resistirse, 911 y Daniel, no tocar nada."
+    ],
+    "m5": [
+      "Más bajo, más despacio y con el mostrador en el medio.",
+      "Compañera, Daniel o 911: pedir ayuda nunca está mal.",
+      "Lo que pasó se anota con hechos y se cuenta el mismo día."
+    ],
+    "m6": [
+      "Si está en un solo lugar, está en riesgo.",
+      "Se trabaja sobre una copia, nunca sobre el original del cliente.",
+      "Antes de borrar o formatear, preguntá."
+    ]
+  },
+  "figuras": {}
+}

@@ -514,7 +514,7 @@ describe("elegirProductoDeLineaImportada", () => {
     db.t.productos.push(producto({ id: "p3", workspaceId: "otro" }), producto({ id: "p4" }));
     db.t.talles.push({ id: "v", workspaceId: WS, productId: "p4" });
     expect(await elegirProductoDeLineaImportada(WS, "r1", "l1", "p3")).toEqual({ ok: false, error: "Ese producto no existe o está dado de baja." });
-    expect(await elegirProductoDeLineaImportada(WS, "r1", "l1", "p4")).toEqual({ ok: false, error: "Ese producto tiene talles: cargalo desde Stock." });
+    expect(await elegirProductoDeLineaImportada(WS, "r1", "l1", "p4")).toEqual({ ok: false, error: "Ese producto tiene opciones: cargalo desde Stock." });
     expect(escrituras()).toEqual([]);
   });
 

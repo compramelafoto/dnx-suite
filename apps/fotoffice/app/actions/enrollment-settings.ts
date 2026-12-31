@@ -28,6 +28,9 @@ export async function saveEnrollmentSettingsAction(formData: FormData): Promise<
     autoApproveApplications: formData.get("autoApproveApplications") === "on",
     simpleApplicationForm: formData.get("simpleApplicationForm") === "on",
     applicationCategoryId: categoria?.id ?? null,
+    // Institución gratuita: abre el alta sin Mercado Pago ni valor de cuota, y aprobar no
+    // genera cargos. Ver `lib/membership/approve.ts`.
+    freeMembership: formData.get("freeMembership") === "on",
   };
 
   await prisma.membershipDuesSettings.upsert({

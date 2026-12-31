@@ -1,12 +1,13 @@
 "use client";
 
+import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, CalendarDays, Check, CheckCircle2, ExternalLink, Mail, MessageCircle, PackageCheck, Send, Undo2, X } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, CheckCircle2, ExternalLink, Mail, MessageCircle, PackageCheck, Send, Undo2, Wallet, X } from "lucide-react";
 import { detalleTrabajoAction } from "@/app/actions/en-curso";
 import { fechaBA, fechaHoraBA } from "@/lib/ficha/formato";
 import { formatMinorArs } from "@/lib/membership/money";
-import { importeSinCentavos, mensajeCandado } from "@/lib/pedidos/candado-saldo-puro";
+import { importeSinCentavos } from "@/lib/pedidos/candado-saldo-puro";
 import { FASE_INFO } from "@/lib/proyectos/en-curso-puro";
 import type { TarjetaTrabajo } from "@/lib/proyectos/en-curso";
 import type { DetalleTrabajo } from "@/lib/proyectos/en-curso-detalle";
@@ -18,6 +19,7 @@ type Acciones = {
   onCorreo: () => void;
   onEnviar: () => void;
   onLlego: () => void;
+  onCobrar: () => void;
 };
 
 /**
@@ -89,7 +91,7 @@ export function FichaFlotante({
         <header className="flex items-start gap-3">
           <div className="min-w-0 flex-1 space-y-1">
             <h2 id="ficha-flotante-titulo" className="text-xl font-semibold text-[var(--fo-text)]">
-              {t.cliente}
+              <EnlaceCliente clientId={t.clientId}>{t.cliente}</EnlaceCliente>
             </h2>
             <p className="text-sm text-[var(--fo-muted)]">
               {t.nombre} · N° {t.numero}
@@ -203,20 +205,29 @@ export function FichaFlotante({
                 </>
               ) : t.fase === "LISTO" ? (
                 <>
-                  <Accion
-                    principal
-                    icono={<Check className="size-4" aria-hidden />}
-                    texto="Entregado"
-                    explicacion={
-                      e.retiene && t.pedido
-                        ? mensajeCandado(t.pedido.numero, t.pedido.saldoMinor)
-                        : e.siguiente
+                  {e.retiene && t.pedido ? (
+                    <Accion
+                      principal
+                      icono={<Wallet className="size-4" aria-hidden />}
+                      texto="Cobrar y entregar"
+                      explicacion={`El pedido ${t.pedido.numero} debe ${importeSinCentavos(t.pedido.saldoMinor)}: lo cobra acá mismo (con recibo y Caja) y lo marca como entregado.`}
+                      onClick={acciones.onCobrar}
+                      disabled={ocupada}
+                    />
+                  ) : (
+                    <Accion
+                      principal
+                      icono={<Check className="size-4" aria-hidden />}
+                      texto="Entregado"
+                      explicacion={
+                        e.siguiente
                           ? `Pasa a «${e.siguiente.name}»: el cliente ya se lo llevó.`
                           : "Termina el trabajo: el cliente ya se lo llevó."
-                    }
-                    onClick={acciones.onAvanzar}
-                    disabled={ocupada || e.retiene}
-                  />
+                      }
+                      onClick={acciones.onAvanzar}
+                      disabled={ocupada}
+                    />
+                  )}
                   {e.whatsapp ? (
                     <Accion
                       icono={<MessageCircle className="size-4" aria-hidden />}
@@ -357,7 +368,7 @@ function Detalle({ t, d }: { t: TarjetaTrabajo; d: DetalleTrabajo }) {
       {t.proveedor ? (
         <Seccion titulo="Laboratorio">
           <Dato etiqueta="Proveedor" valor={t.proveedor} />
-          <Dato etiqueta="Envío" valor={t.enviadoAt ? `Se le mandó el ${fechaHoraBA(t.enviadoAt)}` : "Todavía no se le mandó"} />
+          <Dato etiqueta="Envío" valor={t.envio ? t.envio.texto : t.enviadoAt ? `Se le mandó el ${fechaHoraBA(t.enviadoAt)}` : "Todavía no se le mandó"} />
           {d.proveedorRef ? <Dato etiqueta="Referencia" valor={d.proveedorRef} /> : null}
         </Seccion>
       ) : null}

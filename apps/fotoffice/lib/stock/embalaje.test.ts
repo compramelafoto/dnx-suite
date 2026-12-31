@@ -77,6 +77,17 @@ describe("calcularEmbalaje — bordes", () => {
     expect(ids(calcularEmbalaje([marco(20, 25, 1), suelta(13, 18, 1)], DNX))).toEqual({ bolsa3045: 1 }));
 });
 
+describe("calcularEmbalaje — regla de Daniel del 31/12", () => {
+  // Un sobre por cliente que se lleva fotos de menos de 15x20, sin tope de piezas por sobre.
+  const SOBRE_POR_ENTREGA: Envoltorio[] = [
+    { insumoId: "sobre", nombre: "Sobre", tipo: "SOBRE", admiteAnchoCm: 15, admiteAltoCm: 20, piezasPorUnidad: null, orden: 0 },
+  ];
+  it("un sobre por entrega con fotos de menos de 15x20, sin importar cuántas", () => {
+    expect(ids(calcularEmbalaje([suelta(10, 15, 3)], SOBRE_POR_ENTREGA))).toEqual({ sobre: 1 });
+    expect(ids(calcularEmbalaje([suelta(10, 15, 250)], SOBRE_POR_ENTREGA))).toEqual({ sobre: 1 });
+  });
+});
+
 describe("piezasDeLineas", () => {
   const entregas = new Map<string, EntregaProducto>([
     ["copia13x18", { forma: "PIEZA_SUELTA", anchoCm: 13, altoCm: 18, embalajeSiguiente: false, embalajeFijoId: null }],

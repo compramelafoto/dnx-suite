@@ -4,13 +4,20 @@ import { autoAssignClientPhotos, clientPhotoInputs, listClientPhotoSlots } from 
 
 import {
   buildCanjeSlotPlan,
+  canjePermiteRepetir,
+  canjePhotoCopies,
+  removeCanjePhotoEverywhere,
   buildRedeemSelections,
   currentCanjeSlotIndex,
   emptyCanjeFill,
   photosForCanjeRole,
   placesForUnit,
   isCanjeComplete,
+  packPermiteMismasFotos,
+  nextCanjeCopySlot,
+  removeCanjePhotoAt,
   removeCanjePhotoFromBenefit,
+  repeatCanjePhotoCopy,
   studentNameForGreeting,
   toggleCanjePhoto,
 } from "./preventa-canje-slots";
@@ -109,11 +116,11 @@ describe("toggleCanjePhoto", () => {
     assert.deepEqual(cuatro.filled, [10, 10]);
   });
 
-  it("si no entra en otro beneficio, tocarla la saca", () => {
-    const soloImpresa = buildCanjeSlotPlan([ben({ stableKey: "p", includedQuantity: 2, name: "Impresa" })]);
+  it("una sola copia: no hay qué repetir, tocarla la saca", () => {
+    const soloImpresa = buildCanjeSlotPlan([ben({ stableKey: "p", includedQuantity: 1, name: "Impresa" })]);
     const uno = toggleCanjePhoto(soloImpresa, emptyCanjeFill(soloImpresa), 10, IMPRESA_Y_DIGITAL);
     const dos = toggleCanjePhoto(soloImpresa, uno.filled, 10, IMPRESA_Y_DIGITAL);
-    assert.deepEqual(dos.filled, [null, null]);
+    assert.deepEqual(dos.filled, [null]);
   });
 
   it("la cruz de un lugar saca la foto sólo de ese beneficio", () => {
@@ -139,9 +146,9 @@ describe("toggleCanjePhoto", () => {
     ]);
   });
 
-  it("al elegir un lugar con una foto que ya está en ese beneficio, la muda", () => {
-    const dos = buildCanjeSlotPlan([ben({ stableKey: "p", includedQuantity: 2, name: "Impresa" })]);
-    const r = toggleCanjePhoto(dos, [10, null], 10, IMPRESA_Y_DIGITAL, 1);
+  it("al elegir un lugar con una foto que ya está en ese beneficio, la muda si no se puede repetir", () => {
+    const digitales = buildCanjeSlotPlan([ben({ stableKey: "d", kind: "DIGITAL", includedQuantity: 2 })]);
+    const r = toggleCanjePhoto(digitales, [10, null], 10, IMPRESA_Y_DIGITAL, 1);
     assert.deepEqual(r.filled, [null, 10]);
   });
 
@@ -360,5 +367,198 @@ describe("libritos con otras fotos (maestra, amigos, libre) y más de 2 fotos", 
     const g = corto.groups[0];
     const lugares = placesForUnit(slots, g.slotIndexes, 0, g.photosPerUnit);
     assert.deepEqual([...lugares.keys()].sort(), ["contratapa-grupal", "int-maestra"]);
+  });
+});
+
+describe("varias carpetas: mismas fotos o distintas", () => {
+  const carpeta = (unidades: number) =>
+    ben({
+      stableKey: "88:benefit:102",
+      selectionMode: "MULTI_PHOTO_FIXED",
+      includedQuantity: unidades,
+      requiredPhotoCount: 2,
+      name: `${unidades}× Carpeta escolar · 2 fotos`,
+    });
+
+  it("pregunta cuando hay más de una unidad del mismo producto", () => {
+    assert.equal(packPermiteMismasFotos([carpeta(1)]), false);
+    assert.equal(packPermiteMismasFotos([carpeta(2)]), true);
+    // Copias sueltas: «3 copias» pueden ser tres iguales de la misma foto.
+    assert.equal(packPermiteMismasFotos([ben({ includedQuantity: 3 })]), true);
+    assert.equal(packPermiteMismasFotos([ben({ includedQuantity: 1 })]), false);
+  });
+
+  it("copias sueltas iguales: se elige una foto y sale en las tres copias", () => {
+    const plan = buildCanjeSlotPlan([ben({ includedQuantity: 3 })], { mismasFotos: true });
+    assert.equal(plan.slots.length, 1);
+    assert.equal(plan.groups[0].copias, 3);
+    assert.deepEqual(buildRedeemSelections(plan, [10])[0].units, [[10], [10], [10]]);
+  });
+
+  it("digitales repetidas no se preguntan: dos descargas iguales no sirven", () => {
+    assert.equal(packPermiteMismasFotos([ben({ kind: "DIGITAL", includedQuantity: 3 })]), false);
+  });
+
+  it("con carpetas repetidas la pregunta es por ellas: las copias sueltas siguen distintas", () => {
+    const plan = buildCanjeSlotPlan(
+      [carpeta(2), ben({ stableKey: "88:benefit:300", includedQuantity: 3, sortOrder: 1 })],
+      { mismasFotos: true }
+    );
+    assert.equal(plan.groups[0].copias, 2);
+    assert.equal(plan.groups[1].copias, 1);
+    assert.equal(plan.groups[1].units, 3);
+  });
+
+  it("copias sueltas distintas: un lugar por copia, como siempre", () => {
+    const plan = buildCanjeSlotPlan([ben({ includedQuantity: 3 })]);
+    assert.equal(plan.slots.length, 3);
+    assert.equal(plan.groups[0].copias, 1);
+  });
+
+  it("con mismas fotos se eligen sólo las de una carpeta", () => {
+    const plan = buildCanjeSlotPlan([carpeta(2)], { mismasFotos: true });
+    assert.equal(plan.slots.length, 2);
+    assert.equal(plan.groups[0].units, 1);
+    assert.equal(plan.groups[0].copias, 2);
+  });
+
+  it("con fotos distintas se eligen las de cada carpeta", () => {
+    const plan = buildCanjeSlotPlan([carpeta(2)]);
+    assert.equal(plan.slots.length, 4);
+    assert.equal(plan.groups[0].units, 2);
+    assert.equal(plan.groups[0].copias, 1);
+  });
+
+  it("al confirmar, las fotos de la carpeta se repiten en todas", () => {
+    const plan = buildCanjeSlotPlan([carpeta(3)], { mismasFotos: true });
+    const sel = buildRedeemSelections(plan, [10, 20], { 0: { zoom: 1.2, x: 0, y: 0 } });
+    assert.deepEqual(sel[0].units, [
+      [10, 20],
+      [10, 20],
+      [10, 20],
+    ]);
+    assert.equal(sel[0].crops?.length, 3);
+    assert.deepEqual(sel[0].crops?.[2], [{ zoom: 1.2, x: 0, y: 0 }, null]);
+  });
+
+  it("los demás beneficios del pack no cambian", () => {
+    const plan = buildCanjeSlotPlan(
+      [carpeta(2), ben({ stableKey: "88:benefit:200", kind: "DIGITAL", includedQuantity: 2, sortOrder: 1 })],
+      { mismasFotos: true }
+    );
+    assert.equal(plan.slots.length, 4);
+    const sel = buildRedeemSelections(plan, [10, 20, 30, 40]);
+    assert.deepEqual(sel[0].units, [
+      [10, 20],
+      [10, 20],
+    ]);
+    assert.deepEqual(sel[1].units, [[30], [40]]);
+  });
+});
+
+describe("copias impresas repetidas: 2 iguales y 3 distintas", () => {
+  // José Ingenieros, Pack 2: 5 copias 15×21 + 5 digitales, de a una foto por copia.
+  const pack2 = [
+    ben({ stableKey: "99:print", includedQuantity: 5, name: "Copia impresa 15x21" }),
+    ben({ stableKey: "99:digital", kind: "DIGITAL", includedQuantity: 5, name: "Fotos digitales", sortOrder: 1 }),
+  ];
+
+  it("＋ otra copia pone la misma foto en la próxima impresa libre", () => {
+    const plan = buildCanjeSlotPlan(pack2);
+    let f = toggleCanjePhoto(plan, emptyCanjeFill(plan), 10, IMPRESA_Y_DIGITAL).filled;
+    assert.equal(nextCanjeCopySlot(plan, f, 0), 1);
+    f = repeatCanjePhotoCopy(plan, f, 0);
+    assert.deepEqual(f.slice(0, 5), [10, 10, null, null, null]);
+    assert.deepEqual(f.slice(5), [null, null, null, null, null], "las digitales no se tocan");
+  });
+
+  it("el servidor recibe la foto repetida en dos copias y las otras tres distintas", () => {
+    const plan = buildCanjeSlotPlan(pack2);
+    let f = toggleCanjePhoto(plan, emptyCanjeFill(plan), 10, IMPRESA_Y_DIGITAL).filled;
+    f = repeatCanjePhotoCopy(plan, f, 0);
+    for (const id of [11, 12, 13]) f = toggleCanjePhoto(plan, f, id, IMPRESA_Y_DIGITAL).filled;
+    for (const id of [10, 11, 12, 13, 14]) f = toggleCanjePhoto(plan, f, id, IMPRESA_Y_DIGITAL).filled;
+    assert.ok(isCanjeComplete(f));
+    const sel = buildRedeemSelections(plan, f);
+    assert.deepEqual(sel[0].units, [[10], [10], [11], [12], [13]]);
+    assert.deepEqual(sel[1].units, [[10], [11], [12], [13], [14]]);
+  });
+
+  it("la cruz de una copia saca sólo esa copia", () => {
+    const plan = buildCanjeSlotPlan(pack2);
+    let f = toggleCanjePhoto(plan, emptyCanjeFill(plan), 10, IMPRESA_Y_DIGITAL).filled;
+    f = repeatCanjePhotoCopy(plan, f, 0);
+    f = removeCanjePhotoAt(f, 1);
+    assert.deepEqual(f.slice(0, 2), [10, null]);
+  });
+
+  it("sin lugar libre en las impresas no ofrece otra copia", () => {
+    const plan = buildCanjeSlotPlan(pack2);
+    let f = emptyCanjeFill(plan);
+    for (const id of [1, 2, 3, 4, 5]) f = toggleCanjePhoto(plan, f, id, IMPRESA_Y_DIGITAL).filled;
+    assert.equal(nextCanjeCopySlot(plan, f, 0), null);
+  });
+
+  it("las digitales y los libritos no ofrecen copia repetida", () => {
+    const plan = buildCanjeSlotPlan([
+      ben({ stableKey: "d", kind: "DIGITAL", includedQuantity: 5 }),
+      ben({ stableKey: "l", selectionMode: "MULTI_PHOTO_FIXED", requiredPhotoCount: 2, sortOrder: 1 }),
+    ]);
+    let f = toggleCanjePhoto(plan, emptyCanjeFill(plan), 7, IMPRESA_Y_DIGITAL).filled;
+    assert.equal(nextCanjeCopySlot(plan, f, 0), null);
+    const libro = plan.groups[1].slotIndexes[0];
+    f = toggleCanjePhoto(plan, f, 8, IMPRESA_Y_DIGITAL, libro).filled;
+    assert.equal(nextCanjeCopySlot(plan, f, libro), null);
+  });
+});
+
+describe("tocar de nuevo una foto suma otra copia igual", () => {
+  const cinco = buildCanjeSlotPlan([ben({ stableKey: "p", includedQuantity: 5, name: "5× Copia impresa 15x21" })]);
+  const tocar = (plan: typeof cinco, ids: number[]) =>
+    ids.reduce<Array<number | null>>((f, id) => toggleCanjePhoto(plan, f, id, IMPRESA_Y_DIGITAL).filled, emptyCanjeFill(plan));
+
+  it("dos toques son dos copias, y se pueden mezclar con otras", () => {
+    const r = toggleCanjePhoto(cinco, tocar(cinco, [10]), 10, IMPRESA_Y_DIGITAL);
+    assert.ok(r.ok && r.copia);
+    const f = tocar(cinco, [10, 10, 11, 10, 12]);
+    assert.deepEqual(f, [10, 10, 11, 10, 12]);
+    assert.equal(canjePhotoCopies(cinco, f, 10), 3);
+    assert.deepEqual(buildRedeemSelections(cinco, f)[0].units, [[10], [10], [11], [10], [12]]);
+  });
+
+  it("con todo lleno no saca nada: avisa que no queda lugar", () => {
+    const f = tocar(cinco, [10, 10, 11, 12, 13]);
+    const r = toggleCanjePhoto(cinco, f, 10, IMPRESA_Y_DIGITAL);
+    assert.ok(!r.ok && r.reason === "sin_lugar_para_copia");
+    assert.deepEqual(r.filled, f);
+  });
+
+  it("si la familia tocó un lugar vacío, la copia va ahí y la otra no se mueve", () => {
+    const r = toggleCanjePhoto(cinco, tocar(cinco, [10]), 10, IMPRESA_Y_DIGITAL, 3);
+    assert.deepEqual(r.filled, [10, null, null, 10, null]);
+    assert.ok(r.ok && r.copia);
+  });
+
+  it("con digitales aparte, primero va al digital y después suma copias", () => {
+    const plan = buildCanjeSlotPlan([
+      ben({ stableKey: "p", includedQuantity: 3 }),
+      ben({ stableKey: "d", kind: "DIGITAL", includedQuantity: 2, sortOrder: 1 }),
+    ]);
+    assert.deepEqual(tocar(plan, [10, 10]), [10, null, null, 10, null]);
+    assert.deepEqual(tocar(plan, [10, 10, 10]), [10, 10, null, 10, null]);
+  });
+
+  it("digitales y «todas iguales» no se repiten: tocarla la saca", () => {
+    const digitales = buildCanjeSlotPlan([ben({ kind: "DIGITAL", includedQuantity: 5 })]);
+    assert.deepEqual(tocar(digitales, [10, 10]), emptyCanjeFill(digitales));
+    const iguales = buildCanjeSlotPlan([ben({ includedQuantity: 5 })], { mismasFotos: true });
+    assert.deepEqual(tocar(iguales, [10, 10]), [null]);
+    assert.equal(canjePermiteRepetir(digitales), false);
+    assert.equal(canjePermiteRepetir(iguales), false);
+    assert.equal(canjePermiteRepetir(cinco), true);
+  });
+
+  it("«Deseleccionar» en grande la saca de todos lados", () => {
+    assert.deepEqual(removeCanjePhotoEverywhere([10, 10, 11, null], 10), [null, null, 11, null]);
   });
 });

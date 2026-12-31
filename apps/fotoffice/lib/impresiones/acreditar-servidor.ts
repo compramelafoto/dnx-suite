@@ -16,12 +16,13 @@ import { sanitizeError } from "@/lib/payments/connect/log";
 import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import { crearProyectoDeSistema } from "@/lib/proyectos/crear";
 import { avisarPedidoConfirmado } from "./avisos-servidor";
+import { bloquearPagoMp, pagoMpYaUsado } from "./pago-unico";
 import { agruparPorLaboratorio } from "./carpeta-lab";
 import { CIRCUITO_POR_OMISION, DIAS_HABILES_PROMETIDOS } from "./constantes";
 import { sumarDiasHabiles } from "./dias-habiles";
 import { pedidoDeReferencia, referenciaPedido } from "./pago-servidor";
 import { nombreDelPlazo, type Plazo } from "./catalogo-copias";
-import { fechaPorPlazo } from "./plazos";
+import { entregaDe, esAmpliacion, fechaDeEntrega, type Entrega } from "./plazos";
 
 /**
  * Acreditar el pago de un pedido de copias impresas: lo comparten el aviso de Mercado Pago y la vuelta del
@@ -44,7 +45,16 @@ type Tx = Prisma.TransactionClient;
 
 export type ResultadoAcreditarImpresion =
   | { ok: true; yaEstaba: boolean }
-  | { ok: false; error: "NO_ES_IMPRESION" | "NO_APROBADO" | "MONEDA" | "IMPORTE_MENOR" | "NO_EXISTE" };
+  | { ok: false; error: "NO_ES_IMPRESION" | "NO_APROBADO" | "MONEDA" | "IMPORTE_MENOR" | "NO_EXISTE" | "PAGO_YA_USADO" };
+
+/**
+ * Un pago verificado por el comprobante que mandó el cliente (transferencia a la cuenta de Mercado Pago
+ * del estudio): no trae la referencia `fo-impresion:<id>`, así que el pedido lo dice quien llama. Sólo
+ * acredita un pedido del bot que espera el pago, y antes revisa (con un candado por pago) que ese pago
+ * no figure en otro pedido de copias ni en un cobro de Pedidos.
+ */
+export type OpcionesAcreditarImpresion = { porComprobante?: { pedidoId: string } };
+
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/;
 const idValido = (v: unknown): v is string => typeof v === "string" && ID_VALIDO.test(v);
@@ -90,24 +100,39 @@ function partirNombre(nombre: string): { firstName: string | null; lastName: str
   return { firstName: partes[0], lastName: partes.length > 1 ? partes.slice(1).join(" ") : null };
 }
 
-type ItemSinTrabajo = { id: string; proveedorId: string | null; quantity: number; unitCostArs: { toString(): string } | string; plazo?: string | null };
+type ItemSinTrabajo = {
+  id: string;
+  proveedorId: string | null;
+  quantity: number;
+  unitCostArs: { toString(): string } | string;
+  plazo?: string | null;
+  widthCm?: { toString(): string } | number | null;
+  heightCm?: { toString(): string } | number | null;
+};
 
 const PLAZOS = new Set(["INSTANTANEA", "MANANA", "SEMANA"]);
 const plazoDe = (v: string | null | undefined): Plazo | null => (v && PLAZOS.has(v) ? (v as Plazo) : null);
+/** El plazo del ítem, salvo las ampliaciones (más grandes que 15x21), que se entregan en 3 días hábiles. */
+function entregaDelItem(i: ItemSinTrabajo): Entrega | null {
+  const plazo = plazoDe(i.plazo);
+  if (!plazo) return null;
+  return entregaDe(plazo, esAmpliacion(Number(String(i.widthCm ?? 0)), Number(String(i.heightCm ?? 0))));
+}
 
 /** Nombre del trabajo: los del bot de WhatsApp dicen el plazo (spec 2026-10-28). */
-function nombreDelTrabajo(numero: number, plazo: Plazo | null): string {
+function nombreDelTrabajo(numero: number, plazo: Entrega | null): string {
   if (plazo === "INSTANTANEA") return `Copias instantáneas · pedido ${numero}`;
+  if (plazo === "AMPLIACION") return `Ampliaciones · pedido ${numero}`;
   if (plazo) return `Copias impresas · pedido ${numero} · ${nombreDelPlazo(plazo)}`;
   return `Copias impresas · pedido ${numero}`;
 }
 
 /** Por laboratorio y, en los pedidos del bot, también por plazo (cada plazo es otro retiro). */
-function agruparPorLaboratorioYPlazo<T extends ItemSinTrabajo>(items: T[]): { proveedorId: string | null; plazo: Plazo | null; items: T[] }[] {
-  const grupos = new Map<string, { proveedorId: string | null; plazo: Plazo | null; items: T[] }>();
+function agruparPorLaboratorioYPlazo<T extends ItemSinTrabajo>(items: T[]): { proveedorId: string | null; plazo: Entrega | null; items: T[] }[] {
+  const grupos = new Map<string, { proveedorId: string | null; plazo: Entrega | null; items: T[] }>();
   for (const [proveedorId, delLab] of agruparPorLaboratorio(items)) {
     for (const i of delLab) {
-      const plazo = plazoDe(i.plazo);
+      const plazo = entregaDelItem(i);
       const clave = `${proveedorId ?? ""}|${plazo ?? ""}`;
       const g = grupos.get(clave) ?? { proveedorId, plazo, items: [] };
       g.items.push(i);
@@ -140,7 +165,7 @@ async function crearTrabajosEnTransaccion(
       proveedorId,
       ahora: new Date(),
     });
-    const entrega = plazo ? dia(fechaPorPlazo(plazo, d.pagado ?? new Date())) : d.prometido;
+    const entrega = plazo ? dia(fechaDeEntrega(plazo, d.pagado ?? new Date())) : d.prometido;
     await tx.fotofficeProyecto.update({ where: { id: proyecto.id }, data: { entregaPrometida: entrega, proveedorCostoArs: pesos(costo) } });
     await tx.fotofficePrintOrderItem.updateMany({ where: { orderId: d.id, id: { in: items.map((i) => i.id) } }, data: { proyectoId: proyecto.id } });
   }
@@ -168,13 +193,16 @@ export async function asegurarTrabajosDelPedido(workspaceId: string, pedidoId: s
   }, OPCIONES_TRANSACCION);
 }
 
-export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp): Promise<ResultadoAcreditarImpresion> {
-  const id = pedidoDeReferencia(pago.externalReference);
+export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp, opciones: OpcionesAcreditarImpresion = {}): Promise<ResultadoAcreditarImpresion> {
+  const porComprobante = opciones.porComprobante ?? null;
+  const id = porComprobante ? porComprobante.pedidoId : pedidoDeReferencia(pago.externalReference);
   if (!idValido(id)) return { ok: false, error: "NO_ES_IMPRESION" };
   if (!pagoAprobado(pago)) return { ok: false, error: "NO_APROBADO" };
   if (pago.currency !== "ARS") return { ok: false, error: "MONEDA" };
   const pedido = await prisma.fotofficePrintOrder.findUnique({ where: { id }, include: { items: true } });
   if (!pedido || pedido.workspaceId !== workspaceId) return { ok: false, error: "NO_EXISTE" };
+  // Por comprobante, sólo un pedido del bot que todavía espera el pago.
+  if (porComprobante && ((pedido as { source?: string }).source !== "WHATSAPP" || pedido.status !== "PENDIENTE_PAGO")) return { ok: false, error: "NO_EXISTE" };
   const totalCents = cents(pedido.totalArs);
   const p = pedido as typeof pedido & { source?: string; depositArs?: unknown; waId?: string | null; lastError?: string | null };
   const delBot = p.source === "WHATSAPP";
@@ -185,15 +213,20 @@ export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp):
   const hechos = hechosDelPago(pago);
   const paidAt = hechos.paidAt ?? new Date();
   const hoy = diaEnBuenosAires(paidAt);
-  const plazos = delBot ? [...new Set(pedido.items.map((i) => plazoDe((i as ItemSinTrabajo).plazo)).filter((x): x is Plazo => x !== null))] : [];
+  const plazos = delBot ? [...new Set(pedido.items.map((i) => entregaDelItem(i as ItemSinTrabajo)).filter((x): x is Entrega => x !== null))] : [];
   const prometido = plazos.length > 0
-    ? dia(plazos.map((pl) => fechaPorPlazo(pl, paidAt)).sort().at(-1)!)
+    ? dia(plazos.map((pl) => fechaDeEntrega(pl, paidAt)).sort().at(-1)!)
     : dia(sumarDiasHabiles(hoy, DIAS_HABILES_PROMETIDOS));
   // Se lee afuera de la transacción, como en galerías.
   const cajaEncendida = await isModuleEnabledForWorkspace(workspaceId, CASH_MODULE_KEY);
   const reemplazado = delBot && pedido.status === "CANCELADO" && p.lastError === "REEMPLAZADO";
 
   const resultado = await prisma.$transaction(async (tx) => {
+    if (porComprobante) {
+      // Una transferencia no trae referencia: el mismo pago no puede acreditar dos pedidos (ni un cobro).
+      await bloquearPagoMp(tx, hechos.providerPaymentId);
+      if (await pagoMpYaUsado(tx, workspaceId, hechos.providerPaymentId)) return { yaEstaba: false, yaUsado: true };
+    }
     const ingreso = async (montoCents: number, sourceRef: string, clientId: string | null) => {
       if (!cajaEncendida) return null;
       const cuentas = await tx.cashAccount.findMany({
@@ -230,7 +263,7 @@ export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp):
     }
 
     const cambio = await tx.fotofficePrintOrder.updateMany({
-      where: { id, workspaceId, status: { in: ["PENDIENTE_PAGO", "CANCELADO"] }, providerPaymentRef: null },
+      where: { id, workspaceId, status: { in: porComprobante ? ["PENDIENTE_PAGO"] : ["PENDIENTE_PAGO", "CANCELADO"] }, providerPaymentRef: null },
       data: {
         status: "PAGADO",
         paidAt,
@@ -241,6 +274,7 @@ export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp):
         ...(delBot ? { paidArs: pesos(pago.amountMinor) } : {}),
       },
     });
+    if (cambio.count === 0 && porComprobante) return { yaEstaba: true };
     if (cambio.count === 0 && delBot) {
       // Pedido del bot ya pagado: otro pago (el total después de la seña, o el saldo) suma a lo pagado.
       const actual = (await tx.fotofficePrintOrder.findUnique({
@@ -288,6 +322,7 @@ export async function acreditarPagoImpresion(workspaceId: string, pago: PagoMp):
     return { yaEstaba: false };
   }, OPCIONES_TRANSACCION);
 
+  if ((resultado as { yaUsado?: boolean }).yaUsado) return { ok: false, error: "PAGO_YA_USADO" };
   if (resultado.yaEstaba) return { ok: true, yaEstaba: true };
   const r = resultado as { reemplazado?: boolean; extra?: boolean; deMas?: boolean; deMasCents?: number };
   if (r.reemplazado) {
@@ -308,11 +343,13 @@ const fechaCorta = (ymd: string) => new Intl.DateTimeFormat("es-AR", { timeZone:
 const pesosTexto = (c: number) => `$${Math.round(c / 100).toLocaleString("es-AR")}`;
 
 /** Lo que el bot le escribe al cliente cuando entra el pago (sin correo: por WhatsApp). PURO. */
-export function textoDePagoRecibido(numero: number, plazos: Plazo[], pagado: Date, saldoCents: number): string {
+export function textoDePagoRecibido(numero: number, plazos: Entrega[], pagado: Date, saldoCents: number): string {
   const l = [`¡Recibimos tu pago! Tu pedido ${numero} ya está en preparación.`];
   for (const pl of plazos) {
-    const fecha = fechaCorta(fechaPorPlazo(pl, pagado));
-    l.push(pl === "INSTANTANEA" ? `Las instantáneas te las tenemos hoy.` : `Las copias ${nombreDelPlazo(pl)} van a estar el ${fecha} a la tarde.`);
+    const fecha = fechaCorta(fechaDeEntrega(pl, pagado));
+    if (pl === "INSTANTANEA") l.push(`Las instantáneas te las tenemos hoy.`);
+    else if (pl === "AMPLIACION") l.push(`Las ampliaciones van a estar el ${fecha} a la tarde.`);
+    else l.push(`Las copias ${nombreDelPlazo(pl)} van a estar el ${fecha} a la tarde.`);
   }
   if (saldoCents > 0) l.push(`Te queda un saldo de ${pesosTexto(saldoCents)} para pagar al retirar.`);
   l.push("Te esperamos en el estudio.");

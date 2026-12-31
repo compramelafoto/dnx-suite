@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/page-header";
 import { requireActiveWorkspaceRole } from "@/lib/access/active-context";
 import { puede } from "@/lib/access/policy";
 import { leerConfiguracion } from "@/lib/circuitos/configuracion";
+import { responsablesDe } from "@/lib/circuitos/tablero";
 import { asegurarCircuitos } from "@/lib/circuitos/semillas/asegurar";
 import { prisma } from "@repo/db";
 import { CircuitosLista } from "./circuitos-lista";
@@ -35,7 +36,16 @@ export default async function ConfiguracionCircuitosPage({
     select: { publicSlug: true },
   });
   await asegurarCircuitos(workspace.id, branding?.publicSlug ?? "");
-  const conf = await leerConfiguracion({ workspaceId: workspace.id, role });
+  const [conf, equipo, participantes] = await Promise.all([
+    leerConfiguracion({ workspaceId: workspace.id, role }),
+    responsablesDe(workspace.id),
+    // Los roles de participante (fotógrafo, editor…) que puede tener una tarea modelo de trabajo.
+    prisma.fotofficeProyectoRol.findMany({
+      where: { workspaceId: workspace.id },
+      select: { id: true, name: true, isActive: true },
+      orderBy: [{ isActive: "desc" }, { order: "asc" }, { name: "asc" }],
+    }),
+  ]);
   if (!conf) return null;
 
   const { circuito: pedido } = await searchParams;
@@ -52,7 +62,7 @@ export default async function ConfiguracionCircuitosPage({
         description="Las etapas por las que pasa cada consulta o trabajo, sus vencimientos, las tareas que se crean solas y los motivos para cerrar como perdido."
       />
       <CircuitosLista circuitos={conf.circuitos} elegidoId={elegido?.id ?? null} />
-      {elegido ? <EditorEtapas key={elegido.id} circuito={elegido} /> : null}
+      {elegido ? <EditorEtapas key={elegido.id} circuito={elegido} equipo={equipo} participantes={participantes} /> : null}
       <Motivos motivos={conf.motivos} />
     </div>
   );

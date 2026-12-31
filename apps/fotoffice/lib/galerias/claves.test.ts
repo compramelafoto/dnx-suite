@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { analizarClave, claveDeObjeto, claveEsDe, claveMini, claveOriginal, claveVista, clavesDeFoto, esClaveDeGaleria, esPrefijoDeGaleria, prefijoDeGaleria } from "./claves";
+import { analizarClave, claveDeMusica, claveDePortada, claveDePortadaOriginal, claveDeObjeto, claveEsDe, claveMini, claveOriginal, claveVista, clavesDeFoto, esClaveDeGaleria, esPrefijoDeGaleria, prefijoDeGaleria } from "./claves";
 
 describe("claves R2 de la galería", () => {
   it("arma las tres claves bajo galerias/<workspace>/<galeria>/<foto>/", () => {
@@ -62,5 +62,42 @@ describe("claves R2 de la galería", () => {
     for (const malo of ["galerias/ws1/g1", "galerias/ws1/", "galerias/", "galerias/ws1/g1/f1/", "galerias/../g1/", 3]) {
       expect(esPrefijoDeGaleria(malo), String(malo)).toBe(false);
     }
+  });
+});
+
+describe("claves de portada y música", () => {
+  it("analiza portada, música y la temporal de subida de la portada", () => {
+    expect(analizarClave("galerias/ws1/g1/portada/abc.jpg")?.tipo).toBe("portada");
+    expect(analizarClave("galerias/ws1/g1/musica/abc.mp3")?.tipo).toBe("musica");
+    expect(analizarClave("galerias/ws1/g1/portada/abc-original")?.tipo).toBe("portada-original");
+    expect(analizarClave("galerias/ws1/g1/portada/abc.jpg")).toMatchObject({ workspaceId: "ws1", galeriaId: "g1", fotoId: "abc" });
+  });
+
+  it("las acepta esClaveDeGaleria y claveEsDe, y las arma con ids seguros", () => {
+    expect(claveDePortada("ws1", "g1", "abc")).toBe("galerias/ws1/g1/portada/abc.jpg");
+    expect(claveDePortadaOriginal("ws1", "g1", "abc")).toBe("galerias/ws1/g1/portada/abc-original");
+    expect(claveDeMusica("ws1", "g1", "abc")).toBe("galerias/ws1/g1/musica/abc.mp3");
+    for (const k of [claveDePortada("ws1", "g1", "a"), claveDePortadaOriginal("ws1", "g1", "a"), claveDeMusica("ws1", "g1", "a")]) {
+      expect(esClaveDeGaleria(k)).toBe(true);
+      expect(claveEsDe(k, "ws1", "g1")).toBe(true);
+      expect(claveEsDe(k, "ws1", "g2")).toBe(false);
+    }
+    expect(() => claveDeMusica("ws1", "g1", "..")).toThrow();
+    expect(() => claveDePortada("ws1", "g1", "a/b")).toThrow();
+  });
+
+  it("rechaza recorridos de ruta y formas raras", () => {
+    for (const mala of [
+      "galerias/ws1/g1/musica/../x",
+      "galerias/ws1/g1/musica/../x.mp3",
+      "galerias/ws1/g1/portada/a/b.jpg",
+      "galerias/ws1/g1/portada/.jpg",
+      "galerias/ws1/g1/portada/abc.png",
+      "galerias/ws1/g1/musica/abc.wav",
+      "galerias/ws1/g1/portada/-original",
+    ]) {
+      expect(esClaveDeGaleria(mala), mala).toBe(false);
+    }
+    expect(analizarClave("galerias/ws1/g1/musica/../x")).toBeNull();
   });
 });

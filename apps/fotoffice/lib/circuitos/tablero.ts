@@ -1,4 +1,6 @@
 import "server-only";
+import { semaforosDeConsultas } from "@/lib/consultas/semaforo";
+import type { Semaforo } from "@/lib/consultas/semaforo-puro";
 import { prisma } from "@repo/db";
 import { suspendidosEntre } from "@/lib/proyectos/proyectos";
 import { hoyEnBuenosAires } from "../listado/periodos";
@@ -31,6 +33,8 @@ const LOTE_DE_IDS = 5000;
 
 export type TarjetaVista = {
   journeyId: string;
+  /** Id de la consulta o del proyecto: lo que abre el panel lateral (`?ver=<id>`). */
+  sujetoId: string;
   sujeto: NombreDeSujeto;
   /** Número de la consulta ("2026-0042"); null si todavía no tiene. */
   numero: string | null;
@@ -47,6 +51,12 @@ export type TarjetaVista = {
   valor: number | null;
   /** Sólo se informa cuando es cierto: un proyecto suspendido. */
   suspendido?: boolean;
+  /** Semáforo de la fecha (consultas con fecha): rojo ocupada, amarillo con otras, verde libre. */
+  semaforo?: Semaforo;
+  /** Cliente (contacto) de la consulta o del proyecto: de ahí salen las notas. null si no tiene. */
+  clienteId: string | null;
+  /** Notas (no borradas) de ese cliente: el número del ícono de notas. */
+  notas: number;
 };
 
 export type EtapaVista = { id: string; nombre: string; color: string; archivada: boolean };
@@ -73,7 +83,7 @@ export function diasEnEtapaAR(entrada: Date, ahora: Date): number {
   return Math.max(0, Math.round((hasta - desde) / DIA_MS));
 }
 
-type DatosConsulta = { categoria: string | null; fechaEvento: string | null; valor: number | null };
+type DatosConsulta = { categoria: string | null; fechaEvento: string | null; valor: number | null; fecha: Date | null };
 
 /**
  * Categoría, día del evento y valor de estas consultas del workspace. En tandas de `LOTE_DE_IDS`
@@ -103,10 +113,44 @@ async function datosDeConsultas(workspaceId: string, leadIds: string[]): Promise
     mapa.set(f.leadId, {
       categoria: c?.name ?? null,
       fechaEvento: f.eventStartsAt && pideFecha ? fechaDeEvento(f.eventStartsAt) : null,
+      fecha: pideFecha ? f.eventStartsAt : null,
       valor: valorComoNumero(f.estimatedValue as { toString(): string } | null),
     });
   }
   return mapa;
+}
+
+/** Cliente de cada consulta o proyecto que se dibuja: las notas de la tarjeta son las suyas. */
+async function clientesDe(workspaceId: string, tipo: TipoSujeto, ids: string[]): Promise<Map<string, string>> {
+  const unicos = [...new Set(ids)];
+  if (unicos.length === 0) return new Map();
+  if (tipo === "CAPTACION") {
+    const filas = await prisma.fotofficeConsulta.findMany({
+      where: { workspaceId, leadId: { in: unicos } },
+      select: { leadId: true, clientId: true },
+    });
+    return new Map(filas.map((f) => [f.leadId, f.clientId]));
+  }
+  if (tipo === "PROYECTO") {
+    const filas = await prisma.fotofficeProyecto.findMany({
+      where: { workspaceId, id: { in: unicos } },
+      select: { id: true, clientId: true },
+    });
+    return new Map(filas.map((f) => [f.id, f.clientId]));
+  }
+  return new Map();
+}
+
+/** Cuántas notas vigentes tiene cada cliente, en una sola lectura. */
+async function notasPorCliente(workspaceId: string, clientIds: string[]): Promise<Map<string, number>> {
+  const unicos = [...new Set(clientIds)];
+  if (unicos.length === 0) return new Map();
+  const grupos = await prisma.fotofficeNote.groupBy({
+    by: ["clientId"],
+    where: { workspaceId, clientId: { in: unicos }, deletedAt: null },
+    _count: true,
+  });
+  return new Map(grupos.filter((g) => g.clientId !== null).map((g) => [g.clientId as string, g._count]));
 }
 
 /** Mismo criterio que `etiquetaDeUsuario` (lib/listado/acceso), sin arrastrar la sesión. */
@@ -240,18 +284,21 @@ export async function cargarTablero(
   const tareas = ids.length
     ? await prisma.fotofficeTask.findMany({
         where: { workspaceId, journeyId: { in: ids } },
-        select: { journeyId: true, stageId: true, doneAt: true },
+        select: { journeyId: true, stageId: true, doneAt: true, noAplicaAt: true, templateId: true },
       })
     : [];
   const etapaDe = new Map(recorridos.map((j) => [j.id, j.stageId]));
   const conteo = new Map<string, { hechas: number; total: number }>();
   for (const t of tareas) {
     if (!t.journeyId) continue;
+    // Las ancladas de «Mi día» (con `templateId`) son del recorrido completo, no de la etapa: no cuentan.
+    if (t.templateId !== null) continue;
     // Cuentan las tareas de la etapa actual y las sueltas (sin etapa); las de etapas anteriores, no.
     if (t.stageId !== null && t.stageId !== etapaDe.get(t.journeyId)) continue;
     const c = conteo.get(t.journeyId) ?? { hechas: 0, total: 0 };
     c.total++;
-    if (t.doneAt) c.hechas++;
+    // «No aplica» cuenta como resuelta.
+    if (t.doneAt || t.noAplicaAt) c.hechas++;
     conteo.set(t.journeyId, c);
   }
 
@@ -260,10 +307,21 @@ export async function cargarTablero(
   const tipoDeNumero = tipoDeNumeroDe(TIPO_SUJETO);
   const sujetos = recorridos.map((j) => j.subjectId);
   // Nombres y números de todo el tablero en una lectura cada uno.
-  const [nombres, numeros] = await Promise.all([
+  const [nombres, numeros, clientes] = await Promise.all([
     adaptador ? adaptador.nombre(workspaceId, sujetos) : new Map<string, NombreDeSujeto>(),
     tipoDeNumero ? numeroDe(workspaceId, tipoDeNumero, sujetos) : Promise.resolve(new Map<string, string>()),
+    clientesDe(workspaceId, TIPO_SUJETO, sujetos),
   ]);
+  const cantidadDeNotas = await notasPorCliente(workspaceId, [...clientes.values()]);
+
+  // Semáforo de fechas: sólo para las tarjetas que se dibujan (consultas con fecha).
+  const semaforos =
+    TIPO_SUJETO === "CAPTACION"
+      ? await semaforosDeConsultas(workspaceId, recorridos.map((j) => ({ leadId: j.subjectId, fecha: datos.get(j.subjectId)?.fecha ?? null }))).catch((e) => {
+          console.error("[fotoffice][consultas] no se pudo calcular el semáforo de fechas", { codigo: (e as { code?: unknown })?.code ?? "desconocido" });
+          return new Map<string, Semaforo>();
+        })
+      : new Map<string, Semaforo>();
 
   const columnas: ColumnaVista[] = porEtapa.map(({ etapa, filas, total }) => ({
     etapa: { id: etapa.id, nombre: etapa.name, color: etapa.color, archivada: etapa.archivedAt !== null },
@@ -272,6 +330,7 @@ export async function cargarTablero(
     masHref: total > filas.length ? `${rutaLista}?etapa=${encodeURIComponent(etapa.id)}` : null,
     tarjetas: filas.map((j) => ({
       journeyId: j.id,
+      sujetoId: j.subjectId,
       sujeto: nombres.get(j.subjectId) ?? { titulo: SIN_DATOS[TIPO_SUJETO] ?? "Consulta sin datos", href: adaptador?.rutaFicha(j.subjectId) ?? rutaLista },
       numero: numeros.get(j.subjectId) ?? null,
       diasEnEtapa: diasEnEtapaAR(j.enteredStageAt, ahora),
@@ -283,6 +342,9 @@ export async function cargarTablero(
       fechaEvento: datos.get(j.subjectId)?.fechaEvento ?? null,
       valor: datos.get(j.subjectId)?.valor ?? null,
       ...(suspendidos.has(j.subjectId) ? { suspendido: true } : {}),
+      ...(semaforos.has(j.subjectId) ? { semaforo: semaforos.get(j.subjectId)! } : {}),
+      clienteId: clientes.get(j.subjectId) ?? null,
+      notas: cantidadDeNotas.get(clientes.get(j.subjectId) ?? "") ?? 0,
     })),
   }));
 

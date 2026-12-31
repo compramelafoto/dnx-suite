@@ -5,6 +5,7 @@ import { ImageUploadField } from "@/components/image-upload-field";
 import { InputMoneda } from "@/components/campos/input-moneda";
 import { SelectField, TextAreaField, TextField, ToggleField } from "@/components/website/inspector/inspector-fields";
 import {
+  CARDS_MAX_ITEMS,
   FAQ_MAX_ITEMS,
   FEATURE_ICONS,
   FEATURES_MAX_ITEMS,
@@ -14,7 +15,10 @@ import {
   MAP_MIN_HEIGHT_PX,
   PARTNERS_MAX_ITEMS,
   PAYMENT_MAX_AMOUNT,
+  PRICING_MAX_PLANS,
+  type PricingBlockConfig,
   type BeforeAfterBlockConfig,
+  type CardsBlockConfig,
   type CountdownBlockConfig,
   type DividerBlockConfig,
   type FaqBlockConfig,
@@ -25,7 +29,7 @@ import {
   type PaymentButtonBlockConfig,
   type WhatsappButtonBlockConfig,
 } from "@/lib/website/blocks";
-import { countdownTargetMs, externalHttpUrl, externalHttpsUrl } from "@/lib/website/blocks-extra";
+import { cardHref, countdownTargetMs, externalHttpUrl, externalHttpsUrl } from "@/lib/website/blocks-extra";
 import { whatsappHref } from "@/lib/website/contact";
 
 /**
@@ -225,6 +229,8 @@ export function PartnersInspector({ config, onChange }: { config: PartnersBlockC
     <div className="space-y-4">
       <TextField label="Título (opcional)" value={config.title} onChange={(v) => onChange({ ...config, title: v })} />
       <ToggleField label="Logos en blanco y negro (se ven en color al pasar el mouse)" checked={config.grayscale} onChange={(v) => onChange({ ...config, grayscale: v })} />
+      <ToggleField label="Logos grandes" checked={config.logoSize === "lg"} onChange={(v) => onChange({ ...config, logoSize: v ? "lg" : "md" })} />
+      <ToggleField label="Desplazamiento tipo banner (los logos pasan solos)" checked={config.marquee} onChange={(v) => onChange({ ...config, marquee: v })} />
       {items.length < PARTNERS_MAX_ITEMS ? (
         <ImageUploadField
           key={uploaderKey}
@@ -441,6 +447,156 @@ export function PaymentButtonInspector({ config, onChange }: { config: PaymentBu
       />
       {config.url.trim() && !externalHttpsUrl(config.url) ? <Warning>Ese enlace no es válido (tiene que empezar con https://): no se va a guardar.</Warning> : null}
       <Helper>El monto es sólo informativo: lo que se cobra es lo que diga la página del enlace.</Helper>
+    </div>
+  );
+}
+
+export function CardsInspector({ config, onChange }: { config: CardsBlockConfig; onChange: (c: CardsBlockConfig) => void }) {
+  const latest = useLatest(config);
+  const items = config.items;
+  const set = (next: CardsBlockConfig["items"]) => onChange({ ...config, items: next });
+  const cambiar = (i: number, cambio: Partial<CardsBlockConfig["items"][number]>) => set(items.map((it, j) => (j === i ? { ...it, ...cambio } : it)));
+  return (
+    <div className="space-y-4">
+      <TextField label="Título (opcional)" value={config.title} onChange={(v) => onChange({ ...config, title: v })} />
+      <TextAreaField label="Texto de introducción (opcional)" value={config.intro} onChange={(v) => onChange({ ...config, intro: v })} />
+      <SelectField
+        label="Forma"
+        value={config.variant ?? "grid"}
+        onChange={(v) => onChange({ ...config, variant: v === "featured" ? "featured" : "grid" })}
+        options={[
+          { value: "grid", label: "Grilla de tarjetas chicas" },
+          { value: "featured", label: "Destacadas: grandes, con la foto al costado" },
+        ]}
+      />
+      {items.map((item, i) => (
+        <div key={item.id || i} className="space-y-2 rounded-lg border border-[var(--fo-border)] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">Tarjeta {i + 1}</span>
+            <ItemActions index={i} count={items.length} noun="tarjeta" onMove={(to) => set(move(items, i, to))} onRemove={() => set(items.filter((_, j) => j !== i))} />
+          </div>
+          <ImageUploadField
+            key={item.id || i}
+            name={`_card_image_${i}`}
+            presetKey="websiteBlockImage"
+            label="Foto de portada"
+            initialUrl={item.imageUrl || null}
+            onUploaded={(url) => {
+              const cur = latest.current;
+              onChange({ ...cur, items: cur.items.map((it, j) => (j === i ? { ...it, imageUrl: url ?? "" } : it)) });
+            }}
+          />
+          <SelectField
+            label="Qué parte de la foto se ve"
+            value={item.imagePosition ?? "center"}
+            onChange={(v) => cambiar(i, { imagePosition: v === "top" ? "top" : v === "bottom" ? "bottom" : "center" })}
+            options={[
+              { value: "center", label: "El centro" },
+              { value: "top", label: "Arriba (para que se vea la cara)" },
+              { value: "bottom", label: "Abajo" },
+            ]}
+          />
+          <TextField label="Título" value={item.title} onChange={(v) => cambiar(i, { title: v })} />
+          <TextField label="Etiqueta sobre la foto (opcional)" value={item.badge} onChange={(v) => cambiar(i, { badge: v })} helper="Por ejemplo «Gratis» o «Próximamente»." />
+          <TextAreaField label="Texto corto" value={item.text} onChange={(v) => cambiar(i, { text: v })} />
+          <TextField label="Texto del botón" value={item.buttonLabel} onChange={(v) => cambiar(i, { buttonLabel: v })} />
+          <TextField
+            label="Enlace del botón"
+            value={item.buttonUrl}
+            onChange={(v) => cambiar(i, { buttonUrl: v })}
+            helper="Una página de tu sitio (/w/…), una sección de esta página (#…) o un enlace https://. Vacío, la tarjeta va sin botón."
+          />
+          {item.buttonUrl.trim() && !cardHref(item.buttonUrl) ? <Warning>Ese enlace no es válido: la tarjeta se va a ver sin botón.</Warning> : null}
+        </div>
+      ))}
+      {items.length < CARDS_MAX_ITEMS ? (
+        <button
+          type="button"
+          className="text-sm underline"
+          onClick={() => set([...items, { id: newItemId(), imageUrl: "", badge: "", title: "", text: "", buttonLabel: "Ver más", buttonUrl: "" }])}
+        >
+          Agregar tarjeta
+        </button>
+      ) : (
+        <Helper>Llegaste al máximo de {CARDS_MAX_ITEMS} tarjetas.</Helper>
+      )}
+    </div>
+  );
+}
+
+function planVacio(): PricingBlockConfig["plans"][number] {
+  return {
+    id: newItemId(),
+    name: "",
+    price: "",
+    period: "por mes",
+    tagline: "",
+    badge: "",
+    highlighted: false,
+    valueNote: "",
+    featuresLead: "",
+    features: "",
+    buttonLabel: "Quiero este plan",
+    buttonUrl: "",
+    footnote: "",
+  };
+}
+
+export function PricingInspector({ config, onChange }: { config: PricingBlockConfig; onChange: (c: PricingBlockConfig) => void }) {
+  const plans = config.plans;
+  const set = (next: PricingBlockConfig["plans"]) => onChange({ ...config, plans: next });
+  const cambiar = (i: number, cambio: Partial<PricingBlockConfig["plans"][number]>) => set(plans.map((p, j) => (j === i ? { ...p, ...cambio } : p)));
+  return (
+    <div className="space-y-4">
+      <TextField label="Título" value={config.title} onChange={(v) => onChange({ ...config, title: v })} />
+      <TextAreaField label="Texto de introducción (opcional)" value={config.intro} onChange={(v) => onChange({ ...config, intro: v })} />
+      {plans.map((plan, i) => (
+        <div key={plan.id || i} className="space-y-2 rounded-lg border border-[var(--fo-border)] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-semibold">Plan {i + 1}</span>
+            <ItemActions index={i} count={plans.length} noun="plan" onMove={(to) => set(move(plans, i, to))} onRemove={() => set(plans.filter((_, j) => j !== i))} />
+          </div>
+          <TextField label="Nombre" value={plan.name} onChange={(v) => cambiar(i, { name: v })} />
+          <TextField label="Precio" value={plan.price} onChange={(v) => cambiar(i, { price: v })} helper="Como se lee: «$30.000»." />
+          <TextField label="Período" value={plan.period} onChange={(v) => cambiar(i, { period: v })} helper="Por ejemplo «por mes». Vacío, va sin período." />
+          <TextAreaField label="Para quién es (opcional)" value={plan.tagline} onChange={(v) => cambiar(i, { tagline: v })} />
+          <ToggleField
+            label="Destacar este plan"
+            checked={plan.highlighted}
+            onChange={(v) => set(plans.map((p, j) => ({ ...p, highlighted: j === i ? v : v ? false : p.highlighted })))}
+          />
+          <TextField label="Etiqueta (opcional)" value={plan.badge} onChange={(v) => cambiar(i, { badge: v })} helper="Por ejemplo «Recomendado»." />
+          <TextAreaField
+            label="Frase de valor (opcional)"
+            value={plan.valueNote}
+            onChange={(v) => cambiar(i, { valueNote: v })}
+            helper="Una frase que muestra lo que vale: «El BOX solo ya vale más de $50.000»."
+          />
+          <TextField label="Antes de la lista (opcional)" value={plan.featuresLead} onChange={(v) => cambiar(i, { featuresLead: v })} helper="Por ejemplo «Todo lo del plan Base, y además:»." />
+          <TextAreaField label="Lo que incluye" value={plan.features} onChange={(v) => cambiar(i, { features: v })} helper="Un ítem por renglón." />
+          <TextField label="Texto del botón" value={plan.buttonLabel} onChange={(v) => cambiar(i, { buttonLabel: v })} />
+          <TextField
+            label="Enlace del botón"
+            value={plan.buttonUrl}
+            onChange={(v) => cambiar(i, { buttonUrl: v })}
+            helper="Una página de tu sitio (/w/…), una sección de esta página (#…) o un enlace https://."
+          />
+          <TextField label="Aclaración debajo del botón (opcional)" value={plan.footnote} onChange={(v) => cambiar(i, { footnote: v })} />
+        </div>
+      ))}
+      {plans.length < PRICING_MAX_PLANS ? (
+        <button type="button" className="text-sm underline" onClick={() => set([...plans, planVacio()])}>
+          Agregar plan
+        </button>
+      ) : (
+        <Helper>Llegaste al máximo de {PRICING_MAX_PLANS} planes.</Helper>
+      )}
+      <TextAreaField
+        label="Tranquilidades debajo de los planes (opcional)"
+        value={config.reassurance}
+        onChange={(v) => onChange({ ...config, reassurance: v })}
+        helper="Una por renglón: cómo se paga, cómo se cancela."
+      />
     </div>
   );
 }

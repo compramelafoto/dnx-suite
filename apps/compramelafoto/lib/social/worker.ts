@@ -6,8 +6,14 @@ import {
   nextRetryAt,
   tryLoadSocialMasterKeyFromEnv,
   type PublishAsset,
+  type PublishFormat,
 } from "@repo/social-publisher";
 import { Prisma, prisma } from "@repo/db";
+import { ALBUM_STORY_ENTITY_TYPE, isAlbumStillPublishable } from "./album-stories";
+import { storyCredit } from "./album-stories-plan";
+import { anclaDelCredito } from "./album-story-collages";
+import { isWelcomeStillPublishable, WELCOME_STORY_ENTITY_TYPE } from "./welcome-stories";
+import { WELCOME_TAG_ANCHOR } from "./welcome-story-template";
 import { ALBUM_SOCIAL_CONSENT_ENTITY_TYPE, createClfSocialStore, logSocialRequest, toSocialAccount } from "./prisma-store";
 
 const store = createClfSocialStore();
@@ -108,6 +114,24 @@ export async function processSocialPublishRequest(requestId: string) {
   // Cinturón y tiradores: los borradores de permiso nunca deberían llegar acá (ver dueWhere).
   if (request.entityType === ALBUM_SOCIAL_CONSENT_ENTITY_TYPE) return { status: "SKIPPED" as const };
 
+  if (request.entityType === ALBUM_STORY_ENTITY_TYPE && !(await isAlbumStillPublishable(Number(request.entityId)))) {
+    await prisma.dnxSocialPublishRequest.update({
+      where: { id: request.id },
+      data: { status: "CANCELLED", rejectionReason: "El álbum dejó de ser público o se desactivó la difusión" },
+    });
+    await logSocialRequest(request.id, "CANCELLED", null, { reason: "ALBUM_NOT_PUBLISHABLE" });
+    return { status: "SKIPPED" as const };
+  }
+
+  if (request.entityType === WELCOME_STORY_ENTITY_TYPE && !(await isWelcomeStillPublishable(Number(request.entityId)))) {
+    await prisma.dnxSocialPublishRequest.update({
+      where: { id: request.id },
+      data: { status: "CANCELLED", rejectionReason: "El fotógrafo ya no está activo o sacó su Instagram" },
+    });
+    await logSocialRequest(request.id, "CANCELLED", null, { reason: "PHOTOGRAPHER_NOT_PUBLISHABLE" });
+    return { status: "SKIPPED" as const };
+  }
+
   const assets = readAssets(request.assets);
   if (!assets.some((asset) => asset.publicUrl)) {
     return fail(request, "ASSETS_NOT_READY", "Assets sin publicUrl", true);
@@ -140,19 +164,54 @@ export async function processSocialPublishRequest(requestId: string) {
       where: { id: request.id },
       data: { status: "PUBLISHING", attemptCount: { increment: 1 } },
     });
+    // Formato, colaboradores y etiquetas viajan en metadata (sin cambios de schema). Sin
+    // esto, una historia saldría como publicación en el feed.
+    const meta = (request.metadata ?? {}) as {
+      format?: PublishFormat;
+      collaborators?: unknown;
+      userTags?: unknown;
+      collage?: unknown;
+      photographerHandle?: unknown;
+    };
+    const etiquetas = Array.isArray(meta.userTags) ? (meta.userTags as string[]) : [];
     const result = await provider.publish({
       account: toSocialAccount(request.socialAccount),
       accessToken,
       caption: request.caption,
       assets,
+      format: meta.format ?? "SINGLE_IMAGE",
+      collaborators: Array.isArray(meta.collaborators) ? (meta.collaborators as string[]) : [],
+      userTags: etiquetas,
+      userTagAnchor:
+        request.entityType === ALBUM_STORY_ENTITY_TYPE
+          ? anclaDeLaEtiqueta(meta, etiquetas)
+          : request.entityType === WELCOME_STORY_ENTITY_TYPE && etiquetas.length > 0
+            ? WELCOME_TAG_ANCHOR
+            : undefined,
       dryRun: !livePublish,
     });
     if (!result.ok) throw new Error(result.errorMessage ?? result.errorCode ?? "PUBLISH_FAILED");
 
     const publishedAt = new Date();
+    // Las etiquetas que Meta rechazó (cuenta privada o inexistente) quedan en el
+    // metadata para que el panel muestre a quién no se pudo etiquetar.
+    const crudo = (result.providerRawSanitized ?? {}) as { droppedUserTags?: unknown; userTagsWithPosition?: unknown };
+    const caidas = crudo.droppedUserTags;
+    const conPosicion = typeof crudo.userTagsWithPosition === "boolean" ? crudo.userTagsWithPosition : undefined;
     const updated = await prisma.dnxSocialPublishRequest.update({
       where: { id: request.id },
       data: {
+        ...((Array.isArray(caidas) && caidas.length > 0) || conPosicion !== undefined
+          ? {
+              metadata: {
+                ...((request.metadata ?? {}) as Record<string, unknown>),
+                ...(Array.isArray(caidas) && caidas.length > 0 ? { droppedUserTags: caidas } : {}),
+                // Si la etiqueta salió apoyada sobre el «@» del diseño o, si Meta no aceptó
+                // la posición, oculta como antes.
+                ...(conPosicion !== undefined ? { userTagsWithPosition: conPosicion } : {}),
+              } as Prisma.InputJsonValue,
+            }
+          : {}),
         status: "PUBLISHED",
         publishedAt,
         externalMediaId: result.externalMediaId ?? null,
@@ -223,4 +282,18 @@ async function fail(
   });
   await logSocialRequest(request.id, "FAILED", null, { code });
   return { status: "FAILED" as const, code };
+}
+
+/**
+ * Dónde apoyar la etiqueta del fotógrafo en su historia: sobre el «@usuario» que dibuja el
+ * diseño. Se calcula al publicar con el diseño guardado en la cola, así vale también para las
+ * historias que ya estaban programadas. Sólo si la primera etiqueta es la del fotógrafo.
+ */
+function anclaDeLaEtiqueta(
+  meta: { collage?: unknown; photographerHandle?: unknown },
+  etiquetas: string[],
+): { x: number; y: number } | undefined {
+  const handle = typeof meta.photographerHandle === "string" ? meta.photographerHandle : null;
+  if (!handle || typeof meta.collage !== "string" || etiquetas[0] !== handle) return undefined;
+  return anclaDelCredito(meta.collage, storyCredit(handle, null)) ?? undefined;
 }

@@ -6,6 +6,7 @@ import { GOVERNANCE_MODULE_KEY } from "@/lib/governance/constants";
 import { projectStatusLabel } from "@/lib/governance/labels";
 import { RAFFLES_MODULE_KEY } from "@/lib/raffles/constants";
 import { COURSES_SALES_MODULE_KEY } from "@/lib/courses-sales/constants";
+import { leAlcanzaLaConvocatoria } from "@/lib/coverages/alcance";
 import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
 import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 import { BOOKINGS_MODULE_KEY } from "@/lib/bookings/constants";
@@ -196,18 +197,23 @@ const sorteos: Fuente = async (c) => {
 
 const cursos: Fuente = async (c) => {
   const nuevos = await prisma.course.findMany({
-    where: { workspaceId: c.workspaceId, status: { in: ["PUBLISHED", "UPCOMING"] }, createdAt: { gte: c.desde } },
+    where: {
+      workspaceId: c.workspaceId,
+      status: { in: ["PUBLISHED", "UPCOMING"] },
+      // Un curso con fecha de estreno avisa el día que se estrena, no cuando se cargó.
+      OR: [{ releaseAt: null, createdAt: { gte: c.desde } }, { releaseAt: { gte: c.desde, lte: c.ahora } }],
+    },
     orderBy: { createdAt: "desc" },
     take: 10,
-    select: { id: true, title: true, createdAt: true },
+    select: { id: true, title: true, createdAt: true, releaseAt: true },
   });
   return nuevos.map((x) => ({
     key: `course:${x.id}`,
     kind: "course" as const,
-    title: `Nuevo curso: ${x.title}`,
-    body: "Mirá las fechas y si te toca gratis por ser socio.",
+    title: x.releaseAt ? `Se estrenó: ${x.title}` : `Nuevo curso: ${x.title}`,
+    body: x.releaseAt ? "Ya lo podés mirar en Mis cursos." : "Mirá las fechas y si te toca gratis por ser socio.",
     href: "/portal/cursos",
-    at: x.createdAt,
+    at: x.releaseAt ?? x.createdAt,
   }));
 };
 
@@ -245,14 +251,30 @@ const cuotas: Fuente = async (c) => {
   return out;
 };
 
+/**
+ * Las convocatorias nuevas, pero solo las que a esta persona le corresponden.
+ *
+ * Dos filtros, y los dos son por lo mismo: la campanita no puede invitar a algo que después el
+ * portal le va a negar. Sin perfil de colaborador activo no se puede anotar a ninguna —se lo
+ * dice la pantalla— así que anunciarle «anotate» es mandarla a un cartel de «no estás
+ * habilitado». Y con perfil, `visibility` decide cuáles ve: la misma regla que el listado del
+ * portal y el aviso por correo, en `lib/coverages/alcance.ts`.
+ */
 const coberturas: Fuente = async (c) => {
+  // aislamiento: por el `memberId` de la sesión, que ya es de este workspace.
+  const perfil = await prisma.coverageCollaboratorProfile.findUnique({
+    where: { memberId: c.memberId },
+    select: { active: true, coverageZones: true, specialties: true },
+  });
+  if (!perfil?.active) return [];
+
   const llamados = await prisma.coverageCall.findMany({
     where: { workspaceId: c.workspaceId, status: "PUBLICADA", publishedAt: { gte: c.desde, lte: c.ahora } },
     orderBy: { publishedAt: "desc" },
     take: 10,
-    select: { id: true, title: true, publishedAt: true },
+    select: { id: true, title: true, publishedAt: true, visibility: true, visibilityValues: true },
   });
-  return llamados.map((l) => ({
+  return llamados.filter((l) => leAlcanzaLaConvocatoria(l, perfil)).map((l) => ({
     key: `coverage:${l.id}`,
     kind: "coverage" as const,
     title: `Convocatoria abierta: ${l.title}`,

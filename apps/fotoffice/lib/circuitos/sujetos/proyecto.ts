@@ -45,4 +45,9 @@ export const adaptadorProyecto: Adaptador = {
     });
     return plan ? fechaValida(plan.plannedDueDate) : null;
   },
+
+  async responsableBase(tx, workspaceId, id) {
+    const p = await tx.fotofficeProyecto.findFirst({ where: { workspaceId, id }, select: { ownerUserId: true } });
+    return p?.ownerUserId ?? null;
+  },
 };

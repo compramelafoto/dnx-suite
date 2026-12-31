@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
+import { resolveNewAlbumCurrency } from "@/lib/international/album-currency";
 import { Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import * as XLSX from "xlsx";
@@ -130,6 +131,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const importCurrency = await resolveNewAlbumCurrency(user.id);
     await prisma.$transaction(async (tx) => {
       const txAny = tx as any;
       for (const row of dataRows) {
@@ -146,7 +148,8 @@ export async function POST(req: NextRequest) {
           size,
           acabado,
           retailPrice: priceRetail,
-          currency: "ARS",
+          // En la moneda con la que vende el fotógrafo (la de su país si es de afuera).
+          currency: importCurrency,
           isActive,
         };
 

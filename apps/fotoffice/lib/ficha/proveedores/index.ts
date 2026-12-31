@@ -13,6 +13,12 @@ import { proveedorHistorialCliente } from "./historial-cliente";
 import { proveedorHistorialSocio } from "./historial-socio";
 import { proveedorMensajes } from "./mensajes";
 import { proveedorNotas } from "./notas";
+import { proveedorProyectos } from "./proyectos";
+import { proveedorGalerias } from "./galerias";
+import { proveedorTestimonios } from "./testimonios";
+import { PROJECTS_MODULE_KEY } from "@/lib/proyectos/acceso";
+import { GALLERY_MODULE_KEY } from "@/lib/galerias/acceso";
+import { WEBSITE_MODULE_KEY } from "@/lib/website/constants";
 
 /** Todas las fuentes de la línea de tiempo de la ficha. */
 export const PROVEEDORES_FICHA: Proveedor[] = [
@@ -26,6 +32,9 @@ export const PROVEEDORES_FICHA: Proveedor[] = [
   proveedorCuotas,
   proveedorCarnets,
   proveedorAdjuntos,
+  proveedorProyectos,
+  proveedorGalerias,
+  proveedorTestimonios,
 ];
 
 /** Fuentes que dependen de un módulo: si el módulo está apagado en el workspace, no se leen. */
@@ -33,6 +42,9 @@ const MODULO_DE_PROVEEDOR: Partial<Record<string, string>> = {
   [proveedorCaja.clave]: CASH_MODULE_KEY,
   [proveedorCuotas.clave]: MEMBERS_MODULE_KEY,
   [proveedorCarnets.clave]: MEMBERS_MODULE_KEY,
+  [proveedorProyectos.clave]: PROJECTS_MODULE_KEY,
+  [proveedorGalerias.clave]: GALLERY_MODULE_KEY,
+  [proveedorTestimonios.clave]: WEBSITE_MODULE_KEY,
 };
 
 /**

@@ -78,9 +78,9 @@ describe("pantallas de Informes", () => {
     }
   });
 
-  it("el menú agrega la sección Informes con el módulo reports", () => {
+  it("el menú agrega la sección Finanzas con el módulo reports", () => {
     const n = leer("components/shell/shell-nav.tsx");
-    expect(n).toMatch(/title: "Informes", items: informes, moduleKey: REPORTS_MODULE_KEY/);
+    expect(n).toMatch(/title: "Finanzas", items: informes, moduleKey: REPORTS_MODULE_KEY/);
     expect(n).toMatch(/const REPORTS_MODULE_KEY = "reports"/);
     expect(leer("lib/informes/constantes.ts")).toMatch(/REPORTS_MODULE_KEY = "reports"/);
   });

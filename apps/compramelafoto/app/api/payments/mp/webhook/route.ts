@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { reverseForeignReferrerCredit } from "@/lib/referral/foreign-referrer-credit-deps";
 import { prisma } from "@/lib/prisma";
 import { calculateOrderCommissions } from "@/lib/services/commissionService";
 import { feeFromTotal } from "@/lib/pricing/fee-formula";
@@ -12,8 +13,10 @@ import { createReferralEarningsForPaidSale } from "@/lib/referral/create-referra
 import { resolveAlbumEventIdFromPrintOrderTags } from "@/lib/referral/skip-referral-event-organizer-double-benefit";
 import { recalcPendingPayoutRequestsForReferrers } from "@/lib/referral/recalc-pending-payout-requests";
 import { resolveAlbumOrderMpAccessTokenByOrderId } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
+import { restoreReferralDiscountForRefundedOrder } from "@/lib/referral/restore-referral-discount";
 import { reverseAlbumOrderMercadoPagoIfWasPaid } from "@/lib/mercadopago/reverse-album-order-mercado-pago";
 import { syncPreCompraOrderFromMercadoPagoPayment } from "@/lib/mercadopago/reverse-precompra-order-mercado-pago";
+import { isCreditsReference } from "@/lib/credits/purchase-rules";
 import { logLegacyPreventaUsage } from "@/lib/observability/legacy-preventa-usage";
 import {
   DNX_FOTO_BASICA_FUNES_MAX_SEATS,
@@ -127,6 +130,11 @@ export async function POST(req: Request) {
     }
 
     let pay = await getPaymentByIdWithCourseMpFallback(String(paymentId), accessTokenOverride);
+
+    // Compras de créditos: las atiende su propio aviso (/api/creditos/mp-webhook).
+    if (isCreditsReference(pay.external_reference)) {
+      return NextResponse.json({ ok: true, note: "clf_credits_ignored", paymentId });
+    }
 
     let orderId = Number(pay.external_reference);
     // Si external_reference tiene formato "PREFIX:123", extraer el número
@@ -459,6 +467,9 @@ export async function POST(req: Request) {
               statusUpdatedAt: new Date(),
             },
           });
+          await reverseForeignReferrerCredit(`PRINT_ORDER:${orderId}`);
+          // Si el fotógrafo pagó la comisión con su saldo de referidos, se le repone (no lanza).
+          await restoreReferralDiscountForRefundedOrder("PRINT_ORDER", orderId);
           try {
             await prisma.referralEarning.updateMany({
               where: { saleRef: `PRINT_ORDER:${orderId}` },

@@ -131,8 +131,8 @@ export default function PhotographerEventsWorkspace({
           <p className="font-medium text-gray-900 flex items-center gap-2 flex-wrap">
             {ev.title}
             {ev.isPast ? (
-              <span className="text-xs font-normal px-2 py-0.5 rounded bg-amber-100 text-amber-800">
-                Vencido
+              <span className="text-xs font-normal px-2 py-0.5 rounded bg-gray-200 text-gray-700">
+                Finalizado
               </span>
             ) : null}
           </p>

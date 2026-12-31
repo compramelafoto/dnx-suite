@@ -4,9 +4,10 @@ import {
   isLegacyAlbumPrintSalesEnabled,
 } from "@/lib/albums/album-sale-channels";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { resolvePlatformCommissionPercent } from "@/lib/services/commissionService";
 import { getAppConfig } from "@/lib/services/settingsService";
-import { isAlbumPubliclyAccessible } from "@/lib/album-helpers";
+import { isAlbumOpenByLink } from "@/lib/album-helpers";
 import {
   albumSalesNotReadyResponse,
   isAlbumReadyToSellForCheckout,
@@ -33,6 +34,7 @@ import {
 import { resolveEventDigitalPhotoBasePrice } from "@/lib/pricing/event-digital-photo-price-resolver";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
 import { resolveCheckoutOrderPhotoThumbUrl } from "@/lib/images/order-photo-thumb-url";
+import { consultaPuntosDeRetiro, puntosDeRetiroDelAlbum, retiraElCliente, type PuntoDeRetiro } from "@/lib/print-batches/puntos-de-retiro";
 
 async function buildOrderPhotosResponse(albumId: number, photoIds: number[], debugCheckout = false) {
   const startedAt = Date.now();
@@ -214,7 +216,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     }
   }
 
-  if (!isAlbumPubliclyAccessible(album)) {
+  if (!isAlbumOpenByLink(album)) {
     const authUser = await getAuthUser();
     const isOwner = authUser?.id === album.userId;
     const hasAccess = authUser
@@ -251,6 +253,8 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
   const albumOwnerId = album.user?.id ?? album.userId ?? null;
   const albumDigitalPriceCents = (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents;
   const albumHasPrice = albumDigitalPriceCents != null && albumDigitalPriceCents > 0;
+  // Álbum de agencia: el precio lo pone la agencia y vale para las fotos de todo su equipo.
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(albumId)) != null;
 
   /** Datos Event para quote (13C) y auditoría (13B) cuando existe eventId. */
   let collaborativeEventPricing:
@@ -321,7 +325,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     });
     const uploaderPrice = uploaderId ? uploaderDigitalMap.get(uploaderId) ?? null : null;
     // Fotógrafo dueño: precio del álbum. Colaboradores: precio individual de cada uno.
-    const legacyQuotePrice = (uploaderId === albumOwnerId && albumHasPrice)
+    const legacyQuotePrice = ((esAlbumDeAgencia || uploaderId === albumOwnerId) && albumHasPrice)
       ? albumDigitalPriceCents
       : uploaderPrice;
 
@@ -525,6 +529,19 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     }
   }
 
+  // Laboratorios del fotógrafo donde el cliente puede retirar (diseño §4.2). Si la consulta falla,
+  // el checkout sigue como siempre con `pickupInfo`.
+  let puntosDeRetiro: PuntoDeRetiro[] = [];
+  const duenoId = u?.id ?? album.userId ?? null;
+  if (retiraElCliente(pickupBy) && duenoId) {
+    try {
+      const contactos = await prisma.photographerLabContact.findMany(consultaPuntosDeRetiro(duenoId));
+      puntosDeRetiro = puntosDeRetiroDelAlbum(pickupBy, contactos);
+    } catch (err) {
+      console.error("[order-photos] puntos de retiro", err);
+    }
+  }
+
   const pricing = {
     photographerId: u?.id ?? null,
     digitalPhotoPriceCents: (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
@@ -550,6 +567,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
     digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+    digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
     allowClientLabSelection: false,
     scanProtectionEnabled:
       (album as { scanProtectionEnabled?: boolean }).scanProtectionEnabled !== false,
@@ -561,6 +579,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     extensionBaseEndsAt: baseEnd ? baseEnd.toISOString() : null,
     extensionEndsAt: extensionEnd ? extensionEnd.toISOString() : null,
     extensionDaysRemaining,
+    puntosDeRetiro,
     pickupInfo: pickupBy === "CLIENT" && album.selectedLab && album.selectedLab.name
       ? {
           type: "LAB" as const,

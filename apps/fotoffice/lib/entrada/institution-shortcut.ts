@@ -23,31 +23,47 @@
  */
 export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // Rutas reales de la aplicación.
+  // Los datos que Claude lee para conectarse (app/.well-known).
+  ".well-known",
   "actions",
   "admin",
   "agenda",
+  // El formulario de alta de un cliente nuevo, con enlace privado (app/alta/[token]).
+  "alta",
   "api",
   "aula",
   "bandeja",
   "bienvenida",
   "c",
   "caja",
+  // Capacitaciones del equipo (lib/capacitaciones).
+  "capacitaciones",
   // Nombre viejo de Consultas: `next.config.ts` lo redirige a `/consultas` (lib/entrada/redirecciones.ts).
   "captacion",
   "cliente",
   "clientes",
   "coberturas",
   "comunicacion",
+  // La pantalla para conectar Claude (app/conectar/claude).
+  "conectar",
   "consultas",
   "contratos",
+  // El control remoto en el celular de la pantalla del sorteo (app/control-remoto/[id]).
+  "control-remoto",
   "correo",
+  // El cuestionario que el estudio le manda a su cliente, con enlace privado (app/cuestionario/[token]).
+  "cuestionario",
   "courses",
   "cursos",
   "dashboard",
   "digitalizacion",
   "elegir-perfil",
   "equipo",
+  // Invitación del estudiante del registro docente (app/estudiantes/invitacion/[token]).
+  "estudiantes",
   "evaluaciones",
+  // Registro docente (lib/registro-docente).
+  "registro-docente",
   // Facturación electrónica con ARCA (lib/invoicing).
   "facturacion",
   // La ruta interna del formulario de consulta para insertar en otra web (lib/service-leads/insertar.ts).
@@ -57,6 +73,8 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   // El fotolibro que el estudio comparte con su cliente para aprobarlo (app/fotolibro/[token]).
   "fotolibro",
   "fotolibros",
+  // La ruta interna de la galería del cliente, sin el marco del sitio (lib/galerias/ruta-interna.ts).
+  "galeria-cliente",
   "galerias",
   "gobierno",
   "imprimir",
@@ -67,13 +85,25 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "invitacion",
   "login",
   "members",
+  // La cuenta corriente de cada persona del equipo (lib/cuentas).
+  "mi-cuenta",
+  // «Mi día»: la pantalla de trabajo diario de cada persona del equipo (app/(shell)/mi-dia).
+  "mi-dia",
   "onboarding",
   "pedidos",
   // Polaroid: el diseñador de polaroids (lib/polaroid).
   "polaroid",
+  "eventos",
+  // La galería de la organización que pidió una cobertura, con enlace con clave
+  // (app/entrega/[workspaceSlug]/[token]).
+  "entrega",
+  // Transmisión en vivo (lib/en-vivo).
+  "en-vivo",
   "portal",
   // El probador de cuadros dentro del panel (components/probador).
   "probador",
+  // La recuperación de tarjetas dentro del panel (lib/recuperacion).
+  "recuperacion",
   "portfolios",
   "presupuestos",
   "privacidad",
@@ -81,11 +111,15 @@ export const RESERVED_SLUGS: ReadonlySet<string> = new Set([
   "recuperar",
   "reservas",
   "sc",
+  // La página pública de un sorteo en vivo, la que abre el QR (app/sorteo/[code]).
+  "sorteo",
   "sorteos",
   "sponsor",
   "sponsors",
   "soy-socio",
   "terminos",
+  // Los cursos en video, públicos (app/tutoriales).
+  "tutoriales",
   "ventas",
   "w",
   "website",

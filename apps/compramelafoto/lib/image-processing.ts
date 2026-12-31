@@ -101,14 +101,28 @@ function withPrintMetadata(density: number, iccPath: string | null) {
   return iccPath ? { density, icc: iccPath } : { density };
 }
 
+/** Recorre la imagen entera: un JPG cortado o dañado tira error en vez de guardarse así. */
+async function esJpegLegible(imageBuffer: Buffer): Promise<boolean> {
+  const { format } = await sharp(imageBuffer).metadata();
+  if (format !== "jpeg") return false;
+  await sharp(imageBuffer).stats();
+  return true;
+}
+
+/**
+ * Deja la imagen en JPG para imprimir. Si ya es un JPG se devuelve tal cual, sin recomprimir ni
+ * tocar color, giro o datos: sólo se convierten los otros formatos (PNG, HEIC, WebP).
+ */
 export async function convertImageToJpeg(
   imageBuffer: Buffer,
   originalName: string,
   quality: number,
   density: number
 ): Promise<{ buffer: Buffer; outputName: string }> {
-  const iccPath = await loadAdobeRgbProfilePath();
   const outputName = normalizeToJpegName(originalName);
+  if (await esJpegLegible(imageBuffer)) return { buffer: imageBuffer, outputName };
+
+  const iccPath = await loadAdobeRgbProfilePath();
   const buffer = await sharp(imageBuffer)
     .rotate()
     .jpeg({ quality, mozjpeg: true, progressive: true })
@@ -495,25 +509,28 @@ export async function processPhoto(
         .toBuffer();
     }
 
-    // Original sin marca de agua (alta calidad)
-    // Todo en memoria, sin escribir archivos temporales
-    // IMPORTANTE: Preservar metadatos EXIF originales para seguridad (información del fotógrafo, cámara, fecha, GPS, etc.)
-    // Usar JPEG estándar para máxima compatibilidad con Google Vision API y AWS Rekognition
+    // Original sin marca de agua: es lo que se entrega y lo que imprime el laboratorio.
+    // Un JPG se guarda EXACTAMENTE como lo subió el fotógrafo, byte por byte: no se recomprime,
+    // no se gira ni se le tocan los datos. Quien lo muestre tiene que enderezarlo (`.rotate()`).
+    // Los otros formatos (PNG, HEIC, WebP…) sí se convierten: el resto del sistema espera JPG.
     let originalBuffer: Buffer;
     try {
-      // Procesar imagen preservando metadatos EXIF originales
-      // keepMetadata() mantiene toda la información EXIF: cámara, fecha, GPS, copyright, autor, etc.
-      originalBuffer = await sharp(imageBuffer)
-        .rotate()
-        .jpeg({
-          quality: ORIGINAL_QUALITY,
-          mozjpeg: false, // NO usar mozjpeg - usar JPEG estándar para máxima compatibilidad
-          progressive: false, // No usar progressive JPEG para evitar problemas con decoders
-          optimizeScans: false, // Desactivar optimizaciones que pueden causar problemas
-        })
-        .keepMetadata() // ← PRESERVAR metadatos EXIF originales (cámara, fecha, GPS, copyright, autor, etc.)
-        .withMetadata({ density: ORIGINAL_DPI }) // Agregar DPI sin eliminar EXIF existente
-        .toBuffer(); // ← Solo buffer en memoria, NO .toFile()
+      if (await esJpegLegible(imageBuffer)) {
+        originalBuffer = imageBuffer;
+      } else {
+        // keepMetadata() conserva los datos de la cámara (fecha, autor, copyright, etc.)
+        originalBuffer = await sharp(imageBuffer)
+          .rotate()
+          .jpeg({
+            quality: ORIGINAL_QUALITY,
+            mozjpeg: false, // NO usar mozjpeg - usar JPEG estándar para máxima compatibilidad
+            progressive: false, // No usar progressive JPEG para evitar problemas con decoders
+            optimizeScans: false, // Desactivar optimizaciones que pueden causar problemas
+          })
+          .keepMetadata() // ← PRESERVAR metadatos EXIF originales (cámara, fecha, GPS, copyright, autor, etc.)
+          .withMetadata({ density: ORIGINAL_DPI }) // Agregar DPI sin eliminar EXIF existente
+          .toBuffer(); // ← Solo buffer en memoria, NO .toFile()
+      }
       
       // Validar que el buffer es un JPEG válido antes de subirlo
       const jpegStart = originalBuffer.slice(0, 2);

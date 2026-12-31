@@ -4,8 +4,8 @@
  * combinaciones (packs mixtos, varias fotos por unidad) sin pantalla ni base.
  *
  * Reglas que salen del canje del servidor (`validateRedeemSelectionsAgainstSnapshot` y
- * `executePreventaPackRedeemV1`): una foto no puede repetirse dentro de un mismo beneficio
- * (pero sí ir a la impresa y a la digital), los beneficios impresos piden fotos que se vendan
+ * `executePreventaPackRedeemV1`): una foto no puede repetirse dentro de una misma unidad
+ * (pero sí entre unidades iguales, y en la impresa y la digital), los beneficios impresos piden fotos que se vendan
  * impresas y los digitales, fotos que se vendan digitales.
  */
 
@@ -41,6 +41,11 @@ export type CanjeSlotGroup = {
   label: string;
   units: number;
   photosPerUnit: number;
+  /**
+   * Cuántas veces se repite lo que se elige. Con "mismas fotos en todas las carpetas" la familia
+   * elige una sola carpeta (`units` = 1) y al confirmar se copia a las `copias` que pagó.
+   */
+  copias: number;
   /** Índices en la lista plana de lugares. */
   slotIndexes: number[];
 };
@@ -103,11 +108,42 @@ export function placesForUnit(
   return map;
 }
 
-export function buildCanjeSlotPlan(benefits: BenefitInput[]): CanjeSlotPlan {
+/** Dos carpetas o dos libritos: más de una unidad y varias fotos por unidad. */
+function carpetaRepetible(b: BenefitInput): boolean {
+  return b.includedQuantity > 1 && b.selectionMode !== "SINGLE_PHOTO" && photosPerUnit(b) > 1;
+}
+
+/** Varias copias impresas de una foto: «3 copias» pueden ser tres iguales. Digitales iguales no sirven. */
+function copiasRepetibles(b: BenefitInput): boolean {
+  return b.includedQuantity > 1 && photosPerUnit(b) === 1 && b.kind === "PHYSICAL";
+}
+
+/**
+ * Los beneficios que siguen la respuesta «¿van todas con las mismas fotos?». Si hay carpetas o
+ * libritos repetidos, la pregunta es por ellos (como siempre); si no, por las copias impresas.
+ */
+function repetibles(benefits: BenefitInput[]): (b: BenefitInput) => boolean {
+  return benefits.some(carpetaRepetible) ? carpetaRepetible : copiasRepetibles;
+}
+
+/**
+ * Si la familia compró varias unidades del mismo producto (carpetas, libritos o copias impresas),
+ * se le pregunta si van todas con las mismas fotos o cada una con las suyas.
+ */
+export function packPermiteMismasFotos(benefits: BenefitInput[]): boolean {
+  return benefits.some(repetibles(benefits));
+}
+
+export function buildCanjeSlotPlan(
+  benefits: BenefitInput[],
+  opts?: { mismasFotos?: boolean }
+): CanjeSlotPlan {
   const slots: CanjeSlot[] = [];
   const groups: CanjeSlotGroup[] = [];
+  const repetible = repetibles(benefits);
   for (const b of [...benefits].sort((x, y) => x.sortOrder - y.sortOrder)) {
-    const units = Math.max(0, b.includedQuantity);
+    const copias = opts?.mismasFotos && repetible(b) ? b.includedQuantity : 1;
+    const units = Math.max(0, copias > 1 ? 1 : b.includedQuantity);
     const per = photosPerUnit(b);
     const slotIndexes: number[] = [];
     for (let u = 0; u < units; u++) {
@@ -128,6 +164,7 @@ export function buildCanjeSlotPlan(benefits: BenefitInput[]): CanjeSlotPlan {
         label: groupLabel(b),
         units,
         photosPerUnit: per,
+        copias,
         slotIndexes,
       });
     }
@@ -148,8 +185,15 @@ export type ToggleResult =
       filled: Array<number | null>;
       /** La foto ya estaba elegida y además entró en otro beneficio (la impresa, también en digital). */
       repetida?: boolean;
+      /** Se sumó otra copia impresa igual de una foto que ya estaba elegida. */
+      copia?: boolean;
     }
-  | { ok: false; reason: "lleno" | "no_corresponde"; filled: Array<number | null> };
+  | {
+      ok: false;
+      /** `sin_lugar_para_copia`: ya está elegida y no quedan impresas libres para repetirla. */
+      reason: "lleno" | "no_corresponde" | "sin_lugar_para_copia";
+      filled: Array<number | null>;
+    };
 
 /** Dónde está la foto dentro de un beneficio, o -1. Ahí no se puede repetir: el servidor lo rechaza. */
 function indexInBenefit(plan: CanjeSlotPlan, filled: Array<number | null>, benefitKey: string, photoId: number): number {
@@ -159,8 +203,10 @@ function indexInBenefit(plan: CanjeSlotPlan, filled: Array<number | null>, benef
 /**
  * Tocar una foto: entra en el primer lugar libre que acepte su formato y de un beneficio donde
  * todavía no esté. Así la misma foto puede ir a la impresa y a la digital, que es lo que espera
- * la familia («quiero impresa y en digital la que sonríe»). Si ya no entra en ningún lado, tocarla
- * la saca del último lugar donde está. `filled[i]` es la foto del lugar `i` o `null`.
+ * la familia («quiero impresa y en digital la que sonríe»). Si ya está en todos los formatos y el
+ * producto trae varias copias impresas, tocarla de nuevo suma otra copia igual; para sacar una está
+ * la cruz de su lugar. Donde no se puede repetir (digitales, una sola copia, libritos), tocarla la
+ * saca del último lugar donde está. `filled[i]` es la foto del lugar `i` o `null`.
  */
 export function toggleCanjePhoto(
   plan: CanjeSlotPlan,
@@ -175,7 +221,12 @@ export function toggleCanjePhoto(
     if (!fits(plan.slots[targetIndex].kind, photo)) return { ok: false, reason: "no_corresponde", filled };
     const next = [...filled];
     // Si ya estaba en otro lugar del mismo beneficio, se muda al lugar que tocó la familia.
+    // Si ese producto trae varias copias impresas, no se muda: es otra copia igual.
     const mismo = indexInBenefit(plan, filled, plan.slots[targetIndex].benefitKey, photoId);
+    if (mismo >= 0 && esCopiaRepetible(plan, targetIndex)) {
+      next[targetIndex] = photoId;
+      return { ok: true, filled: next, copia: true };
+    }
     if (mismo >= 0) next[mismo] = null;
     next[targetIndex] = photoId;
     return { ok: true, filled: next, repetida: mismo < 0 && yaElegida };
@@ -187,6 +238,13 @@ export function toggleCanjePhoto(
     const next = [...filled];
     next[free] = photoId;
     return { ok: true, filled: next, repetida: yaElegida };
+  }
+  const enCopias = filled.findIndex((x, i) => x === photoId && esCopiaRepetible(plan, i));
+  if (enCopias >= 0) {
+    if (nextCanjeCopySlot(plan, filled, enCopias) == null) {
+      return { ok: false, reason: "sin_lugar_para_copia", filled };
+    }
+    return { ok: true, filled: repeatCanjePhotoCopy(plan, filled, enCopias), copia: true };
   }
   const at = filled.lastIndexOf(photoId);
   if (at >= 0) {
@@ -209,6 +267,68 @@ export function removeCanjePhotoFromBenefit(
   if (at < 0) return filled;
   const next = [...filled];
   next[at] = null;
+  return next;
+}
+
+/** ¿El lugar es de un producto con varias copias impresas de a una foto, que pueden ser iguales? */
+function esCopiaRepetible(plan: CanjeSlotPlan, slotIndex: number): boolean {
+  const slot = plan.slots[slotIndex];
+  if (!slot || slot.kind !== "PHYSICAL") return false;
+  const g = plan.groups.find((x) => x.benefitKey === slot.benefitKey);
+  return g != null && g.photosPerUnit === 1 && g.copias === 1 && g.units > 1;
+}
+
+/** ¿El pack trae algún producto donde se puede repetir una foto tocándola de nuevo? */
+export function canjePermiteRepetir(plan: CanjeSlotPlan): boolean {
+  return plan.slots.some((_, i) => esCopiaRepetible(plan, i));
+}
+
+/** Cuántas copias impresas iguales de la foto hay elegidas (0 si no está en un producto repetible). */
+export function canjePhotoCopies(plan: CanjeSlotPlan, filled: Array<number | null>, photoId: number): number {
+  return filled.filter((x, i) => x === photoId && esCopiaRepetible(plan, i)).length;
+}
+
+/** Sacar la foto de todos sus lugares («Deseleccionar» en la vista en grande). */
+export function removeCanjePhotoEverywhere(filled: Array<number | null>, photoId: number): Array<number | null> {
+  return filled.map((x) => (x === photoId ? null : x));
+}
+
+/**
+ * Las impresas de a una foto (5 copias 15×21) pueden repetir foto entre copias: «2 iguales de
+ * esta y 3 distintas». El servidor lo acepta (sólo prohíbe repetir dentro de una misma unidad).
+ * Devuelve el próximo lugar libre del mismo beneficio donde poner otra copia, o null.
+ */
+export function nextCanjeCopySlot(
+  plan: CanjeSlotPlan,
+  filled: Array<number | null>,
+  slotIndex: number
+): number | null {
+  const slot = plan.slots[slotIndex];
+  if (!slot || slot.kind !== "PHYSICAL" || filled[slotIndex] == null) return null;
+  const g = plan.groups.find((x) => x.benefitKey === slot.benefitKey);
+  if (!g || g.photosPerUnit !== 1 || g.copias > 1) return null;
+  const free = g.slotIndexes.find((i) => filled[i] == null);
+  return free ?? null;
+}
+
+/** «＋ otra copia»: la misma foto en el próximo lugar libre de esas impresas. */
+export function repeatCanjePhotoCopy(
+  plan: CanjeSlotPlan,
+  filled: Array<number | null>,
+  slotIndex: number
+): Array<number | null> {
+  const free = nextCanjeCopySlot(plan, filled, slotIndex);
+  if (free == null) return filled;
+  const next = [...filled];
+  next[free] = filled[slotIndex];
+  return next;
+}
+
+/** Sacar la foto de un lugar puntual (la cruz de esa copia), sin tocar sus otras copias. */
+export function removeCanjePhotoAt(filled: Array<number | null>, slotIndex: number): Array<number | null> {
+  if (filled[slotIndex] == null) return filled;
+  const next = [...filled];
+  next[slotIndex] = null;
   return next;
 }
 
@@ -266,6 +386,11 @@ export function buildRedeemSelections(
       const crop = crops?.[i] ?? null;
       if (crop) anyCrop = true;
       unitCrops[u].push(crop);
+    }
+    // Mismas fotos en todas: la carpeta elegida se repite en cada una de las que pagó.
+    for (let c = 1; c < g.copias; c++) {
+      units.push([...units[0]]);
+      unitCrops.push([...unitCrops[0]]);
     }
     return anyCrop
       ? { benefitStableKey: g.benefitKey, units, crops: unitCrops }

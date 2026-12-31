@@ -56,6 +56,12 @@ describe("editarDatos", () => {
     expect(B.datos.fotofficeJourney[0]!.ownerUserId).toBe(8);
   });
 
+  it("guardar con el mismo responsable no le saca el trabajo a quien lo tiene en su etapa", async () => {
+    B.datos.fotofficeJourney[0]!.ownerUserId = 8; // la etapa actual se lo pasó a otra persona
+    expect(await P.editarDatos(GESTIONA, "p1", { name: "Otro nombre", ownerUserId: 7 })).toEqual({ ok: true });
+    expect(B.datos.fotofficeJourney[0]!.ownerUserId).toBe(8);
+  });
+
   it("null o vacío borra; lo que no viene no se toca", async () => {
     await P.editarDatos(GESTIONA, "p1", { delegateUserId: 8, description: "x", finalDueDate: "2026-12-24" });
     expect(await P.editarDatos(GESTIONA, "p1", { delegateUserId: null, description: "  ", finalDueDate: null, ownerUserId: null })).toEqual({ ok: true });

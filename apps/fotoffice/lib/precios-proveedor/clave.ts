@@ -53,3 +53,11 @@ export function claveRenglon(r: CamposClave): string {
     r.cantidadMinima === null ? "" : String(r.cantidadMinima),
   ].join("|");
 }
+
+/**
+ * La clave de equivalencia de un renglón de la lista compartida de un laboratorio: su código fijo
+ * de CLF, que sobrevive a cualquier cambio de nombre o medida entre versiones.
+ */
+export function claveCompartida(codigo: string): string {
+  return `lab:${codigo}`;
+}

@@ -133,3 +133,6 @@ packages/db/.data/
 # Caché incremental de TypeScript. Es un archivo generado y gigante: versionado
 # genera un conflicto en cada fusión y no aporta nada.
 *.tsbuildinfo
+
+# Informes de trabajo de los agentes (no se versionan)
+/.superpowers/

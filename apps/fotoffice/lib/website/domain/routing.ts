@@ -4,6 +4,7 @@
  * Vive separada para poder probar la decisión entera sin levantar Next.
  */
 
+import { rutaInternaGaleria } from "@/lib/galerias/ruta-interna";
 import { rutaInternaInsertada } from "@/lib/service-leads/insertar";
 import { resolverRedireccion, type TablaRedirecciones } from "@/lib/website/redirecciones-reglas";
 
@@ -36,6 +37,7 @@ export const FOTOFFICE_ONLY_SEGMENTS: ReadonlySet<string> = new Set([
   "courses",
   "dashboard",
   "elegir-perfil",
+  "estudiantes",
   "evaluaciones",
   "invitacion",
   "login",
@@ -43,11 +45,13 @@ export const FOTOFFICE_ONLY_SEGMENTS: ReadonlySet<string> = new Set([
   "onboarding",
   "portal",
   "portfolios",
+  "registro-docente",
   "privacidad",
   "recuperar",
   "sc",
   "soy-socio",
   "terminos",
+  "tutoriales",
   "website",
   "workspace",
 ]);
@@ -62,8 +66,10 @@ export const FOTOFFICE_ONLY_SEGMENTS: ReadonlySet<string> = new Set([
  *   la tarifa plena. Allá se lo reconoce y se lo lleva a su portal.
  * - `proyecto` y `reunion` son los enlaces de la comisión para compartir por WhatsApp
  *   (`lib/governance/share.ts`): deciden según quién los abre.
+ * - `probador-de-cuadros` sube las fotos del cliente directo al depósito, que sólo acepta subidas
+ *   desde el dominio de FOTOFFICE.
  */
-const SITE_SEGMENTS_ON_FOTOFFICE = new Set(["entrar", "reservas", "proyecto", "reunion"]);
+const SITE_SEGMENTS_ON_FOTOFFICE = new Set(["entrar", "reservas", "proyecto", "reunion", "probador-de-cuadros"]);
 
 const STATIC_FILE = /\.(?:png|jpe?g|gif|webp|avif|svg|ico|mp4|webm|woff2?|ttf|css|js|map|pdf)$/i;
 
@@ -111,7 +117,8 @@ export function decideCustomDomainRoute(args: {
 
   const sitio = pathname === "/" ? ownPrefix : `${ownPrefix}${pathname}`;
   // `/insertar[/<formulario>]`: el formulario solo, para insertar en otra web (sin el armazón).
-  return { kind: "rewrite", pathname: rutaInternaInsertada(sitio) ?? sitio };
+  // `/galeria/<token>[/...]`: la galería del cliente, también sin el armazón del sitio.
+  return { kind: "rewrite", pathname: rutaInternaInsertada(sitio) ?? rutaInternaGaleria(sitio) ?? sitio };
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { AccesoEfectivo, Capacidad } from "@/lib/access/policy";
+import type { Entidad } from "@/lib/entidades/colores";
 
 export const FILAS_PERMITIDAS = [10, 25, 50, 100] as const;
 export type FilasPorPagina = (typeof FILAS_PERMITIDAS)[number];
@@ -140,4 +141,10 @@ export type DefinicionListado<F> = {
   acciones: AccionLote[];
   exportar: { columnas: ColumnaExport<F>[] };
   panel?: (ctx: ContextoListado, id: string) => Promise<ReactNode | null>;
+  /**
+   * El panel se dibuja encima de la lista, deslizándose desde la derecha y ancho (para la página
+   * completa del elemento, en `?vista=panel`), en vez de la vista rápida angosta al costado.
+   * Lleva el color del elemento. Sin esto, la vista rápida de siempre.
+   */
+  panelDeslizante?: { entidad: Entidad };
 };

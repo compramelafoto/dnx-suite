@@ -36,7 +36,7 @@ export function Nota({
 
   return (
     <article
-      className={`rounded-xl border p-3 ${nota.pinned ? "border-[var(--fo-accent)] bg-[var(--fo-accent-soft)]" : "border-[var(--fo-border)] bg-[var(--fo-surface)]"}`}
+      className={`rounded-xl border p-3 ${nota.pinned ? "border-[var(--fo-marca,var(--fo-accent))] bg-[var(--fo-accent-soft)]" : "border-[var(--fo-border)] bg-[var(--fo-surface)]"}`}
       aria-label={nota.pinned ? `${titulo} (fijada)` : titulo}
     >
       <header className="flex flex-wrap items-start justify-between gap-2">

@@ -114,10 +114,15 @@ function humanFieldsForBenefit(
 }
 
 export function buildPreventaPackSnapshotV1(
-  pack: PackDefinition & { benefits: BenefitForSnapshotBuild[] },
+  pack: PackDefinition & {
+    benefits: BenefitForSnapshotBuild[];
+    /** Si el álbum incluye la digital con cada impresa, el impreso del pack también la trae. */
+    album?: { includeDigitalWithPrint: boolean | null } | null;
+  },
   frozenAt: Date
 ): PreventaPackSnapshotV1 {
   const benefits = [...pack.benefits].sort((a, b) => a.sortOrder - b.sortOrder);
+  const impresaConSuDigital = pack.album?.includeDigitalWithPrint === true;
   return {
     schemaVersion: PREVENTA_PACK_SNAPSHOT_SCHEMA_VERSION,
     frozenAt: frozenAt.toISOString(),
@@ -145,6 +150,7 @@ export function buildPreventaPackSnapshotV1(
       extraUnitPriceOverrideArs: b.extraUnitPriceOverrideArs ?? null,
       regularUnitPriceAfterPreventaArs: b.regularUnitPriceAfterPreventaArs ?? null,
       sortOrder: b.sortOrder,
+      ...(impresaConSuDigital && b.kind === "PHYSICAL" ? { includesDigital: true } : {}),
       ...humanFieldsForBenefit(b),
     })),
   };
@@ -492,7 +498,6 @@ export function validateRedeemSelectionsAgainstSnapshot(
     }
     const maxPer =
       ben.maxPhotosPerUnit != null ? ben.maxPhotosPerUnit : Number.MAX_SAFE_INTEGER;
-    const allPhotosInBenefit: number[] = [];
     for (let u = 0; u < sel.units.length; u++) {
       const unit = sel.units[u];
       if (!Array.isArray(unit) || unit.length === 0) {
@@ -513,7 +518,6 @@ export function validateRedeemSelectionsAgainstSnapshot(
           );
         }
         seenInUnit.add(pid);
-        allPhotosInBenefit.push(pid);
       }
       const n = unit.length;
       if (ben.selectionMode === "SINGLE_PHOTO") {
@@ -536,11 +540,7 @@ export function validateRedeemSelectionsAgainstSnapshot(
         }
       }
     }
-    const uniqueAcrossBenefit = new Set(allPhotosInBenefit);
-    if (uniqueAcrossBenefit.size !== allPhotosInBenefit.length) {
-      throw new PreventaPackRedeemValidationError(
-        `${ben.stableKey}: no podés usar la misma foto más de una vez en este beneficio`
-      );
-    }
+    // Entre unidades sí se puede repetir: dos carpetas (o libritos) con las mismas fotos, o
+    // «3 copias» que son tres iguales de la misma foto. Dentro de una misma unidad, nunca (arriba).
   }
 }

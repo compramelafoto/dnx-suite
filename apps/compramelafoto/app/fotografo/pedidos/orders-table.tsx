@@ -2,10 +2,11 @@
 
 import { sinPedidosDemo } from "@/lib/canje-externo/pack-de-prueba";
 
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { OrderVisualProvider } from "@/components/fotografo/orders/OrderVisualContext";
 import OrdersNeedsAttention from "@/components/fotografo/orders/OrdersNeedsAttention";
+import { buildOrdersAttentionSummary } from "@/components/fotografo/orders/orders-activity-helpers";
 import OrdersActivityFeed from "@/components/fotografo/orders/OrdersActivityFeed";
 import OrdersOperationalInsights from "@/components/fotografo/orders/OrdersOperationalInsights";
 import OrdersAnalyticsWorkspace from "@/components/fotografo/orders/OrdersAnalyticsWorkspace";
@@ -21,17 +22,22 @@ import {
   type OrdersQuickAutomationHandlers,
 } from "@/components/fotografo/orders/orders-quick-automation-helpers";
 import { pollOrderZipDownloadUrl } from "@/lib/digital-download/poll-order-zip-download";
+import AppModal from "@/components/ui/AppModal";
+import MandarAlLaboratorioModal from "@/components/fotografo/orders/MandarAlLaboratorioModal";
 import {
   getBulkDeliverableOrders,
   getBulkDownloadableOrders,
   getBulkExportableOrders,
+  getBulkLabOrders,
   getBulkWhatsappOrder,
   getBulkWhatsappUrl,
   resolveSelectedOrders,
 } from "@/components/fotografo/orders/orders-bulk-helpers";
 import {
   filterOrders,
+  filterOrdersByDateRange,
   getOrderFulfillmentKind,
+  matchesQuickFilter,
   rowKey,
   type OrdersQuickFilter,
   type PhotographerOrderRow,
@@ -44,6 +50,19 @@ type PhotographerOrdersTableProps = {
   photographerId: number;
 };
 
+/** Valores de `?filtro=` aceptados en la URL (enlaces de correos y del panel). */
+const URL_QUICK_FILTERS: Record<string, OrdersQuickFilter> = {
+  todos: "ALL",
+  pendientes: "PENDING",
+  pagados: "PAID",
+  digitales: "DIGITAL",
+  impresion: "PRINT",
+  videos: "VIDEO",
+  preventa: "PREVENTA",
+};
+
+const STATS_OPEN_STORAGE_KEY = "clf:pedidos:estadisticas-abiertas";
+
 type BulkLoadingState = {
   download: boolean;
   export: boolean;
@@ -53,25 +72,77 @@ type BulkLoadingState = {
 export default function PhotographerOrdersTable({ orders, photographerId }: PhotographerOrdersTableProps) {
   const [quickFilter, setQuickFilter] = useState<OrdersQuickFilter>("ALL");
   const [q, setQ] = useState<string>("");
+  const [desde, setDesde] = useState<string>("");
+  const [hasta, setHasta] = useState<string>("");
   const [updatingStatus, setUpdatingStatus] = useState<Record<number, boolean>>({});
   const [downloading, setDownloading] = useState<Record<string, boolean>>({});
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
   const [selectedOrderKey, setSelectedOrderKey] = useState<string | null>(null);
   const [bulkSelectedKeys, setBulkSelectedKeys] = useState<Set<string>>(() => new Set());
   const [mobileSelectionMode, setMobileSelectionMode] = useState(false);
+  // Pedidos ya validados que esperan que el fotógrafo elija cómo ordenar el ZIP.
+  const [labOpen, setLabOpen] = useState(false);
+  const [exportPending, setExportPending] = useState<PhotographerOrderRow[] | null>(null);
   const [bulkLoading, setBulkLoading] = useState<BulkLoadingState>({
     download: false,
     export: false,
     delivered: false,
   });
   const listAnchorRef = useRef<HTMLDivElement>(null);
+  const statsAnchorRef = useRef<HTMLDivElement>(null);
+  /** Estadísticas y sugerencias van plegadas debajo de la lista: lo primero que se ve son los pedidos. */
+  const [statsOpen, setStatsOpen] = useState(false);
 
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(STATS_OPEN_STORAGE_KEY) === "1") setStatsOpen(true);
+    } catch {
+      // Sin almacenamiento disponible: queda plegado.
+    }
+  }, []);
+
+  const toggleStats = useCallback((open: boolean) => {
+    setStatsOpen(open);
+    try {
+      window.localStorage.setItem(STATS_OPEN_STORAGE_KEY, open ? "1" : "0");
+    } catch {
+      // Sin almacenamiento disponible.
+    }
+  }, []);
+
+  // Enlace directo (p. ej. desde el correo de aviso): ?pedido=ALBUM_ORDER-123 abre ese pedido
+  // y ?filtro=impresion deja la lista filtrada. Se lee una sola vez al montar.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const filtro = URL_QUICK_FILTERS[(params.get("filtro") ?? "").trim().toLowerCase()];
+    if (filtro) setQuickFilter(filtro);
+    const pedido = (params.get("pedido") ?? "").trim();
+    if (pedido) {
+      const match =
+        orders.find((o) => rowKey(o) === pedido) ?? orders.find((o) => String(o.id) === pedido);
+      if (match) {
+        if (filtro && !matchesQuickFilter(match, filtro)) setQuickFilter("ALL");
+        setSelectedOrderKey(rowKey(match));
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Pedidos dentro del rango de fechas elegido (sin fechas = todos). */
+  const datedOrders = useMemo(
+    () => filterOrdersByDateRange(orders, desde, hasta),
+    [orders, desde, hasta]
+  );
   const filtered = useMemo(
-    () => filterOrders(orders, quickFilter, q),
-    [orders, quickFilter, q]
+    () => filterOrders(datedOrders, quickFilter, q),
+    [datedOrders, quickFilter, q]
   );
   /** Sin los pedidos DEMO: para indicadores, alertas, analítica y actividad. */
   const realOrders = useMemo(() => sinPedidosDemo(orders), [orders]);
+  const attentionCount = useMemo(
+    () => buildOrdersAttentionSummary(realOrders).totalCount,
+    [realOrders]
+  );
 
   const visibleKeys = useMemo(() => filtered.map(rowKey), [filtered]);
 
@@ -315,19 +386,29 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
 
     if (eligible.length > 15) {
       alert(
-        `Elegiste ${eligible.length} pedidos con impresiones. Se pueden bajar hasta 15 juntos: elegí menos y descargá en tandas.`
+        `Elegiste ${eligible.length} pedidos con impresiones. Se pueden bajar hasta 15 juntos: elegí menos y descargá en tandas. Para mandar todos juntos sin descargar, usá «Mandar al laboratorio».`
       );
       return;
     }
+    setExportPending(eligible);
+  }
+
+  /** Separar por cliente o no lo elige el fotógrafo: si separa recién al embolsar, las
+   *  carpetas por cliente le duplican el trabajo; si entrega por cliente, le ahorran buscar. */
+  function startBulkExport(separarClientes: boolean) {
+    const eligible = exportPending;
+    setExportPending(null);
+    if (!eligible?.length) return;
     setBulkLoading((prev) => ({ ...prev, export: true }));
     try {
-      // Un solo ZIP con una carpeta por pedido. Antes se abría una pestaña por pedido y el
+      // Un solo ZIP ordenado por tamaño. Antes se abría una pestaña por pedido y el
       // navegador bloqueaba todas menos la primera como ventanas emergentes.
       const albumes = eligible.filter((o) => o.source !== "PRINT_ORDER").map((o) => o.id);
       const impresion = eligible.filter((o) => o.source === "PRINT_ORDER").map((o) => o.id);
       const params = new URLSearchParams();
       if (albumes.length) params.set("albumes", albumes.join(","));
       if (impresion.length) params.set("impresion", impresion.join(","));
+      if (!separarClientes) params.set("clientes", "no");
       window.location.href = `/api/fotografo/pedidos/export-print-lote?${params.toString()}`;
     } finally {
       setTimeout(() => setBulkLoading((prev) => ({ ...prev, export: false })), 400);
@@ -372,10 +453,12 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
 
   const bulkActions = buildDefaultBulkActions({
     canDownload: getBulkDownloadableOrders(bulkSelectedOrders).length > 0,
+    canSendToLab: getBulkLabOrders(bulkSelectedOrders).length > 0,
     canExport: getBulkExportableOrders(bulkSelectedOrders).length > 0,
     canMarkDelivered: getBulkDeliverableOrders(bulkSelectedOrders).length > 0,
     canWhatsApp: getBulkWhatsappOrder(bulkSelectedOrders) !== null,
     onDownload: handleBulkDownload,
+    onSendToLab: () => setLabOpen(true),
     onExport: handleBulkExport,
     onMarkDelivered: handleBulkMarkDelivered,
     onWhatsApp: handleBulkWhatsApp,
@@ -410,29 +493,44 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
   return (
     <OrderVisualProvider>
     <div className={cn("flex flex-col gap-5 w-full min-w-0", hasBulkSelection && "pb-24")}>
-      <OrdersNeedsAttention
-        orders={realOrders}
-        automationHandlers={automationHandlers}
-        onViewOrders={() => {
-          setQuickFilter("ALL");
-          setQ("");
-          scrollToOrdersList();
-        }}
-      />
+      {attentionCount > 0 && !statsOpen ? (
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="text-xs text-amber-800">
+            <span className="font-semibold tabular-nums">{attentionCount}</span>{" "}
+            {attentionCount === 1 ? "situación requiere" : "situaciones requieren"} tu atención.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              toggleStats(true);
+              requestAnimationFrame(() =>
+                statsAnchorRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+              );
+            }}
+            className="shrink-0 text-xs font-semibold text-amber-800 underline underline-offset-2 hover:text-amber-900"
+          >
+            Ver detalle
+          </button>
+        </div>
+      ) : null}
 
-      <OrdersOperationalInsights orders={realOrders} automationHandlers={automationHandlers} />
-
-      <OrdersAnalyticsWorkspace orders={realOrders} />
-
-      <div ref={listAnchorRef} className="scroll-mt-4 w-full min-w-0 space-y-3 border-t border-gray-100 pt-5">
+      <div ref={listAnchorRef} className="scroll-mt-4 w-full min-w-0 space-y-3">
       <OrdersWorkspaceHeader
-        orders={orders}
+        orders={datedOrders}
         quickFilter={quickFilter}
         onQuickFilterChange={setQuickFilter}
         q={q}
         onSearchChange={setQ}
         onClearSearch={() => setQ("")}
         shownCount={filtered.length}
+        desde={desde}
+        hasta={hasta}
+        onDesdeChange={setDesde}
+        onHastaChange={setHasta}
+        onClearDates={() => {
+          setDesde("");
+          setHasta("");
+        }}
       />
 
       <OrdersDesktopList
@@ -506,11 +604,48 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
       </div>
       </div>
 
-      <OrdersActivityFeed
-        orders={realOrders}
-        automationHandlers={automationHandlers}
-        variant="compact"
-      />
+      <div ref={statsAnchorRef} className="scroll-mt-4 w-full min-w-0 border-t border-gray-100 pt-5">
+        <button
+          type="button"
+          onClick={() => toggleStats(!statsOpen)}
+          aria-expanded={statsOpen}
+          className="flex w-full items-center justify-between gap-3 rounded-lg border border-gray-100 bg-white px-3 py-2.5 text-left hover:bg-gray-50"
+        >
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold text-gray-900">Estadísticas y sugerencias</span>
+            <span className="block text-[11px] text-gray-500">
+              Requiere atención, estado operativo, analítica de los últimos 7 días y actividad reciente
+            </span>
+          </span>
+          <span className="shrink-0 text-xs font-semibold text-[#c27b3d]">
+            {statsOpen ? "Ocultar" : "Mostrar"}
+          </span>
+        </button>
+
+        {statsOpen ? (
+          <div className="mt-3 flex flex-col gap-5">
+            <OrdersNeedsAttention
+              orders={realOrders}
+              automationHandlers={automationHandlers}
+              onViewOrders={() => {
+                setQuickFilter("ALL");
+                setQ("");
+                scrollToOrdersList();
+              }}
+            />
+
+            <OrdersOperationalInsights orders={realOrders} automationHandlers={automationHandlers} />
+
+            <OrdersAnalyticsWorkspace orders={realOrders} />
+
+            <OrdersActivityFeed
+              orders={realOrders}
+              automationHandlers={automationHandlers}
+              variant="compact"
+            />
+          </div>
+        ) : null}
+      </div>
 
       <OrderDetailDrawer
         order={selectedOrder}
@@ -532,6 +667,46 @@ export default function PhotographerOrdersTable({ orders, photographerId }: Phot
         onClear={clearBulkSelection}
         actions={bulkActions}
       />
+
+      <MandarAlLaboratorioModal open={labOpen} onClose={() => setLabOpen(false)} />
+
+      <AppModal
+        open={exportPending !== null}
+        onClose={() => setExportPending(null)}
+        size="sm"
+        title="¿Cómo querés el ZIP para el laboratorio?"
+        titleId="bulk-export-modal-title"
+        zIndexClass="z-[110]"
+      >
+        <div className="space-y-3 px-5 py-5 sm:px-6">
+          <p className="text-sm text-[#6b7280]">
+            {exportPending?.length ?? 0} pedido{exportPending?.length === 1 ? "" : "s"}. En los dos casos las fotos
+            van en una carpeta por tamaño y acabado.
+          </p>
+          {[
+            {
+              separar: false,
+              titulo: "Solo por tamaño y acabado",
+              detalle: "Todas las fotos del mismo tamaño juntas. Cada archivo empieza con el número de pedido.",
+            },
+            {
+              separar: true,
+              titulo: "Por tamaño y, adentro, por cliente",
+              detalle: "Dentro de cada tamaño, una carpeta con el nombre de cada cliente.",
+            },
+          ].map((op) => (
+            <button
+              key={op.titulo}
+              type="button"
+              onClick={() => startBulkExport(op.separar)}
+              className="w-full rounded-xl border border-[#e5e7eb] px-4 py-3 text-left transition hover:border-[#c27b3d] hover:bg-[#fdf8f3]"
+            >
+              <span className="block text-sm font-semibold text-[#1a1a1a]">{op.titulo}</span>
+              <span className="mt-0.5 block text-xs text-[#6b7280]">{op.detalle}</span>
+            </button>
+          ))}
+        </div>
+      </AppModal>
     </div>
     </OrderVisualProvider>
   );

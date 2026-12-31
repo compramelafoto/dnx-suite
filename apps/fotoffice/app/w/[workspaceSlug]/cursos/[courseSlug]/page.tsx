@@ -8,6 +8,7 @@ import { cargarBeneficiarios, cargarDueno } from "@/lib/course-marketplace/carga
 import { beneficiariosParaMotor, estadoDeVenta } from "@/lib/course-marketplace/beneficiarios";
 import { buscarAcuerdoDeVitrina, ESTADOS_DE_CURSO_PROPIO } from "@/lib/course-marketplace/vitrina";
 import { decidirVenta, montosDeVenta } from "@/lib/course-marketplace/venta";
+import { admiteDescuentoDeSocios } from "@/lib/course-marketplace/reventa";
 import { cobroConRepartoHabilitado } from "@/lib/payments/split-1n";
 import { appUrl as direccionDeLaApp } from "@/lib/app-url";
 import { computeAvailableSpots, getApprovedEnrollmentCountsByInstanceIds } from "@/lib/presential-courses/availability";
@@ -16,6 +17,8 @@ import { RecordedCourseSection } from "@/components/presential-courses/recorded-
 import { CourseHero } from "@/components/presential-courses/course-hero";
 import { bloquesDeVenta } from "@/lib/presential-courses/texto-de-venta";
 import { duracionLegible } from "@/lib/course-classroom/aula";
+import { esCursoGratuito } from "@/lib/courses-video/youtube";
+import { cursoEstrenado, fechaDeEstreno } from "@/lib/course-classroom/access-rules";
 import { montosDeCompraSinReparto } from "@/lib/course-marketplace/compra";
 import { PublicCourseEnrollmentForm } from "@/components/presential-courses/public-course-enrollment-form";
 
@@ -24,7 +27,7 @@ const INCLUDE_CURSO = {
   lessons: {
     where: { videoStatus: "READY" as const },
     orderBy: { sortOrder: "asc" as const },
-    select: { id: true, title: true, description: true, durationSeconds: true, isPreview: true },
+    select: { id: true, title: true, description: true, durationSeconds: true, isPreview: true, thumbnailUrl: true },
   },
 };
 
@@ -96,6 +99,7 @@ export default async function PublicCourseLandingPage({ params }: Props) {
   if (!presentialCourse) notFound();
   const revendido = acuerdo !== null;
   const esCursoGrabado = presentialCourse.deliveryMode === "RECORDED";
+  const gratuito = esCursoGratuito(presentialCourse);
   const appUrl = direccionDeLaApp();
   let cargoServicioBps = 0;
   let aLaVenta = true;
@@ -112,12 +116,14 @@ export default async function PublicCourseLandingPage({ params }: Props) {
       const decision = decidirVenta({
         estado: estadoDeVenta(presentialCourse.workspaceId, registrados),
         revendido,
+        reventaBps: acuerdo?.shareBps ?? null,
         splitHabilitado: cobroConRepartoHabilitado(),
       });
       aLaVenta = decision.tipo !== "PROXIMAMENTE";
       if (acuerdo) {
         cursoDe = duenoDelCurso.nombre;
-        if (acuerdo.memberDiscountBps > 0 && presentialCourse.priceArs) {
+        // Un curso regalado (100%) se cobra sin reparto, al precio de lista: no hay precio para socios.
+        if (acuerdo.memberDiscountBps > 0 && admiteDescuentoDeSocios(acuerdo.shareBps) && presentialCourse.priceArs) {
           const m = montosDeVenta({
             listaArs: presentialCourse.priceArs.toString(),
             comisionPlataformaBps: cargoServicioBps,
@@ -144,19 +150,31 @@ export default async function PublicCourseLandingPage({ params }: Props) {
     .sort((a, b) => a - b)[0];
   const faqItems = Array.isArray(presentialCourse.faqJson) ? presentialCourse.faqJson : [];
 
+  // Antes del estreno se ve la ficha, pero no se compra ni se abre la clase de muestra.
+  const estrenado = cursoEstrenado(presentialCourse.releaseAt, new Date());
   const etiqueta =
-    presentialCourse.status === "UPCOMING" ? "Próximamente" : esCursoGrabado ? "Curso grabado" : "Cursos presenciales";
+    !estrenado && presentialCourse.releaseAt
+      ? `Se estrena el ${fechaDeEstreno(presentialCourse.releaseAt)}`
+      : presentialCourse.status === "UPCOMING"
+      ? "Próximamente"
+      : gratuito
+        ? "Curso gratuito"
+        : esCursoGrabado
+          ? "Curso grabado"
+          : "Cursos presenciales";
   // Para el encabezado con portada: lo mismo que muestra la sección de clases, en grande.
   const segundosTotales = presentialCourse.lessons.reduce((s, c) => s + (c.durationSeconds ?? 0), 0);
   const montosEncabezado =
-    esCursoGrabado && presentialCourse.priceArs
+    esCursoGrabado && !gratuito && presentialCourse.priceArs
       ? montosDeCompraSinReparto({
           listaArs: presentialCourse.priceArs.toString(),
           comisionPlataformaBps: cargoServicioBps,
           owner: dueno,
         })
       : null;
-  const precioEncabezado = montosEncabezado?.ok
+  const precioEncabezado = gratuito
+    ? "Gratis"
+    : montosEncabezado?.ok
     ? formatMoney(Number(montosEncabezado.amountArs), "ARS")
     : esCursoGrabado && presentialCourse.priceArs
       ? formatMoney(Number(presentialCourse.priceArs), "ARS")
@@ -169,7 +187,9 @@ export default async function PublicCourseLandingPage({ params }: Props) {
           ? [{ valor: String(presentialCourse.lessons.length), detalle: presentialCourse.lessons.length === 1 ? "clase grabada" : "clases grabadas" }]
           : []),
         ...(segundosTotales > 0 ? [{ valor: duracionLegible(segundosTotales), detalle: "de video" }] : []),
-        presentialCourse.accessMonths === 0
+        gratuito
+          ? { valor: "Gratis", detalle: "sin registrarte" }
+          : presentialCourse.accessMonths === 0
           ? { valor: "Sin vencimiento", detalle: "lo mirás cuando quieras" }
           : {
               valor: presentialCourse.accessMonths === 1 ? "1 mes" : `${presentialCourse.accessMonths} meses`,
@@ -178,7 +198,7 @@ export default async function PublicCourseLandingPage({ params }: Props) {
       ]
     : [];
   const sePuedeComprar =
-    esCursoGrabado && presentialCourse.status === "PUBLISHED" && aLaVenta && Boolean(presentialCourse.priceArs);
+    esCursoGrabado && !gratuito && presentialCourse.status === "PUBLISHED" && estrenado && aLaVenta && Boolean(presentialCourse.priceArs);
 
   return (
     <main className="max-w-5xl mx-auto px-4 md:px-8 py-12 md:py-16 space-y-10">
@@ -257,7 +277,7 @@ export default async function PublicCourseLandingPage({ params }: Props) {
           appUrl={appUrl}
           precioArs={presentialCourse.priceArs?.toString() ?? null}
           accessMonths={presentialCourse.accessMonths}
-          publicado={presentialCourse.status === "PUBLISHED"}
+          publicado={presentialCourse.status === "PUBLISHED" && estrenado}
           clases={presentialCourse.lessons}
           gratisParaSocios={presentialCourse.freeForMembers && !revendido ? { institucion: branding.commercialName } : null}
           cargoServicioBps={cargoServicioBps}
@@ -265,6 +285,7 @@ export default async function PublicCourseLandingPage({ params }: Props) {
           dueno={dueno}
           precioSocios={precioSocios}
           cursoDe={cursoDe}
+          gratuito={gratuito}
         />
       ) : (
       <section className="fo-card space-y-4">

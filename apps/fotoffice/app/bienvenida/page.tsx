@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { requireAuth } from "@/lib/auth";
+import { destinoDelEstudianteDocente } from "@/lib/portal/destination";
+import { resolveFotofficeUserKind } from "@/lib/portal/user-kind";
 import { findClaimableMembership } from "@/lib/portal/claim";
 import { listUserProfiles } from "@/lib/portal/profiles";
 import { resolveWelcomeAccess } from "@/lib/entrada/welcome-access";
@@ -25,6 +27,10 @@ export const dynamic = "force-dynamic";
  */
 export default async function BienvenidaPage() {
   const user = await requireAuth();
+
+  // Un estudiante del registro docente (menor) nunca ve «crear mi institución».
+  const destinoEstudiante = destinoDelEstudianteDocente(await resolveFotofficeUserKind(user.id));
+  if (destinoEstudiante) redirect(destinoEstudiante);
 
   const [profiles, claimable] = await Promise.all([
     listUserProfiles(user.id),

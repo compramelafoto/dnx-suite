@@ -9,6 +9,7 @@ export const ORDEN_SECCIONES: readonly Instructivo["seccion"][] = [
   "Digitalización",
   "Stock",
   "Clientes y pedidos",
+  "Ventas",
   "Galerías",
   "Socios",
   "Cuotas",
@@ -17,15 +18,24 @@ export const ORDEN_SECCIONES: readonly Instructivo["seccion"][] = [
   "Actividades",
 ];
 
+/** Las guías comunes son de todos; las propias de un estudio, sólo de ese estudio (ni un administrador de otro). */
+export function esDelWorkspace(guia: Instructivo, workspaceId: string | null): boolean {
+  return !guia.soloWorkspaceId || guia.soloWorkspaceId === workspaceId;
+}
+
 /** Las guías que tiene sentido mostrarle a alguien: las de los módulos que puede ver. */
 export function instructivosVisibles(
   todos: readonly Instructivo[],
   levels: ModuleLevels,
   administra = false,
+  acciones: readonly string[] = [],
+  workspaceId: string | null = null,
 ): Instructivo[] {
   return todos.filter(
     (g) =>
+      esDelWorkspace(g, workspaceId) &&
       (!g.soloAdministracion || administra) &&
+      (!g.accion || administra || acciones.includes(g.accion)) &&
       (!g.moduleKey || hasLevel(levels[g.moduleKey] ?? "NONE", "VIEW")),
   );
 }

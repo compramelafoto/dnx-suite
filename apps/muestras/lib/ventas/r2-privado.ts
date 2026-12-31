@@ -1,5 +1,5 @@
 import "server-only";
-import { DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { credencialesDeVentas } from "./config";
 
@@ -9,11 +9,13 @@ import { credencialesDeVentas } from "./config";
  * (`MUESTRAS_R2_PRIVATE_BUCKET`). Se lee y se escribe sólo desde el servidor y se entrega por rutas
  * que validan el permiso: nada de acá tiene URL pública.
  *
- * Claves permitidas: `originales/<userId>/<id>`, `firmas/<userId>.png`, `ventas/<orderId>/…`.
+ * Claves permitidas: `originales/<userId>/<id>`, `firmas/<userId>.png`, `ventas/<orderId>/…` y,
+ * fuera de la venta, `originales-expositores/<activityId>/<exhibitorWorkId>` (el archivo en alta que
+ * sube quien expone para imprimir; `lib/expositores/original.ts`).
  */
 export const SUBIDA_VENCE_SEG = 10 * 60;
 
-const CLAVE_RE = /^(originales|firmas|ventas)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+const CLAVE_RE = /^(originales|firmas|ventas|originales-expositores)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 
 export function claveDelBucketPrivado(clave: string): boolean {
   return CLAVE_RE.test(clave) && !clave.split("/").some((parte) => parte === "." || parte === "..");
@@ -122,6 +124,62 @@ export async function existePrivado(clave: string): Promise<{ bytes: number; con
     if (noExiste(err)) return null;
     throw err;
   }
+}
+
+/** Como `existePrivado`, con la metadata del objeto (`x-amz-meta-*`, en minúsculas). */
+export async function cabeceraPrivado(clave: string): Promise<{ bytes: number; contentType: string | null; metadata: Record<string, string> } | null> {
+  exigirClave(clave);
+  const c = config();
+  try {
+    const r = await s3(c).send(new HeadObjectCommand({ Bucket: c.bucket, Key: clave }));
+    return { bytes: r.ContentLength ?? 0, contentType: r.ContentType ?? null, metadata: r.Metadata ?? {} };
+  } catch (err) {
+    if (noExiste(err)) return null;
+    throw err;
+  }
+}
+
+/** Los primeros `n` bytes del objeto (para reconocer el formato por su firma), o `null`. */
+export async function leerInicioPrivado(clave: string, n = 16): Promise<Uint8Array | null> {
+  exigirClave(clave);
+  const c = config();
+  try {
+    const r = await s3(c).send(new GetObjectCommand({ Bucket: c.bucket, Key: clave, Range: `bytes=0-${n - 1}` }));
+    if (!r.Body) return null;
+    return (await r.Body.transformToByteArray()).slice(0, n);
+  } catch (err) {
+    if (!noExiste(err)) console.error("[muestras] R2 privado, inicio:", err instanceof Error ? err.message : String(err));
+    return null;
+  }
+}
+
+/**
+ * Copia dentro del bucket (sin pasar por la función) con tipo y metadata nuevos. Lanza si falla.
+ */
+export async function copiarPrivado(origen: string, destino: string, { contentType, metadata }: { contentType: string; metadata: Record<string, string> }): Promise<void> {
+  exigirClave(origen);
+  exigirClave(destino);
+  const c = config();
+  await s3(c).send(
+    new CopyObjectCommand({
+      Bucket: c.bucket, Key: destino, CopySource: `${c.bucket}/${origen}`,
+      MetadataDirective: "REPLACE", ContentType: contentType, Metadata: metadata, CacheControl: "private, no-store",
+    }),
+  );
+}
+
+/**
+ * URL firmada de vida corta para bajar un objeto, con el nombre y el tipo que ve el navegador.
+ * Sólo después de validar el permiso: quien tiene la URL baja el archivo hasta que vence.
+ */
+export async function urlDeDescargaPrivada(clave: string, { contentDisposition, contentType, venceSeg = 5 * 60 }: { contentDisposition: string; contentType?: string; venceSeg?: number }): Promise<string> {
+  exigirClave(clave);
+  const c = config();
+  return getSignedUrl(
+    s3(c),
+    new GetObjectCommand({ Bucket: c.bucket, Key: clave, ResponseContentDisposition: contentDisposition, ...(contentType ? { ResponseContentType: contentType } : {}) }),
+    { expiresIn: venceSeg },
+  );
 }
 
 /** Lanza si falla: quien llama decide si es a mejor esfuerzo. */

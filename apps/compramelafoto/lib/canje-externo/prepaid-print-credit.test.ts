@@ -130,3 +130,47 @@ describe("applyPrepaidPrintCredit", () => {
     assert.equal(normalizePrintSize(null), "");
   });
 });
+
+describe("applyPrepaidPrintCredit con todas las digitales de regalo", () => {
+  function soloDigitales(n: number, precio = 5000) {
+    const items: CreditInputItem[] = [];
+    const lines: CheckoutTotals["items"] = [];
+    for (let i = 0; i < n; i++) {
+      items.push({ fileKey: `photo:${200 + i}` });
+      lines.push({
+        inputIndex: i,
+        component: "DIGITAL",
+        quantity: 1,
+        unitPriceCents: precio,
+        subtotalCents: precio,
+        basePriceCents: precio,
+        pricingMode: "FIXED_MARKUP_TABLE",
+      });
+    }
+    const total = precio * n;
+    const totals: CheckoutTotals = {
+      displayTotalCents: total,
+      mpTotalCents: total,
+      marketplaceFeeCents: 750 * n,
+      components: [{ component: "DIGITAL", displayTotalCents: total, mpTotalCents: total, marketplaceFeeCents: 750 * n }],
+      items: lines,
+      snapshot: { marketplaceFeePercent: 15, extensionSurchargeCents: 0, items: lines },
+    };
+    return { items, totals };
+  }
+  const REGALO = { printUnits: 0, size: "DIGITAL", includesDigital: false, allDigital: true };
+
+  it("deja en $0 todas las digitales, sin tope de cantidad", () => {
+    const { items, totals } = soloDigitales(37);
+    const r = applyPrepaidPrintCredit(totals, items, REGALO);
+    assert.equal(r.totals.displayTotalCents, 0);
+    assert.equal(r.totals.marketplaceFeeCents, 0);
+    assert.equal(r.discountArs, 37 * 5000);
+  });
+
+  it("sin allDigital, las digitales sueltas se siguen cobrando", () => {
+    const { items, totals } = soloDigitales(2);
+    const r = applyPrepaidPrintCredit(totals, items, { ...REGALO, allDigital: false });
+    assert.equal(r.totals.displayTotalCents, 10000);
+  });
+});

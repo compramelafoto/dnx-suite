@@ -4,21 +4,25 @@ import assert from "node:assert/strict";
 import {
   PASOS_EMBUDO,
   INFO_PASOS,
+  conAvisoDeRetiro,
   contarPorPaso,
   disenosParaRevisar,
   esPasoEmbudo,
+  pasoDeCopias,
   pasoDeDiseno,
   pasoDeEstadoDiseno,
   pasoDeItemTienda,
   pasoMasAtrasado,
+  pedidosParaMandar,
   packsPendientesPorAlbum,
+  separarPorCanjear,
   textoCurso,
   ubicarPedido,
 } from "./embudo-pedidos-escolares";
 
 describe("pasos del embudo", () => {
-  it("son siete, numerados en orden", () => {
-    assert.equal(PASOS_EMBUDO.length, 7);
+  it("son ocho, numerados en orden", () => {
+    assert.equal(PASOS_EMBUDO.length, 8);
     PASOS_EMBUDO.forEach((p, i) => assert.equal(INFO_PASOS[p].numero, i + 1));
   });
 
@@ -128,6 +132,54 @@ describe("ubicar un pedido", () => {
     assert.equal(ubicarPedido({ kind: "TIENDA_ESCOLAR", orderStatus: "PAID_HELD", items: [] }), "POR_CANJEAR");
   });
 
+  it("tienda escolar con el pack ya canjeado: sale de «Por canjear» aunque el ítem no avance", () => {
+    // Canje sin librito (p. ej. «Misma foto para todos» con una copia 15x21): el ítem queda en
+    // APPROVED_BY_MATCH, pero ya no hay nada para elegir.
+    const items = [{ status: "APPROVED_BY_MATCH", diseno: null }];
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: null },
+      }),
+      "PARA_IMPRIMIR",
+    );
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: { sentToPrintAt: "2026-12-03" } },
+      }),
+      "EN_IMPRENTA",
+    );
+    // Sólo digitales: la familia ya lo descargó.
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items,
+        canje: { disenos: [], tieneCopiasFisicas: false, copias: null },
+      }),
+      "ENTREGADO",
+    );
+    // Sin canje sigue esperando que alguien elija.
+    assert.equal(ubicarPedido({ kind: "TIENDA_ESCOLAR", orderStatus: "PAID_HELD", items }), "POR_CANJEAR");
+  });
+
+  it("tienda escolar canjeada: si el ítem ya avanzó, manda el ítem", () => {
+    assert.equal(
+      ubicarPedido({
+        kind: "TIENDA_ESCOLAR",
+        orderStatus: "PAID_HELD",
+        items: [{ status: "READY_TO_DESIGN", diseno: { status: "PENDING_PHOTOGRAPHER_APPROVAL" } }],
+        canje: { disenos: [], tieneCopiasFisicas: true, copias: null },
+      }),
+      "REVISAR_DISENO",
+    );
+  });
+
   it("pack externo sin canje: por canjear", () => {
     assert.equal(
       ubicarPedido({ kind: "PACK_EXTERNO", canjeado: false, disenos: [], tieneCopiasFisicas: false }),
@@ -167,6 +219,28 @@ describe("ubicar un pedido", () => {
     );
   });
 
+  it("pack externo de sólo copias: avanza con las fechas de sus copias", () => {
+    const pedido = (copias: Parameters<typeof pasoDeCopias>[0]) =>
+      ubicarPedido({ kind: "PACK_EXTERNO", canjeado: true, disenos: [], tieneCopiasFisicas: true, copias });
+    assert.equal(pedido(null), "PARA_IMPRIMIR");
+    assert.equal(pedido({ sentToPrintAt: new Date() }), "EN_IMPRENTA");
+    assert.equal(pedido({ sentToPrintAt: new Date(), printedAt: new Date() }), "PARA_ENTREGAR");
+    assert.equal(pedido({ sentToPrintAt: new Date(), printedAt: new Date(), deliveredAt: new Date() }), "ENTREGADO");
+  });
+
+  it("pack externo con librito: las fechas de copias no cuentan, manda el librito", () => {
+    assert.equal(
+      ubicarPedido({
+        kind: "PACK_EXTERNO",
+        canjeado: true,
+        disenos: [{ status: "EXPORTED" }],
+        tieneCopiasFisicas: true,
+        copias: { sentToPrintAt: new Date(), printedAt: new Date(), deliveredAt: new Date() },
+      }),
+      "PARA_IMPRIMIR",
+    );
+  });
+
   it("pack externo con fechas de la tanda 2", () => {
     assert.equal(
       ubicarPedido({
@@ -177,6 +251,23 @@ describe("ubicar un pedido", () => {
       }),
       "EN_IMPRENTA",
     );
+  });
+});
+
+describe("listo para retirar", () => {
+  it("es el paso entre «Para entregar» y «Entregado»", () => {
+    const i = PASOS_EMBUDO.indexOf("LISTO_PARA_RETIRAR");
+    assert.equal(PASOS_EMBUDO[i - 1], "PARA_ENTREGAR");
+    assert.equal(PASOS_EMBUDO[i + 1], "ENTREGADO");
+  });
+
+  it("sólo un pedido «Para entregar» con aviso pasa a «Listo para retirar»", () => {
+    assert.equal(conAvisoDeRetiro("PARA_ENTREGAR", true), "LISTO_PARA_RETIRAR");
+    assert.equal(conAvisoDeRetiro("PARA_ENTREGAR", false), "PARA_ENTREGAR");
+    // Ya entregado, o vuelto a imprenta: el aviso viejo no lo mueve.
+    assert.equal(conAvisoDeRetiro("ENTREGADO", true), "ENTREGADO");
+    assert.equal(conAvisoDeRetiro("EN_IMPRENTA", true), "EN_IMPRENTA");
+    assert.equal(conAvisoDeRetiro("CANCELADO", true), "CANCELADO");
   });
 });
 
@@ -236,7 +327,68 @@ describe("packsPendientesPorAlbum (aviso a un curso)", () => {
       ],
     );
   });
+  it("incluye los packs pagados en la web, con el id del pack y no el de la pre-compra (álbum 1901)", () => {
+    const web = (id: number, packOrderIds: number[], extra: Record<string, unknown> = {}) => ({
+      id,
+      kind: "TIENDA_ESCOLAR",
+      isDemo: false,
+      packOrderIds,
+      album: { id: 1901 },
+      eligeQuien: "FAMILIA" as const,
+      ...extra,
+    });
+    const r = packsPendientesPorAlbum([
+      web(883, [8633]),
+      web(884, [8634, 8635]),
+      web(885, [8636], { redemptionOrderId: 9000 }),
+      web(886, [8637], { eligeQuien: "FOTOGRAFO" }),
+      web(887, []),
+      { ...pack(8700, 1901), packOrderIds: [8700] },
+    ]);
+    assert.deepEqual([...r.entries()], [[1901, [8633, 8634, 8635, 8700]]]);
+  });
   it("lista vacía → nada que avisar", () => {
     assert.equal(packsPendientesPorAlbum([]).size, 0);
+  });
+});
+
+describe("separarPorCanjear (quién elige las fotos)", () => {
+  const fila = (id: number, paso: string, eligeQuien?: "FAMILIA" | "FOTOGRAFO" | null) => ({ id, paso, eligeQuien });
+
+  it("reparte los pedidos por canjear entre la familia y el fotógrafo", () => {
+    const r = separarPorCanjear([fila(1, "POR_CANJEAR", "FAMILIA"), fila(2, "POR_CANJEAR", "FOTOGRAFO")]);
+    assert.deepEqual(r.familia.map((f) => f.id), [1]);
+    assert.deepEqual(r.fotografo.map((f) => f.id), [2]);
+  });
+
+  it("ignora los que ya no están por canjear", () => {
+    const r = separarPorCanjear([fila(1, "REVISAR_DISENO", "FOTOGRAFO"), fila(2, "ENTREGADO", null)]);
+    assert.equal(r.familia.length + r.fotografo.length, 0);
+  });
+
+  it("sin dato de quién elige, le toca a la familia", () => {
+    const r = separarPorCanjear([fila(1, "POR_CANJEAR"), fila(2, "POR_CANJEAR", null)]);
+    assert.deepEqual(r.familia.map((f) => f.id), [1, 2]);
+  });
+});
+
+describe("packsPendientesPorAlbum no avisa a quien no elige", () => {
+  it("deja afuera los packs que elige el fotógrafo", () => {
+    const filas = [
+      { id: 1, kind: "PACK_EXTERNO", isDemo: false, redemptionOrderId: null, album: { id: 7 }, eligeQuien: "FOTOGRAFO" as const },
+      { id: 2, kind: "PACK_EXTERNO", isDemo: false, redemptionOrderId: null, album: { id: 7 }, eligeQuien: "FAMILIA" as const },
+    ];
+    assert.deepEqual(packsPendientesPorAlbum(filas).get(7), [2]);
+  });
+});
+
+describe("pedidos para mandar al laboratorio", () => {
+  const real = { id: 1 };
+  const prueba = { id: 2, isDemo: true };
+  it("sin marcar nada van todos menos los de prueba", () => {
+    assert.deepEqual(pedidosParaMandar([], [real, prueba]), [real]);
+  });
+  it("uno de prueba marcado a mano sí va", () => {
+    assert.deepEqual(pedidosParaMandar([prueba], [real, prueba]), [prueba]);
   });
 });

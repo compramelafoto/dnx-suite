@@ -1,6 +1,7 @@
 import type { OrderFulfillmentKind } from "@/lib/order-fulfillment";
 import type { EventOrganizerSaleBreakdown } from "@/lib/event-organizer-commission-display";
 import { isPreventaUxV2EnabledClient } from "@/lib/preventa-canjeable/preventa-ux-v2-feature-flag";
+import { formatMoney } from "@/lib/international/money";
 
 export type PhotographerOrderRow = {
   id: number;
@@ -21,6 +22,8 @@ export type PhotographerOrderRow = {
   orderType?: string;
   /** OrderOrigin de Prisma — PREVENTA_PACK, PACK_REDEMPTION, STANDARD_CHECKOUT */
   origin?: string | null;
+  /** CheckoutPaymentSource de Prisma — PREPAID_PACK = lo cubrió un pack o combo (canje). */
+  checkoutPaymentSource?: string | null;
   source?: "PRINT_ORDER" | "ALBUM_ORDER";
   fulfillmentKind?: OrderFulfillmentKind;
   hasDigitalItems?: boolean;
@@ -32,10 +35,21 @@ export type PhotographerOrderRow = {
   downloadLinkViewedAt?: string | null;
   _dataProtected?: boolean;
   photographerInstagram?: string | null;
+  /** Nombre de su agencia, si tiene: cambia el mensaje de WhatsApp al comprador. */
+  agencyName?: string | null;
   photographerReceivedAmount?: number;
   clientPaidAmount?: number;
   eventOrganizerSale?: EventOrganizerSaleBreakdown | null;
   albumEventId?: number | null;
+  /** Álbum del pedido (null en impresiones directas). */
+  albumId?: number | null;
+  albumTitle?: string | null;
+  /** true si el álbum sigue publicado; false si venció o se borró (historial); null sin álbum. */
+  albumActive?: boolean | null;
+  /** Comisión de la plataforma retenida en el pedido (pesos). No incluye recargos de Mercado Pago. */
+  platformFeeAmount?: number;
+  /** Lo que le queda al fotógrafo (pesos): total − comisión − organizador. No descuenta Mercado Pago. */
+  netAmount?: number;
   /**
    * Canje de prueba del fotógrafo ("Probar como cliente"): se lista con la etiqueta DEMO, en $0,
    * y queda fuera de totales, indicadores y acciones de cobro.
@@ -221,6 +235,40 @@ export function matchesQuickFilter(o: PhotographerOrderRow, quick: OrdersQuickFi
   return true;
 }
 
+const AR_DAY_FORMAT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** Día del pedido en hora argentina, como "AAAA-MM-DD" (mismo formato que un <input type="date">). */
+export function orderDayKey(o: Pick<PhotographerOrderRow, "createdAtIso">): string | null {
+  if (!o.createdAtIso) return null;
+  const d = new Date(o.createdAtIso);
+  if (Number.isNaN(d.getTime())) return null;
+  return AR_DAY_FORMAT.format(d);
+}
+
+/**
+ * Deja sólo los pedidos hechos entre `desde` y `hasta` (ambos incluidos, "AAAA-MM-DD", hora argentina).
+ * Vacío = sin límite de ese lado.
+ */
+export function filterOrdersByDateRange(
+  orders: PhotographerOrderRow[],
+  desde: string,
+  hasta: string
+): PhotographerOrderRow[] {
+  if (!desde && !hasta) return orders;
+  return orders.filter((o) => {
+    const day = orderDayKey(o);
+    if (!day) return false;
+    if (desde && day < desde) return false;
+    if (hasta && day > hasta) return false;
+    return true;
+  });
+}
+
 export function filterOrders(
   orders: PhotographerOrderRow[],
   quickFilter: OrdersQuickFilter,
@@ -347,4 +395,11 @@ export function getPickupLabel(pickupBy: string): string {
   if (pickupBy === "PHOTOGRAPHER") return "Retira fotógrafo";
   if (pickupBy === "DIGITAL") return "Entrega digital";
   return "Retira cliente";
+}
+
+/** Monto de un pedido en su moneda (los de otros países vienen en centavos de su moneda). */
+export function formatOrderMoney(amount: number, currency: string | null | undefined): string {
+  const cur = currency && currency.trim() !== "" ? currency : "ARS";
+  if (cur === "ARS") return `ARS ${amount.toLocaleString("es-AR")}`;
+  return formatMoney(amount, cur);
 }

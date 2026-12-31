@@ -298,7 +298,8 @@ export function Pos({
   } | null>(null);
   // Pedido para retirar (cuando el ticket tiene trabajos con proceso).
   const [entregaElegida, setEntregaElegida] = useState<string | null>(null);
-  const [conSena, setConSena] = useState(true);
+  // Cómo paga el pedido: deja seña, paga todo, o no deja nada (queda presupuestado y paga al retirar).
+  const [pagoPedido, setPagoPedido] = useState<"SENA" | "TOTAL" | "NADA">("SENA");
   const [senaText, setSenaText] = useState("");
   const claveCobroRef = useRef<string | null>(null);
   // Pedidos abiertos del cliente elegido: para cobrar el saldo cuando viene a retirar.
@@ -837,7 +838,7 @@ export function Pos({
     setEditandoPrecio(null);
     setCliente(null);
     setEntregaElegida(null);
-    setConSena(true);
+    setPagoPedido("SENA");
     setSenaText("");
     setPagoVerificado(null);
     setPagoQr(null);
@@ -866,7 +867,8 @@ export function Pos({
     );
     const entrega = entregaElegida ?? sugerirEntrega(hoyEnArgentina(), plazo);
     const senaTipeada = parseArsToMinor(senaText);
-    const sena = conSena ? Math.min(senaTipeada ?? senaSugerida(totalPedido), totalPedido) : null;
+    const sena =
+      pagoPedido === "NADA" ? 0 : pagoPedido === "SENA" ? Math.min(senaTipeada ?? senaSugerida(totalPedido), totalPedido) : null;
     return {
       hay: filas.length > 0,
       filas: filas.length,
@@ -874,6 +876,8 @@ export function Pos({
       totalVenta,
       entrega,
       sena,
+      // La seña tipeada pasa el total del pedido: casi siempre falta marcar «Seña» en otro renglón.
+      senaExcede: pagoPedido === "SENA" && senaTipeada !== null && senaTipeada > totalPedido,
       aCobrar: filas.length > 0 ? aCobrarAhora(totalVenta, totalPedido, sena) : totals.totalMinor,
     };
   }
@@ -889,11 +893,6 @@ export function Pos({
     }
     if (pedido.hay && !cliente) {
       setError("Elegí el cliente: hay trabajos que quedan como pedido para retirar.");
-      return;
-    }
-    // Etapa 1: el cobro con pedido no ata preparaciones; se cobran en un ticket aparte.
-    if (pedido.hay && rows.some((r) => preparaciones[r.key])) {
-      setError("Las fotos preparadas se cobran solas: sacá los trabajos de pedido a otro ticket.");
       return;
     }
     // Pagado con el QR del mostrador: la order viaja y el servidor la vuelve a leer en Mercado Pago.
@@ -959,6 +958,8 @@ export function Pos({
             paraRetirar: !tieneProceso(r) && paraRetirar[r.key] === true,
             fotolibro: fotolibros[r.key] ? { ...fotolibros[r.key], url: undefined } : undefined,
             ...(labVigente && keysLab.has(r.key) ? { paraLaboratorio: true } : {}),
+            // La foto preparada viaja con su renglón: a la venta o al trabajo del pedido.
+            preparacionId: preparaciones[r.key] ?? null,
           })),
           discountMinor,
           paymentMethod,
@@ -1303,7 +1304,7 @@ export function Pos({
                     <span className="line-clamp-2 text-[13px] font-medium leading-snug text-[var(--fo-text)]">{p.name}</span>
                     {codigo || p.variants.length > 0 || sinStock ? (
                       <span className="block truncate text-[11px] text-[var(--fo-muted)]">
-                        {[codigo, p.variants.length > 0 ? `${p.variants.length} talles` : null].filter(Boolean).join(" · ")}
+                        {[codigo, p.variants.length > 0 ? `${p.variants.length} ${p.variants.length === 1 ? "opción" : "opciones"}` : null].filter(Boolean).join(" · ")}
                         {sinStock ? <span className="font-semibold text-[var(--fo-danger)]"> Sin existencia</span> : null}
                       </span>
                     ) : null}
@@ -1733,19 +1734,22 @@ export function Pos({
                   aria-label="Fecha de entrega"
                 />
               </label>
-              <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Cómo paga el pedido">
-                {[
-                  { v: true, t: "Deja seña" },
-                  { v: false, t: "Paga todo" },
-                ].map((o) => (
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Cómo paga el pedido">
+                {(
+                  [
+                    { v: "SENA", t: "Deja seña" },
+                    { v: "TOTAL", t: "Paga todo" },
+                    { v: "NADA", t: "Sin seña" },
+                  ] as const
+                ).map((o) => (
                   <button
                     key={o.t}
                     type="button"
                     role="radio"
-                    aria-checked={conSena === o.v}
-                    onClick={() => setConSena(o.v)}
+                    aria-checked={pagoPedido === o.v}
+                    onClick={() => setPagoPedido(o.v)}
                     className={`rounded-[var(--fo-radius-sm)] border px-2 py-1.5 text-xs font-medium ${
-                      conSena === o.v
+                      pagoPedido === o.v
                         ? "border-[var(--fo-accent)] bg-[var(--fo-accent-muted)] text-[var(--fo-text)]"
                         : "border-[var(--fo-border)] bg-[var(--fo-bg-elevated)] text-[var(--fo-muted)]"
                     }`}
@@ -1754,7 +1758,7 @@ export function Pos({
                   </button>
                 ))}
               </div>
-              {conSena ? (
+              {pagoPedido === "SENA" ? (
                 <label className="flex items-center justify-between gap-2 text-sm">
                   <span className="text-[var(--fo-muted)]">Seña</span>
                   <InputMoneda
@@ -1767,6 +1771,12 @@ export function Pos({
                   />
                 </label>
               ) : null}
+              {pagoPedido === "NADA" ? (
+                <p className="text-xs text-[var(--fo-muted)]">
+                  Queda presupuestado en <strong className="text-[var(--fo-text)]">{formatMinorArs(pedido.totalPedido)}</strong>: no deja nada ahora y paga todo
+                  al retirar. No se puede entregar hasta cobrarlo.
+                </p>
+              ) : null}
               <p className="text-xs text-[var(--fo-muted)]">
                 Se cobra ahora <strong className="text-[var(--fo-text)]">{formatMinorArs(pedido.aCobrar)}</strong>
                 {pedido.sena !== null && pedido.totalPedido - pedido.sena > 0 ? (
@@ -1775,6 +1785,17 @@ export function Pos({
                   </>
                 ) : null}
               </p>
+              {pedido.totalVenta > 0 ? (
+                <p className="text-xs text-[var(--fo-muted)]">
+                  Incluye {formatMinorArs(pedido.totalVenta)} de lo que se lleva hoy (renglones sin «Seña»), que se cobra entero.
+                </p>
+              ) : null}
+              {pedido.senaExcede ? (
+                <p className="text-xs font-medium text-[var(--fo-warning)]">
+                  La seña no puede pasar el total del pedido ({formatMinorArs(pedido.totalPedido)}). Si el cliente retira después otro
+                  producto, tocá «Seña» en su renglón para sumarlo al pedido.
+                </p>
+              ) : null}
               {!cliente ? <p className="text-xs font-medium text-[var(--fo-warning)]">Elegí el cliente para poder cobrar.</p> : null}
             </div>
           ) : null}
@@ -1940,8 +1961,11 @@ export function Pos({
                   <>
                     <p className="font-semibold text-[var(--fo-success)]">Pedido {ultimaVenta.pedido.numero} creado</p>
                     <p className="text-[var(--fo-text)]">
-                      Cobrado {formatMinorArs(ultimaVenta.pedido.cobradoMinor)}
-                      {ultimaVenta.pedido.saldoMinor > 0 ? ` · queda ${formatMinorArs(ultimaVenta.pedido.saldoMinor)} al retirar` : " · pagado"}
+                      {ultimaVenta.pedido.cobradoMinor === 0 && ultimaVenta.pedido.saldoMinor > 0
+                        ? `Sin seña · paga ${formatMinorArs(ultimaVenta.pedido.saldoMinor)} al retirar`
+                        : `Cobrado ${formatMinorArs(ultimaVenta.pedido.cobradoMinor)}${
+                            ultimaVenta.pedido.saldoMinor > 0 ? ` · queda ${formatMinorArs(ultimaVenta.pedido.saldoMinor)} al retirar` : " · pagado"
+                          }`}
                     </p>
                     {ultimaVenta.saleNumber !== null ? <p className="text-[var(--fo-text)]">Y la venta #{ultimaVenta.saleNumber}.</p> : null}
                     {ultimaVenta.pedido.aviso ? <p className="text-[var(--fo-warning)]">{ultimaVenta.pedido.aviso}</p> : null}
@@ -1993,8 +2017,12 @@ export function Pos({
               ? "Cobrando…"
               : rows.length === 0
                 ? "Cobrar"
-                : pedido.hay && pedido.sena !== null && pedido.sena < pedido.totalPedido
-                  ? `Cobrar seña ${formatMinorArs(pedido.aCobrar)}`
+                : pedido.hay && pedido.aCobrar === 0
+                  ? "Tomar pedido sin cobrar"
+                  : pedido.hay && pedido.sena === 0
+                    ? `Cobrar ${formatMinorArs(pedido.aCobrar)} · pedido sin seña`
+                    : pedido.hay && pedido.sena !== null && pedido.sena < pedido.totalPedido
+                      ? `Cobrar seña ${formatMinorArs(pedido.aCobrar)}`
                   : `Cobrar ${formatMinorArs(pedido.aCobrar)}`}
           </button>
         </div>
@@ -2106,7 +2134,7 @@ function DatosParaTransferir({ datos, totalMinor }: { datos: DatosTransferencia;
   if (!datos.alias && !datos.cbuCvu) {
     return (
       <p className="rounded-[var(--fo-radius-sm)] border border-dashed border-[var(--fo-border)] p-3 text-sm text-[var(--fo-muted)]">
-        Todavía no cargaste el alias ni el CVU del negocio. Se cargan en Configuración → Presupuestos, en
+        Todavía no cargaste el alias ni el CVU del negocio. Se cargan en Configuración → Cotizaciones, en
         «Datos para transferir».
       </p>
     );
@@ -2168,14 +2196,14 @@ function SelectorDeTalle({
   return (
     <div
       role="dialog"
-      aria-label={`Elegí el talle de ${product.name}`}
+      aria-label={`Elegí la opción de ${product.name}`}
       className="fo-card space-y-3 border-2 border-[var(--fo-accent)] p-4"
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancelar();
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-[var(--fo-text)]">Elegí el talle de {product.name}</p>
+        <p className="text-sm font-semibold text-[var(--fo-text)]">Elegí la opción de {product.name}</p>
         <button type="button" onClick={onCancelar} className="fo-btn fo-btn-ghost text-xs">
           Cancelar
         </button>

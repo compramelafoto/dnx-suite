@@ -106,11 +106,14 @@ describe("resolución de rol de workspace — menú y páginas leen lo mismo", (
     // mismos roles (`isFullAccessRole`) deciden las pantallas de plata que no se delegan (Cobros,
     // `requiresFullAccess`), que se pasan como `fullAccess` del acceso a submódulos.
     const usos = navSrc.match(/\bcanManageWorkspaceSettings\b/g) ?? [];
-    assert.match(navSrc, /const institucion: Item\[\] = canManageWorkspaceSettings/);
+    // La sección Institución sale de `lib/shell/items-institucion.ts`, y en el espacio solo
+    // docente se reduce a un «Configuración» con la misma condición.
+    assert.match(navSrc, /itemsInstitucion\(\{ puedeConfigurar: canManageWorkspaceSettings, levels \}\)/);
+    assert.match(navSrc, /const configuracionDocente: Item\[\] = canManageWorkspaceSettings/);
     assert.match(navSrc, /ve\(COURSES_SALES_MODULE_KEY\) && canManageWorkspaceSettings/);
     assert.match(navSrc, /canManageWorkspaceSettings\s*\?\s*\[\{ href: "\/website\/dominio"/);
     assert.match(navSrc, /fullAccess: canManageWorkspaceSettings \}/);
-    assert.equal(usos.length, 6, "canManageWorkspaceSettings se usa en el menú fuera de Configuración");
+    assert.equal(usos.length, 7, "canManageWorkspaceSettings se usa en el menú fuera de Configuración");
   });
 
   it("el inicio arma los números y las tarjetas por nivel, no por rol", () => {
@@ -196,6 +199,10 @@ describe("nadie fuera de Configuración decide el acceso por el rol crudo", () =
     { patron: /^app\/actions\/settings\.ts$/, razon: "ajustes del workspace y de venta de cursos" },
     { patron: /^app\/actions\/website-domain\.ts$/, razon: "el dominio propio es un dato de la institución" },
     { patron: /^components\/shell\/admin-shell\.tsx$/, razon: "sólo la sección Institución del menú" },
+    {
+      patron: /^app\/\(shell\)\/registro-docente\/configuracion\/page\.tsx$/,
+      razon: "la Configuración del espacio solo docente: las mismas pantallas que la sección Institución",
+    },
     {
       patron: /^lib\/website\/identity-access\.ts$/,
       razon: "logo y favicon son la identidad de la institución (Datos de la institución), no del sitio",

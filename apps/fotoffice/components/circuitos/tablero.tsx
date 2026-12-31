@@ -6,11 +6,13 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTran
 import { AlarmClock, Archive, CircleX, Inbox, LayoutGrid, List, Trophy } from "lucide-react";
 import { cerrarAction, moverAction } from "@/app/actions/circuitos";
 import { ETIQUETA_SALIDA } from "@/lib/circuitos/constantes";
+import { confirmarListo } from "@/lib/proyectos/confirmar-listo";
 import { formatoPesos } from "@/lib/consultas/valor";
-import { clasePuntoDeEtapa, porcentajeDe, resumenDeColumnas } from "@/lib/circuitos/tablero-vista";
+import { clasePuntoDeEtapa, hrefDelTablero, porcentajeDe, resumenDeColumnas, type FiltrosDelTablero } from "@/lib/circuitos/tablero-vista";
 import type { Tablero as DatosTablero, TarjetaVista } from "@/lib/circuitos/tablero";
 import { AltaRapida } from "@/components/consultas/alta-rapida";
 import { DialogoGanada } from "./dialogo-ganada";
+import { DialogoNotas } from "./dialogo-notas";
 import { DialogoPerdida } from "./dialogo-perdida";
 import type { Destino } from "./mover-a";
 import { Tarjeta, type AvisoTarjeta } from "./tarjeta";
@@ -45,7 +47,7 @@ type Operacion = {
 
 type Arrastre = { tarjeta: TarjetaVista; etapaId: string };
 
-export type FiltrosVista = { circuito: string | null; responsable: number | null; soloVencidas: boolean };
+export type FiltrosVista = FiltrosDelTablero;
 
 function nombreDestino(d: Destino): string {
   return d.tipo === "etapa" ? d.nombre : (ETIQUETA_SALIDA[d.salida] ?? d.salida);
@@ -57,7 +59,10 @@ export function Tablero({
   puedePasarIgual,
   altaRapida = null,
   tipo = "CAPTACION",
+  abierta = null,
 }: {
+  /** Id de la consulta o del proyecto abierto en el panel lateral (`?ver=`), para marcar su tarjeta. */
+  abierta?: string | null;
   /** Qué tablero es: cambia la ruta, los textos y si hay valor estimado (sólo Consultas). */
   tipo?: "CAPTACION" | "PROYECTO";
   datos: DatosTablero;
@@ -80,6 +85,8 @@ export function Tablero({
   const [perdiendo, setPerdiendo] = useState<Omit<Operacion, "destino"> | null>(null);
   const [ganando, setGanando] = useState<Omit<Operacion, "destino"> | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
+  // Ventana de notas: vive acá (fuera de la tarjeta) para que escribir no arrastre la tarjeta.
+  const [notasDe, setNotasDe] = useState<{ id: string; titulo: string } | null>(null);
   const arrastre = useRef<Arrastre | null>(null);
   // Sombras en los bordes del tablero: avisan que hay más columnas a un costado.
   const scroller = useRef<HTMLDivElement | null>(null);
@@ -173,6 +180,7 @@ export function Tablero({
       setGanando(op);
       return;
     }
+    if (tipo === "PROYECTO" && destino.tipo === "etapa" && !confirmarListo({ name: destino.nombre }, tarjeta.sujeto.titulo)) return;
     ejecutar({ ...op, destino });
   }
 
@@ -209,13 +217,8 @@ export function Tablero({
   // ─── Barra ─────────────────────────────────────────────────────────────────
 
   function irA(cambios: Partial<FiltrosVista>) {
-    const f = { ...filtros, ...cambios };
-    const q = new URLSearchParams();
-    if (f.circuito) q.set("circuito", f.circuito);
-    if (f.responsable !== null) q.set("responsable", String(f.responsable));
-    if (f.soloVencidas) q.set("vencidas", "si");
-    const s = q.toString();
-    router.push(s ? `${ruta}?${s}` : ruta);
+    // Cambiar un filtro cierra el panel lateral: la dirección se arma de cero.
+    router.push(hrefDelTablero(ruta, { ...filtros, ...cambios }));
   }
 
   if (!circuito) {
@@ -406,6 +409,8 @@ export function Tablero({
                           <Tarjeta
                             key={t.journeyId}
                             tarjeta={t}
+                            hrefPanel={hrefDelTablero(ruta, filtros, t.sujetoId)}
+                            abierta={abierta === t.sujetoId}
                             responsable={t.responsableId !== null ? (nombreResponsable.get(t.responsableId) ?? null) : null}
                             arrastrable={ancha}
                             ocupada={ocupadas.has(t.journeyId)}
@@ -417,6 +422,7 @@ export function Tablero({
                             onMover={(d) => pedir(t, d)}
                             onPasarIgual={() => aviso && ejecutar(aviso.op, true)}
                             onCerrarAviso={() => quitarAviso(t.journeyId)}
+                            onNotas={() => t.clienteId && setNotasDe({ id: t.clienteId, titulo: t.sujeto.titulo })}
                           />
                         );
                       })}
@@ -471,6 +477,15 @@ export function Tablero({
         </div>
       </div>
 
+      <DialogoNotas
+        key={notasDe?.id ?? "cerrada"}
+        cliente={notasDe}
+        onCerrar={(huboCambios) => {
+          setNotasDe(null);
+          // El número del ícono sale del servidor: se vuelve a pedir el tablero.
+          if (huboCambios) router.refresh();
+        }}
+      />
       <DialogoGanada
         pregunta={esProyecto ? "¿Marcar el proyecto como terminado? No se puede deshacer." : undefined}
         titulo={ganando?.titulo ?? null}

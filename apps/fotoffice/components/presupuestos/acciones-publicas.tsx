@@ -32,6 +32,7 @@ export function AccionesPublicas({
   alternativas = [],
   pedidoAutomatico = false,
   condiciones = null,
+  economica = null,
 }: {
   slug: string;
   token: string;
@@ -49,6 +50,8 @@ export function AccionesPublicas({
   pedidoAutomatico?: boolean;
   /** Las condiciones del presupuesto (del servidor): van antes de confirmar, para leerlas antes de aceptarlas. */
   condiciones?: ReactNode;
+  /** El aviso «Quiero una opción más económica», o null: va apenas el cliente vio los precios. */
+  economica?: ReactNode;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -110,7 +113,7 @@ export function AccionesPublicas({
     setError(null);
     iniciar(async () => {
       const r = await pedirPresupuestoNuevoAction(slug, token).catch(() => ({ ok: false as const, error: "No pudimos avisar. Probá de nuevo." }));
-      if (r.ok) setAviso("Listo: les avisamos que querés un presupuesto nuevo. Te van a escribir.");
+      if (r.ok) setAviso("Listo: les avisamos que querés una cotización nueva. Te van a escribir.");
       else setError(r.error);
     });
   }
@@ -139,7 +142,7 @@ export function AccionesPublicas({
           {alternativas.length > 1 ? (
             <section aria-labelledby="paso-opcion" className="space-y-6">
               <Titulo id="paso-opcion" n={1} titulo="Elegí tu opción" bajada="Tocá «Elegir» en la que más te guste. Podés cambiarla cuando quieras." />
-              <div className={`grid gap-6 pt-2 ${alternativas.length >= 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
+              <div className={`grid gap-6 pt-2 ${alternativas.length >= 5 ? "md:grid-cols-2 lg:grid-cols-3" : alternativas.length === 4 ? "md:grid-cols-2 xl:grid-cols-4" : alternativas.length >= 3 ? "md:grid-cols-2 lg:grid-cols-3" : "md:grid-cols-2"}`}>
                 {alternativas.map((a, i) => (
                   <TarjetaAlternativa key={a.id} a={a} anterior={alternativas[i - 1]} seleccionada={a.id === alternativa} onElegir={() => elegirAlternativa(a.id)} />
                 ))}
@@ -150,6 +153,8 @@ export function AccionesPublicas({
               <TarjetaAlternativa a={alternativas[0]!} />
             </div>
           ) : null}
+
+          {economica}
 
           {formasDePago.length > 0 || faltaOpcion ? (
             <section ref={pasoPago} aria-labelledby="paso-pago" className="scroll-mt-6 space-y-6">
@@ -212,7 +217,7 @@ export function AccionesPublicas({
                 </label>
                 <label className="flex items-start gap-2.5 text-sm">
                   <input type="checkbox" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} className="mt-0.5 h-4 w-4" />
-                  <span>Leí el presupuesto y acepto sus condiciones.</span>
+                  <span>Leí la cotización y acepto sus condiciones.</span>
                 </label>
                 <button
                   type="submit"
@@ -234,7 +239,7 @@ export function AccionesPublicas({
             <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--fo-border)] bg-[var(--fo-surface)] shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
               <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 md:px-8">
                 <div className="min-w-0 text-sm">
-                  <p className="truncate font-semibold">{elegida && alternativas.length > 1 ? elegida.nombre : "Tu presupuesto"}</p>
+                  <p className="truncate font-semibold">{elegida && alternativas.length > 1 ? elegida.nombre : "Tu cotización"}</p>
                   <p className="truncate text-[var(--fo-muted)]">{forma ? `${tituloForma(forma)} · ${pesos(forma.total)}` : pesos(base)}</p>
                 </div>
                 <button type="button" className="fo-btn fo-btn-primary shrink-0 text-sm" onClick={() => ir(faltaForma ? pasoPago.current : formulario.current)}>
@@ -248,7 +253,7 @@ export function AccionesPublicas({
 
       {estado === "VENCIDO" ? (
         <div className="fo-card space-y-2 p-4">
-          <p className="font-semibold">Este presupuesto venció.</p>
+          <p className="font-semibold">Esta cotización venció.</p>
           {aviso ? (
             <p role="status" className="text-sm">{aviso}</p>
           ) : (
@@ -258,6 +263,7 @@ export function AccionesPublicas({
           )}
         </div>
       ) : null}
+      {estado === "VENCIDO" ? economica : null}
 
       <div className="flex flex-wrap gap-2">
         {dudas}

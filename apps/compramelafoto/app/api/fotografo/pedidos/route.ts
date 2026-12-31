@@ -11,6 +11,8 @@ import {
 } from "@/lib/orders/resolve-album-order-buyer-contact";
 import { digitalOrdersVisibilityWhere } from "@/lib/agencies/order-visibility";
 import { esPedidoDemo } from "@/lib/canje-externo/pack-de-prueba";
+import { esComboExterno } from "@/lib/canje-externo/combo-externo";
+import { isAlbumPastHideDate } from "@/lib/album-cleanup/eligibility";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,11 +50,15 @@ export async function GET(req: Request) {
     const canRevealClientBeforePaid = user.allowUnpaidOrderClientData === true;
     const photographerProfile = await prisma.user.findUnique({
       where: { id },
-      select: { instagram: true },
+      select: { instagram: true, ownedAgency: { select: { name: true } } },
     });
     const photographerInstagram = photographerProfile?.instagram ?? null;
+    const agencyName = photographerProfile?.ownedAgency?.name ?? null;
     const url = new URL(req.url);
     const debugMode = url.searchParams.get("debug") === "1";
+    // Sin tope: el listado y las estadísticas traen todos los pedidos. Antes el listado se cortaba
+    // en 200 y los fotógrafos con más ventas no veían los pedidos viejos. El filtro por fechas
+    // se hace en la pantalla. (`?alcance=estadisticas` se sigue aceptando y da lo mismo.)
 
     let labId: number | null = null;
     if (user.role === Role.LAB_PHOTOGRAPHER || user.role === Role.LAB) {
@@ -75,7 +81,6 @@ export async function GET(req: Request) {
     const printOrdersRaw = await prisma.printOrder.findMany({
       where: printOrderWhere,
       orderBy: { createdAt: "desc" },
-      take: 200,
       include: { items: true, lab: true },
     });
 
@@ -83,6 +88,7 @@ export async function GET(req: Request) {
       .filter((o) => !isAlbumMirrorPrintOrder(o.tags))
       .map((o) => {
         const isPaid = o.paymentStatus === "PAID";
+        const printFee = Math.max(0, Math.round(Number(o.platformCommission ?? 0)));
         const reveal = isPaid || canRevealClientBeforePaid;
         return {
           id: o.id,
@@ -114,13 +120,19 @@ export async function GET(req: Request) {
           hasPrintItems: true,
           digitalItemsCount: 0,
           printItemsCount: o.items.length,
+          albumId: null as number | null,
+          albumTitle: null as string | null,
+          albumActive: null as boolean | null,
+          platformFeeAmount: printFee,
+          netAmount: Math.max(0, o.total - printFee),
           downloadLinkViewedAt: null as string | null,
           _dataProtected: !reveal,
           photographerInstagram,
+          agencyName,
         };
       });
 
-    const digitalOrders = await prisma.order.findMany({
+    const albumOrdersRaw = await prisma.order.findMany({
       where: {
         AND: [
           digitalOrdersVisibilityWhere(id),
@@ -135,16 +147,31 @@ export async function GET(req: Request) {
         status: { in: ["PAID", "PENDING", "FAILED", "REFUNDED"] },
       },
       orderBy: { createdAt: "desc" },
-      take: 200,
       include: {
         items: true,
         // Los videos van en su propia tabla: sin esto, un pedido de sólo
         // video le aparecía al fotógrafo como "0 ítems".
         videoItems: { select: { videoId: true, videoTitle: true } },
-        album: { select: { pickupBy: true, eventId: true } },
+        album: {
+          select: {
+            pickupBy: true,
+            eventId: true,
+            title: true,
+            // Para saber si el álbum sigue a la venta o ya pasó al historial.
+            firstPhotoDate: true,
+            expirationExtensionDays: true,
+            deletedAt: true,
+            isHidden: true,
+            cleanupStatus: true,
+          },
+        },
         buyerUser: { select: { name: true, phone: true, whatsapp: true } },
       },
     });
+
+    // Los combos cobrados por fuera o de regalo no tienen fotos: son el cupo de la familia y
+    // se siguen en "Canjes". El pedido con fotos que arma la familia sí aparece acá.
+    const digitalOrders = albumOrdersRaw.filter((o) => !esComboExterno(o));
 
     // Diseños armados en el pedido (el librito del canje): el fotógrafo los abre desde el pedido.
     const designsByOrderId = new Map<number, number[]>();
@@ -219,6 +246,20 @@ export async function GET(req: Request) {
       const orderTotal = isDemo ? 0 : Math.round(o.totalCents);
       const photographerReceivedAmount =
         eventOrganizerSale?.photographerNetAmount ?? orderTotal;
+      // Comisión de la plataforma efectivamente retenida: la bruta menos el descuento por saldo de referidos.
+      const platformFeeAmount = isDemo
+        ? 0
+        : eventOrganizerSale
+          ? Math.round(eventOrganizerSale.platformFeeAmount)
+          : Math.max(
+            0,
+            Math.round(Number(o.platformCommissionCents ?? 0)) -
+              Math.round(Number(o.referralFeeDiscountCents ?? 0))
+          );
+      // Neto del fotógrafo: si hubo organizador de evento, su desglose ya descuenta comisión y organizador.
+      const netAmount = eventOrganizerSale
+        ? eventOrganizerSale.photographerNetAmount
+        : Math.max(0, orderTotal - platformFeeAmount);
       return {
         id: o.id,
         customerName: reveal
@@ -243,12 +284,19 @@ export async function GET(req: Request) {
         createdAtIso: o.createdAt.toISOString(),
         itemsCount: o.items.length + (o.videoItems?.length ?? 0),
         videoItemsCount: o.videoItems?.length ?? 0,
-        currency: "ARS",
+        // Pedidos de fotógrafos de otros países: en la moneda del álbum.
+        currency: (o as { currency?: string | null }).currency || "ARS",
         total: orderTotal,
         photographerReceivedAmount,
         clientPaidAmount: orderTotal,
         eventOrganizerSale,
         albumEventId: (o.album as { eventId?: number | null })?.eventId ?? null,
+        albumId: o.albumId as number | null,
+        albumTitle: (o.album as { title?: string | null })?.title ?? null,
+        // Activo = el álbum sigue publicado (no se borró ni pasó su fecha de ocultamiento).
+        albumActive: o.album ? !o.album.deletedAt && !isAlbumPastHideDate(o.album) : null,
+        platformFeeAmount,
+        netAmount,
         status: o.status,
         paymentStatus: null as string | null,
         fulfillmentKind: f.kind,
@@ -257,6 +305,7 @@ export async function GET(req: Request) {
             ? "PREVENTA"
             : f.kind,
         origin: o.origin ?? null,
+        checkoutPaymentSource: o.checkoutPaymentSource ?? null,
         source: "ALBUM_ORDER" as const,
         hasDigitalItems: f.hasDigitalItems,
         hasPrintItems: f.hasPrintItems,
@@ -266,6 +315,7 @@ export async function GET(req: Request) {
         downloadLinkViewedAt: o.downloadLinkViewedAt?.toISOString() ?? null,
         _dataProtected: !reveal,
         photographerInstagram,
+        agencyName,
         isDemo,
         designProjectIds: designsByOrderId.get(o.id) ?? [],
       };

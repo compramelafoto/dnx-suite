@@ -11,7 +11,27 @@ import { isGlobalProductsCatalogPhase1EnabledClient } from "@/lib/catalog-produc
 
 const CLF_LOGO = "/LOGO CLF.png";
 
-function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[] {
+/** El servidor dice si este fotógrafo ve una parte del menú (campañas, «Imprimir y entregar»). */
+function useAcceso(ruta: string): boolean {
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(ruta, { cache: "no-store", credentials: "include" })
+      .then((res) => (res.ok ? res.json() : { enabled: false }))
+      .then((data: { enabled?: boolean }) => {
+        if (!cancelled) setEnabled(Boolean(data.enabled));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [ruta]);
+  return enabled;
+}
+
+function usePhotographerMenuItems(catalogProductsEnabled: boolean, mcp = false): SidebarItem[] {
+  const campaigns = useAcceso("/api/fotografo/campanias/acceso");
+  const imprimirYEntregar = useAcceso("/api/fotografo/imprimir-y-entregar/acceso");
   return useMemo(() => {
     const items = getPhotographerSidebarItems({
       home: PanelIcons.home,
@@ -27,7 +47,8 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
       events: PanelIcons.events,
       analytics: PanelIcons.analytics,
       sales: PanelIcons.prices,
-    });
+      lab: PanelIcons.lab,
+    }, { campaigns, mcp, imprimirYEntregar });
     if (catalogProductsEnabled) return items;
     return items.map((item) =>
       item.id === "ventas" && item.children
@@ -37,7 +58,7 @@ function usePhotographerMenuItems(catalogProductsEnabled: boolean): SidebarItem[
           }
         : item
     );
-  }, [catalogProductsEnabled]);
+  }, [catalogProductsEnabled, campaigns, mcp, imprimirYEntregar]);
 }
 
 /** Segunda barra superior (logo de la empresa o ComprameLaFoto + tipo de usuario). No muestra logo hasta saber si hay uno propio para evitar parpadeo. */
@@ -88,11 +109,18 @@ const photographerLogo = (
   </Link>
 );
 
-export default function PhotographerSidebar({ showHeader = true }: { showHeader?: boolean }) {
+export default function PhotographerSidebar({
+  showHeader = true,
+  mcpEnabled = false,
+}: {
+  showHeader?: boolean;
+  /** Lo decide el servidor (CLF_MCP_ENABLED); el cliente no lee variables de entorno. */
+  mcpEnabled?: boolean;
+}) {
   const [catalogEnabled, setCatalogEnabled] = useState(
     isGlobalProductsCatalogPhase1EnabledClient()
   );
-  const items = usePhotographerMenuItems(catalogEnabled);
+  const items = usePhotographerMenuItems(catalogEnabled, mcpEnabled);
   const [supportUnread, setSupportUnread] = useState(0);
 
   useEffect(() => {

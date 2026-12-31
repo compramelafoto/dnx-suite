@@ -1,6 +1,7 @@
 import { Prisma } from "@/lib/prisma";
 import { clientTotalArsFromPhotographerBaseArs } from "@/lib/preventa-canjeable/pack-client-price";
 import type { PackLine } from "@/lib/preventa-canjeable/precompra-pack-order-transaction";
+import { normalizarCursoEscrito } from "@/lib/preventa-canjeable/curso-del-pedido";
 
 export type PrecompraRequestBody = {
   albumId: number;
@@ -11,6 +12,8 @@ export type PrecompraRequestBody = {
   schoolCourseId: number | null;
   studentFirstName: string | null;
   studentLastName: string | null;
+  /** Curso escrito a mano por el padre (sólo si la escuela no tiene cursos cargados). */
+  studentCourseText: string | null;
   albumRosterEntryId: number | null;
   organizerReferralSchoolId: number | null;
   items: unknown[];
@@ -27,6 +30,7 @@ export function parsePrecompraRequest(body: unknown): PrecompraRequestBody {
     schoolCourseId: raw.schoolCourseId != null ? Number(raw.schoolCourseId) : null,
     studentFirstName: raw.studentFirstName ? String(raw.studentFirstName).trim() : null,
     studentLastName: raw.studentLastName ? String(raw.studentLastName).trim() : null,
+    studentCourseText: normalizarCursoEscrito(raw.studentCourseText),
     albumRosterEntryId: (() => {
       if (raw.albumRosterEntryId == null || raw.albumRosterEntryId === "") return null;
       const n = Number(raw.albumRosterEntryId);

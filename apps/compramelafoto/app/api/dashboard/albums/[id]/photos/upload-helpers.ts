@@ -14,6 +14,7 @@ import {
   PhotoEventFolderValidationError,
   resolvePhotoEventFolder,
 } from "@/lib/events/resolve-photo-event-folder";
+import { photographerHasMercadoPago } from "@/lib/international/own-mp-account";
 
 type UploadAuthUser = {
   id: number;
@@ -31,11 +32,7 @@ export async function ensureMpConnected(user: UploadAuthUser) {
       return { ok: false, error: "Debés conectar Mercado Pago para subir fotos." };
     }
   } else {
-    const photographer = await prisma.user.findUnique({
-      where: { id: user.id },
-      select: { mpAccessToken: true },
-    });
-    if (!photographer?.mpAccessToken) {
+    if (!(await photographerHasMercadoPago(user.id))) {
       return { ok: false, error: "Debés conectar Mercado Pago para subir fotos." };
     }
   }

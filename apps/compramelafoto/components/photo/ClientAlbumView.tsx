@@ -4,6 +4,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import FaceSearchVideoResults from "@/components/public/video/FaceSearchVideoResults";
 import type { VideoSelfieHit } from "@/lib/videos/video-frame-matching";
 import { readVideoCart, VIDEO_CART_EVENT } from "@/lib/videos/video-cart-storage";
+import { buildIntlCheckoutUrl } from "@/lib/international/intl-gallery";
 import { purchaseButtonState } from "@/lib/videos/purchase-button-label";
 import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,8 +15,10 @@ import {
 } from "@/lib/preventa-canjeable/preventa-redeem-url";
 import { useGateVisibility } from "@/contexts/GateVisibilityContext";
 import PhotoGrid from "./PhotoGrid";
+import PrintGiftCard from "@/components/checkout/PrintGiftCard";
 import PhotoSlideViewer from "./PhotoSlideViewer";
 import HiddenAlbumVerificationGate from "./HiddenAlbumVerificationGate";
+import { useSoloMisFotos } from "./useSoloMisFotos";
 import AlbumReactivationBanner from "./AlbumReactivationBanner";
 import PendingOrderAlbumBanner from "./PendingOrderAlbumBanner";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
@@ -75,8 +78,20 @@ import {
 } from "@/lib/album-packs/validate-album-pack-buyer-contact";
 import GalleryPricingBand from "@/components/gallery/GalleryPricingBand";
 import GallerySalesNotReadyNotice from "@/components/gallery/GallerySalesNotReadyNotice";
-import { buildGallerySelectionEstimate, formatGallerySelectionButtonTotal } from "@/lib/gallery/format-gallery-selection-estimate";
+import {
+  buildGallerySelectionEstimate,
+  estimateUniformDigitalTotalArs,
+  formatGallerySelectionButtonTotal,
+} from "@/lib/gallery/format-gallery-selection-estimate";
+import {
+  computePackSavings,
+  findPackForSinglesSelection,
+  isFixedDigitalPack,
+  packClientTotalArs,
+} from "@/lib/album-packs/pack-vs-singles";
 import type { GalleryPricingSnapshot } from "@/lib/pricing/gallery-pricing-snapshot";
+import { clientTotalFromPhotographerBaseArs } from "@/lib/pricing/client-price";
+import type { DigitalBulkDiscountInput } from "@/lib/pricing/digital-bulk-discount";
 import { Trash2 } from "lucide-react";
 
 type Album = {
@@ -112,6 +127,13 @@ type Album = {
   faceBulkPriceCents?: number | null;
   /** Precio base digital por foto del álbum (centavos), para comparar conveniencia */
   digitalPhotoPriceCents?: number | null;
+  /** Descuentos digitales por cantidad del álbum (%), para comparar packs contra sueltas. */
+  digitalDiscount5Plus?: number | null;
+  digitalDiscount10Plus?: number | null;
+  digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
+  /** CLF internacional (piloto): moneda del álbum. ARS o ausente = circuito de siempre. */
+  currency?: string;
   /** % fee plataforma sobre base digital (servidor: `getPlatformFeePercent`). */
   checkoutDigitalFeePercent?: number;
   publicVisiblePacks?: PublicPack[];
@@ -438,6 +460,8 @@ function resolveFaceBulkPackTargetIds(
 export default function ClientAlbumView({
   album,
   galleryPricing,
+  invitarPorPromociones = false,
+  permitirSubirFoto = false,
   enablePrintedPhotos = false,
   publicSlug,
   hasPublicReadyVideos = false,
@@ -446,6 +470,7 @@ export default function ClientAlbumView({
   tertiaryColor,
   isAccessBlocked,
   initialHasGrant,
+  reconocidas = null,
   simulateClientView = false,
   photographerBypassGrant = false,
   albumPackPayButtonEnabled = false,
@@ -457,6 +482,10 @@ export default function ClientAlbumView({
   album: Album;
   /** Snapshot de pricing para banda comercial en galería (servidor). */
   galleryPricing?: GalleryPricingSnapshot | null;
+  /** Álbum de agencia: la selfie invita a ver las promociones, sin mostrar precios. */
+  invitarPorPromociones?: boolean;
+  /** Fotos ocultas: además de la cámara, ofrecer subir una foto guardada. */
+  permitirSubirFoto?: boolean;
   /** Si el álbum permite impresiones (copy de selección; no afecta precios). */
   enablePrintedPhotos?: boolean;
   /** Slug público del álbum (`/album/[slug]`) para listar videos READY. */
@@ -471,6 +500,8 @@ export default function ClientAlbumView({
   isAccessBlocked?: boolean;
   /** Si es true (ej. dueño o admin), no se muestra el gate ni loading; se muestran las fotos de entrada */
   initialHasGrant?: boolean;
+  /** Fotos donde la selfie reconoció a la persona; `null` si el álbum no pide selfie. */
+  reconocidas?: number[] | null;
   /** Vista simulada de cliente (?vista=cliente) para el fotógrafo dueño */
   simulateClientView?: boolean;
   /** Dueño/admin con bypass de grant (para banner de prueba) */
@@ -577,6 +608,12 @@ export default function ClientAlbumView({
   );
   /** IDs de fotos que el usuario puede ver tras selfie; null = ver todas (dueño/admin o álbum sin ocultas) */
   const [allowedPhotoIds, setAllowedPhotoIds] = useState<number[] | null>(null);
+  const idsDelAlbum = useMemo(() => album.photos.map((p) => p.id), [album.photos]);
+  const {
+    filtrar: filtrarSoloMisFotos,
+    activo: soloMisFotosActivo,
+    boton: botonSoloMisFotos,
+  } = useSoloMisFotos(idsDelAlbum, reconocidas);
 
   useEffect(() => {
     if (!album.hiddenPhotosEnabled) {
@@ -652,6 +689,13 @@ export default function ClientAlbumView({
   const [packPaymentError, setPackPaymentError] = useState<string | null>(null);
   /** Aviso (no error) cuando el carrito guardado ya estaba pagado y lo reiniciamos. */
   const [packCartNotice, setPackCartNotice] = useState<string | null>(null);
+  /** Ventana "Tu pack está listo" que aparece al confirmar un pack (vista legacy). */
+  const [packReadyNotice, setPackReadyNotice] = useState<{
+    packName: string;
+    photoCount: number;
+  } | null>(null);
+  const [singlesToPackSaving, setSinglesToPackSaving] = useState(false);
+  const [singlesToPackError, setSinglesToPackError] = useState<string | null>(null);
   const [packDraftPreparedSummaries, setPackDraftPreparedSummaries] = useState<
     PackDraftPreparedSummary[]
   >([]);
@@ -662,7 +706,11 @@ export default function ClientAlbumView({
   const [pendingAllPhotosPack, setPendingAllPhotosPack] = useState<{
     packId: string;
     packName: string;
+    /** «Este evento dura varios días»: se guarda la selfie (con permiso) para sumar fotos nuevas. */
+    keepsAddingPhotos?: boolean;
   } | null>(null);
+  /** Permiso del comprador para guardar su selfie y sumarle las fotos que se suban después. */
+  const [growingFaceConsent, setGrowingFaceConsent] = useState(false);
 
   const canSelectPhotosForPurchase =
     canPurchaseSingles || packSelectionMode != null || preventaRedeem != null;
@@ -953,6 +1001,15 @@ export default function ClientAlbumView({
 
   function handleComprar() {
     if (checkoutSubmitting) return;
+    // CLF internacional (piloto): fotos digitales y videos, en la moneda del álbum, en su propia página.
+    if (album.currency && album.currency !== "ARS") {
+      const fotos = selected.size > 0 ? normalizePhotoIdsForComprarQuery(Array.from(selected)) : [];
+      if (fotos.length === 0 && selectedVideoIds.length === 0) return;
+      setCheckoutSubmitting(true);
+      setCheckoutSubmitError(null);
+      startCheckoutNavigation(buildIntlCheckoutUrl(album.id, fotos, selectedVideoIds));
+      return;
+    }
 
     // Sólo videos: no hay fotos que pasar por el selector, así que va derecho
     // al resumen. Antes esta línea cortaba y el botón no hacía nada.
@@ -1030,7 +1087,12 @@ export default function ClientAlbumView({
     setPackPaymentError(null);
     setPackSelectionError(null);
     setPackSelectionMode(null);
-    setPendingAllPhotosPack({ packId: pack.id, packName: pack.name });
+    setPendingAllPhotosPack({
+      packId: pack.id,
+      packName: pack.name,
+      keepsAddingPhotos: pack.keepsAddingPhotos === true,
+    });
+    setGrowingFaceConsent(false);
     void openFaceSearchFlow();
   }
 
@@ -1182,6 +1244,30 @@ export default function ClientAlbumView({
       return next;
     });
     setPackCartOrderId(null);
+    return { sessionId, guestToken: finalGuestToken };
+  }
+
+  /** Guarda la selfie del comprador para que se le sumen las fotos nuevas del evento. */
+  async function saveGrowingPackSelfie(params: {
+    sessionId: string;
+    guestToken: string;
+    file: File;
+  }): Promise<string | null> {
+    const formData = new FormData();
+    formData.append("file", params.file);
+    formData.append("consent", "1");
+    try {
+      const res = await fetch(`/api/album-pack-selections/${params.sessionId}/growing-face`, {
+        method: "POST",
+        headers: params.guestToken ? { "x-guest-token": params.guestToken } : {},
+        body: formData,
+      });
+      if (res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      return typeof data?.error === "string" ? data.error : "No pudimos guardar tu selfie.";
+    } catch {
+      return "No pudimos guardar tu selfie.";
+    }
   }
 
   async function handleRemovePreparedPack(draftId: string) {
@@ -1236,6 +1322,11 @@ export default function ClientAlbumView({
         photoIds: selectedIds,
       });
       setPackSelectionMode(null);
+      // El cliente confirma el pack desde la galería, lejos del recuadro "Compra preparada"
+      // que tiene el botón de pago: le mostramos una ventana con el total y el botón de pagar.
+      if (!purchaseUxV2) {
+        setPackReadyNotice({ packName: packSelectionMode.packName, photoCount: selectedIds.length });
+      }
     } catch (err: any) {
       const message = String(err?.message ?? "");
       if (message.includes("Revisá la cantidad de fotos seleccionadas.")) {
@@ -1746,6 +1837,102 @@ export default function ClientAlbumView({
     onOpenFaceSearch: () => void openFaceSearchFlow(),
   });
 
+  /** Lo que pagaría el cliente por `count` fotos digitales sueltas (con recargo de extensión). */
+  const singlesClientTotalArsFor = useCallback(
+    (count: number): number => {
+      // Los álbumes internacionales cobran en otra moneda: no comparamos contra packs en pesos.
+      if (album.currency && album.currency !== "ARS") return 0;
+      let unitArs = 0;
+      let discounts: DigitalBulkDiscountInput = album;
+      if (galleryPricing?.kind === "DIGITAL_UNIFORM") {
+        if (galleryPricing.currency && galleryPricing.currency !== "ARS") return 0;
+        unitArs = galleryPricing.digitalUnitPriceArs;
+        discounts = galleryPricing;
+      } else {
+        // La banda de precios puede no estar (p. ej. "venta no habilitada" aunque las sueltas se
+        // venden): usamos el precio por foto del álbum más la comisión, como hace el carrito.
+        const baseArs = Number(album.digitalPhotoPriceCents ?? 0);
+        const feePct = album.checkoutDigitalFeePercent;
+        if (!(baseArs > 0) || typeof feePct !== "number" || !Number.isFinite(feePct)) return 0;
+        unitArs = clientTotalFromPhotographerBaseArs(baseArs, feePct);
+      }
+      if (!(unitArs > 0)) return 0;
+      const { totalArs } = estimateUniformDigitalTotalArs(unitArs, count, discounts);
+      if (!extensionSalesPricing?.active || !extensionSurchargeMode) return totalArs;
+      return applyAlbumExtensionSurchargeToClientTotalArs({
+        clientSubtotalArs: totalArs,
+        extensionDays: extensionSalesPricing.extensionDays,
+        mode: extensionSurchargeMode,
+        active: true,
+      }).clientTotalArs;
+    },
+    [album, galleryPricing, extensionSalesPricing, extensionSurchargeMode]
+  );
+
+  /**
+   * Fotos sueltas marcadas que coinciden con un pack digital más barato: se le ofrece al
+   * cliente pasarlas al pack con un toque. Los clientes marcaban 10 fotos esperando el pack
+   * de 10 y terminaban pagándolas sueltas.
+   */
+  const singlesPackSuggestion = useMemo(() => {
+    if (purchaseUxV2 || packSelectionMode || !albumPackPayButtonEnabled) return null;
+    if (!canPurchasePacks || selected.size === 0 || selectedVideoIds.length > 0) return null;
+    return findPackForSinglesSelection(
+      publicVisiblePacksWithClientPrice,
+      selected.size,
+      singlesClientTotalArsFor
+    );
+  }, [
+    purchaseUxV2,
+    packSelectionMode,
+    albumPackPayButtonEnabled,
+    canPurchasePacks,
+    selected,
+    selectedVideoIds.length,
+    publicVisiblePacksWithClientPrice,
+    singlesClientTotalArsFor,
+  ]);
+
+  useEffect(() => {
+    setSinglesToPackError(null);
+  }, [selected]);
+
+  async function handleUseSuggestedPack() {
+    if (!singlesPackSuggestion || singlesToPackSaving || packSelectionSaving) return;
+    const { pack } = singlesPackSuggestion;
+    const photoIds = Array.from(selected)
+      .map((id) => parseInt(id, 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    if (photoIds.length !== Number(pack.includedPhotoCount)) return;
+    setSinglesToPackSaving(true);
+    setSinglesToPackError(null);
+    setPackPaymentError(null);
+    setPackCartNotice(null);
+    try {
+      await persistPackSelectionForAlbumPack({
+        packId: pack.id,
+        packName: pack.name,
+        photoIds,
+      });
+      setSelected(new Set());
+      setPackReadyNotice({ packName: pack.name, photoCount: photoIds.length });
+    } catch (err: any) {
+      setSinglesToPackError(
+        String(err?.message ?? "") || "No pudimos pasar tus fotos al pack. Probá de nuevo."
+      );
+    } finally {
+      setSinglesToPackSaving(false);
+    }
+  }
+
+  const showFloatingPayPack =
+    !purchaseUxV2 &&
+    !packSelectionMode &&
+    albumPackPayButtonEnabled &&
+    packDraftPreparedSummaries.length > 0 &&
+    selected.size === 0 &&
+    selectedVideoIds.length === 0;
+
   const showPurchaseStickyUx =
     purchaseUxV2 &&
     mounted &&
@@ -1784,6 +1971,10 @@ export default function ClientAlbumView({
           albumId={album.id}
           albumTitle={album.title}
           tertiaryColor={tertiaryColor}
+          permitirSubirFoto={permitirSubirFoto}
+          invitarPorPromociones={
+            invitarPorPromociones && galleryPricing?.kind === "DIGITAL_UNIFORM" && Boolean(galleryPricing.discountLabel)
+          }
         />
         </div>
       </main>
@@ -1809,10 +2000,12 @@ export default function ClientAlbumView({
   }
 
   // Con fotos ocultas y grant por selfie: solo mostrar las autorizadas para ese rostro (no las demás ni como "dañadas")
-  const photosToShow =
+  const photosAllowed =
     album.hiddenPhotosEnabled && hasGrant && allowedPhotoIds !== null
       ? album.photos.filter((p) => allowedPhotoIds.includes(p.id))
       : album.photos;
+  const idsAMostrar = new Set(filtrarSoloMisFotos(photosAllowed.map((p) => p.id)));
+  const photosToShow = photosAllowed.filter((p) => idsAMostrar.has(p.id));
 
   const photos = photosToShow.map((p) => {
     // Normalización defensiva en el cliente
@@ -1912,11 +2105,23 @@ export default function ClientAlbumView({
           setPackSelectionError(null);
           setPackPaymentError(null);
           try {
-            await persistPackSelectionForAlbumPack({
+            const prepared = await persistPackSelectionForAlbumPack({
               packId: pendingPack.packId,
               packName: pendingPack.packName,
               photoIds: faceIdsForBulk,
             });
+            if (pendingPack.keepsAddingPhotos && growingFaceConsent && prepared) {
+              const selfieError = await saveGrowingPackSelfie({
+                sessionId: prepared.sessionId,
+                guestToken: prepared.guestToken,
+                file: fileToUse,
+              });
+              if (selfieError) {
+                setPackSelectionError(
+                  `Tu pack quedó listo, pero no pudimos guardar tu selfie (${selfieError}). Vas a recibir sólo las fotos que ya están subidas.`
+                );
+              }
+            }
           } catch (packErr: unknown) {
             const message =
               packErr instanceof Error ? packErr.message : "No pudimos preparar el pack.";
@@ -2097,6 +2302,22 @@ export default function ClientAlbumView({
               <p className="text-sm sm:text-base text-[#6b7280] mb-6 leading-relaxed max-w-none">
                 Elegí cómo querés cargar tu selfie.
               </p>
+              {pendingAllPhotosPack?.keepsAddingPhotos ? (
+                <label className="mb-6 flex cursor-pointer items-start gap-3 rounded-xl border border-[#e5e7eb] bg-[#f9fafb] p-4 text-left">
+                  <input
+                    type="checkbox"
+                    className="mt-1 h-4 w-4 shrink-0 accent-[#c27b3d]"
+                    checked={growingFaceConsent}
+                    onChange={(e) => setGrowingFaceConsent(e.target.checked)}
+                  />
+                  <span className="text-sm text-[#374151] leading-relaxed">
+                    <strong>Sumarme las fotos que se suban después.</strong> Este evento dura varios
+                    días: guardamos tu selfie sólo para encontrarte en las fotos nuevas y sumarlas a tu
+                    panel de descarga. Se borra cuando el álbum cierra. Si no lo marcás, te llevás
+                    sólo las fotos que ya están subidas.
+                  </span>
+                </label>
+              ) : null}
               <div className="grid gap-5 sm:grid-cols-2 sm:gap-6">
                 <label className="group flex w-full min-w-0 cursor-pointer flex-col items-center justify-center gap-4 rounded-3xl border border-[#e5e7eb] bg-white px-6 py-8 text-center shadow-lg transition hover:border-[#cbd5f5] sm:px-8">
                   <input
@@ -2457,6 +2678,12 @@ export default function ClientAlbumView({
               ).length;
               const hasPreparedForPack = preparedCountForPack > 0;
               const repeatPackLabel = "Agregar otro pack igual";
+              const packSavingsVsSingles = isFixedDigitalPack(pack)
+                ? computePackSavings(
+                    packClientTotalArs(pack),
+                    singlesClientTotalArsFor(Number(pack.includedPhotoCount))
+                  )
+                : null;
 
               return (
                 <article
@@ -2492,10 +2719,31 @@ export default function ClientAlbumView({
                         {purchaseNote ? (
                           <p className="text-sm text-[#6b7280] leading-relaxed">{purchaseNote}</p>
                         ) : null}
+                        {pack.keepsAddingPhotos ? (
+                          <p className="text-sm font-medium text-[#047857] leading-relaxed">
+                            Incluye las fotos tuyas que se suban después. Te las sumamos a tu panel de
+                            descarga y te avisamos por mail (pueden tardar unas horas en aparecer).
+                          </p>
+                        ) : null}
                       </div>
-                      <p className="shrink-0 text-sm font-semibold text-[#1a1a1a]">
-                        {formatPurchaseArs(pack.clientPriceArs ?? pack.price)}
-                      </p>
+                      <div className="shrink-0 text-right">
+                        <p className="text-sm font-semibold text-[#1a1a1a]">
+                          {formatPurchaseArs(pack.clientPriceArs ?? pack.price)}
+                        </p>
+                        {packSavingsVsSingles ? (
+                          <>
+                            <p className="text-xs text-[#6b7280]">
+                              <span className="line-through">
+                                {formatPurchaseArs(packSavingsVsSingles.singlesTotalArs)}
+                              </span>{" "}
+                              sueltas
+                            </p>
+                            <p className="text-xs font-semibold text-emerald-700">
+                              Ahorrás {packSavingsVsSingles.savingsPercent} %
+                            </p>
+                          </>
+                        ) : null}
+                      </div>
                     </div>
                   </div>
                   <div className="pt-1">
@@ -2646,7 +2894,7 @@ export default function ClientAlbumView({
       {album.photos.length > 0 ? (
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-medium text-[#1a1a1a]">
-            Fotos ({album.photos.length})
+            Fotos ({soloMisFotosActivo ? photosToShow.length : album.photos.length})
           </h2>
         </div>
       ) : null}
@@ -3104,6 +3352,11 @@ export default function ClientAlbumView({
           {canPurchaseSingles && !packSelectionMode && !placeFaceBulkUnderSearchResults
             ? renderFaceBulkPackCard()
             : null}
+          {canSelectPhotosForPurchase && !preventaRedeem && !packSelectionMode ? (
+            <div className="mb-4">
+              <PrintGiftCard albumId={album.id} mode="promo" />
+            </div>
+          ) : null}
 <p className="text-sm text-[#6b7280] mb-4 leading-relaxed">
             {preventaRedeem
               ? "Tocá cada foto que quieras incluir en tu pack."
@@ -3113,6 +3366,7 @@ export default function ClientAlbumView({
                 ? "Explorá las fotos o elegí un pack arriba para comprar."
                 : "Explorá las fotos del álbum. La compra se habilitará cuando el fotógrafo active las ventas."}
           </p>
+          {botonSoloMisFotos}
           <PhotoGrid
             photos={photos}
             onPhotoSelect={canSelectPhotosForPurchase ? toggle : undefined}
@@ -3244,8 +3498,128 @@ export default function ClientAlbumView({
         </button>
       ) : null}
 
+      {/* Aviso sobre el botón flotante: pasar las sueltas al pack, o que se cobran aparte. */}
+      {!purchaseUxV2 && !packSelectionMode && (singlesPackSuggestion || (packDraftPreparedSummaries.length > 0 && selected.size > 0)) ? (
+        <div
+          data-dnxbot-evitar=""
+          className="fixed z-50 left-4 right-4 md:left-auto md:right-8 md:w-[22rem] rounded-xl border border-[#e5e7eb] bg-white p-4 shadow-xl text-sm"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 76px)" }}
+        >
+          {singlesPackSuggestion ? (
+            <div className="space-y-3">
+              <p className="text-[#1a1a1a]">
+                Con el pack <strong>{singlesPackSuggestion.pack.name}</strong> pagás{" "}
+                <strong>{formatPurchaseArs(singlesPackSuggestion.savings.packTotalArs)}</strong> en vez de{" "}
+                <span className="line-through">
+                  {formatPurchaseArs(singlesPackSuggestion.savings.singlesTotalArs)}
+                </span>
+                .
+              </p>
+              <p className="font-semibold text-emerald-700">
+                Ahorrás {formatPurchaseArs(singlesPackSuggestion.savings.savingsArs)}
+              </p>
+              {singlesToPackError ? <p className="text-red-600">{singlesToPackError}</p> : null}
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => void handleUseSuggestedPack()}
+                disabled={singlesToPackSaving || packSelectionSaving || checkoutSubmitting}
+                className="w-full"
+              >
+                {singlesToPackSaving ? "Pasando tus fotos al pack…" : "Usar el pack con estas fotos"}
+              </Button>
+            </div>
+          ) : (
+            <p className="text-[#374151]">
+              Ya tenés un pack listo para pagar. Las fotos que marcaste ahora se cobran aparte, como
+              sueltas.
+            </p>
+          )}
+        </div>
+      ) : null}
+
+      {/* Ventana al confirmar un pack: deja claro el total y el próximo paso. */}
+      {!purchaseUxV2 && packReadyNotice && packDraftPreparedSummaries.length > 0 ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pack-listo-titulo"
+          onClick={() => setPackReadyNotice(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <p id="pack-listo-titulo" className="text-lg font-semibold text-[#1a1a1a]">
+                ✓ Tu pack está listo
+              </p>
+              <p className="text-sm text-[#6b7280]">
+                {packReadyNotice.packName} · {packReadyNotice.photoCount} foto
+                {packReadyNotice.photoCount === 1 ? "" : "s"}
+              </p>
+            </div>
+            <p className="text-sm text-[#374151]">
+              Total a pagar:{" "}
+              <strong className="text-[#1a1a1a]">
+                {formatPurchaseArs(sumPackCartTotalCents(packDraftPreparedSummaries))}
+              </strong>
+            </p>
+            <div className="space-y-2">
+              {albumPackPayButtonEnabled ? (
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  onClick={() => {
+                    setPackReadyNotice(null);
+                    void handlePayPreparedPack();
+                  }}
+                  disabled={packPaymentSubmitting}
+                >
+                  {packDraftPreparedSummaries.length > 1 ? "Pagar packs" : "Pagar pack"} ·{" "}
+                  {formatPurchaseArs(sumPackCartTotalCents(packDraftPreparedSummaries))}
+                </Button>
+              ) : null}
+              <button
+                type="button"
+                className="w-full py-2 text-sm text-[#6b7280] underline hover:text-[#1a1a1a]"
+                onClick={() => setPackReadyNotice(null)}
+              >
+                Seguir viendo el álbum
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/*
+       * Pack listo para pagar y ninguna foto suelta marcada: el botón flotante paga el pack.
+       *
+       * Antes quedaba "Seleccioná fotos o videos" y el "Pagar pack" vivía arriba, fuera de
+       * pantalla. Los clientes volvían a tocar las mismas fotos, el botón pasaba a
+       * "Comprar 10 fotos" y el carrito las cobraba sueltas (10 × precio unitario) en vez
+       * del precio del pack. Reclamado por clientes de Fotoshow el 17/11/2026.
+       */}
+      {showFloatingPayPack && (
+        <button
+          type="button"
+          onClick={handlePayPreparedPack}
+          disabled={packPaymentSubmitting}
+          data-dnxbot-evitar=""
+          className="fixed z-50 right-5 bottom-5 md:right-8 md:bottom-8 px-4 py-3 rounded-full shadow-lg text-white text-sm font-semibold transition-all disabled:pointer-events-none bg-[#c27b3d] hover:bg-[#a0652d] disabled:bg-[#9ca3af]"
+          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 16px)" }}
+        >
+          {packPaymentSubmitting
+            ? "Iniciando pago…"
+            : `${packDraftPreparedSummaries.length > 1 ? "Pagar packs" : "Pagar pack"} · ${formatPurchaseArs(
+                sumPackCartTotalCents(packDraftPreparedSummaries)
+              )}`}
+        </button>
+      )}
+
       {/* CTA flotante (legacy — oculto con UX V2) */}
-      {canPurchaseSingles && !packSelectionMode && !purchaseUxV2 && (
+      {canPurchaseSingles && !packSelectionMode && !purchaseUxV2 && !showFloatingPayPack && (
         <button
           type="button"
           onClick={handleComprar}

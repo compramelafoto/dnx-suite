@@ -1,9 +1,13 @@
 /**
  * GET /api/fotografo/pedidos/export-print-lote?albumes=3888,3882&impresion=652
  *
- * Varios pedidos en un solo ZIP, cada uno en su carpeta con la misma organización que la
- * descarga de a uno (Producto/Acabado/Tamaño + MANIFEST + resumen). Reemplaza a abrir una
- * pestaña por pedido, que el navegador bloqueaba como ventanas emergentes.
+ * Varios pedidos en un solo ZIP. Reemplaza a abrir una pestaña por pedido, que el navegador
+ * bloqueaba como ventanas emergentes.
+ *
+ * Por defecto va ordenado para el laboratorio: una carpeta por tamaño y acabado, y adentro
+ * una por cliente (ver `organizar-por-tamano`). Con `&orden=cliente` sale como antes: una
+ * carpeta por pedido con la misma organización que la descarga de a uno. Con `&clientes=no`
+ * va sólo por tamaño y acabado, sin carpeta por cliente (el número de pedido va en el archivo).
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -15,6 +19,7 @@ import {
   streamPrintExportZip,
   type PrintExportPlan,
 } from "@/lib/orders/print-export/stream-print-export-zip";
+import { organizarPorTamano } from "@/lib/orders/print-export/organizar-por-tamano";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -78,7 +83,15 @@ export async function GET(req: NextRequest) {
     const extras = omitidos.length
       ? [{ name: "PEDIDOS_NO_INCLUIDOS.txt", content: ["Estos pedidos no se incluyeron:", "", ...omitidos].join("\n") }]
       : [];
-    return streamPrintExportZip(plans, `Impresiones ${fecha} - ${plans.length} pedidos`, extras);
+    // Corto: Windows descomprime en una carpeta con este nombre y cuenta su largo en la ruta.
+    const nombre = `Impresiones ${fecha}`;
+    if (req.nextUrl.searchParams.get("orden") === "cliente") {
+      return streamPrintExportZip(plans, nombre, extras);
+    }
+    const porTamano = organizarPorTamano(plans, {
+      separarClientes: req.nextUrl.searchParams.get("clientes") !== "no",
+    });
+    return streamPrintExportZip(porTamano.plans, nombre, [porTamano.resumen, ...extras]);
   } catch (err: unknown) {
     console.error("EXPORT PRINT LOTE ERROR >>>", err);
     return NextResponse.json(

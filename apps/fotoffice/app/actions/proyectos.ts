@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { alCambiarProyecto } from "@/lib/agenda/google/empuje";
 import { MENSAJES_PROYECTO } from "@/lib/proyectos/acceso";
+import { avisarTrabajoRecibido, recorridoDelProyecto } from "@/lib/proyectos/avisos-equipo";
 import { contextoDeProyectos } from "@/lib/proyectos/contexto";
 import { crearProyectoManual, type ResultadoProyectoManual } from "@/lib/proyectos/crear";
 import { editarDatos, reanudar, reasignarTareas, suspender, type DatosEdicion, type ResultadoReasignacion } from "@/lib/proyectos/proyectos";
@@ -75,6 +76,7 @@ export async function editarProyectoAction(proyectoId: string, datos: DatosEdici
   if (!esId(proyectoId) || !esObjeto(datos)) return DATOS_INVALIDOS;
   const ctx = await contextoDeProyectos("operar");
   if (!ctx) return SIN_PERMISO;
+  const recorrido = await recorridoDelProyecto(ctx.workspaceId, proyectoId);
   const r = await editarDatos(ctx, proyectoId, {
     name: datos.name,
     ownerUserId: datos.ownerUserId,
@@ -85,6 +87,10 @@ export async function editarProyectoAction(proyectoId: string, datos: DatosEdici
   if (r.ok) {
     revalidarProyecto(proyectoId);
     avisarEntrega(ctx.workspaceId, proyectoId);
+    if (recorrido) {
+      const { workspaceId, userId } = ctx;
+      after(() => avisarTrabajoRecibido({ workspaceId, journeyId: recorrido.id, antes: recorrido.ownerUserId, actorUserId: userId }).then(() => undefined));
+    }
   }
   return r;
 }

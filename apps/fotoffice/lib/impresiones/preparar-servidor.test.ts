@@ -55,6 +55,7 @@ const H = vi.hoisted(() => {
     fotofficeProyecto: {
       findMany: vi.fn(async (..._a: unknown[]) => [] as { id: string; number?: string; proveedorId?: string | null; proveedorEnviadoAt: Date | null }[]),
       update: vi.fn(async (..._a: unknown[]) => ({})),
+      findFirst: vi.fn(async (..._a: unknown[]) => null as { proveedorMensaje: string | null } | null),
     },
     fotofficeArchivoTrabajo: {
       create: vi.fn(async (..._a: unknown[]) => ({})),
@@ -87,7 +88,7 @@ vi.mock("@/lib/communications/send-email", () => ({ sendTransactionalEmail: vi.f
 vi.mock("@/lib/communications/load-workspace-sender", () => ({ loadWorkspaceSender: async () => ({ name: "DNX Estudio", replyTo: null }) }));
 vi.mock("@/lib/carpetas/subir-servidor", () => ({ subirFlujo: vi.fn() }));
 vi.mock("@/lib/carpetas/almacen", () => ({ borrarArchivoGuardado: H.borrar }));
-vi.mock("@/lib/impresion/render-laboratorio", () => ({ renderParaLaboratorio: vi.fn() }));
+vi.mock("@/lib/impresion/render-laboratorio", () => ({ renderParaLaboratorio: vi.fn(), agregarDoblez: vi.fn() }));
 vi.mock("./fuentes-servidor", () => ({ leerOriginal: vi.fn() }));
 vi.mock("./acreditar-servidor", () => ({ asegurarTrabajosDelPedido: H.asegurar, acreditarPagoImpresion: H.acreditar }));
 vi.mock("@/lib/payments/connect/collector", () => ({ resolveWorkspaceCollector: H.collector }));
@@ -170,11 +171,11 @@ describe("prepararPedido", () => {
     expect(d.subir.mock.calls[0][2]).toBe("application/zip");
     // Ordenado por tamaño: el 10x15 antes que el 13x18, con las carpetas tal cual.
     const fotolag = zips[0].buf.toString("utf8");
-    const a = fotolag.indexOf("Pedido 8 - Juan/10x15 Brillo/1 copia/a.jpg");
-    const b = fotolag.indexOf("Pedido 8 - Juan/13x18 Brillo/2 copias/b.jpg");
+    const a = fotolag.indexOf("Pedido 8 - Juan/10x15/Brillo/1 copia/a.jpg");
+    const b = fotolag.indexOf("Pedido 8 - Juan/13x18/Brillo/2 copias/b.jpg");
     expect(a).toBeGreaterThanOrEqual(0);
     expect(b).toBeGreaterThan(a);
-    expect(zips[1].buf.toString("utf8")).toContain("Pedido 8 - Juan/30x40 Brillo/1 copia/c.jpg");
+    expect(zips[1].buf.toString("utf8")).toContain("Pedido 8 - Juan/30x40/Brillo/1 copia/c.jpg");
 
     const archivoId = zips[0].clave.split("/")[3];
     expect(H.db.fotofficeArchivoTrabajo.create).toHaveBeenCalledWith({
@@ -720,18 +721,21 @@ describe("prepararPedido: pedidos del bot de WhatsApp", () => {
     expect(d.recortar).not.toHaveBeenCalled();
     const zip = zips[0].buf.toString("latin1");
     expect(zip).toContain("BYTES-ORIGINALES");
-    expect(zip).toContain("Pedido 8 - Juan/10x15 Mate/1 copia/foto.png");
+    expect(zip).toContain("Pedido 8 - Juan/10x15/Mate/1 copia/foto.png");
     expect((d.enviar.mock.calls[0][0] as { subject: string }).subject).toContain("PARA LA PRÓXIMA SEMANA");
   });
 
-  it("las instantáneas no van al laboratorio: sin ZIP ni correo, y el pedido queda enviado", async () => {
+  it("las instantáneas no van al laboratorio: sin correo, con su ZIP en el trabajo para imprimir en el estudio", async () => {
     H.estado.pedidos = {
       ord1: { ...pedidoBase(), items: [item({ id: "w2", sourceName: "x.jpg", proveedorId: null, proyectoId: "p-mostrador", plazo: "INSTANTANEA", sinRecorte: true })] },
     };
     const d = deps();
     expect(await P.prepararPedido("ord1", d)).toBe("ENVIADO");
-    expect(d.subir).not.toHaveBeenCalled();
     expect(d.enviar).not.toHaveBeenCalled();
+    expect(d.subir).toHaveBeenCalledTimes(1);
+    expect(String(d.subir.mock.calls[0][0])).toContain("Pedido-");
+    expect(String(d.subir.mock.calls[0][0])).toContain("-instantaneas.zip");
+    expect(zips[0].buf.toString("latin1")).toContain("x.jpg");
   });
 });
 
@@ -747,5 +751,27 @@ describe("avisarPagoARevisar", () => {
     expect(c.text).not.toContain("Reintentar envío");
     await P.avisarPagoARevisar("ws", 9, "PAGADO_REEMPLAZADO", 50000, enviar as never);
     expect((enviar.mock.calls[1][0] as { subject: string }).subject).toBe("Pedido de impresión 9: pagaron un pedido que ya se había reemplazado");
+  });
+});
+
+describe("prepararPedido con cuadros del probador", () => {
+  it("renderiza cada cuadro a su medida, lo nombra por tipo y suma el mapa de armado", async () => {
+    const receta = { tipo: "CANVAS", marco: { w: 30, h: 40 }, ventana: { x: 0, y: 0, w: 30, h: 40 }, encuadre: { cx: 0.5, cy: 0.5, escala: 1, rot90: 0, incl: 0 }, envolturaCm: 5, orden: 1, total: 1 };
+    H.estado.pedidos = {
+      ord1: {
+        ...pedidoBase(),
+        source: "PROBADOR",
+        composicion: { cuadros: [{ x: 0, y: 0, w: 30, h: 40, tipo: "CANVAS" }] },
+        items: [{ ...item({ id: "q1", sourceName: "Cuadro 1 de 1", widthCm: "30", heightCm: "40", proveedorId: "isla", proyectoId: "p-isla" }), probador: receta }],
+      },
+    };
+    const d = { ...deps(), renderizarCuadro: vi.fn(async (..._a: unknown[]) => Buffer.from("cuadro")) };
+    expect(await P.prepararPedido("ord1", d)).toBe("ENVIADO");
+    expect(d.renderizarCuadro).toHaveBeenCalledTimes(1);
+    expect(d.recortar).not.toHaveBeenCalled();
+    const zip = zips[0].buf.toString("utf8");
+    expect(zip).toContain("Pedido 8 - Juan/Canvas 30x40/Cuadro 1 de 1.jpg");
+    expect(zip).toContain("Pedido 8 - Juan/00 Mapa de armado.txt");
+    expect(zip).toContain("Pedido 8 - Juan/00 Mapa de armado.svg");
   });
 });

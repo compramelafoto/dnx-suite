@@ -1,3 +1,4 @@
+import { escribirHoraLocal } from "./hora-local";
 import { recomendarRefuerzo } from "./reinforcement";
 import type { CoverageSettingsShape } from "./settings";
 
@@ -182,13 +183,12 @@ export function planGenerarCobertura(input: {
 /**
  * El valor por omisión de un `<input type="datetime-local">`.
  *
- * A propósito NO convierte a la zona de Buenos Aires: ese input no puede decir con qué huso
- * horario se escribió, y `parseCoverageRequest` (`fecha()`, en `request-form.ts`) ya lee esos
- * campos sin conversión de zona del otro lado. Si acá se formateara con la zona AR, aceptar la
- * sugerencia sin tocarla correría la fecha guardada — la cobertura quedaría un rato antes o
- * después de lo que la organización pidió. Usar los componentes de la fecha tal cual, sin
- * conversión, mantiene la sugerencia idéntica al dato guardado.
+ * A propósito NO convierte a la zona de Buenos Aires: la columna ya guarda la hora de reloj
+ * argentina, y `leerHoraLocal` la lee igual del otro lado. Si acá se formateara convirtiendo
+ * de UTC, aceptar la sugerencia sin tocarla correría el horario tres horas. Es la misma
+ * simetría de siempre —antes escrita como `toISOString().slice(0, 16)`— ahora con la regla en
+ * un solo lugar: `./hora-local.ts`.
  */
 export function datetimeLocalValue(date: Date): string {
-  return date.toISOString().slice(0, 16);
+  return escribirHoraLocal(date);
 }

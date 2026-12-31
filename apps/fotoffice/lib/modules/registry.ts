@@ -2,6 +2,7 @@ import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 import { COURSES_SALES_MODULE_KEY } from "@/lib/courses-sales/constants";
 import { DIGITALIZACION_MODULE_KEY } from "@/lib/digitalizacion/constants";
 import { EVALUACIONES_MODULE_KEY } from "@/lib/evaluaciones/constants";
+import { REGISTRO_DOCENTE_MODULE_KEY } from "@/lib/registro-docente/constants";
 import { MEMBERS_MODULE_KEY } from "@/lib/members/constants";
 import { BOOKINGS_MODULE_KEY } from "@/lib/bookings/constants";
 import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
@@ -23,8 +24,11 @@ import { CUANTO_COBRO_SOCIO_MODULE_KEY } from "@/lib/cuanto-cobro-socio/constant
 import { FOTOLIBROS_MODULE_KEY, FOTOLIBROS_SOCIO_MODULE_KEY } from "@/lib/fotolibro/constantes";
 import { FOTO_CARNET_MODULE_KEY } from "@/lib/foto-carnet/constantes";
 import { POLAROID_MODULE_KEY } from "@/lib/polaroid/constantes";
+import { EVENTOS_MODULE_KEY } from "@/lib/eventos/constants";
 import { INVOICING_MODULE_KEY } from "@/lib/invoicing/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
+import { LIVE_MODULE_KEY } from "@/lib/en-vivo/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 
 /**
  * Catálogo central de módulos de FotoOffice.
@@ -96,6 +100,20 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     platformFee: true,
   },
   {
+    // Transmisión en vivo (10/11/2026, SOYBELUZ): OBS → Cloudflare Stream, que graba y retransmite
+    // a YouTube, Instagram y TikTok. Lo enciende FOTOFFICE: cada minuto mirado cuesta en Cloudflare.
+    key: LIVE_MODULE_KEY,
+    label: "Transmisión en vivo",
+    description:
+      "Clases y charlas en vivo desde OBS: quedan grabadas, las públicas salen a la vez por YouTube, Instagram y TikTok, y las privadas se miran en el portal.",
+    category: "GENERAL",
+    order: 15,
+    route: "/en-vivo",
+    status: "AVAILABLE",
+    family: "formacion",
+    platformFee: true,
+  },
+  {
     key: EVALUACIONES_MODULE_KEY,
     label: "Evaluaciones",
     description: "Evaluaciones asociadas a los cursos del workspace.",
@@ -107,10 +125,23 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     dependsOn: ["courses-sales"],
   },
   {
-    key: SERVICE_LEADS_MODULE_KEY,
-    label: "Consultas de presupuesto",
+    // Registro docente (13/11/2026): escuelas, cursos, padrón, asistencia, notas y la planilla para
+    // Mi Escuela. Datos de menores: privado del espacio y sin depender de la venta de cursos.
+    key: REGISTRO_DOCENTE_MODULE_KEY,
+    label: "Registro docente",
     description:
-      "Formularios públicos para pedir presupuesto y la bandeja donde llegan esas consultas.",
+      "Escuelas, cursos y estudiantes con sus reglas; asistencia desde el celular aunque no haya señal; notas, períodos y la planilla para pasar a Mi Escuela.",
+    category: "GENERAL",
+    order: 21,
+    route: "/registro-docente",
+    status: "AVAILABLE",
+    family: "formacion",
+  },
+  {
+    key: SERVICE_LEADS_MODULE_KEY,
+    label: "Consultas de cotización",
+    description:
+      "Formularios públicos para pedir cotización y la bandeja donde llegan esas consultas.",
     category: "GENERAL",
     order: 24,
     route: "/consultas",
@@ -122,9 +153,9 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     // presupuestos cuelgan de una consulta, por eso depende de Consultas. Lo enciende el
     // administrador de la plataforma, como el resto (la pantalla de Módulos no cambia).
     key: "quotes",
-    label: "Presupuestos",
+    label: "Cotizaciones",
     description:
-      "Presupuestos de las consultas con productos del catálogo o calculados con ¿Cuánto Cobro?, enlace para el cliente y aceptación en línea.",
+      "Cotizaciones de las consultas con productos del catálogo o calculados con ¿Cuánto Cobro?, enlace para el cliente y aceptación en línea.",
     category: "GENERAL",
     order: 26,
     route: "/presupuestos",
@@ -221,6 +252,19 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     category: "GENERAL",
     order: 41,
     route: "/polaroid",
+    status: "AVAILABLE",
+    family: "negocio",
+  },
+  {
+    // Congresos, jornadas y workshops (02/11/2026, Rafaela en Foco): las entradas de la tienda y
+    // los formularios del sitio suman inscriptos; se cobran, se acreditan en la puerta y se exportan.
+    key: EVENTOS_MODULE_KEY,
+    label: "Eventos e inscriptos",
+    description:
+      "Inscriptos a congresos, jornadas y workshops: las entradas vendidas en la tienda y los formularios del sitio los suman solos; se cobran, se acreditan en la puerta y se exportan.",
+    category: "GENERAL",
+    order: 42,
+    route: "/eventos",
     status: "AVAILABLE",
     family: "negocio",
   },
@@ -426,7 +470,7 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     key: "orders",
     label: "Pedidos",
     description:
-      "Pedidos confirmados desde un presupuesto aceptado o cargados a mano, con plan de cuotas, cobros que van a Caja y recibos.",
+      "Pedidos confirmados desde una cotización aceptada o cargados a mano, con plan de cuotas, cobros que van a Caja y recibos.",
     category: "GENERAL",
     order: 27,
     route: "/pedidos",
@@ -490,8 +534,8 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
   },
   {
     key: REPORTS_MODULE_KEY,
-    label: "Informes",
-    description: "Resultados por rubro y mes, flujo de caja proyectado y control de monotributo, con descarga a planilla.",
+    label: "Finanzas",
+    description: "Ingresos y egresos por evento, resultados por rubro y mes, flujo de caja proyectado y control de monotributo, con descarga a planilla.",
     category: "GENERAL",
     order: 37,
     status: "AVAILABLE",
@@ -512,6 +556,19 @@ export const MODULE_REGISTRY: readonly ModuleDefinition[] = [
     status: "AVAILABLE",
     family: "negocio",
     dependsOn: [CASH_MODULE_KEY],
+  },
+  {
+    // Capacitaciones del equipo: materiales de estudio (texto, gráficos y audio) que el dueño sube
+    // al R2 privado del espacio. Lo ve todo el equipo, tenga o no roles (lib/permissions/levels.ts).
+    // Apagado por omisión: lo enciende el administrador de la plataforma.
+    key: CAPACITACIONES_MODULE_KEY,
+    label: "Capacitaciones",
+    description: "Materiales de estudio para el equipo: cursos internos con texto, gráficos y audio para leer o escuchar.",
+    category: "GENERAL",
+    order: 39,
+    route: "/capacitaciones",
+    status: "AVAILABLE",
+    family: "formacion",
   },
 ] as const;
 

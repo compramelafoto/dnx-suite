@@ -16,6 +16,7 @@ import { EtiquetasDeFiltro } from "./etiquetas-de-filtro";
 import { MenuDeVistas } from "./menu-de-vistas";
 import { Paginador } from "./paginador";
 import { PanelLateral } from "./panel-lateral";
+import { PanelDeslizante } from "@/components/ficha/panel-deslizante";
 import { AvisoSeleccion, ProveedorSeleccion, type AccionVisible } from "./seleccion";
 import { Tabla } from "./tabla";
 import { destinoConAvisos, hrefListado } from "./util";
@@ -184,7 +185,7 @@ export async function Listado<F>({
         puedeExportar={puedeExportar}
         rutaExportar={rutaExportar}
       >
-        <div className={contenidoPanel ? "grid items-start gap-4 lg:grid-cols-[1fr_420px]" : ""}>
+        <div className={contenidoPanel && !def.panelDeslizante ? "grid items-start gap-4 lg:grid-cols-[1fr_420px]" : ""}>
           <div className="min-w-0 space-y-3">
             {seleccionable ? <AvisoSeleccion /> : null}
             {pagina.total === 0 ? (
@@ -204,7 +205,18 @@ export async function Listado<F>({
               hrefFilas={(n) => hrefDe({ filas: n })}
             />
           </div>
-          {contenidoPanel && consulta.ver ? (
+          {contenidoPanel && consulta.ver && def.panelDeslizante ? (
+            <PanelDeslizante
+              entidad={def.panelDeslizante.entidad}
+              id={consulta.ver}
+              hrefCerrar={hrefDe({ ver: null })}
+              hrefAnterior={vecino(ids, consulta.ver, -1, (id) => hrefDe({ ver: id }))}
+              hrefSiguiente={vecino(ids, consulta.ver, 1, (id) => hrefDe({ ver: id }))}
+              hrefCompleta={def.hrefFicha(consulta.ver)}
+            >
+              {contenidoPanel}
+            </PanelDeslizante>
+          ) : contenidoPanel && consulta.ver ? (
             <PanelLateral
               key={consulta.ver}
               titulo={`Vista rápida de ${def.sustantivo.singular}`}

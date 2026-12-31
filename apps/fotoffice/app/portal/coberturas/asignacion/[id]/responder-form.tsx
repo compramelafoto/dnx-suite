@@ -61,6 +61,15 @@ export function ResponderForm({ assignmentId }: { assignmentId: string }) {
       >
         {enviando ? "Enviando…" : "Esta vez no puedo"}
       </button>
+      {/*
+        Que confirmar no es una puerta que se cierra. Antes de que existiera el botón de darse
+        de baja, confirmar era exactamente eso: el único camino de vuelta era escribirle a
+        alguien. Decirlo acá ahorra la duda justo en el momento de decidir.
+      */}
+      <p className="text-xs text-[var(--fo-muted)]">
+        Si confirmás, guardamos tu lugar. Si más adelante se te complica, vas a poder avisarnos
+        desde esta misma pantalla.
+      </p>
     </form>
   );
 }

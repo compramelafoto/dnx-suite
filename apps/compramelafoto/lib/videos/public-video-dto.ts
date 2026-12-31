@@ -2,6 +2,7 @@ import type { VideoCategory } from "@/lib/prisma";
 import { getR2PublicUrl } from "@/lib/r2-client";
 import { VIDEO_CATEGORY_LABELS } from "@/lib/videos/video-validation";
 import { publicVideoPrice } from "@/lib/videos/public-video-price";
+import { intlVideoPublicPrice } from "@/lib/international/intl-video";
 
 /** Campos mínimos para mapear a DTO público (sin originalKey ni precios). */
 export type PublicVideoRow = {
@@ -57,7 +58,9 @@ function r2UrlOrNull(key: string | null | undefined): string | null {
  */
 export function toPublicVideoDto(
   video: PublicVideoRow,
-  feePercent: number
+  feePercent: number,
+  /** Moneda de un álbum internacional: el precio va en esa moneda, + 15 %. */
+  intlCurrency?: string | null
 ): PublicVideoDto {
   const thumbnailUrl = r2UrlOrNull(video.thumbnailKey);
   // El adelanto se sirve por el dominio del sitio, no por el de R2: ahí el
@@ -95,6 +98,6 @@ export function toPublicVideoDto(
     width: video.width,
     height: video.height,
     createdAt: video.uploadedAt.toISOString(),
-    ...publicVideoPrice(video, feePercent),
+    ...(intlCurrency ? intlVideoPublicPrice(video, intlCurrency) : publicVideoPrice(video, feePercent)),
   };
 }

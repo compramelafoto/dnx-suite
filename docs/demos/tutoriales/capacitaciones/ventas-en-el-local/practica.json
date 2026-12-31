@@ -1,0 +1,677 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Vender es ayudar a elegir",
+    "tareas": [
+      {
+        "id": "vl-m1-t1",
+        "tipo": "texto",
+        "consigna": "Para cinco productos que se venden mucho en el local (por ejemplo copias, un cuadro, un fotolibro, un portarretratos y la digitalización de un VHS), escribí qué emoción hay debajo de la compra (VL02).",
+        "ayuda": "Una línea por producto. Ejemplo: «Fotolibro de un bebé: que el primer año quede guardado en un solo lugar y no se pierda en el celular»."
+      },
+      {
+        "id": "vl-m1-t2",
+        "tipo": "texto",
+        "consigna": "Contá una venta real del local en la que el cliente vino por algo chico y se fue con algo más, o en la que podría haber pasado. ¿Qué te contó el cliente? ¿Qué se podía ofrecer? (VL01)"
+      },
+      {
+        "id": "vl-m1-t3",
+        "tipo": "opcion",
+        "consigna": "De las ideas que frenan las ventas (VL04), ¿cuál sentís que más te frena a vos?",
+        "opciones": [
+          "«Yo no lo pagaría»",
+          "«No quiero molestar»",
+          "«Viene por copias, no le ofrezco nada»",
+          "«La gente solo mira el precio»",
+          "«Me dijo que no, ya está»"
+        ]
+      },
+      {
+        "id": "vl-m1-t4",
+        "tipo": "texto",
+        "consigna": "Durante una semana, ofrecé algo más a cinco clientes que vinieron por copias, con una pregunta amable. Contá cuántos se molestaron, cuántos se interesaron y cuántos compraron (VL04)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Según el curso, ¿qué es vender bien en el mostrador?",
+        "opciones": [
+          "Ayudar al cliente a elegir lo que de verdad le sirve",
+          "Ofrecer todo el catálogo para que no se pierda nada",
+          "Insistir hasta que el cliente diga que sí",
+          "Despachar rápido lo que el cliente pide"
+        ],
+        "correcta": 0,
+        "explicacion": "La vendedora que ayuda pregunta, escucha y recomienda; la que despacha no ofrece y la que empuja incomoda (VL01)."
+      },
+      {
+        "pregunta": "«El cliente no tiene miedo de gastar, tiene miedo de…»",
+        "opciones": [
+          "que lo atiendan mal",
+          "gastar mal",
+          "pagar con tarjeta",
+          "no tener tiempo"
+        ],
+        "correcta": 1,
+        "explicacion": "Tu trabajo es sacarle el miedo a gastar mal: que la foto salga pixelada, que el cuadro no combine (VL01)."
+      },
+      {
+        "pregunta": "¿Cuáles son las tres capas de lo que vendemos?",
+        "opciones": [
+          "Copia, cuadro y fotolibro",
+          "Medida, papel y marco",
+          "Precio, seña y saldo",
+          "Producto, uso y emoción"
+        ],
+        "correcta": 3,
+        "explicacion": "El cliente paga el producto, pero compra la emoción (VL02)."
+      },
+      {
+        "pregunta": "Estás imprimiendo y entra una clienta. ¿Qué conviene hacer?",
+        "opciones": [
+          "Levantar la vista y decirle «¡Hola! Ya te atiendo»",
+          "Terminar lo que estás haciendo sin mirarla, para no perder tiempo",
+          "Dejar de imprimir y atenderla primero a ella",
+          "Esperar a que ella pregunte"
+        ],
+        "correcta": 0,
+        "explicacion": "Esperar no molesta tanto; lo que molesta es esperar sin que nadie te vea (VL03)."
+      },
+      {
+        "pregunta": "Un cliente pide diez copias. Según el curso, ¿por qué conviene preguntarle qué fotos son?",
+        "opciones": [
+          "Para cobrarle más caro si son importantes",
+          "Porque puede aparecer algo que le sirva más, como una ampliación o un fotolibro",
+          "Porque es obligatorio cargarlo en FOTOFFICE",
+          "Para saber si las fotos tienen derechos de autor"
+        ],
+        "correcta": 1,
+        "explicacion": "En la escena de Roberto, preguntar qué fotos eran abrió la idea de una ampliación o un fotolibro (VL01)."
+      },
+      {
+        "pregunta": "¿Cuál de estas ideas es una de las que frenan las ventas?",
+        "opciones": [
+          "«Un no hoy puede ser un todavía no»",
+          "«Hay gente que junta dinero para un fotolibro»",
+          "«Si entró al local, preguntarle para quién es lo molesta»",
+          "«Muchas ventas empiezan con unas copias»"
+        ],
+        "correcta": 2,
+        "explicacion": "«No quiero molestar» es una de las cinco ideas que frenan: preguntar no es molestar, molesta la insistencia (VL04)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Conocer lo que vendemos",
+    "tareas": [
+      {
+        "id": "vl-m2-t1",
+        "tipo": "texto",
+        "consigna": "Elegí un producto del mapa del mostrador que nunca vendiste o no sabés explicar bien. Preguntale a Daniel o a una compañera cómo es y escribí cómo se lo explicarías a un cliente en tres frases: qué es, para qué le sirve y cuánto tarda (VL05)."
+      },
+      {
+        "id": "vl-m2-t2",
+        "tipo": "texto",
+        "consigna": "Buscá en FOTOFFICE (Ventas → Catálogo) cinco productos que no conocías. Para cada uno anotá su nombre y para qué tipo de cliente sería (VL06 y VL08).",
+        "ayuda": "Si encontrás algo sin precio o con una foto que no corresponde, anotalo también para avisarle a Daniel."
+      },
+      {
+        "id": "vl-m2-t3",
+        "tipo": "texto",
+        "consigna": "Revisá las muestras del local (fotolibro, canvas, MDF, polaroid, portarretratos con foto). Contá cuáles están en buen estado, cuáles faltan y cuáles habría que cambiar (VL07)."
+      },
+      {
+        "id": "vl-m2-t4",
+        "tipo": "opcion",
+        "consigna": "¿Ya usaste el Probador de cuadros con un cliente o lo probaste vos?",
+        "opciones": [
+          "Sí, con un cliente",
+          "Lo probé yo sola",
+          "Todavía no, pero sé dónde está",
+          "No sabía que existía"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué tres cosas conviene saber de cada producto?",
+        "opciones": [
+          "La marca, el color y el stock",
+          "El costo, el proveedor y el margen",
+          "Qué es, para qué le sirve al cliente y cuánto tarda",
+          "El precio, la seña y el saldo"
+        ],
+        "correcta": 2,
+        "explicacion": "El precio está en FOTOFFICE; lo que no está en la pantalla es para qué le sirve a cada persona (VL05)."
+      },
+      {
+        "pregunta": "¿En qué medidas se hacen las polaroids?",
+        "opciones": [
+          "7,5×10, 9×13 y 10×15",
+          "10×10 y 13×18",
+          "9×13, 15×21 y 20×30",
+          "Solo 10×15"
+        ],
+        "correcta": 0,
+        "explicacion": "Las polaroids se hacen en tres medidas y se cobran como la copia de la hoja en que se imprimen (VL05)."
+      },
+      {
+        "pregunta": "¿Cómo funciona el Probador de cuadros?",
+        "opciones": [
+          "El cliente saca una foto de su pared, marca una medida conocida y ve los cuadros a escala",
+          "El cliente sube sus fotos y el estudio le manda un cuadro de prueba",
+          "Es una lista de precios de cuadros por medida",
+          "Muestra los cuadros con realidad aumentada en la cámara del celular"
+        ],
+        "correcta": 0,
+        "explicacion": "Se marca una medida que se conoce, como una hoja A4 o una puerta, y se ven cuadros, dípticos y trípticos a escala (VL07)."
+      },
+      {
+        "pregunta": "Un cliente quiere un modelo de portarretratos que no tenemos. ¿Qué conviene hacer?",
+        "opciones": [
+          "Decirle que no hay y despedirlo amablemente",
+          "Recomendarle otro negocio",
+          "Buscar en el Catálogo y ofrecer el más parecido",
+          "Prometerle que lo vamos a traer"
+        ],
+        "correcta": 2,
+        "explicacion": "Un «no tenemos» seco termina la venta; una alternativa la sigue (VL08)."
+      },
+      {
+        "pregunta": "Si vas a mostrar varias opciones, ¿por dónde conviene empezar?",
+        "opciones": [
+          "Por la que más te gusta a vos",
+          "Por la más barata, para no asustar",
+          "Por la que tiene más stock",
+          "Por la más completa, y bajar"
+        ],
+        "correcta": 3,
+        "explicacion": "Si lo primero que ve es el cuadro grande, el mediano le parece razonable (VL07)."
+      },
+      {
+        "pregunta": "¿Qué pasa en el Mostrador cuando sumás un fotolibro de tapa flexible o rígida?",
+        "opciones": [
+          "Hay que escribir el precio a mano",
+          "Se manda solo al laboratorio",
+          "Se cobra automáticamente el total",
+          "Se abre una calculadora para elegir modelo, tamaño y cantidad de fotos"
+        ],
+        "correcta": 3,
+        "explicacion": "La calculadora arma el precio y la caja va en otro renglón (VL08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Preguntar para recomendar",
+    "tareas": [
+      {
+        "id": "vl-m3-t1",
+        "tipo": "texto",
+        "consigna": "Escribí cómo meterías las tres preguntas (¿para quién es?, ¿para cuándo?, ¿dónde va a estar?) en una charla con alguien que trae una foto para ampliar, sin que suene a formulario (VL09)."
+      },
+      {
+        "id": "vl-m3-t2",
+        "tipo": "texto",
+        "consigna": "Contá un caso real del local: qué pidió el cliente al entrar, qué le preguntaste y qué terminó llevando. Si no preguntaste nada, contá qué habrías preguntado (VL12)."
+      },
+      {
+        "id": "vl-m3-t3",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera: ella hace de clienta que busca un regalo y vos tenés que llegar a recomendar una sola opción con una razón. Después cambien. Escribí la recomendación que diste (VL11)."
+      },
+      {
+        "id": "vl-m3-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué te cuesta más al atender?",
+        "opciones": [
+          "Hacer preguntas sin sentir que molesto",
+          "Escuchar sin pensar ya qué ofrecer",
+          "Recomendar una sola opción",
+          "Quedarme callada después de preguntar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son las tres preguntas que ordenan casi todas las ventas del local?",
+        "opciones": [
+          "¿Para quién es?, ¿para cuándo lo necesitás? y ¿dónde va a estar?",
+          "¿Cómo te llamás?, ¿tu teléfono? y ¿tu correo?",
+          "¿Qué medida?, ¿qué papel? y ¿cuántas copias?",
+          "¿Cuánto querés gastar?, ¿cómo pagás? y ¿cuándo venís?"
+        ],
+        "correcta": 0,
+        "explicacion": "Con esas tres respuestas sabés qué ofrecer, qué entrega conviene y si hay un regalo (VL09)."
+      },
+      {
+        "pregunta": "¿Cuál de las tres preguntas es la que más ventas trae?",
+        "opciones": [
+          "¿Para cuándo lo necesitás?",
+          "¿Para quién es?",
+          "¿Dónde va a estar?",
+          "Las tres traen lo mismo"
+        ],
+        "correcta": 1,
+        "explicacion": "Si es para regalar se abre todo: portarretratos, cuadro, caja (VL09)."
+      },
+      {
+        "pregunta": "¿Para qué sirve repetir con tus palabras lo que te contó el cliente?",
+        "opciones": [
+          "Para ganar tiempo mientras buscás el precio",
+          "Para que el cliente cambie de idea",
+          "Para cargar los datos en FOTOFFICE",
+          "Para que sienta que lo escuchaste y te corrija si entendiste mal"
+        ],
+        "correcta": 3,
+        "explicacion": "Si entendiste mal, te corrige antes de que imprimas algo equivocado (VL10)."
+      },
+      {
+        "pregunta": "¿Qué pasa si le mostrás veinte portarretratos a un cliente?",
+        "opciones": [
+          "Se cansa y suele decir «lo pienso»",
+          "Siente que lo atendiste mejor",
+          "Compra más de uno",
+          "Elige el más caro"
+        ],
+        "correcta": 0,
+        "explicacion": "Demasiadas opciones paralizan; dos o tres y una recomendación ayudan a decidir (VL11)."
+      },
+      {
+        "pregunta": "Un cliente te dice «es para salir del paso». ¿Qué te está indicando?",
+        "opciones": [
+          "Que busca algo simple: no conviene ofrecerle lo más grande",
+          "Que está enojado",
+          "Que va a volver mañana",
+          "Que quiere el mejor producto"
+        ],
+        "correcta": 0,
+        "explicacion": "Es una de las pistas que deja el cliente al hablar (VL10)."
+      },
+      {
+        "pregunta": "En el caso del señor con seis VHS cuyos hijos viven lejos, ¿qué se le recomendó?",
+        "opciones": [
+          "Copias en DVD para cada hijo",
+          "La digitalización con enlace para la familia y un pendrive para él",
+          "Volver cuando tenga más cassettes",
+          "Solo un pendrive"
+        ],
+        "correcta": 1,
+        "explicacion": "La recomendación salió de lo que contó: hijos lejos y él no se lleva bien con los enlaces (VL12)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Vender más en cada compra",
+    "tareas": [
+      {
+        "id": "vl-m4-t1",
+        "tipo": "texto",
+        "consigna": "Para tres productos del local, escribí cuál es su complemento natural y la frase con la que lo ofrecerías (VL14 y VL17).",
+        "ayuda": "Ejemplo: «Ampliación 15×21 → portarretratos de esa medida: “¿Querés que te muestre portarretratos de esta medida? Así se lo das listo”»."
+      },
+      {
+        "id": "vl-m4-t2",
+        "tipo": "texto",
+        "consigna": "Mirá el calendario de regalos (VL16) y elegí la próxima fecha que viene. Escribí qué productos conviene tener a la vista en el mostrador y qué frase usarías para ofrecerlos con dos o tres semanas de anticipación."
+      },
+      {
+        "id": "vl-m4-t3",
+        "tipo": "texto",
+        "consigna": "Escribí el diálogo de una venta en la que alguien viene a imprimir muchas fotos de un viaje y vos le ofrecés un fotolibro sin presionar (VL13)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Por qué ofrecer pasar de copias sueltas a un cuadro o fotolibro no es «vender más caro»?",
+        "opciones": [
+          "Porque las copias sueltas no se pueden imprimir",
+          "Porque así el cliente vuelve a reclamar",
+          "Porque el cuadro tiene más margen",
+          "Porque ayuda a que esas fotos se vean y no terminen en un cajón"
+        ],
+        "correcta": 3,
+        "explicacion": "Las copias se guardan; los cuadros y fotolibros se ven todos los días (VL13)."
+      },
+      {
+        "pregunta": "¿Cuál es el complemento natural de un fotolibro?",
+        "opciones": [
+          "La caja para guardarlo y regalarlo",
+          "Una foto carnet",
+          "Un fotoimán",
+          "La digitalización de un VHS"
+        ],
+        "correcta": 0,
+        "explicacion": "Cada producto tiene algo que lo completa; para el fotolibro es la caja (VL14)."
+      },
+      {
+        "pregunta": "¿Cuántos complementos conviene ofrecer en una misma compra?",
+        "opciones": [
+          "Uno, el que más sentido tiene",
+          "Tres, siempre",
+          "Ninguno, para no molestar",
+          "Todos los que haya"
+        ],
+        "correcta": 0,
+        "explicacion": "Si a todo le sumás algo, el cliente siente que lo querés exprimir (VL14)."
+      },
+      {
+        "pregunta": "¿Cuándo conviene empezar a ofrecer los regalos del Día de la Madre?",
+        "opciones": [
+          "El día anterior",
+          "El mismo día",
+          "Dos o tres semanas antes",
+          "Un año antes"
+        ],
+        "correcta": 2,
+        "explicacion": "El que pide un fotolibro el día antes ya no llega (VL16)."
+      },
+      {
+        "pregunta": "Una clienta llega angustiada porque se le formateó la tarjeta. ¿Qué conviene hacer?",
+        "opciones": [
+          "Ofrecerle un combo de recuperación y fotolibro",
+          "Decirle que vuelva otro día",
+          "Tranquilizarla y explicarle la recuperación, sin ofrecer otra cosa",
+          "Mostrarle cuadros para que se distraiga"
+        ],
+        "correcta": 2,
+        "explicacion": "Con un cliente angustiado primero se tranquiliza; la ampliación puede venir cuando busque las fotos (VL17)."
+      },
+      {
+        "pregunta": "Si un regalo elegido no llega a la fecha, ¿qué hacés?",
+        "opciones": [
+          "Lo cobrás igual y lo apurás",
+          "Prometés la fecha y después ves",
+          "No decís nada para no perder la venta",
+          "Lo decís antes de cobrar y ofrecés algo que sí llegue"
+        ],
+        "correcta": 3,
+        "explicacion": "Prometer una fecha que no se cumple arruina el regalo y la confianza (VL15)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · El precio y las dudas del cliente",
+    "tareas": [
+      {
+        "id": "vl-m5-t1",
+        "tipo": "texto",
+        "consigna": "Escribí cómo dirías el precio de un cuadro canvas con la fórmula del curso: primero en una frase lo que recibe, después el número. Usá un monto de ejemplo (VL18)."
+      },
+      {
+        "id": "vl-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí cómo responderías cada una de las cuatro dudas: «es caro», «en otro lado es más barato», «lo imprimo en casa» y «lo pienso». Usá los cuatro pasos: escuchar, validar, preguntar y responder (VL20 a VL22)."
+      },
+      {
+        "id": "vl-m5-t3",
+        "tipo": "texto",
+        "consigna": "Revisá tus últimos mensajes de WhatsApp a clientes o pensá en cómo decís los precios en el mostrador. Anotá si usás «solo», «perdón» o «es un poquito caro» y cómo lo dirías ahora (VL18)."
+      },
+      {
+        "id": "vl-m5-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué duda del cliente te cuesta más responder?",
+        "opciones": [
+          "«Es caro»",
+          "«En otro lado es más barato»",
+          "«Lo imprimo en casa»",
+          "«Lo pienso»"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué conviene hacer justo después de decir el precio?",
+        "opciones": [
+          "Preguntar si le parece mucho",
+          "Esperar en silencio a que el cliente piense",
+          "Ofrecer enseguida algo más barato",
+          "Explicar por qué es caro"
+        ],
+        "correcta": 1,
+        "explicacion": "Si hablás vos, interrumpís su decisión (VL18)."
+      },
+      {
+        "pregunta": "¿Qué quiere decir casi siempre «es caro»?",
+        "opciones": [
+          "Que no tiene dinero",
+          "Que todavía no ve por qué vale eso",
+          "Que no le gustó el producto",
+          "Que ya compró en otro lado"
+        ],
+        "correcta": 1,
+        "explicacion": "Caro es valor que no se vio (VL19)."
+      },
+      {
+        "pregunta": "¿Cuál es el orden de los cuatro pasos para responder una duda?",
+        "opciones": [
+          "Validar, rebajar, cobrar y entregar",
+          "Responder, insistir, bajar el precio y cerrar",
+          "Escuchar, validar, preguntar qué hay detrás y responder",
+          "Preguntar, discutir, explicar y despedir"
+        ],
+        "correcta": 2,
+        "explicacion": "Es el mismo camino para cualquier duda (VL20)."
+      },
+      {
+        "pregunta": "Si el problema del cliente es el presupuesto, ¿qué conviene?",
+        "opciones": [
+          "Decirle que vuelva cuando tenga dinero",
+          "Explicarle que es barato",
+          "Hacerle un descuento por tu cuenta",
+          "Ofrecer algo más simple, no rebajar el mismo producto"
+        ],
+        "correcta": 3,
+        "explicacion": "Bajar el producto, no el precio: menos hojas, una medida más chica, otro marco (VL20)."
+      },
+      {
+        "pregunta": "Un cliente dice que en internet las copias salen menos. ¿Qué es lo correcto?",
+        "opciones": [
+          "Preguntar qué incluye y cuánto tarda, y contar lo que tenemos nosotros",
+          "Decir que esas páginas imprimen mal",
+          "Prometer igualar el precio",
+          "Hacerle un descuento para no perderlo"
+        ],
+        "correcta": 0,
+        "explicacion": "No se habla mal de nadie ni se iguala un precio por tu cuenta; los descuentos se consultan con Daniel (VL21)."
+      },
+      {
+        "pregunta": "Una clienta dice «lo pienso» y en realidad no sabe si el cuadro entra en la pared. ¿Qué le sirvió en el curso?",
+        "opciones": [
+          "Una lista con todas las medidas",
+          "El enlace del Probador de cuadros para probarlo en su casa",
+          "Un descuento si compraba ese día",
+          "Llevarse el cuadro a prueba"
+        ],
+        "correcta": 1,
+        "explicacion": "Preguntar qué la hacía dudar mostró la duda real, y el Probador la resolvió (VL22)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · La seña y el cierre del pedido",
+    "tareas": [
+      {
+        "id": "vl-m6-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tres preguntas de cierre que usarías en el mostrador para un cuadro, un fotolibro y unas polaroids para la semana que viene (VL23)."
+      },
+      {
+        "id": "vl-m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí con tus palabras cómo le pedís la seña a un cliente que acaba de decir «dale, hacémelo», sin que suene a disculpa (VL24)."
+      },
+      {
+        "id": "vl-m6-t3",
+        "tipo": "texto",
+        "consigna": "Revisá en FOTOFFICE (Pedidos) dos pedidos que cargaste vos. Contá si tenían fecha de entrega, teléfono del cliente bien escrito, seña cobrada y saldo claro. Si algo faltaba, contá qué (VL25)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Según el curso, ¿qué es cerrar una venta?",
+        "opciones": [
+          "Esperar a que el cliente pida el pedido",
+          "Presionar para que pague hoy",
+          "Ofrecer un descuento al final",
+          "Preguntar si el cliente quiere avanzar y darle el siguiente paso"
+        ],
+        "correcta": 3,
+        "explicacion": "Cerrar no es presionar: es preguntar (VL23)."
+      },
+      {
+        "pregunta": "¿Cuál de estas es una señal de que el cliente está listo para comprar?",
+        "opciones": [
+          "Pregunta cuándo está o cómo se paga",
+          "Pregunta por otro producto distinto",
+          "Dice que tiene que irse",
+          "Mira el celular"
+        ],
+        "correcta": 0,
+        "explicacion": "Cuando aparece una señal, dejás de explicar y pasás al cierre (VL23)."
+      },
+      {
+        "pregunta": "¿Cuándo se deja seña?",
+        "opciones": [
+          "Solo en pedidos de más de cierto monto",
+          "Siempre que algo no se entrega en el momento",
+          "Solo si el cliente quiere",
+          "Solo en los fotolibros"
+        ],
+        "correcta": 1,
+        "explicacion": "Sin seña no hay pedido; la seña confirma que el cliente lo quiere (VL24)."
+      },
+      {
+        "pregunta": "¿Se puede entregar un pedido que tiene saldo?",
+        "opciones": [
+          "Sí, si Daniel no está",
+          "No: se cobra el saldo antes de entregar, sin excepciones",
+          "Sí, si promete pagar al otro día",
+          "Sí, si el cliente es conocido"
+        ],
+        "correcta": 1,
+        "explicacion": "FOTOFFICE no deja pasar a la entrega un trabajo con saldo; es igual para todos (VL24)."
+      },
+      {
+        "pregunta": "En el Mostrador, ¿qué hace la opción «Sin seña»?",
+        "opciones": [
+          "Le hace un descuento al cliente",
+          "Entrega el pedido sin cobrar",
+          "Deja el pedido presupuestado: paga todo al retirar y no se entrega hasta cobrarlo",
+          "Borra el pedido si no vuelve"
+        ],
+        "correcta": 2,
+        "explicacion": "Es una excepción, no la regla (VL25)."
+      },
+      {
+        "pregunta": "En el tablero En curso, ¿qué hace «Cobrar y entregar»?",
+        "opciones": [
+          "Cobra lo que falta y pasa el trabajo a entregado en un solo paso",
+          "Le avisa al cliente por correo",
+          "Manda el trabajo al laboratorio",
+          "Cancela el pedido"
+        ],
+        "correcta": 0,
+        "explicacion": "Aparece en las tarjetas listas que todavía tienen saldo (VL26)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · WhatsApp y tus propios números",
+    "tareas": [
+      {
+        "id": "vl-m7-t1",
+        "tipo": "texto",
+        "consigna": "Escribí cómo responderías por WhatsApp a «Hola, ¿cuánto sale un fotolibro?»: un dato útil y una pregunta para poder recomendar (VL27)."
+      },
+      {
+        "id": "vl-m7-t2",
+        "tipo": "texto",
+        "consigna": "Escribí un mensaje de seguimiento para alguien que consultó por un cuadro hace dos días y no respondió. Que ofrezca algo útil, no un «¿y?» (VL29)."
+      },
+      {
+        "id": "vl-m7-t3",
+        "tipo": "texto",
+        "consigna": "Elegí tu meta para el próximo mes: chica, concreta y que dependa de vos. Escribila y contá cómo la vas a medir (VL31).",
+        "ayuda": "Ejemplo: «Ofrecer un fotolibro a todos los que traigan más de cien fotos y anotar cuántos dijeron que sí»."
+      },
+      {
+        "id": "vl-m7-t4",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estos números vas a mirar primero cada semana?",
+        "opciones": [
+          "Cuántas ventas sumaron algo más",
+          "Cuántos pedidos quedaron con seña",
+          "Cuántas consultas de WhatsApp terminaron en venta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Alguien pregunta por WhatsApp el precio de un cuadro. ¿Qué conviene hacer?",
+        "opciones": [
+          "Responder con un dato útil y una pregunta para recomendar",
+          "Mandar la lista de precios completa",
+          "Mandar solo el número",
+          "Decirle que venga al local"
+        ],
+        "correcta": 0,
+        "explicacion": "Si le contestás solo un número, lo compara y se va (VL27)."
+      },
+      {
+        "pregunta": "¿Dónde se ven en FOTOFFICE las consultas que llegan al WhatsApp del estudio?",
+        "opciones": [
+          "En el Catálogo",
+          "En Caja",
+          "En la Bandeja de WhatsApp",
+          "En Ventas hechas"
+        ],
+        "correcta": 2,
+        "explicacion": "Revisala seguido durante el día (VL27)."
+      },
+      {
+        "pregunta": "Un cliente te manda una captura de pantalla para hacer un cuadro. ¿Qué hacés?",
+        "opciones": [
+          "Le decís que no se puede",
+          "Le cobrás más",
+          "Le pedís la foto original y, si no da la calidad, se lo avisás antes de cobrar",
+          "Lo imprimís igual"
+        ],
+        "correcta": 2,
+        "explicacion": "Mejor decirlo ahora que entregar un cuadro pixelado (VL28)."
+      },
+      {
+        "pregunta": "¿Cuál es un buen ritmo de seguimiento para alguien que no respondió?",
+        "opciones": [
+          "Un mensaje a uno o dos días, otro a la semana si hay una fecha cerca, y después dejarlo",
+          "Llamarlo por teléfono enseguida",
+          "Un mensaje por día hasta que conteste",
+          "Ningún mensaje: si no contestó, no le interesa"
+        ],
+        "correcta": 0,
+        "explicacion": "Escribir diez veces no vende: espanta (VL29)."
+      },
+      {
+        "pregunta": "¿Con quién conviene compararte cuando mirás tus ventas?",
+        "opciones": [
+          "Con vos misma, la semana o el mes anterior",
+          "Con otros locales",
+          "Con la compañera que más vende",
+          "Con la meta del dueño"
+        ],
+        "correcta": 0,
+        "explicacion": "Si este mes vendiste más que el anterior, vas bien (VL30)."
+      },
+      {
+        "pregunta": "¿Cuál de estas metas cumple lo que pide el curso?",
+        "opciones": [
+          "Que ningún cliente diga que es caro",
+          "Vender más",
+          "Preguntar «¿para quién es?» en cada venta de copias durante un mes",
+          "Vender diez cuadros por semana"
+        ],
+        "correcta": 2,
+        "explicacion": "Una meta que funciona es chica, concreta y depende de vos, no del cliente (VL31)."
+      }
+    ]
+  }
+}

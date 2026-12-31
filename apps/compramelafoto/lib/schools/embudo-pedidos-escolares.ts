@@ -20,6 +20,7 @@ export const PASOS_EMBUDO = [
   "PARA_IMPRIMIR",
   "EN_IMPRENTA",
   "PARA_ENTREGAR",
+  "LISTO_PARA_RETIRAR",
   "ENTREGADO",
 ] as const;
 
@@ -34,7 +35,7 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   POR_CANJEAR: {
     numero: 1,
     titulo: "Por canjear",
-    ayuda: "Pagaron, pero la familia todavía no eligió sus fotos.",
+    ayuda: "Pagaron y falta elegir las fotos: la familia o vos, según la preventa.",
   },
   REVISAR_DISENO: {
     numero: 2,
@@ -53,16 +54,21 @@ export const INFO_PASOS: Record<PasoEmbudo, { numero: number; titulo: string; ay
   },
   EN_IMPRENTA: {
     numero: 5,
-    titulo: "En imprenta",
-    ayuda: "Se está imprimiendo.",
+    titulo: "En el laboratorio",
+    ayuda: "Se lo mandaste al laboratorio: se está imprimiendo.",
   },
   PARA_ENTREGAR: {
     numero: 6,
-    titulo: "Para entregar",
-    ayuda: "Impreso y en la escuela, falta dárselo a la familia.",
+    titulo: "Listos para entregar",
+    ayuda: "Impreso y en tus manos: falta avisarle a la familia o dárselo.",
+  },
+  LISTO_PARA_RETIRAR: {
+    numero: 7,
+    titulo: "Listo para retirar",
+    ayuda: "Ya le avisaste a la familia cuándo y dónde retirarlo: falta que lo retire.",
   },
   ENTREGADO: {
-    numero: 7,
+    numero: 8,
     titulo: "Entregado",
     ayuda: "La familia ya lo recibió (o era sólo digital).",
   },
@@ -178,6 +184,12 @@ export type PedidoParaEmbudo =
       /** `PreCompraOrder.status`: CREATED, PAID_HELD, CANCELED. */
       orderStatus: string;
       items: ItemTiendaEscolar[];
+      /**
+       * El canje del pack, si ya se hizo (lo eligió la familia o el fotógrafo). Un canje sin
+       * librito deja el ítem en `APPROVED_BY_MATCH`, que solo no dice si ya se eligió: con esto
+       * el pedido sale de «Por canjear» y sigue como cualquier canje (copias o librito).
+       */
+      canje?: CanjeParaEmbudo | null;
     }
   | {
       kind: "PACK_EXTERNO";
@@ -187,29 +199,67 @@ export type PedidoParaEmbudo =
       disenos: DisenoParaEmbudo[];
       /** El canje incluye copias impresas o cuadros (no sólo digitales). */
       tieneCopiasFisicas: boolean;
+      /**
+       * Avance de imprenta de las copias cuando el canje NO tiene librito (`SchoolCopiesPrintJob`).
+       * Con librito, las copias viajan con él y esto no se mira.
+       */
+      copias?: AvanceDeCopias | null;
     };
+
+/** Lo que importa de un pedido de canje para ubicarlo: sus libritos y sus copias. */
+export type CanjeParaEmbudo = {
+  disenos: DisenoParaEmbudo[];
+  tieneCopiasFisicas: boolean;
+  copias?: AvanceDeCopias | null;
+};
+
+/** Fechas de imprenta y entrega de un canje de sólo copias. */
+export type AvanceDeCopias = {
+  sentToPrintAt?: Date | string | null;
+  printedAt?: Date | string | null;
+  deliveredAt?: Date | string | null;
+};
+
+/** Paso de un canje de sólo copias impresas: arranca «Para imprimir» y avanza con sus fechas. */
+export function pasoDeCopias(c: AvanceDeCopias | null | undefined): PasoEmbudo {
+  if (c?.deliveredAt) return "ENTREGADO";
+  if (c?.printedAt) return "PARA_ENTREGAR";
+  if (c?.sentToPrintAt) return "EN_IMPRENTA";
+  return "PARA_IMPRIMIR";
+}
 
 /**
  * Dónde está un pedido en la línea.
  *
  * Pack cobrado por fuera, canjeado y SIN diseño (pack sin librito): si lleva copias impresas
- * queda "Para imprimir"; si es sólo digital ya está "Entregado", porque la familia lo descarga al
- * canjear y no hay nada más que hacer. "En imprenta", "Para entregar" y "Entregado" con librito
+ * arranca "Para imprimir" y avanza con las fechas de sus copias (`pasoDeCopias`); si es sólo
+ * digital ya está "Entregado", porque la familia lo descarga al canjear y no hay nada más que hacer. "En imprenta", "Para entregar" y "Entregado" con librito
  * salen de las fechas del diseño (`sentToPrintAt`, `printedAt`, `deliveredAt`), que llegan con
  * los lotes de impresión (tanda 2).
  */
 export function ubicarPedido(p: PedidoParaEmbudo): UbicacionEnEmbudo {
   if (p.kind === "PACK_EXTERNO") {
     if (!p.canjeado) return "POR_CANJEAR";
-    if (p.disenos.length === 0) return p.tieneCopiasFisicas ? "PARA_IMPRIMIR" : "ENTREGADO";
+    if (p.disenos.length === 0) return p.tieneCopiasFisicas ? pasoDeCopias(p.copias) : "ENTREGADO";
     // Un diseño en un estado desconocido se trata como "para revisar": mejor mirarlo de más.
     return pasoMasAtrasado(p.disenos.map((d) => pasoDeDiseno(d) ?? "REVISAR_DISENO"));
   }
 
   if (p.orderStatus === "CANCELED") return "CANCELADO";
   if (p.orderStatus !== "PAID_HELD") return "PAGO_PENDIENTE";
-  if (p.items.length === 0) return "POR_CANJEAR";
-  return pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  const porItems = p.items.length === 0 ? "POR_CANJEAR" : pasoMasAtrasado(p.items.map(pasoDeItemTienda));
+  // Ya canjeado pero el ítem no avanzó (canje sin librito): sigue como un canje cualquiera.
+  if (porItems === "POR_CANJEAR" && p.canje) return ubicarPedido({ kind: "PACK_EXTERNO", canjeado: true, ...p.canje });
+  return porItems;
+}
+
+/**
+ * «Listo para retirar» no sale de las piezas sino del aviso: un pedido «Para entregar» al que el
+ * fotógrafo ya le mandó el aviso de retiro (`SchoolPickupNotice`). Cualquier otro paso queda igual
+ * (si se volvió a imprenta o ya se entregó, el aviso viejo no cuenta).
+ */
+export function conAvisoDeRetiro(paso: UbicacionEnEmbudo, avisado: boolean): UbicacionEnEmbudo {
+  return paso === "PARA_ENTREGAR" && avisado ? "LISTO_PARA_RETIRAR" : paso;
 }
 
 /** Cuántos pedidos hay en cada paso (y fuera de la línea). */
@@ -241,9 +291,12 @@ export function disenosParaRevisar(
 }
 
 /**
- * Los packs cobrados por fuera que todavía no se canjearon, agrupados por álbum, para el aviso
- * "ya están las fotos" de la lista que se ve (los marcados o los del curso filtrado). Las pruebas
- * DEMO no van: nunca reciben correos.
+ * Los packs de preventa que todavía no se canjearon, agrupados por álbum, para el aviso "ya están
+ * las fotos" (o reenviar el link) de la lista que se ve: los marcados o los del curso filtrado.
+ *
+ * Van tanto los pagados en la web como los cobrados por fuera. En los de la web el `id` de la fila
+ * es la pre-compra, no el pack: el pack viaja en `packOrderIds`. Las pruebas DEMO no van: nunca
+ * reciben correos.
  */
 export function packsPendientesPorAlbum(
   filas: Array<{
@@ -251,17 +304,48 @@ export function packsPendientesPorAlbum(
     kind?: string;
     isDemo?: boolean;
     redemptionOrderId?: number | null;
+    packOrderIds?: number[];
     album: { id: number } | null;
+    eligeQuien?: ResponsablePorCanjear | null;
   }>,
 ): Map<number, number[]> {
   const out = new Map<number, number[]>();
   for (const f of filas) {
-    if (f.kind !== "PACK_EXTERNO" || f.isDemo || !f.album || f.redemptionOrderId != null) continue;
-    const ids = out.get(f.album.id) ?? [];
-    if (!ids.includes(f.id)) ids.push(f.id);
-    out.set(f.album.id, ids);
+    if (f.isDemo || !f.album || f.redemptionOrderId != null) continue;
+    // Los packs que elige el fotógrafo no reciben el aviso «ya podés elegir».
+    if (f.eligeQuien === "FOTOGRAFO") continue;
+    const packs = f.packOrderIds ?? (f.kind === "PACK_EXTERNO" ? [f.id] : []);
+    if (packs.length === 0) continue;
+    out.set(f.album.id, [...new Set([...(out.get(f.album.id) ?? []), ...packs])]);
   }
   return out;
+}
+
+/** Quién tiene que elegir las fotos de un pedido «Por canjear» (ver `quien-elige-las-fotos.ts`). */
+export type ResponsablePorCanjear = "FAMILIA" | "FOTOGRAFO";
+
+/**
+ * Los pedidos «Por canjear», separados entre los que esperan a la familia y los que le tocan al
+ * fotógrafo. Sin dato de quién elige, esperan a la familia (como siempre).
+ */
+export function separarPorCanjear<T extends { paso: string; eligeQuien?: ResponsablePorCanjear | null }>(
+  filas: T[],
+): { familia: T[]; fotografo: T[] } {
+  const familia: T[] = [];
+  const fotografo: T[] = [];
+  for (const f of filas) {
+    if (f.paso !== "POR_CANJEAR") continue;
+    (f.eligeQuien === "FOTOGRAFO" ? fotografo : familia).push(f);
+  }
+  return { familia, fotografo };
+}
+
+/**
+ * Los pedidos que van en «Mandar al laboratorio»: los marcados o, sin marcar nada, todos los de la
+ * lista menos los de prueba. Uno de prueba sólo se manda si se lo marca a mano.
+ */
+export function pedidosParaMandar<T extends { isDemo?: boolean }>(elegidas: T[], filas: T[]): T[] {
+  return elegidas.length ? elegidas : filas.filter((f) => !f.isDemo);
 }
 
 /** Texto del curso como se muestra ("5° A"). */

@@ -5,6 +5,15 @@ import { fileURLToPath } from "node:url";
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
+  // Los tipos NO se chequean en el build de Vercel: el 10/12/2026 el paso «Running TypeScript»
+  // se quedó sin memoria (SIGKILL) cada vez que cambió el esquema compartido de Prisma, y
+  // SubiLaFoto dejó de publicarse aunque el código compilaba. Se chequean en GitHub Actions
+  // (`.github/workflows/chequeos.yml`, «Chequear tipos de SubiLaFoto»), que frena el PR antes
+  // del merge. Mismo criterio que FOTOFFICE, CompraMeLaFoto y Clickatón.
+  // Si alguna vez se saca ese paso del workflow, hay que volver a prender esto.
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   // @repo/db no se transpila: se externaliza para conservar el Query Engine de Prisma.
   // Mismo criterio que fotoffice y clickaton — con webpack, el motor nativo no llega al
   // bundle si se transpila, y toda consulta falla en runtime.

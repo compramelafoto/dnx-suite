@@ -41,7 +41,7 @@ export function getPhotographerSidebarItems(icons: {
   analytics?: ReactNode;
   lab?: ReactNode;
   sales?: ReactNode;
-}): SidebarNavItem[] {
+}, opts: { campaigns?: boolean; mcp?: boolean; imprimirYEntregar?: boolean } = {}): SidebarNavItem[] {
   const ventasChildren: SidebarNavItem["children"] = [
     {
       id: "v-config-ventas",
@@ -83,6 +83,20 @@ export function getPhotographerSidebarItems(icons: {
   return [
     { id: "inicio", label: "Inicio", path: "/fotografo/dashboard", icon: icons.home },
     { id: "pedidos", label: "Pedidos", path: "/fotografo/pedidos", icon: icons.orders },
+    // En prueba: visible sólo si el servidor habilita a este fotógrafo.
+    ...(opts.imprimirYEntregar
+      ? [{ id: "imprimir-y-entregar", label: "Imprimir y entregar", path: "/fotografo/imprimir-y-entregar", icon: icons.lab ?? icons.orders }]
+      : []),
+    {
+      id: "impresiones",
+      label: "Impresiones",
+      path: "/fotografo/impresiones",
+      icon: icons.lab ?? icons.orders,
+      children: [
+        { id: "impresiones-lotes", label: "Para imprimir y lotes", path: "/fotografo/impresiones" },
+        { id: "impresiones-laboratorios", label: "Mis laboratorios", path: "/fotografo/impresiones/laboratorios" },
+      ],
+    },
     {
       id: "albumes",
       label: "Álbumes",
@@ -138,6 +152,10 @@ export function getPhotographerSidebarItems(icons: {
       children: ventasChildren,
     },
     { id: "clientes", label: "Clientes", path: "/fotografo/clientes", icon: icons.clients },
+    // Campañas de correo: visible sólo si el servidor habilita a este fotógrafo (piloto o todos).
+    ...(opts.campaigns
+      ? [{ id: "campanias", label: "Campañas", path: "/fotografo/campanias", icon: icons.clients }]
+      : []),
     {
       id: "analytics",
       label: "Analytics",
@@ -158,6 +176,11 @@ export function getPhotographerSidebarItems(icons: {
           label: "Notificaciones",
           path: "/fotografo/configuracion/notificaciones",
         },
+        // Conector con Claude: sólo si el servidor lo tiene encendido (CLF_MCP_ENABLED).
+        ...(opts.mcp
+          ? [{ id: "c-conexiones", label: "Conexiones", path: "/fotografo/configuracion/conexiones" }]
+          : []),
+        { id: "c-equipo", label: "Celulares del equipo", path: "/fotografo/configuracion/equipo" },
         { id: "c-impresion", label: "Impresión", path: "/fotografo/laboratorio" },
         {
           id: "c-camera-connection",

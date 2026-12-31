@@ -1,0 +1,680 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Recibir los archivos con orden",
+    "tareas": [
+      {
+        "id": "ed-m1-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el nombre de la carpeta para estos tres pedidos inventados, con la receta de la ED02: Laura Gómez, copias, pedido 2026-0153, hoy; Pablo Ruiz, un cuadro, todavía sin pedido cargado; y la misma Laura, que vuelve el jueves con otro pedido, el 2026-0160. Agregá las tres carpetas de adentro.",
+        "ayuda": "Fecha al revés (año-mes-día), apellido, nombre y número de pedido. Adentro: 1 Originales, 2 Editadas, 3 Para imprimir."
+      },
+      {
+        "id": "ed-m1-t2",
+        "tipo": "texto",
+        "consigna": "Con el pendrive o el celular de una compañera, hacé el paso a paso de la ED04: carpeta, copiar (no cortar), contar, expulsar y devolver. Contá cuánto tardaste y qué te costó.",
+        "ayuda": "Usá fotos de prueba, nunca de un cliente."
+      },
+      {
+        "id": "ed-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Por dónde te llegan más fotos con problemas en el local?",
+        "opciones": [
+          "Por WhatsApp, achicadas",
+          "Por pendrive o tarjeta",
+          "Por correo",
+          "Por enlaces de Drive o WeTransfer",
+          "Del celular del cliente en el mostrador"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente trae un pendrive con fotos. ¿Qué hacés para pasarlas a la computadora del local?",
+        "opciones": [
+          "Abrirlas directamente desde el pendrive y editarlas ahí para ganar tiempo",
+          "Copiarlas a la carpeta del cliente, contar con él y expulsar el pendrive antes de devolverlo",
+          "Cortarlas y pegarlas en la carpeta del cliente, así el pendrive queda vacío y ordenado",
+          "Dejar el pendrive en el local hasta que el trabajo esté listo"
+        ],
+        "correcta": 1,
+        "explicacion": "Se copia (no se corta), se cuenta con el cliente, se expulsa y se devuelve en la mano. El pendrive del cliente no se modifica (ED03 y ED04)."
+      },
+      {
+        "pregunta": "¿Cuál de estos nombres de carpeta sigue la receta del curso?",
+        "opciones": [
+          "Gómez / copias / 08-12",
+          "2026-12-08 Gomez Laura 2026-0153",
+          "Nueva carpeta (3)",
+          "fotos señora Gómez"
+        ],
+        "correcta": 1,
+        "explicacion": "Fecha al revés para que se ordenen solas, apellido, nombre y número de pedido de FOTOFFICE, sin barras ni símbolos raros (ED02)."
+      },
+      {
+        "pregunta": "Editaste una foto y querés guardarla. ¿Qué botón usás?",
+        "opciones": [
+          "Cualquiera de los dos: hacen lo mismo",
+          "Ninguno: se imprime directo sin guardar",
+          "«Guardar como» o «Exportar», en la carpeta «2 Editadas»",
+          "«Guardar», porque así no se llena la computadora de copias"
+        ],
+        "correcta": 2,
+        "explicacion": "«Guardar» pisa el original; «Guardar como» crea un archivo nuevo y deja el original intacto (ED03)."
+      },
+      {
+        "pregunta": "Una clienta manda un enlace de WeTransfer con fotos de un bautismo. ¿Cuándo lo bajás?",
+        "opciones": [
+          "Cuando se arme el pedido, así no ocupa lugar antes",
+          "No hace falta bajarlo: el laboratorio lo puede abrir directo",
+          "Cuando la clienta confirme que quiere las copias",
+          "El mismo día que llega, porque esos enlaces vencen a los pocos días"
+        ],
+        "correcta": 3,
+        "explicacion": "Los enlaces como WeTransfer se borran a los pocos días. Bajarlo al recibirlo cuesta dos minutos (ED01)."
+      },
+      {
+        "pregunta": "Copiás fotos del celular de una clienta y en la galería aparecen otras fotos personales. ¿Qué hacés?",
+        "opciones": [
+          "Copiás solo las que eligió, sin abrir otras carpetas ni comentar nada",
+          "Copiás todo por las dudas y después elegís",
+          "Le comentás alguna que te gustó para generar confianza",
+          "Le pedís que te las mande por WhatsApp para no tocar el celular"
+        ],
+        "correcta": 0,
+        "explicacion": "Se entra solo a las fotos que eligió el cliente. Lo que ves sin querer, no lo viste (ED04)."
+      },
+      {
+        "pregunta": "Terminaste de bajar un ZIP con fotos que, según el cliente, son 40. En la carpeta hay 37. ¿Qué hacés?",
+        "opciones": [
+          "Lo anotás para revisarlo el día de la entrega",
+          "Lo resolvés ahora: revisás la descarga y, si faltan, le avisás al cliente",
+          "Imprimís las 37 y, si reclama, imprimís las otras",
+          "Nada: seguro el cliente contó mal"
+        ],
+        "correcta": 1,
+        "explicacion": "Siempre se cuenta al terminar de copiar. Lo que falta se resuelve en el momento, no el día de la entrega (ED01)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Revisar antes de tocar",
+    "tareas": [
+      {
+        "id": "ed-m2-t1",
+        "tipo": "texto",
+        "consigna": "En una carpeta de prueba con al menos 20 fotos (pueden ser tuyas), poné la vista de detalles con la columna «Dimensiones» y ordenalas de la más chica a la más grande. Anotá las dimensiones de la más chica y hasta qué tamaño la imprimirías (PR02).",
+        "ayuda": "Lado largo dividido por 118 = centímetros a buena calidad."
+      },
+      {
+        "id": "ed-m2-t2",
+        "tipo": "texto",
+        "consigna": "Revisá esa misma carpeta como en la ED05 y escribí el mensaje único que le mandarías al cliente con lo que encontraste (repetidas, capturas, fotos chicas o archivos que no abren), con el número de cada foto.",
+        "ayuda": "Un solo mensaje, cada cosa con su número y una pregunta que se responda con sí o no."
+      },
+      {
+        "id": "ed-m2-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué es lo que más te cuesta detectar en la revisión?",
+        "opciones": [
+          "Las fotos repetidas o casi iguales",
+          "Las fotos chicas para el tamaño pedido",
+          "Las capturas y las fotos de fotos",
+          "Los archivos que no abren o vienen en formatos raros",
+          "Las fotos acostadas"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué conviene hacer antes de editar la primera foto de un pedido grande?",
+        "opciones": [
+          "Subirlas a FOTOFFICE y esperar los avisos",
+          "Editar la primera y usarla de modelo para las demás",
+          "Mirar todas juntas con íconos grandes para encontrar lo raro",
+          "Aplicar la mejora automática a todas"
+        ],
+        "correcta": 2,
+        "explicacion": "Primero el bosque, después los árboles: en la vista de íconos grandes saltan a la vista repetidas, capturas, acostadas y archivos rotos (ED05)."
+      },
+      {
+        "pregunta": "En un pedido para cuadro aparece una foto que pesa 150 KB. ¿Qué te dice eso?",
+        "opciones": [
+          "Que es un archivo RAW de cámara profesional",
+          "Nada: el peso no tiene relación con la calidad",
+          "Que está dañada y no se puede usar",
+          "Que probablemente pasó por WhatsApp o una red social: hay que mirar los píxeles"
+        ],
+        "correcta": 3,
+        "explicacion": "El peso no son los píxeles, pero avisa: un original de celular suele pesar varios MB (ED06)."
+      },
+      {
+        "pregunta": "Aparecen «IMG_2041.jpg» e «IMG_2041 (1).jpg» con el mismo peso. ¿Qué hacés?",
+        "opciones": [
+          "Imprimís una sola sin preguntar",
+          "La separás, no la pasás a «2 Editadas» y le preguntás al cliente",
+          "Imprimís las dos sin preguntar",
+          "Borrás una de «1 Originales» para no confundirte"
+        ],
+        "correcta": 1,
+        "explicacion": "Parecen repetidas. No se borran de originales: se separan y se pregunta, por si quería dos (ED07)."
+      },
+      {
+        "pregunta": "Una foto no abre y termina en .HEIC. ¿Qué es lo más probable?",
+        "opciones": [
+          "Está dañada y no se puede recuperar",
+          "Es el formato del iPhone y no está rota: hay que abrirla con algo que lo lea o pedirla en JPG",
+          "Es una captura de pantalla",
+          "Es un virus y hay que borrarla"
+        ],
+        "correcta": 1,
+        "explicacion": "HEIC es el formato del iPhone, sin pérdida de calidad. Antes de decir que está rota, se revisa (ED08 y PR04)."
+      },
+      {
+        "pregunta": "Una foto llegó por correo con la mitad de abajo gris. ¿Cuál es el primer paso?",
+        "opciones": [
+          "Rellenar la parte gris con el pincel corrector",
+          "Imprimirla igual recortando la parte gris",
+          "Bajarla de nuevo, porque muchas veces el problema fue la descarga",
+          "Decirle al cliente que su foto está rota"
+        ],
+        "correcta": 2,
+        "explicacion": "Probá de nuevo antes de pedir de nuevo: muchas veces la descarga se cortó (ED08)."
+      },
+      {
+        "pregunta": "¿Cómo reconocés una captura de pantalla en un pedido?",
+        "opciones": [
+          "Tiene el borde blanco del papel y un reflejo",
+          "Siempre está en blanco y negro",
+          "Siempre pesa más que las otras fotos",
+          "Es muy alargada y suele tener la hora, la batería o botones de la aplicación"
+        ],
+        "correcta": 3,
+        "explicacion": "La captura tiene la forma del teléfono y sus marcas. El borde del papel y el reflejo son de la foto de una foto (ED07)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Las correcciones básicas",
+    "tareas": [
+      {
+        "id": "ed-m3-t1",
+        "tipo": "texto",
+        "consigna": "Elegí tres fotos de prueba: una torcida, una oscura y una amarilla. Corregí cada una en el editor de fotos de la computadora del local (sobre una copia) y contá qué herramienta usaste y cuánto la moviste. Mostrale el antes y el después a una compañera y anotá qué te dijo.",
+        "ayuda": "Primero enderezar, después la luz, después el color (ED09 a ED12)."
+      },
+      {
+        "id": "ed-m3-t2",
+        "tipo": "texto",
+        "consigna": "Corregí una foto quemada (con zonas muy blancas) y escribí qué pudiste recuperar y qué no, y cómo se lo dirías al cliente antes de imprimir.",
+        "ayuda": "Lo oscuro se rescata; lo blanco puro, no (ED11)."
+      },
+      {
+        "id": "ed-m3-t3",
+        "tipo": "texto",
+        "consigna": "Buscá una foto con ojos rojos (tuya o de una compañera) y corregila con la herramienta del editor. Contá si la encontraste y cómo quedó.",
+        "ayuda": "Acercá con el zoom, un clic en la pupila y alejá para ver si queda natural (ED13)."
+      },
+      {
+        "id": "ed-m3-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué corrección te resulta más difícil hoy?",
+        "opciones": [
+          "Enderezar y recortar",
+          "Brillo, contraste, niveles o curvas",
+          "Fotos oscuras o quemadas",
+          "El color: fotos amarillas o azules",
+          "Ojos rojos"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Al recortar una foto de una persona, ¿dónde no conviene cortar?",
+        "opciones": [
+          "Dejando un poco de aire arriba de la cabeza",
+          "En el cuello, las rodillas, los tobillos o las muñecas",
+          "A mitad del brazo",
+          "A mitad del muslo"
+        ],
+        "correcta": 1,
+        "explicacion": "Nunca se corta en una articulación. Si hay que cortar, a mitad del muslo o del brazo (ED09)."
+      },
+      {
+        "pregunta": "En «Niveles», la montaña del histograma no llega a los bordes. ¿Qué significa y qué hacés?",
+        "opciones": [
+          "La foto está perfecta: no se toca",
+          "La foto está gris: llevás la flechita negra y la blanca hasta donde empieza y termina la montaña",
+          "La foto está torcida: la enderezás",
+          "La foto está quemada: bajás la flechita blanca"
+        ],
+        "correcta": 1,
+        "explicacion": "Si la montaña no llega a los bordes, faltan negros y blancos de verdad (ED10)."
+      },
+      {
+        "pregunta": "Una foto de un vestido blanco al sol tiene zonas blanco puro. ¿Qué se puede esperar?",
+        "opciones": [
+          "Hay que pasarla a blanco y negro",
+          "Se recupera todo con la nitidez",
+          "Bajando «Luces» aparece algo de detalle si lo hay; donde es blanco puro no hay nada que recuperar",
+          "Se recupera todo bajando el brillo"
+        ],
+        "correcta": 2,
+        "explicacion": "Lo oscuro se rescata; lo quemado, no tanto. Se baja «Luces» y se avisa antes de imprimir (ED11)."
+      },
+      {
+        "pregunta": "Una foto de una cena con luz de lámpara salió toda anaranjada. ¿Qué ajuste movés?",
+        "opciones": [
+          "El «Tinte», hacia el magenta",
+          "La «Saturación», hacia arriba",
+          "El «Contraste», hacia abajo",
+          "La «Temperatura», hacia el azul, de a poco, mirando la piel"
+        ],
+        "correcta": 3,
+        "explicacion": "La temperatura va de azul a amarillo: si está amarilla, se mueve hacia el azul hasta que la piel y el mantel se vean naturales (ED12)."
+      },
+      {
+        "pregunta": "¿En qué orden conviene corregir una foto oscura y amarillenta?",
+        "opciones": [
+          "Primero el color, después la luz",
+          "Primero la luz, después el color",
+          "Da lo mismo",
+          "Solo la saturación"
+        ],
+        "correcta": 1,
+        "explicacion": "El color se juzga mejor con la luz ya acomodada (ED10)."
+      },
+      {
+        "pregunta": "En una foto de un perro con flash, los ojos brillan verdes y la herramienta de ojos rojos no los detecta. ¿Qué hacés?",
+        "opciones": [
+          "Le bajás la saturación a toda la foto",
+          "Le decís al cliente que la foto no sirve",
+          "No lo forzás: un ojo de mascota mal pintado queda peor que el brillo",
+          "Los pintás de negro a mano con un pincel al 100 %"
+        ],
+        "correcta": 2,
+        "explicacion": "En mascotas el flash da verde o amarillo y la herramienta no siempre lo detecta. No se fuerza (ED13)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Lo que no se hace",
+    "tareas": [
+      {
+        "id": "ed-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu respuesta por WhatsApp a un cliente que te manda una foto bajada de Facebook (1.080 píxeles) y pide un cuadro de 40x60 «subiéndole la calidad con algún programa».",
+        "ayuda": "Sin tecnicismos, sin prometer lo que no se puede y con dos salidas (ED15 y PR27)."
+      },
+      {
+        "id": "ed-m4-t2",
+        "tipo": "texto",
+        "consigna": "Clasificá estos pedidos en «lo hacemos sin preguntar», «lo hacemos si el cliente lo pide» o «lo consulto con Daniel»: aclarar una foto oscura; sacarle las arrugas a una abuela; borrar a un ex de una foto de grupo; corregir ojos rojos; pasar una foto a blanco y negro; juntar a dos hermanos de fotos distintas; enderezar el horizonte.",
+        "ayuda": "Corregir se hace; cambiar, solo si lo piden; los trabajos grandes se consultan (ED16)."
+      },
+      {
+        "id": "ed-m4-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estos errores reconocés que te puede pasar?",
+        "opciones": [
+          "Subir la saturación para que la foto «se vea linda»",
+          "Poner un filtro porque me gusta más",
+          "Exagerar la nitidez en una foto movida",
+          "Prometer que una foto chica va a salir bien en grande",
+          "Retocar caras sin que el cliente lo pida"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Querés darle más color a una foto apagada sin que las caras se pongan naranjas. ¿Qué usás?",
+        "opciones": [
+          "Un filtro «cálido»",
+          "«Saturación» al máximo",
+          "«Intensidad», de a poco",
+          "«Enfocar»"
+        ],
+        "correcta": 2,
+        "explicacion": "La intensidad aviva los colores apagados y respeta más la piel. La saturación exagerada mancha en papel (ED14)."
+      },
+      {
+        "pregunta": "Si agrandás en el editor una foto de 1.000 a 4.000 píxeles, ¿qué pasa?",
+        "opciones": [
+          "Tiene más píxeles pero no más definición: sigue igual de borrosa, solo que más grande",
+          "La foto recupera el detalle que había perdido",
+          "Queda lista para un cuadro de cualquier tamaño",
+          "El laboratorio la mejora al imprimir"
+        ],
+        "correcta": 0,
+        "explicacion": "Los píxeles que no están no se inventan: el programa estira los que hay (ED15)."
+      },
+      {
+        "pregunta": "Una compañera le suavizó la piel a una abuela en una foto para cuadro sin que nadie lo pidiera. ¿Qué regla rompió?",
+        "opciones": [
+          "Corregir no es cambiar la foto: tocar la cara de alguien solo se hace si el cliente lo pide",
+          "La de exportar en sRGB",
+          "La de no usar el retoque de FOTOFFICE",
+          "Ninguna: mejorar la piel siempre suma"
+        ],
+        "correcta": 0,
+        "explicacion": "Luz, color, enderezar y limpiar se hacen sin preguntar; arrugas, granitos o kilos, solo si el cliente lo pide (ED16)."
+      },
+      {
+        "pregunta": "¿Para qué sirve la herramienta «Enfocar» o «Nitidez»?",
+        "opciones": [
+          "Para arreglar fotos movidas",
+          "Para darle un poco de firmeza a una foto apenas blanda; en exceso deja bordes blancos y piel como lija",
+          "Para corregir el color",
+          "Para agrandar fotos chicas sin perder calidad"
+        ],
+        "correcta": 1,
+        "explicacion": "No enfoca de verdad: agrega contraste en los bordes. Una foto movida sigue movida (ED14)."
+      },
+      {
+        "pregunta": "Un cliente pide sacar a una persona de una foto de grupo. ¿Qué le decís?",
+        "opciones": [
+          "Lo hacés en el momento con el pincel corrector",
+          "«Sí, te la tengo mañana, sale lo mismo que una copia»",
+          "Que es un retoque más fino, que lo consultás con Daniel y le pasás cuánto sale y para cuándo",
+          "«Eso no se puede hacer»"
+        ],
+        "correcta": 2,
+        "explicacion": "Se escucha, se anota y se consulta. Precio y plazo no los da el mostrador (ED16)."
+      },
+      {
+        "pregunta": "Aclaraste mucho una foto oscura para un cuadro. ¿Qué conviene hacer antes de imprimir?",
+        "opciones": [
+          "Mostrarle al cliente el antes y el después y preguntarle si le gusta",
+          "Imprimirla directamente: si aclaraste, seguro mejoró",
+          "Subirle también la saturación para compensar",
+          "Guardarla encima del original"
+        ],
+        "correcta": 0,
+        "explicacion": "Con correcciones grandes, se muestra antes: nadie se lleva una sorpresa (ED16)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Recorte y retoque en FOTOFFICE",
+    "tareas": [
+      {
+        "id": "ed-m5-t1",
+        "tipo": "texto",
+        "consigna": "Entrá a Instructivos en FOTOFFICE y leé «Recortar o encajar las fotos al tamaño de la copia». Después buscá en Ventas dónde aparecen «Pedido para laboratorio» y el «Preparar» de las copias. Anotá dónde están y si encontraste algo que no esté en este curso.",
+        "ayuda": "No cobres nada para probar: solo mirá dónde están los botones."
+      },
+      {
+        "id": "ed-m5-t2",
+        "tipo": "texto",
+        "consigna": "Con Daniel o con una compañera que sepa, armá un pedido para laboratorio de prueba con cinco fotos (una de grupo, una cuadrada, una vertical, una oscura y una de WhatsApp). Revisá cada una: recortar o encajar, retoque y aviso de calidad. Contá qué cambiaste en cada foto y por qué. No lo cobres.",
+        "ayuda": "Usá «Revisada, siguiente (Enter)» y mirá la grilla al terminar (ED18 a ED20)."
+      },
+      {
+        "id": "ed-m5-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué parte del editor de FOTOFFICE te sentís más segura usando?",
+        "opciones": [
+          "Revisar la grilla",
+          "Recortar o encajar y mover la foto",
+          "Enderezar y girar",
+          "El retoque de luz y color",
+          "El doblez de los cuadros"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿En qué dos lugares del Cobrador aparece el editor de recorte de copias?",
+        "opciones": [
+          "En «Preparar copias» y en «Pedido para laboratorio»",
+          "Solo en la ficha del trabajo",
+          "En Clientes y en Caja",
+          "En Ventas → Foto carnet y en Instructivos"
+        ],
+        "correcta": 0,
+        "explicacion": "Las copias del local se preparan con «Preparar»; las del laboratorio y los cuadros, con «Pedido para laboratorio» (ED17)."
+      },
+      {
+        "pregunta": "¿Cuándo propone FOTOFFICE «Encajar» en lugar de «Recortar»?",
+        "opciones": [
+          "Siempre que la foto es vertical",
+          "Cuando la foto es de WhatsApp",
+          "Cuando para llenar el papel se perdería más del 8 % de la foto",
+          "Solo en los cuadros"
+        ],
+        "correcta": 2,
+        "explicacion": "Si se pierde poco (8 % o menos) recorta; si se perdería más, encaja con franjas para no cortar caras (ED18)."
+      },
+      {
+        "pregunta": "¿Para qué sirven las «Guías (tercios y zona de seguridad de 3 mm)»?",
+        "opciones": [
+          "Para elegir el color del borde",
+          "Para agrandar la foto sin perder calidad",
+          "Para ver qué no debe quedar cerca del borde, porque al cortar el papel se pueden perder esos milímetros",
+          "Para enderezar automáticamente"
+        ],
+        "correcta": 2,
+        "explicacion": "Nada importante a menos de 3 mm del borde (ED18)."
+      },
+      {
+        "pregunta": "Usaste el retoque de FOTOFFICE y te pasaste de «Exposición». ¿Qué pasó con la foto original?",
+        "opciones": [
+          "Nada: lo que ves es una vista previa y la copia se arma desde el original; podés volver a moverlo o tocar «Volver a la propuesta»",
+          "Quedó aclarada para siempre",
+          "Se guardó una copia en «Descargas»",
+          "Se perdió: hay que pedirla de nuevo al cliente"
+        ],
+        "correcta": 0,
+        "explicacion": "El retoque de FOTOFFICE no pisa nada: la copia se arma desde el original (ED19)."
+      },
+      {
+        "pregunta": "Una foto muestra «Se va a ver pixelada en …» en rojo. ¿Qué hacés?",
+        "opciones": [
+          "Pedís el original o proponés un tamaño más chico, y si el cliente igual la quiere, que quede por escrito",
+          "La pasás a «Encajar» y listo",
+          "La acercás con el zoom para que se vea mejor",
+          "Contestás «sí» a «¿Mandarlas igual?» para no demorar"
+        ],
+        "correcta": 0,
+        "explicacion": "El aviso rojo significa que se van a notar los puntitos. Acercar con el zoom la empeora (ED20 y PR28)."
+      },
+      {
+        "pregunta": "En un canvas, los novios están cerca de los costados. ¿Qué doblez conviene?",
+        "opciones": [
+          "Ninguno: los cuadros no llevan doblez",
+          "«Espejo», que no pierde nada del frente",
+          "Da lo mismo cualquiera",
+          "«Foto envolvente», porque queda como cuadro de galería"
+        ],
+        "correcta": 1,
+        "explicacion": "La envolvente se come 5 cm de cada borde del frente; el espejo no (ED20)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Fotos viejas escaneadas",
+    "tareas": [
+      {
+        "id": "ed-m6-t1",
+        "tipo": "texto",
+        "consigna": "Con una foto vieja de prueba (tuya o que te dé Daniel), hacé el escaneo de la ED21 y limpiá el polvo y una raya con el pincel corrector o el tampón de clonar (ED22). Contá cuánto tardaste y qué fue lo más difícil.",
+        "ayuda": "Vidrio limpio, foto derecha, color, resolución alta. Trabajá sobre una copia y acercá al 100 %."
+      },
+      {
+        "id": "ed-m6-t2",
+        "tipo": "texto",
+        "consigna": "Clasificá estas cinco fotos en «la hago yo» o «la derivo a Daniel»: A) foto de 1970 con muchos puntitos blancos; B) foto partida en dos con un pedazo que falta; C) foto de 1980 toda rojiza; D) foto con una raya que cruza el ojo de la persona; E) foto en blanco y negro que el cliente quiere a color. Después escribí el mensaje para el cliente de una de las que derivás.",
+        "ayuda": "Lo simple: polvo, rayas finas fuera de las caras, color desteñido. Lo complejo: roturas, caras dañadas, reconstruir o colorear (ED24)."
+      },
+      {
+        "id": "ed-m6-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuánta experiencia tenés con fotos viejas?",
+        "opciones": [
+          "Nunca escaneé ni limpié una foto vieja",
+          "Escaneé, pero nunca limpié",
+          "Limpié polvo alguna vez",
+          "Ya limpié y corregí color varias veces"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué conviene hacer antes de apoyar una foto vieja en el escáner?",
+        "opciones": [
+          "Frotarla con un paño húmedo para sacarle el polvo",
+          "Sacarla del álbum aunque esté pegada",
+          "Nada: el polvo se saca después con el editor",
+          "Limpiar el vidrio con un paño seco, tocar la foto por los bordes y soplar el polvo suelto"
+        ],
+        "correcta": 3,
+        "explicacion": "Un buen escaneo vale más que una buena edición: lo que no se captura bien no se recupera (ED21)."
+      },
+      {
+        "pregunta": "Una foto vieja en blanco y negro, ¿en qué modo conviene escanearla?",
+        "opciones": [
+          "En color, para capturar los tonos del papel; después se puede pasar a gris",
+          "Da lo mismo",
+          "En blanco y negro, para que pese menos",
+          "En la resolución más baja, para que sea rápido"
+        ],
+        "correcta": 0,
+        "explicacion": "En color se ven mejor el sepia y los tonos del papel; pasar a gris es una decisión posterior (ED21)."
+      },
+      {
+        "pregunta": "¿Cómo se saca una raya fina en el editor?",
+        "opciones": [
+          "Con el pincel corrector o el tampón de clonar, en tramos cortos y en el sentido de la raya, con la foto al 100 %",
+          "Con la herramienta de ojos rojos",
+          "De una sola pasada larga con un pincel grande",
+          "Bajando la nitidez de toda la foto"
+        ],
+        "correcta": 0,
+        "explicacion": "Tramos cortos, en el sentido de la raya, con un pincel apenas más grande que el defecto (ED22)."
+      },
+      {
+        "pregunta": "Una foto de 1978 está toda rojiza. ¿Por dónde empezás?",
+        "opciones": [
+          "Subiendo la saturación",
+          "Coloreándola de nuevo",
+          "Por niveles, y después temperatura y tinte, mirando la piel",
+          "Pasándola a blanco y negro"
+        ],
+        "correcta": 2,
+        "explicacion": "Niveles devuelve contraste y parte del color; después se ajustan temperatura y tinte (ED23)."
+      },
+      {
+        "pregunta": "¿Cuál de estos trabajos se deriva a Daniel?",
+        "opciones": [
+          "Una foto torcida",
+          "Una foto amarillenta que el cliente quiere en gris neutro",
+          "Una foto partida en dos a la que le falta un pedazo de la cara",
+          "Una foto con polvo y pelusas"
+        ],
+        "correcta": 2,
+        "explicacion": "Roturas, faltantes y daños en las caras son restauraciones complejas: se derivan sin prometer nada (ED24)."
+      },
+      {
+        "pregunta": "Al derivar una restauración, ¿qué no le decís al cliente?",
+        "opciones": [
+          "Un precio, un plazo o que «queda como nueva»",
+          "Que la vas a escanear para que no se dañe más",
+          "Que se la mostrás a Daniel",
+          "Que le escribís con lo que se puede hacer"
+        ],
+        "correcta": 0,
+        "explicacion": "Precio, plazo y resultado los define Daniel después de ver la foto (ED24)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · La tanda para imprimir y el cierre",
+    "tareas": [
+      {
+        "id": "ed-m7-t1",
+        "tipo": "texto",
+        "consigna": "Exportá tres fotos editadas a «3 Para imprimir» con el formato y el nombre de la ED25, para un pedido inventado: dos copias 10x15 mate de una, una 13x18 brillo de otra y tres 10x15 mate de la tercera. Escribí los tres nombres que les pusiste.",
+        "ayuda": "Tamaño-papel-cantidad-cliente.jpg, en JPG de calidad alta."
+      },
+      {
+        "id": "ed-m7-t2",
+        "tipo": "texto",
+        "consigna": "Buscá en FOTOFFICE, en Proyectos → «En curso», un trabajo de laboratorio ya enviado y anotá qué dice: si el laboratorio lo abrió o descargó los archivos y cuándo.",
+        "ayuda": "Mirá la tarjeta del tablero y la ficha del trabajo (ED26)."
+      },
+      {
+        "id": "ed-m7-t3",
+        "tipo": "texto",
+        "consigna": "Revisá la carpeta de trabajos, «Descargas» y el escritorio de la computadora del local y anotá qué carpetas o archivos de clientes ya entregados encontraste. No borres nada: mostrale la lista a Daniel y preguntale cuántos días se guardan después de entregar.",
+        "ayuda": "Anotá solo nombres de carpetas, sin abrir las fotos (ED27 y AD26)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cómo conviene exportar el archivo final para imprimir?",
+        "opciones": [
+          "En JPG de calidad más alta, en sRGB si pregunta, sin cambiar el tamaño en píxeles",
+          "Agrandado al doble, para que salga mejor",
+          "Con «Guardar» encima del original",
+          "En JPG de calidad baja, para que pese menos"
+        ],
+        "correcta": 0,
+        "explicacion": "Calidad alta, sRGB y sin tocar los píxeles: el tamaño de papel lo dan FOTOFFICE o el laboratorio (ED25)."
+      },
+      {
+        "pregunta": "¿Qué nombre de archivo sigue el ejemplo del instructivo de FOTOFFICE?",
+        "opciones": [
+          "IMG_5521 editada final final.jpg",
+          "foto para imprimir (2).jpg",
+          "10x15-mate-x2-perez.jpg",
+          "perez.jpg"
+        ],
+        "correcta": 2,
+        "explicacion": "Tamaño, papel, cantidad y cliente: cualquiera lo imprime o lo manda sin preguntar (ED25)."
+      },
+      {
+        "pregunta": "Dos fotos de un pedido de laboratorio van enteras con borde blanco a propósito. ¿Dónde lo avisás?",
+        "opciones": [
+          "En el nombre de la carpeta de la computadora",
+          "Por WhatsApp a la clienta",
+          "En ningún lado: el laboratorio se da cuenta",
+          "En «Mensaje para el laboratorio», antes de «Listo»"
+        ],
+        "correcta": 3,
+        "explicacion": "El mensaje le llega al laboratorio con el pedido y evita que «corrija» lo que es a propósito (ED26)."
+      },
+      {
+        "pregunta": "¿Qué pasa con la carpeta de archivos de un trabajo en FOTOFFICE?",
+        "opciones": [
+          "La tiene que borrar a mano la que atendió",
+          "Queda guardada para siempre",
+          "Se borra cuando se cobra el saldo",
+          "Se borra sola 30 días después del primer archivo subido"
+        ],
+        "correcta": 3,
+        "explicacion": "FOTOFFICE borra sola la carpeta del trabajo a los 30 días (ED27)."
+      },
+      {
+        "pregunta": "Borraste la carpeta de un cliente ya entregado. ¿Qué falta?",
+        "opciones": [
+          "Copiarla a tu pendrive por si vuelve",
+          "Vaciar la papelera y borrar los ZIP y adjuntos que quedaron en «Descargas»",
+          "Avisarle al cliente que la borraste",
+          "Nada: ya está borrada"
+        ],
+        "correcta": 1,
+        "explicacion": "Lo que está en la papelera o en «Descargas» sigue en la computadora (ED27)."
+      },
+      {
+        "pregunta": "Un cliente vuelve un mes después por dos copias más y su carpeta ya no está. ¿Qué hacés?",
+        "opciones": [
+          "Usás la foto impresa que tiene él y la escaneás siempre",
+          "Buscás la foto en el celular de una compañera",
+          "Le pedís que mande la foto de nuevo, como documento",
+          "Le decís que no se puede hacer nada"
+        ],
+        "correcta": 2,
+        "explicacion": "Se pide de nuevo en un minuto. Es mejor eso que guardar carpetas de clientes viejos (ED27)."
+      }
+    ]
+  }
+}

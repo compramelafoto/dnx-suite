@@ -13,6 +13,7 @@ import {
   getHiddenAlbumGrantSecret,
 } from "@/lib/hidden-album-audit";
 import { detectFaceCount, searchFacesByImage } from "@/lib/faces/rekognition";
+import { FACE_SEARCH_PERSON_PHOTOS } from "@/lib/faces/face-search-limits";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { resolveAllowedVideoIds } from "@/lib/videos/hidden-album-videos";
 import { uploadToR2, generateR2Key } from "@/lib/r2-client";
@@ -28,6 +29,7 @@ import {
   getHiddenSelfieDeletionSecret,
   signHiddenSelfieDeletionToken,
 } from "@/lib/hidden-album-selfie-deletion";
+import { normalizeQrSessionId } from "@/lib/hidden-album-qr-session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -82,7 +84,8 @@ export async function POST(
     if (contentType.includes("multipart/form-data")) {
       const reqToRead = req.clone();
       const form = await reqToRead.formData();
-      qrSessionId = form.get("qrSessionId")?.toString()?.trim() || null;
+      // Código del QR de la computadora: si viene, la computadora recibe el mismo permiso.
+      qrSessionId = normalizeQrSessionId(form.get("qrSessionId")?.toString());
       consentValue = form.get(BIOMETRIC_CONSENT_FIELD)?.toString() ?? null;
       // Consentimiento antes de leer la imagen: sin él no se procesa nada.
       const consentCheck = validateBiometricConsentField(consentValue);
@@ -227,7 +230,7 @@ export async function POST(
   // 5) Una cara: buscar coincidencias en la colección y armar allowedPhotoIds
   let matches: { rekognitionFaceId: string; similarity?: number | null }[];
   try {
-    matches = await searchFacesByImage(u8);
+    matches = await searchFacesByImage(u8, FACE_SEARCH_PERSON_PHOTOS);
   } catch (err: any) {
     await prisma.hiddenAlbumAttempt.update({
       where: { id: attempt.id },
@@ -306,6 +309,7 @@ export async function POST(
       {
         error:
           "Las fotos del álbum se están procesando. Esperá unos minutos y volvé a intentar el reconocimiento facial.",
+        code: "ANALYSIS_PENDING",
       },
       { status: 503 }
     );
@@ -440,6 +444,8 @@ export async function POST(
     expiresAt: expiresAt.toISOString(),
     allowedPhotoIds,
     allowedCount: allowedPhotoIds.length,
+    /** Fotos donde se reconoció su cara (sin contar las que no tienen caras). 0 = ofrecer «avisame». */
+    matchedCount: photosMatchedCount,
     selfieStored: Boolean(selfieObjectKey),
     selfieExpiresAt: selfieExpiresAt ? selfieExpiresAt.toISOString() : null,
     selfieDeletionUrl,

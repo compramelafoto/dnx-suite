@@ -21,7 +21,7 @@ export const guia: Instructivo = {
       imagen: "/instructivos/trabajos-tomar-con-sena/01-pedido-para-retirar.jpg",
       imagenAlt:
         "Ticket con una Copia instantánea 10x15 con «Seña» activada y marcada «Pedido», y una Fotocopia color para llevar con su botón «Seña» apagado; a la derecha el recuadro «Pedido para retirar · 1 trabajo» con la entrega de mañana, Deja seña o Paga todo, la seña propuesta, «Se cobra ahora $ 3.300,00 · al retirar $ 2.500,00» y el aviso «Elegí el cliente para poder cobrar.».",
-      nota: "Si el producto no muestra «Pedido» ni tenés el interruptor «Seña» activado, se cobra como venta común: se lo lleva en el momento y no aparece en el tablero de trabajos.",
+      nota: "Si el producto no muestra «Pedido» ni tenés el interruptor «Seña» activado, se cobra como venta común: se lo lleva en el momento y no aparece en el tablero de trabajos. Para copias, ampliaciones y cuadros de canvas o MDF usá «Pedido para laboratorio» (guía «Todos los tipos de pedido: cómo cargar cada uno»).",
     },
     {
       titulo: "Elegí el cliente",
@@ -39,17 +39,19 @@ export const guia: Instructivo = {
       ],
     },
     {
-      titulo: "Seña o pago total",
+      titulo: "Seña, pago total o sin seña",
       texto: [
-        "Elegí «Deja seña» o «Paga todo».",
+        "Elegí «Deja seña», «Paga todo» o «Sin seña».",
         "Con seña, el campo «Seña» propone la mitad, redondeada hacia arriba a $100. Cambiala si el cliente deja otro importe.",
         "Debajo se ve «Se cobra ahora $… · al retirar $…».",
+        "«Sin seña» toma el pedido presupuestado: queda cargado con su total, el cliente no deja nada ahora y paga todo al retirar.",
       ],
+      nota: "Un pedido sin seña también queda retenido: no se puede entregar hasta cobrar el total. Al retirar se cobra desde el tablero con «Cobrar y entregar».",
     },
     {
       titulo: "Cobrá",
       texto: [
-        "Elegí el medio de pago y tocá «Cobrar seña $…» (o «Cobrar $…» si paga todo).",
+        "Elegí el medio de pago y tocá «Cobrar seña $…» (o «Cobrar $…» si paga todo). Sin seña, el botón dice «Tomar pedido sin cobrar» (o «Cobrar $… · pedido sin seña» si además se lleva algo en el momento).",
         "Aparece «Pedido N creado», «Cobrado $… · queda $… al retirar» y, si se llevó algo en el momento, «Y la venta #N.».",
         "Decile al cliente el número de pedido y la fecha de entrega.",
       ],

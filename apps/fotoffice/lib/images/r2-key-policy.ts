@@ -11,6 +11,8 @@
  */
 export const FOTOFFICE_R2_PREFIXES = {
   workspaceLogo: "fotoffice/workspace-logos",
+  /** El mismo logo en negativo, para el menú oscuro del panel y el portal. */
+  workspaceLogoDark: "fotoffice/workspace-logos-dark",
   workspaceCover: "fotoffice/workspace-covers",
   memberAvatar: "fotoffice/member-avatars",
   memberBusinessLogo: "fotoffice/member-business-logos",
@@ -27,6 +29,8 @@ export const FOTOFFICE_R2_PREFIXES = {
   productPhoto: "fotoffice/product-photos",
   /** Galería de la ficha online (tienda). */
   productGallery: "fotoffice/product-gallery",
+  /** Foto de frente enderezada de un modelo de marco del probador de cuadros (PNG con la ventana transparente). */
+  frameModel: "fotoffice/frame-models",
   /** Imagen de la tabla de talles de un producto (tienda). */
   sizeChart: "fotoffice/size-charts",
   memberPortfolioPhoto: "fotoffice/member-portfolio",
@@ -38,6 +42,13 @@ export const FOTOFFICE_R2_PREFIXES = {
   sitePaginaImage: "fotoffice/site-paginas",
   /** Fotos de un fotolibro (original, vista y miniatura), por plantilla. */
   fotolibroPhoto: "fotoffice/fotolibros",
+  /** Foto que sube el inscripto a un evento, para su credencial y su placa de bienvenida. */
+  eventoInscriptoPhoto: "fotoffice/evento-inscriptos",
+  /**
+   * Fotos que sube un cliente nuevo desde su formulario de alta (`/alta/<token>`): productos,
+   * logo, taller. Una carpeta por formulario: `fotoffice/alta-clientes/<id del alta>/`.
+   */
+  altaClientePhoto: "fotoffice/alta-clientes",
   /** Fotos que el socio sube sólo para su placa de Socio de la semana («Más sobre mí»). */
   memberFeaturedPhoto: "fotoffice/member-featured",
   /** Vista previa con marca de agua de una obra de concurso de FotoRank publicada en la tienda. */

@@ -9,6 +9,7 @@ const m = vi.hoisted(() => ({
   albumPack: { findMany: vi.fn() },
   totals: vi.fn(),
   packs: vi.fn(),
+  recargo: vi.fn(async () => 15),
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -27,6 +28,10 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/mercadopago/album-order-mp-preference", () => ({ ensureAlbumOrderMpPreference: vi.fn() }));
 vi.mock("@/lib/pricing/pricing-engine", () => ({ computeCheckoutTotals: m.totals }));
 vi.mock("@/lib/preventa-canjeable/pack-service", () => ({ listActivePacksForPublicCatalog: m.packs }));
+vi.mock("@/lib/pricing/client-price", async (orig) => ({
+  ...(await orig<typeof import("@/lib/pricing/client-price")>()),
+  resolveClientMarketplaceFeePercent: m.recargo,
+}));
 
 import { formatPurchaseArs } from "@/lib/album-purchase/format-purchase-ars";
 import { benefitStableKey } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
@@ -157,9 +162,11 @@ describe("ver_album", () => {
     m.photo.count.mockResolvedValue(40);
     m.photo.findMany.mockResolvedValue([{ id: 11 }]);
     m.totals.mockResolvedValue({ displayTotalCents: 3100 });
-    m.packs.mockResolvedValue([{ name: "Pack egresados", priceClientArs: 25000, benefits: [{}, {}] }]);
+    // Base del fotógrafo del Goethe: con el 15% el padre paga $25.000, igual que en la página de preventa.
+    m.packs.mockResolvedValue([{ name: "Pack egresados", priceClientArs: 21739, benefits: [{}, {}] }]);
     m.albumPack.findMany.mockResolvedValue([{ name: "Pack 10 fotos" }]);
     const r = await tool(actor(), "ver_album").run({ albumId: 3 }, ACTOR_MOTOR_COMPRADOR);
+    expect(m.packs).toHaveBeenCalledWith(3, expect.any(Date), { hasPhotos: true });
     expect(m.totals).toHaveBeenCalledWith(expect.objectContaining({ flow: "ALBUM_ORDER", albumId: 3, items: [expect.objectContaining({ tipo: "digital", quantity: 1 })] }));
     expect(r).toMatchObject({
       ok: true,

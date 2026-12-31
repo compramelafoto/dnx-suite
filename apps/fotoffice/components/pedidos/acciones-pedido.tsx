@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { cambiarEstadoPedidoAction, cambiarRubroPedidoAction, enlaceDelPedidoAction } from "@/app/actions/pedidos";
+import { cambiarEstadoPedidoAction, cambiarRubroPedidoAction, cambiarVendedorPedidoAction, enlaceDelPedidoAction } from "@/app/actions/pedidos";
 import { ETIQUETA_ESTADO_PEDIDO, type EstadoPedido } from "@/lib/pedidos/constantes";
 
 const ERROR_CONEXION = "No pudimos conectar con el servidor. Probá de nuevo.";
@@ -17,8 +17,8 @@ const VERBO: Record<EstadoPedido, string> = {
 
 /**
  * Acciones del pedido (con "Gestionar"): "Cambiar estado" (cancelar pide motivo), "Copiar enlace
- * del cliente" (lo crea la primera vez) y el rubro de ingreso. Las reglas las vuelve a mirar el
- * servidor.
+ * del cliente" (lo crea la primera vez) y el rubro de ingreso. Con `vendedores` (sólo dueño o
+ * administrador), también quién vendió (venta de evento). Las reglas las vuelve a mirar el servidor.
  */
 export function AccionesPedido({
   pedidoId,
@@ -26,12 +26,17 @@ export function AccionesPedido({
   rubros,
   rubroActual,
   cancelado,
+  vendedores = null,
+  vendedorActual = null,
 }: {
   pedidoId: string;
   siguientes: readonly EstadoPedido[];
   rubros: { id: string; nombre: string }[];
   rubroActual: string | null;
   cancelado: boolean;
+  /** El equipo, para elegir quién vendió. null = no se muestra (no es dueño ni administrador). */
+  vendedores?: { userId: number; nombre: string }[] | null;
+  vendedorActual?: number | null;
 }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
@@ -117,6 +122,31 @@ export function AccionesPedido({
               {rubros.map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.nombre}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {vendedores ? (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-xs text-[var(--fo-muted)]">Vendedor/a</span>
+            <select
+              className="fo-input"
+              value={vendedorActual === null ? "" : String(vendedorActual)}
+              disabled={pendiente}
+              onChange={(e) => {
+                const userId = e.target.value ? Number(e.target.value) : null;
+                correr(() => cambiarVendedorPedidoAction({ pedidoId, userId }));
+              }}
+            >
+              <option value="">Sin vendedor/a</option>
+              {/* Alguien que ya no está en el equipo sigue a la vista hasta que se cambie. */}
+              {vendedorActual !== null && !vendedores.some((v) => v.userId === vendedorActual) ? (
+                <option value={String(vendedorActual)}>Ya no está en el equipo</option>
+              ) : null}
+              {vendedores.map((v) => (
+                <option key={v.userId} value={String(v.userId)}>
+                  {v.nombre}
                 </option>
               ))}
             </select>

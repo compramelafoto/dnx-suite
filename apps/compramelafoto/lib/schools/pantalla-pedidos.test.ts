@@ -1,18 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import {
-  RESERVA_CAMARA,
-  calcularGrilla,
-  contadoresPorPaso,
-  paginaDeLaVuelta,
-  paginar,
-  pedidosParaTarjetas,
-  ubicarEnCeldas,
-} from "./pantalla-pedidos";
+import { coincideBusqueda, contadoresPorPaso, pedidosParaTarjetas, planDeAdelanto, planDeRetroceso } from "./pantalla-pedidos";
 
 describe("contadores de la pantalla", () => {
-  it("son los siete pasos en orden, con su cantidad, sin los pedidos fuera de la línea", () => {
+  it("son los ocho pasos en orden, con su cantidad, sin los pedidos fuera de la línea", () => {
     const c = contadoresPorPaso([
       "REVISAR_DISENO",
       "REVISAR_DISENO",
@@ -23,11 +15,11 @@ describe("contadores de la pantalla", () => {
     ]);
     assert.deepEqual(
       c.map((x) => x.paso),
-      ["POR_CANJEAR", "REVISAR_DISENO", "CAMBIOS_PEDIDOS", "PARA_IMPRIMIR", "EN_IMPRENTA", "PARA_ENTREGAR", "ENTREGADO"],
+      ["POR_CANJEAR", "REVISAR_DISENO", "CAMBIOS_PEDIDOS", "PARA_IMPRIMIR", "EN_IMPRENTA", "PARA_ENTREGAR", "LISTO_PARA_RETIRAR", "ENTREGADO"],
     );
     assert.deepEqual(
       c.map((x) => x.cantidad),
-      [0, 2, 0, 0, 1, 0, 1],
+      [0, 2, 0, 0, 1, 0, 0, 1],
     );
     assert.equal(c[1].numero, 2);
     assert.equal(c[1].titulo, "Revisar diseño");
@@ -64,103 +56,171 @@ describe("pedidos en tarjetas", () => {
   });
 });
 
-describe("grilla de tarjetas", () => {
-  it("cuenta columnas y filas con la separación", () => {
-    const g = calcularGrilla({ ancho: 1000, alto: 500, anchoTarjeta: 300, altoTarjeta: 150, separacion: 20 });
-    assert.equal(g.columnas, 3);
-    assert.equal(g.filas, 3);
-    assert.deepEqual(g.reservadas, []);
-    assert.equal(g.porPagina, 9);
+describe("adelantar un pedido al paso siguiente", () => {
+  it("no se adelantan los pasos que esperan a la familia ni el último", () => {
+    for (const paso of ["POR_CANJEAR", "CAMBIOS_PEDIDOS", "ENTREGADO", "CANCELADO"] as const) {
+      assert.equal(planDeAdelanto({ paso, disenos: [] }).puede, false, paso);
+    }
   });
 
-  it("deja vacías las celdas del rincón de la cámara (abajo a la derecha)", () => {
-    // Pantalla de televisor: 1840 × 760 de grilla, tarjetas de 360 × 170.
-    const g = calcularGrilla({
-      ancho: 1840,
-      alto: 760,
-      anchoTarjeta: 360,
-      altoTarjeta: 170,
-      separacion: 20,
-      reserva: RESERVA_CAMARA,
+  it("revisar diseño → aprueba los pendientes y avisa los huecos", () => {
+    const plan = planDeAdelanto({
+      paso: "REVISAR_DISENO",
+      disenos: [
+        { id: 7, status: "PENDING_PHOTOGRAPHER_APPROVAL", emptySlots: 2 },
+        { id: 8, status: "EXPORTED" },
+      ],
     });
-    assert.equal(g.columnas, 4);
-    assert.equal(g.filas, 4);
-    // Celdas de 445 × 175: el rincón de 280 × 180 sólo toca la última celda.
-    assert.deepEqual(g.reservadas, [15]);
-    assert.equal(g.porPagina, 15);
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "PARA_IMPRIMIR");
+    assert.deepEqual(plan.llamadas, [{ url: "/api/fotografo/disenos/7/approve", body: {} }]);
+    assert.match(plan.aviso ?? "", /2 lugares/);
+    assert.match(plan.explicacion, /correo/);
   });
 
-  it("un rincón más ancho que una celda ocupa dos columnas", () => {
-    const g = calcularGrilla({
-      ancho: 1000,
-      alto: 400,
-      anchoTarjeta: 200,
-      altoTarjeta: 190,
-      separacion: 20,
-      reserva: { ancho: 280, alto: 180 },
-    });
-    assert.equal(g.columnas, 4);
-    assert.equal(g.filas, 2);
-    assert.deepEqual(g.reservadas, [6, 7]);
-    assert.equal(g.porPagina, 6);
+  it("revisar diseño sin diseño todavía no se puede adelantar", () => {
+    assert.equal(planDeAdelanto({ paso: "REVISAR_DISENO", disenos: [], items: [{ id: 1, status: "READY_TO_DESIGN" }] }).puede, false);
   });
 
-  it("en una pantalla muy chica queda al menos una celda útil", () => {
-    const g = calcularGrilla({
-      ancho: 200,
-      alto: 100,
-      anchoTarjeta: 360,
-      altoTarjeta: 170,
-      separacion: 20,
-      reserva: RESERVA_CAMARA,
+  it("para imprimir → no se arrastra: se manda al laboratorio desde Pedidos escolares", () => {
+    const plan = planDeAdelanto({
+      paso: "PARA_IMPRIMIR",
+      disenos: [
+        { id: 3, status: "EXPORTED" },
+        { id: 4, status: "EXPORTED", sentToPrintAt: "2026-11-01" },
+      ],
     });
-    assert.equal(g.columnas, 1);
-    assert.equal(g.filas, 1);
-    assert.deepEqual(g.reservadas, []);
-    assert.equal(g.porPagina, 1);
+    assert.ok(!plan.puede);
+    if (!plan.puede) {
+      assert.match(plan.motivo, /Mandar al laboratorio/);
+      assert.match(plan.motivo, /JPG o PDF/);
+    }
+  });
+
+  it("para imprimir sin librito, de la tienda → marca los ítems en imprenta", () => {
+    const plan = planDeAdelanto({ paso: "PARA_IMPRIMIR", disenos: [], items: [{ id: 9, status: "EXPORTED" }] });
+    assert.ok(plan.puede);
+    assert.deepEqual(plan.llamadas, [{ url: "/api/fotografo/school-order-items/9/start-physical-fulfillment" }]);
+  });
+
+  it("copias sueltas sin librito: lote, impreso y entregado por su pedido de canje", () => {
+    const base = { disenos: [], redemptionOrderId: 4801 };
+    const lote = planDeAdelanto({ ...base, paso: "PARA_IMPRIMIR", copias: { sentToPrintAt: null } });
+    assert.ok(!lote.puede);
+    if (!lote.puede) assert.match(lote.motivo, /copias sueltas/);
+
+    const impreso = planDeAdelanto({ ...base, paso: "EN_IMPRENTA", copias: { sentToPrintAt: "2026-11-01" } });
+    assert.ok(impreso.puede);
+    assert.deepEqual(impreso.llamadas, [
+      { url: "/api/fotografo/escolar/lotes/marcar", body: { ids: [], copias: [4801], paso: "IMPRESO" } },
+    ]);
+
+    const entregado = planDeAdelanto({
+      ...base,
+      paso: "PARA_ENTREGAR",
+      copias: { sentToPrintAt: "2026-11-01", printedAt: "2026-11-02" },
+    });
+    assert.ok(entregado.puede);
+    assert.deepEqual(entregado.llamadas, [
+      { url: "/api/fotografo/escolar/lotes/marcar", body: { ids: [], copias: [4801], paso: "ENTREGADO" } },
+    ]);
+  });
+
+  it("sin librito, sin copias ni ítems → no hay qué mandar a imprimir", () => {
+    assert.equal(planDeAdelanto({ paso: "PARA_IMPRIMIR", disenos: [] }).puede, false);
+  });
+
+  it("en imprenta → impreso; para entregar → entregado", () => {
+    const impreso = planDeAdelanto({
+      paso: "EN_IMPRENTA",
+      disenos: [{ id: 5, status: "EXPORTED", sentToPrintAt: "2026-11-01" }],
+    });
+    assert.ok(impreso.puede);
+    assert.equal(impreso.destino, "PARA_ENTREGAR");
+    assert.deepEqual(impreso.llamadas, [{ url: "/api/fotografo/escolar/lotes/marcar", body: { ids: [5], copias: [], paso: "IMPRESO" } }]);
+
+    const entregado = planDeAdelanto({
+      paso: "PARA_ENTREGAR",
+      disenos: [{ id: 5, status: "EXPORTED", sentToPrintAt: "2026-11-01", printedAt: "2026-11-03" }],
+    });
+    assert.ok(entregado.puede);
+    assert.equal(entregado.destino, "ENTREGADO");
+    assert.deepEqual(entregado.llamadas, [{ url: "/api/fotografo/escolar/lotes/marcar", body: { ids: [5], copias: [], paso: "ENTREGADO" } }]);
+  });
+
+  it("ítems de la tienda sin librito: en la escuela y entregado", () => {
+    const enEscuela = planDeAdelanto({ paso: "EN_IMPRENTA", disenos: [], items: [{ id: 2, status: "PHYSICAL_IN_PROGRESS" }] });
+    assert.ok(enEscuela.puede);
+    assert.deepEqual(enEscuela.llamadas, [{ url: "/api/fotografo/school-order-items/2/mark-at-school" }]);
+    const entregado = planDeAdelanto({ paso: "PARA_ENTREGAR", disenos: [], items: [{ id: 2, status: "AT_SCHOOL" }] });
+    assert.ok(entregado.puede);
+    assert.deepEqual(entregado.llamadas, [{ url: "/api/fotografo/school-order-items/2/mark-delivered" }]);
   });
 });
 
-describe("páginas que van rotando", () => {
-  it("parte en páginas del tamaño pedido", () => {
-    assert.deepEqual(paginar([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
-    assert.deepEqual(paginar([1, 2], 5), [[1, 2]]);
-  });
-
-  it("sin pedidos hay una página vacía; un tamaño inválido se toma como 1", () => {
-    assert.deepEqual(paginar([], 4), [[]]);
-    assert.deepEqual(paginar([1, 2], 0), [[1], [2]]);
-  });
-
-  it("la página vuelve a empezar al terminar", () => {
-    assert.deepEqual(
-      [0, 1, 2, 3, 4].map((v) => paginaDeLaVuelta(v, 3)),
-      [0, 1, 2, 0, 1],
-    );
-    assert.equal(paginaDeLaVuelta(7, 1), 0);
-    assert.equal(paginaDeLaVuelta(7, 0), 0);
-  });
-
-  it("si la lista se achica, la vuelta sigue dando una página que existe", () => {
-    // Iba por la página 3 de 4 y quedaron 2 páginas.
-    assert.equal(paginaDeLaVuelta(3, 2), 1);
+describe("búsqueda", () => {
+  it("sin tildes ni mayúsculas, todas las palabras", () => {
+    const textos = ["Alés Facundo", "5° Año B", "Colegio San Patricio"];
+    assert.equal(coincideBusqueda(textos, "ales"), true);
+    assert.equal(coincideBusqueda(textos, "facundo patricio"), true);
+    assert.equal(coincideBusqueda(textos, "facundo goethe"), false);
+    assert.equal(coincideBusqueda(textos, "  "), true);
   });
 });
 
-describe("celdas", () => {
-  it("salta las reservadas y completa con vacías", () => {
-    const g = { columnas: 3, filas: 2, reservadas: [5], porPagina: 5 };
-    const celdas = ubicarEnCeldas(["a", "b", "c", "d"], g);
-    assert.deepEqual(
-      celdas.map((c) => (c.tipo === "pedido" ? c.pedido : c.tipo)),
-      ["a", "b", "c", "d", "vacia", "reservada"],
-    );
+describe("volver un pedido al paso anterior", () => {
+  it("desde «Listo para retirar» sólo borra el aviso del pedido", () => {
+    const plan = planDeRetroceso({
+      paso: "LISTO_PARA_RETIRAR",
+      kind: "PACK_EXTERNO",
+      id: 77,
+      disenos: [{ id: 5, status: "EXPORTED", printedAt: "2026-11-03" }],
+    });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "PARA_ENTREGAR");
+    assert.deepEqual(plan.llamadas, [
+      { url: "/api/fotografo/escolar/volver-paso", body: { desde: "LISTO_PARA_RETIRAR", pedidos: [{ kind: "PACK_EXTERNO", id: 77 }] } },
+    ]);
   });
 
-  it("una página llena no pisa el rincón", () => {
-    const g = { columnas: 2, filas: 2, reservadas: [3], porPagina: 3 };
-    const celdas = ubicarEnCeldas(["a", "b", "c"], g);
-    assert.equal(celdas[3].tipo, "reservada");
-    assert.equal(celdas.filter((c) => c.tipo === "pedido").length, 3);
+  it("desde «Listo para retirar» se entrega igual que desde «Para entregar»", () => {
+    const plan = planDeAdelanto({
+      paso: "LISTO_PARA_RETIRAR",
+      disenos: [{ id: 5, status: "EXPORTED", sentToPrintAt: "2026-11-01", printedAt: "2026-11-03" }],
+    });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "ENTREGADO");
+  });
+
+  it("no se vuelve desde por canjear ni desde revisar diseño", () => {
+    assert.equal(planDeRetroceso({ paso: "POR_CANJEAR", disenos: [] }).puede, false);
+    assert.equal(planDeRetroceso({ paso: "REVISAR_DISENO", disenos: [{ id: 1, status: "PENDING_PHOTOGRAPHER_APPROVAL" }] }).puede, false);
+  });
+
+  it("para imprimir vuelve a revisar diseño, con todas sus piezas", () => {
+    const plan = planDeRetroceso({ paso: "PARA_IMPRIMIR", disenos: [{ id: 3, status: "EXPORTED" }], items: [{ id: 9, status: "EXPORTED" }] });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "REVISAR_DISENO");
+    assert.deepEqual(plan.llamadas, [
+      { url: "/api/fotografo/escolar/volver-paso", body: { desde: "PARA_IMPRIMIR", disenos: [3], copias: [], items: [9] } },
+    ]);
+    assert.match(plan.explicacion, /ningún aviso/);
+  });
+
+  it("copias sueltas: no vuelven desde para imprimir, sí desde en imprenta", () => {
+    const base = { disenos: [], redemptionOrderId: 4801, copias: { sentToPrintAt: "2026-11-01" } };
+    assert.equal(planDeRetroceso({ ...base, paso: "PARA_IMPRIMIR" }).puede, false);
+    const plan = planDeRetroceso({ ...base, paso: "EN_IMPRENTA" });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "PARA_IMPRIMIR");
+    assert.deepEqual(plan.llamadas, [
+      { url: "/api/fotografo/escolar/volver-paso", body: { desde: "EN_IMPRENTA", disenos: [], copias: [4801], items: [] } },
+    ]);
+  });
+
+  it("entregado vuelve a para entregar", () => {
+    const plan = planDeRetroceso({ paso: "ENTREGADO", disenos: [{ id: 5, status: "EXPORTED" }] });
+    assert.ok(plan.puede);
+    assert.equal(plan.destino, "PARA_ENTREGAR");
   });
 });

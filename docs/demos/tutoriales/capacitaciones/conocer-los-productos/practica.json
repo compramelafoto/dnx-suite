@@ -1,0 +1,624 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · La imagen digital, sin vueltas",
+    "tareas": [
+      {
+        "id": "pr-m1-t1",
+        "tipo": "texto",
+        "consigna": "Elegí tres fotos de tu celular: una sacada por vos, una que te llegó por WhatsApp y una captura de pantalla. Mirá los píxeles de cada una (PR02) y escribí, para cada foto, cuántos píxeles tiene y hasta qué tamaño la imprimirías a buena calidad.",
+        "ayuda": "Dividí los píxeles del lado largo por 118 para saber los centímetros a buena calidad. Ejemplo: «Foto del perro: 4032 × 3024 → 34 cm → hasta 20x30»."
+      },
+      {
+        "id": "pr-m1-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje de WhatsApp que le mandarías a un cliente que te pasó por WhatsApp una foto para un cuadro de 50x70, pidiéndole el archivo original (PR04).",
+        "ayuda": "Explicá el porqué en una frase, dale el paso a paso para mandarla como documento y ofrecé una alternativa."
+      },
+      {
+        "id": "pr-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te resulta más difícil de este módulo?",
+        "opciones": [
+          "Entender qué es la resolución",
+          "Hacer la cuenta de hasta qué tamaño alcanza una foto",
+          "Encontrar los píxeles de una foto en el celular del cliente",
+          "Pedirle el original al cliente sin que se moleste"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué es un píxel?",
+        "opciones": [
+          "La cantidad de fotos que entran en una hoja",
+          "Cada uno de los cuadraditos de color que forman una foto digital",
+          "Un tipo de papel fotográfico",
+          "El tamaño del papel en centímetros"
+        ],
+        "correcta": 1,
+        "explicacion": "Toda foto digital es un mosaico de cuadraditos de color: cada uno es un píxel (PR01)."
+      },
+      {
+        "pregunta": "¿Cuál es la resolución de referencia para una copia de buena calidad?",
+        "opciones": [
+          "1.200 ppp",
+          "300 ppp",
+          "150 ppp",
+          "72 ppp"
+        ],
+        "correcta": 1,
+        "explicacion": "300 ppp es la referencia de buena calidad: así imprime el laboratorio y así arma FOTOFFICE la foto carnet (PR01)."
+      },
+      {
+        "pregunta": "Una foto tiene 2.400 píxeles en su lado largo. Con la cuenta de bolsillo (dividir por 118), ¿hasta cuántos centímetros de lado largo se imprime a buena calidad?",
+        "opciones": [
+          "Unos 50 cm",
+          "Unos 10 cm",
+          "Unos 20 cm",
+          "Unos 30 cm"
+        ],
+        "correcta": 2,
+        "explicacion": "2.400 dividido 118 da unos 20 cm: alcanza para un 15x20 o un 15x21, no para un 20x30 a buena calidad (PR02)."
+      },
+      {
+        "pregunta": "¿Por qué en un cuadro grande se acepta menos resolución que en una copia chica?",
+        "opciones": [
+          "Porque se mira de lejos y no se notan los píxeles",
+          "Porque el laboratorio agrega píxeles",
+          "Porque los cuadros siempre van con vidrio",
+          "Porque el papel de los cuadros es mejor"
+        ],
+        "correcta": 0,
+        "explicacion": "Un cuadro se mira a uno o dos metros, así que 150 a 200 ppp no se notan (PR02)."
+      },
+      {
+        "pregunta": "Un cliente quiere ampliar a 30x40 una foto que le reenviaron por WhatsApp de la forma común. ¿Qué hacés?",
+        "opciones": [
+          "Le pedís el archivo original, porque por WhatsApp llega achicada",
+          "La imprimís igual: si se ve bien en el celular, sale bien",
+          "Le pedís que te mande una captura de pantalla, que tiene más calidad",
+          "Le decís que no se puede y lo despedís"
+        ],
+        "correcta": 0,
+        "explicacion": "WhatsApp común deja la foto en unos 1.600 píxeles: alcanza para 10x15 o 13x18, no para ampliar (PR03, PR04)."
+      },
+      {
+        "pregunta": "¿Cuál de estas formas NO mantiene la foto original completa?",
+        "opciones": [
+          "Traerla en un pendrive",
+          "Mandarla por WhatsApp como documento",
+          "Mandarla por WhatsApp eligiéndola desde la galería, de la forma común",
+          "Mandar un enlace de Google Drive"
+        ],
+        "correcta": 2,
+        "explicacion": "Por WhatsApp común la foto se comprime; como documento, por enlace, por correo o en pendrive llega entera (PR04)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Copias e impresiones",
+    "tareas": [
+      {
+        "id": "pr-m2-t1",
+        "tipo": "texto",
+        "consigna": "Buscá en el catálogo de FOTOFFICE qué tamaños de copia se ofrecen en cada entrega (instantánea, para mañana y próxima semana) y anotalos en una lista (PR08).",
+        "ayuda": "Si un tamaño aparece en una entrega y no en otra, anotalo también: es un dato útil para el mostrador."
+      },
+      {
+        "id": "pr-m2-t2",
+        "tipo": "texto",
+        "consigna": "Escribí la respuesta a esta consulta: «Hola, ¿cuánto salen 30 copias 10x15? Son fotos del celular». Tiene que preguntar para cuándo las necesita y avisar del recorte si alguna foto tiene gente pegada al borde (PR06, PR08)."
+      },
+      {
+        "id": "pr-m2-t3",
+        "tipo": "texto",
+        "consigna": "Imprimí (o pedí que te muestren) una misma foto de celular en 10x15 y en 15x20. Contá qué diferencia viste en lo que quedó afuera de la foto (PR06).",
+        "ayuda": "Si no podés imprimirla, hacelo en la pantalla del editor y contá lo que ves."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuánto mide en realidad una copia 13x18?",
+        "opciones": [
+          "130 × 180 mm",
+          "152 × 203 mm",
+          "127 × 180 mm",
+          "120 × 170 mm"
+        ],
+        "correcta": 2,
+        "explicacion": "El nombre redondea: el 13x18 mide 127 × 180 mm (PR05)."
+      },
+      {
+        "pregunta": "¿Por qué una foto de celular no entra entera en un 10x15 sin cortar?",
+        "opciones": [
+          "Porque el celular saca en 4:3 y el 10x15 es 3:2, más alargado",
+          "Porque el 10x15 es cuadrado",
+          "Porque las fotos de celular tienen pocos píxeles",
+          "Porque la impresora del local tiene márgenes"
+        ],
+        "correcta": 0,
+        "explicacion": "La foto y el papel tienen formas distintas; para llenar el papel se pierde alrededor de un 11 % de la imagen (PR06)."
+      },
+      {
+        "pregunta": "¿Qué tamaño de copia tiene la misma forma que una foto de celular y la muestra entera sin recortar?",
+        "opciones": [
+          "25x38",
+          "15x20",
+          "20x30",
+          "10x15"
+        ],
+        "correcta": 1,
+        "explicacion": "El 15x20 es 4:3, igual que el celular. 10x15, 20x30 y 25x38 son 3:2 (PR05, PR06)."
+      },
+      {
+        "pregunta": "Una clienta quiere copias de una foto grupal donde el tío está pegado al borde. ¿Qué le ofrecés?",
+        "opciones": [
+          "Agrandar la foto para que entre el tío",
+          "Encajar la foto entera con bordes blancos o hacerla en 15x20",
+          "Recortar igual, porque es lo que se hace por defecto",
+          "Imprimirla en la impresora de tinta"
+        ],
+        "correcta": 1,
+        "explicacion": "Si algo importante está pegado al borde, se avisa y se ofrece encajar o un tamaño que respete la forma de la foto (PR06)."
+      },
+      {
+        "pregunta": "¿Para qué NO se usa nunca la impresora de tinta (Epson) del local?",
+        "opciones": [
+          "Para impresiones color hasta A4",
+          "Para la foto carnet económica",
+          "Para trabajos escolares",
+          "Para ampliaciones fotográficas"
+        ],
+        "correcta": 3,
+        "explicacion": "La Epson es para carnet económico y trabajos escolares; las ampliaciones van en la Kodak o al laboratorio (PR07)."
+      },
+      {
+        "pregunta": "Una clienta pide 40 copias y no tiene apuro. ¿Qué entrega le conviene ofrecer?",
+        "opciones": [
+          "Para mañana, porque es la única para más de 30 copias",
+          "Ninguna: primero hay que pedirle el original",
+          "Instantánea, porque es la de mejor calidad",
+          "Para la próxima semana, que es la más económica"
+        ],
+        "correcta": 3,
+        "explicacion": "Las de laboratorio son más baratas porque hay que esperar; la pregunta «¿para cuándo?» ordena la venta (PR08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Fotolibros y álbumes",
+    "tareas": [
+      {
+        "id": "pr-m3-t1",
+        "tipo": "texto",
+        "consigna": "Caso inventado: una familia quiere un fotolibro de 20 hojas con el viaje a Bariloche y tiene 450 fotos. Escribí la lista de momentos que propondrías y cuántas fotos elegirías de cada uno (PR11).",
+        "ayuda": "Pensá en unas 8 a 10 fotos por hoja y en variedad de planos."
+      },
+      {
+        "id": "pr-m3-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje con el que le explicarías a un cliente los tiempos de un fotolibro: desde que manda las fotos hasta que lo retira (PR10)."
+      },
+      {
+        "id": "pr-m3-t3",
+        "tipo": "opcion",
+        "consigna": "¿Ya abriste la pantalla de Fotolibros en FOTOFFICE?",
+        "opciones": [
+          "Sí, y armé un libro de prueba",
+          "Sí, pero sólo la miré",
+          "Todavía no",
+          "No tengo permiso para verla"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la diferencia principal entre un fotolibro y un álbum tradicional?",
+        "opciones": [
+          "El fotolibro sólo se hace en tapa flexible",
+          "El fotolibro tiene las fotos impresas en las hojas; el álbum tiene lugar para poner copias",
+          "En el álbum las fotos no se pueden sacar",
+          "El álbum siempre es más caro"
+        ],
+        "correcta": 1,
+        "explicacion": "En el fotolibro las fotos están impresas y diseñadas en las páginas; en el álbum se ponen copias sueltas (PR09)."
+      },
+      {
+        "pregunta": "¿De qué depende el precio de un fotolibro?",
+        "opciones": [
+          "De cuántas fotos de WhatsApp haya",
+          "Del laboratorio que elija el cliente",
+          "De la medida, el tipo de tapa y la cantidad de hojas",
+          "Sólo de la cantidad de fotos"
+        ],
+        "correcta": 2,
+        "explicacion": "El precio sale de la medida, la tapa y las hojas; la calculadora del Cobrador hace la cuenta (PR09, PR10)."
+      },
+      {
+        "pregunta": "¿Desde cuándo corren los días de producción del fotolibro?",
+        "opciones": [
+          "Desde que el cliente paga la seña",
+          "Desde que el cliente manda las fotos",
+          "Desde que el cliente aprueba el diseño",
+          "Desde que se crea el trabajo en FOTOFFICE"
+        ],
+        "correcta": 2,
+        "explicacion": "El plazo del laboratorio corre recién cuando el cliente aprobó el diseño (PR10)."
+      },
+      {
+        "pregunta": "Una foto ocupa las dos páginas abiertas del fotolibro. ¿Qué tenés que cuidar?",
+        "opciones": [
+          "Que ninguna cara quede en el centro, donde se unen las hojas",
+          "Que la foto sea de WhatsApp para que pese menos",
+          "Que sea vertical",
+          "Que tenga un filtro para que se vea mejor"
+        ],
+        "correcta": 0,
+        "explicacion": "Lo que cae en el pliego central queda doblado o se pierde: la persona tiene que quedar de un lado (PR11)."
+      },
+      {
+        "pregunta": "Un cliente lleva 100 copias 10x15. ¿Qué es lo más natural ofrecerle?",
+        "opciones": [
+          "Un álbum para guardarlas",
+          "Nada, para no molestarlo",
+          "Una ampliación de cada una",
+          "Un fotolibro en vez de las copias"
+        ],
+        "correcta": 0,
+        "explicacion": "El álbum y las copias van juntos: si alguien lleva copias, preguntale dónde las va a guardar (PR12)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Cuadros, portarretratos y ampliaciones",
+    "tareas": [
+      {
+        "id": "pr-m4-t1",
+        "tipo": "texto",
+        "consigna": "Abrí el probador de cuadros con una foto de una pared de tu casa (con una hoja A4 pegada) y probá dos tamaños distintos. Contá qué tamaño elegirías y por qué (PR15).",
+        "ayuda": "Si encontrás algo que no se entiende o no anda, anotalo: le sirve a Daniel."
+      },
+      {
+        "id": "pr-m4-t2",
+        "tipo": "texto",
+        "consigna": "Un cliente quiere un canvas de 80x120 para arriba de un sillón de 2 metros, con una foto que le llegó por WhatsApp. Escribí qué le responderías (PR14).",
+        "ayuda": "Pensá en las dos preguntas: lo que pide la pared y lo que banca la foto."
+      },
+      {
+        "id": "pr-m4-t3",
+        "tipo": "texto",
+        "consigna": "Elegí tres portarretratos del catálogo de FOTOFFICE y anotá, para cada uno: medida de la foto, si es de mesa o de pared, color y si tiene precio y stock cargados (PR16)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué tiene de especial el canvas al armar la foto?",
+        "opciones": [
+          "Necesita menos píxeles que una copia 10x15",
+          "Siempre lleva vidrio",
+          "La tela da la vuelta al bastidor y se pierde algo de los bordes al frente",
+          "Sólo se hace en blanco y negro"
+        ],
+        "correcta": 2,
+        "explicacion": "En el canvas unos centímetros de la foto quedan en los cantos: nada importante pegado al borde (PR13)."
+      },
+      {
+        "pregunta": "Sobre un sillón de 1,80 m, ¿qué ancho de cuadro (o grupo de cuadros) suele quedar bien?",
+        "opciones": [
+          "Unos 60 cm",
+          "Unos 30 cm",
+          "Unos 120 cm",
+          "Unos 250 cm"
+        ],
+        "correcta": 2,
+        "explicacion": "La regla es ocupar más o menos dos tercios del ancho del mueble (PR14)."
+      },
+      {
+        "pregunta": "La pared pide un cuadro de 60x90 pero la foto sólo banca bien un 20x30. ¿Qué recomendás?",
+        "opciones": [
+          "Un 20x30 sin decir nada",
+          "El 60x90, porque manda la pared",
+          "Un 60x90 en papel brillo para que no se note",
+          "Pedir el original o proponer otra solución, sin vender un 60x90 que va a salir borroso"
+        ],
+        "correcta": 3,
+        "explicacion": "La respuesta correcta es la más chica de las dos; con una foto chica se pide el original o se arma otra propuesta (PR14)."
+      },
+      {
+        "pregunta": "En el probador de cuadros, ¿para qué el cliente pega una hoja A4 en la pared antes de sacar la foto?",
+        "opciones": [
+          "Para que el sistema sepa la escala y muestre los cuadros en su tamaño real",
+          "Para tapar una mancha de la pared",
+          "Para elegir el color del marco",
+          "Para que la foto salga más clara"
+        ],
+        "correcta": 0,
+        "explicacion": "El cliente marca algo de medida conocida (una hoja A4, una puerta) para que el sistema calcule la escala (PR15)."
+      },
+      {
+        "pregunta": "Un cliente pide «un portarretratos 13x18». ¿Qué quiere decir?",
+        "opciones": [
+          "Que el marco mide 13x18 por fuera",
+          "Que es para una foto de 13x18",
+          "Que lleva paspartú de 13x18",
+          "Que entra cualquier foto hasta 13x18"
+        ],
+        "correcta": 1,
+        "explicacion": "El portarretratos se nombra por la medida de la foto; por fuera es más grande (PR16)."
+      },
+      {
+        "pregunta": "¿Qué pasa cuando un portarretratos lleva paspartú?",
+        "opciones": [
+          "La foto se ve más grande",
+          "Hay que imprimir en papel mate",
+          "No se puede colgar",
+          "Se achica la parte visible de la foto"
+        ],
+        "correcta": 3,
+        "explicacion": "El paspartú es un cartón con ventana: en un marco 20x25 con paspartú, la foto visible puede ser un 13x18 (PR16)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Foto carnet y fotos para documentos",
+    "tareas": [
+      {
+        "id": "pr-m5-t1",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera: sacale una foto carnet siguiendo la lista de la PR18, armala en la pantalla Foto carnet de FOTOFFICE y contá qué cumplió, qué no y qué corregiste.",
+        "ayuda": "No hace falta imprimirla: alcanza con llegar a la vista de la plancha."
+      },
+      {
+        "id": "pr-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí la respuesta a: «Hola, ¿hacen fotos carnet? ¿Qué medida es?». Tiene que preguntar para qué trámite es y adelantar las reglas básicas (PR17, PR18)."
+      },
+      {
+        "id": "pr-m5-t3",
+        "tipo": "texto",
+        "consigna": "Anotá tres fotos carnet que hayas visto en el local (o inventadas) con algún error de la PR20, y escribí cómo lo habrías evitado."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la primera pregunta que hay que hacer cuando piden una foto carnet?",
+        "opciones": [
+          "¿Para qué trámite es?",
+          "¿Brillo o mate?",
+          "¿La querés con anteojos?",
+          "¿Cuántas querés?"
+        ],
+        "correcta": 0,
+        "explicacion": "Cada trámite pide su medida y sus reglas; el cliente muchas veces no sabe la medida pero sí el trámite (PR17)."
+      },
+      {
+        "pregunta": "¿Qué medida de foto pide la visa de Estados Unidos?",
+        "opciones": [
+          "3,5 × 4,5 cm",
+          "5 × 5 cm",
+          "4 × 4 cm",
+          "3 × 3 cm"
+        ],
+        "correcta": 1,
+        "explicacion": "Para visa y pasaporte de Estados Unidos es 5 × 5 cm, fondo blanco y sin anteojos (PR17)."
+      },
+      {
+        "pregunta": "En la foto carnet terminada, ¿cuánto del alto de la foto ocupa más o menos la cabeza (de la coronilla al mentón)?",
+        "opciones": [
+          "Un cuarto",
+          "La mitad",
+          "Tres cuartos",
+          "Toda la foto, sin fondo"
+        ],
+        "correcta": 2,
+        "explicacion": "Alrededor de tres cuartos; si la cara queda chica o cortada, la rechazan. Las guías del editor ayudan (PR18, PR19)."
+      },
+      {
+        "pregunta": "¿Cómo se cobra la foto carnet?",
+        "opciones": [
+          "Por foto recortada",
+          "Por minuto de atención",
+          "Por trámite",
+          "Por hoja (plancha) impresa"
+        ],
+        "correcta": 3,
+        "explicacion": "La plancha trae varias fotos iguales y se cobra por hoja; el cliente se lleva todas las que entran (PR19)."
+      },
+      {
+        "pregunta": "Un cliente vuelve a los tres meses y quiere más copias de su foto carnet. ¿Qué hacés?",
+        "opciones": [
+          "Buscás el original en su ficha de cliente, donde quedó guardado",
+          "Le pedís que te traiga una de las copias para escanearla",
+          "Le decís que no se guardan las fotos",
+          "Le sacás la foto de nuevo, siempre"
+        ],
+        "correcta": 0,
+        "explicacion": "Cuando la foto carnet se hace para un cliente de la venta, el original queda guardado en su ficha (PR19)."
+      },
+      {
+        "pregunta": "¿Cuál de estos NO es un error típico de foto carnet?",
+        "opciones": [
+          "Fondo liso y claro",
+          "Medida equivocada para el trámite",
+          "Sombras en el fondo",
+          "Recorte torcido"
+        ],
+        "correcta": 0,
+        "explicacion": "El fondo liso y claro es lo que se pide; los otros tres son errores que hacen volver al cliente (PR18, PR20)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Digitalización, recuperación, Polaroid y regalos",
+    "tareas": [
+      {
+        "id": "pr-m6-t1",
+        "tipo": "texto",
+        "consigna": "Escribí lo que le explicarías a un cliente que trae 3 cassettes VHS: cuánto tarda, cómo recibe los videos y qué reglas tiene el enlace (PR21).",
+        "ayuda": "Incluí las 3 descargas, los 30 días y que una cinta dañada puede no recuperarse."
+      },
+      {
+        "id": "pr-m6-t2",
+        "tipo": "texto",
+        "consigna": "Armá tres propuestas de regalo para estos clientes inventados: un adolescente con poco dinero y la fiesta mañana; una pareja que cumple 10 años de casados en tres semanas; una hija que quiere regalarle algo especial a su papá por los 70 dentro de un mes (PR24)."
+      },
+      {
+        "id": "pr-m6-t3",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estos servicios te sentís menos segura para explicar?",
+        "opciones": [
+          "Digitalización de VHS",
+          "Recuperación de tarjetas",
+          "Polaroid",
+          "Productos para regalar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuánto tarda en grabarse un cassette VHS con dos horas de video?",
+        "opciones": [
+          "Unos minutos, se copia rápido",
+          "Un día entero siempre",
+          "Unas dos horas, porque se graba en tiempo real",
+          "Media hora"
+        ],
+        "correcta": 2,
+        "explicacion": "El cassette se reproduce entero y se graba mientras se mira (PR21)."
+      },
+      {
+        "pregunta": "¿Cuánto tiempo queda disponible el enlace con los videos digitalizados?",
+        "opciones": [
+          "Hasta la primera descarga",
+          "Para siempre",
+          "7 días",
+          "30 días, con recordatorios antes de que venza"
+        ],
+        "correcta": 3,
+        "explicacion": "El enlace dura 30 días, con avisos a los 10, 5 y 1 días; cada video se descarga 3 veces (PR21)."
+      },
+      {
+        "pregunta": "Una clienta formateó la tarjeta de la cámara. ¿Qué es lo primero que le decís?",
+        "opciones": [
+          "Que no saque más fotos con esa tarjeta y la traiga",
+          "Que te mande las fotos por WhatsApp",
+          "Que la formatee otra vez para probar",
+          "Que las fotos se perdieron para siempre"
+        ],
+        "correcta": 0,
+        "explicacion": "Cada foto nueva puede pisar las que queremos recuperar: no usar más la tarjeta (PR22)."
+      },
+      {
+        "pregunta": "¿Qué se le promete a un cliente en una recuperación de tarjeta?",
+        "opciones": [
+          "Recuperar sólo los videos",
+          "Recuperar todo lo que se pueda, sin garantizar el total",
+          "Recuperar las fotos en 10 minutos",
+          "Recuperar el 100 % de las fotos"
+        ],
+        "correcta": 1,
+        "explicacion": "Lo que ya fue pisado no vuelve: en una prueba se recuperaron 74 de 76 (PR22)."
+      },
+      {
+        "pregunta": "¿Cómo se cobra una polaroid de 9 × 13 cm?",
+        "opciones": [
+          "Como una copia 10x15 siempre",
+          "Como una foto carnet",
+          "Como una copia 13x18 con la entrega elegida",
+          "Tiene un precio fijo sin importar la entrega"
+        ],
+        "correcta": 2,
+        "explicacion": "Cada polaroid se cobra como la copia de la hoja donde se imprime; la de 9 × 13 va en una 13x18 (PR23)."
+      },
+      {
+        "pregunta": "Un cliente pide una remera con la foto de su hijo. ¿Qué hacés?",
+        "opciones": [
+          "La cargás en la tienda online",
+          "Le decís que la imprima en la Epson",
+          "No se la prometés: las prendas de DNX son diseños fijos del estudio; consultás con Daniel",
+          "Le vendés una remera de DNX y le decís que después le agregan la foto"
+        ],
+        "correcta": 2,
+        "explicacion": "Las prendas de la tienda tienen diseños propios de DNX, no la foto del cliente (PR24)."
+      }
+    ]
+  },
+  "m7": {
+    "titulo": "Módulo 7 · Revisar el pedido y explicarlo sin tecnicismos",
+    "tareas": [
+      {
+        "id": "pr-m7-t1",
+        "tipo": "texto",
+        "consigna": "Pegá la lista de control de la PR25 al lado de la computadora del mostrador y usala con los próximos cinco pedidos. Contá qué encontraste gracias a la lista.",
+        "ayuda": "Aunque no hayas encontrado nada, contá cuánto tiempo te llevó revisar cada pedido."
+      },
+      {
+        "id": "pr-m7-t2",
+        "tipo": "texto",
+        "consigna": "Reescribí estas tres frases sin tecnicismos (PR27): «Tu foto tiene poca resolución», «La proporción no coincide con el papel» y «Mandámela sin comprimir»."
+      },
+      {
+        "id": "pr-m7-t3",
+        "tipo": "texto",
+        "consigna": "Contá un pedido (real o inventado) en el que la foto no alcanzaba para lo que pedía el cliente y escribí la conversación completa siguiendo los tres pasos: avisar, proponer y dejarlo por escrito (PR28)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Antes de mandar un pedido de 120 copias al laboratorio, encontrás dos fotos repetidas. ¿Qué hacés?",
+        "opciones": [
+          "Le escribís al cliente para preguntarle antes de mandar",
+          "Las imprimís igual, el cliente las mandó",
+          "Las sacás sin avisar",
+          "Cancelás el pedido"
+        ],
+        "correcta": 0,
+        "explicacion": "Se pregunta antes de mandar: le ahorrás dinero y una queja (PR25)."
+      },
+      {
+        "pregunta": "¿Por qué una copia suele verse más oscura que la foto en el celular?",
+        "opciones": [
+          "Porque la pantalla tiene luz propia y el papel no",
+          "Porque la impresora tiene poca tinta",
+          "Porque el laboratorio oscurece las fotos",
+          "Porque la foto tiene pocos píxeles"
+        ],
+        "correcta": 0,
+        "explicacion": "La pantalla brilla; el papel sólo refleja la luz del lugar. Con fotos oscuras, conviene avisar antes (PR07, PR26)."
+      },
+      {
+        "pregunta": "¿Cuál es la mejor forma de decirle a un cliente que su foto tiene poca resolución para el tamaño que quiere?",
+        "opciones": [
+          "«Tu foto tiene menos de 300 ppp»",
+          "«Es una foto chiquita para ese tamaño; en grande se vería borrosa»",
+          "«No se puede»",
+          "«Esa foto es de mala calidad»"
+        ],
+        "correcta": 1,
+        "explicacion": "Hay que traducir: el cliente no tiene que aprender fotografía (PR27)."
+      },
+      {
+        "pregunta": "¿Qué no tiene que faltar nunca al final de una explicación de un problema?",
+        "opciones": [
+          "El nombre técnico del problema",
+          "El precio más caro",
+          "Una propuesta o salida para el cliente",
+          "La culpa de quién fue"
+        ],
+        "correcta": 2,
+        "explicacion": "Nunca terminar en «no se puede»: siempre otro tamaño, el original, bordes u otra foto (PR27)."
+      },
+      {
+        "pregunta": "Un cliente insiste en ampliar a 30x40 la única foto que tiene de su papá, aunque le avisaste que va a salir un poco borrosa. ¿Qué hacés?",
+        "opciones": [
+          "La hacés y dejás anotado en el pedido que se le avisó y aceptó",
+          "La hacés sin decir nada más",
+          "Le cobrás más caro",
+          "Te negás a hacerla"
+        ],
+        "correcta": 0,
+        "explicacion": "El cliente decide informado, y queda por escrito: avisar, proponer y dejarlo registrado (PR28)."
+      }
+    ]
+  }
+}

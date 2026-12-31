@@ -125,6 +125,8 @@ const menuGroups: MenuGroup[] = [
     items: [
       { id: "finanzas", label: "Resumen financiero", path: "/admin/finanzas" },
       { id: "finanzas-dnx", label: "Finanzas DNX", path: "/admin/finanzas-dnx" },
+      { id: "ventas-internacionales", label: "Ventas internacionales", path: "/admin/ventas-internacionales" },
+      { id: "clf-internacional", label: "Internacional: saldos", path: "/admin/clf-internacional" },
       { id: "referral-payouts", label: "Cobros referidos", path: "/admin/referral-payouts" },
       { id: "referral-stats", label: "Estadísticas referidos", path: "/admin/referral-stats" },
       {
@@ -140,7 +142,9 @@ const menuGroups: MenuGroup[] = [
       { id: "mensajes", label: "Mensajes", path: "/admin/mensajes" },
       { id: "emails", label: "Emails", path: "/admin/emails" },
       { id: "email-marketing", label: "Email marketing", path: "/admin/email-marketing" },
+      { id: "historias-instagram", label: "Historias de Instagram", path: "/admin/social" },
       { id: "charlas", label: "Charlas", path: "/admin/marketing/charlas" },
+      { id: "sorteos-fotografos", label: "Sorteos para fotógrafos", path: "/admin/marketing/sorteos" },
       {
         id: "marketing-cursos",
         label: "Cursos",
@@ -177,6 +181,7 @@ const menuGroups: MenuGroup[] = [
       { id: "auditoria-selfies", label: "Auditoría selfies", path: "/admin/auditoria-selfies" },
       { id: "procesamiento-fotos", label: "Procesamiento fotos", path: "/admin/procesamiento-fotos" },
       { id: "equipos-fotograficos", label: "Equipos fotográficos", path: "/admin/equipos-fotograficos" },
+      { id: "equipos-robados", label: "Equipos robados", path: "/admin/equipos-robados" },
       { id: "ia", label: "IA / Reconocimiento", path: "/admin/ia" },
       {
         id: "solicitudes-privacidad",
@@ -193,6 +198,7 @@ const menuGroups: MenuGroup[] = [
       { id: "salud-plataforma", label: "Salud de la Plataforma", path: "/admin/salud-plataforma" },
       { id: "configuracion", label: "Configuración general", path: "/admin/configuracion" },
       { id: "r2", label: "Almacenamiento R2", path: "/admin/r2" },
+      { id: "cambiar-email", label: "Cambiar email", path: "/cuenta/cambiar-email" },
       { id: "cambiar-contrasena", label: "Cambiar contraseña", path: "/cuenta/cambiar-contrasena" },
     ],
   },
@@ -240,7 +246,9 @@ function getActiveMenuId(
   if (pathname?.startsWith("/admin/template-v2/plantillas")) return "template-v2-plantillas";
   if (pathname?.startsWith("/admin/template-v2")) return "template-v2-revision";
   if (pathname?.startsWith("/admin/email-marketing")) return "email-marketing";
+  if (pathname?.startsWith("/admin/social")) return "historias-instagram";
   if (pathname?.startsWith("/admin/marketing/charlas")) return "charlas";
+  if (pathname?.startsWith("/admin/marketing/sorteos")) return "sorteos-fotografos";
   if (pathname?.startsWith("/admin/catalog-templates")) return "catalog-templates";
   if (pathname?.startsWith("/admin/testimonios")) return "testimonios";
   if (pathname?.startsWith("/admin/proyectos")) return "proyectos";

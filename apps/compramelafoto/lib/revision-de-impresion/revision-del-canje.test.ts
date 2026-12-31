@@ -5,11 +5,10 @@ import {
   anularAutorizacion,
   aplicarCorrecciones,
   contenidoCanonico,
-  FRASE_DE_AUTORIZACION,
   parseRevisionDelCliente,
   tituloDeLaRevision,
 } from "./autorizacion";
-import { aplicarRevisionDelCanje, textosAImprimir } from "./revision-del-canje";
+import { aplicarRevisionDelCanje, FRASE_DE_AUTORIZACION_LIBRITO, textosAImprimir } from "./revision-del-canje";
 
 const B = {
   key: "padron|||7.°|B",
@@ -50,7 +49,7 @@ test("la familia corrige su nombre pero no el colegio, el curso ni el listado", 
   assert.equal(r.values["school.name"], "Colegio San Patricio");
   assert.equal(r.values["course.studentList"], values["course.studentList"]);
   const a = r.clientReview.authorization!;
-  assert.equal(a.statement, FRASE_DE_AUTORIZACION);
+  assert.equal(a.statement, FRASE_DE_AUTORIZACION_LIBRITO);
   assert.equal(a.authorizedAt, "2026-10-22T15:00:00.000Z");
   assert.deepEqual(a.edits, [{ key: "student.fullName", from: "Mria Gómez", to: "María Gómez" }]);
   // Lo que vio: los textos ya corregidos y el listado con su título.
@@ -132,4 +131,62 @@ test("el título de la revisión usa el nombre del producto", () => {
   assert.equal(tituloDeLaRevision("Librito"), "Revisá tu librito");
   assert.equal(tituloDeLaRevision("SFPR anuario"), "Revisá tu SFPR anuario");
   assert.equal(tituloDeLaRevision(""), "Revisá todo antes de confirmar");
+});
+
+test("la familia corrige un nombre del listado: va en su librito y le avisa al fotógrafo", () => {
+  const r = aplicarRevisionDelCanje({
+    ...base,
+    permiteSumar: true,
+    revision: {
+      autorizado: true,
+      cursos: ["padron|||7.°|B"],
+      nombres: [
+        { de: { firstName: "Lía", lastName: "Ruiz" }, a: { firstName: "Lía", lastName: "Ruiz Díaz" } },
+        { de: { firstName: "Nadie", lastName: "Acá" }, a: { firstName: "Otro", lastName: "Nombre" } },
+      ],
+      avisos: ["Falta Juan Pérez"],
+    },
+  });
+  const grupos = parseClassListGroups(r.values["course.studentList"]);
+  assert.ok(grupos[1]!.students.some((s) => s.lastName === "Ruiz Díaz"));
+  const a = r.clientReview.authorization!;
+  assert.deepEqual(a.edits, [{ key: "nombre del listado", from: "Lía Ruiz", to: "Lía Ruiz Díaz" }]);
+  const avisos = r.clientReview.reports.map((x) => x.text);
+  assert.equal(avisos.length, 2);
+  assert.match(avisos[0]!, /«Lía Ruiz» → «Lía Ruiz Díaz»/);
+  assert.doesNotMatch(avisos[0]!, /Nadie/);
+  assert.equal(avisos[1], "Falta Juan Pérez");
+});
+
+test("la familia escribe nombre y apellido por separado: se arman la tapa y el listado", () => {
+  const conCampos = {
+    ...values,
+    "student.firstName": "Saroli Delfina",
+    "student.lastName": "Carranza",
+    "student.fullName": "Carranza Saroli Delfina",
+    "course.studentList": serializeClassListGroups([
+      {
+        title: "7.° A",
+        courseKey: "padron|||7.°|A",
+        students: [{ firstName: "Saroli Delfina", lastName: "Carranza", isOwner: true }],
+      },
+    ]),
+  };
+  const r = aplicarRevisionDelCanje({
+    ...base,
+    values: conCampos,
+    textVariables: ["student.firstName", "course.studentList"],
+    permiteSumar: false,
+    revision: { autorizado: true, textos: { "student.firstName": " Delfina ", "student.lastName": "Carranza  Saroli" } },
+  });
+  assert.equal(r.values["student.firstName"], "Delfina");
+  assert.equal(r.values["student.lastName"], "Carranza Saroli");
+  assert.equal(r.values["student.fullName"], "Delfina Carranza Saroli");
+  assert.equal(r.values["student.lastNameFirst"], "Carranza Saroli, Delfina");
+  const alumno = parseClassListGroups(r.values["course.studentList"])[0]!.students[0]!;
+  assert.deepEqual([alumno.firstName, alumno.lastName, alumno.isOwner], ["Delfina", "Carranza Saroli", true]);
+  assert.deepEqual(r.clientReview.authorization!.edits, [
+    { key: "student.firstName", from: "Saroli Delfina", to: "Delfina" },
+    { key: "student.lastName", from: "Carranza", to: "Carranza Saroli" },
+  ]);
 });

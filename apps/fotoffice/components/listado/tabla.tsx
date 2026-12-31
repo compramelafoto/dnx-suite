@@ -23,7 +23,8 @@ export function Tabla<F>({
   ruta: string;
   seleccionable: boolean;
 }) {
-  const panelAbierto = Boolean(consulta.ver && def.panel);
+  // El panel deslizante va encima de la lista: no le quita lugar a las columnas.
+  const panelAbierto = Boolean(consulta.ver && def.panel && !def.panelDeslizante);
   const columnas = panelAbierto ? def.columnas.filter((c) => !c.secundaria) : def.columnas;
   const oculta = (secundaria?: boolean) => (secundaria ? "hidden md:table-cell" : "");
   const alinear = (a?: "izquierda" | "derecha") => (a === "derecha" ? "text-right" : "text-left");

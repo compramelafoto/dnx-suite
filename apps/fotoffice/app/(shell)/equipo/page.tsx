@@ -1,6 +1,9 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { PageHeader } from "@/components/page-header";
-import { Diferencias, EntradaSalida, EstadoJornada, textoHorario } from "@/components/equipo/jornada-celdas";
+import { Diferencias, EntradaSalida, EstadoJornada, LlegadaCelda, textoHorario } from "@/components/equipo/jornada-celdas";
+import { instruccionAccesoDirecto } from "@/lib/equipo/ingreso";
+import { llegadasDe } from "@/lib/equipo/ingreso-servidor";
 import { requireEquipo } from "@/lib/equipo/acceso";
 import { esFechaValida, fechaLegible, hoyArgentina, NOMBRES_DIAS, diaDeSemana, sumarDias } from "@/lib/equipo/fechas";
 import { datosFaltantes } from "@/lib/equipo/ficha";
@@ -28,7 +31,14 @@ export default async function EquipoPage({ searchParams }: { searchParams: Promi
 
   const [miembros, tolerancia] = await Promise.all([listarMiembros(ctx.workspaceId), leerTolerancia(ctx.workspaceId)]);
   const conFicha = miembros.filter((m) => m.ficha?.activa);
-  const datos = await datosDeJornadas(ctx.workspaceId, conFicha.map((m) => m.userId), dia, dia);
+  const ids = conFicha.map((m) => m.userId);
+  const [datos, llegadas, h] = await Promise.all([
+    datosDeJornadas(ctx.workspaceId, ids, dia, dia),
+    llegadasDe(ctx.workspaceId, ids, dia, dia),
+    headers(),
+  ]);
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "fotoffice.com";
+  const origen = `${h.get("x-forwarded-proto") ?? "https"}://${host}`;
 
   return (
     <div className="space-y-8">
@@ -72,12 +82,13 @@ export default async function EquipoPage({ searchParams }: { searchParams: Promi
           <p className="text-sm text-[var(--fo-muted)]">Todavía no hay fichas activas. Creá la de cada persona en la lista de abajo.</p>
         ) : (
           <div className="overflow-x-auto rounded-[var(--fo-radius)] border border-[var(--fo-border)]">
-            <table className="w-full min-w-[820px] text-left text-sm">
+            <table className="w-full min-w-[1000px] text-left text-sm">
               <thead className="bg-[var(--fo-bg-elevated)] text-[var(--fo-muted)]">
                 <tr>
                   <th className="px-4 py-3 font-semibold">Persona</th>
                   <th className="px-4 py-3 font-semibold">Horario fijo</th>
-                  <th className="px-4 py-3 font-semibold">Entrada → salida</th>
+                  <th className="px-4 py-3 font-semibold">Llegada a la computadora</th>
+                  <th className="px-4 py-3 font-semibold">Caja: entrada → salida</th>
                   <th className="px-4 py-3 font-semibold">Frente al horario</th>
                   <th className="px-4 py-3 font-semibold">Estado</th>
                 </tr>
@@ -86,7 +97,7 @@ export default async function EquipoPage({ searchParams }: { searchParams: Promi
                 {conFicha.map((m) => {
                   const ficha = m.ficha!;
                   const [j] = jornadasDeFicha(ficha, datos, [dia], tolerancia);
-                  const h = horarioDelDia(fichaHorario(ficha), ficha.cambios, dia);
+                  const horarioHoy = horarioDelDia(fichaHorario(ficha), ficha.cambios, dia);
                   return (
                     <tr key={m.userId}>
                       <td className="px-4 py-3">
@@ -94,7 +105,10 @@ export default async function EquipoPage({ searchParams }: { searchParams: Promi
                           {m.nombre}
                         </Link>
                       </td>
-                      <td className="px-4 py-3">{textoHorario(h)}</td>
+                      <td className="px-4 py-3">{textoHorario(horarioHoy)}</td>
+                      <td className="px-4 py-3">
+                        <LlegadaCelda l={llegadas.get(`${m.userId}|${dia}`)} inicioMin={horarioHoy.inicioMin} />
+                      </td>
                       <td className="px-4 py-3">
                         <EntradaSalida j={j} />
                       </td>
@@ -116,6 +130,35 @@ export default async function EquipoPage({ searchParams }: { searchParams: Promi
           no cambia el sueldo.
         </p>
       </section>
+
+      <details className="fo-card space-y-3 p-5 text-sm">
+        <summary className="cursor-pointer font-semibold">Anotar la hora en que prenden la computadora</summary>
+        <p className="text-[var(--fo-muted)]">
+          FOTOFFICE anota solo la primera vez del día que cada persona entra al panel y la hora en que inició sesión. Para
+          saber también cuándo entró a Windows, se agrega un acceso directo en la computadora del estudio, una sola vez:
+        </p>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>
+            En esa computadora, apretá <strong>Windows + R</strong>, escribí <code>shell:startup</code> y Enter.
+          </li>
+          <li>
+            En la carpeta que se abre: clic derecho → <strong>Nuevo → Acceso directo</strong>.
+          </li>
+          <li>Donde pide la ubicación, pegá este texto completo:</li>
+        </ol>
+        <pre className="overflow-x-auto rounded-[var(--fo-radius)] bg-[var(--fo-bg-elevated)] p-3 text-xs whitespace-pre-wrap break-all">
+          {instruccionAccesoDirecto(origen)}
+        </pre>
+        <ol className="list-decimal space-y-1 pl-5" start={4}>
+          <li>
+            Siguiente → nombre: <strong>FOTOFFICE</strong> → Finalizar.
+          </li>
+        </ol>
+        <p className="text-[var(--fo-muted)]">
+          Desde ese momento, cada vez que alguien entra a Windows se abre FOTOFFICE solo y queda anotada la hora. La hora de
+          Windows la da el reloj de la computadora; las demás, el de FOTOFFICE.
+        </p>
+      </details>
 
       <section className="space-y-3">
         <h2 className="text-base font-semibold">Personas del espacio</h2>

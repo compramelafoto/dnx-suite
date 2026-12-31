@@ -6,13 +6,15 @@ import { notificarEvento } from "@/lib/circuitos/eventos";
 import { OPCIONES_TRANSACCION } from "@/lib/circuitos/recorridos";
 import { responderConsultaNueva } from "@/lib/plantillas/automaticos";
 import type { ResultadoPropuestaAutomatica } from "@/lib/presupuestos/propuesta-automatica";
+import { waIdDe } from "@/lib/bandeja/telefono";
 import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { numerarConsultaNueva } from "@/lib/service-leads/numero";
-import { puedeSerResponsable, type DepsAjustes } from "./ajustes";
+import { leerAjustes, puedeSerResponsable, type DepsAjustes } from "./ajustes";
 import { avisarConsultaNueva } from "./aviso";
 import type { CtxConsultas } from "./catalogo";
 import { categoriaActiva, categoriaParaEventType } from "./categorias";
 import { contactoParaConsulta, MAX_NOMBRE_CONTACTO, type DatosContacto } from "./contacto";
+import { ponerDuenaEn, puedeSerDuena } from "./duena";
 import { diaDeCalendario, fechasSuperpuestas, type ConsultaSuperpuesta } from "./fechas";
 import { asegurarCatalogosDelWorkspace } from "./semillas";
 
@@ -28,7 +30,8 @@ import { asegurarCatalogosDelWorkspace } from "./semillas";
  * los demás corren), en este orden:
  *   1. número (0.5);
  *   2. circuito (0.4): entra a la primera etapa del circuito predeterminado (la importación,
- *      sin las tareas automáticas de la etapa);
+ *      sin las tareas automáticas de la etapa); y la dueña: el responsable, si puede serlo, queda
+ *      como vendedora de la consulta (agente de Seguimiento). Sin dueña, queda en Disponibles;
  *   3. aviso al equipo y tarea "Responder consulta" (salvo en la importación);
  *   4. respuesta automática a la persona (0.6), SÓLO desde el formulario web: la propuesta modelo
  *      de la categoría si sale sola (etapa 2, Entrega B) o, si no salió, la común; nunca las dos.
@@ -475,6 +478,22 @@ export async function altaDeConsulta(
     registrarFalla("circuito", error);
   }
 
+  // La dueña: el responsable elegido o, en modo RESPONSABLE, el de Configuración → Consultas (la
+  // importación no: repartiría de golpe las consultas viejas).
+  try {
+    let responsable = v.responsableUserId;
+    if (responsable === null && origenDelAlta !== "IMPORTACION") {
+      const ajustes = await leerAjustes(workspaceId);
+      if (ajustes.consultasEventos === "RESPONSABLE") responsable = ajustes.responsableUserId;
+    }
+    if (responsable !== null && (await puedeSerDuena(workspaceId, responsable))) {
+      const duena = responsable;
+      await prisma.$transaction((tx) => ponerDuenaEn(tx, workspaceId, leadId, duena), OPCIONES_TRANSACCION);
+    }
+  } catch (error) {
+    registrarFalla("duena", error);
+  }
+
   // 3. Aviso al equipo y tarea (la importación de consultas viejas no avisa).
   if (origenDelAlta !== "IMPORTACION") {
     try {
@@ -500,6 +519,31 @@ export async function altaDeConsulta(
       // Presupuesto automático con aprobación por Telegram (spec 2026-10-25): en esas categorías la
       // propuesta modelo NO sale sola; la respuesta automática común hace de acuse y el presupuesto
       // espera el "Aprobar y enviar" de Telegram.
+      // Mismo teléfono con una cotización ya en preparación (la armó el bot por WhatsApp, o el mismo
+      // formulario mandado dos veces): no se arma otra. Sólo va el acuse común y la consulta queda para
+      // el equipo, que ya recibió el aviso. Así no le llegan dos cotizaciones al cliente ni dos
+      // aprobaciones a Telegram. El teléfono del formulario no está verificado: lo peor que puede pasar
+      // es que esta consulta espere a una persona en vez de cotizarse sola.
+      let waIdDelFormulario: string | null = null;
+      try {
+        const lead = await prisma.serviceSalesLead.findFirst({ where: { id: leadId, workspaceId }, select: { phone: true } });
+        waIdDelFormulario = waIdDe(lead?.phone ?? null);
+        if (waIdDelFormulario) {
+          const { enPreparacionParaWhatsapp } = await import("@/lib/presupuesto-automatico/flujo");
+          if (await enPreparacionParaWhatsapp(workspaceId, waIdDelFormulario)) {
+            console.warn("[consultas] formulario con una cotización en preparación para el mismo teléfono", { codigo: "WEB_COTIZACION_EN_CURSO" });
+            try {
+              await responderConsultaNueva(workspaceId, leadId);
+            } catch (error) {
+              registrarFalla("responderConsultaNueva", error);
+            }
+            return;
+          }
+        }
+      } catch (error) {
+        registrarFalla("cotizacionEnCurso", error);
+      }
+
       let porTelegram = false;
       try {
         const { consultaVaPorTelegram } = await import("@/lib/presupuesto-automatico/flujo");
@@ -528,7 +572,8 @@ export async function altaDeConsulta(
       if (porTelegram) {
         try {
           const { alLlegarConsulta } = await import("@/lib/presupuesto-automatico/flujo");
-          await alLlegarConsulta(workspaceId, leadId, "WEB", {}, deps);
+          // Con el teléfono guardado, el bot ve esta cotización y no arma otra si el cliente escribe.
+          await alLlegarConsulta(workspaceId, leadId, "WEB", { waId: waIdDelFormulario }, deps);
         } catch (error) {
           registrarFalla("alLlegarConsulta", error);
         }

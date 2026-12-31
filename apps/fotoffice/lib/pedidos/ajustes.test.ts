@@ -25,18 +25,24 @@ beforeEach(() => {
 
 describe("ajustes de Pedidos", () => {
   it("sin fila valen los de fábrica: un día antes, apagado, sin rubro", async () => {
-    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 1, recordatorioActivo: false, rubroIngresoId: null });
+    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 1, recordatorioActivo: false, recordatorioVencidaDias: null, rubroIngresoId: null });
   });
 
   it("guarda con `configurar` y lo vuelve a leer; sin `configurar` no escribe", async () => {
     expect(await AJ.guardarAjustesPedidos(MIEMBRO, VALIDO)).toEqual({ ok: false, error: AJ.MENSAJES_AJUSTES_PEDIDOS.sinPermiso });
     expect(B.datos.fotofficePedidoAjustes).toHaveLength(0);
     expect(await AJ.guardarAjustesPedidos(DUENO, { ...VALIDO, rubroIngresoId: "ing" })).toEqual({ ok: true });
-    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 3, recordatorioActivo: true, rubroIngresoId: "ing" });
+    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 3, recordatorioActivo: true, recordatorioVencidaDias: null, rubroIngresoId: "ing" });
     // Segunda vez actualiza la misma fila.
     expect(await AJ.guardarAjustesPedidos(DUENO, { recordatorioDias: 0, recordatorioActivo: false, rubroIngresoId: "" })).toEqual({ ok: true });
     expect(B.datos.fotofficePedidoAjustes).toHaveLength(1);
-    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 0, recordatorioActivo: false, rubroIngresoId: null });
+    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 0, recordatorioActivo: false, recordatorioVencidaDias: null, rubroIngresoId: null });
+    // Aviso de cuota vencida: de 1 a 60 días, o vacío para no avisar.
+    expect(await AJ.guardarAjustesPedidos(DUENO, { ...VALIDO, recordatorioVencidaDias: "3" })).toEqual({ ok: true });
+    expect((await AJ.leerAjustesPedidos("ws-1")).recordatorioVencidaDias).toBe(3);
+    expect(await AJ.guardarAjustesPedidos(DUENO, { ...VALIDO, recordatorioVencidaDias: "61" })).toEqual({ ok: false, error: AJ.MENSAJES_AJUSTES_PEDIDOS.vencida });
+    expect(await AJ.guardarAjustesPedidos(DUENO, { ...VALIDO, recordatorioVencidaDias: "" })).toEqual({ ok: true });
+    expect((await AJ.leerAjustesPedidos("ws-1")).recordatorioVencidaDias).toBeNull();
   });
 
   it("los días van de 0 a 30, enteros", async () => {
@@ -61,7 +67,7 @@ describe("ajustes de Pedidos", () => {
     B.agregar("fotofficeWorkspaceBranding", { workspaceId: "ws-2", publicSlug: "otro-estudio" });
     expect(await AJ.asegurarAjustesPedidosDnx("ws-2")).toBe(false);
     expect(await AJ.asegurarAjustesPedidosDnx("ws-1")).toBe(true);
-    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 1, recordatorioActivo: true, rubroIngresoId: null });
+    expect(await AJ.leerAjustesPedidos("ws-1")).toEqual({ recordatorioDias: 1, recordatorioActivo: true, recordatorioVencidaDias: null, rubroIngresoId: null });
     await AJ.guardarAjustesPedidos(DUENO, { recordatorioDias: "5", recordatorioActivo: false, rubroIngresoId: "" });
     expect(await AJ.asegurarAjustesPedidosDnx("ws-1")).toBe(false);
     expect(await AJ.leerAjustesPedidos("ws-1")).toMatchObject({ recordatorioDias: 5, recordatorioActivo: false });

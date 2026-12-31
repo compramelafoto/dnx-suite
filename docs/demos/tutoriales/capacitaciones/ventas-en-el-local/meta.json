@@ -1,0 +1,155 @@
+{
+  "slug": "ventas-en-el-local",
+  "titulo": "Ventas en el local: vender más y mejor en el mostrador",
+  "titulo_html": "Ventas en el <mark>local</mark>",
+  "kicker": "DNX Estudio · Cuaderno de estudio",
+  "bajada": "Cómo ayudar a cada cliente a elegir, sumar a la compra sin incomodar, decir el precio tranquila, responder las dudas y cerrar cada pedido con la seña cobrada, en el mostrador y por WhatsApp.",
+  "descripcion": "Curso de ventas para el mostrador y el WhatsApp de DNX Estudio: 7 módulos y 31 clases cortas, con tareas y mini evaluaciones.",
+  "saltear": [
+    "Mapa del curso"
+  ],
+  "corrige": "Daniel",
+  "como_estudiar": [
+    "El curso tiene 7 módulos y 31 clases. Cada clase se lee en 3 a 5 minutos: podés hacer una o dos por día, en un momento tranquilo del local. Las clases siguen el recorrido de una venta: cómo recibís al cliente, qué vendemos, qué preguntás, cómo sumás a la compra, cómo decís el precio, cómo cerrás con seña y cómo seguís por WhatsApp.",
+    "Al final de cada módulo hay tareas, que corrige Daniel, y una mini evaluación que se corrige sola. Las tareas son del trabajo real: escribir el mensaje que mandarías, revisar algo del local, practicar con una compañera o buscar algo en FOTOFFICE. Los nombres y montos de los ejemplos son inventados: los precios reales están siempre en FOTOFFICE."
+  ],
+  "recorrido": [
+    {
+      "t": "Recibir",
+      "s": "saludar y abrir la charla"
+    },
+    {
+      "t": "Preguntar",
+      "s": "para quién, para cuándo, dónde"
+    },
+    {
+      "t": "Recomendar",
+      "s": "una opción con una razón"
+    },
+    {
+      "t": "Sumar",
+      "s": "el complemento natural o el regalo"
+    },
+    {
+      "t": "Precio y dudas",
+      "s": "decirlo tranquila y responder"
+    },
+    {
+      "t": "Seña y pedido",
+      "s": "cerrar y cargarlo bien",
+      "hl": true
+    },
+    {
+      "t": "Entregar y seguir",
+      "s": "cobrar el saldo y volver a escribir"
+    }
+  ],
+  "recorrido_pie": "El recorrido de una venta en el local, del saludo al seguimiento. Cada módulo trabaja uno o dos pasos.",
+  "plan": {
+    "columnas": [
+      "Semana",
+      "Qué estudiás",
+      "Qué practicás en el local"
+    ],
+    "filas": [
+      [
+        "1",
+        "Módulos 1 y 2",
+        "Preguntar qué fotos son y para qué; recorrer el Catálogo y las muestras"
+      ],
+      [
+        "2",
+        "Módulos 3 y 4",
+        "Las tres preguntas en cada venta y un complemento natural por compra"
+      ],
+      [
+        "3",
+        "Módulo 5",
+        "Decir el precio con la fórmula del curso y responder las dudas con los cuatro pasos"
+      ],
+      [
+        "4",
+        "Módulos 6 y 7",
+        "Seña en todos los pedidos, seguimiento por WhatsApp y tu primera meta"
+      ]
+    ]
+  },
+  "glosario": [
+    [
+      "Mostrador (o Cobrador)",
+      "La pantalla de Ventas de FOTOFFICE donde buscás productos, los sumás al ticket y cobrás."
+    ],
+    [
+      "Pedido",
+      "Lo que el cliente encarga y no se lleva en el momento. Queda en Pedidos con lo que pagó y lo que debe."
+    ],
+    [
+      "Seña",
+      "La parte que el cliente deja al encargar un pedido. Confirma que lo quiere y cubre el trabajo."
+    ],
+    [
+      "Saldo",
+      "Lo que falta pagar del pedido. Se cobra antes de entregar, siempre."
+    ],
+    [
+      "Complemento natural",
+      "El producto que completa lo que el cliente lleva: el portarretratos para la copia, la caja para el fotolibro."
+    ],
+    [
+      "Objeción",
+      "Una duda del cliente antes de decidir, como «es caro» o «lo pienso». No es un no."
+    ],
+    [
+      "Valor",
+      "Lo que el cliente siente que recibe. Si lo ve más chico que el precio, le parece caro."
+    ],
+    [
+      "Seguimiento",
+      "Volver a escribirle a un cliente que consultó o compró, con algo útil."
+    ],
+    [
+      "Probador de cuadros",
+      "La herramienta de FOTOFFICE y del sitio del estudio para ver cuadros a escala sobre la foto de la pared del cliente."
+    ]
+  ],
+  "recordar": {
+    "m1": [
+      "Vender es ayudar a elegir, no empujar.",
+      "El cliente paga el producto, pero compra la emoción.",
+      "Saludá aunque estés ocupada: «¡Hola! Ya te atiendo»."
+    ],
+    "m2": [
+      "De cada producto sabé qué es, para qué le sirve al cliente y cuánto tarda.",
+      "Una muestra en la mano vale más que una explicación.",
+      "Antes de decir «no tenemos», buscá en el Catálogo y ofrecé lo más parecido."
+    ],
+    "m3": [
+      "Para quién es, para cuándo y dónde va a estar.",
+      "Repetí lo que entendiste antes de recomendar.",
+      "Recomendá una opción con una razón, no todo el catálogo."
+    ],
+    "m4": [
+      "Las copias se guardan; los cuadros y fotolibros se ven.",
+      "Un complemento por compra, el que más sentido tiene.",
+      "Ofrecé los regalos de cada fecha dos o tres semanas antes."
+    ],
+    "m5": [
+      "Primero lo que recibe, después el número, después silencio.",
+      "Escuchar, validar, preguntar qué hay detrás y responder.",
+      "Si el problema es el presupuesto, bajá el producto, no el precio."
+    ],
+    "m6": [
+      "Cerrar es preguntar.",
+      "Lo que no se entrega en el momento lleva seña. Siempre.",
+      "Nunca se entrega con saldo."
+    ],
+    "m7": [
+      "Respondé rápido, con un dato útil y una pregunta.",
+      "Seguimiento con algo útil: uno o dos mensajes, no diez.",
+      "Una meta chica, concreta y que dependa de vos."
+    ]
+  },
+  "figuras": {},
+  "categoria": "Ventas y clientes",
+  "etiquetas": ["Ventas", "Mostrador", "Caja"]
+}

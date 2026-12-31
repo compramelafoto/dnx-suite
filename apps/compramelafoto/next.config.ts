@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildConsentCsp } from "./lib/mcp-oauth/csp";
 
 const appDir = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.join(appDir, "../..");
@@ -9,10 +10,11 @@ const monorepoRoot = path.join(appDir, "../..");
 // va.vercel-scripts.com: Vercel Web Analytics en desarrollo y previews. En
 // producción el script se sirve desde /_vercel/insights (mismo origen), pero
 // sin este origen la analítica de las landings /dnx no carga fuera de prod.
+// connect.facebook.net: píxel de Meta para medir campañas pagas (components/analytics/MetaPixel.tsx).
 // Card Payment Brick (homologation) — official MP origins only (no wildcards).
 // Observed Brick frames: sdk / http2.mlstatic / secure-fields / mercadolibre.com (device).
 const scriptSrcValue =
-  "'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://www.mercadopago.com https://www.mercadopago.com.ar https://http2.mlstatic.com https://secure-fields.mercadopago.com https://www.mercadolibre.com https://vercel.live https://va.vercel-scripts.com";
+  "'self' 'unsafe-inline' 'unsafe-eval' https://sdk.mercadopago.com https://www.mercadopago.com https://www.mercadopago.com.ar https://http2.mlstatic.com https://secure-fields.mercadopago.com https://www.mercadolibre.com https://vercel.live https://va.vercel-scripts.com https://connect.facebook.net";
 
 const frameSrcValue = [
   "https://www.mercadopago.com",
@@ -91,8 +93,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: monorepoRoot,
   transpilePackages: [
     "@repo/quick-search",
+    "@repo/guided-tour",
     "@repo/dnx-bot",
     "@repo/db",
+    "@repo/gear",
     "@repo/partners",
     "@repo/auth",
     "@repo/auth-ui",
@@ -148,7 +152,12 @@ const nextConfig: NextConfig = {
           if (
             request === "pdf-to-png-converter" ||
             request === "@napi-rs/canvas" ||
-            request?.startsWith("@napi-rs/canvas-")
+            request?.startsWith("@napi-rs/canvas-") ||
+            // Las historias de Instagram (`lib/social/`) llaman a `sharp` desde
+            // @repo/social-pieces, que se transpila: sin esto webpack empaqueta sharp y no
+            // puede cargar su binario («Could not load the "sharp" module»). Así se usa el
+            // sharp instalado de la app, el mismo que ya corre en Vercel.
+            request === "sharp"
           ) {
             return callback(undefined, `commonjs ${request}`);
           }
@@ -267,6 +276,30 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      // App «Sobres» del celular del equipo: lee el QR con la cámara trasera. Va después de la regla general
+      // para pisar su `Permissions-Policy` (con dos reglas que coinciden, gana la última); el resto sigue sin cámara.
+      ...["/equipo", "/equipo/:path*"].map((source) => ({
+        source,
+        headers: [{ key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=(self)" }],
+      })),
+      // Pantallas de consentimiento de los conectores de Claude (fotógrafos y admin): un clic autoriza, así que no pueden mostrarse dentro de un marco ajeno.
+      ...["/conectar/claude", "/conectar/claude-admin"].map((source) => ({
+        source,
+        headers: [
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: buildConsentCsp(csp) },
+          { key: "Cache-Control", value: "no-store" },
+        ],
+      })),
+      // Enlace secreto del lote para el laboratorio, QR del sobre del pedido y código de vinculación del celular: el código va en la URL, que no se filtre ni se guarde.
+      ...["/lab/lote/:path*", "/api/lab-lote/:path*", "/q/:path*", "/api/e/:path*", "/pedido/entrega/:path*", "/equipo/vincular/:path*"].map((source) => ({
+        source,
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      })),
     ];
   },
   outputFileTracingIncludes: {

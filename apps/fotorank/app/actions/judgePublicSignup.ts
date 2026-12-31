@@ -14,8 +14,10 @@ import { redirect } from "next/navigation";
 import { prisma } from "@repo/db";
 
 import { hashPassword } from "../lib/security/password";
+import { reportarAltaReferidaDesdeCookies } from "../lib/fotorank/suite-referral/reportarAltaReferida";
 import { createJudgeSessionForJudge, requireJudgeAuth } from "../lib/judge-auth";
 import { avisarFichaPendienteDeRevision } from "../lib/fotorank/judges/avisoDeFichaPendiente";
+import { aplicarInvitacionesAnticipadas } from "../lib/fotorank/judges/aplicarInvitacionAnticipada";
 import { enqueueTransactionalEmail } from "../lib/fotorank/notifications/outbox";
 import { estadoInicialParaAlta } from "../lib/fotorank/judges/directoryReview";
 import {
@@ -233,13 +235,16 @@ export async function postularseComoJuradoAction(
       select: { id: true },
     });
     if (!yaEnElSitio) {
-      await prisma.user.create({
+      const usuarioDelSitio = await prisma.user.create({
         data: {
           email: datos.email,
           password: hashPassword(datos.password),
           name: `${datos.firstName.trim()} ${datos.lastName.trim()}`.trim(),
         },
+        select: { id: true, email: true, name: true },
       });
+      // Referidos de DNX Suite: sólo cuando la cuenta del sitio nace acá (no si ya existía).
+      await reportarAltaReferidaDesdeCookies(usuarioDelSitio);
     }
   } catch (err) {
     console.warn("[postulacion de jurado] no se pudo crear la cuenta del sitio", err);
@@ -349,6 +354,19 @@ export async function verificarEmailDeJuradoAction(
       data: { emailVerifiedAt: ahora },
     }),
   ]);
+
+  /*
+   * Si un organizador lo había anotado de antemano, la ficha se aprueba sola y
+   * la invitación sale ya: no hay nada que revisar ni a quién avisar.
+   */
+  const anticipada = await aplicarInvitacionesAnticipadas(fila!.email);
+  if (anticipada.invitaciones > 0) {
+    return {
+      ok: true,
+      mensaje:
+        "Listo, tu correo quedó confirmado y tu ficha, aprobada. Te mandamos la invitación para calificar: la encontrás en Invitaciones.",
+    };
+  }
 
   /*
    * Recién ahora la ficha entra a revisión, así que recién ahora se avisa.

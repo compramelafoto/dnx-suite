@@ -50,7 +50,7 @@ describe("acciones de Configuración → Circuitos", () => {
     H.role.mockReturnValue("STAFF");
     const f = fd({ id: "x", circuitoId: "c1", nombre: "X", clase: "VENTA", activo: "1", dias: "0", color: "gris", etapa: ["a"], motivo: ["m"], evento: ["SENA_COBRADA"], tareas: "[]" });
     const acciones = Object.entries(A).filter(([, v]) => typeof v === "function") as [string, (p: undefined, f: FormData) => Promise<{ error: string | null }>][];
-    expect(acciones).toHaveLength(17);
+    expect(acciones).toHaveLength(18);
     for (const [, accion] of acciones) expect((await accion(undefined, f)).error).toMatch(/dueño o un administrador/);
     for (const g of Object.values(H.lib)) expect(g).not.toHaveBeenCalled();
   });

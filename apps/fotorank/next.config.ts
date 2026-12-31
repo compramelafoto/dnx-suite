@@ -6,6 +6,17 @@ const appDir = path.dirname(fileURLToPath(import.meta.url));
 const monorepoRoot = path.join(appDir, "../..");
 
 const nextConfig: NextConfig = {
+  /*
+   * El tope de las acciones de servidor es 1 MB si no se dice nada. La postulación de jurados
+   * manda la foto de perfil por una acción y la noche del 12/12 dos altas de Santa Fe en Foco
+   * murieron con «Body exceeded 1 MB limit» sin que la persona viera un mensaje útil. Vercel
+   * corta en 4,5 MB, así que se sube a 4 MB; la foto igual se achica en el navegador.
+   */
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "4mb",
+    },
+  },
   // El chequeo de tipos se apagó acá y corre en GitHub (.github/workflows/chequeos.yml).
   // En Vercel se quedaba sin memoria en "Running TypeScript" y mataba el deploy con
   // SIGKILL: el 09-10/10/2026 cayeron así casi todos los deploys de producción.

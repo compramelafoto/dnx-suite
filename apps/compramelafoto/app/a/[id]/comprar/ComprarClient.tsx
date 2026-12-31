@@ -1,12 +1,16 @@
 "use client";
 
+import { getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
-import { resolveAvailableFormats } from "@/lib/albums/available-formats";
+import { readCanjeToken } from "@/lib/canje-externo/canje-token-storage";
+import { fitSizeToAvailable, fitTipoToFormats, resolveAvailableFormats } from "@/lib/albums/available-formats";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import OrderItem from "@/components/order/OrderItem";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
+import PrintGiftCard from "@/components/checkout/PrintGiftCard";
+import { PRINT_GIFT_SELFIE_PENDING_MESSAGE } from "@/lib/album-packs/print-gift/print-gift-rules";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import PhotographerHeader from "@/components/photographer/PhotographerHeader";
@@ -87,6 +91,7 @@ type AlbumPricing = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   allowClientLabSelection?: boolean | null;
   scanProtectionEnabled?: boolean | null;
   extensionPricingActive?: boolean;
@@ -103,6 +108,8 @@ type AlbumPricing = {
     province: string | null;
     country: string | null;
   } | null;
+  /** Laboratorios del fotógrafo donde el cliente puede retirar (sólo si retira el cliente). */
+  puntosDeRetiro?: Array<{ id: number; nombre: string; direccion: string; horario: string | null }>;
   /** % fee sobre precio base digital (alineado con pricing-engine / order-photos). */
   digitalClientFeePercent?: number;
   enableFaceBulkPurchase?: boolean;
@@ -172,17 +179,6 @@ function getDiscountPercent(size: string, sizeQty: number, pricing: LabPricing):
   if (globalDiscounts.length > 0) {
     return pickDiscountFromThresholds(sizeQty, globalDiscounts.map((d) => ({ minQty: d.minQty, discountPercent: d.discountPercent })));
   }
-  return 0;
-}
-
-function getDigitalBulkDiscountPercent(qty: number, albumPricing: AlbumPricing | null): number {
-  if (!albumPricing || qty <= 0) return 0;
-  const d20 = Number(albumPricing.digitalDiscount20Plus ?? 0);
-  const d10 = Number(albumPricing.digitalDiscount10Plus ?? 0);
-  const d5 = Number(albumPricing.digitalDiscount5Plus ?? 0);
-  if (qty >= 20 && Number.isFinite(d20) && d20 > 0) return Math.min(100, Math.max(0, d20));
-  if (qty >= 10 && Number.isFinite(d10) && d10 > 0) return Math.min(100, Math.max(0, d10));
-  if (qty >= 5 && Number.isFinite(d5) && d5 > 0) return Math.min(100, Math.max(0, d5));
   return 0;
 }
 
@@ -309,6 +305,9 @@ export default function ComprarClient() {
   }, [searchParams]);
 
   const redeemMode = preventaPackOrderIdParam != null || preventaPackTokenParam != null;
+  /** Selfie del regalo «todas las fotos donde aparece» subida al canjear (si el álbum lo tiene). */
+  const [redeemGiftFaceKey, setRedeemGiftFaceKey] = useState<string | null>(null);
+  const [redeemGiftPending, setRedeemGiftPending] = useState(false);
 
   /** Galería en modo canje: ahí se eligen las fotos del pack. */
   const albumGalleryHref = useMemo(() => {
@@ -346,6 +345,12 @@ export default function ComprarClient() {
   const [showSlide, setShowSlide] = useState(false);
   const [slideIndex, setSlideIndex] = useState(0);
   const [continueSubmitting, setContinueSubmitting] = useState(false);
+  const [pickupPointId, setPickupPointId] = useState<number | null>(null);
+  // Con un canje de combo el servidor no guarda el punto de retiro: no se pregunta.
+  const [hasCanjeToken, setHasCanjeToken] = useState(false);
+  useEffect(() => {
+    setHasCanjeToken(readCanjeToken(albumId) != null);
+  }, [albumId]);
 
   // Precios del laboratorio
   const [labPricing, setLabPricing] = useState<LabPricing>({
@@ -414,7 +419,7 @@ export default function ComprarClient() {
         products.find((p) => {
           return normalizeProductName(p.name) === normalized &&
             (p.size || null) === size &&
-            (p.acabado || null) === finish;
+            (p.acabado?.toUpperCase() || null) === finish;
         }) ||
         products.find((p) => {
           return normalizeProductName(p.name) === normalized &&
@@ -437,6 +442,23 @@ export default function ComprarClient() {
       return pricingByUploader[item.uploaderId];
     }
     return labPricing;
+  }
+
+  /**
+   * Una impresa siempre lleva su producto: sin él quedaba el «Brillo» inicial, aunque el
+   * fotógrafo sólo venda mate (pasaba si los productos cargaban antes que las fotos).
+   */
+  function conProductoPorDefecto(item: Item): Item {
+    if ((item.tipo || "digital") !== "impresa" || item.productName) return item;
+    const pick = pickDefaultProduct(item.size, getPricingForItem(item).products ?? labProducts);
+    if (!pick) return item;
+    return {
+      ...item,
+      productId: pick.id,
+      productName: normalizeProductName(pick.name),
+      ...(pick.size ? { size: pick.size } : {}),
+      ...(pick.acabado ? { finish: pick.acabado.toUpperCase() as Finish } : {}),
+    };
   }
 
   function getItemBasePrice(item: Item) {
@@ -1105,7 +1127,7 @@ export default function ComprarClient() {
                     productId: pick.id,
                     productName: pick.name.split(" - ")[0].trim(),
                     ...(pick.size && pick.size !== item.size ? { size: pick.size } : {}),
-                    ...(pick.acabado ? { finish: pick.acabado as Finish } : {}),
+                    ...(pick.acabado ? { finish: pick.acabado?.toUpperCase() as Finish } : {}),
                   };
                 }
               }
@@ -1130,6 +1152,7 @@ export default function ComprarClient() {
 
     const savedItems = sessionStorage.getItem(`album_${albumId}_items`);
     const defaultSize = labPricing.basePrices.length > 0 ? labPricing.basePrices[0].size : "10x15";
+    const availableSizes = labPricing.basePrices.map((p) => p.size).filter(Boolean);
     let defaultTipo: "digital" | "impresa" = "digital";
     if (albumPricing?.enableDigitalPhotos && !albumPricing?.enablePrintedPhotos) {
       defaultTipo = "digital";
@@ -1155,9 +1178,23 @@ export default function ComprarClient() {
           if (tipo === "impresa" && !sp) tipo = "digital";
           if (tipo === "digital" && !sd && sp) tipo = "impresa";
           if (tipo === "impresa" && !sp && sd) tipo = "digital";
+          // Lo guardado pudo armarse antes de conocer el álbum: manda lo que el álbum vende hoy.
+          tipo = fitTipoToFormats(
+            tipo,
+            resolveAvailableFormats({
+              albumAllowsDigital: albumPricing?.enableDigitalPhotos,
+              albumAllowsPrint: albumPricing?.enablePrintedPhotos,
+              photoSellsDigital: sd,
+              photoSellsPrint: sp,
+            })
+          );
           const size = tipo === "digital"
             ? "DIGITAL"
-            : (existing?.size || defaultSize);
+            : fitSizeToAvailable(
+                existing?.size && existing.size !== "DIGITAL" ? existing.size : null,
+                availableSizes,
+                defaultSize
+              );
           return {
             fileKey: photo.fileKey,
             previewUrl: photo.url,
@@ -1177,7 +1214,7 @@ export default function ComprarClient() {
           };
         });
         if (merged.length > 0) {
-          setItems(merged);
+          setItems(merged.map(conProductoPorDefecto));
           return;
         }
       } catch {}
@@ -1195,6 +1232,15 @@ export default function ComprarClient() {
       let tipo: "digital" | "impresa" = fallbackTipo;
       if (sd && !sp) tipo = "digital";
       else if (!sd && sp) tipo = "impresa";
+      tipo = fitTipoToFormats(
+        tipo,
+        resolveAvailableFormats({
+          albumAllowsDigital: albumPricing?.enableDigitalPhotos,
+          albumAllowsPrint: albumPricing?.enablePrintedPhotos,
+          photoSellsDigital: sd,
+          photoSellsPrint: sp,
+        })
+      );
       return {
         fileKey: photo.fileKey,
         previewUrl: photo.url,
@@ -1211,7 +1257,7 @@ export default function ComprarClient() {
         sellPrint: sp,
       };
     });
-    setItems(newItems);
+    setItems(newItems.map(conProductoPorDefecto));
   }, [photos, albumId, pricingLoaded, labPricing.basePrices, albumPricing]);
 
   // Guardar items en sessionStorage cuando cambien
@@ -1363,10 +1409,24 @@ export default function ComprarClient() {
     router.push(albumGalleryHref);
   }
 
+  // Dónde retirar las copias: sólo con impresas y si el fotógrafo cargó puntos de retiro.
+  const pickupPoints = albumPricing?.puntosDeRetiro ?? [];
+  const pickupPointsApply =
+    !redeemMode && !hasCanjeToken && pickupPoints.length > 0 && items.some((item) => (item.tipo || "digital") === "impresa");
+  const chosenPickupPoint =
+    pickupPoints.length === 1
+      ? pickupPoints[0]
+      : pickupPoints.find((p) => p.id === pickupPointId) ?? null;
+  const pickupChoiceMissing = pickupPointsApply && !chosenPickupPoint;
+
   function handleContinue() {
     if (continueSubmitting) return;
     if (items.length === 0) {
       setError("No hay fotos configuradas para comprar");
+      return;
+    }
+    if (pickupChoiceMissing) {
+      setError("Elegí dónde retirar tus copias.");
       return;
     }
     setContinueSubmitting(true);
@@ -1426,6 +1486,12 @@ export default function ComprarClient() {
     if (albumPricing) {
       sessionStorage.setItem(`album_${albumId}_pricing`, JSON.stringify(albumPricing));
     }
+    // Punto de retiro elegido: el resumen lo muestra y lo manda en el pedido.
+    if (pickupPointsApply && chosenPickupPoint) {
+      sessionStorage.setItem(`album_${albumId}_pickupPoint`, JSON.stringify(chosenPickupPoint));
+    } else {
+      sessionStorage.removeItem(`album_${albumId}_pickupPoint`);
+    }
     if (checkoutDebugEnabled) {
       console.info("[checkout-debug] Continuar al resumen", {
         albumId,
@@ -1458,6 +1524,10 @@ export default function ComprarClient() {
     if (!redeemMode || (!preventaPackOrderIdParam && !preventaPackTokenParam) || !redeemPackMeta) {
       return;
     }
+    if (redeemGiftPending) {
+      setError(PRINT_GIFT_SELFIE_PENDING_MESSAGE);
+      return;
+    }
     setRedeemSubmitting(true);
     setError(null);
     try {
@@ -1477,7 +1547,10 @@ export default function ComprarClient() {
         method: "POST",
         credentials: isTokenFlow ? "omit" : "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ selections: built.selections }),
+        body: JSON.stringify({
+          selections: built.selections,
+          ...(redeemGiftFaceKey ? { printGiftFaceKey: redeemGiftFaceKey } : {}),
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1900,6 +1973,22 @@ export default function ComprarClient() {
             </Card>
           )}
 
+          {!redeemMode && albumPricing?.enablePrintedPhotos ? (
+            <PrintGiftCard albumId={albumId} mode="promo" />
+          ) : null}
+
+          {redeemMode && redeemPackMeta ? (
+            <PrintGiftCard
+              albumId={albumId}
+              mode="checkout"
+              hasPrint={redeemPackMeta.snapshotBenefits.some((b) => b.kind === "PHYSICAL")}
+              disabled={redeemSubmitting}
+              onFaceKeyChange={setRedeemGiftFaceKey}
+              canje
+              onPendingChange={setRedeemGiftPending}
+            />
+          ) : null}
+
           {!redeemMode && albumPricing?.includeDigitalWithPrint && (
             <Card className="bg-green-50 border border-green-200">
               <div className="space-y-2">
@@ -1965,7 +2054,7 @@ export default function ComprarClient() {
                               setBulkProductName(selectedName);
                               setBulkProductId(match.id);
                               if (match.size && match.size !== bulkSize) setBulkSize(match.size);
-                              if (match.acabado) setBulkFinish(match.acabado as Finish);
+                              if (match.acabado) setBulkFinish(match.acabado?.toUpperCase() as Finish);
                             }
                           }}
                         >
@@ -2230,7 +2319,7 @@ export default function ComprarClient() {
                           updateItem(index, {
                             tipo: "impresa",
                             size: pick?.size || validSize,
-                            ...(pick?.acabado ? { finish: pick.acabado as Finish } : {}),
+                            ...(pick?.acabado ? { finish: pick.acabado?.toUpperCase() as Finish } : {}),
                             ...(pick ? { productId: pick.id, productName: pick.name.split(" - ")[0].trim() } : {}),
                           });
                         }
@@ -2252,17 +2341,14 @@ export default function ComprarClient() {
                         const selectedProduct = labProducts.find((p) => p.id === productId);
                         if (selectedProduct) {
                           const prodName = productName || selectedProduct.name.split(" - ")[0].trim();
-                          const match =
-                            labProducts.find((p) => {
-                              const pName = p.name.split(" - ")[0].trim();
-                              return pName === prodName && (p.size === item.size || !item.size);
-                            }) ||
-                            labProducts.find((p) => p.name.split(" - ")[0].trim() === prodName);
+                          // La tarjeta ya eligió el producto exacto (nombre + tamaño + acabado).
+                          // Antes se volvía a buscar con item.size, que todavía tenía el tamaño
+                          // anterior, y el precio quedaba un paso atrás del tamaño elegido.
                           updateItem(index, {
-                            productId: match?.id || productId,
+                            productId: selectedProduct.id,
                             productName: prodName,
-                            ...(match?.size && match.size !== item.size ? { size: match.size } : {}),
-                            ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                            ...(selectedProduct.size ? { size: selectedProduct.size } : {}),
+                            ...(selectedProduct.acabado ? { finish: selectedProduct.acabado?.toUpperCase() as Finish } : {}),
                           });
                         }
                       }}
@@ -2276,8 +2362,55 @@ export default function ComprarClient() {
                 })}
               </div>
 
+              {/* Dónde retirar las copias (laboratorios del fotógrafo) */}
+              {pickupPointsApply && (
+                <Card className="bg-blue-50 border border-blue-200">
+                  <div className="space-y-2">
+                    <h3 className="text-sm font-semibold text-blue-900 mb-2">
+                      📍 ¿Dónde querés retirar tus copias?
+                    </h3>
+                    {pickupPoints.length === 1 ? (
+                      <div>
+                        <p className="text-sm text-blue-900 font-medium">{pickupPoints[0].nombre}</p>
+                        <p className="text-xs text-blue-700">
+                          {[pickupPoints[0].direccion, pickupPoints[0].horario].filter(Boolean).join(" · ")}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="space-y-2" role="radiogroup" aria-label="¿Dónde querés retirar tus copias?">
+                        {pickupPoints.map((p) => (
+                          <label
+                            key={p.id}
+                            className={`flex items-start gap-3 rounded-lg border p-3 cursor-pointer bg-white ${
+                              chosenPickupPoint?.id === p.id ? "border-blue-500" : "border-blue-100"
+                            }`}
+                          >
+                            <input
+                              type="radio"
+                              name="pickupPoint"
+                              className="mt-1"
+                              checked={chosenPickupPoint?.id === p.id}
+                              onChange={() => setPickupPointId(p.id)}
+                            />
+                            <span>
+                              <span className="block text-sm text-blue-900 font-medium">{p.nombre}</span>
+                              <span className="block text-xs text-blue-700">
+                                {[p.direccion, p.horario].filter(Boolean).join(" · ")}
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                        {pickupChoiceMissing && (
+                          <p className="text-xs text-blue-800">Elegí dónde retirar tus copias para continuar.</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </Card>
+              )}
+
               {/* Mensaje de retiro de fotos impresas */}
-              {!redeemMode && albumPricing?.pickupInfo && items.some((item) => (item.tipo || "digital") === "impresa") && (
+              {!redeemMode && !pickupPointsApply && albumPricing?.pickupInfo && items.some((item) => (item.tipo || "digital") === "impresa") && (
                 <Card className="bg-blue-50 border border-blue-200">
                   <div className="space-y-2">
                     <h3 className="text-sm font-semibold text-blue-900 mb-2">
@@ -2354,7 +2487,7 @@ export default function ComprarClient() {
                     {redeemSubmitting ? "Canjeando…" : "Confirmar canje del pack"}
                   </Button>
                 ) : (
-                  <Button variant="primary" onClick={handleContinue} disabled={continueSubmitting}>
+                  <Button variant="primary" onClick={handleContinue} disabled={continueSubmitting || pickupChoiceMissing}>
                     {continueSubmitting ? "Abriendo resumen..." : "Continuar al resumen"}
                   </Button>
                 )}
@@ -2505,7 +2638,7 @@ export default function ComprarClient() {
                         productId: match?.id ?? null,
                         productName: selectedName,
                         ...(match?.size ? { size: match.size } : {}),
-                        ...(match?.acabado ? { finish: match.acabado as Finish } : {}),
+                        ...(match?.acabado ? { finish: match.acabado?.toUpperCase() as Finish } : {}),
                       });
                     }}
                   >
@@ -2523,7 +2656,13 @@ export default function ComprarClient() {
                 <Select
                   className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                   value={item.size}
-                  onChange={(e) => updateItem(index, { size: e.target.value })}
+                  onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newSize = e.target.value;
+                      const same = labProducts.filter((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === newSize);
+                      const m = same.find((p) => p.acabado?.toUpperCase() === item.finish?.toUpperCase()) || same[0];
+                      updateItem(index, { size: newSize, ...(m ? { productId: m.id, ...(m.acabado ? { finish: m.acabado?.toUpperCase() as Finish } : {}) } : {}) });
+                    }}
                   disabled={tipo === "digital"}
                 >
                   {sizes.map((s) => (
@@ -2538,7 +2677,12 @@ export default function ComprarClient() {
                 <Select
                   className="text-[11px] py-1 px-1.5 !min-w-0 bg-white text-[#1a1a1a]"
                   value={item.finish}
-                  onChange={(e) => updateItem(index, { finish: e.target.value as Finish })}
+                  onChange={(e) => {
+                      // Cambiar también el producto: el precio sale del producto.
+                      const newFinish = e.target.value as Finish;
+                      const m = labProducts.find((p) => p.name.split(" - ")[0].trim() === item.productName && p.size === item.size && p.acabado?.toUpperCase() === newFinish);
+                      updateItem(index, { finish: newFinish, ...(m ? { productId: m.id } : {}) });
+                    }}
                   disabled={tipo === "digital"}
                 >
                   {finishes.map((f) => (

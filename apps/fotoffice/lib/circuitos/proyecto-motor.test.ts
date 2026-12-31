@@ -156,3 +156,70 @@ describe("vistas parametrizadas", () => {
     expect((await circuitosDelInforme("ws-1", null, "TRABAJO")).elegido).toBe("ct");
   });
 });
+
+describe("responsable por etapa (etapa 3)", () => {
+  function equipo() {
+    B.agregar("workspaceMembership", { id: "wm-sabi", userId: 20, workspaceId: "ws-1", role: "STAFF" });
+    B.agregar("workspaceMembership", { id: "wm-dani", userId: 30, workspaceId: "ws-1", role: "WORKSPACE_OWNER" });
+    B.agregar("workspaceMembership", { id: "wm-ajeno", userId: 40, workspaceId: "ws-2", role: "STAFF" });
+  }
+  const proyecto = () => B.datos.fotofficeProyecto.find((p) => p.id === "p1")!;
+  const etapa = (id: string) => B.datos.fotofficeStage.find((e) => e.id === id)!;
+
+  it("al abrir, el trabajo y las tareas de la primera etapa son del responsable del proyecto", async () => {
+    equipo();
+    proyecto().ownerUserId = 30;
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, PROYECTO);
+    expect(recorrido(journeyId).ownerUserId).toBe(30);
+    expect(tareas(journeyId).map((t) => t.assigneeUserId)).toEqual([30, 30]);
+  });
+
+  it("la etapa con responsable se lo pasa; la siguiente sin responsable vuelve al del proyecto", async () => {
+    equipo();
+    proyecto().ownerUserId = 30;
+    etapa("e2").responsableUserId = 20;
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, PROYECTO);
+    for (const t of tareas(journeyId)) t.doneAt = AHORA;
+    expect(await R.mover(EQUIPO, journeyId, "e2")).toEqual({ ok: true });
+    expect(recorrido(journeyId).ownerUserId).toBe(20);
+    expect(tareas(journeyId).find((t) => t.title === "Maquetar")?.assigneeUserId).toBe(20);
+    for (const t of tareas(journeyId)) t.doneAt = AHORA;
+    await R.mover(EQUIPO, journeyId, "e3");
+    expect(recorrido(journeyId).ownerUserId).toBe(30);
+    expect(tareas(journeyId).find((t) => t.title === "Enviar")?.assigneeUserId).toBe(30);
+  });
+
+  it("la primera etapa con responsable manda sobre el del proyecto", async () => {
+    equipo();
+    proyecto().ownerUserId = 30;
+    etapa("e1").responsableUserId = 20;
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, PROYECTO);
+    expect(recorrido(journeyId).ownerUserId).toBe(20);
+    expect(tareas(journeyId).map((t) => t.assigneeUserId)).toEqual([20, 20]);
+  });
+
+  it("quien ya no es del equipo no recibe trabajos: queda el del proyecto o el que estaba", async () => {
+    equipo();
+    proyecto().ownerUserId = 30;
+    etapa("e2").responsableUserId = 40;
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, PROYECTO);
+    for (const t of tareas(journeyId)) t.doneAt = AHORA;
+    await R.mover(EQUIPO, journeyId, "e2");
+    expect(recorrido(journeyId).ownerUserId).toBe(30);
+
+    proyecto().ownerUserId = 40;
+    await R.asignarResponsable(EQUIPO, journeyId, 7);
+    for (const t of tareas(journeyId)) t.doneAt = AHORA;
+    await R.mover(EQUIPO, journeyId, "e3");
+    expect(recorrido(journeyId).ownerUserId).toBe(7);
+  });
+
+  it("sin responsable de etapa ni del proyecto, el asignado a mano sigue", async () => {
+    equipo();
+    const { journeyId } = await R.iniciarRecorrido(EQUIPO, PROYECTO);
+    await R.asignarResponsable(EQUIPO, journeyId, 20);
+    for (const t of tareas(journeyId)) t.doneAt = AHORA;
+    await R.mover(EQUIPO, journeyId, "e2");
+    expect(recorrido(journeyId).ownerUserId).toBe(20);
+  });
+});

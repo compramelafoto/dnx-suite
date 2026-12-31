@@ -4,22 +4,21 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma, Prisma } from "@repo/db";
 import { decimalArsToMinor, formatMinorArs, minorToDecimalString, parseArsToMinor } from "@/lib/membership/money";
-import { canHandleProjectMoney } from "@/lib/governance/money-server";
-import { recordProjectEvent } from "@/lib/governance/events";
 import { requireCashConfigurer, requireCashOperator } from "@/lib/cash/access";
 import {
   canCloseShift,
   canOpenShift,
   expectedAmountMinor,
+  openingAdjustment,
   parseOpeningAmountMinor,
   shiftDifferenceMinor,
 } from "@/lib/cash/shift";
 import { parseMovementForm } from "@/lib/cash/movement-form";
 import { buildReversal, noSeAnulaEnCaja } from "@/lib/cash/reverse";
-import { OPENING_BALANCE_MODULE, openingBalanceDescription, parseOpeningBalanceForm } from "@/lib/cash/opening-balance";
+import { OPENING_ADJUSTMENT_MODULE, OPENING_BALANCE_MODULE, openingBalanceDescription, parseOpeningBalanceForm } from "@/lib/cash/opening-balance";
 import { canAddOpeningBalance } from "@/lib/cash/opening-balance-rules";
 import { accountBalanceMinor } from "@/lib/cash/balance";
-import { createCashTransfer, validateTransfer } from "@/lib/cash/transfer";
+import { cargarMovimiento, pasarEntreCuentas } from "@/lib/cash/carga-manual";
 import { parseAccountForm } from "@/lib/cash/account-form";
 import { parseCategoryForm } from "@/lib/cash/category-form";
 import { seedRowsFor } from "@/lib/cash/seed";
@@ -63,15 +62,47 @@ export async function openShiftAction(formData: FormData): Promise<void> {
   });
   if (!permiso.ok) redirect(`/caja?error=${encodeURIComponent(permiso.error)}`);
 
+  // Lo que dice el libro para esta cuenta antes de abrir. Si lo contado no coincide, se asienta la
+  // diferencia (`openingAdjustment`) para que el saldo de la tarjeta y el «Debería haber» del turno
+  // digan lo mismo. Va sin turno: es la foto del arranque, no algo que pasó durante el turno.
+  const movimientosCuenta = await prisma.cashMovement.findMany({
+    where: { workspaceId: workspace.id, accountId },
+    select: { kind: true, amountArs: true },
+  });
+  const saldoMinor = accountBalanceMinor(
+    movimientosCuenta.map((m) => ({ kind: m.kind as "INGRESO" | "EGRESO", amountMinor: decimalArsToMinor(m.amountArs) })),
+  );
+  const ajuste = openingAdjustment({ balanceMinor: saldoMinor, openingMinor });
+
   try {
-    await prisma.cashShift.create({
-      data: {
-        workspaceId: workspace.id,
-        accountId,
-        openingAmountArs: minorToDecimalString(openingMinor),
-        openedByUserId: user.id,
-        status: "ABIERTO",
-      },
+    await prisma.$transaction(async (tx) => {
+      if (ajuste) {
+        const etiqueta = ajuste.kind === "INGRESO" ? "Sobrante al abrir el turno" : "Faltante al abrir el turno";
+        await tx.cashMovement.create({
+          data: {
+            workspaceId: workspace.id,
+            accountId,
+            shiftId: null,
+            kind: ajuste.kind,
+            amountArs: minorToDecimalString(ajuste.amountMinor),
+            occurredAt: new Date(),
+            categoryId: null,
+            paymentMethod: "EFECTIVO",
+            description: `${etiqueta}: el sistema decía ${formatMinorArs(saldoMinor)} y se contó ${formatMinorArs(openingMinor)}`,
+            sourceModule: OPENING_ADJUSTMENT_MODULE,
+            createdByUserId: user.id,
+          },
+        });
+      }
+      await tx.cashShift.create({
+        data: {
+          workspaceId: workspace.id,
+          accountId,
+          openingAmountArs: minorToDecimalString(openingMinor),
+          openedByUserId: user.id,
+          status: "ABIERTO",
+        },
+      });
     });
   } catch (e) {
     // El índice único parcial: otra persona abrió en el mismo instante.
@@ -176,78 +207,15 @@ export async function createMovementAction(formData: FormData): Promise<void> {
   if (!parsed.ok) redirect(`${volver}?error=${encodeURIComponent(parsed.error)}`);
   const v = parsed.values;
 
-  const cuenta = await prisma.cashAccount.count({
-    where: { id: v.accountId, workspaceId: workspace.id },
-  });
-  if (cuenta === 0) redirect(`${volver}?error=${encodeURIComponent("Esa cuenta no existe.")}`);
-
-  if (v.categoryId) {
-    // La categoría es de un solo lado: se verifica también que sea del mismo `kind` que el
-    // movimiento, no sólo del workspace.
-    const categoria = await prisma.cashCategory.count({
-      where: { id: v.categoryId, workspaceId: workspace.id, kind: v.kind },
-    });
-    if (categoria === 0) {
-      redirect(`${volver}?error=${encodeURIComponent("Esa categoría no existe para ese tipo de movimiento.")}`);
-    }
-  }
-
-  if (v.clientId) {
-    const cliente = await prisma.client.count({ where: { id: v.clientId, workspaceId: workspace.id } });
-    if (cliente === 0) redirect(`${volver}?error=${encodeURIComponent("Ese cliente no existe.")}`);
-  }
-
-  const turno = await prisma.cashShift.findFirst({
-    where: { workspaceId: workspace.id, accountId: v.accountId, status: "ABIERTO" },
-    select: { id: true },
-  });
-
-  // Imputarlo a un proyecto de la comisión (Gobierno §8.4): sólo quien maneja esa plata, y sólo
-  // a un proyecto aprobado o en ejecución de esta institución.
+  // Imputarlo a un proyecto de la comisión (Gobierno §8.4) es opcional; el servicio revisa el permiso.
   const govProjectId = String(formData.get("govProjectId") ?? "").trim() || null;
-  let proyecto: { id: string; title: string } | null = null;
-  if (govProjectId) {
-    if (!(await canHandleProjectMoney(user.id, workspace.id))) {
-      redirect(`${volver}?error=${encodeURIComponent("Para imputar a un proyecto hace falta «Dinero de proyectos».")}`);
-    }
-    proyecto = await prisma.govProject.findFirst({
-      where: { id: govProjectId, workspaceId: workspace.id, status: { in: ["APPROVED", "IN_PROGRESS"] } },
-      select: { id: true, title: true },
-    });
-    if (!proyecto) redirect(`${volver}?error=${encodeURIComponent("Ese proyecto no existe o no está aprobado.")}`);
-  }
-
-  await prisma.$transaction(async (tx) => {
-    const mov = await tx.cashMovement.create({
-      data: {
-        workspaceId: workspace.id,
-        accountId: v.accountId,
-        shiftId: turno?.id ?? null,
-        kind: v.kind,
-        amountArs: minorToDecimalString(v.amountMinor),
-        occurredAt: v.occurredAt,
-        categoryId: v.categoryId,
-        paymentMethod: v.paymentMethod,
-        clientId: v.clientId,
-        description: v.description,
-        receiptRef: v.receiptRef,
-        sourceModule: "manual",
-        createdByUserId: user.id,
-      },
-      select: { id: true },
-    });
-    if (proyecto) {
-      await tx.govProjectMovement.create({ data: { projectId: proyecto.id, cashMovementId: mov.id } });
-      await recordProjectEvent(tx, {
-        projectId: proyecto.id,
-        type: "MOVEMENT_LINKED",
-        actorUserId: user.id,
-        actorLabel: user.name?.trim() || user.email || "Equipo",
-        data: { kind: v.kind, amount: formatMinorArs(v.amountMinor), account: "Caja", description: v.description },
-      });
-    }
-  });
-  if (proyecto) revalidatePath(`/gobierno/${proyecto.id}`);
+  const r = await cargarMovimiento(
+    { workspaceId: workspace.id, userId: user.id, userLabel: user.name?.trim() || user.email || "Equipo" },
+    v,
+    { govProjectId },
+  );
+  if (!r.ok) redirect(`${volver}?error=${encodeURIComponent(r.error)}`);
+  if (govProjectId) revalidatePath(`/gobierno/${govProjectId}`);
 
   revalidatePath(CAJA);
   revalidatePath(MOVIMIENTOS);
@@ -367,45 +335,11 @@ export async function transferAction(formData: FormData): Promise<void> {
 
   if (amountMinor === null) redirect(`${volver}?error=${encodeURIComponent("El importe no se entiende.")}`);
 
-  const cuentas = await prisma.cashAccount.findMany({
-    where: { workspaceId: workspace.id, id: { in: [fromAccountId, toAccountId] } },
-    select: { id: true },
-  });
-  if (cuentas.length !== 2) {
-    redirect(`${volver}?error=${encodeURIComponent("Alguna de las dos cuentas no existe.")}`);
-  }
-
-  if (fromShiftId) {
-    const propio = await prisma.cashShift.count({ where: { id: fromShiftId, workspaceId: workspace.id } });
-    if (propio === 0) redirect(`${volver}?error=${encodeURIComponent("Ese turno no existe.")}`);
-  }
-
-  const movimientosOrigen = await prisma.cashMovement.findMany({
-    where: { workspaceId: workspace.id, accountId: fromAccountId },
-    select: { kind: true, amountArs: true },
-  });
-  const fromBalanceMinor = accountBalanceMinor(
-    movimientosOrigen.map((m) => ({
-      kind: m.kind as "INGRESO" | "EGRESO",
-      amountMinor: decimalArsToMinor(m.amountArs),
-    })),
+  const r = await pasarEntreCuentas(
+    { workspaceId: workspace.id, userId: user.id },
+    { fromAccountId, toAccountId, amountMinor, note, fromShiftId, occurredAt: new Date() },
   );
-
-  const permiso = validateTransfer({ fromAccountId, toAccountId, amountMinor, fromBalanceMinor });
-  if (!permiso.ok) redirect(`${volver}?error=${encodeURIComponent(permiso.error)}`);
-
-  await prisma.$transaction(async (tx) => {
-    await createCashTransfer(tx, {
-      workspaceId: workspace.id,
-      fromAccountId,
-      toAccountId,
-      amountMinor,
-      occurredAt: new Date(),
-      note,
-      fromShiftId,
-      createdByUserId: user.id,
-    });
-  });
+  if (!r.ok) redirect(`${volver}?error=${encodeURIComponent(r.error)}`);
 
   revalidatePath(CAJA);
   revalidatePath(TURNOS);

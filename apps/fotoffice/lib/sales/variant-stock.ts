@@ -50,7 +50,7 @@ export async function applyStockMovement(tx: Tx, input: StockMovementInput): Pro
       where: { id: input.variantId, productId: input.productId, workspaceId: input.workspaceId },
       data: { stockQty: cambio(input.qty) },
     });
-    if (r.count !== 1) throw new Error("El talle no pertenece a este producto.");
+    if (r.count !== 1) throw new Error("La opción no pertenece a este producto.");
   }
 
   await tx.stockMovement.create({

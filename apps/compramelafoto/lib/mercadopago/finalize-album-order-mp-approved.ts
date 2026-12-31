@@ -24,6 +24,7 @@ import {
   ensurePackAccessTokenForOrder,
 } from "@/lib/preventa-canjeable/pack-access-tokens";
 import { queuePreventaPackAccessEmail } from "@/lib/order-confirmation-email";
+import { familiaRecibeAvisoDelCanje } from "@/lib/preventa-canjeable/avisos-canje-del-fotografo";
 import {
   readPackDefinitionIdFromOrderPricingSnapshot,
   readPackDefinitionIdFromPaymentMetadata,
@@ -33,8 +34,13 @@ import { createOrganizerCommissionForPaidOrder } from "@/lib/school-organizer-co
 import { ensureEventOrganizerCommissionSnapshotForPaidOrder } from "@/lib/event-organizer-commission-snapshot";
 import { resolveAlbumOrderMpAccessTokenByOrderId } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 import { ensureAlbumPackDesignsForPaidOrder } from "@/lib/design-v2/album-pack-designs";
+import { ensureProductDesignsForPaidOrder } from "@/lib/compra-directa/disenos-al-pagar";
 import { classifyApprovedPaymentOnAlbumOrder } from "@/lib/mercadopago/duplicate-album-order-payment-rules";
 import { reportDuplicateAlbumOrderPayment } from "@/lib/mercadopago/duplicate-album-order-payment";
+import { reportFirstSaleIfAny } from "@/lib/meta-capi";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { applyIntlCommission, checkIntlPayment, commissionForOrder } from "@/lib/international/intl-finalize";
+import { applyIntlReferralReward } from "@/lib/international/intl-referral";
 
 export type FinalizeAlbumOrderMpResult =
   | { ok: true; skipped: "already_paid"; orderId: number; paymentId: string }
@@ -93,17 +99,31 @@ export async function runAlbumOrderPaidSideEffects(params: {
   items: Array<{ productType: string }>;
   /** Id de pago de Mercado Pago, o la referencia del canje cuando no hubo pago. */
   paymentRef: string | null;
+  /**
+   * Carrito de evento (Split 1:N): el comprador recibe un solo comprobante por grupo, que se
+   * encola aparte. Por defecto false: el resto de los pedidos sigue igual.
+   */
+  omitirComprobanteComprador?: boolean;
+  /**
+   * Canje que eligió el fotógrafo por la familia: al fotógrafo no se le avisa «pedido nuevo», y a
+   * la familia sólo si trae digitales (el comprobante lleva el link de descarga). Ver
+   * `familiaRecibeAvisoDelCanje`. El resto (espejo de impresión) sigue igual.
+   */
+  elegidoPorFotografo?: boolean;
 }): Promise<void> {
   const suppressClientDeliveryForPreventaPackOnly =
     params.origin === OrderOrigin.PREVENTA_PACK && params.items.length === 0;
-  if (!suppressClientDeliveryForPreventaPackOnly) {
+  const avisarAFamilia = !params.elegidoPorFotografo || familiaRecibeAvisoDelCanje(params.items);
+  if (!suppressClientDeliveryForPreventaPackOnly && avisarAFamilia) {
     // Se espera a que quede en la cola: sin el await, la función podía terminar antes y el
     // comprobante se perdía sin rastro (pedido 3791, 03/10/2026). Si igual falla, el cron
     // horario lo vuelve a encolar (`lib/cron/reencolar-confirmaciones-pedido.ts`).
-    try {
-      await queueOrderConfirmationEmail(params.orderId);
-    } catch (err) {
-      console.error("Error encolando email de confirmación de pedido:", err);
+    if (!params.omitirComprobanteComprador) {
+      try {
+        await queueOrderConfirmationEmail(params.orderId);
+      } catch (err) {
+        console.error("Error encolando email de confirmación de pedido:", err);
+      }
     }
     deliverOrderByWhatsApp(params.orderId).catch((err) =>
       console.error("Error en entrega WhatsApp post-compra:", err)
@@ -124,7 +144,9 @@ export async function runAlbumOrderPaidSideEffects(params: {
       },
     });
 
-    if (!hasFulfillmentPrintItems) {
+    if (params.elegidoPorFotografo) {
+      // El fotógrafo eligió él mismo: no hace falta avisarle que tiene un pedido nuevo.
+    } else if (!hasFulfillmentPrintItems) {
       queuePhotographerOrderNotification(params.orderId).catch((err) =>
         console.error("Error encolando email al fotógrafo (nuevo pedido):", err)
       );
@@ -151,6 +173,10 @@ export async function runAlbumOrderPaidSideEffects(params: {
   } catch (err: unknown) {
     console.error("Error actualizando PrintOrder espejo (PAID):", err);
   }
+
+  // Campañas de Meta: si es la primera venta cobrada del fotógrafo, es un cliente ganado.
+  // No lanza errores y no hace nada si la API de conversiones no está configurada.
+  await reportFirstSaleIfAny(params.orderId);
 }
 
 export async function finalizeAlbumOrderMercadoPagoApproved(
@@ -175,6 +201,16 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     (await resolveAlbumOrderMpAccessTokenByOrderId(orderId));
 
   if (order.status === "PAID") {
+    // CLF internacional: si el descuento de comisión falló la vez anterior, se reintenta.
+    // applyIntlCommission no descuenta dos veces (índice único por pedido).
+    if (shouldUseIntlFlow(order.currency)) {
+      try {
+        await applyIntlCommission(orderId);
+      } catch (err: unknown) {
+        console.error("[intl] reintento de descuento de comisión falló", { orderId, err });
+      }
+      await rewardIntlReferrer(orderId, String(paymentId));
+    }
     try {
       await ensureEventOrganizerCommissionSnapshotForPaidOrder(orderId, {
         accessTokenOverride: collectorAccessToken,
@@ -275,6 +311,23 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     };
   }
 
+  // CLF internacional (piloto): el pago tiene que ser en la moneda del pedido y por el mismo monto.
+  const isIntlOrder = shouldUseIntlFlow(order.currency);
+  if (isIntlOrder) {
+    const intlCheck = checkIntlPayment(order, pay);
+    if (!intlCheck.ok) {
+      console.error("[intl] pago que no coincide con el pedido", {
+        orderId,
+        paymentId,
+        reason: intlCheck.reason,
+        orderCurrency: order.currency,
+        payCurrency: pay.currency_id,
+        payAmount: pay.transaction_amount,
+      });
+      return { ok: false, orderId, paymentId, error: `intl_payment_mismatch:${intlCheck.reason}` };
+    }
+  }
+
   const updateData: {
     status: "PAID";
     mpPaymentId: string;
@@ -285,8 +338,9 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
   };
 
   const hasPrintItems = order.items.some((it) => it.productType === "PRINT");
-  const percent =
-    order.origin === OrderOrigin.PREVENTA_PACK || !hasPrintItems
+  const percent = isIntlOrder
+    ? 0
+    : order.origin === OrderOrigin.PREVENTA_PACK || !hasPrintItems
       ? await resolveClientMarketplaceFeePercent({
           photographerId: order.album?.userId ?? null,
           labId: order.album?.selectedLabId ?? null,
@@ -301,7 +355,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
       : order.origin === OrderOrigin.PACK_REDEMPTION
         ? ("PACK_REDEMPTION" as const)
         : ("ALBUM_ORDER" as const);
-  scheduleCheckoutFeeShadowCompare({
+  if (!isIntlOrder) scheduleCheckoutFeeShadowCompare({
     site: hasPrintItems
       ? "finalize-album-order.mixed"
       : order.origin === OrderOrigin.PREVENTA_PACK
@@ -335,6 +389,11 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
   const baseTotalCents = Math.max(0, order.totalCents - extensionSurchargeCents);
   const baseCommission = feeFromTotal(baseTotalCents, percent);
   updateData.platformCommissionCents = baseCommission + extensionSurchargeCents;
+  if (isIntlOrder) {
+    // Comisión en moneda local congelada al crear el pedido (15 %).
+    updateData.platformCommissionCents =
+      commissionForOrder(order.pricingSnapshot)?.commissionStored ?? Number(order.platformCommissionCents ?? 0);
+  }
   const platformFeeCents = Number(updateData.platformCommissionCents ?? 0);
 
   let preventaPackSnapshotUpdate: Prisma.InputJsonValue | undefined;
@@ -357,6 +416,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
       const packRow = await prisma.packDefinition.findFirst({
         where: { id: packDefId, albumId: order.albumId },
         include: {
+          album: { select: { includeDigitalWithPrint: true } },
           benefits: {
             orderBy: { sortOrder: "asc" },
             include: {
@@ -491,7 +551,20 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     eventType: "ORDER_ITEMS_RELEASED",
   });
 
-  if (order.album?.userId) {
+  if (isIntlOrder) {
+    // Descuento de la comisión en dólares. Si falla, el pedido igual queda pagado y entregado:
+    // se registra para que un administrador lo cargue a mano.
+    try {
+      await applyIntlCommission(orderId);
+    } catch (err: unknown) {
+      console.error("[intl] no se pudo descontar la comisión del saldo", { orderId, err });
+    }
+    await rewardIntlReferrer(orderId, String(paymentId));
+  }
+
+  // Ventas en pesos: referidos de siempre. Las internacionales pagan el premio arriba
+  // (rewardIntlReferrer); las comisiones de organizador no aplican afuera.
+  if (order.album?.userId && !isIntlOrder) {
     await createReferralEarningsForPaidSale({
       saleRef: `ALBUM_ORDER:${orderId}`,
       orderType: "ALBUM_ORDER",
@@ -505,7 +578,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
   }
 
   const referralFeeDiscountCentsAlbum = Number(order.referralFeeDiscountCents ?? 0);
-  if (referralFeeDiscountCentsAlbum > 0 && order.album?.userId) {
+  if (referralFeeDiscountCentsAlbum > 0 && order.album?.userId && !isIntlOrder) {
     await consumeReferralEarningsForDiscount(
       order.album.userId,
       referralFeeDiscountCentsAlbum,
@@ -514,7 +587,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     );
   }
 
-  try {
+  if (!isIntlOrder) try {
     await createOrganizerCommissionForPaidOrder({
       orderId,
       paymentId: String(paymentId),
@@ -523,7 +596,7 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     console.error("Error creando comisión SCHOOL_ORGANIZER:", err);
   }
 
-  try {
+  if (!isIntlOrder) try {
     const paymentApprovedAt = pay.date_approved ? new Date(pay.date_approved) : new Date();
     await ensureEventOrganizerCommissionSnapshotForPaidOrder(orderId, {
       paymentApprovedAt,
@@ -547,6 +620,13 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
     console.error("[design_v2] armado de diseños del pedido falló", { orderId, err });
   }
 
+  // Compra directa con librito: el diseño se arma con las fotos de la tapa y la contratapa.
+  try {
+    await ensureProductDesignsForPaidOrder(orderId);
+  } catch (err: unknown) {
+    console.error("[compra-directa] armado del librito del pedido falló", { orderId, err });
+  }
+
   try {
     await prisma.webhookEvent.create({
       data: {
@@ -563,4 +643,16 @@ export async function finalizeAlbumOrderMercadoPagoApproved(
   }
 
   return { ok: true, applied: true, orderId, paymentId };
+}
+
+/** Premio a quien recomendó al fotógrafo (venta internacional). Nunca frena el cierre del pago. */
+async function rewardIntlReferrer(orderId: number, paymentId: string | null): Promise<void> {
+  try {
+    const res = await applyIntlReferralReward({ orderId, paymentId: paymentId ?? "" });
+    if (res.status === "CREATED_USD" || res.status === "CREATED_ARS") {
+      console.info("[intl-referral] premio acreditado", { orderId, ...res });
+    }
+  } catch (err: unknown) {
+    console.error("[intl-referral] no se pudo acreditar el premio por recomendar", { orderId, err });
+  }
 }

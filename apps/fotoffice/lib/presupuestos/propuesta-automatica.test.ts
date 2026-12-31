@@ -318,7 +318,7 @@ describe("las fallas caen a la autorespuesta común, sin duplicar", () => {
     expect(mensajes()[0]).toMatchObject({ status: "FAILED", templateId: plantillaPresupuesto, automatic: true });
     // El presupuesto quedó enviado: se puede reenviar desde la ficha, y hay una tarea para revisarlo.
     expect(presupuestos()[0]!.status).toBe("ENVIADO");
-    const tareas = B.datos.fotofficeTask.filter((t) => String(t.title).startsWith("Revisar envío del presupuesto"));
+    const tareas = B.datos.fotofficeTask.filter((t) => String(t.title).startsWith("Revisar envío de la cotización"));
     expect(tareas).toHaveLength(1);
     expect(tareas[0]).toMatchObject({ assigneeUserId: 1, subjectType: "CAPTACION" });
   });
@@ -400,7 +400,7 @@ describe("revisión: carreras y fallas después de enviar", () => {
     expect(presupuestos()[0]!.status).toBe("ENVIADO");
     // Ni el correo de la propuesta (cortó antes) ni la común.
     expect(H.enviar).not.toHaveBeenCalled();
-    expect(B.datos.fotofficeTask.filter((t) => String(t.title).startsWith("Revisar envío del presupuesto"))).toHaveLength(1);
+    expect(B.datos.fotofficeTask.filter((t) => String(t.title).startsWith("Revisar envío de la cotización"))).toHaveLength(1);
     // Directo: el resultado es ERROR_TRAS_ENVIO (con otra dirección, para que la regla de 24 h no lo tape).
     B.datos.serviceSalesLead.at(-1)!.email = "otra@persona.test";
     expect(await PA.enviarPropuestaModelo("ws-1", B.datos.serviceSalesLead.at(-1)!.id as string)).toBe("ERROR_TRAS_ENVIO");
@@ -428,7 +428,7 @@ describe("armarBorradorDePropuesta (borrador automático)", () => {
     const v = B.datos.fotofficePresupuestoVersion.find((x) => x.id === p.currentVersionId)!;
     expect(v).toMatchObject({ createdByUserId: null, sentAt: null });
     expect((v.totals as { total: number }).total).toBe(900001);
-    expect(tareas().some((t) => String(t.title).startsWith("Revisar y enviar el presupuesto"))).toBe(true);
+    expect(tareas().some((t) => String(t.title).startsWith("Revisar y enviar la cotización"))).toBe(true);
   });
 
   it("con la común encendida y sin envío automático: sale la común y además queda el borrador", async () => {
@@ -484,9 +484,9 @@ describe("armarBorradorDePropuesta (borrador automático)", () => {
     const titulos = tareas().map((t) => String(t.title)).filter((t) => t.startsWith("Revisar y enviar"));
     expect(titulos).toHaveLength(1);
     expect(titulos[0]).not.toContain("sin número");
-    expect(titulos[0]).toMatch(/^(Revisar y enviar el presupuesto de la consulta N° \S+|Revisar y enviar el presupuesto armado)$/);
-    expect(PA.tituloDeBorrador("0042")).toBe("Revisar y enviar el presupuesto de la consulta N° 0042");
-    expect(PA.tituloDeBorrador(null)).toBe("Revisar y enviar el presupuesto armado");
+    expect(titulos[0]).toMatch(/^(Revisar y enviar la cotización de la consulta N° \S+|Revisar y enviar la cotización armada)$/);
+    expect(PA.tituloDeBorrador("0042")).toBe("Revisar y enviar la cotización de la consulta N° 0042");
+    expect(PA.tituloDeBorrador(null)).toBe("Revisar y enviar la cotización armada");
   });
 
   it("no duplica: con un presupuesto ya existente devuelve YA_TIENE_PRESUPUESTO", async () => {
@@ -571,6 +571,26 @@ describe("presupuesto por horas (sin propuesta modelo)", () => {
     expect(meta(lead)).toMatchObject({ horas: 3, ubicado: true, segundoFotografo: false, armado: true });
     expect(meta(lead).traslado).toBe(Math.round((meta(lead).km as number) * 3000));
     expect(items[0]!.precioUnitario).toBeGreaterThan(meta(lead).traslado as number);
+  });
+
+  it("si alguien tomó la consulta de evento del cliente desde Disponibles, el borrador es suyo (vendedor/a y responsable)", async () => {
+    encender();
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "HUMANO", asignadoUserId: 8, ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
+    const lead = consulta("Cumpleaños Infantil", { horas: 3 });
+    expect(await PA.armarBorradorParaAprobar("ws-1", lead)).toMatchObject({ resultado: "ARMADO" });
+    expect(presupuestos().at(-1)).toMatchObject({ vendedorUserId: 8, ownerUserId: 8 });
+  });
+
+  it("la tarea de revisión del borrador va al vendedor/a, no al responsable de las consultas", async () => {
+    encender();
+    B.agregar("workspaceMembership", { workspaceId: "ws-1", userId: 8, role: "STAFF", createdAt: new Date("2025-03-01") });
+    B.agregar("fotofficeConsultaAjustes", { workspaceId: "ws-1", defaultOwnerUserId: 5 });
+    B.agregar("fotofficeWaChat", { workspaceId: "ws-1", waId: "5493410000000", clientId: "cli-1", estado: "HUMANO", asignadoUserId: 8, ultimoMensajeEn: new Date(), vendedorUserId: 8, tomadoEn: new Date() });
+    const lead = consulta("Cumpleaños Infantil", { horas: 3 });
+    expect(await PA.armarBorradorParaAprobar("ws-1", lead)).toMatchObject({ resultado: "ARMADO" });
+    const tarea = B.datos.fotofficeTask.find((t) => String(t.title).startsWith("Revisar y enviar la cotización"))!;
+    expect(tarea).toBeDefined();
+    expect(tarea.assigneeUserId).toBe(8);
   });
 
   it("sin horas no arma y lo dice", async () => {

@@ -8,6 +8,7 @@ import type { ConsultaResuelta, DefinicionListado, Opcion } from "@/lib/listado/
 import { nombreDeContacto } from "@/lib/pedidos/nombre-contacto";
 import { atraso, fechaValida } from "./fechas";
 import { ACCIONES_PROYECTOS } from "./lote";
+import { GRUPOS, GRUPO_INFO, esGrupo } from "./grupos-puro";
 
 /**
  * Lista de Proyectos sobre el motor de listas (0.2). Columnas: número, nombre, contacto,
@@ -19,9 +20,10 @@ import { ACCIONES_PROYECTOS } from "./lote";
  * Un proyecto suspendido nunca cuenta como vencido.
  */
 
-export const ESTADOS_PROYECTO = ["EN_CURSO", "SUSPENDIDO", "CERRADO"] as const;
+export const ESTADOS_PROYECTO = ["EN_CURSO", "SUSPENDIDO", "CERRADO", "PARA_REVISAR"] as const;
 export type EstadoProyecto = (typeof ESTADOS_PROYECTO)[number];
-export const ETIQUETA_ESTADO_PROYECTO: Record<EstadoProyecto, string> = { EN_CURSO: "En curso", SUSPENDIDO: "Suspendido", CERRADO: "Cerrado" };
+export const ETIQUETA_ESTADO_PROYECTO: Record<EstadoProyecto, string> = { EN_CURSO: "En curso", SUSPENDIDO: "Suspendido", CERRADO: "Cerrado", PARA_REVISAR: "Para revisar" };
+export const OPCIONES_GRUPO: readonly Opcion[] = GRUPOS.map((g) => ({ valor: g, etiqueta: GRUPO_INFO[g].titulo }));
 export const OPCIONES_ESTADO_PROYECTO: readonly Opcion[] = ESTADOS_PROYECTO.map((e) => ({ valor: e, etiqueta: ETIQUETA_ESTADO_PROYECTO[e] }));
 export const AVISO_DEMASIADOS_PROYECTOS = "Hay demasiados proyectos cerrados para filtrar por estado. Buscá por número o nombre.";
 
@@ -30,6 +32,7 @@ const COLOR_ESTADO: Record<EstadoProyecto, string> = {
   EN_CURSO: "bg-blue-100 text-blue-800",
   SUSPENDIDO: "bg-amber-100 text-amber-800",
   CERRADO: "bg-gray-100 text-gray-700",
+  PARA_REVISAR: "bg-violet-100 text-violet-800",
 };
 
 export type FilaProyecto = {
@@ -38,6 +41,7 @@ export type FilaProyecto = {
   nombre: string;
   clientId: string;
   contacto: string;
+  flujo: string;
   responsable: string | null;
   etapa: string | null;
   finalDueDate: string | null;
@@ -49,7 +53,7 @@ export type FilaProyecto = {
 
 const SELECT_PROYECTO = {
   id: true, number: true, name: true, clientId: true, ownerUserId: true, finalDueDate: true,
-  suspendedAt: true, suspendReason: true, createdAt: true,
+  suspendedAt: true, suspendReason: true, createdAt: true, revisarDesde: true, circuit: { select: { name: true } },
 } as const;
 
 type Cerrados = { excedido: true } | { excedido: false; ids: string[] };
@@ -103,18 +107,21 @@ export function whereProyectos(
     });
   }
   if (c.filtros.circuito && ID_VALIDO.test(c.filtros.circuito)) and.push({ circuitId: c.filtros.circuito });
+  if (esGrupo(c.filtros.grupo)) and.push({ circuit: { grupo: c.filtros.grupo } });
   const responsable = Number(c.filtros.responsable);
   if (c.filtros.responsable && Number.isSafeInteger(responsable) && responsable > 0) and.push({ ownerUserId: responsable });
   if (enEtapa && !enEtapa.excedido) and.push({ id: { in: enEtapa.ids } });
   switch (c.filtros.estado) {
     case "SUSPENDIDO": and.push({ suspendedAt: { not: null } }); break;
     case "CERRADO": and.push({ id: { in: ids } }); break;
-    case "EN_CURSO": and.push({ suspendedAt: null }, { NOT: { id: { in: ids } } }); break;
+    case "EN_CURSO": and.push({ suspendedAt: null, revisarDesde: null }, { NOT: { id: { in: ids } } }); break;
+    case "PARA_REVISAR": and.push({ revisarDesde: { not: null } }); break;
   }
-  // Vencido = pasó su fecha final y sigue vivo (ni suspendido ni cerrado).
+  // Vencido = pasó su fecha final y sigue vivo (ni suspendido, ni cerrado, ni «Para revisar»).
   const vencido: Prisma.FotofficeProyectoWhereInput = {
     finalDueDate: { lt: new Date(`${hoy}T00:00:00.000Z`) },
     suspendedAt: null,
+    revisarDesde: null,
     NOT: { id: { in: ids } },
   };
   if (c.filtros.vencidos === "si") and.push(vencido);
@@ -182,7 +189,7 @@ async function completar(workspaceId: string, filas: FilaBase[]): Promise<FilaPr
   return filas.map((f) => {
     const r = recorridoDe.get(f.id);
     const cerrado = r ? r.closedAt !== null : false;
-    const estado: EstadoProyecto = f.suspendedAt !== null ? "SUSPENDIDO" : cerrado ? "CERRADO" : "EN_CURSO";
+    const estado: EstadoProyecto = f.revisarDesde !== null ? "PARA_REVISAR" : f.suspendedAt !== null ? "SUSPENDIDO" : cerrado ? "CERRADO" : "EN_CURSO";
     const stageId = r?.stageId as string | null | undefined;
     const planDeEtapa = stageId ? (plan.get(`${f.id}:${stageId}`) ?? null) : null;
     return {
@@ -191,6 +198,7 @@ async function completar(workspaceId: string, filas: FilaBase[]): Promise<FilaPr
       nombre: f.name,
       clientId: f.clientId,
       contacto: nombreDeContacto(cliente.get(f.clientId) as Parameters<typeof nombreDeContacto>[0]),
+      flujo: f.circuit.name,
       responsable: f.ownerUserId !== null ? (usuario.get(f.ownerUserId) ?? null) : null,
       etapa: stageId ? (etapa.get(stageId) ?? null) : null,
       finalDueDate: fechaValida(f.finalDueDate),
@@ -239,6 +247,7 @@ export const listadoProyectos: DefinicionListado<FilaProyecto> = {
       ),
       secundaria: true,
     },
+    { clave: "flujo", titulo: "Flujo", celda: (f) => f.flujo, secundaria: true },
     { clave: "responsable", titulo: "Responsable", celda: (f) => f.responsable ?? "—", secundaria: true },
     { clave: "etapa", titulo: "Etapa", celda: (f) => f.etapa ?? "—" },
     { clave: "vence", titulo: "Fecha final", orden: "vence", celda: (f) => fecha(f.finalDueDate) },
@@ -256,6 +265,7 @@ export const listadoProyectos: DefinicionListado<FilaProyecto> = {
   ],
   filtros: [
     // La clave es `circuito` (no `flujo`) para que el "Modo lista" del tablero llegue ya filtrado.
+    { tipo: "opcion", clave: "grupo", etiqueta: "Grupo", opciones: OPCIONES_GRUPO },
     { tipo: "relacion", clave: "circuito", etiqueta: "Flujo" },
     { tipo: "relacion", clave: "etapa", etiqueta: "Etapa" },
     { tipo: "relacion", clave: "responsable", etiqueta: "Responsable" },
@@ -326,6 +336,7 @@ export const listadoProyectos: DefinicionListado<FilaProyecto> = {
       { titulo: "N°", tipo: "texto", valor: (f) => f.numero },
       { titulo: "Proyecto", tipo: "texto", valor: (f) => f.nombre },
       { titulo: "Contacto", tipo: "texto", valor: (f) => f.contacto },
+      { titulo: "Flujo", tipo: "texto", valor: (f) => f.flujo },
       { titulo: "Responsable", tipo: "texto", valor: (f) => f.responsable },
       { titulo: "Etapa", tipo: "texto", valor: (f) => f.etapa },
       { titulo: "Fecha final", tipo: "texto", valor: (f) => fecha(f.finalDueDate) },

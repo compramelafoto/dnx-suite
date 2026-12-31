@@ -127,7 +127,7 @@ describe("buildApproval", () => {
     const r = buildApproval(base);
     expect(r.applicationUpdate.status).toBe("APROBADA_IMPAGA");
     const dias = Math.round(
-      (r.applicationUpdate.expiresAt.getTime() - base.now.getTime()) / 86_400_000,
+      (r.applicationUpdate.expiresAt!.getTime() - base.now.getTime()) / 86_400_000,
     );
     expect(dias).toBe(30);
   });
@@ -205,5 +205,47 @@ describe("presencia profesional", () => {
     const m = buildApproval(conRedes).member;
     m.specialties.push("OTRO");
     expect(conRedes.application.specialties).toEqual(["SOCIAL", "CASAMIENTOS"]);
+  });
+});
+
+/**
+ * Una institución gratuita (Foto Positiva: voluntarios, sin cuota y sin Mercado Pago).
+ * Aprobar no puede generar cargos ni dejar a la persona esperando un pago que no existe.
+ */
+describe("buildApproval en una institución que no cobra cuota", () => {
+  const gratis = { ...base, sinCuota: true, referenceAmount: null, feeValueId: null };
+
+  it("no genera ningún cargo", () => {
+    const r = buildApproval(gratis);
+    expect(r.charges).toEqual([]);
+    expect(r.totalArs.toFixed(2)).toBe("0.00");
+  });
+
+  it("la solicitud queda COMPLETADA y sin vencimiento: no hay nada que pagar", () => {
+    const r = buildApproval(gratis);
+    expect(r.applicationUpdate.status).toBe("COMPLETADA");
+    expect(r.applicationUpdate.expiresAt).toBeNull();
+  });
+
+  it("no exige valor de cuota, que es justamente lo que una institución gratuita no tiene", () => {
+    expect(() => buildApproval(gratis)).not.toThrow();
+  });
+
+  it("tampoco cobra la credencial impresa: no hay valor de referencia con el que cobrarla", () => {
+    const r = buildApproval({
+      ...gratis,
+      application: { ...solicitud, wantsPrintedCard: true },
+    });
+    expect(r.charges).toEqual([]);
+  });
+
+  it("el socio se crea igual, con número y con todos sus datos", () => {
+    const m = buildApproval(gratis).member;
+    expect(m.memberNumber).toBe("734");
+    expect(m.email).toBe("ana@test.com");
+  });
+
+  it("si cobra cuota, sigue exigiendo el valor como siempre", () => {
+    expect(() => buildApproval({ ...base, referenceAmount: null })).toThrow(ApprovalError);
   });
 });

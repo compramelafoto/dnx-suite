@@ -4,12 +4,12 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { prisma, Prisma } from "@repo/db";
 import { decimalArsToMinor, minorToDecimalString, parseArsToMinor } from "@/lib/membership/money";
+import { activarProducto, guardarProducto } from "@/lib/sales/guardar-producto";
 import { parseProductForm } from "@/lib/sales/product-form";
 import { parseInsumoForm, type InsumoFormValues } from "@/lib/stock/insumo-form";
-import { guardarInsumo, validarCambioDeTipo } from "@/lib/stock/insumo-guardas";
 import { parseCategoryForm } from "@/lib/sales/category-form";
-import { findGlobalByBarcode, upsertGlobalProduct } from "@/lib/sales/global-catalog";
-import { globalFieldsFromProduct, prefillFromGlobal, type ProductPrefill } from "@/lib/sales/global-catalog-fields";
+import { findGlobalByBarcode } from "@/lib/sales/global-catalog";
+import { prefillFromGlobal, type ProductPrefill } from "@/lib/sales/global-catalog-fields";
 import { requireSalesAdmin, requireSalesStaff } from "@/lib/sales/access";
 import { findProductByCode, listProducts, type ProductByCode, type ProductRow } from "@/lib/sales/repository";
 import { MENSAJE_INSUMO_NO_SE_VENDE, esVendible } from "@/lib/sales/vendible";
@@ -34,7 +34,6 @@ import { lockStockRows } from "@/lib/sales/stock-lock";
 import { asegurarKodak305, entradaEnUnidades } from "@/lib/stock/kodak305";
 import { proponerEmbalaje } from "@/lib/stock/consumo-servidor";
 import { EmbalajeInvalido, envoltoriosActivos, type EmbalajeElegido } from "@/lib/stock/embalaje-servidor";
-import { calibrarMargenPct, margenValido } from "@/lib/precios-proveedor/margen";
 
 const CATALOGO = "/ventas/catalogo";
 const STOCK = "/ventas/stock";
@@ -68,119 +67,8 @@ export async function saveProductAction(formData: FormData): Promise<void> {
     insumo = parsedInsumo.values;
   }
 
-  if (productId) {
-    // El `where` de un update tiene que ser único, así que el workspace no puede viajar ahí.
-    const propio = await prisma.product.count({ where: { id: productId, workspaceId: workspace.id } });
-    if (propio === 0) redirect(`${CATALOGO}?error=${encodeURIComponent("Ese producto no existe.")}`);
-  }
-
-  // `ProductCategory` no tiene ninguna restricción que ate la categoría al workspace del
-  // producto: sin este control, un `categoryId` de OTRO negocio se guarda sin problema, y
-  // como `listProducts`/`getProduct` traen `category: { select: { name: true } }`, el nombre
-  // de esa categoría ajena queda visible en la lista y en la ficha de este negocio. Vacío es
-  // válido (un producto puede no tener categoría); lo que se rechaza es la categoría que
-  // existe pero es de otro workspace.
-  if (v.categoryId) {
-    const propia = await prisma.productCategory.count({
-      where: { id: v.categoryId, workspaceId: workspace.id },
-    });
-    if (propia === 0) redirect(`${destinoError}?error=${encodeURIComponent("Esa categoría no existe.")}`);
-  }
-
-  // Mismo control que la categoría: un proveedor de otro negocio no se puede colgar acá.
-  if (v.preferredProveedorId) {
-    const propio = await prisma.fotofficeProveedor.count({ where: { id: v.preferredProveedorId, workspaceId: workspace.id } });
-    if (propio === 0) redirect(`${destinoError}?error=${encodeURIComponent("Ese proveedor no existe.")}`);
-  }
-
-  // Con margen guardado (Ventas → Costos y márgenes), la ficha manda precio y costo y el margen
-  // los sigue: cambiar el precio a mano es recalibrar ese producto (spec de listas, §14).
-  let marginPct: string | undefined;
-  if (productId) {
-    const previo = await prisma.product.findFirst({ where: { id: productId, workspaceId: workspace.id }, select: { marginPct: true } });
-    const calibrado = previo?.marginPct != null ? calibrarMargenPct(v.priceMinor, v.costMinor) : null;
-    if (calibrado !== null && !margenValido(calibrado)) {
-      redirect(`${destinoError}?error=${encodeURIComponent(`Con ese precio y ese costo el margen daría ${calibrado} %: revisá el costo.`)}`);
-    }
-    if (calibrado !== null) marginPct = calibrado.toFixed(2);
-  }
-
-  // La base guarda `Decimal(12,2)`; el formulario trabaja en centavos enteros. `priceMinor`
-  // y `costMinor` no son columnas de `Product` —lo son `priceArs` y `costArs`— así que no se
-  // puede volcar `v` entero en el `data` de Prisma sin antes convertirlos.
-  const { priceMinor, costMinor, ...camposProducto } = v;
-  const datosProducto = {
-    ...camposProducto,
-    priceArs: minorToDecimalString(priceMinor),
-    costArs: costMinor === null ? null : minorToDecimalString(costMinor),
-    ...(marginPct !== undefined ? { marginPct } : {}),
-  };
-
-  try {
-    // Todo en UNA transacción: el producto, su ficha del catálogo maestro (si trae código de
-    // barras) y su ficha de insumo. Un producto que pasa a ser INSUMO no puede quedar sin
-    // `FotofficeInsumo` (el consumo y el stock la leen), ni al revés.
-    const errorDeTipo = await prisma.$transaction(async (tx) => {
-      let kindAnterior: string | null = null;
-      if (productId) {
-        const actual = await tx.product.findFirst({
-          where: { id: productId, workspaceId: workspace.id },
-          select: { kind: true },
-        });
-        kindAnterior = actual?.kind ?? null;
-        const bloqueo = await validarCambioDeTipo(tx, {
-          workspaceId: workspace.id,
-          productId,
-          kindAnterior,
-          kindNuevo: v.kind,
-        });
-        if (bloqueo) return bloqueo;
-      }
-
-      let data: typeof datosProducto & { globalProductId: string | null };
-      if (v.barcode) {
-        const global = await upsertGlobalProduct(tx, {
-          barcode: v.barcode,
-          ...globalFieldsFromProduct(v),
-          workspaceId: workspace.id,
-          userId: user.id,
-        });
-        data = { ...datosProducto, globalProductId: global.id };
-      } else {
-        // Sin código de barras no hay catálogo maestro que tocar. Si el producto tenía uno
-        // antes y se lo borraron acá, `globalProductId` se limpia: no tiene sentido dejar
-        // colgada la referencia a una ficha que este producto ya no reclama.
-        data = { ...datosProducto, globalProductId: null };
-      }
-
-      let guardadoId: string;
-      if (productId) {
-        await tx.product.update({ where: { id: productId }, data });
-        guardadoId = productId;
-      } else {
-        const creado = await tx.product.create({
-          data: { ...data, workspaceId: workspace.id, createdByUserId: user.id },
-          select: { id: true },
-        });
-        guardadoId = creado.id;
-      }
-
-      // Si el producto deja de ser insumo, su ficha queda (inofensiva) y la pantalla no la muestra.
-      if (insumo) {
-        await guardarInsumo(tx, { workspaceId: workspace.id, productId: guardadoId, values: insumo });
-      }
-      return null;
-    });
-    if (errorDeTipo) redirect(`${destinoError}?error=${encodeURIComponent(errorDeTipo)}`);
-  } catch (e) {
-    // P2002 = choque con un índice único. El único índice único de `Product` que un
-    // formulario puede disparar es `[workspaceId, sku]`: el mensaje crudo de Prisma no le
-    // dice nada a quien está cargando el producto.
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      redirect(`${destinoError}?error=${encodeURIComponent("Ya tenés un producto con ese código.")}`);
-    }
-    throw e;
-  }
+  const r = await guardarProducto({ workspaceId: workspace.id, userId: user.id }, productId, v, insumo);
+  if (!r.ok) redirect(`${r.noExiste ? CATALOGO : destinoError}?error=${encodeURIComponent(r.error)}`);
 
   revalidatePath(CATALOGO);
   redirect(productId ? `${CATALOGO}/${productId}?ok=1` : `${CATALOGO}?ok=1`);
@@ -198,10 +86,7 @@ export async function toggleProductActiveAction(formData: FormData): Promise<voi
   const productId = String(formData.get("productId") ?? "").trim();
   const activar = formData.get("active") === "on";
 
-  await prisma.product.updateMany({
-    where: { id: productId, workspaceId: workspace.id },
-    data: { isActive: activar },
-  });
+  await activarProducto(workspace.id, productId, activar);
 
   revalidatePath(CATALOGO);
   revalidatePath(`${CATALOGO}/${productId}`);
@@ -704,7 +589,7 @@ async function resolverDestinoDeStock(
 
   const variantId = String(formData.get("variantId") ?? "").trim() || null;
   if (variantId === null) {
-    if (producto.variants.length > 0) return { ok: false, error: "Elegí el talle." };
+    if (producto.variants.length > 0) return { ok: false, error: "Elegí la opción." };
     return { ok: true, variantId: null, currentQty: producto.stockQty };
   }
 
@@ -712,6 +597,6 @@ async function resolverDestinoDeStock(
     where: { id: variantId, productId, workspaceId },
     select: { id: true, stockQty: true },
   });
-  if (!talle) return { ok: false, error: "Ese talle no existe." };
+  if (!talle) return { ok: false, error: "Esa opción no existe." };
   return { ok: true, variantId: talle.id, currentQty: talle.stockQty };
 }

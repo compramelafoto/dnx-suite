@@ -28,6 +28,11 @@ export type AlbumSalesReadinessInput = {
    * Si es `undefined`, no se exige en contextos sin catálogo (p. ej. listado).
    */
   hasActivePrintProducts?: boolean;
+  /**
+   * Moneda del álbum. En otra que pesos (fotógrafo de otro país) las impresas no usan
+   * laboratorio ni margen de CLF: alcanza con que tenga productos propios cargados.
+   */
+  currency?: string | null;
 };
 
 export type AlbumSalesReadinessResult = {
@@ -107,6 +112,10 @@ export function isAlbumDigitalSalesReady(
 export function isAlbumPrintsSalesReady(input: AlbumSalesReadinessInput): boolean {
   const enablePrinted = boolOrDefault(input.enablePrintedPhotos, true);
   if (!enablePrinted) return true;
+
+  if (input.currency && input.currency.trim() !== "" && input.currency !== "ARS") {
+    return input.hasActivePrintProducts !== false;
+  }
 
   const margin = input.albumProfitMarginPercent;
   if (margin == null || !Number.isFinite(Number(margin))) {

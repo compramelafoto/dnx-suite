@@ -63,8 +63,8 @@ export async function resolverFuente(workspaceId: string, slug: string, tipo: Fu
 }
 
 /**
- * Enlace de la galería del cliente: se imprimen sólo las FOTOS (no videos) cuyo original puede bajar
- * (`idsImprimibles`, la misma regla que las descargas). Sin ninguna → null. La miniatura es una URL firmada
+ * Enlace de la galería del cliente: se imprimen sólo las FOTOS (no videos) que la galería deja imprimir
+ * (`idsImprimibles`: cualquier foto si la galería lo permite; si no, las que el cliente puede bajar). Sin ninguna → null. La miniatura es una URL firmada
  * (vence), así que se arma en cada pedido de la página.
  */
 async function fuenteGaleria(workspaceId: string, token: unknown): Promise<Fuente | null> {

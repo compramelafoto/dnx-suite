@@ -12,6 +12,10 @@ const ARCHIVO: Record<TipoObjeto, string> = { original: "original", vista: "vist
 /** Un id (cuid, uuid o "ws-1" en las pruebas): sin barras, puntos ni nada raro. */
 const ID = "[A-Za-z0-9_-]{1,100}";
 const CLAVE_VALIDA = new RegExp(`^galerias/(${ID})/(${ID})/(${ID})/(original|vista\\.jpg|mini\\.jpg)$`);
+// Portada subida aparte y música: viven en `portada/` y `musica/` de la galería (no son fotos).
+const CLAVE_PORTADA = new RegExp(`^galerias/(${ID})/(${ID})/portada/(${ID})\\.jpg$`);
+const CLAVE_PORTADA_ORIGINAL = new RegExp(`^galerias/(${ID})/(${ID})/portada/(${ID})-original$`);
+const CLAVE_MUSICA = new RegExp(`^galerias/(${ID})/(${ID})/musica/(${ID})\\.mp3$`);
 const PREFIJO_VALIDO = new RegExp(`^galerias/(${ID})/(${ID})/$`);
 
 function idValido(v: unknown): v is string {
@@ -46,20 +50,44 @@ export function clavesDeFoto(workspaceId: string, galeriaId: string, fotoId: str
   };
 }
 
+/** Portada procesada (JPEG): `galerias/<ws>/<galeria>/portada/<id>.jpg`. */
+export function claveDePortada(workspaceId: string, galeriaId: string, id: string): string {
+  exigir(workspaceId, galeriaId, id);
+  return `galerias/${workspaceId}/${galeriaId}/portada/${id}.jpg`;
+}
+
+/** Archivo temporal de la subida de una portada: se procesa y se borra, nunca se sirve. */
+export function claveDePortadaOriginal(workspaceId: string, galeriaId: string, id: string): string {
+  exigir(workspaceId, galeriaId, id);
+  return `galerias/${workspaceId}/${galeriaId}/portada/${id}-original`;
+}
+
+/** Música de la presentación (MP3): `galerias/<ws>/<galeria>/musica/<id>.mp3`. */
+export function claveDeMusica(workspaceId: string, galeriaId: string, id: string): string {
+  exigir(workspaceId, galeriaId, id);
+  return `galerias/${workspaceId}/${galeriaId}/musica/${id}.mp3`;
+}
+
 /** Defensa extra: ¿tiene la forma de una clave de galería? */
 export function esClaveDeGaleria(clave: unknown): clave is string {
-  return typeof clave === "string" && CLAVE_VALIDA.test(clave);
+  return analizarClave(clave) !== null;
 }
 
 export function esPrefijoDeGaleria(prefijo: unknown): prefijo is string {
   return typeof prefijo === "string" && PREFIJO_VALIDO.test(prefijo);
 }
 
-export type ClaveAnalizada = { workspaceId: string; galeriaId: string; fotoId: string; tipo: TipoObjeto };
+/** Además de los de una foto: la portada procesada, su temporal de subida (nunca legible) y la música. En esas, `fotoId` es el id del archivo. */
+export type TipoClave = TipoObjeto | "portada" | "portada-original" | "musica";
+export type ClaveAnalizada = { workspaceId: string; galeriaId: string; fotoId: string; tipo: TipoClave };
 
 /** Las partes de una clave válida, o null. */
 export function analizarClave(clave: unknown): ClaveAnalizada | null {
   if (typeof clave !== "string") return null;
+  for (const [re, tipo] of [[CLAVE_PORTADA, "portada"], [CLAVE_PORTADA_ORIGINAL, "portada-original"], [CLAVE_MUSICA, "musica"]] as const) {
+    const x = re.exec(clave);
+    if (x) return { workspaceId: x[1], galeriaId: x[2], fotoId: x[3], tipo };
+  }
   const m = CLAVE_VALIDA.exec(clave);
   if (!m) return null;
   const tipo = (Object.keys(ARCHIVO) as TipoObjeto[]).find((t) => ARCHIVO[t] === m[4]);

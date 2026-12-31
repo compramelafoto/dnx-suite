@@ -38,7 +38,7 @@ function fetchEspia(llamadas: Llamada[], respuestas: string[]): typeof fetch {
 test("el carrusel crea un hijo por foto y un padre con caption y colaboradores", async () => {
   const llamadas: Llamada[] = [];
   const provider = createInstagramPublishProvider({
-    fetchImpl: fetchEspia(llamadas, ["hijo1", "hijo2", "hijo3", "padre", "post"]),
+    fetchImpl: fetchEspia(llamadas, ["hijo1", "hijo2", "hijo3", "padre", "estado", "post"]),
   });
 
   const r = await provider.publish({
@@ -71,8 +71,9 @@ test("el carrusel crea un hijo por foto y un padre con caption y colaboradores",
   assert.equal(padre.body.caption, "Las fotos ya están en compramelafoto.com");
   assert.deepEqual(JSON.parse(padre.body.collaborators!), ["fotografo", "organizador"]);
 
-  const publicar = llamadas[4]!;
-  assert.ok(publicar.url.includes("/media_publish"));
+  // Entre crear el padre y publicarlo se consulta su estado (ver «espera a que Meta…»).
+  assert.ok(llamadas[4]!.url.includes("/padre?fields=status_code"));
+  const publicar = llamadas.find((l) => l.url.includes("/media_publish"))!;
   assert.equal(publicar.body.creation_id, "padre");
 });
 
@@ -96,6 +97,218 @@ test("la historia va sin caption y sin colaboradores", async () => {
   assert.equal(contenedor.body.media_type, "STORIES");
   assert.equal(contenedor.body.caption, undefined);
   assert.equal(contenedor.body.collaborators, undefined);
+});
+
+test("la historia etiqueta al fotógrafo con user_tags, sin coordenadas", async () => {
+  const llamadas: Llamada[] = [];
+  const provider = createInstagramPublishProvider({
+    fetchImpl: fetchEspia(llamadas, ["cont", "post"]),
+  });
+
+  await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    userTags: ["fotografo"],
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+
+  assert.equal(llamadas[0]!.body.media_type, "STORIES");
+  assert.deepEqual(JSON.parse(llamadas[0]!.body.user_tags!), [{ username: "fotografo" }]);
+});
+
+test("si Meta rechaza la etiqueta, la historia sale igual sin etiqueta", async () => {
+  const llamadas: Llamada[] = [];
+  let n = 0;
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const body = Object.fromEntries(
+      new URLSearchParams(typeof init?.body === "string" ? init.body : ""),
+    ) as Record<string, string>;
+    llamadas.push({ url: String(input), body });
+    n++;
+    if (body.user_tags?.includes("no_existe")) {
+      return new Response(
+        JSON.stringify({ error: { message: "Invalid user_tags: user not found", code: 100 } }),
+        { status: 400 },
+      );
+    }
+    return new Response(JSON.stringify({ id: `id${n}`, permalink: "https://ig.test/s/1/" }), {
+      status: 200,
+    });
+  }) as unknown as typeof fetch;
+  const provider = createInstagramPublishProvider({ fetchImpl });
+
+  const r = await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    userTags: ["no_existe"],
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+
+  assert.equal(r.ok, true);
+  const creaciones = llamadas.filter((l) => l.url.endsWith("/media"));
+  assert.equal(creaciones.at(-1)!.body.user_tags, undefined);
+  assert.deepEqual((r.providerRawSanitized as { droppedUserTags?: string[] }).droppedUserTags, [
+    "no_existe",
+  ]);
+});
+
+test("si una etiqueta extra falla, la historia sale con la del fotógrafo", async () => {
+  const llamadas: Llamada[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const body = Object.fromEntries(
+      new URLSearchParams(typeof init?.body === "string" ? init.body : ""),
+    ) as Record<string, string>;
+    llamadas.push({ url: String(input), body });
+    if (body.user_tags && JSON.parse(body.user_tags).length > 1) {
+      return new Response(JSON.stringify({ error: { message: "Invalid user_tags", code: 100 } }), {
+        status: 400,
+      });
+    }
+    return new Response(JSON.stringify({ id: `id${llamadas.length}` }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const provider = createInstagramPublishProvider({ fetchImpl });
+
+  const r = await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    userTags: ["fotografo", "cuenta_privada"],
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+
+  assert.equal(r.ok, true);
+  assert.deepEqual(JSON.parse(llamadas[1]!.body.user_tags!), [{ username: "fotografo" }]);
+  assert.deepEqual((r.providerRawSanitized as { droppedUserTags?: string[] }).droppedUserTags, [
+    "cuenta_privada",
+  ]);
+});
+
+test("con 20 etiquetas y dos cuentas malas, saca solo esas dos", async () => {
+  const malas = new Set(["mala_7", "mala_15"]);
+  const etiquetas = ["fotografo", ...Array.from({ length: 19 }, (_, i) => (i + 1 === 7 || i + 1 === 15 ? `mala_${i + 1}` : `cuenta_${i + 1}`))];
+  const llamadas: Llamada[] = [];
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const body = Object.fromEntries(
+      new URLSearchParams(typeof init?.body === "string" ? init.body : ""),
+    ) as Record<string, string>;
+    llamadas.push({ url: String(input), body });
+    const lista: Array<{ username: string }> = body.user_tags ? JSON.parse(body.user_tags) : [];
+    if (lista.some((t) => malas.has(t.username))) {
+      return new Response(JSON.stringify({ error: { message: "Invalid user_tags", code: 100 } }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ id: `id${llamadas.length}` }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const provider = createInstagramPublishProvider({ fetchImpl });
+
+  const r = await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    userTags: etiquetas,
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+
+  assert.equal(r.ok, true);
+  assert.deepEqual(
+    [...((r.providerRawSanitized as { droppedUserTags?: string[] }).droppedUserTags ?? [])].sort(),
+    ["mala_15", "mala_7"],
+  );
+  // El contenedor que se publica lleva a las otras 18, fotógrafo incluido.
+  const publicar = llamadas.find((l) => l.url.includes("media_publish"))!;
+  const creado = llamadas.find((l) => l.body.user_tags && `id${llamadas.indexOf(l) + 1}` === publicar.body.creation_id)!;
+  const usadas = (JSON.parse(creado.body.user_tags!) as Array<{ username: string }>).map((t) => t.username);
+  assert.equal(usadas.length, 18);
+  assert.ok(usadas.includes("fotografo"));
+  assert.ok(llamadas.length <= 32, `demasiados pedidos: ${llamadas.length}`);
+});
+
+test("si la cuenta del fotógrafo es la mala, etiqueta igual al resto", async () => {
+  const fetchImpl = (async (_input: string | URL, init?: RequestInit) => {
+    const body = Object.fromEntries(
+      new URLSearchParams(typeof init?.body === "string" ? init.body : ""),
+    ) as Record<string, string>;
+    const lista: Array<{ username: string }> = body.user_tags ? JSON.parse(body.user_tags) : [];
+    if (lista.some((t) => t.username === "fotografo_privado")) {
+      return new Response(JSON.stringify({ error: { message: "Invalid user_tags", code: 100 } }), { status: 400 });
+    }
+    return new Response(JSON.stringify({ id: "ok" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const provider = createInstagramPublishProvider({ fetchImpl });
+  const r = await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    userTags: ["fotografo_privado", "club", "sponsor"],
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+  assert.deepEqual((r.providerRawSanitized as { droppedUserTags?: string[] }).droppedUserTags, ["fotografo_privado"]);
+});
+
+test("espera a que Meta termine de procesar la imagen antes de publicar", async () => {
+  const llamadas: string[] = [];
+  let consultas = 0;
+  const fetchImpl = (async (input: string | URL, init?: RequestInit) => {
+    const url = String(input);
+    llamadas.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
+    if (url.includes("fields=status_code")) {
+      consultas++;
+      return new Response(JSON.stringify({ status_code: consultas < 3 ? "IN_PROGRESS" : "FINISHED" }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: url.includes("media_publish") ? "post1" : "cont1" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const esperas: number[] = [];
+  const provider = createInstagramPublishProvider({ fetchImpl, sleepImpl: async (ms) => void esperas.push(ms) });
+
+  const r = await provider.publish({
+    account: cuenta,
+    accessToken: "t",
+    caption: "",
+    format: "STORY",
+    assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+    dryRun: false,
+  });
+
+  assert.equal(r.ok, true);
+  assert.equal(consultas, 3);
+  assert.equal(esperas.length, 2);
+  // Publica recién después de que el contenedor dijo FINISHED.
+  const iPublicar = llamadas.findIndex((l) => l.includes("media_publish"));
+  const iUltimaConsulta = llamadas.map((l, i) => (l.startsWith("GET /v21.0/cont1") ? i : -1)).filter((i) => i >= 0).pop()!;
+  assert.ok(iPublicar > iUltimaConsulta);
+});
+
+test("si Meta no puede procesar la imagen, no publica y se reintenta", async () => {
+  const fetchImpl = (async (input: string | URL) => {
+    const url = String(input);
+    if (url.includes("fields=status_code")) return new Response(JSON.stringify({ status_code: "ERROR" }), { status: 200 });
+    if (url.includes("media_publish")) throw new Error("no debería publicar");
+    return new Response(JSON.stringify({ id: "cont1" }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const provider = createInstagramPublishProvider({ fetchImpl, sleepImpl: async () => {} });
+  await assert.rejects(
+    () =>
+      provider.publish({
+        account: cuenta,
+        accessToken: "t",
+        caption: "",
+        format: "STORY",
+        assets: [{ assetId: "1", kind: "IMAGE", publicUrl: "https://cdn.test/s.jpg" }],
+        dryRun: false,
+      }),
+    (e: unknown) => (e as { code?: string; retryable?: boolean }).code === "CONTAINER_FAILED" && (e as { retryable?: boolean }).retryable === true,
+  );
 });
 
 test("un carrusel necesita al menos dos fotos", async () => {

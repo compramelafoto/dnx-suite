@@ -1,41 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import crypto from "crypto";
+import { verifyFacePhotosToken } from "@/lib/face-matching/face-photos-token";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/**
- * Verifica el token de fotos filtradas por rostro
- * Token: fotos:interestId:albumId:expiresAt:signature
- */
-function verifyFacePhotosToken(token: string): { interestId: number; albumId: number } | null {
-  try {
-    const decoded = Buffer.from(token, "base64url").toString("utf-8");
-    const parts = decoded.split(":");
-    if (parts.length !== 5 || parts[0] !== "fotos") return null;
-
-    const [, interestIdStr, albumIdStr, expiresAtStr, signature] = parts;
-    if (!interestIdStr || !albumIdStr || !expiresAtStr || !signature) return null;
-    const interestId = parseInt(interestIdStr, 10);
-    const albumId = parseInt(albumIdStr, 10);
-    const expiresAt = parseInt(expiresAtStr, 10);
-
-    if (!Number.isFinite(interestId) || !Number.isFinite(albumId) || !Number.isFinite(expiresAt)) {
-      return null;
-    }
-    if (Date.now() > expiresAt) return null;
-
-    const secret = process.env.BIOMETRIC_DELETION_SECRET || process.env.CRON_SECRET || "default-secret-change-in-production";
-    const payload = `fotos:${interestId}:${albumId}:${expiresAt}`;
-    const expectedSig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
-    if (signature !== expectedSig) return null;
-
-    return { interestId, albumId };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * GET /api/a/my-face-photos?t=TOKEN

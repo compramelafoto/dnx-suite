@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { isDarkColor, readableTextOn } from "@/lib/website/site-theme";
 import type { OpcionPublica } from "@/lib/presupuestos/opciones-pago";
 import type { VistaPublica } from "@/lib/presupuestos/vista-publica";
+import { TEXTO_OPCION_ECONOMICA } from "@/lib/presupuestos/opcion-economica";
 import { totalDeAlternativa } from "./tarjeta-alternativa";
 
 /**
@@ -62,7 +63,7 @@ function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode })
   );
 }
 
-export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
+export function PortadaPresupuesto({ vista, hrefEconomica = null }: { vista: VistaPublica; /** La página del paquete con QR; null si no corresponde ofrecerlo. */ hrefEconomica?: string | null }) {
   const opciones = vista.alternativas.length;
   const activo = vista.estado === "ACTIVO";
   const ficha = vista.ficha;
@@ -79,10 +80,10 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
   ].filter((m): m is string => m !== null);
 
   const titulo = !activo
-    ? ficha?.nombrePila ? `${ficha.nombrePila}, este es tu presupuesto` : "Tu presupuesto"
+    ? ficha?.nombrePila ? `${ficha.nombrePila}, esta es tu cotización` : "Tu cotización"
     : opciones > 1
       ? ficha?.nombrePila ? `${ficha.nombrePila}, elegí tu propuesta` : "Elegí tu propuesta"
-      : ficha?.nombrePila ? `${ficha.nombrePila}, tu presupuesto está listo` : "Tu presupuesto está listo";
+      : ficha?.nombrePila ? `${ficha.nombrePila}, tu cotización está lista` : "Tu cotización está lista";
   const bajada = !activo
     ? null
     : opciones > 1
@@ -98,7 +99,7 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
   ].filter(Boolean);
 
   return (
-    <section className="no-imprimir relative overflow-hidden bg-[var(--presupuesto-portada,#0b1220)] text-white">
+    <section data-fondo-bajo-encabezado="" data-primer-bloque="" className="no-imprimir relative overflow-hidden bg-[var(--presupuesto-portada,#0b1220)] text-white">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 opacity-40"
@@ -106,7 +107,7 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
       />
       <div className="relative mx-auto max-w-6xl px-4 pb-12 pt-28 md:px-8 md:pb-16 md:pt-36">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-white/70">
-          Presupuesto{vista.numero ? ` N° ${vista.numero}` : ""} · Versión {vista.version}
+          Cotización{vista.numero ? ` N° ${vista.numero}` : ""} · Versión {vista.version}
         </p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight md:text-5xl">{titulo}</h1>
         {bajada ? <p className="mt-4 max-w-2xl text-base text-white/80 md:text-lg">{bajada}</p> : null}
@@ -116,7 +117,7 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
           <div className="rounded-2xl bg-white/[0.06] p-5 ring-1 ring-white/15 backdrop-blur-sm md:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">{ficha?.cliente ? "Preparado para" : "Tu presupuesto"}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/55">{ficha?.cliente ? "Preparado para" : "Tu cotización"}</p>
                 {ficha?.cliente ? <p className="mt-1 text-xl font-semibold md:text-2xl">{ficha.cliente}</p> : null}
               </div>
               {ficha?.faltan ? (
@@ -180,6 +181,15 @@ export function PortadaPresupuesto({ vista }: { vista: VistaPublica }) {
               </li>
             ))}
           </ol>
+        ) : null}
+
+        {hrefEconomica ? (
+          <a
+            href={hrefEconomica}
+            className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-5 py-3.5 text-center text-base font-semibold text-slate-900 transition-opacity hover:opacity-90 sm:inline-flex sm:w-auto"
+          >
+            {TEXTO_OPCION_ECONOMICA} <span aria-hidden>→</span>
+          </a>
         ) : null}
       </div>
     </section>

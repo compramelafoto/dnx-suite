@@ -59,10 +59,12 @@ jobs:
           FONTCONFIG_FILE="$RUNNER_TEMP/fonts.conf" pnpm --filter @repo/media-composition test
 
       # Los 4 GB que Node usa por defecto no alcanzan para este repo.
+      # El 16/12/2026 (planificación docente, seis tablas nuevas en el esquema compartido) pasó
+      # los 8 GB y murió por memoria dos veces seguidas, igual que FOTOFFICE el 01/11: 12 GB.
       - name: Chequear tipos
         run: pnpm --filter compramelafoto typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
 
       # Clickatón está en la misma situación: su build en Vercel también se
       # quedaba sin memoria en el paso de tipos, así que se apagó allá
@@ -76,10 +78,12 @@ jobs:
       # tipos (PR #368) y se apagó allá (`typescript.ignoreBuildErrors` en su next.config.ts).
       # Sus pruebas incluyen archivos de test en el chequeo de tipos (`tsconfig` toma `**/*.ts`):
       # un error en un test frena el merge igual que uno en una pantalla.
+      # El 01/11/2026 (sorteos en vivo, cinco tablas nuevas) el chequeo pasó los 8 GB y murió por
+      # memoria dos veces seguidas. El runner tiene 16 GB: se le da más al único paso que lo necesita.
       - name: Chequear tipos de FOTOFFICE
         run: pnpm --filter fotoffice typecheck
         env:
-          NODE_OPTIONS: --max-old-space-size=8192
+          NODE_OPTIONS: --max-old-space-size=12288
 
       # FotoRank, lo mismo: el 09-10/10/2026 casi todos sus deploys de producción murieron
       # por memoria en el paso de tipos y se apagó allá (`typescript.ignoreBuildErrors`).
@@ -90,6 +94,20 @@ jobs:
 
       - name: Pruebas de FOTOFFICE
         run: pnpm --filter fotoffice test
+
+      - name: Pruebas del portal de equipos
+        run: pnpm --filter equipos test
+
+      # SubiLaFoto no tenía ningún control hasta el 26/11/2026, y su build sólo corre al
+      # publicar en producción: un error de tipos se descubría con la app caída. Así se
+      # coló que ninguna compra llegara a Mercado Pago (PR 1199).
+      - name: Chequear tipos de SubiLaFoto
+        run: pnpm --filter subilafoto check-types
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+
+      - name: Pruebas de SubiLaFoto
+        run: pnpm --filter subilafoto test
 
       - name: Pruebas de las reglas de Muestras
         run: pnpm --filter @repo/muestras test
@@ -143,6 +161,11 @@ jobs:
       - name: Pruebas de la cola del visor del jurado
         run: pnpm --filter fotorank test:jury-visor
 
+      # El Excel de participantes que descarga el organizador: estados en
+      # castellano, hora argentina y sin columnas que nadie completó.
+      - name: Pruebas del listado de participantes
+        run: pnpm --filter fotorank test:listado-participantes
+
       # Poner, cambiar, sacar y deshacer notas. Codifican el defecto que
       # apareció calificando: una nota cae en el criterio que se nombra, nunca
       # en "el que estaba seleccionado".
@@ -188,8 +211,46 @@ jobs:
       - name: Pruebas de los frenos de gasto en Amazon
         run: pnpm --filter compramelafoto test:aws-costos
 
+      - name: Pruebas de las visitas del álbum
+        run: pnpm --filter compramelafoto test:visitas-album
+
+      - name: Pruebas de la bandeja de correos recibidos
+        run: pnpm --filter compramelafoto test:correos-recibidos
+
       - name: Pruebas del embudo de pedidos escolares
         run: pnpm --filter compramelafoto test:embudo-escolar
+
+      # El ZIP de varios pedidos para el laboratorio (carpetas por tamaño): se arma y se abre de verdad.
+      - name: Pruebas de la carpeta de impresión
+        run: pnpm --filter compramelafoto test:print-export
+
+      - name: Pruebas de los lotes de impresión
+        run: pnpm --filter compramelafoto test:lotes-impresion
+
+      - name: Pruebas de «Imprimir y entregar»
+        run: pnpm --filter compramelafoto test:imprimir-y-entregar
+
+      # Pack contra fotos sueltas: el ahorro que se muestra y el pack que se le ofrece al cliente.
+      - name: Pruebas de packs contra fotos sueltas
+        run: pnpm --filter compramelafoto test:packs-vs-sueltas
+
+      # Resumen público del álbum que lee FOTOFFICE para vincular pedidos: lista cerrada de campos.
+      - name: Pruebas del resumen público del álbum
+        run: pnpm --filter compramelafoto test:fotoffice-vinculo
+
+      # La consulta interna que usa el Buscador de FOTOFFICE para saber quién ya es usuario de CLF:
+      # secreto obligatorio, tope de claves y respuesta sin nombres (sólo clave, id y rol).
+      - name: Pruebas de la consulta de usuarios existentes
+        run: pnpm --filter compramelafoto test:usuarios-existentes
+
+      # Cobro dividido Split 1:N: elegibilidad, reparto, consentimiento desde el panel y el plan B
+      # «Pagar con Mercado Pago» (que nunca se pueda cobrar dos veces el mismo pedido).
+      - name: Pruebas del cobro dividido Split 1:N
+        run: pnpm --filter compramelafoto test:split-1n-piloto
+
+      # Atribución de registros al Vendedor (clf_dnxv): cookie propia, sin tocar el programa de referidos.
+      - name: Pruebas del agente Vendedor (CLF)
+        run: pnpm --filter compramelafoto test:vendedor
 
       # El motor de análisis corre con vitest y hasta hoy NO estaba en el CI: las
       # pruebas existían, pasaban en la máquina de quien las escribía y nadie las
@@ -197,6 +258,19 @@ jobs:
       # corredores a la vez, que es como se descubrió.
       - name: Pruebas del motor de análisis
         run: pnpm --filter compramelafoto test:analysis
+
+      # Sorteos entre fotógrafos: la huella del padrón y la extracción tienen que poder
+      # rehacerse afuera; si estos tests fallan, se rompió la verificación.
+      - name: Pruebas de los sorteos de CLF
+        run: pnpm --filter compramelafoto test:sorteos
+
+      # Equipos robados: la serie se normaliza igual que en el SQL de la migración;
+      # si esto cambia, el cruce deja de encontrar equipos.
+      - name: Pruebas de equipos robados de CLF
+        run: pnpm --filter compramelafoto test:equipos-robados
+
+      - name: Pruebas del sello Fotógrafo verificado de CLF
+        run: pnpm --filter compramelafoto test:sello-verificado
 
       - name: Pruebas del informe diario
         run: pnpm --filter @repo/ops-daily-report test
@@ -213,6 +287,13 @@ jobs:
 
       - name: Pruebas de DNX Bot en CompraMeLaFoto
         run: pnpm --filter compramelafoto test:bot
+
+      # Conectores de Claude (fotógrafos y admin): conexión OAuth, herramientas y permisos.
+      # Trabajan con dependencias simuladas, sin base de datos.
+      - name: Pruebas de los conectores de Claude en CompraMeLaFoto
+        run: |
+          pnpm --filter compramelafoto test:mcp
+          pnpm --filter compramelafoto test:mcp-admin
 
       # Todas las de FotoOffice: socios, cuotas, carnets, reservas, sorteos,
       # caja, coberturas, portal y el resto. Trabajan con la base simulada, así
@@ -238,14 +319,23 @@ jobs:
       - name: Instalar Chromium para comparar pantalla y PDF
         timeout-minutes: 10
         run: |
+          # Sin --with-deps: las librerías del sistema que usa Chromium ya vienen en la imagen de
+          # GitHub (trae Google Chrome instalado), y pasar por apt colgaba el paso (un apt-get colgado
+          # quedaba vivo con el lock tomado y hacía fallar los reintentos). Sólo se baja el navegador.
           for intento in 1 2 3; do
-            timeout 180 pnpm --filter compramelafoto exec playwright install --with-deps chromium && exit 0
+            timeout 180 pnpm --filter compramelafoto exec playwright install chromium && exit 0
             echo "Intento $intento de instalar Chromium falló o se colgó; reintento."
+            sleep 10
           done
           exit 1
 
       - name: Pruebas de producción escolar y marca de agua
-        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua
+        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua && pnpm --filter compramelafoto test:pricing-digital
+
+      # Las fotos se entregan según el permiso de cada visitante: si la respuesta sale marcada como
+      # pública, Vercel la guarda y se la da a cualquiera (también las de álbumes ocultos).
+      - name: Pruebas de la entrega de fotos (permisos y caché)
+        run: pnpm --filter compramelafoto test:vistas-foto
 
       - name: Pruebas del canje (packs del Excel, WhatsApp, pack de prueba)
         run: pnpm --filter compramelafoto test:canje-prueba

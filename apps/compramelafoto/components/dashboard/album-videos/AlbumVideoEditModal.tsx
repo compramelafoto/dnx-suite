@@ -8,6 +8,7 @@ import Select from "@/components/ui/Select";
 import Textarea from "@/components/ui/Textarea";
 import EventFolderAlbumTreePicker from "@/components/dashboard/EventFolderAlbumTreePicker";
 import { formatARS } from "@/lib/lab/helpers";
+import { priceInputToVideoCents } from "@/lib/international/money";
 import type { VideoAssetDto } from "@/lib/videos/video-dto";
 import {
   VIDEO_CATEGORIES,
@@ -23,6 +24,8 @@ type Props = {
   albumId: number;
   video: VideoAssetDto | null;
   eventId?: number | null;
+  /** Moneda del álbum ("ARS" por defecto). */
+  currency?: string;
   onClose: () => void;
   onSaved: (video: VideoAssetDto) => void;
 };
@@ -42,9 +45,12 @@ export default function AlbumVideoEditModal({
   albumId,
   video,
   eventId,
+  currency = "ARS",
   onClose,
   onSaved,
 }: Props) {
+  // Álbum internacional: precio en la moneda del álbum, sin los mínimos en pesos.
+  const intl = currency !== "ARS";
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<VideoCategoryId>("OTHER");
@@ -60,12 +66,14 @@ export default function AlbumVideoEditModal({
     setTitle(video.title ?? "");
     setDescription(video.description ?? "");
     setCategory(video.category as VideoCategoryId);
-    setPricePesos(centsToPesosInput(video.priceCents));
+    setPricePesos(
+      intl ? (video.priceCents > 0 ? String(video.priceCents / 100) : "") : centsToPesosInput(video.priceCents)
+    );
     setSellEnabled(video.sellEnabled);
     setEventFolderId(video.eventFolderId != null ? String(video.eventFolderId) : "");
     setError(null);
     setSuccess(false);
-  }, [open, video]);
+  }, [open, video, intl]);
 
   if (!video) return null;
 
@@ -94,7 +102,11 @@ export default function AlbumVideoEditModal({
           title: title.trim() || null,
           description: desc || null,
           category,
-          priceCents: pesosInputToCents(pricePesos),
+          ...(intl
+            ? priceInputToVideoCents(pricePesos) != null
+              ? { priceCents: priceInputToVideoCents(pricePesos) }
+              : {}
+            : { priceCents: pesosInputToCents(pricePesos) }),
           sellEnabled,
           eventFolderId: eventFolderId ? Number(eventFolderId) : null,
         }),
@@ -184,11 +196,15 @@ export default function AlbumVideoEditModal({
 
         <label className="block w-full min-w-0">
           <span className="block text-sm font-medium text-[#374151] mb-1">
-            Precio (ARS). Mínimo {formatARS(VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[category] / 100)}
+            {intl ? (
+              <>Precio ({currency}). Tu cliente paga este precio + 15 %</>
+            ) : (
+              <>Precio (ARS). Mínimo {formatARS(VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[category] / 100)}</>
+            )}
           </span>
           <Input
             type="number"
-            min={VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[category] / 100}
+            min={intl ? 0 : VIDEO_MIN_PRICE_CENTS_BY_CATEGORY[category] / 100}
             value={pricePesos}
             onChange={(e) => setPricePesos(e.target.value)}
             className="w-full"

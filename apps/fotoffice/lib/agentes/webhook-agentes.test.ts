@@ -1,0 +1,605 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// La base en memoria tipa sus tablas como unknown: lo que estas pruebas usan de ellas.
+type Modelo = { updateMany(a: unknown): Promise<unknown>; findFirst(a: unknown): Promise<unknown> };
+
+const B = await vi.hoisted(async () => {
+  const { crearBaseEnMemoria } = await import("../circuitos/base-en-memoria");
+  return crearBaseEnMemoria();
+});
+
+vi.mock("server-only", () => ({}));
+// El vínculo de personas se espía; el resto de la base (y la búsqueda de la persona) es la base en memoria.
+const P = vi.hoisted(() => ({
+  updateMany: vi.fn(async (_a: unknown) => ({ count: 0 })),
+  findFirst: vi.fn(async (a: unknown): Promise<unknown> => (B.prisma.fotofficeTelegramPersona as Modelo).findFirst(a as never)),
+}));
+vi.mock("@repo/db", () => ({
+  prisma: new Proxy(B.prisma, {
+    get: (base, k) =>
+      k === "fotofficeTelegramPersona" ? { ...(Reflect.get(base, k) as object), updateMany: P.updateMany, findFirst: P.findFirst } : Reflect.get(base, k),
+  }),
+}));
+vi.mock("@/lib/mi-dia/datos", () => ({ cargarMiDia: vi.fn() }));
+vi.mock("./periodista/flujo", () => ({
+  correrPeriodista: vi.fn(),
+  publicarPropuesta: vi.fn(),
+  descartarPropuesta: vi.fn(),
+  corregirPropuesta: vi.fn(),
+  corregirPropuestaPorId: vi.fn(),
+}));
+// El agente de Saludos real (el que se usa si no se inyecta otro): se espía.
+const S = vi.hoisted(() => ({
+  resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string }>>(async () => ({ ok: false, texto: "No encontré ese saludo." })),
+}));
+vi.mock("./saludos/resolver", () => ({ resolverSaludo: S.resolver }));
+// El agente de Cobranzas real (el que se usa si no se inyecta otro): se espía.
+const C = vi.hoisted(() => ({
+  resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string; copiar?: string }>>(async () => ({ ok: false, texto: "No encontré ese reclamo." })),
+}));
+vi.mock("./cobranzas/resolver", () => ({ resolverCobranza: C.resolver }));
+// El agente de Seguimiento real (el que se usa si no se inyecta otro): se espía.
+const SC = vi.hoisted(() => ({
+  resolver: vi.fn<(...a: unknown[]) => Promise<{ ok: boolean; texto: string; copiar?: string }>>(async () => ({ ok: false, texto: "No encontré ese seguimiento." })),
+}));
+vi.mock("./seguimiento/resolver", () => ({ resolverSeguimiento: SC.resolver }));
+vi.mock("./vendedor/modelos", () => ({
+  procesarBotonVendedor: vi.fn(),
+  corregirVendedor: vi.fn(),
+  corregirVendedorPorId: vi.fn(),
+  esMensajeDelVendedor: vi.fn(async () => false),
+}));
+
+beforeEach(() => {
+  B.vaciar();
+  // Vuelven a su comportamiento original (algunas pruebas les fijan una respuesta permanente).
+  P.updateMany.mockReset();
+  P.findFirst.mockReset();
+});
+
+const { procesarUpdateAgentes } = await import("./webhook-agentes");
+import type { CanalAgentes } from "./canal-reglas";
+
+const TOKEN = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw";
+const ID = "ckpropuesta00000000000001";
+const canal: CanalAgentes = {
+  botId: "1",
+  botUsername: "dnx_agentes_bot",
+  chatId: "555",
+  chatNombre: "Daniel",
+  webhookSecretHash: "a".repeat(64),
+  linkCode: null,
+  linkCodeExpiresAt: null,
+  linkedAt: "2026-11-07T12:00:00.000Z",
+};
+
+function botApi() {
+  const llamadas: { metodo: string; cuerpo: Record<string, unknown> }[] = [];
+  const f = (async (url: string, init?: RequestInit) => {
+    llamadas.push({ metodo: String(url).split("/").pop()!, cuerpo: JSON.parse(String(init?.body ?? "{}")) });
+    return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+  }) as typeof fetch;
+  return { f, llamadas };
+}
+
+const boton = (data: string, de = "555") => ({ tipo: "BOTON" as const, callbackId: "cb", chatId: de, deId: de, messageId: "77", data });
+
+function deps() {
+  const api = botApi();
+  const d = {
+    fetch: api.f,
+    token: TOKEN,
+    publicar: vi.fn(async () => ({ ok: true, texto: "✅ Aprobada: sale publicada hoy a las 11:00." })),
+    descartar: vi.fn(async () => ({ ok: true, texto: "❌ Descartada." })),
+    correr: vi.fn(async () => ({ estado: "CREADA" as const, mensaje: "ok" })),
+    corregir: vi.fn(async () => undefined),
+    vincular: vi.fn(async () => undefined),
+  };
+  return { api, d };
+}
+
+describe("procesarUpdateAgentes", () => {
+  it("Publicar desde el chat vinculado: aprueba, saca los botones y lo confirma", async () => {
+    const { api, d } = deps();
+    await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`), d);
+    expect(d.publicar).toHaveBeenCalledWith(ID);
+    expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+    expect(api.llamadas[1]!.cuerpo).toMatchObject({ chat_id: "555", message_id: 77, reply_markup: { inline_keyboard: [] } });
+  });
+
+  it("Otra noticia: descarta y vuelve a correr con forzar", async () => {
+    const { d } = deps();
+    await procesarUpdateAgentes(canal, boton(`pe:o:${ID}`), d);
+    expect(d.descartar).toHaveBeenCalledWith(ID, { otra: true });
+    expect(d.correr).toHaveBeenCalledWith({ motivo: "OTRA", forzar: true }, undefined);
+  });
+
+  it("si la corrida nueva choca con el tope, se lo cuenta", async () => {
+    const { api, d } = deps();
+    d.correr.mockResolvedValueOnce({ estado: "TOPE" as never, mensaje: "El Periodista ya corrió 3 veces hoy" });
+    await procesarUpdateAgentes(canal, boton(`pe:o:${ID}`), d);
+    expect(String(api.llamadas.at(-1)!.cuerpo.text)).toContain("3 veces");
+  });
+
+  it("botones o respuestas de otro chat: silencio total", async () => {
+    const { api, d } = deps();
+    await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "666"), d);
+    await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "666", chatPrivado: true, deId: "666", messageId: "5", respondeA: "77", texto: "publicá" }, d);
+    expect(d.publicar).not.toHaveBeenCalled();
+    expect(d.corregir).not.toHaveBeenCalled();
+    expect(api.llamadas).toHaveLength(0);
+  });
+
+  it("una respuesta del chat vinculado es una corrección", async () => {
+    const { d } = deps();
+    await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "555", chatPrivado: true, deId: "555", messageId: "5", respondeA: "77", texto: "más corto" }, d);
+    expect(d.corregir).toHaveBeenCalledWith("77", "más corto", undefined);
+  });
+
+  it("un botón que no es del Periodista se contesta sin hacer nada", async () => {
+    const { api, d } = deps();
+    await procesarUpdateAgentes(canal, boton("ap:ckaprobacion0001"), d);
+    expect(d.publicar).not.toHaveBeenCalled();
+    expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery"]);
+  });
+
+  it("/start va al vínculo; sin token no hace nada", async () => {
+    const { d } = deps();
+    const start = { tipo: "START" as const, chatId: "555", chatPrivado: true, codigo: "ABCD234567", nombre: "Daniel" };
+    await procesarUpdateAgentes(canal, start, d);
+    expect(d.vincular).toHaveBeenCalledOnce();
+    const sinToken = deps();
+    await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`), { ...sinToken.d, token: null });
+    expect(sinToken.d.publicar).not.toHaveBeenCalled();
+  });
+
+  describe("/start de una persona («Mi día»)", () => {
+    const start = (codigo: string | null, chatPrivado = true) => ({ tipo: "START" as const, chatId: "777", chatPrivado, codigo, nombre: "Cami" });
+
+    it("con un código vigente de persona vincula a la persona y no toca el canal de agentes", async () => {
+      P.updateMany.mockReset().mockResolvedValueOnce({ count: 1 });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("PERS234567"), d);
+      expect(P.updateMany).toHaveBeenCalledOnce();
+      const arg = P.updateMany.mock.calls[0]![0] as { where: Record<string, unknown>; data: Record<string, unknown> };
+      // El código es de un solo uso: sólo se toma si sigue guardado y vigente, y se borra al vincular.
+      expect(arg.where).toMatchObject({ linkCode: "PERS234567", linkCodeExpiresAt: { gt: expect.any(Date) } });
+      expect(arg.data).toMatchObject({ chatId: "777", chatNombre: "Cami", linkCode: null, linkCodeExpiresAt: null });
+      expect(d.vincular).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["sendMessage"]);
+      expect(api.llamadas[0]!.cuerpo).toMatchObject({ chat_id: "777", text: "Listo, vas a recibir acá tu resumen de cada día." });
+    });
+
+    it("con el código del canal sigue vinculando el canal, como antes", async () => {
+      P.updateMany.mockReset().mockResolvedValueOnce({ count: 0 });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("CANAL23456"), d);
+      expect(d.vincular).toHaveBeenCalledOnce();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("un código vencido de persona: le avisa que genere otro, no vincula y no pasa al canal", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset().mockResolvedValueOnce({ id: "tp1" });
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("VENC234567"), d);
+      expect(P.findFirst).toHaveBeenCalledWith({ where: { linkCode: "VENC234567" }, select: { id: true } });
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["sendMessage"]);
+      expect(api.llamadas[0]!.cuerpo).toMatchObject({
+        chat_id: "777",
+        text: "Este enlace ya venció. Generá uno nuevo desde «Mi día» con el botón «Conectar Telegram».",
+      });
+      expect(d.vincular).not.toHaveBeenCalled();
+    });
+
+    it("un código con otra forma ni se busca entre los vencidos", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset();
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("otro-codigo"), d);
+      expect(P.findFirst).not.toHaveBeenCalled();
+      expect(d.vincular).toHaveBeenCalledOnce();
+    });
+
+    it("un código usado o inventado no vincula a nadie", async () => {
+      P.updateMany.mockReset().mockResolvedValue({ count: 0 });
+      P.findFirst.mockReset().mockResolvedValue(null);
+      const { api, d } = deps();
+      await procesarUpdateAgentes(canal, start("USADO23456"), d);
+      expect(api.llamadas).toHaveLength(0);
+      // Pasa al canal de agentes, que con un código que no es el suyo no hace nada.
+      expect(d.vincular).toHaveBeenCalledOnce();
+    });
+
+    it("en un grupo o sin código ni se busca la persona", async () => {
+      P.updateMany.mockReset();
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("PERS234567", false), d);
+      await procesarUpdateAgentes(canal, start(null), d);
+      expect(P.updateMany).not.toHaveBeenCalled();
+      expect(d.vincular).toHaveBeenCalledTimes(2);
+    });
+
+    it("si falla la base de las personas, el canal de agentes se vincula igual", async () => {
+      P.updateMany.mockReset().mockRejectedValueOnce(new Error("falta la tabla"));
+      const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const { d } = deps();
+      await procesarUpdateAgentes(canal, start("CANAL23456"), d);
+      expect(d.vincular).toHaveBeenCalledOnce();
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
+    });
+  });
+
+  describe("Vendedor (ve:)", () => {
+    const MODELO = "cmh7x2k9a0001qz8w3e5r6t7y";
+    function conVendedor(delVendedor = true) {
+      const { api, d } = deps();
+      const vendedor = {
+        boton: vi.fn(async () => ({ ok: true, texto: "✅ Aprobado." })),
+        corregir: vi.fn(async () => undefined),
+        esDelVendedor: vi.fn(async () => delVendedor),
+      };
+      return { api, d: { ...d, vendedor } };
+    }
+    const respuesta = (de = "555") => ({ tipo: "RESPUESTA" as const, chatId: de, chatPrivado: true, deId: de, messageId: "5", respondeA: "77", texto: "más corto" });
+
+    it("ve:a aprueba y no toca las propuestas del Periodista", async () => {
+      const { api, d } = conVendedor();
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`), d);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO, aprobadoPor: "DANIEL" }, undefined);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.descartar).not.toHaveBeenCalled();
+      expect(d.correr).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(api.llamadas[0]!.cuerpo).toMatchObject({ text: "✅ Aprobado." });
+    });
+
+    it("un ve: que no sale bien deja los botones", async () => {
+      const { api, d } = conVendedor();
+      d.vendedor.boton.mockResolvedValueOnce({ ok: false, texto: "Ese modelo ya no está propuesto." });
+      await procesarUpdateAgentes(canal, boton(`ve:d:${MODELO}`), d);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "DESCARTAR", id: MODELO }, undefined);
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery"]);
+    });
+
+    it("pe:p sigue publicando igual", async () => {
+      const { api, d } = conVendedor();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`), d);
+      expect(d.publicar).toHaveBeenCalledWith(ID);
+      expect(d.vendedor.boton).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+    });
+
+    it("ve:c sólo pide responder al mensaje", async () => {
+      const { api, d } = conVendedor();
+      await procesarUpdateAgentes(canal, boton(`ve:c:${MODELO}`), d);
+      expect(d.vendedor.boton).not.toHaveBeenCalled();
+      expect(d.vendedor.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(1);
+      expect(api.llamadas[0]).toMatchObject({ metodo: "answerCallbackQuery", cuerpo: { text: "Respondé a este mensaje con lo que querés cambiar." } });
+    });
+
+    it("responder a un mensaje del Vendedor corrige el Vendedor, no el Periodista", async () => {
+      const { d } = conVendedor(true);
+      await procesarUpdateAgentes(canal, respuesta(), d);
+      expect(d.vendedor.esDelVendedor).toHaveBeenCalledWith("77");
+      expect(d.vendedor.corregir).toHaveBeenCalledWith("77", "más corto", undefined);
+      expect(d.corregir).not.toHaveBeenCalled();
+
+      const otro = conVendedor(false);
+      await procesarUpdateAgentes(canal, respuesta(), otro.d);
+      expect(otro.d.corregir).toHaveBeenCalledWith("77", "más corto", undefined);
+      expect(otro.d.vendedor.corregir).not.toHaveBeenCalled();
+    });
+
+    it("si no se puede saber de quién es el mensaje, corrige el Periodista", async () => {
+      const { d } = conVendedor();
+      d.vendedor.esDelVendedor.mockRejectedValueOnce(new Error("falta la tabla"));
+      await procesarUpdateAgentes(canal, respuesta(), d);
+      expect(d.corregir).toHaveBeenCalledWith("77", "más corto", undefined);
+      expect(d.vendedor.corregir).not.toHaveBeenCalled();
+    });
+
+    it("un ve: de otro chat se ignora", async () => {
+      const { api, d } = conVendedor();
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "666"), d);
+      await procesarUpdateAgentes(canal, respuesta("666"), d);
+      expect(d.vendedor.boton).not.toHaveBeenCalled();
+      expect(d.vendedor.esDelVendedor).not.toHaveBeenCalled();
+      expect(d.vendedor.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+  });
+
+  describe("la responsable desde su Telegram", () => {
+    const WS = "cmv5z6qxwwmmhf0q5gp8qja1j";
+    const SABI = 7;
+    const CAMI = 8;
+    const MODELO = "cmh7x2k9a0001qz8w3e5r6t7y";
+
+    function equipo(o: { encendido?: boolean; miDia?: boolean; responsable?: number | null; sabiMiembro?: boolean } = {}) {
+      B.agregar("fotofficeMiDiaAjustes", {
+        workspaceId: WS, agentesEncendido: o.encendido ?? true, encendido: o.miDia ?? true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: null,
+      });
+      if (o.sabiMiembro ?? true) B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
+      B.agregar("workspaceMembership", { userId: CAMI, workspaceId: WS });
+      B.agregar("user", { id: CAMI, name: "Camila", email: "cami@ejemplo.com" });
+      B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+      B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: CAMI, chatId: "901" });
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: o.responsable === undefined ? SABI : o.responsable, plazoHoras: 24 });
+      // La propuesta mandada a Sabi es el mensaje 77 de su chat.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: ID, chatId: "900", messageId: 77, tipo: "PROPUESTA" });
+    }
+
+    function conResponsable() {
+      const { api, d } = deps();
+      const extra = {
+        corregirPorId: vi.fn(async () => ({ ok: true, texto: "Versión nueva mandada." })),
+        vendedor: {
+          boton: vi.fn(async () => ({ ok: true, texto: "✅ Aprobado." })),
+          corregir: vi.fn(async () => undefined),
+          corregirPorId: vi.fn(async () => ({ ok: true, texto: "Versión nueva mandada." })),
+          esDelVendedor: vi.fn(async () => false),
+        },
+      };
+      return { api, d: { ...d, ...extra } };
+    }
+    const responde = (chat: string, respondeA: string, texto = "más corto") => ({ tipo: "RESPUESTA" as const, chatId: chat, chatPrivado: true, deId: chat, messageId: "5", respondeA, texto });
+    const chats = (api: ReturnType<typeof botApi>) => api.llamadas.filter((l) => l.metodo !== "answerCallbackQuery").map((l) => l.cuerpo.chat_id);
+
+    it("Sabi publica desde su chat y la confirmación le llega a ella", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      expect(d.publicar).toHaveBeenCalledWith(ID);
+      expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(chats(api)).toEqual(["900", "900"]);
+    });
+
+    it("su respuesta a un mensaje registrado corrige esa propuesta y la versión nueva va a su chat", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "900" } });
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("si la corrección no sale, se lo cuenta en su chat", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      d.corregirPorId.mockResolvedValueOnce({ ok: false, texto: "Esa nota ya no está pendiente (se publicó o se descartó)." });
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "Esa nota ya no está pendiente (se publicó o se descartó)." }) }]);
+    });
+
+    it("una respuesta de una persona a un mensaje que no está en el registro (p. ej. su resumen de «Mi día»): silencio", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("900", "78"), d);
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("Cami, que no es la responsable, toca «Publicar»: no hace nada y se lo dice", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "901"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.vendedor.boton).not.toHaveBeenCalled();
+      expect(api.llamadas).toEqual([
+        { metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) },
+        { metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) },
+      ]);
+    });
+
+    it("después de pasarle el Periodista a Cami, el botón viejo de Sabi se rechaza y el de Cami anda", async () => {
+      equipo();
+      await (B.prisma.fotofficeAgenteResponsable as Modelo).updateMany({ where: { workspaceId: WS, agente: "PERIODISTA" }, data: { userId: CAMI } });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas.map((l) => String(l.cuerpo.text))).toEqual(["Esto ya no está a tu cargo.", "Esto ya no está a tu cargo."]);
+
+      await procesarUpdateAgentes(canal, boton(`pe:d:${ID}`, "901"), d);
+      expect(d.descartar).toHaveBeenCalledWith(ID);
+    });
+
+    it("con el interruptor apagado, el chat de una persona queda en silencio total, como hoy", async () => {
+      equipo({ encendido: false });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      await procesarUpdateAgentes(canal, responde("900", "78"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(d.corregir).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("con agentes prendido pero «Mi día» apagado, el chat de una persona también queda en silencio", async () => {
+      equipo({ miDia: false });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("si Sabi ya no es del equipo, no puede", async () => {
+      equipo({ sabiMiembro: false });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "900"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(String(api.llamadas[0]!.cuerpo.text)).toBe("Esto ya no está a tu cargo.");
+    });
+
+    it("una respuesta sin remitente (deId null) desde el chat de una persona se ignora", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, { ...responde("900", "77"), deId: null }, d);
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("un chat que no es de nadie se ignora sin contestar", async () => {
+      equipo();
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "666"), d);
+      await procesarUpdateAgentes(canal, responde("666", "77"), d);
+      expect(d.publicar).not.toHaveBeenCalled();
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      expect(api.llamadas).toHaveLength(0);
+    });
+
+    it("el chat de Daniel sigue pudiendo todo, aunque haya responsable", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: ID, chatId: "555", messageId: 90, tipo: "VENCIDA" });
+      const { api, d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`pe:p:${ID}`, "555"), d);
+      expect(d.publicar).toHaveBeenCalledWith(ID);
+      expect(chats(api)).toEqual(["555", "555"]);
+      await procesarUpdateAgentes(canal, responde("555", "90"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "555" } });
+    });
+
+    it("el mismo número de mensaje en dos chats no se confunde", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: null, plazoHoras: 48 });
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "VENDEDOR", refId: `modelo:${MODELO}`, chatId: "555", messageId: 77, tipo: "PROPUESTA" });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("555", "77", "sin vueltas"), d);
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledWith("MODELO", MODELO, "sin vueltas", { chat: { token: TOKEN, chatId: "555" } });
+      expect(d.corregirPorId).not.toHaveBeenCalled();
+      await procesarUpdateAgentes(canal, responde("900", "77"), d);
+      expect(d.corregirPorId).toHaveBeenCalledWith(ID, "más corto", { chat: { token: TOKEN, chatId: "900" } });
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledOnce();
+    });
+
+    it("la responsable del Vendedor corrige una respuesta (hilo) desde su chat", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: CAMI, plazoHoras: 48 });
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "VENDEDOR", refId: "hilo:h1", chatId: "901", messageId: 30, tipo: "PROPUESTA" });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "30"), d);
+      expect(d.vendedor.corregirPorId).toHaveBeenCalledWith("HILO", "h1", "más corto", { chat: { token: TOKEN, chatId: "901" } });
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      expect(d.vendedor.boton).toHaveBeenCalledWith({ accion: "APROBAR", id: MODELO, aprobadoPor: "Camila" }, undefined);
+    });
+
+    it("quién aprueba un modelo: «DANIEL» desde su chat, el nombre de la responsable desde el suyo", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "VENDEDOR", userId: CAMI, plazoHoras: 48 });
+      const { d } = conResponsable();
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "555"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:a:${MODELO}`, "901"), d);
+      await procesarUpdateAgentes(canal, boton(`ve:d:${MODELO}`, "901"), d);
+      expect(d.vendedor.boton.mock.calls.map((c) => c[0 as never])).toEqual([
+        { accion: "APROBAR", id: MODELO, aprobadoPor: "DANIEL" },
+        { accion: "APROBAR", id: MODELO, aprobadoPor: "Camila" },
+        { accion: "DESCARTAR", id: MODELO },
+      ]);
+    });
+
+    it("Saludos (sa:): por omisión usa el agente de Saludos; si se inyecta otro, lo llama", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "SALUDOS", userId: CAMI, plazoHoras: null });
+      S.resolver.mockClear();
+      const sin = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sa:a:sal1", "901"), sin.d);
+      expect(S.resolver).toHaveBeenCalledWith("sal1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré ese saludo." }) }]);
+
+      const con = conResponsable();
+      const resolver = vi.fn(async () => ({ ok: true, texto: "✅ Aprobado.", abrir: "https://wa.me/5493415551234?text=Hola" }));
+      await procesarUpdateAgentes(canal, boton("sa:a:sal1", "901"), { ...con.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenCalledWith("sal1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(con.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(String(con.api.llamadas[2]!.cuerpo.text)).toContain("https://wa.me/5493415551234?text=Hola");
+
+      // Sabi no es la responsable de Saludos.
+      const sabi = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sa:d:sal1", "900"), { ...sabi.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenCalledOnce();
+
+      // Una respuesta a un saludo registrado es una corrección.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "SALUDOS", refId: "sal1", chatId: "901", messageId: 40, tipo: "PROPUESTA" });
+      const corr = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "40", "más cálido"), { ...corr.d, saludos: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("sal1", "CORREGIR", { userId: CAMI, pedido: "más cálido" }, { chat: { token: TOKEN, chatId: "901" } });
+    });
+
+    it("Cobranzas (co:): aprobar, descartar y corregir respondiendo, con el agente de Cobranzas", async () => {
+      equipo();
+      B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "COBRANZAS", userId: CAMI, plazoHoras: null });
+      C.resolver.mockClear();
+      const sin = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "901"), sin.d);
+      expect(C.resolver).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré ese reclamo." }) }]);
+
+      // Sin WhatsApp: el mensaje para copiar llega al chat.
+      const con = conResponsable();
+      const resolver = vi.fn(async () => ({ ok: true, texto: "No tiene WhatsApp cargado: copiá el mensaje y mandalo por otro lado.", copiar: "Hola Ana" }));
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "901"), { ...con.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(con.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(String(con.api.llamadas[2]!.cuerpo.text)).toContain("Hola Ana");
+
+      const desc = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:d:cob1", "901"), { ...desc.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("cob1", "DESCARTAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+
+      // Sabi no es la responsable de Cobranzas.
+      const sabi = conResponsable();
+      await procesarUpdateAgentes(canal, boton("co:a:cob1", "900"), { ...sabi.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenCalledTimes(2);
+
+      // Una respuesta a un reclamo registrado es una corrección.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "COBRANZAS", refId: "cob1", chatId: "901", messageId: 41, tipo: "PROPUESTA" });
+      const corr = conResponsable();
+      await procesarUpdateAgentes(canal, responde("901", "41", "más corto"), { ...corr.d, cobranzas: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("cob1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { chat: { token: TOKEN, chatId: "901" } });
+    });
+
+    it("Seguimiento (sc:): aprobar, descartar, posponer y corregir respondiendo, con quien escribe", async () => {
+      equipo();
+      SC.resolver.mockClear();
+      // No hay responsable del agente: cada propuesta tiene su dueña y la comprueba el resolver.
+      const sin = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sc:a:seg1", "901"), sin.d);
+      expect(SC.resolver).toHaveBeenCalledWith("seg1", "APROBAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(sin.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré ese seguimiento." }) }]);
+
+      const resolver = vi.fn(async () => ({ ok: true, texto: "Listo", copiar: "Hola Ana" }));
+      const con = conResponsable();
+      await procesarUpdateAgentes(canal, boton("sc:d:seg1", "901"), { ...con.d, seguimiento: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("seg1", "DESCARTAR", { userId: CAMI }, { chat: { token: TOKEN, chatId: "901" } });
+      expect(con.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+      expect(String(con.api.llamadas[2]!.cuerpo.text)).toContain("Hola Ana");
+
+      await procesarUpdateAgentes(canal, boton("sc:p:seg1", "900"), { ...conResponsable().d, seguimiento: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("seg1", "POSPONER", expect.objectContaining({ userId: expect.any(Number) }), { chat: { token: TOKEN, chatId: "900" } });
+
+      // El chat de Daniel: sin persona.
+      await procesarUpdateAgentes(canal, boton("sc:a:seg1"), { ...conResponsable().d, seguimiento: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("seg1", "APROBAR", { userId: null }, { chat: { token: TOKEN, chatId: "555" } });
+
+      // Un botón que no existe no llama a nada.
+      resolver.mockClear();
+      await procesarUpdateAgentes(canal, boton("sc:x:seg1", "901"), { ...conResponsable().d, seguimiento: { resolver } });
+      expect(resolver).not.toHaveBeenCalled();
+
+      // Una respuesta a un seguimiento registrado es una corrección.
+      B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "SEGUIMIENTO", refId: "seg1", chatId: "901", messageId: 42, tipo: "PROPUESTA" });
+      await procesarUpdateAgentes(canal, responde("901", "42", "más corto"), { ...conResponsable().d, seguimiento: { resolver } });
+      expect(resolver).toHaveBeenLastCalledWith("seg1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { chat: { token: TOKEN, chatId: "901" } });
+    });
+  });
+});

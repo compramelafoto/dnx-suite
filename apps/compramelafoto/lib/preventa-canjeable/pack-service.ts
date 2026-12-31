@@ -38,16 +38,24 @@ type AvailabilityFilterOpts = {
   hasPhotos?: boolean;
 };
 
-function buildAvailabilityWhere(hasPhotos?: boolean): Prisma.PackDefinitionWhereInput {
+/**
+ * Qué packs se venden según si el álbum ya tiene fotos.
+ *
+ * Subir las fotos no cierra ningún pack: con fotos se venden todos los que estén dentro de su
+ * vigencia (validFrom/validUntil), al precio que corresponda ese día (el de lista, si el
+ * fotógrafo armó un pack de preventa y otro de lista con fechas). Así la familia que no compró
+ * antes del acto sigue encontrando los packs. La fase sólo decide desde cuándo se vende:
+ * POST_UPLOAD espera a que haya fotos; PRE_UPLOAD y sin fase se venden desde el principio.
+ *
+ * Antes, al subir la primera foto se apagaban los packs PRE_UPLOAD y sin fase, también los de
+ * lista vigentes: la preventa de la Escuela Nazaret (álbum 1570, 10/12/2026) se quedó sin packs.
+ */
+export function buildAvailabilityWhere(hasPhotos?: boolean): Prisma.PackDefinitionWhereInput {
   if (hasPhotos == null) {
     return { availabilityPhase: null };
   }
-  return {
-    OR: [
-      { availabilityPhase: null },
-      { availabilityPhase: hasPhotos ? "POST_UPLOAD" : "PRE_UPLOAD" },
-    ],
-  };
+  if (hasPhotos) return {};
+  return { OR: [{ availabilityPhase: null }, { availabilityPhase: "PRE_UPLOAD" }] };
 }
 
 async function resolveHasPhotos(albumId: number): Promise<boolean> {
@@ -109,6 +117,8 @@ export type PublicCatalogPackRow = {
     extraUnitPriceOverrideArs: number | null;
     /** Precio final por unidad después de la preventa: con esto se arma el precio de lista tachado. */
     regularUnitPriceAfterPreventaArs?: number | null;
+    /** Plantilla del diseño (librito, carpeta…): con esto la página de preventa ofrece «Ver en 3D». */
+    templateV2Id?: string | null;
     photographerProduct: { name: string } | null;
   }>;
 };
@@ -149,6 +159,7 @@ export async function listActivePacksForPublicCatalog(
           requiredPhotoCount: true,
           extraUnitPriceOverrideArs: true,
           regularUnitPriceAfterPreventaArs: true,
+          templateV2Id: true,
           photographerProduct: { select: { name: true } },
         },
       },

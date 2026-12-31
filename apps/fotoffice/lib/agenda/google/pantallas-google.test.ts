@@ -48,10 +48,10 @@ describe("los cambios llegan a Google después de confirmar, sin frenar la acci�
     const i = f.indexOf("export async function cerrarAction");
     expect(f.slice(i, f.indexOf("export async function cambiarVencimientoAction"))).toContain("after(() => alCambiarProyecto(");
   });
-  it("pedido confirmado o cargado a mano: citas y entregas", () => {
+  it("pedido confirmado, cargado a mano, con un producto agregado o un renglón quitado: citas y entregas", () => {
     const f = leer("app/actions/pedidos.ts");
-    expect(f.match(/after\(\(\) => empujarEntregasDelPedido\(/g)).toHaveLength(2);
-    expect(f.match(/after\(\(\) => empujarCitasDelPedido\(/g)).toHaveLength(2);
+    expect(f.match(/after\(\(\) => empujarEntregasDelPedido\(/g)).toHaveLength(4);
+    expect(f.match(/after\(\(\) => empujarCitasDelPedido\(/g)).toHaveLength(4);
   });
   it("crearCitaAction valida el pedidoId antes de revalidar", () => {
     expect(leer("app/actions/agenda.ts")).toContain("if (esId(datos.pedidoId)) revalidatePath");

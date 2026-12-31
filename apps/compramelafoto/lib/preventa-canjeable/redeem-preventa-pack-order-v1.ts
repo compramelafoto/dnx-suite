@@ -24,6 +24,10 @@ import type { DesignTemplateVersion } from "@/lib/design-v2/template";
 import { notifyPhotographerDesignToReview } from "@/lib/design-v2/notify";
 import { armarDisenosDelCanjeExterno } from "@/lib/canje-externo/disenos-del-canje-externo";
 import { ensureDigitalDelivery } from "@/lib/digital-delivery";
+import {
+  applyPrintGiftToOrder,
+  type BuyerHiddenIdentity,
+} from "@/lib/album-packs/print-gift/apply-print-gift-to-order";
 import { prepararRevisionDelCanje, type RevisionPreparada } from "@/lib/revision-de-impresion/en-el-canje";
 import type { RevisionPedida } from "@/lib/revision-de-impresion/revision-del-canje";
 
@@ -38,6 +42,23 @@ export type RevisionDelCanjeInput = {
 };
 
 export { PreventaPackRedeemValidationError };
+
+export type RedeemOptions = {
+  /** Canje en modo fotógrafo: quién eligió por la familia (`SchoolPhotoChosenByPhotographer`). */
+  elegidoPorFotografoUserId?: number;
+  /**
+   * Quién canjea, para el regalo «con cualquier impresa, todas las fotos donde aparece»
+   * (`AlbumPrintGiftRule`): con su selfie del álbum oculto se suman sus fotos al canje.
+   * Sin esto (p. ej. canje del fotógrafo por la familia) el regalo no se aplica.
+   */
+  buyer?: BuyerHiddenIdentity;
+  /**
+   * Selfie que subió al canjear (llave de `/api/a/[id]/print-gift`): la ata al pedido del canje
+   * y el cron de packs que se van sumando le agrega todas las fotos donde aparece. Sirve aunque
+   * el álbum no esté oculto hasta selfie.
+   */
+  printGiftFaceKey?: string;
+};
 
 export type PreventaPackRedeemResultV1 = {
   redemptionOrderId: number;
@@ -301,7 +322,8 @@ export async function executePreventaPackRedeemV1InTransaction(
   preventaOrderId: number,
   selections: RedeemUnitSelectionInput[],
   now: Date = new Date(),
-  revision: RevisionDelCanjeInput | null = null
+  revision: RevisionDelCanjeInput | null = null,
+  opts: RedeemOptions = {}
 ): Promise<PreventaPackRedeemResultV1> {
   const parent = await tx.order.findUnique({
     where: { id: preventaOrderId },
@@ -347,22 +369,11 @@ export async function executePreventaPackRedeemV1InTransaction(
     throw new PreventaPackRedeemValidationError(`Snapshot inválido: ${msg}`);
   }
 
+  // Dentro de un beneficio una foto no se repite (lo valida `validateRedeemSelectionsAgainstSnapshot`).
+  // Entre beneficios sí: la familia puede querer impresa y en digital la misma foto, o la individual
+  // del librito también como copia suelta. La pantalla del canje lo deja (PR 860) y acá se rechazaba
+  // al confirmar con «No podés usar la misma foto en más de un beneficio».
   validateRedeemSelectionsAgainstSnapshot(snapshot, selections, now);
-  // VALIDACIÓN GLOBAL: ninguna foto puede repetirse entre beneficios
-  const allPhotoIds = [];
-  for (const s of selections) {
-    for (const unit of s.units) {
-      for (const pid of unit) {
-        allPhotoIds.push(pid);
-      }
-    }
-  }
-  const unique = new Set(allPhotoIds);
-  if (unique.size !== allPhotoIds.length) {
-    throw new PreventaPackRedeemValidationError(
-      "No podés usar la misma foto en más de un beneficio"
-    );
-  }
 
 
   const photoIds = collectPhotoIds(selections);
@@ -458,11 +469,14 @@ export async function executePreventaPackRedeemV1InTransaction(
         ? (finishRaw || "BRILLO").toUpperCase()
         : null;
 
+    // Con varias carpetas iguales, cada foto se descarga una sola vez.
+    const digitalesDelBeneficio = new Set<number>();
     for (let unitIdx = 0; unitIdx < sel.units.length; unitIdx++) {
       const unit = sel.units[unitIdx];
       for (const photoId of unit) {
         // Impreso con su digital (librito + digital): la misma foto también sale en digital.
-        if (ben.kind === "PHYSICAL" && ben.includesDigital) {
+        if (ben.kind === "PHYSICAL" && ben.includesDigital && !digitalesDelBeneficio.has(photoId)) {
+          digitalesDelBeneficio.add(photoId);
           itemsToCreate.push({
             photoId,
             productType: OrderItemType.DIGITAL,
@@ -573,13 +587,25 @@ export async function executePreventaPackRedeemV1InTransaction(
     );
   }
 
+  // El fotógrafo eligió por la familia: queda marcado junto con el canje, nunca uno sin el otro.
+  if (opts.elegidoPorFotografoUserId != null) {
+    await tx.schoolPhotoChosenByPhotographer.create({
+      data: {
+        preventaOrderId: parent.id,
+        redemptionOrderId: child.id,
+        photographerUserId: opts.elegidoPorFotografoUserId,
+      },
+    });
+  }
+
   return { redemptionOrderId: child.id };
 }
 
 export async function executePreventaPackRedeemV1(
   preventaOrderId: number,
   selections: RedeemUnitSelectionInput[],
-  revision: RevisionDelCanjeInput | null = null
+  revision: RevisionDelCanjeInput | null = null,
+  opts: RedeemOptions = {}
 ): Promise<PreventaPackRedeemResultV1> {
   const gate = await assertPreventaPackOrderRedeemable(preventaOrderId);
   if (!gate.ok) {
@@ -589,7 +615,7 @@ export async function executePreventaPackRedeemV1(
   const now = new Date();
   try {
     const resultado = await prisma.$transaction(
-      (tx) => executePreventaPackRedeemV1InTransaction(tx, preventaOrderId, selections, now, revision),
+      (tx) => executePreventaPackRedeemV1InTransaction(tx, preventaOrderId, selections, now, revision, opts),
       {
         isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
         maxWait: 10_000,
@@ -628,6 +654,12 @@ export async function executePreventaPackRedeemV1(
       console.error("[preventa_redeem] design_notify_failed", { err });
     }
 
+    // Regalo por impresa: antes de preparar la entrega, para que las fotos sumadas entren en el
+    // mismo link de descarga (un canje de sólo impresas también recibe su link).
+    if (opts.buyer && opts.elegidoPorFotografoUserId == null) {
+      await aplicarRegaloPorImpresaAlCanje(resultado.redemptionOrderId, opts.buyer, opts.printGiftFaceKey);
+    }
+
     try {
       await ensureDigitalDelivery(resultado.redemptionOrderId);
     } catch (err) {
@@ -645,5 +677,36 @@ export async function executePreventaPackRedeemV1(
       );
     }
     throw e;
+  }
+}
+
+/**
+ * «Con cualquier impresa, todas las fotos donde aparece van de regalo» también en el canje de
+ * una preventa: si el álbum tiene la opción encendida y el canje trae una impresa, suma las fotos
+ * donde reconocimos al alumno con la selfie del álbum oculto. Nunca frena el canje.
+ */
+async function aplicarRegaloPorImpresaAlCanje(
+  redemptionOrderId: number,
+  buyer: BuyerHiddenIdentity,
+  faceKey?: string
+): Promise<void> {
+  try {
+    const order = await prisma.order.findUnique({
+      where: { id: redemptionOrderId },
+      select: { albumId: true, items: { select: { productType: true, quantity: true, photoId: true } } },
+    });
+    if (!order?.albumId) return;
+    const result = await applyPrintGiftToOrder({
+      orderId: redemptionOrderId,
+      albumId: order.albumId,
+      items: order.items,
+      faceKey,
+      buyer,
+    });
+    if (result.applied) {
+      console.info("[preventa_redeem] regalo por impresa", { redemptionOrderId, ...result });
+    }
+  } catch (err) {
+    console.error("[preventa_redeem] print_gift_failed", { redemptionOrderId, err });
   }
 }

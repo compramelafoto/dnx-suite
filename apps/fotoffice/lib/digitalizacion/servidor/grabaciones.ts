@@ -5,10 +5,16 @@ import { MINUTOS_SIN_SENAL_MAX, MINUTOS_SIN_SENAL_MIN, MINUTOS_SIN_SENAL_POR_DEF
 import type { CtxDigitalizacion } from "../contexto";
 import { leerFranjas, validarFranjas, type FranjaEnvio } from "../entrega";
 import { nombreArchivoVideo, nombreCliente } from "../nombre-archivo";
-import { MIME_NO_DIGITALIZABLE, MOTIVO_FIN_NO_DIGITALIZABLE, type NoDigitalizableNuevo } from "../no-digitalizable";
+import { MIME_NO_DIGITALIZABLE, MOTIVO_FIN_NO_DIGITALIZABLE, nombreDelCassette, type NoDigitalizableNuevo } from "../no-digitalizable";
+import { pesosTexto, validarPrecioNoDigitalizable } from "../bonificacion";
+import { bonificarNoDigitalizable, deshacerBonificacion } from "./bonificacion";
+import { pesosDeBase } from "@/lib/pedidos/plan";
 import { estadoVisible, validarTitulo, type Cierre, type Latido, type NuevaGrabacion, type PedidoParte } from "../validar";
 import { borrarPrefijo, tamanoDeParte, urlDeLecturaParte, urlDeSubidaParte, urlDeVideo as firmarVideo } from "./almacen";
 import { avanzarTrabajos } from "./etapas";
+import { selectCuentaTrabajo } from "./cassettes";
+import { cuentasDeTrabajos } from "../cassettes";
+import { opcionesDeTrabajos, type OpcionTrabajo } from "../selector-trabajos";
 
 export type Nada = Record<never, never>;
 export type Resultado<T> = ({ ok: true } & T) | { ok: false; error: string; definitivo?: boolean };
@@ -250,8 +256,11 @@ export async function descartarGrabacion(ctx: CtxDigitalizacion, id: string): Pr
  * trabajo ya cerrada, sin partes y con la conversión en SIN_IMAGEN, así el worker nunca la toma y
  * cuenta como grabada y hecha para los cassettes vendidos. Después mira si el trabajo puede avanzar:
  * puede ser la que completa la cantidad (primero «Subido…», si no «Grabado»).
+ *
+ * Si el negocio configuró el precio de un cassette que no funcionó, se descuenta del pedido la
+ * diferencia (`./bonificacion.ts`); `aviso` le cuenta a la persona qué pasó con el dinero.
  */
-export async function registrarNoDigitalizable(ctx: CtxDigitalizacion, n: NoDigitalizableNuevo): Promise<Resultado<{ id: string }>> {
+export async function registrarNoDigitalizable(ctx: CtxDigitalizacion, n: NoDigitalizableNuevo): Promise<Resultado<{ id: string; aviso?: string }>> {
   const p = await prisma.fotofficeProyecto.findFirst({ where: { id: n.proyectoId, workspaceId: ctx.workspaceId }, select: { id: true } });
   if (!p) return { ok: false, error: "No encontramos ese trabajo.", definitivo: true };
   if (n.cassetteNumero !== null) {
@@ -291,17 +300,47 @@ export async function registrarNoDigitalizable(ctx: CtxDigitalizacion, n: NoDigi
   } catch (e) {
     console.error("[digitalizacion] no se pudo avanzar la etapa del trabajo", e instanceof Error ? e.name : "error");
   }
+  const b = await bonificarNoDigitalizable({ workspaceId: ctx.workspaceId, proyectoId: p.id, grabacionId: creada.id, cassette: nombreDelCassette(n) });
+  if (b.estado === "APLICADA") {
+    return { ok: true, id: creada.id, aviso: `Registrado. Se cobra ${pesosTexto(b.precioArs)}: se descontaron ${pesosTexto(b.bonificacionArs)} del pedido.` };
+  }
+  if (b.estado === "A_MANO") {
+    return { ok: true, id: creada.id, aviso: `Registrado. El pedido ya tiene esos pagos hechos: no se descontaron ${pesosTexto(b.bonificacionArs)} solos. Quedó una tarea en el pedido para resolverlo a mano.` };
+  }
   return { ok: true, id: creada.id };
 }
 
 /** «Quitar» un cassette que no se pudo digitalizar: queda DESCARTADO y deja de contar. No toca R2 (no hay archivos). */
-export async function quitarNoDigitalizable(ctx: CtxDigitalizacion, id: string): Promise<Resultado<Nada>> {
+export async function quitarNoDigitalizable(ctx: CtxDigitalizacion, id: string): Promise<Resultado<{ aviso?: string }>> {
   if (!ID_VALIDO.test(id)) return NO_EXISTE;
+  const g = await prisma.digitalizacionGrabacion.findFirst({
+    where: { id, workspaceId: ctx.workspaceId, motivoFin: MOTIVO_FIN_NO_DIGITALIZABLE, estado: "COMPLETA" },
+    select: { id: true, tipo: true, cassetteNumero: true },
+  });
+  if (!g) return NO_EXISTE;
   const r = await prisma.digitalizacionGrabacion.updateMany({
     where: { id, workspaceId: ctx.workspaceId, motivoFin: MOTIVO_FIN_NO_DIGITALIZABLE, estado: "COMPLETA" },
     data: { estado: "DESCARTADA", conversionEstado: null },
   });
-  return r.count === 1 ? { ok: true } : NO_EXISTE;
+  if (r.count !== 1) return NO_EXISTE;
+  // Si se había descontado algo del pedido, vuelve.
+  const d = await deshacerBonificacion({ workspaceId: ctx.workspaceId, grabacionId: g.id, cassette: nombreDelCassette(g) });
+  if (d.estado === "DEVUELTA") return { ok: true, aviso: `Volvieron ${pesosTexto(d.bonificacionArs)} al pedido.` };
+  if (d.estado === "A_MANO") return { ok: true, aviso: `El pedido se editó a mano: no se volvieron a sumar ${pesosTexto(d.bonificacionArs)} solos. Quedó una tarea en el pedido.` };
+  return { ok: true };
+}
+
+/** Configuración: lo que se cobra por un cassette que no se pudo digitalizar (vacío = se cobra completo). */
+export async function guardarPrecioNoDigitalizable(ctx: CtxDigitalizacion, valor: unknown): Promise<Resultado<{ precio: number | null }>> {
+  const v = validarPrecioNoDigitalizable(valor);
+  if (!v.ok) return v;
+  const precioNoDigitalizableArs = v.precio === null ? null : String(v.precio.toFixed(2));
+  await prisma.digitalizacionAjustes.upsert({
+    where: { workspaceId: ctx.workspaceId },
+    create: { workspaceId: ctx.workspaceId, precioNoDigitalizableArs },
+    update: { precioNoDigitalizableArs },
+  });
+  return { ok: true, precio: v.precio };
 }
 
 export async function urlsDeLectura(ctx: CtxDigitalizacion, id: string): Promise<Resultado<{ urls: string[]; nombre: string }>> {
@@ -336,6 +375,32 @@ export async function urlDeVideo(ctx: CtxDigitalizacion, id: string, modo: "ver"
   return { ok: true, url: await firmarVideo(g.videoKey, nombre, modo) };
 }
 
+/**
+ * «Guardar en carpeta o pendrive»: los videos terminados de un pedido, de un trabajo o uno solo, con
+ * el mismo nombre de archivo que «Descargar video». Sólo del negocio; no cuenta descargas.
+ */
+export async function videosParaGuardar(
+  ctx: CtxDigitalizacion,
+  filtro: { pedidoId?: unknown; proyectoId?: unknown; grabacionId?: unknown },
+): Promise<Resultado<{ videos: { id: string; nombre: string }[] }>> {
+  const valido = (v: unknown): v is string => typeof v === "string" && ID_VALIDO.test(v);
+  const where: Prisma.DigitalizacionGrabacionWhereInput = valido(filtro.grabacionId)
+    ? { id: filtro.grabacionId }
+    : valido(filtro.proyectoId)
+      ? { proyectoId: filtro.proyectoId }
+      : valido(filtro.pedidoId)
+        ? { proyecto: { pedidoId: filtro.pedidoId, workspaceId: ctx.workspaceId } }
+        : { id: "__ninguno__" };
+  const grabaciones = await prisma.digitalizacionGrabacion.findMany({
+    where: { ...where, workspaceId: ctx.workspaceId, estado: "COMPLETA", conversionEstado: "LISTA", videoKey: { not: null }, videoBorradoAt: null },
+    orderBy: [{ cassetteNumero: "asc" }, { iniciadaAt: "asc" }],
+    take: 100,
+    select: { id: true, proyectoId: true, titulo: true, tipo: true, cassetteNumero: true },
+  });
+  const videos = await Promise.all(grabaciones.map(async (g) => ({ id: g.id, nombre: await nombreDeDescarga(ctx, g, "mp4") })));
+  return { ok: true, videos };
+}
+
 /** "Ver video" de la lista (E10): la carpeta HLS de una grabación del negocio, si la tiene. */
 export async function hlsDeGrabacion(ctx: CtxDigitalizacion, id: string): Promise<Resultado<{ hlsKey: string }>> {
   const g = await grabacionDelNegocio(ctx, id);
@@ -355,7 +420,12 @@ export async function editarTitulo(ctx: CtxDigitalizacion, id: string, titulo: u
   return r.count === 1 ? { ok: true, titulo: t.titulo } : NO_EXISTE;
 }
 
-export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string) {
+/**
+ * El desplegable de la estación: sólo trabajos de digitalización. Sin texto, los pendientes de
+ * grabar (recorrido abierto y cassettes por grabar); con texto, todos los de digitalización que
+ * coinciden, también los terminados (para regrabar uno).
+ */
+export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string): Promise<{ ok: true; trabajos: OpcionTrabajo[] }> {
   const texto = q.trim().slice(0, 60);
   const trabajos = await prisma.fotofficeProyecto.findMany({
     where: {
@@ -363,10 +433,21 @@ export async function buscarTrabajos(ctx: CtxDigitalizacion, q: string) {
       ...(texto ? { OR: [{ number: { contains: texto } }, { name: { contains: texto, mode: "insensitive" as const } }] } : {}),
     },
     orderBy: { createdAt: "desc" },
-    take: 20,
-    select: { id: true, number: true, name: true },
+    take: texto ? 60 : 200,
+    select: { number: true, ...selectCuentaTrabajo(ctx.workspaceId) },
   });
-  return { ok: true as const, trabajos: trabajos.map((t) => ({ id: t.id, numero: t.number, nombre: t.name })) };
+  const deVideo = cuentasDeTrabajos(trabajos);
+  const ids = deVideo.map(({ trabajo }) => trabajo.id);
+  // Un trabajo sin recorrido cuenta como abierto; con recorridos, abierto si alguno sigue sin cerrar.
+  const recorridos = ids.length
+    ? await prisma.fotofficeJourney.findMany({ where: { workspaceId: ctx.workspaceId, subjectId: { in: ids } }, select: { subjectId: true, closedAt: true } })
+    : [];
+  const conRecorrido = new Set(recorridos.map((j) => j.subjectId));
+  const abiertos = new Set(recorridos.filter((j) => j.closedAt === null).map((j) => j.subjectId));
+  const filas = deVideo.map(({ trabajo: t, cuenta }) => ({
+    id: t.id, numero: t.number, nombre: t.name, cuenta, abierto: !conRecorrido.has(t.id) || abiertos.has(t.id),
+  }));
+  return { ok: true, trabajos: opcionesDeTrabajos(filas, { soloPendientes: !texto }).slice(0, texto ? 30 : 50) };
 }
 
 export async function guardarEquipo(ctx: CtxDigitalizacion, x: unknown): Promise<Resultado<{ id: string }>> {
@@ -412,12 +493,13 @@ export async function guardarAjustesEntrega(ctx: CtxDigitalizacion, envioAutomat
   return { ok: true, franjas: f.franjas };
 }
 
-export async function leerAjustes(workspaceId: string): Promise<{ minutosSinSenal: number; envioAutomatico: boolean; franjas: FranjaEnvio[] }> {
-  const a = await prisma.digitalizacionAjustes.findUnique({ where: { workspaceId }, select: { minutosSinSenal: true, envioAutomatico: true, enviosFranjas: true } });
+export async function leerAjustes(workspaceId: string): Promise<{ minutosSinSenal: number; envioAutomatico: boolean; franjas: FranjaEnvio[]; precioNoDigitalizableArs: number | null }> {
+  const a = await prisma.digitalizacionAjustes.findUnique({ where: { workspaceId }, select: { minutosSinSenal: true, envioAutomatico: true, enviosFranjas: true, precioNoDigitalizableArs: true } });
   return {
     minutosSinSenal: a?.minutosSinSenal ?? MINUTOS_SIN_SENAL_POR_DEFECTO,
     envioAutomatico: a?.envioAutomatico ?? true,
     franjas: leerFranjas(a?.enviosFranjas ?? null),
+    precioNoDigitalizableArs: a?.precioNoDigitalizableArs == null ? null : pesosDeBase(a.precioNoDigitalizableArs),
   };
 }
 
@@ -435,7 +517,7 @@ export async function listarGrabaciones(workspaceId: string) {
     orderBy: { createdAt: "desc" },
     take: 200,
     select: {
-      id: true, titulo: true, tipo: true, estado: true, motivoFin: true, cassetteNumero: true, duracionSeg: true, bytesSubidos: true,
+      id: true, titulo: true, tipo: true, estado: true, motivoFin: true, bonificacionArs: true, cassetteNumero: true, duracionSeg: true, bytesSubidos: true,
       tramos: true, ultimoLatidoAt: true, iniciadaAt: true, sinImagen: true, mimeType: true,
       conversionEstado: true, conversionError: true, videoBytes: true, videoDuracionSeg: true, partesBorradasAt: true, hlsKey: true, videoBorradoAt: true,
       proyecto: { select: { number: true, name: true, pedido: { select: { number: true } }, client: { select: { firstName: true, lastName: true, businessName: true } } } },

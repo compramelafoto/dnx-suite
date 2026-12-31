@@ -32,7 +32,8 @@ export type CanjeCheckoutItem = {
 function impresa(
   photoId: number,
   product: ComboPrintProduct,
-  includeDigitalWithPrint: boolean
+  includeDigitalWithPrint: boolean,
+  quantity = 1
 ): CanjeCheckoutItem[] {
   const fileKey = albumPhotoFileKey(photoId);
   const finish = (product.finish ?? "BRILLO").toUpperCase();
@@ -48,11 +49,26 @@ function impresa(
     size: product.size,
     acabado: finish,
     finish,
-    quantity: 1,
+    quantity,
     productId: product.productId,
     productName: product.name,
   });
   return out;
+}
+
+/**
+ * Tocar una foto en la grilla del combo: la suma, y si ya estaba suma otra copia igual (para sacar
+ * una está la cruz). Con una sola foto en el combo no hay qué repetir: tocarla la saca.
+ */
+export function tocarFotoDelCombo(
+  ids: number[],
+  photoId: number,
+  total: number
+): { ids: number[]; resultado: "sumada" | "copia" | "sacada" | "lleno" } {
+  const ya = ids.includes(photoId);
+  if (ya && total <= 1) return { ids: ids.filter((x) => x !== photoId), resultado: "sacada" };
+  if (ids.length >= total) return { ids, resultado: "lleno" };
+  return { ids: [...ids, photoId], resultado: ya ? "copia" : "sumada" };
 }
 
 export function buildCanjeOrderItems(
@@ -61,8 +77,11 @@ export function buildCanjeOrderItems(
   includeDigitalWithPrint: boolean
 ): CanjeCheckoutItem[] {
   const items: CanjeCheckoutItem[] = [];
-  for (const id of selection.comboPhotoIds) {
-    items.push(...impresa(id, product, includeDigitalWithPrint));
+  // Copias iguales de una foto: una sola impresa con cantidad y su digital una sola vez.
+  const copias = new Map<number, number>();
+  for (const id of selection.comboPhotoIds) copias.set(id, (copias.get(id) ?? 0) + 1);
+  for (const [id, cantidad] of copias) {
+    items.push(...impresa(id, product, includeDigitalWithPrint, cantidad));
   }
   for (const extra of selection.extras) {
     if (extra.format === "impresa") {

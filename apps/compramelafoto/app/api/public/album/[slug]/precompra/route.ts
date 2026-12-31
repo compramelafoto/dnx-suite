@@ -146,6 +146,8 @@ export async function GET(
         /** Precio de lista final (tachado) y % de descuento; null si el pack no tiene descuento real. */
         listPriceArs: listPrice?.listPriceArs ?? null,
         discountPercent: listPrice?.discountPercent ?? null,
+        /** El pack lleva un diseño (librito, carpeta…): la página ofrece verlo en 3D con fotos de ejemplo. */
+        hasDesignPreview: p.benefits.some((b) => Boolean(b.templateV2Id)),
         validFrom: p.validFrom,
         validUntil: p.validUntil,
         redemptionDeadlineAt: p.redemptionDeadlineAt,
@@ -162,8 +164,16 @@ export async function GET(
     });
 
     if (packs.length === 0) {
+      // La preventa cerró (venció la fecha máxima o ya se subieron las fotos): la familia
+      // compra en la galería. La página muestra eso en vez de un error.
       return NextResponse.json(
-        { error: "No hay packs de preventa disponibles para este álbum" },
+        {
+          error: "La preventa de este álbum ya cerró",
+          preventaCerrada: true,
+          motivo: hasPhotos ? "fotos" : "fecha",
+          albumTitle: album.title,
+          galeriaUrl: album.publicSlug ? `/album/${album.publicSlug}` : null,
+        },
         { status: 404 }
       );
     }
@@ -188,6 +198,8 @@ export async function GET(
         isTestPreview: testGate.isTestPreview,
         /** Demo grabable (dueño con etiqueta demo): la vista de prueba usa el pago simulado. */
         demoPresentacion: Boolean(testGate.isTestPreview && esUsuarioDemo(album.user)),
+        /** Con fotos subidas se venden los packs POST_UPLOAD: la pantalla deja de hablar de preventa. */
+        fotosPublicadas: hasPhotos,
         school: isSchool
           ? {
               id: album.school!.id,

@@ -28,6 +28,7 @@ type Initial = {
   activityType: string;
   specialties: string[];
   logoUrl: string | null;
+  logoDarkUrl: string | null;
   coverImageUrl: string | null;
   displayName: string;
 };
@@ -137,7 +138,18 @@ export function WorkspaceSettingsForm({ initial, canEdit }: { initial: Initial; 
             label="Portada"
             initialUrl={initial.coverImageUrl}
           />
+          <ImageUploadField
+            name="logoDarkUrl"
+            presetKey="workspaceLogoDark"
+            label="Logo para fondo oscuro (el menú del panel)"
+            initialUrl={initial.logoDarkUrl}
+          />
         </div>
+        <p className="text-xs text-[var(--fo-muted)] leading-relaxed">
+          El menú lateral del panel es oscuro. Si tu logo está pensado para fondo blanco, ahí se ve
+          con una placa clara alrededor o no se ve. Subí acá la versión en negativo, en PNG con
+          fondo transparente, y el panel usa esa. Si no subís nada, usa el logo de siempre.
+        </p>
         <fieldset className="space-y-3">
           <legend className="text-sm font-semibold">Especialidades</legend>
           <div className="grid sm:grid-cols-2 gap-2">

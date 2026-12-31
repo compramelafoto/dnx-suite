@@ -1,0 +1,579 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Que no se olvide nada",
+    "tareas": [
+      {
+        "id": "or-m1-t1",
+        "tipo": "texto",
+        "consigna": "Contá un olvido real del local (tuyo o que viste): qué se olvidó, qué pasó con el cliente y por qué creés que se olvidó. Después escribí cómo lo hubieras anotado con las cuatro preguntas de OR03.",
+        "ayuda": "Quién, qué (con un verbo), para cuándo y quién lo hace. Sin nombres reales de clientes: inventá uno."
+      },
+      {
+        "id": "or-m1-t2",
+        "tipo": "texto",
+        "consigna": "Durante un turno, juntá todos los papelitos, notas del celular y cosas «para acordarte» que tengas. Escribí cuántos eran y en qué lugar de FOTOFFICE cargaste cada uno (OR02).",
+        "ayuda": "Tarea en el trabajo, nota en la ficha del cliente, nota interna en el chat, cita en la Agenda o aviso a Daniel."
+      },
+      {
+        "id": "or-m1-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué es lo que más te cuesta de este módulo?",
+        "opciones": [
+          "Anotar en el momento y no «después»",
+          "Anotar completo, para que lo entienda otra persona",
+          "Ponerle fecha a todo",
+          "Tildar y cerrar lo que ya hice",
+          "Usar FOTOFFICE en vez de papelitos o el celular"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la idea central para que no se olviden las cosas en el local?",
+        "opciones": [
+          "Usar un cuaderno distinto para cada tipo de trabajo",
+          "Anotar todo en un solo lugar, en el momento, y mirarlo a horas fijas",
+          "Pedirle a la compañera que te recuerde lo pendiente",
+          "Tener buena memoria y repasar todo a la noche"
+        ],
+        "correcta": 1,
+        "explicacion": "Las personas organizadas no se acuerdan de todo: anotan todo en un solo lugar y lo miran a horas fijas (OR01)."
+      },
+      {
+        "pregunta": "¿Por qué en DNX los pendientes se anotan en FOTOFFICE y no en un papelito?",
+        "opciones": [
+          "Porque Daniel revisa los papelitos una vez por semana",
+          "Porque lo ve todo el equipo, queda pegado al cliente o al trabajo y tiene fecha",
+          "Porque los papelitos están prohibidos",
+          "Porque es más rápido escribir en la computadora"
+        ],
+        "correcta": 1,
+        "explicacion": "FOTOFFICE lo ve todo el equipo, queda en el cliente o el trabajo que corresponde y muestra en rojo lo vencido; un papelito no (OR02)."
+      },
+      {
+        "pregunta": "¿Cuál de estas anotaciones sirve de verdad?",
+        "opciones": [
+          "«Gómez copias»",
+          "«Ver lo del cuadro»",
+          "«Llamar a la señora del jueves»",
+          "«Confirmarle a Laura Gómez (pedido 1520) si quiere las copias en mate. Antes del jueves. Lo hago yo.»"
+        ],
+        "correcta": 3,
+        "explicacion": "Responde las cuatro preguntas: quién, qué, para cuándo y quién lo hace. La puede resolver cualquiera del equipo (OR03)."
+      },
+      {
+        "pregunta": "Le avisaste a un cliente que su trabajo está listo, pero no tildaste la tarea. ¿Qué puede pasar?",
+        "opciones": [
+          "Que una compañera vea la tarea pendiente y le vuelva a avisar al cliente",
+          "Que FOTOFFICE le mande un correo de reclamo al cliente",
+          "Nada: la tarea se tilda sola al día siguiente",
+          "Que el trabajo se cancele"
+        ],
+        "correcta": 0,
+        "explicacion": "Una tarea hecha y no tildada hace que otra la repita y confunde al cliente. Tildar también es trabajo (OR04)."
+      },
+      {
+        "pregunta": "Un cliente pregunta por WhatsApp si abren el sábado. ¿Qué dice la regla de los dos minutos?",
+        "opciones": [
+          "Contestarlo ya, porque lleva menos de dos minutos",
+          "Dejarlo para el bloque de WhatsApp de la tarde",
+          "Anotarlo como tarea con fecha de hoy",
+          "Esperar dos minutos y ver si lo contesta una compañera"
+        ],
+        "correcta": 0,
+        "explicacion": "Si algo se resuelve en menos de dos minutos, se hace ya: lleva menos que anotarlo (OR04)."
+      },
+      {
+        "pregunta": "Estás atendiendo y no podés escribir en la computadora. Anotás algo en un papel. ¿Qué hacés con ese papel?",
+        "opciones": [
+          "Lo guardás en el cajón hasta que lo necesites",
+          "Se lo das a Daniel al final de la semana",
+          "Lo pasás a FOTOFFICE antes de que termine tu turno",
+          "Lo dejás pegado en el monitor para que lo vean todas"
+        ],
+        "correcta": 2,
+        "explicacion": "El papel sirve solo como paso intermedio: tiene que pasar a FOTOFFICE antes de que termine el turno (OR02)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · Planificar el día y la semana",
+    "tareas": [
+      {
+        "id": "or-m2-t1",
+        "tipo": "texto",
+        "consigna": "Un día de esta semana, hacé los cinco minutos de OR06 al empezar (Mis tareas, Agenda en vista Día, tablero En curso y Bandeja). Escribí las tres cosas que elegiste como «sí o sí» y si al final del día las hiciste.",
+        "ayuda": "Si alguna no se hizo, contá qué la desplazó."
+      },
+      {
+        "id": "or-m2-t2",
+        "tipo": "texto",
+        "consigna": "Armá tu lista de «cuando hay un hueco» (OR08): al menos seis cosas concretas del local que se pueden hacer en un rato sin clientes.",
+        "ayuda": "Empezá cada una con un verbo: avisar, ordenar, preparar, revisar, leer."
+      },
+      {
+        "id": "or-m2-t3",
+        "tipo": "texto",
+        "consigna": "Mirá la Agenda en vista Semana y el tablero En curso para la semana que viene. Escribí qué día se ve más cargado y qué propondrías adelantar (OR09)."
+      },
+      {
+        "id": "or-m2-t4",
+        "tipo": "opcion",
+        "consigna": "¿En qué casillero se te va más tiempo en un día normal?",
+        "opciones": [
+          "Urgente e importante: apagar incendios todo el día",
+          "Importante y no urgente: me cuesta encontrarle un rato",
+          "Urgente y no tan importante: interrupciones que me sacan de lo que hago",
+          "Ni urgente ni importante: los ratos muertos se me van sin darme cuenta"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál de estas cosas es importante pero no urgente?",
+        "opciones": [
+          "El teléfono que está sonando",
+          "Un trabajo que se retira en diez minutos y no está listo",
+          "Preparar los trabajos que se retiran mañana",
+          "Un cliente esperando en el mostrador"
+        ],
+        "correcta": 2,
+        "explicacion": "Preparar lo de mañana tiene consecuencias si no se hace, pero no grita. Es el casillero que hay que planificar (OR05)."
+      },
+      {
+        "pregunta": "No sabés qué pendiente hacer primero. ¿Qué pregunta conviene hacerse?",
+        "opciones": [
+          "«¿Qué me pidió la última persona que habló conmigo?»",
+          "«¿Qué me gusta más hacer?»",
+          "«¿Qué es lo más fácil?»",
+          "«¿Qué pasa si esto no se hace hoy?»"
+        ],
+        "correcta": 3,
+        "explicacion": "Si la respuesta es que un cliente se queda sin su trabajo o se pierde una venta, es importante (OR05)."
+      },
+      {
+        "pregunta": "Después de la rutina de apertura, ¿qué conviene mirar en los primeros minutos del día?",
+        "opciones": [
+          "Solo el primer chat que aparece en la Bandeja",
+          "Mis tareas, la Agenda del día, los contadores del tablero En curso y la Bandeja",
+          "Las redes del estudio",
+          "Los precios del catálogo"
+        ],
+        "correcta": 1,
+        "explicacion": "Con esas cuatro miradas sabés qué venció, quién viene, qué está listo y qué espera desde ayer (OR06)."
+      },
+      {
+        "pregunta": "¿Cuántas cosas «sí o sí» conviene elegir para el día?",
+        "opciones": [
+          "Tres",
+          "Una sola",
+          "Diez",
+          "Todas las tareas de la semana"
+        ],
+        "correcta": 0,
+        "explicacion": "Tres cosas que tienen que pasar hoy. Si las hiciste, el día salió bien aunque haya sido caótico (OR06)."
+      },
+      {
+        "pregunta": "Estás preparando archivos para el laboratorio y entra una clienta. ¿Qué hacés antes de levantarte?",
+        "opciones": [
+          "Le pedís a la clienta que espere a que termines",
+          "Cerrás FOTOFFICE para que nadie toque nada",
+          "Dejás una marca corta de dónde quedaste",
+          "Nada: atendés y después revisás todo de nuevo"
+        ],
+        "correcta": 2,
+        "explicacion": "Una línea de dónde quedaste hace que retomar lleve un minuto, y si no llegás, tu compañera sabe seguir (OR07)."
+      },
+      {
+        "pregunta": "En la vista Semana de la Agenda ves cuatro entregas el viernes, dos todavía en «Recibido». ¿Qué conviene hacer?",
+        "opciones": [
+          "Avisar a los clientes que no van a estar",
+          "Esperar al viernes y ver qué pasa",
+          "Cambiar las fechas en el sistema para que no se vean juntas",
+          "Adelantar ya lo que se pueda y comentarlo con la compañera y con Daniel"
+        ],
+        "correcta": 3,
+        "explicacion": "Mirar la semana sirve para ver el amontonamiento antes de que pase y adelantar lo que se pueda (OR09)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Tareas, Agenda y notas en FOTOFFICE",
+    "tareas": [
+      {
+        "id": "or-m3-t1",
+        "tipo": "texto",
+        "consigna": "Entrá al inicio de FOTOFFICE y mirá «Mis tareas». Escribí cuántas tenés en «Vencidas», «Hoy» y «Próximos 7 días», y qué hiciste con las vencidas (OR10).",
+        "ayuda": "Si una vencida ya no corresponde, contá con quién lo hablaste."
+      },
+      {
+        "id": "or-m3-t2",
+        "tipo": "texto",
+        "consigna": "Elegí un caso real del local y cargá en FOTOFFICE una tarea con fecha en un trabajo y una nota en la ficha de un cliente. Copiá acá el texto de las dos y explicá por qué una es tarea y la otra es nota (OR11 y OR13)."
+      },
+      {
+        "id": "or-m3-t3",
+        "tipo": "texto",
+        "consigna": "Abrí la Agenda, probá las vistas Día, Semana, Mes y Lista, y encendé y apagá las capas. Escribí qué combinación de capas te sirve más para empezar el día y por qué (OR12)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "En «Mis tareas» del inicio, ¿qué grupo conviene hacer primero?",
+        "opciones": [
+          "Hoy",
+          "Vencidas",
+          "El que tenga menos tareas",
+          "Próximos 7 días"
+        ],
+        "correcta": 1,
+        "explicacion": "Las vencidas aparecen primero y en rojo: su fecha ya pasó (OR10)."
+      },
+      {
+        "pregunta": "¿FOTOFFICE te avisa cuando una tarea o una etapa vence?",
+        "opciones": [
+          "Sí, manda un WhatsApp a la responsable",
+          "No, las tareas no tienen fecha",
+          "No manda aviso: lo muestra en rojo en «Mis tareas» y en los tableros, por eso hay que mirarlos",
+          "Sí, manda un correo a todo el equipo"
+        ],
+        "correcta": 2,
+        "explicacion": "Una lista que nadie mira no recuerda nada: hay que mirarla al empezar y antes de irte (OR10)."
+      },
+      {
+        "pregunta": "Una clienta llama para cambiar la foto de tapa de su fotolibro, que está en proceso. ¿Qué es lo mejor?",
+        "opciones": [
+          "Anotarlo en un papel y dejarlo arriba del muestrario",
+          "Pedirle a la clienta que vuelva a llamar cuando esté listo",
+          "Agregar una tarea en el trabajo, con fecha, que diga qué foto va",
+          "Decírselo de palabra a la compañera que lo arma"
+        ],
+        "correcta": 2,
+        "explicacion": "Con «Nueva tarea» y una fecha, quien arme el fotolibro lo ve en el trabajo y en «Mis tareas» (OR11)."
+      },
+      {
+        "pregunta": "¿Por qué conviene poner fecha aunque el campo diga «Vence (opcional)»?",
+        "opciones": [
+          "Porque sin fecha se borra sola",
+          "Porque lo exige el laboratorio",
+          "Porque sin fecha la tarea no se puede tildar",
+          "Porque sin fecha no aparece en «Hoy» ni en la Agenda"
+        ],
+        "correcta": 3,
+        "explicacion": "Una tarea sin fecha queda flotando: no aparece en «Hoy» ni en la capa de tareas de la Agenda (OR11)."
+      },
+      {
+        "pregunta": "¿Por qué hay que mirar la Agenda todos los días aunque no hayas agendado nada?",
+        "opciones": [
+          "Porque ahí está la caja del día",
+          "Porque los turnos que reservan los clientes desde la página del estudio entran solos",
+          "Porque se borra si no se abre",
+          "Porque Daniel controla quién la abre"
+        ],
+        "correcta": 1,
+        "explicacion": "Las reservas entran solas como citas confirmadas: puede venir alguien hoy y nadie del local saberlo (OR12)."
+      },
+      {
+        "pregunta": "Querés que todo el equipo sepa que un cliente prefiere que lo llamen y no le escriban. ¿Dónde lo guardás?",
+        "opciones": [
+          "En una tarea con fecha de hoy",
+          "En el grupo de WhatsApp del equipo",
+          "En una nota fijada en su ficha de Clientes",
+          "En una cita de la Agenda"
+        ],
+        "correcta": 2,
+        "explicacion": "Es un dato de la persona para todas las veces que vuelva: nota en su ficha, fijada con «Fijar nota arriba» (OR13)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Cuando todo se junta",
+    "tareas": [
+      {
+        "id": "or-m4-t1",
+        "tipo": "texto",
+        "consigna": "Contá un momento real en que se te juntó todo (mostrador, WhatsApp, trabajos). Escribí en qué orden lo resolviste y en qué orden lo resolverías ahora con la tabla de OR15."
+      },
+      {
+        "id": "or-m4-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje de WhatsApp para avisarle a un cliente que su cuadro no va a estar el viernes sino el martes (OR17).",
+        "ayuda": "Qué pasó, la fecha nueva, una disculpa corta y una pregunta para cerrar. Sin echarle la culpa a nadie."
+      },
+      {
+        "id": "or-m4-t3",
+        "tipo": "texto",
+        "consigna": "Al final de un turno, mirá la Bandeja de WhatsApp y contá cuántos chats tenés a tu nombre que ya terminaron y no resolviste. Resolvelos y escribí cuántos eran y cuántos quedaron de verdad pendientes (OR16)."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Se te junta todo a la vez. ¿Qué es lo primero que conviene hacer?",
+        "opciones": [
+          "Contestar todos los chats para que bajen los números",
+          "Hacer tres cosas a la vez para ganar tiempo",
+          "Tomarte diez segundos para mirar el panorama completo y decidir",
+          "Atender a quien hable más fuerte"
+        ],
+        "correcta": 2,
+        "explicacion": "Diez segundos para mirar todo ahorran media hora de corridas (OR14)."
+      },
+      {
+        "pregunta": "Según la tabla de prioridades, ¿qué va primero?",
+        "opciones": [
+          "Las tareas que vencen hoy",
+          "Ordenar el estante de retiros",
+          "Los chats en rojo",
+          "La persona que está en el mostrador"
+        ],
+        "correcta": 3,
+        "explicacion": "La persona presente va primero, pero sin dejar invisibles a los demás (OR15)."
+      },
+      {
+        "pregunta": "Estás atendiendo y entra un WhatsApp preguntando si un cuadro está listo. ¿Qué hacés?",
+        "opciones": [
+          "Mandás un mensaje corto que diga que lo viste y le confirmás en un rato, y lo cumplís",
+          "Lo dejás para el día siguiente",
+          "Dejás al cliente del mostrador y averiguás ya",
+          "No contestás hasta tener la respuesta completa"
+        ],
+        "correcta": 0,
+        "explicacion": "Un mensaje de cinco segundos deja tranquilo al cliente; después se cumple (OR15)."
+      },
+      {
+        "pregunta": "En la Bandeja, un chat muestra el tiempo de espera en rojo. ¿Qué quiere decir?",
+        "opciones": [
+          "Que el cliente está enojado",
+          "Que ya está resuelto",
+          "Que espera respuesta hace más de una hora",
+          "Que lo está atendiendo el bot"
+        ],
+        "correcta": 2,
+        "explicacion": "Gris hasta 15 minutos, ámbar hasta una hora y rojo después (OR16)."
+      },
+      {
+        "pregunta": "¿Por qué hay que tocar «Resolver» cuando una charla terminó?",
+        "opciones": [
+          "Para cobrarle al cliente",
+          "Porque si no, se borra el chat",
+          "Para que la lista no se ensucie y se vea lo que de verdad espera",
+          "Para que el cliente reciba una encuesta"
+        ],
+        "correcta": 2,
+        "explicacion": "Con chats terminados abiertos, uno nuevo en rojo se pierde entre los demás (OR16)."
+      },
+      {
+        "pregunta": "Te das cuenta el miércoles de que un fotolibro no va a estar el viernes. ¿Cuándo le avisás al cliente?",
+        "opciones": [
+          "Ya, con una fecha nueva realista",
+          "El jueves, por si llega a tiempo",
+          "El viernes, cuando venga",
+          "No se avisa: se le hace un descuento cuando venga"
+        ],
+        "correcta": 0,
+        "explicacion": "Avisar antes es un cambio de planes; que se entere en el mostrador es un reclamo (OR17)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Que nada se caiga entre dos",
+    "tareas": [
+      {
+        "id": "or-m5-t1",
+        "tipo": "texto",
+        "consigna": "Escribí el pase de turno de un día real, respondiendo las cuatro preguntas de OR18: qué quedó a medias, quién viene, qué se prometió y qué pasó raro. Contá también qué dejaste escrito en FOTOFFICE.",
+        "ayuda": "Inventá los nombres de los clientes."
+      },
+      {
+        "id": "or-m5-t2",
+        "tipo": "texto",
+        "consigna": "Escribí una nota de medio camino para un trabajo que quedó a medias: qué está hecho, qué falta, dónde está el material y qué decidió el cliente (OR19)."
+      },
+      {
+        "id": "or-m5-t3",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje que le mandarías a Daniel un día en que ves que no vas a llegar con todo: qué pasa, qué proponés y qué le preguntás (OR20)."
+      },
+      {
+        "id": "or-m5-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué te gustaría mejorar del trabajo entre compañeras?",
+        "opciones": [
+          "El pase de turno de los pendientes",
+          "Dejar notas cuando algo queda a medias",
+          "Pedir ayuda antes de estar desbordada",
+          "Repartirnos el trabajo al empezar el día",
+          "Que cada chat y cada tarea tengan una responsable clara"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Además del dinero de la caja, ¿qué se pasa en el cambio de turno?",
+        "opciones": [
+          "Los pendientes: lo que quedó a medias, quién viene, qué se prometió y qué pasó raro",
+          "La contraseña de FOTOFFICE",
+          "Nada más: el resto lo ve cada una",
+          "Las llaves del local solamente"
+        ],
+        "correcta": 0,
+        "explicacion": "Lo que más se pierde en un cambio de turno son los pendientes; las cuatro preguntas los ordenan (OR18)."
+      },
+      {
+        "pregunta": "Antes de irte tenés tres chats a tu nombre que siguen abiertos. ¿Qué hacés?",
+        "opciones": [
+          "Los dejás así: mañana los seguís vos",
+          "Los borrás para que no molesten",
+          "Los resolvés si terminaron, o se los pasás a tu compañera con «Derivar a…» y una nota interna",
+          "Le pedís al bot que los conteste"
+        ],
+        "correcta": 2,
+        "explicacion": "Cada chat tiene que quedar cerrado o con alguien a cargo y una nota de qué falta (OR18)."
+      },
+      {
+        "pregunta": "El pase de turno lo hablaron en persona. ¿Hace falta dejarlo escrito?",
+        "opciones": [
+          "Solo los viernes",
+          "No, si lo hablaron alcanza",
+          "Solo si la compañera es nueva",
+          "Sí: lo dicho se olvida y lo escrito queda en FOTOFFICE"
+        ],
+        "correcta": 3,
+        "explicacion": "Dicho y escrito: lo dicho se olvida en la primera hora, lo escrito sigue ahí (OR18)."
+      },
+      {
+        "pregunta": "Tenés que irte con un fotolibro a medio recortar. ¿Qué tiene que decir la nota?",
+        "opciones": [
+          "Qué está hecho, qué falta, dónde está el material y qué decidió el cliente",
+          "Solo el nombre del cliente",
+          "Nada: la compañera lo revisa desde el principio",
+          "«Falta terminar»"
+        ],
+        "correcta": 0,
+        "explicacion": "Con esas cuatro cosas, la compañera sigue con el mismo criterio sin empezar de cero (OR19)."
+      },
+      {
+        "pregunta": "¿Cuál de estas es una señal de que hay que pedir ayuda con el tiempo?",
+        "opciones": [
+          "Tenés una tarea para la semana que viene",
+          "Hay chats en rojo y fila en el mostrador al mismo tiempo",
+          "Un cliente pregunta el horario",
+          "Terminaste todo lo del día"
+        ],
+        "correcta": 1,
+        "explicacion": "Esa ayuda sirve si se pide temprano, antes de que el problema no tenga arreglo (OR20)."
+      },
+      {
+        "pregunta": "Entra un chat nuevo y están las dos vendedoras libres. ¿Qué evita que nadie lo conteste?",
+        "opciones": [
+          "Dejarlo para el bot aunque esté sin asignar",
+          "Que lo conteste la que habló con ese cliente la última vez, sin decir nada",
+          "Decir «yo lo tomo» y tocar «Tomar» en la Bandeja",
+          "Esperar a ver quién lo agarra"
+        ],
+        "correcta": 2,
+        "explicacion": "Lo que es de todas no es de nadie: se dice en voz alta y queda a tu nombre en FOTOFFICE (OR21)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Orden y mejora de a poco",
+    "tareas": [
+      {
+        "id": "or-m6-t1",
+        "tipo": "texto",
+        "consigna": "En un rato tranquilo, compará el estante de trabajos para retirar con la columna «Listo para retirar» del tablero En curso. Escribí qué coincidía, qué no y qué hiciste con cada diferencia (OR23)."
+      },
+      {
+        "id": "or-m6-t2",
+        "tipo": "texto",
+        "consigna": "Mirá cómo están las carpetas de la computadora del local. Escribí tres ejemplos de nombres que confunden y cómo los nombrarías con la regla de OR24 (número de pedido, apellido y qué es).",
+        "ayuda": "No borres ni muevas nada sin hablarlo con Daniel: solo proponé."
+      },
+      {
+        "id": "or-m6-t3",
+        "tipo": "texto",
+        "consigna": "Anotá durante una semana tus cinco números de OR25 y tu lista de olvidos. Al final, elegí un solo cambio chico para las próximas dos semanas usando las tres preguntas de OR26."
+      },
+      {
+        "id": "or-m6-t4",
+        "tipo": "opcion",
+        "consigna": "¿Qué parte del orden te parece que más necesita el local?",
+        "opciones": [
+          "Un lugar fijo para cada cosa del mostrador",
+          "El estante de trabajos para retirar",
+          "El material de los clientes (originales, VHS, pendrives)",
+          "Las carpetas y los nombres de archivos de la computadora"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué dice la regla del orden del mostrador?",
+        "opciones": [
+          "Que cada una ordene a su manera",
+          "Que se ordene una vez por mes a fondo",
+          "Un lugar para cada cosa, y cada cosa vuelve a su lugar después de usarla",
+          "Que todo se guarde en el mismo cajón"
+        ],
+        "correcta": 2,
+        "explicacion": "Con un lugar fijo, cualquiera lo encuentra sin preguntar; el orden se mantiene con cinco minutos por turno (OR22)."
+      },
+      {
+        "pregunta": "¿Qué tiene que llevar la etiqueta de un trabajo para retirar?",
+        "opciones": [
+          "Nombre y apellido, número de pedido de FOTOFFICE y qué es",
+          "Solo el nombre del cliente",
+          "El precio y la fecha",
+          "El nombre de quien lo atendió"
+        ],
+        "correcta": 0,
+        "explicacion": "El número de pedido une el paquete con FOTOFFICE, donde se ve si debe saldo (OR23)."
+      },
+      {
+        "pregunta": "En el estante hay un trabajo que en el tablero sigue «En el proveedor». ¿Qué problema hay?",
+        "opciones": [
+          "Que el trabajo está mal hecho",
+          "Que el cliente nunca recibió el aviso de que está listo",
+          "Que hay que volver a mandarlo al laboratorio",
+          "Ninguno: el tablero se acomoda solo"
+        ],
+        "correcta": 1,
+        "explicacion": "El estante y la columna «Listo para retirar» tienen que decir lo mismo; si no, el aviso no salió (OR23)."
+      },
+      {
+        "pregunta": "¿Cuál de estos nombres de carpeta sigue la regla del curso?",
+        "opciones": [
+          "«copia de IMG_4523»",
+          "«fotos nuevas»",
+          "«1533 Ruiz Marta - fotolibro»",
+          "«final2»"
+        ],
+        "correcta": 2,
+        "explicacion": "Número de pedido adelante, apellido y qué es, sin «final» ni «nuevo» (OR24)."
+      },
+      {
+        "pregunta": "¿Con quién conviene comparar tus números de organización?",
+        "opciones": [
+          "Con los de tu compañera",
+          "Con los de otros locales",
+          "Con un número ideal de cero",
+          "Con los tuyos de la semana anterior"
+        ],
+        "correcta": 3,
+        "explicacion": "Las compañeras hacen turnos y trabajos distintos: compará tu semana con tu semana anterior (OR25)."
+      },
+      {
+        "pregunta": "Viste que se te olvidan varias cosas. ¿Qué es lo que mejor funciona para mejorar?",
+        "opciones": [
+          "Un solo cambio chico, sostenido un par de semanas, y después el siguiente",
+          "Cambiar toda la forma de trabajar de golpe",
+          "Anotar todo dos veces, en papel y en FOTOFFICE",
+          "Esperar a que Daniel arme una regla nueva"
+        ],
+        "correcta": 0,
+        "explicacion": "Los cambios grandes duran tres días; uno chico sostenido termina saliendo sin pensar (OR26)."
+      }
+    ]
+  }
+}

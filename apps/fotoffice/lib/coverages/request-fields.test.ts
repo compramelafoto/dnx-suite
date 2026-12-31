@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   allRequestSections,
   choiceOptionValue,
+  choiceOptionDetail,
   choiceOtherText,
   choiceValueLabel,
+  consentInputName,
   DEFAULT_REQUEST_FORM_CONFIG,
   FIXED_REQUEST_FIELD_KEYS,
   formatChoiceValue,
@@ -264,30 +266,103 @@ describe("los campos de elección", () => {
   });
 });
 
+describe("las respuestas que abren un renglón para aclarar", () => {
+  it("«Otros» lo abre en todos los campos que lo ofrecen, y nunca obliga", () => {
+    // "Otros" ya es una respuesta: dice que ninguna de las de arriba sirve. Obligar a explicarla
+    // sería frenar el pedido por una curiosidad nuestra.
+    for (const f of REQUEST_FIELDS.filter((x) => x.allowsOther)) {
+      expect(choiceOptionDetail(f, OTHER_OPTION_VALUE)).toEqual({
+        prompt: "Contanos cuál",
+        required: false,
+      });
+    }
+  });
+
+  it("«con restricciones» abre el suyo, y sin él no se puede contestar eso", () => {
+    // Era el callejón: la etiqueta pedía aclarar las restricciones «en Otros», y elegir "Otros"
+    // perdía la respuesta y dejaba el permiso de difusión sin otorgar. Ahora la respuesta se
+    // lleva su propia aclaración, y es obligatoria porque esta respuesta SÍ otorga el permiso:
+    // sin la condición escrita queda guardado un sí sin límites.
+    expect(choiceOptionDetail(campo("showcaseScope"), "CON_RESTRICCIONES")).toEqual({
+      prompt: "Cuáles son las restricciones",
+      required: true,
+    });
+  });
+
+  it("ninguna etiqueta manda a la persona a contestar otra cosa", () => {
+    // Una etiqueta que dice «aclarámelo en Otros» es un callejón escrito a mano: lo que hay que
+    // hacer es que esa respuesta abra su renglón.
+    for (const f of REQUEST_FIELDS.filter((x) => x.input === "choice")) {
+      for (const o of requestFieldOptions(f)) {
+        expect(o.label, `${f.key}/${o.value}`).not.toMatch(/«Otros»/);
+      }
+    }
+  });
+
+  it("las respuestas que no aclaran nada no abren ningún renglón", () => {
+    expect(choiceOptionDetail(campo("showcaseScope"), "TODO")).toBe(null);
+    expect(choiceOptionDetail(campo("showcaseScope"), "NADA")).toBe(null);
+    expect(choiceOptionDetail(campo("venueKind"), "INTERIOR")).toBe(null);
+  });
+
+  it("una respuesta que no está en el catálogo no abre nada: no se la pudo elegir", () => {
+    expect(choiceOptionDetail(campo("venueKind"), "UNA_QUE_YA_NO_ESTA")).toBe(null);
+    expect(choiceOptionDetail(campo("venueKind"), null)).toBe(null);
+  });
+
+  it("se lee con la aclaración que escribió la organización", () => {
+    expect(choiceValueLabel(campo("showcaseScope"), "CON_RESTRICCIONES: nada del salón")).toBe(
+      "Pueden subir fotos, pero con restricciones: nada del salón",
+    );
+  });
+});
+
+describe("el `name` del tilde de un permiso", () => {
+  it("lo arma una sola función, la que leen la pantalla y el parseo", () => {
+    // La pantalla pública y `parseConsents` tienen que escribirlo igual: si uno pusiera
+    // `consent_TERMINOS` y el otro `consentTERMINOS`, el permiso llegaría siempre sin tildar y
+    // nadie podría enviar el formulario.
+    expect(consentInputName("TERMINOS")).toBe("consent_TERMINOS");
+  });
+});
+
 describe("cómo se guarda una elección", () => {
-  it("una respuesta del catálogo se guarda tal cual", () => {
-    expect(formatChoiceValue("INTERIOR", null)).toBe("INTERIOR");
-    // El texto libre de una respuesta que no es "Otros" se descarta: nadie lo escribió.
-    expect(formatChoiceValue("INTERIOR", "con carpa")).toBe("INTERIOR");
+  const lugar = campo("venueKind");
+  const difusion = campo("showcaseScope");
+
+  it("una respuesta que no abre ningún renglón se guarda tal cual", () => {
+    expect(formatChoiceValue(lugar, "INTERIOR", null)).toBe("INTERIOR");
+    // La aclaración de una respuesta que no la pide se descarta: nadie la escribió.
+    expect(formatChoiceValue(lugar, "INTERIOR", "con carpa")).toBe("INTERIOR");
   });
 
   it("«Otros» guarda la opción adelante y el texto libre detrás", () => {
-    expect(formatChoiceValue("OTROS", "con carpa")).toBe("OTROS: con carpa");
+    expect(formatChoiceValue(lugar, "OTROS", "con carpa")).toBe("OTROS: con carpa");
   });
 
   it("«Otros» sin texto queda igual como una respuesta válida", () => {
-    expect(formatChoiceValue("OTROS", "   ")).toBe("OTROS");
-    expect(formatChoiceValue("OTROS", null)).toBe("OTROS");
+    expect(formatChoiceValue(lugar, "OTROS", "   ")).toBe("OTROS");
+    expect(formatChoiceValue(lugar, "OTROS", null)).toBe("OTROS");
+  });
+
+  it("una respuesta del catálogo que aclara usa la misma forma que «Otros»", () => {
+    // Es el arreglo entero: la restricción viaja pegada a la respuesta que la motiva, en vez de
+    // obligar a elegir "Otros" —que no otorga el permiso de difusión— para poder escribirla.
+    expect(formatChoiceValue(difusion, "CON_RESTRICCIONES", "nada del salón")).toBe(
+      "CON_RESTRICCIONES: nada del salón",
+    );
+    expect(choiceOptionValue("CON_RESTRICCIONES: nada del salón")).toBe("CON_RESTRICCIONES");
+    expect(choiceOtherText("CON_RESTRICCIONES: nada del salón")).toBe("nada del salón");
   });
 
   it("el texto libre es un renglón: sin saltos de línea y con un tope", () => {
-    expect(formatChoiceValue("OTROS", "una\nlínea\n\notra")).toBe("OTROS: una línea otra");
-    const largo = formatChoiceValue("OTROS", "x".repeat(OTHER_TEXT_MAX_LENGTH + 50));
+    expect(formatChoiceValue(lugar, "OTROS", "una\nlínea\n\notra")).toBe("OTROS: una línea otra");
+    const largo = formatChoiceValue(lugar, "OTROS", "x".repeat(OTHER_TEXT_MAX_LENGTH + 50));
     expect(largo.length).toBe("OTROS: ".length + OTHER_TEXT_MAX_LENGTH);
   });
 
   it("se puede volver a leer la opción y el texto por separado", () => {
-    const guardado = formatChoiceValue("OTROS", "sólo la entrega de diplomas");
+    const guardado = formatChoiceValue(lugar, "OTROS", "sólo la entrega de diplomas");
     expect(choiceOptionValue(guardado)).toBe("OTROS");
     expect(choiceOtherText(guardado)).toBe("sólo la entrega de diplomas");
     expect(choiceOptionValue("INTERIOR")).toBe("INTERIOR");
@@ -297,7 +372,7 @@ describe("cómo se guarda una elección", () => {
   });
 
   it("un texto libre con dos puntos no confunde la lectura de la opción", () => {
-    const guardado = formatChoiceValue("OTROS", "sí: pero sólo el cierre");
+    const guardado = formatChoiceValue(campo("venueKind"), "OTROS", "sí: pero sólo el cierre");
     expect(choiceOptionValue(guardado)).toBe("OTROS");
     expect(choiceOtherText(guardado)).toBe("sí: pero sólo el cierre");
   });

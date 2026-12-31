@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import type { TipoMensaje } from "./constantes";
+import { anuncioDeReferral, type AnuncioWa } from "./anuncio";
+import type { Canal, TipoMensaje } from "./constantes";
 import { waIdDe } from "./telefono";
 
 /**
@@ -17,11 +18,21 @@ export type MediaWa = {
   longitude?: number;
   nombre?: string;
   direccion?: string;
+  /** Anuncio de Meta del que vino el cliente (sólo en el primer mensaje tras tocar el anuncio). */
+  anuncio?: AnuncioWa;
+  /** Instagram: dirección del archivo (los adjuntos de Instagram llegan con url, no con id). */
+  url?: string;
+  /** Instagram, sólo en ecos: app que mandó el mensaje (sirve para distinguir al bot de una persona). */
+  appId?: string;
+  /** WhatsApp: el mensaje es un sticker (se guarda como IMAGEN, pero no es una foto). */
+  sticker?: boolean;
 };
 
 type Comun = {
-  /** Identifica la conexión (y por ella el workspace). */
+  /** Identifica la conexión (y por ella el workspace). En Instagram lleva el id de la cuenta. */
   phoneNumberId: string;
+  /** Canal del evento; ausente = WhatsApp. */
+  canal?: Canal;
   /** Mensaje de WhatsApp: clave de idempotencia. */
   waMessageId: string;
   /** Hora que informa Meta; `null` si vino ilegible (quien registra usa la hora de recepción). */
@@ -81,6 +92,7 @@ function contenido(m: Json): { mensajeTipo: TipoMensaje; texto: string | null; m
     if (mime) media.mimeType = mime;
     if (filename) media.filename = filename;
     if (caption) media.caption = caption;
+    if (tipo === "sticker") media.sticker = true;
     return { mensajeTipo: conArchivo, texto: caption, media };
   }
   if (tipo === "location") {
@@ -112,9 +124,13 @@ function mensajes(value: Json, phoneNumberId: string, salida: EventoWa[]) {
     const waMessageId = texto(m.id);
     const waId = waIdDeMeta(m.from);
     if (!waMessageId || !waId) continue;
+    const c = contenido(m);
+    // Anuncio "clic a WhatsApp": viaja junto al mensaje, sin cambiar su tipo ni su texto.
+    const anuncio = anuncioDeReferral(m.referral);
     salida.push({
       tipo: "ENTRANTE", phoneNumberId, waMessageId, waId, en: fecha(m.timestamp),
-      nombre: perfiles.get(waId) ?? null, ...contenido(m),
+      nombre: perfiles.get(waId) ?? null, ...c,
+      media: anuncio ? { ...(c.media ?? {}), anuncio } : c.media,
     });
   }
   for (const s of lista(value.statuses)) {
@@ -133,10 +149,13 @@ function mensajes(value: Json, phoneNumberId: string, salida: EventoWa[]) {
 const ESTADOS: Record<string, EstadoDeEnvioWa> = { sent: "ENVIADO", delivered: "ENTREGADO", read: "LEIDO", failed: "FALLO" };
 
 function ecos(value: Json, phoneNumberId: string, salida: EventoWa[]) {
+  // Con los identificadores nuevos de Meta `to` puede faltar: el cliente queda en `contacts`.
+  const contacto = lista(value.contacts).find(esObjeto);
+  const deContacts = contacto ? waIdDeMeta(contacto.wa_id) : null;
   for (const m of lista(value.message_echoes)) {
     if (!esObjeto(m) || m.type === "reaction") continue;
     const waMessageId = texto(m.id);
-    const waId = waIdDeMeta(m.to);
+    const waId = waIdDeMeta(m.to) ?? deContacts;
     if (!waMessageId || !waId) continue;
     salida.push({ tipo: "ECO", phoneNumberId, waMessageId, waId, en: fecha(m.timestamp), ...contenido(m) });
   }

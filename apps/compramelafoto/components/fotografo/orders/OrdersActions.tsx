@@ -46,7 +46,7 @@ export default function OrdersActions({
 }: OrdersActionsProps) {
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const whatsappUrl = !isDataProtected(order)
-    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram)
+    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName)
     : null;
   const paid = isOrderPaid(order);
   const isDrawer = layout === "drawer";

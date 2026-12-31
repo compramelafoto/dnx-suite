@@ -2,10 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
-import { normalizeEmail } from "@/lib/order-claims";
-import { isDownloadCenterRolloutActive } from "@/lib/digital-download/download-center-rollout";
-import { computeDownloadAvailability, resolveDownloadLinkDays } from "@/lib/digital-download/download-link-policy";
-import { getAppConfig } from "@/lib/services/settingsService";
+import { loadClientAlbumOrders } from "@/lib/client-panel/load-album-orders";
+import { mirroredAlbumOrderIds } from "@/lib/client-panel/album-orders";
+import { buildClientPreventaPackRows } from "@/lib/preventa-canjeable/client-panel-packs";
 
 export type ClientDigitalDownloadOrder = {
   orderId: number;
@@ -21,21 +20,6 @@ export type ClientDigitalDownloadOrder = {
   daysRemaining: number;
   downloadCenterRolloutActive: boolean;
 };
-
-function isDigitalOrderItem(productType: string | null | undefined): boolean {
-  return !productType || productType === "DIGITAL";
-}
-
-function countDigitalPhotos(
-  items: Array<{ photoId: number; productType: string }>
-): number {
-  const photoIds = new Set<number>();
-  for (const item of items) {
-    if (!isDigitalOrderItem(item.productType)) continue;
-    if (Number.isFinite(item.photoId)) photoIds.add(item.photoId);
-  }
-  return photoIds.size;
-}
 
 /**
  * GET /api/cliente/dashboard
@@ -72,120 +56,34 @@ export async function GET(req: NextRequest) {
       },
     });
 
-    // Obtener pedidos digitales (Order) del cliente
-    const digitalWhere = {
-      OR: [
-        { buyerUserId: user.id },
-        ...(user.emailVerifiedAt && user.email
-          ? [{ buyerUserId: null, buyerEmail: normalizeEmail(user.email) }]
-          : []),
-      ],
-    };
+    // Pedidos de álbum: compras, canjes y packs de preventa.
+    const {
+      orders: digitalOrders,
+      rows: albumOrderRows,
+      purchasesAwaitingVerification,
+    } = await loadClientAlbumOrders(user);
 
-    const digitalOrders = await prisma.order.findMany({
-      where: digitalWhere,
-      include: {
-        items: {
-          select: {
-            photoId: true,
-            productType: true,
-          },
+    // 1 tarjeta = 1 pedido pagado con al menos una foto digital (comprada o de regalo)
+    const digitalDownloads = albumOrderRows.flatMap((row): ClientDigitalDownloadOrder[] => {
+      if (!row.download) return [];
+      return [
+        {
+          orderId: row.orderId,
+          orderCreatedAt: row.orderCreatedAt,
+          albumId: row.albumId,
+          albumTitle: row.albumTitle,
+          albumSlug: digitalOrders.find((o) => o.id === row.orderId)?.album.publicSlug ?? null,
+          photographerName: row.photographerName,
+          digitalPhotoCount: row.digitalCount,
+          expiresAt: row.download.expiresAt,
+          expiresAtLabel: row.download.expiresAtLabel,
+          availabilityStatus: row.download.status,
+          daysRemaining: row.download.daysRemaining,
+          downloadCenterRolloutActive: row.download.downloadCenter,
         },
-        album: {
-          select: {
-            id: true,
-            title: true,
-            publicSlug: true,
-            deletedAt: true,
-            user: {
-              select: {
-                name: true,
-                email: true,
-              },
-            },
-          },
-        },
-      },
-      orderBy: {
-        createdAt: "desc",
-      },
+      ];
     });
-
-    const config = await getAppConfig();
-    const downloadDays = resolveDownloadLinkDays(config);
-
-    const paidDigitalOrderIds = digitalOrders
-      .filter((order) => order.status === "PAID")
-      .filter((order) => countDigitalPhotos(order.items) > 0)
-      .map((order) => order.id);
-
-    const orderLevelTokens =
-      paidDigitalOrderIds.length > 0
-        ? await prisma.orderDownloadToken.findMany({
-            where: {
-              orderId: { in: paidDigitalOrderIds },
-              type: "CLIENT_DIGITAL",
-              photoId: null,
-            },
-            orderBy: { createdAt: "desc" },
-            select: {
-              orderId: true,
-              expiresAt: true,
-            },
-          })
-        : [];
-
-    const expiresAtByOrderId = new Map<number, Date>();
-    for (const token of orderLevelTokens) {
-      if (token.orderId == null || expiresAtByOrderId.has(token.orderId)) continue;
-      expiresAtByOrderId.set(token.orderId, token.expiresAt);
-    }
-
-    // 1 tarjeta = 1 pedido pagado con al menos una foto digital
-    const digitalDownloads = digitalOrders
-      .filter((order) => order.status === "PAID")
-      .flatMap((order): ClientDigitalDownloadOrder[] => {
-        const digitalPhotoCount = countDigitalPhotos(order.items);
-        if (digitalPhotoCount === 0) return [];
-
-        const albumDeleted = Boolean(order.album.deletedAt);
-        const fallbackExpiresAt = new Date(
-          order.createdAt.getTime() + downloadDays * 24 * 60 * 60 * 1000
-        );
-        const expiresAt =
-          expiresAtByOrderId.get(order.id) ?? fallbackExpiresAt;
-        const availability = computeDownloadAvailability(expiresAt);
-        const effectiveAvailability = albumDeleted
-          ? {
-              status: "expired" as const,
-              daysRemaining: 0,
-              expiresAtIso: availability.expiresAtIso,
-              expiresAtLabel: availability.expiresAtLabel,
-            }
-          : availability;
-
-        const photographerName =
-          order.album.user.name?.trim() ||
-          order.album.user.email?.trim() ||
-          null;
-
-        return [
-          {
-            orderId: order.id,
-            orderCreatedAt: order.createdAt.toISOString(),
-            albumId: order.albumId,
-            albumTitle: order.album.title,
-            albumSlug: order.album.publicSlug,
-            photographerName,
-            digitalPhotoCount,
-            expiresAt: effectiveAvailability.expiresAtIso,
-            expiresAtLabel: effectiveAvailability.expiresAtLabel,
-            availabilityStatus: effectiveAvailability.status,
-            daysRemaining: effectiveAvailability.daysRemaining,
-            downloadCenterRolloutActive: isDownloadCenterRolloutActive(order.createdAt),
-          },
-        ];
-      });
+    const mirrored = mirroredAlbumOrderIds(orders);
 
     // Calcular estadísticas
     const totalOrders = orders.length + digitalOrders.length;
@@ -246,6 +144,9 @@ export async function GET(req: NextRequest) {
         itemsCount: o.items.length,
       })),
       digitalDownloads,
+      albumOrders: albumOrderRows.filter((r) => !mirrored.has(r.orderId) || r.digitalCount > 0),
+      preventaPacks: buildClientPreventaPackRows(digitalOrders),
+      purchasesAwaitingVerification,
       visitedAlbums,
     });
   } catch (error: any) {

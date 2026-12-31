@@ -3,7 +3,8 @@ import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, HeadObjectCom
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { bucketR2Privado, clienteR2Privado, esNoEncontrado } from "@/lib/ficha/adjuntos-r2";
 import {
-  SEGUNDOS_DESCARGA_ORIGINAL, SEGUNDOS_LECTURA_FOTO, SEGUNDOS_SUBIDA_FOTO, SEGUNDOS_SUBIDA_VIDEO, medioDeTipo, tamanoMaximoDe,
+  MAX_BYTES_MUSICA, SEGUNDOS_DESCARGA_ORIGINAL, SEGUNDOS_LECTURA_FOTO, SEGUNDOS_SUBIDA_FOTO, SEGUNDOS_SUBIDA_VIDEO,
+  TAMANO_MAXIMO_ORIGINAL, esTipoFotoPermitido, esTipoMusicaPermitido, medioDeTipo, tamanoMaximoDe,
 } from "./constantes";
 import { analizarClave, esClaveDeGaleria } from "./claves";
 
@@ -34,9 +35,38 @@ export async function urlDeSubidaFoto(clave: string, tipo: string, tamano: numbe
   });
 }
 
-/** GET firmado por 1 hora, para mostrar en el navegador (inline). Nunca el original. */
+/**
+ * PUT firmado de la subida de una PORTADA: sólo a la clave temporal `portada/<id>-original`, JPEG o PNG de hasta 50 MB.
+ * Después el servidor la procesa a `portada/<id>.jpg` y borra la temporal.
+ */
+export async function urlDeSubidaPortada(clave: string, tipo: string, tamano: number): Promise<string> {
+  if (analizarClave(claveSegura(clave))?.tipo !== "portada-original") throw new Error("Sólo se sube la portada temporal");
+  if (!esTipoFotoPermitido(tipo)) throw new Error("Tipo de archivo no permitido");
+  if (!Number.isInteger(tamano) || tamano <= 0 || tamano > TAMANO_MAXIMO_ORIGINAL) throw new Error("Tamaño de archivo no permitido");
+  const cmd = new PutObjectCommand({ Bucket: bucketR2Privado(), Key: clave, ContentType: tipo, ContentLength: tamano });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_SUBIDA_FOTO, signableHeaders: new Set(["content-type", "content-length"]) });
+}
+
+/** PUT firmado de la MÚSICA: sólo a una clave `musica/<id>.mp3`, `audio/mpeg`, hasta 20 MB. */
+export async function urlDeSubidaMusica(clave: string, tipo: string, tamano: number): Promise<string> {
+  if (analizarClave(claveSegura(clave))?.tipo !== "musica") throw new Error("Sólo se sube la música");
+  if (!esTipoMusicaPermitido(tipo)) throw new Error("Tipo de archivo no permitido");
+  if (!Number.isInteger(tamano) || tamano <= 0 || tamano > MAX_BYTES_MUSICA) throw new Error("Tamaño de archivo no permitido");
+  const cmd = new PutObjectCommand({ Bucket: bucketR2Privado(), Key: clave, ContentType: tipo, ContentLength: tamano });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_SUBIDA_FOTO, signableHeaders: new Set(["content-type", "content-length"]) });
+}
+
+/** GET firmado por 1 hora de la música de la presentación (inline, `audio/mpeg`). Es la única forma de leerla. */
+export async function urlDeLecturaMusica(clave: string): Promise<string> {
+  if (analizarClave(claveSegura(clave))?.tipo !== "musica") throw new Error("Sólo se lee la música");
+  const cmd = new GetObjectCommand({ Bucket: bucketR2Privado(), Key: clave, ResponseContentDisposition: "inline", ResponseContentType: "audio/mpeg" });
+  return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_LECTURA_FOTO });
+}
+
+/** GET firmado por 1 hora, para mostrar en el navegador (inline). Sólo vista, miniatura y portada procesada: nunca el original, su temporal ni la música. */
 export async function urlDeLecturaFoto(clave: string): Promise<string> {
-  if (analizarClave(claveSegura(clave))?.tipo === "original") throw new Error("El original no se muestra");
+  const tipo = analizarClave(claveSegura(clave))?.tipo;
+  if (tipo !== "vista" && tipo !== "mini" && tipo !== "portada") throw new Error("Ese archivo no se muestra");
   const cmd = new GetObjectCommand({ Bucket: bucketR2Privado(), Key: clave, ResponseContentDisposition: "inline" });
   return getSignedUrl(clienteR2Privado(), cmd, { expiresIn: SEGUNDOS_LECTURA_FOTO });
 }

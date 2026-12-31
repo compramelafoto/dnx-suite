@@ -1,6 +1,16 @@
 "use client";
 
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { FiltroGaleria } from "@/lib/galerias/publico-tipos";
+
+/**
+ * Alto de la barra fija, como variable CSS de la pantalla que la tiene: la portada la suma a su margen de abajo
+ * para que «Ver galería» no quede tapado en el celular. Arranca con un valor aproximado (lo que se ve antes de que
+ * corra el navegador) y la barra lo corrige midiéndose apenas aparece y cada vez que cambia de alto.
+ */
+export const VAR_ALTO_BARRA = "--gal-barra-alto";
+export const ALTO_BARRA_INICIAL = "8rem";
+export const estiloPantallaConBarra = { [VAR_ALTO_BARRA]: ALTO_BARRA_INICIAL } as CSSProperties;
 
 export type PropsBarra = {
   filtro: FiltroGaleria;
@@ -29,21 +39,31 @@ export type PropsBarra = {
 
 /** Barra fija abajo: filtros, contador de elegidas y "Enviar selección" siempre a mano. */
 export function BarraFija(p: PropsBarra) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const barra = ref.current;
+    const pantalla = barra?.parentElement;
+    if (!barra || !pantalla) return;
+    const medir = () => pantalla.style.setProperty(VAR_ALTO_BARRA, `${Math.ceil(barra.getBoundingClientRect().height)}px`);
+    medir();
+    if (typeof ResizeObserver === "undefined") return;
+    const obs = new ResizeObserver(medir);
+    obs.observe(barra);
+    return () => obs.disconnect();
+  }, []);
   const chip = (valor: FiltroGaleria, etiqueta: string, n: number) => (
     <button
       key={valor}
       type="button"
       onClick={() => p.onFiltro(valor)}
       aria-pressed={p.filtro === valor}
-      className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
-        p.filtro === valor ? "border-[var(--fo-accent)] bg-[var(--fo-accent)] text-[var(--fo-on-accent,#fff)]" : "border-[var(--fo-border-strong)] bg-white text-[var(--fo-text-secondary)]"
-      }`}
+      className={`fo-gal-btn fo-gal-btn-chico shrink-0 ${p.filtro === valor ? "fo-gal-btn-lleno" : ""}`}
     >
       {etiqueta} ({n})
     </button>
   );
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--fo-border-strong)] bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_12px_rgba(0,0,0,0.08)] backdrop-blur">
+    <div ref={ref} className="fo-gal-barra fixed inset-x-0 bottom-0 z-30 pb-[env(safe-area-inset-bottom)] backdrop-blur">
       <div className="mx-auto max-w-6xl space-y-2 px-3 py-2">
         <div className="flex gap-2 overflow-x-auto" role="group" aria-label="Filtrar fotos">
           {chip("TODAS", "Todas", p.cantidades.todas)}
@@ -58,7 +78,7 @@ export function BarraFija(p: PropsBarra) {
                   {p.contador} {p.venta?.soloVenta ? "para comprar" : p.contador === "1" ? "seleccionada" : "seleccionadas"}
                 </p>
                 {p.venta && p.venta.extras > 0 ? <p className="text-xs font-medium">{p.venta.textoExtras}</p> : null}
-                {p.requisito ? <p className={`text-xs ${p.cumpleMinimo ? "opacity-70" : "text-amber-700"}`}>{p.requisito}</p> : null}
+                {p.requisito ? <p className={`text-xs ${p.cumpleMinimo ? "opacity-70" : "font-medium"}`}>{p.requisito}</p> : null}
               </>
             ) : (
               <p className="opacity-80">{p.textoLectura}</p>
@@ -67,7 +87,7 @@ export function BarraFija(p: PropsBarra) {
           {p.editable ? (
             <div className="flex shrink-0 gap-2">
               {p.venta && p.venta.extras > 0 ? (
-                <button type="button" onClick={p.venta.onPagar} className="fo-btn fo-btn-primary">
+                <button type="button" onClick={p.venta.onPagar} className="fo-gal-btn fo-gal-btn-lleno">
                   Pagar fotos extra
                 </button>
               ) : null}
@@ -76,7 +96,7 @@ export function BarraFija(p: PropsBarra) {
                   type="button"
                   onClick={p.onEnviar}
                   disabled={p.cantidades.seleccionadas === 0}
-                  className={p.venta && p.venta.extras > 0 ? "fo-btn fo-btn-secondary" : "fo-btn fo-btn-primary"}
+                  className={p.venta && p.venta.extras > 0 ? "fo-gal-btn" : "fo-gal-btn fo-gal-btn-lleno"}
                 >
                   Enviar selección
                 </button>

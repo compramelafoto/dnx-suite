@@ -9,12 +9,17 @@ import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 import { STORE_MODULE_KEY } from "@/lib/store/constants";
 import { MEMBERSHIP_DUES_MODULE_KEY } from "@/lib/membership/constants";
+import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
 import { COMMUNICATIONS_MODULE_KEY } from "@/lib/communications/constants";
 import { GOVERNANCE_MODULE_KEY } from "@/lib/governance/constants";
 import { EQUIPO_MODULE_KEY } from "@/lib/equipo/constantes";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { FOTOLIBROS_MODULE_KEY } from "@/lib/fotolibro/constantes";
 import { FOTO_CARNET_MODULE_KEY } from "@/lib/foto-carnet/constantes";
 import { POLAROID_MODULE_KEY } from "@/lib/polaroid/constantes";
+import { EVENTOS_MODULE_KEY } from "@/lib/eventos/constants";
+import { REGISTRO_DOCENTE_MODULE_KEY } from "@/lib/registro-docente/constants";
+import { LIVE_MODULE_KEY } from "@/lib/en-vivo/constantes";
 import {
   BOOKINGS_CONFIGURE_ACTION,
   CASH_CONFIGURE_ACTION,
@@ -75,6 +80,12 @@ export type SubmoduleItem = {
    * plata que no se delegan con roles: un MANAGE del módulo no alcanza.
    */
   requiresFullAccess?: boolean;
+  /**
+   * Función que el workspace tiene que usar para que la pantalla aparezca (ver
+   * `SubmoduleAccess.features`). Para pantallas de una sola institución, como el BOX mensual de
+   * SOYBELUZ: a las demás no se les ensucia el menú con algo que no usan.
+   */
+  requiresFeature?: string;
   activeMatch: ActiveMatch;
 };
 
@@ -118,6 +129,15 @@ const SOCIOS: SubmoduleItem[] = [
     icon: "Palette",
     description: "Diseñá el carnet y las placas con tus propios datos variables.",
     requiresManage: true,
+    activeMatch: "under",
+  },
+  {
+    href: "/members/box",
+    label: "BOX mensual",
+    icon: "Package",
+    description: "A quién le toca qué caja, qué preparar y qué ya se envió.",
+    requiresManage: true,
+    requiresFeature: BOX_MENSUAL_FEATURE,
     activeMatch: "under",
   },
   {
@@ -249,6 +269,14 @@ const SORTEOS: SubmoduleItem[] = [
     activeMatch: "rest",
   },
   {
+    href: "/sorteos/en-vivo",
+    label: "Sorteos en vivo",
+    icon: "QrCode",
+    description: "Sorteos de eventos y congresos: la gente se anota con un QR y se sortea en pantalla.",
+    requiresManage: false,
+    activeMatch: "under",
+  },
+  {
     href: "/sorteos/entregas",
     label: "Entregas",
     icon: "PackageCheck",
@@ -351,7 +379,7 @@ const CAJA: SubmoduleItem[] = [
     href: "/caja/pases",
     label: "Pases entre cuentas",
     icon: "CreditCard",
-    description: "Cada pase de una cuenta a otra, como el de mostrador a caja fuerte.",
+    description: "Cada pase de una cuenta a otra, como el de mostrador a Caja Fuerte.",
     requiresManage: false,
     activeMatch: "under",
   },
@@ -559,6 +587,17 @@ const VENTAS: SubmoduleItem[] = [
     requiresAction: STORE_CONFIGURE_ACTION,
     activeMatch: "under",
   },
+  {
+    // Mismo permiso que los pedidos online (`requireStoreOperator`): pasarle los pedidos al
+    // productor es operar la tienda. Regenerar el enlace pide además configurarla.
+    href: "/ventas/tienda/productores",
+    label: "Productores",
+    icon: "Handshake",
+    description: "Lo que produce y despacha otro: la planilla de pedidos para el productor y lo pendiente de pasarle.",
+    requiresManage: true,
+    levelModuleKey: STORE_MODULE_KEY,
+    activeMatch: "under",
+  },
 ];
 
 const COMUNICACION: SubmoduleItem[] = [
@@ -645,12 +684,42 @@ const EQUIPO: SubmoduleItem[] = [
     activeMatch: "under",
   },
   {
+    href: "/equipo/cuentas",
+    label: "Cuentas",
+    icon: "Wallet",
+    description: "Lo que se le debe a cada persona: comisiones, trabajos del punto de recepción, pagos y adelantos.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+  {
+    href: "/equipo/mi-dia",
+    label: "Mi día",
+    icon: "CalendarCheck",
+    description: "Prender «Mi día», quién hace postventa y estudio, y las tareas fijas de cada semana.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+  {
     href: "/equipo/configuracion",
     label: "Configuración",
     icon: "Settings",
     description: "La tolerancia para llegar tarde o irse antes.",
     requiresManage: true,
     requiresFullAccess: true,
+    activeMatch: "under",
+  },
+];
+
+// Capacitaciones: lo ve todo el equipo (nivel VIEW para cualquiera del espacio).
+const CAPACITACIONES: SubmoduleItem[] = [
+  {
+    href: "/capacitaciones",
+    label: "Capacitaciones",
+    icon: "GraduationCap",
+    description: "Los materiales de estudio del equipo, para leer o escuchar.",
+    requiresManage: false,
     activeMatch: "under",
   },
 ];
@@ -692,6 +761,86 @@ const POLAROID: SubmoduleItem[] = [
   },
 ];
 
+const EVENTOS: SubmoduleItem[] = [
+  {
+    href: "/eventos",
+    label: "Eventos",
+    icon: "Ticket",
+    description: "Los inscriptos de cada evento: de la tienda, de los formularios y cargados a mano.",
+    requiresManage: false,
+    activeMatch: "under",
+  },
+];
+
+// Registro docente: «Pasar lista» va aparte porque es lo que se abre en el aula, desde el celular.
+const REGISTRO_DOCENTE: SubmoduleItem[] = [
+  {
+    href: "/registro-docente",
+    label: "Escuelas y cursos",
+    icon: "School",
+    description: "Escuelas con sus reglas, cursos, padrón, notas, períodos y la planilla para Mi Escuela.",
+    requiresManage: false,
+    activeMatch: "rest",
+  },
+  {
+    href: "/registro-docente/asistencia",
+    label: "Pasar lista",
+    icon: "CalendarCheck",
+    description: "Asistencia de un toque desde el celular, con la hora de llegada. Funciona sin señal.",
+    requiresManage: true,
+    activeMatch: "under",
+  },
+  // Planificaciones y Biblioteca piden editar (`requireRegistro("MANAGE")`): el menú no ofrece lo que la página niega.
+  {
+    href: "/registro-docente/planificaciones",
+    label: "Planificaciones",
+    icon: "NotebookPen",
+    description: "Las planificaciones anuales por curso: unidades, clases y el cuadernillo para imprimir.",
+    requiresManage: true,
+    activeMatch: "under",
+  },
+  {
+    href: "/registro-docente/biblioteca",
+    label: "Biblioteca",
+    icon: "Library",
+    description: "Tus planificaciones guardadas para reusar en otros cursos y años.",
+    requiresManage: true,
+    activeMatch: "under",
+  },
+];
+
+// Transmisión en vivo: las tres pantallas exigen dueño o admin (`requireLive`): el canal tiene la
+// clave de OBS y cada minuto retransmitido cuesta.
+const EN_VIVO: SubmoduleItem[] = [
+  {
+    href: "/en-vivo",
+    label: "Vivo",
+    icon: "Radio",
+    description: "Preparar un vivo, elegir a qué redes sale y seguir su estado.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "exact",
+  },
+  {
+    href: "/en-vivo/grabaciones",
+    label: "Grabaciones",
+    icon: "Video",
+    description: "Los vivos grabados, para mirarlos y publicarlos como clase de un curso.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+  {
+    href: "/en-vivo/configurar",
+    label: "Configurar",
+    icon: "Settings",
+    description: "El canal para OBS, la ayuda paso a paso y la clave de YouTube.",
+    requiresManage: true,
+    requiresFullAccess: true,
+    activeMatch: "under",
+  },
+];
+
 const POR_MODULO: Record<string, SubmoduleItem[]> = {
   [MEMBERS_MODULE_KEY]: SOCIOS,
   [COURSES_SALES_MODULE_KEY]: CURSOS,
@@ -705,9 +854,13 @@ const POR_MODULO: Record<string, SubmoduleItem[]> = {
   [SALES_MODULE_KEY]: VENTAS,
   [COMMUNICATIONS_MODULE_KEY]: COMUNICACION,
   [EQUIPO_MODULE_KEY]: EQUIPO,
+  [CAPACITACIONES_MODULE_KEY]: CAPACITACIONES,
   [FOTOLIBROS_MODULE_KEY]: FOTOLIBROS,
   [FOTO_CARNET_MODULE_KEY]: FOTO_CARNET,
   [POLAROID_MODULE_KEY]: POLAROID,
+  [EVENTOS_MODULE_KEY]: EVENTOS,
+  [LIVE_MODULE_KEY]: EN_VIVO,
+  [REGISTRO_DOCENTE_MODULE_KEY]: REGISTRO_DOCENTE,
 };
 
 /**
@@ -720,6 +873,8 @@ export type SubmoduleAccess = {
   actions: readonly string[];
   /** Dueño o admin del negocio (`isFullAccessRole`). Sin dato, se asume que no. */
   fullAccess?: boolean;
+  /** Funciones que este workspace usa (por ejemplo `box-mensual`). Sin dato, ninguna. */
+  features?: readonly string[];
 };
 
 function puedeAbrir(moduleKey: string, item: SubmoduleItem, access: SubmoduleAccess): boolean {
@@ -731,6 +886,7 @@ function puedeAbrir(moduleKey: string, item: SubmoduleItem, access: SubmoduleAcc
   if (item.requiresAction && !access.actions.includes(item.requiresAction)) return false;
   if (item.requiresFullAccess && access.fullAccess !== true) return false;
   if (item.hiddenIfManages && hasLevel(nivel(item.hiddenIfManages), "MANAGE")) return false;
+  if (item.requiresFeature && !(access.features ?? []).includes(item.requiresFeature)) return false;
   return true;
 }
 

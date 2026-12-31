@@ -340,7 +340,7 @@ describe("escanear", () => {
   it("un código de talle avisa y no escribe nada", async () => {
     db.t.talles.push({ id: "v1", workspaceId: WS, productId: "p1", barcode: "7790009998887", sku: null });
     const r = await escanear(WS, "r1", "7790009998887");
-    expect(r).toEqual({ ok: false, error: "Ese código es de un talle: cargalo desde Stock." });
+    expect(r).toEqual({ ok: false, error: "Ese código es de una opción: cargalo desde Stock." });
     expect(escrituras()).toEqual([]);
   });
 
@@ -360,7 +360,7 @@ describe("escanear", () => {
   it("un producto con talles no se carga acá", async () => {
     db.t.talles.push({ id: "v1", workspaceId: WS, productId: "p1", barcode: "7790009998887", sku: null });
     const r = await escanear(WS, "r1", "7790001112223");
-    expect(r).toEqual({ ok: false, error: "Ese producto tiene talles: cargalo desde Stock." });
+    expect(r).toEqual({ ok: false, error: "Ese producto tiene opciones: cargalo desde Stock." });
     expect(escrituras()).toEqual([]);
   });
 
@@ -584,7 +584,7 @@ describe("confirmar", () => {
   it("un producto con talles rechaza la confirmación", async () => {
     db.t.talles.push({ id: "v1", workspaceId: WS, productId: "p1", barcode: null, sku: null });
     const r = await confirmar(WS, "r1", 7);
-    expect(r).toEqual({ ok: false, error: "Hay productos con talles: cargalos desde Stock." });
+    expect(r).toEqual({ ok: false, error: "Hay productos con opciones: cargalos desde Stock." });
     expect(escrituras()).toEqual([]);
   });
 

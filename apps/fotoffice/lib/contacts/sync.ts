@@ -576,6 +576,19 @@ async function correrInstitucion(workspaceId: string): Promise<ContactsSyncRepor
     nuevoSyncToken = leidos.nuevoSyncToken;
   } catch (error) {
     loguear("no se pudo leer la agenda", { workspaceId, detalle: sanitizeError(error) });
+    // Queda anotado en cada módulo encendido antes de salir. Sin esto, el fallo era INVISIBLE:
+    // la pantalla seguía mostrando la fecha de la última corrida que SÍ terminó, que podía ser
+    // de un mes atrás, y nada decía que desde entonces no se sincroniza. Una fecha vieja sin
+    // aviso se lee como "no hubo cambios", que es lo contrario de lo que pasa.
+    for (const setting of encendidos) {
+      await recordSyncResult({
+        workspaceId,
+        moduleKey: setting.moduleKey,
+        ok: false,
+        message: "No se pudo leer la agenda de Google. Se reintenta en la próxima corrida.",
+        syncedContacts: setting.syncedContacts,
+      }).catch(() => undefined);
+    }
     return { ...VACIO, motivo: "no se pudo leer la agenda de Google" };
   }
 

@@ -19,7 +19,16 @@ export async function completePreventaRedemption(
 ): Promise<{ downloadUrl: string | null }> {
   const order = await prisma.order.findUnique({
     where: { id: redemptionOrderId },
-    select: { origin: true, createdAt: true, isTest: true, items: { select: { productType: true } } },
+    select: {
+      origin: true,
+      createdAt: true,
+      isTest: true,
+      items: { select: { productType: true } },
+      // Fotos de regalo del canje (p. ej. «con cualquier impresa, todas las fotos donde aparece»).
+      _count: { select: { addedPhotos: true } },
+      // Subió la selfie: las fotos de regalo las suma el cron, pero el link ya existe.
+      growingPackFace: { select: { id: true } },
+    },
   });
   if (!order) return { downloadUrl: null };
 
@@ -39,19 +48,30 @@ export async function completePreventaRedemption(
   // Canje de prueba del fotógrafo (pedido DEMO): ni comprobante a la "familia", ni WhatsApp,
   // ni aviso de pedido nuevo. La descarga se prepara igual, para verla en Pedidos.
   if (!order.isTest) {
+    // Si lo eligió el fotógrafo por la familia: a él no se le avisa, y a la familia sólo si trae
+    // digitales (ver `familiaRecibeAvisoDelCanje`).
+    const elegidoPorFotografo = await prisma.schoolPhotoChosenByPhotographer.findUnique({
+      where: { redemptionOrderId },
+      select: { id: true },
+    });
     try {
       await runAlbumOrderPaidSideEffects({
         orderId: redemptionOrderId,
         origin: order.origin,
         items: order.items,
         paymentRef: `CANJE-PREVENTA-${packOrderId}`,
+        elegidoPorFotografo: elegidoPorFotografo != null,
       });
     } catch (err) {
       console.error("[preventa_redeem] side_effects_failed", { redemptionOrderId, err });
     }
   }
 
-  if (!order.items.some((i) => i.productType === "DIGITAL")) return { downloadUrl: null };
+  const tieneDigitales =
+    order.items.some((i) => i.productType === "DIGITAL") ||
+    order._count.addedPhotos > 0 ||
+    order.growingPackFace != null;
+  if (!tieneDigitales) return { downloadUrl: null };
   const accessToken = await getOrderDownloadCenterAccessToken(redemptionOrderId);
   if (!accessToken) return { downloadUrl: null };
   return {

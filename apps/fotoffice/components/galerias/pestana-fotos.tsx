@@ -1,20 +1,24 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import {
-  borrarFotoAction, establecerModoOrdenAction, establecerPortadaAction, fotosPorIdsAction, reordenarFotosAction,
+  asignarFotosASeccionAction, borrarFotoAction, establecerModoOrdenAction, establecerPortadaAction, fotosPorIdsAction, reordenarFotosAction,
 } from "@/app/actions/galerias";
 import { UploaderFotos } from "@/components/galerias/uploader-fotos";
 import { MAX_FOTOS_POR_GALERIA, MAX_LAMINAS_POR_RONDA, MAX_VIDEOS_POR_GALERIA, type ModoOrden } from "@/lib/galerias/constantes";
 import { fusionarFotos, moverAntesDe, moverUnLugar, reasignarOrden } from "@/lib/galerias/grilla";
 import { pesoLegible } from "@/lib/galerias/subida";
 import type { FotoVisible } from "@/lib/galerias/fotos";
+import type { SeccionGaleria } from "@/lib/galerias/secciones";
 
 const ERROR_CONEXION = "No pudimos conectar con el servidor. Probá de nuevo.";
 /** Cuántas miniaturas se dibujan por vez (con 3.000 fotos no se arman 3.000 tarjetas de golpe). */
 const TANDA = 120;
 const MS_REFRESCO = 1200;
 const MS_GUARDAR_ORDEN = 700;
+/** Valor del selector de sección que saca las fotos de su sección. */
+const SIN_SECCION = "__sin_seccion";
 
 type AccionesTarjeta = {
   portada: (id: string) => void;
@@ -22,12 +26,17 @@ type AccionesTarjeta = {
   mover: (id: string, paso: -1 | 1) => void;
   reintentar: (id: string) => void;
   soltar: (id: string, antesDe: string) => void;
+  marcar: (id: string) => void;
 };
 
 const Tarjeta = memo(function Tarjeta({
-  foto, esPortada, manual, puedeGestionar, ocupada, acciones, permitePortada,
+  foto, esPortada, manual, puedeGestionar, ocupada, acciones, permitePortada, marcable = false, marcada = false, seccionNombre = null,
 }: {
   foto: FotoVisible;
+  /** Con secciones: la casilla para marcar la foto y moverla de sección junto con otras. */
+  marcable?: boolean;
+  marcada?: boolean;
+  seccionNombre?: string | null;
   esPortada: boolean;
   /** Las láminas de un álbum no tienen portada. */
   permitePortada: boolean;
@@ -93,12 +102,22 @@ const Tarjeta = memo(function Tarjeta({
           </div>
         )}
         {esPortada ? <span className="absolute left-1 top-1 rounded-full bg-[var(--fo-accent,#1d4ed8)] px-2 py-0.5 text-[11px] font-medium text-white">Portada</span> : null}
+        {marcable ? (
+          <label className="absolute right-1 top-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded bg-white/90 shadow" title="Marcar para elegir su sección">
+            <input type="checkbox" className="h-4 w-4" checked={marcada} onChange={() => acciones.marcar(foto.id)} aria-label={`Marcar ${foto.fileName}`} />
+          </label>
+        ) : null}
       </div>
       <div className="space-y-1 p-2">
         <p className="truncate text-xs font-medium" title={foto.fileName}>
           {foto.fileName}
         </p>
         {foto.sizeBytes ? <p className="text-[11px] text-[var(--fo-muted)]">{pesoLegible(foto.sizeBytes)}</p> : null}
+        {seccionNombre ? (
+          <p className="truncate text-[11px] text-[var(--fo-muted)]" title={`Sección: ${seccionNombre}`}>
+            Sección: {seccionNombre}
+          </p>
+        ) : null}
         {puedeGestionar ? (
           <div className="flex flex-wrap gap-1">
             {manual ? (
@@ -132,9 +151,11 @@ const Tarjeta = memo(function Tarjeta({
  * Orden por nombre (natural) o manual (arrastrar o con las flechas ◀ ▶), portada y borrado.
  */
 export function PestanaFotos({
-  galeriaId, fotosIniciales, orderMode, coverFotoId, archivada, puedeGestionar, esEntrega = false, esAlbum = false, soloLectura = false,
+  galeriaId, fotosIniciales, orderMode, coverFotoId, archivada, puedeGestionar, esEntrega = false, esAlbum = false, soloLectura = false, secciones = [],
 }: {
   galeriaId: string;
+  /** Secciones de la galería (se crean en «Diseño»): con alguna, cada foto lleva una casilla para repartirlas. */
+  secciones?: SeccionGaleria[];
   /** Galería de entrega: acepta videos y no habla de selección. */
   esEntrega?: boolean;
   /** Álbum: son láminas (sólo imágenes), hasta 300 por ronda y sin portada. */
@@ -154,6 +175,8 @@ export function PestanaFotos({
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [ocupada, setOcupada] = useState(false);
+  const [marcadas, setMarcadas] = useState<Set<string>>(() => new Set());
+  const [destino, setDestino] = useState<string>(secciones[0]?.id ?? SIN_SECCION);
   const modoRef = useRef(modo);
   modoRef.current = modo;
   const fotosRef = useRef(fotos);
@@ -277,6 +300,12 @@ export function PestanaFotos({
       if (!r.ok) return setError(r.error);
       setFotos((a) => a.filter((f) => f.id !== id));
       setPortada((p) => (p === id ? null : p));
+      setMarcadas((m) => {
+        if (!m.has(id)) return m;
+        const n = new Set(m);
+        n.delete(id);
+        return n;
+      });
     },
     [galeriaId, esEntrega, esAlbum],
   );
@@ -303,7 +332,38 @@ export function PestanaFotos({
     [galeriaId, alProcesar],
   );
 
-  const acciones: AccionesTarjeta = { portada: elegirPortada, borrar, mover, reintentar, soltar };
+  // --- Secciones: marcar fotos y moverlas de sección en lote ---
+  const marcar = useCallback((id: string) => {
+    setMarcadas((a) => {
+      const n = new Set(a);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }, []);
+
+  async function asignarSeccion() {
+    const ids = fotos.filter((f) => marcadas.has(f.id)).map((f) => f.id);
+    if (ids.length === 0 || ocupada) return;
+    const seccionId = destino === SIN_SECCION ? null : destino;
+    setError(null);
+    setAviso(null);
+    setOcupada(true);
+    const r = await asignarFotosASeccionAction(galeriaId, ids, seccionId).catch(() => ({ ok: false as const, error: ERROR_CONEXION }));
+    setOcupada(false);
+    if (!r.ok) return setError(r.error);
+    const elegidos = new Set(ids);
+    setFotos((a) => a.map((f) => (elegidos.has(f.id) ? { ...f, seccionId } : f)));
+    setMarcadas(new Set());
+    const nombre = secciones.find((s) => s.id === seccionId)?.nombre;
+    const cuantas = ids.length === 1 ? "1 foto" : `${ids.length.toLocaleString("es-AR")} fotos`;
+    setAviso(nombre ? `Listo: ${cuantas} en «${nombre}».` : `Listo: ${cuantas} sin sección.`);
+  }
+
+  const acciones: AccionesTarjeta = { portada: elegirPortada, borrar, mover, reintentar, soltar, marcar };
+  const nombreDeSeccion = new Map(secciones.map((s) => [s.id, s.nombre]));
+  const conSecciones = secciones.length > 0 && !esAlbum;
+  const marcables = puedeGestionar && !soloLectura && conSecciones;
   const listas = fotos.filter((f) => f.status === "LISTA").length;
   const problemas = fotos.length - listas;
   const puedeEditar = puedeGestionar && !soloLectura;
@@ -348,6 +408,46 @@ export function PestanaFotos({
           ) : null}
         </div>
 
+        {marcables && fotos.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[var(--fo-border)] bg-[var(--fo-surface-muted)] p-2 text-sm" aria-label="Secciones de las fotos">
+            <span className="text-[var(--fo-muted)]">
+              {marcadas.size === 0 ? "Marcá fotos con la casilla para elegir su sección." : marcadas.size === 1 ? "1 foto marcada." : `${marcadas.size.toLocaleString("es-AR")} fotos marcadas.`}
+            </span>
+            <button type="button" className="fo-btn fo-btn-ghost px-2 py-0.5 text-xs" disabled={ocupada} onClick={() => setMarcadas(new Set(fotos.slice(0, visibles).map((f) => f.id)))}>
+              Marcar las que se ven
+            </button>
+            {marcadas.size > 0 ? (
+              <>
+                <button type="button" className="fo-btn fo-btn-ghost px-2 py-0.5 text-xs" disabled={ocupada} onClick={() => setMarcadas(new Set())}>
+                  Desmarcar
+                </button>
+                <label className="sr-only" htmlFor="fotos-destino-seccion">
+                  Sección
+                </label>
+                <select id="fotos-destino-seccion" className="fo-input w-auto py-1 text-sm" value={destino} disabled={ocupada} onChange={(e) => setDestino(e.target.value)}>
+                  {secciones.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nombre}
+                    </option>
+                  ))}
+                  <option value={SIN_SECCION}>Sin sección</option>
+                </select>
+                <button type="button" className="fo-btn fo-btn-primary px-3 py-1 text-xs" disabled={ocupada} onClick={() => void asignarSeccion()}>
+                  Poner en la sección
+                </button>
+              </>
+            ) : null}
+          </div>
+        ) : puedeGestionar && !soloLectura && !esAlbum && fotos.length > 0 ? (
+          <p className="text-xs text-[var(--fo-muted)]">
+            ¿Querés separar la galería en partes (por ejemplo «Ceremonia» y «Fiesta»)? Creá las secciones en la pestaña{" "}
+            <Link href={`/galerias/${encodeURIComponent(galeriaId)}?tab=diseno`} className="underline">
+              Diseño
+            </Link>
+            .
+          </p>
+        ) : null}
+
         <div aria-live="polite">
           {error ? (
             <p role="alert" className="text-sm text-[var(--fo-danger)]">
@@ -368,7 +468,19 @@ export function PestanaFotos({
           <>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {fotos.slice(0, visibles).map((f) => (
-                <Tarjeta key={f.id} foto={f} esPortada={portada === f.id} permitePortada={!esAlbum} manual={modo === "MANUAL"} puedeGestionar={puedeEditar} ocupada={ocupada} acciones={acciones} />
+                <Tarjeta
+                  key={f.id}
+                  foto={f}
+                  esPortada={portada === f.id}
+                  permitePortada={!esAlbum}
+                  manual={modo === "MANUAL"}
+                  puedeGestionar={puedeEditar}
+                  ocupada={ocupada}
+                  acciones={acciones}
+                  marcable={marcables}
+                  marcada={marcadas.has(f.id)}
+                  seccionNombre={conSecciones && f.seccionId ? (nombreDeSeccion.get(f.seccionId) ?? null) : null}
+                />
               ))}
             </ul>
             {fotos.length > visibles ? (

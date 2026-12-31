@@ -9,7 +9,7 @@ import {
   hashConsentText,
   parseConsents,
 } from "./consents";
-import { formatChoiceValue } from "./request-fields";
+import { formatChoiceValue, REQUEST_FIELDS } from "./request-fields";
 
 /**
  * Los permisos, uno por uno y con la versión del texto que la persona leyó.
@@ -147,7 +147,19 @@ describe("deriveShowcaseConsent", () => {
   });
 
   it("«Otros» no otorga: un permiso que hay que interpretar no es un permiso", () => {
-    expect(deriveShowcaseConsent(formatChoiceValue("OTROS", "hablémoslo antes"))).toBe(false);
+    const difusion = REQUEST_FIELDS.find((f) => f.key === "showcaseScope")!;
+    expect(
+      deriveShowcaseConsent(formatChoiceValue(difusion, "OTROS", "hablémoslo antes")),
+    ).toBe(false);
+  });
+
+  it("«con restricciones» otorga, y la restricción viaja pegada a la respuesta", () => {
+    // La equivalencia se resuelve sobre el valor del catálogo: la aclaración no la cambia, y es
+    // justo lo que hace que este sí con condiciones tenga sus condiciones escritas.
+    const difusion = REQUEST_FIELDS.find((f) => f.key === "showcaseScope")!;
+    const guardado = formatChoiceValue(difusion, "CON_RESTRICCIONES", "nada del salón");
+    expect(guardado).toBe("CON_RESTRICCIONES: nada del salón");
+    expect(deriveShowcaseConsent(guardado)).toBe(true);
   });
 
   it("un valor que no está en el catálogo no otorga", () => {

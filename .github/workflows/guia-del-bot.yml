@@ -1,0 +1,32 @@
+name: Guía del DNX Bot
+
+# Cada cambio en las pantallas de CompraMeLaFoto tiene que actualizar lo que sabe el DNX Bot
+# (apps/compramelafoto/lib/bot/) o decir en la descripción del PR «Bot: no cambia …».
+# Por qué existe: en un mes entraron 149 cambios y sólo 33 actualizaron al bot, que seguía
+# recomendando cosas viejas (por ejemplo, descargar cada pedido para imprimir).
+#
+# Es barato: no instala dependencias, sólo compara archivos (unos segundos de los 2.000 minutos
+# gratis del mes). Corre también al editar la descripción, para destrabarlo sin pushear de nuevo.
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+concurrency:
+  group: guia-del-bot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guia-del-bot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: ¿El cambio le enseñó al DNX Bot?
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: bash .github/scripts/guia-del-bot.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"

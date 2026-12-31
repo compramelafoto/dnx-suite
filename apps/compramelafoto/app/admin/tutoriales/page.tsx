@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
+import AdminCourseCard from "@/components/tutorials/AdminCourseCard";
+import { TUTORIAL_COURSES } from "@/lib/tutorials/courses";
 
 type TutorialDraft = {
   youtubeUrl: string;
@@ -224,6 +226,13 @@ export default function AdminTutorialsPage() {
           </a>
         </div>
       </Card>
+
+      {TUTORIAL_COURSES.map((course) => (
+        <AdminCourseCard
+          key={course.slug}
+          course={{ slug: course.slug, title: course.title, path: course.path, blocks: course.blocks }}
+        />
+      ))}
     </div>
   );
 }

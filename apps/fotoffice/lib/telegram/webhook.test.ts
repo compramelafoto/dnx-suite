@@ -32,6 +32,18 @@ describe("leerUpdate", () => {
     expect(u).toEqual({ tipo: "START", chatId: "123456", chatPrivado: true, codigo: "ABCD234567", nombre: "Daniel Cuart" });
   });
 
+  it("/start con código en un grupo, con el nombre del bot o sin él", () => {
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup" }, text: "/start@dnx_bot ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: "ABCDEFGHJK" });
+  });
+
+  it("/start en un grupo guarda el nombre del grupo, no el de quien tocó el enlace", () => {
+    const de = { id: 9, first_name: "Photo" };
+    expect(leerUpdate({ message: { chat: { id: -100, type: "supergroup", title: " DNX Lavalle " }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ tipo: "START", nombre: "DNX Lavalle" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+    expect(leerUpdate({ message: { chat: { id: 9, type: "private", title: "x" }, from: de, text: "/start ABCDEFGHJK" } })).toMatchObject({ nombre: "Photo" });
+  });
+
   it("/start sin código y desde un grupo", () => {
     expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/start" } })).toMatchObject({ tipo: "START", chatPrivado: false, codigo: null });
   });
@@ -42,11 +54,37 @@ describe("leerUpdate", () => {
     expect(leerUpdate({ edited_message: {} })).toEqual({ tipo: "OTRO" });
   });
 
+  it("un texto que responde a un mensaje del bot es una RESPUESTA", () => {
+    const u = leerUpdate({
+      message: { message_id: 90, chat: { id: 123456, type: "private" }, from: { id: 123456 }, text: "  más corto, nombrá a la SFPR ", reply_to_message: { message_id: 77 } },
+    });
+    expect(u).toEqual({ tipo: "RESPUESTA", chatId: "123456", chatPrivado: true, deId: "123456", messageId: "90", respondeA: "77", texto: "más corto, nombrá a la SFPR" });
+  });
+
+  it("una respuesta vacía, un comando o sin id del mensaje respondido se ignora; el texto largo se corta", () => {
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "  ", reply_to_message: { message_id: 3 } } })).toEqual({ tipo: "OTRO" });
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/ayuda", reply_to_message: { message_id: 3 } } })).toEqual({ tipo: "OTRO" });
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "hola", reply_to_message: {} } })).toEqual({ tipo: "OTRO" });
+    const largo = leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "a".repeat(5000), reply_to_message: { message_id: 3 } } });
+    expect(largo.tipo === "RESPUESTA" && largo.texto.length).toBe(2000);
+  });
+
+  it("/start respondiendo a un mensaje sigue siendo START", () => {
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/start ABCD234567", reply_to_message: { message_id: 3 } } })).toMatchObject({ tipo: "START", codigo: "ABCD234567" });
+  });
+
   it("el toque de un botón trae quién, desde qué chat y el dato", () => {
     const u = leerUpdate({
       callback_query: { id: "cb-1", from: { id: 123456 }, message: { message_id: 77, chat: { id: 123456 } }, data: "ap:ckaprobacion0001" },
     });
     expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-1", chatId: "123456", deId: "123456", messageId: "77", data: "ap:ckaprobacion0001" });
+  });
+
+  it("un botón trae el nombre de Telegram de quien lo tocó (para «Confirmado por …»)", () => {
+    const u = leerUpdate({
+      callback_query: { id: "cb-2", from: { id: 777, first_name: "Eve", last_name: "Pérez" }, message: { message_id: 5, chat: { id: -100123 } }, data: "pr:si:ckcoordinacion01" },
+    });
+    expect(u).toEqual({ tipo: "BOTON", callbackId: "cb-2", chatId: "-100123", deId: "777", messageId: "5", data: "pr:si:ckcoordinacion01", nombre: "Eve Pérez" });
   });
 
   it("un botón sin id o sin dato se ignora", () => {
@@ -67,5 +105,19 @@ describe("dato de los botones y token", () => {
     expect(tokenConForma("123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw")).toBe(true);
     expect(tokenConForma("123456789AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw")).toBe(false);
     expect(tokenConForma("hola")).toBe(false);
+  });
+});
+
+describe("leerUpdate para la Bandeja", () => {
+  const cita = (m: Record<string, unknown>) => ({ message: { message_id: 9, chat: { id: 1, type: "private" }, from: { id: 1 }, reply_to_message: { message_id: 3 }, ...m } });
+  it("acepta hasta 4096 caracteres y textos con «/»; sin la opción sigue como antes", () => {
+    const largo = leerUpdate(cita({ text: "a".repeat(5000) }), { bandeja: true });
+    expect(largo.tipo === "RESPUESTA" && largo.texto.length).toBe(4096);
+    expect(leerUpdate(cita({ text: "/hola" }), { bandeja: true })).toMatchObject({ tipo: "RESPUESTA", texto: "/hola" });
+    expect(leerUpdate(cita({ text: "/hola" }))).toEqual({ tipo: "OTRO" });
+  });
+  it("una foto o un audio citando: RESPUESTA_NO_TEXTO (sólo con la opción)", () => {
+    expect(leerUpdate(cita({ photo: [{ file_id: "x" }] }), { bandeja: true })).toEqual({ tipo: "RESPUESTA_NO_TEXTO", chatId: "1", deId: "1", respondeA: "3" });
+    expect(leerUpdate(cita({ photo: [{ file_id: "x" }] }))).toEqual({ tipo: "OTRO" });
   });
 });

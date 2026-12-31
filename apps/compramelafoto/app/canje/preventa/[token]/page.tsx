@@ -11,6 +11,7 @@ import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filt
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import ProtectedAlbumWrapper from "@/components/photo/ProtectedAlbumWrapper";
 import HiddenAlbumVerificationGate from "@/components/photo/HiddenAlbumVerificationGate";
+import { isPrintGiftEnabled } from "@/lib/album-packs/print-gift/print-gift-config";
 import PreventaCanjeFlow from "@/components/canje-externo/PreventaCanjeFlow";
 import type { CanjeExtrasConfig } from "@/components/canje-externo/CanjeExtrasStep";
 import { productsForAlbum } from "@/lib/pricing/album-scoped-products";
@@ -25,6 +26,14 @@ import { loadAlbumCourses } from "@/lib/design-v2/class-list";
 import { cursosDelListado, cursosParaSumar, listadoPermiteSumarCursos } from "@/lib/design-v2/listado-cursos";
 import { loadSchoolDesignContext } from "@/lib/school-render/ensure-school-design-for-preventa-order-item";
 import { clientPhotoInputs } from "@repo/template-editor-core";
+import { marcasDeCurso } from "@/lib/preventa-canjeable/cursos-publicados";
+import { cursoDelPackTodaviaNoEsta } from "@/lib/preventa-canjeable/cursos-publicados-reglas";
+import { fechaAvisoFotosListas } from "@/lib/preventa-canjeable/aviso-fotos-listas";
+import { textoCurso } from "@/lib/schools/embudo-pedidos-escolares";
+import { familiaPuedeElegir } from "@/lib/schools/quien-elige-las-fotos";
+import { cargarRegla } from "@/lib/schools/quien-elige-las-fotos-server";
+import { claveDeCurso, lugarGrupalInferido } from "@/lib/schools/grupal-del-curso";
+import { grupalGuardadaDelCurso } from "@/lib/schools/grupal-del-curso-server";
 
 export const dynamic = "force-dynamic";
 
@@ -56,8 +65,17 @@ function Aviso({ titulo, texto, href, link }: { titulo: string; texto: string; h
  * trae a la familia acá. Mismas reglas de acceso que la galería: en un álbum con fotos
  * ocultas, primero la selfie y después sólo las fotos de esa persona.
  */
-export default async function PreventaCanjePage({ params }: { params: Promise<{ token: string }> }) {
+export default async function PreventaCanjePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { token } = await params;
+  const sp = await searchParams;
+  const mirarIgual = sp.mirar === "igual";
+  const pideComoFotografo = sp.como === "fotografo";
   const lookup = await getOrderIdForPackAccessToken(token);
   if (!lookup.ok) {
     return (
@@ -138,8 +156,13 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
    * álbum (o un admin) con su sesión, y entra sin selfie: él no aparece en las fotos.
    */
   let modoPrueba = false;
+  const viewer = order.isTest || pideComoFotografo ? await getAuthUser().catch(() => null) : null;
+  /*
+   * Modo fotógrafo: el dueño del álbum elige las fotos por la familia («Elegir de corrido»). Entra
+   * como en el modo prueba (sin selfie, con todas las fotos) y al confirmar sigue con el próximo.
+   */
+  const modoFotografo = pideComoFotografo && puedeUsarPackDePrueba(viewer, album.userId);
   if (order.isTest) {
-    const viewer = await getAuthUser().catch(() => null);
     if (!puedeUsarPackDePrueba(viewer, album.userId)) {
       return (
         <Aviso
@@ -151,6 +174,20 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
     modoPrueba = true;
   }
 
+  if (order.redemptionOrderId != null && modoFotografo) {
+    const yo = await prisma.schoolPhotoChosenByPhotographer.findUnique({
+      where: { preventaOrderId: order.id },
+      select: { id: true },
+    });
+    return (
+      <Aviso
+        titulo={yo ? "Este pack ya lo elegiste" : "Este pack ya lo eligió la familia"}
+        texto="Seguí con el próximo pedido de la lista."
+        href={`/fotografo/escuelas/elegir?hecho=${order.id}`}
+        link="Seguir con el próximo"
+      />
+    );
+  }
   if (order.redemptionOrderId != null && modoPrueba) {
     return (
       <section className="mx-auto max-w-lg px-4 py-16">
@@ -175,6 +212,17 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
         titulo="Este pack ya fue canjeado"
         texto="Las fotos de tu pack ya están pedidas. Si querés más, las podés comprar en la galería."
         href={galeriaHref}
+      />
+    );
+  }
+  // La preventa dice que elige el fotógrafo: la familia espera el aviso de que está listo.
+  if (!modoFotografo && !modoPrueba && !familiaPuedeElegir(await cargarRegla(album.id))) {
+    return (
+      <Aviso
+        titulo="El fotógrafo está eligiendo tus fotos"
+        texto={`${album.user?.name ?? "El fotógrafo"} va a elegir las mejores fotos de tu pack. Cuando esté listo te llega un correo con todo. No tenés que hacer nada más.`}
+        href={galeriaHref}
+        link="Mirar la galería"
       />
     );
   }
@@ -213,15 +261,45 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
   const preCompra = preCompraId
     ? await prisma.preCompraOrder.findUnique({
         where: { id: preCompraId },
-        select: { studentFirstName: true, studentLastName: true, buyerName: true },
+        select: {
+          studentFirstName: true,
+          studentLastName: true,
+          buyerName: true,
+          schoolCourseId: true,
+          schoolCourse: { select: { name: true, division: true } },
+        },
       })
     : null;
+
+  /*
+   * Aviso por curso: si el fotógrafo ya empezó a marcar cursos y el de este pack todavía no
+   * está, la familia entraría a buscar fotos que no se subieron. Se le dice y se le deja mirar
+   * igual (por si el fotógrafo se olvidó de marcarlo).
+   */
+  if (!modoPrueba && !modoFotografo && !mirarIgual && preCompra?.schoolCourseId != null) {
+    const marcas = (await marcasDeCurso([album.id])).get(album.id) ?? new Map();
+    const faltaElCurso = cursoDelPackTodaviaNoEsta(
+      { schoolCourseId: preCompra.schoolCourseId, avisoAt: fechaAvisoFotosListas(order.redemptionPaymentRefsJson) },
+      marcas
+    );
+    if (faltaElCurso) {
+      const curso = textoCurso(preCompra.schoolCourse) ?? "tu curso";
+      return (
+        <Aviso
+          titulo={`Las fotos de ${curso} todavía no están`}
+          texto={`${album.user?.name ?? "El fotógrafo"} está subiendo las fotos del colegio curso por curso. Cuando estén las de ${curso} te llega un correo y vas a poder elegirlas con este mismo link. Guardalo.`}
+          href={`/canje/preventa/${encodeURIComponent(token)}?mirar=igual`}
+          link="Mirar las fotos que ya están"
+        />
+      );
+    }
+  }
   // Pack cobrado por fuera: no hay PreCompraOrder; alumno y adulto vienen con el pack.
   const externo = parseExternalPreventaRefs(order.redemptionPaymentRefsJson);
   // El Excel trae "Apellido Nombre": se da vuelta para saludar con el nombre de pila.
   const familia =
     nombreNaturalDesdeExcel(externo?.parentName) || order.buyerName?.trim() || preCompra?.buyerName?.trim() || null;
-  const alumno = studentNameForGreeting(
+  const alumnoDelPedido = studentNameForGreeting(
     nombreNaturalDesdeExcel(externo?.studentName) ||
       [preCompra?.studentFirstName, preCompra?.studentLastName].filter(Boolean).join(" "),
     familia
@@ -232,7 +310,7 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
     album.id,
     album.hiddenPhotosEnabled,
     album.photos.map((p) => ({ id: p.id, previewUrl: p.previewUrl ?? "", originalKey: p.originalKey })),
-    { photographerBypassGrant: modoPrueba, simulateClientView: false, grantCookieValue: grantCookie }
+    { photographerBypassGrant: modoPrueba || modoFotografo, simulateClientView: false, grantCookieValue: grantCookie }
   );
 
   /*
@@ -241,16 +319,29 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
    * de reintentar durante 30 minutos. Ahora vuelve a ver la verificación, con el porqué.
    */
   const selfieSinFotos = album.hiddenPhotosEnabled && visible.initialHasGrant && visible.photos.length === 0;
-  if (album.hiddenPhotosEnabled && (!visible.initialHasGrant || selfieSinFotos)) {
-    const quien = alumno ? alumno : "tu hija o tu hijo";
+  /*
+   * La selfie vale para el álbum entero en este navegador, no para un chico. Una mamá con dos
+   * hijos en el colegio canjeaba el pack del primero y, al abrir el link del segundo, veía las
+   * fotos del primero (San Patricio, familia Estelles). Con `?otraSelfie=1` vuelve a verificar
+   * con la cara del otro chico; la selfie nueva reemplaza a la anterior.
+   */
+  const pideOtraSelfie = sp.otraSelfie === "1";
+  const linkDelCanje = `/canje/preventa/${encodeURIComponent(token)}`;
+  if (
+    !modoFotografo &&
+    album.hiddenPhotosEnabled &&
+    (!visible.initialHasGrant || selfieSinFotos || pideOtraSelfie)
+  ) {
+    const quien = alumnoDelPedido ? alumnoDelPedido : "tu hija o tu hijo";
     return (
       <ProtectedAlbumWrapper albumId={album.id} enableProtection>
         <section className="mx-auto max-w-lg px-4 pt-10">
           <h1 className="m-0 text-2xl font-semibold text-[#1f2328]">{familia ? `Hola, ${familia.split(/\s+/)[0]}` : "Hola"}</h1>
           <p className="m-0 mt-2 text-[#4b4f56]">
-            {alumno ? `El pack de ${alumno} ya está pago. ` : "Tu pack ya está pago. "}
-            En esta galería cada familia ve sólo sus fotos: primero verificá con una selfie y después elegís
-            las fotos de tu pack.
+            {alumnoDelPedido ? `El pack de ${alumnoDelPedido} ya está pago. ` : "Tu pack ya está pago. "}
+            {pideOtraSelfie && visible.initialHasGrant
+              ? `Para ver las fotos de ${quien}, verificá de nuevo con su cara. Reemplaza a la selfie anterior.`
+              : "En esta galería cada familia ve sólo sus fotos: primero verificá con una selfie y después elegís las fotos de tu pack."}
           </p>
           {selfieSinFotos ? (
             <p role="alert" className="m-0 mt-3 rounded-lg bg-[#fff4e5] px-3 py-2 text-sm text-[#7a4a12]">
@@ -263,7 +354,7 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
             del colegio. Usá la cámara de adelante del celular, con {quien} mirando a la pantalla.
           </p>
         </section>
-        <HiddenAlbumVerificationGate albumId={album.id} albumTitle={album.title} />
+        <HiddenAlbumVerificationGate albumId={album.id} albumTitle={album.title} afterVerifyHref={linkDelCanje} />
       </ProtectedAlbumWrapper>
     );
   }
@@ -281,13 +372,16 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
   const designs: Array<{ benefitKey: string; template: DesignTemplatePayload }> = [];
   const benefits = await Promise.all(
     snapshot.benefits.map(async (b) => {
-      if (!b.templateV2Id) return b;
+      // «1× Copia grupal» sin plantilla con huecos nombrados: su único lugar es la foto grupal.
+      const grupal = lugarGrupalInferido(b);
+      const conRol = grupal ? { ...b, photoInputs: grupal } : b;
+      if (!b.templateV2Id) return conRol;
       const template = await loadDesignTemplateVersion({ templateId: b.templateV2Id }).catch(() => null);
       if (template && b.templatePolicy === "REQUIRED" && template.slots.length > 0) {
         designs.push({ benefitKey: b.stableKey, template: toDesignTemplatePayload(template) });
       }
       const inputs = template ? clientPhotoInputs(template.slots) : [];
-      return inputs.some((i) => i.role) ? { ...b, photoInputs: inputs } : b;
+      return inputs.some((i) => i.role) ? { ...b, photoInputs: inputs } : conRol;
     })
   );
   // Los mismos textos que va a llevar el diseño real: alumno, curso, escuela, listado del curso.
@@ -301,7 +395,7 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
    * colegio.
    */
   let designValues: Record<string, string> =
-    designContext?.values ?? (alumno ? { "student.fullName": alumno } : {});
+    designContext?.values ?? (alumnoDelPedido ? { "student.fullName": alumnoDelPedido } : {});
   if (designs.length > 0 && !designContext && externo) {
     designValues = await valoresDelPackExterno({
       albumId: album.id,
@@ -312,6 +406,15 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
       photographerName: album.user?.name,
     });
   }
+
+  // El nombre con que se saluda sale del librito cuando lo hay: nombre y apellido separados, de la
+  // lista del colegio. El Excel trae «Apellido Nombre» sin separar y «Correa Saroli Paloma» se
+  // daba vuelta como «Saroli Paloma Correa».
+  const nombreDelLibrito = [designValues["student.firstName"], designValues["student.lastName"]]
+    .map((x) => x?.trim())
+    .filter(Boolean)
+    .join(" ");
+  const alumno = nombreDelLibrito ? studentNameForGreeting(nombreDelLibrito, familia) : alumnoDelPedido;
 
   /*
    * Si la plantilla deja sumar otros cursos al listado (fotos grupales con 7.° A y 7.° B), la
@@ -408,14 +511,52 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
     if (!extras.digital && !extras.impresa && !extras.librito) extras = null;
   }
 
+  /*
+   * La grupal del curso viene puesta: la que eligió el fotógrafo o la primera familia del curso
+   * (ver `recordarGrupalDelCurso`). Sólo si quien elige puede ver esa foto (en un álbum con
+   * selfie, la familia ve sólo las fotos donde aparece su hijo).
+   */
+  const claveCurso = claveDeCurso(
+    preCompra?.schoolCourse ?? (externo?.courseName ? { name: externo.courseName, division: null } : null)
+  );
+  const grupalDelCurso =
+    usaGrupal && !modoPrueba ? await grupalGuardadaDelCurso(album.id, claveCurso, allowed) : null;
+
+  const regaloPorImpresa = await isPrintGiftEnabled(album.id);
+
   return (
     <ProtectedAlbumWrapper albumId={album.id} enableProtection>
-      {modoPrueba ? (
+      {modoFotografo ? (
+        <div className="sticky top-0 z-30 bg-[#1f5b3f] px-4 py-2 text-center text-sm text-white">
+          {sp.misma === "1" ? (
+            <>
+              <strong>Misma foto para todos.</strong> Elegí la foto grupal en este pedido. Al confirmar, esa misma
+              foto se pone en los demás pedidos que marcaste y cada familia recibe su correo.
+            </>
+          ) : (
+            <>
+              <strong>Estás eligiendo por la familia{alumno ? ` de ${alumno}` : ""}.</strong> Ves todas las fotos del
+              álbum. Al confirmar, la familia recibe su correo como si hubiera elegido ella, y pasás al próximo pedido.
+            </>
+          )}
+        </div>
+      ) : modoPrueba ? (
         <div data-demo-ocultar="" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-900">
           <strong>Modo prueba.</strong> Estás viendo el canje como una familia. Ves todas las fotos
           del álbum sin selfie; una familia real primero se verifica y ve sólo las suyas. Lo que
           confirmes queda en tus Pedidos como DEMO, en $0: no se cobra, no entra en tus ventas y no
           se manda ningún correo ni WhatsApp. Los extras tampoco se cobran.
+        </div>
+      ) : null}
+      {!modoFotografo && !modoPrueba && album.hiddenPhotosEnabled ? (
+        <div className="mx-auto max-w-3xl px-4 pt-4">
+          <p className="m-0 rounded-lg bg-[#f3f4f6] px-3 py-2 text-sm text-[#374151]">
+            ¿Estas no son las fotos de {alumno ?? "tu hija o tu hijo"}? Si tenés más de un hijo en el colegio,{" "}
+            <a href={`${linkDelCanje}?otraSelfie=1`} className="font-semibold text-[#c27b3d] underline">
+              verificá con la cara de {alumno ?? "quien corresponde"}
+            </a>
+            .
+          </p>
         </div>
       ) : null}
       <PreventaCanjeFlow
@@ -434,14 +575,22 @@ export default async function PreventaCanjePage({ params }: { params: Promise<{ 
           benefits: benefitsConMedida,
           parentName: familia,
           studentName: alumno,
+          studentFirstName: designValues["student.firstName"]?.trim() || null,
         }}
         photos={photos.map((p) => ({ ...p, faces: facesById.get(p.id) ?? null }))}
+        reconocidas={visible.recognizedPhotoIds}
         designs={designs}
         designValues={designValues}
-        pedirContacto={isPlaceholderEmail(order.buyerEmail)}
+        pedirContacto={!modoFotografo && isPlaceholderEmail(order.buyerEmail)}
         extras={extras}
         modoPrueba={modoPrueba}
+        modoFotografo={modoFotografo ? { packOrderId: order.id, mismaFoto: sp.misma === "1" } : undefined}
+        grupalDelCurso={grupalDelCurso}
         cursosParaSumar={cursosParaSumarAlListado}
+        // En un álbum con selfie la familia ya se verificó: sus fotos salen de ese permiso.
+        regaloPorImpresa={
+          regaloPorImpresa ? { enabled: true, hasHiddenSelfie: album.hiddenPhotosEnabled && !modoPrueba } : null
+        }
         comprador={{
           nombre: familia ?? "",
           email: isPlaceholderEmail(order.buyerEmail) ? "" : (order.buyerEmail ?? ""),

@@ -15,6 +15,8 @@ import {
   type HeroBlock,
   type HeroBlockConfig,
   type WebsiteBlock,
+  heroSlideSchema,
+  heroTitleSegments,
 } from "./blocks";
 
 describe("parseWebsiteSections — parseo tolerante de sectionsJson", () => {
@@ -206,6 +208,31 @@ describe("Hero / Banner — carrusel de placas", () => {
   });
 });
 
+describe("TEXT — foto al costado", () => {
+  it("un bloque guardado antes de la foto sigue siendo válido y queda sin foto, con el lado derecho", () => {
+    const parsed = websiteBlockSchema.parse({ id: "t", type: "TEXT", visible: true, order: 0, config: { title: "Hola", content: "c", align: "left" } });
+    expect(parsed.type === "TEXT" && parsed.config.imageUrl).toBeFalsy();
+    expect(parsed.type === "TEXT" && parsed.config.imageSide).toBeUndefined();
+  });
+
+  it("conserva la foto, su texto alternativo y el lado elegido", () => {
+    const config = { content: "c", align: "left", imageUrl: "https://x/foto.webp", imageAlt: "Belén", imageSide: "left" };
+    const parsed = websiteBlockSchema.parse({ id: "t", type: "TEXT", visible: true, order: 0, config });
+    expect(parsed.config).toEqual(config);
+  });
+
+  it("un lado inválido se descarta (queda a la derecha) en vez de romper la página", () => {
+    const parsed = websiteBlockSchema.parse({ id: "t", type: "TEXT", visible: true, order: 0, config: { align: "left", imageSide: "arriba" } });
+    expect(parsed.type === "TEXT" && parsed.config.imageSide).toBeUndefined();
+  });
+
+  it("el bloque nuevo arranca sin foto", () => {
+    const block = createEmptyBlock("TEXT", 0);
+    expect(block.type === "TEXT" && block.config).toMatchObject({ imageUrl: "", imageSide: "right" });
+    expect(websiteBlockSchema.safeParse(block).success).toBe(true);
+  });
+});
+
 describe("RICH_TEXT — texto con formato", () => {
   it("el bloque nuevo arranca vacío y es válido para el guardado", () => {
     const block = createEmptyBlock("RICH_TEXT", 0);
@@ -330,5 +357,39 @@ describe("vista del bloque TESTIMONIALS", () => {
     const { TestimonialsBlockView } = await import("@/components/website/render/blocks/testimonials-block-view");
     expect(TestimonialsBlockView({ config, blockId: "b1", data: { testimonios: { items: [uno], verTodosHref: "/w/x/testimonios", formularioHref: "/w/x/testimonio" } } })).not.toBeNull();
     expect(TestimonialsBlockView({ config, blockId: "b1" })).not.toBeNull();
+  });
+});
+
+describe("HERO — portada con figura, logo y segundo botón", () => {
+  it("una placa guardada antes sigue igual: los campos nuevos quedan vacíos", () => {
+    const parsed = heroSlideSchema.parse({ id: "a", imageFocus: "center", showButton: false, buttonStyle: "solid", align: "left", contentPosition: "center", overlay: "none" });
+    expect(parsed.textTone).toBeUndefined();
+    expect(parsed.figureUrl).toBeUndefined();
+    expect(parsed.showSecondaryButton).toBeUndefined();
+  });
+
+  it("un tono de texto desconocido cae a vacío (claro) en vez de romper la placa", () => {
+    const parsed = heroSlideSchema.parse({ id: "a", imageFocus: "center", showButton: false, buttonStyle: "solid", align: "left", contentPosition: "center", overlay: "none", textTone: "fucsia" });
+    expect(parsed.textTone).toBeUndefined();
+  });
+
+  it("la foto entera se guarda; un modo desconocido cae a vacío (cubrir)", () => {
+    const base = { id: "a", imageFocus: "center", showButton: false, buttonStyle: "solid", align: "left", contentPosition: "center", overlay: "none" };
+    expect(heroSlideSchema.parse({ ...base, imageLayout: "whole" }).imageLayout).toBe("whole");
+    expect(heroSlideSchema.parse({ ...base, imageLayout: "mosaico" }).imageLayout).toBeUndefined();
+  });
+
+  it("subraya las palabras entre asteriscos y deja el resto como texto", () => {
+    expect(heroTitleSegments("Un espacio para *crear*, aprender y *compartir*.")).toEqual([
+      { text: "Un espacio para ", accent: false },
+      { text: "crear", accent: true },
+      { text: ", aprender y ", accent: false },
+      { text: "compartir", accent: true },
+      { text: ".", accent: false },
+    ]);
+  });
+
+  it("un asterisco suelto queda como texto", () => {
+    expect(heroTitleSegments("Precio * a confirmar")).toEqual([{ text: "Precio * a confirmar", accent: false }]);
   });
 });

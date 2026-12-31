@@ -51,3 +51,21 @@ export function evaluatePayoutEligibility(params: {
   }
   return { ok: true, balancePesos: params.balancePesos };
 }
+
+/** Nota que queda en un pedido de cobro que se cierra solo porque ya no queda saldo. */
+export const PAYOUT_AUTO_CANCEL_NOTE =
+  "Cerrado automáticamente: el saldo se usó como descuento en la comisión de sus propias ventas o se revirtió por un reembolso.";
+
+/**
+ * Cómo queda un pedido de cobro pendiente cuando cambia el saldo disponible (se usó como
+ * descuento en sus ventas o se revirtió por reembolso). Nunca sube: se paga como mucho lo pedido.
+ */
+export function nextPendingPayoutState(params: {
+  requestedPesos: number;
+  availablePesos: number;
+}): { amountCents: number; cancel: boolean } {
+  const requested = Math.max(0, Math.round(Number(params.requestedPesos) || 0));
+  const available = Math.max(0, Math.round(Number(params.availablePesos) || 0));
+  const amountCents = Math.min(requested, available);
+  return { amountCents, cancel: amountCents < MIN_PAYOUT_PESOS };
+}

@@ -1,0 +1,581 @@
+{
+  "m1": {
+    "titulo": "Módulo 1 · Cuidar los equipos",
+    "tareas": [
+      {
+        "id": "se-m1-t1",
+        "tipo": "texto",
+        "consigna": "Hacé la lista de los equipos del local (impresoras, computadora, cámara, casetera, escáner, lo que haya) y, al lado de cada uno, anotá si sabés cómo se limpia por fuera y qué te mostró Daniel de él (SE01 a SE04).",
+        "ayuda": "Si de algún equipo no sabés nada, anotalo igual: eso es lo que hay que pedirle a Daniel que te muestre."
+      },
+      {
+        "id": "se-m1-t2",
+        "tipo": "texto",
+        "consigna": "Imaginá que la impresora de copias se traba con una hoja rota adentro. Escribí el mensaje que le mandarías a Daniel y el cartel que dejarías sobre la impresora (SE01 y SE02).",
+        "ayuda": "Qué equipo, qué estabas haciendo, qué pasó, si sigue funcionando y una foto. El cartel, con la fecha."
+      },
+      {
+        "id": "se-m1-t3",
+        "tipo": "opcion",
+        "consigna": "Mirá cómo están guardados hoy el papel y los insumos del local. ¿Qué encontraste?",
+        "opciones": [
+          "Todo en su caja, cerrado y en un estante seco",
+          "Algún paquete abierto o fuera de su caja",
+          "Algo apoyado en el piso o cerca del calor o la humedad",
+          "No sé dónde se guardan: tengo que preguntar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuáles son las tres palabras que resumen el cuidado de los equipos?",
+        "opciones": [
+          "Cuidar, no forzar y avisar",
+          "Apagar, desenchufar y esperar",
+          "Revisar, abrir y arreglar",
+          "Limpiar, ajustar y probar"
+        ],
+        "correcta": 0,
+        "explicacion": "Cuidar cada equipo, no forzar nada y avisar a Daniel apenas algo falla (SE01)."
+      },
+      {
+        "pregunta": "La impresora se traba y el papel está roto adentro. ¿Qué hacés?",
+        "opciones": [
+          "Abrís la tapa de atrás con un destornillador",
+          "Tirás fuerte del papel para sacarlo rápido",
+          "Frenás, dejás un cartel de «No usar» y avisás a Daniel",
+          "Seguís imprimiendo para ver si se destraba sola"
+        ],
+        "correcta": 2,
+        "explicacion": "Si el papel no sale suave, no se fuerza: un tirón convierte un atasco en un equipo parado varios días (SE02)."
+      },
+      {
+        "pregunta": "¿Con qué se limpia la impresora todos los días?",
+        "opciones": [
+          "No se limpia: lo hace el service",
+          "Con alcohol, por fuera y por dentro",
+          "Con un paño seco y suave, solo por fuera",
+          "Con limpiavidrios, que no deja marcas"
+        ],
+        "correcta": 2,
+        "explicacion": "La limpieza de todos los días es exterior y con paño seco; líquidos solo si Daniel muestra cuál y dónde (SE02)."
+      },
+      {
+        "pregunta": "Un paquete de papel fotográfico se humedeció en una esquina. ¿Qué corresponde?",
+        "opciones": [
+          "Usarlo primero, antes de que se arruine más",
+          "Usarlo para las copias más baratas",
+          "Secarlo con el aire de la estufa",
+          "Separarlo, avisar a Daniel y no usarlo hasta que él diga"
+        ],
+        "correcta": 3,
+        "explicacion": "Un paquete húmedo da copias con manchas. Se separa y se avisa, y también se cuenta para que el stock diga la verdad (SE03)."
+      },
+      {
+        "pregunta": "En el pendrive de un cliente aparece un archivo con un nombre raro que termina en «.exe». ¿Qué hacés?",
+        "opciones": [
+          "No lo abrís: usás solo las fotos y, si salta un aviso de virus, avisás",
+          "Lo abrís para ver qué es",
+          "Le pedís al cliente que te explique qué es y lo abrís",
+          "Lo borrás para proteger al cliente"
+        ],
+        "correcta": 0,
+        "explicacion": "De un pendrive ajeno solo se abren las fotos que vas a usar; un aviso de virus se le cuenta a Daniel (SE04)."
+      },
+      {
+        "pregunta": "¿Cuál de estas cosas sí está bien en la computadora del local?",
+        "opciones": [
+          "Desenchufar los cables de atrás para ordenar",
+          "Instalar un programa gratuito que acelera la compu",
+          "Avisar a Daniel si aparecen ventanas raras o anda lenta",
+          "Revisar tu correo personal en un rato libre"
+        ],
+        "correcta": 2,
+        "explicacion": "En la compu del local no se instala nada ni se usa lo personal; si algo anda raro, se avisa (SE04)."
+      }
+    ]
+  },
+  "m2": {
+    "titulo": "Módulo 2 · El material de los clientes",
+    "tareas": [
+      {
+        "id": "se-m2-t1",
+        "tipo": "texto",
+        "consigna": "Revisá cómo está guardado hoy el material de los clientes en el local (cintas, pendrives, fotos, álbumes). Contá qué encontraste: ¿todo tiene rótulo con nombre, número de pedido y cantidad? ¿Está separado por pedido? ¿Hay algo suelto? (SE06 y SE07)",
+        "ayuda": "No muevas nada que no sea tuyo sin avisar: solo mirá y anotá."
+      },
+      {
+        "id": "se-m2-t2",
+        "tipo": "texto",
+        "consigna": "Escribí cómo le dirías a un cliente, en el momento de recibirle seis VHS, que los contás con él y los rotulás. Después escribí qué le dirías al devolvérselos (SE06 y SE08).",
+        "ayuda": "En voz alta y con el número: «Son seis VHS, ¿está bien?»."
+      },
+      {
+        "id": "se-m2-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué paso del cuidado del material te parece que más se saltea en el local?",
+        "opciones": [
+          "Contar delante del cliente al recibir",
+          "Rotular cada pieza en el momento",
+          "Devolver a su bolsa lo que se terminó de usar",
+          "Contar de nuevo al entregar",
+          "Mirar al cerrar que no quede nada fuera de lugar"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Cuál es la regla principal con el material que deja un cliente?",
+        "opciones": [
+          "Que se trabaje lo más rápido posible",
+          "Que se guarde en una sola caja para todos",
+          "Nunca se pierde un original",
+          "Que quede siempre a la vista del cliente"
+        ],
+        "correcta": 2,
+        "explicacion": "Una copia se rehace; el VHS del casamiento de los abuelos no. Nunca se pierde un original (SE05)."
+      },
+      {
+        "pregunta": "Un cliente deja ocho cassettes para digitalizar. ¿Qué cantidad cargás en el Cobrador?",
+        "opciones": [
+          "Cuatro, y el resto se agrega después",
+          "Uno, porque es un solo pedido",
+          "La que el cliente quiera pagar hoy",
+          "Ocho, la cantidad real de cassettes"
+        ],
+        "correcta": 3,
+        "explicacion": "En digitalización la cantidad es la cantidad de cassettes: FOTOFFICE espera esos ocho (SE06)."
+      },
+      {
+        "pregunta": "¿Qué tiene que decir el rótulo de cada pieza?",
+        "opciones": [
+          "Nombre y apellido, número de pedido, total de piezas y su número («2 de 8»)",
+          "El nombre de la vendedora que lo recibió",
+          "El precio y la fecha de entrega",
+          "Solo el nombre del cliente"
+        ],
+        "correcta": 0,
+        "explicacion": "Así cada pieza dice de quién es y cuántas son, aunque se separe de su caja (SE06)."
+      },
+      {
+        "pregunta": "Tenés que guardar una foto antigua de un cliente. ¿Dónde va el rótulo?",
+        "opciones": [
+          "Escrito atrás de la foto, con lápiz",
+          "En un sobre o bolsa donde se guarda la foto",
+          "No hace falta rótulo si es una sola foto",
+          "Pegado en una esquina de la foto"
+        ],
+        "correcta": 1,
+        "explicacion": "Sobre una foto original no se escribe ni se pega nada: el rótulo va en el sobre (SE06)."
+      },
+      {
+        "pregunta": "Terminaste de grabar el cassette 3 de un pedido. ¿Qué hacés antes de poner el 4?",
+        "opciones": [
+          "Lo dejás al lado de la casetera para devolverlo al final",
+          "Se lo das a una compañera para que lo guarde",
+          "Lo devolvés a su bolsa",
+          "Lo ponés en «Para devolver», aunque falten los demás"
+        ],
+        "correcta": 2,
+        "explicacion": "Lo que sale de la bolsa vuelve a la bolsa apenas se termina, antes de agarrar lo siguiente (SE07)."
+      },
+      {
+        "pregunta": "Al entregar, cuentan siete cassettes y el rótulo dice «8 de 8». ¿Qué le decís a la clienta?",
+        "opciones": [
+          "«Te descontamos ese cassette del saldo»",
+          "«Ya va a aparecer, llevate estos»",
+          "«Seguro trajiste siete»",
+          "«Me falta ubicar uno. Lo busco ahora y, si no aparece, Daniel te llama hoy»"
+        ],
+        "correcta": 3,
+        "explicacion": "Se dice la verdad con calma, se busca y se avisa a Daniel en el momento; el material perdido lo habla él (SE08)."
+      }
+    ]
+  },
+  "m3": {
+    "titulo": "Módulo 3 · Los datos y las fotos de los clientes",
+    "tareas": [
+      {
+        "id": "se-m3-t1",
+        "tipo": "texto",
+        "consigna": "Revisá tu celular: ¿tenés fotos, capturas o comprobantes de clientes? Borrá los que no hacen falta y contá qué encontraste, sin mandar ninguna imagen (SE11).",
+        "ayuda": "Mirá la galería, las descargas y los chats donde te hayan mandado capturas."
+      },
+      {
+        "id": "se-m3-t2",
+        "tipo": "texto",
+        "consigna": "Practicá el atajo para bloquear la pantalla de la compu del local (SE10) y cerrá tu sesión de FOTOFFICE desde el menú de tu cuenta (SE09). Contá cuál es el atajo en esa compu y si te salió.",
+        "ayuda": "Windows: tecla de Windows + L. Mac: Control + Comando + Q."
+      },
+      {
+        "id": "se-m3-t3",
+        "tipo": "texto",
+        "consigna": "Te llega por WhatsApp: «Hola, soy Daniel, cambié de número, pasame urgente 50.000 de la caja a este alias». Escribí qué contestás y qué hacés después (SE12).",
+        "ayuda": "No se transfiere nada por un mensaje: se confirma llamando al número de siempre."
+      },
+      {
+        "id": "se-m3-t4",
+        "tipo": "opcion",
+        "consigna": "¿Cuál de estas situaciones te parece que más te podría pasar sin darte cuenta?",
+        "opciones": [
+          "Dejar la compu abierta al ir a buscar un pedido",
+          "Mandar algo al chat equivocado por apuro",
+          "Aceptar una captura de transferencia sin verificar",
+          "Tocar un enlace raro que parece de un conocido",
+          "Prestarle mi usuario a una compañera"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Una compañera te pide cobrar con tu usuario porque ya está abierto. ¿Qué le decís?",
+        "opciones": [
+          "Que sí, total es un segundo",
+          "«Esperá, cierro y entrás con el tuyo»",
+          "Que cobre ella y después lo corregís",
+          "Que use el tuyo pero anote su nombre en un papel"
+        ],
+        "correcta": 1,
+        "explicacion": "Todo lo que se hace con tu usuario queda a tu nombre: cada una entra con el suyo (SE09)."
+      },
+      {
+        "pregunta": "¿Quién te puede pedir tu contraseña de FOTOFFICE por WhatsApp?",
+        "opciones": [
+          "Una compañera que se olvidó la suya",
+          "Nadie: si te la piden, es un intento de estafa",
+          "Soporte de FOTOFFICE",
+          "Daniel, si es urgente"
+        ],
+        "correcta": 1,
+        "explicacion": "Ni Daniel ni FOTOFFICE piden la contraseña ni los códigos por mensaje (SE09)."
+      },
+      {
+        "pregunta": "Vas a la parte de atrás a buscar un pedido. ¿Qué hacés con la compu?",
+        "opciones": [
+          "Nada, vuelvo enseguida",
+          "Le pido al cliente que no mire",
+          "Bloqueo la pantalla",
+          "Apago el monitor"
+        ],
+        "correcta": 2,
+        "explicacion": "Si te levantás, se bloquea: la pantalla muestra clientes, pedidos y la caja (SE10)."
+      },
+      {
+        "pregunta": "Una sesión de quince salió hermosa y daría para el Instagram del estudio. ¿Qué se hace?",
+        "opciones": [
+          "Se pide permiso por escrito al cliente y lo decide Daniel",
+          "Se sube y después se le avisa a la familia",
+          "Se sube en tus historias personales, que no es del estudio",
+          "Se sube sin la cara de la quinceañera"
+        ],
+        "correcta": 0,
+        "explicacion": "Primero el permiso del cliente y la decisión de Daniel; nunca al revés (SE11)."
+      },
+      {
+        "pregunta": "Alguien te escribe pidiéndote el código que te acaba de llegar por SMS. ¿Qué hacés?",
+        "opciones": [
+          "Se lo pasás si dice que es de WhatsApp",
+          "No se lo pasás a nadie, nunca",
+          "Se lo pasás si es un contacto conocido",
+          "Le pasás la mitad para verificar"
+        ],
+        "correcta": 1,
+        "explicacion": "Con ese código pueden robar la cuenta: un código no se dicta nunca, a nadie (SE12)."
+      },
+      {
+        "pregunta": "Un cliente apurado te muestra de lejos una transferencia y quiere llevarse el fotolibro. ¿Qué hacés?",
+        "opciones": [
+          "Le entregás, porque se ve el comprobante",
+          "Le decís que lo confirmás en el sistema y no entregás hasta que el dinero esté",
+          "Le entregás y verificás después",
+          "Le pedís que te reenvíe la captura y entregás"
+        ],
+        "correcta": 1,
+        "explicacion": "Una imagen no es dinero: el apuro y el comprobante de lejos son señales de alarma (SE13)."
+      }
+    ]
+  },
+  "m4": {
+    "titulo": "Módulo 4 · Seguridad física y dinero",
+    "tareas": [
+      {
+        "id": "se-m4-t1",
+        "tipo": "texto",
+        "consigna": "Escribí tu lista de apertura y cierre con los puntos de seguridad: qué mirás antes de abrir, dónde contás, qué queda a la vista al irte y qué hacés si alguien golpea fuera de horario (SE15).",
+        "ayuda": "Sumala a la lista que armaste en Administración del local (AD04)."
+      },
+      {
+        "id": "se-m4-t2",
+        "tipo": "texto",
+        "consigna": "Preguntale a Daniel cuánto efectivo se deja de cambio en el cajón y dónde está la lista de equipos con sus números de serie. Anotá lo que te dijo (SE14 y SE16).",
+        "ayuda": "Si la lista de equipos no existe, anotalo: es algo para armar."
+      },
+      {
+        "id": "se-m4-t3",
+        "tipo": "opcion",
+        "consigna": "¿Qué te cuesta más de lo que vimos en el módulo?",
+        "opciones": [
+          "Cerrar el cajón enseguida después de cobrar",
+          "No contar cuando hay clientes adentro",
+          "Decir que no a alguien que golpea fuera de horario",
+          "Pensar con calma qué haría ante un robo"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Para qué está el efectivo en el cajón del mostrador?",
+        "opciones": [
+          "Para pagar los gastos grandes del mes",
+          "Para guardar todo lo que se vendió en el día",
+          "Para dar vuelto: lo que sobra va a la Caja Fuerte",
+          "Para que el cliente vea que el local vende"
+        ],
+        "correcta": 2,
+        "explicacion": "Menos efectivo a mano, menos riesgo. El cambio lo define Daniel y lo que sobra pasa a la Caja Fuerte (SE14)."
+      },
+      {
+        "pregunta": "Un cliente paga con un billete grande. ¿Qué hacés con el billete mientras das el vuelto?",
+        "opciones": [
+          "Lo dejás afuera del cajón hasta terminar de dar el vuelto",
+          "Se lo devolvés para que lo sostenga",
+          "Lo guardás en tu bolsillo",
+          "Lo guardás enseguida en el cajón"
+        ],
+        "correcta": 0,
+        "explicacion": "Así no hay discusión sobre con cuánto pagó; después va al cajón o a la Caja Fuerte (SE14)."
+      },
+      {
+        "pregunta": "Faltan cinco minutos para cerrar y entra un cliente. ¿Cuándo empezás el arqueo?",
+        "opciones": [
+          "Cuando el cliente se fue y la puerta está cerrada",
+          "Mientras el cliente mira los muestrarios",
+          "Ya, para no irte tarde",
+          "Al día siguiente"
+        ],
+        "correcta": 0,
+        "explicacion": "El dinero se cuenta sin público y de espaldas a la vidriera (SE15)."
+      },
+      {
+        "pregunta": "Llegás a abrir y la cerradura está forzada. ¿Qué hacés?",
+        "opciones": [
+          "Esperás a ver si alguien sale",
+          "Abrís igual y ordenás antes de que lleguen clientes",
+          "No entrás: llamás a Daniel desde afuera",
+          "Entrás a ver qué falta"
+        ],
+        "correcta": 2,
+        "explicacion": "Si la puerta, la persiana o la cerradura están dañadas, no se entra (SE15)."
+      },
+      {
+        "pregunta": "Entra alguien a robar. ¿Qué es lo correcto?",
+        "opciones": [
+          "Perseguirlo cuando sale",
+          "Gritar para que alguien de afuera escuche",
+          "Esconder el dinero de la caja",
+          "Hacer lo que pide, despacio, sin resistirse"
+        ],
+        "correcta": 3,
+        "explicacion": "Lo único que importa es que todos salgan sanos: no resistirse, no discutir, no perseguir (SE16)."
+      },
+      {
+        "pregunta": "Después de un robo, ¿qué no se hace?",
+        "opciones": [
+          "Avisar a Daniel",
+          "Anotar lo que recordás con la hora",
+          "Llamar al 911",
+          "Ordenar y limpiar el mostrador antes de que llegue la policía"
+        ],
+        "correcta": 3,
+        "explicacion": "No se toca nada de lo que la persona tocó o movió: puede servirle a la policía (SE16)."
+      }
+    ]
+  },
+  "m5": {
+    "titulo": "Módulo 5 · Clientes agresivos y pedir ayuda",
+    "tareas": [
+      {
+        "id": "se-m5-t1",
+        "tipo": "texto",
+        "consigna": "Practicá con una compañera: ella hace de cliente que levanta la voz porque su trabajo no está, y vos respondés bajando la tensión (SE17). Después cambien. Contá qué frase te sirvió y qué te costó.",
+        "ayuda": "Más bajo, más despacio, su nombre, lo que entendés y algo concreto."
+      },
+      {
+        "id": "se-m5-t2",
+        "tipo": "texto",
+        "consigna": "Acordá con tus compañeras una señal simple para pedir ayuda cuando un cliente se pone agresivo (SE18). Escribí cuál es y qué quiere decir.",
+        "ayuda": "Una palabra o un gesto que no llame la atención del cliente."
+      },
+      {
+        "id": "se-m5-t3",
+        "tipo": "texto",
+        "consigna": "Escribí la nota interna que dejarías en el chat de un cliente que insultó por WhatsApp por una demora (SE19).",
+        "ayuda": "Con hechos, sin opiniones: día, qué pasó y a quién avisaste."
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "Un cliente levanta la voz en el local. ¿Qué baja la tensión?",
+        "opciones": [
+          "Hablar más bajo y más despacio que él",
+          "Explicarle por qué no tiene razón",
+          "Salir al lado del mostrador para estar más cerca",
+          "Decirle «calmate»"
+        ],
+        "correcta": 0,
+        "explicacion": "Más bajo y más despacio, con el mostrador entre los dos (SE17)."
+      },
+      {
+        "pregunta": "Un cliente te insulta por WhatsApp. ¿Qué hacés?",
+        "opciones": [
+          "Lo bloqueás sin avisar a nadie",
+          "Respondés corto y tranquilo, dejás una nota interna y usás «Derivar a…»",
+          "Le mandás un audio explicándole todo",
+          "Le contestás con el mismo tono para que entienda"
+        ],
+        "correcta": 1,
+        "explicacion": "No se contesta en caliente: un mensaje escrito con enojo queda para siempre (SE17)."
+      },
+      {
+        "pregunta": "¿Cuándo llamás al 911 sin esperar a Daniel?",
+        "opciones": [
+          "Nunca: siempre decide Daniel",
+          "Si el cliente no quiere pagar",
+          "Si hay amenazas, golpes, rompe algo o tenés miedo",
+          "Solo si ya te lastimó"
+        ],
+        "correcta": 2,
+        "explicacion": "Ante amenazas, golpes o miedo por vos o por otros, se llama al 911 sin esperar permiso (SE18)."
+      },
+      {
+        "pregunta": "Estás sola y un cliente se pone violento. ¿Dónde te ubicás?",
+        "opciones": [
+          "Entre él y la puerta, para que no se vaya",
+          "En la parte de atrás, con él adelante",
+          "Al lado suyo, para calmarlo",
+          "Con el mostrador entre los dos y la salida libre para él"
+        ],
+        "correcta": 3,
+        "explicacion": "No te pongas entre la persona y la puerta y alejate del alcance de sus manos (SE18)."
+      },
+      {
+        "pregunta": "¿Qué se anota después de una situación agresiva?",
+        "opciones": [
+          "Día y hora, quién era, qué pasó, qué hiciste y si hubo testigos",
+          "Lo que opinás del cliente",
+          "Solo el nombre, para no volver a atenderlo",
+          "Nada: es mejor olvidarlo"
+        ],
+        "correcta": 0,
+        "explicacion": "Se registra con hechos y se le manda a Daniel el mismo día (SE19)."
+      },
+      {
+        "pregunta": "Después de una situación fea te quedaste con miedo de estar sola en el local. ¿Qué hacés?",
+        "opciones": [
+          "Dejás de atender a clientes hombres",
+          "Nada, ya se te va a pasar",
+          "Se lo decís a Daniel para que se pueda organizar distinto",
+          "Lo contás en tus redes"
+        ],
+        "correcta": 2,
+        "explicacion": "Cuidarte también es parte del trabajo: avisar no es exagerar (SE19)."
+      }
+    ]
+  },
+  "m6": {
+    "titulo": "Módulo 6 · Respaldo de archivos",
+    "tareas": [
+      {
+        "id": "se-m6-t1",
+        "tipo": "texto",
+        "consigna": "Mirá el escritorio y las carpetas de la compu del local, sin borrar nada. Anotá qué archivos o carpetas hay que no sepas dónde deberían estar o si tienen otra copia (SE20 y SE22).",
+        "ayuda": "Mandale la lista a Daniel: él decide qué se guarda, dónde y qué se borra."
+      },
+      {
+        "id": "se-m6-t2",
+        "tipo": "texto",
+        "consigna": "Escribí el mensaje que le mandarías a un cliente cuando le llega el enlace con sus videos digitalizados, recordándole que los descargue y los guarde en más de un lugar (SE21).",
+        "ayuda": "Corto, amable y con el dato de los 30 días."
+      },
+      {
+        "id": "se-m6-t3",
+        "tipo": "opcion",
+        "consigna": "Antes de este módulo, ¿qué hacías con los archivos de trabajo?",
+        "opciones": [
+          "Los guardaba donde me decía Daniel",
+          "Los dejaba en el escritorio de la compu",
+          "Trabajaba directo sobre el pendrive del cliente",
+          "No sabía que había que pensarlo"
+        ]
+      }
+    ],
+    "evaluacion": [
+      {
+        "pregunta": "¿Qué es un respaldo?",
+        "opciones": [
+          "La papelera de reciclaje de la compu",
+          "Un archivo comprimido para que ocupe menos",
+          "Una carpeta con el nombre del cliente",
+          "Una segunda copia de un archivo, guardada en otro lugar"
+        ],
+        "correcta": 3,
+        "explicacion": "Si el archivo está en un solo lugar, está en riesgo; con una segunda copia en otro lugar, se recupera (SE20)."
+      },
+      {
+        "pregunta": "¿Qué de esto queda a salvo aunque se rompa la compu del local?",
+        "opciones": [
+          "Una planilla hecha a mano",
+          "Las fotos del pendrive de un cliente",
+          "Un diseño guardado en el escritorio",
+          "Las ventas, los cobros y los pedidos cargados en FOTOFFICE"
+        ],
+        "correcta": 3,
+        "explicacion": "FOTOFFICE funciona en internet: lo que se carga ahí no depende de la compu (SE20)."
+      },
+      {
+        "pregunta": "¿Cómo se trabaja con las fotos del pendrive de un cliente?",
+        "opciones": [
+          "Se copian los archivos y se trabaja sobre la copia",
+          "Directo sobre el pendrive, así no ocupa lugar",
+          "Se mueven a la compu y se borran del pendrive",
+          "Se formatea el pendrive para ordenar"
+        ],
+        "correcta": 0,
+        "explicacion": "Trabajando sobre la copia, el original del cliente queda intacto (SE21)."
+      },
+      {
+        "pregunta": "La compu dice que la tarjeta de una clienta hay que formatearla. ¿Qué hacés?",
+        "opciones": [
+          "Aceptás, así la compu la puede leer",
+          "Probás en otra compu y aceptás ahí",
+          "Cerrás el aviso sin aceptar, no la usás más y avisás a Daniel",
+          "Le decís a la clienta que la tarjeta no sirve"
+        ],
+        "correcta": 2,
+        "explicacion": "Formatear borra todo. Cuanto menos se use la tarjeta, mejor para intentar una recuperación, que decide Daniel (SE21)."
+      },
+      {
+        "pregunta": "¿Por qué hay que decirle al cliente que descargue sus videos digitalizados?",
+        "opciones": [
+          "Porque si no, se le cobra de nuevo",
+          "Porque así ocupa menos lugar en la nube",
+          "No hace falta: quedan para siempre",
+          "Porque según el instructivo los videos se borran a los 30 días del envío"
+        ],
+        "correcta": 3,
+        "explicacion": "El enlace dura 30 días: el cliente tiene que descargarlos y guardarlos en más de un lugar (SE21)."
+      },
+      {
+        "pregunta": "La compu se está quedando sin espacio y hay una carpeta grande que no conocés. ¿Qué hacés?",
+        "opciones": [
+          "La pasás a la papelera y la vaciás",
+          "La copiás a tu pendrive y la borrás",
+          "La borrás, total es vieja",
+          "Avisás a Daniel y esperás que diga qué se puede borrar"
+        ],
+        "correcta": 3,
+        "explicacion": "Borrar es fácil, recuperar no: lo que no creaste vos se pregunta antes (SE22)."
+      }
+    ]
+  }
+}

@@ -139,6 +139,10 @@ export const LIMITES = {
   enviarObraExpositor: { limit: 60, windowMs: 60 * 60_000 },
   // Quien organiza revisa con muchas obras: aprobar, pedir cambios, corregir y sacar.
   revisarExpositores: { limit: 600, windowMs: 10 * 60_000 },
+  // El original en alta para imprimir: pedir la subida y confirmarla cuentan por separado (dos por
+  // archivo). Bajarlos: quien organiza baja los de toda la muestra de una vez (300 obras de tope).
+  originalExpositor: { limit: 120, windowMs: 60 * 60_000 },
+  descargarOriginalExpositor: { limit: 600, windowMs: 10 * 60_000 },
   // Etapa 7: del concurso de FotoRank a la muestra. Armar lee todos los resultados y escribe hasta
   // 300 obras: pocas veces por hora. Copiar imágenes va de a 6 por pedido (≈ 50 pedidos para 300
   // obras) y las casillas por obra se tocan muchas veces seguidas: topes holgados.

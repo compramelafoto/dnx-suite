@@ -112,6 +112,15 @@ describe("editar", () => {
     expect(galerias()[0]).toMatchObject({ name: "Nuevo", message: "Hola", selectionMode: "CANTIDAD", minSelect: 20, maxSelect: 40, allowComments: false, downloadMode: "NINGUNA" });
     expect(eventos()).toContain("GALERIA_EDITADA");
   });
+  it("«imprimir cualquier foto»: se guarda si viene y no se toca si no viene", async () => {
+    const id = await crear();
+    await G.editarGaleria(GESTIONA, id, { ...BUENOS, printAnyPhoto: false });
+    expect(galerias()[0]).toMatchObject({ printAnyPhoto: false });
+    await G.editarGaleria(GESTIONA, id, BUENOS);
+    expect(galerias()[0]).toMatchObject({ printAnyPhoto: false });
+    await G.editarGaleria(GESTIONA, id, { ...BUENOS, printAnyPhoto: true });
+    expect(galerias()[0]).toMatchObject({ printAnyPhoto: true });
+  });
   it("libre borra mínimo y máximo; mensaje vacío = sin mensaje", async () => {
     const id = await crear();
     await G.editarGaleria(GESTIONA, id, BUENOS);
@@ -130,6 +139,7 @@ describe("editar", () => {
       { ...BUENOS, selectionMode: "OTRO" },
       { ...BUENOS, downloadMode: "TODO" },
       { ...BUENOS, allowComments: "si" },
+      { ...BUENOS, printAnyPhoto: "si" },
       { ...BUENOS, mensaje: "x".repeat(2001) },
     ]) {
       expect((await G.editarGaleria(GESTIONA, id, mala)).ok, JSON.stringify(mala)).toBe(false);

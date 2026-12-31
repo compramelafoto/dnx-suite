@@ -56,13 +56,36 @@ describe("catálogo de instructivos", () => {
 
   it("las guías de Digitalización se ven sólo con el módulo digitalizacion", () => {
     const slugs = INSTRUCTIVOS.filter((g) => g.seccion === "Digitalización").map((g) => g.slug);
-    expect(slugs).toEqual(["digitalizacion-grabar-cassette", "digitalizacion-entregar-videos", "digitalizacion-configuracion-y-problemas"]);
+    expect(slugs).toEqual(["digitalizacion-lavalle-paso-a-paso", "digitalizacion-grabar-cassette", "digitalizacion-entregar-videos", "digitalizacion-configuracion-y-problemas"]);
     for (const g of INSTRUCTIVOS.filter((x) => x.seccion === "Digitalización")) expect(g.moduleKey).toBe("digitalizacion");
     const sin = instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE", projects: "MANAGE" });
     expect(sin.some((g) => g.seccion === "Digitalización")).toBe(false);
     const con = instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE", projects: "MANAGE", digitalizacion: "VIEW" });
     const temas = agruparPorSeccion(con).map((g) => g.seccion);
     expect(temas.indexOf("Digitalización")).toBe(temas.indexOf("Trabajos y entregas") + 1);
+  });
+
+  it("la guía de Lavalle sólo se ve en DNX Estudio, ni siquiera un administrador de otro estudio", () => {
+    const slug = "digitalizacion-lavalle-paso-a-paso";
+    const ve = (administra: boolean, ws?: string) =>
+      instructivosVisibles(INSTRUCTIVOS, { digitalizacion: "MANAGE" }, administra, [], ws).some((g) => g.slug === slug);
+    expect(ve(false, "cmv5z6qxwwmmhf0q5gp8qja1j")).toBe(true);
+    expect(ve(true, "otro-estudio")).toBe(false);
+    expect(ve(true)).toBe(false);
+  });
+
+  it("la vendedora con Portfolios ve la guía de portfolios, en Ventas", () => {
+    const visibles = instructivosVisibles(INSTRUCTIVOS, { portfolio: "VIEW" });
+    expect(visibles.find((g) => g.slug === "ventas-portfolios-del-estudio")?.seccion).toBe("Ventas");
+    expect(instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE" }).some((g) => g.slug === "ventas-portfolios-del-estudio")).toBe(false);
+  });
+
+  it("la guía de listas de laboratorio sólo la ve quien puede cambiar precios", () => {
+    const mostrador = { sales: "MANAGE" } as const;
+    const slug = "ventas-lista-precios-laboratorio";
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador).some((g) => g.slug === slug)).toBe(false);
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador, false, ["sales.catalog"]).find((g) => g.slug === slug)?.seccion).toBe("Ventas");
+    expect(instructivosVisibles(INSTRUCTIVOS, mostrador, true).some((g) => g.slug === slug)).toBe(true);
   });
 
   it("ningún paso tiene un recuadro del sistema vacío", () => {

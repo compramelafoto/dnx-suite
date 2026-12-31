@@ -49,7 +49,7 @@ export type VideoCartQuote = {
 };
 
 /** Por qué este video no se puede vender ahora, o null si se puede. */
-function rejectionReason(video: CartVideo, now: Date): string | null {
+export function rejectionReason(video: CartVideo, now: Date): string | null {
   if (video.isRemoved) return "ya no está disponible";
   if (video.processingStatus !== "READY") return "todavía se está procesando";
   if (video.expiresAt.getTime() <= now.getTime()) {

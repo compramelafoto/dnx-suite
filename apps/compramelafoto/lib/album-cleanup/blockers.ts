@@ -1,18 +1,39 @@
 import { prisma } from "@/lib/prisma";
 import type { AlbumBlocker, AlbumBlockerReport } from "@/lib/album-cleanup/types";
 
+/** Un pedido de impresión más viejo que esto ya no frena la purga, aunque nadie lo haya cerrado. */
+const ACTIVE_PRINT_ORDER_DAYS = 45;
+
 export async function hasActivePrintOrdersForFileKeys(
-  fileKeys: string[]
+  fileKeys: string[],
+  now = new Date()
 ): Promise<boolean> {
   if (fileKeys.length === 0) return false;
   const active = await prisma.printOrderItem.findFirst({
     where: {
       fileKey: { in: fileKeys },
-      order: { status: { notIn: ["CANCELED"] } },
+      order: {
+        status: { notIn: ["CANCELED", "DELIVERED", "RETIRED"] },
+        createdAt: { gte: new Date(now.getTime() - ACTIVE_PRINT_ORDER_DAYS * 86_400_000) },
+      },
     },
     select: { id: true },
   });
   return active != null;
+}
+
+/** De estos álbumes, los que tienen un enlace de descarga de un comprador todavía vigente. */
+export async function getAlbumsWithLiveDownloads(
+  albumIds: number[],
+  now = new Date()
+): Promise<Set<number>> {
+  if (albumIds.length === 0) return new Set();
+  const rows = await prisma.orderDownloadToken.findMany({
+    where: { albumId: { in: albumIds }, type: "CLIENT_DIGITAL", expiresAt: { gt: now } },
+    select: { albumId: true },
+    distinct: ["albumId"],
+  });
+  return new Set(rows.flatMap((r) => (r.albumId == null ? [] : [r.albumId])));
 }
 
 export async function getPhotoOrderItemBlockers(

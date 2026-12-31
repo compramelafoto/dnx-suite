@@ -15,6 +15,7 @@ import { useRouter, useParams, useSearchParams, usePathname } from "next/navigat
 import Link from "next/link";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
+import AlbumTerminosAviso from "@/components/dashboard/albums/AlbumTerminosAviso";
 import Input from "@/components/ui/Input";
 import { useUploadProgress } from "@/contexts/UploadProgressContext";
 import Cropper, { Area, Point } from "react-easy-crop";
@@ -22,6 +23,11 @@ import PhotographerDashboardHeader from "@/components/photographer/PhotographerD
 import PreventaPackDashboardSection from "@/components/dashboard/preventa-packs/PreventaPackDashboardSection";
 import AlbumUpsellConfigCard from "@/components/dashboard/preventa-packs/AlbumUpsellConfigCard";
 import PreventaAvisoFamiliasCard from "@/components/dashboard/preventa-packs/PreventaAvisoFamiliasCard";
+import QuienEligeFotosCard from "@/components/dashboard/preventa-packs/QuienEligeFotosCard";
+import AvisoPorCursoCard, {
+  marcarCursosSubidos,
+  mensajeDelAviso,
+} from "@/components/dashboard/preventa-packs/AvisoPorCursoCard";
 import ProbarComoClienteButton from "@/components/dashboard/preventa-packs/ProbarComoClienteButton";
 import AlbumStudentRosterSection from "@/components/dashboard/album-school/AlbumStudentRosterSection";
 import AlbumMosaicoSection from "@/components/dashboard/album-school/AlbumMosaicoSection";
@@ -30,6 +36,7 @@ import AlbumPacksSection from "@/components/dashboard/album-packs/AlbumPacksSect
 import AlbumVideosSection from "@/components/dashboard/album-videos/AlbumVideosSection";
 import AlbumResumenSection from "@/components/dashboard/albums/AlbumResumenSection";
 import AlbumSharePanel from "@/components/dashboard/albums/AlbumSharePanel";
+import AlbumDescargarOriginales from "@/components/dashboard/albums/AlbumDescargarOriginales";
 import AlbumPublicationSection from "@/components/dashboard/albums/AlbumPublicationSection";
 import AlbumConfigurationSection from "@/components/dashboard/albums/AlbumConfigurationSection";
 import AlbumEventScheduleFields, {
@@ -43,7 +50,10 @@ import AlbumEventScheduleFields, {
 import AlbumSchoolCommissionSection from "@/components/dashboard/albums/AlbumSchoolCommissionSection";
 import AlbumWorkspaceNav from "@/components/dashboard/albums/AlbumWorkspaceNav";
 import AlbumVentasForm from "@/components/dashboard/albums/AlbumVentasForm";
+import AlbumVisitasSection from "@/components/dashboard/albums/AlbumVisitasSection";
 import AlbumSalesStatusBadge from "@/components/dashboard/albums/AlbumSalesStatusBadge";
+import { GuidedTour, TourHelpButton } from "@repo/guided-tour";
+import { ALBUM_TOUR, ALBUM_TOUR_ACCENT } from "@/components/dashboard/albums/album-tour";
 import { evaluateAlbumShareEligibility } from "@/lib/albums/album-share-eligibility";
 import {
   hasUnsavedAlbumConfigChanges,
@@ -69,6 +79,15 @@ import {
   resolveAlbumPhotoContentType,
 } from "@/lib/albums/album-photo-content-type";
 import { prepareMobileUploadFileForQueue } from "@/lib/albums/prepare-mobile-album-photo-upload";
+import {
+  isPhotoSizeError,
+  oversizedBatchMessage,
+  uploadFailureSummary,
+} from "@/lib/albums/album-photo-size-messages";
+import {
+  canAutoReduceAlbumPhoto,
+  reduceOversizedAlbumPhoto,
+} from "@/lib/albums/reduce-oversized-album-photo";
 import type { AlbumPricingSnapshot } from "@/components/dashboard/albums/AlbumPricingSection";
 import {
   type AlbumDashboardLegacyTabId,
@@ -96,6 +115,7 @@ import AlbumCommercialOffersView from "@/components/dashboard/commercial/AlbumCo
 import { isAlbumCommercialUnifiedUiEnabledClient } from "@/lib/commercial/album-commercial-unified-ui-feature-flag";
 import { isVideoMvpEnabledClient } from "@/lib/videos/video-feature-flag";
 import type { AlbumPhotoStats } from "@/lib/albums/album-photo-stats";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 
 function buildOriginalUrl(originalKey?: string | null): string {
   if (!originalKey) return "";
@@ -114,6 +134,8 @@ function buildOriginalUrl(originalKey?: string | null): string {
 type Album = {
   id: number;
   userId?: number;
+  /** Moneda de venta: otra que "ARS" en álbumes de fotógrafos de otros países. */
+  currency?: string | null;
   title: string;
   location: string | null;
   eventDate: string | null;
@@ -189,6 +211,7 @@ type Album = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   includeDigitalWithPrint?: boolean;
   digitalWithPrintDiscountPercent?: number | null;
   enablePrintedPhotos?: boolean;
@@ -300,6 +323,10 @@ export default function DashboardAlbumDetailPage() {
   const [uploadSessionId, setUploadSessionId] = useState<string | null>(null);
   const [uploadEventFolderId, setUploadEventFolderId] = useState<string>("");
   const [uploadAlbumFolderId, setUploadAlbumFolderId] = useState<string>("");
+  /** Álbum escolar: cursos de las fotos que se están subiendo; al terminar se avisa a sus familias. */
+  const [cursosDeLaSubida, setCursosDeLaSubida] = useState<number[]>([]);
+  const [avisoCursos, setAvisoCursos] = useState<{ tono: "ok" | "error"; texto: string } | null>(null);
+  const [recargarCursos, setRecargarCursos] = useState(0);
   const [ingestJobsSummary, setIngestJobsSummary] = useState<{
     pending: number;
     processing: number;
@@ -381,7 +408,7 @@ export default function DashboardAlbumDetailPage() {
   const [coverZoom, setCoverZoom] = useState(1);
   const [coverCroppedArea, setCoverCroppedArea] = useState<Area | null>(null);
   const [coverSaving, setCoverSaving] = useState(false);
-  const [interestedList, setInterestedList] = useState<Array<{ id: number; email: string; name?: string | null; lastName?: string | null; whatsapp?: string | null; createdAt: string; hasBiometric: boolean; hasSelfie: boolean }>>([]);
+  const [interestedList, setInterestedList] = useState<Array<{ id: number; email: string; name?: string | null; lastName?: string | null; whatsapp?: string | null; instagram?: string | null; createdAt: string; hasBiometric: boolean; hasSelfie: boolean }>>([]);
   const [interestedLoading, setInterestedLoading] = useState(false);
   type AlbumSalesState = AlbumSalesFormState;
   const emptyAlbumSales = (): AlbumSalesState => ({
@@ -441,6 +468,7 @@ export default function DashboardAlbumDetailPage() {
       albumProfitMarginPercent: album.albumProfitMarginPercent ?? null,
       selectedLabId: album.selectedLabId ?? null,
       pickupBy: album.pickupBy ?? null,
+      currency: album.currency ?? null,
       printPricingSource: album.printPricingSource ?? null,
       termsAcceptedAt: album.termsAcceptedAt ?? null,
       termsVersion: album.termsVersion ?? null,
@@ -536,6 +564,7 @@ export default function DashboardAlbumDetailPage() {
       digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: album.digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: album.digitalDiscount30Plus ?? null,
       printPricingSource:
         album.printPricingSource === "LAB_PREFERRED" ? "LAB_PREFERRED" : "PHOTOGRAPHER",
       albumProfitMarginPercent: album.albumProfitMarginPercent ?? null,
@@ -1704,13 +1733,13 @@ export default function DashboardAlbumDetailPage() {
       return;
     }
 
-    // 1. Validar tamaño ANTES de iniciar: si alguna supera 10MB, rechazar todas y no subir ninguna
-    const tooLarge = fileList.filter((f) => f.size > maxBytes);
+    // 1. Validar tamaño ANTES de iniciar. Las JPG de más de 10 MB se achican
+    // solas al subir; solo se rechaza la tanda si hay otro formato pesado.
+    const tooLarge = fileList.filter(
+      (f) => f.size > maxBytes && !canAutoReduceAlbumPhoto(f)
+    );
     if (tooLarge.length > 0) {
-      const names = tooLarge.map((f) => f.name).join(", ");
-      setError(
-        `Una o más fotos superan el límite de ${maxMb} MB y no se subió ninguna: ${names}`
-      );
+      setError(oversizedBatchMessage(tooLarge, maxMb));
       if (retryFailed) {
         setFailedFiles([]);
         setShowRetryModal(false);
@@ -1789,6 +1818,10 @@ export default function DashboardAlbumDetailPage() {
             hooks.onPhase("init");
             setUploadCurrentFile(`Preparando ${file.name}…`);
             uploadable = await prepareMobileUploadFileForQueue(file);
+          } else if (file.size > maxBytes) {
+            hooks.onPhase("init");
+            setUploadCurrentFile(`Achicando ${file.name}…`);
+            uploadable = await reduceOversizedAlbumPhoto(file, maxBytes);
           }
           return uploadSingleFile(uploadable, {
             eventFolderId: batchEventFolderId,
@@ -1824,11 +1857,7 @@ export default function DashboardAlbumDetailPage() {
       if (newFailed.length > 0) {
         setFailedFiles(newFailed);
         setShowRetryModal(true);
-        setError(
-          successCount > 0
-            ? `Se subieron ${successCount.toLocaleString("es-AR")} foto(s). ${newFailed.length.toLocaleString("es-AR")} no se pudieron subir. Podés reintentarlas.`
-            : `No se pudo subir ninguna foto. ${newFailed[0]?.error || ""}`
-        );
+        setError(uploadFailureSummary(successCount, newFailed, maxMb));
       } else {
         setFailedFiles([]);
         setShowRetryModal(false);
@@ -1837,6 +1866,20 @@ export default function DashboardAlbumDetailPage() {
           sessionStorage.removeItem(`upload-success-${albumId}-${uploadSessionId}`);
         }
         setUploadSessionId(null);
+      }
+
+      if (successCount > 0 && cursosDeLaSubida.length > 0) {
+        try {
+          const r = await marcarCursosSubidos(albumId, cursosDeLaSubida);
+          setCursosDeLaSubida([]);
+          setAvisoCursos({ tono: "ok", texto: mensajeDelAviso(r) });
+        } catch (e) {
+          setAvisoCursos({
+            tono: "error",
+            texto: `Las fotos se subieron, pero no se pudieron marcar los cursos: ${e instanceof Error ? e.message : "probá de nuevo"}. Marcalos desde la pestaña Preventa.`,
+          });
+        }
+        setRecargarCursos((n) => n + 1);
       }
 
       await loadAlbum({ silent: true });
@@ -2090,6 +2133,7 @@ export default function DashboardAlbumDetailPage() {
   return (
     <>
       <PhotographerDashboardHeader photographer={null} />
+      <GuidedTour tour={ALBUM_TOUR} accentColor={ALBUM_TOUR_ACCENT} />
       <section className="py-12 md:py-16 bg-white min-h-screen w-full min-w-0">
         <div className="container-custom ds-page-shell ds-fill-width">
           <DsDashboardInner className="w-full ds-stack-section gap-8 px-1 sm:px-0">
@@ -2103,7 +2147,7 @@ export default function DashboardAlbumDetailPage() {
               />
             </Suspense>
             {/* Panel superior: título y acciones en la misma fila */}
-            <div className="w-full min-w-0 space-y-2">
+            <div className="w-full min-w-0 space-y-2" data-tour="album-encabezado">
               <div className="flex w-full min-w-0 items-center justify-between gap-3 sm:gap-4">
                 <div className="min-w-0 flex-1">
                   {editing ? (
@@ -2129,7 +2173,11 @@ export default function DashboardAlbumDetailPage() {
                     />
                   ) : null}
                 </div>
-                <div className="flex shrink-0 items-center justify-end gap-2">
+                <div className="flex shrink-0 items-center justify-end gap-2" data-tour="album-acciones">
+                  <TourHelpButton
+                    tourId={ALBUM_TOUR.id}
+                    className="inline-flex h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 rounded-md border border-[#e5e7eb] bg-white px-2.5 text-sm font-medium text-[#6b7280] transition-colors hover:border-[#c27b3d]/40 hover:bg-[#fdf8f3] hover:text-[#c27b3d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d] [&>span]:hidden sm:[&>span]:inline"
+                  />
                   <ProbarComoClienteButton
                     albumId={album.id}
                     variant="header"
@@ -2219,6 +2267,14 @@ export default function DashboardAlbumDetailPage() {
               sticky
             />
             <div className="mt-4 flex w-full min-w-0 max-w-full flex-1 min-h-0 flex-col pt-0 [&>*]:w-full [&>*]:max-w-full [&>.ds-tab-panel]:min-w-[min(100%,20rem)] items-stretch self-stretch">
+            {album && !schoolAlbumMode && (
+              <AlbumTerminosAviso
+                albumId={album.id}
+                termsAcceptedAt={album.termsAcceptedAt}
+                termsVersion={album.termsVersion}
+                onAceptados={(patch) => setAlbum((prev) => (prev ? { ...prev, ...patch } : prev))}
+              />
+            )}
             {resolvedAlbumTab === "resumen" && album && (
               <AlbumResumenSection
                 albumId={album.id}
@@ -2355,6 +2411,14 @@ export default function DashboardAlbumDetailPage() {
                     después de ver la galería.
                   </p>
                 </div>
+              {shouldUseIntlFlow(album.currency || "ARS") ? (
+                <Card className="p-4 border border-amber-200 bg-amber-50">
+                  <p className="text-sm text-amber-900 m-0">
+                    Los packs todavía no están disponibles para álbumes en otra moneda. Tus clientes
+                    compran fotos digitales, impresas y videos sueltos.
+                  </p>
+                </Card>
+              ) : (
               <AlbumPacksSection
                 albumId={album.id}
                 active={resolvedAlbumTab === "packs"}
@@ -2367,6 +2431,7 @@ export default function DashboardAlbumDetailPage() {
                   )
                 }
               />
+              )}
               </div>
             )}
             {resolvedAlbumTab === "preventa" && album && (
@@ -2386,16 +2451,31 @@ export default function DashboardAlbumDetailPage() {
                   </p>
                 </div>
 
-                <PreventaAvisoFamiliasCard albumId={album.id} hasPhotos={albumPhotoStats.total > 0} />
+                {schoolLinked ? (
+                  <AvisoPorCursoCard albumId={album.id} hasPhotos={albumPhotoStats.total > 0} modo="preventa" />
+                ) : (
+                  <PreventaAvisoFamiliasCard albumId={album.id} hasPhotos={albumPhotoStats.total > 0} />
+                )}
+
+                <QuienEligeFotosCard albumId={album.id} />
 
                 <ProbarComoClienteButton albumId={album.id} />
 
+                {shouldUseIntlFlow(album.currency || "ARS") ? (
+                <Card className="p-4 border border-amber-200 bg-amber-50">
+                  <p className="text-sm text-amber-900 m-0">
+                    Los packs todavía no están disponibles para álbumes en otra moneda. Tus clientes
+                    compran fotos digitales, impresas y videos sueltos.
+                  </p>
+                </Card>
+                ) : (
                 <PreventaPackDashboardSection
                   albumId={album.id}
                   albumPublicSlug={album.publicSlug}
                   active={resolvedAlbumTab === "preventa"}
                   onError={setError}
                 />
+                )}
               </div>
             )}
             {resolvedAlbumTab === "vista-comercial" && album && commercialUnifiedUiEnabled && (
@@ -2540,6 +2620,7 @@ export default function DashboardAlbumDetailPage() {
               </Link>
             </div>
           </DsInfoPanel>
+          {album.isOwner ? <AlbumDescargarOriginales albumId={album.id} /> : null}
           {editing && (
             <Card className="ds-fill-width w-full min-w-0 p-5 sm:p-6">
               <div className="ds-form-stack w-full max-w-2xl gap-4">
@@ -2597,6 +2678,18 @@ export default function DashboardAlbumDetailPage() {
             </Card>
           ) : null}
 
+          {schoolLinked && album.isOwner ? (
+            <AvisoPorCursoCard
+              albumId={album.id}
+              hasPhotos={albumPhotoStats.total > 0}
+              modo="subida"
+              seleccion={cursosDeLaSubida}
+              onSeleccionChange={setCursosDeLaSubida}
+              recargar={recargarCursos}
+              avisoExterno={avisoCursos}
+            />
+          ) : null}
+
           <AlbumPhotosFolderExplorer
             albumId={album.id}
             albumTitle={album.title}
@@ -2640,6 +2733,8 @@ export default function DashboardAlbumDetailPage() {
             onUploadAlbumFolderIdChange={setUploadAlbumFolderId}
           />
 
+          {album.hiddenPhotosEnabled ? <AlbumVisitasSection albumId={album.id} /> : null}
+
           {/* Interesados */}
           <Card className="ds-fill-width w-full min-w-0 p-5 sm:p-6">
             <div className="ds-stack-section gap-4">
@@ -2648,6 +2743,11 @@ export default function DashboardAlbumDetailPage() {
             <p className="ds-intro-prose ds-intro-prose--start ds-intro-prose--fluid text-sm text-[#6b7280] m-0">
               Personas que se registraron para recibir avisos. Enviá el link del álbum por WhatsApp si no vieron el email.
             </p>
+            {interestedList.some((i) => i.instagram) && (
+              <Link href={`/dashboard/albums/${album.id}/etiquetas`} className="inline-block text-sm font-semibold text-[#c27b3d] underline">
+                Ver a quién etiquetar en cada foto
+              </Link>
+            )}
             </div>
             {interestedLoading ? (
               <p className="text-[#6b7280] py-4">Cargando interesados...</p>
@@ -2661,6 +2761,7 @@ export default function DashboardAlbumDetailPage() {
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Nombre</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Email</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">WhatsApp</th>
+                      <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Instagram</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Acciones</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Registro</th>
                     </tr>
@@ -2673,6 +2774,7 @@ export default function DashboardAlbumDetailPage() {
                         </td>
                         <td className="py-2 px-2">{i.email}</td>
                         <td className="py-2 px-2">{i.whatsapp || "-"}</td>
+                        <td className="py-2 px-2">{i.instagram ? `@${i.instagram}` : "-"}</td>
                         <td className="py-2 px-2">
                           <a
                             href={i.whatsapp
@@ -2886,7 +2988,10 @@ export default function DashboardAlbumDetailPage() {
                           Error en la subida
                         </h2>
                         <p className="text-sm text-[#6b7280] mt-1">
-                          {failedFiles.length} archivo(s) no se pudieron subir. Podés reintentar la carga.
+                          {failedFiles.length} archivo(s) no se pudieron subir.{" "}
+                          {failedFiles.some((f) => isPhotoSizeError(f.error))
+                            ? `Las que pesan más de ${Number(process.env.NEXT_PUBLIC_MAX_UPLOAD_MB || 10)} MB (el máximo por foto) no van a subir aunque reintentes: exportalas más livianas.`
+                            : "Podés reintentar la carga."}
                         </p>
                       </div>
                       <button

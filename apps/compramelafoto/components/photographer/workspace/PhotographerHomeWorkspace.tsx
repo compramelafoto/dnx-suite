@@ -7,6 +7,9 @@ import Button from "@/components/ui/Button";
 import RecommendLabModal from "@/components/RecommendLabModal";
 import { DsInfoPanel } from "@/components/ui/DsLayout";
 import PhotographerWorkspacePageHeader from "./PhotographerWorkspacePageHeader";
+import CountryPromptBanner from "./CountryPromptBanner";
+import { shouldAskCountry } from "@/lib/international/profile-country";
+import { formatMoney } from "@/lib/international/money";
 
 function ReferralsIcon({ className }: { className?: string }) {
   return (
@@ -65,6 +68,12 @@ const FEATURED_ACCESSES: FeaturedAccess[] = [
   },
 ];
 
+/** Totales del tablero: en pesos como siempre; en otra moneda, con su formato (vienen en centavos). */
+function formatStatsMoney(n: number, currency?: string): string {
+  if (!currency || currency === "ARS") return formatARS(n);
+  return formatMoney(n, currency);
+}
+
 function formatARS(n: number): string {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
@@ -75,6 +84,8 @@ function formatARS(n: number): string {
 }
 
 type DashboardStats = {
+  /** Moneda de los totales: la del país del fotógrafo. */
+  statsCurrency?: string;
   totalSalesARS: number;
   totalClientPaidARS?: number;
   digitalSalesARS: number;
@@ -86,7 +97,14 @@ type DashboardStats = {
 
 type PhotographerHomeWorkspaceProps = {
   stats: DashboardStats | null;
-  photographer: { id?: number; name?: string | null; email?: string | null } | null;
+  photographer: {
+    id?: number;
+    name?: string | null;
+    email?: string | null;
+    role?: string | null;
+    country?: string | null;
+    countryCode?: string | null;
+  } | null;
   pendingRemovalCount: number;
   pendingOrdersCount: number;
   myEventsCount: number;
@@ -138,6 +156,11 @@ export default function PhotographerHomeWorkspace({
   preferredLabSet,
 }: PhotographerHomeWorkspaceProps) {
   const [recommendLabOpen, setRecommendLabOpen] = useState(false);
+  const [countrySaved, setCountrySaved] = useState(false);
+  const askCountry =
+    !countrySaved &&
+    !!photographer &&
+    shouldAskCountry({ role: String(photographer.role ?? ""), countryCode: photographer.countryCode ?? null });
 
   const alerts: {
     id: string;
@@ -203,6 +226,13 @@ export default function PhotographerHomeWorkspace({
         }
       />
 
+      {askCountry ? (
+        <CountryPromptBanner
+          currentCountryText={photographer?.country}
+          onSaved={() => setCountrySaved(true)}
+        />
+      ) : null}
+
       {alerts.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {alerts.map((alert) => (
@@ -242,19 +272,19 @@ export default function PhotographerHomeWorkspace({
             <Card className="p-4">
               <p className="text-xs text-gray-500 m-0">Recibido (neto)</p>
               <p className="text-xl font-semibold text-gray-900 tabular-nums mt-1 mb-0">
-                {formatARS(stats.totalSalesARS)}
+                {formatStatsMoney(stats.totalSalesARS, stats.statsCurrency)}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs text-gray-500 m-0">Digital (neto)</p>
               <p className="text-xl font-semibold text-blue-600 tabular-nums mt-1 mb-0">
-                {formatARS(stats.digitalSalesARS)}
+                {formatStatsMoney(stats.digitalSalesARS, stats.statsCurrency)}
               </p>
             </Card>
             <Card className="p-4">
               <p className="text-xs text-gray-500 m-0">Impresión (neto)</p>
               <p className="text-xl font-semibold text-emerald-600 tabular-nums mt-1 mb-0">
-                {formatARS(stats.printSalesARS)}
+                {formatStatsMoney(stats.printSalesARS, stats.statsCurrency)}
               </p>
             </Card>
             <Card className="p-4">

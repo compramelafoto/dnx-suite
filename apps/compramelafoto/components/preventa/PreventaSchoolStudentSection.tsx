@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { cn } from "@/lib/utils";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
@@ -143,8 +143,21 @@ export default function PreventaSchoolStudentSection({
     });
   }, [selectedRosterEntryId, entries]);
 
-  async function submitManual(e: FormEvent) {
-    e.preventDefault();
+  async function submitManual() {
+    if (manualLoading) return;
+    // Sin <form> propio (ver el bloque de abajo), la validación de obligatorios va acá.
+    const faltan = [
+      manual.firstName,
+      manual.lastName,
+      manual.level,
+      manual.shift,
+      manual.courseName,
+      manual.division,
+    ].some((v) => !v.trim());
+    if (faltan) {
+      setManualError("Completá nombre, apellido, nivel, turno, curso y división.");
+      return;
+    }
     setManualLoading(true);
     setManualError(null);
     try {
@@ -164,10 +177,10 @@ export default function PreventaSchoolStudentSection({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(typeof data?.error === "string" ? data.error : "No se pudo guardar");
+        throw new Error(typeof data?.error === "string" ? data.error : "Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
       }
       const id = data?.rosterEntry?.id;
-      if (typeof id !== "number") throw new Error("Respuesta inválida del servidor");
+      if (typeof id !== "number") throw new Error("Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
       setSelectedSnapshot({
         studentId:
           typeof data?.rosterEntry?.studentId === "number"
@@ -203,7 +216,7 @@ export default function PreventaSchoolStudentSection({
       setManualOpen(false);
       if (plan.showRosterSearch && canSearchByQuery) await loadRoster();
     } catch (err) {
-      setManualError(err instanceof Error ? err.message : "Error");
+      setManualError(err instanceof Error ? err.message : "Tuvimos un problema técnico al guardar los datos del alumno. Volvé a intentar en unos segundos; si sigue, escribinos.");
     } finally {
       setManualLoading(false);
     }
@@ -356,8 +369,17 @@ export default function PreventaSchoolStudentSection({
       )}
 
       {showManualBlock && (
-        <form
-          onSubmit={submitManual}
+        // No es un <form>: este bloque vive dentro del formulario de compra de la preventa, y un
+        // formulario dentro de otro hacía que «Confirmar» (o Enter) mandara el de afuera y la
+        // página se recargaba sin guardar al alumno.
+        <div
+          role="group"
+          onKeyDown={(e: KeyboardEvent<HTMLDivElement>) => {
+            if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") {
+              e.preventDefault();
+              void submitManual();
+            }
+          }}
           className="space-y-5 rounded-2xl border border-[#e5e7eb] bg-[#fafafa] p-5 sm:p-7"
         >
           <p className="text-base font-semibold text-[#1a1a1a] leading-snug">
@@ -451,14 +473,15 @@ export default function PreventaSchoolStudentSection({
             </p>
           )}
           <Button
-            type="submit"
+            type="button"
+            onClick={() => void submitManual()}
             variant="secondary"
             disabled={manualLoading}
             className="w-full sm:w-auto sm:min-w-[16rem] min-h-[2.75rem] justify-center text-base font-semibold px-8"
           >
             {manualLoading ? "Guardando…" : "Confirmar datos del alumno"}
           </Button>
-        </form>
+        </div>
       )}
 
       {selectedRosterEntryId != null && (

@@ -1,3 +1,5 @@
+import { EnlaceCliente } from "@/components/entidades/enlace-cliente";
+import { esVistaFicha, esVistaPanel } from "@/lib/ficha/detalle-en-ficha";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
@@ -20,6 +22,11 @@ import { listarArchivos } from "@/lib/carpetas/carpeta";
 import { leerProveedorDelTrabajo } from "@/lib/proyectos/proveedor";
 import { ReasignarTareas } from "@/components/proyectos/reasignar-tareas";
 import { TarjetaCitas } from "@/components/agenda/tarjeta-citas";
+import { EnlaceTurnosDelTrabajo } from "@/components/turnos/enlace-turnos-del-trabajo";
+import { enlaceDeTurnosDelTrabajo, trabajoUsaCita } from "@/lib/turnos/trabajo";
+import { fechaLarga } from "@/lib/turnos/disponibilidad";
+import { TarjetaClf } from "@/components/clf/tarjeta-clf";
+import { vinculoParaTarjeta } from "@/lib/clf/vinculo";
 import { TarjetaGaleriasProyecto } from "@/components/galerias/tarjeta-galerias-proyecto";
 import { PedirTestimonioFicha } from "@/components/website/testimonios/pedir-testimonio-ficha";
 import { puede, puedeEnContexto } from "@/lib/access/policy";
@@ -40,10 +47,14 @@ import { DigitalizacionDelTrabajo } from "@/components/digitalizacion/desde-el-t
 import { DIGITALIZACION_MODULE_KEY } from "@/lib/digitalizacion/constants";
 import { leerAjustes } from "@/lib/digitalizacion/servidor/grabaciones";
 import { digitalizacionDelTrabajo } from "@/lib/digitalizacion/servidor/trabajo";
+import { TarjetasDelTrabajo } from "@/components/tarjetas/tarjetas-del-trabajo";
+import { tarjetasDelTrabajo } from "@/lib/tarjetas/vista-servidor";
 import { getModuleLevel } from "@/lib/permissions/module-access";
 import { hasLevel } from "@/lib/permissions/levels";
 
 export const dynamic = "force-dynamic";
+/** «Enviar al laboratorio» de las tarjetas souvenir dibuja 5 hojas desde los originales. */
+export const maxDuration = 300;
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -53,7 +64,18 @@ const ID_VALIDO = /^[A-Za-z0-9_-]{1,64}$/;
  * "Gestionar" se edita, se mueve, se suspende y se arma el equipo; el servidor lo vuelve a decidir
  * en cada acción.
  */
-export default async function FichaProyectoPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function FichaProyectoPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ vista?: string | string[] }>;
+}) {
+  // Adentro de la ficha del cliente (`?vista=ficha`): sin los botones para volver al listado.
+  // En el panel lateral del tablero (`?vista=panel`): igual, y todo en una columna (el panel es angosto).
+  const vista = await searchParams;
+  const enPanel = esVistaPanel(vista);
+  const incrustada = esVistaFicha(vista) || enPanel;
   const { user, workspace, ctx } = await requireProyectos("ver");
   const { id } = await params;
   if (!ID_VALIDO.test(id)) notFound();
@@ -84,6 +106,15 @@ export default async function FichaProyectoPage({ params }: { params: Promise<{ 
   const ajustesDigitalizacion = digitalizacion ? await leerAjustes(workspace.id) : null;
 
   const puedeEditar = puedeEnContexto(ctx, "operar", PROJECTS_MODULE_KEY);
+  // Tarjetas souvenir automáticas: sólo con el interruptor encendido y en los trabajos de ese circuito.
+  const tarjetas = await tarjetasDelTrabajo(ctx, ficha.id);
+  // Enlace de Turnos del trabajo: sólo si su circuito tiene tareas que cuentan desde la cita (la sesión).
+  const enlaceTurnos = citas && puedeEditar && (await trabajoUsaCita(workspace.id, ficha.id)) ? await enlaceDeTurnosDelTrabajo(workspace.id, ficha.id) : null;
+  const citaDeLaSesion = enlaceTurnos
+    ? [...citas!.recientes, ...citas!.proximas].sort((x, y) => x.inicio.localeCompare(y.inicio))[0] ?? null
+    : null;
+  // Tarjeta "CompraMeLaFoto" (conexión con CLF, etapa 1): con pedido muestra el álbum del pedido; sin pedido, uno propio.
+  const vinculoClf = await vinculoParaTarjeta(workspace.id, { proyectoId: ficha.id });
   const configura = puedeEnContexto(ctx, "configurar");
   const veContactos = puedeEnContexto(ctx, "ver", CLIENTS_MODULE_KEY);
   const vePedido = puedeEnContexto(ctx, "ver", ORDERS_MODULE_KEY);
@@ -102,17 +133,24 @@ export default async function FichaProyectoPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
-      <PageHeader
+      <PageHeader entidad="proyecto"
+        nivel={incrustada ? "h2" : "h1"}
         title={ficha.nombre}
-        description={`N° ${ficha.numero} · ${ficha.contacto.nombre}`}
+        description={
+          <>
+            N° {ficha.numero} · <EnlaceCliente clientId={veContactos ? ficha.contacto.id : null}>{ficha.contacto.nombre}</EnlaceCliente>
+          </>
+        }
         actions={
-          <Link href="/proyectos" className="fo-btn fo-btn-secondary text-sm">
-            Volver a Proyectos
-          </Link>
+          incrustada ? null : (
+            <Link href="/proyectos" className="fo-btn fo-btn-secondary text-sm">
+              Volver a Proyectos
+            </Link>
+          )
         }
       />
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+      <div className={enPanel ? "grid gap-6" : "grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]"}>
         <div className="min-w-0 space-y-4 self-start">
           <DatosProyecto
             veContactos={veContactos}
@@ -132,6 +170,7 @@ export default async function FichaProyectoPage({ params }: { params: Promise<{ 
               responsableId: ficha.responsable?.id ?? null,
               delegadoId: ficha.delegado?.id ?? null,
               suspension: ficha.suspension,
+              paraRevisar: ficha.paraRevisar,
               estado: ficha.estado,
               atraso: ficha.atraso,
               etapaActual: ficha.etapaActual,
@@ -151,6 +190,7 @@ export default async function FichaProyectoPage({ params }: { params: Promise<{ 
               </Link>
             </section>
           ) : null}
+          <TarjetaClf destino={{ proyectoId: ficha.id }} vinculo={vinculoClf} puedeEditar={puedeEditar && !ficha.pedido} sujeto="Este proyecto" />
           {fotolibro ? (
             <section aria-labelledby="fotolibro-titulo" className="fo-card space-y-2 p-4">
               <h2 id="fotolibro-titulo" className="text-sm font-semibold uppercase tracking-wide text-[var(--fo-muted-soft)]">
@@ -188,11 +228,21 @@ export default async function FichaProyectoPage({ params }: { params: Promise<{ 
             puedeElegirContactos={veContactos}
             puedeCrearRoles={configura}
           />
+          {enlaceTurnos ? <EnlaceTurnosDelTrabajo url={enlaceTurnos} agendada={citaDeLaSesion ? fechaLarga(new Date(citaDeLaSesion.inicio)) : null} /> : null}
           {citas ? <TarjetaCitas citas={citas} nueva={`proyecto=${encodeURIComponent(ficha.id)}`} vacio="Este proyecto todavía no tiene citas." /> : null}
           <MasDatos entityType="PROYECTO" entityId={ficha.id} />
         </div>
 
         <div className="min-w-0 space-y-6">
+          {tarjetas ? (
+            <TarjetasDelTrabajo
+              key={`${tarjetas.version}:${tarjetas.estado === "SIN_ARMAR"}`}
+              proyectoId={ficha.id}
+              datos={tarjetas}
+              proveedores={proveedor?.proveedores ?? []}
+              puedeEditar={puedeEditar}
+            />
+          ) : null}
           {digitalizacion ? (
             <DigitalizacionDelTrabajo
               datos={digitalizacion}

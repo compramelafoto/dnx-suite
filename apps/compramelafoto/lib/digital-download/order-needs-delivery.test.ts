@@ -16,6 +16,17 @@ describe("a quién hay que entregarle la descarga", () => {
     );
   });
 
+  it("un pedido de sólo impresas con selfie de regalo recibe su link (las fotos llegan después)", () => {
+    assert.equal(
+      orderNeedsDigitalDelivery({ digitalPhotoCount: 0, videoCount: 0, followsBuyerFace: true }),
+      true
+    );
+    assert.equal(
+      orderNeedsDigitalDelivery({ digitalPhotoCount: 0, videoCount: 0, followsBuyerFace: false }),
+      false
+    );
+  });
+
   it("un pedido de sólo fotos digitales recibe su link", () => {
     assert.equal(
       orderNeedsDigitalDelivery({ digitalPhotoCount: 3, videoCount: 0 }),

@@ -3,6 +3,7 @@ import { renderEmailSignature } from "@repo/communications/signature";
 import {
   buildApplicationAlertEmail,
   buildApplicationApprovedEmail,
+  buildSelfEnrollmentAccessEmail,
   buildApplicationExpiredEmail,
   buildApplicationReceivedEmail,
   buildApplicationRejectedEmail,
@@ -176,6 +177,48 @@ describe("aprobación", () => {
     expect(text).toContain("https://fotoffice.com/invitacion/abc123");
   });
 
+  /*
+    Una institución gratuita (Foto Positiva) aprueba sin generar un solo cargo. El correo no
+    puede pedir un pago que no existe ni dar una fecha límite que no va a vencer nunca.
+  */
+  it("sin cargos no pide ningún pago ni da fecha límite", () => {
+    const { html, text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      totalLabel: "$0",
+      deadlineLabel: null,
+    });
+    for (const body of [html, text]) {
+      expect(body).toContain("735");
+      expect(body).not.toContain("$0");
+      expect(body).not.toContain("6 de octubre");
+      expect(body).not.toContain("cuotas");
+      expect(body).not.toContain("queda sin efecto");
+    }
+  });
+
+  it("sin cargos el botón entra al portal, no a pagar", () => {
+    const { text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      totalLabel: "$0",
+      deadlineLabel: null,
+    });
+    expect(text).toContain("https://fotoffice.com/invitacion/abc123");
+    expect(text).not.toContain("pagar");
+  });
+
+  it("con cero cuotas pero credencial impresa paga, sigue pidiendo el pago", () => {
+    const { text } = buildApplicationApprovedEmail({
+      ...APROBADA,
+      duesCount: 0,
+      includesPrintedCard: true,
+    });
+    expect(text).toContain("$24.000");
+    expect(text).toContain("credencial impresa");
+    expect(text).not.toContain("ya estás adentro");
+  });
+
   it("menciona la credencial impresa solo si la pagó", () => {
     const con = buildApplicationApprovedEmail({ ...APROBADA, includesPrintedCard: true });
     expect(con.text).toContain("credencial impresa");
@@ -310,5 +353,35 @@ describe("bienvenida", () => {
     expect(
       buildMembershipWelcomeEmail({ ...base, needsPhotoForPrintedCard: false }).text,
     ).not.toContain("tu foto");
+  });
+});
+
+/**
+ * Alta sin aprobación en una institución gratuita: la persona se suma sola y no paga nada.
+ * El correo de acceso no puede hablar de un pago pendiente que no existe.
+ */
+describe("acceso del alta sin aprobación", () => {
+  const ACCESO = {
+    firstName: "Ana",
+    institution: "Foto Positiva",
+    membershipName: "voluntarios",
+    activationUrl: "https://fotoffice.com/invitacion/abc123",
+    activationTtlLabel: "14 días",
+    signature,
+  };
+
+  it("nombra el pago pendiente cuando hay algo que pagar", () => {
+    const { text } = buildSelfEnrollmentAccessEmail({ ...ACCESO, totalLabel: "$24.000" });
+    expect(text).toContain("$24.000");
+  });
+
+  it("sin nada que pagar no menciona ningún pago", () => {
+    const { html, text } = buildSelfEnrollmentAccessEmail({ ...ACCESO, totalLabel: null });
+    for (const body of [html, text]) {
+      expect(body).toContain("Foto Positiva");
+      expect(body).toContain("https://fotoffice.com/invitacion/abc123");
+      expect(body).not.toContain("pago");
+      expect(body).not.toContain("$");
+    }
   });
 });

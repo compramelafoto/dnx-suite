@@ -4,27 +4,29 @@
  * se sacó acá para que la descarga de un pedido y la de varios armen exactamente lo mismo.
  */
 
-import path from "path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { prisma, Role } from "@/lib/prisma";
-import { urlToR2Key } from "@/lib/r2-client";
-import { safeFilename } from "@/lib/safe-filename";
 import { formatBuyerContactForPhotographer } from "@/lib/orders/resolve-album-order-buyer-contact";
 import type { PrintExportPlan } from "./stream-print-export-zip";
-import { chosenProductNameFromMetadata, resolveExportProductName } from "./export-product-name";
-import { loadOrderDesigns, photoIdsInDesigns } from "./order-designs";
+import {
+  acabadoParaExportar,
+  chosenProductNameFromMetadata,
+  productosDelAlbum,
+  resolveExportProductName,
+} from "./export-product-name";
+import { rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
+import { alumnosDePacks } from "./alumno-de-packs";
+import { copiasFueraDelDiseno } from "./copias-fuera-del-diseno";
+import { comprasAparteEscolares } from "./extras-de-la-familia";
+import { archivosDelPedido } from "./archivos-del-pedido";
+import { loadOrderDesigns } from "./order-designs";
+import { carpetaDePedido } from "./rutas-cortas";
+import { cabeceraDelPdf, clienteEnElPdf, encabezadoDelManifest, rotuloDelCliente } from "./datos-del-cliente";
 
 export type PlanResult = { ok: true; plan: PrintExportPlan } | { ok: false; status: number; error: string };
 
 export type PrintExportUser = { id: number; role: string; labId?: number | null };
 
-function safeName(name: string): string {
-  return safeFilename(name, "Cliente");
-}
-
-function pad(n: number, len = 6) {
-  return String(n).padStart(len, "0");
-}
 
 function formatDate(d: Date) {
   const dd = String(d.getDate()).padStart(2, "0");
@@ -44,7 +46,9 @@ async function buildPdf(
   },
   buyer: { name: string | null; email: string | null; phone: string | null },
   getProductName: (size: string, acabado: string, metadata?: unknown) => string,
-  extraLines: string[] = []
+  extraLines: string[] = [],
+  alumno: AlumnoDelPedido | null = null,
+  paraLaboratorio = false
 ): Promise<Uint8Array> {
   const pdfDoc = await PDFDocument.create();
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
@@ -60,22 +64,26 @@ async function buildPdf(
   page.drawText("RESUMEN PEDIDO ÁLBUM - IMPRESIONES", { x: left, y, size: 16, font });
   y -= 28;
 
-  draw(`Pedido N°: ${order.id}`, 12);
-  draw(`Fecha: ${formatDate(order.createdAt)}`, 12);
-  draw(`Total: $${order.totalCents} ARS`, 12);
+  for (const linea of cabeceraDelPdf({ orderId: order.id, fecha: formatDate(order.createdAt), totalCents: order.totalCents, paraLaboratorio })) {
+    draw(linea, 12);
+  }
   y -= 10;
 
-  draw("Datos del cliente", 13);
-  draw(`Nombre: ${buyer.name || "-"}`, 12);
-  draw(`Email: ${buyer.email || "-"}`, 12);
-  draw(`WhatsApp / teléfono: ${buyer.phone || "-"}`, 12);
+  if (alumno) {
+    draw("Alumno", 13);
+    draw(`Nombre: ${alumno.alumno}`, 12);
+    draw(`Curso: ${alumno.curso || "-"}`, 12);
+    y -= 10;
+  }
+  draw(alumno ? "Adulto que hizo el pedido" : "Datos del cliente", 13);
+  for (const linea of clienteEnElPdf(buyer, paraLaboratorio)) draw(linea, 12);
   y -= 10;
 
   const summary: Record<string, Record<string, Record<string, { photos: number; copies: number }>>> = {};
   for (const it of order.items) {
-    const finish = String(it.finish || "BRILLO");
+    const finish = String(it.finish || "Sin acabado");
     const size = String(it.size || "");
-    const productName = getProductName(size, finish, it.metadata);
+    const productName = getProductName(size, String(it.finish || ""), it.metadata);
     summary[productName] ??= {};
     summary[productName][finish] ??= {};
     summary[productName][finish][size] ??= { photos: 0, copies: 0 };
@@ -109,7 +117,7 @@ async function buildPdf(
   return await pdfDoc.save();
 }
 
-export async function loadAlbumOrderPrintPlan(orderId: number, user: PrintExportUser): Promise<PlanResult> {
+async function cargarPlan(orderId: number, user: PrintExportUser | null, incluirDisenos: boolean, paraLaboratorio = false): Promise<PlanResult> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
     include: {
@@ -122,8 +130,9 @@ export async function loadAlbumOrderPrintPlan(orderId: number, user: PrintExport
     },
   });
 
-  const isAdmin = user.role === Role.ADMIN;
-  if (!order || (!isAdmin && order.album?.userId !== user.id)) {
+  const isAdmin = user?.role === Role.ADMIN;
+  // Sin usuario (lote de impresión) un pedido sin álbum no tiene fotógrafo: no hay plan.
+  if (!order || (!user && !order.album) || (user && !isAdmin && order.album?.userId !== user.id)) {
     return { ok: false, status: 404, error: "Pedido no encontrado o sin permiso" };
   }
   if (order.status !== "PAID") {
@@ -132,18 +141,46 @@ export async function loadAlbumOrderPrintPlan(orderId: number, user: PrintExport
   // Productos con plantilla (carpeta escolar, librito): se imprimen como el PDF del diseño,
   // no como las fotos sueltas que lo forman.
   const designs = await loadOrderDesigns(order.id);
-  const enDiseno = photoIdsInDesigns(designs);
-  const sueltas = order.items.filter((it) => !enDiseno.has(it.photoId));
-  if (sueltas.length === 0 && designs.length === 0) {
+
+  // Pedido canjeado desde un pack escolar (cobrado por fuera o comprado en la tienda): la carpeta va con alumno y curso.
+  const packs = await prisma.order.findMany({
+    where: { redemptionOrderId: order.id },
+    select: { redemptionPaymentRefsJson: true, preCompraPaymentRef: true },
+  });
+  // Una copia que la familia compró aparte lleva el alumno y el curso de su canje.
+  const alumno =
+    (await alumnosDePacks(packs)).find(Boolean) ??
+    (await comprasAparteEscolares({ orderIds: [order.id] })).map((c) => ({ alumno: c.alumno, curso: c.curso }))[0] ??
+    null;
+  // Las copias que la familia compró aparte no van acá: son su propio pedido en «Pedidos escolares»
+  // (ver `comprasAparteEscolares`), así no se imprimen dos veces.
+  const sueltas = copiasFueraDelDiseno(
+    order.items,
+    designs.flatMap((d) => d.photoIds),
+  );
+  if (sueltas.length === 0 && (!incluirDisenos || designs.length === 0)) {
     return { ok: false, status: 400, error: "Este pedido no tiene ítems de impresión" };
   }
 
-  const productRows = await prisma.photographerProduct.findMany({
-    where: { userId: order.album!.userId, isActive: true },
-    select: { name: true, size: true, acabado: true },
-  });
+  const productRows = productosDelAlbum(
+    await prisma.photographerProduct.findMany({
+      where: { userId: order.album!.userId, isActive: true },
+      select: { name: true, size: true, acabado: true, albumId: true },
+    }),
+    order.albumId,
+  );
   const getProductName = (size: string, acabado: string, metadata?: unknown) =>
     resolveExportProductName(productRows, size, acabado, chosenProductNameFromMetadata(metadata));
+  // Sin acabado cargado en el producto no se muestra el "BRILLO" que grabó el canje por defecto.
+  const sueltasLimpias = sueltas.map((it) => ({
+    ...it,
+    finish: acabadoParaExportar(
+      productRows,
+      String(it.size || ""),
+      String(it.finish || ""),
+      chosenProductNameFromMetadata(it.metadata),
+    ),
+  }));
 
   const buyer = formatBuyerContactForPhotographer(order, order.buyerUser);
   if (!buyer.phone) {
@@ -156,96 +193,58 @@ export async function loadAlbumOrderPrintPlan(orderId: number, user: PrintExport
     if (!buyer.phone && mirrorPhone) buyer.phone = mirrorPhone;
   }
 
-  const customerLabel = safeName(buyer.name || buyer.email || "Cliente");
-  const folder = `Pedido-Album-${pad(order.id)} - ${customerLabel}`;
+  // Rutas cortas: Windows no descomprime rutas largas (ver `rutas-cortas`).
+  const codigo = String(order.id);
+  const folder = alumno
+    ? carpetaDePedido(codigo, rotuloDeAlumno(alumno), 32)
+    : carpetaDePedido(codigo, rotuloDelCliente(buyer, paraLaboratorio));
 
-  const files = sueltas.map((it) => {
-    const finish = safeName(String(it.finish || "BRILLO"));
-    const size = safeName(String(it.size || ""));
-    const qty = Number(it.quantity || 0);
-    const productName = safeName(getProductName(size, finish, it.metadata));
-    const originalKey = it.photo?.originalKey ?? "";
-    const baseName = path.basename(originalKey) || `foto-${it.photoId}`;
-    const ext = path.extname(baseName) || ".jpg";
-    const originalName = safeName(baseName.replace(ext, "")) + ext;
-    const zipPath = `${folder}/${productName}/${finish}/${size}/${qty} Copias - ${size} - ${originalName}`;
-    return {
-      zipPath,
-      r2Key: urlToR2Key(originalKey),
-      manifestLine: `${productName} | ${finish} | ${size} | ${qty} | ${zipPath}`,
-      missingLine: `${productName} | ${finish} | ${size} | ${qty} | (FALTA ARCHIVO)`,
-    };
+  const { files, notes, designLines } = archivosDelPedido({
+    items: order.items,
+    sueltas: sueltasLimpias,
+    designs,
+    folder,
+    getProductName,
+    incluirDisenos,
   });
-
-  // Carpeta del producto de cada diseño: la de las fotos que lo forman.
-  const productoDeDiseno = (photoIds: number[]) => {
-    const it = order.items.find((i) => photoIds.includes(i.photoId));
-    return safeName(
-      it ? getProductName(String(it.size || ""), String(it.finish || "BRILLO"), it.metadata) : "Disenos"
-    );
-  };
-  const notes: Array<{ name: string; content: string }> = [];
-  const designLines: string[] = [];
-  for (const d of designs) {
-    const producto = productoDeDiseno(d.photoIds);
-    const titulo = safeName(`Diseno ${d.id}${d.templateName ? ` - ${d.templateName}` : ""}`);
-    if (d.ready && d.pdfUrl) {
-      const pdfPath = `${folder}/${producto}/${titulo}.pdf`;
-      files.push({
-        zipPath: pdfPath,
-        r2Key: urlToR2Key(d.pdfUrl),
-        manifestLine: `${producto} | DISEÑO | ${d.id} | 1 | ${pdfPath}`,
-        missingLine: `${producto} | DISEÑO | ${d.id} | 1 | (FALTA EL PDF DEL DISEÑO)`,
-      });
-      d.jpgUrls.forEach((url, i) => {
-        const jpgPath = `${folder}/${producto}/${titulo} - caras/Cara ${i + 1}.jpg`;
-        files.push({
-          zipPath: jpgPath,
-          r2Key: urlToR2Key(url),
-          manifestLine: `${producto} | DISEÑO cara ${i + 1} | ${d.id} | 1 | ${jpgPath}`,
-          missingLine: `${producto} | DISEÑO cara ${i + 1} | ${d.id} | 1 | (FALTA ARCHIVO)`,
-        });
-      });
-      designLines.push(`  • ${producto}: diseño ${d.id} listo (PDF incluido)`);
-    } else {
-      notes.push({
-        name: `${producto} - DISENO ${d.id} PENDIENTE DE APROBAR.txt`,
-        content: [
-          `El diseño ${d.id}${d.templateName ? ` (${d.templateName})` : ""} todavía no está aprobado.`,
-          "",
-          "Aprobalo desde el panel, en Diseños. Cuando esté aprobado, volvé a exportar este pedido:",
-          "el PDF listo para imprimir va a aparecer en esta carpeta.",
-          "",
-          `Fotos que lleva: ${d.photoIds.length}. No se incluyen sueltas porque se imprimen dentro del diseño.`,
-        ].join("\n"),
-      });
-      designLines.push(`  • ${producto}: diseño ${d.id} PENDIENTE DE APROBAR`);
-    }
-  }
 
   return {
     ok: true,
     plan: {
       folder,
+      codigo,
       notes,
-      manifestHeader: [
-        `Pedido Álbum: ${order.id}`,
-        `Nombre: ${buyer.name || "-"}`,
-        `Email: ${buyer.email || "-"}`,
-        `WhatsApp / teléfono: ${buyer.phone || "-"}`,
-        `Fecha: ${order.createdAt.toISOString()}`,
-        `Total: ${order.totalCents} ARS`,
-        "",
-        "ITEMS IMPRESIÓN:",
-        "Producto | Acabado | Tamaño | Cantidad | Ruta ZIP",
-      ],
+      manifestHeader: encabezadoDelManifest({
+        orderId: order.id, alumno, buyer, createdAt: order.createdAt, totalCents: order.totalCents, paraLaboratorio,
+      }),
       files,
       pdfBytes: await buildPdf(
-        { ...order, items: sueltas },
+        { ...order, items: sueltasLimpias },
         buyer,
         getProductName,
-        designLines.length ? ["Diseños (carpetas, libritos)", ...designLines] : []
+        designLines.length ? ["Diseños (carpetas, libritos)", ...designLines] : [],
+        alumno,
+        paraLaboratorio
       ),
     },
   };
+}
+
+/** Descarga del fotógrafo o del admin: el plan completo (con los diseños), si el pedido es suyo. */
+export async function loadAlbumOrderPrintPlan(orderId: number, user: PrintExportUser): Promise<PlanResult> {
+  return cargarPlan(orderId, user, true);
+}
+
+/**
+ * El mismo plan sin chequear quién lo pide: el que llama ya verificó el permiso (p. ej. el lote
+ * de impresión es del fotógrafo). Con `incluirDisenos: false` van sólo las copias sueltas: ni el
+ * PDF ni las caras de un librito o carpeta, ni el aviso de un diseño pendiente. Con
+ * `paraLaboratorio: true` (ZIP del lote de impresión) el MANIFEST y el PDF no llevan correo,
+ * teléfono ni total, y la carpeta no se llama como el correo del comprador.
+ */
+export async function cargarPlanDePedidoDeAlbum(
+  orderId: number,
+  { incluirDisenos = true, paraLaboratorio = false }: { incluirDisenos?: boolean; paraLaboratorio?: boolean } = {},
+): Promise<PlanResult> {
+  return cargarPlan(orderId, null, incluirDisenos, paraLaboratorio);
 }

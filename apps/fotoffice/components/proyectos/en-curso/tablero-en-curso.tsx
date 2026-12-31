@@ -1,5 +1,6 @@
 "use client";
 
+import { EtiquetaEnvio } from "@/components/proyectos/etiqueta-envio";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
@@ -17,6 +18,7 @@ import {
 } from "@dnd-kit/core";
 import { AlertTriangle, ArrowRight, CalendarDays, Check, CheckCircle2, ClipboardList, Mail, MessageCircle, PackageCheck, Search, Send, Undo2, Wallet } from "lucide-react";
 import { cerrarAction, moverAction, reabrirAction } from "@/app/actions/circuitos";
+import { confirmarListo } from "@/lib/proyectos/confirmar-listo";
 import { avisarListoAction, enviarAlProveedorAction, llegoDelProveedorAction } from "@/app/actions/proyectos-proveedor";
 import { formatMinorArs } from "@/lib/membership/money";
 import {
@@ -33,7 +35,8 @@ import {
 } from "@/lib/proyectos/en-curso-puro";
 import { importeSinCentavos, mensajeCandado } from "@/lib/pedidos/candado-saldo-puro";
 import type { TarjetaTrabajo } from "@/lib/proyectos/en-curso";
-import { ESTILO_URGENCIA, estadoDeTarjeta, textoEntrega } from "./estado-tarjeta";
+import { DialogoCobrarEntregar } from "./dialogo-cobrar-entregar";
+import { ESTILO_URGENCIA, estadoDeTarjeta, textoEntrega, trabajosParaEntregar } from "./estado-tarjeta";
 import { FichaFlotante } from "./ficha-flotante";
 
 /** Color de cada columna: el mismo criterio que los colores de las etapas de DNX. */
@@ -74,6 +77,9 @@ export function TableroEnCurso({
   // La ficha flotante abierta (por journeyId, así muestra la tarjeta fresca después de cada cambio).
   const [abierta, setAbierta] = useState<string | null>(null);
   const tarjetaAbierta = abierta ? (tarjetas.find((x) => x.journeyId === abierta) ?? null) : null;
+  // «Cobrar y entregar» abierto (por journeyId).
+  const [cobrando, setCobrando] = useState<string | null>(null);
+  const tarjetaCobrando = cobrando ? (tarjetas.find((x) => x.journeyId === cobrando && x.pedido !== null) ?? null) : null;
   // Mouse: arrastra al moverse 6 px (un clic sigue siendo clic). Táctil: mantener apretado, para no
   // pelear con el desplazamiento del tablero.
   const sensores = useSensors(
@@ -119,7 +125,7 @@ export function TableroEnCurso({
     start(async () => {
       const r = await avisarListoAction(t.proyectoId);
       setOcupada(null);
-      setAviso(r.ok ? { ok: true, texto: `${t.cliente}: aviso enviado a ${r.email}.` } : { ok: false, texto: `${t.cliente}: ${r.error}` });
+      setAviso(r.ok ? { ok: true, texto: `${t.cliente}: ${r.resumen}` } : { ok: false, texto: `${t.cliente}: ${r.error}` });
     });
   }
 
@@ -145,7 +151,7 @@ export function TableroEnCurso({
         setAviso({ ok: false, texto: `${t.cliente}: ${r.error}` });
         return;
       }
-      const correo = r.correo ? ` Se le avisó por correo a ${r.correo}.` : r.avisoError ? ` ${r.avisoError}` : "";
+      const correo = r.avisado ? ` ${r.avisado}` : r.avisoError ? ` ${r.avisoError}` : "";
       setAviso({ ok: true, texto: `${t.cliente}: listo para retirar.${correo}` });
       router.refresh();
     });
@@ -156,6 +162,8 @@ export function TableroEnCurso({
    * tarjeta pasa a `fase` enseguida; si el servidor lo rechaza, vuelve a donde estaba.
    */
   function aplicar(t: TarjetaTrabajo, destino: DestinoDeFase, fase: Fase) {
+    // Pasar a «Listo» le avisa al cliente: se confirma, así un arrastre equivocado no manda un aviso falso.
+    if (destino.tipo === "MOVER" && FASES.indexOf(fase) > FASES.indexOf(t.fase) && !confirmarListo(destino.etapa, t.cliente)) return;
     setOcupada(t.journeyId);
     setAviso(null);
     const fases = new Map(movidas ?? []);
@@ -181,7 +189,7 @@ export function TableroEnCurso({
         return;
       }
       const adelante = FASES.indexOf(fase) > FASES.indexOf(t.fase);
-      const correo = destino.tipo === "MOVER" && adelante && fase === "LISTO" && t.email ? ` Se le avisa por correo a ${t.email}.` : "";
+      const correo = destino.tipo === "MOVER" && adelante && fase === "LISTO" ? " Se le avisa al cliente." : "";
       setAviso({
         ok: true,
         texto: destino.tipo === "CERRAR" ? `${t.cliente}: trabajo terminado.` : `${t.cliente}: pasó a «${destino.etapa.name}».${correo}`,
@@ -203,6 +211,11 @@ export function TableroEnCurso({
     const t = tarjetas.find((x) => x.journeyId === e.active.id);
     const fase = e.over?.id;
     if (!t || !esFase(fase) || fase === faseDe(t)) return;
+    // Soltar en «Entregado» un trabajo retenido por saldo abre «Cobrar y entregar» en vez de rebotar.
+    if (fase === "ENTREGADO" && !t.cerrado && t.fase === "LISTO" && t.pedido && t.pedido.saldoMinor > 0) {
+      setCobrando(t.journeyId);
+      return;
+    }
     const destino = destinoParaFase(t.etapas, t.etapaActualId, fase);
     if (!destino) {
       setAviso({ ok: false, texto: `${t.cliente}: el recorrido «${t.recorrido.nombre}» no tiene una etapa de «${FASE_INFO[fase].titulo}».` });
@@ -214,6 +227,7 @@ export function TableroEnCurso({
   function avanzar(t: TarjetaTrabajo) {
     if (!t.etapaActualId) return;
     const siguiente = etapaSiguiente(t.etapas, t.etapaActualId);
+    if (siguiente && !confirmarListo(siguiente, t.cliente)) return;
     setOcupada(t.journeyId);
     setAviso(null);
     start(async () => {
@@ -366,6 +380,7 @@ export function TableroEnCurso({
                           onCorreo={() => avisarPorCorreo(t)}
                           onEnviar={() => enviarAlProveedor(t)}
                           onLlego={() => llego(t)}
+                          onCobrar={() => setCobrando(t.journeyId)}
                           onAbrir={() => setAbierta(t.journeyId)}
                         />
                       </Arrastrable>
@@ -401,8 +416,25 @@ export function TableroEnCurso({
             onCorreo: () => avisarPorCorreo(tarjetaAbierta),
             onEnviar: () => enviarAlProveedor(tarjetaAbierta),
             onLlego: () => llego(tarjetaAbierta),
+            onCobrar: () => {
+              setAbierta(null);
+              setCobrando(tarjetaAbierta.journeyId);
+            },
           }}
           onCerrar={() => setAbierta(null)}
+        />
+      ) : null}
+
+      {tarjetaCobrando ? (
+        <DialogoCobrarEntregar
+          key={tarjetaCobrando.journeyId}
+          trabajos={trabajosParaEntregar(tarjetaCobrando, tarjetas)}
+          onCerrar={() => setCobrando(null)}
+          onTerminado={(a) => {
+            setCobrando(null);
+            setAviso(a);
+            router.refresh();
+          }}
         />
       ) : null}
     </div>
@@ -494,7 +526,8 @@ function BotonIcono({ titulo, onClick, href, disabled, children }: { titulo: str
  * entrega y la acción que corresponde a la columna:
  * - Recibido / En proceso con proveedor sin enviar: «Enviar a …» (correo al laboratorio y pasa sola a En el proveedor).
  * - En el proveedor: «Llegó» (pasa directo a Listo para retirar y le avisa al cliente por correo).
- * - Listo para retirar: WhatsApp, correo y «Entregado».
+ * - Listo para retirar: WhatsApp, correo y «Entregado»; si el pedido debe saldo, «Cobrar y entregar»
+ *   (cobra lo que falta y lo marca entregado en un solo paso, sin ir al Cobrador).
  * - El resto: la etapa siguiente.
  * Tocarla fuera de sus botones abre la ficha flotante, con todo el detalle y qué hace cada acción.
  */
@@ -510,6 +543,7 @@ function Tarjeta({
   onCorreo = () => {},
   onEnviar = () => {},
   onLlego = () => {},
+  onCobrar = () => {},
   onAbrir,
 }: {
   t: TarjetaTrabajo;
@@ -524,6 +558,7 @@ function Tarjeta({
   onCorreo?: () => void;
   onEnviar?: () => void;
   onLlego?: () => void;
+  onCobrar?: () => void;
   /** Sin esto (la copia que viaja al arrastrar) la tarjeta no abre la ficha. */
   onAbrir?: () => void;
 }) {
@@ -535,6 +570,13 @@ function Tarjeta({
   if (!t.cerrado && puedeOperar && !movida) {
     if (porEnviar) principal = { texto: `Enviar a ${t.proveedor}`, icono: <Send className="size-3.5" aria-hidden />, onClick: onEnviar, titulo: "Le manda el pedido por correo y pasa a En el proveedor" };
     else if (t.fase === "EN_PROVEEDOR") principal = { texto: "Llegó", icono: <PackageCheck className="size-3.5" aria-hidden />, onClick: onLlego, titulo: "Pasa a Listo para retirar y le avisa al cliente por correo" };
+    else if (t.fase === "LISTO" && retiene && t.pedido)
+      principal = {
+        texto: "Cobrar y entregar",
+        icono: <Wallet className="size-3.5" aria-hidden />,
+        onClick: onCobrar,
+        titulo: `Cobra el saldo del pedido ${t.pedido.numero} (${importeSinCentavos(t.pedido.saldoMinor)}) y lo marca como entregado`,
+      };
     else if (t.fase === "LISTO") principal = { texto: "Entregado", icono: <Check className="size-3.5" aria-hidden />, onClick: onAvanzar, titulo: retiene && t.pedido ? mensajeCandado(t.pedido.numero, t.pedido.saldoMinor) : siguiente ? `Pasar a «${siguiente.name}»` : "Terminar el trabajo", bloqueado: retiene };
     else principal = { texto: siguiente ? siguiente.name : "Terminar", icono: siguiente ? <ArrowRight className="size-3.5" aria-hidden /> : <CheckCircle2 className="size-3.5" aria-hidden />, onClick: onAvanzar, titulo: siguiente ? `Pasar a «${siguiente.name}»` : "Terminar el trabajo" };
   }
@@ -589,6 +631,11 @@ function Tarjeta({
         ) : null}
       </div>
       <div className="flex items-center gap-1">
+        {t.deEvento ? (
+          <span className="shrink-0 rounded-full bg-violet-500/10 px-1.5 text-[10px] font-semibold text-violet-700" title={`Viene de ${t.recorrido.nombre}: el cliente lo retira en el local`}>
+            Evento
+          </span>
+        ) : null}
         <p className="min-w-0 flex-1 truncate text-[11px] text-[var(--fo-muted)]">{detalle}</p>
         {puedeOperar && anterior && !movida ? (
           <button
@@ -604,6 +651,8 @@ function Tarjeta({
         ) : null}
       </div>
 
+      {/* Hasta que vuelve del proveedor: faltan archivos, sale solo, enviado, abierto o descargado. */}
+      {t.envio && !t.cerrado && t.fase !== "LISTO" ? <EtiquetaEnvio envio={t.envio} className="max-w-full !text-[10.5px]" /> : null}
       <div className="flex items-center gap-1.5">
         <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10.5px] tabular-nums ${ESTILO_URGENCIA[u]}`}>
           <CalendarDays className="size-3" aria-hidden />

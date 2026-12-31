@@ -62,7 +62,7 @@ describe("applyStockMovement", () => {
   it("una variante que no es de ese producto/workspace lanza antes de escribir el movimiento", async () => {
     const tx = stockTx(0);
     await expect(applyStockMovement(tx as never, { ...base, variantId: "ajena" })).rejects.toThrow(
-      "El talle no pertenece a este producto.",
+      "La opción no pertenece a este producto.",
     );
     expect(tx.stockMovement.create).not.toHaveBeenCalled();
     expect(tx.product.update).not.toHaveBeenCalled();

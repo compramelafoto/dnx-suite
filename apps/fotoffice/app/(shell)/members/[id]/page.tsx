@@ -28,6 +28,8 @@ import { decimalArsToMinor, formatMinorArs } from "@/lib/membership/money";
 import { chargePeriodLabel } from "@/lib/membership/charge-labels";
 import { RecommendationVoidForm } from "@/components/members/recommendation-void-form";
 import { loadPersonVocabulary } from "@/lib/vocabulario/load";
+import { cargarRecorridoDeSocio, workspaceUsaBoxMensual } from "@/lib/box-mensual/store";
+import { RecorridoBoxFicha } from "@/components/box-mensual/recorrido-ficha";
 
 function initials(firstName: string, lastName: string): string {
   return `${firstName[0] ?? ""}${lastName[0] ?? ""}`.toUpperCase() || "?";
@@ -112,6 +114,12 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
   const pagos = puedeCobrar ? await loadMemberPaymentHistory(member.id, { limit: 50 }) : [];
   const cuenta = puedeCobrar ? await loadMemberBalance(member.id) : null;
 
+  // BOX mensual: sólo en las instituciones que la usan (la consulta del menú nunca lanza).
+  const box = (await workspaceUsaBoxMensual(workspace.id))
+    ? await cargarRecorridoDeSocio(workspace.id, member.id)
+    : null;
+  const mostrarBox = box !== null && (box.socio.conBox || box.envios.length > 0);
+
   const estado = MEMBER_STATUS_LABELS[member.status];
   const subtitulo = [`${v.Singular} N° ${member.memberNumber}`, estado, member.category?.name]
     .filter(Boolean)
@@ -130,6 +138,9 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
         insignias,
         telefono: member.phone,
         correo: member.email,
+        // Correo desde FOTOFFICE y WhatsApp con plantilla como íconos; sin «Gestionar», el `mailto:`.
+        herramientas: <Mensaje entityType="SOCIO" entityId={member.id} compacto correoAlternativo={member.email} />,
+        correoEnHerramientas: true,
         acciones: (
           <>
             <Link href="/members" className="fo-btn fo-btn-secondary text-sm">
@@ -145,7 +156,6 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
       }}
       datos={
         <>
-          <Mensaje entityType="SOCIO" entityId={member.id} />
           <DatosFicha
             titulo="Identidad"
             filas={[
@@ -185,8 +195,10 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
           <MasDatos entityType="SOCIO" entityId={member.id} />
         </>
       }
-      lateral={
-        <>
+      // Lo del día a día del socio (acceso, recorrido, cobros, pagos, recomendaciones) queda a la
+      // vista en la ficha; los datos para editar, en la ventana del lápiz.
+      principal={
+        <div className="grid gap-4 md:grid-cols-2 md:items-start">
           <DatosFicha titulo="Acceso a FotoOffice">
             {canManage ? (
               <MemberAccessPanel
@@ -203,6 +215,16 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
               </p>
             )}
           </DatosFicha>
+
+          {box && mostrarBox ? (
+            <RecorridoBoxFicha
+              recorrido={box.recorrido}
+              envios={box.envios}
+              conBox={box.socio.conBox}
+              direccion={box.socio}
+              conEnlace={canManage}
+            />
+          ) : null}
 
           {puedeCobrar ? (
             <DatosFicha titulo="Registrar un pago cobrado en mano">
@@ -293,7 +315,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
               </div>
             ) : null}
           </DatosFicha>
-        </>
+        </div>
       }
     />
   );

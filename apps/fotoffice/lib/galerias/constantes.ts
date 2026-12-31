@@ -148,3 +148,9 @@ export function medioDeTipo(tipo: unknown): TipoMedio | null {
 export function tamanoMaximoDe(medio: TipoMedio): number {
   return medio === "VIDEO" ? TAMANO_MAXIMO_VIDEO : TAMANO_MAXIMO_ORIGINAL;
 }
+
+// --- Música de la presentación ------------------------------------------------------------------------
+
+export const TIPOS_MUSICA_PERMITIDOS = ["audio/mpeg"] as const;
+export const MAX_BYTES_MUSICA = 20 * 1024 * 1024;
+export const esTipoMusicaPermitido = (v: unknown): boolean => typeof v === "string" && (TIPOS_MUSICA_PERMITIDOS as readonly string[]).includes(v);

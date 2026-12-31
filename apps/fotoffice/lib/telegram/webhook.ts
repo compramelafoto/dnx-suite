@@ -6,8 +6,10 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
  * - El secreto: lo elegimos nosotros al registrar el webhook (`secret_token` de setWebhook) y
  *   Telegram lo manda en cada aviso en `X-Telegram-Bot-Api-Secret-Token`. Se guarda sólo su SHA-256
  *   y se compara en tiempo constante.
- * - Sólo interesan dos cosas: `/start <código>` en un chat privado (vincular el chat de Daniel) y
- *   el toque de un botón (`callback_query`). Todo lo demás se confirma con 200 y se ignora.
+ * - Interesan tres cosas: `/start <código>` en un chat privado (vincular el chat de Daniel), el
+ *   toque de un botón (`callback_query`) y un texto que RESPONDE a un mensaje del bot
+ *   (`reply_to_message`, lo usa el canal de agentes para las correcciones). Todo lo demás se
+ *   confirma con 200 y se ignora. El webhook de presupuestos sólo atiende START y BOTON.
  */
 
 export const ENCABEZADO_SECRETO = "x-telegram-bot-api-secret-token";
@@ -38,13 +40,31 @@ export function codigoDeVinculo(): string {
 
 export type UpdateTelegram =
   | { tipo: "START"; chatId: string; chatPrivado: boolean; codigo: string | null; nombre: string | null }
-  | { tipo: "BOTON"; callbackId: string; chatId: string | null; deId: string; messageId: string | null; data: string }
+  /** `nombre`: el de Telegram de quien tocó el botón, si lo tiene (sólo viene cuando hay nombre). */
+  | { tipo: "BOTON"; callbackId: string; chatId: string | null; deId: string; messageId: string | null; data: string; nombre?: string }
+  | { tipo: "RESPUESTA"; chatId: string; chatPrivado: boolean; deId: string | null; messageId: string | null; respondeA: string; texto: string }
+  /** Sólo con `{ bandeja: true }`: citó un mensaje del bot con algo que no es texto (foto, audio, sticker). */
+  | { tipo: "RESPUESTA_NO_TEXTO"; chatId: string; deId: string | null; respondeA: string }
   | { tipo: "OTRO" };
 
+/** Tope del texto de una respuesta para la Bandeja: lo que admite WhatsApp. */
+export const MAX_TEXTO_RESPUESTA_BANDEJA = 4096;
+
+/** Tope del texto de una respuesta (Telegram admite 4096; una corrección no necesita más). */
+export const MAX_TEXTO_RESPUESTA = 2000;
+
 const objeto = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : null);
+/** «Nombre Apellido» de un usuario de Telegram (hasta 80 caracteres), o null. */
+const nombreDe = (de: Record<string, unknown> | null): string | null =>
+  [de?.first_name, de?.last_name].filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ").slice(0, 80) || null;
 const id = (v: unknown): string | null => (typeof v === "number" && Number.isFinite(v) ? String(v) : typeof v === "string" && /^-?\d{1,20}$/.test(v) ? v : null);
 
-export function leerUpdate(payload: unknown): UpdateTelegram {
+/**
+ * `bandeja`: el bot de la institución también recibe respuestas para la Bandeja de WhatsApp, que
+ * van al cliente tal cual: se admiten hasta 4096 caracteres, textos que empiezan con «/» y se avisa
+ * cuando la cita no es texto. Sin la opción (canal de agentes) todo queda como antes.
+ */
+export function leerUpdate(payload: unknown, opciones: { bandeja?: boolean } = {}): UpdateTelegram {
   const u = objeto(payload);
   if (!u) return { tipo: "OTRO" };
 
@@ -57,7 +77,8 @@ export function leerUpdate(payload: unknown): UpdateTelegram {
     const deId = id(de?.id);
     const data = typeof cb.data === "string" && cb.data.length <= 64 ? cb.data : null;
     if (!callbackId || !deId || !data) return { tipo: "OTRO" };
-    return { tipo: "BOTON", callbackId, chatId: id(chat?.id), deId, messageId: id(mensaje?.message_id), data };
+    const nombre = nombreDe(de);
+    return { tipo: "BOTON", callbackId, chatId: id(chat?.id), deId, messageId: id(mensaje?.message_id), data, ...(nombre ? { nombre } : {}) };
   }
 
   const m = objeto(u.message);
@@ -66,10 +87,28 @@ export function leerUpdate(payload: unknown): UpdateTelegram {
   const chatId = id(chat?.id);
   if (!m || !chatId) return { tipo: "OTRO" };
   const start = /^\/start(?:@\w+)?(?:\s+([A-Za-z0-9_-]{1,64}))?$/.exec(texto);
-  if (!start) return { tipo: "OTRO" };
   const de = objeto(m.from);
-  const nombre = [de?.first_name, de?.last_name].filter((x): x is string => typeof x === "string" && x.trim() !== "").join(" ").slice(0, 80) || null;
-  return { tipo: "START", chatId, chatPrivado: chat?.type === "private", codigo: start[1] ?? null, nombre };
+  if (!start) {
+    // Texto que responde a otro mensaje (no un comando): una corrección para el canal de agentes.
+    const respondeA = id(objeto(m.reply_to_message)?.message_id);
+    if (opciones.bandeja && respondeA && typeof m.text !== "string") return { tipo: "RESPUESTA_NO_TEXTO", chatId, deId: id(de?.id), respondeA };
+    if (!respondeA || !texto || (texto.startsWith("/") && !opciones.bandeja)) return { tipo: "OTRO" };
+    return {
+      tipo: "RESPUESTA",
+      chatId,
+      chatPrivado: chat?.type === "private",
+      deId: id(de?.id),
+      messageId: id(m.message_id),
+      respondeA,
+      texto: texto.slice(0, opciones.bandeja ? MAX_TEXTO_RESPUESTA_BANDEJA : MAX_TEXTO_RESPUESTA),
+    };
+  }
+  // En un grupo, el nombre que importa es el del grupo (el que se muestra en el punto de recepción),
+  // no el de quien tocó el enlace.
+  const chatPrivado = chat?.type === "private";
+  const titulo = typeof chat?.title === "string" ? chat.title.trim().slice(0, 120) : "";
+  const nombre = !chatPrivado && titulo ? titulo : nombreDe(de);
+  return { tipo: "START", chatId, chatPrivado, codigo: start[1] ?? null, nombre };
 }
 
 /** `callback_data` de "Aprobar y enviar": "ap:<id de la aprobación>". */

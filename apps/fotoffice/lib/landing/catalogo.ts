@@ -1,4 +1,5 @@
 import { BOOKINGS_MODULE_KEY } from "@/lib/bookings/constants";
+import { CAPACITACIONES_MODULE_KEY } from "@/lib/capacitaciones/constantes";
 import { CASH_MODULE_KEY } from "@/lib/cash/constants";
 import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { BANDEJA_MODULE_KEY } from "@/lib/bandeja/constantes";
@@ -12,9 +13,12 @@ import { INVOICING_MODULE_KEY } from "@/lib/invoicing/constants";
 import { FOTOLIBROS_MODULE_KEY } from "@/lib/fotolibro/constantes";
 import { FOTO_CARNET_MODULE_KEY } from "@/lib/foto-carnet/constantes";
 import { POLAROID_MODULE_KEY } from "@/lib/polaroid/constantes";
+import { EVENTOS_MODULE_KEY } from "@/lib/eventos/constants";
+import { LIVE_MODULE_KEY } from "@/lib/en-vivo/constantes";
 import { COVERAGES_MODULE_KEY } from "@/lib/coverages/constants";
 import { SERVICE_LEADS_MODULE_KEY } from "@/lib/service-leads/constants";
 import { EVALUACIONES_MODULE_KEY } from "@/lib/evaluaciones/constants";
+import { REGISTRO_DOCENTE_MODULE_KEY } from "@/lib/registro-docente/constants";
 import { MEMBERS_MODULE_KEY } from "@/lib/members/constants";
 import { MEMBERSHIP_DUES_MODULE_KEY } from "@/lib/membership/constants";
 import { PORTFOLIO_MODULE_KEY } from "@/lib/portfolio/constants";
@@ -133,7 +137,7 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     nombre: "¿Cuánto Cobro? para socios",
     resuelve:
       "Cada socio calcula en su portal cuánto cobrar un trabajo sin regalarlo: parte de lo que necesita ganar por mes para vivir de la fotografía, suma sus gastos fijos, reparte sus horas y le agrega los gastos de cada evento. Lo que carga es personal: la institución no lo ve. Si después crea su negocio en FotoOffice, se lleva el perfil armado.",
-    pantallas: ["¿Cuánto Cobro?, en el portal del socio", "Valor de la hora y presupuesto de un trabajo, con el desglose"],
+    pantallas: ["¿Cuánto Cobro?, en el portal del socio", "Valor de la hora y cotización de un trabajo, con el desglose"],
   },
   {
     key: FOTOLIBROS_SOCIO_MODULE_KEY,
@@ -175,6 +179,14 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     pantallas: ["Evaluaciones por curso", "Resultados"],
   },
   {
+    key: REGISTRO_DOCENTE_MODULE_KEY,
+    cuadro: "06a",
+    nombre: "Registro docente",
+    resuelve:
+      "Para quien da clases en una escuela: el padrón pegado desde Excel, la lista desde el celular aunque no haya señal, la planilla de notas, la nota de cada período con los pesos de la escuela y la planilla lista para pasar a Mi Escuela. Los datos de los estudiantes quedan privados.",
+    pantallas: ["Escuelas y cursos", "Pasar lista", "Planilla de notas", "Nota del período", "Planilla para Mi Escuela"],
+  },
+  {
     key: CLIENTS_MODULE_KEY,
     cuadro: "07",
     nombre: "Clientes",
@@ -193,7 +205,7 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     cuadro: "08",
     nombre: "Caja",
     resuelve:
-      "Lo que entra y lo que sale del negocio, con las cuentas separadas —mostrador, caja fuerte, banco— y el pase de una a otra. Cada turno se abre y se cierra con su arqueo: si la cuenta no da, la diferencia queda escrita con su explicación y no se tapa.",
+      "Lo que entra y lo que sale del negocio, con las cuentas separadas —mostrador, Caja Fuerte, banco— y el pase de una a otra. Cada turno se abre y se cierra con su arqueo: si la cuenta no da, la diferencia queda escrita con su explicación y no se tapa.",
     pantallas: [
       "Panorama de cuentas",
       "Libro de movimientos",
@@ -234,9 +246,9 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
   {
     key: SERVICE_LEADS_MODULE_KEY,
     cuadro: "11",
-    nombre: "Consultas de presupuesto",
+    nombre: "Consultas de cotización",
     resuelve:
-      "Un formulario público por tipo de evento —casamiento, quince, lo que arme— que compartís por donde quieras. La consulta entra con todos los datos que pediste y queda en una bandeja, con su historial, en vez de perderse entre mensajes de WhatsApp. El precio se lo ponés con Presupuestos.",
+      "Un formulario público por tipo de evento —casamiento, quince, lo que arme— que compartís por donde quieras. La consulta entra con todos los datos que pediste y queda en una bandeja, con su historial, en vez de perderse entre mensajes de WhatsApp. El precio se lo ponés con Cotizaciones.",
     pantallas: [
       "Formularios por tipo de evento",
       "Enlace para compartir",
@@ -246,11 +258,11 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
   {
     key: "quotes",
     cuadro: "15",
-    nombre: "Presupuestos",
+    nombre: "Cotizaciones",
     resuelve:
-      "El presupuesto sale de la consulta, con los precios de tu catálogo o calculado con ¿Cuánto Cobro?. Se lo mandás por correo o WhatsApp con un enlace: el cliente lo ve, lo descarga y lo acepta ahí mismo, y la consulta pasa a ganada sola. Cada cambio después de enviarlo es una versión nueva, y tu equipo no ve tus costos.",
+      "La cotización sale de la consulta, con los precios de tu catálogo o calculada con ¿Cuánto Cobro?. Se la mandás por correo o WhatsApp con un enlace: el cliente la ve, la descarga y la acepta ahí mismo, y la consulta pasa a ganada sola. Cada cambio después de enviarla es una versión nueva, y tu equipo no ve tus costos.",
     pantallas: [
-      "Presupuestos por consulta",
+      "Cotizaciones por consulta",
       "Ítems de lista o calculados",
       "Enlace para que el cliente acepte",
       "Versiones y quién lo vio",
@@ -261,9 +273,9 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
     cuadro: "20",
     nombre: "Pedidos",
     resuelve:
-      "El presupuesto aceptado se confirma como pedido con un clic: copia lo que se vendió, la fecha del evento y arma el plan de cuotas con la forma de pago que eligió el cliente. Ves qué cuota está pagada, cuál vence y cuál ya venció, y cada cobro entra a la Caja con su recibo.",
+      "La cotización aceptada se confirma como pedido con un clic: copia lo que se vendió, la fecha del evento y arma el plan de cuotas con la forma de pago que eligió el cliente. Ves qué cuota está pagada, cuál vence y cuál ya venció, y cada cobro entra a la Caja con su recibo.",
     pantallas: [
-      "Pedido desde el presupuesto aceptado",
+      "Pedido desde la cotización aceptada",
       "Plan de cuotas editable",
       "Saldo y cuotas vencidas",
       "Pedido cargado a mano",
@@ -448,15 +460,39 @@ export const MODULOS_DISPONIBLES: FichaModulo[] = [
       "Armás polaroids con la foto encuadrada, una textura en el marco y un texto con la letra que quieras, y bajás las planchas listas para imprimir. Cada una se cobra con su producto del catálogo.",
     pantallas: ["Polaroid"],
   },
+  {
+    key: EVENTOS_MODULE_KEY,
+    cuadro: "35",
+    nombre: "Eventos e inscriptos",
+    resuelve:
+      "Para congresos, jornadas y workshops: las entradas que vendés en la tienda y los formularios del sitio suman inscriptos solos, cargás a mano las transferencias y cortesías, acreditás en la puerta desde el celular y bajás la planilla.",
+    pantallas: ["Eventos", "Acreditación en la puerta"],
+  },
+  {
+    key: LIVE_MODULE_KEY,
+    cuadro: "36",
+    nombre: "Transmisión en vivo",
+    resuelve:
+      "Transmitís desde OBS y la clase queda grabada en tu espacio. Si es abierta, sale a la vez por YouTube, Instagram y TikTok; si es sólo para tus personas socias, la miran en el portal. Después la publicás como clase de un curso.",
+    pantallas: ["Vivo", "Grabaciones", "Configurar"],
+  },
+  {
+    key: CAPACITACIONES_MODULE_KEY,
+    cuadro: "37",
+    nombre: "Capacitaciones",
+    resuelve:
+      "Lo que cada persona nueva del equipo tiene que aprender queda en un solo lugar: cursos internos con texto, gráficos y audio, para leer en la compu o escuchar desde el celular. Lo ve todo el equipo; los materiales los sube quien administra el espacio.",
+    pantallas: ["Capacitaciones del equipo"],
+  },
 ];
 /** Lo que está siempre, se encienda lo que se encienda. No son módulos con interruptor. */
 export const BASE_DEL_SISTEMA: FichaModulo[] = [
   {
     key: "consultas",
     cuadro: "A1",
-    nombre: "Consultas y pedidos de presupuesto",
+    nombre: "Consultas y pedidos de cotización",
     resuelve:
-      "Un formulario público que cambia según lo que te piden. Si es una boda pregunta por los novios y las tres fechas; si son XV, por la quinceañera y el salón; si es un show, por la duración. La consulta entra a un tablero y la vas moviendo: nueva, contactada, presupuestada, interesada, ganada o perdida.",
+      "Un formulario público que cambia según lo que te piden. Si es una boda pregunta por los novios y las tres fechas; si son XV, por la quinceañera y el salón; si es un show, por la duración. La consulta entra a un tablero y la vas moviendo: nueva, contactada, cotizada, interesada, ganada o perdida.",
     pantallas: [
       "Nueve tipos de evento",
       "Sesiones: retrato, book, familia, embarazo, newborn, producto y once más",
@@ -612,6 +648,6 @@ export const PASOS = [
     icono: "puerta",
     titulo: "Se abre la puerta de afuera",
     texto:
-      "Tu espacio queda con un sitio público y un portal privado. Por el sitio entran los clientes a pedirte presupuesto o a anotarse a un curso; por el portal entran tus socios a ver su carnet y pagar la cuota.",
+      "Tu espacio queda con un sitio público y un portal privado. Por el sitio entran los clientes a pedirte una cotización o a anotarse a un curso; por el portal entran tus socios a ver su carnet y pagar la cuota.",
   },
 ] as const;

@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
   try {
     switch (action) {
       case "cleanup": {
-        const result = await runAlbumCleanupCron();
+        const result = await runAlbumCleanupCron(Date.now() + (maxDuration - 60) * 1000);
         return NextResponse.json({
           ok: true,
           action,

@@ -76,6 +76,16 @@ describe("proyectos", () => {
     expect(traducirProyecto(crudo("proyectos", "4", { ...PROYECTO, pipeline_id: "99" }), ctx())).toEqual({ accion: "OMITIR", motivo: MOTIVOS_8B2.flujoSinCargar });
   });
 
+  it("con fecha de carga: el abierto con evento viejo va a «Para revisar»; el reciente cuenta el plazo desde la carga", () => {
+    const ahora = new Date("2026-12-03T12:00:00.000Z");
+    const viejo = traducirProyecto(crudo("proyectos", "5", PROYECTO), ctx({ ahora })).datos;
+    expect(viejo).toMatchObject({ revisarDesde: "2026-12-03T12:00:00.000Z", plazoDesdeCarga: false });
+    const reciente = traducirProyecto(crudo("proyectos", "6", { ...PROYECTO, event_date: "2026-11-28" }), ctx({ ahora })).datos;
+    expect(reciente).toMatchObject({ revisarDesde: null, plazoDesdeCarga: true });
+    const cerrado = traducirProyecto(crudo("proyectos", "7", { ...PROYECTO, status_id: "204" }), ctx({ ahora })).datos;
+    expect(cerrado).toMatchObject({ revisarDesde: null, plazoDesdeCarga: false });
+  });
+
   it("historial y participantes del proyecto", () => {
     const hijos: CtxHijosProyecto = { proyectoDe: new Map([["1010", "pr1"]]), flujoDeProyecto: new Map([["1010", "77"]]), etapaDe: new Map([["77/2", "e2"]]), contactoDe, usuarioDe, rolPorNombre: new Map([["fotografo secundario", "r1"]]), existentes: new Set(), mapa: new Map() };
     expect(traducirPasoProyecto(crudo("proyectos_historial", "1010/h1", HISTORIAL_PROYECTO), hijos)).toMatchObject({ datos: { subjectType: "PROYECTO", subjectId: "pr1", toStageId: "e2" } });

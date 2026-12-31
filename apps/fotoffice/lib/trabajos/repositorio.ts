@@ -3,11 +3,13 @@ import { prisma } from "@repo/db";
 import type { Prisma } from "@repo/db";
 import { sanitizeContentHtml } from "@repo/content";
 import { deleteFotofficeR2Object, listFotofficeR2Keys } from "@/lib/images/r2-client";
+import { borrarMiniatura } from "./miniaturas";
 import {
   ALT_MAX,
   MAX_FOTOS_POR_TRABAJO,
   diaUtc,
   esCodigoUnico,
+  esTablaFaltante,
   prefijoFotosTrabajo,
   prefijoWorkspaceTrabajos,
   slugDeTitulo,
@@ -209,6 +211,12 @@ export async function borrarTrabajo(workspaceId: string, id: string): Promise<Re
     prisma.fotofficeTrabajoFoto.deleteMany({ where: { trabajoId: id, workspaceId } }),
     prisma.fotofficeTrabajo.delete({ where: { id } }),
   ]);
+  // Sus etiquetas del portfolio interno (tabla aparte, SQL a mano): si la tabla no existe, nada que borrar.
+  try {
+    await prisma.fotofficeTrabajoPortfolio.deleteMany({ where: { workspaceId, trabajoId: id } });
+  } catch (err) {
+    if (!esTablaFaltante(err)) console.error("[fotoffice][trabajos] no se pudieron borrar las etiquetas del trabajo:", id, err);
+  }
   const huerfanas: string[] = [];
   const propio = prefijoWorkspaceTrabajos(workspaceId);
   const aBorrar = new Set<string>();
@@ -314,7 +322,11 @@ export async function borrarFoto(
   const huerfanas: string[] = [];
   if (f.r2Key) {
     if (!f.r2Key.startsWith(prefijoWorkspaceTrabajos(workspaceId))) huerfanas.push(f.r2Key);
-    else if (!(await deleteFotofficeR2Object(f.r2Key)).ok) huerfanas.push(f.r2Key);
+    else {
+      if (!(await deleteFotofficeR2Object(f.r2Key)).ok) huerfanas.push(f.r2Key);
+      const miniatura = await borrarMiniatura(f.r2Key);
+      if (miniatura) huerfanas.push(miniatura);
+    }
   }
   return ok({ huerfanas });
 }

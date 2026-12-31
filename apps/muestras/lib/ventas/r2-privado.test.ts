@@ -8,6 +8,7 @@ vi.mock("@aws-sdk/client-s3", () => ({
   PutObjectCommand: class { constructor(public input: unknown) {} },
   HeadObjectCommand: class { constructor(public input: unknown) {} },
   DeleteObjectCommand: class { constructor(public input: unknown) {} },
+  CopyObjectCommand: class { constructor(public input: unknown) {} },
 }));
 vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl }));
 
@@ -75,6 +76,26 @@ describe("operaciones", () => {
     const stream = new ReadableStream();
     send.mockResolvedValueOnce({ ContentLength: 200, ContentType: "image/tiff", Body: { transformToWebStream: () => stream } });
     expect(await streamPrivado("originales/7/ck1")).toEqual({ stream, bytes: 200, contentType: "image/tiff" });
+  });
+  it("originales de expositores: cabecera con metadata, inicio por rango, copia y descarga firmada", async () => {
+    const { cabeceraPrivado, copiarPrivado, leerInicioPrivado, urlDeDescargaPrivada } = await import("./r2-privado");
+    send.mockResolvedValueOnce({ ContentLength: 10, ContentType: "image/tiff", Metadata: { nombre: "a.tif" } });
+    expect(await cabeceraPrivado("originales-expositores/a1/w1")).toEqual({ bytes: 10, contentType: "image/tiff", metadata: { nombre: "a.tif" } });
+    send.mockResolvedValueOnce({ Body: { transformToByteArray: async () => new Uint8Array([0xff, 0xd8, 0xff]) } });
+    expect(await leerInicioPrivado("originales-expositores/a1/w1.subida-abcdefghijkl", 16)).toEqual(new Uint8Array([0xff, 0xd8, 0xff]));
+    expect(send.mock.calls[1]![0].input).toMatchObject({ Range: "bytes=0-15" });
+    send.mockResolvedValueOnce({});
+    await copiarPrivado("originales-expositores/a1/w1.subida-abcdefghijkl", "originales-expositores/a1/w1", { contentType: "image/jpeg", metadata: { nombre: "x" } });
+    expect(send.mock.calls[2]![0].input).toMatchObject({
+      Bucket: "privado", Key: "originales-expositores/a1/w1", CopySource: "privado/originales-expositores/a1/w1.subida-abcdefghijkl",
+      MetadataDirective: "REPLACE", ContentType: "image/jpeg", Metadata: { nombre: "x" },
+    });
+    getSignedUrl.mockResolvedValue("https://firmada.test/bajar");
+    expect(await urlDeDescargaPrivada("originales-expositores/a1/w1", { contentDisposition: 'attachment; filename="a.jpg"', contentType: "image/jpeg" })).toBe("https://firmada.test/bajar");
+    const [, comando, opciones] = getSignedUrl.mock.calls[0]!;
+    expect(comando.input).toEqual({ Bucket: "privado", Key: "originales-expositores/a1/w1", ResponseContentDisposition: 'attachment; filename="a.jpg"', ResponseContentType: "image/jpeg" });
+    expect(opciones).toEqual({ expiresIn: 300 });
+    await expect(copiarPrivado("muestras/x", "originales-expositores/a1/w1", { contentType: "image/jpeg", metadata: {} })).rejects.toThrow();
   });
   it("sin bucket privado configurado, tira", async () => {
     vi.stubEnv("MUESTRAS_R2_PRIVATE_BUCKET", "");

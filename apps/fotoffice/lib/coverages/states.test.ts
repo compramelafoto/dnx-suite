@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   APPLICATION_STATUSES,
+  ASSIGNMENT_COVERED_STATUSES,
   REQUEST_STATUSES,
   applicationStatusLabel,
   applicationStatusPortalLabel,
@@ -97,5 +98,25 @@ describe("requestStatusDoneMessage", () => {
 
   it("un destino inesperado no deja la pantalla muda", () => {
     expect(requestStatusDoneMessage("EN_VUELO").trim().length).toBeGreaterThan(0);
+  });
+});
+
+describe("ASSIGNMENT_COVERED_STATUSES", () => {
+  it("son las tres en que la persona efectivamente cubrió el evento", () => {
+    expect([...ASSIGNMENT_COVERED_STATUSES]).toEqual(["ACEPTADA", "CONFIRMADA", "CUMPLIDA"]);
+  });
+
+  it("incluye CUMPLIDA: marcar la asignación como cumplida no le quita su propia galería", () => {
+    // El diseño dice «asignación aceptada». Si la lista fuera sólo ACEPTADA y CONFIRMADA, el día
+    // que el gestor marca la asignación como cumplida —o sea, cuando el voluntario YA hizo el
+    // trabajo— su galería saldría del grupo «las tuyas» en el portal. Al revés de lo que
+    // corresponde.
+    expect([...ASSIGNMENT_COVERED_STATUSES]).toContain("CUMPLIDA");
+  });
+
+  it("no incluye las que no cubrieron nada", () => {
+    for (const estado of ["PROPUESTA", "INVITADA", "RECHAZADA", "CANCELADA", "REEMPLAZADA", "AUSENTE"]) {
+      expect([...ASSIGNMENT_COVERED_STATUSES]).not.toContain(estado);
+    }
   });
 });

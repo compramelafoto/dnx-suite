@@ -54,7 +54,9 @@ export async function leerCatalogoFotolibro(workspaceId: string, opts: { conCost
     leerAjustesFotolibro(workspaceId),
     prisma.fotofficeListaProveedor.findMany({
       where: { workspaceId, estado: "APLICADA", proveedor: { active: true }, items: { some: { tipo: { in: ["TAPA", "HOJA"] } } } },
-      orderBy: [{ proveedorId: "asc" }, { aplicadaAt: "desc" }],
+      // Nulos al final: una lista compartida que quedó frenada por una privada más nueva no tiene
+      // `aplicadaAt`, y en Postgres un nulo en orden descendente va primero.
+      orderBy: [{ proveedorId: "asc" }, { aplicadaAt: { sort: "desc", nulls: "last" } }],
       distinct: ["proveedorId"],
       select: {
         proveedorId: true,

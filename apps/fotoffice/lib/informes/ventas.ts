@@ -28,7 +28,7 @@ export const ETIQUETAS_AGRUPAMIENTO: Record<AgrupamientoVentas, string> = {
 };
 
 export const AVISO_DESCUENTO_GLOBAL =
-  "Los descuentos globales de cada presupuesto no se reparten entre los productos: la suma por producto puede dar más que el total de los pedidos. Los ítems opcionales no se cuentan.";
+  "Los descuentos globales de cada cotización no se reparten entre los productos: la suma por producto puede dar más que el total de los pedidos. Los ítems opcionales no se cuentan.";
 
 export const SIN_VENDEDOR = "Sin vendedor";
 export const SIN_CONSULTA = "Sin consulta";
@@ -90,6 +90,8 @@ export type FilaDetalleVentas = {
   /** "AAAA-MM-DD" (día de Buenos Aires). */
   confirmado: string;
   cliente: string;
+  /** Para que el nombre lleve a la ficha del cliente. */
+  clientId?: string | null;
   fechaEvento: string | null;
   categoria: string;
   vendedor: string;
@@ -217,6 +219,7 @@ export function detalleDeVentas(pedidos: readonly PedidoVenta[], f: FiltroVentas
       numero: p.numero,
       confirmado: fechaDe(p.confirmadoEn),
       cliente: p.cliente,
+      clientId: p.clienteId,
       fechaEvento: p.fechaEvento,
       categoria: p.tieneConsulta ? (p.categoria ?? "Sin categoría") : SIN_CONSULTA,
       vendedor: p.vendedorId === null ? SIN_VENDEDOR : p.vendedor,

@@ -52,10 +52,10 @@ describe("Configuración → Pedidos", () => {
   });
 
   it("aparece en los menús de Configuración con Presupuestos o Pedidos encendido", () => {
-    const nav = leer("components", "shell", "shell-nav.tsx");
+    const nav = leer("lib", "shell", "items-institucion.ts");
     const i = nav.indexOf('"/workspace/configuracion/pedidos"');
-    expect(i).toBeGreaterThan(nav.indexOf("const institucion"));
-    expect(nav.lastIndexOf("...(ve(QUOTES_MODULE_KEY) || ve(ORDERS_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("const institucion"));
+    expect(i).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
+    expect(nav.lastIndexOf("...(ve(QUOTES_MODULE_KEY) || ve(ORDERS_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
     const config = leer("app", "workspace", "configuracion", "page.tsx");
     expect(config).toContain('"/workspace/configuracion/pedidos"');
     expect(config).toContain("pedidosVisible ?");

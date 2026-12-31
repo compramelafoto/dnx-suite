@@ -4,7 +4,10 @@ import { prisma } from "@repo/db";
 import { hashDeToken, resolverClaveDeEnlace, tokenConForma } from "@/lib/presupuestos/enlace";
 import { sitioDelWorkspace } from "@/lib/presupuestos/sitio";
 import { MENSAJES_PROYECTO, puedeGestionarProyectos, type CtxProyectos } from "@/lib/proyectos/acceso";
-import { borrarArchivoGuardado, tamanoDeArchivo, urlDeLecturaArchivo, urlDeSubidaArchivo } from "./almacen";
+import { borrarArchivoGuardado, flujoDeArchivo, tamanoDeArchivo, urlDeLecturaArchivo, urlDeSubidaArchivo } from "./almacen";
+import { zipEnFlujo, type ArchivoParaZip } from "@/lib/galerias/zip";
+import { itemsGuardados } from "@/lib/presupuestos/versiones";
+import { rutasDeArchivosSueltos } from "./rutas-zip";
 import {
   MAX_ARCHIVOS_CARPETA,
   MAX_BYTES_ARCHIVO,
@@ -163,15 +166,58 @@ export async function carpetaTieneArchivos(workspaceId: string, proyectoId: stri
   return (await prisma.fotofficeArchivoTrabajo.count({ where: { workspaceId, proyectoId, estado: "LISTO" } })) > 0;
 }
 
-/** Para el correo al proveedor: el enlace del laboratorio, si la carpeta tiene archivos. */
-export async function enlaceLaboratorioSiHayArchivos(ctx: CtxProyectos, proyectoId: string): Promise<string | null> {
-  const hay = await prisma.fotofficeArchivoTrabajo.count({ where: { workspaceId: ctx.workspaceId, proyectoId, estado: "LISTO" } });
-  if (hay === 0) return null;
-  const r = await enlaceDeCarpeta(ctx, proyectoId, "LABORATORIO");
-  return r.ok ? r.url : null;
+// --- Lo que ve quien abre el enlace ---------------------------------------------------------------
+
+/**
+ * Seguimiento del pedido: la primera vez que el laboratorio abre su enlace y la primera vez que baja
+ * un archivo quedan en el trabajo (fecha y nota). Sólo después de mandado: si alguien del estudio
+ * prueba el enlace antes de enviarlo, no cuenta. Nunca frena la página ni la descarga.
+ */
+async function anotarDelLaboratorio(workspaceId: string, proyectoId: string, que: "ABIERTO" | "DESCARGADO", ahora: Date): Promise<void> {
+  try {
+    const campo = que === "ABIERTO" ? "proveedorAbiertoAt" : "proveedorDescargadoAt";
+    const r = await prisma.fotofficeProyecto.updateMany({
+      where: { id: proyectoId, workspaceId, proveedorEnviadoAt: { not: null }, [campo]: null },
+      data: { [campo]: ahora },
+    });
+    if (r.count === 0) return;
+    const p = await prisma.fotofficeProyecto.findFirst({ where: { id: proyectoId, workspaceId }, select: { proveedorId: true } });
+    const prov = p?.proveedorId
+      ? await prisma.fotofficeProveedor.findFirst({ where: { id: p.proveedorId, workspaceId }, select: { name: true } })
+      : null;
+    const quien = prov?.name ?? "El proveedor";
+    await prisma.fotofficeProyectoNota.create({
+      data: {
+        workspaceId,
+        proyectoId,
+        authorUserId: null,
+        body: que === "ABIERTO" ? `${quien} abrió el pedido.` : `${quien} descargó los archivos.`,
+      },
+    });
+  } catch (e) {
+    console.error("[carpetas] no se pudo anotar el seguimiento del laboratorio", { error: e instanceof Error ? e.message : "desconocido" });
+  }
 }
 
-// --- Lo que ve quien abre el enlace ---------------------------------------------------------------
+/**
+ * Descarga de un archivo con el enlace del laboratorio: anota «descargó» y devuelve la URL firmada.
+ * null si el enlace no es del laboratorio, venció o el archivo no es de esa carpeta.
+ */
+export async function descargaDelLaboratorio(workspaceId: string, token: unknown, archivoId: unknown, ahora = new Date()): Promise<string | null> {
+  if (!tokenConForma(token) || typeof archivoId !== "string" || !ID.test(archivoId)) return null;
+  const p = await prisma.fotofficeProyecto.findFirst({
+    where: { workspaceId, carpetaLabHash: hashDeToken(token) },
+    select: { id: true, carpetaVence: true },
+  });
+  if (!p || (p.carpetaVence && p.carpetaVence < ahora)) return null;
+  const a = await prisma.fotofficeArchivoTrabajo.findFirst({
+    where: { id: archivoId, workspaceId, proyectoId: p.id, estado: "LISTO" },
+    select: { key: true, nombre: true },
+  });
+  if (!a) return null;
+  await anotarDelLaboratorio(workspaceId, p.id, "DESCARGADO", ahora);
+  return urlDeLecturaArchivo(a.key, a.nombre, "descargar");
+}
 
 
 export async function abrirCarpeta(workspaceId: string, token: unknown, ahora = new Date()): Promise<VistaCarpeta | null> {
@@ -201,6 +247,7 @@ export async function abrirCarpeta(workspaceId: string, token: unknown, ahora = 
   ]);
   const cliente = p.client?.businessName?.trim() || [p.client?.firstName, p.client?.lastName].filter(Boolean).join(" ") || "";
   const audiencia: Audiencia = p.carpetaClienteHash === hash ? "CLIENTE" : "LABORATORIO";
+  if (audiencia === "LABORATORIO") await anotarDelLaboratorio(workspaceId, p.id, "ABIERTO", ahora);
   return {
     audiencia,
     estudio: branding?.commercialName?.trim() || "el estudio",
@@ -284,3 +331,70 @@ export async function purgarCarpetas(ahora = new Date(), tope = 200): Promise<nu
   }
   return n;
 }
+
+/** Hasta acá se arma el ZIP en el momento; una carpeta más pesada se baja archivo por archivo. */
+const MAX_BYTES_ZIP_EN_VIVO = 2 * 1024 ** 3;
+
+export type DescargaTodo =
+  | { tipo: "UNO"; url: string }
+  | { tipo: "ZIP"; nombre: string; flujo: AsyncGenerator<Buffer, void, void> }
+  | { tipo: "GRANDE" };
+
+/**
+ * «Descargar todo» con el enlace del laboratorio: un solo archivo para bajar.
+ * - Si la carpeta tiene sólo el ZIP que armó el pedido para laboratorio (ya ordenado por tamaño,
+ *   acabado y copias), es ese ZIP.
+ * - Si tiene archivos sueltos, se arma un ZIP en el momento con Trabajo > Tamaño > Acabado >
+ *   Copias > el archivo con su nombre original (ver `rutas-zip.ts`). Un ZIP que ya estuviera en la
+ *   carpeta entra tal cual, en la raíz.
+ * Anota «descargó» en el trabajo. null si el enlace no es del laboratorio, venció o no hay archivos.
+ */
+export async function descargarTodoDelLaboratorio(workspaceId: string, token: unknown, ahora = new Date()): Promise<DescargaTodo | null> {
+  if (!tokenConForma(token)) return null;
+  const p = await prisma.fotofficeProyecto.findFirst({
+    where: { workspaceId, carpetaLabHash: hashDeToken(token) },
+    select: {
+      id: true,
+      number: true,
+      name: true,
+      carpetaVence: true,
+      pedidoId: true,
+      pedidoItemIndex: true,
+      client: { select: { firstName: true, lastName: true, businessName: true } },
+      product: { select: { name: true } },
+    },
+  });
+  if (!p || (p.carpetaVence && p.carpetaVence < ahora)) return null;
+  const archivos = await prisma.fotofficeArchivoTrabajo.findMany({
+    where: { workspaceId, proyectoId: p.id, estado: "LISTO" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, key: true, nombre: true, tipo: true, bytes: true, createdAt: true },
+  });
+  if (archivos.length === 0) return null;
+  const esZip = (a: { tipo: string; nombre: string }) => a.tipo === "application/zip" || /\.zip$/i.test(a.nombre);
+  if (archivos.length === 1 && esZip(archivos[0]!)) {
+    await anotarDelLaboratorio(workspaceId, p.id, "DESCARGADO", ahora);
+    return { tipo: "UNO", url: await urlDeLecturaArchivo(archivos[0]!.key, archivos[0]!.nombre, "descargar") };
+  }
+  if (archivos.reduce((s, a) => s + Number(a.bytes), 0) > MAX_BYTES_ZIP_EN_VIVO) return { tipo: "GRANDE" };
+
+  let copias = 1;
+  if (p.pedidoId && p.pedidoItemIndex !== null) {
+    const ped = await prisma.fotofficePedido.findFirst({ where: { id: p.pedidoId, workspaceId }, select: { items: true } });
+    const c = ped ? itemsGuardados(ped.items)[p.pedidoItemIndex]?.cantidad : undefined;
+    if (typeof c === "number" && Number.isFinite(c) && c > 0) copias = c;
+  }
+  const cliente = p.client?.businessName?.trim() || [p.client?.firstName, p.client?.lastName].filter(Boolean).join(" ") || "Cliente";
+  const sueltos = archivos.filter((a) => !esZip(a));
+  const rutas = new Map(
+    rutasDeArchivosSueltos({ numero: p.number, cliente, producto: p.product?.name ?? p.name, copias, archivos: sueltos }).map((r) => [r.id, r.ruta]),
+  );
+  const lista: ArchivoParaZip[] = archivos.map((a) => ({
+    nombre: rutas.get(a.id) ?? a.nombre,
+    fecha: a.createdAt,
+    abrir: () => flujoDeArchivo(a.key),
+  }));
+  await anotarDelLaboratorio(workspaceId, p.id, "DESCARGADO", ahora);
+  return { tipo: "ZIP", nombre: `Trabajo-${p.number}.zip`, flujo: zipEnFlujo(lista, undefined, { conCarpetas: true }) };
+}
+

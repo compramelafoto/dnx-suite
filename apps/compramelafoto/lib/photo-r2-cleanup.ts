@@ -3,6 +3,7 @@
  */
 
 import { deleteFromR2, listObjectsByPrefix, urlToR2Key } from "@/lib/r2-client";
+import { deleteKeysOrThrow } from "@/lib/r2-delete-strict";
 import {
   resolveOriginalR2KeyFromStored,
   resolvePreviewR2KeyFromPreviewUrl,
@@ -96,6 +97,19 @@ export async function deletePhotoR2Assets(photo: PhotoR2CleanupSource): Promise<
   if (photo.id != null && Number.isFinite(photo.id)) {
     await deletePhotoVariantPrefix(photo.id);
   }
+}
+
+/**
+ * Igual que `deletePhotoR2Assets`, pero falla si algún archivo no se pudo borrar. Va cuando
+ * después se borra la foto de la base o se pisan sus claves: así queda para reintentar.
+ */
+export async function deletePhotoR2AssetsOrThrow(photo: PhotoR2CleanupSource): Promise<void> {
+  const keys = collectPhotoR2KeysForDeletion(photo);
+  if (photo.id != null && Number.isFinite(photo.id)) {
+    const variants = await listObjectsByPrefix(`photo-variants/${photo.id}/`);
+    keys.push(...variants.map((obj) => obj.Key));
+  }
+  await deleteKeysOrThrow(keys, deleteFromR2);
 }
 
 export async function deletePhotoPublicPreviewAssets(

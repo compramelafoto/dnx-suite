@@ -4,11 +4,14 @@ import {
   CreateCollectionCommand,
   IndexFacesCommand,
   SearchFacesByImageCommand,
+  SearchFacesCommand,
   DeleteFacesCommand,
   ListFacesCommand,
   DetectFacesCommand,
 } from "@aws-sdk/client-rekognition";
+import { facesConfirmedGone, facesToDoubleCheck } from "@/lib/album-cleanup/purge-rules";
 import { prepareRekognitionImageBytes } from "./rekognition-image";
+import { normalizeFaceSearchLimits, type FaceSearchLimits } from "./face-search-limits";
 
 type FaceIndexResult = {
   rekognitionFaceId: string;
@@ -75,6 +78,8 @@ export async function ensureCollectionExists(): Promise<void> {
 export async function indexFaces(params: {
   imageBytes: Uint8Array;
   externalImageId?: string;
+  /** Tope de caras a guardar: Amazon se queda con las más grandes. Sin tope, guarda todas. */
+  maxFaces?: number;
 }): Promise<FaceIndexResult[]> {
   const rekognition = getRekognitionClient();
   const collectionId = getCollectionId();
@@ -88,6 +93,7 @@ export async function indexFaces(params: {
       Image: { Bytes: imageBytes },
       DetectionAttributes: [],
       QualityFilter: "AUTO",
+      ...(params.maxFaces ? { MaxFaces: params.maxFaces } : {}),
     })
   );
 
@@ -126,7 +132,11 @@ export async function detectFaceCount(imageBytes: Uint8Array): Promise<number> {
   return response.FaceDetails?.length ?? 0;
 }
 
-export async function searchFacesByImage(imageBytes: Uint8Array): Promise<FaceSearchMatch[]> {
+export async function searchFacesByImage(
+  imageBytes: Uint8Array,
+  limits?: Partial<FaceSearchLimits>
+): Promise<FaceSearchMatch[]> {
+  const { maxFaces, faceMatchThreshold } = normalizeFaceSearchLimits(limits);
   const rekognition = getRekognitionClient();
   const collectionId = getCollectionId();
   await ensureCollectionExists();
@@ -136,8 +146,8 @@ export async function searchFacesByImage(imageBytes: Uint8Array): Promise<FaceSe
     new SearchFacesByImageCommand({
       CollectionId: collectionId,
       Image: { Bytes: safeBytes },
-      FaceMatchThreshold: 70,
-      MaxFaces: 20,
+      FaceMatchThreshold: faceMatchThreshold,
+      MaxFaces: maxFaces,
     })
   );
 
@@ -151,6 +161,35 @@ export async function searchFacesByImage(imageBytes: Uint8Array): Promise<FaceSe
         similarity: match.Similarity ?? null,
       },
     ];
+  });
+}
+
+/**
+ * Busca en la colección las caras parecidas a una cara ya indexada (por ejemplo, la selfie
+ * guardada de un comprador). No devuelve la cara de entrada.
+ */
+export async function searchFacesByFaceId(
+  faceId: string,
+  limits?: Partial<FaceSearchLimits>
+): Promise<FaceSearchMatch[]> {
+  const { maxFaces, faceMatchThreshold } = normalizeFaceSearchLimits(limits);
+  const rekognition = getRekognitionClient();
+  const collectionId = getCollectionId();
+  await ensureCollectionExists();
+
+  const response = await rekognition.send(
+    new SearchFacesCommand({
+      CollectionId: collectionId,
+      FaceId: faceId,
+      FaceMatchThreshold: faceMatchThreshold,
+      MaxFaces: maxFaces,
+    })
+  );
+
+  return (response.FaceMatches || []).flatMap((match) => {
+    const face = match.Face;
+    if (!face?.FaceId) return [];
+    return [{ rekognitionFaceId: face.FaceId, similarity: match.Similarity ?? null }];
   });
 }
 
@@ -212,11 +251,39 @@ export async function listAllFaceIds(
   return ids;
 }
 
+/**
+ * De estas caras, las que ya no están en la colección. Si la consulta falla no se da
+ * ninguna por borrada: quedan pendientes para la próxima vez.
+ */
+async function facesMissingFromCollection(faceIds: readonly string[]): Promise<string[]> {
+  const existentes = new Set<string>();
+  let nextToken: string | undefined;
+  try {
+    do {
+      const res = await getRekognitionClient().send(
+        new ListFacesCommand({
+          CollectionId: getCollectionId(),
+          FaceIds: [...faceIds],
+          MaxResults: 1000,
+          NextToken: nextToken,
+        })
+      );
+      for (const f of res.Faces ?? []) if (f.FaceId) existentes.add(f.FaceId);
+      nextToken = res.NextToken;
+    } while (nextToken);
+  } catch (err) {
+    console.warn("[rekognition] no se pudo consultar si las caras existen:", err);
+    return [];
+  }
+  return faceIds.filter((id) => !existentes.has(id));
+}
+
 /** Tope que acepta Amazon por llamada a DeleteFaces. */
 const BORRADO_POR_LOTE = 1000;
 
 /**
- * Borra varias caras de una. Devuelve las que Amazon confirmó.
+ * Borra varias caras de una. Devuelve las que ya no están: las que Amazon confirmó y las
+ * que dice no tener.
  *
  * Importa quedarse con la lista confirmada y no suponer: si se pidió borrar mil y Amazon
  * borró novecientas, las cien restantes siguen facturándose.
@@ -236,7 +303,9 @@ export async function deleteFacesInBatches(
     const res = await rekognition.send(
       new DeleteFacesCommand({ CollectionId: collectionId, FaceIds: [...lote] })
     );
-    borradas.push(...(res.DeletedFaces ?? []));
+    borradas.push(...facesConfirmedGone(res));
+    const dudosas = facesToDoubleCheck(lote, res);
+    if (dudosas.length > 0) borradas.push(...(await facesMissingFromCollection(dudosas)));
     onBatch?.(borradas.length);
   }
 

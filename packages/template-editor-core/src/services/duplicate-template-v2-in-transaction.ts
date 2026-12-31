@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { forkVersionMetaJsonFromCatalog } from "../fork-template-v2-meta";
+import { forkVersionMetaJsonFromCatalog, stripSystemFlagsFromMeta } from "../fork-template-v2-meta";
 import { withoutServerOwnedMeta } from "../template-v2-version-lineage";
 
 type DuplicateSourceVersionShape = {
@@ -44,8 +44,11 @@ export async function duplicateTemplateV2InsideTransaction(tx: Record<string, an
     ? (sourceVersion.variableBindings as any[])
     : [];
 
-  // La copia es otra plantilla: no hereda de qué versión salió la original.
-  let metaPayload: Record<string, unknown> = withoutServerOwnedMeta(sourceVersion.metaJson);
+  // La copia es otra plantilla: no hereda de qué versión salió la original, y nunca es «sistema»
+  // (si heredara la marca, quedaría oculta en «Tus plantillas personalizadas»).
+  let metaPayload: Record<string, unknown> = stripSystemFlagsFromMeta(
+    withoutServerOwnedMeta(sourceVersion.metaJson)
+  );
 
   if (versionMetaStrategy === "fork_from_public_catalog") {
     const catalogId = opts.catalogTemplateIdForMeta ?? source.id;

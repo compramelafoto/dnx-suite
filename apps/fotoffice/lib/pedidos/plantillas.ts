@@ -71,6 +71,26 @@ Si ya la pagaste, no tengas en cuenta este mensaje. Cualquier duda, respondé es
 const CLAVE_RECORDATORIO = "RECORDATORIO_CUOTA" as const;
 
 /**
+ * Texto del aviso de una cuota VENCIDA sin pagar (Finanzas, etapa B). Sale con la plantilla
+ * automática del recordatorio (tiene que estar encendida) pero con este texto fijo: la plantilla
+ * editable habla de una cuota que «vence».
+ */
+export const RECORDATORIO_VENCIDA = {
+  asunto: "Cuota vencida[si:pedido_numero] de tu pedido N° [pedido_numero][/si]",
+  cuerpo: `Hola[si:nombre], [nombre][/si]:
+
+Te escribimos porque el [cuota_vence] venció la cuota[si:pedido_numero] de tu pedido N° [pedido_numero][/si] y todavía figura un saldo de [cuota_importe].
+
+Podés ver el detalle, los vencimientos y tus recibos acá:
+
+[pedido_enlace]
+
+Si ya la pagaste, respondé este correo así lo registramos[si:organizacion_whatsapp], o escribinos por WhatsApp al [organizacion_whatsapp][/si]. ¡Gracias!
+
+[firma]`,
+} as const;
+
+/**
  * Crea, una sola vez por organización, la plantilla automática del recordatorio de cuotas. Nace
  * encendida: lo que decide si sale es el interruptor de Configuración → Pedidos (que nace apagado
  * salvo en DNX). Idempotente como `asegurarPlantillaRecibo`.

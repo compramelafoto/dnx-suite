@@ -64,10 +64,10 @@ describe("Configuración → Presupuestos", () => {
   });
 
   it("aparece en los tres menús de Configuración, con Consultas o Presupuestos encendido", () => {
-    const nav = leer("components", "shell", "shell-nav.tsx");
+    const nav = leer("lib", "shell", "items-institucion.ts");
     const i = nav.indexOf('"/workspace/configuracion/presupuestos"');
-    expect(i).toBeGreaterThan(nav.indexOf("const institucion"));
-    expect(nav.lastIndexOf("...(ve(SERVICE_LEADS_MODULE_KEY) || ve(QUOTES_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("const institucion"));
+    expect(i).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
+    expect(nav.lastIndexOf("...(ve(SERVICE_LEADS_MODULE_KEY) || ve(QUOTES_MODULE_KEY)", i)).toBeGreaterThan(nav.indexOf("export function itemsInstitucion"));
     // `/workspace` monta el mismo `AdminShell` (y su `ShellNav`) que el resto del panel.
     expect(leer("app", "workspace", "layout.tsx")).toContain("<AdminShell");
     const config = leer("app", "workspace", "configuracion", "page.tsx");

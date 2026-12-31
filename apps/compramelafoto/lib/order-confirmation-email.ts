@@ -5,6 +5,7 @@
  * Con 2+ digitales: aviso de ZIP en preparación como opción secundaria.
  */
 
+import { formatCanjeAwareAmount, isCanjeOrder } from "@/lib/orders/canje-order-label";
 import { prisma } from "@/lib/prisma";
 import { queueEmail, getOrCreateTemplate } from "@/lib/email-queue";
 import { getOrderDownloadTokens } from "@/lib/download-tokens";
@@ -15,16 +16,39 @@ import {
 import { getAlbumOrderFulfillmentFromItems } from "@/lib/order-fulfillment";
 import { formatBuyerContactForPhotographer } from "@/lib/orders/resolve-album-order-buyer-contact";
 import { buildPreventaPackAccessEmailContent } from "@/lib/preventa-canjeable/pack-access-email-content";
+import { isPrintGiftFace } from "@/lib/album-packs/print-gift/print-gift-rules";
+import { leerRegla } from "@/lib/schools/quien-elige-las-fotos";
+
+/** ¿La preventa del álbum dice que elige el fotógrafo? (sin fila o con error: no). */
+async function eligeElFotografoEn(albumId: number | null): Promise<boolean> {
+  if (!albumId) return false;
+  try {
+    const fila = await prisma.schoolPhotoChooserSetting.findUnique({
+      where: { albumId },
+      select: { mode: true, familyDays: true },
+    });
+    return leerRegla(fila).mode === "PHOTOGRAPHER";
+  } catch (err) {
+    console.error("preventa-pack-access-email: no se pudo leer quién elige", { albumId, err });
+    return false;
+  }
+}
 import {
   parsePreventaPackSnapshotV1,
   type PreventaPackSnapshotV1,
 } from "@/lib/preventa-canjeable/preventa-pack-snapshot-v1";
+import { formatMoney } from "@/lib/international/money";
 
 const APP_URL =
   process.env.APP_URL ||
   (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "https://compramelafoto.com");
 
-/** Formatea un monto en pesos (ARS). La plataforma usa siempre pesos. */
+/** Total del pedido en su moneda. En pesos queda exactamente igual que antes. */
+function formatOrderTotal(stored: number, currency: string | null | undefined): string {
+  return currency && currency !== "ARS" ? formatMoney(stored, currency) : formatPesos(stored);
+}
+
+/** Formatea un monto en pesos (ARS). */
 function formatPesos(pesos: number): string {
   return new Intl.NumberFormat("es-AR", {
     style: "currency",
@@ -40,6 +64,12 @@ const MULTI_DIGITAL_ZIP_PENDING_TEXT =
 const MULTI_DIGITAL_ZIP_PENDING_HTML =
   "<p>Estamos preparando tu archivo ZIP con todas las fotos. Te enviaremos un segundo email automáticamente cuando la descarga esté lista.</p>";
 
+const GIFT_READY_TEXT =
+  "De regalo, en ese mismo enlace tenés en digital las fotos donde aparece tu hijo o hija. No hace falta crear una cuenta.";
+
+const GIFT_SEARCHING_TEXT =
+  "De regalo te sumamos en digital las fotos donde aparece tu hijo o hija. Las estamos buscando con la selfie que subiste: van a aparecer en ese mismo enlace y te avisamos por correo. No hace falta crear una cuenta.";
+
 /**
  * Encola el email de confirmación para un pedido de álbum ya pagado.
  * Incluye: a qué fotógrafo le compró, si tiene fotos impresas dónde se imprimen,
@@ -53,6 +83,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
       createdAt: true,
       buyerEmail: true,
       totalCents: true,
+      currency: true,
       status: true,
       albumId: true,
       album: {
@@ -79,6 +110,9 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
       items: {
         select: { productType: true },
       },
+      // Fotos de regalo («con cualquier impresa, todas donde aparece»): no son líneas del pedido.
+      addedPhotos: { where: { removedByClientAt: null }, select: { id: true } },
+      growingPackFace: { select: { albumPackId: true } },
     },
   });
 
@@ -97,6 +131,9 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
   const hasPrintItems = order.items.some((i) => i.productType === "PRINT");
   const digitalItemCount = order.items.filter((i) => i.productType === "DIGITAL").length;
   const hasDigitalItems = digitalItemCount > 0;
+  const giftCount = order.addedPhotos.length;
+  const waitingForGift = giftCount === 0 && isPrintGiftFace(order.growingPackFace);
+  const hasGift = giftCount > 0 || waitingForGift;
   let printInfo = "";
   if (hasPrintItems && order.album.selectedLab?.name) {
     printInfo = `Las fotos impresas se imprimen en: ${order.album.selectedLab.name}. El laboratorio o el fotógrafo te contactará para coordinar entrega o retiro.`;
@@ -111,7 +148,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
   const orderUrl = `${APP_URL}/cliente/pedidos`;
   const loginUrl = `${APP_URL}/cliente/login`;
   // totalCents en la BD está en pesos (la plataforma usa pesos siempre)
-  const total = formatPesos(order.totalCents);
+  const total = formatOrderTotal(order.totalCents, order.currency);
   const status = order.status === "PAID" ? "Pagado" : order.status;
 
   let downloadCenterUrl: string | null = null;
@@ -119,7 +156,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
   let downloadPendingSectionText = "";
   let downloadPendingSectionHtml = "";
 
-  if (hasDigitalItems) {
+  if (hasDigitalItems || hasGift) {
     const tokens = await getOrderDownloadTokens(order.id);
     const clientToken = tokens.find((t) => t.type === "CLIENT_DIGITAL" && !t.photoId);
     if (clientToken) {
@@ -128,7 +165,7 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
         orderCreatedAt: order.createdAt,
         context: "order_confirmation_email",
       });
-      if (rolloutActive) {
+      if (rolloutActive || hasGift) {
         downloadCenterUrl = buildDownloadCenterUrl(clientToken.token);
       } else if (digitalItemCount === 1) {
         legacyDownloadUrl = buildZipDownloadApiUrl(clientToken.token, APP_URL);
@@ -137,6 +174,11 @@ export async function queueOrderConfirmationEmail(orderId: number): Promise<void
     if (digitalItemCount >= 2) {
       downloadPendingSectionText = `\n${MULTI_DIGITAL_ZIP_PENDING_TEXT}\n\n`;
       downloadPendingSectionHtml = MULTI_DIGITAL_ZIP_PENDING_HTML;
+    }
+    if (hasGift && downloadCenterUrl) {
+      const giftText = waitingForGift ? GIFT_SEARCHING_TEXT : GIFT_READY_TEXT;
+      downloadPendingSectionText += `\n${giftText}\n\n`;
+      downloadPendingSectionHtml += `<p>${giftText}</p>`;
     }
   }
 
@@ -213,7 +255,7 @@ export async function queuePreventaPackAccessEmail(
       mpPaymentId: true,
       preCompraPaymentRef: true,
       preventaPackSnapshotJson: true,
-      album: { select: { title: true } },
+      album: { select: { id: true, title: true } },
     },
   });
 
@@ -258,6 +300,7 @@ export async function queuePreventaPackAccessEmail(
     recoverUrl: `${APP_URL}/cliente/recuperar-pack`,
     snapshot,
     packQuantity,
+    eligeElFotografo: await eligeElFotografoEn(order.album?.id ?? null),
   });
 
   await queueEmail({
@@ -335,8 +378,11 @@ export async function queuePhotographerOrderNotification(orderId: number): Promi
       buyerName: true,
       buyerPhone: true,
       totalCents: true,
+      currency: true,
       status: true,
       albumId: true,
+      origin: true,
+      checkoutPaymentSource: true,
       buyerUser: { select: { name: true, phone: true, whatsapp: true } },
       album: {
         select: {
@@ -365,8 +411,16 @@ export async function queuePhotographerOrderNotification(orderId: number): Promi
     order.items
   );
   const isMixed = kind === "MIXED";
-  const total = formatPesos(order.totalCents);
-  const pedidosUrl = `${APP_URL}/fotografo/pedidos`;
+  // Un canje sale en $0 (o sólo cobra extras): decirlo, para que no parezca un error.
+  const isCanje = isCanjeOrder(order);
+  const total = formatCanjeAwareAmount(
+    order,
+    order.totalCents,
+    formatOrderTotal(order.totalCents, order.currency)
+  );
+  const orderNoun = isCanje ? "canje" : "pedido";
+  // Abre la pantalla de pedidos con este pedido ya desplegado.
+  const pedidosUrl = `${APP_URL}/fotografo/pedidos?pedido=ALBUM_ORDER-${order.id}`;
   const exportPrintUrl = `${APP_URL}/api/fotografo/pedidos/${order.id}/export-print`;
 
   let bodyPrint = "";
@@ -392,8 +446,8 @@ export async function queuePhotographerOrderNotification(orderId: number): Promi
 
   await queueEmail({
     to: photographer.email,
-    subject: `Nuevo pedido #${order.id} en tu álbum - ${buyerLabel}`,
-    body: `Hola ${photographer.name || "fotógrafo/a"},\n\nTenés un nuevo pedido en tu álbum "${order.album.title}".\n\nDatos del cliente:\n${buyerContactLines}\n\nTotal: ${total}\nEstado: ${order.status === "PAID" ? "Pagado" : order.status}${bodyPrint}\n\nVer todos tus pedidos: ${pedidosUrl}\n\nSaludos,\nComprameLaFoto`,
+    subject: `Nuevo ${orderNoun} #${order.id} en tu álbum - ${buyerLabel}`,
+    body: `Hola ${photographer.name || "fotógrafo/a"},\n\nTenés un nuevo ${orderNoun} en tu álbum "${order.album.title}".\n\nDatos del cliente:\n${buyerContactLines}\n\nTotal: ${total}\nEstado: ${order.status === "PAID" ? "Pagado" : order.status}${bodyPrint}\n\nVer este pedido en tu panel: ${pedidosUrl}\n\nSaludos,\nComprameLaFoto`,
     htmlBody: "",
     templateId: template.id,
     templateData: {
@@ -405,6 +459,7 @@ export async function queuePhotographerOrderNotification(orderId: number): Promi
       buyerPhone: buyer.phone || "",
       buyerLabel,
       total,
+      isCanje,
       hasPrintItems,
       hasDigitalItems,
       isMixed,
@@ -440,7 +495,10 @@ export async function queuePhotographerPrintOrderNotification(printOrderId: numb
   const displayOrderId = Number.isFinite(linkedAlbumOrderId) ? (linkedAlbumOrderId as number) : order.id;
 
   const total = formatPesos(order.total);
-  const pedidosUrl = `${APP_URL}/fotografo/pedidos`;
+  // Los PrintOrder espejo no se listan en el panel: el enlace abre el pedido de álbum vinculado.
+  const pedidosUrl = Number.isFinite(linkedAlbumOrderId)
+    ? `${APP_URL}/fotografo/pedidos?pedido=ALBUM_ORDER-${linkedAlbumOrderId}`
+    : `${APP_URL}/fotografo/pedidos?pedido=PRINT_ORDER-${order.id}`;
   // Espejo de álbum: fileKey en ítems es `photo:{id}`; el ZIP correcto es export-print del Order de álbum.
   const exportUrl =
     linkedAlbumOrderId != null && Number.isFinite(linkedAlbumOrderId)
@@ -455,7 +513,7 @@ export async function queuePhotographerPrintOrderNotification(printOrderId: numb
   await queueEmail({
     to: order.photographer.email,
     subject: `Nuevo pedido de impresión #${displayOrderId}`,
-    body: `Hola ${order.photographer.name || "fotógrafo/a"},\n\nTenés un nuevo pedido de impresión.\n\nPedido: #${displayOrderId}\nCliente: ${order.customerName || "-"}\nEmail: ${order.customerEmail || "-"}\nWhatsApp / teléfono: ${order.customerPhone || "-"}\nItems: ${itemsCount}\nTotal: ${total}${extra}\n\nDescargar carpeta de impresión (tenés que estar logueado):\n${exportUrl}\n\nVer todos tus pedidos: ${pedidosUrl}\n\nSaludos,\nComprameLaFoto`,
+    body: `Hola ${order.photographer.name || "fotógrafo/a"},\n\nTenés un nuevo pedido de impresión.\n\nPedido: #${displayOrderId}\nCliente: ${order.customerName || "-"}\nEmail: ${order.customerEmail || "-"}\nWhatsApp / teléfono: ${order.customerPhone || "-"}\nItems: ${itemsCount}\nTotal: ${total}${extra}\n\nDescargar carpeta de impresión (tenés que estar logueado):\n${exportUrl}\n\nVer este pedido en tu panel: ${pedidosUrl}\n\nSaludos,\nComprameLaFoto`,
     htmlBody: "",
     idempotencyKey: `photographer_print_order_${order.id}`,
   });

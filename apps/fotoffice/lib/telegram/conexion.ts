@@ -26,7 +26,7 @@ export const MENSAJES_TELEGRAM = {
   webhook: "Guardamos el bot, pero Telegram no aceptó la dirección de avisos. Probá de nuevo en un rato.",
   sinClave: "No se pudo guardar el token: falta configurar la clave de cifrado del servidor.",
   sinConexion: "Primero conectá el bot.",
-  fallo: "No se pudo guardar. ¿Ya se aplicó el SQL del presupuesto automático?",
+  fallo: "No se pudo guardar. ¿Ya se aplicó el SQL de la cotización automática?",
 } as const;
 
 export type ConexionTelegram = {
@@ -40,6 +40,10 @@ export type ConexionTelegram = {
   linkCodeExpiresAt: Date | null;
   webhookSecretHash: string;
   linkedAt: Date | null;
+  /** Quien conectó el bot: la persona de FOTOFFICE dueña del chat de Telegram (Bandeja, §7.1). */
+  connectedByUserId: number | null;
+  /** Mandar por Telegram los chats de la Bandeja asignados a esa persona. */
+  bandejaActiva: boolean;
 };
 
 export type ResultadoTelegram = { ok: true } | { ok: false; error: string };
@@ -53,7 +57,7 @@ function registrar(donde: string, e: unknown): void {
 
 const SELECCION = {
   id: true, workspaceId: true, botId: true, botUsername: true, chatId: true, chatNombre: true,
-  linkCode: true, linkCodeExpiresAt: true, webhookSecretHash: true, linkedAt: true,
+  linkCode: true, linkCodeExpiresAt: true, webhookSecretHash: true, linkedAt: true, connectedByUserId: true, bandejaActiva: true,
 } as const;
 
 export async function leerConexionTelegram(workspaceId: string): Promise<ConexionTelegram | null> {
@@ -150,7 +154,9 @@ export async function nuevoCodigoTelegram(ctx: CtxConsultas, deps: DepsConexionT
   try {
     const r = await prisma.fotofficeTelegramConexion.updateMany({
       where: { workspaceId: ctx.workspaceId },
-      data: { linkCode: codigoDeVinculo(), linkCodeExpiresAt: new Date(ahora.getTime() + MINUTOS_CODIGO * 60_000) },
+      // Quien pide el código es quien va a vincular su celular: pasa a ser el dueño del chat de Telegram
+      // (le llegan los chats de la Bandeja asignados a él y responde con su usuario).
+      data: { linkCode: codigoDeVinculo(), linkCodeExpiresAt: new Date(ahora.getTime() + MINUTOS_CODIGO * 60_000), connectedByUserId: ctx.userId },
     });
     return r.count === 1 ? { ok: true } : no(MENSAJES_TELEGRAM.sinConexion);
   } catch (e) {
@@ -174,19 +180,55 @@ export async function desconectarTelegram(ctx: CtxConsultas, deps: DepsConexionT
   return { ok: true };
 }
 
-export type ResultadoVinculo = "VINCULADO" | "YA_VINCULADO" | "CODIGO_INVALIDO" | "NO_PRIVADO";
+export type ResultadoVinculo = "VINCULADO" | "YA_VINCULADO" | "CODIGO_INVALIDO" | "NO_PRIVADO" | "GRUPO_VINCULADO";
+
+/** Lo que `vincularChat` necesita de la base para vincular el grupo de un punto de recepción (inyectable en pruebas). */
+export type AlmacenGrupoPunto = {
+  /** El punto del workspace con ese código de vínculo (vigente o no: el vencimiento lo mira `vincularChat`). */
+  buscar: (workspaceId: string, codigo: string) => Promise<{ id: string; linkCodeExpiresAt: Date | null } | null>;
+  /** Guarda el grupo y borra el código (de un solo uso). `false` si otro lo usó antes. */
+  guardar: (puntoId: string, codigo: string, chatId: string, nombre: string | null) => Promise<boolean>;
+};
+
+const almacenGrupoReal: AlmacenGrupoPunto = {
+  buscar: (workspaceId, codigo) =>
+    prisma.fotofficePuntoRecepcion.findFirst({ where: { workspaceId, linkCode: codigo }, select: { id: true, linkCodeExpiresAt: true } }),
+  guardar: async (puntoId, codigo, chatId, nombre) => {
+    const r = await prisma.fotofficePuntoRecepcion.updateMany({
+      where: { id: puntoId, linkCode: codigo },
+      data: { telegramChatId: chatId, telegramChatNombre: nombre, linkCode: null, linkCodeExpiresAt: null },
+    });
+    return r.count === 1;
+  },
+};
 
 /**
  * `/start <código>` desde un chat privado: si el código es el de la conexión y no venció, ese chat
  * pasa a recibir los avisos y el código se borra (es de un solo uso). Un `/start` del chat que ya
  * está vinculado responde "ya vinculado" sin tocar nada.
+ *
+ * Desde un grupo, el código sólo sirve si es el de un punto de recepción del mismo workspace y no
+ * venció: el grupo queda como el chat de coordinación de ese punto ("GRUPO_VINCULADO"). Cualquier
+ * otro caso en un grupo responde "NO_PRIVADO" y no toca nada.
  */
 export async function vincularChat(
   conexion: ConexionTelegram,
   datos: { chatId: string; chatPrivado: boolean; codigo: string | null; nombre: string | null },
   ahora: Date,
+  deps: { grupo?: AlmacenGrupoPunto } = {},
 ): Promise<ResultadoVinculo> {
-  if (!datos.chatPrivado) return "NO_PRIVADO";
+  if (!datos.chatPrivado) {
+    if (!datos.codigo) return "NO_PRIVADO";
+    try {
+      const almacen = deps.grupo ?? almacenGrupoReal;
+      const punto = await almacen.buscar(conexion.workspaceId, datos.codigo);
+      if (!punto || !punto.linkCodeExpiresAt || punto.linkCodeExpiresAt.getTime() < ahora.getTime()) return "NO_PRIVADO";
+      return (await almacen.guardar(punto.id, datos.codigo, datos.chatId, datos.nombre)) ? "GRUPO_VINCULADO" : "NO_PRIVADO";
+    } catch (e) {
+      registrar("vincularChat(grupo)", e);
+      return "NO_PRIVADO";
+    }
+  }
   if (conexion.chatId === datos.chatId && !datos.codigo) return "YA_VINCULADO";
   if (!datos.codigo || !conexion.linkCode || datos.codigo !== conexion.linkCode) {
     return conexion.chatId === datos.chatId ? "YA_VINCULADO" : "CODIGO_INVALIDO";
@@ -208,12 +250,26 @@ export type EstadoTelegram = {
   /** Enlace para tocar "Iniciar", mientras el código siga vigente. */
   enlaceVinculo: string | null;
   codigo: string | null;
+  /** Se mandan por Telegram los chats de la Bandeja asignados a quien conectó el bot. */
+  bandejaActiva: boolean;
 };
+
+/** Prende o apaga los chats de la Bandeja por Telegram (§7.1 del diseño 2026-11-24). Pide `configurar`. */
+export async function cambiarBandejaTelegram(ctx: CtxConsultas, encendido: boolean): Promise<ResultadoTelegram> {
+  if (!puedeEnContexto(ctx, "configurar")) return no(MENSAJES_TELEGRAM.sinPermiso);
+  try {
+    const r = await prisma.fotofficeTelegramConexion.updateMany({ where: { workspaceId: ctx.workspaceId }, data: { bandejaActiva: encendido } });
+    return r.count === 1 ? { ok: true } : no(MENSAJES_TELEGRAM.sinConexion);
+  } catch (e) {
+    registrar("cambiarBandejaTelegram", e);
+    return no(MENSAJES_TELEGRAM.fallo);
+  }
+}
 
 /** Para la pantalla: nunca el token ni el secreto. */
 export async function estadoTelegram(workspaceId: string, ahora: Date = new Date()): Promise<EstadoTelegram> {
   const [c, tieneToken] = await Promise.all([leerConexionTelegram(workspaceId), hayTokenTelegram(workspaceId)]);
-  if (!c) return { conectado: false, tieneToken, botUsername: null, vinculado: false, chatNombre: null, enlaceVinculo: null, codigo: null };
+  if (!c) return { conectado: false, tieneToken, botUsername: null, vinculado: false, chatNombre: null, enlaceVinculo: null, codigo: null, bandejaActiva: false };
   const vigente = c.linkCode && c.linkCodeExpiresAt && c.linkCodeExpiresAt.getTime() > ahora.getTime() ? c.linkCode : null;
   return {
     conectado: true,
@@ -223,6 +279,7 @@ export async function estadoTelegram(workspaceId: string, ahora: Date = new Date
     chatNombre: c.chatNombre,
     enlaceVinculo: vigente ? enlaceDeVinculo(c.botUsername, vigente) : null,
     codigo: vigente,
+    bandejaActiva: c.bandejaActiva,
   };
 }
 

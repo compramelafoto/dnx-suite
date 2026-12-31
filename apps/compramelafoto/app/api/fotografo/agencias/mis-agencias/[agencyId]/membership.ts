@@ -5,7 +5,7 @@ import { requireAuth } from "@/lib/auth";
 /** Fotógrafo autenticado que es miembro ACTIVE de la agencia; si no, la respuesta de error lista para devolver. */
 export async function requireActiveAgencyMember(
   params: Promise<{ agencyId: string }>
-): Promise<{ res: NextResponse } | { agencyId: number; memberId: number }> {
+): Promise<{ res: NextResponse } | { agencyId: number; memberId: number; userId: number }> {
   const { error, user } = await requireAuth([Role.PHOTOGRAPHER, Role.LAB_PHOTOGRAPHER]);
   if (error || !user) return { res: NextResponse.json({ error: error || "No autorizado" }, { status: 401 }) };
   const id = Number((await params).agencyId);
@@ -17,5 +17,5 @@ export async function requireActiveAgencyMember(
   if (!member || member.status !== "ACTIVE") {
     return { res: NextResponse.json({ error: "No sos parte del equipo de esa agencia." }, { status: 404 }) };
   }
-  return { agencyId: id, memberId: member.id };
+  return { agencyId: id, memberId: member.id, userId: user.id };
 }

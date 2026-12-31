@@ -95,7 +95,7 @@ export async function POST(
     const maxMb = getAlbumPhotoMaxMb();
     if (size > maxBytes) {
       return NextResponse.json(
-        { error: `El archivo supera el límite de ${maxMb}MB.` },
+        { error: `La foto pesa más de ${maxMb} MB, el máximo permitido por foto. Exportala más liviana y volvé a subirla.` },
         { status: 400 }
       );
     }

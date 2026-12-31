@@ -33,10 +33,10 @@ type Tx = Prisma.TransactionClient;
 
 const ERROR_NO_EXISTE = "Esa recepción no existe.";
 const ERROR_PRODUCTO = "Ese producto no existe o está dado de baja.";
-const ERROR_CON_TALLES = "Ese producto tiene talles: cargalo desde Stock.";
-const ERROR_TALLE = "Ese código es de un talle: cargalo desde Stock.";
+const ERROR_CON_TALLES = "Ese producto tiene opciones: cargalo desde Stock.";
+const ERROR_TALLE = "Ese código es de una opción: cargalo desde Stock.";
 const ERROR_PRODUCTOS_CONFIRMAR = "Hay productos que ya no existen o están dados de baja: revisá las líneas.";
-const ERROR_TALLES_CONFIRMAR = "Hay productos con talles: cargalos desde Stock.";
+const ERROR_TALLES_CONFIRMAR = "Hay productos con opciones: cargalos desde Stock.";
 const ERROR_DESCONOCIDO = "Ese código no está en tu catálogo: dalo de alta.";
 
 function errorDeEstado(estado: string | null): string {

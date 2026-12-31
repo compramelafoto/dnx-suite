@@ -50,12 +50,30 @@ const MINIMO = 3;
 
 type Punto = { lat: number; lon: number };
 
+/**
+ * El punto que vuelve del servidor, si vuelve uno que se pueda leer.
+ *
+ * No se valida el rango: lo que vuelve es lo que esta misma pantalla mandó, y de las
+ * coordenadas que se guardan se ocupa el servidor con `validateCoordinates`. Acá sólo se
+ * descarta lo que no es un número, para no arrancar con un pin en la nada.
+ */
+function puntoQueVuelve(lat: string | undefined, lon: string | undefined): Punto | null {
+  if (!lat || !lon) return null;
+  const la = Number(lat);
+  const lo = Number(lon);
+  if (!Number.isFinite(la) || !Number.isFinite(lo)) return null;
+  return { lat: la, lon: lo };
+}
+
 export function UbicacionDelEvento({
   name,
   label,
   hint,
   required,
   clasesControl,
+  direccionInicial,
+  latitudInicial,
+  longitudInicial,
 }: {
   /** El `name` del campo de dirección. Es la clave del catálogo (`addressLine`). */
   name: string;
@@ -64,9 +82,27 @@ export function UbicacionDelEvento({
   required: boolean;
   /** Las mismas clases que el resto de los campos del formulario público. */
   clasesControl: string;
+  /**
+   * Lo que la persona había escrito y marcado, cuando el servidor rechazó el envío (ver
+   * `lib/coverages/lo-escrito.ts`).
+   *
+   * Con JavaScript, la dirección y el punto son de los pocos datos del formulario que ya
+   * sobrevivían al reset de React: los tres controles los maneja React (`value`), y de esos
+   * React sí mantiene el valor por defecto al día. Esto es para la otra vuelta, la que llega
+   * del servidor con la pantalla dibujada de nuevo: sin estos valores iniciales, la dirección
+   * escrita y el pin arrancarían vacíos aunque todo lo demás volviera completo.
+   *
+   * El mapa igual arranca cerrado: con un punto puesto, el botón dice «Ver y ajustar el punto
+   * en el mapa», y Leaflet se sigue descargando sólo si alguien lo abre.
+   */
+  direccionInicial?: string;
+  latitudInicial?: string;
+  longitudInicial?: string;
 }) {
-  const [direccion, setDireccion] = useState("");
-  const [punto, setPunto] = useState<Punto | null>(null);
+  const [direccion, setDireccion] = useState(direccionInicial ?? "");
+  const [punto, setPunto] = useState<Punto | null>(() =>
+    puntoQueVuelve(latitudInicial, longitudInicial),
+  );
   const [mapaAbierto, setMapaAbierto] = useState(false);
 
   const [sugerencias, setSugerencias] = useState<Lugar[]>([]);
@@ -77,8 +113,14 @@ export function UbicacionDelEvento({
   /** La dirección que Nominatim dice que hay en el punto actual. Se ofrece, no se aplica. */
   const [direccionDelPunto, setDireccionDelPunto] = useState<string | null>(null);
 
-  /** Lo último que se eligió o se leyó del mapa: no se vuelve a buscar solo. */
-  const yaResuelto = useRef<string | null>(null);
+  /**
+   * Lo último que se eligió o se leyó del mapa: no se vuelve a buscar solo.
+   *
+   * Arranca en la dirección que vuelve del servidor, por eso mismo: una dirección restaurada ya
+   * es una dirección resuelta, y sin esto el formulario se dibujaría de nuevo y, medio segundo
+   * después, la lista de sugerencias se abriría sola encima de los campos de abajo.
+   */
+  const yaResuelto = useRef<string | null>(direccionInicial?.trim() ?? null);
   const contenedor = useRef<HTMLDivElement>(null);
   const abortarBusqueda = useRef<AbortController | null>(null);
   const abortarReverso = useRef<AbortController | null>(null);

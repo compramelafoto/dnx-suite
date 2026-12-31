@@ -16,7 +16,7 @@ export async function SaludoEquipo({ momento }: { momento: Extract<Momento, "APE
   }
   if (!texto) return null;
   return (
-    <p className="fo-card border-l-4 border-l-[var(--fo-accent)] p-4 text-base" role="status">
+    <p className="fo-card border-l-4 border-l-[var(--fo-marca,var(--fo-accent))] p-4 text-base" role="status">
       {texto}
     </p>
   );

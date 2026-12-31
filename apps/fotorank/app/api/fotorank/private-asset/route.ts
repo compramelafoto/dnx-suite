@@ -22,8 +22,16 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "URL inválida o expirada." }, { status: 403 });
   }
 
+  /*
+   * Puede haber las dos sesiones a la vez: quien compite en una categoría y es
+   * jurado de otra tiene abierta la de participante y la de jurado en el mismo
+   * navegador. Antes, si había sesión de participante, la de jurado ni se
+   * miraba: el 12/12 una jurada de Santa Fe en Foco que compite en Profesional
+   * recibió 403 en cada foto de Amateur y el visor titilaba sin mostrar nada.
+   * Ahora se prueba cada sesión por su lado y alcanza con que una tenga permiso.
+   */
   const user = await getAuthUser();
-  const judge = user ? null : await getJudgeAuthUser();
+  const judge = await getJudgeAuthUser();
   if (!user && !judge) {
     return NextResponse.json({ error: "No autenticado." }, { status: 401 });
   }
@@ -67,16 +75,16 @@ export async function GET(req: Request) {
     } else if (member) {
       allowed = true; // org: preview + original con permiso de membresía activa
     }
-  } else if (judge) {
-    if (kind === "ORIGINAL") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    }
-    if (kind !== "JURY_PREVIEW" && kind !== "THUMBNAIL") {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    }
-    if (asset.entry.status !== "CONFIRMED" || asset.entry.withdrawnAt) {
-      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
-    }
+  }
+
+  // El jurado sólo ve vistas previas de obras vigentes de su categoría.
+  if (
+    !allowed &&
+    judge &&
+    (kind === "JURY_PREVIEW" || kind === "THUMBNAIL") &&
+    asset.entry.status === "CONFIRMED" &&
+    !asset.entry.withdrawnAt
+  ) {
     const assignment = await prisma.fotorankJudgeAssignment.findFirst({
       where: {
         contestId: asset.entry.contestId,

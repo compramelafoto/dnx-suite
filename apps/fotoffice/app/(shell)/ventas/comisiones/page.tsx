@@ -93,6 +93,9 @@ export default async function ComisionesPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="Mis comisiones" description="Lo que ganás por vender. Se suma cuando la venta queda cobrada entera." />
+        <Link href="/mi-cuenta" className="fo-btn fo-btn-secondary text-sm">
+          Ver mi cuenta: lo que se me debe y lo que ya me pagaron
+        </Link>
         {regla ? (
           <>
             <p className="text-sm">

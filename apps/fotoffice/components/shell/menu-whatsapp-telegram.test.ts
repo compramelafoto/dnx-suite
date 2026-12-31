@@ -1,15 +1,12 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { itemsInstitucion } from "@/lib/shell/items-institucion";
 
 /** El menú lleva a las configuraciones de WhatsApp y Telegram: antes sólo se llegaba escribiendo la dirección. */
-const nav = readFileSync(join(__dirname, "shell-nav.tsx"), "utf8");
-const bloque = (desde: string, hasta: string) => nav.slice(nav.indexOf(desde), nav.indexOf(hasta, nav.indexOf(desde)));
-
 describe("menú: WhatsApp y Telegram", () => {
   it("Configuración (dueño o admin) tiene WhatsApp y Telegram", () => {
-    const institucion = bloque("const institucion: Item[] = canManageWorkspaceSettings", "\n  ];\n");
-    expect(institucion).toContain('href: "/workspace/configuracion/whatsapp"');
-    expect(institucion).toContain('href: "/workspace/configuracion/telegram"');
+    // La sección Institución del menú sale de `itemsInstitucion` (lib/shell/items-institucion.ts).
+    const hrefs = itemsInstitucion({ puedeConfigurar: true, levels: {} }).map((i) => i.href);
+    expect(hrefs).toContain("/workspace/configuracion/whatsapp");
+    expect(hrefs).toContain("/workspace/configuracion/telegram");
   });
 });

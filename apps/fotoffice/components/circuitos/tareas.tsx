@@ -116,6 +116,7 @@ export function Tareas({
                   {[
                     t.vence ? `Vence ${fechaBA(t.vence)}` : null,
                     t.vencida && !hecha ? "Vencida" : null,
+                    t.noAplica && hecha ? "No aplica" : null,
                     t.suelta ? "Agregada a mano" : t.deEtapaAnterior ? `Quedó de ${t.etapa}` : null,
                     responsables ? `Responsable: ${t.responsableId !== null ? (nombreDe.get(t.responsableId) ?? "otra persona") : "sin asignar"}` : null,
                   ]

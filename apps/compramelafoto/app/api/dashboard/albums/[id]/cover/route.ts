@@ -3,6 +3,7 @@ import { getAuthUser } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import sharp from "sharp";
+import { medidasYaDerecha } from "@/lib/images/recortar-portada";
 import { readFromR2, uploadToR2, generateR2Key, urlToR2Key, deleteFromR2 } from "@/lib/r2-client";
 
 /**
@@ -114,10 +115,7 @@ export async function PATCH(
           : originalKeyRaw;
 
       const originalBuffer = await readFromR2(r2Key);
-      const image = sharp(originalBuffer).rotate();
-      const meta = await image.metadata();
-      const width = meta.width || 0;
-      const height = meta.height || 0;
+      const { width, height } = await medidasYaDerecha(originalBuffer);
       if (width > 0 && height > 0) {
         const cropLeft = Math.max(0, Math.round((Number(cropArea.x) || 0) * width / 100));
         const cropTop = Math.max(0, Math.round((Number(cropArea.y) || 0) * height / 100));

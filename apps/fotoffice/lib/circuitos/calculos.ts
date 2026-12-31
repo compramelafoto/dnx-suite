@@ -76,3 +76,18 @@ export function validarMovimiento(opts: {
   }
   return { ok: true };
 }
+
+/**
+ * Quién queda a cargo al entrar a una etapa: la persona de la etapa; si no hay o ya no es del
+ * equipo, el responsable base del registro (el del proyecto); si tampoco, el que estaba.
+ */
+export function responsableAlEntrar(a: {
+  deEtapa: number | null;
+  base: number | null;
+  actual: number | null;
+  esDelEquipo: (userId: number) => boolean;
+}): number | null {
+  if (a.deEtapa !== null && a.esDelEquipo(a.deEtapa)) return a.deEtapa;
+  if (a.base !== null && a.esDelEquipo(a.base)) return a.base;
+  return a.actual;
+}

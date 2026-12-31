@@ -1,5 +1,5 @@
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { buildTrackingLinkEmail } from "./emails";
@@ -29,8 +29,10 @@ import { transitionNeedsCoordinator } from "./access-policy";
  * borrado.
  */
 
+const RAIZ = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
 const PANEL = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), "..", "..", "app", "(shell)", "coberturas", "[id]", "evaluacion-panel.tsx"),
+  join(RAIZ, "app", "(shell)", "coberturas", "[id]", "evaluacion-panel.tsx"),
   "utf8",
 );
 
@@ -193,5 +195,136 @@ describe("si el correo del enlace falla, se puede reenviar", () => {
     const reenvio = accion.slice(accion.indexOf("export async function resendTrackingLinkAction"));
     const cuerpo = reenvio.slice(0, reenvio.indexOf("\n}\n"));
     expect(cuerpo.indexOf("$transaction")).toBeLessThan(cuerpo.indexOf("sendAndLogEmail"));
+  });
+});
+
+/**
+ * El cuarto callejón, el que este test NO agarró: la salida muda.
+ *
+ * **Por qué no lo agarró.** Dos razones, y las dos son de diseño del test, no de descuido:
+ *
+ * 1. **Su universo era el panel.** Lee un solo archivo —`evaluacion-panel.tsx`— y pregunta por los
+ *    estados de la SOLICITUD. El portal del voluntario, que es donde caen los dos enlaces que
+ *    viajan por correo, no entraba en el barrido. Es el mismo error que `aislamiento.test.ts` ya
+ *    había cometido y documentado: empezó mirando sólo `repository.ts` y se quedó una etapa
+ *    entera corto.
+ * 2. **Su definición de callejón era "estado sin transición ofrecida".** El defecto del enlace no
+ *    era eso. La pantalla hacía `redirect("/portal")`, que formalmente ES una salida: la persona
+ *    termina en algún lado. Lo que faltaba era la explicación. Un voluntario que abre el enlace
+ *    del correo y aterriza en una pantalla genérica no tiene ningún camino hacia adelante —no
+ *    sabe si el enlace está roto, si llegó tarde o si el sistema se equivocó— y eso es un
+ *    callejón igual, aunque la dirección haya cambiado.
+ *
+ * **Qué agrega.** Ninguna pantalla del portal de coberturas puede salir en silencio: nada de
+ * `redirect` sin declarar qué le explica a la persona, la pantalla de "no podés ver esto" tiene
+ * que decir el motivo y ofrecer al menos un camino, y las acciones tienen que decir lo mismo que
+ * la pantalla. Se verifica sobre el fuente por el mismo motivo que el resto de este archivo: las
+ * reglas puras ya estaban verdes mientras la pantalla dejaba a la gente trabada.
+ */
+describe("ninguna pantalla del portal de coberturas sale en silencio", () => {
+  function pantallasDelPortal(): { archivo: string; fuente: string }[] {
+    const salida: { archivo: string; fuente: string }[] = [];
+    const recorrer = (dir: string) => {
+      for (const entrada of readdirSync(dir, { withFileTypes: true })) {
+        const ruta = join(dir, entrada.name);
+        if (entrada.isDirectory()) {
+          recorrer(ruta);
+          continue;
+        }
+        if (!/\.tsx?$/.test(entrada.name)) continue;
+        if (/\.test\.tsx?$/.test(entrada.name)) continue;
+        salida.push({ archivo: relative(RAIZ, ruta), fuente: readFileSync(ruta, "utf8") });
+      }
+    };
+    recorrer(join(RAIZ, "app", "portal", "coberturas"));
+    return salida;
+  }
+
+  /** Las pantallas que se abren con un id del enlace: las dos que se mandan por correo. */
+  const PANTALLAS_DE_ENLACE = [
+    join("app", "portal", "coberturas", "[callId]", "page.tsx"),
+    join("app", "portal", "coberturas", "asignacion", "[id]", "page.tsx"),
+  ];
+
+  const pantallas = pantallasDelPortal();
+
+  it("el barrido encuentra las pantallas (si no, estaría pasando de gusto)", () => {
+    expect(pantallas.length).toBeGreaterThanOrEqual(4);
+    for (const esperada of PANTALLAS_DE_ENLACE) {
+      expect(
+        pantallas.some((p) => p.archivo === esperada),
+        `no se encontró ${esperada}`,
+      ).toBe(true);
+    }
+  });
+
+  /**
+   * Un `redirect` en estas pantallas es una salida muda, salvo que se declare qué la justifica.
+   *
+   * La declaración va pegada arriba, con un comentario `// callejón: …`, igual que las excepciones
+   * de `aislamiento.test.ts`: hay que escribirla a propósito y se lee al lado del código. Lo que
+   * no se puede es volver a poner un `redirect("/portal")` a secas.
+   *
+   * Se sube por el bloque de comentarios que precede a la línea —una explicación honesta ocupa
+   * varios renglones— y se corta en cuanto aparece código, así la declaración de un redirect no
+   * puede cubrir a otro que esté más abajo.
+   */
+  it("ningún redirect sin declarar qué le explica a la persona", () => {
+    const declaradaArribaDe = (lineas: string[], linea: number): boolean => {
+      for (let i = linea - 1; i >= 0; i--) {
+        const texto = (lineas[i] ?? "").trim();
+        if (/callejón:/.test(texto)) return true;
+        if (texto === "" || texto.startsWith("//")) continue;
+        return false;
+      }
+      return false;
+    };
+
+    const mudos: string[] = [];
+    for (const { archivo, fuente } of pantallas) {
+      const lineas = fuente.split("\n");
+      lineas.forEach((linea, i) => {
+        const limpia = linea.trim();
+        if (!/\bredirect\s*\(/.test(limpia)) return;
+        if (limpia.startsWith("//") || limpia.startsWith("*")) return;
+        if (!declaradaArribaDe(lineas, i)) mudos.push(`${archivo}:${i + 1} — ${limpia}`);
+      });
+    }
+    expect(mudos).toEqual([]);
+  });
+
+  it("las dos pantallas del correo explican el motivo en vez de mandar a otro lado", () => {
+    for (const esperada of PANTALLAS_DE_ENLACE) {
+      const pantalla = pantallas.find((p) => p.archivo === esperada);
+      expect(pantalla, esperada).toBeDefined();
+      // El motivo lo calcula `acceso-por-enlace.ts` y lo dibuja `SinAccesoAlEnlace`. Si alguien
+      // vuelve a resolver la institución desde la persona, esto es lo primero que desaparece.
+      expect(pantalla!.fuente, esperada).toContain("SinAccesoAlEnlace");
+      expect(pantalla!.fuente, esperada).toContain("SIN_ACCESO");
+    }
+  });
+
+  it("la pantalla de «no podés ver esto» ofrece un camino y no sólo una disculpa", () => {
+    const sinAcceso = readFileSync(
+      join(RAIZ, "components", "coberturas", "sin-acceso-al-enlace.tsx"),
+      "utf8",
+    );
+    expect(sinAcceso).toMatch(/href=/);
+    expect(sinAcceso).toContain("motivo.titulo");
+    expect(sinAcceso).toContain("motivo.detalle");
+  });
+
+  /**
+   * Y las dos acciones dicen lo mismo que la pantalla.
+   *
+   * Es la otra mitad del callejón: la pantalla podía mostrar la convocatoria y el botón devolver
+   * «No encontramos esa convocatoria.» —porque la acción resolvía la institución desde la persona
+   * y no desde el `callId`—. Quien lo leía concluía que el sistema está roto.
+   */
+  it("las acciones del portal devuelven el motivo, no un mensaje genérico", () => {
+    const acciones = readFileSync(join(RAIZ, "app", "actions", "coverage-portal.ts"), "utf8");
+    expect(acciones).toContain("resolverEnlaceDeConvocatoria");
+    expect(acciones).toContain("resolverEnlaceDeInvitacion");
+    expect(acciones.match(/enlace\.motivo\.detalle/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
   });
 });

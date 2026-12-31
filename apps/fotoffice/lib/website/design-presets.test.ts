@@ -40,6 +40,7 @@ describe("parseWebsiteDesignPresets", () => {
       typographyPreset: "editorial",
       buttonPreset: "pill",
       animationPreset: "dynamic",
+      decorationPreset: "doodles",
       footerPreset: "simple",
       menuLayout: "drawer",
       menuSide: "left",
@@ -91,18 +92,30 @@ describe("footerPreset", () => {
 });
 
 describe("loginButtonText", () => {
-  it("sin texto elegido dice Ingresar", () => {
-    expect(loginButtonText(DEFAULT_DESIGN_PRESETS)).toBe("Ingresar");
-    expect(loginButtonText({ loginButtonLabel: "" })).toBe("Ingresar");
-    expect(loginButtonText({ loginButtonLabel: "   " })).toBe("Ingresar");
+  it("sin texto elegido dice Iniciar sesión", () => {
+    expect(loginButtonText(DEFAULT_DESIGN_PRESETS)).toBe("Iniciar sesión");
+    expect(loginButtonText({ loginButtonLabel: "" })).toBe("Iniciar sesión");
+    expect(loginButtonText({ loginButtonLabel: "   " })).toBe("Iniciar sesión");
   });
 
-  it('el viejo "Iniciar sesión" que quedó guardado por defecto pasa a Ingresar', () => {
-    expect(loginButtonText({ loginButtonLabel: "Iniciar sesión" })).toBe("Ingresar");
+  it("los textos por defecto de antes (Ingresar, con espacio duro) dicen Iniciar sesión", () => {
+    expect(loginButtonText({ loginButtonLabel: "Iniciar sesión" })).toBe("Iniciar sesión");
+    expect(loginButtonText({ loginButtonLabel: "Ingresar" })).toBe("Iniciar sesión");
+    expect(loginButtonText({ loginButtonLabel: "Iniciar\u00a0sesión" })).toBe("Iniciar sesión");
   });
 
   it("un texto propio se respeta", () => {
     expect(loginButtonText({ loginButtonLabel: " Entrar " })).toBe("Entrar");
     expect(loginButtonText({ loginButtonLabel: "Soy socio" })).toBe("Soy socio");
+  });
+});
+
+describe("Adornos dibujados a mano", () => {
+  it("un sitio guardado sin el campo queda sin adornos", () => {
+    expect(parseWebsiteDesignPresets({ headerPreset: "centered" }).decorationPreset).toBe("none");
+  });
+  it("respeta los dibujos a mano y descarta valores desconocidos", () => {
+    expect(parseWebsiteDesignPresets({ decorationPreset: "doodles" }).decorationPreset).toBe("doodles");
+    expect(parseWebsiteDesignPresets({ decorationPreset: "brillos" }).decorationPreset).toBe("none");
   });
 });

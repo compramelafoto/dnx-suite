@@ -12,6 +12,7 @@ import {
 } from "@/lib/mercadopago/reverse-album-order-mercado-pago";
 import { syncPreCompraOrderFromMercadoPagoPayment } from "@/lib/mercadopago/reverse-precompra-order-mercado-pago";
 import { registerAuditEvent } from "@/lib/antifraud/audit";
+import { intlAlbumOrderAccessToken } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 
 function mpStatusToReversalReason(st: PaymentStatus): AlbumOrderMpReversalAuditReason {
   if (st === "refunded") return "REFUNDED";
@@ -101,7 +102,11 @@ export async function reconcileMercadoPagoPaidAndPreCompra(opts: {
     }
 
     let accessTokenOverride: string | undefined;
-    if (order.album?.userId) {
+    // CLF internacional: el pago se hizo con la aplicación propia del fotógrafo (sin respaldo con la de DNX).
+    const intl = await intlAlbumOrderAccessToken(order.id);
+    if (intl.intl) {
+      accessTokenOverride = intl.token;
+    } else if (order.album?.userId) {
       const photographer = await prisma.user.findUnique({
         where: { id: order.album.userId },
         select: { mpAccessToken: true },
@@ -111,10 +116,15 @@ export async function reconcileMercadoPagoPaidAndPreCompra(opts: {
 
     try {
       let pay;
-      try {
+      if (intl.intl) {
+        if (!accessTokenOverride) throw new Error("intl_sin_clave_propia");
         pay = await getPaymentById(String(order.mpPaymentId), { accessTokenOverride });
-      } catch {
-        pay = await getPaymentById(String(order.mpPaymentId), {});
+      } else {
+        try {
+          pay = await getPaymentById(String(order.mpPaymentId), { accessTokenOverride });
+        } catch {
+          pay = await getPaymentById(String(order.mpPaymentId), {});
+        }
       }
 
       if (pay.status === "approved") continue;

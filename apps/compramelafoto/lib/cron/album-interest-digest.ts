@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import { sendEmail } from "@/emails/send";
 import { buildAlbumInterestDigest } from "@/emails/templates/album-interest";
 import { getAlbumsReadiness } from "@/lib/analysis/album-analysis-readiness";
+import { marcarInteresadosQueCompraron } from "@/lib/claude-reminders/interesados-servicio";
 
 type RunOptions = {
   dryRun?: boolean;
@@ -71,6 +72,15 @@ export async function runAlbumInterestDigest(options: RunOptions = {}): Promise<
   const batchLimit = options.batchLimit ?? 200;
   const now = new Date();
   const appUrl = process.env.APP_URL || "http://localhost:3000";
+
+  // Quien ya compró no tiene que seguir recibiendo «comprá tus fotos».
+  if (!dryRun) {
+    try {
+      await marcarInteresadosQueCompraron(prisma as never);
+    } catch (err) {
+      console.error("[cron:album-interest] no se pudo marcar a los que compraron", err);
+    }
+  }
 
   const interests = await prisma.albumInterest.findMany({
     where: {

@@ -31,6 +31,10 @@ describe("decideCustomDomainRoute", () => {
     expect(decide("/w/otra")).toEqual({ kind: "redirect", url: `${ORIGIN}/w/otra` });
   });
 
+  it("el probador de cuadros se abre en FOTOFFICE, desde donde se suben las fotos", () => {
+    expect(decide("/probador-de-cuadros")).toEqual({ kind: "redirect", url: `${ORIGIN}/w/sfpr/probador-de-cuadros` });
+  });
+
   it("las reservas se abren en FOTOFFICE, donde se reconoce al socio", () => {
     expect(decide("/reservas")).toEqual({ kind: "redirect", url: `${ORIGIN}/w/sfpr/reservas` });
     expect(decide("/reservas/abc", "?fecha=2026-10-05")).toEqual({
@@ -77,9 +81,13 @@ describe("formulario insertable en el dominio propio", () => {
 });
 
 describe("enlaces personales de módulos (galería, contrato, presupuesto)", () => {
-  it("/galeria/<token> en el dominio propio se sirve internamente bajo /w/<slug> (sin redirigir a FOTOFFICE)", () => {
-    expect(decide("/galeria/abc123")).toEqual({ kind: "rewrite", pathname: "/w/sfpr/galeria/abc123" });
+  it("/contrato/<token> en el dominio propio se sirve internamente bajo /w/<slug> (sin redirigir a FOTOFFICE)", () => {
     expect(decide("/contrato/abc123")).toEqual({ kind: "rewrite", pathname: "/w/sfpr/contrato/abc123" });
+  });
+  it("/galeria/<token> se dibuja en la ruta interna sin el marco del sitio", () => {
+    expect(decide("/galeria/AbC123")).toEqual({ kind: "rewrite", pathname: "/galeria-cliente/sfpr/AbC123" });
+    expect(decide("/galeria/AbC123/descargas")).toEqual({ kind: "rewrite", pathname: "/galeria-cliente/sfpr/AbC123/descargas" });
+    expect(decide("/galeria/AbC123/imprimir")).toEqual({ kind: "rewrite", pathname: "/galeria-cliente/sfpr/AbC123/imprimir" });
   });
   it("el enlace con /w/<slug> se limpia con un salto,", () => {
     expect(decide("/w/sfpr/galeria/abc123")).toEqual({ kind: "redirect", url: "/galeria/abc123" });

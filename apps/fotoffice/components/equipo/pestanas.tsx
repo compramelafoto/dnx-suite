@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 
 const PESTANAS = [
   { href: "/equipo", label: "Jornadas", exacto: false },
+  { href: "/equipo/cuentas", label: "Cuentas", exacto: false },
   { href: "/equipo/mensajes", label: "Mensajes", exacto: false },
+  { href: "/equipo/mi-dia", label: "Mi día", exacto: false },
   { href: "/equipo/configuracion", label: "Configuración", exacto: false },
 ] as const;
 
@@ -14,7 +16,7 @@ export function PestanasEquipo() {
   const path = usePathname() ?? "";
   const activa = (href: string) =>
     href === "/equipo"
-      ? path === "/equipo" || (path.startsWith("/equipo/") && !path.startsWith("/equipo/mensajes") && !path.startsWith("/equipo/configuracion"))
+      ? path === "/equipo" || (path.startsWith("/equipo/") && !path.startsWith("/equipo/mensajes") && !path.startsWith("/equipo/configuracion") && !path.startsWith("/equipo/cuentas") && !path.startsWith("/equipo/mi-dia"))
       : path === href || path.startsWith(`${href}/`);
   return (
     <nav aria-label="Equipo" className="flex flex-wrap gap-2">

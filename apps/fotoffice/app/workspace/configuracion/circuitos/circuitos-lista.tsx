@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import { Copy, Plus, Star } from "lucide-react";
 import type { CircuitoConfig } from "@/lib/circuitos/configuracion";
+import { GRUPOS as GRUPOS_PROYECTOS, GRUPO_INFO } from "@/lib/proyectos/grupos-puro";
 import {
   activarCircuitoAction,
+  cambiarGrupoCircuitoAction,
   clonarCircuitoAction,
   crearCircuitoAction,
   marcarPredeterminadoAction,
@@ -36,6 +38,8 @@ async function despachar(prev: EstadoCircuitos, fd: FormData): Promise<EstadoCir
       return activarCircuitoAction(prev, fd);
     case "predeterminado":
       return marcarPredeterminadoAction(prev, fd);
+    case "grupo":
+      return cambiarGrupoCircuitoAction(prev, fd);
     default:
       return { error: "Los datos no son válidos." };
   }
@@ -123,6 +127,29 @@ function Fila({ c, elegido }: { c: CircuitoConfig; elegido: boolean }) {
           <button type="submit" name="_accion" value="clonar" className="fo-btn fo-btn-primary text-xs" disabled={pendiente}>
             Copiar circuito
           </button>
+        </form>
+      ) : null}
+      {c.kind === "TRABAJO" ? (
+        <form action={enviar} className="flex flex-wrap items-center gap-2 text-xs">
+          <input type="hidden" name="id" value={c.id} />
+          <input type="hidden" name="_accion" value="grupo" />
+          <label htmlFor={`grupo-${c.id}`} className="text-[var(--fo-muted)]">
+            Se ve en la pestaña
+          </label>
+          <select
+            id={`grupo-${c.id}`}
+            name="grupo"
+            defaultValue={c.grupo}
+            className="fo-input w-auto py-1 text-xs"
+            disabled={pendiente}
+            onChange={(ev) => ev.currentTarget.form?.requestSubmit()}
+          >
+            {GRUPOS_PROYECTOS.map((g) => (
+              <option key={g} value={g}>
+                {GRUPO_INFO[g].titulo}
+              </option>
+            ))}
+          </select>
         </form>
       ) : null}
       <p className="text-xs text-[var(--fo-muted)]">

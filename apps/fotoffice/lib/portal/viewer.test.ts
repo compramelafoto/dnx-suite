@@ -15,8 +15,14 @@ const socio = {
 };
 const alumno = { fullName: "Ana Paz", workspace: { id: "ws-1", name: "SFPR" } };
 
-function deps(s: unknown, a: unknown): ViewerDeps {
-  return { cargarSocio: vi.fn().mockResolvedValue(s), cargarAlumno: vi.fn().mockResolvedValue(a) };
+const estudianteDocente = { fullName: "Lola Gómez", workspace: { id: "ws-doc", name: "Prof. Ana" } };
+
+function deps(s: unknown, a: unknown, e: unknown = null): ViewerDeps {
+  return {
+    cargarSocio: vi.fn().mockResolvedValue(s),
+    cargarAlumno: vi.fn().mockResolvedValue(a),
+    cargarEstudianteDocente: vi.fn().mockResolvedValue(e),
+  };
 }
 
 describe("quién mira el portal", () => {
@@ -37,5 +43,26 @@ describe("quién mira el portal", () => {
 
   it("sin nada, no entra", async () => {
     expect(await resolvePortalViewer(7, deps(null, null))).toBeNull();
+  });
+
+  it("con socio y estudiante docente gana el socio", async () => {
+    const d = deps(socio, null, estudianteDocente);
+    expect(await resolvePortalViewer(7, d)).toEqual({ kind: "MEMBER", context: socio });
+    expect(d.cargarEstudianteDocente).not.toHaveBeenCalled();
+  });
+
+  it("con cursos y estudiante docente gana el alumno de cursos", async () => {
+    const d = deps(null, alumno, estudianteDocente);
+    expect((await resolvePortalViewer(7, d))?.kind).toBe("STUDENT");
+    expect(d.cargarEstudianteDocente).not.toHaveBeenCalled();
+  });
+
+  it("sólo estudiante docente es ESTUDIANTE_DOCENTE, con el espacio de su docente", async () => {
+    expect(await resolvePortalViewer(7, deps(null, null, estudianteDocente))).toEqual({
+      kind: "ESTUDIANTE_DOCENTE",
+      userId: 7,
+      fullName: "Lola Gómez",
+      workspace: { id: "ws-doc", name: "Prof. Ana" },
+    });
   });
 });

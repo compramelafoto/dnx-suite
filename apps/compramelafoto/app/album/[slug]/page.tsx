@@ -9,11 +9,15 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { debeEmpezarPorLosProductos } from "@/lib/compra-directa/empezar-por-productos";
+import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { albumPermiteSubirFoto } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
+import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filter-public-album-photos";
@@ -37,6 +41,8 @@ import PhotographerFooter from "@/components/photographer/PhotographerFooter";
 import { ClfAlbumPartnerWelcome } from "@/components/partners/ClfAlbumPartnerWelcome";
 import PreventaPage from "@/app/album/[slug]/preventa/PreventaPage";
 import AlbumNotifyForm from "./AlbumNotifyForm";
+import RegistroFiesta from "@/components/fiesta-gratis/RegistroFiesta";
+import { albumRegalaFotosAInvitados } from "@/lib/fiesta-gratis/album";
 import {
   albumHasPublicReadyVideos,
   listPublicReadyVideosForAlbum,
@@ -54,6 +60,8 @@ import {
   toClfAlbumWelcomePublicPayload,
 } from "@/lib/public/partners-album-welcome";
 import type { ClfAlbumWelcomePublicPayload } from "@/lib/public/partners-album-welcome-shared";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { buildIntlGalleryPricing } from "@/lib/international/intl-gallery";
 
 async function resolveClfAlbumWelcomePayload(input: {
   albumId: number;
@@ -148,9 +156,11 @@ const selectAlbumBase = {
   albumProfitMarginPercent: true,
   pickupBy: true,
   digitalPhotoPriceCents: true,
+  currency: true,
   digitalDiscount5Plus: true,
   digitalDiscount10Plus: true,
   digitalDiscount20Plus: true,
+  digitalDiscount30Plus: true,
   includeDigitalWithPrint: true,
   digitalWithPrintDiscountPercent: true,
   termsAcceptedAt: true,
@@ -177,6 +187,7 @@ const selectAlbumBase = {
       packType: true,
       availabilityPhase: true,
       isActive: true,
+      keepsAddingPhotos: true,
       components: albumPackComponentsInclude,
     },
     orderBy: [{ createdAt: Prisma.SortOrder.desc }],
@@ -224,9 +235,10 @@ const selectForExtensionFallback = (err: any) => {
 
 /**
  * Cuando ya hay galería y el catálogo de preventa sigue activo: no bloqueamos la vista;
- * recordamos canje para quien ya compró. Compras nuevas siguen en la UI de galería (ClientAlbumView).
+ * recordamos canje para quien ya compró y damos acceso a la compra de packs: con fotos subidas,
+ * el catálogo trae los packs vigentes (sin fase o POST_UPLOAD), que se compran en `/album/[slug]/preventa`.
  */
-function PreventaRedemptionBanner() {
+function PreventaRedemptionBanner({ buyHref }: { buyHref: string | null }) {
   return (
     <section
       className="w-full bg-[#fffbf7] border-b border-[#c27b3d]/20"
@@ -235,14 +247,26 @@ function PreventaRedemptionBanner() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <p className="text-sm sm:text-base font-semibold text-[#1a1a1a] leading-snug">
-          ¿Compraste preventa? Ingresá para canjear tu pack
+          {buyHref
+            ? "Los packs siguen a la venta. ¿Ya compraste? Ingresá para canjear tu pack"
+            : "¿Compraste preventa? Ingresá para canjear tu pack"}
         </p>
+        <div className="flex flex-col sm:flex-row gap-2 shrink-0">
+        {buyHref ? (
+          <Link
+            href={buyHref}
+            className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#1a1a1a] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-black transition-colors"
+          >
+            Comprar pack
+          </Link>
+        ) : null}
         <Link
           href="/cliente/recuperar-pack"
           className="inline-flex shrink-0 items-center justify-center rounded-full bg-[#c27b3d] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-[#b26f36] transition-colors"
         >
           Ingresar / recuperar acceso
         </Link>
+        </div>
       </div>
     </section>
   );
@@ -326,10 +350,42 @@ export default async function AlbumPublicPage({
     );
   }
 
+  const isOwner = authUser?.id === album.userId;
+  const isAdmin = authUser?.role === Role.ADMIN;
+
+  // Álbum oculto por el fotógrafo: antes de mirar preventa o el aviso "pronto",
+  // para que un álbum despublicado no siga vendiendo ni juntando datos.
+  if (album.isHidden === true && !isOwner && !isAdmin) {
+    return <HiddenAlbumNotice albumRef={album.publicSlug || album.id} />;
+  }
+
+  // Fiesta con fotos gratis: el QR siempre lleva al registro con selfie, haya o no fotos subidas.
+  // El enlace del correo (`?fotos=1&t=…`) sigue de largo hacia las fotos.
+  if (
+    ((!isOwner && !isAdmin) || simulateClientView) &&
+    resolvedSearchParams.fotos !== "1" &&
+    (await albumRegalaFotosAInvitados(album.id))
+  ) {
+    return (
+      <RegistroFiesta
+        albumId={album.id}
+        titulo={album.title}
+        portadaUrl={resolveAlbumStandaloneCoverUrl({
+          id: album.id,
+          coverPhotoId: album.coverPhotoId ?? null,
+          coverThumbnailKey: album.coverThumbnailKey ?? null,
+        })}
+        fotografo={album.user?.name ?? null}
+      />
+    );
+  }
+
   // Fotos publicadas en DB (no removidas) — mismo criterio que usa el listado en galería.
   const hasPhotos = album.photos.length > 0;
   // AlbumPack legacy (galería / selección): filtra por fase ALWAYS | PRE_UPLOAD | POST_UPLOAD.
-  const albumPackRows = Array.isArray(album.packs) ? album.packs : [];
+  // Los packs (de galería y de preventa) se cobran en pesos: no se ofrecen en álbumes en otra moneda.
+  const albumIsIntl = shouldUseIntlFlow((album as { currency?: string | null }).currency || "ARS");
+  const albumPackRows = albumIsIntl ? [] : Array.isArray(album.packs) ? album.packs : [];
   const printProductIds = collectAlbumPackPrintProductIds(albumPackRows);
   const printProductsForPacks =
     printProductIds.length > 0
@@ -354,17 +410,27 @@ export default async function AlbumPublicPage({
   });
   const now = new Date();
   // PackDefinition preventa/canjeable: activos + ventana validFrom/validUntil + fase según `hasPhotos`.
-  const activePacks = await listActivePacksForPublicCatalog(album.id, now, {
-    hasPhotos,
-  });
+  const activePacks = albumIsIntl
+    ? []
+    : await listActivePacksForPublicCatalog(album.id, now, {
+        hasPhotos,
+      });
   const hasActivePreventaCatalogPacks = activePacks.length > 0;
   const publicVideosEnabled = isVideoMvpEnabled();
   const hasPublicReadyVideos = publicVideosEnabled
     ? await albumHasPublicReadyVideos(prisma, album.id)
     : false;
 
-  // A) Sin fotos + preventa en catálogo → UI de compra preventa (cliente vive en esta URL).
-  if (!hasPhotos && hasActivePreventaCatalogPacks) {
+  // A) Packs vigentes → la página de los packs (el cliente vive en esta URL), antes y después de
+  // subir las fotos. Con fotos, desde ahí sigue a los productos sueltos (`?ver=productos`).
+  if (
+    debeMostrarLosPacks({
+      hasPhotos,
+      hayPacksVigentes: hasActivePreventaCatalogPacks,
+      esDelFotografo: isOwner || isAdmin,
+      searchParams: resolvedSearchParams,
+    })
+  ) {
     const welcomePayload = await resolveClfAlbumWelcomePayload({
       albumId: album.id,
       publicSlug: album.publicSlug,
@@ -397,8 +463,6 @@ export default async function AlbumPublicPage({
     );
   }
 
-  const isOwner = authUser?.id === album.userId;
-  const isAdmin = authUser?.role === Role.ADMIN;
   const hasAccess = authUser
     ? await prisma.albumAccess.findUnique({
         where: { albumId_userId: { albumId: album.id, userId: authUser.id } },
@@ -577,6 +641,7 @@ export default async function AlbumPublicPage({
     labId: selectedLabIdAlbum,
   });
   const albumSalesReadinessInput = {
+    currency: (album as { currency?: string | null }).currency ?? null,
     enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos,
     enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos,
     digitalPhotoPriceCents: (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
@@ -599,10 +664,28 @@ export default async function AlbumPublicPage({
     clientSubtotalArs: 0,
     prismaClient: prisma,
   });
-  const galleryPricing = await loadGalleryPricingSnapshot(
+  const albumSaleCurrency = (album as { currency?: string | null }).currency || "ARS";
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(album.id)) != null;
+  // Fotos ocultas hasta la selfie: se empieza por «¿Qué querés llevar?» (productos → selfie → fotos).
+  if (
+    debeEmpezarPorLosProductos({
+      hiddenPhotosEnabled,
+      initialHasGrant,
+      photographerBypassGrant,
+      singlesPurchaseReady,
+      isAccessBlocked,
+      intl: shouldUseIntlFlow(albumSaleCurrency),
+      esAlbumDeAgencia,
+      searchParams: resolvedSearchParams,
+    })
+  ) {
+    redirect(`/a/${album.id}/llevar`);
+  }
+  const galleryPricingBase = await loadGalleryPricingSnapshot(
     prisma,
     {
       userId: album.userId,
+      esAlbumDeAgencia,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -616,6 +699,7 @@ export default async function AlbumPublicPage({
       digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
       includeDigitalWithPrint: (album as { includeDigitalWithPrint?: boolean | null }).includeDigitalWithPrint ?? null,
       digitalWithPrintDiscountPercent:
         (album as { digitalWithPrintDiscountPercent?: number | null }).digitalWithPrintDiscountPercent ?? null,
@@ -631,6 +715,13 @@ export default async function AlbumPublicPage({
     },
     checkoutDigitalFeePercent
   );
+  // CLF internacional (piloto): precio por foto en la moneda del álbum, + 15 %.
+  const galleryPricing = shouldUseIntlFlow(albumSaleCurrency)
+    ? buildIntlGalleryPricing(
+        (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents ?? null,
+        albumSaleCurrency,
+      )
+    : galleryPricingBase;
   const albumPackPayButtonEnabled = isAlbumPackPaymentGloballyAllowedForAlbum(album.albumPackPayEnabled);
 
   const applyVideoExpiresFilter = !(isOwner || isAdmin || Boolean(hasAccess));
@@ -658,7 +749,11 @@ export default async function AlbumPublicPage({
         <PhotographerHeader photographer={photographer} handler={photographer.publicPageHandler} />
       ) : null}
       {/* C) Galería + preventa activa en catálogo → banner de canje (galería sigue visible). */}
-      {hasActivePreventaCatalogPacks ? <PreventaRedemptionBanner /> : null}
+      {hasActivePreventaCatalogPacks ? (
+        <PreventaRedemptionBanner
+          buyHref={album.publicSlug ? `/album/${album.publicSlug}/preventa` : null}
+        />
+      ) : null}
       <ProtectedAlbumWrapper enableProtection={hasPhotos && !isAccessBlocked} albumId={album.id}>
         {activeFolders.length > 0 && hasPhotos && !isAccessBlocked ? (
           <EventGalleryFolderChips
@@ -687,6 +782,8 @@ export default async function AlbumPublicPage({
               fixedPricePer30DaysArs: extensionSalesPricing.fixedPricePer30DaysArs,
             }}
             galleryPricing={galleryPricing}
+            invitarPorPromociones={esAlbumDeAgencia}
+            permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? slug}
             hasPublicReadyVideos={hasPublicReadyVideos}
@@ -694,6 +791,7 @@ export default async function AlbumPublicPage({
             initialPublicVideos={initialPublicVideos}
             album={{
               id: album.id,
+              currency: albumSaleCurrency,
               title: album.title,
               location: album.location,
               eventDate: album.eventDate ? album.eventDate.toISOString() : null,
@@ -716,6 +814,10 @@ export default async function AlbumPublicPage({
                 typeof (album as any).digitalPhotoPriceCents === "number"
                   ? (album as any).digitalPhotoPriceCents
                   : null,
+              digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
+              digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
+              digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+              digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
               checkoutDigitalFeePercent,
               publicVisiblePacks,
               photos: photosForClient,
@@ -723,6 +825,7 @@ export default async function AlbumPublicPage({
             tertiaryColor={photographer?.tertiaryColor}
             isAccessBlocked={isAccessBlocked}
             initialHasGrant={initialHasGrant}
+            reconocidas={hiddenVisitorPhotos.recognizedPhotoIds}
             simulateClientView={simulateClientView}
             photographerBypassGrant={photographerBypassGrant}
             albumPackPayButtonEnabled={albumPackPayButtonEnabled}
@@ -732,5 +835,20 @@ export default async function AlbumPublicPage({
       {photographer ? <PhotographerFooter photographer={photographer} /> : null}
       <ClfAlbumPartnerWelcome ad={welcomePayload} />
     </>
+  );
+}
+
+function HiddenAlbumNotice({ albumRef }: { albumRef: string | number }) {
+  return (
+    <section className="py-16 bg-white min-h-screen flex items-center justify-center">
+      <div className="text-center w-full px-4 sm:px-6 max-w-lg">
+        <img src="/watermark.png" alt="ComprameLaFoto" className="w-28 mx-auto opacity-70 mb-6" />
+        <h2 className="text-xl font-semibold text-[#1a1a1a] mb-2">Álbum no disponible</h2>
+        <p className="text-base text-[#6b7280] leading-relaxed">
+          Este álbum no está disponible. Si tenés dudas, consultá con el fotógrafo.
+        </p>
+        <p className="text-xs text-[#9ca3af] mt-4">ID del álbum: {albumRef}</p>
+      </div>
+    </section>
   );
 }

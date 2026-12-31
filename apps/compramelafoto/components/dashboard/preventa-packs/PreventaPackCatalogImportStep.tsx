@@ -256,8 +256,8 @@ const PreventaPackCatalogImportStep = forwardRef<
                 disabled={creating}
                 className={preventaSelectClassName}
               >
-                <option value="PRE_UPLOAD">Antes de subir fotos</option>
-                <option value="POST_UPLOAD">Después de subir fotos</option>
+                <option value="PRE_UPLOAD">Desde ya (sigue con las fotos subidas)</option>
+                <option value="POST_UPLOAD">Recién con las fotos subidas</option>
               </select>
             </div>
           </div>

@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { InputMoneda } from "@/components/campos/input-moneda";
-import { Diferencias, EntradaSalida, EstadoJornada, textoHorario } from "@/components/equipo/jornada-celdas";
+import { Diferencias, EntradaSalida, EstadoJornada, LlegadaCelda, textoHorario } from "@/components/equipo/jornada-celdas";
+import { llegadasDe } from "@/lib/equipo/ingreso-servidor";
 import { requireEquipo } from "@/lib/equipo/acceso";
 import { formatMinorArs } from "@/lib/membership/money";
 import { diaDeSemana, duracionLegible, fechaLegible, horaLegible, horaParaCampo, hoyArgentina, NOMBRES_DIAS, sumarDias } from "@/lib/equipo/fechas";
@@ -58,7 +59,11 @@ export default async function FichaEquipoPage({
 
   const hoy = hoyArgentina();
   const desde = sumarDias(hoy, -(DIAS_RECIENTES - 1));
-  const [tolerancia, datos] = await Promise.all([leerTolerancia(ctx.workspaceId), datosDeJornadas(ctx.workspaceId, [userId], desde, hoy)]);
+  const [tolerancia, datos, llegadas] = await Promise.all([
+    leerTolerancia(ctx.workspaceId),
+    datosDeJornadas(ctx.workspaceId, [userId], desde, hoy),
+    llegadasDe(ctx.workspaceId, [userId], desde, hoy),
+  ]);
   const dias = diasDelRango(desde, hoy);
   const jornadas = jornadasDeFicha(ficha, datos, dias, tolerancia);
   const horario = fichaHorario(ficha);
@@ -296,24 +301,30 @@ export default async function FichaEquipoPage({
       <section className="space-y-2">
         <h2 className="text-base font-semibold">Últimos {DIAS_RECIENTES} días</h2>
         <div className="overflow-x-auto rounded-[var(--fo-radius)] border border-[var(--fo-border)]">
-          <table className="w-full min-w-[900px] text-left text-sm">
+          <table className="w-full min-w-[1080px] text-left text-sm">
             <thead className="bg-[var(--fo-bg-elevated)] text-[var(--fo-muted)]">
               <tr>
                 <th className="px-4 py-3 font-semibold">Día</th>
                 <th className="px-4 py-3 font-semibold">Horario fijo</th>
-                <th className="px-4 py-3 font-semibold">Entrada → salida</th>
+                <th className="px-4 py-3 font-semibold">Llegada a la computadora</th>
+                <th className="px-4 py-3 font-semibold">Caja: entrada → salida</th>
                 <th className="px-4 py-3 font-semibold">Frente al horario</th>
                 <th className="px-4 py-3 font-semibold">Estado</th>
                 <th className="px-4 py-3 font-semibold">Corregir</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--fo-border)] bg-[var(--fo-surface)]">
-              {jornadas.map((j) => (
+              {jornadas.map((j) => {
+                const horarioDia = horarioDelDia(horario, ficha.cambios, j.fecha);
+                return (
                 <tr key={j.fecha} className="align-top">
                   <td className="px-4 py-3 whitespace-nowrap">
                     {capital(NOMBRES_DIAS[diaDeSemana(j.fecha)])} {fechaLegible(j.fecha).slice(0, 5)}
                   </td>
-                  <td className="px-4 py-3">{textoHorario(horarioDelDia(horario, ficha.cambios, j.fecha))}</td>
+                  <td className="px-4 py-3">{textoHorario(horarioDia)}</td>
+                  <td className="px-4 py-3">
+                    <LlegadaCelda l={llegadas.get(`${userId}|${j.fecha}`)} inicioMin={horarioDia.inicioMin} />
+                  </td>
                   <td className="px-4 py-3">
                     <EntradaSalida j={j} />
                   </td>
@@ -342,7 +353,8 @@ export default async function FichaEquipoPage({
                     </details>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

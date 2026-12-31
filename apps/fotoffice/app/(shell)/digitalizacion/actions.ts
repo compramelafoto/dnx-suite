@@ -133,6 +133,14 @@ export async function guardarAjustesAction(minutos: number) {
   return r;
 }
 
+/** «Guardar en carpeta o pendrive»: tarea del negocio, pide MANAGE (ver un video sólo pide VIEW). */
+export async function videosParaGuardarAction(filtro: { pedidoId?: string; proyectoId?: string; grabacionId?: string }) {
+  const ctx = await contextoDigitalizacion("MANAGE");
+  if (!ctx) return SIN_PERMISO;
+  if (typeof filtro !== "object" || filtro === null) return INVALIDO;
+  return G.videosParaGuardar(ctx, filtro);
+}
+
 export async function urlDeVideoAction(grabacionId: string, modo: "ver" | "descargar") {
   const ctx = await contextoDigitalizacion("VIEW");
   if (!ctx) return SIN_PERMISO;
@@ -144,6 +152,15 @@ export async function reintentarConversionAction(grabacionId: string) {
   const ctx = await contextoDigitalizacion("MANAGE");
   if (!ctx) return SIN_PERMISO;
   const r = await G.reintentarConversion(ctx, grabacionId);
+  refrescar();
+  return r;
+}
+
+/** Configuración: precio de un cassette que no se pudo digitalizar (vacío = se cobra completo). */
+export async function guardarPrecioNoDigitalizableAction(valor: unknown) {
+  const ctx = await contextoDigitalizacion("MANAGE");
+  if (!ctx) return SIN_PERMISO;
+  const r = await G.guardarPrecioNoDigitalizable(ctx, valor);
   refrescar();
   return r;
 }

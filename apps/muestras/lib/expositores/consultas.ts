@@ -17,7 +17,7 @@ export async function enlaceDeExpositores(activityId: string, usuario: Quien) {
     where: conPermiso({ id: activityId, type: "MUESTRA" }, usuario, "exhibitors"),
     select: {
       id: true, slug: true, title: true, type: true, reviewStatus: true, isCancelled: true, startsAt: true, endsAt: true,
-      galleryMode: true, visibility: true,
+      galleryMode: true, visibility: true, primaryDiscipline: true,
       exhibitorLink: {
         select: { token: true, status: true, closesAt: true, maxWorksPerExhibitor: true, maxExhibitors: true, instructions: true, rotatedAt: true },
       },
@@ -35,7 +35,7 @@ export async function enlaceDeExpositores(activityId: string, usuario: Quien) {
     todoALaVista: visibility == null && a.galleryMode === "FULL",
     enlace,
     estado: exhibitorLinkState(enlace, a, ahora),
-    url: enlace ? `${baseUrlPublica()}/expositores/${enlace.token}` : null,
+    url: enlace ? `${baseUrlPublica(undefined, a.primaryDiscipline)}/expositores/${enlace.token}` : null,
     expositores: _count.exhibitors,
   };
 }
@@ -168,4 +168,40 @@ export async function pendientesPorMuestra(ids: string[]): Promise<Map<string, n
 /** Para la tarjeta "Dónde expongo" del inicio: obras propias con cambios pedidos. */
 export async function misObrasConCambios(usuario: Quien): Promise<number> {
   return prisma.culturalExhibitorWork.count({ where: { status: "CHANGES_REQUESTED", exhibitor: { userId: usuario.id, status: "ACTIVE" } } });
+}
+
+/**
+ * El perfil de un expositor para que la organización lo vea antes de publicar: el público
+ * (`/fotografos/<slug>`) sólo existe cuando el artista tiene una obra en una muestra aprobada.
+ * Sólo para quien tiene `exhibitors` en esa muestra; `null` si no puede o no existe (404).
+ * `esPublico` dice si ya se puede abrir la página pública.
+ */
+export async function perfilDeExpositor(activityId: string, exhibitorId: string, usuario: Quien) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(exhibitorId)) return null;
+  const a = await prisma.culturalActivity.findFirst({
+    where: conPermiso({ id: activityId, type: "MUESTRA" }, usuario, "exhibitors"),
+    select: {
+      id: true, title: true,
+      exhibitors: {
+        where: { id: exhibitorId },
+        select: {
+          id: true, status: true, displayName: true,
+          profile: {
+            select: {
+              id: true, slug: true, displayName: true, bio: true, city: true, province: true, website: true, instagram: true, avatarUrl: true,
+              portfolio: { orderBy: { sortOrder: "asc" }, select: { id: true, imageUrl: true, title: true, year: true, technique: true, caption: true } },
+            },
+          },
+        },
+      },
+    },
+  });
+  const expositor = a?.exhibitors[0];
+  if (!a || !expositor) return null;
+  const esPublico = expositor.profile
+    ? (await prisma.photographerProfile.count({
+        where: { id: expositor.profile.id, works: { some: { activity: { reviewStatus: "APPROVED", type: "MUESTRA" } } } },
+      })) > 0
+    : false;
+  return { muestra: { id: a.id, title: a.title }, expositor, esPublico };
 }

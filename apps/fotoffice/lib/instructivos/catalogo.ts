@@ -23,8 +23,14 @@ import { guia as cajaGastosYRetiros } from "./guias/caja-gastos-y-retiros";
 import { guia as mostradorTransferenciaYQr } from "./guias/mostrador-transferencia-y-qr";
 import { guia as mostradorAnularVenta } from "./guias/mostrador-anular-venta";
 import { guia as fotoCarnet } from "./guias/foto-carnet";
+import { guia as bandejaWhatsapp } from "./guias/bandeja-whatsapp";
 import { guia as mostradorPedidoLaboratorio } from "./guias/mostrador-pedido-laboratorio";
+import { guia as mostradorPedidosAProveedores } from "./guias/mostrador-pedidos-a-proveedores";
+import { guia as mostradorRecorteDeFotos } from "./guias/mostrador-recorte-de-fotos";
+import { guia as ventasPortfoliosDelEstudio } from "./guias/ventas-portfolios-del-estudio";
+import { guia as ventasListaPreciosLaboratorio } from "./guias/ventas-lista-precios-laboratorio";
 import { guia as clientesBuscarYAlta } from "./guias/clientes-buscar-y-alta";
+import { guia as clientesFicha } from "./guias/clientes-ficha";
 import { guia as pedidosNuevoYConfirmar } from "./guias/pedidos-nuevo-y-confirmar";
 import { guia as pedidosFichaYCobros } from "./guias/pedidos-ficha-y-cobros";
 import { guia as pedidosCuotasEstadoYEnvios } from "./guias/pedidos-cuotas-estado-y-envios";
@@ -35,6 +41,7 @@ import { guia as trabajosRetiroYSaldo } from "./guias/trabajos-retiro-y-saldo";
 import { guia as trabajosTableroEnCurso } from "./guias/trabajos-tablero-en-curso";
 import { guia as trabajosEnviarAlProveedor } from "./guias/trabajos-enviar-al-proveedor";
 import { guia as trabajosFichaYEtapas } from "./guias/trabajos-ficha-y-etapas";
+import { guia as digitalizacionLavallePasoAPaso } from "./guias/digitalizacion-lavalle-paso-a-paso";
 import { guia as digitalizacionGrabarCassette } from "./guias/digitalizacion-grabar-cassette";
 import { guia as digitalizacionEntregarVideos } from "./guias/digitalizacion-entregar-videos";
 import { guia as digitalizacionConfiguracionYProblemas } from "./guias/digitalizacion-configuracion-y-problemas";
@@ -63,7 +70,10 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   mostradorTransferenciaYQr,
   mostradorAnularVenta,
   fotoCarnet,
+  bandejaWhatsapp,
+  mostradorPedidosAProveedores,
   mostradorPedidoLaboratorio,
+  mostradorRecorteDeFotos,
   // Trabajos y entregas, en el orden en que pasa un trabajo
   trabajosTomarConSena,
   trabajosTableroEnCurso,
@@ -71,6 +81,7 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   trabajosFichaYEtapas,
   trabajosRetiroYSaldo,
   // Digitalización de VHS y DVD, en el orden del circuito: grabar, entregar, resolver
+  digitalizacionLavallePasoAPaso,
   digitalizacionGrabarCassette,
   digitalizacionEntregarVideos,
   digitalizacionConfiguracionYProblemas,
@@ -86,9 +97,13 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   stockAvisosYCompras,
   // Clientes y pedidos
   clientesBuscarYAlta,
+  clientesFicha,
   pedidosNuevoYConfirmar,
   pedidosFichaYCobros,
   pedidosCuotasEstadoYEnvios,
+  // Ventas
+  ventasPortfoliosDelEstudio,
+  ventasListaPreciosLaboratorio,
   // Galerías
   galeriasCrearYPublicar,
   galeriasCompartirYSeleccion,

@@ -3,6 +3,8 @@
  * Sin base de datos, para poder probarlas.
  */
 
+import { nombreSinContacto } from "@/lib/orders/print-export/datos-del-cliente";
+
 export type LibritoEnProduccion = {
   id: number;
   alumno: string;
@@ -130,6 +132,7 @@ export const ARCHIVOS_DE_CONTROL = {
   resumen: "000 - RESUMEN DEL LOTE.pdf",
   control: "000 - CONTROL DE ARCHIVOS.txt",
   faltantes: "000 - FALTAN.txt",
+  etiquetas: "000 - ETIQUETAS.pdf",
 } as const;
 
 export type LibritoConJpg = LibritoEnProduccion & {
@@ -225,6 +228,15 @@ export function nombreDelProximoLote(existentes: readonly string[], fecha: Date)
   return `Lote ${mayor + 1} · ${dia}`;
 }
 
+/**
+ * Quién compró, para la etiqueta del sobre: sólo el nombre. Si lo guardado es un correo o un
+ * teléfono (o no hay nada), no va: la etiqueta la puede leer cualquiera que tenga el sobre.
+ */
+export function compradorParaEtiqueta(buyerName: string | null | undefined): string {
+  const limpio = nombreSinContacto(buyerName ?? "");
+  return limpio === "Cliente" ? "" : limpio;
+}
+
 /** Texto del alumno a partir de los valores del diseño. */
 export function datosDelLibrito(id: number, values: Record<string, string> | undefined | null): LibritoEnProduccion {
   const v = values ?? {};
@@ -274,3 +286,28 @@ export function geometriaDeEtiqueta(ancho: number, alto: number, conQr: boolean)
   const y = (alto - lado) / 2;
   return { textoX, textoMax: x - 6 - textoX, qr: { x, y, lado }, id: { x: textoX, y: 12 } };
 }
+
+/**
+ * Copia impresa que una familia pidió aparte de su librito, dentro del lote:
+ * «001 - 7 A - Celoria Pedro - (1 COPIA) 15x21 CM Mate - DSC_1234.jpg». Empieza igual que el
+ * librito del mismo alumno, así la imprenta y quien embolsa los encuentran juntos.
+ *
+ * `archivo` es el nombre que arma `nombreDeCopia` («(1 COPIA) 15x21 CM - DSC_1234.jpg»); el
+ * `detalle` (acabado y producto, «Mate») se pega después del tamaño, sin repetir la medida.
+ */
+export function nombreDeCopiaDelLote(
+  posicion: number,
+  libro: LibritoEnProduccion,
+  total: number,
+  detalle: string,
+  archivo: string,
+): string {
+  const extra = limpioParaArchivo(detalle);
+  const nombre = limpioParaArchivo(archivo);
+  const corte = nombre.indexOf(" - ");
+  const conDetalle = extra && corte > 0 ? `${nombre.slice(0, corte)} ${extra}${nombre.slice(corte)}` : nombre;
+  return `${prefijoDeTrabajo(posicion, libro, total)} - ${conDetalle}`;
+}
+
+/** Subcarpeta del lote con las copias pedidas aparte del librito. */
+export const CARPETA_COPIAS_SUELTAS = "Copias sueltas";

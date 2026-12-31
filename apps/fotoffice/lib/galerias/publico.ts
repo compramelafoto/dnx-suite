@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { sitioDelWorkspace } from "@/lib/presupuestos/sitio";
-import { urlDeDescargaFoto, urlDeDescargaOriginal, urlDeLecturaFoto, urlDeReproduccionVideo, urlsDeLecturaPorLote } from "./almacen";
+import { urlDeDescargaFoto, urlDeDescargaOriginal, urlDeLecturaFoto, urlDeLecturaMusica, urlDeReproduccionVideo, urlsDeLecturaPorLote } from "./almacen";
 import {
   MAX_COMENTARIOS_POR_CLIENTE,
   type EstadoCliente,
@@ -17,6 +17,9 @@ import { registrarEvento, registrarEventoSinFallar } from "./eventos";
 import { fotosPagadasDeCliente, carritoDeCliente } from "./carrito";
 import { fotosDescargables } from "./compras-reglas";
 import { ordenarFotosDeGaleria } from "./orden";
+import { elegirFuentePortada, fechaDePortada } from "./portada-vista";
+import { videosYoutubeDeGaleria } from "./videos-youtube";
+import { estiloGrillaDe, estiloPortadaDe, posicionDeFoco, temaDePortada } from "./presentacion";
 import type { ConfigVenta } from "./precios";
 import {
   MAX_MENSAJE_CLIENTE,
@@ -64,6 +67,8 @@ export type DatosGaleriaDeToken = {
   orderMode: ModoOrden;
   coverFotoId: string | null;
   ownerUserId: number | null;
+  /** El cliente puede pedir copias impresas de cualquier foto (no sólo de las que puede bajar en alta). */
+  printAnyPhoto: boolean;
   /** Configuración de venta de fotos extra (en centavos). */
   venta: ConfigVenta;
 };
@@ -105,7 +110,7 @@ export async function resolverTokenGaleria(workspaceId: string, token: unknown):
     where: { id: c.galeriaId, workspaceId },
     select: {
       id: true, number: true, name: true, message: true, status: true, kind: true, selectionMode: true, minSelect: true, maxSelect: true,
-      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true, ownerUserId: true, ...SELECT_CONFIG_VENTA,
+      allowComments: true, downloadMode: true, orderMode: true, coverFotoId: true, ownerUserId: true, printAnyPhoto: true, ...SELECT_CONFIG_VENTA,
     },
   });
   if (!g || g.status !== "PUBLICADA") return { ok: false };
@@ -119,7 +124,7 @@ export async function resolverTokenGaleria(workspaceId: string, token: unknown):
     galeria: {
       id: g.id, kind: tipoDeKind(g.kind), number: g.number, name: g.name, message: g.message, selectionMode: g.selectionMode as ModoSeleccion, minSelect: g.minSelect,
       maxSelect: g.maxSelect, allowComments: g.allowComments, downloadMode: g.downloadMode as ModoDescarga, orderMode: g.orderMode as ModoOrden,
-      coverFotoId: g.coverFotoId, ownerUserId: g.ownerUserId, venta: configVentaDeFila(g),
+      coverFotoId: g.coverFotoId, ownerUserId: g.ownerUserId, printAnyPhoto: g.printAnyPhoto, venta: configVentaDeFila(g),
     },
   };
 }
@@ -171,12 +176,20 @@ async function idsDeOriginales(r: Resuelto): Promise<string[]> {
 }
 
 /**
- * Ids de las fotos que este cliente puede pedir IMPRESAS: las mismas cuyo original puede bajar (pagadas,
- * incluidas con la selección enviada, o todo en una entrega). Un álbum nunca ofrece copias. No cambia nada de
- * las descargas: es la misma regla, leída de la base en cada llamada.
+ * Ids de las fotos que este cliente puede pedir IMPRESAS. Un álbum nunca ofrece copias. Con «imprimir cualquier
+ * foto» (`printAnyPhoto`, encendido por defecto) son todas las fotos listas de la galería: el original va directo
+ * al laboratorio, nunca al cliente. Apagado, son las mismas cuyo original puede bajar (pagadas, incluidas con la
+ * selección enviada, o todo en una entrega). No cambia nada de las descargas. Se lee de la base en cada llamada.
  */
 export async function idsImprimibles(r: Resuelto): Promise<string[]> {
   if (r.galeria.kind === "ALBUM") return [];
+  if (r.galeria.printAnyPhoto) {
+    const filas = await prisma.fotofficeGaleriaFoto.findMany({
+      where: { workspaceId: r.workspaceId, galeriaId: r.galeria.id, status: "LISTA", mediaType: "FOTO" },
+      select: { id: true },
+    });
+    return filas.map((f) => f.id);
+  }
   return idsDeOriginales(r);
 }
 
@@ -188,11 +201,11 @@ export async function idsImprimibles(r: Resuelto): Promise<string[]> {
  */
 export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
   const { workspaceId, galeria: g, cliente: c } = r;
-  const [sitio, fotos, selecciones, comentarios] = await Promise.all([
+  const [sitio, fotos, selecciones, comentarios, diseno, secciones, videosYoutube] = await Promise.all([
     sitioDelWorkspace(workspaceId),
     prisma.fotofficeGaleriaFoto.findMany({
       where: { workspaceId, galeriaId: g.id, status: "LISTA" satisfies EstadoFoto },
-      select: { id: true, fileName: true, order: true, thumbKey: true, viewKey: true, width: true, height: true, mediaType: true },
+      select: { id: true, fileName: true, order: true, thumbKey: true, viewKey: true, width: true, height: true, mediaType: true, seccionId: true },
     }),
     prisma.fotofficeGaleriaSeleccion.findMany({ where: { workspaceId, galeriaClienteId: c.id }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { fotoId: true } }),
     prisma.fotofficeGaleriaComentario.findMany({
@@ -200,19 +213,34 @@ export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       select: { id: true, fotoId: true, author: true, body: true, createdAt: true },
     }),
+    // La presentación se lee acá y no en `resolverTokenGaleria`: sólo la necesita la página.
+    prisma.fotofficeGaleria.findFirst({
+      where: { id: g.id, workspaceId },
+      select: { proyectoId: true, publishedAt: true, coverStyle: true, gridStyle: true, coverFocusX: true, coverFocusY: true, coverUploadKey: true, musicKey: true },
+    }),
+    prisma.fotofficeGaleriaSeccion.findMany({
+      where: { workspaceId, galeriaId: g.id },
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, name: true, text: true },
+    }),
+    videosYoutubeDeGaleria(workspaceId, g.id),
   ]);
   const ordenadas = ordenarFotosDeGaleria(fotos, g.orderMode);
   const ids = new Set(ordenadas.map((f) => f.id));
   const urls = await urlsDeLecturaPorLote(ordenadas.map((f) => ({ id: f.id, viewKey: null, thumbKey: f.thumbKey })));
-  let portadaUrl: string | null = null;
-  const portada = g.coverFotoId ? ordenadas.find((f) => f.id === g.coverFotoId) : undefined;
-  if (portada?.viewKey) {
-    try {
-      portadaUrl = await urlDeLecturaFoto(portada.viewKey);
-    } catch {
-      portadaUrl = null;
-    }
-  }
+  const tipoDe = (f: { mediaType?: string | null }) => (f.mediaType === "VIDEO" ? ("VIDEO" as const) : ("FOTO" as const));
+  // Portada: la subida aparte, la foto elegida o la primera foto lista; si no hay ninguna, sólo texto.
+  const fuente = elegirFuentePortada(
+    { coverUploadKey: diseno?.coverUploadKey ?? null, coverFotoId: g.coverFotoId },
+    ordenadas.map((f) => ({ id: f.id, viewKey: f.viewKey, tipo: tipoDe(f) })),
+  );
+  const [portadaUrl, musicaUrl, proyecto] = await Promise.all([
+    fuente.tipo === "texto" ? null : urlDeLecturaFoto(fuente.clave).catch(() => null),
+    diseno?.musicKey ? urlDeLecturaMusica(diseno.musicKey).catch(() => null) : null,
+    diseno?.proyectoId ? prisma.fotofficeProyecto.findFirst({ where: { id: diseno.proyectoId, workspaceId }, select: { eventDate: true } }) : null,
+  ]);
+  const estiloPortada = estiloPortadaDe(diseno?.coverStyle);
+  const foco = diseno?.coverFocusX != null && diseno?.coverFocusY != null ? { x: diseno.coverFocusX, y: diseno.coverFocusY } : null;
   const conLimites = g.selectionMode === "CANTIDAD";
   const esEntrega = g.kind === "ENTREGA";
   const originales = (await idsDeOriginales(r)).filter((id) => ids.has(id));
@@ -240,8 +268,19 @@ export async function armarVistaGaleria(r: Resuelto): Promise<VistaGaleria> {
       mensajeEnviado: c.submitMessage,
     },
     portadaUrl,
+    presentacion: {
+      portada: estiloPortada,
+      grilla: estiloGrillaDe(diseno?.gridStyle),
+      tema: temaDePortada(estiloPortada),
+      foco: posicionDeFoco(foco),
+      musicaUrl,
+      fecha: fechaDePortada(proyecto?.eventDate ?? null, diseno?.publishedAt ?? null),
+      cantidadFotos: ordenadas.filter((f) => tipoDe(f) === "FOTO").length,
+      secciones: secciones.map((x) => ({ id: x.id, nombre: x.name, texto: x.text?.trim() ? x.text : null })),
+    },
+    videosYoutube,
     fotos: ordenadas.map((f) => ({
-      id: f.id, thumbUrl: urls.get(f.id)?.thumbUrl ?? null, width: f.width, height: f.height, tipo: f.mediaType === "VIDEO" ? ("VIDEO" as const) : ("FOTO" as const),
+      id: f.id, thumbUrl: urls.get(f.id)?.thumbUrl ?? null, width: f.width, height: f.height, tipo: tipoDe(f), seccionId: f.seccionId ?? null,
     })),
     seleccionadas: esEntrega ? [] : selecciones.map((s) => s.fotoId).filter((id) => ids.has(id)),
     comentarios: esEntrega ? [] : comentarios.filter((x) => ids.has(x.fotoId)).map((x) => aComentarioPublico(x)),

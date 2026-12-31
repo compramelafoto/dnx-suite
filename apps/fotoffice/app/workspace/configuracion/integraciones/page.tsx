@@ -13,6 +13,7 @@ import { aplicarVocabulario } from "@/lib/vocabulario/plantilla";
 import { loadPersonVocabulary } from "@/lib/vocabulario/load";
 import { listContactSyncSettings } from "@/lib/contacts/settings";
 import { DisconnectButton } from "./disconnect-button";
+import { SeccionDeSmugmug } from "./smugmug-seccion";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 export default async function IntegracionesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string }>;
+  searchParams: Promise<{ error?: string; ok?: string; de?: string }>;
 }) {
   const { user, workspace } = await requireActiveWorkspace();
   if (!workspace) redirect("/workspace");
@@ -46,7 +47,10 @@ export default async function IntegracionesPage({
   const porClave = new Map(conectadas.map((c) => [c.integrationKey, c]));
   const disponibles = listIntegrations({ status: "AVAILABLE", provider: "GOOGLE" });
 
-  const errorMessage = integrationErrorMessage(params.error ?? null);
+  // De quién es la vuelta: las rutas de SmugMug la marcan con `de=smugmug`, para no decirle a
+  // alguien que canceló la conexión con Google cuando canceló otra.
+  const proveedor = params.de === "smugmug" ? "SmugMug" : "Google";
+  const errorMessage = integrationErrorMessage(params.error ?? null, proveedor);
   const okMessage = integrationOkMessage(params.ok ?? null);
 
   // Con el cliente compartido, Google bloquea los permisos de calendario salvo para
@@ -164,6 +168,8 @@ export default async function IntegracionesPage({
             </section>
           );
         })}
+
+        <SeccionDeSmugmug workspaceId={workspace.id} />
       </div>
     </div>
   );

@@ -37,6 +37,15 @@ describe("resolveAlbumDigitalBasePesos", () => {
     assert.equal(resolve({ uploaderId: COLLAB }), 4500);
   });
 
+  it("álbum de agencia: la foto del equipo se vende al precio del álbum, no al default de quien la subió", () => {
+    assert.equal(resolve({ uploaderId: COLLAB, esAlbumDeAgencia: true }), 6000);
+    assert.equal(resolve({ uploaderId: null, esAlbumDeAgencia: true }), 6000);
+  });
+
+  it("álbum de agencia sin precio cargado: sigue usando el default de quien la subió", () => {
+    assert.equal(resolve({ uploaderId: COLLAB, esAlbumDeAgencia: true, albumDigitalStoredRaw: null }), 4500);
+  });
+
   it("sin datos del que subió: cae al precio normalizado del álbum", () => {
     assert.equal(resolve({ uploaderId: 12345 }), 6000);
     assert.equal(resolve({ uploaderId: null }), 6000);

@@ -10,6 +10,8 @@ import { emptySlotIds, type DesignV2Data, type DesignV2Edit } from "@/lib/design
 import { DESIGN_STATUS_TONES, designStatusLabel } from "@/lib/design-v2/labels";
 import RecortesPanel from "./RecortesPanel";
 import ListadoDelCursoPanel from "./ListadoDelCursoPanel";
+import CorregirNombresPanel from "./CorregirNombresPanel";
+import VerEnGrandeBoton from "@/components/design-v2/VerEnGrandeBoton";
 
 type DesignInfo = {
   id: number;
@@ -282,6 +284,7 @@ export default function DesignReviewClient({ designId }: { designId: string }) {
           >
             Descargar JPG
           </Button>
+          <VerEnGrandeBoton template={template} photos={photos} data={data} />
           <Button
             variant="secondary"
             size="sm"
@@ -364,7 +367,7 @@ export default function DesignReviewClient({ designId }: { designId: string }) {
 
       {exported && data.export ? (
         <Card className="mt-4 p-4">
-          <p className="text-sm font-semibold text-[#111827]">Archivos entregados</p>
+          <p className="text-sm font-semibold text-[#111827]">Archivos para imprimir</p>
           <div className="mt-2 flex flex-wrap gap-3 text-sm">
             {data.export.pdfUrl ? (
               <a href={data.export.pdfUrl} target="_blank" rel="noreferrer" className="font-medium text-[#c27b3d] underline">
@@ -407,6 +410,17 @@ export default function DesignReviewClient({ designId }: { designId: string }) {
           .map((s) => s.photoId ?? "")
           .join(",")}
         clientReview={data.clientReview}
+        beforeSave={flush}
+        onSaved={(next, status) =>
+          setLoaded((prev) =>
+            prev ? { ...prev, data: next, design: { ...prev.design, status: status ?? prev.design.status } } : prev,
+          )
+        }
+      />
+
+      <CorregirNombresPanel
+        designId={designId}
+        values={data.values}
         beforeSave={flush}
         onSaved={(next, status) =>
           setLoaded((prev) =>

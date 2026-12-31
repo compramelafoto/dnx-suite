@@ -1,5 +1,12 @@
+import { disenoSeDescargaEnElCentro } from "./disenos-descargables";
 import { prisma } from "@/lib/prisma";
 import { createClientDownloadToken } from "@/lib/download-tokens";
+import { createZipJob, getZipExpiresAt } from "@/lib/zip-job-queue";
+import {
+  GROWING_PACK_ZIP_META,
+  mergeOrderDigitalPhotoIds,
+  zipJobCoversPhotos,
+} from "@/lib/digital-download/order-digital-photo-ids";
 import {
   buildDownloadCenterVideos,
   type DownloadCenterVideo,
@@ -18,12 +25,17 @@ import {
   buildZipDownloadApiUrl,
 } from "@/lib/digital-download/download-center-url";
 import { parseDesignV2Data } from "@/lib/design-v2/design-data";
+import { isPrintGiftFace } from "@/lib/album-packs/print-gift/print-gift-rules";
 
 export type DownloadCenterPhoto = {
   photoId: number;
   filename: string;
   previewUrl: string;
   downloadUrl: string;
+  /** Sumada después de pagar y todavía no vista en el panel (pack que se va sumando). */
+  isNew?: boolean;
+  /** De regalo por comprar una impresa (no es una línea del pedido). */
+  isGift?: boolean;
 };
 
 export type DownloadCenterZipState =
@@ -49,6 +61,13 @@ export type DownloadCenterData = {
   purchasedAtLabel: string;
   photoCount: number;
   photos: DownloadCenterPhoto[];
+  /** Pack «Todas mis fotos» de un evento de varios días: el panel sigue sumando fotos. */
+  growingPack: { active: boolean; newCount: number } | null;
+  /**
+   * «Con cualquier impresa, todas las fotos donde aparece van de regalo»: cuántas fotos de
+   * regalo tiene el pedido y si se siguen sumando las que se suban después.
+   */
+  printGift: { giftCount: number; keepsAdding: boolean } | null;
   /** Videos comprados en el mismo pedido. Cada uno se baja por su cuenta. */
   videos: DownloadCenterVideo[];
   /** Diseños con las fotos elegidas (carpeta, póster…), cuando el fotógrafo ya los aprobó. */
@@ -161,6 +180,24 @@ export async function loadDownloadCenterByToken(
           photo: { select: { id: true, originalKey: true } },
         },
       },
+      addedPhotos: {
+        where: { removedByClientAt: null },
+        select: {
+          photoId: true,
+          addedAt: true,
+          photo: { select: { id: true, originalKey: true } },
+        },
+        orderBy: { id: "asc" },
+      },
+      growingPackFace: {
+        select: {
+          id: true,
+          albumPackId: true,
+          panelSeenAt: true,
+          endedAt: true,
+          biometricDeletedAt: true,
+        },
+      },
       videoItems: {
         select: {
           videoId: true,
@@ -210,14 +247,14 @@ export async function loadDownloadCenterByToken(
     ? "expired"
     : availability.status;
 
-  const zipJob = await prisma.zipGenerationJob.findFirst({
+  let zipJob = await prisma.zipGenerationJob.findFirst({
     where: {
       orderId: order.id,
       type: "ORDER_DOWNLOAD",
       status: { in: ["PENDING", "PROCESSING", "COMPLETED", "FAILED"] },
     },
     orderBy: { createdAt: "desc" },
-    select: { status: true, progress: true, meta: true },
+    select: { status: true, progress: true, meta: true, photoIds: true },
   });
 
   const zipDownloadUrl =
@@ -228,11 +265,22 @@ export async function loadDownloadCenterByToken(
   const photos: DownloadCenterPhoto[] = [];
   const seenPhotoIds = new Set<number>();
 
-  for (const item of order.items) {
+  const panelSeenAt = order.growingPackFace?.panelSeenAt ?? null;
+  // Sin selfie atada, las fotos sumadas sólo pueden venir del regalo por impresa (las del pack
+  // que se va sumando siempre tienen su selfie).
+  const addedAreGift = !order.growingPackFace || isPrintGiftFace(order.growingPackFace);
+  const addedAtByPhotoId = new Map(order.addedPhotos.map((a) => [a.photoId, a.addedAt]));
+  const photoRows = [
+    ...order.items,
+    ...order.addedPhotos.map((a) => ({ photoId: a.photoId, photo: a.photo })),
+  ];
+
+  for (const item of photoRows) {
     if (!Number.isFinite(item.photoId)) continue;
     const photoId = Number(item.photoId);
     if (seenPhotoIds.has(photoId)) continue;
     seenPhotoIds.add(photoId);
+    const addedAt = addedAtByPhotoId.get(photoId);
 
     const perPhotoToken =
       allTokens.find((t) => t.photoId === photoId)?.token ??
@@ -252,10 +300,49 @@ export async function loadDownloadCenterByToken(
       downloadUrl: perPhotoToken
         ? buildPhotoDownloadApiUrl(perPhotoToken, baseUrl)
         : "#",
+      ...(addedAt ? { isNew: !panelSeenAt || addedAt.getTime() > panelSeenAt.getTime() } : {}),
+      ...(addedAt && addedAreGift ? { isGift: true } : {}),
     });
   }
 
-  photos.sort((a, b) => a.photoId - b.photoId);
+  // Las nuevas primero, para que el comprador las vea al entrar.
+  photos.sort((a, b) => Number(Boolean(b.isNew)) - Number(Boolean(a.isNew)) || a.photoId - b.photoId);
+
+  const growingFace = order.growingPackFace;
+  const growingPack = growingFace
+    ? {
+        active: !growingFace.endedAt && !growingFace.biometricDeletedAt && !albumDeleted,
+        newCount: photos.filter((p) => p.isNew).length,
+      }
+    : null;
+  if (growingFace) {
+    // Desde ahora, las que ya vio dejan de figurar como «Nuevas» en la próxima visita.
+    await prisma.growingPackFace.update({
+      where: { id: growingFace.id },
+      data: { panelSeenAt: new Date() },
+    });
+  }
+
+  // Se sumaron fotos después de armar el ZIP: ese ZIP quedó corto. Se arma otro con todas
+  // (sin volver a mandar el mail de descarga) y mientras tanto se muestra «en preparación».
+  if (
+    order.addedPhotos.length > 0 &&
+    photos.length > 1 &&
+    effectiveStatus !== "expired" &&
+    !(zipJob && zipJobCoversPhotos(zipJob.photoIds, photos.map((p) => p.photoId)))
+  ) {
+    zipJob = await createZipJob({
+      type: "ORDER_DOWNLOAD",
+      orderId: order.id,
+      albumId: order.albumId,
+      photoIds: mergeOrderDigitalPhotoIds(
+        order.items.map((i) => i.photoId),
+        order.addedPhotos.map((a) => a.photoId)
+      ),
+      meta: GROWING_PACK_ZIP_META,
+      expiresAt: getZipExpiresAt(),
+    });
+  }
 
   const designs = await loadApprovedDesignsForOrder(order.id);
 
@@ -273,6 +360,14 @@ export async function loadDownloadCenterByToken(
     purchasedAtLabel: formatDownloadExpiryDate(order.createdAt),
     photoCount: photos.length,
     photos,
+    growingPack,
+    printGift:
+      addedAreGift && (order.addedPhotos.length > 0 || order.growingPackFace)
+        ? {
+            giftCount: photos.filter((p) => p.isGift).length,
+            keepsAdding: growingPack?.active === true,
+          }
+        : null,
     videos: buildDownloadCenterVideos(order.videoItems ?? [], {
       accessToken,
       baseUrl: appBase,
@@ -294,9 +389,15 @@ async function loadApprovedDesignsForOrder(orderId: number): Promise<DownloadCen
   const projects = await prisma.designProject.findMany({
     where: { albumOrderId: orderId, status: "EXPORTED" },
     orderBy: { id: "asc" },
-    select: { id: true, templateV2Id: true, currentRevision: { select: { dataJson: true } } },
+    select: { id: true, orderItemId: true, templateV2Id: true, currentRevision: { select: { dataJson: true } } },
   });
   if (projects.length === 0) return [];
+  // Los libritos de pedidos escolares no se descargan por ningún camino al centro.
+  const pedido = await prisma.order.findUnique({
+    where: { id: orderId },
+    select: { redeemsOrderId: true, organizerSchoolId: true, album: { select: { schoolId: true, mode: true } } },
+  });
+  if (!projects.some((p) => disenoSeDescargaEnElCentro({ orderItemId: p.orderItemId, order: pedido }))) return [];
   const templateIds = projects.map((p) => p.templateV2Id).filter((id): id is string => id != null);
   const templates = await prisma.templateV2.findMany({
     where: { id: { in: templateIds } },
@@ -305,6 +406,7 @@ async function loadApprovedDesignsForOrder(orderId: number): Promise<DownloadCen
   const nameById = new Map(templates.map((t) => [t.id, t.name]));
   const designs: DownloadCenterDesign[] = [];
   for (const p of projects) {
+    if (!disenoSeDescargaEnElCentro({ orderItemId: p.orderItemId, order: pedido })) continue;
     const data = parseDesignV2Data(p.currentRevision?.dataJson);
     if (!data?.export) continue;
     designs.push({

@@ -18,6 +18,7 @@ import { MEMBERS_MODULE_KEY } from "@/lib/members/constants";
 import { COURSES_SALES_MODULE_KEY } from "@/lib/courses-sales/constants";
 import { ICONOS } from "@/components/shell/nav-icons";
 import { personVocabulary } from "@/lib/vocabulario/personas";
+import { BOX_MENSUAL_FEATURE } from "@/lib/box-mensual/secuencia";
 
 const RAIZ = join(import.meta.dirname, "..", "..");
 
@@ -63,6 +64,15 @@ describe("submodulesFor", () => {
     expect(hrefs).toContain("/dashboard/mercado-de-cursos");
     const conFalse = submodulesFor(COURSES_SALES_MODULE_KEY, { ...encargado, fullAccess: false }, SOCIO).map((s) => s.href);
     expect(conFalse).not.toContain("/dashboard/cobros-de-cursos");
+  });
+
+  it("Transmisión en vivo: tres pantallas, sólo para dueño o admin, y cada una tiene su archivo", () => {
+    const dueno: SubmoduleAccess = { levels: { live: "MANAGE" }, actions: [], fullAccess: true };
+    const hrefs = submodulesFor("live", dueno, SOCIO).map((s) => s.href);
+    expect(hrefs).toEqual(["/en-vivo", "/en-vivo/grabaciones", "/en-vivo/configurar"]);
+    for (const h of hrefs) expect(existsSync(pageDe(h)), `no existe la pantalla ${h}`).toBe(true);
+    // Un rol que gestiona el módulo sin ser dueño ni admin no lo ve: la página lo echaría.
+    expect(submodulesFor("live", { levels: { live: "MANAGE" }, actions: [] }, SOCIO)).toEqual([]);
   });
 
   it("Cursos: el Mercado de cursos está entre sus pantallas y tiene su archivo", () => {
@@ -205,9 +215,10 @@ describe("submodulesFor — niveles y acciones sensibles", () => {
     ).toEqual(["/reservas", "/reservas/liquidaciones", "/reservas/espacios", "/reservas/extras", "/reservas/configuracion"]);
   });
 
-  it("Sorteos: la lista y las entregas alcanzan con ver", () => {
+  it("Sorteos: la lista, los sorteos en vivo y las entregas alcanzan con ver", () => {
     expect(hrefs("raffles", { levels: { raffles: "VIEW" }, actions: [] })).toEqual([
       "/sorteos",
+      "/sorteos/en-vivo",
       "/sorteos/entregas",
     ]);
   });
@@ -246,6 +257,13 @@ describe("submodulesFor — niveles y acciones sensibles", () => {
     expect(existsSync(pageDe("/ventas/tienda/obras"))).toBe(true);
   });
 
+  it("Ventas: Productores aparece con el mismo permiso que los pedidos online", () => {
+    expect(hrefs("sales", { levels: { sales: "MANAGE" }, actions: [] })).not.toContain("/ventas/tienda/productores");
+    const operador = hrefs("sales", { levels: { sales: "MANAGE", store: "MANAGE" }, actions: [] });
+    expect(operador).toContain("/ventas/tienda/productores");
+    expect(existsSync(pageDe("/ventas/tienda/productores"))).toBe(true);
+  });
+
   it("Ventas: los pedidos online aparecen con la tienda encendida, sin hacer falta configurarla", () => {
     expect(hrefs("sales", { levels: { sales: "MANAGE" }, actions: [] })).not.toContain("/ventas/tienda");
     expect(hrefs("sales", { levels: { sales: "VIEW", store: "VIEW" }, actions: [] })).not.toContain("/ventas/tienda");
@@ -258,6 +276,23 @@ describe("submodulesFor — niveles y acciones sensibles", () => {
   it("una acción sin el nivel no abre nada: el módulo en NONE no muestra pantallas", () => {
     expect(hrefs("cash", { levels: { cash: "NONE" }, actions: [CASH_CONFIGURE_ACTION] })).toEqual([]);
     expect(hrefs("coverages", { levels: {}, actions: [COVERAGES_COORDINATE_ACTION] })).toEqual([]);
+  });
+});
+
+describe("BOX mensual", () => {
+  const hrefs = (access: SubmoduleAccess) => submodulesFor(MEMBERS_MODULE_KEY, access, SOCIO).map((s) => s.href);
+
+  it("no aparece en una institución que no la usa, aunque gestione Socios", () => {
+    expect(hrefs(GESTIONA)).not.toContain("/members/box");
+  });
+
+  it("aparece cuando el workspace la usa y la persona gestiona Socios, y tiene su archivo", () => {
+    expect(hrefs({ ...GESTIONA, features: [BOX_MENSUAL_FEATURE] })).toContain("/members/box");
+    expect(existsSync(pageDe("/members/box"))).toBe(true);
+  });
+
+  it("quien sólo ve el padrón no la ve, aunque el workspace la use", () => {
+    expect(hrefs({ ...SOLO_VE, features: [BOX_MENSUAL_FEATURE] })).not.toContain("/members/box");
   });
 });
 
@@ -320,5 +355,28 @@ describe("Carnets dentro de Comunicación", () => {
       actions: ["communications.carnets"],
     };
     expect(hrefs(admin)).not.toContain("/members/carnets");
+  });
+});
+
+describe("Registro docente", () => {
+  const DOCENTE: SubmoduleAccess = { levels: { "registro-docente": "MANAGE" }, actions: [] };
+
+  it("ofrece Escuelas y cursos, Pasar lista, Planificaciones y Biblioteca, en ese orden", () => {
+    expect(submodulesFor("registro-docente", DOCENTE, SOCIO).map((s) => s.href)).toEqual([
+      "/registro-docente",
+      "/registro-docente/asistencia",
+      "/registro-docente/planificaciones",
+      "/registro-docente/biblioteca",
+    ]);
+  });
+
+  it("Escuelas y cursos no se marca activa en Planificaciones ni en Biblioteca", () => {
+    const reclamadas = claimedPrefixes("registro-docente");
+    const caeEnEscuelas = (path: string) => !reclamadas.some((r) => path === r || path.startsWith(`${r}/`));
+    expect(caeEnEscuelas("/registro-docente/cursos/1")).toBe(true);
+    expect(caeEnEscuelas("/registro-docente/planificaciones")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/planificaciones/7")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/biblioteca")).toBe(false);
+    expect(caeEnEscuelas("/registro-docente/biblioteca/3")).toBe(false);
   });
 });

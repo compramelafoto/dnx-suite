@@ -2,9 +2,24 @@
 
 import { useActionState, useOptimistic, useState, useTransition, type DragEvent } from "react";
 import { ArrowDown, ArrowUp, GripVertical, Plus, Trash2 } from "lucide-react";
-import type { CircuitoConfig, EtapaConfig, TareaModeloConfig } from "@/lib/circuitos/configuracion";
-import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS, EVENTOS_CONECTADOS } from "@/lib/circuitos/constantes";
+import type { CircuitoConfig, EtapaConfig } from "@/lib/circuitos/configuracion";
+import { ESTADOS_CAPTACION, ETIQUETA_EVENTO, EVENTOS_CONECTADOS, EVENTOS_DE_VENTA, EVENTOS_PARA_TRABAJOS, type Evento } from "@/lib/circuitos/constantes";
+import {
+  ANCLAS,
+  ANCLAS_CON_DIAS_ANTES,
+  ANCLAS_CON_HECHO,
+  ETIQUETA_ANCLA,
+  ETIQUETA_ROL,
+  ETIQUETA_SIN_ROL,
+  MAX_CLAVE_COMPARTIDA,
+  MAX_DIAS,
+  ROLES_TAREA,
+  type AnclaTarea,
+  type RolTarea,
+  type TareaModeloDatos,
+} from "@/lib/circuitos/tareas-modelo";
 import { claseDeColorEtiqueta, NOMBRES_DE_COLOR } from "@/lib/ficha/formato";
+import { FASES_DE_GRUPO, GRUPO_INFO, faseDeVista, infoDeFase, type Grupo } from "@/lib/proyectos/grupos-puro";
 import {
   archivarEtapaAction,
   borrarEtapaAction,
@@ -23,7 +38,7 @@ const INICIAL: EstadoCircuitos = { error: null };
 const ESTADO_CAPTACION: Record<string, string> = {
   NEW: "Nuevo",
   CONTACTED: "Contactado",
-  QUOTED: "Presupuestado",
+  QUOTED: "Cotizado",
   INTERESTED: "Interesado",
 };
 
@@ -62,7 +77,9 @@ async function despacharEtapa(prev: EstadoCircuitos, fd: FormData): Promise<Esta
   }
 }
 
-function DatosEtapa({ e, venta, unica }: { e: EtapaConfig; venta: boolean; unica: boolean }) {
+type Persona = { id: number; nombre: string };
+
+function DatosEtapa({ e, venta, unica, grupo, esUltima, equipo }: { e: EtapaConfig; venta: boolean; unica: boolean; grupo: Grupo; esUltima: boolean; equipo: Persona[] }) {
   const [estado, enviar, pendiente] = useActionState(despacharEtapa, INICIAL);
   return (
     <form action={enviar} className="space-y-3">
@@ -102,10 +119,55 @@ function DatosEtapa({ e, venta, unica }: { e: EtapaConfig; venta: boolean; unica
           </select>
         </div>
       </div>
+      <div className="fo-field-stack max-w-xs">
+        <label className="fo-label" htmlFor={`et-resp-${e.id}`}>
+          Responsable de esta etapa
+        </label>
+        <select id={`et-resp-${e.id}`} name="responsable" defaultValue={e.responsableUserId === null ? "" : String(e.responsableUserId)} className="fo-input">
+          <option value="">{venta ? "Quien la tenga (no cambia)" : "El responsable del trabajo"}</option>
+          {equipo.map((p) => (
+            <option key={p.id} value={String(p.id)}>
+              {p.nombre}
+            </option>
+          ))}
+          {e.responsableUserId !== null && !equipo.some((p) => p.id === e.responsableUserId) ? (
+            <option value={String(e.responsableUserId)}>Ya no es del equipo</option>
+          ) : null}
+        </select>
+        <p className="text-xs text-[var(--fo-muted)]">
+          {venta
+            ? "Al llegar a esta etapa, la consulta y sus tareas pasan a esta persona."
+            : "Al llegar a esta etapa, el trabajo y sus tareas pasan a esta persona, y le llega un aviso por correo."}
+        </p>
+      </div>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" name="exigeTareas" value="1" defaultChecked={e.requireTasks} />
         Exige tareas completas: no se puede pasar de etapa con tareas obligatorias pendientes
       </label>
+      {!venta && grupo !== "MOSTRADOR" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="fo-field-stack">
+            <label className="fo-label" htmlFor={`et-fase-${e.id}`}>
+              Columna en el tablero de {GRUPO_INFO[grupo].titulo}
+            </label>
+            <select id={`et-fase-${e.id}`} name="faseVista" defaultValue={e.fase ?? ""} className="fo-input">
+              <option value="">Automática ({infoDeFase(grupo, faseDeVista(grupo, { ...e, fase: null }, esUltima)).titulo})</option>
+              {FASES_DE_GRUPO[grupo].map((f) => (
+                <option key={f} value={f}>
+                  {infoDeFase(grupo, f).titulo}
+                </option>
+              ))}
+            </select>
+          </div>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm">
+            <input type="checkbox" name="retiraEnLocal" value="1" defaultChecked={e.retiraEnLocal} />
+            El cliente lo retira en el local (se ve también en Mostrador)
+          </label>
+        </div>
+      ) : null}
+      {!venta && grupo === "MOSTRADOR" ? (
+        <p className="text-xs text-[var(--fo-muted)]">En el tablero de Mostrador, la columna de cada etapa la decide su color.</p>
+      ) : null}
       {venta ? (
         <div className="fo-field-stack max-w-xs">
           <label className="fo-label" htmlFor={`et-estado-${e.id}`}>
@@ -158,69 +220,257 @@ function DatosEtapa({ e, venta, unica }: { e: EtapaConfig; venta: boolean; unica
 
 // ─── Tareas modelo ───────────────────────────────────────────────────────────
 
-type TareaFila = TareaModeloConfig & { clave: number };
+type Participante = { id: string; name: string; isActive: boolean };
+/** `id` null = tarea nueva (todavía no guardada). */
+type TareaFila = TareaModeloDatos & { id: string | null; clave: number };
 
-function TareasModelo({ e }: { e: EtapaConfig }) {
+const TAREA_NUEVA: TareaModeloDatos = {
+  title: "", days: 0, required: false, ancla: "ETAPA", hecho: null, rol: null, rolUserId: null, rolParticipanteId: null, claveCompartida: null,
+};
+
+function textoDiasDeAncla(ancla: AnclaTarea): string {
+  switch (ancla) {
+    case "EVENTO":
+      return "Días (negativo = antes del evento)";
+    case "SI_NO_HECHO":
+      return "Días desde el evento (negativo = antes)";
+    case "HECHO":
+      return "Días después";
+    case "AL_CREAR":
+      return "Días después de crearlo";
+    case "CITA":
+      return "Días desde la cita (negativo = antes)";
+    default:
+      return "Días";
+  }
+}
+
+function filasDe(e: EtapaConfig): TareaFila[] {
+  return e.tareas.map((t, i) => ({ ...t, clave: i }));
+}
+
+function TareasModelo({ e, venta, equipo, participantes }: { e: EtapaConfig; venta: boolean; equipo: Persona[]; participantes: Participante[] }) {
   const [estado, enviar, pendiente] = useActionState(guardarTareasModeloAction, INICIAL);
-  const [filas, setFilas] = useState<TareaFila[]>(() => e.tareas.map((t, i) => ({ ...t, clave: i })));
+  const [filas, setFilas] = useState<TareaFila[]>(() => filasDe(e));
   const [siguiente, setSiguiente] = useState(e.tareas.length);
-  const cambiar = (clave: number, parte: Partial<TareaModeloConfig>) =>
+  // Al guardar, las tareas nuevas reciben su id: se toma la lista del servidor para que el
+  // próximo guardado las actualice en lugar de crearlas de nuevo.
+  const firma = e.tareas.map((t) => t.id).join(",");
+  const [firmaVista, setFirmaVista] = useState(firma);
+  if (firma !== firmaVista) {
+    setFirmaVista(firma);
+    setFilas(filasDe(e));
+    setSiguiente(e.tareas.length);
+  }
+  const cambiar = (clave: number, parte: Partial<TareaModeloDatos>) =>
     setFilas((fs) => fs.map((f) => (f.clave === clave ? { ...f, ...parte } : f)));
-  const lista = filas.map(({ title, days, required }) => ({ title, days, required }));
+  const cambiarAncla = (f: TareaFila, ancla: AnclaTarea) =>
+    cambiar(f.clave, {
+      ancla,
+      days: ANCLAS_CON_DIAS_ANTES.includes(ancla) ? f.days : Math.max(0, f.days),
+      hecho: ANCLAS_CON_HECHO.includes(ancla) ? (f.hecho ?? EVENTOS_PARA_TRABAJOS[0] ?? null) : null,
+    });
+  const lista = filas.map((f) => {
+    // En venta y con «Al entrar a la etapa» la tarea es del responsable, como siempre.
+    const conRol = !venta && f.ancla !== "ETAPA";
+    return {
+      ...(f.id ? { id: f.id } : {}),
+      title: f.title,
+      days: f.days,
+      required: f.required,
+      ancla: venta ? "ETAPA" : f.ancla,
+      hecho: ANCLAS_CON_HECHO.includes(f.ancla) ? f.hecho : null,
+      rol: conRol ? f.rol : null,
+      rolUserId: conRol && f.rol === "PERSONA" ? f.rolUserId : null,
+      rolParticipanteId: conRol && f.rol === "PARTICIPANTE" ? f.rolParticipanteId : null,
+      claveCompartida: venta ? null : f.claveCompartida,
+    };
+  });
   return (
     <form action={enviar} className="space-y-2">
       <input type="hidden" name="id" value={e.id} />
       <input type="hidden" name="tareas" value={JSON.stringify(lista)} />
-      <h4 className="text-sm font-semibold">Tareas que se crean al entrar</h4>
+      <h4 className="text-sm font-semibold">{venta ? "Tareas que se crean al entrar" : "Tareas de esta etapa"}</h4>
       {filas.length === 0 ? <p className="text-xs text-[var(--fo-muted)]">Ninguna.</p> : null}
       <ul className="space-y-2">
-        {filas.map((f, i) => (
-          <li key={f.clave} className="flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor={`tm-${e.id}-${f.clave}`}>
-              Tarea {i + 1}
-            </label>
-            <input
-              id={`tm-${e.id}-${f.clave}`}
-              value={f.title}
-              onChange={(ev) => cambiar(f.clave, { title: ev.target.value })}
-              maxLength={120}
-              required
-              className="fo-input min-w-0 flex-1"
-              placeholder="Por ejemplo: Llamar al cliente"
-            />
-            <label className="flex items-center gap-1 text-xs">
-              Días
-              <input
-                type="number"
-                min={0}
-                max={365}
-                value={f.days}
-                onChange={(ev) => cambiar(f.clave, { days: Math.max(0, Math.trunc(Number(ev.target.value) || 0)) })}
-                className="fo-input w-20"
-              />
-            </label>
-            <label className="flex items-center gap-1 text-xs">
-              <input type="checkbox" checked={f.required} onChange={(ev) => cambiar(f.clave, { required: ev.target.checked })} />
-              Obligatoria
-            </label>
-            <button
-              type="button"
-              className="fo-icon-btn"
-              onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}
-              aria-label={`Quitar la tarea ${f.title || i + 1}`}
-              title="Quitar"
-            >
-              <Trash2 className="size-4" />
-            </button>
-          </li>
-        ))}
+        {filas.map((f, i) => {
+          const pre = `tm-${e.id}-${f.clave}`;
+          const conDiasAntes = ANCLAS_CON_DIAS_ANTES.includes(f.ancla);
+          const hechos: readonly Evento[] =
+            f.hecho && !EVENTOS_PARA_TRABAJOS.includes(f.hecho) ? [...EVENTOS_PARA_TRABAJOS, f.hecho] : EVENTOS_PARA_TRABAJOS;
+          return (
+            <li key={f.clave} className="space-y-2 rounded-md border border-[var(--fo-border)] p-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="sr-only" htmlFor={pre}>
+                  Tarea {i + 1}
+                </label>
+                <input
+                  id={pre}
+                  value={f.title}
+                  onChange={(ev) => cambiar(f.clave, { title: ev.target.value })}
+                  maxLength={120}
+                  required
+                  className="fo-input min-w-0 flex-1"
+                  placeholder="Por ejemplo: Llamar al cliente"
+                />
+                {f.ancla !== "ANUAL" ? (
+                  <label className="flex items-center gap-1 text-xs">
+                    {textoDiasDeAncla(venta ? "ETAPA" : f.ancla)}
+                    <input
+                      type="number"
+                      min={conDiasAntes ? -MAX_DIAS : 0}
+                      max={MAX_DIAS}
+                      value={f.days}
+                      onChange={(ev) => {
+                        const n = Math.trunc(Number(ev.target.value) || 0);
+                        cambiar(f.clave, { days: Math.min(MAX_DIAS, Math.max(conDiasAntes ? -MAX_DIAS : 0, n)) });
+                      }}
+                      className="fo-input w-20"
+                    />
+                  </label>
+                ) : null}
+                <label className="flex items-center gap-1 text-xs">
+                  <input type="checkbox" checked={f.required} onChange={(ev) => cambiar(f.clave, { required: ev.target.checked })} />
+                  Obligatoria
+                </label>
+                <button
+                  type="button"
+                  className="fo-icon-btn"
+                  onClick={() => setFilas((fs) => fs.filter((x) => x.clave !== f.clave))}
+                  aria-label={`Quitar la tarea ${f.title || i + 1}`}
+                  title="Quitar"
+                >
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+              {venta ? null : (
+                <div className="flex flex-wrap items-end gap-2 text-xs">
+                  <div className="fo-field-stack">
+                    <label className="fo-label" htmlFor={`${pre}-ancla`}>
+                      Cuándo vence
+                    </label>
+                    <select id={`${pre}-ancla`} value={f.ancla} onChange={(ev) => cambiarAncla(f, ev.target.value as AnclaTarea)} className="fo-input">
+                      {ANCLAS.map((a) => (
+                        <option key={a} value={a}>
+                          {ETIQUETA_ANCLA[a]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {ANCLAS_CON_HECHO.includes(f.ancla) ? (
+                    <div className="fo-field-stack">
+                      <label className="fo-label" htmlFor={`${pre}-hecho`}>
+                        {f.ancla === "HECHO" ? "Después de:" : "Si no pasó:"}
+                      </label>
+                      <select
+                        id={`${pre}-hecho`}
+                        value={f.hecho ?? ""}
+                        onChange={(ev) => cambiar(f.clave, { hecho: (ev.target.value || null) as Evento | null })}
+                        className="fo-input"
+                        required
+                      >
+                        {hechos.map((h) => (
+                          <option key={h} value={h}>
+                            {ETIQUETA_EVENTO[h]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+                  {f.ancla === "ETAPA" ? (
+                    <p className="pb-2 text-[var(--fo-muted)]">La hace el responsable del trabajo.</p>
+                  ) : (
+                    <>
+                      <div className="fo-field-stack">
+                        <label className="fo-label" htmlFor={`${pre}-rol`}>
+                          Quién la hace
+                        </label>
+                        <select
+                          id={`${pre}-rol`}
+                          value={f.rol ?? ""}
+                          onChange={(ev) => cambiar(f.clave, { rol: (ev.target.value || null) as RolTarea | null })}
+                          className="fo-input"
+                        >
+                          <option value="">{ETIQUETA_SIN_ROL}</option>
+                          {ROLES_TAREA.map((r) => (
+                            <option key={r} value={r}>
+                              {ETIQUETA_ROL[r]}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      {f.rol === "PERSONA" ? (
+                        <div className="fo-field-stack">
+                          <label className="fo-label" htmlFor={`${pre}-persona`}>
+                            Persona
+                          </label>
+                          <select
+                            id={`${pre}-persona`}
+                            value={f.rolUserId === null ? "" : String(f.rolUserId)}
+                            onChange={(ev) => cambiar(f.clave, { rolUserId: ev.target.value ? Number(ev.target.value) : null })}
+                            className="fo-input"
+                            required
+                          >
+                            <option value="">Elegí a alguien</option>
+                            {equipo.map((p) => (
+                              <option key={p.id} value={String(p.id)}>
+                                {p.nombre}
+                              </option>
+                            ))}
+                            {f.rolUserId !== null && !equipo.some((p) => p.id === f.rolUserId) ? (
+                              <option value={String(f.rolUserId)}>Ya no es del equipo</option>
+                            ) : null}
+                          </select>
+                        </div>
+                      ) : null}
+                      {f.rol === "PARTICIPANTE" ? (
+                        <div className="fo-field-stack">
+                          <label className="fo-label" htmlFor={`${pre}-participante`}>
+                            Participante
+                          </label>
+                          <select
+                            id={`${pre}-participante`}
+                            value={f.rolParticipanteId ?? ""}
+                            onChange={(ev) => cambiar(f.clave, { rolParticipanteId: ev.target.value || null })}
+                            className="fo-input"
+                            required
+                          >
+                            <option value="">Elegí un participante</option>
+                            {participantes.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.isActive ? p.name : `${p.name} (dado de baja)`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      ) : null}
+                    </>
+                  )}
+                  <div className="fo-field-stack">
+                    <label className="fo-label" htmlFor={`${pre}-clave`}>
+                      Clave para no duplicar (opcional)
+                    </label>
+                    <input
+                      id={`${pre}-clave`}
+                      value={f.claveCompartida ?? ""}
+                      onChange={(ev) => cambiar(f.clave, { claveCompartida: ev.target.value.toLowerCase() || null })}
+                      maxLength={MAX_CLAVE_COMPARTIDA}
+                      className="fo-input"
+                      placeholder="pre-evento:confirmar-horarios"
+                    />
+                  </div>
+                </div>
+              )}
+            </li>
+          );
+        })}
       </ul>
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           className="fo-btn fo-btn-ghost text-xs"
           onClick={() => {
-            setFilas((fs) => [...fs, { title: "", days: 0, required: false, clave: siguiente }]);
+            setFilas((fs) => [...fs, { ...TAREA_NUEVA, id: null, clave: siguiente }]);
             setSiguiente((n) => n + 1);
           }}
           disabled={filas.length >= 30}
@@ -232,7 +482,11 @@ function TareasModelo({ e }: { e: EtapaConfig }) {
           Guardar tareas
         </button>
       </div>
-      <p className="text-xs text-[var(--fo-muted)]">Cambiar esta lista no toca las tareas que ya se crearon.</p>
+      <p className="text-xs text-[var(--fo-muted)]">
+        {venta
+          ? "Cambiar esta lista no toca las tareas que ya se crearon."
+          : "Cambiar esta lista no toca las tareas de etapa que ya se crearon. Las que vencen según el evento, un hecho o cada año las crea «Mi día» (hay que encenderlo en Equipo para elegirlas) y, mientras siguen abiertas, se les actualiza la fecha y quién las hace. Dos tareas con la misma clave crean una sola por pedido."}
+      </p>
       <Mensaje estado={estado} />
     </form>
   );
@@ -240,14 +494,16 @@ function TareasModelo({ e }: { e: EtapaConfig }) {
 
 // ─── Avance automático ───────────────────────────────────────────────────────
 
-function Reglas({ e }: { e: EtapaConfig }) {
+function Reglas({ e, venta }: { e: EtapaConfig; venta: boolean }) {
   const [estado, enviar, pendiente] = useActionState(guardarReglasAction, INICIAL);
+  // Las consultas escuchan hechos de venta; los trabajos, los de su producción (etapa 4 de Proyectos).
+  const eventos = venta ? EVENTOS_DE_VENTA : EVENTOS_PARA_TRABAJOS;
   return (
     <form action={enviar} className="space-y-2">
       <input type="hidden" name="id" value={e.id} />
       <fieldset className="space-y-1">
         <legend className="text-sm font-semibold">Avanza sola a esta etapa cuando…</legend>
-        {EVENTOS.map((ev) => {
+        {eventos.map((ev) => {
           const conectado = EVENTOS_CONECTADOS.includes(ev);
           return (
             <label key={ev} className="flex flex-wrap items-center gap-2 text-sm">
@@ -263,7 +519,11 @@ function Reglas({ e }: { e: EtapaConfig }) {
       <button type="submit" className="fo-btn fo-btn-secondary text-xs" disabled={pendiente}>
         Guardar avance automático
       </button>
-      <p className="text-xs text-[var(--fo-muted)]">Sólo avanza hacia adelante: nunca hace retroceder un registro.</p>
+      <p className="text-xs text-[var(--fo-muted)]">
+        {venta
+          ? "Sólo avanza hacia adelante: nunca hace retroceder un registro."
+          : "Sólo avanza hacia adelante y no mueve los trabajos suspendidos ni los «para revisar». Si cambia de responsable, le llega el aviso por correo."}
+      </p>
       <Mensaje estado={estado} />
     </form>
   );
@@ -337,7 +597,7 @@ function NuevaEtapa({ circuitoId }: { circuitoId: string }) {
   );
 }
 
-export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
+export function EditorEtapas({ circuito, equipo, participantes }: { circuito: CircuitoConfig; equipo: Persona[]; participantes: Participante[] }) {
   const activas = circuito.etapas.filter((e) => !e.archivada);
   const archivadas = circuito.etapas.filter((e) => e.archivada);
   const porId = new Map(circuito.etapas.map((e) => [e.id, e]));
@@ -450,9 +710,9 @@ export function EditorEtapas({ circuito }: { circuito: CircuitoConfig }) {
                   </span>
                 </summary>
                 <div className="space-y-5 border-t border-[var(--fo-border)] p-4">
-                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} />
-                  <TareasModelo e={e} />
-                  <Reglas e={e} />
+                  <DatosEtapa e={e} venta={venta} unica={orden.length === 1} grupo={circuito.grupo} esUltima={e.id === orden.at(-1)} equipo={equipo} />
+                  <TareasModelo e={e} venta={venta} equipo={equipo} participantes={participantes} />
+                  <Reglas e={e} venta={venta} />
                 </div>
               </details>
             </li>

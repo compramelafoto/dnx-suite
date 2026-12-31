@@ -25,6 +25,11 @@ type Props = {
   caption?: (photoId: number) => string | null;
   /** Avisa cuando carga cada foto, para medirla (ancho y alto reales). */
   onImgLoad?: (photoId: number, img: HTMLImageElement | null) => void;
+  /** Sacar la foto de ese lugar puntual (con copias repetidas, la cruz saca sólo esa copia). */
+  onRemoveAt?: (index: number) => void;
+  /** «＋ otra copia»: si se ofrece en ese lugar y qué hace. */
+  canRepeat?: (index: number) => boolean;
+  onRepeat?: (index: number) => void;
 };
 
 /** Lugar vacío: un marco vertical, como siempre. */
@@ -57,6 +62,9 @@ export default function ComboFrames({
   onPickEmpty,
   caption,
   onImgLoad,
+  onRemoveAt,
+  canRepeat,
+  onRepeat,
 }: Props) {
   return (
     <ol className="m-0 flex list-none flex-wrap justify-center gap-2.5 p-0 sm:gap-3" aria-label="Fotos de tu combo">
@@ -77,10 +85,10 @@ export default function ComboFrames({
                     onLoad={onImgLoad ? (e) => onImgLoad(id, e.currentTarget) : undefined}
                     className={`${FOTO[size]} block h-auto w-auto rounded-[3px]`}
                   />
-                  {onRemove ? (
+                  {onRemove || onRemoveAt ? (
                     <button
                       type="button"
-                      onClick={() => onRemove(id)}
+                      onClick={() => (onRemoveAt ? onRemoveAt(i) : onRemove?.(id))}
                       className="absolute -right-3 -top-3 flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm text-[#4b4f56] shadow ring-1 ring-black/10 focus-visible:outline-2 focus-visible:outline-[#c27b3d]"
                       aria-label={`Sacar la foto ${i + 1} del combo`}
                     >
@@ -104,6 +112,16 @@ export default function ComboFrames({
                 {label ?? i + 1}
               </button>
             )}
+            {id != null && onRepeat && canRepeat?.(i) ? (
+              <button
+                type="button"
+                onClick={() => onRepeat(i)}
+                className="mt-1 rounded-full border border-[#c27b3d] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#a8652e] hover:bg-[#fdf3ea] focus-visible:outline-2 focus-visible:outline-[#c27b3d]"
+                aria-label={`Otra copia impresa de la foto ${i + 1}`}
+              >
+                ＋ otra copia
+              </button>
+            ) : null}
             {label && id != null ? (
               <span className="mt-1 max-w-[7rem] text-[10px] leading-tight text-[#6b6f76]">{label}</span>
             ) : null}

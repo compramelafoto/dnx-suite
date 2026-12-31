@@ -11,12 +11,16 @@ import {
 } from "@/lib/preventa-canjeable/order-checkout-kind";
 import { feeFromTotal } from "@/lib/pricing/fee-formula";
 import { buildAlbumOrderMercadoPagoCheckoutSplit } from "@/lib/event-organizer-commission-mp-checkout";
+import { bloqueaCheckoutPro } from "@/lib/split-1n-piloto/snapshot";
 import { resolveClientMarketplaceFeePercent } from "@/lib/pricing/client-price";
 import { resolvePlatformCommissionPercent } from "@/lib/services/commissionService";
 import { applyAndPersistSellerReferralDiscount } from "@/lib/referral/referral-marketplace-fee";
 import { scheduleCheckoutFeeShadowCompare } from "@/lib/pricing/checkout-fee-shadow";
 import { resolveAlbumOrderMercadoPagoCredentials } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 import { buildMercadoPagoUnauthorizedRefresher } from "@/lib/mercadopago/mp-oauth-token-refresh";
+import { shouldUseIntlFlow } from "@/lib/international/intl-order";
+import { resolveIntlCollectorToken } from "@/lib/international/intl-collector-token";
+import { buildIntlPreferenceInput } from "@/lib/international/intl-preference";
 
 const LOG_BLOCKED = "[TEST_CHECKOUT] blocked real payment flow";
 
@@ -97,10 +101,63 @@ export async function ensureAlbumOrderMpPreference(
     };
   }
 
+  // Piloto Split 1:N: el pedido se cobra con tarjeta en /pagar y ese cobro puede estar en curso.
+  // Checkout Pro sólo después de que el comprador eligió «Pagar con Mercado Pago» (plan B).
+  if (bloqueaCheckoutPro(order.pricingSnapshot)) {
+    console.info(LOG_BLOCKED, { reason: "album_order_split_1n_piloto", orderId });
+    return {
+      ok: false,
+      error: "Esta compra se paga desde su página de pago.",
+      code: "SPLIT_1N_PILOTO",
+      httpStatus: 409,
+    };
+  }
+
   const album = await prisma.album.findUnique({
     where: { id: order.albumId },
     select: { userId: true, eventId: true, selectedLabId: true },
   });
+
+  // CLF internacional: moneda local, sin marketplace_fee, sin split ni referidos.
+  // Se cobra con la aplicación propia de Mercado Pago del fotógrafo (la conexión de siempre es
+  // de la app argentina de DNX y Mercado Pago rechaza el pago: «La cuenta del vendedor es de otro país»).
+  // La comisión se descuenta del saldo en dólares del fotógrafo al confirmarse el pago.
+  if (shouldUseIntlFlow(order.currency)) {
+    const ownToken = album?.eventId == null ? await resolveIntlCollectorToken(album?.userId ?? null) : null;
+    if (!ownToken) {
+      return {
+        ok: false,
+        error: "La venta de este álbum está pausada momentáneamente. Probá de nuevo más tarde.",
+        code: "INTL_SALE_PAUSED",
+        httpStatus: 409,
+      };
+    }
+    if (
+      !options?.forceRegenerate &&
+      order.mpInitPoint &&
+      order.mpPreferenceId &&
+      mpInitPointMatchesCredential(order.mpInitPoint, ownToken)
+    ) {
+      return { ok: true, initPoint: order.mpInitPoint, reused: true };
+    }
+    const intlInput = buildIntlPreferenceInput(order);
+    const intlPref = await createPreference(
+      {
+        title: intlInput.title,
+        total: intlInput.total,
+        currencyId: intlInput.currencyId,
+        externalReference: intlInput.externalReference,
+        metadata: { orderType: "ALBUM_ORDER", orderId, component: "DIGITAL", intl: true },
+      },
+      // Clave propia del fotógrafo: no se renueva por OAuth.
+      { accessTokenOverride: ownToken }
+    );
+    await prisma.order.update({
+      where: { id: orderId },
+      data: { status: "PENDING", mpInitPoint: intlPref.initPoint, mpPreferenceId: intlPref.preferenceId },
+    });
+    return { ok: true, initPoint: intlPref.initPoint, reused: false };
+  }
 
   const tokenResult = await resolveAlbumOrderMpAccessToken(
     album?.userId ?? null,
@@ -116,6 +173,7 @@ export async function ensureAlbumOrderMpPreference(
   }
 
   const { accessTokenOverride, collectorType, collectorUserId } = tokenResult;
+
 
   if (
     !options?.forceRegenerate &&

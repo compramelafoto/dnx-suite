@@ -27,7 +27,7 @@ const STEP_LABELS: Record<WizardStep, string> = {
 };
 
 function phaseLabel(phase: "PRE_UPLOAD" | "POST_UPLOAD" | null | undefined): string {
-  return phase === "POST_UPLOAD" ? "Después de subir fotos" : "Antes de subir fotos";
+  return phase === "POST_UPLOAD" ? "Recién con las fotos subidas" : "Desde ya (sigue con las fotos subidas)";
 }
 
 export default function PreventaPackCreateWizard({
@@ -367,8 +367,8 @@ export default function PreventaPackCreateWizard({
                   disabled={saving}
                   className={preventaSelectClassName}
                 >
-                  <option value="PRE_UPLOAD">Antes de subir fotos</option>
-                  <option value="POST_UPLOAD">Después de subir fotos</option>
+                  <option value="PRE_UPLOAD">Desde ya (sigue con las fotos subidas)</option>
+                  <option value="POST_UPLOAD">Recién con las fotos subidas</option>
                 </select>
               </div>
               <div>

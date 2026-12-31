@@ -27,7 +27,6 @@ import {
 } from "@repo/ops-daily-report";
 
 import { prisma } from "@/lib/prisma";
-import { createClfLegacyCollector } from "./clf-legacy-collector";
 import { createPrismaClickatonPort } from "./prisma-clickaton-port";
 import { createPrismaFinancePort } from "./prisma-finance-port";
 import { createPrismaFotofficePort } from "./prisma-fotoffice-port";
@@ -53,7 +52,8 @@ const STATUS_LABELS = {
 
 const DEFAULT_RECIPIENT = "dnxfotografia@gmail.com";
 
-function resolveRecipients(): string[] {
+/** Destinatarios del reporte diario (también reciben el aviso de registros internacionales). */
+export function resolveRecipients(): string[] {
   const raw = process.env.DAILY_REPORT_RECIPIENTS?.trim();
   if (!raw) return [DEFAULT_RECIPIENT];
   const parsed = raw
@@ -128,7 +128,6 @@ export async function runDailyReport(options: { now: Date }): Promise<RunDailyRe
     now: options.now,
     collectors: [
       createClfMonorepoCollector(createPrismaSalesPort(prisma), window, { adminBaseUrl }),
-      createClfLegacyCollector(window, { adminBaseUrl }),
       createClickatonCollector(createPrismaClickatonPort(prisma), window, {
         adminBaseUrl: clickatonBaseUrl,
       }),

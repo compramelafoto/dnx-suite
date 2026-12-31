@@ -21,11 +21,14 @@ import { resumenParaLab, rutasDelZip } from "./carpeta-lab";
 import { correoPedidoLab, esc } from "./correo-lab";
 import { pedidoDeReferencia, referenciaPedido } from "./pago-servidor";
 import { recorteEnPixeles } from "./recorte";
-import { renderParaLaboratorio } from "@/lib/impresion/render-laboratorio";
+import { agregarDoblez, renderParaLaboratorio } from "@/lib/impresion/render-laboratorio";
+import { esMedidaDeCuadro, etiquetaDeCuadro } from "@/lib/impresion/cuadros";
 import { medidaEnMm } from "@/lib/impresion/laboratorio";
 import { validarReceta, type Receta } from "@/lib/impresion/receta";
 import type { Papel as PapelMm } from "@/lib/impresion/encuadre";
 import type { Papel } from "./constantes";
+import { esRecetaProbador, renderProbador } from "@/lib/probador/render.server";
+import { mapaDeArmado, rutaEnZip, type CuadroDelMapa, type RecetaProbador } from "@/lib/probador/salida";
 
 /**
  * Preparar los pedidos pagados y mandarlos al laboratorio (lo corre el cron cada 5 minutos):
@@ -71,6 +74,8 @@ type Item = {
   piezaId?: string | null;
   /** Pedidos del bot (spec 2026-10-28). */
   sinRecorte?: boolean; plazo?: string | null; paper?: string | null; calidadBaja?: boolean;
+  /** Probador de cuadros: la receta del cuadro (se renderiza a su medida, con envoltura si es canvas). */
+  probador?: unknown;
 };
 
 export async function recortarParaImprimir(original: Buffer, item: Pick<Item, "cropX" | "cropY" | "cropW" | "cropH">): Promise<Buffer> {
@@ -85,6 +90,9 @@ export type DepsPreparar = {
   recortar?: (original: Buffer, item: Item) => Promise<Buffer>;
   /** Copias de mostrador (con `piezaId`): la receta completa a la medida real del papel. */
   renderizar?: (original: Buffer, receta: Receta, papel: PapelMm) => Promise<Buffer>;
+  agregarDoblez?: (frente: Buffer, receta: Receta, papel: PapelMm) => Promise<Buffer>;
+  /** Cuadros del probador. */
+  renderizarCuadro?: (original: Buffer, receta: RecetaProbador) => Promise<Buffer>;
   leer?: (key: string) => Promise<Buffer>;
   subir?: typeof subirFlujo;
   enviar?: typeof sendTransactionalEmail;
@@ -157,7 +165,8 @@ async function completarLaboratoriosSinTrabajo(workspaceId: string, items: Item[
   }
 }
 
-type PiezaLab = { receta: Receta; papel: PapelMm };
+/** `medida`: la del pedido («10x15», «Canvas 30x40»): un cuadro lleva el doblez. */
+type PiezaLab = { receta: Receta; papel: PapelMm; medida: string };
 
 /** Receta y medida real de las piezas de los ítems de mostrador; las que no existen, sin orientación o sin medida válida no entran. */
 async function piezasDelPedido(workspaceId: string, items: Item[]): Promise<Map<string, PiezaLab>> {
@@ -168,7 +177,7 @@ async function piezasDelPedido(workspaceId: string, items: Item[]): Promise<Map<
   for (const f of filas) {
     const receta = validarReceta(f.receta);
     const papel = f.medida ? medidaEnMm(f.medida) : null;
-    if (receta?.orientacion && papel) mapa.set(f.id, { receta, papel });
+    if (receta?.orientacion && papel && f.medida) mapa.set(f.id, { receta, papel, medida: f.medida });
   }
   return mapa;
 }
@@ -263,6 +272,8 @@ export async function prepararPedido(
   if (toma === "OCUPADO") return "OCUPADO";
   const recortar = deps.recortar ?? recortarParaImprimir;
   const renderizar = deps.renderizar ?? renderParaLaboratorio;
+  const conDoblez = deps.agregarDoblez ?? agregarDoblez;
+  const renderizarCuadro = deps.renderizarCuadro ?? renderProbador;
   const leer = deps.leer ?? leerOriginal;
   const subir = deps.subir ?? subirFlujo;
   const enviar = deps.enviar ?? sendTransactionalEmail;
@@ -300,13 +311,33 @@ export async function prepararPedido(
     // La unidad de envío es el trabajo: un ZIP, un correo y una marca de enviado por trabajo. En un reintento,
     // el trabajo que ya salió no se vuelve a mandar.
     const porTrabajo = new Map<string, Item[]>();
-    // Las instantáneas se imprimen en el estudio: su trabajo no va al laboratorio.
+    // Las instantáneas se imprimen en el estudio: su trabajo no va al laboratorio (quedan en un ZIP aparte).
+    const instantaneas = new Map<string, Item[]>();
     for (const i of p.items as Item[]) {
-      if (i.plazo === "INSTANTANEA") continue;
-      porTrabajo.set(i.proyectoId!, [...(porTrabajo.get(i.proyectoId!) ?? []), i]);
+      const destino = i.plazo === "INSTANTANEA" ? instantaneas : porTrabajo;
+      destino.set(i.proyectoId!, [...(destino.get(i.proyectoId!) ?? []), i]);
     }
     // Las piezas de mostrador se leen una sola vez por pedido (no por copia).
     const piezas = await piezasDelPedido(ws, p.items as Item[]);
+    /** El JPG listo para imprimir de una copia (o el original tal cual). Si falla, se corta todo el ZIP. */
+    const bytesDeCopia = async (i: Item): Promise<Buffer> => {
+      try {
+        // Los originales del bot van tal cual: el encuadre lo decide el laboratorio.
+        if (esRecetaProbador(i.probador)) return await renderizarCuadro(await leer(i.sourceKey), i.probador);
+        if (i.sinRecorte) return await leer(i.sourceKey);
+        if (i.piezaId) {
+          const pieza = piezas.get(i.piezaId);
+          if (!pieza) throw new Error("la pieza con el recorte de la cajera no existe o no es válida");
+          let jpg = await renderizar(await leer(i.sourceKey), pieza.receta, pieza.papel);
+          // Un cuadro (canvas o MDF): el doblez de 5 cm por lado para armarlo.
+          if (esMedidaDeCuadro(pieza.medida)) jpg = await conDoblez(jpg, pieza.receta, pieza.papel);
+          return jpg;
+        }
+        return await recortar(await leer(i.sourceKey), i);
+      } catch (e) {
+        throw new Error(`No se pudo preparar ${i.sourceName}: ${(e as Error).message}`);
+      }
+    };
     const yaEnviados = new Set(trabajos.filter((t) => t.proveedorEnviadoAt).map((t) => t.id));
     const { laboratorio, errores } = await laboratoriosPorTrabajo(ws, porTrabajo, trabajos, yaEnviados);
 
@@ -327,30 +358,39 @@ export async function prepararPedido(
       const paraLab = ordenados.map((i) => ({
         itemId: i.id, proveedorId, widthCm: i.widthCm, heightCm: i.heightCm, quantity: i.quantity, sourceName: i.sourceName,
         paper: i.paper === "MATE" || i.paper === "BRILLO" ? (i.paper as Papel) : null, original: i.sinRecorte === true,
+        // Un cuadro va con su nombre y el doblez («Canvas 30x40 + doblez 5 cm (espejo)»), sin papel.
+        etiqueta: (() => {
+          const pieza = i.piezaId ? piezas.get(i.piezaId) : undefined;
+          return pieza ? (etiquetaDeCuadro(pieza.medida, pieza.receta.doblez) ?? undefined) : undefined;
+        })(),
       }));
       const rutas = new Map(rutasDelZip(p.number, p.nombre, p.paper as Papel, paraLab).map((r) => [r.itemId, r.ruta]));
+      // Los cuadros del probador van por tipo y medida, numerados como en el mapa de armado.
+      for (const i of ordenados) if (esRecetaProbador(i.probador)) rutas.set(i.id, rutaEnZip(p.number, p.nombre, i.probador));
       const archivos = ordenados.map((i) => ({
         nombre: rutas.get(i.id)!,
         fecha: ahora,
         abrir: async () => {
           // Si una copia falla, el pedido no sale incompleto: se corta todo el ZIP.
-          try {
-            // Los originales del bot van tal cual: el encuadre lo decide el laboratorio.
-            let jpg: Buffer;
-            if (i.sinRecorte) jpg = await leer(i.sourceKey);
-            else if (i.piezaId) {
-              const pieza = piezas.get(i.piezaId);
-              if (!pieza) throw new Error("la pieza con el recorte de la cajera no existe o no es válida");
-              jpg = await renderizar(await leer(i.sourceKey), pieza.receta, pieza.papel);
-            } else jpg = await recortar(await leer(i.sourceKey), i);
-            return (async function* () {
-              yield new Uint8Array(jpg);
-            })();
-          } catch (e) {
-            throw new Error(`No se pudo preparar ${i.sourceName}: ${(e as Error).message}`);
-          }
+          const jpg = await bytesDeCopia(i);
+          return (async function* () {
+            yield new Uint8Array(jpg);
+          })();
         },
       }));
+
+      const mapa = mapaDelPedido(p);
+      if (mapa) {
+        // La misma carpeta raíz que los cuadros (`rutaEnZip`), así el mapa queda al lado de ellos.
+        const raiz = rutaEnZip(p.number, p.nombre, { tipo: "CANVAS", ventana: { x: 0, y: 0, w: 1, h: 1 }, orden: 1, total: 1 }).split("/")[0];
+        for (const [nombre, contenido] of [["00 Mapa de armado.svg", mapa.svg], ["00 Mapa de armado.txt", mapa.texto]] as const) {
+          archivos.unshift({
+            nombre: `${raiz}/${nombre}`,
+            fecha: ahora,
+            abrir: async () => (async function* () { yield new TextEncoder().encode(contenido); })(),
+          });
+        }
+      }
 
       const archivoId = randomUUID();
       const nombreZip = `Pedido-${p.number}.zip`;
@@ -362,6 +402,8 @@ export async function prepararPedido(
       });
       const enlace = await emitirEnlace(ws, proyectoId, "LABORATORIO", ahora);
       if (!enlace.ok) throw new Error(enlace.error);
+      // El mensaje para el laboratorio que se escribió al preparar el pedido en el Mostrador.
+      const trabajo = await prisma.fotofficeProyecto.findFirst({ where: { id: proyectoId, workspaceId: ws }, select: { proveedorMensaje: true } });
 
       const correo = correoPedidoLab({
         estudio: branding?.commercialName ?? "El estudio",
@@ -375,6 +417,7 @@ export async function prepararPedido(
         plazo: items[0]?.plazo === "SEMANA" ? "SEMANA" : items[0]?.plazo === "MANANA" ? "MANANA" : null,
         calidadBaja: items.filter((i) => i.calidadBaja).map((i) => i.sourceName),
         sinRecorte: items.some((i) => i.sinRecorte),
+        mensaje: trabajo?.proveedorMensaje ?? null,
       });
       const r = await enviar({ to: destino, ...correo, sender: await loadWorkspaceSender(ws) });
       if (r.status !== "SENT") throw new Error(`El correo a ${prov.name} no salió (${r.status}).`);
@@ -382,6 +425,39 @@ export async function prepararPedido(
       await prisma.fotofficeProyecto.update({ where: { id: proyectoId }, data: { proveedorEnviadoAt: ahora } });
       // Mover de etapa es un plus: si el recorrido no lo permite (tareas obligatorias), el pedido igual salió.
       await moverAFase(contextoDeSistema(ws), proyectoId, "EN_PROVEEDOR", `Pedido de impresión ${p.number} enviado a ${prov.name}${prueba ? " (modo prueba)" : ""}.`).catch(() => undefined);
+    }
+    // Las instantáneas: un ZIP en la carpeta del trabajo para imprimirlas en el estudio (sin laboratorio ni correo).
+    for (const [proyectoId, items] of instantaneas) {
+      const nombreZip = `Pedido-${p.number}-instantaneas.zip`;
+      const ordenados = ordenarParaZip(items.map((i) => ({ ...i, widthCm: Number(i.widthCm), heightCm: Number(i.heightCm) })));
+      const rutas = new Map(
+        rutasDelZip(
+          p.number,
+          p.nombre,
+          p.paper as Papel,
+          ordenados.map((i) => ({
+            itemId: i.id, proveedorId: null, widthCm: i.widthCm, heightCm: i.heightCm, quantity: i.quantity, sourceName: i.sourceName,
+            paper: i.paper === "MATE" || i.paper === "BRILLO" ? (i.paper as Papel) : null, original: i.sinRecorte === true,
+          })),
+        ).map((r) => [r.itemId, r.ruta]),
+      );
+      const archivos = ordenados.map((i) => ({
+        nombre: rutas.get(i.id)!,
+        fecha: ahora,
+        abrir: async () => {
+          const jpg = await bytesDeCopia(i);
+          return (async function* () {
+            yield new Uint8Array(jpg);
+          })();
+        },
+      }));
+      await borrarZipAnterior(ws, proyectoId, nombreZip);
+      const archivoId = randomUUID();
+      const clave = claveDeArchivo(ws, proyectoId, archivoId, nombreZip);
+      const bytes = await subir(clave, zipEnFlujo(archivos, undefined, { conCarpetas: true }), "application/zip");
+      await prisma.fotofficeArchivoTrabajo.create({
+        data: { id: archivoId, workspaceId: ws, proyectoId, key: clave, nombre: nombreZip, tipo: "application/zip", bytes: BigInt(bytes), estado: "LISTO" },
+      });
     }
     // Los demás trabajos ya salieron; el que no se pudo resolver deja el pedido esperando un reintento.
     const pendiente = [...errores.values()][0];
@@ -394,6 +470,13 @@ export async function prepararPedido(
     await avisarFallaAlEstudio(ws, p.number, lastError, enviar).catch(() => undefined);
     return "PAGADO_SIN_ENVIAR";
   }
+}
+
+/** El mapa de armado de un pedido del probador, si lo es. */
+function mapaDelPedido(p: { source: string; number: number; nombre: string; composicion?: unknown }) {
+  if (p.source !== "PROBADOR") return null;
+  const cuadros = (p.composicion as { cuadros?: CuadroDelMapa[] } | null)?.cuadros;
+  return Array.isArray(cuadros) && cuadros.length ? mapaDeArmado(cuadros, p.number, p.nombre) : null;
 }
 
 const QUE_HACER = "Entrá a FOTOFFICE → Configuración → Impresiones (o al trabajo, si existe) y tocá «Reintentar envío».";

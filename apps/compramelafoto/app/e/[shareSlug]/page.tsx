@@ -10,6 +10,9 @@ import EventGallery from "./EventGallery";
 import EventLocationMapSection from "./EventLocationMapSection";
 import EventAlbumShareBlock from "./EventAlbumShareBlock";
 import { ensureEventAlbumTitles } from "@/lib/events/event-album";
+import { cargarConfigPiloto } from "@/lib/split-1n-piloto/receptores-clf";
+import { eventoListoParaCarrito } from "@/lib/split-1n-carrito-evento/evento-listo";
+import { carritoActivoParaEvento, resolveCarritoConfig } from "@/lib/split-1n-carrito-evento/config";
 import {
   eventPhotoPricingEnrollmentCopy,
   eventPhotoPricingPhotoPickerLine,
@@ -99,6 +102,15 @@ export default async function PublicEventPage({
   if (!event || !canAccessEventByShareSlug(event)) return notFound();
 
   await ensureEventAlbumTitles(event.id, event.title);
+
+  // Carrito de evento (Split 1:N): sólo si está encendido y todas las partes del evento
+  // aceptaron el cobro dividido en Mercado Pago. Si no, la galería lleva a cada álbum.
+  const carritoConfig = resolveCarritoConfig();
+  const pilotoConfig = carritoConfig.enabled ? await cargarConfigPiloto() : null;
+  const carritoEvento =
+    pilotoConfig != null &&
+    carritoActivoParaEvento(carritoConfig, pilotoConfig, event.id) &&
+    (await eventoListoParaCarrito({ piloto: pilotoConfig, carrito: carritoConfig, eventId: event.id }));
 
   const user = await getAuthUser();
   const isPhotographer =
@@ -246,7 +258,10 @@ export default async function PublicEventPage({
           description="Este es el link único para compartir la galería del evento con clientes."
           qrLabel="Escaneá o descargá este QR para compartir la galería."
         />
-        <EventGallery shareSlug={shareSlug} />
+        <EventGallery
+          shareSlug={shareSlug}
+          carritoEvento={carritoEvento}
+        />
       </main>
     </div>
   );

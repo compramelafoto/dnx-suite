@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import Card from "@/components/ui/Card";
 import Button from "@/components/ui/Button";
 import Input from "@/components/ui/Input";
@@ -25,6 +26,10 @@ import EmailConfirmationHint, {
 import { getCheckoutEmailValidationError } from "@/lib/email-validation";
 import { packSavingsArs } from "@/lib/preventa-canjeable/pack-savings";
 import { splitPackDescription } from "@/lib/preventa-canjeable/pack-list-price";
+import { textosDeCompra } from "@/lib/preventa-canjeable/textos-de-compra";
+
+/** El visor 3D trae three.js: se carga recién cuando la familia toca «Ver en 3D». */
+const VistaDemoPlantilla3D = dynamic(() => import("@/components/design-v2/VistaDemoPlantilla3D"), { ssr: false });
 
 type PackBenefitLine = { line: string };
 
@@ -43,9 +48,14 @@ type Pack = {
   validUntil: string | null;
   redemptionDeadlineAt: string | null;
   benefits: PackBenefitLine[];
+  /** El pack lleva un diseño (librito, carpeta…) que se puede ver en 3D con fotos de ejemplo. */
+  hasDesignPreview?: boolean;
 };
 
 type SchoolCourse = { id: number; name: string; division: string | null };
+
+/** Error que devolvió el servidor al armar el pedido: su texto se le muestra a la familia. */
+class PreventaOrderError extends Error {}
 
 type Catalog = {
   album: {
@@ -64,6 +74,8 @@ type Catalog = {
     isTestPreview?: boolean;
     /** Demo grabable: la vista de prueba usa el pago simulado y se ve como la de una familia. */
     demoPresentacion?: boolean;
+    /** Ya hay fotos en el álbum: se venden los packs vigentes que no cierran al subir fotos. */
+    fotosPublicadas?: boolean;
     school?: { id: number; name: string; logoUrl?: string | null; courses: SchoolCourse[] } | null;
   };
   packs: Pack[];
@@ -114,14 +126,6 @@ function hasAnyPackCloseAt(packs: Pack[]): boolean {
   return packs.some((p) => p.validUntil != null);
 }
 
-const STEPS = [
-  { title: "Comprás el pack ahora", text: "Reservás tu lugar con precio de preventa." },
-  { title: "Se hace la sesión", text: "Las fotos se producen como siempre." },
-  { title: "Te avisamos", text: "Cuando el álbum esté listo para elegir fotos." },
-  { title: "Elegís tus fotos", text: "Marcás las que querés dentro de lo incluido." },
-  { title: "Recibís todo", text: "Digitales por email; impresiones según lo acordado." },
-];
-
 /** Contenedor principal: min-w-0 evita que flex/grid encoja el contenido a columnas ridículas. */
 const PAGE_SHELL = "w-full min-w-0 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8";
 
@@ -154,10 +158,18 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** La preventa cerró (venció la fecha máxima o ya hay fotos): se muestra el camino a la galería. */
+  const [cerrada, setCerrada] = useState<{
+    motivo: "fotos" | "fecha";
+    albumTitle: string | null;
+    galeriaUrl: string | null;
+  } | null>(null);
   const [buyerEmail, setBuyerEmail] = useState("");
   const [buyerName, setBuyerName] = useState("");
   const [buyerPhone, setBuyerPhone] = useState("");
   const [schoolCourseId, setSchoolCourseId] = useState<number | null>(null);
+  /** Curso escrito a mano: sólo cuando la escuela no tiene cursos cargados. */
+  const [studentCourseText, setStudentCourseText] = useState("");
   const [studentFirstName, setStudentFirstName] = useState("");
   const [studentLastName, setStudentLastName] = useState("");
   const [quantities, setQuantities] = useState<Record<number, number>>({});
@@ -167,6 +179,8 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
   const [albumRosterEntryId, setAlbumRosterEntryId] = useState<number | null>(null);
   const [organizerReferralSchoolId, setOrganizerReferralSchoolId] = useState<number | null>(null);
   const [highlightPackId, setHighlightPackId] = useState<number | null>(null);
+  /** El pack cuyo diseño se está mirando en 3D. */
+  const [pack3d, setPack3d] = useState<{ id: number; name: string } | null>(null);
   const packFromUrlAppliedRef = useRef(false);
 
   useEffect(() => {
@@ -178,11 +192,20 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) {
+          if (data?.preventaCerrada === true) {
+            setCerrada({
+              motivo: data.motivo === "fotos" ? "fotos" : "fecha",
+              albumTitle: typeof data.albumTitle === "string" ? data.albumTitle : null,
+              galeriaUrl: typeof data.galeriaUrl === "string" ? data.galeriaUrl : null,
+            });
+            return null;
+          }
           throw new Error(typeof data?.error === "string" ? data.error : "No disponible");
         }
         return data as Catalog;
       })
-      .then((data: Catalog) => {
+      .then((data: Catalog | null) => {
+        if (!data) return;
         if (!data.extrasHint) {
           data.extrasHint = { digitalExtraFromArs: null, printExtraFromArs: null };
         }
@@ -318,12 +341,10 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
       setSubmitting(false);
       return;
     }
-    const items = Object.entries(quantities)
-      .filter(([, q]) => q > 0)
-      .map(([packDefinitionId, quantity]) => ({
-        packDefinitionId: Number(packDefinitionId),
-        quantity,
-      }));
+    // En el orden en que se muestran los packs: así se pagan (el aviso nombra el primero).
+    const items = catalog.packs
+      .filter((p) => (quantities[p.id] ?? 0) > 0)
+      .map((p) => ({ packDefinitionId: p.id, quantity: quantities[p.id] ?? 0 }));
     if (items.length === 0) {
       setError("Elegí al menos un pack.");
       setSubmitting(false);
@@ -341,18 +362,13 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
           return;
         }
       } else {
-        if (!schoolCourseId) {
-          setError("Seleccioná el curso o división.");
+        if (courses.length === 0 ? !studentCourseText.trim() : !schoolCourseId) {
+          setError(courses.length === 0 ? "Escribí el curso o división." : "Seleccioná el curso o división.");
           setSubmitting(false);
           return;
         }
         if (!studentFirstName.trim() || !studentLastName.trim()) {
           setError("Completá nombre y apellido del alumno.");
-          setSubmitting(false);
-          return;
-        }
-        if (courses.length === 0) {
-          setError("Falta información del curso. Escribile al fotógrafo.");
           setSubmitting(false);
           return;
         }
@@ -371,7 +387,11 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
         if (identPlan.usesStudentIdentification) {
           body.albumRosterEntryId = albumRosterEntryId;
         } else {
-          body.schoolCourseId = schoolCourseId;
+          if (courses.length === 0) {
+            body.studentCourseText = studentCourseText.trim();
+          } else {
+            body.schoolCourseId = schoolCourseId;
+          }
           body.studentFirstName = studentFirstName.trim();
           body.studentLastName = studentLastName.trim();
         }
@@ -379,20 +399,33 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
       if (organizerReferralSchoolId != null) {
         body.organizerReferralSchoolId = organizerReferralSchoolId;
       }
-      const res = await fetch(pagoSimulado ? "/api/precompra/order/test" : "/api/precompra/order", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-idempotency-key": idempotencyKey,
-        },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "No se pudo iniciar el pedido");
+      // Cada pedido guarda un solo pack (de eso dependen el canje y el diseño del libro). Con
+      // varios packs distintos se arma un pedido por pack y se pagan uno después del otro: al
+      // volver de Mercado Pago, la pantalla de pago exitoso ofrece pagar el siguiente.
+      const creados: Array<{ preCompraOrderId: number; albumOrderId: number }> = [];
+      for (const item of items) {
+        const res = await fetch(pagoSimulado ? "/api/precompra/order/test" : "/api/precompra/order", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-idempotency-key":
+              items.length > 1 ? `${idempotencyKey}:pack-${item.packDefinitionId}` : idempotencyKey,
+          },
+          body: JSON.stringify({ ...body, items: [item] }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new PreventaOrderError(
+            typeof data?.error === "string" && data.error.trim() ? data.error : "No se pudo iniciar el pedido",
+          );
+        }
+        const pcId = Number(data.preCompraOrderId ?? data.order?.id);
+        const aoId = Number(data.orderId);
+        if (!pcId || !aoId) throw new Error("No se pudo iniciar el pedido");
+        creados.push({ preCompraOrderId: pcId, albumOrderId: aoId });
+      }
 
-      const preCompraOrderId = data.preCompraOrderId ?? data.order?.id;
-      const albumOrderId = data.orderId;
-      if (!preCompraOrderId || !albumOrderId) throw new Error("No se pudo iniciar el pedido");
+      const { preCompraOrderId, albumOrderId } = creados[0];
 
       if (pagoSimulado) {
         router.push(`/pago-simulado/${albumOrderId}`);
@@ -410,9 +443,15 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
         return;
       }
       router.push(`/order/${preCompraOrderId}/selfies`);
-    } catch {
+    } catch (err) {
       submitAttemptKeyRef.current = null;
-      setError("Hubo un problema preparando tu compra. Por favor intentá nuevamente.");
+      // Si el servidor explicó por qué no armó el pedido, se le muestra eso a la familia; si no,
+      // el aviso genérico (antes se tapaba siempre y parecía un problema de conexión).
+      setError(
+        err instanceof PreventaOrderError
+          ? err.message
+          : "Hubo un problema preparando tu compra. Por favor intentá nuevamente.",
+      );
       setSubmitting(false);
     } finally {
       // Si todo sale bien, redirige y mantenemos el bloqueo para evitar doble submit.
@@ -439,6 +478,48 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
     return (
       <div className="min-h-screen bg-[#fafafa] flex items-center justify-center p-6">
         <p className="text-[#6b7280] text-sm">Cargando…</p>
+      </div>
+    );
+  }
+
+  if (cerrada && !catalog) {
+    return (
+      <div className="min-h-screen bg-[#fafafa] flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-xl rounded-2xl border border-[#e7e1da] bg-white p-6 sm:p-10 shadow-md">
+          <p className="m-0 text-sm font-semibold uppercase tracking-wide text-[#a8652e]">Preventa cerrada</p>
+          <h1 className="m-0 mt-2 text-2xl sm:text-3xl font-bold text-[#1a1a1a]">
+            {cerrada.motivo === "fotos" ? "Las fotos ya están publicadas" : "La preventa ya terminó"}
+          </h1>
+          <p className="m-0 mt-3 text-sm sm:text-base text-[#4b5563]">
+            {cerrada.motivo === "fotos"
+              ? "La preventa cerró porque el fotógrafo ya subió las fotos"
+              : "Pasó la fecha máxima para comprar en preventa"}
+            {cerrada.albumTitle ? ` de «${cerrada.albumTitle}»` : ""}.{" "}
+            {cerrada.motivo === "fotos"
+              ? "Ahora podés buscar tus fotos y comprarlas en la galería."
+              : "Cuando se publiquen las fotos vas a poder buscarlas y comprarlas en la galería."}
+          </p>
+          <p className="m-0 mt-3 text-sm text-[#6b7280]">
+            Si ya compraste en la preventa, no tenés que hacer nada acá: usá el link del correo de tu compra para
+            elegir tus fotos.
+          </p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            {cerrada.galeriaUrl ? (
+              <Link
+                href={cerrada.galeriaUrl}
+                className="inline-flex min-h-11 items-center justify-center rounded-full bg-[#c27b3d] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-[#b26f36] transition-colors"
+              >
+                Ir a la galería
+              </Link>
+            ) : null}
+            <Link
+              href="/cliente/recuperar-pack"
+              className="inline-flex min-h-11 items-center justify-center rounded-full border border-[#e5e7eb] px-6 py-2.5 text-sm font-semibold text-[#374151] hover:bg-[#f9fafb] transition-colors"
+            >
+              Ya compré: pedir mi link
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
@@ -488,7 +569,11 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
     Boolean(testClientPreview || catalog.album.isTestPreview) && !catalog.album.demoPresentacion;
 
   const packs = catalog.packs;
+  const fotosPublicadas = catalog.album.fotosPublicadas === true;
+  const textos = textosDeCompra({ fotosPublicadas, cantidadDePacks: packs.length });
   const totalItems = Object.values(quantities).reduce((a, b) => a + b, 0);
+  /** Packs distintos elegidos: con más de uno se pagan por separado, uno después del otro. */
+  const packsElegidos = packs.filter((p) => (quantities[p.id] ?? 0) > 0);
   const totalArs = packs.reduce((sum, p) => sum + (quantities[p.id] ?? 0) * p.price, 0);
   const minPrice = Math.min(...packs.map((p) => p.price));
 
@@ -567,7 +652,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
               </div>
             ) : null}
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-semibold uppercase tracking-wide text-[#c27b3d] mb-1">Preventa</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-[#c27b3d] mb-1">{textos.etiqueta}</p>
               <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold leading-tight tracking-tight">
                 {headerTitle}
               </h1>
@@ -583,13 +668,41 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
       </header>
 
       <main className={`${PAGE_SHELL} flex flex-col items-stretch gap-10 lg:gap-12 pt-6 sm:pt-8 pb-28 sm:pb-14 lg:pb-16`}>
+        {fotosPublicadas ? (
+          <nav
+            aria-label="Otras opciones"
+            className="w-full min-w-0 max-w-6xl mx-auto grid gap-3 sm:grid-cols-2"
+          >
+            {/* Las fotos ya se publicaron: quien todavía no compró puede verlas antes de elegir el pack. */}
+            {slug ? (
+              <Link
+                href={`/album/${encodeURIComponent(slug)}?ver=fotos`}
+                className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#c27b3d] bg-[#fffbf7] px-4 py-3 text-[#7a4a1f] no-underline"
+              >
+                <span>
+                  <strong className="block text-base">Ver las fotos primero</strong>
+                  <span className="text-sm">Buscá a tu hijo/a en el álbum (también con una selfie) y después elegí el pack.</span>
+                </span>
+                <span aria-hidden className="text-xl">→</span>
+              </Link>
+            ) : null}
+            <Link
+              href="/cliente/recuperar-pack"
+              className="flex min-h-12 items-center justify-between gap-3 rounded-xl border-2 border-[#2f7d5b] bg-[#eef6f1] px-4 py-3 text-[#1f5b3f] no-underline"
+            >
+              <span>
+                <strong className="block text-base">Ya pagué mi pack, quiero canjear</strong>
+                <span className="text-sm">Te mandamos de nuevo tu link personal para elegir las fotos.</span>
+              </span>
+              <span aria-hidden className="text-xl">→</span>
+            </Link>
+          </nav>
+        ) : null}
         {/* 1 — Hero: items-stretch + w-full evita columna estrecha (flex/items-center sobre el padre). */}
         <section className="w-full min-w-0 max-w-6xl mx-auto rounded-2xl bg-white border border-[#e5e7eb] p-5 sm:p-8 lg:p-10 shadow-md">
           <div className="flex w-full min-w-0 flex-col items-stretch gap-5 sm:gap-6 text-center">
             <p className="w-full text-pretty text-[#4b5563] text-sm sm:text-base leading-relaxed">
-              {packs.length > 1
-                ? `Hay ${packs.length} opciones para elegir. Reservá la tuya ahora y elegí tus fotos cuando estén listas.`
-                : "Reservá tu pack ahora y elegí tus fotos cuando estén listas."}
+              {textos.bajada}
             </p>
             {showPackChooser ? (
               <div className="w-full">
@@ -664,7 +777,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                 className="inline-flex w-full min-h-[3rem] items-center justify-center px-6 py-3.5 text-base font-semibold whitespace-nowrap"
                 onClick={scrollToForm}
               >
-                Comprar preventa
+                {textos.botonComprar}
               </Button>
               <p className="text-xs text-[#6b7280]">Pago seguro online</p>
             </div>
@@ -721,9 +834,23 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                       />
                     ) : (
                       <div className="absolute inset-0 flex items-center justify-center text-sm font-semibold text-[#c27b3d] px-4 text-center">
-                        Pack de preventa
+                        {textos.sinPortada}
                       </div>
                     )}
+                    {pack.hasDesignPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => setPack3d({ id: pack.id, name: pack.name })}
+                        className="absolute bottom-3 right-3 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#c27b3d] px-5 text-base font-bold text-white shadow-lg ring-4 ring-white/80 hover:bg-[#a9662d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
+                      >
+                        {/* Un punto que late, para que se note que el pack se puede ver en 3D. */}
+                        <span aria-hidden className="relative flex h-2.5 w-2.5">
+                          <span className="absolute inline-flex h-full w-full rounded-full bg-white opacity-75 motion-safe:animate-ping" />
+                          <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-white" />
+                        </span>
+                        Ver en 3D
+                      </button>
+                    ) : null}
                   </div>
                   <div className="flex flex-1 flex-col p-5 sm:p-6 gap-4 min-h-0">
                     <div className="space-y-2">
@@ -756,6 +883,16 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                         </p>
                       ) : null}
                     </div>
+                    {pack.hasDesignPreview ? (
+                      <button
+                        type="button"
+                        onClick={() => setPack3d({ id: pack.id, name: pack.name })}
+                        className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border-2 border-[#c27b3d] bg-[#fef7f3] px-4 text-base font-bold text-[#c27b3d] hover:bg-[#fdeee3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#c27b3d]"
+                      >
+                        <span aria-hidden>🔄</span>
+                        Ver cómo queda en 3D
+                      </button>
+                    ) : null}
                     {giftLines.length > 0 ? (
                       <div className="rounded-xl border border-[#16a34a]/30 bg-[#f0fdf4] p-3 sm:p-4 space-y-1.5">
                         {giftLines.map((line, i) => (
@@ -824,11 +961,21 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
             </p>
           ) : null}
 
+          {pack3d ? (
+            <VistaDemoPlantilla3D
+              templateId={`pack-${pack3d.id}`}
+              url={`/api/public/album/${encodeURIComponent(slug)}/preventa-packs/${pack3d.id}/vista-3d`}
+              nombre={pack3d.name}
+              subtitulo="Con fotos y nombres de ejemplo · arrastrá para girarlo"
+              onClose={() => setPack3d(null)}
+            />
+          ) : null}
+
           {/* 4 — Cómo funciona */}
           <section className="w-full min-w-0 space-y-4 sm:space-y-5">
             <h2 className="text-xl sm:text-2xl font-bold text-[#1a1a1a]">¿Cómo funciona?</h2>
             <ol className="grid w-full min-w-0 grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 lg:gap-5 list-none p-0 m-0">
-              {STEPS.map((s, i) => (
+              {textos.pasos.map((s, i) => (
                 <li
                   key={i}
                   className="flex min-w-0 gap-3 rounded-2xl bg-white border border-[#e5e7eb] p-4 sm:p-5 shadow-md"
@@ -851,7 +998,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
               <h2 className="text-xl sm:text-2xl font-bold text-[#1a1a1a]">¿Querés más fotos?</h2>
               <p className="text-sm sm:text-[15px] text-[#4b5563] leading-relaxed">
                 Después de elegir las fotos del pack, podés sumar más si querés.{" "}
-                <strong>Es aparte del precio de la preventa.</strong>
+                <strong>{textos.extrasAparte}</strong>
               </p>
               <ul className="text-sm space-y-2">
                 {extras.digitalExtraFromArs != null && extras.digitalExtraFromArs > 0 ? (
@@ -881,12 +1028,12 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
               {buyUntil ? <li>Podés comprar hasta el {buyUntil}.</li> : null}
               {!buyUntil && buyUntilHint ? <li>{buyUntilHint}</li> : null}
               {purchaseDeadlineLine ? <li>{purchaseDeadlineLine}</li> : null}
-              <li>Elegís tus fotos cuando el álbum esté listo.</li>
-              <li>
-                {catalog.album.requireClientApproval
-                  ? "Algunos contenidos pueden requerir aprobación antes de verlos."
-                  : "Te avisamos cuando puedas entrar a elegir."}
-              </li>
+              <li>{textos.cuandoSeElige}</li>
+              {catalog.album.requireClientApproval ? (
+                <li>Algunos contenidos pueden requerir aprobación antes de verlos.</li>
+              ) : !fotosPublicadas ? (
+                <li>Te avisamos cuando puedas entrar a elegir.</li>
+              ) : null}
               <li>Las digitales llegan por email y las impresiones se coordinan con el fotógrafo o la institución.</li>
             </ul>
           </section>
@@ -901,7 +1048,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
           {/* 9 — Preventa escolar */}
           {preventaReqs.requiresSchoolData && (
             <section className="w-full min-w-0 rounded-2xl bg-white border border-[#e5e7eb] p-5 sm:p-6 shadow-md space-y-2">
-              <h2 className="text-xl sm:text-2xl font-bold text-[#1a1a1a]">Preventa escolar</h2>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#1a1a1a]">{textos.seccionEscolar}</h2>
               <p className="text-sm sm:text-[15px] text-[#4b5563] leading-relaxed">
                 Vamos a pedir datos del alumno y del adulto responsable para identificar correctamente la compra.
               </p>
@@ -926,7 +1073,7 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
             {preventaReqs.requiresSchoolData ? (
               <div className="space-y-4">
                 <div className="rounded-xl bg-[#f9fafb] border border-[#e5e7eb] p-4">
-                  <p className="text-sm font-semibold text-[#1a1a1a]">Datos para preventa escolar</p>
+                  <p className="text-sm font-semibold text-[#1a1a1a]">{textos.datosEscolares}</p>
                   <p className="text-xs text-[#6b7280] mt-1">
                     {identPlan.usesStudentIdentification
                       ? "Datos del adulto responsable y contacto. El alumno lo cargaste arriba."
@@ -1009,20 +1156,30 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                     </div>
                     <div className="mt-3">
                       <label className="block text-sm font-medium text-[#374151] mb-1">Curso / división *</label>
-                      <select
-                        value={schoolCourseId ?? ""}
-                        onChange={(e) => setSchoolCourseId(e.target.value ? Number(e.target.value) : null)}
-                        required
-                        className="w-full px-4 py-3 border border-[#e5e7eb] rounded-xl text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-[#c27b3d]"
-                      >
-                        <option value="">Seleccionar…</option>
-                        {courses.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                            {c.division ? ` ${c.division}` : ""}
-                          </option>
-                        ))}
-                      </select>
+                      {courses.length === 0 ? (
+                        <Input
+                          value={studentCourseText}
+                          onChange={(e) => setStudentCourseText(e.target.value)}
+                          placeholder="Ej.: 7mo A"
+                          maxLength={60}
+                          required
+                        />
+                      ) : (
+                        <select
+                          value={schoolCourseId ?? ""}
+                          onChange={(e) => setSchoolCourseId(e.target.value ? Number(e.target.value) : null)}
+                          required
+                          className="w-full px-4 py-3 border border-[#e5e7eb] rounded-xl text-[#1a1a1a] focus:outline-none focus:ring-2 focus:ring-[#c27b3d]"
+                        >
+                          <option value="">Seleccionar…</option>
+                          {courses.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                              {c.division ? ` ${c.division}` : ""}
+                            </option>
+                          ))}
+                        </select>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1085,6 +1242,16 @@ export default function PreventaPage({ testClientPreview = false }: PreventaPage
                 </div>
               </div>
             )}
+
+            {packsElegidos.length > 1 ? (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+                <p className="font-semibold">Elegiste {packsElegidos.length} packs: se pagan por separado.</p>
+                <p className="mt-1">
+                  Primero pagás «{packsElegidos[0].name}». Cuando termines, te mostramos el botón
+                  para pagar {packsElegidos.length === 2 ? `«${packsElegidos[1].name}»` : "los que siguen"}.
+                </p>
+              </div>
+            ) : null}
 
             <div className="hidden sm:block w-full min-w-0 pt-2">
               <Button

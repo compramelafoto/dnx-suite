@@ -119,7 +119,7 @@ function buildDnxSessionSetCookieHeader(rawToken: string, maxAge: number): strin
   return parts.join("; ");
 }
 
-async function mapPrismaUserToAuthUser(
+export async function mapPrismaUserToAuthUser(
   user: UserRowForAuth,
   identity?: {
     globalRole: string;

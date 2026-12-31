@@ -49,9 +49,23 @@ export function buildRegisterAccountRequest(input: {
   accountType: RegisterAccountType;
   refCode: string | null;
   trainingMeta: TrainingMeta;
+  /** País ISO del fotógrafo (solo se manda en el alta de fotógrafo). */
+  countryCode?: string | null;
+  /**
+   * Si la persona marcó la casilla de novedades. Nunca se asume: sin casilla
+   * marcada no hay permiso de marketing (Ley 25.326 y política de privacidad).
+   */
+  marketingOptIn?: boolean;
+  /** WhatsApp tal como lo escribió (solo fotógrafos de otros países; el servidor lo arma con el código). */
+  whatsapp?: string | null;
+  /** De dónde viene el alta (p. ej. "claude" desde el conector). El servidor decide si lo reconoce. */
+  origen?: string | null;
 }): RegisterAccountRequest {
   const { name, email, password, accountType, trainingMeta } = input;
+  const countryCode = input.countryCode?.trim() || null;
+  const whatsapp = input.whatsapp?.trim() || null;
   const refCode = input.refCode?.trim() || null;
+  const origen = input.origen?.trim() || null;
 
   if (accountType === "CUSTOMER") {
     return {
@@ -66,8 +80,11 @@ export function buildRegisterAccountRequest(input: {
       name,
       email,
       password,
-      marketingOptIn: true,
+      marketingOptIn: input.marketingOptIn === true,
+      ...(countryCode ? { countryCode } : {}),
+      ...(whatsapp ? { whatsapp } : {}),
       ...(refCode ? { ref: refCode } : {}),
+      ...(origen ? { origen } : {}),
       ...(trainingMeta
         ? {
             sourceType: trainingMeta.sourceType,

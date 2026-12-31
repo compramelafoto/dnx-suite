@@ -363,11 +363,13 @@ describe("sólo el formulario público responde", () => {
     expect(formulario).toContain('{ origenDelAlta: "WEB" }');
     // Y nadie más pide el origen WEB: ni las altas manuales ni la importación. Sólo los
     // formularios públicos: el general/XV, el del sitio (bloque y página «Pedí tu presupuesto») y
-    // el formulario propio del sitio cuando tiene «crear también una consulta».
+    // el formulario propio del sitio cuando tiene «crear también una consulta», y el formulario
+    // instantáneo de los anuncios de Meta (spec 2026-11-30).
     expect(quienesContienen(/origenDelAlta\s*:\s*["'`]WEB["'`]|["'`]WEB["'`]\s+as\s+const/)).toEqual([
       "app/actions/service-lead.ts",
       "app/actions/site-form.ts",
       "app/actions/site-inquiry.ts",
+      "lib/meta-formularios/servidor.ts",
     ]);
     const presencial = readFileSync(path.resolve(__dirname, "../presential-courses/enrollment-workflow.ts"), "utf8");
     expect(presencial).not.toContain("plantillas/automaticos");

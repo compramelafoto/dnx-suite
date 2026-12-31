@@ -9,7 +9,9 @@ import {
 import {
   aprobarObraDeExpositor, corregirObraDeExpositor, pedirCambiosObraDeExpositor, sacarExpositor, sacarObraDeExpositor, type ResultadoRevision,
 } from "@/lib/expositores/revision";
+import { tamanoLegible, type OriginalGuardado } from "@/lib/expositores/original";
 import { botonFino, botonLleno, campo, enlace, nota } from "./estilos";
+import { OriginalesParaImprimir, urlDelOriginal } from "./originales-para-imprimir";
 
 export type ObraParaRevisar = {
   id: string;
@@ -30,6 +32,8 @@ export type ObraParaRevisar = {
   priceArs: number | null;
   hangingNotes: string | null;
   reviewNote: string | null;
+  /** El archivo en alta para imprimir: `null` si no hay, `undefined` si no se pudo averiguar. */
+  original?: OriginalGuardado | null;
 };
 
 export type ExpositorParaRevisar = {
@@ -93,6 +97,16 @@ function Obra({ o, autor }: { o: ObraParaRevisar; autor: string }) {
         {o.forSale ? <p className="text-[15px]">A la venta{o.priceArs != null ? `: ${pesos(o.priceArs)}` : ""}</p> : null}
         {o.hangingNotes ? <p className="text-[15px]">Para el montaje: {o.hangingNotes}</p> : null}
         {o.reviewNote && o.status === "CHANGES_REQUESTED" ? <p className={nota}>Le pediste: {o.reviewNote}</p> : null}
+        {activa ? (
+          o.original ? (
+            <p className="text-[15px]">
+              Original para imprimir: {o.original.nombre ?? "sin nombre"}, {tamanoLegible(o.original.bytes)} ·{" "}
+              <a href={urlDelOriginal(o.id)} className={enlace}>Descargar original</a>
+            </p>
+          ) : (
+            <p className={nota}>{o.original === null ? "Todavía no subió el original para imprimir." : "No pudimos revisar si subió el original."}</p>
+          )
+        ) : null}
 
         {activa ? (
           <p className="flex flex-wrap gap-2 pt-2">
@@ -187,7 +201,7 @@ function SacarPersona({ exhibitorId }: { exhibitorId: string }) {
 }
 
 /** Revisión de la organización (spec D2, D7, D8): primero lo que espera, después cada expositor. */
-export function RevisionExpositores({ expositores }: { expositores: ExpositorParaRevisar[] }) {
+export function RevisionExpositores({ activityId, expositores }: { activityId: string; expositores: ExpositorParaRevisar[] }) {
   const activos = expositores.filter((e) => e.status === "ACTIVE");
   const todas = activos.flatMap((e) => e.obras.map((o) => ({ o, autor: e.displayName })));
   const paraRevisar = todas.filter((x) => x.o.status === "SUBMITTED");
@@ -203,6 +217,14 @@ export function RevisionExpositores({ expositores }: { expositores: ExpositorPar
         {paraRevisar.length} para revisar · {conCambios} con cambios pedidos
       </p>
 
+      <OriginalesParaImprimir
+        obras={activos.flatMap((e) =>
+          e.obras
+            .filter((o) => o.status !== "REMOVED" && o.status !== "DRAFT")
+            .map((o) => ({ id: o.id, titulo: o.title || "Sin título", autor: e.displayName, enLaMuestra: o.status === "APPROVED", original: o.original })),
+        )}
+      />
+
       <section className="space-y-2">
         <h2 className="text-xl">Para revisar ({paraRevisar.length})</h2>
         {paraRevisar.length ? paraRevisar.map(({ o, autor }) => <Obra key={o.id} o={o} autor={autor} />) : <p className={nota}>No hay obras esperando revisión.</p>}
@@ -217,7 +239,8 @@ export function RevisionExpositores({ expositores }: { expositores: ExpositorPar
             ) : <span aria-hidden className="size-14 rounded-full bg-[var(--mf-surface)]" />}
             <div className="min-w-0">
               <h2 className="text-lg">
-                {e.perfil ? <Link href={`/fotografos/${e.perfil.slug}`} className={enlace}>{e.displayName}</Link> : e.displayName}
+                {/* Al perfil dentro del panel: el público no existe hasta que la muestra se publica. */}
+                <Link href={`/panel/muestras/${activityId}/expositores/${e.id}`} className={enlace}>{e.displayName}</Link>
               </h2>
               <p className={nota}>
                 Se sumó el {e.seSumo}

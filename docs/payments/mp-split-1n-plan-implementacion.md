@@ -4,6 +4,18 @@
 **Estado:** **CONGELADO — a la espera de Mercado Pago.** Nada de esto se ejecuta todavía.
 **Decisión que lo origina:** [`mp-split-1n-mercadopago-confirmations.md`](./mp-split-1n-mercadopago-confirmations.md)
 
+> **Actualización 2026-11-08.**
+>
+> - **Homologación cerrada de nuestro lado.** La orden productiva de cierre se hizo y se
+>   reembolsó (ver [runbook](./mp-split-1n-runbook-cierre-homologacion.md)); el Order ID se
+>   envió a Mercado Pago.
+> - **Clickatón queda fuera.** Por decisión de Daniel, sobre Clickatón no se hace **ninguna**
+>   modificación: ni código, ni merge, ni deploy, ni configuración, y **no se le aplica el
+>   Split 1:N**. No es una plataforma que se siga usando por el momento. La §6.1 queda como
+>   registro histórico, no como tarea.
+> - **Orden de adopción:** Comprame la Foto con un solo álbum piloto → organizadores de
+>   eventos en CLF → FOTOFFICE, si corresponde.
+
 Este documento existe para que, el día que llegue el OK de Mercado Pago, la implementación
 sea ejecutar una lista y no volver a razonar la arquitectura.
 
@@ -209,7 +221,12 @@ Un producto está listo para Split 1:N cuando cumple estos cinco puntos. No alca
 | 4 | Expone (o comparte) el endpoint de webhook y lo tiene declarado |
 | 5 | Genera `external_reference` con su prefijo vía `buildOpaqueExternalReference()` |
 
-### 6.1 Clickatón
+### 6.1 Clickatón — FUERA DE ALCANCE (decisión 2026-11-08)
+
+**No se toca.** Ni código, ni merge, ni deploy, ni configuración, ni Split 1:N. Lo que sigue
+describe el estado al 2026-09-03 y se conserva sólo como registro. Si un cambio en un
+paquete compartido (`packages/payments`, `packages/db`) afectara a Clickatón, se avisa; no se
+adapta ni se prueba Clickatón por eso.
 
 El más avanzado: ya consume el paquete, tiene el bridge de Orders 1:N, el endpoint de
 webhook y el collector configurado (`providerUserId 97484805`, PA `pa_ba733fa7a35f4326`).
@@ -277,3 +294,243 @@ plan no crea aplicaciones nuevas: no hay nada que deshacer del lado de ellos.
 - Checkout Pro de FotoRank.
 - Inscripciones de Clickatón, mientras `DNX_CLICKATON_MP_LIVE_PAYMENTS_ENABLED` siga en `false`.
 - La consecuencia contable de Split 1:N (en Checkout Pro el cobrador es el receptor; en 1:N es la plataforma). **Lo determina el flujo, no la app.** Revisarlo con el contador antes de operar volumen.
+
+---
+
+## 10. Piloto en un álbum de CLF (2026-11-08)
+
+Primer uso real del Split 1:N en el cobro de Comprame la Foto. Código en
+`apps/compramelafoto/lib/split-1n-piloto/` y la página `app/pagar/[orderId]`. Plan:
+`docs/superpowers/plans/2026-11-08-clf-split-1n-piloto-album.md`.
+
+**Qué hace.** Un pedido de un álbum de la lista, con sólo fotos digitales y cuyo fotógrafo (y
+referidor, si tiene) aceptó el consentimiento, no va a Checkout Pro: la ruta de pedidos lo marca
+(`pricingSnapshot.split1nPiloto`) y lo manda a `/pagar/<id>`, donde se paga con el Card Payment
+Brick. El servidor crea la orden con el token de la plataforma, montos fijos y
+`external_reference = clf-album-order-<id>`: el fotógrafo cobra el precio, el 15 % de recargo se
+reparte mitad referidor y mitad plataforma. Con la orden acreditada, el pedido queda `PAID` con la
+misma entrega y avisos que Checkout Pro, y la comisión del referidor nace **pagada**
+(`ReferralEarning.paidOutAt`) porque Mercado Pago ya se la depositó. El aviso `order` que llega a
+`/api/webhooks/dnx-payments` confirma igual si el comprador cerró la página.
+
+**Todo lo demás no cambia:** otros álbumes, carritos con impresiones o videos, canjes y demos
+siguen con Checkout Pro. Un error del piloto nunca frena una venta: cae al cobro de siempre.
+
+**Variables (Vercel, proyecto de CLF, Production):**
+
+| Variable | Valor |
+|---|---|
+| `DNX_CLF_SPLIT_1N_PILOTO_ENABLED` | `true` para encender, cualquier otra cosa apaga |
+| `DNX_CLF_SPLIT_1N_PILOTO_ALBUM_IDS` | ids de álbum separados por coma |
+| `DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS` | `userId:receiverId` separados por coma (el `receiver_id` lo da `prod-split-consent-invite.ts`) |
+| `DNX_CLF_SPLIT_1N_PILOTO_OWNER_USER_ID` | `97484805` |
+| `DNX_MP_PLATFORM_ACCESS_TOKEN` | token productivo de la app DNX Suite |
+| `NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY` | public key productiva de DNX Suite |
+
+**Apagar:** `DNX_CLF_SPLIT_1N_PILOTO_ENABLED` distinto de `true`. Los pedidos ya pagados no se
+tocan; los pendientes del piloto dan 404 en `/pagar` y el comprador vuelve a empezar.
+
+**Reembolso (a mano por ahora):** `POST /v1/orders/{id}/refund` con cuerpo vacío y
+`X-Idempotency-Key`, con el token de la plataforma. El Order ID está en
+`pricingSnapshot.split1nPiloto.providerOrderId` del pedido. Después, marcar el pedido como
+corresponda en el panel.
+
+**Etapa 2 — organizadores (plan `docs/superpowers/plans/2026-11-08-clf-split-1n-piloto-organizador.md`).**
+Un álbum de un evento entra al piloto si el organizador (`Event.creatorId`) y su referidor del
+programa de organizadores, cuando tienen parte, están en `DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS`.
+Reparto con `base = total − recargo`: organizador `round(base × %)`, fotógrafo `base − organizador`,
+referidor del fotógrafo 50 % del recargo, referidor del organizador 20 % del recargo, plataforma el
+resto. Al confirmar, la comisión del organizador queda `PAID_DIRECT_TO_ORGANIZER` (no suma a su
+saldo de retiro) y las de los referidores que cobraron por el split nacen pagadas. Quedan fuera:
+eventos al 100 %, álbumes escolares, impresiones, videos y preventas. Si una cuenta cumple dos
+roles, va una sola vez en la orden con la suma.
+
+**Clickatón no participa** (ver la nota al principio de este documento).
+
+### 10.1 Carrito de evento: varios fotógrafos, un solo pago (construido APAGADO)
+
+Diseño: `docs/superpowers/specs/2026-11-08-clf-carrito-evento-split-1n-design.md` (D1–D7). Plan:
+`docs/superpowers/plans/2026-11-08-clf-carrito-evento-split-1n.md`. Código en
+`apps/compramelafoto/lib/split-1n-carrito-evento/`, la ruta `POST /api/public/events/[shareSlug]/carrito`
+y la página `app/pagar/grupo/[grupoId]`.
+
+**Qué hace (encendido).** En la galería del evento (`/e/<shareSlug>`), las fotos elegidas de
+varios álbumes se pagan juntas. Se crea un `Order` por álbum con la ruta de pedidos de siempre
+(cortada antes de cualquier cobro) y todos llevan `pricingSnapshot.split1nGrupo` con el mismo
+`grupoId`. Una sola orden de Mercado Pago (`external_reference = clf-event-cart-<grupoId>`) reparte:
+cada pedido con `calcularRepartoPiloto` y después sumado por cuenta (el organizador y quien aparece
+en varios pedidos van una sola vez con la suma). Todo o nada: si un álbum no puede (sin
+consentimiento, escolar, foto de otro autor, demasiados receptores), no se crea nada y se ofrece
+pagar cada álbum por separado. Al acreditarse, cada pedido pasa a `PAID` con sus comisiones como en
+el piloto y el comprador recibe **un solo** correo con el enlace a `/pagar/grupo/<grupoId>`, que ya
+pagado muestra las descargas de cada fotógrafo. El aviso `order` y la visita a la página confirman
+igual (idempotente por pedido).
+
+**Variables (además de las del piloto, que tiene que estar encendido):**
+
+| Variable | Valor |
+|---|---|
+| `DNX_CLF_SPLIT_1N_CARRITO_EVENTO_ENABLED` | `true` para encender; ausente o cualquier otra cosa apaga |
+| `DNX_CLF_SPLIT_1N_CARRITO_EVENTO_IDS` | ids de `Event` separados por coma |
+| `DNX_CLF_SPLIT_1N_CARRITO_EVENTO_TODOS` | `true`: todos los eventos son candidatos (sin lista) |
+| `DNX_CLF_SPLIT_1N_MAX_RECEPTORES` | tope de cuentas por orden contando la plataforma; por defecto 10, se acota a 2–11 |
+
+Los fotógrafos, referidores y organizador tienen que estar en `DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS`;
+los álbumes **no** necesitan estar en `DNX_CLF_SPLIT_1N_PILOTO_ALBUM_IDS` (el permiso es por evento).
+
+**Condición para que un evento muestre el carrito (10/11/2026):** además de estar encendido,
+**todas las partes del evento** tienen que haber aceptado el cobro dividido en Mercado Pago: el
+fotógrafo de cada álbum público con fotos, sus referidores, el organizador y su referidor (en
+`DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS` o con consentimiento ACTIVE en CLF). Si falta una sola, el
+evento sigue como hoy (cada foto lleva a su álbum), y si alguien deja de tenerlo después, la
+compra se ofrece álbum por álbum (`evento-listo.ts`).
+
+**Apagado (estado actual):** la galería sigue llevando a cada álbum, la ruta del carrito y
+`/pagar/grupo/*` dan 404, y la ruta de pedidos de álbum se comporta igual que antes.
+
+**Antes de encender el primer evento:** una compra real de prueba (dos fotógrafos y organizador)
+con reembolso, y preguntar a Mercado Pago el máximo de receptores por orden y si acepta dinero en
+cuenta y tarjetas del exterior en Split 1:N.
+
+**Reembolso:** total, igual que el piloto (`POST /v1/orders/{id}/refund`); el Order ID está en
+`pricingSnapshot.split1nGrupo.providerOrderId` de cualquier pedido del grupo, y hay que marcar
+todos los pedidos del grupo. Reembolso parcial (una foto): fuera de alcance, a mano.
+
+**Protecciones contra el cobro doble fuera del carrito:** los pedidos del grupo no tienen la marca
+del piloto (`/pagar/<id>` da 404), la ruta de pedidos no los reutiliza, `create-preference` y el
+reintento de pago los rechazan, y el aviso de "pedido abandonado" los saltea. Si un grupo cobrado
+no se puede confirmar, `/api/webhooks/dnx-payments` responde 503 para que Mercado Pago reintente;
+la página del grupo concilia en cada visita y sigue andando aunque el carrito se apague.
+
+**Pendientes conocidos (antes de encender):**
+- No hay conciliación programada de grupos trabados (`COBRANDO`/`EN_REVISION`): hoy dependen del
+  aviso de Mercado Pago y de la visita a la página. Si Mercado Pago rechaza un pago que estaba en
+  revisión, el grupo queda trabado y se destraba a mano.
+- El filtro por `pricingSnapshot.split1nGrupo` no tiene índice; con volumen conviene una columna.
+- El comprobante es uno por grupo; la entrega por WhatsApp y el correo de "ZIP listo" siguen
+  saliendo por pedido.
+- Los mismos huecos de `create-preference`, reintento y "pedido abandonado" existen para pedidos
+  del piloto de un álbum (no se tocaron acá).
+
+### 10.2 Apertura a todos los fotógrafos (construido APAGADO, 09/11/2026)
+
+Dos piezas para abrir el cobro dividido el lunes 16/11/2026. Todo apagado por defecto y sin
+migración: se usan `DnxPaymentRecipient` y `DnxSplitConsent`, que ya existen en la base de
+producción de CLF (verificado el 09/11: mismas columnas que el schema, 0 filas).
+
+**1. Consentimiento desde el panel** (`lib/split-1n-consentimiento/`, ruta
+`/api/split-1n/consentimiento`, tarjeta «Cobro dividido al instante» en Configuración del
+fotógrafo y en Comisiones del organizador).
+
+- La persona escribe el correo de su cuenta de Mercado Pago y toca «Pedir invitación». CLF
+  invita con el token de la plataforma (`POST /v1/split-consent`), guarda el `receiver_id` y el
+  enlace, y muestra «Aceptar en Mercado Pago». El estado se actualiza con `GET /v1/split-consent`
+  al abrir la tarjeta (como mucho una vez por minuto) o con «Ya acepté, revisar».
+- Un `DnxPaymentRecipient` por usuario (`displayReference` = correo de Mercado Pago) y un
+  `DnxSplitConsent` por `receiver_id` (`PRODUCTION`, `MERCADOPAGO`, `APPLICATION`,
+  `primaryProviderAccountReference` = cuenta cobradora). Dos usuarios de CLF no pueden
+  compartir una cuenta de Mercado Pago.
+- Si al cobrar Mercado Pago dice que un consentimiento ya no está ACTIVE, el estado nuevo queda
+  guardado en CLF y el próximo pedido no se desvía.
+
+**2. Plan B en `/pagar/[orderId]`** (`lib/split-1n-piloto/plan-b.ts`).
+
+- Botón «Pagar con Mercado Pago» debajo del formulario de tarjeta (con
+  `DNX_CLF_SPLIT_1N_PLAN_B_ENABLED`); después de un error de la tarjeta se muestra como botón
+  principal. Si Checkout Pro no se puede armar (p. ej. el vínculo del fotógrafo venció) y no
+  existe ningún enlace, el pedido vuelve a la tarjeta. Pasa el mismo pedido a Checkout Pro
+  (`ensureAlbumOrderMpPreference`).
+- Contra el cobro doble: el pase es una escritura condicionada a que la marca del piloto siga
+  en `PENDIENTE` (la misma que exige la tarjeta para reservar) y deja la marca en el estado
+  nuevo `CHECKOUT_PRO`. Con un cobro con tarjeta `COBRANDO` o `EN_REVISION`, el plan B se niega.
+- Cerrados los huecos del piloto: `create-preference`, `ensureAlbumOrderMpPreference` y el
+  reintento de pago fallido se niegan a crear un Checkout Pro para un pedido del piloto que no
+  eligió el plan B (código `SPLIT_1N_PILOTO`); `/pago/reintentar/{id}` lleva a `/pagar/{id}`; el
+  aviso de pedido abandonado no sale si el cobro con tarjeta está en curso; el banner «Tenés un
+  pago pendiente» del álbum lleva a `/pagar/{id}`. Estas guardas no dependen de ningún
+  interruptor: son la corrección del hueco de doble cobro que el piloto tenía en esos caminos.
+- Consentimiento: sólo fotógrafos, organizadores y administradores; una invitación a otra cuenta
+  cada 10 minutos por persona; una invitación que ya existía en Mercado Pago (o que vuelve
+  ACTIVE de entrada) sólo se vincula si es la cuenta conectada por OAuth (`User.mpUserId`);
+  si no, queda para soporte.
+
+**Variables nuevas**
+
+| Variable | Qué hace |
+|---|---|
+| `DNX_CLF_SPLIT_1N_CONSENTIMIENTO_ENABLED=true` | Muestra la tarjeta, habilita la invitación y suma los receptores ACTIVE de CLF al mapa del piloto. |
+| `DNX_CLF_SPLIT_1N_PLAN_B_ENABLED=true` | Muestra «Pagar con Mercado Pago» en `/pagar` junto a la tarjeta. Con el piloto apagado (o sin clave pública), `/pagar` sigue atendiendo los pedidos con marca y ofrece sólo ese botón, para que no queden impagables. |
+| `DNX_CLF_SPLIT_1N_TODOS_LOS_ALBUMES=true` | Todo álbum es candidato (reemplaza `DNX_CLF_SPLIT_1N_PILOTO_ALBUM_IDS`). Siguen mandando los consentimientos: un álbum cuyo fotógrafo, referidor u organizador no esté ACTIVE va por Checkout Pro. |
+
+Además, para invitar hace falta `DNX_MP_SPLIT_CONSENT_PRODUCTION_ENABLED=true` (freno del
+adaptador de pagos; sin eso la tarjeta muestra «no pudimos pedir la invitación»). Las demás
+del piloto siguen igual (`DNX_CLF_SPLIT_1N_PILOTO_ENABLED`, `..._OWNER_USER_ID`,
+`DNX_MP_PLATFORM_ACCESS_TOKEN`). El mapa `DNX_CLF_SPLIT_1N_PILOTO_RECEIVERS` gana sobre CLF.
+
+**Orden de encendido sugerido**
+
+1. Miércoles 11/11: `DNX_MP_SPLIT_CONSENT_PRODUCTION_ENABLED=true`,
+   `DNX_CLF_SPLIT_1N_CONSENTIMIENTO_ENABLED=true` y `DNX_CLF_SPLIT_1N_PLAN_B_ENABLED=true`. Los fotógrafos que ya aceptaron siguen por el
+   mapa de entorno; cualquiera puede ir pidiendo su invitación desde el panel. Probar el plan B
+   con un pedido real del piloto (elegir «Pagar con Mercado Pago» y pagar con Checkout Pro).
+2. Lunes 16/11: `DNX_CLF_SPLIT_1N_TODOS_LOS_ALBUMES=true`.
+3. Para volver atrás: apagar `DNX_CLF_SPLIT_1N_TODOS_LOS_ALBUMES` (vuelve la lista) o
+   `DNX_CLF_SPLIT_1N_PILOTO_ENABLED` (todo por Checkout Pro). Los consentimientos guardados no
+   se pierden.
+
+**Pendientes**: la búsqueda de un correo ya invitado usa la primera página de
+`GET /v1/split-consent` (100 resultados); con más consentimientos hay que paginar. Sigue
+pendiente la respuesta de Mercado Pago sobre dinero en cuenta en 1:N (por eso el plan B dice
+«con dinero en cuenta u otros medios de Mercado Pago»).
+
+### 10.3 Plan B con reparto: Checkout Pro sobre Orders (construido APAGADO, 10/11/2026)
+
+Con `DNX_CLF_SPLIT_1N_PLAN_B_SPLIT_ENABLED=true`, el botón «Pagar con Mercado Pago» de
+`/pagar/[orderId]` ya no va al Checkout Pro de siempre (1:1) sino a una orden de **Checkout Pro
+sobre la API de Orders con `splits` 1:N** (`lib/split-1n-piloto/plan-b-split.ts`,
+`checkout-split.ts`). El comprador paga en Mercado Pago con cualquier medio y Mercado Pago
+reparte en el momento, igual que con la tarjeta. Verificado el 10/11 que Mercado Pago acepta la
+orden y devuelve `checkout_url` (ORD01M71HMEKFVR92JR7WR42XBQM2); **falta confirmar con un pago
+real con dinero en cuenta que el reparto se aplique**.
+
+- Mismo reparto que la tarjeta: `prepararCobroPedidoPiloto` (`preparar.ts`) es la preparación
+  que antes vivía en `pagar.ts` (elegibilidad, consentimientos en vivo, pagador ≠ receptor,
+  reparto). Montos fijos, la plataforma como `owner`.
+- `external_reference` = `clf-album-order-<id>`: la confirman el aviso de Mercado Pago (tipos
+  `order` y `orders_v2`), la vuelta a `/pagar/<id>` (`config.online.*_url`) y la conciliación al
+  visitar, con `finalizarPedidoPiloto`, igual que la tarjeta. Las comisiones nacen pagadas.
+- Contra el cobro doble: reserva `PENDIENTE` → `CHECKOUT_SPLIT` (escritura condicionada a la
+  marca leída) antes de llamar a Mercado Pago; mientras la orden pueda pagarse la tarjeta y el
+  Checkout Pro 1:1 se niegan y cada clic reutiliza el mismo `checkout_url`. Sólo una orden
+  `canceled`, `expired` o `failed` habilita otra (intento nuevo). Vigencia `P1D`. La creación
+  usa la clave de idempotencia del intento.
+- Si la orden no se puede crear (o el pedido no es elegible), el pedido vuelve a `PENDIENTE` y
+  sigue el plan B 1:1 de siempre: la venta no se pierde. Con un enlace ya entregado nunca se
+  cae al 1:1.
+- Requiere también `DNX_CLF_SPLIT_1N_PLAN_B_ENABLED=true` (el botón).
+- Concurrencia: una reserva sin orden de menos de 60 s es de otra pestaña («estamos abriendo
+  Mercado Pago»); al retomar una reserva cortada, un error incierto no libera el pedido; si al
+  guardar la orden otra pestaña ya cambió el pedido, la orden se cancela
+  (`POST /v1/orders/{id}/cancel`) y el enlace no se entrega.
+- Pendientes: confirmar que la aplicación DNX Suite recibe el aviso de órdenes de Checkout Pro
+  (tópico `order`/`orders_v2` con `data.id` en la URL); si no, la confirmación depende de que el
+  comprador vuelva a `/pagar` o de la conciliación. Con `DNX_CLF_SPLIT_1N_PILOTO_ENABLED`
+  apagado los avisos del piloto se ignoran, también los de órdenes con reparto todavía vivas
+  (hasta 1 día). La orden se apoya en `config.online.retries.allowed=false`, el valor por
+  defecto de Mercado Pago.
+
+### 10.4 Aceptación obligatoria con plazo (construido APAGADO, 10/11/2026)
+
+Cartel grande en el panel del fotógrafo y del organizador (`components/mercadopago/AceptacionCobroDivididoGate.tsx`) con dos pasos: aceptar el **anexo de cobro dividido** de los términos y autorizar el consentimiento en Mercado Pago (la misma `CobroDivididoCard`). Cuando están los dos, desaparece solo.
+
+- **Encendido:** `DNX_CLF_SPLIT_1N_ACEPTACION_LIMITE=AAAA-MM-DD` (hora argentina; el bloqueo empieza a las 00:00 de ese día y el cartel dice «hasta el día anterior inclusive»). Además exige todo el cobro dividido listo: piloto + todos los álbumes, consentimiento, `DNX_MP_SPLIT_CONSENT_PRODUCTION_ENABLED`, token y owner de la plataforma. Si falta algo, no aparece. **Apagado de urgencia:** borrar la fecha.
+- **Antes de la fecha:** se puede posponer («Ahora no»); vuelve en cada pestaña nueva. **Desde la fecha:** no se puede cerrar, salvo que Mercado Pago no esté respondiendo (entonces se puede posponer).
+- **Salida:** `/fotografo/soporte`, `/organizador/soporte`, `/fotografo/login` y `/fotografo/registro` nunca quedan tapados; el cartel enlaza a soporte. No aparece en la pantalla de pedidos.
+- **A quién:** PHOTOGRAPHER, LAB_PHOTOGRAPHER (en `/fotografo`, no en `/lab`) y ORGANIZER. Admins, laboratorios y SCHOOL_ORGANIZER no (lo escolar no entra al cobro dividido).
+- **Pendiente de decisión:** hoy se les pide a todos los de esos roles, también a quien no vende (sólo impresiones o diseños, organizador sin comisión).
+- **Capa:** `z-[9980]`: el bot y la barra de subida quedan por encima a propósito; algunos modales que se abren solos también.
+- **Nunca bloquea por un error nuestro:** si no se pudo leer el estado (base o Mercado Pago), no se muestra.
+- **Registro:** la aceptación va a `TermsAcceptance` con la versión `anexo-cobro-dividido-2026-11`, IP, navegador y hash del texto. El `TermsDocument` del anexo se crea **inactivo**, así el inicio de sesión (que mira el documento activo más nuevo) no les pide a todos aceptar los términos generales otra vez.
+- **Es un cartel, no un candado del servidor:** las APIs del panel siguen respondiendo; quien sepa usarlas por fuera no queda frenado. Las ventas nunca se frenan: quien no autorizó sigue vendiendo con Checkout Pro (§10.2).
+- **Antes de encender:** que Daniel revise el texto del anexo (`lib/split-1n-aceptacion/anexo.ts`), en especial el punto de devoluciones; elegir la fecha; avisar por correo antes de que aparezca.
+- Pruebas: `lib/split-1n-aceptacion/aceptacion.test.ts` (en `test:split-1n-piloto`).
