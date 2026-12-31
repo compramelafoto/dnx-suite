@@ -16,6 +16,7 @@ type Elegido = { productId: string; nombre: string } | { texto: string; nombre: 
 
 const LARGO_MINIMO = 2;
 const ESPERA_MS = 250;
+const CLASE_OPCION = "w-full break-words px-3 py-2 text-left text-sm text-[var(--fo-text)] hover:bg-[var(--fo-bg)]";
 
 /** El botón de «Mi día» para anotar que algo falta. */
 export function FaltaAlgo() {
@@ -42,12 +43,18 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [listo, setListo] = useState<string | null>(null);
   const [guardando, iniciar] = useTransition();
+  const primeraOpcion = useRef<HTMLInputElement>(null);
   const texto = busqueda.trim();
 
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+
+  // Elegido qué falta, se sigue por «¿Qué pasó?».
+  useEffect(() => {
+    if (elegido) primeraOpcion.current?.focus();
+  }, [elegido]);
 
   useEffect(() => {
     if (elegido || texto.length < LARGO_MINIMO) return;
@@ -90,6 +97,11 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
     });
   }
 
+  function elegir(que: Elegido) {
+    setError(null);
+    setElegido(que);
+  }
+
   const cerrar = () => ref.current?.close();
 
   return (
@@ -98,6 +110,13 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
       aria-labelledby="falta-algo-titulo"
       className="fo-card m-auto w-[94vw] max-w-md p-0 backdrop:bg-black/50"
       onClose={onCerrar}
+      // Mientras guarda no se cierra con Escape.
+      onCancel={(e) => {
+        if (guardando) e.preventDefault();
+      }}
+      onKeyDown={(e) => {
+        if (guardando && e.key === "Escape") e.preventDefault();
+      }}
     >
       <form
         className="space-y-4 p-5"
@@ -130,7 +149,7 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
               {elegido ? (
                 <p className="flex items-center justify-between gap-3 text-sm text-[var(--fo-text)]">
                   <span className="min-w-0 break-words font-medium">{elegido.nombre}</span>
-                  <button id="falta-que" type="button" className="text-[var(--fo-accent)] underline" disabled={guardando} onClick={() => setElegido(null)}>
+                  <button type="button" className="text-[var(--fo-accent)] underline" disabled={guardando} onClick={() => setElegido(null)}>
                     Cambiar
                   </button>
                 </p>
@@ -144,31 +163,31 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
                     maxLength={80}
                     placeholder="Escribí para buscar"
                     value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
+                    onChange={(e) => {
+                      setError(null);
+                      setBusqueda(e.target.value);
+                    }}
                     // Enter en el buscador no guarda: primero hay que elegir.
                     onKeyDown={(e) => {
                       if (e.key === "Enter") e.preventDefault();
                     }}
                   />
-                  {productos && productos.length > 0 ? (
+                  {texto.length >= LARGO_MINIMO ? (
                     <ul className="rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)]">
-                      {productos.map((p) => (
+                      {productos?.map((p) => (
                         <li key={p.id} className="border-t border-[var(--fo-border)] first:border-t-0">
-                          <button
-                            type="button"
-                            className="w-full px-3 py-2 text-left text-sm text-[var(--fo-text)] hover:bg-[var(--fo-bg)]"
-                            onClick={() => setElegido({ productId: p.id, nombre: p.name })}
-                          >
+                          <button type="button" className={CLASE_OPCION} onClick={() => elegir({ productId: p.id, nombre: p.name })}>
                             {p.name}
                           </button>
                         </li>
                       ))}
+                      {/* Siempre al final: lo buscado puede no ser ninguno de los parecidos. */}
+                      <li className="border-t border-[var(--fo-border)] first:border-t-0">
+                        <button type="button" className={CLASE_OPCION} onClick={() => elegir({ texto, nombre: texto })}>
+                          Anotar así: &quot;{texto}&quot;
+                        </button>
+                      </li>
                     </ul>
-                  ) : null}
-                  {productos && productos.length === 0 ? (
-                    <button type="button" className="fo-btn fo-btn-secondary text-sm" onClick={() => setElegido({ texto, nombre: texto })}>
-                      Anotar así: &quot;{texto}&quot;
-                    </button>
                   ) : null}
                 </>
               )}
@@ -178,7 +197,10 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
               <legend className="fo-label">¿Qué pasó?</legend>
               {OPCIONES_DE_MOTIVO.map((o) => (
                 <label key={o.motivo} className="flex items-center gap-2 text-sm text-[var(--fo-text)]">
-                  <input type="radio" name="falta-motivo" value={o.motivo} checked={motivo === o.motivo} onChange={() => setMotivo(o.motivo)} />
+                  <input
+                    ref={o === OPCIONES_DE_MOTIVO[0] ? primeraOpcion : undefined}
+                    type="radio"
+                    name="falta-motivo" value={o.motivo} checked={motivo === o.motivo} onChange={() => setMotivo(o.motivo)} />
                   {o.texto}
                 </label>
               ))}
@@ -206,7 +228,7 @@ export function DialogoFaltaAlgo({ onCerrar }: { onCerrar: () => void }) {
             ) : null}
 
             <div className="flex justify-end gap-3">
-              <button type="button" className="fo-btn fo-btn-secondary text-sm" onClick={cerrar}>
+              <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={guardando} onClick={cerrar}>
                 Cancelar
               </button>
               <button type="submit" className="fo-btn fo-btn-primary text-sm" disabled={guardando || !elegido || !motivo}>

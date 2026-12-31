@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { responsableDe } from "@/lib/agentes/responsables";
+import { mostrarFaltaAlgo } from "@/lib/agentes/stock/faltantes";
 import { requireActiveWorkspace } from "@/lib/workspace";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import { esDuenoOAdministrador } from "@/lib/mi-dia/acceso";
@@ -31,7 +32,10 @@ export default async function MiDiaPage() {
 
   const respuestas = await respuestasParaAprobar(workspace.id, user.id, ahora);
   // «Falta algo» sólo aparece si alguien se va a ocupar de lo anotado.
-  const faltaAlgo = (await agentesVigentesEn(workspace.id)) && (await responsableDe(workspace.id, "STOCK")).userId !== null;
+  const faltaAlgo = mostrarFaltaAlgo({
+    vigentes: await agentesVigentesEn(workspace.id),
+    responsableUserId: (await responsableDe(workspace.id, "STOCK")).userId,
+  });
   const hoy = hoyArgentina(ahora);
   const mes = nombreDelMes.format(new Date(`${hoy}T12:00:00.000Z`));
   // La comisión viene sin redondear: se muestra como en «Mis ventas».

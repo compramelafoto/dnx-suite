@@ -60,3 +60,8 @@ export function demandaSinCargar(faltantes: FaltanteCorto[], minimoVeces = 3, ah
   }
   return [...grupos.values()].filter((g) => g.veces >= minimoVeces).sort((a, b) => b.veces - a.veces);
 }
+
+/** El botón «Falta algo» sólo tiene sentido con los agentes en marcha y alguien que responda por Stock. */
+export function mostrarFaltaAlgo({ vigentes, responsableUserId }: { vigentes: boolean; responsableUserId: number | null }): boolean {
+  return vigentes && responsableUserId !== null;
+}

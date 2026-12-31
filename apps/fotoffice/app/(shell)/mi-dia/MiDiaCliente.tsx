@@ -131,26 +131,28 @@ export function MiDiaCliente({
           <p className="text-sm text-[var(--fo-muted)]">{diaLargo(hoy)}</p>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--fo-text)]">Buen día, {datos.nombre}</h1>
         </div>
-        {faltaAlgo ? <FaltaAlgo /> : null}
-        <div className="min-w-[16rem] space-y-1.5">
-          <div className="flex justify-between text-sm">
-            <span className="font-medium text-[var(--fo-text)]">
-              Hecho hoy: {datos.hechasHoy} de {datos.totalHoy}
-            </span>
-            {datos.totalHoy > 0 ? <span className="text-[var(--fo-muted)]">{porcentaje} %</span> : null}
-          </div>
-          {datos.totalHoy > 0 ? (
-            <div
-              className="h-2.5 rounded-full bg-[var(--fo-border)]"
-              role="progressbar"
-              aria-label="Hecho hoy"
-              aria-valuemin={0}
-              aria-valuemax={datos.totalHoy}
-              aria-valuenow={datos.hechasHoy}
-            >
-              <div className="h-2.5 rounded-full bg-[var(--fo-accent)]" style={{ width: `${porcentaje}%` }} />
+        <div className="flex flex-wrap items-end gap-4">
+          {faltaAlgo ? <FaltaAlgo /> : null}
+          <div className="min-w-[16rem] space-y-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="font-medium text-[var(--fo-text)]">
+                Hecho hoy: {datos.hechasHoy} de {datos.totalHoy}
+              </span>
+              {datos.totalHoy > 0 ? <span className="text-[var(--fo-muted)]">{porcentaje} %</span> : null}
             </div>
-          ) : null}
+            {datos.totalHoy > 0 ? (
+              <div
+                className="h-2.5 rounded-full bg-[var(--fo-border)]"
+                role="progressbar"
+                aria-label="Hecho hoy"
+                aria-valuemin={0}
+                aria-valuemax={datos.totalHoy}
+                aria-valuenow={datos.hechasHoy}
+              >
+                <div className="h-2.5 rounded-full bg-[var(--fo-accent)]" style={{ width: `${porcentaje}%` }} />
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demandaSinCargar, esRepetido, normalizarTexto, type FaltanteCorto } from "./faltantes";
+import { mostrarFaltaAlgo, demandaSinCargar, esRepetido, normalizarTexto, type FaltanteCorto } from "./faltantes";
 
 /** Un instante en hora argentina. */
 const ar = (s: string) => new Date(`${s}-03:00`);
@@ -69,5 +69,14 @@ describe("demandaSinCargar", () => {
     ];
     expect(demandaSinCargar(lista, 3, AHORA)).toEqual([]);
     expect(demandaSinCargar(lista, 2, AHORA)).toEqual([{ texto: "Marco", veces: 2 }]);
+  });
+});
+
+describe("mostrarFaltaAlgo", () => {
+  it("sólo con los agentes vigentes y un responsable de Stock", () => {
+    expect(mostrarFaltaAlgo({ vigentes: true, responsableUserId: 7 })).toBe(true);
+    expect(mostrarFaltaAlgo({ vigentes: false, responsableUserId: 7 })).toBe(false);
+    expect(mostrarFaltaAlgo({ vigentes: true, responsableUserId: null })).toBe(false);
+    expect(mostrarFaltaAlgo({ vigentes: false, responsableUserId: null })).toBe(false);
   });
 });
