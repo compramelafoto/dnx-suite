@@ -1,5 +1,4 @@
 import type { Instructivo } from "../tipos";
-import { SALES_CATALOG_ACTION } from "@/lib/permissions/actions";
 import { SALES_MODULE_KEY } from "@/lib/sales/constants";
 
 export const guia: Instructivo = {
@@ -9,7 +8,6 @@ export const guia: Instructivo = {
     "Anotar lo que falta, contar el stock los lunes (el ribbon también) y seguir la propuesta de compra hasta que la mercadería llega.",
   seccion: "Stock",
   moduleKey: SALES_MODULE_KEY,
-  accion: SALES_CATALOG_ACTION,
   minutos: 6,
   pasos: [
     {

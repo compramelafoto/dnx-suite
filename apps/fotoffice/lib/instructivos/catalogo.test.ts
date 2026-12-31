@@ -88,11 +88,10 @@ describe("catálogo de instructivos", () => {
     expect(instructivosVisibles(INSTRUCTIVOS, mostrador, true).some((g) => g.slug === slug)).toBe(true);
   });
 
-  it("la guía de «Falta algo» y el conteo la ve quien tiene la acción de catálogo", () => {
-    const mostrador = { sales: "MANAGE" } as const;
+  it("la guía de «Falta algo» y el conteo la ve quien ve Stock, sin la acción de catálogo", () => {
     const slug = "stock-falta-algo-y-conteo";
-    expect(instructivosVisibles(INSTRUCTIVOS, mostrador).some((g) => g.slug === slug)).toBe(false);
-    expect(instructivosVisibles(INSTRUCTIVOS, mostrador, false, ["sales.catalog"]).find((g) => g.slug === slug)?.seccion).toBe("Stock");
+    expect(instructivosVisibles(INSTRUCTIVOS, { sales: "VIEW" }).find((g) => g.slug === slug)?.seccion).toBe("Stock");
+    expect(instructivosVisibles(INSTRUCTIVOS, {}).some((g) => g.slug === slug)).toBe(false);
     expect(JSON.stringify(buscarInstructivo(slug))).not.toMatch(/\bplata\b/i);
   });
 
