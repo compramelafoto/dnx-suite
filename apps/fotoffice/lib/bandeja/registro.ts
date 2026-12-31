@@ -6,6 +6,7 @@ import { partirPorBytes } from "./instagram/partir";
 import { perfilInstagram, type PerfilInstagram } from "./instagram/perfil";
 import { alEco, alEntrante, atiendeElBot, MINUTOS_PENDIENTE_INCIERTO, type EstadoChat, type ParcheChat, type ResultadoRegla } from "./reglas";
 import { mismoTelefono, ultimos6 } from "./telefono";
+import { seguimientoEncendido } from "@/lib/agentes/seguimiento/encendido";
 import { aplicarPaseALaDuena } from "./ventas/pasar-a-la-duena";
 import { vistaPreviaDe } from "./vista-previa";
 import { mismoTextoSeguro, type EventoEco, type EventoEntrante, type EventoEstado, type EventoWa } from "./webhook";
@@ -235,12 +236,14 @@ type Escrito = {
 
 /**
  * Si el cliente contesta un seguimiento, su chat pasa a la dueña de la consulta. Va aparte y con el
- * mensaje ya guardado: si falla, se registra el error y el mensaje queda como cualquier otro.
+ * mensaje ya guardado: si falla, se registra el error y el mensaje queda como cualquier otro. Con el
+ * agente de Seguimiento apagado (sin responsable, Ruling 21) no se intenta: ni la transacción del pase.
  */
 async function conPaseALaDuena(workspaceId: string, escrito: Escrito): Promise<Escrito> {
   const p = escrito.paraPasar;
   if (!p) return escrito;
   try {
+    if (!(await seguimientoEncendido(workspaceId))) return escrito;
     if (!(await aplicarPaseALaDuena(workspaceId, p.chatId, p.mensajeId, p.cuando))) return escrito;
   } catch (error) {
     console.error("[fotoffice][whatsapp] no se pudo pasar el chat a la dueña de la consulta", { workspaceId, chatId: p.chatId, ...detalleDeError(error) });

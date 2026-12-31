@@ -121,6 +121,8 @@ beforeEach(() => {
   B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx", commercialName: "DNX Estudio" });
   B.agregar("workspace", { id: WS, name: "Espacio DNX" });
   B.agregar("fotofficeConsultaCategoria", { id: "cat1", workspaceId: WS, name: "XV", group: "Eventos" });
+  // El agente se enciende con su responsable (Ruling 21).
+  B.agregar("fotofficeAgenteResponsable", { id: "r-seg", workspaceId: WS, agente: "SEGUIMIENTO", userId: OTRA, plazoHoras: null });
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -162,6 +164,34 @@ describe("prepararSeguimientos", () => {
     chat(1, 2);
     expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
     expect(filas()).toHaveLength(0);
+  });
+
+  it("con los agentes vigentes pero sin responsable de SEGUIMIENTO no propone nada (interruptor propio)", async () => {
+    B.datos.fotofficeAgenteResponsable.length = 0;
+    consulta(1);
+    chat(1, 2);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+    expect(filas()).toHaveLength(0);
+  });
+
+  it("con una responsable de SEGUIMIENTO que ya no es del equipo, tampoco", async () => {
+    B.datos.workspaceMembership.splice(B.datos.workspaceMembership.findIndex((m) => m.userId === OTRA), 1);
+    consulta(1);
+    chat(1, 2);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+  });
+
+  it("una dueña que ya no puede serlo (se fue del equipo o perdió el permiso) no recibe propuestas", async () => {
+    consulta(1);
+    chat(1, 2);
+    H.conPermiso.delete(DUENA);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+    H.conPermiso.add(DUENA);
+    B.datos.workspaceMembership.splice(B.datos.workspaceMembership.findIndex((m) => m.userId === DUENA), 1);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 0, fallidos: 0 });
+    expect(filas()).toHaveLength(0);
+    // La consulta conserva su dueña: sólo queda sin propuesta.
+    expect(B.datos.fotofficeConsulta[0]).toMatchObject({ vendedoraUserId: DUENA });
   });
 
   it("con WhatsApp simulado no hace nada", async () => {
@@ -363,6 +393,13 @@ describe("avisosDeSeguimiento", () => {
   it("con los agentes apagados no avisa nada", async () => {
     B.datos.fotofficeMiDiaAjustes[0]!.agentesEncendido = false;
     consulta(1, { duena: null });
+    expect(await avisosDeSeguimiento(WS, DUENA, AHORA)).toEqual([]);
+  });
+
+  it("con los agentes vigentes pero sin responsable de SEGUIMIENTO no avisa nada", async () => {
+    B.datos.fotofficeAgenteResponsable.length = 0;
+    consulta(1, { duena: null });
+    consulta(2, { presupuesto: null });
     expect(await avisosDeSeguimiento(WS, DUENA, AHORA)).toEqual([]);
   });
 

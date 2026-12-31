@@ -9,6 +9,7 @@ import { alternativaPrincipal, type Alternativa } from "../../presupuestos/alter
 import type { DepsTelegramApi } from "../../telegram/api";
 import { destinoAgentes, mandarMensaje } from "../canal";
 import { enHorarioDeAvisos } from "../horario";
+import { seguimientoEncendido } from "./encendido";
 import { ESTADOS_SEGUIDOS, presupuestosMasRecientes } from "./preparar";
 
 /**
@@ -129,6 +130,8 @@ export async function mandarResumenSemanal(workspaceId: string, ahora: Date, dep
   const lunes = hoyArgentina(ahora);
   if (diaDeSemana(lunes) !== 0) return false;
   if (!enHorarioDeAvisos(ahora)) return false;
+  // Sólo con el agente encendido (su responsable vigente, Ruling 21).
+  if (!(await seguimientoEncendido(workspaceId))) return false;
   const refId = `resumen-${lunes}`;
   const anotado = await prisma.fotofficeAgenteMensaje.findFirst({ where: { workspaceId, agente: "SEGUIMIENTO", refId }, select: { id: true } });
   if (anotado) return false;

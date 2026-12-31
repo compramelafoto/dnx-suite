@@ -7,9 +7,8 @@ import { whatsappDelCliente } from "../../bandeja/whatsapp-del-cliente";
 import { ESTADOS_CAPTACION } from "../../circuitos/constantes";
 import { puedeSerResponsable } from "../../consultas/ajustes";
 import { contarDisponibles } from "../../consultas/disponibles";
-import { nombreDePersona } from "../../consultas/duena";
+import { nombreDePersona, puedeSerDuena } from "../../consultas/duena";
 import { diaYMinuto } from "../../equipo/fechas";
-import { agentesVigentesEn } from "../../mi-dia/ajustes";
 import { nombreDeContacto } from "../../pedidos/nombre-contacto";
 import { resolverClaveDeEnlace, tokenDeVersion, urlDelPresupuesto } from "../../presupuestos/enlace";
 import { textoDeFecha, vencio } from "../../presupuestos/estados";
@@ -19,6 +18,7 @@ import type { DepsClaude } from "../claude";
 import { enHorarioDeAvisos, finDeRedaccion, hayTiempoParaRedactar } from "../horario";
 import { responsableDe } from "../responsables";
 import { listaDeTextos, nombreDelEstudio } from "../saludos/preparar";
+import { seguimientoEncendido } from "./encendido";
 import { decidir, DIAS_HACIA_ATRAS, DIAS_PARA_VENCER, type PasoAnterior } from "./escalera";
 import { mensajeDeSeguimiento, notaDeContesto, plantillaDeSeguimiento, tecladoDeSeguimiento, textoParaEnviar, type DatosMensajeSeguimiento } from "./mensaje";
 import type { Aprendido, EntradaSeguimiento } from "./prompt";
@@ -501,8 +501,8 @@ function ordenDePropuesta(a: Caso & { presupuesto: PresupuestoDelCaso }, b: Caso
 
 export async function prepararSeguimientos(workspaceId: string, ahora: Date, deps: DepsAgenteSeguimiento = {}): Promise<{ preparados: number; fallidos: number }> {
   const total = { preparados: 0, fallidos: 0 };
-  // 1. Sólo con agentes encendidos y WhatsApp real.
-  if (!(await agentesVigentesEn(workspaceId))) return total;
+  // 1. Sólo con el agente encendido (su responsable vigente, Ruling 21) y WhatsApp real.
+  if (!(await seguimientoEncendido(workspaceId))) return total;
   if ((await leerConexion(workspaceId)).modo !== "REAL") return total;
   const armar = await armadorDeEnlaces(workspaceId);
   if (!armar) {
@@ -531,7 +531,11 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
   if (!enHorarioDeAvisos(ahora)) return total;
 
   // 3. Las consultas que sigue el agente y el paso que le toca a cada una.
-  const candidatas = [...(await leerCasos(workspaceId, ahora)).values()].filter((c): c is Seguida => sigue(c, hoy));
+  const siguen = [...(await leerCasos(workspaceId, ahora)).values()].filter((c): c is Seguida => sigue(c, hoy));
+  // Una dueña que ya no puede serlo (se fue del equipo o perdió el permiso) no recibe propuestas.
+  const puede = new Map<number, boolean>();
+  for (const userId of new Set(siguen.map((c) => c.duenaUserId))) puede.set(userId, await puedeSerDuena(workspaceId, userId));
+  const candidatas = siguen.filter((c) => puede.get(c.duenaUserId));
   if (candidatas.length === 0) return total;
   const historial = await historialDe(workspaceId, candidatas.map((c) => c.leadId));
   const conPaso = candidatas
@@ -678,10 +682,10 @@ async function esperaAMeta(workspaceId: string, userId: number, ahora: Date): Pr
 /**
  * Lo que «Mi día» le muestra arriba a cada persona sobre las consultas: las que están sin dueña (a
  * quien puede tomarlas), sus consultas sin presupuesto, los clientes que contestaron su seguimiento
- * y si hay un segundo seguimiento esperando que Meta apruebe la plantilla. Nada con los agentes apagados.
+ * y si hay un segundo seguimiento esperando que Meta apruebe la plantilla. Nada con el agente apagado (sin responsable de SEGUIMIENTO).
  */
 export async function avisosDeSeguimiento(workspaceId: string, userId: number, ahora: Date): Promise<string[]> {
-  if (!(await agentesVigentesEn(workspaceId))) return [];
+  if (!(await seguimientoEncendido(workspaceId))) return [];
   const avisos: string[] = [];
   if (await puedeSerResponsable(workspaceId, userId)) {
     const n = await contarDisponibles(workspaceId, ahora);

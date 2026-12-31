@@ -36,6 +36,9 @@ function sembrarEquipo() {
     B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId, role });
     B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
   }
+  // El agente encendido: agentes vigentes y su responsable de SEGUIMIENTO (Ruling 21).
+  B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00Z"), respaldoUserId: DUENO, agentesEncendido: true });
+  B.agregar("fotofficeAgenteResponsable", { id: "r-seg", workspaceId: WS, agente: "SEGUIMIENTO", userId: SABI, plazoHoras: null });
   B.agregar("systemSettings", {
     key: CLAVE_CANAL_AGENTES,
     value: escribirCanal({ botId: "1", botUsername: "bot", chatId: "555", chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
@@ -107,6 +110,14 @@ describe("mandarResumenSemanal", () => {
     expect(enviados).toHaveLength(1);
     expect(enviados[0]).toMatchObject({ chat_id: "555", text: expect.stringContaining("Semana sin movimiento") });
     expect(B.datos.fotofficeAgenteMensaje).toMatchObject([{ workspaceId: WS, agente: "SEGUIMIENTO", refId: "resumen-2027-01-04", chatId: "555" }]);
+  });
+
+  it("con los agentes vigentes pero sin responsable de SEGUIMIENTO no manda el resumen", async () => {
+    sembrarEquipo();
+    B.datos.fotofficeAgenteResponsable.length = 0;
+    expect(await mandar()).toBe(false);
+    expect(enviados).toHaveLength(0);
+    expect(B.datos.fotofficeAgenteMensaje).toHaveLength(0);
   });
 
   it("el lunes siguiente vuelve a mandar", async () => {

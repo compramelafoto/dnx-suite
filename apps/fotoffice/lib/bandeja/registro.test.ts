@@ -703,9 +703,14 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
   const DIA = 1440;
   const DUENA = 995;
 
-  const tablas = ["fotofficeSeguimiento", "fotofficeConsulta", "serviceSalesLead", "workspaceMembership", "user"] as const;
+  const RESP = 997;
+  const tablas = ["fotofficeSeguimiento", "fotofficeConsulta", "serviceSalesLead", "workspaceMembership", "user", "fotofficeMiDiaAjustes", "fotofficeAgenteResponsable"] as const;
   beforeEach(() => {
     for (const t of tablas) B.datos[t].length = 0;
+    // El agente encendido: agentes vigentes y su responsable de SEGUIMIENTO (Ruling 21).
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-10-01T00:00:00Z"), respaldoUserId: 1, agentesEncendido: true });
+    B.agregar("fotofficeAgenteResponsable", { id: "r-seg", workspaceId: WS, agente: "SEGUIMIENTO", userId: RESP, plazoHoras: null });
+    B.agregar("workspaceMembership", { id: "m-resp", workspaceId: WS, userId: RESP, role: "WORKSPACE_MEMBER" });
   });
 
   async function preparar(
@@ -804,6 +809,24 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
     await aplicarEventos([entrante()], AHORA);
     expect({ estado: chats()[0].estado, asignadoUserId: chats()[0].asignadoUserId ?? null }).toEqual(antes);
     expect(sistema()).toHaveLength(0);
+  });
+
+  it("con los agentes vigentes pero sin responsable de SEGUIMIENTO no pasa el chat (ni abre la transacción del pase)", async () => {
+    B.datos.fotofficeAgenteResponsable.length = 0;
+    await preparar();
+    const original = B.tablas.fotofficeSeguimiento.findMany;
+    const leidos = vi.fn(original);
+    B.tablas.fotofficeSeguimiento.findMany = leidos;
+    try {
+      const r = await aplicarEventos([entrante()], AHORA);
+      expect(chats()[0]).toMatchObject({ estado: "BOT" });
+      expect(chats()[0].asignadoUserId ?? null).toBeNull();
+      expect(sistema()).toHaveLength(0);
+      expect(r.paraElBot).toEqual([chats()[0].id]);
+      expect(leidos).not.toHaveBeenCalled();
+    } finally {
+      B.tablas.fotofficeSeguimiento.findMany = original;
+    }
   });
 
   it("un eco (contestó el estudio) no lo pasa a la dueña", async () => {

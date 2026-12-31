@@ -421,6 +421,8 @@ function seguimientoDeLaura(d: Record<string, unknown> = {}, conChatAbierto = tr
     id: "seg1", workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1, texto: "Hola Laura, ¿cómo estás?",
     dia: dia("2026-12-22"), venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...d,
   });
+  // El agente se enciende con su responsable (Ruling 21).
+  responsable("SEGUIMIENTO", SABI);
 }
 
 describe("aprobacionesDe: seguimiento de consultas", () => {
