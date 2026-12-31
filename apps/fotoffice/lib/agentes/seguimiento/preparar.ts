@@ -33,15 +33,15 @@ import { redactorDeSeguimiento, type RedactarSeguimiento } from "./redactor";
  * Lo corre el cron de «Mi día».
  */
 
-/** Tope de propuestas nuevas por corrida y espacio. */
+/** Tope de propuestas nuevas por día (argentino) y espacio, sumando todas las corridas (el cron corre cada 15 min). */
 export const SEGUIMIENTOS_POR_CORRIDA = 15;
 const PLAZO_HORAS_POR_OMISION = 48;
 /** Tiempo para redactar todos los seguimientos de una corrida (el cron tiene 300 s en total). */
 const TIEMPO_DE_REDACCION_MS = 120_000;
 const UN_DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
-/** Los presupuestos que sigue el agente (aunque estén vencidos por `validUntil`). */
-const ESTADOS_SEGUIDOS = new Set(["ENVIADO", "VISTO"]);
+/** Los presupuestos que sigue el agente: enviados o vistos, aunque estén vencidos (por fecha o ya marcados VENCIDO). */
+const ESTADOS_SEGUIDOS = new Set(["ENVIADO", "VISTO", "VENCIDO"]);
 /** El texto fijo entre el cliente y la dueña en la nota de `notaDeContesto`. */
 const MEDIO_DE_LA_NOTA = " contestó el seguimiento: pasa a ";
 
@@ -333,6 +333,11 @@ export function plantillaComoTexto(p: Plantilla, url: string): string {
   return [`Plantilla de Meta «${p.nombre}» con estos datos:`, `Nombre: ${nombre}`, `Tipo de evento: ${tipo}`, `Botón: ${url}`].join("\n");
 }
 
+/** El texto fijo para copiar y mandar a mano cuando no lo escribió Claude. */
+export function textoParaCopiar(nombreDePila: string | null, url: string): string {
+  return `${nombreDePila ? `Hola ${nombreDePila}` : "Hola"}, te dejo el presupuesto: ${url}`;
+}
+
 /**
  * Por dónde saldría y qué se muestra. Paso 3: una pregunta, sin mensaje. Ventana abierta y texto:
  * el texto con el enlace. Ventana cerrada con WhatsApp: la plantilla (si hay nombre). Sin eso, por
@@ -349,7 +354,7 @@ function contenidoDe(
   const plantilla = plantillaDeSeguimiento(x.paso, { nombre: c.nombreDePila, categoria: c.categoria, rutaPresupuesto: x.enlaces.ruta });
   if (x.waId && plantilla) return { ...base, via: "PLANTILLA", contenido: plantillaComoTexto(plantilla, x.enlaces.url) };
   if (c.correo) return { ...base, via: "CORREO", contenido: `Correo de seguimiento a ${c.correo} con el enlace al presupuesto:\n${x.enlaces.url}` };
-  return { ...base, via: "COPIA", contenido: plantilla ? plantillaComoTexto(plantilla, x.enlaces.url) : textoParaEnviar(x.texto, x.enlaces.url) };
+  return { ...base, via: "COPIA", contenido: x.texto ? textoParaEnviar(x.texto, x.enlaces.url) : textoParaCopiar(c.nombreDePila, x.enlaces.url) };
 }
 
 /** Las últimas 10 correcciones pedidas a seguimientos del espacio (la más nueva primero) y los últimos 3 textos enviados. */
@@ -516,10 +521,13 @@ export async function prepararSeguimientos(workspaceId: string, ahora: Date, dep
     .filter((x): x is { caso: Seguida; paso: 1 | 2 | 3 } => x.paso !== null)
     .sort((a, b) => ordenDePropuesta(a.caso, b.caso));
 
-  // 4. Hasta 15. El paso 2 que saldría por plantilla sin la plantilla aprobada no ocupa lugar.
+  // 4. Hasta 15 por día contando las de corridas anteriores. El paso 2 que saldría por plantilla sin
+  //    la plantilla aprobada no ocupa lugar.
+  const creadasHoy = await prisma.fotofficeSeguimiento.count({ where: { workspaceId, dia: fechaParaBase(hoy) } });
+  const lugares = Math.max(0, SEGUIMIENTOS_POR_CORRIDA - creadasHoy);
   const propuestas: Propuesta[] = [];
   for (const x of conPaso) {
-    if (propuestas.length >= SEGUIMIENTOS_POR_CORRIDA) break;
+    if (propuestas.length >= lugares) break;
     const waId = await whatsappDelCliente(workspaceId, x.caso.clientId, x.caso.telefono);
     const ventanaAbierta = await ventanaAbiertaCon(workspaceId, waId, ahora);
     const p = { ...x, waId, ventanaAbierta };

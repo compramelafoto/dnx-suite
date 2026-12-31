@@ -283,7 +283,29 @@ describe("prepararSeguimientos", () => {
     const id1 = filas().find((f) => f.consultaLeadId === "l1")!.id as string;
     expect((await contextoDeSeguimiento(id1, AHORA))!.datos.via).toBe("CORREO");
     const id2 = filas().find((f) => f.consultaLeadId === "l2")!.id as string;
-    expect((await contextoDeSeguimiento(id2, AHORA))!.datos.via).toBe("COPIA");
+    const copia = (await contextoDeSeguimiento(id2, AHORA))!.datos;
+    expect(copia.via).toBe("COPIA");
+    expect(copia.contenido).toMatch(/^Hola Laura, te dejo el presupuesto: https:\/\/app\.fotoffice\.test\/w\/dnx\/presupuesto\//);
+    expect(textos.some((t) => t.includes("Hola Laura, te dejo el presupuesto: https://"))).toBe(true);
+  });
+
+  it("presupuesto ya marcado VENCIDO: se propone con «Renovar 15 días y mandar»; una pendiente sobre él sigue pendiente", async () => {
+    consulta(1, { presupuesto: "VENCIDO", validUntil: dia("2027-01-07") });
+    consulta(2, { presupuesto: "VENCIDO", validUntil: dia("2027-01-07") });
+    seguimiento("s2", { consultaLeadId: "l2", presupuestoId: "p2", versionId: "v2", creadaEn: new Date(AHORA.getTime() - DIA_MS), dia: dia("2027-01-09") });
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 1, fallidos: 0 });
+    expect(filas().find((f) => f.id === "s2")).toMatchObject({ estado: "PENDIENTE" });
+    const nueva = filas().find((f) => f.consultaLeadId === "l1")!;
+    expect((await contextoDeSeguimiento(nueva.id as string, AHORA))!).toMatchObject({ vencido: true, datos: { vencidoEl: "2027-01-07" }, vigente: { abierta: true } });
+    expect(String(api.llamadas[0]!.cuerpo.text)).toContain("El presupuesto venció el 07/01");
+    expect(JSON.stringify(api.llamadas[0]!.cuerpo.reply_markup)).toContain("Renovar 15 días y mandar");
+  });
+
+  it("el tope de 15 es por día: dos corridas con 20 candidatas dejan 15 filas", async () => {
+    for (let n = 1; n <= 20; n++) consulta(n);
+    expect(await prepararSeguimientos(WS, AHORA, deps())).toEqual({ preparados: 15, fallidos: 0 });
+    expect(await prepararSeguimientos(WS, new Date(AHORA.getTime() + 15 * 60_000), deps())).toEqual({ preparados: 0, fallidos: 0 });
+    expect(filas()).toHaveLength(15);
   });
 
   it("17 candidatas: 15 filas, primero las vistas y después las más viejas", async () => {
