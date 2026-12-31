@@ -1,5 +1,5 @@
 import { eventDayType } from "@repo/cuanto-cobro-core";
-import { diaDeSemana, diasEntre } from "./fechas";
+import { diaDeSemana, diasEntre, horaLegible } from "./fechas";
 
 /**
  * El horario fijo de una persona en un día. Módulo PURO.
@@ -130,6 +130,20 @@ export function horarioDelDia(
   }
   const r = resumen(delDia);
   return { fecha, ...r, origen: "HORARIO", motivo: null, feriado, trabaja: feriado === null };
+}
+
+/** Texto del horario fijo de un día. */
+export function textoHorario(h: HorarioDelDia): string {
+  const franjas = h.franjas.map((f) => `${horaLegible(f.inicioMin)} a ${horaLegible(f.finMin)}`).join(" y ");
+  const base =
+    h.origen === "NO_TRABAJA"
+      ? `No trabaja${h.motivo ? ` (${MOTIVOS_CAMBIO[h.motivo].toLowerCase()})` : ""}`
+      : h.origen === "SABADO_LIBRE"
+        ? "Sábado libre"
+        : h.origen === "SIN_HORARIO"
+          ? "Sin horario"
+          : `${franjas}${h.origen === "CAMBIO" ? " (cambio puntual)" : ""}`;
+  return h.feriado ? `${base} · Feriado: ${h.feriado}` : base;
 }
 
 export type FranjasCheck = { ok: true; franjas: FranjaSemanal[] } | { ok: false; error: string };

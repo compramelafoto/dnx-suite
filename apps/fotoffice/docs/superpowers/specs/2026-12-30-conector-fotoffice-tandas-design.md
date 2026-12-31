@@ -72,3 +72,19 @@ Un PR por tanda. Revisión independiente antes de cada uno.
 - `registrar_cobro` manda el recibo automático si el estudio lo tiene encendido, igual que la pantalla; el resumen lo avisa.
 - `crear_pedido` parte siempre de un presupuesto aceptado.
 - Un pedido de mostrador guarda su día de entrega como fecha del evento, con la etiqueta «Entrega»: los resúmenes lo muestran aparte.
+
+## Cambios al construir la tanda 2
+
+- Se sumó `ver_nota_blog`, para leer una nota antes de cambiarla.
+- `escribir_nota_blog` guarda un borrador en el momento; sobre una nota publicada o programada va en dos pasos.
+- Una nota pendiente propuesta por el Periodista se publica sólo desde «Mi día», para no saltear a la persona responsable.
+- `enviar_campana` respeta la aprobación de otra persona y no deja que alguien apruebe lo suyo con otra de sus cuentas.
+- `pedir_resena` sale sólo por correo: por WhatsApp habría que mostrar el enlace personal del cliente.
+- `precios_viejos` estima la antigüedad del precio: FOTOFFICE no guarda la fecha de cada cambio.
+
+## Cambios al construir la tanda 3
+
+- `preparar_factura` sólo lee y muestra qué se facturaría: en FOTOFFICE no hay una etapa de borrador, aparece recién si falla la emisión.
+- `estado_monotributo` mide lo cobrado según Caja, igual que Informes; lo facturado va aparte.
+- `ver_equipo` es de dueño y administradores. En `comisiones` cada persona ve sólo lo suyo; dueño y administradores, todo.
+- Los nombres de los inscriptos a un curso los ven dueño y administradores; el resto, las cantidades.

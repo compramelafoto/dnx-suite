@@ -67,13 +67,16 @@ export async function sumarVisita(workspaceId: string, ruta: string, ahora = new
   }
 }
 
+/** Filas que se leen como mucho para un resumen: si hay más, los totales quedan cortos. */
+export const TOPE_FILAS_VISITAS = 20000;
+
 /** Las filas de los últimos `dias` días (hasta hoy). `null` = falta la tabla. */
 async function filasDeVisitas(workspaceId: string, dias: number, hoy: string): Promise<FilaVisita[] | null> {
   try {
     const filas = await prisma.fotofficeSitioVisita.findMany({
       where: { workspaceId, fecha: { gte: diaComoFecha(sumarDias(hoy, -(dias - 1))), lte: diaComoFecha(hoy) } },
       select: { ruta: true, fecha: true, visitas: true },
-      take: 20000,
+      take: TOPE_FILAS_VISITAS,
     });
     return filas.map((f) => ({ ruta: f.ruta, dia: f.fecha.toISOString().slice(0, 10), visitas: f.visitas }));
   } catch (err) {

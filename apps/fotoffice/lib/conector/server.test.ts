@@ -44,7 +44,7 @@ const persona = (p: Partial<Persona> & { niveles?: Record<string, "VIEW" | "MANA
   const role = resto.role ?? "WORKSPACE_OWNER";
   return { userId: 4, workspaceId: "w1", userLabel: "Daniel", role, acceso: { role, levels: niveles } as Persona["acceso"], cuentasPropias: [4, 2], vigia: true, catalogo: true, informes: true, ...resto };
 };
-const MODULOS = ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash", "contracts", "gallery", "coverages", "website"];
+const MODULOS = ["whatsapp-inbox", "clients", "service-leads", "agenda", "quotes", "sales", "orders", "projects", "reports", "cash", "contracts", "gallery", "coverages", "website", "communications", "invoicing", "equipo", "digitalizacion", "courses-sales"];
 async function herramientas(p: Persona) {
   const server = crearServidor({ persona: p, tokenId: "t", ahora: () => AHORA });
   const cliente = new Client({ name: "prueba", version: "1" });
@@ -91,21 +91,26 @@ afterEach(() => vi.unstubAllEnvs());
 
 describe("qué puede hacer Claude", () => {
   const nombres = async (p: Persona) => (await herramientas(p)).map((t) => t.name).sort();
-  const SIEMPRE = ["cambiar_tarea", "completar_tarea", "crear_recordatorio", "opciones_para_cargar", "que_hay_que_hacer"];
+  const SIEMPRE = ["cambiar_tarea", "comisiones", "completar_tarea", "crear_recordatorio", "opciones_para_cargar", "que_hay_que_hacer"];
   it("con todos los permisos: la lista exacta, y cuáles sólo leen", async () => {
     const tools = await herramientas(persona());
     const leen = [
-      "buscar_clientes", "buscar_coberturas", "buscar_consultas", "buscar_contratos", "buscar_galerias", "buscar_pedidos", "buscar_presupuestos", "buscar_productos", "caja_y_cronograma",
-      "chats_pendientes", "comparar_periodos", "deudas_con_proveedores", "embudo_de_consultas", "opciones_para_cargar", "personas_para_contactar", "preparar_dia", "proximos_eventos", "que_falta_para_cerrar",
-      "que_hay_que_hacer", "que_necesita_atencion", "quien_esta_libre", "resumen_de_la_semana", "resumen_de_ventas", "saldos_y_cuotas", "stock_bajo", "trabajos_pendientes", "trabajos_trabados",
-      "ver_chat", "ver_cliente", "ver_cobertura", "ver_galeria", "ver_pedido", "ver_presupuesto", "ver_propuestas", "ver_trabajo",
+      "buscar_campanas", "buscar_clientes", "buscar_coberturas", "buscar_consultas", "buscar_contratos", "buscar_cursos", "buscar_digitalizaciones", "buscar_facturas",
+      "buscar_galerias", "buscar_impresiones", "buscar_notas_blog", "buscar_pedidos", "buscar_portfolio", "buscar_presupuestos", "buscar_productos", "buscar_resenas",
+      "caja_y_cronograma", "chats_pendientes", "clientes_para_reactivar", "comisiones", "comparar_periodos", "deudas_con_proveedores", "embudo_de_consultas", "estado_monotributo",
+      "ganancia_por_evento", "ganancia_por_producto", "inscriptos_del_curso", "opciones_para_cargar", "personas_para_contactar", "precios_viejos", "preparar_dia",
+      "preparar_factura", "presupuestos_sin_respuesta", "proximos_eventos", "que_falta_para_cerrar", "que_hay_que_hacer", "que_necesita_atencion", "quien_esta_libre",
+      "resumen_de_la_semana", "resumen_de_ventas", "saldos_y_cuotas", "stock_bajo", "trabajos_pendientes", "trabajos_trabados", "turnos_libres", "ver_caja", "ver_chat",
+      "ver_cliente", "ver_cobertura", "ver_digitalizacion", "ver_equipo", "ver_galeria", "ver_nota_blog", "ver_pedido", "ver_presupuesto", "ver_propuestas", "ver_trabajo",
+      "visitas_del_sitio",
     ];
     const cambian = [
-      "agregar_cliente_a_galeria", "anotar_en_trabajo", "anular_cita", "anular_contrato", "asignar_cobertura", "avisar_listo", "cambiar_cita", "cambiar_cuotas", "cambiar_estado_pedido",
-      "cambiar_galeria", "cambiar_presupuesto", "cambiar_producto", "cambiar_tarea", "cerrar_consulta", "completar_tarea", "crear_cita", "crear_cliente", "crear_consulta",
-      "crear_contrato", "crear_galeria", "crear_pedido", "crear_presupuesto", "crear_producto", "crear_recordatorio", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto",
-      "editar_cliente", "enviar_contrato", "enviar_galeria", "enviar_mensaje", "enviar_mensaje_pedido", "enviar_presupuesto", "marcar_resuelto", "mover_trabajo", "pasar_chat",
-      "proponer_respuesta", "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_pago_a_proveedor", "seguir_consulta",
+      "agregar_cliente_a_galeria", "anotar_en_trabajo", "anular_cita", "anular_contrato", "asignar_cobertura", "avisar_listo", "cambiar_cita", "cambiar_cuotas",
+      "cambiar_estado_pedido", "cambiar_galeria", "cambiar_presupuesto", "cambiar_producto", "cambiar_tarea", "cerrar_consulta", "completar_tarea", "crear_cita", "crear_cliente",
+      "crear_consulta", "crear_contrato", "crear_galeria", "crear_pedido", "crear_presupuesto", "crear_producto", "crear_recordatorio", "crear_trabajo_portfolio",
+      "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "editar_cliente", "enviar_campana", "enviar_contrato", "enviar_galeria", "enviar_mensaje",
+      "enviar_mensaje_pedido", "enviar_presupuesto", "escribir_nota_blog", "marcar_resuelto", "moderar_resena", "mover_trabajo", "pasar_chat", "pedir_resena", "preparar_campana",
+      "proponer_respuesta", "publicar_nota_blog", "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_movimiento_caja", "registrar_pago_a_proveedor", "seguir_consulta",
     ];
     expect(tools.filter((t) => t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(leen);
     expect(tools.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(cambian);
@@ -113,8 +118,9 @@ describe("qué puede hacer Claude", () => {
     const pasos = tools.filter((t) => "confirmar" in ((t.inputSchema.properties ?? {}) as object)).map((t) => t.name).sort();
     expect(pasos).toEqual([
       "anular_cita", "anular_contrato", "asignar_cobertura", "avisar_listo", "cambiar_cuotas", "cambiar_estado_pedido", "cambiar_galeria", "cambiar_producto", "cerrar_consulta",
-      "crear_pedido", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "enviar_contrato", "enviar_galeria", "enviar_mensaje", "enviar_mensaje_pedido", "enviar_presupuesto",
-      "marcar_resuelto", "mover_trabajo", "pasar_chat", "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_pago_a_proveedor",
+      "crear_pedido", "dar_de_baja_cliente", "dar_de_baja_presupuesto", "dar_de_baja_producto", "enviar_campana", "enviar_contrato", "enviar_galeria", "enviar_mensaje",
+      "enviar_mensaje_pedido", "enviar_presupuesto", "escribir_nota_blog", "marcar_resuelto", "moderar_resena", "mover_trabajo", "pasar_chat", "pedir_resena", "publicar_nota_blog",
+      "registrar_cobro", "registrar_cuenta_a_pagar", "registrar_movimiento_caja", "registrar_pago_a_proveedor",
     ]);
   });
   it("sin permisos sólo quedan las tareas propias", async () => {
@@ -123,7 +129,7 @@ describe("qué puede hacer Claude", () => {
   it("con Ver no aparece nada que cambie; con Gestionar de un módulo, sólo lo de ése", async () => {
     const ver = await herramientas(persona({ role: "STAFF", niveles: Object.fromEntries(MODULOS.map((m) => [m, "VIEW" as const])), vigia: false, catalogo: false }));
     expect(ver.filter((t) => !t.annotations?.readOnlyHint).map((t) => t.name).sort()).toEqual(["cambiar_tarea", "completar_tarea", "crear_recordatorio"]);
-    expect(await nombres(persona({ role: "STAFF", niveles: { clients: "MANAGE" }, vigia: false, catalogo: false }))).toEqual([...SIEMPRE, "buscar_clientes", "crear_cliente", "dar_de_baja_cliente", "editar_cliente", "ver_cliente"].sort());
+    expect(await nombres(persona({ role: "STAFF", niveles: { clients: "MANAGE" }, vigia: false, catalogo: false }))).toEqual([...SIEMPRE, "buscar_clientes", "crear_cliente", "dar_de_baja_cliente", "editar_cliente", "pedir_resena", "ver_cliente"].sort());
   });
   it("sin el permiso de catálogo no se tocan precios; sin vigía no hay propuestas", async () => {
     const l = await nombres(persona({ catalogo: false, vigia: false }));

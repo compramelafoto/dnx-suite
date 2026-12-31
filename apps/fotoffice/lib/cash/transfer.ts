@@ -62,7 +62,12 @@ export type CreateTransferInput = {
   /** Turno al que se imputa la pata de salida, cuando el pase se hace al cerrar. */
   fromShiftId?: string | null;
   createdByUserId?: number | null;
+  /** Para que un mismo pedido repetido no haga dos pases: el segundo choca con el único de la base (P2002). */
+  idempotencyKey?: string;
 };
+
+/** El `sourceRef` de la pata de salida de un pase con clave. */
+export const refDeSalida = (clave: string): string => `${clave}-salida`;
 
 /**
  * Escribe el pase y sus dos asientos hermanos, en una sola transacción.
@@ -124,6 +129,7 @@ export async function createCashTransfer(
         accountId: input.fromAccountId,
         shiftId: input.fromShiftId ?? null,
         kind: "EGRESO",
+        ...(input.idempotencyKey ? { sourceRef: refDeSalida(input.idempotencyKey) } : {}),
         description: input.note ?? "Pase a otra cuenta",
       },
       {
@@ -131,6 +137,7 @@ export async function createCashTransfer(
         accountId: input.toAccountId,
         shiftId: turnoDestino?.id ?? null,
         kind: "INGRESO",
+        ...(input.idempotencyKey ? { sourceRef: `${input.idempotencyKey}-entrada` } : {}),
         description: input.note ?? "Pase desde otra cuenta",
       },
     ],
