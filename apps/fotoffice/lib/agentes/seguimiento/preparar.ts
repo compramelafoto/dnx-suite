@@ -41,7 +41,7 @@ const TIEMPO_DE_REDACCION_MS = 120_000;
 const UN_DIA_MS = 86_400_000;
 const HORA_MS = 3_600_000;
 /** Los presupuestos que sigue el agente: enviados o vistos, aunque estén vencidos (por fecha o ya marcados VENCIDO). */
-const ESTADOS_SEGUIDOS = new Set(["ENVIADO", "VISTO", "VENCIDO"]);
+export const ESTADOS_SEGUIDOS = new Set(["ENVIADO", "VISTO", "VENCIDO"]);
 /** El texto fijo entre el cliente y la dueña en la nota de `notaDeContesto`. */
 const MEDIO_DE_LA_NOTA = " contestó el seguimiento: pasa a ";
 
@@ -144,6 +144,21 @@ function opcionMasElegidaDe(totals: unknown): string | null {
 }
 
 /**
+ * Por consulta, su presupuesto más reciente en cualquier estado: ese es el que manda (después se
+ * evalúa si sigue abierto). Lo usan el agente y el resumen de los lunes.
+ */
+export async function presupuestosMasRecientes(workspaceId: string, leadIds: string[]) {
+  const presupuestos = await prisma.fotofficePresupuesto.findMany({
+    where: { workspaceId, consultaLeadId: { in: leadIds } },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { id: true, consultaLeadId: true, status: true, currentVersionId: true, acceptedVersionId: true, validUntil: true },
+  });
+  const porConsulta = new Map<string, (typeof presupuestos)[number]>();
+  for (const p of presupuestos) if (!porConsulta.has(p.consultaLeadId)) porConsulta.set(p.consultaLeadId, p);
+  return porConsulta;
+}
+
+/**
  * Las consultas de `leadIds`, o (sin ellos) todas las de los últimos 90 días que tienen dueña
  * (de una persona si se pasa `duenaUserId`). Trae también las que ya no cumplen: `sigue` decide.
  */
@@ -160,7 +175,7 @@ async function leerCasos(workspaceId: string, ahora: Date, filtro: { leadIds?: s
   const leadIds = consultas.map((c) => c.leadId);
   const clientIds = [...new Set(consultas.map((c) => c.clientId))];
 
-  const [duenos, leads, clientes, categorias, presupuestos, enviados, chats] = await Promise.all([
+  const [duenos, leads, clientes, categorias, presupuestoDe, enviados, chats] = await Promise.all([
     prisma.workspaceMembership.findMany({ where: { workspaceId, role: "WORKSPACE_OWNER" }, select: { userId: true } }),
     prisma.serviceSalesLead.findMany({ where: { workspaceId, id: { in: leadIds } }, select: { id: true, name: true, email: true, status: true, eventDate: true } }),
     prisma.client.findMany({
@@ -168,11 +183,7 @@ async function leerCasos(workspaceId: string, ahora: Date, filtro: { leadIds?: s
       select: { id: true, firstName: true, lastName: true, businessName: true, phone: true, email: true },
     }),
     prisma.fotofficeConsultaCategoria.findMany({ where: { workspaceId, id: { in: [...new Set(consultas.map((c) => c.categoryId))] } }, select: { id: true, name: true } }),
-    prisma.fotofficePresupuesto.findMany({
-      where: { workspaceId, consultaLeadId: { in: leadIds } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      select: { id: true, consultaLeadId: true, status: true, currentVersionId: true, acceptedVersionId: true, validUntil: true },
-    }),
+    presupuestosMasRecientes(workspaceId, leadIds),
     prisma.fotofficeSeguimiento.findMany({ where: { workspaceId, consultaLeadId: { in: leadIds }, estado: "ENVIADA" }, select: { consultaLeadId: true, resueltaEn: true } }),
     prisma.fotofficeWaChat.findMany({ where: { workspaceId, clientId: { in: clientIds } }, select: { id: true, clientId: true } }),
   ]);
@@ -180,8 +191,6 @@ async function leerCasos(workspaceId: string, ahora: Date, filtro: { leadIds?: s
   const leadDe = new Map(leads.map((l) => [l.id, l]));
   const clienteDe = new Map(clientes.map((c) => [c.id, c]));
   const categoriaDe = new Map(categorias.map((c) => [c.id, c.name]));
-  const presupuestoDe = new Map<string, (typeof presupuestos)[number]>();
-  for (const p of presupuestos) if (!presupuestoDe.has(p.consultaLeadId)) presupuestoDe.set(p.consultaLeadId, p);
   const ultimoSeguimiento = new Map<string, Date>();
   for (const s of enviados) {
     if (!s.resueltaEn) continue;

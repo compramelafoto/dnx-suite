@@ -122,6 +122,36 @@ describe("mandarResumenSemanal", () => {
     expect(enviados).toHaveLength(1);
   });
 
+  it("el lunes espera al horario de avisos: 07:59 no manda, 08:00 sí", async () => {
+    sembrarEquipo();
+    expect(await mandar(ar("2027-01-04T07:59:00"))).toBe(false);
+    expect(B.datos.fotofficeAgenteMensaje).toHaveLength(0);
+    expect(await mandar(ar("2027-01-04T08:00:00"))).toBe(true);
+  });
+
+  it("los vencidos sin aceptar, sin rechazar y sin pedido siguen siendo dinero abierto", async () => {
+    sembrarEquipo();
+    consulta("s1", SABI, "QUOTED");
+    consulta("s2", SABI, "QUOTED");
+    presupuesto("p1", "s1", "VENCIDO", { total: 250_000 });
+    presupuesto("p2", "s2", "VENCIDO", { total: 900_000 });
+    B.agregar("fotofficePedido", { id: "ped", workspaceId: WS, presupuestoId: "p2" });
+    await mandar();
+    expect(enviados[0]!.text.split("\n")).toContain("Dinero en presupuestos abiertos: $250.000");
+  });
+
+  it("manda el presupuesto más reciente de la consulta: si está cerrado o con pedido, el viejo no suma", async () => {
+    sembrarEquipo();
+    for (const [lead, estado] of [["s1", "ACEPTADO"], ["s2", "RECHAZADO"], ["s3", "ENVIADO"], ["s4", "BORRADOR"]] as const) {
+      consulta(lead, SABI, "QUOTED");
+      presupuesto(`viejo-${lead}`, lead, "ENVIADO", { total: 100_000 }, ar("2026-12-01T10:00:00"));
+      presupuesto(`nuevo-${lead}`, lead, estado, { total: 700_000 });
+    }
+    B.agregar("fotofficePedido", { id: "ped", workspaceId: WS, presupuestoId: "nuevo-s3" });
+    await mandar();
+    expect(enviados[0]!.text.split("\n")).toContain("Dinero en presupuestos abiertos: $0");
+  });
+
   it("un martes no manda, y el día se mira en hora argentina", async () => {
     sembrarEquipo();
     expect(await mandar(ar("2027-01-05T09:00:00"))).toBe(false);

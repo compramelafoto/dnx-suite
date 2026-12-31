@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@repo/db";
+import { pesosConPunto } from "../../bandeja/bot/presentacion-xv";
 import { ESTADOS_CAPTACION } from "../../circuitos/constantes";
 import { nombreDePersona } from "../../consultas/duena";
 import { diaDeSemana, hoyArgentina, medianocheArgentina, sumarDias } from "../../equipo/fechas";
@@ -7,6 +8,8 @@ import { escaparHtml } from "../../presupuesto-automatico/resumen";
 import { alternativaPrincipal, type Alternativa } from "../../presupuestos/alternativas";
 import type { DepsTelegramApi } from "../../telegram/api";
 import { destinoAgentes, mandarMensaje } from "../canal";
+import { enHorarioDeAvisos } from "../horario";
+import { ESTADOS_SEGUIDOS, presupuestosMasRecientes } from "./preparar";
 
 /**
  * El resumen de los lunes del agente «Seguimiento de consultas»: le llega a Daniel por Telegram con
@@ -21,8 +24,6 @@ export function tasaDeCierre(ganadas: number, perdidas: number): string {
   return cerradas === 0 ? "—" : `${Math.round((ganadas / cerradas) * 100)} %`;
 }
 
-const dinero = (n: number) => `$${n.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
-
 /** El HTML de Telegram. `semana`: "del 28/12 al 03/01". */
 export function textoDelResumen(d: { semana: string; filas: FilaResumen[]; abiertoArs: number; sinDuena: number }): string {
   const titulo = `📊 <b>Seguimiento de consultas</b> · semana ${escaparHtml(d.semana)}`;
@@ -35,7 +36,7 @@ export function textoDelResumen(d: { semana: string; filas: FilaResumen[]; abier
     titulo,
     "",
     ...(filas.length > 0 ? [...filas, ""] : []),
-    `Dinero en presupuestos abiertos: ${dinero(d.abiertoArs)}`,
+    `Dinero en presupuestos abiertos: ${pesosConPunto(d.abiertoArs)}`,
     `Consultas sin dueña: ${d.sinDuena}`,
   ].join("\n");
 }
@@ -95,21 +96,16 @@ async function armar(workspaceId: string, desde: Date, hasta: Date): Promise<{ f
     else fila.perdidas++;
   }
 
-  // Un presupuesto por consulta abierta: el más reciente entre los enviados o vistos, sin pedido.
-  const presupuestos = await prisma.fotofficePresupuesto.findMany({
-    where: { workspaceId, consultaLeadId: { in: [...abierta] }, status: { in: ["ENVIADO", "VISTO"] } },
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    select: { id: true, consultaLeadId: true, currentVersionId: true },
-  });
-  const pedidos = await prisma.fotofficePedido.findMany({ where: { workspaceId, presupuestoId: { in: presupuestos.map((p) => p.id) } }, select: { presupuestoId: true } });
+  // Por consulta abierta manda su presupuesto más reciente, como en el agente: cuenta si sigue sin
+  // aceptar, sin rechazar y sin pedido (también vencido).
+  const masRecientes = [...(await presupuestosMasRecientes(workspaceId, [...abierta])).values()];
+  const pedidos = await prisma.fotofficePedido.findMany({ where: { workspaceId, presupuestoId: { in: masRecientes.map((p) => p.id) } }, select: { presupuestoId: true } });
   const conPedido = new Set((pedidos as { presupuestoId: string | null }[]).map((p) => p.presupuestoId));
-  const versionDeConsulta = new Map<string, string>();
-  for (const p of presupuestos) {
-    if (conPedido.has(p.id) || !p.currentVersionId || versionDeConsulta.has(p.consultaLeadId)) continue;
-    versionDeConsulta.set(p.consultaLeadId, p.currentVersionId);
-  }
+  const versionIds = masRecientes.flatMap((p) =>
+    ESTADOS_SEGUIDOS.has(p.status) && p.acceptedVersionId === null && !conPedido.has(p.id) && p.currentVersionId ? [p.currentVersionId] : [],
+  );
   const versiones = await prisma.fotofficePresupuestoVersion.findMany({
-    where: { workspaceId, id: { in: [...versionDeConsulta.values()] } },
+    where: { workspaceId, id: { in: versionIds } },
     select: { totals: true },
   });
   const abiertoArs = Math.round(versiones.reduce((suma, v) => suma + totalDeVersion(v.totals), 0));
@@ -123,7 +119,7 @@ async function armar(workspaceId: string, desde: Date, hasta: Date): Promise<{ f
 const diaMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
 /**
- * Los lunes (día argentino), una vez por semana. Devuelve si lo mandó en esta llamada.
+ * Los lunes (día argentino), desde que abre el horario de avisos, una vez por semana. Devuelve si lo mandó en esta llamada.
  *
  * Se anota ANTES de mandar: el `messageId` provisorio (la fecha en negativo, que Telegram nunca usa)
  * choca en el índice único (chat, mensaje) si otra corrida llegó a la vez. Si el envío falla, se
@@ -132,6 +128,7 @@ const diaMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 export async function mandarResumenSemanal(workspaceId: string, ahora: Date, deps: { telegram?: DepsTelegramApi } = {}): Promise<boolean> {
   const lunes = hoyArgentina(ahora);
   if (diaDeSemana(lunes) !== 0) return false;
+  if (!enHorarioDeAvisos(ahora)) return false;
   const refId = `resumen-${lunes}`;
   const anotado = await prisma.fotofficeAgenteMensaje.findFirst({ where: { workspaceId, agente: "SEGUIMIENTO", refId }, select: { id: true } });
   if (anotado) return false;
