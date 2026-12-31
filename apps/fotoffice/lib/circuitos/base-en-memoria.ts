@@ -150,6 +150,8 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
   // El ítem de un pedido de impresión (otras tablas tienen una columna `order` numérica: ver `cumple`).
   order: { columna: "orderId", tabla: "fotofficePrintOrder" },
   coverage: { columna: "coverageId", tabla: "coverage" },
+  // El renglón de una propuesta de compra (en `dnxVendedorHilo`, `propuesta` es una columna Json).
+  propuesta: { columna: "propuestaId", tabla: "fotofficePropuestaCompra" },
   call: { columna: "callId", tabla: "coverageCall" },
   coverageProfile: { columna: "coverageProfileId", tabla: "coverageCollaboratorProfile" },
 };
@@ -546,7 +548,7 @@ export function crearBaseEnMemoria() {
       if (k === "NOT") return (Array.isArray(cond) ? (cond as Where[]) : [cond as Where]).every((w) => !cumple(f, w));
       const rel = RELACIONES[k];
       // `order` sólo es relación en las filas con `orderId`; en las demás es la columna de orden.
-      if (rel && cond && typeof cond === "object" && (k !== "order" || rel.columna in f)) {
+      if (rel && cond && typeof cond === "object" && ((k !== "order" && k !== "propuesta") || rel.columna in f)) {
         const destino = datos[rel.tabla].find((x) => x.id === f[rel.columna]);
         return destino !== undefined && cumple(destino, cond as Where);
       }

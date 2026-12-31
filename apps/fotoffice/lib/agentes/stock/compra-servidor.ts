@@ -30,11 +30,13 @@ const DESDE_LAS_12 = 12 * 60;
 const LUNES = 0;
 const MARTES = 1;
 const DIAS_CON_MOVIMIENTO = 60;
-/** Sin propuesta anterior, los faltantes de las últimas 2 semanas meten al producto en la lista. */
+/** Sin propuesta anterior, lo anotado en las últimas 2 semanas es «de la semana» (para Claude). */
 const DIAS_FALTANTES_SIN_PROPUESTA = 14;
 /** Sin compra anterior del producto, un faltante abierto es de los últimos 30 días. */
 const DIAS_FALTANTE_ABIERTO = 30;
 const DIAS_DE_EVENTOS = 30;
+/** Un renglón «Pedido» sin recibir frena una compra nueva del producto durante 45 días. */
+const DIAS_PEDIDO_VIGENTE = 45;
 const DIAS_DE_UN_ANIO = 365;
 const MAX_FALTANTES_SEMANA = 20;
 /** Tiempo para Claude si el cron no pasa su plazo. */
@@ -80,7 +82,7 @@ export async function hayUnAnioDeHistorial(ws: string, ahora: Date): Promise<boo
 
 type Contexto = {
   items: ItemCompra[];
-  /** Productos con una compra marcada «Pedido» que todavía no llegó: no se vuelven a proponer. */
+  /** Productos con una compra «Pedido» reciente que no llegó, o en una propuesta abierta: no se vuelven a proponer. */
   yaPedidos: Set<string>;
   faltantes: (FaltanteCorto & { productId: string | null })[];
   desdeSemana: Date;
@@ -97,35 +99,41 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
   const ultimaPropuesta = await prisma.fotofficePropuestaCompra.findFirst({ where: { workspaceId: ws }, orderBy: { creadaEn: "desc" }, select: { creadaEn: true } });
   const desdeSemana = ultimaPropuesta?.creadaEn ?? haceDias(ahora, DIAS_FALTANTES_SIN_PROPUESTA);
   const desdeAbierto = haceDias(ahora, DIAS_FALTANTE_ABIERTO);
-  const desdeFaltantes = desdeSemana.getTime() < desdeAbierto.getTime() ? desdeSemana : desdeAbierto;
 
-  const [insumos, consumo28, movidos60, filasFaltantes, propuestas] = await Promise.all([
+  const [insumos, consumo28, movidos60, compras, enAbiertas] = await Promise.all([
     prisma.fotofficeInsumo.findMany({ where: { workspaceId: ws }, select: { productId: true, unidadCompra: true, unidadesPorCompra: true, demoraDias: true } }),
     consumo28PorProducto(ws, ahora),
     prisma.stockMovement.groupBy({ by: ["productId"], where: { workspaceId: ws, createdAt: { gte: haceDias(ahora, DIAS_CON_MOVIMIENTO) } } }),
-    prisma.fotofficeFaltante.findMany({
-      where: { workspaceId: ws, creadoEn: { gte: desdeFaltantes } },
-      select: { id: true, productId: true, texto: true, motivo: true, creadoPorUserId: true, creadoEn: true },
-      orderBy: { creadoEn: "asc" },
+    // Las compras ya hechas de cada producto: cierran los faltantes anteriores y frenan una compra repetida.
+    prisma.fotofficePropuestaCompraRenglon.findMany({
+      where: { estado: { in: ESTADOS_COMPRADO }, propuesta: { workspaceId: ws } },
+      select: { productId: true, estado: true, pedidoEn: true, recibidoEn: true },
     }),
-    prisma.fotofficePropuestaCompra.findMany({ where: { workspaceId: ws }, select: { id: true } }),
+    // Lo que ya está en una propuesta sin resolver no se propone otra vez.
+    prisma.fotofficePropuestaCompraRenglon.findMany({
+      where: { propuesta: { workspaceId: ws, estado: { in: [...ESTADOS_ABIERTOS] } } },
+      select: { productId: true },
+    }),
   ]);
 
-  // Las compras ya hechas de cada producto: cierran los faltantes anteriores y frenan una compra repetida.
-  const compras = propuestas.length
-    ? await prisma.fotofficePropuestaCompraRenglon.findMany({
-        where: { propuestaId: { in: propuestas.map((p) => p.id) }, estado: { in: ESTADOS_COMPRADO } },
-        select: { productId: true, estado: true, pedidoEn: true, recibidoEn: true },
-      })
-    : [];
   const ultimaCompra = new Map<string, number>();
   const yaPedidos = new Set<string>();
+  const desdePedidoVigente = haceDias(ahora, DIAS_PEDIDO_VIGENTE).getTime();
   for (const c of compras) {
-    if (c.estado === "PEDIDO") yaPedidos.add(c.productId);
+    // Un pedido viejo que nunca se recibió ya no frena la compra.
+    if (c.estado === "PEDIDO" && c.pedidoEn && c.pedidoEn.getTime() >= desdePedidoVigente) yaPedidos.add(c.productId);
     const cuando = (c.pedidoEn ?? c.recibidoEn)?.getTime();
     if (cuando !== undefined && cuando > (ultimaCompra.get(c.productId) ?? 0)) ultimaCompra.set(c.productId, cuando);
   }
+  for (const r of enAbiertas) yaPedidos.add(r.productId);
 
+  // Los faltantes: los de la semana (para Claude), los de 30 días (demanda sin cargar) y los posteriores a la última compra.
+  const desdeFaltantes = Math.min(desdeSemana.getTime(), desdeAbierto.getTime(), ...ultimaCompra.values());
+  const filasFaltantes = await prisma.fotofficeFaltante.findMany({
+    where: { workspaceId: ws, creadoEn: { gte: new Date(desdeFaltantes) } },
+    select: { id: true, productId: true, texto: true, motivo: true, creadoPorUserId: true, creadoEn: true },
+    orderBy: { creadoEn: "asc" },
+  });
   const faltantes = filasFaltantes.map((f) => ({
     id: f.id,
     productId: f.productId,
@@ -135,14 +143,13 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
     creadoEn: f.creadoEn,
   }));
 
+  // Abierto: el faltante más fuerte después de la última compra del producto; sin compras, de los últimos 30 días.
   const abierto = new Map<string, MotivoFaltante>();
-  const enLaSemana = new Set<string>();
   for (const f of faltantes) {
     if (!f.productId || !(f.motivo in FUERZA_FALTANTE)) continue;
+    const compra = ultimaCompra.get(f.productId);
     const t = f.creadoEn.getTime();
-    if (t >= desdeSemana.getTime()) enLaSemana.add(f.productId);
-    const desde = ultimaCompra.get(f.productId) ?? desdeAbierto.getTime();
-    if (t <= desde || t < desdeAbierto.getTime()) continue;
+    if (compra !== undefined ? t <= compra : t < desdeAbierto.getTime()) continue;
     const actual = abierto.get(f.productId);
     if (!actual || FUERZA_FALTANTE[f.motivo] > FUERZA_FALTANTE[actual]) abierto.set(f.productId, f.motivo);
   }
@@ -159,7 +166,7 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
   const insumoDe = new Map(insumos.map((i) => [i.productId, i]));
   const conMovimiento = new Set(movidos60.map((m) => m.productId));
   const items: ItemCompra[] = productos
-    .filter((p) => esSiempre(p.name) || p.minStockQty !== null || enLaSemana.has(p.id) || conMovimiento.has(p.id))
+    .filter((p) => esSiempre(p.name) || p.minStockQty !== null || abierto.has(p.id) || conMovimiento.has(p.id))
     .map((p) => {
       const insumo = insumoDe.get(p.id);
       return {
@@ -192,8 +199,7 @@ async function armarContexto(ws: string, ahora: Date, hayAnio: boolean): Promise
 
 /**
  * Los productos que la propuesta tiene que mirar: activos, con control de stock, y que sean de los
- * «siempre», tengan mínimo, tengan algo anotado desde la última propuesta (o en 14 días) o se hayan
- * movido en 60 días. Las cantidades van en unidades de stock.
+ * «siempre», tengan mínimo, tengan un faltante abierto o se hayan movido en 60 días. Las cantidades van en unidades de stock.
  */
 export async function itemsParaCompra(ws: string, ahora: Date): Promise<ItemCompra[]> {
   return (await armarContexto(ws, ahora, await hayUnAnioDeHistorial(ws, ahora))).items;

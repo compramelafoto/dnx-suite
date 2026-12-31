@@ -191,6 +191,40 @@ describe("prepararPropuestaCompra: urgente", () => {
     B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "kodak", cantidad: 640, estado: "PEDIDO", pedidoEn: ar("2027-01-03T10:00:00") });
     expect((await S.prepararPropuestaCompra(WS, LUNES, deps())).creada).toBe(false);
   });
+
+  it("un pedido de hace más de 45 días que nunca llegó ya no frena", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-11-16"), urgente: false, estado: "APROBADA", resumen: "", venceEn: LUNES, creadaEn: ar("2026-11-17T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "kodak", cantidad: 640, estado: "PEDIDO", pedidoEn: ar("2026-11-18T10:00:00") });
+    expect(await S.prepararPropuestaCompra(WS, LUNES, deps())).toEqual({ creada: true, urgente: true });
+  });
+});
+
+describe("prepararPropuestaCompra: lo que ya está en una propuesta abierta", () => {
+  it("con la de la semana pasada en PENDIENTE_DANIEL con Kodak, la semanal del martes no lleva Kodak", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "pasada", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_DANIEL", resumen: "", venceEn: LUNES, creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "pasada", productId: "kodak", cantidad: 640 });
+    expect(await S.prepararPropuestaCompra(WS, MARTES_1230, deps())).toEqual({ creada: true, urgente: false });
+    const p = propuestas().find((x) => x.id !== "pasada")!;
+    expect(renglonesDe(p.id).map((r) => r.productId)).toEqual(["sobres"]);
+  });
+
+  it("con una urgente abierta con Kodak, la semanal la deja afuera", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "urg", workspaceId: WS, semana: SEMANA, urgente: true, estado: "PENDIENTE_SABI", resumen: "", venceEn: MARTES_1230, creadaEn: LUNES });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "urg", productId: "kodak", cantidad: 640 });
+    expect((await S.prepararPropuestaCompra(WS, MARTES_1230, deps())).creada).toBe(true);
+    const p = propuestas().find((x) => !x.urgente)!;
+    expect(renglonesDe(p.id).map((r) => r.productId)).toEqual(["sobres"]);
+  });
+
+  it("un renglón de otro espacio o de una propuesta ya resuelta no frena", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "otra", workspaceId: "ws-otro", semana: dia("2026-12-28"), urgente: false, estado: "PENDIENTE_SABI", resumen: "", venceEn: LUNES, creadaEn: LUNES });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "otra", productId: "kodak", cantidad: 640 });
+    B.agregar("fotofficePropuestaCompra", { id: "desc", workspaceId: WS, semana: dia("2026-12-21"), urgente: false, estado: "DESCARTADA", resumen: "", venceEn: LUNES, creadaEn: ar("2026-12-22T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "desc", productId: "kodak", cantidad: 640 });
+    await S.prepararPropuestaCompra(WS, MARTES_1230, deps());
+    const p = propuestas().find((x) => x.estado === "PENDIENTE_SABI" && x.workspaceId === WS && x.id !== "otra")!;
+    expect(renglonesDe(p.id).map((r) => r.productId)).toEqual(["kodak", "sobres"]);
+  });
 });
 
 describe("prepararPropuestaCompra: Claude", () => {
@@ -252,6 +286,22 @@ describe("itemsParaCompra", () => {
     B.agregar("fotofficeFaltante", { workspaceId: WS, productId: "quieto", motivo: "PEDIDO_SIN_STOCK", origen: "TELEGRAM", creadoEn: ar("2027-01-02T10:00:00") });
     const quieto = (await S.itemsParaCompra(WS, MARTES_1230)).find((i) => i.productId === "quieto");
     expect(quieto?.faltanteAbierto).toBe("PEDIDO_SIN_STOCK");
+  });
+
+  it("con una compra anterior, el faltante abierto se cuenta desde la compra aunque pasen más de 30 días", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-10-26"), urgente: false, estado: "APROBADA", resumen: "", venceEn: LUNES, creadaEn: ar("2026-10-27T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "quieto", cantidad: 5, estado: "RECIBIDO", pedidoEn: ar("2026-10-28T10:00:00"), recibidoEn: ar("2026-10-30T10:00:00") });
+    B.agregar("fotofficeFaltante", { workspaceId: WS, productId: "quieto", motivo: "AGOTADO", origen: "MI_DIA", creadoEn: ar("2026-11-20T10:00:00") });
+    const quieto = (await S.itemsParaCompra(WS, MARTES_1230)).find((i) => i.productId === "quieto");
+    expect(quieto?.faltanteAbierto).toBe("AGOTADO");
+  });
+
+  it("entra a la lista un producto quieto sólo si tiene un faltante abierto; uno anterior a la última compra no alcanza", async () => {
+    B.agregar("fotofficePropuestaCompra", { id: "vieja", workspaceId: WS, semana: dia("2026-12-28"), urgente: false, estado: "APROBADA", resumen: "", venceEn: LUNES, creadaEn: ar("2026-12-29T12:30:00") });
+    B.agregar("fotofficePropuestaCompraRenglon", { propuestaId: "vieja", productId: "quieto", cantidad: 5, estado: "RECIBIDO", pedidoEn: ar("2026-12-31T10:00:00"), recibidoEn: ar("2027-01-02T10:00:00") });
+    // Anotado después de la última propuesta pero antes de la compra: ya está resuelto.
+    B.agregar("fotofficeFaltante", { workspaceId: WS, productId: "quieto", motivo: "AGOTADO", origen: "MI_DIA", creadoEn: ar("2026-12-30T10:00:00") });
+    expect((await S.itemsParaCompra(WS, MARTES_1230)).map((i) => i.productId)).toEqual(["kodak", "sobres"]);
   });
 
   it("con un año de historial calcula el mes pasado y el mismo mes del año anterior (meses de Argentina)", async () => {
