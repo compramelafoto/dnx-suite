@@ -449,6 +449,47 @@ describe("aprobacionesDe: seguimiento de consultas", () => {
     expect(await ids(OTRA_DUENA)).toEqual(["seg1"]);
   });
 
+  it("lo de otra dueña no se arma: sólo se lee la lista, no el contexto de cada seguimiento", async () => {
+    seguimientoDeLaura();
+    const original = B.tablas.fotofficeSeguimiento.findUnique;
+    const armados = vi.fn(original);
+    B.tablas.fotofficeSeguimiento.findUnique = armados;
+    try {
+      expect(await ids(OTRA_DUENA)).toEqual([]);
+      expect(await ids(DANIEL)).toEqual([]);
+      expect(armados).not.toHaveBeenCalled();
+      expect(await ids(DUENA)).toEqual(["seg1"]);
+      expect(armados).toHaveBeenCalled();
+    } finally {
+      B.tablas.fotofficeSeguimiento.findUnique = original;
+    }
+  });
+
+  it("los arma de a tandas de 5 como mucho", async () => {
+    seguimientoDeLaura();
+    for (let n = 2; n <= 12; n++) {
+      B.agregar("fotofficeSeguimiento", {
+        id: `seg${n}`, workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1, texto: "Hola",
+        dia: dia(`2026-12-${String(n).padStart(2, "0")}`), venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2),
+      });
+    }
+    const original = B.tablas.fotofficeSeguimiento.findUnique;
+    let enCurso = 0;
+    let maximo = 0;
+    B.tablas.fotofficeSeguimiento.findUnique = (async (a: unknown) => {
+      maximo = Math.max(maximo, ++enCurso);
+      await new Promise((r) => setTimeout(r, 1));
+      enCurso--;
+      return original(a as never);
+    }) as typeof original;
+    try {
+      expect(await ids(DUENA)).toHaveLength(12);
+      expect(maximo).toBeLessThanOrEqual(5);
+    } finally {
+      B.tablas.fotofficeSeguimiento.findUnique = original;
+    }
+  });
+
   it("vencida sin resolver, la ve también el respaldo", async () => {
     seguimientoDeLaura({ venceEn: hace(1) });
     expect((await de(DANIEL)).map((i) => [i.id, i.vencida, i.responsableNombre])).toEqual([["seg1", true, "Sabi"]]);
