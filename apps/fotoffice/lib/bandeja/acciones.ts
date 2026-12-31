@@ -197,13 +197,22 @@ export async function tomar(ctx: CtxBandeja, chatId: string, deps: Deps = {}): P
   );
 }
 
+/** Qué se le mandó al cliente desde un agente, para la nota del chat. */
+const NOTA_DEL_SISTEMA = { COBRANZA: "Reclamo de cuota", SEGUIMIENTO: "Seguimiento" } as const;
+
 /**
- * Después de un reclamo de cuota: el bot se calla durante la pausa de la conexión (`pausaBotHoras`,
+ * Después de un reclamo de cuota o de un seguimiento de consulta (`motivo`): el bot se calla durante la pausa de la conexión (`pausaBotHoras`,
  * como cuando alguien contesta desde el celular) y después vuelve a atender solo. El chat queda en
  * «Sin asignar» mientras dure la pausa, así el equipo ve la respuesta o el comprobante. Si una persona
  * ya lo atiende, o es una consulta de evento que sigue como venta, no se toca: sólo queda la nota.
  */
-export async function pausarDesdeElSistema(workspaceId: string, chatId: string, enviadoPor: string): Promise<void> {
+export async function pausarDesdeElSistema(
+  workspaceId: string,
+  chatId: string,
+  enviadoPor: string,
+  motivo: keyof typeof NOTA_DEL_SISTEMA,
+): Promise<void> {
+  const que = NOTA_DEL_SISTEMA[motivo];
   const ahora = new Date();
   const horas = (await leerConexion(workspaceId)).pausaBotHoras;
   let pausado = false;
@@ -223,7 +232,7 @@ export async function pausarDesdeElSistema(workspaceId: string, chatId: string, 
         tx,
         workspaceId,
         chat.id,
-        pausado ? `Reclamo de cuota enviado por ${enviadoPor}. El bot vuelve a atender en ${horas} h.` : `Reclamo de cuota enviado por ${enviadoPor}`,
+        pausado ? `${que} enviado por ${enviadoPor}. El bot vuelve a atender en ${horas} h.` : `${que} enviado por ${enviadoPor}`,
         ahora,
       ),
   );

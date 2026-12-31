@@ -117,7 +117,7 @@ describe("pausarDesdeElSistema", () => {
   it("chat del bot: el bot se pausa las horas de la conexión, sin asignar a nadie, y queda la nota", async () => {
     B.agregar("fotofficeWaConexion", { ...conexionReal, pausaBotHoras: 6 });
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
     pausaDe(6);
     expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami. El bot vuelve a atender en 6 h."]]);
@@ -125,14 +125,14 @@ describe("pausarDesdeElSistema", () => {
 
   it("sin conexión guardada: usa la pausa por omisión (4 h)", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Daniel");
+    await A.pausarDesdeElSistema("w1", id, "Daniel", "COBRANZA");
     pausaDe(4);
     expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Daniel. El bot vuelve a atender en 4 h."]);
   });
 
   it("vencida la pausa, el bot vuelve a atender solo", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     const chat = chats()[0]!;
     const { atiendeElBot } = await import("./reglas");
     const estado = { estado: chat.estado, asignadoUserId: chat.asignadoUserId, botPausadoHasta: chat.botPausadoHasta, ultimoEntranteEn: null, botExcluido: false } as Parameters<typeof atiendeElBot>[0];
@@ -142,27 +142,42 @@ describe("pausarDesdeElSistema", () => {
 
   it("chat cerrado: se reabre en pausa", async () => {
     const { id } = await chatNuevo({ estado: "RESUELTO" });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
   });
 
   it("chat que ya atiende una persona: no se toca, sólo queda la nota", async () => {
     const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, botPausadoHasta: null });
     expect(mensajes().map((m) => m.texto)).toEqual(["Reclamo de cuota enviado por Cami"]);
   });
 
   it("consulta de evento en Disponibles: no se pausa, pero queda la nota del reclamo", async () => {
     const { id } = await chatNuevo({ motivoPase: "EVENTO", estado: "BOT", asignadoUserId: null });
-    await A.pausarDesdeElSistema("w1", id, "Cami");
+    await A.pausarDesdeElSistema("w1", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
     expect(mensajes().map((m) => [m.direccion, m.texto])).toEqual([["SISTEMA", "Reclamo de cuota enviado por Cami"]]);
   });
 
+  it("seguimiento de consulta: la misma pausa, con la nota del seguimiento", async () => {
+    const { id } = await chatNuevo();
+    await A.pausarDesdeElSistema("w1", id, "Sabi", "SEGUIMIENTO");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: null });
+    pausaDe(4);
+    expect(mensajes().map((m) => m.texto)).toEqual(["Seguimiento enviado por Sabi. El bot vuelve a atender en 4 h."]);
+  });
+
+  it("seguimiento en un chat que ya atiende una persona: sólo la nota", async () => {
+    const { id } = await chatNuevo({ estado: "HUMANO", asignadoUserId: 3 });
+    await A.pausarDesdeElSistema("w1", id, "Sabi", "SEGUIMIENTO");
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 3, botPausadoHasta: null });
+    expect(mensajes().map((m) => m.texto)).toEqual(["Seguimiento enviado por Sabi"]);
+  });
+
   it("chat de otro espacio: no lo toca", async () => {
     const { id } = await chatNuevo();
-    await A.pausarDesdeElSistema("w2", id, "Cami");
+    await A.pausarDesdeElSistema("w2", id, "Cami", "COBRANZA");
     expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
     expect(mensajes()).toHaveLength(0);
   });

@@ -238,7 +238,7 @@ async function tomarElChat(workspaceId: string, waId: string, userId: number | n
     const chat = await prisma.fotofficeWaChat.findFirst({ where: { workspaceId, canal: "WHATSAPP", waId }, select: { id: true } });
     if (!chat) return;
     const enviadoPor = userId === null ? "Daniel" : await nombreDe(workspaceId, userId);
-    await pausarDesdeElSistema(workspaceId, chat.id, enviadoPor);
+    await pausarDesdeElSistema(workspaceId, chat.id, enviadoPor, "COBRANZA");
   } catch {
     console.error("[cobranzas] no se pudo pausar el bot después del envío");
   }

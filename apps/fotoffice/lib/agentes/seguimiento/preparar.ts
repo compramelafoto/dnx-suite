@@ -401,6 +401,10 @@ export async function contextoDeSeguimiento(
 ): Promise<{
   fila: FilaSeguimiento; datos: DatosMensajeSeguimiento; entrada: EntradaSeguimiento | null; waId: string | null; correo: string | null; ventanaAbierta: boolean;
   vencido: boolean; urlPresupuesto: string; rutaPresupuesto: string; vigente: { abierta: boolean; respondio: boolean; senada: boolean };
+  /** La plantilla de Meta del paso (null en el paso 3 o si falta el nombre). */
+  plantilla: Plantilla | null;
+  /** Lo que se copia si no sale solo: el texto de Claude con el enlace, o el texto fijo. */
+  paraCopiar: string;
 } | null> {
   const leida = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: SELECT_FILA });
   if (!leida) return null;
@@ -422,8 +426,11 @@ export async function contextoDeSeguimiento(
     const [estudio, aprendido] = await Promise.all([nombreDelEstudio(workspaceId), aprendidoDeSeguimiento(workspaceId)]);
     entrada = entradaDe(caso, fila.paso, estudio, aprendido);
   }
+  const plantilla = fila.paso === 3 ? null : plantillaDeSeguimiento(fila.paso, { nombre: caso.nombreDePila, categoria: caso.categoria, rutaPresupuesto: enlaces.ruta });
+  const paraCopiar = fila.texto ? textoParaEnviar(fila.texto, enlaces.url) : textoParaCopiar(caso.nombreDePila, enlaces.url);
   return {
     fila, datos, entrada, waId, correo: caso.correo, ventanaAbierta, vencido: datos.vencidoEl !== null, urlPresupuesto: enlaces.url, rutaPresupuesto: enlaces.ruta,
+    plantilla, paraCopiar,
     vigente: {
       abierta: leido.abierta && leido.presupuesto?.versionId === fila.versionId && ESTADOS_SEGUIDOS.has(leido.presupuesto.status),
       respondio: leido.respondio,
