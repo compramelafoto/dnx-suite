@@ -1,5 +1,5 @@
 import type { Plantilla } from "@/lib/bandeja/plantilla-meta";
-import { nombreDePila, tipoDeEvento } from "@/lib/presupuestos/seguimiento-whatsapp";
+import { sugerirValores, validarValores } from "@/lib/bandeja/plantillas-puro";
 import type { TecladoTelegram } from "@/lib/telegram/api";
 import { escaparHtml } from "../periodista/mensaje";
 
@@ -12,17 +12,21 @@ import { escaparHtml } from "../periodista/mensaje";
 
 export const PLANTILLAS_SEGUIMIENTO = { 1: "seguimiento_cotizacion", 2: "segundo_seguimiento_cotizacion" } as const;
 
+/**
+ * Los valores son los mismos que propone la Bandeja para `seguimiento_cotizacion` (las dos plantillas
+ * tienen las mismas variables). `null` si falta algún dato: Meta no acepta un valor vacío.
+ */
 export function plantillaDeSeguimiento(
   paso: 1 | 2,
   x: { nombre: string | null; categoria: string | null; rutaPresupuesto: string },
-): Plantilla {
-  return {
-    nombre: PLANTILLAS_SEGUIMIENTO[paso],
-    idioma: "es_AR",
-    // Meta no acepta un valor vacío: sin nombre va el saludo.
-    cuerpo: [nombreDePila(x.nombre) || "¡hola!", tipoDeEvento(x.categoria)],
-    boton: x.rutaPresupuesto,
-  };
+): Plantilla | null {
+  const sugeridos = sugerirValores(
+    { nombre: "seguimiento_cotizacion", variables: 2 },
+    { nombre: x.nombre, categoria: x.categoria, fechaEvento: null, proximaCita: null },
+  );
+  const validos = validarValores(2, sugeridos);
+  if (!validos.ok) return null;
+  return { nombre: PLANTILLAS_SEGUIMIENTO[paso], idioma: "es_AR", cuerpo: validos.valores, boton: x.rutaPresupuesto };
 }
 
 export function textoParaEnviar(textoClaude: string, urlPresupuesto: string): string {
@@ -62,7 +66,7 @@ const PIES: Record<Exclude<DatosMensajeSeguimiento["via"], "PREGUNTA">, string> 
 const diaMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
 export function mensajeDeSeguimiento(d: DatosMensajeSeguimiento): string {
-  const titulo = d.version ? `Seguimiento · versión ${d.version + 1}` : TITULOS[d.paso];
+  const titulo = d.version ? `${d.paso === 2 ? "Segundo seguimiento" : "Seguimiento"} · versión ${d.version + 1}` : TITULOS[d.paso];
   const cierre = d.via === "PREGUNTA" ? [] : ["", escaparHtml(d.contenido), "", `<i>${PIES[d.via]}</i>`];
   return [
     `📨 <b>${titulo}</b>`,

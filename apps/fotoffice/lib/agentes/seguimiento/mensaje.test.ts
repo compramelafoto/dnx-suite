@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sugerirValores } from "@/lib/bandeja/plantillas-puro";
 import {
   botonAprobar,
   mensajeDeSeguimiento,
@@ -36,12 +37,22 @@ describe("plantillaDeSeguimiento", () => {
     });
   });
   it("el paso 2 usa la segunda plantilla", () => {
-    expect(plantillaDeSeguimiento(2, datos).nombre).toBe("segundo_seguimiento_cotizacion");
+    expect(plantillaDeSeguimiento(2, datos)?.nombre).toBe("segundo_seguimiento_cotizacion");
     expect(PLANTILLAS_SEGUIMIENTO).toEqual({ 1: "seguimiento_cotizacion", 2: "segundo_seguimiento_cotizacion" });
   });
-  it("sin nombre ni categoría no manda valores vacíos (Meta los rechaza)", () => {
+  it("los valores salen de lo que propone la Bandeja, en los dos pasos", () => {
+    for (const categoria of ["Sesión de Fotos", "Cumpleaños Infantiles/adultos", "Egresados", "Impresiones", "15 años"]) {
+      const esperado = sugerirValores(
+        { nombre: "seguimiento_cotizacion", variables: 2 },
+        { nombre: datos.nombre, categoria, fechaEvento: null, proximaCita: null },
+      );
+      for (const paso of [1, 2] as const) expect(plantillaDeSeguimiento(paso, { ...datos, categoria })?.cuerpo).toEqual(esperado);
+    }
+  });
+  it("sin nombre no hay plantilla (Meta rechaza valores vacíos)", () => {
     for (const nombre of [null, "   "]) {
-      expect(plantillaDeSeguimiento(1, { ...datos, nombre, categoria: null }).cuerpo).toEqual(["¡hola!", "tu evento"]);
+      expect(plantillaDeSeguimiento(1, { ...datos, nombre })).toBeNull();
+      expect(plantillaDeSeguimiento(2, { ...datos, nombre, categoria: null })).toBeNull();
     }
   });
 });
@@ -96,6 +107,9 @@ describe("mensajeDeSeguimiento", () => {
   });
   it("numera las correcciones", () => {
     expect(mensajeDeSeguimiento({ ...base, version: 1 })).toContain("Seguimiento · versión 2");
+  });
+  it("la corrección del segundo seguimiento lo sigue diciendo", () => {
+    expect(mensajeDeSeguimiento({ ...base, paso: 2, version: 1 })).toContain("Segundo seguimiento · versión 2");
   });
   it("el paso 3 pregunta, sin mensaje, y explica cómo marcarla perdida", () => {
     const t = mensajeDeSeguimiento({ ...base, paso: 3, via: "PREGUNTA", contenido: "no va" });
