@@ -8,6 +8,7 @@ import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
 import { botonAprobar } from "../agentes/seguimiento/mensaje";
 import { contextoDeSeguimiento } from "../agentes/seguimiento/preparar";
+import { ESTADOS_COMPRA_ABIERTOS, totalEstimado, type EstadoCompraAbierta } from "../agentes/stock/mensaje";
 import { lineasDelModelo } from "../agentes/vendedor/mensajes";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
 import { diaYMinuto } from "../equipo/fechas";
@@ -16,7 +17,7 @@ import { fechaParaBase } from "../pedidos/plan";
 import { agentesVigentesEn } from "./ajustes";
 import { estaVencida, venceLaAprobacion } from "./aprobaciones-puro";
 import { nombreDe } from "./nombre";
-import type { ItemAprobacion } from "./vista";
+import type { ItemAprobacion, RenglonCompraVista } from "./vista";
 
 /**
  * Lo que cada persona tiene «para aprobar»: lo que los agentes propusieron y espera una respuesta.
@@ -25,9 +26,10 @@ import type { ItemAprobacion } from "./vista";
  * propuesta es de su dueña (`duenaUserId` de la fila).
  */
 
-export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null };
+/** `esAdmin`: dueño o administrador del espacio. Es «Daniel» para la propuesta de compra. */
+export type QuienAprueba = { workspaceId: string; userId: number; respaldoUserId: number | null; esAdmin?: boolean };
 
-type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso" | "copiar" | "botonPrincipal" | "via" | "presupuestoVencido" | "motivos"> & {
+type Pendiente = Pick<ItemAprobacion, "agente" | "tipo" | "id" | "titulo" | "detalle" | "contenido" | "enlace" | "paso" | "copiar" | "botonPrincipal" | "via" | "presupuestoVencido" | "motivos" | "compra"> & {
   creadaEn: Date;
   venceEn: Date | null;
   /** Sólo Seguimiento: a quién le toca esta fila. */
@@ -282,6 +284,70 @@ async function seguimientosPendientes(workspaceId: string, ahora: Date, filtro?:
   return items.filter((i): i is Pendiente => i !== null);
 }
 
+const cuantosRenglones = (n: number) => `${n} ${n === 1 ? "renglón" : "renglones"}`;
+
+/**
+ * Las propuestas de compra en revisión (agente STOCK), con sus renglones, el nombre y el costo
+ * cargado de cada producto. Aisladas como los reclamos: si la tabla todavía no existe, los demás
+ * agentes se muestran igual.
+ */
+async function comprasPendientes(workspaceId: string): Promise<Pendiente[]> {
+  try {
+    const filas = await prisma.fotofficePropuestaCompra.findMany({
+      where: { workspaceId, estado: { in: [...ESTADOS_COMPRA_ABIERTOS] } },
+      select: { id: true, estado: true, urgente: true, sinConteo: true, resumen: true, notaDaniel: true, venceEn: true, creadaEn: true },
+      orderBy: { creadaEn: "asc" },
+    });
+    if (filas.length === 0) return [];
+    const renglones = await prisma.fotofficePropuestaCompraRenglon.findMany({
+      where: { propuestaId: { in: filas.map((f) => f.id) }, estado: { in: ["PROPUESTO", "SACADO"] } },
+      select: { id: true, propuestaId: true, productId: true, cantidad: true, unidadCompra: true, porque: true, origen: true, estado: true },
+    });
+    const productos = renglones.length
+      ? await prisma.product.findMany({ where: { workspaceId, id: { in: [...new Set(renglones.map((r) => r.productId))] } }, select: { id: true, name: true, costArs: true } })
+      : [];
+    const porId = new Map(productos.map((p) => [p.id, p]));
+    return filas.map((f) => {
+      const propios: RenglonCompraVista[] = renglones
+        .filter((r) => r.propuestaId === f.id)
+        .map((r) => {
+          const p = porId.get(r.productId);
+          return {
+            id: r.id,
+            productId: r.productId,
+            nombre: p?.name ?? "Producto",
+            cantidad: r.cantidad,
+            unidadCompra: r.unidadCompra,
+            porque: r.porque,
+            origen: r.origen,
+            estado: r.estado === "SACADO" ? "SACADO" : "PROPUESTO",
+            costoArs: p?.costArs === null || p?.costArs === undefined ? null : Number(p.costArs),
+          };
+        })
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+      const estado = f.estado as EstadoCompraAbierta;
+      const total = totalEstimado(propios);
+      const paraComprar = propios.filter((r) => r.estado === "PROPUESTO").length;
+      const titulo = estado === "PENDIENTE_DANIEL" ? (f.urgente ? "Compra urgente para aprobar" : "Compra para aprobar") : f.urgente ? "Compra urgente para revisar" : "Propuesta de compra de la semana";
+      return {
+        agente: "STOCK",
+        tipo: "COMPRA",
+        id: f.id,
+        titulo,
+        detalle: cuantosRenglones(paraComprar),
+        contenido: f.resumen,
+        enlace: null,
+        compra: { estado, urgente: f.urgente, sinConteo: f.sinConteo, resumen: f.resumen, notaDaniel: f.notaDaniel, renglones: propios, total },
+        creadaEn: f.creadaEn,
+        venceEn: f.venceEn,
+      };
+    });
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer las propuestas de compra", e);
+    return [];
+  }
+}
+
 /**
  * Todo lo que hoy espera una respuesta en el espacio, con quién responde por cada cosa (null: sin
  * responsable). Con los agentes con responsable apagados (o «Mi día» apagado) no hay nada.
@@ -290,18 +356,19 @@ async function pendientesDelEspacio(
   workspaceId: string,
   ahora: Date,
   filtroSeguimientos?: FiltroSeguimientos,
-): Promise<{ item: ItemAprobacion; responsableUserId: number | null }[]> {
+): Promise<{ item: ItemAprobacion; responsableUserId: number | null; soloDaniel: boolean }[]> {
   if (!(await agentesVigentesEn(workspaceId))) return [];
 
   // El Periodista y el Vendedor son globales: sólo existen en el espacio de los agentes.
   const globales = workspaceId === espacioDeLosAgentes();
-  const [notas, modelos, hilos, saludos, cobranzas, seguimientos, responsables] = await Promise.all([
+  const [notas, modelos, hilos, saludos, cobranzas, seguimientos, compras, responsables] = await Promise.all([
     globales ? notasDelPeriodista(workspaceId) : [],
     globales ? modelosDelVendedor() : [],
     globales ? hilosDelVendedor() : [],
     saludosPendientes(workspaceId),
     cobranzasPendientes(workspaceId, ahora),
     seguimientosPendientes(workspaceId, ahora, filtroSeguimientos),
+    comprasPendientes(workspaceId),
     leerResponsables(workspaceId),
   ]);
 
@@ -309,8 +376,8 @@ async function pendientesDelEspacio(
     responsables.find((r) => r.agente === agente)?.plazoHoras ?? INFO_AGENTE[agente].plazoHorasPorOmision!;
   const pendientes: Pendiente[] = [
     ...[...notas, ...modelos, ...hilos].map((p) => ({ ...p, venceEn: venceLaAprobacion(p.creadaEn, plazoDe(p.agente)) })),
-    // Saludos, Cobranzas y Seguimiento guardan su vencimiento en la fila.
-    ...[...saludos, ...cobranzas, ...seguimientos].map((s) => ({ ...s, venceEn: s.venceEn! })),
+    // Saludos, Cobranzas, Seguimiento y las compras guardan su vencimiento en la fila.
+    ...[...saludos, ...cobranzas, ...seguimientos, ...compras].map((s) => ({ ...s, venceEn: s.venceEn! })),
   ];
   if (pendientes.length === 0) return [];
 
@@ -332,9 +399,16 @@ async function pendientesDelEspacio(
   );
 
   return pendientes.map(({ duenaUserId, ...p }) => {
-    const responsable = duenaUserId === undefined ? aCargo.get(p.agente as Exclude<Agente, "SEGUIMIENTO">)! : { userId: duenaUserId, nombre: duenas.get(duenaUserId)! };
+    // La compra en manos de Daniel no es de la responsable de Stock: la ven el dueño y los administradores.
+    const soloDaniel = p.compra?.estado === "PENDIENTE_DANIEL";
+    const responsable = soloDaniel
+      ? { userId: null, nombre: null }
+      : duenaUserId === undefined
+        ? aCargo.get(p.agente as Exclude<Agente, "SEGUIMIENTO">)!
+        : { userId: duenaUserId, nombre: duenas.get(duenaUserId)! };
     return {
       responsableUserId: responsable.userId,
+      soloDaniel,
       item: {
         ...p,
         creadaEn: p.creadaEn.toISOString(),
@@ -346,6 +420,16 @@ async function pendientesDelEspacio(
   });
 }
 
+/** ¿Le toca a esta persona? La regla general, con la propuesta de compra aparte. */
+function leToca(d: QuienAprueba, p: { item: ItemAprobacion; responsableUserId: number | null; soloDaniel: boolean }): boolean {
+  const { item, responsableUserId } = p;
+  // Compra: la de Daniel, sólo al dueño y los administradores; la de Sabi, a la responsable de Stock
+  // y, si venció o no hay responsable, también a Daniel (nunca a un respaldo que no puede tocarla).
+  if (p.soloDaniel) return d.esAdmin === true;
+  if (item.tipo === "COMPRA") return responsableUserId === d.userId || (d.esAdmin === true && (responsableUserId === null || item.vencida));
+  return responsableUserId === d.userId || (d.respaldoUserId === d.userId && (responsableUserId === null || item.vencida));
+}
+
 /**
  * Lo pendiente que le toca a la persona: lo de los agentes de los que es responsable y, si es el
  * respaldo, además lo de los agentes sin responsable y todo lo vencido. Primero lo vencido.
@@ -353,7 +437,7 @@ async function pendientesDelEspacio(
 export async function aprobacionesDe(d: QuienAprueba, ahora: Date): Promise<ItemAprobacion[]> {
   const { workspaceId, userId } = d;
   return (await pendientesDelEspacio(workspaceId, ahora, { userId, respaldo: d.respaldoUserId === userId }))
-    .filter(({ item, responsableUserId }) => responsableUserId === userId || (d.respaldoUserId === userId && (responsableUserId === null || item.vencida)))
+    .filter((p) => leToca(d, p))
     .map(({ item }) => item)
     .sort((a, b) => Number(b.vencida) - Number(a.vencida) || a.venceEn.localeCompare(b.venceEn));
 }

@@ -267,3 +267,45 @@ describe("avisarVencidas: seguimiento de consultas", () => {
     expect(await mensajeRegistrado("555", "101")).toEqual({ agente: "SEGUIMIENTO", refId: "seg1" });
   });
 });
+
+describe("avisarVencidas: propuesta de compra (Stock)", () => {
+  function compra(venceEn: Date) {
+    B.agregar("product", { id: "sobres", workspaceId: WS, name: "Sobres 19x24", costArs: "150.00", tracksStock: true, isActive: true });
+    B.agregar("fotofficePropuestaCompra", {
+      id: "pc1", workspaceId: WS, semana: new Date("2026-12-21T00:00:00.000Z"), estado: "PENDIENTE_SABI", urgente: false, resumen: "Faltan sobres.", notaDaniel: null,
+      sinConteo: false, venceEn, creadaEn: ar("2026-12-24T10:00:00"),
+    });
+    B.agregar("fotofficePropuestaCompraRenglon", { id: "r1", propuestaId: "pc1", productId: "sobres", cantidad: 200, porque: "Se terminó." });
+  }
+
+  it("la vencida en manos de Sabi pasa a Daniel tal cual y le llega la lista con sus botones, una sola vez", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra(ar("2026-12-26T10:00:00"));
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    expect(B.datos.fotofficePropuestaCompra[0]).toMatchObject({ estado: "PENDIENTE_DANIEL" });
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]!.chat_id).toBe("555");
+    expect(enviados[0]!.text.split("\n")[0]).toBe("Sabi no la revisó a tiempo: te llega tal cual.");
+    expect(enviados[0]!.text).toContain("• Sobres 19x24: 200 unidades");
+    expect(enviados[0]!.text).toContain("Total estimado: $30.000");
+    expect(enviados[0]!.reply_markup).toEqual({
+      inline_keyboard: [[
+        { text: "✅ Aprobar", callback_data: "st:a:pc1" },
+        { text: "❌ Descartar", callback_data: "st:d:pc1" },
+      ]],
+    });
+    expect(await mensajeRegistrado("555", "101")).toEqual({ agente: "STOCK", refId: "compra:pc1" });
+
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(enviados).toHaveLength(1);
+  });
+
+  it("la que todavía no venció sigue con Sabi", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra(ar("2026-12-27T10:00:00"));
+    expect(await avisar()).toEqual({ avisadas: 0 });
+    expect(B.datos.fotofficePropuestaCompra[0]).toMatchObject({ estado: "PENDIENTE_SABI" });
+  });
+});

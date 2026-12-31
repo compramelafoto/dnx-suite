@@ -7,6 +7,8 @@ import { espacioDeLosAgentes } from "../agentes/espacio";
 import { corregirPropuestaPorId, descartarPropuesta, publicarPropuesta } from "../agentes/periodista/flujo";
 import { resolverSaludo } from "../agentes/saludos/resolver";
 import { resolverSeguimiento } from "../agentes/seguimiento/resolver";
+import { ESTADOS_COMPRA_ABIERTOS, refCompra } from "../agentes/stock/mensaje";
+import { resolverCompra } from "../agentes/stock/resolver";
 import { refHilo, refModelo } from "../agentes/vendedor/botones";
 import { corregirVendedorPorId, procesarBotonVendedor } from "../agentes/vendedor/modelos";
 import type { ResolverCobranza, ResolverSaludo } from "../agentes/webhook-agentes";
@@ -47,6 +49,8 @@ export type DepsResolver = {
   cobranza?: ResolverCobranza;
   /** El agente de Seguimiento de consultas (por omisión, `resolverSeguimiento`). */
   seguimiento?: typeof resolverSeguimiento;
+  /** La propuesta de compra del agente de Stock (por omisión, `resolverCompra`). */
+  compra?: typeof resolverCompra;
   telegram?: DepsTelegramApi;
 };
 
@@ -68,6 +72,10 @@ async function yaEstabaResuelta(workspaceId: string, tipo: ItemAprobacion["tipo"
     const s = await prisma.fotofficeSeguimiento.findFirst({ where: { id, workspaceId }, select: { estado: true } });
     return s !== null && s.estado !== "PENDIENTE";
   }
+  if (tipo === "COMPRA") {
+    const c = await prisma.fotofficePropuestaCompra.findFirst({ where: { id, workspaceId }, select: { estado: true } });
+    return c !== null && !(ESTADOS_COMPRA_ABIERTOS as readonly string[]).includes(c.estado);
+  }
   // El Periodista y el Vendedor sólo existen en el espacio de los agentes.
   if (workspaceId !== espacioDeLosAgentes()) return false;
   if (tipo === "NOTA") {
@@ -83,7 +91,7 @@ async function yaEstabaResuelta(workspaceId: string, tipo: ItemAprobacion["tipo"
 }
 
 function refDelMensaje(tipo: ItemAprobacion["tipo"], id: string): string {
-  return tipo === "MODELO" ? refModelo(id) : tipo === "RESPUESTA" ? refHilo(id) : id;
+  return tipo === "MODELO" ? refModelo(id) : tipo === "RESPUESTA" ? refHilo(id) : tipo === "COMPRA" ? refCompra(id) : id;
 }
 
 /** Les saca los botones a los mensajes de Telegram anotados. Si falla, lo resuelto queda resuelto. */
@@ -139,6 +147,10 @@ async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, 
     case "COBRANZA":
       if (accion === "CORREGIR") return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido }, { destino });
       return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido: undefined });
+    case "COMPRA":
+      // Quién la ve ya lo decidió `aprobacionesDe` (la de Daniel, sólo el dueño y los administradores);
+      // aprobar y corregir desde `PENDIENTE_SABI` los rechaza `resolverCompra`.
+      return (deps.compra ?? resolverCompra)(id, accion, { userId, workspaceId, ...(accion === "CORREGIR" ? { nota: pedido } : {}) }, { telegram: deps.telegram });
   }
 }
 
@@ -158,7 +170,8 @@ export async function resolverAprobacion(
   if (p.accion === "CORREGIR" && !pedido) return { ok: false, texto: FALTA_PEDIDO };
 
   const r = await ejecutar(ctx, p, pedido, deps);
-  // Al corregir, los botones viejos los saca la corrección, que además manda la versión nueva.
-  if (r.ok && p.accion !== "CORREGIR") await sacarBotones(ctx.workspaceId, p, deps.telegram ?? {});
+  // Al corregir, los botones viejos los saca la corrección, que además manda la versión nueva. La
+  // compra los saca sola, en cualquier caso.
+  if (r.ok && p.accion !== "CORREGIR" && p.tipo !== "COMPRA") await sacarBotones(ctx.workspaceId, p, deps.telegram ?? {});
   return r;
 }

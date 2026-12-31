@@ -61,7 +61,7 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     ventasDelMes(workspaceId, userId, ahora),
     esAdmin ? cuotasParaRevisarDe(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
     prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
-    aprobacionesSinFrenar({ workspaceId, userId, respaldoUserId: ajustes.respaldoUserId }, ahora),
+    aprobacionesSinFrenar({ workspaceId, userId, respaldoUserId: ajustes.respaldoUserId, esAdmin }, ahora),
     avisosParaQuienCobra(workspaceId, userId),
     avisosDeConsultas(workspaceId, userId, ahora),
   ]);

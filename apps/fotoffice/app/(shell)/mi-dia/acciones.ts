@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { AGENTES } from "@/lib/agentes/catalogo";
 import type { MotivoFaltante } from "@/lib/agentes/stock/faltantes";
 import { anotarFaltante, candidatos } from "@/lib/agentes/stock/faltantes-servidor";
+import { agregarRenglon, editarRenglon, mandarADaniel, type ResultadoCompra } from "@/lib/agentes/stock/resolver";
 import { contextoDeMiDia, miDiaEncendido } from "@/lib/mi-dia/acceso";
 import { leerAjustesMiDia } from "@/lib/mi-dia/ajustes";
 import { resolverAprobacion, type PedidoAprobacion, type ResultadoAprobacion } from "@/lib/mi-dia/resolver-aprobacion";
@@ -53,7 +54,7 @@ export async function noAplicaDesdeMiDia(id: string): Promise<Resultado> {
   return resolver(id, "no_aplica");
 }
 
-const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO", "COBRANZA", "SEGUIMIENTO"];
+const TIPOS_DE_APROBACION = ["NOTA", "MODELO", "RESPUESTA", "SALUDO", "COBRANZA", "SEGUIMIENTO", "COMPRA"];
 const ACCIONES_DE_APROBACION = ["APROBAR", "CORREGIR", "DESCARTAR"];
 /** Sólo para Seguimiento de consultas (paso 3). */
 const ACCIONES_DE_SEGUIMIENTO = ["POSPONER", "PERDIDA"];
@@ -84,7 +85,7 @@ export async function resolverDesdeMiDia(p: PedidoAprobacion): Promise<Resultado
     const { respaldoUserId } = await leerAjustesMiDia(ctx.workspaceId);
     const { agente, tipo, id, accion, pedido, motivoId } = p;
     const r = await resolverAprobacion(
-      { workspaceId: ctx.workspaceId, userId: ctx.userId, respaldoUserId },
+      { workspaceId: ctx.workspaceId, userId: ctx.userId, respaldoUserId, esAdmin: ctx.esAdmin },
       { agente, tipo, id, accion, pedido, ...(motivoId === undefined ? {} : { motivoId }) },
       new Date(),
     );
@@ -155,4 +156,46 @@ export async function buscarParaFaltante(texto: string): Promise<{ ok: true; pro
     console.error("[mi-dia] no se pudo buscar para un faltante", e);
     return FALLA_BUSCAR;
   }
+}
+
+const FALLA_COMPRA = { ok: false, texto: "No se pudo hacer. Probá de nuevo." } as const;
+
+/** Sesión, espacio e interruptor para tocar la propuesta de compra; quién puede lo decide el resolver. */
+async function conCompra(hacer: (ctx: { workspaceId: string; quien: { userId: number; esAdmin: boolean } }) => Promise<ResultadoCompra>): Promise<ResultadoCompra> {
+  const ctx = await contextoDeMiDia();
+  if (!ctx) return { ok: false, texto: SIN_ACCESO.error };
+  if (!(await miDiaEncendido(ctx.workspaceId))) return { ok: false, texto: APAGADO.error };
+  try {
+    const r = await hacer({ workspaceId: ctx.workspaceId, quien: { userId: ctx.userId, esAdmin: ctx.esAdmin } });
+    revalidatePath("/mi-dia");
+    return r;
+  } catch (e) {
+    console.error("[mi-dia] no se pudo tocar la propuesta de compra", e);
+    return FALLA_COMPRA;
+  }
+}
+
+const cantidadOpcional = (v: unknown) => v === undefined || (typeof v === "number" && Number.isInteger(v));
+
+/** Propuesta de compra: cambia la cantidad de un renglón (unidades de stock), lo saca o lo vuelve a poner. */
+export async function editarRenglonCompra(renglonId: string, cambio: { cantidad?: number; sacar?: boolean }): Promise<ResultadoCompra> {
+  if (!idValido(renglonId) || !cambio || !cantidadOpcional(cambio.cantidad) || !(cambio.sacar === undefined || typeof cambio.sacar === "boolean")) {
+    return { ok: false, texto: DATOS_INVALIDOS.error };
+  }
+  const { cantidad, sacar } = cambio;
+  return conCompra(({ workspaceId, quien }) =>
+    editarRenglon(workspaceId, renglonId, { ...(cantidad === undefined ? {} : { cantidad }), ...(sacar === undefined ? {} : { sacar }) }, quien),
+  );
+}
+
+/** Propuesta de compra: agrega un producto (o actualiza el que ya estaba). */
+export async function agregarRenglonCompra(propuestaId: string, productId: string, cantidad: number): Promise<ResultadoCompra> {
+  if (!idValido(propuestaId) || !idValido(productId) || typeof cantidad !== "number" || !Number.isInteger(cantidad)) return { ok: false, texto: DATOS_INVALIDOS.error };
+  return conCompra(({ workspaceId, quien }) => agregarRenglon(workspaceId, propuestaId, productId, cantidad, quien));
+}
+
+/** Propuesta de compra: «Mandar a Daniel». */
+export async function mandarCompraADaniel(propuestaId: string): Promise<ResultadoCompra> {
+  if (!idValido(propuestaId)) return { ok: false, texto: DATOS_INVALIDOS.error };
+  return conCompra(({ workspaceId, quien }) => mandarADaniel(workspaceId, propuestaId, quien));
 }

@@ -63,7 +63,7 @@ export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: It
 /** Algo que un agente propuso y espera que la persona lo apruebe, lo corrija o lo descarte. */
 export type ItemAprobacion = {
   agente: Agente;
-  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA" | "SEGUIMIENTO";
+  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA" | "SEGUIMIENTO" | "COMPRA";
   id: string;
   titulo: string;
   detalle: string | null;
@@ -89,6 +89,38 @@ export type ItemAprobacion = {
   presupuestoVencido?: boolean;
   /** Sólo el paso 3 de Seguimiento: los motivos de pérdida activos del espacio. */
   motivos?: { id: string; nombre: string }[];
+  /** Sólo la propuesta de compra (Stock): lo que Sabi revisa y Daniel aprueba. */
+  compra?: CompraVista;
+};
+
+/** Un renglón de la propuesta de compra. La cantidad va siempre en unidades de stock. */
+export type RenglonCompraVista = {
+  id: string;
+  productId: string;
+  nombre: string;
+  cantidad: number;
+  /** Sólo un rótulo (paquete, kit). */
+  unidadCompra: string | null;
+  porque: string;
+  /** AGENTE | SABI */
+  origen: string;
+  estado: "PROPUESTO" | "SACADO";
+  costoArs: number | null;
+};
+
+/**
+ * La propuesta de compra en «Para aprobar». Con `PENDIENTE_SABI` la revisa Sabi (cantidades,
+ * sacar, agregar, «Mandar a Daniel»); con `PENDIENTE_DANIEL`, Daniel aprueba, corrige o descarta.
+ */
+export type CompraVista = {
+  estado: "PENDIENTE_SABI" | "PENDIENTE_DANIEL";
+  urgente: boolean;
+  sinConteo: boolean;
+  resumen: string;
+  notaDaniel: string | null;
+  renglones: RenglonCompraVista[];
+  /** De los renglones PROPUESTO. */
+  total: { pesos: number; sinCosto: number };
 };
 
 export type MiDia = {

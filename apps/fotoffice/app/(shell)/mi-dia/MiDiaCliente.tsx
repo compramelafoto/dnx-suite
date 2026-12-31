@@ -9,9 +9,10 @@ import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from 
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
 import { FaltaAlgo } from "./FaltaAlgo";
 import { FichaLateral } from "./FichaLateral";
+import { TarjetaCompra } from "./TarjetaCompra";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
-// y los textos de Cobranzas (puros) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
+// y los textos de Cobranzas (puros), la tarjeta de la compra y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
 
 const MENSAJE_FALLA = "No se pudo guardar el cambio. Probá de nuevo.";
 
@@ -223,9 +224,13 @@ export function MiDiaCliente({
                 Para aprobar · {paraAprobar.length}
               </h2>
               <ul>
-                {paraAprobar.map((i) => (
-                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
-                ))}
+                {paraAprobar.map((i) =>
+                  i.tipo === "COMPRA" && i.compra ? (
+                    <TarjetaCompra key={`${i.tipo}-${i.id}`} item={i} vence={textoVence(i)} onAviso={setAviso} />
+                  ) : (
+                    <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
+                  ),
+                )}
               </ul>
             </section>
           ) : null}

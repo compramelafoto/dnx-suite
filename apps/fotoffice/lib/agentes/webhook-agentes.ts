@@ -33,6 +33,8 @@ import { resolverSaludo } from "./saludos/resolver";
 import { resolverSeguimiento } from "./seguimiento/resolver";
 import { deshacerAjuste } from "./stock/conteo-servidor";
 import { anotarFaltante, cambiarMotivoFaltante, candidatos, elegirProductoFaltante, faltanteDelEspacio } from "./stock/faltantes-servidor";
+import { idDeRefCompra, leerBotonCompra, TEXTOS_COMPRA } from "./stock/mensaje";
+import { resolverCompra } from "./stock/resolver";
 import {
   botonesDeMotivo,
   botonesDeProducto,
@@ -57,6 +59,8 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  * - `/falta <qué>` → anota que algo falta (agente de Stock), y sus botones (`st:fm`, `st:fp`,
  *   `st:fn`) los puede tocar quien lo anotó o Daniel. Sólo con los agentes vigentes en el espacio;
  * - `st:u:<renglonId>` → deshace el ajuste de una diferencia grande del conteo semanal. Sólo Daniel.
+ * - `st:a:<id>` / `st:d:<id>` → aprueba o descarta la propuesta de compra; la respuesta de Daniel al
+ *   mensaje de la compra la corrige (vuelve a Sabi con su nota). Sólo Daniel.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
  * una persona del equipo, con el interruptor encendido, sólo lo del agente del que hoy es
@@ -101,7 +105,7 @@ export type DepsWebhookAgentes = DepsCanal & {
   saludos?: { resolver?: ResolverSaludo };
   cobranzas?: { resolver?: ResolverCobranza };
   seguimiento?: { resolver?: typeof resolverSeguimiento };
-  stock?: { deshacer?: typeof deshacerAjuste };
+  stock?: { deshacer?: typeof deshacerAjuste; compra?: typeof resolverCompra };
 };
 
 export const TEXTOS_WEBHOOK_AGENTES = {
@@ -220,8 +224,21 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
     r = await (deps.cobranzas?.resolver ?? resolverCobranza)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
   } else if (reg.agente === "SEGUIMIENTO") {
     r = await (deps.seguimiento?.resolver ?? resolverSeguimiento)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
-  } else {
+  } else if (reg.agente === "STOCK") {
+    // La respuesta de Daniel al mensaje de la compra es su corrección: vuelve a Sabi con la nota.
+    // Sabi corrige en su «Mi día». Claude no interviene.
+    const id = idDeRefCompra(reg.refId);
+    r = !id
+      ? { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinRegistro }
+      : !quien.esDaniel
+        ? { ok: false, texto: TEXTOS_COMPRA.respondeSabi }
+        : await (deps.stock?.compra ?? resolverCompra)(id, "CORREGIR", { userId: null, nota: update.texto, workspaceId: espacioDeLosAgentes() }, { telegram: deps });
+    // No hay versión nueva que llegue a este chat: se confirma siempre.
+    return void (await decir(r.texto));
+  } else if (reg.agente === "SALUDOS") {
     r = await (deps.saludos?.resolver ?? resolverSaludo)(reg.refId, "CORREGIR", { userId: quien.userId, pedido: update.texto }, { chat });
+  } else {
+    r = { ok: false, texto: TEXTOS_WEBHOOK_AGENTES.sinRegistro };
   }
   // Si salió bien, la versión nueva ya llegó a este chat.
   if (!r.ok) await decir(r.texto);
@@ -330,6 +347,13 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
     const renglonId = update.data.slice(PREFIJO_DESHACER.length);
     if (!ID_RENGLON.test(renglonId)) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
     await terminar(await (deps.stock?.deshacer ?? deshacerAjuste)(espacioDeLosAgentes(), renglonId, null));
+    return;
+  }
+  // Stock: `st:a:<id>` aprueba y `st:d:<id>` descarta la propuesta de compra. Le llega sólo a Daniel y sólo él lo toca.
+  const compra = agente === "STOCK" ? leerBotonCompra(update.data) : null;
+  if (compra) {
+    if (!quien.esDaniel) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+    await terminar(await (deps.stock?.compra ?? resolverCompra)(compra.id, compra.accion, { userId: null, workspaceId: espacioDeLosAgentes() }, { telegram: deps }));
     return;
   }
   // Lo anotado con `/falta` no es de la responsable: lo cambia quien lo anotó (o Daniel).

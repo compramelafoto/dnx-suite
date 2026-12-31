@@ -404,3 +404,50 @@ describe("resolverAprobacion: seguimiento de consultas", () => {
     expect(estadoNota()).toBe("PENDIENTE");
   });
 });
+
+describe("resolverAprobacion: propuesta de compra (Stock)", () => {
+  function compra(estado: string, extra: Record<string, unknown> = {}) {
+    B.agregar("fotofficeAgenteResponsable", { id: "r-stock", workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+    B.agregar("product", { id: "sobres", workspaceId: WS, name: "Sobres 19x24", costArs: "150.00", tracksStock: true, isActive: true });
+    B.agregar("fotofficePropuestaCompra", {
+      id: "pc1", workspaceId: WS, semana: new Date("2026-12-21T00:00:00.000Z"), estado, urgente: false, resumen: "Faltan sobres.", notaDaniel: null, sinConteo: false,
+      venceEn: new Date(AHORA.getTime() + 30 * 3_600_000), creadaEn: new Date(AHORA.getTime() - 3_600_000), ...extra,
+    });
+    B.agregar("fotofficePropuestaCompraRenglon", { id: "rc1", propuestaId: "pc1", productId: "sobres", cantidad: 200, porque: "Se terminó." });
+    B.agregar("fotofficeAgenteMensaje", { id: "am-c", workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "555", messageId: 60, tipo: "PROPUESTA" });
+  }
+  const pedir = (accion: "APROBAR" | "CORREGIR" | "DESCARTAR", pedido?: string) => ({ agente: "STOCK" as const, tipo: "COMPRA" as const, id: "pc1", accion, pedido });
+  const comoDaniel = (p: ReturnType<typeof pedir>) => resolverAprobacion({ ...ctx(DANIEL), esAdmin: true }, p, AHORA, { telegram: { fetch: api.f } });
+  const estado = () => B.datos.fotofficePropuestaCompra[0]!.estado;
+
+  it("Daniel aprueba desde «Mi día» y se sacan los botones de su Telegram", async () => {
+    compra("PENDIENTE_DANIEL");
+    expect(await comoDaniel(pedir("APROBAR"))).toMatchObject({ ok: true });
+    expect(estado()).toBe("APROBADA");
+    expect(api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => l.cuerpo.message_id)).toEqual([60]);
+  });
+
+  it("Daniel corrige con su nota: vuelve a Sabi", async () => {
+    compra("PENDIENTE_DANIEL");
+    expect(await comoDaniel(pedir("CORREGIR", "  menos sobres  "))).toMatchObject({ ok: true });
+    expect(B.datos.fotofficePropuestaCompra[0]).toMatchObject({ estado: "PENDIENTE_SABI", notaDaniel: "menos sobres" });
+  });
+
+  it("Sabi no la puede aprobar ni ve la de Daniel; puede descartar la suya", async () => {
+    compra("PENDIENTE_DANIEL");
+    expect(await resolverAprobacion(ctx(SABI), pedir("APROBAR"), AHORA, { telegram: { fetch: api.f } })).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+    expect(estado()).toBe("PENDIENTE_DANIEL");
+    B.datos.fotofficePropuestaCompra[0]!.estado = "PENDIENTE_SABI";
+    expect(await resolverAprobacion(ctx(SABI), pedir("APROBAR"), AHORA, { telegram: { fetch: api.f } })).toMatchObject({ ok: false });
+    expect(estado()).toBe("PENDIENTE_SABI");
+    expect(await resolverAprobacion(ctx(SABI), pedir("DESCARTAR"), AHORA, { telegram: { fetch: api.f } })).toMatchObject({ ok: true });
+    expect(estado()).toBe("DESCARTADA");
+  });
+
+  it("Cami no puede tocarla; ya resuelta lo dice", async () => {
+    compra("PENDIENTE_SABI");
+    expect(await resolverAprobacion(ctx(CAMI), pedir("DESCARTAR"), AHORA, { telegram: { fetch: api.f } })).toEqual({ ok: false, texto: "Esto ya no está a tu cargo." });
+    B.datos.fotofficePropuestaCompra[0]!.estado = "APROBADA";
+    expect(await comoDaniel(pedir("DESCARTAR"))).toEqual({ ok: false, texto: "Ya estaba resuelta." });
+  });
+});

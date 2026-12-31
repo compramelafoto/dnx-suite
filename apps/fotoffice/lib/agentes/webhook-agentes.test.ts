@@ -755,6 +755,54 @@ describe("procesarUpdateAgentes", () => {
         expect(otra.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Ese ajuste ya se deshizo." }) }]);
       });
 
+      it("la compra (st:a / st:d): sólo Daniel aprueba o descarta, en el espacio de los agentes", async () => {
+        equipo();
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+        const compra = vi.fn(async () => ({ ok: true, texto: "✅ Compra aprobada. Le avisé a Sabi que haga el pedido." }));
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, boton("st:a:pc1", "900"), { ...sabi.d, stock: { compra } });
+        expect(compra).not.toHaveBeenCalled();
+        expect(sabi.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) }]);
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, boton("st:a:pc1"), { ...daniel.d, stock: { compra } });
+        expect(compra).toHaveBeenLastCalledWith("pc1", "APROBAR", { userId: null, workspaceId: WS }, expect.anything());
+        expect(daniel.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+
+        compra.mockResolvedValueOnce({ ok: false, texto: "Esta compra ya se resolvió." });
+        const otra = deps();
+        await procesarUpdateAgentes(canal, boton("st:d:pc1"), { ...otra.d, stock: { compra } });
+        expect(compra).toHaveBeenLastCalledWith("pc1", "DESCARTAR", { userId: null, workspaceId: WS }, expect.anything());
+        expect(otra.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esta compra ya se resolvió." }) }]);
+      });
+
+      it("la respuesta de Daniel a la compra la corrige con su nota; la de Sabi no, y nunca cae en Saludos", async () => {
+        equipo();
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "555", messageId: 60, tipo: "PROPUESTA" });
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "900", messageId: 61, tipo: "PROPUESTA" });
+        S.resolver.mockClear();
+        const compra = vi.fn(async () => ({ ok: true, texto: "✏️ Listo: la compra volvió a Sabi con tu nota." }));
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "555", chatPrivado: true, deId: "555", messageId: "5", respondeA: "60", texto: "100 sobres, no 200" }, { ...daniel.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledExactlyOnceWith("pc1", "CORREGIR", { userId: null, nota: "100 sobres, no 200", workspaceId: WS }, expect.anything());
+        expect(daniel.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "555", text: "✏️ Listo: la compra volvió a Sabi con tu nota." }) }]);
+
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, responde("900", "61", "dale"), { ...sabi.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledTimes(1);
+        expect(sabi.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "Para cambiar la compra, entrá a tu «Mi día»." }) }]);
+
+        // Un mensaje de Stock que no es de una compra (refId raro) tampoco va a Saludos.
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "otra-cosa", chatId: "555", messageId: 62, tipo: "PROPUESTA" });
+        const raro = deps();
+        await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "555", chatPrivado: true, deId: "555", messageId: "6", respondeA: "62", texto: "x" }, { ...raro.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledTimes(1);
+        expect(raro.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ text: "No encontré esa propuesta." }) }]);
+        expect(S.resolver).not.toHaveBeenCalled();
+      });
+
       it("una anotación de otro espacio o un botón de Stock que no es de /falta no hace nada", async () => {
         equipo();
         B.agregar("fotofficeFaltante", { id: "ajena", workspaceId: "otro-espacio", motivo: "POCO", origen: "TELEGRAM", texto: "x", creadoPorUserId: SABI });
