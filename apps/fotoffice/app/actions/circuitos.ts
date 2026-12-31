@@ -3,13 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { alCambiarProyecto } from "@/lib/agenda/google/empuje";
-import { avisarSiQuedoListo } from "@/lib/proyectos/aviso-listo-servidor";
-import { avisarTrabajoRecibido, responsableDelRecorrido } from "@/lib/proyectos/avisos-equipo";
+import { responsableDelRecorrido } from "@/lib/proyectos/avisos-equipo";
 import { puede, puedeEnContexto } from "@/lib/access/policy";
 import { isModuleEnabledForWorkspace } from "@/lib/modules/gating";
 import { contextoDeCircuitos, type CtxCircuitos } from "@/lib/circuitos/acceso";
 import { SALIDAS } from "@/lib/circuitos/constantes";
-import { asignarResponsable, cambiarVencimiento, cerrar, esRetrocesoDelRecorrido, MENSAJES, mover, reabrir, sujetoDeRecorrido } from "@/lib/circuitos/recorridos";
+import { avisarSiCambioDeManos, moverConAvisos } from "@/lib/circuitos/mover-con-avisos";
+import { asignarResponsable, cambiarVencimiento, cerrar, MENSAJES, reabrir, sujetoDeRecorrido } from "@/lib/circuitos/recorridos";
 import { borrarTareaSuelta, crearTareaSuelta, sujetoDeTarea, tildarTarea } from "@/lib/circuitos/tareas";
 import { adaptadorDe, type Adaptador, type Sujeto } from "@/lib/circuitos/sujetos";
 
@@ -80,13 +80,6 @@ function revalidar({ adaptador, sujeto }: Preparado): void {
 const deRecorrido = (journeyId: string) => (workspaceId: string) => sujetoDeRecorrido(workspaceId, journeyId);
 const deTarea = (taskId: string) => (workspaceId: string) => sujetoDeTarea(workspaceId, taskId);
 
-/** Si el trabajo (un proyecto) pasó a otra persona, le llega «Te toca» después de responder. */
-function avisarSiCambioDeManos(p: { ctx: CtxCircuitos; sujeto: Sujeto }, journeyId: string, antes: number | null): void {
-  if (p.sujeto.tipo !== "PROYECTO") return;
-  const { workspaceId, userId } = p.ctx;
-  after(() => avisarTrabajoRecibido({ workspaceId, journeyId, antes, actorUserId: userId }).then(() => undefined));
-}
-
 export async function moverAction(datos: {
   journeyId: string;
   destinoId: string;
@@ -103,22 +96,10 @@ export async function moverAction(datos: {
   if (esFalla(p)) return p;
   // Pasar con tareas obligatorias pendientes es de quien puede configurar.
   const forzar = datos.forzar === true && puede(p.ctx.role, "configurar");
-  const retroceso = p.sujeto.tipo === "PROYECTO" && (await esRetrocesoDelRecorrido(p.ctx.workspaceId, datos.journeyId, datos.destinoId));
-  const antes = p.sujeto.tipo === "PROYECTO" ? await responsableDelRecorrido(p.ctx.workspaceId, datos.journeyId) : null;
-  const r = await mover(p.ctx, datos.journeyId, datos.destinoId, { nota: datos.nota, forzar, esperado });
-  if (r.ok) {
-    revalidar(p);
-    avisarSiCambioDeManos(p, datos.journeyId, antes);
-    // Un trabajo que llega a "Listo para retirar" le avisa al cliente por correo (después de
-    // responder). Volver atrás (p. ej. de "Entregado" a "Listo") no lo vuelve a avisar.
-    if (p.sujeto.tipo === "PROYECTO" && !retroceso) {
-      const workspaceId = p.ctx.workspaceId;
-      const proyectoId = p.sujeto.id;
-      const autor = p.ctx.userId;
-      after(() => avisarSiQuedoListo(workspaceId, proyectoId, autor));
-    }
-  }
-  return r;
+  const r = await moverConAvisos(p, datos.journeyId, datos.destinoId, { nota: datos.nota, forzar, esperado });
+  if (!r.ok) return r;
+  revalidar(p);
+  return { ok: true };
 }
 
 export async function cerrarAction(datos: {

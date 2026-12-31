@@ -346,6 +346,17 @@ describe("reenviar el enlace", () => {
     expect(eventos()).toEqual(["ENVIADO", "REENVIADO"]);
   });
 
+  it("con venceAntes, si alguien ya lo reenvió en el medio no hace nada", async () => {
+    await E.enviar(GESTIONA, "k1", {}, deps);
+    const f = firmantes()[0]!;
+    const visto = f.tokenExpiresAt as Date;
+    expect((await E.reenviarEnlace(GESTIONA, f.id, { ...deps, venceAntes: visto })).ok).toBe(true);
+    const despues = f.tokenExpiresAt;
+    expect(await E.reenviarEnlace(GESTIONA, f.id, { ...deps, venceAntes: visto })).toEqual({ ok: false, error: M.carrera });
+    expect(f.tokenExpiresAt).toEqual(despues);
+    expect(eventos()).toEqual(["ENVIADO", "REENVIADO"]);
+  });
+
   it("no a quien ya firmó o rechazó, ni de una versión reemplazada, ni con contrato anulado", async () => {
     await E.enviar(GESTIONA, "k1", {}, deps);
     const f = firmantes()[0]!;

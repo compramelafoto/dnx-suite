@@ -1,10 +1,11 @@
 import "server-only";
+import { prisma } from "@repo/db";
 import { z } from "zod";
 import { appUrl } from "@/lib/app-url";
 import { opcionesDeConsulta } from "@/lib/consultas/ficha";
 import { fechaLegible } from "@/lib/equipo/fechas";
 import { puedeGestionarPresupuestos, puedeVerPresupuestos, veCostos } from "@/lib/presupuestos/acceso";
-import { alternativasGuardadas, definicionDe, itemsDeAlternativa } from "@/lib/presupuestos/alternativas";
+import { alternativaElegidaId, alternativasGuardadas, definicionDe, itemsDeAlternativa } from "@/lib/presupuestos/alternativas";
 import { condicionesDeCobro } from "@/lib/presupuestos/cobro";
 import { ESTADOS_PRESUPUESTO, ETIQUETA_ESTADO, type Descuento, type ItemPresupuesto } from "@/lib/presupuestos/constantes";
 import { ajustadosIniciales, firmaDelBorrador, itemDesdeProducto, itemLibre, itemsParaGuardar, nuevaClave, pesos } from "@/lib/presupuestos/editor";
@@ -79,8 +80,17 @@ export function registrarPresupuestos(tool: Registrar, ctx: CtxConector): void {
     const filas = texto ? todas.filter((p) => contiene(`${p.contacto} ${p.numero ?? ""}`, texto)) : todas;
     const corte = todas.length >= 500 ? ["Miré los 500 más nuevos: para uno más viejo, buscá primero al cliente."] : [];
     if (filas.length === 0) return ok(["No encontré presupuestos así.", ...corte].join(" "));
-    return ok([AVISO_AJENO, "", `${filas.length} presupuestos${tramo(filas.length, cuantos, desde)}:`, ...corte, ...filas.slice(desde, desde + cuantos).map((p) =>
-      `- ${p.numero ?? "sin número"} · ${ajeno(p.contacto)} · ${ETIQUETA_ESTADO[p.estado]} · ${pesos(p.total)}${p.validUntil ? ` · vence ${fechaLegible(p.validUntil)}` : ""}${p.tieneBorrador && p.estado !== "BORRADOR" ? " · con cambios sin mandar" : ""} · presupuesto_id ${p.id}`)].join("\n"));
+    const pagina = filas.slice(desde, desde + cuantos);
+    // Con varias opciones, el total guardado es sólo el de la principal: se muestra de cuánto a cuánto va, salvo que ya haya elegido.
+    const vigentes = await prisma.fotofficePresupuesto.findMany({ where: { workspaceId, id: { in: pagina.map((p) => p.id) } }, select: { id: true, currentVersionId: true } });
+    const versiones = await prisma.fotofficePresupuestoVersion.findMany({ where: { id: { in: vigentes.flatMap((v) => v.currentVersionId ?? []) } }, select: { id: true, presupuestoId: true, totals: true } });
+    const importe = (p: (typeof filas)[number]) => {
+      const totals = versiones.find((v) => v.presupuestoId === p.id)?.totals;
+      const totales = alternativaElegidaId(totals) ? [] : alternativasGuardadas(totals).map((a) => a.totales.total);
+      return totales.length > 1 ? `${totales.length} opciones, de ${pesos(Math.min(...totales))} a ${pesos(Math.max(...totales))}` : pesos(p.total);
+    };
+    return ok([AVISO_AJENO, "", `${filas.length} presupuestos${tramo(filas.length, cuantos, desde)}:`, ...corte, ...pagina.map((p) =>
+      `- ${p.numero ?? "sin número"} · ${ajeno(p.contacto)} · ${ETIQUETA_ESTADO[p.estado]} · ${importe(p)}${p.validUntil ? ` · vence ${fechaLegible(p.validUntil)}` : ""}${p.tieneBorrador && p.estado !== "BORRADOR" ? " · con cambios sin mandar" : ""} · presupuesto_id ${p.id}`)].join("\n"));
   });
 
   tool("ver_presupuesto", {
