@@ -61,14 +61,22 @@ describe("agenteSigueLaConsulta (mismo criterio que el agente)", () => {
     expect(await agenteSigueLaConsulta(WS, "l1", AHORA)).toBe(false);
   });
 
-  it("sin dueña, a nombre del dueño del espacio o con una dueña que ya no puede serlo: no la sigue", async () => {
-    consulta("l1", null, haceDias(10));
-    consulta("l2", DUENO, haceDias(10));
+  it("con una dueña que ya no puede serlo: no la sigue", async () => {
     consulta("l3", DUENA, haceDias(10));
-    expect(await agenteSigueLaConsulta(WS, "l1", AHORA)).toBe(false);
-    expect(await agenteSigueLaConsulta(WS, "l2", AHORA)).toBe(false);
     H.conPermiso.delete(DUENA);
     expect(await agenteSigueLaConsulta(WS, "l3", AHORA)).toBe(false);
+  });
+
+  it("sin dueña o a nombre del dueño del espacio, con 2 días o más y sin venta tomada: la sigue (seguimiento sin dueña)", async () => {
+    consulta("l1", null, haceDias(10));
+    consulta("l2", DUENO, haceDias(2));
+    consulta("l3", null, haceDias(1));
+    consulta("l4", null, haceDias(10));
+    B.agregar("fotofficeWaChat", { workspaceId: WS, waId: "1", clientId: "cl-l4", estado: "HUMANO", asignadoUserId: DUENA, vendedorUserId: DUENA, tomadoEn: AHORA });
+    expect(await agenteSigueLaConsulta(WS, "l1", AHORA)).toBe(true);
+    expect(await agenteSigueLaConsulta(WS, "l2", AHORA)).toBe(true);
+    expect(await agenteSigueLaConsulta(WS, "l3", AHORA)).toBe(false);
+    expect(await agenteSigueLaConsulta(WS, "l4", AHORA)).toBe(false);
   });
 
   it("con el agente apagado (sin responsable de SEGUIMIENTO): no la sigue", async () => {

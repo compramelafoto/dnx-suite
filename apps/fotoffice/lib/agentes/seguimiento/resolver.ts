@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@repo/db";
 import { normalizarRol } from "../../access/roles";
-import { apagarPlazoAlEnviar, pausarDesdeElSistema } from "../../bandeja/acciones";
+import { apagarPlazoAlEnviar, escribirSistema, pausarDesdeElSistema } from "../../bandeja/acciones";
 import { enviarAvisoPorWhatsapp } from "../../bandeja/aviso-sistema";
 import { leerConexion } from "../../bandeja/conexion";
 import { enviarPlantilla, type Plantilla } from "../../bandeja/plantilla-meta";
@@ -16,11 +16,11 @@ import { leerAjustes } from "../../presupuestos/ajustes";
 import { esEstadoPresupuesto } from "../../presupuestos/constantes";
 import { puedePasar, textoDeFecha, vencimientoDesde } from "../../presupuestos/estados";
 import { enviarCorreoDeSeguimiento } from "../../presupuestos/seguimiento";
-import { chatDePersona, sacarBotonesAnotados } from "../canal";
+import { chatDePersona, responsableVigente, sacarBotonesAnotados } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
 import { listaDeTextos } from "../saludos/preparar";
 import { textoParaEnviar } from "./mensaje";
-import { contextoDeSeguimiento, mandarSeguimiento, plantilla2Aprobada, type DepsAgenteSeguimiento } from "./preparar";
+import { contextoDeSeguimiento, mandarSeguimiento, plantilla2Aprobada, quienTieneLaConsulta, type DepsAgenteSeguimiento } from "./preparar";
 import { redactorDeSeguimiento } from "./redactor";
 
 /**
@@ -29,7 +29,8 @@ import { redactorDeSeguimiento } from "./redactor";
  * el agente le manda algo al cliente: al aprobar sale por la Bandeja (texto con la ventana de 24 h
  * abierta, plantilla de Meta fuera de ella), por correo si no tiene WhatsApp o, sin los dos, lo manda
  * la dueña a mano y aprobar sólo lo anota. Si el presupuesto venció, primero se renueva. Nunca lanza por una
- * propuesta ya resuelta: lo dice.
+ * propuesta ya resuelta: lo dice. Una consulta sin dueña la resuelve la responsable del agente; si
+ * mientras tanto alguien la tomó, la propuesta ya no vale (no sale nada).
  */
 
 export const MAX_CORRECCIONES_SEGUIMIENTO = 5;
@@ -66,6 +67,10 @@ export const TEXTOS_SEGUIMIENTO = {
   correoApagado: "El correo automático está apagado: copiá el mensaje y mandalo por otro lado.",
   /** Se suma a la respuesta cuando no sale solo y el presupuesto se renovó. */
   quedoRenovado: "El presupuesto quedó renovado 15 días.",
+  /** Consulta sin dueña que alguien tomó antes de resolver la propuesta. */
+  yaTomada: "Ya no hace falta: alguien del equipo ya tomó la consulta. Desde mañana los seguimientos le llegan a ella.",
+  /** La nota del chat al mandar el seguimiento de una consulta sin dueña (el bot no se pausa). */
+  notaSinDuena: (enviadoPor: string) => `Seguimiento enviado por ${enviadoPor} (consulta sin dueña: sigue disponible para tomar)`,
 } as const;
 
 export type AccionSeguimiento = "APROBAR" | "CORREGIR" | "DESCARTAR" | "POSPONER" | "PERDIDA";
@@ -96,10 +101,17 @@ export async function resolverSeguimiento(
   deps: DepsResolverSeguimiento = {},
 ): Promise<ResultadoResolverSeguimiento> {
   const ahora = (deps.ahora ?? (() => new Date()))();
-  const f = await prisma.fotofficeSeguimiento.findUnique({ where: { id }, select: { workspaceId: true, duenaUserId: true, paso: true, estado: true, venceEn: true } });
+  const f = await prisma.fotofficeSeguimiento.findUnique({
+    where: { id },
+    select: { workspaceId: true, consultaLeadId: true, duenaUserId: true, paso: true, estado: true, venceEn: true },
+  });
   if (!f) return no(TEXTOS_SEGUIMIENTO.noExiste);
   if (f.estado !== "PENDIENTE") return no(TEXTO_YA_RESUELTA);
-  if (!(await puedeResolver(f.workspaceId, f.duenaUserId, d.userId, estaVencida(f.venceEn, ahora)))) return no(TEXTOS_SEGUIMIENTO.noEsTuya);
+  const quien = await quienTieneLaConsulta(f.workspaceId, f.consultaLeadId, f.duenaUserId);
+  const deLaResponsable = quien.sinDuena || quien.tomada;
+  if (!(await puedeResolver(f.workspaceId, f.duenaUserId, d.userId, estaVencida(f.venceEn, ahora), deLaResponsable))) return no(TEXTOS_SEGUIMIENTO.noEsTuya);
+  // Alguien la tomó mientras tanto: esta propuesta ya no vale (la dueña nueva recibe las suyas).
+  if (quien.tomada) return yaTomada(id, ahora);
   const resuelta = { resueltaEn: ahora, resueltaPor: d.userId };
 
   switch (accion) {
@@ -124,10 +136,13 @@ export async function resolverSeguimiento(
 /**
  * La dueña (mientras siga pudiendo serlo: del equipo y con permiso), el dueño o un administrador del
  * espacio, Daniel desde su Telegram (`null`) y, si ya está vencida, el respaldo de «Mi día» (que la ve en su pantalla).
+ * Si la consulta no tiene dueña (`sinDuena`), en vez de la dueña resuelve la responsable vigente del agente.
  */
-async function puedeResolver(workspaceId: string, duenaUserId: number, userId: number | null, vencida: boolean): Promise<boolean> {
+async function puedeResolver(workspaceId: string, duenaUserId: number, userId: number | null, vencida: boolean, sinDuena: boolean): Promise<boolean> {
   if (userId === null) return true;
-  if (userId === duenaUserId && (await puedeSerDuena(workspaceId, userId))) return true;
+  if (sinDuena) {
+    if (userId === (await responsableVigente(workspaceId, "SEGUIMIENTO"))) return true;
+  } else if (userId === duenaUserId && (await puedeSerDuena(workspaceId, userId))) return true;
   if (vencida) {
     const ajustes = await prisma.fotofficeMiDiaAjustes.findUnique({ where: { workspaceId }, select: { respaldoUserId: true } });
     if (ajustes?.respaldoUserId === userId) return true;
@@ -135,6 +150,12 @@ async function puedeResolver(workspaceId: string, duenaUserId: number, userId: n
   const m = await prisma.workspaceMembership.findFirst({ where: { workspaceId, userId }, select: { role: true } });
   const rol = normalizarRol(m?.role);
   return rol === "OWNER" || rol === "ADMIN";
+}
+
+/** La consulta sin dueña ya la tomó alguien: la propuesta se cierra sin mandar nada. */
+async function yaTomada(id: string, ahora: Date): Promise<ResultadoResolverSeguimiento> {
+  const r = await cerrarFila(id, "YA_NO_HACE_FALTA", { resueltaEn: ahora, resueltaPor: null }, TEXTOS_SEGUIMIENTO.yaTomada);
+  return r.ok ? no(TEXTOS_SEGUIMIENTO.yaTomada) : r;
 }
 
 /** PENDIENTE → `estado`. Si no se pudo, ya la resolvió otra persona. */
@@ -235,7 +256,8 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
   const { id, workspaceId } = fila;
   if (fila.paso === 3) return no(TEXTOS_SEGUIMIENTO.pasoSinEnvio);
 
-  // 1. Lo de hoy: si la consulta ya no está abierta (o se señó) o el cliente contestó, no sale nada.
+  // 1. Lo de hoy: si la consulta ya no está abierta (o se señó), alguien la tomó o el cliente contestó, no sale nada.
+  if (vigente.tomada) return yaTomada(id, ahora);
   if (!vigente.abierta || vigente.senada) return cerrarFila(id, "YA_NO_HACE_FALTA", { resueltaEn: ahora, resueltaPor: null }, TEXTOS_SEGUIMIENTO.yaNoAbierta);
   if (vigente.respondio) {
     return cerrarFila(id, "YA_NO_HACE_FALTA", { resueltaEn: ahora, resueltaPor: null }, TEXTOS_SEGUIMIENTO.yaContesto.replace("<nombre>", ctx.datos.nombre));
@@ -291,7 +313,7 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
     const salida = await (deps.enviarTexto ?? enviarAvisoPorWhatsapp)(workspaceId, waId!, textoParaEnviar(fila.texto, ctx.urlPresupuesto), { autor: "Seguimiento" });
     if (salida === "ENVIADO") {
       await anotarVia(id, "TEXTO");
-      await despuesDelEnvio(workspaceId, waId!, fila.duenaUserId, nombre);
+      await despuesDelEnvio(workspaceId, waId!, fila.duenaUserId, nombre, ctx.sinDuena);
       return listo(TEXTOS_SEGUIMIENTO.enviado);
     }
     if (salida !== "VENTANA_CERRADA") {
@@ -313,7 +335,7 @@ async function aprobar(ctx: Contexto, userId: number | null, deps: DepsResolverS
     return no(TEXTOS_SEGUIMIENTO.fallo);
   }
   await anotarVia(id, "PLANTILLA");
-  await despuesDelEnvio(workspaceId, waId!, fila.duenaUserId, nombre);
+  await despuesDelEnvio(workspaceId, waId!, fila.duenaUserId, nombre, ctx.sinDuena);
   return listo(TEXTOS_SEGUIMIENTO.enviadoPlantilla);
 }
 
@@ -428,11 +450,17 @@ async function guardarPlantillaEnElChat(
  * Después de un envío por WhatsApp que salió: el plazo de 24 h de la dueña se apaga (ya le
  * escribió) y, si el chat lo atiende el bot, se pausa las horas de la conexión con la nota de quién
  * lo mandó (si ya lo atiende una persona, sólo queda la nota). Si falla, el envío igual cuenta.
+ * Consulta sin dueña: sólo la nota. El bot no se pausa, así el chat sigue en Disponibles y, si el
+ * cliente contesta, lo atiende el bot hasta que alguien lo tome.
  */
-async function despuesDelEnvio(workspaceId: string, waId: string, duenaUserId: number, enviadoPor: string): Promise<void> {
+async function despuesDelEnvio(workspaceId: string, waId: string, duenaUserId: number, enviadoPor: string, sinDuena: boolean): Promise<void> {
   try {
     const chatId = await chatDelCliente(workspaceId, waId);
     if (!chatId) return;
+    if (sinDuena) {
+      await prisma.$transaction((tx) => escribirSistema(tx, workspaceId, chatId, TEXTOS_SEGUIMIENTO.notaSinDuena(enviadoPor), new Date()));
+      return;
+    }
     await apagarPlazoAlEnviar(workspaceId, chatId, duenaUserId);
     await pausarDesdeElSistema(workspaceId, chatId, enviadoPor, "SEGUIMIENTO");
   } catch {

@@ -354,6 +354,56 @@ function circuito(recorrido: boolean) {
   if (recorrido) B.agregar("fotofficeJourney", { id: "j1", workspaceId: WS, subjectType: "CAPTACION", subjectId: "l1", kind: "VENTA", circuitId: "circ", stageId: "e1" });
 }
 
+describe("resolverSeguimiento: consulta sin dueña", () => {
+  /** La consulta sin dueña y la propuesta a nombre de la responsable del agente (Cami). */
+  function sinDuena(d: Record<string, unknown> = {}) {
+    consulta();
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: dia("2026-12-20"), respaldoUserId: DUENO, agentesEncendido: true });
+    B.agregar("fotofficeAgenteResponsable", { id: "r-seg", workspaceId: WS, agente: "SEGUIMIENTO", userId: OTRA, plazoHoras: null });
+    seguimiento({ duenaUserId: OTRA, ...d });
+  }
+
+  it("la responsable aprueba: sale la plantilla con el nombre del cliente, la consulta sigue sin dueña y el chat sigue disponible", async () => {
+    sinDuena({ texto: "" });
+    chat(30, { motivoPase: "EVENTO" });
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: OTRA }, deps())).toEqual({ ok: true, texto: TEXTOS_SEGUIMIENTO.enviadoPlantilla });
+    expect(enviarPlantillaFalsa.mock.calls[0]![2]).toMatchObject({ nombre: "seguimiento_cotizacion", cuerpo: ["Laura", "tus 15"] });
+    expect(fila()).toMatchObject({ estado: "ENVIADA", via: "PLANTILLA", resueltaPor: OTRA });
+    expect(B.datos.fotofficeConsulta[0]!.vendedoraUserId).toBeNull();
+    // El bot no se pausa: el chat sigue en Disponibles para quien lo quiera tomar.
+    expect(B.datos.fotofficeWaChat[0]).toMatchObject({ estado: "BOT", motivoPase: "EVENTO" });
+    expect(B.datos.fotofficeWaChat[0]!.asignadoUserId ?? null).toBeNull();
+    expect(B.datos.fotofficeWaChat[0]!.botPausadoHasta ?? null).toBeNull();
+    expect(B.datos.fotofficeWaMensaje.filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual([TEXTOS_SEGUIMIENTO.notaSinDuena("Cami")]);
+  });
+
+  it("otra vendedora que no es la responsable no puede; el dueño del espacio sí", async () => {
+    sinDuena();
+    chat(2);
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: DUENA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.noEsTuya });
+    sinEnvios();
+    expect(await resolverSeguimiento("s1", "APROBAR", { userId: DUENO }, deps())).toMatchObject({ ok: true });
+  });
+
+  it.each(["APROBAR", "DESCARTAR"] as const)("si alguien ya la tomó (%s): ya no hace falta y no sale nada", async (accion) => {
+    sinDuena();
+    chat(2);
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = DUENA;
+    expect(await resolverSeguimiento("s1", accion, { userId: OTRA }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.yaTomada });
+    expect(fila()).toMatchObject({ estado: "YA_NO_HACE_FALTA" });
+    sinEnvios();
+  });
+
+  it("paso 3 con una venta tomada en la Bandeja: posponer o marcar perdida ya no hace falta", async () => {
+    sinDuena({ paso: 3, texto: "" });
+    chat(2, { estado: "HUMANO", asignadoUserId: DUENA, vendedorUserId: DUENA, tomadoEn: AHORA });
+    expect(await resolverSeguimiento("s1", "PERDIDA", { userId: OTRA, motivoId: "m1" }, deps())).toEqual({ ok: false, texto: TEXTOS_SEGUIMIENTO.yaTomada });
+    expect(fila()).toMatchObject({ estado: "YA_NO_HACE_FALTA" });
+    expect(B.datos.serviceSalesLead[0]).toMatchObject({ status: "QUOTED" });
+  });
+});
+
 describe("resolverSeguimiento: paso 3, descartar", () => {
   it("posponer el paso 3", async () => {
     consulta();
