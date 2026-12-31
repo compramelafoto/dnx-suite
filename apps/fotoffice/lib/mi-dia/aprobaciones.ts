@@ -6,7 +6,7 @@ import { montoCobranza } from "../agentes/cobranzas/mensaje";
 import { contextoDeCobranza } from "../agentes/cobranzas/preparar";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { leerResponsables } from "../agentes/responsables";
-import { botonAprobar } from "../agentes/seguimiento/mensaje";
+import { botonAprobar, CONSULTA_SIN_DUENA } from "../agentes/seguimiento/mensaje";
 import { contextoDeSeguimiento } from "../agentes/seguimiento/preparar";
 import { lineasDelModelo } from "../agentes/vendedor/mensajes";
 import { ROTULO_GRUPO, type Grupo } from "../agentes/vendedor/tipos";
@@ -220,7 +220,9 @@ async function itemDeSeguimiento(id: string, creadaEn: Date, ahora: Date, motivo
     tipo: "SEGUIMIENTO",
     id: fila.id,
     paso: fila.paso,
-    titulo: fila.paso === 3 ? `¿Damos por perdida la consulta de ${datos.nombre}?` : `Seguimiento a ${datos.nombre} (paso ${fila.paso})`,
+    titulo: `${ctx.sinDuena ? `${CONSULTA_SIN_DUENA} · ` : ""}${
+      fila.paso === 3 ? `¿Damos por perdida la consulta de ${datos.nombre}?` : `Seguimiento a ${datos.nombre} (paso ${fila.paso})`
+    }`,
     detalle,
     contenido: datos.contenido || null,
     enlace: null,

@@ -63,12 +63,22 @@ export async function duenaDe(db: Tx | typeof prisma, workspaceId: string, leadI
  * sin pedido, sin aceptar y sin rechazar pasan a ella como vendedora (`ownerUserId` no se toca),
  * los chats de WhatsApp del cliente sólo ganan la vendedora (no cambian de estado: el bot sigue
  * atendiendo). Un chat con toma activa (`tomadoEn`) no se toca, ni se les escribe `null`. Las
- * propuestas de seguimiento pendientes pasan a la dueña nueva, o vencen si queda sin dueña.
+ * propuestas de seguimiento pendientes pasan a la dueña nueva, o vencen si queda sin dueña. Si la
+ * consulta NO tenía dueña, sus pendientes eran «sin dueña» (las aprueba la responsable del agente):
+ * al tomarla alguien ya no hacen falta, y la dueña nueva recibe las suyas desde la corrida siguiente.
+ * `antes`: la dueña que tenía, si quien llama ya escribió la nueva (por omisión se lee acá).
  * No valida permisos: eso lo hace quien llama. Devuelve cuántos presupuestos cambió.
  */
-export async function ponerDuenaEn(tx: Tx, workspaceId: string, leadId: string, userId: number | null): Promise<{ presupuestos: number }> {
+export async function ponerDuenaEn(
+  tx: Tx,
+  workspaceId: string,
+  leadId: string,
+  userId: number | null,
+  opciones: { antes?: number | null } = {},
+): Promise<{ presupuestos: number }> {
   const consulta = await tx.fotofficeConsulta.findFirst({ where: { workspaceId, leadId }, select: { clientId: true } });
   if (!consulta) return { presupuestos: 0 };
+  const antes = opciones.antes !== undefined ? opciones.antes : await duenaDe(tx, workspaceId, leadId);
   await tx.fotofficeConsulta.updateMany({ where: { workspaceId, leadId }, data: { vendedoraUserId: userId } });
 
   const abiertos = { workspaceId, consultaLeadId: leadId, status: { notIn: ["ACEPTADO", "RECHAZADO"] } };
@@ -90,7 +100,12 @@ export async function ponerDuenaEn(tx: Tx, workspaceId: string, leadId: string, 
 
   await tx.fotofficeSeguimiento.updateMany({
     where: { workspaceId, consultaLeadId: leadId, estado: "PENDIENTE" },
-    data: userId === null ? { estado: "VENCIDA", resueltaEn: new Date() } : { duenaUserId: userId },
+    data:
+      userId === null
+        ? { estado: "VENCIDA", resueltaEn: new Date() }
+        : antes === null
+          ? { estado: "YA_NO_HACE_FALTA", resueltaEn: new Date() }
+          : { duenaUserId: userId },
   });
   return { presupuestos };
 }

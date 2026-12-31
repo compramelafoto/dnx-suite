@@ -16,6 +16,8 @@ import { bloquearConsulta, duenaDe, MENSAJES_DUENA, nombreDePersona, ponerDuenaE
  */
 
 export const DIAS_DISPONIBLES = 90;
+/** Días sin que nadie la tome para que el agente de Seguimiento la siga igual (sin dueña: no se reparte). */
+export const DIAS_SIN_TOMAR = 2;
 
 export type ConsultaDisponible = {
   leadId: string;
@@ -26,6 +28,8 @@ export type ConsultaDisponible = {
   creadaEn: string;
   presupuesto: { estado: string; vencido: boolean } | null;
   tieneChat: boolean;
+  /** El cliente escribió después del último seguimiento enviado: va primero, con la marca «Respondió». */
+  respondio: boolean;
 };
 
 type Ctx = { workspaceId: string; userId: number };
@@ -82,6 +86,48 @@ export async function contarDisponibles(workspaceId: string, ahora: Date): Promi
   return (await sinDuena(workspaceId, ahora)).length;
 }
 
+/**
+ * Las disponibles creadas hace `DIAS_SIN_TOMAR` días o más: el agente de Seguimiento les propone el
+ * seguimiento igual (lo aprueba su responsable) para que ninguna quede muerta. Siguen sin dueña.
+ */
+export async function sinTomarParaSeguir(workspaceId: string, ahora: Date): Promise<string[]> {
+  const hasta = ahora.getTime() - DIAS_SIN_TOMAR * 86_400_000;
+  return (await sinDuena(workspaceId, ahora)).filter((c) => c.createdAt.getTime() <= hasta).map((c) => c.leadId);
+}
+
+/**
+ * Las consultas cuyo cliente escribió por WhatsApp después del último seguimiento enviado. Se mira
+ * el mensaje y no la nota del sistema: vale aunque el pase no haya corrido (agente apagado en ese
+ * momento, falla) y no depende de un texto.
+ */
+async function respondieron(workspaceId: string, filas: { leadId: string; clientId: string }[], chats: { id: string; clientId: string | null }[]): Promise<Set<string>> {
+  const enviados = await prisma.fotofficeSeguimiento.findMany({
+    where: { workspaceId, consultaLeadId: { in: filas.map((f) => f.leadId) }, estado: "ENVIADA" },
+    select: { consultaLeadId: true, resueltaEn: true },
+  });
+  const ultimo = new Map<string, Date>();
+  for (const s of enviados) {
+    if (!s.resueltaEn) continue;
+    const antes = ultimo.get(s.consultaLeadId);
+    if (!antes || s.resueltaEn > antes) ultimo.set(s.consultaLeadId, s.resueltaEn);
+  }
+  const conSeguimiento = filas.filter((f) => ultimo.has(f.leadId));
+  if (conSeguimiento.length === 0) return new Set();
+  const desde = new Date(Math.min(...conSeguimiento.map((f) => ultimo.get(f.leadId)!.getTime())));
+  const chatIds = chats.filter((c) => conSeguimiento.some((f) => f.clientId === c.clientId)).map((c) => c.id);
+  if (chatIds.length === 0) return new Set();
+  const entrantes = await prisma.fotofficeWaMensaje.findMany({
+    where: { workspaceId, chatId: { in: chatIds }, direccion: "ENTRANTE", createdAt: { gt: desde } },
+    select: { chatId: true, createdAt: true },
+  });
+  const clienteDelChat = new Map(chats.map((c) => [c.id, c.clientId]));
+  return new Set(
+    conSeguimiento
+      .filter((f) => entrantes.some((m) => clienteDelChat.get(m.chatId) === f.clientId && m.createdAt > ultimo.get(f.leadId)!))
+      .map((f) => f.leadId),
+  );
+}
+
 export async function consultasDisponibles(workspaceId: string, ahora: Date): Promise<ConsultaDisponible[]> {
   const filas = await sinDuena(workspaceId, ahora);
   if (filas.length === 0) return [];
@@ -95,7 +141,7 @@ export async function consultasDisponibles(workspaceId: string, ahora: Date): Pr
       orderBy: { createdAt: "desc" },
       select: { consultaLeadId: true, status: true, validUntil: true },
     }),
-    prisma.fotofficeWaChat.findMany({ where: { workspaceId, clientId: { in: clientIds } }, select: { clientId: true } }),
+    prisma.fotofficeWaChat.findMany({ where: { workspaceId, clientId: { in: clientIds } }, select: { id: true, clientId: true } }),
     numeroDe(workspaceId, TIPO_CONSULTA, leadIds),
   ]);
   const nombres = new Map(
@@ -103,7 +149,8 @@ export async function consultasDisponibles(workspaceId: string, ahora: Date): Pr
   );
   const categoria = new Map(categorias.map((c) => [c.id, c.name]));
   const conChat = new Set(chats.map((c) => c.clientId));
-  return filas.map((f) => {
+  const respondio = await respondieron(workspaceId, filas, chats);
+  const lista = filas.map((f): ConsultaDisponible => {
     const p = presupuestos.find((x) => x.consultaLeadId === f.leadId);
     return {
       leadId: f.leadId,
@@ -116,8 +163,11 @@ export async function consultasDisponibles(workspaceId: string, ahora: Date): Pr
         ? { estado: p.status, vencido: (p.status === "ENVIADO" || p.status === "VISTO") && vencio(p.validUntil, ahora) }
         : null,
       tieneChat: conChat.has(f.clientId),
+      respondio: respondio.has(f.leadId),
     };
   });
+  // Las que respondieron un seguimiento van primero (el orden de cada grupo queda: la más nueva primero).
+  return [...lista.filter((c) => c.respondio), ...lista.filter((c) => !c.respondio)];
 }
 
 /** La dueña para mostrar en la ficha; null si la consulta no tiene. */
@@ -183,7 +233,8 @@ export async function tomarConsulta(ctx: Ctx, leadId: string): Promise<Resultado
         data: { vendedoraUserId: userId },
       });
       if (r.count === 0) return (await duenaDe(tx, workspaceId, leadId)) ?? 0;
-      await ponerDuenaEn(tx, workspaceId, leadId, userId);
+      // La dueña ya quedó escrita arriba: antes no tenía (sus seguimientos «sin dueña» ya no hacen falta).
+      await ponerDuenaEn(tx, workspaceId, leadId, userId, { antes: null });
 
       const ahora = new Date();
       for (const chat of chats) {

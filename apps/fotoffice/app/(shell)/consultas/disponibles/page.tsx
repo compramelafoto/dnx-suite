@@ -44,6 +44,14 @@ export default async function ConsultasDisponiblesPage() {
                     {c.cliente}
                   </Link>
                   {c.numero ? <span className="ml-2 text-xs tabular-nums text-[var(--fo-muted)]">N° {c.numero}</span> : null}
+                  {c.respondio ? (
+                    <span
+                      className="ml-2 rounded-full bg-[var(--fo-success-soft)] px-2 py-0.5 text-xs font-medium text-[var(--fo-success)]"
+                      title="El cliente contestó el seguimiento: tomala y escribile"
+                    >
+                      Respondió
+                    </span>
+                  ) : null}
                 </p>
                 <p className="text-[var(--fo-muted)]">
                   {c.categoria} · {c.fechaEvento ? fechaDeEvento(new Date(c.fechaEvento)) : "Sin fecha"}

@@ -13,7 +13,7 @@ const P = B.prisma as Record<string, any>;
 
 const { aplicarEventos, clienteDelTelefono } = await import("./registro");
 const { META_APP_ID } = await import("./coexistencia");
-const { notaDeContesto } = await import("../agentes/seguimiento/mensaje");
+const { notaDeContesto, notaDeContestoSinDuena } = await import("../agentes/seguimiento/mensaje");
 
 const AHORA = new Date("2026-10-09T15:00:00.000Z");
 const min = (n: number) => new Date(AHORA.getTime() + n * 60_000);
@@ -827,6 +827,33 @@ describe("aplicarEventos: el cliente contesta un seguimiento", () => {
     } finally {
       B.tablas.fotofficeSeguimiento.findMany = original;
     }
+  });
+
+  it("consulta sin dueña: el chat no pasa a nadie, queda en Disponibles con la nota y lo atiende el bot", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const r = await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(chats()[0].asignadoUserId ?? null).toBeNull();
+    expect(B.datos.fotofficeConsulta[0]!.vendedoraUserId).toBeNull();
+    expect(sistema().map((m) => m.texto)).toEqual([notaDeContestoSinDuena("Lucía Gómez")]);
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+    expect(r.paraTelegram).toEqual([]);
+  });
+
+  it("consulta sin dueña con el bot pausado por el envío: igual vuelve a Disponibles y el bot contesta", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP }, chat: { estado: "HUMANO", botPausadoHasta: min(60) } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const r = await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+  });
+
+  it("consulta sin dueña: sólo el primer mensaje deja la nota", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    await aplicarEventos([entrante(), entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
+    expect(sistema()).toHaveLength(1);
   });
 
   it("un eco (contestó el estudio) no lo pasa a la dueña", async () => {
