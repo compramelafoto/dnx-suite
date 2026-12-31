@@ -49,6 +49,17 @@ test("las vistas nítidas se guardan en otro archivo y se reconocen", () => {
   assert.equal(isCurrentWatermarkVariantKey(keyNueva), true);
 });
 
+test("las vistas con la marca anterior se siguen sirviendo, salvo en Playa (1806)", () => {
+  const anterior = "photo-variants/10/preview_wm_v7-hq-t1.jpg";
+  const actual = previewVariantR2Key(10, "v7-hq");
+  assert.equal(isCurrentWatermarkVariantKey(anterior), true);
+  assert.equal(isCurrentWatermarkVariantKey(anterior, 1949), true);
+  assert.equal(isCurrentWatermarkVariantKey(anterior, 1806), false);
+  assert.equal(isCurrentWatermarkVariantKey(actual, 1806), true);
+  // Las de letras como cuadraditos (sin «t») no se sirven en ninguno
+  assert.equal(isCurrentWatermarkVariantKey("photo-variants/10/preview_wm_v7.jpg", 1949), false);
+});
+
 test("el corte se puede mover con PHOTO_VARIANT_HQ_FROM", () => {
   process.env.PHOTO_VARIANT_HQ_FROM = "2027-01-01T00:00:00-03:00";
   try {

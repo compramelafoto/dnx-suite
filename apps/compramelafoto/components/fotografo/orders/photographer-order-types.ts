@@ -35,6 +35,8 @@ export type PhotographerOrderRow = {
   downloadLinkViewedAt?: string | null;
   _dataProtected?: boolean;
   photographerInstagram?: string | null;
+  /** Nombre de su agencia, si tiene: cambia el mensaje de WhatsApp al comprador. */
+  agencyName?: string | null;
   photographerReceivedAmount?: number;
   clientPaidAmount?: number;
   eventOrganizerSale?: EventOrganizerSaleBreakdown | null;

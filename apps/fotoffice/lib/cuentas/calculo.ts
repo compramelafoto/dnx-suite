@@ -31,6 +31,16 @@ export function efectoDelReparto(baseMinor: number, porcentaje: number, deudaAnt
   return { parteMinor, aPagarMinor: parteMinor, deudaMinor: 0 };
 }
 
+/**
+ * El efecto de un pago del estudio: primero cubre el saldo a pagar; lo que sobra baja la deuda pactada;
+ * si también la supera, el resto queda adelantado (saldo a pagar negativo).
+ */
+export function efectoDelPago(montoMinor: number, antes: Efecto): Efecto {
+  const sobraMinor = Math.max(0, montoMinor - Math.max(0, antes.aPagarMinor));
+  const aDeudaMinor = Math.min(sobraMinor, Math.max(0, antes.deudaMinor));
+  return { aPagarMinor: aDeudaMinor - montoMinor, deudaMinor: aDeudaMinor === 0 ? 0 : -aDeudaMinor };
+}
+
 export function saldos(movs: readonly Efecto[]): { aPagarMinor: number; deudaMinor: number } {
   let aPagarMinor = 0;
   let deudaMinor = 0;

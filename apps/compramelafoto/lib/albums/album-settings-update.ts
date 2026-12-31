@@ -35,6 +35,7 @@ export type AlbumSettingsPatch = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   hiddenPhotosEnabled?: boolean;
   hiddenSelfieRetentionDays?: number | null;
 };
@@ -104,6 +105,7 @@ export function buildAlbumSettingsUpdateData(
     digitalDiscount5Plus,
     digitalDiscount10Plus,
     digitalDiscount20Plus,
+    digitalDiscount30Plus,
     isPublic,
     hiddenPhotosEnabled,
     hiddenSelfieRetentionDays,
@@ -191,6 +193,12 @@ export function buildAlbumSettingsUpdateData(
           ? parseFloat(String(digitalDiscount20Plus))
           : null;
     }
+    if (digitalDiscount30Plus !== undefined) {
+      data.digitalDiscount30Plus =
+        digitalDiscount30Plus !== null && digitalDiscount30Plus !== ""
+          ? parseFloat(String(digitalDiscount30Plus))
+          : null;
+    }
   }
 
   if (isPublic !== undefined) {
@@ -232,6 +240,7 @@ const ALBUM_SETTINGS_SELECT = {
   digitalDiscount5Plus: true,
   digitalDiscount10Plus: true,
   digitalDiscount20Plus: true,
+  digitalDiscount30Plus: true,
   hiddenPhotosEnabled: true,
   hiddenSelfieRetentionDays: true,
 } as const;

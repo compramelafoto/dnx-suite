@@ -12,6 +12,7 @@ import { cancelarTurno, reprogramarTurno, turnoPorToken, type TurnoDeGestion } f
 import { ocupadoGoogleDeLaVentana } from "@/lib/turnos/horarios";
 import { leerAjustesTurnos, negocioPorSlug, tipoPublicado, type TipoPublicado } from "@/lib/turnos/publico";
 import { lugarDelTurno, reservarTurno } from "@/lib/turnos/reservar";
+import { trabajoDelEnlace } from "@/lib/turnos/trabajo";
 
 /**
  * Acciones públicas de los turnos: reservar, cancelar y reprogramar. No piden sesión: el turno se
@@ -82,12 +83,20 @@ export async function reservarTurnoAction(_prev: EstadoAccionTurno, form: FormDa
   const v = validarDatosDeReserva({ nombre: form.get("nombre"), correo: form.get("correo"), telefono: form.get("telefono"), mensaje: form.get("mensaje") });
   if (!v.ok) return { error: v.error };
 
+  // El enlace del trabajo (sesión de un XV): si vino uno y no vale, no se reserva suelta.
+  const tokenTrabajo = String(form.get("trabajo") ?? "");
+  const trabajo = tokenTrabajo ? await trabajoDelEnlace(negocio.workspaceId, tokenTrabajo) : null;
+  if (tokenTrabajo && !trabajo) return { error: MENSAJES_TURNOS.enlaceDelTrabajo };
+
   const ahora = new Date();
   const ajustes = await leerAjustesTurnos(negocio.workspaceId);
   const google = await ocupadoGoogleDeLaVentana(negocio.workspaceId, ajustes, ahora);
   if (!google.ok) return { error: MENSAJES_TURNOS.sinAgenda };
 
-  const r = await reservarTurno({ workspaceId: negocio.workspaceId, hostUserId: negocio.hostUserId, tipo, ajustes, inicio, datos: v.datos, ocupadoGoogle: google.ocupado, ahora });
+  const r = await reservarTurno({
+    workspaceId: negocio.workspaceId, hostUserId: negocio.hostUserId, tipo, ajustes, inicio, datos: v.datos, ocupadoGoogle: google.ocupado, ahora,
+    proyectoId: trabajo?.proyectoId ?? null,
+  });
   if (!r.ok) return { error: r.error };
 
   const enlace = enlaceDeGestion(negocio.slug, r.token);

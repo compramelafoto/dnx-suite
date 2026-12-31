@@ -1,6 +1,6 @@
 /**
  * Regenera thumb/preview con marca para fotos recientes (pisa variantes existentes).
- * Pensado tras cambiar watermark.png, densidad del SVG o texto central del fotógrafo (PH : …).
+ * Pensado tras cambiar watermark.png, densidad del SVG o texto central del fotógrafo.
  *
  * Uso:
  *   npx tsx scripts/reprocess-photo-watermarks-last-days.ts

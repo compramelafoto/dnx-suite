@@ -4,14 +4,19 @@
  */
 import { diaDeSemana, diaYMinuto, esFechaValida, sumarDias } from "../equipo/fechas";
 
-export type Ancla = "ETAPA" | "EVENTO" | "AL_CREAR" | "HECHO" | "SI_NO_HECHO" | "ANUAL";
+/**
+ * CITA cuenta desde la cita agendada del trabajo (la primera no anulada): sirve cuando el trabajo
+ * tiene su propia fecha, como la sesión previa de un XV, cuyo pedido lleva la fecha de la fiesta.
+ * Sin cita todavía, la tarea espera.
+ */
+export type Ancla = "ETAPA" | "EVENTO" | "AL_CREAR" | "HECHO" | "SI_NO_HECHO" | "ANUAL" | "CITA";
 
 /** Con cuántos días de anticipación aparece una tarea anual. */
 const DIAS_DE_AVISO_ANUAL = 7;
 
 export function fechaAnclada(
   m: { ancla: Ancla; days: number },
-  c: { eventDate: string | null; creadoEn: string; hechoEn: string | null; hoy: string },
+  c: { eventDate: string | null; creadoEn: string; hechoEn: string | null; hoy: string; citaEn?: string | null },
 ): { fecha: string; anio?: number } | null {
   switch (m.ancla) {
     case "ETAPA":
@@ -29,6 +34,8 @@ export function fechaAnclada(
     }
     case "ANUAL":
       return c.eventDate ? aniversarioProximo(c.eventDate, c.hoy) : null;
+    case "CITA":
+      return c.citaEn ? { fecha: sumarDias(c.citaEn, m.days) } : null;
   }
 }
 

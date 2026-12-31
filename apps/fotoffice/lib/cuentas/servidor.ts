@@ -6,7 +6,7 @@ import { cobradoEnteroEl } from "@/lib/comisiones/calculo";
 import { recordCashMovement } from "@/lib/cash/record-movement";
 import { ensureCashCategory } from "@/lib/cash/collection";
 import { candadoCuenta, MODULO_CAJA_CUENTA } from "./efectivo-punto";
-import { baseDelReparto, planDeSincronizacion, saldos, type Anotado, type Esperado } from "./calculo";
+import { baseDelReparto, efectoDelPago, planDeSincronizacion, saldos, type Anotado, type Esperado } from "./calculo";
 import { leerAjustes as leerAjustesConsultas } from "@/lib/consultas/ajustes";
 import { comisionDelPedido, leerOrigenVentaEvento, origenVentaEvento, PREFIJO_VENTA_EVENTO } from "./venta-evento";
 
@@ -94,7 +94,7 @@ export async function leerCuentas(workspaceId: string): Promise<CuentaVista[]> {
       activa: c.activa,
       ...saldos(propios),
       tieneReparto: conReparto.has(c.userId) || propios.some((m) => m.deudaMinor !== 0),
-      ultimoPago: ultimo ? { fecha: ultimo.fecha, montoMinor: -ultimo.aPagarMinor } : null,
+      ultimoPago: ultimo ? { fecha: ultimo.fecha, montoMinor: -(ultimo.aPagarMinor + ultimo.deudaMinor) } : null,
     };
   });
 }
@@ -564,6 +564,20 @@ export async function anularManual(workspaceId: string, movimientoId: string, mo
   });
 }
 
+/**
+ * Lo que un pago o adelanto mueve en la cuenta, con el candado ya tomado. Un pago cubre el saldo a pagar y
+ * lo que sobra baja la deuda pactada; un adelanto es a cuenta de trabajos futuros y no toca la deuda.
+ */
+async function efectoEnLaCuenta(tx: Tx, e: { workspaceId: string; userId: number; tipo: "PAGO" | "ADELANTO"; montoMinor: number }) {
+  if (e.tipo === "ADELANTO") return { aPagarMinor: -e.montoMinor, deudaMinor: 0, aclaracion: "" };
+  const movs = await tx.fotofficeCuentaMovimiento.findMany({
+    where: { workspaceId: e.workspaceId, userId: e.userId },
+    select: { aPagarMinor: true, deudaMinor: true },
+  });
+  const efecto = efectoDelPago(e.montoMinor, saldos(movs));
+  return { ...efecto, aclaracion: efecto.deudaMinor < 0 ? ` · ${pesos(-efecto.deudaMinor)} a cuenta de la deuda pactada` : "" };
+}
+
 /** Pago o adelanto: egreso en la Caja (categoría «Sueldos») y movimiento en la cuenta, juntos. */
 export async function registrarPago(input: {
   workspaceId: string;
@@ -589,15 +603,15 @@ export async function registrarPago(input: {
 
   await prisma.$transaction(async (tx) => {
     await candado(tx, input.workspaceId, input.userId);
+    const { aclaracion, ...efecto } = await efectoEnLaCuenta(tx, input);
     const mov = await tx.fotofficeCuentaMovimiento.create({
       data: {
         workspaceId: input.workspaceId,
         userId: input.userId,
         fecha: ahora,
         tipo: input.tipo,
-        aPagarMinor: -input.montoMinor,
-        deudaMinor: 0,
-        descripcion,
+        ...efecto,
+        descripcion: `${descripcion}${aclaracion}`,
         createdByUserId: input.autorId,
       },
     });
@@ -656,15 +670,15 @@ export async function vincularEgreso(input: {
   if (!elegible) return { ok: false, error: "Ese egreso ya está vinculado, anulado o no es de «Sueldos»." };
   await prisma.$transaction(async (tx) => {
     await candado(tx, input.workspaceId, input.userId);
+    const { aclaracion, ...efecto } = await efectoEnLaCuenta(tx, { ...input, montoMinor: elegible.montoMinor });
     await tx.fotofficeCuentaMovimiento.create({
       data: {
         workspaceId: input.workspaceId,
         userId: input.userId,
         fecha: elegible.fecha,
         tipo: input.tipo,
-        aPagarMinor: -elegible.montoMinor,
-        deudaMinor: 0,
-        descripcion: `${input.tipo === "PAGO" ? "Pago" : "Adelanto"} (egreso de Caja): ${elegible.descripcion}`,
+        ...efecto,
+        descripcion: `${input.tipo === "PAGO" ? "Pago" : "Adelanto"} (egreso de Caja): ${elegible.descripcion}${aclaracion}`,
         cashMovementId: elegible.id,
         createdByUserId: input.autorId,
       },

@@ -315,7 +315,7 @@ export async function pedirModeloNuevoAction(grupo: string): Promise<EstadoAccio
     const r = await proponerModelo(grupo, contactoId);
     refrescarVendedor();
     if (!r.ok) return { ok: false, mensaje: TEXTO_SIN_PROPUESTA[r.motivo] };
-    return { ok: true, mensaje: "Listo: te mandé el modelo por Telegram para que lo apruebes, lo corrijas o lo descartes." };
+    return { ok: true, mensaje: "Modelo listo: le llega a quien lo aprueba, por Telegram o en «Mi día»." };
   } catch (e) {
     console.error("[contactos-dnx][vendedor] pedir modelo", e);
     return { ok: false, mensaje: "No se pudo pedir el modelo. Probá de nuevo en un rato." };

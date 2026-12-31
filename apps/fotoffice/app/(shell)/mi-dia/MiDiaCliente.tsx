@@ -2,12 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import type { ItemMiDia, MiDia } from "@/lib/mi-dia/vista";
-import { conectarTelegram, noAplicaDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { useState, useTransition, type ReactNode } from "react";
+import { INFO_AGENTE } from "@/lib/agentes/catalogo";
+import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
+import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
+import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { FichaLateral } from "./FichaLateral";
 
-// Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro) y las acciones de
-// servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
+// Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
+// y los textos de Cobranzas (puros) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
 
 const MENSAJE_FALLA = "No se pudo guardar el cambio. Probá de nuevo.";
 
@@ -32,17 +35,35 @@ function diaCorto(dia: string): string {
 /** «20/12». */
 const diaYMes = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
 
+const formatoVence = new Intl.DateTimeFormat("es-AR", {
+  timeZone: "America/Argentina/Buenos_Aires",
+  day: "2-digit",
+  month: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** «vence el 23/12 a las 10:00», en hora argentina. */
+function textoVence(item: ItemAprobacion): string {
+  const p = Object.fromEntries(formatoVence.formatToParts(new Date(item.venceEn)).map((x) => [x.type, x.value]));
+  return `${item.vencida ? "venció" : "vence"} el ${p.day}/${p.month} a las ${p.hour}:${p.minute}`;
+}
+
 /**
- * La pantalla «Mi día»: lo atrasado y lo de hoy, con casilla para tildar y «No aplica» en las
+ * La pantalla «Mi día»: lo atrasado, lo que hay para aprobar y lo de hoy, con casilla para tildar y «No aplica» en las
  * tareas que no son obligatorias; lo nuevo, las cuotas para revisar (sólo quien administra), lo
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
  */
-export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string; ventas: string }) {
+export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia; hoy: string; ventas: string; respuestas?: ReactNode }) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
+  // Queda acá porque la tarjeta puede desaparecer (se resolvió, acá o en otro lado) antes de leerlo.
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [abierta, setAbierta] = useState<ItemMiDia | null>(null);
 
   function actuar(item: ItemMiDia, accion: () => Promise<{ ok: true } | { ok: false; error: string }>) {
     setError(null);
@@ -73,6 +94,9 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
   const atrasadas = visibles(datos.grupos.atrasadas);
   const deHoy = visibles(datos.grupos.hoy);
   const semana = datos.grupos.semana;
+  const paraAprobar = datos.paraAprobar;
+  const vencidasParaAprobar = paraAprobar.filter((i) => i.vencida).length;
+  const totalAtrasadas = atrasadas.length + vencidasParaAprobar;
   const porcentaje = datos.totalHoy > 0 ? Math.round((datos.hechasHoy / datos.totalHoy) * 100) : 0;
 
   const fila = (item: ItemMiDia, fecha: string) => (
@@ -83,6 +107,7 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
       deshabilitada={pendiente}
       onTildar={() => actuar(item, () => tildarDesdeMiDia(item.id, true))}
       onNoAplica={() => actuar(item, () => noAplicaDesdeMiDia(item.id))}
+      onAbrir={() => setAbierta(item)}
     />
   );
 
@@ -123,12 +148,59 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
 
       <div className="flex flex-wrap items-start gap-6">
         <div className="min-w-0 flex-[999_1_36rem] space-y-5">
-          {atrasadas.length > 0 ? (
+          {totalAtrasadas > 0 ? (
             <section aria-labelledby="mi-dia-atrasadas" className="overflow-hidden rounded-[var(--fo-radius)] border border-red-200 bg-[var(--fo-surface)]">
               <h2 id="mi-dia-atrasadas" className="bg-red-50 px-4 py-3 text-base font-semibold text-red-800">
-                Atrasadas · {atrasadas.length}
+                Atrasadas · {totalAtrasadas}
               </h2>
               <ul>{atrasadas.map((i) => fila(i, `Venció el ${diaYMes(i.vence)}`))}</ul>
+              {vencidasParaAprobar > 0 ? (
+                <p className="border-t border-[var(--fo-border)] px-4 py-3 text-sm text-[var(--fo-text)]">
+                  <a href="#mi-dia-aprobar" className="text-[var(--fo-accent)] underline">
+                    {vencidasParaAprobar === 1 ? "1 vencida en «Para aprobar»" : `${vencidasParaAprobar} vencidas en «Para aprobar»`}
+                  </a>
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {respuestas}
+
+          {aviso ? (
+            <p role={aviso.ok ? "status" : "alert"} className={`fo-card text-sm text-[var(--fo-text)]${aviso.ok ? "" : " fo-alert-error"}`}>
+              {aviso.texto}
+              {aviso.abrir ? (
+                <>
+                  {" · "}
+                  <a href={aviso.abrir} target="_blank" rel="noopener noreferrer" className="text-[var(--fo-accent)] underline">
+                    Abrir
+                  </a>
+                </>
+              ) : null}
+              {aviso.copiar ? <ParaCopiar texto={aviso.copiar} /> : null}
+            </p>
+          ) : null}
+
+          {datos.avisosCobranzas.length > 0 ? (
+            <section aria-label="Avisos de Cobranzas" className="fo-card space-y-1">
+              {datos.avisosCobranzas.map((a) => (
+                <p key={a} className="text-sm text-[var(--fo-text)]">
+                  💰 {a}
+                </p>
+              ))}
+            </section>
+          ) : null}
+
+          {paraAprobar.length > 0 ? (
+            <section aria-labelledby="mi-dia-aprobar" className="overflow-hidden rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)]">
+              <h2 id="mi-dia-aprobar" className="px-4 py-3 text-base font-semibold text-[var(--fo-text)]">
+                Para aprobar · {paraAprobar.length}
+              </h2>
+              <ul>
+                {paraAprobar.map((i) => (
+                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
+                ))}
+              </ul>
             </section>
           ) : null}
 
@@ -232,7 +304,155 @@ export function MiDiaCliente({ datos, hoy, ventas }: { datos: MiDia; hoy: string
           <Telegram conectado={datos.telegramConectado} />
         </aside>
       </div>
+      {abierta ? (
+        <FichaLateral
+          key={abierta.id}
+          item={abierta}
+          deshabilitada={pendiente}
+          onCerrar={() => setAbierta(null)}
+          onTildar={() => {
+            setAbierta(null);
+            actuar(abierta, () => tildarDesdeMiDia(abierta.id, true));
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Cómo salió lo último que se hizo en «Para aprobar». */
+type Aviso = { ok: boolean; texto: string; abrir?: string; copiar?: string };
+
+/** Un mensaje para mandar por otro lado (un reclamo de cuota a alguien sin WhatsApp), con su botón «Copiar». */
+function ParaCopiar({ texto }: { texto: string }) {
+  const [copiado, setCopiado] = useState(false);
+  return (
+    <span className="mt-2 block space-y-2">
+      <textarea
+        readOnly
+        className="w-full rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+        rows={6}
+        value={texto}
+        aria-label="Mensaje para copiar"
+      />
+      <button
+        type="button"
+        className="fo-btn fo-btn-secondary text-sm"
+        onClick={() => {
+          navigator.clipboard
+            .writeText(texto)
+            .then(() => setCopiado(true))
+            .catch(() => setCopiado(false));
+        }}
+      >
+        {copiado ? "Copiado ✓" : "Copiar"}
+      </button>
+    </span>
+  );
+}
+
+/** Una tarjeta de «Para aprobar». Corregir puede tardar: cada tarjeta espera por su cuenta. */
+function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Aviso | null) => void }) {
+  const router = useRouter();
+  const [pendiente, iniciar] = useTransition();
+  const [corrigiendo, setCorrigiendo] = useState(false);
+  const [pedido, setPedido] = useState("");
+  const esRespuesta = item.tipo === "RESPUESTA";
+  const esCobranza = item.tipo === "COBRANZA";
+  // La plantilla de Meta sale con su texto fijo y el llamado no tiene texto: no se corrigen.
+  const seCorrige = !esCobranza || (item.paso !== 3 && !item.contenido?.startsWith("Plantilla de Meta"));
+  // Sin WhatsApp el reclamo no se envía: se copia, y copiarlo cuenta como aprobarlo.
+  const paraCopiar = esCobranza && item.copiar !== undefined;
+  const textoAprobar = esCobranza
+    ? item.paso === 3 ? "Ya llamé" : paraCopiar ? "Copiar el mensaje" : "Aprobar y enviar"
+    : esRespuesta ? "Enviar" : "Aprobar";
+
+  function aprobar() {
+    // Se copia en el mismo clic (el navegador no deja copiar después de esperar al servidor). Si no
+    // se puede, el mensaje igual aparece arriba con su botón «Copiar».
+    if (paraCopiar) navigator.clipboard?.writeText(item.copiar!).catch(() => undefined);
+    resolver("APROBAR");
+  }
+
+  function resolver(accion: "APROBAR" | "CORREGIR" | "DESCARTAR") {
+    onAviso(null);
+    iniciar(async () => {
+      try {
+        const r = await resolverDesdeMiDia({
+          agente: item.agente,
+          tipo: item.tipo,
+          id: item.id,
+          accion,
+          ...(accion === "CORREGIR" ? { pedido } : {}),
+        });
+        onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir, copiar: r.copiar });
+        if (r.ok) {
+          setCorrigiendo(false);
+          setPedido("");
+        }
+        router.refresh();
+      } catch {
+        onAviso({ ok: false, texto: MENSAJE_FALLA });
+      }
+    });
+  }
+
+  return (
+    <li className="space-y-2 border-t border-[var(--fo-border)] px-4 py-3 text-sm">
+      <p className="text-xs text-[var(--fo-muted)]">{INFO_AGENTE[item.agente].nombre}</p>
+      <p className="font-medium text-[var(--fo-text)]">{item.titulo}</p>
+      {/* En un saludo el detalle es el texto mismo: se muestra una sola vez, abajo. */}
+      {item.detalle && item.detalle !== item.contenido ? <p className="text-[var(--fo-muted)]">{item.detalle}</p> : null}
+      {item.contenido ? (
+        <details open={item.tipo === "SALUDO" || esRespuesta || esCobranza}>
+          <summary className="cursor-pointer text-[var(--fo-accent)]">Ver texto</summary>
+          <p className="mt-1 whitespace-pre-wrap break-words rounded-[var(--fo-radius-sm)] bg-[var(--fo-bg)] p-3 text-[var(--fo-text)]">{item.contenido}</p>
+        </details>
+      ) : null}
+      {item.enlace ? (
+        <p>
+          <Link href={item.enlace} className="text-[var(--fo-accent)] underline">
+            Abrir el borrador
+          </Link>
+        </p>
+      ) : null}
+      {paraCopiar ? <p className="font-medium text-[var(--fo-text)]">{AVISO_SIN_TELEFONO}</p> : null}
+      <p className="text-xs text-[var(--fo-muted)]">
+        {textoVence(item)}
+        {item.vencida ? <span className="ml-2 rounded bg-red-50 px-1.5 py-0.5 font-semibold text-red-800">Vencida</span> : null}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={aprobar}>
+          {textoAprobar}
+        </button>
+        {seCorrige ? (
+          <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} aria-expanded={corrigiendo} onClick={() => setCorrigiendo((v) => !v)}>
+            Corregir
+          </button>
+        ) : null}
+        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
+          {esRespuesta ? "Lo contesto yo" : "Descartar"}
+        </button>
+      </div>
+      {corrigiendo && seCorrige ? (
+        <div className="space-y-2">
+          <textarea
+            className="w-full rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+            rows={3}
+            maxLength={2000}
+            value={pedido}
+            disabled={pendiente}
+            aria-label={`Qué querés cambiar en ${item.titulo}`}
+            placeholder="Qué querés cambiar"
+            onChange={(e) => setPedido(e.target.value)}
+          />
+          <button type="button" className="fo-btn fo-btn-primary text-sm" disabled={pendiente} onClick={() => resolver("CORREGIR")}>
+            Mandar corrección
+          </button>
+        </div>
+      ) : null}
+      {pendiente ? <p className="text-xs text-[var(--fo-muted)]">Un momento… una corrección puede tardar un par de minutos.</p> : null}
+    </li>
   );
 }
 
@@ -293,14 +513,17 @@ function Fila({
   deshabilitada,
   onTildar,
   onNoAplica,
+  onAbrir,
 }: {
   item: ItemMiDia;
   fecha: string;
   deshabilitada: boolean;
   onTildar: () => void;
   onNoAplica: () => void;
+  onAbrir: () => void;
 }) {
   const esTarea = item.tipo === "TAREA";
+  const resumen = resumenDeFicha(item.ficha);
   return (
     <li className="flex flex-wrap items-center gap-3 border-t border-[var(--fo-border)] px-4 py-3 text-sm">
       {esTarea ? (
@@ -315,7 +538,11 @@ function Fila({
       ) : null}
       <div className="min-w-0 flex-[1_1_16rem]">
         <p className="font-medium text-[var(--fo-text)]">
-          {item.enlace ? (
+          {item.ficha ? (
+            <button type="button" className="text-left hover:underline" onClick={onAbrir} aria-haspopup="dialog">
+              {item.titulo}
+            </button>
+          ) : item.enlace ? (
             <Link href={item.enlace} className="hover:underline">
               {item.titulo}
             </Link>
@@ -324,6 +551,7 @@ function Fila({
           )}
           {esTarea && item.obligatoria ? <span className="ml-1 text-xs text-[var(--fo-danger)]">(obligatoria)</span> : null}
         </p>
+        {resumen ? <p className="mt-0.5 text-sm text-[var(--fo-text)]">{resumen}</p> : null}
         {item.detalle ? <p className="mt-0.5 text-xs text-[var(--fo-muted)]">{item.detalle}</p> : null}
       </div>
       {/* El texto de una cuota ya dice cuándo vence. */}

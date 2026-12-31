@@ -11,6 +11,7 @@ import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filt
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import ProtectedAlbumWrapper from "@/components/photo/ProtectedAlbumWrapper";
 import HiddenAlbumVerificationGate from "@/components/photo/HiddenAlbumVerificationGate";
+import { isPrintGiftEnabled } from "@/lib/album-packs/print-gift/print-gift-config";
 import PreventaCanjeFlow from "@/components/canje-externo/PreventaCanjeFlow";
 import type { CanjeExtrasConfig } from "@/components/canje-externo/CanjeExtrasStep";
 import { productsForAlbum } from "@/lib/pricing/album-scoped-products";
@@ -521,6 +522,8 @@ export default async function PreventaCanjePage({
   const grupalDelCurso =
     usaGrupal && !modoPrueba ? await grupalGuardadaDelCurso(album.id, claveCurso, allowed) : null;
 
+  const regaloPorImpresa = await isPrintGiftEnabled(album.id);
+
   return (
     <ProtectedAlbumWrapper albumId={album.id} enableProtection>
       {modoFotografo ? (
@@ -575,6 +578,7 @@ export default async function PreventaCanjePage({
           studentFirstName: designValues["student.firstName"]?.trim() || null,
         }}
         photos={photos.map((p) => ({ ...p, faces: facesById.get(p.id) ?? null }))}
+        reconocidas={visible.recognizedPhotoIds}
         designs={designs}
         designValues={designValues}
         pedirContacto={!modoFotografo && isPlaceholderEmail(order.buyerEmail)}
@@ -583,6 +587,10 @@ export default async function PreventaCanjePage({
         modoFotografo={modoFotografo ? { packOrderId: order.id, mismaFoto: sp.misma === "1" } : undefined}
         grupalDelCurso={grupalDelCurso}
         cursosParaSumar={cursosParaSumarAlListado}
+        // En un álbum con selfie la familia ya se verificó: sus fotos salen de ese permiso.
+        regaloPorImpresa={
+          regaloPorImpresa ? { enabled: true, hasHiddenSelfie: album.hiddenPhotosEnabled && !modoPrueba } : null
+        }
         comprador={{
           nombre: familia ?? "",
           email: isPlaceholderEmail(order.buyerEmail) ? "" : (order.buyerEmail ?? ""),

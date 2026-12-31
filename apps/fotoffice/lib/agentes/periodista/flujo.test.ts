@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const B = await vi.hoisted(async () => {
   const { crearBaseEnMemoria } = await import("../../circuitos/base-en-memoria");
@@ -33,6 +33,7 @@ vi.mock("@/lib/blog/storage", () => ({ uploadBlogImage: async () => ({ ok: false
 process.env.NEXT_PUBLIC_APP_URL = "https://fotoffice.test";
 
 const F = await import("./flujo");
+const { escribirCanal } = await import("../canal-reglas");
 import type { SubirImagen } from "./flujo";
 import type { ClientePeriodista } from "./redactor";
 
@@ -412,6 +413,86 @@ describe("corregirPropuesta", () => {
   });
 });
 
+describe("corregirPropuestaPorId", () => {
+  const reescrita = { titulo: "Una cámara nueva que nombra a la SFPR", bajada: "La marca presentó un modelo con sensor de alta resolución y video 8K.", cuerpo: [parrafo(200, "sfpr"), parrafo(200, "otra")] };
+  const SABI = { token: DESTINO.token, chatId: "900" };
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("la versión nueva va al chat del pedido, se registra, y al mensaje anterior (en su chat) se le sacan los botones", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "nombrá a la SFPR", { ...d, chat: SABI });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => l.cuerpo.chat_id)).toEqual(["900", "900"]);
+    expect(String(api.llamadas[0]!.cuerpo.text)).toContain("Reescribiendo");
+    // El mensaje 701 se mandó al chat 555: ahí se le sacan los botones.
+    expect(api.llamadas.find((l) => l.metodo === "editMessageReplyMarkup")!.cuerpo).toMatchObject({ chat_id: "555", message_id: 701 });
+    expect(B.datos.fotofficeAgenteMensaje).toContainEqual(expect.objectContaining({ agente: "PERIODISTA", refId: id, chatId: "900", messageId: 702, tipo: "PROPUESTA" }));
+    expect((await filas())[0]).toMatchObject({ correcciones: 1, telegramMessageId: "702" });
+  });
+
+  it("si Telegram no acepta la versión nueva, se lo avisa al chat que pidió la corrección", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const base = d.fetch;
+    // Rechaza sólo el mensaje con botones (la versión nueva); los avisos sí salen.
+    const rechazaPropuesta = (async (url: string, init?: RequestInit) =>
+      String(init?.body ?? "").includes("reply_markup") ? new Response(JSON.stringify({ ok: false, description: "Bad Request" }), { status: 400 }) : base(url, init)) as typeof fetch;
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, fetch: rechazaPropuesta, chat: SABI });
+    expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje." });
+    const avisos = api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => [l.cuerpo.chat_id, String(l.cuerpo.text)]);
+    expect(avisos.at(-1)).toEqual(["900", "Guardé la versión nueva en el borrador, pero Telegram no aceptó el mensaje."]);
+  });
+
+  it("sin chat (desde «Mi día») la versión nueva va a quien responde hoy, sin avisos intermedios", async () => {
+    const id = await propuestaCreada();
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", d);
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage")).toHaveLength(1);
+    expect(String(api.llamadas.find((l) => l.metodo === "sendMessage")!.cuerpo.text)).toContain("versión 2");
+  });
+
+  it("corregida por el respaldo desde «Mi día»: la versión va a su chat y el mensaje de la responsable queda sin botones", async () => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    const id = await propuestaCreada();
+    // La responsable tenía la propuesta en su chat (900).
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: id, chatId: "900", messageId: 50, tipo: "PROPUESTA" });
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, destino: async () => ({ token: DESTINO.token, chatId: "333" }) });
+    expect(r.ok).toBe(true);
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage").map((l) => l.cuerpo.chat_id)).toEqual(["333"]);
+    const sinBotones = api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => [l.cuerpo.chat_id, l.cuerpo.message_id]);
+    expect(sinBotones).toEqual([["555", 701], ["900", 50]]);
+  });
+
+  it("corregida desde «Mi día» por alguien sin Telegram: no se manda nada y los mensajes viejos quedan sin botones", async () => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    const id = await propuestaCreada();
+    B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "PERIODISTA", refId: id, chatId: "900", messageId: 50, tipo: "PROPUESTA" });
+    const { d, api } = deps([respuesta(reescrita)]);
+    const r = await F.corregirPropuestaPorId(id, "más corto", { ...d, destino: async () => null });
+    expect(r).toEqual({ ok: true, texto: "Guardé la versión nueva en el borrador." });
+    expect(api.llamadas.filter((l) => l.metodo === "sendMessage")).toEqual([]);
+    const sinBotones = api.llamadas.filter((l) => l.metodo === "editMessageReplyMarkup").map((l) => [l.cuerpo.chat_id, l.cuerpo.message_id]);
+    expect(sinBotones).toEqual([["555", 701], ["900", 50]]);
+  });
+
+  it("lo que no se puede corregir se devuelve, sin mandar nada", async () => {
+    const id = await propuestaCreada();
+    const { d, api, c } = deps([]);
+    expect(await F.corregirPropuestaPorId("no-existe", "hola", { ...d, chat: SABI })).toEqual({ ok: false, texto: "No encontré esa propuesta." });
+    await B.tablas.fotofficeAgentePropuesta.updateMany({ where: {}, data: { correcciones: 5 } });
+    const tope = await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI });
+    expect(tope.ok).toBe(false);
+    expect(tope.texto).toContain("tope");
+    await B.tablas.fotofficeAgentePropuesta.updateMany({ where: {}, data: { estado: "PUBLICADA" } });
+    expect((await F.corregirPropuestaPorId(id, "otra vez", { ...d, chat: SABI })).texto).toBe("Ya estaba resuelta.");
+    expect(c.pedidos).toHaveLength(0);
+    expect(api.llamadas).toHaveLength(0);
+  });
+});
+
 describe("página Agentes", () => {
   it("lista tema, categoría, foto y costo; resume gustos y suma el costo del mes", async () => {
     await propuestaCreada();
@@ -433,5 +514,56 @@ describe("página Agentes", () => {
     expect(mes.corridas).toBe(2);
     expect(mes.costoUsd).toBeGreaterThanOrEqual(2);
     expect(mes.costoUsd).toBeLessThan(2.01);
+  });
+});
+
+describe("con responsable («Mi día»)", () => {
+  const SABI = 7;
+  beforeEach(() => {
+    vi.stubEnv("TELEGRAM_AGENTES_BOT_TOKEN", DESTINO.token);
+    B.agregar("systemSettings", {
+      key: "fotoffice_agentes_telegram",
+      value: escribirCanal({ botId: "1", botUsername: "bot", chatId: DESTINO.chatId, chatNombre: null, linkedAt: null, webhookSecretHash: "a".repeat(64), linkCode: null, linkCodeExpiresAt: null }),
+    });
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, agentesEncendido: true, encendido: true, encendidoDesde: new Date("2026-12-20T00:00:00.000Z"), respaldoUserId: null });
+    B.agregar("workspaceMembership", { userId: SABI, workspaceId: WS });
+    B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "PERIODISTA", userId: SABI, plazoHoras: 24 });
+    return () => vi.unstubAllEnvs();
+  });
+  const conDestinoReal = () => {
+    const x = deps([respuesta(notaDeClaude())]);
+    const { destino: _sinUsar, ...d } = x.d;
+    return { ...x, d };
+  };
+
+  it("manda la propuesta a su chat y la registra como PROPUESTA", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    const { d, api } = conDestinoReal();
+    const r = await F.correrPeriodista({ motivo: "CRON" }, d);
+    expect(r.estado).toBe("CREADA");
+    expect(api.llamadas.map((l) => l.cuerpo.chat_id)).toEqual(["900"]);
+    expect(B.datos.fotofficeAgenteMensaje).toEqual([
+      expect.objectContaining({ workspaceId: WS, agente: "PERIODISTA", refId: r.propuestaId, chatId: "900", messageId: 701, tipo: "PROPUESTA" }),
+    ]);
+  });
+
+  it("si Telegram rechaza el mensaje a su chat, la propuesta no se pierde: queda PENDIENTE para su «Mi día»", async () => {
+    B.agregar("fotofficeTelegramPersona", { workspaceId: WS, userId: SABI, chatId: "900" });
+    const { d } = conDestinoReal();
+    const rechaza = (async () => new Response(JSON.stringify({ ok: false, description: "Forbidden: bot was blocked by the user" }), { status: 403 })) as unknown as typeof fetch;
+    const r = await F.correrPeriodista({ motivo: "CRON" }, { ...d, fetch: rechaza });
+    expect(r.estado).toBe("CREADA");
+    expect(r.mensaje).toContain("«Mi día»");
+    expect(B.datos.fotofficeAgentePropuesta).toEqual([expect.objectContaining({ id: r.propuestaId, estado: "PENDIENTE", telegramMessageId: null })]);
+  });
+
+  it("sin Telegram vinculado no manda nada y la propuesta queda PENDIENTE igual", async () => {
+    const { d, api } = conDestinoReal();
+    const r = await F.correrPeriodista({ motivo: "CRON" }, d);
+    expect(r.estado).toBe("CREADA");
+    expect(r.mensaje).toContain("«Mi día»");
+    expect(api.llamadas).toEqual([]);
+    expect(B.datos.fotofficeAgentePropuesta).toEqual([expect.objectContaining({ id: r.propuestaId, estado: "PENDIENTE", telegramMessageId: null })]);
+    expect(B.datos.fotofficeAgenteMensaje ?? []).toEqual([]);
   });
 });

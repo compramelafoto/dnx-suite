@@ -211,6 +211,9 @@ jobs:
       - name: Pruebas de los frenos de gasto en Amazon
         run: pnpm --filter compramelafoto test:aws-costos
 
+      - name: Pruebas de las visitas del álbum
+        run: pnpm --filter compramelafoto test:visitas-album
+
       - name: Pruebas de la bandeja de correos recibidos
         run: pnpm --filter compramelafoto test:correos-recibidos
 
@@ -324,7 +327,7 @@ jobs:
           exit 1
 
       - name: Pruebas de producción escolar y marca de agua
-        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua
+        run: pnpm --filter compramelafoto test:produccion-escolar && pnpm --filter compramelafoto test:marca-de-agua && pnpm --filter compramelafoto test:pricing-digital
 
       - name: Pruebas del canje (packs del Excel, WhatsApp, pack de prueba)
         run: pnpm --filter compramelafoto test:canje-prueba

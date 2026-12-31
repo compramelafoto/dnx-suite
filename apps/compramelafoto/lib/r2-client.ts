@@ -364,6 +364,19 @@ export async function getSignedUrlForFile(
   return await getSignedUrl(client, command, { expiresIn });
 }
 
+/** Enlace firmado que descarga el archivo con ese nombre, en vez de abrirlo en el navegador. */
+export async function getSignedDownloadUrl(key: string, filename: string, expiresIn = 600): Promise<string> {
+  return getSignedUrl(
+    getS3Client(),
+    new GetObjectCommand({
+      Bucket: getBucketName(),
+      Key: key,
+      ResponseContentDisposition: `attachment; filename="${filename}"`,
+    }),
+    { expiresIn }
+  );
+}
+
 /**
  * Obtiene una URL firmada para subir (PUT) a R2.
  */

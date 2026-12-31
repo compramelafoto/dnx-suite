@@ -8,6 +8,8 @@ import { verificarHorario, ventanaDeBusqueda } from "./disponibilidad";
 import { partirNombre, type DatosDeReserva } from "./formulario";
 import { ocupadoEnAgenda, type TipoPublicado } from "./publico";
 import { generarTokenDeGestion } from "./token";
+import { datosDelTrabajo } from "./trabajo";
+import { entraEnElTope } from "./trabajo-puro";
 
 /**
  * Reserva de un turno sin cobro (etapa 1). En UNA transacción, con un bloqueo por negocio
@@ -16,6 +18,10 @@ import { generarTokenDeGestion } from "./token";
  * red) y viaja como `ocupadoGoogle`.
  *
  * Crea (o reusa por correo/teléfono) el cliente, la cita CONFIRMADA en la Agenda y el turno.
+ *
+ * Con `proyectoId` (el cliente vino por el enlace de su trabajo), la cita queda unida al trabajo y a
+ * su pedido, el trabajo no puede tener ya otra cita activa y el día no puede pasar del tope que dejan
+ * sus tareas «desde la cita» (ver `trabajo-puro.ts`).
  */
 
 export type EntradaReserva = {
@@ -27,6 +33,8 @@ export type EntradaReserva = {
   datos: DatosDeReserva;
   ocupadoGoogle: Interval[];
   ahora: Date;
+  /** El trabajo del enlace de Turnos, si el cliente vino por él. */
+  proyectoId?: string | null;
 };
 
 export type ResultadoReserva = { ok: true; turnoId: string; citaId: string; token: string } | { ok: false; error: string };
@@ -80,6 +88,11 @@ export async function reservarTurno(e: EntradaReserva): Promise<ResultadoReserva
       });
       if (!check.ok) throw new Rechazo(check.reason === "OCUPADO" ? MENSAJES_TURNOS.ocupado : rejectionMessage(check.reason).replace("el espacio", "este turno").replace("este espacio", "este turno"));
 
+      const trabajo = e.proyectoId ? await datosDelTrabajo(tx, e.workspaceId, e.proyectoId) : null;
+      if (e.proyectoId && !trabajo) throw new Rechazo(MENSAJES_TURNOS.enlaceDelTrabajo);
+      if (trabajo?.citaActiva) throw new Rechazo(MENSAJES_TURNOS.sesionYaAgendada);
+      if (trabajo && !entraEnElTope(e.inicio, trabajo.tope)) throw new Rechazo(MENSAJES_TURNOS.fueraDelTope);
+
       const nombre = partirNombre(e.datos.nombre);
       const cliente = await findOrCreateClient(tx, {
         workspaceId: e.workspaceId,
@@ -102,6 +115,8 @@ export async function reservarTurno(e: EntradaReserva): Promise<ResultadoReserva
           notes: notasDeCita(e.datos, e.tipo.modality),
           ownerUserId: e.hostUserId,
           clientId: cliente.id,
+          proyectoId: trabajo?.proyectoId ?? null,
+          pedidoId: trabajo?.pedidoId ?? null,
         },
         select: { id: true },
       });

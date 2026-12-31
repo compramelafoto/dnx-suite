@@ -40,13 +40,15 @@ export async function tryServePregeneratedVariant(params: {
   mode: "thumb" | "preview";
   /** Álbum de los nuevos: una vista guardada con la calidad baja no se sirve, se dibuja nítida. */
   requireHighQuality?: boolean;
+  /** Hay álbumes donde las vistas con la marca anterior se redibujan. */
+  albumId?: number | null;
 }): Promise<NextResponse | null> {
   if (!isServePregeneratedVariantsEnabled()) {
     return null;
   }
   const key = getPregeneratedKeyForMode(params.photo, params.mode);
   // Una vista guardada con la marca vieja (letras como cuadraditos) no se sirve: se dibuja de nuevo.
-  if (!key || !isCurrentWatermarkVariantKey(key)) {
+  if (!key || !isCurrentWatermarkVariantKey(key, params.albumId)) {
     return null;
   }
   if (params.requireHighQuality && !isHighQualityVariantKey(key)) {

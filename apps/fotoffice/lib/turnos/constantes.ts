@@ -81,4 +81,7 @@ export const MENSAJES_TURNOS = {
   noEncontrado: "No encontramos ese turno.",
   sinAgenda: "En este momento no podemos mostrar horarios. Probá más tarde o escribinos.",
   falla: "No pudimos reservar el turno. Probá de nuevo.",
+  enlaceDelTrabajo: "El enlace para agendar tu sesión no es válido. Pedinos uno nuevo.",
+  sesionYaAgendada: "Tu sesión ya está agendada. Para cambiarla usá el enlace del correo de confirmación o escribinos.",
+  fueraDelTope: "Ese día queda muy cerca de tu evento. Elegí uno anterior.",
 } as const;

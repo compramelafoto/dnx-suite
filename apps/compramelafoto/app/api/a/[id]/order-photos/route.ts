@@ -4,6 +4,7 @@ import {
   isLegacyAlbumPrintSalesEnabled,
 } from "@/lib/albums/album-sale-channels";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { resolvePlatformCommissionPercent } from "@/lib/services/commissionService";
 import { getAppConfig } from "@/lib/services/settingsService";
 import { isAlbumOpenByLink } from "@/lib/album-helpers";
@@ -252,6 +253,8 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
   const albumOwnerId = album.user?.id ?? album.userId ?? null;
   const albumDigitalPriceCents = (album as { digitalPhotoPriceCents?: number | null }).digitalPhotoPriceCents;
   const albumHasPrice = albumDigitalPriceCents != null && albumDigitalPriceCents > 0;
+  // Álbum de agencia: el precio lo pone la agencia y vale para las fotos de todo su equipo.
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(albumId)) != null;
 
   /** Datos Event para quote (13C) y auditoría (13B) cuando existe eventId. */
   let collaborativeEventPricing:
@@ -322,7 +325,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     });
     const uploaderPrice = uploaderId ? uploaderDigitalMap.get(uploaderId) ?? null : null;
     // Fotógrafo dueño: precio del álbum. Colaboradores: precio individual de cada uno.
-    const legacyQuotePrice = (uploaderId === albumOwnerId && albumHasPrice)
+    const legacyQuotePrice = ((esAlbumDeAgencia || uploaderId === albumOwnerId) && albumHasPrice)
       ? albumDigitalPriceCents
       : uploaderPrice;
 
@@ -564,6 +567,7 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
     digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+    digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
     allowClientLabSelection: false,
     scanProtectionEnabled:
       (album as { scanProtectionEnabled?: boolean }).scanProtectionEnabled !== false,

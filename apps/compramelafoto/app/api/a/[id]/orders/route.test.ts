@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * Caracterización del checkout de álbum (camino feliz hasta el link de Mercado Pago) y del
@@ -10,6 +10,8 @@ const m = vi.hoisted(() => ({
   photographerLabContact: { findMany: vi.fn() },
   createPreference: vi.fn(),
   registerAuditEvent: vi.fn(),
+  avisar: vi.fn(),
+  porPiloto: vi.fn(),
 }));
 
 // Dueño del álbum sin la etiqueta demo: el checkout sigue por Mercado Pago.
@@ -86,7 +88,14 @@ vi.mock("@/lib/canje-externo/external-voucher", () => ({
 vi.mock("@/lib/canje-externo/complete-prepaid-order", () => ({ completePrepaidAlbumOrder: vi.fn() }));
 vi.mock("@/lib/mercadopago", () => ({ createPreference: m.createPreference }));
 
+vi.mock("@/lib/mercadopago/aviso-compra-sin-cobro", () => ({
+  COMPRA_SIN_COBRO_ERROR: "No se te cobró nada",
+  avisarCompraSinCobro: m.avisar,
+  puedeCobrarPorPiloto: m.porPiloto,
+}));
+
 import { POST } from "./route";
+import { resolveAlbumOrderMercadoPagoCredentials } from "@/lib/mercadopago/resolve-album-order-mp-credentials";
 import { loadExternalVoucherByToken } from "@/lib/canje-externo/external-voucher";
 import { applyPrepaidPrintCredit as aplicarCredito } from "@/lib/canje-externo/prepaid-print-credit";
 import { marcarPedidoDeCarrito } from "@/lib/split-1n-carrito-evento/pedido-interno";
@@ -239,5 +248,57 @@ describe("POST /api/a/[id]/orders · punto de retiro", () => {
     expect(m.order.create).toHaveBeenCalledTimes(1);
     expect(m.photographerLabContact.findMany).not.toHaveBeenCalled();
     expect(guardado()).toBeUndefined();
+  });
+});
+
+describe("POST /api/a/[id]/orders · nadie puede cobrar", () => {
+  const sinCobrador = (code = "MP_NOT_CONNECTED") =>
+    vi.mocked(resolveAlbumOrderMercadoPagoCredentials).mockResolvedValue({
+      ok: false, error: "Conectá Mercado Pago", code, automaticCheckoutBlocked: true,
+    });
+  const conCobrador = {
+    ok: true, accessToken: "tok", collectorType: "PHOTOGRAPHER", collectorUserId: 3,
+  } as Awaited<ReturnType<typeof resolveAlbumOrderMercadoPagoCredentials>>;
+
+  beforeEach(() => {
+    m.avisar.mockReset().mockResolvedValue(undefined);
+    m.porPiloto.mockReset().mockResolvedValue(false);
+    sinCobrador();
+  });
+  afterEach(() => {
+    vi.mocked(resolveAlbumOrderMercadoPagoCredentials).mockResolvedValue(conCobrador);
+  });
+
+  it("no crea el pedido, se lo explica al comprador y avisa al vendedor", async () => {
+    const res = await pedir();
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "No se te cobró nada", code: "MP_NOT_CONNECTED" });
+    expect(m.order.create).not.toHaveBeenCalled();
+    expect(m.avisar).toHaveBeenCalledWith({
+      albumId: 7, photographerUserId: 3, eventId: null, code: "MP_NOT_CONNECTED",
+      buyer: { email: "juan@example.com", name: "Juan", phone: "3415551234" },
+    });
+  });
+
+  it("si cobra por el piloto, el pedido se crea", async () => {
+    m.porPiloto.mockResolvedValue(true);
+    await pedir();
+    expect(m.order.create).toHaveBeenCalledTimes(1);
+    expect(m.avisar).not.toHaveBeenCalled();
+  });
+
+  it("el carrito de evento sigue: cobra en su propia página", async () => {
+    const res = await pedir(undefined, {}, true);
+    expect(res.status).toBe(201);
+    expect(m.order.create).toHaveBeenCalledTimes(1);
+    expect(m.avisar).not.toHaveBeenCalled();
+  });
+
+  it("falta el Mercado Pago del organizador: frena también el carrito", async () => {
+    sinCobrador("ORGANIZER_MP_NOT_CONNECTED");
+    const res = await pedir(undefined, {}, true);
+    expect(res.status).toBe(409);
+    expect(m.order.create).not.toHaveBeenCalled();
+    expect(m.avisar).toHaveBeenCalledTimes(1);
   });
 });

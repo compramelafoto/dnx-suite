@@ -1,5 +1,6 @@
 "use client";
 
+import { getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
 import { readCanjeToken } from "@/lib/canje-externo/canje-token-storage";
@@ -9,6 +10,7 @@ import OrderItem from "@/components/order/OrderItem";
 import Button from "@/components/ui/Button";
 import Card from "@/components/ui/Card";
 import PrintGiftCard from "@/components/checkout/PrintGiftCard";
+import { PRINT_GIFT_SELFIE_PENDING_MESSAGE } from "@/lib/album-packs/print-gift/print-gift-rules";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import PhotographerHeader from "@/components/photographer/PhotographerHeader";
@@ -89,6 +91,7 @@ type AlbumPricing = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   allowClientLabSelection?: boolean | null;
   scanProtectionEnabled?: boolean | null;
   extensionPricingActive?: boolean;
@@ -176,17 +179,6 @@ function getDiscountPercent(size: string, sizeQty: number, pricing: LabPricing):
   if (globalDiscounts.length > 0) {
     return pickDiscountFromThresholds(sizeQty, globalDiscounts.map((d) => ({ minQty: d.minQty, discountPercent: d.discountPercent })));
   }
-  return 0;
-}
-
-function getDigitalBulkDiscountPercent(qty: number, albumPricing: AlbumPricing | null): number {
-  if (!albumPricing || qty <= 0) return 0;
-  const d20 = Number(albumPricing.digitalDiscount20Plus ?? 0);
-  const d10 = Number(albumPricing.digitalDiscount10Plus ?? 0);
-  const d5 = Number(albumPricing.digitalDiscount5Plus ?? 0);
-  if (qty >= 20 && Number.isFinite(d20) && d20 > 0) return Math.min(100, Math.max(0, d20));
-  if (qty >= 10 && Number.isFinite(d10) && d10 > 0) return Math.min(100, Math.max(0, d10));
-  if (qty >= 5 && Number.isFinite(d5) && d5 > 0) return Math.min(100, Math.max(0, d5));
   return 0;
 }
 
@@ -315,6 +307,7 @@ export default function ComprarClient() {
   const redeemMode = preventaPackOrderIdParam != null || preventaPackTokenParam != null;
   /** Selfie del regalo «todas las fotos donde aparece» subida al canjear (si el álbum lo tiene). */
   const [redeemGiftFaceKey, setRedeemGiftFaceKey] = useState<string | null>(null);
+  const [redeemGiftPending, setRedeemGiftPending] = useState(false);
 
   /** Galería en modo canje: ahí se eligen las fotos del pack. */
   const albumGalleryHref = useMemo(() => {
@@ -449,6 +442,23 @@ export default function ComprarClient() {
       return pricingByUploader[item.uploaderId];
     }
     return labPricing;
+  }
+
+  /**
+   * Una impresa siempre lleva su producto: sin él quedaba el «Brillo» inicial, aunque el
+   * fotógrafo sólo venda mate (pasaba si los productos cargaban antes que las fotos).
+   */
+  function conProductoPorDefecto(item: Item): Item {
+    if ((item.tipo || "digital") !== "impresa" || item.productName) return item;
+    const pick = pickDefaultProduct(item.size, getPricingForItem(item).products ?? labProducts);
+    if (!pick) return item;
+    return {
+      ...item,
+      productId: pick.id,
+      productName: normalizeProductName(pick.name),
+      ...(pick.size ? { size: pick.size } : {}),
+      ...(pick.acabado ? { finish: pick.acabado.toUpperCase() as Finish } : {}),
+    };
   }
 
   function getItemBasePrice(item: Item) {
@@ -1204,7 +1214,7 @@ export default function ComprarClient() {
           };
         });
         if (merged.length > 0) {
-          setItems(merged);
+          setItems(merged.map(conProductoPorDefecto));
           return;
         }
       } catch {}
@@ -1247,7 +1257,7 @@ export default function ComprarClient() {
         sellPrint: sp,
       };
     });
-    setItems(newItems);
+    setItems(newItems.map(conProductoPorDefecto));
   }, [photos, albumId, pricingLoaded, labPricing.basePrices, albumPricing]);
 
   // Guardar items en sessionStorage cuando cambien
@@ -1512,6 +1522,10 @@ export default function ComprarClient() {
 
   async function handleRedeemPack() {
     if (!redeemMode || (!preventaPackOrderIdParam && !preventaPackTokenParam) || !redeemPackMeta) {
+      return;
+    }
+    if (redeemGiftPending) {
+      setError(PRINT_GIFT_SELFIE_PENDING_MESSAGE);
       return;
     }
     setRedeemSubmitting(true);
@@ -1970,6 +1984,8 @@ export default function ComprarClient() {
               hasPrint={redeemPackMeta.snapshotBenefits.some((b) => b.kind === "PHYSICAL")}
               disabled={redeemSubmitting}
               onFaceKeyChange={setRedeemGiftFaceKey}
+              canje
+              onPendingChange={setRedeemGiftPending}
             />
           ) : null}
 

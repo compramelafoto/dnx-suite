@@ -26,6 +26,8 @@ export async function completePreventaRedemption(
       items: { select: { productType: true } },
       // Fotos de regalo del canje (p. ej. «con cualquier impresa, todas las fotos donde aparece»).
       _count: { select: { addedPhotos: true } },
+      // Subió la selfie: las fotos de regalo las suma el cron, pero el link ya existe.
+      growingPackFace: { select: { id: true } },
     },
   });
   if (!order) return { downloadUrl: null };
@@ -66,7 +68,9 @@ export async function completePreventaRedemption(
   }
 
   const tieneDigitales =
-    order.items.some((i) => i.productType === "DIGITAL") || order._count.addedPhotos > 0;
+    order.items.some((i) => i.productType === "DIGITAL") ||
+    order._count.addedPhotos > 0 ||
+    order.growingPackFace != null;
   if (!tieneDigitales) return { downloadUrl: null };
   const accessToken = await getOrderDownloadCenterAccessToken(redemptionOrderId);
   if (!accessToken) return { downloadUrl: null };

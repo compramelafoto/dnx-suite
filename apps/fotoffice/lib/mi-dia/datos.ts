@@ -1,20 +1,24 @@
 import "server-only";
 import { prisma } from "@repo/db";
+import { responsableVigente } from "../agentes/canal";
+import { avisosDeCobranzas } from "../agentes/cobranzas/preparar";
 import { contarDisponibles } from "../bandeja/lecturas";
 import { rangoDelMes, resumirVentas } from "../bandeja/ventas/mis-ventas";
 import { pedidosVendidos } from "../bandeja/ventas/mis-ventas-servidor";
 import { adaptadorDe, type NombreDeSujeto } from "../circuitos/sujetos";
 import { leerAjustes as leerAjustesConsultas } from "../consultas/ajustes";
 import { diaYMinuto, medianocheArgentina, sumarDias } from "../equipo/fechas";
-import { nombreParaSaludo } from "../equipo/ficha";
 import { resumenDePlan } from "../pedidos/estado";
 import { nombreDeContacto } from "../pedidos/nombre-contacto";
 import { fechaDeBase, fechaParaBase, pesosDeBase, planesDe } from "../pedidos/plan";
 import { SALIDAS } from "../circuitos/constantes";
 import { suspendidosEntre } from "../proyectos/proyectos";
+import { aprobacionesDe, type QuienAprueba } from "./aprobaciones";
 import { estaEncendido } from "./encendido";
+import { fichasDeSujetos } from "./fichas";
+import { nombreDe } from "./nombre";
 import { responsableDeCuota } from "./roles";
-import { agrupar, DIAS_DE_GRACIA_CUOTA, textoCuota, type ItemMiDia, type MiDia } from "./vista";
+import { agrupar, DIAS_DE_GRACIA_CUOTA, textoCuota, type FichaTarea, type ItemMiDia, type MiDia } from "./vista";
 
 /**
  * Junta lo que la pantalla «Mi día» le muestra a una persona: sus tareas, las cuotas que le toca
@@ -41,13 +45,13 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
   ]);
   if (!estaEncendido(ajustes)) {
     return {
-      encendido: false, nombre, grupos: agrupar([], hoy), hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
+      encendido: false, nombre, grupos: agrupar([], hoy), paraAprobar: [], avisosCobranzas: [], hechasHoy: 0, totalHoy: 0, disponibles: 0, ventasMes: null,
       cuotasParaRevisar: null, telegramConectado: false,
     };
   }
   const encendidoDesde = fechaDeBase(ajustes.encendidoDesde);
 
-  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram] = await Promise.all([
+  const [tareas, hechasHoy, cuotas, disponibles, ventasMes, cuotasParaRevisar, telegram, paraAprobar, avisosCobranzas] = await Promise.all([
     tareasAbiertas(workspaceId, userId, hoy),
     contarHechasHoy(workspaceId, userId, hoy),
     cuotasDeLaPersona(workspaceId, userId, { hoy, desde: encendidoDesde, respaldoUserId: ajustes.respaldoUserId }),
@@ -55,12 +59,16 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
     ventasDelMes(workspaceId, userId, ahora),
     esAdmin ? cuotasParaRevisarDe(workspaceId, hoy, encendidoDesde) : Promise.resolve(null),
     prisma.fotofficeTelegramPersona.findFirst({ where: { workspaceId, userId, chatId: { not: null } }, select: { id: true } }),
+    aprobacionesSinFrenar({ workspaceId, userId, respaldoUserId: ajustes.respaldoUserId }, ahora),
+    avisosParaQuienCobra(workspaceId, userId),
   ]);
 
   return {
     encendido: true,
     nombre,
     grupos: agrupar([...tareas, ...cuotas], hoy),
+    paraAprobar,
+    avisosCobranzas,
     hechasHoy,
     // Las tareas hechas hoy más las que vencen hoy y siguen abiertas: ninguna se cuenta dos veces.
     totalHoy: hechasHoy + tareas.filter((t) => t.vence === hoy).length,
@@ -71,12 +79,25 @@ export async function cargarMiDia(ctx: CtxMiDia, ahora: Date): Promise<MiDia> {
   };
 }
 
-async function nombreDe(workspaceId: string, userId: number): Promise<string> {
-  const [ficha, usuario] = await Promise.all([
-    prisma.fotofficeEquipoFicha.findFirst({ where: { workspaceId, userId }, select: { apodo: true } }),
-    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true } }),
-  ]);
-  return nombreParaSaludo({ apodo: ficha?.apodo ?? null, name: usuario?.name ?? null, email: usuario?.email ?? "" });
+/** Si falla (por ejemplo, falta aplicar el SQL de los agentes), «Mi día» se muestra igual sin ellas. */
+async function aprobacionesSinFrenar(d: QuienAprueba, ahora: Date): Promise<MiDia["paraAprobar"]> {
+  try {
+    return await aprobacionesDe(d, ahora);
+  } catch (e) {
+    console.error("[mi-dia] no se pudo leer lo que hay para aprobar", e);
+    return [];
+  }
+}
+
+/** Lo que frena al agente de Cobranzas, sólo para quien hoy responde por él. Si falla, sin avisos. */
+async function avisosParaQuienCobra(workspaceId: string, userId: number): Promise<string[]> {
+  try {
+    if ((await responsableVigente(workspaceId, "COBRANZAS")) !== userId) return [];
+    return await avisosDeCobranzas(workspaceId);
+  } catch (e) {
+    console.error("[mi-dia] no se pudieron leer los avisos de Cobranzas", e);
+    return [];
+  }
 }
 
 /**
@@ -110,6 +131,11 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
     if (!adaptador) continue;
     nombres.set(tipo, await adaptador.nombre(workspaceId, vivas.filter((f) => f.subjectType === tipo).map((f) => f.subjectId)));
   }
+  // Si falla, las filas se muestran igual, sin cliente ni ficha lateral.
+  const fichas: Map<string, FichaTarea> = await fichasDeSujetos(workspaceId, vivas).catch((e: unknown) => {
+    console.error("[mi-dia] no se pudieron leer los datos de las tareas", e);
+    return new Map();
+  });
 
   return vivas.map((f) => {
     const sujeto = nombres.get(f.subjectType)?.get(f.subjectId);
@@ -123,6 +149,7 @@ async function tareasAbiertas(workspaceId: string, userId: number, hoy: string):
       obligatoria: f.required,
       // El motor de etapas sigue esperando una obligatoria marcada «No aplica»: no se ofrece.
       puedeNoAplica: !f.required,
+      ficha: fichas.get(`${f.subjectType}:${f.subjectId}`) ?? null,
     };
   });
 }

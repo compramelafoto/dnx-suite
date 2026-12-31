@@ -37,6 +37,7 @@ export type GalleryPricingSnapshot =
       digitalDiscount5Plus?: number | null;
       digitalDiscount10Plus?: number | null;
       digitalDiscount20Plus?: number | null;
+      digitalDiscount30Plus?: number | null;
       /** CLF internacional: moneda de los montos. Ausente = pesos (ARS). */
       currency?: string;
     } & DigitalBulkDiscountInput)
@@ -55,6 +56,8 @@ export type GalleryPricingPhotoInput = {
 
 export type GalleryPricingAlbumInput = AlbumSalesReadinessInput & {
   userId: number;
+  /** Álbum de agencia: todas las fotos del equipo llevan el precio del álbum. */
+  esAlbumDeAgencia?: boolean;
   eventId?: number | null;
   enableDigitalPhotos?: boolean | null;
   enablePrintedPhotos?: boolean | null;
@@ -62,6 +65,7 @@ export type GalleryPricingAlbumInput = AlbumSalesReadinessInput & {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   includeDigitalWithPrint?: boolean | null;
   digitalWithPrintDiscountPercent?: number | null;
   checkoutDigitalFeePercent: number;
@@ -91,11 +95,12 @@ function resolveLegacyDigitalBaseArs(params: {
   ownerDefaultDigitalPriceArs: number | null | undefined;
   uploaderDefaultDigitalPriceArs: number | null | undefined;
   platformMinDigitalPriceArs: number;
+  esAlbumDeAgencia?: boolean;
 }): number {
   const albumHasPrice = positiveArs(params.albumDigitalPriceCents) != null;
   const platformMin = positiveArs(params.platformMinDigitalPriceArs) ?? 0;
 
-  if (params.uploaderId === params.albumOwnerId && albumHasPrice) {
+  if ((params.esAlbumDeAgencia || params.uploaderId === params.albumOwnerId) && albumHasPrice) {
     return positiveArs(params.albumDigitalPriceCents) ?? platformMin;
   }
 
@@ -124,6 +129,7 @@ function resolvePhotoDigitalBaseArs(
     ownerDefaultDigitalPriceArs: album.ownerDefaultDigitalPriceArs,
     uploaderDefaultDigitalPriceArs: uploaderDefault,
     platformMinDigitalPriceArs: album.platformMinDigitalPriceArs,
+    esAlbumDeAgencia: album.esAlbumDeAgencia,
   });
 
   if (album.event && album.eventId != null && album.eventId > 0) {
@@ -226,5 +232,6 @@ export function buildGalleryPricingSnapshot(
     digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,
     digitalDiscount20Plus: album.digitalDiscount20Plus ?? null,
+    digitalDiscount30Plus: album.digitalDiscount30Plus ?? null,
   };
 }

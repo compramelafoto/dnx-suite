@@ -110,7 +110,7 @@ describe("cargarMiDia: tareas", () => {
     tarea("viva", { subjectType: "PROYECTO", subjectId: "p1", required: true });
     tarea("suspendida", { subjectType: "PROYECTO", subjectId: "p2" });
     const r = await cargarMiDia(cami, AHORA);
-    expect(r.grupos.hoy).toEqual([
+    expect(r.grupos.hoy.map(({ ficha: _ficha, ...i }) => i)).toEqual([
       { tipo: "TAREA", id: "viva", titulo: "viva", detalle: "XV de p1", vence: "2026-12-22", enlace: "/proyectos/p1", obligatoria: true, puedeNoAplica: false },
     ]);
   });
@@ -271,5 +271,29 @@ describe("cargarMiDia: ventas, disponibles y Telegram", () => {
     expect(sin.telegramConectado).toBe(false);
     expect(sin.disponibles).toBe(1);
     expect((await cargarMiDia({ ...cami, userId: EVE }, AHORA)).telegramConectado).toBe(true);
+  });
+});
+
+describe("cargarMiDia: ficha de la tarea", () => {
+  it("trae el cliente, el teléfono, la fecha del evento y el pedido del proyecto", async () => {
+    sembrarBase();
+    pedido("pe1", { eventDate: dia("2027-03-14") });
+    B.agregar("client", { id: "cl-luz", workspaceId: WS, firstName: "Luz", lastName: "Gómez", businessName: null, phone: "341 555-1234", email: "luz@ejemplo.com" });
+    proyecto("p1", { clientId: "cl-luz", pedidoId: "pe1", eventDate: null, entregaPrometida: dia("2027-04-01"), ownerUserId: CAMI, description: "Quiere tapa blanca" });
+    tarea("t1", { subjectType: "PROYECTO", subjectId: "p1", required: false });
+    const r = await cargarMiDia(cami, AHORA);
+    const f = r.grupos.hoy[0]?.ficha;
+    expect(f).toMatchObject({
+      sujeto: "Proyecto", titulo: "XV de p1", cliente: "Luz Gómez", telefono: "341 555-1234", whatsapp: "5493415551234",
+      email: "luz@ejemplo.com", evento: "2027-03-14", entrega: "2027-04-01", pedido: { numero: "N-pe1", href: "/pedidos/pe1" },
+      responsable: "Camila Pérez", nota: "Quiere tapa blanca",
+    });
+  });
+
+  it("una tarea sin proyecto ni consulta no tiene ficha", async () => {
+    sembrarBase();
+    tarea("t1", { required: false });
+    const r = await cargarMiDia(cami, AHORA);
+    expect(r.grupos.hoy[0]?.ficha).toBeNull();
   });
 });

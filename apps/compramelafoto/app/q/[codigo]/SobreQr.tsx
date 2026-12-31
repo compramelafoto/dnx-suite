@@ -8,6 +8,7 @@ import {
   confirmacionDeAccion,
   franjaEnEscuela,
   mensajeParaAnonimo,
+  separarCopiasSueltas,
   textoDeAccion,
   textoDeAccionHecha,
   tonoDelEstado,
@@ -57,11 +58,15 @@ export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicia
     };
   }, [base]);
 
-  const fotos: Imagen[] = (d?.fotos ?? []).map((f) => ({
+  const aImagen = (f: { photoId: number; tipos: string[] }): Imagen => ({
     chica: `${base}/foto/${f.photoId}?tam=chica`,
     grande: `${base}/foto/${f.photoId}?tam=grande`,
     texto: f.tipos.join(" · "),
-  }));
+  });
+  // En los escolares con librito, las copias sueltas van en su propia lista para que no se pasen por alto.
+  const separadas = d && d.tipo !== "COMUN" ? separarCopiasSueltas(d.fotos) : { copias: [], resto: d?.fotos ?? [] };
+  const copias = separadas.copias.map(aImagen);
+  const fotos = separadas.resto.map(aImagen);
 
   // El fotógrafo ve también las caras del librito (generadas una vez y guardadas).
   const idsDisenos = (d?.disenos ?? []).join(",");
@@ -252,24 +257,28 @@ export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicia
           </section>
         ) : null}
 
+        {copias.length ? (
+          <section className="mt-6">
+            <h2 className="mb-2 text-sm font-semibold text-gray-700">Copias sueltas</h2>
+            <GrillaDeFotos lista={copias} destacada onAbrir={(i) => setVisor({ lista: copias, i })} />
+          </section>
+        ) : null}
+
         {fotos.length ? (
           <section className="mt-6">
             <h2 className="mb-2 text-sm font-semibold text-gray-700">
-              {fotos.length === 1 ? "La foto del pedido" : `Las ${fotos.length} fotos del pedido`}
+              {copias.length
+                ? "Fotos del librito y digitales"
+                : fotos.length === 1
+                  ? "La foto del pedido"
+                  : `Las ${fotos.length} fotos del pedido`}
             </h2>
-            <div className="grid grid-cols-3 gap-2">
-              {fotos.map((img, i) => (
-                <button key={img.chica} type="button" onClick={() => setVisor({ lista: fotos, i })} className="text-left">
-                  <span className="block aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={img.chica} alt={img.texto} loading="lazy" className="h-full w-full object-cover" />
-                  </span>
-                  <span className="mt-0.5 block truncate text-[11px] text-gray-500">{img.texto}</span>
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-gray-400">Las fotos se ven con marca de agua: las impresas van sin marca.</p>
+            <GrillaDeFotos lista={fotos} onAbrir={(i) => setVisor({ lista: fotos, i })} />
           </section>
+        ) : null}
+
+        {copias.length || fotos.length ? (
+          <p className="mt-2 text-xs text-gray-400">Las fotos se ven con marca de agua: las impresas van sin marca.</p>
         ) : null}
 
         {vista.actor === "FOTOGRAFO" || vista.actor === "ADMIN" ? (
@@ -284,6 +293,25 @@ export default function SobreQr({ vistaInicial, enLaApp = false }: { vistaInicia
         ) : null}
       </div>
       {visor ? <Visor lista={visor.lista} inicio={visor.i} onCerrar={() => setVisor(null)} /> : null}
+    </div>
+  );
+}
+
+/** Miniaturas de a tres, con qué lleva cada foto debajo (en varios renglones si hace falta: nunca cortado). */
+function GrillaDeFotos({ lista, onAbrir, destacada = false }: { lista: Imagen[]; onAbrir: (i: number) => void; destacada?: boolean }) {
+  return (
+    <div className="grid grid-cols-3 gap-2">
+      {lista.map((img, i) => (
+        <button key={img.chica} type="button" onClick={() => onAbrir(i)} className="text-left">
+          <span className="block aspect-square overflow-hidden rounded-lg border border-gray-200 bg-gray-100">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={img.chica} alt={img.texto} loading="lazy" className="h-full w-full object-cover" />
+          </span>
+          <span className={`mt-0.5 block break-words ${destacada ? "text-sm font-semibold text-gray-900" : "text-[11px] text-gray-500"}`}>
+            {img.texto}
+          </span>
+        </button>
+      ))}
     </div>
   );
 }

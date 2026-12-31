@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { getAuthUser } from "@/lib/auth";
 import { HIDDEN_ALBUM_GRANT_COOKIE } from "@/lib/hidden-album-audit";
 import { filterPublicAlbumPhotosForHiddenVisitor } from "@/lib/hidden-album/filter-public-album-photos";
@@ -144,6 +145,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   );
   // Sin fotos ocultas no hay selfie: se elige de toda la galería.
   const conPermiso = !album.hiddenPhotosEnabled || visible.initialHasGrant;
+  // Álbum de agencia: nadie ve precios antes que sus fotos (links viejos o reenviados a esta pantalla).
+  if (!conPermiso && (await findAgencyAlbumGate(album.id))) redirect(galeriaHref);
   const permitidas = new Set(visible.photos.map((p) => p.id));
   const photos = conPermiso
     ? album.photos
@@ -173,6 +176,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         conPermiso={conPermiso}
         selfieSinFotos={album.hiddenPhotosEnabled && visible.initialHasGrant && visible.photos.length === 0}
         photos={photos}
+        reconocidas={visible.recognizedPhotoIds}
         designs={designs}
         cursos={cursos}
         comprador={{ nombre: viewer?.name ?? "", email: viewer?.email ?? "" }}

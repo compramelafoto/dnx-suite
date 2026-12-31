@@ -17,7 +17,7 @@ type ItemDeImpresion = { photoId: number; quantity: number; size?: string | null
  * «15x21 cm», «10 x 15»: un tamaño de copia. «Librito», «20x30 cm abierto» (la medida del librito
  * desplegado) o vacío: parte de un diseño.
  */
-function esTamanoDeCopia(size: string | null | undefined): boolean {
+export function esTamanoDeCopia(size: string | null | undefined): boolean {
   const s = size ?? "";
   return /\d\s*x\s*\d/i.test(s) && !/abiert[oa]/i.test(s);
 }

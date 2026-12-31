@@ -8,7 +8,7 @@ import { duracionTexto } from "@/lib/turnos/textos";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ workspaceSlug: string }> };
+type Props = { params: Promise<{ workspaceSlug: string }>; searchParams: Promise<{ trabajo?: string | string[] }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const negocio = await negocioPorSlug((await params).workspaceSlug);
@@ -20,8 +20,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 const PASOS = ["Elegí el tipo de turno", "Elegí día y horario", "Te llega la confirmación"];
 
 /** Turnos de servicio: los tipos que el estudio publicó para que el cliente reserve solo. */
-export default async function TurnosPage({ params }: Props) {
+export default async function TurnosPage({ params, searchParams }: Props) {
   const { workspaceSlug } = await params;
+  // El enlace de un trabajo (la sesión de un XV) viaja a la página de cada tipo.
+  const trabajo = (await searchParams).trabajo;
+  const sufijo = typeof trabajo === "string" && trabajo.length > 0 && trabajo.length <= 140 ? `?trabajo=${encodeURIComponent(trabajo)}` : "";
   const negocio = await negocioPorSlug(workspaceSlug);
   if (!negocio) notFound();
   const [ajustes, tipos] = await Promise.all([leerAjustesTurnos(negocio.workspaceId), tiposPublicados(negocio.workspaceId)]);
@@ -61,7 +64,7 @@ export default async function TurnosPage({ params }: Props) {
               </div>
               {t.publicDescription ? <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--fo-muted)]">{t.publicDescription}</p> : null}
               <div className="mt-auto pt-1">
-                <Link href={`/w/${workspaceSlug}/turnos/${t.id}`} className="fo-btn fo-btn-primary text-sm">
+                <Link href={`/w/${workspaceSlug}/turnos/${t.id}${sufijo}`} className="fo-btn fo-btn-primary text-sm">
                   Elegir día y hora →
                 </Link>
               </div>

@@ -6,6 +6,11 @@ const H = vi.hoisted(() => ({
   espacios: [] as { workspaceId: string; encendido: boolean; encendidoDesde: Date | null }[],
   sincronizar: vi.fn(),
   enviar: vi.fn(),
+  enlaces: vi.fn(),
+  saludos: vi.fn(),
+  cobranzas: vi.fn(),
+  vencidas: vi.fn(),
+  tarjetas: vi.fn(),
   url: "https://fotoffice.test",
 }));
 vi.mock("@/lib/app-url", () => ({ appUrl: () => H.url }));
@@ -13,6 +18,12 @@ vi.mock("@/lib/security/cron-auth", () => ({ isAuthorizedCronRequest: H.auth }))
 vi.mock("@repo/db", () => ({ prisma: { fotofficeMiDiaAjustes: { findMany: async () => H.espacios } } }));
 vi.mock("@/lib/mi-dia/sincronizar", () => ({ sincronizarTareas: H.sincronizar }));
 vi.mock("@/lib/mi-dia/telegram", () => ({ enviarResumenes: H.enviar }));
+vi.mock("@/lib/turnos/enviar-enlaces", () => ({ enviarEnlacesParaAgendar: H.enlaces }));
+vi.mock("@/lib/agentes/saludos/preparar", () => ({ prepararSaludos: H.saludos }));
+vi.mock("@/lib/agentes/cobranzas/preparar", () => ({ prepararCobranzas: H.cobranzas }));
+vi.mock("@/lib/agentes/vencidas", () => ({ avisarVencidas: H.vencidas }));
+
+vi.mock("@/lib/tarjetas/armar", () => ({ armarPendientes: H.tarjetas }));
 
 const R = await import("./route");
 const req = () => new Request("https://x.test/api/cron/mi-dia", { headers: { authorization: "Bearer s" } });
@@ -27,6 +38,11 @@ beforeEach(() => {
   ];
   H.sincronizar.mockReset().mockResolvedValue({ creadas: 1, movidas: 0 });
   H.enviar.mockReset().mockResolvedValue({ enviados: 1, fallidos: 0 });
+  H.tarjetas.mockReset().mockResolvedValue({ armados: 0, avisos: 0 });
+  H.enlaces.mockReset().mockResolvedValue({ enviados: 0, fallidos: 0 });
+  H.saludos.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0 });
+  H.cobranzas.mockReset().mockResolvedValue({ preparados: 0, fallidos: 0, avisos: 0 });
+  H.vencidas.mockReset().mockResolvedValue({ avisadas: 0 });
 });
 
 describe("cron de «Mi día»", () => {
@@ -50,7 +66,75 @@ describe("cron de «Mi día»", () => {
     H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
     const r = await (await R.GET(req())).json();
     expect(orden).toEqual(["sync ws-1", "enviar ws-1", "sync ws-2", "enviar ws-2"]);
-    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, errores: 0 });
+    expect(r).toEqual({ ok: true, espacios: 2, creadas: 2, movidas: 4, enviados: 2, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, vencidas: 0, tarjetas: 0, errores: 0 });
+  });
+
+  it("prepara los saludos de cada espacio encendido antes de los resúmenes y los suma; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.saludos.mockImplementation(async (ws: string) => {
+      orden.push(`saludos ${ws}`);
+      if (ws === "ws-2") throw new Error("sin Claude");
+      return { preparados: 2, fallidos: 1 };
+    });
+    H.enviar.mockImplementation(async (ws: string) => (orden.push(`enviar ${ws}`), { enviados: 1, fallidos: 0 }));
+    const r = await (await R.GET(req())).json();
+    expect(H.saludos).toHaveBeenCalledWith("ws-1", expect.any(Date));
+    expect(orden).toEqual(["saludos ws-1", "enviar ws-1", "saludos ws-2", "enviar ws-2"]);
+    expect(r).toMatchObject({ saludos: 2, fallidos: 1, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("prepara los reclamos de cuotas de cada espacio después de los saludos y los suma; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.saludos.mockImplementation(async (ws: string) => (orden.push(`saludos ${ws}`), { preparados: 0, fallidos: 0 }));
+    H.cobranzas.mockImplementation(async (ws: string) => {
+      orden.push(`cobranzas ${ws}`);
+      if (ws === "ws-1") throw new Error("sin Claude");
+      return { preparados: 3, fallidos: 1, avisos: 0 };
+    });
+    H.vencidas.mockImplementation(async (ws: string) => (orden.push(`vencidas ${ws}`), { avisadas: 0 }));
+    const r = await (await R.GET(req())).json();
+    expect(H.cobranzas).toHaveBeenCalledWith("ws-2", expect.any(Date));
+    expect(orden).toEqual(["saludos ws-1", "cobranzas ws-1", "vencidas ws-1", "saludos ws-2", "cobranzas ws-2", "vencidas ws-2"]);
+    expect(r).toMatchObject({ cobranzas: 3, fallidos: 1, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("avisa lo vencido de cada espacio después de los saludos y lo cuenta; si falla, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const orden: string[] = [];
+    H.saludos.mockImplementation(async (ws: string) => (orden.push(`saludos ${ws}`), { preparados: 0, fallidos: 0 }));
+    H.vencidas.mockImplementation(async (ws: string) => {
+      orden.push(`vencidas ${ws}`);
+      if (ws === "ws-2") throw new Error("sin Telegram");
+      return { avisadas: 2 };
+    });
+    const r = await (await R.GET(req())).json();
+    expect(H.vencidas).toHaveBeenCalledWith("ws-1", expect.any(Date));
+    expect(orden).toEqual(["saludos ws-1", "vencidas ws-1", "saludos ws-2", "vencidas ws-2"]);
+    expect(r).toMatchObject({ vencidas: 2, enviados: 2, errores: 1 });
+    log.mockRestore();
+  });
+
+  it("arma las tarjetas de cada espacio; si falla, sigue con lo demás", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    H.tarjetas.mockRejectedValueOnce(new Error("x")).mockResolvedValueOnce({ armados: 2, avisos: 0 });
+    expect(await (await R.GET(req())).json()).toMatchObject({ tarjetas: 2, errores: 1, enviados: 2 });
+    log.mockRestore();
+  });
+
+  it("manda los correos para agendar de cada espacio y los cuenta; si fallan, sigue", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    H.enlaces.mockImplementation(async (ws: string) => {
+      if (ws === "ws-2") throw new Error("sin correo");
+      return { enviados: 2, fallidos: 1 };
+    });
+    const r = await (await R.GET(req())).json();
+    expect(H.enlaces).toHaveBeenCalledTimes(2);
+    expect(r).toMatchObject({ enlaces: 2, fallidos: 1, enviados: 2, errores: 1 });
+    log.mockRestore();
   });
 
   it("un espacio que falla no frena a los demás", async () => {

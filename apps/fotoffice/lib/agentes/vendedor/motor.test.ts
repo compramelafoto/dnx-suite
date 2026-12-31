@@ -7,6 +7,9 @@ const B = await vi.hoisted(async () => {
   return crearBaseEnMemoria();
 });
 const telegram = vi.hoisted(() => ({
+  soloMiDia: false,
+  delVendedor: null as { token: string; chatId: string } | null,
+  registrados: [] as Array<Record<string, unknown>>,
   mensajes: [] as Array<{ html: string; teclado: unknown }>,
   destino: { token: "tok", chatId: "chat" } as { token: string; chatId: string } | null,
 }));
@@ -15,6 +18,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: { JsonNull: null, DbNull: null } }));
 vi.mock("../canal", () => ({
   destinoAgentes: async () => telegram.destino,
+  rutaDelAgente: async () => (telegram.soloMiDia ? { destino: null, soloMiDia: true } : { destino: telegram.delVendedor ?? telegram.destino, soloMiDia: false }),
+  registrarMensaje: async (d: Record<string, unknown>) => void telegram.registrados.push(d),
   mandarMensaje: async (_t: string, _c: string, html: string, teclado: unknown) => {
     telegram.mensajes.push({ html, teclado });
     return { ok: true, resultado: { messageId: String(500 + telegram.mensajes.length) } };
@@ -161,6 +166,9 @@ const fila = (tabla: "dnxContacto" | "dnxVendedorHilo", id: string) => B.datos[t
 const salidas = (paso: string) => B.datos.dnxVendedorCorreo.filter((c) => c.direccion === "SALIDA" && c.paso === paso && String(c.resendId).startsWith("re_out_")) as Fila[];
 
 beforeEach(async () => {
+  telegram.soloMiDia = false;
+  telegram.delVendedor = null;
+  telegram.registrados = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   a(AHORA);
   B.vaciar();

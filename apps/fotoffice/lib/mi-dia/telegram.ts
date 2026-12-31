@@ -116,8 +116,7 @@ export async function enviarResumenes(workspaceId: string, ahora: Date, deps: De
       const dia = await cargarMiDia({ workspaceId, userId: persona.userId, esAdmin: false }, ahora);
       if (!dia.encendido) continue;
       const atrasadas = dia.grupos.atrasadas.length;
-      // En la etapa 1 no hay nada «para aprobar».
-      const texto = textoResumen({ nombre: dia.nombre, aprobar: 0, tareas: atrasadas + dia.grupos.hoy.length, atrasadas, enlace });
+      const texto = textoResumen({ nombre: dia.nombre, aprobar: dia.paraAprobar.length, tareas: atrasadas + dia.grupos.hoy.length, atrasadas, enlace });
 
       let reserva: { id: string };
       try {

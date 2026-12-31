@@ -88,6 +88,7 @@ export const crearAlbumInput = z.strictObject({
   descuentoDesde5: pct.optional().describe("% de descuento desde 5 fotos digitales"),
   descuentoDesde10: pct.optional(),
   descuentoDesde20: pct.optional(),
+  descuentoDesde30: pct.optional(),
   escuelaId: z.number().int().positive().optional().describe("Sólo escolar: id de una escuela del fotógrafo (de crear_escuela)"),
 });
 
@@ -117,6 +118,7 @@ function aBody(i: CrearAlbumInput, precioGuardado: number | null): Record<string
     digitalDiscount5Plus: i.descuentoDesde5 ?? null,
     digitalDiscount10Plus: i.descuentoDesde10 ?? null,
     digitalDiscount20Plus: i.descuentoDesde20 ?? null,
+    digitalDiscount30Plus: i.descuentoDesde30 ?? null,
     ...(escolar && i.escuelaId != null ? { schoolId: i.escuelaId } : {}),
   };
 }
@@ -157,6 +159,7 @@ export function crearAlbumTool(deps: EscrituraDeps = realDeps): BotTool {
           [i.descuentoDesde5, 5],
           [i.descuentoDesde10, 10],
           [i.descuentoDesde20, 20],
+          [i.descuentoDesde30, 30],
         ] as const
       )
         .filter(([v]) => v !== undefined)

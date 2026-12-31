@@ -6,7 +6,7 @@ import { getGrantedActions, getModuleLevels } from "@/lib/permissions/module-acc
 import { isFullAccessRole } from "@/lib/permissions/levels";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import { INSTRUCTIVOS, buscarInstructivo } from "@/lib/instructivos/catalogo";
-import { instructivosVisibles } from "@/lib/instructivos/visibles";
+import { esDelWorkspace, instructivosVisibles } from "@/lib/instructivos/visibles";
 import { BotonImprimir } from "./imprimir";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,7 @@ export default async function InstructivoPage({ params }: { params: Promise<{ sl
   const { user, workspace } = await requireActiveWorkspace();
   const { slug } = await params;
   const guia = buscarInstructivo(slug);
-  if (!guia) notFound();
+  if (!guia || !esDelWorkspace(guia, workspace?.id ?? null)) notFound();
 
   // Anterior y siguiente dentro del mismo tema, entre las guías que esta persona ve en el índice.
   const [levels, rol, acciones] = workspace
@@ -25,7 +25,7 @@ export default async function InstructivoPage({ params }: { params: Promise<{ sl
         getGrantedActions(user.id, workspace.id),
       ])
     : [{}, null, []];
-  const delTema = instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol), acciones).filter(
+  const delTema = instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol), acciones, workspace?.id ?? null).filter(
     (g) => g.seccion === guia.seccion,
   );
   const posicion = delTema.findIndex((g) => g.slug === guia.slug);

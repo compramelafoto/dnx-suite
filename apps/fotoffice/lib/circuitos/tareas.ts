@@ -5,11 +5,13 @@ import type { TipoSujeto } from "./constantes";
 import { MENSAJES, type Resultado } from "./recorridos";
 import { adaptadorDe, type NombreDeSujeto, type Sujeto } from "./sujetos";
 import { suspendidosEntre } from "@/lib/proyectos/proyectos";
+import { esTareaDeAprobacion } from "@/lib/tarjetas/reglas";
 import type { CtxCircuitos } from "./acceso";
 
 export const TITULO_MAX = 200;
 export const MENSAJE_TITULO = `Escribí un título de hasta ${TITULO_MAX} caracteres.`;
 export const MENSAJE_FECHA = "La fecha no es válida.";
+export const MENSAJE_SE_APRUEBA = "Esta tarea se cierra sola al aprobar las tarjetas en la ficha del trabajo.";
 export const MENSAJE_NO_SUELTA = "Sólo se pueden borrar las tareas agregadas a mano.";
 
 /**
@@ -47,9 +49,10 @@ function fechaValida(d: unknown): d is Date {
  * marcada «No aplica» se ve tildada; destildarla la vuelve a dejar pendiente.
  */
 export async function tildarTarea(ctx: CtxCircuitos, id: string, hecha: boolean): Promise<Resultado> {
-  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, doneAt: true, noAplicaAt: true } });
+  const t = await prisma.fotofficeTask.findFirst({ where: { id, workspaceId: ctx.workspaceId }, select: { id: true, doneAt: true, noAplicaAt: true, origenKey: true } });
   if (!t) return { ok: false, error: MENSAJES.noEncontrado };
   if (hecha === (t.doneAt !== null || t.noAplicaAt !== null)) return { ok: true };
+  if (esTareaDeAprobacion(t.origenKey)) return { ok: false, error: MENSAJE_SE_APRUEBA };
   await prisma.fotofficeTask.updateMany({
     where: { id: t.id, workspaceId: ctx.workspaceId },
     data: hecha

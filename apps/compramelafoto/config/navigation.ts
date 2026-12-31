@@ -176,6 +176,7 @@ export function getPhotographerSidebarItems(icons: {
         ...(opts.mcp
           ? [{ id: "c-conexiones", label: "Conexiones", path: "/fotografo/configuracion/conexiones" }]
           : []),
+        { id: "c-equipo", label: "Celulares del equipo", path: "/fotografo/configuracion/equipo" },
         { id: "c-impresion", label: "Impresión", path: "/fotografo/laboratorio" },
         {
           id: "c-camera-connection",

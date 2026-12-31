@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
+import { conservarFotosGratis } from "@/lib/fiesta-gratis/regla";
 import { UPSELL_CAPABILITIES, type Capability } from "@/lib/upsells/capabilities";
 
 export const runtime = "nodejs";
@@ -103,11 +104,16 @@ export async function PUT(
     }
 
     const body = await req.json();
-    const allowedCapabilities = Array.isArray(body.allowedCapabilities)
-      ? body.allowedCapabilities.filter((c: string) =>
-          UPSELL_CAPABILITIES.includes(c as Capability)
-        )
-      : [];
+    const previos = await prisma.albumSalesSettings.findUnique({
+      where: { albumId },
+      select: { allowedCapabilities: true },
+    });
+    const allowedCapabilities = conservarFotosGratis(
+      Array.isArray(body.allowedCapabilities)
+        ? body.allowedCapabilities.filter((c: string) => UPSELL_CAPABILITIES.includes(c as Capability))
+        : [],
+      previos?.allowedCapabilities
+    );
     const disabledCapabilities = Array.isArray(body.disabledCapabilities)
       ? body.disabledCapabilities.filter((c: string) =>
           UPSELL_CAPABILITIES.includes(c as Capability)

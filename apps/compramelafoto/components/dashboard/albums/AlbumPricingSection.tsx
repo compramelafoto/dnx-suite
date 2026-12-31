@@ -12,6 +12,7 @@ export type AlbumPricingSnapshot = {
   digitalDiscount5Plus: number | null;
   digitalDiscount10Plus: number | null;
   digitalDiscount20Plus: number | null;
+  digitalDiscount30Plus: number | null;
   printPricingSource: "PHOTOGRAPHER" | "LAB_PREFERRED";
   albumProfitMarginPercent: number | null;
   selectedLabId: number | null;
@@ -71,6 +72,7 @@ export default function AlbumPricingSection({
   const [discount5, setDiscount5] = useState("");
   const [discount10, setDiscount10] = useState("");
   const [discount20, setDiscount20] = useState("");
+  const [discount30, setDiscount30] = useState("");
   const [printPricingSource, setPrintPricingSource] = useState<"PHOTOGRAPHER" | "LAB_PREFERRED">(
     "PHOTOGRAPHER"
   );
@@ -89,6 +91,7 @@ export default function AlbumPricingSection({
     setDiscount5(numToInput(album.digitalDiscount5Plus));
     setDiscount10(numToInput(album.digitalDiscount10Plus));
     setDiscount20(numToInput(album.digitalDiscount20Plus));
+    setDiscount30(numToInput(album.digitalDiscount30Plus));
     setPrintPricingSource(album.printPricingSource ?? "PHOTOGRAPHER");
     setMarginPercent(numToInput(album.albumProfitMarginPercent));
     setSelectedLabId(album.selectedLabId);
@@ -180,6 +183,7 @@ export default function AlbumPricingSection({
           digitalDiscount5Plus: discount5.trim() === "" ? null : parseFloat(discount5),
           digitalDiscount10Plus: discount10.trim() === "" ? null : parseFloat(discount10),
           digitalDiscount20Plus: discount20.trim() === "" ? null : parseFloat(discount20),
+          digitalDiscount30Plus: discount30.trim() === "" ? null : parseFloat(discount30),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -191,6 +195,7 @@ export default function AlbumPricingSection({
         digitalDiscount5Plus: data.digitalDiscount5Plus ?? null,
         digitalDiscount10Plus: data.digitalDiscount10Plus ?? null,
         digitalDiscount20Plus: data.digitalDiscount20Plus ?? null,
+        digitalDiscount30Plus: data.digitalDiscount30Plus ?? null,
       });
       setDigitalSuccess("Precio digital guardado.");
     } catch (err: unknown) {
@@ -342,6 +347,19 @@ export default function AlbumPricingSection({
                       step="0.1"
                       value={discount20}
                       onChange={(e) => setDiscount20(e.target.value)}
+                      disabled={savingDigital}
+                      className="w-full"
+                    />
+                  </div>
+                  <div className="w-full min-w-0 space-y-2">
+                    <label className="block text-sm font-medium text-[#374151]">30+ fotos (%)</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      value={discount30}
+                      onChange={(e) => setDiscount30(e.target.value)}
                       disabled={savingDigital}
                       className="w-full"
                     />

@@ -180,7 +180,7 @@ export default async function VendedorPage() {
                 </span>
                 {m.propuesto ? (
                   <span className="block">
-                    Propuesto, esperando tu respuesta en Telegram: <span className="text-[var(--fo-text)]">«{m.propuesto.asunto}»</span> ({fechaHoraArgentina(m.propuesto.creadoEn)})
+                    Propuesto, esperando que lo aprueben: <span className="text-[var(--fo-text)]">«{m.propuesto.asunto}»</span> ({fechaHoraArgentina(m.propuesto.creadoEn)})
                   </span>
                 ) : null}
               </span>

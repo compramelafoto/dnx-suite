@@ -6,6 +6,7 @@ import {
   fechaHoraArt,
   franjaEnEscuela,
   mensajeParaAnonimo,
+  separarCopiasSueltas,
   textoDeAccion,
   textoDeAccionHecha,
   tonoDelEstado,
@@ -81,5 +82,36 @@ describe("urlDeInicioDeSesion", () => {
 describe("mensajeParaAnonimo", () => {
   it("no promete nada que no sepamos", () => {
     assert.match(mensajeParaAnonimo(), /Iniciá sesión/);
+  });
+});
+
+describe("separarCopiasSueltas", () => {
+  it("la copia de una foto que también va en el librito sale aparte y la foto sigue en la lista", () => {
+    const r = separarCopiasSueltas([
+      { photoId: 1, tipos: ["Digital", "Librito"] },
+      { photoId: 2, tipos: ["Digital", "Librito", "15x21 cm"] },
+    ]);
+    assert.deepEqual(r.copias, [{ photoId: 2, tipos: ["15x21 cm"] }]);
+    assert.deepEqual(r.resto, [
+      { photoId: 1, tipos: ["Digital", "Librito"] },
+      { photoId: 2, tipos: ["Digital", "Librito"] },
+    ]);
+  });
+  it("«20x30 cm abierto» es el librito, no una copia; y se conserva la cantidad", () => {
+    const r = separarCopiasSueltas([{ photoId: 7, tipos: ["20x30 cm abierto", "15x21 cm ×2"] }]);
+    assert.deepEqual(r.copias, [{ photoId: 7, tipos: ["15x21 cm ×2"] }]);
+    assert.deepEqual(r.resto, [{ photoId: 7, tipos: ["20x30 cm abierto"] }]);
+  });
+  it("una foto que va sólo como copia no se repite abajo", () => {
+    const r = separarCopiasSueltas([
+      { photoId: 1, tipos: ["Librito"] },
+      { photoId: 3, tipos: ["15x21 cm"] },
+    ]);
+    assert.deepEqual(r.copias, [{ photoId: 3, tipos: ["15x21 cm"] }]);
+    assert.deepEqual(r.resto, [{ photoId: 1, tipos: ["Librito"] }]);
+  });
+  it("sin librito no separa nada: todo el sobre son copias", () => {
+    const fotos = [{ photoId: 1, tipos: ["Digital", "15x21 cm"] }];
+    assert.deepEqual(separarCopiasSueltas(fotos), { copias: [], resto: fotos });
   });
 });

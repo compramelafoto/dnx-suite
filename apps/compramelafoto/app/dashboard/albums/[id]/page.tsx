@@ -50,6 +50,7 @@ import AlbumEventScheduleFields, {
 import AlbumSchoolCommissionSection from "@/components/dashboard/albums/AlbumSchoolCommissionSection";
 import AlbumWorkspaceNav from "@/components/dashboard/albums/AlbumWorkspaceNav";
 import AlbumVentasForm from "@/components/dashboard/albums/AlbumVentasForm";
+import AlbumVisitasSection from "@/components/dashboard/albums/AlbumVisitasSection";
 import AlbumSalesStatusBadge from "@/components/dashboard/albums/AlbumSalesStatusBadge";
 import { GuidedTour, TourHelpButton } from "@repo/guided-tour";
 import { ALBUM_TOUR, ALBUM_TOUR_ACCENT } from "@/components/dashboard/albums/album-tour";
@@ -210,6 +211,7 @@ type Album = {
   digitalDiscount5Plus?: number | null;
   digitalDiscount10Plus?: number | null;
   digitalDiscount20Plus?: number | null;
+  digitalDiscount30Plus?: number | null;
   includeDigitalWithPrint?: boolean;
   digitalWithPrintDiscountPercent?: number | null;
   enablePrintedPhotos?: boolean;
@@ -406,7 +408,7 @@ export default function DashboardAlbumDetailPage() {
   const [coverZoom, setCoverZoom] = useState(1);
   const [coverCroppedArea, setCoverCroppedArea] = useState<Area | null>(null);
   const [coverSaving, setCoverSaving] = useState(false);
-  const [interestedList, setInterestedList] = useState<Array<{ id: number; email: string; name?: string | null; lastName?: string | null; whatsapp?: string | null; createdAt: string; hasBiometric: boolean; hasSelfie: boolean }>>([]);
+  const [interestedList, setInterestedList] = useState<Array<{ id: number; email: string; name?: string | null; lastName?: string | null; whatsapp?: string | null; instagram?: string | null; createdAt: string; hasBiometric: boolean; hasSelfie: boolean }>>([]);
   const [interestedLoading, setInterestedLoading] = useState(false);
   type AlbumSalesState = AlbumSalesFormState;
   const emptyAlbumSales = (): AlbumSalesState => ({
@@ -562,6 +564,7 @@ export default function DashboardAlbumDetailPage() {
       digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: album.digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: album.digitalDiscount30Plus ?? null,
       printPricingSource:
         album.printPricingSource === "LAB_PREFERRED" ? "LAB_PREFERRED" : "PHOTOGRAPHER",
       albumProfitMarginPercent: album.albumProfitMarginPercent ?? null,
@@ -2730,6 +2733,8 @@ export default function DashboardAlbumDetailPage() {
             onUploadAlbumFolderIdChange={setUploadAlbumFolderId}
           />
 
+          {album.hiddenPhotosEnabled ? <AlbumVisitasSection albumId={album.id} /> : null}
+
           {/* Interesados */}
           <Card className="ds-fill-width w-full min-w-0 p-5 sm:p-6">
             <div className="ds-stack-section gap-4">
@@ -2738,6 +2743,11 @@ export default function DashboardAlbumDetailPage() {
             <p className="ds-intro-prose ds-intro-prose--start ds-intro-prose--fluid text-sm text-[#6b7280] m-0">
               Personas que se registraron para recibir avisos. Enviá el link del álbum por WhatsApp si no vieron el email.
             </p>
+            {interestedList.some((i) => i.instagram) && (
+              <Link href={`/dashboard/albums/${album.id}/etiquetas`} className="inline-block text-sm font-semibold text-[#c27b3d] underline">
+                Ver a quién etiquetar en cada foto
+              </Link>
+            )}
             </div>
             {interestedLoading ? (
               <p className="text-[#6b7280] py-4">Cargando interesados...</p>
@@ -2751,6 +2761,7 @@ export default function DashboardAlbumDetailPage() {
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Nombre</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Email</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">WhatsApp</th>
+                      <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Instagram</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Acciones</th>
                       <th className="text-left py-2 px-2 font-medium text-[#1a1a1a]">Registro</th>
                     </tr>
@@ -2763,6 +2774,7 @@ export default function DashboardAlbumDetailPage() {
                         </td>
                         <td className="py-2 px-2">{i.email}</td>
                         <td className="py-2 px-2">{i.whatsapp || "-"}</td>
+                        <td className="py-2 px-2">{i.instagram ? `@${i.instagram}` : "-"}</td>
                         <td className="py-2 px-2">
                           <a
                             href={i.whatsapp

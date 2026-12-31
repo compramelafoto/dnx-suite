@@ -47,3 +47,7 @@ export function tecladoRespuesta(hiloId: string, o: { conPropuesta: boolean }): 
     ],
   };
 }
+
+/** Con qué `refId` se anota en `FotofficeAgenteMensaje` cada cosa que propone el Vendedor. */
+export const refModelo = (modeloId: string): string => `modelo:${modeloId}`;
+export const refHilo = (hiloId: string): string => `hilo:${hiloId}`;

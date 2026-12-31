@@ -1415,6 +1415,11 @@ export default function FotografoEscuelasPedidosPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+              {/* Enlace común (no <Link>): la cámara sólo está permitida si la página se carga entera. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/equipo/entregar" className="inline-flex items-center gap-2 rounded-lg bg-[#c27b3d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#b06c31]">
+                Entregar con QR
+              </a>
               <Link href="/fotografo/escuelas" className="text-[#c27b3d] hover:underline text-sm">
                 ← Volver a Escolar
               </Link>

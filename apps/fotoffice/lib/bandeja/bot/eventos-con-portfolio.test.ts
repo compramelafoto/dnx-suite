@@ -11,6 +11,7 @@ import {
   primerNombre,
   textoDeLaFecha,
   textoDePaquetes,
+  textoTodasLasFotos,
 } from "./eventos-con-portfolio";
 
 const AHORA = new Date("2026-11-20T15:00:00.000Z");
@@ -147,5 +148,21 @@ describe("el pase a ventas", () => {
 
   it("la instrucción pide terminar el mensaje con la frase tal cual", () => {
     expect(instruccionDelPase("Te dejo con Giuli 😊")).toContain('Terminá tu mensaje con esta frase (es la única vez que decís que sigue otra persona): "Te dejo con Giuli 😊"');
+  });
+});
+
+describe("Fiesta + Fotos a Elección", () => {
+  const PAQ = [{ nombre: "Fiesta + Fotos a Elección", total: 350_000 }, { nombre: "Extra Base", total: 750_000 }];
+
+  it("dice que es un solo pago y hasta cuándo; los demás paquetes no cambian", () => {
+    expect(textoDePaquetes("XV", PAQ, "2026-12-26")).toContain("en un solo pago, hasta el 15/01/2027");
+    expect(textoDePaquetes("XV", PAQ, "2027-01-20")).not.toContain("15/01/2027");
+    expect(textoDePaquetes("XV", PAQ.slice(1), "2026-12-26")).not.toContain("un solo pago");
+  });
+
+  it("todas las fotos: el precio según la fecha, o ninguno si falta algo", () => {
+    expect(textoTodasLasFotos(PAQ, "2027-03-26", "2026-12-26")).toContain("$421.000");
+    expect(textoTodasLasFotos(PAQ, "2026-12-01", "2026-12-26")).not.toContain("$");
+    expect(textoTodasLasFotos(PAQ.slice(1), "2027-03-26", "2026-12-26")).not.toContain("$");
   });
 });

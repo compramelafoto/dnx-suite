@@ -14,6 +14,7 @@ import { notFound, redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
+import { findAgencyAlbumGate } from "@/lib/agencies/queries";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
 import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
@@ -39,6 +40,8 @@ import PhotographerFooter from "@/components/photographer/PhotographerFooter";
 import { ClfAlbumPartnerWelcome } from "@/components/partners/ClfAlbumPartnerWelcome";
 import PreventaPage from "@/app/album/[slug]/preventa/PreventaPage";
 import AlbumNotifyForm from "./AlbumNotifyForm";
+import RegistroFiesta from "@/components/fiesta-gratis/RegistroFiesta";
+import { albumRegalaFotosAInvitados } from "@/lib/fiesta-gratis/album";
 import {
   albumHasPublicReadyVideos,
   listPublicReadyVideosForAlbum,
@@ -156,6 +159,7 @@ const selectAlbumBase = {
   digitalDiscount5Plus: true,
   digitalDiscount10Plus: true,
   digitalDiscount20Plus: true,
+  digitalDiscount30Plus: true,
   includeDigitalWithPrint: true,
   digitalWithPrintDiscountPercent: true,
   termsAcceptedAt: true,
@@ -352,6 +356,27 @@ export default async function AlbumPublicPage({
   // para que un álbum despublicado no siga vendiendo ni juntando datos.
   if (album.isHidden === true && !isOwner && !isAdmin) {
     return <HiddenAlbumNotice albumRef={album.publicSlug || album.id} />;
+  }
+
+  // Fiesta con fotos gratis: el QR siempre lleva al registro con selfie, haya o no fotos subidas.
+  // El enlace del correo (`?fotos=1&t=…`) sigue de largo hacia las fotos.
+  if (
+    ((!isOwner && !isAdmin) || simulateClientView) &&
+    resolvedSearchParams.fotos !== "1" &&
+    (await albumRegalaFotosAInvitados(album.id))
+  ) {
+    return (
+      <RegistroFiesta
+        albumId={album.id}
+        titulo={album.title}
+        portadaUrl={resolveAlbumStandaloneCoverUrl({
+          id: album.id,
+          coverPhotoId: album.coverPhotoId ?? null,
+          coverThumbnailKey: album.coverThumbnailKey ?? null,
+        })}
+        fotografo={album.user?.name ?? null}
+      />
+    );
   }
 
   // Fotos publicadas en DB (no removidas) — mismo criterio que usa el listado en galería.
@@ -639,6 +664,7 @@ export default async function AlbumPublicPage({
     prismaClient: prisma,
   });
   const albumSaleCurrency = (album as { currency?: string | null }).currency || "ARS";
+  const esAlbumDeAgencia = (await findAgencyAlbumGate(album.id)) != null;
   // Fotos ocultas hasta la selfie: se empieza por «¿Qué querés llevar?» (productos → selfie → fotos).
   if (
     debeEmpezarPorLosProductos({
@@ -648,6 +674,7 @@ export default async function AlbumPublicPage({
       singlesPurchaseReady,
       isAccessBlocked,
       intl: shouldUseIntlFlow(albumSaleCurrency),
+      esAlbumDeAgencia,
       searchParams: resolvedSearchParams,
     })
   ) {
@@ -657,6 +684,7 @@ export default async function AlbumPublicPage({
     prisma,
     {
       userId: album.userId,
+      esAlbumDeAgencia,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -670,6 +698,7 @@ export default async function AlbumPublicPage({
       digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
       digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
       digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+      digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
       includeDigitalWithPrint: (album as { includeDigitalWithPrint?: boolean | null }).includeDigitalWithPrint ?? null,
       digitalWithPrintDiscountPercent:
         (album as { digitalWithPrintDiscountPercent?: number | null }).digitalWithPrintDiscountPercent ?? null,
@@ -752,6 +781,7 @@ export default async function AlbumPublicPage({
               fixedPricePer30DaysArs: extensionSalesPricing.fixedPricePer30DaysArs,
             }}
             galleryPricing={galleryPricing}
+            invitarPorPromociones={esAlbumDeAgencia}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? slug}
             hasPublicReadyVideos={hasPublicReadyVideos}
@@ -785,6 +815,7 @@ export default async function AlbumPublicPage({
               digitalDiscount5Plus: (album as { digitalDiscount5Plus?: number | null }).digitalDiscount5Plus ?? null,
               digitalDiscount10Plus: (album as { digitalDiscount10Plus?: number | null }).digitalDiscount10Plus ?? null,
               digitalDiscount20Plus: (album as { digitalDiscount20Plus?: number | null }).digitalDiscount20Plus ?? null,
+              digitalDiscount30Plus: (album as { digitalDiscount30Plus?: number | null }).digitalDiscount30Plus ?? null,
               checkoutDigitalFeePercent,
               publicVisiblePacks,
               photos: photosForClient,
@@ -792,6 +823,7 @@ export default async function AlbumPublicPage({
             tertiaryColor={photographer?.tertiaryColor}
             isAccessBlocked={isAccessBlocked}
             initialHasGrant={initialHasGrant}
+            reconocidas={hiddenVisitorPhotos.recognizedPhotoIds}
             simulateClientView={simulateClientView}
             photographerBypassGrant={photographerBypassGrant}
             albumPackPayButtonEnabled={albumPackPayButtonEnabled}

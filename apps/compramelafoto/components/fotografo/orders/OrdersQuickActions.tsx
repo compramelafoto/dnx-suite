@@ -37,7 +37,7 @@ export default function OrdersQuickActions({
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const paid = isOrderPaid(order);
   const whatsappUrl = !isDataProtected(order)
-    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram)
+    ? buildCustomerWhatsappUrl(order.customerPhone, order.customerName, order.photographerInstagram, order.agencyName)
     : null;
 
   if (!paid && !whatsappUrl) return null;

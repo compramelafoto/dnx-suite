@@ -2316,6 +2316,7 @@ model Album {
   firstPhotoDate                  DateTime?
   digitalDiscount10Plus           Float?
   digitalDiscount20Plus           Float?
+  digitalDiscount30Plus           Float?
   digitalDiscount5Plus            Float?
   termsAcceptedAt                 DateTime?
   termsVersion                    String?
@@ -5752,6 +5753,8 @@ model AlbumInterest {
   biometricConsentAt DateTime?
   biometricDeletedAt DateTime?
   selfieKey          String?          @unique
+  /// Usuario de Instagram, sin arroba: lo deja el invitado para que lo etiqueten.
+  instagram          String?
   faceId             String?          @unique
   expiresAt          DateTime?
   album              Album            @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -7996,11 +7999,24 @@ model Workspace {
   fotofficeAlboomFinanzas        FotofficeAlboomFinanza[]
   fotofficeContratoAjustes       FotofficeContratoAjustes?
   fotofficeInformesAjustes       FotofficeInformesAjustes?
+  fotofficeVigiaAjustes          FotofficeVigiaAjustes?
+  fotofficeVigiaAvisos           FotofficeVigiaAviso[]
+  fotofficePropuestas            FotofficePropuesta[]
+  fotofficeConectorAjustes       FotofficeConectorAjustes?
+  fotofficeConectorPersonas      FotofficeConectorPersona[]
+  fotofficeConectorConexiones    FotofficeConectorConexion[]
+  fotofficeConectorRegistros     FotofficeConectorRegistro[]
   fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
   fotofficeRolesEquipo           FotofficeRolEquipo[]
+  fotofficeTarjetasAjustes       FotofficeTarjetasAjustes?
+  fotofficeTarjetasArmados       FotofficeTarjetasArmado[]
   fotofficeTareasFijas           FotofficeTareaFija[]
   fotofficeTelegramPersonas      FotofficeTelegramPersona[]
   fotofficeMiDiaResumenes        FotofficeMiDiaResumen[]
+  fotofficeAgentesResponsables   FotofficeAgenteResponsable[]
+  fotofficeAgentesMensajes       FotofficeAgenteMensaje[]
+  fotofficeSaludos               FotofficeSaludo[]
+  fotofficeCobranzas             FotofficeCobranza[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -22692,6 +22708,7 @@ model FotofficePedido {
   digitalizacionEntrega DigitalizacionEntrega?
   digitalizacionCargos  DigitalizacionCargo[]
   clfVinculo            FotofficeClfVinculo?
+  cobranzas             FotofficeCobranza[]
 
   @@unique([workspaceId, number])
   @@index([workspaceId, status])
@@ -23143,6 +23160,7 @@ model FotofficeProyecto {
   adjuntos      FotofficeProyectoAdjunto[]
   planes        FotofficeProyectoEtapaPlan[]
   citas         FotofficeCita[]
+  tarjetas      FotofficeTarjetasArmado?
   galerias      FotofficeGaleria[]
   preparacionesImpresion FotofficePreparacionImpresion[]
 
@@ -31725,6 +31743,8 @@ model FotofficeMiDiaAjustes {
   encendidoDesde DateTime? @db.Date
   /// A quién va lo que no tiene a nadie asignado (User.id, sin relación).
   respaldoUserId Int?
+  /// Interruptor de los agentes con persona responsable (etapa 3).
+  agentesEncendido Boolean @default(false)
   updatedAt      DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -31802,4 +31822,282 @@ model FotofficeMiDiaResumen {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, userId, fecha])
+}
+
+// ─── FOTOFFICE · «Mi día», etapa 3: agentes con persona responsable ─────────────────────────────
+
+/// Quién responde por cada agente en un espacio, y en cuánto tiempo.
+model FotofficeAgenteResponsable {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
+  agente      String
+  /// User.id, sin relación. Nulo = sin responsable asignado.
+  userId      Int?
+  /// Horas para resolver; nulo = el plazo por omisión del agente.
+  plazoHoras  Int?
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, agente])
+}
+
+/// Cada mensaje de Telegram que mandó un agente, para saber de qué trata una respuesta citada.
+model FotofficeAgenteMensaje {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
+  agente      String
+  /// Id de lo que se propone (sin relación: la tabla depende del agente).
+  refId       String
+  chatId      String
+  messageId   Int
+  /// PROPUESTA | VENCIDA
+  tipo        String
+  creadoEn    DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, messageId])
+  @@index([agente, refId, tipo])
+}
+
+/// El saludo propuesto por un aniversario de boda o un cumpleaños de XV.
+model FotofficeSaludo {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  proyectoId          String
+  clientId            String
+  fechaEvento         DateTime  @db.Date
+  /// El año del saludo.
+  anio                Int
+  /// BODA | XV
+  tipo                String
+  texto               String
+  /// PENDIENTE | APROBADO | DESCARTADO
+  estado              String    @default("PENDIENTE")
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  venceEn             DateTime
+  creadoEn            DateTime  @default(now())
+  resueltoEn          DateTime?
+  /// User.id, sin relación.
+  resueltoPor         Int?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, clientId, fechaEvento, anio])
+}
+
+/// El aviso de cobranza propuesto por las cuotas vencidas de un pedido (agente de Cobranzas).
+model FotofficeCobranza {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  pedidoId            String
+  /// Ids de las cuotas vencidas que entran en el aviso.
+  cuotaIds            Json
+  montoArs            Decimal   @db.Decimal(12, 2)
+  /// Vencimiento (fecha de Argentina) desde el que se cuentan los pasos.
+  vencimientoBase     DateTime  @db.Date
+  /// 1 recordatorio | 2 segundo aviso | 3 llamado
+  paso                Int
+  /// TEXTO | PLANTILLA (cómo salió; null mientras no salió)
+  via                 String?
+  texto               String    @default("")
+  /// PENDIENTE | ENVIADA | DESCARTADA | PAGADA | VENCIDA
+  estado              String    @default("PENDIENTE")
+  error               String?
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  venceEn             DateTime
+  creadaEn            DateTime  @default(now())
+  resueltaEn          DateTime?
+  /// User.id, sin relación.
+  resueltaPor         Int?
+  /// Cuándo se le avisó a Daniel; null si no hizo falta o todavía no.
+  avisoDaniel         DateTime?
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pedido    FotofficePedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@unique([pedidoId, vencimientoBase, paso])
+  @@index([workspaceId, estado])
+}
+
+/// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.
+model FotofficeTarjetasAjustes {
+  workspaceId String   @unique
+  /// Apagado, no se arma nada ni se muestra la tarjeta en la ficha del trabajo.
+  encendido   Boolean  @default(false)
+  /// El circuito de los trabajos de tarjetas (FotofficeCircuit.id, sin relación).
+  circuitId   String?
+  /// Quiénes pueden aprobar (User.id, sin relación): alcanza con uno.
+  aprobadores Int[]    @default([])
+  /// El laboratorio que se ofrece al enviar (FotofficeProveedor.id, sin relación).
+  proveedorId String?
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Un juego de 10 tarjetas souvenir de un trabajo: lo propone FOTOFFICE y lo aprueba una persona.
+model FotofficeTarjetasArmado {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  proyectoId        String    @unique
+  /// De qué selección salió (FotofficeGaleriaCliente.id, sin relación).
+  galeriaClienteId  String
+  /// Las fotos elegidas por el cliente al armarlo: si cambian, la pantalla avisa.
+  huella            String
+  /// `[{ fotoId, encuadre: { zoom, x, y }, revisar }]`: 10, en orden, dos por hoja.
+  piezas            Json
+  nombre            String?
+  cantidad          Int       @default(60)
+  /// PARA_APROBAR | APROBADO | ENVIANDO | ENVIADO (CHECK).
+  estado            String    @default("PARA_APROBAR")
+  /// Sube con cada cambio: se aprueba lo que se vio.
+  version           Int       @default(0)
+  aprobadoPorUserId Int?
+  aprobadoAt        DateTime?
+  enviadoAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  workspace Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  proyecto  FotofficeProyecto @relation(fields: [proyectoId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado])
+}
+
+// ─── FOTOFFICE · Vigía y conector con Claude, etapa 1 ───────────────────────────────────────────
+// Avisa a una persona cuando un cliente espera respuesta y guarda lo que hay que aprobar. Sin FK a
+// usuarios. Los conjuntos cerrados son TEXT con CHECK en el SQL (las bases comparten el esquema).
+// Diseño: apps/fotoffice/docs/superpowers/specs/2026-12-27-conector-fotoffice-con-vigia-design.md
+
+/// Ajustes del vigía, uno por espacio.
+model FotofficeVigiaAjustes {
+  workspaceId    String    @unique
+  /// El interruptor. Apagado, no avisa nada.
+  encendido      Boolean   @default(false)
+  /// Las esperas que empezaron antes de este momento no generan avisos (van a una lista).
+  encendidoDesde DateTime?
+  /// Las cuentas del dueño, que se tratan como una sola persona (User.id, sin relación).
+  cuentasPropias Int[]     @default([])
+  updatedAt      DateTime  @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Conector de FOTOFFICE para Claude: el interruptor del estudio (lo cambia dueño o administrador).
+model FotofficeConectorAjustes {
+  workspaceId String   @unique
+  encendido   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Quiénes del equipo pueden usar Claude. Dueño y administradores no necesitan fila.
+model FotofficeConectorPersona {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// User.id, sin relación.
+  userId      Int
+  habilitada  Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+/// Con qué estudio trabaja cada conexión de Claude (programa + persona). Las tablas McpOAuth* son
+/// compartidas con otras aplicaciones y no saben de estudios.
+model FotofficeConectorConexion {
+  id          String   @id @default(cuid())
+  /// McpOAuthClient.id y User.id, sin relación.
+  clientId    String
+  userId      Int
+  workspaceId String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, userId])
+  @@index([workspaceId])
+}
+
+/// Qué cambió cada persona desde Claude. Las consultas no se registran.
+model FotofficeConectorRegistro {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      Int
+  herramienta String
+  detalle     String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+/// Un aviso ya mandado (o reservado): la clave única impide repetirlo aunque corran dos tareas a la vez.
+model FotofficeVigiaAviso {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  /// El chat (ESPERA, CIERRE) o la tarea (RECORDATORIO).
+  refId         String
+  /// Desde cuándo espera el cliente, o cuándo vence el recordatorio.
+  momento       DateTime
+  /// ESPERA | CIERRE | RECORDATORIO
+  tipo          String
+  /// necesita_respuesta | cierre | duda
+  clasificacion String?
+  /// A quién se le avisó (User.id, sin relación).
+  avisadoUserId Int?
+  /// Cuándo salió el aviso. Nulo = reservado, o no hizo falta avisar.
+  enviadoEn     DateTime?
+  /// Más de 0: no salió y hay que reintentarlo, sin volver a pagar la IA.
+  intentos      Int       @default(0)
+  createdAt     DateTime  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([refId, momento, tipo])
+  @@index([workspaceId, createdAt])
+}
+
+/// Algo que espera la aprobación de una persona. Claude puede pedirla, nunca aprobarla.
+model FotofficePropuesta {
+  id                String    @id @default(cuid())
+  workspaceId       String
+  /// MENSAJE (responderle a un cliente).
+  tipo              String
+  chatId            String?
+  texto             String?
+  datos             Json?
+  /// PENDIENTE | EJECUTANDO | HECHA | RECHAZADA | VENCIDA | FALLO
+  estado            String    @default("PENDIENTE")
+  /// VIGIA | CLAUDE
+  origen            String
+  /// La cuenta que la ejecuta (User.id, sin relación).
+  userId            Int
+  pedidaPorUserId   Int?
+  aprobadaPorUserId Int?
+  /// El último mensaje del cliente al redactarla: si después escribió otro, no se envía.
+  esperaDesde       DateTime?
+  venceEn           DateTime
+  /// Qué pasó, en palabras simples.
+  resultado         String?
+  /// La tarjeta de Telegram, para sacarle los botones al resolverla.
+  telegramChatId    String?
+  telegramMessageId String?
+  createdAt         DateTime  @default(now())
+  resueltaEn        DateTime?
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, estado, venceEn])
+  @@index([chatId, estado])
 }

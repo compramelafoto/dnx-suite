@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "crypto";
-import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@/lib/prisma";
 import { uploadToR2, generateR2Key, deleteFromR2, getR2PublicUrl } from "@/lib/r2-client";
+import { recortarPortada } from "@/lib/images/recortar-portada";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -106,30 +106,7 @@ export async function POST(
 
     let processed: Buffer;
     try {
-      let pipeline = sharp(raw).rotate();
-
-      if (cropArea && cropArea.width > 0 && cropArea.height > 0) {
-        const meta = await sharp(raw).rotate().metadata();
-        const width = meta.width || 0;
-        const height = meta.height || 0;
-        if (width > 0 && height > 0) {
-          const left = Math.max(0, Math.round((cropArea.x * width) / 100));
-          const top = Math.max(0, Math.round((cropArea.y * height) / 100));
-          const cropWidth = Math.max(1, Math.round((cropArea.width * width) / 100));
-          const cropHeight = Math.max(1, Math.round((cropArea.height * height) / 100));
-          pipeline = pipeline.extract({
-            left,
-            top,
-            width: Math.min(cropWidth, width - left),
-            height: Math.min(cropHeight, height - top),
-          });
-        }
-      }
-
-      processed = await pipeline
-        .resize(OUTPUT_SIZE, OUTPUT_SIZE, { fit: "cover", position: "centre" })
-        .jpeg({ quality: 85, mozjpeg: true })
-        .toBuffer();
+      processed = await recortarPortada(raw, cropArea, OUTPUT_SIZE);
     } catch (e) {
       console.error("album cover upload sharp:", e);
       return NextResponse.json({ error: "No se pudo procesar la imagen." }, { status: 400 });

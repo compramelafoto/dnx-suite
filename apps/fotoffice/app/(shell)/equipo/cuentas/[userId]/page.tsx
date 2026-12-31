@@ -54,7 +54,7 @@ export default async function CuentaPersonaPage({ params, searchParams }: { para
       <section className="grid gap-4 lg:grid-cols-2">
         <form action={registrarPagoAction} className="fo-card space-y-3 p-4">
           <h2 className="font-semibold">Registrar pago o adelanto</h2>
-          <p className="text-xs text-[var(--fo-text-muted)]">Sale de la Caja que elijas como egreso «Sueldos». Si hay que deshacerlo, se anula desde la Caja y acá aparece la corrección.</p>
+          <p className="text-xs text-[var(--fo-text-muted)]">Sale de la Caja que elijas como egreso «Sueldos». Si hay que deshacerlo, se anula desde la Caja y acá aparece la corrección.{cuenta.deudaMinor > 0 ? " Si un pago supera el saldo a pagar, lo que sobra baja la deuda pactada; un adelanto no la toca." : ""}</p>
           <input type="hidden" name="userId" value={userId} />
           <div className="flex flex-wrap gap-3">
             <select name="tipo" className="fo-input" defaultValue="PAGO">

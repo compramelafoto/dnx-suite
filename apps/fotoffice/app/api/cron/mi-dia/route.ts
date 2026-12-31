@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { prepararCobranzas } from "@/lib/agentes/cobranzas/preparar";
+import { prepararSaludos } from "@/lib/agentes/saludos/preparar";
+import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
 import { enviarResumenes } from "@/lib/mi-dia/telegram";
+import { armarPendientes } from "@/lib/tarjetas/armar";
+import { enviarEnlacesParaAgendar } from "@/lib/turnos/enviar-enlaces";
 import { isAuthorizedCronRequest } from "@/lib/security/cron-auth";
 import { sanitizeError } from "@/lib/payments/connect/log";
 
@@ -21,15 +26,17 @@ function autorizado(request: Request): boolean {
 
 /**
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
- * primero crea y reubica las tareas (`sincronizarTareas`) y después manda por Telegram el resumen a
- * quien empezó su horario. Un espacio que falla no frena a los demás. Devuelve sólo contadores.
+ * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
+ * clientes que todavía no la eligieron, prepara los saludos de aniversario y de XV (agente de Saludos, sólo
+ * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
+ * que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
   if (!autorizado(request)) {
     return NextResponse.json({ error: "no autorizado" }, { status: 401 });
   }
   const ahora = new Date();
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, vencidas: 0, tarjetas: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -53,6 +60,48 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] falló la sincronización de tareas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Las tarjetas souvenir que el agente propone cuando el cliente manda su selección (`lib/tarjetas/armar.ts`).
+    try {
+      reporte.tarjetas += (await armarPendientes(espacio.workspaceId, ahora)).armados;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] falló el armado de tarjetas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // El correo con el enlace para agendar la sesión (y el recordatorio), ver `lib/turnos/enviar-enlaces.ts`.
+    try {
+      const e = await enviarEnlacesParaAgendar(espacio.workspaceId, ahora);
+      reporte.enlaces += e.enviados;
+      reporte.fallidos += e.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los enlaces para agendar de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Antes de los resúmenes, así el saludo de hoy ya aparece para aprobar.
+    try {
+      const s = await prepararSaludos(espacio.workspaceId, ahora);
+      reporte.saludos += s.preparados;
+      reporte.fallidos += s.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los saludos de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Los reclamos de cuotas vencidas (`lib/agentes/cobranzas/preparar.ts`): nada sale sin aprobación.
+    try {
+      const c = await prepararCobranzas(espacio.workspaceId, ahora);
+      reporte.cobranzas += c.preparados;
+      reporte.fallidos += c.fallidos;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] fallaron los reclamos de cuotas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // Lo que se venció sin aprobar le llega a Daniel (una sola vez).
+    try {
+      const v = await avisarVencidas(espacio.workspaceId, ahora);
+      reporte.vencidas += v.avisadas;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] falló el aviso de lo vencido de un espacio", { detalle: sanitizeError(error) });
     }
     try {
       const r = await enviarResumenes(espacio.workspaceId, ahora);
