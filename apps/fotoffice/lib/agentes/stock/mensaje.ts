@@ -64,10 +64,10 @@ export const PORQUE_DE_SABI = "Lo agregó Sabi";
 /** Cómo se compra el producto: cuántas unidades de stock trae cada unidad de compra («kit»). */
 export type PresentacionCompra = { unidadesPorCompra?: number | null; unidadCompra?: string | null };
 
-const PLURALES: Record<string, string> = { kit: "kits", paquete: "paquetes", caja: "cajas" };
+const PLURALES: Record<string, string> = { kit: "kits", pack: "packs", paquete: "paquetes", caja: "cajas" };
 
 /**
- * «kit» → «kits», «rollo» → «rollos», «sobre» → «sobres», «pack» → «packes» (regla simple: «s» si
+ * «kit» → «kits», «rollo» → «rollos», «sobre» → «sobres», «pack» → «packs» (regla simple: «s» si
  * termina en vocal, «es» si no). Sólo la primera palabra: «paquete de 100» → «paquetes de 100».
  */
 export function pluralUnidadCompra(rotulo: string): string {
@@ -96,6 +96,8 @@ export function cantidadConUnidad(cantidad: number, presentacion: PresentacionCo
   const porCompra = presentacion.unidadesPorCompra ?? null;
   const rotulo = presentacion.unidadCompra?.trim();
   if (porCompra === null || !Number.isFinite(porCompra) || porCompra <= 1 || !rotulo) return base;
+  // Menos de una décima de unidad de compra («0 kits») no ayuda: queda sólo la cantidad.
+  if (Math.round((cantidad / porCompra) * 10) === 0) return base;
   return `${base} (${enUnidadesDeCompra(cantidad, porCompra, rotulo)})`;
 }
 

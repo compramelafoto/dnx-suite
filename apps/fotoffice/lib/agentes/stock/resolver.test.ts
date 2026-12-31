@@ -355,6 +355,8 @@ describe("cantidad con la unidad de compra", () => {
     expect(cantidadConUnidad(960, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("960 unidades (1,5 kits)");
     expect(cantidadConUnidad(100, { unidadesPorCompra: 3, unidadCompra: "paquete" })).toBe("100 unidades (33,3 paquetes)");
     expect(cantidadConUnidad(1280, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("1280 unidades (2 kits)");
+    expect(cantidadConUnidad(10, { unidadesPorCompra: 640, unidadCompra: "kit" })).toBe("10 unidades");
+    expect(cantidadConUnidad(20, { unidadesPorCompra: 10, unidadCompra: "pack" })).toBe("20 unidades (2 packs)");
     expect(cantidadConUnidad(1)).toBe("1 unidad");
     expect(cantidadConUnidad(5, { unidadesPorCompra: 1, unidadCompra: "rollo" })).toBe("5 unidades");
     expect(cantidadConUnidad(5, { unidadesPorCompra: 10, unidadCompra: null })).toBe("5 unidades");
@@ -374,7 +376,7 @@ describe("plural de la unidad de compra", () => {
   it("kit, paquete y caja; si no, «s» tras vocal y «es» tras consonante; sólo la primera palabra", async () => {
     const { pluralUnidadCompra } = await import("./mensaje");
     expect(["kit", "paquete", "caja", "rollo", "pack", "Kit", "paquete de 100"].map(pluralUnidadCompra)).toEqual([
-      "kits", "paquetes", "cajas", "rollos", "packes", "Kits", "paquetes de 100",
+      "kits", "paquetes", "cajas", "rollos", "packs", "Kits", "paquetes de 100",
     ]);
   });
 });
