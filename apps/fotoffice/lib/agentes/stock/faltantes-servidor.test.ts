@@ -8,7 +8,7 @@ const B = await vi.hoisted(async () => {
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
 
-const { anotarFaltante, candidatos } = await import("./faltantes-servidor");
+const { anotarFaltante, candidatos, cambiarMotivoFaltante, elegirProductoFaltante, faltanteDelEspacio } = await import("./faltantes-servidor");
 
 const WS = "ws-1";
 const ar = (s: string) => new Date(`${s}-03:00`);
@@ -95,5 +95,47 @@ describe("candidatos", () => {
 
   it("con menos de dos letras no busca", async () => {
     expect(await candidatos(WS, " s ")).toEqual([]);
+  });
+});
+
+describe("cambiar una anotación desde Telegram", () => {
+  async function anotada(datos: { productId?: string; texto?: string }) {
+    const r = await anotarFaltante(WS, { ...base, motivo: "POCO", origen: "TELEGRAM", ...datos });
+    if (!r.ok) throw new Error(r.error);
+    return r.id;
+  }
+
+  it("faltanteDelEspacio trae el nombre del producto o el texto, y nada de otro espacio", async () => {
+    const conProducto = await anotada({ productId: "sobre" });
+    const conTexto = await anotada({ texto: "sobres raros" });
+    expect(await faltanteDelEspacio(WS, conProducto)).toEqual({
+      id: conProducto, nombre: "Sobre 19x24", motivo: "POCO", productId: "sobre", texto: null, creadoPorUserId: 20,
+    });
+    expect(await faltanteDelEspacio(WS, conTexto)).toMatchObject({ nombre: "sobres raros", productId: null, texto: "sobres raros" });
+    expect(await faltanteDelEspacio("ws-2", conProducto)).toBeNull();
+    expect(await faltanteDelEspacio(WS, "no-existe")).toBeNull();
+  });
+
+  it("cambiarMotivoFaltante cambia el motivo sólo dentro del espacio", async () => {
+    const id = await anotada({ productId: "sobre" });
+    expect(await cambiarMotivoFaltante("ws-2", id, "AGOTADO")).toBeNull();
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ motivo: "POCO" });
+    expect(await cambiarMotivoFaltante(WS, id, "AGOTADO")).toMatchObject({ id, motivo: "AGOTADO", nombre: "Sobre 19x24" });
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ motivo: "AGOTADO" });
+    expect(await cambiarMotivoFaltante(WS, id, "OTRO" as never)).toBeNull();
+  });
+
+  it("elegirProductoFaltante une el producto y conserva el texto", async () => {
+    const id = await anotada({ texto: "sobre" });
+    expect(await elegirProductoFaltante(WS, id, "album")).toMatchObject({ id, productId: "album", texto: "sobre", nombre: "Álbum con sobre" });
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ productId: "album", texto: "sobre" });
+  });
+
+  it("elegirProductoFaltante rechaza un producto de otro espacio, inactivo o una anotación ajena", async () => {
+    const id = await anotada({ texto: "sobre" });
+    expect(await elegirProductoFaltante(WS, id, "ajeno")).toBeNull();
+    expect(await elegirProductoFaltante(WS, id, "viejo")).toBeNull();
+    expect(await elegirProductoFaltante("ws-2", id, "ajeno")).toBeNull();
+    expect(B.datos.fotofficeFaltante[0]).toMatchObject({ productId: null, texto: "sobre" });
   });
 });

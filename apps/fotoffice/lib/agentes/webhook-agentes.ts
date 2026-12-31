@@ -2,6 +2,7 @@ import "server-only";
 import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
 import { nombreDe } from "@/lib/mi-dia/nombre";
 import { vincularPersona } from "@/lib/mi-dia/telegram";
+import { editarMensaje } from "@/lib/telegram/api";
 import type { UpdateTelegram } from "@/lib/telegram/webhook";
 import {
   cambiarBotones,
@@ -17,6 +18,7 @@ import {
 import { esDelChatVinculado, type CanalAgentes } from "./canal-reglas";
 import { agenteDelBoton, type Agente } from "./catalogo";
 import { resolverCobranza } from "./cobranzas/resolver";
+import { espacioDeLosAgentes } from "./espacio";
 import {
   corregirPropuesta,
   corregirPropuestaPorId,
@@ -29,6 +31,17 @@ import {
 import { escaparHtml, leerBoton } from "./periodista/mensaje";
 import { resolverSaludo } from "./saludos/resolver";
 import { resolverSeguimiento } from "./seguimiento/resolver";
+import { anotarFaltante, cambiarMotivoFaltante, candidatos, elegirProductoFaltante, faltanteDelEspacio } from "./stock/faltantes-servidor";
+import {
+  botonesDeMotivo,
+  COMANDO_FALTA,
+  confirmacionFalta,
+  leerBotonFalta,
+  puedeCambiarFaltante,
+  responderFalta,
+  TEXTOS_FALTA,
+  type BotonFalta,
+} from "./stock/telegram";
 import { leerBotonVendedor } from "./vendedor/botones";
 import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesarBotonVendedor, type DepsModelos } from "./vendedor/modelos";
 
@@ -38,7 +51,9 @@ import { corregirVendedor, corregirVendedorPorId, esMensajeDelVendedor, procesar
  *   vincula el chat del canal (sólo con el código vigente), como siempre;
  * - un botón de una propuesta del Periodista (`pe:`), del Vendedor (`ve:`), de Saludos (`sa:`), de
  *   Cobranzas (`co:`) o de Seguimiento de consultas (`sc:`);
- * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso.
+ * - un texto que responde a un mensaje → corrección de lo que ese mensaje propuso;
+ * - `/falta <qué>` → anota que algo falta (agente de Stock), y sus botones (`st:fm`, `st:fp`,
+ *   `st:fn`) los puede tocar quien lo anotó o Daniel. Sólo con los agentes vigentes en el espacio.
  *
  * Quién puede: el chat de Daniel (el vinculado al canal), todo, como siempre; el chat privado de
  * una persona del equipo, con el interruptor encendido, sólo lo del agente del que hoy es
@@ -208,6 +223,69 @@ async function procesarRespuesta(update: Extract<UpdateTelegram, { tipo: "RESPUE
   if (!r.ok) await decir(r.texto);
 }
 
+/** El espacio de quien escribe: el de la persona o, para Daniel, el de los agentes. */
+const espacioDe = (quien: Quien) => (quien.esDaniel ? espacioDeLosAgentes() : quien.workspaceId);
+
+/** `/falta sobres`: lo anota enseguida como «Queda poco» y ofrece cambiar el motivo (y elegir el producto). */
+async function procesarComando(update: Extract<UpdateTelegram, { tipo: "COMANDO" }>, quien: Quien, chat: Chat, deps: DepsWebhookAgentes): Promise<void> {
+  if (update.comando !== COMANDO_FALTA) return;
+  const ws = espacioDe(quien);
+  // Las personas ya pasaron por `agentesVigentesEn`; el chat de Daniel, también tiene que valer.
+  if (quien.esDaniel && !(await agentesVigentesEn(ws))) return;
+  const decir = (texto: string, botones: Parameters<typeof mandarMensaje>[3] = null) => mandarMensaje(chat.token, chat.chatId, escaparHtml(texto), botones, deps);
+  if (!update.argumento) return void (await decir(TEXTOS_FALTA.sinTexto));
+  try {
+    const parecidos = await candidatos(ws, update.argumento);
+    const r = await anotarFaltante(ws, {
+      productId: parecidos.length === 1 ? parecidos[0]!.id : undefined,
+      texto: update.argumento,
+      motivo: "POCO",
+      userId: quien.userId,
+      origen: "TELEGRAM",
+    });
+    if (!r.ok) return void (await decir(r.error));
+    const respuesta = responderFalta(update.argumento, parecidos, r.id);
+    await decir(respuesta.texto, { inline_keyboard: respuesta.botones });
+  } catch {
+    console.error("[agentes] no se pudo anotar lo que falta", { codigo: "INTERNO" });
+    await decir(TEXTOS_FALTA.fallo);
+  }
+}
+
+/** Un botón de lo anotado con `/falta`: lo cambia, confirma en el mismo mensaje y saca los botones. */
+async function botonFalta(falta: BotonFalta, messageId: string | null, quien: Quien, chat: Chat & { callbackId: string }, deps: DepsWebhookAgentes): Promise<void> {
+  const contestar = (texto: string) => contestarBoton(chat.token, chat.callbackId, texto, deps);
+  const ws = espacioDe(quien);
+  try {
+    const f = await faltanteDelEspacio(ws, falta.faltanteId);
+    if (!f) return void (await contestar(TEXTOS_FALTA.noEncontre));
+    if (!puedeCambiarFaltante(f.creadoPorUserId, quien)) return void (await contestar(TEXTOS_FALTA.noEsTuya));
+    const r =
+      falta.accion === "MOTIVO"
+        ? await cambiarMotivoFaltante(ws, f.id, falta.motivo)
+        : falta.accion === "PRODUCTO"
+          ? await elegirProductoFaltante(ws, f.id, falta.productId)
+          : f;
+    if (!r) return void (await contestar(TEXTOS_FALTA.noEncontre));
+    const confirmacion = confirmacionFalta(r.nombre, r.motivo);
+    await contestar(confirmacion);
+    if (!messageId) return;
+    // Elegido el producto, todavía se puede cambiar el motivo; elegido el motivo, queda listo.
+    const conMotivos = falta.accion !== "MOTIVO";
+    await editarMensaje(
+      chat.token,
+      chat.chatId,
+      messageId,
+      escaparHtml(conMotivos ? `${confirmacion}\n${TEXTOS_FALTA.cambiar}` : confirmacion),
+      conMotivos ? { inline_keyboard: botonesDeMotivo(r.id) } : null,
+      deps,
+    );
+  } catch {
+    console.error("[agentes] no se pudo cambiar lo que falta", { codigo: "INTERNO" });
+    await contestar(TEXTOS_FALTA.fallo);
+  }
+}
+
 async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>, quien: Quien, chat: Chat, deps: DepsWebhookAgentes): Promise<void> {
   const { token, chatId } = chat;
   const contestar = (texto: string) => contestarBoton(token, update.callbackId, texto, deps);
@@ -223,7 +301,17 @@ async function procesarBoton(update: Extract<UpdateTelegram, { tipo: "BOTON" }>,
 
   const agente = agenteDelBoton(update.data);
   if (!agente) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
-  if (!(await puedeTocar(quien, agente))) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+  // Lo anotado con `/falta` no es de la responsable: lo cambia quien lo anotó (o Daniel).
+  const falta = agente === "STOCK" ? leerBotonFalta(update.data) : null;
+  if (!falta && !(await puedeTocar(quien, agente))) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEsTuyo));
+
+  // Stock: `st:fm:<id>:<P|A|C>` cambia el motivo, `st:fp:<id>:<productId>` elige el producto,
+  // `st:fn:<id>` lo deja con el texto escrito.
+  if (agente === "STOCK") {
+    if (!falta) return void (await contestar(TEXTOS_WEBHOOK_AGENTES.noEntendi));
+    await botonFalta(falta, update.messageId, quien, { ...chat, callbackId: update.callbackId }, deps);
+    return;
+  }
 
   // Saludos: `sa:a:<id>` Aprobar, `sa:d:<id>` Descartar (para corregir se responde al mensaje).
   if (agente === "SALUDOS") {
@@ -303,6 +391,7 @@ export async function procesarUpdateAgentes(canal: CanalAgentes, update: UpdateT
     if (!quien || !update.chatId) return;
     const chat = { token, chatId: update.chatId };
     if (update.tipo === "RESPUESTA") await procesarRespuesta(update, quien, chat, deps);
+    else if (update.tipo === "COMANDO") await procesarComando(update, quien, chat, deps);
     else await procesarBoton(update, quien, chat, deps);
   } catch {
     console.error("[agentes] no se pudo procesar un aviso de Telegram", { codigo: "INTERNO" });

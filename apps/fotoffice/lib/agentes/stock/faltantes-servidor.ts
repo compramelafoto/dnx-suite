@@ -103,3 +103,56 @@ export async function candidatos(ws: string, texto: string, limite = 3): Promise
     .slice(0, limite)
     .map(({ id, name }) => ({ id, name }));
 }
+
+/** Lo que el bot muestra de una anotación (y quién la hizo, para saber quién puede cambiarla). */
+export type FaltanteResumido = {
+  id: string;
+  /** El nombre del producto o, si no está cargado, lo que se escribió. */
+  nombre: string;
+  motivo: MotivoFaltante;
+  productId: string | null;
+  texto: string | null;
+  creadoPorUserId: number | null;
+};
+
+/** Una anotación del espacio (o null si no existe o es de otro espacio). */
+export async function faltanteDelEspacio(ws: string, id: string): Promise<FaltanteResumido | null> {
+  const f = await prisma.fotofficeFaltante.findFirst({
+    where: { id, workspaceId: ws },
+    select: { id: true, productId: true, texto: true, motivo: true, creadoPorUserId: true },
+  });
+  if (!f) return null;
+  const producto = f.productId
+    ? await prisma.product.findFirst({ where: { id: f.productId, workspaceId: ws }, select: { name: true } })
+    : null;
+  return {
+    id: f.id,
+    nombre: producto?.name ?? f.texto ?? "",
+    motivo: f.motivo as MotivoFaltante,
+    productId: f.productId,
+    texto: f.texto,
+    creadoPorUserId: f.creadoPorUserId,
+  };
+}
+
+/** Cambia qué pasa (queda poco, se terminó, un cliente lo pidió). Null si no es del espacio. */
+export async function cambiarMotivoFaltante(ws: string, id: string, motivo: MotivoFaltante): Promise<FaltanteResumido | null> {
+  if (!MOTIVOS.includes(motivo)) return null;
+  const f = await faltanteDelEspacio(ws, id);
+  if (!f) return null;
+  if (f.motivo !== motivo) await prisma.fotofficeFaltante.update({ where: { id: f.id }, data: { motivo } });
+  return { ...f, motivo };
+}
+
+/**
+ * Une la anotación a un producto activo del espacio, elegido entre los parecidos. El texto que se
+ * escribió se conserva. Null si la anotación o el producto no son del espacio.
+ */
+export async function elegirProductoFaltante(ws: string, id: string, productId: string): Promise<FaltanteResumido | null> {
+  const f = await faltanteDelEspacio(ws, id);
+  if (!f) return null;
+  const producto = await prisma.product.findFirst({ where: { id: productId, workspaceId: ws, isActive: true }, select: { id: true, name: true } });
+  if (!producto) return null;
+  if (f.productId !== producto.id) await prisma.fotofficeFaltante.update({ where: { id: f.id }, data: { productId: producto.id } });
+  return { ...f, productId: producto.id, nombre: producto.name };
+}

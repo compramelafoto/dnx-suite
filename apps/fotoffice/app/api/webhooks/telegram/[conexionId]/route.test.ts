@@ -73,6 +73,15 @@ describe("POST /api/webhooks/telegram/[conexionId]", () => {
     expect(procesados).toHaveLength(0);
   });
 
+  it("un comando (/falta) lo confirma y no lo procesa nadie", async () => {
+    const r = await post({ update_id: 12, message: { message_id: 9, chat: { id: 555, type: "private" }, from: { id: 555 }, text: "/falta sobres" } });
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true, ignored: true });
+    expect(procesados).toHaveLength(0);
+    expect(bandeja.respuestas).toHaveLength(0);
+    expect(puntos.respuestas).toHaveLength(0);
+  });
+
   it("una respuesta citando va a la Bandeja (responder al cliente), no a las cotizaciones", async () => {
     const r = await post({ update_id: 11, message: { message_id: 8, chat: { id: 555, type: "private" }, from: { id: 555 }, text: "/más corto", reply_to_message: { message_id: 1 } } });
     expect(r.status).toBe(200);
