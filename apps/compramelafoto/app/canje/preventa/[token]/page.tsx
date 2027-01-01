@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { OrderOrigin, OrderStatus, prisma } from "@/lib/prisma";
@@ -13,6 +14,8 @@ import ProtectedAlbumWrapper from "@/components/photo/ProtectedAlbumWrapper";
 import HiddenAlbumVerificationGate from "@/components/photo/HiddenAlbumVerificationGate";
 import { isPrintGiftEnabled } from "@/lib/album-packs/print-gift/print-gift-config";
 import PreventaCanjeFlow from "@/components/canje-externo/PreventaCanjeFlow";
+import OtrosPacksPorElegir from "@/components/canje-externo/OtrosPacksPorElegir";
+import { cargarOtrosPacksPorElegir } from "@/lib/preventa-canjeable/otros-packs-por-elegir";
 import type { CanjeExtrasConfig } from "@/components/canje-externo/CanjeExtrasStep";
 import { productsForAlbum } from "@/lib/pricing/album-scoped-products";
 import ReiniciarPruebaButton from "@/components/canje-externo/ReiniciarPruebaButton";
@@ -42,12 +45,25 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-function Aviso({ titulo, texto, href, link }: { titulo: string; texto: string; href?: string; link?: string }) {
+function Aviso({
+  titulo,
+  texto,
+  href,
+  link,
+  children,
+}: {
+  titulo: string;
+  texto: string;
+  href?: string;
+  link?: string;
+  children?: ReactNode;
+}) {
   return (
     <section className="mx-auto max-w-lg px-4 py-16">
       <div className="rounded-2xl border border-[#e7e1da] bg-white p-6">
         <h1 className="m-0 text-xl font-semibold text-[#1f2328]">{titulo}</h1>
         <p className="m-0 mt-2 text-[#4b4f56]">{texto}</p>
+        {children}
         {href ? (
           <p className="m-0 mt-5">
             <Link href={href} className="font-medium text-[#a8652e] underline">
@@ -206,13 +222,27 @@ export default async function PreventaCanjePage({
       </section>
     );
   }
+  // Cada compra tiene su link: la familia que compró varios packs sigue con los otros desde acá.
+  const otrosPacks = modoPrueba || modoFotografo ? [] : await cargarOtrosPacksPorElegir(order.id);
   if (order.redemptionOrderId != null) {
     return (
       <Aviso
         titulo="Este pack ya fue canjeado"
         texto="Las fotos de tu pack ya están pedidas. Si querés más, las podés comprar en la galería."
         href={galeriaHref}
-      />
+      >
+        {otrosPacks.length > 0 ? (
+          <OtrosPacksPorElegir token={token} packs={otrosPacks} className="mt-5" />
+        ) : (
+          <p className="m-0 mt-3 text-sm text-[#6b6f76]">
+            ¿Hiciste otra compra? Cada una tiene su propio link, en un correo aparte. Si no lo encontrás,{" "}
+            <Link href="/cliente/recuperar-pack" className="font-medium text-[#a8652e] underline">
+              pedilo de nuevo
+            </Link>
+            .
+          </p>
+        )}
+      </Aviso>
     );
   }
   // La preventa dice que elige el fotógrafo: la familia espera el aviso de que está listo.
@@ -583,6 +613,7 @@ export default async function PreventaCanjePage({
         designValues={designValues}
         pedirContacto={!modoFotografo && isPlaceholderEmail(order.buyerEmail)}
         extras={extras}
+        otrosPacks={otrosPacks}
         modoPrueba={modoPrueba}
         modoFotografo={modoFotografo ? { packOrderId: order.id, mismaFoto: sp.misma === "1" } : undefined}
         grupalDelCurso={grupalDelCurso}

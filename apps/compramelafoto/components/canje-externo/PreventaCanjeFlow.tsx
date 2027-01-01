@@ -36,6 +36,8 @@ import {
 } from "@/lib/canje-externo/formato-de-la-foto";
 import CanjeSteps, { type CanjeStepKey } from "./CanjeSteps";
 import PhotoPickGrid from "./PhotoPickGrid";
+import OtrosPacksPorElegir from "@/components/canje-externo/OtrosPacksPorElegir";
+import type { OtroPackPorElegir } from "@/lib/preventa-canjeable/otros-packs-por-elegir-reglas";
 import CanjeExtrasStep, { type CanjeExtrasConfig } from "./CanjeExtrasStep";
 import CanjeLibritoStep, { type CanjeCropEntry } from "./CanjeLibritoStep";
 import MiniaturaDelLibrito from "./MiniaturaDelLibrito";
@@ -119,6 +121,8 @@ type Props = {
   extras?: CanjeExtrasConfig | null;
   /** Comprador del pack, para el pedido de extras cuando no se le pidieron los datos. */
   comprador?: { nombre: string; email: string; telefono: string };
+  /** Otras compras de la misma familia sin elegir: se ofrecen apenas termina con ésta. */
+  otrosPacks?: OtroPackPorElegir[];
   /** Pack de prueba del fotógrafo: los extras no se cobran. */
   modoPrueba?: boolean;
   /**
@@ -176,6 +180,7 @@ export default function PreventaCanjeFlow({
   designValues = {},
   extras = null,
   comprador,
+  otrosPacks = [],
   modoPrueba = false,
   modoFotografo,
   grupalDelCurso = null,
@@ -1012,6 +1017,10 @@ export default function PreventaCanjeFlow({
           </section>
         ) : null}
 
+        {paso === "extras" ? (
+          <OtrosPacksPorElegir token={token} packs={otrosPacks} className="mx-auto mb-5 max-w-xl" />
+        ) : null}
+
         {paso === "extras" && extras ? (
           <CanjeExtrasStep
             albumId={album.id}
@@ -1036,6 +1045,7 @@ export default function PreventaCanjeFlow({
             {casilleros("lg", false)}
             <h1 className="m-0 mt-6 text-2xl font-semibold text-[#1f2328]">¡Listo! Tu pack quedó canjeado</h1>
             <p className="m-0 mt-1 text-sm text-[#6b6f76]">Pedido #{resultado.pedido}</p>
+            <OtrosPacksPorElegir token={token} packs={otrosPacks} className="mt-6" />
             {resultado.downloadUrl ? (
               <>
                 <a
