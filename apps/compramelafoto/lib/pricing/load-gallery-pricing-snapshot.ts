@@ -10,6 +10,8 @@ export type AlbumRowForGalleryPricing = {
   userId: number;
   /** Álbum de agencia: todas las fotos del equipo llevan el precio del álbum. */
   esAlbumDeAgencia: boolean;
+  /** Plazo extendido con recargo vigente: el precio por foto de la banda no sería el que se cobra. */
+  ventaConRecargo: boolean;
   eventId: number | null;
   enableDigitalPhotos: boolean;
   enablePrintedPhotos: boolean;
@@ -83,8 +85,8 @@ export async function loadGalleryPricingSnapshot(
       userId: album.userId,
       esAlbumDeAgencia: album.esAlbumDeAgencia,
       // Sin los términos el álbum figura «no a la venta» y la galería no muestra precios ni descuentos.
-      // Por ahora sólo se pasan en los álbumes de agencia: en el resto, la banda nunca se mostró.
-      ...(album.esAlbumDeAgencia ? { termsAcceptedAt: album.termsAcceptedAt, termsVersion: album.termsVersion } : {}),
+      // Con el plazo extendido cada compra lleva un recargo que la banda no suma: ahí no se muestra.
+      ...(album.ventaConRecargo ? {} : { termsAcceptedAt: album.termsAcceptedAt, termsVersion: album.termsVersion }),
       eventId: album.eventId,
       enableDigitalPhotos: album.enableDigitalPhotos,
       enablePrintedPhotos: album.enablePrintedPhotos,

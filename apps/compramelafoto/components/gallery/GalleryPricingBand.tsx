@@ -47,10 +47,19 @@ export default function GalleryPricingBand({ pricing }: GalleryPricingBandProps)
           Las vistas previas están protegidas para evitar copias no autorizadas.
         </p>
 
-        {pricing.discountLabel ? (
+        {pricing.tierPrices?.length ? (
           <div className="rounded-lg bg-white/80 px-3 py-2.5">
-            <p className="text-sm font-medium text-[#1a1a1a]">Descuentos automáticos</p>
-            <p className="text-sm text-[#4b5563] mt-0.5 leading-relaxed">{pricing.discountLabel}</p>
+            <p className="text-sm font-medium text-[#1a1a1a]">Cuantas más llevás, menos sale cada una</p>
+            <ul className="mt-1.5 space-y-1" role="list">
+              {pricing.tierPrices.map((tier) => (
+                <li key={tier.minQuantity} className="flex max-w-xs justify-between gap-4 text-sm text-[#4b5563]">
+                  <span>Desde {tier.minQuantity} fotos</span>
+                  <span>
+                    <strong className="font-semibold text-[#1a1a1a]">{tier.label}</strong> cada una
+                  </span>
+                </li>
+              ))}
+            </ul>
           </div>
         ) : null}
 

@@ -105,7 +105,7 @@ El plazo arranca con la primera foto subida al álbum. Los compradores lo ven du
 A las personas que se anotaron para recibir avisos de un álbum les llegan recordatorios por mail a los 9, 16 y 23 días contados desde que se creó el álbum (3, 2 y 1 semana antes del día 30 desde la creación). Esos avisos no tienen en cuenta cuándo se subió la primera foto ni las extensiones. Si la situación de la cuenta muestra otras fechas, valen esas.
 
 ## Descuentos por cantidad
-En las fotos digitales se puede poner un porcentaje de descuento a partir de 5, de 10, de 20 y de 30 fotos. Se aplica el escalón más alto que alcance la compra. Un escalón sin porcentaje no hace nada.
+En las fotos digitales se puede poner un porcentaje de descuento a partir de 5, de 10, de 20 y de 30 fotos. Se aplica el escalón más alto que alcance la compra. Un escalón sin porcentaje no hace nada. La galería le muestra al comprador, en una franja arriba de las fotos, el precio por foto y cuánto sale cada una al llegar a cada escalón (en pesos, no en porcentajes). En los álbumes de agencia la franja va debajo de las fotos. La franja no aparece si faltan los términos aceptados, si las fotos tienen precios o formatos distintos entre sí, o si el álbum tiene el plazo extendido con recargo.
 
 ## Búsqueda por selfie y fotos ocultas
 - El comprador puede buscar sus fotos con una selfie, si acepta el consentimiento biométrico. Esa selfie se guarda como máximo 90 días o hasta que termina el álbum, lo que pase primero. La búsqueda no garantiza encontrar todas las fotos de una persona.

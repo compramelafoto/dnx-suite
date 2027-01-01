@@ -9,6 +9,7 @@ import { formatPurchaseArs } from "@/lib/album-purchase/format-purchase-ars";
 import {
   buildDigitalBulkDiscountBenefitsLabel,
   buildStructuredDigitalDiscounts,
+  getDigitalBulkDiscountPercent,
   type DigitalBulkDiscountInput,
   type DigitalBulkDiscountTier,
 } from "@/lib/pricing/digital-bulk-discount";
@@ -33,6 +34,8 @@ export type GalleryPricingSnapshot =
       digitalUnitPriceLabel: string;
       discountLabel?: string | null;
       discounts?: DigitalBulkDiscountTier[];
+      /** Cuánto sale cada foto en cada escalón, igual a lo que cobra el checkout. */
+      tierPrices?: { minQuantity: number; unitPriceArs: number; label: string }[];
       enablePrintedPhotos?: boolean;
       digitalDiscount5Plus?: number | null;
       digitalDiscount10Plus?: number | null;
@@ -152,6 +155,15 @@ function resolvePhotoDigitalBaseArs(
   return legacyBase;
 }
 
+/** Misma cuenta y mismos redondeos que `pricing-engine`: primero el descuento, después la comisión. */
+function buildTierPrices(baseArs: number, feePercent: number, album: GalleryPricingAlbumInput) {
+  return buildStructuredDigitalDiscounts(album).map(({ minQuantity }) => {
+    const percent = getDigitalBulkDiscountPercent(minQuantity, album);
+    const unitPriceArs = Math.round(Math.round(baseArs * (1 - percent / 100)) * (1 + feePercent / 100));
+    return { minQuantity, unitPriceArs, label: formatPurchaseArs(unitPriceArs) };
+  });
+}
+
 function unavailable(
   kind: GalleryPricingUnavailableKind,
   reason: string
@@ -228,6 +240,7 @@ export function buildGalleryPricingSnapshot(
     digitalUnitPriceLabel: formatPurchaseArs(digitalUnitPriceArs),
     discountLabel: buildDigitalBulkDiscountBenefitsLabel(album),
     discounts: buildStructuredDigitalDiscounts(album),
+    tierPrices: buildTierPrices([...basePrices][0]!, feePercent, album),
     enablePrintedPhotos: isLegacyAlbumPrintSalesEnabled(album.enablePrintedPhotos),
     digitalDiscount5Plus: album.digitalDiscount5Plus ?? null,
     digitalDiscount10Plus: album.digitalDiscount10Plus ?? null,

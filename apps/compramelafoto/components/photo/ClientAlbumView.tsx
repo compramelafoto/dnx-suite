@@ -461,6 +461,7 @@ export default function ClientAlbumView({
   album,
   galleryPricing,
   invitarPorPromociones = false,
+  precioDebajoDeLasFotos = false,
   permitirSubirFoto = false,
   enablePrintedPhotos = false,
   publicSlug,
@@ -484,6 +485,8 @@ export default function ClientAlbumView({
   galleryPricing?: GalleryPricingSnapshot | null;
   /** Álbum de agencia: la selfie invita a ver las promociones, sin mostrar precios. */
   invitarPorPromociones?: boolean;
+  /** Álbum de agencia: primero se ven las fotos y el precio va después. */
+  precioDebajoDeLasFotos?: boolean;
   /** Fotos ocultas: además de la cámara, ofrecer subir una foto guardada. */
   permitirSubirFoto?: boolean;
   /** Si el álbum permite impresiones (copy de selección; no afecta precios). */
@@ -2560,7 +2563,7 @@ export default function ClientAlbumView({
         <GallerySalesNotReadyNotice />
       ) : null}
 
-      {canPurchaseSingles ? <GalleryPricingBand pricing={galleryPricing} /> : null}
+      {canPurchaseSingles && !precioDebajoDeLasFotos ? <GalleryPricingBand pricing={galleryPricing} /> : null}
 
       {canPurchasePacks && publicVisiblePacksWithClientPrice.length > 0 && (
         <section
@@ -3388,6 +3391,11 @@ export default function ClientAlbumView({
               }
             }}
           />
+          {canPurchaseSingles && precioDebajoDeLasFotos ? (
+            <div className="mt-6">
+              <GalleryPricingBand pricing={galleryPricing} />
+            </div>
+          ) : null}
           {canPurchaseSingles ? (
           <>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
